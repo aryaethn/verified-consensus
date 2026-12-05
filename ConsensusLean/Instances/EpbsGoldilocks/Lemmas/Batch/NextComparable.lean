@@ -52,7 +52,7 @@ theorem headWalk_of_comparable (hTree : Φ.tree.Finite)
     (hroot : ∃ B ∈ Φ.tree, B.root = a.root) {s : Nat}
     {V : Declaration sp.n Node} {P : Beacon sp.n → PtcCount sp.n} {dom : Node → Prop}
     {held : Envelope sp.n → Prop} {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < s)
-    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 3 * (seats \ Hn).card < seats.card)
+    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 2 * (seats \ Hn).card < seats.card)
     (hPart : V.participants ⊆ seats)
     (hVotes : ∀ k ∈ Hn, ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧
       a.target = ⟨b.root, .pending⟩ ∧ ∀ a' ∈ V.held, a'.signer = k → a' = a)
@@ -73,19 +73,22 @@ theorem headWalk_of_comparable (hTree : Φ.tree.Finite)
 theorem walk_extends (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
     {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
-    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 3 * (seats \ Hn).card < seats.card)
+    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 2 * (seats \ Hn).card < seats.card)
     (hPart : (views sp A Φ t false).participants ⊆ seats)
     (hVotes : ∀ k ∈ Hn, ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧
       a ∈ (views sp A Φ t false).support ∧ a.target = ⟨b.root, .pending⟩ ∧
       ∀ a' ∈ (views sp A Φ t false).held, a'.signer = k → a' = a)
     (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
       (Extends Φ ⟨b.root, .pending⟩ a ∨ Extends Φ a ⟨b.root, .pending⟩) ∧
-      ∀ x, Extends Φ x ⟨b.root, .pending⟩ → d x) :
+      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x)
+    (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y) :
     Extends Φ ⟨b.root, .pending⟩ (walk sp A Φ t false).2.1 := by
   classical
   unfold walk at hWalk ⊢
   dsimp only at hWalk ⊢
-  obtain ⟨hAnchor, hDom⟩ := hWalk _ _ rfl
+  obtain ⟨hAnchor, hDom'⟩ := hWalk _ _ rfl
+  have hDom := fun x (hx : Extends Φ x ⟨b.root, .pending⟩) =>
+    hDom' x (hAnch x (root_of_extends_left ⟨b, hb, rfl⟩ hx)) hx
   generalize unlock sp A Φ t _ _ = U at hAnchor hDom ⊢
   exact headWalk_of_comparable hTree hRoot (anchor_root hF) hb hbs seats Hn hHs hFault hPart hVotes
     hAnchor hDom
@@ -118,14 +121,15 @@ theorem tryHead_target_extends (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
     {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
     (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩)
-    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 3 * (seats \ Hn).card < seats.card)
+    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 2 * (seats \ Hn).card < seats.card)
     (hPart : (views sp A Φ t false).participants ⊆ seats)
     (hVotes : ∀ k ∈ Hn, ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧
       a ∈ (views sp A Φ t false).support ∧ a.target = ⟨b.root, .pending⟩ ∧
       ∀ a' ∈ (views sp A Φ t false).held, a'.signer = k → a' = a)
     (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
       (Extends Φ ⟨b.root, .pending⟩ a ∨ Extends Φ a ⟨b.root, .pending⟩) ∧
-      ∀ x, Extends Φ x ⟨b.root, .pending⟩ → d x)
+      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x)
+    (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y)
     (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
       ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
         (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
@@ -133,7 +137,7 @@ theorem tryHead_target_extends (hTree : Φ.tree.Finite)
     ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a →
       Extends Φ ⟨b.root, .pending⟩ a.target := by
   classical
-  have hH := walk_extends hTree hRoot hF hb hbs seats Hn hHs hFault hPart hVotes hWalk
+  have hH := walk_extends hTree hRoot hF hb hbs seats Hn hHs hFault hPart hVotes hWalk hAnch
   unfold tryHead
   dsimp only
   split

@@ -24,15 +24,19 @@ noncomputable def P4 : Envelope pub1.n := ⟨k0, 1, B1.root, B1.input⟩
 /-- The own sample of `B1`'s payload. -/
 noncomputable def obs1 : SampleObs := ⟨1, B1.root, B1.input⟩
 
-theorem released_ite {c : Prop} [Decidable c] (U : Loc) (x : List (Nat × PaymentEvidence pub1.n))
+theorem released_ite {c : Prop} [Decidable c] (U : Loc) (r : List (Wire.Object pub1.n))
+    (x : List (Nat × PaymentEvidence pub1.n))
     (y : List (Bid pub1.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).released = U.released := by
+    (if c then {U with relay := r, certificates := x, reservations := y}
+      else U).released = U.released := by
   split <;> rfl
 
 theorem released_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub1.n × Nat)) :
     (Family.ingest L o ds).released = L.released := by
   classical
   unfold Family.ingest
+  split
+  · rfl
   split
   · rfl
   split
@@ -46,13 +50,15 @@ theorem released_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item
   · rfl
   · split
     · split
-      · exact (released_ite _ _ _).trans rfl
+      · exact (released_ite _ _ _ _).trans rfl
       · rfl
     · rfl
 
-theorem mem_blocks_ite {c : Prop} [Decidable c] {U : Loc} {x : List (Nat × PaymentEvidence pub1.n)}
+theorem mem_blocks_ite {c : Prop} [Decidable c] {U : Loc} {r : List (Wire.Object pub1.n)}
+    {x : List (Nat × PaymentEvidence pub1.n)}
     {y : List (Bid pub1.n × Nat)} {e : Blk × Time} (h : e ∈ U.node.ac.blocks) :
-    e ∈ (if c then {U with certificates := x, reservations := y} else U).node.ac.blocks := by
+    e ∈ (if c then {U with relay := r, certificates := x, reservations := y}
+      else U).node.ac.blocks := by
   by_cases hc : c
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]; exact h
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact h
@@ -80,6 +86,9 @@ theorem ingest_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK it
   have hpar : Wire.parentRoot ep1.genesisRoot it1.parent = 0 := by
     rw [hit.parent]; rfl
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+      cases hfw))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn)]
   rw [ite_eq_right_of_eq_false _ _ (eq_false (Family.not_futureSlot_item L rfl (by
     rw [h.now]; change it1.slot ≤ sp1.slot 4; rw [hit.slot]; decide)))]
@@ -252,9 +261,10 @@ theorem release_seen (L : Loc) : (Family.release L).seen = L.seen := by
   dsimp only
   split <;> rfl
 
-theorem seen_ite {c : Prop} [Decidable c] (U : Loc) (x : List (Nat × PaymentEvidence pub1.n))
+theorem seen_ite {c : Prop} [Decidable c] (U : Loc) (r : List (Wire.Object pub1.n))
+    (x : List (Nat × PaymentEvidence pub1.n))
     (y : List (Bid pub1.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).seen = U.seen := by
+    (if c then {U with relay := r, certificates := x, reservations := y} else U).seen = U.seen := by
   split <;> rfl
 
 /-- Admitting an object adds at most that object to the seen log. -/
@@ -262,6 +272,8 @@ theorem seen_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub
     (Family.ingest L o ds).seen = L.seen ∨ (Family.ingest L o ds).seen = o :: L.seen := by
   classical
   unfold Family.ingest
+  split
+  · exact Or.inl rfl
   split
   · exact Or.inl rfl
   split
@@ -276,13 +288,14 @@ theorem seen_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub
   · rfl
   · split
     · split
-      · exact (seen_ite _ _ _).trans rfl
+      · exact (seen_ite _ _ _ _).trans rfl
       · rfl
     · rfl
 
 /-- Admitting a data object leaves it seen. -/
 theorem mem_seen_ingest {L : Loc} {o : Wire.Object pub1.n} {d : Wire.Body pub1.n}
-    (hm : o.msg = .data d) (hf : ¬ Family.futureSlot L o) (ds : List (Wire.Item pub1.n × Nat)) :
+    (hm : o.msg = .data d) (hw : ¬ Wire.Forwarding o)
+    (hf : ¬ Family.futureSlot L o) (ds : List (Wire.Item pub1.n × Nat)) :
     o ∈ (Family.ingest L o ds).seen := by
   classical
   by_cases hn : o ∈ L.seen
@@ -291,6 +304,7 @@ theorem mem_seen_ingest {L : Loc} {o : Wire.Object pub1.n} {d : Wire.Body pub1.n
     · exact List.mem_cons_self
   · suffices (Family.ingest L o ds).seen = o :: L.seen by rw [this]; exact List.mem_cons_self
     unfold Family.ingest
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hw)]
     rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
       ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
     dsimp only
@@ -300,7 +314,7 @@ theorem mem_seen_ingest {L : Loc} {o : Wire.Object pub1.n} {d : Wire.Body pub1.n
     · rfl
     · split
       · split
-        · exact (seen_ite _ _ _).trans rfl
+        · exact (seen_ite _ _ _ _).trans rfl
         · rfl
       · rfl
 
@@ -312,6 +326,9 @@ theorem ingest_data {L : Loc} {o : Wire.Object pub1.n} {m : Message pub1.n} (hn 
       (Node.frame L.node) L.time (.message m)).1 := by
   classical
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+      first | cases hfw | (simp only [hm] at hfw; cases hfw)))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
   dsimp only
@@ -399,7 +416,8 @@ theorem Inv.processSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
     rw [Obj.parts_eq]; exact List.mem_cons_of_mem _ (List.mem_reverse.1 hy)) hU hsh).1
   have hv := (hJ.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release
   simp only [f, hv.pending, List.length_nil, Family.retry, release_seen]
-  exact mem_seen_ingest hd (Family.not_futureSlot_of_msg _ (by simp [hd]) (by simp [hd])
+  exact mem_seen_ingest hd (by rintro ⟨_, h | ⟨_, h⟩⟩ <;> simp [hd] at h)
+    (Family.not_futureSlot_of_msg _ (by simp [hd]) (by simp [hd])
     (by simp [hd])) ds
 
 /-- Processing an authentic envelope object holds its envelope, given that it is held if the
@@ -428,16 +446,17 @@ theorem Inv.stepHeld {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
   have hv := (h.ingest ho hoS hds hs0).release
   rw [hv.pending]
   simp only [List.length_nil, Family.retry, release_seen]
-  exact mem_seen_ingest hm (Family.not_futureSlot_of_msg _ (by simp [hm]) (by simp [hm])
+  exact mem_seen_ingest hm (by rintro ⟨_, h | ⟨_, h⟩⟩ <;> simp [hm] at h)
+    (Family.not_futureSlot_of_msg _ (by simp [hm]) (by simp [hm])
     (by simp [hm])) ds
 
-theorem retry_transition (U : Loc) (r) (n : Nat) (hp : U.pending = []) :
-    Family.retry n (Family.transition U r) = Family.transition U r := by
+theorem retry_transition (U : Loc) (o) (r) (n : Nat) (hp : U.pending = []) :
+    Family.retry n (Family.publish U o r) = Family.publish U o r := by
   cases n with
   | zero => rfl
   | succ k =>
     unfold Family.retry
-    rw [show (Family.transition U r).pending = U.pending from rfl, hp]
+    rw [show (Family.publish U o r).pending = U.pending from rfl, hp]
     rfl
 
 /-- Recording an own object: the seen log is that of its admission step. -/
@@ -456,7 +475,7 @@ theorem recordOwn_seen (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item 
   split
   next e hmo =>
     split
-    next => rw [retry_transition _ _ _ hp]; rfl
+    next => rw [retry_transition _ _ _ _ hp]; rfl
     next => rfl
   next => rfl
 
@@ -562,6 +581,6 @@ theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
     · exact (hU.obsT _ hu').trans (le_of_eq hU.now)
     · exact le_of_eq hU.now
   · rw [← hob]
-    exact (hA.addObs hu).retry L.atTick
+    exact ((hA.addObs hu).publish (origin := none) (fun x hx => by cases hx)).retry L.atTick
 
 end Consensus.EpbsGoldilocks.Singleton

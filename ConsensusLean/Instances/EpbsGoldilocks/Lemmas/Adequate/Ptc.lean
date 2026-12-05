@@ -277,6 +277,8 @@ private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
   split
   · exact localAppend_eq rfl rfl
   split
+  · exact localAppend_eq rfl rfl
+  split
   next m hm =>
     split
     · exact ptc_onMessage _ m
@@ -299,9 +301,8 @@ private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay,
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := Family.transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := Family.publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : LocalAppend L W L.time := ptc_onBlock U B
         change LocalAppend L (if W.node.fg.blocks B.root = some B then _ else W) L.time
         by_cases hb : W.node.fg.blocks B.root = some B
@@ -385,7 +386,7 @@ private theorem ptc_recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) :
     split
     · let m := (fun {n} (e : Envelope n) => (Message.observation ⟨e.slot,e.root,e.payload⟩ :
         Message n)) e
-      let Z := Family.transition V (Goldilocks.Node.onMessage V.key V.node V.time m)
+      let Z := Family.publish V none (Goldilocks.Node.onMessage V.key V.node V.time m)
       let fuel := if L.atTick then 0 else Z.pending.length
       have hZ : Z.time = V.time := rfl
       refine localAppend_trans

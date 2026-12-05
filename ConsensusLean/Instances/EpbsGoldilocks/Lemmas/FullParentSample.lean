@@ -54,6 +54,67 @@ theorem store_onBlock_blocks {st st' : Store P ACP} {B : NodeBlock P ACP}
   | none => rfl
   | some _ => exact (hc (Or.inl (by simp [hb]))).elim
 
+
+/-- Processing attestations keeps the finalized block and the blocks. -/
+theorem addAtts_F_blocks (st : Store P ACP) (l : List (FG.Att P.n)) :
+    (st.addAtts l).F = st.F ∧ (st.addAtts l).blocks = st.blocks := by
+  induction l generalizing st with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons a l ih =>
+    obtain ⟨h1, h2⟩ := ih (st.onAttestation a)
+    refine ⟨h1.trans ?_, h2.trans ?_⟩ <;> (unfold Store.onAttestation; split <;> rfl)
+
+/-- `update_finality` keeps the blocks and moves `F` only to a block it holds at `σ.F`. -/
+theorem updateFinality_F_blocks (st : Store P ACP) (σ : FG.ChainState P.n) :
+    (st.updateFinality σ).blocks = st.blocks ∧
+      ((st.updateFinality σ).F = st.F ∨ st.blocks σ.F = some (st.updateFinality σ).F) := by
+  unfold Store.updateFinality
+  dsimp only
+  split <;> (try split_ifs) <;> split <;> (try split_ifs) <;>
+    first | exact ⟨rfl, Or.inl rfl⟩ | (refine ⟨rfl, Or.inr ?_⟩; simp_all)
+
+/-- An accepted block keeps blocks keyed by their roots and the finalized block held. -/
+theorem onBlock_keyed_F {st st' : Store P ACP} {B : NodeBlock P ACP}
+    (h : st.onBlock B = some st') (hk : ∀ ρ X, st.blocks ρ = some X → X.root = ρ)
+    (hF : st.F ∈ st.tree) :
+    (∀ ρ X, st'.blocks ρ = some X → X.root = ρ) ∧ st'.F ∈ st'.tree := by
+  have hnew : st.blocks B.root = none := (store_onBlock_blocks h).1
+  have hbl : st'.blocks = Function.update st.blocks B.root (some B) := (store_onBlock_blocks h).2
+  have hk' : ∀ ρ X, st'.blocks ρ = some X → X.root = ρ := by
+    intro ρ X hX
+    rw [hbl] at hX
+    by_cases hρ : ρ = B.root
+    · subst hρ
+      rw [Function.update_self] at hX
+      exact (Option.some.inj hX) ▸ rfl
+    · rw [Function.update_of_ne hρ] at hX
+      exact hk ρ X hX
+  refine ⟨hk', ?_⟩
+  have hF' : st'.F = st.F ∨ ∃ ρ, st'.blocks ρ = some st'.F := by
+    unfold Store.onBlock at h
+    split at h
+    · cases h
+    split_ifs at h
+    split at h
+    · cases h
+    cases h
+    rename_i σ' _
+    obtain ⟨hF₁, hb₁⟩ := addAtts_F_blocks (Store.updateFinality _ σ') B.fgPayload
+    obtain ⟨hb₂, hF₂⟩ := updateFinality_F_blocks
+      { st with blocks := Function.update st.blocks B.root (some B),
+                σ := Function.update st.σ B.root σ' } σ'
+    rcases hF₂ with e | e
+    · exact Or.inl (hF₁.trans e)
+    · exact Or.inr ⟨_, by rw [hb₁, hb₂, hF₁]; exact e⟩
+  change st'.blocks st'.F.root = some st'.F
+  rcases hF' with e | ⟨ρ, e⟩
+  · have hF0 : st.blocks st.F.root = some st.F := hF
+    have hne : st.F.root ≠ B.root := fun hr => by rw [hr, hnew] at hF0; cases hF0
+    rw [e, hbl, Function.update_of_ne hne]
+    exact hF0
+  · rw [hk' ρ _ e]
+    exact e
+
 end Store
 
 section Local
@@ -167,6 +228,8 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
   · exact Or.inl rfl
   split
   · exact Or.inl rfl
+  split
+  · exact Or.inl rfl
   rename_i hmiss
   split
   · rename_i m hm
@@ -189,9 +252,8 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Family.Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := Family.transition U (Node.onBlock U.key U.node U.time B)
+        let W := Family.publish U (some o) (Node.onBlock U.key U.node U.time B)
         have hw : W.node.fg.blocks = L.node.fg.blocks ∨ (L.node.fg.blocks B.root = none ∧
             W.node.fg.blocks = Function.update L.node.fg.blocks B.root (some B)) :=
           node_onBlock_blocks U.key U.node U.time B

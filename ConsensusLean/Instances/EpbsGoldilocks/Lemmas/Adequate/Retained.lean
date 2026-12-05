@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import all ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
@@ -98,6 +99,8 @@ private theorem FGHeaders.ingest {p : Public} {L : Local ep p} (h : FGHeaders L)
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
     · have he := (onMessage_blocks L m).trans h.1.erase
@@ -125,9 +128,8 @@ private theorem FGHeaders.ingest {p : Public} {L : Local ep p} (h : FGHeaders L)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay,
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hW : FGHeaders W := fgHeaders_onBlock (L := U) h B hs
         change FGHeaders (@ite _ (W.node.fg.blocks B.root = some B) (Classical.propDecidable _) _ W)
         by_cases he : W.node.fg.blocks B.root = some B
@@ -172,7 +174,7 @@ private theorem FGHeaders.recordOwn {p : Public} {L : Local ep p} (h : FGHeaders
     split
     · rename_i e hm ha
       let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
-      let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
       have he : W.node.ac.blocks = U.node.ac.blocks := (onMessage_blocks U m).trans hu.1.erase
       have hW : FGHeaders W := hu.keep (hu.1.congr he rfl) rfl (fun _ hx => he.symm ▸ hx)
       exact hW.retry _
@@ -398,8 +400,11 @@ private theorem ReleaseState.act {p : Public} {L : Local ep p} {hash : Wire.Item
     b.keep (congrArg Prod.fst (act_key_time L d)) (act_retains h.1 d)
   cases d with
   | release =>
-    exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, h.release.2.2.2⟩
-  | retry => exact ⟨h.retry _, by intro _ _ hm; cases hm⟩
+    exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩,
+      fun P cs hm => h.release.2.2.2 P cs (mem_outbox_of_mem_drain hm)⟩
+  | retry =>
+    exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩,
+      fun P cs hm => (h.retry _).2.2.2 P cs (mem_outbox_of_mem_drain hm)⟩
   | receive t =>
     let U : Local ep p := {L with time := t, inbox := []}
     have hU : ReleaseState hash U := ⟨h.1, ⟨h.2.1.1, fun e he => h.2.1.2.1 e
@@ -410,12 +415,13 @@ private theorem ReleaseState.act {p : Public} {L : Local ep p} {hash : Wire.Item
       (fun w e => Family.process w e.1 e.2) hU (fun w hw e he => by
         have hsrc := h.2.1.2.1 e (List.mem_append_right _ he)
         exact hw.process e.1 e.2 hsrc.1 hsrc.2)
-    exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, hR.2.2.2⟩
+    exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩,
+      fun P cs hm => hR.2.2.2 P cs (mem_outbox_of_mem_drain hm)⟩
   | tick t =>
     refine ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, fun P cs hm => keep P ?_⟩
     let c := Goldilocks.Node.acCall L.key L.node t .tick
     apply h.2.2.2 P cs
-    apply transition_envelope_old L (c.1, [c.2]) P cs _ hm
+    apply transition_envelope_old L (c.1, [c.2]) P cs _ (mem_outbox_of_mem_drain hm)
     intro a ha
     have he := Goldilocks.Cut.ac.inj (List.mem_singleton.mp ha)
     subst a
@@ -464,7 +470,7 @@ private theorem ReleaseState.recordOwn {p : Public} {L : Local ep p} {hash : Wir
     split
     · rename_i e _ _
       let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
-      let W := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      let W := Family.publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hb : W.node.ac.blocks = U.node.ac.blocks := (onMessage_blocks U m).trans hU.1.erase
       have hW : ReleaseState hash W := by
         refine ⟨hU.1.congr hb rfl, ⟨hU.2.1.1, hU.2.1.2.1, ?_, ?_⟩,
@@ -478,7 +484,7 @@ private theorem ReleaseState.recordOwn {p : Public} {L : Local ep p} {hash : Wir
         · intro B hB hp
           exact hU.2.1.2.2.2 B (hb ▸ hB) hp
         · intro P cs hm
-          exact (hU.2.2.2 P cs (onMessage_envelope_old U m P cs hm)).keep rfl
+          exact (hU.2.2.2 P cs (onMessage_envelope_old U _ m P cs hm)).keep rfl
             (fun _ hx => hb.symm ▸ hx)
       exact (hW.retry (if L.atTick then 0 else W.pending.length)).2.2.2
     · exact hU.2.2.2

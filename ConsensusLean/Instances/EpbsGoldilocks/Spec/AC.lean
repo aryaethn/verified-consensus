@@ -43,6 +43,9 @@ structure Tally (n : Nat) where
   time : Time
   slot : Nat
   heads : Declaration n Node
+  /-- Only the status (previous-slot) view is recorded
+  (for a voter, counted from the local PTC pool using the unique proposal's FULL binding, if any).
+  -/
   ptc : Option (PtcCount n)
   emittedHead : Option (HeadVote n) := none
   walkDomain : Option (Node × (Node → Prop)) := none
@@ -158,11 +161,6 @@ def uniqueProposal (s : Nat) (C : Beacon sp.n) : Prop :=
 def fullBound (s : Nat) (B : Beacon sp.n) : Prop :=
   ∃ C, uniqueProposal sp A Φ s C ∧ ChildBinds B C .full
 
-/-- Early HEAD waits for names from the unique current proposal, even off the walk. -/
-def declarationsReady (s : Nat) : Prop :=
-  ∀ B ∈ A.blocks.map Prod.fst, uniqueProposal sp A Φ s B →
-    ∀ v ∈ (A.declarations B.root).held, A.heads.counts v
-
 /-- The voter checks HEAD names against its live pool without merging undeclared late votes. -/
 noncomputable def views (proposer : Bool) : Declaration sp.n Node := by
   classical
@@ -226,7 +224,7 @@ noncomputable def walk (proposer : Bool) (atPtc := false) :=
 
 noncomputable def fastExpiry (s : Nat) :=
   let older := ((live sp A Φ t).filter fun l => l.fast && l.slot < s).map Lock.expiry
-  min (s + sp.k) ((older.max?).elim (s+2) (· + sp.c))
+  min (s + sp.k) ((older.max?).elim (s + sp.c) (· + sp.c))
 
 noncomputable def record (x : Node) : State sp.n := by
   classical
@@ -289,7 +287,7 @@ noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root,.full⟩ x → sampled C
-  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬ready H ∨ ¬declarationsReady sp A Φ s) then (A,[]) else
+  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬ready H) then (A,[]) else
   let U := {U with voted := s}
   if ¬A.mayHead s then (U,[]) else
   let x := if ready H then H else

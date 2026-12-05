@@ -36,8 +36,19 @@ theorem closure_snoc (E : List PH.Object) (c : PH.Object) {y : PH.Object} :
     y ∈ closure (E ++ [c]) ↔ y ∈ closure E ∨ y ∈ c.parts := by
   unfold closure; simp [List.flatMap_append]
 
-/-- Every candidate carries only objects the node has seen. -/
-def CarriedSeen (S : Sym) (cs : List PH.Object) : Prop := ∀ c ∈ cs, ∀ y ∈ c.carried, y ∈ S.seen
+/-- Every candidate other than a signed forwarding wrapper carries only objects the node has seen.
+A wrapper's carried objects are checked at its release (`ReleaseOk`). -/
+def CarriedSeen (S : Sym) (cs : List PH.Object) : Prop :=
+  ∀ c ∈ cs, fwdB c.msg = false → ∀ y ∈ c.carried, y ∈ S.seen
+
+theorem fwdB_forwardCandidate (f : Family.Forward N) :
+    fwdB (Family.forwardCandidate f).1 = true := by
+  obtain ⟨t, _ | m, cs⟩ := f <;> rfl
+
+/-- Recording an own forwarding wrapper leaves the seen list unchanged. -/
+theorem recordOwnN_seen_fwd (S : Sym) {o : Obj} (hw : fwdB o.msg = true) :
+    (recordOwnN S o).1.seen = S.seen := by
+  rw [recordOwnN_seen, ingestN_fwd hw]; rfl
 
 theorem recordOwnN_mono (S : Sym) (o : Obj) : ∀ y ∈ S.seen, y ∈ (recordOwnN S o).1.seen := by
   intro y hy; rw [recordOwnN_seen]; exact ingestN_seen_mono (noteProposalsS S [o]) o y hy
@@ -53,10 +64,13 @@ noncomputable def releaseAllN : Nd → List PH.Object → Nd × List PH.Object
     let y := releaseAllN ⟨r.1, r.2 ++ x.rc, x.E ++ [c]⟩ cs
     (y.1, c :: y.2)
 
-/-- Every released candidate is ingested by `ingestN`. -/
+/-- Every released candidate is ingested by `ingestN`, and a signed forwarding wrapper carries only
+objects the node has seen or released. -/
 def ReleaseOk : Nd → List PH.Object → Prop
   | _, [] => True
-  | x, c :: cs => IngestOk (noteProposalsS x.S [c]) c ∧
+  | x, c :: cs => (!fwdB c.msg || c.carried.all fun y : Obj =>
+      decide (y ∈ x.S.seen) || x.E.any fun e => @decide (e = y) (decObj e y)) = true ∧
+      IngestOk (noteProposalsS x.S [c]) c ∧
       ReleaseOk ⟨(recordOwnN x.S c).1, (recordOwnN x.S c).2 ++ x.rc, x.E ++ [c]⟩ cs
 
 noncomputable instance decReleaseOk : ∀ (x : Nd) (cs : List PH.Object), Decidable (ReleaseOk x cs)
@@ -76,12 +90,20 @@ theorem releaseAll_eq (k : Key pubH) : ∀ (cs : List PH.Object) (x : Nd), Good 
   | cons c cs ih =>
     intro x hx hcs hr
     simp only [Model.releaseAll, releaseAllN, ReleaseOk] at hr ⊢
-    have hcar : ∀ y ∈ c.carried, y ∈ x.S.seen := hcs c List.mem_cons_self
+    obtain ⟨hw, hr⟩ := hr
     have hrel : (releasable x.E c && PH.dependencies.ready (closure x.E) c) = true := by
       rw [show PH.dependencies.ready (closure x.E) c = true from rfl, Bool.and_true]
       unfold releasable
       refine List.all_eq_true.2 fun y hy => ?_
-      have h1 : y ∈ closure x.E := hx.inE y (hcar y hy)
+      have h1 : y ∈ closure x.E := by
+        cases hc : fwdB c.msg
+        · exact hx.inE y (hcs c List.mem_cons_self hc y hy)
+        · rw [hc, Bool.not_true, Bool.false_or] at hw
+          rcases Bool.or_eq_true_iff.1 (List.all_eq_true.1 hw y hy) with h | h
+          · exact hx.inE y (of_decide_eq_true (p := (show Obj from y) ∈ x.S.seen) h)
+          · obtain ⟨e, he, hey⟩ := List.any_eq_true.1 h
+            obtain rfl : e = y := @of_decide_eq_true _ (decObj e y) hey
+            unfold closure; exact List.mem_flatMap.2 ⟨e, he, self_mem_parts e⟩
       simpa using h1
     change (if (releasable x.E c && PH.dependencies.ready (closure x.E) c) = true then _ else _) = _
       ∧ _
@@ -93,14 +115,19 @@ theorem releaseAll_eq (k : Key pubH) : ∀ (cs : List PH.Object) (x : Nd), Good 
     change (let r := releaseAll PH hashH k ⟨PH.recordOwn (x.S.loc x.rc) c (digests hashH c),
       x.E ++ [c]⟩ cs; (r.1, c :: r.2)) = _ ∧ _
     rw [hrec]
+    have hcl : Closed (recordOwnN x.S c).1 := by
+      cases hc : fwdB c.msg
+      · exact closed_recordOwn hx.closed hr.1 (hcs c List.mem_cons_self hc)
+      · exact closed_of_seen (recordOwnN_seen_fwd x.S hc) hx.closed
     obtain ⟨h1, h2⟩ := ih ⟨(recordOwnN x.S c).1, (recordOwnN x.S c).2 ++ x.rc, x.E ++ [c]⟩
-      ⟨hx.ok.recordOwnN c, closed_recordOwn hx.closed hr.1 hcar, fun y hy => by
+      ⟨hx.ok.recordOwnN c, hcl, fun y hy => by
         have hy' : y ∈ (ingestN (noteProposalsS x.S [c]) c).seen := (recordOwnN_seen x.S c) ▸ hy
         refine (closure_snoc x.E c).2 ?_
         rcases ingestN_seen_sub _ _ y hy' with rfl | hy'
         · exact Or.inr (self_mem_parts _)
         · exact Or.inl (hx.inE y hy'), hx.out.recordOwnN c, hx.fr.recordOwnN hx.ok c⟩
-      (fun c' hc' y hy => recordOwnN_mono x.S c y (hcs c' (List.mem_cons_of_mem _ hc') y hy))
+      (fun c' hc' hw' y hy => recordOwnN_mono x.S c y
+        (hcs c' (List.mem_cons_of_mem _ hc') hw' y hy))
       hr.2
     exact ⟨by dsimp only; rw [show (⟨(recordOwnN x.S c).1.loc ((recordOwnN x.S c).2 ++ x.rc),
       x.E ++ [c]⟩ : Model.Node PH) = Nd.nd ⟨_, _, _⟩ from rfl, h1], h2⟩
@@ -130,10 +157,15 @@ noncomputable def actN (S : Sym) : PH.Duty →
     Sym × List (Family.ReleaseCheck N) × List (Model.Msg PH.Item PH.Body × List PH.Object)
   | .tick t =>
     let r := tickC spH (eraseState S.ac) S.c S.F S.hr t S.key
-    ({S with ac := r.1, outbox := []}, [], S.outbox ++ emitC S.seen r.2)
-  | .receive t => ({S with time := t, outbox := []}, [], S.outbox)
-  | .release => ({releaseS S with outbox := []}, releaseChecksS S, (releaseS S).outbox)
-  | .retry => (S, [], [])
+    ({S with ac := r.1, outbox := [], forwards := []}, [], S.outbox ++ emitC S.seen r.2 ++
+      (S.forwards ++ fwdC S.seen S.key S.time S.ac r.1 [] (r.2.map (·.msg)) none).map
+        Family.forwardCandidate)
+  | .receive t => ({S with time := t, outbox := [], forwards := []}, [],
+      S.outbox ++ S.forwards.map Family.forwardCandidate)
+  | .release => ({releaseS S with outbox := [], forwards := []}, releaseChecksS S,
+      (releaseS S).outbox ++ (releaseS S).forwards.map Family.forwardCandidate)
+  | .retry => ({S with outbox := [], forwards := []}, [],
+      S.outbox ++ S.forwards.map Family.forwardCandidate)
   | .offer s => if epH.bidValue S.key.val ≤ epH.collateral S.key.val then
       ({S with offered := (bidOf S s, S.ac.input) :: S.offered}, [],
         [(.data (.ac (.bid (bidOf S s))), [])]) else (S, [], [])
@@ -280,25 +312,41 @@ theorem actN_seen (S : Sym) (d : PH.Duty) : (actN S d).1.seen = S.seen := by
   | _ => rfl
 
 theorem actN_out {S : Sym} (h : OutOk S) (d : PH.Duty) :
-    OutOk (actN S d).1 ∧ ∀ c ∈ (actN S d).2.2, ∀ y ∈ c.2, y ∈ S.seen := by
-  have hnil : ∀ T : Sym, (∀ y ∈ T.relay, y ∈ T.seen) → OutOk {T with outbox := []} :=
+    OutOk (actN S d).1 ∧ ∀ c ∈ (actN S d).2.2, fwdB c.1 = false → ∀ y ∈ c.2, y ∈ S.seen := by
+  have hnil : ∀ T : Sym, (∀ y ∈ T.relay, y ∈ T.seen) →
+      OutOk {T with outbox := [], forwards := []} :=
     fun T hT => ⟨fun _ h => absurd h List.not_mem_nil, hT⟩
+  have hfw : ∀ {fs : List (Family.Forward N)} {c}, c ∈ fs.map Family.forwardCandidate →
+      fwdB c.1 = false → False := fun hc hw => by
+    obtain ⟨f, -, rfl⟩ := List.mem_map.1 hc
+    rw [fwdB_forwardCandidate] at hw; cases hw
   cases d with
   | tick t =>
-    refine ⟨hnil _ h.2, fun c hc y hy => ?_⟩
-    change c ∈ S.outbox ++ emitC S.seen _ at hc
+    refine ⟨hnil _ h.2, fun c hc hw y hy => ?_⟩
+    rcases List.mem_append.1 hc with hc | hc
+    · rcases List.mem_append.1 hc with hc | hc
+      · exact h.1 c hc y hy
+      · exact emitC_sub _ _ c hc y hy
+    · exact (hfw hc hw).elim
+  | receive t =>
+    refine ⟨hnil _ h.2, fun c hc hw y hy => ?_⟩
     rcases List.mem_append.1 hc with hc | hc
     · exact h.1 c hc y hy
-    · exact emitC_sub _ _ c hc y hy
-  | receive t => exact ⟨hnil _ h.2, h.1⟩
-  | retry => exact ⟨h, fun _ hc => (List.not_mem_nil hc).elim⟩
+    · exact (hfw hc hw).elim
+  | retry =>
+    refine ⟨hnil _ h.2, fun c hc hw y hy => ?_⟩
+    rcases List.mem_append.1 hc with hc | hc
+    · exact h.1 c hc y hy
+    · exact (hfw hc hw).elim
   | release =>
     have h1 := h.releaseS
-    refine ⟨hnil _ h1.2, fun c hc y hy => ?_⟩
-    rw [← releaseS_seen]; exact h1.1 c hc y hy
+    refine ⟨hnil _ h1.2, fun c hc hw y hy => ?_⟩
+    rcases List.mem_append.1 hc with hc | hc
+    · rw [← releaseS_seen]; exact h1.1 c hc y hy
+    · exact (hfw hc hw).elim
   | offer s =>
     dsimp only [actN]; split
-    · refine ⟨⟨h.1, h.2⟩, fun c hc y hy => ?_⟩
+    · refine ⟨⟨h.1, h.2⟩, fun c hc _ y hy => ?_⟩
       rw [List.mem_singleton] at hc; subst hc; exact absurd hy List.not_mem_nil
     · exact ⟨h, fun _ h => absurd h List.not_mem_nil⟩
   | attest =>
@@ -306,12 +354,12 @@ theorem actN_out {S : Sym} (h : OutOk S) (d : PH.Duty) :
     · exact ⟨h, fun _ h => absurd h List.not_mem_nil⟩
     · split
       · exact ⟨h, fun _ h => absurd h List.not_mem_nil⟩
-      · refine ⟨h, fun c hc y hy => ?_⟩
+      · refine ⟨h, fun c hc _ y hy => ?_⟩
         rw [List.mem_singleton] at hc; subst hc; exact absurd hy List.not_mem_nil
   | propose s =>
     dsimp only [actN]; split
     · exact ⟨h, fun _ h => absurd h List.not_mem_nil⟩
-    · refine ⟨h, fun c hc y hy => ?_⟩
+    · refine ⟨h, fun c hc _ y hy => ?_⟩
       rw [List.mem_singleton] at hc; subst hc; exact signedOf_sub _ y hy
 
 theorem actN_fr {S : Sym} (h : FrS S) (hS : S.Ok) (d : PH.Duty) : FrS (actN S d).1 := by
@@ -338,11 +386,12 @@ theorem actN_fr {S : Sym} (h : FrS S) (hS : S.Ok) (d : PH.Duty) : FrS (actN S d)
     · exact TallyFr.grow h g hS.c_infix
 
 theorem signN_carried {S : Sym} {v : VH} {d : PH.Duty}
-    {cs : List (Model.Msg PH.Item PH.Body × List PH.Object)} (h : ∀ c ∈ cs, ∀ y ∈ c.2, y ∈ S.seen) :
+    {cs : List (Model.Msg PH.Item PH.Body × List PH.Object)}
+    (h : ∀ c ∈ cs, fwdB c.1 = false → ∀ y ∈ c.2, y ∈ S.seen) :
     CarriedSeen S (signN v d cs) := by
-  intro c hc y hy
+  intro c hc hw y hy
   obtain ⟨c', hc', rfl⟩ := List.mem_map.1 hc
-  exact h c' hc' y hy
+  exact h c' hc' hw y hy
 
 theorem dutyStep_N {es : List (Event VH PH.Object)} (v : VH) (x : Nd) (d : PH.Duty) (hx : Good x)
     (hsel : baseH.ownKey v ∈ baseH.sel (PH.role d)) (h : DutyOk v x d) :
@@ -392,7 +441,7 @@ def gossipN (S : Sym) : List PH.Object :=
   if S.relay.isEmpty then [] else [.mk .none (.data .forwarded) S.relay]
 
 theorem gossip_carried {S : Sym} (h : OutOk S) : CarriedSeen S (gossipN S) := by
-  intro c hc y hy
+  intro c hc _ y hy
   unfold gossipN at hc
   split at hc
   · exact absurd hc List.not_mem_nil
@@ -458,23 +507,25 @@ noncomputable def recvN (t : Time) (x : Nd) (o : PH.Object) : Sym × List (Famil
 /-- A delivery of an object carrying no new block. -/
 noncomputable def deliverN (v : VH) (t : Time) (x : Nd) (o : PH.Object) : Nd × List PH.Object :=
   let f := recvN t x o
-  let objs := f.1.outbox.map fun c =>
+  let objs := (f.1.outbox ++ f.1.forwards.map Family.forwardCandidate).map fun c =>
     (.mk (.signed (baseH.ownKey v) (PH.candidateRole (.receive t) c.1)) c.1 c.2 : PH.Object)
-  let a := releaseAllN ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs
+  let a := releaseAllN ⟨{f.1 with outbox := [], forwards := []}, f.2, x.E ++ [o]⟩ objs
   let r := dutyN v a.1 .release
   let g := releaseAllN r.1 (gossipN r.1.S)
   (g.1, a.2 ++ r.2 ++ g.2)
 
 def DeliverOk (v : VH) (t : Time) (x : Nd) (o : PH.Object) : Prop :=
   let f := recvN t x o
-  let objs := f.1.outbox.map fun c =>
+  let objs := (f.1.outbox ++ f.1.forwards.map Family.forwardCandidate).map fun c =>
     (.mk (.signed (baseH.ownKey v) (PH.candidateRole (.receive t) c.1)) c.1 c.2 : PH.Object)
-  let a := releaseAllN ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs
+  let a := releaseAllN ⟨{f.1 with outbox := [], forwards := []}, f.2, x.E ++ [o]⟩ objs
   let r := dutyN v a.1 .release
   let start := {x.S with relay := [], atTick := false, time := t}
   (Stable start ∧ PfOk (noteRcS start (rcPart o), x.rc) o) ∧
-    (∀ c ∈ f.1.outbox, baseH.ownKey v ∈ baseH.sel (PH.candidateRole (.receive t) c.1)) ∧
-    ReleaseOk ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs ∧ DutyOk v a.1 .release ∧
+    (∀ c ∈ f.1.outbox ++ f.1.forwards.map Family.forwardCandidate,
+      baseH.ownKey v ∈ baseH.sel (PH.candidateRole (.receive t) c.1)) ∧
+    ReleaseOk ⟨{f.1 with outbox := [], forwards := []}, f.2, x.E ++ [o]⟩ objs ∧
+    DutyOk v a.1 .release ∧
     ReleaseOk r.1 (gossipN r.1.S)
 
 noncomputable instance (v : VH) (t : Time) (x : Nd) (o : PH.Object) :
@@ -486,6 +537,9 @@ noncomputable instance (v : VH) (t : Time) (x : Nd) (o : PH.Object) :
         (by unfold DutyOk; infer_instance)
       (decReleaseOk _ _))))
 
+set_option maxHeartbeats 400000 in
+-- The receive output now also lists the queued forwarding wrappers; matching the delivery's
+-- duty fold against it takes between 200k and 400k heartbeats.
 theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd} {o : PH.Object}
     (hx : Good x) (h : DeliverOk v t x o) :
     (runH es hz).deliver x.nd v o t = ((deliverN v t x o).1.nd, (deliverN v t x o).2) ∧
@@ -504,7 +558,8 @@ theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd}
     (digests (P := PH) hashH o) hp
   have pof : OutOk (recvN t x o).1 :=
     OutOk.pf _ ⟨hx.out.1, fun _ h => absurd h List.not_mem_nil⟩ o
-  have hfo : Good (⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩ : Nd) :=
+  have hfo : Good (⟨{(recvN t x o).1 with outbox := [], forwards := []}, (recvN t x o).2,
+      x.E ++ [o]⟩ : Nd) :=
     ⟨pinv.ok, pinv.closed, fun y hy => by
       refine (closure_snoc x.E o).2 ?_
       rcases pf_seen _ o y hy with h | h
@@ -526,22 +581,27 @@ theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd}
   have hsel : baseH.ownKey v ∈ baseH.sel (PH.role (.receive t)) :=
     sel_univ (by intro s h; cases h) _
   have hstep : (runH es hz).dutyStep v ⟨pendN x o, x.E ++ [o]⟩ (.receive t) =
-      releaseAll PH hashH (baseH.ownKey v) (Sym.nd {(recvN t x o).1 with outbox := []}
+      releaseAll PH hashH (baseH.ownKey v)
+        (Sym.nd {(recvN t x o).1 with outbox := [], forwards := []}
         (recvN t x o).2 (x.E ++ [o])) ((runH es hz).signedCandidate v (.receive t)
-          (recvN t x o).1.outbox) := by
+          ((recvN t x o).1.outbox ++ (recvN t x o).1.forwards.map Family.forwardCandidate)) := by
     unfold Run.dutyStep
     rw [ite_eq_left
       (show (runH es hz).ownKey v ∈ (runH es hz).sel (PH.role (.receive t)) from hsel)]
     change releaseAll PH hashH (baseH.ownKey v) ⟨(PH.act (pendN x o) (.receive t)).1, x.E ++ [o]⟩
       ((runH es hz).signedCandidate v (.receive t) (PH.act (pendN x o) (.receive t)).2) = _
-    have hrecv' : PH.act (pendN x o) (.receive t) = (({(recvN t x o).1 with outbox := []} : Sym).loc
-        (recvN t x o).2, (recvN t x o).1.outbox) := hrecv
+    have hrecv' : PH.act (pendN x o) (.receive t) =
+        (({(recvN t x o).1 with outbox := [], forwards := []} : Sym).loc (recvN t x o).2,
+          (recvN t x o).1.outbox ++ (recvN t x o).1.forwards.map Family.forwardCandidate) := hrecv
     rw [hrecv']
     rfl
   rw [hstep, signedCandidate_eq (es := es) (hz := hz) hsel _ hrole]
   obtain ⟨a1, a2⟩ := releaseAll_eq (baseH.ownKey v) _
-    (⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩ : Nd)
-    hfo (signN_carried (d := .receive t) pof.1) hrel
+    (⟨{(recvN t x o).1 with outbox := [], forwards := []}, (recvN t x o).2, x.E ++ [o]⟩ : Nd)
+    hfo (signN_carried (d := .receive t) fun c hc hw y hy => by
+      rcases List.mem_append.1 hc with hc | hc
+      · exact pof.1 c hc y hy
+      · obtain ⟨⟨t', _ | m', cs'⟩, -, rfl⟩ := List.mem_map.1 hc <;> cases hw) hrel
   erw [a1]
   have hselr : baseH.ownKey v ∈ baseH.sel (PH.role .release) := sel_univ (by intro s h; cases h) _
   obtain ⟨r1, r2⟩ := dutyStep_N (es := es) (hz := hz) v _ .release a2 hselr hrun

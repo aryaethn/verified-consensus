@@ -1,0 +1,271 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.Lemmas.Tactic.Linarith
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- At an honest read, the finalized floor or a specific earlier confirmation
+event covers the exposed node. An unwritten genesis record is already below the
+floor; it is not a confirmation event. -/
+theorem confirmed_read_below_floor_or_event (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} (hj : HonestCut r y j) :
+    let x := confirmedReadAtCut r y j
+    let f : Node := ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+    RunExtends r x f ∨ ∃ c, EventWithin r j c ∧ RunExtends r x c := by
+  intro x f
+  obtain ⟨hfx, hx | hx⟩ := confirmedReadAtCut_record_or_floor r y j
+  · exact Or.inl (runExtends_of_honestCut hv hj (by
+      change Extends _ (confirmedReadAtCut r y j) f
+      rw [hx]; exact .refl))
+  have hr := runExtends_of_honestCut hv hj hx
+  rcases confirmed_record_eventWithin hv le_rfl hj with hgen | hwrite
+  · -- The path to genesis must start at genesis: genesis has no parent.
+    have hF := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+    have hf : (Goldilocks.Node.frame (Reads.atCut r y j).node).F ∈
+        (Goldilocks.Node.frame (Reads.atCut r y j).node).tree := ⟨hF, .refl⟩
+    obtain ⟨G, hG, hGr⟩ := root_of_extends ⟨_, hf, rfl⟩ (hfx.trans hx)
+    have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+    have hstore := Goldilocks.Store.accepted_tree _ _ _ _ hreach
+    have heq : G = (Family.params (Reads.atCut r y j)).toParams.genesisBlock
+        (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload := by
+      apply hstore.2.1.1 hG.1 hstore.2.2.1
+      exact hGr.trans (congrArg Node.root hgen)
+    have hparent : G.parent = none := by rw [heq]; rfl
+    have hFG := hG.2
+    have hFeq : (Reads.atCut r y j).node.fg.F = G := by
+      rcases hFG.cases_tail with h | ⟨P, _, hPG⟩
+      · exact h.symm
+      · exact absurd (hparent.symm.trans hPG.2.2) (by simp)
+    have hgf : f = (Reads.atCut r y j).node.ac.latestConfirmed := by
+      change (⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ : Node) = _
+      rw [hFeq, hGr, hgen]
+    exact Or.inl (hgf.symm ▸ hr)
+  · exact Or.inr ⟨_, hwrite, hr⟩
+
+/-- A prefix of the raw head need not lie below the anchor. Comparability of
+the intervening writes preserves the record independently of that head path. -/
+theorem confirmed_forward_of_comparable_writes (hclean : CleanRun r) {y : V} {j k : Nat}
+    (hjk : j ≤ k) (hk : HonestCut r y k)
+    (hcmp : ∀ i, j ≤ i → i < k → ∀ p x, ConfirmedEvent r y i p x →
+      NodesComparable r (confirmedReadAtCut r y j) x)
+    (head : let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k)) :
+    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
+  let x := confirmedReadAtCut r y j
+  let L := Reads.atCut r y k
+  let Φ := Goldilocks.Node.frame L.node
+  let F : Node := ⟨Φ.F.root, .pending⟩
+  have hsub : Φ.tree ⊆ HonestBlocks r :=
+    fun _ h => store_subset_honestBlocks hclean.1 hk.1 hk.2 h.1
+  have hF : Φ.F ∈ Φ.tree :=
+    ⟨(blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2, .refl⟩
+  have lift {a b : Node} (h : Extends Φ a b) : RunExtends r a b :=
+    ⟨Φ.F, hsub hF, extends_mono hsub h⟩
+  have floor (h : RunExtends r x F) : RunExtends r x (confirmedReadAtCut r y k) :=
+    source_extends_confirmed_of_honestCut hclean.1 hk (Or.inl h)
+  rcases head with h | hhead
+  · exact floor h
+  have hj := honestCut_of_le hclean.1 hjk hk
+  have hs : RunExtends r x (Reads.atCut r y j).node.ac.latestConfirmed ∨
+      RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ := by
+    let Ψ := Goldilocks.Node.frame (Reads.atCut r y j).node
+    have hsubj : Ψ.tree ⊆ HonestBlocks r :=
+      fun _ h => store_subset_honestBlocks hclean.1 hj.1 hj.2 h.1
+    have hFj := store_subset_honestBlocks hclean.1 hj.1 hj.2
+      ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2)
+    rcases (confirmedReadAtCut_record_or_floor r y j).2 with h | h
+    · exact Or.inr ⟨_, hFj, h ▸ .refl⟩
+    · exact Or.inl ⟨_, hFj, extends_mono hsubj h⟩
+  rcases recordOrF_mono_of_compat hclean.1 hclean.2 hjk hk hs hcmp with hrec | hfin
+  · have hheadPath : Extends Φ (AC.anchor (Family.params L) L.node.ac Φ L.time)
+        (headReadAtCut r y k) := outputHead_extends_anchor hF
+    obtain ⟨A, hA, hAr⟩ := AC.anchor_root (sp := Family.params L) (A := L.node.ac) (t := L.time) hF
+    have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).2.1
+    have hFh : Extends Φ F (headReadAtCut r y k) :=
+      (anchored_of_bound (Φ := Φ) (fun C hC => Goldilocks.Anc.restrict .refl hC.2)
+        (boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hb C hC.1 P hP.1)
+        ⟨A, hA, hAr⟩).trans hheadPath
+    rcases recordCover_frame hclean.1 hclean.2 hk (Or.inr hrec)
+        (nodesComparable_of_common hclean.1 hclean.2 (lift hhead) (lift hFh))
+        (record_held_atCut hclean.1 y k) with h | ⟨hxF, hxrec⟩
+    · exact floor h
+    classical
+    have held := Family.frame_header_retained r y k
+    let retained := (L.node.ac.blocks.map Prod.fst).toFinset
+    have finite : Φ.tree.Finite := (Finset.finite_toSet retained).subset
+      (fun C hC => List.mem_toFinset.mpr (held C hC))
+    have root : Set.InjOn (fun C => C.root) Φ.tree := fun C hC D hD h =>
+      (Family.retained_headers r y k).2 C (held C hC) D (held D hD) h
+    let good := fun n => Extends Φ F n ∧ Extends Φ n L.node.ac.latestConfirmed ∧
+      Extends Φ n (headReadAtCut r y k)
+    have hx : good x := ⟨hxF, hxrec, hhead⟩
+    obtain ⟨m, hm⟩ := Confirmation.deepest_exists finite hx
+      (fun _ h => root_of_extends ⟨Φ.F, hF, rfl⟩ h.1)
+    have heq : confirmedReadAtCut r y k = m := by
+      change (Confirmation.deepest Φ good).getD F = m
+      rw [hm]; rfl
+    rw [heq]
+    exact lift (Confirmation.extends_deepest finite root hm hx
+      (extends_total root hhead (Confirmation.deepest_spec hm).1.2.2))
+  · exact floor hfin
+
+/-- The finalized floor can only advance for one reader. A source already
+covered by that floor stays covered, without a new record or live lock. -/
+theorem floor_coverage_mono (hclean : CleanRun r) {y : V} {j k : Nat}
+    (hjk : j ≤ k) (hk : HonestCut r y k) {x : Node}
+    (hx : RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
+    RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := by
+  let F := (Reads.atCut r y j).node.fg.F
+  have hsub := store_subset_honestBlocks hclean.1 hk.1 hk.2
+  have hF : F ∈ (Reads.atCut r y k).node.fg.tree :=
+    Family.fg_blocks_mono hclean.1 y hjk
+      (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+  exact runExtends_trans hx (runExtends_pending_of_anc (honestChildBinds hclean.1 hclean.2)
+    (hsub hF) ((Family.F_anc_le hclean.1 y hjk).mono hsub) .pending)
+
+/-- Anchor coverage at an honest cut suffices: the anchor either is the finalized floor
+or sits below a rooted stored lock, which the current record already covers. -/
+theorem source_extends_confirmed_of_anchor (hv : (epbsSystem ep V).Valid r)
+    {y : V} {k : Nat} {x : Node} (hk : HonestCut r y k) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    (RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+      Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) →
+    RunExtends r x (confirmedReadAtCut r y k) := by
+  intro L Φ h
+  apply source_extends_confirmed_of_honestCut hv hk
+  rcases h with h | hA
+  · exact Or.inl h
+  rcases AC.anchor_cases (sp := Family.params L) (A := L.node.ac) (Φ := Φ) (t := L.time) with
+      ha | ⟨l, hl, hla⟩
+  · rw [ha] at hA
+    have hF := store_subset_honestBlocks hv hk.1 hk.2
+      ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2)
+    have hsub : Φ.tree ⊆ HonestBlocks r := fun _ hB => store_subset_honestBlocks hv hk.1 hk.2 hB.1
+    exact Or.inl ⟨Φ.F, hF, extends_mono hsub hA⟩
+  have hxl : Extends Φ x l.target := hla ▸ hA
+  have hx := root_of_extends_left (AC.live_root hl) hxl
+  obtain ⟨m, hm, _, ⟨B, hB, hBr⟩, _, _, _, _, hlm⟩ := AC.mem_live hl
+  have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).2.1
+  refine Or.inr ⟨anchored_of_bound (Φ := Φ) (fun C hC => Goldilocks.Anc.restrict .refl hC.2)
+    (boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hb C hC.1 P hP.1) hx, ?_, hA⟩
+  exact extends_of_erase (Ψ := Φ) subset_rfl
+    (recordCovers_atCut (v := y) (k := k) m hm ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr⟩
+      (extends_erase_map (hxl.trans hlm)))
+
+/-- Only non-floor reads need a live forward transfer. In particular a
+finalized read can cross a restart without replaying its old confirmation. -/
+theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
+    (hjk : j ≤ k) (hk : HonestCut r y k)
+    (live : let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      x ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+        Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) :
+    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
+  apply source_extends_confirmed_of_anchor hclean.1 hk
+  by_cases h : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+  · have hF := store_subset_honestBlocks hclean.1 hk.1 hk.2
+      ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2)
+    exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
+  · exact live h
+
+/-- The three conclusions of `HealthyReadPoint.healed`, using the opening's regular deadline
+`d` as the base of the confirmation family. A record written at or before `d` uses the
+pre-base input. The final raw-head path and opening protection are independent of
+confirmation comparability. -/
+theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) :
+    let d := slotStart r B.slot + 6 * r.1.ΔAC
+    PreBaseTipCovered r g d z d (fun _ _ => True) →
+    (∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r y k →
+      let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      x ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k)) →
+    (∀ y, ReadyRead ep r y d →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩) →
+    (∀ y t, d ≤ t → t ≤ z → ReadyRead ep r y t →
+      let tr := (epbsSystem ep V).trace r
+      ∀ k, tr.endCut d ≤ k → k < tr.endCut t → PrefixWriteCoverage r y k ⟨B.root, .pending⟩) →
+    (∀ y w j k, evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j →
+      evtTime r i + 6 * r.1.ΔAC < r.2.cutTime k → r.2.cutTime j ≤ z → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r w k →
+      CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k)) ∧
+    (∀ y j k, j ≤ k → evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r y k →
+      RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
+    ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+      RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  intro d pre head batch keep
+  have : Nonempty V := ⟨r.2.key B.proposer⟩
+  have htime := proposed_evtTime hB.1
+  have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
+    simpa only [htime] using margin
+  have hb : max g 0 + 10 * r.1.ΔAC ≤ d := by
+    dsimp only [d]
+    linarith only [hslotMargin]
+  have hbu : 4 * r.1.ΔAC * B.slot ≤ d :=
+    le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)
+  have hdz : d ≤ z := by simpa only [htime] using deadline
+  have hmargin : g + 6 * r.1.ΔAC ≤ d := by
+    linarith only [le_max_left g 0, r.1.ΔAC_pos, hb]
+  refine ⟨?_, ?_, ?_⟩
+  · intro y w j k hj hk hjz hkz hy hw
+    rw [htime] at hj hk
+    exact healedReads_compatible_drained hclean.1 hclean.2 hD hAdm hb hbu le_rfl hdz pre
+      hy hw hj hk hjz hkz
+  · intro y j k hjk hj hkz hy hk
+    rw [htime] at hj
+    have hon : HonestCut r y k := ⟨hk.1, hk.2.1⟩
+    by_cases hf : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+    · apply source_extends_confirmed_of_honestCut hclean.1 hon
+      rw [hf]
+      exact Or.inl (finalized_pending_runExtends hclean.1 hclean.2 hjk hon)
+    have carried := carriedOn_confLock_drained hclean.1 hclean.2 hD hAdm hb hbu
+    have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin
+      (fun _ _ => True)
+    exact confirmed_forward_of_comparable_writes hclean hjk hon
+      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
+        (confirmationCarried_iff.mpr carried) (carried.mono le_rfl hdz) same
+        (fun _ _ _ _ _ _ _ _ _ => trivial) pre le_rfl hjk hy hk hj hkz)
+      (head y j k hjk hj hkz hy hk hf)
+  · intro y t ht hz hy
+    have hdt : d ≤ t := by simpa only [htime] using ht
+    exact proposal_read_of_lastWrite hclean.1 hB.1 hD ht hy (batch y)
+      (keep y t hdt hz hy)
+
+end Consensus.EpbsGoldilocks
+
+end

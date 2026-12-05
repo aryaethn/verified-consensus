@@ -25,12 +25,11 @@ by its proposer, even if its payload is already sampled. Only inherited FULL
 requires a sample strictly before the HEAD deadline; at timeout retreat before
 an unresolved FULL ancestor. An observation at the deadline may still serve PTC.
 Before $t_s+\Delta$, prepare only if $s>0$, the unlocked walk selects a slot-$s$ beacon,
-every inherited FULL on its path meets the sampling requirement above, and every HEAD name
-of the unique admitted slot-$s$ proposal can be counted. Uniqueness is tested on receipt:
-two distinct contents signed by the slot's proposer disable both declaration merging and
-waiting, even if a missing dependency keeps the second proposal pending. Repeated copies
-of the same signed content do not disable either. At the deadline omit names
-that still cannot be counted. Missing target dependencies withhold support, not participation.
+and every inherited FULL on its path meets the sampling requirement above. Omit HEAD names
+that cannot be counted; they do not delay the vote. Uniqueness is tested on receipt:
+two distinct contents signed by the slot's proposer disable declaration merging even if a
+missing dependency keeps the second proposal pending. Repeated copies of the same signed
+content do not disable merging. Missing target dependencies withhold support, not participation.
 In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
 For the immediately preceding slot's block, the voter's own matching sample must
@@ -71,8 +70,19 @@ any pair as YES, including two non-YES ballots. A sole non-YES counts as NO only
 strictly before the freeze. Otherwise (including an EMPTY binding or proposer equivocation),
 any non-YES or pair counts as NO, and a sole exact YES counts as YES only if received strictly
 before the freeze. All remaining seats abstain. A seat is never counted on both sides.
-Signed originals are relayed before the local pool cap and are still carried among an honest
-proposal's seen signed parts. Payload availability gates the node's FULL step, not individual ballots.
+The unsigned relay carries newly accepted blocks, correctly signed well-formed FG attestations,
+and authentic network AC originals (HEAD, PTC, bids and envelopes). AC originals are relayed before
+any local pool cap and remain among an honest proposal's seen signed parts. As in Goldilocks, a
+fresh pool admission or a block acceptance makes the node queue a wrapper signed by itself, stamped with the admission or acceptance time and
+carrying the exact object (for a block, after its own wrapper of a non-genesis parent), which the
+next draining output submits for guarded release; no signed wrapper is minted for a refused or
+duplicate admission, or for a HEAD ballot, PTC ballot or block dropped by the future-slot check;
+wrappers are never marked seen or carried as evidence, and nothing is certified from the unsigned relay.
+A wrapper queued while recording the node's own released object leaves at its next draining
+duty. Goldilocks queues such wrappers only at a tick, before its trailing polls drain them; ePBS
+also records own envelopes at a delivery, where release is the last duty, so their wrappers wait
+for the node's next event.
+Payload availability gates the node's FULL step, not individual ballots.
 
 \section{Fork choice}
 Start at the justified refined anchor, keep any already crossed edge, and
@@ -108,8 +118,11 @@ maximum score, then minimum root. Either status can be a childless head.
 Use the slot of the voting batch, not the update clock. A status child is not
 a candidate for its own slot's batch. No other optimistic exclusion applies:
 a header binding a new parent status can confirm with stock three-quarters
-of the assigned HEAD committee actually signing an extension, subject to the
-highest live lock's veto, strictly before $t_s+2\Delta$. PTC never enters
+of the assigned HEAD committee signing extensions that the node has resolved,
+subject to the highest live lock's veto, strictly before $t_s+2\Delta$.
+In stock Goldilocks, holding the voted block in the tree resolves its head;
+here the voted status must also be valid, and FULL requires the payload envelope.
+Thus the fast lock counts resolved extensions, as unlock does against a conflicting lock. PTC never enters
 confirmation. The first status confirmation uses the next slot's HEAD votes:
 optimistically before $t_s+6\Delta$, regularly by $t_s+10\Delta$.
 As in Goldilocks's \texttt{OptimisticInclusion}, the optimistic read guarantee
@@ -189,7 +202,8 @@ Ingress does not mark a future-slot HEAD ballot, PTC ballot or block seen, relay
 queue it; a later in-window copy is processed normally. Receipt of an authenticated
 future-slot proposal still records its signed content root for equivocation detection.
 Lean clocks are exact, so the clock-disparity window is zero; no next-slot HEAD is admitted early.
-For a received object, process carried dependencies before the enclosing item.
+Unlike Goldilocks, carried objects are processed before the enclosing item and independently of
+its acceptance.
 A block deferred for a missing dependency is retried alone; its carried objects were processed
 once, on delivery.
 A node records an object it releases itself alone: its carried parts authenticate
@@ -198,7 +212,8 @@ only after the object itself and a waiting carried item is not queued again. On 
 retry newly unblocked items after each object and after recording the builder's own sample.
 On a tick the duties are tick, propose and offer when due, receive, release, attest, then retry.
 Recording a tick release or its own sample does not retry pending items. The last duty retries
-them in queue order, including newly unblocked descendants, without flushing the outbox.
+them in queue order, including newly unblocked descendants, then returns the outbox for
+the usual guarded release and clears it. These outputs do not feed back into that tick's attestation.
 Sampling service starts at local receipt of the binding envelope, not beacon admission.
 We assume the negligible-sampling-error idealisation: an honest node's successful local sample
 implies the payload is available at its receipt time. Each consumed duty tally
@@ -209,7 +224,7 @@ Regular confirmation saves its result even when a live lock vetoes the record;
 it writes a fast lock on the deepest unvetoed candidate with at least half the
 assigned committee and a slow lock on the deepest one extended by every saved
 result of the preceding $k-1$ slots. A fast expiry increments the greatest
-live earlier fast expiry by $c$, or starts at $s+2$, capped at $s+k$.
+live earlier fast expiry by $c$, or starts at $s+c$, capped at $s+k$.
 
 \section{Restart}
 Keep the FG store and anti-slashing record, refined lock targets, saved results,

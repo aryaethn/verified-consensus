@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
@@ -242,6 +243,8 @@ theorem Headers.ingest {L : Local ep p} (h : Headers L) (o : Object p.n)
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
     · exact h.congr ((onMessage_blocks _ m).trans h.erase) rfl
@@ -267,9 +270,8 @@ theorem Headers.ingest {L : Local ep p} (h : Headers L) (o : Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : Headers W := Headers.onBlock (L := U) h B hslot
         change Headers (if W.node.fg.blocks B.root = some B then _ else W)
         split <;> exact hw
@@ -283,6 +285,8 @@ private theorem ingest_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact fun _ he => he
   split
   · exact fun _ he => he
   split
@@ -307,9 +311,8 @@ private theorem ingest_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         change Retains L (if W.node.fg.blocks B.root = some B then _ else W)
         split <;> exact onBlock_retains U h B
       · exact fun _ he => he
@@ -408,7 +411,7 @@ private theorem recordOwn_retains {L : Local ep p} (h : Headers L) (o : Object p
     split
     · rename_i e hm ha
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
       have he := (onMessage_blocks U m).trans hu.erase
       exact hr.trans (fun x hx =>
         retry_retains (if L.atTick then 0 else W.pending.length) (L := W)
@@ -660,10 +663,10 @@ private theorem transition_envelope_old (L : Local ep p)
       injection hbody
     exact (h l hc e he heq).elim
 
-private theorem onMessage_envelope_old (L : Local ep p) (m : Message p.n)
-    (P : Envelope p.n) (cs : List (Object p.n)) :
+private theorem onMessage_envelope_old (L : Local ep p) (origin : Option (Object p.n))
+    (m : Message p.n) (P : Envelope p.n) (cs : List (Object p.n)) :
     (.data (.ac (.envelope P)), cs) ∈
-      (transition L (Goldilocks.Node.onMessage L.key L.node L.time m)).outbox →
+      (publish L origin (Goldilocks.Node.onMessage L.key L.node L.time m)).outbox →
       (.data (.ac (.envelope P)), cs) ∈ L.outbox := by
   apply transition_envelope_old
   intro a ha
@@ -703,12 +706,14 @@ private theorem ingest_checks (L : Local ep p) (o : Object p.n)
   · exact ⟨rfl, fun _ _ h => h⟩
   split
   · exact ⟨rfl, fun _ _ h => h⟩
+  split
+  · exact ⟨rfl, fun _ _ h => h⟩
   dsimp only
   split
   · split <;> exact ⟨rfl, fun _ _ h => h⟩
   split
   · split
-    · exact ⟨rfl, fun P cs => onMessage_envelope_old _ _ P cs⟩
+    · exact ⟨rfl, fun P cs => onMessage_envelope_old _ _ _ P cs⟩
     · exact ⟨rfl, fun _ _ h => h⟩
   · split
     · refine ⟨rfl, fun P cs => ?_⟩
@@ -726,16 +731,21 @@ private theorem ingest_checks (L : Local ep p) (o : Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         suffices ∀ X : Local ep p, X = (if W.node.fg.blocks B.root = some B then _ else W) →
             X.releaseChecks = L.releaseChecks ∧
             ∀ P cs, (.data (.ac (.envelope P)), cs) ∈ X.outbox →
               (.data (.ac (.envelope P)), cs) ∈ L.outbox from this _ rfl
         intro X hX
         subst X
-        split <;> exact ⟨rfl, fun P cs => onBlock_envelope_old U B P cs⟩
+        have hW : W.releaseChecks = L.releaseChecks := rfl
+        have hWo :
+            W.outbox = (transition U (Goldilocks.Node.onBlock U.key U.node U.time B)).outbox :=
+          rfl
+        split
+        · exact ⟨hW, fun P cs h => onBlock_envelope_old U B P cs (hWo ▸ h)⟩
+        · exact ⟨hW, fun P cs h => onBlock_envelope_old U B P cs (hWo ▸ h)⟩
       · exact ⟨rfl, fun _ _ h => h⟩
     · exact ⟨rfl, fun _ _ h => h⟩
 
@@ -791,7 +801,7 @@ private theorem recordOwn_checks_suffix (L : Local ep p) (o : Object p.n)
   · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hs ⊢
     split
     · rename_i e hm ha
-      let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time
+      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨e.slot, e.root, e.payload⟩))
       exact hs.trans (retry_checks_suffix (if L.atTick then 0 else W.pending.length) W)
     · exact hs
@@ -959,7 +969,7 @@ private theorem QueueChecked.recordOwn {L : Local ep p} (h : QueueChecked L)
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
       have he := (onMessage_blocks U m).trans hU.erase
       refine QueueChecked.retry _ (fun P cs hmem => ?_) (hU.congr he rfl)
-      exact (hq P cs (onMessage_envelope_old U m P cs hmem)).mono
+      exact (hq P cs (onMessage_envelope_old U _ m P cs hmem)).mono
         (List.suffix_refl _) (fun _ hx => he.symm ▸ hx)
     · exact hq
   · exact hq
@@ -968,8 +978,7 @@ private theorem QueueChecked.act {L : Local ep p} (h : QueueChecked L) (hh : Hea
     QueueChecked (Family.act L d).1 := by
   classical
   cases d with
-  | receive | release | tick => exact fun _ _ hm => nomatch hm
-  | retry => exact h.retry _ hh
+  | receive | release | tick | retry => exact fun _ _ hm => nomatch hm
   | propose s =>
     intro P cs hm
     exact (h P cs (by simp only [Family.act] at hm; split at hm <;> exact hm)).mono
@@ -1033,8 +1042,12 @@ private theorem QueueChecked.candidate {L : Local ep p} (h : QueueChecked L) (hh
     QueuedFromCheck (Family.act L d).1 P := by
   classical
   cases d with
-  | release => exact (h.release P cs hm).mono (List.suffix_refl _) (by intro _ he; exact he)
-  | retry => exact (List.not_mem_nil hm).elim
+  | release =>
+    exact (h.release P cs (mem_outbox_of_mem_drain hm)).mono (List.suffix_refl _)
+      (by intro _ he; exact he)
+  | retry =>
+    exact (h.retry _ hh P cs (mem_outbox_of_mem_drain hm)).mono (List.suffix_refl _)
+      (by intro _ he; exact he)
   | tick t =>
     let c := Goldilocks.Node.acCall L.key L.node t .tick
     have ho := transition_envelope_old L (c.1, [c.2]) P cs (by
@@ -1042,7 +1055,7 @@ private theorem QueueChecked.candidate {L : Local ep p} (h : QueueChecked L) (hh
       have he := List.mem_singleton.mp ha
       injection he with he'
       subst a
-      exact tick_no_envelope (params L) _ _ t L.key P) hm
+      exact tick_no_envelope (params L) _ _ t L.key P) (mem_outbox_of_mem_drain hm)
     exact (h P cs ho).mono (act_checks_suffix L _) (act_retains hh _)
   | receive t =>
     let U : Local ep p := {L with time := t, inbox := []}
@@ -1051,7 +1064,8 @@ private theorem QueueChecked.candidate {L : Local ep p} (h : QueueChecked L) (hh
       L.inbox (fun u (o, ds) => Family.process u o ds) hU (by
         rintro W ⟨hW, hhW⟩ ⟨o, ds⟩ _
         exact ⟨hW.process hhW o ds, hhW.process o ds⟩)
-    exact (hR.1 P cs hm).mono (List.suffix_refl _) (by intro _ he; exact he)
+    exact (hR.1 P cs (mem_outbox_of_mem_drain hm)).mono (List.suffix_refl _)
+      (by intro _ he; exact he)
   | propose | offer => simp only [Family.act] at hm; split at hm <;> simp at hm
   | attest =>
     simp only [Family.act] at hm
@@ -1067,7 +1081,9 @@ variable {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
 
 private noncomputable abbrev RunProto := protoOf (epbsFamily ep) r.1
 
-private theorem observed_of_communicated (hv : (epbsSystem ep V).Valid r)
+/-- Every part of an object communicated in a valid run (released or received by some node) is
+observed: it is in the view, after that event, of a node honest then. -/
+theorem observed_of_communicated (hv : (epbsSystem ep V).Valid r)
     {o : Object (Fintype.card V)} (ho : ∃ v t outer,
       (r.2.releases v outer t ∨ r.2.receives v outer t) ∧ o ∈ outer.parts) :
     o ∈ r.2.Observed := by
@@ -1616,6 +1632,8 @@ private theorem LocalHeadBound.ingest {L : Local ep p} (o : Object p.n) (ds : Li
   split
   · exact h
   split
+  · exact h
+  split
   · split <;> exact h
   split
   · rename_i m hm
@@ -1637,9 +1655,8 @@ private theorem LocalHeadBound.ingest {L : Local ep p} (o : Object p.n) (ds : Li
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : LocalHeadBound W := HeadBound.onBlock (L := U) B h
         change LocalHeadBound (if W.node.fg.blocks B.root = some B then _ else W)
         split <;> exact hw
@@ -1738,10 +1755,10 @@ private theorem Covered.observation {L : Local ep p} {B : Beacon p.n} {seats : F
     (h : Covered B seats L) (hh : Headers L) (sample : SampleObs)
     (hown : ∀ a : HeadVote p.n, a.signer = L.key → a.slot = (params L).slot L.time →
       backed L.seen (.head a) → L.node.ac.voted = a.slot) :
-    Covered B seats (transition L
+    Covered B seats (publish L none
       (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))) := by
   classical
-  let U := transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))
+  let U := publish L none (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))
   have hb : U.node.ac.blocks = L.node.ac.blocks := (onMessage_blocks L _).trans hh.erase
   have he : U.node.ac.envelopes = L.node.ac.envelopes := by
     change (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample)).1.ac.envelopes = _
@@ -1767,7 +1784,7 @@ private theorem recordOwn_preserves_checked {Q : Local ep p → Prop}
       Q (Family.ingest { U with pending := U.pending.erase e } e.1 e.2))
     (hingest : ∀ U x, x ∈ o.parts → Q U → Q (Family.ingest U x ds))
     (hcheck : ∀ U, Q U → Q (Family.release U) ∧ Covered B seats (Family.release U))
-    (hobs : ∀ U sample, Q U → Q (transition U
+    (hobs : ∀ U sample, Q U → Q (publish U none
       (Goldilocks.Node.onMessage U.key U.node U.time (.observation sample))))
     (hheaders : ∀ U, Q U → Headers U)
     (hown : ∀ U, Q U → ∀ a : HeadVote p.n, a.signer = U.key → a.slot = (params U).slot U.time →
@@ -1847,6 +1864,8 @@ theorem SeenFrom.ingest {hash : Item p.n → Nat} {ok : Object p.n → Prop} {L 
   split
   · exact h
   split
+  · exact h
+  split
   · split
     · exact h
     · refine ⟨h.1, ?_, h.2.2⟩
@@ -1900,9 +1919,8 @@ theorem SeenFrom.ingest {hash : Item p.n → Nat} {ok : Object p.n → Prop} {L 
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hs : SeenFrom hash ok W := by
           refine ⟨seen, h.2.1, ?_, ?_⟩
           · intro P hP
@@ -2136,8 +2154,8 @@ private theorem CheckState.observation {hash : Item p.n → Nat} {ok : Object p.
     {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p}
     (h : CheckState hash ok key lo t L) (sample : SampleObs) :
     CheckState hash ok key lo t
-      (transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))) := by
-  let U := transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))
+      (publish L none (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))) := by
+  let U := publish L none (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))
   have hb : U.node.ac.blocks = L.node.ac.blocks := (onMessage_blocks L _).trans h.2.1.erase
   have he : U.node.ac.envelopes = L.node.ac.envelopes := by
     change (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample)).1.ac.envelopes = _
@@ -2288,7 +2306,7 @@ private theorem CheckState.receive {hash : Item p.n → Nat} {ok : Object p.n �
     exact (hW.process e.1 e.2 hp hd hcheck).1
   refine ⟨hU.1, hU.2.1, hU.2.2.1, ?_, hU.2.2.2.2⟩
   obtain ⟨hl, hh, _⟩ := (votedAt_iff U lo).mp hU.2.2.2.1
-  exact (votedAt_iff {U with outbox := []} lo).mpr
+  exact (votedAt_iff {U with outbox := [], forwards := []} lo).mpr
     ⟨hl, hh, (queuedHeads_iff _).mpr (fun _ he => (List.not_mem_nil he).elim)⟩
 
 private theorem CheckState.act {hash : Item p.n → Nat} {ok : Object p.n → Prop}
@@ -2918,6 +2936,13 @@ theorem seenFrom_atCut {V : Type} [Fintype V] [DecidableEq V]
         · cases e <;> simp only [Event.node] at hw <;>
             simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using ih
   exact (h i).1
+
+/-- Every object a node has seen is a part of an object communicated in the run. -/
+theorem seen_communicated {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (v : V) (i : Nat) {x : Object (Fintype.card V)}
+    (hx : x ∈ (Reads.atCut r v i).seen) :
+    ∃ w t o, (r.2.releases w o t ∨ r.2.receives w o t) ∧ x ∈ o.parts :=
+  (seenFrom_atCut r v i).1 x hx
 
 /-- Protocol-local signature backing only uses parts from actual network objects. -/
 theorem seen_disclosed {V : Type} [Fintype V] [DecidableEq V]

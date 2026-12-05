@@ -67,8 +67,14 @@ def OnChain (r : (epbsSystem ep V).Run) (o : Output) (v : V) (t : Time)
 
 variable {ep} {r : (epbsSystem ep V).Run}
 
-/-- R starts when the reader holds the binding envelope, even without the beacon. An early
-envelope keeps the original strict deadline; a late one gets one delay. An old sample suffices. -/
+/-- Honest release implies availability, and availability persists to the horizon.
+Without receipt of the binding envelope this clause imposes no sample deadline.
+For each availability time t and nonnegative awake start w, set a=max(t,w).
+Under the horizon, honesty and wakefulness
+guards, both facts must hold at some cut from max(a,e₀) inclusive to d exclusive, where d=a+Δ if
+e₀<a+Δ, and d=e₀+Δ otherwise. In particular, if u=e₀−(Δ−1) is nonnegative, the payload is available
+by u, e₀+1 is within the horizon, and the reader is honest at e₀+1 and awake throughout [u,e₀+1],
+taking t=w=u forces a witnessing cut stamped e₀, not necessarily the first receipt cut. -/
 def ServiceR (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
   (∀ v B (P : Envelope (Fintype.card V)) o t, r.2.point.HonestAt v t → r.2.key P.signer = v →
     P.Binds B id → r.2.releases v o t → o.msg = .data (.ac (.envelope P)) →
@@ -85,14 +91,17 @@ def ServiceR (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) :
         max a e₀ ≤ z ∧ z < d ∧ (P, e₀) ∈ (Reads.atCut r v i).node.ac.envelopes ∧
           ∃ receipt ≤ z, (b, receipt) ∈ Reads.samples (Reads.atCut r v i).node.ac
 
-/-- Majority of actual extending signatures certifies availability of the indicated payload. -/
+/-- A majority of held extending ballots (signed, or a declared name for an equivocating seat)
+certifies availability of the indicated payload. -/
 def HeadOracle (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
   ∀ v i, i < r.2.events.length → ∀ q ∈ Reads.talliesAt r v i, r.2.point.HonestAt v q.time →
     ∀ B ∈ q.frame.tree,
       let a := (Confirmation.actual q.frame q.heads ⟨B.root,.full⟩).card
       q.heads.participants.card < 2*a → avail (payloadId B) q.time
 
-/-- The strict PTC majority counts all participants in its denominator. -/
+/-- PTC tallies record only the status view of the previous slot
+(for a voter, counted from the local PTC pool using the unique proposal's FULL binding, if any).
+The strict PTC majority counts all participants in that view in its denominator. -/
 def PtcOracle (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
   ∀ v i, i < r.2.events.length → ∀ q ∈ Reads.talliesAt r v i, r.2.point.HonestAt v q.time →
     ∀ p, q.ptc = some p → ∀ B ∈ q.frame.tree, B.slot = q.slot →
@@ -256,7 +265,8 @@ def ProposalReads (r : (epbsSystem ep V).Run) : Prop := ∀ i b, Proposed ep r i
   ReadyRead ep r (r.2.key b.proposer) t →
   (((HealthyBatch ep r b.slot 3 beacon ∧ FGDrained ep r b.slot (t+6*Δ) ∧
     r.2.point.HonestAt (r.2.key b.proposer) (t+Δ)) ∨
-    (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r) →
+    ((epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r ∧
+      r.2.point.HonestAt (r.2.key b.proposer) (t+Δ))) →
     ∀ v, ReadyRead ep r v (t + 6*Δ) →
     (∃ status, OnChain ep r .confirmed v (t + 6*Δ) b status)) ∧
   (HealthyBatch ep r b.slot 4 beacon → RecoveredDrained ep r b.slot (t+2*Δ) →

@@ -71,9 +71,22 @@ structure Item (n : Nat) where
   deriving Countable
 
 inductive Body (n : Nat) where
-  | ac (m : Message n) | fg (a : Goldilocks.FG.Att n) | forwarded
+  | ac (m : Message n) | fg (a : Goldilocks.FG.Att n)
+  /-- The unsigned compatibility relay wrapper; nothing is certified from it. -/
+  | forwarded
+  /-- A block acceptance at `acceptedAt`, signed by the accepting node. It carries the node's own
+  wrapper of the parent (none for a genesis parent), then the block object. -/
+  | forward (acceptedAt : Time)
+  /-- A fresh AC pool admission of `m` at `admittedAt`, signed by the admitting node. It carries
+  the exact signed object of `m`. -/
+  | messageForward (admittedAt : Time) (m : Message n)
 
 abbrev Object (n : Nat) := Model.Obj n Role (Item n) (Body n)
+
+/-- A signed forwarding wrapper. Processing visits its carried objects; the wrapper itself is not
+marked seen, so it is never carried as evidence. -/
+def Forwarding {n : Nat} (o : Object n) : Prop :=
+  ∃ t, o.msg = .data (.forward t) ∨ ∃ m, o.msg = .data (.messageForward t m)
 
 def msgRole {n : Nat} : Message n → Role
   | .head v => .c1 v.slot
@@ -103,6 +116,15 @@ namespace Family
 open Wire
 
 abbrev Candidate (n : Nat) := Model.Msg (Item n) (Body n) × List (Object n)
+
+/-- A queued signed forwarding wrapper: its time, the forwarded message (`none` for a block
+acceptance) and its carried objects. -/
+abbrev Forward (n : Nat) := Time × Option (Message n) × List (Object n)
+
+/-- The candidate of a queued wrapper: a `forward` body for a block, else a `messageForward`. -/
+def forwardCandidate {n : Nat} : Forward n → Candidate n
+  | (t, none, cs) => (.data (.forward t), cs)
+  | (t, some m, cs) => (.data (.messageForward t m), cs)
 
 /-- Durable release observation. The exact count is `signers.card`. -/
 structure ReleaseCheck (n : Nat) where
@@ -135,6 +157,11 @@ structure Local (ep : EpbsParams) (p : Model.Public) where
   /-- Tick releases defer orphan processing until the duty after attestation. Delivery
   releases have no such duty and retry immediately. -/
   atTick : Bool := false
+  /-- Own signed block wrappers by node root, newest first, retained across restarts. -/
+  wrappers : List (Nat × Object p.n) := []
+  /-- Signed forwarding candidates awaiting the next draining duty, in queue order, retained
+  across restarts. -/
+  forwards : List (Forward p.n) := []
 
 variable {ep : EpbsParams} {p : Model.Public}
 
@@ -147,11 +174,58 @@ noncomputable def init (ep : EpbsParams) (p : Model.Public) (key : Fin p.n)
       proposerKey := key, mayHead := fun s => own (.c1 s), mayPtc := fun s => own (.ptc s)} }
 
 open Classical in
+/-- Queue a signed `forward` wrapper of node `L` for the accepted block `B` of the processed object
+`o` into the wrapper map and forwarding queue `W`: the node's own wrapper of the parent (none for a
+genesis parent), then `o`. A missing non-genesis parent wrapper queues nothing. -/
+noncomputable def queueAccepted (L : Local ep p) (o : Object p.n)
+    (W : List (Nat × Object p.n) × List (Forward p.n)) (B : Beacon p.n) :
+    List (Nat × Object p.n) × List (Forward p.n) :=
+  let parent : Option (Option (Object p.n)) := match B.parent with
+    | none => none
+    | some root => if root = ep.genesisRoot then some none else (W.1.lookup root).map some
+  match parent with
+  | none => W
+  | some q =>
+    let parts := q.toList ++ [o]
+    ((B.root, .mk (.signed L.key .localDuty) (.data (.forward L.time)) parts) :: W.1,
+      W.2 ++ [(L.time, none, parts)])
+
+open Classical in
 noncomputable def transition (L : Local ep p) (r : Goldilocks.NodeState (epbsAC (params L)) ×
     List (Goldilocks.Cut (epbsAC (params L)))) : Local ep p :=
   { L with node := r.1, outbox := L.outbox ++ r.2.flatMap fun c => match c with
       | .fg _ => []
       | .ac l => l.emits.map fun e => (.data (.ac e.msg),L.seen.filter fun o => o.auth ≠ .none) }
+
+open Classical in
+/-- `transition`, then queue signed wrappers for successful block acceptances of `origin` and for
+fresh networked pool insertions. Candidate messages are the message call and the own emissions.
+A fresh received message is forwarded with the exact object it arrived in (`origin`), a fresh own
+emission with its own signed object. Refused and duplicate calls queue nothing. -/
+noncomputable def publish (L : Local ep p) (origin : Option (Object p.n))
+    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
+    Local ep p :=
+  let parts := L.seen.filter fun o => o.auth ≠ .none
+  let own := r.2.flatMap fun c => match c with
+    | .fg _ => []
+    | .ac l => l.emits.map (·.msg)
+  let candidates := r.2.flatMap fun c => match c with
+    | .fg _ => []
+    | .ac l => (match l.call with
+        | .message m => [m]
+        | _ => []) ++ l.emits.map (·.msg)
+  let admitted := candidates.dedup.filter fun m => (∀ x, m ≠ .observation x) ∧
+    ¬ (epbsAC (params L)).holdsMsg L.node.ac m ∧ (epbsAC (params L)).holdsMsg r.1.ac m
+  let objOf := fun (m : Message p.n) =>
+    if m ∈ own then some (.mk (.signed L.key (msgRole m)) (.data (.ac m)) parts) else origin
+  let accepted : List (Beacon p.n) := r.2.filterMap fun c => match c with
+    | .fg (.block B true) => some B
+    | _ => none
+  let queued := origin.elim (L.wrappers, L.forwards) fun o =>
+    accepted.foldl (queueAccepted L o) (L.wrappers, L.forwards)
+  let fwd := admitted.filterMap fun m =>
+    (objOf m).map fun o => ((L.time, some m, [o]) : Forward p.n)
+  { transition L r with wrappers := queued.1, forwards := queued.2 ++ fwd }
 
 abbrev backed {n : Nat} := @Wire.backed n
 
@@ -174,18 +248,20 @@ def futureSlot (L : Local ep p) (o : Object p.n) : Prop :=
 open Classical in
 noncomputable def ingest (L : Local ep p) (o : Object p.n)
     (digests : List (Item p.n × Nat)) : Local ep p :=
+  if Forwarding o then L else
   if o ∈ L.seen then L else
   if futureSlot L o then L else
   if missingDependency L o then
     {L with pending := if (o,digests) ∈ L.pending then L.pending else L.pending ++ [(o,digests)]}
   else
-  let L := {L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay}
+  let L := {L with seen := o :: L.seen}
   match o.msg with
   | .data (.ac m) => if authentic o m then
-      transition L (Goldilocks.Node.onMessage L.key L.node L.time m) else L
+      let L := {L with relay := if ∀ x, m ≠ .observation x then o :: L.relay else L.relay}
+      publish L (some o) (Goldilocks.Node.onMessage L.key L.node L.time m) else L
   | .data (.fg a) => if o.auth = .signed a.val .fg ∧ a.WellFormed then
-      transition L (Goldilocks.Node.onAttestation L.node a) else L
-  | .data .forwarded => L
+      transition {L with relay := o :: L.relay} (Goldilocks.Node.onAttestation L.node a) else L
+  | .data _ => L
   | .item i => match o.auth, digests.lookup i with
     | .signed k (.proposer s), some digest =>
       let B := i.beacon ep.genesisRoot digest k
@@ -201,11 +277,11 @@ noncomputable def ingest (L : Local ep p) (o : Object p.n)
         let decl : Declaration p.n Node := ⟨held,i.header.heads.support ∩ held⟩
         let A := {L.node.ac with declarations := Function.update L.node.ac.declarations root decl}
         let L := {L with node := {L.node with ac := A}}
-        let U := transition L (Goldilocks.Node.onBlock L.key L.node L.time B)
+        let U := publish L (some o) (Goldilocks.Node.onBlock L.key L.node L.time B)
         if U.node.fg.blocks root = some B then
           let certs := i.header.paymentEvidence.filterMap fun e => some (root,
             {e with votes := e.votes.filter fun w => backed o.parts (.head w)})
-          {U with certificates := certs ++ U.certificates, reservations :=
+          {U with relay := o :: U.relay, certificates := certs ++ U.certificates, reservations :=
             if ep.eager L.key.val ∧ i.header.bid.builder = L.key ∧
                 (U.reservations.lookup i.header.bid).isNone then
               U.reservations ++ [(i.header.bid,root)] else U.reservations}
@@ -286,7 +362,7 @@ noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧
         (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
-      let V := transition U (Goldilocks.Node.onMessage U.key U.node U.time
+      let V := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨e.slot,e.root,e.payload⟩))
       retry (if L.atTick then 0 else V.pending.length) V else U
   | _ => U
@@ -294,14 +370,16 @@ noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p
 open Classical in
 noncomputable def act (L : Local ep p) (d : Duty) : Local ep p × List (Candidate p.n) :=
   match d with
-  | .retry => (retry L.pending.length L, [])
+  | .retry =>
+    let U := retry L.pending.length L
+    ({U with outbox := [], forwards := []},U.outbox ++ U.forwards.map forwardCandidate)
   | .receive t =>
     let U := L.inbox.foldl (fun u (o,ds) => process u o ds) {L with time := t, inbox := []}
-    ({U with outbox := []},U.outbox)
+    ({U with outbox := [], forwards := []},U.outbox ++ U.forwards.map forwardCandidate)
   | .tick t =>
     let r := Goldilocks.Node.acCall L.key L.node t .tick
-    let U := transition L (r.1,[r.2])
-    ({U with outbox := []},U.outbox)
+    let U := publish L none (r.1,[r.2])
+    ({U with outbox := [], forwards := []},U.outbox ++ U.forwards.map forwardCandidate)
   | .propose s =>
     let r := Goldilocks.Node.acProposal L.node L.time
     match r.2.2 with
@@ -319,7 +397,7 @@ noncomputable def act (L : Local ep p) (d : Duty) : Local ep p × List (Candidat
     else (L,[])
   | .release =>
     let U := release L
-    ({U with outbox := []},U.outbox)
+    ({U with outbox := [], forwards := []},U.outbox ++ U.forwards.map forwardCandidate)
   | .attest =>
     -- The FG update of composition.tex: only at a public time with `sign(y, t)`, which for
     -- ePBS is the stock default calendar (every public time may sign); otherwise the whole
@@ -364,7 +442,7 @@ noncomputable def epbsFamily (ep : EpbsParams) : Model.ProtocolFamily epbsSchema
     candidateRole := fun _ m => match m with
       | .item i => .proposer i.slot | .data (.ac m) => Wire.msgRole m
       | .data (.fg _) => .fg | _ => .localDuty
-    participationRole := fun t => if t % (4*p.ΔAC) = p.ΔAC then some (.c1 (slot t)) else none
+    participationRole := fun t => some (.c1 (slot t))
     duties := fun t => [.tick t] ++
       (if t > 0 ∧ t % (4*p.ΔAC) = 0 then [.propose (slot t)] else []) ++
       (if t % (4*p.ΔAC) = 2*p.ΔAC then [.offer (slot t+1)] else []) ++

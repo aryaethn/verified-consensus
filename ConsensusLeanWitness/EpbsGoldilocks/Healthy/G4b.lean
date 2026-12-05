@@ -158,8 +158,8 @@ theorem recoveredBatchStart2 : RecoveredBatchStart epH RH 2 :=
 
 /-- **G4(b) beacon rows on HK.** B1 is `Proposed` by a ready proposer in a valid, excuse-free,
 admissible run, and every premise of HealthyBeacon (`HealthyBatch` at den `3`), SleepyBeacon
-(`Sleepy`) and OptimisticBeacon (recovered `HealthyBatch` at den `4`, readers
-ready at the batch start and at `t + 2Δ`, awake and joined throughout) holds. So do the rows'
+(`Sleepy` and proposer honesty at `t + Δ`) and OptimisticBeacon (recovered `HealthyBatch` at
+den `4`, readers ready at batch start and at `t + 2Δ`, awake and joined throughout) holds. So do the
 conclusions: every reader has B1 on its confirmed chain at `t + 6Δ` and, honestly, at `t`. -/
 theorem g4b_healthyBatch_beacon : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem epH VH).Excuse RH ∧
     Admissible epH RH availH ∧ ∃ (i : Nat) (b : Blk), Proposed epH RH i b ∧
@@ -168,6 +168,7 @@ theorem g4b_healthyBatch_beacon : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSyste
     HealthyBatch epH RH b.slot 4 ⟨b.root, .pending⟩ ∧
     RecoveredBatchStart epH RH b.slot ∧
     (epbsSystem epH VH).Sleepy (epbsProgress epH VH).toExternal (epbsContract epH) RH ∧
+    RH.2.point.HonestAt (RH.2.key b.proposer) (4 * RH.1.ΔAC * b.slot + RH.1.ΔAC) ∧
     BeaconAtSix epH RH b ∧
     ∀ v, ReadyRead epH RH v (4 * RH.1.ΔAC * b.slot) ∧
       ReadyRead epH RH v (4 * RH.1.ΔAC * b.slot + 2 * RH.1.ΔAC) ∧
@@ -177,7 +178,7 @@ theorem g4b_healthyBatch_beacon : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSyste
   obtain ⟨o, ho, x, hxo, hs, hs1, hk, -, h4, -, h10, -, hv0, hv1, -, -, -, -⟩ := b1_facts
   obtain ⟨hprop, hkey, hslot, hsl⟩ := proposed_B1 hkOk ho hxo hs hs1 hk
   refine ⟨hk_valid', hk_noExcuse', hk_admissible', cutH 3, beaconOf x, hprop, ?_, ?_, ?_,
-    ?_, sleepy_H hkOk, ?_, fun v => ⟨?_, ?_, ?_, 4, ?_, ?_, ?_, .pending, ?_⟩⟩
+    ?_, sleepy_H hkOk, honest_H _ _, ?_, fun v => ⟨?_, ?_, ?_, 4, ?_, ?_, ?_, .pending, ?_⟩⟩
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
   · rw [hsl]; exact healthyBatch1 hkOk endOk 3 hv0 hv1
   · rw [hsl]; exact healthyBatch1 hkOk endOk 4 hv0 hv1

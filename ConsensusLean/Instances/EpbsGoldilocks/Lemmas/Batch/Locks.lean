@@ -224,20 +224,21 @@ theorem optimisticSelect_comparable (hRoot : Set.InjOn (fun B : Beacon sp.n => B
     {joined : Prop} {veto : Node → Prop} {V : Declaration sp.n Node} {b x : Node}
     (seats F : Finset (Fin sp.n)) (hseats : seats.card = sp.committeeSize)
     (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
-    (hAssigned : ∀ a ∈ V.held, a.signer ∈ seats)
-    (hHonest : ∀ a ∈ V.held, a.signer ∉ F → Extends Φ b a.target ∨ Extends Φ a.target b)
+    (hAssigned : ∀ a ∈ V.support, a.signer ∈ seats)
+    (hHonest : ∀ a ∈ V.support, a.signer ∉ F → (∃ B ∈ Φ.tree, B.root = a.target.root) →
+      Extends Φ b a.target ∨ Extends Φ a.target b)
     (h : Confirmation.optimisticSelect sp Φ t joined veto V = some x) :
     Extends Φ b x ∨ Extends Φ x b := by
   classical
   have hq := Confirmation.actual_quorum_of_optimisticSelect h (Relation.ReflTransGen.refl)
   by_contra hx
-  have hsub : Confirmation.actual Φ V x ⊆ seats ∩ F := by
+  have hsub : Confirmation.actual Φ { V with held := V.support } x ⊆ seats ∩ F := by
     intro k hk
     obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
-    obtain ⟨ha, hxa, -⟩ := Finset.mem_filter.mp ha
+    obtain ⟨ha, hxa, hr⟩ := Finset.mem_filter.mp ha
     refine Finset.mem_inter.mpr ⟨hAssigned a ha, ?_⟩
     by_contra hF
-    exact hx (comparable_of_extends hRoot (hHonest a ha hF) hxa)
+    exact hx (comparable_of_extends hRoot (hHonest a ha hF hr) hxa)
   have := Finset.card_le_card hsub
   omega
 
@@ -529,7 +530,7 @@ theorem slot_le_fastExpiry {s : Nat} (hs : sp.slot t ≤ s + 2) :
   have hk := sp.two_le_k
   apply le_min (by omega)
   cases hm : (((live sp A Φ t).filter fun l => l.fast && l.slot < s).map Lock.expiry).max? with
-  | none => simpa using hs
+  | none => exact hs.trans (Nat.add_le_add_left sp.two_le_c s)
   | some m =>
     simp only [Option.elim_some]
     obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.max?_mem hm)
@@ -613,16 +614,16 @@ theorem optimisticSelect_extends (hTree : Φ.tree.Finite)
     (hb : Confirmation.Candidate Φ (sp.slot t) b) (hveto : ¬ veto b)
     (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hseats : seats.card = sp.committeeSize)
     (hFault : 4 * (seats \ Hn).card < seats.card)
-    (hAssigned : ∀ a ∈ V.held, a.signer ∈ seats)
-    (hHonest : ∀ a ∈ V.held, a.signer ∈ Hn → Extends Φ b a.target)
-    (hCast : ∀ k ∈ Hn, ∃ a ∈ V.held, a.signer = k ∧ ∃ B ∈ Φ.tree, B.root = a.target.root) :
+    (hAssigned : ∀ a ∈ V.support, a.signer ∈ seats)
+    (hHonest : ∀ a ∈ V.support, a.signer ∈ Hn → Extends Φ b a.target)
+    (hCast : ∀ k ∈ Hn, ∃ a ∈ V.support, a.signer = k ∧ ∃ B ∈ Φ.tree, B.root = a.target.root) :
     ∃ y, Confirmation.optimisticSelect sp Φ t joined veto V = some y ∧ Extends Φ b y := by
   classical
   have hsd := Finset.card_sdiff_add_card_inter seats Hn
   rw [Finset.inter_eq_right.mpr hHs] at hsd
   let p := fun x => Confirmation.Candidate Φ (sp.slot t) x ∧ ¬ veto x ∧
-    3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ V x).card
-  have hHa : Hn ⊆ Confirmation.actual Φ V b := by
+    3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ { V with held := V.support } x).card
+  have hHa : Hn ⊆ Confirmation.actual Φ { V with held := V.support } b := by
     intro k hk
     obtain ⟨a, ha, rfl, hr⟩ := hCast k hk
     exact Finset.mem_image.mpr ⟨a, Finset.mem_filter.mpr ⟨ha, hHonest a ha hk, hr⟩, rfl⟩
@@ -631,7 +632,7 @@ theorem optimisticSelect_extends (hTree : Φ.tree.Finite)
     intro y hy
     by_contra hy'
     push Not at hy'
-    have hsub : Confirmation.actual Φ V y ⊆ seats \ Hn := by
+    have hsub : Confirmation.actual Φ { V with held := V.support } y ⊆ seats \ Hn := by
       intro k hk
       obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
       obtain ⟨ha, hya, -⟩ := Finset.mem_filter.mp ha

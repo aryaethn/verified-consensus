@@ -34,10 +34,11 @@ def HealthyBeacon : Prop := ForProposal (V := V) ep fun r b =>
   HealthyBatch ep r b.slot 3 ⟨b.root,.pending⟩ → FGDrained ep r b.slot (t+6*Δ) →
     r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) → BeaconAtSix ep r b
 
-/-- Conjunct 1, Sleepy (B5): synchrony and sleepy participation suffice for the same
-six-delay read without assuming a Healthy batch or `PromptHeads`. -/
+/-- Conjunct 1, Sleepy (B5): if the ready proposer is still honest one delay later,
+the same six-delay read holds without assuming a Healthy batch or `PromptHeads`. -/
 def SleepyBeacon : Prop := ForProposal (V := V) ep fun r b =>
-  (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r → BeaconAtSix ep r b
+  (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r →
+  r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot + r.1.ΔAC) → BeaconAtSix ep r b
 
 /-- Every represented integer time from batch start through cutoff has an awake, joined
 reader. This is the existing optimistic-read guard; it does not imply start readiness. -/

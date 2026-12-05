@@ -33,8 +33,9 @@ authenticate and back the object. Node-local regression tests on the two-key par
   does not process `x`'s parts again, so `f` stays unseen and unstored (before deferred items
   were kept apart from fresh deliveries, it was admitted there: a same-time FG call ahead of the
   tick's `.attest`).
-* `deferred_item_retried_when_parent_lands`. Without a restart, the waiting `x` is admitted by
-  the retry after its parent `P` is delivered and admitted. -/
+* `deferred_item_retried_when_parent_lands`. Without a restart, the waiting `x` is taken by the
+  retry after its parent `P` is delivered and admitted: it is seen and the queue is empty (no FG
+  store lookup is claimed). -/
 
 namespace Consensus.EpbsGoldilocks.MultiNode.OwnRecord
 
@@ -106,13 +107,15 @@ noncomputable def fgOf (L : Loc) : Store sp2.toParams (Header sp2.n) := L.node.f
 
 theorem blocks1_root (B : Blk) : blocks1 B B.root = some B := Function.update_self ..
 
-theorem ite_cert {c : Prop} {_ : Decidable c} (U : Loc) (x : List (Nat × PaymentEvidence pub2.n))
+theorem ite_cert {c : Prop} {_ : Decidable c} (U : Loc) (r : List (Wire.Object pub2.n))
+    (x : List (Nat × PaymentEvidence pub2.n))
     (y : List (Bid pub2.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).pending = U.pending ∧
-    (if c then {U with certificates := x, reservations := y} else U).time = U.time ∧
-    (if c then {U with certificates := x, reservations := y} else U).key = U.key ∧
-    (if c then {U with certificates := x, reservations := y} else U).seen = U.seen ∧
-    fgOf (if c then {U with certificates := x, reservations := y} else U) = fgOf U := by
+    (if c then {U with relay := r, certificates := x, reservations := y}
+      else U).pending = U.pending ∧
+    (if c then {U with relay := r, certificates := x, reservations := y} else U).time = U.time ∧
+    (if c then {U with relay := r, certificates := x, reservations := y} else U).key = U.key ∧
+    (if c then {U with relay := r, certificates := x, reservations := y} else U).seen = U.seen ∧
+    fgOf (if c then {U with relay := r, certificates := x, reservations := y} else U) = fgOf U := by
   split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem release_eq (L : Loc) : (Family.release L).node = L.node ∧
@@ -139,7 +142,10 @@ theorem retry_stuck (L : Loc) (h : ∀ e ∈ L.pending, Family.missingDependency
 theorem ingest_seen {L : Loc} {o : Wire.Object pub2.n} (h : o ∈ L.seen)
     (ds : List (Wire.Item pub2.n × Nat)) : Family.ingest L o ds = L := by
   classical
+  by_cases hw : Wire.Forwarding o
+  · exact Family.ingest_of_forwarding L ds hw
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hw)]
   rw [ite_eq_left_of_eq_true _ _ (eq_true h)]
 
 open Classical in
@@ -149,7 +155,11 @@ theorem ingest_missing {L : Loc} {o : Wire.Object pub2.n} (hn : o ∉ L.seen)
     Family.ingest L o ds = {L with pending :=
       if (o, ds) ∈ L.pending then L.pending else L.pending ++ [(o, ds)]} := by
   classical
+  have hw : ¬ Wire.Forwarding o := by
+    obtain ⟨i, hi, -⟩ := hm
+    rintro ⟨_, h | ⟨_, h⟩⟩ <;> rw [hi] at h <;> cases h
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hw)]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_left_of_eq_true _ _ (eq_true hm)]
 
@@ -159,6 +169,8 @@ theorem ingest_forwarded {L : Loc} {o : Wire.Object pub2.n} (hn : o ∉ L.seen)
       fgOf (Family.ingest L o ds) = fgOf L := by
   classical
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _
+    (eq_false (by rintro ⟨_, h | ⟨_, h⟩⟩ <;> rw [ho] at h <;> cases h))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _
     (eq_false (Family.not_futureSlot_of_msg _ (by simp [ho]) (by simp [ho]) (by simp [ho]))),
     ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [ho] at hi; cases hi))]
@@ -182,20 +194,23 @@ theorem ingest_frame (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
   · rw [ingest_seen hs]; exact ⟨rfl, rfl, rfl, Or.inl rfl, fun _ _ => rfl⟩
   by_cases hf : Family.futureSlot L o
   · rw [Family.ingest_of_futureSlot L ds hf]; exact ⟨rfl, rfl, rfl, Or.inl rfl, fun _ _ => rfl⟩
+  by_cases hw : Wire.Forwarding o
+  · rw [Family.ingest_of_forwarding L ds hw]; exact ⟨rfl, rfl, rfl, Or.inl rfl, fun _ _ => rfl⟩
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hw)]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_right_of_eq_false _ _ (eq_false hm)]
   dsimp only
-  rcases hmsg : o.msg with i | (m | a | _) <;> dsimp only
+  rcases hmsg : o.msg with i | (m | a | _ | t | t) <;> dsimp only
   · rcases hau : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;>
       try exact ⟨rfl, rfl, rfl, Or.inr rfl, fun _ _ => rfl⟩
     rcases hd : ds.lookup i with _ | d
     · exact ⟨rfl, rfl, rfl, Or.inr rfl, fun _ _ => rfl⟩
     dsimp only
     split
-    · rw [(ite_cert _ _ _).1, (ite_cert _ _ _).2.1, (ite_cert _ _ _).2.2.1,
-        (ite_cert _ _ _).2.2.2.1,
-        (ite_cert _ _ _).2.2.2.2]
+    · rw [(ite_cert _ _ _ _).1, (ite_cert _ _ _ _).2.1, (ite_cert _ _ _ _).2.2.1,
+        (ite_cert _ _ _ _).2.2.2.1,
+        (ite_cert _ _ _ _).2.2.2.2]
       refine ⟨rfl, rfl, rfl, Or.inr rfl, fun r hr => ?_⟩
       have hr' : r ≠ (i.beacon ep2.genesisRoot d k).root := hr i d rfl hd
       exact node_onBlock_blocks (A := epbsAC (Family.params L)) _ _ _ _ hr'
@@ -206,6 +221,8 @@ theorem ingest_frame (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
       exact congrFun (onAttestation_blocks _ _) r
     · exact ⟨rfl, rfl, rfl, Or.inr rfl, fun _ _ => rfl⟩
   · exact ⟨rfl, rfl, rfl, Or.inr rfl, fun _ _ => rfl⟩
+  · exact absurd ⟨t, Or.inl hmsg⟩ hw
+  · exact absurd ⟨t, Or.inr ⟨_, hmsg⟩⟩ hw
 
 theorem node_onBlock_fg {A : NodeAC sp2.toParams} (self : Fin sp2.n) (st : NodeState A) (t : Time)
     (B : A.Blk) : (Node.onBlock self st t B).1.fg =
@@ -237,6 +254,8 @@ theorem ingest_admit {L : Loc} {o : Wire.Object pub2.n} {i : Wire.Item pub2.n} {
         ((fgOf L).onBlock (i.beacon ep2.genesisRoot d k)).getD (fgOf L) := by
   classical
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;> rw [ho] at hfw <;> cases hfw))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_right_of_eq_false _ _ (eq_false hm)]
   dsimp only
@@ -245,7 +264,7 @@ theorem ingest_admit {L : Loc} {o : Wire.Object pub2.n} {i : Wire.Item pub2.n} {
   rw [ha, hd]
   dsimp only
   rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-  rw [(ite_cert _ _ _).2.2.2.1, (ite_cert _ _ _).2.2.2.2]
+  rw [(ite_cert _ _ _ _).2.2.2.1, (ite_cert _ _ _ _).2.2.2.2]
   exact ⟨List.mem_cons_self, node_onBlock_fg (A := epbsAC (Family.params L)) _ _ _ _⟩
 
 open Classical in
@@ -261,6 +280,9 @@ theorem ingest_data {L : Loc} {o : Wire.Object pub2.n} {m : Message pub2.n} (hn 
       (Family.ingest L o ds).key = L.key ∧ (Family.ingest L o ds).time = L.time := by
   classical
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+      first | cases hfw | (simp only [hm] at hfw; cases hfw)))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
   dsimp only
@@ -603,7 +625,7 @@ theorem recordOwn_env (T : Time) :
   simp only [hrV] at hrec
   rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, rfl, Gen, 0, hGen, e0_binds⟩)] at hrec
   -- the sample
-  generalize hW : Family.transition V _ = W at hrec
+  generalize hW : Family.publish V none _ = W at hrec
   have hWac : W.node.ac = ((epbsAC sp2).step V.key V.node.ac (Node.frame V.node) V.time
       (.message (.observation ⟨0, 0, 0⟩))).1 := by rw [← hW]; rfl
   have hWfg : fgOf W = st0 := by rw [← hW]; exact hfV
@@ -737,8 +759,11 @@ theorem pre_delivered_wrapper_held_not_admitted :
     have hd : ¬ Family.missingDependency U forwardedHead := by
       simp [Family.missingDependency,forwardedHead]
     unfold Family.ingest
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+      rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+        cases hfw))]
     rw [ite_eq_right (by simp [hu]),ite_eq_right hf,ite_eq_right hd]
-    simp only [forwardedHead, Model.Obj.msg, Model.Obj.auth, ↓reduceIte, hu]
+    simp only [forwardedHead, Model.Obj.msg, hu]
   have hW : W.pending.length = 0 := by rw [(release_eq L).2.2.1]; rfl
   have hEarly : (Family.process L forwardedHead (dg forwardedHead)).node.ac.heads = [] := by
     let f := fun (U : Loc) o => let V := Family.release (Family.ingest U o (dg forwardedHead))
@@ -760,9 +785,14 @@ theorem pre_delivered_wrapper_held_not_admitted :
     rfl
   let T : Loc := {L with time := 4}
   let I := Family.ingest T oH (dg oH)
-  have hI : I = Family.transition {T with seen := [oH], relay := [oH]}
+  have hI : I = Family.publish { T with
+        seen := [oH]
+        relay := if (∀ x, Message.head vH ≠ Message.observation x) then [oH] else [] } (some oH)
       (Node.onMessage T.key T.node T.time (.head vH)) := by
     unfold I Family.ingest
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+      rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+        cases hfw))]
     rw [ite_eq_right (show oH ∉ T.seen from List.not_mem_nil),
       ite_eq_right (Family.not_futureSlot_head T rfl (by decide)),
       ite_eq_right (by simp [Family.missingDependency,oH])]
@@ -801,7 +831,8 @@ theorem pre_delivered_wrapper_held_not_admitted :
     have hrelay : (Family.release I).relay = [oH] := by
       unfold Family.release
       dsimp only
-      split <;> change I.relay = [oH] <;> rw [hI] <;> rfl
+      split <;> change I.relay = [oH] <;> rw [hI] <;>
+        exact ite_eq_left (fun _ h => by cases h)
     change List.map (fun mc : Family.Candidate pub2.n =>
       (.mk .none mc.1 mc.2 : P2.Object))
       (if (Family.release I).relay.isEmpty then []
@@ -821,15 +852,19 @@ carried parts, and never revisits `pending`. -/
 
 section Deferred
 
-theorem inbox_ite {c : Prop} [Decidable c] (U : Loc) (x : List (Nat × PaymentEvidence pub2.n))
+theorem inbox_ite {c : Prop} [Decidable c] (U : Loc) (r : List (Wire.Object pub2.n))
+    (x : List (Nat × PaymentEvidence pub2.n))
     (y : List (Bid pub2.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).inbox = U.inbox := by
+    (if c then {U with relay := r, certificates := x, reservations := y}
+      else U).inbox = U.inbox := by
   split <;> rfl
 
 theorem inbox_ingest (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pub2.n × Nat)) :
     (Family.ingest L o ds).inbox = L.inbox := by
   classical
   unfold Family.ingest
+  split
+  · rfl
   split
   · rfl
   split
@@ -843,7 +878,7 @@ theorem inbox_ingest (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
   · rfl
   · split
     · split
-      · exact (inbox_ite _ _ _).trans rfl
+      · exact (inbox_ite _ _ _ _).trans rfl
       · rfl
     · rfl
 
@@ -963,8 +998,9 @@ noncomputable def T0 : Loc := P2.clock S1 9 []
 noncomputable def T1 : Loc := Family.process T0 oP (dg oP)
 
 /-- **A deferred item is retried when its parent lands.** `x` waits for `P` after the wrapper's
-delivery; when `P` is delivered and admitted, the retry after it admits `x` alone, with its
-delivery's digests: `x` is seen and handed to the stock `on_block`, and nothing waits. -/
+delivery; when `P` is delivered and admitted, the retry after it takes `x` alone, with its
+delivery's digests, past the dependency and wire checks: `x` is seen and nothing waits. (The
+test does not evaluate the stock `on_block` on `x`, so it claims no FG store entry.) -/
 theorem deferred_item_retried_when_parent_lands :
     oX ∈ T1.seen ∧ T1.pending = [] := by
   classical

@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Inv
 
 @[expose] public section
@@ -18,7 +19,7 @@ theorem MsgGood.mono {ph : Bool} {m : Model.Msg (Wire.Item pub1.n) (Wire.Body pu
   | .data (.ac _), ⟨h1, h2, h3, h4, h5⟩ =>
     exact ⟨h1, (fun P hP => by cases (h2 P hP).1), h3, (fun _ => h4 rfl), h5⟩
   | .data (.fg _), h => cases h
-  | .data .forwarded, _ => trivial
+  | .data .forwarded, _ | .data (.forward _), _ | .data (.messageForward _ _), _ => trivial
   | .item _, h => cases h.1
 
 theorem ObjGood.mono {ph : Bool} {o : Wire.Object pub1.n} (h : ObjGood it false o) :
@@ -63,6 +64,8 @@ theorem Inv.lift {L : Loc} (h : Inv it false T R L) (ht : 4 ≤ L.time ∧ L.tim
   syncS := h.syncS
   syncR := h.syncR
   syncO := h.syncO
+  wrappers w hw := (h.wrappers w hw).mono
+  forwards f hf x hx := (h.forwards f hf x hx).mono
 
 /-- The node's frame, erased, is a run frame holding genesis. -/
 theorem Inv.frame {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
@@ -141,6 +144,34 @@ theorem Inv.transition {ph : Bool} {L : Loc} (h : Inv it ph T R L)
       | ac l =>
         obtain ⟨e, -, rfl⟩ := List.mem_map.1 hc
         exact h.syncS o (List.mem_filter.1 ho).1
+  wrappers := h.wrappers
+  forwards := h.forwards
+
+/-- A good wrapper over good objects is good. -/
+theorem objGood_wrap {ph : Bool} {a : Auth pub1.n Role} {b : Wire.Body pub1.n}
+    (hb : MsgGood it ph (.data b)) {cs : List (Wire.Object pub1.n)}
+    (hcs : ∀ o ∈ cs, ObjGood it ph o) : ObjGood it ph (Obj.mk a (.data b) cs) := by
+  intro x hx
+  rw [Obj.parts_eq] at hx
+  rcases List.mem_cons.1 hx with rfl | hx
+  · exact hb
+  · obtain ⟨c, hc, hx⟩ := List.mem_flatMap.1 hx
+    exact hcs c hc x hx
+
+/-- Queueing the signed forwarding wrappers of a transition keeps the invariant when the
+processed object is good. -/
+theorem Inv.publish {ph : Bool} {L : Loc} {origin : Option (Wire.Object pub1.n)}
+    {r : NodeState (epbsAC (Family.params L)) × List (Cut (epbsAC (Family.params L)))}
+    (h : Inv it ph T R (Family.transition L r)) (ho : ∀ x, origin = some x → ObjGood it ph x) :
+    Inv it ph T R (Family.publish L origin r) :=
+  have hc := Family.publish_closed L origin r (ObjGood it ph)
+    (fun t _ hp => objGood_wrap (b := .forward t) trivial hp) h.wrappers h.forwards ho (by
+      intro l hl e he
+      have hm : ((Model.Msg.data (.ac e.msg) : Model.Msg (Wire.Item pub1.n) (Wire.Body pub1.n)),
+          L.seen.filter fun o => o.auth ≠ .none) ∈ (Family.transition L r).outbox :=
+        List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hl, List.mem_map.2 ⟨e, he, rfl⟩⟩)
+      exact objGood_wrap (h.outbox _ hm).1 (h.outbox _ hm).2)
+  { h with wrappers := hc.1, forwards := hc.2 }
 
 theorem Inv.reqB_erase {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     ∀ e ∈ R.blocks, e ∈ (eraseState L.node.ac).blocks := by
@@ -254,7 +285,8 @@ theorem Inv.of_eq' {ph : Bool} {L L' : Loc} (h : Inv it ph T R L) (hac : L'.node
     (hfg : L'.node.fg = L.node.fg) (ht : L'.time = L.time) (hp : L'.pending = L.pending)
     (hs : L'.seen = L.seen) (hr : L'.relay = L.relay) (ho : L'.outbox = L.outbox)
     (hrel : L'.released = L.released)
-    (hi : L'.inbox = L.inbox := by rfl) : Inv it ph T R L' where
+    (hi : L'.inbox = L.inbox := by rfl) (hw : L'.wrappers = L.wrappers := by rfl)
+    (hf : L'.forwards = L.forwards := by rfl) : Inv it ph T R L' where
   now := ht ▸ h.now
   item := h.item
   clean := hac ▸ h.clean
@@ -282,14 +314,17 @@ theorem Inv.of_eq' {ph : Bool} {L L' : Loc} (h : Inv it ph T R L) (hac : L'.node
   syncS := hs ▸ h.syncS
   syncR := hr ▸ h.syncR
   syncO := ho ▸ h.syncO
+  wrappers := hw ▸ h.wrappers
+  forwards := hf ▸ h.forwards
 
 /-- Fields the invariant does not read. -/
 theorem Inv.of_eq {ph : Bool} {L L' : Loc} (h : Inv it ph T R L) (hn : L'.node = L.node)
     (ht : L'.time = L.time) (hp : L'.pending = L.pending) (hs : L'.seen = L.seen)
     (hr : L'.relay = L.relay) (ho : L'.outbox = L.outbox) (hrel : L'.released = L.released)
-    (hi : L'.inbox = L.inbox := by rfl) :
+    (hi : L'.inbox = L.inbox := by rfl) (hw : L'.wrappers = L.wrappers := by rfl)
+    (hf : L'.forwards = L.forwards := by rfl) :
     Inv it ph T R L' :=
-  h.of_eq' (by rw [hn]) (by rw [hn]) ht hp hs hr ho hrel (hi := hi)
+  h.of_eq' (by rw [hn]) (by rw [hn]) ht hp hs hr ho hrel (hi := hi) (hw := hw) (hf := hf)
 
 theorem fin1_eq (k : Fin pub1.n) : k = k0 :=
   Fin.ext (Nat.lt_one_iff.1 (k.isLt.trans_eq (by decide : pub1.n = 1)))
@@ -334,6 +369,29 @@ theorem Inv.ite_cert {ph : Bool} {U : Loc} (h : Inv it ph T R U) {c : Prop} [Dec
     Inv it ph T R (if c then {U with certificates := x, reservations := y} else U) := by
   split
   · exact h.of_eq rfl rfl rfl rfl rfl rfl rfl
+  · exact h
+
+theorem Inv.addRelay {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
+    (ho : ObjGood it ph o) (hoS : o ∈ R.objs) :
+    Inv it ph T R ({ L with relay := o :: L.relay } : Loc) :=
+  { h with
+    relay := fun x hx => (List.mem_cons.1 hx).elim (fun e => e ▸ ho) (h.relay x)
+    syncR := fun x hx => (List.mem_cons.1 hx).elim (fun e => e ▸ hoS) (h.syncR x) }
+
+theorem Inv.relayIf {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
+    (ho : ObjGood it ph o) (hoS : o ∈ R.objs) (c : Prop) [Decidable c] :
+    Inv it ph T R ({ L with relay := if c then o :: L.relay else L.relay } : Loc) := by
+  split
+  · exact h.addRelay ho hoS
+  · exact h
+
+theorem Inv.ite_relay_cert {ph : Bool} {U : Loc} (h : Inv it ph T R U) {o : Wire.Object pub1.n}
+    (ho : ObjGood it ph o) (hoS : o ∈ R.objs) {c : Prop} [Decidable c]
+    {x : List (Nat × PaymentEvidence pub1.n)} {y : List (Bid pub1.n × Nat)} :
+    Inv it ph T R
+      (if c then {U with relay := o :: U.relay, certificates := x, reservations := y} else U) := by
+  split
+  · exact (h.addRelay ho hoS).of_eq rfl rfl rfl rfl rfl rfl rfl
   · exact h
 
 theorem blocks1_self (B : Blk) : blocks1 B B.root = some B := Function.update_self ..
@@ -413,6 +471,8 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object 
   split
   · exact h
   split
+  · exact h
+  split
   · exfalso
     rename_i h2
     obtain ⟨i, hi, hn⟩ := h2
@@ -421,46 +481,37 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object 
     rw [(h.item hph).parent] at hn
     rw [show Wire.parentRoot ep1.genesisRoot none = 0 from rfl, h.genesis_held] at hn
     cases (h.item hph).pp.symm.trans hn.1
-  · have hL : Inv it ph T R ({ L with
-          seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay } : Loc) :=
+  · have hL : Inv it ph T R ({ L with seen := o :: L.seen } : Loc) :=
       { h with
         seen := (fun x hx => by
           rcases List.mem_cons.1 hx with rfl | hx
           · exact ho
           · exact h.seen x hx)
-        relay := (fun x hx => by
-          split at hx
-          · exact h.relay x hx
-          · rcases List.mem_cons.1 hx with rfl | hx
-            · exact ho
-            · exact h.relay x hx)
         syncS := (fun x hx => by
           rcases List.mem_cons.1 hx with rfl | hx
           · exact hoS
           · exact h.syncS x hx)
-        syncR := (fun x hx => by
-          split at hx
-          · exact h.syncR x hx
-          · rcases List.mem_cons.1 hx with rfl | hx
-            · exact hoS
-            · exact h.syncR x hx) }
+        syncR := h.syncR }
     have hm := ho.self
     dsimp only
     split
     next m hmo =>
       rw [hmo] at hm
       split
-      · exact hL.acCall (fun m' hm' => by cases hm'; exact hm.1)
+      · refine Inv.publish ((hL.relayIf ho hoS (∀ x, m ≠ Message.observation x)).acCall
+          (fun m' hm' => by cases hm'; exact hm.1)
           (fun hp m' v hm' hv => by cases hm'; exact hm.2.2.2.1 hp v hv) (fun B hB => by cases hB)
           (fun hp => ⟨h.now ▸ hs0 hp, Or.inr ⟨m, rfl⟩⟩) (fun h => by cases h)
-          (fun o ho => by cases ho; exact False.elim (hm.2.2.1 o rfl))
-          (fun P hP => by cases hP; exact ⟨(hm.2.1 P rfl).1, hm.2.2.2.2 P rfl⟩)
+          (fun o ho => False.elim (hm.2.2.1 o (ACInterface.Call.message.inj ho)))
+          (fun P hP => ⟨(hm.2.1 P (ACInterface.Call.message.inj hP)).1,
+            hm.2.2.2.2 P (ACInterface.Call.message.inj hP)⟩))
+          (fun x hx => by cases hx; exact ho)
       · exact hL
     next a hmo =>
       rw [hmo] at hm
       split
-      · refine hL.transition h.clean (fun hp => by rw [hm] at hp; cases hp) (fun _ => ?_) h.blocks
+      · refine (hL.addRelay ho hoS).transition h.clean (fun hp => by rw [hm] at hp; cases hp)
+          (fun _ => ?_) h.blocks
           (fun hp => by rw [hm] at hp; cases hp) (fun hp => by rw [hm] at hp; cases hp)
           (fun l hl => by simp at hl) (fun hp => by rw [hm] at hp; cases hp)
           (.refl' rfl rfl) h.reqB (.refl' rfl) (.refl' rfl) (.refl' rfl)
@@ -480,8 +531,8 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object 
         split
         · rename_i hcond
           subst hph
-          apply Inv.ite_cert
-          refine hL.acceptItem hcond.1 ?_
+          apply Inv.ite_relay_cert (ho := ho) (hoS := hoS)
+          refine Inv.publish (hL.acceptItem hcond.1 ?_) (fun x hx => by cases hx; exact ho)
           exact fun _ hv => (Finset.mem_filter.mp hv).1
         · exact hL
       next => exact hL
@@ -600,7 +651,7 @@ theorem Inv.recordOwnOf {ph : Bool} {L : Loc} {o : Wire.Object pub1.n}
           exact (congrArg₂ (fun s r => (⟨s,r,e.payload⟩ : PayloadId)) hb.2.1 hb.2.2.1).trans
             (congrArg (fun d => (⟨(blk it).slot,(blk it).root,d⟩ : PayloadId)) hb.2.2.2))
         (fun P hP => by cases hP)
-      exact hV.retry L.atTick
+      exact (hV.publish (fun x hx => by cases hx)).retry L.atTick
     · exact hU
   · exact hU
 
@@ -617,15 +668,25 @@ theorem Inv.recordOwn {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Obje
 /-! ## Duties -/
 
 /-- Candidates the node may release in phase `ph`. -/
-def OutGood (it : Wire.Item pub1.n) (ph : Bool) (R : Req) (cs : List (Family.Candidate pub1.n)) :
-    Prop :=
-  ∀ c ∈ cs, MsgGood it ph c.1 ∧ ∀ o ∈ c.2, ObjGood it ph o ∧ o ∈ R.objs
+def OutGood (it : Wire.Item pub1.n) (ph : Bool) (_R : Req)
+    (cs : List (Family.Candidate pub1.n)) : Prop :=
+  ∀ c ∈ cs, MsgGood it ph c.1 ∧ ∀ o ∈ c.2, ObjGood it ph o
 
-theorem Inv.outbox_good {ph : Bool} {L : Loc} (h : Inv it ph T R L) : OutGood it ph R L.outbox :=
-  fun c hc => ⟨(h.outbox c hc).1, fun o ho => ⟨(h.outbox c hc).2 o ho, h.syncO c hc o ho⟩⟩
+theorem Inv.forwards_good {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
+    OutGood it ph R (L.forwards.map Family.forwardCandidate) := by
+  intro c hc
+  obtain ⟨⟨t, _ | m, cs⟩, hf, rfl⟩ := List.mem_map.1 hc
+  · exact ⟨trivial, h.forwards _ hf⟩
+  · exact ⟨trivial, h.forwards _ hf⟩
+
+theorem Inv.outbox_good {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
+    OutGood it ph R (L.outbox ++ L.forwards.map Family.forwardCandidate) := fun c hc =>
+  (List.mem_append.1 hc).elim (fun hc => ⟨(h.outbox c hc).1, (h.outbox c hc).2⟩)
+    (h.forwards_good c)
 
 theorem Inv.flush {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
-    Inv it ph T R {L with outbox := []} := { h with outbox := by simp, syncO := by simp }
+    Inv it ph T R {L with outbox := [], forwards := []} :=
+  { h with outbox := by simp, syncO := by simp, forwards := by simp }
 
 theorem Inv.act_tick {ph : Bool} {L : Loc} (h : Inv it ph T R L)
     (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) :
@@ -634,7 +695,8 @@ theorem Inv.act_tick {ph : Bool} {L : Loc} (h : Inv it ph T R L)
     (fun B hB => by cases hB) (fun hp => ⟨h.now ▸ hs0 hp, Or.inl rfl⟩) (fun h => by cases h)
     (fun _ h => by cases h) (fun _ h => by cases h)
   rw [h.now] at hU
-  exact ⟨hU.flush, hU.outbox_good⟩
+  have hU' := hU.publish (origin := none) (fun x hx => by cases hx)
+  exact ⟨hU'.flush, hU'.outbox_good⟩
 
 theorem Inv.act_receive {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     Inv it ph T R (Family.act L (.receive T)).1 ∧
@@ -676,7 +738,7 @@ theorem attest_public_one (L : Loc) : (Family.params L).toParams.IsPublic L.time
 
 theorem Inv.act_retry {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     Inv it ph T R (Family.act L .retry).1 ∧ OutGood it ph R (Family.act L .retry).2 :=
-  ⟨h.retry, fun _ ho => absurd ho List.not_mem_nil⟩
+  ⟨h.retry.flush, h.retry.outbox_good⟩
 
 theorem Inv.act_attest {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     Inv it ph T R (Family.act L .attest).1 ∧ OutGood it ph R (Family.act L .attest).2 := by
