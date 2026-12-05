@@ -25,6 +25,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -1268,33 +1269,33 @@ theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
   obtain ⟨P, hP, hp, hRP⟩ := reportParent (by linarith only [ht, hnext, hCtime, hΔ])
   exact (hBR.trans hRP).tail ⟨hP, hCm, hp⟩
 
-/-- The short-horizon transfer can also discharge the nonadjacent cases of the
-healed outcome. The later close in `HealedFrom` supplies both proposal bounds,
-but is not used by the transfer itself. -/
-theorem heal_after_reset_of_short_horizon {g a : Time} (hr : HealthyRun r g)
-    (hd : DrainedAt ep r g a u z) (transfer : ShortHorizonParentTransfer r g a z)
-    (proposalAccepted : ∀ i B, HonestProposal r i B → u < B.slot →
-      slotStart r B.slot + 6 * r.1.ΔAC ≤ z →
-      B ∈ (Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.tree ∧
-        ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key B.proposer) i))),
-          (eventLog r (r.2.key B.proposer) i)[p]? = some e ∧ e.cut = .fg (.block B true))
+/-- Own acceptance supplies the indexed call to both parent transfers. -/
+theorem heal_after_reset_of_short_horizon {g a : Time} (hd : DrainedAt ep r g a u z)
+    (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail)
+    (transfer : ShortHorizonParentTransfer r g a z)
+    (proposalOwn : ∀ i B, HonestProposal r i B → u < B.slot →
+      slotStart r B.slot + 6 * r.1.ΔAC ≤ z → OwnBlockAt r (r.2.key B.proposer) i B)
     (nextParent : ∀ i j B C, HonestProposal r i B → HonestProposal r j C → u ≤ B.slot →
       C.slot = B.slot + 1 → slotStart r C.slot + 6 * r.1.ΔAC ≤ z →
-      ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) B P) :
+      ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key C.proposer) j))),
+        (eventLog r (r.2.key C.proposer) j)[p]? = some e → e.cut = .fg (.block C true) →
+        ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) B P) :
     HealedFrom r u z := by
   intro i j B C hB hC hu hBC hz
-  obtain ⟨hheld, p, e, he, hc⟩ := proposalAccepted j C hC (hu.trans_lt hBC) hz
-  have hCH := honestBlocks_of_proposal_held hr.1.1 hC hheld
+  have hA := ownBlockAt_accepted hclean.1 (proposalOwn j C hC (hu.trans_lt hBC) hz)
+  obtain ⟨e, he, hc⟩ := hA.2
+  obtain ⟨p, hp⟩ := List.getElem?_of_mem he
+  have hCH := honestBlocks_of_proposal_held hclean.1 hC (Family.accept_tree hclean.1 hA)
   by_cases hn : C.slot = B.slot + 1
-  · obtain ⟨P, hP, hp, hBP⟩ := nextParent i j B C hB hC hu hn hz
-    exact hBP.tail ⟨hP, hCH, hp⟩
+  · obtain ⟨P, hP, hpar, hBP⟩ := nextParent i j B C hB hC hu hn hz p e hp hc
+    exact hBP.tail ⟨hP, hCH, hpar⟩
   have hgap : B.slot + 2 ≤ C.slot := by omega
-  have hrel := close_relay_le_proposal_start (r := r) hgap
   have hΔ := r.1.ΔAC_pos
-  obtain ⟨P, hP, hp, hBP, _⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
-    u i j B C hr hd hB hC hu hgap (by linarith only [hrel, hz, hΔ])
-    (by linarith only [hz, hΔ]) p e he hc
-  exact hBP.tail ⟨hP, hCH, hp⟩
+  obtain ⟨P, hP, hpar, hBP, _⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
+    u i j B C ⟨hclean, hadm, hd.2.2.1⟩ hd hB hC hu hgap
+    (by linarith only [close_relay_le_proposal_start (r := r) hgap, hz, hΔ])
+    (by linarith only [hz, hΔ]) p e hp hc
+  exact hBP.tail ⟨hP, hCH, hpar⟩
 
 /-- A read at the finalized PENDING floor needs no confirmation writer. Every
 other read lies below the actual stored record and raw head in its own frame. -/

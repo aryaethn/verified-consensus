@@ -282,6 +282,81 @@ theorem pre_cast_optimistic_support_excludes_head {sp : Goldilocks.AC.ACParams}
   have hs := slot_of_tryHead_emission hem hmsg
   exact hguard (le_antisymm hle (hs ▸ hv))
 
+/-- A signed HEAD delivered during the cast event was already emitted at a
+strictly earlier event if its signer is still honest. Equal event times do not
+affect the strict index bound. -/
+theorem emitted_before_head_delivery {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {t : Time} {o x : Wire.Object (Fintype.card V)}
+    {b : HeadVote (Fintype.card V)} (he : r.2.events[j]? = some (.deliver y o t))
+    (hx : x ∈ o.parts) (hauth : x.auth = .signed b.signer (.c1 b.slot))
+    (hm : x.msg = .data (.ac (.head b)))
+    (hh : r.2.point.HonestAt (r.2.key b.signer) (evtTime r j)) :
+    ∃ i < j, EmittedAt r b i := by
+  have hv' : r.2.ExecutionValid := hv
+  have hs : r.2.signerOf x = some (r.2.key b.signer) := by
+    cases x with
+    | mk auth msg args => cases hauth; rfl
+  have ht : evtTime r j = t := Family.evtTime_of he
+  obtain ⟨k, τ, hkj, hk, hr⟩ :=
+    hv'.unforgeable j y o t he x hx _ hs (ht ▸ hh)
+  obtain ⟨i, hik, hi⟩ := emittedAt_of_release hv hk hr hm
+  exact ⟨i, lt_of_le_of_lt hik hkj, hi⟩
+
+/-- Resolve a current-slot supporter using only sources available before the
+cast. The voting guard discards the branch for ballots emitted during this event. -/
+theorem pre_cast_supporter_emitted_earlier {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {b : HeadVote (Fintype.card V)}
+    (hj : j < r.2.events.length) (hh : r.2.point.HonestAt (r.2.key b.signer) (evtTime r j))
+    {guard : Int} (hguard : guard < (b.slot : Int))
+    (source : (∃ t, (b, t) ∈ (Reads.atCut r y j).node.ac.heads) ∨
+      (∃ o x, r.2.events[j]? = some (.deliver y o (evtTime r j)) ∧ x ∈ o.parts ∧
+        x.msg = .data (.ac (.head b)) ∧ Wire.authentic x (.head b)) ∨
+      (b.slot : Int) ≤ guard) : ∃ i < j, EmittedAt r b i := by
+  rcases source with ⟨t, hpre⟩ | ⟨o, x, he, hx, hm, ha⟩ | hlate
+  · exact pool_ballot_emitted hv hj.le hpre
+      (fun hf => hh (r.2.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) hf))
+  · exact emitted_before_head_delivery hv he hx ha hm hh
+  · exact (not_le_of_gt hguard hlate).elim
+
+/-- Compare the selected pre-cast optimistic target directly in the cast frame.
+Only the supporters of that input view enter the argument. Its tally need not
+survive to the post-event cut. -/
+theorem pre_cast_optimistic_target_le_opening {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} (hj : j < r.2.events.length) {Q : Beacon (Fintype.card V)}
+    {S : State (Fintype.card V)} {Φ : Frame (Fintype.card V)} {x : Node} :
+    let sp := Family.params (Reads.atCut r y j)
+    let t := evtTime r j
+    let s := sp.slot t
+    let D := S.headView Φ s ⊤
+    let seats := r.2.sel (.c1 s)
+    let faulty := (r.2.faultyAt t).image r.2.ownKey
+    s = Q.slot → S.voted < (s : Int) → seats.card = sp.committeeSize →
+    4 * (seats ∩ faulty).card < 3 * seats.card → (∀ b ∈ D.support, b.signer ∈ seats) →
+    (∀ b u, (b, u) ∈ S.heads → (b, u) ∈ (Reads.atCut r y j).node.ac.heads ∨
+      (∃ o x', r.2.events[j]? = some (.deliver y o t) ∧ x' ∈ o.parts ∧
+        x'.msg = .data (.ac (.head b)) ∧ Wire.authentic x' (.head b)) ∨
+      (b.slot : Int) ≤ S.voted) →
+    (∀ i < j, ∀ b, EmittedAt r b i → b.slot = Q.slot → b.target = ⟨Q.root, .pending⟩) →
+    Confirmation.optimisticSelect sp Φ t (AC.joined sp S t) (AC.veto sp S Φ t) D = some x →
+    Extends Φ x ⟨Q.root, .pending⟩ := by
+  classical
+  intro sp t s D seats faulty hslot hguard hsize hfault hseated hsource hprior hselect
+  refine optimistic_target_le_of_counted_opening seats faulty hsize hfault hseated ?_ hselect
+  intro b hb hh _
+  have hhon : r.2.point.HonestAt (r.2.key b.signer) (evtTime r j) := by
+    intro hf
+    exact hh (Finset.mem_image.mpr ⟨r.2.key b.signer, hf, r.2.key.symm_apply_apply _⟩)
+  have hheld : b ∈ D.held := by
+    unfold D State.headView Pool.read at hb ⊢
+    exact (List.mem_filter.mp hb).1
+  obtain ⟨u, hu, hs⟩ := AC.mem_headView_held hheld
+  obtain ⟨i, hi, he⟩ := pre_cast_supporter_emitted_earlier hv hj hhon (hs.symm ▸ hguard)
+    ((hsource b u hu).imp (fun h => ⟨u, h⟩) id)
+  exact hprior i hi b he (hs.trans hslot)
+
 /-- Place the exact pre-cast tally in the event's appended segment. The two
 suffix equations link the logged call to the surrounding event; neither can
 be replaced by mere tally membership in the post-event state. -/
