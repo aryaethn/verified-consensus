@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Lemmas.Model.Objects
 
@@ -396,6 +398,142 @@ theorem eventLog_ac_step (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
       · intro e he; cases he
 
 end Engine
+
+/-- Receipt and admission can introduce a current-slot optimistic lock before the
+HEAD attempt. Every other lock in that input is inherited, possibly clipped. -/
+private theorem optimistic_locks_before_head {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {ls : List Lock} (hls : A.locks = ls) {l : Lock}
+    (hl : l ∈ (AC.optimistic sp A Φ t).locks) :
+    (∃ k ∈ ls, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+      (l.slot = sp.slot t ∧ Confirmation.optimisticSelect sp Φ t
+        (AC.joined sp A t) (AC.veto sp A Φ t) (A.headView Φ (sp.slot t) ⊤) = some l.target) := by
+  rcases AC.optimistic_locks hl with h | h | h
+  · exact Or.inl ⟨l, hls ▸ h, rfl, .refl⟩
+  · obtain ⟨k, hk, _, _, hs, _, _, _, he⟩ := AC.mem_live h
+    exact Or.inl ⟨k, hls ▸ hk, hs.symm, he⟩
+  · exact Or.inr h
+
+/-- The emitted HEAD itself carries the tally of its actual pre-cast walk. -/
+private theorem head_tally_of_tryHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp} {v : HeadVote sp.n}
+    (hem : em ∈ (AC.tryHead sp A Φ t self).2) (hv : em.msg = .head v) :
+    ∃ q, em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
+      q.time = t ∧ WalkInput sp q false A := by
+  classical
+  unfold AC.tryHead at hem
+  dsimp only at hem
+  split at hem
+  · cases hem
+  generalize hw : AC.walk sp A Φ t false = w at hem
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hem
+  split at hem
+  · cases hem
+  split at hem
+  · cases hem
+  obtain rfl := List.mem_singleton.mp hem
+  cases hv
+  have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
+  have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.frame = Φ ∧ q.time = t ∧
+      q.emittedHead = none := by
+    rw [← hT]
+    exact ⟨_, rfl, rfl, rfl, rfl⟩
+  obtain ⟨q, hU, hframe, ht, hno⟩ := hshape
+  refine ⟨{q with emittedHead := some _}, ?_, rfl, hframe, ht, ?_⟩
+  · change (U.tallies.modifyHead _).head? = _
+    rw [hU]
+    rfl
+  · have hq : {q with emittedHead := none} = q := by cases q; simp_all
+    unfold WalkInput
+    dsimp only
+    rw [hq, hframe, ht]
+    exact hT.trans hU
+
+/-- Replay a stepped AC call to locate the exact HEAD input and tally. For receipt
+and admission this includes the optimistic update before the walk. -/
+theorem head_tally_of_step {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
+    {Ψ : Frame sp.n} {t : Time} {self : Fin sp.n} {c : (epbsAC sp).Call}
+    {em : AC.Em sp} {v : HeadVote sp.n}
+    (hem : em ∈ ((epbsAC sp).step self pre Ψ t c).2) (hv : em.msg = .head v) :
+    ∃ A q, em ∈ (AC.tryHead sp A (eraseFrame Ψ) t self).2 ∧
+      em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = eraseFrame Ψ ∧
+      q.time = t ∧ WalkInput sp q false A ∧
+      (∀ l ∈ A.locks,
+        (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends (eraseFrame Ψ) l.target k.target) ∨
+        (∃ S : State sp.n, A = AC.optimistic sp S (eraseFrame Ψ) t ∧ l.slot = sp.slot t ∧
+          Confirmation.optimisticSelect sp (eraseFrame Ψ) t (AC.joined sp S t)
+            (AC.veto sp S (eraseFrame Ψ) t) (S.headView (eraseFrame Ψ) (sp.slot t) ⊤) =
+            some l.target)) := by
+  let Φ := eraseFrame Ψ
+  suffices h : ∃ A, em ∈ (AC.tryHead sp A Φ t self).2 ∧
+      (∀ l ∈ A.locks, (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+        (∃ S : State sp.n, A = AC.optimistic sp S Φ t ∧ l.slot = sp.slot t ∧
+          Confirmation.optimisticSelect sp Φ t (AC.joined sp S t) (AC.veto sp S Φ t)
+            (S.headView Φ (sp.slot t) ⊤) = some l.target)) by
+    obtain ⟨A, hA, hl⟩ := h
+    obtain ⟨q, hq⟩ := head_tally_of_tryHead hA hv
+    exact ⟨A, q, hA, hq.1, hq.2.1, hq.2.2.1, hq.2.2.2.1, hq.2.2.2.2, hl⟩
+  have opt (S : State sp.n) (hS : S.locks = pre.locks)
+      (hem' : em ∈ (AC.tryHead sp (AC.optimistic sp S Φ t) Φ t self).2) :
+      ∃ A, em ∈ (AC.tryHead sp A Φ t self).2 ∧
+        (∀ l ∈ A.locks, (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+          (∃ W : State sp.n, A = AC.optimistic sp W Φ t ∧ l.slot = sp.slot t ∧
+            Confirmation.optimisticSelect sp Φ t (AC.joined sp W t) (AC.veto sp W Φ t)
+              (W.headView Φ (sp.slot t) ⊤) = some l.target)) :=
+    ⟨AC.optimistic sp S Φ t, hem', fun _ hl =>
+      (optimistic_locks_before_head hS hl).imp id (fun h => ⟨S, rfl, h⟩)⟩
+  cases c with
+  | message m => exact opt (AC.receive sp (eraseState pre) t m) (AC.receive_locks m).1 hem
+  | block B =>
+    classical
+    let S := eraseState pre
+    let B' := eraseBlock B
+    let U := if ∃ C u, (C,u) ∈ S.blocks ∧ C.root = B'.root then S else
+        {S with blocks := (B',t) :: S.blocks}
+    have hU : U.locks = pre.locks := by unfold U; split <;> rfl
+    exact opt U hU hem
+  | proposal | toFG | restart => cases hem
+  | tick =>
+    classical
+    change em ∈ (AC.tick sp (eraseState pre) (eraseFrame Ψ) t self).2 at hem
+    unfold AC.tick at hem
+    dsimp only at hem
+    split at hem
+    · cases hem
+    split at hem
+    · exact ⟨_, hem, fun l hl => Or.inl ⟨l, hl, rfl, .refl⟩⟩
+    split at hem
+    · generalize (if sp.slot t = 0 then eraseState pre else
+        AC.regular sp (eraseState pre) (eraseFrame Ψ) t (sp.slot t - 1)) = U at hem
+      split at hem
+      · obtain rfl := List.mem_singleton.mp hem
+        cases hv
+      · cases hem
+    · cases hem
+
+/-- A logged HEAD supplies the tally and walk input of that exact emission. -/
+theorem eventLog_head_tally {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (he : e ∈ eventLog r y j) (hcut : e.cut = .ac ℓ)
+    {em : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
+    (hem : em ∈ ℓ.emits) (hm : em.msg = .head v) :
+    let sp := Family.params (Reads.atCut r y j)
+    let Φ := eraseFrame ℓ.frame
+    let t := evtTime r j
+    ∃ self A q, em ∈ (AC.tryHead sp A Φ t self).2 ∧
+      em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
+      q.time = t ∧ WalkInput sp q false A ∧
+      (∀ l ∈ A.locks, (∃ k ∈ e.acPre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+        (∃ S : State sp.n, A = AC.optimistic sp S Φ t ∧ l.slot = sp.slot t ∧
+          Confirmation.optimisticSelect sp Φ t (AC.joined sp S t) (AC.veto sp S Φ t)
+            (S.headView Φ (sp.slot t) ⊤) = some l.target)) := by
+  obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
+  have h : em ∈ ((epbsAC (Family.params (Reads.atCut r y j))).step self e.acPre ℓ.frame
+      (evtTime r j) ℓ.call).2 := by rw [hs]; exact hem
+  obtain ⟨A, q, ht⟩ := head_tally_of_step h hm
+  exact ⟨self, A, q, ht⟩
 
 end Consensus.EpbsGoldilocks
 
