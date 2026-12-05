@@ -2,11 +2,20 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
@@ -14,6 +23,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldSafety
 
 public section
 
@@ -170,6 +180,39 @@ theorem proposal_read_ready_of_bound_child {ep : EpbsParams} {V : Type} [Fintype
   obtain rfl := Option.some.inj hXi
   exact proposalRead_readyPayload hB hs (readyPayload_persist hv (by omega) hi (hr hbind.2.2))
 
+open Family FGProjection.RunCuts in
+/-- The default proposer anchor is in the viable tree: a maximum-height block
+is above finality by FG attestation safety, not just by store reachability. -/
+private theorem proposal_read_finalized_viable_tree {ep : EpbsParams} {V : Type} [Fintype V]
+    [DecidableEq V] {r : (epbsSystem ep V).Run} {g : Time} (hh : HealthyRun r g)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot) :
+    let L := proposalRead ep r i (r.2.key B.proposer) (slotStart r B.slot)
+    let Φ := eraseFrame L.node.fg.toFrame
+    Φ.F ∈ Φ.viableTree Φ.tree := by
+  intro L Φ
+  let y := r.2.key B.proposer
+  let st := (Reads.atCut r y i).node.fg
+  have hfg : L.node.fg = st := by
+    have hslot : B.slot - 1 + 1 = B.slot := by omega
+    change (proposalRead ep r i y (slotStart r B.slot)).node.fg = _
+    rw [← hslot, proposalRead_fg_eq_atCut]
+  have hi := (List.getElem?_eq_some_iff.mp hB.1).1
+  have hr := (AC.nodeChain_iff.mp (nodeChain_atCut r y i)).1
+  obtain ⟨hF, _, _, _, _, ⟨W, hW, hWh⟩, _⟩ := Store.cache_invariants _ _ _ st hr
+  have hco := held_coherent r hh.1.1 hh.1.2 (S := HeldBlocks r) subset_rfl
+  have hsub : st.tree ⊆ HeldBlocks r := fun _ h => mem_heldBlocks.mpr ⟨y, i, h⟩
+  have hFW := ProtocolBlocks.F_anc_of_hmax_le_of_safe hr hr hco hsub hsub
+    (horizon_faults_below_intersection hh.2.2.2.1.1)
+    (fun a b ha hb hon => held_atts_not_slashable r hh.1.1 subset_rfl
+      (Exists.imp (fun _ h => ⟨hsub h.1, h.2⟩) ha)
+      (Exists.imp (fun _ h => ⟨hsub h.1, h.2⟩) hb) hon) hW hWh.ge
+  change (eraseFrame L.node.fg.toFrame).F ∈
+    (eraseFrame L.node.fg.toFrame).viableTree (eraseFrame L.node.fg.toFrame).tree
+  rw [hfg]
+  have hv : st.IsViable W := Store.isViable_of_hmax_le hWh.ge
+  exact ⟨⟨st.F, ⟨hF, .refl⟩, rfl⟩, .refl, eraseBlock W, ⟨W, ⟨hW, hFW⟩, rfl⟩,
+    ⟨W, ⟨hW, hFW, hv⟩, rfl⟩, anc_erase (Φ := st.toFrame) (Goldilocks.Anc.restrict .refl hFW)⟩
+
 /-- FG viability is preserved along an accepted line: either the height reaches the
 maximum or the predecessor-height witness still holds at the descendant. -/
 private theorem viable_of_store_anc {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
@@ -252,6 +295,202 @@ theorem pending_has_binding_child {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   · exact (hs hp).elim
   · exact (hn (hco.1 hD.1 hBt hr ▸ hv)).elim
   · exact hco.1 hD.1 hBt hr ▸ hc
+
+/-- A proposer with the full domain never stops at a nonviable beacon.
+At a PENDING start or arrival the older split has a binding child; a
+refined anchor already witnesses a child of its own status if nonviable. -/
+private theorem proposer_headWalk_viable {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {slot : Nat} {anchor : Node} {heads : Declaration sp.n Node}
+    {ptc : Beacon sp.n → PtcCount sp.n} (hTree : Φ.tree.Finite) (hco : Coherent Φ.tree)
+    (hslots : ∀ X ∈ Φ.tree, X.slot < slot)
+    (hnp : ∀ X ∈ Φ.tree, X ∉ Φ.viableHeads → ¬ ForkChoice.parentViable Φ X)
+    (hbind : ∀ X ∈ Φ.tree, ∀ C ∈ Φ.tree, C.parent = some X.root →
+      C.acPayload.parentPayload = none ∨ C.acPayload.parentPayload = some X.acPayload.bid.digest)
+    (hready : ∀ X ∈ Φ.tree, ∀ C ∈ Φ.tree,
+      ChildBinds X C .full → ReadyPayload X A.holds A.sampled id)
+    {B : Beacon sp.n} {initial : Status} {fuel : Nat} (hB : B ∈ Φ.viableTree Φ.tree)
+    (hinit : initial = .pending ∨ AC.domain sp A Φ Φ.tree ⟨B.root, initial⟩)
+    (hf : {D ∈ Φ.tree | B.slot ≤ D.slot}.ncard ≤ fuel) :
+    ∃ W ∈ Φ.viableHeads,
+      (headWalk Φ anchor slot heads ptc heads (AC.domain sp A Φ Φ.tree) A.holds id
+        fuel B initial).root = W.root := by
+  classical
+  have hFin (b : Beacon sp.n) : {D ∈ Φ.tree | b.slot ≤ D.slot}.Finite :=
+    hTree.subset (fun _ h => h.1)
+  induction fuel generalizing B initial with
+  | zero =>
+    have hpos := (Set.ncard_pos (hFin B)).2 ⟨B, hB.1, le_rfl⟩
+    omega
+  | succ k ih =>
+    let dom := AC.domain sp A Φ Φ.tree
+    let st := if initial = .pending then
+      chooseStatus Φ anchor slot B heads (ptc B) dom A.holds id heads else initial
+    let score (D : Beacon sp.n) := heads.score (Extends Φ ⟨D.root, .pending⟩) true
+    let ok (D : Beacon sp.n) := D ∈ Φ.tree ∧ dom ⟨D.root, .pending⟩ ∧ ChildBinds B D st ∧
+      (B ∉ Φ.viableHeads ∨ D.slot = slot ∨ heads.participants.card < 2 * score D)
+    let Best := ∃ D, ok D ∧ ∀ E, ok E → score E < score D ∨
+      (score E = score D ∧ D.root ≤ E.root)
+    by_cases h : Best
+    · have hD := h.choose_spec.1
+      obtain ⟨X, hX, hXr, -⟩ := hD.2.1
+      obtain rfl : X = h.choose := hco.1 hX.1 hD.1 hXr
+      have hlt : {D ∈ Φ.tree | h.choose.slot ≤ D.slot}.ncard <
+          {D ∈ Φ.tree | B.slot ≤ D.slot}.ncard := by
+        apply Set.ncard_lt_ncard _ (hFin B)
+        refine lt_of_le_not_ge (fun _ h' => ⟨h'.1, hD.2.2.1.2.1.le.trans h'.2⟩) ?_
+        exact fun hsub => hD.2.2.1.2.1.not_ge (hsub ⟨hB.1, le_rfl⟩).2
+      change ∃ W ∈ Φ.viableHeads, (if h' : Best then
+        headWalk Φ anchor slot heads ptc heads dom A.holds id k h'.choose .pending
+        else ⟨B.root, st⟩).root = W.root
+      rw [dite_eq_left h]
+      exact ih hX (Or.inl rfl) (by omega)
+    · have hwalk : headWalk Φ anchor slot heads ptc heads dom A.holds id (k + 1) B initial =
+          ⟨B.root, st⟩ := by
+        change (if h' : Best then
+          headWalk Φ anchor slot heads ptc heads dom A.holds id k h'.choose .pending
+          else ⟨B.root, st⟩) = _
+        exact dite_eq_right h
+      by_cases hv : B ∈ Φ.viableHeads
+      · exact ⟨B, hv, congrArg Node.root hwalk⟩
+      have hc : ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds B C st := by
+        by_cases hp : initial = .pending
+        · simpa only [st, hp, ite_true] using pending_has_binding_child (A := A) (anchor := anchor)
+            (heads := heads) (votes := heads) (ptc := ptc B) hB hv (hnp B hB.1 hv) hco hslots
+            (fun C hC => hbind B hB.1 C hC) (fun C hC => hready B hB.1 C hC)
+        · obtain ⟨D, hD, hDr, hd⟩ := hinit.resolve_left hp
+          obtain rfl : D = B := hco.1 hD.1 hB.1 hDr
+          rcases hd with hd | ⟨_, hd | hc⟩
+          · exact (hp hd).elim
+          · exact (hv hd).elim
+          · simpa only [st, hp, ite_false] using hc
+      obtain ⟨C, hC, hBC⟩ := hc
+      exact (headWalk_tip_has_no_eligible_child hTree hco.1 hB.1 hf hB.1 hC.1
+        (congrArg Node.root hwalk) (by rw [hwalk]; exact hBC)
+        ⟨C, hC, rfl, Or.inl rfl⟩ (Or.inl hv)).elim
+
+open Family in
+/-- The successful proposal's erased head denotes a viable raw parent in the
+proposer's own store. Both live and default anchors start in the viable tree. -/
+theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} {g : Time} (hh : HealthyRun r g)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot) :
+    let L := proposalRead ep r i (r.2.key B.proposer) (slotStart r B.slot)
+    let Φ := eraseFrame L.node.fg.toFrame
+    (AC.walk (params L) (eraseState L.node.ac) Φ (slotStart r B.slot) true).2.2.head ∈
+      Φ.viableHeads := by
+  intro L Φ
+  classical
+  let t := slotStart r B.slot
+  let A := eraseState L.node.ac
+  let sp := params L
+  let Vw := AC.views sp A Φ t true
+  let a := AC.anchor sp (AC.unlock sp A Φ t Vw) Φ t
+  let P := AC.beacon sp Φ a
+  have hslot : B.slot - 1 + 1 = B.slot := by omega
+  have ht : t = 4 * r.1.ΔAC * (B.slot - 1 + 1 : Nat) := by rw [hslot]; rfl
+  obtain ⟨hl, hn⟩ := lockSlot_proposalRead r hh.1.1 ht hB.1
+  obtain ⟨hr, hb, -, -⟩ := AC.nodeChain_iff.mp hn
+  have hst : sp.slot t = B.slot := by
+    rw [ht]
+    exact (slot_slotStart L (B.slot - 1)).trans hslot
+  have hf := AC.erase_finite hr
+  have hco : Coherent Φ.tree := by
+    refine ⟨AC.erase_injOn hr, ?_⟩
+    rintro X ⟨X₀, hX, rfl⟩ C ⟨C₀, hC, rfl⟩ hp
+    exact (Store.accepted_tree _ _ _ _ hr).2.1.2 X₀ hX.1 C₀ hC.1 hp
+  have hsl : ∀ X ∈ Φ.tree, X.slot < sp.slot t := by
+    rintro _ ⟨X, hX, rfl⟩
+    have h := (AC.lockSlot_iff.mp hl).1 X hX.1
+    rw [hst]
+    change X.slot < B.slot
+    omega
+  have hin : P ∈ Φ.viableTree Φ.tree ∧ (a.status = .pending ∨ AC.domain sp A Φ Φ.tree a) := by
+    rcases AC.anchor_cases (sp := sp) (A := AC.unlock sp A Φ t Vw) (Φ := Φ) (t := t) with ha | h
+    · have hF := proposal_read_finalized_viable_tree hh hB hs
+      change a = ⟨Φ.F.root, .pending⟩ at ha
+      have hP : P = Φ.F := beacon_of_root sp hco.1 hF.1 (congrArg Node.root ha).symm
+      exact ⟨hP.symm ▸ hF, Or.inl (congrArg Node.status ha)⟩
+    · obtain ⟨l, hl, ha⟩ := h
+      have hdom := (AC.mem_live hl)
+      obtain ⟨_, _, _, _, _, _, _, hdom, _⟩ := hdom
+      change l.target = a at ha
+      have hd : AC.domain sp A Φ Φ.tree a := ha ▸ hdom
+      refine ⟨?_, Or.inr hd⟩
+      obtain ⟨X, hX, hXa, -⟩ := hd
+      have hP : P = X := beacon_of_root sp hco.1 hX.1 hXa
+      exact hP.symm ▸ hX
+  have har : P.root = a.root := by
+    have hname : ∃ X ∈ Φ.tree, X.root = a.root :=
+      AC.anchor_root (A := AC.unlock sp A Φ t Vw) (t := t) (AC.erase_F_mem hr)
+    exact (AC.beacon_spec (sp := sp) (Φ := Φ) hname).2
+  have hinit : a.status = .pending ∨ AC.domain sp A Φ Φ.tree ⟨P.root, a.status⟩ := by
+    rw [har]
+    exact hin.2
+  obtain ⟨W, hW, hWr⟩ := proposer_headWalk_viable (A := A) (heads := Vw) hf hco hsl
+    (fun X hX hnv => not_parentViable_of_not_viable hr hX hnv)
+    (by
+      rintro X ⟨X₀, hX, rfl⟩ C ⟨C₀, hC, rfl⟩ hp
+      obtain ⟨st, h⟩ := (boundTree_iff.mp hb) C₀ hC.1 X₀ hX.1 hp
+      cases st
+      · exact h.2.2.elim
+      · exact Or.inr h.2.2
+      · exact Or.inl h.2.2)
+    (by
+      rintro X ⟨X₀, hX, rfl⟩ C ⟨C₀, hC, rfl⟩ hp
+      have hi := (List.getElem?_eq_some_iff.mp hB.1).1
+      exact proposal_read_ready_of_bound_child (D := X₀) (C := C₀) hh.1.1 hB hs hi.le hX.1 hC.1 hp)
+    (ptc := AC.splitCount sp A Φ (sp.slot t) true) (anchor := a) hin.1 hinit
+    (Set.ncard_le_ncard Set.inter_subset_left hf)
+  have he : (AC.walk sp A Φ t true).2.1.root = W.root := by
+    unfold AC.walk
+    simp only [Bool.false_eq_true, ite_false, true_or, and_true, ite_true]
+    exact hWr
+  change AC.beacon sp Φ (AC.walk sp A Φ t true).2.1 ∈ Φ.viableHeads
+  rw [beacon_of_root sp hco.1 (show W ∈ Φ.tree from by
+    obtain ⟨X, hX, rfl⟩ := hW
+    exact ⟨X, ⟨hX.1, hX.2.1⟩, rfl⟩) he.symm]
+  exact hW
+
+open Family in
+/-- The accepted cut of a positive-slot honest proposal in a healthy run has
+both height bounds. The FG calculation uses the raw parent and the rows the
+proposer actually signed, not a reconstruction in a later store. -/
+theorem own_proposal_height_of_healthy {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} {g : Time} (hh : HealthyRun r g)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hs : 0 < B.slot) :
+    let y := r.2.key B.proposer
+    ∃ p e o, (eventLog r y i)[p]? = some e ∧
+      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
+      let pre := fgBeforeCall r y i p
+      let post := fgBeforeCall r y i (p + 1)
+      pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h := by
+  intro y
+  obtain ⟨-, p, e, o, he, ho, hc⟩ := proposal_own_accept hh.1.1 hh.1.2 hB hs
+  obtain ⟨D, hD, hpar, hrows, -⟩ := own_accept_parent_inputs he ho hc
+  have hstore := (own_propose_index he ho hc).1
+  have htime : evtTime r i = slotStart r B.slot := by
+    simp only [evtTime, Model.Run.cutTime, hB.1.1, Model.Event.time, slotStart]
+  rw [htime] at hstore
+  let L := proposalRead ep r i y (slotStart r B.slot)
+  let W := (AC.walk (params L) (eraseState L.node.ac) (eraseFrame L.node.fg.toFrame)
+    (slotStart r B.slot) true).2.2.head
+  have hV : W ∈ (eraseFrame L.node.fg.toFrame).viableHeads :=
+    proposal_read_walk_parent_viable hh hB.1 hs
+  obtain ⟨X, ⟨hX, -, hXV⟩, hXW⟩ := hV
+  obtain ⟨-, _, _, _, _, _, hWp, -, -, -⟩ := proposed_walk_read hB.1 hs
+  change B.parent = some W.root at hWp
+  have hXD : X.root = D.root := by
+    rw [← show (eraseBlock X).root = X.root from rfl, hXW]
+    exact Option.some.inj (hWp.symm.trans hpar)
+  have hD' := hD
+  rw [hstore, Store.toFrame_tree] at hD'
+  have hDb := hD'.1
+  change L.node.fg.blocks X.root = some X at hX
+  change L.node.fg.blocks D.root = some D at hDb
+  rw [hXD, hDb] at hX
+  obtain rfl : D = X := Option.some.inj hX
+  exact ⟨p, e, o, he, ho, hc,
+    accepted_proposal_height he hc hpar (hstore.symm ▸ hD'.1) (hstore.symm ▸ hXV) hrows⟩
 
 /-- The proposal return and the direct acceptance of its signed release, with the
 same FG store at both cuts and the store write replayed at the acceptance. -/
