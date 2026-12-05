@@ -1432,6 +1432,65 @@ theorem final_window_onChain_of_healthy (hn : 0 < (pubOf r.1).n) {g T : Time}
   exact final_window_onChain hn hv run P net source hx ((le_max_left g 0).trans hg) call
     (hji.trans ready.2.1) hji ht restarts ready faults nonGenesis hspan hslot ancestry height
 
+open Goldilocks Model FGProjection.RunCuts in
+/-- The final-window reader conclusion from the actual fourth proposal cut and
+the three height rises there. The anchor steps are not inferred from slot spacing. -/
+theorem final_window_of_anchor_steps (hn : 0 < (pubOf r.1).n) {g T : Time} {X : ℕ+}
+    (healthy : HealthyRun r g) (svc : RegimeService ep V)
+    (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
+      ((runTrace r.2 hn).HonestBlocksAt (honestAt r.2)) (runTrace r.2 hn).projFG)
+    {s : Nat} (hs : 0 < s) (hspan : 3 * ep.fgSlots ≤ ep.timeout)
+    (pastHeal : (epbsSystem ep V).heal (epbsContract ep) .final X g r < slotStart r s)
+    (duties : ∀ j ∈ [0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots],
+      Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
+        (s + j) ((epbsSystem ep V).cDur (epbsContract ep) r) (slotStart r (s + j)) r.1.ΔAC)
+    (hT : slotStart r (s + 3 * ep.fgSlots) + r.1.ΔAC ≤ T) (horizon : T ≤ r.2.horizon)
+    (steps : ∀ (I : Fin 4 → Nat) (P : Fin 4 → Beacon (Fintype.card V)),
+      (∀ j, HonestProposal r (I j) (P j)) →
+      (∀ j : Fin 4, (P j).slot = s + (j : Nat) * ep.fgSlots) →
+      let x := r.2.key (P 3).proposer
+      let st := (Reads.atCut r x (I 3 + 1)).node.fg
+      AcceptAt r x (I 3) (P 3) ∧ st.Anc (P 0) (P 3) ∧
+        ∀ j : Fin 3, (st.σ (P j.castSucc).root).h < (st.σ (P j.succ).root).h) :
+    ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
+      ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
+      ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status := by
+  obtain ⟨I, P, proposals⟩ := final_window_proposals healthy.1.1 hs (hT.trans horizon) duties
+  have slots (j : Fin 4) := (proposals j).2.1
+  obtain ⟨accepted, ancestry, height⟩ := steps I P (fun j => (proposals j).1) slots
+  have h0 : (P 0).slot = s := by simpa using slots 0
+  have h3 : (P 3).slot = s + 3 * ep.fgSlots := slots 3
+  have time3 : evtTime r (I 3) = slotStart r (s + 3 * ep.fgSlots) := by
+    rw [(proposals 3).1.1.evtTime_eq_slotStart, h3]
+  have hmono : slotStart r s ≤ evtTime r (I 3) := by
+    rw [time3]
+    exact mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.le_add_right s (3 * ep.fgSlots))
+      (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
+  have hfit := final_reset_horizon_fit (r := r) X g hspan
+  have reserve : 0 ≤ (resetCoeff ep X : Time) + (12 * (ep.fgSlots : Time) - 2) := by
+    have h : (2 : Time) ≤ ep.fgSlots := by exact_mod_cast ep.two_le_fgSlots
+    exact add_nonneg (Int.natCast_nonneg _) (by linarith only [h])
+  have readyFirst : (epbsSystem ep V).ready (epbsContract ep) g r ≤ evtTime r (I 3) :=
+    (le_add_of_nonneg_right (mul_nonneg reserve r.1.ΔAC_pos.le)).trans
+      (hfit.trans (pastHeal.le.trans hmono))
+  change max g 0 + (epbsSystem ep V).cDur (epbsContract ep) r + 1 ≤ evtTime r (I 3) at readyFirst
+  have hc : 0 ≤ (epbsSystem ep V).cDur (epbsContract ep) r :=
+    mul_nonneg (Int.natCast_nonneg _) r.1.ΔAC_pos.le
+  have hg : max g 0 ≤ evtTime r (I 3) := by linarith only [readyFirst, hc]
+  have catchStart : max g 0 ≤ max 0 (evtTime r (I 3) + r.1.ΔAC -
+      (epbsSystem ep V).cDur (epbsContract ep) r - 1) := by
+    exact le_trans (by linarith only [readyFirst, r.1.ΔAC_pos]) (le_max_right _ _)
+  have hx : r.2.point.HonestAt (r.2.key (P 3).proposer) (evtTime r (I 3)) := by
+    have h := (proposals 3).1.2
+    rw [h3] at h
+    exact fun bad => h (r.2.point.faultyAt_mono
+      (time3.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) bad)
+  refine ⟨I 0, P 0, (proposals 0).1.1, h0, (proposals 0).2.2.1, ?_, ?_⟩
+  · simpa using (proposals 0).2.2.2
+  · intro y ready
+    exact final_window_onChain_of_healthy hn healthy svc run P accepted hx hg
+      (time3.symm ▸ hT) catchStart ready (proposals 3).2.2.1 hspan slots ancestry height
+
 end Consensus.EpbsGoldilocks
 
 end
