@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotStore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotViable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
@@ -86,6 +88,63 @@ theorem sleepy_cast_extends (hrun : SleepyRun r) {v : V} {j : Nat}
   have hext := nextSlot_cast_above_status hv hq ha hqd hkj hT₀k hkf hTx rfl
     (by rw [← hTs]; rfl) (by omega) hxT hcmp H K hHK hPK hMaj hVotes hW hWv hBW
   exact nextSlot_cast_above_run hv hjl hvh hq ha hxroot hext
+
+/-- **The inputs of one carried cast** (the hypotheses of `sleepy_cast_extends` beyond the cast
+itself): an early-stored previous-slot block `T₀` above the origin `x`, the strict-cut event
+safety, the same-event writers, the cut's locks anchored, the cast frame's root below `T₀` and
+the honest majority of the cast view at or above `x`. An origin whose line has no early-stored
+previous-slot block (the old-origin case, adversarial checks §26) is exactly where these inputs
+are not yet supplied. -/
+def CarryCastInputs (r : (epbsSystem ep V).Run) (x : Node) (v : V) (j : Nat)
+    (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)) : Prop :=
+  RunExtends r ⟨ep.genesisRoot, .pending⟩ x ∧
+  (∀ l ∈ (Reads.atCut r v j).node.ac.locks, Anchored r j l.target) ∧
+  (∀ c, EventWithin r j c → CompatibleNodes r x c) ∧
+  (∀ (i i' : Nat) q' c, (Reads.talliesAt r v j)[i]? = some q →
+    (Reads.talliesAt r v j)[i']? = some q' → i' < i →
+    Compat.Confirms (Family.params (Reads.atCut r v j)) q' c → CompatibleNodes r x c) ∧
+  ∃ k, k ≤ j ∧ ∃ T₀ : Beacon (Fintype.card V), T₀ ∈ (Reads.atCut r v k).node.fg.tree ∧
+    r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r v j))
+      ((Family.params (Reads.atCut r v j)).slot q.time) ∧
+    T₀.slot + 1 = a.slot ∧ Extends q.frame x ⟨T₀.root, .pending⟩ ∧
+    (∀ c, EventWithin r j c → CompatibleNodes r c ⟨T₀.root, .pending⟩) ∧
+    RunExtends r ⟨ep.genesisRoot, .pending⟩ ⟨T₀.root, .pending⟩ ∧
+    RunExtends r ⟨q.frame.F.root, .pending⟩ ⟨T₀.root, .pending⟩ ∧
+    ∃ H K : Finset (Fin (Fintype.card V)), H ⊆ K ∧ q.heads.participants ⊆ K ∧
+      K.card < 2 * H.card ∧
+      ∀ k ∈ H, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
+        Extends q.frame x c.target ∧ ∀ c' ∈ q.heads.held, c'.signer = k → c' = c
+
+/-- **The Sleepy directed carry (`prefixKernel_of_steps`' `carry`) from the carried casts' inputs.**
+With `OriginBy` unfolded (so this module sits below `Sleepy.Invariant`): if every origin of
+label at most `s` is compatible with the others and extended by the honest HEADs of slots up to
+`s`, and every honest slot-`(s + 1)` cast by `b` of an origin `x` has its inputs
+(`CarryCastInputs`), then the honest HEADs up to slot `s + 1` extend every earlier origin. -/
+theorem sleepy_carry_of_inputs (hrun : SleepyRun r) {b : Time} (s : Nat)
+    (hV : ∀ k x, (∃ y i p, i < r.2.events.length ∧ evtTime r i ≤ b ∧
+        r.2.point.HonestAt y (evtTime r i) ∧ SlottedConfirmation r y i p k x) →
+      ∀ y i p v, HonestHeadAt r y i p v → evtTime r i ≤ b → k < v.slot → v.slot ≤ s →
+        RunExtends r x v.target)
+    (hIn : ∀ k x, (∃ y i p, i < r.2.events.length ∧ evtTime r i ≤ b ∧
+        r.2.point.HonestAt y (evtTime r i) ∧ SlottedConfirmation r y i p k x) →
+      ∀ y i (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+        q ∈ Reads.talliesAt r y i → q.emittedHead = some a →
+        r.2.point.HonestAt y (evtTime r i) → evtTime r i ≤ b → k < a.slot → a.slot = s + 1 →
+        CarryCastInputs r x y i q a) :
+    ∀ k x, (∃ y i p, i < r.2.events.length ∧ evtTime r i ≤ b ∧
+        r.2.point.HonestAt y (evtTime r i) ∧ SlottedConfirmation r y i p k x) →
+      ∀ y i p v, HonestHeadAt r y i p v → evtTime r i ≤ b → k < v.slot → v.slot ≤ s + 1 →
+        RunExtends r x v.target := by
+  intro k x hx y i p v hhv hib hk hs
+  rcases Nat.lt_or_ge v.slot (s + 1) with hlt | hge
+  · exact hV k x hx y i p v hhv hib hk (by omega)
+  obtain ⟨hil, hyi, -⟩ := honestHeadAt_iff.mp hhv
+  obtain ⟨q, hq, hqv, hqt⟩ := tally_of_honestHeadAt hrun.1.1 hhv
+  have hyq : r.2.point.HonestAt y q.time := hqt ▸ hyi
+  obtain ⟨hgx, hAnch, hEv, hSame, k', hk'j, T₀, hT₀k, hkf, hTs, hxT, hP, hgb, hFB₀, H, K, hHK,
+    hPK, hMaj, hVotes⟩ := hIn k x hx y i q v hq hqv hyi hib hk (by omega)
+  exact sleepy_cast_extends hrun hil hyi hq hqv hgx hAnch hEv hSame hk'j hT₀k hkf hTs hxT hP hgb
+    hFB₀ H K hHK hPK hMaj hVotes
 
 end Consensus.EpbsGoldilocks
 
