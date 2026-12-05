@@ -63,9 +63,8 @@ private theorem anc_toFrame {y : V} {K : Nat} {X : Beacon (Fintype.card V)}
   | refl => exact .refl
   | @tail P Q hFP hp ih => exact ih.tail ⟨⟨hp.1, hFP⟩, ⟨hp.2.1, hFP.tail hp⟩, hp.2.2⟩
 
-/-- **The read frame of a regular beacon read**: at the regular read `T = ts s + 6Δ`, the read
-store holds `b` above its finalized tip, and `b`'s line is viable there. -/
-theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+/-- All the read-frame facts, at the early reader cuts, before the regular tick and at the read. -/
+private theorem readFrame_all (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {b : Beacon (Fintype.card V)} {g aR : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)) (hu : u ≤ b.slot)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
@@ -79,11 +78,16 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     (ha₀z : r.2.cutTime (j₀ + 1) ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) (ha₀s : a₀.slot = b.slot)
     (ha₀b : a₀.target.root = b.root)
     {v : V} (hv6 : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)) :
-    let L := localAt ep r v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)
+    (∀ k, k ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime k) →
+      r.2.cutTime k ≤ 4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v k).node.fg.F b) ∧
+    (∀ jT, r.2.events[jT]? = some (.tick v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)) →
+      b ∈ (Reads.atCut r v jT).node.fg.tree ∧
+        (Reads.atCut r v jT).node.fg.Anc (Reads.atCut r v jT).node.fg.F b) ∧
+    (let L := localAt ep r v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)
     let Ψ := Goldilocks.Node.frame L.node
     Ψ.F ∈ Ψ.tree ∧ b ∈ Ψ.tree ∧ Extends Ψ ⟨Ψ.F.root, .pending⟩ ⟨b.root, .pending⟩ ∧
-      ∀ C ∈ Ψ.tree, Ψ.Anc Ψ.F C → Ψ.Anc C b → C ∈ Ψ.viableTree Ψ.tree := by
-  intro L Ψ
+      ∀ C ∈ Ψ.tree, Ψ.Anc Ψ.F C → Ψ.Anc C b → C ∈ Ψ.viableTree Ψ.tree) := by
   set T : Time := 4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC with hTdef
   have hΔ := r.1.ΔAC_pos
   have hcoh := heldBlocks_coherent hv hnc
@@ -152,9 +156,52 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     (cutTime_mono' hv (by omega : i + 1 ≤ j₀ + 1) hj₀l).trans ha₀z
   have hxi : r.2.point.HonestAt (r.2.key a₀.signer) (evtTime r i) :=
     fun hf => hxj (r.2.point.faultyAt_mono (cutTime_mono' hv (by omega) hj₀l) hf)
-  -- the reader's tick at `T`
   have hTH : T ≤ r.2.horizon := hv6.2.1
   have hvT : r.2.point.HonestAt v T := hv6.2.2.1
+  have hbefore' : ∀ k, k ≤ r.2.events.length → r.2.cutTime k ≤ T → ∀ jc < k, evtTime r jc ≤ T :=
+    fun k hk hkT jc hjc => (cutTime_mono' hv (by omega : jc + 1 ≤ k) hk).trans hkT
+  -- the reader's finalized tip at its cuts up to `T` is below `b`
+  have hAfin : ∀ k, k ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime k) →
+      r.2.cutTime k ≤ T → Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v k).node.fg.F b :=
+    fun k hk hvk hkT => finalized_anc_candidate_run hv hnc hD hA hj₀l hxj hbx
+      (hHigh (r.2.key a₀.signer) _ hbx) hk hvk (hlines k hk (hbefore' k hk hkT))
+      (hslot v k hk (hbefore' k hk hkT))
+  -- the block row relays `b` to the reader before its tick at `T`
+  have hBtick : ∀ jT, r.2.events[jT]? = some (.tick v T) →
+      b ∈ (Reads.atCut r v jT).node.fg.tree ∧
+        (Reads.atCut r v jT).node.fg.Anc (Reads.atCut r v jT).node.fg.F b := by
+    intro jT hjT
+    have hjTl : jT < r.2.events.length := (List.getElem?_eq_some_iff.mp hjT).1
+    have hjTt : evtTime r jT = T := Family.evtTime_of hjT
+    have hcj : r.2.cutTime jT ≤ T :=
+      (cutTime_mono' hv (Nat.le_succ jT) hjTl).trans hjTt.le
+    have hvj : r.2.point.HonestAt v (r.2.cutTime jT) :=
+      fun hf => hvT (r.2.point.faultyAt_mono hcj hf)
+    have hdl : deadline r v jT (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r jT := by
+      refine (Family.deadline_le (S := max g 0) fun j hj hR => ?_).trans ?_
+      · have hjt : evtTime r j ≤ T := (Family.evtTime_le_evtTime hv hj hjTl).trans hjTt.le
+        exact hD.2.2.2.1.2.2.2.2.2 v j (fun hf => hvT (r.2.point.faultyAt_mono hjt hf)) hR hjt
+      · rw [hjTt]
+        have : max (max (evtTime r i) g) (max g 0) ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC :=
+          max_le (max_le hit (by linarith)) (max_le (by linarith) (by linarith))
+        linarith
+    obtain ⟨k', hk', hacc', hlt⟩ := hD.2.2.2.1.1.block (r.2.key a₀.signer) i b hxi (Or.inl hacc)
+      v jT (by rw [hjTt]; exact hvT) (Family.tick_isCall hv hjT) (by rw [hjTt]) hdl
+      (hAfin jT hjTl.le hvj hcj)
+    have hk'T : evtTime r k' < evtTime r jT :=
+      hlt.trans_le ((Family.deadline_mono hv hk' _ _).trans hdl)
+    have hk'j : k' < jT := by
+      rcases hk'.lt_or_eq with h | rfl
+      · exact h
+      · exact absurd hk'T (lt_irrefl _)
+    have hbj : b ∈ (Reads.atCut r v jT).node.fg.tree :=
+      Family.fg_blocks_mono hv v (by omega) (Family.accept_tree hv hacc')
+    exact ⟨hbj, finalized_anc_candidate hv hnc hD hA hj₀l hxj hbx
+      (hHigh (r.2.key a₀.signer) _ hbx) hjTl.le hvj (hlines jT hjTl.le (hbefore' jT hjTl.le hcj))
+      hbj (hslot v jT hjTl.le (hbefore' jT hjTl.le hcj))⟩
+  refine ⟨hAfin, hBtick, ?_⟩
+  intro L Ψ
+  -- the reader's tick at `T`
   have hc0 : 0 ≤ (epbsSystem ep V).cDur (epbsContract ep) r :=
     mul_nonneg (Int.natCast_nonneg _) r.1.ΔAC_pos.le
   obtain ⟨kT, hkT⟩ := List.mem_iff_getElem?.mp (hv.tick_total v T (by linarith) hTH hvT
@@ -162,32 +209,11 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
   have hkTl : kT < r.2.events.length := (List.getElem?_eq_some_iff.mp hkT).1
   have hkTt : evtTime r kT = T := Family.evtTime_of hkT
   have hkK : kT < ((epbsSystem ep V).trace r).endCut T := event_lt_endCut hkTl hkTt.le
-  have hbefore : ∀ K, K ≤ kT + 1 → ∀ jc < K, evtTime r jc ≤ T := fun K hK jc hjc =>
-    (Family.evtTime_le_evtTime hv (by omega) hkTl).trans hkTt.le
-  have hvk : r.2.point.HonestAt v (r.2.cutTime kT) := fun hf => hvT (r.2.point.faultyAt_mono
-    ((cutTime_mono' hv (Nat.le_succ kT) hkTl).trans hkTt.le) hf)
-  -- the reader's finalized tip before its tick is below `b`
-  have hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v kT).node.fg.F b :=
-    finalized_anc_candidate_run hv hnc hD hA hj₀l hxj hbx (hHigh (r.2.key a₀.signer) _ hbx)
-      hkTl.le hvk
-      (hlines kT hkTl.le (hbefore kT (Nat.le_succ _)))
-      (hslot v kT hkTl.le (hbefore kT (Nat.le_succ _)))
-  -- the block row relays `b` to the reader by its tick
-  have hdl : deadline r v kT (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r kT := by
-    refine (Family.deadline_le (S := max g 0) fun j hj hR => ?_).trans ?_
-    · have hjt : evtTime r j ≤ T := (Family.evtTime_le_evtTime hv hj hkTl).trans hkTt.le
-      exact hD.2.2.2.1.2.2.2.2.2 v j (fun hf => hvT (r.2.point.faultyAt_mono hjt hf)) hR hjt
-    · rw [hkTt]
-      have : max (max (evtTime r i) g) (max g 0) ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC :=
-        max_le (max_le hit (by linarith)) (max_le (by linarith) (by linarith))
-      linarith
-  obtain ⟨k', hk', hacc', -⟩ := hD.2.2.2.1.1.block (r.2.key a₀.signer) i b hxi (Or.inl hacc) v kT
-    (by rw [hkTt]; exact hvT) (Family.tick_isCall hv hkT) (by rw [hkTt]) hdl hFb
   -- the read store holds `b`
   set K := ((epbsSystem ep V).trace r).endCut T with hKdef
   have hKl : K ≤ r.2.events.length := Nat.findGreatest_le _
   have hbK : b ∈ (Reads.atCut r v K).node.fg.tree :=
-    Family.fg_blocks_mono hv v (by omega) (Family.accept_tree hv hacc')
+    Family.fg_blocks_mono hv v (by omega) (hBtick kT hkT).1
   have hKT : ∀ jc < K, evtTime r jc ≤ T := fun jc hjc => by
     have hne : K ≠ 0 := by omega
     have hle : r.2.cutTime K ≤ T := Nat.findGreatest_of_ne_zero rfl hne
@@ -238,6 +264,70 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     | empty => exact Or.inl hs.2.2
   · obtain ⟨-, -, W, -, hWv, hBW⟩ := hbv
     exact ⟨hC, hFC, W, ⟨hWv.1, hWv.2.1⟩, hWv, hCB.trans hBW⟩
+
+/-- **The read frame of a regular beacon read**: at the regular read `T = ts s + 6Δ`, the read
+store holds `b` above its finalized tip, and `b`'s line is viable there. -/
+theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {b : Beacon (Fintype.card V)} {g aR : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)) (hu : u ≤ b.slot)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hb : b ∈ HonestBlocks r) (hs1 : 1 ≤ b.slot)
+    (hNext : ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      a.signer ∈ r.2.sel (.c1 a.slot) → b.slot ≤ a.slot → a.slot ≤ b.slot + 1 →
+      RunExtends r ⟨b.root, .pending⟩ a.target)
+    (hVoted : LineVotedBy r b (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC))
+    {a₀ : HeadVote (Fintype.card V)} {j₀ : Nat} (ha₀ : EmittedAt r a₀ j₀)
+    (ha₀z : r.2.cutTime (j₀ + 1) ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) (ha₀s : a₀.slot = b.slot)
+    (ha₀b : a₀.target.root = b.root)
+    {v : V} (hv6 : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)) :
+    let L := localAt ep r v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)
+    let Ψ := Goldilocks.Node.frame L.node
+    Ψ.F ∈ Ψ.tree ∧ b ∈ Ψ.tree ∧ Extends Ψ ⟨Ψ.F.root, .pending⟩ ⟨b.root, .pending⟩ ∧
+      ∀ C ∈ Ψ.tree, Ψ.Anc Ψ.F C → Ψ.Anc C b → C ∈ Ψ.viableTree Ψ.tree :=
+  (readFrame_all hv hnc hD hu hF hK hb hs1 hNext hVoted ha₀ ha₀z ha₀s ha₀b hv6).2.2
+
+/-- **The reader's finalized tip is below `b` at its cuts up to the regular read.** -/
+theorem readerFinalized_below (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {b : Beacon (Fintype.card V)} {g aR : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)) (hu : u ≤ b.slot)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hb : b ∈ HonestBlocks r) (hs1 : 1 ≤ b.slot)
+    (hNext : ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      a.signer ∈ r.2.sel (.c1 a.slot) → b.slot ≤ a.slot → a.slot ≤ b.slot + 1 →
+      RunExtends r ⟨b.root, .pending⟩ a.target)
+    (hVoted : LineVotedBy r b (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC))
+    {a₀ : HeadVote (Fintype.card V)} {j₀ : Nat} (ha₀ : EmittedAt r a₀ j₀)
+    (ha₀z : r.2.cutTime (j₀ + 1) ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) (ha₀s : a₀.slot = b.slot)
+    (ha₀b : a₀.target.root = b.root)
+    {v : V} (hv6 : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC))
+    {k : Nat} (hk : k ≤ r.2.events.length)
+    (hvk : r.2.point.HonestAt v (r.2.cutTime k))
+    (hkT : r.2.cutTime k ≤ 4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC) :
+    Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v k).node.fg.F b :=
+  (readFrame_all hv hnc hD hu hF hK hb hs1 hNext hVoted ha₀ ha₀z ha₀s ha₀b hv6).1 k hk hvk hkT
+
+/-- **The reader holds `b` above its finalized tip before its regular tick**: the block row
+relays `b` at an event strictly before the tick. -/
+theorem readerTick_holds (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {b : Beacon (Fintype.card V)} {g aR : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)) (hu : u ≤ b.slot)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hb : b ∈ HonestBlocks r) (hs1 : 1 ≤ b.slot)
+    (hNext : ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      a.signer ∈ r.2.sel (.c1 a.slot) → b.slot ≤ a.slot → a.slot ≤ b.slot + 1 →
+      RunExtends r ⟨b.root, .pending⟩ a.target)
+    (hVoted : LineVotedBy r b (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC))
+    {a₀ : HeadVote (Fintype.card V)} {j₀ : Nat} (ha₀ : EmittedAt r a₀ j₀)
+    (ha₀z : r.2.cutTime (j₀ + 1) ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) (ha₀s : a₀.slot = b.slot)
+    (ha₀b : a₀.target.root = b.root)
+    {v : V} (hv6 : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC)) {jT : Nat}
+    (hjT : r.2.events[jT]? = some (.tick v (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC))) :
+    b ∈ (Reads.atCut r v jT).node.fg.tree ∧
+      (Reads.atCut r v jT).node.fg.Anc (Reads.atCut r v jT).node.fg.F b :=
+  (readFrame_all hv hnc hD hu hF hK hb hs1 hNext hVoted ha₀ ha₀z ha₀s ha₀b hv6).2.1 jT hjT
 
 end Consensus.EpbsGoldilocks
 
