@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
@@ -20,8 +21,9 @@ honest `y` at a call `j` past `D = max τ g + Δ` with `B` above `y`'s finalized
    item object of each ancestor. Open.
 2. **Holding**: under Healthy the wrapper is held by `y` by `D − 1` (`held_of_healthy`), with no
    restart of `y` after its receipt.
-3. **Acceptance at the call** (`accepted_of_blockCall`): a block call of `y` on `B` at a store that holds `B`'s parent with `B` above
-   the finalized block puts `B` in `y`'s tree, since an honest store accepted `B`.
+3. **Acceptance at the call** (`accepted_of_blockCall`): a block call of `y` on `B` at a store
+   that holds `B`'s parent with `B` above the finalized block puts `B` in `y`'s tree, since an
+   honest store accepted `B`.
 4. **Retry** (`Lemmas/Service/Tracked`): the received item stays seen or queued; once the parent
    is stored and its payload ready (`reader_sample_before`), it is seen (`seen_of_tracked_ready`),
    so its ingest made the block call of step 3. Induction on the parent, as stock
@@ -96,6 +98,30 @@ theorem accepted_of_blockCall {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V
     | false =>
       rw [blockRefused r y i p e B he hc] at hon
       cases hon
+
+/-- **The wrapper map at every cut**: each entry is a signed `forward` wrapper of a block in the
+node's tree, carrying an item object naming the block and, for a non-genesis parent, a wrapper of
+the parent that is itself in the map. -/
+theorem wrapper_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) (y : V)
+    (k : Nat) : ∀ e ∈ (Reads.atCut r y k).wrappers, ∃ A ∈ (Reads.atCut r y k).node.fg.tree,
+      A.root = e.1 ∧ ∃ t parts,
+        e.2 = .mk (.signed (Reads.atCut r y k).key .localDuty) (.data (.forward t)) parts ∧
+        (∃ o ∈ parts, CallLog.ItemOf (ep := ep) o A) ∧
+        ∀ ρ, A.parent = some ρ → ρ ≠ ep.genesisRoot →
+          ∃ W ∈ parts, (ρ, W) ∈ (Reads.atCut r y k).wrappers := by
+  induction k with
+  | zero => intro e he; cases he
+  | succ k ih =>
+    intro e he
+    have hw := (CallLog.wrapNew_iff _ _ _).mp (eventLog_wrapNew r y k)
+    by_cases hold : e ∈ (Reads.atCut r y k).wrappers
+    · obtain ⟨A, hA, hr, t, parts, he', ho, hp⟩ := ih e hold
+      refine ⟨A, fg_blocks_mono hv y (Nat.le_succ k) hA, hr, t, parts, hw.2.1 ▸ he', ho,
+        fun ρ h1 h2 => (hp ρ h1 h2).imp fun W hW => ⟨hW.1, hw.1 hW.2⟩⟩
+    · obtain ⟨A, hr, ⟨le, hle, hc⟩, t, parts, he', ho, hp⟩ :=
+        (CallLog.wrapEntry_iff _ _ _ _).mp (hw.2.2 e he hold)
+      have hA : AcceptAt r y k A := ⟨lt_length_of_mem_eventLog hle, le, hle, hc⟩
+      exact ⟨A, accept_tree hv hA, hr, t, parts, he', ho, hp⟩
 
 /-- **Step 1: publication.** An honest acceptance or own block releases, at the same event, a
 non-attestation object whose parts hold, for every non-genesis ancestor `A` of `B` in the
