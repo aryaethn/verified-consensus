@@ -35,6 +35,10 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.State
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
 
 public section
 
@@ -1118,6 +1122,65 @@ theorem proposal_read_of_protection {g a z t : Time} {y : V} {i : Nat}
   rw [proposed.evtTime_eq_slotStart] at ht
   exact ProtectedPrefixAt.read_later ht hv ready
     (atDeadline (readyRead_batch_of_drained drained ht ready)) keep
+
+open Goldilocks in
+/-- Transfer replay coverage from the fourth anchor's holder to a reader's live FG cache.
+Only the branch with a lagging reader needs the fourth anchor's accepting call. -/
+theorem final_window_reader_cache {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
+    {H : Time → Set (Fin P.n)} {U : Set (NodeBlock P ACP)} {tr : FGTrace P ACP}
+    (run : Growing.FGLocalRun genesis H U tr) {x y : Fin P.n} {i j : Nat} {s t : Time}
+    (hs : 0 ≤ s) (ht : 0 ≤ t) (hx : x ∈ H s) (hy : y ∈ H t)
+    (hi : ∀ k < i, tr.time k ≤ s) (hj : ∀ k < j, tr.time k ≤ t)
+    (faults : (H (max s t))ᶜ.ncard < 2 * P.fg.q - P.n)
+    {A B F : NodeBlock P ACP} (held : B ∈ (tr.store x i).tree)
+    (replay : (tr.store x i).blocks ((tr.store x i).σ B.root).F = some F)
+    (covered : (tr.store x i).Anc A F)
+    (grow : ∀ {a b}, a ≤ b → b ≤ j → Anc U (tr.store y a).F (tr.store y b).F)
+    (relay : Anc U (tr.store y j).F B → ∃ k < j, tr.AcceptAt y k B) :
+    (tr.store y j).Anc A (tr.store y j).F := by
+  let rt := run.upTo ht
+  have readStore {k : Nat} (hk : k ≤ j) : FGTrace.store (tr.upTo t) y k = tr.store y k :=
+    congrArg Prod.fst (Trace.upTo_state tr y (fun l hl => hj l (hl.trans_le hk)))
+  have reach : (tr.store x i).Reachable genesis := by
+    simpa only [FGTrace.store, Trace.upTo_state tr x hi] using
+      Store.store_reachable (run.upTo hs) hx i
+  have hFr := reach.blocks_root replay
+  have hFt : F ∈ (tr.store x i).tree := by
+    change (tr.store x i).blocks F.root = some F
+    rwa [hFr]
+  have sub := run.tree_subset x i s hs hi hx
+  have readBack (h : Anc U A (tr.store y j).F) : (tr.store y j).Anc A (tr.store y j).F := by
+    rw [← readStore le_rfl] at h ⊢
+    exact Store.anc_of_U rt hy h (Store.cache_invariants _ _ _ _ (Store.store_reachable rt hy j)).1
+  rcases run.replay_finalized_safety_upTo_at hs hi hx ht hj hy faults held hFt hFr with h | h
+  · exact readBack ((covered.mono sub).trans h)
+  have hFB : (tr.store x i).Anc F B := by
+    obtain ⟨_, ⟨F', hF', hF'r, hF'B⟩, _⟩ := Store.entry_state_of_source _ _ _ _ reach _ held
+    exact (run.coherent.1 (sub hF') (sub hFt) (hF'r.trans hFr.symm)) ▸ hF'B
+  obtain ⟨k, hk, ha⟩ := relay (h.trans (hFB.mono sub))
+  have hk' : k + 1 ≤ j := hk
+  have hac : FGTrace.AcceptAt (tr.upTo t) y k B := (Trace.upTo_callAt tr).mpr ⟨hj k hk, ha⟩
+  have hpostB : B ∈ (FGTrace.store (tr.upTo t) y (k + 1)).tree := by
+    rw [(Store.tree_grows _ _ _ _ (Store.store_reachable rt hy k)).1 _ _
+      (Store.accept_onBlock rt hy hac)]
+    exact Set.mem_insert _ _
+  have hpostB' := readStore hk' ▸ hpostB
+  have hpostTime l (hl : l < k + 1) := hj l (hl.trans_le hk')
+  have hAnc := Store.Growing.anc_transfer run hs ht hx hy hi hpostTime hFB hpostB'
+  have hσ := Store.Growing.σ_eq_of_held run hs ht hx hy hi hpostTime held hpostB'
+  have hpostF : F ∈ (tr.store y (k + 1)).tree := by
+    by_cases hEq : F = B
+    · exact hEq ▸ hpostB'
+    · exact (Anc.mem hAnc hEq).1
+  have hf : (H t)ᶜ.ncard < 2 * P.fg.q - P.n :=
+    lt_of_le_of_lt
+      (Set.ncard_le_ncard (Set.compl_subset_compl.mpr (run.antitone (le_max_right s t)))) faults
+  have hcache := ProtocolBlocks.accepted_replay_finalized_cached rt hf hy hac
+    ((readStore hk').symm ▸ hpostF)
+    (by rw [readStore hk', ← hσ]; exact hFr)
+    (by rw [readStore hk.le]; exact (grow hk.le le_rfl).trans h)
+  rw [readStore hk'] at hcache
+  exact readBack ((covered.mono sub).trans (hcache.trans (grow hk' le_rfl)))
 
 /-- Coverage by the reader's finalized cache gives membership in the actual
 finalized output, including the status decoded from the retained headers. -/
