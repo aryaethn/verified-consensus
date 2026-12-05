@@ -5,7 +5,6 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
@@ -23,6 +22,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -1219,7 +1219,7 @@ private theorem optimistic_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V
 
 /-- A successful optimistic input has its exact view in the tally delta of the same call,
 including when the same selection was already recorded. -/
-private theorem selection_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+theorem selection_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
     {U : State (Fintype.card V)} {x : Node} (hu : OptimisticInput e ℓ (evtTime r j) U)
@@ -1832,11 +1832,7 @@ private theorem sleepy_regular_supporter (sleepy : SleepyRun r) {b : Time}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
     {q : Tally (Fintype.card V)} (hq : q ∈ tallyDelta e) (hk : q.kind = .regular)
     (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x)
-    (hy : r.2.point.HonestAt y (evtTime r j)) (hb : evtTime r j ≤ b)
-    (casts : ∀ s k, k ∈ r.2.sel (.c1 s) →
-      r.2.point.Ready (19 * r.1.ΔAC) (r.2.key k) (4 * r.1.ΔAC * s + r.1.ΔAC) →
-      4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon →
-      ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s) :
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hb : evtTime r j ≤ b) :
     ∃ w i k a, HonestHeadAt r w i k a ∧ evtTime r i ≤ evtTime r j ∧
       a.slot = q.slot ∧ RunExtends r x a.target := by
   classical
@@ -1858,7 +1854,7 @@ private theorem sleepy_regular_supporter (sleepy : SleepyRun r) {b : Time}
     linarith [r.1.ΔAC_pos]
   exact regular_supporter_of_margin hv hj hy hqr hk hx (regular_support_rooted hv hqr hk)
     (regular_margin_of_ready_casts sleepy svc he hℓ hq hk hy hb hne
-      (fun k hk hr => casts q.slot k hk hr hth))
+      (fun _ hk hr => ready_seat_casts r hv hk hr hth))
 
 /-- Compare an exact optimistic call and a regular success of the same slot, including vetoed
 regular results. -/
@@ -2018,19 +2014,14 @@ theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
 
 /-- Both confirmation paths select below an actual honest HEAD of their own slot. -/
 private theorem sleepy_supporter (sleepy : SleepyRun r) {b : Time}
-    (service : ACServiceBefore r b)
-    (casts : ∀ s k, k ∈ r.2.sel (.c1 s) →
-      r.2.point.Ready (19 * r.1.ΔAC) (r.2.key k) (4 * r.1.ΔAC * s + r.1.ΔAC) →
-      4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon →
-      ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s)
-    {s : Nat} {x : Node} (hx : OriginBy r b s x) :
+    (service : ACServiceBefore r b) {s : Nat} {x : Node} (hx : OriginBy r b s x) :
     ∃ y i p v, HonestHeadAt r y i p v ∧ evtTime r i ≤ b ∧ v.slot = s ∧
       RunExtends r x v.target := by
   obtain ⟨y, j, p, _, ht, hy, hx⟩ := hx
   obtain ⟨e, he, ℓ, hℓ, hx⟩ := slottedConfirmation_iff.mp hx
   rcases hx with ⟨q, hq, hk, hs, hx⟩ | ⟨hs, U, hu, hx⟩
   · obtain ⟨w, i, k, a, ha, hij, has, hext⟩ :=
-      sleepy_regular_supporter sleepy service he hℓ ((tallyDelta_eq e).symm ▸ hq) hk hx hy ht casts
+      sleepy_regular_supporter sleepy service he hℓ ((tallyDelta_eq e).symm ▸ hq) hk hx hy ht
     exact ⟨w, i, k, a, ha, hij.trans ht, has.trans hs, hext⟩
   · obtain ⟨w, i, k, a, ha, hij, has, hext⟩ :=
       sleepy_optimistic_supporter sleepy hy he hℓ hu hs hx
@@ -2669,13 +2660,13 @@ private theorem sleepyPrefixAtHorizon (sleepy : SleepyRun r)
     (service : ACServiceBefore r r.2.horizon) (frames : AnchoredFrames r) :
     PrefixKernel r r.2.horizon := by
   refine prefixKernel_of_steps sleepy.1 (fun _ _ _ => sleepy_same_slot sleepy service)
-    ?supporter ?carry ?readOrigin
+    (fun _ _ => sleepy_supporter sleepy service) ?carry ?readOrigin
   case readOrigin =>
     intro y T _ ready
     rcases confirmedRead_origin sleepy.1.1 frames ready with hg | h
     · exact Or.inl hg
     · exact Or.inr (Or.inl h)
-  all_goals sorry
+  case carry => sorry
 
 /-- Every later-slot honest HEAD extends the exact refined node selected by the earlier slot. -/
 theorem headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
