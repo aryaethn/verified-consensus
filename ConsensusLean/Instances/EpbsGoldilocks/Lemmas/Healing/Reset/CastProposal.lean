@@ -9,6 +9,16 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlineSuppl
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -20,7 +30,11 @@ justified height (`own_proposal_height_index_of_healthy`), which is `Q`'s line h
 (`proposal_lineHeight`). Hence every honest call store of the window has its finalized block below
 `Q` (`proposal_floor_of_window`, from the proposer's store after the acceptance), and at an honest
 deadline cast of `Q`'s slot `Q` is a viable head of the cast frame (`proposal_cast_viableHead`).
-Only the window's pinned top height and justification are used; no HEAD unanimity. -/
+Every FULL edge below `Q` in such a cast frame is ready in the cast's input, with a sample strictly
+before the cast (`cast_fullLine_ready`): the caster accepted `Q` strictly before the deadline, and
+its store then held the FULL child of each such edge, whose parent is ready there
+(`full_parent_ready`). Only the window's pinned top height and justification are used; no HEAD
+unanimity. -/
 
 public section
 
@@ -153,6 +167,89 @@ theorem proposal_cast_viableHead {g z lo hi : Time} {M : Nat} {top : Prop}
   have hjh : evtTime r j ≤ hi := by rw [hjt, ht]; exact hhi
   obtain ⟨hl1, hl2⟩ := lineHeight_iff.mp hL y j p hp hyj hjl hjh hX
   exact ⟨X, ⟨hX, hFX, isViable_of_frameWindow hW hh.1 hp hyj hjl hjh hX hl1 hl2⟩, hXe⟩
+
+/-- **`hReady` of the deadline cast** (D1's `heads_target_proposal_of_window` input): at an honest
+deadline cast of `Q`'s slot inside the window, every FULL edge `⟨C, FULL⟩` below `⟨Q, PENDING⟩` in
+the cast frame is ready in every state keeping the cut's envelopes and observations, with a sample
+strictly before the cast. The caster accepted `Q` strictly before the deadline
+(`proposal_accepted_before_deadline`); its store after that acceptance holds `Q`'s line, so the
+FULL child of `C` on it, and a stored FULL child makes its parent ready (`full_parent_ready`), with
+the sample stamped by that earlier cut. -/
+theorem cast_fullLine_ready {g z lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hh : HealthyRun r g)
+    (hnet : NetService r g z) {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    (hs0 : 0 < Q.slot) (hg : max g 0 ≤ slotStart r Q.slot)
+    (hlo : lo ≤ slotStart r Q.slot) (hhi : slotStart r Q.slot + r.1.ΔAC ≤ hi)
+    (hzQ : slotStart r Q.slot + r.1.ΔAC ≤ z) :
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+      q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
+      let L := (Reads.atCut r y j).node.ac
+      ∀ A : State (Fintype.card V), (∀ x ∈ L.envelopes, x ∈ A.envelopes) →
+        (∀ x ∈ L.observations, x ∈ A.observations) →
+        ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+          ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+            (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+  intro y j q h hq hh' hhs ht hy L A hEnv hObs C hC hpath
+  have hv := hh.1.1
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  obtain ⟨p, e, ℓ, hpe, -, -, hf⟩ := cast_call_store hv hq hh'
+  have hp := (List.getElem?_eq_some_iff.mp hpe).1
+  obtain ⟨ev, hev, het⟩ := cast_event r hv hq hh'
+  have hjt : evtTime r j = q.time := (Family.evtTime_of hev).trans het
+  have hjy : r.2.point.HonestAt y (evtTime r j) := hjt ▸ hy
+  have hc := isCall_of_log_index hp
+  have hjl : j < r.2.events.length := hc.1
+  -- the caster accepted `Q` strictly before the deadline
+  have hfloor := cast_floor_below_proposal hW hh hQ hlo hhi y j q h hq hh' hhs ht hy
+  obtain ⟨-, hF0⟩ := fgBeforeCall_mono (r := r) y j (Nat.zero_le p)
+  have hsubH := fgBeforeCall_honestBlocks hv (p := p) hjl hjy
+  have hfl0 : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F Q :=
+    (Goldilocks.Anc.mono hsubH hF0).trans (hfloor p hp)
+  obtain ⟨hacc, -⟩ := proposal_own_accept hv hh.1.2 hQ hs0
+  obtain ⟨a, haj, hA, hat⟩ := proposal_accepted_before_deadline hh hnet hQ (Or.inl hacc) hg hjy
+    hc (by rw [hjt, ht]; exact hzQ) (by rw [hjt, ht]) hfl0
+  have haj' : a < j := by
+    rcases Nat.lt_or_eq_of_le haj with h' | rfl
+    · exact h'
+    · rw [hjt, ht] at hat; exact absurd hat (lt_irrefl _)
+  have hal : a < r.2.events.length := by omega
+  have hcm : r.2.cutTime (a + 1) = evtTime r a := by
+    simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hal]
+  have hmq : r.2.cutTime (a + 1) < q.time := by rw [hcm, ht]; exact hat
+  have hym : r.2.point.HonestAt y (r.2.cutTime (a + 1)) := fun hf' =>
+    hy (r.2.point.faultyAt_mono hmq.le hf')
+  have hQm := Family.accept_tree hv hA
+  have hsubm := store_subset_honestBlocks hv (by omega : a + 1 ≤ r.2.events.length) hym
+  have hcoh := honestBlocks_coherent hh.1
+  -- the FULL child of `C` on `Q`'s line in the cast frame
+  have hΦH : (fgBeforeCall r y j p).toFrame.tree ⊆ HonestBlocks r := fun X hX => hsubH hX.1
+  have hroot : Set.InjOn Goldilocks.Block.root (fgBeforeCall r y j p).toFrame.tree :=
+    hcoh.1.mono hΦH
+  have hQq := proposal_mem_cast_frame hh hnet hQ hs0 hg hq hh' ht hy (ht ▸ hzQ) hfloor
+  rw [hf] at hC hpath hQq
+  obtain ⟨C₀, hC₀, rfl⟩ := hC
+  obtain ⟨Q₀, hQ₀, hQe⟩ := hQq
+  rcases hpath.cases_head with heq | ⟨x, ⟨B', ⟨B, hB, rfl⟩, hBr, hst | ⟨-, D', ⟨D, hD, rfl⟩,
+    hDr, hbind⟩⟩, htail⟩
+  · cases congrArg Node.status heq
+  · cases hst.1
+  have hQr : Q₀.root = Q.root :=
+    (congrArg Goldilocks.Block.root hQe : (eraseBlock Q₀).root = Q.root)
+  have hDQ := anc_of_erased_extends hroot hD hQ₀ hDr hQr htail
+  have hBQ : (fgBeforeCall r y j p).toFrame.Anc B Q₀ :=
+    ((show (fgBeforeCall r y j p).toFrame.Anc B B from .refl).tail ⟨hB, hD, hbind.1⟩).trans hDQ
+  obtain rfl : Q₀ = Q := hcoh.1 (hΦH hQ₀) (hsubm hQm) hQr
+  -- the caster's store after the acceptance holds that edge
+  have hBm := anc_mem_left (store_anc_of_honest_anc hcoh hsubm (hBQ.mono hΦH) hQm) hQm
+  have hDm := anc_mem_left (store_anc_of_honest_anc hcoh hsubm (hDQ.mono hΦH) hQm) hQm
+  obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := full_parent_ready hv (by omega : a + 1 ≤ r.2.events.length)
+    hDm hbind.1 hBm hbind.2.2
+  have hBC : B = C₀ := hroot hB hC₀ hBr
+  subst hBC
+  have hwq : w < q.time := (sample_time_le_cut r.2 hv y (by omega) hw).trans_lt hmq
+  exact ⟨P, ⟨u, hEnv _ (envelope_mono r.2 hv y (by omega : a + 1 ≤ j) hjl.le hu)⟩, hb, w, hwq,
+    hObs _ (samples_mono r.2 y (by omega : a + 1 ≤ j) hw)⟩
 
 end Consensus.EpbsGoldilocks
 
