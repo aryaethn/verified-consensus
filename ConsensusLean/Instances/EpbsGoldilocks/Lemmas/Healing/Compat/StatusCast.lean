@@ -140,7 +140,7 @@ theorem statusFinalCase_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFinal
 /-! ### Frame facts -/
 
 /-- In a status-bound frame, beacon ancestry is refined ancestry of the PENDING nodes. -/
-theorem extends_pending_of_anc {n : Nat} {Φ : Frame n} (hBound : BoundTree Φ.tree)
+theorem extends_pending_of_anc_bound {n : Nat} {Φ : Frame n} (hBound : BoundTree Φ.tree)
     {X C : Beacon n} (h : Φ.Anc X C) :
     Extends Φ ⟨X.root, .pending⟩ ⟨C.root, .pending⟩ := by
   induction h with
@@ -198,7 +198,7 @@ theorem frame_extends_of_ballotAbove
   have hfr : st.toFrame.Anc R T := Goldilocks.Anc.restrict hFB₀ hanc
   have hbound : BoundTree (eraseFrame st.toFrame).tree :=
     boundTree_erase (boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hb C hC.1 P hP.1)
-  have h := extends_pending_of_anc hbound (anc_erase hfr)
+  have h := extends_pending_of_anc_bound hbound (anc_erase hfr)
   have hc : c.target = ⟨(eraseBlock T).root, c.target.status⟩ := by
     cases hct : c.target; rw [hct] at hT₀r; simp only [Node.mk.injEq, and_true]; exact hT₀r.symm
   rw [hc]
