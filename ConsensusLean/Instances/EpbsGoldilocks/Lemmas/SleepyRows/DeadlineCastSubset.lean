@@ -96,6 +96,42 @@ def DeadlineCastInputsSubset (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (
 
 variable {r : (epbsSystem ep V).Run}
 
+/-- **The cast witness of the subset replay**: the caster's actual walk input, keeping its
+blocks (up to erasure) in the next cut (C-AC's `walkInput_of_head_cast_kept`), with the
+proposal unique in it (`uniqueProposal_of_castReceipts`) and its FULL ancestors ready, given a
+readiness supplier on every input that keeps the cut's payload receipts. -/
+theorem castWitness_of_ready (hv : (epbsSystem ep V).Valid r) {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) {y : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = B.slot)
+    (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
+    (hMem : B ∈ q.frame.tree)
+    (hReady : let L := (Reads.atCut r y j).node.ac
+      ∀ A : State (Fintype.card V), (∀ x ∈ L.envelopes, x ∈ A.envelopes) →
+        (∀ x ∈ L.observations, x ∈ A.observations) →
+        ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨B.root, .pending⟩ →
+          ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+            (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ A, WalkInput sp q false A ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      sp.slot q.time = B.slot ∧ AC.uniqueProposal sp A q.frame B.slot B ∧
+      A.ptc ⊆ (Reads.atCut r y (j + 1)).node.ac.ptc ∧
+      (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
+        (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) ∧
+      ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨B.root, .pending⟩ →
+        ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+          (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+  obtain ⟨A, hLower, -, hslot, -, -, -, hA, -, hPtc, -, -, hEmit, hRec, hKeep⟩ :=
+    walkInput_of_head_cast_kept r hv hq hh
+  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
+  have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using het
+  have hProposal := uniqueProposal_of_castReceipts (j := j + 1) hv hB hj (hcut.symm ▸ hy)
+    (hcut.trans ht).le hRec hMem
+  exact ⟨A, hA, hEmit, hslot.symm.trans hs, hProposal, hPtc, hKeep,
+    hReady A hLower.2.2.1 hLower.2.2.2⟩
+
 /-- **The deadline replay inputs from their non-routine parts.** The proposer's tally comes
 from the proposal (`proposed_parent_status`), both frames are well formed (lane B's
 `deadline_cast_frame_ok`, `deadline_proposer_frame_ok`), and the proposal's binding parent is
