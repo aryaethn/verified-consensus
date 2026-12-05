@@ -133,7 +133,7 @@ theorem window_read (hv : (epbsSystem ep V).Valid r)
     (hB : AC.FullBatch (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) s Hn
       (localAt ep r v u).node.ac)
     (hRu : R (localAt ep r v u).node.ac) :
-    AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) x 0
+    AC.LocksLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) x s
         (localAt ep r v u).node.ac ∧
       LocalExtends (localAt ep r v u) x (localAt ep r v u).node.ac.latestConfirmed ∧
       ∃ l ∈ (localAt ep r v u).node.ac.locks, l.fast = true ∧ l.slot = s ∧ s ≤ l.expiry ∧
@@ -144,15 +144,9 @@ theorem window_read (hv : (epbsSystem ep V).Valid r)
   have hik : i₀ ≤ k := endCut_mono (by linarith)
   have hQ0 : LockComparable r x s seats F (Reads.atCut r v i₀) ∧
       BaseWin r x s seats Hn F (localAt ep r v u).node.fg.tree R (Reads.atCut r v i₀) := by
-    refine ⟨hO1, baseWin_iff.mpr fun hT hX0 _ hP0 => ⟨?_, fun hB0 => ?_⟩⟩
-    · obtain ⟨X, hX', hXr, hFX⟩ := hX0
-      have hn := Family.nodeChain_atCut r v i₀
-      have hHon0 : (Reads.atCut r v i₀).node.fg.tree ⊆ HonestBlocks r := fun _ h => hHon (hT h)
-      exact locksOnLine_of_comparable (AC.nodeChain_iff.mp hn).1 hHon0 hinj hX' hXr hFX
-        (lockComparable_iff.mp hO1 hHon0 (finalized_comparable_of_anchored hn hHon0
-          ⟨X, hX', hXr, hFX⟩) (poolAboveRun_iff.mp hP0).1)
+    refine ⟨hO1, baseWin_iff.mpr fun _ _ _ _ hB0 _ => ?_⟩
     · obtain ⟨k₁, hk₁⟩ := hHn
-      obtain ⟨a, ha, -⟩ := AC.fullBatch_iff.mp hB0.1 k₁ hk₁
+      obtain ⟨a, ha, -⟩ := AC.fullBatch_iff.mp hB0 k₁ hk₁
       obtain ⟨⟨w, hw, has⟩, -⟩ := mem_headView_top_support.mp ha
       have := no_slot_vote_before hv v (i := i₀) (s := s)
         (fun e he => by
@@ -175,8 +169,12 @@ theorem window_read (hv : (epbsSystem ep V).Valid r)
       simp only [Goldilocks.AC.ACParams.ts] at hu₁ ⊢
       push_cast
       linarith) hno
-  obtain ⟨hl, hw⟩ := baseWin_iff.mp hQ.2 subset_rfl hX hJ hP
-  exact ⟨hl, hw ⟨hB, hRu⟩⟩
+  obtain ⟨X, hX', hXr, hFX⟩ := hX
+  have hn := Family.nodeChain_atCut r v k
+  exact ⟨locksLine_of_comparable (AC.nodeChain_iff.mp hn).1 hHon hinj hX' hXr hFX
+      (lockComparable_iff.mp hQ.1 hHon (finalized_comparable_of_anchored hn hHon
+        ⟨X, hX', hXr, hFX⟩) (poolAboveRun_iff.mp hP).1),
+    baseWin_iff.mp hQ.2 subset_rfl ⟨X, hX', hXr, hFX⟩ hJ hP hB hRu⟩
 
 /-- **The window's read is on the confirmed chain.** At a read whose store holds `B` above its
 finalized tip, with every lock on `⟨B, st⟩`'s line, the confirmation and a fast lock of a slot at
@@ -185,13 +183,13 @@ reader's confirmed chain with a status refining `st`. -/
 theorem onChain_of_window {v : V} {u : Time} {B : Beacon (Fintype.card V)} {st : Status} {s : Nat}
     (hB : B ∈ (localAt ep r v u).node.fg.tree)
     (hFB : (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F B)
-    (hl : AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) ⟨B.root, st⟩ 0
-      (localAt ep r v u).node.ac)
+    (hl : AC.LocksLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) ⟨B.root, st⟩
+      s (localAt ep r v u).node.ac)
     (hlat : LocalExtends (localAt ep r v u) ⟨B.root, st⟩
       (localAt ep r v u).node.ac.latestConfirmed)
     (hlock : ∃ l ∈ (localAt ep r v u).node.ac.locks, l.fast = true ∧ l.slot = s ∧ s ≤ l.expiry ∧
       LocalExtends (localAt ep r v u) ⟨B.root, st⟩ l.target)
-    (hslot : (Family.params (localAt ep r v u)).slot (localAt ep r v u).time ≤ s)
+    (hslot : (Family.params (localAt ep r v u)).slot (localAt ep r v u).time = s)
     (hDomU : AC.domain (Family.params (localAt ep r v u)) (localAt ep r v u).node.ac
       (Goldilocks.Node.frame (localAt ep r v u).node)
       (Goldilocks.Node.frame (localAt ep r v u).node).tree ⟨B.root, st⟩) :
@@ -216,14 +214,14 @@ theorem onChain_of_window {v : V} {u : Time} {B : Beacon (Fintype.card V)} {st :
       Extends (Goldilocks.Node.frame L.node) ⟨B.root, st⟩ l.target ∨
         Extends (Goldilocks.Node.frame L.node) l.target ⟨B.root, st⟩ := by
     intro l hlv
-    obtain ⟨l₀, h₀, -, ⟨C, hC, hCr⟩, -, -, -, -, hx⟩ := AC.mem_live hlv
-    have h₀c := AC.locksOnLine_iff.mp hl l₀ h₀ (Nat.zero_le _) ⟨eraseBlock C, ⟨C, hC, rfl⟩, hCr⟩
+    obtain ⟨l₀, h₀, he, ⟨C, hC, hCr⟩, -, -, -, -, hx⟩ := AC.mem_live hlv
+    have h₀c := AC.locksIn_iff.mp hl l₀ h₀ (hslot ▸ he) ⟨eraseBlock C, ⟨C, hC, rfl⟩, hCr⟩
     have h₀c' : Extends (Goldilocks.Node.frame L.node) ⟨B.root, st⟩ l₀.target ∨
         Extends (Goldilocks.Node.frame L.node) l₀.target ⟨B.root, st⟩ :=
       h₀c.imp (extends_of_erase subset_rfl) (extends_of_erase subset_rfl)
     exact comparable_of_extends hRoot h₀c' hx
   obtain ⟨l₀, h₀, -, -, he₀, hx₀⟩ := hlock
-  obtain ⟨l, hlv, -, -, -, hxl⟩ := AC.exists_live (t := L.time) hTree hRoot h₀ (hslot.trans he₀)
+  obtain ⟨l, hlv, -, -, -, hxl⟩ := AC.exists_live (t := L.time) hTree hRoot h₀ (hslot.trans_le he₀)
     (root_of_extends hxT (toΦ hx₀)) hDomU (toΦ hx₀)
   refine onChain_of_record_and_anchor ⟨hFΦ, hBΦ, ?_, toΦ hlat,
     AC.extends_anchor hTree hRoot hcomp hlv hxl⟩
