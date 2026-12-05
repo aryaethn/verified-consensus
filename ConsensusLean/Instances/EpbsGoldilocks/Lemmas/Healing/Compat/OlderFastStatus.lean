@@ -57,6 +57,31 @@ def ProposerStatusCover (r : (epbsSystem ep V).Run) (i : Nat) (C : Beacon (Finty
           Φ t) x) ∧
       ∀ y, Extends Φ y x → AC.domain sp A Φ Φ.tree y
 
+theorem proposerStatusCover_iff {i : Nat} {C : Beacon (Fintype.card V)} {x : Node} :
+    ProposerStatusCover r i C x ↔
+    let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+    let sp := Family.params L
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    let t : Time := 4 * r.1.ΔAC * C.slot
+    Φ.tree.Finite ∧ Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree ∧ Φ.F ∈ Φ.tree ∧
+      ∃ B ∈ Φ.tree, B.root = x.root ∧ B.slot < sp.slot t ∧
+        (x.status ≠ .pending → B.slot + 1 < sp.slot t) ∧
+        (∃ S : Finset (Fin sp.n), (∀ k ∈ S, k ∈ (AC.views sp A Φ t true).participants ∧
+          (1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) =>
+            v.signer = k).card ∨
+            ∃ a ∈ (AC.views sp A Φ t true).held, a.signer = k ∧
+              a ∈ (AC.views sp A Φ t true).support ∧ Extends Φ x a.target)) ∧
+          ((AC.views sp A Φ t true).participants.filter fun k => k ∉ S ∨
+            1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) =>
+              v.signer = k).card).card < S.card) ∧
+        (Extends Φ x (AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1))
+            Φ t) ∨
+          Extends Φ (AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1))
+            Φ t) x) ∧
+        ∀ y, Extends Φ y x → AC.domain sp A Φ Φ.tree y :=
+  Iff.rfl
+
 /-- **An honest proposal refines every node its proposer's walk covers.** -/
 theorem runExtends_of_proposerStatusCover (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {C : Beacon (Fintype.card V)}
