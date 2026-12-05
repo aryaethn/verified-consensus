@@ -941,6 +941,7 @@ structure UnitTransport {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
   runs : new.Run ≃ old.Run
   objects : new.Obs ≃ old.Obs
   outputs : new.schema.Id ≃ old.schema.Id
+  output_cap : ∀ cap, (new.schema.output cap).map outputs = old.schema.output cap
   valid : ∀ r, new.Valid r ↔ old.Valid (runs r)
   excuse : ∀ r, new.Excuse r ↔ old.Excuse (runs r)
   point : ∀ r, (new.trace r).point = (old.trace (runs r)).point

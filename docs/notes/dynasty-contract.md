@@ -326,6 +326,8 @@ this is an explicit required pre-freeze join, not a reason to block other proofs
 
 These are exact initial edit sets (paths relative to `ConsensusLean/`), not blanket
 permission to change every Spec module. Additional files require an integration assignment.
+Exceptions: `Challenge.lean`, `ConsensusLeanTest/Index.lean` and
+`scripts/spec-snapshot.txt` below are repository-relative paths.
 
 - **S-L0:** `Spec/Problem/{Basic,Properties,Regimes,CorrectProtocol}.lean`,
   `Spec/Model/{Protocol,System}.lean`,
@@ -347,6 +349,10 @@ permission to change every Spec module. Additional files require an integration 
   read history = authentic seed plus Uses-snapshots of all Counted certificates on
   the chain certifying the final read, computed from the same state as the read;
   uses = pairs consumed at this cut, including validated cache chains. State metadata
+  must include prev/current whenever an honest FG quorum test uses them, **even when
+  the test fails**: Healthy's horizon β budget charges these tests as well as successful
+  certificates, so a faulty-heavy pair cannot stall without being observed.
+  State metadata
   must distinguish consumption on repeated/no-op/restart cuts. S-L0 supplies the adapter.
   Store/simulation proves correspondence to accepted histories, evidence and same-prefix
   transport. No `read_exact`/`use_exact` fields are reintroduced.
