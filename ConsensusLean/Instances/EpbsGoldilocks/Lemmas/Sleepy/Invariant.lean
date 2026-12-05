@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
@@ -70,6 +71,30 @@ theorem SlottedConfirmation.support {y : V} {i p s : Nat} {x : Node}
     · have hc := (Confirmation.deepest_spec hs).1
       exact ⟨_, _, hc.1, Or.inr hc.2.2⟩
     · contradiction
+
+/-- A strict scored majority supplies an actual extending ballot from an honest seat
+when more honest seats participate than there are faulty seats in the committee. -/
+private theorem regular_honest_supporter {n : Nat} {Φ : Frame n} {D : Declaration n Node}
+    {s : Nat} {x : Node} {seats faults : Finset (Fin n)}
+    (h : Confirmation.getConfirmation Φ s D = some x) (hSeats : D.participants ⊆ seats)
+    (hResolved : ∀ a ∈ D.support, ∃ B ∈ Φ.tree, B.root = a.target.root)
+    (hFaults : (seats ∩ faults).card < (D.participants \ faults).card) :
+    ∃ a ∈ D.held, a.signer ∉ faults ∧ Extends Φ x a.target ∧
+      ∃ B ∈ Φ.tree, B.root = a.target.root := by
+  classical
+  have hMaj := Confirmation.actual_majority_of_getConfirmation h hResolved (.refl : Extends Φ x x)
+  have hCard := Finset.card_sdiff_add_card_inter D.participants faults
+  have hSub : D.participants ∩ faults ⊆ seats ∩ faults := by
+    intro k hk
+    exact Finset.mem_inter.mpr ⟨hSeats (Finset.mem_inter.mp hk).1, (Finset.mem_inter.mp hk).2⟩
+  have hLe := Finset.card_le_card hSub
+  obtain ⟨k, hk, hkF⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (s := D.participants ∩ faults) (t := Confirmation.actual Φ D x) (by omega)
+  unfold Confirmation.actual at hk
+  obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
+  obtain ⟨hh, hx, hRoot⟩ := Finset.mem_filter.mp ha
+  exact ⟨a, hh, fun hf => hkF (Finset.mem_inter.mpr
+    ⟨Finset.mem_image.mpr ⟨a, hh, rfl⟩, hf⟩), hx, hRoot⟩
 
 /-- A bound on the labels of the honest confirmation events before the cut. The bound is
 exclusive, so label zero supplies the empty seed of slot induction. -/
@@ -230,6 +255,14 @@ theorem headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
     ⟨y, i, p, hi, laws.cutTime_le_horizon (i + 1) hi, hy, hconf⟩ w j q a
     ⟨hj, hw, e, he, ℓ, hcut, hem⟩ (laws.cutTime_le_horizon (j + 1) hj) hslot
 
+/-- Every stored lock at an honest cut lies below an earlier confirmation, or is genesis.
+The target retains its refined status. -/
+theorem locksAnchored : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i, HonestCut r y i →
+    ∀ l ∈ (Reads.atCut r y i).node.ac.locks, Anchored r i l.target := by
+  -- Replay the lock writer and identify its confirmation in the exact AC call log.
+  sorry
+
 /-- Restricting the observation time does not change event indices or ancestry. -/
 theorem PrefixKernel.eventSafety {b : Time} (h : PrefixKernel r b) {i : Nat} {x z : Node}
     (hv : (epbsSystem ep V).Valid r) (hi : i ≤ r.2.events.length) (ht : r.2.cutTime i ≤ b)
@@ -249,6 +282,36 @@ theorem PrefixKernel.eventSafety_at_horizon (h : PrefixKernel r r.2.horizon)
     (hx : EventWithin r i x) (hz : EventWithin r i z) : CompatibleNodes r x z :=
   h.eventSafety hv hi ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
     |>.cutTime_le_horizon i hi) hx hz
+
+private theorem runExtends_of_frame {Φ : Frame (Fintype.card V)}
+    (hsub : Φ.tree ⊆ HonestBlocks r) (hF : Φ.F ∈ Φ.tree) {a b : Node}
+    (h : Extends Φ a b) : RunExtends r a b := by
+  refine ⟨Φ.F, hsub hF, Relation.ReflTransGen.mono ?_ a b h⟩
+  rintro u v ⟨B, hB, hBu, he | ⟨hp, C, hC, hCv, hb⟩⟩
+  · exact ⟨B, hsub hB, hBu, Or.inl he⟩
+  · exact ⟨B, hsub hB, hBu, Or.inr ⟨hp, C, hsub hC, hCv, hb⟩⟩
+
+/-- The read is either the finalized fallback, or a refined ancestor of the record.
+This reduction does not require the read to equal the effective record. -/
+private theorem confirmedReadAtCut_record_or_F (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    (hy : HonestCut r y i) :
+    let L := Reads.atCut r y i
+    confirmedReadAtCut r y i = ⟨L.node.fg.F.root, .pending⟩ ∨
+      RunExtends r (confirmedReadAtCut r y i) L.node.ac.latestConfirmed := by
+  let L := Reads.atCut r y i
+  let Φ := Goldilocks.Node.frame L.node
+  let f : Node := ⟨Φ.F.root, .pending⟩
+  let good := fun z => Extends Φ f z ∧ Extends Φ z L.node.ac.latestConfirmed ∧
+    Extends Φ z (headReadAtCut r y i)
+  change (Confirmation.deepest Φ good).getD f = f ∨
+    RunExtends r ((Confirmation.deepest Φ good).getD f) L.node.ac.latestConfirmed
+  cases h : Confirmation.deepest Φ good with
+  | none => exact Or.inl rfl
+  | some a =>
+    have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+    have hF : Φ.F ∈ Φ.tree := ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hr).1, .refl⟩
+    have hsub : Φ.tree ⊆ HonestBlocks r := fun _ hB => honestBlocks_of_cut hv hy hB.1
+    exact Or.inr (runExtends_of_frame hsub hF (Confirmation.deepest_spec h).1.2.1)
 
 private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (s : Nat) : Set (Beacon sp.n) :=
@@ -433,15 +496,10 @@ theorem read_extends_of_cover (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
   have hF : Φ.F ∈ Φ.tree := ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hr).1, .refl⟩
   have hsub : Φ.tree ⊆ HonestBlocks r :=
     fun _ hB => honestBlocks_of_cut hv hy hB.1
-  have liftPath {a b : Node} (h : Extends Φ a b) : RunExtends r a b := by
-    refine ⟨Φ.F, hsub hF, Relation.ReflTransGen.mono ?_ a b h⟩
-    rintro u v ⟨B, hB, hBu, he | ⟨hp, C, hC, hCv, hb⟩⟩
-    · exact ⟨B, hsub hB, hBu, Or.inl he⟩
-    · exact ⟨B, hsub hB, hBu, Or.inr ⟨hp, C, hsub hC, hCv, hb⟩⟩
   change RunExtends r x ((Confirmation.deepest Φ good).getD f)
   rcases hx with hx | hx
   · apply hx.trans
-    apply liftPath
+    apply runExtends_of_frame hsub hF
     cases h : Confirmation.deepest Φ good with
     | none => exact .refl
     | some m => exact (Confirmation.deepest_spec h).1.1
@@ -449,7 +507,7 @@ theorem read_extends_of_cover (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
     obtain ⟨m, hm⟩ := Confirmation.deepest_exists hTree hx
       (fun _ hz => root_of_extends ⟨Φ.F, hF, rfl⟩ hz.1)
     rw [hm]
-    apply liftPath
+    apply runExtends_of_frame hsub hF
     exact Confirmation.extends_deepest hTree hRoot hm hx
       (extends_total hRoot hx.2.1 (Confirmation.deepest_spec hm).1.2.1)
 
