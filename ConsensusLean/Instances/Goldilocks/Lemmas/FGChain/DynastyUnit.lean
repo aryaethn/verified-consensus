@@ -21,7 +21,8 @@ theorem unit_quorum_all_n (n k : Nat) :
 theorem dualQuorum_unit {n : Nat} {App : Type} (c : Cfg n App) (hc : UnitCfg c)
     (hn : 0 < n) (A : Finset (Fin n)) :
     dualQuorum c A ↔ (2 * n + 2) / 3 ≤ A.card := by
-  simp [dualQuorum, quorum, hc.1, hc.2.1, total, mass, Consensus.unit]
+  simp only [dualQuorum, quorum, hc.1, hc.2.1, total, mass, Consensus.unit]
+  simp only [Finset.sum_const, Nat.nsmul_eq_mul, mul_one, Finset.card_univ, Fintype.card_fin]
   omega
 
 theorem rotate_unit {n : Nat} (s : ChainState n Unit) (hs : UnitCfg s.cfg)

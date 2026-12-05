@@ -315,14 +315,11 @@ structure DynamicPremises (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
     (C : Valset.Advertisement V) (K : DynamicContract S A) : Prop where
   advertisement : K.advertisement V = some C
-  adoptionHandoffs : K.service.adoptionHandoffs = 3
   handoff : ∀ idx, handoffBound S A idx ≤ K.service.handoffInterval idx
-  epoch : ∀ M s, (cfg.policies M (Fintype.card V)).epochOf s =
+  epoch : ∀ M ∈ C.supports, ∀ s, (cfg.policies M (Fintype.card V)).epochOf s =
     4 * s / K.service.epochDuration
   integrity : ∀ M, M ∈ C.supports →
     Valset.RequestIntegrity M (AsChainShape.execution S cfg M)
-  gateAndDrain : ∀ M, ∀ h : M ∈ C.supports,
-    Nonempty (Valset.ServiceBinding M (C.serves M h) K.service)
 
 /-- The class, public service and operational configuration are fixed before
 correctness is asserted. Unsupported policies still build the same total shape. -/
@@ -387,8 +384,9 @@ def DynamicGoldilocksCorrectWithExcuses : Prop :=
     (K : DynamicContract S A),
     DynamicPremises S A V cfg C K → DynamicGoldilocksCorrectWithExcusesAt S A V cfg C K
 
-/-- Non-vacuity of the premise class, separate from protocol correctness. The
-supported policy has C1's genuine captured-weight change at a committed handoff.
+/-- Non-vacuity at the useful handoff bound, with at most one epoch of rounding
+in the per-unit allowance. The supported policy has C1's genuine captured-weight
+change at a committed handoff, separate from protocol correctness.
 This is a statement only; a proof lane supplies its concrete inhabitants. -/
 def DynamicPremisesRealizable : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V],
@@ -396,6 +394,9 @@ def DynamicPremisesRealizable : Prop :=
     ∃ (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
       (K : DynamicContract S A),
       DynamicPremises S A V cfg C K ∧
+      (∀ idx, K.service.handoffInterval idx = handoffBound S A idx) ∧
+      (∀ idx, K.service.epochsPerChurnUnit idx * K.service.epochDuration ≤
+        handoffBound S A idx + K.service.epochDuration) ∧
       ∃ (M : Valset.Policy (Valset.Slot V)) (h : M ∈ C.supports),
         ∃ pre x t mid epoch finalizedEpoch,
           Valset.Fresh M pre x ∧ (C.serves M h).due pre x t ≤ epoch ∧

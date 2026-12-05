@@ -413,14 +413,19 @@ noncomputable def onReadPath (S : Setup) (P : ∀ n, Valset.FGPolicy n)
               chain j c votes candidate ∧ Uses c p)
   else False
 
-/-- Source authenticity checks a held, parent-linked successfully replayed candidate
-and an actual seed/capture on it, not weight-vector equality alone. -/
+/-- Source authenticity checks a node's own stored chain or exact receipt candidate,
+not a global root lookup. Colliding roots cannot replace its concrete blocks.
+The candidate must replay and contain the actual seed/capture. -/
 noncomputable def authentic (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (r : (Shape.Sys (goldilocks S P) V).Run) (s : Valset.Source V) : Prop :=
   if hn : 1 ≤ Fintype.card V then
     let sp := S.params (pubOf r.1) hn
     let gp : FGParams := { sp.toParams.fg with registry := policyRegistry (P _) }
-    ∃ chain, resolveChain S P r hn s.chain = some chain ∧
+    ∃ chain, (∃ v i, i ≤ r.2.events.length ∧
+      r.2.point.HonestAt v (r.2.cutTime i) ∧
+      let node := (r.2.stateBefore i v).st.1 hn
+      ((∃ root, chain = (node.fg.chains root).map (Dynasty.Store.blockView encodeAC)) ∨
+        ∃ receipt ∈ node.consumed, chain = receipt.candidate)) ∧
       ParentLinked S.genesisRoot chain ∧ (replay gp chain).isSome ∧
       ∃ p, Captured gp chain p ∧ s = reindexSource r.2.key (source sp.toParams.fg (P _) chain p)
   else False
