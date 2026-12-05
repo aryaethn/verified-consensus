@@ -16,6 +16,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OutboxShape
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
@@ -115,6 +116,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfir
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Beacon
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inclusion
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
