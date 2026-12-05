@@ -250,6 +250,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.HeldChains
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Strict
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.Invariant
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.KStore
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.ChainRepresentationEdges
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.ClaimReductionEdges
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.CorrectnessEdges
