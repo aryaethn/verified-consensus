@@ -451,6 +451,63 @@ theorem eventLog_tick_first {ep : EpbsParams} {V : Type} [Fintype V] [DecidableE
   rfl
 
 open Classical in
+/-- An honest holder awake from the preceding slot reaches the actual joined
+timeout call. Whether it has already cast is a separate question. -/
+theorem outage_holder_timeout_logged (hv : (epbsSystem ep V).Valid r) {y : V} {s : Nat}
+    (hs : 1 ≤ s)
+    (horizon : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (honest : r.2.point.HonestAt y (4 * r.1.ΔAC * s + r.1.ΔAC))
+    (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * (s - 1 : Nat))
+      (4 * r.1.ΔAC * s + r.1.ΔAC)) :
+    let t : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+    ∃ i e ℓ, r.2.events[i]? = some (.tick y t) ∧ (eventLog r y i)[0]? = some e ∧
+      e.cut = .ac ℓ ∧ ℓ.call = .tick ∧
+      let sp := Family.params (Reads.atCut r y i)
+      sp.slot t = s ∧ AC.joined sp (eraseState e.acPre) t ∧
+        (e.acPost, ℓ.emits) = AC.tryHead sp (eraseState e.acPre) (eraseFrame ℓ.frame) t
+          (r.2.ownKey y) := by
+  let t : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+  have hΔ := r.1.ΔAC_pos
+  have ht : 0 ≤ t := by dsimp only [t]; positivity
+  have haw := awake t (by
+    have hs' : ((s - 1 : Nat) : Time) ≤ s := by exact_mod_cast Nat.sub_le s 1
+    have hm := mul_le_mul_of_nonneg_left hs' (show 0 ≤ 4 * r.1.ΔAC by positivity)
+    exact hm.trans (le_add_of_nonneg_right hΔ.le)) le_rfl
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp (hv.tick_total y t ht horizon honest haw)
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  let L := (protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore i y).st t
+    (mempool r.2.inbox y t)
+  let sp := Family.params L
+  let f := Goldilocks.Node.frame L.node
+  let z := (epbsAC sp).onTick L.key L.node.ac f t
+  have hlog : (eventLog r y i)[0]? =
+      some ⟨.duty (.tick t), .ac ⟨.tick, f, z.2⟩, L.node.ac, z.1⟩ := by
+    rw [← List.head?_eq_getElem?]
+    exact eventLog_tick_first r y i t hi haw hsel
+  have hphase : t = sp.ts s + sp.Δ := rfl
+  have hslot : sp.slot t = s := by
+    apply ProtocolBlocks.slot_of_mem sp s <;> rw [hphase]
+    · have hp := sp.toParams.hΔ
+      linarith
+    · simp only [Goldilocks.AC.ACParams.ts]
+      push_cast
+      have hp := sp.toParams.hΔ
+      linarith
+  have hjoin : AC.joined sp (eraseState L.node.ac) t := by
+    unfold AC.joined
+    rw [hslot, show (s : Int) - 1 = ((s - 1 : Nat) : Int) by omega]
+    exact restart_le_of_awake_tick hv hi awake
+  have hkey : L.key = r.2.ownKey y := FGProjection.RunCuts.key_stateBefore r.2
+    (Fintype.card_pos_iff.mpr ⟨y⟩) i y
+  refine ⟨i, _, _, hi, hlog, rfl, rfl, hslot, hjoin, ?_⟩
+  change (z.1, z.2) = AC.tryHead sp (eraseState L.node.ac) (eraseFrame f) t (r.2.ownKey y)
+  rw [Prod.eta, ← hkey]
+  change AC.tick sp (eraseState L.node.ac) (eraseFrame f) t L.key = _
+  simp only [AC.tick, hslot, ite_eq_right (not_not_intro hjoin), ite_eq_left hphase]
+
+open Classical in
 /-- A gate within the horizon is an actual first AC call, not just a time. Its
 post-state keeps the regular update of label `s`; later calls are not covered. -/
 theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {t : Time}
