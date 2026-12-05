@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DeclCorrespondence
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
@@ -58,6 +60,34 @@ def CastState (r : (epbsSystem ep V).Run) (v : V) (j : Nat) (q : Tally (Fintype.
     A.proposalReceipts ⊆ L'.proposalReceipts ∧
     A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
     ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B
+
+theorem castState_iff {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    {a : HeadVote (Fintype.card V)} {A : State (Fintype.card V)} :
+    CastState r v j q a A ↔
+      let sp := Family.params (Reads.atCut r v j)
+      let L := (Reads.atCut r v j).node.ac
+      let L' := (Reads.atCut r v (j+1)).node.ac
+      (L.heads ⊆ A.heads ∧ (∀ e ∈ L.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) ∧
+        (∀ x ∈ L.envelopes, x ∈ A.envelopes) ∧ ∀ x ∈ L.observations, x ∈ A.observations) ∧
+        q.kind = .voter ∧ a.slot = sp.slot q.time ∧
+        q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
+        Set.InjOn Goldilocks.Block.root q.frame.tree ∧
+        WalkInput sp q false A ∧ A.heads ⊆ L'.heads ∧ A.ptc ⊆ L'.ptc ∧
+        (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
+        (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
+        (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head a) ∧
+        A.proposalReceipts ⊆ L'.proposalReceipts ∧
+        A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
+        ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B := Iff.rfl
+
+/-- A cast state keeps the cut's HEAD pool, blocks (possibly erased), envelopes and
+observations. -/
+theorem castState_keeps {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    {a : HeadVote (Fintype.card V)} {A : State (Fintype.card V)} (h : CastState r v j q a A) :
+    let L := (Reads.atCut r v j).node.ac
+    L.heads ⊆ A.heads ∧ (∀ e ∈ L.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) ∧
+      (∀ x ∈ L.envelopes, x ∈ A.envelopes) ∧ ∀ x ∈ L.observations, x ∈ A.observations :=
+  (castState_iff.mp h).1
 
 /-- Every emitted HEAD has a cast state. -/
 theorem castState_of_tally (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
@@ -316,6 +346,33 @@ def CastVoterCover (r : (epbsSystem ep V).Run) (σ : Nat) (g z : Time) : Prop :=
               1 < ((AC.views sp A Φ t false).held.filter
                 fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card
 
+theorem castVoterCover_iff {σ : Nat} {g z : Time} : CastVoterCover r σ g z ↔
+    ∀ aR u, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ → g ≤ 4 * r.1.ΔAC * σ →
+    ∀ l n, JointLock r σ l n → n ≤ r.2.events.length → r.2.cutTime n ≤ z →
+      ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+        ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+          r.2.point.HonestAt (r.2.key a.signer) q.time →
+        ∀ A, CastState r (r.2.key a.signer) j q a A →
+          let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+          let Φ := q.frame
+          let t := q.time
+          ∀ b ∈ Φ.tree, b.root = P.root →
+            Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩ →
+            ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+              (∀ k ∈ S, k ∈ (AC.views sp A Φ t false).participants ∧
+                (1 < ((AC.views sp A Φ t false).held.filter
+                    fun (v : HeadVote sp.n) => v.signer = k).card ∨
+                  ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
+                    c ∈ (AC.views sp A Φ t false).support ∧
+                    Extends Φ ⟨b.root, .pending⟩ c.target)) ∧
+              ((AC.views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+                1 < ((AC.views sp A Φ t false).held.filter
+                  fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := Iff.rfl
+
 /-- **Named input (R): the walk domain at the cast holds `P`'s line** (stock's vote-domain
 assembly, `held_target_vote_domain_before_of_quarantine_at`,
 Goldilocks/Lemmas/Growing/Healing/Kernel/VoteDomain.lean:32-226). For an honest HEAD `a` cast by
@@ -363,6 +420,41 @@ def CastWalkDomain (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
         some (a', d) →
       ∀ x, Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
         Extends q.frame x ⟨(eraseBlock P).root, .pending⟩ → d x
+
+theorem castWalkDomain_iff {g z : Time} : CastWalkDomain r g z ↔
+    ∀ aR u, DrainedAt ep r g aR u z →
+    ∀ (a : HeadVote (Fintype.card V)) j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
+      g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
+    ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+      r.2.point.HonestAt (r.2.key a.signer) q.time →
+    ∀ A, CastState r (r.2.key a.signer) j q a A →
+    ∀ st : Goldilocks.Store (Family.params (Reads.atCut r (r.2.key a.signer) (j + 1))).toParams
+        (Header (Fintype.card V)),
+      st.Reachable
+        (epbsAC (Family.params (Reads.atCut r (r.2.key a.signer) (j + 1)))).genesisPayload →
+      q.frame = eraseFrame st.toFrame →
+      (Reads.atCut r (r.2.key a.signer) j).node.fg.tree ⊆ st.tree →
+      st.tree ⊆ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree →
+    ∀ P ∈ HonestBlocks r, P ∈ st.tree → st.Anc st.F P →
+      ¬ Goldilocks.Anc (HonestBlocks r) P st.F →
+      (∃ l < a.slot, ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+        P ∈ (Reads.atCut r x i).node.fg.tree ∧ r.2.cutTime i ≤ 4 * r.1.ΔAC * l + r.1.ΔAC) →
+      HighAt r (resetHeight r g) P.root →
+      (∃ Q₀ : Lock → Nat → Prop, CountedBefore r Q₀ ∧
+        (∀ Y ∈ st.tree, ∀ att ∈ Y.fgPayload,
+          r.2.point.HonestAt (r.2.key att.val) r.2.horizon → resetHeight r g < att.h →
+          ∃ l' n', n' ≤ j ∧ Q₀ l' n' ∧ l'.slot ≤ a.slot ∧
+            (l'.slot < a.slot ∨ ∃ T ∈ st.tree, T.root = att.T ∧ (st.Anc T P ∨
+              ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc T W ∧ st.Anc P W)) ∧
+            ∃ T ∈ HeldBlocks r, T.root = att.T ∧
+              ∃ L ∈ HeldBlocks r, L.root = l'.target.root ∧ Goldilocks.Anc (HeldBlocks r) T L) ∧
+        ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
+      HonestTargetsOnLineBefore r (resetHeight r g) P j →
+      let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+      ∀ a' d, (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
+          some (a', d) →
+        ∀ x, Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+          Extends q.frame x ⟨(eraseBlock P).root, .pending⟩ → d x := Iff.rfl
 
 /-- **A cast above the cast store's finalized block** is above every honest block below it
 (`ballotAbove_of_le_F` at the cast store): the cast target names a block of the cast frame, which

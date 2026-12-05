@@ -149,6 +149,15 @@ def RelayedHeads (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop 
       (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₁, u) ∈ (Reads.atCut r y k).node.ac.heads) ∧
       ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads
 
+theorem relayedHeads_iff {r : (epbsSystem ep V).Run} {s : Nat} {y : V} {k : Nat} :
+    RelayedHeads r s y k ↔ ∀ c j, EmittedAt r c j → c.slot = s →
+      (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c, u) ∈ (Reads.atCut r y k).node.ac.heads) ∨
+      ∃ c₁ c₂ : HeadVote (Fintype.card V), c₁ ≠ c₂ ∧ c₁ ≠ c ∧ c₂ ≠ c ∧
+        c₁.signer = c.signer ∧ c₂.signer = c.signer ∧ c₁.slot = s ∧ c₂.slot = s ∧
+        (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₁, u) ∈ (Reads.atCut r y k).node.ac.heads) ∧
+        ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads :=
+  Iff.rfl
+
 /-- At cut `k`, node `y` has resolved, before the slot-`(s+1)` freeze `ts s + 3Δ`, the target of
 every honest slot-`s` ballot above its finalized block (as `NetService.block` relays, stock
 S5Carry.lean:41-52): a received block of the target's root, and for a FULL target a
@@ -163,6 +172,18 @@ def RelayedResolved (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Pr
     (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧
       B.root = c.target.root ∧ e.Binds B id ∧
       ∃ u', u' < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (e, u') ∈ (Reads.atCut r y k).node.ac.envelopes)
+
+theorem relayedResolved_iff {r : (epbsSystem ep V).Run} {s : Nat} {y : V} {k : Nat} :
+    RelayedResolved r s y k ↔ ∀ c j, EmittedAt r c j → c.slot = s →
+      ∀ Bc ∈ HonestBlocks r, Bc.root = c.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F Bc →
+      (∃ B u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧ B.root = c.target.root ∧
+        u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) ∧
+      (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧
+        B.root = c.target.root ∧ e.Binds B id ∧
+        ∃ u', u' < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧
+          (e, u') ∈ (Reads.atCut r y k).node.ac.envelopes) :=
+  Iff.rfl
 
 /-- **Resolution relay** (the block and envelope halves of the relay timing, from `NetService`'s
 block and message rows; `resolvedRelay_of_drained`). At the cut of an honest ballot's emission,
