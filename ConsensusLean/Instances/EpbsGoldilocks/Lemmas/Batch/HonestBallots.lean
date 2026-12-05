@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Lemmas.Model.View
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -11,8 +13,8 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 The run-level side of the reader's pool invariant for obligation O1 of G4(b): every disclosed
 HEAD ballot of the batch's slot whose signer is honest names the candidate's beacon root. It
 follows from the batch's prompt honest votes, uniqueness of an honest signer's released ballot
-of a slot (`Family.released_heads_unique`), and unforgeability of honest ballots, a hypothesis
-here until its lemma lands. -/
+of a slot (`Family.released_heads_unique`), and unforgeability of honest ballots
+(`FGProjection.disclosed_head_released`). -/
 
 public section
 
@@ -45,24 +47,7 @@ theorem disclosed_head_assigned {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep
     a.signer ∈ r.2.sel (.c1 a.slot) := by
   obtain ⟨v, t, outer, hcomm, x, hx, hm, ha⟩ := hd
   have hauth : x.auth = .signed a.signer (.c1 a.slot) := ha
-  have observe (i : Nat) (e : Model.Event V (Wire.Object (Fintype.card V)))
-      (he : r.2.events[i]? = some e) (hw : e.node = v)
-      (hc : x ∈ r.2.ViewIdx v (i + 1)) : x ∈ r.2.Observed := by
-    have ⟨hlt, hget⟩ := List.getElem?_eq_some_iff.mp he
-    refine ⟨v, i + 1, hlt, ?_, hc⟩
-    change v ∉ r.2.faultyAt (r.2.cutTime (i + 1))
-    have hh := hv.honest_only e (hget ▸ List.getElem_mem hlt)
-    have ht : r.2.cutTime (i + 1) = e.time := by simp only [Model.Run.cutTime, he]; rfl
-    exact fun hf => hh (hw.symm ▸ (ht ▸ hf))
-  have hObs : x ∈ r.2.Observed := by
-    rcases hcomm with ⟨i, hs, ho⟩ | ⟨i, hi⟩
-    · have hc : x ∈ r.2.ViewIdx v (i + 1) :=
-        r.2.mem_viewIdx_iff.mpr ⟨i, outer, Nat.lt_succ_self _, Or.inl ⟨t, hs, ho⟩, hx⟩
-      rcases hs with he | ⟨y, he⟩
-      · exact observe i (.tick v t) he rfl hc
-      · exact observe i (.deliver v y t) he rfl hc
-    · exact observe i (.deliver v outer t) hi rfl
-        (r.2.mem_viewIdx_iff.mpr ⟨i, outer, Nat.lt_succ_self _, Or.inr ⟨t, hi⟩, hx⟩)
+  have hObs : x ∈ r.2.Observed := Family.observed_of_communicated r hv ⟨v, t, outer, hcomm, hx⟩
   apply r.2.selected_of_observed hv hObs (Model.Obj.Contains.refl _) hauth
   intro b hb
   have hbm := hb.symm.trans hm
@@ -75,16 +60,15 @@ def BallotOK (r : (epbsSystem ep V).Run) (s : Nat) (b : Beacon (Fintype.card V))
   v.signer ∈ r.2.sel (.c1 s) ∧
     (r.2.point.HonestAt (r.2.key v.signer) r.2.horizon → v.target.root = b.root)
 
+theorem ballotOK_iff {r : (epbsSystem ep V).Run} {s : Nat} {b : Beacon (Fintype.card V)}
+    {v : HeadVote (Fintype.card V)} : BallotOK r s b v ↔ v.signer ∈ r.2.sel (.c1 s) ∧
+      (r.2.point.HonestAt (r.2.key v.signer) r.2.horizon → v.target.root = b.root) := Iff.rfl
+
 /-- **Every disclosed ballot of a Healthy batch's slot is OK.** -/
 theorem disclosed_ballot_ok {r : (epbsSystem ep V).Run} {b : Beacon (Fintype.card V)}
     {full : Option (Beacon (Fintype.card V))} {den : Nat} (hValid : (epbsSystem ep V).Valid r)
     (h : HealthyBatch ep r b.slot den ⟨b.root, .pending⟩ full)
     (hH : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ r.2.horizon)
-    -- unforgeability: an honest signer's disclosed ballot was released by that signer
-    (hUnforge : ∀ v : HeadVote (Fintype.card V), Disclosed ep r (.head v) →
-      r.2.point.HonestAt (r.2.key v.signer) r.2.horizon →
-      ∃ j t o, r.2.SendsAt (r.2.key v.signer) j t ∧ o ∈ r.2.releasesAt j ∧
-        o.msg = .data (.ac (.head v)))
     -- the frame of an honest prompt cast of the batch (a voter tally emitting a slot-`b.slot`
     -- HEAD above `b`) holds no beacon of a later slot, has injective roots, and holds `b`
     (hFrame : ∀ (w : V) i, ∀ q ∈ Reads.talliesAt r w i, q.kind = .voter →
@@ -97,7 +81,18 @@ theorem disclosed_ballot_ok {r : (epbsSystem ep V).Run} {b : Beacon (Fintype.car
     BallotOK r b.slot b v := by
   refine ⟨hs ▸ disclosed_head_assigned hValid hv, fun hon => ?_⟩
   obtain ⟨-, -, hP⟩ := h
-  obtain ⟨j, t, o, hsend, ho, hm⟩ := hUnforge v hv hon
+  obtain ⟨j, t, o, hsend, ho, hm⟩ : ∃ j t o, r.2.SendsAt (r.2.key v.signer) j t ∧
+      o ∈ r.2.releasesAt j ∧ o.msg = .data (.ac (.head v)) := by
+    obtain ⟨w, τ, outer, hcomm, hb⟩ := hv
+    have hτ : τ ≤ r.2.horizon := by
+      rcases hcomm with ⟨i, hs', -⟩ | ⟨i, hi⟩
+      · rcases hs' with he | ⟨y, he⟩ <;>
+          exact (hValid.in_horizon _ (List.mem_of_getElem? he)).2
+      · exact (hValid.in_horizon _ (List.mem_of_getElem? hi)).2
+    obtain ⟨x, -, hxm, -, t', j, hsj, hxj⟩ :=
+      FGProjection.disclosed_head_released hValid hcomm hb
+        (fun hf => hon (r.2.point.faultyAt_mono hτ hf))
+    exact ⟨j, t', x, hsj, hxj, hxm⟩
   have honT : r.2.point.HonestAt (r.2.key v.signer) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) :=
     fun hf => hon (r.2.point.faultyAt_mono hH hf)
   obtain ⟨i, u, o', a, htu, hu, hsend', ho', hm', -, hka, has, q, hq, hkind, hem, hqu, hext, -⟩ :=
