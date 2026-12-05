@@ -7,9 +7,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -84,8 +87,7 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     let L := proposalRead ep r i (r.2.key C.proposer) t
     let A := eraseState L.node.ac
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-    (∃ B ∈ Φ.tree, B.root = l.target.root ∧ B.slot < C.slot ∧
-      (l.target.status ≠ .pending → B.slot + 1 < C.slot)) →
+    (∃ B ∈ Φ.tree, B.root = l.target.root) →
     (∀ y, Extends Φ y l.target → AC.domain (Family.params L) A Φ Φ.tree y) →
     RunExtends r l.target ⟨C.root, .pending⟩ := by
   intro t L A Φ hTarget hDom
@@ -132,6 +134,51 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
       rw [hx, ht]
       exact runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
     · exact hStatusCarry hp b j he hj hs hAbove
+  obtain ⟨B, hB, hBr⟩ := hTarget
+  have hfg : L.node.fg = (Reads.atCut r (r.2.key C.proposer) i).node.fg := by
+    dsimp only [L, t]
+    have h := proposalRead_fg_eq_atCut r (r.2.key C.proposer) i (C.slot - 1)
+    rw [← hPrev] at h
+    exact h
+  obtain ⟨D, hD, hDB⟩ := hB
+  have hDH : D ∈ HonestBlocks r := by
+    apply store_subset_honestBlocks hv hcut.1 hcut.2
+    rw [← hfg]
+    exact hD.1
+  have hDr : D.root = l.target.root := (congrArg Goldilocks.Block.root hDB).trans hBr
+  have hHor := (hv.in_horizon _ (List.mem_of_getElem? hC.1)).2
+  change t ≤ r.2.horizon at hHor
+  have hPrevHor : slotStart r (C.slot - 1) ≤ r.2.horizon := by linarith
+  obtain ⟨seat, hseat, hHonest⟩ := exists_honest_seat hv hFault le_rfl hPrevHor Fintype.card_pos
+  obtain ⟨b, j, he, -, hbslot⟩ := hCast seat hseat hHonest
+  have hbt : r.2.cutTime (j + 1) ≤ t := by
+    have ht := (emittedAt_time hv he).2
+    rw [hbslot] at ht
+    change r.2.cutTime (j + 1) ≤ slotStart r (C.slot - 1) + r.1.ΔAC at ht
+    linarith
+  obtain ⟨F, -, hPath⟩ := runExtends_iff.mp (hAboveRun b j he hbslot.ge hbt)
+  have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+  have hShape := honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) b j he
+  have hAge : D.slot ≤ C.slot - 1 ∧ (l.target.status ≠ .pending → D.slot < C.slot - 1) := by
+    rcases root_or_slot_lt hinj hPath (Φ := ⟨HonestBlocks r, F, ∅⟩) hDH hDr with
+      ⟨hr, hp | heq⟩ | ⟨T, hT, hTr, hlt⟩
+    · obtain ⟨h₁, -⟩ := hShape D hDH (hDr.trans hr.symm)
+      exact ⟨hbslot ▸ h₁, fun hn => (hn hp).elim⟩
+    · obtain ⟨h₁, h₂⟩ := hShape D hDH (hDr.trans hr.symm)
+      refine ⟨hbslot ▸ h₁, fun hn => lt_of_le_of_ne (hbslot ▸ h₁) fun h => ?_⟩
+      exact hn (heq ▸ h₂ (h.trans hbslot.symm))
+    · have hlt' := hlt.trans_le (hShape T hT hTr).1
+      exact ⟨hbslot ▸ hlt'.le, fun _ => hbslot ▸ hlt'⟩
+  have hslot := congrArg Goldilocks.Block.slot hDB
+  change D.slot = B.slot at hslot
+  have hTarget : ∃ B ∈ Φ.tree, B.root = l.target.root ∧ B.slot < C.slot ∧
+      (l.target.status ≠ .pending → B.slot + 1 < C.slot) := by
+    refine ⟨B, ⟨D, hD, hDB⟩, hBr, ?_, ?_⟩
+    · have := hAge.1
+      omega
+    · intro h
+      have := hAge.2 h
+      omega
   have hrs := restarts_le_of_healthy hv hd.2.2.1 (s := C.slot - 1) hg' (r.2.key C.proposer) i
   exact runExtends_of_proposerStatusCover hv hnc hC hpos hCH hcut
     (proposerStatusCover_of_casts hv hnc hd.2.2.2.1.1 hC hPrev hy (Family.tick_isCall hv hC.1)
