@@ -43,39 +43,27 @@ structure Snapshot (V : Type) where
 
 def unitSnapshot (V : Type) : Snapshot V := ⟨0, 0, unit⟩
 
-/-- The two observables have different scopes. `readSnapshots` is specific to
-the output/read certificate. `uses` covers certificates validated or used by an
-honest state, including historical certificates and late cache adoption. -/
+/-- `readSnapshots` is the current read's authenticated snapshot history.
+`uses` is ONLY pairs consumed at this cut, including a historical certificate
+or late cache entry when it is actually validated/used here. It is not a
+cumulative set: old uses must not be recharged after validators exit. -/
 structure Observations (V Id : Type) where
   readSnapshots : Id → Set (Snapshot V) := fun _ => {unitSnapshot V}
   uses : Set (Snapshot V × Snapshot V) := {(unitSnapshot V, unitSnapshot V)}
 
-/-- L0 extension. The authenticated/counting predicate is part of the reviewed
-instance semantics, not an unconstrained equality of stake vectors. -/
+/-- L0 has one added observable. Authentication and completeness are defined
+in the concrete trusted observe, not additional arbitrary L0 predicates. -/
 structure System (V : Type) extends Consensus.System V where
   weights : Run → V → Nat → Observations V schema.Id := fun _ _ _ => {}
-  countedRead : Run → schema.Id → V → Nat → Snapshot V → Prop :=
-    fun _ _ _ _ p => p = unitSnapshot V
-  validationUse : Run → V → Nat → Snapshot V → Snapshot V → Prop :=
-    fun _ _ _ p q => p = unitSnapshot V ∧ q = unitSnapshot V
 
 namespace System
 
 variable {V : Type} (S : System V)
 
-/-- Membership is exact, not just sound, so budget snapshots cannot be hidden.
-Read bindings must be established from actual authenticated certificate history
-by the concrete instance; `countedRead` is not a new environment assumption. -/
+/-- No added monotonicity laws: restart and branch changes can replace reads
+and only the uses actually consumed at each cut are observed. -/
 structure Laws : Prop where
   base : S.toSystem.Laws
-  read_exact : ∀ r g v i p,
-    p ∈ (S.weights r v i).readSnapshots g ↔ S.countedRead r g v i p
-  use_exact : ∀ r v i p q,
-    (p, q) ∈ (S.weights r v i).uses ↔ S.validationUse r v i p q
-  read_mono : ∀ r g v i j, i ≤ j →
-    (S.weights r v i).readSnapshots g ⊆ (S.weights r v j).readSnapshots g
-  use_mono : ∀ r v i j, i ≤ j →
-    (S.weights r v i).uses ⊆ (S.weights r v j).uses
 
 variable [Fintype V] [DecidableEq V]
 
@@ -89,7 +77,7 @@ def AccountablySafe (r : S.Run) (α : ℚ) (g : S.schema.Id) (t₀ : Time) : Pro
         α * (total p.weights : ℚ) ≤
           mass p.weights (Consensus.convicted (S.convicts r) (S.view r u i ∪ S.view r v j))
 
-/-- Both members of every honest-use pair, including pre-GST historical use,
+/-- Both members of every honest-use pair, including pre-GST use,
 are charged at the horizon. Counted `HealthyOn` is retained separately. -/
 def StakeHealthy (β : ℚ) (r : S.Run) : Prop :=
   ∀ v i, i ≤ (S.trace r).cuts → (S.trace r).point.HonestAt v ((S.trace r).cutTime i) →
@@ -140,8 +128,8 @@ def Sleepy (X : External S.toSystem) (K : Contract Prog) (r : S.Run) : Prop :=
 def Outage (X : External S.toSystem) (K : Contract Prog) (T b₀ b₁ : Time) (r : S.Run) : Prop :=
   S.toSystem.Outage X K T b₀ b₁ r ∧ S.SafeWeights r
 
-/-- Prefix preservation is equality at every retained cut, for both observables
-and their semantic bindings; merely preserving the final current vector is not
+/-- Prefix preservation is equality at every retained cut for both observables;
+merely preserving the final current vector is not
 enough. The original prefixClosed remains required. -/
 structure Adequate (X : Progress S.toSystem Prog) : Prop where
   base : S.toSystem.Adequate X
@@ -153,120 +141,132 @@ structure Adequate (X : Progress S.toSystem Prog) : Prop where
         X.holds π c s t (S.trace r').point (X.ext r')) ∧
       (∀ t, X.selected (S.trace r').point.env (X.ext r') t =
         X.selected (S.trace r).point.env (X.ext r) t) ∧
-      (∀ v i, i ≤ (S.trace r').cuts → S.weights r' v i = S.weights r v i) ∧
-      (∀ g v i p, i ≤ (S.trace r').cuts →
-        (S.countedRead r' g v i p ↔ S.countedRead r g v i p)) ∧
-      ∀ v i p q, i ≤ (S.trace r').cuts →
-        (S.validationUse r' v i p q ↔ S.validationUse r v i p q)
+      ∀ v i, i ≤ (S.trace r').cuts → S.weights r' v i = S.weights r v i
 
 end System
 
-/-- L1/L2 state observables. Compilation forwards these unchanged; the L1
-adapter reindexes validator weights through the run's key equivalence. -/
+/-- Cut, previous state and current state. Reads use current state, exactly
+as the read itself; uses must extract only this cut's consumption (empty at
+cut zero). S-FG must retain enough transition metadata to define that extraction.
+Compilation forwards these unchanged and reindexes through the PKI. -/
 structure StateWeights (V Id State : Type) where
-  observe : State → Observations V Id := fun _ => {}
+  observe : Nat → State → State → Observations V Id := fun _ _ _ => {}
 
 /-- Default extension of a stock system; preserves reads, views and convictions
 definitionally, including for ePBS's explicitly unit-pinned family. -/
 def unitSystem {V : Type} (S : Consensus.System V) : System V := { S with }
 
-def UnitStake {V : Type} (S : System V) : Prop :=
-  ∀ r v i, S.weights r v i = ({} : Observations V S.schema.Id)
+/-- Unit weights preserve authentic genesis roots and rotating indices. The
+seed may be any provenance-bearing all-one snapshot, not ⟨0,0,unit⟩. Its
+membership makes the shared-history choice explicit for owner read-back. -/
+def UnitWeights {V : Type} (S : System V) : Prop :=
+  ∃ seed : Snapshot V, seed.weights = unit ∧
+    ∀ r v i,
+      (∀ g, seed ∈ (S.weights r v i).readSnapshots g) ∧
+      (∀ g p, p ∈ (S.weights r v i).readSnapshots g → p.weights = unit) ∧
+      (∀ p q, (p, q) ∈ (S.weights r v i).uses → p.weights = unit ∧ q.weights = unit)
 
-theorem unitSystem_unitStake {V : Type} (S : Consensus.System V) : UnitStake (unitSystem S) :=
-  fun _ _ _ => rfl
+theorem unitSystem_unitWeights {V : Type} (S : Consensus.System V) :
+    UnitWeights (unitSystem S) :=
+  ⟨unitSnapshot V, rfl, fun _ _ _ => ⟨fun _ => rfl,
+    fun _ _ hp => by cases hp; rfl,
+    fun _ _ hp => by cases hp; exact ⟨rfl, rfl⟩⟩⟩
 
 /-- At an actual pair of reads the reader supplies nonemptiness, so this bridge
 also covers the empty validator type without a global nonempty assumption. -/
 theorem accountablySafe_unit {V : Type} [Fintype V]
-    (S : Consensus.System V) (r : S.Run) (α : ℚ) (g : S.schema.Id) (t₀ : Time) :
-    (unitSystem S).AccountablySafe r α g t₀ ↔ S.AccountablySafe r α g t₀ := by
+    (S : System V) (hw : UnitWeights S) (r : S.Run) (α : ℚ) (g : S.schema.Id) (t₀ : Time) :
+    S.AccountablySafe r α g t₀ ↔ S.toSystem.AccountablySafe r α g t₀ := by
   classical
+  obtain ⟨seed, hs, hw⟩ := hw
   simp only [System.AccountablySafe, Consensus.System.AccountablySafe,
-    Trace.AccountablySafe, unitSystem]
+    Trace.AccountablySafe]
   constructor
   · intro h u v i j hi hj hu hv
     rcases h u v i j hi hj hu hv with hc | ⟨p, hp, _, _, hb⟩
     · exact Or.inl hc
-    · have he : p = unitSnapshot V := hp
-      subst p
+    · have he := (hw r u i).2.1 g p hp
       right
-      dsimp only [unitSnapshot] at hb
-      rw [total_unit, mass_unit] at hb
-      convert hb using 1 <;> first | rfl | simp [mul_comm]
+      rw [he, total_unit, mass_unit] at hb
+      simpa only [mul_comm] using hb
   · intro h u v i j hi hj hu hv
     rcases h u v i j hi hj hu hv with hc | hb
     · exact Or.inl hc
     · right
-      refine ⟨unitSnapshot V, rfl, rfl, ?_, ?_⟩
-      · simpa [unitSnapshot, total_unit] using Fintype.card_pos_iff.mpr ⟨u⟩
-      · dsimp only [unitSnapshot]
-        rw [total_unit, mass_unit]
-        convert hb using 1 <;> first | rfl | simp [mul_comm]
+      refine ⟨seed, (hw r u i).1 g, (hw r v j).1 g, ?_, ?_⟩
+      · simpa [hs, total_unit] using Fintype.card_pos_iff.mpr ⟨u⟩
+      · rw [hs, total_unit, mass_unit]
+        simpa only [mul_comm] using hb
 
 /-! ## Concrete FG extension
 
-No strategy callback is used. Registry application state is replayed input plus
-an activation queue. The queue is popped before capture. The registry may read
-the queue, so swapping pop/capture or capture/activate changes semantics.
+No strategy callback is used. The registry fixes its application state and
+operations; update sees the full block and post-core FG state. Pop precedes
+capture; activation receives the installed weights and follows capture.
 -/
 
-structure App where
-  inputs : List Nat := []
-  activationQueue : List Nat := []
-  deriving DecidableEq
+structure FGBlock (n : Nat) extends Goldilocks.FG.FGBlock n where
+  parent : Nat
+  input : Nat := 0
+  acPayload : Nat := 0
 
-def App.update (a : App) (input : Nat) : App :=
-  { a with inputs := a.inputs ++ [input] }
-
-def App.pop (a : App) : App := { a with activationQueue := a.activationQueue.drop 1 }
-
-def App.activate (a : App) (index : Nat) : App :=
-  { a with activationQueue := a.activationQueue ++ [index] }
-
-/-- Whole zero-input handoff cycle; the seed-reachable set is closed under
-every activation index. Capture must see each of its intermediate phases as
-the same snapshot, including the popped state actually captured by rotate. -/
-def App.cycle (a : App) (index : Nat) : App := ((a.update 0).pop).activate index
-
-inductive ZeroPath : App → Prop
-  | seed : ZeroPath {}
-  | update {a : App} : ZeroPath a → ZeroPath (a.update 0)
-  | cycle {a : App} : ZeroPath a → ∀ index, ZeroPath (a.cycle index)
-
-/-- Positivity is an admissibility law, not required to construct the unit
-registry on n = 0. This distinction keeps all headline validator types. -/
+/-- Full block plus post-core update and activation with installed weights,
+as in stage 0. These are deterministic functions, not strategy callbacks. -/
 structure Registry (n : Nat) where
+  App : Type
+  seed : App
+  update : App → FGBlock n → Goldilocks.FG.ChainState n → App
+  pop : App → App
   capture : App → Weight (Fin n)
-  noop : ∀ a, ZeroPath a → ∀ index,
-    capture (a.update 0) = capture a ∧
-    capture (a.update 0).pop = capture a ∧
-    capture (a.cycle index) = capture a
+  activate : App → Weight (Fin n) → App
+
+/-- Strong witness-friendly admissibility, NOT a safety premise. This closes
+under all zero-input contexts and installed weights, including intermediate
+states that actual replay need not sample. A weaker actual-path law can replace
+it after the witness lane supplies its construction. Popped capture is essential. -/
+inductive ZeroPath {n : Nat} (R : Registry n) : R.App → Prop
+  | seed : ZeroPath R R.seed
+  | update {a} : ZeroPath R a → ∀ B s, B.input = 0 →
+      ZeroPath R (R.update a B s)
+  | cycle {a} : ZeroPath R a → ∀ B s w, B.input = 0 →
+      ZeroPath R (R.activate (R.pop (R.update a B s)) w)
+
+def Registry.WitnessNoop {n : Nat} (R : Registry n) : Prop :=
+  ∀ a, ZeroPath R a → ∀ B s w, B.input = 0 →
+    R.capture (R.update a B s) = R.capture a ∧
+    R.capture (R.pop (R.update a B s)) = R.capture a ∧
+    R.capture (R.activate (R.pop (R.update a B s)) w) = R.capture a
 
 def Registry.Admissible {n : Nat} (R : Registry n) : Prop :=
   ∀ a, 0 < total (R.capture a)
 
 def Registry.unit (n : Nat) : Registry n :=
-  ⟨fun _ => Consensus.Draft.Dynasty.unit, fun _ _ _ => ⟨rfl, rfl, rfl⟩⟩
+  ⟨Unit, (), fun _ _ _ => (), fun _ => (),
+    fun _ => Consensus.Draft.Dynasty.unit, fun _ _ => ()⟩
 
-theorem Registry.zeroPath_capture {n : Nat} (R : Registry n) {a : App} (h : ZeroPath a) :
-    R.capture a = R.capture {} := by
+theorem Registry.zeroPath_capture {n : Nat} (R : Registry n) (hn : R.WitnessNoop)
+    {a : R.App} (h : ZeroPath R a) : R.capture a = R.capture R.seed := by
   induction h with
   | seed => rfl
-  | update h ih => exact ((R.noop _ h 0).1).trans ih
-  | cycle h index ih => exact ((R.noop _ h index).2.2).trans ih
+  | update h B s hz ih => exact ((hn _ h B s Consensus.Draft.Dynasty.unit hz).1).trans ih
+  | cycle h B s w hz ih => exact ((hn _ h B s w hz).2.2).trans ih
+
+theorem Registry.unit_witnessNoop (n : Nat) : (Registry.unit n).WitnessNoop :=
+  fun _ _ _ _ _ _ => ⟨rfl, rfl, rfl⟩
 
 /-- Registry families include the empty-population case, but positivity is
 required only where the concrete FG can run (n ≥ 1). -/
 structure Registries where
   registry : (n : Nat) → Registry n
   admissible : ∀ n, 0 < n → (registry n).Admissible
+  witnessNoop : ∀ n, (registry n).WitnessNoop
 
 def unitRegistries : Registries where
   registry := Registry.unit
   admissible n hn _ := by simpa [Registry.unit, total_unit] using hn
+  witnessNoop := Registry.unit_witnessNoop
 
-structure Cfg (n : Nat) where
+structure Cfg (n : Nat) (App : Type) where
   dynasty : Nat
   startSlot : Nat
   previous : Snapshot (Fin n)
@@ -277,25 +277,24 @@ structure Cfg (n : Nat) where
 structure FGParams extends Goldilocks.FG.FGParams where
   registry : Registry n := Registry.unit n
 
-structure ChainState (n : Nat) extends Goldilocks.FG.ChainState n where
-  cfg : Cfg n
+structure ChainState (n : Nat) (App : Type) extends Goldilocks.FG.ChainState n where
+  cfg : Cfg n App
   /-- Finalized slot is recovered from authenticated replay, not chosen by the
 caller. Stock FG state stores only F's root and height. -/
   slots : Nat → Nat
 
-structure FGBlock (n : Nat) extends Goldilocks.FG.FGBlock n where
-  input : Nat := 0
-
 def quorum {V : Type} [Fintype V] (p : Snapshot V) (A : Finset V) : Prop :=
   0 < total p.weights ∧ 2 * total p.weights ≤ 3 * mass p.weights A
 
-def dualQuorum {n : Nat} (c : Cfg n) (A : Finset (Fin n)) : Prop :=
+def dualQuorum {n : Nat} {App : Type} (c : Cfg n App) (A : Finset (Fin n)) : Prop :=
   quorum c.previous A ∧ quorum c.current A
 
-instance {n : Nat} (c : Cfg n) (A : Finset (Fin n)) : Decidable (dualQuorum c A) :=
+instance {n : Nat} {App : Type} (c : Cfg n App) (A : Finset (Fin n)) :
+    Decidable (dualQuorum c A) :=
   inferInstanceAs (Decidable ((_ ∧ _) ∧ (_ ∧ _)))
 
-def bestFinal {n : Nat} (c : Cfg n) (s : Goldilocks.FG.ChainState n) : Option (Nat × Nat) :=
+def bestFinal {n : Nat} {App : Type} (c : Cfg n App)
+    (s : Goldilocks.FG.ChainState n) : Option (Nat × Nat) :=
   s.pending.foldl (fun acc p =>
     if dualQuorum c (s.fin p.1) then
       match acc with
@@ -303,13 +302,24 @@ def bestFinal {n : Nat} (c : Cfg n) (s : Goldilocks.FG.ChainState n) : Option (N
       | some r => if r.1 < p.1 then some p else some r
     else acc) none
 
-def heightEvents {n : Nat} (gp : Goldilocks.FG.FGParams)
-    (c : Cfg n) (s : Goldilocks.FG.ChainState n) : Goldilocks.FG.ChainState n :=
+def finalizedCountingState {n : Nat} {App : Type} (c : Cfg n App)
+    (s : Goldilocks.FG.ChainState n) : Goldilocks.FG.ChainState n :=
   let t := match bestFinal c s with
     | some p => { s with F := p.2, hF := p.1 }
     | none => s
-  let t := { t with pending := t.pending.filter (fun p => t.hF < p.1) }
-  if dualQuorum c t.target ∧ (¬ t.previousHeightJustified ∨ t.hF = t.hj) then
+  { t with pending := t.pending.filter (fun p => t.hF < p.1) }
+
+def JustificationGuard {n : Nat} {App : Type} (c : Cfg n App)
+    (t : Goldilocks.FG.ChainState n) : Prop :=
+  dualQuorum c t.target ∧ (¬ t.previousHeightJustified ∨ t.hF = t.hj)
+
+instance {n : Nat} {App : Type} (c : Cfg n App) (t : Goldilocks.FG.ChainState n) :
+    Decidable (JustificationGuard c t) := inferInstanceAs (Decidable (_ ∧ (_ ∨ _)))
+
+def heightEvents {n : Nat} {App : Type} (gp : Goldilocks.FG.FGParams)
+    (c : Cfg n App) (s : Goldilocks.FG.ChainState n) : Goldilocks.FG.ChainState n :=
+  let t := finalizedCountingState c s
+  if JustificationGuard c t then
     let ps := t.pending ++ [(t.h, t.Th)]
     Goldilocks.FG.ChainState.advance
       { t with J := t.Th, hj := t.h, pending := ps.drop (ps.length - 1),
@@ -318,21 +328,36 @@ def heightEvents {n : Nat} (gp : Goldilocks.FG.FGParams)
     Goldilocks.FG.ChainState.advance t
   else t
 
+/-- Regression boundary: a target quorum barred by the previous-height guard
+still takes the delayed-progress arm, not the justification arm. -/
+theorem heightEvents_blocked_target {n : Nat} {App : Type}
+    (gp : Goldilocks.FG.FGParams) (c : Cfg n App) (s : Goldilocks.FG.ChainState n)
+    (hq : dualQuorum c (finalizedCountingState c s).target)
+    (hj : (finalizedCountingState c s).previousHeightJustified)
+    (hne : (finalizedCountingState c s).hF ≠ (finalizedCountingState c s).hj)
+    (hp : dualQuorum c (finalizedCountingState c s).prog)
+    (hd : (finalizedCountingState c s).ThSlot + gp.δt ≤ (finalizedCountingState c s).s) :
+    heightEvents gp c s = Goldilocks.FG.ChainState.advance (finalizedCountingState c s) := by
+  have hg : ¬ JustificationGuard c (finalizedCountingState c s) := by
+    simp only [JustificationGuard, hq, hj, hne, not_true_eq_false, or_self, and_false,
+      not_false_eq_true]
+  simp only [heightEvents, hg, hp, hd, and_self, ite_false, ite_true]
+
 /-- At most one rotation, after finalization/pruning. Capture is fork-local to
 the popped application state and root of this handoff block. -/
-def rotate {n : Nat} (R : Registry n) (old : ChainState n)
-    (s : Goldilocks.FG.ChainState n) (B : FGBlock n) (slots : Nat → Nat) : Cfg n :=
-  let a := old.cfg.app.update B.input
+def rotate {n : Nat} (R : Registry n) (old : ChainState n R.App)
+    (s : Goldilocks.FG.ChainState n) (B : FGBlock n) (slots : Nat → Nat) : Cfg n R.App :=
+  let a := R.update old.cfg.app B s
   if old.h < s.h ∧ 0 < s.hF ∧ old.cfg.startSlot ≤ slots s.F then
-    let popped := a.pop
+    let popped := R.pop a
     { dynasty := old.cfg.dynasty + 1, startSlot := B.slot,
       previous := old.cfg.current, current := old.cfg.next,
       next := ⟨old.cfg.dynasty + 2, B.root, R.capture popped⟩,
-      app := popped.activate (old.cfg.dynasty + 1) }
+      app := R.activate popped old.cfg.next.weights }
   else { old.cfg with app := a }
 
-def stateTransition (gp : FGParams) (s : ChainState gp.n) (B : FGBlock gp.n) :
-    Option (ChainState gp.n) :=
+def stateTransition (gp : FGParams) (s : ChainState gp.n gp.registry.App) (B : FGBlock gp.n) :
+    Option (ChainState gp.n gp.registry.App) :=
   if s.s < B.slot ∧ ∀ a ∈ B.atts, a.WellFormed ∧ s.toChainState.validAtt a then
     let counted := { B.atts.foldl Goldilocks.FG.ChainState.processAtt
       { s.toChainState with s := B.slot } with L := B.root }
@@ -341,15 +366,15 @@ def stateTransition (gp : FGParams) (s : ChainState gp.n) (B : FGBlock gp.n) :
     some { next with cfg := rotate gp.registry s next B slots, slots := slots }
   else none
 
-def initial (gp : FGParams) : ChainState gp.n :=
-  let p : Snapshot (Fin gp.n) := ⟨0, gp.genesis, gp.registry.capture {}⟩
+def initial (gp : FGParams) : ChainState gp.n gp.registry.App :=
+  let p : Snapshot (Fin gp.n) := ⟨0, gp.genesis, gp.registry.capture gp.registry.seed⟩
   { Goldilocks.FG.ChainState.init gp.toFGParams with
-    cfg := ⟨0, 0, p, p, ⟨1, gp.genesis, p.weights⟩, {}⟩,
+    cfg := ⟨0, 0, p, p, ⟨1, gp.genesis, p.weights⟩, gp.registry.seed⟩,
     slots := fun _ => 0 }
 
 /-- Transparency concerns quorum weights and the projected FG state, not
 equality of dynasty indices: unit rotations still advance the index. -/
-def UnitCfg {n : Nat} (c : Cfg n) : Prop :=
+def UnitCfg {n : Nat} {App : Type} (c : Cfg n App) : Prop :=
   c.previous.weights = unit ∧ c.current.weights = unit ∧ c.next.weights = unit
 
 /-- Exact threshold including the zero-population corner. The stock FG already
@@ -357,13 +382,13 @@ requires n ≥ 1; dropping positivity would make its n = 0 q-test true. -/
 theorem unit_quorum_all_n (n k : Nat) :
     (0 < n ∧ 2 * n ≤ 3 * k) ↔ (0 < n ∧ (2 * n + 2) / 3 ≤ k) := by omega
 
-theorem dualQuorum_unit {n : Nat} (c : Cfg n) (hc : UnitCfg c)
+theorem dualQuorum_unit {n : Nat} {App : Type} (c : Cfg n App) (hc : UnitCfg c)
     (hn : 0 < n) (A : Finset (Fin n)) :
     dualQuorum c A ↔ (2 * n + 2) / 3 ≤ A.card := by
   simp only [dualQuorum, quorum, hc.1, hc.2.1, total_unit, mass_unit, Fintype.card_fin]
   omega
 
-theorem rotate_unit {n : Nat} (s : ChainState n) (hs : UnitCfg s.cfg)
+theorem rotate_unit {n : Nat} (s : ChainState n Unit) (hs : UnitCfg s.cfg)
     (t : Goldilocks.FG.ChainState n) (B : FGBlock n) (slots : Nat → Nat) :
     UnitCfg (rotate (Registry.unit n) s t B slots) := by
   unfold rotate
@@ -371,60 +396,121 @@ theorem rotate_unit {n : Nat} (s : ChainState n) (hs : UnitCfg s.cfg)
   · exact ⟨hs.2.1, hs.2.2, rfl⟩
   · exact hs
 
-def replay (gp : FGParams) (blocks : List (FGBlock gp.n)) : Option (ChainState gp.n) :=
+def replay (gp : FGParams) (blocks : List (FGBlock gp.n)) :
+    Option (ChainState gp.n gp.registry.App) :=
   blocks.foldl (fun acc b => acc.bind (fun s => stateTransition gp s b)) (some (initial gp))
+
+/-- Authentication concerns the parent-linked OUTER blocks, including the AC
+payload and input. Digest equality alone is not an assumption of replay injectivity. -/
+def ParentLinked {n : Nat} : Nat → List (FGBlock n) → Prop
+  | _, [] => True
+  | root, b :: bs => b.parent = root ∧ ParentLinked b.root bs
+
+def OuterAuthenticated (gp : FGParams) (c d : List (FGBlock gp.n)) : Prop :=
+  ParentLinked gp.genesis c ∧ ParentLinked gp.genesis d ∧
+    (∀ a ∈ c ++ d, a.root ≠ gp.genesis) ∧
+    ∀ a ∈ c ++ d, ∀ b ∈ c ++ d, a.root = b.root → a = b
+
+/-- Root form of stage 0's Conflict: finalized targets occur only on their
+own parent-linked outer histories. Genesis is implicit here, explicit there. -/
+def Conflict {n : Nat} (c d : List (FGBlock n)) (x y : Nat) : Prop :=
+  (∃ a ∈ c, a.root = x) ∧ (∃ b ∈ d, b.root = y) ∧
+    (∀ b ∈ d, b.root ≠ x) ∧ (∀ a ∈ c, a.root ≠ y)
+
+def E1 {n : Nat} (a b : Goldilocks.FG.Att n) : Prop :=
+  ∃ p, a.fin = some p ∧ b.h = p.1 ∧ (b.timeout = true ∨ b.T ≠ p.2)
+
+def E2 {n : Nat} (a b : Goldilocks.FG.Att n) : Prop :=
+  a.h = b.h ∧ a.timeout = false ∧ b.timeout = false ∧ a.T ≠ b.T
+
+/-- Literal stage-0 EvidenceAt, with signer authentication supplied by the
+outer node binding. Both orientations of E1 and the indexed E2 are retained. -/
+def EvidenceAt {n : Nat} (c d : List (FGBlock n)) (j : Nat) (v : Fin n) : Prop :=
+  ∃ a ∈ c.flatMap (fun b => b.atts), ∃ b ∈ d.flatMap (fun b => b.atts),
+    a.val = v ∧ b.val = v ∧
+      ((E1 a b ∧ b.h = j) ∨ (E1 b a ∧ a.h = j) ∨ (E2 a b ∧ a.h = j))
+
+/-- Capture provenance is reconstructed by replay at the handoff, after pop
+and before activation; the root is the actual outer handoff block root. -/
+def Captured (gp : FGParams) (chain : List (FGBlock gp.n))
+    (p : Snapshot (Fin gp.n)) : Prop :=
+  (p = (initial gp).cfg.previous ∨ p = (initial gp).cfg.next) ∨
+    ∃ pre B suf s t, chain = pre ++ B :: suf ∧ replay gp pre = some s ∧
+      stateTransition gp s B = some t ∧ s.cfg.dynasty < t.cfg.dynasty ∧ p = t.cfg.next
+
+/-- Once outer authentication reconstructs the common parent prefix and
+handoff block, deterministic replay proves the whole capture identity. The
+chain port must prove those prefix equalities, or return earlier evidence. -/
+theorem capture_replay_identity (gp : FGParams)
+    {pre pre' : List (FGBlock gp.n)} {B B' : FGBlock gp.n}
+    {s s' t t' : ChainState gp.n gp.registry.App}
+    (hp : pre = pre') (hb : B = B')
+    (hs : replay gp pre = some s) (hs' : replay gp pre' = some s')
+    (ht : stateTransition gp s B = some t) (ht' : stateTransition gp s' B' = some t') :
+    t.cfg.next = t'.cfg.next := by
+  subst pre'
+  subst B'
+  have he : s = s' := Option.some.inj (hs.symm.trans hs')
+  subst s'
+  have he : t = t' := Option.some.inj (ht.symm.trans ht')
+  subst t'
+  rfl
 
 /-- Certificate provenance is the pre-step cfg, including retained finality
 bits consumed long after the target entry. No cfg.next is counted here. -/
-def Uses {n : Nat} (c : Cfg n) (p : Snapshot (Fin n)) : Prop :=
+def Uses {n : Nat} {App : Type} (c : Cfg n App) (p : Snapshot (Fin n)) : Prop :=
   p = c.previous ∨ p = c.current
 
-def countingState {n : Nat} (s : ChainState n) (B : FGBlock n) :
+def countingState {n : Nat} {App : Type} (s : ChainState n App) (B : FGBlock n) :
     Goldilocks.FG.ChainState n :=
   { B.atts.foldl Goldilocks.FG.ChainState.processAtt { s.toChainState with s := B.slot }
     with L := B.root }
 
+/-- Classification shares heightEvents' post-finalize/prune state and full
+guard. A target quorum does not by itself imply a justification was counted. -/
 def Counted (gp : FGParams) (chain : List (FGBlock gp.n)) (j : Nat)
-    (c : Cfg gp.n) (votes : Finset (Fin gp.n)) : Prop :=
+    (c : Cfg gp.n gp.registry.App) (votes : Finset (Fin gp.n)) : Prop :=
   ∃ pre B suf s t, chain = pre ++ B :: suf ∧ replay gp pre = some s ∧
     stateTransition gp s B = some t ∧ c = s.cfg ∧ dualQuorum c votes ∧
     ((∃ p, bestFinal c (countingState s B) = some p ∧ p.1 = j ∧
         votes = (countingState s B).fin j) ∨
       (j = s.h ∧ s.h < t.h ∧
-        ((dualQuorum c (countingState s B).target ∧ votes = (countingState s B).target) ∨
-          (¬ dualQuorum c (countingState s B).target ∧
-            s.ThSlot + gp.δt ≤ B.slot ∧ votes = (countingState s B).prog))))
+        (let post := finalizedCountingState c (countingState s B)
+         (JustificationGuard c post ∧ votes = post.target) ∨
+          (¬ JustificationGuard c post ∧
+            post.ThSlot + gp.δt ≤ post.s ∧ votes = post.prog))))
 
 /-- Exact integer accountability target supplied by the critical proof lane.
 Authentication reconstructs equal prefixes from block roots; it is not replay
 injectivity assumed as a premise. The concrete instance binds read histories
 and evidence to these counted certificates. -/
-def ChainAccountability (gp : FGParams)
-    (Authenticated : List (FGBlock gp.n) → List (FGBlock gp.n) → Prop)
-    (Conflict : List (FGBlock gp.n) → List (FGBlock gp.n) → Nat → Nat → Prop)
-    (Evidence : List (FGBlock gp.n) → List (FGBlock gp.n) → Finset (Fin gp.n)) : Prop :=
-  ∀ c d s t, replay gp c = some s → replay gp d = some t → Authenticated c d →
+def ChainAccountability (gp : FGParams) : Prop :=
+  ∀ c d s t, replay gp c = some s → replay gp d = some t → OuterAuthenticated gp c d →
     Conflict c d s.F t.F →
-      ∃ j a b p qa qb, 1 ≤ j ∧ j ≤ min s.hF t.hF ∧
-        Counted gp c j a qa ∧ Counted gp d j b qb ∧ Uses a p ∧ Uses b p ∧
-        0 < total p.weights ∧
-        2 * ((2 * total p.weights + 2) / 3) - total p.weights ≤
-          mass p.weights (Evidence c d)
+      ∃ j a b pa pb qa qb E, 1 ≤ j ∧ j ≤ min s.hF t.hF ∧
+        Counted gp c j a qa ∧ Counted gp d j b qb ∧ Uses a pa ∧ Uses b pb ∧
+        Captured gp c pa ∧ Captured gp d pb ∧ pa = pb ∧ 0 < total pa.weights ∧
+        E ⊆ qa ∩ qb ∧ (∀ x ∈ E, EvidenceAt c d j x) ∧
+        2 * ((2 * total pa.weights + 2) / 3) - total pa.weights ≤ mass pa.weights E
 
-theorem bestFinal_unit (gp : Goldilocks.FG.FGParams) (c : Cfg gp.n) (hc : UnitCfg c)
+theorem bestFinal_unit {App : Type} (gp : Goldilocks.FG.FGParams)
+    (c : Cfg gp.n App) (hc : UnitCfg c)
     (s : Goldilocks.FG.ChainState gp.n) : bestFinal c s = gp.bestFinal s := by
   unfold bestFinal Goldilocks.FG.FGParams.bestFinal
   simp_rw [dualQuorum_unit c hc (by have := gp.hn; omega)]
   rfl
 
-theorem heightEvents_unit (gp : Goldilocks.FG.FGParams) (c : Cfg gp.n) (hc : UnitCfg c)
+theorem heightEvents_unit {App : Type} (gp : Goldilocks.FG.FGParams)
+    (c : Cfg gp.n App) (hc : UnitCfg c)
     (s : Goldilocks.FG.ChainState gp.n) : heightEvents gp c s = gp.heightEvents s := by
-  unfold heightEvents Goldilocks.FG.FGParams.heightEvents Goldilocks.FG.FGParams.finalizePrune
+  unfold heightEvents finalizedCountingState JustificationGuard
+    Goldilocks.FG.FGParams.heightEvents Goldilocks.FG.FGParams.finalizePrune
   rw [bestFinal_unit gp c hc]
   simp_rw [dualQuorum_unit c hc (by have := gp.hn; omega)]
   rfl
 
-theorem stateTransition_unit (gp : FGParams) (s : ChainState gp.n) (hc : UnitCfg s.cfg)
+theorem stateTransition_unit (gp : FGParams) (s : ChainState gp.n gp.registry.App)
+    (hc : UnitCfg s.cfg)
     (B : FGBlock gp.n) :
     (stateTransition gp s B).map ChainState.toChainState =
       gp.toFGParams.stateTransition s.toChainState B.toFGBlock := by
@@ -546,6 +632,15 @@ structure CorrectProtocol : Prop where
   adequate : S.Adequate X
   realizable : K.params.Room (Fintype.card V) → Realizable S X K
 
+def System.restrict (Q : S.Run → Prop) : System V :=
+  { S with toSystem := S.toSystem.restrict Q }
+
+structure CorrectProtocolOn (Q : EnvPoint V → Prop) : Prop where
+  behaviour : Behaviour (System.restrict S (fun r => Q (S.trace r).point))
+    (X.restrict (fun r => Q (S.trace r).point)) K
+  adequate : S.Adequate X
+  realizable : K.params.Room (Fintype.card V) → Realizable S X K
+
 def System.atRun (r : S.Run) : System V :=
   { S with toSystem := S.toSystem.atRun r }
 
@@ -582,11 +677,9 @@ def sysOf (O : OutputSchema) (F : Model.ProtocolFamily O)
     (V : Type) [Fintype V] [DecidableEq V] : System V :=
   let base := Model.sysOf O F V
   let obs := fun (r : base.Run) v i =>
-    ((W (Model.pubOf r.1)).observe (r.2.stateBefore i v).st).reindex r.2.key.symm
-  { base with
-    weights := obs
-    countedRead := fun r g v i p => p ∈ (obs r v i).readSnapshots g
-    validationUse := fun r v i p q => (p, q) ∈ (obs r v i).uses }
+    ((W (Model.pubOf r.1)).observe i (r.2.stateBefore (i - 1) v).st
+      (r.2.stateBefore i v).st).reindex r.2.key.symm
+  { base with weights := obs }
 
 section L2
 
@@ -601,7 +694,7 @@ structure Family where
 
 def Family.compiledWeights (F : Family (O := O) (Info := Info)) (pub : Model.Public) :
     StateWeights (Fin pub.n) O.Id (Shape.compiled F.shape pub).State where
-  observe st := (F.weights pub).observe st.1
+  observe i pre st := (F.weights pub).observe i pre.1 st.1
 
 def Family.system (F : Family (O := O) (Info := Info)) (V : Type)
     [Fintype V] [DecidableEq V] : System V :=
@@ -620,10 +713,12 @@ def ChainAccountable (F : Family (O := O) (Info := Info)) (V : Type)
           mass p.weights (Consensus.convicted r.2.Slashable (r.2.ViewIdx u i ∪ r.2.ViewIdx v j))
 
 def ShapeRows (F : Family (O := O) (Info := Info)) (V : Type)
-    [Fintype V] [DecidableEq V] (K : Contract Blocks.ProgressReq) : Prop :=
+    [Fintype V] [DecidableEq V] (K : Contract Blocks.ProgressReq)
+    (Q : EnvPoint V → Prop := fun _ => True) : Prop :=
   let S := F.system V
   let X := Shape.shapeProgress F.shape V
-  Rows S.toSystem X K (ChainAccountable F V K)
+  Rows (S.toSystem.restrict (fun r => Q (S.trace r).point))
+    (X.restrict (fun r => Q (S.trace r).point)) K (ChainAccountable F V K)
     (S.Healthy X.toExternal K) (S.Sleepy X.toExternal K) (S.Outage X.toExternal K)
     (fun r => (Shape.chainTrace r.2).Nested)
     (fun r g => (Shape.chainTrace r.2).Monotone g 0)
@@ -669,11 +764,33 @@ def ObligationsSufficient : Prop :=
     ShapeObligations F K → ∀ (V : Type) [Fintype V] [DecidableEq V],
       CorrectProtocol (F.system V) (Shape.shapeProgress F.shape V) K
 
+structure ShapeObligationsOn (F : Family (O := O) (Info := Info))
+    (K : Contract Blocks.ProgressReq) (Q : ∀ V : Type, EnvPoint V → Prop) : Prop where
+  claims : ∀ (V : Type) [Fintype V] [DecidableEq V], ShapeRows F V K (Q V)
+  outputValid : ∀ (V : Type) [Fintype V] [DecidableEq V],
+    (F.system V).toSystem.HoldsAlways fun r => Q V ((F.system V).toSystem.pt r) →
+      ∀ c g, O.output c = some g → Shape.OutputValid r.2 g
+  laws : ∀ (V : Type) [Fintype V] [DecidableEq V], (F.system V).Laws
+  admissible : K.params.Admissible
+  serves : O.Serves
+  progressFits : Shape.ProgressFits K F.shape
+  progressTolerant : Shape.ProgressTolerant O K
+  guardIdle : Shape.GuardIdleAlways F.shape
+  realizable : ∀ (V : Type) [Fintype V] [DecidableEq V],
+    K.params.Room (Fintype.card V) → RealizableActive F K V
+
+def ObligationsSufficientOn : Prop :=
+  ∀ {O : OutputSchema} {Info : Type} [DecidableEq Info] [Countable Info]
+    {F : Family (O := O) (Info := Info)} {K : Contract Blocks.ProgressReq}
+    (Q : ∀ V : Type, EnvPoint V → Prop), ShapeObligationsOn F K Q →
+    ∀ (V : Type) [Fintype V] [DecidableEq V],
+      CorrectProtocolOn (F.system V) (Shape.shapeProgress F.shape V) K (Q V)
+
 /-- The reusable witness theorem is unit-restricted, not the headline. -/
 def RegimesRealizable : Prop :=
   ∀ {O : OutputSchema} {Info : Type} [DecidableEq Info] [Countable Info]
     (F : Family (O := O) (Info := Info)) (K : Contract Blocks.ProgressReq),
-    (∀ (V : Type) [Fintype V] [DecidableEq V], UnitStake (F.system V)) →
+    (∀ (V : Type) [Fintype V] [DecidableEq V], UnitWeights (F.system V)) →
     K.params.Admissible → Shape.ProgressFits K F.shape → Shape.ProgressTolerant O K →
     ∀ (V : Type) [Fintype V] [DecidableEq V],
       K.params.Room (Fintype.card V) → RealizableActive F K V
@@ -693,6 +810,8 @@ structure CoverageInterface {V Id Run : Type} where
   assuming configurations on all honest-held branches already agree. -/
   FirstDivergence : Run → V → Nat → V → Nat → Prop
   LateAdoption : Run → V → Nat → Snapshot V → Snapshot V → Prop
+  Authenticated : Run → V → Nat → Snapshot V → Prop
+  EarlierEvidence : Run → V → Nat → V → Nat → Prop
 
 def CoverageInduction {V Id Run : Type} (C : CoverageInterface (V := V) (Id := Id) (Run := Run)) :
     Prop :=
@@ -701,10 +820,24 @@ def CoverageInduction {V Id Run : Type} (C : CoverageInterface (V := V) (Id := I
     C.CapturedBeforeInstall r v i q ∧ C.Installed r v i q) ∧
   (∀ r v i p q, C.LateAdoption r v i p q →
     C.CapturedBeforeInstall r v i p ∧ C.CapturedBeforeInstall r v i q) ∧
-  (∀ r u i v j, C.FirstDivergence r u i v j →
-    ∃ p, C.Installed r u i p ∧ C.Installed r v j p) ∧
+  (∀ r u i pa qa v j pb qb, C.FirstDivergence r u i v j →
+    (pa, qa) ∈ (C.observed r u i).uses → (pb, qb) ∈ (C.observed r v j).uses →
+    (∃ p, p ∈ [pa, qa] ∧ p ∈ [pb, qb] ∧
+      C.Authenticated r u i p ∧ C.Authenticated r v j p) ∨
+      C.EarlierEvidence r u i v j) ∧
+  (∀ r g u i v j, C.FirstDivergence r u i v j →
+    (∃ pa, pa ∈ (C.observed r u i).readSnapshots g) →
+    (∃ pb, pb ∈ (C.observed r v j).readSnapshots g) →
+    (∃ p, p ∈ (C.observed r u i).readSnapshots g ∧
+      p ∈ (C.observed r v j).readSnapshots g ∧
+      C.Authenticated r u i p ∧ C.Authenticated r v j p) ∨
+      C.EarlierEvidence r u i v j) ∧
+  (∀ r v i p q, C.LateAdoption r v i p q →
+    (p, q) ∈ (C.observed r v i).uses ∧
+      C.Authenticated r v i p ∧ C.Authenticated r v i q) ∧
   ∀ r v i p q, (p, q) ∈ (C.observed r v i).uses →
-    C.Installed r v i p ∧ C.Installed r v i q
+    C.Installed r v i p ∧ C.Installed r v i q ∧
+      C.Authenticated r v i p ∧ C.Authenticated r v i q
 
 /-- Concrete transition bridge required of the unit lane. -/
 def UnitTransitionBridge : Prop :=
@@ -718,21 +851,23 @@ theorem unit_transition_bridge : UnitTransitionBridge := by
   exact stateTransition_unit gp s hc B
 
 theorem healthy_unit {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
-    (S : Consensus.System V) (X : External S) (K : Contract Prog) (g : Time) (r : S.Run) :
-    (unitSystem S).Healthy X K g r ↔ S.Healthy X K g r := by
+    (S : System V) (hw : UnitWeights S) (X : External S.toSystem)
+    (K : Contract Prog) (g : Time) (r : S.Run) :
+    S.Healthy X K g r ↔ S.toSystem.Healthy X K g r := by
+  obtain ⟨_, _, hw⟩ := hw
   constructor
   · exact And.left
   · intro h
     refine ⟨h, ?_⟩
     intro v i _ _ p q hp a ha
-    have hpq : p = unitSnapshot V ∧ q = unitSnapshot V := by
-      simpa only [unitSystem, Set.mem_singleton_iff, Prod.mk.injEq] using hp
-    rcases hpq with ⟨rfl, rfl⟩
-    have he : a = unitSnapshot V := by simpa using ha
-    subst a
+    obtain ⟨hpw, hqw⟩ := (hw r v i).2.2 p q hp
+    have he : a.weights = unit := by
+      have ha : a = p ∨ a = q := by simpa using ha
+      rcases ha with rfl | rfl
+      · exact hpw
+      · exact hqw
     have hb := h.2.1.1
-    dsimp only [unitSnapshot]
-    rw [total_unit, mass_unit]
+    rw [he, total_unit, mass_unit]
     convert hb using 1
     rfl
 
@@ -752,22 +887,22 @@ theorem unit_read_evidence {O : OutputSchema} {Info : Type} [DecidableEq Info] [
 inserted into generic Params.Admissible. -/
 def UnitRegimeBridges : Prop :=
   ∀ {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
-    (S : Consensus.System V) (X : Progress S Prog) (K : Contract Prog),
-    1 / 2 ≤ K.params.θ → K.params.Admissible → S.Laws →
+    (S : System V) (X : Progress S.toSystem Prog) (K : Contract Prog),
+    UnitWeights S → 1 / 2 ≤ K.params.θ → K.params.Admissible → S.toSystem.Laws →
       (∀ r, S.Valid r →
-        ((unitSystem S).Sleepy X.toExternal K r ↔ S.Sleepy X.toExternal K r)) ∧
-      (∀ g r, (unitSystem S).Healthy X.toExternal K g r ↔ S.Healthy X.toExternal K g r) ∧
-      (∀ T b₀ b₁ r, S.Valid r → ((unitSystem S).Outage X.toExternal K T b₀ b₁ r ↔
-        S.Outage X.toExternal K T b₀ b₁ r)) ∧
-      (Realizable (unitSystem S) X K ↔ Consensus.Realizable S X K)
+        (S.Sleepy X.toExternal K r ↔ S.toSystem.Sleepy X.toExternal K r)) ∧
+      (∀ g r, S.Healthy X.toExternal K g r ↔ S.toSystem.Healthy X.toExternal K g r) ∧
+      (∀ T b₀ b₁ r, S.Valid r → (S.Outage X.toExternal K T b₀ b₁ r ↔
+        S.toSystem.Outage X.toExternal K T b₀ b₁ r)) ∧
+      (Realizable S X K ↔ Consensus.Realizable S.toSystem X K)
 
-/-- The ePBS unit pin is a whole-system equality, preserving concrete reads,
-evidence, regimes and witness obligations after the unit equivalences. -/
-def EpbsUnitBridge {V : Type} (old : Consensus.System V) (new : System V) : Prop :=
-  new.toSystem = old ∧ UnitStake new
+/-- Cheap default adapter only, not the concrete ePBS dynasty-family bridge.
+That bridge uses UnitTransport and UnitEndpointParts below. -/
+def UnitDefaultBridge {V : Type} (old : Consensus.System V) (new : System V) : Prop :=
+  new.toSystem = old ∧ UnitWeights new
 
 theorem epbs_unit_default {V : Type} (old : Consensus.System V) :
-    EpbsUnitBridge old (unitSystem old) := ⟨rfl, unitSystem_unitStake old⟩
+    UnitDefaultBridge old (unitSystem old) := ⟨rfl, unitSystem_unitWeights old⟩
 
 /-- S-FG supplies the concrete extended node family at every registry. This
 record is a parameter of the early envelope, not an assumed proof or a claim
@@ -797,14 +932,104 @@ def GoldilocksCorrectWithExcuses (I : GoldilocksImplementation) : Prop :=
       (Goldilocks.goldilocksContract A (Goldilocks.contract_coefficients S A))
       (fun r => r.2.StructuralValid) (fun r => r.2.BindingFailure)
 
-/-- The unit specialization, not the stronger all-registries headline, must
-recover today's actual concrete family. System equality binds read, transition
-and evidence semantics; unit observations supply the weighted iff bridges. -/
+/-- Run transport, not literal system equality: extended node states can have
+different types. Evidence objects are related through their conviction meaning;
+trace equality includes cuts, environment, reads and activity. -/
+structure UnitTransport {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
+    (new : System V) (old : Consensus.System V)
+    (X : Progress new.toSystem Prog) (Y : Progress old Prog) where
+  runs : new.Run ≃ old.Run
+  objects : new.Obs ≃ old.Obs
+  outputs : new.schema.Id ≃ old.schema.Id
+  valid : ∀ r, new.Valid r ↔ old.Valid (runs r)
+  excuse : ∀ r, new.Excuse r ↔ old.Excuse (runs r)
+  point : ∀ r, (new.trace r).point = (old.trace (runs r)).point
+  cuts : ∀ r, (new.trace r).cuts = (old.trace (runs r)).cuts
+  cutTime : ∀ r i, (new.trace r).cutTime i = (old.trace (runs r)).cutTime i
+  reads : ∀ r g v i, (new.trace r).read g v i =
+    (old.trace (runs r)).read (outputs g) v i
+  view : ∀ r v i o, o ∈ new.view r v i ↔ objects o ∈ old.view (runs r) v i
+  convicts : ∀ r A x, new.convicts r A x ↔ old.convicts (runs r) (objects '' A) x
+  sent : ∀ r v o t, (new.log r).sent v o t ↔ (old.log (runs r)).sent v (objects o) t
+  recv : ∀ r v o t, (new.log r).recv v o t ↔ (old.log (runs r)).recv v (objects o) t
+  inbox : ∀ r, (new.log r).inbox = (old.log (runs r)).inbox
+  fgAtt : ∀ r o, (new.log r).fgAtt o ↔ (old.log (runs r)).fgAtt (objects o)
+  ext : ∀ r, HEq (X.ext r) (Y.ext (runs r))
+  evidence : ∀ r u i v j x,
+    new.convicts r (new.view r u i ∪ new.view r v j) x ↔
+      old.convicts (runs r) (old.view (runs r) u i ∪ old.view (runs r) v j) x
+  progress : ∀ r π c s t,
+    X.holds π c s t (new.trace r).point (X.ext r) ↔
+      Y.holds π c s t (old.trace (runs r)).point (Y.ext (runs r))
+  selected : ∀ r t, X.selected (new.trace r).point.env (X.ext r) t =
+    Y.selected (old.trace (runs r)).point.env (Y.ext (runs r)) t
+  allOne : UnitWeights new
+
+/-- Full generic unit-correspondence theorem target. Plain trace correspondence
+and all-one vectors do not imply observation-prefix adequacy: this property
+must be supplied by the concrete stateBefore/prefix construction too. The
+theta range and admissibility are necessary for the sleepy/outage bridge. -/
+def UnitCorrespondenceSufficient : Prop :=
+  ∀ {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
+    (new : System V) (old : Consensus.System V)
+    (X : Progress new.toSystem Prog) (Y : Progress old Prog) (K : Contract Prog),
+    Nonempty (UnitTransport new old X Y) →
+    (new.Adequate X ↔ old.Adequate Y) →
+    1 / 2 ≤ K.params.θ → K.params.Admissible →
+    (CorrectProtocol new X K ↔ Consensus.CorrectProtocol old Y K)
+
+/-- Proof outputs of the unit lane, derived from transport, authenticated
+coverage and regime/activity bridges. They are NOT supplied by allOne alone. -/
+structure UnitEndpointParts {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
+    (new : System V) (old : Consensus.System V)
+    (X : Progress new.toSystem Prog) (Y : Progress old Prog) (K : Contract Prog) : Prop where
+  behaviour : Behaviour new X K ↔ Consensus.Behaviour old Y K
+  adequate : new.Adequate X ↔ old.Adequate Y
+  realizable : Realizable new X K ↔ Consensus.Realizable old Y K
+
+def EpbsUnitBridge {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
+    (old : Consensus.System V) (new : System V)
+    (X : Progress new.toSystem Prog) (Y : Progress old Prog) (K : Contract Prog) : Prop :=
+  Nonempty (UnitTransport new old X Y) ∧ UnitEndpointParts new old X Y K
+
+theorem unit_endpoint_iff {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
+    {new : System V} {old : Consensus.System V}
+    {X : Progress new.toSystem Prog} {Y : Progress old Prog} {K : Contract Prog}
+    (h : UnitEndpointParts new old X Y K) :
+    CorrectProtocol new X K ↔ Consensus.CorrectProtocol old Y K := by
+  constructor
+  · intro p
+    exact ⟨h.behaviour.mp p.behaviour, h.adequate.mp p.adequate,
+      fun room => h.realizable.mp (p.realizable room)⟩
+  · intro p
+    exact ⟨h.behaviour.mpr p.behaviour, h.adequate.mpr p.adequate,
+      fun room => h.realizable.mpr (p.realizable room)⟩
+
+/-- Unit specialization only. Concrete transport and its component proof
+outputs remain the unit lane's obligation; no all-registry iff is asserted. -/
 def GoldilocksUnitBridge (I : GoldilocksImplementation) : Prop :=
-  ∀ (S : Goldilocks.AsChainShape.Setup) (V : Type) [Fintype V] [DecidableEq V],
-    ((I.family S unitRegistries).system V).toSystem =
-      Shape.Sys (Goldilocks.AsChainShape.goldilocks S) V ∧
-    UnitStake ((I.family S unitRegistries).system V)
+  ∀ (S : Goldilocks.AsChainShape.Setup) (A : Goldilocks.ContractAssumptions S)
+    (V : Type) [Fintype V] [DecidableEq V],
+    Nonempty (UnitTransport ((I.family S unitRegistries).system V)
+      (Shape.Sys (Goldilocks.AsChainShape.goldilocks S) V)
+      (Shape.shapeProgress (I.family S unitRegistries).shape V)
+      (Shape.shapeProgress (Goldilocks.AsChainShape.goldilocks S) V)) ∧
+    UnitEndpointParts ((I.family S unitRegistries).system V)
+      (Shape.Sys (Goldilocks.AsChainShape.goldilocks S) V)
+      (Shape.shapeProgress (I.family S unitRegistries).shape V)
+      (Shape.shapeProgress (Goldilocks.AsChainShape.goldilocks S) V)
+      (Goldilocks.goldilocksContract A (Goldilocks.contract_coefficients S A))
+
+theorem goldilocks_unit_endpoint_iff (I : GoldilocksImplementation)
+    (h : GoldilocksUnitBridge I) (S : Goldilocks.AsChainShape.Setup)
+    (A : Goldilocks.ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V] :
+    CorrectProtocol ((I.family S unitRegistries).system V)
+      (Shape.shapeProgress (I.family S unitRegistries).shape V)
+      (Goldilocks.goldilocksContract A (Goldilocks.contract_coefficients S A)) ↔
+    Consensus.CorrectProtocol (Shape.Sys (Goldilocks.AsChainShape.goldilocks S) V)
+      (Shape.shapeProgress (Goldilocks.AsChainShape.goldilocks S) V)
+      (Goldilocks.goldilocksContract A (Goldilocks.contract_coefficients S A)) :=
+  unit_endpoint_iff (h S A V).2
 
 end Consensus.Draft.Dynasty
 
