@@ -1,6 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadReach
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReaderBatch
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
@@ -342,6 +349,307 @@ theorem next_head_pooled (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.hori
     obtain ⟨j₂, hj₂⟩ := hon a₂ u₂ hm₂ h2
     exact hne ((honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) a₁ a₂ j₁ j₂ hj₁ hj₂
       (h1.trans h2.symm) (hs1.trans hs2.symm))
+
+/-- A ballot resolved by a cut is resolved in the view with no cut. -/
+private theorem support_top {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {c : Time}
+    {a : HeadVote n} (h : a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of c)).support) :
+    a ∈ (A.headView Φ s ⊤).support := by
+  classical
+  unfold State.headView Pool.read at h ⊢
+  simp only [Finset.mem_filter, List.mem_toFinset, List.mem_map, List.mem_filter,
+    decide_eq_true_eq] at h ⊢
+  obtain ⟨⟨x, ⟨hx, hs, -⟩, rfl⟩, hres⟩ := h
+  exact ⟨⟨x, ⟨hx, hs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top _)⟩, rfl⟩,
+    lt_of_lt_of_le hres le_top⟩
+
+/-- The reader does not restart between its slot-`m` update tick and a read cut `K`
+not after `u`. -/
+private theorem no_restart_after_update (hv : (epbsSystem ep V).Valid r) {y : V} {g m K : Nat}
+    {u : Time} (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hud : u < updateTime r m + 4 * r.1.ΔAC) (hKl : K ≤ r.2.events.length)
+    (hKu : r.2.cutTime K ≤ u) :
+    ∀ j, g ≤ j → j < K → ∀ w, r.2.events[j]? ≠ some (.restart y w) := by
+  intro j hgj hjK w hj
+  have hΔ := r.1.ΔAC_pos
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hj).1
+  have htg : evtTime r g = updateTime r m := by simp only [evtTime, Model.Run.cutTime, hk]; rfl
+  have hgj' : updateTime r m ≤ evtTime r j := htg ▸ Family.evtTime_le_evtTime hv hgj hjl
+  have hju : evtTime r j ≤ u := by
+    have h1 : evtTime r j = r.2.cutTime (j + 1) := by
+      simp only [evtTime, Model.Run.cutTime, hj]
+    rw [h1]
+    exact (hl.cutTime_mono (j + 1) K hjK hKl).trans hKu
+  have h := ready_restart_le hv hy (Family.atCut_succ_restart (r := r) y hj).2.1 hju
+  have : max 0 (u - 19 * r.1.ΔAC) < updateTime r m :=
+    max_lt (by unfold updateTime; positivity) (by unfold updateTime at hud ⊢; linarith)
+  linarith
+
+private theorem eraseBlock_root'' {n : Nat} (B : Beacon n) : (eraseBlock B).root = B.root := by
+  cases B; rfl
+
+/-- **An honest slot-`(m+1)` HEAD above `b` is resolved in the reader's view at a read cut `K`
+after its slot-`m` update tick**, and its target block is in the reader's frame there. The
+ballot, its target block and, for a FULL target, the envelope reach the reader by the tick
+(`next_head_pooled`, `next_target_relayed`, `next_envelope_relayed`) and stay until `K`; the
+target is above the finalized roots at both cuts because `b` is. -/
+theorem next_head_resolved (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
+    {y : V} {g m K : Nat} {u : Time}
+    (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
+      (updateTime r m))
+    (hgK : g < K) (hKl : K ≤ r.2.events.length) (hKu : r.2.cutTime K ≤ u) {b : Node}
+    (hFg : RunExtends r ⟨(Reads.atCut r y g).node.fg.F.root, .pending⟩ b)
+    (hFK : RunExtends r ⟨(Reads.atCut r y K).node.fg.F.root, .pending⟩ b)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = m + 1)
+    (hhd : r.2.point.HonestAt (r.2.key a.signer) (updateTime r m))
+    (hba : RunExtends r b a.target) :
+    a ∈ ((Reads.atCut r y K).node.ac.headView (Goldilocks.Node.frame (Reads.atCut r y K).node)
+        (m + 1) ⊤).support ∧
+      ∃ T ∈ (Goldilocks.Node.frame (Reads.atCut r y K).node).tree, T.root = a.target.root := by
+  have hclean := hrun.1
+  have hv := hclean.1
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hgl : g < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
+  have hcutK : HonestCut r y K := ⟨hKl, fun hf => hy.2.2.1 (r.2.faultyAt_mono hKu hf)⟩
+  have hcutg : HonestCut r y g := by
+    refine ⟨hgl.le, fun hf => hy.2.2.1 (r.2.faultyAt_mono ?_ hf)⟩
+    have h1 := hl.cutTime_mono g (g + 1) (Nat.le_succ g) hgl
+    have h2 : r.2.cutTime (g + 1) = updateTime r m := by
+      simp only [Model.Run.cutTime, hk]; rfl
+    exact h1.trans (h2.le.trans hdu)
+  obtain ⟨t, ht, hmem⟩ := next_head_pooled hrun hsvc hk hy hdu hud hjoin hE ham hhd
+  have hmemK := Family.heads_persist hv y hgK.le
+    (no_restart_after_update hv hk hy hud hKl hKu) _ hmem
+  obtain ⟨T, hTH, hTr, hTg, tb, htb, hTb⟩ :=
+    next_target_relayed hrun hsvc hk hy hdu hud hjoin hE ham (hFg.trans hba)
+  have hTK := store_tree_mono_le hgK.le hKl hTg
+  have hTΦK := target_frame hclean hcutK hTK hTr (hFK.trans hba)
+  have hblkK := Family.blocks_persist hv y hgK.le hTb
+  have hroot : (eraseBlock T).root = a.target.root := (eraseBlock_root'' T).trans hTr
+  refine ⟨support_top (honest_votes_in_early_view (c := updateTime r m) ham ⟨t, ht, hmemK⟩
+    ⟨T, hTΦK, hTr, emitted_target_slot r hclean hE hTH hTr⟩ ⟨eraseBlock T, tb, hblkK, hroot, htb⟩
+    fun hf => ?_), T, hTΦK, hTr⟩
+  have hTΦg := target_frame hclean hcutg hTg hTr (hFg.trans hba)
+  obtain ⟨P, p, hP, hp, hPb⟩ :=
+    next_envelope_relayed hrun hsvc hk hy hdu hud hjoin hE ham hf hTH hTr hTΦg
+  refine ⟨P, p, eraseBlock T, tb, envelope_mono r.2 hv y hgK.le hKl hP, hp, hblkK, hroot, ?_⟩
+  obtain ⟨h1, h2, h3, h4⟩ := hPb
+  exact ⟨h1, h2, h3.trans (eraseBlock_root'' T).symm, h4⟩
+
+private theorem mem_held_top {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {v : HeadVote n} :
+    v ∈ (A.headView Φ s ⊤).held ↔ ∃ t, (v, t) ∈ A.heads ∧ v.slot = s := by
+  classical
+  unfold State.headView Pool.read
+  simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨v', t⟩, ⟨hm, hs, -⟩, rfl⟩
+    exact ⟨t, hm, hs⟩
+  · rintro ⟨t, hm, hs⟩
+    exact ⟨(v, t), ⟨hm, hs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top _)⟩, rfl⟩
+
+open Classical in
+/-- **The reader's slot-`(m+1)` view at a read cut `K` after its slot-`m` update tick has an
+honest majority above `b`**: the participants honest through `d = min (t_{m+1} + 6Δ) horizon`
+outnumber the others, and each holds one ballot, resolved and above `b` in the reader's frame.
+The others are committee members compromised by `d`; every member ready at the slot's HEAD duty
+and honest through `d` participates (`committee_bound_capped`). This is the majority premise of
+`walkSteps_of_majority` at the read. -/
+theorem read_majority (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
+    {y : V} {g m K : Nat} {u : Time}
+    (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
+      (updateTime r m))
+    (hgK : g < K) (hKl : K ≤ r.2.events.length) (hKu : r.2.cutTime K ≤ u) {b : Node}
+    (hFg : RunExtends r ⟨(Reads.atCut r y g).node.fg.F.root, .pending⟩ b)
+    (hbΦ : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y K).node).tree, X.root = b.root)
+    (hheads : ∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j → a.slot = m + 1 →
+      RunExtends r b a.target) :
+    let L := Reads.atCut r y K
+    let Φ := Goldilocks.Node.frame L.node
+    let W := L.node.ac.headView Φ (m + 1) ⊤
+    ∃ Hs ⊆ W.participants, (W.participants \ Hs).card < Hs.card ∧
+      ∀ i ∈ Hs, ∃ v ∈ W.held, v.signer = i ∧ (∀ v' ∈ W.held, v'.signer = i → v' = v) ∧
+        v ∈ W.support ∧ Extends Φ b v.target := by
+  intro L Φ W
+  have hclean := hrun.1
+  have hv := hclean.1
+  have hΔ := r.1.ΔAC_pos
+  have hcutK : HonestCut r y K := ⟨hKl, fun hf => hy.2.2.1 (r.2.faultyAt_mono hKu hf)⟩
+  let d := min (updateTime r (m + 1)) r.2.horizon
+  have hud' : u ≤ d := le_min (by unfold updateTime at hud ⊢; push_cast; linarith) hy.2.1
+  have hmd : updateTime r m ≤ d := hdu.trans hud'
+  -- `b` is above the finalized root at `K`
+  obtain ⟨-, -, -, hanch⟩ := rawFrame_wellFormed r y K
+  have hFK : RunExtends r ⟨(Reads.atCut r y K).node.fg.F.root, .pending⟩ b :=
+    runExtends_of_honestCut hv hcutK (hanch b hbΦ)
+  have erased {x : Node} (hx : ∃ X ∈ Φ.tree, X.root = x.root) :
+      ∃ X ∈ (eraseFrame Φ).tree, X.root = x.root := by
+    obtain ⟨X, hX, hXr⟩ := hx
+    exact ⟨eraseBlock X, ⟨X, hX, rfl⟩, (eraseBlock_root'' X).trans hXr⟩
+  -- pool ballots of signers honest through `d` are their emissions
+  have emitted : ∀ v, v ∈ W.held → r.2.point.HonestAt (r.2.key v.signer) d →
+      v.slot = m + 1 ∧ ∃ j, EmittedAt r v j := by
+    intro v hvW hh
+    obtain ⟨t, hm, hs⟩ := mem_held_top.mp hvW
+    obtain ⟨j, -, hj⟩ := pool_ballot_emitted hv hKl hm
+      (fun hf => hh (r.2.faultyAt_mono (hKu.trans hud') hf))
+    exact ⟨hs, j, hj⟩
+  let Hs := W.participants.filter fun i => r.2.point.HonestAt (r.2.key i) d
+  refine ⟨Hs, Finset.filter_subset _ _, ?_, fun i hi => ?_⟩
+  swap
+  · obtain ⟨hiP, hih⟩ := Finset.mem_filter.mp hi
+    obtain ⟨v, hvW, rfl⟩ := Finset.mem_image.mp hiP
+    obtain ⟨hvs, j, hj⟩ := emitted v hvW hih
+    obtain ⟨hsup, T, hTΦ, hTr⟩ := next_head_resolved hrun hsvc hk hy hdu hud hjoin hgK hKl hKu
+      hFg hFK hj hvs (fun hf => hih (r.2.faultyAt_mono hmd hf)) (hheads v j hj hvs)
+    refine ⟨v, hvW, rfl, fun v' hv' hs => ?_, hsup, ?_⟩
+    · obtain ⟨hvs', j', hj'⟩ := emitted v' hv' (hs ▸ hih)
+      exact (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) v' v j' j hj' hj hs
+        (hvs'.trans hvs.symm)
+    · exact extends_raw_of_erase (extends_frame_of_run hclean hcutK (erased hbΦ)
+        (erased ⟨T, hTΦ, hTr⟩) (hheads v j hj hvs))
+  -- counting: the others are compromised seats; ready honest seats participate
+  let Kc := (r.2.sel (.c1 (m + 1))).map r.2.key.toEmbedding
+  have hth : 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + r.1.ΔAC ≤ r.2.horizon := by
+    refine le_trans ?_ (hdu.trans hy.2.1); unfold updateTime; push_cast; linarith
+  have hbound := committee_bound_capped hrun y (m + 1) hth
+  have hO : (W.participants \ Hs).card ≤
+      (Kc.filter fun v => v ∈ r.2.point.faultyAt d).card := by
+    refine (Finset.card_map r.2.key.toEmbedding).symm.le.trans (Finset.card_le_card ?_)
+    intro v hv'
+    obtain ⟨k', hk', rfl⟩ := Finset.mem_map.mp hv'
+    obtain ⟨hp, hnH⟩ := Finset.mem_sdiff.mp hk'
+    obtain ⟨w, hwW, rfl⟩ := Finset.mem_image.mp hp
+    obtain ⟨t, hm, hs⟩ := mem_held_top.mp hwW
+    have hseat := (Compat.seated_iff.mp (Compat.seated_atCut hv y K)).2 (w, t) hm
+    rw [hs] at hseat
+    refine Finset.mem_filter.mpr ⟨Finset.mem_map_of_mem _ hseat, ?_⟩
+    by_contra hf
+    exact hnH (Finset.mem_filter.mpr ⟨hp, hf⟩)
+  have hI : (Kc.filter fun v => r.2.point.Ready ((epbsSystem ep V).cDur (epbsContract ep) r) v
+      (4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + r.1.ΔAC) ∧ r.2.point.HonestAt v d).card ≤
+      Hs.card := by
+    refine (Finset.card_le_card ?_).trans (Finset.card_map r.2.key.toEmbedding (s := Hs)).le
+    intro v hv'
+    obtain ⟨hvK, hrd, hhd⟩ := Finset.mem_filter.mp hv'
+    obtain ⟨k', hk', rfl⟩ := Finset.mem_map.mp hvK
+    obtain ⟨a, j, hE, hsg, ham⟩ := ready_seat_casts r hv hk' hrd hth
+    obtain ⟨t, -, hmem⟩ := next_head_pooled hrun hsvc hk hy hdu hud hjoin hE ham
+      (hsg ▸ fun hf => hhd (r.2.faultyAt_mono hmd hf))
+    have hmemK := Family.heads_persist hv y hgK.le
+      (no_restart_after_update hv hk hy hud hKl hKu) _ hmem
+    refine Finset.mem_map_of_mem _ (Finset.mem_filter.mpr ⟨Finset.mem_image.mpr
+      ⟨a, mem_held_top.mpr ⟨t, hmemK, ham⟩, hsg⟩, hhd⟩)
+  exact lt_of_le_of_lt hO (lt_of_lt_of_le hbound hI)
+
+/-- **The output walk's score view in `[t_{m+1} + 2Δ, t_{m+2} + 2Δ)` is the slot-`(m+1)` HEAD
+view**: in slot `m+1` after its `2Δ` mark the walk reads the current slot's HEADs; in slot `m+2`
+before its `2Δ` mark it reads the proposer view of the previous slot. The walk's slot is at least
+`m + 1`. -/
+theorem scoreView_eq {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n) {t : Time}
+    {m : Nat} (ht0 : sp.ts ((m + 1 : Nat) : Int) + 2 * sp.Δ ≤ t)
+    (ht1 : t < sp.ts ((m + 2 : Nat) : Int) + 2 * sp.Δ) :
+    (if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+      else AC.views sp A Φ t true) = A.headView Φ (m + 1) ⊤ ∧ m + 1 ≤ sp.slot t := by
+  have hd := ProtocolBlocks.four_delta_pos sp
+  have hΔ : 0 < sp.Δ := by linarith
+  have hts : ∀ a : Int, sp.ts a = 4 * sp.Δ * a := fun _ => rfl
+  rw [hts] at ht0 ht1
+  push_cast at ht0 ht1
+  have ht0' : 0 ≤ t := le_trans (by positivity) ht0
+  have hlo : ((m + 1 : Nat) : Int) ≤ sp.slot t :=
+    (ProtocolBlocks.ts_le_iff_le_slot sp ht0' _).mp (by rw [hts]; push_cast; linarith)
+  have hhi : ¬ ((m + 3 : Nat) : Int) ≤ sp.slot t := fun h => by
+    have := (ProtocolBlocks.ts_le_iff_le_slot sp ht0' _).mpr h
+    rw [hts] at this; push_cast at this; linarith
+  refine ⟨?_, by omega⟩
+  by_cases h1 : sp.slot t = m + 1
+  · rw [h1, ite_eq_left (by rw [hts]; push_cast; linarith)]
+  · have h2 : sp.slot t = m + 2 := by omega
+    rw [h2, ite_eq_right (by rw [hts]; push_cast; intro h; linarith)]
+    unfold AC.views
+    simp only [h2, show m + 2 ≠ 0 by omega, show m + 2 - 1 = m + 1 by omega, dite_false,
+      dite_true, ite_true]
+
+/-- **The output walk's per-step conditions at a read after the slot-`m` update** (the `hStatus`
+and `hWin` premises of `headCover_of_walk` at the read cut `K`): `read_majority` and
+`scoreView_eq` give the majority in the walk's score view, and `walkSteps_of_majority` turns it
+into the walk conditions, given the domain of `b`'s path at or above the anchor (`hdom`) and
+`b`'s block of slot at most `m` (`hbm`). The node's clock `L.time` is in
+`[t_m + 6Δ, t_m + 10Δ)`. -/
+theorem walkSteps_at_read (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
+    {y : V} {g m K : Nat} {u : Time}
+    (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
+      (updateTime r m))
+    (hgK : g < K) (hKl : K ≤ r.2.events.length) (hKu : r.2.cutTime K ≤ u) {b : Node}
+    (hFg : RunExtends r ⟨(Reads.atCut r y g).node.fg.F.root, .pending⟩ b)
+    (hbΦ : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y K).node).tree, X.root = b.root)
+    (hheads : ∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j → a.slot = m + 1 →
+      RunExtends r b a.target)
+    (htime : updateTime r m ≤ (Reads.atCut r y K).time ∧
+      (Reads.atCut r y K).time < updateTime r m + 4 * r.1.ΔAC)
+    (hbm : ∀ X ∈ (Goldilocks.Node.frame (Reads.atCut r y K).node).tree, X.root = b.root →
+      X.slot ≤ m)
+    (hdom : let L := Reads.atCut r y K
+      let sp := Family.params L
+      let A := L.node.ac
+      let Φ := Goldilocks.Node.frame L.node
+      ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+        Extends Φ ⟨C.root, .pending⟩ b → Extends Φ (AC.anchor sp A Φ L.time) ⟨B.root, st⟩ →
+        AC.domain sp A Φ Φ.tree ⟨B.root, st⟩ ∧ AC.domain sp A Φ Φ.tree ⟨C.root, .pending⟩) :
+    let L := Reads.atCut r y K
+    let sp := Family.params L
+    let A := L.node.ac
+    let Φ := Goldilocks.Node.frame L.node
+    let t := L.time
+    (∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → Extends Φ (AC.anchor sp A Φ t) ⟨B.root, .pending⟩ →
+      chooseStatus Φ (AC.anchor sp A Φ t) (sp.slot t) B (AC.views sp A Φ t false)
+        (AC.splitCount sp A Φ (sp.slot t) false B) (AC.domain sp A Φ Φ.tree) A.holds id
+        (if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+          else AC.views sp A Φ t true) = st) ∧
+    (let W := if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+        else AC.views sp A Φ t true
+      ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → Extends Φ (AC.anchor sp A Φ t) ⟨B.root, st⟩ →
+      AC.domain sp A Φ Φ.tree ⟨C.root, .pending⟩ ∧ (B ∉ Φ.viableHeads ∨ C.slot = sp.slot t ∨
+        W.participants.card < 2 * W.score (Extends Φ ⟨C.root, .pending⟩) true) ∧
+      ∀ D ∈ Φ.tree, D ≠ C → AC.domain sp A Φ Φ.tree ⟨D.root, .pending⟩ → ChildBinds B D st →
+        (B ∉ Φ.viableHeads ∨ D.slot = sp.slot t ∨
+          W.participants.card < 2 * W.score (Extends Φ ⟨D.root, .pending⟩) true) →
+        W.score (Extends Φ ⟨D.root, .pending⟩) true <
+          W.score (Extends Φ ⟨C.root, .pending⟩) true) := by
+  intro L sp A Φ t
+  obtain ⟨Hs, hHs, hmaj, hvote⟩ :=
+    read_majority hrun hsvc hk hy hdu hud hjoin hgK hKl hKu hFg hbΦ hheads
+  obtain ⟨-, hR, -, -⟩ := rawFrame_wellFormed r y K
+  obtain ⟨hW, hs⟩ := scoreView_eq (sp := sp) A Φ (t := t) (m := m)
+    (by
+      have : sp.ts ((m + 1 : Nat) : Int) + 2 * sp.Δ = updateTime r m := by
+        change 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC = _
+        unfold updateTime; push_cast; linarith
+      rw [this]; exact htime.1)
+    (by
+      have : sp.ts ((m + 2 : Nat) : Int) + 2 * sp.Δ = updateTime r m + 4 * r.1.ΔAC := by
+        change 4 * r.1.ΔAC * ((m + 2 : Nat) : Int) + 2 * r.1.ΔAC = _
+        unfold updateTime; push_cast; linarith
+      rw [this]; exact htime.2)
+  have hslot : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → B.slot + 1 < sp.slot t := by
+    intro B _ C hC st hbind hCb
+    obtain ⟨X, hX, hXr, hle⟩ := slot_le_of_extends hR hCb hC rfl
+    have := hbm X hX hXr
+    have := hbind.2.1
+    omega
+  rw [hW]
+  exact walkSteps_of_majority hR (AC.anchor sp A Φ t) (sp.slot t) (AC.views sp A Φ t false)
+    (A.headView Φ (m + 1) ⊤) (AC.splitCount sp A Φ (sp.slot t) false)
+    (AC.domain sp A Φ Φ.tree) A.holds hslot hdom Hs hHs hmaj hvote
 
 end Consensus.EpbsGoldilocks
 
