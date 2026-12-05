@@ -1672,6 +1672,77 @@ private theorem regular_participants_seated (hv : (epbsSystem ep V).Valid r)
   exact hs ▸ hseat
 
 open Classical in
+/-- Every retained ready seat contributes to the actual regular view, even if the
+receiver already holds an equivocation by that seat. -/
+private theorem regular_margin_of_ready_casts (sleepy : SleepyRun r) {b : Time}
+    (svc : ACServiceBefore r b) {y : V} {j p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {q : Tally (Fintype.card V)} (hq : q ∈ tallyDelta e) (hk : q.kind = .regular)
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hb : evtTime r j ≤ b)
+    (hne : (r.2.sel (.c1 q.slot)).Nonempty)
+    (casts : let t := 4 * r.1.ΔAC * q.slot + r.1.ΔAC
+      ∀ k ∈ r.2.sel (.c1 q.slot), r.2.point.Ready (19 * r.1.ΔAC) (r.2.key k) t →
+        ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = q.slot) :
+    let F := Finset.univ.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) (evtTime r j)
+    (r.2.sel (.c1 q.slot) ∩ F).card < (q.heads.participants \ F).card := by
+  classical
+  have hv := sleepy.1.1
+  have hj : j < r.2.events.length := by
+    by_contra! h
+    simp [eventLog, List.getElem?_eq_none h] at he
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hh := laws.cutTime_le_horizon (j + 1) hj
+  have hΔ := r.1.ΔAC_pos
+  have hq' := tallyDelta_eq e ▸ hq
+  obtain ⟨_, htime, hreg⟩ := regular_tally_at_call hv he hℓ hq' hk
+  have hjtime : evtTime r j = 4 * r.1.ΔAC * q.slot + 6 * r.1.ΔAC := by
+    rw [← htime, (AC.regTally_iff.mp hreg).1]
+    change 4 * r.1.ΔAC * ((q.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC = _
+    push_cast
+    ring
+  let t := 4 * r.1.ΔAC * q.slot + r.1.ΔAC
+  have hth : t ≤ r.2.horizon := (show t ≤ evtTime r j by dsimp [t]; linarith).trans hh
+  have hd : min (4 * r.1.ΔAC * q.slot + 6 * r.1.ΔAC) r.2.horizon = evtTime r j := by
+    rw [← hjtime]
+    exact min_eq_left hh
+  have hbudget := (sleepy_committee_budget sleepy q.slot hth hne).1
+  let F : Finset (Fin (Fintype.card V)) := Finset.univ.filter fun k =>
+    ¬ r.2.point.HonestAt (r.2.key k) (evtTime r j)
+  let K := (r.2.sel (.c1 q.slot)).map r.2.key.toEmbedding
+  change (r.2.point.faultyAt _ ∩ K).card <
+    ((r.2.point.retain _).readyAt (19 * r.1.ΔAC) t ∩ K).card at hbudget
+  rw [hd] at hbudget
+  change (r.2.sel (.c1 q.slot) ∩ F).card < (q.heads.participants \ F).card
+  have hF : (r.2.sel (.c1 q.slot) ∩ F).map r.2.key.toEmbedding =
+      r.2.point.faultyAt (evtTime r j) ∩ K := by
+    ext v
+    simp [F, K, EnvPoint.HonestAt, and_comm]
+  rw [← hF, Finset.card_map] at hbudget
+  refine hbudget.trans_le (Finset.card_le_card (s := _)
+    (t := (q.heads.participants \ F).map r.2.key.toEmbedding) ?_ |>.trans_eq (Finset.card_map _))
+  intro v hvJ
+  obtain ⟨k, hkC, rfl⟩ := Finset.mem_map.mp (Finset.mem_inter.mp hvJ).2
+  have hr : (r.2.point.retain (evtTime r j)).Ready (19 * r.1.ΔAC) (r.2.key k) t := by
+    simpa [EnvPoint.readyAt, t] using (Finset.mem_inter.mp hvJ).1
+  have htn : t ≤ evtTime r j := by dsimp [t]; linarith
+  have hr' : r.2.point.Ready (19 * r.1.ΔAC) (r.2.key k) t :=
+    ⟨fun hf => hr.1 (r.2.point.faultyAt_mono htn hf), hr.2⟩
+  obtain ⟨a, i, hem, has, hslot⟩ := casts k hkC hr'
+  obtain ⟨Q, hQ, haQ, hw⟩ := emittedAt_iff.mp hem
+  obtain ⟨ha, hit, hi0, hi1⟩ := head_cast_sends hv hQ haQ
+  have hheld := regular_early_relay_at_call hv svc (hit.symm ▸ hw) ha
+    (le_trans (mul_nonneg (by linarith) (Int.natCast_nonneg a.slot)) hi0)
+    hy he hℓ hq' hk hslot hb (by rw [hslot] at hi1; linarith)
+  have hpart : k ∈ q.heads.participants := by
+    rcases hheld with ha | ⟨a', ha', _, _, _, _, _, hsign, _⟩
+    · exact Finset.mem_image.mpr ⟨a, ha, has⟩
+    · exact Finset.mem_image.mpr ⟨a', ha', hsign.trans has⟩
+  have hon : r.2.point.HonestAt (r.2.key k) (evtTime r j) := hr.1
+  exact Finset.mem_map.mpr ⟨k, Finset.mem_sdiff.mpr ⟨hpart, by
+    simpa [F] using hon⟩, rfl⟩
+
+open Classical in
 /-- Extract the emitting call once the regular tally's honest participation margin is known. -/
 private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} {x : Node}
