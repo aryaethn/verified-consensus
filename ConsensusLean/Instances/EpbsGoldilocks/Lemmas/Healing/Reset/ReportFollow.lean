@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsT
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindowNode
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Rise
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -511,6 +512,34 @@ theorem reportFollow_of_close_inputs {g b : Time} {s₀ N M : Nat} {top : Prop}
     (fun i B hB hw hBN => closeLock_of_proposalHeight hh hnet hb hW hg hNb hB (by omega) hBN
       (hph i B hB hw hBN) (hcasts i B hB hw hBN) (hlocks i B hB hw hBN))
   exact reportFollow_of_parts hsame carry hh hnet hcatch hb hW hg hNb
+
+/-- **`report_follow` for one run and window from the HEAD targets, the close readers' stored
+locks and the fast-lock carry**: `reportFollow_of_close_inputs`, with the proposal heights from
+D2's `own_proposal_height_index_of_healthy`. -/
+theorem reportFollow_of_heads_locks {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hcatch : CatchRun r g (2 * r.1.ΔAC)) (hb : b ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    (hcasts : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      HeadsTargetProposal r B)
+    (hlocks : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      CloseStoredLocks r B)
+    (carry : WindowFastCarry r g b s₀ N M top J) :
+    ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+    ∀ y, r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+    ∃ j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      R ∈ HonestBlocks r ∧ slotStart r B.slot ≤ evtTime r j ∧
+      evtTime r j ≤ slotStart r (B.slot + 1) + 2 * r.1.ΔAC ∧ Anc (HonestBlocks r) B R ∧
+      ∀ w k, r.2.point.HonestAt w (evtTime r k) → ∀ e ∈ eventLog r w k, ∀ ℓ, e.cut = .ac ℓ →
+      ℓ.call = .proposal → ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+        e.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+      slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
+      ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
+        Anc (HonestBlocks r) R D :=
+  reportFollow_of_close_inputs hh hnet hcatch hb hW hg hNb
+    (fun i _ hB _ _ => proposalAcceptHeight_iff.mpr ⟨i, own_proposal_height_index_of_healthy hh hB⟩)
+    hcasts hlocks carry
 
 end Consensus.EpbsGoldilocks
 

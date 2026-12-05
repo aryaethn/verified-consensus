@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 
 /-! # Sleepy inclusion with the proposer honest through its hold
 
@@ -15,35 +16,17 @@ This is `SleepyLayer1.ProposalCoverage`: a proposer ready at its slot start and 
 delay later has its proposal in every confirmed read six delays on. A later regular update
 of the reader adopts it into the record or finalized root (`slot_update_adopts`); that cover
 persists to the read, since every later confirmation is compatible with the honest event above
-the proposal (`recordOrF_mono_of_compat`); and at the read the proposal lies between the
-finalized root and the output head (`SleepyReadInputs.headCover`), so it is below the
-confirmed read. -/
+the proposal (`recordOrF_mono_of_compat`). At the read the finalized block is comparable with
+the proposal (anchored frames), so the proposal lies in the frame between the finalized root
+and the record (`recordCover_frame`); the reader's head walk takes its branch
+(`SleepyReadInputs.walkSteps`), so it is below the output head (`headCover_of_walk`) and hence
+below the confirmed read. -/
 
 public section
 
 namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
-
-/-- A node in the read cut's frame below the record is below it in the frame. -/
-private theorem frame_extends_record (hclean : CleanRun r) {y : V} {j : Nat} (hj : HonestCut r y j)
-    {b : Node}
-    (hFb : Extends (Goldilocks.Node.frame (Reads.atCut r y j).node)
-      ⟨(Goldilocks.Node.frame (Reads.atCut r y j).node).F.root, .pending⟩ b)
-    (hb : RunExtends r b (Reads.atCut r y j).node.ac.latestConfirmed) :
-    Extends (Goldilocks.Node.frame (Reads.atCut r y j).node) b
-      (Reads.atCut r y j).node.ac.latestConfirmed := by
-  have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
-  have hF : (Goldilocks.Node.frame (Reads.atCut r y j).node).F ∈
-      (Goldilocks.Node.frame (Reads.atCut r y j).node).tree :=
-    ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hR).1, .refl⟩
-  obtain ⟨Bb, hBb, hBbr⟩ := root_of_extends ⟨_, hF, rfl⟩ hFb
-  obtain ⟨C, hC, hCr⟩ := record_held_atCut hclean.1 y j
-  have hCs : eraseBlock C ∈ (storeFrame r y j).tree := by
-    rw [storeFrame_tree]; exact ⟨C, hC, rfl⟩
-  have h1 := (extends_store_of_run hclean hj ⟨eraseBlock C, hCs, hCr⟩ hb).1
-  exact extends_of_erase subset_rfl
-    (extends_frame_of_store hclean hj ⟨eraseBlock Bb, ⟨Bb, hBb, rfl⟩, hBbr⟩ h1).1
 
 /-- A node of the read cut's frame between its finalized root and both its record and its
 output head is below the confirmed read (`read_extends_of_cover` without the cover wrapper). -/
@@ -92,22 +75,48 @@ theorem heldProposalCoverage (h : SleepyRowInputs ep V) (hr : SleepyReadInputs e
     adoptCover_iff.mp (slot_update_adopts h hr r hrun hsvc hfr hB hready hhold hu hy)
   have hj := honestCut_endCut hv hy.1 hy.2.2.1
   have hF := F_le_confirmedRead hv hy.1 hy.2.2.1
-  rcases hcov with ⟨hrec, ⟨z, hz, hbz⟩, hhead⟩ | hfin
-  · have hcmp : ∀ k', k ≤ k' → k' < ((epbsSystem ep V).trace r).endCut u → ∀ p x,
+  rcases hcov with ⟨hrec, ⟨z, hz, hbz⟩, hwalk⟩ | hfin
+  · have hze : EventWithin r (((epbsSystem ep V).trace r).endCut u) z := by
+      obtain ⟨y', i', p', hi', hy', hz'⟩ := hz
+      exact ⟨y', i', p', lt_of_lt_of_le hi' hk, hy', hz'⟩
+    have hsafe := h.EventSafety r hrun hsvc hfr
+    have hcmp : ∀ k', k ≤ k' → k' < ((epbsSystem ep V).trace r).endCut u → ∀ p x,
         ConfirmedEvent r y k' p x → NodesComparable r ⟨B.root, .pending⟩ x := by
       intro k' _ hk'j p x hx
       have hxe : EventWithin r (((epbsSystem ep V).trace r).endCut u) x :=
         ⟨y, k', p, hk'j, (honestCut_of_le hv hk'j hj).2, hx⟩
-      obtain ⟨y', i', p', hi', hy', hz'⟩ := hz
-      have hze : EventWithin r (((epbsSystem ep V).trace r).endCut u) z :=
-        ⟨y', i', p', lt_of_lt_of_le hi' hk, hy', hz'⟩
-      rcases h.EventSafety r hrun hsvc hfr _ z x hj.1 hze hxe with hzx | hxz
+      rcases hsafe _ z x hj.1 hze hxe with hzx | hxz
       · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hbz hzx))
       · exact nodesComparable_of_common hv hnc hbz hxz
     rcases recordOrF_mono_of_compat hv hnc hk hj (Or.inl hrec) hcmp with hrecj | hfinj
-    · rcases headCover_iff.mp hhead with hbF | ⟨hFb, hbH⟩
+    · have hHeld := record_held_atCut hv y (((epbsSystem ep V).trace r).endCut u)
+      -- the finalized block is comparable with the proposal: both are below an honest event,
+      -- or the finalized block is genesis
+      have hFj : NodesComparable r ⟨B.root, .pending⟩
+          ⟨(Reads.atCut r y (((epbsSystem ep V).trace r).endCut u)).node.fg.F.root, .pending⟩ := by
+        rcases (hfr y _ hj).1 with hgen | ⟨x, hx, hFx⟩
+        · obtain ⟨B0, hB0, hB0r⟩ :=
+            root_of_extends_left hHeld (extends_store_of_run_valid hv hnc hj hrecj hHeld)
+          have hg := genesis_le_store hv hj hB0
+          rw [hB0r] at hg
+          exact nodesComparable_iff.mpr (Or.inr (hgen ▸ hg))
+        · rcases hsafe _ z x hj.1 hze hx with hzx | hxz
+          · exact nodesComparable_of_common hv hnc (runExtends_trans hbz hzx) hFx
+          · exact nodesComparable_of_common hv hnc hbz (runExtends_trans hFx hxz)
+      rcases recordCover_frame hv hnc hj (Or.inr hrecj) hFj hHeld with hbF | ⟨hFb, hbrec⟩
       · exact runExtends_trans hbF hF
-      · exact read_extends_of_frame hv hj hFb (frame_extends_record hrun.1 hj hFb hrecj) hbH
+      · have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y
+          (((epbsSystem ep V).trace r).endCut u))).1
+        have hFm : (Goldilocks.Node.frame (Reads.atCut r y
+            (((epbsSystem ep V).trace r).endCut u)).node).F ∈
+            (Goldilocks.Node.frame (Reads.atCut r y
+              (((epbsSystem ep V).trace r).endCut u)).node).tree :=
+          ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hR).1, .refl⟩
+        obtain ⟨hst, hwin⟩ := walkSteps_iff.mp hwalk
+        rcases headCover_of_walk r hrun hsvc hfr hsafe hj le_rfl hj.1 rfl hze hbz
+            (Or.inr (root_of_extends ⟨_, hFm, rfl⟩ hFb)) hst hwin with hbF | ⟨-, hbH⟩
+        · exact runExtends_trans hbF hF
+        · exact read_extends_of_frame hv hj hFb hbrec hbH
     · exact runExtends_trans hfinj hF
   · exact runExtends_trans (runExtends_trans hfin (finalized_pending_runExtends hv hnc hk hj)) hF
 
