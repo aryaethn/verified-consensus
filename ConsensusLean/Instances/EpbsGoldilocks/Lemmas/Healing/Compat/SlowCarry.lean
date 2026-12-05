@@ -857,17 +857,20 @@ with the slow source, by the regular read saved for the lock's label. -/
 theorem firstSuccessor_olderLock_comparable {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
-    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    (hD : DrainedAt ep r g aR u z)
     {n m i j : Nat} {l old : Lock} {v : V} {q : Tally (Fintype.card V)} {x : Node}
-    (hl : SourceLock r σ l n) (hf : l.fast = false) (hw : WrittenBy r old m v i q x)
+    (hl : SourceLock r σ l n) (hf : l.fast = false)
+    (hWindow : g ≤ 4 * r.1.ΔAC * (l.slot + 1 - ep.k : Nat))
+    (hw : WrittenBy r old m v i q x)
     {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b j) (hbs : l.slot < b.slot)
     (hjz : r.2.cutTime (j + 1) ≤ z)
     (hOld : old.slot ≤ l.slot) (hLive : b.slot ≤ old.expiry)
     (hExpiry : old.expiry ≤ old.slot + ep.k) : NodesComparable r l.target old.target := by
   obtain ⟨hlo, -⟩ := firstSuccessor_olderLock_in_window hOld (hbs.trans_le hLive) hExpiry
-  obtain ⟨_, hg⟩ := slowSource_window_after_gst hD hσ hl hlo
-  obtain ⟨w, k, -, p, y, hr, hy⟩ := slowSource_window_reads hv hl hf hlo hOld
   have hΔ := r.1.ΔAC_pos
+  have hg := hWindow.trans (mul_le_mul_of_nonneg_left
+    (show ((l.slot + 1 - ep.k : Nat) : Int) ≤ old.slot by omega) (by positivity))
+  obtain ⟨w, k, -, p, y, hr, hy⟩ := slowSource_window_reads hv hl hf hlo hOld
   have hGap : (old.slot : Int) + 1 ≤ b.slot := by omega
   have htime := mul_le_mul_of_nonneg_left hGap (show 0 ≤ 4 * r.1.ΔAC by positivity)
   have hz : 4 * r.1.ΔAC * old.slot + 3 * r.1.ΔAC ≤ z :=
@@ -954,8 +957,9 @@ the expiry bound at that cut suffices. -/
 theorem firstSuccessor_olderCastLocks_comparable {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
-    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    (hD : DrainedAt ep r g aR u z)
     {n j : Nat} {l old : Lock} (hl : SourceLock r σ l n) (hf : l.fast = false)
+    (hWindow : g ≤ 4 * r.1.ΔAC * (l.slot + 1 - ep.k : Nat))
     {b : HeadVote (Fintype.card V)} {q : Tally (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hqb : q.emittedHead = some b)
     (hHon : r.2.point.HonestAt (r.2.key b.signer) q.time)
@@ -977,7 +981,7 @@ theorem firstSuccessor_olderCastLocks_comparable {V : Type} [Fintype V] [Decidab
   obtain ⟨l₀, hl₀, hs, -, hexp, -⟩ := hp
   have hExpiry := lockExpiry_atCut r (r.2.key b.signer) j l₀ hl₀
   change l₀.expiry ≤ l₀.slot + ep.k at hExpiry
-  exact firstSuccessor_olderLock_comparable hv hnc hD hσ hl hf hw hb hbs hjz hOld hLive
+  exact firstSuccessor_olderLock_comparable hv hnc hD hl hf hWindow hw hb hbs hjz hOld hLive
     (hexp ▸ hs ▸ hExpiry)
 
 open Classical in
@@ -1366,7 +1370,7 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     (hD : DrainedAt ep r g aR u z) {w : V} {i j s : Nat} {R Q : Tally (Fintype.card V)}
     {b : HeadVote (Fintype.card V)} {x : Node}
     {n : Nat} {l : Lock} (hl : SourceLock r σ l n) (hf : l.fast = false) (hls : l.slot = s)
-    (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    (hWindow : g ≤ 4 * r.1.ΔAC * (l.slot + 1 - ep.k : Nat))
     (hR : RegularRead r w i R s x) (hiz : r.2.cutTime (i + 1) ≤ z)
     (hg : g ≤ 4 * r.1.ΔAC * s) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
     (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
@@ -1424,7 +1428,7 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     ⟨eraseBlock P, hPB, rfl⟩ (A := A) (by
       intro old ho hexp _
       by_cases hs : old.slot ≤ s
-      · have hComp := firstSuccessor_olderCastLocks_comparable hv hnc hD hσ hl hf hQ hQb hHon
+      · have hComp := firstSuccessor_olderCastLocks_comparable hv hnc hD hl hf hWindow hQ hQb hHon
           (by omega) hjz (hls ▸ hs) (hSlot ▸ hexp) (by
             rcases hOrigins old ho with h | ⟨q', hq', hqs', -, ⟨y, hy, -⟩, -, -⟩
             · exact Or.inl h

@@ -38,6 +38,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledSuffix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkCongr
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkStable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WildcardLead
@@ -157,6 +158,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Optim
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OwnEmission
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PostReset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalFinalized
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalServiceWindow
@@ -285,7 +287,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ItemLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgAdmit
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgPublish
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NoEarlyCopyRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OffersBacked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
@@ -307,6 +313,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SelectionTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
