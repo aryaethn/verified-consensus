@@ -255,8 +255,6 @@ structure Implementation (V : Type) [Fintype V] [DecidableEq V] (Prog : Type) wh
   progress : (M : Policy (Slot V)) → Progress (system M) Prog
   interface : (M : Policy (Slot V)) → Interface (system M)
   execution : (M : Policy (Slot V)) → ExecutionData (system M)
-  /-- Historical PackagingExperiment only; current headlines use CapabilityContract.service. -/
-  service : Service ℕ+
 /-- No ignored branch arguments: static and dynamic are distinct claims. -/
 inductive Claim (V : Type) [Fintype V] [DecidableEq V] (Prog : Type) where
   | static (system : System V) (progress : Progress system Prog)

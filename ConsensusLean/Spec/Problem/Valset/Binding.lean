@@ -207,7 +207,7 @@ structure ExecutionBinding (S : System V) (M : Policy (Slot V)) (I : Interface S
     L = before ++ root :: after → j < ((decoder r).entries root).length →
     I.entryFinalizedTime r L ((before.flatMap (decoder r).entries).length + j) =
       blockTime r ((finalizedPrefix r root).getLastD I.genesisRoot)
-  epochsMonotone : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
+  epochsMonotone : ∀ r g v i, S.Valid r ∧ ¬ S.Excuse r → i ≤ (S.trace r).cuts →
     (I.finalLog r g v i).Pairwise (fun a b => a.epoch ≤ b.epoch)
   eventsExact : ∀ r v i e, e ∈ I.events r v i ↔ eligibleTest r v i e
   eventWellFormed : ∀ r v i e, S.Valid r ∧ ¬ S.Excuse r → eligibleTest r v i e →
