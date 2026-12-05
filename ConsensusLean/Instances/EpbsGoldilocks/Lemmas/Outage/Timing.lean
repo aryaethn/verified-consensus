@@ -74,9 +74,8 @@ theorem outage_selected_at_vote (s : Nat) :
   simp only [Model.sysExternal]
   have hrole : (Model.protoOf (epbsFamily ep) r.1).participationRole (4 * r.1.ΔAC * s + r.1.ΔAC) =
       some (.c1 s) := by
-    change (if (4 * Δ * s + Δ) % (4 * Δ) = Δ then
-      some (Role.c1 ((4 * Δ * s + Δ) / (4 * Δ)).toNat) else none) = _
-    simp only [he, ite_true, hd, Int.toNat_natCast]
+    change some (Role.c1 ((4 * Δ * s + Δ) / (4 * Δ)).toNat) = _
+    simp only [hd, Int.toNat_natCast]
     rfl
   rw [hrole]
 
