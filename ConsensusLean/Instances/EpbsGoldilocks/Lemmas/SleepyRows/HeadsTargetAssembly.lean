@@ -6,6 +6,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSuppl
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlineSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ExtraOld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerResolved
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # HEAD targets of a warm proposal in a frame window
@@ -30,12 +31,12 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSyst
 
 /-- **Honest HEADs of a warm proposal's slot target it** inside a frame window. Supplied here:
 membership, the cast witness, inclusion, the extra old blocks late, root injectivity, viable
-ancestors and the older-split condition. Named inputs, per honest deadline cast: the cast floors
-below the proposal (`hfloor`), payload readiness for the cast witness (`hReady`), and `hrest`:
-caster-to-proposer viability on old blocks (5a), the
-proposal's parent viable at the caster (5b), the score views, the proposer tip's resolution,
-the proposal viable at the caster, and the cast's lock, prefix, split and PTC inputs (item 10;
-its older split is readiness, from `NextBallotsAbove`). -/
+ancestors, the older-split condition and the proposer tip's resolution. Named inputs, per honest
+deadline cast: the cast floors below the proposal (`hfloor`), payload readiness for the cast
+witness (`hReady`), and `hrest`: caster-to-proposer viability on old blocks (5a), the proposal's
+parent viable at the caster (5b), the score views, the proposal viable at the caster, and the
+cast's lock, prefix, split and PTC inputs (item 10; its older split is readiness, from
+`NextBallotsAbove`). -/
 theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g z)
     (hwindow : FrameWindow r lo hi M top J) {i : Nat} {Q : Beacon (Fintype.card V)}
@@ -65,10 +66,6 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
         (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
         (∀ R ∈ q.frame.tree, Q.parent = some R.root → R ∈ q.frame.viableHeads) ∧
         ScoreViewAgree p.heads q.heads ∧
-        ((AC.walk sp (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-          (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
-          (∀ R ∈ p.frame.tree, ChildBinds R Q .empty → R ∈ p.frame.viableHeads ∨
-            ∃ C ∈ p.frame.viableTree p.frame.tree, ChildBinds R C .empty)) ∧
         Q ∈ q.frame.viableHeads ∧
         let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
@@ -121,13 +118,14 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
     (hfloor y j q h hq hh' hs ht hy)
   refine ⟨hMem, castWitness_of_ready hv hQ hq hh' hs ht hy hMem (hReady y j q h hq hh' hs ht hy),
     fun k p hk hp hpk => ?_⟩
-  obtain ⟨h5a, h5b, hView, hRes, hBV, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+  obtain ⟨h5a, h5b, hView, hBV, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
   exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem,
     extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy,
     fun _ => deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy, h5a, h5b,
     viableAncestor_mem hh hQ hk hgQ hp hpk hq hh' ht hy,
     fun C hC _ _ _ hpv => Or.inl (deadline_older_of_frameWindow hh.1 hwindow hmargin hQ hk hp hpk
-      hq hh' ht hy hlo hhi C hC hpv), hView, hRes, hBV, hImp⟩
+      hq hh' ht hy hlo hhi C hC hpv), hView,
+    deadline_proposer_resolved_or_empty hh hQ hk hp hpk (y := y) (j := j), hBV, hImp⟩
 
 end Consensus.EpbsGoldilocks
 
