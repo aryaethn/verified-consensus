@@ -2,8 +2,11 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -122,7 +125,10 @@ theorem walkInput_of_head_cast_lock_origins (hv : (epbsSystem ep V).Valid r)
     ∃ A, WalkInput sp q false A ∧ ∀ l ∈ A.locks,
       (∃ b k, k < j ∧ EmittedAt r b k ∧ b.slot = a.slot ∧ RunExtends r l.target b.target) ∨
       (l.slot < a.slot ∧ ∃ i p x, WrittenBy r l (j + 1) v i p x ∧
-        (p.kind = .regular → l.slot + 2 ≤ a.slot)) := by
+        (p.kind = .regular → l.slot + 2 ≤ a.slot) ∧ (p.kind = .optimistic → l.fast = true) ∧
+        ((∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+          l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+          i = j)) := by
   intro sp
   obtain ⟨A, hOwn, -, -, -, -, -, -, hA, hPool, -, -, -, -, -, -, -, -, -, hOrigin, -⟩ :=
     walkInput_of_head_cast_locks_own hv hq ha hy
@@ -173,12 +179,13 @@ theorem walkInput_of_head_cast_lock_origins (hv : (epbsSystem ep V).Valid r)
       fun hf => hy (r.2.point.faultyAt_mono (Family.evtTime_le_evtTime hv hij hj) hf),
       hp, hs, hpool, hc, hpath⟩, fun hr => hs ▸ (bound hij hp hc).2 hr⟩
   refine ⟨A, hA, fun l hl => ?_⟩
-  rcases hOrigin l hl with ⟨l₀, hl₀, hs₀, -, -, hpath⟩ | ⟨p, hp, hps, -, ⟨x, hc, hpath⟩, -, hpool⟩
-  · obtain ⟨i, hij, p, hp, hps, hpool, -, x, hc, hx⟩ := writer_atCut v j l₀ hl₀
+  rcases hOrigin l hl with ⟨l₀, hl₀, hs₀, hf₀, hexp, hpath⟩ | ⟨p, hp, hps, hfast, ⟨x, hc, hpath⟩, -, hpool⟩
+  · obtain ⟨i, hij, p, hp, hps, hpool, hfast, x, hc, hx⟩ := writer_atCut v j l₀ hl₀
     have hps' := hps.trans hs₀
     have hpath' := toRun (hpath.trans (hx.mono (store_grows_atCut_succ v)))
     rcases (bound hij.le hp hc).1.lt_or_eq with hlt | hEq
-    · exact Or.inr ⟨hps' ▸ hlt, i, p, x, older hij.le hp hps' hpool hc hpath'⟩
+    · obtain ⟨hw, hg⟩ := older hij.le hp hps' hpool hc hpath'
+      exact Or.inr ⟨hps' ▸ hlt, i, p, x, hw, hg, hf₀ ▸ hfast, Or.inl ⟨l₀, hl₀, hs₀, hf₀, hexp, hpath⟩⟩
     · obtain ⟨b, k, hk, hb, hbs, hbx⟩ := castSlot_confirmation_earlier_support hv hq ha hy
         hij.le hp hEq hc hF (fun _ h => h) (fun heq => (hij.ne heq).elim)
         (fun b hb => (readPooled_iff.mp hpool) b (Finset.mem_union_right _ hb))
@@ -187,11 +194,126 @@ theorem walkInput_of_head_cast_lock_origins (hv : (epbsSystem ep V).Valid r)
     · have hpool' : ReadPooled r v j p := readPooled_iff.mpr fun b hb => by
         obtain ⟨hbs, u, hu⟩ := hpool b hb
         exact ⟨hbs, u, hPool hu⟩
-      exact Or.inr ⟨hps ▸ hlt, j, p, x, older le_rfl hp hps hpool' hc (toRun hpath)⟩
+      obtain ⟨hw, hg⟩ := older le_rfl hp hps hpool' hc (toRun hpath)
+      exact Or.inr ⟨hps ▸ hlt, j, p, x, hw, hg, hfast, Or.inr rfl⟩
     · obtain ⟨b, k, hk, hb, hbs, hbx⟩ := castSlot_confirmation_earlier_support hv hq ha hy
         le_rfl hp hEq hc hF hPool (fun _ => hOwn)
         (fun b hb => hpool b (Finset.mem_union_right _ hb))
       exact Or.inl ⟨b, k, hk, hb, hbs, runExtends_trans (toRun hpath) hbx⟩
+
+private theorem older_writer_before_slot (hv : (epbsSystem ep V).Valid r)
+    {v : V} {i s : Nat} (hi : i < r.2.events.length) {p : Tally (Fintype.card V)}
+    (hp : p ∈ Reads.talliesAt r v i) {x : Node}
+    (hc : Compat.Confirms (Family.params (Reads.atCut r v i)) p x)
+    (hs : p.slot < s) (hdeadline : r.2.cutTime (i + 1) ≤ slotStart r s + r.1.ΔAC) :
+    r.2.cutTime (i + 1) < slotStart r s := by
+  rw [← (tally_frame_retained r.2 hv v i hi p hp).1] at hdeadline
+  rw [← (tally_frame_retained r.2 hv v i hi p hp).1]
+  unfold slotStart at hdeadline ⊢
+  have hΔ := r.1.ΔAC_pos
+  rcases Compat.confirms_iff.mp hc with ⟨hr, -⟩ | ⟨ho, -⟩
+  · obtain ⟨-, -, -, -, A, hA, -⟩ := Family.regular_event hv v hp hr
+    have ht := (AC.regTally_iff.mp hA).1
+    change p.time = 4 * r.1.ΔAC * (p.slot + 1 : Nat) + 2 * r.1.ΔAC at ht
+    have hgap : ((p.slot + 1 : Nat) : Int) + 1 ≤ s := by
+      by_contra hn
+      have hm := mul_le_mul_of_nonneg_left (show (s : Int) ≤ ↑(p.slot + 1) by omega)
+        (show 0 ≤ 4 * r.1.ΔAC by positivity)
+      linarith
+    have hm := mul_le_mul_of_nonneg_left hgap (show 0 ≤ 4 * r.1.ΔAC by positivity)
+    linarith
+  · have ht := (AC.optTally_iff.mp (Family.optimistic_event hv v hp ho)).2.1
+    change p.time < 4 * r.1.ΔAC * p.slot + 2 * r.1.ΔAC at ht
+    have hgap : (p.slot : Int) + 1 ≤ s := by exact_mod_cast hs
+    have hm := mul_le_mul_of_nonneg_left hgap (show 0 ≤ 4 * r.1.ΔAC by positivity)
+    linarith
+
+private theorem older_lock_at_early_cut (hv : (epbsSystem ep V).Valid r) {v : V} {s : Nat} :
+    ∀ {n}, n ≤ r.2.events.length → r.2.cutTime n ≤ slotStart r s + r.1.ΔAC →
+    ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.slot < s →
+      ∃ k ≤ n, r.2.cutTime k < slotStart r s ∧
+        ∃ L ∈ (Reads.atCut r v k).node.ac.locks, L.slot = l.slot ∧ L.fast = l.fast ∧
+          LocalExtends (Reads.atCut r v n) l.target L.target := by
+  intro n
+  induction n with
+  | zero =>
+    intro _ _ l hl _
+    change l ∈ ([] : List Lock) at hl
+    cases hl
+  | succ i ih =>
+    intro hn ht l hl hs
+    by_cases h : r.2.cutTime (i + 1) < slotStart r s
+    · exact ⟨i + 1, le_rfl, h, l, hl, rfl, rfl, .refl _⟩
+    obtain ⟨qs, hqs, hS⟩ := Compat.wMoved_iff.mp (wMoved_atCut_succ (r := r) v (j := i))
+    rcases hS l hl with ⟨l₀, hl₀, hf, he, hp⟩ | ⟨p, hp, he, -, ⟨x, hc, -⟩, -⟩
+    · have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+        i (i + 1) (by omega) hn
+      obtain ⟨k, hk, hkt, L, hL, hLs, hLf, hpath⟩ := ih (by omega)
+        (hmono.trans ht) l₀ hl₀ (he ▸ hs)
+      exact ⟨k, by omega, hkt, L, hL, hLs.trans he, hLf.trans hf,
+        hp.trans (hpath.mono (store_grows_atCut_succ v))⟩
+    · exact (h (older_writer_before_slot hv (by omega) ((mem_talliesAt_of_append hqs).mpr hp)
+        hc (he ▸ hs) ht)).elim
+
+/-- An older pre-cast lock comes from an actual stored lock before slot opening. Its target
+may have moved down since then; the lock at the immediate pre-event cut retains its expiry. -/
+theorem older_cast_lock_at_early_cut (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {l : Lock} (hs : l.slot < a.slot)
+    (hOrigin :
+      (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+        l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+      ∃ p ∈ Reads.talliesAt r v j, p.slot = l.slot ∧
+        ∃ x, Compat.Confirms (Family.params (Reads.atCut r v j)) p x) :
+    ∃ k ≤ j, r.2.cutTime k < slotStart r a.slot ∧
+      ∃ L ∈ (Reads.atCut r v k).node.ac.locks, L.slot = l.slot ∧ L.fast = l.fast ∧
+        LocalExtends (Reads.atCut r v (j + 1)) l.target L.target ∧
+        ∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.expiry = l.expiry := by
+  obtain ⟨e, he, -⟩ := cast_event r hv hq ha
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨-, -, hlo, hhi⟩ := head_cast_sends hv hq ha
+  change slotStart r a.slot ≤ r.2.cutTime (j + 1) at hlo
+  change r.2.cutTime (j + 1) ≤ slotStart r a.slot + r.1.ΔAC at hhi
+  rcases hOrigin with ⟨l₀, hl₀, he₀, hf₀, hx, hp⟩ | ⟨p, hp, he', x, hx⟩
+  · have hm := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      j (j + 1) (Nat.le_succ j) (Nat.succ_le_of_lt hj)
+    obtain ⟨k, hk, hkt, L, hL, hLs, hLf, hpath⟩ := older_lock_at_early_cut hv hj.le
+      (hm.trans hhi) l₀ hl₀ (he₀ ▸ hs)
+    exact ⟨k, hk, hkt, L, hL, hLs.trans he₀, hLf.trans hf₀,
+      hp.trans (hpath.mono (store_grows_atCut_succ v)), l₀, hl₀, he₀, hx⟩
+  · exact (hlo.not_gt (older_writer_before_slot hv hj hp hx (he' ▸ hs) hhi)).elim
+
+/-- A comparable lock stored before the proposal's slot is below its pending node: the reverse
+direction would put the proposal at or before a beacon already held before its slot. -/
+theorem runExtends_of_early_lock_comparable (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {k : Nat} (hk : k ≤ r.2.events.length)
+    (hy : r.2.point.HonestAt v (r.2.cutTime k)) {Q : Beacon (Fintype.card V)}
+    (hQ : Q ∈ HonestBlocks r) (ht : r.2.cutTime k < slotStart r Q.slot)
+    {l : Lock} (hl : l ∈ (Reads.atCut r v k).node.ac.locks) (hs : l.slot < Q.slot)
+    (hc : NodesComparable r ⟨Q.root, .pending⟩ l.target) :
+    RunExtends r l.target ⟨Q.root, .pending⟩ := by
+  rcases nodesComparable_iff.mp hc with h | h
+  · exfalso
+    have hT : ∀ i < k, ∀ e, r.2.events[i]? = some e → e.node = v → e.phase ≠ 0 →
+        e.time < 4 * r.1.ΔAC * (Q.slot - 1 + 1 : Nat) := by
+      intro i hi e he _ _
+      have hm := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+        (i + 1) k (Nat.succ_le_of_lt hi) hk
+      change r.2.cutTime (i + 1) ≤ r.2.cutTime k at hm
+      simp only [Model.Run.cutTime, he] at hm
+      rw [Nat.sub_add_cancel (by omega : 1 ≤ Q.slot)]
+      exact hm.trans_lt ht
+    obtain ⟨B, hB, hBr⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v k)).2.2.1 l hl
+    have hBs := (AC.lockSlot_iff.mp (Family.lockSlot_atCut r hv v hk _ hT)).1 B hB
+    have hBH := store_subset_honestBlocks hv hk hy hB
+    have hcoh := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+    obtain ⟨F, -, h⟩ := runExtends_iff.mp h
+    obtain ⟨C, hC, hr, hQC⟩ := slot_le_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩)
+      hcoh h hQ rfl
+    have he := hcoh hC hBH (hr.trans hBr.symm)
+    rw [he] at hQC
+    omega
+  · exact h
 
 open Classical in
 /-- **Cast lock bound from the earlier ballots and older transfers.** The ballot induction
@@ -218,7 +340,7 @@ theorem walkInput_locks_below_of_older_transfer (hv : (epbsSystem ep V).Valid r)
   obtain ⟨-, -, hs, -, -⟩ := walkInput_of_head_cast r hv hq ha
   obtain ⟨A, hA, hOrigin⟩ := walkInput_of_head_cast_lock_origins hv hq ha hy hF
   refine ⟨A, hA, fun l hl hLive hRoot => hFrame l.target hRoot ?_⟩
-  rcases hOrigin l hl with ⟨b, k, hk, hb, hbs, hPath⟩ | ⟨hOld, i, p, x, hWrite, hGap⟩
+  rcases hOrigin l hl with ⟨b, k, hk, hb, hbs, hPath⟩ | ⟨hOld, i, p, x, hWrite, hGap, -, -⟩
   · rwa [hIH b k hk hb hbs] at hPath
   · exact hOlder l (hs ▸ hLive) hOld i p x hWrite hGap
 
