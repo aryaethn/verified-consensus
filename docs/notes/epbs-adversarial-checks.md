@@ -3660,3 +3660,60 @@ before max(a,e₀)+Δ ≤ t+Δ. A receipt after the crossing is an `onMessage (.
 the clipped ⟨B,PENDING⟩ anchor) and re-pushes the unclipped lock. That lock is then held at a cut
 < ts+2Δ ≤ d ≤ z, which is a ResetSources member over the record. So G4 (`WrittenLockHeld`) holds
 in either case (argued).
+
+### §41c: §41 under (3′) sole-FULL — the split is gone, and no other split was found (argued)
+
+Spec: land/epbs-heal-sole-full-wip 3d489fb1ec, `olderStatus` with
+`fullEligible := viable F ∧ (¬viable E ∨ participants < 2f)`; `viable` is the walk's `inDomain`.
+This is §39a's "candidate complete fix".
+
+**The §41 run.** At every honest caster, ⟨B,EMPTY⟩ is in the domain: Q binds EMPTY at B, and Q is a
+current-slot block, so it and its ancestors are in the restricted set S.
+- X = {p, h_a, h_b} sees f = e = 5 of 10, so FULL needs 10 < 10 and fails. They take EMPTY, then Q
+  (current slot, eligible), and cast ⟨Q,PENDING⟩.
+- Y casts ⟨Q,PENDING⟩ as before. All 7 honest ballots target Q, so the regular at d has
+  10 ≤ 2·7 and installs the fast lock ⟨⟨Q,PENDING⟩, u, fast⟩. That lock is a ResetSources member
+  over the record, and the §41 `PreBaseTipCovered` failure is gone.
+- §21c / §27 (all honest to ⟨B,FULL⟩) and §29 / §39 go away the same way (§39a).
+
+**Why no other older-split disagreement survives (argued).** Compare p (proposer walk, S = tree, ⊤
+view at ts(u)) with an honest caster c at the deadline ts(u)+Δ. Early casts are always
+⟨Q,PENDING⟩: an early cast needs a current-slot head, and Q is the only current-slot block.
+1. **Same counts.** c's frozen view (cut freeze(u)) is inside p's view: whatever c admits before
+   ts(u)−Δ reaches p strictly before ts(u). Every ballot p declares, and every envelope p used to
+   resolve one, reaches c strictly before ts(u)+Δ (`NetService.message`, p admitted it by
+   ts(u)). So at the deadline the merged view (frozen ∪ (declared ∩ held)) is p's declared view:
+   the same f, e and participants. §41 needed the early walk of Y, whose head was Q anyway.
+2. **Viability transfers from c to p for blocks p holds.** c's store is p's store plus Q and late
+   extras, so hmax_c ≥ hmax_p and hj_c ≥ hj_p. Checking `IsViable`'s three cases, a W in p's tree
+   that is viable at c is viable at p. The only case that is not immediate is hmax_c = hmax_p =
+   hj+1 with J_c ⪯ W, ¬J_p ⪯ W. That needs two distinct justified entries at height hmax−1. They
+   would be conflicting, and conflicting entries need q+q−n = 4 > f signers who double-target,
+   which honest `heightPair` forbids. A block in c's S off Q's line was admitted before freeze(u),
+   so p holds it. Hence: E viable at c ⇒ E viable at p, unless E's witness lies on Q's own line.
+   The same holds for F.
+3. **Case analysis.**
+   - p takes FULL with E not viable. Then E is not viable at c (by 2; Q's line goes through
+     ⟨B,FULL⟩). F is viable at c through Q's line, so c takes the sole FULL as well.
+   - p sees both viable and takes FULL (2f > P, e ≤ f). If c sees both viable, the same counts
+     give FULL. If E is not viable at c, it takes the sole FULL.
+   - p takes EMPTY. Then Q is on the EMPTY side, so E is viable at c through Q's line. If F is not
+     viable at c, c takes EMPTY. If both are viable, the same counts give EMPTY.
+   - p stays PENDING (neither viable at p). Then F is not viable at c (by 2), E is viable at c only
+     through Q, and c takes EMPTY, Q's line. Also 2f > P forces an honest FULL voter (honest seats
+     are a strict majority and wildcards are faulty), whose sample reaches p before ts(u−1)+3Δ by
+     ServiceR. So a missing sample alone cannot leave F out of p's domain while c has it.
+4. **Fresh split at Q's parent (unchanged by (3′)).** e = f = 0 (origin votes). If Q binds FULL,
+   c has fullBound, counts YES more liberally than p, and holds the sample because it accepted Q.
+   If Q binds EMPTY, removing L late-YES-only seats preserves 2yes ≤ participants, so c does not
+   flip to FULL.
+
+**What is left (not refuted, not proved).** The agreement still uses the other conjuncts of
+`DeadlineCastInputsAt`, which (3′) does not change:
+- Q is a viable head at c;
+- c's unexpired lock lines extend ⟨Q,PENDING⟩ (CastLockLines);
+- extra old blocks stay out of c's walk set (§11).
+
+Its `parentViable p.frame C → parentViable q.frame C ∨ …` conjunct is now obsolete. FrameWindow
+was needed mainly to pin hmax for the parent waiver, so a DrainedAt-only `HeadsTargetProposal` for
+the opening now looks attainable. I found no run that splits honest slot-u casts under (3′).
