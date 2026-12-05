@@ -1,5 +1,12 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViableHead
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
@@ -117,6 +124,126 @@ theorem readyPayload_persist (hv : (epbsSystem ep V).Valid r) {b : Beacon (Finty
     ReadyPayload b (Reads.atCut r y m).node.ac.holds (Reads.atCut r y m).node.ac.sampled id := by
   obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
   exact ⟨P, ⟨u, envelope_mono r.2 hv y hjm hm hu⟩, hb, ⟨w, samples_mono r.2 y hjm hw⟩⟩
+
+/-- **⟨b, FULL⟩ is in the domain of every sub-store of an honest read store** with `b`'s payload
+ready: the store-level domain premise of `lockWin_step` for a FULL candidate. At a cut `k` of
+`v`, with every honest attestation released before `k` above the reset height naming a
+block on `b`'s line, `b` held at `k` at state height above the reset height, and no block held at
+`k` more than one slot above `b`. Then for a reachable store `st` of blocks held at `k`, holding
+`b` above its finalized block, and any AC state `A'` growing an AC state holding `b`'s payload,
+`⟨b, FULL⟩` is in `A'`'s domain over `st`'s erased frame: `b` is a viable head of `st`
+(`ProtocolBlocks.mem_viableHeads_of_line_top`), and its payload is ready in `A'`. -/
+theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g a u z) {b : Beacon (Fintype.card V)} {v : V} {k : Nat}
+    (hk : k ≤ r.2.events.length) (hTL : HonestTargetsOnLineBefore r (resetHeight r g) b k)
+    (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
+    (hh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h)
+    (hslot : ∀ Y ∈ (Reads.atCut r v k).node.fg.tree, Y.slot ≤ b.slot + 1)
+    (L : Family.Local ep (Model.pubOf r.1))
+    (hR : ReadyPayload b L.node.ac.holds L.node.ac.sampled id)
+    (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
+    (hst : st.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hT : st.tree ⊆ (Reads.atCut r v k).node.fg.tree)
+    (hx : ∃ X ∈ st.tree, X.root = b.root ∧ st.Anc st.F X)
+    (A' : State (Fintype.card V)) (hA' : AC.GrowsPayload L.node.ac A') :
+    AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree
+      ⟨b.root, .full⟩ := by
+  classical
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  set K := (Reads.atCut r v k).node.fg with hK
+  have hrK := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v k)).1
+  have hrootK : ∀ {X Y : Beacon (Fintype.card V)}, X ∈ K.tree → Y ∈ K.tree → X.root = Y.root →
+      X = Y := by
+    intro X Y hX hY he
+    have hX' : K.blocks X.root = some X := hX
+    have hY' : K.blocks Y.root = some Y := hY
+    rw [he, hY'] at hX'
+    exact (Option.some.inj hX').symm
+  obtain ⟨X, hX, hXr, hFX⟩ := hx
+  obtain rfl : X = b := hrootK (hT hX) hbk hXr
+  -- ancestry in `K` down to a block of `st` is ancestry in `st`
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hst
+  have restrict : ∀ {E Y : Beacon (Fintype.card V)}, Goldilocks.Anc K.tree E Y → Y ∈ st.tree →
+      st.Anc E Y := by
+    intro E Y h
+    induction h with
+    | refl => exact fun _ => .refl
+    | @tail Q Y' _ hQY ih =>
+      intro hY
+      rcases (hacc.2.2.2 Y' hY).cases_tail with hg | ⟨Z, -, hZ⟩
+      · exact absurd hQY.2.2 (by rw [hg]; simp [Goldilocks.Params.genesisBlock])
+      · obtain rfl : Z = Q := hrootK (hT hZ.1) hQY.1
+          (Option.some.inj (hZ.2.2.symm.trans hQY.2.2))
+        exact (ih hZ.1).tail hZ
+  -- fewer than `q` validators are faulty at the horizon
+  let Hs : Set (Fin (Fintype.card V)) := {x | r.2.point.HonestAt (r.2.key x) r.2.horizon}
+  have hq : Hsᶜ.ncard < (Family.params L).toParams.fg.q := by
+    have he : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext x
+      simp [Hs, EnvPoint.HonestAt]
+    have hc : Hsᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+      rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+        Set.ncard_coe_finset]
+      · rfl
+      · rw [r.2.key.surjective.range_eq]
+        exact Set.subset_univ _
+    have hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V :=
+      hD.2.2.1.2.1.1
+    have hf' : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+      exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+        linarith only [hf])
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+    omega
+  -- `b` is a viable head of `st`
+  have hσ : st.σ X.root = K.σ X.root :=
+    ProtocolBlocks.σ_eq_of_mem hst hrK (U := K.tree) (fun _ hA _ hB he => hrootK hA hB he) hT
+      (fun _ h => h) hX hbk
+  have hVH : X ∈ st.toFrame.viableHeads := by
+    refine ProtocolBlocks.mem_viableHeads_of_line_top hst hq (resetHeight r g) (B := X)
+      (fun Y hY a ha haH hH E hE hEr => ?_) hX hFX (by rw [hσ]; exact hh)
+      (fun Y hY => hslot Y (hT hY))
+    obtain ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn (hT hY) ha haH
+    rcases honestTargetsOnLineBefore_iff.mp hTL j hj _ t o hs ho haH a hom hH v k hk E (hT hE) hEr X
+        hbk rfl with h | h
+    · exact Or.inl (restrict h hX)
+    · exact Or.inr (restrict h hE)
+  -- in the erased frame: `eraseBlock b` is a viable head, so in the viable tree
+  have frame_anc : ∀ {Y : Beacon (Fintype.card V)}, st.Anc st.F Y →
+      st.toFrame.Anc st.toFrame.F Y := by
+    intro Y h
+    induction h with
+    | refl => exact .refl
+    | @tail Y C hFY hYC ih =>
+      exact ih.tail ⟨⟨hYC.1, hFY⟩, ⟨hYC.2.1, hFY.tail hYC⟩, hYC.2.2⟩
+  have hFanc := frame_anc hFX
+  have hXt : eraseBlock X ∈ (eraseFrame st.toFrame).tree := ⟨X, ⟨hX, hFX⟩, rfl⟩
+  have hXv : eraseBlock X ∈ (eraseFrame st.toFrame).viableHeads := ⟨X, hVH, rfl⟩
+  obtain ⟨P, ⟨w₁, hw₁⟩, hPb, ⟨w₂, hw₂⟩⟩ := hR
+  refine ⟨eraseBlock X, ⟨hXt, anc_erase hFanc, eraseBlock X, hXt, hXv, .refl⟩, hXr, ?_⟩
+  exact Or.inr ⟨fun _ => ⟨P, ⟨w₁, (AC.growsPayload_iff.mp hA').1 _ hw₁⟩, hPb,
+    ⟨w₂, (AC.growsPayload_iff.mp hA').2 _ hw₂⟩⟩, Or.inl hXv⟩
+
+/-- **A stored block is of a slot at most the slot of every event from the cut's last one on**
+(`blockSlots_atCut`): its AC block entry is of its slot, at most its stamp's, and the stamp is at
+most that event's time. -/
+theorem store_slot_le (hv : (epbsSystem ep V).Valid r) (y : V) {k m : Nat}
+    (hm : m < r.2.events.length) (hkm : k ≤ m + 1) {B : Beacon (Fintype.card V)}
+    (hB : B ∈ (Reads.atCut r y k).node.fg.tree) :
+    B.slot ≤ (Family.params (Reads.atCut r y k)).slot (evtTime r m) := by
+  obtain ⟨u, hu⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).1 B hB
+  have hs := blockSlots_iff.mp (blockSlots_atCut r y k) _ hu
+  have hu' := blocks_stamp_le hv y k _ hu m hkm hm
+  change B.slot ≤ _ at hs
+  refine hs.trans ?_
+  by_cases h0 : 0 ≤ u
+  · exact ProtocolBlocks.slot_mono _ h0 hu'
+  · have h' : (Family.params (Reads.atCut r y k)).slot u = 0 := by
+      change Nat.findGreatest
+        (fun x => (Family.params (Reads.atCut r y k)).toParams.slotTime x ≤ u) u.toNat = 0
+      rw [Int.toNat_eq_zero.mpr (le_of_lt (not_le.mp h0))]; rfl
+    rw [h']
+    exact Nat.zero_le _
 
 end Consensus.EpbsGoldilocks
 
