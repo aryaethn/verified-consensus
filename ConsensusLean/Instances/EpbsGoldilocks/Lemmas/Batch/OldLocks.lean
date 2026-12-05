@@ -245,6 +245,37 @@ theorem oldStep_step {Ψ : Frame sp.n} (hΨ : Φ = eraseFrame Ψ) (A : State sp.
     · exact .of_eq rfl (qs := []) rfl (fun _ h => by cases h)
   | restart => exact absurd rfl hc
 
+omit hanch in
+/-- **The voter walk's anchor is on a supported candidate's line.** At a walk whose views hold a
+half-committee batch supporting `b`, and whose state's locks of the read slot and later are on
+`b`'s line, the recorded anchor (the anchor after the unlock) is on `b`'s line. -/
+theorem walk_anchor_comparable (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (A : State sp.n) {b : Node} (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ b) (H : Finset (Fin sp.n))
+    (hH : sp.committeeSize ≤ 2 * H.card)
+    (hVotes : ∀ k ∈ H, ∃ v ∈ (views sp A Φ t false).support, v ∈ (views sp A Φ t false).held ∧
+      v.signer = k ∧ Extends Φ b v.target)
+    (hRecent : ∀ l ∈ A.locks, sp.slot t - 1 ≤ l.slot →
+      (∃ B ∈ Φ.tree, B.root = l.target.root) → Extends Φ b l.target ∨ Extends Φ l.target b) :
+    ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      Extends Φ b a ∨ Extends Φ a b := by
+  intro a d hd
+  obtain ⟨d', hd'⟩ : ∃ d', (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain =
+      some (anchor sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t, d') :=
+    ⟨_, rfl⟩
+  obtain rfl : a = _ := congrArg Prod.fst (Option.some.inj (hd.symm.trans hd'))
+  refine anchor_comparable hFb fun l hl => ?_
+  obtain ⟨l₀, h₀, -, -, -, -, -, -, hx₀⟩ := mem_live hl
+  refine comparable_of_extends hRoot ?_ hx₀
+  obtain ⟨l₁, h₁, hs₁, -, -, hkeep, hmove⟩ := unlock_locks h₀
+  by_cases hb : sp.slot t - 1 ≤ l₁.slot
+  · rw [hkeep hb]
+    obtain ⟨l₂, h₂, -, hr₂, hs₂, -, -, -, hx₂⟩ := mem_live h₁
+    exact comparable_of_extends hRoot (hRecent l₂ h₂ (hs₂ ▸ hb) hr₂) hx₂
+  · rcases hmove (Nat.lt_of_not_le hb) with h | ⟨x, hxe, -, -, hc⟩
+    · rw [h]; exact Or.inr hFb
+    · rw [hxe]
+      exact unlockOk_comparable hRoot hFb H hH hVotes (Or.inr hc)
+
 end Consensus.EpbsGoldilocks.AC
 
 end
