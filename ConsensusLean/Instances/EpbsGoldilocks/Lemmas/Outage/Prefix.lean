@@ -1,11 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
@@ -438,6 +440,28 @@ theorem outage_held_row_pending_compatible (clean : CleanRun r) {p : Node} {v : 
   obtain ⟨j, hj, t, o, hs, ho, hm⟩ := outage_held_row_released clean.1 hi hZ ha hon
   have hjh : r.2.point.HonestAt (r.2.key a.val) (evtTime r j) :=
     fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) i hj hi) hf)
+  obtain ⟨E, _, hE, x, hx, hEx⟩ := outage_attest_entry_source clean locks hj hjh hs ho hm
+  rw [← hE]
+  rcases hx with hpx | hxp
+  · exact run_extends_total clean hpx hEx
+  · exact Or.inr (hEx.trans hxp)
+
+open Goldilocks Model in
+/-- Even a row first held during this event was signed before the event: it
+cannot be collected from the later attest duty. The outer induction's lock
+compatibility through the pre-event cut is enough for the call store. -/
+theorem outage_replayed_row_pending_compatible (clean : CleanRun r) {p : Node} {v : V}
+    {i q : Nat} (hi : i + 1 ≤ r.2.events.length) (locks : OutageLiveFastCompatible r p i)
+    {Z : Beacon (Fintype.card V)} (hZ : Z ∈ (fgBeforeCall r v i q).tree)
+    {a : FG.Att (Fintype.card V)} (ha : a ∈ Z.fgPayload)
+    (hon : r.2.point.HonestAt (r.2.key a.val) (r.2.cutTime (i + 1))) :
+    CompatibleNodes r p ⟨a.T, .pending⟩ := by
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+  have hn : 0 < (pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  have hheld := (fgBeforeCall_tree_bounds v i q).2 hZ
+  obtain ⟨j, hj, t, o, hs, ho, hm⟩ := held_att_released_before_of_cut clean.1 hn hi hheld ha hon
+  have hjh : r.2.point.HonestAt (r.2.key a.val) (evtTime r j) :=
+    fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) (i + 1) (by omega) hi) hf)
   obtain ⟨E, _, hE, x, hx, hEx⟩ := outage_attest_entry_source clean locks hj hjh hs ho hm
   rw [← hE]
   rcases hx with hpx | hxp

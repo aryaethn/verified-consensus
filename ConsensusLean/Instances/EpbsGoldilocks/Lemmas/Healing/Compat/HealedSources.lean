@@ -1,0 +1,281 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
+
+/-! # The healed readers' sources: R's bounded reset family and the finalized floors
+
+The source family of the healed read point (`HealthyReadPoint.healed`,
+Milestones/Statements/Healing.lean:103-114): R's bounded reset family `ResetSources` (high source
+locks of slot at least `slot(g) + 2`, at the reset height, held by `z`), whose refined targets are
+pairwise comparable (R's status carry). Every honest reader's finalized floor `⟨F, PENDING⟩` at a
+cut by `z` is below a source (`floor_refinedSource`): a justification above the reset height
+carries an honest attestation sourced by a high joint lock above `F`; at most the reset height,
+`F` is below every high block (G1.2), in particular the reset seed's. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+open FGProjection.RunCuts (HeldBlocks)
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **R's bounded reset family**: high source locks of slot at least `slot(g) + 2` at the reset
+height, held at a cut by `z` (the family of `statusCarried_of_drained_resetHigh`). -/
+def ResetSources (r : (epbsSystem ep V).Run) (g z : Time) (L : Lock) (n : Nat) : Prop :=
+  HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
+    n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z
+
+theorem resetSources_iff {g z : Time} {L : Lock} {n : Nat} : ResetSources r g z L n ↔
+    HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
+      n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z := Iff.rfl
+
+/-- A high joint lock of the reset family held by `z` is a reset source. -/
+theorem HighLock.resetSource {g z : Time} {L : Lock} {n : Nat}
+    (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) L n)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) : ResetSources r g z L n :=
+  ⟨(hl.mono (by omega)).highSource, hn, hnz⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **A reader's finalized floor is below a reset source.** At a cut `j` by `z` of a node honest
+then, in a run drained by `z`, `⟨F, PENDING⟩` refines the target of a source of
+`ResetSources g z`: above the reset height, the justification's honest attestation is sourced by a
+high joint lock whose block is above `J ⪰ F` (`attSourcedByLock_of_drained`); at most the reset
+height, `F` is below every high block (`F_anc_of_hj_lt_h_of_safe`), in particular the reset seed
+lock's (`highSeed_of_drained_held`). -/
+theorem floor_refinedSource (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {v : V} {j : Nat} (hj : j ≤ r.2.events.length)
+    (hvj : r.2.point.HonestAt v (r.2.cutTime j)) (hjz : r.2.cutTime j ≤ z) :
+    RefinedSourceOf r (ResetSources r g z)
+      ⟨(Reads.atCut r v j).node.fg.F.root, .pending⟩ := by
+  classical
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsubH := honestBlocks_subset_held (r := r)
+  set S := (Reads.atCut r v j).node.fg with hS
+  have hR : S.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload :=
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)).1
+  have hheld : ∀ (w : V) (k : Nat), (Reads.atCut r w k).node.fg.tree ⊆ HeldBlocks r :=
+    fun w k _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, k, h⟩
+  have hSH := store_subset_honestBlocks hv hj hvj
+  have hFm : S.F ∈ S.tree := (Goldilocks.Store.cache_invariants _ _ _ _ hR).1
+  have hFH : S.F ∈ HonestBlocks r := hSH hFm
+  have hn0 : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  -- the floor below an honest block `P` of a reset source's target root refines that target
+  have finish : ∀ {l : Lock} {n : Nat}, ResetSources r g z l n → ∀ {P : Beacon (Fintype.card V)},
+      P ∈ HonestBlocks r → P.root = l.target.root → Goldilocks.Anc (HonestBlocks r) S.F P →
+      RefinedSourceOf r (ResetSources r g z) ⟨S.F.root, .pending⟩ := by
+    intro l n hl P hP hPr hFP
+    refine refinedSourceOf_iff.mpr ⟨l, n, hl, ?_⟩
+    have hxe : l.target = ⟨P.root, l.target.status⟩ := by
+      cases hlt : l.target; rw [hlt] at hPr; simp only [Node.mk.injEq, and_true]; exact hPr.symm
+    rw [hxe]
+    exact runExtends_pending_of_anc (honestChildBinds hv hnc) hFH hFP l.target.status
+  -- fewer than `2q − n`, so fewer than `q`, validators are faulty at the horizon
+  let Hs : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) r.2.horizon}
+  have hf' : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+    have hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V :=
+      hD.2.2.1.2.1.1
+    exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+      linarith only [hf])
+  have hc : Hsᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+    have he : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext k
+      simp [Hs, EnvPoint.HonestAt]
+    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+      Set.ncard_coe_finset]
+    · rfl
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  have hV : Hsᶜ.ncard < 2 * (Family.params (Reads.atCut r v j)).toParams.fg.q -
+      (Family.params (Reads.atCut r v j)).toParams.n := by
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon <
+      2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V
+    omega
+  have hq : Hsᶜ.ncard < (Family.params (Reads.atCut r v j)).toParams.fg.q := by
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+    omega
+  have hF3 := committeeHonestHalf_of_healthy_gst hv hD.2.2.1
+    (g_le_floor g (4 * r.1.ΔAC) (by positivity))
+  by_cases hhighJ : resetHeight r g + 1 ≤ S.hj
+  · -- the justification is honestly attested above `H`, by a high joint lock above it
+    obtain ⟨Y, hY, a, ha, haH, hah, haT⟩ := ProtocolBlocks.J_honest_att hR hq hhighJ
+    obtain ⟨j', hj', t, o, hso, ho, hom⟩ := held_att_released hv hn0 hY ha haH
+    obtain ⟨l, hl, T, hT, hTr, L, hL, hLr, hTL⟩ :=
+      attSourcedByLock_iff.mp (attSourcedByLock_of_drained hv hnc hD) j' _ t o hso ho haH a hom hah
+    have hJm : S.J ∈ S.tree := (Goldilocks.Store.cache_invariants _ _ _ _ hR).2.1
+    have hTJ : T = S.J := hcoh.1 hT (hheld v j hJm) (hTr.trans haT)
+    rw [hTJ] at hTL
+    have hFJ : Goldilocks.Anc (HeldBlocks r) S.F S.J :=
+      Goldilocks.Anc.mono (hheld v j) (Goldilocks.Store.cache_invariants _ _ _ _ hR).2.2.1
+    obtain ⟨⟨P, hP, hPr⟩, -⟩ := refinedCountedBefore_of_run_horizon hv hF3 l (j' + 1)
+      (highLock_iff.mp hl).1
+    obtain rfl : P = L := hcoh.1 (hsubH hP) hL (hPr.trans hLr.symm)
+    have hj1 : j' + 1 ≤ r.2.events.length := by omega
+    have hj1z : r.2.cutTime (j' + 1) ≤ z := (cutTime_le hv (by omega) hj).trans hjz
+    obtain ⟨y, i, t', hi, ht0, hk, hyt, hPy⟩ := hP
+    have hFP : Goldilocks.Anc (HonestBlocks r) S.F P :=
+      Goldilocks.Anc.mono (fun Z hZ => ⟨y, i, t', hi, ht0, hk, hyt, hZ⟩)
+        (store_anc_of_held_anc hcoh (hFJ.trans hTL) hPy)
+    exact finish (hl.resetSource hj1 hj1z) ⟨y, i, t', hi, ht0, hk, hyt, hPy⟩ hPr hFP
+  · -- a low justification: `F` is below every high block, in particular the seed lock's
+    obtain ⟨l, n, hl, hn, hnz, -, -⟩ := highSeed_of_drained_held hv hnc hD hF3
+    obtain ⟨x, i', hi', hx, X, hX, hXr, hXh⟩ := highAt_iff.mp (highLock_iff.mp hl).2
+    have hR₂ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r x i')).1
+    have hFX := Goldilocks.Anc.mono (store_subset_honestBlocks hv hi' hx)
+      (ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hR hR₂ hcoh (hheld v j) (hheld x i') hV
+        (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv
+          (S := HeldBlocks r) (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheld v j hY, h⟩)
+          (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld x i' hY, h⟩) hav) hX (by omega))
+    exact finish (hl.resetSource hn hnz) (store_subset_honestBlocks hv hi' hx hX) hXr hFX
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Reset sources are comparable at the refined level** (`nodesComparable_of_sources` with R's
+derived inputs): an earlier source is carried to a later source's counted ballot
+(`ballotAbove_of_boundedHighSource`, `boundedHighSource_counted`), with its status when FULL or
+EMPTY (`statusCarried_of_drained_resetHigh`); sources of one slot by `boundedSource_sameSlot`. -/
+theorem resetSources_nodesComparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {L L' : Lock} {n n' : Nat} (hL : ResetSources r g z L n) (hL' : ResetSources r g z L' n') :
+    NodesComparable r L.target L'.target := by
+  have hΔ := r.1.ΔAC_pos
+  have hgσ : g ≤ 4 * r.1.ΔAC * ((g / (4 * r.1.ΔAC)).toNat + 2 : Nat) :=
+    (g_lt_slot_start g _ (by positivity)).le.trans
+      (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.le_succ _) (by positivity))
+  have hF₂ := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hgσ
+  have hSt := statusCarried_iff.mp (statusCarried_of_drained_resetHigh hv hnc hD hAdm)
+  have hBA := ballotAbove_of_boundedHighSource hv hnc hD
+  have hCB := honestChildBinds hv hnc
+  have lower : ∀ {L L' : Lock} {n n' : Nat}, ResetSources r g z L n → ResetSources r g z L' n' →
+      L.slot < L'.slot → NodesComparable r L.target L'.target := by
+    intro L L' n n' hL hL' hlt
+    obtain ⟨-, c, j, hjn, hc, hcs, hL'c, -⟩ :=
+      boundedHighSource_counted hv hnc hD hF₂ hL'.1 hL'.2.1 hL'.2.2
+    have hjz : r.2.cutTime (j + 1) ≤ z :=
+      (cutTime_le hv (by omega) hL'.2.1).trans hL'.2.2
+    have hab := hBA L n hL hL.2.2 c j hc hjz (hcs ▸ hlt)
+    have hLc : RunExtends r L.target c.target := by
+      by_cases hp : L.target.status = .pending
+      · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab
+        have h := runExtends_pending_of_anc hCB hR hRT c.target.status
+        rwa [hRr, hTr, ← hp] at h
+      · exact hSt L n L' n' hL hL' hlt hp c j hc hjz hcs hL'c hab
+    exact nodesComparable_of_common hv hnc hLc hL'c
+  rcases lt_trichotomy L.slot L'.slot with hlt | heq | hgt
+  · exact lower hL hL' hlt
+  · exact boundedSource_sameSlot hv hnc hD.2.2.2.1.1 hF₂ hgσ (highSourceLock_iff.mp hL.1).1
+      (highSourceLock_iff.mp hL'.1).1 hL.2.1 hL'.2.1 hL.2.2 hL'.2.2 heq
+  · exact nodesComparable_iff.mpr (nodesComparable_iff.mp (lower hL' hL hgt)).symm
+
+/-- **Nodes below reset sources are compatible** (`resetSources_nodesComparable`; the `compare`
+input of `confirmedReads_compatible_of_sources` for `Q := RefinedSourceOf r (ResetSources g z)`). -/
+theorem resetSources_compatible (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {a b : Node} (ha : RefinedSourceOf r (ResetSources r g z) a)
+    (hb : RefinedSourceOf r (ResetSources r g z) b) : CompatibleNodes r a b := by
+  obtain ⟨L, n, hL, haL⟩ := refinedSourceOf_iff.mp ha
+  obtain ⟨L', n', hL', hbL'⟩ := refinedSourceOf_iff.mp hb
+  rcases nodesComparable_iff.mp (resetSources_nodesComparable hv hnc hD hAdm hL hL') with h | h
+  · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc (runExtends_trans haL h) hbL')
+  · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc haL (runExtends_trans hbL' h))
+
+/-- **Named input: an exposed non-floor tip is below a reset source.** At every ready cut in
+`(d, z]` whose confirmed tip is not the finalized floor, the tip refines the target of a source of
+`ResetSources g z`. This is the directional coverage of an above-anchor effective record (the floor
+case is `floor_refinedSource`); the honest-confirmation core is to supply it. -/
+def TipCovered (r : (epbsSystem ep V).Run) (g z d : Time) : Prop :=
+  ∀ v j, ReadyCut r v j → d < r.2.cutTime j → r.2.cutTime j ≤ z →
+    confirmedReadAtCut r v j ≠ ⟨(Reads.atCut r v j).node.fg.F.root, .pending⟩ →
+    ∃ l n, ResetSources r g z l n ∧ RunExtends r (confirmedReadAtCut r v j) l.target
+
+theorem tipCovered_iff {g z d : Time} : TipCovered r g z d ↔
+    ∀ v j, ReadyCut r v j → d < r.2.cutTime j → r.2.cutTime j ≤ z →
+      confirmedReadAtCut r v j ≠ ⟨(Reads.atCut r v j).node.fg.F.root, .pending⟩ →
+      ∃ l n, ResetSources r g z l n ∧ RunExtends r (confirmedReadAtCut r v j) l.target :=
+  Iff.rfl
+
+/-- **Every confirmed tip of a ready cut in `(d, z]` is below a reset source**, given the named
+coverage of non-floor tips (`TipCovered`); a floor tip by `floor_refinedSource`. -/
+theorem tip_refinedSource (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) (hT : TipCovered r g z d) {v : V} {j : Nat}
+    (hvj : ReadyCut r v j) (hd : d < r.2.cutTime j) (hjz : r.2.cutTime j ≤ z) :
+    RefinedSourceOf r (ResetSources r g z) (confirmedReadAtCut r v j) := by
+  by_cases hf : confirmedReadAtCut r v j = ⟨(Reads.atCut r v j).node.fg.F.root, .pending⟩
+  · rw [hf]; exact floor_refinedSource hv hnc hD hvj.1 hvj.2.1 hjz
+  · obtain ⟨l, n, hl, h⟩ := hT v j hvj hd hjz hf
+    exact refinedSourceOf_iff.mpr ⟨l, n, hl, h⟩
+
+/-- **The healed readers agree** (the first conjunct of `HealthyReadPoint.healed`), from
+`TipCovered`: both confirmed tips are below reset sources (`tip_refinedSource`), which are
+compatible (`resetSources_compatible`). -/
+theorem confirmedReads_compatible_of_tipCovered (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hT : TipCovered r g z d) {y w : V} {j k : Nat} (hyj : ReadyCut r y j)
+    (hwk : ReadyCut r w k) (hj : d < r.2.cutTime j) (hk : d < r.2.cutTime k)
+    (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
+    CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) :=
+  resetSources_compatible hv hnc hD hAdm (tip_refinedSource hv hnc hD hT hyj hj hjz)
+    (tip_refinedSource hv hnc hD hT hwk hk hkz)
+
+/-- **Named input: reset sources are comparable with the actual confirmation events after `d`.**
+Every confirmation output `x` (`ConfirmedEvent`: a successful optimistic selection, or any regular
+selection, vetoed or not) of a node honest at its event in `(d, z]` is refined-comparable with
+every reset source's target. A comparability statement only; it does not place `x` below a
+source. -/
+def SourceEventComparable (r : (epbsSystem ep V).Run) (g z d : Time) : Prop :=
+  ∀ v e p x, d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+    ConfirmedEvent r v e p x → ∀ l n, ResetSources r g z l n → NodesComparable r l.target x
+
+theorem sourceEventComparable_iff {g z d : Time} : SourceEventComparable r g z d ↔
+    ∀ v e p x, d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+      ConfirmedEvent r v e p x → ∀ l n, ResetSources r g z l n →
+        NodesComparable r l.target x := Iff.rfl
+
+/-- **The intervening-writes callback of `confirmed_forward_of_comparable_writes`.** For ready
+cuts `j ≤ k` of one reader with `d < cutTime j` and `cutTime k ≤ z`, every confirmation event of
+the reader at `j ≤ e < k` (vetoed regular selections included) is comparable with the earlier tip:
+the tip is below a reset source (`tip_refinedSource`, from `TipCovered`), which is comparable with
+the event's output (`SourceEventComparable`; the event is in `(d, z]` by monotone cut times, and
+the reader is honest at it, being honest at the later cut). -/
+theorem confirmedEvents_comparable_of_sources (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) (hT : TipCovered r g z d) (hSE : SourceEventComparable r g z d)
+    {v : V} {j k : Nat} (hjk : j ≤ k) (hvj : ReadyCut r v j) (hvk : ReadyCut r v k)
+    (hd : d < r.2.cutTime j) (hkz : r.2.cutTime k ≤ z) :
+    ∀ e, j ≤ e → e < k → ∀ p x, ConfirmedEvent r v e p x →
+      NodesComparable r (confirmedReadAtCut r v j) x := by
+  intro e hje hek p x hx
+  have hjz : r.2.cutTime j ≤ z := (cutTime_le hv hjk hvk.1).trans hkz
+  obtain ⟨l, n, hl, htl⟩ := refinedSourceOf_iff.mp (tip_refinedSource hv hnc hD hT hvj hd hjz)
+  have hek' : r.2.cutTime (e + 1) ≤ r.2.cutTime k := cutTime_le hv (by omega) hvk.1
+  have hde : d < evtTime r e := lt_of_lt_of_le hd
+    (cutTime_le hv (by omega) (Nat.succ_le_of_lt (hek.trans_le hvk.1)))
+  have hon : r.2.point.HonestAt v (evtTime r e) :=
+    fun hf => hvk.2.1 (r.2.point.faultyAt_mono hek' hf)
+  rcases nodesComparable_iff.mp (hSE v e p x hde (hek'.trans hkz) hon hx l n hl) with h | h
+  · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans htl h))
+  · exact nodesComparable_of_common hv hnc htl h
+
+end Consensus.EpbsGoldilocks
+
+end

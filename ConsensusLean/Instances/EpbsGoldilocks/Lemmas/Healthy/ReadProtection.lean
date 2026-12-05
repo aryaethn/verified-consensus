@@ -23,6 +23,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFrameAnchor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
@@ -37,9 +38,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCount
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
@@ -1789,6 +1792,53 @@ theorem final_gap_two_predecessor {g a z : Time} {u j : Nat}
     exact proposalRead_fg_eq_atCut r y j s
   · exact honest_seat_casts healthy.1.1 drained.2.2.2.2.2 healthy.2.2.2.1.2 s
       (Nat.succ_pos _) (by simpa only [slotStart, s, Nat.add_sub_cancel] using hg) hdeadline
+
+open Goldilocks Family FGProjection.RunCuts in
+/-- A high carrier with a directional predecessor cast needs only the lines of the
+high FG sources before the proposal. The same lines compare its finalized floor
+and give viability above that floor, without a cast of the new proposal. -/
+theorem final_seed_viable_or_below_floor_of_lines {g a z : Time} {u j p s : Nat}
+    (healthy : HealthyRun r g) (drained : DrainedAt ep r g a u z)
+    {C D : Beacon (Fintype.card V)} (held : C ∈ HonestBlocks r)
+    (high : HighAt r (resetHeight r g) C.root) (proposed : HonestProposal r j D)
+    (hs : D.slot = s + 1) (hg : g ≤ slotStart r s) (hz : slotStart r D.slot ≤ z)
+    {b : HeadVote (Fintype.card V)} {i : Nat} (cast : EmittedAt r b i) (hsb : b.slot = s)
+    (direction : RunExtends r ⟨C.root, .pending⟩ b.target)
+    (lines : ∀ l n, n ≤ j →
+      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
+      RootsComparable r l.target.root C.root)
+    {e : LogEntry (params (Reads.atCut r (r.2.key D.proposer) j))}
+    (he : (eventLog r (r.2.key D.proposer) j)[p]? = some e) :
+    let y := r.2.key D.proposer
+    let Φ := Node.frame (proposalRead ep r j y (slotStart r D.slot)).node
+    Anc (HonestBlocks r) C (fgBeforeCall r y j p).F ∨ C ∈ Φ.viableTree Φ.tree := by
+  intro y Φ
+  have : Nonempty V := ⟨y⟩
+  obtain ⟨hv, hnc⟩ := healthy.1
+  have half := committeeHonestHalf_of_healthy_gst hv healthy.2.2
+    (g_le_floor g (4 * r.1.ΔAC) (Int.mul_pos (by decide) r.1.ΔAC_pos))
+  have sources := attSourcedByLock_high hv hnc (resetCut_le_horizon drained)
+    (highSourceFloor_of hv hnc drained half)
+  have coh := heldBlocks_coherent hv hnc
+  obtain ⟨x, k, hk, hx, X, hX, hXr, hXh⟩ := highAt_iff.mp high
+  have hXC : X = C := coh.1 (mem_heldBlocks.mpr ⟨x, k, hX⟩) (honestBlocks_subset_held held) hXr
+  subst X
+  have hj := (List.getElem?_eq_some_iff.mp proposed.1.1).1
+  have htime := proposed_evtTime proposed.1
+  have hy : r.2.point.HonestAt y (r.2.cutTime j) := fun hf =>
+    proposed.2 (r.2.point.faultyAt_mono ((cutTime_le hv (Nat.le_succ j) hj).trans
+      (htime.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le)) hf)
+  have hfg : (proposalRead ep r j y (slotStart r D.slot)).node.fg =
+      (Reads.atCut r y j).node.fg := by
+    rw [hs]
+    exact proposalRead_fg_eq_atCut r y j s
+  have floor := voterFinalized_comparable hv hnc drained sources hk hx hX hXh hj.le hy lines
+  rcases opening_seed_viable_of_predecessor_cast ⟨hv, hnc⟩ drained held hX hXh proposed hs hg hz
+      (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1) cast hsb direction hfg floor
+      (fun hC hF hH => fg_line_viable_step hv drained held j hj.le
+        (honestTargetsOnLineBefore_of_lines coh sources lines) y hy C hC hF .refl hH) with h | h
+  · exact Or.inl (seed_below_accepting_floor hv proposed he h)
+  · exact Or.inr h
 
 open Goldilocks Family in
 /-- A recent proposer lock has the predecessor label. Its honest optimistic
