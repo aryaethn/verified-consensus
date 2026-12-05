@@ -67,7 +67,9 @@ private theorem cast_floor_strictly_past_omitted_source (hv : (epbsSystem ep V).
         hRr, by rw [hfr]; rfl, hlt, h.mono hstH⟩
   · exact (not_after h).elim
 
-private theorem cast_floor_source (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+/-- The cast floor is below a reset source. If that source is above the given slot, its
+counted ballot precedes the cast. -/
+theorem cast_floor_source (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {j : Nat} {c : HeadVote (Fintype.card V)}
     (hc : EmittedAt r c j) (hjz : r.2.cutTime (j + 1) ≤ z)
@@ -206,6 +208,22 @@ private theorem runExtends_floor_of_resetSource (hv : (epbsSystem ep V).Valid r)
     exact runExtends_floor_of_comparable hv hnc hR hRr hRF hT hTr hFT
       (nodesComparable_iff.mpr (Or.inl hLd))
 
+/-- The regular read may confirm the preceding slot, so the drain bound is on `slot + 1`. -/
+theorem confLock_drain_slot_le (hv : (epbsSystem ep V).Valid r) {z b : Time} {u : Nat}
+    (hbu : 4 * r.1.ΔAC * u ≤ b) {L : Lock} {n : Nat}
+    (hL : ConfLock r b z (fun _ _ => True) L n) : u ≤ L.slot + 1 := by
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨v, e, p, -, hx, hbe, -⟩ := confLock_iff.mp hL
+  obtain ⟨hi, Q, hQ, hQm, hconf⟩ := hx.read hv
+  have ht := tallyRead_timing hv hi hQ
+  rw [hQm] at ht
+  by_contra! hlt
+  have hle : (L.slot : Int) + 2 ≤ u := by exact_mod_cast hlt
+  have htime := mul_le_mul_of_nonneg_left hle (show 0 ≤ 4 * r.1.ΔAC by positivity)
+  rcases Compat.confirms_iff.mp hconf with ⟨hk, -⟩ | ⟨hk, -⟩
+  · linarith [(ht.1 hk).1]
+  · linarith [(ht.2 hk).2]
+
 /-- After the drain-slot boundary, a cast omitting an earlier resolved confirmation
 extends it at the finalized floor. Low justifications use the reset seed; high ones use
 the lock behind the cast store's justification. -/
@@ -218,24 +236,55 @@ theorem statusFinalCase_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
   by_cases hin : ∃ B ∈ q.frame.tree, B.root = L.target.root
   · exact Or.inl hin
   right
-  have hu : u ≤ L.slot + 1 := by
-    have hΔ := r.1.ΔAC_pos
-    obtain ⟨v, e, p, -, hx, hbe, -⟩ := confLock_iff.mp hL
-    obtain ⟨hi, Q, hQ, hQm, hconf⟩ := hx.read hv
-    have ht := tallyRead_timing hv hi hQ
-    rw [hQm] at ht
-    by_contra! hlt
-    have hle : (L.slot : Int) + 2 ≤ u := by exact_mod_cast hlt
-    have htime := mul_le_mul_of_nonneg_left hle (show 0 ≤ 4 * r.1.ΔAC by positivity)
-    rcases Compat.confirms_iff.mp hconf with ⟨hk, -⟩ | ⟨hk, -⟩
-    · linarith [(ht.1 hk).1]
-    · linarith [(ht.2 hk).2]
+  have hu := confLock_drain_slot_le hv hbu hL
   obtain ⟨R, hR, F, hF, hRr, hFr, hRF, hRFa⟩ :=
     cast_floor_strictly_past_omitted_source hv hnc hc hab hq hqe hin
   obtain ⟨l, k, P, hl, hP, hPr, hFP, hCount⟩ := cast_floor_source hv hnc hD hc hjz hq hqe hF hFr hu
   rw [← hFr]
   exact runExtends_floor_of_resetSource hv hnc hD hAdm hb hL hst hprior hjz
     (emittedAt_lt_length hv hc) hl hR hRr hRF hRFa hP hPr hFP hCount
+
+/-- The cast floor is comparable with the confirmation beacon regardless of its height. -/
+theorem fgAtCast_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) :
+    FGAtCast r z (ConfLock r b z fun _ _ => True) := by
+  refine fgAtCast_iff.mpr fun L n hL P hP hPr a j ha hjz _ _ hprior q hq hqa hqh => ?_
+  have hj := emittedAt_lt_length hv ha
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
+    simp only [Model.Run.cutTime, hev]
+    exact het
+  obtain ⟨st, hr, -, hfr, -, hsub, -⟩ := Family.castStore_of_cast hq hqa
+  have hF := store_subset_honestBlocks hv (Nat.succ_le_of_lt hj) (hcut ▸ hqh)
+    (hsub (Goldilocks.Store.cache_invariants _ _ _ _ hr).1)
+  have hFr : st.F.root = q.frame.F.root := by rw [hfr]; rfl
+  obtain ⟨l, k, X, hl, hX, hXr, hFX, hCount⟩ :=
+    cast_floor_source hv hnc hD ha hjz hq hqa hF hFr (confLock_drain_slot_le hv hbu hL)
+  have hcoh := heldBlocks_coherent hv hnc
+  have hH := honestBlocks_subset_held (r := r)
+  have hinj := hcoh.1.mono hH
+  have hXP : RootsComparable r l.target.root L.target.root := by
+    by_cases hle : l.slot ≤ L.slot
+    · obtain ⟨v, e, p, -, hx, hbe, hez, hon, -⟩ := confLock_iff.mp hL
+      exact rootsComparable_of_nodesComparable hv hnc ⟨X, hX, hXr⟩ ⟨P, hP, hPr⟩
+        (confirmation_resetSource_comparable hv hnc hD hAdm hb hx hbe hez hon hl hle)
+    · obtain ⟨d, e, hej, hd, hds, hld⟩ := hCount (by omega)
+      have hPa := hprior d e hej hd (hds ▸ (by omega))
+      obtain ⟨B, -, hext⟩ := runExtends_iff.mp hld
+      obtain ⟨T, hT, hTr, hXT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B, ∅⟩) hinj hX
+        (i := l.target.status) (y := d.target) (by rw [hXr]; exact hext)
+      exact rootsComparable_of_common_ballot hcoh
+        (ballotAbove_iff.mpr ⟨X, hX, hXr, T, hT, hTr, hXT⟩) hPa
+  have lift {B C : Beacon (Fintype.card V)} (hC : C ∈ HonestBlocks r)
+      (hBC : Goldilocks.Anc (HeldBlocks r) B C) : Goldilocks.Anc (HonestBlocks r) B C := by
+    obtain ⟨v, i, t, hi, ht, hk, hon, hCv⟩ := hC
+    exact (store_anc_of_held_anc hcoh hBC hCv).mono
+      (fun D hD' => ⟨v, i, t, hi, ht, hk, hon, hD'⟩)
+  rcases rootsComparable_iff.mp hXP X (hH hX) hXr P (hH hP) hPr with h | h
+  · exact ⟨st.F, hF, hFr, Or.inr (hFX.trans (lift hP h))⟩
+  · exact ⟨st.F, hF, hFr, (anc_comparable_of_common hinj hFX (lift hX h)).symm⟩
 
 end Consensus.EpbsGoldilocks
 
