@@ -276,7 +276,7 @@ and window): every warm honest proposal's honest HEADs target it. Strong inducti
 proposal's slot through `heads_target_proposal_of_window`, whose older FULL readiness is
 `olderReady_of_warm` with an earlier honest proposal from `WarmSeed`, carrying
 `HeadsTargetProposal` by the induction when warm, and `WarmLine`. The assembler's other per-cast
-inputs are named premises (`hfloor`, `hReady`, `hrest`, the latter without the older readiness).
+inputs are the named premise `hrest`, without the older readiness.
 -/
 theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
@@ -284,22 +284,6 @@ theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top 
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
     (hSeed : WarmSeed r s₀ N) (hLine : WarmLine r s₀ N)
-    (hfloor : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
-      ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
-      q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
-      ∀ p < (eventLog r y j).length,
-        Goldilocks.Anc (HonestBlocks r) (fgBeforeCall r y j p).F B)
-    (hReady : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
-      ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
-      q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
-      let L := (Reads.atCut r y j).node.ac
-      ∀ A : State (Fintype.card V), (∀ x ∈ L.envelopes, x ∈ A.envelopes) →
-        (∀ x ∈ L.observations, x ∈ A.observations) →
-        ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨B.root, .pending⟩ →
-          ReadyPayload C A.holds (fun E => ∃ τ < q.time,
-            (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
     (hrest : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
       ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
@@ -309,8 +293,12 @@ theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top 
         p ∈ Reads.talliesAt r (r.2.key B.proposer) i → p.kind = .proposer →
         (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
         (∀ R ∈ q.frame.tree, B.parent = some R.root → R ∈ q.frame.viableHeads) ∧
-        ScoreViewAgree p.heads q.heads ∧
-        B ∈ q.frame.viableHeads ∧
+        p.heads.participants.card = q.heads.participants.card ∧
+        (∀ Y ∈ p.frame.tree, Y.slot ≤ k →
+          (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
+          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ s : Status,
+            p.heads.score (Extends p.frame ⟨Y.root, s⟩) true =
+              q.heads.score (Extends q.frame ⟨Y.root, s⟩) true) ∧
         let P := eraseState (proposalRead ep r i (r.2.key B.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
         ∀ A ap aq dp dq, WalkInput sp q false A →
@@ -366,12 +354,11 @@ theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top 
   have hsB := hmono (show s₀ ≤ B.slot by omega)
   have hBN' := hmono (show B.slot ≤ N by omega)
   refine heads_target_proposal_of_window hh hnet hW hB hpos (by linarith only [hg, hsB])
-    hsB (by linarith only [hBN', hΔ]) (by linarith only [hBN', hNb, hΔ])
-    (hfloor i B hB hwarm hBN) (hReady i B hB hwarm hBN) ?_
+    hsB (by linarith only [hBN', hΔ]) (by linarith only [hBN', hNb, hΔ]) ?_
   intro y j q h hq hh' hs ht hy sp k p hk hp hpk
-  obtain ⟨h5a, h5b, hView, hBV, hRest⟩ :=
+  obtain ⟨h5a, h5b, hCard, hScore, hRest⟩ :=
     hrest i B hB hwarm hBN y j q h hq hh' hs ht hy k p hk hp hpk
-  refine ⟨h5a, h5b, hView, hBV, fun A ap aq dp dq hWI hCS hptc hpd hqd => ?_⟩
+  refine ⟨h5a, h5b, hCard, hScore, fun A ap aq dp dq hWI hCS hptc hpd hqd => ?_⟩
   obtain ⟨l1, l2, l3, l4, l5, l7, l8, l9⟩ := hRest A ap aq dp dq hWI hCS hptc hpd hqd
   refine ⟨l1, l2, l3, l4, l5, fun C D hC hD hCD _ hDQ _ hCk hG => ?_, l7, l8, l9⟩
   exact olderReady_of_warm hh hnet hb hW hg hNb hB hk (by omega) hL hHT hsL (by omega)
