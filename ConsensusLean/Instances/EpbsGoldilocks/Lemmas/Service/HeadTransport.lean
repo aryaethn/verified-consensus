@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -14,7 +16,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 The HEAD relay row: a HEAD ballot sent or admitted by an honest node reaches every honest node
 whose relay deadline for it is not after its call, before that deadline (`HeadRelayRow`). It is
 the HEAD part of the message rows of both `ACServiceBefore` and `PostStopService`, bounded by a
-time `b`.
+time `b`; `ACServiceBefore` supplies it (`headRelayRow_of_service`).
 
 With it, a ballot the proposer of slot `s + 1` admitted before its proposal is pooled, or capped
 by two other ballots of its signer, at a voter's deadline cast `ts(s+1) + Δ`
@@ -32,29 +34,57 @@ open Family Model
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
 /-- **The HEAD relay row through `b`**: a HEAD ballot sent or admitted by an honest node reaches
-every honest call whose relay deadline for it is not after the call nor after `b`, by an AC
-call or as held, before that deadline. -/
+every honest AC call whose relay deadline for it is not after the call nor after `b`: by an AC
+call at an event before that deadline, or held after such an event. -/
 def HeadRelayRow (r : (epbsSystem ep V).Run) (b : Time) : Prop :=
   ∀ (x : V) (i : Nat) (a : HeadVote (Fintype.card V)), r.2.point.HonestAt x (evtTime r i) →
     SendOrAdmitAt r x i (.head a) → 0 ≤ evtTime r i →
-    ∀ (y : V) (j : Nat), r.2.point.HonestAt y (evtTime r j) → IsCall r y j →
+    ∀ (y : V) (j : Nat), r.2.point.HonestAt y (evtTime r j) →
+      (∃ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
+        (eventLog r y j)[q]? = some e ∧ e.cut = .ac ℓ) →
       deadline r y j (evtTime r i) r.1.ΔAC ≤ b →
       deadline r y j (evtTime r i) r.1.ΔAC ≤ evtTime r j →
       ∃ k ≤ j, (MsgCallAt r y k (.head a) ∨
-        (epbsAC (Family.params (Reads.atCut r y k))).holdsMsg (Reads.atCut r y k).node.ac
-          (.head a)) ∧ evtTime r k < deadline r y k (evtTime r i) r.1.ΔAC
+        (epbsAC (Family.params (Reads.atCut r y (k + 1)))).holdsMsg
+          (Reads.atCut r y (k + 1)).node.ac (.head a)) ∧
+        evtTime r k < deadline r y k (evtTime r i) r.1.ΔAC
 
 theorem headRelayRow_iff {r : (epbsSystem ep V).Run} {b : Time} : HeadRelayRow r b ↔
     ∀ (x : V) (i : Nat) (a : HeadVote (Fintype.card V)), r.2.point.HonestAt x (evtTime r i) →
       SendOrAdmitAt r x i (.head a) → 0 ≤ evtTime r i →
-      ∀ (y : V) (j : Nat), r.2.point.HonestAt y (evtTime r j) → IsCall r y j →
+      ∀ (y : V) (j : Nat), r.2.point.HonestAt y (evtTime r j) →
+        (∃ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
+        (eventLog r y j)[q]? = some e ∧ e.cut = .ac ℓ) →
         deadline r y j (evtTime r i) r.1.ΔAC ≤ b →
         deadline r y j (evtTime r i) r.1.ΔAC ≤ evtTime r j →
         ∃ k ≤ j, (MsgCallAt r y k (.head a) ∨
-          (epbsAC (Family.params (Reads.atCut r y k))).holdsMsg (Reads.atCut r y k).node.ac
-            (.head a)) ∧ evtTime r k < deadline r y k (evtTime r i) r.1.ΔAC := Iff.rfl
+          (epbsAC (Family.params (Reads.atCut r y (k + 1)))).holdsMsg
+            (Reads.atCut r y (k + 1)).node.ac (.head a)) ∧
+          evtTime r k < deadline r y k (evtTime r i) r.1.ΔAC := Iff.rfl
 
 variable {r : (epbsSystem ep V).Run}
+
+/-- **The AC service supplies the HEAD relay row**: its message row serves the ballot at an
+earlier entry before the deadline, by an AC call of it or held after that entry, hence held
+after its event (`entry_heads_cut`). -/
+theorem headRelayRow_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
+    (hsvc : ACServiceBefore r b) : HeadRelayRow r b := by
+  intro x i a hx hs hi0 y j hy ⟨q, e, ℓ, he, hℓ⟩ hdb hdj
+  obtain ⟨use, -, k, p, e', hearl, he', hcase, hlt, -⟩ :=
+    hsvc.message x i (.head a) hx hs hi0 y j q e ℓ hy he hℓ hdb hdj
+  have hkj : k ≤ j := by rcases hearl with h | ⟨h, -⟩ <;> omega
+  have hkl : k < r.2.events.length := by
+    by_contra! hi
+    simp [eventLog, List.getElem?_eq_none hi] at he'
+  have hmem := List.mem_of_getElem? he'
+  refine ⟨k, hkj, ?_, hlt⟩
+  rcases hcase with ⟨-, ℓ', hℓ', hcall⟩ | hhold | ⟨-, ⟨ℓ', hℓ', hcall⟩, -⟩
+  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
+  · obtain ⟨t, ht⟩ : ∃ t, (a, t) ∈ e'.acPost.heads := hhold
+    exact Or.inr ⟨t, entry_heads_cut hv y hmem _ ht⟩
+  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
 
 /-- **A relayed HEAD ballot is held at a later call** of a node that did not restart after the
 ballot's slot started: pooled, or capped by two other ballots of its signer, stamped before
@@ -66,7 +96,10 @@ theorem head_held_of_row (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : Hea
     (hi0 : 0 ≤ evtTime r i)
     {T : Time} (hT : max (evtTime r i) (4 * r.1.ΔAC * a.slot) + r.1.ΔAC ≤ T)
     (hT8 : T ≤ 4 * r.1.ΔAC * a.slot + 8 * r.1.ΔAC)
-    {y : V} {k : Nat} (hy : r.2.point.HonestAt y (evtTime r k)) (hc : IsCall r y k)
+    {y : V} {k : Nat} (hy : r.2.point.HonestAt y (evtTime r k))
+    (hc : ∃ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r y k)))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y k)))),
+        (eventLog r y k)[q]? = some e ∧ e.cut = .ac ℓ)
     (hb : T ≤ b) (hf : T ≤ evtTime r k)
     (hrs : ∀ j ≤ k, RestartAt r y j → evtTime r j ≤ 4 * r.1.ΔAC * a.slot) :
     let H := (Reads.atCut r y k).node.ac.heads
@@ -87,7 +120,11 @@ theorem head_held_of_row (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : Hea
     rcases Nat.lt_or_eq_of_le hk'k with h | rfl
     · exact h
     · exact absurd (lt_of_lt_of_le hk'S hf) (lt_irrefl _)
-  have hk'l : k' < r.2.events.length := by have := hc.1; omega
+  have hkl : k < r.2.events.length := by
+    obtain ⟨q, e, -, he, -⟩ := hc
+    by_contra! hi
+    simp [eventLog, List.getElem?_eq_none hi] at he
+  have hk'l : k' < r.2.events.length := by omega
   -- the ballot is pooled or capped at a cut `j₀ ∈ [k', k]`, stamped by event `k'`
   obtain ⟨j₀, hj₀k, hIn⟩ : ∃ j₀ ≤ k, AC.HeadIn a (evtTime r k') (Reads.atCut r y j₀).node.ac := by
     rcases hcase with ⟨ℓ, ⟨-, e, he, hecut⟩, hℓ⟩ | hhold
@@ -134,10 +171,10 @@ theorem head_held_of_row (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : Hea
         linarith
       exact ⟨k' + 1, hk'lt, ht ▸ (HeadFrame.event y ht0 hev).hit hb' (poolInv_iff.mp hP).1 a hwin
         e he hE⟩
-    · obtain ⟨u, hu⟩ : ∃ u, (a, u) ∈ (Reads.atCut r y k').node.ac.heads := hhold
-      obtain ⟨e, he, -, hue⟩ := (poolInv_iff.mp (poolInv hv y k')).2.2 _ hu
-      exact ⟨k', hk'k,
-        AC.headIn_iff.mpr (Or.inl ⟨u, hue.trans (evtTime_le_evtTime hv he.le hk'l), hu⟩)⟩
+    · obtain ⟨u, hu⟩ : ∃ u, (a, u) ∈ (Reads.atCut r y (k' + 1)).node.ac.heads := hhold
+      obtain ⟨e, he, -, hue⟩ := (poolInv_iff.mp (poolInv hv y (k' + 1))).2.2 _ hu
+      exact ⟨k' + 1, hk'lt, AC.headIn_iff.mpr
+        (Or.inl ⟨u, hue.trans (evtTime_le_evtTime hv (Nat.le_of_lt_succ he) hk'l), hu⟩)⟩
   -- a ballot of slot `s` pooled at `j₀`, stamped by a tick or delivery of `y` before `j₀`
   obtain ⟨x₀, hx₀, hx₀s⟩ : ∃ x₀ ∈ (Reads.atCut r y j₀).node.ac.heads, x₀.1.slot = a.slot := by
     rcases AC.headIn_iff.mp hIn with ⟨u, -, hm⟩ | ⟨a₁, -, -, -, -, -, -, h₁, -, ⟨u₁, -, hm₁⟩, -⟩
@@ -202,9 +239,12 @@ theorem transport_backed (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : Hea
   have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   obtain ⟨hvs, k, hki, hsend⟩ := hrecv v hv'
   obtain ⟨hsa, hjt, -, -⟩ := head_cast_sends hv hq hh
-  have hc : IsCall r y j := by
-    obtain ⟨-, hjl, e, he, -⟩ := hsa
-    exact ⟨hjl, List.ne_nil_of_mem he⟩
+  have hc : ∃ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
+        (eventLog r y j)[q]? = some e ∧ e.cut = .ac ℓ := by
+    obtain ⟨-, -, e, he, ℓ, hℓ, -⟩ := hsa
+    obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
+    exact ⟨q, e, ℓ, hq, hℓ⟩
   have hil : i < r.2.events.length := by
     have := hQ.1
     exact (List.getElem?_eq_some_iff.mp this).1
