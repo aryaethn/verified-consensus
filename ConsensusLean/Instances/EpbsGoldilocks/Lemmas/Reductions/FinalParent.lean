@@ -45,6 +45,9 @@ structure FinalGapTwoInputs (g a z : Time) : Prop where
     let A := eraseState L.node.ac
     Anc (HonestBlocks r) C (fgBeforeCall r y j p).F ∨
       (L.node.fg = U.node.fg ∧
+        (∀ N M : Beacon (Fintype.card V), U.node.fg.blocks N.root = some N →
+          U.node.fg.blocks M.root = some M → ChildBinds N M .full →
+          ∃ E, U.node.ac.holds E ∧ E.Binds N id) ∧
         ∃ B ∈ raw.viableTree raw.tree, Anc (HonestBlocks r) C B ∧ B.slot < D.slot ∧
           (∀ x d, (AC.walk (Family.params L) A Φ (slotStart r D.slot) true).1.tallies.head?.bind
             Tally.walkDomain = some (x, d) →
@@ -54,7 +57,21 @@ structure FinalGapTwoInputs (g a z : Time) : Prop where
             ∃ b i, EmittedAt r b i ∧ b.signer = k ∧ b.slot = s) ∧
           (∀ b i, EmittedAt r b i → r.2.point.HonestAt (r.2.key b.signer) r.2.horizon →
             b.signer ∈ r.2.sel (.c1 b.slot) → B.slot ≤ b.slot → b.slot ≤ B.slot + 1 →
-            RunExtends r ⟨B.root, .pending⟩ b.target))
+            RunExtends r ⟨B.root, .pending⟩ b.target) ∧
+          (∀ b i, EmittedAt r b i → b.slot = s → b.signer ∈ r.2.sel (.c1 s) →
+            r.2.point.HonestAt (r.2.key b.signer) r.2.horizon →
+            RunExtends r ⟨B.root, .pending⟩ b.target →
+            (∀ X ∈ U.node.fg.tree, X.root = b.target.root →
+              X.slot ≤ b.slot ∧ (X.slot = b.slot → b.target.status = .pending)) ∧
+            (let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
+             NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
+             IsCall r y j → evtTime r j ≤ z →
+             slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
+             (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
+             (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
+             ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
+               (b.target.status = .full →
+                 ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id))))
 
 /-- Use the predecessor-seat transfer at gap two and the proposal line at longer gaps. -/
 theorem finalParentTransfer_of_line {g a z : Time} (two : FinalGapTwoInputs r g a z)
@@ -66,22 +83,23 @@ theorem finalParentTransfer_of_line {g a z : Time} (two : FinalGapTwoInputs r g 
   have step := fgBeforeCall_of_accepted_block he hcut
   have sub (q : Nat) := (fgBeforeCall_tree_bounds (r := r) x j q).2
   by_cases htwo : D.slot = C.slot + 2
-  · have hs : slotStart r (C.slot + 1) ≤ r.2.horizon := by
+  · refine held_parent_of_drained_accept run.1 dr hD (s := C.slot + 1) htwo (by omega) hz he hcut
+      (fun he' hc' => fgBeforeCall_of_accepted_block he' hc') hr sub ?_
+    rcases two.supply u i j C D run dr hC hD hu htwo hclose hz p e he hcut with hF | hcarrier
+    · exact Or.inl hF
+    obtain ⟨hfg, henv, B, hB, hCB, hBD, hcmp, hhalf, hlo, hhi, hemit, habove, hrelay⟩ := hcarrier
+    have hs : slotStart r (C.slot + 1) ≤ r.2.horizon := by
       have hle : slotStart r (C.slot + 1) ≤ slotStart r D.slot :=
         mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
           (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
       exact hle.trans (hz.trans dr.2.2.2.2.2)
-    have hg : g ≤ slotStart r (C.slot + 1) :=
-      dr.2.1.trans ((sub_le_self _ r.1.ΔAC_pos.le).trans
-        (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
-          (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)))
-    refine held_parent_of_drained_accept run.1 dr hD (s := C.slot + 1) htwo hg hz he hcut ?_
-    rcases two.supply u i j C D run dr hC hD hu htwo hclose hz p e he hcut with hF | hcarrier
-    · exact Or.inl hF
-    obtain ⟨hfg, B, hB, hCB, hBD, hcmp, hhalf, hlo, hhi, hemit, habove⟩ := hcarrier
     obtain ⟨H, hH, hsize, hcasts⟩ :=
       directional_cast_majority run.1.1 hhalf le_rfl hs hemit habove hlo hhi
-    exact Or.inr ⟨hfg, B, hB, hCB, hBD, hcmp, H, hH, hsize, hcasts⟩
+    refine Or.inr ⟨hfg, henv, B, hB, hCB, hBD, hcmp, H, hH, hsize, ?_⟩
+    intro k hk
+    obtain ⟨hhon, b, m, hkey, hb, hem, hdir⟩ := hcasts k hk
+    exact ⟨hhon, b, m, hkey, hb, hem, hdir,
+      hrelay b m hem hb (hkey ▸ hH hk) (hkey ▸ hhon) hdir⟩
   rcases line.supply u i j C D run dr hC hD hu (by omega) hclose hz p e he hcut with hF | hw
   · exact held_parent_of_finalized_at_accept run.1 hD step hr (sub p) (sub (p+1)) hF
   · exact held_parent_of_proposer_line run.1 hD step hr (sub p) hw
