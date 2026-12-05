@@ -465,7 +465,8 @@ theorem final_height_of_drained_targets {g a z v : Time} {u y i p e B Pr}
 
 open Goldilocks FGProjection.RunCuts in
 /-- A higher report forces the already selected next anchor above the old
-height, through its actual parent, regardless of which rows it carries. -/
+height, through its actual parent, regardless of which rows it carries. Retain
+that parent's ancestry for the short final horizon. -/
 theorem final_height_of_crossed_parent {g a z : Time} {u x j q Φ E C h i B p e}
     (cross : FinalCrossedParent r g a z) (run : HealthyRun r g) (dr : DrainedAt ep r g a u z)
     (hx : r.2.point.HonestAt x (evtTime r j)) (rep : ReportEntry r x j q Φ E)
@@ -474,10 +475,12 @@ theorem final_height_of_crossed_parent {g a z : Time} {u x j q Φ E C h i B p e}
     (prop : HonestProposal r i B) (hji : evtTime r j + r.1.ΔAC ≤ slotStart r B.slot)
     (hiz : slotStart r B.slot ≤ z)
     (he : (eventLog r (r.2.key B.proposer) i)[p]? = some e) (hcut : e.cut = .fg (.block B true)) :
-    h < ((fgBeforeCall r (r.2.key B.proposer) i (p+1)).σ B.root).h := by
+    (∃ P ∈ HonestBlocks r, B.parent = some P.root ∧ Goldilocks.Anc (HonestBlocks r) C P) ∧
+      h < ((fgBeforeCall r (r.2.key B.proposer) i (p+1)).σ B.root).h := by
   let y := r.2.key B.proposer
-  obtain ⟨P, hPH, hpar, _, hh⟩ := (finalCrossedParent_iff r g a z).mp cross
+  obtain ⟨P, hPH, hpar, hCP, hh⟩ := (finalCrossedParent_iff r g a z).mp cross
     u x j q Φ E C h i B run dr hx rep hC hCE held huj high prop hji hiz
+  refine ⟨⟨P, hPH, hpar, hCP⟩, ?_⟩
   obtain ⟨_, _, _, _, _, _, hblocks, _, _⟩ :=
     Store.onBlock_fields (fgBeforeCall_of_accepted_block he hcut)
   have hB : B ∈ (fgBeforeCall r y i (p+1)).tree := by
@@ -588,15 +591,16 @@ theorem final_window_advance_of_steps (clean : CleanRun r) {x y w : V} {i j k p 
 
 open Goldilocks in
 /-- Compose the fixed anchors using healed ancestry for the anchors whose
-closes fit in the window. The fourth anchor's ancestry must hold already at
-acceptance: the final deadline can precede its close. -/
+closes fit in the window. At the fourth anchor only the actual parent must
+extend the third anchor: the final deadline can precede the fourth close. -/
 theorem final_window_of_own_accepts {g z : Time} {u i j k l p q s : Nat}
-    {A B C D : Beacon (Fintype.card V)} (run : HealthyRun r g) (heal : HealedFrom r u z)
+    {A B C D P : Beacon (Fintype.card V)} (run : HealthyRun r g) (heal : HealedFrom r u z)
     (hA : HonestProposal r i A) (hB : HonestProposal r j B)
-    (hC : HonestProposal r k C)
+    (hC : HonestProposal r k C) (hD : HonestProposal r l D)
     (hu : u ≤ A.slot) (hAB : A.slot < B.slot) (hBC : B.slot < C.slot)
     (hgap : C.slot + 2 ≤ D.slot) (hz : slotStart r D.slot ≤ z)
-    (hCD : Goldilocks.Anc (HonestBlocks r) C D)
+    (hP : P ∈ HonestBlocks r) (hparent : D.parent = some P.root)
+    (hCP : Goldilocks.Anc (HonestBlocks r) C P)
     {eB eC eD}
     (heB : (eventLog r (r.2.key B.proposer) j)[p]? = some eB)
     (heC : (eventLog r (r.2.key C.proposer) k)[q]? = some eC)
@@ -623,10 +627,19 @@ theorem final_window_of_own_accepts {g z : Time} {u i j k l p q s : Nat}
     obtain ⟨_, _, _, _, _, _, hw, _, _⟩ :=
       Store.onBlock_fields (fgBeforeCall_of_accepted_block he hc)
     exact congrFun hw X.root |>.trans (Function.update_self _ _ _)
+  have hDm := held heD hcD
+  have hl := (isCall_of_log_index (r := r) (List.getElem?_eq_some_iff.mp heD).1).1
+  have ht : evtTime r l = slotStart r D.slot := proposed_time hD.1
+  have hy : r.2.point.HonestAt (r.2.key D.proposer) (evtTime r l) :=
+    fun hf => hD.2 (r.2.faultyAt_mono (by linarith only [ht, r.1.ΔAC_pos]) hf)
+  have hm := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
+  have hDH : D ∈ HonestBlocks r := ⟨r.2.key D.proposer, l+1, evtTime r l,
+    hl, hm 0 (l+1) (Nat.zero_le _) hl, fun n hn => hm (n+1) (l+1) hn hl,
+    hy, (fgBeforeCall_tree_bounds (r.2.key D.proposer) l (s+1)).2 hDm⟩
   exact final_window_advance_of_steps r run.1
     (heal i j A B hA hB hu hAB (close hBC.le))
-    (heal j k B C hB hC (hu.trans hAB.le) hBC (close le_rfl)) hCD
-    (held heB hcB) (held heC hcC) (held heD hcD) h₁ h₂ h₃
+    (heal j k B C hB hC (hu.trans hAB.le) hBC (close le_rfl)) (hCP.tail ⟨hP, hDH, hparent⟩)
+    (held heB hcB) (held heC hcC) hDm h₁ h₂ h₃
 
 end Consensus.EpbsGoldilocks
 
