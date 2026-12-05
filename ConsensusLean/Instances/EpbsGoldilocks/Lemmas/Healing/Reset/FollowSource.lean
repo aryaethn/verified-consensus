@@ -993,6 +993,22 @@ def OlderFastProposerCover (r : (epbsSystem ep V).Run) (k : Nat)
       ∃ seats honest, WindowProposerCover (sp := Family.params (Reads.atCut r w k))
         (eraseState e.acPre) (eraseFrame ℓ.frame) (evtTime r k) (eraseBlock P) seats honest
 
+theorem olderFastProposerCover_iff {k : Nat} {Q : Beacon (Fintype.card V)} :
+    OlderFastProposerCover r k Q ↔
+    let w := r.2.key Q.proposer
+    ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r Q.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+      Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
+      ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r w k))) ℓ,
+        (eventLog r w k)[q]? = some e → e.cut = .ac ℓ → ℓ.call = .proposal →
+        ℓ.frame = (fgBeforeCall r w k q).toFrame →
+        ¬ Anc (HonestBlocks r) P ℓ.frame.F → P ∈ ℓ.frame.viableTree ℓ.frame.tree →
+        ∃ seats honest, WindowProposerCover (sp := Family.params (Reads.atCut r w k))
+          (eraseState e.acPre) (eraseFrame ℓ.frame) (evtTime r k) (eraseBlock P) seats honest :=
+  Iff.rfl
+
 /-- D1's exact beacon carry, conditional only on cover for a viable prefix
 not already below the floor. No condition on the slot of the holding cut. -/
 theorem olderFastBeaconCarry_of_proposerCover {g b : Time} {s₀ N M : Nat} {top : Prop}
