@@ -265,7 +265,8 @@ def ProposalReads (r : (epbsSystem ep V).Run) : Prop := ∀ i b, Proposed ep r i
   ReadyRead ep r (r.2.key b.proposer) t →
   (((HealthyBatch ep r b.slot 3 beacon ∧ FGDrained ep r b.slot (t+6*Δ) ∧
     r.2.point.HonestAt (r.2.key b.proposer) (t+Δ)) ∨
-    (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r) →
+    ((epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r ∧
+      r.2.point.HonestAt (r.2.key b.proposer) (t+Δ))) →
     ∀ v, ReadyRead ep r v (t + 6*Δ) →
     (∃ status, OnChain ep r .confirmed v (t + 6*Δ) b status)) ∧
   (HealthyBatch ep r b.slot 4 beacon → RecoveredDrained ep r b.slot (t+2*Δ) →
