@@ -7,11 +7,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
@@ -352,7 +354,7 @@ theorem emitted_envelope_relayed (hrun : SleepyRun r) (hsvc : ACServiceBefore r 
   have hxj : r.2.point.HonestAt x (evtTime r j) := hjt ▸ hhon
   have hxcut : HonestCut r x (j + 1) := ⟨hjl, hxj⟩
   -- the caster's envelope binds the target block
-  obtain ⟨-, -, hfr⟩ := Family.mem_talliesAt hv hq hqa
+  obtain ⟨-, -, hfr, -⟩ := Family.mem_talliesAt hv hq hqa
   obtain ⟨B', hB', hB'r, P, hP, hPb⟩ :=
     AC.fullReady_iff.mp hfr (cast_frame_F_mem r hv hq hqa) hfull
   obtain ⟨D, hD, rfl⟩ := (tally_frame_retained r.2 hv x j hjl q hq).2 hB'
@@ -441,18 +443,6 @@ theorem emitted_stamped (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horiz
     obtain ⟨jb, hjb⟩ := emitted b' tb (List.mem_filter.mp hbm).1 hbk
     obtain ⟨jc, hjc⟩ := emitted c' tc (List.mem_filter.mp hcm).1 hck'
     exact hne (once b' c' jb jc hjb hjc (hbk.trans hck'.symm) (hbs.trans hcs.symm))
-
-/-- **A seated honest node joined before its HEAD deadline tick casts by then.** Verbatim the
-C-AC lane's `seat_casts_by_deadline` (`Compat/CarryCast.lean`, work/epbs-m4-cac 2e01026d35),
-stated here until that lands. -/
-theorem seat_casts (hv : (epbsSystem ep V).Valid r) {v : V} {m k : Nat}
-    (he : r.2.events[k]? = some (.tick v (4 * r.1.ΔAC * m + r.1.ΔAC)))
-    (hk : r.2.ownKey v ∈ r.2.sel (.c1 m))
-    (hj : (Reads.atCut r v k).node.ac.restartTime ≤
-      ((4 * r.1.ΔAC * ((m : Int) - 1) : Time) : WithBot Time))
-    (hon : r.2.point.HonestAt v (4 * r.1.ΔAC * m + r.1.ΔAC)) :
-    ∃ a j, j ≤ k ∧ EmittedAt r a j ∧ a.signer = r.2.ownKey v ∧ a.slot = m := by
-  sorry
 
 section Leaves
 
@@ -617,7 +607,7 @@ theorem ready_seat_participates (hrun : SleepyRun r)
     refine max_le (by nlinarith) ?_
     change 4 * r.1.ΔAC * m + r.1.ΔAC - 19 * r.1.ΔAC ≤ 4 * r.1.ΔAC * ((m : Int) - 1)
     linarith
-  obtain ⟨a, j, -, hE, hsg, ham⟩ := seat_casts hv hkt (hkv ▸ hk') hjoinT hhon
+  obtain ⟨a, j, -, hE, hsg, ham⟩ := seat_casts_by_deadline hv hkt (hkv ▸ hk') hjoinT hhon
   rw [hkv] at hsg
   obtain ⟨t, ht, hmem⟩ := emitted_stamped hrun hsvc hk hy hdu hud hjoin hE ham (hsg ▸ hhd)
   refine Finset.mem_image.mpr ⟨a, ?_, hsg⟩

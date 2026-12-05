@@ -215,6 +215,25 @@ theorem mem_viableTree_of_line (hr : st.Reachable acp₀) {Hs : Set (Fin P.n)}
     · exact ⟨X, hX, hWE.trans hEX, hXv⟩
   · exact ⟨X, hX, hWP.trans (hPE.trans hEX), hXv⟩
 
+/-- **A high justification is honestly attested.** With fewer than `q` faulty validators, when
+the store's justified height exceeds `H`, a block of the store carries an attestation of a signer
+in `Hs`, above height `H`, naming `Σ.J` (the entry attestation of `Σ.J`'s justifying height; the
+step of stock's high case, Goldilocks/Lemmas/Growing/Healing/Kernel/VoteDomain.lean:138-160). -/
+theorem J_honest_att (hr : st.Reachable acp₀) {Hs : Set (Fin P.n)}
+    (hq : Hsᶜ.ncard < P.fg.q) {H : Nat} (hh : H + 1 ≤ st.hj) :
+    ∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, a.val ∈ Hs ∧ H < a.h ∧ a.T = st.J.root := by
+  have hcoh := (Goldilocks.Store.accepted_tree P ACP acp₀ _ hr).2.1
+  obtain ⟨-, hJt, -, ⟨K, hK, hKJ, hKj⟩, -⟩ := Goldilocks.Store.cache_invariants _ _ _ _ hr
+  obtain ⟨J', hJ', hJr, hJK, hcase⟩ := Goldilocks.Store.J_entry_hj P ACP hr hK
+  obtain rfl : J' = st.J := hcoh.1 hJ' hJt (hJr.trans hKJ)
+  rcases hcase with ⟨-, h0⟩ | ⟨hJh, hJT⟩
+  · omega
+  have hKh := hj_lt_h hr hK
+  obtain ⟨Z, -, hZK, hZh, Y, hY, a, ha, haH, hah, haT⟩ :=
+    entry_att_of_lt hr hq hK st.hj (by omega) (by omega)
+  have hZT := Th_eq_entry hr hZK hJK (by omega) hJT
+  exact ⟨Y, hY, a, ha, haH, by omega, haT.trans hZT⟩
+
 end Store
 
 end Consensus.ProtocolBlocks

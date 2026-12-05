@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
@@ -894,7 +895,7 @@ theorem resolved_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams
   obtain ⟨u, hu, huF⟩ := hent
   refine ⟨⟨eraseBlock Bc, u, hu, hBr, huF⟩, fun hfull => ?_⟩
   -- the caster's frame block of the target is `Bc`, bound by an envelope it held
-  obtain ⟨-, -, hfr⟩ := mem_talliesAt hv hqc hc
+  obtain ⟨-, -, hfr, -⟩ := mem_talliesAt hv hqc hc
   obtain ⟨B', hB', hB'r, p, hp, hpb⟩ := AC.fullReady_iff.mp hfr (cast_frame_F_mem r hv hqc hc) hfull
   obtain ⟨D, hD, rfl⟩ := (tally_frame_retained r.2 hv (r.2.key c.signer) jc hjcl qc hqc).2 hB'
   have hDB : D = Bc := by
