@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Succe
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
@@ -13,6 +14,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -1225,14 +1227,18 @@ theorem live_comparable_in_cast {V : Type} [Fintype V] [DecidableEq V]
   · exact Or.inl (runExtends_in_cast hv hnc hQ hQb hj hHon h hx hRoot)
   · exact Or.inr (runExtends_in_cast hv hnc hQ hQb hj hHon h hRoot hx)
 
-open Family in
+open Family Classical in
 /-- Once finalization is below the confirmation, the first successor carries its
-requested ancestor using the strict regular majority and the pre-freeze FULL line. -/
+requested ancestor using the strict regular majority and the pre-freeze FULL line.
+Old live locks use the saved window; recent locks use earlier emitted ballots,
+including an honest supporter of any optimistic lock installed within the cast. -/
 theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
     (hD : DrainedAt ep r g aR u z) {w : V} {i j s : Nat} {R Q : Tally (Fintype.card V)}
     {b : HeadVote (Fintype.card V)} {x : Node}
+    {n : Nat} {l : Lock} (hl : SourceLock r σ l n) (hf : l.fast = false) (hls : l.slot = s)
+    (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
     (hR : RegularRead r w i R s x) (hiz : r.2.cutTime (i + 1) ≤ z)
     (hg : g ≤ 4 * r.1.ΔAC * s) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
     (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
@@ -1244,29 +1250,28 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     {X : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r) (hXr : X.root = x.root)
     (hxg : x.root ≠ ep.genesisRoot)
     {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPs : P.slot ≤ s)
+    (hPr : P.root = l.target.root)
     (hPX : Goldilocks.Anc (HonestBlocks r) P X)
     (hExt : RunExtends r ⟨P.root, .pending⟩ x)
     (hFP : ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
       F.root = Q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F P)
-    (hCarry : ∀ A, WalkInput (params (Reads.atCut r (r.2.key b.signer) j)) Q false A →
-      let sp := params (Reads.atCut r (r.2.key b.signer) j)
-      let v := r.2.key b.signer
-      (∀ l ∈ A.locks,
-        (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks,
-          l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ l₀.expiry = l.expiry ∧
-            LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
-        ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧ (q'.kind = .optimistic → l.fast = true) ∧
-          (∃ x, Compat.Confirms sp q' x ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target x) ∧
-          (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r v (j + 1)).node.fg.tree,
-            eraseBlock D = eraseBlock B) ∧
-          ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads) →
+    (hFhalf : CommitteeHonestHalf r s)
+    (hLine : ∀ a jc, jc < j → EmittedAt r a jc →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
+      s ≤ a.slot → NodesComparable r ⟨P.root, .pending⟩ a.target)
+    (hOpt : ∀ q' ∈ Reads.talliesAt r (r.2.key b.signer) j, q'.kind = .optimistic → s ≤ q'.slot →
+      2 * ((r.2.sel (.c1 q'.slot)).filter
+        (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
+        min (Fintype.card V) ep.headSeats)
+    (hDomain : ∀ A, WalkInput (params (Reads.atCut r (r.2.key b.signer) j)) Q false A →
+      ∀ k ≤ j, P ∈ (Reads.atCut r (r.2.key b.signer) k).node.fg.tree →
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC →
       eraseBlock P ∈ Q.frame.tree →
-      (∀ l ∈ AC.live sp A Q.frame Q.time,
-        Extends Q.frame ⟨P.root, .pending⟩ l.target ∨ Extends Q.frame l.target ⟨P.root, .pending⟩) ∧
-      (∀ a d,
+      let sp := params (Reads.atCut r (r.2.key b.signer) j)
+      ∀ a d,
         (AC.walk sp A Q.frame Q.time false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
           ∀ y, Extends Q.frame ⟨Q.frame.F.root, .pending⟩ y →
-            Extends Q.frame y ⟨P.root, .pending⟩ → d y)) : BallotAbove r P.root b := by
+            Extends Q.frame y ⟨P.root, .pending⟩ → d y) : BallotAbove r P.root b := by
   have hb : EmittedAt r b j := emittedAt_iff.mpr ⟨Q, hQ, hQb, hHon⟩
   have hcut : r.2.cutTime (j + 1) = Q.time := by
     obtain ⟨e, he, ht⟩ := cast_event r hv hQ hQb
@@ -1281,14 +1286,36 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
   have hPB := relayedBlock_mem_castFrame hQ hQb hPj (fun F hFm hFr =>
     store_anc_of_held_anc (heldBlocks_coherent hv hnc)
       ((hFP F hFm hFr).mono honestBlocks_subset_held) (fg_blocks_mono hv _ (Nat.le_succ j) hPj))
-  obtain ⟨A, ⟨hHeads, hBlocks, hEnv, hObs⟩, -, hSlot, -, -, -, hIn, hHeads', -, -, hKeyed,
-    ⟨self, e, he, hm⟩, -, -, -, -, -, hOrigins, -⟩ := walkInput_of_head_cast_locks r hv hQ hQb
+  obtain ⟨A, hOwn, ⟨hHeads, hBlocks, hEnv, hObs⟩, -, hSlot, -, -, -, hIn, hHeads', -, -, hKeyed,
+    ⟨self, e, he, hm⟩, -, -, -, -, -, hOrigins, -⟩ :=
+      walkInput_of_head_cast_locks_own hv hQ hQb hHon'
   obtain ⟨S, hCount, hS⟩ := regularMajority_in_successor hv hnc hD hR hiz hg hb hbs hjz hQ hQb
     hHeads hHeads' hBlocks hEnv hKeyed hSlot hEarly
     (fun _ _ h _ hB hBr _ hEntry => slowCarry_support_stamp hv hnc hR hX hXr hxg h hB hBr hEntry)
     hX hXr hF hExt ⟨_, hPB, rfl⟩
   obtain ⟨-, -, -, -, hTree, hRoot, hFmem, hAnch⟩ := castFrame_facts hv hQ hQb
-  obtain ⟨hLocks, hWalk⟩ := hCarry A hIn hOrigins hPB
+  have hj := emittedAt_lt_length hv hb
+  have hLocks := live_comparable_in_cast hv hnc hQ hQb hj hHon' (x := ⟨P.root, .pending⟩)
+    ⟨eraseBlock P, hPB, rfl⟩ (A := A) (by
+      intro old ho hexp _
+      by_cases hs : s ≤ old.slot
+      · exact castLocks_comparable_gen hv hnc hFhalf hj hHon' hQ hQb hbs rfl hLine hOpt
+          hOrigins hOwn old ho hs
+      · have hComp := firstSuccessor_olderCastLocks_comparable hv hnc hD hσ hl hf hQ hQb hHon
+          (hls ▸ hbs) hjz (show old.slot < l.slot by omega) (hSlot ▸ hexp) (by
+            rcases hOrigins old ho with h | ⟨q', hq', hqs', -, ⟨y, hy, -⟩, -, -⟩
+            · exact Or.inl h
+            · exact Or.inr ⟨q', hq', hqs', y, hy⟩)
+        have hBelow : RunExtends r ⟨P.root, .pending⟩ l.target := by
+          refine ⟨P, hP, ?_⟩
+          have hEq : l.target = ⟨P.root, l.target.status⟩ := by
+            conv_lhs => rw [show l.target = ⟨l.target.root, l.target.status⟩ by cases l.target; rfl]
+            rw [hPr]
+          exact hEq ▸ (split_extends hP .pending l.target.status (by simp))
+        rcases nodesComparable_iff.mp hComp with h | h
+        · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hBelow h))
+        · exact nodesComparable_of_common hv hnc hBelow h)
+  have hWalk := hDomain A hIn k hkj hPk hk hPB
   let sp := params (Reads.atCut r (r.2.key b.signer) j)
   have hSlot' : (eraseBlock P).slot < sp.slot Q.time := by
     change P.slot < (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time
