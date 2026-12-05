@@ -220,7 +220,7 @@ private theorem headWalk_of_descendant_votes {sp : Goldilocks.AC.ACParams} {Φ :
     {a : Node} (ha : ∃ B ∈ Φ.tree, B.root = a.root) {s : Nat}
     {V : Declaration sp.n Node} {P : Beacon sp.n → PtcCount sp.n} {dom : Node → Prop}
     {held : Envelope sp.n → Prop} {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < s)
-    (seats H : Finset (Fin sp.n)) (hHs : H ⊆ seats) (hFault : 3 * (seats \ H).card < seats.card)
+    (seats H : Finset (Fin sp.n)) (hHs : H ⊆ seats) (hFault : 2 * (seats \ H).card < seats.card)
     (hPart : V.participants ⊆ seats)
     (hVotes : ∀ k ∈ H, ∃ v ∈ V.held, v.signer = k ∧ v ∈ V.support ∧
       Extends Φ ⟨b.root, .pending⟩ v.target ∧ ∀ w ∈ V.held, w.signer = k → w = v)
@@ -327,7 +327,7 @@ theorem proposer_walk_extends_carrier {sp : Goldilocks.AC.ACParams} {A : State s
     (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
     {B : Beacon sp.n} (hB : B ∈ Φ.tree) (hBs : B.slot < sp.slot t)
     (seats honest : Finset (Fin sp.n)) (hHonest : honest ⊆ seats)
-    (hFault : 3 * (seats \ honest).card < seats.card)
+    (hFault : 2 * (seats \ honest).card < seats.card)
     (hPart : (AC.views sp A Φ t true).participants ⊆ seats)
     (hVotes : ∀ k ∈ honest, ∃ v ∈ (AC.views sp A Φ t true).held,
       v.signer = k ∧ v ∈ (AC.views sp A Φ t true).support ∧
