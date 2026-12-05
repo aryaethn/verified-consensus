@@ -881,6 +881,124 @@ theorem fastLocksComparable_of_drained_high (hv : (epbsSystem ep V).Valid r) [No
     (proposerStatusCover_of_casts hv hnc hnet hC hs hy hcall hz hrs hg hFs hcast hFB hShape hx
       (fun a j ha has hjt => habove a j ha (by omega) hjt) hDom)
 
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Honest proposals extend the recent fast locks, in a run drained at the proposal's slot**
+(`fastLocksComparable_of_drained_high` with the seat-target premises discharged).
+`fastLocksComparable_of_runs` with each high fast lock's refinement of the proposal by the
+finalized split (`lockTarget_runExtends_proposal`): the frame route
+(`proposerLockInputs_of_carry`, `proposerStatusCover_of_casts`,
+`runExtends_of_proposerStatusCover`) when the proposer's finalized block is below the target's
+block, and `runExtends_proposal_of_below_finalized` through a seat's cast target
+(`exists_seatTarget_above_F`) otherwise. The committee bounds and the proposer's restart bound
+come from `DrainedAt` (`committeeHonestHalf_of_drained`, `restarts_le_of_healthy`). Per high lock
+the inputs left are the target's carry (`hcarry`, e.g. from `lockCarry_of_statusCarry`), the
+frame-case domain (`hdom`, e.g. `proposerDomain_of_read`) and the sources' root comparability
+(`hlines`, for `castFinalized_comparable`). -/
+theorem fastLocksComparable_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s H : Nat}
+    {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
+    (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
+    (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
+    (hW : ∃ a j, EmittedAt r a j ∧ C.slot - 1 ≤ a.slot ∧
+      r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot ∧
+      ∃ Z ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree,
+        (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+          (Reads.atCut r (r.2.key C.proposer) i).node.fg.F Z ∧ Z.root = a.target.root)
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q H)
+    (hseed : SeedCarry r H (C.slot - ep.k) C) (hnext : NextSlotFastCarry r C)
+    (hlock : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r C.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        C.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ C.slot →
+        HighAt r H l.target.root →
+        (∀ a j, EmittedAt r a j → C.slot - 1 ≤ a.slot →
+          r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot → RunExtends r l.target a.target) ∧
+        (∀ P ∈ HonestBlocks r, P.root = l.target.root →
+          (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root)) ∧
+        (∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
+            (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) y l.target →
+          AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer)
+              (4 * r.1.ΔAC * C.slot)))
+            (eraseState (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac)
+            (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+              (4 * r.1.ΔAC * C.slot)).node))
+            (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+              (4 * r.1.ΔAC * C.slot)).node)).tree y)) :
+    FastLocksComparable r C := by
+  have hpos : 0 < C.slot := by omega
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have hnet := hD.2.2.2.1.1
+  have hcall : IsCall r (r.2.key C.proposer) i := Family.tick_isCall hv hC.1
+  have hFk := committeeHonestHalf_of_drained hv hD
+  have hFs : CommitteeHonestHalf r s := hFk.mono (by have := ep.two_le_k; omega)
+  have hgk := gst_le_of_drained hD
+  have hk2 := ep.two_le_k
+  have hks : C.slot - ep.k ≤ s - 1 := by rw [hs]; omega
+  have hg1 : g ≤ 4 * r.1.ΔAC * ((s - 1 : Nat) : Int) := hgk.trans
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast hks) (by linarith))
+  have hg : g ≤ 4 * r.1.ΔAC * s := hg1.trans
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le s 1) (by linarith))
+  have hrs := restarts_le_of_healthy hv hD.2.2.1 hg (r.2.key C.proposer) i
+  have hzC : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z := by
+    have hti : evtTime r i = 4 * r.1.ΔAC * C.slot := Proposed.evtTime_eq_slotStart hC
+    have hCs : (4 * r.1.ΔAC * C.slot : Time) = 4 * r.1.ΔAC * s + 4 * r.1.ΔAC := by
+      rw [hs]; push_cast; ring
+    linarith
+  have hcast : ∀ k ∈ r.2.sel (.c1 s), r.2.point.HonestAt (r.2.key k) r.2.horizon →
+      ∃ a j, EmittedAt r a j ∧ a.signer = k ∧ a.slot = s := by
+    intro k hk hkh
+    have hs1 : 1 ≤ s := by
+      have := gstSlot_add_le_of_drained hD
+      omega
+    exact honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2 s hs1 hg1 hzC k hk hkh
+  obtain ⟨a₀, j₀, ha₀, has₀, hjt₀, Z, hZ, hFZ, hZr⟩ := hW
+  have hShape : ∀ a j, EmittedAt r a j → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending) :=
+    fun a j ha _ _ => honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) a j ha
+  refine fastLocksComparable_of_runs hv hnc hCH hFk hseed hnext
+    fun v n hn hvn hts l hl hf hk h2 hH => ?_
+  obtain ⟨hcarry, hlines, hdom⟩ := hlock v n hn hvn hts l hl hf hk h2 hH
+  obtain ⟨w, kw, hkw, hw, P, hPw, hPr, hPh⟩ := highAt_iff.mp hH
+  have hPH : P ∈ HonestBlocks r := store_subset_honestBlocks hv hkw hw hPw
+  refine lockTarget_runExtends_proposal hv hnc hD.2.2.1.2.1.1 hA hij hC hpos hCH hcut hPH hPr
+    hkw hw hPw hPh (hlines P hPH hPr) (fun hFP => ?_) (hcarry a₀ j₀ ha₀ has₀ hjt₀) hFZ hZr
+  have hlF : ∀ R ∈ HonestBlocks r, R.root = l.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F R := by
+    intro R hR hRr
+    obtain rfl : R = P := hinj hR hPH (hRr.trans hPr.symm)
+    exact hFP
+  -- in the frame case the seat targets are above `P`, hence above the proposer's `F`
+  have hFB : ∀ a j, EmittedAt r a j → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F B := by
+    intro a ja ha has _ B hB hBr
+    have hjt : r.2.cutTime (ja + 1) ≤ 4 * r.1.ΔAC * C.slot := by
+      have h := (emittedAt_time hv ha).2
+      rw [has] at h
+      have hCs : (4 * r.1.ΔAC * C.slot : Time) = 4 * r.1.ΔAC * s + 4 * r.1.ΔAC := by
+        rw [hs]; push_cast; ring
+      rw [hCs]; linarith
+    obtain ⟨B0, -, hE⟩ := runExtends_iff.mp (hcarry a ja ha (by omega) hjt)
+    have hxe : l.target = ⟨P.root, l.target.status⟩ := by
+      cases hlt : l.target; rw [hlt] at hPr; simp only [Node.mk.injEq, and_true]; exact hPr.symm
+    rw [hxe] at hE
+    obtain ⟨T, hT, hTr, hPT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hPH hE
+    obtain rfl : B = T := hinj hB hT (hBr.trans hTr.symm)
+    exact hFP.trans hPT
+  have hLI := proposerLockInputs_of_carry hv hnc hnet hC hs hy hcall hz hrs hg hFs hcast hFB
+    hShape hn hvn hts hl hlF hcarry hdom
+  obtain ⟨hx, habove, hDom⟩ := proposerLockInputs_iff.mp hLI
+  exact runExtends_of_proposerStatusCover hv hnc hC hpos hCH hcut
+    (proposerStatusCover_of_casts hv hnc hnet hC hs hy hcall hz hrs hg hFs hcast hFB hShape hx
+      (fun a j ha has hjt => habove a j ha (by omega) hjt) hDom)
+
 end Consensus.EpbsGoldilocks
 
 end
