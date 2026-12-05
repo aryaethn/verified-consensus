@@ -953,6 +953,12 @@ theorem blocks_persist (hv : (epbsSystem ep V).Valid r) (y : V) {m m' : Nat}
     exact ((storeLog_iff.mp (storeLog_event hv y m')).2.2.2.2
       fun x hx => (blocks_inv hv y m' x hx).1).1 x ih
 
+/-- AC block entries are stamped at most the time of every event from the one before the cut on. -/
+theorem blocks_stamp_le (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    ∀ x ∈ (Reads.atCut r y i).node.ac.blocks, ∀ k, i ≤ k + 1 → k < r.2.events.length →
+      x.2 ≤ evtTime r k :=
+  fun x hx => (blocks_inv hv y i x hx).2
+
 /-- A block stored at cut `m + 1` has an AC block entry by then, stamped at most event `m`'s
 time, and kept at every later cut. -/
 theorem stored_block_entry (hv : (epbsSystem ep V).Valid r) (y : V) {m m' : Nat}
