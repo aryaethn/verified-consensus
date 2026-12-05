@@ -806,3 +806,40 @@ The question: on the replayed walk from the anchor to a slot-s proposal Q, every
     `ts s + Δ − 1`.
   - An early cast happens only once the walk already reaches Q, so an unresolved vote can only
     delay the cast to the deadline, never redirect it.
+
+### Correction: skipped edges below the proposer's starting anchor
+
+- **The objection is right, and the "proposer's gate held at C" step is withdrawn.**
+  - `AC.walk` starts `headWalk` at `a := anchor` and records that `a` in `walkDomain`.
+  - A skipped child C with `C.pending ⪯ ap` lies below the proposer's start, so the proposer never
+    evaluated a gate at C.
+  - The transport above covers only edges the proposer traversed, at or above `ap`. B's
+    `earlier_child_best_of_proposer` already has those.
+  - The proposer's score also counts equivocation wildcards, so it is not a majority of unique
+    honest ballots.
+- **Anchor alignment alone does not remove the skipped edges.**
+  - `AlignedStart s` pins `AC.anchor` at time `ts s`, computed from each node's state at
+    `ts s − 1` with its own `views … true` (its whole pool). The proposer's `ap` equals this pin:
+    its propose duty runs at `ts s` before any receive, and a tick at `ts s` is a no-op.
+  - The voter's cast anchor `aq` is computed later, with `views … false`: its pool up to the freeze
+    `ts s − Δ`, merged with the proposal's declaration.
+  - A merged vote counts as support, and so as an unlock conflict, only once resolved at the
+    voter. A faulty slot-(s−1) vote whose target block reaches the voter after `ts s` is a
+    conflict at the voter but not at the proposer.
+  - So unlock can trim the voter's lock below `ap`, unless honest conflicts with `ap` are bounded.
+    New slot-s locks and frame growth need lock comparability too.
+- **What closes it is stock's honest-vote prefix fact.** Every honest slot-(s−1) HEAD extends the
+  proposer's start: `proposal_start_prefix_at` and `vote_anchor_below_of_earlier_heads_at`, in
+  `ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Healing/Report/ProposalStartPrefix.lean:115`
+  and `.../Report/FreshVotesAnchor.lean:81`. Given it:
+  - B's (ii) holds directly for every skipped `C ⪯ ap`, with `trusted` = honest. Honest seats are
+    more than `2c/3` (Healthy `3f ≤ n − 1`), each with one ballot extending `ap`, and with no
+    wildcards.
+  - The voter's unlock cannot fall below `ap`: honest conflicts are 0, and faulty ones are below
+    `c/3 < c/2`.
+- **Stock proves this only in a warm window after the drain** (`s₀ + 2k ≤ s + 1`,
+  `NoRestartAfter`, `CatchRun`). The ePBS mirror is the lock or honest-vote comparability lemma
+  that D1 also flagged, and it is not proved.
+- **No counterexample, and no frozen statement is hit.** It is a proof-route dependency. For a
+  read that has only `AlignedStart` and no warm window (G1 and G3), stock has no counterpart. The
+  pins give anchor equality at `ts s`, not honest slot-(s−1) votes above `ap`.
