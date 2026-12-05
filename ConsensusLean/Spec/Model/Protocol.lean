@@ -82,6 +82,8 @@ structure VoteIO (Tok Role Data : Type) (n : Nat) where
 /-- A protocol for public parameters `pub`, with output identifiers `Out`. -/
 structure Protocol (pub : Public) (Out : Type) : Type 1 where
   State : Type
+  /-- Read history and per-cut consumption from consecutive states. -/
+  weights : StateWeights (Fin pub.n) Out State := {}
   /-- Signing roles. A signature binds its role. -/
   Role : Type
   /-- Duties: each executes, at the times `duties` lists it, only when its role (`role`) selects

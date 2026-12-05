@@ -134,6 +134,8 @@ structure ChainShape (pub : Public) (Out : Type) (Info : Type) [DecidableEq Info
   /-- The public skeleton. -/
   skel : Skeleton pub.n
   State : Type
+  /-- Read history and per-cut consumption; compilation forwards both unchanged. -/
+  weights : StateWeights (Fin pub.n) Out State := {}
   /-- Protocol data (votes, certificates, …). -/
   Body : Type
   /-- What a restart keeps. -/

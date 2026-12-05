@@ -91,6 +91,7 @@ def withMempool {σ α β : Type} (xs : List Tx) (f : α → β) (r : σ × Opti
 /-- The model protocol of a chain shape (see the module docstring). -/
 def compile (S : ChainShape pub Out Info) : Model.Protocol pub Out where
   State := S.State × List Tx
+  weights.observe i pre st := S.weights.observe i pre.1 st.1
   Role := ShapeRole S.skel.Kind
   Duty := ShapeDuty S.skel.Kind
   Item := Header Info
