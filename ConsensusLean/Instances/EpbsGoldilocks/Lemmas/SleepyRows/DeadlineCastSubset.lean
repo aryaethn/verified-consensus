@@ -8,6 +8,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The deadline cast of a held proposal's slot, the proposer's old tree included
 
@@ -300,6 +304,48 @@ theorem deadline_cast_target_of_subset (hv : (epbsSystem ep V).Valid r) {i : Nat
   obtain ⟨D, hD, hDB⟩ := (tally_frame_retained r.2 hv y j hjl q hq).2 hMem
   subst hDB
   exact ⟨D, hD, rfl, rfl⟩
+
+/-- **The proposer's and an honest caster's frames agree on roots** on an excuse-free run: both
+are erased honest stores, and honest blocks are determined by their roots
+(`honestBlocks_root_inj`). -/
+theorem deadline_frames_root_inj (hclean : CleanRun r) {i k : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hk : B.slot = k + 1)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key B.proposer) i)
+    (hpk : p.kind = .proposer) {y : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) (hy : r.2.point.HonestAt y q.time) :
+    ∀ X ∈ p.frame.tree, ∀ Y ∈ q.frame.tree, X.root = Y.root → X = Y := by
+  have hv := hclean.1
+  have hinj := honestBlocks_root_inj hclean
+  -- the caster's frame: erased blocks of its store after the cast
+  obtain ⟨ev, hevj, -⟩ := cast_event r hv hq hh
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hevj).1
+  obtain ⟨hqt, hqsub⟩ := tally_frame_retained r.2 hv y j hjl q hq
+  have hQ : q.frame.tree ⊆ HonestBlocks r := by
+    intro Z hZ
+    obtain ⟨Z0, hZ0, rfl⟩ := hqsub hZ
+    exact (store_honest_erased hv ⟨hjl, hqt ▸ hy⟩ hZ0).1
+  -- the proposer's frame: erased blocks of its store at the proposal's cut
+  have hev := hB.1.1
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+  have hti : evtTime r i = 4 * r.1.ΔAC * (B.slot : Int) := evtTime_of_getElem hev
+  have hvh : r.2.point.HonestAt (r.2.key B.proposer) (r.2.cutTime i) :=
+    honestAt_of_le ((cutTime_le hv (Nat.le_succ i) hil).trans (by
+      change evtTime r i ≤ _
+      rw [hti]; change _ ≤ 4 * r.1.ΔAC * (B.slot : Int) + r.1.ΔAC; linarith [r.1.ΔAC_pos]))
+      hB.2
+  obtain ⟨-, hfr, -, -, -, -⟩ := proposed_read_walk r hk hB.1 hp hpk
+  have hpf : p.frame = eraseFrame (Reads.atCut r (r.2.key B.proposer) i).node.fg.toFrame := by
+    rw [hfr]
+    change eraseFrame (proposalRead ep r i (r.2.key B.proposer)
+      (slotStart r (k + 1))).node.fg.toFrame = _
+    rw [proposalRead_fg_eq_atCut r (r.2.key B.proposer) i k]
+  have hP : p.frame.tree ⊆ HonestBlocks r := by
+    intro X hX
+    rw [hpf] at hX
+    obtain ⟨X0, hX0, rfl⟩ := hX
+    exact (store_honest_erased hv ⟨hil.le, hvh⟩ hX0.1).1
+  exact fun X hX Y hY hr => hinj (hP hX) (hQ hY) hr
 
 end Consensus.EpbsGoldilocks
 
