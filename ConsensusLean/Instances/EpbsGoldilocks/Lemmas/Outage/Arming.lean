@@ -13,6 +13,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
@@ -683,31 +684,30 @@ theorem sample_pre_tick (hv : (epbsSystem ep V).Valid r)
   exact samples_mono r.2 y (preCut_of_strict_time hv hk hkt)
 
 /-- A binding envelope and sample retained strictly before a cast event are
-inputs to the actual HEAD walk, even when the cast is not the first call. -/
-theorem head_input_ready_of_preCut (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+inputs to the actual HEAD walk, even when the cast is not the first call. If
+the raw walk covers the prefix, its actual HEAD does not retreat below it. -/
+theorem head_extends_of_preCut (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
     {v : HeadVote (Fintype.card V)} (hvq : q.emittedHead = some v)
-    {a : Node}
+    {a : Node} (hTree : q.frame.tree.Finite) (hFa : Extends q.frame ⟨q.frame.F.root, .pending⟩ a)
+    (walk : let sp := Family.params (Reads.atCut r y j)
+      ∀ A, WalkInput sp q false A → Extends q.frame a (AC.walk sp A q.frame q.time false).2.1)
     (ready : ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ a →
       ∃ k ≤ r.2.events.length, r.2.cutTime k < evtTime r j ∧
         ReadyPayload B (Reads.atCut r y k).node.ac.holds (Reads.atCut r y k).node.ac.sampled id) :
-    let sp := Family.params (Reads.atCut r y j)
-    ∃ A, WalkInput sp q false A ∧
-      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head v) ∧
-      ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ a →
-      ReadyPayload B A.holds (fun p => ∃ u < q.time,
-        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id := by
+    Extends q.frame a v.target := by
   obtain ⟨ev, hev, het⟩ := cast_event r hv hq hvq
   have hj := (List.getElem?_eq_some_iff.mp hev).1
   have htime := (Family.evtTime_of hev).trans het
-  obtain ⟨A, -, -, -, -, -, hW, -, -, -, -, hemit, -, henv, hobs⟩ :=
+  obtain ⟨A, -, -, htimeout, -, hRoot, hW, -, -, -, -, ⟨self, em, hem, hvote⟩, -, henv, hobs⟩ :=
     walkInput_of_head_cast_retains_payload r hv hq hvq
-  refine ⟨A, hW, hemit, ?_⟩
+  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot (cast_frame_F_mem r hv hq hvq)
+    hFa (walk A hW) (Or.inr ?_) hem hvote
   intro B hB hpath
   obtain ⟨k, hk, hkt, P, ⟨e, he⟩, hb, u, hu⟩ := ready B hB hpath
   have hkj := preCut_of_strict_time hv hk hkt
   refine ⟨P, ⟨e, henv (envelope_mono r.2 hv y hkj hj.le he)⟩, hb, u, ?_, ?_⟩
-  · exact ((sample_time_le_cut r.2 hv y hk hu).trans_lt hkt).trans_eq htime
+  · exact (((sample_time_le_cut r.2 hv y hk hu).trans_lt hkt).trans_eq htime).trans_le htimeout
   · exact hobs (samples_mono r.2 y hkj hu)
 
 open Classical in
@@ -899,6 +899,47 @@ theorem full_source_of_supporting_head {avail : PayloadId → Time → Prop}
       ⟨A, Φ, self, e, he, hvote, hDC ▸ hB, henv, hobs⟩
   · exact full_source_of_strict_ancestor hv clean adm hlen hnonneg hx hbefore hiT hT
       hC hstored hpath (Ne.symm heq)
+
+private theorem tryHead_readPoint_payload {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp}
+    (he : em ∈ (AC.tryHead sp A Φ t self).2) :
+    em.readPoint.envelopes = A.envelopes ∧ em.readPoint.observations = A.observations := by
+  classical
+  unfold AC.tryHead at he
+  dsimp only at he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  obtain rfl := List.mem_singleton.mp he
+  exact ⟨rfl, rfl⟩
+
+/-- Source an ancestor from a logged HEAD, not just from a tally with an equal
+message. Frame and payload retention are relative to the same event. -/
+theorem full_source_of_logged_head {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (clean : ¬ (epbsSystem ep V).Excuse r)
+    (adm : Admissible ep r avail) {x : V} {i : Nat} {T : Time}
+    {C : Beacon (Fintype.card V)} {v : HeadVote (Fintype.card V)}
+    {use : LogEntry (Family.params (Reads.atCut r x i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r x i)))}
+    {em : AC.Em (Family.params (Reads.atCut r x i))}
+    (huse : use ∈ eventLog r x i) (hcut : use.cut = .ac ℓ)
+    (hem : em ∈ ℓ.emits) (hvote : em.msg = .head v)
+    (hi : i < r.2.events.length) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hiT : evtTime r i ≤ T) (hT : T ≤ r.2.horizon) (hC : C ∈ HonestBlocks r)
+    (hpath : Extends (eraseFrame ℓ.frame) ⟨C.root, .full⟩ v.target)
+    (stored : (eraseFrame ℓ.frame).tree ⊆ eraseBlock '' (Reads.atCut r x (i + 1)).node.fg.tree)
+    (henv : em.readPoint.envelopes ⊆ (Reads.atCut r x (i + 1)).node.ac.envelopes)
+    (hobs : em.readPoint.observations ⊆ (Reads.atCut r x (i + 1)).node.ac.observations) :
+    ∃ P j, P.Binds C id ∧ avail (payloadId C) T ∧
+      r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
+      0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  obtain ⟨self, A, _, htry, _, _, _, _, _, _⟩ := eventLog_head_tally hv huse hcut hem hvote
+  obtain ⟨he, ho⟩ := tryHead_readPoint_payload htry
+  exact full_source_of_supporting_head hv clean adm hi hx hiT hT hC
+    ⟨A, eraseFrame ℓ.frame, self, em, htry, hvote, stored, hpath, he ▸ henv, ho ▸ hobs⟩
 
 /-- A FULL child already stored strictly before a timeout tick supplies its
 parent's exact binding envelope and a sample strictly before that timeout. -/
