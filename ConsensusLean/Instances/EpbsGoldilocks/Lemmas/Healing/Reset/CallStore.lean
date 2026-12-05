@@ -800,6 +800,12 @@ private theorem fgBeforeCall_eq_replay (y : V) (i p : Nat) :
     | attest B a => simp [replayStep, h]
     | attestation a => simp [replayStep, h]
 
+/-- Replaying an event's full call log reaches the next cut's FG store. -/
+theorem CallReplayFull (y : V) (i : Nat) :
+    fgBeforeCall r y i (eventLog r y i).length = (Reads.atCut r y (i + 1)).node.fg := by
+  rw [fgBeforeCall_eq_replay, List.take_length]
+  exact (ShareFrame.event (r := r) y i).replay
+
 /-- A logged refused block call is refused by the store before it: the FG store replayed to
 its log index does not accept the block. -/
 theorem fgBeforeCall_of_refused_block {y i p e B} (he : (eventLog r y i)[p]? = some e)
