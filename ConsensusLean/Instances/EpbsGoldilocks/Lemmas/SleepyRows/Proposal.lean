@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeenKnown
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Model.Protection
@@ -209,64 +210,6 @@ private theorem duties_at_slot (E : Env V) (s : Nat) (hs : 0 < s) :
         [Duty.offer (((4 * E.ΔAC * s) / (4 * E.ΔAC)).toNat + 1)] else []) ++ _ = _
   simp [Int.mul_emod_right, Int.mul_ediv_cancel_left _ hΔ.ne', ht, h₂]
   rfl
-
-/-- The stored restart time is the time of an earlier restart event, if any. -/
-theorem restartTime_atCut (v : V) (i : Nat) :
-    (Reads.atCut r v i).node.ac.restartTime = ⊥ ∨
-      ∃ k < i, ∃ u, r.2.events[k]? = some (.restart v u) ∧
-        (Reads.atCut r v i).node.ac.restartTime = u := by
-  change (r.2.stateBefore i v).st.node.ac.restartTime = ⊥ ∨
-    ∃ k < i, ∃ u, r.2.events[k]? = some (.restart v u) ∧
-      (r.2.stateBefore i v).st.node.ac.restartTime = u
-  induction i with
-  | zero => exact Or.inl rfl
-  | succ i ih =>
-    have lift : ((r.2.stateBefore i v).st.node.ac.restartTime = ⊥ ∨
-        ∃ k < i, ∃ u, r.2.events[k]? = some (.restart v u) ∧
-          (r.2.stateBefore i v).st.node.ac.restartTime = u) →
-        ∀ R, R = (r.2.stateBefore i v).st.node.ac.restartTime →
-        (R = ⊥ ∨ ∃ k < i + 1, ∃ u, r.2.events[k]? = some (.restart v u) ∧ R = u) := by
-      rintro (h | ⟨k, hk, u, he, h⟩) R rfl
-      · exact Or.inl h
-      · exact Or.inr ⟨k, by omega, u, he, h⟩
-    cases ht : r.2.events[i]? with
-    | none =>
-      have hlen : r.2.events.length ≤ i := List.getElem?_eq_none_iff.mp ht
-      have hs : r.2.stateBefore (i + 1) v = r.2.stateBefore i v := by
-        unfold Run.stateBefore
-        rw [List.take_of_length_le (hlen.trans (Nat.le_succ i)), List.take_of_length_le hlen]
-      rw [hs]
-      exact lift ih _ rfl
-    | some e =>
-      rw [r.2.stateBefore_succ ht]
-      by_cases hw : e.node = v
-      · let Q := fun L : Family.Local ep (pubOf r.1) =>
-          L.node.ac.restartTime = (r.2.stateBefore i v).st.node.ac.restartTime
-        have ha (L : Family.Local ep (pubOf r.1)) d (h : Q L) : Q (Family.act L d).1 := by
-          unfold Q at h ⊢; rwa [act_restartTime]
-        have hr (L : Family.Local ep (pubOf r.1)) o ds (h : Q L) :
-            Q (Family.recordOwn L o ds) := by
-          unfold Q at h ⊢; rwa [recordOwn_restartTime]
-        cases e with
-        | tick w t =>
-          change w = v at hw; subst w
-          rw [Run.step, Function.update_self]
-          exact lift ih _ (r.2.tick_invariant Q _ v t (fun L d _ => ha L d)
-            (fun L o ds _ => hr L o ds) rfl)
-        | deliver w o t =>
-          change w = v at hw; subst w
-          rw [Run.step, Function.update_self]
-          exact lift ih _ (r.2.deliver_invariant Q _ v o t
-            (fun L d _ => ha L d) (fun L x ds _ => hr L x ds) rfl)
-        | restart w t =>
-          change w = v at hw; subst w
-          rw [Run.step, Function.update_self]
-          exact Or.inr ⟨i, Nat.lt_succ_self i, t, ht, rfl⟩
-      · have hs : (Run.step r.2 (r.2.stateBefore i) e v) = r.2.stateBefore i v := by
-          cases e <;> simp only [Event.node] at hw <;>
-            rw [Run.step, Function.update_of_ne (Ne.symm hw)]
-        rw [hs]
-        exact lift ih _ rfl
 
 /-- **A ready proposer proposes at its slot start**, with its mempool as input. -/
 theorem ready_proposer_proposes (hv : (epbsSystem ep V).Valid r) {s : Nat} (hs : 0 < s)

@@ -281,6 +281,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReaderBatch
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Regular
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Safe
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeenKnown
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
