@@ -7,8 +7,15 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
@@ -217,10 +224,6 @@ theorem entry_fastLock_writer (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Na
   have hj := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
   let Good (ls : List Lock) := ∀ l ∈ ls, l.fast = true →
     ∃ v k q x, WrittenBy r l (j + 1) v k q x ∧ FastWriter r l v k q
-  have chain {a b c : Node} (hab : RunExtends r a b) (hbc : RunExtends r b c) : RunExtends r a c := by
-    obtain ⟨B, hB, hab⟩ := hab
-    obtain ⟨_, _, hbc⟩ := hbc
-    exact ⟨B, hB, hab.trans (extends_mono (fun _ h => h) hbc)⟩
   have down {a b : Lock} (hs : a.slot = b.slot) (hf' : a.fast = b.fast)
       (hx : RunExtends r a.target b.target) :
       (∃ v k q x, WrittenBy r b (j + 1) v k q x ∧ FastWriter r b v k q) →
@@ -228,9 +231,9 @@ theorem entry_fastLock_writer (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Na
     rintro ⟨v, k, q, x, hw, hfast⟩
     obtain ⟨hk, hkl, hvh, hq, hqs, hp, hc, hbx⟩ := writtenBy_iff.mp hw
     refine ⟨v, k, q, x, writtenBy_iff.mpr ⟨hk, hkl, hvh, hq, hqs.trans hs.symm, hp, hc,
-      chain hx hbx⟩, fastWriter_iff.mpr fun hkind hfa => ?_⟩
+      runExtends_trans hx hbx⟩, fastWriter_iff.mpr fun hkind hfa => ?_⟩
     obtain ⟨f, x', hbf, hfx, hc', hh, hB, hn⟩ := fastWriter_iff.mp hfast hkind (hf'.symm ▸ hfa)
-    exact ⟨f, x', chain hx hbf, hfx, hc', hh, hB, hn⟩
+    exact ⟨f, x', runExtends_trans hx hbf, hfx, hc', hh, hB, hn⟩
   have h0 : Good (Reads.atCut r y j).node.ac.locks := by
     intro a ha _
     have hcut : r.2.point.HonestAt y (r.2.cutTime j) :=
@@ -263,8 +266,8 @@ theorem entry_fastLock_writer (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Na
         have hF := (Store.cache_invariants _ _ _ _ (reachable_fgBeforeCall (r := r) y j i)).1
         exact ⟨st.F, hsub hF, extends_of_erase (Ψ := st.toFrame) (fun _ h => hsub h.1)
           (hfr ▸ hx)⟩
-      have hwrite := Compat.writeStep_step (t := evtTime r j) (AC.erase_anchored hb) (congrArg eraseFrame hfr.symm)
-        en.acPre self ℓ.call hres
+      have hwrite := Compat.writeStep_step (t := evtTime r j) (AC.erase_anchored hb)
+        (congrArg eraseFrame hfr.symm) en.acPre self ℓ.call hres
       rw [hr] at hwrite
       obtain ⟨_, qs, hqs, hw⟩ := Compat.writeStep_iff.mp hwrite
       intro a ha hfa
@@ -283,6 +286,122 @@ theorem entry_fastLock_writer (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Na
         obtain ⟨f, x', hf', hfx, hcx', hsc, hB, hne⟩ := Compat.fastWrites_iff.mp (hfast hk hf)
         exact ⟨f, x', lift (hEq ▸ hf'), hfx, hcx', hsc, hB, hne⟩
   exact (eventLog_locks_forward (P := fun _ => Good) h0 hstep).2 p e he l hl hf
+
+open Classical in
+/-- The writer of a fast lock gives a horizon-honest counted ballot of its slot, emitted no
+later than the writing event. For a regular writer it is counted at the fast threshold, not
+necessarily at the read's confirmation. -/
+theorem fastWriter_countedBallot (hv : (epbsSystem ep V).Valid r)
+    {l : Lock} {n k : Nat} {v : V} {q : Tally (Fintype.card V)} {x : Node}
+    (hw : WrittenBy r l n v k q x) (hfast : FastWriter r l v k q) (hf : l.fast = true)
+    (hhalf : 2 * ((r.2.sel (.c1 l.slot)).filter
+        (fun i => ¬ r.2.point.HonestAt (r.2.key i) r.2.horizon)).card <
+      min (Fintype.card V) ep.headSeats) :
+    ∃ a i, i ≤ k ∧ EmittedAt r a i ∧ a.slot = l.slot ∧ RunExtends r l.target a.target ∧
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
+  obtain ⟨_, hkl, hvh, hq, hqs, hp, hc, hx⟩ := writtenBy_iff.mp hw
+  have hτ : r.2.cutTime (k + 1) ≤ r.2.horizon := by
+    have hv' : r.2.ExecutionValid := hv
+    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hkl]
+    exact (hv'.in_horizon _ (List.getElem_mem hkl)).2
+  have hhalf' := hqs.symm ▸ hhalf
+  rcases Compat.confirms_iff.mp hc with ⟨hreg, _⟩ | ⟨hopt, _⟩
+  · obtain ⟨f, _, hlf, _, _, hsc, _, _⟩ := fastWriter_iff.mp hfast hreg hf
+    obtain ⟨S, hSc, _, hS⟩ := Compat.exists_score_set (D := q.heads) (P := Extends q.frame f)
+    have hseat : S ⊆ r.2.sel (.c1 q.slot) := by
+      intro i hi
+      obtain ⟨a, ha, rfl, _, _, _⟩ := hS i hi
+      exact hp.seated hv _ (Finset.mem_union_left _ ha)
+    have hhalf'' : 2 * ((r.2.sel (.c1 q.slot)) ∩ (r.2.sel (.c1 q.slot)).filter
+        (fun i => ¬ r.2.point.HonestAt (r.2.key i) r.2.horizon)).card <
+        min (Fintype.card V) ep.headSeats := by
+      rwa [Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
+    obtain ⟨i, hi, hbad⟩ := Compat.half_quorum_honest hseat (hSc ▸ hsc) hhalf''
+    have hhon : r.2.point.HonestAt (r.2.key i) r.2.horizon :=
+      fun hn => hbad (Finset.mem_filter.mpr ⟨hseat hi, fun hh => hh hn⟩)
+    obtain ⟨a, ha, rfl, _, hfa, _⟩ := hS i hi
+    obtain ⟨hs, _, hpool⟩ := readPooled_iff.mp hp a (Finset.mem_union_left _ ha)
+    obtain ⟨i, hik, he⟩ := pool_ballot_emitted hv (Nat.succ_le_of_lt hkl) hpool
+      (fun hn => hhon (r.2.point.faultyAt_mono hτ hn))
+    exact ⟨a, i, Nat.le_of_lt_succ hik, he, hs.trans hqs,
+      runExtends_trans hlf (runExtends_of_tally hv hkl hvh hq hfa), hhon⟩
+  · obtain ⟨hcard, hsup⟩ := optimistic_quorum hopt hc
+    obtain ⟨a, i, hik, he, hs, hxa, _, hhon⟩ :=
+      optimistic_supporter_emitted hv hkl hvh hq hopt hτ hhalf' hcard hsup
+    exact ⟨a, i, hik, he, hs.trans hqs, runExtends_trans hx hxa, hhon⟩
+
+/-- In the warm part of a frame window a recent stored fast lock has a horizon-honest
+counted ballot, cast inside the window and no later than its source call. -/
+theorem windowFastLock_countedBallot {g : Time} {s₀ : Nat}
+    (hh : HealthyRun r g) (hg : g ≤ slotStart r s₀)
+    {y : V} {j p : Nat} (hy : r.2.point.HonestAt y (evtTime r j))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    (hjw : slotStart r (s₀ + 2 * ep.k) ≤ evtTime r j)
+    {l : Lock} (hl : l ∈ e.acPre.locks) (hf : l.fast = true)
+    (hs : (Family.params (Reads.atCut r y j)).slot (evtTime r j) ≤ l.slot + 2) :
+    ∃ a i, i ≤ j ∧ EmittedAt r a i ∧ a.slot = l.slot ∧ s₀ + ep.k ≤ a.slot ∧
+      RunExtends r l.target a.target ∧ r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
+  let _ : Nonempty V := ⟨y⟩
+  have hv := hh.1.1
+  have hj := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
+  have hjH : 0 ≤ evtTime r j ∧ evtTime r j ≤ r.2.horizon := by
+    have hv' : r.2.ExecutionValid := hv
+    change 0 ≤ r.2.cutTime (j + 1) ∧ r.2.cutTime (j + 1) ≤ r.2.horizon
+    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hj]
+    exact hv'.in_horizon _ (List.getElem_mem hj)
+  have hsw : s₀ + 2 * ep.k ≤ (Family.params (Reads.atCut r y j)).slot (evtTime r j) := by
+    exact_mod_cast (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j)) hjH.1
+      ((s₀ + 2 * ep.k : Nat) : Int)).mp hjw
+  have hlo : s₀ + ep.k ≤ l.slot := by have := ep.two_le_k; omega
+  obtain ⟨v, k, q, x, hw, hfast⟩ := entry_fastLock_writer hv hy he hl hf
+  obtain ⟨hkj, hkl, _, hq, hqs, _, hc, _⟩ := writtenBy_iff.mp hw
+  have hslot : slotStart r l.slot ≤ evtTime r j := by
+    have hle : evtTime r k ≤ evtTime r j := cutTime_le hv (by omega) (by omega)
+    rw [← hqs]
+    rcases Compat.confirms_iff.mp hc with ⟨hr, _⟩ | ⟨ho, _⟩
+    · obtain ⟨_, _, _, hqt, A, hA, _⟩ := Family.regular_event hv v hq hr
+      have hclock : q.time = 4 * r.1.ΔAC * ((q.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC :=
+        (AC.regTally_iff.mp hA).1
+      unfold slotStart
+      push_cast at hclock
+      linarith only [hclock, hqt, hle, r.1.ΔAC_pos]
+    · have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) v k hkl q hq).1
+      have hqs' := (AC.optTally_iff.mp (Family.optimistic_event hv v hq ho)).1
+      have h0 : 0 ≤ q.time := by
+        rw [hqt]
+        have hv' : r.2.ExecutionValid := hv
+        simp only [Model.Run.cutTime, List.getElem?_eq_getElem hkl]
+        exact (hv'.in_horizon _ (List.getElem_mem hkl)).1
+      exact ((ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r v k)) h0 q.slot).mpr
+        (by rw [hqs'])).trans (hqt ▸ hle)
+  have hF := committeeHonestHalf_iff.mp (committeeHonestHalf_of_healthy_gst hv hh.2.2 hg)
+    l.slot (by omega) (hslot.trans hjH.2)
+  obtain ⟨a, i, hik, ha, has, hla, hah⟩ := fastWriter_countedBallot hv hw hfast hf hF
+  exact ⟨a, i, by omega, ha, has, has ▸ hlo, hla, hah⟩
+
+/-- The counted ballot of a warm-window fast lock has a target beacon descending from
+the stored lock's beacon. The ancestry is in the honest block tree, independent of status. -/
+theorem windowFastLock_ballotAbove {g : Time} {s₀ : Nat}
+    (hh : HealthyRun r g) (hg : g ≤ slotStart r s₀)
+    {y : V} {j p : Nat} (hy : r.2.point.HonestAt y (evtTime r j))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    (hjw : slotStart r (s₀ + 2 * ep.k) ≤ evtTime r j)
+    {l : Lock} (hl : l ∈ e.acPre.locks) (hf : l.fast = true)
+    (hs : (Family.params (Reads.atCut r y j)).slot (evtTime r j) ≤ l.slot + 2)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root) :
+    ∃ a i Q, i ≤ j ∧ EmittedAt r a i ∧ a.slot = l.slot ∧ s₀ + ep.k ≤ a.slot ∧
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon ∧ Q ∈ HonestBlocks r ∧
+      Q.root = a.target.root ∧ Anc (HonestBlocks r) P Q := by
+  obtain ⟨a, i, hij, ha, has, haw, hla, hah⟩ :=
+    windowFastLock_countedBallot hh hg hy he hjw hl hf hs
+  obtain ⟨F, _, hpath⟩ := runExtends_iff.mp hla
+  have hcoh := FGProjection.RunCuts.held_coherent r hh.1.1 hh.1.2
+    (S := HonestBlocks r) fun _ ⟨z, k, _, _, _, _, _, h⟩ =>
+      FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, k, h⟩
+  have htarget : l.target = ⟨P.root, l.target.status⟩ := by rw [hPr]
+  rw [htarget] at hpath
+  obtain ⟨Q, hQ, hQr, hPQ⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) hcoh.1 hP hpath
+  exact ⟨a, i, Q, hij, ha, has, haw, hah, hQ, hQr, hPQ⟩
 
 /-- **Later proposals above an unfinalized report** (the body of D2's `FollowAboveFinality`),
 from the frame-window fast-lock carry: the report's raw source lies below the block named by
