@@ -36,7 +36,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2000
+set_option linter.style.longFile 2200
 
 public section
 
@@ -1358,6 +1358,38 @@ theorem outage_fg_viable_of_live_fast (clean : CleanRun r) {T b₀ b₁ : Time}
   rcases outage_held_row_pending_compatible clean hi.1 locks hY ha hon with h | h
   · exact Or.inr (held_anc_of_run_extends clean hi hP hE hp he h)
   · exact Or.inl (held_anc_of_run_extends clean hi hE hP he hp h)
+
+/-- A sampled FULL node on the protected line survives the live projection if
+it can stop as a viable head, or continue through a viable FULL-binding child. -/
+theorem outage_full_live_domain (clean : CleanRun r) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) {v : V} {i : Nat} (hi : HonestCut r v i)
+    {p : Node} (locks : OutageLiveFastCompatible r p i) {P B : Beacon (Fintype.card V)} :
+    let L := Reads.atCut r v i
+    let st := L.node.fg
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    P ∈ st.tree → P.root = p.root → B ∈ st.tree → st.Anc st.F B → st.Anc B P →
+    (B ∈ st.toFrame.viableHeads ∨ ∃ C ∈ st.tree, ChildBinds B C .full ∧ st.Anc C P) →
+    ReadyPayload (eraseBlock B) (eraseState L.node.ac).holds (eraseState L.node.ac).sampled id →
+    AC.domain (Family.params L) (eraseState L.node.ac) Φ Φ.tree ⟨B.root, .full⟩ := by
+  intro L st Φ hP hp hB hFB hBP hstop ready
+  have mapPath {X Y : Beacon (Fintype.card V)} (hFX : st.Anc st.F X) (path : st.Anc X Y) :
+      Φ.Anc (eraseBlock X) (eraseBlock Y) := by
+    induction path with
+    | refl => exact .refl
+    | @tail M N hXM edge ih =>
+      exact ih.tail ⟨⟨M, ⟨edge.1, hFX.trans hXM⟩, rfl⟩,
+        ⟨N, ⟨edge.2.1, (hFX.trans hXM).tail edge⟩, rfl⟩, edge.2.2⟩
+  have viable {X : Beacon (Fintype.card V)} (hX : X ∈ st.tree)
+      (hFX : st.Anc st.F X) (hXP : st.Anc X P) : eraseBlock X ∈ Φ.viableTree Φ.tree := by
+    obtain ⟨_, _, Y, _, hY, hXY⟩ := outage_fg_viable_of_live_fast clean hout hi locks
+      hP hp hX hFX hXP
+    exact ⟨⟨X, ⟨hX, hFX⟩, rfl⟩, mapPath .refl hFX,
+      eraseBlock Y, ⟨Y, ⟨hY.1, hY.2.1⟩, rfl⟩, ⟨Y, hY, rfl⟩,
+      mapPath hFX (Goldilocks.Anc.mono (fun _ h => h.1) hXY)⟩
+  refine ⟨eraseBlock B, viable hB hFB hBP, rfl, Or.inr ⟨fun _ => ready, ?_⟩⟩
+  rcases hstop with hhead | ⟨C, hC, hbind, hCP⟩
+  · exact Or.inl ⟨B, hhead, rfl⟩
+  · exact Or.inr ⟨eraseBlock C, viable hC (hFB.tail ⟨hB, hC, hbind.1⟩) hCP, hbind⟩
 
 /-- Source a strict FULL ancestor along the prefix kernel's run-wide path. The
 sender's durable store suffices even if its cast frame pruned that ancestor. -/
