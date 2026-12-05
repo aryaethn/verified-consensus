@@ -259,10 +259,14 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Receipt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.SourcePaths
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Quorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Authentication

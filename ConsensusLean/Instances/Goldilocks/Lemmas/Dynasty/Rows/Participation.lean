@@ -2,9 +2,11 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.CommitteeSelection
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Premises
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Invariant
 
 public section
 
@@ -47,6 +49,63 @@ theorem voteK_ncard [DecidableEq V] (hn : 1 ≤ Fintype.card V)
   cases (skeleton (Model.pubOf E) S.vote).selSpec (S.vote.voteRole s) <;> rfl
 
 variable [DecidableEq V] (hn : 1 ≤ Fintype.card V)
+
+/-- Installed participation only changes permission, not the empty initial pools. -/
+theorem nativeACTrace_init_pool (x : Fin (Fintype.card V)) (s : Nat) :
+    ((Simulation.nativeACTrace S P rho hn).init x).pool s = [] := by
+  rw [Simulation.nativeACTrace_init_eq, Simulation.nativeTrace_init_eq]
+  change (((rho.initWorld (rho.key x)).st.1 hn).node.ac).pool s = []
+  dsimp only [Model.Run.initWorld, Model.protoOf, compiled, compile, withMempool,
+    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Goldilocks.NodeAsChainShape.familyOps]
+  change (S.vote.installVote
+    (fun r => decide (rho.ownKey (rho.key x) ∈ rho.sel r))
+    (goldilocksNode (S.params (Model.pubOf E) hn)).initial).pool s = []
+  unfold VoteBinding.installVote
+  split <;> rfl
+
+/-- Native initialization is a valid AC start with only the vote gate installed. -/
+theorem nativeACTrace_voteStart (x : Fin (Fintype.card V)) :
+    AC.VoteStart (S.params (Model.pubOf E) hn).genesisRoot
+      ((Simulation.nativeACTrace S P rho hn).init x) := by
+  rw [Simulation.nativeACTrace_init_eq, Simulation.nativeTrace_init_eq]
+  change AC.VoteStart _ (((rho.initWorld (rho.key x)).st.1 hn).node.ac)
+  dsimp only [Model.Run.initWorld, Model.protoOf, compiled, compile, withMempool,
+    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Goldilocks.NodeAsChainShape.familyOps]
+  change AC.VoteStart _ (S.vote.installVote
+    (fun r => decide (rho.ownKey (rho.key x) ∈ rho.sel r))
+    (goldilocksNode (S.params (Model.pubOf E) hn)).initial)
+  unfold VoteBinding.installVote
+  split
+  · exact AC.voteStart_initial _
+  · exact ⟨_, rfl⟩
+
+/-- Native pools retain their slot form and the two-vote signer cap. -/
+theorem nativeACTrace_pool_cap (x : Fin (Fintype.card V)) (k : Nat) :
+    ∀ s, (∀ m ∈ ((Simulation.nativeACTrace S P rho hn).state x k).pool s, m.slot = s) ∧
+      ∀ y : Fin (Fintype.card V),
+        ((((Simulation.nativeACTrace S P rho hn).state x k).pool s).filter
+          (fun m => m.val = y)).dedup.length ≤ 2 := by
+  induction k with
+  | zero =>
+    intro s
+    simp only [Trace.state, nativeACTrace_init_pool, List.not_mem_nil,
+      IsEmpty.forall_iff, implies_true, List.filter_nil, List.dedup_nil,
+      List.length_nil, Nat.reduceLeDiff, and_self]
+  | succ k ih =>
+    by_cases hc : ∃ l, (Simulation.nativeACTrace S P rho hn).CallAt x k l
+    · obtain ⟨l, hc⟩ := hc
+      rw [Trace.state_succ_of_call _ hc]
+      have he := Simulation.nativeACTrace_exec S P rho hn hc.2
+      rw [hc.1] at he
+      have hp := AC.step_pool_cap x
+        ((Simulation.nativeACTrace S P rho hn).state x k) l.frame
+        ((Simulation.nativeACTrace S P rho hn).time k) l.call ih
+      rw [he] at hp
+      exact hp
+    · rw [Trace.state_succ_of_not _ (fun l h => hc ⟨l, h⟩)]
+      exact ih
 
 /-- Initialization installs exactly the selected own-key voting permission. -/
 theorem nativeACTrace_init_gate (hv : rho.ExecutionValid)

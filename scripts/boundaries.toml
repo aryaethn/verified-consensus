@@ -332,6 +332,16 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
 
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
+reason = "hP intermediate-pool membership reuses stock ACLocalRun.upTo retention; exec-only, no duplication."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
+reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint retention; exec-only, no duplication."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
