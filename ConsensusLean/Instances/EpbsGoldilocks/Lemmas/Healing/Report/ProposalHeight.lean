@@ -15,6 +15,27 @@ namespace Consensus.EpbsGoldilocks
 
 open Goldilocks
 
+/-- The proposal uses the erased parent. It still includes all rows selected for
+the raw parent: any row already on the erased parent's chain was already on the
+raw parent's chain. The converse need not follow from the common root, because
+ancestry inside the raw store has a reflexive case. -/
+theorem proposalAttestations_subset_erase {P : Goldilocks.Params} {st : Store P (Header P.n)}
+    {D : NodeBlock P (Header P.n)} (hD : D ∈ st.tree)
+    (hinj : ∀ X ∈ st.tree, ∀ Y ∈ st.tree, X.root = Y.root → X = Y) :
+    ∀ a ∈ st.proposalAttestations D, a ∈ st.proposalAttestations (eraseBlock D) := by
+  classical
+  intro a ha
+  unfold Store.proposalAttestations at ha ⊢
+  simp only [List.mem_filter, decide_eq_true_eq] at ha ⊢
+  refine ⟨ha.1, ha.2.1, ?_⟩
+  rintro ⟨X, hX, hXD, hrow⟩
+  have hE : eraseBlock D ∈ st.tree := by
+    by_cases h : X = eraseBlock D
+    · exact h ▸ hX
+    · exact (Goldilocks.Anc.mem hXD h).2
+  obtain hED : eraseBlock D = D := hinj _ hE _ hD rfl
+  exact ha.2.2 ⟨X, hX, hED ▸ hXD, hrow⟩
+
 /-- FG viability is preserved along an accepted line: either the height reaches the
 maximum or the predecessor-height witness still holds at the descendant. -/
 private theorem viable_of_store_anc {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
@@ -116,6 +137,28 @@ def SignedProposalCut {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
       proposalStore = pre ∧ ℓ.frame = proposalStore.toFrame ∧ D ∈ pre.tree ∧
       B.fgView.atts = pre.proposalAttestations d.head ∧
       pre.onBlock B = some (fgBeforeCall r y i (p+1))
+
+/-- At the signed proposal's own acceptance cut, the payload covers every row
+the raw parent selects in that exact store. -/
+theorem SignedProposalCut.accepted_parent_rows {ep : EpbsParams} {V : Type} [Fintype V]
+    [DecidableEq V] {r : (epbsSystem ep V).Run} {i : Nat} {B : Beacon (Fintype.card V)}
+    (h : SignedProposalCut r i B) :
+    let y := r.2.key B.proposer
+    ∃ p e o D, (eventLog r y i)[p]? = some e ∧
+      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
+      B.parent = some D.root ∧ D ∈ (fgBeforeCall r y i p).tree ∧
+      ∀ a ∈ (fgBeforeCall r y i p).proposalAttestations D, a ∈ B.fgPayload := by
+  obtain ⟨_, p, _, _, e, _, hp, _, _, _, _, d, _, _, o, _, _, ho, hc, D, _, hd, hpar,
+    _, _, hD, hatts, _⟩ := h
+  refine ⟨p, e, o, D, hp, ho, hc, hpar, hD, fun a ha => ?_⟩
+  change a ∈ B.fgView.atts
+  rw [hatts, ← hd]
+  apply proposalAttestations_subset_erase hD _ a ha
+  intro X hX Y hY hroot
+  change (fgBeforeCall r (r.2.key B.proposer) i p).blocks X.root = some X at hX
+  change (fgBeforeCall r (r.2.key B.proposer) i p).blocks Y.root = some Y at hY
+  rw [hroot, hY] at hX
+  exact Option.some.inj hX.symm
 
 open Classical Family Wire in
 /-- The item candidate and the logged proposer read use the same parent and FG
