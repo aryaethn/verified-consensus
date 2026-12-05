@@ -1236,7 +1236,7 @@ theorem finalized_onChain_of_storeAnc {y : V} {T : Time} {B : Beacon (Fintype.ca
       obtain ⟨u, hu⟩ := corr.1 D hD
       exact List.mem_map.mpr ⟨(eraseBlock D, u), hu, rfl⟩)
     (Family.retained_headers r y k).2 ⟨B, hB, rfl⟩
-    (extends_pending_of_anc (fun _ hz => hz) (boundTree_erase bound) (anc_erase (Φ := Φ) h))
+    (extends_pending_of_anc_sub (fun _ hz => hz) (boundTree_erase bound) (anc_erase (Φ := Φ) h))
   exact ⟨status, hm⟩
 
 open Goldilocks Model FGProjection.RunCuts in
