@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
@@ -8,7 +9,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -121,35 +121,41 @@ theorem walkInput_of_head_cast_lock_origins (hv : (epbsSystem ep V).Valid r)
     let sp := Family.params (Reads.atCut r v j)
     ∃ A, WalkInput sp q false A ∧ ∀ l ∈ A.locks,
       (∃ b k, k < j ∧ EmittedAt r b k ∧ b.slot = a.slot ∧ RunExtends r l.target b.target) ∨
-      (l.slot < a.slot ∧ ∃ i ≤ j, ∃ p ∈ Reads.talliesAt r v i, p.slot = l.slot ∧
-        ∃ x, Compat.Confirms sp p x ∧ RunExtends r l.target x) := by
+      (l.slot < a.slot ∧ ∃ i p x, WrittenBy r l (j + 1) v i p x ∧
+        (p.kind = .regular → l.slot + 2 ≤ a.slot)) := by
   intro sp
-  obtain ⟨A, hOwn, -, -, hs, -, -, -, hA, hPool, -, -, -, -, -, -, -, -, -, hOrigin, -⟩ :=
+  obtain ⟨A, hOwn, -, -, -, -, -, -, hA, hPool, -, -, -, -, -, -, -, -, -, hOrigin, -⟩ :=
     walkInput_of_head_cast_locks_own hv hq ha hy
   obtain ⟨e, he, -⟩ := cast_event r hv hq ha
   have hj := (List.getElem?_eq_some_iff.mp he).1
-  obtain ⟨-, htime, _, hhi⟩ := head_cast_sends hv hq ha
+  obtain ⟨-, -, -, hhi⟩ := head_cast_sends hv hq ha
   have hsub := store_subset_honestBlocks hv (Nat.succ_le_of_lt hj) hy
   have toRun {x y : Node} (h : LocalExtends (Reads.atCut r v (j + 1)) x y) : RunExtends r x y :=
     runExtends_of_local hsub (hsub (Goldilocks.Store.cache_invariants _ _ _ _
       (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))).1).1) h
   have bound {i : Nat} (hij : i ≤ j) {p : Tally (Fintype.card V)}
       (hp : p ∈ Reads.talliesAt r v i) {x : Node} (hc : Compat.Confirms sp p x) :
-      p.slot ≤ a.slot := by
+      p.slot ≤ a.slot ∧ (p.kind = .regular → p.slot + 2 ≤ a.slot) := by
     have hi := hij.trans_lt hj
     have hΔ : (0 : Time) < r.1.ΔAC := r.1.ΔAC_pos
     have ht := Family.evtTime_le_evtTime hv hij hj
-    by_contra hn
-    have hle : (a.slot : Int) + 1 ≤ p.slot := by omega
-    have hm := Int.mul_le_mul_of_nonneg_left hle (show 0 ≤ 4 * r.1.ΔAC by positivity)
-    rw [Int.mul_add, Int.mul_one] at hm
     rcases Compat.confirms_iff.mp hc with ⟨hr, -⟩ | ⟨ho, -⟩
     · obtain ⟨-, -, -, hpt, B, hB, -⟩ := Family.regular_event hv v hp hr
       have hpr := (AC.regTally_iff.mp hB).1
       change p.time = 4 * r.1.ΔAC * (p.slot + 1 : Nat) + 2 * r.1.ΔAC at hpr
-      push_cast at hpr
-      linarith only [hpr, hpt, ht, hhi, hm, hΔ]
-    · have hps := (AC.optTally_iff.mp (Family.optimistic_event hv v hp ho)).1
+      have hgap : p.slot + 2 ≤ a.slot := by
+        by_contra hn
+        have hle : (a.slot : Int) ≤ (p.slot : Int) + 1 := by omega
+        have hm := Int.mul_le_mul_of_nonneg_left hle (show 0 ≤ 4 * r.1.ΔAC by positivity)
+        push_cast at hpr
+        linarith only [hpr, hpt, ht, hhi, hm, hΔ]
+      exact ⟨by omega, fun _ => hgap⟩
+    · refine ⟨?_, fun hr => by rw [ho] at hr; cases hr⟩
+      by_contra hn
+      have hle : (a.slot : Int) + 1 ≤ p.slot := by omega
+      have hm := Int.mul_le_mul_of_nonneg_left hle (show 0 ≤ 4 * r.1.ΔAC by positivity)
+      rw [Int.mul_add, Int.mul_one] at hm
+      have hps := (AC.optTally_iff.mp (Family.optimistic_event hv v hp ho)).1
       have hpt := (tally_frame_retained r.2 hv v i hi p hp).1
       have h0 := (hv.in_horizon _ (List.mem_of_getElem? (List.getElem?_eq_getElem hi))).1
       rw [← Family.evtTime_of (List.getElem?_eq_getElem hi)] at h0
@@ -159,22 +165,61 @@ theorem walkInput_of_head_cast_lock_origins (hv : (epbsSystem ep V).Valid r)
         (Int.ofNat_le.mpr hps.le)
       change 4 * r.1.ΔAC * p.slot ≤ evtTime r i at hts
       linarith only [hts, ht, hhi, hm, hΔ]
+  have older {l : Lock} {i : Nat} (hij : i ≤ j) {p : Tally (Fintype.card V)}
+      (hp : p ∈ Reads.talliesAt r v i) (hs : p.slot = l.slot) (hpool : ReadPooled r v i p)
+      {x : Node} (hc : Compat.Confirms sp p x) (hpath : RunExtends r l.target x) :
+      WrittenBy r l (j + 1) v i p x ∧ (p.kind = .regular → l.slot + 2 ≤ a.slot) :=
+    ⟨writtenBy_iff.mpr ⟨by omega, hij.trans_lt hj,
+      fun hf => hy (r.2.point.faultyAt_mono (Family.evtTime_le_evtTime hv hij hj) hf),
+      hp, hs, hpool, hc, hpath⟩, fun hr => hs ▸ (bound hij hp hc).2 hr⟩
   refine ⟨A, hA, fun l hl => ?_⟩
   rcases hOrigin l hl with ⟨l₀, hl₀, hs₀, -, -, hpath⟩ | ⟨p, hp, hps, -, ⟨x, hc, hpath⟩, -, hpool⟩
   · obtain ⟨i, hij, p, hp, hps, hpool, -, x, hc, hx⟩ := writer_atCut v j l₀ hl₀
     have hps' := hps.trans hs₀
     have hpath' := toRun (hpath.trans (hx.mono (store_grows_atCut_succ v)))
-    rcases (bound hij.le hp hc).lt_or_eq with hlt | hEq
-    · exact Or.inr ⟨hps' ▸ hlt, i, hij.le, p, hp, hps', x, hc, hpath'⟩
+    rcases (bound hij.le hp hc).1.lt_or_eq with hlt | hEq
+    · exact Or.inr ⟨hps' ▸ hlt, i, p, x, older hij.le hp hps' hpool hc hpath'⟩
     · obtain ⟨b, k, hk, hb, hbs, hbx⟩ := castSlot_confirmation_earlier_support hv hq ha hy
         hij.le hp hEq hc hF (fun _ h => h) (fun heq => (hij.ne heq).elim)
         (fun b hb => (readPooled_iff.mp hpool) b (Finset.mem_union_right _ hb))
       exact Or.inl ⟨b, k, hk, hb, hbs, runExtends_trans hpath' hbx⟩
-  · rcases (bound le_rfl hp hc).lt_or_eq with hlt | hEq
-    · exact Or.inr ⟨hps ▸ hlt, j, le_rfl, p, hp, hps, x, hc, toRun hpath⟩
+  · rcases (bound le_rfl hp hc).1.lt_or_eq with hlt | hEq
+    · have hpool' : ReadPooled r v j p := readPooled_iff.mpr fun b hb => by
+        obtain ⟨hbs, u, hu⟩ := hpool b hb
+        exact ⟨hbs, u, hPool hu⟩
+      exact Or.inr ⟨hps ▸ hlt, j, p, x, older le_rfl hp hps hpool' hc (toRun hpath)⟩
     · obtain ⟨b, k, hk, hb, hbs, hbx⟩ := castSlot_confirmation_earlier_support hv hq ha hy
         le_rfl hp hEq hc hF hPool (fun _ => hOwn)
         (fun b hb => hpool b (Finset.mem_union_right _ hb))
       exact Or.inl ⟨b, k, hk, hb, hbs, runExtends_trans (toRun hpath) hbx⟩
+
+open Classical in
+/-- **Cast lock bound from the earlier ballots and older transfers.** The ballot induction
+hypothesis is used only at events strictly before this cast. The older writer goes to the
+proposal independently, with the live-lock bound and the regular writer's two-slot gap. -/
+theorem walkInput_locks_below_of_older_transfer (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    (hF : 2 * ((r.2.sel (.c1 a.slot)).filter
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
+      min (Fintype.card V) ep.headSeats) {Q : Beacon (Fintype.card V)}
+    (hIH : ∀ b k, k < j → EmittedAt r b k → b.slot = a.slot →
+      b.target = ⟨Q.root, .pending⟩)
+    (hOlder : ∀ l, a.slot ≤ l.expiry → l.slot < a.slot →
+      ∀ i p x, WrittenBy r l (j + 1) v i p x →
+        (p.kind = .regular → l.slot + 2 ≤ a.slot) → RunExtends r l.target ⟨Q.root, .pending⟩)
+    (hFrame : ∀ x, (∃ B ∈ q.frame.tree, B.root = x.root) →
+      RunExtends r x ⟨Q.root, .pending⟩ → Extends q.frame x ⟨Q.root, .pending⟩) :
+    let sp := Family.params (Reads.atCut r v j)
+    ∃ A, WalkInput sp q false A ∧ ∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
+      (∃ B ∈ q.frame.tree, B.root = l.target.root) →
+      Extends q.frame l.target ⟨Q.root, .pending⟩ := by
+  obtain ⟨-, -, hs, -, -⟩ := walkInput_of_head_cast r hv hq ha
+  obtain ⟨A, hA, hOrigin⟩ := walkInput_of_head_cast_lock_origins hv hq ha hy hF
+  refine ⟨A, hA, fun l hl hLive hRoot => hFrame l.target hRoot ?_⟩
+  rcases hOrigin l hl with ⟨b, k, hk, hb, hbs, hPath⟩ | ⟨hOld, i, p, x, hWrite, hGap⟩
+  · rwa [hIH b k hk hb hbs] at hPath
+  · exact hOlder l (hs ▸ hLive) hOld i p x hWrite hGap
 
 end Consensus.EpbsGoldilocks
