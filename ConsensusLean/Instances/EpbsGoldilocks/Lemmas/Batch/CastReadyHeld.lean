@@ -1,9 +1,12 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Cast readiness for a candidate held early, at any later slot
 
@@ -90,6 +93,24 @@ theorem cast_ready_of_held (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : N
     obtain ⟨-, -, P, u, τ, hP, hu, -, hτ, ht⟩ :=
       full_line_observations hv hjl hkj hq hbk hEnv hObs (hf.symm ▸ hB) (hf.symm ▸ hpath)
     exact ⟨P, ⟨u, hu⟩, hP, τ, ht.trans_lt (hkt'.trans hdl), hτ⟩
+
+/-- **An honest proposer holds its proposal from the proposal tick**, by `ts(b.slot) + Δ`: the
+holder input of `cast_ready_of_held` (`proposal_own_accept`). -/
+theorem proposer_holds (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {i : Nat} {b : Beacon (Fintype.card V)} (hB : HonestProposal r i b) (hs0 : 0 < b.slot) :
+    ∃ x k, k ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime k) ∧
+      b ∈ (Reads.atCut r x k).node.fg.tree ∧ r.2.cutTime k ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  obtain ⟨hacc, -⟩ := proposal_own_accept hv hnc hB hs0
+  have he : r.2.events[i]? = some (.tick (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot)) := hB.1.1
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have ht : r.2.cutTime (i + 1) = 4 * r.1.ΔAC * b.slot := Family.evtTime_of he
+  refine ⟨_, i + 1, hil, ?_, Family.accept_tree hv hacc, by rw [ht]; linarith⟩
+  rw [ht]
+  have hle : (4 * r.1.ΔAC * b.slot : Time) ≤ slotStart r b.slot + r.1.ΔAC := by
+    change _ ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC
+    linarith
+  exact fun hf => hB.2 (r.2.point.faultyAt_mono hle hf)
 
 end Consensus.EpbsGoldilocks
 
