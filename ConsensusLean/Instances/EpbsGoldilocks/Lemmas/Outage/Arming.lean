@@ -245,16 +245,17 @@ theorem refinedTip_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {A : Stat
     (ham.trans (live_le_anchor hTree hRoot (live_comparable_of_chain hRoot hChain) hm))
 
 open Classical in
-/-- A walk above a protected node cannot retreat below it if every FULL prefix
-of that node passes the exact, strict timeout test. This is a local premise on
-the consuming state, not a consequence of global payload availability. -/
+/-- A walk above a protected node cannot retreat below it. An early emission
+already proves the walk is ready; at timeout, supply the protected node's FULL
+prefix samples from the consuming state. -/
 theorem tryHead_extends_of_full_prefix_ready {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {a : Node} {self : Fin sp.n}
     {e : Em sp} {v : HeadVote sp.n}
     (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
     (hwalk : Extends Φ a (walk sp A Φ t false).2.1)
-    (fullPrefixReady : ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+    (readyOrEarly : t < sp.ts (sp.slot t) + sp.Δ ∨
+      ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
       ReadyPayload B A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
         (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
     (he : e ∈ (tryHead sp A Φ t self).2) (hv : e.msg = .head v) : Extends Φ a v.target := by
@@ -267,6 +268,7 @@ theorem tryHead_extends_of_full_prefix_ready {sp : Goldilocks.AC.ACParams} {A : 
   dsimp only at he hwalk
   split at he
   · simp at he
+  rename_i hgate
   split at he
   · simp at he
   let ready := fun x => ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ x →
@@ -277,6 +279,8 @@ theorem tryHead_extends_of_full_prefix_ready {sp : Goldilocks.AC.ACParams} {A : 
   have hax : Extends Φ a x := by
     by_cases h : ready H
     · simpa only [x, ite_eq_left h] using hwalk
+    rcases readyOrEarly with hearly | fullPrefixReady
+    · exact (hgate ⟨hearly, Or.inr (Or.inr h)⟩).elim
     have ha : p a := ⟨hFa, hwalk, fullPrefixReady⟩
     obtain ⟨m, hm⟩ := Confirmation.deepest_exists hTree ha
       (fun _ hx => root_of_extends ⟨Φ.F, hF, rfl⟩ hx.1)
@@ -606,7 +610,7 @@ theorem outage_cast_extends_of_service {avail : PayloadId → Time → Prop} (hS
       (p, u) ∈ Reads.samples (Reads.atCut r y k).node.ac → (p, u) ∈ use.acPre.observations)
     (he : em ∈ (AC.tryHead (Family.params (Reads.atCut r y j)) use.acPre Φ (evtTime r j) self).2)
     (hv : em.msg = .head v) : Extends Φ a v.target := by
-  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa hwalk ?_ he hv
+  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa hwalk (Or.inr ?_) he hv
   intro B hB ha
   obtain ⟨P, e, hb, hav, he', hf, hH, hh, haw, hc, ht⟩ := hPrefix B hB ha
   exact oldEnvelope_ready_of_service hS hb hav hw he' hf hH hh haw hc ht
@@ -860,7 +864,7 @@ theorem timeout_tick_head_extends_of_outage_service {avail : PayloadId → Time 
   have ht' : evtTime r j = sp.ts (sp.slot (evtTime r j)) + sp.Δ := by
     rw [Family.evtTime_of he]
     exact ht
-  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa hwalk ?_ htry hvote
+  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa hwalk (Or.inr ?_) htry hvote
   intro B hB hBa
   obtain ⟨C, hC, rfl⟩ := hB
   change Extends Φ ⟨C.root, .full⟩ a at hBa

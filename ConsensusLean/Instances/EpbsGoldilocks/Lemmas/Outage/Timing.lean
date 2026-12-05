@@ -45,6 +45,83 @@ theorem outage_restored_window (h : OutagePolicy r T b₀ b₁)
     exact_mod_cast hle)
   linarith [hw.2.2.2.2.2.1]
 
+/-- Source data have a pre-stop delivery deadline no later than the timeout of
+any slot in the arming band, even when the holder restarted at its window start. -/
+theorem outage_source_deadline (h : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (horizon : b₀ ≤ r.2.horizon) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := outageWinStart sp b₀ r.2.horizon
+    0 ≤ w ∧ max T w + sp.Δ ≤ b₀ ∧
+      ∀ s : Nat, (coverLabel sp b₀ : Int) - ep.k ≤ s →
+        max T w + sp.Δ ≤ sp.ts s + sp.Δ := by
+  intro sp w
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hΔ := r.1.ΔAC_pos
+  have hK : 0 ≤ (4 * (ep.k : Time)) * r.1.ΔAC := by positivity
+  have hb : T + r.1.ΔAC ≤ b₀ := by linarith
+  have hTb : T ≤ b₀ := by linarith
+  have hTh : 0 ≤ r.2.horizon := hT.trans (hTb.trans horizon)
+  have hw := (outage_window_numbers (sp := sp) hT hlag hstop hbud hTh).2.1
+  have hTw : T ≤ w := by
+    rw [show w = outageWinStart sp b₀ r.2.horizon from rfl, outageWinStart_eq]
+    exact le_min ((show T ≤ b₀ - (4 * sp.k + 6) * sp.Δ by exact le_sub_iff_add_le.mpr hlag).trans
+      (le_max_right _ _)) (hTb.trans horizon)
+  have hwb : w ≤ b₀ - sp.Δ := by
+    rw [show w = outageWinStart sp b₀ r.2.horizon from rfl, outageWinStart_eq]
+    apply (min_le_left _ _).trans
+    apply max_le <;> change _ ≤ b₀ - r.1.ΔAC
+    · linarith
+    · change b₀ - (4 * (ep.k : Time) + 6) * r.1.ΔAC ≤ b₀ - r.1.ΔAC
+      linarith
+  rw [max_eq_right hTw]
+  refine ⟨hw.1, le_sub_iff_add_le.mp hwb, fun s hs => ?_⟩
+  exact add_le_add_left (hw.2.1.trans ((ts_le_iff sp).2 hs)) _
+
+/-- A holder counted at the end of the arming window was honest and awake
+throughout that window, with the same widened catch-up used in the count. -/
+theorem outage_holder_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (horizon : 0 ≤ r.2.horizon) {y : V} :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := outageWinStart sp b₀ r.2.horizon
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    y ∈ (r.2.point.retain z).readyAt c z →
+    r.2.point.AwakeOnClosed y w z ∧ ∀ u ≤ z, r.2.point.HonestAt y u := by
+  classical
+  intro sp w z η c hy
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hw : max 0 (z - η) ≤ w := (outage_window_numbers (sp := sp) hT hlag hstop hbud horizon).2.2
+  have hready : (r.2.point.retain z).Ready c y z := (Finset.mem_filter.mp hy).2
+  have hc : η - 1 ≤ c := le_max_right _ _
+  have hleft : max 0 (z - c - 1) ≤ w := (max_le_max le_rfl (by linarith)).trans hw
+  exact ⟨fun u hwu huz => hready.2 u (hleft.trans hwu) huz,
+    fun u huz hbad => hready.1 (r.2.point.faultyAt_mono huz hbad)⟩
+
+/-- A caster awake in the arming window is charged either to the holder set or
+to the opponents, even if compromised only after its cast. -/
+theorem outage_caster_classified (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (horizon : 0 ≤ r.2.horizon) {y : V} {u : Time} :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := outageWinStart sp b₀ r.2.horizon
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    w ≤ u → u ≤ z → r.1.awake y u = true → y ∈ R ∪ O := by
+  classical
+  intro sp w z η c R O hwu huz haw
+  by_cases hR : y ∈ R
+  · exact Finset.mem_union_left _ hR
+  apply Finset.mem_union_right
+  by_cases hF : y ∈ r.2.point.faultyAt z
+  · exact Finset.mem_union_right _ hF
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hw : max 0 (z - η) ≤ w := (outage_window_numbers (sp := sp) hT hlag hstop hbud horizon).2.2
+  exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr
+    ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, u, hw.trans hwu, huz, hF, haw⟩, hR⟩)
+
 /-- A read after the advertised recovery delay has a latest regular confirmation gate
 whose voting phase was already served by the restored network. -/
 theorem outage_latest_confirmation_gate (h : OutagePolicy r T b₀ b₁)
