@@ -163,6 +163,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLo
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.RestartBound
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Rise
