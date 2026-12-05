@@ -395,8 +395,8 @@ theorem ballotAbove_of_le_castF (hv : (epbsSystem ep V).Valid r)
 HEAD ballot `a` of a later slot emitted at event `j`, the earlier honest ballots of later slots
 above `P`, the relayed and resolved ballots of slot `a.slot − 1`, at every cast state `A` and
 cast store `st` (`castStore_of_cast`) that holds `P` strictly above its finalized block with
-`P`'s line FG-viable in it: `P` is older than the cast, `tryHead_carry`'s cover holds at the
-erased `P`, and the walk domain contains its line. -/
+`P`'s line FG-viable in it: `tryHead_carry`'s cover holds at the erased `P`, and the walk domain
+contains its line. -/
 def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (z : Time) (Q : Lock → Nat → Prop) :
     Prop :=
   ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
@@ -421,8 +421,7 @@ def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (z : Time) (Q : Lock → Nat
         let Φ := q.frame
         let t := q.time
         let b := eraseBlock P
-        b.slot < sp.slot t ∧
-          (∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+        (∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
             (∀ k ∈ S, k ∈ (AC.views sp A Φ t false).participants ∧
               (1 < ((AC.views sp A Φ t false).held.filter
                   fun (v : HeadVote sp.n) => v.signer = k).card ∨
@@ -491,7 +490,7 @@ theorem lockCarryStep_of_castCover (hv : (epbsSystem ep V).Valid r)
   have hRj := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)).1
   rcases hcmp hRj (store_tree_mono_atCut r v hjl) with hPF | hFP
   · exact ballotAbove_of_le_F hv ha hP hPF
-  obtain ⟨hPj, hready⟩ := castLineReady_iff.mp (hLR hFP)
+  obtain ⟨hPs, hPj, hready⟩ := castLineReady_iff.mp (hLR hFP)
   obtain ⟨A, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, -, hlocksA, -⟩ :=
     walkInput_of_head_cast_locks r hv hq hqa
   have hA' : CastState r v j q a A :=
@@ -543,7 +542,9 @@ theorem lockCarryStep_of_castCover (hv : (epbsSystem ep V).Valid r)
     rcases nodesComparable_iff.mp hc with h | h
     · exact Or.inl (frame_extends_of_runExtends hinj hst hstH hPf hlf h)
     · exact Or.inr (frame_extends_of_runExtends hinj hst hstH hlf hPf h)
-  obtain ⟨hbs, ⟨S, hc, hS, hCount⟩, hWalk⟩ := hC l n hl P hP hPr a j ha hjz hlt hprior hRH
+  have hbs : (eraseBlock P).slot < (Family.params (Reads.atCut r v j)).slot q.time :=
+    h2 ▸ hPs
+  obtain ⟨⟨S, hc, hS, hCount⟩, hWalk⟩ := hC l n hl P hP hPr a j ha hjz hlt hprior hRH
     hRR q hq hqa hqh A hA' st hst hfr hlo hhi (castLine_viable hv hnc hf hjl hT hst hhi) hPst
     hFPst hnPF
   refine ballotAbove_of_cast hv hnc hq hqa hqh hP hb rfl ?_
