@@ -1,14 +1,18 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Lemmas.Model.Objects
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 
@@ -377,6 +381,78 @@ theorem proposalRead_childReady {i s : Nat} {Cp : Beacon (Fintype.card V)}
   have h := proposalRead_readyPayload hC hpos hR
   rw [hCs] at h
   exact h
+
+/-- Supply the replay's FULL-rival premise from fresh cast receipts or the proposer's
+readiness for a held FULL child. Only an older viable head needs separate transport. -/
+theorem deadline_splitF_of_relay (hv : (epbsSystem ep V).Valid r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {g z : Time} (hnet : NetService r g z) {i j k : Nat} {y : V}
+    {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
+    (hz : evtTime r i ≤ z) (hg : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
+    (hrs : ∀ l ≤ i, RestartAt r (r.2.key Q.proposer) l →
+      evtTime r l ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
+    (hAwake : r.2.point.AwakeOnClosed (r.2.key Q.proposer) (slotStart r k) (slotStart r (k + 1)))
+    {p q : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hpk : p.kind = .proposer) (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
+    (hMem : Q ∈ q.frame.tree) (hFrameP : Goldilocks.FrameOK p.frame)
+    (hFrameQ : Goldilocks.FrameOK q.frame)
+    (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
+    (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
+    {A : State (Fintype.card V)} (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A)
+    (hAE : A.envelopes ⊆ (Reads.atCut r y (j + 1)).node.ac.envelopes)
+    (hAO : A.observations ⊆ (Reads.atCut r y (j + 1)).node.ac.observations)
+    {ap aq dp dq} (hPd : p.walkDomain = some (ap, dp)) (hQd : q.walkDomain = some (aq, dq))
+    (hOlderHead : ∀ B C, B ∈ q.frame.viableHeads → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → B.slot < k → OlderFullWins q.frame q.heads B → dp ⟨B.root, .full⟩) :
+    ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ →
+      (B.slot = k ∧ directMajority B (AC.splitCount (Family.params (Reads.atCut r y j))
+        A q.frame (k + 1) false B) ∨ B.slot < k ∧ OlderFullWins q.frame q.heads B) →
+      dp ⟨B.root, .full⟩ := by
+  obtain ⟨ev, hev, het⟩ := cast_event r hv hq hh
+  have hj := (List.getElem?_eq_some_iff.mp hev).1
+  have hyj : r.2.point.HonestAt y (evtTime r j) := by
+    simpa only [evtTime, Run.cutTime, hev, het] using hy
+  have hi : r.2.events[i]? = some (.tick (r.2.key Q.proposer) (slotStart r Q.slot)) := hQ.1.1
+  have hit : evtTime r i = slotStart r Q.slot := by simp only [evtTime, Run.cutTime, hi, Event.time]
+  have hyi : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i) := by
+    rw [hit]
+    exact fun hf => hQ.2 (r.2.point.faultyAt_mono (Int.le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
+  have hCastBound : BoundTree q.frame.tree := by
+    have hKeep := (tally_frame_retained r.2 hv y j hj q hq).2
+    have hBound := boundTree_erase
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+    exact boundTree_iff.mpr fun C hC B hB => boundTree_iff.mp hBound C (hKeep hC) B (hKeep hB)
+  have hUnique D (hD : D ∈ q.frame.tree) (hDs : D.slot = k + 1) : D = Q := by
+    have hEq := slot_succ_tree_unique r hv hQs hQ.1 hq hh (ht.symm ▸ hQ.2) D hD hDs
+    have hRoot : (eraseBlock D).root = Q.root := congrArg Goldilocks.Block.root hEq
+    exact hFrameQ.coherent.1 hD hMem hRoot
+  have hqSlot : (Family.params (Reads.atCut r y j)).slot q.time = k + 1 := by
+    obtain ⟨_, -, hslot, -⟩ := walkInput_of_head_cast r hv hq hh
+    exact hslot.symm.trans (hs.trans hQs)
+  let P := eraseState (proposalRead ep r i (r.2.key Q.proposer) (slotStart r (k + 1))).node.ac
+  have hP : WalkInput (Family.params (Reads.atCut r y j)) p true P :=
+    proposed_read_walkInput r hQs hQ.1 hp hpk
+  have hSlots B (hB : B ∈ q.frame.tree) : B.slot ≤ k + 1 :=
+    (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs)
+  have hFresh := splitF_fresh hv hS hSS hnet hQ.1 hQs hyi hz hg hrs hAwake hj hyj rfl hAE hAO hqSlot
+    hP hA hPd hQd hMem hFrameQ.coherent.1 hCastBound hFrameP.rooted.2 hTree hViable hSlots
+    hUnique (fun B => B.slot = k) (fun _ _ hBs => Or.inl hBs)
+  obtain ⟨-, hpFrame, -, -, -, -⟩ := proposed_read_walk r hQs hQ.1 hp hpk
+  have hChild := splitF_of_full_child hP hA hPd hQd hMem hFrameQ.coherent.1 hCastBound
+    hFrameP.rooted.2 hTree hViable hSlots hUnique
+    (fun _ _ hB hD hBind => proposalRead_childReady hQ.1 hQs (hpFrame ▸ hB) (hpFrame ▸ hD) hBind)
+  intro B C hB hC hBind hStart hEnd hD hGate
+  rcases hGate with ⟨hBs, _⟩ | ⟨hBs, hWin⟩
+  · exact hFresh B C hB hC hBind hStart hEnd hD hBs
+  · classical
+    by_cases hHead : B ∈ q.frame.viableHeads
+    · exact hOlderHead B C hHead hC hBind hStart hEnd hD hBs hWin
+    · exact hChild B C hB hC hBind hStart hEnd hD hHead
 
 end Run
 
