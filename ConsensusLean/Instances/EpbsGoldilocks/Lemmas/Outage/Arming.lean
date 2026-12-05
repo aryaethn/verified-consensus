@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
@@ -408,7 +409,8 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
     (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * s) t) :
     let g : Time := 4 * r.1.ΔAC * s + 6 * r.1.ΔAC
     ∃ i e ℓ, i < ((epbsSystem ep V).trace r).endCut t ∧ evtTime r i = g ∧
-      (eventLog r y i)[0]? = some e ∧ e.cut = .ac ℓ ∧ ℓ.call = .tick ∧
+      r.2.events[i]? = some (.tick y g) ∧ (eventLog r y i)[0]? = some e ∧
+      e.cut = .ac ℓ ∧ ℓ.call = .tick ∧
       let sp := Family.params (Reads.atCut r y i)
       let A := eraseState e.acPre
       let Φ := eraseFrame ℓ.frame
@@ -457,7 +459,7 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
     rw [hslot, show ((s + 1 : Nat) : Int) - 1 = s by omega]
     exact restart_le_of_awake_tick hv hi (fun u hu hg' => awake u hu (hg'.trans ht))
   obtain ⟨hl, hs⟩ := AC.tick_keeps_regular L.key hjoin hslot hphase (Φ := eraseFrame f)
-  exact ⟨i, _, _, hic, htick, hlog, rfl, rfl, hjoin, hslot, hl, hs⟩
+  exact ⟨i, _, _, hic, htick, hi, hlog, rfl, rfl, hjoin, hslot, hl, hs⟩
 
 open Classical in
 /-- The saved field of the first awake tick call is the saved field at the
@@ -473,6 +475,25 @@ theorem saved_of_first_tick_call (hv : (epbsSystem ep V).Valid r) {y : V} {i : N
   rw [← List.head?_eq_getElem?, hf] at hlog
   obtain rfl := Option.some.inj hlog
   exact saved_after_tick_duty s hv y he haw
+
+open Classical in
+/-- A positive label's saved row at a later first tick call is exactly what
+the label's regular gate wrote, even if the holder restarted in between. -/
+theorem saved_between_logged_gates (hv : (epbsSystem ep V).Valid r) {y : V} {s i j : Nat}
+    (hs : 0 < s) (hij : i < j) (hj : j ≤ r.2.events.length)
+    (hi : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
+    (hai : r.1.awake y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC))
+    {t : Time} (he : r.2.events[j]? = some (.tick y t)) (haj : r.1.awake y t)
+    {e : LogEntry (Family.params (Reads.atCut r y i))} (hei : (eventLog r y i)[0]? = some e)
+    {f : LogEntry (Family.params (Reads.atCut r y j))} (hej : (eventLog r y j)[0]? = some f) :
+    f.acPre.saved s = e.acPost.saved s := by
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hlog := eventLog_tick_first r y j t he haj hsel
+  rw [List.head?_eq_getElem?, hej] at hlog
+  cases Option.some.inj hlog
+  exact (saved_eq_after_gate hv y hs hij hj hi).trans (saved_of_first_tick_call hv hi hai hei s)
 
 open Classical Goldilocks.AC in
 /-- Conditional arming at an actual joined gate: the read must either already
@@ -502,7 +523,7 @@ theorem regular_gate_arms (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) (a 
       let Φ := eraseFrame ℓ.frame
       RunExtends r a ⟨Φ.F.root, .pending⟩ ∨
         ∃ x, Extends Φ a x ∧ (⟨x, s, false, s + ep.k⟩ : Lock) ∈ e.acPost.locks := by
-  obtain ⟨i, e, ℓ, _, ht, he, hc, hk, _, _, hLocks, _⟩ :=
+  obtain ⟨i, e, ℓ, _, ht, _, he, hc, hk, _, _, hLocks, _⟩ :=
     regular_gate_logged hv s le_rfl horizon honest awake
   refine ⟨i, e, ℓ, ht, he, hc, hk, ?_⟩
   rcases coverOrRows i e ℓ ht he hc hk with hF | ⟨hTree, hRoot, hcan, hn, hVeto, hresult, hrows⟩
@@ -985,6 +1006,46 @@ theorem full_source_of_run_ancestor {avail : PayloadId → Time → Prop}
     (fun k hk => Family.evtTime_le_evtTime hv (Nat.lt_succ_iff.mp hk) hi) hiT hT
     hC (fun _ h => h) (run_extends_in_heldTree hv clean ⟨hlen, hx⟩ hpath htip) hne
 
+private theorem head_target_in_frame {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {e : AC.Em sp} {v : HeadVote sp.n}
+    (hF : Φ.F ∈ Φ.tree) (he : e ∈ (AC.tryHead sp A Φ t self).2) (hv : e.msg = .head v) :
+    ∃ B ∈ Φ.tree, B.root = v.target.root := by
+  classical
+  have hStart (x : Node) : AC.beacon sp Φ x ∈ Φ.tree := by
+    unfold AC.beacon
+    split
+    · rename_i h
+      exact h.choose_spec.1
+    · exact hF
+  have hw : ∃ B ∈ Φ.tree, B.root = (AC.walk sp A Φ t false).2.1.root := by
+    unfold AC.walk
+    dsimp only [Bool.false_eq_true, ite_false]
+    refine root_of_extends ?_ (headWalk_extends _ _ _ _ _ _ _ _ _ _ (hStart _))
+    exact ⟨_, hStart _, rfl⟩
+  unfold AC.tryHead at he
+  dsimp only at he
+  split at he
+  · cases he
+  generalize AC.walk sp A Φ t false = w at hw he
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hw he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  obtain rfl := List.mem_singleton.mp he
+  obtain rfl := Message.head.inj hv
+  have present_root (a : Node) (b : Bool) : (AC.present a b).root = a.root := by
+    unfold AC.present
+    split <;> rfl
+  rw [present_root]
+  split
+  · exact hw
+  · cases h : Confirmation.deepest Φ _ with
+    | none => exact ⟨Φ.F, hF, rfl⟩
+    | some a =>
+      exact root_of_extends ⟨Φ.F, hF, rfl⟩ (Confirmation.deepest_spec h).1.1
+
 /-- Source a FULL ancestor from an actual sender tally. The sender's next cut
 retains both the tally frame and the input to the HEAD readiness check. -/
 theorem full_source_of_head_tally {avail : PayloadId → Time → Prop}
@@ -1005,6 +1066,46 @@ theorem full_source_of_head_tally {avail : PayloadId → Time → Prop}
   obtain ⟨A, self, em, hem, hm, henv, hobs⟩ := head_cast_payload_at_next_cut r hv hq hvq
   exact full_source_of_supporting_head hv clean adm hi hx hiT hT
     hC ⟨A, q.frame, self, em, ht ▸ hem, hm, hstored, hpath, henv, hobs⟩
+
+/-- Source a FULL ancestor of an actual sender tally from a run-wide path.
+Only the terminal case needs the cast's exact sampling evidence. -/
+theorem full_source_of_head_tally_run {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (clean : ¬ (epbsSystem ep V).Excuse r)
+    (adm : Admissible ep r avail) {x : V} {i : Nat} {T : Time}
+    {C : Beacon (Fintype.card V)} {v : HeadVote (Fintype.card V)}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r x i)
+    (hvq : q.emittedHead = some v) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hiT : evtTime r i ≤ T) (hT : T ≤ r.2.horizon) (hC : C ∈ HonestBlocks r)
+    (hpath : RunExtends r ⟨C.root, .full⟩ v.target) :
+    ∃ P j, P.Binds C id ∧ avail (payloadId C) T ∧
+      r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
+      0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  by_cases heq : v.target = ⟨C.root, .full⟩
+  · exact full_source_of_head_tally hv clean adm hq hvq hx hiT hT hC (heq ▸ .refl)
+  obtain ⟨ev, hev, _⟩ := cast_event r hv hq hvq
+  have hi := (List.getElem?_eq_some_iff.mp hev).1
+  obtain ⟨_, hstored⟩ := tally_frame_retained r.2 hv x i hi q hq
+  obtain ⟨A, self, em, hem, hm, _, _⟩ := head_cast_payload_at_next_cut r hv hq hvq
+  obtain ⟨B, hB, hBr⟩ := head_target_in_frame (cast_frame_F_mem r hv hq hvq) hem hm
+  obtain ⟨D, hD, rfl⟩ := hstored hB
+  exact full_source_of_run_ancestor hv clean adm hi hx hiT hT hC hpath (Ne.symm heq) ⟨D, hD, hBr⟩
+
+/-- Apply prefix safety to the logged emission of the same tally used to source
+the FULL binding. The read can be a strict ancestor of its prefix origin. -/
+theorem full_source_of_prefix_head {avail : PayloadId → Time → Prop} {b T : Time}
+    (clean : CleanRun r) (adm : Admissible ep r avail) (kernel : PrefixKernel r b)
+    {s : Nat} {a : Node} (origin : OriginBy r b s a) {x : V} {i p : Nat}
+    {C : Beacon (Fintype.card V)} {v : HeadVote (Fintype.card V)}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r x i)
+    (hvq : q.emittedHead = some v) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hh : HonestHeadAt r x i p v)
+    (hib : evtTime r i ≤ b) (hiT : evtTime r i ≤ T) (hT : T ≤ r.2.horizon) (hslot : s < v.slot)
+    (hC : C ∈ HonestBlocks r) (ha : RunExtends r ⟨C.root, .full⟩ a) :
+    ∃ P j, P.Binds C id ∧ avail (payloadId C) T ∧
+      r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
+      0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  exact full_source_of_head_tally_run clean.1 clean.2 adm hq hvq hx hiT hT hC
+    (ha.trans (kernel.voteLine s a origin x i p v hh hib hslot))
 
 private theorem tryHead_readPoint_payload {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp}
