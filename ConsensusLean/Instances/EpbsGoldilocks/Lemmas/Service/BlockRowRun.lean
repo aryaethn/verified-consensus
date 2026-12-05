@@ -20,8 +20,7 @@ honest `y` at a call `j` past `D = max τ g + Δ` with `B` above `y`'s finalized
    item object of each ancestor. Open.
 2. **Holding**: under Healthy the wrapper is held by `y` by `D − 1` (`held_of_healthy`), with no
    restart of `y` after its receipt.
-3. **Acceptance at the call** (`accepted_of_blockCall`, proved here from the named premise
-   `BlockRefused`): a block call of `y` on `B` at a store that holds `B`'s parent with `B` above
+3. **Acceptance at the call** (`accepted_of_blockCall`): a block call of `y` on `B` at a store that holds `B`'s parent with `B` above
    the finalized block puts `B` in `y`'s tree, since an honest store accepted `B`.
 4. **Retry** (`Lemmas/Service/Tracked`): the received item stays seen or queued; once the parent
    is stored and its payload ready (`reader_sample_before`), it is seen (`seen_of_tracked_ready`),
@@ -29,8 +28,8 @@ honest `y` at a call `j` past `D = max τ g + Δ` with `B` above `y`'s finalized
    `block_service_psync_at` (Goldilocks Lemmas/Growing/Obligations/Network/PSync.lean:355).
 
 `BlockRefused` is the refusal half of the call-store replay (`fgBeforeCall`): a logged refused
-block call is refused by the replayed store before it. It is to be supplied by the call-store
-replay in `Lemmas/Healing/Reset/CallStore.lean`. -/
+block call is refused by the replayed store before it (`fgBeforeCall_of_refused_block` in
+`Lemmas/Healing/Reset/CallStore.lean`). -/
 
 namespace Consensus.EpbsGoldilocks
 
@@ -47,13 +46,17 @@ theorem blockRefused_iff (r : (epbsSystem ep V).Run) : BlockRefused r ↔
     ∀ y i p e (B : Beacon (Fintype.card V)), (eventLog r y i)[p]? = some e →
       e.cut = .fg (.block B false) → (fgBeforeCall r y i p).onBlock B = none := Iff.rfl
 
+/-- The call-store replay records refusals. -/
+theorem blockRefused (r : (epbsSystem ep V).Run) : BlockRefused r :=
+  fun _ _ _ _ _ he hb => fgBeforeCall_of_refused_block he hb
+
 /-- **Step 3: a block call on an accepted block, at a store holding its parent below the
 finalized block, leaves the block in the caller's tree.** Another store accepted `B` at its own
 call; both stores are reachable and hold only coherent blocks, so `y`'s store accepts too
 (ProtocolBlocks `onBlock_accepts_of_accepted`), and a refused logged call would contradict
 `BlockRefused`. -/
 theorem accepted_of_blockCall {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) (href : BlockRefused r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
     {x : V} {i₀ p₀ : Nat} {e₀} {B : Beacon (Fintype.card V)}
     (he₀ : (eventLog r x i₀)[p₀]? = some e₀) (hc₀ : e₀.cut = .fg (.block B true))
     {y : V} {i p : Nat} {e} {acc : Bool}
@@ -91,7 +94,7 @@ theorem accepted_of_blockCall {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V
     cases acc with
     | true => exact accept_tree hv ⟨hil, e, List.mem_of_getElem? he, hc⟩
     | false =>
-      rw [href y i p e B he hc] at hon
+      rw [blockRefused r y i p e B he hc] at hon
       cases hon
 
 /-- **Step 1: publication.** An honest acceptance or own block releases, at the same event, a
@@ -110,13 +113,13 @@ theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Va
           it.beacon ep.genesisRoot (r.2.hash it) key = A := by
   sorry
 
-/-- **Block row of NetService from Healthy**, given `NoEarlyCopy` and `BlockRefused`. Open:
+/-- **Block row of NetService from Healthy**, given `NoEarlyCopy`. Open:
 the assembly of steps 1–4 above. -/
 theorem netService_block {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
     (hadm : Admissible ep r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    (hne : NoEarlyCopy r) (href : BlockRefused r) {z : Time} (hz : z ≤ r.2.horizon) :
+    (hne : NoEarlyCopy r) {z : Time} (hz : z ≤ r.2.horizon) :
     ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →
     ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
       deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
