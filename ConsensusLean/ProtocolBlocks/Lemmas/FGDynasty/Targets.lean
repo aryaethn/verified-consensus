@@ -1,5 +1,6 @@
 module
-public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Authentication
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Signers
 
 public section
 namespace Consensus.Goldilocks.Dynasty

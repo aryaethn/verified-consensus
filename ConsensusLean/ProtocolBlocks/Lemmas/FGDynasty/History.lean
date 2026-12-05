@@ -139,6 +139,14 @@ theorem stateTransition_entry (gp : FGParams)
 def Origin (gp : FGParams) (c : List (FGBlock gp.n)) (j root : Nat) : Prop :=
   ∃ u, entryState gp c j = some u ∧ u.Th = root
 
+theorem origin_iff (gp : FGParams) (c : List (FGBlock gp.n)) (j root : Nat) :
+    Origin gp c j root ↔ ∃ u, entryState gp c j = some u ∧ u.Th = root := by rfl
+
+theorem origin_append (gp : FGParams) {c : List (FGBlock gp.n)} {j root : Nat}
+    (ho : Origin gp c j root) (d : List (FGBlock gp.n)) : Origin gp (c ++ d) j root := by
+  obtain ⟨u, hu, hr⟩ := (origin_iff gp c j root).mp ho
+  exact (origin_iff gp (c ++ d) j root).mpr ⟨u, entryState_append gp hu d, hr⟩
+
 theorem replay_origins (gp : FGParams) {c : List (FGBlock gp.n)}
     {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) :
     (∃ u, entryState gp c s.h = some u ∧ u.Th = s.Th ∧
@@ -320,6 +328,12 @@ theorem entryState_latest (gp : FGParams) {c : List (FGBlock gp.n)}
           cases hv
         · exact (stateTransition_latest gp ht).1.trans he.symm
       · cases hu
+
+theorem replay_current_origin (gp : FGParams) {c : List (FGBlock gp.n)}
+    {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) :
+    Origin gp c s.h s.Th := by
+  obtain ⟨u, hu, hr, _⟩ := (replay_origins gp hc).1
+  exact (origin_iff gp c s.h s.Th).mpr ⟨u, hu, hr⟩
 
 end Consensus.Goldilocks.Dynasty
 end
