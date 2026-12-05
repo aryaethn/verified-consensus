@@ -3178,3 +3178,68 @@ So the child binds st, and `RunExtends r ⟨P,st⟩ ⟨F_q,PENDING⟩`. No reset
 §22's "FG safety puts a withheld finalized fork below every high block". Scope note: L's
 supporter cast and c's cast must both lie inside the window, and `sources` must contain only
 window locks.
+
+### §36: Refined's `ConfWalkDomain` (P2) for low ConfLock outputs — HOLDS (argued); §31 step 1 corrected
+
+Context: work/epbs-m4-cac-refined bb89432a1f, `Compat/HealedCarry.lean:316`. ConfLock outputs
+x = ⟨X,st⟩ at slot m after the base, with no HighAt. The cast domain `dq` is `inDomain` of the
+walk (`AC.lean:213-217`).
+
+**Correction to §31.** Step 1 ("x is high because a supporter's ballot names a block of height
+≥ H+1") does not follow: a ballot above x says nothing about σ(X). Low outputs are possible, and
+`viable_line_local` cannot be applied to them (it needs `resetHeight+1 ≤ σ(b).h`). The derivation
+still goes through for low X, with step 5 split on the height of the deciding entry instead.
+
+**Sketch for low X (σ(X).h ≤ H).** Let E be §31's deciding entry at the cast store: the top entry
+at hmax−1 when hj+1 < hmax, else J. E is viable.
+- **h(E) > H.** E is named by an honest row of height h(E) > H, so the row is post-reset and is
+  sourced by a high joint lock l′ (`AttSourcedByLock`). The joint induction makes `l′.target`
+  comparable with x (§31 step 3, unchanged). `l′.target` is high, so it cannot be ⪯ ⟨X,st⟩: it is
+  ⪰ the st-child C of X. E ⪯ X is impossible by heights, so C ⪯ E. E ∈ S (§31 step 4), so X and C
+  are in viableTree S.
+- **h(E) ≤ H.** Then hmax ≤ H+1 (in both cases of E). x's honest supporter (clause 0: regular
+  counted signer, or optimistic actual signer) cast a slot-m ballot with target T ⪰ x, and
+  σ(T) ≥ H+1 ≥ hmax (`hHigh_of_drained`). So T is viable. The supporter held T by `ts(m)+Δ`, and
+  relay gives the caster T by `ts(m)+2Δ < freeze(m+1) ≤ freeze(a.slot)`. So T ∈ S. The supporter's
+  ballot extends ⟨X,st⟩, so the child of X toward T binds st and is in viableTree S.
+- In both cases every node between ⟨F_q,PENDING⟩ and x lies on that viable line, with each
+  intermediate status witnessed by the line's next child, so `domain S` holds.
+- **FULL readiness, st = FULL.** The supporter crossed ⟨X,FULL⟩, so it held the envelope and sample
+  by `ts(m)+Δ`. Relay and ServiceR give the caster the envelope by `ts(m)+2Δ` and the sample before
+  `ts(m)+3Δ = freeze(m+1)`. So `ReadyPayload` holds and `targetStamp ⟨X,FULL⟩ < freeze(a.slot)`.
+  `freshFullReady` is vacuous: X.slot < m < a.slot.
+
+"Derivable via the fast-lock machinery" is right for the h(E) > H case. The low case also needs
+the supporter-target witness.
+
+### §37: Refined's `hgen` — FALSE (Spec-reachable optimistic output ⟨genesis, EMPTY⟩)
+
+**The Spec does not fix genesis's binding.** The genesis header has `parentPayload = none` and bid
+⟨0, key0, 0, 0⟩ (`AC.lean:381-388`). ⟨G,FULL⟩ needs `ReadyPayload G`: an envelope signed by seat 0
+that binds G, plus a sample. An honest builder never releases one, because `release` requires
+`B.parent.isSome` (`Family.lean:225`). A faulty seat 0 holding the builder role can sign one, and
+with `avail` the sample follows. So genesis's children bind EMPTY by default, and FULL becomes
+possible when seat 0 is faulty.
+
+**Locks and confirmations differ.** Locks exclude the genesis root (`regular`'s `path` requires
+`y.root ≠ genesisRoot`, `AC.lean:257`). Confirmations do not: `getConfirmation` and
+`optimisticSelect` only need `Candidate`, which admits ⟨G,st⟩ when F = G (G.slot = 0 < m).
+
+**Run (post-base, drained).** n = 10, f = 3, every slot's committee is all 10 seats.
+- FG has not finalized yet, so honest frames have F = G. DrainedAt has no finality clause
+  (`DrainedAt`'s fields), and with honest = 7 = q every finalization needs all 7 honest rows.
+- The honest line runs through an EMPTY child C0 of G.
+- In a post-base slot m, the 7 honest ballots extend ⟨C0,PENDING⟩. f1–f3 cast slot-m ballots
+  ⟨G,EMPTY⟩, which are counted: `headStamp` needs only G.slot ≤ m, with G.slot ≠ m.
+- At an honest optimistic event before `ts(m)+2Δ` holding all of them,
+  `actual(⟨G,EMPTY⟩) = 10 ≥ 7.5`, while every deeper candidate has at most 7 < 7.5. Deepest
+  is ⟨G,EMPTY⟩, the veto is false (it is comparable with any anchor on C0's line), and the reader
+  is joined.
+- So `optimisticSelect = some ⟨G,EMPTY⟩`, and this ConfirmedEventAt is a ConfLock with status
+  ≠ pending and genesis root.
+
+**Fix.** Do not exclude genesis. A genesis status output is carried the same way as any other: it
+has an honest supporter (an actual signer, since faulty < ½c < ¾c) whose ballot extends ⟨G,st⟩.
+`MajorityCastCover`'s genesis exclusion only short-cuts the beacon part (`ballotAbove_genesis`);
+the status part at G needs the general status cover with P = G. Alternatively, restate the family
+to drop genesis outputs, but then CarriedOn must be shown not to need them.
