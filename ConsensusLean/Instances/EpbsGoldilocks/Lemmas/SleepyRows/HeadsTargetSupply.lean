@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSubset
 
 public section
 
@@ -41,6 +42,23 @@ theorem honest_heads_target_proposal_of_deadline (hv : (epbsSystem ep V).Valid r
     (hdl : DeadlineCastsTarget r Q) : HeadsTargetProposal r Q :=
   honest_heads_target_proposal hv hQ hpos (earlyCastSlot_of_valid hv)
     (currentSlotPending_of_valid hv) hdl
+
+/-- **Deadline casts target the proposal** from the subset-form deadline replay inputs. -/
+theorem deadlineCastsTarget_of_inputs (hv : (epbsSystem ep V).Valid r) {i : Nat}
+    {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    (hin : DeadlineCastInputsSubset r i Q) : DeadlineCastsTarget r Q :=
+  deadlineCastsTarget_iff.mpr fun _ _ _ _ hq hh hs hy ht => by
+    obtain ⟨e, he, het⟩ := cast_event r hv hq hh
+    have hz : e.time ≤ r.2.horizon := (hv.in_horizon _ (List.mem_of_getElem? he)).2
+    exact (deadline_cast_target_of_subset hv hQ hin hq hh hs ht
+      fun hf => hy (r.2.point.faultyAt_mono (het ▸ hz) hf)).1
+
+/-- **Honest HEADs of an honest proposal's slot target it**, on a valid run, from the
+subset-form deadline replay inputs. -/
+theorem honest_heads_target_proposal_of_inputs (hv : (epbsSystem ep V).Valid r) {i : Nat}
+    {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    (hin : DeadlineCastInputsSubset r i Q) : HeadsTargetProposal r Q :=
+  honest_heads_target_proposal_of_deadline hv hQ hpos (deadlineCastsTarget_of_inputs hv hQ hin)
 
 end Consensus.EpbsGoldilocks
 
