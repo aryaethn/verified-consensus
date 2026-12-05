@@ -137,21 +137,21 @@ theorem ProtectedPrefixAt.runExtends_read_of_honest (hv : (epbsSystem ep V).Vali
   have sub : Φ.tree ⊆ HonestBlocks r := fun _ h => store_subset_honestBlocks hv hon.1 hon.2 h.1
   exact p.runExtends_read hF (fun h => ⟨Φ.F, sub hF, extends_mono sub h⟩)
 
-/-- When the floor has not covered the prefix, a stored unexpired lock over
-that prefix gives anchor protection, provided the prefix is in the domain.
-The native lock chain makes the live targets comparable. -/
-theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
+/-- A stored unexpired lock protects each domain prefix below its target.
+The native lock chain makes its live target comparable with the other live locks. -/
+private theorem anchor_extends_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
     (h : let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
       let sp := Family.params L
-      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
       AC.domain sp L.node.ac Φ Φ.tree x ∧ l ∈ L.node.ac.locks ∧ sp.slot L.time ≤ l.expiry ∧
       Extends Φ x l.target ∧ (∃ B ∈ Φ.tree, B.root = l.target.root)) :
-    ProtectedPrefixAt r y k x := by
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time) := by
   classical
   let L := Reads.atCut r y k
   let Φ := Goldilocks.Node.frame L.node
-  obtain ⟨hF, hrec, hdom, hmem, hexp, hxl, hr⟩ := h
+  obtain ⟨hdom, hmem, hexp, hxl, hr⟩ := h
   have held := Family.frame_header_retained r y k
   let seen := (L.node.ac.blocks.map Prod.fst).toFinset
   have hfinite : Φ.tree.Finite :=
@@ -173,8 +173,19 @@ theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
     exact (hc l₁ h₁ l₂ h₂ (erased r₁) (erased r₂)).imp
       (extends_of_erase fun _ h => h) (extends_of_erase fun _ h => h)
   obtain ⟨a, ha, _, _, _, hxa⟩ := AC.exists_live hfinite hroot hmem hexp hr hdom hxl
-  exact Or.inr ⟨hF, hrec, hxa.trans (AC.live_le_anchor hfinite hroot
-    (AC.live_comparable_of_chain hroot chain) ha)⟩
+  exact hxa.trans (AC.live_le_anchor hfinite hroot (AC.live_comparable_of_chain hroot chain) ha)
+
+/-- When the floor has not covered the prefix, a stored unexpired lock over it
+supplies the anchor part of protection. -/
+theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
+    (h : let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let sp := Family.params L
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+      AC.domain sp L.node.ac Φ Φ.tree x ∧ l ∈ L.node.ac.locks ∧ sp.slot L.time ≤ l.expiry ∧
+      Extends Φ x l.target ∧ (∃ B ∈ Φ.tree, B.root = l.target.root)) :
+    ProtectedPrefixAt r y k x :=
+  Or.inr ⟨h.1, h.2.1, anchor_extends_of_lock (l := l) h.2.2⟩
 
 private theorem emittedAt_target_of_unanimous (hv : (epbsSystem ep V).Valid r)
     {z : Time} {s j : Nat} {x : Node} {a : HeadVote (Fintype.card V)}
@@ -1025,6 +1036,30 @@ def PrefixWriteCoverage (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node)
         (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
         Compat.RecordWrite e ℓ (evtTime r k) U.node.ac.latestConfirmed →
         Extends Ψ x U.node.ac.latestConfirmed))
+
+/-- A surviving lock proves the post-event anchor obligation independently of
+whether the event wrote the record. The covering lock may be new or retained. -/
+theorem PrefixWriteCoverage.of_lock {y : V} {k : Nat} {x : Node}
+    (step : let L := Reads.atCut r y k
+      let U := Reads.atCut r y (k + 1)
+      let Ψ := Goldilocks.Node.frame U.node
+      let sp := Family.params U
+      (∃ ev, r.2.events[k]? = some ev ∧ ev.node = y) →
+      ProtectedPrefixAt r y k x → ¬ RunExtends r x ⟨L.node.fg.F.root, .pending⟩ →
+      RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
+        (AC.domain sp U.node.ac Ψ Ψ.tree x ∧
+          (∃ l ∈ U.node.ac.locks, sp.slot U.time ≤ l.expiry ∧ Extends Ψ x l.target ∧
+            ∃ B ∈ Ψ.tree, B.root = l.target.root) ∧
+          (∀ (p : Nat) (e : LogEntry (Family.params L))
+            (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
+            (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
+            Compat.RecordWrite e ℓ (evtTime r k) U.node.ac.latestConfirmed →
+            Extends Ψ x U.node.ac.latestConfirmed))) :
+    PrefixWriteCoverage r y k x := by
+  intro actor prior above
+  rcases step actor prior above with floor | ⟨dom, ⟨l, held, expiry, line, root⟩, write⟩
+  · exact Or.inl floor
+  · exact Or.inr ⟨anchor_extends_of_lock (l := l) ⟨dom, held, expiry, line, root⟩, write⟩
 
 /-- Transport a prefix through local record writes. If the record is unchanged, replay the
 old refined path in the new frame as long as that frame still holds the prefix. -/
