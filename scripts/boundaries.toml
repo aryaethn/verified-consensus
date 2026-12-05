@@ -81,7 +81,10 @@ name = "ProtocolBlocks.Lemmas.Quorum"
 prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.Quorum"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
-         "Instances.Goldilocks.Spec.FG"]
+         "Instances.Goldilocks.Spec.FG", "ProtocolBlocks.Lemmas.FGChain",
+         "Instances.Goldilocks.Milestones.Spec.FG", "ProtocolBlocks.Lemmas.FGDynasty",
+         "Instances.Goldilocks.Milestones.Spec.Common", "ProtocolBlocks.Milestones.Statements.FG",
+         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
 
 [[layer]]
 name = "ProtocolBlocks.Milestones.Statements.FGDynasty"
@@ -114,6 +117,7 @@ name = "Instances.Goldilocks.Lemmas.Dynasty"
 prefixes = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Lemmas.AC",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
          "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
          "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
@@ -121,7 +125,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Instances
          "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.Frame",
          "Instances.Goldilocks.Lemmas.Simulation", "ProtocolBlocks.Lemmas.FGStore",
          "Instances.Goldilocks.Milestones.Spec.Node",
-         "Instances.Goldilocks.Lemmas.AC", "Instances.Goldilocks.Lemmas.Common",
+         "Instances.Goldilocks.Lemmas.Common",
          "Instances.Goldilocks.Lemmas.Compose", "Instances.Goldilocks.Lemmas.FGChain",
          "Instances.Goldilocks.Lemmas.FGStore", "Instances.Goldilocks.Lemmas.Healing",
          "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.FG",

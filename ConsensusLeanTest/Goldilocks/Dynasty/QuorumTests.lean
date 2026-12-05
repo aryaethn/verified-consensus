@@ -4,12 +4,22 @@ public import ConsensusLean.Instances.Goldilocks.Spec.Common.Block
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Block
 public import ConsensusLean.Instances.Goldilocks.DynastyAsChainShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
+public import ConsensusLean.ProtocolBlocks.Lemmas.Quorum.Execution
 
 @[expose] public section
 
 namespace Consensus.Goldilocks.Test.Dynasty
 
 open Goldilocks.Dynasty
+
+theorem stock_heightEvents_pin (p : FG.FGParams) :
+    p.heightEvents = @FG.QuorumStep.heightEvents p.n (QuorumModel.stock p).Q
+      (Classical.decPred _) p.δt := stock_heightEvents p
+
+theorem dynasty_heightEvents_pin {n : Nat} {App : Type} (p : FG.FGParams)
+    (c : Cfg n App) :
+    heightEvents p c = @FG.QuorumStep.heightEvents n (dualQuorum c)
+      (Classical.decPred _) p.δt := dynasty_heightEvents p c
 
 def gp : Goldilocks.Dynasty.FGParams :=
   ⟨⟨1, by decide, 2, 0⟩, Registry.unit 1⟩
