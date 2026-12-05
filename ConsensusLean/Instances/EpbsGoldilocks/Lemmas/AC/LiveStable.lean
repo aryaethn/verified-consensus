@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 
 /-! # Live locks are stable under re-application
 
@@ -137,6 +138,53 @@ theorem live_of_live {A B : State sp.n} (hl : B.locks = live sp A Φ t) (hh : B.
   intro l hl'
   rw [ite_eq_left_of_eq_true _ _ (eq_true (hmem l hl')), hfix l hl']
   rfl
+
+omit hTree hRoot in
+/-- The locks an optimistic step writes, read off its selection. Tallies are not read by the
+selection, the veto or the expiry. -/
+theorem optimistic_locks_eq (A : State sp.n) :
+    (optimistic sp A Φ t).locks =
+      match Confirmation.optimisticSelect sp Φ t (joined sp A t) (veto sp A Φ t)
+          (A.headView Φ (sp.slot t) ⊤) with
+      | none => A.locks
+      | some x => ⟨x, sp.slot t, true, fastExpiry sp A Φ t (sp.slot t)⟩ :: live sp A Φ t := by
+  classical
+  unfold optimistic record
+  dsimp only
+  split_ifs <;> split <;> rename_i h <;> erw [h] <;> rfl
+
+omit hTree hRoot in
+/-- An optimistic step keeps the held envelopes and samples. -/
+theorem optimistic_holds (A : State sp.n) :
+    (optimistic sp A Φ t).holds = A.holds ∧ (optimistic sp A Φ t).sampled = A.sampled := by
+  classical
+  unfold optimistic record
+  dsimp only
+  split_ifs <;> split <;> (try split_ifs) <;> exact ⟨rfl, rfl⟩
+
+omit hTree hRoot in
+/-- The live locks over a cons: the moved head, then the live tail. -/
+theorem live_cons (A : State sp.n) (l : Lock) (L : List Lock) (hl : A.locks = l :: L) :
+    live sp A Φ t = (live sp {A with locks := [l]} Φ t) ++ live sp {A with locks := L} Φ t := by
+  classical
+  unfold live
+  rw [hl, show l :: L = [l] ++ L from rfl, List.filterMap_append]
+  rfl
+
+omit hTree in
+/-- The anchor of a state whose live locks contain those of another state, all pairwise
+comparable, extends the other anchor. -/
+theorem anchor_mono (hTree : Φ.tree.Finite) (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) →
+      Extends Φ ⟨Φ.F.root, .pending⟩ y) {A B : State sp.n}
+    (hsub : ∀ l ∈ live sp A Φ t, l ∈ live sp B Φ t) (hB : LocksComparable Φ (live sp B Φ t)) :
+    Extends Φ (anchor sp A Φ t) (anchor sp B Φ t) := by
+  rcases anchor_cases (sp := sp) (A := A) (Φ := Φ) (t := t) with ha | ⟨l, hl, ha⟩
+  · rw [ha]
+    rcases anchor_cases (sp := sp) (A := B) (Φ := Φ) (t := t) with hb | ⟨m, hm, hb⟩
+    · rw [hb]
+    · rw [← hb]; exact hAnch _ (live_root hm)
+  · rw [← ha]
+    exact live_le_anchor hTree hRoot hB (hsub l hl)
 
 end Consensus.EpbsGoldilocks.AC
 
