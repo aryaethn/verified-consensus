@@ -1,8 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
 public section
 
@@ -655,6 +660,50 @@ theorem regularCall_at_endCut (hv : (epbsSystem ep V).Valid r) {y : V} {t : Time
     hL'.trans (hL.trans (congrArg State.locks hact.symm)),
     hR'.trans (hR.trans (congrArg State.latestConfirmed hact.symm))⟩
 
+/-- The six-delay deadline of batch `s` is the regular phase of slot `s + 1`. -/
+theorem batch_regularPhase (y : V) (j s : Nat) :
+    let sp := Family.params (Reads.atCut r y j)
+    let t := slotStart r s + 6 * r.1.ΔAC
+    sp.slot t = s + 1 ∧ t = sp.ts (sp.slot t) + 2 * sp.Δ := by
+  let sp := Family.params (Reads.atCut r y j)
+  let t := slotStart r s + 6 * r.1.ΔAC
+  have hd : 0 < sp.Δ := sp.toParams.hΔ
+  have ht : t = sp.ts (s + 1 : Nat) + 2 * sp.Δ := by
+    change 4 * sp.Δ * (s : Int) + 6 * sp.Δ = 4 * sp.Δ * ((s + 1 : Nat) : Int) + 2 * sp.Δ
+    push_cast
+    ring
+  have hlo : sp.ts (s + 1 : Nat) ≤ t := by
+    rw [ht]
+    exact le_add_of_nonneg_right (Int.mul_nonneg (by decide) hd.le)
+  have hhi : t < sp.ts (s + 1 + 1 : Nat) := by
+    rw [ht]
+    simp only [Goldilocks.AC.ACParams.ts, Nat.cast_add, Nat.cast_one]
+    linarith only [hd]
+  have hslot := ProtocolBlocks.slot_of_mem sp (s + 1) hlo hhi
+  exact ⟨hslot, by rw [hslot]; exact ht⟩
+
+/-- A joined reader at the six-delay deadline sees the regular batch's two
+stored fields, computed with the actual logged input rather than the end frame. -/
+theorem batch_regularCall_at_endCut (hv : (epbsSystem ep V).Valid r) {y : V} {s : Nat}
+    (ready : ReadyRead ep r y (slotStart r s + 6 * r.1.ΔAC)) :
+    let t := slotStart r s + 6 * r.1.ΔAC
+    ∃ j e ℓ, evtTime r j = t ∧ (eventLog r y j)[0]? = some e ∧
+      e.origin = .duty (.tick t) ∧ e.cut = .ac ℓ ∧ ℓ.call = .tick ∧
+      let sp := Family.params (Reads.atCut r y j)
+      let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut t)
+      L.time = t ∧ (AC.joined sp (eraseState e.acPre) t →
+        let R := AC.regular sp (eraseState e.acPre) (eraseFrame ℓ.frame) t s
+        L.node.ac.locks = R.locks ∧ L.node.ac.latestConfirmed = R.latestConfirmed) := by
+  let t := slotStart r s + 6 * r.1.ΔAC
+  obtain ⟨j, e, ℓ, hj, he, ho, hc, hcall, hac, ht, hl, hr⟩ :=
+    regularCall_at_endCut hv ready (fun j => (batch_regularPhase (r := r) y j s).2)
+  refine ⟨j, e, ℓ, hj, he, ho, hc, hcall, ht, fun joined => ?_⟩
+  obtain ⟨hslot, hphase⟩ := batch_regularPhase (r := r) y j s
+  have h := regularCall_read_fields (r := r) (y := y) (j := j) (s := s)
+    (e := e) (ℓ := ℓ) (hj.symm ▸ hac) ⟨hj.symm ▸ joined, hj.symm ▸ hslot, hj.symm ▸ hphase⟩
+  rw [hj] at h
+  exact ⟨hl.trans h.1, hr.trans h.2⟩
+
 /-- A prefix is protected either by a finalized floor that covers it in the run
 (even after pruning), or by the record and live anchor in the current frame.
 Keep the status of the protected node, including when it comes from an earlier read. -/
@@ -665,6 +714,110 @@ def ProtectedPrefixAt (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) :
   RunExtends r x floor ∨
     (Extends Φ floor x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
       Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time))
+
+/-- The exact read is either the finalized floor or a node below the current
+record. Even when the record is absent from the frame, the read extends the floor. -/
+theorem confirmedReadAtCut_record_or_floor (r : (epbsSystem ep V).Run) (y : V) (k : Nat) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let floor : Node := ⟨Φ.F.root, .pending⟩
+    let tip := confirmedReadAtCut r y k
+    Extends Φ floor tip ∧ (tip = floor ∨ Extends Φ tip L.node.ac.latestConfirmed) := by
+  classical
+  dsimp only [confirmedReadAtCut, AC.refinedTip, Confirmation.deepest]
+  split
+  · rename_i hgood
+    exact ⟨hgood.choose_spec.1.1, Or.inr hgood.choose_spec.1.2.1⟩
+  · exact ⟨.refl, Or.inl rfl⟩
+
+/-- Read protection implies ancestry of the exact refined output. The floor
+arm uses run ancestry because the protected node need not still be local. -/
+theorem ProtectedPrefixAt.runExtends_read {y : V} {k : Nat} {x : Node}
+    (h : ProtectedPrefixAt r y k x)
+    (floorPresent : let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node; Φ.F ∈ Φ.tree)
+    (lift : ∀ {a b : Node}, Extends (Goldilocks.Node.frame (Reads.atCut r y k).node) a b →
+      RunExtends r a b) : RunExtends r x (confirmedReadAtCut r y k) := by
+  classical
+  let L := Reads.atCut r y k
+  let Φ := Goldilocks.Node.frame L.node
+  rcases h with ⟨B, hB, hfloor⟩ | ⟨hFx, hRec, hAnchor⟩
+  · obtain ⟨_, _, htip⟩ := lift (confirmedReadAtCut_record_or_floor r y k).1
+    exact ⟨B, hB, hfloor.trans htip⟩
+  · have held := Family.frame_header_retained r y k
+    let seen := (L.node.ac.blocks.map Prod.fst).toFinset
+    have hfinite : Φ.tree.Finite :=
+      (Finset.finite_toSet seen).subset (fun C hC => List.mem_toFinset.mpr (held C hC))
+    have unique := (Family.retained_headers r y k).2
+    have hroot : Set.InjOn (fun C : Beacon (Fintype.card V) => C.root) Φ.tree :=
+      fun C hC D hD he => unique C (held C hC) D (held D hD) he
+    exact lift (extends_refinedTip_of_record_and_anchor hfinite hroot floorPresent hFx hRec hAnchor)
+
+/-- Compatibility consumes comparability of actual sources, not comparability
+with the opening. The floor is itself a source when there is no usable record. -/
+theorem confirmedReads_compatible_of_sources {Q : Node → Prop} {y w : V} {j k : Nat}
+    (rootUnique : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (covers : ∀ v i, (v, i) ∈ [(y, j), (w, k)] →
+      let L := Reads.atCut r v i
+      let Φ := Goldilocks.Node.frame L.node
+      let F : Node := ⟨Φ.F.root, .pending⟩
+      Q F ∧ (∀ {x : Node}, Extends Φ x L.node.ac.latestConfirmed →
+        ∃ a, Q a ∧ RunExtends r x a))
+    (common : ∀ {a b : Node}, Q a → Q b → ∃ d, RunExtends r a d ∧ RunExtends r b d)
+    : CompatibleNodes r (confirmedReadAtCut r y j)
+        (confirmedReadAtCut r w k) := by
+  have trans {a b c : Node} (hab : RunExtends r a b) (hbc : RunExtends r b c) :
+      RunExtends r a c := by
+    obtain ⟨B, hB, he⟩ := hab
+    obtain ⟨_, _, he'⟩ := hbc
+    exact ⟨B, hB, he.trans he'⟩
+  have cover (v : V) (i : Nat) (hi : (v, i) ∈ [(y, j), (w, k)]) :
+      ∃ a, Q a ∧ RunExtends r (confirmedReadAtCut r v i) a := by
+    obtain ⟨hF, hRecord⟩ := covers v i hi
+    rcases (confirmedReadAtCut_record_or_floor r v i).2 with h | h
+    · obtain ⟨_, ⟨B, hB, _⟩, _⟩ := common hF hF
+      exact ⟨_, hF, ⟨B, hB, h ▸ Relation.ReflTransGen.refl⟩⟩
+    · exact hRecord h
+  obtain ⟨a, ha, hya⟩ := cover y j List.mem_cons_self
+  obtain ⟨b, hb, hwb⟩ := cover w k (List.mem_cons_of_mem _ List.mem_cons_self)
+  obtain ⟨d, had, hbd⟩ := common ha hb
+  obtain ⟨B, hB, hy⟩ := trans hya had
+  obtain ⟨_, _, hw⟩ := trans hwb hbd
+  rcases extends_total (Φ := ⟨HonestBlocks r, B, ∅⟩) rootUnique hy hw with h | h
+  · exact Or.inl ⟨B, hB, h⟩
+  · exact Or.inr ⟨B, hB, h⟩
+
+/-- Carry a fixed refined prefix through an interval. An advanced floor covers it
+without needing the old record locally. Otherwise the record must survive
+reframing or the last write, and the live anchor must still cover the prefix. -/
+theorem ProtectedPrefixAt.interval {y : V} {i j : Nat} {x : Node} (hij : i ≤ j)
+    (initial : ProtectedPrefixAt r y i x)
+    (advance : ∀ k, i ≤ k → k < j →
+      let L := Reads.atCut r y k
+      let U := Reads.atCut r y (k + 1)
+      let Φ := Goldilocks.Node.frame L.node
+      let Ψ := Goldilocks.Node.frame U.node
+      let F : Node := ⟨Φ.F.root, .pending⟩
+      let G : Node := ⟨Ψ.F.root, .pending⟩
+      RunExtends r F G ∧ (RunExtends r x G ∨
+        (Extends Ψ G x ∧ Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
+          (Extends Φ x L.node.ac.latestConfirmed → Extends Ψ x U.node.ac.latestConfirmed)))) :
+    ProtectedPrefixAt r y j x := by
+  have trans {a b c : Node} (hab : RunExtends r a b) (hbc : RunExtends r b c) :
+      RunExtends r a c := by
+    obtain ⟨B, hB, he⟩ := hab
+    obtain ⟨_, _, he'⟩ := hbc
+    exact ⟨B, hB, he.trans he'⟩
+  suffices keep : ∀ k, i ≤ k → k ≤ j → ProtectedPrefixAt r y k x from keep j hij le_rfl
+  intro k hik
+  induction k, hik using Nat.le_induction with
+  | base => exact fun _ => initial
+  | succ k hik ih =>
+    intro hkj
+    obtain ⟨hFG, hG | ⟨hG, hA, hR⟩⟩ := advance k hik hkj
+    · exact Or.inl hG
+    · rcases ih (Nat.le_of_succ_le hkj) with hF | ⟨_, hRec, _⟩
+      · exact Or.inl (trans hF hFG)
+      · exact Or.inr ⟨hG, hR hRec, hA⟩
 
 end Consensus.EpbsGoldilocks
 
