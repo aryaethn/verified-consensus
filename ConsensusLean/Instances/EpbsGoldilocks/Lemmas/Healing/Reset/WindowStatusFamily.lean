@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WindowStatusCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -11,7 +13,8 @@ public section
 
 The status step's family-specific inputs over `WrittenAny r B.slot z` in the frame window with
 the seed `B`, `z = ts N + 2Δ`: the finalized case (`olderFast_statusFinalCase_of_seed`, whose
-counted ballot comes from `writtenAny_counted`). -/
+counted ballot comes from `writtenAny_counted`), and step D with the slow targets in the
+proposer's frame discharged (`slowTargetInProposerFrame_of_window`). -/
 
 namespace Consensus.EpbsGoldilocks
 
@@ -76,6 +79,32 @@ theorem statusFinalCase_writtenAny {g : Time} {s₀ N M : Nat} {top : Prop}
   have := mul_le_mul_of_nonneg_left hN (show (0 : Int) ≤ 4 * r.1.ΔAC by linarith)
   change r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * (N : Int) + 2 * r.1.ΔAC at hjz
   linarith
+
+/-- **The older slow-lock carry in a frame window** (`olderSlowCarry_of_window`) with the slow
+targets in the proposer's frame from the seed (`slowTargetInProposerFrame_of_window`). -/
+theorem olderSlowCarry_of_window_seed {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
+    (hcasts : HeadsTargetProposal r B)
+    (hDom : ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
+      (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)))
+    (hAnc : ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
+      (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)))
+    (hSt : StatusCarryStepIH r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC))
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : HonestProposal r i C) (hCN : C.slot ≤ N)
+    (hBC : B.slot + ep.k ≤ C.slot) :
+    OlderSlowCarry r C :=
+  olderSlowCarry_of_window hh hnet hb hW hg hmargin hB hBs₀ hcasts hDom hAnc hSt hC hCN hBC
+    (slowTargetInProposerFrame_iff.mpr
+      (slowTargetInProposerFrame_of_window hh hnet hb hW hg hB hBs₀ hcasts hC hCN hBC))
 
 end Consensus.EpbsGoldilocks
 

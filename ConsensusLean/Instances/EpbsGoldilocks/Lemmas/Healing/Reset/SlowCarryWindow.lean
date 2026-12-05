@@ -26,7 +26,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 /-- **Named input: a window slow lock's target in the proposer's read frame.** At the honest
 proposal `C` (event `i`), the target of every slow lock held at an honest cut before `ts(C)`, of
 slot in `[C.slot − k, C.slot − 2]`, names a block of the proposer's read frame of slot before
-`C.slot` (two before when the target is FULL or EMPTY). -/
+`C.slot` (two before when the target is FULL or EMPTY), or already extends `⟨C, PENDING⟩` (a
+target strictly below the proposer's finalized block, which the frame does not hold). -/
 def SlowTargetInProposerFrame (r : (epbsSystem ep V).Run) (i : Nat)
     (C : Beacon (Fintype.card V)) : Prop :=
   ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
@@ -34,8 +35,20 @@ def SlowTargetInProposerFrame (r : (epbsSystem ep V).Run) (i : Nat)
     ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
       C.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ C.slot →
       let L := proposalRead ep r i (r.2.key C.proposer) (slotStart r C.slot)
-      ∃ D ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree, D.root = l.target.root ∧
-        D.slot < C.slot ∧ (l.target.status ≠ .pending → D.slot + 1 < C.slot)
+      (∃ D ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree, D.root = l.target.root ∧
+        D.slot < C.slot ∧ (l.target.status ≠ .pending → D.slot + 1 < C.slot)) ∨
+      RunExtends r l.target ⟨C.root, .pending⟩
+
+theorem slowTargetInProposerFrame_iff {i : Nat} {C : Beacon (Fintype.card V)} :
+    SlowTargetInProposerFrame r i C ↔
+    ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r C.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
+        C.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ C.slot →
+        let L := proposalRead ep r i (r.2.key C.proposer) (slotStart r C.slot)
+        (∃ D ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree, D.root = l.target.root ∧
+          D.slot < C.slot ∧ (l.target.status ≠ .pending → D.slot + 1 < C.slot)) ∨
+        RunExtends r l.target ⟨C.root, .pending⟩ := Iff.rfl
 
 /-- **The older slow-lock carry in a frame window.** In the frame window from `ts s₀` to
 `z = ts N + 2Δ` (HealthyRun, NetService to `z ≤ horizon`, the warm margin and the FG margin), with
@@ -114,9 +127,10 @@ theorem olderSlowCarry_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
       r.2.cutTime (ja + 1) ≤ slotStart r C.slot → RunExtends r l.target a.target :=
     fun a ja ha hsa hcut => (runExtends_writtenAnyIH hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hFG hDom
       hAnc hSt l n hWA a ja ha (hcut.trans hCz) (by omega)).2
-  exact proposal_above_of_prevSlot_votes hh hnet hb hW hg le_rfl hB hBs₀ hcasts hC
-    (show C.slot = C.slot - 1 + 1 by omega) hCN (by omega)
-    (hframe v n hn hvn hnt l hl hslow (hkp ▸ hkl) hl2) habove
+  rcases hframe v n hn hvn hnt l hl hslow (hkp ▸ hkl) hl2 with hD | hext
+  · exact proposal_above_of_prevSlot_votes hh hnet hb hW hg le_rfl hB hBs₀ hcasts hC
+      (show C.slot = C.slot - 1 + 1 by omega) hCN (by omega) hD habove
+  · exact hext
 
 end Consensus.EpbsGoldilocks
 
