@@ -19,6 +19,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
@@ -533,13 +534,7 @@ theorem outage_prefix_holder_cast (hv : (epbsSystem ep V).Valid r) {b : Time}
     (preStop : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ b)
     (honest : r.2.point.HonestAt y (4 * r.1.ΔAC * s + r.1.ΔAC))
     (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * (s - 1 : Nat))
-      (4 * r.1.ΔAC * s + r.1.ΔAC)) (seat : r.2.ownKey y ∈ r.2.sel (.c1 s))
-    (casts : ∀ k, r.2.events[k]? = some (.tick y (4 * r.1.ΔAC * s + r.1.ΔAC)) →
-      r.2.ownKey y ∈ r.2.sel (.c1 s) →
-      (Reads.atCut r y k).node.ac.restartTime ≤
-        ((4 * r.1.ΔAC * ((s : Int) - 1) : Time) : WithBot Time) →
-      ∃ (v : HeadVote (Fintype.card V)) (j : Nat), j ≤ k ∧ v.signer = r.2.ownKey y ∧ v.slot = s ∧
-        ∃ q ∈ Reads.talliesAt r y j, q.emittedHead = some v ∧ r.2.point.HonestAt y q.time) :
+      (4 * r.1.ΔAC * s + r.1.ΔAC)) (seat : r.2.ownKey y ∈ r.2.sel (.c1 s)) :
     ∃ (j : Nat) (v : HeadVote (Fintype.card V)) (q : Tally (Fintype.card V)),
       v.signer = r.2.ownKey y ∧ v.slot = s ∧ q ∈ Reads.talliesAt r y j ∧ q.emittedHead = some v ∧
       r.2.point.HonestAt y (evtTime r j) ∧ evtTime r j ≤ 4 * r.1.ΔAC * s + r.1.ΔAC ∧
@@ -548,7 +543,10 @@ theorem outage_prefix_holder_cast (hv : (epbsSystem ep V).Valid r) {b : Time}
   have hr := restart_le_of_awake_tick hv hk awake
   rw [show (((s - 1 : Nat) : Time)) = ((s : Int) - 1 : Int) by
     exact_mod_cast (show ((s - 1 : Nat) : Int) = (s : Int) - 1 by omega)] at hr
-  obtain ⟨v, j, _, hvk, hvs, q, hq, hvq, hh⟩ := casts k hk seat hr
+  obtain ⟨v, j, _, hvj, hvk, hvs⟩ := seat_casts_by_deadline hv hk seat hr honest
+  have hky : r.2.key v.signer = y := hvk ▸ r.2.key.apply_symm_apply y
+  obtain ⟨q, hq, hvq, hh⟩ := emittedAt_iff.mp hvj
+  rw [hky] at hq hh
   obtain ⟨_, ht, _, hd⟩ := head_cast_sends hv hq hvq
   rw [hvs] at hd
   have hjh : r.2.point.HonestAt y (evtTime r j) := ht.symm ▸ hh

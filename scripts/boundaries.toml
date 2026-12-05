@@ -257,6 +257,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
 reason = "Outage sampling uses the FULL-vote and FULL-parent readiness and envelope admission facts."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast"]
+reason = "outage holder cast consumes native seat_casts_by_deadline; regime-free, no spec dependency"
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce"]
