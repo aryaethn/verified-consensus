@@ -1,6 +1,9 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
@@ -325,6 +328,175 @@ theorem regular_read_supports_honest_cast (hv : (epbsSystem ep V).Valid r)
   exact ⟨D, hDk, hDr, hShape D (hxH hD) hDr,
     store_anc_of_held_anc (heldBlocks_coherent hv hnc)
       (Goldilocks.Anc.mono honestBlocks_subset_held (hFB D (hxH hD) hDr)) hDU, hent, henv⟩
+
+/-- **An honest voter walk's views hold and support an honest cast of their slot.** Let an
+honest `x` cast a HEAD `a` of slot `s ≥ 1` at event `j`, its signer honest at the horizon, with
+the GST `g` at or before `ts(s)`, and let an honest `v₂` record a voter tally `q₂` of slot `s` at
+event `i₂` (a walk of slot `s + 1`, emitting or not), with the freeze `ts(s) + 3Δ` within the
+service horizon `z`, every honest block of `a`'s target root above `v₂`'s finalized block after
+the event and of at most `a`'s slot (`a` PENDING when equal). Then the walk's views hold and
+support `a`, with a frame block of its target root. The cast reaches `v₂`'s pool before the
+freeze (`head_held_before_of_max`; two other ballots of its honest signer cannot, since it emits
+once per slot), and its target before the early cut (`cast_target_relayed_early`); the views read
+the pool frozen at the freeze (`AC.views_mem_of_pool`). -/
+theorem voter_view_supports_honest_cast (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (haE : EmittedAt r a j)
+    (haH : r.2.point.HonestAt (r.2.key a.signer) r.2.horizon) {s : Nat} (hs1 : 1 ≤ s)
+    (has : a.slot = s) (hg : g ≤ 4 * r.1.ΔAC * s) {v₂ : V} {i₂ : Nat}
+    {q₂ : Tally (Fintype.card V)} (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hk₂ : q₂.kind = .voter)
+    (hs₂ : q₂.slot = s) (hh₂ : r.2.point.HonestAt v₂ (r.2.cutTime (i₂ + 1)))
+    (hdz : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z)
+    (hFB : ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v₂ (i₂ + 1)).node.fg.F B)
+    (hShape : ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+      B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) :
+    a ∈ q₂.heads.held ∧ a ∈ q₂.heads.support ∧ ∃ X ∈ q₂.frame.tree, X.root = a.target.root := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  obtain ⟨q₁, hq₁, ha, hax⟩ := emittedAt_iff.mp haE
+  -- the caster's send, in `[ts s, ts s + Δ]`
+  obtain ⟨hsa, hta, hla, hra⟩ := head_cast_sends hv hq₁ ha
+  rw [has] at hla hra
+  have hx : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := hta ▸ hax
+  -- the reader: a walk of slot `s + 1` on `W`, joined, so not restarted after `ts(s)`
+  obtain ⟨hl₂, hne₂, hnr₂, hqt₂, W, hV, hWL, hWU, hWr, hRF⟩ := voter_event hv v₂ hq₂ hk₂
+  obtain ⟨hheads, hslq, hjoin⟩ := AC.voterTally_iff.mp hV
+  have hsl : (params (Reads.atCut r v₂ i₂)).slot q₂.time = s + 1 := by omega
+  have h0 : 0 ≤ q₂.time := by
+    by_contra hn
+    have h' : (params (Reads.atCut r v₂ i₂)).slot q₂.time = 0 := by
+      change Nat.findGreatest
+        (fun x => (params (Reads.atCut r v₂ i₂)).toParams.slotTime x ≤ q₂.time) q₂.time.toNat = 0
+      rw [Int.toNat_eq_zero.mpr (le_of_lt (not_le.mp hn))]; rfl
+    omega
+  have hts : 4 * r.1.ΔAC * (s + 1 : Nat) ≤ q₂.time :=
+    (ProtocolBlocks.ts_le_iff_le_slot (params (Reads.atCut r v₂ i₂)) h0 ((s + 1 : Nat) : Int)).mpr
+      (by rw [hsl])
+  have hS4 : (4 * r.1.ΔAC * (s + 1 : Nat) : Time) = 4 * r.1.ΔAC * s + 4 * r.1.ΔAC := by
+    push_cast; ring
+  have hc : IsCall r v₂ i₂ := ⟨hl₂, hne₂⟩
+  have hf : 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ≤ evtTime r i₂ := by
+    rw [has]
+    have : q₂.time ≤ evtTime r i₂ := hqt₂
+    linarith
+  have hrs : ∀ j' ≤ i₂, RestartAt r v₂ j' → evtTime r j' ≤ 4 * r.1.ΔAC * a.slot := by
+    intro j' hj' hR
+    obtain ⟨w, hw⟩ := restart_event hv hR
+    have hne : j' ≠ i₂ := by rintro rfl; exact hnr₂ w hw
+    have hle := restart_le_atCut r hv v₂ (lt_of_le_of_ne hj' hne) hw
+    rw [← hWr] at hle
+    unfold AC.joined at hjoin
+    rw [hsl] at hjoin
+    have hw' := WithBot.coe_le_coe.mp (hle.trans hjoin)
+    rw [evtTime_of hw, has]
+    refine hw'.trans (le_of_eq ?_)
+    change 4 * r.1.ΔAC * (((s + 1 : Nat) : Int) - 1) = 4 * r.1.ΔAC * (s : Int)
+    push_cast; ring
+  have hy : r.2.point.HonestAt v₂ (evtTime r i₂) := hh₂
+  -- the reader's tick at the freeze, within the service horizon
+  have hT0 : 0 ≤ 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by positivity
+  obtain ⟨k, hk⟩ := tick_before hv hc (fun w => hnr₂ w) hT0 hf hy
+    (fun j' hj' hR => lt_of_le_of_lt (hrs j' hj' hR) (by linarith))
+  have hkt : evtTime r k = 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := evtTime_of hk
+  have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
+  have hki : k < i₂ := by
+    by_contra hn
+    have h1 := evtTime_le_evtTime hv (not_lt.mp hn) hkl
+    have h2 : q₂.time ≤ evtTime r i₂ := hqt₂
+    rw [hkt, has] at h1
+    linarith
+  have hyk : r.2.point.HonestAt v₂ (evtTime r k) :=
+    fun hf' => hy (r.2.point.faultyAt_mono (evtTime_le_evtTime hv hki.le hl₂) hf')
+  have hdk : deadline r v₂ k (max (evtTime r j) g) r.1.ΔAC ≤
+      4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by
+    have h1 := deadline_le (r := r) (y := v₂) (k := k) (τ := max (evtTime r j) g)
+      (δ := r.1.ΔAC) (fun j' hj' hR => hrs j' (hj'.trans hki.le) hR)
+    have h2 : max (max (evtTime r j) g) (4 * r.1.ΔAC * a.slot) ≤
+        4 * r.1.ΔAC * a.slot + r.1.ΔAC :=
+      max_le (max_le (by rw [has]; exact hra) (by rw [has]; linarith)) (by linarith)
+    linarith
+  have hpers := heads_persist hv v₂ hki.le fun j' h1 h2 w hw => by
+    have hR := hrs j' (by omega) (atCut_succ_restart (r := r) v₂ hw).2.1
+    have hm := evtTime_le_evtTime hv h1 (by omega : j' < r.2.events.length)
+    linarith
+  have hTk : max (max (evtTime r j) g) (4 * r.1.ΔAC * a.slot) + r.1.ΔAC ≤
+      4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by
+    have : max (max (evtTime r j) g) (4 * r.1.ΔAC * a.slot) ≤
+        4 * r.1.ΔAC * a.slot + r.1.ΔAC :=
+      max_le (max_le (by rw [has]; exact hra) (by rw [has]; linarith)) (by linarith)
+    linarith
+  -- the cast is pooled before the freeze: two other ballots of its honest signer cannot be
+  have hcutH : r.2.cutTime (i₂ + 1) ≤ r.2.horizon := by
+    change evtTime r i₂ ≤ _
+    rw [evtTime_of (List.getElem?_eq_getElem hl₂)]
+    exact (hv.in_horizon _ (List.getElem_mem hl₂)).2
+  have hkH : r.2.cutTime k ≤ r.2.horizon := (cutTime_le hv (by omega) hl₂).trans hcutH
+  have emitted : ∀ c : HeadVote (Fintype.card V), c.signer = a.signer → c.slot = a.slot →
+      ∀ u, (c, u) ∈ (Reads.atCut r v₂ k).node.ac.heads → c = a := by
+    intro c hcs hcl u hu
+    obtain ⟨j', -, he'⟩ := pool_ballot_emitted hv (i := k) hkl.le hu (by
+      rw [hcs]; exact fun hf => haH (r.2.point.faultyAt_mono hkH hf))
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) c a j' j he' haE hcs hcl
+  obtain ⟨u, hu, hm⟩ : ∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC,
+      (a, u) ∈ (Reads.atCut r v₂ k).node.ac.heads := by
+    rcases head_held_before_of_max hv hnet hx hsa hTk le_rfl hyk (tick_isCall hv hk)
+        (by rw [hkt, has]; exact hdz) hdk hkt.ge
+        (fun j' hj' hR => hrs j' (hj'.trans hki.le) hR) with
+      h | ⟨a₁, a₂, h12, -, -, hs1', hs2', hl1, hl2, ⟨u₁, -, hm₁⟩, u₂, -, hm₂⟩
+    · exact h
+    · exact absurd ((emitted a₁ hs1' hl1 u₁ hm₁).trans (emitted a₂ hs2' hl2 u₂ hm₂).symm) h12
+  rw [has] at hu
+  have hWa := hWL _ (hpers _ hm)
+  -- the target: relayed to the tick at the freeze, in the read's frame
+  have hl₂' : i₂ + 1 ≤ r.2.events.length := hl₂
+  have hjl : j < r.2.events.length := hsa.2.1
+  have hcut1 : r.2.cutTime (j + 1) = q₁.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq₁ ha
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hxH := store_subset_honestBlocks hv (z := r.2.key a.signer) (k := j + 1) hjl (hcut1 ▸ hax)
+  have hyH := store_subset_honestBlocks hv (z := v₂) (k := i₂ + 1) hl₂' hh₂
+  have hFk : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v₂ k).node.fg.F
+      (Reads.atCut r v₂ (i₂ + 1)).node.fg.F :=
+    Goldilocks.Anc.mono hyH (F_anc_le hv v₂ (by omega))
+  obtain ⟨D, hD, hDr, hDk, ⟨ub, hub, hbk⟩, henvk⟩ := cast_target_relayed_early hv hnet hq₁ ha
+    hax has hg hyk (tick_isCall hv hk) (by rw [hkt, has]; exact hdz) (by rw [hkt, has]; linarith)
+    (fun j' hj' hR => has ▸ hrs j' (hj'.trans hki.le) hR)
+    (fun D hD hDr => hFk.trans (hFB D (hxH hD) hDr))
+  have hDL := fg_blocks_mono hv v₂ hki.le hDk
+  have hDU := fg_blocks_mono hv v₂ (show k ≤ i₂ + 1 by omega) hDk
+  have hFD := store_anc_of_held_anc (heldBlocks_coherent hv hnc)
+    (Goldilocks.Anc.mono honestBlocks_subset_held (hFB D (hxH hD) hDr)) hDU
+  obtain ⟨hRFe, hRFb, st, hst, hLst, hFst⟩ := regFrame_iff.mp hRF
+  have restrict : ∀ Y, Goldilocks.Anc (Reads.atCut r v₂ (i₂ + 1)).node.fg.tree st.F Y →
+      Y ∈ (Reads.atCut r v₂ i₂).node.fg.tree →
+      Goldilocks.Anc (Reads.atCut r v₂ i₂).node.fg.tree st.F Y := by
+    intro Y h
+    induction h with
+    | refl => exact fun _ => .refl
+    | tail _ hPY ih =>
+      intro hY
+      have hPm := anc_stored hv v₂ (Nat.le_succ i₂) hY (Relation.ReflTransGen.single hPY)
+      exact (ih hPm).tail ⟨hPm, hY, hPY.2.2⟩
+  have hDst : D ∈ st.toFrame.tree :=
+    ⟨hLst D hDL, Goldilocks.Anc.mono hLst (restrict D (hFst.trans hFD) hDL)⟩
+  have hXq : eraseBlock D ∈ q₂.frame.tree := by rw [hst]; exact ⟨D, hDst, rfl⟩
+  have hE := blocks_erased hv v₂ i₂
+  have hbW : (eraseBlock D, ub) ∈ W.blocks := hRFb hE _ (blocks_persist hv v₂ hki.le hbk)
+  have hfz : Goldilocks.AC.freeze (params (Reads.atCut r v₂ i₂))
+      ((params (Reads.atCut r v₂ i₂)).slot q₂.time) = 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+    rw [hsl]
+    change 4 * r.1.ΔAC * (((s + 1 : Nat) : Int) - 1) + 3 * r.1.ΔAC = _
+    push_cast; ring
+  have hview := AC.views_mem_of_pool (sp := params (Reads.atCut r v₂ i₂)) (A := W)
+    (Φ := q₂.frame) (t := q₂.time) (c := a) (by omega) (by omega) ⟨u, by rw [hfz]; exact hu, hWa⟩
+    ⟨eraseBlock D, hXq, hDr, (hShape D (hxH hD) hDr).1, (hShape D (hxH hD) hDr).2⟩
+    ⟨_, ub, hbW, hDr, by rw [hfz]; linarith⟩
+    (fun hfull => by
+      obtain ⟨E, w, hw, hEm, hb⟩ := henvk hfull
+      exact ⟨E, w, _, ub, hRFe _ (envelope_mono r.2 hv v₂ hki.le hl₂.le hEm), by rw [hfz]; linarith,
+        hbW, hDr, hb⟩)
+  rw [hheads]
+  exact ⟨hview.1, hview.2, eraseBlock D, hXq, hDr⟩
 
 end Consensus.EpbsGoldilocks
 
