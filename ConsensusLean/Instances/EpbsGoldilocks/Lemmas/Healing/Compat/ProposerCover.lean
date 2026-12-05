@@ -618,9 +618,10 @@ committee above the target and the proposer's stored locks of the batch slot are
 The target's beacon is in the proposer's erased read frame with the walk's slot bounds
 (`lockTarget_in_proposerFrame`). The remaining inputs are named: the target's honest blocks above
 the proposer's finalized block (`hFl`), the target's line in the proposer's domain, the
-supported targets' honest blocks above the proposer's finalized block, the proposal an honest block, and the run conditions
-(service from a GST by `ts(C.slot - 1)`, the proposer honest and calling at the proposal with
-restarts by then, honest signers emitting once, fewer than half of the seats faulty). -/
+supported targets' honest blocks above the proposer's finalized block, the proposal an honest
+block, and the run conditions (service from a GST by `ts(C.slot - 1)`, the proposer honest and
+calling at the proposal with restarts by then, honest signers emitting once, fewer than half of
+the seats faulty, a committee-honest-half slot `σ ≤ C.slot - 1`). -/
 theorem proposal_extends_prevSlot_lock (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
     (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
