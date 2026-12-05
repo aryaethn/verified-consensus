@@ -324,11 +324,11 @@ above its finalized block, with `P` held early (by `ts l + Δ`, `l < a.slot`) an
 height `H`, the honest high attestations of `st`'s blocks sourced by locks of a family `Q₀`
 with honest counted ballots (`CountedBefore`, which give the early holders of their targets)
 whose lines are comparable with `P` up to cut `j`, each source of slot below the cast's (stock's
-row bound, `row_origin_label_lt_at`) or of the cast's slot with the attestation's target below a
-cast-slot block of `st` above `P` (a voter may cast as late as `ts s + Δ` and attestations are
-made at every tick, so a same-slot source is possible in ePBS), and honest targets on `P`'s
-line before `j`: the recorded walk domain contains the refined line from the frame's root to the
-erased `P`. -/
+row bound, `row_origin_label_lt_at`) or of the cast's slot with the attestation's target below
+`P` or below a cast-slot block of `st` above `P` (a voter may cast as late as `ts s + Δ` and
+attestations are made at every tick, so a same-slot source is possible in ePBS), and honest
+targets on `P`'s line before `j`: the recorded walk domain contains the refined line from the
+frame's root to the erased `P`. -/
 def CastWalkDomain (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
   ∀ aR u, DrainedAt ep r g aR u z →
   ∀ (a : HeadVote (Fintype.card V)) j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
@@ -352,8 +352,8 @@ def CastWalkDomain (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
       (∀ Y ∈ st.tree, ∀ att ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key att.val) r.2.horizon → resetHeight r g < att.h →
         ∃ l' n', n' ≤ j ∧ Q₀ l' n' ∧ l'.slot ≤ a.slot ∧
-          (l'.slot < a.slot ∨ ∃ T ∈ st.tree, T.root = att.T ∧
-            ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc T W ∧ st.Anc P W) ∧
+          (l'.slot < a.slot ∨ ∃ T ∈ st.tree, T.root = att.T ∧ (st.Anc T P ∨
+            ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc T W ∧ st.Anc P W)) ∧
           ∃ T ∈ HeldBlocks r, T.root = att.T ∧
             ∃ L ∈ HeldBlocks r, L.root = l'.target.root ∧ Goldilocks.Anc (HeldBlocks r) T L) ∧
       ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
