@@ -86,6 +86,30 @@ theorem line_stored_before_freeze_svc (hv : (epbsSystem ep V).Valid r) {b₀ : T
   · change evtTime r k < T + 3 * r.1.ΔAC
     linarith
 
+/-- **An honestly held earlier block is stored by a later caster before the freeze**, under the
+pre-stop service (`line_stored_before_freeze_svc` at a next-slot HEAD cast). -/
+theorem cast_line_stored_svc (hv : (epbsSystem ep V).Valid r) {b₀ : Time}
+    (hsvc : ACServiceBefore r b₀) {b : Beacon (Fintype.card V)}
+    {v : V} {j : Nat} (hvh : r.2.point.HonestAt v (evtTime r j))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hb₀ : 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC ≤ b₀) {l : Nat} (hl : l < a.slot)
+    (hx : ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      b ∈ (Reads.atCut r x i).node.fg.tree ∧ r.2.cutTime i ≤ 4 * r.1.ΔAC * l + r.1.ΔAC)
+    (hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F b) :
+    ∃ k ≤ j, b ∈ (Reads.atCut r v k).node.fg.tree ∧
+      r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r v j))
+        ((Family.params (Reads.atCut r v j)).slot q.time) := by
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨-, hfreeze, -⟩ := cast_times hv hq ha (by omega)
+  obtain ⟨⟨-, -, e, he, -⟩, -, hjlo, -⟩ := head_cast_sends hv hq ha
+  have hs : (a.slot - 1) + 1 = a.slot := by omega
+  have hslot : (a.slot : Time) = ((a.slot - 1 : Nat) : Time) + 1 := by exact_mod_cast hs.symm
+  rw [hslot, mul_add, mul_one] at hjlo
+  obtain ⟨k, hkj, hb, hkt⟩ := line_stored_before_freeze_svc hv hsvc hvh
+    (List.length_pos_of_mem he) (by linarith) (head_cast_restarts hv hq ha) hb₀ (by omega) hx hFb
+  exact ⟨k, hkj, hb, hkt.trans_eq hfreeze.symm⟩
+
 /-- **FULL ancestors of an honestly held earlier block are ready at a later cast**, under the
 pre-stop service: the block reaches the caster before freeze, and accepting its ancestry
 supplied the samples, which the cast's input retains. -/
