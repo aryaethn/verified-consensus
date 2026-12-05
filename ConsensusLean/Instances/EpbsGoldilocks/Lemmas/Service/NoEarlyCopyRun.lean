@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OwnCarriedRun
@@ -151,6 +152,34 @@ theorem noEarlyCopy_of_valid {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V)
   · rcases ho with ho | rfl
     · exact Or.inr ho
     · exact Or.inl ⟨hsig, msgCallAt_of_sendOrAdmit hv hs⟩
+
+/-- **Message row of NetService from Healthy**, with `NoEarlyCopy` and `ReleaseCarriedSeen`
+discharged from `Valid`. -/
+theorem netService_message_of_valid {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {g : Time}
+    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {z : Time} (hz : z ≤ r.2.horizon) :
+    ∀ x i m, r.2.point.HonestAt x (evtTime r i) → SendOrAdmitAt r x i m →
+    ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
+      deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
+      ∃ k ≤ j, (MsgCallAt r y k m ∨ (epbsAC (Family.params (Reads.atCut r y k))).holdsMsg
+        (Reads.atCut r y k).node.ac m) ∧
+        evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC :=
+  netService_message hv hh (noEarlyCopy_of_valid hv) ((releaseCarriedSeen_iff r).mpr
+    fun _ _ _ hs _ hO _ ho _ hm => Family.release_carried_seen_own hv hs hO ho hm) hz
+
+/-- **Block row of NetService from Healthy**, with `NoEarlyCopy` discharged from `Valid`. -/
+theorem netService_block_of_valid {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g : Time}
+    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {z : Time} (hz : z ≤ r.2.horizon) :
+    ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →
+    ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
+      deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B →
+      ∃ k ≤ j, AcceptAt r y k B ∧ evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC :=
+  netService_block hv hnc hadm hh (noEarlyCopy_of_valid hv) hz
 
 end Consensus.EpbsGoldilocks
 
