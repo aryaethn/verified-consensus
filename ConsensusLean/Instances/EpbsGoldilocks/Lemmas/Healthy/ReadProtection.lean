@@ -32,6 +32,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransp
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
@@ -1784,6 +1785,47 @@ theorem final_gap_two_predecessor {g a z : Time} {u j : Nat}
     exact proposalRead_fg_eq_atCut r y j s
   · exact honest_seat_casts healthy.1.1 drained.2.2.2.2.2 healthy.2.2.2.1.2 s
       (Nat.succ_pos _) (by simpa only [slotStart, s, Nat.add_sub_cancel] using hg) hdeadline
+
+open Goldilocks in
+/-- A high lock protecting the earlier anchor before the next slot must count an
+honest vote for that anchor itself, in its opening slot, with PENDING status. -/
+theorem final_opening_vote_of_early_lock {g : Time} {n : Nat}
+    (healthy : HealthyRun r g) {l : Lock}
+    (lock : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    (hn : n ≤ r.2.events.length) {C : Beacon (Fintype.card V)} (held : C ∈ HonestBlocks r)
+    (hCL : RunExtends r ⟨C.root, .pending⟩ l.target)
+    (early : r.2.cutTime n < slotStart r (C.slot + 1)) :
+    l.slot = C.slot ∧ ∃ b j, j < n ∧ EmittedAt r b j ∧ b.slot = C.slot ∧
+      b.target = ⟨C.root, .pending⟩ ∧ r.2.point.HonestAt (r.2.key b.signer) r.2.horizon := by
+  have : Nonempty V := ⟨r.2.key C.proposer⟩
+  obtain ⟨hv, hnc⟩ := healthy.1
+  have half := committeeHonestHalf_of_healthy_gst hv healthy.2.2
+    (g_le_floor g (4 * r.1.ΔAC) (Int.mul_pos (by decide) r.1.ΔAC_pos))
+  obtain ⟨_, b, j, hj, hb, hs, hLb, honest, _⟩ :=
+    refinedCountedBefore_of_run_horizon hv half l n (highLock_iff.mp lock).1
+  have coh := (heldBlocks_coherent hv hnc).mono honestBlocks_subset_held
+  obtain ⟨F, _, path⟩ := runExtends_iff.mp (runExtends_trans hCL hLb)
+  obtain ⟨B, hB, hBr, hCB⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) coh.1 held path
+  have shape := honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) b j hb B hB hBr
+  have lower := (hCB.slot_le coh).1.trans shape.1
+  have hlabel := (emittedAt_time hv hb).1.trans (cutTime_le hv (Nat.succ_le_of_lt hj) hn)
+  rw [hs] at hlabel
+  have upper : l.slot < C.slot + 1 := by
+    by_contra! h
+    exact (not_lt_of_ge (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h)
+      (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le))) (hlabel.trans_lt early)
+  have label : l.slot = C.slot := by omega
+  have voteSlot := hs.trans label
+  have same : C = B := by
+    by_contra h
+    have strict := (hCB.slot_le coh).2 h
+    have ble := shape.1
+    omega
+  have pending := shape.2 (same ▸ voteSlot.symm)
+  refine ⟨label, b, j, hj, hb, voteSlot, ?_, honest⟩
+  have root : b.target.root = C.root := hBr.symm.trans (congrArg (·.root) same.symm)
+  cases h : b.target
+  simpa only [h, Node.mk.injEq] using And.intro root pending
 
 open Goldilocks FGProjection.RunCuts in
 /-- A high FG row released strictly before the predecessor slot gives a directional
