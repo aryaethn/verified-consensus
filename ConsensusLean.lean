@@ -257,8 +257,13 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FinalO
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalAboveVotes
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerCoverVotes
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerFloorVotes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerResolved
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportFollow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
@@ -269,8 +274,14 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLineRun
@@ -1491,3 +1502,5 @@ public import ConsensusLean.Spec.Shape.ProgressFit
 public import ConsensusLean.Spec.Shape.Run
 public import ConsensusLean.Spec.Shape.Shape
 public import ConsensusLean.Statements.Review
+
+set_option linter.style.longFile 1700
