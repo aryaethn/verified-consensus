@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -187,6 +188,29 @@ theorem opening_anchor_floor_or_source {sp : Goldilocks.AC.ACParams} {A : State 
   refine Or.inr ⟨l₀, hl₀, hle, hlm.trans (?_ : Extends Φ m.target k.target) |>.trans hkl⟩
   exact hmk.elim (fun h => h ▸ hfloor k.target (AC.live_root hk)) id
 
+/-- A resolved, honest ballot counted by optimism can compare a new pre-cast
+lock with the opening without requiring the lock to survive to a cut. -/
+theorem optimistic_target_le_of_counted_opening {sp : Goldilocks.AC.ACParams}
+    {Φ : Frame sp.n} {t : Time} {D : Declaration sp.n Node}
+    {joined : Prop} {veto : Node → Prop} {x : Node} {Q : Beacon sp.n}
+    (seats faulty : Finset (Fin sp.n)) (hseats : seats.card = sp.committeeSize)
+    (hfault : 4 * (seats ∩ faulty).card < 3 * seats.card)
+    (hassigned : ∀ a ∈ D.support, a.signer ∈ seats)
+    (hprior : ∀ a ∈ D.support, a.signer ∉ faulty → (∃ B ∈ Φ.tree, B.root = a.target.root) →
+      a.target = ⟨Q.root, .pending⟩)
+    (hselect : Confirmation.optimisticSelect sp Φ t joined veto D = some x) :
+    Extends Φ x ⟨Q.root, .pending⟩ := by
+  classical
+  have hq := Confirmation.actual_quorum_of_optimisticSelect hselect (Relation.ReflTransGen.refl)
+  by_contra hx
+  have hsub : Confirmation.actual Φ {D with held := D.support} x ⊆ seats ∩ faulty := by
+    intro k hk
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨ha, he, hr⟩ := Finset.mem_filter.mp ha
+    exact Finset.mem_inter.mpr ⟨hassigned a ha, not_not.mp (fun hn => hx (hprior a ha hn hr ▸ he))⟩
+  have := Finset.card_le_card hsub
+  omega
+
 /-- Receipt and admission can introduce a current-slot optimistic lock before the
 HEAD attempt. Every other lock in that input is inherited, possibly clipped. -/
 private theorem optimistic_locks_before_head {sp : Goldilocks.AC.ACParams} {A : State sp.n}
@@ -248,14 +272,16 @@ theorem head_tally_of_step {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
       q.time = t ∧ WalkInput sp q false A ∧
       (∀ l ∈ A.locks,
         (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends (eraseFrame Ψ) l.target k.target) ∨
-        (∃ S : State sp.n, l.slot = sp.slot t ∧ Confirmation.optimisticSelect sp (eraseFrame Ψ) t
-          (AC.joined sp S t) (AC.veto sp S (eraseFrame Ψ) t)
-          (S.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some l.target)) := by
+        (∃ S : State sp.n, A = AC.optimistic sp S (eraseFrame Ψ) t ∧ l.slot = sp.slot t ∧
+          Confirmation.optimisticSelect sp (eraseFrame Ψ) t (AC.joined sp S t)
+            (AC.veto sp S (eraseFrame Ψ) t) (S.headView (eraseFrame Ψ) (sp.slot t) ⊤) =
+            some l.target)) := by
   let Φ := eraseFrame Ψ
   suffices h : ∃ A, em ∈ (AC.tryHead sp A Φ t self).2 ∧
       (∀ l ∈ A.locks, (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
-        (∃ S : State sp.n, l.slot = sp.slot t ∧ Confirmation.optimisticSelect sp Φ t
-          (AC.joined sp S t) (AC.veto sp S Φ t) (S.headView Φ (sp.slot t) ⊤) = some l.target)) by
+        (∃ S : State sp.n, A = AC.optimistic sp S Φ t ∧ l.slot = sp.slot t ∧
+          Confirmation.optimisticSelect sp Φ t (AC.joined sp S t) (AC.veto sp S Φ t)
+            (S.headView Φ (sp.slot t) ⊤) = some l.target)) by
     obtain ⟨A, hA, hl⟩ := h
     obtain ⟨q, hq⟩ := head_tally_of_tryHead hA hv
     exact ⟨A, q, hA, hq.1, hq.2.1, hq.2.2.1, hq.2.2.2.1, hq.2.2.2.2, hl⟩
@@ -263,10 +289,11 @@ theorem head_tally_of_step {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
       (hem' : em ∈ (AC.tryHead sp (AC.optimistic sp S Φ t) Φ t self).2) :
       ∃ A, em ∈ (AC.tryHead sp A Φ t self).2 ∧
         (∀ l ∈ A.locks, (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
-          (∃ W : State sp.n, l.slot = sp.slot t ∧ Confirmation.optimisticSelect sp Φ t
-            (AC.joined sp W t) (AC.veto sp W Φ t) (W.headView Φ (sp.slot t) ⊤) = some l.target)) :=
+          (∃ W : State sp.n, A = AC.optimistic sp W Φ t ∧ l.slot = sp.slot t ∧
+            Confirmation.optimisticSelect sp Φ t (AC.joined sp W t) (AC.veto sp W Φ t)
+              (W.headView Φ (sp.slot t) ⊤) = some l.target)) :=
     ⟨AC.optimistic sp S Φ t, hem', fun _ hl =>
-      (optimistic_locks_before_head hS hl).imp id (fun h => ⟨S, h⟩)⟩
+      (optimistic_locks_before_head hS hl).imp id (fun h => ⟨S, rfl, h⟩)⟩
   cases c with
   | message m => exact opt (AC.receive sp (eraseState pre) t m) (AC.receive_locks m).1 hem
   | block B =>
@@ -338,8 +365,9 @@ theorem eventLog_head_tally {V : Type} [Fintype V] [DecidableEq V]
       em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
       q.time = t ∧ WalkInput sp q false A ∧
       (∀ l ∈ A.locks, (∃ k ∈ e.acPre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
-        (∃ S : State sp.n, l.slot = sp.slot t ∧ Confirmation.optimisticSelect sp Φ t
-          (AC.joined sp S t) (AC.veto sp S Φ t) (S.headView Φ (sp.slot t) ⊤) = some l.target)) := by
+        (∃ S : State sp.n, A = AC.optimistic sp S Φ t ∧ l.slot = sp.slot t ∧
+          Confirmation.optimisticSelect sp Φ t (AC.joined sp S t) (AC.veto sp S Φ t)
+            (S.headView Φ (sp.slot t) ⊤) = some l.target)) := by
   obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
   have h : em ∈ ((epbsAC (Family.params (Reads.atCut r y j))).step self e.acPre ℓ.frame
       (evtTime r j) ℓ.call).2 := by rw [hs]; exact hem
@@ -347,10 +375,14 @@ theorem eventLog_head_tally {V : Type} [Fintype V] [DecidableEq V]
   exact ⟨self, A, q, ht⟩
 
 /-- Finish opening unanimity at the real pre-cast input. Run-level replay and the
-walk and sampling transfers must all refer to the same call, not the post-event state. -/
+walk and sampling transfers must all refer to the same call, not the post-event state.
+Only strictly earlier opening HEADs may be used to justify the current optimistic anchor. -/
 theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} {Q : Beacon (Fintype.card V)} {z : Time}
-    (castInput : ∀ x k e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
+    (castInput : ∀ k, (∀ j < k, ∀ x e ℓ em v, r.2.point.HonestAt x (evtTime r j) →
+        e ∈ eventLog r x j → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
+        v.slot = Q.slot → evtTime r j ≤ z → v.target = ⟨Q.root, .pending⟩) →
+      ∀ x e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
       e ∈ eventLog r x k → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
       v.slot = Q.slot → evtTime r k ≤ z →
       let sp := Family.params (Reads.atCut r x k)
@@ -364,11 +396,14 @@ theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V
             (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) :
     OpeningHeadUnanimous r Q z := by
   apply (openingHeadUnanimous_iff r Q z).mpr
-  intro x k e ℓ em v hx he hc hem hv hs hz
-  obtain ⟨A, _, hcast, hroot, hQ, hslot, hw, hr⟩ :=
-    castInput x k e ℓ em v hx he hc hem hv hs hz
-  exact emitted_head_of_ready_walk (A := A) (t := evtTime r k)
-    (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hcast hv
+  intro x k
+  induction k using Nat.strong_induction_on generalizing x with
+  | _ k ih =>
+    intro e ℓ em v hx he hc hem hv hs hz
+    obtain ⟨A, _, hcast, hroot, hQ, hslot, hw, hr⟩ :=
+      castInput k (fun j hj y => ih j hj y) x e ℓ em v hx he hc hem hv hs hz
+    exact emitted_head_of_ready_walk (A := A) (t := evtTime r k)
+      (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hcast hv
 
 /-- If a consumer holds a descendant of the designated carrier, the carrier and
 the protected source are in its own tree. The carrier keeps its height even if

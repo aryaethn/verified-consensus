@@ -46,9 +46,18 @@ theorem refinedSameSlot_of_bounded_sources (hv : (epbsSystem ep V).Valid r)
   exact sourceLocks_sameSlot_of_netService hv hnc hnet hF hg l n m k
     (hsource l n hl) (hsource m k hm) heq (hdeadline l n hl)
 
+/-- A pre-call lock inherited from an honest cut witnesses a source for any
+ancestor reached by clipping it in the call frame. -/
+theorem refinedSourceOf_clipped_atCut {σ n : Nat} {v : V} {l : Lock} {a : Node}
+    (hn : HonestCut r v n) (hl : l ∈ (Reads.atCut r v n).node.ac.locks)
+    (hσ : σ ≤ l.slot) (ha : RunExtends r a l.target) :
+    RefinedSourceOf r (SourceLock r σ) a := by
+  exact refinedSourceOf_iff.mpr ⟨l, n, sourceLock_iff.mpr (Or.inr ⟨hn.1, v, hn.2, hl, hσ⟩), ha⟩
+
 /-- Compare the opening and the actual post-unlock anchor through genuine
 sources. A floor anchor needs no lock; a clipped lock only supplies a prefix
-of its source's target and is not assumed to be a source itself. -/
+of its source's target and is not assumed to be a source itself. A current-slot
+optimistic selection can instead descend to the opening by an earlier ballot. -/
 theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} (hD : DrainedAt ep r g aR u z)
     {S : Lock → Nat → Prop} (hC : RefinedCountedBefore r S) (hS : RefinedSameSlot r S)
@@ -73,7 +82,7 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
       a.status ≠ .pending → ∃ B ∈ Φ.tree, B.root = a.root ∧ B.slot < Q.slot)
     (hopening : RefinedSourceOf r S ⟨Q.root, .pending⟩)
     (hstored : ∀ l ∈ A.locks, (clock ep (Model.pubOf r.1) hn).slot t ≤ l.expiry →
-      RefinedSourceOf r S l.target) :
+      RefinedSourceOf r S l.target ∨ Extends (eraseFrame fg.toFrame) l.target ⟨Q.root, .pending⟩) :
     let sp := clock ep (Model.pubOf r.1) hn
     ∀ a d, (AC.walk sp A (eraseFrame fg.toFrame) t false).1.tallies.head?.bind Tally.walkDomain =
       some (a, d) → Extends (eraseFrame fg.toFrame) a ⟨Q.root, .pending⟩ := by
@@ -86,15 +95,19 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
   have htrace : a = ⟨Φ.F.root, .pending⟩ ∨
       ∃ l ∈ A.locks, sp.slot t ≤ l.expiry ∧ Extends Φ a l.target :=
     opening_anchor_floor_or_source hfloor
+  have liftLocal {x y : Node} (h : Extends Φ x y) : Extends (eraseFrame U) x y :=
+    extends_mono (Φ := Φ) (Ψ := eraseFrame U) (fun _ ⟨B, hB, he⟩ => ⟨B, hsub hB.1, he⟩) h
   rcases htrace with ha | ⟨l, hl, he, hx⟩
   · rw [ha]
-    exact Or.inr (extends_mono (Φ := Φ) (Ψ := eraseFrame U) (fun _ ⟨B, hB, h⟩ => ⟨B, hsub hB.1, h⟩)
-      (hfloor b ⟨eraseBlock Q, ⟨Q, hQ, rfl⟩, rfl⟩))
-  · have hQU := hsub hQ.1
+    exact Or.inr (liftLocal (hfloor b ⟨eraseBlock Q, ⟨Q, hQ, rfl⟩, rfl⟩))
+  · rcases hstored l hl he with hl' | hl'
+    swap
+    · exact Or.inr (liftLocal (hx.trans hl'))
+    have hQU := hsub hQ.1
     have hQH : Q ∈ HonestBlocks r := hglobal ▸ hQU
     have hxl : RunExtends r _ l.target := ⟨Q, hQH,
       extends_of_erase (Ψ := fg.toFrame) (fun _ h => hglobal ▸ hsub h.1) hx⟩
-    obtain ⟨m, n, hm, hml⟩ := refinedSourceOf_iff.mp (hstored l hl he)
+    obtain ⟨m, n, hm, hml⟩ := refinedSourceOf_iff.mp hl'
     have hb := refinedSourceOf_iff.mpr ⟨m, n, hm, runExtends_trans hxl hml⟩
     have hcomp := runExtends_total_of_sources hv hnc hD hC hS hSg hA
       (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
