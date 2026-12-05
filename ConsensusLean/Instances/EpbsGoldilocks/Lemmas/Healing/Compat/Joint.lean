@@ -182,6 +182,15 @@ def LineSampled (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) (s : N
       e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
         (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations
 
+theorem lineSampled_iff {r : (epbsSystem ep V).Run} {P : Beacon (Fintype.card V)} {s : Nat}
+    {y : V} {k : Nat} : LineSampled r P s y k ↔
+  let st := (Reads.atCut r y k).node.fg
+  ∀ C ∈ st.tree, ∀ D ∈ st.tree, D.parent = some C.root →
+    D.acPayload.parentPayload = some C.acPayload.bid.digest → st.Anc D P →
+    ∃ e : Envelope (Fintype.card V), (∃ u, (e, u) ∈ (Reads.atCut r y k).node.ac.envelopes) ∧
+      e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
+        (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations := Iff.rfl
+
 /-- **Line sampling** (the sample half of the relay timing; `lockLineSampled_of_drained`). For a
 fast lock of `Q` with beacon `P`, every later honest ballot of a slot whose previous slot starts
 after `g`, emitted by `z`, is cast by a node that sampled `P`'s line before its deadline
@@ -237,6 +246,24 @@ def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Pr
       (Goldilocks.Anc (HonestBlocks r) P (Reads.atCut r (r.2.key a.signer) j).node.fg.F ∨
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P) →
       BallotAbove r l.target.root a
+
+theorem lockCarryStep_iff {r : (epbsSystem ep V).Run} {H : Nat} {Q : Lock → Nat → Prop} :
+    LockCarryStep r H Q ↔
+    ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → l.slot < a.slot →
+        (∀ v, r.2.point.HonestAt v (r.2.cutTime j) →
+          let st := (Reads.atCut r v j).node.fg
+          ∀ W ∈ st.tree, st.Anc st.F W → st.Anc W P → H + 1 ≤ (st.σ W.root).h →
+            W ∈ st.toFrame.viableTree st.tree) →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+        (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+          LineSampled r P a.slot (r.2.key a.signer) j) →
+        (Goldilocks.Anc (HonestBlocks r) P (Reads.atCut r (r.2.key a.signer) j).node.fg.F ∨
+          Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P) →
+        BallotAbove r l.target.root a :=
+  Iff.rfl
 
 /-- A block with root `ρ` above height `H` in the store of a node honest at a cut. -/
 def HighAt (r : (epbsSystem ep V).Run) (H : Nat) (ρ : Nat) : Prop :=
@@ -596,6 +623,17 @@ theorem countedBefore_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
   · obtain ⟨a, j', hj', ha, has, hab, -⟩ := countedBallot_tickPre hv hF he hw
       (pre := pre) (post := .attest :: post) hds hvH hl hf hσ
     exact ⟨a, j', hj', ha, has, hab⟩
+
+/-- **A horizon-honest counted ballot of a joint lock** (`countedBallot_atCut`,
+`countedBallot_tickPre`): `countedBefore_joint` keeping the signer's honesty through the
+horizon. -/
+theorem countedBallot_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
+    (hF : CommitteeHonestHalf r σ) {l : Lock} {n : Nat} (h : JointLock r σ l n) :
+    ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ BallotAbove r l.target.root a ∧
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
+  rcases h with ⟨hi, v, hvi, hl, hf, hσ⟩ | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, hf, hσ⟩
+  · exact countedBallot_atCut hv hF hi hvi hl hf hσ
+  · exact countedBallot_tickPre hv hF he hw (pre := pre) (post := .attest :: post) hds hvH hl hf hσ
 
 /-- `CountedBefore` for the high joint locks. -/
 theorem countedBefore_high (hv : (epbsSystem ep V).Valid r) {σ H : Nat}
