@@ -7,6 +7,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -503,6 +504,49 @@ theorem opening_target_of_preCut_supporter (hv : (epbsSystem ep V).Valid r)
   obtain ⟨j, hj, he⟩ := pool_ballot_emitted hv hk hb hh
   have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
   exact prior j hj b he hs ((hmono (j + 1) k hj hk).trans hz)
+
+open Classical in
+/-- A pre-cast optimistic tally reaches the opening through a strictly earlier
+HEAD, even if a supporter was first pooled during the cast event. -/
+theorem opening_extends_from_optimistic_read (hv : (epbsSystem ep V).Valid r)
+    {Q : Beacon (Fintype.card V)} {c : HeadVote (Fintype.card V)} {j : Nat}
+    (hc : EmittedAt r c j) (hz : evtTime r j ≤ z)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hk : q.kind = .optimistic) (hs : q.slot = c.slot) (hQ : c.slot = Q.slot)
+    (hfresh : c ∉ q.heads.support) {x : Node}
+    (hx : Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q x)
+    (hFault : 2 * ((r.2.sel (.c1 q.slot)).filter
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
+        min (Fintype.card V) ep.headSeats)
+    (prior : ∀ i < j, ∀ b : HeadVote (Fintype.card V), EmittedAt r b i →
+      b.slot = Q.slot → evtTime r i ≤ z → b.target = ⟨Q.root, .pending⟩) :
+    RunExtends r x ⟨Q.root, .pending⟩ := by
+  classical
+  obtain ⟨qc, hqc, hce, hh⟩ := emittedAt_iff.mp hc
+  obtain ⟨ev, hev, ht⟩ := cast_event r hv hqc hce
+  have hj := (List.getElem?_eq_some_iff.mp hev).1
+  have hjH := (Family.evtTime_of hev).trans_le (hv.in_horizon _ (List.mem_of_getElem? hev)).2
+  have node {y : V} {q' : Tally _} (hq' : q' ∈ Reads.talliesAt r y j) : ev.node = y := by
+    by_contra hne
+    obtain ⟨he, -⟩ := Family.atCut_succ_other (r := r) y (i := j)
+      (fun e h => (Option.some.inj (h.symm.trans hev)).symm ▸ hne)
+    unfold Reads.talliesAt at hq'
+    rw [he] at hq'
+    exact List.not_mem_nil (a := q') (by
+      simpa only [Nat.sub_self, List.take_zero, List.reverse_nil] using hq')
+  obtain ⟨hcard, hsupport⟩ := optimistic_quorum hk hx
+  rw [← ht, ← Family.evtTime_of hev] at hh
+  obtain ⟨b, i, hij, hb, hbs, hxb, hbq, _⟩ := optimistic_supporter_emitted hv hj
+    hh hq hk hjH hFault hcard hsupport
+  have hlt : i < j := by
+    rcases Nat.lt_or_eq_of_le hij with h | rfl
+    · exact h
+    obtain ⟨qb, hqb, _, _⟩ := emittedAt_iff.mp hb
+    have hsigner := r.2.key.injective ((node hqb).symm.trans (node hqc))
+    exact (hfresh (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b c i i hb hc
+      hsigner (hbs.trans hs) ▸ hbq)).elim
+  exact prior i hlt b hb (hbs.trans (hs.trans hQ))
+    ((cutTime_le hv (Nat.succ_le_succ hij) (Nat.succ_le_of_lt hj)).trans hz) ▸ hxb
 
 /-- Compare the opening and the actual post-unlock anchor through genuine
 sources. A floor anchor needs no lock; a clipped lock only supplies a prefix
@@ -1450,5 +1494,4 @@ theorem healed_read_of_sources (hv : (epbsSystem ep V).Valid r)
       (hopening y t ht hz hy)
 
 end Consensus.EpbsGoldilocks
-
 end
