@@ -5,7 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLo
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 
 /-! # The status of an older fast lock is carried to an honest proposal
@@ -86,6 +86,29 @@ theorem olderFastStatusCarry_of_proposer (hv : (epbsSystem ep V).Valid r)
   intro v n hn hvn hts l hl hf hk h2 hst
   exact runExtends_of_proposerStatusCover hv hnc hb hpos hbH hcut
     (hcover v n hn hvn hts l hl hf hk h2 hst)
+
+/-- **The high-lock restriction of `olderFastStatusCarry_of_proposer`.** Covers are needed only
+for locks whose target is high (`HighAt H`): the others are carried by the reset seed
+(`fastLocksComparable_of_high`, `fastLock_comparable_of_seed`). The conclusion is
+`OlderFastStatusCarry` restricted to high targets. -/
+theorem olderFastStatusCarry_high_of_proposer (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i H : Nat} {b : Beacon (Fintype.card V)}
+    (hb : Proposed ep r i b) (hpos : 0 < b.slot) (hbH : b ∈ HonestBlocks r)
+    (hcut : HonestCut r (r.2.key b.proposer) i)
+    (hcover : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        l.target.status ≠ .pending → HighAt r H l.target.root →
+        ProposerStatusCover r i b l.target) :
+    ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        l.target.status ≠ .pending → HighAt r H l.target.root →
+        RunExtends r l.target ⟨b.root, .pending⟩ :=
+  fun v n hn hvn hts l hl hf hk h2 hst hH => runExtends_of_proposerStatusCover hv hnc hb hpos hbH
+    hcut (hcover v n hn hvn hts l hl hf hk h2 hst hH)
 
 /-! ### The cover from the proposer's honest seats -/
 
