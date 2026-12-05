@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViableHead
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -320,6 +321,59 @@ theorem full_baseWin_step (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat
     (fun _ _ _ hg h => readyPayload_grows b hg h) hHs hFault hFault' hseats
     (fun L st hst hT hx A' hR => full_domain_of_line hv hD hk hTL hbk hh hslot L st hst hT hx A' hR)
     ok
+
+/-- **The FULL window read**: `window_read` for `⟨b, FULL⟩` in slot `b.slot + 1` with `R` the
+readiness of `b`'s payload. The candidate and domain premises are discharged from the premises of
+`full_domain_of_line` at the read's cut: honest targets on `b`'s line before it, `b` held above
+the reset height, and no held block beyond slot `b.slot + 1`. -/
+theorem full_window_read (hv : (epbsSystem ep V).Valid r) {g a : Time} {u' : Nat} {z : Time}
+    (hD : DrainedAt ep r g a u' z)
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (v : V) (b : Beacon (Fintype.card V)) (seats Hn F : Finset (Fin (Fintype.card V)))
+    (hHs : Hn ⊆ seats) (hFault : 4 * (seats \ Hn).card < seats.card)
+    (hFault' : 4 * (seats ∩ F).card < 3 * seats.card)
+    (hseats : ∀ L : Family.Local ep (Model.pubOf r.1), seats.card = (Family.params L).committeeSize)
+    (hHn : Hn.Nonempty) {u : Time}
+    (hu₀ : (Family.params (localAt ep r v u)).ts (b.slot + 1) ≤ u)
+    (hu₁ : u < (Family.params (localAt ep r v u)).ts (b.slot + 1) +
+      2 * (Family.params (localAt ep r v u)).Δ)
+    (hno : ∀ j,
+      ((epbsSystem ep V).trace r).endCut ((Family.params (localAt ep r v u)).ts (b.slot + 1) - 1)
+        ≤ j → j < ((epbsSystem ep V).trace r).endCut u → ∀ w, r.2.events[j]? ≠ some (.restart v w))
+    (hHon : (localAt ep r v u).node.fg.tree ⊆ HonestBlocks r)
+    (hO1 : LockComparable r ⟨b.root, .full⟩ (b.slot + 1) seats F (Reads.atCut r v
+      (((epbsSystem ep V).trace r).endCut
+        ((Family.params (localAt ep r v u)).ts (b.slot + 1) - 1))))
+    (hTL : HonestTargetsOnLineBefore r (resetHeight r g) b (((epbsSystem ep V).trace r).endCut u))
+    (hbk : b ∈ (localAt ep r v u).node.fg.tree)
+    (hFb : (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)
+    (hh : resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h)
+    (hslot : ∀ Y ∈ (localAt ep r v u).node.fg.tree, Y.slot ≤ b.slot + 1)
+    (hJ : (localAt ep r v u).node.ac.restartTime ≤
+      (((Family.params (localAt ep r v u)).ts ((b.slot + 1 : Nat) - 1 : Int) : Time) :
+        WithBot Time))
+    (hP : PoolAboveRun r ⟨b.root, .full⟩ (b.slot + 1) seats Hn F
+      (localAt ep r v u).node.ac.heads)
+    (hB : AC.FullBatch (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) (b.slot + 1)
+      Hn (localAt ep r v u).node.ac)
+    (hRu : ReadyPayload b (localAt ep r v u).node.ac.holds (localAt ep r v u).node.ac.sampled
+      id) :
+    AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) ⟨b.root, .full⟩ 0
+        (localAt ep r v u).node.ac ∧
+      LocalExtends (localAt ep r v u) ⟨b.root, .full⟩
+        (localAt ep r v u).node.ac.latestConfirmed ∧
+      ∃ l ∈ (localAt ep r v u).node.ac.locks, l.fast = true ∧ l.slot = b.slot + 1 ∧
+        b.slot + 1 ≤ l.expiry ∧ LocalExtends (localAt ep r v u) ⟨b.root, .full⟩ l.target := by
+  have hxs : ∀ X ∈ (localAt ep r v u).node.fg.tree, X.root = b.root → X.slot < b.slot + 1 := by
+    intro X hX hXr
+    obtain rfl : X = b := hinj (hHon hX) (hHon hbk) hXr
+    omega
+  exact window_read hv hinj v ⟨b.root, .full⟩ seats Hn F _
+    (fun _ _ _ hg h => readyPayload_grows b hg h) hHs hFault hFault' hseats (Nat.succ_pos _) hHn
+    hu₀ hu₁ hno hHon (Or.inr hxs) hO1
+    (fun L st hst hT hx A' hR => full_domain_of_line hv hD (Nat.findGreatest_le _) hTL hbk hh
+      hslot L st hst hT hx A' hR)
+    ⟨b, hbk, rfl, hFb⟩ hJ hP hB hRu
 
 end Consensus.EpbsGoldilocks
 
