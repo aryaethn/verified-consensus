@@ -267,6 +267,7 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerDomain",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusWriters",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThroughRun",
@@ -1989,6 +1990,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OpeningLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusWriters",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalFinalized"]
 sorry = true
