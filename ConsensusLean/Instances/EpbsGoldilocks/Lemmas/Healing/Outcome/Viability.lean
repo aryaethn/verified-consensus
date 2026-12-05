@@ -11,8 +11,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
@@ -342,6 +344,23 @@ private theorem reachable_at_held_cut (w : V) {k : Nat} (hk : k ≤ r.2.events.l
   have hr := fg_reachable r.2 hn (r.2.ownKey w) (offs r.2 hn k)
   change ((runTrace r.2 hn).projFG.state (r.2.ownKey w) (offs r.2 hn k)).1.Reachable _ at hr
   rwa [hs] at hr
+
+open Goldilocks FGProjection.RunCuts in
+/-- A seed below the proposer cut's finalized block is also below the floor at
+its accepting call, even if a prior call in that event advanced finality. -/
+theorem seed_below_accepting_floor (hv : (epbsSystem ep V).Valid r)
+    {j p : Nat} {B D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key D.proposer) j))}
+    (he : (eventLog r (r.2.key D.proposer) j)[p]? = some e)
+    (hB : Anc (HonestBlocks r) B (Reads.atCut r (r.2.key D.proposer) j).node.fg.F) :
+    Anc (HonestBlocks r) B (fgBeforeCall r (r.2.key D.proposer) j p).F := by
+  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have hy : r.2.point.HonestAt (r.2.key D.proposer) (r.2.cutTime (j + 1)) :=
+    fun hf => hD.2 (r.2.point.faultyAt_mono
+      ((proposed_evtTime hD.1).symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
+  exact hB.trans (finalized_anc_fgBeforeCall (List.getElem?_eq_some_iff.mp he).1.le
+    (fun q _ => (fgBeforeCall_tree_bounds (r := r) (r.2.key D.proposer) j q).2.trans
+      (store_subset_honestBlocks hv hj hy)))
 
 open Goldilocks FGProjection.RunCuts in
 /-- An accepted opening is already high at its own post-cut if its signed

@@ -21,23 +21,17 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 
-/-! # Assembling the post-reset proposal line
-
-An adjacent proposal has to transfer directly: it can be signed before the
-opening proposal's six-delay read. For a gap of at least two slots there is
-time for the six-delay report, followed by transfer to the later parent. -/
+/-! # Assembling the post-reset proposal line -/
 
 public section
 
 namespace Consensus.EpbsGoldilocks
 
 open Goldilocks (Anc)
-
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
   {r : (epbsSystem ep V).Run} {u : Nat} {z : Time}
 
@@ -1000,22 +994,6 @@ theorem recent_counted_ballots_at_proposal (hv : (epbsSystem ep V).Valid r)
     obtain ⟨b, k, hki, hb, hbs, hbx, _⟩ := optimistic_supporter_emitted hv hil hvh hq hk
       (hit.trans (hs ▸ hz)) (hhalf q.slot (hqs.symm ▸ hRecent)) hcard hsupport
     exact ⟨b, k, hki, hb, hbs, hbx⟩
-
-/-- A seed below the proposer cut's finalized block is also below the floor at
-its accepting call, even if a prior call in that event advanced finality. -/
-theorem seed_below_accepting_floor (hv : (epbsSystem ep V).Valid r)
-    {j p : Nat} {B D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
-    {e : LogEntry (Family.params (Reads.atCut r (r.2.key D.proposer) j))}
-    (he : (eventLog r (r.2.key D.proposer) j)[p]? = some e)
-    (hB : Anc (HonestBlocks r) B (Reads.atCut r (r.2.key D.proposer) j).node.fg.F) :
-    Anc (HonestBlocks r) B (fgBeforeCall r (r.2.key D.proposer) j p).F := by
-  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
-  have hy : r.2.point.HonestAt (r.2.key D.proposer) (r.2.cutTime (j + 1)) :=
-    fun hf => hD.2 (r.2.point.faultyAt_mono
-      ((proposed_evtTime hD.1).symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
-  exact hB.trans (finalized_anc_fgBeforeCall (List.getElem?_eq_some_iff.mp he).1.le
-    (fun q _ => (fgBeforeCall_tree_bounds (r := r) (r.2.key D.proposer) j q).2.trans
-      (store_subset_honestBlocks hv hj hy)))
 
 /-- A recent source's indexed counted ballot and the older seed's carry share
 the same target. This reduces proposer-read anchor comparison to write
