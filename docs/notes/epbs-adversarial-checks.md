@@ -1954,3 +1954,27 @@ younger lock is fast.
 **Update.** Decision 1's (a′) is approved and on main (1e788c7d3a): optimism counts only resolved
 votes. The optimistic-fast case of §18b (1) therefore holds, and route (C) is unconditional.
 Option (B) stays shelved.
+
+## 18d. SC's floor for genuine slow sources
+
+- **The claim.** A slow (z) lock L with a high target and label q has `q ≥ slot(max g 0) + k + 1`.
+  So its first successor is ≥ W.
+- **The check:** the claim holds, for a holder honest at `resetCut`.
+- **What z requires.** `AC.regular q` writes z only when every label j with `q − k < j < q` has
+  `U.saved j = some w` and `Extends Φ y w`, where y is the lock target (`Spec/AC.lean:260-264`).
+- **Each saved row is high.** The heights of y's block lie below w's, and heights are fixed per
+  block. So y high implies w high.
+- **Each saved row was written after `resetCut`.**
+  - `saved j` is written only by the node's own `AC.regular j`, which runs at `ts(j+1) + 2Δ`.
+  - `restart` keeps `saved` (it clears only `heads` and `ptc`). A missed call leaves `none`, which
+    fails z.
+  - At that write the node held w's block in its frame, and the FG store is durable.
+  - If `ts(j+1) + 2Δ ≤ resetCut`, the node, honest at `resetCut`, would have `hmax ≥ h(w) > H` at
+    `resetCut`, a contradiction. This is `resetCut_lt_of_high`.
+  - So `ts(j+1) + 2Δ > ts(slot(max g 0) + 3)`, which gives `j ≥ slot(max g 0) + 2`.
+- **The floor.** The earliest such label is `j = q − k + 1`, and the window is nonempty since
+  `k ≥ 2`. So `q ≥ slot(max g 0) + k + 1`, and the first successor `q + 1 ≥ W`.
+- **Consequence for Joint's run.** A slow high member below `slot(max g 0) + k + 1` cannot be a z
+  lock. With `2·49 < c` it is not a regular-fast f lock either. So Joint's below-W slow member does
+  not exist as a high source lock. Its high regular result writes a record, not a lock. Any genuine
+  slow member already sits at or above W, so the full-window slow carry needs no restriction there.
