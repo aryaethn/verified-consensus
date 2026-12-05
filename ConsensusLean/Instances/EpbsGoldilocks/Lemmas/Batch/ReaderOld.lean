@@ -151,6 +151,55 @@ theorem readerLocks_comparable (hv : (epbsSystem ep V).Valid r)
   obtain ⟨hbst, hFb, H, hH, hVotes⟩ := hUnlock q j' hj' hq hk hqs st hr hB hf hsub
   exact oldLock_comparable hv hnc hn hvn hr hB hf hsub hbst hFb H hH hVotes hlx hok
 
+/-- **`readerLocks_comparable` with the guard passing at an intermediate cut.** The window runs
+from cut `i0` to `i0 + n₁ + n₂`; the guard is below `s + 1` at `i0` and at least `s + 1` at
+`m = i0 + n₁` (the reader's deadline tick). Locks of slot below `s` at the end are moved locks of
+cut `m` (`oldLift_cuts` from `m`), which are on `b`'s line (`readerLocks_comparable` at `m`). -/
+theorem readerLocks_comparable_mid (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {s : Nat} (hF : CommitteeHonestHalf r s)
+    {b : Beacon (Fintype.card V)} (hbH : b ∈ HonestBlocks r) {v : V} {i0 n₁ n₂ : Nat}
+    (hn : i0 + n₁ + n₂ ≤ r.2.events.length)
+    (hvm : r.2.point.HonestAt v (r.2.cutTime (i0 + n₁)))
+    (hvn : r.2.point.HonestAt v (r.2.cutTime (i0 + n₁ + n₂)))
+    (hT : ∀ j < i0 + n₁ + n₂, ∀ e, r.2.events[j]? = some e → e.node = v → e.phase ≠ 0 →
+      e.time < 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)
+    (hwin : ∀ k, i0 ≤ k → k < i0 + n₁ + n₂ →
+      (∀ e, r.2.events[k]? = some e → e.node = v →
+        4 * r.1.ΔAC * (s + 1 : Nat) ≤ e.time ∧
+          e.time < 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC) ∧
+      ∀ t, r.2.events[k]? ≠ some (.restart v t))
+    (hlo : (Reads.atCut r v i0).node.ac.voted < ((s + 1 : Nat) : Int))
+    (hhi : ((s + 1 : Nat) : Int) ≤ (Reads.atCut r v (i0 + n₁)).node.ac.voted)
+    (hLine : ∀ a j, j < i0 + n₁ + n₂ → EmittedAt r a j →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
+      s ≤ a.slot → NodesComparable r ⟨b.root, .pending⟩ a.target)
+    (hUnlock : ∀ (q : Tally (Fintype.card V)) j', j' < i0 + n₁ → q ∈ Reads.talliesAt r v j' →
+      q.kind = .voter → s ≤ q.slot →
+      ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v (i0 + n₁))).toParams
+          (Header (Fintype.card V)),
+        st.Reachable (epbsAC (Family.params (Reads.atCut r v (i0 + n₁)))).genesisPayload →
+        BoundTree st.tree → q.frame = eraseFrame st.toFrame →
+        st.tree ⊆ (Reads.atCut r v (i0 + n₁)).node.fg.tree →
+        b ∈ st.tree ∧ st.Anc st.F b ∧ ∃ H : Finset (Fin (Fintype.card V)),
+          (Family.params (Reads.atCut r v (i0 + n₁))).committeeSize ≤ 2 * H.card ∧
+          ∀ k ∈ H, ∃ c ∈ q.heads.support, c ∈ q.heads.held ∧ c.signer = k ∧
+            c.target = ⟨b.root, .pending⟩) :
+    ∀ l ∈ (Reads.atCut r v (i0 + n₁ + n₂)).node.ac.locks,
+      NodesComparable r ⟨b.root, .pending⟩ l.target := by
+  intro l hl
+  by_cases hs : s ≤ l.slot
+  · exact recentLock_comparable hv hnc hF hLine hn hvn hT hl hs
+  obtain ⟨-, -, hmv, -⟩ := Family.oldLift_iff.mp (oldLift_cuts hv v s (i0 + n₁) n₂
+    fun k h₁ h₂ => hwin k (by omega) h₂)
+  obtain ⟨l₀, hl₀, -, hx₀⟩ := hmv l hl (by omega)
+  have hc₀ := readerLocks_comparable hv hnc hF (by omega) hvm
+    (fun j hj => hT j (by omega)) (fun k h₁ h₂ => hwin k h₁ (by omega)) hlo hhi
+    (fun a j hj => hLine a j (by omega)) hUnlock l₀ hl₀
+  have hx := runExtends_of_local (store_subset_honestBlocks hv hn hvn) hbH hx₀
+  rcases nodesComparable_iff.mp hc₀ with h | h
+  · exact nodesComparable_of_common hv hnc h hx
+  · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans hx h))
+
 /-- **The unlock input of a reader's voter tally of the candidate's slot** (`hUnlock` of
 `readerLocks_comparable`). An honest voter tally `q` of slot `b.slot` appended at event `j'`, whose
 frame is the erased frame of a store `st` inside the reader's store at a later honest cut `k`,
