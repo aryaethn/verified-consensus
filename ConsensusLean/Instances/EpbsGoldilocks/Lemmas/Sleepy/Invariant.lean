@@ -3072,6 +3072,13 @@ def ReadCoversAt (r : (epbsSystem ep V).Run) (y : V) (i : Nat) (x : Node) : Prop
     (Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
       Extends Φ x (headReadAtCut r y i))
 
+theorem readCoversAt_iff {y : V} {i : Nat} {x : Node} : ReadCoversAt r y i x ↔
+    let L := Reads.atCut r y i
+    let Φ := Goldilocks.Node.frame L.node
+    RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+      (Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+        Extends Φ x (headReadAtCut r y i)) := by rfl
+
 /-- This is the local half of directional extension: a covered prefix lies below the
 actual refined read. Establishing cover at the later ready cut is a separate obligation. -/
 theorem read_extends_of_cover (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat} {x : Node}
