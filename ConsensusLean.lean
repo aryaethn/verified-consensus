@@ -322,6 +322,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ExtraOld
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ItemLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgAdmit
