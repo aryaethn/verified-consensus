@@ -9,6 +9,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -116,6 +119,23 @@ theorem views_of_frozen {A : State sp.n} {Φ : Frame sp.n} {t : Time} {c : HeadV
   simp only [hz, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
   exact ⟨(merge_mono _ _ _ _ _).1 hhe, (merge_mono _ _ _ _ _).2 hsu⟩
 
+/-- A ballot pooled before the freeze is held in the voter's views. -/
+theorem views_held_of_frozen {A : State sp.n} {Φ : Frame sp.n} {t : Time} {c : HeadVote sp.n}
+    (hz : sp.slot t ≠ 0) (hs : c.slot = sp.slot t - 1)
+    (hVote : ∃ u < Goldilocks.AC.freeze sp (sp.slot t), (c, u) ∈ A.heads) :
+    c ∈ (AC.views sp A Φ t false).held := by
+  classical
+  obtain ⟨u, hu, hm⟩ := hVote
+  have hhe : c ∈ (A.headView Φ (sp.slot t - 1)
+      (ETime.of (Goldilocks.AC.freeze sp (sp.slot t)))).held := by
+    unfold State.headView Pool.read
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter]
+    exact ⟨(c, u), ⟨hm, decide_eq_true ⟨hs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr hu)⟩⟩,
+      rfl⟩
+  unfold AC.views
+  simp only [hz, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
+  exact (merge_mono _ _ _ _ _).1 hhe
+
 end Views
 
 /-! ### The run -/
@@ -148,7 +168,18 @@ theorem emitted_target_shape (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSys
     {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
     {T : Beacon (Fintype.card V)} (hT : T ∈ HonestBlocks r) (hTr : T.root = c.target.root) :
     T.slot ≤ c.slot ∧ (T.slot = c.slot → c.target.status = .pending) := by
-  sorry
+  have hcoh := heldBlocks_coherent hv hnc
+  obtain ⟨T', hT', hT'r, hT's⟩ := emitted_target_slot_le hv hc
+  obtain ⟨Q, hQ, hQa, hQh⟩ := emittedAt_iff.mp hc
+  have hjl := emittedAt_lt_length hv hc
+  have hcut : r.2.cutTime (j + 1) = Q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hQ hQa
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hT'H := store_subset_honestBlocks hv (z := r.2.key c.signer) (k := j + 1) hjl
+    (hcut ▸ hQh) hT'
+  obtain rfl : T' = T := hcoh.1 (honestBlocks_subset_held hT'H) (honestBlocks_subset_held hT)
+    (hT'r.trans hTr.symm)
+  exact ⟨hT's, fun hs => emitted_target_pending hv hc hT' hT'r hs⟩
 
 /-- **The cast store, at the lock's block.** The cast frame is the erasure of a reachable bound
 store `st` of honest blocks that extends the voter's store at the cut, and a frame block `b` with
@@ -416,6 +447,106 @@ private theorem views_seat_unique (hv : (epbsSystem ep V).Valid r)
   obtain ⟨c₁, u₁, hu₁, h10, hk₁, hs₁⟩ := hpair (fun h => hne (h ▸ h₀))
   exact h10 ((pooled c₁ u₁ hu₁ (hk₁.trans hk') (hs₁.trans hcs')).trans h₀.symm)
 
+
+/-- **A held ballot of a seat honest at the horizon was emitted.** -/
+private theorem views_held_emitted (hv : (epbsSystem ep V).Valid r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    {q : Tally (Fintype.card V)} {A : State (Fintype.card V)}
+    (hA : CastState r (r.2.key a.signer) j q a A) {c : HeadVote (Fintype.card V)}
+    (hc : c ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time
+      false).held) (hck : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon) :
+    ∃ jc, EmittedAt r c jc := by
+  have hjl : j < r.2.events.length := emittedAt_lt_length hv ha
+  have hjH : r.2.cutTime (j + 1) ≤ r.2.horizon := by
+    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjl]
+    exact ((show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)).2
+  have honest : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) :=
+    fun hf => hck (r.2.point.faultyAt_mono hjH hf)
+  have once := honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)
+  obtain ⟨-, c₀, u, hu, hk₀, hs₀, hpair⟩ := views_held_pooled hA hc
+  obtain ⟨j₀, -, he₀⟩ := pool_ballot_emitted hv (i := j + 1) hjl hu (by rw [hk₀]; exact honest)
+  by_cases h : c₀ = c
+  · exact ⟨j₀, h ▸ he₀⟩
+  · obtain ⟨c₁, u₁, hu₁, h10, hk₁, hs₁⟩ := hpair h
+    obtain ⟨j₁, -, he₁⟩ := pool_ballot_emitted hv (i := j + 1) hjl hu₁ (by rw [hk₁]; exact honest)
+    exact absurd (once c₁ c₀ j₁ j₀ he₁ he₀ (hk₁.trans hk₀.symm) (hs₁.trans hs₀.symm)) h10
+
+/-- **A seat honest at the horizon holds at most one ballot in the cast's views.** -/
+private theorem views_honest_unique (hv : (epbsSystem ep V).Valid r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    {q : Tally (Fintype.card V)} {A : State (Fintype.card V)}
+    (hA : CastState r (r.2.key a.signer) j q a A) {c c' : HeadVote (Fintype.card V)}
+    (hc : c ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time
+      false).held)
+    (hc' : c' ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time
+      false).held)
+    (hk : c'.signer = c.signer) (hck : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon) :
+    c' = c := by
+  obtain ⟨jc, hec⟩ := views_held_emitted hv ha hA hc hck
+  obtain ⟨hs, -⟩ := views_held_pooled hA hc
+  exact views_seat_unique hv ha hA hec hs hck hc' hk
+
+/-- **An optimistic writer's supporter reaches the voter before the freeze.** A ballot an honest
+optimistic read of slot `a.slot - 1` supports was admitted by the reader at or before the read,
+so before `ts(a.slot - 1) + 2Δ` (`tally_frame_retained`, `pool_head_admitted`); after the GST it
+is pooled at the voter's cut before the freeze, or two other ballots of its seat and slot are
+(`head_held_before_freeze_of_max`). -/
+private theorem optSupporter_relayed (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) {v₀ : V} {j' : Nat} (hj'l : j' < r.2.events.length)
+    (hv₀ : r.2.point.HonestAt v₀ (r.2.cutTime (j' + 1)))
+    {q' : Tally (Fintype.card V)} (hq' : q' ∈ Reads.talliesAt r v₀ j')
+    (hk' : q'.kind = .optimistic) (hqs : q'.slot = a.slot - 1) (ha2 : 1 ≤ a.slot)
+    (hg : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat))
+    {c : HeadVote (Fintype.card V)} (hc : c ∈ q'.heads.support) :
+    let H := (Reads.atCut r (r.2.key a.signer) j).node.ac.heads
+    c.slot = a.slot - 1 ∧
+    ((∃ u, u < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC ∧ (c, u) ∈ H) ∨
+      ∃ c₁ c₂ : HeadVote (Fintype.card V), c₁ ≠ c₂ ∧ c₁ ≠ c ∧ c₂ ≠ c ∧
+        c₁.signer = c.signer ∧ c₂.signer = c.signer ∧ c₁.slot = c.slot ∧ c₂.slot = c.slot ∧
+        (∃ u, u < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC ∧ (c₁, u) ∈ H) ∧
+        ∃ u, u < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC ∧ (c₂, u) ∈ H) := by
+  intro H
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hs1 : ((a.slot - 1 : Nat) : Int) = (a.slot : Int) - 1 := by omega
+  obtain ⟨hqs', htime, hsup⟩ := AC.optTally_iff.mp (optimistic_event hv v₀ hq' hk')
+  obtain ⟨u, hu, hcs⟩ := hsup c hc
+  have hcs' : c.slot = a.slot - 1 := hcs.trans hqs
+  obtain ⟨e, he, hsend, heu⟩ := pool_head_admitted hv hu
+  have hqt : q'.time = r.2.cutTime (j' + 1) :=
+    (tally_frame_retained r.2 hv v₀ j' hj'l q' hq').1
+  have hej : evtTime r e ≤ evtTime r j' := cutTime_le hv (by omega) (by omega)
+  have hτ0 : evtTime r j' < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC := by
+    change r.2.cutTime (j' + 1) < _
+    rw [← hqt, ← hqs]
+    exact htime
+  have hve : r.2.point.HonestAt v₀ (evtTime r e) :=
+    fun hf => hv₀ (r.2.point.faultyAt_mono hej hf)
+  obtain ⟨Q, hQ, hQa, hQh⟩ := emittedAt_iff.mp ha
+  obtain ⟨⟨-, hjl, cc, hcc, -⟩, ht, hlow, -⟩ := head_cast_sends hv hQ hQa
+  have hrs := head_cast_restarts hv hQ hQa
+  have hCall : IsCall r (r.2.key a.signer) j := ⟨hjl, List.ne_nil_of_mem hcc⟩
+  have hdead := deadline_le (r := r) (y := r.2.key a.signer) (k := j)
+    (τ := max (evtTime r e) g) (δ := r.1.ΔAC) hrs
+  refine ⟨hcs', ?_⟩
+  rw [← hcs'] at hτ0 hdead hg hrs ⊢
+  have h := head_held_before_freeze_of_max hv hnet hve hsend
+    (max_lt (lt_of_le_of_lt hej hτ0) (by linarith)) (ht ▸ hQh) hCall hjz
+    (by
+      refine hdead.trans ?_
+      have : max (max (evtTime r e) g) (4 * r.1.ΔAC * (c.slot : Nat)) ≤
+          4 * r.1.ΔAC * c.slot + 2 * r.1.ΔAC :=
+        max_le (max_le (by linarith) (by linarith)) (by linarith)
+      linarith)
+    (by
+      have h1 : (4 * r.1.ΔAC * (a.slot : Int) : Time) ≤ evtTime r j := hlow
+      rw [hcs', hs1]
+      linarith)
+    (fun j₁ hj₁ hR => hrs j₁ hj₁ hR)
+  rcases h with ⟨u, hu, hm⟩ | h
+  · exact Or.inl ⟨u, hu, hm⟩
+  · obtain ⟨c₁, c₂, h12, h1, h2, hk1, hk2, hs1', hs2', ⟨u₁, hu₁, hm1⟩, u₂, hu₂, hm2⟩ := h
+    exact Or.inr ⟨c₁, c₂, h12, h1, h2, hk1, hk2, hs1', hs2', ⟨u₁, hu₁, hm1⟩, u₂, hu₂, hm2⟩
 
 /-- **The voter cover at the cast** (`CastVoterCover`). The next transfer: the seats of committee
 `a.slot - 1` honest at the horizon. -/
