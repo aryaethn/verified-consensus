@@ -121,6 +121,30 @@ theorem final_anchor_proposal (hv : (epbsSystem ep V).Valid r) {s : Nat} (hs : 0
   exact ⟨i, B, ⟨proposed, by simpa only [signer, slot] using honest⟩, slot, hroot,
     signer.symm ▸ hready⟩
 
+/-- Each selected duty in the advertised window gives its own actual proposal. -/
+theorem final_window_proposals (hv : (epbsSystem ep V).Valid r) {s : Nat} (hs : 0 < s)
+    (hh : slotStart r (s + 3 * ep.fgSlots) + r.1.ΔAC ≤ r.2.horizon)
+    (duties : ∀ j ∈ [0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots],
+      HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
+        (s + j) ((epbsSystem ep V).cDur (epbsContract ep) r) (slotStart r (s + j)) r.1.ΔAC) :
+    ∃ (I : Fin 4 → Nat) (P : Fin 4 → Beacon (Fintype.card V)), ∀ j : Fin 4,
+      let u := s + (j : Nat) * ep.fgSlots
+      HonestProposal r (I j) (P j) ∧ (P j).slot = u ∧ (P j).root ≠ ep.genesisRoot ∧
+        ReadyRead ep r (r.2.key (P j).proposer) (slotStart r u) := by
+  have proposal (j : Fin 4) : ∃ i B,
+      HonestProposal r i B ∧ B.slot = s + (j : Nat) * ep.fgSlots ∧ B.root ≠ ep.genesisRoot ∧
+        ReadyRead ep r (r.2.key B.proposer) (slotStart r (s + (j : Nat) * ep.fgSlots)) := by
+    have hoff : (j : Nat) * ep.fgSlots ≤ 3 * ep.fgSlots :=
+      Nat.mul_le_mul_right _ (by have := j.isLt; omega)
+    have htime : slotStart r (s + (j : Nat) * ep.fgSlots) ≤ slotStart r (s + 3 * ep.fgSlots) :=
+      mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.add_le_add_left hoff s)
+        (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
+    have hj : (j : Nat) * ep.fgSlots ∈ [0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots] := by
+      fin_cases j <;> simp
+    exact final_anchor_proposal hv (by omega) ((add_le_add_left htime _).trans hh) (duties _ hj)
+  choose I P h using proposal
+  exact ⟨I, P, h⟩
+
 /-- Reuse the available reset supplier: a singleton query ending by heal can be
 extended to a final-pattern query using the horizon through the fourth anchor. -/
 theorem finalProg_to_available {X : ℕ+} {g : Time} {s : Nat} :
