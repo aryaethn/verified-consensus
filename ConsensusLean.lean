@@ -256,6 +256,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Clock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Coherence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Engine
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EngineQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envelope
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EnvelopeInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Evidence
@@ -271,6 +272,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAuth
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedClock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCuts
