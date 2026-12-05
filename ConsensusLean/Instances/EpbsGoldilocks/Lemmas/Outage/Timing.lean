@@ -82,6 +82,15 @@ theorem outage_source_deadline (h : OutagePolicy r T b₀ b₁)
   refine ⟨hw.1, le_sub_iff_add_le.mp hwb, fun s hs => ?_⟩
   exact add_le_add_left (hw.2.1.trans ((ts_le_iff sp).2 hs)) _
 
+/-- The retained look-back covers the entire arming window. -/
+theorem outage_window_start_le (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (horizon : 0 ≤ r.2.horizon) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let z := outageWinEnd sp b₁ r.2.horizon
+    max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ outageWinStart sp b₀ r.2.horizon := by
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  exact (outage_window_numbers hT hlag hstop hbud horizon).2.2
+
 /-- A holder counted at the end of the arming window was honest and awake
 throughout that window, with the same widened catch-up used in the count. -/
 theorem outage_holder_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
@@ -95,8 +104,7 @@ theorem outage_holder_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.p
     r.2.point.AwakeOnClosed y w z ∧ ∀ u ≤ z, r.2.point.HonestAt y u := by
   classical
   intro sp w z η c hy
-  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
-  have hw : max 0 (z - η) ≤ w := (outage_window_numbers (sp := sp) hT hlag hstop hbud horizon).2.2
+  have hw : max 0 (z - η) ≤ w := outage_window_start_le h hn horizon
   have hready : (r.2.point.retain z).Ready c y z := (Finset.mem_filter.mp hy).2
   have hc : η - 1 ≤ c := le_max_right _ _
   have hleft : max 0 (z - c - 1) ≤ w := (max_le_max le_rfl (by linarith)).trans hw
@@ -122,8 +130,7 @@ theorem outage_caster_classified (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Mod
   apply Finset.mem_union_right
   by_cases hF : y ∈ r.2.point.faultyAt z
   · exact Finset.mem_union_right _ hF
-  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
-  have hw : max 0 (z - η) ≤ w := (outage_window_numbers (sp := sp) hT hlag hstop hbud horizon).2.2
+  have hw : max 0 (z - η) ≤ w := outage_window_start_le h hn horizon
   exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr
     ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, u, hw.trans hwu, huz, hF, haw⟩, hR⟩)
 
@@ -261,7 +268,8 @@ theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z :
 
 open Classical in
 /-- Count holders and opponents in the signer-index space of the declaration,
-by pulling the outage populations back along the run's key bijection. -/
+by pulling the outage populations back along the run's key bijection. The
+unlock threshold is measured against all assigned seats, not only participants. -/
 theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z : Time)
     (hz : z ≤ r.2.horizon) (hne : (r.2.sel (.c1 s)).Nonempty)
     (hvote : let u : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
@@ -270,8 +278,10 @@ theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z 
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     let R := (r.2.point.retain z).readyAt c z
     let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
-    ((r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ O)).card <
-      ((r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ R)).card := by
+    let K := r.2.sel (.c1 s)
+    let H := K.filter fun k => r.2.key k ∈ R
+    let B := K.filter fun k => r.2.key k ∈ O
+    B.card < H.card ∧ 2 * B.card < K.card := by
   intro η c R O
   let K := r.2.sel (.c1 s)
   have cards (U : Finset V) : (K.filter (fun k => r.2.key k ∈ U)).card =
@@ -288,9 +298,26 @@ theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z 
       obtain ⟨hU, hy⟩ := Finset.mem_inter.mp hy
       obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hy
       exact Finset.mem_map.mpr ⟨k, Finset.mem_filter.mpr ⟨hk, hU⟩, rfl⟩
-  change (K.filter (fun k => r.2.key k ∈ O)).card < (K.filter (fun k => r.2.key k ∈ R)).card
-  rw [cards O, cards R]
-  exact outage_vote_opponents_lt h s z hz hne hvote
+  let H := K.filter fun k => r.2.key k ∈ R
+  let B := K.filter fun k => r.2.key k ∈ O
+  have hlt : B.card < H.card := by
+    change (K.filter (fun k => r.2.key k ∈ O)).card < (K.filter (fun k => r.2.key k ∈ R)).card
+    rw [cards O, cards R]
+    exact outage_vote_opponents_lt h s z hz hne hvote
+  refine ⟨hlt, ?_⟩
+  have hdis : Disjoint H B := by
+    refine Finset.disjoint_left.mpr fun k hk hb => ?_
+    have hR := (Finset.mem_filter.mp hk).2
+    rcases Finset.mem_union.mp (Finset.mem_filter.mp hb).2 with ho | hf
+    · exact (Finset.mem_sdiff.mp ho).2 hR
+    · have hhon := (Finset.mem_filter.mp hR).2.1
+      exact hhon (by simpa only [EnvPoint.retain] using hf)
+  have hcard := Finset.card_le_card (Finset.union_subset
+    (Finset.filter_subset (fun k => r.2.key k ∈ R) K)
+    (Finset.filter_subset (fun k => r.2.key k ∈ O) K))
+  rw [Finset.card_union_of_disjoint hdis] at hcard
+  change 2 * B.card < K.card
+  omega
 
 /-- Outage population readiness bounds faulty validators below the FG quorum,
 including at cuts without a C1 committee bound for the attesting signers. -/
