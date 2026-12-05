@@ -889,28 +889,30 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
 open Family in
 /-- Compatibility consumes comparability of actual sources, not comparability
 with the opening. The floor is itself a source when there is no usable record. -/
-theorem confirmedReads_compatible_of_sources {Q : Node → Prop} {y w : V} {j k : Nat}
+theorem confirmedReads_compatible_of_sources {d z : Time} {Q : Node → Prop}
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    (honest : ∀ v i, (v, i) ∈ [(y, j), (w, k)] → HonestCut r v i)
-    (covers : ∀ v i, (v, i) ∈ [(y, j), (w, k)] →
+    (covers : ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
       let L := Reads.atCut r v i
       let Φ := Goldilocks.Node.frame L.node
       let F : Node := ⟨Φ.F.root, .pending⟩
       Q F ∧ (∀ {x : Node}, Extends Φ x L.node.ac.latestConfirmed →
         ∃ a, Q a ∧ RunExtends r x a))
-    (compare : ∀ {a b : Node}, Q a → Q b → CompatibleNodes r a b) :
+    (compare : ∀ {a b : Node}, Q a → Q b → CompatibleNodes r a b)
+    {y w : V} {j k : Nat} (yj : ReadyCut r y j) (wk : ReadyCut r w k)
+    (hj : d < r.2.cutTime j) (hk : d < r.2.cutTime k)
+    (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j)
         (confirmedReadAtCut r w k) := by
-  have cover (v : V) (i : Nat) (hi : (v, i) ∈ [(y, j), (w, k)]) :
+  have cover (v : V) (i : Nat) (ready : ReadyCut r v i)
+      (later : d < r.2.cutTime i) (before : r.2.cutTime i ≤ z) :
       ∃ a, Q a ∧ RunExtends r (confirmedReadAtCut r v i) a := by
-    obtain ⟨hF, hRecord⟩ := covers v i hi
+    obtain ⟨hF, hRecord⟩ := covers v i ready later before
     rcases (confirmedReadAtCut_record_or_floor r v i).2 with h | h
-    · have hcut := honest v i hi
-      have mem := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v i)).2.2.2
-      exact ⟨_, hF, ⟨_, store_subset_honestBlocks hv hcut.1 hcut.2 mem, h ▸ .refl⟩⟩
+    · have mem := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v i)).2.2.2
+      exact ⟨_, hF, ⟨_, store_subset_honestBlocks hv ready.1 ready.2.1 mem, h ▸ .refl⟩⟩
     · exact hRecord h
-  obtain ⟨a, ha, hya⟩ := cover y j List.mem_cons_self
-  obtain ⟨b, hb, hwb⟩ := cover w k (List.mem_cons_of_mem _ List.mem_cons_self)
+  obtain ⟨a, ha, hya⟩ := cover y j yj hj hjz
+  obtain ⟨b, hb, hwb⟩ := cover w k wk hk hkz
   rcases compare ha hb with hab | hba
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc (runExtends_trans hya hab) hwb)
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hya (runExtends_trans hwb hba))
