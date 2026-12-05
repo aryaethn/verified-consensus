@@ -34,16 +34,14 @@ namespace Consensus.EpbsGoldilocks.AC
 open Goldilocks.AC (ETime)
 
 open Classical in
-/-- A retained ballot from a non-equivocating signer supports the regular
-tally only if its target also resolves before the support cutoff. -/
-theorem regular_support_of_retained {sp : Goldilocks.AC.ACParams} {A : State sp.n}
-    {Φ : Frame sp.n} {v : HeadVote sp.n} {d : Time}
-    (hret : RetainedBefore A (.head v) d) (hd : d ≤ sp.ts v.slot + 2 * sp.Δ)
-    (hres : A.headStamp Φ v < ETime.of (sp.ts v.slot + 2 * sp.Δ))
+/-- A retained HEAD from a non-equivocating seat is the exact stamped ballot,
+not an equivocation pair. Target resolution is separate. -/
+theorem stamped_head_of_retained {n : Nat} {A : State n} {v : HeadVote n} {d : Time}
+    (hret : RetainedBefore A (.head v) d)
     (huniq : ∀ a u b w, (a, u) ∈ A.heads → (b, w) ∈ A.heads →
       a.slot = v.slot → b.slot = v.slot → a.signer = v.signer → b.signer = v.signer → a = b) :
-    v ∈ (A.headView Φ v.slot (ETime.of (sp.ts v.slot + 2 * sp.Δ))).support := by
-  have pair {a : HeadVote sp.n}
+    ∃ u < d, (v, u) ∈ A.heads := by
+  have pair {a : HeadVote n}
       (ha : a ∈ (A.heads.filter fun e => e.2 < d).map Prod.fst) :
       ∃ u < d, (a, u) ∈ A.heads := by
     obtain ⟨⟨b, u⟩, hb, rfl⟩ := List.mem_map.mp ha
@@ -52,12 +50,7 @@ theorem regular_support_of_retained {sp : Goldilocks.AC.ACParams} {A : State sp.
   change Pool.counts (A.heads.filter fun e => e.2 < d) v at hret
   unfold Pool.counts at hret
   rcases hret with h | ⟨a, ha, b, hb, hne, has, hbs, hak, hbk⟩
-  · obtain ⟨u, hu, hv⟩ := pair h
-    unfold State.headView Pool.read
-    simp only [Finset.mem_filter, List.mem_toFinset, List.mem_map, List.mem_filter]
-    have ht : ETime.of u < ETime.of (sp.ts v.slot + 2 * sp.Δ) :=
-      WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr (hu.trans_le hd))
-    exact ⟨⟨(v, u), ⟨hv, decide_eq_true ⟨rfl, ht⟩⟩, rfl⟩, hres⟩
+  · exact pair h
   · obtain ⟨u, _, hau⟩ := pair ha
     obtain ⟨w, _, hbw⟩ := pair hb
     exact (hne (huniq a u b w hau hbw has hbs hak hbk)).elim
