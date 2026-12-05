@@ -15,6 +15,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageCallDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
@@ -317,6 +318,28 @@ private theorem outage_logged_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b�
       · exact Or.inr ⟨self, heq.trans hr⟩
     exact outage_call_unlock_count hv hout he hℓ hinput hw hz
       (hcompat U (hinput.imp And.left id))
+
+/-- The replayed call's domain can use the outer lock induction through the
+pre-event cut, even when the call sees newly accepted FG blocks. -/
+private theorem outage_domain_of_earlier_locks {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {j p : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (he : (eventLog r y j)[p]? = some e) (hℓ : e.cut = .ac ℓ)
+    (hj : HonestCut r y (j + 1)) {a x : Node} {P W : Beacon (Fintype.card V)}
+    (locks : OutageLiveFastCompatible r a j) :
+    let st := fgBeforeCall r y j p
+    let A := eraseState e.acPre
+    let Φ := eraseFrame ℓ.frame
+    P ∈ st.tree → P.root = a.root → W ∈ st.tree → W.root = x.root → st.Anc st.F W → st.Anc W P →
+    (∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ x → ReadyPayload B A.holds A.sampled id) →
+    (x.status ≠ .pending → W ∈ st.toFrame.viableHeads ∨
+      ∃ C ∈ st.tree, ChildBinds (eraseBlock W) (eraseBlock C) x.status ∧ st.Anc C P) →
+    ∀ b, Extends Φ b x → AC.domain (Family.params (Reads.atCut r y j)) A Φ Φ.tree b := by
+  intro st A Φ hP hPr hW hWr hFW hWP hReady hTop
+  exact outage_domain_on_line_at_call clean hout he hℓ hj hP hPr hW hWr hFW hWP
+    (fun _ hY _ hr hh => outage_replayed_row_pending_compatible clean hj.1 locks hY hr hh)
+    hReady hTop
 
 private theorem confirmed_path_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     let L := Reads.atCut r v i
