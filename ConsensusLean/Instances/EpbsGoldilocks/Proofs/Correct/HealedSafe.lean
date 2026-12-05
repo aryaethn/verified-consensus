@@ -15,7 +15,10 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
 set_option backward.isDefEq.respectTransparency false in
 theorem healedSafe_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
-    (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V)
+    (reset : ResetHealBudgetSupply ep V)
+    (healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z,
+      CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
+    (healthy : HealthyReadPoint ep V)
     (localRead : LocalReadPoint ep V) : HealedSafe ep V := by
   intro cap out hcap hout X g r hr ⟨hhealthy, hprogress⟩
   have prefix_of_extends := confirmed_ledger_prefix localRead
@@ -38,13 +41,13 @@ theorem healedSafe_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
   subst out
   by_cases hh : heal ≤ r.2.horizon
   · obtain ⟨a, _, _, _, hdrained, _, i, B, hopen, hslot, hstart, hmargin, hbefore⟩ :=
-      healing.reset r g cap X hcap htimeout ⟨clean, hr.2, hhealthy⟩ hprogress hh
+      reset r g cap X hcap htimeout ⟨clean, hr.2, hhealthy⟩ hprogress hh
     have htime : evtTime r i = slotStart r B.slot := proposed_time hopen.1
     have hΔ := r.1.ΔAC_pos
     have hd := hdrained B.slot r.2.horizon hslot (by linarith) le_rfl
     rw [← htime] at hstart hmargin
     obtain ⟨agree, extend, _⟩ := healthy.healed r g a i B r.2.horizon clean hr.2 hopen hd
-      (healing.heal_after_reset r g a B.slot r.2.horizon clean hr.2 hd)
+      (healAfterReset r g a B.slot r.2.horizon clean hr.2 hd)
       hstart hmargin
     have hstrict : ∀ t : Time, heal ≤ t → evtTime r i + 6 * r.1.ΔAC < t := by
       intro t ht

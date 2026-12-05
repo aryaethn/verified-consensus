@@ -243,6 +243,58 @@ theorem tryHead_target_of_walk (hTree : Φ.tree.Finite)
       (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) hFb hH hReady
   exact hx.trans (extends_present (root_of_extends ⟨b, hb, rfl⟩ hx) _)
 
+/-- **The carry at the cast from the anchor (state level).** In the voter's frame at a cast of
+slot `sp.slot t`, with the anchor after the unlock on the line of an older beacon `b` of the
+finalized line, a cover `S` of `b` in the voter's merged view of slot `sp.slot t - 1` driving the
+walk, the walk domain containing `b`'s line and every FULL ancestor of `b` sampled before the
+deadline, every HEAD ballot the voter emits is at or above `b`. -/
+theorem tryHead_carry_of_anchor (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
+    (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩)
+    (S : Finset (Fin sp.n))
+    (hS : ∀ k ∈ S, k ∈ (views sp A Φ t false).participants ∧
+      (1 < ((views sp A Φ t false).held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+        ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧ a ∈ (views sp A Φ t false).support ∧
+          Extends Φ ⟨b.root, .pending⟩ a.target))
+    (hCount : ((views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+      1 < ((views sp A Φ t false).held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card <
+        S.card)
+    (hAnchor : Extends Φ ⟨b.root, .pending⟩
+        (anchor sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t) ∨
+      Extends Φ (anchor sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t)
+        ⟨b.root, .pending⟩)
+    (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x)
+    (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y)
+    (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
+      ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+    (self : Fin sp.n) :
+    ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a →
+      Extends Φ ⟨b.root, .pending⟩ a.target := by
+  classical
+  have hH : Extends Φ ⟨b.root, .pending⟩ (walk sp A Φ t false).2.1 := by
+    unfold walk at hWalk ⊢
+    dsimp only at hWalk hAnchor ⊢
+    have hDom' := hWalk _ _ rfl
+    simp only [Bool.false_eq_true, ↓reduceIte] at hDom' ⊢
+    have hDom := fun x (hx : Extends Φ x ⟨b.root, .pending⟩) =>
+      hDom' x (hAnch x (root_of_extends_left ⟨b, hb, rfl⟩ hx)) hx
+    have hroot := anchor_root (sp := sp) (A := unlock sp A Φ t (views sp A Φ t false)
+      (sp.slot t - 1)) (t := t) hF
+    generalize anchor sp (unlock sp A Φ t _ _) Φ t = a at hAnchor hroot ⊢
+    obtain ⟨hB, hBr⟩ := beacon_spec (sp := sp) hroot
+    have ha : (⟨(beacon sp Φ a).root, a.status⟩ : Node) = a := by rw [hBr]
+    rcases hAnchor with h | h
+    · refine h.trans ?_
+      nth_rewrite 1 [← ha]
+      exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hB
+    · rw [← ha] at h
+      exact headWalk_cover hTree hRoot hb hbs S hS hCount hDom hB h
+  exact tryHead_target_of_walk hTree hRoot hF hb hFb hH hReady self
+
+
 /-- **The carry at the cast (state level).** In the voter's frame at a cast of slot `sp.slot t`,
 let `b` be an older beacon on the finalized line, and let `S` be a cover of `b` in the voter's
 merged view of slot `sp.slot t - 1`: at least half of the committee, each an equivocator or
@@ -279,30 +331,65 @@ theorem tryHead_carry (hTree : Φ.tree.Finite)
         (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
     (self : Fin sp.n) :
     ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a →
-      Extends Φ ⟨b.root, .pending⟩ a.target := by
-  classical
-  have hAnchor := unlock_anchor_comparable (A := A) (t := t) hRoot hFb S hc
-    (fun k hk => (hS k hk).imp_right fun h => h.imp_right fun ⟨a, _, hka, hs, hab⟩ =>
-      ⟨a, hs, hka, hab⟩) hLocks
-  have hH : Extends Φ ⟨b.root, .pending⟩ (walk sp A Φ t false).2.1 := by
-    unfold walk at hWalk ⊢
-    dsimp only at hWalk hAnchor ⊢
-    have hDom' := hWalk _ _ rfl
-    simp only [Bool.false_eq_true, ↓reduceIte] at hDom' ⊢
-    have hDom := fun x (hx : Extends Φ x ⟨b.root, .pending⟩) =>
-      hDom' x (hAnch x (root_of_extends_left ⟨b, hb, rfl⟩ hx)) hx
-    have hroot := anchor_root (sp := sp) (A := unlock sp A Φ t (views sp A Φ t false)
-      (sp.slot t - 1)) (t := t) hF
-    generalize anchor sp (unlock sp A Φ t _ _) Φ t = a at hAnchor hroot ⊢
-    obtain ⟨hB, hBr⟩ := beacon_spec (sp := sp) hroot
-    have ha : (⟨(beacon sp Φ a).root, a.status⟩ : Node) = a := by rw [hBr]
-    rcases hAnchor with h | h
-    · refine h.trans ?_
-      nth_rewrite 1 [← ha]
-      exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hB
-    · rw [← ha] at h
-      exact headWalk_cover hTree hRoot hb hbs S hS hCount hDom hB h
-  exact tryHead_target_of_walk hTree hRoot hF hb hFb hH hReady self
+      Extends Φ ⟨b.root, .pending⟩ a.target :=
+  tryHead_carry_of_anchor hTree hRoot hF hb hbs hFb S hS hCount
+    (unlock_anchor_comparable (A := A) (t := t) hRoot hFb S hc
+      (fun k hk => (hS k hk).imp_right fun h => h.imp_right fun ⟨a, _, hka, hs, hab⟩ =>
+        ⟨a, hs, hka, hab⟩) hLocks) hWalk hAnch hReady self
+
+/-- **The anchor after the unlock is on `b`'s line when every lock is.** An unlocked lock's target
+is the frame's root or a rooted ancestor of a live target (`unlock_locks`), and a live target is
+an ancestor of a stored lock's target (`mem_live`), so comparability with `b` passes to it. No
+committee bound is needed (the Sleepy carry: stock's `hlocks` over every live lock,
+Goldilocks/Lemmas/Growing/Sleepy/Node/Transfer.lean). -/
+theorem unlock_anchor_comparable_all (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {V : Declaration sp.n Node} {batch : Nat} {b : Node}
+    (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ b)
+    (hLocks : ∀ l ∈ A.locks, sp.slot t ≤ l.expiry → (∃ B ∈ Φ.tree, B.root = l.target.root) →
+      Extends Φ b l.target ∨ Extends Φ l.target b) :
+    Extends Φ b (anchor sp (unlock sp A Φ t V batch) Φ t) ∨
+      Extends Φ (anchor sp (unlock sp A Φ t V batch) Φ t) b := by
+  refine anchor_comparable hFb fun l hl => ?_
+  obtain ⟨l₁, hl₁, -, -, -, -, -, -, hx₁⟩ := mem_live hl
+  obtain ⟨l₀, hl₀, -, -, -, hkeep, hmove⟩ := unlock_locks hl₁
+  obtain ⟨l₂, hl₂, he, hr, -, -, -, -, hx₂⟩ := mem_live hl₀
+  have h₀ := comparable_of_extends hRoot (hLocks l₂ hl₂ he hr) hx₂
+  have h₁ : Extends Φ b l₁.target ∨ Extends Φ l₁.target b := by
+    by_cases hs : batch ≤ l₀.slot
+    · rw [hkeep hs]; exact h₀
+    · rcases hmove (by omega) with h | ⟨x, hxe, -, hxl, -⟩
+      · rw [h]; exact Or.inr hFb
+      · rw [hxe]; exact comparable_of_extends hRoot h₀ hxl
+  exact comparable_of_extends hRoot h₁ hx₁
+
+/-- **The carry at the cast with every lock on `b`'s line (state level)**: `tryHead_carry` with
+the committee bound replaced by every unexpired, rooted lock on `b`'s line
+(`unlock_anchor_comparable_all`). -/
+theorem tryHead_carry_all (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
+    (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩)
+    (S : Finset (Fin sp.n))
+    (hS : ∀ k ∈ S, k ∈ (views sp A Φ t false).participants ∧
+      (1 < ((views sp A Φ t false).held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+        ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧ a ∈ (views sp A Φ t false).support ∧
+          Extends Φ ⟨b.root, .pending⟩ a.target))
+    (hCount : ((views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+      1 < ((views sp A Φ t false).held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card <
+        S.card)
+    (hLocks : ∀ l ∈ A.locks, sp.slot t ≤ l.expiry → (∃ B ∈ Φ.tree, B.root = l.target.root) →
+      Extends Φ ⟨b.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨b.root, .pending⟩)
+    (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x)
+    (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y)
+    (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
+      ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+    (self : Fin sp.n) :
+    ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a →
+      Extends Φ ⟨b.root, .pending⟩ a.target :=
+  tryHead_carry_of_anchor hTree hRoot hF hb hbs hFb S hS hCount
+    (unlock_anchor_comparable_all hRoot hFb hLocks) hWalk hAnch hReady self
 
 end Consensus.EpbsGoldilocks.AC
 

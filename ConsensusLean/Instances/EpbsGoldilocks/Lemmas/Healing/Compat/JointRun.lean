@@ -92,16 +92,12 @@ theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
         (g_le_floor g _ (by linarith))))
   intro l n hl hn hnz
   exact ballotAbove_of_joint_sources (Q := fun l n => HighLock r σ (resetHeight r g) l n ∧
-      n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) hv hnc hD
+      n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) hv hnc (headRelay_of_drained hv hD)
     (countedBefore_iff.mpr fun l n hl =>
       countedBefore_iff.mp (countedBefore_high hv hF) l n hl.1) (fun l n hl => hQg l n hl.1)
     (sameSlotComparable_mono (fun l n hl => hl.1) hS)
-    (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
-    (fun l n h hn hz => ⟨h, hn, hz⟩)
     (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _)
-    (fun l n hl => (highLock_iff.mp hl.1).2)
-    (lockCarryStep_mono (fun l n hl => ⟨(highLock_iff.mp hl.1).1, hl.2⟩)
-      (jointCarryStep_iff.mp hK aR u z hD hF (g_le_floor g _ (by linarith)))) l n ⟨hl, hn, hnz⟩
+    (jointCarryStep_iff.mp hK aR u z hD hF (g_le_floor g _ (by linarith))) l n ⟨hl, hn, hnz⟩
 
 /-- **A high joint lock is comparable with `P`**, from its counted ballot when it is not older
 than `P` (on `P`'s line), and from a later vote for `P`, which carries it, otherwise. -/
@@ -268,11 +264,12 @@ reset cut and `a` (`IsReset`). It is released at its tick (`signAt_released`) an
 joint lock of the attest-time state (`highLock_of_release`). That lock is held at a time before
 the start of slot `slot(a) + 1` (`lockSlot_lift`), so its slot is at most `slot(a)`, and
 `slot(a) < drainTime a ≤ u`. -/
-theorem highSeed_of_drained_le (hv : (epbsSystem ep V).Valid r)
+theorem highSeed_of_drained_held (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
     {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
     ∃ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧
+      n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z ∧
       l.slot ≤ (aR / (4 * r.1.ΔAC)).toNat ∧ l.slot < u := by
   obtain ⟨y, k, att, hy, hs, hah, hka⟩ := hD.2.2.2.1.2.1.1
   obtain ⟨t, o, hsend, ho, hm⟩ := signAt_released hs
@@ -282,13 +279,15 @@ theorem highSeed_of_drained_le (hv : (epbsSystem ep V).Valid r)
   obtain ⟨pre, post, hds, he, hw, l, hl, hQ, -⟩ :=
     highLock_of_release hv hnc (highSourceFloor_of hv hnc hD hF) hsend ho hm (by omega)
       fun he => hkt he ▸ hy
-  refine ⟨l, k + 1, hQ, ?_⟩
+  have hta : t = aR := (hkt he).symm.trans hka
+  have hjl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  refine ⟨l, k + 1, hQ, hjl, ?_, ?_⟩
+  · change evtTime r k ≤ z
+    rw [hka]; exact hD.2.2.2.1.2.2.1
   suffices h : l.slot ≤ (aR / (4 * r.1.ΔAC)).toNat by
     have hdr : drainTime ep r aR ≤ u := hD.2.2.2.2.1
     unfold drainTime at hdr
     exact ⟨h, by omega⟩
-  have hta : t = aR := (hkt he).symm.trans hka
-  have hjl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
   have hev : r.2.events[k] = .tick y t :=
     Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans he)
   have h0 : 0 ≤ t := by
@@ -317,12 +316,22 @@ theorem highSeed_of_drained_le (hv : (epbsSystem ep V).Valid r)
     (Family.lockSlot_atCut r hv y hjl.le _ hT)).1
   exact ((AC.lockSlot_iff.mp hLS).2 l hl).1
 
+/-- `highSeed_of_drained_held` without the cut of the seed lock. -/
+theorem highSeed_of_drained_le (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
+    ∃ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧
+      l.slot ≤ (aR / (4 * r.1.ΔAC)).toNat ∧ l.slot < u :=
+  let ⟨l, n, hl, _, _, hs, hu⟩ := highSeed_of_drained_held hv hnc hD hF
+  ⟨l, n, hl, hs, hu⟩
+
 /-- `highSeed_of_drained_le` without the slot bound at the signature. -/
 theorem highSeed_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
     ∃ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧ l.slot < u :=
-  let ⟨l, n, hl, _, hu⟩ := highSeed_of_drained_le hv hnc hD hF
+  let ⟨l, n, hl, _, _, _, hu⟩ := highSeed_of_drained_held hv hnc hD hF
   ⟨l, n, hl, hu⟩
 
 end Consensus.EpbsGoldilocks

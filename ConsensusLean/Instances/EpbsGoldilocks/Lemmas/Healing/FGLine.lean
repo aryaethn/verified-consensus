@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.LocalRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViableHead
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -118,6 +119,53 @@ theorem fg_line_viable_step (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : N
     · exact hp.2.1
   refine ProtocolBlocks.mem_viableTree_of_line hr hq (resetHeight r g) (Pb := P)
     (fun Y hY a ha haH hH E hE hEr => ?_) hW hF hWP hh
+  obtain ⟨j, hj, t, x, hs, hx, hxm⟩ := held_att_released hv hn hY ha haH
+  exact hT j hj _ t x hs hx haH a hxm hH v k hk E hE hEr P hPt rfl
+
+
+/-- **The FG viable-head step** (`fg_line_viable_step` for `P` itself): under the same honest-target
+premise, at cut `k` the FG store of every node honest then, holding `P` above its finalized tip at
+height at least the reset height plus one and no block more than one slot above `P`, has `P` among
+its viable heads (`ProtocolBlocks.mem_viableHeads_of_line_top`). -/
+theorem fg_line_viableHead_step (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g a u z) {P : Beacon (Fintype.card V)} (_hP : P ∈ HonestBlocks r)
+    (k : Nat) (hk : k ≤ r.2.events.length)
+    (hT : HonestTargetsOnLineBefore r (resetHeight r g) P k) :
+    ∀ v, r.2.point.HonestAt v (r.2.cutTime k) →
+      let st := (Reads.atCut r v k).node.fg
+      P ∈ st.tree → st.Anc st.F P → resetHeight r g + 1 ≤ (st.σ P.root).h →
+        (∀ Y ∈ st.tree, Y.slot ≤ P.slot + 1) → P ∈ st.toFrame.viableHeads := by
+  intro v _ st hPt hF hh hslot
+  have hn : 0 < (pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  -- the store is reachable
+  have hr : (Reads.atCut r v k).node.fg.Reachable (epbsAC (sp ep r.1 hn)).genesisPayload := by
+    have h := fg_reachable r.2 hn (r.2.ownKey v) (offs r.2 hn k)
+    change ((runTrace r.2 hn).projFG.state (r.2.ownKey v) (offs r.2 hn k)).1.Reachable _ at h
+    rw [state_offs r.2 hn hk, show r.2.key (r.2.ownKey v) = v from
+      r.2.key.apply_symm_apply v] at h
+    exact h
+  -- fewer than `q` validators are faulty at the horizon
+  let Hs : Set (Fin (Fintype.card V)) := {x | r.2.point.HonestAt (r.2.key x) r.2.horizon}
+  have hq : Hsᶜ.ncard < (Family.params (Reads.atCut r v k)).toParams.fg.q := by
+    have he : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext x
+      simp [Hs, EnvPoint.HonestAt]
+    have hc : Hsᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+      rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+        Set.ncard_coe_finset]
+      · rfl
+      · rw [r.2.key.surjective.range_eq]
+        exact Set.subset_univ _
+    have hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V :=
+      hD.2.2.1.2.1.1
+    have hf' : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+      exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+        linarith only [hf])
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+    omega
+  refine ProtocolBlocks.mem_viableHeads_of_line_top hr hq (resetHeight r g) (B := P)
+    (fun Y hY a ha haH hH E hE hEr => ?_) hPt hF hh hslot
   obtain ⟨j, hj, t, x, hs, hx, hxm⟩ := held_att_released hv hn hY ha haH
   exact hT j hj _ t x hs hx haH a hxm hH v k hk E hE hEr P hPt rfl
 
