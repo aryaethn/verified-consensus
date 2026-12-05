@@ -314,6 +314,11 @@ def OriginBy (r : (epbsSystem ep V).Run) (b : Time) (s : Nat) (x : Node) : Prop 
   ∃ y i p, i < r.2.events.length ∧ evtTime r i ≤ b ∧
     r.2.point.HonestAt y (evtTime r i) ∧ SlottedConfirmation r y i p s x
 
+theorem originBy_iff {b : Time} {s : Nat} {x : Node} : OriginBy r b s x ↔
+    ∃ y i p, i < r.2.events.length ∧ evtTime r i ≤ b ∧
+      r.2.point.HonestAt y (evtTime r i) ∧ SlottedConfirmation r y i p s x := by
+  rfl
+
 theorem OriginBy.mono {T b : Time} {s : Nat} {P : Node}
     (h : OriginBy r T s P) (hTb : T ≤ b) : OriginBy r b s P := by
   obtain ⟨y, i, p, hi, ht, hy, hx⟩ := h

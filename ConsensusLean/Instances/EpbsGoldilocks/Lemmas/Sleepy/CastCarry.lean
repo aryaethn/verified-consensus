@@ -11,14 +11,17 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CoverThrough
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFirst
@@ -871,6 +874,205 @@ theorem optimistic_origin_view_certificate (sleepy : SleepyRun r)
         c, Finset.mem_filter.mpr ⟨hHeld, rfl⟩, hbc⟩)
   · exact ⟨Finset.mem_image.mpr ⟨b, hb, hbk⟩, Or.inr (Finset.one_lt_card.mpr
       ⟨b, Finset.mem_filter.mpr ⟨hb, hbk⟩, d, Finset.mem_filter.mpr ⟨hd, hdk⟩, hbd⟩)⟩
+
+open Classical in
+/-- The strict-cut induction and either kind of first successor furnish the
+same wildcard cover for the walk's refined choices. -/
+theorem origin_view_cover (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {a : HeadVote (Fintype.card V)} {j s : Nat} {x : Node} (votes : VotesBefore r j)
+    (hx : OriginBy r r.2.horizon s x) (hs : s < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x) :
+    ∃ S : Finset (Fin (Fintype.card V)),
+      (∀ k ∈ S, k ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun b => b.signer = k).card ∨
+          ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧ Extends q.frame x c.target)) ∧
+      (q.heads.participants.filter fun k => k ∉ S ∨
+        1 < (q.heads.held.filter fun b => b.signer = k).card).card < S.card := by
+  have hv := sleepy.1.1
+  have uniqueCover (H : Finset (Fin (Fintype.card V))) (hsub : H ⊆ q.heads.participants)
+      (hmaj : q.heads.participants.card < 2 * H.card)
+      (hH : ∀ k ∈ H, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
+        Extends q.frame x c.target ∧ ∀ d ∈ q.heads.held, d.signer = k → d = c) :
+      (∀ k ∈ H, k ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun b => b.signer = k).card ∨
+          ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧ Extends q.frame x c.target)) ∧
+      (q.heads.participants.filter fun k => k ∉ H ∨
+        1 < (q.heads.held.filter fun b => b.signer = k).card).card < H.card := by
+    refine ⟨fun k hk => ⟨hsub hk, Or.inr ?_⟩, count_of_unique _ _ _ hsub ?_ hmaj⟩
+    · obtain ⟨c, hc, hck, hsup, hxc, _⟩ := hH k hk
+      exact ⟨c, hc, hck, hsup, hxc⟩
+    · intro k hk he
+      obtain ⟨c, _, _, _, _, uniq⟩ := hH k hk
+      exact (not_lt_of_ge (signer_filter_card_le_one _ k c uniq)) he
+  rcases Nat.lt_or_ge s (a.slot - 1) with hold | hadj
+  · obtain ⟨H, hsub, hmaj, hH⟩ :=
+      older_origin_view_certificate sleepy svc votes hx hold hq hqa hy hF
+    exact ⟨H, uniqueCover H hsub hmaj hH⟩
+  have hslot : a.slot = s + 1 := by omega
+  obtain ⟨w, i, p, hi, _, hw, hsel⟩ := originBy_iff.mp hx
+  obtain ⟨e, he, ℓ, hℓ, hreg | hopt⟩ := slottedConfirmation_iff.mp hsel
+  · obtain ⟨Q, hQ, hk, hQs, hconf⟩ := hreg
+    have hQr := (mem_talliesAt_iff hv).mpr ⟨p, e, he, tallyDelta_eq e ▸ hQ⟩
+    have hread : RegularRead r w i Q s x :=
+      regularRead_iff.mpr ⟨hi, hw, hQr, hk, hQs, hQs ▸ hconf⟩
+    obtain ⟨H, hsub, hmaj, hH⟩ :=
+      regular_origin_view_certificate_of_run sleepy svc hread hslot hq hqa hy hF
+    exact ⟨H, uniqueCover H hsub hmaj hH⟩
+  obtain ⟨hsOpt, U, hU, hsel⟩ := hopt
+  obtain ⟨Q, hQ, _, hk, hQF, hQt, hQs, hQh, _, _⟩ := optimistic_quorum_at_call hv he hℓ hU hsel
+  have hconf : Compat.Confirms (Family.params (Reads.atCut r w i)) Q x := by
+    apply Compat.confirms_iff.mpr
+    let sp := Family.params (Reads.atCut r w i)
+    refine Or.inr ⟨hk, AC.joined sp U (evtTime r i),
+      AC.veto sp U (eraseFrame ℓ.frame) (evtTime r i), ?_⟩
+    rw [hQh, hQF, hQt, hQs]
+    exact hsel
+  obtain ⟨hquorum, hpart, heq, hcover⟩ :=
+    optimistic_origin_view_certificate sleepy svc hQ hi hw hk hconf
+      ((hQs.trans hsOpt.symm).symm ▸ hslot) hq hqa hy hF
+  let S := (optimisticSupporters Q x).image Ballot.signer
+  have hsub : S ⊆ q.heads.participants := by
+    intro k hk
+    obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hk
+    exact (hcover c hc).1
+  refine ⟨S, ?_, ?_⟩
+  · intro k hk
+    obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨hp, ⟨hh, hs, hx⟩ | he⟩ := hcover c hc
+    · exact ⟨hp, Or.inr ⟨c, hh, rfl, hs, hx⟩⟩
+    · exact ⟨hp, Or.inl he⟩
+  have bad_sub : (q.heads.participants.filter fun k => k ∉ S ∨
+      1 < (q.heads.held.filter fun b => b.signer = k).card) ⊆
+      (q.heads.participants \ S) ∪ q.heads.participants.filter (fun k =>
+        1 < (q.heads.held.filter fun b => b.signer = k).card) := by
+    intro k hk
+    obtain ⟨hp, hn | he⟩ := Finset.mem_filter.mp hk
+    · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hp, hn⟩)
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hp, he⟩)
+  have hbad := (Finset.card_le_card bad_sub).trans (Finset.card_union_le ..)
+  have hsum := Finset.card_sdiff_add_card_eq_card hsub
+  change 3 * min (Fintype.card V) ep.headSeats ≤ 4 * S.card at hquorum
+  omega
+
+private theorem supported_target_slot {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {c : HeadVote sp.n} (hc : c ∈ (AC.views sp A Φ t false).support) :
+    ∃ C ∈ Φ.tree, C.root = c.target.root ∧ C.slot ≤ c.slot ∧
+      (C.slot = c.slot → c.target.status = .pending) := by
+  classical
+  have merged (s : Nat) (ds : List (Declaration sp.n Node)) (d : Declaration sp.n Node)
+      (hd : c ∈ d.support → A.headStamp Φ c < ⊤)
+      (hc : c ∈ (d.merge s ds A.heads.counts (fun v => A.headStamp Φ v < ⊤)).support) :
+      A.headStamp Φ c < ⊤ := by
+    induction ds generalizing d with
+    | nil => exact hd hc
+    | cons d' ds ih =>
+      apply ih _ _ hc
+      intro h
+      simp only [Finset.mem_union, Finset.mem_filter] at h
+      rcases h with h | h
+      · exact hd h
+      · exact h.2
+  by_cases h0 : sp.slot t = 0
+  · simp [AC.views, h0] at hc
+  simp only [AC.views, h0, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte] at hc
+  have hr := merged _ _ _ (fun h => by
+    simp only [State.headView, Pool.read, Finset.mem_filter] at h
+    exact h.2.trans_le le_top) hc
+  unfold State.headStamp at hr
+  split at hr
+  · assumption
+  · exact (lt_irrefl _ hr).elim
+
+open Classical in
+/-- The strict ballot margin carries the actual emitting walk through `x` once the
+freeze-restricted domain retains its line and `tryHead` can sample its FULL ancestors. -/
+theorem cast_above_origin_of_domain (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {a : HeadVote (Fintype.card V)} {j s : Nat} {x : Node} (votes : VotesBefore r j)
+    (hx : OriginBy r r.2.horizon s x) (hs : s < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x)
+    {A : State (Fintype.card V)}
+    (hA : WalkInput (Family.params (Reads.atCut r (r.2.key a.signer) j)) q false A)
+    (hem : ∃ self e, e ∈ (AC.tryHead (Family.params (Reads.atCut r (r.2.key a.signer) j))
+      A q.frame q.time self).2 ∧ e.msg = .head a)
+    (hl : ∀ l ∈ A.locks, CompatibleNodes r x l.target)
+    (hDom : ∀ aq dq, q.walkDomain = some (aq, dq) →
+      ∀ z, Extends q.frame z x → dq z)
+    (hReady : let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+      ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ x →
+        ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+          (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) : RunExtends r x a.target := by
+  have hv := sleepy.1.1
+  have hj := (head_cast_sends hv hq hqa).1.2.1
+  obtain ⟨aq, dq, hqd⟩ := recorded_domain_exists hA
+  obtain ⟨st, hr, hbt, hf, _, _, _, _, _⟩ := Family.castStore_in_cut hq hqa
+  obtain ⟨_, _, _, hslot, _, _, hRoot, _, _, _, _, _, _, _⟩ :=
+    walkInput_of_head_cast_lower r hv hq hqa
+  have ht : q.frame.tree.Finite := hf ▸ AC.erase_finite hr
+  have hFm : q.frame.F ∈ q.frame.tree := hf ▸ AC.erase_F_mem hr
+  obtain ⟨S, hS, hBad⟩ := origin_view_cover sleepy svc votes hx hs hq hqa hy hF
+  have hsub : S ⊆ q.heads.participants := fun k hk => (hS k hk).1
+  have hex : ∃ c ∈ q.heads.held, c ∈ q.heads.support ∧ Extends q.frame x c.target := by
+    by_contra! h
+    have hle : S ⊆ q.heads.participants.filter (fun k => k ∉ S ∨
+        1 < (q.heads.held.filter fun c => c.signer = k).card) := by
+      intro k hk
+      refine Finset.mem_filter.mpr ⟨hsub hk, Or.inr ?_⟩
+      rcases (hS k hk).2 with he | ⟨c, hc, _, hsup, hxc⟩
+      · exact he
+      · exact (h c hc hsup hxc).elim
+    exact (not_lt_of_ge (Finset.card_le_card hle)) hBad
+  obtain ⟨c, hc, hsup, hxc⟩ := hex
+  obtain ⟨hcs, _⟩ := AC.views_held_counts ((walk_head_eq hA hqd).1 ▸ hc)
+  obtain ⟨C, hC, hCr, hCs, hCp⟩ := supported_target_slot ((walk_head_eq hA hqd).1 ▸ hsup)
+  obtain ⟨B, hB, hBr⟩ := root_of_extends_left ⟨C, hC, hCr⟩ hxc
+  have hxroot : ∃ B ∈ q.frame.tree, B.root = x.root := ⟨B, hB, hBr⟩
+  have hFx : Extends q.frame ⟨q.frame.F.root, .pending⟩ x :=
+    hf ▸ AC.erase_anchored hbt _ (hf ▸ hxroot)
+  have hcmp := walk_anchor_comparable hA hqd hRoot hFx fun l hm _ hL =>
+    (hl l hm).imp (castFrame_extends_of_run sleepy hj hy hq hqa hxroot hL)
+      (castFrame_extends_of_run sleepy hj hy hq hqa hL hxroot)
+  have old {D : Beacon (Fintype.card V)} (hD : D ∈ q.frame.tree) {z : Node}
+      (hDr : D.root = z.root) (hz : z.status ≠ .pending) (hzx : Extends q.frame z x) :
+      D.slot + 2 ≤ a.slot := by
+    rcases root_or_slot_lt hRoot (hzx.trans hxc) hD hDr with ⟨he, hp | he'⟩ | ⟨E, hE, hEr, hDE⟩
+    · exact (hz hp).elim
+    · have hDC := hRoot hD hC (hDr.trans (he.symm.trans hCr.symm))
+      subst D
+      have hlt : C.slot < c.slot := lt_of_le_of_ne hCs fun heq => hz (he'.symm ▸ hCp heq)
+      omega
+    · have hEC := hRoot hE hC (hEr.trans hCr.symm)
+      subst E
+      omega
+  let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+  have hH : Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 := by
+    rcases hcmp with hax | hxa
+    · refine walk_through_of_cover hA hqd ht hRoot hB hBr.symm hax .refl S hS hBad ?_ ?_
+      · intro B C st hB hC hBind _ hCx
+        have hBC : Extends q.frame ⟨B.root, st⟩ ⟨C.root, .pending⟩ :=
+          .single ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hBind⟩⟩
+        have hst : st ≠ .pending := fun h => by rw [h] at hBind; exact hBind.2.2
+        exact ⟨hDom aq dq hqd _ hCx, hDom aq dq hqd _ (hBC.trans hCx),
+          hslot ▸ old hB rfl hst (hBC.trans hCx)⟩
+      · exact fun h => ⟨hDom aq dq hqd _ .refl, hslot ▸ old hB hBr h .refl⟩
+    · have haq : ∃ B ∈ q.frame.tree, B.root = aq.root := by
+        rw [walkInput_anchor hA hqd]
+        exact AC.anchor_root (sp := sp) (Φ := q.frame) hFm
+      obtain ⟨hB, hBr⟩ := AC.beacon_spec (sp := sp) haq
+      rw [(walk_head_eq hA hqd).2.2]
+      refine hxa.trans ?_
+      have hw := headWalk_extends aq (sp.slot q.time) q.heads q.heads
+        (AC.splitCount sp A q.frame (sp.slot q.time) false) dq A.holds
+        q.frame.tree.ncard _ aq.status hB
+      have hEq : (⟨(AC.beacon sp q.frame aq).root, aq.status⟩ : Node) = aq := by rw [hBr]
+      rw [hEq] at hw
+      exact hw
+  obtain ⟨self, e, he, hea⟩ := hem
+  exact runExtends_of_tally hv hj hy hq (AC.tryHead_target_of_walk_le ht hRoot hFm
+    hFx hH hReady self e he a hea)
 
 /-- Isolate the unfinished branch of the causal cast step: the exact origin is above the
 cast root, and the walk's locks are already compatible with it. -/
