@@ -335,6 +335,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Adjacent consumes honest_heads_target_proposal_of_deadline; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsWindow"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The window HEAD-target theorem composes the assembler with its older-split readiness; adequacy is reached only through Report.HeadsSupply (the exception below)."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsSupply"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
