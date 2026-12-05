@@ -556,6 +556,7 @@ def serves : policy.Serves where
   churn_pos := by decide
   baseDelay := 0
   reflects := reflects
+  conflictsFixed := rfl
   backlog_bound := by intro pre _; simpa [State.queue] using queue_length pre
   finalizedGate _ _ := 0
   assigned pre x h _ := x ∈ popped (policy.replay pre).1 h
@@ -631,9 +632,11 @@ theorem captures_and_turnover :
     C ∉ policy.installed (C ++ [.handoff 5 0, .handoff 6 0, .handoff 7 0]) := by
   simp [Policy.installed, InstalledPair.logs, policy, captures, List.range_succ]
 
-def service : Service := ⟨2, by decide, 3, by decide, 3, by decide, by decide, 2, by decide⟩
+def service : Service ℕ+ :=
+  ⟨2, by decide, fun _ => 3, by intro; decide, 3, by decide, by decide, 2, by decide⟩
 
-def binding (D : Service) (hD : D.handoffInterval ≤ D.epochsPerChurnUnit * D.epochDuration) :
+def binding {Idx : Type} (D : Service Idx)
+    (hD : ∀ idx, D.handoffInterval idx ≤ D.epochsPerChurnUnit * D.epochDuration) :
     ServiceBinding policy serves D where
   operationEffect := reflects
   operationConflict := policy.conflicts
@@ -677,9 +680,9 @@ def binding (D : Service) (hD : D.handoffInterval ≤ D.epochsPerChurnUnit * D.e
     have ht := ordered_through pre x t ordered (.request y ty) (by simp [he])
     exact ⟨ht, Nat.zero_le _⟩
   gateAndDrainBound := by
-    intro pre x t _ _
+    intro idx pre x t _ _
     simpa [serves] using backlog_allowance (serves.backlog pre x) D.epochDuration
-      D.handoffInterval D.epochsPerChurnUnit hD
+      (D.handoffInterval idx) D.epochsPerChurnUnit (hD idx)
   assignment := by intros; rfl
   queueInit := rfl
   queueAfterRequest := by intros; simp [policy, State.queue]
@@ -710,8 +713,8 @@ def binding (D : Service) (hD : D.handoffInterval ≤ D.epochsPerChurnUnit * D.e
   departureWeight := by intros; contradiction
   popOrder := by intros; exact pop_order _ _
 
-theorem two_request_inhabited (D : Service)
-    (hD : D.handoffInterval ≤ D.epochsPerChurnUnit * D.epochDuration) :
+theorem two_request_inhabited {Idx : Type} (D : Service Idx)
+    (hD : ∀ idx, D.handoffInterval idx ≤ D.epochsPerChurnUnit * D.epochDuration) :
     Nonempty (ServiceBinding policy serves D) ∧
       Fresh policy [] 1 ∧ Fresh policy [.request 1 0] 2 :=
   ⟨⟨binding D hD⟩, by simp [Fresh, Policy.replay, policy],

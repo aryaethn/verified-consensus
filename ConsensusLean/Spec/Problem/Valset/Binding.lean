@@ -179,20 +179,20 @@ structure ExecutionBinding (S : System V) (M : Policy (Slot V)) (I : Interface S
   extraction : ∀ r L, I.commitLog r L = L.flatMap (decoder r).entries ∧
     I.transactions r L = L.flatMap (fun root => (decoder r).decode ((decoder r).input root))
   requestProjection : ∀ r L, (I.commitLog r L).filterMap requestTx = I.transactions r L
-  readBlocks : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
+  readBlocks : ∀ r g v i, S.Valid r ∧ ¬ S.Excuse r → i ≤ (S.trace r).cuts →
     (∀ root ∈ I.readChain r g v i, actualBlock r root) ∧
     (∀ pair ∈ (I.readChain r g v i).zip (I.readChain r g v i).tail,
       (decoder r).parent pair.2 = pair.1)
-  parentSlot : ∀ r b, actualBlock r b →
+  parentSlot : ∀ r b, S.Valid r ∧ ¬ S.Excuse r → actualBlock r b →
     (decoder r).slot ((decoder r).parent b) < (decoder r).slot b
-  finalizedPrefixExact : ∀ r root candidate, actualBlock r root →
+  finalizedPrefixExact : ∀ r root candidate, S.Valid r ∧ ¬ S.Excuse r → actualBlock r root →
     candidate.getLast? = some root → (∀ b ∈ candidate, actualBlock r b) →
     (∀ pair ∈ candidate.zip candidate.tail, (decoder r).parent pair.2 = pair.1) →
     (candidate.head?.map (decoder r).parent = some I.genesisRoot) →
     (finalizedPrefix r root <+: candidate) ∧
     finalizedSlot r root =
       (decoder r).slot ((finalizedPrefix r root).getLastD I.genesisRoot)
-  stamp : ∀ r root, actualBlock r root →
+  stamp : ∀ r root, S.Valid r ∧ ¬ S.Excuse r → actualBlock r root →
     ∀ h f, (decoder r).marker root = some (h, f) →
       h = (decoder r).epochOf ((decoder r).slot root) ∧
       f = (decoder r).epochOf (finalizedSlot r root)
@@ -210,7 +210,7 @@ structure ExecutionBinding (S : System V) (M : Policy (Slot V)) (I : Interface S
   epochsMonotone : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
     (I.finalLog r g v i).Pairwise (fun a b => a.epoch ≤ b.epoch)
   eventsExact : ∀ r v i e, e ∈ I.events r v i ↔ eligibleTest r v i e
-  eventWellFormed : ∀ r v i e, eligibleTest r v i e →
+  eventWellFormed : ∀ r v i e, S.Valid r ∧ ¬ S.Excuse r → eligibleTest r v i e →
     Bound M I r e.previous ∧ Bound M I r e.current ∧
     e.previous.chain = e.candidate ∧ e.current.chain = e.candidate ∧
     e.preState = I.commitLog r e.candidate.dropLast ∧
@@ -228,7 +228,7 @@ structure ExecutionBinding (S : System V) (M : Policy (Slot V)) (I : Interface S
   /-- A final read is genesis or exactly the checkpoint authenticated by a
   passed certificate/acceptance (including authenticated import), not merely
   a prefix of some failed or unrelated-height test. -/
-  readTestCoverage : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
+  readTestCoverage : ∀ r g v i, S.Valid r ∧ ¬ S.Excuse r → i ≤ (S.trace r).cuts →
     (S.pt r).HonestAt v ((S.trace r).cutTime i) →
     S.schema.output .final = some g →
     I.readChain r g v i = [] ∨
@@ -251,7 +251,8 @@ structure ExecutionBinding (S : System V) (M : Policy (Slot V)) (I : Interface S
 /-- Canonical stamp faithfulness is asserted, not assumed in Bind. An epoch
 stamp's time interval contains the actual block time; finalized epoch never
 exceeds current epoch. This is required in Healthy, where deadlines are promised. -/
-def FaithfulStamps (S : System V) (I : Interface S) (D : Service) (r : S.Run) : Prop :=
+def FaithfulStamps (S : System V) (I : Interface S) {Idx : Type} (D : Service Idx)
+    (r : S.Run) : Prop :=
   ∀ g v i, i ≤ (S.trace r).cuts → (S.pt r).HonestAt v ((S.trace r).cutTime i) →
     ∀ pre e post, I.finalLog r g v i = pre ++ e :: post →
       let epoch := match e with | .request _ t => t | .handoff t _ => t

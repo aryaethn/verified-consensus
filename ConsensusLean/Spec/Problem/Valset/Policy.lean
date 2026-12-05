@@ -19,11 +19,11 @@ abbrev Slot (V : Type) [Fintype V] := Fin (Fintype.card V)
 def pull (e : Slot V ≃ V) (w : Weight (Slot V)) : Weight V :=
   fun v => w (e.symm v)
 
-structure Service where
+structure Service (Idx : Type) where
   epochDuration : Nat
   epochDuration_pos : 0 < epochDuration
-  handoffInterval : Nat
-  handoffInterval_pos : 0 < handoffInterval
+  handoffInterval : Idx → Nat
+  handoffInterval_pos : ∀ idx, 0 < handoffInterval idx
   /-- Capture, install, then retire the previous governor. -/
   adoptionHandoffs : Nat
   adoptionHandoffs_ge_three : 3 ≤ adoptionHandoffs
@@ -148,7 +148,7 @@ structure Policy.Serves (P : Policy V) where
   reflects : Tx → Weight V → Prop
   /-- Semantic conflict, not merely a second operation by the same owner. -/
   conflicts : Tx → Tx → Prop := P.conflicts
-  conflictsFixed : conflicts = P.conflicts := by rfl
+  conflictsFixed : conflicts = P.conflicts
   backlog_bound : ∀ pre x, backlog pre x ≤ pre.length
   /-- Deposits need inclusion finalized; exits may use 0. -/
   finalizedGate : Tx → Nat → Nat
@@ -190,7 +190,7 @@ structure Policy.Serves (P : Policy V) where
 /-- Separate unit-cost no-accrual service profile. A late handoff still has ONE
 budget; assigned due epochs cannot be cashed out together. A future accrual
 profile must instead state and prove a balance conservation equation. -/
-structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
+structure ServiceBinding {Idx : Type} (P : Policy V) (Q : P.Serves) (D : Service Idx) where
   operationEffect : Tx → Weight V → Prop
   operationConflict : Tx → Tx → Prop
   queue : P.State → List Tx
@@ -231,9 +231,9 @@ structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
       Fresh P before y → y ∈ queue (P.replay pre).1 →
       Q.due before y ty ≤ t + gateWait pre x t ∧
       Q.finalizedGate y ty ≤ t + gateWait pre x t
-  gateAndDrainBound : ∀ pre x t, Fresh P pre x → LogOrdered (pre ++ [.request x t]) →
+  gateAndDrainBound : ∀ idx pre x t, Fresh P pre x → LogOrdered (pre ++ [.request x t]) →
     gateWait pre x t * D.epochDuration +
-      ((Q.backlog pre x + Q.churn) / Q.churn) * D.handoffInterval ≤
+      ((Q.backlog pre x + Q.churn) / Q.churn) * D.handoffInterval idx ≤
     (Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) * D.epochDuration
   assignment : ∀ pre x h f, Q.assigned pre x h f ↔ x ∈ popped (P.replay pre).1 h f
   queueInit : queue P.init = []
@@ -292,7 +292,7 @@ structure Advertisement (V : Type) [Fintype V] [DecidableEq V] where
 by the implementation or a correctness proof. None advertises static only. -/
 structure CapabilityContract (Prog : Type) where
   base : Contract Prog
-  service : Service
+  service : Service base.Idx
   advertisement : (V : Type) → [Fintype V] → [DecidableEq V] →
     Option (Advertisement V) := fun _ => none
   serviceBinding : ∀ (V : Type) [Fintype V] [DecidableEq V] (C : Advertisement V),
