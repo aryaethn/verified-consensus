@@ -214,7 +214,8 @@ theorem supporter_resolved_at_proposal (hv : (epbsSystem ep V).Valid r)
     (hF : ∀ D ∈ HonestBlocks r, D.root = b.target.root →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) :
     let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
-    (eraseState L.node.ac).headStamp (eraseFrame (Goldilocks.Node.frame L.node)) b < ⊤ := by
+    (eraseState L.node.ac).headStamp (eraseFrame (Goldilocks.Node.frame L.node)) b < ⊤ ∧
+      ∃ Y ∈ (Goldilocks.Node.frame L.node).tree, Y.root = b.target.root := by
   intro L
   classical
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
@@ -244,6 +245,7 @@ theorem supporter_resolved_at_proposal (hv : (epbsSystem ep V).Valid r)
   have hblk : State.stamp (eraseState L.node.ac).blocks (fun B => B.root = b.target.root) < ⊤ :=
     lt_of_lt_of_le (stamp_lt_of_entry (d := u + 1) (e := (eraseBlock (eraseBlock X), u))
       (List.mem_map.mpr ⟨_, hu, rfl⟩) hDr (by linarith)) le_top
+  refine ⟨?_, X, ⟨hDL, hFD⟩, hDr⟩
   unfold State.headStamp
   rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨eraseBlock X, ⟨X, ⟨hDL, hFD⟩, rfl⟩, hDr, hB₁s, hB₁p⟩)]
   unfold State.targetStamp
