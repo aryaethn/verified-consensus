@@ -1116,6 +1116,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Geo
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldChains
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldSafety
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Prefix
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Records
