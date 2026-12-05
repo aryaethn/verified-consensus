@@ -249,6 +249,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Engine
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Operations
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy
