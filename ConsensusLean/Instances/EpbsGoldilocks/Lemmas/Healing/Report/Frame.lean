@@ -6,6 +6,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 
 /-! # The source of a logged healing report
@@ -132,6 +134,50 @@ theorem report_entry_extends_pending
   obtain ⟨hj, hchain, hd, hl⟩ := hready
   obtain ⟨R, hR, hreport, hBR⟩ := toFG_extends_pending hB hf hk hj hchain hd hl
   exact ⟨eraseBlock R, R, ⟨e, he, ℓ, hc, ht, rfl, hreport⟩, hR, rfl, hBR.mono hU⟩
+
+open FGProjection.RunCuts in
+/-- A viable anchor in the replayed store, with its stored PENDING fast lock still
+unexpired, supplies both the eligibility and report of the direct close branch. -/
+theorem report_entry_of_viable_stored
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
+    (hf : ℓ.frame = (fgBeforeCall r y i p).toFrame)
+    (hv : (epbsSystem ep V).Valid r) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hB : B ∈ ℓ.frame.viableTree ℓ.frame.tree)
+    {s expiry : Nat}
+    (hl : (⟨⟨B.root,.pending⟩,s,true,expiry⟩ : Lock) ∈ e.acPre.locks) :
+    let sp := Family.params (Reads.atCut r y i)
+    let Ψ := eraseFrame ℓ.frame
+    let A := eraseState e.acPre
+    let t := evtTime r i
+    let b : Node := ⟨B.root,.pending⟩
+    sp.slot t ≤ expiry → sp.slot t ≤ s + 2 → AC.joined sp A t → AC.LockChain Ψ e.acPre →
+    AC.domain sp A Ψ Ψ.tree b ∧
+    (∃ l ∈ AC.live sp A Ψ t, l.fast ∧ sp.slot t ≤ l.slot + 2 ∧ Extends Ψ b l.target) ∧
+    ∃ E R, ReportEntry r y i p ℓ.frame E ∧ R ∈ ℓ.frame.tree ∧ eraseBlock R = E ∧
+      Goldilocks.Anc (HonestBlocks r) B R := by
+  intro sp Ψ A t b hexp hslot hj hchain
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hTree := Goldilocks.Store.accepted_tree _ _ _ _ hr
+  have hfin : ℓ.frame.tree.Finite := hf ▸ hTree.1.subset (fun _ h => h.1)
+  have hkey : Set.InjOn (fun X : Beacon sp.n => X.root) ℓ.frame.tree := by
+    rw [hf]
+    exact fun _ hX _ hY => hTree.2.1.1 hX.1 hY.1
+  have hU : ℓ.frame.tree ⊆ HonestBlocks r := by
+    rw [hf]
+    intro C hC
+    have hi := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
+    have htime {k : Nat} (hk : k < r.2.events.length) : evtTime r k = evTime r.2 k := by
+      rw [evTime_of (List.getElem?_eq_getElem hk)]
+      simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hk]
+    refine ⟨y, i+1, evtTime r i, hi, ?_, ?_, hy, (fgBeforeCall_tree_bounds y i p).2 hC.1⟩
+    · rw [htime hi]; exact evTime_nonneg r.2 hv i
+    · intro k hk
+      rw [htime (by omega), htime hi]
+      exact evTime_mono r.2 hv (by omega)
+  obtain ⟨hd, hlock⟩ := pending_live_of_viable_stored hfin hkey hB hl hexp hslot
+  exact ⟨hd, hlock, report_entry_extends_pending he hc ht hB.1 hfin hkey hU ⟨hj, hchain, hd, hlock⟩⟩
 
 /-- A successful report in a rooted raw frame has a raw representative above its floor. -/
 theorem report_entry_in_rooted_frame (hΦ : ∀ R ∈ Φ.tree, Φ.Anc Φ.F R)
