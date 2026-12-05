@@ -220,6 +220,84 @@ theorem splitF_of_frames_gated {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
   exact dp_of_domain hP hp
     ⟨B, hvt, rfl, Or.inr ⟨(fun _ => hReadyP B C hB hC hBC hCQ hd hG), hcase⟩⟩
 
+/-- **A FULL rival through a FULL child is ready at the proposer.** At a binding edge `B → C`
+(EMPTY) on `Q`'s line, a cast-domain FULL rival `⟨B, FULL⟩` with `B` not a viable head has a FULL
+child `C'` of `B` in the cast frame. `C'` is not `Q` (which descends from `B` through the EMPTY
+child), so its slot is at most `k`, and `C'` and `B` are in the proposer's frame (`hTree`). Given
+that the proposer is ready for every beacon with a FULL child in its frame (`hChildReady`, the
+admission rule of a FULL-binding header), the rival is in the proposer's domain. Any slot of `B`
+at most `k`. -/
+theorem splitF_of_full_child {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq : Node} {dp dq : Node → Prop} (hp : p.walkDomain = some (ap, dp))
+    (hq : q.walkDomain = some (aq, dq)) {k : Nat} {Q : Beacon sp.n} (hQ : Q ∈ q.frame.tree)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree)
+    (hCastBound : BoundTree q.frame.tree)
+    (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
+    (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
+    (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
+    (hChildReady : ∀ B C', B ∈ p.frame.tree → C' ∈ p.frame.tree → ChildBinds B C' .full →
+      ReadyPayload B P.holds P.sampled id) :
+    ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → B ∉ q.frame.viableHeads → dp ⟨B.root, .full⟩ := by
+  refine splitF_of_frames_gated hP hA hp hq hQ hRoot hCastBound hRooted hTree hViable hSlots
+    hUnique (fun B => B ∉ q.frame.viableHeads) fun B C hB hC hBC hCQ hd hnh => ?_
+  obtain ⟨S, hS, B', ⟨hB'S, -, -⟩, hr, hst⟩ := domain_of_walkInput hA hq hd
+  have hBB : B = B' := (hRoot (hS hB'S) hB hr).symm
+  subst hBB
+  rcases hst with hpend | ⟨-, hrest⟩
+  · cases hpend
+  rcases hrest with hh | ⟨C', ⟨hC'S, -, -⟩, hBC'⟩
+  · exact absurd hh hnh
+  have hC' : C' ∈ q.frame.tree := hS hC'S
+  have hC's : C'.slot ≤ k := by
+    rcases Nat.lt_or_ge C'.slot (k + 1) with h | h
+    · omega
+    · obtain rfl : C' = Q := hUnique C' hC' (le_antisymm (hSlots C' hC') h)
+      have hcq := anc_of_line hRoot hC hQ hCQ
+      obtain rfl : C = C' := child_eq_of_common hRoot hCastBound hB hBC hBC' hcq .refl
+      have h1 := hBC.2.2
+      have h2 := hBC'.2.2
+      simp only at h1 h2
+      rw [h1] at h2
+      cases h2
+  have hBs : B.slot ≤ k := (Nat.lt_of_lt_of_le hBC'.2.1 hC's).le
+  have hBp : B ∈ p.frame.tree := (hTree.ge ⟨hB, hBs⟩).1
+  have hC'p : C' ∈ p.frame.tree := (hTree.ge ⟨hC', hC's⟩).1
+  exact hChildReady B C' hBp hC'p hBC'
+
+/-- **The older rival-FULL edge, modulo the viable-head case.** `splitF_of_full_child` when `B` is
+not a viable head of the cast frame; the named premise `hHead` (guarded by the edge hypotheses
+and the gate `G`, such as `OlderFullWins`) when it is. -/
+theorem splitF_older_of_head {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq : Node} {dp dq : Node → Prop} (hp : p.walkDomain = some (ap, dp))
+    (hq : q.walkDomain = some (aq, dq)) {k : Nat} {Q : Beacon sp.n} (hQ : Q ∈ q.frame.tree)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree)
+    (hCastBound : BoundTree q.frame.tree)
+    (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
+    (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
+    (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
+    (hChildReady : ∀ B C', B ∈ p.frame.tree → C' ∈ p.frame.tree → ChildBinds B C' .full →
+      ReadyPayload B P.holds P.sampled id) (G : Beacon sp.n → Prop)
+    (hHead : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → B ∈ q.frame.viableHeads →
+      ChildBinds B C .empty → Extends q.frame ap ⟨B.root, .empty⟩ →
+      Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ → dq ⟨B.root, .full⟩ →
+      B.slot < k → G B → dp ⟨B.root, .full⟩) :
+    ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → B.slot < k → G B → dp ⟨B.root, .full⟩ := by
+  intro B C hB hC hBC hap hCQ hd hBs hG
+  by_cases hh : B ∈ q.frame.viableHeads
+  · exact hHead B C hB hC hh hBC hap hCQ hd hBs hG
+  · exact splitF_of_full_child hP hA hp hq hQ hRoot hCastBound hRooted hTree hViable hSlots
+      hUnique hChildReady B C hB hC hBC hap hCQ hd hh
+
 end Consensus.EpbsGoldilocks
 
 end

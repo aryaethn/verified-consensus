@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Lemmas.Model.Objects
@@ -455,6 +456,24 @@ private theorem LockTrace.writer {sp : Goldilocks.AC.ACParams} {R : Node → Nod
     · obtain ⟨f, hf, x, hx, hp⟩ := hw
       exact Or.inr ⟨f, List.mem_cons_of_mem _ hf, x, hx, hp⟩
 
+/-- Fold an indexed lock invariant forward along a trace, starting at index `q`. -/
+private theorem LockTrace.forward {sp : Goldilocks.AC.ACParams} {P : Nat → List Lock → Prop}
+    {a b} {es : List (LogEntry sp)} (h : LockTrace sp a es b) (q : Nat) (h0 : P q a.1)
+    (step : ∀ p e, es[p]? = some e → P (q + p) e.acPre.locks → P (q + p + 1) e.acPost.locks) :
+    P (q + es.length) b.1 ∧ ∀ p e, es[p]? = some e → P (q + p) e.acPre.locks := by
+  induction h generalizing q with
+  | nil => exact ⟨h0, fun _ _ he => nomatch he⟩
+  | @cons a e es ls hae _ _ ih =>
+    have hpre : P q e.acPre.locks := by subst hae; exact h0
+    have hq : ∀ p, q + 1 + p = q + (p + 1) := fun p => by omega
+    obtain ⟨hend, hall⟩ := ih (q + 1) (step 0 e rfl hpre) fun p e' he' hp => by
+      rw [hq p] at hp ⊢
+      exact step (p + 1) e' he' hp
+    refine ⟨by rw [List.length_cons, ← hq]; exact hend, fun p e' he' => ?_⟩
+    cases p with
+    | zero => cases he'; exact hpre
+    | succ p => rw [← hq]; exact hall p e' he'
+
 /-- FG entries preserve the AC lock list. -/
 theorem eventLog_fg_locks {y : V} {j : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
     (he : e ∈ eventLog r y j) {f} (hf : e.cut = .fg f) : e.acPost.locks = e.acPre.locks :=
@@ -470,6 +489,62 @@ theorem eventLog_lock_writer {y : V} {j : Nat} {R : Node → Node → Prop}
     (∃ k ∈ (Reads.atCut r y j).node.ac.locks, R l.target k.target) ∨
       ∃ e ∈ eventLog r y j, ∃ x, wrote e x ∧ R l.target x :=
   (lockTrace_atCut y j).writer step refl trans hl
+
+/-- Fold an indexed lock invariant forward through an event's call log: it holds at the
+start of the event, before every entry, and at the end of the event. -/
+theorem eventLog_locks_forward {y : V} {j : Nat} {P : Nat → List Lock → Prop}
+    (h0 : P 0 (Reads.atCut r y j).node.ac.locks)
+    (step : ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.locks →
+      P (p + 1) e.acPost.locks) :
+    P (eventLog r y j).length (Reads.atCut r y (j + 1)).node.ac.locks ∧
+      ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.locks := by
+  obtain ⟨hend, hall⟩ := (lockTrace_atCut y j).forward (P := P) 0 h0
+    fun p e he hp => by rw [Nat.zero_add] at hp ⊢; exact step p e he hp
+  exact ⟨by rw [Nat.zero_add] at hend; exact hend,
+    fun p e he => by have := hall p e he; rwa [Nat.zero_add] at this⟩
+
+/-- The lock invariant also holds after a prefix of an awake tick's duties. The prefix
+log can be empty, and its endpoint need not itself emit a log entry. -/
+theorem tickPre_locks_forward {y : V} {j : Nat} {t : Time} {pre post : List Duty}
+    (he : r.2.events[j]? = some (.tick y t)) (hw : r.1.awake y t = true)
+    (hd : (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ post)
+    {P : Nat → List Lock → Prop} (h0 : P 0 (Reads.atCut r y j).node.ac.locks)
+    (step : ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.locks →
+      P (p + 1) e.acPost.locks) :
+    ∃ p, P p (Family.tickPre r y j t pre).1.st.node.ac.locks := by
+  let start : CallLog.EngineNode ep r.1 :=
+    ⟨(Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
+      (Model.mempool r.2.inbox y t), (r.2.stateBefore j y).seen⟩
+  let front := CallLog.runDutiesLog r.2 y start pre
+  have hprefix : ∃ tail, eventLog r y j = front.2 ++ tail := by
+    simp only [eventLog, he, ↓reduceIte, CallLog.tickLog, hw, hd]
+    change ∃ tail, (CallLog.runDutiesLog r.2 y start (pre ++ post)).2 ++ _ = front.2 ++ tail
+    dsimp only [front]
+    unfold CallLog.runDutiesLog CallLog.foldLog
+    rw [List.foldl_append]
+    generalize (pre.foldl _ _) = acc
+    have accum {α β γ : Type} (f : β → α → β × List γ) (xs : List α) (nd : β)
+        (es : List γ) : ∃ res, (xs.foldl (fun (b : β × List γ) a =>
+          let u := f b.1 a; (u.1, b.2 ++ u.2)) (nd, es)).2 = es ++ res := by
+      induction xs generalizing nd es with
+      | nil => exact ⟨[], (List.append_nil _).symm⟩
+      | cons d ds ih =>
+        obtain ⟨res, hres⟩ := ih (f nd d).1 (es ++ (f nd d).2)
+        exact ⟨_, hres.trans (List.append_assoc ..)⟩
+    obtain ⟨res, hres⟩ := accum (fun b d =>
+      let u := CallLog.dutyStepLog r.2 y b.1 d
+      ((u.1.1, b.2 ++ u.1.2), u.2)) post acc.1 acc.2
+    suffices ∀ tail, ∃ rest, _ ++ tail = acc.2 ++ rest from this _
+    intro tail
+    exact ⟨res ++ tail, (congrArg (· ++ tail) hres).trans (List.append_assoc ..)⟩
+  have hend := ((LockTrace.duties (r := r) y start pre).forward (P := P) 0 h0
+    fun p e hp hpre => by
+      simp only [Nat.zero_add] at hpre ⊢
+      apply step p e _ hpre
+      obtain ⟨tail, htail⟩ := hprefix
+      rw [htail, List.getElem?_append_left (List.getElem?_eq_some_iff.mp hp).choose, hp]).1
+  rw [Nat.zero_add, CallLog.runDutiesLog_state, ← Family.tickPre_eq] at hend
+  exact ⟨_, hend⟩
 
 end Consensus.EpbsGoldilocks
 
