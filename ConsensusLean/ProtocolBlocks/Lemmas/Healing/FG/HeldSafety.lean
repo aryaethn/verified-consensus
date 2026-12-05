@@ -29,6 +29,70 @@ open Consensus.Goldilocks.Store
 
 variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
+/-- Conflicting held justifications select actual certificates whose compatibility and
+fault budgets cannot all hold. Consumers discharge only these selected tests. -/
+theorem FGStoreExecution.J_eq_or_budget_failure {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} {st₁ st₂ : Store P ACP}
+    (C₁ : FGStoreExecution E acp₀ st₁) (C₂ : FGStoreExecution E acp₀ st₂)
+    (hg₁ : P.genesisBlock acp₀ ∈ st₁.tree) (hg₂ : P.genesisBlock acp₀ ∈ st₂.tree)
+    (F : Finset (Fin P.n))
+    (hsafe : ∀ a b, (∃ Y ∈ st₁.tree, a ∈ Y.fgPayload) →
+      (∃ Y ∈ st₂.tree, b ∈ Y.fgPayload) → a.val ∉ F → ¬ FG.slashable a b)
+    {B B' : NodeBlock P ACP} (hB : B ∈ st₁.tree) (hB' : B' ∈ st₂.tree)
+    (he : (st₁.σ B.root).hj = (st₂.σ B'.root).hj) :
+    (st₁.σ B.root).J = (st₂.σ B'.root).J ∨
+      ∃ i j Q₁ Q₂,
+        E.CountedQuorum ((C₁.chains B.root).map C₁.embed) i Q₁ ∧
+        E.CountedQuorum ((C₂.chains B'.root).map C₂.embed) j Q₂ ∧
+        ¬ (K.Compat i j ∧ (K.model i).Ok F ∧ (K.model j).Ok F) := by
+  classical
+  by_cases heJ : (st₁.σ B.root).J = (st₂.σ B'.root).J
+  · exact Or.inl heJ
+  obtain ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, hw⟩ :=
+    C₁.justified_crossing C₂ hg₁ hg₂ hB hB' he heJ
+  refine Or.inr ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, ?_⟩
+  rintro ⟨hc, hf₁, hf₂⟩
+  have hq₁ := ((E.countedQuorum_iff _ _ _).1 hQ₁)
+  have hq₂ := ((E.countedQuorum_iff _ _ _).1 hQ₂)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hq₁⟩ := hq₁
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hq₂⟩ := hq₂
+  obtain ⟨v, hv, hvF⟩ := K.shareAcross i j F Q₁ Q₂ hc hf₁ hf₂ hq₁ hq₂
+  obtain ⟨a, ⟨Y, hY, _, ha⟩, b, ⟨Y', hY', _, hb⟩, hav, hab⟩ := hw v hv
+  exact hsafe a b ⟨Y, hY, ha⟩ ⟨Y', hY', hb⟩ (hav ▸ hvF) hab
+
+/-- A finalized block off a higher held chain selects actual incompatible or over-budget
+certificates, rather than imposing a budget on every prefix of either chain. -/
+theorem FGStoreExecution.finalized_anc_or_budget_failure {ι : Type}
+    {K : QuorumFamily ι P.n} {E : FGExecution P.fg K} {st₁ st₂ : Store P ACP}
+    (C₁ : FGStoreExecution E acp₀ st₁) (C₂ : FGStoreExecution E acp₀ st₂)
+    (hg₁ : P.genesisBlock acp₀ ∈ st₁.tree) (hg₂ : P.genesisBlock acp₀ ∈ st₂.tree)
+    {U : Set (NodeBlock P ACP)} (hU : Coherent U)
+    (hsub₁ : st₁.tree ⊆ U) (hsub₂ : st₂.tree ⊆ U) (F : Finset (Fin P.n))
+    (hsafe : ∀ a b, (∃ Y ∈ st₁.tree, a ∈ Y.fgPayload) →
+      (∃ Y ∈ st₂.tree, b ∈ Y.fgPayload) → a.val ∉ F → ¬ FG.slashable a b)
+    {X Z W : NodeBlock P ACP} (hX : X ∈ st₁.tree) (hZ : Z ∈ st₁.tree)
+    (hZr : Z.root = (st₁.σ X.root).F) (hW : W ∈ st₂.tree)
+    (hlt : (st₁.σ X.root).hF < (st₂.σ W.root).h) :
+    st₂.Anc Z W ∨ ∃ i j Q₁ Q₂,
+      E.CountedQuorum ((C₁.chains X.root).map C₁.embed) i Q₁ ∧
+      E.CountedQuorum ((C₂.chains W.root).map C₂.embed) j Q₂ ∧
+      ¬ (K.Compat i j ∧ (K.model i).Ok F ∧ (K.model j).Ok F) := by
+  classical
+  by_cases hanc : st₂.Anc Z W
+  · exact Or.inl hanc
+  obtain ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, hw⟩ :=
+    C₁.finalized_crossing C₂ hg₁ hg₂ hX hZr hW hlt fun Y hY hYW hYr =>
+      hanc (hU.1 (hsub₂ hY) (hsub₁ hZ) hYr ▸ hYW)
+  refine Or.inr ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, ?_⟩
+  rintro ⟨hc, hf₁, hf₂⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hq₁⟩ :=
+    ((E.countedQuorum_iff _ _ _).1 hQ₁)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hq₂⟩ :=
+    ((E.countedQuorum_iff _ _ _).1 hQ₂)
+  obtain ⟨v, hv, hvF⟩ := K.shareAcross i j F Q₁ Q₂ hc hf₁ hf₂ hq₁ hq₂
+  obtain ⟨a, ⟨Y, hY, _, ha⟩, b, ⟨Y', hY', _, hb⟩, hav, hab⟩ := hw v hv
+  exact hsafe a b ⟨Y, hY, ha⟩ ⟨Y', hY', hb⟩ (hav ▸ hvF) hab
+
 /-- **Equal justified heights agree** (G1.1, G0.5 at the stores). Two justification quorums at
 one height with different `J` meet in `2q − n` validators with E2 pairs, one of them in `V`. -/
 theorem J_eq_of_hj_eq_of_safe {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable acp₀)
