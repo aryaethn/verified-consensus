@@ -72,4 +72,29 @@ inductive Event (A : NodeAC P) where
 
 end Consensus.Goldilocks.Node
 
+namespace Consensus.Goldilocks.Dynasty.Node
+
+variable {P : Params} {A : NodeAC P} {R : Registry P.n}
+
+/-- Dynasty block delivery uses the registry-indexed FG handler and then the unchanged
+AC handler with the post-acceptance frame. Future blocks consume no quorum tests. -/
+noncomputable def onBlock (encode : A.Payload → Nat) (self : Fin P.n)
+    (st : NodeState A R) (t : Time) (B : A.Blk) :
+    NodeState A R × List (Cut A) :=
+  if P.slotOf t < B.slot then (st, [])
+  else
+    match st.fg.onBlock encode B with
+    | none => (st, [.fg (.block B false)])
+    | some fg' =>
+        let r := acCall self { st with fg := fg' } t (.block B)
+        (r.1, [.fg (.block B true), r.2])
+
+/-- Authenticated tests of this delivery, including failures, read from the same
+pre-state as `onBlock`; outer admission failures yield the empty list. -/
+noncomputable def blockTests (encode : A.Payload → Nat) (st : NodeState A R)
+    (t : Time) (B : A.Blk) : List (QuorumTest P.n) :=
+  if P.slotOf t < B.slot then [] else st.fg.blockTests encode B
+
+end Consensus.Goldilocks.Dynasty.Node
+
 end

@@ -123,12 +123,14 @@ def EvidenceAt {n : Nat} (c d : List (FGBlock n)) (j : Nat) (v : Fin n) : Prop :
 
 /-- The critical port's exact integer target, instantiated with stock evidence and full
 outer-block authentication. Both orientations are covered by the ordered chain quantifiers.
+The exact counting candidates must be non-shared; their pre-states may be shared.
 The evidence set is a subset of both counted quorums, not an arbitrary convicted set. -/
 def ChainAccountability (gp : FGParams) : Prop :=
   ∀ c d s t, replay gp c = some s → replay gp d = some t → OuterAuthenticated gp c d →
     Conflict c d s.F t.F →
-      ∃ j a b pa pb qa qb E, 1 ≤ j ∧ j ≤ min s.hF t.hF ∧
-        Counted gp c j a qa ∧ Counted gp d j b qb ∧ Uses a pa ∧ Uses b pb ∧
+      ∃ j a b pa pb qa qb E candidateC candidateD, 1 ≤ j ∧ j ≤ min s.hF t.hF ∧
+        CountedAt gp c j a qa candidateC ∧ CountedAt gp d j b qb candidateD ∧
+        ¬ candidateC.IsPrefix d ∧ ¬ candidateD.IsPrefix c ∧ Uses a pa ∧ Uses b pb ∧
         Captured gp c pa ∧ Captured gp d pb ∧ pa = pb ∧ 0 < total pa.weights ∧
         E ⊆ qa ∩ qb ∧ (∀ x ∈ E, EvidenceAt c d j x) ∧
         2 * ((2 * total pa.weights + 2) / 3) - total pa.weights ≤ mass pa.weights E

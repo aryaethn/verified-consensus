@@ -1,6 +1,7 @@
 module
 public import Mathlib.Data.Fintype.Card
 public import ConsensusLean.Spec.Problem.Basic
+public import ConsensusLean.Spec.Problem.Valset.Policy
 public import ConsensusLean.Init
 
 @[expose] public section
@@ -256,6 +257,36 @@ structure Registry (n : Nat) where
   capture : App → Weight (Fin n)
   activate : App → Weight (Fin n) → App
 
+/-- Policy execution state and its committed inputs. The pending epochs are filled from
+the actual block and finalized root, and consumed only when that block triggers a handoff. -/
+structure PolicyApp {n : Nat} (P : Valset.FGPolicy n) where
+  state : P.policy.State × List (Option (Fin n) × Nat)
+  log : Valset.CommittedLog
+  epoch : Nat
+  finalizedEpoch : Nat
+  slots : Nat → Nat
+
+/-- Build the registry from committed policy operations, not arbitrary block callbacks.
+Requests precede the marker of their block. Pop performs policy handoff/capture; the FG
+freezes that vector before policy rotation and activation. -/
+noncomputable def policyRegistry {n : Nat} (P : Valset.FGPolicy n) : Registry n where
+  App := PolicyApp P
+  seed := ⟨(P.policy.init, []), [], 0, 0, fun _ => 0⟩
+  update a B s :=
+    let entries := (P.decode B.input).map (fun x => Valset.Entry.request x (P.epochOf B.slot))
+    let slots := Function.update a.slots B.root B.slot
+    ⟨entries.foldl P.policy.step a.state, a.log ++ entries,
+      P.epochOf B.slot, P.epochOf (slots s.F), slots⟩
+  pop a :=
+    { a with
+      state := (P.policy.handoff a.state.1 a.epoch a.finalizedEpoch, a.state.2)
+      log := a.log ++ [.handoff a.epoch a.finalizedEpoch] }
+  capture a := P.policy.captured a.state.1
+  activate a _ :=
+    { a with state :=
+      (P.policy.activate (P.policy.rotate a.state.1 a.epoch a.finalizedEpoch)
+        a.epoch a.finalizedEpoch, a.state.2) }
+
 /-- Zero-input contexts, including unsampled intermediate update and activation states. -/
 inductive ZeroPath {n : Nat} (R : Registry n) : R.App → Prop
   | seed : ZeroPath R R.seed
@@ -376,6 +407,31 @@ def countingState {n : Nat} {App : Type} (s : ChainState n App) (B : FGBlock n) 
   { B.atts.foldl FG.ChainState.processAtt { s.toChainState with s := B.slot }
     with L := B.root }
 
+/-- An authenticated dual-quorum test. Failed tests are retained, and the installed
+pair is the pre-transition pair even when the tested block triggers rotation. -/
+structure QuorumTest (n : Nat) where
+  height : Nat
+  previous : Snapshot (Fin n)
+  current : Snapshot (Fin n)
+  signers : Finset (Fin n)
+  passed : Bool
+
+/-- The quorum checks evaluated by `heightEvents`, in evaluation order. Admission
+failures consume no snapshots. Every pending finality test is kept, including failures;
+the progress test is evaluated only when the complete loose-BJ justification guard fails.
+Passing a quorum test alone does not certify finalization or a height advance. -/
+def transitionTests (gp : FGParams) (s : ChainState gp.n gp.registry.App)
+    (B : FGBlock gp.n) : List (QuorumTest gp.n) :=
+  if s.s < B.slot ∧ ∀ a ∈ B.atts, a.WellFormed ∧ s.toChainState.validAtt a then
+    let mid := countingState s B
+    let test := fun j votes =>
+      QuorumTest.mk j s.cfg.previous s.cfg.current votes (decide (dualQuorum s.cfg votes))
+    let finality := mid.pending.map (fun p => test p.1 (mid.fin p.1))
+    let post := finalizedCountingState s.cfg mid
+    finality ++ [test post.h post.target] ++
+      if JustificationGuard s.cfg post then [] else [test post.h post.prog]
+  else []
+
 /-- Stock admission and height events, followed by deterministic registry rotation.
 Parent linkage is checked by the store and by `ParentLinked`, not changed in the stock core. -/
 def stateTransition (gp : FGParams) (s : ChainState gp.n gp.registry.App) (B : FGBlock gp.n) :
@@ -425,11 +481,15 @@ def Captured (gp : FGParams) (chain : List (FGBlock gp.n))
     ∃ pre B suf s t, chain = pre ++ B :: suf ∧ replay gp pre = some s ∧
       stateTransition gp s B = some t ∧ s.cfg.dynasty < t.cfg.dynasty ∧ p = t.cfg.next
 
-/-- Counted certificates use the same post-finalize state and full justification guard
-as `heightEvents`; a target quorum barred by loose BJ is not a justification. -/
-def Counted (gp : FGParams) (chain : List (FGBlock gp.n)) (j : Nat)
-    (c : Cfg gp.n gp.registry.App) (votes : Finset (Fin gp.n)) : Prop :=
-  ∃ pre B suf s t, chain = pre ++ B :: suf ∧ replay gp pre = some s ∧
+/-- The exact counting candidate, including its last block. Its pre-state may be shared
+with another chain even when the candidate itself is not. Counted certificates use the
+same post-finalize state and full justification guard as `heightEvents`; a target quorum
+barred by loose BJ is not a justification. -/
+def CountedAt (gp : FGParams) (chain : List (FGBlock gp.n)) (j : Nat)
+    (c : Cfg gp.n gp.registry.App) (votes : Finset (Fin gp.n))
+    (candidate : List (FGBlock gp.n)) : Prop :=
+  ∃ pre B suf s t, chain = pre ++ B :: suf ∧ candidate = pre ++ [B] ∧
+    replay gp pre = some s ∧
     stateTransition gp s B = some t ∧ c = s.cfg ∧ dualQuorum c votes ∧
     ((∃ p, bestFinal c (countingState s B) = some p ∧ p.1 = j ∧
         votes = (countingState s B).fin j) ∨
@@ -438,6 +498,11 @@ def Counted (gp : FGParams) (chain : List (FGBlock gp.n)) (j : Nat)
          (JustificationGuard c post ∧ votes = post.target) ∨
           (¬ JustificationGuard c post ∧
             post.ThSlot + gp.δt ≤ post.s ∧ votes = post.prog))))
+
+/-- A certificate counted somewhere on this chain, forgetting only its exact candidate. -/
+def Counted (gp : FGParams) (chain : List (FGBlock gp.n)) (j : Nat)
+    (c : Cfg gp.n gp.registry.App) (votes : Finset (Fin gp.n)) : Prop :=
+  ∃ candidate, CountedAt gp chain j c votes candidate
 
 /-- All three frozen vectors are unit; their indices and capture roots may rotate. -/
 def UnitCfg {n : Nat} {App : Type} (c : Cfg n App) : Prop :=
