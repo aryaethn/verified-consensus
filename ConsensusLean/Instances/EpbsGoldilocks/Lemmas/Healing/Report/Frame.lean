@@ -18,6 +18,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
@@ -1420,6 +1421,55 @@ theorem close_carried_release_before_attest {s : Nat}
   rw [hfg, Family.tickPre_eq] at hC
   exact carried_release_before_attest hv hds hC hrow hh
 
+open Goldilocks Model Family FGProjection.Calls FGProjection.RunCuts in
+/-- Even after the closing tick's retry, an honest row in a seen carrier item
+was released earlier: the midpoint tick could not release that item. -/
+theorem close_release_before_tick_of_carrier {s : Nat}
+    (hv : (epbsSystem ep V).Valid r)
+    (he : r.2.events[i]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
+    {O o : Wire.Object (Fintype.card V)} {it : Wire.Item (Fintype.card V)}
+    {k₀ : Fin (Fintype.card V)} {s₀ : Nat} {row : FG.Att (Fintype.card V)}
+    (hO : O ∈ (r.2.stateBefore (i + 1) y).st.seen) (hm : O.msg = .item it)
+    (ha : O.auth = .signed k₀ (.proposer s₀)) (ho : o ∈ O.parts)
+    (hoa : o.auth = .signed row.val .fg) (hom : o.msg = .data (.fg row))
+    (hh : r.2.point.HonestAt (r.2.key row.val) r.2.horizon) :
+    ∃ k < i, ∃ t o, r.2.SendsAt (r.2.key row.val) k t ∧ o ∈ r.2.releasesAt k ∧
+      o.msg = .data (.fg row) := by
+  have findRelease {j t O'} (hj : j < i)
+      (hc : (r.2.SendsAt y j t ∧ O' ∈ r.2.releasesAt j) ∨
+        r.2.events[j]? = some (.deliver y O' t)) (hp : o ∈ O'.parts) :
+      ∃ k < i, ∃ t o, r.2.SendsAt (r.2.key row.val) k t ∧ o ∈ r.2.releasesAt k ∧
+        o.msg = .data (.fg row) := by
+    have ht : evTime r.2 j = t := hc.elim (fun h => sendsAt_time _ h.1) evTime_of
+    have hlim := ht ▸ evTime_le_horizon r.2 hv j
+    obtain ⟨k, hk, t', hs', ho'⟩ := signed_part_released r.2 hv hc hp hoa
+      (fun hf => hh (r.2.faultyAt_mono hlim hf))
+    exact ⟨k, hk.trans_lt hj, t', o, hs', ho', hom⟩
+  have hsrc := ((held_iff.mp (held_stateBefore r.2 (i + 1) y)).1 O hO).self
+  rw [src_iff] at hsrc
+  rcases hsrc with ⟨j, hj, O', t, hd, hp⟩ | ⟨j, hj, t, hs, hr⟩
+  · have hji : j < i := by
+      by_contra! hji
+      obtain rfl : j = i := by omega
+      rw [he] at hd
+      cases hd
+    exact findRelease hji (Or.inr hd) (Model.Obj.Contains.trans hp ho)
+  · have hji : j < i := by
+      by_contra! hji
+      have hji' : j = i := by omega
+      rw [hji'] at hs hr
+      obtain ⟨_, ht, _⟩ := released_proposer_item_tick (r := r) ⟨i, hs, hr⟩ hm ha
+      have htime := (sendsAt_time r.2 hs).symm.trans (evTime_of he)
+      have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+      have hne : 2 * r.1.ΔAC ≠ 0 := by positivity
+      have hmod := congrArg (· % (4 * r.1.ΔAC)) (htime.symm.trans ht)
+      change (4 * r.1.ΔAC * ((s + 1 : Nat) : Int) + 2 * r.1.ΔAC) % (4 * r.1.ΔAC) =
+        (4 * r.1.ΔAC * (s₀ : Int)) % (4 * r.1.ΔAC) at hmod
+      rw [Int.add_emod, Int.mul_emod_right, Int.mul_emod_right, zero_add, Int.emod_emod,
+        Int.emod_eq_of_lt (by positivity) (by linarith only [hΔ])] at hmod
+      exact hne hmod
+    exact findRelease hji (Or.inl ⟨hs, hr⟩) ho
+
 open Goldilocks FGProjection.RunCuts in
 /-- The high-frame fallback uses the row at successor height, not an arbitrary
 signature carried by a higher beacon. It was signed before the close event.
@@ -1600,6 +1650,33 @@ theorem close_floor_or_earlier_report {g : Time} (hh : HealthyRun r g)
   · have hle := Nat.le_of_not_gt hlt
     exact Or.inr (earlier_report_of_high_finalized hh (isCall_of_log_index hq).1 hu hB hcut hX hF
       (hpos.trans hle) hle hsource)
+
+open Goldilocks FGProjection.RunCuts in
+/-- Compare a high signed target to an anchor in a different store. The proof
+does not need the anchor and target to be held together before service. -/
+theorem close_signed_target_comparable (hclean : CleanRun r) {Q : Lock → Nat → Prop} {H : Nat}
+    (hA : AttSourcedByLock r Q H) (hB : B ∈ HonestBlocks r)
+    {k : Nat} {w : V} {t : Time} {o : Wire.Object (Fintype.card V)}
+    {row : FG.Att (Fintype.card V)} (hs : r.2.SendsAt w k t) (ho : o ∈ r.2.releasesAt k)
+    (hw : r.2.point.HonestAt w r.2.horizon) (hm : o.msg = .data (.fg row)) (hH : H < row.h)
+    (hlines : ∀ l, Q l (k + 1) → RootsComparable r l.target.root B.root) :
+    ∀ T ∈ HonestBlocks r, T.root = row.T → Goldilocks.Compatible (HonestBlocks r) B T := by
+  intro T hT hTr
+  obtain ⟨l, hl, X, hX, hXr, L, hL, hLr, hXL⟩ :=
+    attSourcedByLock_iff.mp hA k w t o hs ho hw row hm hH
+  have hcoh := heldBlocks_coherent hclean.1 hclean.2
+  have hTh := honestBlocks_subset_held hT
+  have hBh := honestBlocks_subset_held hB
+  obtain rfl : X = T := hcoh.1 hX hTh (hXr.trans hTr.symm)
+  have hcmp := comparable_of_anc_comparable hcoh.1 hXL
+    (rootsComparable_iff.mp (hlines l hl) L hL hLr B hBh rfl)
+  obtain ⟨v, j, s, hj, hs₀, hsj, hv, hBv⟩ := hB
+  obtain ⟨v', j', s', hj', hs₀', hsj', hv', hTv⟩ := hT
+  rcases hcmp with h | h
+  · exact Or.inr ((store_anc_of_held_anc hcoh h hBv).mono
+      (fun _ hC => ⟨v, j, s, hj, hs₀, hsj, hv, hC⟩))
+  · exact Or.inl ((store_anc_of_held_anc hcoh h hTv).mono
+      (fun _ hC => ⟨v', j', s', hj', hs₀', hsj', hv', hC⟩))
 
 open Goldilocks in
 /-- At the specified close cut, use the regular fast lock if the anchor is
