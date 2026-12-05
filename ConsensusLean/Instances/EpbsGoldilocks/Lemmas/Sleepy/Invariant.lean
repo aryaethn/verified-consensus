@@ -1,11 +1,11 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
@@ -23,6 +23,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -1219,7 +1220,7 @@ private theorem optimistic_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V
 
 /-- A successful optimistic input has its exact view in the tally delta of the same call,
 including when the same selection was already recorded. -/
-private theorem selection_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+theorem selection_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
     {U : State (Fintype.card V)} {x : Node} (hu : OptimisticInput e ℓ (evtTime r j) U)
@@ -1788,7 +1789,7 @@ private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
     (hResolved : ∀ a ∈ q.heads.support, ∃ B ∈ q.frame.tree, B.root = a.target.root)
     (margin : let F := Finset.univ.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) (evtTime r j)
       ((r.2.sel (.c1 q.slot)) ∩ F).card < (q.heads.participants \ F).card) :
-    ∃ w i p a, HonestHeadAt r w i p a ∧ evtTime r i ≤ evtTime r j ∧
+    ∃ w i p a, HonestHeadAt r w i p a ∧ EmittedAt r a i ∧ evtTime r i ≤ evtTime r j ∧
       a.slot = q.slot ∧ RunExtends r x a.target := by
   classical
   obtain ⟨a, ha, hF, hax, _⟩ :=
@@ -1803,7 +1804,7 @@ private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
     (fun hf => hhonest (r.2.point.faultyAt_mono htime hf))
   obtain ⟨Q, hQ, ha', hw⟩ := emittedAt_iff.mp hem
   obtain ⟨p, hp⟩ := honestHeadAt_of_recorded hv hQ ha' hw
-  exact ⟨_, i, p, a, hp, laws.cutTime_mono (i + 1) (j + 1) (by omega) hj, hslot,
+  exact ⟨_, i, p, a, hp, hem, laws.cutTime_mono (i + 1) (j + 1) (by omega) hj, hslot,
     runExtends_of_tally hv hj hy hq hax⟩
 
 private theorem regular_support_rooted (hv : (epbsSystem ep V).Valid r)
@@ -1832,12 +1833,8 @@ private theorem sleepy_regular_supporter (sleepy : SleepyRun r) {b : Time}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
     {q : Tally (Fintype.card V)} (hq : q ∈ tallyDelta e) (hk : q.kind = .regular)
     (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x)
-    (hy : r.2.point.HonestAt y (evtTime r j)) (hb : evtTime r j ≤ b)
-    (casts : ∀ s k, k ∈ r.2.sel (.c1 s) →
-      r.2.point.Ready (19 * r.1.ΔAC) (r.2.key k) (4 * r.1.ΔAC * s + r.1.ΔAC) →
-      4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon →
-      ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s) :
-    ∃ w i k a, HonestHeadAt r w i k a ∧ evtTime r i ≤ evtTime r j ∧
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hb : evtTime r j ≤ b) :
+    ∃ w i k a, HonestHeadAt r w i k a ∧ EmittedAt r a i ∧ evtTime r i ≤ evtTime r j ∧
       a.slot = q.slot ∧ RunExtends r x a.target := by
   classical
   have hv := sleepy.1.1
@@ -1858,7 +1855,7 @@ private theorem sleepy_regular_supporter (sleepy : SleepyRun r) {b : Time}
     linarith [r.1.ΔAC_pos]
   exact regular_supporter_of_margin hv hj hy hqr hk hx (regular_support_rooted hv hqr hk)
     (regular_margin_of_ready_casts sleepy svc he hℓ hq hk hy hb hne
-      (fun k hk hr => casts q.slot k hk hr hth))
+      (fun _ hk hr => ready_seat_casts r hv hk hr hth))
 
 /-- Compare an exact optimistic call and a regular success of the same slot, including vetoed
 regular results. -/
@@ -1991,6 +1988,30 @@ private theorem sleepy_same_slot (sleepy : SleepyRun r) {b : Time}
       exact hF
 
 open Classical in
+private theorem sleepy_optimistic_supporter_emitted (sleepy : SleepyRun r)
+    {y : V} {j p s : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {U : State (Fintype.card V)} (hu : OptimisticInput e ℓ (evtTime r j) U)
+    (hs : s = (Family.params (Reads.atCut r y j)).slot (evtTime r j))
+    (hx : let sp := Family.params (Reads.atCut r y j)
+      let t := evtTime r j
+      let Φ := eraseFrame ℓ.frame
+      Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+        (U.headView Φ (sp.slot t) ⊤) = some x) :
+    ∃ w i k a, HonestHeadAt r w i k a ∧ EmittedAt r a i ∧ evtTime r i ≤ evtTime r j ∧
+      a.slot = s ∧ RunExtends r x a.target := by
+  have hv := sleepy.1.1
+  obtain ⟨q, S, hj, hq, hk, hslot, hF, hS, hm⟩ :=
+    sleepy_optimistic_support_input hv (sleepy_optimistic_committee_budget sleepy) he hℓ hu hs hx
+  obtain ⟨a, i, hij, hem, has, hax, _, _⟩ :=
+    optimistic_supporter_emitted hv hj hy hq hk (d := evtTime r j) le_rfl hF (S := S) hS hm
+  obtain ⟨q', hq', ha', hw⟩ := emittedAt_iff.mp hem
+  obtain ⟨k, hk⟩ := honestHeadAt_of_recorded hv hq' ha' hw
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  exact ⟨_, i, k, a, hk, hem, laws.cutTime_mono (i + 1) (j + 1) (Nat.succ_le_succ hij) hj,
+    has.trans hslot, hax⟩
+
 /-- The optimistic supporter is an actual honest emitting call no later than its reader. -/
 theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
     {y : V} {j p s : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
@@ -2005,36 +2026,23 @@ theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
         (U.headView Φ (sp.slot t) ⊤) = some x) :
     ∃ w i k a, HonestHeadAt r w i k a ∧ evtTime r i ≤ evtTime r j ∧
       a.slot = s ∧ RunExtends r x a.target := by
-  have hv := sleepy.1.1
-  obtain ⟨q, S, hj, hq, hk, hslot, hF, hS, hm⟩ :=
-    sleepy_optimistic_support_input hv (sleepy_optimistic_committee_budget sleepy) he hℓ hu hs hx
-  obtain ⟨a, i, hij, hem, has, hax, _, _⟩ :=
-    optimistic_supporter_emitted hv hj hy hq hk (d := evtTime r j) le_rfl hF (S := S) hS hm
-  obtain ⟨q', hq', ha', hw⟩ := emittedAt_iff.mp hem
-  obtain ⟨k, hk⟩ := honestHeadAt_of_recorded hv hq' ha' hw
-  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
-  exact ⟨_, i, k, a, hk, laws.cutTime_mono (i + 1) (j + 1) (Nat.succ_le_succ hij) hj,
-    has.trans hslot, hax⟩
+  obtain ⟨w, i, k, a, ha, _, hij, has, hext⟩ :=
+    sleepy_optimistic_supporter_emitted sleepy hy he hℓ hu hs hx
+  exact ⟨w, i, k, a, ha, hij, has, hext⟩
 
 /-- Both confirmation paths select below an actual honest HEAD of their own slot. -/
-private theorem sleepy_supporter (sleepy : SleepyRun r) {b : Time}
-    (service : ACServiceBefore r b)
-    (casts : ∀ s k, k ∈ r.2.sel (.c1 s) →
-      r.2.point.Ready (19 * r.1.ΔAC) (r.2.key k) (4 * r.1.ΔAC * s + r.1.ΔAC) →
-      4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon →
-      ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s)
-    {s : Nat} {x : Node} (hx : OriginBy r b s x) :
-    ∃ y i p v, HonestHeadAt r y i p v ∧ evtTime r i ≤ b ∧ v.slot = s ∧
+theorem SlottedConfirmation.sleepy_supporter (sleepy : SleepyRun r) {b : Time}
+    (service : ACServiceBefore r b) {y : V} {j p s : Nat} {x : Node}
+    (hy : r.2.point.HonestAt y (evtTime r j)) (ht : evtTime r j ≤ b)
+    (hx : SlottedConfirmation r y j p s x) :
+    ∃ w i k v, HonestHeadAt r w i k v ∧ EmittedAt r v i ∧ evtTime r i ≤ evtTime r j ∧ v.slot = s ∧
       RunExtends r x v.target := by
-  obtain ⟨y, j, p, _, ht, hy, hx⟩ := hx
   obtain ⟨e, he, ℓ, hℓ, hx⟩ := slottedConfirmation_iff.mp hx
   rcases hx with ⟨q, hq, hk, hs, hx⟩ | ⟨hs, U, hu, hx⟩
-  · obtain ⟨w, i, k, a, ha, hij, has, hext⟩ :=
-      sleepy_regular_supporter sleepy service he hℓ ((tallyDelta_eq e).symm ▸ hq) hk hx hy ht casts
-    exact ⟨w, i, k, a, ha, hij.trans ht, has.trans hs, hext⟩
-  · obtain ⟨w, i, k, a, ha, hij, has, hext⟩ :=
-      sleepy_optimistic_supporter sleepy hy he hℓ hu hs hx
-    exact ⟨w, i, k, a, ha, hij.trans ht, has, hext⟩
+  · obtain ⟨w, i, k, a, ha, hem, hij, has, hext⟩ :=
+      sleepy_regular_supporter sleepy service he hℓ ((tallyDelta_eq e).symm ▸ hq) hk hx hy ht
+    exact ⟨w, i, k, a, ha, hem, hij, has.trans hs, hext⟩
+  · exact sleepy_optimistic_supporter_emitted sleepy hy he hℓ hu hs hx
 
 section FrameTrace
 
@@ -2670,12 +2678,17 @@ private theorem sleepyPrefixAtHorizon (sleepy : SleepyRun r)
     PrefixKernel r r.2.horizon := by
   refine prefixKernel_of_steps sleepy.1 (fun _ _ _ => sleepy_same_slot sleepy service)
     ?supporter ?carry ?readOrigin
+  case supporter =>
+    rintro _ _ ⟨y, j, p, _, ht, hy, hx⟩
+    obtain ⟨w, i, k, a, ha, _, hi, hs, hext⟩ :=
+      SlottedConfirmation.sleepy_supporter sleepy service hy ht hx
+    exact ⟨w, i, k, a, ha, hi.trans ht, hs, hext⟩
   case readOrigin =>
     intro y T _ ready
     rcases confirmedRead_origin sleepy.1.1 frames ready with hg | h
     · exact Or.inl hg
     · exact Or.inr (Or.inl h)
-  all_goals sorry
+  case carry => sorry
 
 /-- Every later-slot honest HEAD extends the exact refined node selected by the earlier slot. -/
 theorem headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
