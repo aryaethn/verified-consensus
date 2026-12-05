@@ -21,6 +21,16 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCov
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFirst
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusParts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAnchor
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCoverLater
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The supplier of `CarriedOn`: honest supporters and reset sources
@@ -483,6 +493,26 @@ theorem lockCarryCore_of_majorityCover (hv : (epbsSystem ep V).Valid r)
   exact AC.tryHead_carry_of_anchor hTree hRoot hF hb hbs hFb S hS hCount
     (hAnchor.symm.imp id id) hWalk hAnch (hready q hq hqa A hE hO) self e he a hm
 
+/-- The participants of an honest cast's views are seats of the previous slot's committee. -/
+private theorem views_participants_seats (hv : (epbsSystem ep V).Valid r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} {q : Tally (Fintype.card V)}
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A) :
+    (AC.views (Family.params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time
+      false).participants ⊆ r.2.sel (.c1 (a.slot - 1)) := by
+  intro k hk
+  obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hk
+  obtain ⟨-, -, has, -, -, -, -, hAH, -⟩ := castState_iff.mp hA
+  obtain ⟨hs, hsrc⟩ := views_held_slot hc
+  have seat := fun x u (hu : (x, u) ∈ A.heads) =>
+    (Compat.seated_iff.mp (Compat.seated_atCut hv (r.2.key a.signer) (j + 1))).2 _ (hAH hu)
+  rw [← has] at hs
+  rcases hsrc with ⟨u, hu⟩ | hcnt | ⟨x, hx, y, hy, -, hxs, -, hxk, -⟩
+  · rw [← hs]; exact seat c u hu
+  · obtain ⟨⟨c', u⟩, hu, rfl⟩ := List.mem_map.mp hcnt
+    rw [← hs]; exact seat _ u hu
+  · obtain ⟨⟨x', ux⟩, hux, rfl⟩ := List.mem_map.mp hx
+    rw [← hs, ← hxs, ← hxk]; exact seat x' ux hux
+
 /-- **The majority cover for the confirmation pseudo-locks**, from the shared no-drain covers in
 CastVoterCover: at the first successor, a regular confirming read's score set
 relayed into the cast's views (`regular_score_cover_at`) or an optimistic read's quorum
@@ -562,20 +592,7 @@ theorem majorityCastCover_confLock (hv : (epbsSystem ep V).Valid r)
     refine ⟨S, hS, ?_⟩
     classical
     -- the views' participants are seats of slot `a.slot - 1`
-    have hseat : M.participants ⊆ r.2.sel (.c1 (a.slot - 1)) := by
-      intro k hk
-      obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hk
-      obtain ⟨-, -, has, -, -, -, -, hAH, -⟩ := castState_iff.mp hA
-      obtain ⟨hs, hsrc⟩ := views_held_slot hc
-      have seat := fun x u (hu : (x, u) ∈ A.heads) =>
-        (Compat.seated_iff.mp (Compat.seated_atCut hv (r.2.key a.signer) (j + 1))).2 _ (hAH hu)
-      rw [← has] at hs
-      rcases hsrc with ⟨u, hu⟩ | hcnt | ⟨x, hx, y, hy, -, hxs, -, hxk, -⟩
-      · rw [← hs]; exact seat c u hu
-      · obtain ⟨⟨c', u⟩, hu, rfl⟩ := List.mem_map.mp hcnt
-        rw [← hs]; exact seat _ u hu
-      · obtain ⟨⟨x', ux⟩, hux, rfl⟩ := List.mem_map.mp hx
-        rw [← hs, ← hxs, ← hxk]; exact seat x' ux hux
+    have hseat : M.participants ⊆ r.2.sel (.c1 (a.slot - 1)) := views_participants_seats hv hA
     have hcard : (r.2.sel (.c1 (a.slot - 1))).card = min (Fintype.card V) ep.headSeats := by
       have h := (show r.2.ExecutionValid from hv).selValid (.c1 (a.slot - 1))
       change (r.2.sel (.c1 (a.slot - 1))).card = min ep.headSeats (Fintype.card V) at h
@@ -628,20 +645,223 @@ theorem lockCarryCore_confLock (hv : (epbsSystem ep V).Valid r)
   lockCarryCore_of_majorityCover hv hnc hFG hDom hAnc
     (majorityCastCover_confLock hv hnc hnet hzH hH hF hσ hQg)
 
-/-- **The status step for the confirmation pseudo-locks.** Proof open: at an older split the
-relayed majority elects the output's status (`chooseStatus_of_carried_cover`); every FULL or EMPTY
-output's beacon is at least two slots before the cast, since slot-`m` ballots name their own
-slot's blocks PENDING. -/
+/-- A node comparable with a FULL or EMPTY node `x` is not strictly between `⟨x, PENDING⟩` and
+`x`. -/
+private theorem anchor_good_of_comparable {n : Nat} {Φ : Frame n} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {a x : Node}
+    (hx : ∃ B ∈ Φ.tree, B.root = x.root) (h : Extends Φ a x ∨ Extends Φ x a) :
+    ¬ Extends Φ ⟨x.root, .pending⟩ a ∨ a = ⟨x.root, .pending⟩ ∨ Extends Φ x a := by
+  rcases h with h | h
+  · by_cases hp : Extends Φ ⟨x.root, .pending⟩ a
+    · by_cases hr : a.root = x.root
+      · by_cases has : a.status = .pending
+        · refine Or.inr (Or.inl ?_)
+          rcases a with ⟨ra, sa⟩
+          simp only at hr has ⊢
+          rw [hr, has]
+        · obtain ⟨B, hB, hBr⟩ := hx
+          have ha : a = ⟨B.root, a.status⟩ := by
+            rcases a with ⟨ra, sa⟩
+            simp only at hr ⊢
+            rw [hr, hBr]
+          have hx' : x = ⟨B.root, x.status⟩ := by
+            rcases x with ⟨rx, sx⟩
+            simp only at hBr ⊢
+            rw [hBr]
+          have h' := h
+          rw [ha, hx'] at h'
+          have hs := status_eq_of_extends_same hRoot hB has h'
+          have : a = x := by rw [ha, hx', hs]
+          exact Or.inr (Or.inr (this ▸ .refl))
+      · have h1 := extends_pending_of_root h hr
+        exact absurd (congrArg Node.root (extends_antisymm hTree hRoot h1 hp)) hr
+    · exact Or.inl hp
+  · exact Or.inr (Or.inr h)
+
+/-- A node above a node with a frame block has a frame block. -/
+private theorem extends_root_mem {n : Nat} {Φ : Frame n} {x y : Node} (h : Extends Φ x y)
+    (hx : ∃ X ∈ Φ.tree, X.root = x.root) : ∃ Y ∈ Φ.tree, Y.root = y.root := by
+  induction h with
+  | refl => exact hx
+  | tail _ e _ =>
+    obtain ⟨B, hB, -, h | ⟨-, C, hC, hCr, -⟩⟩ := e
+    · exact ⟨B, hB, h.2.1.symm⟩
+    · exact ⟨C, hC, hCr⟩
+
+/-- The recorded walk domain of an emitted HEAD's tally exists, and its views are the cast's. -/
+private theorem cast_walk_recorded (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {c : HeadVote (Fintype.card V)}
+    (hqc : q.emittedHead = some c) :
+    ∃ A, CastState r v j q c A ∧ ∃ aq dq, q.walkDomain = some (aq, dq) ∧
+      q.heads = AC.views (Family.params (Reads.atCut r v j)) A q.frame q.time false := by
+  obtain ⟨A, hA⟩ := castState_of_tally hv hq hqc
+  obtain ⟨-, -, -, -, -, -, hWI, -⟩ := castState_iff.mp hA
+  obtain ⟨aq, dq, hqd⟩ : ∃ aq dq, q.walkDomain = some (aq, dq) := by
+    have hw := congrArg (fun l : List (Tally _) => l.head?.bind Tally.walkDomain) hWI
+    unfold AC.walk at hw
+    simp only [List.head?_cons, Option.bind_some] at hw
+    exact ⟨_, _, hw.symm⟩
+  exact ⟨A, hA, aq, dq, hqd, (walk_head_eq hWI hqd).1⟩
+
+/-- `StatusAnchorGood` for any family, from `ConfAnchor`. -/
+theorem statusAnchorGood_of_confAnchor (hv : (epbsSystem ep V).Valid r) {z : Time}
+    {Q : Lock → Nat → Prop} (hAnc : ConfAnchor r z Q) : StatusAnchorGood r Q z := by
+  refine statusAnchorGood_iff.mpr fun L n hL _ c j hc hjz hlt _ _ q hq hqe hBf a d had => ?_
+  obtain ⟨-, -, -, -, hTree, hRoot, -, -⟩ := castFrame_facts hv hq hqe
+  exact anchor_good_of_comparable hTree hRoot hBf
+    (confAnchor_iff.mp hAnc L n hL c j hc hjz hlt q hq hqe a d had)
+
+/-- `StatusDomainInput` for any family, from `ConfWalkDomain`. -/
+theorem statusDomainInput_of_confWalkDomain (hv : (epbsSystem ep V).Valid r) {z : Time}
+    {Q : Lock → Nat → Prop} (hDom : ConfWalkDomain r z Q) : StatusDomainInput r Q z := by
+  rw [statusDomainInput_iff]
+  intro L n hL _ c j hc hjz hlt _ _ q hq hqe hBf a d had
+  obtain ⟨-, -, -, -, -, -, -, hAnch⟩ := castFrame_facts hv hq hqe
+  exact confWalkDomain_iff.mp hDom L n hL c j hc hjz hlt q hq hqe a d had L.target
+    (hAnch L.target hBf) .refl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The first-successor status cover for the confirmation pseudo-locks.** A regular confirming
+read's score set, relayed into the cast's views above the output itself (`regular_score_cover_at`);
+an optimistic read's three-quarter quorum, each supporter above the output in the cast frame
+(`optSupporters_in_cast_views`, `runExtends_in_cast`), against the committee with fewer than half
+faulty. -/
+theorem statusFirstCover_confLock (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop} {σ : Nat}
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
+    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hgen : ∀ l n, ConfLock r b z P l n → l.target.status ≠ .pending →
+      l.target.root ≠ ep.genesisRoot) :
+    StatusFirstCover r (ConfLock r b z P) z := by
+  have hΔ := r.1.ΔAC_pos
+  refine statusFirstCover_iff.mpr ?_
+  intro L n hL hst c j hc hjz h1 hab q hq hqe hBf
+  left
+  have hgl := hQg L n hL
+  have hFl : CommitteeHonestHalf r L.slot := hF.mono (hσ L n hL)
+  obtain ⟨Pb, hPb, hPbr, -⟩ := ballotAbove_iff.mp hab
+  obtain ⟨B, hB, hBr⟩ := hBf
+  obtain ⟨A, hA, aq, dq, hqd, hM⟩ := cast_walk_recorded hv hq hqe
+  obtain ⟨Q', hQ', hQ'e, hqh⟩ := emittedAt_iff.mp hc
+  have hjl1 : j + 1 ≤ r.2.events.length := emittedAt_lt_length hv hc
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqe
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hqh' : r.2.point.HonestAt (r.2.key c.signer) q.time := by
+    rw [← hcut]
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hQ' hQ'e
+    have : r.2.cutTime (j + 1) = Q'.time := by simp only [Model.Run.cutTime, hev]; exact het
+    rw [this]; exact hqh
+  have hvh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hcut ▸ hqh'
+  have hxx : RunExtends r L.target L.target := ⟨Pb, hPb, .refl⟩
+  have hLc := hL
+  obtain ⟨v₀, e, p, rfl, hx, -, hez, hon, -⟩ := hL
+  obtain ⟨hi, q', hq', hqm, hc'⟩ := hx.read hv
+  rcases Compat.confirms_iff.mp hc' with ⟨hk, hgc⟩ | ⟨hk, -⟩
+  · have hRR' := regularRead_of_confirms hi hon hq' hk hqm hc'
+    have hFB : ∃ B ∈ q'.frame.tree, B.root = L.target.root := by
+      obtain ⟨B, hB, -, hBr, -⟩ := (Confirmation.deepest_spec hgc).1.1
+      exact ⟨B, hB, hBr⟩
+    obtain ⟨S, hPart, -, hSm⟩ := regular_score_cover_at hv hnc hnet hRR' hez hgl
+      (restarts_le_of_healthy hv hH hgl v₀ e) .refl hFB (hgen _ _ hLc hst) hxx hPb hPbr hc hjz h1 hq
+      hqe hqh' hA hB (hBr.trans hPbr.symm)
+    rw [← hM] at hPart hSm
+    refine ⟨S, q.heads.participants, fun k hk => ?_, fun _ h => h, fun k hk => ?_, ?_⟩
+    · obtain ⟨a, ha, rfl, -⟩ := hSm k hk
+      exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
+    · obtain ⟨a, ha, hak, has, hext, -⟩ := hSm k hk
+      exact Or.inr ⟨a, ha, hak, has, hext⟩
+    · have hE : (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card =
+          0 := by
+        refine Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun k hk hlt => ?_)
+        obtain ⟨a, -, -, -, -, hu⟩ := hSm k hk
+        exact absurd hlt (not_lt.mpr (signer_filter_card_le_one _ k a hu))
+      omega
+  · -- an optimistic read: its quorum against the committee
+    have ha1 : 1 ≤ c.slot := by omega
+    have hqs : q'.slot = c.slot - 1 := by omega
+    have hga : g ≤ 4 * r.1.ΔAC * (c.slot - 1 : Nat) := by
+      rw [show c.slot - 1 = L.slot by omega]; exact hgl
+    have hT := optSupporters_in_cast_views hv hnc hnet hc hjz hq hqe hqh' hA hPb hB
+      (hBr.trans hPbr.symm) ha1 hga hi hon hq' hk hqs hPbr hxx hc'
+    rw [← hM] at hT
+    obtain ⟨hX, -⟩ := optimistic_quorum hk hc'
+    have hseat := views_participants_seats hv hA
+    rw [← hM] at hseat
+    let S : Finset (Fin (Fintype.card V)) :=
+      (optimisticSupporters q' L.target).image Ballot.signer
+    let K := r.2.sel (.c1 (c.slot - 1))
+    have hS : ∀ i ∈ S, i ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+            Extends q.frame L.target v.target) := by
+      intro i hi'
+      obtain ⟨c₀, hc₀, rfl⟩ := Finset.mem_image.mp hi'
+      obtain ⟨hcp, h | h⟩ := hT c₀ hc₀
+      · obtain ⟨-, hext, -⟩ := mem_optimisticSupporters.mp hc₀
+        refine ⟨hcp, Or.inr ⟨c₀, h.1, rfl, h.2.1, ?_⟩⟩
+        exact runExtends_in_cast hv hnc hq hqe hjl1 hvh
+          (runExtends_of_tally hv hi hon hq' hext) ⟨B, hB, hBr⟩
+          (extends_root_mem h.2.2 ⟨B, hB, rfl⟩)
+      · exact ⟨hcp, Or.inl h⟩
+    refine ⟨S, K, fun i hi' => hseat (hS i hi').1, hseat, fun i hi' => (hS i hi').2, ?_⟩
+    classical
+    let F : Finset (Fin (Fintype.card V)) :=
+      K.filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)
+    have hEF : (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card) ⊆ F := by
+      intro k hk
+      obtain ⟨hkS, hlt'⟩ := Finset.mem_filter.mp hk
+      refine Finset.mem_filter.mpr ⟨hseat (hS k hkS).1, fun hh => ?_⟩
+      obtain ⟨c₁, hc₁, c₂, hc₂, hne⟩ := Finset.one_lt_card.mp hlt'
+      obtain ⟨hc₁, hk₁⟩ := Finset.mem_filter.mp hc₁
+      obtain ⟨hc₂, hk₂⟩ := Finset.mem_filter.mp hc₂
+      rw [hM] at hc₁ hc₂
+      exact hne (views_honest_unique hv hc hA hc₁ hc₂ (hk₂.trans hk₁.symm) (hk₁ ▸ hh)).symm
+    have hH' : 4 * r.1.ΔAC * (c.slot - 1 : Nat) ≤ r.2.horizon := by
+      have h := (emittedAt_time hv hc).1
+      have : ((c.slot - 1 : Nat) : Int) ≤ (c.slot : Int) := by omega
+      nlinarith [hjz.trans hzH]
+    have hFc : 2 * F.card < min (Fintype.card V) ep.headSeats :=
+      committeeHonestHalf_iff.mp hFl (c.slot - 1) (by omega) hH'
+    have hKc : K.card = min (Fintype.card V) ep.headSeats := by
+      have h := (show r.2.ExecutionValid from hv).selValid (.c1 (c.slot - 1))
+      change K.card = min ep.headSeats (Fintype.card V) at h
+      rw [h, min_comm]
+    have hE := Finset.card_le_card hEF
+    change 3 * min (Fintype.card V) ep.headSeats ≤ 4 * S.card at hX
+    omega
+
+/-- **The status step for the confirmation pseudo-locks** (`statusCarryStep_of_cast`): the walk
+input from `ConfAnchor` and `ConfWalkDomain`, the first-successor cover from the confirming read
+(`statusFirstCover_confLock`), and the family-generic inputs taken explicitly: the counted ballot,
+the final case, the later cover, the line sampling and the FULL retention (in a drained run
+`statusCoverLater_of_drained`, `statusLineSampled_of_drained_cast`,
+`statusFullRetained_of_drained`). -/
 theorem statusCarryStep_confLock (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop} {σ : Nat}
     (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
     (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hFG : FGAtCast r z (ConfLock r b z P))
-    (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P)) :
-    StatusCarryStep r (ConfLock r b z P) z := by
-  sorry
+    (hgen : ∀ l n, ConfLock r b z P l n → l.target.status ≠ .pending →
+      l.target.root ≠ ep.genesisRoot)
+    (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P))
+    (hC : RefinedCountedBefore r (ConfLock r b z P))
+    (hFin : StatusFinalCase r (ConfLock r b z P) z)
+    (hLater : StatusCoverLater r (ConfLock r b z P) z)
+    (hLS : StatusLineSampled r (ConfLock r b z P) z)
+    (hRet : StatusFullRetained r (ConfLock r b z P) z) :
+    StatusCarryStep r (ConfLock r b z P) z :=
+  statusCarryStep_of_cast hv hnc (castFrameStore_of_run hv) hC (honestTargetSlot_of_run hv hnc)
+    hFin
+    (statusCast_of_parts
+      (statusWalkInput_of_good (statusAnchorGood_of_confAnchor hv hAnc)
+        (statusDomainInput_of_confWalkDomain hv hDom))
+      (statusCoverInput_of_first_later
+        (statusFirstCover_confLock hv hnc hnet hzH hH hF hσ hQg hgen) hLater)
+      (statusReadyInput_of_lineSampled hLS hRet))
 
 end Consensus.EpbsGoldilocks
 
