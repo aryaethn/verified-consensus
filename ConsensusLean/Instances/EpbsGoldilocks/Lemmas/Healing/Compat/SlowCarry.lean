@@ -860,16 +860,14 @@ theorem firstSuccessor_olderLock_comparable {V : Type} [Fintype V] [DecidableEq 
     (hD : DrainedAt ep r g aR u z)
     {n m i j : Nat} {l old : Lock} {v : V} {q : Tally (Fintype.card V)} {x : Node}
     (hl : SourceLock r σ l n) (hf : l.fast = false)
-    (hWindow : g ≤ 4 * r.1.ΔAC * (l.slot + 1 - ep.k : Nat))
+    (hg : g ≤ 4 * r.1.ΔAC * old.slot)
     (hw : WrittenBy r old m v i q x)
     {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b j) (hbs : l.slot < b.slot)
     (hjz : r.2.cutTime (j + 1) ≤ z)
-    (hOld : old.slot ≤ l.slot) (hLive : b.slot ≤ old.expiry)
-    (hExpiry : old.expiry ≤ old.slot + ep.k) : NodesComparable r l.target old.target := by
-  obtain ⟨hlo, -⟩ := firstSuccessor_olderLock_in_window hOld (hbs.trans_le hLive) hExpiry
+    (hOld : old.slot ≤ l.slot) (hLive : b.slot ≤ old.slot + ep.k) :
+    NodesComparable r l.target old.target := by
+  have hlo : (l.slot : Int) - ep.k < old.slot := by omega
   have hΔ := r.1.ΔAC_pos
-  have hg := hWindow.trans (mul_le_mul_of_nonneg_left
-    (show ((l.slot + 1 - ep.k : Nat) : Int) ≤ old.slot by omega) (by positivity))
   obtain ⟨w, k, -, p, y, hr, hy⟩ := slowSource_window_reads hv hl hf hlo hOld
   have hGap : (old.slot : Int) + 1 ≤ b.slot := by omega
   have htime := mul_le_mul_of_nonneg_left hGap (show 0 ≤ 4 * r.1.ΔAC by positivity)
@@ -877,6 +875,29 @@ theorem firstSuccessor_olderLock_comparable {V : Type} [Fintype V] [DecidableEq 
     (by linarith : 4 * r.1.ΔAC * old.slot + 3 * r.1.ΔAC ≤ 4 * r.1.ΔAC * b.slot).trans
       ((emittedAt_time hv hb).1.trans hjz)
   exact olderLock_comparable_of_savedRead hv hnc hD.2.2.2.1.1 hw hr hy hg hz
+
+open Family in
+/-- Compare an inherited live older lock directly with the slow source, using
+the source writer's saved read of the older label. This does not recurse into
+the older lock's carry at the source's counted ballot. -/
+theorem slowSource_comparable_with_live_olderLock {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) {L old : Lock} {n j : Nat}
+    (hL : SourceLock r σ L n) (hf : L.fast = false)
+    {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b j) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hbs : L.slot < b.slot) (hOld : old.slot ≤ L.slot)
+    (hHeld : old ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.locks)
+    (hLive : b.slot ≤ old.slot + ep.k) (hg : g ≤ 4 * r.1.ΔAC * old.slot) :
+    NodesComparable r L.target old.target := by
+  have hj := emittedAt_lt_length hv hb
+  obtain ⟨Q, hQ, hQb, hHon⟩ := emittedAt_iff.mp hb
+  have ht := (head_cast_sends hv hQ hQb).2.1
+  have hHon' : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime j) := by
+    intro hFault
+    exact (ht ▸ hHon) (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) hFault)
+  obtain ⟨v, i, q, x, hw, -⟩ := lock_writer_atCut hv hj.le hHon' hHeld
+  exact firstSuccessor_olderLock_comparable hv hnc hD hL hf hg hw hb hbs hjz hOld hLive
 
 open Family in
 /-- A pre-cast lock has an honest writing read, whether it came from the cut
@@ -959,12 +980,13 @@ theorem firstSuccessor_olderCastLocks_comparable {V : Type} [Fintype V] [Decidab
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
     (hD : DrainedAt ep r g aR u z)
     {n j : Nat} {l old : Lock} (hl : SourceLock r σ l n) (hf : l.fast = false)
-    (hWindow : g ≤ 4 * r.1.ΔAC * (l.slot + 1 - ep.k : Nat))
     {b : HeadVote (Fintype.card V)} {q : Tally (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hqb : q.emittedHead = some b)
     (hHon : r.2.point.HonestAt (r.2.key b.signer) q.time)
     (hbs : l.slot < b.slot) (hjz : r.2.cutTime (j + 1) ≤ z)
     (hOld : old.slot ≤ l.slot) (hLive : b.slot ≤ old.expiry)
+    (hLabels : ∀ l₀ ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.locks,
+      b.slot ≤ l₀.expiry → l₀.slot ≤ l.slot → g ≤ 4 * r.1.ΔAC * l₀.slot)
     (hOrigin : let v := r.2.key b.signer
       (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = old.slot ∧ l₀.fast = old.fast ∧
         l₀.expiry = old.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) old.target l₀.target) ∨
@@ -981,8 +1003,9 @@ theorem firstSuccessor_olderCastLocks_comparable {V : Type} [Fintype V] [Decidab
   obtain ⟨l₀, hl₀, hs, -, hexp, -⟩ := hp
   have hExpiry := lockExpiry_atCut r (r.2.key b.signer) j l₀ hl₀
   change l₀.expiry ≤ l₀.slot + ep.k at hExpiry
-  exact firstSuccessor_olderLock_comparable hv hnc hD hl hf hWindow hw hb hbs hjz hOld hLive
-    (hexp ▸ hs ▸ hExpiry)
+  have hg := hs.symm ▸ hLabels l₀ hl₀ (hexp ▸ hLive) (hs ▸ hOld)
+  exact firstSuccessor_olderLock_comparable hv hnc hD hl hf hg hw hb hbs hjz hOld
+    (hLive.trans (hexp ▸ hs ▸ hExpiry))
 
 open Classical in
 /-- The first-transfer walk needs a strict majority of its participants, not half of the
@@ -1370,9 +1393,10 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     (hD : DrainedAt ep r g aR u z) {w : V} {i j s : Nat} {R Q : Tally (Fintype.card V)}
     {b : HeadVote (Fintype.card V)} {x : Node}
     {n : Nat} {l : Lock} (hl : SourceLock r σ l n) (hf : l.fast = false) (hls : l.slot = s)
-    (hWindow : g ≤ 4 * r.1.ΔAC * (l.slot + 1 - ep.k : Nat))
     (hR : RegularRead r w i R s x) (hiz : r.2.cutTime (i + 1) ≤ z)
     (hg : g ≤ 4 * r.1.ΔAC * s) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hLabels : ∀ l₀ ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.locks,
+      b.slot ≤ l₀.expiry → l₀.slot ≤ l.slot → g ≤ 4 * r.1.ΔAC * l₀.slot)
     (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
     (hHon : r.2.point.HonestAt (r.2.key b.signer) Q.time)
     (hEarly : let L := Reads.atCut r w i
@@ -1428,8 +1452,8 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     ⟨eraseBlock P, hPB, rfl⟩ (A := A) (by
       intro old ho hexp _
       by_cases hs : old.slot ≤ s
-      · have hComp := firstSuccessor_olderCastLocks_comparable hv hnc hD hl hf hWindow hQ hQb hHon
-          (by omega) hjz (hls ▸ hs) (hSlot ▸ hexp) (by
+      · have hComp := firstSuccessor_olderCastLocks_comparable hv hnc hD hl hf hQ hQb hHon
+          (by omega) hjz (hls ▸ hs) (hSlot ▸ hexp) hLabels (by
             rcases hOrigins old ho with h | ⟨q', hq', hqs', -, ⟨y, hy, -⟩, -, -⟩
             · exact Or.inl h
             · exact Or.inr ⟨q', hq', hqs', y, hy⟩)
