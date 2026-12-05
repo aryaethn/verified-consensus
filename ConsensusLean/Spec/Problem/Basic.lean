@@ -4,6 +4,7 @@ public import Mathlib.Data.List.Infix
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Order.Interval.Finset.Nat
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import ConsensusLean.Init
 
 @[expose] public section
@@ -242,6 +243,56 @@ structure CommLog (V M : Type) where
   inbox : V → Time → List Tx
   fgAtt : M → Prop
 
+/-- Frozen, undiscounted stake, including inactivity scores fixed at capture. -/
+abbrev Weight (V : Type) := V → Nat
+
+/-- Stake in a finite set of validators. -/
+def mass {V : Type} (w : Weight V) (A : Finset V) : Nat := ∑ v ∈ A, w v
+
+/-- Total captured stake. -/
+def total {V : Type} [Fintype V] (w : Weight V) : Nat := mass w Finset.univ
+
+/-- The stock one-key-one-vote weights. -/
+def unit {V : Type} : Weight V := fun _ => 1
+
+theorem mass_unit {V : Type} (A : Finset V) : mass unit A = A.card := by
+  simp [mass, unit]
+
+theorem total_unit {V : Type} [Fintype V] : total (unit : Weight V) = Fintype.card V := by
+  simp [total, mass_unit]
+
+/-- A fork-local capture identity, not merely a vector of stake. -/
+structure Snapshot (V : Type) where
+  index : Nat
+  captureRoot : Nat
+  weights : Weight V
+
+/-- Default provenance for an unweighted protocol. -/
+def unitSnapshot (V : Type) : Snapshot V := ⟨0, 0, unit⟩
+
+/-- Current authenticated read histories and pairs consumed at this cut only.
+Historical cache validations and failed honest quorum tests belong in `uses`;
+old uses are not cumulatively charged after validators exit.
+Pending owner decision: snapshot scope and charge times. -/
+structure Observations (V Id : Type) where
+  readSnapshots : Id → Set (Snapshot V) := fun _ => {unitSnapshot V}
+  uses : Set (Snapshot V × Snapshot V) := {(unitSnapshot V, unitSnapshot V)}
+
+/-- Reindex stake without losing the index or capture root. -/
+def Snapshot.reindex {V W : Type} (e : W → V) (p : Snapshot V) : Snapshot W :=
+  ⟨p.index, p.captureRoot, fun w => p.weights (e w)⟩
+
+/-- Reindex the entire observation, including pair identities. -/
+def Observations.reindex {V W Id : Type} (e : W → V) (o : Observations V Id) :
+    Observations W Id where
+  readSnapshots g := Snapshot.reindex e '' o.readSnapshots g
+  uses := (fun pq => (pq.1.reindex e, pq.2.reindex e)) '' o.uses
+
+/-- Observations from consecutive engine states. Reads use the current state;
+consumption metadata must distinguish no-op and restart cuts, with no uses at zero. -/
+structure StateWeights (V Id State : Type) where
+  observe : Nat → State → State → Observations V Id := fun _ _ _ => {}
+
 /-- A system: an output schema and a space of runs; for each run its trace
 of ledgers (one per output identifier), its communication log, its evidence
 (what each node has seen by each cut, and how evidence convicts validators),
@@ -259,6 +310,18 @@ structure System (V : Type) where
   view : Run → V → Nat → Set Obs
   convicts : Run → Set Obs → V → Prop
   Excuse : Run → Prop
+  /-- Read provenance and per-cut consumption; no monotonicity laws are imposed. -/
+  weights : Run → V → Nat → Observations V schema.Id := fun _ _ _ => {}
+
+/-- All observed vectors are unit, with one authentic seed shared by every
+read history. Other snapshots retain their own indices and capture roots.
+Pending owner decision: the seed/shared-prefix snapshot may carry α. -/
+def UnitWeights {V : Type} (S : System V) : Prop :=
+  ∃ seed : Snapshot V, seed.weights = unit ∧
+    ∀ r v i,
+      (∀ g, seed ∈ (S.weights r v i).readSnapshots g) ∧
+      (∀ g p, p ∈ (S.weights r v i).readSnapshots g → p.weights = unit) ∧
+      (∀ p q, (p, q) ∈ (S.weights r v i).uses → p.weights = unit ∧ q.weights = unit)
 
 namespace System
 

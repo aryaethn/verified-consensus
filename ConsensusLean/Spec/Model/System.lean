@@ -72,6 +72,9 @@ def sysOf (O : OutputSchema) (F : ProtocolFamily O) (V : Type) [Fintype V] [Deci
   view r v i := {o | ∃ o' ∈ r.2.ViewIdx v i, o = ⟨r.1, o'⟩}
   convicts r A x := r.2.Slashable {o' | ⟨r.1, o'⟩ ∈ A} x
   Excuse r := r.2.HashCollision
+  weights r v i :=
+    ((F (pubOf r.1)).weights.observe i (r.2.stateBefore (i - 1) v).st
+      (r.2.stateBefore i v).st).reindex r.2.key.symm
 
 /-- The external data of a compiled run: its PKI and its selection, fixed
 before execution; admissible = the protocol's selection spec. Progress
