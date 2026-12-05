@@ -2,7 +2,13 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WindowStatusCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusParts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastViewCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -105,6 +111,114 @@ theorem olderSlowCarry_of_window_seed {g : Time} {s₀ N M : Nat} {top : Prop}
   olderSlowCarry_of_window hh hnet hb hW hg hmargin hB hBs₀ hcasts hDom hAnc hSt hC hCN hBC
     (slowTargetInProposerFrame_iff.mpr
       (slowTargetInProposerFrame_of_window hh hnet hb hW hg hB hBs₀ hcasts hC hCN hBC))
+
+/-- **The status cover at one cast for the written locks** (the per-cast cover premise of
+`statusCarry_at_cast_of_parts`): for a FULL or EMPTY source `L` of `WrittenAny r σ z` and an
+honest cast `c` of a later slot at event `j`, above `L`'s beacon, given BallotAbove for the
+ballots before `j` (the prior hypothesis of `StatusCarryStepIH`) and `StatusPrior`. The first
+successor from `statusFirstCover_writtenAny`, later slots from `statusCoverLater_of_prior`. -/
+theorem statusCoverAt_writtenAny (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat)) {L : Lock} {n : Nat} (hL : WrittenAny r σ z L n)
+    (hst : L.target.status ≠ .pending) {c : HeadVote (Fintype.card V)} {j : Nat}
+    (hc : EmittedAt r c j) (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < c.slot)
+    (hab : BallotAbove r L.target.root c)
+    (hprev : ∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot →
+      BallotAbove r L.target.root b)
+    (hprior : StatusPrior r (WrittenAny r σ z) z j) :
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+      (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+        (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+          Extends q.frame L.target v.target) ∧
+        K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+          2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := by
+  by_cases h1 : c.slot = L.slot + 1
+  · exact statusFirstCover_iff.mp
+      (statusFirstCover_writtenAny hv hnc hnet hzH hH hCH hσ1 hgσ) L n hL hst c j hc hjz h1 hab
+  · have hΔ := r.1.ΔAC_pos
+    have hgL : g ≤ 4 * r.1.ΔAC * L.slot :=
+      hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ L.slot by
+        have := hL.2.1; omega)) (by linarith))
+    exact statusCoverLater_of_prior hv hnc hH hnet hzH hL hgL hst hc hjz (by omega) hprev hprior
+
+/-- **The status step for the written locks in a frame window** (`StatusCarryStepIH` over
+`WrittenAny r B.slot z`, `z = ts N + 2Δ`, with the seed `B`), assembled per cast
+(`statusCarry_at_cast_of_parts`): the counted ballot (`writtenAny_counted`), the finalized case
+(`statusFinalCase_writtenAny`), the anchor with the IH (`statusAnchorInput_writtenAny` from the
+seeded pre-floor locks `preFloorCasterLocksNode_of_frameWindow`), and the cover with the IH's
+prior ballots (`statusCoverAt_writtenAny`). The generic walk domain and readiness are taken as
+inputs. -/
+theorem statusCarryStepIH_writtenAny {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
+    (hcasts : HeadsTargetProposal r B)
+    (hD : StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC))
+    (hReady : StatusReadyInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC)) :
+    StatusCarryStepIH r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC) := by
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have : Nonempty V := ⟨r.2.key B.proposer⟩
+  obtain ⟨hσ1, hgσ, -, hCH⟩ := seedFloor_of_window hh hg hBs₀
+  have hC : RefinedCountedBefore r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)) :=
+    refinedCountedBefore_iff.mpr fun l n hl => by
+      obtain ⟨hR, a, j, hj, ha, has, hla, -⟩ :=
+        writtenAny_counted hv hnc hnet hb hh.2.2 hCH hσ1 hgσ hl
+      exact ⟨hR, a, j, hj, ha, has, hla⟩
+  have hA := statusAnchorInput_writtenAny hh hnet hb hCH hσ1 hgσ
+    (preFloorCasterLocksNode_of_frameWindow hh hnet hb le_rfl hW hg le_rfl hB hBs₀ hcasts)
+  have hFin := statusFinalCase_writtenAny hh hnet hb hW hg hB hBs₀ hcasts
+  rw [statusCarryStepIH_iff]
+  intro L n hL hst c j hc hjz hlt hab P hP hPr hroots hprev hnode hprior
+  exact statusCarry_at_cast_of_parts hv hnc (castFrameStore_of_run hv) hC
+    (honestTargetSlot_of_run hv hnc) hFin hD hReady hL hst hc hjz hlt hab hprior
+    (statusAnchorInputIH_iff.mp hA L n hL hst c j hc hjz hlt hab P hP hPr hroots hprev hnode
+      hprior)
+    (statusCoverAt_writtenAny hv hnc hnet hb hh.2.2 hCH hσ1 hgσ hL hst hc hjz hlt hab hprev
+      hprior)
+
+/-- **The older slow-lock carry in a frame window from the seed** (`olderSlowCarry_of_window_seed`)
+with the combined induction's inputs discharged: the walk domain
+(`confWalkDomainPending_writtenAny`), the anchor (`confAnchorPendingNode_writtenAny` from
+`preFloorCasterLocks_of_frameWindow`) and the status step (`statusCarryStepIH_writtenAny`). The
+generic walk domain and readiness of the status step remain named inputs. -/
+theorem olderSlowCarry_of_window_status {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
+    (hcasts : HeadsTargetProposal r B)
+    (hD : StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC))
+    (hReady : StatusReadyInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC))
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : HonestProposal r i C) (hCN : C.slot ≤ N)
+    (hBC : B.slot + ep.k ≤ C.slot) :
+    OlderSlowCarry r C := by
+  have : Nonempty V := ⟨r.2.key B.proposer⟩
+  obtain ⟨hσ1, hgσ, -, hCH⟩ := seedFloor_of_window hh hg hBs₀
+  exact olderSlowCarry_of_window_seed hh hnet hb hW hg hmargin hB hBs₀ hcasts
+    (confWalkDomainPending_writtenAny hh hnet hb hCH hW hg le_rfl
+      ⟨i', B, hB, hcasts, hBs₀, le_rfl⟩)
+    (confAnchorPendingNode_writtenAny hh hnet hb hCH hσ1 hgσ
+      (preFloorCasterLocks_of_frameWindow hh hnet hb le_rfl hW hg le_rfl hB hBs₀ hcasts))
+    (statusCarryStepIH_writtenAny hh hnet hb hW hg hB hBs₀ hcasts hD hReady) hC hCN hBC
 
 end Consensus.EpbsGoldilocks
 
