@@ -321,6 +321,42 @@ private theorem healthy_horizon_below_intersection {g : Time} (hh : HealthyRun r
   · rw [r.2.key.surjective.range_eq]
     exact Set.subset_univ _
 
+open Goldilocks FGProjection.RunCuts in
+/-- Serve the fixed anchor before the close and transfer its seed height to the
+indexed call. The floor tests are separate from service: the event-start floor
+controls delivery, and the consuming frame's floor controls candidacy. -/
+theorem rooted_high_at_close_of_service {g z : Time} {x k q}
+    (hh : HealthyRun r g) (hq : q < (eventLog r x k).length)
+    (hx : r.2.point.HonestAt x (evtTime r k))
+    (hB : B ∈ (fgBeforeCall r x k q).tree)
+    (hhigh : resetHeight r g < ((fgBeforeCall r x k q).σ B.root).h + 1)
+    (ha : AcceptAt r x k B ∨ OwnBlockAt r x k B)
+    (hp : p < (eventLog r y i).length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hn : NetService r g z) (hz : evtTime r i ≤ z)
+    (hd : max (evtTime r k) (max g 0) + r.1.ΔAC ≤ evtTime r i)
+    (hstart : Anc (HonestBlocks r) (Reads.atCut r y i).node.fg.F B)
+    (hframe : Anc (HonestBlocks r) (fgBeforeCall r y i p).F B) :
+    B ∈ (Reads.atCut r y i).node.fg.toFrame.tree ∧
+      B ∈ (fgBeforeCall r y i p).toFrame.tree ∧
+      resetHeight r g < ((fgBeforeCall r y i p).σ B.root).h + 1 := by
+  obtain ⟨j, hji, haccept, htime⟩ :=
+    hn.block x k B hx ha y i hy (isCall_of_log_index hp) hz
+      ((healthy_deadline_le hh).trans hd) hstart
+  have hj : j < i := lt_of_le_of_ne hji fun h =>
+    (not_lt_of_ge ((healthy_deadline_le hh).trans hd)) (h ▸ htime)
+  have hb₀ := held_atCut_mono y hj (accepted_mem_post haccept)
+  have hby := (fgBeforeCall_tree_bounds y i p).1 hb₀
+  have hs := reportStore_honestBlocks (p := p) hh.1.1 (isCall_of_log_index hp).1 hy
+  have hs₀ := (fgBeforeCall_tree_bounds y i p).1.trans hs
+  have hsx := reportStore_honestBlocks (p := q) hh.1.1 (isCall_of_log_index hq).1 hx
+  have hcoh := held_coherent r hh.1.1 hh.1.2 (S := HonestBlocks r)
+    fun _ ⟨v, l, _, _, _, _, _, hv⟩ => mem_heldBlocks.mpr ⟨v, l, hv⟩
+  have hry := reachable_fgBeforeCall (r := r) y i p
+  have hσ := ProtocolBlocks.σ_eq_of_mem (reachable_fgBeforeCall (r := r) x k q) hry
+    hcoh.1 hsx hs hB hby
+  exact ⟨⟨hb₀, ProtocolBlocks.anc_of_anc_universe (reachable_atCut y i) hcoh hs₀ hstart hb₀⟩,
+    ⟨hby, ProtocolBlocks.anc_of_anc_universe hry hcoh hs hframe hby⟩, hσ ▸ hhigh⟩
+
 open Goldilocks in
 /-- Use the window's first indexed cut for the service test and its consuming
 cut for the rooted, viable witness. The two cuts need not have the same floor. -/
