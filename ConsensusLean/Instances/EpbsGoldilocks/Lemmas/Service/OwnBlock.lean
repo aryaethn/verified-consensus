@@ -1,9 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkStable
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
@@ -40,6 +37,11 @@ theorem OwnFor.append {sp : Goldilocks.AC.ACParams} {d : Option Duty} {l₁ l₂
     (h₁ : OwnFor d l₁) (h₂ : OwnFor d l₂) : OwnFor d (l₁ ++ l₂) := fun e he =>
   (List.mem_append.mp he).elim (h₁ e) (h₂ e)
 
+theorem OwnFor.ite_snd {α : Type} {sp : Goldilocks.AC.ACParams} {d : Option Duty} {c : Prop}
+    [Decidable c] {a b : α × List (LogEntry sp)} (ha : OwnFor d a.2) (hb : OwnFor d b.2) :
+    OwnFor d (if c then a else b).2 := by
+  split <;> assumption
+
 theorem entries_origin (L : Local ep p) (o : Origin p.n) (r) :
     ∀ e ∈ entries L o r, e.origin = o := by
   intro e he
@@ -59,89 +61,130 @@ theorem ingestLog_origin (L : Local ep p) (o : Object p.n) (ds) (origin : Origin
     | (obtain ⟨c, -, rfl⟩ := List.mem_map.mp he; rfl)
     | (dsimp only at he; obtain ⟨c, -, rfl⟩ := List.mem_map.mp he; rfl)
 
-end CallLog
+theorem ingestLog_ownFor (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
+    (d : Option Duty) (h : ∀ d' o' b, origin = .own d' o' b → d' = d) :
+    OwnFor d (ingestLog L o ds origin).2 := fun e he d' o' b ho =>
+  h d' o' b ((ingestLog_origin L o ds origin e he).symm.trans ho)
 
-section Walk
-
-open Goldilocks
-
-variable (sp : Goldilocks.AC.ACParams)
-
-/-- A walk tip is its start beacon or a beacon whose PENDING node is in the domain
-(as `AC/ParentSplit.lean`). -/
-private theorem headWalk_tip_reached' {n : Nat} (Φ : Frame n) (a : Node) (s : Nat)
-    (heads votes : Declaration n Node) (ptc : Beacon n → PtcCount n) (dom : Node → Prop)
-    (signed : Envelope n → Prop) (fuel : Nat) (B : Beacon n) (initial : Status)
-    (hB : B ∈ Φ.tree) :
-    let H := headWalk Φ a s heads ptc votes dom signed id fuel B initial
-    ∃ C ∈ Φ.tree, C.root = H.root ∧ (C = B ∨ dom ⟨C.root, .pending⟩) := by
+theorem retryLog_ownFor (d : Option Duty) (k : Nat) (L : Local ep p) :
+    OwnFor d (retryLog k L).2 := by
   classical
-  induction fuel generalizing B initial with
-  | zero =>
-      rw [headWalk]
-      exact ⟨B, hB, rfl, Or.inl rfl⟩
+  induction k generalizing L with
+  | zero => exact OwnFor.nil d
   | succ k ih =>
-      rw [headWalk]
-      dsimp only
-      generalize (if initial = .pending then
-        chooseStatus Φ a s B heads (ptc B) dom signed id votes else initial) = st
-      split
-      · rename_i h
-        obtain ⟨C, hC, hr, hs⟩ := ih h.choose .pending h.choose_spec.1.1
-        refine ⟨C, hC, hr, Or.inr ?_⟩
-        rcases hs with rfl | hs
-        · exact h.choose_spec.1.2.1
-        · exact hs
-      · exact ⟨B, hB, rfl, Or.inl rfl⟩
+    unfold retryLog
+    split
+    · exact OwnFor.nil d
+    · exact (ingestLog_ownFor _ _ _ _ d (fun _ _ _ h => by cases h)).append (ih _)
 
-/-- The start beacon of an anchor is the finalized tip or in the viable tree (as
-`AC/ParentSplit.lean`). -/
-private theorem anchor_beacon_viable' (U : State sp.n) (Φ : Frame sp.n) (t : Time)
-    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree) :
-    AC.beacon sp Φ (AC.anchor sp U Φ t) = Φ.F ∨
-      AC.beacon sp Φ (AC.anchor sp U Φ t) ∈ Φ.viableTree Φ.tree := by
-  rcases AC.anchor_cases (sp := sp) (A := U) (Φ := Φ) (t := t) with he | ⟨l, hl, he⟩
-  · rw [he]
-    exact Or.inl (beacon_of_root sp hroot hF rfl)
-  · obtain ⟨_, _, _, _, _, _, _, ⟨B₀, hB₀, hr, -⟩, -⟩ := AC.mem_live hl
-    rw [← he, beacon_of_root sp hroot hB₀.1 hr]
-    exact Or.inr hB₀
+theorem foldLog_ownFor {α β : Type} {sp : Goldilocks.AC.ACParams} (d : Option Duty)
+    (f : β → α → β × List (LogEntry sp)) (hf : ∀ u x, OwnFor d (f u x).2) (start : β)
+    (xs : List α) : OwnFor d (foldLog f start xs).2 := by
+  unfold foldLog
+  suffices ∀ acc : β × List (LogEntry sp), OwnFor d acc.2 →
+      OwnFor d (xs.foldl (fun r x => let u := f r.1 x; (u.1, r.2 ++ u.2)) acc).2 from
+    this _ (OwnFor.nil d)
+  induction xs with
+  | nil => exact fun _ h => h
+  | cons x xs ih => exact fun acc h => ih _ (h.append (hf acc.1 x))
 
-private theorem head_viable_of (A : State sp.n) (Φ : Frame sp.n)
-    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree) (a : Node) (s : Nat)
-    (heads : Declaration sp.n Node) (ptc : Beacon sp.n → PtcCount sp.n)
-    (votes : Declaration sp.n Node) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
-    (fuel : Nat) (initial : Status) (hdom : ∀ x, dom x → AC.domain sp A Φ Φ.tree x)
-    (ha : AC.beacon sp Φ a = Φ.F ∨ AC.beacon sp Φ a ∈ Φ.viableTree Φ.tree) :
-    AC.beacon sp Φ (headWalk Φ a s heads ptc votes dom signed id fuel (AC.beacon sp Φ a)
-        initial) = Φ.F ∨
-      AC.beacon sp Φ (headWalk Φ a s heads ptc votes dom signed id fuel (AC.beacon sp Φ a)
-        initial) ∈ Φ.viableTree Φ.tree := by
-  obtain ⟨C, hC, hr, hcase⟩ := headWalk_tip_reached' Φ a s heads votes ptc dom signed fuel
-    (AC.beacon sp Φ a) initial (AC.beacon_mem_of_F hF a)
-  rw [beacon_of_root sp hroot hC hr]
-  rcases hcase with rfl | hd
-  · exact ha
-  · obtain ⟨B, hB, hBr, -⟩ := hdom _ hd
-    obtain rfl : B = C := hroot hB.1 hC hBr
-    exact Or.inr hB
+theorem processLog_ownFor (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
+    (d : Option Duty) (h : ∀ d' o' b, origin = .own d' o' b → d' = d) :
+    OwnFor d (processLog L o ds origin).2 :=
+  foldLog_ownFor d _ (fun u x => by
+    dsimp only
+    exact (ingestLog_ownFor _ _ _ _ d h).append (retryLog_ownFor d _ _)) _ _
 
-/-- **The proposer walk's head is the finalized tip or viable**, hence above the finalized
-tip. -/
-theorem proposer_walk_head_viable (A : State sp.n) (Φ : Frame sp.n) (t : Time)
-    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree) :
-    (AC.walk sp A Φ t true).2.2.head = Φ.F ∨
-      (AC.walk sp A Φ t true).2.2.head ∈ Φ.viableTree Φ.tree := by
+theorem recordOwnLog_ownFor (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty) :
+    OwnFor d (recordOwnLog L o ds d).2 := by
   classical
-  unfold AC.walk
+  unfold recordOwnLog
   dsimp only
-  refine head_viable_of sp A Φ hroot hF _ _ _ _ _ _ _ _ _ ?_
-    (anchor_beacon_viable' sp _ Φ t hroot hF)
-  intro x hx
-  simp only [true_or, ite_true] at hx
-  exact hx.1
+  have hown : ∀ d' o' b, (Origin.own d o true : Origin p.n) = .own d' o' b → d' = d :=
+    fun _ _ _ h => by cases h; rfl
+  have hent : ∀ (L' : Local ep p) r, OwnFor d (entries L' (.own d o false) r) := by
+    intro L' r e he d' o' b ho
+    obtain ⟨c, -, rfl⟩ := List.mem_map.mp he
+    cases ho; rfl
+  split
+  · refine OwnFor.ite_snd ?_ ?_
+    · dsimp only
+      refine OwnFor.append (OwnFor.append (OwnFor.append ?_ ?_) ?_) ?_
+      · exact ingestLog_ownFor _ _ _ _ d hown
+      · exact retryLog_ownFor d _ _
+      · exact hent _ _
+      · exact retryLog_ownFor d _ _
+    · refine OwnFor.append ?_ ?_
+      · exact ingestLog_ownFor _ _ _ _ d hown
+      · exact retryLog_ownFor d _ _
+  · refine OwnFor.append ?_ ?_
+    · exact ingestLog_ownFor _ _ _ _ d hown
+    · exact retryLog_ownFor d _ _
 
-end Walk
+theorem actLog_ownFor (L : Local ep p) (d : Duty) (d₀ : Option Duty) :
+    OwnFor d₀ (actLog L d).2 := by
+  classical
+  have hent : ∀ (L' : Local ep p) (o : Origin p.n) r, (∀ d' o' b, o ≠ .own d' o' b) →
+      OwnFor d₀ (entries L' o r) := by
+    intro L' o r ho e he d' o' b he'
+    obtain ⟨c, -, rfl⟩ := List.mem_map.mp he
+    exact absurd he' (ho d' o' b)
+  cases d with
+  | retry => exact retryLog_ownFor d₀ _ _
+  | receive t =>
+    exact foldLog_ownFor (sp := params L) d₀
+      (fun (u : Local ep p) (x : Object p.n × List (Item p.n × Nat)) =>
+        processLog u x.1 x.2 (.duty (.receive t)))
+      (fun u x => processLog_ownFor u x.1 x.2 _ d₀ (fun _ _ _ h => by cases h))
+      {L with time := t, inbox := []} L.inbox
+  | tick t => exact hent _ _ _ (fun _ _ _ h => by cases h)
+  | propose s =>
+    simp only [actLog]
+    split <;> exact hent _ _ _ (fun _ _ _ h => by cases h)
+  | offer s => exact OwnFor.nil d₀
+  | release => exact OwnFor.nil d₀
+  | attest =>
+    simp only [actLog]
+    split
+    · exact OwnFor.nil d₀
+    · split
+      · exact hent _ _ _ (fun _ _ _ h => by cases h)
+      · split
+        · refine (hent _ _ _ (fun _ _ _ h => by cases h)).append ?_
+          intro e he d' o' b ho
+          rw [List.mem_singleton] at he
+          subst he; cases ho
+        · refine (hent _ _ _ (fun _ _ _ h => by cases h)).append ?_
+          intro e he d' o' b ho
+          rw [List.mem_singleton] at he
+          subst he; cases ho
+
+section Engine
+
+variable {V : Type} [Fintype V] {E : Env V} (ρ : Model.Run (epbsFamily ep) E)
+
+theorem releaseAllLog_ownFor (y : V) (d : Option Duty) (nd : EngineNode ep E) (cs) :
+    OwnFor d (releaseAllLog ρ y d nd cs).2 := by
+  induction cs generalizing nd with
+  | nil => exact OwnFor.nil d
+  | cons c cs ih =>
+    unfold releaseAllLog
+    dsimp only
+    split
+    · exact (recordOwnLog_ownFor _ _ _ d).append (ih _)
+    · exact ih nd
+
+theorem dutyStepLog_ownFor (y : V) (nd : EngineNode ep E) (d : Duty) :
+    OwnFor (some d) (dutyStepLog ρ y nd d).2 := by
+  unfold dutyStepLog
+  dsimp only
+  split
+  · exact (actLog_ownFor _ _ _).append (releaseAllLog_ownFor ρ y _ _ _)
+  · exact OwnFor.nil _
+
+end Engine
+
+end CallLog
 
 section Store
 
