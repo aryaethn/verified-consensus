@@ -44,6 +44,102 @@ theorem justify_of_target_previousHeightNotJustified (δt : Nat) (σ : ChainStat
   · rw [justifies_iff] at hn
     exact absurd ⟨hq, Or.inl hnb⟩ hn
 
+/-- Justifying with a justified predecessor passes the post-finalization gate. -/
+theorem previousHeightJustified_justify_finalizes (δt : Nat) (σ : ChainState n)
+    (hb : σ.previousHeightJustified) (hj : (heightEvents Q δt σ).hj = σ.h) :
+    (heightEvents Q δt σ).hF = σ.hj := by
+  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := heightEvents_cases Q δt σ
+  simp only [justifies_iff] at hcase
+  rcases hcase with ⟨⟨-, hg⟩, he⟩ | ⟨-, -, he⟩ | ⟨-, -, he⟩
+  · rw [he]
+    rcases hg with hnb | hfe
+    · exact absurd hb hnb
+    · simpa [ChainState.advance] using hfe
+  · rw [he] at hj
+    simp [ChainState.advance] at hj
+    exact (by have := hb.2; omega)
+  · rw [he] at hj
+    simp only at hj
+    exact (by have := hb.2; omega)
+
+/-- Finality selects a pending pair or stays; justification changes only on advance. -/
+theorem step_fin (δt : Nat) (σ : ChainState n) :
+    let τ := heightEvents Q δt σ
+    ((τ.F = σ.F ∧ τ.hF = σ.hF) ∨ (τ.hF, τ.F) ∈ σ.pending) ∧
+      (τ.hj = σ.h ∨ (τ.hj = σ.hj ∧ τ.J = σ.J)) := by
+  obtain ⟨F, hF, σ₁, rfl, hfin, hcase⟩ := heightEvents_cases Q δt σ
+  have hfin' : (F = σ.F ∧ hF = σ.hF) ∨ (hF, F) ∈ σ.pending :=
+    hfin.imp_right And.left
+  rcases hcase with ⟨-, he⟩ | ⟨-, -, he⟩ | ⟨-, -, he⟩ <;> rw [he]
+  · exact ⟨hfin', Or.inl rfl⟩
+  · exact ⟨hfin', Or.inr ⟨rfl, rfl⟩⟩
+  · exact ⟨hfin', Or.inr ⟨rfl, rfl⟩⟩
+
+/-- A height keeps its entry and entry slot, or advances at the current block. -/
+theorem heightEvents_ThSlot (δt : Nat) (σ : ChainState n) :
+    let τ := heightEvents Q δt σ
+    (τ.h = σ.h ∧ τ.ThSlot = σ.ThSlot ∧ τ.Th = σ.Th) ∨
+      (τ.h = σ.h + 1 ∧ τ.ThSlot = σ.s ∧ τ.Th = σ.L) := by
+  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := heightEvents_cases Q δt σ
+  rcases hcase with ⟨-, he⟩ | ⟨-, -, he⟩ | ⟨-, -, he⟩ <;> rw [he]
+  · exact Or.inr ⟨rfl, rfl, rfl⟩
+  · exact Or.inr ⟨rfl, rfl, rfl⟩
+  · exact Or.inl ⟨rfl, rfl, rfl⟩
+
+/-- Crossing without justification is a mature timeout, for every quorum predicate. -/
+theorem timeout_slot (δt : Nat) (σ : ChainState n)
+    (hh : (heightEvents Q δt σ).h = σ.h + 1)
+    (hj : (heightEvents Q δt σ).hj ≠ σ.h) : σ.ThSlot + δt ≤ σ.s := by
+  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := heightEvents_cases Q δt σ
+  rcases hcase with ⟨-, he⟩ | ⟨-, hto, -⟩ | ⟨-, -, he⟩
+  · rw [he] at hj
+    exact (hj rfl).elim
+  · exact ((timesOut_iff Q δt _).1 hto).2
+  · rw [he] at hh
+    simp only at hh
+    omega
+
+/-- A finalized predecessor leaves no pending pair, so a target quorum justifies. -/
+private theorem justify_of_target_finalized (δt : Nat) (σ : ChainState n)
+    (hmem : ∀ p ∈ σ.pending, σ.hF < p.1 ∧ p.1 ≤ σ.hj)
+    (hfe : σ.hF = σ.hj) (hq : Q σ.target) :
+    (heightEvents Q δt σ).hj = σ.h ∧ (heightEvents Q δt σ).J = σ.Th ∧
+      (heightEvents Q δt σ).hF = σ.hj := by
+  have hnil : σ.pending = [] :=
+    List.eq_nil_iff_forall_not_mem.2 fun p hp => by have := hmem p hp; omega
+  obtain ⟨F, hF, σ₁, rfl, hfin, hcase⟩ := heightEvents_cases Q δt σ
+  have hF0 : hF = σ.hF := by
+    rcases hfin with ⟨-, e⟩ | ⟨hm, -⟩
+    · exact e
+    · exact absurd hm (by simp [hnil])
+  subst hF0
+  simp only [justifies_iff] at hcase
+  rcases hcase with ⟨-, he⟩ | ⟨hn, -, -⟩ | ⟨hn, -, -⟩
+  · rw [he]; exact ⟨rfl, rfl, by simp [ChainState.advance, hfe]⟩
+  · exact absurd ⟨hq, Or.inr hfe⟩ hn
+  · exact absurd ⟨hq, Or.inr hfe⟩ hn
+
+/-- Target and required predecessor-finality quorums justify in any quorum model. -/
+theorem justify_of_target (gp : FGParams) (σ : ChainState gp.n)
+    (Q : Finset (Fin gp.n) → Prop) [DecidablePred Q]
+    (hI : Invariant gp σ) (hq : Q σ.target)
+    (hf : σ.previousHeightJustified → (σ.hj, σ.J) ∈ σ.pending → Q (σ.fin σ.hj)) :
+    (heightEvents Q gp.δt σ).hj = σ.h ∧ (heightEvents Q gp.δt σ).J = σ.Th ∧
+      (σ.previousHeightJustified → (heightEvents Q gp.δt σ).hF = σ.hj) := by
+  by_cases hb : σ.previousHeightJustified
+  · have hp : (σ.hj, σ.J) ∈ σ.pending ∨ σ.hF = σ.hj := by
+      rcases Nat.lt_or_ge σ.hF σ.hj with hlt | hge
+      · exact Or.inl (List.mem_of_getLast? (hI.getLast hlt))
+      · exact Or.inr (le_antisymm hI.hF_le_hj hge)
+    rcases hp with hp | hfe
+    · obtain ⟨h1, h2, h3⟩ := justify_of_target_pending Q gp.δt σ hp
+        (fun p hp => (hI.mem_pending p hp).2) hq (hf hb hp)
+      exact ⟨h1, h2, fun _ => h3⟩
+    · obtain ⟨h1, h2, h3⟩ := justify_of_target_finalized Q gp.δt σ hI.mem_pending hfe hq
+      exact ⟨h1, h2, fun _ => h3⟩
+  · obtain ⟨h1, h2⟩ := justify_of_target_previousHeightNotJustified Q gp.δt σ hq hb
+    exact ⟨h1, h2, fun h => (hb h).elim⟩
+
 end QuorumStep
 
 namespace FGParams
@@ -67,14 +163,11 @@ justifying the current one has a slot at least `δt` after the slot of the curre
 private theorem timeout_step_slot {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
     (h : gp.stateTransition σ B = some σ') (hh : σ'.h = σ.h + 1) (hj : σ'.hj ≠ σ.h) :
     σ.ThSlot + gp.δt ≤ B.slot := by
-  obtain ⟨σ₀, hs, hh₀, -, hT, -, rfl⟩ := gp.stateTransition_counted h
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases σ₀
-  rcases hcase with ⟨-, he⟩ | ⟨-, ⟨-, ht⟩, -⟩ | ⟨-, -, he⟩
-  · rw [he] at hj
-    exact absurd (by simp [ChainState.advance, hh₀]) hj
-  · simpa [hs, hT] using ht
-  · rw [he] at hh
-    simp [hh₀] at hh
+  obtain ⟨σ₀, hs, hh₀, -, hT, -, he⟩ := gp.stateTransition_counted h
+  rw [gp.heightEvents_quorumStep] at he
+  have ht := QuorumStep.timeout_slot (fun S => gp.q ≤ S.card) gp.δt σ₀
+    (by rw [he, hh₀]; exact hh) (by rw [he, hh₀]; exact hj)
+  simpa only [hs, hT] using ht
 
 /-- **A justification at a height whose previous height is justified finalizes its predecessor.** A
 block that justifies the current height of a state whose previous height is justified has finalized
@@ -82,21 +175,15 @@ the predecessor height `h_j` in its own finality step. -/
 theorem previousHeightJustified_justify_finalizes {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
     (h : gp.stateTransition σ B = some σ') (hb : σ.previousHeightJustified) (hj : σ'.hj = σ.h) :
     σ'.hF = σ.hj := by
-  obtain ⟨σ₀, -, hh₀, -, -, hj₀, rfl⟩ := gp.stateTransition_counted h
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases σ₀
-  have hb' : (0 < σ₀.hj ∧ σ₀.hj + 1 = σ₀.h) := by
-    rw [hh₀, hj₀]; exact hb
-  rcases hcase with ⟨⟨-, hg⟩, he⟩ | ⟨-, -, he⟩ | ⟨-, -, he⟩
-  · rw [he]
-    rcases hg with hnb | hfe
-    · exact absurd hb' hnb
-    · simpa [ChainState.advance, hj₀] using hfe
-  · rw [he] at hj
-    simp [ChainState.advance] at hj
-    omega
-  · rw [he] at hj
-    simp at hj
-    omega
+  obtain ⟨σ₀, -, hh₀, -, -, hj₀, he⟩ := gp.stateTransition_counted h
+  rw [gp.heightEvents_quorumStep] at he
+  have hb' : σ₀.previousHeightJustified := by
+    simpa only [ChainState.previousHeightJustified, hh₀, hj₀] using hb
+  have hj' : (QuorumStep.heightEvents (fun S => gp.q ≤ S.card) gp.δt σ₀).hj = σ₀.h := by
+    rw [he, hh₀]; exact hj
+  rw [← he]
+  exact (QuorumStep.previousHeightJustified_justify_finalizes
+    (fun S => gp.q ≤ S.card) gp.δt σ₀ hb' hj').trans hj₀
 
 /-- **Predecessor pending or finalized (W2).** On a chain, at a height whose previous height
 is justified the predecessor pair `(h_j, J)` is pending, or `h_j` is finalized. -/
@@ -163,22 +250,10 @@ theorem justify_of_target_previousHeightJustified {c : List (FGBlock gp.n)} {σ 
   obtain ⟨-, he⟩ := gp.stateTransition_eq_some.1 h
   obtain ⟨f, p, t, hfl⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [hfl] at he hq hf
-  subst he
-  cases hbf : gp.bestFinal
-      { σ with s := B.slot, fin := f, prog := p, target := t, L := B.root } with
-  | none =>
-    exact absurd hf (Nat.not_le.2 (gp.bestFinal_eq_none hbf _ hp))
-  | some r =>
-    obtain ⟨hr, -, hmax⟩ := gp.bestFinal_eq_some hbf
-    have h1 := hmax _ hp hf
-    have h2 := (hmem r hr).2
-    have hr1 : r.1 = σ.hj := le_antisymm h2 h1
-    unfold heightEvents finalizePrune
-    rw [hbf]
-    dsimp only
-    split_ifs with hj1
-    · simp [ChainState.advance, hr1]
-    all_goals exact absurd ⟨hq, Or.inr hr1⟩ hj1
+  rw [gp.heightEvents_quorumStep] at he
+  rw [← he]
+  exact QuorumStep.justify_of_target_pending (fun S => gp.q ≤ S.card) gp.δt _ hp
+    (fun p hp => (hmem p hp).2) hq hf
 
 /-- **A finalized predecessor justifies with a target quorum (the finalized case of
 W2).** On a chain, if `h_F = h_j`, no pair is pending (pending heights are in `(h_F, h_j]`),
@@ -190,22 +265,12 @@ private theorem justify_of_target_finalized {c : List (FGBlock gp.n)} {σ σ' : 
     (hq : gp.q ≤ (B.atts.foldl ChainState.processAtt { σ with s := B.slot }).target.card) :
     σ'.hj = σ.h ∧ σ'.J = σ.Th ∧ σ'.hF = σ.hj := by
   obtain ⟨-, -, -, -, -, -, -, hmem, -, -⟩ := chain_invariants gp c σ hc
-  have hnil : σ.pending = [] :=
-    List.eq_nil_iff_forall_not_mem.2 fun p hp => by have := hmem p hp; omega
   obtain ⟨-, he⟩ := gp.stateTransition_eq_some.1 h
   obtain ⟨f, p, t, hf⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [hf] at he hq
-  obtain ⟨F, hF, σ₁, rfl, hfin, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, fin := f, prog := p, target := t, L := B.root }
-  have hF0 : hF = σ.hF := by
-    rcases hfin with ⟨-, e⟩ | ⟨hm, -⟩
-    · exact e
-    · exact absurd hm (by simp [hnil])
-  subst hF0
-  rcases hcase with ⟨-, he'⟩ | ⟨hn, -, -⟩ | ⟨hn, -, -⟩
-  · rw [he'] at he; subst he; exact ⟨rfl, rfl, by simp [ChainState.advance, hfe]⟩
-  · exact absurd ⟨hq, Or.inr hfe⟩ hn
-  · exact absurd ⟨hq, Or.inr hfe⟩ hn
+  rw [gp.heightEvents_quorumStep] at he
+  rw [← he]
+  exact QuorumStep.justify_of_target_finalized (fun S => gp.q ≤ S.card) gp.δt _ hmem hfe hq
 
 /-- **Justification at one chain step, by W2.** On a chain, a block whose counted state has a
 target quorum, and a finality quorum at `h_j` when the height has its previous height justified and
@@ -251,16 +316,9 @@ theorem step_fin {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
   obtain ⟨-, he⟩ := gp.stateTransition_eq_some.1 h
   obtain ⟨f, p, t, hf⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [hf] at he
-  obtain ⟨F, hF, σ₁, rfl, hfin, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, fin := f, prog := p, target := t, L := B.root }
-  have hfin' : (F = σ.F ∧ hF = σ.hF) ∨ (hF, F) ∈ σ.pending := by
-    rcases hfin with e | ⟨hm, -⟩
-    · exact Or.inl e
-    · exact Or.inr hm
-  rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he'] at he <;> subst he
-  · exact ⟨hfin', Or.inl rfl⟩
-  · exact ⟨hfin', Or.inr ⟨rfl, rfl⟩⟩
-  · exact ⟨hfin', Or.inr ⟨rfl, rfl⟩⟩
+  rw [gp.heightEvents_quorumStep] at he
+  rw [← he]
+  exact QuorumStep.step_fin (fun S => gp.q ≤ S.card) gp.δt _
 
 /-- **Finalized at `h_j` means finalized `J` (G0.2 (c)).** On a chain, if
 `h_F = h_j` then `F = J`. -/
@@ -319,12 +377,9 @@ theorem stateTransition_ThSlot {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
   obtain ⟨-, he⟩ := gp.stateTransition_eq_some.1 h
   obtain ⟨f, p, t, hf⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [hf] at he
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, fin := f, prog := p, target := t, L := B.root }
-  rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he'] at he <;> subst he
-  · exact Or.inr ⟨rfl, rfl, rfl⟩
-  · exact Or.inr ⟨rfl, rfl, rfl⟩
-  · exact Or.inl ⟨rfl, rfl, rfl⟩
+  rw [gp.heightEvents_quorumStep] at he
+  rw [← he]
+  exact QuorumStep.heightEvents_ThSlot (fun S => gp.q ≤ S.card) gp.δt _
 
 /-- **A crossing that is early or justifies, so it justifies (prefix form).** Let `c` reach `σ` and
 `c ++ d` reach `τ` with `σ.h < τ.h`. If every block `B` of `d` that is applied to a state `ρ` of
