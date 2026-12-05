@@ -185,6 +185,48 @@ theorem tick_keeps_regular {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   split <;> exact ⟨rfl, rfl⟩
 
 open Classical in
+/-- The regular tally is present among the new rows even when the tick also
+does a PTC walk, and even when regular selection returns no candidate. -/
+theorem tick_reads_regular_head {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {s : Nat} (self : Fin sp.n)
+    (hjoin : joined sp A t) (hslot : sp.slot t = s + 1)
+    (ht : t = sp.ts ↑(s + 1) + 2 * sp.Δ) :
+    let rows := (tick sp A Φ t self).1.tallies
+    ∃ q ∈ rows.take (rows.length - A.tallies.length), q.slot = s := by
+  have hnot : t ≠ sp.ts ↑(s + 1) + sp.Δ := by
+    rw [ht]
+    have hΔ := sp.toParams.hΔ
+    intro he
+    linarith
+  let U := regular sp A Φ t s
+  let q : Tally sp.n := ⟨.regular, Φ, t, s, {A.headView Φ s ⊤ with
+    support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support}, none, none, none⟩
+  have hU : U.tallies = q :: A.tallies := by
+    unfold U regular
+    dsimp only
+    split
+    · rfl
+    · simp only [record]
+      split_ifs <;> rfl
+  dsimp only
+  unfold tick
+  dsimp only
+  rw [ite_eq_right (not_not_intro hjoin), hslot, ite_eq_right hnot, ite_eq_left ht,
+    ite_eq_right (Nat.succ_ne_zero s), Nat.add_sub_cancel]
+  split
+  · change ∃ w ∈ ((walk sp U Φ t false true).1.tallies.take
+      ((walk sp U Φ t false true).1.tallies.length - A.tallies.length)), w.slot = s
+    change ∃ w ∈ (_ :: U.tallies).take ((_ :: U.tallies).length - A.tallies.length), w.slot = s
+    rw [hU]
+    refine ⟨q, ?_, rfl⟩
+    simp only [List.length_cons]
+    rw [show A.tallies.length + 1 + 1 - A.tallies.length = 2 by omega]
+    simp
+  · change ∃ w ∈ U.tallies.take (U.tallies.length - A.tallies.length), w.slot = s
+    rw [hU]
+    exact ⟨q, by simp, rfl⟩
+
+open Classical in
 /-- A live lock stays above the protected node across unlock if the batch does not
 have half a committee counted against that node. The same lock label and expiry
 survive even when the target is moved to a shallower ancestor. -/
@@ -416,7 +458,8 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
       let Φ := eraseFrame ℓ.frame
       AC.joined sp A g ∧ sp.slot g = s + 1 ∧
         e.acPost.locks = (AC.regular sp A Φ g s).locks ∧
-        e.acPost.saved = (AC.regular sp A Φ g s).saved := by
+        e.acPost.saved = (AC.regular sp A Φ g s).saved ∧
+        ∀ v : HeadVote (Fintype.card V), v.slot = s → Consumes e g (.head v) := by
   let a : Time := 4 * r.1.ΔAC * s
   let g : Time := a + 6 * r.1.ΔAC
   have hΔ := r.1.ΔAC_pos
@@ -459,7 +502,29 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
     rw [hslot, show ((s + 1 : Nat) : Int) - 1 = s by omega]
     exact restart_le_of_awake_tick hv hi (fun u hu hg' => awake u hu (hg'.trans ht))
   obtain ⟨hl, hs⟩ := AC.tick_keeps_regular L.key hjoin hslot hphase (Φ := eraseFrame f)
-  exact ⟨i, _, _, hic, htick, hi, hlog, rfl, rfl, hjoin, hslot, hl, hs⟩
+  refine ⟨i, _, _, hic, htick, hi, hlog, rfl, rfl, hjoin, hslot, hl, hs, ?_⟩
+  intro v hvslot
+  obtain ⟨q, hq, hqs⟩ := AC.tick_reads_regular_head L.key hjoin hslot hphase (Φ := eraseFrame f)
+  exact ⟨_, rfl, hjoin, Or.inl ⟨q, hq, hqs.trans hvslot.symm⟩⟩
+
+/-- Pre-stop service supplies retained ballots in the gate's actual input.
+The gate itself can occur after the stop; the delivery deadline cannot. -/
+theorem regular_head_retained (hv : (epbsSystem ep V).Valid r) (pre : ACServiceBefore r b₀)
+    {x y : V} {i j : Nat} {v : HeadVote (Fintype.card V)}
+    {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hs : SendOrAdmitAt r x i (.head v))
+    (hi : 0 ≤ evtTime r i) (hy : r.2.point.HonestAt y (evtTime r j))
+    (he : (eventLog r y j)[0]? = some e) (hcut : e.cut = .ac ℓ)
+    (hc : Consumes e (evtTime r j) (.head v))
+    (hb : deadline r y j (evtTime r i) r.1.ΔAC ≤ b₀)
+    (hj : deadline r y j (evtTime r i) r.1.ΔAC ≤ evtTime r j) :
+    ∃ d ≤ deadline r y j (evtTime r i) r.1.ΔAC, RetainedBefore e.acPre (.head v) d := by
+  obtain ⟨use, hu, k, _, _, hkj, _, _, _, hr⟩ :=
+    pre.message x i (.head v) hx hs hi y j 0 e ℓ hy he hcut hb hj
+  obtain rfl := Option.some.inj (hu.symm.trans he)
+  have hle : k ≤ j := hkj.elim Nat.le_of_lt (fun h => h.1.le)
+  exact ⟨_, Family.deadline_mono hv hle _ _, hr hc⟩
 
 open Classical in
 /-- The saved field of the first awake tick call is the saved field at the
@@ -495,6 +560,28 @@ theorem saved_between_logged_gates (hv : (epbsSystem ep V).Valid r) {y : V} {s i
   cases Option.some.inj hlog
   exact (saved_eq_after_gate hv y hs hij hj hi).trans (saved_of_first_tick_call hv hi hai hei s)
 
+open Classical in
+/-- The successful tally, not the vetoed confirmation record, is the row
+available to the next regular gate. -/
+theorem regular_result_at_later_gate (hv : (epbsSystem ep V).Valid r) {y : V} {s i j : Nat}
+    (hs : 0 < s) (hij : i < j) (hj : j ≤ r.2.events.length)
+    (hi : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
+    (hai : r.1.awake y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC))
+    {t : Time} (he : r.2.events[j]? = some (.tick y t)) (haj : r.1.awake y t)
+    {e : LogEntry (Family.params (Reads.atCut r y i))} (hei : (eventLog r y i)[0]? = some e)
+    {f : LogEntry (Family.params (Reads.atCut r y j))} (hej : (eventLog r y j)[0]? = some f)
+    {Φ : Frame (Fintype.card V)} {a : Node}
+    (hwrite : e.acPost.saved = (AC.regular (Family.params (Reads.atCut r y i))
+      (eraseState e.acPre) Φ (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) s).saved)
+    (hresult : let sp := Family.params (Reads.atCut r y i)
+      let A := eraseState e.acPre
+      Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with
+        support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support } = some a) :
+    f.acPre.saved s = some a := by
+  rw [saved_between_logged_gates hv hs hij hj hi hai he haj hei hej, hwrite]
+  rw (config := { transparency := .default }) [AC.regular_saved, Function.update_self]
+  exact hresult
+
 open Classical Goldilocks.AC in
 /-- Conditional arming at an actual joined gate: the read must either already
 be covered by finality, or have the candidate, result, veto and saved-row
@@ -523,7 +610,7 @@ theorem regular_gate_arms (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) (a 
       let Φ := eraseFrame ℓ.frame
       RunExtends r a ⟨Φ.F.root, .pending⟩ ∨
         ∃ x, Extends Φ a x ∧ (⟨x, s, false, s + ep.k⟩ : Lock) ∈ e.acPost.locks := by
-  obtain ⟨i, e, ℓ, _, ht, _, he, hc, hk, _, _, hLocks, _⟩ :=
+  obtain ⟨i, e, ℓ, _, ht, _, he, hc, hk, _, _, hLocks, _, _⟩ :=
     regular_gate_logged hv s le_rfl horizon honest awake
   refine ⟨i, e, ℓ, ht, he, hc, hk, ?_⟩
   rcases coverOrRows i e ℓ ht he hc hk with hF | ⟨hTree, hRoot, hcan, hn, hVeto, hresult, hrows⟩
