@@ -8,6 +8,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -109,11 +112,61 @@ theorem cast_full_line_ready_svc (hv : (epbsSystem ep V).Valid r) {b₀ : Time}
     full_line_observations hv hjl hkj hq hb hEnv hObs hB hpath
   exact ⟨P, ⟨u, hu⟩, hP, τ, hτle.trans_lt ((hkt.trans_eq hfreeze.symm).trans hdl), hτ⟩
 
+/-- **The cast frame's routine facts** for `nextSlot_walkDomain`: every frame block is above the
+frame root, frame ancestry raises slots, and a frame block below the copy of a block stored at an
+earlier cut `k ≤ j` has a stored copy at `k`. -/
+theorem castFrame_line (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) :
+    (∀ B ∈ q.frame.tree, q.frame.Anc q.frame.F B) ∧
+    (∀ X Y, q.frame.Anc X Y → X = Y ∨ X.slot < Y.slot) ∧
+    ∀ {k : Nat}, k ≤ j → ∀ {B₀ Bx : Beacon (Fintype.card V)},
+      B₀ ∈ (Reads.atCut r v k).node.fg.tree → Bx ∈ q.frame.tree → Bx.root = B₀.root →
+      ∀ B' ∈ q.frame.tree, q.frame.Anc B' Bx →
+        ∃ D ∈ (Reads.atCut r v k).node.fg.tree, D.root = B'.root := by
+  obtain ⟨st, hr, hbt, hf, hlo, -, -, -, -⟩ := Family.castStore_in_cut hq ha
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) st.tree :=
+    (Goldilocks.Store.accepted_tree _ _ _ st hr).2.1.1
+  have hbound : BoundTree q.frame.tree := by
+    rw [hf]
+    exact boundTree_erase (boundTree_iff.mpr fun C hC P hP hp =>
+      boundTree_iff.mp hbt C hC.1 P hP.1 hp)
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hf]
+    rintro _ ⟨X, ⟨-, hFX⟩, rfl⟩
+    exact anc_erase (Φ := st.toFrame) (Goldilocks.Anc.restrict .refl hFX)
+  · intro X Y h
+    induction h with
+    | refl => exact Or.inl rfl
+    | tail _ he ih =>
+      obtain ⟨st', hbind⟩ := boundTree_iff.mp hbound _ he.2.1 _ he.1 he.2.2
+      rcases ih with rfl | h
+      · exact Or.inr hbind.2.1
+      · exact Or.inr (h.trans hbind.2.1)
+  · intro k hkj B₀ Bx hB₀ hBx hBxr B' hB' hB'x
+    have hRk := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v k)).1
+    have hsub : (Reads.atCut r v k).node.fg.tree ⊆ st.tree :=
+      fun D hD => hlo (Family.fg_blocks_mono hv v hkj hD)
+    -- walk down the frame path from `Bx`, one stored parent at a time
+    suffices key : ∀ {Y}, q.frame.Anc B' Y → (∃ D ∈ (Reads.atCut r v k).node.fg.tree,
+        D.root = Y.root) → ∃ D ∈ (Reads.atCut r v k).node.fg.tree, D.root = B'.root from
+      key hB'x ⟨B₀, hB₀, hBxr.symm⟩
+    intro Y h
+    induction h with
+    | refl => exact id
+    | @tail Z Y _ he ih =>
+      rintro ⟨D, hD, hDr⟩
+      obtain ⟨-, hY, hpar⟩ := he
+      rw [hf] at hY
+      obtain ⟨E, hE, rfl⟩ := hY
+      obtain rfl : D = E := hinj (hsub hD) hE.1 hDr
+      obtain ⟨Q, hQ, hQr⟩ := Store.parent_held hRk hD hpar
+      exact ih ⟨Q, hQ, hQr⟩
+
 /-- **The recorded cast walk's domain covers the line to an early-stored previous-slot block**
 (the `hDom` premise of `walk_through_of_majority`). Let the block `B₀` be in the caster's store
-at a cut `k ≤ j` before the freeze, with its frame copy `Bx` of the previous slot; let every
-frame block below `Bx` have a stored copy at `k` and be above the frame root, frame ancestry
-raise slots, and a viable head `W` of the whole frame be above `Bx`. -/
+at a cut `k ≤ j` before the freeze, with its frame copy `Bx` of the previous slot, and a viable
+head `W` of the whole frame be above `Bx` (the one premise not discharged here). -/
 theorem nextSlot_walkDomain (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {A : State (Fintype.card V)}
@@ -130,10 +183,6 @@ theorem nextSlot_walkDomain (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
       ((Family.params (Reads.atCut r v j)).slot q.time))
     {Bx : Beacon (Fintype.card V)} (hBx : Bx ∈ q.frame.tree) (hBxr : Bx.root = B₀.root)
     (hBs : Bx.slot + 1 = a.slot) (hB₀s : B₀.slot < a.slot)
-    (hline : ∀ B' ∈ q.frame.tree, q.frame.Anc B' Bx →
-      ∃ D ∈ (Reads.atCut r v k).node.fg.tree, D.root = B'.root)
-    (hFline : ∀ B' ∈ q.frame.tree, q.frame.Anc B' Bx → q.frame.Anc q.frame.F B')
-    (hAncSlot : ∀ X Y, q.frame.Anc X Y → X = Y ∨ X.slot < Y.slot)
     {W : Beacon (Fintype.card V)} (hW : W ∈ q.frame.tree) (hWv : W ∈ q.frame.viableHeads)
     (hBW : q.frame.Anc Bx W) :
     let sp := Family.params (Reads.atCut r v j)
@@ -141,6 +190,10 @@ theorem nextSlot_walkDomain (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
       Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨B₀.root, .pending⟩ →
       dq ⟨C.root, .pending⟩ ∧ dq ⟨B.root, st⟩ ∧ B.slot + 2 ≤ sp.slot q.time := by
   intro sp
+  obtain ⟨hFrame, hAncSlot, hlineK⟩ := castFrame_line hv hq ha
+  have hline := hlineK hkj hB₀k hBx hBxr
+  have hFline : ∀ B' ∈ q.frame.tree, q.frame.Anc B' Bx → q.frame.Anc q.frame.F B' :=
+    fun B' hB' _ => hFrame B' hB'
   have hjl := (head_cast_sends hv hq ha).1.2.1
   obtain ⟨hst, -, -⟩ := cast_times hv hq ha (by omega)
   have hchecks := cast_full_checks_of_early_cut hv hq ha (by omega) hkj hB₀k hB₀s hKeep hEnv
