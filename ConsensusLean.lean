@@ -55,6 +55,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.OldLift
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.OldLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReadFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderOld
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindow
