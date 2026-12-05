@@ -12,6 +12,14 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepyLive
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepySafe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularBeacon
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Round
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
@@ -129,6 +137,128 @@ theorem optimisticBeacon
         (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)) :
     Batch.OptimisticBeacon (V := V) ep :=
   optimisticBeacon_of_inputs ep hs0 hheld hFLC hslow hline
+
+open Classical in
+private theorem healthyCommittee {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    [Nonempty V] {g : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hg : g ≤ 4 * r.1.ΔAC * σ) : CommitteeHonestHalf r σ := by
+  rw [committeeHonestHalf_iff]
+  intro s hs ht
+  have hΔ := r.1.ΔAC_pos
+  have hσs : 4 * r.1.ΔAC * (σ : Int) ≤ 4 * r.1.ΔAC * s :=
+    mul_le_mul_of_nonneg_left (by exact_mod_cast hs) (by linarith)
+  have h0 : (0 : Int) ≤ 4 * r.1.ΔAC * s := by positivity
+  have hK := hH.2.2.2 (4 * r.1.ΔAC * s) (max_le (hg.trans hσs) h0) ht
+  have hsel : (epbsProgress ep V).selected ((epbsSystem ep V).pt r).env ((epbsProgress ep V).ext r)
+      (4 * r.1.ΔAC * s) = (r.2.sel (.c1 s)).map r.2.key.toEmbedding := by
+    change (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) _ = _
+    simp only [Model.sysExternal]
+    have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole (4 * r.1.ΔAC * s) =
+        some (Role.c1 s) := by
+      change some (Role.c1 ((4 * r.1.ΔAC * s) / (4 * r.1.ΔAC)).toNat) = _
+      rw [Int.mul_ediv_cancel_left _ (by linarith : 4 * r.1.ΔAC ≠ 0), Int.toNat_natCast]
+    rw [hp]
+  have hβ : (epbsContract ep).params.βK = 1 / 2 := rfl
+  rw [hsel, hβ] at hK
+  have hcard : (r.2.sel (.c1 s)).card = min (Fintype.card V) ep.headSeats := by
+    have h := (show r.2.ExecutionValid from hv).selValid (.c1 s)
+    change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at h
+    rw [h, min_comm]
+  have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (by
+    rw [hcard]; exact lt_min Fintype.card_pos ep.headSeats_pos)
+  change (_ → ((r.2.point.faultyAt r.2.horizon ∩ _).card : ℚ) < _) at hK
+  have hK := hK hne.map
+  have hf : (r.2.point.faultyAt r.2.horizon ∩ (r.2.sel (.c1 s)).map r.2.key.toEmbedding).card =
+      ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card := by
+    rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, Finset.filter_map, Finset.card_map]
+    congr 1
+    apply Finset.filter_congr
+    intro k _
+    simp [EnvPoint.HonestAt]
+  rw [hf, Finset.card_map, hcard] at hK
+  have hK' : (2 : ℚ) * ((r.2.sel (.c1 s)).filter
+      fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card <
+      (min (Fintype.card V) ep.headSeats : Nat) := by linarith only [hK]
+  exact_mod_cast hK'
+
+private theorem gst_le_prev_of_drained {r : (epbsSystem ep V).Run} {g a z : Time} {s : Nat}
+    (hD : DrainedAt ep r g a s z) : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) := by
+  obtain ⟨y, i, row, hy, hs, hh, he⟩ := hD.2.2.2.1.2.1.1
+  have hca : resetCut r g < a := by
+    by_contra! hle
+    rw [he, max_eq_left hle] at hy
+    have h := signed_height_le_at_resetCut hy hs (he.symm ▸ hle)
+    omega
+  have hΔ := r.1.ΔAC_pos
+  have h4 : 0 < 4 * r.1.ΔAC := by linarith
+  have hgn := g_lt_slot_start g _ h4
+  rw [resetCut_eq] at hca
+  have hc : ((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) ≤ (a / (4 * r.1.ΔAC)).toNat := by
+    have h := Int.ediv_le_ediv h4 hca.le
+    rw [Int.mul_ediv_cancel_left _ h4.ne'] at h
+    simpa only [Int.toNat_natCast] using Int.toNat_le_toNat h
+  have hd : drainTime ep r a ≤ s := hD.2.2.2.2.1
+  unfold drainTime at hd
+  refine hgn.le.trans (mul_le_mul_of_nonneg_left ?_ h4.le)
+  exact_mod_cast (show (g / (4 * r.1.ΔAC)).toNat + 1 ≤ s - 1 by omega)
+
+/-- The Healthy six-delay beacon read from prompt cast frames and joint carry. -/
+theorem healthyBeacon
+    (castFrame : ∀ (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)),
+      (epbsSystem ep V).Valid r →
+      ¬ (epbsSystem ep V).Excuse r → HealthyBatch ep r b.slot 3 ⟨b.root, .pending⟩ →
+      ∀ (w : V) i, ∀ q ∈ Reads.talliesAt r w i, q.kind = .voter →
+        (∃ a : HeadVote (Fintype.card V), q.emittedHead = some a ∧ a.slot = b.slot ∧
+          Extends q.frame ⟨b.root, .pending⟩ a.target) →
+        r.2.point.HonestAt w q.time →
+        (∀ B ∈ q.frame.tree, 4 * r.1.ΔAC * B.slot ≤ q.time) ∧
+          Set.InjOn (fun C : Beacon (Fintype.card V) => C.root) q.frame.tree ∧ b ∈ q.frame.tree)
+    (carry : ∀ (r : (epbsSystem ep V).Run) g, (epbsSystem ep V).Valid r →
+      ¬ (epbsSystem ep V).Excuse r →
+      JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g) :
+    Batch.HealthyBeacon (V := V) ep := by
+  dsimp only [Batch.HealthyBeacon, Batch.ForProposal, Batch.BeaconAtSix]
+  intro r avail hv hnc hadm i b hP hready hB hDr hprop v hread
+  classical
+  obtain ⟨g, aR, hD⟩ := hDr
+  have : Nonempty V := ⟨v⟩
+  have hΔ := r.1.ΔAC_pos
+  have hg := gst_le_prev_of_drained hD
+  have hgb : g ≤ 4 * r.1.ΔAC * b.slot := hg.trans
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le b.slot 1) (by linarith))
+  have hs : 1 ≤ b.slot := proposed_slot_pos hP
+  have hz : 4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC ≤ r.2.horizon := hread.2.1
+  have hH : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ r.2.horizon := by linarith
+  have hFrame := castFrame r b hv hnc hB
+  let seats := (r.2.sel (.c1 b.slot)).map r.2.key.toEmbedding
+  have hfb : 3 * (seats ∩ r.2.point.faultyAt r.2.horizon).card < seats.card := hB.2.1
+  have hne : (seats \ r.2.point.faultyAt r.2.horizon).Nonempty := by
+    by_contra! h
+    rw [Finset.inter_eq_left.mpr (Finset.sdiff_eq_empty_iff_subset.mp h)] at hfb
+    omega
+  obtain ⟨w, hw⟩ := hne
+  obtain ⟨hk, hhon⟩ := Finset.mem_sdiff.mp hw
+  change w ∈ (r.2.sel (.c1 b.slot)).map r.2.key.toEmbedding at hk
+  obtain ⟨k, hks, rfl⟩ := Finset.mem_map.mp hk
+  obtain ⟨j, _, _, a, -, hu, -, -, -, -, hka, has, q, hq, -, he, hqu, -, -, -⟩ :=
+    hB.2.2 k hks (fun hf => hhon (r.2.point.faultyAt_mono hH hf))
+  have hhonq : r.2.point.HonestAt (r.2.key k) q.time := by
+    rw [hqu]
+    exact fun hf => hhon (r.2.point.faultyAt_mono (by linarith) hf)
+  have ha : EmittedAt r a j := emittedAt_iff.mpr ⟨q, hka ▸ hq, he, hka ▸ hhonq⟩
+  have hr := healthyBallot_root hv hB hH hFrame ha (hka ▸ hhon) (hka ▸ hks) has
+  have hb := honestBlocks_of_proposal_held hv ⟨hP, hprop⟩
+    (proposal_held_after hv hnc ⟨hP, hprop⟩ hs)
+  have haj : r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC :=
+    has ▸ (emittedAt_time hv ha).2
+  have hab : BallotAbove r b.root a := ballotAbove_iff.mpr ⟨b, hb, rfl, b, hb, hr.symm, .refl⟩
+  have hVoted : LineVotedBy r b (4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC) :=
+    lineVotedBy_iff.mpr ⟨a, j, ha, haj.trans (by linarith), has.ge, hab⟩
+  exact onChain_regular_beacon hv hnc hD le_rfl
+    (healthyCommittee hv hD.2.2.1 (g_le_floor g _ (by linarith)))
+    (carry r g hv hnc) hB hFrame hb hs hg ha haj has hr hVoted
+    (healthyCommittee hv hD.2.2.1 hgb) hread
 
 end Consensus.EpbsGoldilocks.Correct
 
