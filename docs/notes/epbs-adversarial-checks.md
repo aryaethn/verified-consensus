@@ -3051,3 +3051,15 @@ A3's fine points:
 - watch HeadOracle's actual-held denominators at intermediate reads.
 
 OH keeps the seed as a named input. Reopen only with a direct construction of the base.
+
+### §32: FloorNotPast (lane A) — HOLDS (proved by lane A in `FinalitySlot.lean`)
+
+My independent check agrees with lane A's argument.
+- **Finality needs two later blocks.** A finalized F ≻ C needs F justified and then its finality
+  pair counted, i.e. two descendant blocks. Each has a strictly larger slot (`stateTransition`
+  needs `σ.s < B.slot`, `FG/State.lean:242`). So the holder has a block of slot ≥ F.slot+2 ≥ C.slot+3.
+- **Such a block cannot be held yet.** `ingest` drops future-slot items before processing
+  (`futureSlot`, `Family.lean:165-178`). By `ts(C.slot+1)+2Δ` only slots ≤ C.slot+1 are held.
+- `updateFinality` moves F only to a held chain state's F (`FG/Store/Handlers.lean:34-52`).
+- An F strictly above C from earlier rounds is impossible: it would be a descendant of C, with a
+  larger slot.
