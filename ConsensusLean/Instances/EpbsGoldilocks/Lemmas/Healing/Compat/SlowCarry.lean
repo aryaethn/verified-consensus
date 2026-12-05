@@ -941,6 +941,39 @@ theorem olderCastLock_from_cut {V : Type} [Fintype V] [DecidableEq V]
     rw [htime, ← hSlot, hs] at hOptSlot
     omega
 
+open Family in
+/-- The first successor's older live locks are on the slow source's line.
+Only locks inherited from the preceding cut can have such an old label, so
+the expiry bound at that cut suffices. -/
+theorem firstSuccessor_olderCastLocks_comparable {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    {n j : Nat} {l old : Lock} (hl : SourceLock r σ l n) (hf : l.fast = false)
+    {b : HeadVote (Fintype.card V)} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hqb : q.emittedHead = some b)
+    (hHon : r.2.point.HonestAt (r.2.key b.signer) q.time)
+    (hbs : b.slot = l.slot + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hOld : old.slot < l.slot) (hLive : b.slot ≤ old.expiry)
+    (hOrigin : let v := r.2.key b.signer
+      (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = old.slot ∧ l₀.fast = old.fast ∧
+        l₀.expiry = old.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) old.target l₀.target) ∨
+      ∃ q' ∈ Reads.talliesAt r v j, q'.slot = old.slot ∧
+        ∃ x, Compat.Confirms (params (Reads.atCut r v j)) q' x) :
+    NodesComparable r l.target old.target := by
+  have hb : EmittedAt r b j := emittedAt_iff.mpr ⟨q, hq, hqb, hHon⟩
+  have hj := emittedAt_lt_length hv hb
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hqb
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    simpa only [Model.Run.cutTime, he] using ht
+  have hp := olderCastLock_from_cut hv hq hqb (l := old) (by omega) hOrigin
+  obtain ⟨i, p, x, hw⟩ := castLock_writtenBy hv hj (hcut ▸ hHon) (Or.inl hp)
+  obtain ⟨l₀, hl₀, hs, -, hexp, -⟩ := hp
+  have hExpiry := lockExpiry_atCut r (r.2.key b.signer) j l₀ hl₀
+  change l₀.expiry ≤ l₀.slot + ep.k at hExpiry
+  exact firstSuccessor_olderLock_comparable hv hnc hD hσ hl hf hw hb hbs hjz hOld hLive
+    (hexp ▸ hs ▸ hExpiry)
+
 open Classical in
 /-- The first-transfer walk needs a strict majority of its participants, not half of the
 committee, once the saved-window argument supplies compatibility of all live stored locks. -/
