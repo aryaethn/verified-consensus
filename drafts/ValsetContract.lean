@@ -6,12 +6,12 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Tactic.Positivity
 
-/-! NOT FOR REVIEW: round-three revision in progress, not a certified statement.
+/-! READY FOR DELTA REVIEW: isolated draft, not a certified statement.
 The abstract authentication and certificate predicates are instance proof obligations,
 not evidence that any current implementation satisfies them. -/
 
 -- Keep the isolated contract and its review controls together outside all libraries.
-set_option linter.style.longFile 2500
+set_option linter.style.longFile 2700
 
 @[expose] public section
 
@@ -134,6 +134,18 @@ structure Policy.Admissible (P : Policy V) : Prop where
   positive : ∀ L, 0 < Fintype.card V → 0 < total (P.snapshot L).2
   frozen : ∀ s x t, P.captured (P.request s x t) = P.captured s
 
+structure Policy.Integrity (M : Policy V) : Prop where
+  authorization : ∀ x, M.authorized x →
+    (M.debit x → M.ownerConsent x) ∧ (M.deposit x → M.depositBacked x ∨ M.ownerConsent x)
+  classification : ∀ x, (M.debit x ∧ ¬ M.deposit x ∧ ¬ M.inert x) ∨
+    (M.deposit x ∧ ¬ M.debit x ∧ ¬ M.inert x) ∨ (M.inert x ∧ ¬ M.debit x ∧ ¬ M.deposit x)
+  inertUnauthorized : ∀ x, M.inert x → ¬ M.authorized x
+  requestKind : ∀ x, M.authorized x →
+    (M.debit x → M.departure x) ∧ (M.deposit x → ¬ M.departure x)
+  nonceScope : ∀ x y, (M.owner x).isSome → M.owner x = M.owner y → M.nonce x = M.nonce y →
+    M.domain x = M.domain y
+  invalidNoop : ∀ s x t, ¬ M.authorized x → M.step s (.request x t) = s
+
 /-- An occurrence is fresh and authenticated. Later conflicting owner requests
 may supersede its effect, but cannot erase its processing. -/
 def Fresh (P : Policy V) (pre : CommittedLog) (x : Tx) : Prop :=
@@ -222,6 +234,7 @@ structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
   retire : ∀ pre hc fc suffix,
     let C := pre ++ [.handoff hc fc]
     3 ≤ markers suffix → C ∉ P.installed (C ++ suffix)
+  noGenesisAfterThree : ∀ L, 3 ≤ markers L → [] ∉ P.installed L
   rotationCaptured : ∀ s h f, P.captured (P.rotate s h f) = P.captured s
   activationCaptured : ∀ s h f, P.captured (P.activate s h f) = P.captured s
   rotationQueue : ∀ s h f, queue (P.rotate s h f) = queue s
@@ -289,6 +302,7 @@ structure Advertisement (V : Type) [Fintype V] [DecidableEq V] where
   supports : Set (Policy V)
   nonempty : supports.Nonempty
   admissible : ∀ P ∈ supports, P.Admissible
+  integrity : ∀ P ∈ supports, P.Integrity
   serves : ∀ P ∈ supports, P.Serves
 
 /-- Timing and policy service semantics are fixed by the problem, not selected
@@ -298,6 +312,9 @@ structure CapabilityContract (Prog : Type) where
   service : Service
   advertisement : (V : Type) → [Fintype V] → [DecidableEq V] →
     Option (Advertisement V) := fun _ => none
+  serviceBinding : ∀ (V : Type) [Fintype V] [DecidableEq V] (C : Advertisement V),
+    advertisement V = some C → ∀ M (h : M ∈ C.supports),
+      Nonempty (ServiceBinding M (C.serves M h) service)
 
 /-- S-FG builds a registry from this narrower interface. No full-block/FG-state
 callback is allowed to affect policy replay except through committed entries. -/
@@ -427,38 +444,28 @@ def ExecutionData.atRun (E : ExecutionData S) (r : S.Run) : ExecutionData (S.atR
   acceptedCheckpoint := E.acceptedCheckpoint
   signed := E.signed
 
+/-- Explicit environment convention standing in for request-signature
+unforgeability in the transaction-only model; not a protocol obligation. -/
+def ConsentedSubmitted (S : System V) (M : Policy V) (I : Interface S) (r : S.Run) : Prop :=
+  ∀ L pre x t post, I.commitLog r L = pre ++ .request x t :: post →
+    M.authorized x → M.ownerConsent x →
+    (∃ v, M.owner x = some v ∧ (S.pt r).HonestAt v (I.entryTime r L pre.length)) →
+    (S.pt r).SubmittedToSome x (I.entryTime r L pre.length)
+
+def RequestIntegrity (M : Policy V) (E : ExecutionData S) : Prop :=
+  (∀ x, M.authorized x → M.debit x → E.signed x (M.owner x) (M.domain x)) ∧
+  (∀ x, M.authorized x → M.ownerConsent x → E.signed x (M.owner x) (M.domain x)) ∧
+  (∀ x, E.signed x (M.owner x) (M.domain x) → M.ownerConsent x)
+
 /-- Predicates in this record are *instance obligations*. Their implementation
 is the trusted concrete extraction, not freely chosen L0 observations. Both
 failed and successful authenticated quorum tests are included; malformed checks
 that fail before authentication are not eligible quorum tests. -/
 structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
     extends ExecutionData S where
-  authorization : ∀ x, M.authorized x →
-    (M.debit x → M.ownerConsent x) ∧ (M.deposit x → M.depositBacked x ∨ M.ownerConsent x)
-  signatureSound : ∀ x, M.authorized x → M.debit x → signed x (M.owner x) (M.domain x)
-  consentSigned : ∀ x, M.authorized x → M.ownerConsent x →
-    signed x (M.owner x) (M.domain x)
-  signedConsent : ∀ x, signed x (M.owner x) (M.domain x) → M.ownerConsent x
-  classification : ∀ x, (M.debit x ∧ ¬ M.deposit x ∧ ¬ M.inert x) ∨
-    (M.deposit x ∧ ¬ M.debit x ∧ ¬ M.inert x) ∨ (M.inert x ∧ ¬ M.debit x ∧ ¬ M.deposit x)
-  inertUnauthorized : ∀ x, M.inert x → ¬ M.authorized x
-  requestKind : ∀ x, M.authorized x →
-    (M.debit x → M.departure x) ∧ (M.deposit x → ¬ M.departure x)
-  nonceScope : ∀ x y, (M.owner x).isSome → M.owner x = M.owner y → M.nonce x = M.nonce y →
-    M.domain x = M.domain y
-  /-- Failure leaves both policy state and replay protection unchanged. -/
-  invalidNoop : ∀ s x t, ¬ M.authorized x → M.step s (.request x t) = s
   extraction : ∀ r L, I.commitLog r L = L.flatMap (decoder r).entries ∧
     I.transactions r L = L.flatMap (fun root => (decoder r).decode ((decoder r).input root))
   requestProjection : ∀ r L, (I.commitLog r L).filterMap requestTx = I.transactions r L
-  /-- Consent requires a submitted transaction, not personal delivery by its owner.
-  Backed third-party deposits need not have the recipient's consent/submission. -/
-  consentSubmission : ∀ r L pre x t post, S.Valid r →
-    (∀ root ∈ L, actualBlock r root) →
-    I.commitLog r L = pre ++ .request x t :: post →
-    M.authorized x → M.ownerConsent x →
-    (∃ v, M.owner x = some v ∧ (S.pt r).HonestAt v (I.entryTime r L pre.length)) →
-    (S.pt r).SubmittedToSome x (I.entryTime r L pre.length)
   readBlocks : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
     (∀ root ∈ I.readChain r g v i, actualBlock r root) ∧
     (∀ pair ∈ (I.readChain r g v i).zip (I.readChain r g v i).tail,
@@ -617,6 +624,10 @@ def AccountablySafe (S : System V) (M : Policy V) (I : Interface S)
       a.ledger = b.ledger ∧
       a.chain = I.readChain r g u i ∧ b.chain = I.readChain r g v j ∧
       I.onReadPath r g u i a ∧ I.onReadPath r g v j b ∧
+      (∃ k, ¬ (I.readChain r g u i).take (k + 1) <+: I.readChain r g v j ∧
+        a.log ∈ M.installed (I.commitLog r ((I.readChain r g u i).take k))) ∧
+      (∃ k, ¬ (I.readChain r g v j).take (k + 1) <+: I.readChain r g u i ∧
+        b.log ∈ M.installed (I.commitLog r ((I.readChain r g v j).take k))) ∧
       α * (total a.snapshot.weights : ℚ) ≤
         (mass a.snapshot.weights
           (Finset.univ.filter fun x => S.convicts r (S.view r u i ∪ S.view r v j) x) : ℚ)
@@ -758,7 +769,8 @@ plus the public rank-indexed delay. Historical tables need never change. -/
 def Adoption (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
     {Prog : Type} (X : Progress S Prog) (K : Contract Prog) (D : Service) : Prop :=
   ∀ g, S.schema.output .final = some g → ∀ idx gst,
-    S.Holds (fun r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
+    S.Holds (fun r => ConsentedSubmitted S M I r ∧
+      S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
       S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
     (fun r => ∀ pre x t k, Due S M I g r pre x t k → ∀ v i,
       i ≤ (S.trace r).cuts → (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime i) →
@@ -774,7 +786,8 @@ the healthy regime with final progress. Nonconstancy of M alone is insufficient.
 def Changes (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
     {Prog : Type} (X : Progress S Prog) (K : Contract Prog) (r : S.Run) : Prop :=
   ∃ g idx gst v i j a b pre x t k,
-    S.schema.output .final = some g ∧ S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
+    S.schema.output .final = some g ∧ ConsentedSubmitted S M I r ∧
+    S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
     S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r ∧
     Due S M I g r pre x t k ∧ i < k ∧ k ≤ j ∧ j ≤ (S.trace r).cuts ∧
     (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime j) ∧
@@ -893,7 +906,7 @@ structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K
     (E : ExecutionData S) : Prop where
   final : (S.schema.output .final).isSome
   execution : ∃ B : ExecutionBinding S M I, B.toExecutionData = E
-  serviceBinding : Nonempty (ServiceBinding M Q D)
+  integrity : S.Holds (ConsentedSubmitted S M I) (fun _ => RequestIntegrity M E)
   reads : S.HoldsAlways (ReadBinding S I)
   paths : S.HoldsAlways (PathBinding S I)
   stamps : ∀ gst, S.Holds
@@ -1184,14 +1197,15 @@ def GoldilocksCorrectWithExcuses : Prop := Consensus.Goldilocks.GoldilocksCorrec
 
 theorem static_iff {Prog : Type} (S : System V) (X : Progress S Prog) (K : Contract Prog)
     (D : Service) (h : UnitWeights S) :
-    CorrectProtocol ⟨K, D, fun _ => none⟩ (.static S X) ↔ Consensus.CorrectProtocol S X K := by
+    CorrectProtocol ⟨K, D, fun _ => none, by intros; contradiction⟩ (.static S X) ↔
+      Consensus.CorrectProtocol S X K := by
   change (none = none ∧ UnitWeights S ∧ Consensus.CorrectProtocol S X K) ↔ _
   simp only [true_and, h, eq_self]
 
 theorem goldilocks_static (s : Goldilocks.AsChainShape.Setup)
     (a : Goldilocks.ContractAssumptions s) (D : Service) :
     CorrectProtocol ⟨Goldilocks.goldilocksContract a (Goldilocks.contract_coefficients s a), D,
-      fun _ => none⟩
+      fun _ => none, by intros; contradiction⟩
       (.static (Model.sysOf Goldilocks.AsChainShape.schema
         (Shape.compiled (Goldilocks.AsChainShape.goldilocks s)) V)
         (Shape.shapeProgress (Goldilocks.AsChainShape.goldilocks s) V)) ↔
@@ -1202,7 +1216,8 @@ theorem goldilocks_static (s : Goldilocks.AsChainShape.Setup)
   static_iff _ _ _ D (PackagingExperiment.goldilocks_unitWeights s)
 
 theorem epbs_static (ep : EpbsGoldilocks.EpbsParams) (D : Service) :
-    CorrectProtocol ⟨EpbsGoldilocks.epbsContract ep, D, fun _ => none⟩
+    CorrectProtocol ⟨EpbsGoldilocks.epbsContract ep, D, fun _ => none,
+      by intros; contradiction⟩
       (.static (EpbsGoldilocks.epbsSystem ep V) (EpbsGoldilocks.epbsProgress ep V)) ↔
     Consensus.CorrectProtocol (EpbsGoldilocks.epbsSystem ep V) (EpbsGoldilocks.epbsProgress ep V)
       (EpbsGoldilocks.epbsContract ep) :=
@@ -1398,6 +1413,8 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
   progressTolerant : Shape.ProgressTolerant O K.base
   guardIdle : ∀ M ∈ C.supports, Shape.GuardIdleAlways (F.shape M)
   fidelity : DynamicExtractionFaithful C F
+  integrity : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds
+    (ConsentedSubmitted _ M (F.interface M)) (fun _ => RequestIntegrity M (F.execution M))
   final : (O.output .final).isSome
   adequate : ∀ M ∈ C.supports, Adequate (Shape.Sys (F.shape M) V)
     (Shape.shapeProgress (F.shape M) V) (F.interface M)
@@ -1412,7 +1429,6 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
     (ReadBinding _ (F.interface M))
   paths : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).HoldsAlways
     (PathBinding _ (F.interface M))
-  service : ∀ M, ∀ h : M ∈ C.supports, Nonempty (ServiceBinding M (C.serves M h) K.service)
   handoff : ∀ M ∈ C.supports, HandoffLive _ (F.interface M)
     (Shape.shapeProgress (F.shape M) V) K.base K.service
   adoption : ∀ M, ∀ h : M ∈ C.supports, Adoption _ M (C.serves M h) (F.interface M)
@@ -1534,6 +1550,9 @@ def policy : Policy (Fin 2) where
   authorized x := x = 7
   owner _ := some 1
   nonce := id
+  debit _ := True
+  ownerConsent _ := True
+  inert _ := False
   installedPair L := ⟨L, L⟩
 
 theorem fold_pending (L : CommittedLog) (s : policy.State × List (Option (Fin 2) × Nat))
@@ -1841,6 +1860,13 @@ theorem paths : PathBinding system interface () := by
 theorem advertised : ∃ A : Advertisement (Fin 2), policy ∈ A.supports := by
   exact ⟨⟨{policy}, ⟨policy, rfl⟩,
     fun P h => by have : P = policy := h; subst P; exact admissible,
+    fun P h => by
+      have : P = policy := h
+      subst P
+      refine ⟨by simp [policy], by simp [policy], by simp [policy],
+        by simp [policy], by simp [policy], ?_⟩
+      intro s x t hx
+      simp [Policy.step, hx],
     fun P h => by have : P = policy := h; subst P; exact serves⟩, rfl⟩
 
 end Control
@@ -1945,11 +1971,7 @@ def policy : Policy (Fin 3) where
   depositBacked _ := True
   -- The last two captures strictly before the tip are the installed roles.
   installedPair L :=
-    let captures := (List.range L.length).filterMap fun n =>
-      match (L[n]? : Option Entry) with
-      | some (Entry.handoff _ _) => some (L.take (n + 1))
-      | _ => none
-    ⟨captures.reverse[2]?.getD [], captures.reverse[1]?.getD []⟩
+    ⟨(captures L).reverse[2]?.getD [], (captures L).reverse[1]?.getD []⟩
 
 theorem two_request_fifo :
     let L := [.request 2 4, .request 1 4]
@@ -2251,6 +2273,128 @@ def installation (C pre : CommittedLog) (h f : Nat) : Prop :=
   C <+: pre ∧ (∃ before hc fc, C = before ++ [.handoff hc fc]) ∧
     C ∈ policy.installed (pre ++ [.handoff h f])
 
+theorem install_next (pre mid : CommittedLog) (hc fc h f : Nat)
+    (zero : markers mid = 0) :
+    installation (pre ++ [.handoff hc fc]) (pre ++ [.handoff hc fc] ++ mid) h f := by
+  have hm : captures mid = [] := by
+    have := (captures_length mid).trans zero
+    simpa using this
+  have split : captures (pre ++ [.handoff hc fc] ++ mid) =
+      captures (pre ++ [.handoff hc fc]) := by
+    calc
+      _ = captures (pre ++ [.handoff hc fc]) ++
+          (captures mid).map ((pre ++ [.handoff hc fc]) ++ ·) := captures_split _ _
+      _ = _ := by simp [hm]
+  refine ⟨List.prefix_append _ _, ⟨pre, hc, fc, rfl⟩, ?_⟩
+  change pre ++ [.handoff hc fc] ∈
+    [((captures ((pre ++ [.handoff hc fc] ++ mid) ++ [.handoff h f])).reverse)[2]?.getD [],
+     ((captures ((pre ++ [.handoff hc fc] ++ mid) ++ [.handoff h f])).reverse)[1]?.getD []]
+  rw [captures_append, split, captures_append]
+  simp
+
+theorem selected_source (L C : CommittedLog) (mem : C ∈ policy.installed L)
+    (nonempty : C ≠ []) : C ∈ captures L := by
+  have index_mem : ∀ n : Nat, C = (captures L).reverse[n]?.getD [] → C ∈ captures L := by
+    intro n eq
+    cases he : (captures L).reverse[n]? with
+    | none => exact False.elim (nonempty (by simpa [he] using eq))
+    | some value =>
+      have hv : C = value := by simpa [he] using eq
+      rw [hv]
+      exact List.mem_reverse.mp (List.mem_of_getElem? he)
+  change C ∈ [(captures L).reverse[2]?.getD [], (captures L).reverse[1]?.getD []] at mem
+  rcases List.mem_cons.mp mem with he | mem
+  · exact index_mem 2 he
+  · exact index_mem 1 (List.mem_singleton.mp mem)
+
+theorem not_installed_before_next (pre mid : CommittedLog) (hc fc : Nat)
+    (zero : markers mid = 0) :
+    pre ++ [.handoff hc fc] ∉ policy.installed (pre ++ [.handoff hc fc] ++ mid) := by
+  let C := pre ++ [.handoff hc fc]
+  have hm : captures mid = [] := by simpa using (captures_length mid).trans zero
+  have he : captures (C ++ mid) = captures pre ++ [C] := by
+    rw [captures_split C mid, hm]
+    simpa [C] using captures_append pre (.handoff hc fc)
+  have impossible : ∀ n : Nat, C ≠ (captures pre).reverse[n]?.getD [] := by
+    intro n eq
+    cases hv : (captures pre).reverse[n]? with
+    | none => have hz : C = [] := by simpa [hv] using eq
+              have := congrArg List.length hz
+              simp [C] at this
+    | some value =>
+      have hc : C = value := by simpa [hv] using eq
+      have hp := (captures_source pre value
+        (List.mem_reverse.mp (List.mem_of_getElem? hv))).1.length_le
+      have hl := congrArg List.length hc
+      simp [C] at hl
+      omega
+  intro mem
+  change C ∈ [(captures (C ++ mid)).reverse[2]?.getD [],
+    (captures (C ++ mid)).reverse[1]?.getD []] at mem
+  simp only [he, List.reverse_append, List.reverse_singleton, List.singleton_append,
+    List.getElem?_cons_succ, List.mem_cons, List.not_mem_nil, or_false] at mem
+  exact mem.elim (impossible 1) (impossible 0)
+
+theorem retire_capture (pre suffix : CommittedLog) (hc fc : Nat)
+    (many : 3 ≤ markers suffix) :
+    pre ++ [.handoff hc fc] ∉ policy.installed (pre ++ [.handoff hc fc] ++ suffix) := by
+  let C := pre ++ [.handoff hc fc]
+  have length : 3 ≤ (captures suffix).reverse.length := by simpa [captures_length] using many
+  have lenmap : 3 ≤ ((captures suffix).reverse.map (C ++ ·)).length := by simpa using length
+  intro mem
+  change C ∈ [((captures (C ++ suffix)).reverse)[2]?.getD [],
+    ((captures (C ++ suffix)).reverse)[1]?.getD []] at mem
+  rw [captures_split C suffix, List.reverse_append, ← List.map_reverse] at mem
+  have mem' : C = ((captures suffix).reverse.map (C ++ ·))[2]?.getD [] ∨
+      C = ((captures suffix).reverse.map (C ++ ·))[1]?.getD [] := by
+    simpa only [List.mem_cons, List.not_mem_nil, or_false,
+      List.getElem?_append_left (by omega : 2 < ((captures suffix).reverse.map (C ++ ·)).length),
+      List.getElem?_append_left (by omega : 1 < ((captures suffix).reverse.map (C ++ ·)).length)]
+      using mem
+  have impossible : ∀ n, n < (captures suffix).reverse.length →
+      C ≠ ((captures suffix).reverse.map (C ++ ·))[n]?.getD [] := by
+    intro n hn eq
+    have hn' : n < ((captures suffix).reverse.map (C ++ ·)).length := by simpa using hn
+    rw [List.getElem?_eq_getElem hn', Option.getD_some, List.getElem_map] at eq
+    have hs := captures_source suffix ((captures suffix).reverse[n])
+      (List.mem_reverse.mp (List.getElem_mem hn))
+    obtain ⟨before, h, f, he⟩ := hs.2
+    have hl := congrArg List.length eq
+    simp only [List.length_append] at hl
+    rw [he] at hl
+    simp at hl
+  rcases mem' with he | he
+  · exact impossible 2 (by omega) he
+  · exact impossible 1 (by omega) he
+
+theorem first_marker (L : CommittedLog) (positive : 0 < markers L) :
+    ∃ mid h f suffix, L = mid ++ .handoff h f :: suffix ∧ markers mid = 0 := by
+  induction L with
+  | nil => simp [markers] at positive
+  | cons e L ih =>
+    cases e with
+    | handoff h f => exact ⟨[], h, f, L, rfl, rfl⟩
+    | request x t =>
+      have hp : 0 < markers L := by simpa [markers] using positive
+      obtain ⟨mid, h, f, suffix, he, hz⟩ := ih hp
+      exact ⟨.request x t :: mid, h, f, suffix, by simp [he], by simpa [markers] using hz⟩
+
+theorem selected_after_install (L C : CommittedLog) (mem : C ∈ policy.installed L)
+    (nonempty : C ≠ []) :
+    ∃ mid h f suffix, L = C ++ mid ++ [.handoff h f] ++ suffix ∧
+      installation C (C ++ mid) h f := by
+  obtain ⟨hp, before, hc, fc, he⟩ := captures_source L C (selected_source L C mem nonempty)
+  obtain ⟨tail, ht⟩ := hp
+  have positive : 0 < markers tail := by
+    by_contra hn
+    have hz : markers tail = 0 := by omega
+    apply not_installed_before_next before tail hc fc hz
+    simpa [← he, ht] using mem
+  obtain ⟨mid, h, f, suffix, hs, hz⟩ := first_marker tail positive
+  refine ⟨mid, h, f, suffix, ?_, ?_⟩
+  · simp [← ht, hs]
+  · simpa [he] using install_next before mid hc fc h f hz
+
 theorem reflects_pop (pre : CommittedLog) (x h f : Nat) (auth : policy.authorized x)
     (hx : x ∈ popped (policy.replay pre).1 h) :
     reflects x (policy.snapshot (pre ++ [.handoff h f])).2 := by
@@ -2350,7 +2494,93 @@ theorem captures_and_turnover :
     C ∈ policy.installed (C ++ [.handoff 5 0]) ∧
     C ∈ policy.installed (C ++ [.handoff 5 0, .handoff 6 0]) ∧
     C ∉ policy.installed (C ++ [.handoff 5 0, .handoff 6 0, .handoff 7 0]) := by
-  simp [Policy.installed, InstalledPair.logs, policy, List.range_succ]
+  simp [Policy.installed, InstalledPair.logs, policy, captures, List.range_succ]
+
+def service : Service := ⟨2, by decide, 3, by decide, 3, by decide, by decide, 2, by decide⟩
+
+def binding (D : Service) (hD : D.handoffInterval ≤ D.epochsPerChurnUnit * D.epochDuration) :
+    ServiceBinding policy serves D where
+  operationEffect := reflects
+  operationConflict := policy.conflicts
+  queue := State.queue
+  eligible s h _ x := itemEligible s h x
+  popped s h _ := FIFO.popped s h
+  installedCapture := installation
+  installationExact := by intros; rfl
+  installationSource := by intros; assumption
+  selectedAfterInstall := selected_after_install
+  installNext := by
+    intro pre hc fc mid h f C hz _ _
+    exact install_next pre mid hc fc h f hz
+  retire := by
+    intro pre hc fc suffix C many
+    exact retire_capture pre suffix hc fc many
+  noGenesisAfterThree := by
+    intro L many mem
+    have len : 3 ≤ (captures L).reverse.length := by simpa [captures_length] using many
+    have impossible : ∀ n : Nat, n < (captures L).reverse.length →
+        (captures L).reverse[n]?.getD [] ≠ [] := by
+      intro n hn eq
+      rw [List.getElem?_eq_getElem hn, Option.getD_some] at eq
+      obtain ⟨_, pre, h, f, he⟩ := captures_source L ((captures L).reverse[n])
+        (List.mem_reverse.mp (List.getElem_mem hn))
+      have hl := congrArg List.length (he.symm.trans eq)
+      simp at hl
+    change [] ∈ [(captures L).reverse[2]?.getD [], (captures L).reverse[1]?.getD []] at mem
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+    exact mem.elim (fun h => impossible 2 (by omega) h.symm)
+      (fun h => impossible 1 (by omega) h.symm)
+  rotationCaptured := by intros; rfl
+  activationCaptured := by intros; rfl
+  rotationQueue := by intros; rfl
+  activationQueue := by intros; rfl
+  gateWait _ _ _ := 0
+  gateWaitCovers := by
+    intro pre x t _ ordered
+    refine ⟨by simp [serves], ?_⟩
+    intro before y ty after he _ _
+    have ht := ordered_through pre x t ordered (.request y ty) (by simp [he])
+    exact ⟨ht, Nat.zero_le _⟩
+  gateAndDrainBound := by
+    intro pre x t _ _
+    simpa [serves] using backlog_allowance (serves.backlog pre x) D.epochDuration
+      D.handoffInterval D.epochsPerChurnUnit hD
+  assignment := by intros; rfl
+  queueInit := rfl
+  queueAfterRequest := by intros; simp [policy, State.queue]
+  reflection := by intros; rfl
+  conflict := by intros; rfl
+  rank := by intros; rfl
+  queuedFresh := by
+    intro pre
+    refine ⟨(queue_seen pre).1, ?_⟩
+    intro x hx
+    obtain ⟨p, hp, he⟩ := List.mem_map.mp hx
+    obtain ⟨ha, before, after, hl, hf⟩ := queue_occurrence pre p.1 p.2 hp
+    rw [he] at ha hf hl
+    exact ⟨ha, before, p.2, after, hl, hf⟩
+  actualCapacity := by intros; exact pop_capacity _ _
+  assignedGate := by
+    intro pre x t mid h f fresh assigned
+    exact ⟨assigned_gate pre mid x t h fresh assigned, Nat.zero_le _⟩
+  workConserving := by intros; exact work_conserving _ _
+  gateReady := by
+    intro pre x t mid h f fresh due _ mem
+    exact gate_ready pre mid x t h fresh due mem
+  queueAfterPop := by intros; exact pop_queue _ _
+  newlyReflectedOnlyPopped := by intros; contradiction
+  batchUnopposed _ _ _ _ := True
+  batchUnopposedExact := by intros; simp [serves, policy]
+  popEffect := by intros; contradiction
+  departureWeight := by intros; contradiction
+  popOrder := by intros; exact pop_order _ _
+
+theorem two_request_inhabited (D : Service)
+    (hD : D.handoffInterval ≤ D.epochsPerChurnUnit * D.epochDuration) :
+    Nonempty (ServiceBinding policy serves D) ∧
+      Fresh policy [] 1 ∧ Fresh policy [.request 1 0] 2 :=
+  ⟨⟨binding D hD⟩, by simp [Fresh, Policy.replay, policy],
+    by simp [Fresh, Policy.replay, Policy.step, Policy.replayKey, policy]⟩
 
 end FIFO
 
