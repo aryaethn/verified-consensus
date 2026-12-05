@@ -953,36 +953,6 @@ structure FinalCloseRows (g a z : Time) : Prop where
           Goldilocks.Anc (HonestBlocks r) A R ∧ ((fgBeforeCall r x l q).σ R.root).h = h) ∨
         h < (post.σ B.root).h
 
-open Goldilocks in
-/-- The protocol-side evidence needed before replay: finality already covers the
-source, or the exact proposal walk extends a carrier above the source. -/
-structure FinalParentLine (g a z : Time) : Prop where
-  supply : ∀ u i j (C D : Beacon (Fintype.card V)), HealthyRun r g → DrainedAt ep r g a u z →
-    HonestProposal r i C → HonestProposal r j D → u ≤ C.slot → C.slot + 2 ≤ D.slot →
-    slotStart r C.slot + 6 * r.1.ΔAC ≤ z → slotStart r D.slot ≤ z →
-    ∀ p e, (eventLog r (r.2.key D.proposer) j)[p]? = some e → e.cut = .fg (.block D true) →
-    Anc (HonestBlocks r) C (fgBeforeCall r (r.2.key D.proposer) j p).F ∨
-    (let L := proposalRead ep r j (r.2.key D.proposer) (slotStart r D.slot)
-     let Φ := Node.frame L.node
-     let w := AC.walk (Family.params L) (eraseState L.node.ac) (eraseFrame Φ)
-       (slotStart r D.slot) true
-     ∃ B ∈ Φ.tree, Φ.tree ⊆ HonestBlocks r ∧ Anc (HonestBlocks r) C B ∧
-       w.2.2.head ∈ (eraseFrame Φ).tree ∧ Extends (eraseFrame Φ) ⟨B.root, .pending⟩
-         ⟨w.2.2.head.root, w.2.1.status⟩)
-
-/-- Match the signed walk parent to the raw parent at the exact accepting call. -/
-theorem finalParentTransfer_of_line {g a z : Time} (line : FinalParentLine r g a z) :
-    ShortHorizonParentTransfer r g a z := by
-  rw [shortHorizonParentTransfer_iff]
-  intro u i j C D run dr hC hD hu hgap hclose hz p e he hcut
-  let x := r.2.key D.proposer
-  have hr := reachable_fgBeforeCall (r := r) x j p
-  have step := fgBeforeCall_of_accepted_block he hcut
-  have sub (q : Nat) := (fgBeforeCall_tree_bounds (r := r) x j q).2
-  rcases line.supply u i j C D run dr hC hD hu hgap hclose hz p e he hcut with hF | hw
-  · exact held_parent_of_finalized_at_accept run.1 hD step hr (sub p) (sub (p+1)) hF
-  · exact held_parent_of_proposer_line run.1 hD step hr (sub p) hw
-
 open Goldilocks FGProjection.RunCuts in
 /-- Use the actual indexed close unless a report has crossed the fixed anchor's height. -/
 theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReportCover r g a z)

@@ -9,6 +9,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepySafe
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
@@ -41,6 +42,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
     (origin : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningOrigin r g a z)
     (line : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningLine r g a z)
+    (gapTwo : ∀ (r : (epbsSystem ep V).Run) g a z, FinalGapTwoInputs r g a z)
     (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
     EpbsGoldilocksCorrect (V := V) ep := by
   intro hfg htimeout
@@ -53,7 +55,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
   exact correct_of_rows nonFraming finalMonotone finalAccountable
     (healthyLive_of_anchor_steps htimeout healing healthy localRead own seed
-      (fun r g a z => finalParentTransfer_of_line r (parentLine r g a z))
+      (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
       finalProposalRows (fun r g a z =>
         finalCloseRows_of_report_cover r (cover r g a z) (cross r g a z)
           (unan r g a z) (line r g a z)))
