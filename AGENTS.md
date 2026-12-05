@@ -26,6 +26,10 @@ status) and `docs/decisions.md` (the design rationale). Checks and CI tiers: `do
   cone of the changed modules and runs the fast checks restricted to what changed; read its `SKIP` lines to see
   what it did not check. A change to `scripts/` or the build configuration runs the whole fast mode with the
   self-tests. `scripts/check.sh` refuses to start without `RUN_DIR` (a scratch directory) or `CI`.
+  When the machine is busy (on ethlabs-box: every heavy slot taken in `jobs-all`), push the work branch and run
+  `gh workflow run ci.yml --ref <branch>` instead: the fast tier on a free GitHub-hosted runner, from main's build
+  cache, in about 10–15 minutes. Without a base it runs the whole fast mode with the self-tests. Its green result
+  is your pre-commit check, not the landing gate (`push-main.sh` still checks the change itself).
 - **Land on main** with `scripts/push-main.sh`, never a bare `git push` to `main`: after rebasing on
   `origin/main` and committing everything, it runs `scripts/check.sh --changed origin/main` (the change's cone;
   the whole fast mode with self-tests for a `scripts/` change), `scripts/review-boundary.sh` and
