@@ -26,6 +26,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 
 /-! # Viability of a shared block passes from a later store to an earlier one
@@ -423,6 +425,95 @@ theorem parentViable_of_cast_lockLines [Nonempty V] {g : Time} (hH : HealthyRun 
       fun k' hk' => evtTime_mono hv (Nat.lt_succ_iff.mp hk') hjl, hyj, hX⟩
   exact parentViable_of_cast hH hq hh hs hy hBq H
     (attTargets_comparable_of_lockLines hH.1 hA hBH hU hlines)
+
+/-- **Named input: the parent of a post-drain honest proposal is high.** For an honest proposal
+`B` of a slot after `u`, served through its first delay, its honest parent `R` has height above
+the reset height in every honest store holding it. -/
+def ProposalParentHigh (r : (epbsSystem ep V).Run) (g : Time) (u : Nat) (z : Time) : Prop :=
+  ∀ i B, HonestProposal r i B → u + 1 ≤ B.slot → slotStart r B.slot + r.1.ΔAC ≤ z →
+    ∀ R ∈ HonestBlocks r, B.parent = some R.root →
+    ∀ v k, R ∈ (Reads.atCut r v k).node.fg.tree →
+      resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ R.root).h
+
+theorem proposalParentHigh_iff {g : Time} {u : Nat} {z : Time} :
+    ProposalParentHigh r g u z ↔ ∀ i B, HonestProposal r i B → u + 1 ≤ B.slot →
+      slotStart r B.slot + r.1.ΔAC ≤ z → ∀ R ∈ HonestBlocks r, B.parent = some R.root →
+      ∀ v k, R ∈ (Reads.atCut r v k).node.fg.tree →
+        resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ R.root).h := Iff.rfl
+
+/-- **Item 5b at a post-drain deadline cast**: `parentViable_of_cast_lockLines` with
+`H = resetHeight g` and the parent's height from `ProposalParentHigh`. -/
+theorem parentViable_of_cast_parentHigh [Nonempty V] {g : Time} (hH : HealthyRun r g)
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q (resetHeight r g)) {u : Nat} {z : Time}
+    (hPH : ProposalParentHigh r g u z) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : HonestProposal r i B) (hBH : B ∈ HonestBlocks r) (hu : u + 1 ≤ B.slot)
+    (hz : slotStart r B.slot + r.1.ΔAC ≤ z)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h) (hs : h.slot = B.slot)
+    (hy : r.2.point.HonestAt y q.time) (hBq : B ∈ q.frame.tree)
+    (hlines : ∀ k < j, ∀ l, Q l (k + 1) → RootsComparable r l.target.root B.root) :
+    ∀ R ∈ q.frame.tree, B.parent = some R.root → R ∈ q.frame.viableHeads := by
+  intro R hRq hpar
+  have hv := hH.1.1
+  obtain ⟨ev, hevj, hevt⟩ := cast_event r hv hq hh
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hevj).1
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    simpa only [Model.Run.cutTime, hevj] using hevt
+  obtain ⟨R0, hR0, rfl⟩ := (tally_frame_retained r.2 hv y j hjl q hq).2 hRq
+  rw [erase_of_tree hR0] at hRq hpar ⊢
+  exact parentViable_of_cast_lockLines hH hA hBH hq hh hs hy hBq hlines R0 hRq hpar
+    (hPH i B hB hu hz R0 (store_subset_honestBlocks hv hjl (hcut ▸ hy) hR0) hpar y (j + 1) hR0)
+
+/-- **A block above a high honest block is high in every honest store holding it.** If `A` is an
+honest block at a root held above height `H` at some honest cut (`HighAt`) and `A` is below `R`
+among the honest blocks, `R` has height at least `H + 1` in an honest store holding it (chain
+states agree across honest stores, and heights grow along ancestry). -/
+theorem height_of_highAnchor (hclean : CleanRun r) {H : Nat} {y : V} {m : Nat}
+    (hm : m ≤ r.2.events.length) (hy : r.2.point.HonestAt y (r.2.cutTime m))
+    {A R : Beacon (Fintype.card V)} (hA : A ∈ HonestBlocks r) (hH : HighAt r H A.root)
+    (hAR : Goldilocks.Anc (HonestBlocks r) A R) (hR : R ∈ (Reads.atCut r y m).node.fg.tree) :
+    H + 1 ≤ ((Reads.atCut r y m).node.fg.σ R.root).h := by
+  have hv := hclean.1
+  have hcoh : Coherent (HonestBlocks r) := FGProjection.RunCuts.held_coherent r hv hclean.2
+    fun _ ⟨y', i', _, _, _, _, _, h'⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y', i', h'⟩
+  obtain ⟨x, i, hi, hx, X, hX, hXr, hXh⟩ := highAt_iff.mp hH
+  have hXsub := store_subset_honestBlocks hv hi hx
+  have hUsub := store_subset_honestBlocks hv hm hy
+  obtain rfl : X = A := hcoh.1 (hXsub hX) hA hXr
+  have hrU := reachable_atCut (r := r) y m
+  have hrX := reachable_atCut (r := r) x i
+  have hARU := ProtocolBlocks.anc_of_anc_universe hrU hcoh hUsub hAR hR
+  have hAU : X ∈ (Reads.atCut r y m).node.fg.tree := by
+    rcases Relation.ReflTransGen.cases_head hARU with h | ⟨Z, hXZ, -⟩
+    · exact h ▸ hR
+    · exact hXZ.1
+  have hσ := ProtocolBlocks.σ_eq_of_mem hrX hrU hcoh.1 hXsub hUsub hX hAU
+  have hle := Goldilocks.Healing.h_le_of_store_anc hrU hARU
+  rw [hσ] at hXh
+  omega
+
+/-- **Item 5b from the source locks' lines and a high anchor below the parent**:
+`parentViable_of_cast_lockLines` with the parent's height from `height_of_highAnchor`. -/
+theorem parentViable_of_cast_highAnchor [Nonempty V] {g : Time} (hH : HealthyRun r g)
+    {Q : Lock → Nat → Prop} {H : Nat} (hA : AttSourcedByLock r Q H)
+    {B : Beacon (Fintype.card V)} (hBH : B ∈ HonestBlocks r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h) (hs : h.slot = B.slot)
+    (hy : r.2.point.HonestAt y q.time) (hBq : B ∈ q.frame.tree)
+    (hlines : ∀ k < j, ∀ l, Q l (k + 1) → RootsComparable r l.target.root B.root) :
+    ∀ R ∈ q.frame.tree, B.parent = some R.root →
+      (∃ A ∈ HonestBlocks r, HighAt r H A.root ∧ Goldilocks.Anc (HonestBlocks r) A R) →
+        R ∈ q.frame.viableHeads := by
+  intro R hRq hpar ⟨A, hAH, hAh, hAR⟩
+  have hv := hH.1.1
+  obtain ⟨ev, hevj, hevt⟩ := cast_event r hv hq hh
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hevj).1
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    simpa only [Model.Run.cutTime, hevj] using hevt
+  obtain ⟨R0, hR0, rfl⟩ := (tally_frame_retained r.2 hv y j hjl q hq).2 hRq
+  rw [erase_of_tree hR0] at hRq hpar hAR ⊢
+  exact parentViable_of_cast_lockLines hH hA hBH hq hh hs hy hBq hlines R0 hRq hpar
+    (height_of_highAnchor hH.1 hjl (hcut ▸ hy) hAH hAh hAR hR0)
 
 end Consensus.EpbsGoldilocks
 
