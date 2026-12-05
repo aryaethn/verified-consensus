@@ -2148,7 +2148,7 @@ private theorem extends_proposer_tip_of_proposal {n k : Nat} {Φ Ψ : Frame n}
   exact proposer_prefix_of_cast_prefix hRoot hTree hB hBs (hz ▸ hxz) .refl
 
 /-- A resolved status cannot receive singleton HEAD support at its own slot. -/
-private theorem proposer_fresh_support_off_split {sp : Goldilocks.AC.ACParams} {P : State sp.n}
+theorem proposer_fresh_support_off_split {sp : Goldilocks.AC.ACParams} {P : State sp.n}
     {p : Tally sp.n} (hP : WalkInput sp p true P) {k : Nat} (ht : sp.slot p.time = k + 1)
     (hFin : p.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree)
     {B : Beacon sp.n} (hB : B ∈ p.frame.tree) (hs : B.slot = k) {s : Status}
@@ -2765,8 +2765,44 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
   exact hReplay hV hL hS hC hE (fun B C hB hC hBind hStart hEnd hD _ =>
     hF B C hB hC hBind hStart hEnd hD)
 
-/-- Recover the cast witness using a readiness supplier on inputs retaining the cut's
-payload receipts. Keeping the HEAD pool inclusion also lets the caller use HEAD relay. -/
+/-- Recover the cast witness with the HEAD, PTC and payload facts needed for relay.
+All inclusions concern the same state that supplied the logged walk input. -/
+theorem cast_full_line_ready_with_relay {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {i j : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
+    (hMem : Q ∈ q.frame.tree)
+    (hReady : let L := (Reads.atCut r y j).node.ac
+      ∀ A : State (Fintype.card V), (∀ x ∈ L.envelopes, x ∈ A.envelopes) →
+        (∀ x ∈ L.observations, x ∈ A.observations) →
+        ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
+          ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+            (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ A, WalkInput sp q false A ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      sp.slot q.time = Q.slot ∧ AC.uniqueProposal sp A q.frame Q.slot Q ∧
+      A.ptc ⊆ (Reads.atCut r y (j + 1)).node.ac.ptc ∧
+      (Reads.atCut r y j).node.ac.heads ⊆ A.heads ∧
+      (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc ∧
+      A.envelopes ⊆ (Reads.atCut r y (j + 1)).node.ac.envelopes ∧
+      A.observations ⊆ (Reads.atCut r y (j + 1)).node.ac.observations ∧
+      ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
+        ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+          (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+  obtain ⟨A, hPrePtc, hLower, -, hslot, -, -, -, hA, -, hPtc, -, -, hEmit, hRec,
+    hEnv, hObs, -, -, -, -⟩ := walkInput_of_head_cast_ptc r hv hq hh
+  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
+  have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using het
+  have hProposal := uniqueProposal_of_castReceipts hv hQ hj (hcut.symm ▸ hy)
+    (hcut.trans ht).le hRec hMem
+  exact ⟨A, hA, hEmit, hslot.symm.trans hs, hProposal, hPtc, hLower.1, hPrePtc, hEnv, hObs,
+    hReady A hLower.2.2.1 hLower.2.2.2⟩
+
+/-- Recover the ready cast witness, retaining the pre-cast HEAD pool for HEAD relay. -/
 theorem cast_full_line_ready_of_accepted_of_ready {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {i j : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
@@ -2789,15 +2825,9 @@ theorem cast_full_line_ready_of_accepted_of_ready {V : Type} [Fintype V] [Decida
       ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
         ReadyPayload B A.holds (fun E => ∃ τ < q.time,
           (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
-  obtain ⟨A, hLower, -, hslot, -, -, -, hA, -, hPtc, -, -, hEmit, hRec, -, -, -, -, -⟩ :=
-    walkInput_of_head_cast_locks r hv hq hh
-  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
-  have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
-  have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using het
-  have hProposal := uniqueProposal_of_castReceipts hv hQ hj (hcut.symm ▸ hy)
-    (hcut.trans ht).le hRec hMem
-  exact ⟨A, hA, hEmit, hslot.symm.trans hs, hProposal, hPtc, hLower.1,
-    hReady A hLower.2.2.1 hLower.2.2.2⟩
+  obtain ⟨A, hA, hEmit, hSlot, hUnique, hPtc, hHeads, -, -, -, hFull⟩ :=
+    cast_full_line_ready_with_relay hv hQ hq hh hs ht hy hMem hReady
+  exact ⟨A, hA, hEmit, hSlot, hUnique, hPtc, hHeads, hFull⟩
 
 /-- Acceptance and service supply readiness for the inferred-frame, EMPTY-eligibility entry. -/
 theorem deadline_walk_of_proposer_replay_with_empty {V : Type} [Fintype V] [DecidableEq V]
