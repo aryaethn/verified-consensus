@@ -127,6 +127,7 @@ private theorem own_noTick {ep : EpbsParams} {p : Model.Public} (L : Local ep p)
   all_goals exact hbase e he
 
 set_option maxHeartbeats 800000 in
+-- Elaborating the duty cases reduces the dependent log projections for receive and attest.
 private theorem act_noTick {ep : EpbsParams} {p : Model.Public} (L : Local ep p) (d : Duty)
     (hd : ∀ t, d ≠ .tick t) : NoTick (actLog L d).2 := by
   classical
@@ -214,6 +215,7 @@ private theorem duties_cons (y : V) (nd : EngineNode ep r.1) (d : Duty) (ds : Li
     _ = _ := fold_prefix f ds _ _
 
 set_option maxHeartbeats 2000000 in
+-- Splitting the event log requires reducing dependent projections through the engine folds.
 private theorem native_entry {y : V} {i : Nat} {e : LogEntry (params (Reads.atCut r y i))}
     (he : e ∈ eventLog r y i) :
     (match e.cut with
@@ -304,6 +306,7 @@ private theorem native_entry {y : V} {i : Nat} {e : LogEntry (params (Reads.atCu
   · cases he
 
 set_option maxHeartbeats 1000000 in
+-- Specializing the logged AC step and normalizing both PTC branches exceed the default budget.
 /-- Every regular tally is the single regular tally from the event's native tick.
 The named premises are the indexed tally trace and exact AC replay interfaces. -/
 theorem regularTally_native {y : V} {i : Nat} {q : Tally (Fintype.card V)}
