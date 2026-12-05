@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
@@ -197,10 +198,11 @@ family. A record written at or before `d` uses the pre-base input. The final raw
 path and opening protection are independent of confirmation comparability. -/
 theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {P : Node → Nat → Prop} :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
-    ConfirmationCarried r g z d P → SameSlotConfirmationsComparable r d z P →
+    ConfirmationCarried r g z d P →
     (∀ v e p x m, ConfirmedEventAt r v e p x m → d < evtTime r e → evtTime r e ≤ z →
       r.2.point.HonestAt v (evtTime r e) → P x m) →
     PreBaseTipCovered r g d z d P →
@@ -221,12 +223,19 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       ReadyCut r y j → ReadyCut r w k →
       CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k)) ∧
     (∀ y j k, j ≤ k → evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime k ≤ z →
-      ReadyCut r y j → ReadyCut r y k → RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
+      ReadyCut r y j → ReadyCut r y k →
+      RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
-  intro d carry same premise pre head batch keep
+  intro d carry premise pre head batch keep
   have : Nonempty V := ⟨r.2.key B.proposer⟩
   have htime := proposed_evtTime hB.1
+  have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
+    simpa only [htime] using margin
+  have hg : g ≤ slotStart r B.slot := (le_max_left g 0).trans
+    ((le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)).trans hslotMargin)
+  have hmargin : g + 6 * r.1.ΔAC ≤ d := add_le_add_right hg _
+  have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin P
   have early : CarriedOn r g z d d P := carriedOn_iff.mpr
     (fun _ _ _ _ _ _ hlo hhi => (not_lt_of_ge hhi hlo).elim)
   refine ⟨?_, ?_, ?_⟩
