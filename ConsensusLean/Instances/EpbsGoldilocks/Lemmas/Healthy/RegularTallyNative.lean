@@ -352,7 +352,7 @@ theorem regularTally_native {y : V} {i : Nat} {q : Tally (Fintype.card V)}
     have hqs' : e.acPost.tallies = qs ++ e.acPre.tallies :=
       (congrArg (fun z => z.1.tallies) replay).symm.trans hqs
     rw [hqs', List.length_append, Nat.add_sub_cancel, List.take_left] at hm
-    obtain ⟨htick, htime, hreg, _⟩ := hreg q hm hkind
+    obtain ⟨htick, htime, hreg⟩ := hreg q hm hkind
     rw [hc] at hn
     obtain ⟨t, ht, hpre, hframe⟩ := hn htick
     have hstamp : evtTime r i = t := by simp [evtTime, Model.Run.cutTime, ht, Model.Event.time]

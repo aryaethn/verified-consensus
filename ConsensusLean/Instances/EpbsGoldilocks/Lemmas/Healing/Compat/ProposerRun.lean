@@ -8,6 +8,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Positivity
+import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 
 /-! # An honest proposal extends its proposer's walk head
 
@@ -103,6 +110,55 @@ theorem proposed_runExtends_of_walk (hv : (epbsSystem ep V).Valid r)
       exact (Relation.ReflTransGen.single ⟨X, hXH, rfl, Or.inl ⟨rfl, rfl, by simp⟩⟩).trans
         (edge .empty (by simp) hb)
   exact runExtends_trans hxH ⟨X, hXH, hstep⟩
+
+/-- **The proposal's read pool keeps the pool of the cut before the event**: the read state is
+the slot-start tick duty on the clocked state, and a tick duty keeps the HEAD pool. -/
+theorem proposalRead_heads (v : V) (i : Nat) {t : Time} (ht : 0 ≤ t) :
+    ∀ x ∈ (Reads.atCut r v i).node.ac.heads,
+      x ∈ (proposalRead ep r i v t).node.ac.heads := by
+  intro x hx
+  exact Family.dutyStep_tick_heads r.2 ht v
+    ⟨(Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore i v).st t
+      (Model.mempool r.2.inbox v t), (r.2.stateBefore i v).seen⟩ x hx
+
+open Family in
+/-- **A previous-slot HEAD ballot reaches the proposal's read pool.** Let an honest `x` send or
+admit a HEAD ballot `a` of slot `C.slot - 1` at an event before `ts(a.slot) + 2Δ`, later than the
+GST `g` or not (`max`). At the proposal `C` (event `i`, a call of its proposer, honest then and
+within the service horizon, not restarted after `ts(a.slot)`), the proposal's read pool holds
+`a`, or two other slot-`a.slot` ballots of its signer, stamped before `ts(a.slot) + 3Δ`
+(`head_held_before_freeze_of_max`). This covers every honest ballot of the batch committee and
+every ballot an honest node held, so in particular an optimistic quorum's supporters. -/
+theorem proposalRead_head_held (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    {x : V} {j : Nat} {a : HeadVote (Fintype.card V)} (has : a.slot + 1 = C.slot)
+    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ 4 * r.1.ΔAC * a.slot)
+    (hx : r.2.point.HonestAt x (evtTime r j)) (hs : SendOrAdmitAt r x j (.head a))
+    (hτ : max (evtTime r j) g < 4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC) :
+    let H := (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac.heads
+    (∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a, u) ∈ H) ∨
+      ∃ a₁ a₂ : HeadVote (Fintype.card V), a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧
+        a₁.signer = a.signer ∧ a₂.signer = a.signer ∧ a₁.slot = a.slot ∧ a₂.slot = a.slot ∧
+        (∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a₁, u) ∈ H) ∧
+        ∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a₂, u) ∈ H := by
+  intro H
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hti : evtTime r i = 4 * r.1.ΔAC * C.slot := Proposed.evtTime_eq_slotStart hC
+  have hCs : (4 * r.1.ΔAC * C.slot : Time) = 4 * r.1.ΔAC * a.slot + 4 * r.1.ΔAC := by
+    rw [← has]; push_cast; ring
+  have ht0 : (0 : Time) ≤ 4 * r.1.ΔAC * C.slot := by positivity
+  have hd := deadline_le (r := r) (y := r.2.key C.proposer) (k := i)
+    (τ := max (evtTime r j) g) (δ := r.1.ΔAC) hrs
+  have hm : max (max (evtTime r j) g) (4 * r.1.ΔAC * a.slot) ≤
+      4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC := max_le hτ.le (by linarith)
+  have key := head_held_before_freeze_of_max hv hnet hx hs hτ hy hcall hz (by linarith)
+    (by rw [hti, hCs]; linarith) hrs
+  have hsub := proposalRead_heads (r := r) (r.2.key C.proposer) i ht0
+  rcases key with ⟨u, hu, ha⟩ | ⟨a₁, a₂, h1, h2, h3, h4, h5, h6, h7, ⟨u₁, hu₁, ha₁⟩, u₂, hu₂, ha₂⟩
+  · exact Or.inl ⟨u, hu, hsub _ ha⟩
+  · exact Or.inr ⟨a₁, a₂, h1, h2, h3, h4, h5, h6, h7, ⟨u₁, hu₁, hsub _ ha₁⟩, u₂, hu₂, hsub _ ha₂⟩
 
 end Consensus.EpbsGoldilocks
 
