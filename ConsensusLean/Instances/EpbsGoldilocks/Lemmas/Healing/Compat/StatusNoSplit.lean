@@ -322,6 +322,10 @@ theorem optimisticQuorum_iff : OptimisticQuorum r ↔
         3 * min (Fintype.card V) ep.headSeats ≤ 4 * (S.image Ballot.signer).card ∧
         ∀ b ∈ S, b ∈ q.heads.support ∧ Extends q.frame x b.target := Iff.rfl
 
+/-- `OptimisticQuorum` holds in every run (`optimistic_quorum`). -/
+theorem optimisticQuorum_of_run : OptimisticQuorum r :=
+  fun _ _ _ hk hc => ⟨optimisticSupporters _ _, optimistic_quorum hk hc⟩
+
 open Classical in
 /-- **An honest supporter of an optimistic read, emitted by its event.** For an optimistic read
 of an event `j` by a node honest after it, a supporter set of the confirmation `x` whose signers
