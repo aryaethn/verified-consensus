@@ -1,6 +1,14 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -9,6 +17,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Heale
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 
 /-! # Opening protection on the healed path
 
@@ -23,6 +32,8 @@ viability (`OpeningBatchInput`). -/
 public section
 
 namespace Consensus.EpbsGoldilocks
+
+open Goldilocks Goldilocks.AC
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
@@ -188,7 +199,109 @@ theorem opening_heads_next (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
     ∀ b j, EmittedAt r b j → b.slot = B.slot + 1 → r.2.cutTime (j + 1) ≤ z →
       RunExtends r ⟨B.root, .pending⟩ b.target := by
-  sorry
+  intro b j hb hbs hjz
+  have hv := hclean.1
+  have hΔ := r.1.ΔAC_pos
+  have hh : HealthyRun r g := ⟨hclean, ⟨avail, hAdm⟩, hD.2.2.1⟩
+  have htime := proposed_evtTime hB.1
+  rw [htime] at margin deadline
+  have hs := proposed_slot_pos hB.1
+  have hBH := honestProposal_mem_honestBlocks hv hclean.2 hB hs
+  have hminus : slotStart r (B.slot - 1) = slotStart r B.slot - 4 * r.1.ΔAC := by
+    have hc : ((B.slot - 1 : Nat) : Int) = (B.slot : Int) - 1 := by omega
+    simp only [slotStart, hc, mul_sub, mul_one]
+  have hg : g ≤ slotStart r (B.slot - 1) := by linarith only [hminus, margin, le_max_left g 0]
+  have hg₀ : max g 0 ≤ slotStart r B.slot := by linarith only [margin, hΔ]
+  have hf : slotStart r B.slot + 3 * r.1.ΔAC ≤ z := by linarith only [deadline, hΔ]
+  have h5 : slotStart r B.slot + 5 * r.1.ΔAC ≤ z := by linarith only [deadline, hΔ]
+  have hcasts c k (hc : EmittedAt r c k) (hcs : c.slot = B.slot) :
+      c.target = ⟨B.root, .pending⟩ :=
+    final_anchor_casts_of_logged_casts hv (by linarith only [hf, hΔ])
+      ((openingHeadUnanimous_iff r B z).mp unanimous) hc hcs
+  let _ : Nonempty V := ⟨r.2.key B.proposer⟩
+  have hF := committeeHonestHalf_of_healthy_gst hv hh.2.2
+    (g_le_floor g _ (by linarith only [hΔ]))
+  have hFs := committeeHonestHalf_of_healthy_gst hv hh.2.2 (σ := B.slot)
+    ((le_max_left g 0).trans hg₀)
+  have hK := jointCarryStep_of_rowSources hv hclean.2 (g := g)
+    (fun _ _ _ hdr _ => castRowSources_of_drained hv hclean.2 hdr)
+  obtain ⟨c, k, hk, hcs, hct, hkt, hvoted⟩ := final_anchor_seed_cast hh hD hBH hs hg hg₀ hf hcasts
+  have hkz : evtTime r k ≤ z := by linarith only [hkt, hf, hΔ]
+  have hNext := nextSlotBallot_above_of_pending_casts hv hclean.2 hD hF hK
+    (fun c k hc _ _ hcs => hcasts c k hc hcs) hBH hs hg hf hk hkz hcs.ge hcs
+    (congrArg Node.root hct) h5 hvoted hFs
+  have IH : NextLineBefore r B j := nextLineBefore_iff.mpr fun c k _ => hNext c k
+  obtain ⟨q, hq, hem, hqh⟩ := emittedAt_iff.mp hb
+  obtain ⟨e, he, het⟩ := cast_event r hv hq hem
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcutT : r.2.cutTime (j + 1) = q.time := by simpa only [Model.Run.cutTime, he] using het
+  have hvh : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime (j + 1)) := hcutT ▸ hqh
+  obtain ⟨-, hqt, -, hhi⟩ := head_cast_sends hv hq hem
+  have hjt : evtTime r j < 4 * r.1.ΔAC * (B.slot + 2 : Nat) := by
+    rw [hbs] at hhi
+    push_cast at hhi ⊢
+    linarith
+  have hlines := linesStep_of_line hv hclean.2 hD hF hK hBH hvoted
+    (fun _ _ hc => emittedAt_seated hv hc) hjl hjt
+    ((cutTime_le hv (Nat.le_succ j) hjl).trans hjz) IH
+  have hvj : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime j) := fun hbad =>
+    hvh (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hjl) hbad)
+  obtain ⟨q₀, hq₀, he₀, hh₀⟩ := emittedAt_iff.mp hk
+  obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hq₀ he₀
+  have hTB : T = B := (heldBlocks_coherent hv hclean.2).1
+    (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hT⟩) (honestBlocks_subset_held hBH)
+    (hTr.trans (congrArg Node.root hct))
+  subst T
+  have hx : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (k + 1)) := by
+    obtain ⟨e₀, hev₀, het₀⟩ := cast_event r hv hq₀ he₀
+    have : r.2.cutTime (k + 1) = q₀.time := by simpa only [Model.Run.cutTime, hev₀] using het₀
+    exact this ▸ hh₀
+  have hbh := hHigh_of_drained hv hclean.2 hD hF hK hk hkz hcs.ge hBH (congrArg Node.root hct) hT
+  have hslotj : ∀ C ∈ (Reads.atCut r (r.2.key b.signer) j).node.fg.tree, C.slot ≤ B.slot + 1 :=
+    fun C hC => hbs ▸ castCut_slot_le hv hq hem C (Family.fg_blocks_mono hv _ (Nat.le_succ j) hC)
+  have hA := attSourcedByLock_high hv hclean.2 (resetCut_le_horizon hD)
+    (highSourceFloor_of hv hclean.2 hD hF)
+  have hFb := finalized_anc_candidate_run hv hclean.2 hD hA (emittedAt_lt_length hv hk) hx hT hbh
+    hjl.le hvj hlines hslotj
+  have hvE : r.2.point.HonestAt (r.2.key b.signer) (evtTime r j) := hqt ▸ hqh
+  have hjz' : evtTime r j ≤ z := by rw [hqt, ← hcutT]; exact hjz
+  have hg4 : g ≤ slotStart r B.slot := (le_max_left g 0).trans hg₀
+  have hbHeld := nextCast_holds_candidate hv hclean.2 hD hBH hg4 hk hcs (congrArg Node.root hct)
+    hvE hjz' hq hem hbs hFb
+  have hRun : ∃ A : State (Fintype.card V),
+      WalkInput (Family.params (Reads.atCut r (r.2.key b.signer) j)) q false A ∧
+      ∀ l ∈ A.locks, (Family.params (Reads.atCut r (r.2.key b.signer) j)).slot q.time - 1 ≤
+          l.slot → (∃ C ∈ q.frame.tree, C.root = l.target.root) →
+        NodesComparable r ⟨B.root, .pending⟩ l.target := by
+    obtain ⟨A, hOwn, -, -, hsl, -, -, -, hWI, -, -, -, -, -, -, -, -, -, -, hlocks, -⟩ :=
+      walkInput_of_head_cast_locks_own hv hq hem hvh
+    refine ⟨A, hWI, fun l hl hls _ => ?_⟩
+    have hst := hsl.symm.trans hbs
+    refine castLocks_comparable hv hclean.2 hFs hjl hvh hq hem hbs (emitted_signer_key hv hq hem) IH
+      (fun q' hq' hk hlo => ?_) hlocks hOwn l hl (by omega)
+    have hq'l := optimistic_slot_le_cast hv hq hem hq' hk
+    refine (committeeHonestHalf_iff.mp hFs) q'.slot hlo ?_
+    have hle : ((q'.slot : Nat) : Int) ≤ ((B.slot + 1 : Nat) : Int) := by
+      exact_mod_cast (by omega : q'.slot ≤ B.slot + 1)
+    have := mul_le_mul_of_nonneg_left hle (by linarith : (0 : Int) ≤ 4 * r.1.ΔAC)
+    change 4 * r.1.ΔAC * (B.slot : Int) + 5 * r.1.ΔAC ≤ z at h5
+    push_cast at this
+    linarith only [this, h5, hΔ, hD.2.2.2.2.2]
+  exact nextCast_above hv hclean.2 hD hF hK hBH hs hg hf hk hkz hcs.ge (congrArg Node.root hct)
+    (fun c k hc _ _ hcs => by rw [hcasts c k hc hcs]) hjl hvh hq hem hbs hbHeld hlines
+    (fun c k hc hcs _ => by rw [hcasts c k hc hcs])
+    (fun hbF => nextCast_ready hv hclean.2 hD hBH hg4 hk hcs (congrArg Node.root hct) hvE hjz'
+      hq hem hbs hFb hbHeld fun st hf hlo hhi => by
+        obtain ⟨st₀, hr₀, -, hf₀, hlo₀, -, hFF₀, hanc₀, -⟩ := Family.castStore_in_cut hq hem
+        have hb₀ : st₀.Anc st₀.F B := hanc₀ _ (Goldilocks.Store.cache_invariants _ _ _ st₀ hr₀).1
+          _ (hlo₀ hbHeld) (hFF₀.trans hbF)
+        have hbq : eraseBlock B ∈ q.frame.tree := by rw [hf₀]; exact ⟨B, ⟨hlo₀ hbHeld, hb₀⟩, rfl⟩
+        rw [hf] at hbq
+        obtain ⟨X, ⟨hX, hFX⟩, hXe⟩ := hbq
+        have hinj := (Goldilocks.Store.accepted_tree _ _ _ _
+          (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key b.signer) (j + 1))).1).2.1.1
+        obtain rfl : X = B := hinj (hhi hX) (hhi (hlo hbHeld)) (root_of_erase hXe)
+        exact hFX) hRun
 
 /-- **The second slot's HEADs extend the opening.** Every honest HEAD of slot `B.slot + 2`
 (cast at `ts(B.slot + 2) + Δ = d + 3Δ`, before the regular call at `d + 4Δ`) emitted by `z`
