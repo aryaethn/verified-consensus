@@ -24,6 +24,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -291,10 +292,43 @@ theorem healthyBeacon : Batch.HealthyBeacon (V := V) ep := by
       exact healthyCastFrame hv hnc hP hb hq ha hext) hb hs hg ha haj has hr hVoted
     (healthyCommittee hv hD.2.2.1 hgb) hread
 
+/-- The reset signature supplies the seed. A prompt ballot for the proposal carries it,
+so the seed's PENDING node is already on the proposal's line without a proposer walk premise. -/
+private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR z : Time} {b : Beacon (Fintype.card V)}
+    (hD : DrainedAt ep r g aR b.slot z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {c : HeadVote (Fintype.card V)} {k : Nat} (hc : EmittedAt r c k) (hcs : c.slot = b.slot)
+    (hcr : c.target.root = b.root) (hcz : r.2.cutTime (k + 1) ≤ z) :
+    SeedCarry r (resetHeight r g) (b.slot - ep.k) b := by
+  obtain ⟨y, i, att, hy, hs, hah, hia⟩ := hD.2.2.2.1.2.1.1
+  obtain ⟨l, hL, hls, -⟩ := highLock_of_signAt hv hnc hD hF hs hy (by omega)
+  have hi : i < r.2.events.length := by obtain ⟨_, hi, _⟩ := hs; exact hi
+  have hiz : evtTime r i ≤ z := hia ▸ hD.2.2.2.1.2.2.1
+  have hbz : slotStart r b.slot ≤ z := hcs ▸ (emittedAt_time hv hc).1.trans hcz
+  have hd := hD.2.2.2.2.1
+  unfold drainTime at hd
+  rw [hia] at hls
+  have hcarry := highCarry_of_drained hv hnc hD hF hK l (i + 1) hL hi hiz
+  have hbind := honestChildBinds hv hnc
+  obtain ⟨R, hR, hRr, T, _, hTr, hRT⟩ := ballotAbove_iff.mp (hcarry c k hc hcz (by omega))
+  refine seedCarry_iff.mpr ⟨⟨l.target.root, .pending⟩, (highLock_iff.mp hL).2, ?_, ?_⟩
+  · rw [← hRr, ← hcr, ← hTr]
+    exact runExtends_pending_of_anc hbind hR hRT .pending
+  · intro d j hj _ _ hds hjt
+    obtain ⟨P, hP, hPr, U, _, hUr, hPU⟩ :=
+      ballotAbove_iff.mp (hcarry d j hj (hjt.le.trans hbz) (by omega))
+    have h := runExtends_pending_of_anc hbind hP hPU d.target.status
+    rw [hPr, hUr] at h
+    exact h
+
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
 theorem optimisticBeacon
     (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
-      FastLocksComparable r b)
+      ∀ g aR, DrainedAt ep r g aR b.slot (slotStart r b.slot + 2 * r.1.ΔAC) →
+        SeedCarry r (resetHeight r g) (b.slot - ep.k) b → FastLocksComparable r b)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
       ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
@@ -303,7 +337,19 @@ theorem optimisticBeacon
         NodesComparable r ⟨b.root, .pending⟩ l.target) :
     Batch.OptimisticBeacon (V := V) ep := by
   refine optimisticBeacon_of_inputs ep
-    (fun _ _ _ _ ctx => proposed_slot_pos ((optCtx_iff ep).mp ctx).2.2.2.1) hFLC hslow ?_
+    (fun _ _ _ _ ctx => proposed_slot_pos ((optCtx_iff ep).mp ctx).2.2.2.1) ?_ hslow ?_
+  · intro r avail i b ctx
+    obtain ⟨hv, hnc, -, hP, hB, ⟨g, aR, hD, -⟩, hprop⟩ := (optCtx_iff ep).mp ctx
+    have : Nonempty V := ⟨r.2.key b.proposer⟩
+    have hb := honestBlocks_of_proposal_held hv ⟨hP, hprop⟩
+      (proposal_held_after hv hnc ⟨hP, hprop⟩ (proposed_slot_pos hP))
+    obtain ⟨-, c, k, hc, hcs, hcr, hck⟩ :=
+      healthyPromptBallots hv hnc hP hb (by decide) hB hD.2.2.2.2.2
+    have hF := healthyCommittee hv hD.2.2.1 (g_le_floor g _ (by linarith [r.1.ΔAC_pos]))
+    have hK := jointCarryStep_of_rowSources hv hnc (g := g)
+      (fun _ _ _ hd _ => castRowSources_of_drained hv hnc hd)
+    exact hFLC r avail i b ctx g aR hD
+      (seedCarry_of_openingBallot hv hnc hD hF hK hc hcs hcr (by linarith [r.1.ΔAC_pos]))
   intro r avail i b ctx v hRR hAJ g aR hD u hu₀ hu₁
   obtain ⟨hv, hnc, -, hP, hB, -, hprop⟩ := (optCtx_iff ep).mp ctx
   have : Nonempty V := ⟨v⟩
