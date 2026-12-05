@@ -60,6 +60,10 @@ def BallotOK (r : (epbsSystem ep V).Run) (s : Nat) (b : Beacon (Fintype.card V))
   v.signer ∈ r.2.sel (.c1 s) ∧
     (r.2.point.HonestAt (r.2.key v.signer) r.2.horizon → v.target.root = b.root)
 
+theorem ballotOK_iff {r : (epbsSystem ep V).Run} {s : Nat} {b : Beacon (Fintype.card V)}
+    {v : HeadVote (Fintype.card V)} : BallotOK r s b v ↔ v.signer ∈ r.2.sel (.c1 s) ∧
+      (r.2.point.HonestAt (r.2.key v.signer) r.2.horizon → v.target.root = b.root) := Iff.rfl
+
 /-- **Every disclosed ballot of a Healthy batch's slot is OK.** -/
 theorem disclosed_ballot_ok {r : (epbsSystem ep V).Run} {b : Beacon (Fintype.card V)}
     {full : Option (Beacon (Fintype.card V))} {den : Nat} (hValid : (epbsSystem ep V).Valid r)
