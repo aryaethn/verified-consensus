@@ -1,10 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
@@ -17,6 +20,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 
@@ -164,6 +168,101 @@ private theorem outage_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b₁ : T
   · intro k _ hB v hs hk
     obtain ⟨j, hji, hj⟩ := emit v (support hs) (hk ▸ hB)
     exact hcompat v hs (hk ▸ hB) j hji hj
+
+open Classical in
+/-- The actual voter walk counts only conflicts of the previous batch. If that
+batch starts in the outage band and the cast ends in it, compatibility of the
+resolved holder casts suffices for the lock's sub-half unlock test. -/
+private theorem outage_cast_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h)
+    {A : State (Fintype.card V)} {a : Node}
+    (hWI : WalkInput (Family.params (Reads.atCut r y j)) q false A)
+    (hpool : A.heads ⊆ (Reads.atCut r y (j + 1)).node.ac.heads) :
+    let sp := Family.params (Reads.atCut r y j)
+    let s := h.slot - 1
+    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
+    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    let B := (r.2.sel (.c1 s)).filter fun k => r.2.key k ∈ O
+    let D := AC.views sp A q.frame q.time false
+    w ≤ sp.ts s → q.time ≤ z →
+    (∀ v ∈ q.heads.support, v.signer ∉ B → ∀ i < j, EmittedAt r v i →
+      Extends q.frame a v.target ∨ Extends q.frame v.target a) →
+    2 * (D.participants.filter fun k =>
+      1 < (D.held.filter fun v => v.signer = k).card ∨ ∃ v ∈ D.support, v.signer = k ∧
+        ¬ Extends q.frame a v.target ∧ ¬ Extends q.frame v.target a).card < sp.committeeSize := by
+  intro sp s w z η c R O B D hw hz hcompat
+  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  have ht : r.2.cutTime (j + 1) = q.time := by
+    simp only [Model.Run.cutTime, he]; exact het
+  obtain ⟨-, -, hslot, -⟩ := walkInput_of_head_cast r hv hq hh
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+  by_cases hs : h.slot = 0
+  · have hsz : sp.slot q.time = 0 := hslot.symm.trans hs
+    have hD₀ : D.held = ∅ := by simp [D, AC.views, hsz]
+    simpa [Declaration.participants, hD₀, sp, clock] using lt_min hn ep.headSeats_pos
+  have hD : D = q.heads := by
+    have := congrArg (fun l : List (Tally _) => l.head?.map Tally.heads) hWI
+    simpa [D, AC.walk] using this
+  have backed : ∀ v ∈ D.held, v.slot = s ∧ (Reads.atCut r y (j + 1)).node.ac.heads.counts v := by
+    intro v hv'
+    obtain ⟨hs, hc⟩ := AC.views_held_counts hv'
+    have sub : A.heads.map Prod.fst ⊆ (Reads.atCut r y (j + 1)).node.ac.heads.map Prod.fst := by
+      intro p hp
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
+      exact List.mem_map.mpr ⟨x, hpool hx, rfl⟩
+    refine ⟨hs.trans (congrArg (· - 1) hslot.symm), ?_⟩
+    rcases hc with h | ⟨v₁, h₁, v₂, h₂, hrest⟩
+    · exact Or.inl (sub h)
+    · exact Or.inr ⟨v₁, sub h₁, v₂, sub h₂, hrest⟩
+  have support : D.support ⊆ D.held := by
+    have merge {base : Declaration (Fintype.card V) Node}
+        (hb : base.support ⊆ base.held) (ds : List (Declaration (Fintype.card V) Node))
+        (va res : HeadVote (Fintype.card V) → Prop) (b : Nat) :
+        (base.merge b ds va res).support ⊆ (base.merge b ds va res).held := by
+      let _ : DecidableEq Node := Classical.decEq _
+      unfold Declaration.merge
+      induction ds generalizing base with
+      | nil => exact hb
+      | cons d ds ih =>
+        apply ih
+        intro v hv'
+        rcases Finset.mem_union.mp hv' with hv' | hv'
+        · exact Finset.mem_union_left _ (hb hv')
+        · exact Finset.mem_union_right _ (Finset.mem_inter.mp (Finset.mem_filter.mp hv').1).1
+    unfold D AC.views
+    by_cases h0 : sp.slot q.time = 0
+    · simp [h0]
+    simp only [h0, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
+    apply merge
+    exact Finset.filter_subset _ _
+  have h0 : 0 ≤ q.time := het ▸ (hv.in_horizon e (List.mem_of_getElem? he)).1
+  have hbefore : sp.ts s + sp.Δ < q.time := by
+    have hts := (ProtocolBlocks.ts_le_iff_le_slot sp h0 (sp.slot q.time)).2 le_rfl
+    have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+    change 4 * r.1.ΔAC * (sp.slot q.time : Int) ≤ q.time at hts
+    rw [← hslot] at hts
+    have hstep : (s : Int) + 1 = (h.slot : Int) := by dsimp [s]; omega
+    change 4 * r.1.ΔAC * (s : Int) + r.1.ΔAC < q.time
+    rw [← hstep, mul_add, mul_one] at hts
+    linarith
+  refine outage_unlock_count (Φ := q.frame) (a := a) hv hout hn (Nat.succ_le_of_lt hj)
+    backed support hw (hbefore.le.trans hz) (ht.trans_le hz) ?_
+  intro v hv' hB i hi hem
+  have hlt : i < j := by
+    have hne : i ≠ j := by
+      intro hij
+      have hhi := (emittedAt_time hv hem).2
+      rw [hij, ht, (backed v (support hv')).1] at hhi
+      exact hbefore.not_ge hhi
+    omega
+  exact hcompat v (hD ▸ hv') hB i hlt hem
 
 private theorem confirmed_path_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     let L := Reads.atCut r v i
