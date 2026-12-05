@@ -12,7 +12,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
@@ -462,6 +465,88 @@ theorem fg_release_time_eq_slot_start {v : V} {i s : Nat} {t : Time}
   exact Int.eq_of_sub_eq_zero (Int.eq_zero_of_dvd_of_nonneg_of_lt (sub_nonneg.mpr hlo)
     (by linarith only [hhi]) hdvd)
 
+/-- A same-slot source indexed by its row's release has a slot-start counted ballot
+if the release precedes the HEAD deadline. The counted ballot also rules out a release
+before slot start. -/
+theorem counted_at_slot_start_of_release (hv : (epbsSystem ep V).Valid r)
+    {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {L : Lock}
+    {v : V} {i : Nat} {t : Time} (hs : r.2.SendsAt v i t)
+    {o : (Model.protoOf (epbsFamily ep) r.1).Object} (ho : o ∈ r.2.releasesAt i)
+    {att : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg att))
+    (hL : Q L (i + 1)) (hhi : t < 4 * r.1.ΔAC * L.slot + r.1.ΔAC) :
+    t = 4 * r.1.ΔAC * L.slot ∧ ∃ c j, EmittedAt r c j ∧ c.slot = L.slot ∧
+      BallotAbove r L.target.root c ∧ evtTime r j = t := by
+  obtain ⟨c, j, hj, hc, hcS, hAbove⟩ := countedBefore_iff.mp hC L (i + 1) hL
+  obtain ⟨he, -, -, -, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
+  have hi := (List.getElem?_eq_some_iff.mp he).1
+  have ht : r.2.cutTime (i + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
+  have hjt := cutTime_le hv (a := j + 1) (b := i + 1) (by omega) hi
+  rw [ht] at hjt
+  have hlo := (emittedAt_time hv hc).1
+  rw [hcS] at hlo
+  have hstart := fg_release_time_eq_slot_start hs ho hm (hlo.trans hjt) hhi
+  exact ⟨hstart, c, j, hc, hcS, hAbove, le_antisymm hjt (hstart.symm ▸ hlo)⟩
+
+open FGProjection.Calls in
+/-- Before a voter's deadline tick, an item was seen at a strictly earlier time.
+Deliveries at the deadline follow that tick; an own proposal is only released at a slot start. -/
+theorem held_row_released_before_deadline_tick (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j s : Nat} (he : r.2.events[j]? = some (.tick v (4 * r.1.ΔAC * s + r.1.ΔAC)))
+    {Y : Beacon (Fintype.card V)} (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree)
+    {att : Goldilocks.FG.Att (Fintype.card V)} (ha : att ∈ Y.fgPayload)
+    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon) :
+    ∃ i < j, ∃ t o, t < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
+      r.2.SendsAt (r.2.key att.val) i t ∧ o ∈ r.2.releasesAt i ∧ o.msg = .data (.fg att) := by
+  let T : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  have hv' : r.2.ExecutionValid := hv
+  obtain rfl | ⟨o, ho, item, hm, hau, -, hatt⟩ :=
+    FGProjection.Calls.prov_iff.mp ((treeFrom_stateBefore r.2 (hn' := hn) (j + 1) v).prov hY)
+  · cases ha
+  obtain ⟨x, hx, hxa, hxm⟩ := hatt att ha
+  have hsrc : Src r.2 v (j + 1) o :=
+    ((held_iff.mp (held_stateBefore r.2 (j + 1) v)).1 o ho).self
+  have hphase {k : Nat} {O : Wire.Object (Fintype.card V)} {t : Time}
+      (hk : k < j + 1) (hd : r.2.events[k]? = some (.deliver v O t)) : t < T := by
+    have hkl := (List.getElem?_eq_some_iff.mp hd).1
+    have hne : k ≠ j := by rintro rfl; rw [he] at hd; cases hd
+    have hp := List.pairwise_iff_getElem.mp hv'.sorted k j hkl hj (by omega)
+    rw [Option.some.inj ((List.getElem?_eq_getElem hkl).symm.trans hd),
+      Option.some.inj ((List.getElem?_eq_getElem hj).symm.trans he)] at hp
+    rcases hp with h | ⟨-, h⟩
+    · exact h
+    · exact (by decide : ¬ (2 : Nat) ≤ 1) h |>.elim
+  have hret {k : Nat} {τ : Time} {O : Wire.Object (Fintype.card V)}
+      (hk : k < j + 1) (ht : τ < T)
+      (hc : (r.2.SendsAt v k τ ∧ O ∈ r.2.releasesAt k) ∨
+        r.2.events[k]? = some (.deliver v O τ)) (hxO : x ∈ O.parts) :
+      ∃ i < j, ∃ t o, t < T ∧ r.2.SendsAt (r.2.key att.val) i t ∧
+        o ∈ r.2.releasesAt i ∧ o.msg = .data (.fg att) := by
+    have htH : T ≤ r.2.horizon := (hv'.in_horizon _ (List.mem_of_getElem? he)).2
+    have hkT : evTime r.2 k = τ := hc.elim (fun h => sendsAt_time r.2 h.1) evTime_of
+    obtain ⟨i, hik, t, hs, ho⟩ := signed_part_released r.2 hv' hc hxO hxa
+      (fun hf => hh (r.2.faultyAt_mono (ht.le.trans htH) hf))
+    have hle := evTime_mono r.2 hv hik
+    rw [sendsAt_time r.2 hs, hkT] at hle
+    have hlt : i < j := lt_of_le_of_ne (by omega) (by
+      rintro rfl
+      have h : T = t := (evTime_of he).symm.trans (sendsAt_time r.2 hs)
+      exact (not_lt_of_ge h.le) (hle.trans_lt ht))
+    exact ⟨i, hlt, t, x, hle.trans_lt ht, hs, ho, hxm⟩
+  rcases (src_iff r.2).mp hsrc with ⟨k, hk, O, τ, hd, hO⟩ | ⟨k, hk, τ, hs, hO⟩
+  · exact hret hk (hphase hk hd) (Or.inr hd) (Model.Obj.Contains.trans hO hx)
+  have htime := (released_proposer_item_tick (r := r) ⟨k, hs, hO⟩ hm hau).2.1
+  have hle := evTime_mono r.2 hv (Nat.le_of_lt_succ hk)
+  rw [sendsAt_time r.2 hs, evTime_of he] at hle
+  refine hret hk (lt_of_le_of_ne hle ?_) (Or.inl ⟨hs, hO⟩) hx
+  intro hEq
+  have hdvd : 4 * r.1.ΔAC ∣ T := ⟨Y.slot, hEq.symm.trans htime⟩
+  have hΔ : (0 : Time) < r.1.ΔAC := r.1.ΔAC_pos
+  have hdiv : 4 * r.1.ΔAC ∣ r.1.ΔAC := by
+    simpa [T] using dvd_sub hdvd (dvd_mul_right (4 * r.1.ΔAC) (s : Time))
+  exact hΔ.ne' (Int.eq_zero_of_dvd_of_nonneg_of_lt hΔ.le (by linarith) hdiv)
+
 /-- Before its deadline a HEAD names a beacon of the current slot. The status of the
 anchor is immaterial here: the early gate requires readiness, so no retreat occurs. -/
 theorem early_cast_target_slot (hv : (epbsSystem ep V).Valid r)
@@ -601,6 +686,57 @@ theorem deadline_cast_carrier (hv : (epbsSystem ep V).Valid r)
   have hWs := hlo (slot_start_block_at_deadline_cast hv hnet hq ha hvh hjz hj hg hi hWh hW' hci hFs)
   exact ⟨W, hWs, hCs ▸ hDs.trans hcS, localAnc (hEO.trans (hXW.mono honestBlocks_subset_held)) hWs,
     localAnc hPOW hWs⟩
+
+/-- **A high row's witness at the deadline tick.** Every high held row is either sourced
+by an earlier lock or has its same-slot carrier at this tick. -/
+theorem deadline_tick_row_carrier (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hvh : r.2.point.HonestAt v (evtTime r j)) (hjz : evtTime r j ≤ z)
+    (he : r.2.events[j]? = some (.tick v (4 * r.1.ΔAC * a.slot + r.1.ΔAC)))
+    (hg : g ≤ 4 * r.1.ΔAC * a.slot)
+    {st : Store (params (Reads.atCut r v j)).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (params (Reads.atCut r v j))).genesisPayload)
+    (hlo : (Reads.atCut r v j).node.fg.tree ⊆ st.tree)
+    (hhi : st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree)
+    {P Y : Beacon (Fintype.card V)} (hP : P ∈ st.tree) (hY : Y ∈ st.tree)
+    (hFP : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F P)
+    {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
+    (hLines : ∀ L n, n ≤ j → Q L n → RootsComparable r L.target.root P.root)
+    {att : Goldilocks.FG.Att (Fintype.card V)} (hatt : att ∈ Y.fgPayload)
+    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon) (hH : H < att.h)
+    {E : Beacon (Fintype.card V)} (hE : E ∈ st.tree) (hEr : E.root = att.T) :
+    ∃ L n, n ≤ j ∧ Q L n ∧
+      (L.slot < a.slot ∨ st.Anc E P ∨ ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc E W ∧ st.Anc P W) ∧
+      ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) E O := by
+  obtain ⟨i, hij, t, o, ht, hs, ho, hm⟩ :=
+    held_row_released_before_deadline_tick hv he (hhi hY) hatt hh
+  obtain ⟨L, hL, T, hT, hTr, O, hO, hOr, hTO⟩ :=
+    attSourcedByLock_iff.mp hA i _ t o hs ho hh att hm hH
+  obtain rfl : T = E := (heldBlocks_coherent hv hnc).1 hT
+    (mem_heldBlocks.mpr ⟨_, _, hhi hE⟩) (hTr.trans hEr.symm)
+  refine ⟨L, i + 1, hij, hL, ?_, O, hO, hOr, hTO⟩
+  rcases lt_or_ge L.slot a.slot with hlt | hge
+  · exact Or.inl hlt
+  have hΔ := r.1.ΔAC_pos
+  have hTs : 4 * r.1.ΔAC * (a.slot : Time) ≤ 4 * r.1.ΔAC * L.slot :=
+    mul_le_mul_of_nonneg_left (by exact_mod_cast hge) (by linarith)
+  obtain ⟨hstart, c, k, hc, hcL, hcO, hk⟩ :=
+    counted_at_slot_start_of_release hv hC hs ho hm hL (by linarith)
+  have hEq : L.slot = a.slot := by
+    by_contra hn
+    have hlt : ((a.slot : Time) + 1) ≤ L.slot := by
+      exact_mod_cast (show a.slot + 1 ≤ L.slot by omega)
+    have hgap := mul_le_mul_of_nonneg_left hlt (show 0 ≤ 4 * r.1.ΔAC by linarith)
+    rw [mul_add, mul_one] at hgap
+    linarith
+  right
+  have hj : evtTime r j = 4 * r.1.ΔAC * a.slot + r.1.ΔAC := by
+    simp only [evtTime, Model.Run.cutTime, he]; rfl
+  have hk' : evtTime r k ≤ 4 * r.1.ΔAC * a.slot := by rw [hk, hstart, hEq]
+  exact deadline_cast_carrier hv hnc hnet hq ha hvh hjz hj hg hr hlo hhi hP hFP hTO hO
+    (hOr.symm ▸ hLines L (i + 1) hij hL) hc (hcL.trans hEq) hk' (hOr.symm ▸ hcO)
 
 /-- **The frozen line input to the joint carry.** The row family supplies the same-slot
 carriers; rows from earlier slots instead get their carriers by relay. -/
