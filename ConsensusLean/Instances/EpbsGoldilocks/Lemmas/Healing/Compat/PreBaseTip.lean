@@ -20,6 +20,10 @@ import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 
 /-! # Confirmed tips whose record predates the opening's regular read
 
@@ -785,6 +789,111 @@ theorem compatible_of_writtenSourceLock (hv : (epbsSystem ep V).Valid r) [Nonemp
     (hres : resetCut r g < evtTime r i) (hd : evtTime r i ≤ d) (hU : UnvetoedEvent r v i p w)
     (hH : HighAt r (resetHeight r g) w.root) : CompatibleNodes r x w :=
   resetSources_compatible hv hnc hD hAdm hx (hW v i p w hva hres hd hU hH)
+
+/-- A time in a slot at or after a drained slot is after the reset snapshot. -/
+private theorem after_resetCut_of_drained {g aR z t : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {L : Family.Local ep (Model.pubOf r.1)} (ht : 0 ≤ t)
+    (hs : u ≤ (Family.params L).slot t) : resetCut r g < t := by
+  have hL : (0 : Time) < 4 * r.1.ΔAC := Int.mul_pos (by decide) r.1.ΔAC_pos
+  have ha : resetCut r g ≤ aR := by
+    obtain ⟨y, i, att, hy, signed, height, time⟩ := hD.2.2.2.1.2.1.1
+    by_contra! hle
+    have ht' := time ▸ hle
+    rw [max_eq_left ht'.le] at hy
+    have hh := signed_height_le_at_resetCut hy signed ht'.le
+    omega
+  have hdr : drainTime ep r aR ≤ u := hD.2.2.2.2.1
+  unfold drainTime at hdr
+  have hdiv : ((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) ≤ aR / (4 * r.1.ΔAC) :=
+    (Int.le_ediv_iff_mul_le hL).2 (by rw [mul_comm]; exact ha)
+  have h2 : (max g 0 / (4 * r.1.ΔAC)).toNat + 3 ≤ (aR / (4 * r.1.ΔAC)).toNat := by
+    have := Int.toNat_le_toNat hdiv
+    rwa [Int.toNat_natCast] at this
+  have hse : ((Family.params L).slot t : Int) = t / (4 * r.1.ΔAC) :=
+    ProtocolBlocks.slot_eq (Family.params L) ht
+  have hsu : ((max g 0 / (4 * r.1.ΔAC)).toNat + 4 : Nat) ≤ t / (4 * r.1.ΔAC) := by
+    have hn : (max g 0 / (4 * r.1.ΔAC)).toNat + 4 ≤ (Family.params L).slot t := by omega
+    rw [← hse]; exact_mod_cast hn
+  have hmul := (Int.le_ediv_iff_mul_le hL).1 hsu
+  change 4 * r.1.ΔAC * (((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Time) < t
+  push_cast at hmul ⊢
+  nlinarith [r.1.ΔAC_pos]
+
+/-- **A confirmation of a node above the opening comes after the reset snapshot**: its candidate
+block is in the call's store, hence of a slot at most the event's, and it descends from the
+opening, of a slot at least the drained one. -/
+private theorem write_after_resetCut (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {B T : Beacon (Fintype.card V)} (hu : u ≤ B.slot)
+    (hT : T ∈ HonestBlocks r) (hBT : Goldilocks.Anc (HonestBlocks r) B T) {v : V} {a p : Nat}
+    {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {s : Nat} {x : Node}
+    (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hva : r.2.point.HonestAt v (evtTime r a)) (hTr : T.root = x.root)
+    (hcand : Confirmation.Candidate (eraseFrame ℓ.frame) s x) : resetCut r g < evtTime r a := by
+  have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+  have hgeo {P Q : Beacon (Fintype.card V)} (h : Goldilocks.ParentIn (HonestBlocks r) P Q) :
+      P.slot < Q.slot := by
+    rcases honestChildBinds_iff.mp (honestChildBinds hv hnc) P h.1 Q h.2.1 h.2.2 with h | h <;>
+      exact h.2.1
+  have hal := lt_length_of_log he
+  obtain ⟨C, hC, -, hCr, -⟩ := hcand
+  obtain ⟨C0, hC0, rfl⟩ := hC
+  rw [acCall_frame_eq_replay he hc] at hC0
+  have hC0s := (fgBeforeCall_tree_bounds (r := r) v a p).2 hC0.1
+  have hC0H := store_subset_honestBlocks hv (k := a + 1) hal hva hC0s
+  have hCT : C0 = T := hinj hC0H hT (hCr.trans hTr.symm)
+  have hslot := store_slot_le hv v (m := a) hal le_rfl (hCT ▸ hC0s)
+  have hBTs := slot_le_of_frame_anc (Φ := ⟨HonestBlocks r, B, ∅⟩) hgeo hBT
+  have h0 : 0 ≤ evtTime r a := (hv.in_horizon _ (List.getElem_mem hal)).1.trans_eq
+    (Family.evtTime_of (List.getElem?_eq_getElem hal)).symm
+  exact after_resetCut_of_drained (L := Reads.atCut r v (a + 1)) hD h0 (by omega)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **`WrittenLockHeld` from `WrittenSourceLock`** in a run drained at `u ≤ B.slot`: a record write
+of `x ⪰ ⟨B, PENDING⟩` is an unvetoed confirmation (`RecordWrite`'s regular disjunct is not
+vetoed), `x`'s block is above the reset seed (`seed_below_proposal_of_drained`), and the write
+is after the reset snapshot (`write_after_resetCut`). -/
+theorem writtenLockHeld_of_source [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hBz : slotStart r B.slot ≤ z)
+    (hBH : B ∈ HonestBlocks r) (hW : WrittenSourceLock r g d z) : WrittenLockHeld r g B d z := by
+  intro v a p en ℓ x he hc hva had hw _ hBx
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  obtain ⟨X, hXH, hXh, hXB, -⟩ := seed_below_proposal_of_drained hv hnc hD hAdm hB hu hBz
+  obtain ⟨G0, -, hext⟩ := id hBx
+  obtain ⟨T, hT, hTr, hBT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G0, ∅⟩) hinj hBH hext
+  obtain ⟨w, k, hk, hwk, hTk⟩ := honestBlock_highCut hT
+  have hH : HighAt r (resetHeight r g) x.root :=
+    highAt_iff.mpr ⟨w, k, hk, hwk, T, hTk, hTr,
+      height_lt_of_highAnchor hv hnc hXH hXh (hXB.trans hBT) hTk⟩
+  obtain ⟨-, hopt | hreg⟩ := Compat.recordWrite_iff.mp hw
+  · obtain ⟨U, hUi, hsel, -⟩ := hopt
+    have hcand : Confirmation.Candidate (eraseFrame ℓ.frame)
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) x := by
+      have h := hsel
+      unfold Confirmation.optimisticSelect at h
+      dsimp only at h
+      split at h
+      · exact (Confirmation.deepest_spec h).1.1
+      · cases h
+    have hres := write_after_resetCut hv hnc hD hu hT hBT he hc hva hTr hcand
+    obtain ⟨l, n, hl, hrx⟩ := refinedSourceOf_iff.mp
+      (hW v a p x hva hres had ⟨en, he, ℓ, hc, Or.inr ⟨U, hUi, hsel⟩⟩ hH)
+    obtain ⟨hls, hn, hnz⟩ := resetSources_iff.mp hl
+    exact ⟨l, n, (highSourceLock_iff.mp hls).1, hn, hnz, hrx⟩
+  · obtain ⟨q, hq, hk', hqf, hconf, hveto, -⟩ := hreg
+    have hcand : Confirmation.Candidate (eraseFrame ℓ.frame) q.slot x := by
+      have h := (Confirmation.deepest_spec hconf).1.1
+      rwa [hqf] at h
+    have hres := write_after_resetCut hv hnc hD hu hT hBT he hc hva hTr hcand
+    obtain ⟨l, n, hl, hrx⟩ := refinedSourceOf_iff.mp
+      (hW v a p x hva hres had ⟨en, he, ℓ, hc, Or.inl ⟨q, hq, hk', hconf, hveto⟩⟩ hH)
+    obtain ⟨hls, hn, hnz⟩ := resetSources_iff.mp hl
+    exact ⟨l, n, (highSourceLock_iff.mp hls).1, hn, hnz, hrx⟩
 
 end Consensus.EpbsGoldilocks
 
