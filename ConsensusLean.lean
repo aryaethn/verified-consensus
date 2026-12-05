@@ -79,6 +79,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Statu
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
