@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldChains
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Records
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 
@@ -155,6 +156,48 @@ theorem FGStoreExecution.entry_kept {ι : Type} {K : QuorumFamily ι P.n}
   obtain ⟨v, hvQ, hvH⟩ := hmeet Y Z i Q hAY hZX hY hZ hp hQ hv
   obtain ⟨a, ⟨W, hW, -, ha⟩, hav, haT⟩ := hv v hvQ
   exact hE W hW a ha haT (hav ▸ hvH)
+
+/-- A high held justification is compatible, or leaving its entry selects an actual
+counted certificate whose fault budget fails. Only that selected budget is needed. -/
+theorem FGStoreExecution.J_compatible_or_budget_failure {ι : Type}
+    {K : QuorumFamily ι P.n} {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hg : P.genesisBlock acp₀ ∈ st.tree)
+    (hgen : st.σ P.genesisRoot = FG.ChainState.init P.fg)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    (hentry : ∀ Y ∈ st.tree, ∃ A ∈ st.tree,
+      A.root = (st.σ Y.root).Th ∧ st.Anc A Y ∧
+      (st.σ A.root).h = (st.σ Y.root).h ∧ (st.σ A.root).Th = A.root)
+    {U : Set (NodeBlock P ACP)} (hU : Coherent U) (hsub : st.tree ⊆ U)
+    (F : Finset (Fin P.n)) {B J W : NodeBlock P ACP} {Hz : Nat}
+    (hW : W ∈ st.tree) (hJ : J ∈ st.tree)
+    (hanc : Goldilocks.Anc st.tree (P.genesisBlock acp₀) W)
+    (hJr : J.root = (st.σ W.root).J) (hj : Hz + 1 ≤ (st.σ W.root).hj)
+    (hrow : ∀ A ∈ st.tree, Hz + 1 ≤ (st.σ A.root).h → (st.σ A.root).Th = A.root →
+      ¬ Goldilocks.Compatible U A B →
+      ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload, a.T = A.root → a.val ∈ F) :
+    Goldilocks.Compatible U J B ∨
+      ∃ Y Z i Q, st.Anc J Y ∧ st.Anc Z W ∧ Y ∈ st.tree ∧ Z ∈ st.tree ∧
+        Z.parent = some Y.root ∧
+        E.CountedQuorum (((C.chains Y.root).map C.embed) ++ [C.embed Z]) i Q ∧
+        ¬ (K.model i).Ok F := by
+  classical
+  by_cases hc : Goldilocks.Compatible U J B
+  · exact Or.inl hc
+  obtain ⟨A, hA, hAW, hAr, hAh, hAT⟩ :=
+    (C.chain_pairs_entry hgen hstep hentry hanc).1 (by omega)
+  obtain rfl : A = J := hU.1 (hsub hA) (hsub hJ) (hAr.trans hJr.symm)
+  have hI := E.invariant (C.replay W hW)
+  have hlt := hI.hj_lt_h
+  rw [C.view_stateAt] at hlt
+  obtain ⟨Y, Z, i, Q, hJY, hZW, hY, hZ, hp, hQ, hv⟩ :=
+    C.entry_change_quorum hg hstep hAW hAT (by rintro ⟨hh, -⟩; omega)
+  refine Or.inr ⟨Y, Z, i, Q, hJY, hZW, hY, hZ, hp, hQ, ?_⟩
+  intro hf
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, hq⟩ := (E.countedQuorum_iff _ _ _).1 hQ
+  obtain ⟨v, hvQ, hvF⟩ := (K.model i).share F Q Q hf hq hq
+  obtain ⟨a, ⟨X, hX, -, ha⟩, hav, haT⟩ := hv v (Finset.mem_inter.1 hvQ).1
+  exact hvF (hav ▸ hrow _ hA (by omega) hAT hc X hX a ha haT)
 
 /-- The state of a held block is above its justification: `h_j < h`. -/
 theorem hj_lt_h (hr : st.Reachable acp₀) {B : NodeBlock P ACP} (hB : B ∈ st.tree) :
