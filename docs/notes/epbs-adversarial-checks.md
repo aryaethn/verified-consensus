@@ -843,3 +843,59 @@ The question: on the replayed walk from the anchor to a slot-s proposal Q, every
 - **No counterexample, and no frozen statement is hit.** It is a proof-route dependency. For a
   read that has only `AlignedStart` and no warm window (G1 and G3), stock has no counterpart. The
   pins give anchor equality at `ts s`, not honest slot-(s−1) votes above `ap`.
+
+### Rows without a warm window
+
+**Which rows use the replay with only `AlignedStart`.**
+- The honest-vote prefix is needed wherever an honest slot-s seat must be shown to vote for an
+  honest slot-s proposal B.
+- **Rows with a warm window (covered by the prefix lemma as stock states it):**
+  - G4(b) conjuncts 1–4 carry `FGDrained`/`RecoveredDrained` at `b.slot` or `b.slot + 1`. Since
+    `slot(a) ≥ slot(g) + 3` and `drainTime = slot(a) + 2k + 5 ≤ u`, stock's `s₀ + 2k ≤ s + 1`
+    holds.
+  - G1's persistence and `OptimisticFullRead` parts carry `FGDrained (s+1)` and
+    `RecoveredDrained (s+1)`.
+  - The healthy rows read after the heal.
+- **The G1 prompt-reveal part takes the qualifying release check as a hypothesis,** so it needs
+  no replay.
+- **G4(b)'s Sleepy disjunct uses the sleepy invariant instead:** `V_s`, where honest votes extend
+  every earlier event.
+- **Only G3's vote conjuncts lack a warm window.** These are `paymentCount n ≤ eventualKeys` and
+  `releaseCount n ≤ heldHeads`. G3 has only `AlignedStart B.slot`, and GST may be as late as
+  `ts s − Δ`, so slot s−1 can be entirely before GST. Stock has no G3 (economics is ePBS-only), so
+  there is no stock lemma to mirror.
+
+**Is the prefix true there? Not in general, but the anchor order holds by another route.**
+- **Honest slot-(s−1) votes need not extend `ap`.** They may come from before GST, and
+  `AlignedStart` pins only the anchors at `ts s`.
+- **The pin plus view inclusion give `aq ⪰ ap` whenever `ap` comes from a lock that unlock
+  tests.**
+  - The voter's merged support is a subset of the proposer's. A merged vote counts as support
+    only if its target was stamped before the freeze, or if it was in the proposer's declared
+    support. `AdmissionService` puts every vote an honest node admitted before the freeze into the
+    proposer's declaration, and the honest voter's relay gets its block to the proposer by `ts s`.
+  - Held seats are likewise included, up to equivocation evidence. So the unlock conflicts of any
+    node at the voter are a subset of those at the proposer.
+  - If the proposer's anchor lock was unlock-tested (slot < s−1), then `conflict_p(ap) < c/2`.
+    Hence `conflict_v(ap) < c/2`.
+  - The voter's pinned lock has target at or above `ap`, so its trimmed destination stays at or
+    above `ap`.
+- **Open case:** the proposer's `ap` comes from a slot-(s−1) lock, which unlock does not test.
+  - Then the voter can trim an older lock below `ap` once the declaration adds equivocation
+    evidence that the voter had not seen at `ts s`.
+  - Example with `c = 4`. The proposer holds a fast lock from `{h1, f1}`, and f1 later
+    equivocates only toward the proposer. One honest voter, h2, conflicts with `ap`. At the cast
+    the voter counts 2 conflicts, which is ≥ `c/2`, and trims below `ap`.
+  - The walk still climbs back to `ap`: the score is h1 + h3 + the wildcard f1 = 3 of 4, a strict
+    majority.
+  - So the real walk does not fail. Only B's (ii), as stated with a majority of unique ballots,
+    fails, because the honest unique ballots are 2 of 4.
+
+**Verdict.**
+- **No counterexample to a frozen statement.** The G3 vote conjuncts have no warm-window supplier,
+  but the anchor order follows from the pin and view inclusion in the tested-lock case.
+- **In the exempt-lock case, the walk's own wildcard count gives the direction.** B's gate lemma
+  should accept the score the walk actually uses (wildcards included) when the majority includes
+  equivocators, instead of requiring unique honest ballots.
+- **Still argued, not checked:** comparability of the voter's live locks, and frame growth between
+  `ts s − 1` and the cast.
