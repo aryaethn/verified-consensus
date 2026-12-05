@@ -284,31 +284,29 @@ theorem served_row_processed {g z : Time} (hnet : NetService r g z) {x y : V} {j
   obtain ⟨k, hki, hproc, htime⟩ := hnet.signedRow x j row hx hs y i hy hi hiz hd
   exact ⟨k, lt_of_le_of_ne hki fun h => (h ▸ htime).not_ge hd, hproc⟩
 
-/-- **High records lie on the carrier's line** (supplier interface, not a correctness
-premise). Every signature through `t` by a node honest at its signing and at the reset cut,
-whose height pair or finality pair is at a height `h` above the reset height, names the
-entry at `h` of the carrier `Q`'s line, measured in any honest store through `z` that holds
-that entry below `Q`. -/
+/-- **High targets lie on the carrier's line** (supplier interface, not a correctness
+premise). Every signature through `t` by a horizon-honest node at a height above the reset
+height targets the entry at that height of the carrier `Q`'s line, measured in any honest
+store through `z` that holds that entry below `Q`. -/
 def HighRecordsOnLine (r : (epbsSystem ep V).Run) (g : Time) (Q : Beacon (Fintype.card V))
     (t z : Time) : Prop :=
   ∀ x k (a : Goldilocks.FG.Att (Fintype.card V)),
-    r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) → SignAt r x k a → evtTime r k ≤ t →
-    ∀ h T, ((a.h = h ∧ a.T = T) ∨ a.fin = some (h, T)) → resetHeight r g + 1 ≤ h →
+    r.2.point.HonestAt x r.2.horizon → SignAt r x k a → evtTime r k ≤ t →
+    resetHeight r g + 1 ≤ a.h →
     ∀ y j E, HonestCut r y j → r.2.cutTime j ≤ z → E ∈ (Reads.atCut r y j).node.fg.tree →
       Goldilocks.Anc (HonestBlocks r) E Q →
-      ((Reads.atCut r y j).node.fg.σ E.root).h = h →
-      ((Reads.atCut r y j).node.fg.σ E.root).Th = E.root → T = E.root
+      ((Reads.atCut r y j).node.fg.σ E.root).h = a.h →
+      ((Reads.atCut r y j).node.fg.σ E.root).Th = E.root → a.T = E.root
 
 theorem highRecordsOnLine_iff (r : (epbsSystem ep V).Run) (g : Time)
     (Q : Beacon (Fintype.card V)) (t z : Time) :
     HighRecordsOnLine r g Q t z ↔
       ∀ x k (a : Goldilocks.FG.Att (Fintype.card V)),
-        r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) → SignAt r x k a →
-        evtTime r k ≤ t →
-        ∀ h T, ((a.h = h ∧ a.T = T) ∨ a.fin = some (h, T)) → resetHeight r g + 1 ≤ h →
+        r.2.point.HonestAt x r.2.horizon → SignAt r x k a → evtTime r k ≤ t →
+        resetHeight r g + 1 ≤ a.h →
         ∀ y j E, HonestCut r y j → r.2.cutTime j ≤ z → E ∈ (Reads.atCut r y j).node.fg.tree →
           Goldilocks.Anc (HonestBlocks r) E Q →
-          ((Reads.atCut r y j).node.fg.σ E.root).h = h →
-          ((Reads.atCut r y j).node.fg.σ E.root).Th = E.root → T = E.root := Iff.rfl
+          ((Reads.atCut r y j).node.fg.σ E.root).h = a.h →
+          ((Reads.atCut r y j).node.fg.σ E.root).Th = E.root → a.T = E.root := Iff.rfl
 
 end Consensus.EpbsGoldilocks
