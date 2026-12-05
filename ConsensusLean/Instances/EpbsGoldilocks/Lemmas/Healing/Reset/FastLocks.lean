@@ -89,6 +89,45 @@ theorem olderFastStatusCarry_iff {b : Beacon (Fintype.card V)} :
         b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
         l.target.status ≠ .pending → RunExtends r l.target ⟨b.root, .pending⟩ := Iff.rfl
 
+/-- **Named input: the beacon carry for high older locks** (`OlderFastBeaconCarry` for targets
+high above `H`; non-high locks go through the reset seed). -/
+def OlderFastBeaconCarryHigh (r : (epbsSystem ep V).Run) (H : Nat) (b : Beacon (Fintype.card V)) :
+    Prop :=
+  ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+    r.2.cutTime n < slotStart r b.slot →
+    ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+      b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+      HighAt r H l.target.root →
+      ∃ L ∈ HonestBlocks r, L.root = l.target.root ∧ Goldilocks.Anc (HonestBlocks r) L b
+
+theorem olderFastBeaconCarryHigh_iff {H : Nat} {b : Beacon (Fintype.card V)} :
+    OlderFastBeaconCarryHigh r H b ↔ ∀ v n, n ≤ r.2.events.length →
+      r.2.point.HonestAt v (r.2.cutTime n) → r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        HighAt r H l.target.root →
+        ∃ L ∈ HonestBlocks r, L.root = l.target.root ∧ Goldilocks.Anc (HonestBlocks r) L b :=
+  Iff.rfl
+
+/-- **Named input: the status carry for high older locks** (`OlderFastStatusCarry` for targets
+high above `H`). -/
+def OlderFastStatusCarryHigh (r : (epbsSystem ep V).Run) (H : Nat) (b : Beacon (Fintype.card V)) :
+    Prop :=
+  ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+    r.2.cutTime n < slotStart r b.slot →
+    ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+      b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+      l.target.status ≠ .pending → HighAt r H l.target.root →
+      RunExtends r l.target ⟨b.root, .pending⟩
+
+theorem olderFastStatusCarryHigh_iff {H : Nat} {b : Beacon (Fintype.card V)} :
+    OlderFastStatusCarryHigh r H b ↔ ∀ v n, n ≤ r.2.events.length →
+      r.2.point.HonestAt v (r.2.cutTime n) → r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        l.target.status ≠ .pending → HighAt r H l.target.root →
+        RunExtends r l.target ⟨b.root, .pending⟩ := Iff.rfl
+
 /-- **Named input: the next-slot case.** A fast lock of slot `b.slot - 1` held at an honest cut
 before `ts(b.slot)` is comparable with `⟨b, PENDING⟩`: the lock's `3/4` quorum of
 slot-`b.slot - 1` ballots reaches the proposer by `ts(b.slot)` and its walk keeps the target. -/
@@ -231,6 +270,29 @@ theorem fastLocksComparable_of_carry (hv : (epbsSystem ep V).Valid r)
     exact nodesComparable_iff.mpr
       (Or.inr (runExtends_pending_of_anc (honestChildBinds hv hnc) hL hLb .pending))
   · exact nodesComparable_iff.mpr (Or.inr (hstatus v n hn hvn hts l hl hf hk h2 hp))
+
+/-- **Honest proposals extend recent fast locks, from high-only older carries.** Non-high locks go
+through the reset seed (`fastLocksComparable_of_high`); high locks two or more slots old through
+the high beacon carry (PENDING targets) and the high status carry (FULL or EMPTY targets), and
+locks of the previous slot through the next-slot case. -/
+theorem fastLocksComparable_of_high_carry (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {H : Nat} {b : Beacon (Fintype.card V)}
+    (hF : CommitteeHonestHalf r (b.slot - ep.k)) (hseed : SeedCarry r H (b.slot - ep.k) b)
+    (hbeacon : OlderFastBeaconCarryHigh r H b) (hstatus : OlderFastStatusCarryHigh r H b)
+    (hnext : NextSlotFastCarry r b) : FastLocksComparable r b := by
+  refine fastLocksComparable_of_high hv hnc hF hseed fun v n hn hvn hts l hl hf hk hH => ?_
+  have hlt := lock_slot_lt_of_cut hv hn hts hl
+  by_cases h1 : l.slot + 1 = b.slot
+  · exact hnext v n hn hvn hts l hl hf h1
+  have h2 : l.slot + 2 ≤ b.slot := by omega
+  by_cases hp : l.target.status = .pending
+  · obtain ⟨L, hL, hLr, hLb⟩ := hbeacon v n hn hvn hts l hl hf hk h2 hH
+    have hx : l.target = ⟨L.root, .pending⟩ := by
+      rw [hLr, ← hp]
+    rw [hx]
+    exact nodesComparable_iff.mpr
+      (Or.inr (runExtends_pending_of_anc (honestChildBinds hv hnc) hL hLb .pending))
+  · exact nodesComparable_iff.mpr (Or.inr (hstatus v n hn hvn hts l hl hf hk h2 hp hH))
 
 end Consensus.EpbsGoldilocks
 
