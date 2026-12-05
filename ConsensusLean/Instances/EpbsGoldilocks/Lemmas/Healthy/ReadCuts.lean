@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
@@ -1015,8 +1016,9 @@ theorem openingCasts_of_unanimous (hv : (epbsSystem ep V).Valid r)
     (healthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hzH : z ≤ r.2.horizon) (hs : 1 ≤ B.slot) (hg : g ≤ slotStart r (B.slot - 1))
     (hz : slotStart r B.slot + 3 * r.1.ΔAC ≤ z)
-    (unanimous : ∀ a j, EmittedAt r a j → a.slot = B.slot → r.2.cutTime (j + 1) ≤ z →
-      a.target = ⟨B.root, .pending⟩) :
+    (unanimous : ∀ x j e ℓ em a, r.2.point.HonestAt x (evtTime r j) →
+      e ∈ eventLog r x j → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head a →
+      a.slot = B.slot → evtTime r j ≤ z → a.target = ⟨B.root, .pending⟩) :
     ∀ k ∈ r.2.sel (.c1 B.slot), r.2.point.HonestAt (r.2.key k) r.2.horizon →
       ∃ j, EmittedAt r ⟨k, B.slot, ⟨B.root, .pending⟩⟩ j := by
   intro k hk hh
@@ -1025,7 +1027,12 @@ theorem openingCasts_of_unanimous (hv : (epbsSystem ep V).Valid r)
   rw [hslot] at htime
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   change 4 * r.1.ΔAC * (B.slot : Time) + 3 * r.1.ΔAC ≤ z at hz
-  have htarget := unanimous a j he hslot (by linarith only [htime, hz, hΔ])
+  obtain ⟨q, hq, hhead, hhon⟩ := emittedAt_iff.mp he
+  obtain ⟨⟨e, he', ℓ, hcut, em, hem, hmsg⟩, -⟩ := Family.mem_talliesAt hv hq hhead
+  obtain ⟨ev, hev, hqtime⟩ := cast_event r hv hq hhead
+  have hclock : evtTime r j = q.time := by simpa [evtTime, Model.Run.cutTime, hev] using hqtime
+  have htarget := unanimous _ _ _ _ _ _ (hclock.symm ▸ hhon) he' hcut hem hmsg hslot
+    (show r.2.cutTime (j + 1) ≤ z by linarith only [htime, hz, hΔ])
   have ha : a = ⟨k, B.slot, ⟨B.root, .pending⟩⟩ := by cases a; simp_all
   exact ⟨j, ha ▸ he⟩
 
@@ -1239,7 +1246,7 @@ read frame. An already advanced floor requires neither local witness. -/
 theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintype.card V)}
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     (healthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    (hg : max g 0 ≤ slotStart r B.slot)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot)
     (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC))
     (input : let s := B.slot
       let x : Node := ⟨B.root, .pending⟩
@@ -1258,11 +1265,13 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
         let A := eraseState e.acPre
         let Φ := eraseFrame ℓ.frame
         (Extends Φ x (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) x) ∧
-        B ∈ Ψ.viableTree Ψ.tree))
+        (B ∈ Ψ.tree ∧ ∀ C ∈ L.node.fg.tree, Ψ.Anc Ψ.F C → Ψ.Anc C B →
+          C ∈ Ψ.viableTree L.node.fg.tree)))
     {z : Time} (net : NetService r g z) (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
-    (proposed : Proposed ep r i B) (opening : B ∈ HonestBlocks r)
-    (cast : ∀ k ∈ r.2.sel (.c1 B.slot), r.2.point.HonestAt (r.2.key k) r.2.horizon →
-      ∃ j, EmittedAt r ⟨k, B.slot, ⟨B.root, .pending⟩⟩ j) :
+    (hzH : z ≤ r.2.horizon) (proposed : Proposed ep r i B) (opening : B ∈ HonestBlocks r)
+    (unanimous : ∀ x j e ℓ em a, r.2.point.HonestAt x (evtTime r j) →
+      e ∈ eventLog r x j → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head a →
+      a.slot = B.slot → evtTime r j ≤ z → a.target = ⟨B.root, .pending⟩) :
     ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut
       (slotStart r B.slot + 6 * r.1.ΔAC)) ⟨B.root, .pending⟩ := by
   let s := B.slot
@@ -1277,19 +1286,40 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   have hjk : j < k := event_lt_endCut (List.getElem?_eq_some_iff.mp hev).1 hj.le
   have hk : k ≤ r.2.events.length := Nat.findGreatest_le _
   have hon := (ready.readyCut_endCut hv).2.2.1
-  have joined := batch_joined_of_healthy hv healthy hg ready hev
-  obtain ⟨anchor, viable⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
+  let Δ := r.1.ΔAC
+  have hΔ : 0 < Δ := r.1.ΔAC_pos
+  have hg' : max g 0 ≤ slotStart r s := by linarith only [hg, hΔ]
+  have joined := batch_joined_of_healthy hv healthy hg' ready hev
+  obtain ⟨anchor, hB, lineViable⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
+  let Ψ := Goldilocks.Node.frame L.node
+  have viable : B ∈ Ψ.viableTree Ψ.tree := by
+    obtain ⟨_, hFB, W, _, hW, hBW⟩ :=
+      lineViable B hB.1 (Goldilocks.Anc.restrict .refl hB.2) .refl
+    exact ⟨hB, hFB, W, ⟨hW.1, hW.2.1⟩, hW, hBW⟩
   have endFloor := viable.2.1.mono fun _ h => store_subset_honestBlocks hv hk hon h.1
   have hFB := ((Family.F_anc_le hv y (show j + 1 ≤ k by omega)).mono
     (store_subset_honestBlocks hv hk hon)).trans endFloor
-  let Δ := r.1.ΔAC
-  have hΔ : 0 < Δ := r.1.ΔAC_pos
-  have hgz : g ≤ slotStart r s := (le_max_left g 0).trans hg
+  have hgz : g ≤ slotStart r s := (le_max_left g 0).trans hg'
   have hfz : slotStart r s + 3 * Δ ≤ z := by linarith only [deadline, hΔ]
+  have hs : 1 ≤ s := by
+    by_contra! h
+    have hzero : s = 0 := by omega
+    change max g 0 + 4 * Δ ≤ slotStart r s at hg
+    rw [hzero] at hg
+    simp only [slotStart, Nat.cast_zero, mul_zero] at hg
+    linarith only [hg, hΔ, le_max_right g (0 : Time)]
+  have hprev : g ≤ slotStart r (s - 1) := by
+    have hslot : ((s - 1 : Nat) : Time) = (s : Time) - 1 := by
+      rw [Int.ofNat_sub hs, Int.ofNat_one]
+    change g ≤ 4 * Δ * ((s - 1 : Nat) : Time)
+    rw [hslot, mul_sub, mul_one]
+    change max g 0 + 4 * Δ ≤ 4 * Δ * (s : Time) at hg
+    linarith only [hg, le_max_left g (0 : Time)]
+  have cast := openingCasts_of_unanimous hv healthy hzH hs hprev hfz unanimous
   have hkH : r.2.cutTime (j + 1) = t := hj
   have hobs : slotStart r s + Δ ≤ r.2.horizon := by linarith only [ready.2.1, hΔ]
   have hseat := seatHonestMajority_of_healthy healthy (s := s)
-    (hg.trans (le_add_of_nonneg_right hΔ.le)) hobs
+    (hg'.trans (le_add_of_nonneg_right hΔ.le)) hobs
   obtain ⟨hslot, hphase⟩ := batch_regularPhase (r := r) y j s
   have tally := regularTally_mem_talliesAt hv hev joined hslot hphase
   have sameOpening D (hD : D ∈ HonestBlocks r) (hr : D.root = B.root) : D = B :=
@@ -1320,7 +1350,6 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     change Wire.taggedRoot ep.genesisRoot (r.2.hash item) ≠ ep.genesisRoot
     unfold Wire.taggedRoot
     split <;> omega
-  let Ψ := Goldilocks.Node.frame L.node
   have held : ∃ C ∈ Ψ.tree, C.root = B.root := ⟨B, viable.1, rfl⟩
   have above : Extends Ψ ⟨Ψ.F.root, .pending⟩ ⟨B.root, .pending⟩ := by
     have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).2.1
