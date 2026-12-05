@@ -1,12 +1,14 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
 public section
@@ -752,6 +754,33 @@ theorem ProtectedPrefixAt.runExtends_read {y : V} {k : Nat} {x : Node}
       fun C hC D hD he => unique C (held C hC) D (held D hD) he
     exact lift (extends_refinedTip_of_record_and_anchor hfinite hroot floorPresent hFx hRec hAnchor)
 
+/-- When the floor has not covered the prefix, a stored unexpired lock over
+that prefix gives anchor protection, provided the prefix is in the domain
+and the anchor is on its line. -/
+theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
+    (h : let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let sp := Family.params L
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+      AC.domain sp L.node.ac Φ Φ.tree x ∧ l ∈ L.node.ac.locks ∧ sp.slot L.time ≤ l.expiry ∧
+      Extends Φ x l.target ∧ (∃ B ∈ Φ.tree, B.root = l.target.root) ∧
+      (Extends Φ x (AC.anchor sp L.node.ac Φ L.time) ∨
+        Extends Φ (AC.anchor sp L.node.ac Φ L.time) x)) :
+    ProtectedPrefixAt r y k x := by
+  classical
+  let L := Reads.atCut r y k
+  let Φ := Goldilocks.Node.frame L.node
+  obtain ⟨hF, hrec, hdom, hmem, hexp, hxl, hr, hcmp⟩ := h
+  have held := Family.frame_header_retained r y k
+  let seen := (L.node.ac.blocks.map Prod.fst).toFinset
+  have hfinite : Φ.tree.Finite :=
+    (Finset.finite_toSet seen).subset (fun C hC => List.mem_toFinset.mpr (held C hC))
+  have unique := (Family.retained_headers r y k).2
+  have hroot : Set.InjOn (fun C : Beacon (Fintype.card V) => C.root) Φ.tree :=
+    fun C hC D hD he => unique C (held C hC) D (held D hD) he
+  obtain ⟨a, ha, _, _, _, hxa⟩ := AC.exists_live hfinite hroot hmem hexp hr hdom hxl
+  exact Or.inr ⟨hF, hrec, AC.extends_anchor_of_comparable hfinite hroot hcmp ha hxa⟩
+
 /-- Compatibility consumes comparability of actual sources, not comparability
 with the opening. The floor is itself a source when there is no usable record. -/
 theorem confirmedReads_compatible_of_sources {Q : Node → Prop} {y w : V} {j k : Nat}
@@ -818,6 +847,90 @@ theorem ProtectedPrefixAt.interval {y : V} {i j : Nat} {x : Node} (hij : i ≤ j
     · rcases ih (Nat.le_of_succ_le hkj) with hF | ⟨_, hRec, _⟩
       · exact Or.inl (trans hF hFG)
       · exact Or.inr ⟨hG, hR hRec, hA⟩
+
+/-- Full participation makes an honest later reader ready at an earlier represented
+deadline, provided the earlier catch-up window is itself after GST. -/
+theorem readyRead_earlier_of_healthy {g d t : Time} {y : V}
+    (healthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hd : 0 ≤ d) (hdt : d ≤ t) (ready : ReadyRead ep r y t)
+    (catchStart : max g 0 ≤ max 0 (d - (epbsSystem ep V).cDur (epbsContract ep) r - 1)) :
+    ReadyRead ep r y d := by
+  refine ⟨hd, hdt.trans ready.2.1, ?_, ?_⟩
+  · exact fun hf => ready.2.2.1 (r.2.point.faultyAt_mono hdt hf)
+  · intro u hu hud
+    exact healthy.2.1.2 y u (catchStart.trans hu) (hud.trans (hdt.trans ready.2.1))
+      (fun hf => ready.2.2.1 (r.2.point.faultyAt_mono (hud.trans hdt) hf))
+
+/-- A drained slot leaves enough time after the reset snapshot for the full
+catch-up window at its regular confirmation deadline. -/
+theorem batch_catchStart_of_drain {g a : Time} {s : Nat} (ha : resetCut r g ≤ a)
+    (hs : drainTime ep r a ≤ s) :
+    max g 0 ≤ max 0 (slotStart r s + 6 * r.1.ΔAC -
+      (epbsSystem ep V).cDur (epbsContract ep) r - 1) := by
+  let Δ := r.1.ΔAC
+  let L : Time := 4 * Δ
+  let G := max g 0
+  have hΔ : 0 < Δ := r.1.ΔAC_pos
+  have hL : 0 < L := Int.mul_pos (by decide) hΔ
+  have hG : 0 ≤ G := le_max_right g 0
+  have hq : 0 ≤ G / L := Int.ediv_nonneg hG hL.le
+  have hsnap : L * (G / L + 3) ≤ a := by
+    change L * (((G / L).toNat + 3 : Nat) : Time) ≤ a at ha
+    push_cast at ha
+    rwa [Int.toNat_of_nonneg hq] at ha
+  have hdiv : G / L + 3 ≤ a / L := by
+    apply (Int.le_ediv_iff_mul_le hL).2
+    rwa [mul_comm]
+  have hcast : G / L + 3 + 9 ≤ (s : Time) := by
+    have hk : (2 : Time) ≤ (ep.k : Time) := by exact_mod_cast ep.two_le_k
+    change (a / L).toNat + 2 * ep.k + 5 ≤ s at hs
+    have hs' : ((a / L).toNat : Time) + 2 * (ep.k : Time) + 5 ≤ (s : Time) := by
+      exact_mod_cast hs
+    have hnon : 0 ≤ a / L := le_trans (by linarith only [hq]) hdiv
+    rw [Int.toNat_of_nonneg hnon] at hs'
+    linarith only [hk, hdiv, hs']
+  have hm := mul_le_mul_of_nonneg_left hcast hL.le
+  have hmod := Int.emod_lt_of_pos G hL
+  have hrem := Int.emod_add_mul_ediv G L
+  apply le_max_of_le_right
+  change G ≤ L * (s : Time) + 6 * Δ - 19 * Δ - 1
+  rw [mul_add, mul_add] at hm
+  change G % L < 4 * Δ at hmod
+  change G % L + L * (G / L) = G at hrem
+  change L * (G / L) + (4 * Δ) * 3 + (4 * Δ) * 9 ≤ L * (s : Time) at hm
+  have hΔ1 : (1 : Time) ≤ Δ := hΔ
+  linarith only [hm, hmod, hrem, hΔ1]
+
+/-- Put the later query's reader at the opening's actual regular deadline. -/
+theorem readyRead_batch_of_drained {g a z t : Time} {s : Nat} {y : V}
+    (drained : DrainedAt ep r g a s z) (ha : resetCut r g ≤ a)
+    (hdt : slotStart r s + 6 * r.1.ΔAC ≤ t) (ready : ReadyRead ep r y t) :
+    ReadyRead ep r y (slotStart r s + 6 * r.1.ΔAC) := by
+  have hslot : 0 ≤ slotStart r s :=
+    mul_nonneg (mul_nonneg (by decide) r.1.ΔAC_pos.le) (Int.natCast_nonneg s)
+  have hd := add_nonneg hslot (mul_nonneg (by decide) r.1.ΔAC_pos.le : (0 : Time) ≤ 6 * r.1.ΔAC)
+  exact readyRead_earlier_of_healthy drained.2.2.1 hd hdt ready
+    (batch_catchStart_of_drain ha drained.2.2.2.2.1)
+
+/-- End-of-time cuts preserve the order of query times, including equal deadlines. -/
+theorem read_endCut_le {d t : Time} (h : d ≤ t) :
+    ((epbsSystem ep V).trace r).endCut d ≤ ((epbsSystem ep V).trace r).endCut t := by
+  unfold Trace.endCut
+  exact Nat.findGreatest_mono_left (fun _ hs => hs.trans h) _
+
+/-- Transport opening protection from the exact batch deadline to a later time
+read. The step supplier must preserve the refined prefix, not merely its root. -/
+theorem ProtectedPrefixAt.read_later {y : V} {d t : Time} {x : Node} (hdt : d ≤ t)
+    (initial : ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) x)
+    (keep : let tr := (epbsSystem ep V).trace r
+      tr.endCut d ≤ tr.endCut t →
+      ProtectedPrefixAt r y (tr.endCut d) x → ProtectedPrefixAt r y (tr.endCut t) x)
+    (hF : let Φ := Goldilocks.Node.frame (Reads.atCut r y
+      (((epbsSystem ep V).trace r).endCut t)).node; Φ.F ∈ Φ.tree)
+    (lift : ∀ {a b : Node}, Extends (Goldilocks.Node.frame (Reads.atCut r y
+      (((epbsSystem ep V).trace r).endCut t)).node) a b → RunExtends r a b) :
+    RunExtends r x (confirmedRead r y t) :=
+  (keep (read_endCut_le hdt) initial).runExtends_read hF lift
 
 end Consensus.EpbsGoldilocks
 
