@@ -9,6 +9,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
@@ -173,6 +175,28 @@ theorem regularRead_of_saved_gate {V : Type} [Fintype V] [DecidableEq V] {ep : E
   change _ = (AC.regular sp A Φ t s).saved s at hGate
   rwa [hGate, AC.regular_saved_tally, Function.update_self] at hx
 
+open Family in
+/-- A saved row at a joined native regular gate supplies a regular read with its
+exact early support, independently of whether that gate changed `latestConfirmed`. -/
+theorem regularRead_of_native_saved {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {v : V} {i s : Nat} {t : Time} {x : Node}
+    (he : r.2.events[i]? = some (.tick v t))
+    (hHon : r.2.point.HonestAt v (r.2.cutTime (i + 1)))
+    (hj : AC.joined (params (Reads.atCut r v i)) (Reads.atCut r v i).node.ac t)
+    (hs : (params (Reads.atCut r v i)).slot t = s + 1)
+    (ht : let sp := params (Reads.atCut r v i); t = sp.ts (sp.slot t) + 2 * sp.Δ)
+    (hx : (Reads.atCut r v (i + 1)).node.ac.saved s = some x)
+    (hGate : let L := Reads.atCut r v i
+      (Reads.atCut r v (i + 1)).node.ac.saved s = (AC.regular (params L)
+        (eraseState L.node.ac) (eraseFrame (Goldilocks.Node.frame L.node)) t s).saved s) :
+    let L := Reads.atCut r v i
+    ∃ q, RegularRead r v i q s x ∧ q.heads.support =
+      ((eraseState L.node.ac).headView (eraseFrame (Goldilocks.Node.frame L.node)) s
+        (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support := by
+  exact regularRead_of_saved_gate (List.getElem?_eq_some_iff.mp he).1 hHon hx hGate
+    (regularTally_mem_talliesAt hv he hj hs ht)
+
 /-- A slow source lies below the confirmation of its honest regular writer. An optimistic
 write cannot account for it, even if its target has since moved to an ancestor. -/
 theorem slowSource_regularRead {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
@@ -237,6 +261,27 @@ theorem olderLock_comparable_of_savedRead {V : Type} [Fintype V] [DecidableEq V]
       (optimisticRelayed_of_netService hv hnet) hl hWrite hk hk' rfl hg hz) with h | h
     · exact nodesComparable_iff.mpr (Or.inr h)
     · exact nodesComparable_iff.mpr (Or.inl h)
+
+open Family in
+/-- A non-genesis supporter uses an actual accepting event as its block stamp.
+Equality of erased headers identifies the accepted block by root coherence. -/
+theorem slowCarry_block_stamp {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {w : V} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : B ∈ (Reads.atCut r w i).node.fg.tree)
+    (hBg : B.root ≠ ep.genesisRoot) {t : Time}
+    (ht : (eraseBlock B, t) ∈ (Reads.atCut r w i).node.ac.blocks) :
+    ∃ e < i, AcceptAt r w e B ∧ evtTime r e = t := by
+  rcases block_entry_inserted r hv w i _ ht with h | ⟨e, he, ht, D, hD, hA⟩
+  · change (eraseBlock B, t) ∈ [((params (Reads.atCut r w 0)).toParams.genesisBlock
+      (epbsAC (params (Reads.atCut r w 0))).genesisPayload, (0 : Time))] at h
+    have hroot := congrArg (fun x : Beacon (Fintype.card V) × Time => x.1.root)
+      (List.mem_singleton.mp h)
+    exact (hBg hroot).elim
+  · have hEq : D = B := (heldBlocks_coherent hv hnc).1
+      (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, e + 1, accept_tree hv hA⟩)
+      (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, i, hB⟩) (congrArg (·.root) hD)
+    exact ⟨e, he, hEq ▸ hA, ht.symm⟩
 
 /-- The slot preceding a clean slow source's slot starts after GST. The first reset
 signature must be after the reset cut: before then its height would be in the snapshot. -/
