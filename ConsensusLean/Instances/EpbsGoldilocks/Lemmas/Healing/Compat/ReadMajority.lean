@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -240,6 +241,20 @@ theorem honestViewMajority_of_casts (hv : (epbsSystem ep V).Valid r)
   · change (r.2.sel (.c1 s)).card < 2 * ((r.2.sel (.c1 s)).filter
       fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon).card
     omega
+
+/-- **`HonestReadMajority` in a drained run**: `honestReadMajority_of_casts` with the honest
+seats' casts from `honest_seat_casts` (Healthy's awake clause and `z ≤ horizon`). -/
+theorem honestReadMajority_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) : HonestReadMajority r g z :=
+  honestReadMajority_of_casts hv hnc hD (honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2)
+
+/-- **`HonestViewMajority` in a drained run**: `honestViewMajority_of_casts` with the honest
+seats' casts from `honest_seat_casts`. -/
+theorem honestViewMajority_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) : HonestViewMajority r g z :=
+  honestViewMajority_of_casts hv hnc hD (honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2)
 
 end Consensus.EpbsGoldilocks
 
