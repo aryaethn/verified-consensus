@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
@@ -1984,26 +1985,9 @@ private theorem sleepy_optimistic_support_input (hv : (epbsSystem ep V).Valid r)
     fun a ha => ⟨(Finset.mem_filter.mp ha).1, (Finset.mem_filter.mp ha).2.1⟩⟩
 
 open Classical in
-/-- The shared run-level extraction contract, spelling out the emitted tally witness. -/
-def OptimisticSupporterExtraction (r : (epbsSystem ep V).Run) : Prop :=
-  (epbsSystem ep V).Valid r → ∀ {y : V} {j : Nat},
-    j < r.2.events.length → r.2.point.HonestAt y (r.2.cutTime (j + 1)) →
-    ∀ {q : Tally (Fintype.card V)}, q ∈ Reads.talliesAt r y j → q.kind = .optimistic →
-    ∀ {d : Time}, r.2.cutTime (j + 1) ≤ d →
-    2 * ((r.2.sel (.c1 q.slot)).filter (fun k =>
-      ¬ r.2.point.HonestAt (r.2.key k) d)).card < min (Fintype.card V) ep.headSeats →
-    ∀ {x : Node} {S : Finset (HeadVote (Fintype.card V))},
-    3 * min (Fintype.card V) ep.headSeats ≤ 4 * (S.image Ballot.signer).card →
-    (∀ b ∈ S, b ∈ q.heads.support ∧ Extends q.frame x b.target) →
-    ∃ a j', j' ≤ j ∧ a.slot = q.slot ∧ RunExtends r x a.target ∧ a ∈ q.heads.support ∧
-      r.2.point.HonestAt (r.2.key a.signer) d ∧
-      ∃ q' ∈ Reads.talliesAt r (r.2.key a.signer) j', q'.emittedHead = some a ∧
-        r.2.point.HonestAt (r.2.key a.signer) q'.time
-
-open Classical in
 /-- The optimistic supporter is an actual honest emitting call no later than its reader. -/
 theorem sleepy_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
-    (budget : OptimisticCommitteeBudget r) (extract : OptimisticSupporterExtraction r)
+    (budget : OptimisticCommitteeBudget r)
     {y : V} {j p s : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
     {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
@@ -2018,8 +2002,9 @@ theorem sleepy_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
       a.slot = s ∧ RunExtends r x a.target := by
   obtain ⟨q, S, hj, hq, hk, hslot, hF, hS, hm⟩ :=
     sleepy_optimistic_support_input hv budget he hℓ hu hs hx
-  obtain ⟨a, i, hij, has, hax, _, _, q', hq', ha', hw⟩ :=
-    extract hv hj hy hq hk (d := evtTime r j) le_rfl hF (S := S) hS hm
+  obtain ⟨a, i, hij, hem, has, hax, _, _⟩ :=
+    optimistic_supporter_emitted hv hj hy hq hk (d := evtTime r j) le_rfl hF (S := S) hS hm
+  obtain ⟨q', hq', ha', hw⟩ := emittedAt_iff.mp hem
   obtain ⟨k, hk⟩ := honestHeadAt_of_recorded hv hq' ha' hw
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   exact ⟨_, i, k, a, hk, laws.cutTime_mono (i + 1) (j + 1) (Nat.succ_le_succ hij) hj,
