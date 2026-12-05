@@ -365,7 +365,9 @@ theorem final_height_of_served_targets {g z : Time} (hnet : NetService r g z)
     {y i p e B Pr} (he : (eventLog r y i)[p]? = some e) (hcut : e.cut = .fg (.block B true))
     (hPr : Pr ∈ (fgBeforeCall r y i p).tree) (hparent : B.parent = some Pr.root)
     (hy : r.2.point.HonestAt y (evtTime r i)) (hiz : evtTime r i ≤ z)
-    (hpayload : B.fgPayload = (fgBeforeCall r y i p).proposalAttestations Pr)
+    (hpayload : ∀ k row, k < i → ProcessAttAt r y k row →
+      ((fgBeforeCall r y i p).σ Pr.root).validAtt row →
+      row ∈ B.fgPayload ∨ (fgBeforeCall r y i p).OnChain Pr row)
     (S : Finset (Fin (Fintype.card V)))
     (hS : (Family.params (Reads.atCut r y i)).toParams.fg.q ≤ S.card) :
     let σ := (fgBeforeCall r y i p).σ Pr.root
@@ -388,7 +390,9 @@ theorem final_height_of_served_targets {g z : Time} (hnet : NetService r g z)
         v ∈ (B.fgView.atts.foldl FG.ChainState.processAtt { σ with s := B.slot }).fin σ.hj) := by
     intro v hv
     obtain ⟨j, row, hs, hx, hd, rfl, hh, hT, hto, hf⟩ := hrows v hv
-    rcases proposal_places_served_row hnet hx hs hy hi hiz hd hpayload (Or.inl ⟨hh, hT⟩) with
+    obtain ⟨k, hki, hproc, htime⟩ := hnet.signedRow _ j row hx hs y i hy hi hiz hd
+    have hlt : k < i := lt_of_le_of_ne hki fun h => (h ▸ htime).not_ge hd
+    rcases hpayload k row hlt hproc (Or.inl ⟨hh, hT⟩) with
       hrow | ⟨C, _, hC, hrow⟩
     · obtain ⟨ht, hf'⟩ := brow row hrow hh hT
       exact ⟨ht hto, fun hb hpend => hf' _ (hf hb hpend) hpend⟩
@@ -446,7 +450,9 @@ theorem final_height_of_drained_targets {g a z v : Time} {u y i p e B Pr}
     (he : (eventLog r y i)[p]? = some e) (hcut : e.cut = .fg (.block B true))
     (hPr : Pr ∈ (fgBeforeCall r y i p).tree) (hparent : B.parent = some Pr.root)
     (hy : r.2.point.HonestAt y (evtTime r i)) (hiz : evtTime r i ≤ z)
-    (hpayload : B.fgPayload = (fgBeforeCall r y i p).proposalAttestations Pr)
+    (hpayload : ∀ k row, k < i → ProcessAttAt r y k row →
+      ((fgBeforeCall r y i p).σ Pr.root).validAtt row →
+      row ∈ B.fgPayload ∨ (fgBeforeCall r y i p).OnChain Pr row)
     (hgv : max g 0 ≤ v) (hv : v + r.1.ΔFG ≤ evtTime r i) :
     let σ := (fgBeforeCall r y i p).σ Pr.root
     (∀ k, r.2.point.HonestAt (r.2.key k) r.2.horizon → ∃ j row,
@@ -631,7 +637,9 @@ theorem final_step_of_reports {g a z v : Time} {u y i p e B Pr h}
     (he : (eventLog r y i)[p]? = some e) (hcut : e.cut = .fg (.block B true))
     (hPr : Pr ∈ (fgBeforeCall r y i p).tree) (hparent : B.parent = some Pr.root)
     (hy : r.2.point.HonestAt y (evtTime r i)) (hiz : evtTime r i ≤ z)
-    (hpayload : B.fgPayload = (fgBeforeCall r y i p).proposalAttestations Pr)
+    (hpayload : ∀ k row, k < i → ProcessAttAt r y k row →
+      ((fgBeforeCall r y i p).σ Pr.root).validAtt row →
+      row ∈ B.fgPayload ∨ (fgBeforeCall r y i p).OnChain Pr row)
     (hgv : max g 0 ≤ v) (hv : v + r.1.ΔFG ≤ evtTime r i)
     (hle : h ≤ ((fgBeforeCall r y i p).σ Pr.root).h) :
     let σ := (fgBeforeCall r y i p).σ Pr.root
@@ -659,7 +667,9 @@ theorem final_step_of_close_reports {g a z v : Time} {K u y i p e B Pr Q}
     (hPr : Pr ∈ (fgBeforeCall r y i p).tree) (hparent : B.parent = some Pr.root)
     (hQP : Goldilocks.Anc (HonestBlocks r) Q Pr)
     (hy : r.2.point.HonestAt y (evtTime r i)) (hiz : evtTime r i ≤ z)
-    (hpayload : B.fgPayload = (fgBeforeCall r y i p).proposalAttestations Pr)
+    (hpayload : ∀ k row, k < i → ProcessAttAt r y k row →
+      ((fgBeforeCall r y i p).σ Pr.root).validAtt row →
+      row ∈ B.fgPayload ∨ (fgBeforeCall r y i p).OnChain Pr row)
     (hgv : max g 0 ≤ v) (hv : v + r.1.ΔFG ≤ evtTime r i) :
     let pre := fgBeforeCall r y i p
     let post := fgBeforeCall r y i (p+1)
@@ -731,7 +741,7 @@ theorem final_step_seed_at_cuts {g : Time} {x y i j p e} {A B Pr : Beacon (Finty
     (clean : CleanRun r) (ha : AcceptAt r x i A)
     (he : (eventLog r y j)[p]? = some e) (hcut : e.cut = .fg (.block B true))
     (hPr : Pr ∈ (fgBeforeCall r y j p).tree) (hAP : Goldilocks.Anc (HonestBlocks r) A Pr)
-    (seed : resetHeight r g + 2 ≤ ((Reads.atCut r x (i+1)).node.fg.σ A.root).h) :
+    (seed : resetHeight r g + 2 ≤ ((Reads.atCut r x (i + 1)).node.fg.σ A.root).h) :
     let pre := fgBeforeCall r y j p
     let post := fgBeforeCall r y j (p+1)
     (resetHeight r g + 2 ≤ (pre.σ A.root).h) ∧
@@ -781,8 +791,11 @@ theorem final_adjacent_step {g a z : Time} {i j p K : Nat} {A B Pr : Beacon (Fin
     (he : (eventLog r (r.2.key B.proposer) j)[p]? = some e) (hcut : e.cut = .fg (.block B true))
     (hPr : Pr ∈ (fgBeforeCall r (r.2.key B.proposer) j p).tree) (hparent : B.parent = some Pr.root)
     (hAP : Goldilocks.Anc (HonestBlocks r) A Pr)
-    (hpayload : B.fgPayload = (fgBeforeCall r (r.2.key B.proposer) j p).proposalAttestations Pr)
-    (seed : resetHeight r g + 2 ≤ ((Reads.atCut r (r.2.key A.proposer) (i + 1)).node.fg.σ A.root).h) :
+    (hpayload : ∀ k row, k < j → ProcessAttAt r (r.2.key B.proposer) k row →
+      ((fgBeforeCall r (r.2.key B.proposer) j p).σ Pr.root).validAtt row →
+      row ∈ B.fgPayload ∨ (fgBeforeCall r (r.2.key B.proposer) j p).OnChain Pr row)
+    (seed : resetHeight r g + 2 ≤
+      ((Reads.atCut r (r.2.key A.proposer) (i + 1)).node.fg.σ A.root).h) :
     let pre := fgBeforeCall r (r.2.key B.proposer) j p
     let post := fgBeforeCall r (r.2.key B.proposer) j (p + 1)
     let h := (pre.σ A.root).h
@@ -813,6 +826,127 @@ theorem final_adjacent_step {g a z : Time} {i j p K : Nat} {A B Pr : Beacon (Fin
   obtain ⟨hs, finish⟩ := final_step_seed_at_cuts r run.1 ha he hcut hPr hAP seed
   exact finish (final_step_of_close_reports r dr run cover he hcut hPr hparent hAP hy
     (ht ▸ hbz) hpayload hτ hserve hs reports)
+
+open Goldilocks in
+/-- At the logged AC proposal, valid pooled rows are signed into the payload
+or already carried by the raw parent's chain. -/
+def FinalProposalRows : Prop :=
+  ∀ j (B : Beacon (Fintype.card V)), Proposed ep r j B → 0 < B.slot →
+    let y := r.2.key B.proposer
+    ∃ pp e ℓ Pr, (eventLog r y j)[pp]? = some e ∧ e.cut = .ac ℓ ∧ ℓ.call = .proposal ∧
+      Pr ∈ (fgBeforeCall r y j pp).tree ∧ B.parent = some Pr.root ∧
+      ∀ row, row ∈ (fgBeforeCall r y j pp).atts →
+        ((fgBeforeCall r y j pp).σ Pr.root).validAtt row →
+        row ∈ B.fgPayload ∨ (fgBeforeCall r y j pp).OnChain Pr row
+
+open Goldilocks in
+/-- The erased-head filter cannot omit a valid row missing from the raw chain. -/
+theorem finalProposalRows : FinalProposalRows r := by
+  classical
+  intro j B hB hpos
+  obtain ⟨pp, e, ℓ, _, _, Pr, he, hc, hcall, _, hPr, _, hparent, hpayload⟩ :=
+    proposal_parent_logged hB hpos
+  refine ⟨pp, e, ℓ, Pr, he, hc, hcall, hPr, hparent, fun row hpool hvalid => ?_⟩
+  by_cases hon : (fgBeforeCall r (r.2.key B.proposer) j pp).OnChain Pr row
+  · exact Or.inr hon
+  have hnot : ¬ (fgBeforeCall r (r.2.key B.proposer) j pp).OnChain (eraseBlock Pr) row := by
+    by_cases h : eraseBlock Pr = Pr
+    · rwa [h]
+    · exact not_onChain_erase_of_ne hPr h
+  left
+  rw [hpayload]
+  exact List.mem_filter.mpr ⟨hpool, decide_eq_true ⟨hvalid, hnot⟩⟩
+
+open Goldilocks in
+/-- Transport a row processed before the proposal event to the accepting call.
+The parent state and its ancestors are fixed across the two stores; no
+equality of their pools is required. -/
+private theorem final_rows_at_accept {j p : Nat} {B Pr : Beacon (Fintype.card V)}
+    (proposal : FinalProposalRows r) (hB : Proposed ep r j B) (hpos : 0 < B.slot)
+    (hPr : Pr ∈ (fgBeforeCall r (r.2.key B.proposer) j p).tree)
+    (hparent : B.parent = some Pr.root) :
+    let y := r.2.key B.proposer
+    ∀ k row, k < j → ProcessAttAt r y k row →
+      ((fgBeforeCall r y j p).σ Pr.root).validAtt row →
+      row ∈ B.fgPayload ∨ (fgBeforeCall r y j p).OnChain Pr row := by
+  intro y k row hk hproc hv
+  obtain ⟨pp, _, _, P, _, _, _, hP, hpar, hrows⟩ := proposal j B hB hpos
+  let st := (Reads.atCut r y (j + 1)).node.fg
+  have hr := reachable_atCut (r := r) y (j + 1)
+  have roots : Set.InjOn Block.root st.tree := by
+    intro C hC D hD hCD
+    change st.blocks C.root = some C at hC
+    change st.blocks D.root = some D at hD
+    rw [hCD, hD] at hC
+    exact (Option.some.inj hC).symm
+  have sub (q : Nat) : (fgBeforeCall r y j q).tree ⊆ st.tree := (fgBeforeCall_tree_bounds y j q).2
+  have hEq : P = Pr := roots (sub pp hP) (sub p hPr) (Option.some.inj (hpar.symm.trans hparent))
+  subst P
+  have hrpp := reachable_fgBeforeCall (r := r) y j pp
+  have hrp := reachable_fgBeforeCall (r := r) y j p
+  have hσ := ProtocolBlocks.σ_eq_of_mem hrpp hrp roots (sub pp) (sub p) hP hPr
+  rcases hrows row (mem_atts_of_processed (p := pp) hk hproc) (hσ.symm ▸ hv) with
+    hrow | ⟨X, hX, hXP, hx⟩
+  · exact Or.inl hrow
+  · have hXP' := ProtocolBlocks.anc_of_anc_universe hrp (Store.accepted_tree _ _ _ _ hr).2.1
+      (sub p) (hXP.mono (sub pp)) hPr
+    have hX' : X ∈ (fgBeforeCall r y j p).tree := by
+      by_cases h : X = Pr
+      · exact h ▸ hPr
+      · exact (Anc.mem hXP' h).1
+    exact Or.inr ⟨X, hX', hXP', hx⟩
+
+open Goldilocks in
+/-- Each honest reporter supplies a close report at the fixed anchor's height,
+unless the later acceptance has already advanced above it. -/
+def FinalCloseRows (g a z : Time) : Prop :=
+  ∀ i j (A B : Beacon (Fintype.card V)), HealthyRun r g → DrainedAt ep r g a A.slot z →
+    HonestProposal r i A → HonestProposal r j B → B.slot = A.slot + ep.fgSlots →
+    AcceptAt r (r.2.key A.proposer) i A → slotStart r B.slot ≤ z →
+    ∀ p e, (eventLog r (r.2.key B.proposer) j)[p]? = some e → e.cut = .fg (.block B true) →
+    let pre := fgBeforeCall r (r.2.key B.proposer) j p
+    let post := fgBeforeCall r (r.2.key B.proposer) j (p + 1)
+    let h := (pre.σ A.root).h
+    resetHeight r g + 2 ≤ h →
+    ∃ K, HighTargetsOnLine r (resetHeight r g) A K ∧
+      ∀ k, let x := r.2.key k
+        r.2.point.HonestAt x r.2.horizon →
+        (∃ l q Φ S R, l < K ∧ evtTime r l ≤ slotStart r (A.slot + 1) + 2 * r.1.ΔAC ∧
+          ReportEntry r x l q Φ S ∧ R ∈ (fgBeforeCall r x l q).tree ∧ eraseBlock R = S ∧
+          Goldilocks.Anc (HonestBlocks r) A R ∧ ((fgBeforeCall r x l q).σ R.root).h = h) ∨
+        h < (post.σ B.root).h
+
+open Goldilocks in
+/-- Use short-horizon transfer to seat the later parent, then advance at the
+actual accepting call and carry the seed into the later proposal's post-cut. -/
+theorem final_adjacent_step_of_suppliers {g a z : Time} {i j p : Nat}
+    {A B : Beacon (Fintype.card V)}
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key B.proposer) j))}
+    (run : HealthyRun r g) (dr : DrainedAt ep r g a A.slot z)
+    (transfer : ShortHorizonParentTransfer r g a z) (proposal : FinalProposalRows r)
+    (rows : FinalCloseRows r g a z) (hA : HonestProposal r i A) (hB : HonestProposal r j B)
+    (hgap : B.slot = A.slot + ep.fgSlots) (ha : AcceptAt r (r.2.key A.proposer) i A)
+    (hbz : slotStart r B.slot ≤ z)
+    (seed : resetHeight r g + 2 ≤
+      ((Reads.atCut r (r.2.key A.proposer) (i + 1)).node.fg.σ A.root).h)
+    (he : (eventLog r (r.2.key B.proposer) j)[p]? = some e)
+    (hcut : e.cut = .fg (.block B true)) :
+    (let st := fgBeforeCall r (r.2.key B.proposer) j (p + 1)
+     (st.σ A.root).h < (st.σ B.root).h) ∧
+    resetHeight r g + 2 ≤ ((Reads.atCut r (r.2.key B.proposer) (j + 1)).node.fg.σ B.root).h := by
+  have hg : A.slot + 2 ≤ B.slot := by have := ep.two_le_fgSlots; omega
+  have hm : slotStart r (A.slot + 2) ≤ slotStart r B.slot :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hg) (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
+  have hclose : slotStart r A.slot + 6 * r.1.ΔAC ≤ z := by
+    unfold slotStart at hm hbz ⊢
+    push_cast at hm
+    linarith only [hm, hbz, r.1.ΔAC_pos]
+  obtain ⟨Pr, _, hparent, hAP, hPr⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
+    A.slot i j A B run dr hA hB le_rfl hg hclose hbz p e he hcut
+  have hs := (final_step_seed_at_cuts r run.1 ha he hcut hPr hAP seed).1
+  obtain ⟨K, hcover, hrows⟩ := rows i j A B run dr hA hB hgap ha hbz p e he hcut hs
+  exact final_adjacent_step r run dr hcover ha hB hgap hbz he hcut hPr hparent hAP
+    (final_rows_at_accept r proposal hB.1 (by omega) hPr hparent) seed hrows
 
 open Goldilocks FGProjection.RunCuts in
 /-- Move the three strict height steps from their accepting calls into the

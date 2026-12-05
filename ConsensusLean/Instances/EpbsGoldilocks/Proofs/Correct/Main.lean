@@ -28,15 +28,21 @@ theorem correct_of_rows (nonFraming : NonFraming ep V) (finalMonotone : FinalMon
     finalAccountable, healthyLive, sleepySafe, sleepyLive, healedSafe, persists⟩,
     adequate, realizable hfg htimeout⟩
 
-/-- Assemble the five AC rows from their native run contracts. -/
+/-- Assemble the five AC rows, building the finalized liveness read from the
+four fixed anchors and their proof-side suppliers. -/
 theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1 ep V)
-    (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V) (outage : OutageReadPoint ep V) :
+    (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V) (outage : OutageReadPoint ep V)
+    (own : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorOwnAccept r g a z)
+    (seed : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorSeed r g a z)
+    (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z)
+    (rows : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCloseRows r g a z) :
     EpbsGoldilocksCorrect (V := V) ep := by
   intro hfg htimeout
   exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_readPoint htimeout healing healthy localRead)
+    (healthyLive_of_anchor_steps htimeout healing healthy localRead own seed transfer
+      finalProposalRows rows)
     (sleepySafe_of (SleepyRowInputs.of_layer1 sleepy service))
     (sleepyLive_of_readPoint service sleepy localRead)
     (healedSafe_of_readPoint htimeout healing healthy localRead)
