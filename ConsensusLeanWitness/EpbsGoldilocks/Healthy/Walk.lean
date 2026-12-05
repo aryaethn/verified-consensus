@@ -154,7 +154,7 @@ theorem directMajority_iff {n : Nat} (B : Beacon n) (ptc : PtcCount n) :
   inst_congr
 
 /-- `chooseStatus` on a chain, computable. -/
-def chooseStatusC (A : State sp.n) (c : List (Beacon sp.n)) (hr : List Nat) (slot : Nat)
+def chooseStatusC (A : State sp.n) (c : List (Beacon sp.n)) (_hr : List Nat) (slot : Nat)
     (B : Beacon sp.n) (ptc : PtcCount sp.n) (viable : Node → Prop) [DecidablePred viable]
     (votes : Declaration sp.n Node) : Status :=
   if slot ≤ B.slot then .pending
@@ -168,7 +168,7 @@ def chooseStatusC (A : State sp.n) (c : List (Beacon sp.n)) (hr : List Nat) (slo
     let f := scoreC votes (Ext c ⟨B.root, .full⟩) true
     let e := scoreC votes (Ext c ⟨B.root, .empty⟩) true
     let fullEligible := viable ⟨B.root, .full⟩ ∧
-      (¬(∃ P ∈ c, P.root ∈ hr ∧ B.parent = some P.root) ∨ (participantsC votes).card < 2 * f)
+      (¬viable ⟨B.root, .empty⟩ ∨ (participantsC votes).card < 2 * f)
     if fullEligible ∧ (¬viable ⟨B.root, .empty⟩ ∨ e ≤ f) then .full
     else if viable ⟨B.root, .empty⟩ then .empty else .pending
 
@@ -180,12 +180,9 @@ theorem Chain.chooseStatus_eq (hc : Chain c) (A : State sp.n) (anchor : Node) (s
       chooseStatusC A c hr slot B ptc vc votes := by
   have hv' : viable = vc := funext fun x => propext (hv x)
   subst hv'
-  have hp : ForkChoice.parentViable (chainFrame c F hr) B ↔
-      ∃ P ∈ c, P.root ∈ hr ∧ B.parent = some P.root :=
-    ⟨fun ⟨P, ⟨hP, hPr⟩, h⟩ => ⟨P, hP, hPr, h⟩, fun ⟨P, hP, hPr, h⟩ => ⟨P, ⟨hP, hPr⟩, h⟩⟩
   unfold chooseStatus chooseStatusC ForkChoice.olderStatus
   dsimp only
-  rw [hp, fullHeld_iff, directMajority_iff]
+  rw [fullHeld_iff, directMajority_iff]
   repeat rw [extends_eq hc]
   repeat rw [score_eq]
   repeat rw [participants_eq]

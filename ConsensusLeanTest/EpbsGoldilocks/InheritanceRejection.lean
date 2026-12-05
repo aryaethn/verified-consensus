@@ -15,7 +15,7 @@ use a frame with a viable beacon parent. The anchor has not crossed either statu
   statuses tie, but FULL does not qualify and the walk takes EMPTY.
 * `older_split_descends_to_current_child`: a 2/2 split at an older `B` with a viable parent. The
   walk takes EMPTY and reaches the current-slot child binding it, instead of orphaning it.
-* `waiver_admits_full_zero_votes`: the waiver allows a sampled FULL but not an unsampled FULL.
+* `viable_empty_wins_zero_votes`: with EMPTY viable, even sampled FULL needs a majority.
 * `stale_origin_40_10_50` (Trace A): a node that reads 40 honest and 10 faulty PTC YES votes and
   a late joiner that reads none disagree on the direct tally, so a rule that rereads the origin's
   tally after slot `s+1` splits honest nodes. From slot `s+2` `chooseStatus` reads only the merged
@@ -135,26 +135,19 @@ theorem older_defaults_empty_30_40_30 (ptc : PtcCount 100) (signed : Envelope 10
   decide
 
 open Classical in
-/-- A viable beacon with a nonviable beacon parent uses the waiver, but still needs the
-exact sampled envelope. The public domain admits EMPTY in either case. -/
-theorem waiver_admits_full_zero_votes :
+/-- With zero votes and EMPTY in the public domain, the walk takes EMPTY regardless of
+payload readiness or the absence of the beacon parent. -/
+theorem viable_empty_wins_zero_votes :
     ∀ (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) (A : State sp.n), B.parent ≠ some B.root →
     let Φ : Frame sp.n := ⟨{B}, B, {B}⟩
     chooseStatus Φ ⟨B.root,.pending⟩ (B.slot + 2) B ⟨∅,∅⟩ (emptyCount B)
-      (AC.domain sp A Φ Φ.tree) A.holds id =
-      (if ReadyPayload B A.holds A.sampled id then .full else .empty) := by
+      (AC.domain sp A Φ Φ.tree) A.holds id = .empty := by
   classical
-  intro sp B A hp Φ
+  intro sp B A _ Φ
   have hv : B ∈ Φ.viableTree Φ.tree := ⟨by simp [Φ], .refl, B, by simp [Φ], by simp [Φ], .refl⟩
-  have hf : AC.domain sp A Φ Φ.tree ⟨B.root,.full⟩ ↔ ReadyPayload B A.holds A.sampled id := by
-    constructor
-    · rintro ⟨C,hC,_,hor⟩; obtain rfl : C = B := Set.mem_singleton_iff.mp hC.1
-      exact (hor.resolve_left (by simp)).1 rfl
-    · intro h; exact ⟨B,hv,rfl,Or.inr ⟨fun _ => h,Or.inl (by simp [Φ])⟩⟩
   have he : AC.domain sp A Φ Φ.tree ⟨B.root,.empty⟩ :=
     ⟨B,hv,rfl,Or.inr ⟨by simp,Or.inl (by simp [Φ])⟩⟩
-  have hn : ¬ ForkChoice.parentViable Φ B := by simpa [ForkChoice.parentViable, Φ] using hp
-  simp [chooseStatus, ForkChoice.olderStatus, hf, he, hn, Declaration.score,
+  simp [chooseStatus, ForkChoice.olderStatus, he, Declaration.score,
     Declaration.participants]
 
 /-- Changing only the selected declaration reverses a fresh older split. -/
@@ -170,18 +163,13 @@ theorem older_uses_selected_batch :
     castDecl_participants, castDecl_score_dec, ↓reduceIte]
   decide
 
-/-- Without a waiver, a sole in-domain EMPTY needs no support and the walk takes it. A sole
-in-domain FULL still needs a strict majority: the raw tip stops before the FULL edge, and
-presentation changes its status only outside the walk. -/
-theorem sole_unsupported_full_defaults_empty :
+/-- The walk takes the sole in-domain status even without votes, and presentation preserves FULL. -/
+theorem sole_unsupported_full_selects_full :
     let walk (keep : Status) := headWalk parentFrame ⟨1,.pending⟩ 3 ⟨∅,∅⟩ emptyCount ⟨∅,∅⟩
       (fun x => x.status = keep) (fun _ => True) id 1 B1 .pending
-    walk .empty = ⟨1,.empty⟩ ∧ walk .full = ⟨1,.pending⟩ ∧
-      AC.present (walk .full) = ⟨1,.empty⟩ ∧ AC.present (walk .full) true = walk .full := by
-  have noChild {C : Beacon 100} : ¬ ChildBinds B1 C .pending := fun h => h.2.2
-  simp [headWalk, chooseStatus, B1_slot, ForkChoice.olderStatus, parentViable_B1,
-    Declaration.score, Declaration.participants, noChild, AC.present]
-  rfl
+    walk .empty = ⟨1,.empty⟩ ∧ walk .full = ⟨1,.full⟩ ∧
+      AC.present (walk .full) = ⟨1,.full⟩ ∧ AC.present (walk .full) true = walk .full := by
+  simp [headWalk, chooseStatus, B1_slot, ForkChoice.olderStatus, AC.present]
 
 /-- The current-slot child of an older `B`, binding `(B, EMPTY)`. -/
 abbrev C2 : Beacon 100 := beacon 100 2 3 0 0 0 (parent := some 1)

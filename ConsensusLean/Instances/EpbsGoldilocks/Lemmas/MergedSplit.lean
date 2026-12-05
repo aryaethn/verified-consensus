@@ -95,15 +95,14 @@ theorem full_score_le_half (Φ : Frame n) (B : Beacon n) (V : Declaration n Node
     exact hOppose v hvHeld (hvSigner ▸ hNot) hExt
   omega
 
-/-- When both statuses are viable and the anchor has not crossed FULL, the minority
+/-- When EMPTY is viable, the minority
 bound rules out FULL without needing any information about EMPTY's score. -/
 theorem not_selectsFull_of_no_majority {Φ : Frame n} {B : Beacon n} {V : Declaration n Node}
     {viable : Node → Prop}
-    (hParent : ForkChoice.parentViable Φ B)
+    (hEmpty : viable ⟨B.root, .empty⟩)
     (hMinority : 2 * V.score (Extends Φ ⟨B.root, .full⟩) true ≤ V.participants.card) :
     ForkChoice.olderStatus Φ V B viable ≠ .full := by
-  simp [ForkChoice.olderStatus, hParent, Nat.not_lt.mpr hMinority]
-  split <;> decide
+  simp [ForkChoice.olderStatus, hEmpty, Nat.not_lt.mpr hMinority]
 
 end Consensus.EpbsGoldilocks
 
