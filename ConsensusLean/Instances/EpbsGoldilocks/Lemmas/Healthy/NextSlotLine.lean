@@ -247,6 +247,21 @@ theorem finalized_anc_candidate (hv : (epbsSystem ep V).Valid r)
       omega
   · exact store_anc_of_held_anc hcoh (h.mono honestBlocks_subset_held) hbj
 
+/-- **(H1) in a drained run** (`hHigh_of_seed` with Joint's `highSeed_of_drained`): an honest
+ballot of slot at least `u` emitted by `z` and naming the honest block `b` puts `b`'s state above
+the reset height in every node's store holding `b`. -/
+theorem hHigh_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (haz : r.2.cutTime (j + 1) ≤ z) (hau : u ≤ a.slot) {b : Beacon (Fintype.card V)}
+    (hb : b ∈ HonestBlocks r) (hab : a.target.root = b.root) {v : V} {k : Nat}
+    (hbk : b ∈ (Reads.atCut r v k).node.fg.tree) :
+    resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h := by
+  obtain ⟨l, n, hl, hlu⟩ := highSeed_of_drained hv hnc hD hF
+  exact hHigh_of_seed hv hnc hD hF hK hl ha haz (by omega) hb hab hbk
+
 end Consensus.EpbsGoldilocks
 
 end
