@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envelope
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLaw
 
 public section
 
@@ -109,6 +110,11 @@ theorem foldl_updateCuts (st : AsChainShape.State sp R binding)
 noncomputable def restartCuts (st : AsChainShape.State sp R binding)
     (self : Fin sp.n) (t : Time) : List (Cut (goldilocksNode sp)) :=
   (Node.restart self st.node t).2
+
+theorem acLaws_restartCuts (st : AsChainShape.State sp R binding)
+    (self : Fin sp.n) (t : Time) :
+    Node.ACLaws AsChainShape.encodeAC self t st.node (restartCuts st self t) :=
+  Node.acLaws_restart AsChainShape.encodeAC self t st.node
 
 theorem foldl_restartCuts (st : AsChainShape.State sp R binding)
     (sign release : Fin sp.n → Time → Bool) (self : Fin sp.n) (t : Time) :
@@ -244,6 +250,105 @@ theorem foldl_recordOwnCuts (st : AsChainShape.State sp R binding)
     · rename_i k s h cs he
       exact False.elim (he _ _ _ _ rfl)
     · rfl
+
+theorem acLaws_tickCuts (st : AsChainShape.State sp R binding) :
+    Node.ACLaws AsChainShape.encodeAC st.envelope.self st.envelope.now st.node (tickCuts st) := by
+  classical
+  unfold tickCuts
+  split
+  · exact Node.acLaws_acCall _ _ _ _ _
+  · exact Node.acLaws_nil _ _ _ _
+
+theorem acLaws_proposalCuts (st : AsChainShape.State sp R binding) :
+    Node.ACLaws AsChainShape.encodeAC st.envelope.self st.envelope.now st.node
+      (proposalCuts st) := by
+  rw [proposalCuts, Node.acLaws_cons, Node.acLabelLaw_ac]
+  exact ⟨⟨rfl, rfl⟩, Node.acLaws_nil _ _ _ _⟩
+
+theorem acLaws_admissionCuts (as : List (FG.Att sp.n))
+    (st : NodeState (goldilocksNode sp) R) (self : Fin sp.n) (t : Time) :
+    Node.ACLaws AsChainShape.encodeAC self t st (admissionCuts as) := by
+  induction as generalizing st with
+  | nil => exact Node.acLaws_nil _ _ _ _
+  | cons a as ih =>
+    rw [admissionCuts, List.map_cons, Node.acLaws_cons]
+    exact ⟨Node.acLabelLaw_fg _ _ _ _, ih _⟩
+
+theorem acLaws_recordBlockCuts (st : AsChainShape.State sp R binding)
+    (k : Fin sp.n) (h : Blocks.Header Info) (hs : List (Blocks.Header Info × Nat)) :
+    Node.ACLaws AsChainShape.encodeAC st.envelope.self st.envelope.now st.node
+      (recordBlockCuts st k h hs) := by
+  unfold recordBlockCuts
+  dsimp only
+  cases he : (wireCodec sp binding st.envelope.voteIO).decode h.info with
+  | none => exact Node.acLaws_nil _ _ _ _
+  | some ap =>
+    rcases ap with ⟨atts, p⟩
+    cases hd : Goldilocks.NodeAsChainShape.rootOf hs h with
+    | none => exact Node.acLaws_nil _ _ _ _
+    | some d => exact Node.acLaws_onBlock _ _ _ _ _
+
+theorem acLaws_recordOwnCuts (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (hs : List (Blocks.Header Info × Nat)) :
+    Node.ACLaws AsChainShape.encodeAC st.envelope.self st.envelope.now st.node
+      (recordOwnCuts st o hs) := by
+  unfold recordOwnCuts
+  split
+  · exact acLaws_recordBlockCuts _ _ _ _
+  · exact Node.acLaws_nil _ _ _ _
+
+theorem acLaws_updateCuts (st : AsChainShape.State sp R binding)
+    (release : Fin sp.n → Time → Bool) :
+    Node.ACLaws AsChainShape.encodeAC st.envelope.self st.envelope.now st.node
+      (updateCuts st ++ updateAdmissions release st) := by
+  classical
+  unfold updateCuts updateAdmissions
+  dsimp only
+  cases he : AC.acToFG sp st.node.ac st.node.fg.toStore.toFrame st.envelope.now with
+  | mk ac target =>
+    cases target with
+    | none =>
+      simp only [List.append_nil, Node.acLaws_cons, Node.acLabelLaw_ac]
+      exact ⟨⟨trivial, rfl⟩, Node.acLaws_nil _ _ _ _⟩
+    | some b =>
+      simp only [List.cons_append, List.nil_append]
+      rw [Node.acLaws_cons, Node.acLabelLaw_ac]
+      refine ⟨⟨rfl, rfl⟩, ?_⟩
+      rw [Node.cutPost_ac]
+      simp only [ACInterface.step, he]
+      apply Node.acLaws_append
+      · exact Node.acLaws_attest _ _ _ _ _
+      · cases ha : st.node.fg.toStore.attest st.node.record st.envelope.self b with
+        | none => exact Node.acLaws_nil _ _ _ _
+        | some ar =>
+          rcases ar with ⟨a, record⟩
+          dsimp only
+          by_cases hr : release st.envelope.self st.envelope.now = true <;>
+            simp only [hr, ↓reduceIte]
+          · rw [Node.acLaws_cons]
+            exact ⟨Node.acLabelLaw_fg _ _ _ _, Node.acLaws_nil _ _ _ _⟩
+          · exact Node.acLaws_nil _ _ _ _
+
+theorem acLaws_pollCuts (st : AsChainShape.State sp R binding)
+    (release : Fin sp.n → Time → Bool) :
+    Node.ACLaws AsChainShape.encodeAC st.envelope.self st.envelope.now st.node
+      (pollCuts release st) := by
+  classical
+  unfold pollCuts
+  apply Node.acLaws_append
+  · split
+    · exact acLaws_admissionCuts _ _ _ _
+    · exact Node.acLaws_nil _ _ _ _
+  · rw [foldl_flushCuts]
+    have h := afterFlush_identity release st
+    have hk := congrArg Prod.fst h
+    have ht := congrArg Prod.snd h
+    dsimp only at hk ht
+    dsimp only
+    split
+    · rw [← hk, ← ht]
+      exact acLaws_updateCuts _ release
+    · exact Node.acLaws_nil _ _ _ _
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
