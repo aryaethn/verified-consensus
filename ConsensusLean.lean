@@ -390,6 +390,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeadBacking
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.RefinedSubset
