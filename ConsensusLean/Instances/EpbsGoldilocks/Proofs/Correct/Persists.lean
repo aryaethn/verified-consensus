@@ -752,21 +752,23 @@ private theorem outage_replay_frame_of_held {r : (epbsSystem ep V).Run} (clean :
   exact ⟨hC, ProtocolBlocks.anc_of_anc_universe (reachable_fgBeforeCall (r := r) y j p)
     (honestBlocks_coherent clean) (sub p) (hanc.mono (sub q)) hC⟩
 
-/-- Carry writer-seeded readiness through subsequent entries and to the cut at
-the end of the event. An FG entry can shrink the viable frame but cannot
-introduce an unready FULL lock target. -/
-private theorem outage_ready_after_entry {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {y : V} {j i σ : Nat} (hj : HonestCut r y (j + 1))
-    {seed : LogEntry (Family.params (Reads.atCut r y j))}
-    (hi : (eventLog r y j)[i]? = some seed)
-    (initial : ∀ l ∈ seed.acPost.locks, l.slot = σ →
-      FullReadyIn (eraseFrame (fgBeforeCall r y j i).toFrame) seed.acPost l.target)
-    (keep : ∀ p > i, ∀ e : LogEntry (Family.params (Reads.atCut r y j)),
+/-- Carry readiness from the cut or from a writer to every subsequent call and
+the end of the event. FG entries only change the frame and grow the pools. -/
+private theorem outage_event_ready {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {y : V} {j σ : Nat} (hj : HonestCut r y (j + 1)) (writer : Option Nat)
+    (initial : match writer with
+      | none => let L := Reads.atCut r y j
+        ∀ l ∈ L.node.ac.locks, l.slot = σ →
+          FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target
+      | some i => ∃ seed, (eventLog r y j)[i]? = some seed ∧
+        ∀ l ∈ seed.acPost.locks, l.slot = σ →
+          FullReadyIn (eraseFrame (fgBeforeCall r y j i).toFrame) seed.acPost l.target)
+    (keep : ∀ p ≥ (writer.map (· + 1)).getD 0, ∀ e : LogEntry (Family.params (Reads.atCut r y j)),
       (eventLog r y j)[p]? = some e →
       ∀ ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j))), e.cut = .ac ℓ →
       (∀ l ∈ e.acPre.locks, l.slot = σ → FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target) →
       ∀ l ∈ e.acPost.locks, l.slot = σ → FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target) :
-    (∀ p > i, ∀ e : LogEntry (Family.params (Reads.atCut r y j)),
+    (∀ p ≥ (writer.map (· + 1)).getD 0, ∀ e : LogEntry (Family.params (Reads.atCut r y j)),
       (eventLog r y j)[p]? = some e →
       ∀ l ∈ e.acPre.locks, l.slot = σ →
         FullReadyIn (eraseFrame (fgBeforeCall r y j p).toFrame) e.acPre l.target) ∧
@@ -815,21 +817,57 @@ private theorem outage_ready_after_entry {r : (epbsSystem ep V).Run} (clean : Cl
         A.observations = e.acPost.observations) : ready q A :=
     transfer (by omega) hpost same.1 (fun _ hx => same.2.1.symm ▸ hx)
       (fun _ hx => same.2.2.symm ▸ hx) (fun l hl => postHeld he l (same.1 ▸ hl))
-  have post : ∀ p ≥ i, ∀ e, log[p]? = some e → ready p e.acPost := by
+  let start := (writer.map (· + 1)).getD 0
+  have ls := eventLog_locks_forward (r := r) (y := y) (j := j)
+    (P := fun p ls => p = 0 → ls = (Reads.atCut r y j).node.ac.locks) (fun _ => rfl)
+    (fun p _ _ _ hp => by omega)
+  have ps := eventLog_payload_forward (r := r) y j
+    (P := fun p es os => p = 0 → es = (Reads.atCut r y j).node.ac.envelopes ∧
+      os = (Reads.atCut r y j).node.ac.observations) (fun _ => ⟨rfl, rfl⟩)
+    (fun p _ _ _ hp => by omega)
+  have noWriter (h : start = 0) : writer = none := by
+    cases hw : writer with
+    | none => rfl
+    | some i => simp [start, hw] at h
+  have first {A : State (Fintype.card V)}
+      (hl : A.locks = (Reads.atCut r y j).node.ac.locks)
+      (he : A.envelopes = (Reads.atCut r y j).node.ac.envelopes)
+      (ho : A.observations = (Reads.atCut r y j).node.ac.observations) (hn : writer = none) :
+      ready 0 A := by
+    rw [hn] at initial
+    intro l hm hs
+    have h := initial l (hl ▸ hm) hs
+    exact h.mono (fun _ hx => he.symm ▸ hx) (fun _ hx => ho.symm ▸ hx)
+  have entry0 (e : LogEntry (Family.params (Reads.atCut r y j))) (he : log[0]? = some e)
+      (hp : start ≤ 0) : ready 0 e.acPre :=
+    let pools := ps.2 0 e he rfl
+    first (ls.2 0 e he rfl) pools.1 pools.2 (noWriter (Nat.le_zero.mp hp))
+  have post : ∀ p, ∀ e, log[p]? = some e → start ≤ p + 1 → ready p e.acPost := by
     intro p
     induction p using Nat.strong_induction_on with
     | h p ih =>
-      intro hip e he
-      rcases Nat.eq_or_lt_of_le hip with rfl | hip
-      · rw [hi] at he
-        cases he
-        exact initial
-      have hlen := List.getElem?_eq_some_iff.mp he |>.1
-      have hprev : p - 1 < log.length := by omega
-      have ha : log[p - 1]? = some log[p - 1] := List.getElem?_eq_some_iff.mpr ⟨hprev, rfl⟩
-      have pre : ready p e.acPre := before_of_post (by omega) ha
-        (ih (p - 1) (by omega) (by omega) _ ha)
-        ((outage_adjacent_call_state ha).1 e (by rwa [show p - 1 + 1 = p by omega]))
+      intro e he hip
+      by_cases hp : start ≤ p
+      swap
+      · cases hw : writer with
+        | none => exact (hp (by simp [start, hw])).elim
+        | some i =>
+          have hstart : start = i + 1 := by simp [start, hw]
+          obtain rfl : i = p := by omega
+          rw [hw] at initial
+          obtain ⟨seed, hi, hseed⟩ := initial
+          rw [he] at hi
+          cases hi
+          exact hseed
+      have pre : ready p e.acPre := by
+        cases p with
+        | zero => exact entry0 e he hp
+        | succ k =>
+          have hlen := List.getElem?_eq_some_iff.mp he |>.1
+          have hk : k < log.length := by omega
+          have ha : log[k]? = some log[k] := List.getElem?_eq_some_iff.mpr ⟨hk, rfl⟩
+          exact before_of_post rfl ha (ih k (by omega) _ ha hp)
+            ((outage_adjacent_call_state ha).1 e he)
       cases hc : e.cut with
       | fg f =>
         obtain ⟨henv, hobs⟩ := entry_payload_step clean.1 y (List.mem_of_getElem? he)
@@ -838,22 +876,37 @@ private theorem outage_ready_after_entry {r : (epbsSystem ep V).Run} (clean : Cl
         exact (pre l (hl ▸ hm) hs).mono henv hobs
       | ac ℓ =>
         have hf := acCall_frame_eq_replay he hc
-        simpa only [frame, hf] using keep p hip e he ℓ hc (hf.symm ▸ pre)
-  have atEntry : ∀ p > i, ∀ e, log[p]? = some e → ready p e.acPre := by
+        simpa only [frame, hf] using keep p hp e he ℓ hc (hf.symm ▸ pre)
+  have atEntry : ∀ p ≥ start, ∀ e, log[p]? = some e → ready p e.acPre := by
     intro p hp e he
-    have hlen := List.getElem?_eq_some_iff.mp he |>.1
-    have hprev : p - 1 < log.length := by omega
-    have ha : log[p - 1]? = some log[p - 1] := List.getElem?_eq_some_iff.mpr ⟨hprev, rfl⟩
-    exact before_of_post (by omega) ha (post _ (by omega) _ ha)
-      ((outage_adjacent_call_state ha).1 e (by rwa [show p - 1 + 1 = p by omega]))
+    cases p with
+    | zero => exact entry0 e he hp
+    | succ k =>
+      have hlen := List.getElem?_eq_some_iff.mp he |>.1
+      have hk : k < log.length := by omega
+      have ha : log[k]? = some log[k] := List.getElem?_eq_some_iff.mpr ⟨hk, rfl⟩
+      exact before_of_post rfl ha (post k _ ha hp) ((outage_adjacent_call_state ha).1 e he)
   refine ⟨atEntry, ?_⟩
-  have hil : i < log.length := List.getElem?_eq_some_iff.mp hi |>.1
+  have hil : start ≤ log.length := by
+    cases hw : writer with
+    | none => simp [start, hw]
+    | some i =>
+      rw [hw] at initial
+      obtain ⟨e, he, _⟩ := initial
+      simpa only [start, hw, Option.map_some, Option.getD_some] using
+        Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp he).1
+  by_cases h0 : log.length = 0
+  · have hn := noWriter (by omega)
+    have pools := ps.1 h0
+    have hf := CallReplayFull (r := r) y j
+    rw [show (eventLog r y j).length = 0 from h0] at hf
+    simpa only [ready, frame, hf] using first (ls.1 h0) pools.1 pools.2 hn
   have last : log.length - 1 < log.length := by omega
   have ha : log[log.length - 1]? = some log[log.length - 1] :=
     List.getElem?_eq_some_iff.mpr ⟨last, rfl⟩
   have hend : log.length = log.length - 1 + 1 := by omega
   have endReady := before_of_post (q := log.length) (by omega) ha
-    (post _ (by omega) _ ha) ((outage_adjacent_call_state ha).2 hend)
+    (post _ _ ha (hend ▸ hil)) ((outage_adjacent_call_state ha).2 hend)
   simpa only [ready, frame, log, CallReplayFull] using endReady
 
 /-- Finality lies below a justified target. If that target is not genesis,
