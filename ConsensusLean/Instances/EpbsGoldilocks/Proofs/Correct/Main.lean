@@ -14,6 +14,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRu
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularBeacon
@@ -26,6 +27,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
@@ -380,7 +384,7 @@ theorem optimisticBeacon
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
         (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
-        NodesComparable r ⟨b.root, .pending⟩ l.target) :
+        l.slot + 1 = b.slot → NodesComparable r ⟨b.root, .pending⟩ l.target) :
     Batch.OptimisticBeacon (V := V) ep := by
   classical
   intro r avail hv hnc hadm i b hP _ _ _ hB hRD hprop v hRR hAJ
@@ -411,6 +415,31 @@ theorem optimisticBeacon
     le_add_of_nonneg_right (by positivity)
   have hFLC := fastLocksComparable_of_drained_seed hv hnc hD hadm hP
     (show b.slot = b.slot - 1 + 1 by omega) hij hb hcut hy (hti.symm ▸ hz) hseed hnext
+  let m := ((epbsSystem ep V).trace r).endCut (slotStart r b.slot - 1)
+  have hm : m ≤ r.2.events.length := Nat.findGreatest_le _
+  have hmC : r.2.cutTime m < slotStart r b.slot := by
+    by_cases hm0 : m = 0
+    · rw [hm0]
+      exact Int.mul_pos (by positivity) (show (0 : Int) < b.slot by omega)
+    · have ht : r.2.cutTime m ≤ slotStart r b.slot - 1 :=
+        Nat.findGreatest_of_ne_zero rfl hm0
+      exact ht.trans_lt (sub_lt_self _ (by decide))
+  have slow : ∀ l ∈ (Reads.atCut r v m).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
+      NodesComparable r ⟨b.root, .pending⟩ l.target := by
+    intro l hl hf he
+    have hlt := lock_slot_lt_of_cut hv hm hmC hl
+    by_cases hgap : l.slot + 2 ≤ b.slot
+    · have hExp := Family.lockExpiry_atCut r v m l hl
+      change l.expiry ≤ l.slot + ep.k at hExp
+      have hDrain := hD.2.2.2.2.1
+      unfold drainTime at hDrain
+      have hRead := (sub_le_self (slotStart r b.slot) (by decide : (0 : Time) ≤ 1)).trans hz
+      have hsrc : SourceLock r (b.slot - ep.k) l m := sourceLock_iff.mpr
+        (Or.inr ⟨hm, v, readAt_honest hRR hRead, hl, by omega⟩)
+      exact nodesComparable_iff.mpr (Or.inr (slowLock_runExtends_proposal_of_ballotCarry
+        hv hnc ⟨hP, hprop⟩ hD hsrc (hmC.le.trans hz) hf (by omega) hgap hadm
+        (hti.symm ▸ hz) hmC hseed))
+    · exact hslow r avail i b ctx v hRR hAJ l hl hf he (by omega)
   obtain ⟨-, hfb, hPH⟩ := hB
   let Hn := (r.2.sel (.c1 b.slot)).filter
     (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
@@ -432,7 +461,7 @@ theorem optimisticBeacon
       (fun k hk => (Finset.mem_filter.mp hk).2) hHne hPH hAJ
       (window_arrivals hv (honestBlocks_rootInj hv hnc) hb hPH hRR Hn (Finset.filter_subset _ _)
         fun k hk => (Finset.mem_filter.mp hk).2)
-      hFLC (readAt_honest hRR (by linarith)) (hslow r avail i b ctx v hRR hAJ) hD
+      hFLC (readAt_honest hRR (by linarith)) slow hD
       (fun u h₀ h₁ => (hline u h₀ h₁).2.2)
       fun u h₀ h₁ => ⟨readAt_honest hRR (by linarith), readAt_honestRead hRR hAJ h₀ h₁,
         readAt_slot hv hRR hAJ h₀ h₁, (hline u h₀ h₁).1, (hline u h₀ h₁).2.1,
