@@ -479,7 +479,7 @@ private theorem views_held_emitted (hv : (epbsSystem ep V).Valid r)
     exact absurd (once c₁ c₀ j₁ j₀ he₁ he₀ (hk₁.trans hk₀.symm) (hs₁.trans hs₀.symm)) h10
 
 /-- **A seat honest at the horizon holds at most one ballot in the cast's views.** -/
-private theorem views_honest_unique (hv : (epbsSystem ep V).Valid r)
+theorem views_honest_unique (hv : (epbsSystem ep V).Valid r)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     {q : Tally (Fintype.card V)} {A : State (Fintype.card V)}
     (hA : CastState r (r.2.key a.signer) j q a A) {c c' : HeadVote (Fintype.card V)}
@@ -498,7 +498,7 @@ optimistic read of slot `a.slot - 1` supports was admitted by the reader at or b
 so before `ts(a.slot - 1) + 2Δ` (`tally_frame_retained`, `pool_head_admitted`); after the GST it
 is pooled at the voter's cut before the freeze, or two other ballots of its seat and slot are
 (`head_held_before_freeze_of_max`). -/
-private theorem optSupporter_relayed (hv : (epbsSystem ep V).Valid r) {g z : Time}
+theorem optSupporter_relayed (hv : (epbsSystem ep V).Valid r) {g z : Time}
     (hnet : NetService r g z) {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     (hjz : r.2.cutTime (j + 1) ≤ z) {v₀ : V} {j' : Nat} (hj'l : j' < r.2.events.length)
     (hv₀ : r.2.point.HonestAt v₀ (r.2.cutTime (j' + 1)))
