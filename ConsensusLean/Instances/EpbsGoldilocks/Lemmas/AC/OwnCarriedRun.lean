@@ -7,6 +7,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 
 /-! # What a node releases carries AC messages it has seen
 
@@ -685,6 +686,116 @@ theorem event_jq (hv : (epbsSystem ep V).Valid r) {i : Nat}
   | restart w u => exact absurd rfl (hnr w u)
 
 end Cut
+
+section Final
+
+variable {r : (epbsSystem ep V).Run}
+
+/-- **What a node keeps at every cut.** -/
+theorem oCut_atCut (hv : (epbsSystem ep V).Valid r) (v : V) (i : Nat) :
+    OCut r v (Reads.atCut r v i) := by
+  induction i with
+  | zero =>
+    refine (oCut_iff r v).mpr ⟨fun s hs => ?_, fun s hs => ?_, fun e he => ?_, fun f hf => ?_,
+      fun o ho => ?_⟩
+    · change decide (r.2.ownKey v ∈ r.2.sel (.c1 s)) = true at hs
+      exact (of_decide_eq_true hs : r.2.ownKey v ∈ r.2.sel (.c1 s))
+    · change decide (r.2.ownKey v ∈ r.2.sel (.ptc s)) = true at hs
+      exact (of_decide_eq_true hs : r.2.ownKey v ∈ r.2.sel (.ptc s))
+    · change e ∈ ([] : List (Nat × Object (pubOf r.1).n)) at he; cases he
+    · change f ∈ ([] : List (Forward (pubOf r.1).n)) at hf; cases hf
+    · change o ∈ ([] : List (Object (pubOf r.1).n)) at ho; cases ho
+  | succ i ih =>
+    have hob1 := outbox_nil_atCut r hv v (i + 1)
+    unfold Reads.atCut at ih hob1 ⊢
+    cases he : r.2.events[i]? with
+    | none =>
+      have hl : r.2.events.length ≤ i := List.getElem?_eq_none_iff.mp he
+      have hs : r.2.stateBefore (i + 1) = r.2.stateBefore i := by
+        simp only [Model.Run.stateBefore, List.take_of_length_le hl,
+          List.take_of_length_le (by omega : r.2.events.length ≤ i + 1)]
+      rw [hs]; exact ih
+    | some ev =>
+      have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+      by_cases hw : ev.node = v
+      swap
+      · rw [r.2.stateBefore_succ he]
+        cases ev <;> simp only [Model.Event.node] at hw <;>
+          simpa only [Model.Run.step, Function.update_of_ne (Ne.symm hw)] using ih
+      by_cases hr : ∃ w u, ev = .restart w u
+      · obtain ⟨w, u, rfl⟩ := hr
+        change w = v at hw
+        subst w
+        obtain ⟨-, -, hle, -⟩ := key_time_queuedHeads r hv v hil.le
+        have hcut : r.2.cutTime (i + 1) = u := by simp only [Model.Run.cutTime, he]; rfl
+        have hev : r.2.cutTime i ≤ u := hcut ▸
+          ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono i (i + 1)
+            (by omega) hil
+        rw [r.2.stateBefore_succ he]
+        simp only [Model.Run.step, Function.update_self]
+        obtain ⟨h1, h2, h3, h4, h5⟩ := (oCut_iff r v).mp ih
+        exact (oCut_iff r v).mpr ⟨h1, h2, h3, h4, fun o ho =>
+          not_future_mono (h5 o ho) (hle.trans hev)⟩
+      · push Not at hr
+        obtain ⟨S, hJ⟩ := event_jq hv he hw hr ih
+        exact oCut_end hJ hob1
+
+/-- **No object in a node's `seen` list is of a future slot at its clock.** -/
+theorem seen_not_future (hv : (epbsSystem ep V).Valid r) (v : V) (k : Nat) :
+    ∀ o ∈ (Reads.atCut r v k).seen, ¬ futureSlot (Reads.atCut r v k) o :=
+  ((oCut_iff r v).mp (oCut_atCut hv v k)).2.2.2.2
+
+/-- **Every AC message an object a node releases carries is in its `seen` list after the
+event.** -/
+theorem release_carried_seen_own (hv : (epbsSystem ep V).Valid r)
+    {y : V} {k : Nat} {t : Time} (hs : r.2.SendsAt y k t)
+    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k)
+    {o : Object (Fintype.card V)} (ho : o ∈ O.carried) {m : Message (Fintype.card V)}
+    (hm : o.msg = .data (.ac m)) : o ∈ (Reads.atCut r y (k+1)).seen := by
+  have hev : ∃ ev, r.2.events[k]? = some ev ∧ ev.node = y ∧ (∀ w u, ev ≠ .restart w u) ∧
+      ev.time = t := by
+    rcases hs with h | ⟨o, h⟩
+    · exact ⟨_, h, rfl, (fun w u h' => by cases h'), rfl⟩
+    · exact ⟨_, h, rfl, (fun w u h' => by cases h'), rfl⟩
+  obtain ⟨ev, he, hw, hnr, het⟩ := hev
+  obtain ⟨S, hJ⟩ := event_jq hv he hw hnr (oCut_atCut hv y k)
+  exact (hJ.claim O hO).1 o ho (isAC_iff.mpr ⟨m, hm⟩)
+
+/-- **No object a node releases is of a later slot than its event.** -/
+theorem released_now (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat} {t : Time}
+    (hs : r.2.SendsAt y k t) {O : (Model.protoOf (epbsFamily ep) r.1).Object}
+    (hO : O ∈ r.2.releasesAt k) : ¬ futureSlot {Reads.atCut r y (k + 1) with time := t} O := by
+  have hev : ∃ ev, r.2.events[k]? = some ev ∧ ev.node = y ∧ (∀ w u, ev ≠ .restart w u) ∧
+      ev.time = t := by
+    rcases hs with h | ⟨o, h⟩
+    · exact ⟨_, h, rfl, (fun w u h' => by cases h'), rfl⟩
+    · exact ⟨_, h, rfl, (fun w u h' => by cases h'), rfl⟩
+  obtain ⟨ev, he, hw, hnr, het⟩ := hev
+  obtain ⟨S, hJ⟩ := event_jq hv he hw hnr (oCut_atCut hv y k)
+  have hil : k < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨-, -, hle, -⟩ := key_time_queuedHeads r hv y (Nat.succ_le_of_lt hil)
+  have hcut : r.2.cutTime (k + 1) = t := by simp only [Model.Run.cutTime, he]; exact het
+  exact not_future_mono (hJ.claim O hO).2 (by change _ ≤ t; rw [← hcut]; exact hle)
+
+/-- **A part signed by a key honest at the release is not of a later slot than the release.** -/
+theorem released_signed_parts_now (hv : (epbsSystem ep V).Valid r) :
+    ∀ x j t (O : (Model.protoOf (epbsFamily ep) r.1).Object), r.2.point.HonestAt x t →
+      r.2.SendsAt x j t → O ∈ r.2.releasesAt j →
+      ∀ o ∈ O.parts, ∀ k ro, o.auth = .signed k ro → r.2.key k ∉ r.2.faultyAt t →
+        ¬ futureSlot {Reads.atCut r x j with time := t} o := by
+  intro x j t O _ hs hO o ho k ro ha hk
+  have hv' : r.2.ExecutionValid := hv
+  obtain ⟨j', hj', τ', hs', ho'⟩ :=
+    FGProjection.RunCuts.signed_part_released r.2 hv' (Or.inl ⟨hs, hO⟩) ho ha
+      hk
+  have h1 := released_now hv hs' ho'
+  have hτ : τ' ≤ t := by
+    have := FGProjection.RunCuts.evTime_mono r.2 hv' hj'
+    rwa [FGProjection.RunCuts.sendsAt_time r.2 hs',
+      FGProjection.RunCuts.sendsAt_time r.2 hs] at this
+  exact not_future_mono h1 hτ
+
+end Final
 
 end Consensus.EpbsGoldilocks.Family
 
