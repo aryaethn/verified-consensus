@@ -84,9 +84,10 @@ drained run with the Healthy batch premise for `⟨b, PENDING⟩`, an honest blo
 least one, a seated-slot seed ballot naming `b` and `b`'s line voted by `z` (the drain at or after
 `ts(b.slot) + 5Δ`), given, from the claim for the earlier events, the line of the locks of a
 walk input (`hRunStep`). Horizon-honest slot-`b.slot` ballots name `⟨b, PENDING⟩`
-(`healthyBallot_root`, `emitted_target_pending`). At an honest next-slot cast, the voter's finalized block is below `b` (`finalized_anc_candidate_run`, with the high joint locks
-from the earlier events, `linesStep_of_line`), so it holds `b` (`nextCast_holds_candidate`) and is
-ready (`nextCast_ready`). -/
+(`healthyBallot_root`, `emitted_target_pending`). At an honest next-slot cast, the voter's
+finalized block is below `b` (`finalized_anc_candidate_run`, with the high joint locks from the
+earlier events, `linesStep_of_line`), so it holds `b` (`nextCast_holds_candidate`) and is ready
+(`nextCast_ready`). -/
 theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z)
