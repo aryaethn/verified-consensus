@@ -767,7 +767,7 @@ theorem mem_atts_of_processed {y k i p a} (hk : k < i) (h : ProcessAttAt r y k a
   · obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
     exact mem_atts_fgBeforeCall_of_earlier (Or.inl hk) (mem_atts_fgBeforeCall_of_attestation hq hc)
   · obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
-    apply mem_atts_fgBeforeCall_of_earlier (Or.inl hk)
+    refine mem_atts_fgBeforeCall_of_earlier (k := q) (Or.inl hk) ?_
     obtain ⟨parent, σ, _, _, _, _, _, hpost⟩ :=
       Goldilocks.Store.onBlock_eq_some (fgBeforeCall_of_accepted_block hq hc)
     rw [hpost]
