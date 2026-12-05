@@ -25,6 +25,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFrameAnc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
@@ -1225,34 +1226,46 @@ theorem batch_endCut_le_of_later {d : Time} {j : Nat}
   exact (not_le_of_gt later) ((mono j k order.le hk).trans timed)
 
 open Family in
-/-- Same-reader monotonicity follows by protecting the first read's full refined
-node. A floor read uses only monotone finality. -/
+/-- A floor read uses only monotone finality. For a non-floor read, comparable
+logged confirmations preserve its record cover, independently of intermediate
+live anchors. Only the ending read needs live anchor coverage. -/
 theorem confirmedReads_mono_of_lastWrite {y : V} {j k : Nat}
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     (order : j ≤ k) (ready : ReadyCut r y k)
-    (anchor : let L := Reads.atCut r y j
+    (writes : ∀ i, j ≤ i → i < k → ∀ p x, ConfirmedEvent r y i p x →
+      CompatibleNodes r (confirmedReadAtCut r y j) x)
+    (floor : CompatibleNodes r (confirmedReadAtCut r y j)
+      ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩)
+    (anchor : let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
       let x := confirmedReadAtCut r y j
-      x ≠ ⟨Φ.F.root, .pending⟩ → Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time))
-    (keep : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
-      ∀ i, j ≤ i → i < k → PrefixWriteCoverage r y i (confirmedReadAtCut r y j)) :
+      x ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
+      Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) :
     RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
   have hon : HonestCut r y k := ⟨ready.1, ready.2.1⟩
-  have time := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
-    j k order hon.1
-  have earlier : HonestCut r y j := ⟨order.trans hon.1, fun f =>
-    hon.2 (r.2.point.faultyAt_mono time f)⟩
+  have earlier := honestCut_of_le hv order hon
   apply ProtectedPrefixAt.runExtends_read_of_honest hv hon
-  by_cases floor : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
-  · rw [floor]
-    apply Or.inl
-    have mem := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
-    have sub := store_subset_honestBlocks hv hon.1 hon.2
-    exact runExtends_pending_of_anc (honestChildBinds hv hnc)
-      (store_subset_honestBlocks hv earlier.1 earlier.2 mem)
-      ((F_anc_le hv y order).mono sub) .pending
-  exact ProtectedPrefixAt.interval_of_lastWrite hv order hon.1 hon.2
-    (protectedPrefixAt_read hv earlier anchor) (keep floor)
+  obtain ⟨above, atFloor | belowRecord⟩ := confirmedReadAtCut_record_or_floor r y j
+  · exact Or.inl (atFloor ▸ finalized_pending_runExtends hv hnc order hon)
+  by_cases atFloor : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+  · exact Or.inl (atFloor ▸ finalized_pending_runExtends hv hnc order hon)
+  by_cases crossed : RunExtends r (confirmedReadAtCut r y j)
+      ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
+  · exact Or.inl crossed
+  let Φ := Goldilocks.Node.frame (Reads.atCut r y j).node
+  have mem : Φ.F ∈ Φ.tree :=
+    ⟨(blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2, .refl⟩
+  obtain ⟨B, hB, hroot⟩ := root_of_extends ⟨Φ.F, mem, rfl⟩ (above.trans belowRecord)
+  have seed := recordCover_iff.mpr ⟨runExtends_of_honestCut hv earlier belowRecord, B, hB.1, hroot⟩
+  rcases recordCover_run_compat hv hnc order hon (Or.inr seed)
+    (fun i hi hik p x hx => nodesComparable_iff.mpr (writes i hi hik p x hx)) with h | h
+  · exact Or.inl h
+  obtain ⟨path, held⟩ := recordCover_iff.mp h
+  rcases recordCover_frame hv hnc hon (Or.inr path) (nodesComparable_iff.mpr floor) held
+    with h | ⟨hF, hR⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨hF, hR, anchor atFloor crossed⟩
 
 /-- Full participation makes an honest later reader ready at an earlier represented
 deadline, provided the earlier catch-up window is itself after GST. -/
