@@ -3036,3 +3036,18 @@ slot floor for JointLock members too.
 - **Sorry check.** No `sorry` in SlowCarryLater, StatusDrained or CastRows. The only `sorry` under
   `EpbsGoldilocks/Lemmas` on that branch is `Sleepy/Invariant.lean:2975`, which no Healing file
   imports directly. Transitive axioms were not printed.
+
+**§29 parked.** A3 accepted (a), (b), and (c)'s 3/2/2 step, but initial reachability is open.
+Missing pieces:
+- M reached by a timeout;
+- every competing sibling above the same F;
+- live anchors at or below the fork, and an initial 3/2/2 batch;
+- no advancing honest proposal in the window.
+
+A3's fine points:
+- the faulty slot-(b−2) X ballots should be EMPTY;
+- the faulty slot-(b−1) FULL ballots should arrive after all honest ballots are held and before
+  freeze;
+- watch HeadOracle's actual-held denominators at intermediate reads.
+
+OH keeps the seed as a named input. Reopen only with a direct construction of the base.
