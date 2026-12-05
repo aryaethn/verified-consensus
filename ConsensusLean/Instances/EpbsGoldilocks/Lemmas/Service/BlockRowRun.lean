@@ -167,7 +167,7 @@ theorem acceptance_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep 
     intro hg
     have h0 : ∃ G, (Reads.atCut r x 0).node.fg.blocks ep.genesisRoot = some G := by
       change ∃ G, (if ep.genesisRoot = ep.genesisRoot then some _ else none) = some G
-      exact ⟨_, by simp⟩
+      exact ⟨_, ite_eq_left_of_eq_true _ _ (eq_true rfl)⟩
     obtain ⟨G, hG⟩ := h0
     exact acceptAt_root_new hA G (hg ▸ fg_blocks_mono hv x (Nat.zero_le i) hG)
   obtain ⟨W, hW⟩ :=
