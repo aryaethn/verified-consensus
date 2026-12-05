@@ -113,6 +113,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
