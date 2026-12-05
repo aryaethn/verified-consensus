@@ -374,11 +374,7 @@ private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
 theorem optimisticBeacon
     (hfast : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
       ∀ g aR, DrainedAt ep r g aR b.slot (slotStart r b.slot + 2 * r.1.ΔAC) →
-      (∃ j, i = j + 1) ∧ NextSlotFastCarry r b ∧
-        (∃ a k, EmittedAt r a k ∧ b.slot - 1 ≤ a.slot ∧
-          r.2.cutTime (k + 1) ≤ slotStart r b.slot ∧
-          let fg := (Reads.atCut r (r.2.key b.proposer) i).node.fg
-          ∃ Z ∈ fg.tree, fg.Anc fg.F Z ∧ Z.root = a.target.root))
+      (∃ j, i = j + 1) ∧ NextSlotFastCarry r b)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
       ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
@@ -403,7 +399,7 @@ theorem optimisticBeacon
   have hcz : r.2.cutTime (k + 1) ≤ 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC := by linarith
   have hA := attSourcedByLock_of_drained hv hnc hD
   have hseed := seedCarry_of_openingBallot hv hnc hD hF hK hc hcs hcr hcz
-  obtain ⟨⟨j, hij⟩, hnext, hW⟩ := hfast r avail i b ctx g aR hD
+  obtain ⟨⟨j, hij⟩, hnext⟩ := hfast r avail i b ctx g aR hD
   have hti := Proposed.evtTime_eq_slotStart hP
   have hy : r.2.point.HonestAt (r.2.key b.proposer) (evtTime r i) := by
     rw [hti]
@@ -413,8 +409,8 @@ theorem optimisticBeacon
     ⟨hi.le, honestAt_of_le (cutTime_le hv (Nat.le_succ i) hi) hy⟩
   have hz : slotStart r b.slot ≤ slotStart r b.slot + 2 * r.1.ΔAC :=
     le_add_of_nonneg_right (by positivity)
-  have hFLC := fastLocksComparable_of_drained_admissible hv hnc hD hadm hP
-    (show b.slot = b.slot - 1 + 1 by omega) hij hb hcut hy (hti.symm ▸ hz) hW hseed hnext
+  have hFLC := fastLocksComparable_of_drained_seed hv hnc hD hadm hP
+    (show b.slot = b.slot - 1 + 1 by omega) hij hb hcut hy (hti.symm ▸ hz) hseed hnext
   obtain ⟨-, hfb, hPH⟩ := hB
   let Hn := (r.2.sel (.c1 b.slot)).filter
     (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
