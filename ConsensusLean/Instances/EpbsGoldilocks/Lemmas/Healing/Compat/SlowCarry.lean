@@ -544,8 +544,8 @@ theorem slowSource_window_reads {ep : EpbsParams} {V : Type} [Fintype V] [Decida
 /-- At the first successor, every older lock still live is in the slow writer's
 saved window, provided its expiry is at most its label plus `k`. -/
 theorem firstSuccessor_olderLock_in_window {k s : Nat} {l : Lock}
-    (hl : l.slot < s) (hLive : s + 1 ≤ l.expiry) (hExpiry : l.expiry ≤ l.slot + k) :
-    (s : Int) - k < l.slot ∧ (l.slot : Int) < s := by omega
+    (hl : l.slot ≤ s) (hLive : s + 1 ≤ l.expiry) (hExpiry : l.expiry ≤ l.slot + k) :
+    (s : Int) - k < l.slot ∧ (l.slot : Int) ≤ s := by omega
 
 open Family in
 /-- A nonempty saved row of positive label has a unique earlier gate. The preservation input
@@ -862,11 +862,11 @@ theorem firstSuccessor_olderLock_comparable {V : Type} [Fintype V] [DecidableEq 
     (hl : SourceLock r σ l n) (hf : l.fast = false) (hw : WrittenBy r old m v i q x)
     {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b j) (hbs : b.slot = l.slot + 1)
     (hjz : r.2.cutTime (j + 1) ≤ z)
-    (hOld : old.slot < l.slot) (hLive : b.slot ≤ old.expiry)
+    (hOld : old.slot ≤ l.slot) (hLive : b.slot ≤ old.expiry)
     (hExpiry : old.expiry ≤ old.slot + ep.k) : NodesComparable r l.target old.target := by
   obtain ⟨hlo, -⟩ := firstSuccessor_olderLock_in_window hOld (hbs ▸ hLive) hExpiry
   obtain ⟨_, hg⟩ := slowSource_window_after_gst hD hσ hl hlo
-  obtain ⟨w, k, -, p, y, hr, hy⟩ := slowSource_window_reads hv hl hf hlo hOld.le
+  obtain ⟨w, k, -, p, y, hr, hy⟩ := slowSource_window_reads hv hl hf hlo hOld
   have hΔ := r.1.ΔAC_pos
   have hGap : (old.slot : Int) + 1 ≤ b.slot := by omega
   have htime := mul_le_mul_of_nonneg_left hGap (show 0 ≤ 4 * r.1.ΔAC by positivity)
@@ -907,14 +907,14 @@ theorem castLock_writtenBy {V : Type} [Fintype V] [DecidableEq V]
   · exact ⟨j, q, x, writtenBy_iff.mpr ⟨Nat.lt_succ_self j, hj, hh, hq, hs, hPool, hc, toRun hp⟩⟩
 
 open Family in
-/-- An older lock in the actual pre-cast state cannot have been written in
-the cast event: the optimistic read is of the cast slot, and a regular read
-of an older label has its gate before the cast slot starts. -/
+/-- A lower-label lock in the pre-cast state came from the preceding cut.
+An optimistic read in the cast event has the cast label. A regular read of the
+preceding label is too late; a regular read of any older label is too early. -/
 theorem olderCastLock_from_cut {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {b : HeadVote (Fintype.card V)} (hb : q.emittedHead = some b)
-    {l : Lock} (hOld : l.slot + 1 < b.slot)
+    {l : Lock} (hOld : l.slot < b.slot)
     (hOrigin :
       (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
         l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
@@ -931,14 +931,17 @@ theorem olderCastLock_from_cut {V : Type} [Fintype V] [DecidableEq V]
     simpa only [Model.Run.cutTime, he] using ht
   have htime := (tally_frame_retained r.2 hv v j hj q' hq').1.trans hcut
   rcases Compat.confirms_iff.mp hx with ⟨hReg, -⟩ | ⟨hOpt, -⟩
-  · obtain ⟨-, -, -, -, A, hA, -⟩ := regular_event hv v hq' hReg
+  · obtain ⟨-, -, -, hq't, A, hA, -⟩ := regular_event hv v hq' hReg
     have hgate := (AC.regTally_iff.mp hA).1
     change q'.time = 4 * r.1.ΔAC * ((q'.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC at hgate
-    obtain ⟨-, htev, hlo, -⟩ := head_cast_sends hv hq hb
-    have hGap : ((q'.slot + 1 : Nat) : Int) + 1 ≤ b.slot := by omega
+    obtain ⟨-, htev, hlo, hhi⟩ := head_cast_sends hv hq hb
     have hΔ := r.1.ΔAC_pos
-    have hmul := mul_le_mul_of_nonneg_left hGap (show 0 ≤ 4 * r.1.ΔAC by positivity)
-    linarith
+    by_cases h : q'.slot + 1 = b.slot
+    · rw [h] at hgate
+      linarith
+    · have hGap : ((q'.slot + 1 : Nat) : Int) + 1 ≤ b.slot := by omega
+      have hmul := mul_le_mul_of_nonneg_left hGap (show 0 ≤ 4 * r.1.ΔAC by positivity)
+      linarith
   · obtain ⟨A, -, hSlot, -, -⟩ := walkInput_of_head_cast r hv hq hb
     have hOptSlot := (AC.optTally_iff.mp (optimistic_event hv v hq' hOpt)).1
     rw [htime, ← hSlot, hs] at hOptSlot
@@ -957,7 +960,7 @@ theorem firstSuccessor_olderCastLocks_comparable {V : Type} [Fintype V] [Decidab
     (hq : q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hqb : q.emittedHead = some b)
     (hHon : r.2.point.HonestAt (r.2.key b.signer) q.time)
     (hbs : b.slot = l.slot + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
-    (hOld : old.slot < l.slot) (hLive : b.slot ≤ old.expiry)
+    (hOld : old.slot ≤ l.slot) (hLive : b.slot ≤ old.expiry)
     (hOrigin : let v := r.2.key b.signer
       (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = old.slot ∧ l₀.fast = old.fast ∧
         l₀.expiry = old.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) old.target l₀.target) ∨
@@ -1417,11 +1420,9 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
   have hLocks := live_comparable_in_cast hv hnc hQ hQb hj hHon' (x := ⟨P.root, .pending⟩)
     ⟨eraseBlock P, hPB, rfl⟩ (A := A) (by
       intro old ho hexp _
-      by_cases hs : s ≤ old.slot
-      · exact castLocks_comparable_gen hv hnc hFhalf hj hHon' hQ hQb hbs rfl hLine hOpt
-          hOrigins hOwn old ho hs
+      by_cases hs : old.slot ≤ s
       · have hComp := firstSuccessor_olderCastLocks_comparable hv hnc hD hσ hl hf hQ hQb hHon
-          (hls ▸ hbs) hjz (show old.slot < l.slot by omega) (hSlot ▸ hexp) (by
+          (hls ▸ hbs) hjz (hls ▸ hs) (hSlot ▸ hexp) (by
             rcases hOrigins old ho with h | ⟨q', hq', hqs', -, ⟨y, hy, -⟩, -, -⟩
             · exact Or.inl h
             · exact Or.inr ⟨q', hq', hqs', y, hy⟩)
@@ -1433,7 +1434,9 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
           exact hEq ▸ (split_extends hP .pending l.target.status (by simp))
         rcases nodesComparable_iff.mp hComp with h | h
         · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hBelow h))
-        · exact nodesComparable_of_common hv hnc hBelow h)
+        · exact nodesComparable_of_common hv hnc hBelow h
+      · exact castLocks_comparable_gen hv hnc hFhalf hj hHon' hQ hQb hbs rfl hLine hOpt
+          hOrigins hOwn old ho (by omega))
   have htime := (head_cast_sends hv hQ hQb).2.1
   have hPos : 0 < b.slot := by omega
   have hFreeze := (cast_times hv hQ hQb hPos).2.1
