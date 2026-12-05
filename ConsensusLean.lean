@@ -18,6 +18,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.QuietRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCut
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledEvent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledFinal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledRecord
