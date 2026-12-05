@@ -13,6 +13,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
@@ -23,6 +24,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
@@ -31,7 +33,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 1700
+set_option linter.style.longFile 1800
 
 public section
 
@@ -1413,6 +1415,55 @@ theorem finalized_cover_or_target_ancestor (hv : (epbsSystem ep V).Valid r)
         exact ⟨E, hE, hEr, hFC.tail ⟨hC, hE, hbind.1⟩⟩
   obtain ⟨C, hC, hCr, hFC⟩ := reach hpath
   exact inj hC hB hCr ▸ hFC
+
+open Goldilocks.AC (ETime) in
+open Classical in
+/-- Count only actual resolved ballots in the gate's early view, against all
+participants in its full view. Honest seats cannot equivocate in the full pool. -/
+theorem regular_gate_result_of_resolved_holders (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j s : Nat} {t c : Time} {a : Node} {H O : Finset (Fin (Fintype.card V))}
+    {use : LogEntry (Family.params (Reads.atCut r y j))} {Φ : Frame (Fintype.card V)}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use)
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree)
+    (ha : Confirmation.Candidate Φ s a) (hcount : O.card < H.card)
+    (honest : ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) (r.2.cutTime j))
+    (hcover : ((eraseState use.acPre).headView Φ s ⊤).participants ⊆ H ∪ O)
+    (votes : ∀ k ∈ H, ∃ v, v.signer = k ∧
+      v ∈ ((eraseState use.acPre).headView Φ s (ETime.of c)).support ∧ Extends Φ a v.target) :
+    ∃ x, Confirmation.getConfirmation Φ s
+      { (eraseState use.acPre).headView Φ s ⊤ with
+        support := ((eraseState use.acPre).headView Φ s (ETime.of c)).support } = some x ∧
+      Extends Φ a x := by
+  let A := eraseState use.acPre
+  let D := { A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of c)).support }
+  have hj := (List.getElem?_eq_some_iff.mp he).1.le
+  have hheads := (tick_first_payload_state hv he haw huse).2.2.2
+  have pool (v : HeadVote (Fintype.card V)) (hm : v ∈ D.held) :
+      ∃ u, (v, u) ∈ (Reads.atCut r y j).node.ac.heads ∧ v.slot = s := by
+    obtain ⟨u, hu, hs⟩ := AC.mem_headView_held (A := A) (Φ := Φ) (cut := ⊤) hm
+    exact ⟨u, hheads ▸ hu, hs⟩
+  have hVotes : ∀ k ∈ H, ∃ v ∈ D.held, v.signer = k ∧ v ∈ D.support ∧ Extends Φ a v.target ∧
+      ∀ w ∈ D.held, w.signer = k → w = v := by
+    intro k hk
+    obtain ⟨v, hvk, hvs, hva⟩ := votes k hk
+    have hheld : v ∈ D.held := by
+      change v ∈ (A.headView Φ s ⊤).held
+      unfold State.headView Pool.read at hvs ⊢
+      simp only [Finset.mem_filter, List.mem_toFinset, List.mem_map, List.mem_filter] at hvs ⊢
+      obtain ⟨⟨⟨b, u⟩, ⟨hbu, hcut⟩, rfl⟩, _⟩ := hvs
+      have h := of_decide_eq_true hcut
+      exact ⟨(b, u), ⟨hbu, decide_eq_true ⟨h.1, h.2.trans_le le_top⟩⟩, rfl⟩
+    refine ⟨v, hheld, hvk, hvs, hva, fun w hw hwk => ?_⟩
+    obtain ⟨u, hu, hws⟩ := pool w hw
+    obtain ⟨u', hu', hvs'⟩ := pool v hheld
+    obtain ⟨i, _, hi⟩ := pool_ballot_emitted hv hj hu (hwk.symm ▸ honest k hk)
+    obtain ⟨i', _, hi'⟩ := pool_ballot_emitted hv hj hu' (hvk.symm ▸ honest k hk)
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) w v i i' hi hi'
+      (hwk.trans hvk.symm) (hws.trans hvs'.symm)
+  obtain ⟨x, hx, hax, _⟩ :=
+    AC.regular_result_above_of_holders (D := D) hTree hRoot ha hcover hcount hVotes
+  exact ⟨x, hx, hax⟩
 
 /-- Apply prefix safety to the logged emission of the same tally used to source
 the FULL binding. The read can be a strict ancestor of its prefix origin. -/
