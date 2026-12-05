@@ -310,6 +310,114 @@ theorem releaseF (Fs : List (Forward (pubOf r.1).n))
 
 end ReleaseF
 
+section Duty
+
+variable {p : Model.Public}
+
+theorem seen_process (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    L.seen ⊆ (Family.process L o ds).seen := by
+  unfold Family.process
+  refine List.foldlRecOn (motive := fun U : Local ep p => L.seen ⊆ U.seen) _ _ (fun _ h => h) ?_
+  intro U hU x _ y hy
+  exact seen_retry _ _ (by rw [seen_release]; exact seen_ingest U x ds (hU hy))
+
+theorem seen_act (L : Local ep p) (d : Duty) : L.seen ⊆ (act L d).1.seen := by
+  classical
+  cases d with
+  | receive t =>
+    have : (act L (.receive t)).1.seen = (L.inbox.foldl (fun u e => Family.process u e.1 e.2)
+        ({L with time := t, inbox := []} : Local ep p)).seen := rfl
+    rw [this]
+    refine List.foldlRecOn (motive := fun U : Local ep p => L.seen ⊆ U.seen) _ _
+      (fun _ h => h) ?_
+    intro U hU e _ y hy
+    exact seen_process U e.1 e.2 (hU hy)
+  | tick t =>
+    have : (act L (.tick t)).1.seen = L.seen := rfl
+    rw [this]
+  | release =>
+    have : (act L .release).1.seen = (Family.release L).seen := rfl
+    rw [this, seen_release]
+  | retry =>
+    have : (act L .retry).1.seen = (Family.retry L.pending.length L).seen := rfl
+    rw [this]; exact seen_retry _ _
+  | propose s =>
+    have : (act L (.propose s)).1.seen = L.seen := by simp only [Family.act]; split <;> rfl
+    rw [this]
+  | offer s =>
+    have : (act L (.offer s)).1.seen = L.seen := by simp only [Family.act]; split <;> rfl
+    rw [this]
+  | attest =>
+    have : (act L .attest).1.seen = L.seen := by
+      simp only [Family.act]
+      split; · rfl
+      split; · rfl
+      split <;> rfl
+    rw [this]
+
+end Duty
+
+section DutyRun
+
+variable {r : (epbsSystem ep V).Run} {v : V} {W0 : List (Nat × Object (pubOf r.1).n)}
+
+variable (r v) in
+/-- The engine's signing of an own candidate of duty `d`. -/
+noncomputable def gSig (d : Duty) (c : Candidate (pubOf r.1).n) :
+    Option (protoOf (epbsFamily ep) r.1).Object :=
+  if r.2.ownKey v ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).candidateRole d c.1) then
+    some (Obj.mk (.signed (r.2.ownKey v) ((protoOf (epbsFamily ep) r.1).candidateRole d c.1))
+      c.1 c.2)
+  else none
+
+theorem signed_split (d : Duty) (hsel : r.2.ownKey v ∈ r.2.sel .localDuty)
+    (hs : r.2.ownKey v ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role d))
+    (L : Local ep (pubOf r.1)) :
+    r.2.signedCandidate v d ((protoOf (epbsFamily ep) r.1).act L d).2 =
+      (actSplit L d).1.filterMap (gSig r v d) ++ (actSplit L d).2.map (sgnFwd r v) := by
+  change r.2.signedCandidate v d (Family.act L d).2 = _
+  refine (congrArg (r.2.signedCandidate v d) (act_split L d)).trans ?_
+  unfold Model.Run.signedCandidate
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
+  refine (List.filterMap_append ..).trans (congrArg₂ (· ++ ·) rfl (filterMap_fwds r v _ ?_ _))
+  intro f
+  rw [sgnFwd_eq]
+  obtain ⟨t, m, cs⟩ := f
+  cases m <;> exact ite_eq_left_of_eq_true _ _ (eq_true hsel)
+
+/-- **A duty** keeps the joint invariant. -/
+theorem dutyStep_jq (hsel : r.2.ownKey v ∈ r.2.sel .localDuty)
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (d : Duty)
+    {Rev : List (protoOf (epbsFamily ep) r.1).Object} (h : JQ r v W0 Rev nd.seen [] [] nd.st)
+    (htick : ∀ t, d = .tick t → t = nd.st.time) (hrec : ∀ t, d = .receive t → nd.st.time ≤ t)
+    (hprop : ∀ s, d = .propose s → s ≤ (params nd.st).slot nd.st.time) :
+    JQ r v W0 (Rev ++ (r.2.dutyStep v nd d).2) (r.2.dutyStep v nd d).1.seen [] []
+        (r.2.dutyStep v nd d).1.st ∧
+      (r.2.dutyStep v nd d).1.seen = nd.seen ++ (r.2.dutyStep v nd d).2 := by
+  rw (config := {transparency := .default}) [r.2.dutyStep_eq]
+  by_cases hs : r.2.ownKey v ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role d)
+  · have hc := signed_split (r := r) (v := v) d hsel hs nd.st
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hs), hc, releaseAll_append]
+    dsimp only
+    have ht : nd.st.time ≤ (Family.act nd.st d).1.time := by
+      rw [(Prod.mk.inj (act_key_time nd.st d)).2]
+      cases d with
+      | receive t => exact hrec t rfl
+      | _ => exact le_rfl
+    have hseen := seen_act nd.st d
+    have hA : JQ r v W0 Rev nd.seen (actSplit nd.st d).1 (actSplit nd.st d).2
+        (Family.act nd.st d).1 :=
+      ⟨h.wq.act d, h.cq.act d htick hrec hprop, fun O hO =>
+        ⟨fun x hx ha => hseen ((h.claim O hO).1 x hx ha), not_future_mono (h.claim O hO).2 ht⟩⟩
+    obtain ⟨h1, h2⟩ := releaseC d (gSig r v d) (fun _ => rfl) _
+      ⟨((protoOf (epbsFamily ep) r.1).act nd.st d).1, nd.seen⟩ hA
+    obtain ⟨h3, h4⟩ := releaseF _ _ h1
+    exact ⟨h3.congR (List.append_assoc _ _ _), by rw [h4, h2, List.append_assoc]⟩
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hs)]
+    exact ⟨h.congR (List.append_nil _).symm, (List.append_nil _).symm⟩
+
+end DutyRun
+
 end Consensus.EpbsGoldilocks.Family
 
 end
