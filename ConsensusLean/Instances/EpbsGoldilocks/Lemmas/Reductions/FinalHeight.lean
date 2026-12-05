@@ -399,6 +399,37 @@ theorem final_height_of_served_targets {g z : Time} (hnet : NetService r g z)
   rw [hwrite, Function.update_self]
   exact hlt
 
+private theorem drained_restart_le {g a z : Time} {u y j}
+    (dr : DrainedAt ep r g a u z) (run : HealthyRun r g) (hj : j < r.2.events.length)
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hjz : evtTime r j ≤ z)
+    {k : Nat} (hkj : k ≤ j) {w : Time} (hw : lastRestart r y k = some w) : w ≤ max g 0 := by
+  classical
+  obtain ⟨_, _, _, ⟨_, _, _, _, _, hn⟩, _, _⟩ := dr
+  have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
+  unfold lastRestart at hw
+  obtain ⟨n, hn', hnw⟩ := Option.map_eq_some_iff.mp hw
+  have hm := List.mem_filter.mp (List.mem_of_getLast? hn')
+  have hnk : n ≤ k := by have := List.mem_range.mp hm.1; omega
+  have hnt : evtTime r n ≤ evtTime r j := htime (n+1) (j+1) (Nat.succ_le_succ (hnk.trans hkj)) hj
+  rw [← hnw]
+  exact hn y n (fun h => hy (r.2.faultyAt_mono hnt h)) (of_decide_eq_true hm.2) (hnt.trans hjz)
+
+/-- At an honest reader's deadline, all earlier calls have the same normalized
+relay deadline. No honest restart in the drained horizon can postpone it. -/
+theorem final_relay_deadline_eq {g a z : Time} {u y j} {t : Time}
+    (dr : DrainedAt ep r g a u z) (run : HealthyRun r g) (call : IsCall r y j)
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hjz : evtTime r j ≤ z)
+    (ht : max g 0 ≤ t) (hdeadline : evtTime r j = t + r.1.ΔAC) :
+    ∀ k ≤ j, deadline r y k (max t g) r.1.ΔAC = evtTime r j := by
+  intro k hk
+  rw [hdeadline, max_eq_left ((le_max_left g 0).trans ht)]
+  unfold deadline
+  cases hw : lastRestart r y k with
+  | none => rfl
+  | some w =>
+    change max t w + r.1.ΔAC = t + r.1.ΔAC
+    rw [max_eq_left ((drained_restart_le r dr run call.1 hy hjz hk hw).trans ht)]
+
 open Goldilocks in
 /-- All horizon-honest validators suffice for the target quorum. A signing
 bound one FG delay before the proposal is enough after drained restart. -/
@@ -417,7 +448,7 @@ theorem final_height_of_drained_targets {g a z v : Time} {u y i p e B Pr}
     σ.h < ((fgBeforeCall r y i (p+1)).σ B.root).h := by
   classical
   intro σ hrows
-  obtain ⟨_, _, _, ⟨hnet, _, _, _, _, hn⟩, _, hz⟩ := dr
+  have ⟨_, _, _, ⟨hnet, _, _, _, _, _⟩, _, hz⟩ := dr
   let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) r.2.horizon}
   let S : Finset (Fin (Fintype.card V)) := H.toFinset
   have hcard : Hᶜ.ncard = r.2.point.faultCount r.2.horizon := by
@@ -440,15 +471,8 @@ theorem final_height_of_drained_targets {g a z v : Time} {u y i p e B Pr}
     rw [← Set.ncard_eq_toFinset_card']
     omega
   have hi := isCall_of_log_index (r := r) (y := y) (i := i) (List.getElem?_eq_some_iff.mp he).1
-  have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
   have hrestart {w} (hw : lastRestart r y i = some w) : w ≤ max g 0 := by
-    unfold lastRestart at hw
-    obtain ⟨j, hj, hjw⟩ := Option.map_eq_some_iff.mp hw
-    have hm := List.mem_filter.mp (List.mem_of_getLast? hj)
-    have hji : j ≤ i := by have := List.mem_range.mp hm.1; omega
-    have hjt : evtTime r j ≤ evtTime r i := htime (j+1) (i+1) (Nat.succ_le_succ hji) hi.1
-    rw [← hjw]
-    exact hn y j (fun h => hy (r.2.faultyAt_mono hjt h)) (of_decide_eq_true hm.2) (hjt.trans hiz)
+    exact drained_restart_le r dr run hi.1 hy hiz le_rfl hw
   apply final_height_of_served_targets r hnet he hcut hPr hparent hy hiz hpayload S hS
   intro k hk
   have hH : r.2.point.HonestAt (r.2.key k) r.2.horizon := Set.mem_toFinset.mp hk
