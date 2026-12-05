@@ -12,6 +12,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PostReset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -98,14 +101,17 @@ private theorem castViews_seated {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
 
 open Classical in
 /-- **The cast's participants have an honest majority, each honest one with one ballot**
-(`hMaj` and `hSingle` of `OlderHead.splitF_head_of_honest`, honesty at the horizon). In a drained
-run with the committee bound from `σ`, at an honest HEAD `a` cast by `z` (slot at least `σ + 2`)
+(`hMaj` and `hSingle` of `OlderHead.splitF_head_of_honest`, honesty at the horizon). In a healthy
+run (service horizon `z`) with the committee bound from `σ`, at an honest HEAD `a` cast by `z`
+(slot at least `σ + 2`)
 at its cast state `A`, with the previous slot's honest ballots relayed (`RelayedHeads`): every
 horizon-honest seat of committee `a.slot - 1` casts (`honest_seat_casts`) and its ballot is pooled
 before the freeze, so it participates; the other participants are faulty seats, fewer than half
 of the committee; and an honest participant holds one ballot (`views_honest_unique`). -/
 theorem castHonestMajority {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z) {σ : Nat}
+    {g : Time} {z : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hzH : z ≤ r.2.horizon) {σ : Nat}
     (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     (hjz : r.2.cutTime (j + 1) ≤ z) (hσa : σ + 2 ≤ a.slot)
@@ -118,8 +124,6 @@ theorem castHonestMajority {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
       ∀ k ∈ D.participants, r.2.point.HonestAt (r.2.key k) r.2.horizon →
         (D.held.filter fun v => v.signer = k).card ≤ 1 := by
   intro D
-  have hH := hD.2.2.1
-  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hawake : ∀ v t, max g 0 ≤ t → t ≤ r.2.horizon → r.2.point.HonestAt v t →
       r.1.awake v t = true := hH.2.1.2
@@ -416,6 +420,15 @@ theorem nextBallotsAbove_iff {r : (epbsSystem ep V).Run} {ρ s : Nat} :
       r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
       c.signer ∈ r.2.sel (.c1 s) → c.slot = s → RunExtends r ⟨ρ, .pending⟩ c.target := Iff.rfl
 
+/-- `NextBallotsAbove` passes down honest ancestry. -/
+theorem NextBallotsAbove.of_anc {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {X Y : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r)
+    (hXY : Goldilocks.Anc (HonestBlocks r) X Y) {s : Nat} (h : NextBallotsAbove r Y.root s) :
+    NextBallotsAbove r X.root s := fun c jc hc hh hs hcs =>
+  runExtends_trans (runExtends_pending_of_anc
+    (honestChildBinds_iff.mpr (honestChildBinds_of_run hv hnc)) hX hXY .pending)
+    (h c jc hc hh hs hcs)
+
 private theorem present_keep {x : Node} {k : Bool} (h : (AC.present x k).status = .pending) :
     k = true := by
   unfold AC.present at h
@@ -557,6 +570,60 @@ theorem hReach_of_nextBallots {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V
     omega
   · exact Or.inl h
   · exact Or.inr h
+
+/-! ### The proposer's readiness at an older FULL win -/
+
+/-- **An older FULL win at the cast is ready at the proposal's read.** At an honest cast `a` of
+slot `k + 1` (event `j`, tally `q`, cast state `A`), in a healthy run (service horizon `z`) with
+the committee bound,
+the previous slot's honest ballots relayed and resolved, and the slot-`k+1` proposal `C` read
+under service: for a cast-frame block `B` of slot below `k` passing the older gate
+`OlderFullWins q.frame q.heads B`, when the honest seats' slot-`k` ballots lie above `B`
+(`NextBallotsAbove`) in case `B`'s parent is not viable (the strict-majority arm needs no
+ancestry), the proposal's read is ready for `B`'s payload. Some honest supported
+ballot extends `⟨B, FULL⟩` (`honestFull_of_olderFullWins`, with `castHonestMajority` and
+`hReach_of_nextBallots`), and its voter's sample reaches the proposer
+(`honestFull_proposalReady`). Frame-independent: the caller transports the domain. -/
+theorem olderFull_proposalReady {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
+    (hS : ServiceR r avail) (hSS : SampleSound r avail) {g z : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hzH : z ≤ r.2.horizon) (hnet : NetService r g z) {σ : Nat}
+    (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hσa : σ + 2 ≤ a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    (hRH : RelayedHeads r (a.slot - 1) (r.2.key a.signer) j)
+    (hRR : RelayedResolved r (a.slot - 1) (r.2.key a.signer) j)
+    {i k : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hCs : C.slot = k + 1)
+    (hak : a.slot = k + 1)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
+    (hg : g ≤ 4 * r.1.ΔAC * k + r.1.ΔAC)
+    (hrs : ∀ k' ≤ i, RestartAt r (r.2.key C.proposer) k' →
+      evtTime r k' ≤ 4 * r.1.ΔAC * k + r.1.ΔAC)
+    (hAwake : r.2.point.AwakeOnClosed (r.2.key C.proposer) (4 * r.1.ΔAC * k)
+      (4 * r.1.ΔAC * k + r.1.ΔAC + r.1.ΔAC))
+    {B : Beacon (Fintype.card V)} (hB : B ∈ q.frame.tree) (hBk : B.slot < k)
+    (hG : OlderFullWins q.frame q.heads B)
+    (hNext : ¬ ForkChoice.parentViable q.frame B → NextBallotsAbove r B.root k) :
+    let P := eraseState (proposalRead ep r i (r.2.key C.proposer)
+      (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
+    ReadyPayload B P.holds P.sampled id := by
+  intro P
+  obtain ⟨-, -, -, -, -, -, hW, -⟩ := castState_iff.mp hA
+  obtain ⟨aq, dq, hqd⟩ := recorded_domain_exists hW
+  have hheads := (walk_head_eq hW hqd).1
+  obtain ⟨hMaj, hSingle⟩ := castHonestMajority hv hH hzH hCH hgσ ha hjz hσa hRH hA
+  rw [hheads] at hG
+  have hR := (Classical.em (ForkChoice.parentViable q.frame B)).imp_right fun hpv =>
+    hReach_of_nextBallots hv hnc ha hq hqa hqh hA hRH hRR hB (by omega)
+      (by rw [hak]; exact hNext hpv)
+  obtain ⟨c, hc, -, hck, hext⟩ := honestFull_of_olderFullWins
+    (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon) hMaj hSingle hR hG
+  exact honestFull_proposalReady hv hnc hS hSS hnet ha hq hA hC hCs hak hy hz hg hrs hAwake hB hc
+    hck hext
 
 end Consensus.EpbsGoldilocks
 

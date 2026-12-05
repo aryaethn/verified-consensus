@@ -136,8 +136,9 @@ theorem finalAnchorSeed_of_suppliers {g a z : Time}
           resetHeight r g + 1 ≤ ((Reads.atCut r y j).node.fg.σ Q.root).h)
     (heal : ∀ u, DrainedAt ep r g a u z → HealedFrom r u z)
     (hT : ∀ j Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r j Q →
-      max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot →
-      ∀ K ≤ r.2.events.length, r.2.cutTime K ≤ z → HighTargetsOnLine r (resetHeight r g) Q K) :
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + 6 * r.1.ΔAC ≤ z →
+      ∀ K ≤ r.2.events.length, r.2.cutTime K ≤ slotStart r Q.slot + 6 * r.1.ΔAC →
+        HighTargetsOnLine r (resetHeight r g) Q K) :
     FinalAnchorSeed r g a z := by
   rw [finalAnchorSeed_iff]
   intro j Q i B run hQdr hQ hpos hready hB hgap hBz y haccept
@@ -345,8 +346,8 @@ theorem finalAnchorSeed_of_suppliers {g a z : Time}
     exact ⟨a', k'', signAt_val hs, hah.trans hσeh, haT.trans hσeT, hk'', hproc⟩
   · -- a lock elsewhere at the opening's height contradicts the high-target cover
     exfalso
-    have hTK := hT j Q run hQdr hQ hready (j' + 1) hj'l
-      (by change evtTime r j' ≤ z; rw [htj']; exact htcz)
+    have hTK := hT j Q run hQdr hQ hready (by linarith only [hQ2, hstep2, hBz', hΔ]) (j' + 1) hj'l
+      (by change evtTime r j' ≤ _; rw [htj', hstep1]; linarith only)
     obtain ⟨hsub, hσ⟩ :=
       fgBeforeCall_sub_atCut (r := r) (y := r.2.key v) (q := q) (Nat.lt_succ_self j')
     have hXs : ((Reads.atCut r (r.2.key v) (j' + 1)).node.fg.σ X.root).Th = X.root := by
