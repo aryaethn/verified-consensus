@@ -1,7 +1,12 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 
 /-! # Fast locks at the regular close
 
@@ -91,6 +96,51 @@ theorem tick_regular_locks {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n}
   split <;> rfl
 
 end Consensus.EpbsGoldilocks.AC
+
+namespace Consensus.EpbsGoldilocks
+
+open Family Compat in
+/-- The honest seat's actual cast is the unique held vote of that seat and is
+retained as early support. Target geometry is supplied at the reader's cut. -/
+theorem healthy_regular_support_of_seat {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g z : Time} {y : V} {i s : Nat}
+    {q : Tally (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g z)
+    (hz : z ≤ r.2.horizon) (hs : 1 ≤ s) (hg : g ≤ slotStart r (s - 1))
+    (hf : slotStart r s + 3 * r.1.ΔAC ≤ z)
+    (hq : q ∈ Reads.talliesAt r y i) (hk : q.kind = .regular) (hqs : q.slot = s)
+    (hy : r.2.point.HonestAt y (evtTime r i)) {k : Fin (Fintype.card V)}
+    (hseat : k ∈ r.2.sel (.c1 s)) (hhseat : r.2.point.HonestAt (r.2.key k) r.2.horizon)
+    (htarget : ∀ a j, EmittedAt r a j → a.signer = k → a.slot = s →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y (i + 1)).node.fg.F B ∧
+        B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) :
+    ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+      (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧ ∃ j, EmittedAt r a j ∧ a.slot = s := by
+  have hv := hh.1.1
+  obtain ⟨a, j, ha, hak, has⟩ := honest_seat_casts hv hz hh.2.2.2.1.2 s hs hg hf k hseat hhseat
+  obtain ⟨q₁, hq₁, hqa, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨hi, -, -, -, A, hR, -, hAU, -, -⟩ := regular_event hv y hq hk
+  have hiH : evtTime r i ≤ r.2.horizon := by
+    rw [evtTime_of (List.getElem?_eq_getElem hi)]
+    exact (hv.in_horizon _ (List.getElem_mem hi)).2
+  have uniq : ∀ b ∈ q.heads.held, b.signer = k → b = a := by
+    intro b hb hbk
+    obtain ⟨w, hw, hbs⟩ := (AC.regTally_iff.mp hR).2.2.2.2.1 b hb
+    obtain ⟨j', -, he⟩ := pool_ballot_emitted hv (i := i + 1) hi (hAU _ hw) (by
+      rw [hbk]; exact fun hf' => hhseat (r.2.point.faultyAt_mono hiH hf'))
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a j' j he ha
+      (hbk.trans hak.symm) (hbs.trans (hqs.trans has.symm))
+  have hgs : g ≤ slotStart r s := hg.trans
+    (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Nat.sub_le s 1))
+      (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le))
+  rcases regular_read_supports_honest_cast hv hh.1.2 hnet hq₁ hqa hqh has hgs hq hk hqs hy hf
+      (fun B hB hr => (htarget a j ha hak has B hB hr).1)
+      (fun B hB hr => (htarget a j ha hak has B hB hr).2) with
+      ⟨hhld, hsup⟩ | ⟨b, hb, c, hc, hne, -, -, hbk, hck, -, -⟩
+  · exact ⟨a, hhld, hak, hsup, uniq, j, ha, has⟩
+  · exact (hne ((uniq b hb (hbk.trans hak)).trans (uniq c hc (hck.trans hak)).symm)).elim
+
+end Consensus.EpbsGoldilocks
 
 namespace Consensus.EpbsGoldilocks.CallLog
 
