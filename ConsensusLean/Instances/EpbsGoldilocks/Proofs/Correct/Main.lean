@@ -116,9 +116,9 @@ private theorem healthyService_of_regime (service : RegimeService ep V)
     rw [evtTime_of_getElem ht]
     exact restart_event_le_gst_of_healthy hv hh (List.mem_of_getElem? ht)
 
-/-- Assemble the five AC rows, building the finalized liveness read from the
-four fixed anchors and their proof-side suppliers. -/
-theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
+section ReadPoints
+
+variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1 ep V)
     (sleepyRead : SleepyReadInputs ep V)
@@ -145,8 +145,12 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
     (origin : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningOrigin r g a z)
     (line : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningLine r g a z)
-    (gapTwo : ∀ (r : (epbsSystem ep V).Run) g a z, FinalGapTwoInputs r g a z)
-    (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
+
+include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead healthy outage
+  reportFollow healAfterReset cross unan origin line
+
+private theorem correct_of_readPoints_transfer
+    (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z) :
     EpbsGoldilocksCorrect (V := V) ep := by
   intro hfg htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height reportFollow
@@ -160,8 +164,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
       (fun u dr => healAfterReset r g a u z run.1 run.2.1 dr) (line r g a z).supply
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
   exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_anchor_steps htimeout reset healthy localRead seed
-      (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
+    (healthyLive_of_anchor_steps htimeout reset healthy localRead seed transfer
       finalProposalRows (fun r g a z =>
         finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z) (cross r g a z)
           (unan r g a z) (line r g a z)))
@@ -170,6 +173,26 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
     hfg htimeout
+
+/-- Assemble the five AC rows using the predecessor-seat inputs at gap two. -/
+theorem correct_of_readPoints
+    (gapTwo : ∀ (r : (epbsSystem ep V).Run) g a z, FinalGapTwoInputs r g a z)
+    (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
+    EpbsGoldilocksCorrect (V := V) ep :=
+  correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
+    sleepyRead healthy outage reportFollow healAfterReset cross unan origin line
+    (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
+
+/-- Assemble the five AC rows using the held parent at the exact gap-two accepting call. -/
+theorem correct_of_readPoints_gapTwoParent
+    (gapTwo : ∀ (r : (epbsSystem ep V).Run) g a z, FinalGapTwoParent r g a z)
+    (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
+    EpbsGoldilocksCorrect (V := V) ep :=
+  correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
+    sleepyRead healthy outage reportFollow healAfterReset cross unan origin line
+    (fun r g a z => finalParentTransfer_of_gapTwoParent r (gapTwo r g a z) (parentLine r g a z))
+
+end ReadPoints
 
 open Classical in
 private theorem healthyCommittee {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
