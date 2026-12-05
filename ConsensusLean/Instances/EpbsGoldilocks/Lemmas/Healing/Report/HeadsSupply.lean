@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.EarlySeed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.GapCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetAssembly
@@ -242,17 +243,6 @@ theorem olderReady_of_warm {g z : Time} {s₀ N M : Nat} {top : Prop}
       exact ⟨L, honestProposal_mem_honestBlocks hv hnc hL (by omega), .refl⟩
   exact NextBallotsAbove.of_anc hv hnc hC₀ hCL hLnext
 
-/-- **Named input `EarlySeed`: one unanimous honest proposal near the window start.** Some honest
-proposal `B` of the window's first `k` slots (`s₀ ≤ B.slot ≤ s₀ + k`) has all of its own slot's
-honest HEADs targeting it. Open (adversarial checks §29): nothing in the window premises forces the
-first warm proposals onto one line. -/
-def EarlySeed (r : (epbsSystem ep V).Run) (s₀ : Nat) : Prop :=
-  ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧ B.slot ≤ s₀ + ep.k
-
-theorem earlySeed_iff {s₀ : Nat} : EarlySeed r s₀ ↔
-    ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
-      B.slot ≤ s₀ + ep.k := Iff.rfl
-
 /-- **report_follow's heads supplier** (the `heads` input of `acHealing_report_follow`, for one run
 and window): every warm honest proposal's honest HEADs target it, through
 `heads_target_proposal_of_window`, whose older FULL readiness is `olderReady_of_warm` with the
@@ -319,7 +309,7 @@ theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top 
   have hmono {u w : Nat} (huw : u ≤ w) : slotStart r u ≤ slotStart r w :=
     mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huw) (by linarith only [hΔ])
   intro i B hB hwarm hBN
-  obtain ⟨iL, L, hL, hHT, hsL, hLs⟩ := hSeed
+  obtain ⟨iL, L, hL, hHT, hsL, hLs⟩ := earlySeed_iff.mp hSeed
   have hLB : L.slot < B.slot := by have := ep.two_le_k; omega
   have hpos : 0 < B.slot := by omega
   have hsB := hmono (show s₀ ≤ B.slot by omega)
@@ -343,7 +333,7 @@ theorem headsTargetSeed_of_earlySeed {s₀ : Nat} (hSeed : EarlySeed r s₀)
     {Q : Beacon (Fintype.card V)} (hwarm : s₀ + 2 * ep.k ≤ Q.slot) :
     ∃ iB B, HonestProposal r iB B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
       B.slot + ep.k ≤ Q.slot := by
-  obtain ⟨iB, B, hB, hHT, hs, hk⟩ := hSeed
+  obtain ⟨iB, B, hB, hHT, hs, hk⟩ := earlySeed_iff.mp hSeed
   exact ⟨iB, B, hB, hHT, hs, by omega⟩
 
 end Consensus.EpbsGoldilocks
