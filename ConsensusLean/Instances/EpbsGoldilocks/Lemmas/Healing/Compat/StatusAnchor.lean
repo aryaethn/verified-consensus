@@ -69,6 +69,7 @@ anchor is not above `⟨B, PENDING⟩`, is `⟨B, PENDING⟩`, or is above `L.ta
 def StatusAnchorGood (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∀ a d, q.walkDomain = some (a, d) →
@@ -78,6 +79,7 @@ def StatusAnchorGood (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
 theorem statusAnchorGood_iff {Q : Lock → Nat → Prop} {z : Time} : StatusAnchorGood r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+      StatusPrior r Q z j →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∀ a d, q.walkDomain = some (a, d) →
@@ -88,7 +90,7 @@ theorem statusAnchorGood_iff {Q : Lock → Nat → Prop} {z : Time} : StatusAnch
 theorem statusAnchorGood_of_input (hv : (epbsSystem ep V).Valid r) {Q : Lock → Nat → Prop}
     {z : Time} (hA : StatusAnchorInput r Q z) : StatusAnchorGood r Q z := by
   rw [statusAnchorGood_iff]
-  intro L n hL hst c j hc hjz hlt hab q hq hqe hBf a d had
+  intro L n hL hst c j hc hjz hlt hab _ q hq hqe hBf a d had
   obtain ⟨B, hB, hBr⟩ := hBf
   obtain ⟨-, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast r hv hq hqe
   obtain ⟨y, hay, hy⟩ :=
@@ -107,8 +109,8 @@ theorem statusWalkInput_of_good {Q : Lock → Nat → Prop}
   intro L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
   obtain ⟨B, hB, hBr⟩ := hBf
   refine ⟨B, hB, hBr, fun a d had => ⟨?_, statusDomainInput_iff.mp hD L n hL hst c j hc hjz hlt
-    hab q hq hqe ⟨B, hB, hBr⟩ a d had⟩⟩
-  simpa only [hBr] using statusAnchorGood_iff.mp hG L n hL hst c j hc hjz hlt hab q hq hqe
+    hab hprior q hq hqe ⟨B, hB, hBr⟩ a d had⟩⟩
+  simpa only [hBr] using statusAnchorGood_iff.mp hG L n hL hst c j hc hjz hlt hab hprior q hq hqe
     ⟨B, hB, hBr⟩ a d had
 
 /-! ### The anchor from the voter's locks at the cut -/
@@ -122,24 +124,44 @@ the discharge is the refined comparability of high sources with `L`. -/
 def StatusLockNoSplit (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
-    ∀ st', st' ≠ .pending → st' ≠ L.target.status →
+    StatusPrior r Q z j → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
       (∀ l₀ ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.locks,
         c.slot ≤ l₀.slot + (Family.params (Reads.atCut r (r.2.key c.signer) j)).k →
         ¬ RunExtends r ⟨L.target.root, st'⟩ l₀.target) ∧
-      ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+      ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, c ∉ q'.heads.support → ∀ x,
         Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
         ¬ RunExtends r ⟨L.target.root, st'⟩ x
 
 theorem statusLockNoSplit_iff {Q : Lock → Nat → Prop} {z : Time} : StatusLockNoSplit r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
-      ∀ st', st' ≠ .pending → st' ≠ L.target.status →
+      StatusPrior r Q z j → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
         (∀ l₀ ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.locks,
           c.slot ≤ l₀.slot + (Family.params (Reads.atCut r (r.2.key c.signer) j)).k →
           ¬ RunExtends r ⟨L.target.root, st'⟩ l₀.target) ∧
-        ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+        ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, c ∉ q'.heads.support → ∀ x,
           Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
           ¬ RunExtends r ⟨L.target.root, st'⟩ x := Iff.rfl
+
+/-- **Named input: the lock provenance of a cast's pre-cast state**, the part of
+`walkInput_of_head_cast_locks` (AC/CastInput.lean) the anchor uses, with the cast ballot absent
+from the pre-cast pool (`∀ u, (h, u) ∉ A.heads`, the conjunct requested for its case (b); it
+follows from `A.voted ≠ slot`). Every lock of the pre-cast state moved from a lock of the cut
+keeping slot, kind and expiry, or was written by a read of the event whose ballots are pooled
+before the cast. -/
+def CastLockProvenance (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ v j q h, q ∈ Reads.talliesAt r v j → q.emittedHead = some h →
+    ∃ A : State (Fintype.card V),
+      h.slot = (Family.params (Reads.atCut r v j)).slot q.time ∧
+      Set.InjOn Goldilocks.Block.root q.frame.tree ∧
+      WalkInput (Family.params (Reads.atCut r v j)) q false A ∧ (∀ u, (h, u) ∉ A.heads) ∧
+      ∀ l ∈ A.locks,
+        (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+          l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j+1)) l.target l₀.target) ∨
+        ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧
+          (∃ x, Compat.Confirms (Family.params (Reads.atCut r v j)) q' x ∧
+            LocalExtends (Reads.atCut r v (j+1)) l.target x) ∧
+          ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads
 
 /-- **The anchor from the voter's locks.** The recorded anchor is the frame's root or below the
 target of a lock of the pre-cast state (`opening_anchor_floor_or_source`); that lock extends to a
@@ -147,17 +169,17 @@ lock of the cut before the cast or to a confirmation of the event
 (`walkInput_of_head_cast_locks`, keeping its expiry, so live at the cast by `lockExpiry_atCut`),
 neither above a sibling status (`StatusLockNoSplit`). -/
 theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock → Nat → Prop}
-    {z : Time} (hN : StatusLockNoSplit r Q z) : StatusAnchorGood r Q z := by
+    {z : Time} (hP : CastLockProvenance r) (hN : StatusLockNoSplit r Q z) :
+    StatusAnchorGood r Q z := by
   rw [statusAnchorGood_iff]
-  intro L n hL hst c j hc hjz hlt hab q hq hqe hBf a d had
+  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf a d had
   obtain ⟨B, hB, hBr⟩ := hBf
   obtain ⟨q₀, hq₀, -, hhon⟩ := emittedAt_iff.mp hc
   have hi : j < r.2.events.length := emittedAt_lt_length hv hc
   have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q₀ hq₀).1
   have hvh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hqt ▸ hhon
   obtain ⟨st, hr, hbd, hf, -, hhi, -, -⟩ := Family.castStore_in_cut hq hqe
-  obtain ⟨A, -, -, hcs, -, -, hinj, hWI, -, -, -, -, -, -, -, -, -, -, hlocks⟩ :=
-    walkInput_of_head_cast_locks r hv hq hqe
+  obtain ⟨A, hcs, hinj, hWI, hnp, hlocks⟩ := hP _ j q c hq hqe
   -- the recorded anchor is the walk's
   have hd : (AC.walk (Family.params (Reads.atCut r (r.2.key c.signer) j)) A q.frame q.time
       false).1.tallies.head?.bind Tally.walkDomain = some (a, d) := by rw [hWI]; exact had
@@ -170,7 +192,8 @@ theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock →
     rw [hf]; exact AC.erase_anchored hbd
   have hTree : q.frame.tree.Finite := hf ▸ AC.erase_finite hr
   rw [← hBr]
-  rcases opening_anchor_floor_or_source hfloor with ha | ⟨l, hl, hle, hal⟩
+  rcases opening_anchor_floor_or_source (A := A) (t := q.time) hfloor
+    with ha | ⟨l, hl, hle, hal⟩
   · -- the frame's root
     rw [ha]
     by_cases hBa : Extends q.frame ⟨B.root, .pending⟩ ⟨q.frame.F.root, .pending⟩
@@ -188,14 +211,18 @@ theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock →
       (AC.nodeChain_iff.mp (Family.nodeChain_atCut r _ (j + 1))).1).1
   have hrun : RunExtends r ⟨L.target.root, st'⟩ l.target := by
     rw [← hBr]; exact runExtends_of_tally hv hi hvh hq hy
-  obtain ⟨hN₁, hN₂⟩ := statusLockNoSplit_iff.mp hN L n hL hst c j hc hjz hlt hab st' hst' hne
-  rcases hlocks l hl with ⟨l₀, hl₀, hsl, -, hex, hext⟩ | ⟨q', hq', -, -, ⟨x, hx, hext⟩, -⟩
+  obtain ⟨hN₁, hN₂⟩ := statusLockNoSplit_iff.mp hN L n hL hst c j hc hjz hlt hab hprior st' hst'
+    hne
+  rcases hlocks l hl with ⟨l₀, hl₀, hsl, -, hex, hext⟩ | ⟨q', hq', -, ⟨x, hx, hext⟩, hpool⟩
   · have hk := Family.lockExpiry_atCut r _ j l₀ hl₀
     refine hN₁ l₀ hl₀ ?_ (runExtends_trans hrun (runExtends_of_local hsub hR hext))
     have hle' : (Family.params (Reads.atCut r (r.2.key c.signer) j)).slot q.time ≤ l.expiry :=
       hle
     rw [hcs]; omega
-  · exact hN₂ q' hq' x hx (runExtends_trans hrun (runExtends_of_local hsub hR hext))
+  · refine hN₂ q' hq' (fun hcq => ?_) x hx
+      (runExtends_trans hrun (runExtends_of_local hsub hR hext))
+    obtain ⟨-, u, hu⟩ := hpool c (Finset.mem_union_right _ hcq)
+    exact hnp u hu
 
 end Consensus.EpbsGoldilocks
 

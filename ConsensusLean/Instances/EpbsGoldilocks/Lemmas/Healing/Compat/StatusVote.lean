@@ -86,9 +86,10 @@ theorem walk_status_extends (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) �
       d ⟨B.root, if full then .full else .empty⟩)
     (S K : Finset (Fin sp.n)) (hSK : S ⊆ K)
     (hVK : (views sp A Φ t false).participants ⊆ K)
-    (hCarry : ∀ i ∈ S, ∃ v ∈ (views sp A Φ t false).held, v.signer = i ∧
-      v ∈ (views sp A Φ t false).support ∧
-      Extends Φ ⟨B.root, if full then .full else .empty⟩ v.target)
+    (hCarry : ∀ i ∈ S, 1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
+      ∃ v ∈ (views sp A Φ t false).held, v.signer = i ∧
+        v ∈ (views sp A Φ t false).support ∧
+        Extends Φ ⟨B.root, if full then .full else .empty⟩ v.target)
     (hMargin : K.card + (S.filter fun i =>
         1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card).card < 2 * S.card)
     (hpass : Extends Φ ⟨B.root, .pending⟩ (walk sp A Φ t false).2.1) :
@@ -129,9 +130,10 @@ theorem tryHead_target_status (hTree : Φ.tree.Finite)
       d ⟨B.root, if full then .full else .empty⟩)
     (S K : Finset (Fin sp.n)) (hSK : S ⊆ K)
     (hVK : (views sp A Φ t false).participants ⊆ K)
-    (hCarry : ∀ i ∈ S, ∃ v ∈ (views sp A Φ t false).held, v.signer = i ∧
-      v ∈ (views sp A Φ t false).support ∧
-      Extends Φ ⟨B.root, if full then .full else .empty⟩ v.target)
+    (hCarry : ∀ i ∈ S, 1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
+      ∃ v ∈ (views sp A Φ t false).held, v.signer = i ∧
+        v ∈ (views sp A Φ t false).support ∧
+        Extends Φ ⟨B.root, if full then .full else .empty⟩ v.target)
     (hMargin : K.card + (S.filter fun i =>
         1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card).card < 2 * S.card)
     (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨B.root, if full then .full else .empty⟩ →

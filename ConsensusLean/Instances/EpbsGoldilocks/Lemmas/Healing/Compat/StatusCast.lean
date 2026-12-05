@@ -70,9 +70,7 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
     L.slot < c.slot →
     BallotAbove r L.target.root c →
-    (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
-      L.slot < b.slot → BallotAbove r L.target.root b →
-      RunExtends r L.target b.target) →
+    StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
@@ -80,7 +78,8 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
             Extends q.frame L.target a) ∧ d L.target) ∧
         (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
-          (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
             2 * S.card) ∧
@@ -96,9 +95,7 @@ theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
     L.slot < c.slot →
     BallotAbove r L.target.root c →
-    (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
-      L.slot < b.slot → BallotAbove r L.target.root b →
-      RunExtends r L.target b.target) →
+    StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
@@ -106,7 +103,8 @@ theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
             Extends q.frame L.target a) ∧ d L.target) ∧
         (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
-          (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
             2 * S.card) ∧
@@ -142,7 +140,7 @@ theorem statusFinalCase_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFinal
 /-! ### Frame facts -/
 
 /-- In a status-bound frame, beacon ancestry is refined ancestry of the PENDING nodes. -/
-theorem extends_pending_of_anc {n : Nat} {Φ : Frame n} (hBound : BoundTree Φ.tree)
+theorem extends_pending_of_anc_bound {n : Nat} {Φ : Frame n} (hBound : BoundTree Φ.tree)
     {X C : Beacon n} (h : Φ.Anc X C) :
     Extends Φ ⟨X.root, .pending⟩ ⟨C.root, .pending⟩ := by
   induction h with
@@ -200,7 +198,7 @@ theorem frame_extends_of_ballotAbove
   have hfr : st.toFrame.Anc R T := Goldilocks.Anc.restrict hFB₀ hanc
   have hbound : BoundTree (eraseFrame st.toFrame).tree :=
     boundTree_erase (boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hb C hC.1 P hP.1)
-  have h := extends_pending_of_anc hbound (anc_erase hfr)
+  have h := extends_pending_of_anc_bound hbound (anc_erase hfr)
   have hc : c.target = ⟨(eraseBlock T).root, c.target.status⟩ := by
     cases hct : c.target; rw [hct] at hT₀r; simp only [Node.mk.injEq, and_true]; exact hT₀r.symm
   rw [hc]

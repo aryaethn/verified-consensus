@@ -235,15 +235,38 @@ instance-owned and lives in the milestone Compose tier; the generic contracts al
 Compose layer cannot allow the generic contract layer without a layer cycle. Leaf paths only"""
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Confirmed read agreement and liveness use FG parent closure and retained header identity."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
+      "ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.State"]
+reason = "The finalized output uses retained headers and transfers a covering FG entry from an honest source to a reader via growing replay safety."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
-reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast."
+reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it)."
 
 [[layer]]
 name = "Init"
@@ -1554,11 +1577,28 @@ about = "ePBS release and provenance lemmas and the FG projection of a run, with
 [[layer]]
 name = "Instances.EpbsGoldilocks.Lemmas"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
@@ -1646,6 +1686,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted",
@@ -1668,6 +1709,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusParts",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAnchor",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReady",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun",
@@ -1675,6 +1719,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority"]
@@ -1763,11 +1809,37 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
          "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
          "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.Growing",
          "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
          "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
          "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore",
          "Instances.EpbsGoldilocks.Lemmas.Projection"]
 about = "milestone: ePBS Goldilocks correctness rows"
+
+[[layer]]
+name = "Instances.EpbsGoldilocks.Proofs.LocalReadPoint"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.LocalReadPoint"]
+allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas",
+         "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
+         "Instances.EpbsGoldilocks.Lemmas.Projection", "ProtocolBlocks.Lemmas.Compose", "ProtocolBlocks.Lemmas.Frame",
+         "Instances.EpbsGoldilocks.Lemmas.FG", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.Milestones.Spec.AC",
+         "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "Instances.Goldilocks.Milestones.Spec.Trace", "Instances.Goldilocks.Milestones.Spec.FG",
+         "Instances.Goldilocks.Milestones.Spec.FGStore", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.WriteModes",
+         "Instances.Goldilocks.Milestones.Statements.AC", "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "Instances.Goldilocks.Milestones.Statements.Generic",
+         "ProtocolBlocks.Lemmas.AC", "ProtocolBlocks.Lemmas.Model.InjectGST", "ProtocolBlocks.Lemmas.Common",
+         "ProtocolBlocks.Lemmas.FGChain", "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.Growing",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.FinalWindow.Store", "ProtocolBlocks.Lemmas.HealingFG",
+         "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
+about = "ePBS confirmed read geometry and retained-store membership"
 
 [[layer]]
 name = "Instances.EpbsGoldilocks.Proofs.HeadViability"
@@ -2100,7 +2172,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose", "Instances.EpbsGoldilocks.Lemmas.Adequate",
          "Instances.EpbsGoldilocks.Lemmas.FG",
-         "Instances.EpbsGoldilocks.Proofs.Correct",
+         "Instances.EpbsGoldilocks.Proofs.Correct", "Instances.EpbsGoldilocks.Proofs.LocalReadPoint",
          "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.FinalWindow.Store",
          "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
          "ProtocolBlocks.Lemmas.Schedule",
@@ -2160,7 +2232,8 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "ProtocolBlocks.Proofs.ComposeAnyAC", "Instances.Goldilocks.Milestones.Statements.FGStore",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose", "ProtocolBlocks.Lemmas.Model.InjectGST",
-         "Instances.EpbsGoldilocks.Lemmas.Adequate", "Instances.EpbsGoldilocks.Proofs.Correct", "Test",
+         "Instances.EpbsGoldilocks.Lemmas.Adequate", "Instances.EpbsGoldilocks.Proofs.Correct",
+         "Instances.EpbsGoldilocks.Proofs.LocalReadPoint", "Test",
          "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.FinalWindow.Store",
          "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
          "ProtocolBlocks.Lemmas.Schedule",

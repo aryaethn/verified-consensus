@@ -52,7 +52,7 @@ theorem statusCarried_of_drained (hv : (epbsSystem ep V).Valid r)
 theorem statusCarried_of_drained_noSplit (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
-    (hFin : StatusFinalCase r Q z) (hN : StatusLockNoSplit r Q z)
+    (hFin : StatusFinalCase r Q z) (hP : CastLockProvenance r) (hN : StatusLockNoSplit r Q z)
     (hDom : StatusDomainInput r Q z)
     (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
@@ -63,7 +63,7 @@ theorem statusCarried_of_drained_noSplit (hv : (epbsSystem ep V).Valid r)
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B)
     (hLS : StatusLineSampled r Q z) (hRet : StatusFullRetained r Q z) :
     StatusCarried r Q z :=
-  have hW := statusWalkInput_of_good (statusAnchorGood_of_locks hv hN) hDom
+  have hW := statusWalkInput_of_good (statusAnchorGood_of_locks hv hP hN) hDom
   statusCarried_of_statusCast hv hnc hC hFin (statusCast_of_parts hW
     (statusCoverInput_of_views hv hnc (honestViewMajority_of_drained hv hnc hD) hFirst hQg
       hQz hBA hFB) (statusReadyInput_of_lineSampled hLS hRet))
