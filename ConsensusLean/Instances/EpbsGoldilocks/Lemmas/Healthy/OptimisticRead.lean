@@ -181,14 +181,26 @@ theorem record_latest_onLine {b x : Node} (hA : Extends Φ b A.latestConfirmed)
     · exact hx
     · exact absurd (hx.trans hA) hn
 
+/-- The ballots of slot `σ` in a pool are assigned to `seats`, and those of signers outside `F`
+naming a frame block are on `b`'s line (the body of S4's `PoolOnLine`). -/
+def PoolLine (Φ : Frame sp.n) (b : Node) (σ : Nat) (seats F : Finset (Fin sp.n))
+    (pool : Pool sp.n Node) : Prop :=
+  ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ seats ∧
+    (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
+      Extends Φ b e.1.target ∨ Extends Φ e.1.target b)
+
+theorem poolLine_iff {Φ : Frame sp.n} {b : Node} {σ : Nat} {seats F : Finset (Fin sp.n)}
+    {pool : Pool sp.n Node} : PoolLine Φ b σ seats F pool ↔
+      ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ seats ∧
+        (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
+          Extends Φ b e.1.target ∨ Extends Φ e.1.target b) := Iff.rfl
+
 /-- **An optimistic step keeps the confirmation at or above `b`** when its pool is on `b`'s
 line, with fewer than three quarters of the seats faulty. -/
 theorem optimistic_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
     (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
-    (hPool : ∀ e ∈ A.heads, e.1.slot = sp.slot t → e.1.signer ∈ seats ∧
-      (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
-        Extends Φ b e.1.target ∨ Extends Φ e.1.target b)) :
+    (hPool : PoolLine Φ b (sp.slot t) seats F A.heads) :
     Extends Φ b (optimistic sp A Φ t).latestConfirmed := by
   classical
   unfold optimistic
@@ -210,6 +222,47 @@ theorem optimistic_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.ro
       obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
         (s := sp.slot t) (Finset.mem_filter.mp ha).1
       exact (hPool (a, u) hu has).2 hF
+
+/-- **A HEAD attempt keeps the confirmation at or above `b`**, when the pool it ends with is on
+`b`'s line: the walk keeps the confirmation, and the final optimistic step reads that pool. -/
+theorem tryHead_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (self : Fin sp.n)
+    (hPool : PoolLine Φ b (sp.slot t) seats F (tryHead sp A Φ t self).1.heads) :
+    Extends Φ b (tryHead sp A Φ t self).1.latestConfirmed := by
+  revert hPool
+  unfold tryHead
+  dsimp only
+  split
+  · exact fun _ => hA
+  have hw : (walk sp A Φ t false).1.latestConfirmed = A.latestConfirmed := rfl
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hw ⊢
+  split
+  · exact fun _ => hA
+  split
+  · exact fun _ => hw ▸ hA
+  intro hPool
+  refine optimistic_latest_onLine hRoot ?_ seats F hseats hFault ?_
+  · rw [(receive_locks _).2]; exact hw ▸ hA
+  · rw [optimistic_pool] at hPool; exact hPool
+
+/-- **A tick keeps the confirmation at or above `b`** before the regular confirmation time. -/
+theorem tick_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (self : Fin sp.n) (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ)
+    (hPool : PoolLine Φ b (sp.slot t) seats F (tick sp A Φ t self).1.heads) :
+    Extends Φ b (tick sp A Φ t self).1.latestConfirmed := by
+  revert hPool
+  unfold tick
+  dsimp only
+  split_ifs <;>
+    first
+    | exact fun _ => hA
+    | exact tryHead_latest_onLine hRoot hA seats F hseats hFault self
 
 end AC
 
