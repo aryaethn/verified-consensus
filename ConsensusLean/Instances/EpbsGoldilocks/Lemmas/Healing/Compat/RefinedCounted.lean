@@ -246,49 +246,50 @@ private theorem rcountedIn_tickPre (hv : (epbsSystem ep V).Valid r)
   exact rcounted_step hv hj (hte ▸ hM) (Compat.seated_tickPre hv v he hw hds)
     (Compat.grows_iff.mp hg₁).2 (Compat.grows_iff.mp hg₂).1 (rcountedIn_atCut hv v j hj.le)
 
-/-- An honest counted signer under the committee fault bound (as OnCarrier's `counted_honest`). -/
+/-- A counted signer honest at the horizon under the committee fault bound (as OnCarrier's
+`counted_honest`). -/
 private theorem counted_honest' {σ : Nat} (hF : CommitteeHonestHalf r σ) {l : Lock}
     (hσ : σ ≤ l.slot) {τ : Time} (hτs : 4 * r.1.ΔAC * l.slot ≤ τ) (hτH : τ ≤ r.2.horizon)
     {S : Finset (Fin (Fintype.card V))} (hSK : S ⊆ r.2.sel (.c1 l.slot))
     (hc : min (Fintype.card V) ep.headSeats ≤ 2 * S.card) :
-    ∃ k ∈ S, r.2.point.HonestAt (r.2.key k) τ := by
+    ∃ k ∈ S, r.2.point.HonestAt (r.2.key k) r.2.horizon := by
   classical
-  have hsub : (r.2.sel (.c1 l.slot)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) τ) ⊆
-      (r.2.sel (.c1 l.slot)).filter
-        (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon) := by
-    intro k hk
-    obtain ⟨hk, hkτ⟩ := Finset.mem_filter.mp hk
-    exact Finset.mem_filter.mpr ⟨hk, fun hh => hkτ fun hf => hh (r.2.faultyAt_mono hτH hf)⟩
   have hF' : 2 * (r.2.sel (.c1 l.slot) ∩ (r.2.sel (.c1 l.slot)).filter
-      (fun k => ¬ r.2.point.HonestAt (r.2.key k) τ)).card <
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
       min (Fintype.card V) ep.headSeats := by
     rw [Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
-    exact lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Finset.card_le_card hsub))
-      (committeeHonestHalf_iff.mp hF l.slot hσ (hτs.trans hτH))
+    exact committeeHonestHalf_iff.mp hF l.slot hσ (hτs.trans hτH)
   obtain ⟨k₀, hk₀, hk₀F⟩ := Compat.half_quorum_honest hSK hc hF'
   refine ⟨k₀, hk₀, ?_⟩
   by_contra h
   exact hk₀F (Finset.mem_filter.mpr ⟨hSK hk₀, h⟩)
 
 /-- From refined counted provenance in an honest node state to `RefinedCountedBefore`'s
-conclusion. -/
+conclusion, with the counted signer honest at the horizon. -/
 private theorem refinedCounted_of_in {σ : Nat} (hF : CommitteeHonestHalf r σ)
     {L : Family.Local ep (Model.pubOf r.1)} (hsub : L.node.fg.tree ⊆ HonestBlocks r)
     (hheld : ∀ l ∈ L.node.ac.locks, ∃ X ∈ L.node.fg.tree, X.root = l.target.root)
     {n : Nat} {l : Lock} (hl : l ∈ L.node.ac.locks) (hσ : σ ≤ l.slot)
     (h : RCountedIn r L n l) :
     (∃ R ∈ HonestBlocks r, R.root = l.target.root) ∧
-      ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ RunExtends r l.target a.target := by
+      ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ RunExtends r l.target a.target ∧
+        r.2.point.HonestAt (r.2.key a.signer) r.2.horizon ∧ a.signer ∈ r.2.sel (.c1 l.slot) := by
   obtain ⟨R, hR, hRr⟩ := hheld l hl
   obtain ⟨τ, hτs, hτH, S, hSK, hc, hS⟩ := h
   obtain ⟨k, hk, hkh⟩ := counted_honest' hF hσ hτs hτH hSK hc
-  obtain ⟨a, j', hj', -, hasl, ha, hext⟩ := hS k hk hkh
-  exact ⟨⟨R, hsub hR, hRr⟩, a, j', hj', ha, hasl, runExtends_of_local hsub (hsub hR) hext⟩
+  obtain ⟨a, j', hj', hak, hasl, ha, hext⟩ :=
+    hS k hk fun hf => hkh (r.2.point.faultyAt_mono hτH hf)
+  exact ⟨⟨R, hsub hR, hRr⟩, a, j', hj', ha, hasl, runExtends_of_local hsub (hsub hR) hext,
+    hak ▸ hkh, hak ▸ hSK hk⟩
 
-/-- **`RefinedCountedBefore` for the joint lock family**, from the committee fault bound. -/
-theorem refinedCountedBefore_of_run (hv : (epbsSystem ep V).Valid r) {σ : Nat}
-    (hF : CommitteeHonestHalf r σ) : RefinedCountedBefore r (JointLock r σ) := by
-  rw [refinedCountedBefore_iff]
+/-- **Counted provenance of the joint locks with a signer honest at the horizon**: as
+`refinedCountedBefore_of_run`, the counted ballot's signer moreover honest at the horizon (the
+committee fault bound is read at the horizon) and seated in the slot's HEAD committee. -/
+theorem refinedCountedBefore_of_run_horizon (hv : (epbsSystem ep V).Valid r) {σ : Nat}
+    (hF : CommitteeHonestHalf r σ) : ∀ l n, JointLock r σ l n →
+      (∃ R ∈ HonestBlocks r, R.root = l.target.root) ∧
+      ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ RunExtends r l.target a.target ∧
+        r.2.point.HonestAt (r.2.key a.signer) r.2.horizon ∧ a.signer ∈ r.2.sel (.c1 l.slot) := by
   intro l n hln
   rcases jointLock_iff.mp hln with h | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, hf, hσ⟩
   · obtain ⟨hn, v, hvn, hl, hf, hσ⟩ := honestFastLock_iff.mp h
@@ -303,6 +304,14 @@ theorem refinedCountedBefore_of_run (hv : (epbsSystem ep V).Valid r) {σ : Nat}
     have hsub := (tickPre_store_sub hv he hw hds).trans (store_subset_honestBlocks hv hj hvt)
     exact refinedCounted_of_in hF hsub (AC.nodeChain_iff.mp hc).2.2.1 hl hσ
       (rcountedIn_tickPre hv he hw hds l hl hf)
+
+/-- **`RefinedCountedBefore` for the joint lock family**, from the committee fault bound. -/
+theorem refinedCountedBefore_of_run (hv : (epbsSystem ep V).Valid r) {σ : Nat}
+    (hF : CommitteeHonestHalf r σ) : RefinedCountedBefore r (JointLock r σ) := by
+  rw [refinedCountedBefore_iff]
+  intro l n hln
+  obtain ⟨hR, a, j, hj, ha, has, hx, -, -⟩ := refinedCountedBefore_of_run_horizon hv hF l n hln
+  exact ⟨hR, a, j, hj, ha, has, hx⟩
 
 /-- **A joint lock's slot starts within the horizon**: its counted write happened at a time
 after the slot's start. -/
