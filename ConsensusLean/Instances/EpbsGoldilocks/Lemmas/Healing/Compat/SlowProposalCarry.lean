@@ -4,17 +4,15 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameS
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Lemmas.Model.Laws
-import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Slow ballot carry reaches the honest proposal
 
 The horizon-honest seats of the previous slot supply the proposer cover. Beacon carry suffices
-for a PENDING source; FULL and EMPTY sources also use status carry. The shared proposer-seat
-lemma transports the ballots into the proposal view.
+for a PENDING source; FULL and EMPTY sources also use status carry. The shared cover lemma
+transports the paths into the proposal frame and handles the proposer's recent locks.
 -/
 
 public section
@@ -54,8 +52,8 @@ theorem olderSlowCastLock_source (hv : (epbsSystem ep V).Valid r)
     hLs, hLf.trans hf, runExtends_of_local hSub (hSub hF) hPath⟩
   exact hLs ▸ hσ
 
-/-- A slow source carried by the honest previous-slot ballots is below the honest proposal,
-once their refined paths are retained and the recent-lock and domain conditions hold. -/
+/-- A slow source carried by the honest previous-slot ballots and the earlier casts of the
+proposal slot is below the honest proposal, provided its target is in the proposer walk's domain. -/
 theorem slowLock_runExtends_proposal_of_ballotCarry
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
@@ -73,8 +71,6 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
         RunExtends r l.target b.target)
     (hnet : NetService r g z) (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
     (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
-    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k →
-      evtTime r k ≤ slotStart r (C.slot - 1))
     (hg : g ≤ slotStart r (C.slot - 1))
     (hFault : CommitteeHonestHalf r (C.slot - 1))
     (hCast : ∀ k ∈ r.2.sel (.c1 (C.slot - 1)), r.2.point.HonestAt (r.2.key k) r.2.horizon →
@@ -89,42 +85,31 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
     (∃ B ∈ Φ.tree, B.root = l.target.root ∧ B.slot < C.slot ∧
       (l.target.status ≠ .pending → B.slot + 1 < C.slot)) →
-    (∀ b j, EmittedAt r b j → b.slot = C.slot - 1 → RunExtends r l.target b.target →
-      Extends Φ l.target b.target) →
-    (∀ l' ∈ A.locks, C.slot - 1 ≤ l'.slot → C.slot ≤ l'.expiry →
-      (∃ B ∈ Φ.tree, B.root = l'.target.root) →
-      Extends Φ l.target l'.target ∨ Extends Φ l'.target l.target) →
     (∀ y, Extends Φ y l.target → AC.domain (Family.params L) A Φ Φ.tree y) →
     RunExtends r l.target ⟨C.root, .pending⟩ := by
-  intro t L A Φ hTarget hFrame hLocks hDom
+  intro t L A Φ hTarget hDom
   have hPrev : C.slot = C.slot - 1 + 1 := by omega
-  have hAboveFrame : ∀ b j, EmittedAt r b j → b.slot = C.slot - 1 →
-      r.2.point.HonestAt (r.2.key b.signer) r.2.horizon → Extends Φ l.target b.target := by
-    intro b j he hbslot _
+  have htime : evtTime r i = t := by
+    simp only [evtTime, Model.Run.cutTime, hC.1]
+    rfl
+  have hAboveRun : ∀ b j, EmittedAt r b j → C.slot - 1 ≤ b.slot →
+      r.2.cutTime (j + 1) ≤ t → RunExtends r l.target b.target := by
+    intro b j he hbslot hjt
     have hs : l.slot < b.slot := by omega
-    have hbc := (emittedAt_time hv he).2
-    have htime : evtTime r i = 4 * r.1.ΔAC * C.slot := by
-      simp only [evtTime, Model.Run.cutTime, hC.1]
-      rfl
-    have hΔ := r.1.ΔAC_pos
-    have hcs : C.slot = b.slot + 1 := by omega
-    rw [htime, hcs] at hz
-    push_cast at hz
-    have hj : r.2.cutTime (j + 1) ≤ z := by linarith
+    have hj := hjt.trans (htime ▸ hz)
     have hAbove := hSlowBallotCarry hd hl hm hf hσ b j he hj hs
-    have hPath : RunExtends r l.target b.target := by
-      by_cases hp : l.target.status = .pending
-      · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hAbove
-        have hx : l.target = ⟨R.root, .pending⟩ := by rw [hRr, ← hp]
-        have ht : b.target = ⟨T.root, b.target.status⟩ := by rw [hTr]
-        rw [hx, ht]
-        exact runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
-      · exact hStatusCarry hp b j he hj hs hAbove
-    exact hFrame b j he hbslot hPath
-  have hSeat := proposerSeatSupport_of_casts hv hnc hnet hC hPrev hy hcall hz hrs hg hCast hFB
-    (fun b j he _ _ => honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) b j he) hAboveFrame
+    by_cases hp : l.target.status = .pending
+    · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hAbove
+      have hx : l.target = ⟨R.root, .pending⟩ := by rw [hRr, ← hp]
+      have ht : b.target = ⟨T.root, b.target.status⟩ := by rw [hTr]
+      rw [hx, ht]
+      exact runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
+    · exact hStatusCarry hp b j he hj hs hAbove
+  have hrs := restarts_le_of_healthy hv hd.2.2.1 (s := C.slot - 1) hg (r.2.key C.proposer) i
   exact runExtends_of_proposerStatusCover hv hnc hC hpos hCH hcut
-    (proposerStatusCover_of_seatSupport hv hC hpos hFault hTarget hLocks hDom hSeat)
+    (proposerStatusCover_of_casts hv hnc hnet hC hPrev hy hcall hz hrs hg hFault hCast hFB
+      (fun b j he _ _ => honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) b j he)
+      hTarget hAboveRun hDom)
 
 end Consensus.EpbsGoldilocks
 
