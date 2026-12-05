@@ -120,9 +120,9 @@ private theorem source_stored_by_freeze (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
-    (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
-      ∀ a i, EmittedAt r a i → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
+    (hFB : ∀ L n, Q L n → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+      L.slot < c.slot → ∀ B ∈ HonestBlocks r, B.root = c.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key c.signer) (j + 1)).node.fg.F B) :
     ∀ L n, Q L n → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
       L.slot < c.slot → BallotAbove r L.target.root c →
       ∃ P : Beacon (Fintype.card V), P.root = L.target.root ∧
@@ -166,7 +166,7 @@ private theorem source_stored_by_freeze (hv : (epbsSystem ep V).Valid r)
     exact (hfj.not_ge ((evtTime_le_evtTime hv (by omega) hml).trans_eq hmt))
   have hpost := store_subset_honestBlocks hv (k := j + 1) hjl hvh
   have hFT := (Goldilocks.Anc.mono hpost (F_anc_le hv v (show m ≤ j + 1 by omega))).trans
-    (hFB L n hL v j c.slot hlt hvh c j hc rfl T hT hTr)
+    (hFB L n hL c j hc hjz hlt T hT hTr)
   refine ⟨P, hPr, ?_⟩
   change ∃ k ≤ j, P ∈ (Reads.atCut r v k).node.fg.tree ∧ r.2.cutTime k ≤ f
   rcases anc_comparable_of_common hinj hFT hPT with hFP | hPF
@@ -184,13 +184,13 @@ private theorem source_stored_by_freeze (hv : (epbsSystem ep V).Valid r)
 
 /-- The counted ballot supplies an early holder. At the later voter's freeze, either the
 source was already finalized past (and stored), or the block row relays it before the tick. -/
-theorem statusLineSampled_of_drained (hv : (epbsSystem ep V).Valid r)
+theorem statusLineSampled_of_drained_by (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
-    (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
-      ∀ a i, EmittedAt r a i → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
+    (hFB : ∀ L n, Q L n → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+      L.slot < c.slot → ∀ B ∈ HonestBlocks r, B.root = c.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key c.signer) (j + 1)).node.fg.F B) :
     StatusLineSampled r Q z := by
   rw [statusLineSampled_iff]
   intro L n hL _ c j hc hjz hlt hab
@@ -210,6 +210,18 @@ theorem statusLineSampled_of_drained (hv : (epbsSystem ep V).Valid r)
     rw [hs, mul_add, mul_one]
     linarith
   exact ⟨e, he, hb, τ, (hτ.trans hkt).trans_lt hfd, hobs⟩
+
+/-- Source readiness from finalized ancestry at all queried slots and cuts. -/
+theorem statusLineSampled_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      ∀ a i, EmittedAt r a i → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
+    StatusLineSampled r Q z :=
+  statusLineSampled_of_drained_by hv hnc hD hC hQg fun L n hL c j hc _ hlt =>
+    hFB L n hL _ j c.slot hlt (cast_honest hv hc) c j hc rfl
 
 /-- A FULL source's counted cast supplies its own envelope and sample by the source deadline.
 If the ballot names a strict descendant, the first refined edge is a child that bound FULL. -/
