@@ -9,6 +9,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
@@ -740,47 +741,137 @@ theorem full_parent_ready_pre_tick (hv : (epbsSystem ep V).Valid r)
   rw [(tick_first_payload_state hv he haw huse).1]
   exact envelope_mono r.2 hv y hk hj hP
 
-/-- At the timeout tick, each FULL prefix passes the exact strict sample test
-either from an already stored FULL child or from pre-stop envelope service.
-The caller supplies which of these two sources exists for each ancestor. -/
-theorem timeout_head_extends_of_outage_service {avail : PayloadId → Time → Prop}
+private theorem tryHead_grows_tallies {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {k : Fin sp.n} {e : AC.Em sp}
+    (he : e ∈ (AC.tryHead sp A Φ t k).2) :
+    A.tallies.length < (AC.tryHead sp A Φ t k).1.tallies.length := by
+  classical
+  have hopt (R : State sp.n) : R.tallies.length ≤ (AC.optimistic sp R Φ t).tallies.length := by
+    have hrec (U : State sp.n) (x : Node) : (AC.record sp U Φ x).tallies = U.tallies := by
+      unfold AC.record
+      split <;> rfl
+    unfold AC.optimistic
+    dsimp only
+    split <;> split <;> (try simp only [hrec, List.length_cons]) <;> omega
+  have hwalk : (AC.walk sp A Φ t false).1.tallies.length = A.tallies.length + 1 := rfl
+  unfold AC.tryHead at he ⊢
+  dsimp only at he ⊢
+  split_ifs at he ⊢ <;> try exact False.elim (List.not_mem_nil he)
+  all_goals
+    apply lt_of_lt_of_le _ (hopt _)
+    simp only [AC.receive, List.length_modifyHead, hwalk, Nat.lt_succ_self]
+
+open Classical in
+/-- Resolve a HEAD from the first logged timeout tick to the `tryHead` call
+on that same pre-state and erased frame. Its new voter tally makes the call
+consume every binding envelope for a block in that frame. -/
+theorem timeout_tick_head_input (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {t : Time} {use : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    {e : AC.Em (Family.params (Reads.atCut r y j))}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use) (hcut : use.cut = .ac ℓ)
+    (hmem : e ∈ ℓ.emits)
+    (ht : let sp := Family.params (Reads.atCut r y j)
+      t = sp.ts (sp.slot t) + sp.Δ) :
+    (let sp := Family.params (Reads.atCut r y j)
+     e ∈ (AC.tryHead sp (eraseState use.acPre) (eraseFrame ℓ.frame) (evtTime r j)
+       (r.2.ownKey y)).2) ∧
+    ∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
+      Consumes use (evtTime r j) (.envelope P) := by
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hlog := eventLog_tick_first r y j t he haw hsel
+  rw [List.head?_eq_getElem?, huse] at hlog
+  dsimp only at hlog
+  let L := (Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
+    (Model.mempool r.2.inbox y t)
+  let sp := Family.params L
+  let f := Goldilocks.Node.frame L.node
+  let z := (epbsAC sp).onTick L.key L.node.ac f t
+  have hu : use = ⟨.duty (.tick t), .ac ⟨.tick, f, z.2⟩, L.node.ac, z.1⟩ :=
+    Option.some.inj hlog
+  rw [hu] at hcut ⊢
+  have hℓ : ℓ = ⟨.tick, f, z.2⟩ := (Goldilocks.Cut.ac.inj hcut).symm
+  rw [hℓ] at hmem ⊢
+  let A := eraseState L.node.ac
+  let Φ := eraseFrame f
+  let U := AC.tryHead sp A Φ t L.key
+  have htick : z = if ¬AC.joined sp A t then (A, []) else U := by
+    change AC.tick sp A Φ t L.key = _
+    simp only [U, AC.tick, ite_eq_left (show t = sp.ts (sp.slot t) + sp.Δ from ht)]
+  change e ∈ z.2 at hmem
+  rw [htick] at hmem
+  by_cases hj : AC.joined sp A t
+  swap
+  · rw [ite_eq_left hj] at hmem
+    cases hmem
+  rw [ite_eq_right (not_not_intro hj)] at hmem
+  rw [Family.evtTime_of he]
+  constructor
+  · have hkey : L.key = r.2.ownKey y := FGProjection.RunCuts.key_stateBefore r.2
+      (Fintype.card_pos_iff.mpr ⟨y⟩) j y
+    dsimp only [U] at hmem
+    rwa [hkey] at hmem
+  · intro B hB P hP
+    refine ⟨_, rfl, hj, Or.inl ?_, B, hB, hP⟩
+    change (z.1.tallies.take (z.1.tallies.length - A.tallies.length)) ≠ []
+    rw [htick, ite_eq_right (not_not_intro hj)]
+    change U.1.tallies.take (U.1.tallies.length - A.tallies.length) ≠ []
+    have hlen : A.tallies.length < U.1.tallies.length := tryHead_grows_tallies hmem
+    intro hempty
+    have h := congrArg List.length hempty
+    simp only [List.length_take, List.length_nil] at h
+    omega
+
+/-- An actual timeout HEAD preserves the protected walk prefix if each FULL
+ancestor has either a previously stored FULL child or a binding pre-stop source. -/
+theorem timeout_tick_head_extends_of_outage_service {avail : PayloadId → Time → Prop}
     (hv : (epbsSystem ep V).Valid r) (adm : Admissible ep r avail) {b₀ T w : Time}
     (pre : ACServiceBefore r b₀) {y : V} {j : Nat} {t : Time}
     {use : LogEntry (Family.params (Reads.atCut r y j))} {a : Node}
-    {Φ : Frame (Fintype.card V)} {self : Fin (Fintype.card V)}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
     {e : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
     (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
-    (huse : (eventLog r y j)[0]? = some use)
+    (huse : (eventLog r y j)[0]? = some use) (hcut : use.cut = .ac ℓ)
+    (hmem : e ∈ ℓ.emits) (hvote : e.msg = .head v)
     (hh : r.2.point.HonestAt y (evtTime r j)) (hw : 0 ≤ w)
     (restart : ∀ u, lastRestart r y j = some u → u ≤ w)
     (stop : max T w + r.1.ΔAC ≤ b₀) (call : max T w + r.1.ΔAC ≤ evtTime r j)
-    (awake : r.2.point.AwakeOnClosed y w (evtTime r j))
-    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree)
-    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
-    (hPrefix : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ a →
+    (awake : r.2.point.AwakeOnClosed y w (evtTime r j)) :
+    let sp := Family.params (Reads.atCut r y j)
+    let Φ := eraseFrame ℓ.frame
+    Φ.tree.Finite → Set.InjOn (fun B => B.root) Φ.tree →
+    Φ.F ∈ Φ.tree → Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    (∀ C ∈ ℓ.frame.tree, Extends Φ ⟨C.root, .full⟩ a →
       (∃ k ≤ j, r.2.cutTime k < evtTime r j ∧ ∃ D ρ,
         D ∈ (Reads.atCut r y k).node.fg.tree ∧ D.parent = some ρ ∧
         (Reads.atCut r y k).node.fg.blocks ρ = some C ∧
         D.acPayload.parentPayload = some C.acPayload.bid.digest) ∨
-      ∃ x i P, P.Binds C id ∧ avail (payloadId C) T ∧ Consumes use (evtTime r j) (.envelope P) ∧
+      ∃ x i P, P.Binds C id ∧ avail (payloadId C) T ∧
         r.2.point.HonestAt x (evtTime r i) ∧ SendOrAdmitAt r x i (.envelope P) ∧
-        0 ≤ evtTime r i ∧ evtTime r i ≤ T) :
-    let sp := Family.params (Reads.atCut r y j)
-    let A := eraseState use.acPre
-    let z := evtTime r j
-    z = sp.ts (sp.slot z) + sp.Δ → Extends Φ a (AC.walk sp A Φ z false).2.1 →
-    e ∈ (AC.tryHead sp A Φ z self).2 → e.msg = .head v → Extends Φ a v.target := by
-  intro sp A z ht hwalk hvote hmsg
-  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa hwalk ?_ hvote hmsg
-  intro C hC ha
-  rw [← ht]
-  change ReadyPayload C use.acPre.holds (fun p => ∃ u < z,
+        0 ≤ evtTime r i ∧ evtTime r i ≤ T) →
+    t = sp.ts (sp.slot t) + sp.Δ →
+    Extends Φ a (AC.walk sp (eraseState use.acPre) Φ (evtTime r j) false).2.1 →
+    Extends Φ a v.target := by
+  intro sp Φ hTree hRoot hF hFa hPrefix ht hwalk
+  obtain ⟨htry, hconsumes⟩ := timeout_tick_head_input hv he haw huse hcut hmem ht
+  have ht' : evtTime r j = sp.ts (sp.slot (evtTime r j)) + sp.Δ := by
+    rw [Family.evtTime_of he]
+    exact ht
+  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa hwalk ?_ htry hvote
+  intro B hB hBa
+  obtain ⟨C, hC, rfl⟩ := hB
+  change Extends Φ ⟨C.root, .full⟩ a at hBa
+  rw [← ht']
+  change ReadyPayload C use.acPre.holds (fun p => ∃ u < evtTime r j,
     (⟨p.slot, p.root, p.payload⟩, u) ∈ use.acPre.observations) id
-  rcases hPrefix C hC ha with ⟨k, hk, hkt, D, ρ, hD, hp, hc, hf⟩ |
-    ⟨x, i, P, hb, hav, hc, hs⟩
+  rcases hPrefix C hC hBa with ⟨k, hk, hkt, D, ρ, hD, hp, hc, hf⟩ |
+    ⟨x, i, P, hb, hav, hs⟩
   · exact full_parent_ready_pre_tick hv he haw huse hk hkt hD hp hc hf
-  · exact full_ready_pre_tick_of_service hv adm.2.2.1 pre hb hav hs he haw huse hc hh hw
-      restart stop call awake
+  · exact full_ready_pre_tick_of_service hv adm.2.2.1 pre hb hav hs he haw huse
+      (hconsumes C hC P hb) hh hw restart stop call awake
 
 end Consensus.EpbsGoldilocks
 
