@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
@@ -28,6 +29,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
@@ -40,6 +42,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.State
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.ChainRows
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
 
 -- Keep the final-window assembly beside the native reader relay it invokes.
@@ -1677,10 +1680,55 @@ theorem final_window_onChain_of_healthy (hn : 0 < (pubOf r.1).n) {g T : Time}
   exact final_window_onChain hn hv run P net source hx ((le_max_left g 0).trans hg) call
     (hji.trans ready.2.1) hji ht restarts ready faults nonGenesis hspan hslot ancestry height
 
+open Goldilocks in
+/-- Use the actual accepted child to find its parent in the later store. Coherence
+identifies that parent with the end of the earlier anchor's honest line. -/
+private theorem accepted_anchor_step (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {x y : V} {i j : Nat}
+    {B C P : Beacon (Fintype.card V)} (first : AcceptAt r x i B) (second : AcceptAt r y j C)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hy : r.2.point.HonestAt y (evtTime r j))
+    (parent : C.parent = some P.root) (line : Anc (HonestBlocks r) B P)
+    (rises : let st := (Reads.atCut r y (j + 1)).node.fg
+      let gp := (Family.params (Reads.atCut r y (j + 1))).toParams.fg
+      (st.σ B.root).h < (st.σ P.root).h ∨
+        (st.σ P.root).ThSlot + gp.δt ≤ C.slot ∧
+          ∃ S : Finset (Fin (Fintype.card V)), gp.q ≤ S.card ∧
+            ∀ v ∈ S, ∃ a : FG.Att (Fintype.card V), a.val = v ∧ a.h = (st.σ P.root).h ∧
+              a.T = (st.σ P.root).Th ∧ (a ∈ C.fgPayload ∨ st.OnChain P a)) :
+    Anc (HonestBlocks r) B C ∧
+      ((Reads.atCut r x (i + 1)).node.fg.σ B.root).h <
+        ((Reads.atCut r y (j + 1)).node.fg.σ C.root).h := by
+  let st := (Reads.atCut r y (j + 1)).node.fg
+  have hr := reachable_atCut (r := r) y (j + 1)
+  have hC := accepted_mem_post second
+  have hB := accepted_mem_post first
+  have sx := store_subset_honestBlocks hv (Nat.succ_le_of_lt first.1) hx
+  have sy := store_subset_honestBlocks hv (Nat.succ_le_of_lt second.1) hy
+  have coh := (heldBlocks_coherent hv hnc).mono honestBlocks_subset_held
+  have honestParent : P ∈ HonestBlocks r := by
+    cases line with
+    | refl => exact sx hB
+    | tail _ step => exact step.2.1
+  obtain ⟨Q, hQ, hroot⟩ := Store.parent_held hr hC parent
+  have hP : P ∈ st.tree := coh.1 (sy hQ) honestParent hroot ▸ hQ
+  have bp := store_anc_of_honest_anc coh sy line hP
+  have bc : st.Anc B C := bp.tail ⟨hP, hC, parent⟩
+  have hBy : B ∈ st.tree := by
+    rcases bp.cases_head with eq | ⟨_, step, _⟩
+    · exact eq.symm ▸ hP
+    · exact step.1
+  refine ⟨bc.mono sy, ?_⟩
+  rw [ProtocolBlocks.σ_eq_of_mem (reachable_atCut x (i + 1)) hr coh.1 sx sy hB hBy]
+  rcases rises with high | ⟨age, S, quorum, rows⟩
+  · exact high.trans_le (Healing.h_le_of_store_anc hr (.single ⟨hP, hC, parent⟩))
+  · have cross := ProtocolBlocks.cross_of_rows hr hC hP parent S quorum rows age
+    have prior := Healing.h_le_of_store_anc hr bp
+    omega
+
 open Goldilocks Model FGProjection.RunCuts in
-/-- The final-window reader conclusion from the actual fourth proposal cut and
-the three height rises there. The anchor steps are not inferred from slot spacing. -/
-theorem final_window_of_anchor_steps (hn : 0 < (pubOf r.1).n) {g T : Time} {X : ℕ+}
+/-- The final-window reader conclusion from actual own acceptance, parent lines and
+mature progress evidence. Slot spacing by itself does not imply a height rise. -/
+theorem final_window_of_anchor_parents (hn : 0 < (pubOf r.1).n) {g T : Time} {X : ℕ+}
     (healthy : HealthyRun r g) (svc : RegimeService ep V)
     (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
       ((runTrace r.2 hn).HonestBlocksAt (honestAt r.2)) (runTrace r.2 hn).projFG)
@@ -1694,28 +1742,42 @@ theorem final_window_of_anchor_steps (hn : 0 < (pubOf r.1).n) {g T : Time} {X : 
       (∀ j, HonestProposal r (I j) (P j)) →
       (∀ j : Fin 4, (P j).slot = s + (j : Nat) * ep.fgSlots) →
       (∀ j, AcceptAt r (r.2.key (P j).proposer) (I j) (P j)) ∧
-      (∀ j : Fin 3, Anc (HonestBlocks r) (P j.castSucc) (P j.succ)) ∧
       ∀ j : Fin 3,
-        ((Reads.atCut r (r.2.key (P j.castSucc).proposer) (I j.castSucc + 1)).node.fg.σ
-          (P j.castSucc).root).h <
-        ((Reads.atCut r (r.2.key (P j.succ).proposer) (I j.succ + 1)).node.fg.σ
-          (P j.succ).root).h) :
+        let B := P j.castSucc
+        let C := P j.succ
+        let L := Reads.atCut r (r.2.key C.proposer) (I j.succ + 1)
+        let st := L.node.fg
+        let gp := (Family.params L).toParams.fg
+        ∃ Q : Beacon (Fintype.card V), C.parent = some Q.root ∧ Anc (HonestBlocks r) B Q ∧
+          ((st.σ B.root).h < (st.σ Q.root).h ∨
+            (st.σ Q.root).ThSlot + gp.δt ≤ C.slot ∧
+              ∃ S : Finset (Fin (Fintype.card V)), gp.q ≤ S.card ∧
+                ∀ v ∈ S, ∃ a : FG.Att (Fintype.card V), a.val = v ∧ a.h = (st.σ Q.root).h ∧
+                  a.T = (st.σ Q.root).Th ∧ (a ∈ C.fgPayload ∨ st.OnChain Q a))) :
     ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
       ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
       ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status := by
   obtain ⟨I, P, proposals⟩ := final_window_proposals healthy.1.1 hs (hT.trans horizon) duties
   have slots (j : Fin 4) := (proposals j).2.1
-  obtain ⟨accepted, line, rises⟩ := steps I P (fun j => (proposals j).1) slots
+  obtain ⟨accepted, parents⟩ := steps I P (fun j => (proposals j).1) slots
   have honest (j : Fin 4) : r.2.point.HonestAt (r.2.key (P j).proposer) (evtTime r (I j)) := by
     rw [(proposals j).1.1.evtTime_eq_slotStart]
     exact fun bad => (proposals j).1.2
       (r.2.point.faultyAt_mono (le_add_of_nonneg_right r.1.ΔAC_pos.le) bad)
+  have step (j : Fin 3) : Anc (HonestBlocks r) (P j.castSucc) (P j.succ) ∧
+      ((Reads.atCut r (r.2.key (P j.castSucc).proposer) (I j.castSucc + 1)).node.fg.σ
+        (P j.castSucc).root).h <
+      ((Reads.atCut r (r.2.key (P j.succ).proposer) (I j.succ + 1)).node.fg.σ
+        (P j.succ).root).h := by
+    obtain ⟨_, parent, line, rows⟩ := parents j
+    exact accepted_anchor_step healthy.1.1 healthy.1.2
+      (accepted j.castSucc) (accepted j.succ) (honest j.castSucc) (honest j.succ) parent line rows
   have bound j := store_subset_honestBlocks healthy.1.1
     (Nat.succ_le_of_lt (accepted j).1) (honest j)
   have coherent := (heldBlocks_coherent healthy.1.1 healthy.1.2).mono honestBlocks_subset_held
   obtain ⟨ancestry, height⟩ := final_anchor_steps_at_last I P accepted coherent.1 bound
     (fun _ h => store_anc_of_honest_anc coherent (bound 3) h (accepted_mem_post (accepted 3)))
-    line rises
+    (fun j => (step j).1) (fun j => (step j).2)
   have time3 : evtTime r (I 3) = slotStart r (s + 3 * ep.fgSlots) :=
     (proposals 3).1.1.evtTime_eq_slotStart.trans (congrArg (slotStart r) (slots 3))
   have hmono : slotStart r s ≤ evtTime r (I 3) := by
