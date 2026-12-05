@@ -256,6 +256,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchHi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchInvariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Conviction
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.CountedReceipts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.FinalReads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Headlines
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.HeldReceipts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.PathSnapshots
