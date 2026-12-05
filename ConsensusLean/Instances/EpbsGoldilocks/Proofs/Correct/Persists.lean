@@ -26,6 +26,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageCallD
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
@@ -909,6 +910,45 @@ private theorem outage_event_ready {r : (epbsSystem ep V).Run} (clean : CleanRun
     (post _ _ ha (hend ▸ hil)) ((outage_adjacent_call_state ha).2 hend)
   simpa only [ready, frame, log, CallReplayFull] using endReady
 
+/-- After the real regular writer, neither a current-slot write nor another
+regular-phase write can replace the seed slot's ready targets. -/
+private theorem outage_keep_after_writer {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {y : V} {i j p s : Nat} {u : Time}
+    (hi : r.2.events[i]? = some (.tick y u))
+    (hu : u = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)
+    (later : i < j ∨ i = j ∧ 0 < p) (hj : j < r.2.events.length)
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    (pre : ∀ l ∈ e.acPre.locks, l.slot = s → FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target) :
+    ∀ l ∈ e.acPost.locks, l.slot = s → FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target :=
+  entry_keeps_ready_target_of_tick hv he hc
+    (outage_writer_slot_lt hv hi hu (by rcases later with h | ⟨h, _⟩ <;> omega) hj).ne
+    (fun hs ht => outage_after_writer_not_regular_tick hv hi hu later
+      (eventLog_tick_index he hc ht) hs) pre
+
+/-- The writer output supplies the rest of the writer event, starting strictly
+after its native tick and including the cut after the last logged entry. -/
+private theorem outage_writer_tail_ready {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {y : V} {i s : Nat} {u : Time} (hj : HonestCut r y (i + 1))
+    (hi : r.2.events[i]? = some (.tick y u))
+    (hu : u = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)
+    {e : LogEntry (Family.params (Reads.atCut r y i))} (he : (eventLog r y i)[0]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))} (hc : e.cut = .ac ℓ)
+    (initial : ∀ l ∈ e.acPost.locks, FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target) :
+    (∀ (p : Nat), 0 < p → ∀ f : LogEntry (Family.params (Reads.atCut r y i)),
+      (eventLog r y i)[p]? = some f →
+      ∀ l ∈ f.acPre.locks, l.slot = s →
+        FullReadyIn (eraseFrame (fgBeforeCall r y i p).toFrame) f.acPre l.target) ∧
+    (let L := Reads.atCut r y (i + 1)
+     ∀ l ∈ L.node.ac.locks, l.slot = s →
+       FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target) := by
+  refine outage_event_ready clean (σ := s) hj (some 0) ⟨e, he, ?_⟩ ?_
+  · intro l hl _
+    exact acCall_frame_eq_replay he hc ▸ initial l hl
+  · intro p hp f hf m hm
+    exact outage_keep_after_writer clean.1 hi hu (Or.inr ⟨rfl, hp⟩)
+      (List.getElem?_eq_some_iff.mp hi).1 hf hm
+
 /-- Finality lies below a justified target. If that target is not genesis,
 an honest FG row in the replay supplies its comparability with the prefix. -/
 private theorem outage_finalized_compatible {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
@@ -974,13 +1014,8 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
     (ready : let L := Reads.atCut r y j
       ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
         FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target)
-    (keep : ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
-      (eventLog r y j)[p]? = some e →
-      ∀ (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))), e.cut = .ac ℓ →
-      (∀ l ∈ e.acPre.locks, l.slot = seed.slot →
-        FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target) →
-      ∀ l ∈ e.acPost.locks, l.slot = seed.slot →
-        FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target) :
+    {i : Nat} {u : Time} (hi : r.2.events[i]? = some (.tick y u)) (hij : i < j)
+    (hu : u = 4 * r.1.ΔAC * (seed.slot + 1 : Nat) + 2 * r.1.ΔAC) :
     let armed := fun ls => RunExtends r a ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ ∨
       ∃ x, RunExtends r a x ∧ { seed with target := x } ∈ ls
     armed (Reads.atCut r y j).node.ac.locks →
@@ -992,7 +1027,8 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
          FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target) := by
   intro armed start
   obtain ⟨preReady, endReady⟩ := outage_event_ready clean (σ := seed.slot) hj none ready
-    (fun p _ => keep p)
+    (fun p _ e he ℓ hc => outage_keep_after_writer clean.1 hi hu (Or.inl hij)
+      (by have := hj.1; omega) he hc)
   refine and_assoc.mp ⟨?_, endReady⟩
   apply eventLog_locks_forward (P := fun _ => armed) start
   intro p e he hpre
