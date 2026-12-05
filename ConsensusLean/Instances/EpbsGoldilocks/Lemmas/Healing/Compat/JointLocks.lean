@@ -40,7 +40,7 @@ def FirstTransferLocks (r : (epbsSystem ep V).Run) (H : Nat) (z : Time)
   ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
     ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → a.slot = l.slot + 1 →
       HonestTargetsOnLineBefore r H P j →
-      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧
+      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧ CountedHonest r Q₀ ∧
         ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
       HighAt r H P.root →
       (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
@@ -175,6 +175,7 @@ def CastRowSources (r : (epbsSystem ep V).Run) (g z : Time) (Q : Lock → Nat �
     ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
       HonestTargetsOnLineBefore r (resetHeight r g) P j →
       (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ (resetHeight r g) ∧
+        CountedHonest r Q₀ ∧
         ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
       HighAt r (resetHeight r g) P.root →
       ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
