@@ -69,11 +69,7 @@ theorem captures_split (pre suffix : CommittedLog) :
     cases e <;> simp [List.map_append, List.append_assoc]
 
 theorem captures_length (L : CommittedLog) : (captures L).length = markers L := by
-  induction L using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton L e ih =>
-    rw [captures_append]
-    cases e <;> simp [markers, List.filter_append, ih]
+  exact markerPrefixes_length L
 
 theorem captures_source (L C : CommittedLog) (mem : C ∈ captures L) :
     C <+: L ∧ ∃ before h f, C = before ++ [.handoff h f] := by
@@ -758,7 +754,9 @@ def binding {Idx : Type} (D : Service Idx)
 def swappedServes : swappedPolicy.Serves := { serves with }
 
 /-- Every old service law survives the swap: only the new exact-role field
-must be supplied. Together with swapped_pair_rejected this isolates the gap. -/
+must be supplied. The exactPair hypothesis is false by swapped_pair_rejected:
+this is structure-level evidence that no other field needed changing, not an
+inhabitant of the swapped policy's service binding. -/
 def swapped_binding_other_laws {Idx : Type} (D : Service Idx)
     (hD : ∀ idx, D.handoffInterval idx ≤ D.epochsPerChurnUnit idx * D.epochDuration)
     (exactPair : ∀ L, swappedPolicy.installedPair L = markerPair L) :
