@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Per-module build cost, each module elaborated on its own. Report-only.
 
-Runs `lean` on each module with the `.setup.json` Lake wrote for it (same options and imports as
-`lake build`, outputs to a scratch directory), so the imports must be built first. Prints a TSV
+Runs `lean` on each module with its current Lake setup (`lake query +<module>:setup`, as lint-syntax.py does:
+a saved `.setup.json` is written only when Lake compiles the module, so a module restored from a cache has none
+or an obsolete one; same options and imports as `lake build`, outputs to a scratch directory), so the imports
+must be built first. Prints a TSV
 (module, wall s, CPU s, peak RSS MB, exit code) with a JSON header recording the commit, CPU model,
 CPU count and job count. With `--jobs 1` (the default) each module runs alone. For a before/after
 comparison, use the same machine, toolchain, build options and job count, without competing builds.
@@ -10,7 +12,8 @@ The CPU facts do not identify a physical machine: the caller must still ensure t
 comparable. Interleave base/new runs and take the best of two rounds (docs/notes/build-speed.md).
 
 Exits 1 when the run is incomplete: no module to time, or a module whose run exits nonzero (for
-example, unbuilt imports or stale `.setup.json`). Failed rows are written with their exit code.
+example, unbuilt imports, or a module whose setup Lake cannot report). Failed rows are written with their exit
+code.
 
 `--compare TABLE` reads an earlier table and compares only rows whose exit column is exactly 0.
 After timing, it lists modules whose CPU time grew by more than 25% and more than 1 s, and exits 2
@@ -18,11 +21,38 @@ if there is one. A missing or mismatched CPU/job header is refused unless the ca
 overrides it with `--same-machine`. If no successful baseline row matches, the comparison is
 incomplete (exit 1). Generate the baseline with `-o base.tsv`; no baseline table ships in the repo.
 
-Usage: python3 -I scripts/time-modules.py [-o out.tsv] [-j N] [--repo DIR] [--compare TABLE] [MODULE ...]
+`--warn-gib G` prints a GitHub warning annotation (`::warning file=...`, on stderr) for each module whose peak RSS
+exceeds G GiB; it does not change the exit code. CI uses it on the modules a change touches (warning above 4 GiB:
+check.sh builds four modules at once on the 16 GB hosted runner).
+
+Usage: python3 -I scripts/time-modules.py [-o out.tsv] [-j N] [--repo DIR] [--compare TABLE] [--warn-gib G] [MODULE ...]
        (no MODULE: every module of the default library that Lake has built)
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
+
+
+def query_setups(repo, mods):
+    """Lake's setup of each module, from one `lake query` (one JSON line per target, in argument order); when that
+    fails, one query per module, so a module Lake cannot set up is left out (its row fails) and the rest are timed."""
+    def query(ms):
+        r = subprocess.run(["lake", "query", "--json", *[f"+{m}:setup" for m in ms]], cwd=repo,
+                           capture_output=True, text=True)
+        if r.returncode:
+            return None
+        found = [json.loads(line) for line in r.stdout.splitlines()]
+        if [s.get("name") for s in found] != list(ms):
+            raise ValueError("Lake setup query did not return the requested modules")
+        return dict(zip(ms, found))
+
+    if not mods:
+        return {}
+    found = query(mods)
+    if found is None:
+        found = {}
+        for m in mods:
+            found.update(query([m]) or {})
+    return found
 
 
 def main():
@@ -33,6 +63,7 @@ def main():
     ap.add_argument("--compare", help="earlier table: report modules whose CPU grew > 25%% and > 1 s")
     ap.add_argument("--same-machine", action="store_true",
                     help="override missing/mismatched baseline provenance after checking comparability")
+    ap.add_argument("--warn-gib", type=float, help="annotate modules whose peak RSS exceeds this many GiB")
     ap.add_argument("modules", nargs="*")
     a = ap.parse_args()
     repo = os.path.abspath(a.repo)
@@ -72,13 +103,16 @@ def main():
                     continue
                 old[p[0]] = float(p[2])
     scratch = tempfile.mkdtemp(prefix="time-modules-")
+    setups = query_setups(repo, mods)
 
     def run(m):
         rel = m.replace(".", "/")
-        setup = os.path.join(ir, rel + ".setup.json")
-        if not os.path.exists(setup):
-            return m, 0.0, 0.0, 0.0, "unbuilt"
+        if m not in setups:
+            return m, 0.0, 0.0, 0.0, "nosetup"
         out = os.path.join(scratch, m)
+        setup = out + ".setup.json"
+        with open(setup, "w") as f:
+            json.dump(setups[m], f)
         start = time.monotonic()
         p = subprocess.Popen([lean, os.path.join(repo, rel + ".lean"), "--setup", setup, "-o", out + ".olean",
                               "-i", out + ".ilean", "-c", out + ".c"], cwd=repo,
@@ -99,10 +133,13 @@ def main():
             for i, (m, w, c, r, rc) in enumerate(ex.map(run, mods)):
                 if rc != "0":
                     failed.append(m)
-                    print(f"FAILED {m}: exit {rc}; its time is not a build time (stale .setup.json? "
+                    print(f"FAILED {m}: exit {rc}; its time is not a build time (unbuilt imports? "
                           "run `lake build` first)", file=sys.stderr)
                 else:
                     new[m] = c
+                    if a.warn_gib is not None and r > a.warn_gib * 1024:
+                        print(f"::warning file={m.replace('.', '/')}.lean::{m} peaks at {r / 1024:.1f} GiB "
+                              f"elaborated alone (warning above {a.warn_gib:g} GiB)", file=sys.stderr)
                 fo.write(f"{m}\t{w:.2f}\t{c:.2f}\t{r:.0f}\t{rc}\n")
                 fo.flush()
                 if a.out:
