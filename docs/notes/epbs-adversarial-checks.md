@@ -1713,3 +1713,80 @@ The question: `ballotAbove_of_high_slow` needs `g ≤ ts(L.slot + 1 − k)`. Und
 - **When `AlignedStart` holds** (HealthyBatch contexts), the pinned F roots at `t − 1` already force
   `F_q ⪰ F_p`. Then off-floor X is not even in the caster's frame tree.
 - **A's version is the right premise.** It is suppliable as in §11 for X above `p.F`.
+
+### §17 (1), continued: the recursion into the GST window
+
+- **(a) Yes, the lock is live, and it can block.**
+  - A label-q lock has expiry at most `q + k`, and `live` requires `slot t ≤ expiry`, inclusive.
+    So at l₀'s first successor `q + 10 = q + k` it is still live.
+  - It is low, because it was written before `resetCut`.
+  - `unlock` trims it at the cast of slot `q + 10` (batch `q + 9`) only if
+    `2·|conflicting voters| ≥ committeeSize`. That needs essentially all honest slot-(q+9) seats to
+    vote off its line.
+  - Nothing guarantees that: l₀ carries a fast (¾ actual) or regular (strict participant)
+    majority, not honest unanimity. So the lock can survive and set the voter's anchor.
+  - This is exactly X4's §3 item-4 window (pre-GST anchors live up to `slot(g) + 2 + k`).
+- **(b) Neither the seed nor the depth bound covers it.**
+  - Seed dominance is false (§16).
+  - The recursion's descent, via an earlier counted ballot of the parent source, uses only the
+    absolute floor `slot(max g 0) + 2`. So a member can sit anywhere from that floor up, and its
+    first successor can still see label q.
+  - `olderLock_comparable_of_savedRead` (SC's `SlowCarry.lean:704`) needs GST at that lock's own
+    label, so it cannot handle label q.
+- **Stock comparison.**
+  - Stock has the same snapshot cut: `cutZ g = ts(slot(gbar g) + 3)`
+    (`ConsensusLean/Instances/Goldilocks/Milestones/Statements/Healing/Run.lean:52`).
+  - Stock never applies the transfer below its warm window. `regular_later_heads_at` needs
+    `s₀ + k ≤ s` (`Lemmas/Growing/Healing/Report/RegularTransfer.lean:244`), and
+    `clean_window_timing_at` (`Lemmas/Growing/Healing/Clean/Timing.lean:25`) needs
+    `cleanLabel a + k + 2 ≤ s`.
+  - So stock's invariant is "sources at labels ≥ `s₀ + k`", where `s₀ ≥ slot(gbar g) + 1`. ePBS's
+    mixed recursion breaks this because R's floor is only `slot(max g 0) + 2`.
+- **The invariant that closes it.** Restrict the source family to labels ≥ `slot(max g 0) + k + 1`.
+  Then every lock live at any member's first successor has label ≥ `slot(max g 0) + 2`, which is
+  post-GST, so `olderLock_comparable_of_savedRead` applies. Two ways to get it:
+  - **(A)** Prove the X4 item-4 window lemma, written at the honest votes of the window slots.
+    Every live pre-GST-label lock at a cast of slot `≤ slot(max g 0) + k` is either comparable with
+    every high source or trimmed. Members below `slot(max g 0) + k + 1` then need no `hBA`. This is
+    the open (C)-AC early window.
+  - **(B)** Shift the snapshot by k, so that high locks start at `slot(max g 0) + k + 2`. R's §15
+    floor then becomes `slot(max g 0) + k + 2` by the same proof.
+- **(i) Is a frozen statement at risk?** Not shown. I have no trace.
+  - The consumers (`FastLocksComparable`, the healing rows) read at `b.slot ≥ slot(max g 0) + 2k + 8`,
+    where every pre-GST label has expired.
+  - A failure would need a pre-GST camp split to be renewed across the window, up to the consumer.
+    X4's items 1 and 3 argue post-GST renewal of a split is impossible, but that is not proved.
+  - So this is a proof gap, not a statement refutation.
+- **(ii) The (C)-AC lemma.**
+  - It is stated only in X4's analysis artifact, §3: "(C-AC) every honest fast lock written at a
+    slot ≥ slot(g) + 3 is compatible with every other one". The item-4 window is the open part.
+    The C-AC lanes (`work/epbs-m4-cac*`) carry the related work.
+  - No consumer has it as a hypothesis. The D-lane FG-height hypothesis is about FG rows, not lock
+    coherence, so the lemma must be proved.
+- **Exact old → new for option (B)** (contract text; for A3 and fradamt only if (A) fails).
+  `Statements/NetService.lean`, `resetCut`:
+  - old: `def resetCut (g : Time) : Time := 4*r.1.ΔAC*(((max g 0)/(4*r.1.ΔAC)).toNat + 3 : Nat)`
+  - new: `def resetCut (g : Time) : Time := 4*r.1.ΔAC*(((max g 0)/(4*r.1.ΔAC)).toNat + 3 + ep.k : Nat)`
+  - **Knock-on:** every drain finishes k slots later. D1's budget then needs `resetCoeff` raised by
+    `16k` (its `16·(2k + X)` term matched the old cut exactly). G1, G3 and G4(b) inherit the later
+    drain. **Recommendation:** pursue (A) first.
+
+### §17 (2), continued: the older-split parent at `p.F`
+
+- **The question.** Can a block strictly below `p.F` be q-viable at the deadline cast, when q's J
+  lags?
+- **No, under HealthyRun with `NetService`.**
+  - `p.F` was set from `σ.F` of some block X accepted by p, through `Store.updateFinality`
+    (`Goldilocks/Spec/FG/Store/Handlers.lean:47-52`). A finalized pair `(h_F, T)` is pending only
+    below X's current height. So `h(σ X) ≥ h_F + 1`, where `h_F = h(p.F)`.
+  - `p.F` entered height `h_F` (pairs name entries `Th`). So every block strictly below `p.F` has
+    height `≤ h_F − 1`.
+  - p accepted X before its proposal at `ts(k+1)`, because tick duties precede deliveries at that
+    time.
+  - `NetService.block` therefore makes q accept X strictly before `ts(k+1) + Δ`, which is before the
+    cast. Its ancestry premise holds because `q.F ⪯ p.F ⪯ X`, by FG finalized-chain compatibility.
+  - So `hmax_q ≥ h_F + 1`. A block Z of height `≤ h_F − 1` then fails both `IsViable` clauses
+    (`View.lean:19-21`): `hmax ≤ h(Z)` is false, and so is `h(Z) + 1 = hmax`.
+- **D1's premise is therefore supplied.** "Every q-viable old ancestor of Q is not strictly below
+  `p.F`" holds, because no such block is q-viable. Inputs: `NetService`, finalized-chain
+  compatibility, and the fact that X entered a height above `h_F`.
