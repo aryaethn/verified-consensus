@@ -150,15 +150,14 @@ theorem payload_ready_at_read (hv : (epbsSystem ep V).Valid r)
     change r.2.cutTime j ≤ u
     linarith)) (Nat.findGreatest_le _) hR
 
-/-- **⟨b, FULL⟩ is in the domain of every sub-store of an honest read store** with `b`'s payload
-ready: the store-level domain premise of `base_acCall` for a FULL candidate. At a cut `k` of
-`v`, with every honest attestation released before `k` above the reset height naming a
-block on `b`'s line, `b` held at `k` at state height above the reset height, and no block held at
-`k` more than one slot above `b`. Then for a reachable store `st` of blocks held at `k`, holding
-`b` above its finalized block, and any AC state `A'` with `b`'s payload ready, `⟨b, FULL⟩` is
-in `A'`'s domain over `st`'s erased frame: `b` is a viable head of `st`
+/-- **`b` is a viable head of every sub-store of an honest read store holding it above its
+finalized block**, in the store's frame and in its erased frame. At a cut `k` of `v`, with every
+honest attestation released before `k` above the reset height naming a block on `b`'s line, `b`
+held at `k` at state height above the reset height, and no block held at `k` more than one slot
+above `b`; `st` is any reachable store of blocks held at `k` (such as the store at `k` itself)
+holding a block of `b`'s root above its finalized block
 (`ProtocolBlocks.mem_viableHeads_of_line_top`). -/
-theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat} {z : Time}
+theorem viableHead_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g a u z) {b : Beacon (Fintype.card V)} {v : V} {k : Nat}
     (hk : k ≤ r.2.events.length) (hTL : HonestTargetsOnLineBefore r (resetHeight r g) b k)
     (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
@@ -168,10 +167,9 @@ theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : N
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
     (hst : st.Reachable (epbsAC (Family.params L)).genesisPayload)
     (hT : st.tree ⊆ (Reads.atCut r v k).node.fg.tree)
-    (hx : ∃ X ∈ st.tree, X.root = b.root ∧ st.Anc st.F X)
-    (A' : State (Fintype.card V)) (hR : ReadyPayload b A'.holds A'.sampled id) :
-    AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree
-      ⟨b.root, .full⟩ := by
+    (hx : ∃ X ∈ st.tree, X.root = b.root ∧ st.Anc st.F X) :
+    b ∈ st.tree ∧ st.Anc st.F b ∧ b ∈ st.toFrame.viableHeads ∧
+      eraseBlock b ∈ (eraseFrame st.toFrame).viableHeads := by
   classical
   have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
   set K := (Reads.atCut r v k).node.fg with hK
@@ -232,7 +230,27 @@ theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : N
         hbk rfl with h | h
     · exact Or.inl (restrict h hX)
     · exact Or.inr (restrict h hE)
-  -- in the erased frame: `eraseBlock b` is a viable head, so in the viable tree
+  exact ⟨hX, hFX, hVH, ⟨X, hVH, rfl⟩⟩
+
+/-- **⟨b, FULL⟩ is in the domain of every sub-store of an honest read store** with `b`'s payload
+ready: the store-level domain premise of `base_acCall` for a FULL candidate. Under the premises
+of `viableHead_of_line`, for any AC state `A'` with `b`'s payload ready, `⟨b, FULL⟩` is in `A'`'s
+domain over `st`'s erased frame. -/
+theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g a u z) {b : Beacon (Fintype.card V)} {v : V} {k : Nat}
+    (hk : k ≤ r.2.events.length) (hTL : HonestTargetsOnLineBefore r (resetHeight r g) b k)
+    (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
+    (hh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h)
+    (hslot : ∀ Y ∈ (Reads.atCut r v k).node.fg.tree, Y.slot ≤ b.slot + 1)
+    (L : Family.Local ep (Model.pubOf r.1))
+    (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
+    (hst : st.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hT : st.tree ⊆ (Reads.atCut r v k).node.fg.tree)
+    (hx : ∃ X ∈ st.tree, X.root = b.root ∧ st.Anc st.F X)
+    (A' : State (Fintype.card V)) (hR : ReadyPayload b A'.holds A'.sampled id) :
+    AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree
+      ⟨b.root, .full⟩ := by
+  obtain ⟨hX, hFX, -, hXv⟩ := viableHead_of_line hv hD hk hTL hbk hh hslot L st hst hT hx
   have frame_anc : ∀ {Y : Beacon (Fintype.card V)}, st.Anc st.F Y →
       st.toFrame.Anc st.toFrame.F Y := by
     intro Y h
@@ -240,10 +258,8 @@ theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : N
     | refl => exact .refl
     | @tail Y C hFY hYC ih =>
       exact ih.tail ⟨⟨hYC.1, hFY⟩, ⟨hYC.2.1, hFY.tail hYC⟩, hYC.2.2⟩
-  have hFanc := frame_anc hFX
-  have hXt : eraseBlock X ∈ (eraseFrame st.toFrame).tree := ⟨X, ⟨hX, hFX⟩, rfl⟩
-  have hXv : eraseBlock X ∈ (eraseFrame st.toFrame).viableHeads := ⟨X, hVH, rfl⟩
-  exact ⟨eraseBlock X, ⟨hXt, anc_erase hFanc, eraseBlock X, hXt, hXv, .refl⟩, hXr,
+  have hXt : eraseBlock b ∈ (eraseFrame st.toFrame).tree := ⟨b, ⟨hX, hFX⟩, rfl⟩
+  exact ⟨eraseBlock b, ⟨hXt, anc_erase (frame_anc hFX), eraseBlock b, hXt, hXv, .refl⟩, rfl,
     Or.inr ⟨fun _ => hR, Or.inl hXv⟩⟩
 
 /-- **A stored block is of a slot at most the slot of every event from the cut's last one on**
