@@ -524,6 +524,42 @@ theorem AC.timeout_voted_or_emits {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   simp only [joined, hv, hd, ht, seat, not_true_eq_false, false_or, false_and, ite_false]
   exact ⟨_, List.mem_singleton_self _, _, rfl, rfl, rfl⟩
 
+/-- A selected holder's cast by the timeout covers a pre-stop origin on any
+later label whose voting phase still lies before the stop. -/
+theorem outage_prefix_holder_cast (hv : (epbsSystem ep V).Valid r) {b : Time}
+    (kernel : PrefixKernel r b) {σ s : Nat} {P a : Node} (origin : OriginBy r b σ P)
+    (below : RunExtends r a P) (later : σ < s) {y : V} (hs : 1 ≤ s)
+    (horizon : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (preStop : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ b)
+    (honest : r.2.point.HonestAt y (4 * r.1.ΔAC * s + r.1.ΔAC))
+    (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * (s - 1 : Nat))
+      (4 * r.1.ΔAC * s + r.1.ΔAC)) (seat : r.2.ownKey y ∈ r.2.sel (.c1 s))
+    (casts : ∀ k, r.2.events[k]? = some (.tick y (4 * r.1.ΔAC * s + r.1.ΔAC)) →
+      r.2.ownKey y ∈ r.2.sel (.c1 s) →
+      (Reads.atCut r y k).node.ac.restartTime ≤
+        ((4 * r.1.ΔAC * ((s : Int) - 1) : Time) : WithBot Time) →
+      ∃ (v : HeadVote (Fintype.card V)) (j : Nat), j ≤ k ∧ v.signer = r.2.ownKey y ∧ v.slot = s ∧
+        ∃ q ∈ Reads.talliesAt r y j, q.emittedHead = some v ∧ r.2.point.HonestAt y q.time) :
+    ∃ (j : Nat) (v : HeadVote (Fintype.card V)) (q : Tally (Fintype.card V)),
+      v.signer = r.2.ownKey y ∧ v.slot = s ∧ q ∈ Reads.talliesAt r y j ∧ q.emittedHead = some v ∧
+      r.2.point.HonestAt y (evtTime r j) ∧ evtTime r j ≤ 4 * r.1.ΔAC * s + r.1.ΔAC ∧
+      RunExtends r a v.target := by
+  obtain ⟨k, _, _, hk, _, _, _, _⟩ := outage_holder_timeout_logged hv hs horizon honest awake
+  have hr := restart_le_of_awake_tick hv hk awake
+  rw [show (((s - 1 : Nat) : Time)) = ((s : Int) - 1 : Int) by
+    exact_mod_cast (show ((s - 1 : Nat) : Int) = (s : Int) - 1 by omega)] at hr
+  obtain ⟨v, j, _, hvk, hvs, q, hq, hvq, hh⟩ := casts k hk seat hr
+  obtain ⟨_, ht, _, hd⟩ := head_cast_sends hv hq hvq
+  rw [hvs] at hd
+  have hjh : r.2.point.HonestAt y (evtTime r j) := ht.symm ▸ hh
+  obtain ⟨⟨e, he, ℓ, hc, em, hem, hm⟩, _, _⟩ := Family.mem_talliesAt hv hq hvq
+  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+  obtain ⟨_, hev, _⟩ := cast_event r hv hq hvq
+  have hhead := honestHeadAt_iff.mpr ⟨(List.getElem?_eq_some_iff.mp hev).1, hjh, e, hp, ℓ, hc,
+    em, hem, hm⟩
+  exact ⟨j, v, q, hvk, hvs, hq, hvq, hjh, hd,
+    below.trans (kernel.voteLine σ P origin y j p v hhead (hd.trans preStop) (hvs ▸ later))⟩
+
 open Classical in
 /-- A gate within the horizon is an actual first AC call, not just a time. Its
 post-state keeps the regular update of label `s`; later calls are not covered. -/
