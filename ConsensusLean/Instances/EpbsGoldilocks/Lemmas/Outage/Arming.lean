@@ -1347,12 +1347,22 @@ theorem head_tally_in_early_view_of_outage_service {avail : PayloadId → Time �
     (emitted_target_pending : ∀ B ∈ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.fg.tree,
       B.root = v.target.root → B.slot = v.slot → v.target.status = .pending)
     (hsigner : r.2.point.HonestAt (r.2.key v.signer) (r.2.cutTime j))
-    (hvote : ∃ d ≤ c, RetainedBefore use.acPre (.head v) d)
+    (headCall : Consumes use (evtTime r j) (.head v))
     (consume : ∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
       Consumes use (evtTime r j) (.envelope P)) :
     v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) v.slot
       (Goldilocks.AC.ETime.of c)).support := by
   let x := r.2.key v.signer
+  obtain ⟨hsend, _, hn, _⟩ := head_cast_sends hv hq hvq
+  have hΔ := r.1.ΔAC_pos
+  have h₀ : 0 ≤ evtTime r i := (by positivity : 0 ≤ 4 * r.1.ΔAC * (v.slot : Time)).trans hn
+  have hd : deadline r y j (evtTime r i) r.1.ΔAC ≤ max T w + r.1.ΔAC := by
+    unfold deadline
+    cases h : lastRestart r y j with
+    | none => exact add_le_add_left (hiT.trans (le_max_left ..)) _
+    | some u => exact add_le_add_left (max_le_max hiT (restart u h)) _
+  obtain ⟨d, hdc, hret⟩ := regular_head_retained hv pre hx hsend h₀ honest huse hcut headCall
+    (hd.trans stop) (hd.trans (early.trans call))
   obtain ⟨B, hheld, hB, hframe, hroot, hsrc⟩ := head_tally_target_source hv hq hvq hx
   have ha := target B hB hframe hroot
   obtain ⟨D, hD, hDr, hDs⟩ := emitted_target_slot_le
@@ -1368,7 +1378,8 @@ theorem head_tally_in_early_view_of_outage_service {avail : PayloadId → Time �
     · exact Or.inl hg
     · exact Or.inr ⟨k, hh, hA, h₀, ht.trans hiT⟩
   refine head_in_early_view_of_outage_service hv clean pre he haw huse hcut honest restart hw
-    stop early call hsource ha rfl hroot hslot hpend hsigner hvote (fun P h => consume B h P) ?_
+    stop early call hsource ha rfl hroot hslot hpend hsigner
+    ⟨d, hdc.trans (hd.trans early), hret⟩ (fun P h => consume B h P) ?_
   intro hf
   have ht : v.target = ⟨B.root, .full⟩ := by
     rw [hroot, ← hf]
