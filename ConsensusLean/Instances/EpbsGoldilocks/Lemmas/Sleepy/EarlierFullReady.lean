@@ -7,10 +7,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -228,13 +231,9 @@ theorem envelope_held_before_of_service {r : (epbsSystem ep V).Run}
     envelope_mono r.2 hv y (Nat.succ_le_of_lt hkj') hjl.le hu1⟩
 
 open Classical in
-/-- **An earlier honest FULL ballot's payload is ready at a later honest cast** (refined FULL
-readiness). In a Sleepy run under pre-stop AC service through the horizon, let `v`, honest at
-its HEAD cast `a` (tally `q`, event `j`), read a walk input `A` holding the cut's envelopes and
-observations. Let `c`, emitted at event `i` in a slot before `a`'s by a seat honest at the cast,
-target a node extending `⟨B, FULL⟩` among the honest blocks. Then `B`'s payload is ready in
-`tryHead`'s input form, its sample stamped before the cast slot's `ts + Δ`. -/
-theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
+/-- An earlier FULL supporter honest through the destination cast supplies both a binding
+envelope and a sample strictly before that cast's freeze. -/
+theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
     (svc : ACServiceBefore r r.2.horizon) {v : V} {j i : Nat} {q : Tally (Fintype.card V)}
     {a c : HeadVote (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     (ha : q.emittedHead = some a) (hvHon : r.2.point.HonestAt v (evtTime r j))
@@ -245,12 +244,14 @@ theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : Sleepy
     (hEnv : ∀ e ∈ (Reads.atCut r v j).node.ac.envelopes, e ∈ A.envelopes)
     (hObs : ∀ e ∈ (Reads.atCut r v j).node.ac.observations, e ∈ A.observations) :
     let sp := Family.params (Reads.atCut r v j)
-    ReadyPayload B A.holds (fun P => ∃ τ < sp.ts (sp.slot q.time) + sp.Δ,
-      (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations) id := by
+    let f := Goldilocks.AC.freeze sp (sp.slot q.time)
+    ∃ P : Envelope (Fintype.card V), P.Binds B id ∧
+      (∃ u < f, (P, u) ∈ A.envelopes) ∧
+      ∃ τ < f, (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations := by
   obtain ⟨⟨hv, hnc⟩, ⟨avail, -, -, hS, hSS⟩, -⟩ := sleepy
   have hev : r.2.ExecutionValid := hv
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  obtain ⟨hsend, htj, hlo, -⟩ := head_cast_sends hv hq ha
+  obtain ⟨hsend, _, hlo, -⟩ := head_cast_sends hv hq ha
   have hjl : j < r.2.events.length := hsend.2.1
   set w : Time := 4 * r.1.ΔAC * (a.slot - 1 : Nat) with hwdef
   have hw0 : (0 : Time) ≤ w :=
@@ -282,14 +283,57 @@ theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : Sleepy
   obtain ⟨p₀, hp₀⟩ := List.mem_iff_getElem?.mp he₀
   obtain ⟨u, hu, hheld⟩ := envelope_held_before_of_service hv svc hxH hsnd hvHon
     ⟨p₀, e₀, ℓ₀, hp₀, hℓ₀⟩ hdl (by linarith) (by linarith)
-  have hmax : max (max t w) u + r.1.ΔAC ≤ evtTime r j := by
-    have : max (max t w) u ≤ w + r.1.ΔAC + r.1.ΔAC :=
-      max_le (max_le (by linarith) (by linarith)) hu.le
+  let pool := (Reads.atCut r v r.2.events.length).node.ac.envelopes
+  let hits := pool.toFinset.filter (fun p : Envelope (Fintype.card V) × Time => p.1 = P)
+  have huf := envelope_mono r.2 hv v hjl.le le_rfl hheld
+  obtain ⟨⟨P', u₀⟩, hp, hmin⟩ := hits.exists_min_image Prod.snd
+    ⟨(P, u), Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr huf, rfl⟩⟩
+  obtain ⟨hpool, heq⟩ := Finset.mem_filter.mp hp
+  change P' = P at heq
+  subst P'
+  have hfirst : ∀ l, (P, l) ∈ pool → u₀ ≤ l := fun l hl =>
+    hmin (P, l) (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hl, rfl⟩)
+  have hu₀ := (hfirst u huf).trans_lt hu
+  have hmax : max (max t w) u₀ + r.1.ΔAC ≤ w + 3 * r.1.ΔAC := by
+    have : max (max t w) u₀ ≤ w + r.1.ΔAC + r.1.ΔAC :=
+      max_le (max_le (by linarith) (by linarith)) hu₀.le
     linarith
-  exact castInput_ready_of_envelope hv hS hq ha hEnv hObs hPB hav hw0
-    (envelope_mono r.2 hv v hjl.le le_rfl hheld) (htj ▸ hmax) (hmax.trans hjH)
-    (fun hf => hvHon (r.2.point.faultyAt_mono hmax hf))
-    (fun τ h₁ h₂ => cast_awakeOnClosed hv hq ha hvHon τ h₁ (h₂.trans hmax))
+  have hcast : w + 3 * r.1.ΔAC ≤ evtTime r j := by linarith
+  have htime := hmax.trans hcast
+  obtain ⟨k, hk, _, hkt, hPk, τ, hτt, hτ⟩ := sample_before_max hS hPB hav hw0
+    (List.mem_toFinset.mp hpool) hfirst (htime.trans hjH)
+    (fun hf => hvHon (r.2.point.faultyAt_mono htime hf))
+    (fun t h₁ h₂ => cast_awakeOnClosed hv hq ha hvHon t h₁ (h₂.trans htime))
+  have hkj : k ≤ j := by
+    by_contra! h
+    exact (hkt.trans_le htime).not_ge (cutTime_le hv h hk)
+  have hf := (cast_times hv hq ha (by omega)).2.1
+  have hid : (⟨P.slot, P.root, P.payload⟩ : PayloadId) = payloadId B := by
+    obtain ⟨-, h1, h2, h3⟩ := hPB
+    simp only [payloadId, h1, h2, ← h3, id]
+  refine ⟨P, hPB, ⟨u₀, hf.symm ▸ (show u₀ < w + 3 * r.1.ΔAC by linarith),
+    hEnv _ (envelope_mono r.2 hv v hkj hjl.le hPk)⟩,
+    τ, hf.symm ▸ hτt.trans_lt (hkt.trans_le hmax), ?_⟩
+  rw [hid]
+  exact hObs _ (samples_mono r.2 v hkj hτ)
+
+/-- The retained pre-freeze sample is in time for the later HEAD deadline. -/
+theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
+    (svc : ACServiceBefore r r.2.horizon) {v : V} {j i : Nat} {q : Tally (Fintype.card V)}
+    {a c : HeadVote (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    (ha : q.emittedHead = some a) (hvHon : r.2.point.HonestAt v (evtTime r j))
+    (hc : EmittedAt r c i) (hcs : c.slot < a.slot)
+    (hcHon : r.2.point.HonestAt (r.2.key c.signer) (evtTime r j))
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (hBc : RunExtends r ⟨B.root, .full⟩ c.target) {A : State (Fintype.card V)}
+    (hEnv : ∀ e ∈ (Reads.atCut r v j).node.ac.envelopes, e ∈ A.envelopes)
+    (hObs : ∀ e ∈ (Reads.atCut r v j).node.ac.observations, e ∈ A.observations) :
+    let sp := Family.params (Reads.atCut r v j)
+    ReadyPayload B A.holds (fun P => ∃ τ < sp.ts (sp.slot q.time) + sp.Δ,
+      (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations) id := by
+  obtain ⟨P, hbind, ⟨u, _, hu⟩, τ, hτ, hobs⟩ :=
+    earlier_full_receipts_before_freeze sleepy svc hq ha hvHon hc hcs hcHon hB hBc hEnv hObs
+  exact ⟨P, ⟨u, hu⟩, hbind, τ, hτ.trans ((cast_times sleepy.1.1 hq ha (by omega)).2.2), hobs⟩
 
 end Consensus.EpbsGoldilocks
 

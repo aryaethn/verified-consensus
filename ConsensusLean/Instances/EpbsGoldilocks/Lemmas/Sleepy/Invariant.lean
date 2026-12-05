@@ -207,6 +207,14 @@ def OptimisticCommitteeBudget (r : (epbsSystem ep V).Run) : Prop :=
       ¬ r.2.point.HonestAt (r.2.key k) d)).card < min (Fintype.card V) ep.headSeats
 
 open Classical in
+theorem optimisticCommitteeBudget_iff : OptimisticCommitteeBudget r ↔
+    ∀ (s : Nat) (d : Time), 4 * r.1.ΔAC * s ≤ d → d ≤ r.2.horizon →
+      d ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC → (r.2.sel (.c1 s)).Nonempty →
+      2 * ((r.2.sel (.c1 s)).filter (fun k =>
+        ¬ r.2.point.HonestAt (r.2.key k) d)).card < min (Fintype.card V) ep.headSeats := by
+  rfl
+
+open Classical in
 /-- The read's own time is a committee observation, even in a terminal partial slot. -/
 theorem sleepy_optimistic_committee_budget (sleepy : SleepyRun r) :
     OptimisticCommitteeBudget r := by
