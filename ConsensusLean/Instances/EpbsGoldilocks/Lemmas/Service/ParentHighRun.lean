@@ -9,6 +9,8 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
@@ -329,6 +331,106 @@ theorem nextBallotsAbove_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r
     ⟨_, _, honestFastLock_iff.mpr ⟨hcut.1, y, hcut.2, hl ▸ hle, rfl, le_rfl⟩, rfl, rfl,
       hnt.trans (by linarith only [hclose, h6])⟩ hs
     (by linarith only [hsz, hΔ])
+
+/-- **HEAD unanimity at `C`'s slot puts the slot's honest HEADs above `C`** (`SlotBallotsAbove`,
+the form `NextBallotsAbove r C.root C.slot`). -/
+theorem slotBallotsAbove_of_heads (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : HonestProposal r i C) (hpos : 0 < C.slot) (heads : HeadsTargetProposal r C) :
+    NextBallotsAbove r C.root C.slot :=
+  nextBallotsAbove_iff.mpr fun c jc hc _ _ hcs => by
+    rw [headsTargetProposal_iff.mp heads c jc hc hcs]
+    exact ⟨C, honestProposal_mem_honestBlocks hv hnc hC hpos, .refl⟩
+
+/-- A ballot extending `⟨C, PENDING⟩` is above `C`'s root. -/
+private theorem ballotAbove_of_runExtends_pending (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {C : Beacon (Fintype.card V)} (hC : C ∈ HonestBlocks r)
+    {c : HeadVote (Fintype.card V)} (h : RunExtends r ⟨C.root, .pending⟩ c.target) :
+    BallotAbove r C.root c := by
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  obtain ⟨B0, -, hE⟩ := runExtends_iff.mp h
+  obtain ⟨T, hT, hTr, hCT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hC hE
+  exact ballotAbove_iff.mpr ⟨C, hC, rfl, T, hT, hTr, hCT⟩
+
+/-- **The high joint locks up to `C`'s slot are on `C`'s line, given `SlotBallotsAbove`.** In a
+drained run, for an honest proposal `C` with `u ≤ C.slot` whose slot's horizon-honest HEADs extend
+`⟨C, PENDING⟩`: an older high lock is carried by such a HEAD (`highCarry_at`), and a lock of
+`C`'s slot has one as its counted ballot, so its target and `C` lie below a common ballot. -/
+theorem highLock_rootsComparable_of_slotBallots [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : HonestProposal r i C) (hu : u ≤ C.slot)
+    (hCz : slotStart r C.slot + 3 * r.1.ΔAC ≤ z) (hsb : NextBallotsAbove r C.root C.slot)
+    {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) (hls : l.slot ≤ C.slot) :
+    RootsComparable r l.target.root C.root := by
+  classical
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hL : (0 : Time) < 4 * r.1.ΔAC := by linarith
+  have hcoh := heldBlocks_coherent hv hnc
+  have hk2 := ep.two_le_k
+  have hgk := gstSlot_add_le_of_drained hD
+  have hpos : 0 < C.slot := by omega
+  have hCH := honestProposal_mem_honestBlocks hv hnc hC hpos
+  have hF3 := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 (g_le_floor g (4 * r.1.ΔAC) hL)
+  have hgs : (g / (4 * r.1.ΔAC)).toNat ≤ ((max g 0) / (4 * r.1.ΔAC)).toNat :=
+    Int.toNat_le_toNat (Int.ediv_le_ediv hL (le_max_left g 0))
+  have hσl := jointLock_slot_ge (highLock_iff.mp hl).1
+  have above {c : HeadVote (Fintype.card V)} {jc : Nat} (hc : EmittedAt r c jc)
+      (hh : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
+      (hseat : c.signer ∈ r.2.sel (.c1 C.slot)) (hcs : c.slot = C.slot) :
+      BallotAbove r C.root c :=
+    ballotAbove_of_runExtends_pending hv hnc hCH (nextBallotsAbove_iff.mp hsb c jc hc hh hseat hcs)
+  rcases Nat.lt_or_ge l.slot C.slot with hlt | hge
+  · -- an honest HEAD of `C`'s slot carries the older lock
+    have hFC : CommitteeHonestHalf r C.slot := hF3.mono (by omega)
+    have hcard : (r.2.sel (.c1 C.slot)).card = min (Fintype.card V) ep.headSeats := by
+      have h := (show r.2.ExecutionValid from hv).selValid (.c1 C.slot)
+      change (r.2.sel (.c1 C.slot)).card = min ep.headSeats (Fintype.card V) at h
+      rw [h, min_comm]
+    have hCh : 4 * r.1.ΔAC * C.slot ≤ r.2.horizon := by
+      change slotStart r C.slot ≤ _; linarith only [hCz, hD.2.2.2.2.2, hΔ]
+    have hhalf := (committeeHonestHalf_iff.mp hFC) C.slot le_rfl hCh
+    obtain ⟨k, hk, hkh⟩ : ∃ k ∈ r.2.sel (.c1 C.slot),
+        r.2.point.HonestAt (r.2.key k) r.2.horizon := by
+      by_contra hall
+      push Not at hall
+      have hsub : r.2.sel (.c1 C.slot) ⊆ (r.2.sel (.c1 C.slot)).filter
+          (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon) :=
+        fun k hk => Finset.mem_filter.mpr ⟨hk, hall k hk⟩
+      have := Finset.card_le_card hsub
+      have hpos' : 0 < min (Fintype.card V) ep.headSeats :=
+        lt_min Fintype.card_pos ep.headSeats_pos
+      omega
+    have hg1 : g ≤ 4 * r.1.ΔAC * ((C.slot - 1 : Nat) : Int) :=
+      (gst_le_of_drained hD).trans (mul_le_mul_of_nonneg_left
+        (by exact_mod_cast (show u - ep.k ≤ C.slot - 1 by omega)) hL.le)
+    obtain ⟨c, jc, hc, hck, hcs⟩ := honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2 C.slot hpos
+      hg1 (by change slotStart r C.slot + 3 * r.1.ΔAC ≤ z; exact hCz) k hk hkh
+    have hcz : r.2.cutTime (jc + 1) ≤ z := by
+      have h := (emittedAt_time hv hc).2
+      rw [hcs] at h
+      change r.2.cutTime (jc + 1) ≤ slotStart r C.slot + r.1.ΔAC at h
+      linarith
+    have hab := highCarry_at hv hnc hD hF3 (by omega) le_rfl l n hl hn hnz c jc hc hcz
+      (by omega)
+    exact rootsComparable_of_common_ballot hcoh hab (above hc (hck ▸ hkh) (hck ▸ hk) hcs)
+  · -- the lock of `C`'s slot has an honest counted HEAD of that slot
+    obtain ⟨⟨R, hR, hRr⟩, c, jc, -, hc, hcs, hext, hch, hcseat⟩ :=
+      refinedCountedBefore_of_run_horizon hv hF3 l n (highLock_iff.mp hl).1
+    have hls' : l.slot = C.slot := by omega
+    have hab : BallotAbove r l.target.root c := by
+      obtain ⟨B0, -, hE⟩ := runExtends_iff.mp hext
+      have hxe : l.target = ⟨R.root, l.target.status⟩ := by
+        cases hlt : l.target; rw [hlt] at hRr; simp only [Node.mk.injEq, and_true]
+        exact hRr.symm
+      rw [hxe] at hE
+      obtain ⟨T, hT, hTr, hRT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩)
+        ((heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held) hR hE
+      exact ballotAbove_iff.mpr ⟨R, hR, hRr, T, hT, hTr, hRT⟩
+    exact rootsComparable_of_common_ballot hcoh hab
+      (above hc hch (hls' ▸ hcs ▸ hcseat) (hcs.trans hls'))
 
 end Consensus.EpbsGoldilocks
 
