@@ -13,6 +13,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
@@ -768,6 +769,42 @@ theorem full_parent_source_of_accept {avail : PayloadId → Time → Prop}
       r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
       0 ≤ evtTime r j ∧ evtTime r j ≤ T :=
   full_source_of_ready hv adm hA.1 hx hiT hT (full_parent_ready_of_accept hv hA hp hC hf)
+
+/-- A strict FULL ancestor of an old honest tip has a binding beacon child.
+That child's first acceptance supplies the envelope and sample for the ancestor,
+including when the receiver's copy is identified only by its erased header. -/
+theorem full_source_of_strict_ancestor {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (clean : ¬ (epbsSystem ep V).Excuse r)
+    (adm : Admissible ep r avail) {x : V} {m : Nat} {t T : Time}
+    {C : Beacon (Fintype.card V)} {a : Node}
+    (hm : m ≤ r.2.events.length) (ht : 0 ≤ t) (hx : r.2.point.HonestAt x t)
+    (hbefore : ∀ i < m, evtTime r i ≤ t) (htT : t ≤ T) (hT : T ≤ r.2.horizon)
+    (hC : C ∈ HonestBlocks r)
+    (hpath : Extends (Goldilocks.Node.frame (Reads.atCut r x m).node) ⟨C.root, .full⟩ a)
+    (hne : (⟨C.root, .full⟩ : Node) ≠ a) :
+    ∃ P j, P.Binds C id ∧ avail (payloadId C) T ∧
+      r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
+      0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  rcases hpath.cases_head with he | ⟨_, ⟨A, hA, hroot, he | ⟨_, D, hD, _, hb⟩⟩, _⟩
+  · exact (hne he).elim
+  · exact Status.noConfusion he.1
+  have hp := hb.1
+  rcases Family.tree_first x hD.1 with h0 | ⟨i, hi, hnot, hnew⟩
+  · rw [Family.tree_zero_parent h0] at hp
+    cases hp
+  obtain ⟨haccept, ρ, B, hp', hB, _⟩ := Family.new_block hv x hnot hnew
+  obtain rfl : ρ = A.root := Option.some.inj (hp'.symm.trans hp)
+  have hBm := Family.fg_blocks_mono hv x (Nat.succ_le_of_lt hi) hB
+  have hBA : B = A := Option.some.inj (hBm.symm.trans hA.1)
+  subst B
+  have hAh : A ∈ HonestBlocks r := ⟨x, m, t, hm, ht, hbefore, hx, hA.1⟩
+  have hAC := honestBlocks_same_header hv clean hAh hC hroot
+  obtain ⟨P, j, hbind, hav, hsource⟩ := full_parent_source_of_accept hv adm haccept
+    (fun hf => hx (r.2.point.faultyAt_mono (hbefore i hi) hf)) ((hbefore i hi).trans htT) hT hp' hB hb.2.2
+  have hbind' : P.Binds (eraseBlock A) id := hbind
+  rw [hAC] at hbind'
+  have hpay := congrArg payloadId hAC
+  exact ⟨P, j, hbind', hpay ▸ hav, hsource⟩
 
 /-- A FULL child already stored strictly before a timeout tick supplies its
 parent's exact binding envelope and a sample strictly before that timeout. -/
