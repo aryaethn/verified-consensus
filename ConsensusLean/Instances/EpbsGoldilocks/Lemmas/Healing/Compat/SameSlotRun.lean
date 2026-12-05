@@ -171,28 +171,38 @@ theorem honestEmitsOnce_iff : HonestEmitsOnce r ↔
       a.signer = b.signer → a.slot = b.slot → a = b := Iff.rfl
 
 /-- The resolved supporters of an optimistic read extending its selection. -/
-private noncomputable def supporters (q : Tally (Fintype.card V)) (x : Node) :
+noncomputable def optimisticSupporters (q : Tally (Fintype.card V)) (x : Node) :
     Finset (HeadVote (Fintype.card V)) := by
   classical
   exact q.heads.support.filter fun v => Extends q.frame x v.target ∧
     ∃ B ∈ q.frame.tree, B.root = v.target.root
 
+omit [DecidableEq V] in
+theorem mem_optimisticSupporters {q : Tally (Fintype.card V)} {x : Node}
+    {b : HeadVote (Fintype.card V)} : b ∈ optimisticSupporters q x ↔
+      b ∈ q.heads.support ∧ Extends q.frame x b.target ∧
+        ∃ B ∈ q.frame.tree, B.root = b.target.root := by
+  classical
+  unfold optimisticSupporters
+  exact Finset.mem_filter
+
 set_option linter.unusedSectionVars false in
 /-- An optimistic writer's supporters: a three-quarter quorum of the committee, of resolved
 ballots of the read extending its selection (fix (a′)). -/
-private theorem optimistic_quorum {L : Family.Local ep (Model.pubOf r.1)}
+theorem optimistic_quorum {L : Family.Local ep (Model.pubOf r.1)}
     {q : Tally (Fintype.card V)} {x : Node} (hk : q.kind = .optimistic)
     (hc : Compat.Confirms (Family.params L) q x) :
-    3 * min (Fintype.card V) ep.headSeats ≤ 4 * ((supporters q x).image Ballot.signer).card ∧
-      ∀ b ∈ supporters q x, b ∈ q.heads.support ∧ Extends q.frame x b.target := by
+    3 * min (Fintype.card V) ep.headSeats ≤
+      4 * ((optimisticSupporters q x).image Ballot.signer).card ∧
+      ∀ b ∈ optimisticSupporters q x, b ∈ q.heads.support ∧ Extends q.frame x b.target := by
   classical
   rcases Compat.confirms_iff.mp hc with ⟨hk', -⟩ | ⟨-, jn, ve, hsel⟩
   · rw [hk] at hk'; cases hk'
   have hq := Confirmation.actual_quorum_of_optimisticSelect hsel .refl
   refine ⟨?_, fun b hb => ?_⟩
   · have he : Confirmation.actual q.frame ⟨q.heads.support, q.heads.support⟩ x =
-        (supporters q x).image Ballot.signer := by
-      unfold Confirmation.actual supporters
+        (optimisticSupporters q x).image Ballot.signer := by
+      unfold Confirmation.actual optimisticSupporters
       rfl
     exact hq.trans_eq (congrArg (fun S : Finset (Fin (Fintype.card V)) => 4 * S.card) he)
   · obtain ⟨hbs, hx, -⟩ := Finset.mem_filter.mp hb
@@ -239,7 +249,7 @@ theorem optimistic_regular_comparable (hv : (epbsSystem ep V).Valid r)
     rcases Compat.confirms_iff.mp hc₂ with ⟨-, h⟩ | ⟨hk', -⟩
     · exact (hqs₂.trans hs.symm) ▸ h
     · rw [hk₂] at hk'; cases hk'
-  obtain ⟨b, -, hb₁, hb₂⟩ := quorum_meets_majority q₂.heads (supporters q₁ x₁)
+  obtain ⟨b, -, hb₁, hb₂⟩ := quorum_meets_majority q₂.heads (optimisticSupporters q₁ x₁)
     (Extends q₁.frame x₁ ·) (Extends q₂.frame x₂ ·) _ (fun b hb => (hXs b hb).2)
     (fun b hb => optimisticRelayed_iff.mp hO _ _ _ _ _ _ _ _ hj₁ hv₁ hq₁ hk₁ hqs₁ hr₂ hg hsz b
       (hXs b hb).1) hX (participants_le hv hp₂) (regular_majority hk₂ hc₂)
@@ -284,7 +294,8 @@ theorem optimistic_optimistic_comparable (hv : (epbsSystem ep V).Valid r)
     obtain ⟨j', -, he⟩ := pool_ballot_emitted hv (Nat.succ_le_of_lt hj) hu
       fun hf => hbh (r.2.faultyAt_mono hτ hf)
     exact ⟨j', he⟩
-  obtain ⟨b, hb₁, hb₂⟩ := quorums_share_ballot (supporters q₁ x₁) (supporters q₂ x₂)
+  obtain ⟨b, hb₁, hb₂⟩ := quorums_share_ballot (optimisticSupporters q₁ x₁)
+    (optimisticSupporters q₂ x₂)
     (Extends q₁.frame x₁ ·) (Extends q₂.frame x₂ ·) C F _ (fun b hb => (hXs b hb).2)
     (fun b hb => (hYs b hb).2)
     (fun i hi => by
