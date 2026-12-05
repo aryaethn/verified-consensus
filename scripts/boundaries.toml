@@ -1733,6 +1733,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
