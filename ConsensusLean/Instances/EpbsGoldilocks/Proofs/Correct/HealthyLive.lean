@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -15,6 +17,52 @@ open Blocks Model
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
 namespace Correct
+
+open Goldilocks FGProjection.RunCuts in
+/-- The fourth acceptance covers the fixed first anchor at every later ready
+read, using the reader's actual deadline call and the drained horizon. -/
+private theorem final_read_of_window {r : (epbsSystem ep V).Run} {g a z T : Time}
+    {u i j : Nat} {y : V} {A D : Beacon (Fintype.card V)} (run : HealthyRun r g)
+    (dr : DrainedAt ep r g a u z) (prop : HonestProposal r i D)
+    (accept : AcceptAt r (r.2.key D.proposer) i D)
+    (hstart : max g 0 ≤ slotStart r D.slot) (hgen : D.root ≠ ep.genesisRoot)
+    (span : D.slot ≤ A.slot + ep.timeout)
+    (call : IsCall r y j) (ht : evtTime r j = slotStart r D.slot + r.1.ΔAC)
+    (hz : evtTime r j ≤ z) (hT : evtTime r j ≤ T) (ready : ReadyRead ep r y T)
+    (hanc : ((Reads.atCut r (r.2.key D.proposer) (i+1)).node.fg).Anc A D)
+    (hheight : let st := (Reads.atCut r (r.2.key D.proposer) (i+1)).node.fg
+      (st.σ A.root).h + 3 ≤ (st.σ D.root).h) :
+    ∃ status, OnChain ep r .finalized y T (eraseBlock A) status := by
+  have hi : evtTime r i = slotStart r D.slot := proposed_time prop.1
+  have hij : evtTime r i ≤ evtTime r j := by linarith only [hi, ht, r.1.ΔAC_pos]
+  have hy : r.2.point.HonestAt y (evtTime r j) :=
+    fun hf => ready.2.2.1 (r.2.faultyAt_mono hT hf)
+  have hx : r.2.point.HonestAt (r.2.key D.proposer) (evtTime r i) :=
+    fun hf => prop.2 (r.2.faultyAt_mono (hi ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
+  have hn : 0 < (pubOf r.1).n := Fin.pos D.proposer
+  have hnorm := final_relay_deadline_eq r dr run call hy hz (hi.symm ▸ hstart) (hi.symm ▸ ht)
+  have hbound : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V :=
+    run.2.2.2.1.1
+  have hnat : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+    exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+      linarith only [hbound])
+  have hfaults : ((honestAt r.2 (max (evtTime r i) T))ᶜ : Set (Fin (Fintype.card V))).ncard <
+      2 * (sp ep r.1 hn).toParams.fg.q - Fintype.card V := by
+    rw [max_eq_right (hij.trans hT)]
+    have heq : (honestAt r.2 T)ᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt T) : Set V) := by
+      ext k
+      simp [mem_honestAt]
+      rfl
+    rw [heq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · have hmon := Finset.card_le_card (r.2.faultyAt_mono ready.2.1)
+      change (r.2.point.faultyAt T).card ≤ r.2.point.faultCount r.2.horizon at hmon
+      change (r.2.point.faultyAt T).card < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V
+      omega
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  exact finalized_window_onChain hn run.1 dr.2.2.2.1.1 accept hx
+    ((le_max_left g 0).trans (hi.symm ▸ hstart)) call hz hT (hi.symm ▸ ht) hnorm ready
+    hfaults hgen hanc hheight span
 
 set_option backward.isDefEq.respectTransparency false in
 theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)

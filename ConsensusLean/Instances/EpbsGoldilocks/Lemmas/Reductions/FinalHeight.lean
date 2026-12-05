@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinPair
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
@@ -540,9 +541,91 @@ theorem final_height_of_crossed_parent {g a z : Time} {u x j q Φ E C h i B p e}
   rw [hσ] at hb
   exact hb.trans_le (Healing.h_le_of_store_anc hr (.single ⟨hQ, hB, hpar⟩))
 
+open Goldilocks FGProjection.RunCuts in
+/-- When the actual parent and the reported descendant are both still at the
+anchor's height, they share its entry and justified pair. The report's own
+store already holds the anchor, so its post-event cut suffices for normalization. -/
+theorem final_rows_of_same_height_reports {g : Time} {K : Nat}
+    {Q Pr : Beacon (Fintype.card V)} {y i p}
+    (run : HealthyRun r g) (cover : HighTargetsOnLine r (resetHeight r g) Q K)
+    (hPr : Pr ∈ (fgBeforeCall r y i p).tree)
+    (hQP : Goldilocks.Anc (HonestBlocks r) Q Pr) :
+    let pre := fgBeforeCall r y i p
+    let σ := pre.σ Pr.root
+    (resetHeight r g + 2 ≤ σ.h) → (pre.σ Q.root).h = σ.h →
+    ∀ (v : Fin (Fintype.card V)) j q Φ S R,
+      let x := r.2.key v
+      r.2.point.HonestAt x r.2.horizon → j < K →
+      ReportEntry r x j q Φ S → R ∈ (fgBeforeCall r x j q).tree → eraseBlock R = S →
+      Goldilocks.Anc (HonestBlocks r) Q R → ((fgBeforeCall r x j q).σ R.root).h = σ.h →
+      ∃ k row, SignAt r x k row ∧ evtTime r k ≤ evtTime r j ∧
+        row.val = v ∧ row.h = σ.h ∧ row.T = σ.Th ∧ row.timeout = false ∧
+        (σ.previousHeightJustified → row.fin = some (σ.hj, σ.J)) := by
+  intro pre σ hseed hQh v j q Φ S R x hx hjK report hR hRS hQR hRh
+  let rep := fgBeforeCall r x j q
+  let post := (Reads.atCut r x (j+1)).node.fg
+  have coh := held_coherent r run.1.1 run.1.2 (S := HeldBlocks r) subset_rfl
+  have honestSub : HonestBlocks r ⊆ HeldBlocks r := by
+    rintro E ⟨v, l, _, _, _, _, _, hE⟩
+    exact mem_heldBlocks.mpr ⟨v, l, hE⟩
+  have callSub (v : V) (l t : Nat) : (fgBeforeCall r v l t).tree ⊆ HeldBlocks r :=
+    fun _ h => mem_heldBlocks.mpr ⟨v, l+1, (fgBeforeCall_tree_bounds v l t).2 h⟩
+  have hpre := reachable_fgBeforeCall (r := r) y i p
+  have hrep := reachable_fgBeforeCall (r := r) x j q
+  have hQP' := ProtocolBlocks.anc_of_anc_universe hpre coh (callSub y i p)
+    (hQP.mono honestSub) hPr
+  have hQR' := ProtocolBlocks.anc_of_anc_universe hrep coh (callSub x j q)
+    (hQR.mono honestSub) hR
+  have hQpre : Q ∈ pre.tree := by
+    by_cases h : Q = Pr
+    · exact h ▸ hPr
+    · exact (Anc.mem hQP' h).1
+  have hQrep : Q ∈ rep.tree := by
+    by_cases h : Q = R
+    · exact h ▸ hR
+    · exact (Anc.mem hQR' h).1
+  have same {B} (hB : B ∈ rep.tree) (hB' : B ∈ pre.tree) : rep.σ B.root = pre.σ B.root :=
+    ProtocolBlocks.σ_eq_of_mem hrep hpre coh.1 (callSub x j q) (callSub y i p) hB hB'
+  obtain ⟨E, hE, hEr, hEQ, hEh, hET, hEJ, hEj⟩ := ProtocolBlocks.entry_J_hj hrep hQrep
+  have hRheight : (rep.σ R.root).h = (rep.σ Q.root).h := by rw [same hQrep hQpre, hQh, hRh]
+  have hRT := Healing.Th_eq_of_anc hrep hQR' hRheight
+  have hPT := Healing.Th_eq_of_anc hpre hQP' hQh.symm
+  obtain ⟨hPJ, hPj⟩ := ProtocolBlocks.J_hj_eq_of_anc hpre hQP' hQh.symm
+  obtain ⟨sub, transfer⟩ := fgBeforeCall_sub_atCut (r := r) (y := x) (q := q) (Nat.lt_succ_self j)
+  have hsame : post.σ E.root = rep.σ E.root := transfer E hE
+  have hh : (post.σ E.root).h = σ.h := by rw [hsame, hEh, same hQrep hQpre, hQh]
+  have hT : (post.σ E.root).Th = σ.Th := by rw [hsame, hET, same hQrep hQpre, ← hPT]
+  have hJ : (post.σ E.root).J = σ.J := by rw [hsame, hEJ, same hQrep hQpre, ← hPJ]
+  have hj : (post.σ E.root).hj = σ.hj := by rw [hsame, hEj, same hQrep hQpre, ← hPj]
+  have hs : (post.σ E.root).Th = E.root := by rw [hsame, hET, hEr]
+  have hlen : j < r.2.events.length := by
+    obtain ⟨e, he, _⟩ := report
+    exact (isCall_of_log_index (r := r) (List.getElem?_eq_some_iff.mp he).1).1
+  have htarget : (rep.σ S.root).Th = E.root := by
+    have hr := congrArg Block.root hRS
+    change R.root = S.root at hr
+    rw [← hr]
+    exact hRT.trans hEr.symm
+  obtain ⟨k, hk, row, hsign, hrowh, hrowT, hval, htimeout, hfin⟩ :=
+    final_report_normal r cover hx report hjK (Nat.lt_succ_self j) hlen
+      (sub hQrep) (sub hE) (hEQ.mono sub) hs (hh.symm ▸ hseed)
+      (by rw [htarget, hsame]) (by rw [htarget, hET, hEr])
+  have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
+    (k+1) (j+1) (Nat.succ_le_succ hk) hlen
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
+  have hkey : (Reads.atCut r x k).key = v :=
+    (key_stateBefore r.2 hn k x).trans (r.2.key.symm_apply_apply v)
+  refine ⟨k, row, hsign, htime, hval.trans hkey, hrowh.trans hh, hrowT.trans hT,
+    htimeout, fun hp => ?_⟩
+  have hp' : (post.σ E.root).previousHeightJustified := by
+    unfold FG.ChainState.previousHeightJustified at hp ⊢
+    rwa [hh, hj]
+  rw [← hj, ← hJ]
+  exact hfin hp'
+
 open Goldilocks in
-/-- Resolve a step at the actual acceptance. A higher signature must supply a
-crossing; if there is no crossing, every report must supply a normalized target. -/
+/-- Resolve a step at the actual acceptance. A report above the anchor height
+must cross the parent; otherwise all reports must be normalized target rows. -/
 theorem final_step_of_reports {g a z v : Time} {u y i p e B Pr h}
     (dr : DrainedAt ep r g a u z) (run : HealthyRun r g)
     (he : (eventLog r y i)[p]? = some e) (hcut : e.cut = .fg (.block B true))
@@ -564,6 +647,82 @@ theorem final_step_of_reports {g a z v : Time} {u y i p e B Pr h}
   have hrows k hk := (reports k hk).resolve_right hn
   exact hn (hle.trans_lt
     (final_height_of_drained_targets r dr run he hcut hPr hparent hy hiz hpayload hgv hv hrows))
+
+open Goldilocks FGProjection.RunCuts in
+/-- A zero-gap close at each honest reporter suffices for the next fixed
+anchor's strict step. If a parent or a report has already crossed the anchor
+height, keep that advance instead of requiring a quorum at the old height. -/
+theorem final_step_of_close_reports {g a z v : Time} {K u y i p e B Pr Q}
+    (dr : DrainedAt ep r g a u z) (run : HealthyRun r g)
+    (cover : HighTargetsOnLine r (resetHeight r g) Q K)
+    (he : (eventLog r y i)[p]? = some e) (hcut : e.cut = .fg (.block B true))
+    (hPr : Pr ∈ (fgBeforeCall r y i p).tree) (hparent : B.parent = some Pr.root)
+    (hQP : Goldilocks.Anc (HonestBlocks r) Q Pr)
+    (hy : r.2.point.HonestAt y (evtTime r i)) (hiz : evtTime r i ≤ z)
+    (hpayload : B.fgPayload = (fgBeforeCall r y i p).proposalAttestations Pr)
+    (hgv : max g 0 ≤ v) (hv : v + r.1.ΔFG ≤ evtTime r i) :
+    let pre := fgBeforeCall r y i p
+    let post := fgBeforeCall r y i (p+1)
+    let h := (pre.σ Q.root).h
+    resetHeight r g + 2 ≤ h →
+    (∀ k, let x := r.2.key k
+      r.2.point.HonestAt x r.2.horizon →
+      (∃ j q Φ S R, j < K ∧ evtTime r j ≤ v ∧ ReportEntry r x j q Φ S ∧
+        R ∈ (fgBeforeCall r x j q).tree ∧ eraseBlock R = S ∧
+        Goldilocks.Anc (HonestBlocks r) Q R ∧ ((fgBeforeCall r x j q).σ R.root).h = h) ∨
+      h < (post.σ B.root).h) → h < (post.σ B.root).h := by
+  intro pre post h hseed reports
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hr' := reachable_fgBeforeCall (r := r) y i (p+1)
+  have coh := held_coherent r run.1.1 run.1.2 (S := HeldBlocks r) subset_rfl
+  have honestSub : HonestBlocks r ⊆ HeldBlocks r := by
+    rintro E ⟨x, j, _, _, _, _, _, hE⟩
+    exact mem_heldBlocks.mpr ⟨x, j, hE⟩
+  have callSub (q : Nat) : (fgBeforeCall r y i q).tree ⊆ HeldBlocks r :=
+    fun _ hE => mem_heldBlocks.mpr ⟨y, i+1, (fgBeforeCall_tree_bounds y i q).2 hE⟩
+  have hanc := ProtocolBlocks.anc_of_anc_universe hr coh (callSub p) (hQP.mono honestSub) hPr
+  have hle : h ≤ (pre.σ Pr.root).h := Healing.h_le_of_store_anc hr hanc
+  by_cases hh : h = (pre.σ Pr.root).h
+  · apply final_step_of_reports r dr run he hcut hPr hparent hy hiz hpayload hgv hv hle
+    intro k hk
+    rcases reports k hk with ⟨j, q, Φ, S, R, hjK, hjv, report, hR, hRS, hQR, hRh⟩ | hcross
+    · obtain ⟨l, row, hs, ht, hrow⟩ := final_rows_of_same_height_reports r run cover hPr hQP
+        (hh ▸ hseed) hh k j q Φ S R hk hjK report hR hRS hQR (hRh.trans hh)
+      obtain ⟨hkey, hheight, htarget, htimeout, hfin⟩ := hrow
+      exact Or.inl ⟨l, row, hs, ht.trans hjv, hkey, hheight, htarget, htimeout, fun hp _ => hfin hp⟩
+    · exact Or.inr hcross
+  · obtain ⟨_, _, hfresh, _, _, _, hb, hσ, _⟩ :=
+      Store.onBlock_fields (fgBeforeCall_of_accepted_block he hcut)
+    have hB : B ∈ post.tree := by
+      change post.blocks B.root = some B
+      exact congrFun hb B.root |>.trans (Function.update_self _ _ _)
+    change pre.blocks Pr.root = some Pr at hPr
+    have hne : Pr.root ≠ B.root := by
+      intro heq
+      rw [heq, hfresh] at hPr
+      cases hPr
+    have hPr' : Pr ∈ post.tree := by
+      change post.blocks Pr.root = some Pr
+      rw [hb, Function.update_of_ne hne]
+      exact hPr
+    have hs : post.σ Pr.root = pre.σ Pr.root :=
+      (congrFun hσ Pr.root).trans (Function.update_of_ne hne _ _)
+    have hl := Healing.h_le_of_store_anc hr' (.single ⟨hPr', hB, hparent⟩)
+    change (post.σ Pr.root).h ≤ (post.σ B.root).h at hl
+    rw [hs] at hl
+    exact (lt_of_le_of_ne hle hh).trans_le hl
+
+/-- The configured FG delay uses the exact time from a zero-gap close to
+the next fixed anchor, including when `fgSlots = 2`. -/
+theorem final_close_served_by_next_anchor {g : Time} {s : Nat} (run : HealthyRun r g) :
+    slotStart r (s+1) + 2 * r.1.ΔAC + r.1.ΔFG ≤ slotStart r (s+ep.fgSlots) := by
+  have hdelay := run.2.2.2.2.1
+  change r.1.ΔFG ≤ ((4 * ep.fgSlots - 6 : Nat) : Time) * r.1.ΔAC at hdelay
+  have hf := ep.two_le_fgSlots
+  rw [Int.natCast_sub (by omega : 6 ≤ 4 * ep.fgSlots)] at hdelay
+  unfold slotStart
+  push_cast at hdelay ⊢
+  linarith only [hdelay]
 
 open Goldilocks FGProjection.RunCuts in
 /-- Move the three strict height steps from their accepting calls into the
