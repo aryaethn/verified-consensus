@@ -61,6 +61,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Unforge
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
@@ -101,6 +102,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow

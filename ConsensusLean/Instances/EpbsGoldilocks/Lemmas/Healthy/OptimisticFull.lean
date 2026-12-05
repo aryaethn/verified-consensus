@@ -128,13 +128,13 @@ theorem readyPayload_persist (hv : (epbsSystem ep V).Valid r) {b : Beacon (Finty
   exact ⟨P, ⟨u, envelope_mono r.2 hv y hjm hm hu⟩, hb, ⟨w, samples_mono r.2 y hjm hw⟩⟩
 
 /-- **⟨b, FULL⟩ is in the domain of every sub-store of an honest read store** with `b`'s payload
-ready: the store-level domain premise of `lockWin_step` for a FULL candidate. At a cut `k` of
+ready: the store-level domain premise of `base_acCall` for a FULL candidate. At a cut `k` of
 `v`, with every honest attestation released before `k` above the reset height naming a
 block on `b`'s line, `b` held at `k` at state height above the reset height, and no block held at
 `k` more than one slot above `b`. Then for a reachable store `st` of blocks held at `k`, holding
-`b` above its finalized block, and any AC state `A'` growing an AC state holding `b`'s payload,
-`⟨b, FULL⟩` is in `A'`'s domain over `st`'s erased frame: `b` is a viable head of `st`
-(`ProtocolBlocks.mem_viableHeads_of_line_top`), and its payload is ready in `A'`. -/
+`b` above its finalized block, and any AC state `A'` with `b`'s payload ready, `⟨b, FULL⟩` is
+in `A'`'s domain over `st`'s erased frame: `b` is a viable head of `st`
+(`ProtocolBlocks.mem_viableHeads_of_line_top`). -/
 theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g a u z) {b : Beacon (Fintype.card V)} {v : V} {k : Nat}
     (hk : k ≤ r.2.events.length) (hTL : HonestTargetsOnLineBefore r (resetHeight r g) b k)
@@ -142,12 +142,11 @@ theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : N
     (hh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h)
     (hslot : ∀ Y ∈ (Reads.atCut r v k).node.fg.tree, Y.slot ≤ b.slot + 1)
     (L : Family.Local ep (Model.pubOf r.1))
-    (hR : ReadyPayload b L.node.ac.holds L.node.ac.sampled id)
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
     (hst : st.Reachable (epbsAC (Family.params L)).genesisPayload)
     (hT : st.tree ⊆ (Reads.atCut r v k).node.fg.tree)
     (hx : ∃ X ∈ st.tree, X.root = b.root ∧ st.Anc st.F X)
-    (A' : State (Fintype.card V)) (hA' : AC.GrowsPayload L.node.ac A') :
+    (A' : State (Fintype.card V)) (hR : ReadyPayload b A'.holds A'.sampled id) :
     AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree
       ⟨b.root, .full⟩ := by
   classical
@@ -221,10 +220,8 @@ theorem full_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : N
   have hFanc := frame_anc hFX
   have hXt : eraseBlock X ∈ (eraseFrame st.toFrame).tree := ⟨X, ⟨hX, hFX⟩, rfl⟩
   have hXv : eraseBlock X ∈ (eraseFrame st.toFrame).viableHeads := ⟨X, hVH, rfl⟩
-  obtain ⟨P, ⟨w₁, hw₁⟩, hPb, ⟨w₂, hw₂⟩⟩ := hR
-  refine ⟨eraseBlock X, ⟨hXt, anc_erase hFanc, eraseBlock X, hXt, hXv, .refl⟩, hXr, ?_⟩
-  exact Or.inr ⟨fun _ => ⟨P, ⟨w₁, (AC.growsPayload_iff.mp hA').1 _ hw₁⟩, hPb,
-    ⟨w₂, (AC.growsPayload_iff.mp hA').2 _ hw₂⟩⟩, Or.inl hXv⟩
+  exact ⟨eraseBlock X, ⟨hXt, anc_erase hFanc, eraseBlock X, hXt, hXv, .refl⟩, hXr,
+    Or.inr ⟨fun _ => hR, Or.inl hXv⟩⟩
 
 /-- **A stored block is of a slot at most the slot of every event from the cut's last one on**
 (`blockSlots_atCut`): its AC block entry is of its slot, at most its stamp's, and the stamp is at
@@ -283,16 +280,13 @@ theorem readyPayload_step (b : Beacon (Fintype.card V)) (ok : Wire.Object (Finty
     · rename_i fg' _
       exact call L {L.node with fg := fg'} L.time (.block B) nofun rfl hq
 
-/-- **Payload readiness reads only the envelopes and the observations**: the shape of the state
-fact `R` the optimistic window base takes. -/
-theorem readyPayload_congr {n : Nat} (b : Beacon n) {A B : State n}
-    (he : A.envelopes = B.envelopes) (ho : A.observations = B.observations) :
-    ReadyPayload b A.holds A.sampled id ↔ ReadyPayload b B.holds B.sampled id := by
-  have tr : ∀ {U W : State n}, U.envelopes = W.envelopes →
-      U.observations = W.observations →
-      ReadyPayload b U.holds U.sampled id → ReadyPayload b W.holds W.sampled id :=
-    fun he ho ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ => ⟨P, ⟨u, he ▸ hu⟩, hb, ⟨w, ho ▸ hw⟩⟩
-  exact ⟨tr he ho, tr he.symm ho.symm⟩
+/-- **Payload readiness persists under payload growth**: the monotonicity of the state fact `R`
+that the optimistic window base takes for a FULL candidate. -/
+theorem readyPayload_grows {sp : Goldilocks.AC.ACParams} (b : Beacon sp.n) {A B : State sp.n}
+    (hg : AC.GrowsPayload A B) (h : ReadyPayload b A.holds A.sampled id) :
+    ReadyPayload b B.holds B.sampled id := by
+  obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
+  exact ⟨P, ⟨u, (AC.growsPayload_iff.mp hg).1 _ hu⟩, hb, ⟨w, (AC.growsPayload_iff.mp hg).2 _ hw⟩⟩
 
 end Consensus.EpbsGoldilocks
 
