@@ -178,7 +178,7 @@ private theorem headWalk_here {a : Node} {s : Nat} {H V : Declaration n Node}
 `x` (a node of beacon `b`), the walk head is above `x` when every edge `B' → C` between `a₀` and
 `x` has its status chosen and its child eligible and strictly ahead of every sibling, and, for a
 refined `x`, the walk chooses `x`'s status at `b`. -/
-theorem headWalk_through (hTree : Φ.tree.Finite)
+theorem headWalk_through_edges (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {a a₀ : Node} {s : Nat}
     {H V : Declaration n Node} {P : Beacon n → PtcCount n} {dom : Node → Prop}
     {held : Envelope n → Prop} {x : Node} {b : Beacon n} (hb : b ∈ Φ.tree) (hxb : x.root = b.root)
@@ -302,7 +302,7 @@ theorem walk_through {q : Tally sp.n} {A : State sp.n} (hA : WalkInput sp q fals
   obtain ⟨hB, hBr⟩ := AC.beacon_spec (sp := sp) (Φ := q.frame) har
   have haq : (⟨(AC.beacon sp q.frame aq).root, aq.status⟩ : Node) = aq := by
     rw [hBr]
-  refine headWalk_through hTree hRoot hb hxb hStatus hChild hHere _ _ _ hB
+  refine headWalk_through_edges hTree hRoot hb hxb hStatus hChild hHere _ _ _ hB
     (by rw [haq]) (by rw [haq]; exact hax) ?_
   have hsub : {B ∈ q.frame.tree | Extends q.frame ⟨B.root, .pending⟩ ⟨b.root, .pending⟩} ⊆
       q.frame.tree := fun _ h => h.1
