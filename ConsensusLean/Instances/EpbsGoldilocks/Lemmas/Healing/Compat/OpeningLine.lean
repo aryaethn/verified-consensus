@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
@@ -97,6 +98,15 @@ theorem highTargetsOnLine_of_heads {g a z : Time} {j : Nat} {Q : Beacon (Fintype
     obtain rfl : C = T := hinj hC hT (hCr.trans hTr.symm)
     exact Or.inr hQC
   exact (highTargetsOnLine_iff r _ Q K).mpr (honestTargetsOnLineBefore_iff.mp hTL)
+
+/-- **`FinalOpeningLine` from `FinalOpeningHeads`** (`highTargetsOnLine_of_heads`, with the
+opening's honest heads from `FinalOpeningHeads.supply` at `ts(Q) ≤ z`). -/
+theorem finalOpeningLine_of_heads {g a z : Time} (hH : FinalOpeningHeads (r := r) g a z) :
+    FinalOpeningLine (r := r) g a z := by
+  refine ⟨fun j Q hh hD hQ hgQ hz6 => ?_⟩
+  have hΔ := r.1.ΔAC_pos
+  exact highTargetsOnLine_of_heads hh hD hQ hgQ hz6
+    (hH.supply j Q hh hD hQ hgQ (by linarith only [hz6, hΔ]))
 
 end Consensus.EpbsGoldilocks
 
