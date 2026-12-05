@@ -66,7 +66,34 @@ recorded anchor is not above `⟨B, PENDING⟩` or is above `L.target`, and `L.t
 recorded domain; the recorded beacon votes carry a cover for `L.target`
 (`chooseStatus_of_carried_cover`); and every FULL edge at or below `L.target` was sampled before
 `c`'s deadline (FULL-domain retention). -/
+def StatusCastAt (r : (epbsSystem ep V).Run) (L : Lock)
+    (c : HeadVote (Fintype.card V)) (j : Nat) (q : Tally (Fintype.card V)) : Prop :=
+      ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
+        (∀ a d, q.walkDomain = some (a, d) →
+          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
+            Extends q.frame L.target a) ∧ d L.target) ∧
+        ((∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+            Extends q.frame L.target v.target) ∧
+          K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+            2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩) ∧
+        ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ L.target →
+          ReadyPayload C
+            (fun p => ∃ u, (p, u) ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.envelopes)
+            (fun p => ∃ u < (Family.params (Reads.atCut r (r.2.key c.signer) j)).ts c.slot +
+              (Family.params (Reads.atCut r (r.2.key c.signer) j)).Δ,
+              (⟨p.slot, p.root, p.payload⟩, u) ∈
+                (Reads.atCut r (r.2.key c.signer) j).node.ac.observations) id
+
+/-- The status-cast input for every later cast above a non-pending family source. -/
 def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+    L.slot < c.slot → BallotAbove r L.target.root c → StatusPrior r Q z j →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) → StatusCastAt r L c j q
+
+theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z ↔
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
     L.slot < c.slot →
     BallotAbove r L.target.root c →
@@ -89,15 +116,10 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time
             (fun p => ∃ u < (Family.params (Reads.atCut r (r.2.key c.signer) j)).ts c.slot +
               (Family.params (Reads.atCut r (r.2.key c.signer) j)).Δ,
               (⟨p.slot, p.root, p.payload⟩, u) ∈
-                (Reads.atCut r (r.2.key c.signer) j).node.ac.observations) id
+                (Reads.atCut r (r.2.key c.signer) j).node.ac.observations) id := Iff.rfl
 
-theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z ↔
-  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
-    L.slot < c.slot →
-    BallotAbove r L.target.root c →
-    StatusPrior r Q z j →
-    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
-      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+theorem statusCastAt_iff {L : Lock} {c : HeadVote (Fintype.card V)} {j : Nat}
+    {q : Tally (Fintype.card V)} : StatusCastAt r L c j q ↔
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         (∀ a d, q.walkDomain = some (a, d) →
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
@@ -216,15 +238,18 @@ theorem walk_head_heads {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Fra
 
 /-! ### The step -/
 
-/-- **The status carry step from the voter's cast.** -/
-theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
+/-- **One status carry step from the voter's cast**, with its source and prior fixed. -/
+theorem statusCarry_at_cast (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
     (hFS : CastFrameStore r) (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r)
-    (hFin : StatusFinalCase r Q z) (hSC : StatusCast r Q z) :
-    StatusCarryStep r Q z := by
+    (hFin : StatusFinalCase r Q z) {L : Lock} {n : Nat} (hL : Q L n)
+    (hst : L.target.status ≠ .pending) {c : HeadVote (Fintype.card V)} {j : Nat}
+    (hc : EmittedAt r c j) (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < c.slot)
+    (hab : BallotAbove r L.target.root c) (hprior : StatusPrior r Q z j)
+    (hSC : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) → StatusCastAt r L c j q) :
+    RunExtends r L.target c.target := by
   classical
-  rw [statusCarryStep_iff]
-  intro L n hL hst c j hc hjz hlt hab hprior
   obtain ⟨q, hq, hqe, hhon⟩ := emittedAt_iff.mp hc
   obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqe
   have hi : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
@@ -242,7 +267,7 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
   · -- the voter's finalized block is above the source, with its status
     exact runExtends_trans hfin (runExtends_of_tally hv hi (hqt ▸ hhon) hq
       (hAnch _ (tryHead_target_root A q.frame q.time self hF e he c hem)))
-  obtain ⟨B, hB, hBr, hW, hcov, hReady⟩ := hSC L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
+  obtain ⟨B, hB, hBr, hW, hcov, hReady⟩ := hSC q hq hqe hBf
   rcases hcov with ⟨S, K, hSK, hVK, hCarry, hMargin⟩ | hfin
   swap
   · -- the voter's finalized block is above the source, with its status
@@ -310,6 +335,16 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
   rw [← hLt] at h
   -- back to the run
   exact runExtends_of_tally hv hi (hqt ▸ hhon) hq h
+
+/-- **The status carry step from the voter's cast.** -/
+theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hFS : CastFrameStore r) (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r)
+    (hFin : StatusFinalCase r Q z) (hSC : StatusCast r Q z) : StatusCarryStep r Q z :=
+  statusCarryStep_iff.mpr fun L n hL hst c j hc hjz hlt hab hprior =>
+    statusCarry_at_cast hv hnc hFS hC hTS hFin hL hst hc hjz hlt hab hprior
+      (fun q hq hqe hBf => statusCastAt_iff.mpr
+        (statusCast_iff.mp hSC L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf))
 
 /-- **`StatusCarried` from the voter's casts.** -/
 theorem statusCarried_of_cast (hv : (epbsSystem ep V).Valid r)
