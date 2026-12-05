@@ -68,7 +68,7 @@ theorem adjacent_parent_of_heads_target (hclean : CleanRun r)
     omega
   have hgz : g ≤ slotStart r B.slot := hgst.trans (mul_le_mul_of_nonneg_left
     (Int.ofNat_le.mpr (Nat.sub_le _ _)) (by linarith))
-  refine held_parent_of_drained_accept hclean hd hC hslot hgz hz he hc ?_
+  refine held_parent_of_drained_accept_of_slotStart hclean hd hC hslot hgz hz he hc ?_
   rcases hcase with hfin | ⟨hViable, hAnchor⟩
   · exact Or.inl hfin
   have hfg : L.node.fg = (Reads.atCut r y j).node.fg := by
