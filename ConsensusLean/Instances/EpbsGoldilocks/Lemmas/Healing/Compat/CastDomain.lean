@@ -614,10 +614,10 @@ theorem early_cast_carrier_of_proposed (hv : (epbsSystem ep V).Valid r)
     (hr : st.Reachable (epbsAC (params (Reads.atCut r v j))).genesisPayload)
     (hf : q.frame = eraseFrame st.toFrame)
     (hhi : st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree)
-    {P E O W W' : Beacon (Fintype.card V)} (hP : P ∈ st.tree)
+    {P E O W : Beacon (Fintype.card V)} (hP : P ∈ st.tree)
     (hEO : Goldilocks.Anc (HeldBlocks r) E O) (hO : O ∈ HeldBlocks r)
-    (hOP : RootsComparable r O.root P.root) (hOW : Goldilocks.Anc (HeldBlocks r) O W')
-    (hW : W' ∈ HeldBlocks r) (hWr : W'.root = W.root) (hWs : W.slot = a.slot)
+    (hOP : RootsComparable r O.root P.root) (hOW : Goldilocks.Anc (HeldBlocks r) O W)
+    (hW : W ∈ HeldBlocks r) (hWs : W.slot = a.slot)
     {i : Nat} (hPr : Proposed ep r i W)
     (hh : r.2.point.HonestAt (r.2.key W.proposer) q.time) :
     st.Anc E P ∨ ∃ C ∈ st.tree, C.slot = a.slot ∧ st.Anc E C ∧ st.Anc P C := by
@@ -632,7 +632,7 @@ theorem early_cast_carrier_of_proposed (hv : (epbsSystem ep V).Valid r)
   rw [hf] at hB
   obtain ⟨C, hC, rfl⟩ := hB
   have hCr := congrArg (fun B : Beacon (Fintype.card V) => B.root) hBW
-  obtain rfl : C = W' := hcoh.1 (hsub hC.1) hW (hCr.trans hWr.symm)
+  obtain rfl : C = W := hcoh.1 (hsub hC.1) hW hCr
   exact Or.inr ⟨C, hC.1, hBs, storeAnc_of_held_anc hcoh hr hsub (hEO.trans hOW) hC.1,
     storeAnc_of_held_anc hcoh hr hsub (hPO.trans hOW) hC.1⟩
 
@@ -924,9 +924,10 @@ targeted by the slot-start counted ballot, using honest-proposal uniqueness. -/
 theorem cast_rows_of_slot_start_proposal (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z)
-    (hOwn : ∀ {c : HeadVote (Fintype.card V)} {k : Nat}, EmittedAt r c k → 0 < c.slot →
-      r.2.events[k]? = some (.tick (r.2.key c.signer) (4 * r.1.ΔAC * c.slot)) →
-      ∃ W, Proposed ep r k W ∧ W.proposer = c.signer ∧ W.root = c.target.root)
+    (hOwn : ∀ {k s : Nat} {w : V}, 0 < s →
+      r.2.events[k]? = some (.tick w (4 * r.1.ΔAC * s)) →
+      ∀ {D : Beacon (Fintype.card V)}, D ∈ (Reads.atCut r w (k + 1)).node.fg.tree →
+      D.slot = s → Proposed ep r k D ∧ D.proposer = r.2.ownKey w)
     {Q : Lock → Nat → Prop}
     (hCH : ∀ L n, Q L n → ∃ c k, k < n ∧ EmittedAt r c k ∧ c.slot = L.slot ∧
       BallotAbove r L.target.root c ∧ r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
@@ -978,23 +979,27 @@ theorem cast_rows_of_slot_start_proposal (hv : (epbsSystem ep V).Valid r)
     · exact Or.inl hlt
     refine Or.inr (local_row hTr ?_)
     have hTick := head_at_slot_start_before_attest_tick hv hc (hcs.symm ▸ hct) hk (hcs.symm ▸ htick)
-    obtain ⟨W, hPr, hWp, hWr⟩ := hOwn hc (hcs.symm ▸ hs) hTick
-    obtain ⟨R, hR, hRr, W', hW', hWr', hRW⟩ := ballotAbove_iff.mp hcO
     have hcoh := heldBlocks_coherent hv hnc
+    obtain ⟨p, hp, hpc, -⟩ := emittedAt_iff.mp hc
+    have hΔ := r.1.ΔAC_pos
+    obtain ⟨B, hB, hBr, hBs⟩ := early_cast_target_slot hv hp hpc (by
+      rw [← (head_cast_sends hv hp hpc).2.1, hcs, hct]; linarith)
+    obtain ⟨S, hSf, hS, -, -, -, -, -⟩ := castFrame_facts hv hp hpc
+    rw [hSf] at hB
+    obtain ⟨W, hW, rfl⟩ := hB
+    have hWh := hS hW.1
+    have hHeld : W ∈ HeldBlocks r := mem_heldBlocks.mpr ⟨_, _, hWh⟩
+    obtain ⟨hPr, hWp⟩ := hOwn (hcs.symm ▸ hs) hTick hWh hBs
+    obtain ⟨R, hR, hRr, W', hW', hWr', hRW⟩ := ballotAbove_iff.mp hcO
     have hRO : R = O := hcoh.1 (honestBlocks_subset_held hR) hO (hRr.trans hOr.symm)
-    have hWs : W.slot = a.slot := by
-      have h : evtTime r k = 4 * r.1.ΔAC * W.slot := by
-        simp only [evtTime, Model.Run.cutTime, hPr.1, Model.Event.time]
-      rw [hct] at h
-      have hΔ : 4 * r.1.ΔAC ≠ 0 := mul_ne_zero (by decide) r.1.ΔAC_pos.ne'
-      exact_mod_cast mul_left_cancel₀ hΔ h.symm
+    have hWW : W' = W := hcoh.1 (honestBlocks_subset_held hW') hHeld (hWr'.trans hBr.symm)
     have hWH : r.2.point.HonestAt (r.2.key W.proposer) q.time := by
-      rw [hWp]
+      rw [hWp, show r.2.key (r.2.ownKey (r.2.key c.signer)) = r.2.key c.signer from
+        r.2.key.apply_symm_apply _]
       exact fun h => hcH (r.2.point.faultyAt_mono (htime ▸ hjz.trans hD.2.2.2.2.2) h)
     exact early_cast_carrier_of_proposed hv hnc hq ha (htime.symm ▸ hEarly) hs hr hf hhi hP hTO hO
       (hOr.symm ▸ hLines L (i + 1) (by omega) hL)
-      (hRO ▸ Goldilocks.Anc.mono honestBlocks_subset_held hRW) (honestBlocks_subset_held hW')
-      (hWr'.trans hWr.symm) hWs hPr hWH
+      (hRO ▸ hWW ▸ Goldilocks.Anc.mono honestBlocks_subset_held hRW) hHeld (hBs.trans hcs) hPr hWH
   · have he := deadline_cast_is_tick hv hD.2.2.1 hq ha hg hs hdl
     have hC : CountedBefore r Q := countedBefore_iff.mpr fun L n hL => by
       obtain ⟨c, k, hk, hc, hcs, hAbove, -⟩ := hCH L n hL
