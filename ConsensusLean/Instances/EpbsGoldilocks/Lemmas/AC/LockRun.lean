@@ -989,6 +989,14 @@ theorem tickPre_eq {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V)
       (r.2.stateBefore j v).st t (mempool r.2.inbox v t), (r.2.stateBefore j v).seen⟩ pre := by
   rfl
 
+/-- The node before a tick's duties is the node at the cut, with the clock's transaction input. -/
+theorem tickPre_nil {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
+    (v : V) (j : Nat) (t : Time) :
+    (tickPre r v j t []).1.st.key = (Reads.atCut r v j).key ∧
+      ∃ inp, (tickPre r v j t []).1.st.node =
+        {(Reads.atCut r v j).node with ac := {(Reads.atCut r v j).node.ac with input := inp}} :=
+  ⟨rfl, _, rfl⟩
+
 /-- What a duty prefix of an awake tick, the rest of its duties and its gossip release, the tick
 releases. -/
 private theorem tickPre_releases {V : Type} [Fintype V] [DecidableEq V]
@@ -1096,12 +1104,13 @@ theorem nodeStepOn_tickPost {V : Type} [Fintype V] [DecidableEq V]
 call on the post-clock node of `v`'s awake tick at event `j` (the first duty) holds at cut
 `j + 1`: the call's releases and the remaining duties are steps of the lift. -/
 theorem nodeStepOn_tickCall {V : Type} [Fintype V] [DecidableEq V]
-    (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) {G : Time → Prop} {Q : Local ep (pubOf r.1) → Prop}
+    (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) {G : Time → Prop}
+    {Q : Local ep (pubOf r.1) → Prop}
     (H : NodeStepOn (fun x => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts)
       G Q) (v : V) {j : Nat} {t : Time}
     (he : r.2.events[j]? = some (.tick v t)) (hw : r.1.awake v t = true) (hG : G t)
     (hQ : let L := (tickPre r v j t []).1.st
-      Q {L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1}) :
+      Q { L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1 }) :
     Q (Reads.atCut r v (j + 1)) := by
   have H' := H.mono (G' := fun τ => G τ ∧ τ = t) fun _ h => h.1
   obtain ⟨post, hds⟩ : ∃ post, (protoOf (epbsFamily ep) r.1).duties t = [.tick t] ++ post :=
