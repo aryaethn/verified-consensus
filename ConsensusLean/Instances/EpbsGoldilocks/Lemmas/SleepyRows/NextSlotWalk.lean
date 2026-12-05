@@ -23,6 +23,45 @@ and the live projection only move targets down. -/
 
 public section
 
+namespace Consensus.EpbsGoldilocks.AC
+
+open Goldilocks.AC (ACParams ETime)
+
+variable {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
+
+open Classical in
+/-- **The emitted HEAD is at or above a ready node below the walk head**, for any node `x` above
+the frame root (Carry's `AC.tryHead_target_of_walk` is the PENDING-node case). -/
+theorem tryHead_target_of_walk_le (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree) {x : Node}
+    (hFx : Extends Φ ⟨Φ.F.root, .pending⟩ x) (hH : Extends Φ x (walk sp A Φ t false).2.1)
+    (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x →
+      ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+    (self : Fin sp.n) :
+    ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a → Extends Φ x a.target := by
+  unfold tryHead
+  dsimp only
+  split
+  · intro e he; exact (List.not_mem_nil he).elim
+  generalize walk sp A Φ t false = w at hH ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hH ⊢
+  split
+  · intro e he; exact (List.not_mem_nil he).elim
+  split
+  · intro e he; exact (List.not_mem_nil he).elim
+  intro e he a ha
+  obtain rfl := List.mem_singleton.mp he
+  cases ha
+  dsimp only
+  have hx := retreat_extends hTree hRoot hF (ready := fun x => ∀ C ∈ Φ.tree,
+    Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+      (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) hFx hH hReady
+  exact hx.trans (extends_present (root_of_extends (root_of_extends ⟨Φ.F, hF, rfl⟩ hFx) hx) _)
+
+end Consensus.EpbsGoldilocks.AC
+
 namespace Consensus.EpbsGoldilocks
 
 variable {sp : Goldilocks.AC.ACParams}

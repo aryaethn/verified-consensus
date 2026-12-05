@@ -113,10 +113,13 @@ def DeadlineCastInputsSubset (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (
         (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
           Extends p.frame ap ⟨C.root, .empty⟩ →
           Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
-          dq ⟨C.root, .full⟩ →
-          (C.slot = k ∧ directMajority C (AC.splitCount sp A q.frame (k + 1) false C) ∨
-            C.slot < k ∧ OlderFullWins q.frame q.heads C) →
-          dp ⟨C.root, .full⟩) ∧
+          dq ⟨C.root, .full⟩ → C.slot = k →
+          directMajority C (AC.splitCount sp A q.frame (k + 1) false C) → dp ⟨C.root, .full⟩) ∧
+        (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
+          Extends p.frame ap ⟨C.root, .empty⟩ →
+          Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
+          dq ⟨C.root, .full⟩ → C.slot < k → OlderFullWins q.frame q.heads C →
+          ReadyPayload C P.holds P.sampled id) ∧
         (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
           Extends p.frame ap ⟨C.root, .full⟩ →
           Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
@@ -236,10 +239,13 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
             Extends p.frame ap ⟨C.root, .empty⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
-            dq ⟨C.root, .full⟩ →
-            (C.slot = k ∧ directMajority C (AC.splitCount sp A q.frame (k + 1) false C) ∨
-              C.slot < k ∧ OlderFullWins q.frame q.heads C) →
-            dp ⟨C.root, .full⟩) ∧
+            dq ⟨C.root, .full⟩ → C.slot = k →
+            directMajority C (AC.splitCount sp A q.frame (k + 1) false C) → dp ⟨C.root, .full⟩) ∧
+          (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
+            Extends p.frame ap ⟨C.root, .empty⟩ →
+            Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
+            dq ⟨C.root, .full⟩ → C.slot < k → OlderFullWins q.frame q.heads C →
+            ReadyPayload C P.holds P.sampled id) ∧
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
             Extends p.frame ap ⟨C.root, .full⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
@@ -307,8 +313,8 @@ theorem deadline_cast_target_of_subset (hv : (epbsSystem ep V).Valid r) {i : Nat
   obtain ⟨A', ap, aq, dp, dq, hA', hPd, hQd, -, hRes⟩ :=
     deadline_walk_of_proposer_replay_of_subset hv hB hBs hp hpk hq hh hs ht hMem
       hCast hFP hFQ hSub hExtra hRootPQ hViable hParentV hParV hOlder hView hR hBind hResolved
-  obtain ⟨h2, h3, h4, h5, h6, h7, h8, h9⟩ := hImp A' ap aq dp dq hA' hPd hQd
-  refine ⟨(hRes hBV h2 h3 h4 h5 h6 h7 h8 h9).2, ?_⟩
+  obtain ⟨h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := hImp A' ap aq dp dq hA' hPd hQd
+  refine ⟨(hRes hBV h2 h3 h4 h5 h6 h7 h8 h9 h10).2, ?_⟩
   obtain ⟨e0, he0, -⟩ := cast_event r hv hq hh
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
   obtain ⟨D, hD, hDB⟩ := (tally_frame_retained r.2 hv y j hjl q hq).2 hMem
