@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 
 /-! # A head walk under a cover of a refined node
 
@@ -275,6 +276,48 @@ theorem headWalk_cover_node (hTree : Φ.tree.Finite)
     omega
   · have := rank_pending_le hTree (sp := sp) b
     omega
+
+variable {A : State sp.n} {t : Time}
+
+open Classical in
+/-- **The proposer's walk head is at or above a covered node.** In the proposer's frame at time
+`t`, let `S` cover `⟨b, st⟩` in the proposer's view (`views … true`, the full slot-`(s-1)` view):
+each signer equivocates or holds a resolved vote at or above `⟨b, st⟩`, outnumbering the
+participants outside `S` or equivocating. If `b` is older than the slot (two slots older when
+`st` is not PENDING), the anchor after the unlock is on `⟨b, st⟩`'s line, and every node on that
+line is in the proposer's (unrestricted) domain, then the walk head is at or above `⟨b, st⟩`. -/
+theorem walk_proposer_cover (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t) {st : Status}
+    (hst : st ≠ .pending → b.slot + 1 < sp.slot t) (S : Finset (Fin sp.n))
+    (hS : ∀ k ∈ S, k ∈ (views sp A Φ t true).participants ∧
+      (1 < ((views sp A Φ t true).held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+        ∃ a ∈ (views sp A Φ t true).held, a.signer = k ∧ a ∈ (views sp A Φ t true).support ∧
+          Extends Φ ⟨b.root, st⟩ a.target))
+    (hCount : ((views sp A Φ t true).participants.filter fun k => k ∉ S ∨
+      1 < ((views sp A Φ t true).held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card <
+        S.card)
+    (hAnchor : Extends Φ ⟨b.root, st⟩
+        (anchor sp (unlock sp A Φ t (views sp A Φ t true) (sp.slot t - 1)) Φ t) ∨
+      Extends Φ (anchor sp (unlock sp A Φ t (views sp A Φ t true) (sp.slot t - 1)) Φ t)
+        ⟨b.root, st⟩)
+    (hDom : ∀ x, Extends Φ x ⟨b.root, st⟩ → domain sp A Φ Φ.tree x) :
+    Extends Φ ⟨b.root, st⟩ (walk sp A Φ t true).2.1 := by
+  classical
+  unfold walk
+  simp only [Bool.false_eq_true, ↓reduceIte, true_or]
+  have hroot := anchor_root (sp := sp) (A := unlock sp A Φ t (views sp A Φ t true)
+    (sp.slot t - 1)) (t := t) hF
+  generalize anchor sp (unlock sp A Φ t _ _) Φ t = a at hAnchor hroot ⊢
+  obtain ⟨hB, hBr⟩ := beacon_spec (sp := sp) hroot
+  have ha : (⟨(beacon sp Φ a).root, a.status⟩ : Node) = a := by rw [hBr]
+  rcases hAnchor with h | h
+  · refine h.trans ?_
+    nth_rewrite 1 [← ha]
+    exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hB
+  · rw [← ha] at h
+    exact headWalk_cover_node hTree hRoot hb hbs hst S hS hCount
+      (fun x hx => ⟨hDom x hx, trivial, trivial⟩) hB h
 
 end AC
 
