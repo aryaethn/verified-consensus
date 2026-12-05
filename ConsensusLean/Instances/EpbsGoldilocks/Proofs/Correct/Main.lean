@@ -101,7 +101,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     (sleepySafe_of (SleepyRowInputs.of_layer1 sleepy service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 sleepy service) sleepyRead)
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
-    (persists_of_outageReadPoint service outage (confirmed_ledger_prefix_at_times localRead))
+    (persists_of_outageReadPoint service outage)
     hfg htimeout
 
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
