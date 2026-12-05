@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SelectionTally
@@ -21,6 +22,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSu
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayFrame
@@ -40,7 +43,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep read agreement and frame provenance alongside their consumers.
-set_option linter.style.longFile 3000
+set_option linter.style.longFile 3200
 
 public section
 
@@ -2193,6 +2196,56 @@ theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
   obtain ⟨w, i, k, a, ha, _, hij, has, hext⟩ :=
     sleepy_optimistic_supporter_emitted sleepy hy he hℓ hu hs hx
   exact ⟨w, i, k, a, ha, hij, has, hext⟩
+
+open Classical in
+/-- An optimistic supporter predates the cast's event if the writer predates it,
+or if the writer's view does not yet include the cast's own ballot. The writer
+and caster can differ, and the fault budget is charged at the writer's time. -/
+theorem sleepy_optimistic_supporter_before_cast (sleepy : SleepyRun r)
+    {y : V} {i j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y i) (hk : q.kind = .optimistic)
+    (hy : r.2.point.HonestAt y (evtTime r i)) {x : Node}
+    (hx : Compat.Confirms (Family.params (Reads.atCut r y i)) q x)
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a j) (hij : i ≤ j)
+    (hOwn : i = j → a ∉ q.heads.support) :
+    ∃ b k, k < j ∧ EmittedAt r b k ∧ b.slot = q.slot ∧ RunExtends r x b.target := by
+  classical
+  have hv := sleepy.1.1
+  obtain ⟨Q, hQ, hQa, _⟩ := emittedAt_iff.mp ha
+  obtain ⟨ev, hev, _⟩ := cast_event r hv hQ hQa
+  have hj := (List.getElem?_eq_some_iff.mp hev).1
+  have hi := hij.trans_lt hj
+  have hqt := (tally_frame_retained r.2 hv y i hi q hq).1
+  obtain ⟨hs, ht, _⟩ := AC.optTally_iff.mp (Family.optimistic_event hv y hq hk)
+  rw [hqt] at hs ht
+  have hhor := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (i + 1) hi
+  have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 q.slot)
+  change (r.2.sel (.c1 q.slot)).card = min ep.headSeats (Fintype.card V) at hsel
+  have hne : (r.2.sel (.c1 q.slot)).Nonempty := Finset.card_pos.mp (by
+    rw [hsel]
+    exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
+  have hF := sleepy_optimistic_committee_budget sleepy q.slot (evtTime r i)
+    (optimisticSlotStart hv hi hs) hhor ht.le hne
+  obtain ⟨hS, hm⟩ := optimistic_quorum (r := r) hk hx
+  obtain ⟨b, k, hki, hb, hbs, hbx, hsup, _⟩ :=
+    optimistic_supporter_emitted hv hi hy hq hk (d := evtTime r i) le_rfl hF hS hm
+  refine ⟨b, k, ?_, hb, hbs, hbx⟩
+  by_contra! hkj
+  have hk' : k = j := by omega
+  have hi' : i = j := by omega
+  subst k
+  subst i
+  obtain ⟨R, hR, hRb, _⟩ := emittedAt_iff.mp hb
+  have hkey := (talliesAt_node hR ev hev).symm.trans (talliesAt_node hQ ev hev)
+  obtain ⟨_, _, hRs, _, _⟩ := walkInput_of_head_cast r hv hR hRb
+  obtain ⟨_, _, hQs, _, _⟩ := walkInput_of_head_cast r hv hQ hQa
+  have hRtime := (head_cast_sends hv hR hRb).2.1
+  have hQtime := (head_cast_sends hv hQ hQa).2.1
+  rw [← hRtime, hkey, hQtime] at hRs
+  have hba := honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a j j hb ha
+    (r.2.key.injective hkey) (hRs.trans hQs.symm)
+  exact hOwn rfl (hba ▸ hsup)
 
 /-- Both confirmation paths select below an actual honest HEAD of their own slot. -/
 theorem SlottedConfirmation.sleepy_supporter (sleepy : SleepyRun r) {b : Time}
