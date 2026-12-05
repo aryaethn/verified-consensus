@@ -13,6 +13,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 
 public section
 
