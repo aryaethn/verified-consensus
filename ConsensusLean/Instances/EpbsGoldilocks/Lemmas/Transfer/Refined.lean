@@ -308,6 +308,32 @@ theorem freshFullReady_of_uniqueProposal_line {sp : Goldilocks.AC.ACParams} {A :
   obtain rfl := hRoot hQ.1 hC hCQ'
   exact Or.inl ⟨Q, hQ, hBC⟩
 
+/-- A frozen viable witness and local FULL readiness put the proposal line in the
+recorded domain of the same cast input. -/
+theorem cast_domain_of_proposal_line {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {aq dq} (hd : q.walkDomain = some (aq, dq))
+    (hTree : q.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root q.frame.tree)
+    (hF : q.frame.F ∈ q.frame.tree) {Q : Beacon sp.n}
+    (hQ : AC.uniqueProposal sp A q.frame (sp.slot q.time) Q)
+    (hReady : ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
+      ReadyPayload B A.holds A.sampled id)
+    (hViable : ∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧
+      (A.targetStamp ⟨W.root, .pending⟩ < Goldilocks.AC.ETime.of
+        (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
+        ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc W C)) :
+    ∀ x, Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+      Extends q.frame x ⟨Q.root, .pending⟩ → dq x := by
+  obtain ⟨W, hWV, hW, hQW, hStamp⟩ := hViable
+  refine AC.walkDomain_of_line (A := A) (t := q.time) (b := Q) hTree hRoot hF hQ.1 ?_ ?_ aq dq ?_
+  · intro B hB hFB hBQ
+    exact Goldilocks.Frame.mem_viableTree_iff.mpr
+      ⟨⟨hB, Or.inr ⟨Q, hQ.1, hQ.2.1, hBQ⟩⟩, hFB, W, ⟨hW, hStamp⟩, hWV, hBQ.trans hQW⟩
+  · intro B hB hPath
+    exact ⟨hReady B hB hPath, Or.inr ⟨Q, hQ.1, hQ.2.1, hPath⟩,
+      freshFullReady_of_uniqueProposal_line hRoot hB hQ hPath⟩
+  · unfold WalkInput at hA
+    simpa only [hA, List.head?_cons, Option.bind_some] using hd
+
 /-- A FULL ancestor sampled by the honest proposer is available at the proposal time.
 Apply the service at that time, not at the original sample time or at the last wake. -/
 theorem sample_before_deadline_of_proposed_full_ancestor {V : Type} [Fintype V] [DecidableEq V]
@@ -1111,20 +1137,11 @@ theorem cast_full_line_ready_of_accepted {V : Type} [Fintype V] [DecidableEq V]
       hp hkind hBp hPre hq hh ht hP hHeld hw hwT hy hAwake)
   refine ⟨A, hW, hEmit, hqs, hUnique, hReady, ?_⟩
   intro hTree hViable a d hd
-  obtain ⟨W, hWViable, hWmem, hQW, hWstamp⟩ := hViable
-  refine AC.walkDomain_of_line (sp := Family.params (Reads.atCut r y k)) (A := A)
-    (Φ := q.frame) (t := q.time) (b := Q) hTree hRoot
-    (cast_frame_F_mem r hv hq hh) hMem ?_ ?_ a d ?_
-  · intro B hB hFB hBQ
-    exact Goldilocks.Frame.mem_viableTree_iff.mpr
-      ⟨⟨hB, Or.inr ⟨Q, hMem, hqs.symm, hBQ⟩⟩, hFB,
-        W, ⟨hWmem, hWstamp⟩, hWViable, hBQ.trans hQW⟩
-  · intro B hB hpath
-    obtain ⟨E, hHeld, hBinds, τ, -, hObs⟩ := hReady B hB hpath
-    exact ⟨⟨E, hHeld, hBinds, τ, hObs⟩, Or.inr ⟨Q, hMem, hqs.symm, hpath⟩,
-      hqs.symm ▸ freshFullReady_of_uniqueProposal_line hRoot hB hUnique hpath⟩
-  · unfold WalkInput at hW
-    simpa only [hW, List.head?_cons, Option.bind_some] using hd
+  refine cast_domain_of_proposal_line hW hd hTree hRoot (cast_frame_F_mem r hv hq hh)
+    (hqs.symm ▸ hUnique) ?_ hViable
+  intro B hB hpath
+  obtain ⟨E, hHeld, hBinds, τ, -, hObs⟩ := hReady B hB hpath
+  exact ⟨E, hHeld, hBinds, τ, hObs⟩
 
 /-- A ready current-slot walk tip is the emitted HEAD target, without retreat or
 EMPTY presentation at the deadline. -/
