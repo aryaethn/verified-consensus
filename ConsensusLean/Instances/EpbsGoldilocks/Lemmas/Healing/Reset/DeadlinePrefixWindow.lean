@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlinePrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineSameSlotCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
@@ -481,6 +482,93 @@ theorem deadline_prefix_of_window' {g : Time} {s₀ N M : Nat} {top : Prop}
     runExtends_in_cast hv hnc hq hqh hj1 (hcut ▸ hy) hRun hapq ⟨Q, hQu.1, rfl⟩
   exact deadline_prefix_of_window hh hnet hb hW hg hB hBs₀ hcasts hSt hQ hQk hQN hBQ hq hqh hhs hy
     hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hapq hLine hReady hSame
+
+open Goldilocks Classical in
+/-- **The deadline walk follows the proposer's prefix, in a frame window**
+(`deadline_prefix_of_window'` with the cover from a slot-`k` proposer lock,
+`deadline_prefix_same_slot_cover`). The only named input left is the status carry step `hSt`. -/
+theorem deadline_prefix_of_frameWindow {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
+    (hcasts : HeadsTargetProposal r B)
+    (hSt : StatusCarryStepIH r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC))
+    {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
+    (hQN : Q.slot ≤ N) (hBQ : B.slot + ep.k ≤ Q.slot)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqh : q.emittedHead = some h) (hhs : h.slot = Q.slot)
+    (hy : r.2.point.HonestAt y q.time)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hpk : p.kind = .proposer)
+    {A : State (Fintype.card V)} {ap aq : Node} {dp dq : Node → Prop}
+    (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A)
+    (hCS : CastState r y j q h A)
+    (hpd : p.walkDomain = some (ap, dp)) (hqd : q.walkDomain = some (aq, dq))
+    (hFrame : Goldilocks.FrameOK q.frame) (hBound : BoundTree q.frame.tree)
+    (hQu : AC.uniqueProposal (Family.params (Reads.atCut r y j)) A q.frame
+      ((Family.params (Reads.atCut r y j)).slot q.time) Q)
+    (hQV : Q ∈ q.frame.viableHeads)
+    (hReady : ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+      ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
+    let sp := Family.params (Reads.atCut r y j)
+    (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
+      Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
+      chooseStatus q.frame aq (sp.slot q.time) C q.heads
+        (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = st) ∧
+    (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
+      Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
+      let score (E : Beacon sp.n) := q.heads.score (Extends q.frame ⟨E.root, .pending⟩) true
+      (C ∉ q.frame.viableHeads ∨ D.slot = sp.slot q.time ∨
+        q.heads.participants.card < 2 * score D) ∧
+      ∀ E ∈ q.frame.tree, ChildBinds C E st → E ≠ D → score E < score D) ∧
+    (∀ C ∈ q.frame.tree, ap.root = C.root → ap.status ≠ .pending →
+      chooseStatus q.frame aq (sp.slot q.time) C q.heads
+        (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = ap.status) := by
+  intro sp
+  by_cases hapq : ∃ X ∈ q.frame.tree, X.root = ap.root
+  swap
+  · refine ⟨fun C D st _ hD _ _ hDa => (hapq (root_of_extends_right'' ⟨D, hD, rfl⟩ hDa)).elim,
+      fun C D st _ hD _ _ hDa => (hapq (root_of_extends_right'' ⟨D, hD, rfl⟩ hDa)).elim,
+      fun C hC hr _ => (hapq ⟨C, hC, hr.symm⟩).elim⟩
+  have hv := hh.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hmono {u w : Nat} (huw : u ≤ w) : slotStart r u ≤ slotStart r w :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huw) (by linarith only [hΔ])
+  have hgk : g ≤ slotStart r k := by
+    have h1 := hmono hBs₀
+    have h2 := hmono (show B.slot ≤ k by omega)
+    have := le_max_left g 0
+    linarith only [h1, h2, hg, this, hΔ]
+  have : Nonempty V := ⟨r.2.key Q.proposer⟩
+  have hCHk := committeeHonestHalf_of_healthy_gst hv hh.2.2 (σ := k) hgk
+  have hzq : q.time ≤ slotStart r N + 2 * r.1.ΔAC := by
+    obtain ⟨ev, hevj, hevt⟩ := cast_event r hv hq hqh
+    have hcut : r.2.cutTime (j + 1) = q.time := by
+      simpa only [Model.Run.cutTime, hevj] using hevt
+    have hkey := emitted_signer_key hv hq hqh
+    have hem : EmittedAt r h j := emittedAt_iff.mpr ⟨q, hkey ▸ hq, hqh, hkey ▸ hy⟩
+    have h1 := (emittedAt_time hv hem).2
+    rw [hcut, hhs] at h1
+    have h2 := hmono hQN
+    change q.time ≤ 4 * r.1.ΔAC * (Q.slot : Time) + r.1.ΔAC at h1
+    change 4 * r.1.ΔAC * (Q.slot : Time) ≤ 4 * r.1.ΔAC * (N : Time) at h2
+    change q.time ≤ 4 * r.1.ΔAC * (N : Time) + 2 * r.1.ΔAC
+    linarith only [h1, h2, hΔ]
+  have hev := hQ.1.1
+  have hStart : slotStart r Q.slot = 4 * r.1.ΔAC * (k + 1 : Nat) := by rw [hQk]; rfl
+  refine deadline_prefix_of_window' hh hnet hb hW hg hB hBs₀ hcasts hSt hQ hQk hQN hBQ hq hqh hhs
+    hy hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hReady fun L hL hLk hRun => ?_
+  have hLP : L ∈ (eraseState
+      (proposalRead ep r i (r.2.key Q.proposer) (slotStart r Q.slot)).node.ac).locks := by
+    change L ∈ (proposalRead ep r i (r.2.key Q.proposer) (slotStart r Q.slot)).node.ac.locks
+    rwa [Family.locks_proposalRead r hv hStart hev]
+  exact deadline_prefix_same_slot_cover hh hnet hb hCHk le_rfl hgk hQ hQk hLk hLP hRun hq hqh hhs
+    hy hzq hCS hapq
 
 end Consensus.EpbsGoldilocks
 
