@@ -81,6 +81,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularBeacon
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularFullVotes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularVotes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.SlowLocks
