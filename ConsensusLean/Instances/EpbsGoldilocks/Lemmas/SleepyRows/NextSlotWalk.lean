@@ -6,59 +6,18 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.MajorityThro
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 
-/-! # The next-slot voter's walk and emitted HEAD stay above a held proposal
+/-! # The next-slot voter's walk stays above a held proposal
 
-Pieces (4) and (5) of the proposal-shaped next-slot carry. (5): a voter whose walk head is at
-or above a PENDING node `x` above its finalized root, with every FULL ancestor of `x` sampled
-before its voting deadline, emits a HEAD at or above `x` (`tryHead_target_of_walk`): the
-timeout retreat stops at or above the ready `x` (`retreat_extends`) and presenting moves only
-down the refined tree (`extends_present`). (4): the recorded cast walk's head is at or above
-`x` when its anchor is comparable with `x` (`walk_extends_of_comparable`): from an anchor below
-`x` the majority carries the walk through `x` (`walk_through_of_majority`); from an anchor at or
-above `x` every walk head extends the anchor. The voter's restricted domain set is viable on the
-line to a previous-slot block `B` stamped before the freeze as soon as the whole frame has a
-viable head above `B` (`viable_voterDomainSet_of_witness`): that head is `B` itself, or of the
+Piece (4) of the proposal-shaped next-slot carry (piece (5), the emitted HEAD, is
+`AC.tryHead_target_of_walk` in `Healing.Compat.Carry`). The recorded cast walk's head is at or
+above `x` when its anchor is comparable with `x` (`walk_extends_of_comparable`): from an anchor
+below `x` the majority carries the walk through `x` (`walk_through_of_majority`); from an anchor
+at or above `x` every walk head extends the anchor. The voter's restricted domain set is viable
+on the line to a previous-slot block `B` stamped before the freeze as soon as the whole frame has
+a viable head above `B` (`viable_voterDomainSet_of_witness`): that head is `B` itself, or of the
 current slot, so it is in the restricted set either way. -/
 
 public section
-
-namespace Consensus.EpbsGoldilocks.AC
-
-open Goldilocks.AC (ACParams ETime)
-
-variable {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
-
-open Classical in
-/-- **The emitted HEAD is at or above a ready node below the walk head** (piece (5)). -/
-theorem tryHead_target_of_walk (hTree : Φ.tree.Finite)
-    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree) {x : Node}
-    (hFx : Extends Φ ⟨Φ.F.root, .pending⟩ x) (hH : Extends Φ x (walk sp A Φ t false).2.1)
-    (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x →
-      ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
-        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
-    (self : Fin sp.n) :
-    ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a → Extends Φ x a.target := by
-  unfold tryHead
-  dsimp only
-  split
-  · intro e he; exact (List.not_mem_nil he).elim
-  generalize walk sp A Φ t false = w at hH ⊢
-  obtain ⟨U, H, d⟩ := w
-  dsimp only at hH ⊢
-  split
-  · intro e he; exact (List.not_mem_nil he).elim
-  split
-  · intro e he; exact (List.not_mem_nil he).elim
-  intro e he a ha
-  obtain rfl := List.mem_singleton.mp he
-  cases ha
-  dsimp only
-  have hx := retreat_extends hTree hRoot hF (ready := fun x => ∀ C ∈ Φ.tree,
-    Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
-      (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) hFx hH hReady
-  exact hx.trans (extends_present (root_of_extends (root_of_extends ⟨Φ.F, hF, rfl⟩ hFx) hx) _)
-
-end Consensus.EpbsGoldilocks.AC
 
 namespace Consensus.EpbsGoldilocks
 
