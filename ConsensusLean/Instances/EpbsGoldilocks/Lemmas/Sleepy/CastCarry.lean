@@ -9,6 +9,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
+import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 
 /-! # The Sleepy directed carry at one cast
 
@@ -29,6 +35,77 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
+
+/-- The call-time finalized block compares with the origin at its exact status.
+If the justified block conflicts, no honest attestation in the cast store can name
+it. Its entry would then be kept without increasing height, contradicting justification. -/
+theorem cast_root_compatible_with_origin (sleepy : SleepyRun r) {v : V} {j : Nat}
+    (hj : j < r.2.events.length) (hy : r.2.point.HonestAt v (evtTime r j))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {x : Node}
+    (hg : RunExtends r ⟨ep.genesisRoot, .pending⟩ x)
+    (hP : ∀ c, EventWithin r j c → CompatibleNodes r x c) :
+    CompatibleNodes r x ⟨q.frame.F.root, .pending⟩ := by
+  have hv := sleepy.1.1
+  obtain ⟨st, hr, _, hfr, _, hhi, _, _, _⟩ := Family.castStore_in_cut hq ha
+  have hsub := hhi.trans (store_subset_honestBlocks hv (Nat.succ_le_of_lt hj) hy)
+  let H : Set (Fin (Fintype.card V)) := {i | r.2.point.HonestAt (r.2.key i) r.2.horizon}
+  have hF : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+    ext i
+    simp [H, EnvPoint.HonestAt]
+  have hcard : Hᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+    rw [hF, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+      Set.ncard_coe_finset]
+    · rfl
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have h0 := laws.cutTime_zero ▸ (laws.cutTime_mono 0 (j + 1) (Nat.zero_le _) hj).trans
+    (laws.cutTime_le_horizon (j + 1) hj)
+  have hquorum : Hᶜ.ncard < (Family.params (Reads.atCut r v (j + 1))).toParams.fg.q := by
+    rw [hcard]
+    change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+    have := sleepy_faults_half sleepy h0
+    omega
+  obtain ⟨hFm, hJm, hFJ, ⟨B, hB, hBJ, _⟩, _⟩ := Goldilocks.Store.cache_invariants _ _ _ st hr
+  obtain ⟨E, hE, hEr, hEB, hentry⟩ := ProtocolBlocks.J_entry_of_reachable hr hB
+  have huniq := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1.1
+  obtain rfl : E = st.J := huniq hE hJm (hEr.trans hBJ)
+  have hJ : CompatibleNodes r x ⟨st.J.root, .pending⟩ := by
+    rcases hentry with hG | ⟨_, hJh⟩
+    · rw [hG]; exact Or.inr hg
+    · by_contra hb
+      have hrow : ∀ W ∈ st.tree, ∀ b ∈ W.fgPayload, b.T = st.J.root → b.val ∉ H := by
+        intro W hW b hbW hbJ hon
+        have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+        obtain ⟨i, hi, t, o, hs, ho, hm⟩ := held_att_released_before hv hn (hhi hW) hbW hon
+        exact hb (hbJ ▸ compatible_of_attestation_before_cast sleepy.1 hP hg hs ho hm hi hon)
+      have h := (ProtocolBlocks.entry_kept hr hquorum hrow hEB hJh).1
+      have hlt := ProtocolBlocks.hj_lt_h hr hB
+      omega
+  have hCB := honestChildBinds_iff.mpr (honestChildBinds_of_run hv sleepy.1.2)
+  have hline := runExtends_pending_of_anc hCB (hsub hFm) (Goldilocks.Anc.mono hsub hFJ) .pending
+  rw [hfr]
+  rcases hJ with hxJ | hJx
+  · exact run_extends_total sleepy.1 hxJ hline
+  · exact Or.inr (runExtends_trans hline hJx)
+
+/-- When finality is already above the origin, the cast extends it without a
+previous-slot carrier or a vote count. -/
+theorem cast_extends_below_root (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    (hj : j < r.2.events.length) (hy : r.2.point.HonestAt v (evtTime r j))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {x : Node}
+    (hx : RunExtends r x ⟨q.frame.F.root, .pending⟩) : RunExtends r x a.target := by
+  obtain ⟨st, hr, hbt, hf, _, _, _, _, _⟩ := Family.castStore_in_cut hq ha
+  have hF : q.frame.F ∈ q.frame.tree := hf ▸ AC.erase_F_mem hr
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hem⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq ha
+  have hroot := tryHead_target_root A q.frame q.time self hF e he a hem
+  have hanch : Extends q.frame ⟨q.frame.F.root, .pending⟩ a.target := by
+    rw [hf]
+    exact AC.erase_anchored hbt _ (hf ▸ hroot)
+  exact runExtends_trans hx (nextSlot_cast_above_run hv hj hy hq ha ⟨q.frame.F, hF, rfl⟩ hanch)
 
 /-- **One cast of the Sleepy directed carry.** -/
 theorem sleepy_cast_extends (hrun : SleepyRun r) {v : V} {j : Nat}
