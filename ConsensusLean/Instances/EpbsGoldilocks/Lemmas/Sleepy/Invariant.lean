@@ -1869,6 +1869,32 @@ theorem mem_talliesAt_iff (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
   · rintro ⟨p, e, he, hq⟩
     exact List.mem_flatMap.mpr ⟨e, List.mem_of_getElem? he, List.mem_reverse.mpr hq⟩
 
+/-- Reuse an honest regular supporter's actual admission time at a second regular read.
+The destination need not have written a lock. -/
+private theorem regular_supporter_relay_at_call (hv : (epbsSystem ep V).Valid r)
+    {x y : V} {i j p : Nat} {q₁ q₂ : Tally (Fintype.card V)} {b : Time}
+    (svc : ACServiceBefore r b) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hq₁ : q₁ ∈ Reads.talliesAt r x i)
+    (hk₁ : q₁.kind = .regular) (hk₂ : q₂.kind = .regular) (hs : q₁.slot = q₂.slot)
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    (hq₂ : q₂ ∈ tallyDelta e) (hb : evtTime r j ≤ b)
+    {a : HeadVote (Fintype.card V)} (ha : a ∈ q₁.heads.support) :
+    a ∈ q₂.heads.held ∨ ∃ u ∈ q₂.heads.held, ∃ v ∈ q₂.heads.held, u ≠ v ∧ u ≠ a ∧ v ≠ a ∧
+      u.signer = a.signer ∧ v.signer = a.signer ∧ u.slot = a.slot ∧ v.slot = a.slot := by
+  obtain ⟨hi, _, _, _, _, hreg, _, hpool, _⟩ := Family.regular_event hv x hq₁ hk₁
+  obtain ⟨u, hEarly, hau, has⟩ := (AC.regTally_iff.mp hreg).2.2.2 a ha
+  obtain ⟨k, hki, hak, hku⟩ := pool_head_admitted hv (hpool _ hau)
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hle := Nat.lt_succ_iff.mp hki
+  have hkt := laws.cutTime_mono (k + 1) (i + 1) (Nat.succ_le_succ hle) hi
+  have hk0 : 0 ≤ evtTime r k :=
+    laws.cutTime_zero ▸ laws.cutTime_mono 0 (k + 1) (Nat.zero_le _) (hle.trans_lt hi)
+  have hh : r.2.point.HonestAt x (evtTime r k) := fun hf => hx (r.2.faultyAt_mono hkt hf)
+  rw [← hku, hs] at hEarly
+  exact regular_early_relay_at_call hv svc hh hak hk0 hy he hℓ
+    (tallyDelta_eq e ▸ hq₂) hk₂ (has.trans hs) hb hEarly
+
 /-- Recover the emitting call, not just the event, from a recorded HEAD tally. -/
 theorem honestHeadAt_of_recorded (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
