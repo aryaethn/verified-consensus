@@ -2015,3 +2015,44 @@ Option (B) stays shelved.
     - **(b)** Use a named premise: honest slot-k votes extend `q.F`'s status on R's line. For
       example, PSP's prefix fact with `ap ⪰ ⟨q.F, st_R⟩`.
   - Without either, this is an open sub-case. I have not built a run for it.
+
+### §17 (3), residual: does `e = f = 0` at `q.F` occur?
+
+- **Finality and heights come only from blocks.** `Store.onAttestation`
+  (`Goldilocks/Spec/FG/Store/Handlers.lean:24-25`) only adds to the pool. Chain states, and hence
+  `σ.F`, `σ.J` and heights, change only through block attestations in `stateTransition`.
+- **So the lag needs a late block.** q's F advanced to T = `q.F` at some accepted block Y whose chain
+  finalizes T. "Withheld faulty attestations" means withheld blocks Y that carry them.
+  - If an honest node accepted Y by `ts(k+1) − Δ`, relay gives Y to p by `ts(k+1)`, and the lag
+    disappears.
+  - So in the residual, q accepted Y in `(ts(k+1) − Δ, cast)`. For the same reason, option (a)
+    (T's justifying block X reaching p in time) is not guaranteed, because X ⪯ Y may also be
+    delivered late.
+- **So the residual must be excluded by heights and quorums, as in §14c.** Let `h = h(T)` and
+  `H = resetHeight`.
+  - **Case `h ≥ H + 1`.**
+    - T entered h by justifying its predecessor entry. T's own entry was then justified at some X ⪯ Y,
+      so X carries a q-quorum of rows naming T at height h.
+    - Above H those are post-reset rows from honest FG sources at or above T on T's entry chain. So
+      honest fast locks sit at or above `⟨T, ·⟩`, written from honest votes or optimistic quorums at
+      or above T.
+    - Relay gives the honest slot-k seats those votes and T before their freeze, so T is eligible
+      and best at its parent in their walks.
+    - So the seats cross T's status, `e + f > 0`, and with honest seats more than half, the
+      majority side wins at both p and q. No divergence.
+    - Exception: (C) fails, i.e. the rows come from incompatible honest sources.
+  - **Case `h ≤ H`.**
+    - T's parent has height `≤ H − 1`.
+    - In a drained run at slot `k + 1 ≥ u + 1`, p holds a block of height `≥ H + 1`. By
+      `hHigh_of_drained`, an honest ballot of slot `≥ u` names a block b with
+      `h(σ b) ≥ H + 1`. Its block is relayed to p by `ts(k+1)`.
+    - So `hmax_p ≥ H + 1 ≥ h(parent) + 2`, and T's parent is not p-viable.
+    - Both sides then decide FULL by `e ≤ f`, which agree.
+    - This needs `Q.slot ≥ u + 1`, i.e. an honest slot-k ballot with `k ≥ u`. At `Q.slot = u`
+      exactly, use `resetHeight_le_hmax_after_service` (`hmax_p ≥ H`), which covers only
+      `h ≤ H − 1`. The boundary `h = H`, `Q.slot = u` stays open.
+- **Verdict.** Excluded under Healthy, relay, the drain and (C), except at the boundary
+  `h(q.F) = H` with `Q.slot = u`.
+  - D1 can carry that boundary as a named premise, `hmax_p ≥ h(q.F) + 1` at the proposal.
+  - Or D1 can require `Q.slot ≥ u + 1` in the replay's uses. Consumers sit at slots well above u.
+- **Status:** argued, not mechanised.
