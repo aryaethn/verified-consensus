@@ -350,7 +350,8 @@ theorem tallies_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
       ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
         (∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
           AC.joined (params (Reads.atCut r y i)) (Reads.atCut r y i).node.ac q.time ∧
-            AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac := by
+            AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac ∧
+            FrameAbove (Reads.atCut r y i) (Reads.atCut r y (i + 1)) q := by
   cases hev : r.2.events[i]? with
   | none =>
     obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
@@ -380,7 +381,8 @@ theorem mem_talliesAt (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
     (hh : q.emittedHead = some h) :
     (∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
       AC.joined (params (Reads.atCut r y i)) (Reads.atCut r y i).node.ac q.time ∧
-        AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac := by
+        AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac ∧
+        FrameAbove (Reads.atCut r y i) (Reads.atCut r y (i + 1)) q := by
   obtain ⟨qs, hqs, hall⟩ := tallies_event hv y i
   simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
     List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
@@ -587,7 +589,8 @@ theorem regular_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
         AC.RegTally (sp := params (Reads.atCut r y i)) A q ∧
         (∀ x ∈ (Reads.atCut r y i).node.ac.heads, x ∈ A.heads) ∧
         (∀ x ∈ A.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads) ∧
-        A.restartTime = (Reads.atCut r y i).node.ac.restartTime := by
+        A.restartTime = (Reads.atCut r y i).node.ac.restartTime ∧
+        RegFrame (Reads.atCut r y i) (Reads.atCut r y (i + 1)) A q := by
   cases hev : r.2.events[i]? with
   | none =>
     obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
@@ -605,12 +608,13 @@ theorem regular_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
           ∃ A : State (Fintype.card V), AC.RegTally (sp := params (Reads.atCut r y i)) A q ∧
             (∀ x ∈ (Reads.atCut r y i).node.ac.heads, x ∈ A.heads) ∧
             (∀ x ∈ A.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads) ∧
-            A.restartTime = (Reads.atCut r y i).node.ac.restartTime := by
+            A.restartTime = (Reads.atCut r y i).node.ac.restartTime ∧
+            RegFrame (Reads.atCut r y i) (Reads.atCut r y (i + 1)) A q := by
         obtain ⟨qs, hqs, hall⟩ := regLog_iff.mp hF.reg
         simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
           List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
-        obtain ⟨e, he, ℓ, -, -, hR, h1, h2, h3, h4⟩ := hall q (List.mem_reverse.mp hq) hk
-        exact ⟨hil, List.ne_nil_of_mem he, hnr, hT ▸ h4 (hT ▸ hb), e.acPre, hR, h1, h2, h3⟩
+        obtain ⟨e, he, ℓ, -, -, hR, h1, h2, h3, h4, h5⟩ := hall q (List.mem_reverse.mp hq) hk
+        exact ⟨hil, List.ne_nil_of_mem he, hnr, hT ▸ h4 (hT ▸ hb), e.acPre, hR, h1, h2, h3, h5⟩
       cases ev with
       | tick w t =>
         obtain rfl : w = y := hn
@@ -680,6 +684,50 @@ theorem fg_blocks_mono (hv : (epbsSystem ep V).Valid r) (y : V) {i m : Nat} (h :
   induction m, h using Nat.le_induction with
   | base => exact hX
   | succ m _ ih => exact (storeLog_iff.mp (storeLog_event hv y m)).1 ρ X ih
+
+/-- **The finalized block only advances**: across one event, the new finalized block descends
+from the old one in the new store (a restart keeps the store). -/
+theorem F_anc_succ (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    Goldilocks.Anc (Reads.atCut r y (i + 1)).node.fg.tree (Reads.atCut r y i).node.fg.F
+      (Reads.atCut r y (i + 1)).node.fg.F := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    rw [h1]; exact .refl
+  | some ev =>
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    by_cases hn : ev.node = y
+    · cases ev with
+      | tick w t =>
+        obtain rfl : w = y := hn
+        exact (HeadFrame.event (t := t) w ht0 (Or.inl hev)).fmono
+      | deliver w o t =>
+        obtain rfl : w = y := hn
+        exact (HeadFrame.event (t := t) w ht0 (Or.inr ⟨o, hev⟩)).fmono
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        have hst : Reads.atCut r y (i + 1) =
+            (CallLog.restartLog r.2 (r.2.stateBefore i y) y t).1.st := by
+          unfold Reads.atCut
+          rw [r.2.stateBefore_succ hev]
+          simp only [Model.Run.step]
+          rw [Function.update_self]
+          rfl
+        rw [hst]
+        exact .refl
+    · obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      rw [h1]; exact .refl
+
+/-- `F_anc_succ` across cuts `i ≤ m`. -/
+theorem F_anc_le (hv : (epbsSystem ep V).Valid r) (y : V) {i m : Nat} (h : i ≤ m) :
+    Goldilocks.Anc (Reads.atCut r y m).node.fg.tree (Reads.atCut r y i).node.fg.F
+      (Reads.atCut r y m).node.fg.F := by
+  induction m, h using Nat.le_induction with
+  | base => exact .refl
+  | succ m _ ih =>
+    exact (ih.mono fun X hX => fg_blocks_mono hv y (Nat.le_succ m) hX).trans (F_anc_succ hv y m)
 
 theorem tree_first (y : V) {m : Nat} {D : Beacon (Fintype.card V)}
     (hD : D ∈ (Reads.atCut r y m).node.fg.tree) :
@@ -780,6 +828,11 @@ private theorem blocks_inv (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
       obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hnone] at h)
       rw [h1]
       exact fun x hx => ⟨(ih x hx).1, fun k hk hkl => (ih x hx).2 k (by omega) hkl⟩
+
+/-- AC block entries are erased. -/
+theorem blocks_erased (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    ∀ x ∈ (Reads.atCut r y i).node.ac.blocks, eraseBlock x.1 = x.1 :=
+  fun x hx => (blocks_inv hv y i x hx).1
 
 /-- AC block entries persist. -/
 theorem blocks_persist (hv : (epbsSystem ep V).Valid r) (y : V) {m m' : Nat}
