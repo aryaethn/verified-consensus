@@ -213,7 +213,7 @@ theorem statusLineSampled_of_drained (hv : (epbsSystem ep V).Valid r)
 
 /-- A FULL source's counted cast supplies its own envelope and sample by the source deadline.
 If the ballot names a strict descendant, the first refined edge is a child that bound FULL. -/
-private theorem full_source_evidence (hv : (epbsSystem ep V).Valid r)
+theorem full_source_evidence (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {P : Beacon (Fintype.card V)}
     (hP : P ∈ HonestBlocks r) {a : HeadVote (Fintype.card V)} {i : Nat}
     (ha : EmittedAt r a i) (hExt : RunExtends r ⟨P.root, .full⟩ a.target) :

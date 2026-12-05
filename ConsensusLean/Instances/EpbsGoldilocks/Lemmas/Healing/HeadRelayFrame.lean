@@ -23,7 +23,7 @@ import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 
-set_option linter.style.longFile 2800
+set_option linter.style.longFile 3000
 
 public section
 
@@ -2722,6 +2722,18 @@ theorem dutyStep_tick_heads {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.Engi
   rw [CallLog.dutyStepLog_state] at h
   exact h
 
+/-- **A tick duty keeps erased AC block entries and envelope receipts.** -/
+theorem dutyStep_tick_receipts {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E)
+    (hE : ∀ x ∈ nd.st.node.ac.blocks, eraseBlock x.1 = x.1) :
+    (∀ x ∈ nd.st.node.ac.blocks, x ∈ (ρ.dutyStep y nd (.tick t)).1.st.node.ac.blocks) ∧
+      ∀ x ∈ nd.st.node.ac.envelopes, x ∈ (ρ.dutyStep y nd (.tick t)).1.st.node.ac.envelopes := by
+  have h := HeadFrame.dutyStep (t := t) ρ y nd (.tick t) fun u hu => by
+    rcases hu with h | h <;> cases h; exact ⟨ht, le_rfl⟩
+  have hb := (h.store.2.2.2.2 hE).1
+  have he := h.egrow
+  rw [CallLog.dutyStepLog_state] at hb he
+  exact ⟨hb, he⟩
+
 /-- The tick and delivery duties at `t` carry no other time. -/
 private theorem duty_time {t : Time} {d : Duty}
     (hd : d ∈ (protoOf (epbsFamily ep) E).duties t ∨
@@ -2735,6 +2747,30 @@ private theorem duty_time {t : Time} {d : Duty}
   rcases hu with rfl | rfl <;> rcases hd' with hd | hd <;> (try split_ifs at hd) <;>
     simp only [List.append_eq, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
       or_false, Duty.receive.injEq, Duty.tick.injEq, reduceCtorEq, false_or] at hd <;> exact hd
+
+/-- **After its first duty, an awake tick keeps the HEAD pool**: the remaining duties and the
+gossip release only add to the pool of the node after the tick's own AC call (the pool the
+proposal reads, `proposalRead`). -/
+theorem tick_rest_heads {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E)
+    (hw : E.awake y t = true) :
+    let start : CallLog.EngineNode ep E :=
+      ⟨(protoOf (epbsFamily ep) E).clock nd.st t (mempool ρ.inbox y t), nd.seen⟩
+    ∀ x ∈ (ρ.dutyStep y start (.tick t)).1.st.node.ac.heads,
+      x ∈ (ρ.tick nd y t).1.st.node.ac.heads := by
+  intro start x hx
+  obtain ⟨rest, hds⟩ : ∃ rest, (protoOf (epbsFamily ep) E).duties t = .tick t :: rest :=
+    ⟨_, rfl⟩
+  let mid := (ρ.dutyStep y start (.tick t)).1
+  have hrun := HeadFrame.runDuties (t := t) ρ y mid rest fun d hd u hu => by
+    obtain rfl := duty_time (Or.inl (hds ▸ List.mem_cons_of_mem _ hd)) hu
+    exact ⟨ht, le_rfl⟩
+  have hrel := HeadFrame.releaseAll (t := t) ρ y none (CallLog.runDutiesLog ρ y mid rest).1.1
+    (gossipCandidates _ (CallLog.runDutiesLog ρ y mid rest).1.1.st t)
+  have h := hrel.grow x (hrun.grow x hx)
+  rw [CallLog.releaseAllLog_state] at h
+  erw [CallLog.runDutiesLog_state] at h
+  rw (config := {transparency := .default}) [ρ.tick_of_awake _ y t hw, hds, ρ.runDuties_cons]
+  exact h
 
 theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E) :
     HeadFrame t nd.st (CallLog.tickLog ρ nd y t).1.1.st (CallLog.tickLog ρ nd y t).2 := by
