@@ -94,10 +94,12 @@ theorem FGStoreExecution.entry_change_quorum {ι : Type} {K : QuorumFamily ι P.
       obtain ⟨F, hF, σ, rfl, -, hcase⟩ := FG.QuorumStep.heightEvents_cases
         (K.model (E.index (C.stateAt X.root))).Q P.fg.δt
         { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q }
-      have hQ : (K.model (E.index (C.stateAt X.root))).Q p := by
-        rcases hcase with ⟨hj, -⟩ | ⟨-, hto, -⟩ | ⟨-, -, he'⟩
-        · exact (K.model _).mono hsub ((FG.QuorumStep.justifies_iff _ _).1 hj).1
-        · exact ((FG.QuorumStep.timesOut_iff _ _ _).1 hto).1
+      have hcross : (FG.QuorumStep.heightEvents
+          (K.model (E.index (C.stateAt X.root))).Q P.fg.δt
+          { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q }).h = σ₀.h + 1 := by
+        rcases hcase with ⟨_, he'⟩ | ⟨_, _, he'⟩ | ⟨-, -, he'⟩
+        · rw [he']; rfl
+        · rw [he']; rfl
         · have hs' := hs.trans he'
           have hh := congrArg FG.ChainState.h hs'
           have hT := congrArg FG.ChainState.Th hs'
@@ -105,11 +107,21 @@ theorem FGStoreExecution.entry_change_quorum {ι : Type} {K : QuorumFamily ι P.
           change (E.view (C.stateAt Z.root)).Th = (E.view (C.stateAt X.root)).Th at hT
           rw [C.view_stateAt, C.view_stateAt] at hh hT
           exact (hne ⟨hh.trans hsame.1, hT.trans hsame.2⟩).elim
-      refine ⟨X, Z, E.index (C.stateAt X.root), p, hAX, .refl, hX, hZ, hp,
+      obtain ⟨votes, htest, hvp⟩ := @FG.QuorumStep.crossing_test P.n
+        (K.model (E.index (C.stateAt X.root))).Q (Classical.decPred _) P.fg.δt
+        { E.view (C.stateAt X.root) with
+          s := (E.block (C.embed Z)).slot
+          L := (E.block (C.embed Z)).root
+          fin := f, prog := p, target := q } hsub hcross
+      have hQ := htest.quorum _
+      refine ⟨X, Z, E.index (C.stateAt X.root), votes, hAX, .refl, hX, hZ, hp,
         (E.countedQuorum_iff _ _ _).2
           ⟨(C.chains X.root).map C.embed, C.embed Z, [], C.stateAt X.root,
-            C.stateAt Z.root, by simp, hr, ht, rfl, hQ⟩, fun v hv => ?_⟩
-      rcases hprog v hv with hv | ⟨a, ha, hav, haT⟩
+            C.stateAt Z.root, by simp, hr, ht, rfl, by
+              rw [he]
+              exact htest, hQ⟩,
+        fun v hv => ?_⟩
+      rcases hprog v (hvp hv) with hv | ⟨a, ha, hav, haT⟩
       · obtain ⟨a, ha, hav, haT⟩ := replay_prog E hr v hv
         obtain ⟨W, hW, hWX, haW⟩ := (C.held_chain hg hX).2 a ha
         refine ⟨a, ⟨W, hW, hWX.tail ⟨hX, hZ, hp⟩, haW⟩, hav, ?_⟩
@@ -191,7 +203,7 @@ theorem entry_kept (hr : st.Reachable acp₀) {H : Set (Fin P.n)} (hq : Hᶜ.nca
     subst Y'
     exact ht
   · intro Y Z i Q _ _ _ _ _ hQ _
-    obtain ⟨-, -, -, -, -, -, -, -, -, hqQ⟩ :=
+    obtain ⟨-, -, -, -, -, -, -, -, -, _, hqQ⟩ :=
       ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ
     rw [QuorumFamily.stock_model, QuorumModel.stock_quorum] at hqQ
     by_contra! hn
