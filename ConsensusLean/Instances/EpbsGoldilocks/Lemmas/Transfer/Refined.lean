@@ -1464,8 +1464,8 @@ theorem cast_score_carrier_of_honestProposal {V : Type} [Fintype V] [DecidableEq
       (Reads.atCut r y j).node.ac.heads ⊆ A.heads ∧
       A.heads ⊆ (Reads.atCut r y (j+1)).node.ac.heads ∧
       let frozen := A.headView q.frame s (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s+1)))
-      (∀ v ∈ p.heads.held, v.slot = s ∧ A.heads.counts v) →
-      (∀ v ∈ p.heads.support, v ∈ p.heads.held ∧ A.headStamp q.frame v < ⊤) →
+      (∀ v ∈ p.heads.held, (Reads.atCut r y j).node.ac.heads.counts v) →
+      (∀ v ∈ p.heads.support, A.headStamp q.frame v < ⊤) →
       (∀ v ∈ frozen.support, v ∈ p.heads.held → v ∈ p.heads.support) →
       ScoreViewAgree p.heads q.heads := by
   obtain ⟨A, hLower, -, hslot, hd, -, hRoot, hA, hUpper, -, hBlocks, -, -, hRec, -, -, hDecl⟩ :=
@@ -1489,6 +1489,14 @@ theorem cast_score_carrier_of_honestProposal {V : Type} [Fintype V] [DecidableEq
   have hCarrier : A.declarations Q.root = p.heads := by
     rw [hDecl Q hMem, declOf_eq, hs, hHeads]
     exact proposer_heads_admission_eq (proposed_read_walkInput r hs hQ.1 hp hpk) hpSlot
+  have hFiltered := proposer_heads_admission_eq (proposed_read_walkInput r hs hQ.1 hp hpk) hpSlot
+  have hBatch v (hv : v ∈ p.heads.held) : v.slot = s := by
+    rw [← congrArg Declaration.held hFiltered] at hv
+    exact Nat.add_right_cancel (Finset.mem_filter.mp hv).2
+  have hSupportHeld : p.heads.support ⊆ p.heads.held := by
+    intro v hv
+    rw [← congrArg Declaration.support hFiltered] at hv
+    exact (Finset.mem_filter.mp (Finset.mem_inter.mp hv).2).1
   obtain ⟨u, hu⟩ := hBlocks Q hMem
   refine ⟨A, hA, hCarrier, hHeads, hLower.1, hUpper, ?_⟩
   intro frozen hBack hResolved hSupport
@@ -1513,8 +1521,18 @@ theorem cast_score_carrier_of_honestProposal {V : Type} [Fintype V] [DecidableEq
     have hle : u ≤ q.time := hu.le.trans ((Int.add_le_add_left hGap _).trans hStart)
     exact hy (r.2.point.faultyAt_mono hle hf)
   rw [hs] at hScreen
+  have hNames : ((Reads.atCut r y j).node.ac.heads.map Prod.fst) ⊆ A.heads.map Prod.fst := by
+    intro v hv
+    obtain ⟨entry, hEntry, rfl⟩ := List.mem_map.mp hv
+    exact List.mem_map.mpr ⟨entry, hLower.1 hEntry, rfl⟩
+  have hBack' v (hv : v ∈ p.heads.held) : A.heads.counts v := by
+    rcases hBack v hv with hv | ⟨a, ha, b, hb, rest⟩
+    · exact Or.inl (hNames hv)
+    · exact Or.inr ⟨a, hNames ha, b, hNames hb, rest⟩
   exact scoreViewAgree_of_castInput hA (hslot.symm.trans (hhs.trans hs)) hScreen
-    (List.mem_map.mpr ⟨(Q,u), hu, rfl⟩) hUnique hCarrier hBack hResolved hHeld hSupport
+    (List.mem_map.mpr ⟨(Q,u), hu, rfl⟩) hUnique hCarrier
+    (fun v hv => ⟨hBatch v hv, hBack' v hv⟩)
+    (fun v hv => ⟨hSupportHeld hv, hResolved v hv⟩) hHeld hSupport
 
 /-- In a constant window, a common block above both finalized floors has the
 same viability on both sides. On the top branch the justified ancestor must
