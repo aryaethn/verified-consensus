@@ -1056,3 +1056,67 @@ There is no `RetainedViable`-style premise, and nothing goes to fradamt.
     `c1(s)` seat uses at its cast.
   - This is an amendment to decision 2, to be read back by A3 and a second model before it goes to
     fradamt.
+
+## 11. Extra old-slot blocks at the deadline caster
+
+The question: is the weakened premise suppliable, where the proposer's slot-≤k tree is contained
+in the caster's and each extra block lies off a line child with a q-majority?
+
+### Stock comparison (Goldilocks)
+
+- **Stock assumes the two frames are equal.** `proposer_voters_agree_of_honest_max`
+  (`ConsensusLean/Instances/Goldilocks/Lemmas/Growing/AC/Agree.lean:80`) assumes equality of the
+  frames below s (`heq`). So stock makes the same assumption, and it is the same weak point.
+- **The ePBS walk excludes such blocks anyway, through the voter's frozen walk set** `S`
+  (`EpbsGoldilocks/Spec/AC.lean`, `walk`). `S` contains only blocks with a PENDING stamp before
+  the freeze, or with a current-slot descendant.
+
+### Verdict
+
+- **Premise (b) is not needed: extra blocks are never walk-eligible at the caster.**
+- **Step 3 of the supplier sketch is false**, but nothing depends on it.
+
+### Why extra blocks are never eligible
+
+- **An extra block X has a stamp at or after the freeze.**
+  - If the caster had seen X before the freeze `t − Δ` (where `t = ts(k+1)`), then
+    `AlignedStart`'s seen agreement (`Statements/Protocol.lean:155-156`) puts X in the proposer's
+    `seen` by `t − 1`.
+  - `seen` means X passed `missingDependency`, and admission is deterministic. So X would be in
+    the proposer's tree, not extra.
+  - Descendants of X are admitted after X, so their stamps are no earlier.
+- **X has no current-slot descendant.** The slot-(k+1) proposer is the single selected key
+  (`.sized 1`) and is honest through `t + Δ`. So the only slot-(k+1) proposal is Q, and Q descends
+  from R in the proposer's tree.
+- **So X ∉ S.** Since the caster holds Q and the line is in `viableTree S`, the walk is restricted.
+  So `domain ⟨X, pending⟩` fails, and X is not eligible.
+- **The best-child comparison ranges only over eligible children.** So X's branch, including the
+  faulty HEADs for X, is irrelevant.
+- **Those faulty HEADs cannot score anyway.** Their support needs a target stamp before the freeze,
+  or the proposer's resolved declared support. They can only add participants or wildcards, which
+  `ScoreViewAgree` already equates.
+
+### Why step 3 is false
+
+- A faulty slot-k proposer can equivocate with two slot-k children `c1` and `c2` of a line node C,
+  and split the honest slot-k votes between them.
+- **Example.** 5 seats, of which 2 are faulty equivocators; honest votes are 2 on `c1` and 1 on
+  `c2`.
+  - With wildcards, `score(c1) = 4` and `score(c2) = 3`, both above 5/2.
+  - The line takes `c1` by a wildcard-inclusive majority. There is no honest majority on `c1`.
+- **Stock's `proposal_start_prefix_at` gives only that honest votes extend the proposer's start,**
+  not each line child.
+- **The replay's per-edge majority already holds,** because it is the score form. That form is
+  equal at the proposer and the caster (`ScoreViewAgree`), so it transfers without honest
+  unanimity.
+
+### Replacement premise for D1
+
+- Replace (b) with: every extra slot-≤k block at q has PENDING stamp ≥ `freeze (k+1)` and no
+  slot-(k+1) descendant in q's frame.
+- Its suppliers:
+  - `AlignedStart`'s seen agreement and readiness;
+  - the unique honest slot-(k+1) proposal (the proposer hold).
+- Its consumer: the restricted `S` excludes the extra block, given that the caster holds Q and the
+  line is in `viableTree S`.
+- **Status:** argued, not mechanised.
