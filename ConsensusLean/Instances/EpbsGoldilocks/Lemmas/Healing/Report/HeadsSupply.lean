@@ -243,87 +243,46 @@ theorem olderReady_of_warm {g z : Time} {s₀ N M : Nat} {top : Prop}
       exact ⟨L, honestProposal_mem_honestBlocks hv hnc hL (by omega), .refl⟩
   exact NextBallotsAbove.of_anc hv hnc hC₀ hCL hLnext
 
-/-- **report_follow's heads supplier** (the `heads` input of `acHealing_report_follow`, for one run
-and window): every warm honest proposal's honest HEADs target it, through
-`heads_target_proposal_of_window`, whose older FULL readiness is `olderReady_of_warm` with the
-`EarlySeed` proposal, on every later honest proposal's line by `warmLine_of_frameWindow`. The
-assembler's other per-cast inputs are the named premise `hrest`, without the older readiness. -/
-theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
-    (hb : b ≤ r.2.horizon)
+/-- **The window path's older-split readiness** (the `hrest` input of
+`heads_target_proposal_of_window`, item 10's older FULL readiness). In report_follow's frame window,
+with the `EarlySeed` proposal `B` (`s₀ ≤ B.slot ≤ s₀ + k`, its slot's honest HEADs on it) and a warm
+honest proposal `Q` (`s₀ + 2k ≤ Q.slot`, `Q.slot + 1 ≤ N`): at every honest deadline cast of
+`Q`'s slot, every older split `C` (slot below `k`) on `Q`'s line bound EMPTY towards `Q`, FULL in
+the cast domain and passing `OlderFullWins`, is ready at `Q`'s proposal read. `B` is on `Q`'s line
+(`warmLine_of_frameWindow`) and `olderReady_of_warm` applies with `L := B`. -/
+theorem olderSplitReady_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hbH : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
-    (hSeed : EarlySeed r s₀)
-    (hrest : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
-      ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
-      q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B)
+    (hcastsB : HeadsTargetProposal r B) (hBs₀ : s₀ ≤ B.slot) (hBk : B.slot ≤ s₀ + ep.k)
+    {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N) :
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+      q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
       let sp := Family.params (Reads.atCut r y j)
-      ∀ (k : Nat) (p : Tally (Fintype.card V)), B.slot = k + 1 →
-        p ∈ Reads.talliesAt r (r.2.key B.proposer) i → p.kind = .proposer →
-        (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
-        (∀ R ∈ q.frame.tree, B.parent = some R.root → R ∈ q.frame.viableHeads) ∧
-        p.heads.participants.card = q.heads.participants.card ∧
-        (∀ Y ∈ p.frame.tree, Y.slot ≤ k →
-          (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
-          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ s : Status,
-            p.heads.score (Extends p.frame ⟨Y.root, s⟩) true =
-              q.heads.score (Extends q.frame ⟨Y.root, s⟩) true) ∧
-        let P := eraseState (proposalRead ep r i (r.2.key B.proposer)
+      ∀ (k : Nat) (p : Tally (Fintype.card V)), Q.slot = k + 1 →
+        p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
+        let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
         ∀ A ap aq dp dq, WalkInput sp q false A →
           CastState r y j q h A →
-          (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc →
+          (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc → CastLocks r y j h A →
           p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
-          (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
-            (∃ C ∈ q.frame.tree, C.root = l.target.root) →
-            Extends q.frame l.target ⟨B.root, .pending⟩) ∧
-          (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
-            Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
-            chooseStatus q.frame aq (sp.slot q.time) C q.heads
-              (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = st) ∧
-          (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
-            Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
-            let score (E : Beacon sp.n) := q.heads.score (Extends q.frame ⟨E.root, .pending⟩) true
-            (C ∉ q.frame.viableHeads ∨ D.slot = sp.slot q.time ∨
-              q.heads.participants.card < 2 * score D) ∧
-            ∀ E ∈ q.frame.tree, ChildBinds C E st → E ≠ D → score E < score D) ∧
-          (∀ C ∈ q.frame.tree, ap.root = C.root → ap.status ≠ .pending →
-            chooseStatus q.frame aq (sp.slot q.time) C q.heads
-              (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = ap.status) ∧
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
             Extends p.frame ap ⟨C.root, .empty⟩ →
-            Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
-            dq ⟨C.root, .full⟩ → C.slot = k →
-            directMajority C (AC.splitCount sp A q.frame (k + 1) false C) → dp ⟨C.root, .full⟩) ∧
-          (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
-            Extends p.frame ap ⟨C.root, .full⟩ →
-            Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
-            dq ⟨C.root, .empty⟩ → dp ⟨C.root, .empty⟩) ∧
-          (∀ v t, (v, t) ∈ A.ptc → v.slot = k →
-            t < Goldilocks.AC.freeze sp (k + 1) → P.ptc.counts v) ∧
-          (∀ v t, (v, t) ∈ P.ptc → v.slot = k → A.ptc.counts v)) :
-    ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
-      HeadsTargetProposal r B := by
-  have hΔ := r.1.ΔAC_pos
-  have hmono {u w : Nat} (huw : u ≤ w) : slotStart r u ≤ slotStart r w :=
-    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huw) (by linarith only [hΔ])
-  intro i B hB hwarm hBN
-  obtain ⟨iL, L, hL, hHT, hsL, hLs⟩ := earlySeed_iff.mp hSeed
-  have hLB : L.slot < B.slot := by have := ep.two_le_k; omega
-  have hpos : 0 < B.slot := by omega
-  have hsB := hmono (show s₀ ≤ B.slot by omega)
-  have hBN' := hmono (show B.slot ≤ N by omega)
-  refine heads_target_proposal_of_window hh hnet hW hB hpos (by linarith only [hg, hsB])
-    hsB (by linarith only [hBN', hΔ]) (by linarith only [hBN', hNb, hΔ]) ?_
-  intro y j q h hq hh' hs ht hy sp k p hk hp hpk
-  obtain ⟨h5a, h5b, hCard, hScore, hRest⟩ :=
-    hrest i B hB hwarm hBN y j q h hq hh' hs ht hy k p hk hp hpk
-  refine ⟨h5a, h5b, hCard, hScore, fun A ap aq dp dq hWI hCS hptc hpd hqd => ?_⟩
-  obtain ⟨l1, l2, l3, l4, l5, l7, l8, l9⟩ := hRest A ap aq dp dq hWI hCS hptc hpd hqd
-  refine ⟨l1, l2, l3, l4, l5, fun C D hC hD hCD _ hDQ _ hCk hG => ?_, l7, l8, l9⟩
-  exact olderReady_of_warm hh hnet hb hW hg hNb hB hk (by omega) hL hHT hsL (by omega)
-    (warmLine_of_frameWindow hh hnet hb hW hg hNb hB hL hsL hLB (by omega) hHT)
+            Extends q.frame ⟨D.root, .pending⟩ ⟨Q.root, .pending⟩ →
+            dq ⟨C.root, .full⟩ → C.slot < k → OlderFullWins q.frame q.heads C →
+            ReadyPayload C P.holds P.sampled id) := by
+  intro y j q h hq hh' hs _ hy sp k p hk _ _ P A ap aq dp dq _ hCS _ _ _ _
+    C D hC hD hCD _ hDQ _ hCk hG
+  have hk2 := ep.two_le_k
+  have hBQ : B.slot < Q.slot := by omega
+  exact olderReady_of_warm hh hnet hbH hW hg le_rfl hQ hk (by omega) hB hcastsB hBs₀ (by omega)
+    (warmLine_of_frameWindow hh hnet hbH hW hg le_rfl hQ hB hBs₀ hBQ (by omega) hcastsB)
     hq hh' hs hy hCS C D hC hD hCD hDQ hCk hG
 
 /-- **The common window seed for a warm proposal** from `EarlySeed`: every warm `Q`
