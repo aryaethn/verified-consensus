@@ -1,5 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderOld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindowNode
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.RestartBound
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
@@ -522,6 +525,58 @@ theorem regularClose_read (hv : (epbsSystem ep V).Valid r) {g : Time} {s jT : Na
   dsimp only [AU]
   rw [headView_input, headView_input]
   rfl
+
+/-- If the close's post-event floor has not crossed the anchor, neither has the
+floor of any earlier voter tally of this reader. The actual deadline unlock then
+makes every stored close lock comparable with the pending anchor. -/
+theorem final_anchor_reader_locks {g a z : Time} {B : Beacon (Fintype.card V)}
+    (hh : HealthyRun r g) (hD : DrainedAt ep r g a B.slot z) (hB : B ∈ HonestBlocks r)
+    (hs : 0 < B.slot) (hg : g ≤ slotStart r (B.slot - 1)) (hg₀ : max g 0 ≤ slotStart r B.slot)
+    (hf : slotStart r B.slot + 3 * r.1.ΔAC ≤ z) (hF : CommitteeHonestHalf r B.slot)
+    (hcasts : ∀ c k, EmittedAt r c k → c.slot = B.slot → c.target = ⟨B.root, .pending⟩)
+    (hNext : ∀ c k, EmittedAt r c k → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+      c.signer ∈ r.2.sel (.c1 c.slot) → B.slot ≤ c.slot → c.slot ≤ B.slot + 1 →
+      RunExtends r ⟨B.root, .pending⟩ c.target)
+    {y : V} {j : Nat}
+    (hj : r.2.events[j]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)))
+    (hy : r.2.point.HonestAt y (evtTime r j))
+    (hpost : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y (j + 1)).node.fg.F B) :
+    ∀ l ∈ (Reads.atCut r y j).node.ac.locks, NodesComparable r ⟨B.root, .pending⟩ l.target := by
+  have hv := hh.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hjl := (List.getElem?_eq_some_iff.mp hj).1
+  have hjt : evtTime r j = slotStart r (B.slot + 1) + 2 * r.1.ΔAC := Family.evtTime_of hj
+  let t := slotStart r (B.slot + 1) + r.1.ΔAC
+  have htj : t < evtTime r j := by rw [hjt]; dsimp only [t]; linarith only [hΔ]
+  have hth : t ≤ r.2.horizon :=
+    htj.le.trans (hjt.symm ▸ (hv.in_horizon _ (List.mem_of_getElem? hj)).2)
+  have hstep : slotStart r (B.slot + 1) = slotStart r B.slot + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hgt : max g 0 ≤ t := by dsimp only [t]; linarith only [hstep, hg₀, hΔ]
+  have hyt : r.2.point.HonestAt y t := fun h => hy (r.2.point.faultyAt_mono htj.le h)
+  obtain ⟨d, hd⟩ := List.mem_iff_getElem?.mp
+    (hv.tick_total y t ((le_max_right g 0).trans hgt) hth hyt (hh.2.2.2.1.2 y t hgt hth hyt))
+  have hdl := (List.getElem?_eq_some_iff.mp hd).1
+  have hdt : evtTime r d = t := Family.evtTime_of hd
+  have hdj : d < j := by
+    by_contra! h
+    exact htj.not_ge (hdt ▸ Family.evtTime_le_evtTime hv h hdl)
+  refine readerLocks_at_tick_node hv hh.1.2 hh.2.2 hB rfl hF hg₀ hd hj (hjt ▸ hy) hNext ?_
+  intro q k hk hq hkind hslot st _ _ hframe hsub
+  have hky : r.2.point.HonestAt y (r.2.cutTime (k + 1)) :=
+    fun h => hy (r.2.point.faultyAt_mono (cutTime_le hv (by omega : k + 1 ≤ j + 1) hjl) h)
+  have hpostB := (Family.F_anc_le hv y (show k + 1 ≤ j + 1 by omega)).mono
+    (store_subset_honestBlocks hv (show j + 1 ≤ r.2.events.length by omega) hy)
+  have hyd : r.2.point.HonestAt y (r.2.cutTime (d + 1)) := by
+    change r.2.point.HonestAt y (evtTime r d)
+    exact hdt.symm ▸ hyt
+  obtain ⟨hb, hFb, H, hH, hvote⟩ := unlock_of_view hv hh.1.2 hD hB hs hg hf
+    (fun c m hc _ _ hcs => congrArg Node.root (hcasts c m hc hcs))
+    (fun c m hc hcs _ => congrArg Node.status (hcasts c m hc hcs))
+    (by omega) hky hq hkind hslot (hpostB.trans hpost) (by omega) hyd hframe hsub
+  exact ⟨hb, hFb, H, hH, fun k hk => by
+    obtain ⟨c, h1, h2, h3, he⟩ := hvote k hk
+    exact ⟨c, h1, h2, h3, he.symm ▸ Relation.ReflTransGen.refl⟩⟩
 
 end Consensus.EpbsGoldilocks
 
