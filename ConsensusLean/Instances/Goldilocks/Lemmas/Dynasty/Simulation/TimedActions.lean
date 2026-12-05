@@ -1,0 +1,250 @@
+module
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCuts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envelope
+
+public section
+
+namespace Consensus.Goldilocks.Dynasty.Simulation
+
+open Goldilocks.AsChainShape
+
+variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
+
+open Classical in
+/-- Public ticks contribute their actual AC tick cut before proposal selection. -/
+noncomputable def tickCuts (st : AsChainShape.State sp R binding) :
+    List (Cut (goldilocksNode sp)) :=
+  if sp.toParams.IsPublic st.envelope.now then
+    [(Node.acCall st.envelope.self st.node st.envelope.now .tick).2]
+  else []
+
+theorem foldl_tickCuts (st : AsChainShape.State sp R binding)
+    (sign release : Fin sp.n → Time → Bool) :
+    (tickCuts st).foldl
+      (Node.cutPost AsChainShape.encodeAC st.envelope.self st.envelope.now) st.node =
+      (NodeAsChainShape.nodeTick (AsChainShape.adapter sign release) st).node := by
+  classical
+  unfold tickCuts NodeAsChainShape.nodeTick
+  dsimp only [AsChainShape.adapter]
+  by_cases hp : sp.toParams.IsPublic st.envelope.now
+  · simp only [hp, ite_true, List.foldl_cons, List.foldl_nil]
+    exact Node.cutPost_acCall AsChainShape.encodeAC st.envelope.self st.node st.envelope.now .tick
+  · simp only [hp, ite_false, List.foldl_nil]
+
+/-- Proposal polling has an AC cut even when no proposal is returned. -/
+noncomputable def proposalCuts (st : AsChainShape.State sp R binding) :
+    List (Cut (goldilocksNode sp)) :=
+  [.ac ⟨.proposal, st.fg.toStore.toFrame, []⟩]
+
+theorem foldl_proposalCuts (st : AsChainShape.State sp R binding)
+    (sign release : Fin sp.n → Time → Bool) (slot : Blocks.Slot) :
+    (proposalCuts st).foldl
+      (Node.cutPost AsChainShape.encodeAC st.envelope.self st.envelope.now) st.node =
+      (NodeAsChainShape.propose (wireCodec sp binding st.envelope.voteIO)
+        (AsChainShape.adapter sign release) st slot).1.node := by
+  unfold proposalCuts NodeAsChainShape.propose
+  simp only [List.foldl_cons, List.foldl_nil, Node.cutPost_ac]
+  dsimp only [AsChainShape.adapter]
+  split <;> rfl
+
+/-- The source update's native cut list, with own admission recorded separately. -/
+noncomputable def updateCuts (st : AsChainShape.State sp R binding) :
+    List (Cut (goldilocksNode sp)) :=
+  let node := st.node
+  let r := (goldilocksNode sp).toFG node.ac node.fg.toStore.toFrame st.envelope.now
+  let next := { node with ac := r.1 }
+  [.ac ⟨.toFG, node.fg.toStore.toFrame, []⟩] ++
+    match r.2 with
+    | none => []
+    | some b => (Node.attest st.envelope.self next b).2
+
+/-- Immediate release adds one own-attestation admission after signing. -/
+noncomputable def updateAdmissions (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) : List (Cut (goldilocksNode sp)) :=
+  let node := st.node
+  let r := (goldilocksNode sp).toFG node.ac node.fg.toStore.toFrame st.envelope.now
+  match r.2 with
+  | none => []
+  | some b =>
+      match node.fg.toStore.attest node.record st.envelope.self b with
+      | none => []
+      | some (a, _) => if release st.envelope.self st.envelope.now then
+          [.fg (.attestation a)] else []
+
+theorem foldl_updateCuts (st : AsChainShape.State sp R binding)
+    (sign release : Fin sp.n → Time → Bool) :
+    (updateCuts st ++ updateAdmissions release st).foldl
+      (Node.cutPost AsChainShape.encodeAC st.envelope.self st.envelope.now) st.node =
+      (NodeAsChainShape.fgUpdate (AsChainShape.adapter sign release) st).node := by
+  classical
+  unfold updateCuts updateAdmissions NodeAsChainShape.fgUpdate
+  dsimp only [AsChainShape.adapter]
+  cases he : AC.acToFG sp st.node.ac st.node.fg.toStore.toFrame st.envelope.now with
+  | mk ac target =>
+    cases target with
+    | none =>
+      simp only [List.append_nil, List.foldl_cons, List.foldl_nil, Node.cutPost_ac,
+        ACInterface.step, he]
+      rfl
+    | some b =>
+      cases ha : st.node.fg.toStore.attest st.node.record st.envelope.self b with
+      | none =>
+        simp only [Node.attest, ha]
+        simp only [List.append_nil, List.foldl_append, List.foldl_cons, List.foldl_nil,
+          Node.cutPost_ac, ACInterface.step, he]
+        rw [Node.cutPost_attest_none]
+        rfl
+      | some ar =>
+        rcases ar with ⟨a, record⟩
+        simp only [Node.attest, ha]
+        simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, Node.cutPost_ac,
+          ACInterface.step, he]
+        rw [Node.cutPost_attest_some]
+        dsimp only [AsChainShape.State.setNode]
+        split <;> simp_all only [List.foldl_nil, List.foldl_cons,
+          AsChainShape.State.node, Option.map_some, Option.getD_some, ↓reduceIte]
+        · rw [Node.cutPost_attestation]
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+
+noncomputable def restartCuts (st : AsChainShape.State sp R binding)
+    (self : Fin sp.n) (t : Time) : List (Cut (goldilocksNode sp)) :=
+  (Node.restart self st.node t).2
+
+theorem foldl_restartCuts (st : AsChainShape.State sp R binding)
+    (sign release : Fin sp.n → Time → Bool) (self : Fin sp.n) (t : Time) :
+    (restartCuts st self t).foldl (Node.cutPost AsChainShape.encodeAC self t) st.node =
+      (NodeAsChainShape.restore (AsChainShape.adapter sign release) self st t).node :=
+  Node.foldl_cutPost_restart AsChainShape.encodeAC self st.node t
+
+noncomputable def admissionCuts (as : List (FG.Att sp.n)) : List (Cut (goldilocksNode sp)) :=
+  as.map fun a => .fg (.attestation a)
+
+theorem foldl_admissionCuts (as : List (FG.Att sp.n))
+    (st : NodeState (goldilocksNode sp) R) (self : Fin sp.n) (t : Time) :
+    (admissionCuts as).foldl (Node.cutPost AsChainShape.encodeAC self t) st =
+      as.foldl (fun n a => (Node.onAttestation n a).1) st := by
+  induction as generalizing st with
+  | nil => rfl
+  | cons a as ih =>
+    simp only [admissionCuts, List.map_cons, List.foldl_cons]
+    rw [Node.cutPost_attestation]
+    exact ih _
+
+noncomputable def recordBlockCuts (st : AsChainShape.State sp R binding)
+    (k : Fin sp.n) (h : Blocks.Header Info) (hs : List (Blocks.Header Info × Nat)) :
+    List (Cut (goldilocksNode sp)) :=
+  let C := wireCodec sp binding st.envelope.voteIO
+  match C.decode h.info, Goldilocks.NodeAsChainShape.rootOf hs h with
+  | some (atts, p), some d =>
+      (Node.onBlock AsChainShape.encodeAC st.envelope.self st.node st.envelope.now
+        (Goldilocks.NodeAsChainShape.blockOf (P := sp.toParams) d h k atts p)).2
+  | _, _ => []
+
+theorem foldl_recordBlockCuts (st : AsChainShape.State sp R binding)
+    (k : Fin sp.n) (h : Blocks.Header Info) (hs : List (Blocks.Header Info × Nat)) :
+    (recordBlockCuts st k h hs).foldl
+      (Node.cutPost AsChainShape.encodeAC st.envelope.self st.envelope.now) st.node =
+      (NodeAsChainShape.recordBlock (wireCodec sp binding st.envelope.voteIO)
+        (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) st k h hs).node := by
+  unfold recordBlockCuts NodeAsChainShape.recordBlock
+  dsimp only
+  cases he : (wireCodec sp binding st.envelope.voteIO).decode h.info with
+  | none => rfl
+  | some ap =>
+    rcases ap with ⟨atts, p⟩
+    cases hd : Goldilocks.NodeAsChainShape.rootOf hs h with
+    | none => rfl
+    | some d =>
+      exact Node.foldl_cutPost_onBlock AsChainShape.encodeAC
+        st.envelope.self st.node st.envelope.now _
+
+/-- The node after held attestations are flushed, before the source update. -/
+noncomputable def afterFlush (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) : AsChainShape.State sp R binding :=
+  if release st.envelope.self st.envelope.now && st.envelope.ticked then
+    let node := st.envelope.held.foldl (fun n a => (Node.onAttestation n a).1) st.node
+    let next := st.setNode node
+    { next with envelope := { next.envelope with held := [] } }
+  else st
+
+noncomputable def pollCuts (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) : List (Cut (goldilocksNode sp)) :=
+  (if release st.envelope.self st.envelope.now && st.envelope.ticked then
+    admissionCuts st.envelope.held else []) ++
+  let pre := afterFlush release st
+  if pre.envelope.fgDue then updateCuts pre ++ updateAdmissions release pre else []
+
+theorem afterFlush_identity (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) :
+    ((afterFlush release st).envelope.self, (afterFlush release st).envelope.now) =
+      (st.envelope.self, st.envelope.now) := by
+  unfold afterFlush
+  split <;> rfl
+
+theorem foldl_flushCuts (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) :
+    (if release st.envelope.self st.envelope.now && st.envelope.ticked then
+      admissionCuts st.envelope.held else []).foldl
+      (Node.cutPost AsChainShape.encodeAC st.envelope.self st.envelope.now) st.node =
+      (afterFlush release st).node := by
+  unfold afterFlush
+  split
+  · exact foldl_admissionCuts st.envelope.held st.node st.envelope.self st.envelope.now
+  · rfl
+
+theorem foldl_pollCuts (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t : Time) :
+    (pollCuts release st).foldl
+      (Node.cutPost AsChainShape.encodeAC st.envelope.self st.envelope.now) st.node =
+      (AsChainShape.pollBatch release st t).1.node := by
+  unfold pollCuts
+  rw [List.foldl_append, foldl_flushCuts]
+  have h := afterFlush_identity release st
+  have hk := congrArg Prod.fst h
+  have ht := congrArg Prod.snd h
+  dsimp only at hk ht
+  by_cases hd : (afterFlush release st).envelope.fgDue = true
+  · simp only [hd, ite_true]
+    rw [← hk, ← ht, foldl_updateCuts _ (fun _ _ => true) release]
+    unfold AsChainShape.pollBatch
+    simp only [show (let e := st.envelope;
+      if release e.self e.now && e.ticked then
+        let next := st.setNode (e.held.foldl (fun n a => (Node.onAttestation n a).1) st.node)
+        { next with envelope := { next.envelope with held := [] } }
+      else st) = afterFlush release st from rfl, hd, ite_true]
+    rfl
+  · simp only [hd]
+    unfold AsChainShape.pollBatch
+    change (afterFlush release st).node = _
+    simp only [show (let e := st.envelope;
+      if release e.self e.now && e.ticked then
+        let next := st.setNode (e.held.foldl (fun n a => (Node.onAttestation n a).1) st.node)
+        { next with envelope := { next.envelope with held := [] } }
+      else st) = afterFlush release st from rfl, hd]
+    rfl
+
+noncomputable def recordOwnCuts (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (hs : List (Blocks.Header Info × Nat)) :
+    List (Cut (goldilocksNode sp)) :=
+  match o with
+  | .mk (.signed k (.proposer _)) (.item h) _ => recordBlockCuts st k h hs
+  | _ => []
+
+theorem foldl_recordOwnCuts (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (hs : List (Blocks.Header Info × Nat)) :
+    (recordOwnCuts st o hs).foldl
+      (Node.cutPost AsChainShape.encodeAC st.envelope.self st.envelope.now) st.node =
+      (AsChainShape.recordOwn st o hs).node := by
+  unfold AsChainShape.recordOwn
+  split
+  · rfl
+  · exact foldl_recordBlockCuts st _ _ hs
+  · unfold recordOwnCuts
+    split
+    · rename_i k s h cs he
+      exact False.elim (he _ _ _ _ rfl)
+    · rfl
+
+end Consensus.Goldilocks.Dynasty.Simulation
+
+end

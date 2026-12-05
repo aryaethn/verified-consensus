@@ -110,6 +110,21 @@ def Policy.replay (P : Policy V) (L : CommittedLog) : P.State × List (Option V 
 def markers (L : CommittedLog) : Nat :=
   (L.filter fun e => match e with | .handoff _ _ => true | _ => false).length
 
+/-- Capture-source prefixes, in committed marker order. -/
+def markerPrefixes (L : CommittedLog) : List CommittedLog :=
+  (List.range L.length).filterMap fun i =>
+    match (L[i]? : Option Entry) with
+    | some (.handoff _ _) => some (L.take (i + 1))
+    | _ => none
+
+/-- Capture zero is genesis; capture j ends at the j-th marker. -/
+def markerCapture (L : CommittedLog) (j : Nat) : CommittedLog :=
+  if j = 0 then [] else (markerPrefixes L).getD (j - 1) []
+
+/-- The installed roles lag the latest capture by two and one markers. -/
+def markerPair (L : CommittedLog) : InstalledPair :=
+  ⟨markerCapture L (markers L - 2), markerCapture L (markers L - 1)⟩
+
 def Policy.snapshot (P : Policy V) (L : CommittedLog) : Nat × Weight V :=
   (markers L + 1, P.captured (P.replay L).1)
 
@@ -191,6 +206,8 @@ structure Policy.Serves (P : Policy V) where
 budget; assigned due epochs cannot be cashed out together. A future accrual
 profile must instead state and prove a balance conservation equation. -/
 structure ServiceBinding {Idx : Type} (P : Policy V) (Q : P.Serves) (D : Service Idx) where
+  /-- Pin previous/current roles, not just membership in the installed pair. -/
+  installedPairExact : ∀ L, P.installedPair L = markerPair L
   operationEffect : Tx → Weight V → Prop
   operationConflict : Tx → Tx → Prop
   queue : P.State → List Tx
