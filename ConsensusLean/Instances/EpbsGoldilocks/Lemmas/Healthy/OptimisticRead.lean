@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 
@@ -181,26 +181,12 @@ theorem record_latest_onLine {b x : Node} (hA : Extends Φ b A.latestConfirmed)
     · exact hx
     · exact absurd (hx.trans hA) hn
 
-/-- The ballots of slot `σ` in a pool are assigned to `seats`, and those of signers outside `F`
-naming a frame block are on `b`'s line (the body of S4's `PoolOnLine`). -/
-def PoolLine (Φ : Frame sp.n) (b : Node) (σ : Nat) (seats F : Finset (Fin sp.n))
-    (pool : Pool sp.n Node) : Prop :=
-  ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ seats ∧
-    (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
-      Extends Φ b e.1.target ∨ Extends Φ e.1.target b)
-
-theorem poolLine_iff {Φ : Frame sp.n} {b : Node} {σ : Nat} {seats F : Finset (Fin sp.n)}
-    {pool : Pool sp.n Node} : PoolLine Φ b σ seats F pool ↔
-      ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ seats ∧
-        (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
-          Extends Φ b e.1.target ∨ Extends Φ e.1.target b) := Iff.rfl
-
 /-- **An optimistic step keeps the confirmation at or above `b`** when its pool is on `b`'s
 line, with fewer than three quarters of the seats faulty. -/
 theorem optimistic_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
     (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
-    (hPool : PoolLine Φ b (sp.slot t) seats F A.heads) :
+    (hPool : PoolOnLine Φ b (sp.slot t) seats F A.heads) :
     Extends Φ b (optimistic sp A Φ t).latestConfirmed := by
   classical
   unfold optimistic
@@ -217,11 +203,11 @@ theorem optimistic_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.ro
     · intro a ha
       obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
         (s := sp.slot t) (Finset.mem_filter.mp ha).1
-      exact (hPool (a, u) hu has).1
+      exact (poolOnLine_iff.mp hPool (a, u) hu has).1
     · intro a ha hF
       obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
         (s := sp.slot t) (Finset.mem_filter.mp ha).1
-      exact (hPool (a, u) hu has).2 hF
+      exact (poolOnLine_iff.mp hPool (a, u) hu has).2 hF
 
 /-- **A HEAD attempt keeps the confirmation at or above `b`**, when the pool it ends with is on
 `b`'s line: the walk keeps the confirmation, and the final optimistic step reads that pool. -/
@@ -229,7 +215,7 @@ theorem tryHead_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root)
     {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
     (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
     (self : Fin sp.n)
-    (hPool : PoolLine Φ b (sp.slot t) seats F (tryHead sp A Φ t self).1.heads) :
+    (hPool : PoolOnLine Φ b (sp.slot t) seats F (tryHead sp A Φ t self).1.heads) :
     Extends Φ b (tryHead sp A Φ t self).1.latestConfirmed := by
   revert hPool
   unfold tryHead
@@ -254,7 +240,7 @@ theorem tick_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ
     {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
     (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
     (self : Fin sp.n) (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ)
-    (hPool : PoolLine Φ b (sp.slot t) seats F (tick sp A Φ t self).1.heads) :
+    (hPool : PoolOnLine Φ b (sp.slot t) seats F (tick sp A Φ t self).1.heads) :
     Extends Φ b (tick sp A Φ t self).1.latestConfirmed := by
   revert hPool
   unfold tick
