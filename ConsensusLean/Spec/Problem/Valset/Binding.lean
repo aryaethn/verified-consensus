@@ -111,8 +111,12 @@ structure ExecutionData (S : System V) where
   /-- The checkpoint authenticated by this certificate/acceptance or import,
   not an arbitrary prefix of its candidate. Fixed concrete extraction. -/
   acceptedCheckpoint : S.Run → V → Nat → TestEvent V → Option Ledger
-  /-- Global slot-signature relation over the full request and replay domain.
-  Trace-level signer binding below is not a cryptographic issue/verify model. -/
+  /-- Global at the same Tx, owner slot and domain. RequestIntegrity says signed
+  implies ownerConsent. On a ConsentedSubmitted run, a signed authorized read
+  by an honest node whose mapped owner is independently honest implies
+  SubmittedToSome. This is not a cryptographic signer ↔ person iff, nor a proof
+  that the owner submitted it: SubmittedToSome names an honest awake recipient.
+  Unforgeable covers only delivered Obj signatures. -/
   signed : Tx → Option (Slot V) → Nat → Prop
 
 def ExecutionData.restrict (E : ExecutionData S) (P : S.Run → Prop) :
@@ -167,13 +171,6 @@ failed and successful authenticated quorum tests are included; malformed checks
 that fail before authentication are not eligible quorum tests. -/
 structure ExecutionBinding (S : System V) (M : Policy (Slot V)) (I : Interface S)
     extends ExecutionData S where
-  /-- Trace-level integrity under the consent/read/time guards, not a
-  cryptographic issue/verify assertion. The same runKey resolves the owner. -/
-  signerBinding : ∀ r g v i x k, S.Valid r → i ≤ (S.trace r).cuts →
-    (S.pt r).HonestAt v ((S.trace r).cutTime i) → x ∈ (S.trace r).read g v i →
-    M.authorized x → M.owner x = some k → signed x (some k) (M.domain x) →
-    ((S.pt r).HonestAt (I.runKey r k) ((S.trace r).cutTime i) ∧
-      (S.pt r).SubmittedToSome x ((S.trace r).cutTime i))
   extraction : ∀ r L, I.commitLog r L = L.flatMap (decoder r).entries ∧
     I.transactions r L = L.flatMap (fun root => (decoder r).decode ((decoder r).input root))
   requestProjection : ∀ r L, (I.commitLog r L).filterMap requestTx = I.transactions r L
