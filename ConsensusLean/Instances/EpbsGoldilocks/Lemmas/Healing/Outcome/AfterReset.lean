@@ -20,7 +20,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -1054,15 +1057,10 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
     (hc : e.cut = .fg (.block D true)) :
     let y := r.2.key D.proposer
     let pre := fgBeforeCall r y j p
-    let post := fgBeforeCall r y j (p + 1)
     let L := proposalRead ep r j y (slotStart r D.slot)
     let raw := Goldilocks.Node.frame L.node
     let Φ := eraseFrame raw
     let A := eraseState L.node.ac
-    ∀ (_replay : (eventLog r y j)[p]? = some e → e.cut = .fg (.block D true) →
-        pre.onBlock D = some post)
-      (_reachable : pre.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload)
-      (_held : ∀ q, (fgBeforeCall r y j q).tree ⊆ (Reads.atCut r y (j + 1)).node.fg.tree),
     (Anc (HonestBlocks r) C pre.F ∨
       (L.node.fg = (Reads.atCut r y j).node.fg ∧
         (∀ N M : Beacon (Fintype.card V), (Reads.atCut r y j).node.fg.blocks N.root = some N →
@@ -1075,20 +1073,13 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
         ∃ H ⊆ r.2.sel (.c1 s), (r.2.sel (.c1 s)).card < 2 * H.card ∧
           ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
             ∃ b i, b.signer = k ∧ b.slot = s ∧ EmittedAt r b i ∧
-              RunExtends r ⟨B.root, .pending⟩ b.target ∧
-              (∀ X ∈ (Reads.atCut r y j).node.fg.tree, X.root = b.target.root →
-                X.slot ≤ b.slot ∧ (X.slot = b.slot → b.target.status = .pending)) ∧
-              (let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
-               let U := Reads.atCut r y j
-               NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
-               IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
-               (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
-               (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
-               ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
-                 (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id)))) →
+              RunExtends r ⟨B.root, .pending⟩ b.target)) →
     ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧ P ∈ pre.tree := by
-  intro y pre post L raw Φ A replay hpre held hcase
-  have hstep := replay he hc
+  intro y pre L raw Φ A hcase
+  have hstep : pre.onBlock D = some (fgBeforeCall r y j (p + 1)) :=
+    fgBeforeCall_of_accepted_block he hc
+  have hpre := reachable_fgBeforeCall (r := r) y j p
+  have held (q : Nat) := (fgBeforeCall_tree_bounds (r := r) y j q).2
   rcases hcase with hfinal | ⟨hfg, hEnvelope, B, hB, hCB, hBs, hAnchor, H, hH, hMajority, hCasts⟩
   · exact held_parent_of_finalized_at_accept hclean hD hstep hpre (held p) (held (p + 1)) hfinal
   classical
@@ -1111,14 +1102,22 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
     (by omega) hfg hB hBs (sampled_full_prefix_of_proposal (B := B) hD.1 hfg hEnvelope) hAnchor ?_
   refine proposal_votes_of_directional_casts hclean.1 hd hD hs hg hz hcall H ?_
   intro k hk
-  obtain ⟨hHon, b, i, hkey, hb, hem, hcast, hshape, hrelay⟩ := hCasts k hk
-  have hB' : B ∈ (Reads.atCut r y j).node.fg.toFrame.tree := by
-    rw [← hfg]
-    exact hB.1
+  obtain ⟨hHon, b, i, hkey, hb, hem, hcast⟩ := hCasts k hk
+  obtain ⟨q, hq, hhead, hh⟩ := emittedAt_iff.mp hem
+  have hrelay : EarlyCastDependencies r g z s i j y b := by
+    rw [earlyCastDependencies_iff]
+    dsimp only
+    intro hnet hgs hy hc hz htime hrestart hfloor
+    obtain ⟨X, hX, hroot, hheld, _, hfull⟩ :=
+      cast_target_relayed_early hclean.1 hnet hq hhead hh hb hgs hy hc hz htime hrestart hfloor
+    exact ⟨X, hX, hroot, hheld, fun hf => by
+      obtain ⟨E, t, _, hE, hbind⟩ := hfull hf
+      exact ⟨E, ⟨t, hE⟩, hbind⟩⟩
   obtain ⟨X, hX, hroot, hAnc, _, hEnv⟩ :=
-    drained_cast_inputs hclean hd hD hs hg hz hcall hem hcast (hsub (hfg.symm ▸ hB'.1))
-      (hB'.2.mono (hfg ▸ hsub)) (earlyCastDependencies_iff.mpr hrelay)
-  obtain ⟨hslot, hstatus⟩ := hshape X hX hroot
+    drained_cast_inputs hclean hd hD hs hg hz hcall hem hcast (hsub hB.1.1)
+      ((hfg ▸ hB.1.2).mono (hfg ▸ hsub)) hrelay
+  obtain ⟨hslot, hstatus⟩ := (honestTargetSlot_iff.mp (honestTargetSlot_of_run hclean.1 hclean.2))
+    b i hem X (hsub (hfg.symm ▸ hX)) hroot
   have htarget := proposal_target_of_relay hclean hD hroot hX hEnv hslot hstatus hcast
     hfg hB.1 hAnc hsub
   exact ⟨fun hf => hHon (r.2.point.faultyAt_mono (hDtime.trans_le hEnd) hf),

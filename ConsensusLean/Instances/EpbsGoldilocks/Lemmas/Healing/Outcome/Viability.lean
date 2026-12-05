@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
@@ -11,12 +12,15 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
@@ -282,6 +286,60 @@ theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V
     have hslot := hs.symm.trans (slot_of_tryHead_emission hcast hmsg)
     exact emitted_head_of_ready_walk (A := A) (t := evtTime r k)
       (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hcast hmsg
+
+/-- Restrict the logged opening invariant to a counted emission. This uses the
+writing event of the tally, not a later observation of the same ballot. -/
+theorem emitted_opening_target {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {Q : Beacon (Fintype.card V)} {z : Time} (hun : OpeningHeadUnanimous r Q z)
+    {v : HeadVote (Fintype.card V)} {j : Nat} (he : EmittedAt r v j)
+    (hs : v.slot = Q.slot) (hz : evtTime r j ≤ z) : v.target = ⟨Q.root, .pending⟩ := by
+  obtain ⟨q, hq, hhead, hh⟩ := emittedAt_iff.mp he
+  obtain ⟨⟨e, he, ℓ, hcut, em, hem, hmsg⟩, _⟩ := Family.mem_talliesAt hv hq hhead
+  exact (openingHeadUnanimous_iff r Q z).mp hun _ j e ℓ em v
+    ((head_cast_sends hv hq hhead).2.1.symm ▸ hh) he hcut hem hmsg hs hz
+
+/-- Count the opening slot's horizon-honest seats at their real vote deadline.
+Unlike a uniform committee bound, this needs no deadline beyond the opening. -/
+theorem opening_directional_majority {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hclean : CleanRun r)
+    {g a z : Time} {u : Nat} (hd : DrainedAt ep r g a u z)
+    {Q : Beacon (Fintype.card V)} (hQ : Q ∈ HonestBlocks r)
+    (hs : 1 ≤ Q.slot) (hg : g ≤ slotStart r (Q.slot - 1))
+    (hz : slotStart r Q.slot + r.1.ΔAC ≤ z) (hun : OpeningHeadUnanimous r Q z) :
+    ∃ H ⊆ r.2.sel (.c1 Q.slot), (r.2.sel (.c1 Q.slot)).card < 2 * H.card ∧
+      ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+        ∃ b i, b.signer = k ∧ b.slot = Q.slot ∧ EmittedAt r b i ∧
+          RunExtends r ⟨Q.root, .pending⟩ b.target := by
+  classical
+  let seats := r.2.sel (.c1 Q.slot)
+  let honest := fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have : Nonempty V := ⟨r.2.key Q.proposer⟩
+  have hsize := hclean.1.selValid (.c1 Q.slot)
+  change seats.card = min ep.headSeats (Fintype.card V) at hsize
+  have hne : seats.Nonempty := Finset.card_pos.mp
+    (hsize.symm ▸ lt_min ep.headSeats_pos Fintype.card_pos)
+  have hH := hd.2.2.1
+  have hΔ := r.1.ΔAC_pos
+  have hZ := hd.2.2.2.2.2
+  have hT : slotStart r Q.slot + r.1.ΔAC ≤ r.2.horizon := hz.trans hZ
+  have hG : max g 0 ≤ slotStart r Q.slot + r.1.ΔAC := by
+    have hle : (Q.slot - 1 : Nat) ≤ Q.slot := Nat.sub_le _ _
+    have hle' : ((Q.slot - 1 : Nat) : Int) ≤ (Q.slot : Int) := by exact_mod_cast hle
+    unfold slotStart at hg ⊢
+    exact max_le (by nlinarith) (by positivity)
+  have hbad := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hH hG hT) hne
+  change 2 * (seats.filter fun k => ¬ honest k).card < seats.card at hbad
+  have hcard := Finset.card_filter_add_card_filter_not (s := seats) honest
+  refine ⟨seats.filter honest, Finset.filter_subset _ _, ?_, ?_⟩
+  · change seats.card < 2 * (seats.filter honest).card
+    omega
+  · intro k hk
+    obtain ⟨hks, hHon⟩ := Finset.mem_filter.mp hk
+    obtain ⟨b, i, hem, hkey, hb, hi⟩ := honest_seat_casts_by hclean.1 hH.2.1.2 hs hg hT hks hHon
+    refine ⟨hHon, b, i, hkey, hb, hem, ?_⟩
+    rw [emitted_opening_target hclean.1 hun hem hb (hi.trans hz)]
+    exact ⟨Q, hQ, .refl⟩
 
 /-- If a consumer holds a descendant of the designated carrier, the carrier and
 the protected source are in its own tree. The carrier keeps its height even if
