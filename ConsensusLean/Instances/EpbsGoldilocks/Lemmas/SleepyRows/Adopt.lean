@@ -356,8 +356,8 @@ theorem event_label_le (hv : (epbsSystem ep V).Valid r) {y : V} {j p ℓ : Nat} 
 
 /-- **An honest confirmation event of the proposal's slot or later, before that slot's update,
 is comparable with the proposal**: its label is the slot or the next (`event_label_le`), an
-honest HEAD of its label supports it (`SleepyReadInputs.supporter`), and those HEADs extend the
-proposal (`pivot_heads`, and the next-slot carry for slot `s + 1`). -/
+honest HEAD of its label supports it (`SlottedConfirmation.sleepy_supporter`), and those HEADs
+extend the proposal (`pivot_heads`, and the next-slot carry for slot `s + 1`). -/
 theorem pivot_event_late (hr : SleepyReadInputs ep V)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
@@ -370,7 +370,8 @@ theorem pivot_event_late (hr : SleepyReadInputs ep V)
     CompatibleNodes r x ⟨B.root, .pending⟩ := by
   have hv := hrun.1.1
   have hΔ := r.1.ΔAC_pos
-  obtain ⟨a, k, hE, haℓ, hxa⟩ := hr.supporter r hrun hsvc hy (hj.trans hd) hx
+  obtain ⟨-, k, -, a, -, hE, -, haℓ, hxa⟩ :=
+    SlottedConfirmation.sleepy_supporter hrun hsvc hy (hj.trans hd) hx
   have hpivot := pivot_heads r hr hrun hsvc hfr hB hready hhold
   -- the label is the proposal's slot or the next
   have hℓ1 : ℓ ≤ B.slot + 1 := by

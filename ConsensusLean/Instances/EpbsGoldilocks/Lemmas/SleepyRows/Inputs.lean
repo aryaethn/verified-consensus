@@ -10,8 +10,7 @@ the Sleepy invariant and the sleepy service. `SleepyReadInputs` states the facts
 inclusion needs beyond the invariant: an honest node's record or finalized root keeps
 covering a node it covered, a ready reader's confirmed read is at or above its record
 unless the record is at or below its finalized root, HEAD extension above a confirmation,
-lock provenance, the next-slot carry of a held proposal, an honest supporter of each
-confirmation event, and the deadline replay inputs. -/
+lock provenance, the next-slot carry of a held proposal, and the deadline replay inputs. -/
 
 public section
 
@@ -90,14 +89,6 @@ structure SleepyReadInputs : Prop where
     (∀ a j, EmittedAt r a j → a.slot = B.slot → RunExtends r ⟨B.root, .pending⟩ a.target) →
     (∃ a j, EmittedAt r a j ∧ a.slot = B.slot) →
     ∀ b k, EmittedAt r b k → b.slot = B.slot + 1 → RunExtends r ⟨B.root, .pending⟩ b.target
-  /-- **An honest confirmation event has an honest supporting HEAD of its label**, recorded
-  and above the event (the Sleepy invariant lane's `SlottedConfirmation.sleepy_supporter`). -/
-  supporter : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-    ACServiceBefore r r.2.horizon → ∀ {y : V} {j p ℓ : Nat} {x : Node},
-    r.2.point.HonestAt y (evtTime r j) → evtTime r j ≤ r.2.horizon →
-    SlottedConfirmation r y j p ℓ x →
-    ∃ (a : HeadVote (Fintype.card V)) (k : Nat), EmittedAt r a k ∧ a.slot = ℓ ∧
-      RunExtends r x a.target
   /-- **The deadline replay inputs of a held proposal** (`DeadlineCastInputs`, lane B's
   `deadline_walk_of_proposer_replay_of_ready`): FULL-ancestor readiness on the cast input,
   shared frame geometry and score view, the proposer's parent tip, and the replay comparisons. -/
@@ -133,12 +124,6 @@ theorem SleepyReadInputs.of_record
       (∃ a j, EmittedAt r a j ∧ a.slot = B.slot) →
       ∀ b k, EmittedAt r b k → b.slot = B.slot + 1 →
         RunExtends r ⟨B.root, .pending⟩ b.target)
-    (supporter : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → ∀ {y : V} {j p ℓ : Nat} {x : Node},
-      r.2.point.HonestAt y (evtTime r j) → evtTime r j ≤ r.2.horizon →
-      SlottedConfirmation r y j p ℓ x →
-      ∃ (a : HeadVote (Fintype.card V)) (k : Nat), EmittedAt r a k ∧ a.slot = ℓ ∧
-        RunExtends r x a.target)
     (deadline : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r →
       ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
@@ -146,7 +131,7 @@ theorem SleepyReadInputs.of_record
       r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
       DeadlineCastInputs r i B) :
     SleepyReadInputs ep V :=
-  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends, locks, carry, supporter, deadline⟩
+  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends, locks, carry, deadline⟩
 
 end Consensus.EpbsGoldilocks
 
