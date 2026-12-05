@@ -8,9 +8,11 @@ namespace Consensus.Goldilocks.Dynasty
 installed-pair witnesses required by accountable safety. -/
 theorem opening_event_witness {V : Type} [Fintype V]
     {sys : System V} {M : Valset.Policy (Valset.Slot V)} {I : Valset.Interface sys}
-    (binding : Valset.ExecutionBinding sys M I) (r : sys.Run)
-    (hv : sys.Valid r ∧ ¬ sys.Excuse r) (v : V) (i c : Nat)
+    (r : sys.Run) (v : V) (i c : Nat)
     (hc : c ≤ i) (e : Valset.TestEvent V) (he : e ∈ I.events r v c)
+    (predecessor : e.preState = I.commitLog r e.candidate.dropLast)
+    (previous : e.previous.log = (M.installedPair e.preState).previous)
+    (current : e.current.log = (M.installedPair e.preState).current)
     (hp : e.passed = true) (a : Valset.Source V)
     (role : (e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log) ∨
       (e.current.snapshot = a.snapshot ∧ e.current.log = a.log))
@@ -23,19 +25,18 @@ theorem opening_event_witness {V : Type} [Fintype V]
         e.candidate = L.take (k + 1) ∧ e.preState = I.commitLog r (L.take k) ∧
         ((e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log) ∨
          (e.current.snapshot = a.snapshot ∧ e.current.log = a.log)) := by
-  have wf := binding.eventWellFormed r v c e hv ((binding.eventsExact r v c e).mp he)
   have takePre : L.take pre.length = pre := by simp [hL]
   have takeRoot : L.take (pre.length + 1) = pre ++ [root] := by
     rw [hL, List.take_append]; simp
   have state : e.preState = I.commitLog r (L.take pre.length) := by
-    rw [wf.2.2.2.2.1, hcan, List.dropLast_concat, takePre]
+    rw [predecessor, hcan, List.dropLast_concat, takePre]
   refine ⟨pre.length, by simp [hL], takeRoot ▸ missing, ?_,
     c, e, hc, he, hp, hcan.trans takeRoot.symm, state, role⟩
   rw [← state]
   rcases role with ⟨_, log⟩ | ⟨_, log⟩
-  · rw [← log, wf.2.2.2.2.2.1]
+  · rw [← log, previous]
     simp [Valset.Policy.installed, Valset.InstalledPair.logs]
-  · rw [← log, wf.2.2.2.2.2.2.1]
+  · rw [← log, current]
     simp [Valset.Policy.installed, Valset.InstalledPair.logs]
 
 /-- Restricting a successful history beyond an opening preserves the opening

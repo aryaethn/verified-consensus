@@ -253,6 +253,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RoleLogs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Source
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Accountable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchConsumed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchInvariant

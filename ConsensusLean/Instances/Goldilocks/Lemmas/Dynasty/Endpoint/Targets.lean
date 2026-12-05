@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Rows
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Accountable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RoleLogs
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -17,7 +19,10 @@ theorem progress_fits :
   sorry
 
 theorem accountable : Accountable S A V cfg C K := by
-  sorry
+  apply accountable_of_installed_logs S A cfg C K
+  intro hC M hM r v i e he
+  obtain ⟨binding⟩ := K.serviceBinding V C hC M hM
+  exact Binding.event_installed_logs S cfg M (C.serves M hM) K.service binding r v i e he
 
 theorem chain_claims
     (hv : OutputValid S V cfg C) (hn : Nested S V cfg C)
