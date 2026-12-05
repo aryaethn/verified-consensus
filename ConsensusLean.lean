@@ -66,6 +66,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Delivery
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.HonestBallots
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomainFull
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextCast
