@@ -350,7 +350,8 @@ theorem tallies_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
       ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
         (∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
           AC.joined (params (Reads.atCut r y i)) (Reads.atCut r y i).node.ac q.time ∧
-            AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac := by
+            AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac ∧
+            FrameAbove (Reads.atCut r y i) (Reads.atCut r y (i + 1)) q := by
   cases hev : r.2.events[i]? with
   | none =>
     obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
@@ -380,7 +381,8 @@ theorem mem_talliesAt (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
     (hh : q.emittedHead = some h) :
     (∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
       AC.joined (params (Reads.atCut r y i)) (Reads.atCut r y i).node.ac q.time ∧
-        AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac := by
+        AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac ∧
+        FrameAbove (Reads.atCut r y i) (Reads.atCut r y (i + 1)) q := by
   obtain ⟨qs, hqs, hall⟩ := tallies_event hv y i
   simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
     List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq

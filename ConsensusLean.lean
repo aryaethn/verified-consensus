@@ -54,6 +54,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Unforge
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
@@ -1119,6 +1120,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Geo
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldChains
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldSafety
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Prefix
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Records

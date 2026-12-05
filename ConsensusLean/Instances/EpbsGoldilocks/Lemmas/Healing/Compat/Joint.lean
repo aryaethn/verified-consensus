@@ -523,6 +523,14 @@ theorem jointCarryStep_iff {r : (epbsSystem ep V).Run} {H σ : Nat} {g : Time} :
       (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
       g ≤ 4 * r.1.ΔAC * σ → LockCarryStep r H (JointLock r σ)) := Iff.rfl
 
+theorem attSourcedByLock_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} {H : Nat} :
+    AttSourcedByLock r Q H ↔ ∀ j w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
+        ∃ l, Q l (j + 1) ∧ ∃ T ∈ HeldBlocks r, T.root = a.T ∧
+          ∃ L ∈ HeldBlocks r, L.root = l.target.root ∧ Goldilocks.Anc (HeldBlocks r) T L :=
+  Iff.rfl
+
 theorem highAt_iff {r : (epbsSystem ep V).Run} {H ρ : Nat} : HighAt r H ρ ↔
     ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
       ∃ X ∈ (Reads.atCut r x i).node.fg.tree, X.root = ρ ∧

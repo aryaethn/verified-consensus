@@ -49,7 +49,7 @@ variable {r : (epbsSystem ep V).Run}
 
 /-- An honest attestation in a block of a node's store at cut `k` was released by its signer at
 an event before `k`. -/
-private theorem held_att_released (hv : (epbsSystem ep V).Valid r) (hn : 0 < (pubOf r.1).n)
+theorem held_att_released (hv : (epbsSystem ep V).Valid r) (hn : 0 < (pubOf r.1).n)
     {v : V} {k : Nat} {Y : Beacon (Fintype.card V)}
     (hY : Y ∈ (Reads.atCut r v k).node.fg.tree) {a : Goldilocks.FG.Att (Fintype.card V)}
     (ha : a ∈ Y.fgPayload) (hk : r.2.point.HonestAt (r.2.key a.val) r.2.horizon) :
