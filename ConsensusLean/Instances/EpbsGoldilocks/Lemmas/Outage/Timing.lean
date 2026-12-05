@@ -262,6 +262,39 @@ theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z :
   exact EnvPoint.opponents_inter_lt_of_retain _ (show z ≤ r.2.point.lookAhead (5 * Δ) z from
     le_min (le_add_of_nonneg_right (by positivity)) hz) hcount'
 
+open Classical in
+/-- Count holders and opponents in the signer-index space of the declaration,
+by pulling the outage populations back along the run's key bijection. -/
+theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z : Time)
+    (hz : z ≤ r.2.horizon) (hne : (r.2.sel (.c1 s)).Nonempty)
+    (hvote : let u : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+      max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ u ∧ u ≤ z) :
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    ((r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ O)).card <
+      ((r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ R)).card := by
+  intro η c R O
+  let K := r.2.sel (.c1 s)
+  have cards (U : Finset V) : (K.filter (fun k => r.2.key k ∈ U)).card =
+      (U ∩ K.map r.2.key.toEmbedding).card := by
+    rw [← Finset.card_map r.2.key.toEmbedding]
+    congr 1
+    ext y
+    constructor
+    · intro hy
+      obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hy
+      obtain ⟨hk, hU⟩ := Finset.mem_filter.mp hk
+      exact Finset.mem_inter.mpr ⟨hU, Finset.mem_map.mpr ⟨k, hk, rfl⟩⟩
+    · intro hy
+      obtain ⟨hU, hy⟩ := Finset.mem_inter.mp hy
+      obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hy
+      exact Finset.mem_map.mpr ⟨k, Finset.mem_filter.mpr ⟨hk, hU⟩, rfl⟩
+  change (K.filter (fun k => r.2.key k ∈ O)).card < (K.filter (fun k => r.2.key k ∈ R)).card
+  rw [cards O, cards R]
+  exact outage_vote_opponents_lt h s z hz hne hvote
+
 /-- An FG-size quorum contains a signer honest at the observation time. Use the
 population bound, not the C1 bound: FG rows need not belong to a C1 committee. -/
 theorem outage_fg_quorum_honest (h : OutagePolicy r T b₀ b₁) {t : Time}

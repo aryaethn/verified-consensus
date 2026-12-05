@@ -146,7 +146,7 @@ FULL-line viability are needed to keep the projection *above* the protected node
 theorem outageLiveFastCompatible_of_stored (clean : CleanRun r) {a : Node} {cut : Nat}
     (stored : ∀ y i, i < cut → r.2.point.HonestAt y (evtTime r i) → ∀ e ∈ eventLog r y i,
       ∀ ℓ, e.cut = .ac ℓ → ℓ.call = .toFG →
-      (eraseFrame ℓ.frame).tree ⊆ HonestBlocks r ∧
+      (∀ B ∈ (eraseFrame ℓ.frame).tree, ∃ C ∈ HonestBlocks r, eraseBlock C = eraseBlock B) ∧
       ∀ l ∈ (eraseState e.acPre).locks, l.fast →
         (Family.params (Reads.atCut r y i)).slot (evtTime r i) ≤ l.slot + 2 →
         CompatibleNodes r a l.target) :
@@ -154,7 +154,7 @@ theorem outageLiveFastCompatible_of_stored (clean : CleanRun r) {a : Node} {cut 
   intro y i hi hy e he ℓ hℓ hc sp t l hl hf hs
   obtain ⟨htree, hstored⟩ := stored y i hi hy e he ℓ hℓ hc
   obtain ⟨m, hm, _, ⟨D, hD, _⟩, hslot, hfast, _, _, hbelow⟩ := AC.mem_live hl
-  have hlm := run_extends_of_frame_subset (fun B hB => ⟨B, htree hB, rfl⟩) hD hbelow
+  have hlm := run_extends_of_frame_subset htree hD hbelow
   rcases hstored m hm (hfast ▸ hf) (hslot ▸ hs) with ham | hma
   · exact run_extends_total clean ham hlm
   · exact Or.inr (hlm.trans hma)
@@ -198,14 +198,15 @@ theorem outage_pending_compatible_of_source (clean : CleanRun r) {a : Node} {cut
     (locks : OutageLiveFastCompatible r a cut) {y : V} {i : Nat} (hi : i < cut)
     (hy : r.2.point.HonestAt y (evtTime r i)) {e : LogEntry (Family.params (Reads.atCut r y i))}
     (he : e ∈ eventLog r y i) {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
-    (hℓ : e.cut = .ac ℓ) (hc : ℓ.call = .toFG) (htree : (eraseFrame ℓ.frame).tree ⊆ HonestBlocks r)
+    (hℓ : e.cut = .ac ℓ) (hc : ℓ.call = .toFG)
+    (htree : ∀ B ∈ (eraseFrame ℓ.frame).tree, ∃ C ∈ HonestBlocks r, eraseBlock C = eraseBlock B)
     {E B : Beacon (Fintype.card V)}
     (hB : ((epbsAC (Family.params (Reads.atCut r y i))).toFG e.acPre ℓ.frame (evtTime r i)).2 =
       some B)
     (entry : ∀ st, RunExtends r ⟨E.root, .pending⟩ ⟨B.root, st⟩)
     : CompatibleNodes r a ⟨E.root, .pending⟩ := by
   obtain ⟨_, x, hBr, source⟩ :=
-    outage_toFG_source_compatible clean locks hi hy he hℓ hc (fun D hD => ⟨D, htree hD, rfl⟩) hB
+    outage_toFG_source_compatible clean locks hi hy he hℓ hc htree hB
   have hEx : RunExtends r ⟨E.root, .pending⟩ x := by
     rw [show x = ⟨B.root, x.status⟩ by rw [hBr]]
     exact entry x.status
@@ -442,6 +443,19 @@ theorem outage_cache_entry_source (clean : CleanRun r) (hout : OutagePolicy r T 
     fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) i hj hi) hf)
   obtain ⟨E, hE, hET, hx⟩ := outage_attest_entry_source clean locks hj hjh hs ho hm
   exact ⟨E, hE, hET.trans hT, hx⟩
+
+/-- Cache compatibility at PENDING follows from the historical live-lock invariant.
+It does not assert that a FULL ancestor is still viable in the current FG frame. -/
+theorem outage_cache_pending_compatible (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    {p : Node} {v : V} {i : Nat} (hi : i ≤ r.2.events.length)
+    (locks : OutageLiveFastCompatible r p i) {X : Beacon (Fintype.card V)}
+    (hX : X = (Reads.atCut r v i).node.fg.J ∨ X = (Reads.atCut r v i).node.fg.F)
+    (nonGenesis : X.root ≠ ep.genesisRoot) : CompatibleNodes r p ⟨X.root, .pending⟩ := by
+  obtain ⟨E, _, hE, x, hx, hEx⟩ := outage_cache_entry_source clean hout hi locks hX nonGenesis
+  rw [← hE]
+  rcases hx with hpx | hxp
+  · exact run_extends_total clean hpx hEx
+  · exact Or.inr (hEx.trans hxp)
 
 /-- Restart clears the short-lived vote pools, not the matching envelope and
 positive observation used by FULL domain membership. -/
