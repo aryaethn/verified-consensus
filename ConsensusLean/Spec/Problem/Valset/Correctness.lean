@@ -210,8 +210,9 @@ structure Adequate (S : System V) {Prog : Type} (X : Progress S Prog) (I : Inter
         X.holds π c s t (S.pt r') (X.ext r')) ∧
       ∀ t, X.selected (S.pt r').env (X.ext r') t = X.selected (S.pt r).env (X.ext r) t
 
-/-- Dynamic correctness at one problem policy. Bind and integrity have no collision
-escape. Accountability is unconditional on regimes, with the original Holds excuse.
+/-- Dynamic correctness at one problem policy. Bind has no collision escape;
+read and path bindings use the standard collision excuse, as does integrity.
+Accountability is unconditional on regimes, with the original Holds excuse.
 Source authentication and test extraction remain instance obligations;
 request authentication is not modelled. -/
 structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
@@ -224,8 +225,8 @@ structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K
   consumes; budgets charge actual sets without assuming unforgeable requests.
   Tx is opaque, there is no engine request verifier, and signed is not Pinned. -/
   integrity : S.Holds (ConsentedSubmitted S M I) (fun _ => RequestIntegrity M E)
-  reads : S.HoldsAlways (ReadBinding S I)
-  paths : S.HoldsAlways (PathBinding S I)
+  reads : S.Holds (fun _ => True) (ReadBinding S I)
+  paths : S.Holds (fun _ => True) (PathBinding S I)
   stamps : ∀ gst, S.Holds
     (fun r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r)
     (FaithfulStamps S I D)

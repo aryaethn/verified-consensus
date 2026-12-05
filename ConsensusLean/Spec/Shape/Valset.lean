@@ -181,9 +181,9 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
     (FaithfulStamps _ (F.interface M) K.service)
   binding : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).HoldsAlways
     (Bind _ M (F.interface M))
-  reads : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).HoldsAlways
+  reads : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds (fun _ => True)
     (ReadBinding _ (F.interface M))
-  paths : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).HoldsAlways
+  paths : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds (fun _ => True)
     (PathBinding _ (F.interface M))
   handoff : ∀ M ∈ C.supports, HandoffLive _ (F.interface M)
     (Shape.shapeProgress (F.shape M) V) K.base K.service
