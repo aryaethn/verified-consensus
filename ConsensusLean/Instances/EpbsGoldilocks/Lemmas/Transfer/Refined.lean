@@ -2148,7 +2148,7 @@ private theorem extends_proposer_tip_of_proposal {n k : Nat} {Φ Ψ : Frame n}
   exact proposer_prefix_of_cast_prefix hRoot hTree hB hBs (hz ▸ hxz) .refl
 
 /-- A resolved status cannot receive singleton HEAD support at its own slot. -/
-private theorem proposer_fresh_support_off_split {sp : Goldilocks.AC.ACParams} {P : State sp.n}
+theorem proposer_fresh_support_off_split {sp : Goldilocks.AC.ACParams} {P : State sp.n}
     {p : Tally sp.n} (hP : WalkInput sp p true P) {k : Nat} (ht : sp.slot p.time = k + 1)
     (hFin : p.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree)
     {B : Beacon sp.n} (hB : B ∈ p.frame.tree) (hs : B.slot = k) {s : Status}
