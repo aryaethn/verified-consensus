@@ -250,7 +250,7 @@ theorem viable_line_at_read (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
     (hFb : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F b)
@@ -260,7 +260,8 @@ theorem viable_line_at_read (hv : (epbsSystem ep V).Valid r)
     b ∈ Ψ.viableTree Ψ.tree ∧
       (b ∈ Ψ.viableHeads ∨ ∃ C ∈ Ψ.viableTree Ψ.tree, ChildBinds b C st₀) :=
   viable_line_at_store hv hD
-    (fun j hj w t o hs ho hw a hm hH => hCst j hj w t o hs ho hw a hm hH v k hk) hbk hFb hh
+    (fun j hj w t o hs ho hw a hm hH X hX hXr =>
+      hCst j hj w t o hs ho hw a hm hH v k hk X hX hXr hbk) hbk hFb hh
 
 /-- **The viable line in an erased frame of the read store** (`viable_line_at_store_erase`), with
 the line condition in every store. -/
@@ -271,7 +272,7 @@ theorem viable_line_at_read_erase (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
     (hFb : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F b)
@@ -281,7 +282,8 @@ theorem viable_line_at_read_erase (hv : (epbsSystem ep V).Valid r)
     eraseBlock b ∈ Φ.viableTree Φ.tree ∧ (eraseBlock b ∈ Φ.viableHeads ∨
       ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds (eraseBlock b) C st₀) :=
   viable_line_at_store_erase hv hD
-    (fun j hj w t o hs ho hw a hm hH => hCst j hj w t o hs ho hw a hm hH v k hk) hbk hFb hh hfg
+    (fun j hj w t o hs ho hw a hm hH X hX hXr =>
+      hCst j hj w t o hs ho hw a hm hH v k hk X hX hXr hbk) hbk hFb hh hfg
 
 /-- **⟨b, st⟩ is in the domain at an honest read** (`status_domain_at_store`), with the line
 condition in every store. -/
@@ -292,7 +294,7 @@ theorem status_domain_at_read (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
     (hFb : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F b)
@@ -303,7 +305,8 @@ theorem status_domain_at_read (hv : (epbsSystem ep V).Valid r)
     let Ψ := Goldilocks.Node.frame L.node
     AC.domain (Family.params L) L.node.ac Ψ Ψ.tree ⟨b.root, st₀⟩ :=
   status_domain_at_store hv hD
-    (fun j hj w t o hs ho hw a hm hH => hCst j hj w t o hs ho hw a hm hH v k hk) hbk hFb hh hR
+    (fun j hj w t o hs ho hw a hm hH X hX hXr =>
+      hCst j hj w t o hs ho hw a hm hH v k hk X hX hXr hbk) hbk hFb hh hR
 
 /-- **⟨b, FULL⟩ is in the domain at an honest read** (no slot bound): `status_domain_at_read`
 at FULL. -/
@@ -314,7 +317,7 @@ theorem full_domain_at_read (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C .full ∧ st.Anc C X)
     (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
     (hFb : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F b)
@@ -341,7 +344,7 @@ theorem viable_line_substore_closed (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     {L : Family.Local ep (Model.pubOf r.1)}
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
@@ -384,7 +387,8 @@ theorem viable_line_substore_closed (hv : (epbsSystem ep V).Valid r)
         st.Anc E b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C E := by
     intro Y hY a ha haH hH E hE hEr
     obtain ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn (hT hY) ha haH
-    rcases hCst j hj _ t o hs ho haH a hom hH v k hk E (hT hE) hEr with h | ⟨C, -, hCB, hCE⟩
+    rcases hCst j hj _ t o hs ho haH a hom hH v k hk E (hT hE) hEr
+      (hT hbk) with h | ⟨C, -, hCB, hCE⟩
     · exact Or.inl (restrict h hbk)
     · have hCE' := restrict hCE hE
       exact Or.inr ⟨C, anc_mem_left hCE' hE, hCB, hCE'⟩
@@ -421,7 +425,7 @@ theorem status_domain_substore_closed (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     {L : Family.Local ep (Model.pubOf r.1)}
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
@@ -450,7 +454,7 @@ theorem viable_line_substore_strict (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     {L : Family.Local ep (Model.pubOf r.1)}
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
@@ -496,7 +500,8 @@ theorem viable_line_substore_strict (hv : (epbsSystem ep V).Valid r)
         st.Anc E b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C E := by
     intro Y hY a ha haH hH E hE hEr
     obtain ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn (hT hY) ha haH
-    rcases hCst j hj _ t o hs ho haH a hom hH v k hk E (hT hE) hEr with h | ⟨C, -, hCB, hCE⟩
+    rcases hCst j hj _ t o hs ho haH a hom hH v k hk E (hT hE) hEr
+      (hT hbk) with h | ⟨C, -, hCB, hCE⟩
     · exact Or.inl (restrict h hbk)
     · have hCE' := restrict hCE hE
       exact Or.inr ⟨C, anc_mem_left hCE' hE, hCB, hCE'⟩
@@ -531,7 +536,7 @@ theorem viable_line_substore (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     {L : Family.Local ep (Model.pubOf r.1)}
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
@@ -559,7 +564,7 @@ theorem status_domain_substore (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     {L : Family.Local ep (Model.pubOf r.1)}
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
@@ -600,7 +605,7 @@ theorem viable_line_substore_slot (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     {L : Family.Local ep (Model.pubOf r.1)}
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
@@ -635,7 +640,7 @@ theorem status_domain_substore_slot (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     {L : Family.Local ep (Model.pubOf r.1)}
     (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
