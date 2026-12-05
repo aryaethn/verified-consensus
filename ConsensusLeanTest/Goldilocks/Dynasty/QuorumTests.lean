@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Spec.FG.State
 public import ConsensusLean.Instances.Goldilocks.Spec.Common.Block
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Block
-public import ConsensusLean.Instances.Goldilocks.AsChainShape.Dynasty
+public import ConsensusLean.Instances.Goldilocks.DynastyAsChainShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
 
 @[expose] public section

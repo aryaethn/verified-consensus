@@ -96,7 +96,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Reads
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
-public import ConsensusLean.Instances.Goldilocks.AsChainShape.Dynasty
+public import ConsensusLean.Instances.Goldilocks.DynastyAsChainShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationResult

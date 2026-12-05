@@ -854,6 +854,8 @@ are the intended ones.
 `Instances/Goldilocks/Statements/Dynasty` contains the pending dynamic contract, premises,
 headlines and premise-realizability target. It is trusted and protected by the instance snapshot,
 but is not part of the Challenge/Solution endpoint. Promotion waits for proofs and review.
+Its concrete registry-indexed adapter is `Instances/Goldilocks/DynastyAsChainShape.lean`,
+a trusted sibling of the stock `AsChainShape.lean` and `NodeAsChainShape.lean`.
 
 The Goldilocks obligations endpoint is `Instances/Goldilocks/Statements/Obligations` (trusted surface,
 protected snapshot), stated over the Spec it reaches (`Instances/Goldilocks/Spec/`, `AsChainShape.lean`). The

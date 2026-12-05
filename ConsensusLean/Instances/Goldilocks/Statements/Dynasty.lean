@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Statements.Obligations
-public import ConsensusLean.Instances.Goldilocks.AsChainShape.Dynasty
+public import ConsensusLean.Instances.Goldilocks.DynastyAsChainShape
 
 @[expose] public section
 

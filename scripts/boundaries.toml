@@ -405,7 +405,8 @@ about = "runs (Trace NodeState, Node.LocalRun), premises, outputs, the concrete 
 [[layer]]
 name = "Instances.Goldilocks.AsChainShape"
 prefixes = ["ConsensusLean.Instances.Goldilocks.AsChainShape",
-            "ConsensusLean.Instances.Goldilocks.NodeAsChainShape"]
+            "ConsensusLean.Instances.Goldilocks.NodeAsChainShape",
+            "ConsensusLean.Instances.Goldilocks.DynastyAsChainShape"]
 expose = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common", "Instances.Goldilocks.Spec.FG",
          "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.AC",
@@ -2215,7 +2216,7 @@ trusted_paths = ["ConsensusLean/Init.lean", "ConsensusLean/Init", "ConsensusLean
                  "ConsensusLean/Instances/Goldilocks/Spec", "ConsensusLean/Instances/Goldilocks/Statements.lean",
                  "ConsensusLean/Instances/Goldilocks/Statements",
                  "ConsensusLean/Instances/Goldilocks/AsChainShape.lean",
-                 "ConsensusLean/Instances/Goldilocks/AsChainShape",
+                 "ConsensusLean/Instances/Goldilocks/DynastyAsChainShape.lean",
                  "ConsensusLean/Instances/Goldilocks/NodeAsChainShape.lean",
                  "ConsensusLean/Instances/EpbsGoldilocks/Spec.lean", "ConsensusLean/Instances/EpbsGoldilocks/Spec",
                  "ConsensusLean/Instances/EpbsGoldilocks/Statements.lean",
