@@ -289,10 +289,10 @@ assigned by the committee, fewer than a quarter of them outside `Hn` (honest at 
 prompt HEADs of slot `s` for `x`, the reader awake and joined over `[ts s, ts s + 2Δ)`, and every
 seat of `Hn` having a vote with `P` in the reader's view during `[t₀, t₁) ⊆ [ts s, ts s + 2Δ)`:
 there is a read `u` there at which the reader's locks are on `x`'s line and its confirmation and
-a fast lock of slot `s` are store paths above `x`. O1 enters as its fast part (`hfast`, the fast locks of slot at least
-`s - k` at the last cut before the slot) and its slow part (`hslow`); the read's facts that depend
-on `u` (honest store, `x` anchored, domains, `R`, the votes' targets above the finalized tip) are
-premises at every time of the window. -/
+a fast lock of slot `s` are store paths above `x`. O1 enters as its fast part (`hfast`, the fast
+locks of slot at least `s - k` at the last cut before the slot) and its slow part (`hslow`); the
+read's facts that depend on `u` (honest store, `x` anchored, domains, `R`, the votes' targets above
+the finalized tip) are premises at every time of the window. -/
 theorem window_read_of_batch (hv : (epbsSystem ep V).Valid r)
     (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
     (v : V) (x : Node) {s : Nat} (h0 : 0 < s) (Hn : Finset (Fin (Fintype.card V)))
