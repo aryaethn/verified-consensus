@@ -46,6 +46,8 @@ def JustificationQuorum {ι : Type} {gp : FG.FGParams} {K : QuorumFamily ι gp.n
   ∃ pre B suf s t Q, c = pre ++ B :: suf ∧ E.replay pre = some s ∧ E.step s B = some t ∧
     (E.view s).h = j ∧ (E.view s).Th = T ∧ (E.view t).hj = j ∧
     (K.model (E.index s)).Q Q ∧
+    Q = ((E.block B).atts.foldl FG.ChainState.processAtt
+      { E.view s with s := (E.block B).slot }).target ∧
     ∀ v ∈ Q, ∃ a ∈ gp.chainAtts (c.map E.block),
       a.val = v ∧ a.h = j ∧ a.T = T ∧ a.timeout = false
 
@@ -55,6 +57,8 @@ theorem justificationQuorum_iff {ι : Type} {gp : FG.FGParams} {K : QuorumFamily
       ∃ pre B suf s t Q, c = pre ++ B :: suf ∧ E.replay pre = some s ∧ E.step s B = some t ∧
         (E.view s).h = j ∧ (E.view s).Th = T ∧ (E.view t).hj = j ∧
         (K.model (E.index s)).Q Q ∧
+        Q = ((E.block B).atts.foldl FG.ChainState.processAtt
+          { E.view s with s := (E.block B).slot }).target ∧
         ∀ v ∈ Q, ∃ a ∈ gp.chainAtts (c.map E.block),
           a.val = v ∧ a.h = j ∧ a.T = T ∧ a.timeout = false := by rfl
 
@@ -85,8 +89,8 @@ theorem replay_justification_quorum {ι : Type} {gp : FG.FGParams}
     rw [hatts]; exact List.mem_append_right _ h
   have liftQ : ∀ {j T}, JustificationQuorum E c j T →
       JustificationQuorum E (c ++ [b]) j T := by
-    rintro j T ⟨pre, B, suf, s, t, Q, he, hs, ht, hh, hT, hj, hQ, hv⟩
-    exact ⟨pre, B, suf ++ [b], s, t, Q, by simp [he], hs, ht, hh, hT, hj, hQ,
+    rintro j T ⟨pre, B, suf, s, t, Q, he, hs, ht, hh, hT, hj, hQ, hset, hv⟩
+    exact ⟨pre, B, suf ++ [b], s, t, Q, by simp [he], hs, ht, hh, hT, hj, hQ, hset,
       fun v hv' => let ⟨a, ha, h1⟩ := hv v hv'; ⟨a, liftA ha, h1⟩⟩
   have hsound := (E.step_sound s b s' hB).2.2
   rw [hsound]
@@ -109,7 +113,7 @@ theorem replay_justification_quorum {ι : Type} {gp : FG.FGParams}
   rcases hcase with ⟨hj, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he']
   · refine ⟨by simp [FG.ChainState.advance], fun _ => ?_⟩
     refine ⟨c, b, [], s, s', t, by simp, hc, hB, rfl, rfl, ?_,
-      (FG.QuorumStep.justifies_iff _ _).mp hj |>.1, ht₀⟩
+      (FG.QuorumStep.justifies_iff _ _).mp hj |>.1, by rw [he], ht₀⟩
     rw [hsound, he, he']
   · exact ⟨by simp [FG.ChainState.advance], hq₀⟩
   · exact ⟨ht₀, hq₀⟩
@@ -125,7 +129,7 @@ theorem justification_quorum (gp : FG.FGParams) {c : List (FG.FGBlock gp.n)}
     (FGExecution.stock_replay gp c).trans h
   have hn := replay_justification_quorum (FGExecution.stock gp) hr
   refine ⟨by simpa using hn.1, fun h1 => ?_⟩
-  obtain ⟨pre, B, suf, s, t, Q, -, -, -, -, -, -, hQ, hv⟩ := hn.2 h1
+  obtain ⟨pre, B, suf, s, t, Q, -, -, -, -, -, -, hQ, _, hv⟩ := hn.2 h1
   rw [QuorumFamily.stock_model] at hQ
   refine ⟨Q, (QuorumModel.stock_quorum gp Q).mp hQ, ?_⟩
   simpa using hv
@@ -147,8 +151,8 @@ theorem justification_quorums_cross {ι : Type} {gp : FG.FGParams}
       (E.view s₂).h = j → (E.view t₂).hj = j → K.Compat (E.index s₁) (E.index s₂)) :
     ∃ a ∈ gp.chainAtts (c₁.map E.block), ∃ b ∈ gp.chainAtts (c₂.map E.block),
       a.val ∉ F ∧ FG.slashable a b := by
-  obtain ⟨pre₁, B₁, suf₁, s₁, t₁, Q₁, he₁, hr₁, hs₁, hh₁, -, hj₁, hQ₁, hv₁⟩ := h₁
-  obtain ⟨pre₂, B₂, suf₂, s₂, t₂, Q₂, he₂, hr₂, hs₂, hh₂, -, hj₂, hQ₂, hv₂⟩ := h₂
+  obtain ⟨pre₁, B₁, suf₁, s₁, t₁, Q₁, he₁, hr₁, hs₁, hh₁, -, hj₁, hQ₁, _, hv₁⟩ := h₁
+  obtain ⟨pre₂, B₂, suf₂, s₂, t₂, Q₂, he₂, hr₂, hs₂, hh₂, -, hj₂, hQ₂, _, hv₂⟩ := h₂
   have hf₁ := hbudget c₁ (by simp) pre₁ B₁ suf₁ s₁ t₁ he₁ hr₁ hs₁ hh₁
   have hf₂ := hbudget c₂ (by simp) pre₂ B₂ suf₂ s₂ t₂ he₂ hr₂ hs₂ hh₂
   have hc := hcompat pre₁ B₁ suf₁ s₁ t₁ pre₂ B₂ suf₂ s₂ t₂
@@ -222,6 +226,7 @@ theorem FGStoreExecution.justified_crossing {ι : Type} {K : QuorumFamily ι P.n
         ∃ a, (∃ Y ∈ st₁.tree, st₁.Anc Y B ∧ a ∈ Y.fgPayload) ∧
           ∃ b, (∃ Y ∈ st₂.tree, st₂.Anc Y B' ∧ b ∈ Y.fgPayload) ∧
             a.val = v ∧ FG.slashable a b := by
+  classical
   have hr₁ := C₁.replay B hB
   have hr₂ := C₂.replay B' hB'
   have hh₁ := C₁.view_stateAt B.root
@@ -237,14 +242,17 @@ theorem FGStoreExecution.justified_crossing {ι : Type} {K : QuorumFamily ι P.n
   have hq₂ := (replay_justification_quorum E hr₂).2
   rw [hh₁] at hq₁
   rw [hh₂] at hq₂
-  obtain ⟨pre₁, X₁, suf₁, s₁, t₁, Q₁, hc₁, hs₁, ht₁, -, -, -, hQ₁, hv₁⟩ := hq₁ h0
-  obtain ⟨pre₂, X₂, suf₂, s₂, t₂, Q₂, hc₂, hs₂, ht₂, -, -, -, hQ₂, hv₂⟩ :=
+  obtain ⟨pre₁, X₁, suf₁, s₁, t₁, Q₁, hc₁, hs₁, ht₁, -, -, -, hQ₁, hset₁, hv₁⟩ := hq₁ h0
+  obtain ⟨pre₂, X₂, suf₂, s₂, t₂, Q₂, hc₂, hs₂, ht₂, -, -, -, hQ₂, hset₂, hv₂⟩ :=
     hq₂ (he ▸ h0)
   refine ⟨E.index s₁, E.index s₂, Q₁, Q₂,
     (E.countedQuorum_iff _ _ _).2
-      ⟨pre₁, X₁, suf₁, s₁, t₁, hc₁, hs₁, ht₁, rfl, hQ₁⟩,
+      ⟨pre₁, X₁, suf₁, s₁, t₁, hc₁, hs₁, ht₁, rfl,
+        (FG.QuorumStep.tested_iff _ _ _).2 (Or.inr (Or.inl ⟨hset₁, hQ₁⟩)), hQ₁⟩,
     (E.countedQuorum_iff _ _ _).2
-      ⟨pre₂, X₂, suf₂, s₂, t₂, hc₂, hs₂, ht₂, rfl, hQ₂⟩, fun v hv => ?_⟩
+      ⟨pre₂, X₂, suf₂, s₂, t₂, hc₂, hs₂, ht₂, rfl,
+        (FG.QuorumStep.tested_iff _ _ _).2 (Or.inr (Or.inl ⟨hset₂, hQ₂⟩)), hQ₂⟩,
+    fun v hv => ?_⟩
   obtain ⟨a, ha, rfl, hah, haT, hat⟩ := hv₁ v (Finset.mem_inter.1 hv).1
   obtain ⟨b, hb, hbv, hbh, hbT, hbt⟩ := hv₂ a.val (Finset.mem_inter.1 hv).2
   exact ⟨a, (C₁.held_chain hg₁ hB).2 a ha, b, (C₂.held_chain hg₂ hB').2 b hb, rfl,
@@ -318,9 +326,9 @@ theorem justified_crossing {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable 
   obtain ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, hv⟩ :=
     (FGStoreExecution.stock hR₁).justified_crossing
       (FGStoreExecution.stock hR₂) hg₁ hg₂ hB hB' he hne
-  obtain ⟨-, -, -, -, -, -, -, -, -, hq₁⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, _, hq₁⟩ :=
     ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ₁
-  obtain ⟨-, -, -, -, -, -, -, -, -, hq₂⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, _, hq₂⟩ :=
     ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ₂
   rw [QuorumFamily.stock_model, QuorumModel.stock_quorum] at hq₁ hq₂
   exact ⟨Q₁ ∩ Q₂, (FG.quorum_intersection P.fg Q₁ Q₂ hq₁ hq₂).1, hv⟩
@@ -343,9 +351,9 @@ theorem finalized_crossing {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable 
   obtain ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, hv⟩ :=
     (FGStoreExecution.stock hR₁).finalized_crossing
       (FGStoreExecution.stock hR₂) hg₁ hg₂ hX hFr hW hlt hoff
-  obtain ⟨-, -, -, -, -, -, -, -, -, hq₁⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, _, hq₁⟩ :=
     ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ₁
-  obtain ⟨-, -, -, -, -, -, -, -, -, hq₂⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, _, hq₂⟩ :=
     ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ₂
   rw [QuorumFamily.stock_model, QuorumModel.stock_quorum] at hq₁ hq₂
   exact ⟨Q₁ ∩ Q₂, (FG.quorum_intersection P.fg Q₁ Q₂ hq₁ hq₂).1, hv⟩
