@@ -42,6 +42,12 @@ theorem OwnFor.ite_snd {α : Type} {sp : Goldilocks.AC.ACParams} {d : Option Dut
     OwnFor d (if c then a else b).2 := by
   split <;> assumption
 
+theorem mem_ite_snd {α β : Type} {c : Prop} [Decidable c] {a b : α × List β} {x : β}
+    (h : x ∈ (if c then a else b).2) : x ∈ a.2 ∨ x ∈ b.2 := by
+  split at h
+  · exact Or.inl h
+  · exact Or.inr h
+
 theorem entries_origin (L : Local ep p) (o : Origin p.n) (r) :
     ∀ e ∈ entries L o r, e.origin = o := by
   intro e he
@@ -208,6 +214,56 @@ theorem ingestLog_refused (L : Local ep p) (o : Object p.n) (ds) (origin : Origi
         · injection h with h; injection h with _ h; cases h
         · simp [Goldilocks.Node.acCall] at h
   · simp at he
+
+theorem retryLog_origin (k : Nat) (L : Local ep p) :
+    ∀ e ∈ (retryLog k L).2, ∃ o, e.origin = .retry o := by
+  classical
+  induction k generalizing L with
+  | zero => intro e he; cases he
+  | succ k ih =>
+    unfold retryLog
+    split
+    · intro e he; cases he
+    · rename_i x _
+      intro e he
+      rcases List.mem_append.mp he with he | he
+      · exact ⟨_, ingestLog_origin {L with pending := L.pending.erase x} _ _ _ e he⟩
+      · exact ih (release (ingestLog {L with pending := L.pending.erase x} x.1 x.2
+          (.retry x.1)).1) e he
+
+/-- A direct own entry of recording `o` comes from ingesting `o`. -/
+theorem recordOwnLog_direct (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty) {e}
+    (he : e ∈ (recordOwnLog L o ds d).2) {d' o'} (ho : e.origin = .own d' o' true) :
+    e ∈ (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2 := by
+  classical
+  have hr : ∀ k (L' : Local ep p), e ∈ (retryLog k L').2 → False := by
+    intro k L' h
+    obtain ⟨_, h''⟩ := retryLog_origin k L' e h
+    rw [ho] at h''; cases h''
+  have he' : e ∈ (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2 ∨
+      (∃ k, ∃ L' : Local ep p, e ∈ (retryLog k L').2) ∨
+      ∃ L' : Local ep p, ∃ r, e ∈ entries L' (.own d o false) r := by
+    unfold recordOwnLog at he
+    dsimp only at he
+    split at he
+    · rcases mem_ite_snd he with he | he
+      · simp only [List.mem_append] at he
+        rcases he with ((he | he) | he) | he
+        · exact Or.inl he
+        · exact Or.inr (Or.inl ⟨_, _, he⟩)
+        · exact Or.inr (Or.inr ⟨_, _, he⟩)
+        · exact Or.inr (Or.inl ⟨_, _, he⟩)
+      · rcases List.mem_append.mp he with he | he
+        · exact Or.inl he
+        · exact Or.inr (Or.inl ⟨_, _, he⟩)
+    · rcases List.mem_append.mp he with he | he
+      · exact Or.inl he
+      · exact Or.inr (Or.inl ⟨_, _, he⟩)
+  rcases he' with h | ⟨k, L', h⟩ | ⟨L', r', h⟩
+  · exact h
+  · exact (hr k L' h).elim
+  · obtain ⟨c, -, rfl⟩ := List.mem_map.mp h
+    cases ho
 
 section Engine
 
