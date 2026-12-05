@@ -60,12 +60,11 @@ theorem castCut_slot_le (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
 /-- **An honest next-slot cast in a drained run is at or above the candidate.** Let `v`, honest
 after event `j`, emit the slot-`(b.slot + 1)` HEAD `a` with the tally `q`, with the honest block
 `b` in its store before the event, and a seed ballot naming `b` of slot at least `u`. Given that
-every high joint lock held by cut `j` is comparable with `b`, that horizon-honest
-seated slot-`b.slot` ballots name `b`'s root, the shape premises of the honest view majority at the
-cast, the state readiness at the cast given `b` below the finalized block after it (`hReady`),
-and a walk input of the cast whose locks of
-slot `b.slot` or later are comparable with `b` (`hRun`), `a`'s target is at or above
-`⟨b, PENDING⟩`. -/
+every high joint lock held by cut `j` is comparable with `b`, that horizon-honest seated
+slot-`b.slot` ballots name `b`'s root (`hRoot`) with a PENDING status (`hS2`), the state readiness
+at the cast given `b` below the finalized block after it (`hReady`), and a walk input of the cast
+whose locks of slot `b.slot` or later are comparable with `b` (`hRun`), `a`'s target is at or
+above `⟨b, PENDING⟩`. -/
 theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
@@ -85,11 +84,8 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     (hlines : ∀ l n, n ≤ j →
       HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       RootsComparable r l.target.root b.root)
-    (hS1 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot → ∀ B ∈ HonestBlocks r,
-      B.root = c.target.root →
-      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B)
-    (hS2 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot → ∀ B ∈ HonestBlocks r,
-      B.root = c.target.root → B.slot ≤ c.slot ∧ (B.slot = c.slot → c.target.status = .pending))
+    (hS2 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot →
+      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → c.target.status = .pending)
     (hReady : (Reads.atCut r v (j + 1)).node.fg.Anc (Reads.atCut r v (j + 1)).node.fg.F b →
       ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
         (Header (Fintype.card V)),
@@ -129,15 +125,25 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     rw [← has]; exact hslot.symm
   have hqb : q.slot = b.slot := by rw [hqs, hst]; rfl
   -- the honest view majority of the slot-`b.slot` views
-  obtain ⟨H, hHP, hcP, hcC, hH⟩ := honestViewMajority_iff.mp
-    (honestViewMajority_of_drained hv hnc hD) v j q b.slot hjl hvh hq hkind hqb hs1 hg hbz
-    hS1 (fun c jc hc hcs B hB hBr => hS2 c jc hc hcs B hB hBr)
+  have hsubH := store_subset_honestBlocks hv hj1 hvh
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  have hBb : ∀ c jc, EmittedAt r c jc → c.slot = b.slot →
+      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → ∀ B ∈ HonestBlocks r,
+      B.root = c.target.root → B = b := fun c jc hc hcs hch B hB hBr =>
+    hinj hB hbH (hBr.trans (hRoot c jc hc hch (hcs ▸ emittedAt_seated hv hc) hcs))
+  obtain ⟨H, hHP, hcP, hcC, hH⟩ := honestViewMajorityH_iff.mp
+    (honestViewMajorityH_of_drained hv hnc hD) v j q b.slot hjl hvh hq hkind hqb hs1 hg hbz
+    (fun c jc hc hcs hch B hB hBr => by
+      rw [hBb c jc hc hcs hch B hB hBr]; exact Goldilocks.Anc.mono hsubH hbF)
+    (fun c jc hc hcs hch B hB hBr => by
+      rw [hBb c jc hc hcs hch B hB hBr]; exact ⟨hcs.ge, fun _ => hS2 c jc hc hcs hch⟩)
   have hvote : ∀ k ∈ H, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
       c.target = ⟨b.root, .pending⟩ ∧ ∀ c' ∈ q.heads.held, c'.signer = k → c' = c := by
     intro k hk
     obtain ⟨hks, hkh, c, hc, hck, hcs, hcsup, huniq, -, jc, -, hcE⟩ := hH k hk
     have hr := hRoot c jc hcE (hck ▸ hkh) (hck ▸ hks) hcs
-    have hst := (hS2 c jc hcE hcs b hbH hr.symm).2 hcs.symm
+    have hst := hS2 c jc hcE hcs (hck ▸ hkh)
     refine ⟨c, hc, hck, hcsup, ?_, huniq⟩
     cases hct : c.target with
     | mk tr ts =>

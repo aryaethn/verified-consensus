@@ -81,8 +81,9 @@ theorem linesStep_of_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
 /-- **Seated, horizon-honest ballots of the candidate's slot and the next are above it.** In a
 drained run with the Healthy batch premise for `⟨b, PENDING⟩`, an honest block `b` of slot at
 least one, a seated-slot seed ballot naming `b` and `b`'s line voted by `z` (the drain at or after
-`ts(b.slot) + 5Δ`), given the view majority's premises (`hS1`, `hS2`) and, from the claim for the
-earlier events, the line of the locks of a walk input (`hRunStep`). At an honest next-slot cast,
+`ts(b.slot) + 5Δ`), given that horizon-honest slot-`b.slot` ballots name a PENDING target
+(`hS2`) and, from the claim for the earlier events, the line of the locks of a walk input
+(`hRunStep`). At an honest next-slot cast,
 the voter's finalized block is below `b` (`finalized_anc_candidate_run`, with the high joint locks
 from the earlier events, `linesStep_of_line`), so it holds `b` (`nextCast_holds_candidate`) and is
 ready (`nextCast_ready`). -/
@@ -106,14 +107,8 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
     {a₀ : HeadVote (Fintype.card V)} {j₀ : Nat} (ha₀ : EmittedAt r a₀ j₀)
     (ha₀z : r.2.cutTime (j₀ + 1) ≤ z) (ha₀u : u ≤ a₀.slot) (ha₀s : a₀.slot = b.slot)
     (ha₀b : a₀.target.root = b.root) (hz5 : 4 * r.1.ΔAC * b.slot + 5 * r.1.ΔAC ≤ z)
-    (hS1 : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
-      j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
-      q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = b.slot + 1 →
-      ∀ c jc, EmittedAt r c jc → c.slot = b.slot → ∀ B ∈ HonestBlocks r,
-        B.root = c.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B)
-    (hS2 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot → ∀ B ∈ HonestBlocks r,
-      B.root = c.target.root → B.slot ≤ c.slot ∧ (B.slot = c.slot → c.target.status = .pending))
+    (hS2 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot →
+      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → c.target.status = .pending)
     (hVoted : LineVotedBy r b z)
     (hRunStep : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
@@ -178,7 +173,7 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
   have hbj := nextCast_holds_candidate hv hnc hD hbH hg4 ha₀ ha₀s ha₀b hvE hjz hq hem has hFb
   exact nextCast_above hv hnc hD hF hK hbH hs1 hg hbz ha₀ ha₀z ha₀u ha₀b
     (fun c jc hc hch hcs hcsl => healthyBallot_root hv hB hH hFrame hc hch hcs hcsl)
-    hjl hvh hq hem has hbj hlines (hS1 _ j q a hjl hvh hq hem has) hS2
+    hjl hvh hq hem has hbj hlines hS2
     (fun hbF => nextCast_ready hv hnc hD hbH hg4 ha₀ ha₀s ha₀b hvE hjz hq hem has hFb hbj hbF)
     (hRunStep _ j q a hjl hvh hq hem has IH)
 
