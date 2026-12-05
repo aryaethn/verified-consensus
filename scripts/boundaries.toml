@@ -117,11 +117,16 @@ name = "Instances.Goldilocks.Lemmas.Dynasty"
 prefixes = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Lemmas.AC",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
          "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
          "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
          "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Statements.Dynasty",
          "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.GoldilocksAC",
+         "Instances.Goldilocks.Milestones.Spec.Trace", "Instances.Goldilocks.Milestones.Spec.WriteModes",
+         "Instances.Goldilocks.Milestones.Statements.AC", "Instances.Goldilocks.Lemmas.Common",
+         "ProtocolBlocks.Lemmas.AC", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Milestones.Statements.FGDynasty",
          "Instances.Goldilocks.Milestones.Statements.Dynasty"]
 

@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Rows
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -13,7 +14,13 @@ theorem output_valid : OutputValid S V cfg C := by
   sorry
 
 theorem nested : Nested S V cfg C := by
-  sorry
+  intro M _ c₁ c₂ g₁ g₂ hr h₁ h₂ r _
+  cases c₁ <;> cases c₂ <;> cases g₁ <;> cases g₂ <;>
+    simp_all [Goldilocks.AsChainShape.schema, Capability.rank]
+  · intro v i _ _
+    exact ⟨[], by simp⟩
+  · exact Simulation.engine_nested S _ r.2
+  · exact Simulation.engine_nested S _ r.2
 
 theorem final_monotone : FinalMonotone S V cfg C := by
   sorry
