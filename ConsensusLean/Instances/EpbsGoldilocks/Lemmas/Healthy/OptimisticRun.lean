@@ -581,6 +581,63 @@ theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
 
 end Run
 
+section Frozen
+
+variable (ep : EpbsParams) {V : Type} [Fintype V] [DecidableEq V]
+
+/-- The context of G4(b) conjunct 2 at a proposal: the run is valid and excuse-free with an
+admissible availability predicate, `b` is proposed at event `i` with its proposer honest one delay
+into the slot, and the batch is Healthy (denominator 4) with a recovered drained start. -/
+def OptCtx (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) (i : Nat)
+    (b : Beacon (Fintype.card V)) : Prop :=
+  (epbsSystem ep V).Valid r ∧ ¬ (epbsSystem ep V).Excuse r ∧ Admissible ep r avail ∧
+    Proposed ep r i b ∧ HealthyBatch ep r b.slot 4 ⟨b.root, .pending⟩ ∧
+    RecoveredDrained ep r b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) ∧
+    r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot + r.1.ΔAC)
+
+theorem optCtx_iff {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
+    {i : Nat} {b : Beacon (Fintype.card V)} : OptCtx ep r avail i b ↔
+      (epbsSystem ep V).Valid r ∧ ¬ (epbsSystem ep V).Excuse r ∧ Admissible ep r avail ∧
+        Proposed ep r i b ∧ HealthyBatch ep r b.slot 4 ⟨b.root, .pending⟩ ∧
+        RecoveredDrained ep r b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) ∧
+        r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot + r.1.ΔAC) := Iff.rfl
+
+/-- **G4(b) conjunct 2, OptimisticBeacon**, from its named inputs: the proposal's slot is
+positive, the honest proposer holds its proposal right after proposing (lane A), the fast locks
+before the slot are comparable with `b` (`FastLocksComparable`, D1), the slow locks unexpired at
+the slot at each reader's window start are (SC), and the post-reset line facts at each reader's
+window reads hold (`hline`). -/
+theorem optimisticBeacon_of_inputs
+    (hs0 : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → 0 < b.slot)
+    (hheld : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
+      b ∈ (Reads.atCut r (r.2.key b.proposer) (i + 1)).node.fg.tree)
+    (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
+      FastLocksComparable r b)
+    (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
+      ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
+      Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
+      ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
+        NodesComparable r ⟨b.root, .pending⟩ l.target)
+    (hline : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
+      ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
+      Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
+      ∀ g a, DrainedAt ep r g a b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
+      ∀ u, 4 * r.1.ΔAC * b.slot ≤ u → u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC →
+      HonestTargetsOnLineBefore r (resetHeight r g) b (((epbsSystem ep V).trace r).endCut u) ∧
+      (b ∈ (localAt ep r v u).node.fg.tree →
+        resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h) ∧
+      (b ∈ (localAt ep r v u).node.fg.tree →
+        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)) :
+    Batch.OptimisticBeacon (V := V) ep := by
+  intro r avail hv hnc hadm i b hP _ _ _ hHB hRD hprop v hRR hAJ
+  have hc : OptCtx ep r avail i b := ⟨hv, hnc, hadm, hP, hHB, hRD, hprop⟩
+  exact optimisticBeacon_of_parts hv hnc (hs0 r avail i b hc) hHB hRD v hRR hAJ
+    (i := i) ⟨hP, hprop⟩ (hheld r avail i b hc) (hFLC r avail i b hc)
+    (hslow r avail i b hc v hRR hAJ) (hline r avail i b hc v hRR hAJ)
+
+end Frozen
+
 end Consensus.EpbsGoldilocks
 
 end
