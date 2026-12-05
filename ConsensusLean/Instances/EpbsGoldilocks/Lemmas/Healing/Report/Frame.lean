@@ -12,13 +12,17 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
@@ -34,7 +38,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
-set_option linter.style.longFile 2100
+set_option linter.style.longFile 2200
 
 /-! # The source of a logged healing report
 
@@ -1705,7 +1709,7 @@ theorem close_floor_or_report_of_drained {g a z : Time} (hh : HealthyRun r g)
     (hD : DrainedAt ep r g a B.slot z) (hBh : B ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
-    (hvoted : LineVotedBy r B z) (hkept : LineKeptByHonest r B z)
+    (hvoted : LineVotedBy r B z) (hkept : LineKeptByHonest r B (evtTime r i))
     {u : V} {j q : Nat} (hq : q < (eventLog r u j).length)
     (hu : r.2.point.HonestAt u (evtTime r j)) (hB : B ∈ (fgBeforeCall r u j q).tree)
     (hhigh : resetHeight r g < ((fgBeforeCall r u j q).σ B.root).h)
@@ -1726,7 +1730,7 @@ theorem close_floor_or_report_of_drained {g a z : Time} (hh : HealthyRun r g)
   refine rootsComparable_high hh.1.1 hh.1.2 hD hBh hF hK hvoted hl hkl hkz ?_
   intro c jc hc hcH hjc hcs
   exact (lineKeptByHonest_iff.mp hkept) c jc hc hcH
-    ((cutTime_le hh.1.1 (by omega) hkl).trans hkz) hcs
+    (cutTime_le hh.1.1 (by omega : jc + 1 ≤ i + 1) hi) hcs
 
 open Goldilocks in
 /-- At the specified close cut, use the regular fast lock if the anchor is
@@ -1797,6 +1801,72 @@ theorem final_anchor_casts_of_logged_casts (hv : (epbsSystem ep V).Valid r) {z :
     rwa [Family.evtTime_of hev, htime]
   exact hcasts _ k e ℓ em v hon he hc hem hm hs
     ((emittedAt_time hv hemit).2.trans (by simpa only [slotStart, hs] using hz))
+
+/-- A drained slot with unanimous logged HEADs has an actual honest cast for the
+fixed anchor by its deadline. The cast witnesses the voted line; no batch
+assumption is needed. -/
+theorem final_anchor_seed_cast {g a z : Time} (hh : HealthyRun r g)
+    (hD : DrainedAt ep r g a B.slot z) (hB : B ∈ HonestBlocks r)
+    (hs : 0 < B.slot) (hg : g ≤ slotStart r (B.slot - 1))
+    (hg₀ : max g 0 ≤ slotStart r B.slot) (hz : slotStart r B.slot + 3 * r.1.ΔAC ≤ z)
+    (hcasts : ∀ c k, EmittedAt r c k → c.slot = B.slot → c.target = ⟨B.root, .pending⟩) :
+    ∃ c k, EmittedAt r c k ∧ c.slot = B.slot ∧ c.target = ⟨B.root, .pending⟩ ∧
+      evtTime r k ≤ slotStart r B.slot + r.1.ΔAC ∧ LineVotedBy r B z := by
+  classical
+  have hv := hh.1.1
+  have hzH := hD.2.2.2.2.2
+  have hΔ := r.1.ΔAC_pos
+  have hd : slotStart r B.slot + r.1.ΔAC ≤ z := by linarith only [hz, hΔ]
+  have hcard : (r.2.sel (.c1 B.slot)).card = min ep.headSeats (Fintype.card V) :=
+    (show r.2.ExecutionValid from hv).selValid (.c1 B.slot)
+  let _ : Nonempty V := ⟨r.2.key B.proposer⟩
+  have hne : (r.2.sel (.c1 B.slot)).Nonempty :=
+    Finset.card_pos.mp (hcard ▸ lt_min ep.headSeats_pos Fintype.card_pos)
+  have hM := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hD.2.2.1 (s := B.slot)
+    (show max g 0 ≤ slotStart r B.slot + r.1.ΔAC by linarith only [hg₀, hΔ])
+    (hd.trans hzH)) hne
+  have hk : ∃ k ∈ r.2.sel (.c1 B.slot), r.2.point.HonestAt (r.2.key k) r.2.horizon := by
+    by_contra! h
+    have hf : (r.2.sel (.c1 B.slot)).filter
+        (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon) = r.2.sel (.c1 B.slot) :=
+      Finset.filter_eq_self.mpr h
+    rw [hf] at hM
+    omega
+  obtain ⟨k, hk, hkh⟩ := hk
+  obtain ⟨c, j, hc, -, hcs⟩ := honest_seat_casts hv hzH hD.2.2.1.2.1.2 B.slot hs hg hz k hk hkh
+  have hct := hcasts c j hc hcs
+  have htime : evtTime r j ≤ slotStart r B.slot + r.1.ΔAC := by
+    change r.2.cutTime (j + 1) ≤ _
+    simpa only [slotStart, hcs] using (emittedAt_time hv hc).2
+  exact ⟨c, j, hc, hcs, hct, htime, lineVotedBy_iff.mpr
+    ⟨c, j, hc, htime.trans hd, hcs.ge,
+      ballotAbove_iff.mpr ⟨B, hB, rfl, B, hB, (congrArg Node.root hct).symm, .refl⟩⟩⟩
+
+/-- Read the anchor's drained height at its own indexed acceptance, not at a
+later cast or relay. The HEAD witnesses the height; the proposal supplies service. -/
+theorem final_anchor_seed_at_proposal {g a z : Time} (hh : HealthyRun r g)
+    (hD : DrainedAt ep r g a B.slot z) (hB : B ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hP : HonestProposal r i B) {c : HeadVote (Fintype.card V)} {k : Nat}
+    (hc : EmittedAt r c k) (hcs : c.slot = B.slot) (hct : c.target.root = B.root)
+    (hkt : evtTime r k ≤ z) :
+    let v := r.2.key B.proposer
+    AcceptAt r v i B ∧ ∃ q, q < (eventLog r v i).length ∧ B ∈ (fgBeforeCall r v i q).tree ∧
+      resetHeight r g + 1 ≤ ((fgBeforeCall r v i q).σ B.root).h := by
+  intro v
+  obtain ⟨q, e, -, he, hec, hq, -⟩ := own_proposal_height_index_of_healthy hh hP
+  have hi := (List.getElem?_eq_some_iff.mp hP.1.1).1
+  obtain ⟨-, -, -, -, -, -, hblocks, -, -⟩ :=
+    Goldilocks.Store.onBlock_fields (fgBeforeCall_of_accepted_block he hec)
+  have hb : B ∈ (fgBeforeCall r v i (q + 1)).tree := by
+    change (fgBeforeCall r v i (q + 1)).blocks B.root = some B
+    rw [hblocks, Function.update_self]
+    rfl
+  obtain ⟨hsub, hσ⟩ := fgBeforeCall_sub_atCut (r := r) (y := v) (q := q + 1) (Nat.lt_succ_self i)
+  have hhigh := hHigh_of_drained hh.1.1 hh.1.2 hD hF hK hc hkt hcs.ge hB hct (hsub hb)
+  refine ⟨⟨hi, e, List.mem_of_getElem? he, hec⟩, q + 1, hq, hb, ?_⟩
+  rwa [hσ B hb] at hhigh
 
 open Goldilocks in
 /-- A run-wide refined path to a rooted target restricts to the actual close
@@ -1959,7 +2029,7 @@ theorem final_anchor_report_of_drained {g a z : Time} (hh : HealthyRun r g)
     (hD : DrainedAt ep r g a B.slot z) (hBh : B ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
-    (hvoted : LineVotedBy r B z) (hkept : LineKeptByHonest r B z)
+    (hvoted : LineVotedBy r B z) (hkept : LineKeptByHonest r B (evtTime r i))
     (hs : 0 < B.slot) (hg : g ≤ slotStart r (B.slot - 1)) (hg₀ : max g 0 ≤ slotStart r B.slot)
     (hf : slotStart r B.slot + 3 * r.1.ΔAC ≤ z) (hgen : B.root ≠ ep.genesisRoot)
     {u : V} {j q : Nat} (hq : q < (eventLog r u j).length)
@@ -1973,7 +2043,8 @@ theorem final_anchor_report_of_drained {g a z : Time} (hh : HealthyRun r g)
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
     (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
     (hcasts : ∀ v k, EmittedAt r v k → v.slot = B.slot → v.target = ⟨B.root, .pending⟩)
-    (hlocks : let L := Reads.atCut r y i
+    (hlocks : Anc (HonestBlocks r) (Reads.atCut r y (i + 1)).node.fg.F B →
+      let L := Reads.atCut r y i
       ∀ l ∈ L.node.ac.locks, (Family.params L).slot (evtTime r i) ≤ l.expiry →
         (∃ X ∈ (eraseFrame L.node.fg.toFrame).tree, X.root = l.target.root) →
         NodesComparable r ⟨B.root, .pending⟩ l.target) :
@@ -1997,8 +2068,15 @@ theorem final_anchor_report_of_drained {g a z : Time} (hh : HealthyRun r g)
   have hz := hD.2.2.2.2.2
   have hreset := hD.2.2.2.1.2.1
   have hcut := resetCut_le_horizon hD
-  have hline := honestTargetsOnLine_of_drained' hh.1.1 hh.1.2 hD hBh hF hK hvoted hkept hi.le
-    ((cutTime_le hh.1.1 (show i ≤ i + 1 by omega) (by omega)).trans hiz)
+  have hlSource := attSourcedByLock_high hh.1.1 hh.1.2 hcut (highSourceFloor_of hh.1.1 hh.1.2 hD hF)
+  have hline : HonestTargetsOnLineBefore r (resetHeight r g) B i := by
+    refine honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hh.1.1 hh.1.2) hlSource
+      fun l n hn hl => ?_
+    have hnT := cutTime_le hh.1.1 (show n ≤ i + 1 by omega) hi
+    refine rootsComparable_high hh.1.1 hh.1.2 hD hBh hF hK hvoted hl (hn.trans hi.le)
+      (hnT.trans hiz) fun c jc hc hcH hjc hcs => ?_
+    exact (lineKeptByHonest_iff.mp hkept) c jc hc hcH
+      (cutTime_le hh.1.1 (by omega : jc + 1 ≤ i + 1) hi) hcs
   have floors (q' : Nat) :=
     close_floor_or_report_of_drained (p := q') hh hD hBh hF hK hvoted hkept hq hu hB
       (by omega) hi hy hiz
@@ -2014,7 +2092,7 @@ theorem final_anchor_report_of_drained {g a z : Time} (hh : HealthyRun r g)
   obtain ⟨hB₀, hBp, hheight⟩ :=
     rooted_high_at_close_of_service hh hq hu hB hseed ha hp hy hn hiz hd hstart' hframe
   have hl := final_anchor_regular_lock_of_emitted hh hn hz hs hg hg₀ hf htick hy hgen hB₀ hpost
-    hcasts (close_stored_locks_of_nodesComparable hh.1 hi hy hB₀ hlocks)
+    hcasts (close_stored_locks_of_nodesComparable hh.1 hi hy hB₀ (hlocks hpost))
   exact final_anchor_report_at_close hh hreset hcut hg₀ htick hy he hc ht hBp hheight hline
     (fun _ => hl)
 
