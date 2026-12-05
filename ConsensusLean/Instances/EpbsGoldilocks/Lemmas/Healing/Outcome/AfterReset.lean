@@ -262,6 +262,41 @@ theorem unique_drained_proposer_support (hv : (epbsSystem ep V).Valid r)
     obtain ⟨w, hw, hcs⟩ := (mem_held c).mp hc
     exact unique hw hk hcs
 
+/-- A resolved majority along the seed line handles all locks older than the
+preceding batch. Only live locks that unlock leaves at their clipped target
+need a separate comparison. -/
+theorem proposer_anchor_of_directional_votes {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {B : Beacon sp.n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    (hFloor : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨B.root, .pending⟩)
+    (H : Finset (Fin sp.n)) (hMajority : sp.committeeSize ≤ 2 * H.card)
+    (hVotes : ∀ k ∈ H, ∃ v ∈ (AC.views sp A Φ t true).support,
+      v ∈ (AC.views sp A Φ t true).held ∧ v.signer = k ∧ Extends Φ ⟨B.root, .pending⟩ v.target)
+    (hRecent : ∀ l ∈ AC.live sp A Φ t, sp.slot t - 1 ≤ l.slot →
+      Extends Φ ⟨B.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨B.root, .pending⟩) :
+    ∀ a d, (AC.walk sp A Φ t true).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      Extends Φ ⟨B.root, .pending⟩ a ∨ Extends Φ a ⟨B.root, .pending⟩ := by
+  intro a d hd
+  unfold AC.walk at hd
+  simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd
+  obtain ⟨rfl, -⟩ := hd
+  let U := AC.unlock sp A Φ t (AC.views sp A Φ t true)
+  change Extends Φ ⟨B.root, .pending⟩ (AC.anchor sp U Φ t) ∨
+    Extends Φ (AC.anchor sp U Φ t) ⟨B.root, .pending⟩
+  rcases AC.anchor_cases (A := U) with h | ⟨l, hl, h⟩
+  · rw [h]; exact Or.inr hFloor
+  obtain ⟨m, hm, -, -, -, -, -, -, hlm⟩ := AC.mem_live hl
+  have hcomp : Extends Φ ⟨B.root, .pending⟩ m.target ∨ Extends Φ m.target ⟨B.root, .pending⟩ := by
+    by_cases hlt : m.slot < sp.slot t - 1
+    · exact AC.unlock_comparable hRoot hFloor H hMajority hVotes hm hlt
+    · obtain ⟨l₀, hl₀, hslot, -, -, heq, -⟩ := AC.unlock_locks hm
+      have h := hslot ▸ Nat.le_of_not_gt hlt
+      exact heq h ▸ hRecent l₀ hl₀ h
+  rw [h] at hlm
+  rcases hcomp with hBm | hmB
+  · exact extends_total hRoot hBm hlm
+  · exact Or.inr (hlm.trans hmB)
+
 /-- Unlike the voter, the proposer needs only the viable prefix and its sampled FULL
 ancestors. The viability witness must be supplied in the actual proposal frame. -/
 theorem proposer_walk_extends_sampled_viable_carrier {sp : Goldilocks.AC.ACParams} {A : State sp.n}
@@ -605,6 +640,32 @@ private theorem runExtends_in_proposal_frame (hclean : CleanRun r)
   have hU : Goldilocks.Coherent U.tree := hcoh
   have hSU : L.node.fg.tree ⊆ U.tree := hsub
   exact extends_in_held_frame hreach hU hSU hb hct hx hy (erase hcast)
+
+/-- A recent live lock is comparable with the seed if its stored source has
+an honest counted ballot on the seed's line. The clipped target is not used
+as a source, and the counted ballot need not be held in the proposal frame. -/
+theorem live_lock_comparable_of_counted_seed (hclean : CleanRun r)
+    {L : Family.Local ep (Model.pubOf r.1)} {t : Time} {B : Beacon (Fintype.card V)}
+    (hreach : L.node.fg.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hsub : L.node.fg.tree ⊆ HonestBlocks r) (hB : B ∈ L.node.fg.toFrame.tree) :
+    let Φ := eraseFrame L.node.fg.toFrame
+    let A := eraseState L.node.ac
+    let s := (Family.params L).slot t - 1
+    (∀ m ∈ A.locks, s ≤ m.slot → ∃ b : HeadVote (Fintype.card V),
+      RunExtends r m.target b.target ∧ RunExtends r ⟨B.root, .pending⟩ b.target) →
+    ∀ l ∈ AC.live (Family.params L) A Φ t, s ≤ l.slot →
+      Extends Φ ⟨B.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨B.root, .pending⟩ := by
+  intro Φ A s counted l hl hs
+  obtain ⟨m, hm, -, -, hsm, -, -, -, hclip⟩ := AC.mem_live hl
+  obtain ⟨b, hmb, hBb⟩ := counted m hm (hsm ▸ hs)
+  obtain ⟨_, ⟨X, hX, rfl⟩, hXr⟩ := AC.live_root hl
+  have hlm : RunExtends r l.target m.target :=
+    ⟨B, hsub hB.1, extends_of_erase (Ψ := L.node.fg.toFrame) (fun _ h => hsub h.1) hclip⟩
+  have hr : X.root = l.target.root := hXr
+  rcases nodesComparable_iff.mp
+      (nodesComparable_of_common hclean.1 hclean.2 hBb (runExtends_trans hlm hmb)) with h | h
+  · exact Or.inl (runExtends_in_proposal_frame hclean rfl hr hreach hsub hB hX h)
+  · exact Or.inr (runExtends_in_proposal_frame hclean hr rfl hreach hsub hX hB h)
 
 private theorem proposal_target_of_relay (hclean : CleanRun r) {j : Nat}
     {B D X : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
