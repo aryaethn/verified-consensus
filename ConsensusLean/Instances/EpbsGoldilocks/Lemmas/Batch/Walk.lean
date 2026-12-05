@@ -212,7 +212,7 @@ theorem headWalk_majority (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) {a : Node} {s : Nat}
     {H V : Declaration sp.n Node} {P : Beacon sp.n → PtcCount sp.n} {dom : Node → Prop}
     {held : Envelope sp.n → Prop} {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < s)
-    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 3 * (seats \ Hn).card < seats.card)
+    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 2 * (seats \ Hn).card < seats.card)
     (hPart : V.participants ⊆ seats)
     (hVotes : ∀ k ∈ Hn, ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧
       a.target = ⟨b.root, .pending⟩ ∧ ∀ a' ∈ V.held, a'.signer = k → a' = a)
