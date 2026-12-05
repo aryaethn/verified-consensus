@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.OldLift
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 
 /-! # Older locks over a node's cuts in a slot's window
 
@@ -64,6 +66,44 @@ theorem old_lock_unlocked (hv : (epbsSystem ep V).Valid r) (v : V) (lo i0 n : Na
   have hmem : q ∈ (Reads.atCut r v (i0 + n)).node.ac.tallies := by
     rw [hqs]; exact List.mem_append_left _ hq
   exact ⟨q, exists_talliesAt_of_mem v _ q hmem, hk, hlq, hall, hst⟩
+
+/-- **An older lock below an unlock destination against a batch for the candidate is on its
+line.** At an honest cut `j` of `v`, let the voter tally `q` read the erased frame of a reachable
+store inside `v`'s store, holding `b` above its finalized block, with views holding a
+half-committee of supported votes for `⟨b, PENDING⟩`. A lock whose target is below (in `v`'s
+store) an admissible unlock destination against those views is comparable with `⟨b, PENDING⟩` in
+the honest tree. -/
+theorem oldLock_comparable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {v : V} {j : Nat} (hj : j ≤ r.2.events.length) (hvj : r.2.point.HonestAt v (r.2.cutTime j))
+    {b : Beacon (Fintype.card V)} {q : Tally (Fintype.card V)}
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload)
+    (hB : BoundTree st.tree) (hf : q.frame = eraseFrame st.toFrame)
+    (hsub : st.tree ⊆ (Reads.atCut r v j).node.fg.tree) (hbst : b ∈ st.tree)
+    (hFb : st.Anc st.F b) (H : Finset (Fin (Fintype.card V)))
+    (hH : (Family.params (Reads.atCut r v j)).committeeSize ≤ 2 * H.card)
+    (hVotes : ∀ k ∈ H, ∃ c ∈ q.heads.support, c ∈ q.heads.held ∧ c.signer = k ∧
+      c.target = ⟨b.root, .pending⟩)
+    {l : Lock} {x : Node} (hlx : LocalExtends (Reads.atCut r v j) l.target x)
+    (hok : AC.UnlockOk (sp := Family.params (Reads.atCut r v j)) q.frame q.heads x) :
+    NodesComparable r ⟨b.root, .pending⟩ l.target := by
+  have hsubH := store_subset_honestBlocks hv hj hvj
+  have hbH : b ∈ HonestBlocks r := hsubH (hsub hbst)
+  have hbΦ : ∃ B ∈ (eraseFrame st.toFrame).tree, B.root = (⟨b.root, .pending⟩ : Node).root :=
+    ⟨eraseBlock b, ⟨b, ⟨hbst, hFb⟩, rfl⟩, rfl⟩
+  rw [hf] at hok
+  have hc := AC.unlockOk_comparable (AC.erase_injOn hr) (AC.erase_anchored hB _ hbΦ) H hH
+    (fun k hk => by
+      obtain ⟨c, hcs, hch, hck, hct⟩ := hVotes k hk
+      exact ⟨c, hcs, hch, hck, by rw [hct]⟩) hok
+  have toRun : ∀ {y z : Node}, Extends (eraseFrame st.toFrame) y z → RunExtends r y z :=
+    fun h => runExtends_of_local hsubH hbH (localExtends_iff.mpr (extends_of_erase
+      (Ψ := st.toFrame) (Φ := ⟨(Reads.atCut r v j).node.fg.tree, (Reads.atCut r v j).node.fg.F, ∅⟩)
+      (fun X hX => hsub hX.1) h))
+  have hlx' := runExtends_of_local hsubH hbH hlx
+  rcases hc with h | h
+  · exact nodesComparable_of_common hv hnc (toRun h) hlx'
+  · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans hlx' (toRun h)))
 
 end Consensus.EpbsGoldilocks
 
