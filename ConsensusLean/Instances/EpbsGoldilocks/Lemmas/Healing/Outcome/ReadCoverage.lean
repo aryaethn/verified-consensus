@@ -2,8 +2,6 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -13,6 +11,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedReads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
@@ -200,8 +199,7 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
 /-- The three conclusions of `HealthyReadPoint.healed`, using the opening's regular deadline
 `d` as the base of the confirmation family. A record written at or before `d` uses the
 pre-base input. The final raw-head path and opening protection are independent of
-confirmation comparability. The current carry supplier takes genesis exclusion explicitly;
-this is not a consequence of the drained run. -/
+confirmation comparability. -/
 theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
@@ -210,8 +208,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (hAdm : Admissible ep r avail) :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
     let Q := ConfLock r d z (fun _ _ => True)
-    FGAtCast r z Q → ConfWalkDomain r z Q → ConfAnchor r z Q → StatusFinalCase r Q z →
-    (∀ l n, Q l n → l.target.status ≠ .pending → l.target.root ≠ ep.genesisRoot) →
+    FGAtCastLow r g z d → ConfWalkDomain r z Q → ConfAnchor r z Q →
     PreBaseTipCovered r g d z d (fun _ _ => True) →
     (∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
@@ -234,7 +231,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
-  intro d Q hFG hDom hAnc hFin hgen pre head batch keep
+  intro d Q hFGLow hDom hAnc pre head batch keep
   have : Nonempty V := ⟨r.2.key B.proposer⟩
   have htime := proposed_evtTime hB.1
   have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
@@ -242,10 +239,12 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
   have hb : max g 0 + 10 * r.1.ΔAC ≤ d := by
     dsimp only [d]
     linarith only [hslotMargin]
+  have hbu : 4 * r.1.ΔAC * B.slot ≤ d :=
+    le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)
   have hdz : d ≤ z := by simpa only [htime] using deadline
   have hmargin : g + 6 * r.1.ΔAC ≤ d := by
     linarith only [le_max_left g 0, r.1.ΔAC_pos, hb]
-  have carried := carriedOn_confLock_of_drained hclean.1 hclean.2 hD hAdm hb hFG hDom hAnc hFin hgen
+  have carried := carriedOn_confLock_healed hclean.1 hclean.2 hD hAdm hb hbu hFGLow hDom hAnc
   have carry := confirmationCarried_iff.mpr carried
   have early := carried.mono le_rfl hdz
   have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin
