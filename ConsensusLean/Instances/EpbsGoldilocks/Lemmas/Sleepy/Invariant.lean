@@ -164,6 +164,14 @@ theorem sleepy_committee_faults (sleepy : SleepyRun r) (s : Nat)
   change 2 * (r.2.point.faultyAt d ∩ K).card < K.card at h
   simpa only [hcard, K, Finset.card_map, hsel, min_comm ep.headSeats] using h
 
+open Classical in
+/-- The two-Δ committee bound, including slots cut off before their HEAD deadline. -/
+def OptimisticCommitteeBudget (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ (s : Nat) (d : Time), 4 * r.1.ΔAC * s ≤ d → d ≤ r.2.horizon →
+    d ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC → (r.2.sel (.c1 s)).Nonempty →
+    2 * ((r.2.sel (.c1 s)).filter (fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) d)).card < min (Fintype.card V) ep.headSeats
+
 /-- Both kinds of event select an actual refined candidate in their own call frame.
 The regular case supplies strict resolved support; the optimistic case supplies actual votes. -/
 theorem SlottedConfirmation.support {y : V} {i p s : Nat} {x : Node}
@@ -1860,6 +1868,38 @@ theorem mem_talliesAt_iff (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
   · rintro ⟨p, e, he, hq⟩
     exact List.mem_flatMap.mpr ⟨e, List.mem_of_getElem? he, List.mem_reverse.mpr hq⟩
 
+/-- Recover the emitting call, not just the event, from a recorded HEAD tally. -/
+theorem honestHeadAt_of_recorded (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) : ∃ p, HonestHeadAt r y j p a := by
+  obtain ⟨ev, hev, ht⟩ := cast_event r hv hq ha
+  have hj := (List.getElem?_eq_some_iff.mp hev).1
+  have htime : evtTime r j = q.time := by
+    simpa only [evtTime, Model.Run.cutTime, hev] using ht
+  obtain ⟨p, e, he, hdelta⟩ := (mem_talliesAt_iff hv).mp hq
+  obtain ⟨ℓ, hcut⟩ : ∃ ℓ, e.cut = .ac ℓ := by
+    cases hc : e.cut with
+    | ac ℓ => exact ⟨ℓ, rfl⟩
+    | fg f =>
+      have h : e.acPost.tallies = e.acPre.tallies :=
+        congrArg Prod.snd ((lockTrace_atCut y j).fg_lists (List.mem_of_getElem? he) hc)
+      rw [tallyDelta_eq, h, Nat.sub_self, List.take_zero] at hdelta
+      cases hdelta
+  obtain ⟨self, hr⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hcut
+  have hnr : ℓ.call ≠ .restart := by
+    intro h
+    rw [h] at hr
+    have ht' : e.acPost.tallies = e.acPre.tallies := (congrArg (fun z => z.1.tallies) hr).symm
+    rw [tallyDelta_eq, ht', Nat.sub_self, List.take_zero] at hdelta
+    cases hdelta
+  obtain ⟨_, qs, hqs, hcast⟩ := AC.tallies_step e.acPre ℓ.frame (evtTime r j) self ℓ.call hnr
+  rw [congrArg Prod.fst hr] at hqs
+  rw [tallyDelta_eq, hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hdelta
+  have hem := (hcast q hdelta a ha).1
+  rw [hr] at hem
+  exact ⟨p, honestHeadAt_iff.mpr ⟨hj, htime ▸ hy, e, he, ℓ, hcut, hem⟩⟩
+
 /-- The exact optimistic view is available for run-level counting. The quorum comes
 from successful selection, not from recording that the call attempted optimism. -/
 theorem optimistic_quorum_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
@@ -1895,6 +1935,95 @@ theorem optimistic_quorum_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p 
   · have h := (Confirmation.deepest_spec hs).1
     exact ⟨h.1, h.2.2⟩
   · contradiction
+
+open Classical in
+/-- A successful optimistic call supplies the indexed tally and the actual supporting
+ballots at the call's own time, covered by the two-Δ fault budget. -/
+private theorem sleepy_optimistic_support_input (hv : (epbsSystem ep V).Valid r)
+    (budget : OptimisticCommitteeBudget r) {y : V} {j p s : Nat} {x : Node}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {U : State (Fintype.card V)} (hu : OptimisticInput e ℓ (evtTime r j) U)
+    (hs : s = (Family.params (Reads.atCut r y j)).slot (evtTime r j))
+    (hx : let sp := Family.params (Reads.atCut r y j)
+      let t := evtTime r j
+      let Φ := eraseFrame ℓ.frame
+      Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+        (U.headView Φ (sp.slot t) ⊤) = some x) :
+    ∃ (q : Tally (Fintype.card V)) (S : Finset (HeadVote (Fintype.card V))),
+      j < r.2.events.length ∧ q ∈ Reads.talliesAt r y j ∧ q.kind = .optimistic ∧ q.slot = s ∧
+      2 * ((r.2.sel (.c1 q.slot)).filter (fun k =>
+        ¬ r.2.point.HonestAt (r.2.key k) (evtTime r j))).card < min (Fintype.card V) ep.headSeats ∧
+      3 * min (Fintype.card V) ep.headSeats ≤ 4 * (S.image Ballot.signer).card ∧
+      (∀ a ∈ S, a ∈ q.heads.support ∧ Extends q.frame x a.target) := by
+  classical
+  have hj : j < r.2.events.length := by
+    by_contra! h
+    simp [eventLog, List.getElem?_eq_none h] at he
+  obtain ⟨q, hq, _, hk, _, _, hqs, _, _, hquorum⟩ := optimistic_quorum_at_call hv he hℓ hu hx
+  have hslot := hqs.trans hs.symm
+  have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 s)
+  change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hsel
+  let S := q.heads.support.filter fun a => Extends q.frame x a.target ∧
+    ∃ B ∈ q.frame.tree, B.root = a.target.root
+  change 3 * min (Fintype.card V) ep.headSeats ≤ 4 * (S.image Ballot.signer).card at hquorum
+  have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (by
+    rw [hsel]
+    exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
+  have htime : evtTime r j < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := by
+    simp only [Confirmation.optimisticSelect] at hx
+    split at hx
+    · rename_i hgate
+      rw [hs]
+      exact hgate.2.2
+    · contradiction
+  have hh := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (j + 1) hj
+  have hF := budget s (evtTime r j) (optimisticSlotStart hv hj hs) hh htime.le hne
+  exact ⟨q, S, hj, hq, hk, hslot, hslot ▸ hF, hquorum,
+    fun a ha => ⟨(Finset.mem_filter.mp ha).1, (Finset.mem_filter.mp ha).2.1⟩⟩
+
+open Classical in
+/-- The shared run-level extraction contract, spelling out the emitted tally witness. -/
+def OptimisticSupporterExtraction (r : (epbsSystem ep V).Run) : Prop :=
+  (epbsSystem ep V).Valid r → ∀ {y : V} {j : Nat},
+    j < r.2.events.length → r.2.point.HonestAt y (r.2.cutTime (j + 1)) →
+    ∀ {q : Tally (Fintype.card V)}, q ∈ Reads.talliesAt r y j → q.kind = .optimistic →
+    ∀ {d : Time}, r.2.cutTime (j + 1) ≤ d →
+    2 * ((r.2.sel (.c1 q.slot)).filter (fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) d)).card < min (Fintype.card V) ep.headSeats →
+    ∀ {x : Node} {S : Finset (HeadVote (Fintype.card V))},
+    3 * min (Fintype.card V) ep.headSeats ≤ 4 * (S.image Ballot.signer).card →
+    (∀ b ∈ S, b ∈ q.heads.support ∧ Extends q.frame x b.target) →
+    ∃ a j', j' ≤ j ∧ a.slot = q.slot ∧ RunExtends r x a.target ∧ a ∈ q.heads.support ∧
+      r.2.point.HonestAt (r.2.key a.signer) d ∧
+      ∃ q' ∈ Reads.talliesAt r (r.2.key a.signer) j', q'.emittedHead = some a ∧
+        r.2.point.HonestAt (r.2.key a.signer) q'.time
+
+open Classical in
+/-- The optimistic supporter is an actual honest emitting call no later than its reader. -/
+theorem sleepy_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
+    (budget : OptimisticCommitteeBudget r) (extract : OptimisticSupporterExtraction r)
+    {y : V} {j p s : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {U : State (Fintype.card V)} (hu : OptimisticInput e ℓ (evtTime r j) U)
+    (hs : s = (Family.params (Reads.atCut r y j)).slot (evtTime r j))
+    (hx : let sp := Family.params (Reads.atCut r y j)
+      let t := evtTime r j
+      let Φ := eraseFrame ℓ.frame
+      Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+        (U.headView Φ (sp.slot t) ⊤) = some x) :
+    ∃ w i k a, HonestHeadAt r w i k a ∧ evtTime r i ≤ evtTime r j ∧
+      a.slot = s ∧ RunExtends r x a.target := by
+  obtain ⟨q, S, hj, hq, hk, hslot, hF, hS, hm⟩ :=
+    sleepy_optimistic_support_input hv budget he hℓ hu hs hx
+  obtain ⟨a, i, hij, has, hax, _, _, q', hq', ha', hw⟩ :=
+    extract hv hj hy hq hk (d := evtTime r j) le_rfl hF (S := S) hS hm
+  obtain ⟨k, hk⟩ := honestHeadAt_of_recorded hv hq' ha' hw
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  exact ⟨_, i, k, a, hk, laws.cutTime_mono (i + 1) (j + 1) (Nat.succ_le_succ hij) hj,
+    has.trans hslot, hax⟩
 
 section FrameTrace
 
