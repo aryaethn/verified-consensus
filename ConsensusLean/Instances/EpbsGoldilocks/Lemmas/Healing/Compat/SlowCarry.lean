@@ -654,6 +654,45 @@ theorem regularRead_envelope_before_successor {V : Type} [Fintype V] [DecidableE
   exact envelope_held_before_of_max hv hnet hHon heP (ht ▸ hQh) hCall hjz
     (by linarith) (by linarith)
 
+open Family in
+/-- Relay an early acceptance by the honest regular reader to the successor cast. The
+acceptance can precede GST: network service then starts at GST, still before freeze. -/
+theorem regularRead_block_before_successor {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {g z : Time} (hnet : NetService r g z) {w : V} {i j s : Nat}
+    {R : Tally (Fintype.card V)} {b : HeadVote (Fintype.card V)} {x : Node}
+    (hR : RegularRead r w i R s x) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hb : EmittedAt r b j) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    {B : Beacon (Fintype.card V)} {e : Nat} (he : e < i) (hB : AcceptAt r w e B)
+    (hearly : evtTime r e < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
+    (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key b.signer) j).node.fg.F B) :
+    ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+      (eraseBlock B, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks := by
+  obtain ⟨hil, hi, -⟩ := regularRead_iff.mp hR
+  have hHon : r.2.point.HonestAt w (evtTime r e) :=
+    fun hf => hi (r.2.point.faultyAt_mono (evtTime_le_evtTime hv he.le hil) hf)
+  obtain ⟨Q, hQ, hQb, hQh⟩ := emittedAt_iff.mp hb
+  obtain ⟨⟨-, hjl, c, hc, -⟩, ht, hlow, -⟩ := head_cast_sends hv hQ hQb
+  have hCall : IsCall r (r.2.key b.signer) j := ⟨hjl, List.ne_nil_of_mem hc⟩
+  have hrs := head_cast_restarts hv hQ hQb
+  rw [hbs, Nat.add_sub_cancel] at hrs
+  have hΔ := r.1.ΔAC_pos
+  have hEarly : max (max (evtTime r e) g) (4 * r.1.ΔAC * s) + r.1.ΔAC <
+      4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+    have := max_lt (max_lt hearly (show g < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC by linarith))
+      (show 4 * r.1.ΔAC * s < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC by linarith)
+    linarith
+  rw [hbs] at hlow
+  push_cast at hlow
+  obtain ⟨k, hkj, hkB, hkt⟩ := hnet.block w e B hHon (Or.inl hB) _ j (ht ▸ hQh) hCall hjz
+    ((deadline_le (r := r) hrs).trans (by linarith)) ha
+  have hkt' : evtTime r k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC :=
+    hkt.trans_le ((deadline_le (r := r)
+      (fun l hl hRst => hrs l (hl.trans hkj) hRst)).trans hEarly.le)
+  have hk : k < j := lt_of_le_of_ne hkj fun h => by subst k; linarith
+  obtain ⟨t, hB, htime⟩ := stored_block_entry hv _ hkB.1 hk (accept_tree hv hkB)
+  exact ⟨t, htime.trans_lt hkt', hB⟩
+
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
 the successor view. The backward relay accounts for all held names, including merged ones.
