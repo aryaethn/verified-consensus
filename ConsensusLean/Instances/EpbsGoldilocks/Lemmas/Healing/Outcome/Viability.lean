@@ -759,6 +759,26 @@ theorem finalCrossedParent_of_transfer {g a z : Time}
     height_lt_at_cut_of_report_anc hrun.1.1 hrun.1.2 hj hx (reportReachable x j q)
       (reportTreeBound x j q) hC hh hCP hk ht hbefore hy hheld⟩
 
+/-- Strict report-to-proposal ancestry identifies the actual signed parent as the last
+edge, so the carry proof need not replay the proposer call a second time. -/
+theorem finalCrossedParent_of_strict_report_ancestry {g a z : Time}
+    (carry : ∀ u x j q Φ E C h i B, HealthyRun r g → DrainedAt ep r g a u z →
+      r.2.point.HonestAt x (evtTime r j) → ReportEntry r x j q Φ E →
+      C ∈ Φ.tree → eraseBlock C = E → C ∈ (fgBeforeCall r x j q).tree →
+      slotStart r u ≤ evtTime r j → h < ((fgBeforeCall r x j q).σ C.root).h →
+      HonestProposal r i B → evtTime r j + r.1.ΔAC ≤ slotStart r B.slot →
+      slotStart r B.slot ≤ z →
+      C.slot < B.slot ∧ Goldilocks.Anc (HonestBlocks r) C B) :
+    FinalCrossedParent r g a z := by
+  refine finalCrossedParent_of_transfer (reachable_fgBeforeCall (r := r))
+    (fun x j q => (fgBeforeCall_tree_bounds (r := r) x j q).2) ?_
+  intro u x j q Φ E C h i B hrun hdr hx hreport hCΦ hE hC hu hh hB hdelay hz
+  obtain ⟨hslot, hCB⟩ := carry u x j q Φ E C h i B hrun hdr hx hreport hCΦ hE hC hu hh hB hdelay hz
+  rcases hCB.cases_tail with heq | ⟨P, hCP, hp⟩
+  · subst B
+    exact (Nat.lt_irrefl _ hslot).elim
+  · exact ⟨P, hp.1, hp.2.2, hCP⟩
+
 /-- A line already below a held, viable descendant is either finalized or in
 the pre-call viable tree. Ancestry and viability here are store-local. -/
 theorem finalized_or_viable_of_held_line {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
