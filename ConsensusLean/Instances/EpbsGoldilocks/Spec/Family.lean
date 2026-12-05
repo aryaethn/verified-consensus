@@ -442,7 +442,7 @@ noncomputable def epbsFamily (ep : EpbsParams) : Model.ProtocolFamily epbsSchema
     candidateRole := fun _ m => match m with
       | .item i => .proposer i.slot | .data (.ac m) => Wire.msgRole m
       | .data (.fg _) => .fg | _ => .localDuty
-    participationRole := fun t => if t % (4*p.ΔAC) = p.ΔAC then some (.c1 (slot t)) else none
+    participationRole := fun t => some (.c1 (slot t))
     duties := fun t => [.tick t] ++
       (if t > 0 ∧ t % (4*p.ΔAC) = 0 then [.propose (slot t)] else []) ++
       (if t % (4*p.ΔAC) = 2*p.ΔAC then [.offer (slot t+1)] else []) ++
