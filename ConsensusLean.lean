@@ -18,6 +18,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OutboxShape
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.PayloadSide
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.QuietRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkCongr
