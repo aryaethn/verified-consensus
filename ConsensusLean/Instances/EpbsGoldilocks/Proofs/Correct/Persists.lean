@@ -948,8 +948,8 @@ private theorem outage_finalized_compatible {r : (epbsSystem ep V).Run} {T b₀ 
       exact Or.inr (runExtends_trans hpath ha)
 
 open Classical in
-/-- Carry an armed lock through every indexed entry of an event. Once the
-post-event finalized tip covers the prefix, no retained lock is needed. -/
+/-- Carry an armed lock and its slot's FULL readiness through an event. Once
+the post-event finalized tip covers the prefix, no retained lock is needed. -/
 private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
     (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
     {y : V} {j : Nat} (hj : HonestCut r y (j + 1)) {a : Node} {seed : Lock}
@@ -971,26 +971,29 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
       let s := sp.slot (evtTime r j) - 1
       let B := (r.2.sel (.c1 s)).filter fun k => r.2.key k ∈ O
       ∀ i < j, ∀ v, v.slot = s → v.signer ∉ B → EmittedAt r v i → CompatibleNodes r a v.target)
-    (call : ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+    (ready : let L := Reads.atCut r y j
+      ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
+        FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target)
+    (keep : ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
       (eventLog r y j)[p]? = some e →
       ∀ (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))), e.cut = .ac ℓ →
-      ∀ l ∈ e.acPre.locks, l.slot = seed.slot → FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target) :
+      (∀ l ∈ e.acPre.locks, l.slot = seed.slot →
+        FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target) →
+      ∀ l ∈ e.acPost.locks, l.slot = seed.slot →
+        FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target) :
     let armed := fun ls => RunExtends r a ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ ∨
       ∃ x, RunExtends r a x ∧ { seed with target := x } ∈ ls
     armed (Reads.atCut r y j).node.ac.locks →
       armed (Reads.atCut r y (j + 1)).node.ac.locks ∧
       (∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
         (eventLog r y j)[p]? = some e → armed e.acPre.locks) ∧
-      ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
-        (eventLog r y j)[p]? = some e →
-        ∀ (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))), e.cut = .ac ℓ →
-        let current := (Family.params (Reads.atCut r y j)).slot (evtTime r j)
-        seed.slot ≠ current → seed.slot + 1 ≠ current →
-        ∀ l ∈ e.acPost.locks, l.slot = seed.slot →
-          FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target := by
+      (let L := Reads.atCut r y (j + 1)
+       ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
+         FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target) := by
   intro armed start
-  refine and_assoc.mp ⟨?_, fun p e he ℓ hc hs hs1 =>
-    entry_keeps_ready_target clean.1 he hc hs hs1 (call p e he ℓ hc)⟩
+  obtain ⟨preReady, endReady⟩ := outage_event_ready clean (σ := seed.slot) hj none ready
+    (fun p _ => keep p)
+  refine and_assoc.mp ⟨?_, endReady⟩
   apply eventLog_locks_forward (P := fun _ => armed) start
   intro p e he hpre
   cases hc : e.cut with
@@ -1003,15 +1006,17 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (j + 1)) →
         CompatibleNodes r a ⟨row.T, .pending⟩ :=
       fun _ hY _ hrow hh => outage_replayed_row_pending_compatible clean hj.1 locks hY hrow hh
+    have hf := acCall_frame_eq_replay he hc
+    have readyAt l (hl : l ∈ e.acPre.locks) (hs : l.slot = seed.slot) :
+        FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target :=
+      hf.symm ▸ preReady p (Nat.zero_le p) e he l hl hs
     rcases outage_armed_call clean hout hj p e he ℓ hc x hax hx rows hFcmp
         (fun eq hs B hB hBr => fullReadyIn_iff.mp
-          (call p e he ℓ hc { seed with target := a } (eq.symm ▸ hx) rfl) hs B hB hBr)
+          (readyAt { seed with target := a } (eq.symm ▸ hx) rfl) hs B hB hBr)
         (fun hs => outage_stopping_witness clean hout he hc hj rows hs) with
       hcov | ⟨hFa, hLocal, hDomain, hxRoot⟩
     · exact Or.inl hcov
-    let st := fgBeforeCall r y j p
     have hr := reachable_fgBeforeCall (r := r) y j p
-    have hf : ℓ.frame = st.toFrame := acCall_frame_eq_replay he hc
     have hF := hf.symm ▸ AC.erase_F_mem hr
     obtain ⟨z, haz, hzLock⟩ := outage_logged_lock_carry clean.1 hout he hc hw hz
       (fun _ _ v hv hs hB i hi hem => (casts i hi v hs hB hem).imp
