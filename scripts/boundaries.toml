@@ -1636,6 +1636,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PostReset"]
@@ -1738,6 +1739,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority"]
 sorry = true
