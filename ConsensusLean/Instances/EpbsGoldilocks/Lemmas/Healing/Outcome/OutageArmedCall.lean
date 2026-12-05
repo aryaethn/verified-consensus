@@ -518,23 +518,24 @@ private theorem optimistic_ready {Φ : Frame sp.n} {A : State sp.n} {t : Time}
     exact Or.inr (fullReady_of_domain hR hdom)
   · exact absurd h.1 hs
 
-/-- **An AC step keeps a FULL lock target's payload ready** for the locks of a slot `σ` that the
-step cannot write afresh (`σ` is neither the step's slot nor the one before): if every such lock
+/-- **An AC step keeps a FULL lock target's payload ready** for the locks of a slot `σ` other
+than the step's that the step does not write afresh: `σ` is not the step's slot, and when it is
+the slot before, the step is not the regular tick at `ts + 2Δ` (`hreg`). If every such lock
 before the step has a ready FULL target, so does every such lock after it. The frame's FULL
 edges must have ready payloads in the pre-state (`hFP`, as `precall_full_ready` gives at a
 logged call). -/
-theorem step_keeps_ready_target (self : Fin sp.n) (c : (epbsAC sp).Call) {pre : State sp.n}
-    {Ψ : Frame sp.n} {t : Time} {σ : Nat} :
+theorem step_keeps_ready_target_of_tick (self : Fin sp.n) (c : (epbsAC sp).Call)
+    {pre : State sp.n} {Ψ : Frame sp.n} {t : Time} {σ : Nat} :
     let Φ := eraseFrame Ψ
     let out := (epbsAC sp).step self pre Ψ t c
     Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree →
     (∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ChildBinds B C .full →
       ReadyPayload B pre.holds pre.sampled id) →
-    σ ≠ sp.slot t → σ + 1 ≠ sp.slot t →
+    σ ≠ sp.slot t → (σ + 1 = sp.slot t → c = .tick → t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) →
     (∀ l ∈ pre.locks, l.slot = σ → FullReadyIn Φ pre l.target) →
     ∀ l ∈ out.1.locks, l.slot = σ → FullReadyIn Φ out.1 l.target := by
   classical
-  intro Φ out hR hFP hσ hσ1 hpre l hl hls
+  intro Φ out hR hFP hσ hreg hpre l hl hls
   have hs : l.slot ≠ sp.slot t := hls ▸ hσ
   by_cases hres : c = .restart
   · subst hres
@@ -549,7 +550,7 @@ theorem step_keeps_ready_target (self : Fin sp.n) (c : (epbsAC sp).Call) {pre : 
   cases c with
   | tick =>
     change l ∈ (AC.tick sp (eraseState pre) Φ t self).1.locks at hl
-    rcases AC.tick_locks self hl with h | h | ⟨-, hpos, h⟩
+    rcases AC.tick_locks self hl with h | h | ⟨ht, hpos, h⟩
     · exact old h
     · rcases tryHead_ready (A := eraseState pre) hR hFP self h hs with h | h
       · exact old h
@@ -558,7 +559,7 @@ theorem step_keeps_ready_target (self : Fin sp.n) (c : (epbsAC sp).Call) {pre : 
       · exact old h
       · obtain ⟨-, -, -, -, -, -, -, hdom, -⟩ := AC.mem_live h
         exact grow (fun _ h => h) (fun _ h => h) (fullReady_of_domain hR hdom)
-      · exact absurd (by omega) hσ1
+      · exact absurd ht (hreg (by omega) rfl)
   | proposal =>
     change l ∈ (AC.proposal sp (eraseState pre) Φ t).1.locks at hl
     rw [AC.proposal_locks] at hl
@@ -616,16 +617,35 @@ theorem step_keeps_ready_target (self : Fin sp.n) (c : (epbsAC sp).Call) {pre : 
       · exact toOut hU.1 hU.2 h
     · exact toOut (hpA.1.trans hU.1) (hpA.2.trans hU.2) h
 
+/-- **An AC step keeps a FULL lock target's payload ready** for the locks of a slot `σ` that the
+step cannot write afresh (`σ` is neither the step's slot nor the one before):
+`step_keeps_ready_target_of_tick` without the tick condition. -/
+theorem step_keeps_ready_target (self : Fin sp.n) (c : (epbsAC sp).Call) {pre : State sp.n}
+    {Ψ : Frame sp.n} {t : Time} {σ : Nat} :
+    let Φ := eraseFrame Ψ
+    let out := (epbsAC sp).step self pre Ψ t c
+    Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree →
+    (∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ChildBinds B C .full →
+      ReadyPayload B pre.holds pre.sampled id) →
+    σ ≠ sp.slot t → σ + 1 ≠ sp.slot t →
+    (∀ l ∈ pre.locks, l.slot = σ → FullReadyIn Φ pre l.target) →
+    ∀ l ∈ out.1.locks, l.slot = σ → FullReadyIn Φ out.1 l.target :=
+  fun hR hFP hσ hσ1 => step_keeps_ready_target_of_tick self c hR hFP hσ
+    (fun h => absurd h hσ1)
+
 end ReadyTarget
 
 /-- **A logged AC call keeps a FULL lock target's payload ready** for the locks of a slot `σ`
-that the call cannot write afresh: `step_keeps_ready_target` at the call, with the replayed
-store's FULL edges ready in the call's pre-state (`precall_full_ready`). -/
-theorem entry_keeps_ready_target (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+other than the call's that the call does not write afresh (when `σ` is the slot before, the call
+is not the regular tick at `ts + 2Δ`): `step_keeps_ready_target_of_tick` at the call, with the
+replayed store's FULL edges ready in the call's pre-state (`precall_full_ready`). -/
+theorem entry_keeps_ready_target_of_tick (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
     {e : LogEntry (params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ) {σ : Nat}
     (hσ : σ ≠ (params (Reads.atCut r y j)).slot (evtTime r j))
-    (hσ1 : σ + 1 ≠ (params (Reads.atCut r y j)).slot (evtTime r j))
+    (hreg : σ + 1 = (params (Reads.atCut r y j)).slot (evtTime r j) → ℓ.call = .tick →
+      evtTime r j ≠ (params (Reads.atCut r y j)).ts ((params (Reads.atCut r y j)).slot
+        (evtTime r j)) + 2 * (params (Reads.atCut r y j)).Δ)
     (hpre : ∀ l ∈ e.acPre.locks, l.slot = σ → FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target) :
     ∀ l ∈ e.acPost.locks, l.slot = σ → FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target := by
   obtain ⟨self, hstep⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hc
@@ -644,10 +664,22 @@ theorem entry_keeps_ready_target (hv : (epbsSystem ep V).Valid r) {y : V} {j p :
       rw [hΦ] at hC; exact hC
     have hbind' : ChildBinds Bs Cs .full := hbind
     exact readyPayload_erase (precall_full_ready hv he hBs.1 hCs.1 hbind'.1 hbind'.2.2)
-  have h := step_keeps_ready_target (pre := e.acPre) (Ψ := ℓ.frame) (t := evtTime r j) self ℓ.call
-    hR hFP hσ hσ1 hpre
+  have h := step_keeps_ready_target_of_tick (pre := e.acPre) (Ψ := ℓ.frame) (t := evtTime r j)
+    self ℓ.call hR hFP hσ hreg hpre
   rw [hstep] at h
   exact h
+
+/-- **A logged AC call keeps a FULL lock target's payload ready** for the locks of a slot `σ`
+that the call cannot write afresh: `entry_keeps_ready_target_of_tick` with `σ` not the slot
+before the call's. -/
+theorem entry_keeps_ready_target (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ) {σ : Nat}
+    (hσ : σ ≠ (params (Reads.atCut r y j)).slot (evtTime r j))
+    (hσ1 : σ + 1 ≠ (params (Reads.atCut r y j)).slot (evtTime r j))
+    (hpre : ∀ l ∈ e.acPre.locks, l.slot = σ → FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target) :
+    ∀ l ∈ e.acPost.locks, l.slot = σ → FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target :=
+  entry_keeps_ready_target_of_tick hv he hc hσ (fun h => absurd h hσ1) hpre
 
 
 end Consensus.EpbsGoldilocks
