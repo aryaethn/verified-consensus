@@ -3500,3 +3500,65 @@ protocol's convergence machinery are honest proposals (view merge) and FG progre
 first is absent by the regime itself, and the second is frozen by spent M−1 targets and denied
 finality pairs. Status: argued, not mechanised. The parts A3 already accepted (§29c (a), (b),
 (c)) are unchanged.
+
+### §40: SC2's `PreBaseTipCovered` against PSP's late-sample run — HOLDS (argued); the lock is not dropped
+
+Context: work/epbs-m4-prebase 4a6f912a6e, `Compat/PreBaseTip.lean` (`preBaseTipCovered_of_parts`,
+`belowResetSource_of_writtenLock`, G4 `WrittenLockHeld`); `PreBaseTipCovered` in
+`Compat/HealedSources.lean:445`, with b = d = ts(B.slot)+6Δ = ts(s+1)+2Δ, s = B.slot.
+
+**PSP's run is reachable up to the record.** n = c = 10, f1–f3 faulty, the builder of B faulty.
+- The envelope reaches every honest node before freeze(s+1). Six honest voters observe the sample
+  just before their deadline ts(s+1)+Δ. They stop at ⟨B,FULL⟩ (no slot-(s+1) proposal) and present
+  ⟨B,FULL⟩.
+- The writer w gets its sample only just before d, so its own deadline ballot is ⟨B,EMPTY⟩. It
+  holds the envelope, so FULL ballots are resolved (`targetStamp` needs only the envelope).
+- f1–f3 send ⟨B,FULL⟩ ballots to w alone, late. At an event at time t ∈ (ts(s+1)+Δ, d), w holds
+  6 + 3 = 9 ≥ 7.5 actual signers on ⟨B,FULL⟩. `optimisticSelect` (`Confirmation.lean:37-43`)
+  returns ⟨B,FULL⟩ without a domain check, and w records it.
+
+**The step that fails: "live then drops the lock in the same event".** In the Spec:
+- `optimistic` (`AC.lean:236-243`) stores `⟨x, slot t, true, _⟩ :: live A`. `live` is applied to
+  the *earlier* locks; the new lock is stored as written.
+- The later AC calls of the same engine event (`CallLog.lean`) are:
+  - ingest, retry and own records: `onMessage`/`onBlock` = `tryHead ∘ optimistic ∘ receive`
+    (`AC.lean:387-396`);
+  - `proposal` and `toFG`, which leave `locks` unchanged;
+  - the tick duty, which is the first duty of its event. `regular` runs only at t = ts+2Δ, where
+    `optimistic` cannot write (strict `t < ts + 2Δ`).
+- `optimistic` with `none` leaves `locks` unchanged. With `some y` it pushes y unclipped, and
+  y = x for the event's final record:
+  - within an event, `actual` only grows (pools, stamps, tree);
+  - two ¾c actual sets share an honest single signer (¾c+¾c−c = c/2 > f), so y is comparable
+    with x;
+  - y ≻ x would rewrite the record;
+  - y ≺ x needs x vetoed, which is excluded under DrainedAt because live locks are comparable with
+    x (§30b clause 2; F cannot pass B, §32).
+- `tryHead` after w's vote or after the deadline (`AC.lean:285`) returns its input unchanged.
+- So at cut a+1 (cutTime = t < d ≤ z), w's raw `locks` contains `⟨⟨B,FULL⟩, s+1, fast⟩`.
+- `SourceLock` (`SameSlotRun.lean:138`) reads raw `node.ac.locks` at any honest cut, and
+  `ResetSources` needs only `cutTime n ≤ z`, not that the lock is still held at z. Slot s+1 ≥
+  slot(g)+2, and the target is high (`belowResetSource_of_writtenLock`).
+- So the lock is a ResetSources member, and the reader's tip (⪯ record ⪯ target) is covered. The
+  clip to ⟨B,PENDING⟩ comes later, at w's `regular` tick at d (`locks := f ++ z ++ live`) if the
+  sample is still missing. It does not matter.
+
+**The one in-event clip without a re-push: pre-deadline `tryHead` with `¬mayHead`.** Here w is not
+on the slot-(s+1) HEAD committee and the early-vote test passes. It returns `walk`'s
+`U = unlock(live …)` (`AC.lean:292`), which clips the new lock to the deepest domain node below x.
+- **This branch cannot hit PSP's case.** Before the deadline, honest actual signers are early
+  voters. Their targets are current-slot blocks C ⪰ x in w's tree. A C that binds FULL at B is
+  admitted only with `ReadyPayload B` (`missingDependency`, `Family.lean`), so the sample is
+  there.
+- **x ∈ domain then reduces to viability of x's line at w.** That is P2 under DrainedAt (§31,
+  §36, argued).
+- So a mechanised G4 needs this branch handled by P2, or `domain` shown directly.
+
+**Late release is not ruled out, and no other cover is needed.** Neither honest builders,
+ServiceR nor the sampling rules exclude it. Other covers are not needed: other nodes' locks, or a
+ConfRecord after d (none need exist when z < ts(s+2)+2Δ).
+
+**G4 is stated too broadly.** It quantifies over every record write of the event. An intermediate
+write x₁ followed in the same event by a deeper y can end the event clipped. BelowResetSource only
+uses the write that `latestConfirmed_writer` returns, whose value is the event's final record.
+Suggest stating G4 for that write, or with `RunExtends x l.target` instead of `l.target = x`.
