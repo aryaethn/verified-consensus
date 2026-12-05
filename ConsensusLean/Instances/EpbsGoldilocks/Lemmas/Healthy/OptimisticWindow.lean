@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
 /-! # The optimistic window: paths of the store above the finalized tip
 
@@ -154,6 +155,97 @@ theorem latest_acCall
   rw [← hslot] at hpool
   exact LocalExtends.of_erase (AC.step_latest_onLine (Ψ := Goldilocks.Node.frame L.node)
     (AC.erase_injOn hr) hΦ seats Fs hseats hFault L.key hτ c hpool)
+
+/-- `LatestWin` reads only the node. -/
+theorem LatestWin.congr {x : Node} {s : Nat} {seats Fs : Finset (Fin (Fintype.card V))}
+    {L U : Family.Local ep (Model.pubOf r.1)} (h : LatestWin r x s seats Fs L)
+    (hn : U.node = L.node) : LatestWin r x s seats Fs U := by
+  obtain ⟨h1, h2⟩ := h
+  refine ⟨hn ▸ h1, fun hH hP hF => ?_⟩
+  rw [hn] at hH hP hF
+  rw [hn]
+  exact LocalExtends.congr (L := L) (by rw [hn]) (h2 hH hP hF)
+
+/-- **The confirmation window is carried by every engine step** at times of slot `s` before the
+regular confirmation, with the committee fault bound. -/
+theorem latestWin_step
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (x : Node) (s : Nat) (seats Fs : Finset (Fin (Fintype.card V)))
+    (hseats : ∀ L : Family.Local ep (Model.pubOf r.1), seats.card = (Family.params L).committeeSize)
+    (hFault : 4 * (seats ∩ Fs).card < 3 * seats.card) (ok : Wire.Object (Fintype.card V) → Prop) :
+    Family.NodeStepOn ok (fun τ => ∀ L : Family.Local ep (Model.pubOf r.1),
+      (Family.params L).slot τ = s ∧
+        τ ≠ (Family.params L).ts ((Family.params L).slot τ) + 2 * (Family.params L).Δ)
+      (LatestWin r x s seats Fs) := by
+  have hacc : ∀ (L : Family.Local ep (Model.pubOf r.1)) (τ : Time)
+      (c : (epbsAC (Family.params L)).Call), c ≠ .restart → AC.NodeChain L.node →
+      LatestWin r x s seats Fs L → ((Family.params L).slot τ = s ∧
+        τ ≠ (Family.params L).ts ((Family.params L).slot τ) + 2 * (Family.params L).Δ) →
+      LatestWin r x s seats Fs {L with node := (Goldilocks.Node.acCall L.key L.node τ c).1} := by
+    intro L τ c hc hn hq hg
+    obtain ⟨hr, hb, -, -⟩ := AC.nodeChain_iff.mp hn
+    refine ⟨hq.1, fun hH hP hF => ?_⟩
+    have hsub := (Compat.lockStep_iff.mp (Compat.lockStep_step (t := τ) (AC.erase_anchored hb) rfl
+      L.node.ac L.key c hc)).1
+    obtain ⟨X, hX, hXr, hFX⟩ := hF
+    exact latest_acCall hinj hr (hseats L) hFault hH hX hXr hFX
+      (hq.2 hH (hP.mono fun e he => hsub he) ⟨X, hX, hXr, hFX⟩) hg.1 hg.2 c hP
+  refine ⟨fun L U _ _ hq _ hn => hq.congr hn, ?_, ?_, ?_, ?_, ?_⟩
+  · rintro L U _ _ hq _ hf ⟨tal, dec, rcp, inp, blk, ha⟩
+    obtain ⟨h1, h2⟩ := hq
+    refine ⟨hf ▸ h1, fun hH hP hF => ?_⟩
+    rw [hf] at hH hF
+    have hP' : PoolRun r x s seats Fs L.node.ac.heads := by rw [ha] at hP; exact hP
+    have := h2 hH hP' hF
+    rw [ha]
+    exact LocalExtends.congr hf this
+  · intro L m hn _ hq hG _
+    exact (hacc L L.time (.message m) nofun hn hq (hG L)).congr rfl
+  · intro L B hn _ hq hG hbind
+    obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
+    unfold Goldilocks.Node.onBlock
+    split
+    · exact hq
+    split
+    · exact hq
+    rename_i fg' hfg
+    have hT : fg'.tree = insert B L.node.fg.tree :=
+      (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).1 B fg' hfg
+    have hFF := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).1 B fg' hfg
+    let M : Family.Local ep (Model.pubOf r.1) := {L with node := {L.node with fg := fg'}}
+    have hnM : AC.NodeChain M.node := AC.nodeChain_fgBlock hn hfg hbind
+    have hr' := (AC.nodeChain_iff.mp hnM).1
+    have hsubT : L.node.fg.tree ⊆ fg'.tree := by rw [hT]; exact Set.subset_insert _ _
+    have hinj' := (Goldilocks.Store.accepted_tree _ _ _ fg' hr').2.1.1
+    have hM : LatestWin r x s seats Fs M := by
+      obtain ⟨⟨X, hX, hXr⟩, h2⟩ := hq
+      refine ⟨⟨X, hsubT hX, hXr⟩, fun hH hP hF => ?_⟩
+      obtain ⟨X', hX', hX'r, hFX'⟩ := hF
+      obtain rfl : X' = X := hinj' hX' (hsubT hX) (hX'r.trans hXr.symm)
+      have hFX : L.node.fg.Anc L.node.fg.F X' :=
+        store_anc_of_anc hr hsubT hinj' (hFF.trans hFX') hX
+      exact LocalExtends.mono (L := L) (U := M) hsubT
+        (h2 (fun _ h => hH (hsubT h)) hP ⟨X', hX, hX'r, hFX⟩)
+    exact (hacc M L.time (.block B) nofun hnM hM (hG M)).congr rfl
+  · intro L a hn _ hq _
+    obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
+    have hT := (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).2 a
+    have hF := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).2 a
+    obtain ⟨h1, h2⟩ := hq
+    refine ⟨by change ∃ X ∈ (L.node.fg.onAttestation a).tree, _; rw [hT]; exact h1,
+      fun hH hP hF' => ?_⟩
+    change (L.node.fg.onAttestation a).tree ⊆ _ at hH
+    change ∃ X ∈ (L.node.fg.onAttestation a).tree, X.root = x.root ∧
+      Goldilocks.Anc (L.node.fg.onAttestation a).tree (L.node.fg.onAttestation a).F X at hF'
+    rw [hT, hF] at hF'
+    rw [hT] at hH
+    have := h2 hH hP hF'
+    rw [localExtends_iff] at this ⊢
+    change Extends ⟨(L.node.fg.onAttestation a).tree, (L.node.fg.onAttestation a).F, ∅⟩ x _
+    rw [hT, hF]
+    exact this
+  · intro L t hn _ hq hG
+    exact hacc L t .tick nofun hn hq (hG L)
 
 end Run
 
