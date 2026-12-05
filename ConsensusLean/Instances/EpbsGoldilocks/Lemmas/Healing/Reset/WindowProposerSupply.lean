@@ -345,6 +345,19 @@ theorem windowFastCarry_of_window {g b : Time} {s₀ N M : Nat} {top : Prop}
     WindowFastCarry r g b s₀ N M top J :=
   windowFastCarry_of_proposerCover (windowProposerCoverSupply_of_window hseed)
 
+/-- Supply fast carry when the early seed is derived from the same window premises. -/
+theorem windowFastCarry_of_seed {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)}
+    (seed : HealthyRun r g → NetService r g b → CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon →
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      EarlySeed r s₀) : WindowFastCarry r g b s₀ N M top J := by
+  apply windowFastCarry_of_proposerCover
+  apply windowProposerCoverSupply_iff.mpr
+  intro hh hn hc hb hW hg hNb
+  exact windowProposerCoverSupply_iff.mp
+    (windowProposerCoverSupply_of_window (seed hh hn hc hb hW hg hNb)) hh hn hc hb hW hg hNb
+
 /-- The served frame window also supplies the status domain for older fast beacon carry. -/
 theorem olderFastBeaconCarry_of_window {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hn : NetService r g b)
