@@ -488,15 +488,20 @@ theorem ballotAbove_of_le_castF (hv : (epbsSystem ep V).Valid r)
   exact Goldilocks.Anc.mono (fun _ h => hH (hsub h)) hFD
 
 /-- **Named input: the carry premises at the cast.** For a lock of `Q` with beacon `P`, an honest
-HEAD ballot `a` of a later slot emitted at event `j`, the earlier honest ballots of later slots
-above `P`, the relayed and resolved ballots of slot `a.slot − 1`, at every cast state `A` and
-cast store `st` (`castStore_of_cast`) that holds `P` strictly above its finalized block with
-`P`'s line FG-viable in it: `tryHead_carry`'s cover holds at the erased `P`, and the walk domain
-contains its line. -/
+HEAD ballot `a` of a later slot emitted at event `j`, the line facts of `LockCarryStep` (honest
+targets on `P`'s line before `j`, the attestation sources' lines, `P` high), the earlier honest
+ballots of later slots above `P`, the relayed and resolved ballots of slot `a.slot − 1`, at every
+cast state `A` and cast store `st` (`castStore_of_cast`) that holds `P` strictly above its
+finalized block with `P`'s line FG-viable in it: `tryHead_carry`'s cover holds at the erased `P`,
+and the walk domain contains its line. -/
 def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (z : Time) (Q : Lock → Nat → Prop) :
     Prop :=
   ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
     ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      HonestTargetsOnLineBefore r H P j →
+      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧
+        ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
+      HighAt r H P.root →
       (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
       RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
       RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
@@ -529,6 +534,48 @@ def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (z : Time) (Q : Lock → Nat
                 fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card) ∧
           (∀ a d, (AC.walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
             ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x)
+
+theorem castCover_iff {H : Nat} {z : Time} {Q : Lock → Nat → Prop} :
+    CastCover r H z Q ↔
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      HonestTargetsOnLineBefore r H P j →
+      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧
+        ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
+      HighAt r H P.root →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+      RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        r.2.point.HonestAt (r.2.key a.signer) q.time →
+      ∀ A, CastState r (r.2.key a.signer) j q a A →
+      ∀ st : Goldilocks.Store (Family.params (Reads.atCut r (r.2.key a.signer) (j + 1))).toParams
+          (Header (Fintype.card V)),
+        st.Reachable
+          (epbsAC (Family.params (Reads.atCut r (r.2.key a.signer) (j + 1)))).genesisPayload →
+        q.frame = eraseFrame st.toFrame →
+        (Reads.atCut r (r.2.key a.signer) j).node.fg.tree ⊆ st.tree →
+        st.tree ⊆ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree →
+        (∀ W ∈ st.tree, st.Anc st.F W → st.Anc W P → H + 1 ≤ (st.σ W.root).h →
+          W ∈ st.toFrame.viableTree st.tree) →
+        P ∈ st.tree → st.Anc st.F P → ¬ Goldilocks.Anc (HonestBlocks r) P st.F →
+        let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+        let Φ := q.frame
+        let t := q.time
+        let b := eraseBlock P
+        (∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+            (∀ k ∈ S, k ∈ (AC.views sp A Φ t false).participants ∧
+              (1 < ((AC.views sp A Φ t false).held.filter
+                  fun (v : HeadVote sp.n) => v.signer = k).card ∨
+                ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
+                  c ∈ (AC.views sp A Φ t false).support ∧
+                  Extends Φ ⟨b.root, .pending⟩ c.target)) ∧
+            ((AC.views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+              1 < ((AC.views sp A Φ t false).held.filter
+                fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card) ∧
+          (∀ a d, (AC.walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+            ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x) :=
+  Iff.rfl
 
 /-- **Named input: the pre-cast locks are on `P`'s line** (the source of stock's `hlocks`,
 `locks_compatibleU`, Goldilocks/Lemmas/AC/Steps/Unlock.lean:115; the later-slot form of S4's
@@ -674,7 +721,8 @@ theorem lockCarryStep_of_castCover (hv : (epbsSystem ep V).Valid r)
     · exact Or.inr (frame_extends_of_runExtends hinj hst hstH hlf hPf h)
   have hbs : (eraseBlock P).slot < (Family.params (Reads.atCut r v j)).slot q.time :=
     h2 ▸ hPs
-  obtain ⟨⟨S, hc, hS, hCount⟩, hWalk⟩ := hC l n hl P hP hPr a j ha hjz hlt hprior hRH
+  obtain ⟨⟨S, hc, hS, hCount⟩, hWalk⟩ := hC l n hl P hP hPr a j ha hjz hlt hT
+    ⟨Q₀, hA, hlines⟩ hPh hprior hRH
     hRR q hq hqa hqh A hA' st hst hfr hlo hhi (castLine_viable hv hnc hf hjl hT hst hhi) hPst
     hFPst hnPF
   refine ballotAbove_of_cast hv hnc hq hqa hqh hP hb rfl ?_

@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The pre-cast locks of a carry step are on the lock's line
@@ -27,6 +28,8 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+open FGProjection.RunCuts (HeldBlocks)
 
 /-- **Named input: the first transfer's same-slot locks** (stock's `hm` at the first transfer,
 Goldilocks/Lemmas/Growing/AC/Transfer.lean:170-196). Under the premises of `CastLockLine` at a
@@ -128,6 +131,124 @@ theorem jointCarryStep_of_firstTransfer (hv : (epbsSystem ep V).Valid r)
           exact hs
         · exact h')
       (hFT aR u z hD hF hg)
+
+/-! ### The cast cover of the joint locks -/
+
+/-- **A joint lock's beacon is held honestly by its slot's voting deadline**: the lock's counted
+honest ballot (`countedBallot_joint`) is cast by `ts(l.slot) + Δ`, and its voter's store after
+the event holds the ballot's target (`emitted_target_held`) and so the beacon below it. -/
+theorem jointLock_held_early (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {σ : Nat} (hF : CommitteeHonestHalf r σ)
+    {l : Lock} {n : Nat} (hl : JointLock r σ l n) {P : Beacon (Fintype.card V)}
+    (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root) :
+    ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      P ∈ (Reads.atCut r x i).node.fg.tree ∧
+      r.2.cutTime i ≤ 4 * r.1.ΔAC * l.slot + r.1.ΔAC := by
+  have hcoh := heldBlocks_coherent hv hnc
+  obtain ⟨a, j', -, ha, has, hab, -⟩ := countedBallot_joint hv hF hl
+  obtain ⟨q, hq, hqe, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hq hqe
+  obtain ⟨e, hev, het⟩ := cast_event r hv hq hqe
+  have hcut : r.2.cutTime (j' + 1) = q.time := by
+    simpa only [Model.Run.cutTime, hev] using het
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hab
+  have hsubH := honestBlocks_subset_held (r := r)
+  obtain rfl : R = P := hcoh.1 (hsubH hR) (hsubH hP) (hRr.trans hPr.symm)
+  obtain rfl : T = T' := hcoh.1 (hsubH hT)
+    (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hT'⟩) (hTr.trans hT'r.symm)
+  have hanc := store_anc_of_held_anc hcoh (hRT.mono hsubH) hT'
+  refine ⟨_, j' + 1, emittedAt_lt_length hv ha, hcut ▸ hqh, ?_, ?_⟩
+  · by_cases hRT' : R = T
+    · exact hRT' ▸ hT'
+    · exact (Goldilocks.Anc.mem hanc hRT').1
+  · have := (emittedAt_time hv ha).2
+    rwa [has] at this
+
+/-- **Named input: the attestation rows at the cast** (the row premise of `castWalkDomain_iff`,
+from row provenance). Under the line facts of `LockCarryStep` at a cast store above the
+finalized block that holds `P` above its finalized block, the honest high attestations of the
+store's blocks are sourced by locks of a counted family whose lines are comparable with `P` up to
+the cast, each of a slot at most the cast's, and of a slot below the cast's unless its target is
+below `P` or below a cast-slot block above `P`. -/
+def CastRowSources (r : (epbsSystem ep V).Run) (g z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      HonestTargetsOnLineBefore r (resetHeight r g) P j →
+      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ (resetHeight r g) ∧
+        ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
+      HighAt r (resetHeight r g) P.root →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        r.2.point.HonestAt (r.2.key a.signer) q.time →
+      ∀ st : Goldilocks.Store (Family.params (Reads.atCut r (r.2.key a.signer) (j + 1))).toParams
+          (Header (Fintype.card V)),
+        st.Reachable
+          (epbsAC (Family.params (Reads.atCut r (r.2.key a.signer) (j + 1)))).genesisPayload →
+        q.frame = eraseFrame st.toFrame →
+        (Reads.atCut r (r.2.key a.signer) j).node.fg.tree ⊆ st.tree →
+        st.tree ⊆ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree →
+        P ∈ st.tree → st.Anc st.F P → ¬ Goldilocks.Anc (HonestBlocks r) P st.F →
+        ∃ Q₀ : Lock → Nat → Prop, CountedBefore r Q₀ ∧
+          (∀ Y ∈ st.tree, ∀ att ∈ Y.fgPayload,
+            r.2.point.HonestAt (r.2.key att.val) r.2.horizon → resetHeight r g < att.h →
+            ∃ l' n', n' ≤ j ∧ Q₀ l' n' ∧ l'.slot ≤ a.slot ∧
+              (l'.slot < a.slot ∨ ∃ T ∈ st.tree, T.root = att.T ∧ (st.Anc T P ∨
+                ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc T W ∧ st.Anc P W)) ∧
+              ∃ T ∈ HeldBlocks r, T.root = att.T ∧
+                ∃ L ∈ HeldBlocks r, L.root = l'.target.root ∧
+                  Goldilocks.Anc (HeldBlocks r) T L) ∧
+          ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root
+
+/-- **`CastCover` for the joint locks held by `z`** in a drained run from `g ≤ ts σ`, under the
+committee bound from `σ`: the voter cover at the erased `P` is C-AC's `CastVoterCover`; the walk
+domain contains `P`'s line by `castWalkDomain_of_drained`, with `P` held honestly by its lock's
+slot deadline (`jointLock_held_early`) and the attestation rows (`CastRowSources`). -/
+theorem castCover_of_voterCover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {σ : Nat} {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) (hF : CommitteeHonestHalf r σ) (hg : g ≤ 4 * r.1.ΔAC * σ)
+    (hVC : CastVoterCover r σ g z)
+    (hRows : CastRowSources r g z
+      (fun l n => JointLock r σ l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)) :
+    CastCover r (resetHeight r g) z
+      (fun l n => JointLock r σ l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) := by
+  refine castCover_iff.mpr ?_
+  intro l n hl P hP hPr a j ha hjz hlt hT hQ₀ hPh hprior hRH hRR q hq hqa hqh A hA st hst hf hlo
+    hhi _ hPst hFP hnPF
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hσl : σ ≤ l.slot := by
+    rcases jointLock_iff.mp hl.1 with h' | ⟨-, -, -, -, -, -, -, -, -, -, -, -, h'⟩
+    · obtain ⟨-, -, -, -, -, hs⟩ := honestFastLock_iff.mp h'
+      exact hs
+    · exact h'
+  have hga : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) := by
+    have hle : ((σ : Nat) : Int) ≤ ((a.slot - 1 : Nat) : Int) := by exact_mod_cast (by omega)
+    have := mul_le_mul_of_nonneg_left hle (by linarith : (0 : Int) ≤ 4 * r.1.ΔAC)
+    linarith
+  obtain ⟨-, -, -, -, -, -, -, hAnch⟩ := castFrame_facts hv hq hqa
+  have hb : eraseBlock P ∈ q.frame.tree := by rw [hf]; exact ⟨P, ⟨hPst, hFP⟩, rfl⟩
+  have hFb := hAnch ⟨(eraseBlock P).root, .pending⟩ ⟨_, hb, rfl⟩
+  refine ⟨castVoterCover_iff.mp hVC aR u hD hF hg l n hl.1 hl.2.1 hl.2.2 P hP hPr a j ha hjz hlt
+    hprior hRH hRR q hq hqa hqh A hA (eraseBlock P) hb rfl hFb, ?_⟩
+  exact castWalkDomain_iff.mp (castWalkDomain_of_drained hv hnc) aR u hD a j ha hjz hga q hq hqa
+    hqh A hA st hst hf hlo hhi P hP hPst hFP hnPF
+    ⟨l.slot, hlt, jointLock_held_early hv hnc hF hl.1 hP hPr⟩ hPh
+    (hRows l n hl P hP hPr a j ha hjz hlt hT hQ₀ hPh q hq hqa hqh st hst hf hlo hhi hPst hFP hnPF)
+    hT
+
+/-- **`JointCarryStep` from the voter cover, the attestation rows and the first transfer's
+same-slot locks** (`jointCarryStep_of_firstTransfer`, `castCover_of_voterCover`). -/
+theorem jointCarryStep_of_voterCover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {σ : Nat} {g : Time}
+    (hVC : ∀ z, CastVoterCover r σ g z)
+    (hRows : ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
+      g ≤ 4 * r.1.ΔAC * σ → CastRowSources r g z
+        (fun l n => JointLock r σ l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z))
+    (hFT : ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
+      g ≤ 4 * r.1.ΔAC * σ → FirstTransferLocks r (resetHeight r g) z
+        (fun l n => JointLock r σ l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)) :
+    JointCarryStep r (resetHeight r g) σ g :=
+  jointCarryStep_of_firstTransfer hv hnc
+    (fun aR u z hD hF hg => castCover_of_voterCover hv hnc hD hF hg (hVC z)
+      (hRows aR u z hD hF hg)) hFT
 
 end Consensus.EpbsGoldilocks
 
