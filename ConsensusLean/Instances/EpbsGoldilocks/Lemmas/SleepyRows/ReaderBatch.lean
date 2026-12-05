@@ -11,6 +11,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -189,6 +191,110 @@ theorem ready_restartTime (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time}
     exact this
   exact ready_restart_event_le hv hy hw (hwk.trans hku)
 
+/-- **The reader's relay deadline at its update tick, for a send by `t_m + Δ`, is at most
+`t_m + 2Δ`**: its restarts are before its awake window, hence before `t_m`. -/
+theorem update_deadline_le (hv : (epbsSystem ep V).Valid r) {y : V} {k m : Nat} {u : Time}
+    (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC) {i : Nat} (hi : i ≤ k)
+    {τ : Time} (hτ : τ ≤ 4 * r.1.ΔAC * m + r.1.ΔAC) :
+    deadline r y i τ r.1.ΔAC ≤ 4 * r.1.ΔAC * m + 2 * r.1.ΔAC := by
+  have hΔ := r.1.ΔAC_pos
+  have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
+  have htk : evtTime r k = updateTime r m := by simp only [evtTime, Model.Run.cutTime, hk]; rfl
+  have hm0 : (0 : Time) ≤ 4 * r.1.ΔAC * m := by positivity
+  have hrst : ∀ i' ≤ i, RestartAt r y i' → evtTime r i' ≤ 4 * r.1.ΔAC * m := by
+    intro i' hi' hR
+    have hiu : evtTime r i' ≤ u := by
+      have := Family.evtTime_le_evtTime hv (hi'.trans hi) hkl
+      linarith
+    have := ready_restart_le hv hy hR hiu
+    have h2 : max 0 (u - 19 * r.1.ΔAC) ≤ 4 * r.1.ΔAC * m :=
+      max_le hm0 (by unfold updateTime at hud; linarith)
+    linarith
+  have hd := Family.deadline_le (τ := τ) (δ := r.1.ΔAC) hrst
+  have : max τ (4 * r.1.ΔAC * m) ≤ 4 * r.1.ΔAC * m + r.1.ΔAC := max_le hτ (by linarith)
+  linarith
+
+/-- **The target block of an honest slot-`m` HEAD above the reader's finalized root reaches the
+reader before `t_m + 2Δ`.** The caster holds the target block after its cast; it accepted it
+before (or it is genesis), and the relay brings it to the reader's update tick, where it is
+stored and stamped (stock `honest_vote_at_update_from`, `Service/Batch.lean:107`). -/
+theorem emitted_target_relayed (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
+    {y : V} {k m : Nat} {u : Time}
+    (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m))
+    {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = m)
+    (hFt : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ a.target) :
+    ∃ T ∈ HonestBlocks r, T.root = a.target.root ∧ T ∈ (Reads.atCut r y k).node.fg.tree ∧
+      ∃ t < 4 * r.1.ΔAC * m + 2 * r.1.ΔAC,
+        (eraseBlock T, t) ∈ (Reads.atCut r y k).node.ac.blocks := by
+  classical
+  have hclean := hrun.1
+  have hv := hclean.1
+  have hΔ := r.1.ΔAC_pos
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
+  have htk : evtTime r k = updateTime r m := by simp only [evtTime, Model.Run.cutTime, hk]; rfl
+  have hm0 : (0 : Time) ≤ 4 * r.1.ΔAC * m := by positivity
+  have hupd : 4 * r.1.ΔAC * m + 2 * r.1.ΔAC ≤ evtTime r k := by
+    rw [htk]; unfold updateTime; linarith
+  have hyk : r.2.point.HonestAt y (evtTime r k) := by
+    rw [htk]; exact fun hf => hy.2.2.1 (r.2.faultyAt_mono hdu hf)
+  have hcut : HonestCut r y k := by
+    refine ⟨hkl.le, fun hf => hyk (r.2.faultyAt_mono ?_ hf)⟩
+    exact hl.cutTime_mono k (k + 1) (Nat.le_succ k) hkl
+  obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp hE
+  obtain ⟨-, hjt, hlo, hhi⟩ := head_cast_sends hv hq hqa
+  rw [ham] at hlo hhi
+  obtain ⟨e0, he0, -⟩ := cast_event r hv hq hqa
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
+  let x := r.2.key a.signer
+  have hxj : r.2.point.HonestAt x (evtTime r j) := hjt ▸ hhon
+  have hxcut : HonestCut r x (j + 1) := ⟨hjl, hxj⟩
+  obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hq hqa
+  have hTH : T ∈ HonestBlocks r := honestBlocks_of_cut hv hxcut hT
+  -- the reader's finalized block is below the target block among the honest blocks
+  have hFmem : (Reads.atCut r y k).node.fg.F ∈ (Reads.atCut r y k).node.fg.tree := by
+    obtain ⟨hr, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)
+    exact (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hFH := honestBlocks_of_cut hv hcut hFmem
+  have hAnc : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F T := by
+    obtain ⟨C, -, hext⟩ := hFt
+    obtain ⟨T', hT', hT'r, hanc⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, C, ∅⟩)
+      (honestBlocks_root_inj hclean) hFH hext
+    obtain rfl : T' = T := honestBlocks_root_inj hclean hT' hTH (hT'r.trans hTr.symm)
+    exact hanc
+  rcases Family.tree_first x hT with h0 | ⟨i, hi, hn, h1⟩
+  · -- genesis: every node holds it from the start, stamped at time zero
+    have h0' : T ∈ (Reads.atCut r y 0).node.fg.tree := h0
+    obtain ⟨t, ht⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y 0)).1 T h0'
+    have ht0 : t = 0 := by
+      change (eraseBlock T, t) ∈ [((Family.params (Reads.atCut r y 0)).toParams.genesisBlock
+        (epbsAC (Family.params (Reads.atCut r y 0))).genesisPayload, (0 : Time))] at ht
+      exact (Prod.mk.inj (List.mem_singleton.mp ht)).2
+    subst ht0
+    refine ⟨T, hTH, hTr, store_tree_mono_le (Nat.zero_le k) hkl.le h0', 0, by linarith,
+      Family.blocks_persist hv y (Nat.zero_le k) ht⟩
+  obtain ⟨hacc, -⟩ := Family.new_block hv x hn h1
+  have hij : evtTime r i ≤ evtTime r j := Family.evtTime_le_evtTime hv (by omega) hjl
+  have hxi : r.2.point.HonestAt x (evtTime r i) := fun hf => hxj (r.2.faultyAt_mono hij hf)
+  have hi0 : 0 ≤ evtTime r i := hl.cutTime_mono 0 (i + 1) (Nat.zero_le _)
+    (Nat.succ_le_of_lt (lt_of_le_of_lt (Nat.le_of_lt_succ hi) hjl))
+  have hτ : evtTime r i ≤ 4 * r.1.ΔAC * m + r.1.ΔAC := hij.trans hhi
+  have hdk := update_deadline_le hv hk hy hdu hud le_rfl hτ
+  obtain ⟨e, he, -⟩ := tick_consumes r hv hk hjoin
+  have hlen : 0 < (eventLog r y k).length := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨k'', p'', e'', hearl, he'', hcut'', hlt⟩ := hsvc.relay x i T hxi hacc hi0 y k 0 hyk hlen
+    (hdk.trans (hupd.trans (htk ▸ hdu.trans hy.2.1))) (hdk.trans hupd) hAnc
+  have hk'' : k'' < k := by rcases hearl with h | ⟨-, h⟩ <;> omega
+  have hAy : AcceptAt r y k'' T := ⟨by omega, e'', List.mem_of_getElem? he'', hcut''⟩
+  have hTa := Family.accept_tree hv hAy
+  obtain ⟨t, ht, htle⟩ := Family.stored_block_entry hv y (by omega) hk'' hTa
+  exact ⟨T, hTH, hTr, store_tree_mono_le hk'' hkl.le hTa, t,
+    lt_of_le_of_lt htle (hlt.trans_le (update_deadline_le hv hk hy hdu hud hk''.le hτ)), ht⟩
+
 /-- **An honest slot-`m` HEAD is in the reader's pool, stamped before `t_m + 2Δ`.** The cast is
 in `[t_m, t_m + Δ]`; the reader's update tick consumes slot-`m` HEADs (`tick_consumes`) and
 its relay deadline is at most `t_m + 2Δ`, so the service retains the ballot; a second ballot
@@ -219,23 +325,8 @@ theorem emitted_stamped (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horiz
   obtain ⟨ℓ, hℓ, -⟩ := hcons a ham
   have hyk : r.2.point.HonestAt y (evtTime r k) := by
     rw [htk]; exact fun hf => hy.2.2.1 (r.2.faultyAt_mono hdu hf)
-  -- the reader's restarts are before slot `m`
-  have hrst : ∀ i ≤ k, RestartAt r y i → evtTime r i ≤ 4 * r.1.ΔAC * m := by
-    intro i hi hR
-    have hiu : evtTime r i ≤ u := by
-      have := Family.evtTime_le_evtTime hv hi hkl
-      linarith
-    have := ready_restart_le hv hy hR hiu
-    have h2 : max 0 (u - 19 * r.1.ΔAC) ≤ 4 * r.1.ΔAC * m :=
-      max_le hm0 (by unfold updateTime at hud; linarith)
-    linarith
-  have hdl : ∀ i ≤ k, deadline r y i (evtTime r j) r.1.ΔAC ≤ 4 * r.1.ΔAC * m + 2 * r.1.ΔAC := by
-    intro i hi
-    have hd := Family.deadline_le (τ := evtTime r j) (δ := r.1.ΔAC)
-      (fun i' hi' hR => hrst i' (hi'.trans hi) hR)
-    have : max (evtTime r j) (4 * r.1.ΔAC * m) ≤ 4 * r.1.ΔAC * m + r.1.ΔAC :=
-      max_le hhi (by linarith)
-    linarith
+  have hdl : ∀ i ≤ k, deadline r y i (evtTime r j) r.1.ΔAC ≤ 4 * r.1.ΔAC * m + 2 * r.1.ΔAC :=
+    fun i hi => update_deadline_le hv hk hy hdu hud hi hhi
   have hupd : 4 * r.1.ΔAC * m + 2 * r.1.ΔAC ≤ evtTime r k := by
     rw [htk]; unfold updateTime; linarith
   obtain ⟨use, huse, k', p', e', hearl, -, -, -, hKeep⟩ :=
