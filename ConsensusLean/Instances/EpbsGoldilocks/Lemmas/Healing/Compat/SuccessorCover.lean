@@ -200,7 +200,41 @@ theorem regularRead_holds_of_successor {V : Type} [Fintype V] [DecidableEq V]
   exact hr.trans (max_le hg (by positivity))
 
 open Family in
-/-- Reverse relay for the actual merged view of a first-successor cast. -/
+/-- Reverse relay for the actual merged view of a first-successor cast, from network service
+and the regular reader's restart bound. -/
+theorem regularRead_holds_castView_of_service {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {g z : Time} (hnet : NetService r g z)
+    {v : V} {i j s : Nat} {q w : Tally (Fintype.card V)} {b : HeadVote (Fintype.card V)}
+    {x : Node} {A : State (Fintype.card V)}
+    (hR : RegularRead r v j q s x) (hjz : evtTime r j ≤ z)
+    (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hrs : ∀ k ≤ j, RestartAt r v k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    (hb : EmittedAt r b i) (hbs : b.slot = s + 1)
+    (has : b.slot = (params (Reads.atCut r (r.2.key b.signer) i)).slot w.time)
+    (hsub : A.heads ⊆ (Reads.atCut r (r.2.key b.signer) (i + 1)).node.ac.heads) :
+    ∀ a ∈ (AC.views (params (Reads.atCut r (r.2.key b.signer) i)) A w.frame w.time false).held,
+      HoldsOrEquivocates q.heads a := by
+  obtain ⟨qb, hqb, heb, hhon⟩ := emittedAt_iff.mp hb
+  obtain ⟨-, htime, -, hhi⟩ := head_cast_sends hv hqb heb
+  have hhi' : evtTime r i ≤ 4 * r.1.ΔAC * s + 5 * r.1.ΔAC := by
+    rw [hbs] at hhi
+    push_cast at hhi
+    linarith only [hhi]
+  intro a ha
+  obtain ⟨haSlot, haPool⟩ := AC.views_held_counts ha
+  rw [← has, hbs, Nat.add_sub_cancel] at haSlot
+  have hmap : A.heads.map Prod.fst ⊆
+      (Reads.atCut r (r.2.key b.signer) (i + 1)).node.ac.heads.map Prod.fst :=
+    List.map_subset _ hsub
+  apply regularRead_holds_of_successor_counts hv hnet (haSlot.symm ▸ hR) hjz (haSlot.symm ▸ hg)
+    (haSlot.symm ▸ hrs) (emittedAt_lt_length hv hb) (htime.symm ▸ hhon) (haSlot.symm ▸ hhi')
+  rcases haPool with h | ⟨c, hc, d, hd, rest⟩
+  · exact Or.inl (hmap h)
+  · exact Or.inr ⟨c, hmap hc, d, hmap hd, rest⟩
+
+open Family in
+/-- Reverse relay for the actual merged view of a first-successor cast in a drained run. -/
 theorem regularRead_holds_castView {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z)
@@ -212,17 +246,15 @@ theorem regularRead_holds_castView {V : Type} [Fintype V] [DecidableEq V]
     (hsub : A.heads ⊆ (Reads.atCut r (r.2.key b.signer) (i + 1)).node.ac.heads) :
     ∀ a ∈ (AC.views (params (Reads.atCut r (r.2.key b.signer) i)) A w.frame w.time false).held,
       HoldsOrEquivocates q.heads a := by
-  intro a ha
-  obtain ⟨haSlot, haPool⟩ := AC.views_held_counts ha
-  rw [← has, hbs, Nat.add_sub_cancel] at haSlot
-  have hmap : A.heads.map Prod.fst ⊆
-      (Reads.atCut r (r.2.key b.signer) (i + 1)).node.ac.heads.map Prod.fst :=
-    List.map_subset _ hsub
-  apply regularRead_holds_of_successor hv hD (haSlot.symm ▸ hR) hjz (haSlot.symm ▸ hg) hb
-    (haSlot.symm ▸ hbs)
-  rcases haPool with h | ⟨c, hc, d, hd, rest⟩
-  · exact Or.inl (hmap h)
-  · exact Or.inr ⟨c, hmap hc, d, hmap hd, rest⟩
+  have hjl := (regularRead_iff.mp hR).1
+  have hΔ := r.1.ΔAC_pos
+  refine regularRead_holds_castView_of_service hv hD.2.2.2.1.1 hR hjz hg ?_ hb hbs has hsub
+  intro k hkj hk
+  have hle := evtTime_le_evtTime hv hkj hjl
+  have hh : r.2.point.HonestAt v (evtTime r k) :=
+    fun hf => (regularRead_iff.mp hR).2.1 (r.2.point.faultyAt_mono hle hf)
+  obtain ⟨-, -, -, -, -, hrestart⟩ := hD.2.2.2.1
+  exact (hrestart v k hh hk (hle.trans hjz)).trans (max_le hg (by positivity))
 
 open Family Model in
 /-- An early pooled HEAD reaches the first successor's frozen pool as itself or
