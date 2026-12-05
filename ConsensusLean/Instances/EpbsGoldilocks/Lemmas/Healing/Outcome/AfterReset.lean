@@ -1,9 +1,11 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -30,6 +32,83 @@ private theorem slotStart_mono : Monotone (slotStart r) := by
 private theorem slotStart_add (s k : Nat) :
     slotStart r (s + k) = slotStart r s + slotStart r k := by
   simp only [slotStart, Nat.cast_add, Int.mul_add]
+
+/-- Restrict the source family by its label's relay deadline, not its hold time.
+This gives the same-slot premise for both fast and slow sources. -/
+theorem refinedSameSlot_of_bounded_sources (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g : Time} {σ : Nat} (hnet : NetService r g z)
+    (hF : CommitteeHonestHalf r σ) (hg : g ≤ slotStart r σ) {S : Lock → Nat → Prop}
+    (hsource : ∀ l n, S l n → SourceLock r σ l n)
+    (hdeadline : ∀ l n, S l n → slotStart r l.slot + 3 * r.1.ΔAC ≤ z) :
+    RefinedSameSlot r S := by
+  apply refinedSameSlot_iff.mpr
+  intro l n m k hl hm heq
+  exact sourceLocks_sameSlot_of_netService hv hnc hnet hF hg l n m k
+    (hsource l n hl) (hsource m k hm) heq (hdeadline l n hl)
+
+/-- Compare the opening and the actual post-unlock anchor through genuine
+sources. A floor anchor needs no lock; a clipped lock only supplies a prefix
+of its source's target and is not assumed to be a source itself. -/
+theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} (hD : DrainedAt ep r g aR u z)
+    {S : Lock → Nat → Prop} (hC : RefinedCountedBefore r S) (hS : RefinedSameSlot r S)
+    (hSg : ∀ l n, S l n → g ≤ slotStart r l.slot)
+    (hA : AttSourcedByLock r S (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) S)
+    (hSz : ∀ l n, S l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
+    (hSt : StatusCarried r S) {hn : 0 < Fintype.card V}
+    {fg : Goldilocks.Store (clock ep (Model.pubOf r.1) hn).toParams (Header (Fintype.card V))}
+    {A : State (Fintype.card V)} {t : Time}
+    {Q : Beacon (Fintype.card V)} {U : Frame (Fintype.card V)}
+    (hfg : fg.Reachable (epbsAC (clock ep (Model.pubOf r.1) hn)).genesisPayload)
+    (hU : Goldilocks.Coherent U.tree) (hsub : fg.tree ⊆ U.tree)
+    (hglobal : U.tree = HonestBlocks r)
+    (hQ : Q ∈ fg.toFrame.tree) (hslots : ∀ B ∈ fg.toFrame.tree, B.slot ≤ Q.slot)
+    (hroot : Set.InjOn Goldilocks.Block.root (eraseFrame fg.toFrame).tree)
+    (hF : (eraseFrame fg.toFrame).F ∈ (eraseFrame fg.toFrame).tree)
+    (hfloor : let Φ := eraseFrame fg.toFrame
+      ∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x)
+    (hrefined : let sp := clock ep (Model.pubOf r.1) hn
+      let Φ := eraseFrame fg.toFrame
+      let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
+      a.status ≠ .pending → ∃ B ∈ Φ.tree, B.root = a.root ∧ B.slot < Q.slot)
+    (hopening : RefinedSourceOf r S ⟨Q.root, .pending⟩)
+    (hstored : ∀ l ∈ A.locks, (clock ep (Model.pubOf r.1) hn).slot t ≤ l.expiry →
+      RefinedSourceOf r S l.target) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    ∀ a d, (AC.walk sp A (eraseFrame fg.toFrame) t false).1.tallies.head?.bind Tally.walkDomain =
+      some (a, d) → Extends (eraseFrame fg.toFrame) a ⟨Q.root, .pending⟩ := by
+  intro sp
+  let Φ := eraseFrame fg.toFrame
+  let b : Node := ⟨Q.root, .pending⟩
+  let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
+  apply opening_walk_anchor_of_global_comparison hfg hU hsub hQ hslots hroot hF hrefined
+  change Extends (eraseFrame U) b a ∨ Extends (eraseFrame U) a b
+  have htrace : a = ⟨Φ.F.root, .pending⟩ ∨
+      ∃ l ∈ A.locks, sp.slot t ≤ l.expiry ∧ Extends Φ a l.target :=
+    opening_anchor_floor_or_source hfloor
+  rcases htrace with ha | ⟨l, hl, he, hx⟩
+  · rw [ha]
+    exact Or.inr (extends_mono (Φ := Φ) (Ψ := eraseFrame U) (fun _ ⟨B, hB, h⟩ => ⟨B, hsub hB.1, h⟩)
+      (hfloor b ⟨eraseBlock Q, ⟨Q, hQ, rfl⟩, rfl⟩))
+  · have hQU := hsub hQ.1
+    have hQH : Q ∈ HonestBlocks r := hglobal ▸ hQU
+    have hxl : RunExtends r _ l.target := ⟨Q, hQH,
+      extends_of_erase (Ψ := fg.toFrame) (fun _ h => hglobal ▸ hsub h.1) hx⟩
+    obtain ⟨m, n, hm, hml⟩ := refinedSourceOf_iff.mp (hstored l hl he)
+    have hb := refinedSourceOf_iff.mpr ⟨m, n, hm, runExtends_trans hxl hml⟩
+    have hcomp := runExtends_total_of_sources hv hnc hD hC hS hSg hA
+      (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
+      hK hSz hSt hopening hb
+    have lift {x y : Node} (h : RunExtends r x y) : Extends (eraseFrame U) x y := by
+      obtain ⟨B, hB, h⟩ := h
+      induction h with
+      | refl => exact .refl
+      | tail _ he ih =>
+        obtain ⟨C, hC, hCr, he | ⟨hp, D, hD, hDr, hb⟩⟩ := he
+        · exact ih.tail ⟨eraseBlock C, ⟨C, hglobal.symm ▸ hC, rfl⟩, hCr, Or.inl he⟩
+        · exact ih.tail ⟨eraseBlock C, ⟨C, hglobal.symm ▸ hC, rfl⟩, hCr,
+            Or.inr ⟨hp, eraseBlock D, ⟨D, hglobal.symm ▸ hD, rfl⟩, hDr, hb⟩⟩
+    exact hcomp.imp lift lift
 
 /-- Separate the adjacent and gap-two transfers from the gap-three-or-later
 report route. The gap-two parent is not supplied by `report_follow`. -/
