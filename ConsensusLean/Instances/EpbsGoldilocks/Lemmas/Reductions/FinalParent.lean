@@ -56,36 +56,53 @@ structure FinalGapTwoInputs (g a z : Time) : Prop where
             b.signer ∈ r.2.sel (.c1 b.slot) → B.slot ≤ b.slot → b.slot ≤ B.slot + 1 →
             RunExtends r ⟨B.root, .pending⟩ b.target))
 
-/-- Use the predecessor-seat transfer at gap two and the proposal line at longer gaps. -/
-theorem finalParentTransfer_of_line {g a z : Time} (two : FinalGapTwoInputs r g a z)
+/-- The gap-two branch supplies the held parent at the actual accepting call. -/
+structure FinalGapTwoParent (g a z : Time) : Prop where
+  supply : ∀ u i j (C D : Beacon (Fintype.card V)), HealthyRun r g → DrainedAt ep r g a u z →
+    HonestProposal r i C → HonestProposal r j D → u ≤ C.slot → D.slot = C.slot + 2 →
+    slotStart r C.slot + 6 * r.1.ΔAC ≤ z → slotStart r D.slot ≤ z →
+    ∀ p e, (eventLog r (r.2.key D.proposer) j)[p]? = some e → e.cut = .fg (.block D true) →
+    ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Goldilocks.Anc (HonestBlocks r) C P ∧
+      P ∈ (fgBeforeCall r (r.2.key D.proposer) j p).tree
+
+/-- Use the exact parent at gap two and the proposal line at longer gaps. -/
+theorem finalParentTransfer_of_gapTwoParent {g a z : Time} (two : FinalGapTwoParent r g a z)
     (line : FinalParentLine r g a z) : ShortHorizonParentTransfer r g a z := by
   rw [shortHorizonParentTransfer_iff]
   intro u i j C D run dr hC hD hu hgap hclose hz p e he hcut
+  by_cases htwo : D.slot = C.slot + 2
+  · exact two.supply u i j C D run dr hC hD hu htwo hclose hz p e he hcut
   let x := r.2.key D.proposer
   have hr := reachable_fgBeforeCall (r := r) x j p
   have step := fgBeforeCall_of_accepted_block he hcut
   have sub (q : Nat) := (fgBeforeCall_tree_bounds (r := r) x j q).2
-  by_cases htwo : D.slot = C.slot + 2
-  · have hs : slotStart r (C.slot + 1) ≤ r.2.horizon := by
-      have hle : slotStart r (C.slot + 1) ≤ slotStart r D.slot :=
-        mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
-          (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
-      exact hle.trans (hz.trans dr.2.2.2.2.2)
-    have hg : g ≤ slotStart r (C.slot + 1) :=
-      dr.2.1.trans ((sub_le_self _ r.1.ΔAC_pos.le).trans
-        (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
-          (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)))
-    refine held_parent_of_drained_accept_of_slotStart run.1 dr hD (s := C.slot + 1) htwo hg hz he
-      hcut ?_
-    rcases two.supply u i j C D run dr hC hD hu htwo hclose hz p e he hcut with hF | hcarrier
-    · exact Or.inl hF
-    obtain ⟨hfg, B, hB, hCB, hBD, hcmp, hhalf, hlo, hhi, hemit, habove⟩ := hcarrier
-    obtain ⟨H, hH, hsize, hcasts⟩ :=
-      directional_cast_majority run.1.1 hhalf le_rfl hs hemit habove hlo hhi
-    exact Or.inr ⟨hfg, B, hB, hCB, hBD, hcmp, H, hH, hsize, hcasts⟩
   rcases line.supply u i j C D run dr hC hD hu (by omega) hclose hz p e he hcut with hF | hw
   · exact held_parent_of_finalized_at_accept run.1 hD step hr (sub p) (sub (p+1)) hF
   · exact held_parent_of_proposer_line run.1 hD step hr (sub p) hw
+
+/-- Use the predecessor-seat transfer at gap two and the proposal line at longer gaps. -/
+theorem finalParentTransfer_of_line {g a z : Time} (two : FinalGapTwoInputs r g a z)
+    (line : FinalParentLine r g a z) : ShortHorizonParentTransfer r g a z := by
+  apply finalParentTransfer_of_gapTwoParent r _ line
+  constructor
+  intro u i j C D run dr hC hD hu htwo hclose hz p e he hcut
+  have hs : slotStart r (C.slot + 1) ≤ r.2.horizon := by
+    have hle : slotStart r (C.slot + 1) ≤ slotStart r D.slot :=
+      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
+        (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
+    exact hle.trans (hz.trans dr.2.2.2.2.2)
+  have hg : g ≤ slotStart r (C.slot + 1) :=
+    dr.2.1.trans ((sub_le_self _ r.1.ΔAC_pos.le).trans
+      (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
+        (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)))
+  refine held_parent_of_drained_accept_of_slotStart run.1 dr hD (s := C.slot + 1) htwo hg hz he
+    hcut ?_
+  rcases two.supply u i j C D run dr hC hD hu htwo hclose hz p e he hcut with hF | hcarrier
+  · exact Or.inl hF
+  obtain ⟨hfg, B, hB, hCB, hBD, hcmp, hhalf, hlo, hhi, hemit, habove⟩ := hcarrier
+  obtain ⟨H, hH, hsize, hcasts⟩ :=
+    directional_cast_majority run.1.1 hhalf le_rfl hs hemit habove hlo hhi
+  exact Or.inr ⟨hfg, B, hB, hCB, hBD, hcmp, H, hH, hsize, hcasts⟩
 
 end Consensus.EpbsGoldilocks
 
