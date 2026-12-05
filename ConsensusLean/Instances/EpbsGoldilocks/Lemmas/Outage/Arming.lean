@@ -202,6 +202,84 @@ theorem tick_keeps_regular {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     ite_eq_right (Nat.succ_ne_zero s), Nat.add_sub_cancel]
   split <;> exact ⟨rfl, rfl⟩
 
+private theorem optimistic_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) : (optimistic sp A Φ t).saved = A.saved := by
+  classical
+  unfold optimistic
+  dsimp only
+  split <;> split_ifs <;> first | rfl | (unfold record; split <;> rfl)
+
+private theorem receive_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (t : Time) (m : Message sp.n) : (receive sp A t m).saved = A.saved := by
+  cases m <;> simp only [receive] <;> first | rfl | (split <;> rfl)
+
+private theorem tryHead_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    (tryHead sp A Φ t self).1.saved = A.saved := by
+  classical
+  unfold tryHead
+  dsimp only
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  rw [optimistic_saved, receive_saved]
+  rfl
+
+/-- A saved regular result is not erased by a restart, receipt, or HEAD cast.
+Only a joined regular tick of this very label may overwrite the row. -/
+theorem step_keeps_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (c : (epbsAC sp).Call) (j : Int)
+    (other : c = .tick → joined sp (eraseState A) t →
+      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ j) :
+    ((epbsAC sp).step self A Φ t c).1.saved j = A.saved j := by
+  classical
+  cases c with
+  | message m =>
+    change Message sp.n at m
+    change (tryHead sp (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Φ) t)
+      (eraseFrame Φ) t self).1.saved j = _
+    rw [tryHead_saved, optimistic_saved, receive_saved]
+    rfl
+  | block B =>
+    let S := eraseState A
+    let D := eraseBlock B
+    let U := if ∃ C u, (C, u) ∈ S.blocks ∧ C.root = D.root then S else
+        {S with blocks := (D, t) :: S.blocks}
+    change (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t self).1.saved j = _
+    rw [tryHead_saved, optimistic_saved]
+    unfold U
+    split <;> rfl
+  | toFG | restart => rfl
+  | proposal =>
+    change (proposal sp (eraseState A) (eraseFrame Φ) t).1.saved j = _
+    unfold proposal
+    split <;> rfl
+  | tick =>
+    change (tick sp (eraseState A) (eraseFrame Φ) t self).1.saved j = _
+    unfold tick
+    dsimp only
+    split
+    · rfl
+    · rename_i hjoin
+      split
+      · rw [tryHead_saved]; rfl
+      · split
+        · rename_i hphase
+          have hne := other rfl (not_not.mp hjoin) hphase
+          generalize hU : (if sp.slot t = 0 then eraseState A else
+            regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)) = U
+          have hsave : U.saved j = A.saved j := by
+            rw [← hU]
+            split
+            · rfl
+            · rw [regular_saved, Function.update_of_ne (Ne.symm hne)]
+              rfl
+          split <;> exact hsave
+        · rfl
+
 open Classical in
 /-- A live lock stays above the protected node across unlock if the batch does not
 have half a committee counted against that node. The same lock label and expiry
