@@ -44,6 +44,39 @@ private theorem slotStart_add (s k : Nat) :
     slotStart r (s + k) = slotStart r s + slotStart r k := by
   simp only [slotStart, Nat.cast_add, Int.mul_add]
 
+/-- Service through the proposer call suffices for relaying the preceding
+slot's cast and its dependencies. The proposer's own close is irrelevant. -/
+private theorem drained_proposal_relay_window (hv : (epbsSystem ep V).Valid r)
+    {g a : Time} {j s : Nat} (hd : DrainedAt ep r g a u z)
+    {D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    (hs : D.slot = s + 1) (hu : u ≤ s) (hz : slotStart r D.slot ≤ z) :
+    let y := r.2.key D.proposer
+    g ≤ slotStart r s ∧ r.2.point.HonestAt y (evtTime r j) ∧ evtTime r j ≤ z ∧
+      slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j ∧
+      (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) := by
+  intro y
+  have hΔ := r.1.ΔAC_pos
+  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have htime := proposed_evtTime hD.1
+  have hgu := hd.2.1
+  have hmono := slotStart_mono (r := r) hu
+  have hg : g ≤ slotStart r s := by
+    unfold slotStart at hmono ⊢
+    linarith only [hgu, hmono, hΔ]
+  have h2 : slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j := by
+    rw [htime, hs, slotStart_add]
+    simp only [slotStart, Nat.cast_one, mul_one]
+    linarith only [hΔ]
+  have hHon {t : Time} (ht : t ≤ evtTime r j) : r.2.point.HonestAt y t := by
+    intro hf
+    exact hD.2 (r.2.point.faultyAt_mono
+      (ht.trans (htime.symm ▸ le_add_of_nonneg_right hΔ.le)) hf)
+  have hjz := htime.trans_le hz
+  refine ⟨hg, hHon le_rfl, hjz, h2, fun k hk hr => ?_⟩
+  have hkj := cutTime_le hv (show k + 1 ≤ j + 1 by omega) hj
+  exact (hd.2.2.2.1.2.2.2.2.2 y k (hHon hkj) hr (hkj.trans hjz)).trans
+    (max_le hg (mul_nonneg (by linarith) (Int.natCast_nonneg s)))
+
 /-- A drained proposer has each previous-slot honest cast in its pre-event
 pool before freeze, or already holds two distinct votes by that signer. -/
 theorem head_relayed_before_drained_proposal (hv : (epbsSystem ep V).Valid r)
@@ -62,27 +95,11 @@ theorem head_relayed_before_drained_proposal (hv : (epbsSystem ep V).Valid r)
   intro H f
   classical
   have hΔ := r.1.ΔAC_pos
-  have hg : g ≤ slotStart r s := by
-    have hgu := hd.2.1
-    have hmono := slotStart_mono (r := r) hu
-    unfold slotStart at hmono ⊢
-    linarith only [hgu, hmono, hΔ]
+  obtain ⟨hg, hhon, hzs, _, hrs⟩ := drained_proposal_relay_window hv hd hD hslot hu hz
   have htime := proposed_evtTime hD.1
   have hstart : evtTime r j = (4 * r.1.ΔAC * s : Time) + 4 * r.1.ΔAC := by
     rw [htime, hslot, slotStart_add]
     simp only [slotStart, Nat.cast_one, mul_one]
-  have honestAt {t : Time} (ht : t ≤ evtTime r j) :
-      r.2.point.HonestAt (r.2.key D.proposer) t := fun hf =>
-    hD.2 (r.2.faultyAt_mono (ht.trans (htime.symm ▸ le_add_of_nonneg_right hΔ.le)) hf)
-  have hr := hd.2.2.2.1
-  have hzs := htime.trans_le hz
-  have hrs k (hk : k ≤ j) (hR : RestartAt r (r.2.key D.proposer) k) :
-      evtTime r k ≤ slotStart r s := by
-    have ht : evtTime r k ≤ evtTime r j :=
-      ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
-        (k + 1) (j + 1) (by omega) hcall.1
-    exact (hr.2.2.2.2.2 _ _ (honestAt ht) hR (ht.trans hzs)).trans
-      (max_le hg (mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg s)))
   obtain ⟨hbSend, ht, hlo, hhi⟩ := head_cast_sends hv hq hb
   rw [hs] at hlo hhi
   have hmax : max (evtTime r i) (slotStart r s) ≤ slotStart r s + r.1.ΔAC :=
@@ -98,8 +115,8 @@ theorem head_relayed_before_drained_proposal (hv : (epbsSystem ep V).Valid r)
       obtain ⟨hk₁, hk₂⟩ := List.mem_filter.mp (List.mem_of_getLast? hk)
       exact add_le_add_left (max_le_max (le_refl (evtTime r i))
         (hrs k (Nat.lt_succ_iff.mp (List.mem_range.mp hk₁)) (of_decide_eq_true hk₂))) _
-  have hrelay := head_held_before_freeze hv hr.1 (ht ▸ hHon) hbSend (hg.trans hlo)
-    (by rw [hs]; linarith) (honestAt le_rfl) hcall hzs
+  have hrelay := head_held_before_freeze hv hd.2.2.2.1.1 (ht ▸ hHon) hbSend (hg.trans hlo)
+    (by rw [hs]; linarith) hhon hcall hzs
     (by rw [hs]; change _ ≤ f; dsimp only [f, slotStart] at *; linarith only [hdeadline, hmax, hΔ])
     (by rw [hs, hstart]; linarith) (by rwa [hs])
   rw [hs] at hrelay
@@ -618,6 +635,47 @@ private theorem proposal_target_of_relay (hclean : CleanRun r) {j : Nat}
     (fun U o ds ⟨t, ht⟩ => ⟨t, recordOwn_envelopes_subset U o ds ht⟩)
     (fun _ _ _ h => h) hE
 
+/-- A cast in the carrier's direction relays into the actual proposal frame.
+Only the dependency relay itself is supplied; its ancestry premise follows
+from the carrier's membership above the receiver's finalized floor. -/
+private theorem drained_cast_inputs (hclean : CleanRun r) {g a : Time} {j s : Nat}
+    (hd : DrainedAt ep r g a u z) {B D : Beacon (Fintype.card V)}
+    (hD : HonestProposal r j D) (hs : D.slot = s + 1) (hu : u ≤ s)
+    (hz : slotStart r D.slot ≤ z) (hc : IsCall r (r.2.key D.proposer) j)
+    {i : Nat} {b : HeadVote (Fintype.card V)} (he : EmittedAt r b i)
+    (hcast : RunExtends r ⟨B.root, .pending⟩ b.target) :
+    let y := r.2.key D.proposer
+    let U := Reads.atCut r y j
+    let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
+    B ∈ U.node.fg.toFrame.tree →
+    (NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
+      IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
+      (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
+      (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
+      ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
+        (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id)) →
+    ∃ X ∈ U.node.fg.tree, X.root = b.target.root ∧ U.node.fg.Anc U.node.fg.F X ∧
+      (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id) := by
+  intro y U S hB relay
+  obtain ⟨hg, hHon, hjz, h2, hrs⟩ := drained_proposal_relay_window hclean.1 hd hD hs hu hz
+  have hy : r.2.point.HonestAt y (r.2.cutTime j) := by
+    intro hf
+    exact hHon (r.2.point.faultyAt_mono (cutTime_le hclean.1 (Nat.le_succ j) hc.1) hf)
+  have hsub := store_subset_honestBlocks hclean.1 hc.1.le hy
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
+    (fun _ ⟨x, k, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, k, h⟩)
+  obtain ⟨q, hq, hb, hh⟩ := emittedAt_iff.mp he
+  obtain ⟨hsend, hi, _, _⟩ := head_cast_sends hclean.1 hq hb
+  have hsub' := store_subset_honestBlocks hclean.1 (Nat.succ_le_of_lt hsend.2.1) (hi ▸ hh)
+  obtain ⟨F, _, hcast⟩ := hcast
+  obtain ⟨T, hT, hTr, hBT⟩ := anc_of_extends hcoh.1 (hsub hB.1) hcast
+  have hAnc : ∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X := by
+    intro X hX hXr
+    have hTX := hcoh.1 hT (hsub' hX) (hTr.trans hXr.symm)
+    exact (hB.2.mono hsub).trans (hTX ▸ hBT)
+  obtain ⟨X, hX, hr, hheld, hE⟩ := relay hd.2.2.2.1.1 hg hHon hc hjz h2 hrs hAnc
+  exact ⟨X, hheld, hr, store_anc_of_honest_anc hcoh hsub (hAnc X hX hr) hheld, hE⟩
+
 /-- Join the accepting FG call to the actual proposal walk. The replay inputs
 describe the logged call, not the event as a whole. If its finalized block is
 already above `C`, the directional-cast premises are unnecessary. -/
@@ -650,13 +708,18 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
           Extends Φ ⟨B.root, .pending⟩ x ∨ Extends Φ x ⟨B.root, .pending⟩) ∧
         ∃ H ⊆ r.2.sel (.c1 s), (r.2.sel (.c1 s)).card < 2 * H.card ∧
           ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
-            ∃ b i X, b.signer = k ∧ b.slot = s ∧ EmittedAt r b i ∧
+            ∃ b i, b.signer = k ∧ b.slot = s ∧ EmittedAt r b i ∧
               RunExtends r ⟨B.root, .pending⟩ b.target ∧
-              X ∈ (Reads.atCut r y j).node.fg.tree ∧ X.root = b.target.root ∧
-              X.slot ≤ b.slot ∧ (X.slot = b.slot → b.target.status = .pending) ∧
-              (Reads.atCut r y j).node.fg.Anc (Reads.atCut r y j).node.fg.F X ∧
-              (b.target.status = .full → ∃ E, (Reads.atCut r y j).node.ac.holds E ∧
-                E.Binds (eraseBlock X) id))) →
+              (∀ X ∈ (Reads.atCut r y j).node.fg.tree, X.root = b.target.root →
+                X.slot ≤ b.slot ∧ (X.slot = b.slot → b.target.status = .pending)) ∧
+              (let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
+               let U := Reads.atCut r y j
+               NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
+               IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
+               (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
+               (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
+               ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
+                 (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id)))) →
     ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧ P ∈ pre.tree := by
   intro y pre post L raw Φ A replay hpre held hcase
   have hstep := replay he hc
@@ -682,7 +745,13 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
     (by omega) hfg hB hBs (sampled_full_prefix_of_proposal (B := B) hD.1 hfg hEnvelope) hAnchor ?_
   refine proposal_votes_of_directional_casts hclean.1 hd hD hs hu hz hcall H ?_
   intro k hk
-  obtain ⟨hHon, b, i, X, hkey, hb, hem, hcast, hX, hroot, hslot, hstatus, hAnc, hEnv⟩ := hCasts k hk
+  obtain ⟨hHon, b, i, hkey, hb, hem, hcast, hshape, hrelay⟩ := hCasts k hk
+  have hB' : B ∈ (Reads.atCut r y j).node.fg.toFrame.tree := by
+    rw [← hfg]
+    exact hB.1
+  obtain ⟨X, hX, hroot, hAnc, hEnv⟩ :=
+    drained_cast_inputs hclean hd hD hs hu hz hcall hem hcast hB' hrelay
+  obtain ⟨hslot, hstatus⟩ := hshape X hX hroot
   have htarget := proposal_target_of_relay hclean hD hroot hX hEnv hslot hstatus hcast
     hfg hB.1 hAnc hsub
   exact ⟨fun hf => hHon (r.2.point.faultyAt_mono (hDtime.trans_le hEnd) hf),

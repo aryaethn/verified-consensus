@@ -17,6 +17,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
@@ -312,6 +314,45 @@ private theorem reachable_at_held_cut (w : V) {k : Nat} (hk : k ≤ r.2.events.l
   have hr := fg_reachable r.2 hn (r.2.ownKey w) (offs r.2 hn k)
   change ((runTrace r.2 hn).projFG.state (r.2.ownKey w) (offs r.2 hn k)).1.Reachable _ at hr
   rwa [hs] at hr
+
+open Goldilocks FGProjection.RunCuts in
+/-- An accepted opening is already high at its own post-cut if its signed
+parent extends a high seed. The seed can be supplied before any opening cast. -/
+theorem opening_height_of_accept_above_seed (hclean : CleanRun r)
+    {H i j p : Nat} {x : V} {C D P : Beacon (Fintype.card V)}
+    (hi : i ≤ r.2.events.length) (hj : j < r.2.events.length)
+    (hC : C ∈ (Reads.atCut r x i).node.fg.tree)
+    (hhigh : H < ((Reads.atCut r x i).node.fg.σ C.root).h)
+    (hCP : Anc (HonestBlocks r) C P) (hparent : D.parent = some P.root) :
+    let y := r.2.key D.proposer
+    let pre := fgBeforeCall r y j p
+    let post := fgBeforeCall r y j (p + 1)
+    let cut := (Reads.atCut r y (j + 1)).node.fg
+    pre.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload →
+    pre.tree ⊆ cut.tree → post.tree ⊆ cut.tree → P ∈ pre.tree →
+    pre.onBlock D = some post → D ∈ cut.tree ∧ H < (cut.σ D.root).h := by
+  intro y pre post cut hpre hsub hsub' hP hstep
+  have hpost : post.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload :=
+    hpre.tail (Or.inl ⟨D, hstep⟩)
+  have hcoh := held_coherent r hclean.1 hclean.2 (S := HeldBlocks r) subset_rfl
+  have hS : HonestBlocks r ⊆ HeldBlocks r := by
+    rintro B ⟨v, k, _, _, _, _, _, hB⟩
+    exact mem_heldBlocks.mpr ⟨v, k, hB⟩
+  have hcut : cut.tree ⊆ HeldBlocks r := fun _ h => mem_heldBlocks.mpr ⟨y, j + 1, h⟩
+  obtain ⟨_, _, _, hPh⟩ := heldDescendantAboveReset_of_served_carrier
+    (reachable_at_held_cut x hi) hpre hcoh
+    (fun _ h => mem_heldBlocks.mpr ⟨x, i, h⟩) (hsub.trans hcut)
+    .refl (hCP.mono hS) hC hhigh hP
+  obtain ⟨parent, σ, -, -, hp, htrans, hblocks, hσ, -⟩ := Store.onBlock_fields hstep
+  obtain rfl := Option.some.inj (hp.symm.trans hparent)
+  have hD : D ∈ post.tree := (congrFun hblocks D.root).trans (Function.update_self ..)
+  have hDh : H < (post.σ D.root).h := by
+    rw [hσ, Function.update_self]
+    rcases (Store.step_fields htrans).1 with ⟨hh, -⟩ | ⟨hh, -⟩ <;> omega
+  have hEq := ProtocolBlocks.σ_eq_of_mem hpost
+    (reachable_at_held_cut y (k := j + 1) (Nat.succ_le_of_lt hj))
+    hcoh.1 (hsub'.trans hcut) hcut hD (hsub' hD)
+  exact ⟨hsub' hD, hEq ▸ hDh⟩
 
 open FGProjection.RunCuts in
 /-- The report's strict height bound passes to an honest holder of its descendant.
