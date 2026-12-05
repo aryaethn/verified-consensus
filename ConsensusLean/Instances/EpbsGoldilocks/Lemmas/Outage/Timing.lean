@@ -201,6 +201,25 @@ theorem outage_later_tick_not_writer_phase (hv : (epbsSystem ep V).Valid r)
   have hsame : r.2.events[i] = r.2.events[j] := hie.trans hje.symm
   exact hij.ne ((hv.nodup.getElem_inj_iff).mp hsame)
 
+/-- Exclude a second regular write after an indexed writer. In the writer's
+own event the native tick is at index zero; in a later event the tick is unique. -/
+theorem outage_after_writer_not_regular_tick (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i j p s : Nat} {u : Time}
+    (hi : r.2.events[i]? = some (.tick y u))
+    (hu : u = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)
+    (later : i < j ∨ i = j ∧ 0 < p)
+    (native : p = 0 ∧ ∃ t, r.2.events[j]? = some (.tick y t)) :
+    let sp := Family.params (Reads.atCut r y j)
+    s + 1 = sp.slot (evtTime r j) →
+      evtTime r j ≠ sp.ts (sp.slot (evtTime r j)) + 2 * sp.Δ := by
+  intro sp hslot
+  rw [← hslot]
+  obtain ⟨hp, t, ht⟩ := native
+  have hij := later.resolve_right (fun h => h.2.ne' hp)
+  have htime : evtTime r j = t := by simp only [evtTime, Model.Run.cutTime, ht, Model.Event.time]
+  rw [htime]
+  exact outage_later_tick_not_writer_phase hv hij hi ht hu
+
 /-- Shortening the pre-service interval restricts the recipient deadlines, not
 the times of the later consuming calls. -/
 theorem preService_mono {c b : Time} (h : ACServiceBefore r b) (hc : c ≤ b) :
