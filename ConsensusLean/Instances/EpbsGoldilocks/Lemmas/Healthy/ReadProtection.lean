@@ -599,7 +599,8 @@ structure BatchOriginRules (r : (epbsSystem ep V).Run) (j s : Nat) (x w : Node) 
         (m < s → CompatibleNodes r x w) ∧
         (∃ q ∈ Reads.talliesAt r v i, q.kind = .optimistic ∧ q.slot = m ∧ q.frame = Φ ∧
           q.heads = U.headView Φ m ⊤) ∧
-        (m = s + 1 → t < evtTime r j → CompatibleNodes r x w)
+        (m = s + 1 → ∀ k a, EmittedAt r a k → a.slot = m → evtTime r k < evtTime r j →
+          RunExtends r x a.target)
 
 private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j s : Nat} {x w : Node}
@@ -607,7 +608,7 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     (ht : evtTime r j = slotStart r s + 6 * r.1.ΔAC) (hw : EventWithin r j w)
     {g z : Time} (net : NetService r g z) (hg : g ≤ slotStart r s)
     (freeze : slotStart r s + 3 * r.1.ΔAC ≤ z) (hz : evtTime r j ≤ z)
-    (fault : SeatHonestMajority r s)
+    (fault : ∀ m, s ≤ m → m ≤ s + 1 → SeatHonestMajority r m)
     (unanimous : ∀ v i e ℓ em a, r.2.point.HonestAt v (evtTime r i) →
       e ∈ eventLog r v i → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head a →
       a.slot = s → evtTime r i ≤ z → a.target = x)
@@ -624,20 +625,29 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
         (regularRelayed_of_netService hv net) read other hg freeze)
   · obtain ⟨U, input, select⟩ := h
     obtain ⟨old, tally, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
+    let m := (Family.params (Reads.atCut r v i)).slot (evtTime r i)
+    have supporter (hf : SeatHonestMajority r m) :
+        ∃ k a, EmittedAt r a k ∧ evtTime r k ≤ evtTime r i ∧ a.slot = m ∧
+          RunExtends r w a.target := by
+      obtain ⟨q, hq, kind, slot, frame, heads⟩ := tally
+      have count := Confirmation.actual_quorum_of_optimisticSelect (a := w) select .refl
+      obtain ⟨k, a, emitted, sent, hs, below⟩ := batch_optimistic_supporter hv
+        (hij.trans hj) honest hq kind (slot.symm ▸ hf) (by rw [frame, heads]; exact count)
+      exact ⟨k, a, emitted, sent, hs.trans slot, below⟩
     rcases batch_optimistic_origin_age hv hij hj ht select with h | h | ⟨h, before⟩
     · exact old h
-    · obtain ⟨q, hq, kind, slot, frame, heads⟩ := tally
-      have hs := slot.trans h
-      have count := Confirmation.actual_quorum_of_optimisticSelect (a := w) select .refl
-      obtain ⟨k, a, emitted, sent, slot, below⟩ := batch_optimistic_supporter hv
-        (hij.trans hj) honest hq kind (hs.symm ▸ fault) (by rw [frame, heads]; exact count)
+    · obtain ⟨k, a, emitted, sent, slot, below⟩ :=
+        supporter (by dsimp only [m]; rw [h]; exact fault s le_rfl (Nat.le_succ s))
       have time : evtTime r i ≤ evtTime r j :=
         ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
           (i + 1) (j + 1) (by omega) hj
       have target :=
-        emittedAt_target_of_unanimous hv emitted (slot.trans hs) (sent.trans (time.trans hz)) unanimous
+        emittedAt_target_of_unanimous hv emitted (slot.trans h) (sent.trans (time.trans hz)) unanimous
       exact Or.inr (target ▸ below)
-    · exact next h before
+    · obtain ⟨k, a, emitted, sent, slot, below⟩ :=
+        supporter (by dsimp only [m]; rw [h]; exact fault (s + 1) (Nat.le_succ s) le_rfl)
+      exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc
+        (next h k a emitted slot (sent.trans_lt before)) below)
 
 /-- Compare the opening with the actual regular-call anchor by following a live lock back
 to the stored lock and then to its indexed confirmation. The floor needs no origin. -/
@@ -744,6 +754,20 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   have hobs : slotStart r s + Δ ≤ r.2.horizon := by linarith only [ready.2.1, hΔ]
   have hseat := seatHonestMajority_of_healthy healthy (s := s)
     (hg'.trans (le_add_of_nonneg_right hΔ.le)) hobs
+  have nextObs : 4 * Δ * ((s + 1 : Nat) : Time) + Δ ≤ r.2.horizon := by
+    have hT : 4 * Δ * (s : Time) + 6 * Δ ≤ r.2.horizon := ready.2.1
+    push_cast
+    linarith only [hT, hΔ]
+  have nextGST : max g 0 ≤ 4 * Δ * ((s + 1 : Nat) : Time) + Δ := by
+    change max g 0 ≤ 4 * Δ * (s : Time) at hg'
+    push_cast
+    linarith only [hg', hΔ]
+  have seats : ∀ m, s ≤ m → m ≤ s + 1 → SeatHonestMajority r m := by
+    intro m hlo hhi
+    rcases eq_or_lt_of_le hlo with rfl | hlt
+    · exact hseat
+    · obtain rfl : m = s + 1 := by omega
+      exact seatHonestMajority_of_healthy healthy nextGST nextObs
   obtain ⟨hslot, hphase⟩ := batch_regularPhase (r := r) y j s
   have tally := regularTally_mem_talliesAt hv hev joined hslot hphase
   have sameOpening D (hD : D ∈ HonestBlocks r) (hr : D.root = B.root) : D = B :=
@@ -805,7 +829,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     (runExtends_of_honestCut hv hjhon (extends_of_erase (fun _ h => h) preFloor))
     (A := eraseState e.acPre) (fun l hl => origins l (by rw [hpre] at hl; exact hl))
     (fun l hl w hw hLw => BatchOriginRules.comparable hv hnc read hj hw net hgz hfz
-      (hj.trans_le deadline) hseat unanimous (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
+      (hj.trans_le deadline) seats unanimous (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
   obtain ⟨_, ⟨D, hD, rfl⟩, hDr⟩ :=
     AC.anchor_root (A := eraseState e.acPre) (t := t) floorMem
   have hcomp := anchor.imp (runPath_in_erasedFrame hv hnc hjhon hC hD rfl hDr)
