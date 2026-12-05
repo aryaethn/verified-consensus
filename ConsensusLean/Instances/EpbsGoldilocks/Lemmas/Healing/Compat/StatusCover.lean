@@ -99,6 +99,7 @@ def StatusFirstCover (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
         (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
           Extends q.frame L.target v.target) ∧
@@ -109,6 +110,7 @@ theorem statusFirstCover_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFirs
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
           (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
@@ -121,7 +123,7 @@ source's beacon (`hBA`, the beacon carry) and emitted before the cast, so extend
 (prior carry), in the cast frame too (`frame_extends_of_runExtends`); none equivocates. -/
 theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {g z : Time}
-    (hM : HonestViewMajority r g z) (hW : StatusWalkInput r Q z)
+    (hM : HonestViewMajority r g z)
     (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hBA : ∀ L n, Q L n → ∀ b j', EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
       L.slot < b.slot → BallotAbove r L.target.root b)
@@ -131,9 +133,9 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
     StatusCoverInput r Q z := by
   classical
   rw [statusCoverInput_iff]
-  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe
+  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
   by_cases h1 : c.slot = L.slot + 1
-  · exact statusFirstCover_iff.mp hFirst L n hL hst c j hc hjz h1 hab q hq hqe
+  · exact statusFirstCover_iff.mp hFirst L n hL hst c j hc hjz h1 hab q hq hqe hBf
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
   have hv' : r.2.ExecutionValid := hv
@@ -169,7 +171,7 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
     fun a j' ha _ => honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) a j' ha
   obtain ⟨st, hr, -, hsub, hfr⟩ :=
     castFrameStore_iff.mp (castFrameStore_of_run hv) _ j q c hq hqe hvj
-  obtain ⟨B, hB, hBr, -⟩ := statusWalkInput_iff.mp hW L n hL hst c j hc hjz hlt hab hprior q hq hqe
+  obtain ⟨B, hB, hBr⟩ := hBf
   have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
   refine ⟨H, q.heads.participants, hH, fun _ h => h, fun k hk' => ?_, ?_⟩
   · obtain ⟨-, -, a, ha, hak, has, hsup, -, ⟨X, hX, hXr⟩, j', hj', hem⟩ := hHa k hk'

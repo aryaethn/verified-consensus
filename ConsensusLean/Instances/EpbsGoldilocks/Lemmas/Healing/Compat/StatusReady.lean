@@ -87,7 +87,7 @@ theorem statusReadyInput_of_lineSampled {Q : Lock → Nat → Prop} {z : Time}
     (hLS : StatusLineSampled r Q z)
     (hRet : StatusFullRetained r Q z) : StatusReadyInput r Q z := by
   rw [statusReadyInput_iff]
-  intro L n hL hst c j hc hjz hlt hab q hq hqe C hC hext
+  intro L n hL hst c j hc hjz hlt hab q hq hqe _ C hC hext
   obtain ⟨st, hr, -, hfr, hcut, -⟩ := Family.castStore_in_cut hq hqe
   have hstinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) st.tree :=
     (Goldilocks.Store.accepted_tree _ _ _ st hr).2.1.1

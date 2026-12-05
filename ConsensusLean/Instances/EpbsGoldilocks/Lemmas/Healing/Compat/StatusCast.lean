@@ -74,6 +74,7 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time
       L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         (∀ a d, q.walkDomain = some (a, d) →
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
@@ -99,6 +100,7 @@ theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z
       L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         (∀ a d, q.walkDomain = some (a, d) →
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
@@ -115,6 +117,27 @@ theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z
               (Family.params (Reads.atCut r (r.2.key c.signer) j)).Δ,
               (⟨p.slot, p.root, p.payload⟩, u) ∈
                 (Reads.atCut r (r.2.key c.signer) j).node.ac.observations) id := Iff.rfl
+
+/-- **Named input: the source's beacon in the cast frame, or finalized past.** At a later cast
+above the source, either the source's beacon is in the cast frame (above the voter's finalized
+block), or the voter's finalized block is already above the source with its status: the refined
+`⟨F, PENDING⟩` of the cast frame extends `L.target` in the honest tree. Comparability of the
+voter's finalized block with the source's beacon is the Joint lane's `VoterFinalizedOnLine`
+(discharged by `voterFinalizedOnLine_of_drained`, CarryRun.lean); the second case further needs
+FG finality to respect the source's status. -/
+def StatusFinalCase (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+    r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) ∨
+        RunExtends r L.target ⟨q.frame.F.root, .pending⟩
+
+theorem statusFinalCase_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFinalCase r Q z ↔
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) ∨
+          RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := Iff.rfl
 
 /-! ### Frame facts -/
 
@@ -197,20 +220,29 @@ theorem walk_head_heads {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Fra
 theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
     (hFS : CastFrameStore r) (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r)
-    (hSC : StatusCast r Q z) :
+    (hFin : StatusFinalCase r Q z) (hSC : StatusCast r Q z) :
     StatusCarryStep r Q z := by
   classical
   rw [statusCarryStep_iff]
   intro L n hL hst c j hc hjz hlt hab hprior
   obtain ⟨q, hq, hqe, hhon⟩ := emittedAt_iff.mp hc
-  obtain ⟨B, hB, hBr, hW, ⟨S, K, hSK, hVK, hCarry, hMargin⟩, hReady⟩ :=
-    hSC L n hL hst c j hc hjz hlt hab hprior q hq hqe
   obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqe
   have hi : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
   have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
   obtain ⟨st, hr, hb, hsub, hfr⟩ := hFS _ j q c hq hqe (hqt ▸ hhon)
   obtain ⟨A, ⟨-, -, hEnv, hObs⟩, -, hslot, -, -, hinj, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -⟩ :=
     walkInput_of_head_cast_lower r hv hq hqe
+  have hTree : q.frame.tree.Finite := hfr ▸ AC.erase_finite hr
+  have hF : q.frame.F ∈ q.frame.tree := hfr ▸ AC.erase_F_mem hr
+  have hAnch : ∀ y : Node, (∃ B ∈ q.frame.tree, B.root = y.root) →
+      Extends q.frame ⟨q.frame.F.root, .pending⟩ y := hfr ▸ AC.erase_anchored hb
+  rcases statusFinalCase_iff.mp hFin L n hL hst c j hc hjz hlt hab q hq hqe with hBf | hfin
+  swap
+  · -- the voter's finalized block is above the source, with its status
+    exact runExtends_trans hfin (runExtends_of_tally hv hi (hqt ▸ hhon) hq
+      (hAnch _ (tryHead_target_root A q.frame q.time self hF e he c hem)))
+  obtain ⟨B, hB, hBr, hW, ⟨S, K, hSK, hVK, hCarry, hMargin⟩, hReady⟩ :=
+    hSC L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
   -- the cast frame
   -- the source's beacon is below the source's slot
   have hBs : B.slot + 2 ≤ c.slot := by
@@ -232,10 +264,6 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
       · exact has ▸ lt_of_lt_of_le hlt (honestTargetSlot_iff.mp hTS a j' ha' C hC' hCr).1
     change R.slot + 2 ≤ c.slot
     omega
-  have hTree : q.frame.tree.Finite := hfr ▸ AC.erase_finite hr
-  have hF : q.frame.F ∈ q.frame.tree := hfr ▸ AC.erase_F_mem hr
-  have hAnch : ∀ y : Node, (∃ B ∈ q.frame.tree, B.root = y.root) →
-      Extends q.frame ⟨q.frame.F.root, .pending⟩ y := hfr ▸ AC.erase_anchored hb
   -- the source's status as `if full then FULL else EMPTY`
   let full := decide (L.target.status = .full)
   have hLt : L.target = ⟨B.root, if full then .full else .empty⟩ := by
@@ -282,9 +310,9 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
 theorem statusCarried_of_cast (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
     (hFS : CastFrameStore r) (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r)
-    (hSC : StatusCast r Q z) :
+    (hFin : StatusFinalCase r Q z) (hSC : StatusCast r Q z) :
     StatusCarried r Q z :=
-  statusCarried_of_step (statusCarryStep_of_cast hv hnc hFS hC hTS hSC)
+  statusCarried_of_step (statusCarryStep_of_cast hv hnc hFS hC hTS hFin hSC)
 
 end Consensus.EpbsGoldilocks
 

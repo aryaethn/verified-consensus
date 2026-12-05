@@ -28,6 +28,7 @@ def StatusWalkInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z :
       L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         ∀ a d, q.walkDomain = some (a, d) →
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
@@ -43,6 +44,7 @@ def StatusCoverInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
       L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
         (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
           Extends q.frame L.target v.target) ∧
@@ -56,6 +58,7 @@ def StatusReadyInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
     L.slot < c.slot →
     BallotAbove r L.target.root c →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ L.target →
         ReadyPayload C
           (fun p => ∃ u, (p, u) ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.envelopes)
@@ -72,6 +75,7 @@ theorem statusWalkInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusWalkI
         L.slot < b.slot → BallotAbove r L.target.root b →
         RunExtends r L.target b.target) →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
           ∀ a d, q.walkDomain = some (a, d) →
             (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
@@ -85,6 +89,7 @@ theorem statusCoverInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCove
         L.slot < b.slot → BallotAbove r L.target.root b →
         RunExtends r L.target b.target) →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
           (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
@@ -96,6 +101,7 @@ theorem statusReadyInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusRead
       L.slot < c.slot →
       BallotAbove r L.target.root c →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ L.target →
           ReadyPayload C
             (fun p => ∃ u, (p, u) ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.envelopes)
@@ -108,10 +114,10 @@ theorem statusReadyInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusRead
 theorem statusCast_of_parts {Q : Lock → Nat → Prop} {z : Time} (hW : StatusWalkInput r Q z)
     (hC : StatusCoverInput r Q z) (hR : StatusReadyInput r Q z) : StatusCast r Q z := by
   rw [statusCast_iff]
-  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe
-  obtain ⟨B, hB, hBr, hw⟩ := hW L n hL hst c j hc hjz hlt hab hprior q hq hqe
-  exact ⟨B, hB, hBr, hw, hC L n hL hst c j hc hjz hlt hab hprior q hq hqe,
-    hR L n hL hst c j hc hjz hlt hab q hq hqe⟩
+  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
+  obtain ⟨B, hB, hBr, hw⟩ := hW L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
+  exact ⟨B, hB, hBr, hw, hC L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf,
+    hR L n hL hst c j hc hjz hlt hab q hq hqe hBf⟩
 
 /-! ### The two halves of the walk part -/
 
@@ -122,7 +128,7 @@ def StatusAnchorInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
-      (∃ B ∈ q.frame.tree, B.root = L.target.root) ∧
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∀ a d, q.walkDomain = some (a, d) → ∃ y, Extends q.frame a y ∧
         (Extends q.frame y L.target ∨ Extends q.frame L.target y)
 
@@ -131,13 +137,14 @@ def StatusDomainInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∀ a d, q.walkDomain = some (a, d) → d L.target
 
 theorem statusAnchorInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusAnchorInput r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
-        (∃ B ∈ q.frame.tree, B.root = L.target.root) ∧
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∀ a d, q.walkDomain = some (a, d) → ∃ y, Extends q.frame a y ∧
           (Extends q.frame y L.target ∨ Extends q.frame L.target y) := Iff.rfl
 
@@ -145,6 +152,7 @@ theorem statusDomainInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusDom
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∀ a d, q.walkDomain = some (a, d) → d L.target := Iff.rfl
 
 /-- A node below a node comparable with a refined node `⟨B, st⟩` is not above `⟨B, PENDING⟩`,
@@ -185,13 +193,14 @@ theorem statusWalkInput_of_parts (hv : (epbsSystem ep V).Valid r) {Q : Lock → 
     {z : Time} (hA : StatusAnchorInput r Q z) (hD : StatusDomainInput r Q z) :
     StatusWalkInput r Q z := by
   rw [statusWalkInput_iff]
-  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe
-  obtain ⟨⟨B, hB, hBr⟩, hanc⟩ := statusAnchorInput_iff.mp hA L n hL hst c j hc hjz hlt hab q hq hqe
+  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
+  obtain ⟨B, hB, hBr⟩ := hBf
+  have hanc := statusAnchorInput_iff.mp hA L n hL hst c j hc hjz hlt hab q hq hqe ⟨B, hB, hBr⟩
   obtain ⟨-, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast r hv hq hqe
   have hLt : L.target = ⟨B.root, L.target.status⟩ := by
     cases hT : L.target; rw [hT] at hBr; simp only [Node.mk.injEq, and_true]; exact hBr.symm
   refine ⟨B, hB, hBr, fun a d had => ⟨?_, statusDomainInput_iff.mp hD L n hL hst c j hc hjz hlt
-    hab q hq hqe a d had⟩⟩
+    hab q hq hqe ⟨B, hB, hBr⟩ a d had⟩⟩
   obtain ⟨y, hay, hy⟩ := hanc a d had
   rw [hLt] at hy ⊢
   exact anchor_good_of_below hinj hB hay hy

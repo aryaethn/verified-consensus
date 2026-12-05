@@ -30,7 +30,7 @@ theorem regularCounted_of_drained (hv : (epbsSystem ep V).Valid r)
 theorem statusCarried_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
-    (hA : StatusAnchorInput r Q z) (hDom : StatusDomainInput r Q z)
+    (hFin : StatusFinalCase r Q z) (hA : StatusAnchorInput r Q z) (hDom : StatusDomainInput r Q z)
     (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hBA : ∀ L n, Q L n → ∀ b j', EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
       L.slot < b.slot → BallotAbove r L.target.root b)
@@ -40,8 +40,8 @@ theorem statusCarried_of_drained (hv : (epbsSystem ep V).Valid r)
     (hLS : StatusLineSampled r Q z) (hRet : StatusFullRetained r Q z) :
     StatusCarried r Q z :=
   have hW := statusWalkInput_of_parts hv hA hDom
-  statusCarried_of_statusCast hv hnc hC (statusCast_of_parts hW
-    (statusCoverInput_of_views hv hnc (honestViewMajority_of_drained hv hnc hD) hW hFirst hQg
+  statusCarried_of_statusCast hv hnc hC hFin (statusCast_of_parts hW
+    (statusCoverInput_of_views hv hnc (honestViewMajority_of_drained hv hnc hD) hFirst hQg
       hBA hFB) (statusReadyInput_of_lineSampled hLS hRet))
 
 end Consensus.EpbsGoldilocks
