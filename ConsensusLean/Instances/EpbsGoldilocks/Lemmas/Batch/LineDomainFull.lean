@@ -81,6 +81,35 @@ theorem walkDomain_full_of_pending
     · exact hTop
   · exact hPend a d hd x hFx hxp
 
+/-- **The walk domain from `⟨b, FULL⟩`'s own domain membership.** When `⟨b, FULL⟩` is in the domain
+over the frozen set `S`, `b` is in its viable tree; every beacon between `F` and `b` that is in `S`
+is then in the viable tree too (the same viable head), so `walkDomain_of_line` applies. -/
+theorem walkDomain_of_top_full (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    {b : Beacon sp.n} (hb : b ∈ Φ.tree)
+    (hLineS : ∀ B ∈ Φ.tree, Φ.Anc Φ.F B → Φ.Anc B b →
+      B ∈ {B ∈ Φ.tree | A.targetStamp ⟨B.root, .pending⟩ < ETime.of (Goldilocks.AC.freeze sp
+        (sp.slot t)) ∨ ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Φ.Anc B C})
+    (hFull : ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ ⟨b.root, .pending⟩ →
+      ReadyPayload B A.holds A.sampled id ∧
+      (A.targetStamp ⟨B.root, .full⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+        ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Extends Φ ⟨B.root, .full⟩ ⟨C.root, .pending⟩) ∧
+      freshFullReady sp A Φ (sp.slot t) ⟨B.root, .full⟩)
+    (hTop : domain sp A Φ {B ∈ Φ.tree | A.targetStamp ⟨B.root, .pending⟩ <
+        ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+          ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Φ.Anc B C} ⟨b.root, .full⟩)
+    (hTopStamp : A.targetStamp ⟨b.root, .full⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+      ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Extends Φ ⟨b.root, .full⟩ ⟨C.root, .pending⟩)
+    (hTopFresh : freshFullReady sp A Φ (sp.slot t) ⟨b.root, .full⟩) :
+    ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .full⟩ → d x := by
+  obtain ⟨B', hB', hB'r, -⟩ := id hTop
+  obtain rfl : B' = b := hRoot hB'.1.1 hb hB'r
+  obtain ⟨-, -, W, hW, hWv, hbW⟩ := hB'
+  refine walkDomain_of_line_full hTree hRoot hF hb (fun B hB hFB hBb => ?_) hFull hTop hTopStamp
+    hTopFresh
+  exact ⟨hLineS B hB hFB hBb, hFB, W, hW, hWv, hBb.trans hbW⟩
+
 end Consensus.EpbsGoldilocks.AC
 
 end
