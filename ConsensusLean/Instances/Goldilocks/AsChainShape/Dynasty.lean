@@ -274,6 +274,16 @@ noncomputable def engineReadouts (S : Setup) (P : ∀ n, Valset.FGPolicy n)
 
 variable {V : Type} [Fintype V] [DecidableEq V]
 
+/-- A fixed decoder/clock configuration for every slot policy. The compiled system at V
+uses only population `card V`; the equality rules out replacing an unsupported policy
+with a default policy. Admissibility is certified separately by the advertisement.
+The transaction verifier is global and slot-native, not selected by a run or proof. -/
+structure AdapterConfig (V : Type) [Fintype V] where
+  policies : Valset.Policy (Fin (Fintype.card V)) → (n : Nat) → PolicyConfig n
+  policy_eq : ∀ M, (policies M (Fintype.card V)).policy = M
+  signed : Valset.Policy (Fin (Fintype.card V)) →
+    Tx → Option (Fin (Fintype.card V)) → Nat → Prop
+
 /-- Root-chain read from precisely the state used for the protocol's output.
 It excludes genesis, as do the node's stored parent-linked histories. -/
 noncomputable def readChain (S : Setup) (P : ∀ n, Valset.FGPolicy n)
