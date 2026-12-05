@@ -12,8 +12,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -450,6 +453,90 @@ theorem deadline_splits_of_castState (hv : (epbsSystem ep V).Valid r)
     exact freshFull_proposalReady hv hS hSS hnet hQ.1 hQs hyi (hle.trans hz) hg hrs hAwake hj
       (htime.symm ▸ hy) hAE hAO (hTime.trans hQs) hA hQd hSlots hUnique hB hBs hC hBC hd
   · exact fun _ _ hB hC hBC => proposalRead_childReady hQ.1 hQs (hpFrame ▸ hB) (hpFrame ▸ hC) hBC
+
+/-- Supply the fresh FULL and EMPTY assembler callbacks without an extra floor hypothesis.
+The recorded proposer path puts each queried split above the effective replay floor. -/
+theorem deadline_split_callbacks (hv : (epbsSystem ep V).Valid r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {g z : Time} (hnet : NetService r g z) {i j k : Nat} {y : V}
+    {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
+    (hg : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
+    (hrs : ∀ l ≤ i, RestartAt r (r.2.key Q.proposer) l →
+      evtTime r l ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
+    (hAwake : r.2.point.AwakeOnClosed (r.2.key Q.proposer) (slotStart r k) (slotStart r (k + 1)))
+    {p q : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hpk : p.kind = .proposer) (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
+    (hz : q.time ≤ z) (hMem : Q ∈ q.frame.tree) (hQV : Q ∈ q.frame.viableHeads)
+    {A : State (Fintype.card V)} (hCS : CastState r y j q h A)
+    {ap aq dp dq} (hPd : p.walkDomain = some (ap, dp)) (hQd : q.walkDomain = some (aq, dq))
+    (hSub : ∀ X ∈ p.frame.tree, X.slot ≤ k →
+      (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → X ∈ q.frame.tree)
+    (hRoot : q.frame.F ∈ p.frame.tree → ∀ X ∈ p.frame.tree, ∀ Y ∈ q.frame.tree,
+      X.root = Y.root → X = Y)
+    (hViable : ∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads)
+    (hScore : ∀ Y ∈ p.frame.tree, Y.slot ≤ k →
+      (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
+      (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ st : Status,
+        p.heads.score (Extends p.frame ⟨Y.root, st⟩) true =
+          q.heads.score (Extends q.frame ⟨Y.root, st⟩) true) :
+    let sp := Family.params (Reads.atCut r y j)
+    let P := eraseState (proposalRead ep r i (r.2.key Q.proposer) (slotStart r (k + 1))).node.ac
+    (∀ X ∈ q.frame.tree, X.slot ≤ k → X ∉ p.frame.tree →
+      (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) →
+      Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (k + 1)) ≤
+        A.targetStamp ⟨X.root, .pending⟩ ∧
+      ∀ C ∈ q.frame.tree, C.slot = k + 1 → ¬ q.frame.Anc X C) →
+    (∀ B C, B ∈ q.frame.viableHeads → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends p.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → B.slot < k → OlderFullWins q.frame q.heads B →
+      ReadyPayload B P.holds P.sampled id) →
+    (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends p.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → B.slot = k →
+      directMajority B (AC.splitCount sp A q.frame (k + 1) false B) → dp ⟨B.root, .full⟩) ∧
+    (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full →
+      Extends p.frame ap ⟨B.root, .full⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .empty⟩ → dp ⟨B.root, .empty⟩) := by
+  classical
+  intro sp P hExtra hOlder
+  have hFP := deadline_proposer_frame_ok hQs hQ hp hpk
+  have hFQ := deadline_cast_frame_ok hv hq hh
+  have hShare := deadline_shared_above hFP hFQ hSub hRoot hScore
+  obtain ⟨-, -, hslot, -, -, -, -, -⟩ := castState_iff.mp hCS
+  have hTime : sp.slot q.time = k + 1 := hslot.symm.trans (hs.trans hQs)
+  have hTick : r.2.events[i]? = some (Model.Event.tick (r.2.key Q.proposer)
+      (4 * r.1.ΔAC * (k + 1 : Nat))) := by simpa only [hQs] using hQ.1.1
+  obtain ⟨hSlot, -⟩ := Family.lockSlot_proposalRead r hv rfl hTick
+  obtain ⟨hw, hpFrame, hpTime, _, _, _⟩ := proposed_read_walk r hQs hQ.1 hp hpk
+  have hSlots X (hX : X ∈ p.frame.tree) : X.slot ≤ k := by
+    rw [hpFrame] at hX
+    obtain ⟨Y, hY, rfl⟩ := hX
+    exact (AC.lockSlot_iff.mp hSlot).1 Y hY.1
+  have hP : WalkInput sp p true P := proposed_read_walkInput r hQs hQ.1 hp hpk
+  have hDom : (AC.walk sp P p.frame p.time true).1.tallies.head?.bind Tally.walkDomain =
+      some (ap, dp) := by rw [show _ = _ from hP]; exact hPd
+  obtain ⟨T, hT, _, hTr, -⟩ := proposer_walk_tip_status sp P p.frame p.time
+    hFP.coherent.1 hFP.rooted.1 (by rw [hpFrame, hpTime]; exact hw) hPd
+  have hAp := root_of_extends_left ⟨T, hT, hTr.symm⟩ (recorded_anchor_extends hFP.rooted.1 hDom)
+  have hRawS : ∀ X ∈ castWalkSet (sp := sp) A q, X.slot ≤ k →
+      q.frame.Anc (if q.frame.F ∈ p.frame.tree then q.frame.F else p.frame.F) X →
+      X ∈ p.frame.tree := by
+    intro X hX hXs hGX
+    by_contra hXp
+    obtain ⟨hStamp, hNo⟩ := hExtra X hX.1 hXs hXp fun hF => by simpa [hF] using hGX
+    rcases hX.2 with hEarly | ⟨C, hC, hCs, hXC⟩
+    · rw [hTime] at hEarly
+      exact (not_lt_of_ge hStamp) hEarly
+    · exact hNo C hC (hCs.trans hTime) hXC
+  obtain ⟨hFull, hEmpty⟩ := deadline_splits_of_castState hv hS hSS hnet hQ hQs hg hrs hAwake
+    hp hpk hq hh hs ht hy hz hMem hQV hCS hPd hQd hShare (fun X hX hXs _ => hViable X hX hXs)
+    hRawS hOlder
+  exact ⟨fun B C hB hC hBC hPath hCQ hd hs hMaj =>
+    hFull B C hB hC hBC (deadline_split_floor hFP hFQ hSlots hSub hAp hB hPath)
+      hPath hCQ hd (Or.inl ⟨hs, hMaj⟩), fun B C hB hC hBC hPath hCQ hd =>
+    hEmpty B C hB hC hBC (deadline_split_floor hFP hFQ hSlots hSub hAp hB hPath) hPath hCQ hd⟩
 
 /-- Supply the replay's FULL-rival premise from fresh cast receipts or the proposer's
 readiness for a held FULL child. Only an older viable head needs separate transport. -/

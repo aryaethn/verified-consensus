@@ -411,6 +411,72 @@ abbrev ViableBack {n : Nat} (p q : Tally n) (k : Nat) (G : Beacon n) : Prop :=
   ∀ X ∈ p.frame.tree, X.slot ≤ k → q.frame.Anc G X → X ∈ q.frame.viableHeads →
     X ∈ p.frame.viableHeads
 
+open Classical in
+/-- The replay floor is the caster's finalized block if it is in the proposer frame, and the
+proposer's finalized block otherwise. A block named on the proposer path and present at the
+caster lies above this floor. -/
+theorem deadline_split_floor {n k : Nat} {p q : Tally n}
+    (hp : Goldilocks.FrameOK p.frame) (hq : Goldilocks.FrameOK q.frame)
+    (hSlots : ∀ X ∈ p.frame.tree, X.slot ≤ k)
+    (hSub : ∀ X ∈ p.frame.tree, X.slot ≤ k →
+      (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → X ∈ q.frame.tree)
+    {a : Node} (ha : ∃ X ∈ p.frame.tree, X.root = a.root)
+    {B : Beacon n} (hB : B ∈ q.frame.tree) {st : Status}
+    (hPath : Extends p.frame a ⟨B.root, st⟩) :
+    q.frame.Anc (if q.frame.F ∈ p.frame.tree then q.frame.F else p.frame.F) B := by
+  classical
+  split
+  · exact hq.rooted.2 B hB
+  · rename_i hNot
+    obtain ⟨X, hX, hXr⟩ := root_of_extends ha hPath
+    have hAll Y (hY : Y ∈ p.frame.tree) (hYs : Y.slot ≤ k) : Y ∈ q.frame.tree :=
+      hSub Y hY hYs fun h => (hNot h).elim
+    obtain rfl := hq.coherent.1 (hAll X hX (hSlots X hX)) hB hXr
+    exact anc_transport_of_sub hp.coherent hAll (hp.rooted.2 X hX) (hSlots X hX)
+
+open Classical in
+/-- Frame inclusion and root agreement give shared ancestry and scores at the replay floor. -/
+theorem deadline_shared_above {n k : Nat} {p q : Tally n}
+    (hp : Goldilocks.FrameOK p.frame) (hq : Goldilocks.FrameOK q.frame)
+    (hSub : ∀ X ∈ p.frame.tree, X.slot ≤ k →
+      (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → X ∈ q.frame.tree)
+    (hRoot : q.frame.F ∈ p.frame.tree → ∀ X ∈ p.frame.tree, ∀ Y ∈ q.frame.tree,
+      X.root = Y.root → X = Y)
+    (hScore : ∀ Y ∈ p.frame.tree, Y.slot ≤ k →
+      (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
+      (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ st : Status,
+        p.heads.score (Extends p.frame ⟨Y.root, st⟩) true =
+          q.heads.score (Extends q.frame ⟨Y.root, st⟩) true) :
+    SharedAbove p q k (if q.frame.F ∈ p.frame.tree then q.frame.F else p.frame.F) := by
+  by_cases hm : q.frame.F ∈ p.frame.tree ∧ q.frame.F ≠ p.frame.F
+  · obtain ⟨hF, hNe⟩ := hm
+    rw [ite_eq_left hF]
+    have hFT := (Goldilocks.Anc.slot_le hp.coherent (hp.rooted.2 _ hF)).2 hNe.symm
+    have reflect {X Y : Beacon n} (hGX : q.frame.Anc q.frame.F X)
+        (hY : Y ∈ p.frame.tree) (hXY : q.frame.Anc X Y) :=
+      reflect_of_root_inj hq.coherent hp.rooted.2 (hRoot hF) hFT hGX hY hXY
+    exact ⟨fun _ _ _ hY _ hGX hXY => reflect hGX hY hXY,
+      fun _ hY hYs hGY st => hScore _ hY hYs (fun _ => (reflect .refl hY hGY).2)
+        (fun h => (h hF).elim) st⟩
+  · have hAll (X) (hX : X ∈ p.frame.tree) (hXs : X.slot ≤ k) :=
+      hSub X hX hXs fun hF => by
+        rw [show q.frame.F = p.frame.F from not_not.mp (not_and.mp hm hF)]
+        exact hp.rooted.2 X hX
+    have hFloor : (if q.frame.F ∈ p.frame.tree then q.frame.F else p.frame.F) = p.frame.F := by
+      split
+      · rename_i hF
+        exact not_not.mp (not_and.mp hm hF)
+      · rfl
+    rw [hFloor]
+    refine ⟨fun X _ Y hY hYs hGX hXY => ?_,
+      fun Y hY hYs hGY st => hScore Y hY hYs ?_ (fun _ => hGY) st⟩
+    · have hX := mem_of_between_shared hp.coherent hq.coherent hp.rooted.2 hAll
+        hp.rooted.1 hGX hY hYs hXY
+      exact ⟨hX, anc_reflect_of_shared hp.coherent hq.coherent hp.rooted.2 hAll hX hY hYs hXY⟩
+    · intro hF
+      rw [show q.frame.F = p.frame.F from not_not.mp (not_and.mp hm hF)]
+      exact hp.rooted.2 Y hY
+
 /-- **A rival in the restricted voter domain is in the proposer domain.** Its viable witness is
 in the voter's walk set, hence shared; the rival sits between the shared parent and that
 witness, hence is shared too, and the witness's viability transfers. -/
@@ -1379,8 +1445,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
         obtain rfl := hΨ.1 hZ' hZ hZ'r
         exact hSubT hZ' (hTY.trans hYZ')
       have hShare : SharedAbove p q k q.frame.F := by
-        refine ⟨fun X _ Y hY _ hXG hXY => hRefl hXG hY hXY, fun Y hY hYs hYG s => ?_⟩
-        exact hScore Y hY hYs (fun _ => (hRefl .refl hY hYG).2) (fun h => (h hTp).elim) s
+        simpa only [ite_eq_left hTp] using deadline_shared_above hFrameP hFrameQ hSub hRootPQ hScore
       have hguard : ∀ X ∈ q.frame.tree, q.frame.Anc q.frame.F X →
           q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X := fun _ _ _ h => (h hTp).elim
       have hcG : ∀ c, ∀ Z ∈ q.frame.tree, ∀ i, Extends q.frame c ⟨Z.root, i⟩ →
@@ -1431,13 +1496,11 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
         obtain rfl := hΦ.1 hZ' hZ hZ'r
         exact hFA₀.trans hAZ
       have hShare : SharedAbove p q k p.frame.F := by
-        refine ⟨fun X hX Y hY hYs hXG hXY => ?_, fun Y hY hYs hYG s => hScore Y hY hYs
-          (fun hF => by
-            rw [show q.frame.F = p.frame.F from not_not.mp (not_and.mp hm hF)]
-            exact hFrameP.rooted.2 Y hY) (fun _ => hYG) s⟩
-        have hXp := mem_of_between_shared hΨ hΦ hFrameP.rooted.2 hSubF hFrameP.rooted.1 hXG hY
-          hYs hXY
-        exact ⟨hXp, anc_reflect_of_shared hΨ hΦ hFrameP.rooted.2 hSubF hXp hY hYs hXY⟩
+        have hShare := deadline_shared_above hFrameP hFrameQ hSub hRootPQ hScore
+        by_cases hF : q.frame.F ∈ p.frame.tree
+        · rw [ite_eq_left hF, not_not.mp (not_and.mp hm hF)] at hShare
+          exact hShare
+        · simpa only [ite_eq_right hF] using hShare
       have hL : Extends q.frame ap ⟨Q.root, .pending⟩ :=
         (extends_transport_of_sub hΨ.1 hSubF hRp rfl hRs hAp).tail
           ⟨R, hR, rfl, Or.inr ⟨rfl, Q, hMem, rfl, hBind⟩⟩
