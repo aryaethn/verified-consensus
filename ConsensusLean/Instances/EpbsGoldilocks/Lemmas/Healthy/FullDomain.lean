@@ -60,26 +60,34 @@ private theorem faulty_lt_q {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep
 /-- **The store-level case split** behind `viable_line_at_read`: in a reachable store with fewer
 than `q` faulty validators, where every honest attestation above `H` names a block at or below
 `b` or at or above a child of `b` binding `st₀`, a held `b` at state height above `H` is viable,
-or has a held child `C` binding `st₀` below an honestly attested block `E` (an attestation of a
-signer in `Hs` above `H` names `E`) with a viable descendant. The witnesses are `b`, the top
-block above the entry `E` below the top height, and the justifier above the justification
-`E = Σ.J`. -/
+or has a held child `C` binding `st₀` below a viable block `E` named by an honest attestation (of
+a signer in `Hs`, above `H`). `E` is the entry below the top height or the justification `Σ.J`:
+the witnesses are `b` and honestly attested blocks. -/
 private theorem viable_or_child {sp : Goldilocks.AC.ACParams}
     {st : Goldilocks.Store sp.toParams (Header sp.n)} {acp₀ : Header sp.n}
     (hr : st.Reachable acp₀) {Hs : Set (Fin sp.n)} (hq : Hsᶜ.ncard < sp.toParams.fg.q) (H : Nat)
     {b : Beacon sp.n} {st₀ : Status}
     (hT : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs → H < a.h → ∀ E ∈ st.tree,
       E.root = a.T → st.Anc E b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C E)
-    (hh : H + 1 ≤ (st.σ b.root).h) :
+    (hbk : b ∈ st.tree) (hh : H + 1 ≤ (st.σ b.root).h) :
     st.IsViable b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ ∃ E ∈ st.tree, st.Anc C E ∧
       (∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, a.val ∈ Hs ∧ H < a.h ∧ a.T = E.root) ∧
-      ∃ W ∈ st.tree, st.Anc E W ∧ st.IsViable W := by
+      st.IsViable E := by
   have hcoh := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1
   obtain ⟨-, hJt, -, ⟨KJ, hKJt, hKJ, hKj⟩, -, ⟨X, hX, hXh⟩, -⟩ :=
     Goldilocks.Store.cache_invariants _ _ _ st hr
   by_cases hm : st.hmax ≤ (st.σ b.root).h
   · exact Or.inl (Or.inl hm)
   push Not at hm
+  have hjm := ProtocolBlocks.hj_lt_hmax_of_reachable hr
+  -- the justification is viable when it is one below the top height
+  have hJv : st.hj + 1 = st.hmax → st.IsViable st.J := by
+    intro hj1
+    obtain ⟨J', hJ', hJr, -, hcase⟩ := Goldilocks.Store.J_entry_hj _ _ hr hKJt
+    obtain rfl : J' = st.J := hcoh.1 hJ' hJt (hJr.trans hKJ)
+    rcases hcase with ⟨-, h0⟩ | ⟨hJh, -⟩
+    · omega
+    · exact Or.inr ⟨by omega, Or.inr .refl⟩
   -- the honest entry below the top height
   obtain ⟨Z, -, hZX, hZh, Y, hY, a, ha, haH, hah, haT⟩ :=
     ProtocolBlocks.entry_att_of_lt hr hq hX (st.hmax - 1) (by omega) (by omega)
@@ -89,27 +97,33 @@ private theorem viable_or_child {sp : Goldilocks.AC.ACParams}
     rcases Goldilocks.Anc.total hcoh hZX hEX with h | h
     · exact (Goldilocks.Healing.Th_eq_of_anc hr h (hZh.trans hEh.symm).symm).symm.trans hET
     · exact (Goldilocks.Healing.Th_eq_of_anc hr h (hZh.trans hEh.symm)).trans hET
+  have hEa : ∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, a.val ∈ Hs ∧ H < a.h ∧ a.T = E.root :=
+    ⟨Y, hY, a, ha, haH, by omega, haT.trans hZT⟩
   rcases hT Y hY a ha haH (by omega) E hE (hZT ▸ haT).symm with hEb | ⟨C, hCk, hCB, hCE⟩
-  swap
-  · exact Or.inr ⟨C, hCk, hCB, E, hE, hCE, ⟨Y, hY, a, ha, haH, by omega, haT.trans hZT⟩,
-      X, hX, hEX, Or.inl hXh.ge⟩
-  -- `b` is at the height below the top
-  have hbh : (st.σ b.root).h + 1 = st.hmax := by
-    have := Goldilocks.Healing.h_le_of_store_anc hr hEb
-    omega
-  by_cases hj : st.hj + 1 < st.hmax
-  · exact Or.inl (Or.inr ⟨hbh, Or.inl hj⟩)
-  have hjm := ProtocolBlocks.hj_lt_hmax_of_reachable hr
-  obtain ⟨Y', hY', a', ha', haH', hah', haT'⟩ :=
-    ProtocolBlocks.J_honest_att hr hq (H := H) (by omega)
-  rcases hT Y' hY' a' ha' haH' hah' st.J hJt haT'.symm with hJb | ⟨C, hCk, hCB, hCJ⟩
-  · exact Or.inl (Or.inr ⟨hbh, Or.inr hJb⟩)
-  -- the justification's justifier is viable, above `C`
-  obtain ⟨J', hJ', hJr, hJK, -⟩ := Goldilocks.Store.J_entry_hj _ _ hr hKJt
-  obtain rfl : J' = st.J := hcoh.1 hJ' hJt (hJr.trans hKJ)
-  have hKh := ProtocolBlocks.hj_lt_h hr hKJt
-  exact Or.inr ⟨C, hCk, hCB, st.J, hJt, hCJ, ⟨Y', hY', a', ha', haH', hah', haT'⟩, KJ, hKJt,
-    hJK, Or.inl (by omega)⟩
+  · -- `b` is at the height below the top
+    have hbh : (st.σ b.root).h + 1 = st.hmax := by
+      have := Goldilocks.Healing.h_le_of_store_anc hr hEb
+      omega
+    by_cases hj : st.hj + 1 < st.hmax
+    · exact Or.inl (Or.inr ⟨hbh, Or.inl hj⟩)
+    obtain ⟨Y', hY', a', ha', haH', hah', haT'⟩ :=
+      ProtocolBlocks.J_honest_att hr hq (H := H) (by omega)
+    rcases hT Y' hY' a' ha' haH' hah' st.J hJt haT'.symm with hJb | ⟨C, hCk, hCB, hCJ⟩
+    · exact Or.inl (Or.inr ⟨hbh, Or.inr hJb⟩)
+    · exact Or.inr ⟨C, hCk, hCB, st.J, hJt, hCJ, ⟨Y', hY', a', ha', haH', hah', haT'⟩,
+        hJv (by omega)⟩
+  · -- the entry is above a binding child
+    by_cases hj : st.hj + 1 < st.hmax
+    · exact Or.inr ⟨C, hCk, hCB, E, hE, hCE, hEa, Or.inr ⟨by omega, Or.inl hj⟩⟩
+    have hbE := Goldilocks.Healing.h_le_of_store_anc hr
+      (((show st.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩).trans hCE)
+    obtain ⟨Y', hY', a', ha', haH', hah', haT'⟩ :=
+      ProtocolBlocks.J_honest_att hr hq (H := H) (by omega)
+    rcases hT Y' hY' a' ha' haH' hah' st.J hJt haT'.symm with hJb | ⟨C', hC'k, hC'B, hC'J⟩
+    · exact Or.inr ⟨C, hCk, hCB, E, hE, hCE, hEa, Or.inr ⟨by omega, Or.inr
+        (hJb.trans (((show st.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩).trans hCE))⟩⟩
+    · exact Or.inr ⟨C', hC'k, hC'B, st.J, hJt, hC'J, ⟨Y', hY', a', ha', haH', hah', haT'⟩,
+        hJv (by omega)⟩
 
 /-- **`b` and a child binding status `st` are on a viable line at an honest read** (no slot
 bound). At a cut `k` of `v`, with `b` held above the store's finalized block at state height
@@ -156,10 +170,9 @@ theorem viable_line_at_read (hv : (epbsSystem ep V).Valid r)
       (Hs := ({x | r.2.point.HonestAt (r.2.key x) r.2.horizon} : Set (Fin (Fintype.card V))))
       (fun Y hY a ha haH hH E hE hEr =>
         let ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn hY ha haH
-        hCst j hj _ t o hs ho haH a hom hH v k hk E hE hEr) hh with
-    hbv | ⟨C, hCk, hCB, E, -, hCE, -, W, hW, hEW, hWv⟩
+        hCst j hj _ t o hs ho haH a hom hH v k hk E hE hEr) hbk hh with
+    hbv | ⟨C, hCk, hCB, W, hW, hCW, -, hWv⟩
   · exact ⟨inVT hbk hFb hbk .refl hbv, Or.inl ⟨hbk, hFb, hbv⟩⟩
-  have hCW := hCE.trans hEW
   · have hbC : S.Anc b C := (show S.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
     exact ⟨inVT hbk hFb hW (hbC.trans hCW) hWv,
       Or.inr ⟨C, inVT hCk (hFb.trans hbC) hW hCW hWv, hCB⟩⟩
@@ -314,12 +327,11 @@ theorem viable_line_substore_closed (hv : (epbsSystem ep V).Valid r)
       eraseBlock B ∈ Φ.viableTree S := fun {B W} hB hFB hW hBW hWv hBS hWS =>
     ⟨hBS, anc_erase (frame_anc .refl hFB), eraseBlock W, hWS,
       ⟨W, ⟨hW, hFB.trans hBW, hWv⟩, rfl⟩, anc_erase (frame_anc hFB hBW)⟩
-  rcases viable_or_child hst (faulty_lt_q hD L) (resetHeight r g) hTst hh with
-    hbv | ⟨C, hCk, hCB, E, -, hCE, -, W, hW, hEW, hWv⟩
+  rcases viable_or_child hst (faulty_lt_q hD L) (resetHeight r g) hTst hbk hh with
+    hbv | ⟨C, hCk, hCB, W, hW, hCW, -, hWv⟩
   · have hbS := (hS b hbk b hbk .refl .refl hbv).1
     exact ⟨inVT hbk hFb hbk .refl hbv hbS hbS, Or.inl ⟨b, ⟨hbk, hFb, hbv⟩, rfl⟩⟩
-  · have hCW := hCE.trans hEW
-    have hbC : st.Anc b C := (show st.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
+  · have hbC : st.Anc b C := (show st.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
     obtain ⟨hbS, hWS⟩ := hS b hbk W hW .refl (hbC.trans hCW) hWv
     obtain ⟨hCS, -⟩ := hS C hCk W hW hbC hCW hWv
     exact ⟨inVT hbk hFb hW (hbC.trans hCW) hWv hbS hWS,
@@ -354,9 +366,9 @@ theorem status_domain_substore_closed (hv : (epbsSystem ep V).Valid r)
 
 /-- **The viable line in a sub-store, restricted to a domain set, from its witnesses** (no slot
 bound). As `viable_line_substore_closed`, but `S` need only contain the witnesses of the case
-split: `b` when it is viable (`hSb`), and, for a child `C` of `b` binding `st₀` below an honestly
-attested block `E` above the reset height (the entry below the top height, or the justification
-`Σ.J`), the blocks from `b` up to some viable block above `E` (`hSE`). -/
+split: `b` when it is viable (`hSb`), and, for a child `C` of `b` binding `st₀` below a viable
+block `E` named by a horizon-honest attestation above the reset height (the entry below the top
+height, or the justification `Σ.J`), the blocks from `b` up to `E` (`hSE`). -/
 theorem viable_line_substore (hv : (epbsSystem ep V).Valid r)
     {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
     {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length) {st₀ : Status}
@@ -374,9 +386,8 @@ theorem viable_line_substore (hv : (epbsSystem ep V).Valid r)
     {S : Set (Beacon (Fintype.card V))} (hSb : st.IsViable b → eraseBlock b ∈ S)
     (hSE : ∀ C ∈ st.tree, ChildBinds b C st₀ → ∀ E ∈ st.tree, st.Anc C E →
       (∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, r.2.point.HonestAt (r.2.key a.val) r.2.horizon ∧
-        resetHeight r g < a.h ∧ a.T = E.root) →
-      ∃ W ∈ st.tree, st.Anc E W ∧ st.IsViable W ∧
-        ∀ B ∈ st.tree, st.Anc b B → st.Anc B W → eraseBlock B ∈ S) :
+        resetHeight r g < a.h ∧ a.T = E.root) → st.IsViable E →
+      ∀ B ∈ st.tree, st.Anc b B → st.Anc B E → eraseBlock B ∈ S) :
     let Φ := eraseFrame st.toFrame
     eraseBlock b ∈ Φ.viableTree S ∧ (eraseBlock b ∈ Φ.viableHeads ∨
       ∃ C ∈ Φ.viableTree S, ChildBinds (eraseBlock b) C st₀) := by
@@ -426,12 +437,11 @@ theorem viable_line_substore (hv : (epbsSystem ep V).Valid r)
       eraseBlock B ∈ Φ.viableTree S := fun {B W} hB hFB hW hBW hWv hBS hWS =>
     ⟨hBS, anc_erase (frame_anc .refl hFB), eraseBlock W, hWS,
       ⟨W, ⟨hW, hFB.trans hBW, hWv⟩, rfl⟩, anc_erase (frame_anc hFB hBW)⟩
-  rcases viable_or_child hst (faulty_lt_q hD L) (resetHeight r g) hTst hh with
-    hbv | ⟨C, hCk, hCB, E, hE, hCE, hEa, -⟩
+  rcases viable_or_child hst (faulty_lt_q hD L) (resetHeight r g) hTst hbk hh with
+    hbv | ⟨C, hCk, hCB, W, hW, hCW, hWa, hWv⟩
   · have hbS := hSb hbv
     exact ⟨inVT hbk hFb hbk .refl hbv hbS hbS, Or.inl ⟨b, ⟨hbk, hFb, hbv⟩, rfl⟩⟩
-  · obtain ⟨W, hW, hEW, hWv, hWS⟩ := hSE C hCk hCB E hE hCE hEa
-    have hCW := hCE.trans hEW
+  · have hWS := hSE C hCk hCB W hW hCW hWa hWv
     have hbC : st.Anc b C := (show st.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
     have hWS' := hWS W hW (hbC.trans hCW) .refl
     exact ⟨inVT hbk hFb hW (hbC.trans hCW) hWv (hWS b hbk .refl (hbC.trans hCW)) hWS',
@@ -457,9 +467,8 @@ theorem status_domain_substore (hv : (epbsSystem ep V).Valid r)
     {S : Set (Beacon (Fintype.card V))} (hSb : st.IsViable b → eraseBlock b ∈ S)
     (hSE : ∀ C ∈ st.tree, ChildBinds b C st₀ → ∀ E ∈ st.tree, st.Anc C E →
       (∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, r.2.point.HonestAt (r.2.key a.val) r.2.horizon ∧
-        resetHeight r g < a.h ∧ a.T = E.root) →
-      ∃ W ∈ st.tree, st.Anc E W ∧ st.IsViable W ∧
-        ∀ B ∈ st.tree, st.Anc b B → st.Anc B W → eraseBlock B ∈ S)
+        resetHeight r g < a.h ∧ a.T = E.root) → st.IsViable E →
+      ∀ B ∈ st.tree, st.Anc b B → st.Anc B E → eraseBlock B ∈ S)
     (L' : Family.Local ep (Model.pubOf r.1)) (A : State (Fintype.card V))
     (hR : st₀ = .full → ReadyPayload b A.holds A.sampled id) :
     AC.domain (Family.params L') A (eraseFrame st.toFrame) S ⟨b.root, st₀⟩ := by
