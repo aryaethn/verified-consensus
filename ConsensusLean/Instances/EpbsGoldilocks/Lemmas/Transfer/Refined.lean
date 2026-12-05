@@ -1995,6 +1995,56 @@ theorem walk_eq_pending_of_tally_line {sp : Goldilocks.AC.ACParams} {q : Tally s
     rw [hViews]
     exact hStep
 
+private theorem child_binding_unique {n : Nat} {B Q : Beacon n} {u v : Status}
+    (hu : ChildBinds B Q u) (hv : ChildBinds B Q v) : u = v := by
+  have hU := hu.2.2
+  have hV := hv.2.2
+  clear hu hv
+  cases u <;> cases v <;> simp_all
+
+/-- A nontrivial path to the proposal's PENDING node ends at its unique
+binding edge. This identifies the earlier prefix in the proposer frame. -/
+private theorem extends_proposer_tip_of_proposal {n k : Nat} {Φ Ψ : Frame n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Ψ.tree)
+    (hTree : {X ∈ Φ.tree | X.slot ≤ k} = {X ∈ Ψ.tree | X.slot ≤ k})
+    {B Q : Beacon n} {st : Status} (hB : B ∈ Ψ.tree) (hQ : Q ∈ Ψ.tree)
+    (hBind : ChildBinds B Q st) (hBs : B.slot ≤ k) {x : Node}
+    (hX : x ≠ ⟨Q.root, .pending⟩) (hx : Extends Ψ x ⟨Q.root, .pending⟩) :
+    Extends Φ x ⟨B.root, st⟩ := by
+  rcases hx.cases_tail with he | ⟨z, hxz, hzQ⟩
+  · exact (hX he.symm).elim
+  obtain ⟨D, hD, hDz, hs | ⟨_, C, hC, hCr, hDC⟩⟩ := hzQ
+  · exact (hs.2.2 rfl).elim
+  have hCQ : C = Q := hRoot hC hQ hCr
+  subst C
+  have hDB : D = B := hRoot hD hB (Option.some.inj (hDC.1.symm.trans hBind.1))
+  subst D
+  have hst := child_binding_unique hDC hBind
+  have hz : z = ⟨B.root, st⟩ := (Node.mk.injEq ..).mpr ⟨hDz.symm, hst⟩
+  exact proposer_prefix_of_cast_prefix hRoot hTree hB hBs (hz ▸ hxz) .refl
+
+private theorem recorded_proposer_anchor_extends {sp : Goldilocks.AC.ACParams} {p : Tally sp.n}
+    {P : State sp.n} (hP : WalkInput sp p true P) {a d} (hd : p.walkDomain = some (a, d))
+    (hF : p.frame.F ∈ p.frame.tree) : Extends p.frame a (AC.walk sp P p.frame p.time true).2.1 := by
+  classical
+  unfold WalkInput at hP
+  have hD := congrArg Tally.walkDomain (List.cons.inj hP).1
+  change some _ = p.walkDomain at hD
+  rw [hd] at hD
+  have ha := (Prod.mk.inj (Option.some.inj hD)).1
+  simp only [Bool.false_eq_true, ite_false] at ha
+  unfold AC.walk
+  dsimp only
+  simp only [Bool.false_eq_true, ite_false]
+  have ⟨hStart, hr⟩ := AC.beacon_spec (sp := sp) (Φ := p.frame) (h := AC.anchor_root (A :=
+    AC.unlock sp P p.frame p.time (AC.views sp P p.frame p.time true)) (t := p.time) hF)
+  rw [ha] at hStart hr
+  rw [ha]
+  have he : (⟨(AC.beacon sp p.frame a).root, a.status⟩ : Node) = a := by
+    rw [hr]
+  nth_rw 1 [← he]
+  exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hStart
+
 /-- Assemble the two comparison proofs on the recorded cast suffix. An edge
 skipped by the proposer needs an independent comparison, not a replay. -/
 theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
@@ -2012,12 +2062,8 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (hView : ScoreViewAgree p.heads q.heads)
     (hAnchor : Extends q.frame aq ⟨Q.root, .pending⟩)
-    (hProposerLine : Extends q.frame ap ⟨Q.root, .pending⟩)
-    (hFinal : ∀ B ∈ q.frame.tree, ∀ st, ChildBinds B Q st →
-      (AC.walk sp P p.frame p.time true).2.1 = ⟨B.root, st⟩)
-    (hEarlierTip : ∀ C ∈ q.frame.tree, C.slot ≤ k →
-      Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
-      Extends p.frame ⟨C.root, .pending⟩ (AC.walk sp P p.frame p.time true).2.1)
+    {R : Beacon sp.n} {u : Status} (hR : R ∈ q.frame.tree) (hBindQ : ChildBinds R Q u)
+    (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩)
     (hStatus : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
       Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       chooseStatus q.frame aq (k + 1) B q.heads (AC.splitCount sp A q.frame (k + 1) false B)
@@ -2040,18 +2086,33 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
   have hSupport := tally_proposer_support sp P hP hTime
   have earlier : ∀ X ∈ q.frame.tree, X.slot < k + 1 → X ∈ p.frame.tree := fun X hX hXs =>
     (hTree.ge ⟨hX, Nat.lt_succ_iff.mp hXs⟩).1
+  have hRs := Nat.lt_succ_iff.mp (hBindQ.2.1.trans_eq hQs)
+  have hAp := recorded_proposer_anchor_extends hP hp hFp
+  rw [hTip] at hAp
+  have hProposerLine : Extends q.frame ap ⟨Q.root, .pending⟩ :=
+    (proposer_prefix_of_cast_prefix hRoot hTree.symm (earlier R hR (Nat.lt_succ_of_le hRs))
+      hRs hAp .refl).tail ⟨R, hR, rfl, Or.inr ⟨rfl, Q, hQ, rfl, hBindQ⟩⟩
   rcases (hSlots C hC).lt_or_eq with hCs | hCs
   · have hCs' := Nat.lt_succ_iff.mp hCs
     rcases proposer_anchor_at_or_past_edge hΦ.1 hB hC hBind hProposerLine hCast hCQ with h | h
     · have hPrefix := proposer_prefix_of_cast_prefix hΦ.1 hTree hB (hBind.2.1.le.trans hCs') h .refl
+      have hEarlierTip :
+          Extends p.frame ⟨C.root, .pending⟩ (AC.walk sp P p.frame p.time true).2.1 := by
+        rw [hTip]
+        refine extends_proposer_tip_of_proposal hΦ.1 hTree hR hQ hBindQ
+          (Nat.lt_succ_iff.mp (hBindQ.2.1.trans_eq hQs)) (fun he => ?_) hCQ
+        have he' := hΦ.1 hC hQ (congrArg Node.root he)
+        exact hCs.ne (he' ▸ hQs)
       exact earlier_child_best_of_proposer hP hA hp hq hΦ hRoot hFp hRooted hTree hViable hB hC hQ
-        hBind hCs' hCQ hSlots hUnique hTime hPrefix (hEarlierTip C hC hCs' hCQ) hView hSupport hCd
+        hBind hCs' hCQ hSlots hUnique hTime hPrefix hEarlierTip hView hSupport hCd
     · obtain ⟨hg, hb⟩ := hSkipped B C st hB hC hBind hCast h
       exact ⟨⟨hCd, hg⟩, hb⟩
   · obtain rfl := hUnique C hC hCs
+    obtain rfl := hΦ.1 hB hR (Option.some.inj (hBind.1.symm.trans hBindQ.1))
+    have hst' := child_binding_unique hBind hBindQ
     exact final_child_best_of_proposer_tip hP hA hp hq hΦ hB hQ hQs hBind hSlots hUnique hPFin hRoot
       hFp hRooted earlier (fun X hX hXs => (hViable X hX (Nat.lt_succ_iff.mp hXs)).mp)
-      (hFinal B hB st hBind) (hViable B hB (Nat.lt_succ_iff.mp (hBind.2.1.trans_eq hQs))).mpr
+      (hst'.symm ▸ hTip) (hViable B hB (Nat.lt_succ_iff.mp (hBind.2.1.trans_eq hQs))).mpr
       (congrArg Finset.card hView.1.symm)
       (fun D _ _ =>
         (score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport ⟨D.root, .pending⟩).symm)
