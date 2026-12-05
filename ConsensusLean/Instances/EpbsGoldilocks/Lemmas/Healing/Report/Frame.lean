@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -519,6 +520,52 @@ theorem report_of_higher_sign {x : V} {k : Nat} {a : Goldilocks.FG.Att (Fintype.
     have hle := Healing.h_le_of_store_anc hr' hTB'
     rw [hEq, ← haH] at hle
     exact (not_le_of_gt hhigh hle).elim
+
+open Goldilocks FGProjection.RunCuts in
+/-- The high-frame fallback uses the row at successor height, not an arbitrary
+signature carried by a higher beacon. The crossing only bounds its event by `i`. -/
+theorem close_viable_or_higher_report {g a : Time} (hreset : IsReset r g a)
+    (hclean : CleanRun r)
+    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
+    (hcut : resetCut r g ≤ r.2.horizon) (hi : i < r.2.events.length)
+    (hy : r.2.point.HonestAt y (evtTime r i))
+    (hB : B ∈ (fgBeforeCall r y i p).toFrame.tree)
+    (hhigh : resetHeight r g < ((fgBeforeCall r y i p).σ B.root).h + 1)
+    (hJ : let st := fgBeforeCall r y i p
+      st.hmax = st.hj + 1 → (st.σ B.root).h + 1 = st.hmax →
+      Goldilocks.Compatible st.tree st.J B)
+    (hindex : ∀ {x k row}, SignAt r x k row → ∃ q Φ E,
+      ReportEntry r x k q Φ E ∧ Φ = (fgBeforeCall r x k q).toFrame ∧
+      let st := fgBeforeCall r x k q
+      row.h = (st.σ (st.σ E.root).Th).h ∧ row.T = (st.σ (st.σ E.root).Th).Th)
+    (hcmp : ∀ {x k row}, r.2.point.HonestAt x r.2.horizon → a ≤ evtTime r k →
+      SignAt r x k row → row.h = ((fgBeforeCall r y i p).σ B.root).h + 1 →
+      ∀ T ∈ HonestBlocks r, T.root = row.T → Goldilocks.Compatible (HonestBlocks r) B T) :
+    (let Φ := (fgBeforeCall r y i p).toFrame; B ∈ Φ.viableTree Φ.tree) ∨
+    ∃ x k q Φ E R, k ≤ i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+      ReportEntry r x k q Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k q).tree ∧ R ∈ (fgBeforeCall r x k q).tree ∧
+      Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k q).σ B.root).h < ((fgBeforeCall r x k q).σ R.root).h := by
+  rcases close_viable_or_crossed (reachable_fgBeforeCall (r := r) y i p) hB hJ with hv | hW
+  · exact Or.inl hv
+  obtain ⟨W, hW, hcross⟩ := hW
+  obtain ⟨-, -, row, -, hh, hx, k, hk, hs, hka⟩ :=
+    high_crossing_signed_after_reset hreset hclean.1 hfault hcut hi hW hhigh hcross
+  have hktime : evtTime r k ≤ r.2.horizon := by
+    have he := List.getElem?_eq_getElem (hk.trans_lt hi)
+    have eqTime : evtTime r k = evTime r.2 k := by
+      rw [evTime_of he]
+      simp only [evtTime, Model.Run.cutTime, he]
+    exact eqTime.symm ▸ evTime_le_horizon r.2 hclean.1 k
+  have hxmax : r.2.point.HonestAt (r.2.key row.val) (max (resetCut r g) (evtTime r k)) :=
+    fun hf => hx (r.2.faultyAt_mono (max_le hcut hktime) hf)
+  have hxk : r.2.point.HonestAt (r.2.key row.val) (evtTime r k) :=
+    fun hf => hx (r.2.faultyAt_mono hktime hf)
+  have hlt : ((fgBeforeCall r y i p).σ B.root).h < row.h := by omega
+  obtain ⟨q, Φ, E, R, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩ :=
+    report_of_higher_sign hclean hxk hy hi hB.1 hlt hs hindex (hcmp hx hka hs hh)
+  exact Or.inr ⟨_, k, q, Φ, E, R, hk, hxmax, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩
 
 end Consensus.EpbsGoldilocks
 
