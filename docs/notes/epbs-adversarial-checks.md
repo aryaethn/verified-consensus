@@ -652,3 +652,7 @@ The argument has three steps:
   support. That means incompatible honest fast locks after the reset, which is a failure of (C).
 - So the direct argument and the reduction above agree: conjunct 3's FULL domain stands or falls
   with `h(b) ≥ H_z + 1` plus (C).
+
+**Update.** `h(b) ≥ H_z + 1` is proved: `hHigh_of_drained` (`Lemmas/Healthy/NextSlotLine.lean`, through
+`highSeed_of_drained`) gives `resetHeight + 1 ≤ h(σ b)` in a drained run, from an honest ballot of
+slot ≥ u naming `b`. Conjunct 3's FULL domain therefore reduces to (C) alone.
