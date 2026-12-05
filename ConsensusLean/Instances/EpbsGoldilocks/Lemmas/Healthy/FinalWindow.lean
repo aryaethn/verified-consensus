@@ -1,7 +1,10 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinalHealHorizon
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -91,6 +94,32 @@ theorem final_window_duties {X : ℕ+} {start t stop : Time}
   have hu0 : 0 ≤ G.slotTime u := mul_nonneg (Int.natCast_nonneg _) G.slotLen_pos.le
   have hub : G.slotTime u ≤ r.2.horizon := le_trans (le_add_of_nonneg_right hΔ.le) huH
   exact ⟨⟨(hgrid u) ▸ hu0, (hgrid u) ▸ hub, (hgrid u) ▸ hr⟩, hh⟩
+
+/-- A scheduled ready duty with a full delay left in the horizon supplies an actual
+honest proposal at that slot. -/
+theorem final_anchor_proposal (hv : (epbsSystem ep V).Valid r) {s : Nat} (hs : 0 < s)
+    (hh : slotStart r s + r.1.ΔAC ≤ r.2.horizon)
+    (duty : HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
+      s ((epbsSystem ep V).cDur (epbsContract ep) r) (slotStart r s) r.1.ΔAC) :
+    ∃ i B, HonestProposal r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
+      ReadyRead ep r (r.2.key B.proposer) (slotStart r s) := by
+  obtain ⟨⟨k, hk⟩, allReady⟩ := duty
+  obtain ⟨ready, honest⟩ := allReady k hk
+  have h0 : 0 ≤ slotStart r s :=
+    mul_nonneg (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le) (Int.natCast_nonneg _)
+  have hready : ReadyRead ep r (r.2.key k) (slotStart r s) :=
+    ⟨h0, (le_add_of_nonneg_right r.1.ΔAC_pos.le).trans hh, ready⟩
+  obtain ⟨i, B, proposed, signer, slot⟩ := exists_proposed_of_ready hs hk hv hready
+  have hroot : B.root ≠ ep.genesisRoot := by
+    obtain ⟨_, o, _, item, _, _, hB⟩ := proposed
+    rw [hB]
+    change Wire.taggedRoot ep.genesisRoot (r.2.hash item) ≠ ep.genesisRoot
+    unfold Wire.taggedRoot
+    split_ifs <;> omega
+  change r.2.point.HonestAt (r.2.key k) (min (slotStart r s + r.1.ΔAC) r.2.horizon) at honest
+  rw [min_eq_left hh] at honest
+  exact ⟨i, B, ⟨proposed, by simpa only [signer, slot] using honest⟩, slot, hroot,
+    signer.symm ▸ hready⟩
 
 /-- Reuse the available reset supplier: a singleton query ending by heal can be
 extended to a final-pattern query using the horizon through the fourth anchor. -/
@@ -186,6 +215,27 @@ theorem final_reset_horizon_fit (X : ℕ+) (g : Time) (hspan : 3 * ep.fgSlots �
     ((40 * ep.k + 28 * ep.timeout + 44 * (X : Nat) + 75 : Nat) : Time) * r.1.ΔAC
   push_cast
   convert add_le_add_right hfit (max g 0 + 19 * r.1.ΔAC) using 1 <;> ring
+
+/-- Three height advances among the four held anchors put the first anchor below the
+fourth anchor's replay finality. This is coverage by a held block, not yet by the live cache. -/
+theorem final_window_replay_covers {s : Nat} {y : V} {k : Nat}
+    (P : Fin 4 → Beacon (Fintype.card V)) (hspan : 3 * ep.fgSlots ≤ ep.timeout)
+    (hslot : ∀ j, (P j).slot = s + (j : Nat) * ep.fgSlots) :
+    let st := (Reads.atCut r y k).node.fg
+    P 3 ∈ st.tree → st.Anc (P 0) (P 3) →
+    (∀ i : Fin 3, (st.σ (P i.castSucc).root).h < (st.σ (P i.succ).root).h) →
+    ∃ F, st.blocks (st.σ (P 3).root).F = some F ∧ st.Anc (P 0) F := by
+  intro st hlast hline hstep
+  have h₀ : (st.σ (P 0).root).h < (st.σ (P 1).root).h := hstep 0
+  have h₁ : (st.σ (P 1).root).h < (st.σ (P 2).root).h := hstep 1
+  have h₂ : (st.σ (P 2).root).h < (st.σ (P 3).root).h := hstep 2
+  have hheight : (st.σ (P 0).root).h + 3 ≤ (st.σ (P 3).root).h := by omega
+  refine ProtocolBlocks.coverage_of_anchor_window (reachable_atCut (r := r) y k)
+    hlast hline hheight ?_
+  change (P 3).slot ≤ (P 0).slot + ep.timeout
+  rw [hslot 3, hslot 0]
+  change s + 3 * ep.fgSlots ≤ s + 0 * ep.fgSlots + ep.timeout
+  omega
 
 end Consensus.EpbsGoldilocks
 
