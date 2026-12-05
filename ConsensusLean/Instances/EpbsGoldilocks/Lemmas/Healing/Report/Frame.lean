@@ -6,9 +6,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 /-! # The source of a logged healing report
 
@@ -56,7 +60,7 @@ theorem toFG_extends_pending {sp : Goldilocks.AC.ACParams} {A : State sp.n} {Φ 
   obtain ⟨E, hE, hEr, hBE⟩ := anc_of_extends hroot (B := eraseBlock B) (i := .pending)
     ⟨B, hB, rfl⟩ hbm
   have he : AC.beacon sp Ψ m = E := by
-    have hs := AC.beacon_spec (sp := sp) (rooted m hpm)
+    have hs := Consensus.EpbsGoldilocks.AC.beacon_spec (sp := sp) (Φ := Ψ) (rooted m hpm)
     exact hroot hs.1 hE (hs.2.trans hEr.symm)
   obtain ⟨R, hR, hRe, hBR⟩ := anc_of_anc_erase hkey hB hBE
   refine ⟨R, hR, ?_, hBR⟩
@@ -136,6 +140,19 @@ theorem report_entry_extends_pending
   exact ⟨eraseBlock R, R, ⟨e, he, ℓ, hc, ht, rfl, hreport⟩, hR, rfl, hBR.mono hU⟩
 
 open FGProjection.RunCuts in
+private theorem reportStore_honestBlocks (hv : (epbsSystem ep V).Valid r)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i)) :
+    (fgBeforeCall r y i p).tree ⊆ HonestBlocks r := by
+  intro C hC
+  have htime {k : Nat} (hk : k < r.2.events.length) : evtTime r k = evTime r.2 k := by
+    rw [evTime_of (List.getElem?_eq_getElem hk)]
+    simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hk]
+  refine ⟨y, i+1, evtTime r i, hi, ?_, ?_, hy, (fgBeforeCall_tree_bounds y i p).2 hC⟩
+  · rw [htime hi]; exact evTime_nonneg r.2 hv i
+  · intro k hk
+    rw [htime (by omega), htime hi]
+    exact evTime_mono r.2 hv (by omega)
+
 /-- A viable anchor in the replayed store, with its stored PENDING fast lock still
 unexpired, supplies both the eligibility and report of the direct close branch. -/
 theorem report_entry_of_viable_stored
@@ -166,16 +183,8 @@ theorem report_entry_of_viable_stored
     exact fun _ hX _ hY => hTree.2.1.1 hX.1 hY.1
   have hU : ℓ.frame.tree ⊆ HonestBlocks r := by
     rw [hf]
-    intro C hC
     have hi := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
-    have htime {k : Nat} (hk : k < r.2.events.length) : evtTime r k = evTime r.2 k := by
-      rw [evTime_of (List.getElem?_eq_getElem hk)]
-      simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hk]
-    refine ⟨y, i+1, evtTime r i, hi, ?_, ?_, hy, (fgBeforeCall_tree_bounds y i p).2 hC.1⟩
-    · rw [htime hi]; exact evTime_nonneg r.2 hv i
-    · intro k hk
-      rw [htime (by omega), htime hi]
-      exact evTime_mono r.2 hv (by omega)
+    exact fun _ hC => reportStore_honestBlocks hv hi hy hC.1
   obtain ⟨hd, hlock⟩ := pending_live_of_viable_stored hfin hkey hB hl hexp hslot
   exact ⟨hd, hlock, report_entry_extends_pending he hc ht hB.1 hfin hkey hU ⟨hj, hchain, hd, hlock⟩⟩
 
@@ -421,6 +430,57 @@ theorem report_in_frame : ReportInFrame r y i := by
   exact report_entry_in_rooted_frame
     (CallLog.rooted_eventLog r y i e (List.mem_of_getElem? he) ℓ hcut)
     ⟨e, he, ℓ, hcut, hcall, rfl, hsrc⟩
+
+open Goldilocks in
+/-- Reverse-index a higher signature to its own report. The comparability input is
+at the signed target (the FG entry), not at the beacon the AC reported. A strict
+height inequality rules out the entry being below the anchor. -/
+theorem report_of_higher_sign {x : V} {k : Nat} {a : Goldilocks.FG.Att (Fintype.card V)}
+    (hclean : CleanRun r) (hx : r.2.point.HonestAt x (evtTime r k))
+    (hy : r.2.point.HonestAt y (evtTime r i)) (hi : i < r.2.events.length)
+    (hB : B ∈ (fgBeforeCall r y i p).tree) (hhigh : ((fgBeforeCall r y i p).σ B.root).h < a.h)
+    (hs : SignAt r x k a)
+    (hindex : SignAt r x k a → ∃ q Φ E,
+      ReportEntry r x k q Φ E ∧ Φ = (fgBeforeCall r x k q).toFrame ∧
+      let st := fgBeforeCall r x k q
+      a.h = (st.σ (st.σ E.root).Th).h ∧ a.T = (st.σ (st.σ E.root).Th).Th)
+    (hcmp : ∀ T ∈ HonestBlocks r, T.root = a.T → Goldilocks.Compatible (HonestBlocks r) B T) :
+    ∃ q Φ E R, ReportEntry r x k q Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k q).tree ∧ R ∈ (fgBeforeCall r x k q).tree ∧
+      Goldilocks.Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k q).σ B.root).h < ((fgBeforeCall r x k q).σ R.root).h := by
+  obtain ⟨q, Φ, E, hrep, hf, hh, hT⟩ := hindex hs
+  obtain ⟨R, hR, hRe, _⟩ := report_in_frame q Φ E hrep
+  let st := fgBeforeCall r x k q
+  have hr := reachable_fgBeforeCall (r := r) x k q
+  have hRt : R ∈ st.tree := (hf ▸ hR).1
+  obtain ⟨⟨T, hTs, hTr, hTR, hTh, hTT⟩, _⟩ := Store.entry_state_of_source _ _ _ _ hr R hRt
+  have hEr : E.root = R.root := congrArg Block.root hRe.symm |>.trans (show (eraseBlock R).root = R.root from rfl)
+  have hTr' : (st.σ E.root).Th = T.root := (congrArg (fun u => (st.σ u).Th) hEr).trans hTr.symm
+  have haH : a.h = (st.σ T.root).h := hh.trans (congrArg (fun u => (st.σ u).h) hTr')
+  have haT : a.T = T.root := (hT.trans (congrArg (fun u => (st.σ u).Th) hTr')).trans (hTT.trans hTr.symm)
+  have hk : k < r.2.events.length := by obtain ⟨_, hk, _, _, _⟩ := hs; exact hk
+  have hU : st.tree ⊆ HonestBlocks r := reportStore_honestBlocks hclean.1 hk hx
+  have hV : (fgBeforeCall r y i p).tree ⊆ HonestBlocks r := reportStore_honestBlocks hclean.1 hi hy
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2
+    (S := HonestBlocks r) fun _ ⟨z, l, _, _, _, _, _, hz⟩ =>
+      FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, l, hz⟩
+  have hr' := reachable_fgBeforeCall (r := r) y i p
+  have hne : B ≠ T := by
+    intro he
+    have hEq := ProtocolBlocks.σ_eq_of_mem hr' hr hcoh.1 hV hU hB (he.symm ▸ hTs)
+    exact (lt_irrefl a.h) (by rwa [hEq, he, ← haH] at hhigh)
+  rcases hcmp T (hU hTs) haT.symm with hBT | hTB
+  · have hb := (Anc.mem (ProtocolBlocks.anc_of_anc_universe hr hcoh hU hBT hTs) hne).1
+    have hEq := ProtocolBlocks.σ_eq_of_mem hr' hr hcoh.1 hV hU hB hb
+    have hBR : (st.σ B.root).h < (st.σ R.root).h := by rwa [← hTh, ← haH, ← hEq]
+    exact ⟨q, Φ, E, R, hrep, hR, hRe, hb, hRt, hBT.trans (Anc.mono hU hTR), hBR⟩
+  · have hTB' := ProtocolBlocks.anc_of_anc_universe hr' hcoh hV hTB hB
+    have hTt := (Anc.mem hTB' hne.symm).1
+    have hEq := ProtocolBlocks.σ_eq_of_mem hr' hr hcoh.1 hV hU hTt hTs
+    have hle := Healing.h_le_of_store_anc hr' hTB'
+    rw [hEq, ← haH] at hle
+    exact (not_le_of_gt hhigh hle).elim
 
 end Consensus.EpbsGoldilocks
 
