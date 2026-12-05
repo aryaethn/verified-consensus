@@ -3428,3 +3428,75 @@ height/floor shortcut does not exclude a least-warm older FULL rival X (viable h
 Y below, ¬parentViable waiving the majority, e = f = 3). For an X honestly proposed inside the
 window the gap closes; the danger is a pre-window or faulty-built X. It leaves global
 reachability open, which §39 claims to supply before GST.
+
+### §39b: A3's read-back of §39 — base repaired (argued)
+
+**(i) Branch isolation: agreed, and the split does not need it.** Stores only grow, so every
+signer of (M−1, E_Z) holds E_Z, and E_Z (height M−1, top false) is viable. The repaired base
+splits honest walks by *views*, not by blocks:
+- All branches are children, binding EMPTY, of one non-viable fork block Φ₀ at height M−2 whose
+  chain has its M−2 entry at E_m ⪯ Φ₀:
+  - K0 holds E_Z and then Z;
+  - K1, K2, K3 each enter M−1 with the rows R1 below;
+  - Y0's line holds X.
+  Every honest node holds every branch except X (withheld). K0 is viable, and no honest ballot
+  ever scores it.
+- **Initial split, before GST.** Delivery before GST is arbitrary, ballots included, so the
+  adversary chooses which ballots each node holds at each freeze.
+  - At a slot t ≤ s₀−2, every honest ballot of slot t−1 is held back past `freeze(t)`, and f_i's
+    single ballot on K_i reaches only G_i before it. G_i's walk then meets the open gate at Φ₀
+    with scores K_i 1, the others 0, and takes K_i.
+  - Older honest fast and slow locks have expired by then (expiry ≤ slot + k, with no renewal
+    while confirmations are starved of held ballots). So anchors are ⟨F,PENDING⟩ or ⟨Φ₀,EMPTY⟩,
+    below every branch.
+  - From slot t+1 on, §29c(c)'s steering keeps the 3/2/2 split (A3 accepted it). Regular fast
+    locks land only on ⟨Φ₀,EMPTY⟩: its score is ≥ 7 and each K_i has ≤ 4 < 5. No K_i reaches ¾.
+  - With g = ts(s₀−1), the first walks after GST read views cut at `freeze(s₀−1) < g`.
+
+**(ii) Loose BJ: the rows, records and post-prune state.** n = 10, q = 7, honest h1–h7, faulty
+f1–f3. Write σ_m for the state at E_m, with h = M−2 and hj ≤ M−4 (M−3 entered by timeout), so
+`previousHeightJustified σ_m` is false.
+- **R1:** (M−2, E_m, target) by h1–h4 and f1–f3. fin is whatever lower pending pair is permitted,
+  so any finality stays below Φ₀.
+- **R1′ (the records):** h1–h4 later visit a branch K′ forking below E_m whose M−2 entry is
+  E′ ≠ E_m, and sign (M−2, E′, timeout); `heightPair` gives a timeout since target(M−2) = E_m.
+  Now Λ.timeout(M−2) = {E′} for h1–h4.
+- **E_Z** includes R1. At M−2, `justifies` holds (q targets; ¬previousHeightJustified), giving
+  J = E_m, hj = M−2, pending [(M−2,E_m)]. `advance` then gives h = M−1, Th = E_Z, so
+  previousHeightJustified holds at E_Z.
+- **R3:** (M−1, E_Z, target) by h1–h4 and f1–f3. For h1–h4, `finalityPair σ(E_Z)` asks
+  `permits(M−2, E_m)`, which fails because timeout(M−2) ≠ ∅ (`Client.lean:42-44`), so fin = none.
+  f1–f3 put fin = none.
+- **Z** (on K0, Z.slot ≥ ThSlot(E_Z) + δt) carries R3:
+  - after processAtt: target = prog = 7;
+  - finalizePrune: fin(M−2) = 0 < 7, so F is unchanged (below Φ₀, hF < M−2) and pending stays
+    [(M−2,E_m)];
+  - `justifies`: 7 ≥ q, but previousHeightJustified holds with hF ≠ hj, so it fails;
+  - `timesOut`: 7 ≥ q and the δt condition holds, so `advance` gives h = M, Th = Z, hj = M−2,
+    J = E_m.
+  Result: hmax = M, top false.
+- **K1, K2, K3 and X** each include R1, so each justifies E_m and enters M−1, with the same J and
+  hj. X is the viable head at M−1 above non-viable Y0, Y0 ⪰ Φ₀.
+- **No finality ever.**
+  - (M−2,E_m) finality pairs can come only from h5–h7 and f1–f3: 6 < 7.
+  - Later honest rows: h1–h4 have spent target(M−1) on E_Z, so their rows for (M−1, X) are
+    timeouts. h5–h7 target (M−1, X), and with f1–f3 that is ≤ 6 < 7.
+  - ep.timeout > N+1 − X.slot, so no timeout fires in the window, and hmax, top and J stay fixed
+    through `ts N + 2Δ`.
+
+**Lock carry to b+3: renewal.**
+- The slot-b optimistic lock on ⟨X,FULL⟩ has `fastExpiry = min(b+k, b+2) = b+2` (no older live
+  fast lock), so it alone would expire at slot b+3.
+- Proposers at b+1 and b+2 are faulty and silent. In slots b+1 and b+2 every walk starts at the
+  anchor ⟨X,FULL⟩ and stops there (X has no FULL child). All 10 ballots are ⟨X,FULL⟩, so each slot
+  writes a new optimistic lock on ⟨X,FULL⟩.
+- The slot-(b+1) lock has expiry `min(b+1+k, (b+2)+c) ≥ b+3`, since k, c ≥ 2 (`c = ep.fgSlots`).
+  The slot-(b+2) lock likewise lives past b+3, and unlock never moves either.
+- So the honest proposal at ts(b+3) anchors at ⟨X,FULL⟩, and its `d.head` is X. Every R ⪰ B
+  satisfies R ≻ X, so `Anc R X` fails.
+
+**No invariant found that excludes the no-seed regime.** The only places the regime meets the
+protocol's convergence machinery are honest proposals (view merge) and FG progress. Here the
+first is absent by the regime itself, and the second is frozen by spent M−1 targets and denied
+finality pairs. Status: argued, not mechanised. The parts A3 already accepted (§29c (a), (b),
+(c)) are unchanged.
