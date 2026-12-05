@@ -588,6 +588,24 @@ private theorem ShareFrame.deliver (y : W) (nd : CallLog.EngineNode ep E)
     (ShareFrame.releaseAll ρ y none a.1.1 (gossipCandidates P a.1.1.st t))
   exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked⟩
 
+/-- The logged calls of one duty step replay its FG store, with the store fold of
+`fgBeforeCall`. -/
+theorem dutyStepLog_replay (y : W) (nd : CallLog.EngineNode ep E) (d : Duty) :
+    (CallLog.dutyStepLog ρ y nd d).2.foldl (fun fg e => match e.cut with
+      | .fg (.block B true) => (fg.onBlock B).getD fg
+      | .fg (.attestation a) => fg.onAttestation a
+      | _ => fg) nd.st.node.fg = (CallLog.dutyStepLog ρ y nd d).1.1.st.node.fg := by
+  rw [← (ShareFrame.dutyStep ρ y nd d).replay]
+  congr 1
+  funext st e
+  cases h : e.cut with
+  | ac ℓ => simp [replayStep, h]
+  | fg l =>
+    cases l with
+    | block B accepted => cases accepted <;> simp [replayStep, h]
+    | attest B a => simp [replayStep, h]
+    | attestation a => simp [replayStep, h]
+
 /-- The logged calls of a duty sequence replay its FG store, with the store fold of
 `fgBeforeCall`. -/
 theorem runDutiesLog_replay (y : W) (nd : CallLog.EngineNode ep E) (ds : List Duty) :
@@ -741,6 +759,19 @@ private theorem mem_atts_fgBeforeCall_of_earlier {y j k i p a} (h : Earlier j k 
     rw [fgBeforeCall_eq_replay]
     exact mem_replay_atts _ _ (hcarry i h)
   · exact mem_atts_fgBeforeCall_of_le h ha
+
+/-- A row processed at an earlier event is in the pool of every call of a later event. -/
+theorem mem_atts_of_processed {y k i p a} (hk : k < i) (h : ProcessAttAt r y k a) :
+    a ∈ (fgBeforeCall r y i p).atts := by
+  rcases h with ⟨_, e, he, hc⟩ | ⟨C, ⟨_, e, he, hc⟩, hrow⟩
+  · obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
+    exact mem_atts_fgBeforeCall_of_earlier (Or.inl hk) (mem_atts_fgBeforeCall_of_attestation hq hc)
+  · obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
+    apply mem_atts_fgBeforeCall_of_earlier (Or.inl hk)
+    obtain ⟨parent, σ, _, _, _, _, _, hpost⟩ :=
+      Goldilocks.Store.onBlock_eq_some (fgBeforeCall_of_accepted_block hq hc)
+    rw [hpost]
+    exact Goldilocks.Store.mem_addAtts (Or.inr hrow)
 
 private theorem replay_reach_held {sp : Goldilocks.AC.ACParams} {genesis : (epbsAC sp).Payload}
     (fg : Store sp.toParams (epbsAC sp).Payload) (log : List (LogEntry sp)) :
