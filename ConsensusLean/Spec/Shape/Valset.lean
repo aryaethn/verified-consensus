@@ -165,6 +165,9 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
   progressTolerant : Shape.ProgressTolerant O K.base
   guardIdle : ∀ M ∈ C.supports, Shape.GuardIdleAlways (F.shape M)
   fidelity : DynamicExtractionFaithful C F
+  /-- Policy classification under an explicit environment convention, not
+  request authentication: signed is not pinned and no safety row consumes this
+  premise. L0 runKey is unpinned; fidelity's L2 Pinned fixes the actual key. -/
   integrity : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds
     (ConsentedSubmitted _ M (F.interface M))
     (fun _ => RequestIntegrity M (F.execution M))
