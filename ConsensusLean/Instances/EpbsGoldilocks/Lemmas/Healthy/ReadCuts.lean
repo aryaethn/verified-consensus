@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
@@ -1411,26 +1412,39 @@ theorem ProtectedPrefixAt.interval {y : V} {i j : Nat} {x : Node} (hij : i ≤ j
 old refined path in the new frame as long as that frame still holds the prefix. -/
 theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
     {y : V} {i j : Nat} {x : Node} (hij : i ≤ j) (hj : j ≤ r.2.events.length)
+    (honest : r.2.point.HonestAt y (r.2.cutTime j))
     (initial : ProtectedPrefixAt r y i x)
     (advance : ∀ k, i ≤ k → k < j →
       let L := Reads.atCut r y k
       let U := Reads.atCut r y (k + 1)
-      let Φ := Goldilocks.Node.frame L.node
       let Ψ := Goldilocks.Node.frame U.node
-      let F : Node := ⟨Φ.F.root, .pending⟩
       let G : Node := ⟨Ψ.F.root, .pending⟩
-      RunExtends r F G ∧ (RunExtends r x G ∨
-        (Extends Ψ G x ∧ Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
+      RunExtends r x G ∨
+        (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
           (∃ X ∈ Ψ.tree, X.root = x.root) ∧
           (∀ (p : Nat) (e : LogEntry (Family.params L))
             (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
             (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
             Compat.RecordWrite e ℓ (evtTime r k) U.node.ac.latestConfirmed →
-            Extends Ψ x U.node.ac.latestConfirmed)))) : ProtectedPrefixAt r y j x := by
+            Extends Ψ x U.node.ac.latestConfirmed))) : ProtectedPrefixAt r y j x := by
   refine ProtectedPrefixAt.interval hij initial ?_
   intro k hik hkj
-  obtain ⟨floor, h | ⟨hbelow, hanchor, hx, write⟩⟩ := advance k hik hkj
+  have hs : k + 1 ≤ j := hkj
+  have hlen := hs.trans hj
+  have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono _ _ hs hj
+  have hon : HonestCut r y (k + 1) := ⟨hlen, fun hf => honest (r.2.point.faultyAt_mono htime hf)⟩
+  have hf := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y (k + 1))).2.2.2
+  have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (k + 1))).2.1
+  have floor := runExtends_of_floor_advance hv hon hb hf (Family.F_anc_succ hv y k)
+  rcases advance k hik hkj with h | ⟨hanchor, hx, write⟩
   · exact ⟨floor, Or.inl h⟩
+  have hbelow : let Ψ := Goldilocks.Node.frame (Reads.atCut r y (k + 1)).node
+      Extends Ψ ⟨Ψ.F.root, .pending⟩ x := by
+    intro Ψ
+    apply anchored_of_bound _ _ hx
+    · intro C hC
+      exact Goldilocks.Anc.restrict .refl hC.2
+    · exact boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hb C hC.1 P hP.1
   refine ⟨floor, Or.inr ⟨hbelow, hanchor, fun h => ?_⟩⟩
   rcases Compat.lastWrite_atCut r hv y k with same | ⟨p, e, he, ℓ, hcut, hw⟩
   · rw [same]
