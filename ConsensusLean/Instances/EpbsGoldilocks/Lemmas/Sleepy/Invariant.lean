@@ -13,6 +13,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
@@ -38,7 +39,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep read agreement and frame provenance alongside their consumers.
-set_option linter.style.longFile 2800
+set_option linter.style.longFile 2900
 
 public section
 
@@ -685,6 +686,91 @@ theorem nextSlot_voter_pool (hv : (epbsSystem ep V).Valid r)
   exact AC.counts_mono hret fun x hx =>
     let hx' := List.mem_filter.mp hx
     List.mem_filter.mpr ⟨hin x hx'.1, hx'.2⟩
+
+/-- In a subpool of the successor cut, an honest signer's counted ballot must be an
+actual entry: the alternative would give two distinct honest emissions of one slot. -/
+theorem nextSlot_counted_head (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hj : j < r.2.events.length) {P : Pool (Fintype.card V) Node}
+    (hP : P ⊆ (Reads.atCut r y (j + 1)).node.ac.heads) {a : HeadVote (Fintype.card V)}
+    (hh : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j)) (ha : P.counts a) :
+    ∃ u, (a, u) ∈ P ∧ ∃ i < j + 1, EmittedAt r a i := by
+  have emit {b : HeadVote (Fintype.card V)} (hb : b ∈ P.map Prod.fst)
+      (hs : b.signer = a.signer) : ∃ u, (b, u) ∈ P ∧ ∃ i < j + 1, EmittedAt r b i := by
+    obtain ⟨⟨b', u⟩, hb', hb⟩ := List.mem_map.mp hb
+    change b' = b at hb
+    subst b'
+    exact ⟨u, hb', pool_ballot_emitted hv (Nat.succ_le_of_lt hj) (hP hb') (hs ▸ hh)⟩
+  rcases ha with ha | ⟨b, hb, c, hc, hne, hbs, hcs, hbk, hck⟩
+  · exact emit ha rfl
+  · obtain ⟨_, _, i, _, hbi⟩ := emit hb hbk
+    obtain ⟨_, _, k, _, hck'⟩ := emit hc hck
+    exact (hne (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b c i k hbi hck'
+      (hbk.trans hck.symm) (hbs.trans hcs.symm))).elim
+
+/-- An honest, stamped ballot is held and supported by the merged voter view, and merging
+cannot introduce a different ballot of that signer. -/
+theorem nextSlot_supported_unique (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hj : j < r.2.events.length) {q : Tally (Fintype.card V)}
+    (W : State (Fintype.card V))
+    (hview : q.heads = AC.views (Family.params (Reads.atCut r y j)) W q.frame q.time false)
+    (hW : W.heads ⊆ (Reads.atCut r y (j + 1)).node.ac.heads)
+    {a : HeadVote (Fintype.card V)} (ha : ∃ i, EmittedAt r a i)
+    (hh : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j)) :
+    let sp := Family.params (Reads.atCut r y j)
+    let f := Goldilocks.AC.freeze sp (sp.slot q.time)
+    a.slot + 1 = sp.slot q.time →
+    Pool.counts (W.heads.filter fun z => decide (z.2 < f)) a →
+    (∃ B ∈ q.frame.tree, B.root = a.target.root ∧ B.slot ≤ a.slot ∧
+      (B.slot = a.slot → a.target.status = .pending)) →
+    (∃ B u, (B, u) ∈ W.blocks ∧ B.root = a.target.root ∧ u < f) →
+    (a.target.status = .full → ∃ P p B u, (P, p) ∈ W.envelopes ∧ p < f ∧
+      (B, u) ∈ W.blocks ∧ B.root = a.target.root ∧ P.Binds B id) →
+    a ∈ q.heads.held ∧ a ∈ q.heads.support ∧
+      ∀ b ∈ q.heads.held, b.signer = a.signer → b = a := by
+  intro sp f hs hcounts hroot hblock hfull
+  obtain ⟨u, hu, -⟩ := nextSlot_counted_head hv hj
+    (fun _ hz => hW (List.mem_filter.mp hz).1) hh hcounts
+  obtain ⟨huW, huf⟩ := List.mem_filter.mp hu
+  have hslot : a.slot = sp.slot q.time - 1 := by omega
+  rw [hview]
+  obtain ⟨hheld, hsup⟩ := AC.views_mem_of_pool (by omega) hslot
+    ⟨u, of_decide_eq_true huf, huW⟩ hroot hblock hfull
+  refine ⟨hheld, hsup, fun b hb hk => ?_⟩
+  obtain ⟨hbslot, hbcount⟩ := AC.views_held_counts hb
+  obtain ⟨_, _, k, _, hbk⟩ := nextSlot_counted_head hv hj hW (hk ▸ hh) hbcount
+  obtain ⟨i, hai⟩ := ha
+  exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a k i hbk hai hk
+    (hbslot.trans hslot.symm)
+
+open Classical in
+/-- The strict majority is of actual participants, not of the entire sampled committee.
+Every ready cast supplies a participant; only seats faulty by the lookahead can remain outside
+the retained honest subset of the view. -/
+theorem nextSlot_participant_margin (sleepy : SleepyRun r) {s : Nat}
+    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (hne : (r.2.sel (.c1 s)).Nonempty) {D : Declaration (Fintype.card V) Node}
+    (hseats : D.participants ⊆ r.2.sel (.c1 s)) :
+    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    (∀ a i, EmittedAt r a i → a.slot = s → r.2.point.HonestAt (r.2.key a.signer) d →
+      a ∈ D.held) →
+    let H := D.participants.filter fun k => r.2.point.HonestAt (r.2.key k) d
+    D.participants.card < 2 * H.card := by
+  intro d hheld H
+  obtain ⟨S, _, hcard, hcasts⟩ := sleepy_counted_casts sleepy s ht hne
+  have hSH : S ⊆ H := by
+    intro k hk
+    obtain ⟨hh, a, i, hai, hak, has⟩ := hcasts k hk
+    have ha := hheld a i hai has (hak ▸ hh)
+    exact Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨a, ha, hak⟩, hh⟩
+  have hbad : D.participants \ H ⊆ (r.2.sel (.c1 s)).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) d := by
+    intro k hk
+    obtain ⟨hp, hn⟩ := Finset.mem_sdiff.mp hk
+    exact Finset.mem_filter.mpr ⟨hseats hp, fun hh => hn (Finset.mem_filter.mpr ⟨hp, hh⟩)⟩
+  have hH : H ⊆ D.participants := Finset.filter_subset ..
+  have hsum := Finset.card_sdiff_add_card_eq_card hH
+  have hlt := (Finset.card_le_card hbad).trans_lt (hcard.trans_le (Finset.card_le_card hSH))
+  omega
 
 section RestartTrace
 
