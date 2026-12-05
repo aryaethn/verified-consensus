@@ -364,6 +364,10 @@ noncomputable def timedNativeState (v : V) : Nat →
       (fun st tc => Node.cutPost AsChainShape.encodeAC (rho.ownKey v) tc.1 st tc.2)
       (timedNativeState v i)
 
+theorem timedCutsAt_none (v : V) {i : Nat} (he : rho.events[i]? = none) :
+    timedCutsAt S P rho hn v i = [] := by
+  simp only [timedCutsAt, he]
+
 /-- Full dynasty state agreement after replaying actual timed micro-cuts. -/
 theorem timedNativeState_eq (v : V) (i : Nat) :
     timedNativeState S P rho hn v i = (stateAt S P rho hn v i).node := by
