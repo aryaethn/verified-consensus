@@ -101,7 +101,7 @@ open Goldilocks in
 /-- A logged signature carries its signer's own validator index. -/
 theorem signAt_val {v : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
     (hs : SignAt r (r.2.key v) k a) : a.val = v := by
-  obtain ⟨q, B, Λ', hatt⟩ := signAt_attest hs
+  obtain ⟨q, -, B, Λ', hatt⟩ := signAt_attest hs
   unfold Store.attest at hatt
   obtain ⟨hval, -⟩ := FG.Record.createAtt_some hatt
   have hn : 0 < (Model.pubOf r.1).n := Fin.pos v
