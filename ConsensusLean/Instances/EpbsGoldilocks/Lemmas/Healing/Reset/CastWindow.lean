@@ -5,6 +5,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 public section
@@ -57,6 +60,43 @@ theorem lineHeight_iff {lo hi : Time} {M : Nat} {top : Prop} {J P : Beacon (Fint
       M - 1 ≤ ((fgBeforeCall r y i p).σ P.root).h ∧
         (top → ((fgBeforeCall r y i p).σ P.root).h = M - 1 → Anc (HonestBlocks r) J P) :=
   Iff.rfl
+
+/-- **The line height of a proposal accepted on a viable parent** (`LineHeight` from the math
+leaf `accepted_proposal_height`). When an honest node's logged cut in the window accepts `B` on
+a parent `D` held and viable in the store before the cut, with that store's
+`proposalAttestations` for `D`, then at every honest call store of the window holding `B`, `B`
+is at height at least `M - 1`, and at a tight cut strictly above `M - 1`. -/
+theorem lineHeight_of_accepted {lo hi : Time} {M : Nat} {top : Prop}
+    {J B D : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hclean : CleanRun r)
+    {x : V} {k p : Nat} {e : LogEntry (Family.params (Reads.atCut r x k))}
+    (he : (eventLog r x k)[p]? = some e) (hc : e.cut = .fg (.block B true))
+    (hx : r.2.point.HonestAt x (evtTime r k)) (hl : lo ≤ evtTime r k) (hh : evtTime r k ≤ hi)
+    (hp : B.parent = some D.root) (hD : D ∈ (fgBeforeCall r x k p).tree)
+    (hv : (fgBeforeCall r x k p).IsViable D)
+    (hatts : B.fgPayload = (fgBeforeCall r x k p).proposalAttestations D) :
+    LineHeight r lo hi M top J B := by
+  have hpl : p < (eventLog r x k).length := (List.getElem?_eq_some_iff.mp he).1
+  have hkl : k < r.2.events.length := (isCall_of_log_index hpl).1
+  obtain ⟨hM, htop, -⟩ := hW x k p hpl hx hl hh
+  obtain ⟨hlo, hj⟩ := accepted_proposal_height he hc hp hD hv hatts
+  have hcoh := held_coherent r hclean.1 hclean.2
+    (S := HonestBlocks r) fun _ ⟨z, l, _, _, _, _, _, hz⟩ => mem_heldBlocks.mpr ⟨z, l, hz⟩
+  have hBpost : B ∈ (fgBeforeCall r x k (p + 1)).tree := by
+    have h := fgBeforeCall_of_accepted_block he hc
+    obtain ⟨-, -, -, -, -, -, hb, -, -⟩ := Store.onBlock_fields h
+    change (fgBeforeCall r x k (p + 1)).blocks B.root = some B
+    rw [hb, Function.update_self]
+    rfl
+  have hjM := ProtocolBlocks.hj_lt_hmax_of_reachable (reachable_fgBeforeCall (r := r) x k p)
+  intro y i q hq hy hyl hyh hBq
+  have hσ := ProtocolBlocks.σ_eq_of_mem (reachable_fgBeforeCall (r := r) y i q)
+    (reachable_fgBeforeCall (r := r) x k (p + 1)) hcoh.1
+    (fgBeforeCall_honestBlocks hclean.1 (isCall_of_log_index hq).1 hy)
+    (fgBeforeCall_honestBlocks hclean.1 hkl hx) hBq hBpost
+  rw [hσ]
+  refine ⟨by rw [← hM]; exact hlo, fun ht hEq => ?_⟩
+  have := htop.2 ht
+  omega
 
 /-- **FG at a call store of a frame window.** At an honest call store of the window holding `P`
 at its line height, `P` is viable, the store's finalized block is below `P` among the honest
