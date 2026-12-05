@@ -1054,24 +1054,35 @@ theorem batch_endCut_le_of_later {d : Time} {j : Nat}
   have mono := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
   exact (not_le_of_gt later) ((mono j k order.le hk).trans timed)
 
+open Family in
 /-- Same-reader monotonicity follows by protecting the first read's full refined
-node. A floor read starts protected without any live-lock premise. -/
+node. A floor read uses only monotone finality. -/
 theorem confirmedReads_mono_of_lastWrite {y : V} {j k : Nat}
-    (hv : (epbsSystem ep V).Valid r) (order : j ≤ k) (ready : ReadyCut r y k)
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (order : j ≤ k) (ready : ReadyCut r y k)
     (anchor : let L := Reads.atCut r y j
       let Φ := Goldilocks.Node.frame L.node
       let x := confirmedReadAtCut r y j
       x ≠ ⟨Φ.F.root, .pending⟩ → Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time))
-    (keep : ∀ i, j ≤ i → i < k → PrefixWriteCoverage r y i (confirmedReadAtCut r y j)) :
+    (keep : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      ∀ i, j ≤ i → i < k → PrefixWriteCoverage r y i (confirmedReadAtCut r y j)) :
     RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
   have hon : HonestCut r y k := ⟨ready.1, ready.2.1⟩
   have time := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
     j k order hon.1
   have earlier : HonestCut r y j := ⟨order.trans hon.1, fun f =>
     hon.2 (r.2.point.faultyAt_mono time f)⟩
-  exact ProtectedPrefixAt.runExtends_read_of_honest hv hon
-    (ProtectedPrefixAt.interval_of_lastWrite hv order hon.1 hon.2
-      (protectedPrefixAt_read hv earlier anchor) keep)
+  apply ProtectedPrefixAt.runExtends_read_of_honest hv hon
+  by_cases floor : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+  · rw [floor]
+    apply Or.inl
+    have mem := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+    have sub := store_subset_honestBlocks hv hon.1 hon.2
+    exact runExtends_pending_of_anc (honestChildBinds hv hnc)
+      (store_subset_honestBlocks hv earlier.1 earlier.2 mem)
+      ((F_anc_le hv y order).mono sub) .pending
+  exact ProtectedPrefixAt.interval_of_lastWrite hv order hon.1 hon.2
+    (protectedPrefixAt_read hv earlier anchor) (keep floor)
 
 /-- Full participation makes an honest later reader ready at an earlier represented
 deadline, provided the earlier catch-up window is itself after GST. -/
