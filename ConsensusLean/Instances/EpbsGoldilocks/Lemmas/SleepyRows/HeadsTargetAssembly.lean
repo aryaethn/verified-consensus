@@ -63,7 +63,7 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
         ∀ A ap aq dp dq, WalkInput sp q false A →
           CastState r y j q h A →
-          (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc →
+          (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc → CastLocks r y j A →
           p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
           (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
             (∃ C ∈ q.frame.tree, C.root = l.target.root) →

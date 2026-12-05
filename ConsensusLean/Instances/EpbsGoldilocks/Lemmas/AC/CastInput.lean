@@ -1888,6 +1888,63 @@ theorem walkInput_of_head_cast_ptc_kept (hv : (epbsSystem ep V).Valid r) {v : V}
   ⟨A, hpp, ⟨⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
     h11, hR, p1, p2, hD⟩, hK⟩
 
+/-- **One cast witness with its PTC lower bound, cast-state facts, kept blocks and pre-cast
+locks**: `walkInput_of_head_cast_ptc_kept`'s witness, with each lock a lock of the voter at the
+cut moved down in the next cut's store, or below a confirmation of a read appended in this event
+(`walkInput_of_head_cast_locks`). -/
+theorem walkInput_of_head_cast_ptc_locks (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) : let sp := Family.params (Reads.atCut r v j)
+    let L := (Reads.atCut r v j).node.ac; let L' := (Reads.atCut r v (j+1)).node.ac
+    ∃ A, L.ptc ⊆ A.ptc ∧ ((L.heads ⊆ A.heads ∧ (∀ e ∈ L.blocks, e ∈ A.blocks ∨
+      (eraseBlock e.1, e.2) ∈ A.blocks) ∧ (∀ x ∈ L.envelopes, x ∈ A.envelopes) ∧
+      ∀ x ∈ L.observations, x ∈ A.observations) ∧ q.kind = .voter ∧ h.slot = sp.slot q.time ∧
+      q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
+      Set.InjOn Goldilocks.Block.root q.frame.tree ∧ WalkInput sp q false A ∧ A.heads ⊆ L'.heads ∧
+      A.ptc ⊆ L'.ptc ∧ (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧ (∀ B t, (B,t) ∈ A.blocks →
+      ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧ (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time
+      self).2 ∧ e.msg = .head h) ∧ A.proposalReceipts ⊆ L'.proposalReceipts ∧
+      A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
+      ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B) ∧
+      (∀ e ∈ A.blocks, e ∈ L'.blocks ∨ (eraseBlock e.1, e.2) ∈ L'.blocks) ∧
+      ∀ l ∈ A.locks,
+        (∃ l₀ ∈ L.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ l₀.expiry = l.expiry ∧
+          LocalExtends (Reads.atCut r v (j+1)) l.target l₀.target) ∨
+        ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧ (q'.kind = .optimistic → l.fast = true) ∧
+          (∃ x, Compat.Confirms sp q' x ∧ LocalExtends (Reads.atCut r v (j+1)) l.target x) ∧
+          (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r v (j+1)).node.fg.tree,
+            eraseBlock D = eraseBlock B) ∧
+          ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads := by
+  intro sp L L'
+  obtain ⟨A, ⟨l1, l2⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, hK, hR, ⟨l3, l4⟩,
+    ⟨p1, p2⟩, hD, ⟨xs, hxs⟩, ⟨ys, hys, -⟩, -, hlm, -, -, hpp⟩ := (castInput_atCut r hv hq).1 h hh
+  have hbc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v (j+1))).2.1
+  have hΨ : ∀ B t, (B, t) ∈ L'.blocks → ∃ B' ∈ (Reads.atCut r v (j+1)).node.fg.tree,
+      eraseBlock B' = eraseBlock B := by
+    intro B t hB
+    obtain ⟨D, hD, rfl⟩ := hbc B t hB
+    exact ⟨D, hD, (eraseBlock_idem D).symm⟩
+  have hloc : ∀ {x y : Node}, BExt sp A x y →
+      LocalExtends (Reads.atCut r v (j+1)) x y := fun hx =>
+    localExtends_iff.mpr ((hx.mono sp hK) ⟨_, _, ∅⟩ hΨ)
+  refine ⟨A, hpp, ⟨⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8,
+    h9, h10, h11, hR, p1, p2, hD⟩, hK, fun l hl => ?_⟩
+  rcases hlm l hl with
+    ⟨l₀, hl₀, hs, hf, hx, he⟩ | ⟨zs, hzs, q', hq', hs, hko, ⟨x, hc, hx⟩, hlog, hp⟩
+  · exact Or.inl ⟨l₀, hl₀, hs, hf, he, hloc hx⟩
+  · have hz : zs = xs := List.append_cancel_right (hzs.symm.trans hxs)
+    subst hz
+    have hmem : q' ∈ Reads.talliesAt r v j := by
+      have hL' : L'.tallies = (ys ++ zs) ++ L.tallies := by rw [hys, hzs, List.append_assoc]
+      simp only [Reads.talliesAt]
+      change q' ∈ (L'.tallies.take (L'.tallies.length - L.tallies.length)).reverse
+      rw [hL', List.length_append, Nat.add_sub_cancel, List.take_left, List.mem_reverse]
+      exact List.mem_append_right _ hq'
+    refine Or.inr ⟨q', hmem, hs, hko, ⟨x, hc, hloc hx⟩, fun B hB => ?_, hp⟩
+    obtain ⟨e, he, hee⟩ := (hlog.mono sp hK) B hB
+    obtain ⟨D, hD', hDe⟩ := hΨ e.1 e.2 he
+    exact ⟨D, hD', hDe.trans hee⟩
+
 /-- **The pre-cast locks and pool sources.** `walkInput_of_head_cast_locks`'s tuple for one
 witness `A`, which also has the voting guard at least the guard at the cut before the event and
 at most the cast's slot, and each of whose HEAD pool entries is in the voter's pool at that cut,
