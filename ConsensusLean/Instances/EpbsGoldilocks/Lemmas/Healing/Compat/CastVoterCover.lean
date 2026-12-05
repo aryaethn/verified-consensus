@@ -190,25 +190,32 @@ private theorem castStore_facts (hv : (epbsSystem ep V).Valid r)
     boundTree_iff.mp hbound C (hT C hC) Q (hT Q hQ), hb₀, hFb₀, rfl,
     (hA.mono hsub).trans (hFb₀.mono hstH), hσ⟩
 
-/-- **An honest seat's ballot of the previous slot covers the lock at the cast.** An honest ballot
-`c` of slot `a.slot - 1`, above the lock (`hprior`), pooled and resolved at the voter's cut
-before the freeze (`RelayedHeads`, `RelayedResolved`; the pair case is impossible, honest seats
-emitting once), is held and supported in the cast's views, and its target extends the lock's
-block `b` in the cast frame. -/
-private theorem seat_cover (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+/-- **A previous-slot ballot pooled and resolved before the freeze covers the lock at the
+cast.** A ballot `c` of slot `a.slot - 1`, pooled at the voter's cut before the freeze, whose
+target names an honest block `T` above the lock's block `P` (of `c`'s slot or earlier, PENDING
+when equal) with its block entry (and envelope, when FULL) received before the freeze, is held
+and supported in the cast's views, and its target extends the lock's block `b` in the cast
+frame. -/
+private theorem ballot_cover (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
     (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
     {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
     {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) {b : Beacon (Fintype.card V)}
-    (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) {l : Lock} (hPr : P.root = l.target.root)
-    (hprior : ∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot →
-      BallotAbove r l.target.root b)
-    (hRH : RelayedHeads r (a.slot - 1) (r.2.key a.signer) j)
-    (hRR : RelayedResolved r (a.slot - 1) (r.2.key a.signer) j)
-    {c : HeadVote (Fintype.card V)} {jc : Nat} (hc : EmittedAt r c jc)
-    (hcs : c.slot = a.slot - 1) (hlc : l.slot < c.slot)
-    (hck : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon) :
+    (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) (ha1 : 1 ≤ a.slot)
+    {c : HeadVote (Fintype.card V)} (hcs : c.slot = a.slot - 1)
+    (hpool : ∃ u, u < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC ∧
+      (c, u) ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.heads)
+    {T : Beacon (Fintype.card V)} (hT : T ∈ HonestBlocks r) (hTr : T.root = c.target.root)
+    (hRT : Goldilocks.Anc (HonestBlocks r) P T)
+    (hshape : T.slot ≤ c.slot ∧ (T.slot = c.slot → c.target.status = .pending))
+    (hres : (∃ B u, (B, u) ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.blocks ∧
+        B.root = c.target.root ∧ u < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC) ∧
+      (c.target.status = .full → ∃ B e u,
+        (B, u) ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.blocks ∧
+        B.root = c.target.root ∧ e.Binds B id ∧
+        ∃ u', u' < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC ∧
+          (e, u') ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.envelopes)) :
     c ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time false).held ∧
       c ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time false).support ∧
       Extends q.frame ⟨b.root, .pending⟩ c.target := by
@@ -217,37 +224,17 @@ private theorem seat_cover (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
   set v := r.2.key a.signer with hvdef
   set sp := params (Reads.atCut r v j) with hspdef
   obtain ⟨⟨hLH, hLB, hLE, -⟩, -, has, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := castState_iff.mp hA
-  obtain ⟨st, hst, hstH, hreach, hbound, hPst, hFP, rfl, hFjP, hσ⟩ :=
+  obtain ⟨st, hst, hstH, hreach, hbound, hPst, hFP, rfl, -, hσ⟩ :=
     castStore_facts hv hnc hq hqa hqh hP hb hbr
   have hjl : j < r.2.events.length := emittedAt_lt_length hv ha
   have hcut : r.2.cutTime (j + 1) = q.time := by
     obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
     simp only [Model.Run.cutTime, hev]; exact het
-  have hjH : r.2.cutTime j ≤ r.2.horizon := by
-    have h1 := cutTime_le hv (Nat.le_succ j) (by omega : j + 1 ≤ r.2.events.length)
-    have h2 : r.2.cutTime (j + 1) ≤ r.2.horizon := by
-      simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjl]
-      exact ((show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)).2
-    exact h1.trans h2
   have hjq : r.2.cutTime j ≤ q.time :=
     hcut ▸ cutTime_le hv (Nat.le_succ j) (by omega : j + 1 ≤ r.2.events.length)
   have hvj : r.2.point.HonestAt v (r.2.cutTime j) := fun hf =>
     hqh (r.2.point.faultyAt_mono hjq hf)
-  have hcj : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime j) :=
-    fun hf => hck (r.2.point.faultyAt_mono hjH hf)
-  -- `c` precedes the cast
-  have hjc : jc < j := by
-    by_contra hn
-    have h1 := cutTime_le hv (show j + 1 ≤ jc + 1 by omega)
-      (by have := emittedAt_lt_length hv hc; omega)
-    have h2 := emittedAt_time_lt hv hc ha (by omega)
-    linarith
-  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp (hprior c jc hjc hc hlc)
-  have hRP : R = P := hcoh.1 (honestBlocks_subset_held hR) (honestBlocks_subset_held hP)
-    (hRr.trans hPr.symm)
-  rw [hRP] at hRT
-  have hFT := hFjP.trans hRT
-  obtain ⟨⟨B, u, hBm, hBr, hu⟩, hfull⟩ := relayedResolved_iff.mp hRR c jc hc hcs T hT hTr hFT
+  obtain ⟨⟨B, u, hBm, hBr, hu⟩, hfull⟩ := hres
   -- the freeze is `ts (a.slot - 1) + 3Δ`
   have hs0 : sp.slot q.time ≠ 0 := by rw [← has]; omega
   have hF : Goldilocks.AC.freeze sp (sp.slot q.time) =
@@ -268,14 +255,10 @@ private theorem seat_cover (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
       (hRT.mono honestBlocks_subset_held) hTst
   have hTΦ : eraseBlock D ∈ q.frame.tree := by
     rw [hst]; exact ⟨D, ⟨hTst, hFP.trans hPT⟩, rfl⟩
-  obtain ⟨hsl, hpend⟩ := emitted_target_shape hv hnc hc hT hTr
+  obtain ⟨hsl, hpend⟩ := hshape
   have hVote : ∃ u < Goldilocks.AC.freeze sp (sp.slot q.time), (c, u) ∈ A.heads := by
-    rcases relayedHeads_iff.mp hRH c jc hc hcs with ⟨u, hu, hm⟩ |
-        ⟨c₁, c₂, -, h1, -, hk1, -, hs1, -, ⟨u₁, -, hm1⟩, -⟩
-    · exact ⟨u, by rw [hF]; exact hu, hLH hm⟩
-    · obtain ⟨j₁, -, he₁⟩ := pool_ballot_emitted hv (i := j) hjl.le hm1 (by rw [hk1]; exact hcj)
-      exact absurd (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) c₁ c j₁ jc he₁ hc hk1
-        (hs1.trans hcs.symm)) h1
+    obtain ⟨u, hu, hm⟩ := hpool
+    exact ⟨u, by rw [hF]; exact hu, hLH hm⟩
   have hBlock : ∃ B u, (B, u) ∈ A.blocks ∧ B.root = c.target.root ∧
       u < Goldilocks.AC.freeze sp (sp.slot q.time) := by
     rcases hLB _ hBm with h | h
@@ -312,6 +295,59 @@ private theorem seat_cover (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
     rw [hTr]
   exact hct ▸ he.trans hsplit
 
+
+
+/-- **An honest seat's ballot of the previous slot covers the lock at the cast.** An honest ballot
+`c` of slot `a.slot - 1`, above the lock (`hprior`), pooled and resolved at the voter's cut
+before the freeze (`RelayedHeads`, `RelayedResolved`; the pair case is impossible, honest seats
+emitting once): `ballot_cover`. -/
+private theorem seat_cover (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) {b : Beacon (Fintype.card V)}
+    (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) {l : Lock} (hPr : P.root = l.target.root)
+    (hprior : ∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot →
+      BallotAbove r l.target.root b)
+    (hRH : RelayedHeads r (a.slot - 1) (r.2.key a.signer) j)
+    (hRR : RelayedResolved r (a.slot - 1) (r.2.key a.signer) j)
+    {c : HeadVote (Fintype.card V)} {jc : Nat} (hc : EmittedAt r c jc)
+    (hcs : c.slot = a.slot - 1) (hlc : l.slot < c.slot)
+    (hck : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon) :
+    c ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time false).held ∧
+      c ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time false).support ∧
+      Extends q.frame ⟨b.root, .pending⟩ c.target := by
+  have hcoh := heldBlocks_coherent hv hnc
+  obtain ⟨-, -, -, -, -, -, -, -, hFjP, -⟩ := castStore_facts hv hnc hq hqa hqh hP hb hbr
+  have hjl : j < r.2.events.length := emittedAt_lt_length hv ha
+  have hjH : r.2.cutTime j ≤ r.2.horizon := by
+    have h1 := cutTime_le hv (Nat.le_succ j) (by omega : j + 1 ≤ r.2.events.length)
+    have h2 : r.2.cutTime (j + 1) ≤ r.2.horizon := by
+      simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjl]
+      exact ((show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)).2
+    exact h1.trans h2
+  have hcj : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime j) :=
+    fun hf => hck (r.2.point.faultyAt_mono hjH hf)
+  have hjc : jc < j := by
+    by_contra hn
+    have h1 := cutTime_le hv (show j + 1 ≤ jc + 1 by omega)
+      (by have := emittedAt_lt_length hv hc; omega)
+    have h2 := emittedAt_time_lt hv hc ha (by omega)
+    linarith
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp (hprior c jc hjc hc hlc)
+  have hRP : R = P := hcoh.1 (honestBlocks_subset_held hR) (honestBlocks_subset_held hP)
+    (hRr.trans hPr.symm)
+  rw [hRP] at hRT
+  refine ballot_cover hv hnc ha hq hqa hqh hA hP hb hbr (by omega) hcs ?_ hT hTr hRT
+    (emitted_target_shape hv hnc hc hT hTr)
+    (relayedResolved_iff.mp hRR c jc hc hcs T hT hTr (hFjP.trans hRT))
+  rcases relayedHeads_iff.mp hRH c jc hc hcs with h |
+      ⟨c₁, c₂, -, h1, -, hk1, -, hs1, -, ⟨u₁, -, hm1⟩, -⟩
+  · exact h
+  · obtain ⟨j₁, -, he₁⟩ := pool_ballot_emitted hv (i := j) hjl.le hm1 (by rw [hk1]; exact hcj)
+    exact absurd (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) c₁ c j₁ jc he₁ hc hk1
+      (hs1.trans hcs.symm)) h1
 
 /-- Every held ballot of the cast's views is pooled at the next cut, as itself or through a pooled
 pair of its seat and slot, and is of the previous slot. -/
