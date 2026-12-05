@@ -10,7 +10,7 @@ public section
 
 /-! # Honest HEADs of a proposal's slot target the proposal
 
-Every HEAD of an honest proposal's slot `s`, emitted by a seat honest at the horizon, targets
+Every HEAD of an honest proposal's slot `s`, emitted by a seat honest at its cast, targets
 `⟨Q, PENDING⟩` (`HeadsTargetProposal`; the warm-proposal HEAD unanimity, stock's proposal votes).
 A HEAD of slot `s` is cast by `ts(s) + Δ` (`walkInput_of_head_cast`), so there are two cases.
 
@@ -29,15 +29,13 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **Every honest HEAD of `Q`'s slot targets `⟨Q, PENDING⟩`.** -/
+/-- **Every honest HEAD of `Q`'s slot targets `⟨Q, PENDING⟩`** (emitted by a seat honest at its
+cast, `EmittedAt`). -/
 def HeadsTargetProposal (r : (epbsSystem ep V).Run) (Q : Beacon (Fintype.card V)) : Prop :=
-  ∀ a j, EmittedAt r a j → a.slot = Q.slot →
-    r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.target = ⟨Q.root, .pending⟩
+  ∀ a j, EmittedAt r a j → a.slot = Q.slot → a.target = ⟨Q.root, .pending⟩
 
 theorem headsTargetProposal_iff {Q : Beacon (Fintype.card V)} : HeadsTargetProposal r Q ↔
-    ∀ a j, EmittedAt r a j → a.slot = Q.slot →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.target = ⟨Q.root, .pending⟩ :=
-  Iff.rfl
+    ∀ a j, EmittedAt r a j → a.slot = Q.slot → a.target = ⟨Q.root, .pending⟩ := Iff.rfl
 
 /-- **Named input (C-rows, `tryHead_early_slot`): an early cast targets a block of its slot.**
 A HEAD recorded by a tally read before its slot's deadline targets the root of a block of the
@@ -74,13 +72,13 @@ targets the proposal (the second conjunct of `DeadlineReplay`). -/
 def DeadlineCastsTarget (r : (epbsSystem ep V).Run) (Q : Beacon (Fintype.card V)) : Prop :=
   ∀ v j (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
     q ∈ Reads.talliesAt r v j → q.emittedHead = some h → h.slot = Q.slot →
-    r.2.point.HonestAt v r.2.horizon → q.time = slotStart r Q.slot + r.1.ΔAC →
+    r.2.point.HonestAt v q.time → q.time = slotStart r Q.slot + r.1.ΔAC →
     h.target = ⟨Q.root, .pending⟩
 
 theorem deadlineCastsTarget_iff {Q : Beacon (Fintype.card V)} : DeadlineCastsTarget r Q ↔
     ∀ v j (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r v j → q.emittedHead = some h → h.slot = Q.slot →
-      r.2.point.HonestAt v r.2.horizon → q.time = slotStart r Q.slot + r.1.ΔAC →
+      r.2.point.HonestAt v q.time → q.time = slotStart r Q.slot + r.1.ΔAC →
       h.target = ⟨Q.root, .pending⟩ := Iff.rfl
 
 /-- **Honest HEADs of an honest proposal's slot target it** (the warm-proposal HEAD unanimity),
@@ -90,8 +88,8 @@ theorem honest_heads_target_proposal (hv : (epbsSystem ep V).Valid r) {i : Nat}
     {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
     (hearly : EarlyCastSlot r) (hpend : CurrentSlotPending r) (hdl : DeadlineCastsTarget r Q) :
     HeadsTargetProposal r Q := by
-  intro a j hE has hah
-  obtain ⟨q, hq, hqa, -⟩ := emittedAt_iff.mp hE
+  intro a j hE has
+  obtain ⟨q, hq, hqa, hah⟩ := emittedAt_iff.mp hE
   obtain ⟨A, -, hs, hle, -⟩ := walkInput_of_head_cast r hv hq hqa
   have hsQ : (Family.params (Reads.atCut r (r.2.key a.signer) j)).slot q.time = Q.slot :=
     hs.symm.trans has
