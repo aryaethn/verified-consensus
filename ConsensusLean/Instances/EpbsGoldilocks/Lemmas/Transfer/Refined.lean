@@ -17,9 +17,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
@@ -31,10 +33,12 @@ import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Model.View
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 /-! # Refined ancestry transport and pre-retreat walk replay -/
 
-set_option linter.style.longFile 1600
+set_option linter.style.longFile 1800
 
 public section
 
@@ -114,7 +118,7 @@ theorem walk_eq_pending_of_reaches {sp : Goldilocks.AC.ACParams} {A : State sp.n
   generalize AC.unlock sp A Φ t _ _ = U at ha hReach ⊢
   let a := AC.anchor sp U Φ t
   let B := AC.beacon sp Φ a
-  have ⟨hB, hBa⟩ := AC.beacon_spec (sp := sp) (AC.anchor_root (A := U) (t := t) hF)
+  have ⟨hB, hBa⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) (h := AC.anchor_root (A := U) (t := t) hF)
   have ha' : Extends Φ ⟨B.root, a.status⟩ ⟨Q.root, .pending⟩ := by
     rw [hBa]; exact ha
   have same {C : Beacon sp.n} (hC : C ∈ Φ.tree) {x : Node} (hx : x.root = C.root)
@@ -256,7 +260,7 @@ theorem walk_eq_pending_of_line {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   obtain hstep := hStep _ _ rfl
   generalize AC.unlock sp A Φ t _ _ = U at ha hstep ⊢
   rw [← hs] at hstep ⊢
-  have ⟨hB, hBa⟩ := AC.beacon_spec (sp := sp) (AC.anchor_root (A := U) (t := t) hF)
+  have ⟨hB, hBa⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) (h := AC.anchor_root (A := U) (t := t) hF)
   refine headWalk_reaches_best hTree hRoot hQ hstep _ _ _ hB ?_ ?_
   · rw [hBa]; exact ha
   · have hc : {B ∈ Φ.tree | Extends Φ ⟨B.root, .pending⟩ ⟨Q.root, .pending⟩}.ncard ≤ Φ.tree.ncard :=
@@ -1207,7 +1211,7 @@ theorem headWalk_tip_has_no_eligible_child {n : Nat} {Φ : Frame n} (hTree : Φ.
       · exact Or.inr ⟨hTie.trans hEq.symm, hMin F (Finset.mem_filter.mpr ⟨(hS F).mpr hF, hTie⟩)⟩
 
 /-- An eligible older child cannot be reflected into the domain of a proposer that
-stopped at its binding parent, with unchanged previous-slot scores and no voter waiver. -/
+stopped at its binding parent, with unchanged previous-slot scores and a reflected waiver. -/
 theorem old_child_gate_false_of_proposer_tip {sp : Goldilocks.AC.ACParams}
     {p : Tally sp.n} {P : State sp.n} (hP : WalkInput sp p true P)
     (hTree : p.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree)
@@ -1216,7 +1220,7 @@ theorem old_child_gate_false_of_proposer_tip {sp : Goldilocks.AC.ACParams}
     (hTip : (AC.walk sp P p.frame p.time true).2.1.root = B.root)
     (hBind : ChildBinds B C (AC.walk sp P p.frame p.time true).2.1.status)
     (hDom : d ⟨C.root, .pending⟩) {Ψ : Frame sp.n} {s : Nat} {V : Declaration sp.n Node}
-    (hBv : B ∈ Ψ.viableHeads) (hCs : C.slot < s)
+    (hBv : B ∈ p.frame.viableHeads → B ∈ Ψ.viableHeads) (hCs : C.slot < s)
     (hCount : V.participants.card = p.heads.participants.card)
     (hScore : V.score (Extends Ψ ⟨C.root, .pending⟩) true =
       p.heads.score (Extends p.frame ⟨C.root, .pending⟩) true) :
@@ -1235,14 +1239,14 @@ theorem old_child_gate_false_of_proposer_tip {sp : Goldilocks.AC.ACParams}
   change AC.views sp P p.frame p.time true = p.heads at hHeads
   rw [ha, hdom, hHeads] at hTip hBind
   simp only [Bool.false_eq_true, ite_false] at hTip hBind
-  have ⟨hStart, _⟩ := AC.beacon_spec (sp := sp) (AC.anchor_root (A :=
+  have ⟨hStart, _⟩ := AC.beacon_spec (sp := sp) (Φ := p.frame) (h := AC.anchor_root (A :=
     AC.unlock sp P p.frame p.time (AC.views sp P p.frame p.time true)) (t := p.time) hF)
   have hStart' : AC.beacon sp p.frame a ∈ p.frame.tree := ha ▸ hStart
   have hf : {D ∈ p.frame.tree | (AC.beacon sp p.frame a).slot ≤ D.slot}.ncard ≤
       p.frame.tree.ncard := Set.ncard_le_ncard Set.inter_subset_left hTree
   have hStop := headWalk_tip_has_no_eligible_child hTree hRoot hStart' hf hB hC hTip hBind hDom
   rintro (hn | hs | hMajority)
-  · exact hn hBv
+  · exact hStop (Or.inl (hn ∘ hBv))
   · exact hCs.ne hs
   · exact hStop (Or.inr (Or.inr (hCount ▸ hScore ▸ hMajority)))
 
@@ -1542,13 +1546,71 @@ theorem viableHead_iff_of_window {gp : Goldilocks.Params} {ACP : Type}
     (hBP : B ∈ P.toFrame.tree) (hBY : B ∈ Y.toFrame.tree)
     (hMax : P.hmax = Y.hmax) (hHeight : (P.σ B.root).h = (Y.σ B.root).h)
     (hTop : P.hj + 1 < P.hmax ↔ Y.hj + 1 < Y.hmax)
-    (hJustified : P.Anc P.J B ↔ Y.Anc Y.J B) :
+    (hJustified : ¬ P.hj + 1 < P.hmax → (P.Anc P.J B ↔ Y.Anc Y.J B)) :
     B ∈ P.toFrame.viableHeads ↔ B ∈ Y.toFrame.viableHeads := by
   rw [Goldilocks.Store.toFrame_tree] at hBP hBY
   rw [Goldilocks.Store.toFrame_viableHeads, Goldilocks.Store.toFrame_viableHeads]
   simp only [Set.mem_ofPred_eq, hBP.1, hBP.2, hBY.1, hBY.2, true_and,
-    Goldilocks.Store.isViable_iff, hTop, hJustified]
-  rw [hMax, hHeight]
+    Goldilocks.Store.isViable_iff, hTop]
+  by_cases h : P.hj + 1 < P.hmax
+  · simp only [hTop.mp h, true_or, and_true, hMax, hHeight]
+  · rw [hJustified h]
+    conv_lhs => rw [hMax, hHeight]
+
+/-- For a block in both actual call frames, the viability waiver agrees throughout a
+constant window. Only top frames need ancestry from the common justified block. -/
+theorem call_viableHead_iff_of_window {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hclean : CleanRun r)
+    {lo hi : Time} {M : Nat} {top : Prop} {J B : Beacon (Fintype.card V)}
+    (hWin : FrameWindow r lo hi M top J) {x y : V} {i j p q : Nat}
+    (hp : p < (eventLog r x i).length) (hq : q < (eventLog r y j).length)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hy : r.2.point.HonestAt y (evtTime r j))
+    (hix : lo ≤ evtTime r i) (hxi : evtTime r i ≤ hi)
+    (hjy : lo ≤ evtTime r j) (hyj : evtTime r j ≤ hi)
+    (hBx : B ∈ (fgBeforeCall r x i p).toFrame.tree)
+    (hBy : B ∈ (fgBeforeCall r y j q).toFrame.tree) :
+    B ∈ (fgBeforeCall r x i p).toFrame.viableHeads ↔
+      B ∈ (fgBeforeCall r y j q).toFrame.viableHeads := by
+  obtain ⟨hMx, hTx, hJx⟩ := hWin x i p hp hx hix hxi
+  obtain ⟨hMy, hTy, hJy⟩ := hWin y j q hq hy hjy hyj
+  let X := fgBeforeCall r x i p
+  let Y := fgBeforeCall r y j q
+  have hrX := reachable_fgBeforeCall (r := r) x i p
+  have hrY := reachable_fgBeforeCall (r := r) y j q
+  have hsubX : X.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr
+      ⟨x, i+1, (fgBeforeCall_tree_bounds (r := r) x i p).2 h⟩
+  have hsubY : Y.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr
+      ⟨y, j+1, (fgBeforeCall_tree_bounds (r := r) y j q).2 h⟩
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 Set.Subset.rfl
+  have hσ := ProtocolBlocks.σ_eq_of_mem hrX hrY hcoh.1 hsubX hsubY hBx.1 hBy.1
+  have hmaxX := ProtocolBlocks.hj_lt_hmax_of_reachable hrX
+  have hmaxY := ProtocolBlocks.hj_lt_hmax_of_reachable hrY
+  have hTop : X.hj + 1 < X.hmax ↔ Y.hj + 1 < Y.hmax := by
+    change X.hmax = X.hj + 1 ↔ top at hTx
+    change Y.hmax = Y.hj + 1 ↔ top at hTy
+    change X.hj < X.hmax at hmaxX
+    change Y.hj < Y.hmax at hmaxY
+    constructor
+    · intro h
+      have hn : ¬ top := fun ht => by have := hTx.mpr ht; omega
+      by_contra hn'
+      exact hn (hTy.mp (by omega))
+    · intro h
+      have hn : ¬ top := fun ht => by have := hTy.mpr ht; omega
+      by_contra hn'
+      exact hn (hTx.mp (by omega))
+  refine viableHead_iff_of_window hBx hBy (hMx.trans hMy.symm) (congrArg (·.h) hσ) hTop ?_
+  intro hn
+  change ¬ X.hj + 1 < X.hmax at hn
+  change X.hj < X.hmax at hmaxX
+  have hEq : X.hmax = X.hj + 1 := by omega
+  have ht := hTx.mp hEq
+  have hJ : X.J = Y.J := (hJx ht).trans (hJy ht).symm
+  rw [hJ]
+  exact ⟨fun h => ProtocolBlocks.anc_of_anc_universe hrY hcoh hsubY (h.mono hsubX) hBy.1,
+    fun h => ProtocolBlocks.anc_of_anc_universe hrX hcoh hsubX (h.mono hsubY) hBx.1⟩
 
 /-- Unlike FULL and EMPTY, a PENDING competitor that is itself viable needs no
 payload or binding witness to enter the unrestricted proposer domain. -/
