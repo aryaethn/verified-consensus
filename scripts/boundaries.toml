@@ -251,7 +251,9 @@ reason = "Ledger comparison uses FG parent closure and its retained AC header co
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastStatus",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it)."
 
@@ -1786,6 +1788,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastStatus",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority"]
 sorry = true
