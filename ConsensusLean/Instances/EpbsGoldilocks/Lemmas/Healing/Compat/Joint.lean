@@ -711,8 +711,6 @@ theorem seatHonestMajority_of_healthy {g : Time}
   intro hne
   have hK := hH.2.2.2 (4 * r.1.ΔAC * s + r.1.ΔAC) hg hz
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hm : (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * r.1.ΔAC) = r.1.ΔAC := by
-    rw [add_comm, Int.add_mul_emod_self_left]; exact Int.emod_eq_of_lt hΔ.le (by linarith)
   have hd : ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * r.1.ΔAC)).toNat = s := by
     rw [add_comm, Int.add_mul_ediv_left _ _ (by linarith),
       Int.ediv_eq_zero_of_lt hΔ.le (by linarith)]
@@ -723,10 +721,8 @@ theorem seatHonestMajority_of_healthy {g : Time}
     simp only [Model.sysExternal]
     have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole
         (4 * r.1.ΔAC * s + r.1.ΔAC) = some (Role.c1 s) := by
-      change (if (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * (Model.pubOf r.1).ΔAC) = (Model.pubOf r.1).ΔAC
-        then some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * (Model.pubOf r.1).ΔAC)).toNat)
-        else none) = _
-      exact (ite_eq_left_iff.mpr fun h => absurd hm h).trans (by rw [hd])
+      change some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * r.1.ΔAC)).toNat) = _
+      rw [hd]
     rw [hp]
   have hβ : (epbsContract ep).params.βK = 1 / 2 := rfl
   rw [hsel, hβ] at hK
