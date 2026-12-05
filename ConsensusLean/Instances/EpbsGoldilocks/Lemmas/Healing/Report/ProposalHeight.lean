@@ -138,6 +138,28 @@ def SignedProposalCut {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
       B.fgView.atts = pre.proposalAttestations d.head ∧
       pre.onBlock B = some (fgBeforeCall r y i (p+1))
 
+/-- At the signed proposal's own acceptance cut, the payload covers every row
+the raw parent selects in that exact store. -/
+theorem SignedProposalCut.accepted_parent_rows {ep : EpbsParams} {V : Type} [Fintype V]
+    [DecidableEq V] {r : (epbsSystem ep V).Run} {i : Nat} {B : Beacon (Fintype.card V)}
+    (h : SignedProposalCut r i B) :
+    let y := r.2.key B.proposer
+    ∃ p e o D, (eventLog r y i)[p]? = some e ∧
+      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
+      B.parent = some D.root ∧ D ∈ (fgBeforeCall r y i p).tree ∧
+      ∀ a ∈ (fgBeforeCall r y i p).proposalAttestations D, a ∈ B.fgPayload := by
+  obtain ⟨_, p, _, _, e, _, hp, _, _, _, _, d, _, _, o, _, _, ho, hc, D, _, hd, hpar,
+    _, _, hD, hatts, _⟩ := h
+  refine ⟨p, e, o, D, hp, ho, hc, hpar, hD, fun a ha => ?_⟩
+  change a ∈ B.fgView.atts
+  rw [hatts, ← hd]
+  apply proposalAttestations_subset_erase hD _ a ha
+  intro X hX Y hY hroot
+  change (fgBeforeCall r (r.2.key B.proposer) i p).blocks X.root = some X at hX
+  change (fgBeforeCall r (r.2.key B.proposer) i p).blocks Y.root = some Y at hY
+  rw [hroot, hY] at hX
+  exact Option.some.inj hX.symm
+
 open Classical Family Wire in
 /-- The item candidate and the logged proposer read use the same parent and FG
 attestations. The proposing duty itself does not change the FG store. -/
