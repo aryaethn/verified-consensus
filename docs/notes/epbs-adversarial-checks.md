@@ -1235,3 +1235,45 @@ The readiness follows from the caster's own fresh-edge gate, plus relay and `Ser
 - A FULL rival in the cast domain already includes the caster's own block, envelope and sample
   before `ts k + 3Δ`, through `freshFullReady` (the cast walk has `atPtc = false`).
 - `ServiceR` clause 3's deadline `a + Δ` (case `e₀ < a + Δ`) then gives the proposer's readiness.
+
+## 13. Recent fast locks and GST in the optimistic beacon read
+
+The question: the frozen `optimisticBeacon` needs `FastLocksComparable r b`, and the current proof
+uses `CommitteeHonestHalf r (b.slot − k)`. `RecoveredDrained`'s catch-up clause only gives
+`max g 0 ≤ ts(b.slot) − 19Δ − 1`. So for k ≥ 5, can slot `b.slot − k` start before GST?
+
+### Stock comparison (Goldilocks)
+
+- **Stock places the whole k-slot window after GST through the drain, not through catch-up.**
+  `clean_window_timing_at`
+  (`ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Healing/Clean/Timing.lean:25-28`) derives
+  `cutZ g ≤ ts j` for every `j > s − k`, using `cutZ_lt_reset_at`
+  (`Lemmas/Growing/Healing/Kernel/ResetSource.lean:41`, "the reset is after the snapshot").
+- **ePBS can mirror this unchanged.** No block/payload separation is involved.
+
+### Verdict
+
+- **(1) No: `FastLocksComparable` is not refuted, and no fradamt item arises.** The pre-GST slot
+  case cannot occur in a `RecoveredDrained` run.
+- **(2) and (3).** Option (b) is not needed. The committee bound comes from the drain arithmetic:
+  1. `RecoveredDrained r b.slot z` contains `DrainedAt g a b.slot z`, which includes
+     `IsReset g a` and `drainTime a ≤ b.slot`. Here
+     `drainTime a = a / 4Δ + 2k + 5` (`Statements/Protocol.lean:196-197`).
+  2. **The reset is after the snapshot:** `resetCut g < a`.
+     - An honest height-(H+1) signer has `hmax ≥ H + 1` from its source.
+     - It is honest at `max resetCut (evtTime k)`, hence at `resetCut` (faults only grow).
+     - `hmax` never decreases: the FG store is durable and there are no honest restarts after
+       `max g 0`.
+     - So signing before `resetCut` would give `hmax ≥ H + 1` at `resetCut`, contradicting
+       `resetHeight = H`.
+     - This is the mirror of `cutZ_lt_reset_of_snapshot_at`; D1's `Reset/Shares` already has
+       `hmax_mono_atCut`.
+  3. `resetCut g = ts(slot(max g 0) + 3)` (`Statements/NetService.lean`, `resetCut`). So
+     `slot(a) ≥ slot(max g 0) + 3`.
+  4. Combining: `slot(max g 0) + 2k + 8 ≤ b.slot`. Hence `b.slot − k ≥ slot(max g 0) + k + 8`.
+- **Consequence for every fast lock in the quantifier.** Its slot is at least `b.slot − k`. Its
+  committee `c1` is observed at `ts σ + Δ ≥ max g 0`, so Healthy's `CommitteeHealthyOn`
+  (βK = 1/2, charged at the horizon) applies. That gives `CommitteeHonestHalf r σ` for every σ in
+  `[b.slot − k, b.slot − 1]`.
+- **Recommendation for Refined:** supply `hF` by this lemma, `slot(max g 0) + 2k + 8 ≤ u` from
+  `DrainedAt`. Its only nontrivial step is `resetCut < a`.
