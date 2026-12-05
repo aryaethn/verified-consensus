@@ -10,7 +10,8 @@ replay of lane B applies (`deadline_walk_of_proposer_replay_of_ready`, with
 `cast_full_line_ready_of_accepted_of_ready`). Its inputs are collected in
 `DeadlineCastInputs`, each in its owner's form: the proposal in the cast frame, FULL-ancestor
 readiness on the cast input, the proposer's tally with the shared frame geometry and score view,
-the proposer walk's parent tip, and the replay's prefix, rival-domain and PTC comparisons. -/
+the proposal's binding parent and the proposer walk's resolved tip, the proposal's viability in
+the cast frame, and the replay's prefix, rival-domain and PTC comparisons. -/
 
 public section
 
@@ -42,17 +43,14 @@ def DeadlineCastInputs (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (Fintyp
       (∀ X ∈ q.frame.tree, X.slot ≤ k →
         (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads)) ∧
       ScoreViewAgree p.heads q.heads ∧
-      (∃ (R : Beacon (Fintype.card V)) (u : Status), R ∈ q.frame.tree ∧ ChildBinds R B u ∧
-        (AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
-          (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1 = ⟨R.root, u⟩) ∧
+      (∃ (R : Beacon (Fintype.card V)) (u : Status), R ∈ q.frame.tree ∧ ChildBinds R B u) ∧
+      (AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∧
+      B ∈ q.frame.viableHeads ∧
       let P := eraseState (proposalRead ep r i (r.2.key B.proposer)
         (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
       ∀ A ap aq dp dq, WalkInput sp q false A →
         p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
-        (∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc B W ∧
-          (A.targetStamp ⟨W.root, .pending⟩ < Goldilocks.AC.ETime.of
-            (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-            ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc W C)) ∧
         (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
           (∃ C ∈ q.frame.tree, C.root = l.target.root) →
           Extends q.frame l.target ⟨B.root, .pending⟩) ∧
@@ -93,14 +91,14 @@ theorem deadline_cast_target (hv : (epbsSystem ep V).Valid r) {i : Nat}
     h.target = ⟨B.root, .pending⟩ ∧
       ∃ T ∈ (Reads.atCut r y (j + 1)).node.fg.tree, T.root = B.root ∧ T.slot = B.slot := by
   obtain ⟨hMem, hReady, k, p, hBs, hp, hpk, hFP, hFQ, hTree, hViable, hView,
-    ⟨R, u, hR, hBind, hTip⟩, hImp⟩ := hin y j q h hq hh hs ht hy
-  obtain ⟨A, hA, hEmit, hSlot, hUnique, -, hRd⟩ :=
+    ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩ := hin y j q h hq hh hs ht hy
+  obtain ⟨A, hA, hEmit, hSlot, hUnique, hPtc, -, hRd⟩ :=
     cast_full_line_ready_of_accepted_of_ready hv hB hq hh hs ht hy hMem hReady
-  obtain ⟨A', ap, aq, dp, dq, hA', hPd, hQd, hRes⟩ :=
+  obtain ⟨A', ap, aq, dp, dq, hA', hPd, hQd, -, hRes⟩ :=
     deadline_walk_of_proposer_replay_of_ready hv hB hBs hp hpk hq hh hs ht hMem
-      ⟨A, hA, hEmit, hSlot, hUnique, hRd⟩ hFP hFQ hTree hViable hView hR hBind hTip
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hImp A' ap aq dp dq hA' hPd hQd
-  refine ⟨(hRes h1 h2 h3 h4 h5 h6 h7 h8 h9).2, ?_⟩
+      ⟨A, hA, hEmit, hSlot, hUnique, hPtc, hRd⟩ hFP hFQ hTree hViable hView hR hBind hResolved
+  obtain ⟨h2, h3, h4, h5, h6, h7, h8, h9⟩ := hImp A' ap aq dp dq hA' hPd hQd
+  refine ⟨(hRes hBV h2 h3 h4 h5 h6 h7 h8 h9).2, ?_⟩
   obtain ⟨e0, he0, -⟩ := cast_event r hv hq hh
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
   obtain ⟨D, hD, hDB⟩ := (tally_frame_retained r.2 hv y j hjl q hq).2 hMem
