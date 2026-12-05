@@ -75,7 +75,8 @@ theorem finalParentTransfer_of_line {g a z : Time} (two : FinalGapTwoInputs r g 
       dr.2.1.trans ((sub_le_self _ r.1.ΔAC_pos.le).trans
         (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
           (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)))
-    refine held_parent_of_drained_accept run.1 dr hD (s := C.slot + 1) htwo hg hz he hcut ?_
+    refine held_parent_of_drained_accept_of_slotStart run.1 dr hD (s := C.slot + 1) htwo hg hz he
+      hcut ?_
     rcases two.supply u i j C D run dr hC hD hu htwo hclose hz p e he hcut with hF | hcarrier
     · exact Or.inl hF
     obtain ⟨hfg, B, hB, hCB, hBD, hcmp, hhalf, hlo, hhi, hemit, habove⟩ := hcarrier
