@@ -170,7 +170,8 @@ theorem genesis_le_confirmed (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
   obtain ⟨G, hG, hg⟩ := genesis_le_store hv hj hF
   refine ⟨G, hG, hg.trans (extends_mono (Ψ := ⟨HonestBlocks r, G, ∅⟩) ?_
     (confirmed_spec (r := r) v j).1)⟩
-  exact fun {X} (hX : X ∈ Φ.tree) => honestBlocks_of_cut hv hj hX.1
+  intro X (hX : X ∈ Φ.tree)
+  exact honestBlocks_of_cut hv hj hX.1
 
 /-- Every confirmed read at an honest cut is below genesis, or below an honest confirmation
 event before the cut. -/

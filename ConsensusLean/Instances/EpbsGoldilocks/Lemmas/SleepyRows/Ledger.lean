@@ -164,7 +164,7 @@ theorem F_le_confirmedRead (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} (
     exact getD _ _ .refl fun x hd => (Confirmation.deepest_spec hd).1.1
   exact ⟨Z, store_honest hv hu hy hZ.1,
     extends_mono (Ψ := ⟨HonestBlocks r, Z, ∅⟩)
-      (fun {X} (hX : X ∈ Φ.tree) => store_honest hv hu hy hX.1) hloc⟩
+      (fun X (hX : X ∈ Φ.tree) => store_honest hv hu hy hX.1) hloc⟩
 
 /-- Genesis is below every block an honest node holds, in the run. -/
 theorem genesis_le_store (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}

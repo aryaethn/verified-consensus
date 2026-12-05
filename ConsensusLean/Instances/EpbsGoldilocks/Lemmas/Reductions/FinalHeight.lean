@@ -981,7 +981,7 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
   refine ⟨K, line.supply i A run dr hA hready K (Nat.findGreatest_le _) hK, ?_⟩
   intro k x hx
   have hx_t : r.2.point.HonestAt x t := fun hf => hx (r.2.faultyAt_mono (htz.trans hzh) hf)
-  obtain ⟨l, q, -, f, ℓ, hev, -, hf, ho, hc, hcall, -, hfr⟩ :=
+  obtain ⟨l, q, -, f, ℓ, hev, -, hf, ho, hc, hcall, -, hfr, -, -⟩ :=
     CallLog.exists_healthy_close_attest run (s := A.slot)
       (by linarith only [hready, hΔ]) (htz.trans hzh) hx_t
   have hl := (List.getElem?_eq_some_iff.mp hev).1
