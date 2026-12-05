@@ -75,7 +75,7 @@ theorem outage_selected_at_vote (s : Nat) :
   have hrole : (Model.protoOf (epbsFamily ep) r.1).participationRole (4 * r.1.ΔAC * s + r.1.ΔAC) =
       some (.c1 s) := by
     change some (Role.c1 ((4 * Δ * s + Δ) / (4 * Δ)).toNat) = _
-    rw [hd, Int.toNat_natCast]
+    simp only [hd, Int.toNat_natCast]
     rfl
   rw [hrole]
 

@@ -254,7 +254,7 @@ theorem finalAnchorSeed_of_suppliers {g a z : Time}
     linarith only [hstep1, hstep2, hQ2, hBz', hΔ]
   have hxc : r.2.point.HonestAt (r.2.key v) (slotStart r (Q.slot + 1) + 2 * r.1.ΔAC) :=
     fun hf => hxh (r.2.faultyAt_mono (htcz.trans hzh) hf)
-  obtain ⟨j', q, -, e, ℓ, hev, -, he, ho, hc, hcall, -, hfr⟩ :=
+  obtain ⟨j', q, -, e, ℓ, hev, -, he, ho, hc, hcall, -, hfr, -, -⟩ :=
     CallLog.exists_healthy_close_attest run (s := Q.slot) (by linarith only [hready, hΔ])
       (htcz.trans hzh) hxc
   have hj'l : j' < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
