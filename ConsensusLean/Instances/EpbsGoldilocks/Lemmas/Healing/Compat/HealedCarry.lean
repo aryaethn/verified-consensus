@@ -806,9 +806,7 @@ theorem statusFirstCover_confLock (hv : (epbsSystem ep V).Valid r)
     (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
-    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hgen : ∀ l n, ConfLock r b z P l n → l.target.status ≠ .pending →
-      l.target.root ≠ ep.genesisRoot) :
+    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot) :
     StatusFirstCover r (ConfLock r b z P) z := by
   have hΔ := r.1.ΔAC_pos
   refine statusFirstCover_iff.mpr ?_
@@ -831,7 +829,6 @@ theorem statusFirstCover_confLock (hv : (epbsSystem ep V).Valid r)
     rw [this]; exact hqh
   have hvh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hcut ▸ hqh'
   have hxx : RunExtends r L.target L.target := ⟨Pb, hPb, .refl⟩
-  have hLc := hL
   obtain ⟨v₀, e, p, rfl, hx, -, hez, hon, -⟩ := hL
   obtain ⟨hi, q', hq', hqm, hc'⟩ := hx.read hv
   rcases Compat.confirms_iff.mp hc' with ⟨hk, hgc⟩ | ⟨hk, -⟩
@@ -839,9 +836,9 @@ theorem statusFirstCover_confLock (hv : (epbsSystem ep V).Valid r)
     have hFB : ∃ B ∈ q'.frame.tree, B.root = L.target.root := by
       obtain ⟨B, hB, -, hBr, -⟩ := (Confirmation.deepest_spec hgc).1.1
       exact ⟨B, hB, hBr⟩
-    obtain ⟨S, hPart, -, hSm⟩ := regular_score_cover_at hv hnc hnet hRR' hez hgl
-      (restarts_le_of_healthy hv hH hgl v₀ e) .refl hFB (hgen _ _ hLc hst) hxx hPb hPbr hc hjz h1 hq
-      hqe hqh' hA hB (hBr.trans hPbr.symm)
+    obtain ⟨S, hPart, -, hSm⟩ := regular_score_cover_at_any hv hnc hnet hRR' hez hgl
+      (restarts_le_of_healthy hv hH hgl v₀ e) .refl hxx hPb hPbr hc hjz h1 hq hqe hqh' hA hB
+      (hBr.trans hPbr.symm)
     rw [← hM] at hPart hSm
     refine ⟨S, q.heads.participants, fun k hk => ?_, fun _ h => h, fun k hk => ?_, ?_⟩
     · obtain ⟨a, ha, rfl, -⟩ := hSm k hk
@@ -920,8 +917,6 @@ theorem statusCarryStep_confLock (hv : (epbsSystem ep V).Valid r)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
     (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hgen : ∀ l n, ConfLock r b z P l n → l.target.status ≠ .pending →
-      l.target.root ≠ ep.genesisRoot)
     (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P))
     (hC : RefinedCountedBefore r (ConfLock r b z P))
     (hFin : StatusFinalCase r (ConfLock r b z P) z)
@@ -935,7 +930,7 @@ theorem statusCarryStep_confLock (hv : (epbsSystem ep V).Valid r)
       (statusWalkInput_of_good (statusAnchorGood_of_confAnchor hv hAnc)
         (statusDomainInput_of_confWalkDomain hv hDom))
       (statusCoverInput_of_first_later
-        (statusFirstCover_confLock hv hnc hnet hzH hH hF hσ hQg hgen) hLater)
+        (statusFirstCover_confLock hv hnc hnet hzH hH hF hσ hQg) hLater)
       (statusReadyInput_of_lineSampled hLS hRet))
 
 /-! ### The drained suppliers for the healed path -/
@@ -974,20 +969,91 @@ private theorem confLock_slot_floor (hv : (epbsSystem ep V).Valid r) {g z b : Ti
   rw [heq] at hle
   nlinarith
 
+/-- **Named input: FG at the cast for confirmation outputs below the reset height** (the low case
+of `FGAtCast` for `ConfLock`, with the joint induction's facts at the cast). -/
+def FGAtCastLow (r : (epbsSystem ep V).Run) (g z b : Time) : Prop :=
+  ∀ l n, ConfLock r b z (fun _ _ => True) l n →
+    ¬ HighAt r (resetHeight r g) l.target.root → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+    (∀ l' n', n' ≤ j → ConfLock r b z (fun _ _ => True) l' n' →
+      RootsComparable r l'.target.root P.root) →
+    (∀ b' j', j' < j → EmittedAt r b' j' → l.slot < b'.slot → BallotAbove r l.target.root b') →
+    ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+      r.2.point.HonestAt (r.2.key a.signer) q.time →
+      ∃ X ∈ HonestBlocks r, X.root = q.frame.F.root ∧
+        (Goldilocks.Anc (HonestBlocks r) P X ∨ Goldilocks.Anc (HonestBlocks r) X P)
+
+theorem fgAtCastLow_iff {g z b : Time} : FGAtCastLow r g z b ↔
+    ∀ l n, ConfLock r b z (fun _ _ => True) l n →
+      ¬ HighAt r (resetHeight r g) l.target.root → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → ConfLock r b z (fun _ _ => True) l' n' →
+        RootsComparable r l'.target.root P.root) →
+      (∀ b' j', j' < j → EmittedAt r b' j' → l.slot < b'.slot → BallotAbove r l.target.root b') →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        r.2.point.HonestAt (r.2.key a.signer) q.time →
+        ∃ X ∈ HonestBlocks r, X.root = q.frame.F.root ∧
+          (Goldilocks.Anc (HonestBlocks r) P X ∨ Goldilocks.Anc (HonestBlocks r) X P) := Iff.rfl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **FG at the cast for the confirmation pseudo-locks in a drained run**, for an output of a beacon
+above the reset height (`castFrameFinalized_comparable` with the high joint locks as attestation
+sources): a high lock held by the cast is a reset source, comparable with the output by clause 2
+when of a slot at most the output's, and otherwise sharing its counted ballot, emitted before the
+cast, with the output's beacon (the induction's earlier ballots). An output below the reset
+height is the named input `FGAtCastLow`. -/
+theorem fgAtCast_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b)
+    (hLow : FGAtCastLow r g z b) :
+    FGAtCast r z (ConfLock r b z fun _ _ => True) := by
+  refine fgAtCast_iff.mpr fun l n hl P hP hPr a j ha hjz hlt hlinesQ hprior q hq hqa hqh => ?_
+  by_cases hhi : HighAt r (resetHeight r g) l.target.root
+  swap
+  · exact fgAtCastLow_iff.mp hLow l n hl hhi P hP hPr a j ha hjz hlt hlinesQ hprior q hq hqa hqh
+  have hΔ := r.1.ΔAC_pos
+  have hcoh := heldBlocks_coherent hv hnc
+  have hF3 := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 (g_le_floor g _ (by positivity))
+  have hA := attSourcedByLock_high hv hnc (resetCut_le_horizon hD)
+    (highSourceFloor_of hv hnc hD hF3)
+  have hgσ : g ≤ 4 * r.1.ΔAC * ((g / (4 * r.1.ΔAC)).toNat + 2 : Nat) :=
+    (g_lt_slot_start g _ (by positivity)).le.trans
+      (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.le_succ _) (by positivity))
+  have hF2 := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hgσ
+  obtain ⟨x, i, hi, hx, X, hX, hXr, hXh⟩ := highAt_iff.mp (hPr ▸ hhi)
+  have hXP : X = P := hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, i, hX⟩)
+    (honestBlocks_subset_held hP) hXr
+  rw [hXP] at hX hXh
+  have hjl := emittedAt_lt_length hv ha
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
+    simp only [Model.Run.cutTime, hev]; exact het
+  refine castFrameFinalized_comparable hv hnc hD.2.2.1.2.1.1 hA hi hx hX hXh hq hqa (hcut ▸ hqh) ?_
+  intro l' n' hn' hl'
+  have hRS := HighLock.resetSource hl' (by omega) ((cutTime_le hv (by omega) (by omega)).trans hjz)
+  have hRS' := resetSources_iff.mp hRS
+  obtain ⟨hR', c', jc, hjc, hc', hcs', hlc', -⟩ :=
+    boundedHighSource_counted hv hnc hD hF2 hRS'.1 hRS'.2.1 hRS'.2.2
+  rw [hPr]
+  by_cases hsl : l'.slot ≤ l.slot
+  · obtain ⟨v₀, e, p, rfl, hxe, hbe, hez, hon, -⟩ := hl
+    exact rootsComparable_of_nodesComparable hv hnc hR' ⟨P, hP, hPr⟩
+      (confirmation_resetSource_comparable hv hnc hD hAdm hb hxe hbe hez hon hRS hsl)
+  · exact rootsComparable_of_common_ballot hcoh (ballotAbove_of_runExtends hv hnc hc' hlc').2
+      (hprior c' jc (by omega) hc' (by omega))
+
 /-- **`CarriedOn` from the base `b` in a drained run**, with the output premise trivial. The
-remaining named inputs are the cast-frame finality (`FGAtCast`), the walk domain (P2,
-`ConfWalkDomain`), the walk anchor (P1, `ConfAnchor`), the status final case and the genesis
-exclusion for FULL or EMPTY outputs. -/
+remaining named inputs are the cast-frame finality for low outputs (`FGAtCastLow`), the walk
+domain (P2, `ConfWalkDomain`), the walk anchor (P1, `ConfAnchor`) and the status final case. -/
 theorem carriedOn_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b)
-    (hFG : FGAtCast r z (ConfLock r b z fun _ _ => True))
+    (hFGLow : FGAtCastLow r g z b)
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
     (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True))
-    (hFin : StatusFinalCase r (ConfLock r b z fun _ _ => True) z)
-    (hgen : ∀ l n, ConfLock r b z (fun _ _ => True) l n → l.target.status ≠ .pending →
-      l.target.root ≠ ep.genesisRoot) :
+    (hFin : StatusFinalCase r (ConfLock r b z fun _ _ => True) z) :
     CarriedOn r g z b z fun _ _ => True := by
   have hΔ := r.1.ΔAC_pos
   set σ := (g / (4 * r.1.ΔAC)).toNat + 1
@@ -998,7 +1064,8 @@ theorem carriedOn_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty
   have hσ : ∀ l n, ConfLock r b z (fun _ _ => True) l n → σ ≤ l.slot :=
     fun l n hl => confLock_slot_floor hv hb hl
   obtain ⟨hC₀, hQg, hS⟩ := confLock_jointInputs hv hnc hD hb (fun _ _ => True)
-  have hK := lockCarryCore_confLock hv hnc hnet hzH hH hF hσ hQg hFG hDom hAnc
+  have hK := lockCarryCore_confLock hv hnc hnet hzH hH hF hσ hQg
+    (fgAtCast_confLock_of_drained hv hnc hD hAdm hb hFGLow) hDom hAnc
   have hC := refinedCountedBefore_confLock hv hnc hD hb (P := fun _ _ => True)
   have hQz : ∀ l n, ConfLock r b z (fun _ _ => True) l n → r.2.cutTime n ≤ z := by
     intro l n hl
@@ -1006,7 +1073,7 @@ theorem carriedOn_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty
     exact hez
   have hBA := ballotAbove_of_joint_sources hv hnc (headRelay_of_drained hv hD) hC₀ hQg hS
     (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _) hK
-  have hSt := statusCarryStep_confLock hv hnc hnet hzH hH hF hσ hQg hgen hDom hAnc hC hFin
+  have hSt := statusCarryStep_confLock hv hnc hnet hzH hH hF hσ hQg hDom hAnc hC hFin
     (statusCoverLater_iff.mpr (statusCoverLater_of_drained hv hnc hD hQg hQz
       (fun l n hl _ => hBA l n hl)))
     (statusLineSampled_of_drained_cast hv hnc hD hC hQg)
@@ -1027,23 +1094,22 @@ theorem healedReads_compatible_of_drained (hv : (epbsSystem ep V).Valid r) [None
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbd : b ≤ d) (hdz : d ≤ z)
-    (hFG : FGAtCast r z (ConfLock r b z fun _ _ => True))
+    (hFGLow : FGAtCastLow r g z b)
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
     (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True))
     (hFin : StatusFinalCase r (ConfLock r b z fun _ _ => True) z)
-    (hgen : ∀ l n, ConfLock r b z (fun _ _ => True) l n → l.target.status ≠ .pending →
-      l.target.root ≠ ep.genesisRoot)
     (hPre : PreBaseTipCovered r g b z d fun _ _ => True) {y w : V} {j k : Nat}
     (hyj : ReadyCut r y j) (hwk : ReadyCut r w k) (hj : d < r.2.cutTime j)
     (hk : d < r.2.cutTime k) (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
-  have hCO := carriedOn_confLock_of_drained hv hnc hD hAdm hb hFG hDom hAnc hFin hgen
+  have hCO := carriedOn_confLock_of_drained hv hnc hD hAdm hb hFGLow hDom hAnc hFin
   exact confirmedReads_compatible_of_healedQ hv hnc hD hAdm
     (confirmationCarried_iff.mpr (hCO.mono hbd le_rfl))
     (hCO.mono le_rfl hdz)
     (sameSlotConfirmationsComparable_of_drained hv hnc hD
       (by linarith [le_max_left g 0, r.1.ΔAC_pos]) _)
     (fun _ _ _ _ _ _ _ _ _ => trivial) hPre hyj hwk hj hk hjz hkz
+
 
 end Consensus.EpbsGoldilocks
 
