@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 
 /-! # The optimistic beacon read: a HEAD vote stays in the reader's support
 
@@ -116,6 +117,50 @@ theorem headSupport_persist (hv : (epbsSystem ep V).Valid r) (y : V) {i k : Nat}
     rw [ite_eq_right_of_eq_false _ _ (eq_false hpend)] at hst ⊢
     obtain ⟨e, he, hok⟩ := exists_of_stamp_lt_top hst
     exact stamp_lt_top_of_mem (Family.blocks_persist hv y hik he) hok
+  · exact absurd hst (lt_irrefl _)
+
+/-- **A vote of any target status stays in the reader's support** (`headSupport_persist` with a
+FULL target too): a FULL target's stamp also reads a binding envelope over a stored block, and
+envelopes persist (`envelope_mono`). -/
+theorem headSupport_persist_full (hv : (epbsSystem ep V).Valid r) (y : V) {i k : Nat}
+    (hik : i ≤ k) (hk : k ≤ r.2.events.length)
+    (hno : ∀ j, i ≤ j → j < k → ∀ w, r.2.events[j]? ≠ some (.restart y w)) {s : Nat}
+    {a : HeadVote (Fintype.card V)}
+    (ha : a ∈ ((Reads.atCut r y i).node.ac.headView
+      (Goldilocks.Node.frame (Reads.atCut r y i).node) s ⊤).support)
+    (hFB : ∀ B ∈ (Reads.atCut r y k).node.fg.tree, B.root = a.target.root →
+      (Reads.atCut r y k).node.fg.Anc (Reads.atCut r y k).node.fg.F B) :
+    a ∈ ((Reads.atCut r y k).node.ac.headView
+      (Goldilocks.Node.frame (Reads.atCut r y k).node) s ⊤).support := by
+  classical
+  have htree : (Reads.atCut r y i).node.fg.tree ⊆ (Reads.atCut r y k).node.fg.tree := by
+    clear ha hFB hno
+    induction k, hik using Nat.le_induction with
+    | base => exact fun _ h => h
+    | succ m _ ih => exact fun _ h => store_tree_mono_atCut r y (by omega) (ih (by omega) h)
+  have hbl := fun {e} (he : e ∈ (Reads.atCut r y i).node.ac.blocks) =>
+    Family.blocks_persist hv y hik he
+  obtain ⟨⟨u, hu, hs⟩, hst⟩ := mem_headView_top_support.mp ha
+  refine mem_headView_top_support.mpr ⟨⟨u, Family.heads_persist hv y hik hno _ hu, hs⟩, ?_⟩
+  unfold State.headStamp at hst ⊢
+  split at hst
+  · rename_i hB
+    obtain ⟨B, hB, hBr, hBs, hBp⟩ := hB
+    have hBk := htree hB.1
+    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨B, ⟨hBk, hFB B hBk hBr⟩, hBr, hBs, hBp⟩)]
+    unfold State.targetStamp at hst ⊢
+    split at hst
+    · rename_i hf
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hf)]
+      obtain ⟨h1, h2⟩ := max_lt_iff.mp hst
+      obtain ⟨e, he, hok⟩ := exists_of_stamp_lt_top h1
+      obtain ⟨e', he', C, w, hC, hok'⟩ := exists_of_stamp_lt_top h2
+      exact max_lt (stamp_lt_top_of_mem (hbl he) hok)
+        (stamp_lt_top_of_mem (envelope_mono r.2 hv y hik hk he') ⟨C, w, hbl hC, hok'⟩)
+    · rename_i hf
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hf)]
+      obtain ⟨e, he, hok⟩ := exists_of_stamp_lt_top hst
+      exact stamp_lt_top_of_mem (hbl he) hok
   · exact absurd hst (lt_irrefl _)
 
 namespace AC
