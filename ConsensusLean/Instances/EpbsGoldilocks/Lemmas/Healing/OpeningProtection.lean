@@ -4,6 +4,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viab
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 
@@ -231,6 +234,91 @@ theorem opening_carried (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     ∀ b j, EmittedAt r b j → B.slot < b.slot → r.2.cutTime (j + 1) ≤ z →
       RunExtends r ⟨B.root, .pending⟩ b.target := by
   sorry
+
+/-! ### `keep`: the records written after the opening -/
+
+/-- **Every confirmation after the opening's deadline is comparable with the opening.** A
+confirmation of slot `m` at an honest event strictly after `d` (and by `z`) is below a counted
+ballot of slot `m` (`carriedOn_confLock_drained`, base `d`): of a later slot it extends the
+opening (`opening_carried`), of the opening slot it is the opening (`OpeningHeadUnanimous`);
+an older slot's confirmation is below every opening-slot ballot, hence below the opening. -/
+theorem opening_confirmations_comparable (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (floor : OpeningFloorBelow r B z) :
+    ∀ v e p x m, ConfirmedEventAt r v e p x m → slotStart r B.slot + 6 * r.1.ΔAC < evtTime r e →
+      evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+      CompatibleNodes r ⟨B.root, .pending⟩ x := by
+  have hv := hclean.1
+  have hnc := hclean.2
+  have hΔ := r.1.ΔAC_pos
+  have : Nonempty V := ⟨r.2.key B.proposer⟩
+  have htime := proposed_evtTime hB.1
+  have hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by simpa only [htime] using margin
+  have hdz : slotStart r B.slot + 6 * r.1.ΔAC ≤ z := by simpa only [htime] using deadline
+  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
+  have healthy := hD.2.2.1
+  have hb : max g 0 + 10 * r.1.ΔAC ≤ slotStart r B.slot + 6 * r.1.ΔAC := by linarith only [hg]
+  have hbu : 4 * r.1.ΔAC * B.slot ≤ slotStart r B.slot + 6 * r.1.ΔAC :=
+    le_add_of_nonneg_right (by linarith only [hΔ])
+  have carried := carriedOn_confLock_drained hv hnc hD hAdm hb hbu
+  have hcarry := opening_carried hclean hB margin deadline hD hAdm unanimous floor
+  intro v e p x m hconf hde hez hvh
+  obtain ⟨⟨c, j, hc, hcs, hcj, hxc⟩, hlater, -⟩ :=
+    carriedOn_iff.mp carried v e p x m hconf hde hez hvh trivial
+  have hjz : evtTime r j ≤ z := hcj.trans hez
+  rcases lt_trichotomy m B.slot with hlt | heq | hgt
+  · -- an honest seat of the opening slot casts the opening
+    have hs : 1 ≤ B.slot := by
+      by_contra h
+      have h0 : B.slot = 0 := by omega
+      have hg' : max g 0 + 4 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (B.slot : Int) := hg
+      rw [h0] at hg'
+      simp only [Nat.cast_zero, mul_zero] at hg'
+      linarith only [hg', le_max_right g 0, hΔ]
+    have hprev : g ≤ slotStart r (B.slot - 1) := by
+      have hslot : ((B.slot - 1 : Nat) : Time) = (B.slot : Time) - 1 := by
+        rw [Int.ofNat_sub hs, Int.ofNat_one]
+      change g ≤ 4 * r.1.ΔAC * ((B.slot - 1 : Nat) : Time)
+      rw [hslot, mul_sub, mul_one]
+      change max g 0 + 4 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (B.slot : Time) at hg
+      linarith only [hg, le_max_left g (0 : Time)]
+    have hcard := hv.selValid (.c1 B.slot)
+    change (r.2.sel (.c1 B.slot)).card = min ep.headSeats (Fintype.card V) at hcard
+    have hne : (r.2.sel (.c1 B.slot)).Nonempty := Finset.card_pos.mp (by
+      rw [hcard]; exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨r.2.key B.proposer⟩))
+    have hmaj := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy healthy (s := B.slot)
+      (by change max g 0 ≤ 4 * r.1.ΔAC * (B.slot : Int) + r.1.ΔAC
+          change max g 0 + 4 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (B.slot : Int) at hg
+          linarith only [hg, hΔ])
+      (by change 4 * r.1.ΔAC * (B.slot : Int) + r.1.ΔAC ≤ r.2.horizon
+          change 4 * r.1.ΔAC * (B.slot : Int) + 6 * r.1.ΔAC ≤ z at hdz
+          linarith only [hdz, hzH, hΔ])) hne
+    obtain ⟨k, hk, hkh⟩ : ∃ k ∈ r.2.sel (.c1 B.slot),
+        r.2.point.HonestAt (r.2.key k) r.2.horizon := by
+      classical
+      by_contra hn
+      push Not at hn
+      have hf : ((r.2.sel (.c1 B.slot)).filter
+          fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon) = r.2.sel (.c1 B.slot) :=
+        Finset.filter_true_of_mem hn
+      rw [hf] at hmaj
+      omega
+    obtain ⟨ja, ha⟩ := openingCasts_of_unanimous hv healthy hzH hs hprev
+      (by linarith only [hdz, hΔ]) ((openingHeadUnanimous_iff r B z).mp unanimous) k hk hkh
+    have hat := (emittedAt_time hv ha).2
+    have hjaz : r.2.cutTime (ja + 1) ≤ z := by
+      change r.2.cutTime (ja + 1) ≤ 4 * r.1.ΔAC * (B.slot : Int) + r.1.ΔAC at hat
+      change 4 * r.1.ΔAC * (B.slot : Int) + 6 * r.1.ΔAC ≤ z at hdz
+      linarith only [hat, hdz, hΔ]
+    exact Or.inr (hlater ⟨k, B.slot, ⟨B.root, .pending⟩⟩ ja ha hlt hjaz)
+  · have ht := emitted_opening_target hv unanimous hc (hcs.trans heq) hjz
+    exact Or.inr (ht ▸ hxc)
+  · exact nodesComparable_iff.mp
+      (nodesComparable_of_common hv hnc (hcarry c j hc (hcs ▸ hgt) hjz) hxc)
 
 end Consensus.EpbsGoldilocks
 
