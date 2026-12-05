@@ -4,9 +4,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 
 /-! # Honest next-slot ballots are on the candidate's line (V2 consumer form)
 
-G4(b) conjunct 1 at slot `s + 1`: under a recovered Healthy start of the batch of slot `s` and the
-Healthy batch premise for the candidate `⟨b, PENDING⟩`, every slot-`(s+1)` HEAD ballot emitted by a
-seat honest at the horizon names a node comparable with `⟨b, PENDING⟩` in the honest refined tree.
+G4(b) conjunct 1 at slot `s + 1`: under the Healthy batch premise for the candidate
+`⟨b, PENDING⟩`, the FG drain to `ts(s) + 6Δ` and an honest proposal of `b`, every slot-`(s+1)`
+HEAD ballot emitted by a seat honest at the horizon names a node comparable with `⟨b, PENDING⟩`
+in the honest refined tree.
 
 The FG side of the proof is the voter's walk domain at the cast: (H1) `LineAboveReset` and (H2)
 `HighEntriesBelow` for `W = b` at the voter's store (`AC.highEntriesBelow_of_slots`, with the
@@ -23,7 +24,9 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 theorem nextSlotBallot_comparable (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {b : Beacon (Fintype.card V)} {s den : Nat}
     {full : Option (Beacon (Fintype.card V))} (hs : b.slot = s)
-    (hR : RecoveredBatchStart ep r s) (hB : HealthyBatch ep r s den ⟨b.root, .pending⟩ full)
+    (hB : HealthyBatch ep r s den ⟨b.root, .pending⟩ full)
+    (hD : FGDrained ep r s (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)) {i : Nat} (hP : Proposed ep r i b)
+    (hPh : r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * s + r.1.ΔAC))
     (hb : b ∈ HonestBlocks r) (hH : 4 * r.1.ΔAC * (s + 1) + 2 * r.1.ΔAC ≤ r.2.horizon) :
     ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
       a.slot = s + 1 → NodesComparable r ⟨b.root, .pending⟩ a.target := by
