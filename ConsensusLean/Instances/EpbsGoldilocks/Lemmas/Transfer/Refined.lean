@@ -2549,7 +2549,6 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
     (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     (hView : ScoreViewAgree p.heads q.heads)
-    {R : Beacon (Fintype.card V)} {u : Status} (hR : R ∈ q.frame.tree) (hBind : ChildBinds R Q u)
     (hResolved : (AC.walk (Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
         (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending) :
@@ -2567,8 +2566,26 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
       (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
     exact boundTree_iff.mpr fun C hC B hB => boundTree_iff.mp hBound C (hKeep hC) B (hKeep hB)
   have hP : WalkInput sp p true P := proposed_read_walkInput r hQs hQ.1 hp hpk
-  obtain ⟨-, -, hpTime, -, -, -⟩ := proposed_read_walk r hQs hQ.1 hp hpk
+  obtain ⟨-, hpFrame, hpTime, -, -, -⟩ := proposed_read_walk r hQs hQ.1 hp hpk
   have hpSlot : sp.slot p.time = k + 1 := hpTime ▸ slot_at_start r _ (k + 1)
+  have hTick : r.2.events[i]? = some (Model.Event.tick (r.2.key Q.proposer)
+      (4 * r.1.ΔAC * (k + 1 : Nat))) := by simpa only [hQs] using hQ.1.1
+  obtain ⟨hSlot, -⟩ := Family.lockSlot_proposalRead r hv rfl hTick
+  have hFs : p.frame.F.slot ≤ k := by
+    have hF := hFrameP.rooted.1
+    rw [hpFrame] at hF ⊢
+    obtain ⟨F, hF, hEq⟩ := hF
+    rw [← hEq]
+    exact (AC.lockSlot_iff.mp hSlot).1 F hF.1
+  have hFq := (hTree.le ⟨hFrameP.rooted.1, hFs⟩).1
+  have hFle := ((hFrameQ.rooted.2 p.frame.F hFq).slot_le hFrameQ.coherent).1
+  have hNotFinal : Q ≠ q.frame.F := by intro h; rw [← h, hQs] at hFle; omega
+  obtain ⟨R, hR, u, hBind⟩ : ∃ R ∈ q.frame.tree, ∃ u, ChildBinds R Q u := by
+    rcases Relation.ReflTransGen.cases_tail (hFrameQ.rooted.2 Q hMem) with h | ⟨R, _, hEdge⟩
+    · exact (hNotFinal h).elim
+    · obtain ⟨hR, _, hPar⟩ := hEdge
+      obtain ⟨u, hBind⟩ := boundTree_iff.mp hCastBound Q hMem R hR hPar
+      exact ⟨R, hR, u, hBind⟩
   have hRp : R ∈ p.frame.tree := (hTree.ge ⟨hR, Nat.lt_succ_iff.mp (hBind.2.1.trans_eq hQs)⟩).1
   have hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩ :=
     recorded_proposer_tip_of_binding hQs hQ.1 hp hpk hFrameP hRp hBind hResolved
@@ -2649,7 +2666,6 @@ theorem deadline_walk_of_proposer_replay {V : Type} [Fintype V] [DecidableEq V]
     (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     (hView : ScoreViewAgree p.heads q.heads)
-    {R : Beacon (Fintype.card V)} {u : Status} (hR : R ∈ q.frame.tree) (hBind : ChildBinds R Q u)
     (hResolved : (AC.walk (Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
         (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending) :
@@ -2666,7 +2682,7 @@ theorem deadline_walk_of_proposer_replay {V : Type} [Fintype V] [DecidableEq V]
         cast_full_line_ready_of_accepted hr hQ (by omega) hp hpk ha (ht ▸ hat) hq hh hs ht
           hMem hOld hw hwt hy hAwake
       exact ⟨A, hA, hEmit, hTime, hProposal, hPtc, hReady⟩)
-    hFrameP hFrameQ hTree hViable hView hR hBind hResolved
+    hFrameP hFrameQ hTree hViable hView hResolved
 
 /-- A strict majority of singleton resolved votes above the chosen child
 supplies the comparison even if the proposer skipped the edge. -/
