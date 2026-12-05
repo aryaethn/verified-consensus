@@ -256,6 +256,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Engin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envelope
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.History
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Operations
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability

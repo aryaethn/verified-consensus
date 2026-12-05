@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -11,7 +12,8 @@ variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [Decidab
   (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A)
 
 theorem output_valid : OutputValid S V cfg C := by
-  sorry
+  intro M _ r _ cap g _
+  exact Simulation.engine_output_valid S _ r.2 g
 
 theorem nested : Nested S V cfg C := by
   intro M _ c₁ c₂ g₁ g₂ hr h₁ h₂ r _
