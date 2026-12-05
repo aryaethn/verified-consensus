@@ -210,6 +210,10 @@ def ResolvedRelay (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
   ∀ a j, EmittedAt r a j → 1 ≤ a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
     r.2.cutTime (j + 1) ≤ z → RelayedResolved r (a.slot - 1) (r.2.key a.signer) j
 
+theorem resolvedRelay_iff {r : (epbsSystem ep V).Run} {g z : Time} : ResolvedRelay r g z ↔
+    ∀ a j, EmittedAt r a j → 1 ≤ a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
+      r.2.cutTime (j + 1) ≤ z → RelayedResolved r (a.slot - 1) (r.2.key a.signer) j := Iff.rfl
+
 /-- At cut `k`, node `y` has sampled, before the slot-`s` HEAD deadline `ts s + Δ`, the payload of
 every block on `P`'s line whose child towards `P` binds it FULL: a held envelope binding the block
 and a local observation of it (the `ready` test of `AC.tryHead`, Spec/AC.lean:283-286). -/
@@ -284,6 +288,10 @@ by `z`, the end of the synchrony `NetService` grants (stock bounds the votes by 
 def HeadRelay (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
   ∀ a j, EmittedAt r a j → 1 ≤ a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
     r.2.cutTime (j + 1) ≤ z → RelayedHeads r (a.slot - 1) (r.2.key a.signer) j
+
+theorem headRelay_iff {r : (epbsSystem ep V).Run} {g z : Time} : HeadRelay r g z ↔
+    ∀ a j, EmittedAt r a j → 1 ≤ a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
+      r.2.cutTime (j + 1) ≤ z → RelayedHeads r (a.slot - 1) (r.2.key a.signer) j := Iff.rfl
 
 /-- A block with root `ρ` above height `H` in the store of a node honest at a cut. -/
 def HighAt (r : (epbsSystem ep V).Run) (H : Nat) (ρ : Nat) : Prop :=
