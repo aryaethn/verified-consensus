@@ -12,6 +12,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 
 /-! # No sibling status above the voter's live locks (`StatusLockNoSplit`, lock clause)
 
@@ -287,6 +289,98 @@ theorem castEvent_read (hv : (epbsSystem ep V).Valid r) {c : HeadVote (Fintype.c
     obtain ⟨-, -, hcs, -⟩ := walkInput_of_head_cast r hv hq hqe
     have hqt₀ := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
     rw [hs, hcs, hqt, hqt₀]
+
+/-- Only the node of an event records tallies at it. -/
+theorem talliesAt_node {y : V} {i : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y i) : ∀ ev, r.2.events[i]? = some ev → ev.node = y := by
+  intro ev hev
+  by_contra hne
+  obtain ⟨h1, -⟩ := Family.atCut_succ_other (r := r) y (i := i)
+    (fun ev' h => by rw [hev] at h; cases h; exact hne)
+  have hnil : Reads.talliesAt r y i = [] := by
+    unfold Reads.talliesAt
+    rw [h1]
+    simp
+  rw [hnil] at hq
+  cases hq
+
+/-- **Named input: an optimistic confirmation has a three-quarter quorum of supporters**
+(`optimistic_quorum`, SameSlotRun.lean, with its supporter set `optimisticSupporters` as the
+witness): ballots of the read's support extending the confirmation, whose signers make three
+quarters of the committee. -/
+def OptimisticQuorum (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ (L : Family.Local ep (Model.pubOf r.1)) (q : Tally (Fintype.card V)) (x : Node),
+    q.kind = .optimistic → Compat.Confirms (Family.params L) q x →
+    ∃ S : Finset (HeadVote (Fintype.card V)),
+      3 * min (Fintype.card V) ep.headSeats ≤ 4 * (S.image Ballot.signer).card ∧
+      ∀ b ∈ S, b ∈ q.heads.support ∧ Extends q.frame x b.target
+
+theorem optimisticQuorum_iff : OptimisticQuorum r ↔
+    ∀ (L : Family.Local ep (Model.pubOf r.1)) (q : Tally (Fintype.card V)) (x : Node),
+      q.kind = .optimistic → Compat.Confirms (Family.params L) q x →
+      ∃ S : Finset (HeadVote (Fintype.card V)),
+        3 * min (Fintype.card V) ep.headSeats ≤ 4 * (S.image Ballot.signer).card ∧
+        ∀ b ∈ S, b ∈ q.heads.support ∧ Extends q.frame x b.target := Iff.rfl
+
+/-- **`StatusEventSupport` from the optimistic quorum.** The read is optimistic, of the cast's
+slot (`castEvent_read`); its quorum's signers are seated, so under the committee fault bound one
+is honest. That supporter is pooled after the event, so emitted at the event or before
+(`pool_ballot_emitted`); at the event itself it would be the cast (one ballot per signer and slot,
+`HonestEmitsOnce`), which the read does not hold. Its target is above the confirmation in the
+read's frame, so in the run. -/
+theorem statusEventSupport_of_quorum (hv : (epbsSystem ep V).Valid r)
+    {Q : Lock → Nat → Prop} {z : Time} {σ : Nat} (hF : CommitteeHonestHalf r σ)
+    (hσ : ∀ L n, Q L n → σ ≤ L.slot) (hE : HonestEmitsOnce r) (hOQ : OptimisticQuorum r) :
+    StatusEventSupport r Q z := by
+  classical
+  rw [statusEventSupport_iff]
+  intro L n hL _ c j hc _ hlt q' hq' hcq x hx
+  obtain ⟨hk, hqs⟩ := castEvent_read hv hc hq' hx
+  obtain ⟨S, hS3, hSm⟩ := optimisticQuorum_iff.mp hOQ _ q' x hk hx
+  have hi : j < r.2.events.length := emittedAt_lt_length hv hc
+  have hjH : r.2.cutTime (j + 1) ≤ r.2.horizon := by
+    have hv' : r.2.ExecutionValid := hv
+    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hi]
+    exact (hv'.in_horizon _ (List.getElem_mem hi)).2
+  obtain ⟨hlo, -⟩ := emittedAt_time hv hc
+  obtain ⟨-, -, hpool⟩ := AC.optTally_iff.mp (Family.optimistic_event hv _ hq' hk)
+  -- the supporters' signers are seated
+  have hseat : S.image Ballot.signer ⊆ r.2.sel (.c1 c.slot) := by
+    intro k hk'
+    obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hk'
+    obtain ⟨u, hu, hbs⟩ := hpool b (hSm b hb).1
+    have := (Compat.seated_iff.mp (Compat.seated_atCut hv _ (j + 1))).2 _ hu
+    rwa [hbs, hqs] at this
+  have hF' : 2 * (r.2.sel (.c1 c.slot) ∩ (r.2.sel (.c1 c.slot)).filter
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
+      min (Fintype.card V) ep.headSeats := by
+    rw [Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
+    exact committeeHonestHalf_iff.mp hF c.slot (by have := hσ L n hL; omega) (hlo.trans hjH)
+  obtain ⟨k, hk', hkF⟩ := Compat.half_quorum_honest hseat (by omega) hF'
+  have hkH : r.2.point.HonestAt (r.2.key k) r.2.horizon := by
+    by_contra h
+    exact hkF (Finset.mem_filter.mpr ⟨hseat hk', h⟩)
+  obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hk'
+  obtain ⟨hbq, hxb⟩ := hSm b hb
+  obtain ⟨u, hu, hbs⟩ := hpool b hbq
+  obtain ⟨j', hj', hbe⟩ := pool_ballot_emitted hv (by omega) hu
+    (fun hf => hkH (r.2.point.faultyAt_mono hjH hf))
+  refine ⟨b, j', ?_, hbe, by omega, ?_⟩
+  · rcases Nat.lt_succ_iff_lt_or_eq.mp hj' with h | rfl
+    · exact h
+    · exfalso
+      -- emitted at the cast's event: the event's node is both signers'
+      obtain ⟨qb, hqb, -, -⟩ := emittedAt_iff.mp hbe
+      obtain ⟨ev, hev⟩ : ∃ ev, r.2.events[j']? = some ev :=
+        ⟨_, List.getElem?_eq_getElem hi⟩
+      have hsig : b.signer = c.signer :=
+        r.2.key.injective ((talliesAt_node hqb ev hev).symm.trans (talliesAt_node hq' ev hev))
+      exact hcq (honestEmitsOnce_iff.mp hE b c j' j' hbe hc hsig (hbs.trans hqs) ▸ hbq)
+  · exact runExtends_of_tally hv hi
+      (by obtain ⟨q₀, hq₀, -, hhon⟩ := emittedAt_iff.mp hc
+          have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q₀
+            hq₀).1
+          exact hqt ▸ hhon) hq' hxb
 
 end Consensus.EpbsGoldilocks
 

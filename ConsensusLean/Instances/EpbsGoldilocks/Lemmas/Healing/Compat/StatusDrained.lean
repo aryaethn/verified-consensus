@@ -2,16 +2,19 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 
 /-! # The status carry in a drained admissible run, with the discharged inputs
 
 `statusCarried_of_drained_noSplit` (StatusAssembly.lean) with the anchor's lock clause from the
 source comparison (`statusLockNoSplit_of_sources`), the confirmation clause from the earlier
-supporter (`statusConfirmNoSplit_of_support`), and the readiness inputs from the drained run
+supporter (`statusConfirmNoSplit_of_support`,
+`statusEventSupport_of_quorum`), and the readiness inputs from the drained run
 (`statusLineSampled_of_drained`, `statusFullRetained_of_drained`). The remaining named inputs:
-`StatusFinalCase`, `StatusDomainInput`, `StatusFirstCover`, `StatusEventSupport`,
-`StatusCutSource` (discharged for the high source family by `statusCutSource_highSourceLock`),
-and the family's same-slot comparability and beacon carry. -/
+`StatusFinalCase`, `StatusDomainInput`, `StatusFirstCover`, `CastLockProvenance` and
+`OptimisticQuorum` (C-AC's pinned forms), `StatusCutSource` (discharged for the high source family
+by `statusCutSource_highSourceLock`), and the family's same-slot comparability, beacon carry and
+committee fault bound. -/
 
 public section
 
@@ -25,7 +28,8 @@ theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hS : RefinedSameSlot r Q) (hP : CastLockProvenance r)
-    (hQc : StatusCutSource r Q) (hE : StatusEventSupport r Q z)
+    (hQc : StatusCutSource r Q) {σ : Nat} (hF : CommitteeHonestHalf r σ)
+    (hσ : ∀ L n, Q L n → σ ≤ L.slot) (hOQ : OptimisticQuorum r)
     (hFin : StatusFinalCase r Q z) (hDom : StatusDomainInput r Q z)
     (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
@@ -37,7 +41,8 @@ theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
     StatusCarried r Q z :=
   statusCarried_of_drained_noSplit hv hnc hD hC hFin hP
     (statusLockNoSplit_of_sources hv hnc hC hS hQc hQz hBA
-      (statusConfirmNoSplit_of_support hv hnc hC hQz hBA hE))
+      (statusConfirmNoSplit_of_support hv hnc hC hQz hBA
+        (statusEventSupport_of_quorum hv hF hσ (honestEmitsOnce_of_run hv) hOQ)))
     hDom hFirst hQg hQz hBA hFB (statusLineSampled_of_drained hv hnc hD hC hQg hFB)
     (statusFullRetained_of_drained hv hnc hD hAdm hC hQg)
 
