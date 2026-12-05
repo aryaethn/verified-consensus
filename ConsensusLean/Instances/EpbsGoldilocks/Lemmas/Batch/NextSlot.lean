@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -81,10 +82,9 @@ theorem linesStep_of_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
 /-- **Seated, horizon-honest ballots of the candidate's slot and the next are above it.** In a
 drained run with the Healthy batch premise for `⟨b, PENDING⟩`, an honest block `b` of slot at
 least one, a seated-slot seed ballot naming `b` and `b`'s line voted by `z` (the drain at or after
-`ts(b.slot) + 5Δ`), given that horizon-honest slot-`b.slot` ballots name a PENDING target
-(`hS2`) and, from the claim for the earlier events, the line of the locks of a walk input
-(`hRunStep`). At an honest next-slot cast,
-the voter's finalized block is below `b` (`finalized_anc_candidate_run`, with the high joint locks
+`ts(b.slot) + 5Δ`), given, from the claim for the earlier events, the line of the locks of a
+walk input (`hRunStep`). Horizon-honest slot-`b.slot` ballots name `⟨b, PENDING⟩`
+(`healthyBallot_root`, `emitted_target_pending`). At an honest next-slot cast, the voter's finalized block is below `b` (`finalized_anc_candidate_run`, with the high joint locks
 from the earlier events, `linesStep_of_line`), so it holds `b` (`nextCast_holds_candidate`) and is
 ready (`nextCast_ready`). -/
 theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
@@ -107,8 +107,6 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
     {a₀ : HeadVote (Fintype.card V)} {j₀ : Nat} (ha₀ : EmittedAt r a₀ j₀)
     (ha₀z : r.2.cutTime (j₀ + 1) ≤ z) (ha₀u : u ≤ a₀.slot) (ha₀s : a₀.slot = b.slot)
     (ha₀b : a₀.target.root = b.root) (hz5 : 4 * r.1.ΔAC * b.slot + 5 * r.1.ΔAC ≤ z)
-    (hS2 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot →
-      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → c.target.status = .pending)
     (hVoted : LineVotedBy r b z)
     (hRunStep : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
@@ -133,6 +131,17 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
   have hcutT : r.2.cutTime (j + 1) = q.time := by simpa only [Model.Run.cutTime, he] using het
   have hvh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := hcutT ▸ hqh
   have IH : NextLineBefore r b j := fun c jc hjc => ih jc hjc c
+  -- horizon-honest slot-`b.slot` ballots name `⟨b, PENDING⟩`
+  have hS2 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot →
+      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → c.target.status = .pending := by
+    intro c jc hc hcs hch
+    obtain ⟨qc, hqc, hec, -⟩ := emittedAt_iff.mp hc
+    obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hqc hec
+    have hroot := healthyBallot_root hv hB hH hFrame hc hch (hcs ▸ emittedAt_seated hv hc) hcs
+    have hTb : T = b := (heldBlocks_coherent hv hnc).1
+      (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hT⟩) (honestBlocks_subset_held hbH)
+      (hTr.trans hroot)
+    exact emitted_target_pending hv hc hT hTr (by rw [hTb, hcs])
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   obtain ⟨-, hct, -, hhi⟩ := head_cast_sends hv hq hem
   have hjt : evtTime r j < 4 * r.1.ΔAC * (b.slot + 2 : Nat) := by
