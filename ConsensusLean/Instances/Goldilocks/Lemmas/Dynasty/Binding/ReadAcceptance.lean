@@ -362,5 +362,79 @@ theorem justification_checkpoint {sp : AC.ACParams} {R : Registry sp.n}
     (countingState r.preState (Store.blockView AsChainShape.encodeAC B))).2.1.trans
       (countingState_fields r.preState (Store.blockView AsChainShape.encodeAC B)).2.1)
 
+set_option backward.isDefEq.respectTransparency false in
+/-- A finality event on the reader's history is accepted by the original handler
+batch, retaining its exact candidate, pre-state, signer set and installed pair. -/
+theorem finality_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
+    {V : Type} [DecidableEq V] (P : Valset.FGPolicy sp.n) (key : Fin sp.n ≃ V)
+    (pre post st : AsChainShape.State sp (policyRegistry P) binding) (B : Blk sp)
+    (hs : Store.Reachable AsChainShape.encodeAC (goldilocksNode sp).genesisPayload st.fg)
+    {next : Store sp.toParams (AC.Payload sp.n) (policyRegistry P)}
+    (htime : ¬ sp.toParams.slotOf st.envelope.now < B.slot)
+    (hadmit : Store.onBlock AsChainShape.encodeAC st.fg B = some next)
+    {chain candidate : List (FGBlock sp.n)} {j root : Nat}
+    {s : ChainState sp.n (PolicyApp P)} {votes : Finset (Fin sp.n)}
+    (hf : FinalityEvent { sp.toParams.fg with registry := policyRegistry P }
+      chain j root s votes candidate)
+    (hcan : candidate = (st.fg.chains (B.parent.getD sp.genesisRoot)).map
+      (Store.blockView AsChainShape.encodeAC) ++ [Store.blockView AsChainShape.encodeAC B])
+    (before after : List (AsChainShape.Receipt sp (policyRegistry P)))
+    (hseg : post.consumed.drop pre.consumed.length =
+      before ++ AsChainShape.receipts st B ++ after)
+    (htips : ∀ q ∈ before, (q.candidate.map (·.root)).getLast? ≠ some B.root) :
+    ∃ r ∈ post.consumed.drop pre.consumed.length,
+      r.candidate = candidate ∧ r.preState = s ∧ r.test.height = j ∧
+      r.test.signers = votes ∧ r.test.previous = s.cfg.previous ∧
+      r.test.current = s.cfg.current ∧ r.test.passed = true ∧
+      r.checkpoint = some root ∧
+      AsChainShape.accepted P key pre post
+        (AsChainShape.reindexEvent key (AsChainShape.testEvent sp P r)) =
+          some ((AsChainShape.prefixThrough sp.genesisRoot root candidate).map (·.root)) := by
+  obtain ⟨prior, b, suffix, t, _, hc, hr, _, hbest, hvotes⟩ :=
+    (finalityEvent_iff _ _ _ _ _ _ _).mp hf
+  have he := hc.symm.trans hcan
+  have hprefix := congrArg List.dropLast he
+  simp only [List.dropLast_concat] at hprefix
+  have hb := congrArg List.getLast? he
+  simp only [List.getLast?_concat, Option.some.injEq] at hb
+  have hstate : st.fg.chainState (B.parent.getD sp.genesisRoot) = s := by
+    have hrep := Store.chains_replay hs (B.parent.getD sp.genesisRoot)
+    rw [← hprefix, hr] at hrep
+    exact (Option.some.inj hrep).symm
+  have hselect : bestFinal (st.fg.chainState (B.parent.getD sp.genesisRoot)).cfg
+      (countingState (st.fg.chainState (B.parent.getD sp.genesisRoot))
+        (Store.blockView AsChainShape.encodeAC B)) = some (j, root) := by
+    rw [hstate, ← hb]
+    exact hbest
+  obtain ⟨r, hmem, hrc, hrp, hh, hv, hp, hq, hpass, hroot, ha⟩ :=
+    selected_batch_acceptance P key pre post st B hs htime hadmit hselect before after hseg htips
+  have hrc' := hrc.trans hcan.symm
+  have hrp' := hrp.trans hstate
+  refine ⟨r, hmem, hrc', hrp', hh, ?_, ?_, ?_, hpass, hroot, ?_⟩
+  · rw [hv, hrp', ← hb]
+    exact hvotes.symm
+  · exact hp.trans (congrArg (fun x => x.cfg.previous) hrp')
+  · exact hq.trans (congrArg (fun x => x.cfg.current) hrp')
+  · simpa only [hrc'] using ha
+
+/-- Concrete acceptance is preserved by the fixed engine reader at the receipt's
+actual consumed transition, rather than at an arbitrary later cut. -/
+theorem receipt_engine_acceptance {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (run : (Sys (AsChainShape.goldilocks S P) V).Run)
+    (hn : 1 ≤ Fintype.card V) (v : V) (k : Nat)
+    (r : AsChainShape.Receipt (S.params (Model.pubOf run.1) hn) (policyRegistry (P _)))
+    (hr : r ∈ (Simulation.stateAt S P run.2 hn v (k + 1)).consumed.drop
+      (Simulation.stateAt S P run.2 hn v k).consumed.length) :
+    (AsChainShape.engineReadouts S P V).acceptance run v (k + 1)
+      (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r)) =
+      AsChainShape.accepted (P _) run.2.key (Simulation.stateAt S P run.2 hn v k)
+        (Simulation.stateAt S P run.2 hn v (k + 1))
+        (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r)) := by
+  obtain ⟨e, he, hv⟩ := Simulation.consumed_transition_event S P run.2 hn v k r hr
+  simp only [Valset.EngineReadouts.acceptance, he, ite_eq_left hv]
+  dsimp only [AsChainShape.engineReadouts]
+  rw [dite_eq_left hn]
+
 end Consensus.Goldilocks.Dynasty.Binding
 end
