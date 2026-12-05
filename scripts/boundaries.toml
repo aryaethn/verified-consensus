@@ -249,7 +249,8 @@ reason = "Ledger comparison uses FG parent closure and its retained AC header co
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastStatus"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it)."
 

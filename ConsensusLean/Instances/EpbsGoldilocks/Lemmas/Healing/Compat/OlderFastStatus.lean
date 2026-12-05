@@ -3,6 +3,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Propo
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 
 /-! # The status of an older fast lock is carried to an honest proposal
 
@@ -108,6 +112,28 @@ theorem AC.proposerCover_of_seats {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   rcases (hSeats k hk).2 with h | ⟨a, -, hak, has, hx⟩
   · exact Or.inl h
   · exact Or.inr ⟨a, has, hak, hx⟩
+
+/-! ### FULL edges from a counted honest ballot -/
+
+/-- **The FULL edges below an honest ballot's target are honestly admitted and available** by
+its caster's next cut (`full_source_evidence`, `admission_of_ready`): the premise `hadm` of
+`proposalRead_line_ready` for a node below a counted honest ballot, with `T₀` the cast's time. -/
+theorem admission_of_counted (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
+    (hSS : SampleSound r avail) {a : HeadVote (Fintype.card V)} {ja : Nat}
+    (ha : EmittedAt r a ja) {x : Node} (hxa : RunExtends r x a.target)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (hBx : RunExtends r ⟨B.root, .full⟩ x) :
+    ∃ (P : Envelope (Fintype.card V)) (y : V) (j : Nat) (u : Time), P.Binds B id ∧
+      SendOrAdmitAt r y j (.envelope P) ∧ r.2.point.HonestAt y (evtTime r j) ∧
+      evtTime r j ≤ r.2.cutTime (ja + 1) ∧ avail (payloadId B) u ∧ u ≤ r.2.cutTime (ja + 1) := by
+  have hi : ja < r.2.events.length := emittedAt_lt_length hv ha
+  have hvh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (ja + 1)) := by
+    obtain ⟨q₀, hq₀, -, hhon⟩ := emittedAt_iff.mp ha
+    exact (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ ja hi q₀ hq₀).1 ▸ hhon
+  obtain ⟨P, j, u, hP, hs, hyj, hjT, hav, hu⟩ := admission_of_ready hv hSS (Nat.succ_le_of_lt hi)
+    hvh (full_source_evidence hv hnc hB ha (runExtends_trans hBx hxa))
+  exact ⟨P, _, j, u, hP, hs, hyj, hjT, hav, hu⟩
 
 end Consensus.EpbsGoldilocks
 
