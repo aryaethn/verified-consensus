@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
@@ -20,36 +21,6 @@ namespace Consensus.EpbsGoldilocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run}
 
-/-- Like `ConfirmedEvent`, but retaining the slot of the HEAD batch read by the selection. -/
-def SlottedConfirmation (r : (epbsSystem ep V).Run) (y : V) (i p s : Nat) (x : Node) : Prop :=
-  ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
-    ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
-      q.kind = .regular ∧ q.slot = s ∧
-        Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
-    let sp := Family.params (Reads.atCut r y i)
-    let t := evtTime r i
-    let Φ := eraseFrame ℓ.frame
-    s = sp.slot t ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
-      (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some x)
-
-theorem confirmedEvent_iff_exists_slot {y : V} {i p : Nat} {x : Node} :
-    ConfirmedEvent r y i p x ↔ ∃ s, SlottedConfirmation r y i p s x := by
-  constructor
-  · rintro ⟨e, he, ℓ, hℓ, h | h⟩
-    · obtain ⟨q, hq, hk, hs⟩ := h
-      exact ⟨q.slot, e, he, ℓ, hℓ, Or.inl ⟨q, hq, hk, rfl, hs⟩⟩
-    · exact ⟨_, e, he, ℓ, hℓ, Or.inr ⟨rfl, h⟩⟩
-  · rintro ⟨_, e, he, ℓ, hℓ, h | h⟩
-    · obtain ⟨q, hq, hk, _, hs⟩ := h
-      exact ⟨e, he, ℓ, hℓ, Or.inl ⟨q, hq, hk, hs⟩⟩
-    · exact ⟨e, he, ℓ, hℓ, Or.inr h.2⟩
-
-theorem SlottedConfirmation.event_lt_length {y : V} {i p s : Nat} {x : Node}
-    (h : SlottedConfirmation r y i p s x) : i < r.2.events.length := by
-  obtain ⟨_, he, _, _, _⟩ := h
-  by_contra! hi
-  simp [eventLog, List.getElem?_eq_none hi] at he
-
 /-- Both kinds of event select an actual refined candidate in their own call frame.
 The regular case supplies strict resolved support; the optimistic case supplies actual votes. -/
 theorem SlottedConfirmation.support {y : V} {i p s : Nat} {x : Node}
@@ -60,7 +31,7 @@ theorem SlottedConfirmation.support {y : V} {i p s : Nat} {x : Node}
         3 * (Family.params (Reads.atCut r y i)).committeeSize ≤
           4 * (Confirmation.actual Φ D x).card) := by
   classical
-  obtain ⟨_, _, ℓ, _, h | h⟩ := h
+  obtain ⟨_, _, ℓ, _, h | h⟩ := slottedConfirmation_iff.mp h
   · obtain ⟨q, _, _, rfl, hs⟩ := h
     have hc := (Confirmation.deepest_spec hs).1
     exact ⟨q.frame, q.heads, hc.1, Or.inl hc.2⟩

@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
@@ -154,16 +155,6 @@ theorem optimisticRelayed_iff {g z : Time} : OptimisticRelayed r g z ↔
       q₁.kind = .optimistic → q₁.slot = s → RegularRead r v₂ i₂ q₂ s x₂ →
       g ≤ 4 * r.1.ΔAC * s → 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
       ∀ v ∈ q₁.heads.support, HoldsOrEquivocates q₂.heads v := Iff.rfl
-
-/-- **Named input: an honest signer emits one HEAD ballot per slot** (`AC.tryHead` sets `voted`;
-it votes only when joined, so a restart cannot reopen the slot). -/
-def HonestEmitsOnce (r : (epbsSystem ep V).Run) : Prop :=
-  ∀ a b : HeadVote (Fintype.card V), ∀ j j', EmittedAt r a j → EmittedAt r b j' →
-    a.signer = b.signer → a.slot = b.slot → a = b
-
-theorem honestEmitsOnce_iff : HonestEmitsOnce r ↔
-    ∀ a b : HeadVote (Fintype.card V), ∀ j j', EmittedAt r a j → EmittedAt r b j' →
-      a.signer = b.signer → a.slot = b.slot → a = b := Iff.rfl
 
 /-- The resolved supporters of an optimistic read extending its selection. -/
 noncomputable def optimisticSupporters (q : Tally (Fintype.card V)) (x : Node) :
