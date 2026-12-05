@@ -29,8 +29,8 @@ structure Service (Idx : Type) where
   adoptionHandoffs_ge_three : 3 ≤ adoptionHandoffs
   adoptionHandoffs_le_three : adoptionHandoffs ≤ 3
   /-- Public per-unit allowance covers gate waiting AND FIFO service. -/
-  epochsPerChurnUnit : Nat
-  epochsPerChurnUnit_pos : 0 < epochsPerChurnUnit
+  epochsPerChurnUnit : Idx → Nat
+  epochsPerChurnUnit_pos : ∀ idx, 0 < epochsPerChurnUnit idx
 
 /-- Requests precede the marker of the same block. Epoch stamps and finality
 markers are committed inputs, not inferred from the plain request ledger. -/
@@ -234,7 +234,7 @@ structure ServiceBinding {Idx : Type} (P : Policy V) (Q : P.Serves) (D : Service
   gateAndDrainBound : ∀ idx pre x t, Fresh P pre x → LogOrdered (pre ++ [.request x t]) →
     gateWait pre x t * D.epochDuration +
       ((Q.backlog pre x + Q.churn) / Q.churn) * D.handoffInterval idx ≤
-    (Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) * D.epochDuration
+    (Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit idx) * D.epochDuration
   assignment : ∀ pre x h f, Q.assigned pre x h f ↔ x ∈ popped (P.replay pre).1 h f
   queueInit : queue P.init = []
   queueAfterRequest : ∀ pre x t, Fresh P pre x →

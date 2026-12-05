@@ -23,7 +23,7 @@ def Due (S : System V) (P : Policy (Slot V)) (I : Interface S) (g : S.schema.Id)
 def deadline (S : System V) {Prog : Type} (K : Contract Prog) (P : Policy (Slot V))
     (Q : P.Serves) (D : Service K.Idx) (idx : K.Idx) (r : S.Run) (pre : CommittedLog) (x : Tx)
     (_t : Nat) (stable : Time) : Time :=
-  stable + ((Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) *
+  stable + ((Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit idx) *
     D.epochDuration + D.epochDuration + D.adoptionHandoffs * D.handoffInterval idx : Nat) *
     (S.pt r).env.ΔAC + S.cDur K r
 /-- Marker recurrence and faithful canonical stamps are NEW protocol obligations,
