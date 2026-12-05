@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.MajorityThrough
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
@@ -14,7 +15,10 @@ timeout retreat stops at or above the ready `x` (`retreat_extends`) and presenti
 down the refined tree (`extends_present`). (4): the recorded cast walk's head is at or above
 `x` when its anchor is comparable with `x` (`walk_extends_of_comparable`): from an anchor below
 `x` the majority carries the walk through `x` (`walk_through_of_majority`); from an anchor at or
-above `x` every walk head extends the anchor. -/
+above `x` every walk head extends the anchor. The voter's restricted domain set is viable on the
+line to a previous-slot block `B` stamped before the freeze as soon as the whole frame has a
+viable head above `B` (`viable_voterDomainSet_of_witness`): that head is `B` itself, or of the
+current slot, so it is in the restricted set either way. -/
 
 public section
 
@@ -90,6 +94,35 @@ theorem walk_extends_of_comparable {q : Tally sp.n} {A : State sp.n}
   rw [ha] at hw
   rw [(walk_head_eq hA hq).2.2]
   exact hxa.trans hw
+
+open Classical in
+/-- **The voter's domain set is viable on the line to a previous-slot block** with its line
+stamped before the freeze, given a viable head of the whole frame above it: every frame block
+has slot at most the current one, so a strict descendant of `B` is of the current slot. -/
+theorem viable_voterDomainSet_of_witness {A : State sp.n} {Φ : Frame sp.n} {t : Time}
+    (hAncSlot : ∀ X Y, Φ.Anc X Y → X = Y ∨ X.slot < Y.slot)
+    (hslot : ∀ X ∈ Φ.tree, X.slot ≤ sp.slot t) {B : Beacon sp.n} (hBs : B.slot + 1 = sp.slot t)
+    (hstamp : ∀ B' ∈ Φ.tree, Φ.Anc B' B →
+      A.targetStamp ⟨B'.root, .pending⟩ <
+        Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)))
+    {W : Beacon sp.n} (hW : W ∈ Φ.tree) (hWv : W ∈ Φ.viableHeads) (hBW : Φ.Anc B W) :
+    ∀ B' ∈ Φ.tree, Φ.Anc Φ.F B' → Φ.Anc B' B →
+      B' ∈ Φ.viableTree (voterDomainSet sp A Φ t) := by
+  intro B' hB' hFB' hB'B
+  have hWS : W ∈ voterSet sp A Φ t := by
+    refine voterSet_iff.mpr ⟨hW, ?_⟩
+    rcases hAncSlot B W hBW with rfl | hlt
+    · exact Or.inl (hstamp _ hW .refl)
+    · have := hslot W hW
+      exact Or.inr ⟨W, hW, by omega, .refl⟩
+  have hv : B' ∈ Φ.viableTree (voterSet sp A Φ t) :=
+    ⟨voterSet_iff.mpr ⟨hB', Or.inl (hstamp B' hB' hB'B)⟩, hFB', W, hWS, hWv, hB'B.trans hBW⟩
+  rw [voterDomainSet_eq]
+  split
+  · rename_i h
+    rw [h] at hv
+    exact (Set.notMem_empty _ hv).elim
+  · exact hv
 
 end Consensus.EpbsGoldilocks
 
