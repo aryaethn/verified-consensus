@@ -324,6 +324,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Adjacent and the drained heads assembly consume honest_heads_target_proposal_of_inputs; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "Deadline score agreement uses the served cast's frame inclusion and proposer service; adequacy is reached only through DeadlineCastSubset and ProposerSeats."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "An honest FULL voter's readiness uses the verified envelope and sample of its FULL cast (tryHead_full_source, tryHead_full_ready)."
@@ -1972,7 +1978,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerResolved",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastProposal",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeadBacking",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeads",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.RefinedSubset",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun",
