@@ -457,6 +457,33 @@ theorem signAt_fin_entry {x : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : S
   exact ⟨q, fin_pair_entry_of_attest (reachable_fgBeforeCall (r := r) x k q) hatt hfin⟩
 
 open Goldilocks in
+/-- A horizon-honest signature above `H` whose finality pair is at height `h` names, in that
+pair, the entry `E` of height `h` on the carrier's line, read in a later cut of the signer
+that holds `E ⪯ Q`. -/
+theorem fin_pair_on_line {H : Nat} {Q : Beacon (Fintype.card V)} {K : Nat}
+    (hT : HighTargetsOnLine r H Q K) {x : V} (hx : r.2.point.HonestAt x r.2.horizon)
+    {k c' : Nat} (hkK : k < K) (hkc : k < c') (hc' : c' ≤ r.2.events.length)
+    {a : FG.Att (Fintype.card V)} (hs : SignAt r x k a) (hah : H < a.h) {h T : Nat}
+    (hfin : a.fin = some (h, T)) {E : Beacon (Fintype.card V)}
+    (hQ : Q ∈ (Reads.atCut r x c').node.fg.tree) (hE : E ∈ (Reads.atCut r x c').node.fg.tree)
+    (hEQ : (Reads.atCut r x c').node.fg.Anc E Q)
+    (hEs : ((Reads.atCut r x c').node.fg.σ E.root).Th = E.root)
+    (hEh : ((Reads.atCut r x c').node.fg.σ E.root).h = h) : T = E.root := by
+  let st := (Reads.atCut r x c').node.fg
+  have hr := reachable_atCut (r := r) x c'
+  obtain ⟨q, J, hJ, X, hX, hXr, -, hJX, hJr, hJh, hJs⟩ := signAt_fin_entry hs hfin
+  obtain ⟨hsub, hσ⟩ := fgBeforeCall_sub_atCut (r := r) (y := x) (q := q) hkc
+  have hJh' : (st.σ J.root).h = (st.σ E.root).h :=
+    ((congrArg FG.ChainState.h (hσ J hJ)).trans hJh).trans hEh.symm
+  have hJs' : (st.σ J.root).Th = J.root := (congrArg FG.ChainState.Th (hσ J hJ)).trans hJs
+  obtain ⟨t, o, hsend, hrel, hmsg⟩ := signAt_released hs
+  have hc := (highTargetsOnLine_iff r H Q K).mp hT k hkK x t o hsend hrel hx a hmsg hah
+    x c' hc' X (hsub hX) hXr Q hQ rfl
+  have heq := entry_eq_of_below_comparable hr hE (hsub hJ) hQ hEQ (hJX.mono hsub) hEs hJs'
+    hJh' hc
+  rw [← hJr, heq]
+
+open Goldilocks in
 /-- **Honest records above the reset lie on the carrier's line.** Under the high-target cover,
 a horizon-honest node's record at a cut `c` has its targets, timeouts and locks at a height
 `h` above `H` naming the entry `E` of height `h` on the line of `Q`, measured in a later cut
