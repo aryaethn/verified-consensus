@@ -550,6 +550,8 @@ the caster holds an envelope binding `B` and a sample of its payload before the 
 (`payloadSample_of_receipts`), which is ready at the proposer's read
 (`proposalRead_ready_sharp`). So for any gate `G` that forces `B.slot = k` (such as the replay's
 direct-majority disjunct), a cast-domain FULL rival passing `G` is in the proposer's domain.
+A gate disjunct that does not force `B.slot = k` (the replay's older-FULL disjunct) instead
+supplies its own payload sample by the freeze, a named premise.
 
 Run-level premises: `ServiceR`, `SampleSound`, `NetService r g z`; the proposer honest at its
 tick, awake on `[ts k, ts(k+1)]`, restarting only by `ts(k) + 3Δ`; the GST at most
@@ -584,22 +586,25 @@ theorem splitF_fresh (hv : (epbsSystem ep V).Valid r)
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
-    (G : Beacon (Fintype.card V) → Prop) (hG : ∀ B, G B → B.slot = k) :
+    (G : Beacon (Fintype.card V) → Prop)
+    (hG : ∀ B ∈ q.frame.tree, G B →
+      B.slot = k ∨ PayloadSample r avail B (4 * r.1.ΔAC * k + 3 * r.1.ΔAC)) :
     ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
       Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       dq ⟨B.root, .full⟩ → G B → dp ⟨B.root, .full⟩ := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   refine splitF_of_frames_gated hP hA hp hq hQ hRoot hCastBound hRooted hTree hViable hSlots
     hUnique G fun B Cc hB hCc hBC _ hd hGB => ?_
-  have hBs := hG B hGB
-  have hfr := freshFullReady_of_walkInput hA hq hd B hB (by rw [hqs, hBs]) rfl
-  rw [hqs] at hfr
-  rcases hfr with hfb | ⟨-, E, hE, hEb, hEt, o, ho, hoid, hot⟩
-  · exact absurd hfb (not_fullBound_of_empty_child hBs hCc hBC hSlots hUnique)
-  have hfz := Family.freeze_succ (Reads.atCut r y j) k
-  rw [hfz] at hEt hot
-  have hsam : PayloadSample r avail B (4 * r.1.ΔAC * k + 3 * r.1.ΔAC) :=
-    payloadSample_of_receipts hv hSS hjl hyj ⟨E, hAE hE, hEb, hEt⟩ ⟨o, hAO ho, hoid, hot⟩
+  have hsam : PayloadSample r avail B (4 * r.1.ΔAC * k + 3 * r.1.ΔAC) := by
+    rcases hG B hB hGB with hBs | hsam
+    · have hfr := freshFullReady_of_walkInput hA hq hd B hB (by rw [hqs, hBs]) rfl
+      rw [hqs] at hfr
+      rcases hfr with hfb | ⟨-, E, hE, hEb, hEt, o, ho, hoid, hot⟩
+      · exact absurd hfb (not_fullBound_of_empty_child hBs hCc hBC hSlots hUnique)
+      have hfz := Family.freeze_succ (Reads.atCut r y j) k
+      rw [hfz] at hEt hot
+      exact payloadSample_of_receipts hv hSS hjl hyj ⟨E, hAE hE, hEb, hEt⟩ ⟨o, hAO ho, hoid, hot⟩
+    · exact hsam
   have hk0 : (0 : Time) ≤ 4 * r.1.ΔAC * k :=
     Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
   have hT : 4 * r.1.ΔAC * k + 3 * r.1.ΔAC + r.1.ΔAC = 4 * r.1.ΔAC * (k + 1 : Nat) := by
