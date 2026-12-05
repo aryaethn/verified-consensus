@@ -277,6 +277,30 @@ theorem headWalk_cover_node (hTree : Φ.tree.Finite)
   · have := rank_pending_le hTree (sp := sp) b
     omega
 
+open Classical in
+/-- **A three-quarter quorum with fewer than half of the seats faulty is a cover's count.** Let
+the participants of `V` be seats, `Q` a set of seats with `3 |seats| ≤ 4 |Q|`, and `F` a set
+with `2 |F| < |seats|` containing every signer of `Q` that equivocates in `V`. Then fewer
+participants are outside `Q` or equivocating than `Q` has members: the `hCount` of
+`headWalk_cover_node` and `walk_proposer_cover` with `S := Q`. -/
+theorem cover_count {V : Declaration sp.n Node} (seats Q F : Finset (Fin sp.n))
+    (hPart : V.participants ⊆ seats) (hQ : Q ⊆ seats)
+    (hQc : 3 * seats.card ≤ 4 * Q.card) (hFc : 2 * F.card < seats.card)
+    (hEq : ∀ k ∈ Q, 1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card → k ∈ F) :
+    (V.participants.filter fun k => k ∉ Q ∨
+      1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card < Q.card := by
+  have hsub : (V.participants.filter fun k => k ∉ Q ∨
+      1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card) ⊆ (seats \ Q) ∪ F := by
+    intro k hk
+    obtain ⟨hp, hk⟩ := Finset.mem_filter.mp hk
+    by_cases hkQ : k ∈ Q
+    · exact Finset.mem_union_right _ (hEq k hkQ (hk.resolve_left (not_not.mpr hkQ)))
+    · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hPart hp, hkQ⟩)
+  have h1 := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+  have h2 := Finset.card_sdiff_add_card_inter seats Q
+  rw [Finset.inter_eq_right.mpr hQ] at h2
+  omega
+
 variable {A : State sp.n} {t : Time}
 
 open Classical in
