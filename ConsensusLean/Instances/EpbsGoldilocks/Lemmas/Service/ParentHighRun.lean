@@ -57,18 +57,16 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **A high joint lock two or more slots older than a post-drain honest proposal refines it**
-(`runExtends_proposal_of_highLock` at the proposal, drained at its slot, with the seat witness
-`seatTarget_above_F`): for a high joint lock `l` of a cut by `z` with `l.slot + 2 ≤ B.slot`, `l`'s
-target refines `⟨B, PENDING⟩`. -/
-theorem runExtends_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+/-- **The proposal-level setup of a post-drain honest proposal**: its slot is a successor, its
+event is a successor, the run is drained at its slot, it is an honest block, and its proposer is
+honest at its event, which is by `z`. -/
+theorem proposal_setup_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
-    (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z)
-    {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
-    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) (h2 : l.slot + 2 ≤ B.slot) :
-    RunExtends r l.target ⟨B.root, .pending⟩ := by
+    (hD : DrainedAt ep r g aR u z) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z) :
+    ∃ s j, B.slot = s + 1 ∧ i = j + 1 ∧ DrainedAt ep r g aR B.slot z ∧ B ∈ HonestBlocks r ∧
+      HonestCut r (r.2.key B.proposer) i ∧
+      r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i) ∧ evtTime r i ≤ z := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hdr : drainTime ep r aR ≤ u := hD.2.2.2.2.1
   unfold drainTime at hdr
@@ -111,6 +109,21 @@ theorem runExtends_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Vali
     rw [h2] at h3
     rw [hti, hka] at hle
     nlinarith
+  exact ⟨s, j, hs, hij, hD', hCH, hcut, hy, hzi⟩
+
+/-- **A high joint lock two or more slots older than a post-drain honest proposal refines it**
+(`runExtends_proposal_of_highLock` at the proposal, drained at its slot, with the seat witness
+`seatTarget_above_F`): for a high joint lock `l` of a cut by `z` with `l.slot + 2 ≤ B.slot`, `l`'s
+target refines `⟨B, PENDING⟩`. -/
+theorem runExtends_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z)
+    {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) (h2 : l.slot + 2 ≤ B.slot) :
+    RunExtends r l.target ⟨B.root, .pending⟩ := by
+  obtain ⟨s, j, hs, hij, hD', hCH, hcut, hy, hzi⟩ := proposal_setup_of_drained hv hnc hD hB hu hz
   exact runExtends_proposal_of_highLock hv hnc hD' hAdm hB.1 hs hij hCH hcut hy hzi
     (seatTarget_above_F hv hnc hD' hB.1 hs hy hzi) hl hn hnz h2
 
@@ -123,6 +136,7 @@ theorem seed_below_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Vali
     (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z) :
     ∃ X ∈ HonestBlocks r, HighAt r (resetHeight r g) X.root ∧
       Goldilocks.Anc (HonestBlocks r) X B ∧ X ≠ B := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hcoh := heldBlocks_coherent hv hnc
   have hsubH := honestBlocks_subset_held (r := r)
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
