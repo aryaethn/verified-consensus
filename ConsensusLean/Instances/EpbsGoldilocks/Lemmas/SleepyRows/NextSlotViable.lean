@@ -15,6 +15,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransp
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 
 /-! # The FG fault bound of a Sleepy run
 
@@ -135,11 +136,24 @@ theorem honest_row_comparable (hrun : SleepyRun r) {b : Node} {N : Nat}
     · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hEx hxb))
     · exact nodesComparable_of_common hv hrun.1.2 hEx hbx
 
+/-- **The lock premise of `honest_row_comparable` and `cast_proposal_viable` holds in every
+valid run** (the Sleepy invariant lane's `tickPre_locks_anchored`). -/
+theorem attest_locks_anchored (hv : (epbsSystem ep V).Valid r) :
+    ∀ (w : V) (j : Nat) (t : Time) (pre post : List Duty),
+      r.2.events[j]? = some (.tick w t) → r.1.awake w t = true →
+      (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
+      r.2.point.HonestAt w t →
+      ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, Anchored r (j + 1) l.target := by
+  intro w j t pre post he hw hd hwt l hl
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hct : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
+  exact tickPre_locks_anchored hv ⟨hjl, by rw [hct]; exact hwt⟩ he hw hd hl
+
 open Goldilocks in
 /-- **The viable-head witness at a next-slot cast** (premise (i) of `nextSlot_walkDomain`). Let
 `B₀` be stored by the caster at a cut `k ≤ j`, above the cast frame's root, every event up to
-`j + 1` be compatible with `⟨B₀, PENDING⟩`, and every lock of an honest attest-time state be
-anchored. Then the cast frame holds `B₀`'s copy and a viable head of the whole frame above it. -/
+`j + 1` be compatible with `⟨B₀, PENDING⟩`. Then the cast frame holds `B₀`'s copy and a viable
+head of the whole frame above it. -/
 theorem cast_proposal_viable (hrun : SleepyRun r) {v : V} {j : Nat}
     (hjl : j < r.2.events.length) (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
@@ -147,11 +161,6 @@ theorem cast_proposal_viable (hrun : SleepyRun r) {v : V} {j : Nat}
     {B₀ : Beacon (Fintype.card V)}
     (hP : ∀ x, EventWithin r (j + 1) x → CompatibleNodes r x ⟨B₀.root, .pending⟩)
     (hgb : RunExtends r ⟨ep.genesisRoot, .pending⟩ ⟨B₀.root, .pending⟩)
-    (hLock : ∀ (w : V) (j : Nat) (t : Time) (pre post : List Duty),
-      r.2.events[j]? = some (.tick w t) → r.1.awake w t = true →
-      (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
-      r.2.point.HonestAt w t →
-      ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, Anchored r (j + 1) l.target)
     {k : Nat} (hkj : k ≤ j) (hB₀k : B₀ ∈ (Reads.atCut r v k).node.fg.tree)
     (hFB₀ : RunExtends r ⟨q.frame.F.root, .pending⟩ ⟨B₀.root, .pending⟩) :
     eraseBlock B₀ ∈ q.frame.tree ∧ ∃ W ∈ q.frame.tree, W ∈ q.frame.viableHeads ∧
@@ -199,8 +208,8 @@ theorem cast_proposal_viable (hrun : SleepyRun r) {v : V} {j : Nat}
     omega
   have hV := ProtocolBlocks.mem_viableTree_of_line hr hq' 0 (Pb := B₀)
     (fun Y hY a ha haH _ E hE hEr => by
-      rcases nodesComparable_iff.mp (honest_row_comparable hrun hP hgb hLock le_rfl (hhi hY) ha
-        haH hEr) with h | h
+      rcases nodesComparable_iff.mp (honest_row_comparable hrun hP hgb (attest_locks_anchored hv)
+        le_rfl (hhi hY) ha haH hEr) with h | h
       · exact Or.inl (conv hE hB₀st h)
       · exact Or.inr (conv hB₀st hE h))
     hB₀st hFst .refl (by have := ProtocolBlocks.hj_lt_h hr hB₀st; omega)
