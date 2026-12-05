@@ -200,6 +200,22 @@ theorem opening_heads_second (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       RunExtends r ⟨B.root, .pending⟩ b.target := by
   sorry
 
+/-- **Named input: readers' floors stay below the opening.** At every cut from the opening's
+deadline `d = ts(B.slot) + 6Δ` through `z`, a reader ready at that cut's time has its finalized
+block below `B` (or at it). Used where a later regular tally must count honest HEADs extending
+the opening (`regular_read_supports_honest_cast`). -/
+def OpeningFloorBelow (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) (z : Time) :
+    Prop :=
+  ∀ y j, j ≤ r.2.events.length → slotStart r B.slot + 6 * r.1.ΔAC ≤ r.2.cutTime j →
+    r.2.cutTime j ≤ z → ReadyRead ep r y (r.2.cutTime j) →
+    Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B
+
+theorem openingFloorBelow_iff {B : Beacon (Fintype.card V)} {z : Time} :
+    OpeningFloorBelow r B z ↔
+    ∀ y j, j ≤ r.2.events.length → slotStart r B.slot + 6 * r.1.ΔAC ≤ r.2.cutTime j →
+      r.2.cutTime j ≤ z → ReadyRead ep r y (r.2.cutTime j) →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B := Iff.rfl
+
 /-- **The opening is carried to every later honest HEAD.** Every honest HEAD of a slot after
 the opening's, emitted by `z`, extends `⟨B, PENDING⟩`. The next two slots are
 `opening_heads_next` and `opening_heads_second`; later slots are carried
@@ -210,7 +226,8 @@ theorem opening_carried (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (floor : OpeningFloorBelow r B z) :
     ∀ b j, EmittedAt r b j → B.slot < b.slot → r.2.cutTime (j + 1) ≤ z →
       RunExtends r ⟨B.root, .pending⟩ b.target := by
   sorry
