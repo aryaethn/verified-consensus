@@ -1574,6 +1574,34 @@ theorem earlier_report_of_high_finalized {g : Time} (hh : HealthyRun r g)
   exact ⟨_, k, a, Φ, E, R, hk, hxmax, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩
 
 open Goldilocks in
+/-- The indexed finalized floor is below the anchor, or a carried finality row
+leads to an earlier higher report. This works at the full replay length too. -/
+theorem close_floor_or_earlier_report {g : Time} (hh : HealthyRun r g)
+    {u : V} {j q : Nat} (hq : q < (eventLog r u j).length)
+    (hu : r.2.point.HonestAt u (evtTime r j))
+    (hB : B ∈ (fgBeforeCall r u j q).tree) (hpos : 1 ≤ ((fgBeforeCall r u j q).σ B.root).h)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hcut : resetCut r g ≤ r.2.horizon)
+    (hsource : ∀ C ∈ (fgBeforeCall r y i p).tree, ∀ row : FG.Att (Fintype.card V),
+      row ∈ C.fgPayload → r.2.point.HonestAt (r.2.key row.val) r.2.horizon →
+      ((fgBeforeCall r u j q).σ B.root).h < row.h →
+      ∃ k < i, SignAt r (r.2.key row.val) k row ∧
+        ∀ T ∈ HonestBlocks r, T.root = row.T → Goldilocks.Compatible (HonestBlocks r) B T) :
+    Anc (HonestBlocks r) (fgBeforeCall r y i p).F B ∨
+    ∃ x k a Φ E R, k < i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+      ReportEntry r x k a Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k a).tree ∧ R ∈ (fgBeforeCall r x k a).tree ∧
+      Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k a).σ B.root).h < ((fgBeforeCall r x k a).σ R.root).h := by
+  obtain ⟨-, -, -, -, -, -, X, hX, hF⟩ :=
+    Store.cache_invariants _ _ _ _ (reachable_fgBeforeCall (r := r) y i p)
+  by_cases hlt : ((fgBeforeCall r y i p).σ X.root).hF < ((fgBeforeCall r u j q).σ B.root).h
+  · exact Or.inl (close_floor_anc_of_low_finalized hh hq hu hB hi hy hX hF hlt)
+  · have hle := Nat.le_of_not_gt hlt
+    exact Or.inr (earlier_report_of_high_finalized hh (isCall_of_log_index hq).1 hu hB hcut hX hF
+      (hpos.trans hle) hle hsource)
+
+open Goldilocks in
 /-- At the specified close cut, use the regular fast lock if the anchor is
 viable. If the frame has crossed its next height, retain the earlier report. -/
 theorem final_anchor_report_at_close {g a : Time} (hh : HealthyRun r g) (hreset : IsReset r g a)
