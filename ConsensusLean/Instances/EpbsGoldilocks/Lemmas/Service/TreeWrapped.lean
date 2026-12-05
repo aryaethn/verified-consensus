@@ -111,7 +111,8 @@ theorem TreeWrapped.ingest {L : Local ep p} (h : TreeWrapped L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : TreeWrapped (Family.ingest L o ds) := by
   classical
   have hw : L.wrappers ⊆ (Family.ingest L o ds).wrappers := by
-    have := ((CallLog.wrapNew_iff _ _ _).mp (CallLog.ingestLog_wrapNew L o ds (.retry o))).1
+    have := ((CallLog.wrapNew_iff (fun i => (ds.lookup i).getD 0) _ _ _).mp
+      (CallLog.ingestLog_wrapNew_of L o ds (.retry o) fun _ _ _ hl => by simp [hl])).1
     rwa [CallLog.ingestLog_state] at this
   by_cases fwd : Forwarding o
   · unfold Family.ingest; simp only [fwd, ite_true]; exact h

@@ -120,20 +120,20 @@ theorem wrapper_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid 
     (k : Nat) : ∀ e ∈ (Reads.atCut r y k).wrappers, ∃ A ∈ (Reads.atCut r y k).node.fg.tree,
       A.root = e.1 ∧ ∃ t parts,
         e.2 = .mk (.signed (Reads.atCut r y k).key .localDuty) (.data (.forward t)) parts ∧
-        (∃ o ∈ parts, CallLog.ItemOf (ep := ep) o A) ∧
+        (∃ o ∈ parts, CallLog.ItemOf (ep := ep) r.2.hash o A) ∧
         ∀ ρ, A.parent = some ρ → ρ ≠ ep.genesisRoot →
           ∃ W ∈ parts, (ρ, W) ∈ (Reads.atCut r y k).wrappers := by
   induction k with
   | zero => intro e he; cases he
   | succ k ih =>
     intro e he
-    have hw := (CallLog.wrapNew_iff _ _ _).mp (eventLog_wrapNew r y k)
+    have hw := (CallLog.wrapNew_iff _ _ _ _).mp (eventLog_wrapNew r y k)
     by_cases hold : e ∈ (Reads.atCut r y k).wrappers
     · obtain ⟨A, hA, hr, t, parts, he', ho, hp⟩ := ih e hold
       refine ⟨A, fg_blocks_mono hv y (Nat.le_succ k) hA, hr, t, parts, hw.2.1 ▸ he', ho,
         fun ρ h1 h2 => (hp ρ h1 h2).imp fun W hW => ⟨hW.1, hw.1 hW.2⟩⟩
     · obtain ⟨A, hr, ⟨le, hle, hc⟩, t, parts, he', ho, hp⟩ :=
-        (CallLog.wrapEntry_iff _ _ _ _).mp (hw.2.2 e he hold)
+        (CallLog.wrapEntry_iff _ _ _ _ _).mp (hw.2.2 e he hold)
       have hA : AcceptAt r y k A := ⟨lt_length_of_mem_eventLog hle, le, hle, hc⟩
       exact ⟨A, accept_tree hv hA, hr, t, parts, he', ho, hp⟩
 
@@ -174,7 +174,7 @@ theorem acceptance_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep 
     (hx : r.2.point.HonestAt x (evtTime r i)) (hA : AcceptAt r x i B) :
     ∃ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt i ∧
       r.2.SendsAt x i (evtTime r i) ∧ ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧
-      ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) o B := by
+      ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) r.2.hash o B := by
   have hB1 : (Reads.atCut r x (i + 1)).node.fg.blocks B.root = some B := accept_tree hv hA
   have hg : B.root ≠ ep.genesisRoot := by
     intro hg
@@ -211,7 +211,7 @@ theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Va
     (hx : r.2.point.HonestAt x (evtTime r i)) (hB : AcceptAt r x i B ∨ OwnBlockAt r x i B) :
     ∃ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt i ∧
       r.2.SendsAt x i (evtTime r i) ∧ ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧
-      ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) o B := by
+      ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) r.2.hash o B := by
   rcases hB with hA | ⟨hil, e, he, o, it, s, acc, -, -, -, hc⟩
   · exact acceptance_publication hv hnw hx hA
   · cases acc with
@@ -231,9 +231,8 @@ first at a time, a restart is a wake, Healthy puts restarts at or before `g`, an
 wakes after the receipt up to `max τ' g + Δ − 1 ≥ g`), so it stays tracked (`tracked_persist`);
 the parent's payload is ready at `m` (`reader_sample_before_msg`), so the item is seen
 (`seen_of_tracked_ready`); the event that first saw it logged a block call on its beacon or found
-it stored (`eventLog_itemLogged`), and the call accepts (`accepted_of_logged_call`). Remaining
-gap: the acceptor's item digest is the run's hash (WrapLog's `ItemOf` keeps an existential
-digest; the digest threading of `ItemLog` applies). -/
+it stored (`eventLog_itemLogged`), and the call accepts (`accepted_of_logged_call`); the item's
+digest is the run's hash at both nodes (`ItemOf r.2.hash`), so the beacons agree. -/
 theorem netService_block {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
     (hadm : Admissible ep r avail) {g : Time}
