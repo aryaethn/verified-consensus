@@ -67,19 +67,24 @@ theorem extends_through_pending {n : Nat} {Φ : Frame n}
       · obtain rfl : P' = B := hRoot hp.1 hB (Option.some.inj (hp.2.2.symm.trans hbind.1))
         exact ih P' hB hBr hMP'
 
-/-- **`StatusFinalCase` for high sources.** Under the horizon fault bound, for a source family
-whose honest attestations above `H` are sourced inside it, whose targets are above `H`, and whose
-sources are pairwise refined-comparable: at a later honest cast above a FULL or EMPTY source, its
-beacon is in the cast frame, or the frame's `⟨F, PENDING⟩` extends the source. -/
-theorem statusFinalCase_of_sources (hv : (epbsSystem ep V).Valid r)
+/-- **The finalized case at one cast.** Under the horizon fault bound, for a source family whose
+honest attestations above `H` are sourced inside it and whose targets are above `H`: let `L` be a
+source, `c` an honest HEAD emitted at event `j` above `L`'s beacon, and `L` refined-comparable with
+every source held by cut `j`. Then at `c`'s tally, `L`'s beacon is in the cast frame, or the
+frame's `⟨F, PENDING⟩` extends `L.target`. (Only sources held by cut `j` are read: the
+justification's attestation was released before event `j`, `held_att_released_before`.) -/
+theorem statusFinal_at_cast (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
     (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
-    {Q : Lock → Nat → Prop} {z : Time} (hA : AttSourcedByLock r Q H)
-    (hQh : ∀ l n, Q l n → HighAt r H l.target.root)
-    (hcmp : ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target) :
-    StatusFinalCase r Q z := by
-  rw [statusFinalCase_iff]
-  intro L n hL _ c j hc _ _ hab q hq hqe
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q H)
+    (hQh : ∀ l n, Q l n → HighAt r H l.target.root) {L : Lock} {n : Nat} (hL : Q L n)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hab : BallotAbove r L.target.root c)
+    (hcmp : ∀ L' n', Q L' n' → n' ≤ j → NodesComparable r L.target L'.target)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqe : q.emittedHead = some c) :
+    (∃ B ∈ q.frame.tree, B.root = L.target.root) ∨
+      RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := by
   by_cases hin : ∃ B ∈ q.frame.tree, B.root = L.target.root
   · exact Or.inl hin
   right
@@ -189,7 +194,7 @@ theorem statusFinalCase_of_sources (hv : (epbsSystem ep V).Valid r)
       (store_subset_honestBlocks hv hi' hx')
   rw [hfr]
   change RunExtends r L.target ⟨st.F.root, .pending⟩
-  rcases nodesComparable_iff.mp (hcmp L n l' (j' + 1) hL hl') with h | h
+  rcases nodesComparable_iff.mp (hcmp l' (j' + 1) hl' hj') with h | h
   · -- `L.target ⪯ l'.target`: the path passes `⟨F, PENDING⟩`
     obtain ⟨B₀, hB₀, hext⟩ := runExtends_iff.mp h
     exact runExtends_iff.mpr ⟨B₀, hB₀, extends_through_pending (Φ := ⟨HonestBlocks r, B₀, ∅⟩)
@@ -203,6 +208,20 @@ theorem statusFinalCase_of_sources (hv : (epbsSystem ep V).Valid r)
     have h1 := slot_le_of_frame_anc (Φ := ⟨HonestBlocks r, B₀, ∅⟩) hgeo hLC
     have h2 := slot_le_of_frame_anc (Φ := ⟨HonestBlocks r, B₀, ∅⟩) hgeo hFL'
     omega
+
+/-- **`StatusFinalCase` for high sources with pairwise comparable sources**
+(`statusFinal_at_cast`). -/
+theorem statusFinalCase_of_sources (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
+    {Q : Lock → Nat → Prop} {z : Time} (hA : AttSourcedByLock r Q H)
+    (hQh : ∀ l n, Q l n → HighAt r H l.target.root)
+    (hcmp : ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target) :
+    StatusFinalCase r Q z := by
+  rw [statusFinalCase_iff]
+  intro L n hL _ c j hc _ _ hab q hq hqe
+  exact statusFinal_at_cast hv hnc hf hA hQh hL hc hab (fun L' n' hL' _ => hcmp L n L' n' hL hL')
+    hq hqe
 
 end Consensus.EpbsGoldilocks
 
