@@ -14,6 +14,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -35,6 +36,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 
@@ -409,6 +412,24 @@ private theorem outage_call_extends {r : (epbsSystem ep V).Run} (clean : CleanRu
   · obtain ⟨_, ⟨B, hB, rfl⟩, hBr⟩ := hb
     exact ⟨eraseBlock B, ⟨B, hB.1, rfl⟩, hBr⟩
 
+private theorem outage_replay_faults_lt_q {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁) {y : V} {j : Nat}
+    (hj : HonestCut r y (j + 1)) :
+    let t := r.2.cutTime (j + 1)
+    ({k | r.2.point.HonestAt (r.2.key k) t} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+      (Family.params (Reads.atCut r y j)).toParams.fg.q := by
+  intro t
+  have hEq : ({k | r.2.point.HonestAt (r.2.key k) t} : Set (Fin (Fintype.card V)))ᶜ =
+      r.2.key ⁻¹' (↑(r.2.point.faultyAt t) : Set V) := by
+    ext k
+    simp [EnvPoint.HonestAt]
+  rw [hEq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+  · have tr := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    exact outage_fg_faults_lt hout (tr.cutTime_mono 0 (j + 1) (Nat.zero_le _) hj.1)
+      (tr.cutTime_le_horizon (j + 1) hj.1)
+  · rw [r.2.key.surjective.range_eq]
+    exact Set.subset_univ _
+
 /-- A non-PENDING prefix can stop at its viable beacon or proceed through a
 viable child binding its status. An equal-root row only witnesses the beacon. -/
 private theorem outage_stopping_witness {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
@@ -431,16 +452,8 @@ private theorem outage_stopping_witness {r : (epbsSystem ep V).Run} {T b₀ b₁
   have coh := honestBlocks_coherent clean
   have inj := honestBlocks_root_inj clean
   let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) (r.2.cutTime (j + 1))}
-  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r y j)).toParams.fg.q := by
-    have hEq : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt (r.2.cutTime (j + 1))) : Set V) := by
-      ext k
-      simp [H, EnvPoint.HonestAt]
-    rw [hEq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
-    · have htrace := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
-      exact outage_fg_faults_lt hout (htrace.cutTime_mono 0 (j + 1) (Nat.zero_le _) hj.1)
-        (htrace.cutTime_le_horizon (j + 1) hj.1)
-    · rw [r.2.key.surjective.range_eq]
-      exact Set.subset_univ _
+  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r y j)).toParams.fg.q :=
+    outage_replay_faults_lt_q clean.1 hout hj
   intro Φ D hD hDr
   have hf : Φ = eraseFrame st.toFrame := congrArg eraseFrame (acCall_frame_eq_replay he hc)
   rw [hf] at hD ⊢
@@ -592,6 +605,44 @@ private theorem outage_arming_ready {r : (epbsSystem ep V).Run} {avail : Payload
   obtain ⟨henv, hobs⟩ := entry_payload_step clean.1 y (List.mem_of_getElem? hlog)
   exact hready.mono henv hobs
 
+/-- Finality lies below a justified target. If that target is not genesis,
+an honest FG row in the replay supplies its comparability with the prefix. -/
+private theorem outage_finalized_compatible {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {j p : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (he : (eventLog r y j)[p]? = some e) (hc : e.cut = .ac ℓ)
+    (hj : HonestCut r y (j + 1)) {a : Node}
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
+    (locks : OutageLiveFastCompatible r a j) :
+    CompatibleNodes r a ⟨ℓ.frame.F.root, .pending⟩ := by
+  rw [acCall_frame_eq_replay he hc]
+  let st := fgBeforeCall r y j p
+  change CompatibleNodes r a ⟨st.F.root, .pending⟩
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  obtain ⟨hF, hJ, hFJ, -⟩ := Store.cache_invariants _ _ _ _ hr
+  have sub : st.tree ⊆ HonestBlocks r := fun _ h =>
+    honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j p).2 h)
+  have hpath := runExtends_pending_of_anc (honestChildBinds clean.1 clean.2)
+    (sub hF) (hFJ.mono sub) .pending
+  by_cases h0 : st.hj = 0
+  · have hJ0 := ProtocolBlocks.J_self_entry hr
+    have hJg := hJ0.resolve_right (fun h => by
+      have h1 : 1 ≤ (st.σ st.J.root).h := (Store.entry_input hr st.J.root).1
+      have hh : (st.σ st.J.root).h = st.hj := h.1
+      exact Nat.not_succ_le_zero _ (hh.trans h0 ▸ h1))
+    have hg : st.J.root = ep.genesisRoot := congrArg (·.root) hJg.1
+    rw [hg] at hpath
+    exact Or.inr (runExtends_trans hpath genesis)
+  · obtain ⟨Y, hY, row, hrow, hH, _, hT⟩ :=
+      ProtocolBlocks.J_honest_att hr (outage_replay_faults_lt_q clean.1 hout hj) (H := 0)
+        (Nat.pos_of_ne_zero h0)
+    rcases outage_replayed_row_pending_compatible clean hj.1 locks hY hrow hH with ha | ha
+    · rw [hT] at ha
+      exact (run_extends_total clean hpath ha).symm
+    · rw [hT] at ha
+      exact Or.inr (runExtends_trans hpath ha)
+
 open Classical in
 /-- Carry an armed lock through every indexed entry of an event. Once the
 post-event finalized tip covers the prefix, no retained lock is needed. -/
@@ -599,6 +650,7 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
     (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
     {y : V} {j : Nat} (hj : HonestCut r y (j + 1)) {a : Node} {seed : Lock}
     (seed_live : (Family.params (Reads.atCut r y j)).slot (evtTime r j) ≤ seed.expiry)
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
     (locks : OutageLiveFastCompatible r a j)
     (hw : let sp := Family.params (Reads.atCut r y j)
       let s := sp.slot (evtTime r j) - 1
@@ -618,9 +670,8 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
     (call : ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
       (eventLog r y j)[p]? = some e →
       ∀ (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))), e.cut = .ac ℓ →
-      CompatibleNodes r a ⟨ℓ.frame.F.root, .pending⟩ ∧
-      ({ seed with target := a } ∈ e.acPre.locks →
-        FullReadyIn (eraseFrame ℓ.frame) (eraseState e.acPre) a)) :
+      { seed with target := a } ∈ e.acPre.locks →
+      FullReadyIn (eraseFrame ℓ.frame) (eraseState e.acPre) a) :
     let armed := fun ls => RunExtends r a ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ ∨
       ∃ x, RunExtends r a x ∧ { seed with target := x } ∈ ls
     armed (Reads.atCut r y j).node.ac.locks →
@@ -635,13 +686,13 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
   | ac ℓ =>
     rcases hpre with hcov | ⟨x, hax, hx⟩
     · exact Or.inl hcov
-    obtain ⟨hFcmp, hready⟩ := call p e he ℓ hc
+    have hFcmp := outage_finalized_compatible clean hout he hc hj genesis locks
     have rows : ∀ Y ∈ (fgBeforeCall r y j p).tree, ∀ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (j + 1)) →
         CompatibleNodes r a ⟨row.T, .pending⟩ :=
       fun _ hY _ hrow hh => outage_replayed_row_pending_compatible clean hj.1 locks hY hrow hh
     rcases outage_armed_call clean hout hj p e he ℓ hc x hax hx rows hFcmp
-        (fun eq => fullReadyIn_iff.mp (hready (eq.symm ▸ hx)))
+        (fun eq => fullReadyIn_iff.mp (call p e he ℓ hc (eq.symm ▸ hx)))
         (fun hs => outage_stopping_witness clean hout he hc hj rows hs) with
       hcov | ⟨hFa, hLocal, hDomain, hxRoot⟩
     · exact Or.inl hcov
