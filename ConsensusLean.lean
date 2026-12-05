@@ -132,6 +132,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Rise
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Round
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow

@@ -1727,6 +1727,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority"]
