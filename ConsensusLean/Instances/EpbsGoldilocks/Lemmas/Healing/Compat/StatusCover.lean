@@ -125,8 +125,9 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {g z : Time}
     (hM : HonestViewMajority r g z)
     (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
-    (hBA : ∀ L n, Q L n → ∀ b j', EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
-      L.slot < b.slot → BallotAbove r L.target.root b)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
     (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
       ∀ a j', EmittedAt r a j' → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
@@ -177,7 +178,7 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
   · obtain ⟨-, -, a, ha, hak, has, hsup, -, ⟨X, hX, hXr⟩, j', hj', hem⟩ := hHa k hk'
     have htime : r.2.cutTime (j' + 1) ≤ z := (hmono (j' + 1) (j + 1) (by omega) hi).trans hjz
     have hla : L.slot < a.slot := by omega
-    have hrun := hprior a j' hj' hem htime hla (hBA L n hL a j' hem htime hla)
+    have hrun := hprior a j' hj' hem htime hla (hBA L n hL (hQz L n hL) a j' hem htime hla)
     refine ⟨a, ha, hak, hsup, ?_⟩
     rw [hfr] at hB hX ⊢
     exact frame_extends_of_runExtends hinj hr hsub ⟨B, hB, hBr⟩ ⟨X, hX, hXr⟩ hrun

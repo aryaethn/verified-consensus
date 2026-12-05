@@ -32,8 +32,9 @@ theorem statusCarried_of_drained (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hFin : StatusFinalCase r Q z) (hA : StatusAnchorInput r Q z) (hDom : StatusDomainInput r Q z)
     (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
-    (hBA : ∀ L n, Q L n → ∀ b j', EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
-      L.slot < b.slot → BallotAbove r L.target.root b)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
     (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
       ∀ a j', EmittedAt r a j' → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B)
@@ -42,7 +43,7 @@ theorem statusCarried_of_drained (hv : (epbsSystem ep V).Valid r)
   have hW := statusWalkInput_of_parts hv hA hDom
   statusCarried_of_statusCast hv hnc hC hFin (statusCast_of_parts hW
     (statusCoverInput_of_views hv hnc (honestViewMajority_of_drained hv hnc hD) hFirst hQg
-      hBA hFB) (statusReadyInput_of_lineSampled hLS hRet))
+      hQz hBA hFB) (statusReadyInput_of_lineSampled hLS hRet))
 
 end Consensus.EpbsGoldilocks
 
