@@ -394,11 +394,13 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WalkDomai
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.CastAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeadBacking
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.RefinedSubset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain
