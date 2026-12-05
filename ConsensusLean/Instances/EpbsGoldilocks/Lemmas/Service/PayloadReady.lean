@@ -157,6 +157,41 @@ theorem proposalRead_payload_ready (hv : (epbsSystem ep V).Valid r)
     linarith
   exact proposalRead_readyPayload hC hpos (readyPayload_persist hv hki hil.le hR)
 
+/-- **Every FULL edge on a node's line is ready at the proposal's read state.** For a node `x`
+and the proposal `C`, let every FULL edge `⟨B, FULL⟩` at or above `x` in the proposer's erased
+read frame have an envelope binding `B` sent or admitted by an honest node by `T₀` and `B`'s
+payload available by `T₀`. With the GST and the proposer's restarts by `T₀`, the proposer honest
+and awake on `[w, max w (T₀ + Δ) + Δ]`, and that deadline at most the proposal's slot start, every
+such `B` has its payload ready in the erased read state (`proposalRead_payload_ready`): the FULL
+part of the walk domain on `x`'s line. -/
+theorem proposalRead_line_ready (hv : (epbsSystem ep V).Valid r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
+    (hnet : NetService r g z) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z) {T₀ : Time}
+    (hg : g ≤ T₀) (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ T₀)
+    {w : Time} (hw : 0 ≤ w) (hT : max w (T₀ + r.1.ΔAC) + r.1.ΔAC ≤ 4 * r.1.ΔAC * C.slot)
+    (hH : max w (T₀ + r.1.ΔAC) + r.1.ΔAC ≤ r.2.horizon)
+    (hHon : r.2.point.HonestAt (r.2.key C.proposer) (max w (T₀ + r.1.ΔAC) + r.1.ΔAC))
+    (hAwake : r.2.point.AwakeOnClosed (r.2.key C.proposer) w
+      (max w (T₀ + r.1.ΔAC) + r.1.ΔAC)) {x : Node}
+    (hadm : ∀ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)).tree,
+      Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)) ⟨B.root, .full⟩ x →
+      ∃ (P : Envelope (Fintype.card V)) (y : V) (j : Nat) (u : Time), P.Binds B id ∧
+        SendOrAdmitAt r y j (.envelope P) ∧ r.2.point.HonestAt y (evtTime r j) ∧
+        evtTime r j ≤ T₀ ∧ avail (payloadId B) u ∧ u ≤ T₀) :
+    let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+    ∀ B ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree,
+      Extends (eraseFrame (Goldilocks.Node.frame L.node)) ⟨B.root, .full⟩ x →
+      ReadyPayload B (eraseState L.node.ac).holds (eraseState L.node.ac).sampled id := by
+  intro L B hB hBx
+  obtain ⟨P, y, j, u, hP, hs, hyj, hjT, hav, hu⟩ := hadm B hB hBx
+  exact proposalRead_payload_ready hv hS hnet hC hpos hy hcall hz hP hs hyj hjT hav hu hg hrs hw
+    hT hH hHon hAwake
+
 end Consensus.EpbsGoldilocks
 
 end
