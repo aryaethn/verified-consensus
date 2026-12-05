@@ -13,6 +13,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -376,6 +379,65 @@ theorem runExtends_votes_entryLock (hv : (epbsSystem ep V).Valid r)
       RunExtends r ⟨P.root, .pending⟩ b.target :=
   runExtends_votes_writtenLock hv hnc hnet hzH hH hCH hgσ hFG hDom hAnc
     (writtenLock_of_entry hv hy he hl hf hσ hz) hP hPr
+open Goldilocks in
+/-- **The FG fact at the cast for the written locks, in a frame window.** In a clean run with a
+frame window `[lo, hi]` from `ts σ` and the FG margin, every later honest cast by `z ≤ hi` of a
+written lock's successor has its frame's finalized block comparable with the lock's beacon `P`.
+The lock's counted ballot, cast inside the window, has a viable descendant `W` of `P` in its cast
+store (`emitted_target_viable_descendant`); the window puts every honest call's finalized block
+below `W` without the caster holding `W` (`floor_anc_of_frameWindow`); so the finalized block and
+`P` are two ancestors of `W`. Uses no induction fact. -/
+theorem fgAtCast_writtenLock (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hclean : CleanRun r)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    {σ : Nat} {z : Time} (hzH : z ≤ r.2.horizon) (hCH : CommitteeHonestHalf r σ)
+    (hlo : lo ≤ 4 * r.1.ΔAC * σ) (hzhi : z ≤ hi) : FGAtCast r z (WrittenLock r σ z) := by
+  refine fgAtCast_iff.mpr ?_
+  intro l n hl P hP hPr a j ha hjz hlt _ _ q hq hqa hqh
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hcoh := heldBlocks_coherent hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  have hσl := hl.2.2.1
+  have hn := hl.2.2.2.1
+  have hnz := hl.2.2.2.2
+  -- the counted ballot and its viable descendant
+  obtain ⟨-, c, i, hin, hc, hcs, -, hcab, hcH⟩ := writtenLock_counted hv hnc hzH hCH hl
+  have hil := emittedAt_lt_length hv hc
+  have hci : evtTime r i ≤ z := (cutTime_le hv (by omega) hn).trans hnz
+  have hcih : r.2.point.HonestAt (r.2.key c.signer) (evtTime r i) :=
+    fun hf => hcH (r.2.point.faultyAt_mono (hci.trans hzH) hf)
+  have hσts (m : Nat) (hm : σ ≤ m) : lo ≤ 4 * r.1.ΔAC * m :=
+    hlo.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hm) (by linarith))
+  have hcl : lo ≤ evtTime r i := (hσts c.slot (hcs ▸ hσl)).trans (emittedAt_time hv hc).1
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hcab
+  obtain rfl : R = P := hinj hR hP (hRr.trans hPr.symm)
+  obtain ⟨p, hp, Wb, hWb, hWV, hTW⟩ := emitted_target_viable_descendant hW hclean hc hcih hcl
+    (hci.trans hzhi) hmargin hT hTr
+  -- the cast's store and its finalized block
+  have hjz' : evtTime r j ≤ z := hjz
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hvj : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := by
+    change r.2.point.HonestAt _ (r.2.cutTime (j + 1)); rw [hcut]; exact hqh
+  have hjl : lo ≤ evtTime r j :=
+    (hσts a.slot (by omega)).trans (emittedAt_time hv ha).1
+  obtain ⟨p', hp', hframe, -⟩ := fgAtCast_of_frameWindow hv hW hclean
+    (lineHeight_of_viable hW hclean hp hcih hcl (hci.trans hzhi) hWb hWV) hmargin hq hqa hvj
+    hjl (hjz'.trans hzhi)
+  have hFW := floor_anc_of_frameWindow hW hclean hp hp' hcih hvj hcl (hci.trans hzhi) hjl
+    (hjz'.trans hzhi) hWb hWV hmargin
+  have hjlen := emittedAt_lt_length hv ha
+  have hr := reachable_fgBeforeCall (r := r) (r.2.key a.signer) j p'
+  have hXH : (fgBeforeCall r (r.2.key a.signer) j p').F ∈ HonestBlocks r :=
+    fgBeforeCall_honestBlocks hv hjlen hvj (Store.cache_invariants _ _ _ _ hr).1
+  refine ⟨_, hXH, by rw [hframe]; rfl, ?_⟩
+  exact anc_comparable_of_common hinj (hRT.trans hTW) hFW
+
 end Consensus.EpbsGoldilocks
 
 end
