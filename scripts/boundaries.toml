@@ -1683,6 +1683,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTally",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority"]
