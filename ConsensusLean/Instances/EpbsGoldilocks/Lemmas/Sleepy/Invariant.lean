@@ -70,6 +70,100 @@ theorem SlottedConfirmation.event_lt_length {y : V} {i p s : Nat} {x : Node}
   by_contra! hi
   simp [eventLog, List.getElem?_eq_none hi] at he
 
+open Classical in
+/-- The slot committee is observed at the HEAD deadline and charged through the
+regular tally time, clamped to the run horizon. -/
+theorem sleepy_committee_budget (sleepy : SleepyRun r) (s : Nat)
+    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (hne : (r.2.sel (.c1 s)).Nonempty) :
+    let t := 4 * r.1.ΔAC * s + r.1.ΔAC
+    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    let K := (r.2.sel (.c1 s)).map r.2.key.toEmbedding
+    let J := (r.2.point.retain d).readyAt (19 * r.1.ΔAC) t ∩ K
+    let F := r.2.point.faultyAt d ∩ K
+    F.card < J.card ∧ 2 * F.card < K.card := by
+  classical
+  let t := 4 * r.1.ΔAC * s + r.1.ΔAC
+  let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+  let K := (r.2.sel (.c1 s)).map r.2.key.toEmbedding
+  have hΔ := r.1.ΔAC_pos
+  have ht0 : 0 ≤ t := add_nonneg (mul_nonneg (by linarith) (Int.natCast_nonneg s)) hΔ.le
+  have hm : t % (4 * r.1.ΔAC) = r.1.ΔAC := by
+    dsimp only [t]
+    rw [add_comm, Int.add_mul_emod_self_left]
+    exact Int.emod_eq_of_lt hΔ.le (by linarith)
+  have hd : (t / (4 * r.1.ΔAC)).toNat = s := by
+    dsimp only [t]
+    rw [add_comm, Int.add_mul_ediv_left _ _ (by linarith),
+      Int.ediv_eq_zero_of_lt hΔ.le (by linarith)]
+    simp
+  have hsel : (epbsProgress ep V).selected ((epbsSystem ep V).pt r).env
+      ((epbsProgress ep V).ext r) t = K := by
+    change (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) t = K
+    simp only [Model.sysExternal]
+    have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole t = some (Role.c1 s) := by
+      change (if t % (4 * r.1.ΔAC) = r.1.ΔAC then
+        some (Role.c1 (t / (4 * r.1.ΔAC)).toNat) else none) = _
+      rw [ite_eq_left hm, hd]
+    rw [hp]
+  have hb := sleepy.2.2.2.2 t ht0 ht
+  rw [hsel] at hb
+  specialize hb hne.map
+  have hlook : r.2.point.lookAhead (5 * r.1.ΔAC) t = d := by
+    unfold EnvPoint.lookAhead
+    dsimp only [t, d]
+    congr 1
+    ring
+  rw [ite_eq_left (le_refl (0 : Time))] at hb
+  let J := (r.2.point.retain d).readyAt (19 * r.1.ΔAC) t ∩ K
+  let F := r.2.point.faultyAt d ∩ K
+  let retained := r.2.point.retain (r.2.point.lookAhead (5 * r.1.ΔAC) t)
+  let J₀ := retained.readyAt (19 * r.1.ΔAC) t ∩ K
+  let F₀ := retained.faultyAt t ∩ K
+  change (1 / 2 : ℚ) * ((J₀.card + F₀.card : Nat) : ℚ) < (J₀.card : ℚ) at hb
+  have hr : retained = r.2.point.retain d := congrArg r.2.point.retain hlook
+  have hJ : J₀ = J := by dsimp only [J₀, J]; rw [hr]
+  have hF : F₀ = F := by dsimp only [F₀]; rw [hr]; rfl
+  rw [hJ, hF] at hb
+  have hJF : (F.card : ℚ) < J.card := by push_cast at hb; linarith
+  have hdis : Disjoint J F := by
+    rw [Finset.disjoint_left]
+    intro v hv hF
+    have hready : (r.2.point.retain d).Ready (19 * r.1.ΔAC) v t := by
+      simpa [EnvPoint.readyAt] using (Finset.mem_inter.mp hv).1
+    exact hready.1 (Finset.mem_inter.mp hF).1
+  have hsum : (J ∪ F).card = J.card + F.card := Finset.card_union_of_disjoint hdis
+  have hin : J ∪ F ⊆ K := Finset.union_subset Finset.inter_subset_right Finset.inter_subset_right
+  have hle := Finset.card_le_card hin
+  have hlt : F.card < J.card := by exact_mod_cast hJF
+  change F.card < J.card ∧ 2 * F.card < K.card
+  exact ⟨hlt, by omega⟩
+
+open Classical in
+/-- The same slot-local fault bound in the signers' key space. -/
+theorem sleepy_committee_faults (sleepy : SleepyRun r) (s : Nat)
+    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (hne : (r.2.sel (.c1 s)).Nonempty) :
+    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    2 * ((r.2.sel (.c1 s)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) d)).card <
+      min (Fintype.card V) ep.headSeats := by
+  classical
+  let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+  let K := (r.2.sel (.c1 s)).map r.2.key.toEmbedding
+  have hcard : (r.2.point.faultyAt d ∩ K).card =
+      ((r.2.sel (.c1 s)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) d)).card := by
+    dsimp only [K]
+    rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, Finset.filter_map, Finset.card_map]
+    congr 1
+    apply Finset.filter_congr
+    intro k _
+    simp [EnvPoint.HonestAt]
+  have hsel := (show r.2.ExecutionValid from sleepy.1.1).selValid (.c1 s)
+  change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hsel
+  have h := (sleepy_committee_budget sleepy s ht hne).2
+  change 2 * (r.2.point.faultyAt d ∩ K).card < K.card at h
+  simpa only [hcard, K, Finset.card_map, hsel, min_comm ep.headSeats] using h
+
 /-- Both kinds of event select an actual refined candidate in their own call frame.
 The regular case supplies strict resolved support; the optimistic case supplies actual votes. -/
 theorem SlottedConfirmation.support {y : V} {i p s : Nat} {x : Node}
