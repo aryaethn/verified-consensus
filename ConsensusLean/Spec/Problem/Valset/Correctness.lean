@@ -14,13 +14,13 @@ variable {S : System V}
 
 /-- One honest finalized inclusion starts the clock; it does not wait for all
 readers to catch up. The instance proves finalLog is extracted from that read. -/
-def Due (S : System V) (P : Policy V) (I : Interface S) (g : S.schema.Id)
+def Due (S : System V) (P : Policy (Slot V)) (I : Interface S) (g : S.schema.Id)
     (r : S.Run) (pre : CommittedLog) (x : Tx) (t k : Nat) : Prop :=
   k ≤ (S.trace r).cuts ∧ Fresh P pre x ∧
     ∃ v, (S.pt r).HonestAt v ((S.trace r).cutTime k) ∧
       pre ++ [.request x t] <+: I.finalLog r g v k
 
-def deadline (S : System V) {Prog : Type} (K : Contract Prog) (P : Policy V)
+def deadline (S : System V) {Prog : Type} (K : Contract Prog) (P : Policy (Slot V))
     (Q : P.Serves) (D : Service) (r : S.Run) (pre : CommittedLog) (x : Tx)
     (_t : Nat) (stable : Time) : Time :=
   stable + ((Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) *
@@ -79,7 +79,7 @@ def Processed (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
 /-- Adoption has no antecedent saying a quorum was tested. It constrains every
 current governing table of each ready reader after max(stability, catch-up, heal)
 plus the public rank-indexed delay. Historical tables need never change. -/
-def Adoption (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
+def Adoption (S : System V) (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S)
     {Prog : Type} (X : Progress S Prog) (K : Contract Prog) (D : Service) : Prop :=
   ∀ g, S.schema.output .final = some g → ∀ idx gst,
     S.Holds (fun r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
@@ -95,7 +95,7 @@ def Adoption (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
 
 /-- Same run witnesses actual authorized-request adoption, changed weights, and
 the healthy regime with final progress. Nonconstancy of M alone is insufficient. -/
-def Changes (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
+def Changes (S : System V) (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S)
     {Prog : Type} (X : Progress S Prog) (K : Contract Prog) (r : S.Run) : Prop :=
   ∃ g idx gst v i j a b pre x t k,
     S.schema.output .final = some g ∧ S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
@@ -188,6 +188,7 @@ structure Adequate (S : System V) {Prog : Type} (X : Progress S Prog) (I : Inter
     extends S.Adequate X where
   prefixClosedObserved : ∀ r, S.Valid r → ∀ b : Time, 0 ≤ b → b ≤ (S.pt r).horizon →
     ∃ r', S.Valid r' ∧ (S.trace r').PrefixOf (S.trace r) b ∧
+      I.runKey r' = I.runKey r ∧
       (∀ v i, i ≤ (S.trace r').cuts → S.view r' v i = S.view r v i ∧
         S.weights r' v i = S.weights r v i ∧ I.governing r' v i = I.governing r v i ∧
         I.tests r' v i = I.tests r v i ∧
@@ -211,13 +212,18 @@ structure Adequate (S : System V) {Prog : Type} (X : Progress S Prog) (I : Inter
 
 /-- Dynamic correctness at one problem policy. Bind and integrity have no collision
 escape. Accountability is unconditional on regimes, with the original Holds excuse.
-Cryptographic authentication soundness and test extraction remain instance obligations. -/
+Source authentication and test extraction remain instance obligations;
+request authentication is not modelled. -/
 structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
-    (M : Policy V) (Q : M.Serves) (I : Interface S) (D : Service)
+    (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S) (D : Service)
     (E : ExecutionData S) : Prop where
   final : (S.schema.output .final).isSome
   execution : ∃ B : ExecutionBinding S M I, B.toExecutionData = E
-  integrity : S.Holds (ConsentedSubmitted S M) (fun _ => RequestIntegrity M E)
+  /-- RequestIntegrity is a run-independent policy classification, not request
+  authentication. ConsentedSubmitted is an environment convention no safety row
+  consumes; budgets charge actual sets without assuming unforgeable requests.
+  Tx is opaque, there is no engine request verifier, and signed is not Pinned. -/
+  integrity : S.Holds (ConsentedSubmitted S M I) (fun _ => RequestIntegrity M E)
   reads : S.HoldsAlways (ReadBinding S I)
   paths : S.HoldsAlways (PathBinding S I)
   stamps : ∀ gst, S.Holds
@@ -232,7 +238,7 @@ structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K
   adoption : Adoption S M Q I X K D
 
 structure DynamicCorrect (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
-    (M : Policy V) (Q : M.Serves) (I : Interface S) (D : Service)
+    (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S) (D : Service)
     (E : ExecutionData S) : Prop
     extends DynamicBehaviour S X K M Q I D E where
   adequate : Adequate S X I
@@ -245,10 +251,10 @@ structure DynamicCorrect (S : System V) {Prog : Type} (X : Progress S Prog) (K :
 argument of the headline, never selected by a run. Reindexing/equivariance is an
 L1 obligation when this per-population contract is lifted to a family. -/
 structure Implementation (V : Type) [Fintype V] [DecidableEq V] (Prog : Type) where
-  system : Policy V → System V
-  progress : (M : Policy V) → Progress (system M) Prog
-  interface : (M : Policy V) → Interface (system M)
-  execution : (M : Policy V) → ExecutionData (system M)
+  system : Policy (Slot V) → System V
+  progress : (M : Policy (Slot V)) → Progress (system M) Prog
+  interface : (M : Policy (Slot V)) → Interface (system M)
+  execution : (M : Policy (Slot V)) → ExecutionData (system M)
   /-- Historical PackagingExperiment only; current headlines use CapabilityContract.service. -/
   service : Service
 /-- No ignored branch arguments: static and dynamic are distinct claims. -/
@@ -265,7 +271,7 @@ def CorrectProtocol {Prog : Type} (K : CapabilityContract Prog) : Claim V Prog �
 
 /-- Restriction applies to behaviour, not to the witnesses or adequacy. -/
 def DynamicCorrectOn (S : System V) {Prog : Type} (X : Progress S Prog)
-    (K : CapabilityContract Prog) (M : Policy V) (Q : M.Serves)
+    (K : CapabilityContract Prog) (M : Policy (Slot V)) (Q : M.Serves)
     (I : Interface S) (E : ExecutionData S) (R : EnvPoint V → Prop) : Prop :=
   DynamicBehaviour (S.restrict fun r => R (S.pt r))
     (X.restrict fun r => R (S.pt r)) K.base M Q

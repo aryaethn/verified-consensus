@@ -52,16 +52,20 @@ structure Interface (S : System V) where
   entryFinalizedEpoch : S.Run → List Nat → Nat → Nat
   entryFinalizedTime : S.Run → List Nat → Nat → Time
   onReadPath : S.Run → S.schema.Id → V → Nat → Source V → Prop
+  /-- The run's fixed slot-to-person map; pinned to the actual PKI at L1. -/
+  runKey : S.Run → Slot V ≃ V
 
 def Interface.restrict (I : Interface S) (R : S.Run → Prop) : Interface (S.restrict R) :=
   ⟨I.governing, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
     I.commitLog, I.finalLog, I.readChain,
-    I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime, I.onReadPath⟩
+    I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime,
+    I.onReadPath, I.runKey⟩
 
 def Interface.atRun (I : Interface S) (r : S.Run) : Interface (S.atRun r) :=
   ⟨I.governing, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
     I.commitLog, I.finalLog, I.readChain,
-    I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime, I.onReadPath⟩
+    I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime,
+    I.onReadPath, I.runKey⟩
 
 /-- Committed log extraction is bound to the exact read chain. The concrete
 instance must additionally prove commitLog decodes every block's requests and
@@ -107,8 +111,18 @@ structure ExecutionData (S : System V) where
   /-- The checkpoint authenticated by this certificate/acceptance or import,
   not an arbitrary prefix of its candidate. Fixed concrete extraction. -/
   acceptedCheckpoint : S.Run → V → Nat → TestEvent V → Option Ledger
-  /-- Verifies a signature over the full request, owner and replay domain. -/
-  signed : Tx → Option V → Nat → Prop
+  /-- Global at the same Tx, owner slot and domain. RequestIntegrity says signed
+  implies ownerConsent. On a ConsentedSubmitted run, a signed authorized read
+  by an honest node whose mapped owner is independently honest implies
+  SubmittedToSome. This is not a cryptographic signer ↔ person iff, nor a proof
+  that the owner submitted it: SubmittedToSome names an honest awake recipient.
+  Request authentication is not modelled: Tx is opaque, the engine has no
+  request verifier, and Pinned does not pin signed. RequestIntegrity is a policy
+  classification; no safety row consumes ConsentedSubmitted or assumes request
+  unforgeability. Budgets charge the actual sets. Unforgeable covers only
+  delivered Obj signatures. At L0 runKey is unpinned like the rest of I; the
+  headline uses the L2 Pinned fidelity pin to the actual run key. -/
+  signed : Tx → Option (Slot V) → Nat → Prop
 
 def ExecutionData.restrict (E : ExecutionData S) (P : S.Run → Prop) :
     ExecutionData (S.restrict P) where
@@ -131,25 +145,36 @@ def ExecutionData.atRun (E : ExecutionData S) (r : S.Run) : ExecutionData (S.atR
   acceptedCheckpoint := E.acceptedCheckpoint
   signed := E.signed
 
-/-- Explicit environment convention standing in for request-signature
-unforgeability in the transaction-only model; not a protocol obligation. -/
-def ConsentedSubmitted (S : System V) (M : Policy V) (r : S.Run) : Prop :=
+/-- Explicit environment convention in the opaque-transaction model, consumed
+only by the integrity row, not by safety. Request authentication is not modelled. -/
+def ConsentedSubmitted (S : System V) (M : Policy (Slot V)) (I : Interface S)
+    (r : S.Run) : Prop :=
   ∀ g v i x, i ≤ (S.trace r).cuts →
     (S.pt r).HonestAt v ((S.trace r).cutTime i) → x ∈ (S.trace r).read g v i →
     M.authorized x → M.ownerConsent x →
-    (∃ w, M.owner x = some w ∧ (S.pt r).HonestAt w ((S.trace r).cutTime i)) →
+    (∃ k, M.owner x = some k ∧
+      (S.pt r).HonestAt (I.runKey r k) ((S.trace r).cutTime i)) →
     (S.pt r).SubmittedToSome x ((S.trace r).cutTime i)
 
-def RequestIntegrity (M : Policy V) (E : ExecutionData S) : Prop :=
+def RequestIntegrity (M : Policy (Slot V)) (E : ExecutionData S) : Prop :=
   (∀ x, M.authorized x → M.debit x → E.signed x (M.owner x) (M.domain x)) ∧
   (∀ x, M.authorized x → M.ownerConsent x → E.signed x (M.owner x) (M.domain x)) ∧
   (∀ x, E.signed x (M.owner x) (M.domain x) → M.ownerConsent x)
+
+def Bound (P : Policy (Slot V)) (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
+  (I.authentic r s ∧ s.log = I.commitLog r s.ledger ∧
+    s.snapshot.captureRoot = s.ledger.getLastD I.genesisRoot) ∧ s.ledger <+: s.chain ∧
+    ((s.snapshot.index = 0 ∧ s.log = [] ∧ s.ledger = [] ∧
+      s.snapshot.weights = pull (I.runKey r) (P.captured P.init)) ∨
+      (s.snapshot.index = (P.snapshot s.log).1 ∧
+        s.snapshot.weights = pull (I.runKey r) (P.snapshot s.log).2)) ∧
+    0 < total s.snapshot.weights
 
 /-- Predicates in this record are *instance obligations*. Their implementation
 is the trusted concrete extraction, not freely chosen L0 observations. Both
 failed and successful authenticated quorum tests are included; malformed checks
 that fail before authentication are not eligible quorum tests. -/
-structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
+structure ExecutionBinding (S : System V) (M : Policy (Slot V)) (I : Interface S)
     extends ExecutionData S where
   extraction : ∀ r L, I.commitLog r L = L.flatMap (decoder r).entries ∧
     I.transactions r L = L.flatMap (fun root => (decoder r).decode ((decoder r).input root))
@@ -186,6 +211,7 @@ structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
     (I.finalLog r g v i).Pairwise (fun a b => a.epoch ≤ b.epoch)
   eventsExact : ∀ r v i e, e ∈ I.events r v i ↔ eligibleTest r v i e
   eventWellFormed : ∀ r v i e, eligibleTest r v i e →
+    Bound M I r e.previous ∧ Bound M I r e.current ∧
     e.previous.chain = e.candidate ∧ e.current.chain = e.candidate ∧
     e.preState = I.commitLog r e.candidate.dropLast ∧
     e.previous.log = (M.installedPair e.preState).previous ∧
@@ -218,8 +244,9 @@ structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
   /-- Explicit boot provenance: P0 is not the first captured table P1. -/
   provenance : ∀ r s, I.authentic r s →
     (s.snapshot.index = 0 ∧ s.ledger = [] ∧ s.log = [] ∧
-      s.snapshot.weights = M.captured M.init) ∨
-    ((s.snapshot.index, s.snapshot.weights) = M.snapshot s.log)
+      s.snapshot.weights = pull (I.runKey r) (M.captured M.init)) ∨
+    (s.snapshot.index = (M.snapshot s.log).1 ∧
+      s.snapshot.weights = pull (I.runKey r) (M.snapshot s.log).2)
 
 /-- Canonical stamp faithfulness is asserted, not assumed in Bind. An epoch
 stamp's time interval contains the actual block time; finalized epoch never
@@ -234,22 +261,14 @@ def FaithfulStamps (S : System V) (I : Interface S) (D : Service) (r : S.Run) : 
       τ ≤ (S.trace r).cutTime i ∧
       (match e with | .handoff t f => f ≤ t | _ => True) ∧ EpochsThrough pre epoch
 
-def Bound (P : Policy V) (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
-  (I.authentic r s ∧ s.log = I.commitLog r s.ledger ∧
-    s.snapshot.captureRoot = s.ledger.getLastD I.genesisRoot) ∧ s.ledger <+: s.chain ∧
-    ((s.snapshot.index = 0 ∧ s.log = [] ∧ s.ledger = [] ∧
-      s.snapshot.weights = P.captured P.init) ∨
-      (s.snapshot.index, s.snapshot.weights) = P.snapshot s.log) ∧
-    0 < total s.snapshot.weights
-
 /-- Installed-source selection closes the stale-genesis escape. Archived tests
 remain valid when their *certified candidate* actually installs the old source. -/
-def Installed (P : Policy V) (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
+def Installed (P : Policy (Slot V)) (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
   s.log ∈ P.installed (I.commitLog r s.chain)
 
 /-- Both projections are exact. Completeness must be proved from the actual node
 transition, not established by supplying empty tests. No own-read ancestry for tests. -/
-def Bind (S : System V) (M : Policy V) (I : Interface S) (r : S.Run) : Prop :=
+def Bind (S : System V) (M : Policy (Slot V)) (I : Interface S) (r : S.Run) : Prop :=
   ∀ v i, i ≤ (S.trace r).cuts → (S.pt r).HonestAt v ((S.trace r).cutTime i) →
     (I.governing r v i).Nonempty ∧
     (∀ s ∈ I.governing r v i, Bound M I r s ∧ Installed M I r s ∧
@@ -292,7 +311,7 @@ def PairBudget (S : System V) (I : Interface S) (ahead : Time) (r : S.Run) : Pro
 
 /-- One positive authenticated indexed snapshot actually certifies both reads.
 Evidence is already in the union of the views at the two read cuts. No regime. -/
-def AccountablySafe (S : System V) (M : Policy V) (I : Interface S)
+def AccountablySafe (S : System V) (M : Policy (Slot V)) (I : Interface S)
     (r : S.Run) (α : ℚ) (g : S.schema.Id) : Prop :=
   ∀ u i v j, i ≤ (S.trace r).cuts → j ≤ (S.trace r).cuts →
     (S.pt r).HonestAt u ((S.trace r).cutTime i) →

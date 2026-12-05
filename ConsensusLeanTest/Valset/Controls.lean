@@ -167,10 +167,106 @@ def interface : Interface system where
   entryFinalizedEpoch _ _ _ := 0
   entryFinalizedTime _ _ _ := 0
   onReadPath _ _ _ i s := s = source (ledger i)
+  runKey _ := Equiv.refl (Fin 2)
+
+/-- A nonidentity PKI moves asymmetric slot weights; leaving the observed
+vector in slot order is rejected by source binding. -/
+def swappedSource : Source (Fin 2) :=
+  { source [] with snapshot.weights := pull (Equiv.swap 0 1) (policy.snapshot []).2 }
+
+def swappedInterface : Interface system :=
+  { interface with
+    authentic := fun r s => interface.authentic r s ∨ s = swappedSource
+    runKey := fun _ => Equiv.swap 0 1 }
+
+theorem mapped_source_bound :
+    Bound (V := Fin 2) policy swappedInterface () swappedSource := by
+  refine ⟨⟨Or.inr rfl, rfl, rfl⟩, List.prefix_refl _, Or.inr ⟨rfl, rfl⟩, ?_⟩
+  decide
+
+theorem mapped_source_not_cosmetic :
+    pull (swappedInterface.runKey ()) (policy.snapshot []).2 0 = 0 ∧
+    pull (swappedInterface.runKey ()) (policy.snapshot []).2 1 = 1 ∧
+    ¬ Bound (V := Fin 2) policy swappedInterface () (source []) := by
+  refine ⟨by decide, by decide, ?_⟩
+  intro h
+  rcases h.2.2.1 with h | h
+  · have hw := congrFun h.2.2.2 0
+    have hn : (source []).snapshot.weights 0 ≠
+        pull (swappedInterface.runKey ()) (policy.captured policy.init) 0 := by decide
+    exact hn hw
+  · have hw := congrFun h.2 0
+    have hn : (source []).snapshot.weights 0 ≠
+        pull (swappedInterface.runKey ()) (policy.snapshot (source []).log).2 0 := by decide
+    exact hn hw
+
+/-- Persons are Bool, not protocol slots; slot zero belongs to true. -/
+def boolKey : Slot Bool ≃ Bool where
+  toFun k := match k.val with | 0 => true | _ => false
+  invFun b := match b with | true => 0 | false => 1
+  left_inv := by
+    intro k
+    have h : k = 0 ∨ k = 1 := by
+      have hlt : k.val < 2 := k.isLt
+      have hv : k.val = 0 ∨ k.val = 1 := by omega
+      exact hv.imp Fin.ext Fin.ext
+    rcases h with rfl | rfl <;> rfl
+  right_inv := by intro b; cases b <;> rfl
+
+def boolSystem : System Bool where
+  schema := ⟨Unit, fun _ => some ()⟩
+  Run := Unit
+  trace _ :=
+    { point :=
+        { env := ⟨1, by decide, 1, by decide, fun _ _ => true⟩
+          faultyAt := fun _ => ∅
+          faultyAt_mono := monotone_const
+          horizon := 4
+          submit := fun _ _ => [] }
+      cuts := 0
+      cutTime _ := 0
+      read _ _ _ := [] }
+  Valid _ := True
+  Obs := Unit
+  log _ := ⟨fun _ _ _ => False, fun _ _ _ => False, fun _ _ => [], fun _ => False⟩
+  view _ _ _ := ∅
+  convicts _ _ _ := False
+  Excuse _ := False
+
+def boolSource : Source Bool :=
+  ⟨⟨1, 0, pull boolKey (policy.snapshot []).2⟩, [], [], []⟩
+
+def boolInterface : Interface boolSystem where
+  governing _ _ _ := {boolSource}
+  tests _ _ _ := ∅
+  events _ _ _ := ∅
+  adoptedChain _ _ _ := []
+  authentic _ s := s = boolSource
+  genesisRoot := 0
+  commitLog _ := logOf
+  finalLog _ _ _ _ := []
+  readChain _ _ _ _ := []
+  transactions _ := id
+  entryTime _ _ _ := 0
+  entryFinalizedEpoch _ _ _ := 0
+  entryFinalizedTime _ _ _ := 0
+  onReadPath _ _ _ _ s := s = boolSource
+  runKey _ := boolKey
+
+/-- A non-Fin person type has separately typed slot and person vectors, and
+the observed source binds only after resolving the nontrivial run key. -/
+theorem bool_source_bound :
+    boolInterface.runKey () 0 = true ∧ boolInterface.runKey () 1 = false ∧
+    boolSource.snapshot.weights true = 1 ∧ boolSource.snapshot.weights false = 0 ∧
+    Bound (V := Bool) policy boolInterface () boolSource := by
+  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨⟨rfl, rfl, rfl⟩, List.prefix_refl _, Or.inr ⟨rfl, rfl⟩, ?_⟩
+  decide
 
 theorem source_bound (L : Ledger)
-    (h : L = [] ∨ L = [7] ∨ L = [8]) : Bound policy interface () (source L) := by
-  refine ⟨⟨?_, rfl, rfl⟩, List.prefix_refl _, Or.inr rfl, ?_⟩
+    (h : L = [] ∨ L = [7] ∨ L = [8]) :
+    Bound (V := Fin 2) policy interface () (source L) := by
+  refine ⟨⟨?_, rfl, rfl⟩, List.prefix_refl _, Or.inr ⟨rfl, rfl⟩, ?_⟩
   · rcases h with rfl | rfl | rfl <;> simp [interface]
   · have h0 : (source L).snapshot.weights 0 = 1 := by
       simp [source, Policy.snapshot, policy]
@@ -191,8 +287,8 @@ theorem bind : Bind system policy interface () := by
   · intro a b hab
     have hab' : (a, b) = (forkSource, forkSource) := hab
     cases hab'
-    have hb : Bound policy interface () forkSource := by
-      refine ⟨⟨by simp [interface], rfl, rfl⟩, ?_, Or.inr rfl, ?_⟩
+    have hb : Bound (V := Fin 2) policy interface () forkSource := by
+      refine ⟨⟨by simp [interface], rfl, rfl⟩, ?_, Or.inr ⟨rfl, rfl⟩, ?_⟩
       · simp [forkSource, source]
       · exact (source_bound [] (by simp)).2.2.2
     exact ⟨hb, hb, rfl, rfl, rfl⟩
@@ -246,7 +342,7 @@ theorem changing_adoption :
 /-- A genesis source attached cosmetically to a changed candidate is rejected.
 An old source on an actually old candidate remains permitted. -/
 theorem stale_not_installed :
-    ¬ Installed policy interface () { source [] with chain := [7] } := by
+    ¬ Installed (V := Fin 2) policy interface () { source [] with chain := [7] } := by
   simp [Installed, Policy.installed, InstalledPair.logs, policy, interface, source, logOf]
 
 /-- Distinct owners may safely use the same local nonce. -/

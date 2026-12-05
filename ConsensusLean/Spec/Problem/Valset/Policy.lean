@@ -12,6 +12,13 @@ local instance : DecidablePred (fun p : Prop => p) := Classical.propDecidable
 variable {V : Type} [Fintype V] [DecidableEq V]
 variable {S : System V}
 
+/-- Protocol key slots, fixed before a run chooses its key-to-person map. -/
+abbrev Slot (V : Type) [Fintype V] := Fin (Fintype.card V)
+
+/-- Read a slot vector over persons through the run's fixed key map. -/
+def pull (e : Slot V ≃ V) (w : Weight (Slot V)) : Weight V :=
+  fun v => w (e.symm v)
+
 structure Service where
   epochDuration : Nat
   epochDuration_pos : 0 < epochDuration
@@ -275,7 +282,7 @@ structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
 /-- The supported class is fixed before execution; it cannot be empty or advertise
 a constant policy. The final output is required separately for every admitted M. -/
 structure Advertisement (V : Type) [Fintype V] [DecidableEq V] where
-  supports : Set (Policy V)
+  supports : Set (Policy (Slot V))
   nonempty : supports.Nonempty
   admissible : ∀ P ∈ supports, P.Admissible
   integrity : ∀ P ∈ supports, P.Integrity
