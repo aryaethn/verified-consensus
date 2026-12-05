@@ -264,8 +264,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Opera
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Projection
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PublicationInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAuth
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
@@ -279,6 +281,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLaw
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.View
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.VoteQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Caches
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Certificates
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
