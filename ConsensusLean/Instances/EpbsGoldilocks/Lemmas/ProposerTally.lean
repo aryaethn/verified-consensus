@@ -1361,6 +1361,33 @@ theorem released_item_input {r : (epbsSystem ep V).Run} {i : Nat} {v : V} {s : N
   · cases hproposal
 
 set_option backward.isDefEq.respectTransparency false in
+/-- A tick at the proposal time of slot `s > 0` that releases an item ran its duties: the node
+was awake, its duty list starts with `.tick` then `.propose s`, and it holds the propose role. -/
+theorem released_item_propose_selected {r : (epbsSystem ep V).Run} {i : Nat} {v : V} {s : Nat}
+    (hpos : 0 < s) (htick : r.2.events[i]? = some (.tick v (4 * r.1.ΔAC * s)))
+    {o : Wire.Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt i)
+    {it : Wire.Item (Fintype.card V)} (hm : o.msg = .item it) :
+    r.1.awake v (4 * r.1.ΔAC * s) = true ∧
+      (protoOf (epbsFamily ep) r.1).duties (4 * r.1.ΔAC * s) =
+        [.tick (4 * r.1.ΔAC * s), .propose s, .receive (4 * r.1.ΔAC * s), .release, .attest,
+          .retry] ∧
+      r.2.ownKey v ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role (.propose s)) := by
+  let ρ := r.2
+  have htick' : ρ.events[i]? = some (.tick v (4 * r.1.ΔAC * s)) := htick
+  have ho' : o ∈ (ρ.tick (ρ.stateBefore i v) v (4 * r.1.ΔAC * s)).2 := by
+    change o ∈ ρ.releasesAt i at ho
+    simpa only [Run.releasesAt, htick'] using ho
+  refine ⟨?_, duties_at_slot s hpos, ?_⟩
+  · cases h : r.1.awake v (4 * r.1.ΔAC * s)
+    · rw [ρ.tick_of_asleep _ v _ h] at ho'
+      cases ho'
+    · rfl
+  · have hproposal := tick_item_proposal ρ hpos htick ho hm
+    by_contra hn
+    rw [ρ.dutyStep_eq, ite_eq_right hn] at hproposal
+    cases hproposal
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **A released item comes from the event's propose duty.** An item released by node `v`'s
 tick at the proposal time `4 ΔAC s` of slot `s > 0` is a signed candidate of that tick's
 `.propose s` duty, run on the local state `L` after the tick's clock and `.tick` duty, at time

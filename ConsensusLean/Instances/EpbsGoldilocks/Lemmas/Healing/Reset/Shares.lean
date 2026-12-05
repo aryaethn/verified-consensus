@@ -559,7 +559,7 @@ private theorem honestBlocks_subset_heldBlocks :
     HonestBlocks r ⊆ FGProjection.RunCuts.HeldBlocks r :=
   fun _ ⟨y, i, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y, i, h⟩
 
-private theorem horizon_faults_below_intersection
+theorem horizon_faults_below_intersection
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V) :
     ({k | r.2.point.HonestAt (r.2.key k) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
       2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V := by
