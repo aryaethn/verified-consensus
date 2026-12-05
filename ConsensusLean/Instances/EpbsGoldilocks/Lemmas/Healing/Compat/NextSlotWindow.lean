@@ -177,7 +177,7 @@ private theorem prevSlotLock_supporter (hv : (epbsSystem ep V).Valid r) {s : Nat
 /-- **An honest seated ballot at or after the seed's slot extends the seed**: by
 `gapBallotsAbove_of_frameWindow` at a later slot, and at the seed's own slot by
 `HeadsTargetProposal` (the ballot targets `⟨B, PENDING⟩`). -/
-private theorem seed_below_ballot {g b : Time} {s₀ N M : Nat} {top : Prop}
+theorem seed_below_ballot {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
     (hb : b ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)

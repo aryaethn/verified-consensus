@@ -126,21 +126,20 @@ private theorem gap_cast_window_line {g b : Time} {s₀ N M : Nat} {top : Prop}
 
 /-- **Honest HEADs stay above a warm honest proposal through the window** (adversarial checks
 §28, the frame-window form). Let `B` be an honest proposal of a warm-window slot all of whose own
-slot's honest HEADs target it (`HeadsTargetProposal`). Then every seated horizon-honest HEAD of a
+slot's honest HEADs target it (`HeadsTargetProposal`). Then every HEAD emitted while honest in a
 later slot up to `N` targets a node above `⟨B, PENDING⟩`, whatever the proposers in between. Each
 cast of slot `s + 1` reads the horizon-honest seats of slot `s` above `B` (induction on events,
 `voter_view_supports_honest_cast`), so its anchor (`castLocks_comparable_gap`,
 `castAnchor_comparable_node`) and walk (`gap_cast_above_status`, with `B` itself the viable witness:
 the window keeps it viable) stay above `B`. -/
-theorem gapBallotsAbove_of_frameWindow {g b : Time} {s₀ N M : Nat} {top : Prop}
+theorem emittedGapBallotsAbove_of_frameWindow {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
     (hb : b ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hs : s₀ ≤ B.slot)
     (hcasts : HeadsTargetProposal r B) :
-    ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
-      a.signer ∈ r.2.sel (.c1 a.slot) → B.slot < a.slot → a.slot ≤ N →
+    ∀ a j, EmittedAt r a j → B.slot < a.slot → a.slot ≤ N →
       RunExtends r ⟨B.root, .pending⟩ a.target := by
   classical
   have hv := hh.1.1
@@ -169,7 +168,7 @@ theorem gapBallotsAbove_of_frameWindow {g b : Time} {s₀ N M : Nat} {top : Prop
   intro a j
   induction j using Nat.strong_induction_on generalizing a with
   | _ j ih =>
-  intro ha _ _ hBa haN
+  intro ha hBa haN
   set s := a.slot - 1 with hsdef
   have has : a.slot = s + 1 := by omega
   have hBs : B.slot ≤ s := by omega
@@ -208,9 +207,9 @@ theorem gapBallotsAbove_of_frameWindow {g b : Time} {s₀ N M : Nat} {top : Prop
   have hBefore : ∀ c jc, jc < j → EmittedAt r c jc →
       r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → c.signer ∈ r.2.sel (.c1 c.slot) →
       B.slot ≤ c.slot → c.slot ≤ N → RunExtends r ⟨B.root, .pending⟩ c.target := by
-    intro c jc hjc hc hcH hseat hlo hhi
+    intro c jc hjc hc _ _ hlo hhi
     rcases Nat.lt_or_ge B.slot c.slot with h | h
-    · exact ih jc hjc c hc hcH hseat h hhi
+    · exact ih jc hjc c hc h hhi
     · exact hOwnSlot c jc hc (by omega)
   obtain ⟨hpost, ⟨k, hkj, hkB, hkf⟩, hBt, hV⟩ := gap_cast_window_line hh hnet hW hg hNb
     hB hs hq hqa hBa haN hy
@@ -327,6 +326,19 @@ theorem gapBallotsAbove_of_frameWindow {g b : Time} {s₀ N M : Nat} {top : Prop
     (show (eraseBlock B).slot + 1 ≤ a.slot by change B.slot + 1 ≤ a.slot; omega) hBa .refl
     (Or.symm (hAnchor aq dq hqd)) H K (Finset.filter_subset _ _) hK hlarge hVotes hV
   exact nextSlot_cast_above_run hv hjl hyc hq hqa ⟨eraseBlock B, hBt, rfl⟩ hext
+
+/-- The gap carry restricted to seated, horizon-honest HEAD voters. -/
+theorem gapBallotsAbove_of_frameWindow {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hb : b ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hs : s₀ ≤ B.slot)
+    (hcasts : HeadsTargetProposal r B) :
+    ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      a.signer ∈ r.2.sel (.c1 a.slot) → B.slot < a.slot → a.slot ≤ N →
+      RunExtends r ⟨B.root, .pending⟩ a.target :=
+  fun a j ha _ _ => emittedGapBallotsAbove_of_frameWindow hh hnet hb hW hg hNb hB hs hcasts a j ha
 
 end Consensus.EpbsGoldilocks
 

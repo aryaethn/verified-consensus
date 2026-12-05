@@ -11,6 +11,26 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFirst
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusParts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAnchor
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCoverLater
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The supplier of `CarriedOn`: honest supporters and reset sources
@@ -321,31 +341,828 @@ theorem confAnchor_iff {z : Time} {Q : Lock → Nat → Prop} : ConfAnchor r z Q
         ∀ aq dq, q.walkDomain = some (aq, dq) →
           Extends q.frame aq l.target ∨ Extends q.frame l.target aq := Iff.rfl
 
-/-- **The carry step for the confirmation pseudo-locks.** Proof open: the first successor by
-the confirming read's relayed majority, later successors by the previous slot's honest ballots. -/
+/-- **Named input: a majority cover at the cast** (`CastCover` without the half-committee bound
+and the walk-domain clause). For a pseudo-lock of `Q` with beacon `P`, an honest HEAD `a` of a
+later slot cast by `z` through tally `q` at a cast state `A`, given the induction's facts, and a
+block `b` of `P`'s root in the cast frame: a signer set `S` of participants of the cast's views,
+each equivocating there or holding a supported ballot above `⟨b, PENDING⟩`, outnumbering the
+other participants and the equivocators; for outputs off genesis (a genesis output is below every
+honest ballot, `ballotAbove_genesis`). At the first successor it is the confirming read's
+relayed majority; at later ones the previous slot's honest seats. -/
+def MajorityCastCover (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → l.target.root ≠ ep.genesisRoot → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+      RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        r.2.point.HonestAt (r.2.key a.signer) q.time →
+      ∀ A, CastState r (r.2.key a.signer) j q a A →
+      ∀ b ∈ q.frame.tree, b.root = P.root →
+        let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+        let M := AC.views sp A q.frame q.time false
+        ∃ S : Finset (Fin sp.n),
+          (∀ k ∈ S, k ∈ M.participants ∧
+            (1 < (M.held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+              ∃ c ∈ M.held, c.signer = k ∧ c ∈ M.support ∧
+                Extends q.frame ⟨b.root, .pending⟩ c.target)) ∧
+          (M.participants.filter fun k => k ∉ S ∨
+            1 < (M.held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card
+
+theorem majorityCastCover_iff {z : Time} {Q : Lock → Nat → Prop} : MajorityCastCover r z Q ↔
+    ∀ l n, Q l n → l.target.root ≠ ep.genesisRoot → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+        (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+        ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+          r.2.point.HonestAt (r.2.key a.signer) q.time →
+        ∀ A, CastState r (r.2.key a.signer) j q a A →
+        ∀ b ∈ q.frame.tree, b.root = P.root →
+          let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+          let M := AC.views sp A q.frame q.time false
+          ∃ S : Finset (Fin sp.n),
+            (∀ k ∈ S, k ∈ M.participants ∧
+              (1 < (M.held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+                ∃ c ∈ M.held, c.signer = k ∧ c ∈ M.support ∧
+                  Extends q.frame ⟨b.root, .pending⟩ c.target)) ∧
+            (M.participants.filter fun k => k ∉ S ∨
+              1 < (M.held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card :=
+  Iff.rfl
+
+/-- A node of a frame block's root extends the block's PENDING node. -/
+private theorem extends_rootPending {n : Nat} {Φ : Frame n} {b : Beacon n} (hb : b ∈ Φ.tree)
+    {y : Node} (hy : b.root = y.root) : Extends Φ ⟨b.root, .pending⟩ y := by
+  by_cases hs : y.status = .pending
+  · have : y = ⟨b.root, .pending⟩ := by cases y; simp_all
+    rw [this]
+  · exact Relation.ReflTransGen.single ⟨b, hb, rfl, Or.inl ⟨rfl, hy.symm, hs⟩⟩
+
+/-- **Named input: the walk domain on the lock's line, from strictly earlier events**
+(`ConfWalkDomain` under the joint induction's hypotheses at cut `j`: the locks of `Q` held by
+`j` comparable with `P`, and every earlier honest ballot of a later slot above the lock). Its
+supplier may use only these, never the current ballot's carry. -/
+def ConfWalkDomainBefore (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) → ∀ x,
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ x → Extends q.frame x l.target → dq x
+
+theorem confWalkDomainBefore_iff {z : Time} {Q : Lock → Nat → Prop} :
+    ConfWalkDomainBefore r z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+        (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+          ∀ aq dq, q.walkDomain = some (aq, dq) → ∀ x,
+            Extends q.frame ⟨q.frame.F.root, .pending⟩ x → Extends q.frame x l.target → dq x :=
+  Iff.rfl
+
+/-- **Named input: the walk anchor comparable with the lock, from strictly earlier events**
+(`ConfAnchor` under the joint induction's hypotheses at cut `j`, as `ConfWalkDomainBefore`), for
+a lock whose output is in the cast frame above its floor (the case the carry step consumes; when
+the beacon is at or below the floor the step closes without the anchor). -/
+def ConfAnchorBefore (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ l.target →
+          Extends q.frame aq l.target ∨ Extends q.frame l.target aq
+
+theorem confAnchorBefore_iff {z : Time} {Q : Lock → Nat → Prop} :
+    ConfAnchorBefore r z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+        (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+          ∀ aq dq, q.walkDomain = some (aq, dq) →
+            Extends q.frame ⟨q.frame.F.root, .pending⟩ l.target →
+            Extends q.frame aq l.target ∨ Extends q.frame l.target aq := Iff.rfl
+
+theorem ConfWalkDomain.before {z : Time} {Q : Lock → Nat → Prop}
+    (h : ConfWalkDomain r z Q) : ConfWalkDomainBefore r z Q :=
+  fun l n hl _ _ _ a j ha hjz hlt _ _ => confWalkDomain_iff.mp h l n hl a j ha hjz hlt
+
+theorem ConfAnchor.before {z : Time} {Q : Lock → Nat → Prop}
+    (h : ConfAnchor r z Q) : ConfAnchorBefore r z Q :=
+  fun l n hl _ _ _ a j ha hjz hlt _ _ q hq hqa aq dq hqd _ =>
+    confAnchor_iff.mp h l n hl a j ha hjz hlt q hq hqa aq dq hqd
+
+/-- **Named input: the walk domain up to the lock's PENDING node, from strictly earlier
+events** (`ConfWalkDomainBefore` only up to `⟨l.target.root, PENDING⟩`, which is all the carry
+step reads). -/
+def ConfWalkDomainPending (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) → ∀ x,
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+          Extends q.frame x ⟨l.target.root, .pending⟩ → dq x
+
+theorem confWalkDomainPending_iff {z : Time} {Q : Lock → Nat → Prop} :
+    ConfWalkDomainPending r z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) → ∀ x,
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+          Extends q.frame x ⟨l.target.root, .pending⟩ → dq x := Iff.rfl
+
+/-- **Named input: the walk anchor comparable with the lock's PENDING node, under the node-level
+carry at earlier events** (`ConfAnchorBeforeNode` at `⟨l.target.root, PENDING⟩`). -/
+def ConfAnchorPendingNode (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
+            Extends q.frame ⟨l.target.root, .pending⟩ aq
+
+theorem confAnchorPendingNode_iff {z : Time} {Q : Lock → Nat → Prop} :
+    ConfAnchorPendingNode r z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
+            Extends q.frame ⟨l.target.root, .pending⟩ aq := Iff.rfl
+
+/-- An extension from a frame node ends at a frame root. -/
+private theorem extends_root_mem_of {n : Nat} {Φ : Frame n} {x y : Node} (h : Extends Φ x y)
+    (hx : ∃ X ∈ Φ.tree, X.root = x.root) : ∃ Y ∈ Φ.tree, Y.root = y.root := by
+  induction h with
+  | refl => exact hx
+  | tail _ e _ =>
+    obtain ⟨B, hB, -, h | ⟨-, C, hC, hCr, -⟩⟩ := e
+    · exact ⟨B, hB, h.2.1.symm⟩
+    · exact ⟨C, hC, hCr⟩
+
+/-- The lock's PENDING node of a root reached in the cast frame is below the lock's target. -/
+private theorem rootPending_extends_target (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {a : HeadVote (Fintype.card V)}
+    (hqa : q.emittedHead = some a) {x y : Node}
+    (hFx : Extends q.frame ⟨q.frame.F.root, .pending⟩ x)
+    (hxy : Extends q.frame x ⟨y.root, .pending⟩) : Extends q.frame ⟨y.root, .pending⟩ y := by
+  obtain ⟨-, -, -, -, -, -, hF, -⟩ := castFrame_facts hv hq hqa
+  obtain ⟨B, hB, hBr⟩ := extends_root_mem_of (hFx.trans hxy) ⟨q.frame.F, hF, rfl⟩
+  have h := extends_rootPending hB (show B.root = y.root from hBr)
+  rw [hBr] at h
+  exact h
+
+theorem ConfWalkDomainBefore.pending (hv : (epbsSystem ep V).Valid r) {z : Time}
+    {Q : Lock → Nat → Prop} (h : ConfWalkDomainBefore r z Q) : ConfWalkDomainPending r z Q :=
+  fun l n hl P hP hPr a j ha hjz hlt hlines hprior q hq hqa aq dq hqd x hFx hxb =>
+    confWalkDomainBefore_iff.mp h l n hl P hP hPr a j ha hjz hlt hlines hprior q hq hqa aq dq hqd
+      x hFx (hxb.trans (rootPending_extends_target hv hq hqa hFx hxb))
+
+/-- An anchor comparable with the lock's target, given the floor below it, is comparable with
+the lock's PENDING node, given the floor below that. -/
+private theorem anchor_pending_of_target (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {a : HeadVote (Fintype.card V)}
+    (hqa : q.emittedHead = some a) {aq y : Node}
+    (hFb : Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨y.root, .pending⟩)
+    (h : Extends q.frame ⟨q.frame.F.root, .pending⟩ y →
+      Extends q.frame aq y ∨ Extends q.frame y aq) :
+    Extends q.frame aq ⟨y.root, .pending⟩ ∨ Extends q.frame ⟨y.root, .pending⟩ aq := by
+  obtain ⟨-, -, -, -, -, hRoot, -, -⟩ := castFrame_facts hv hq hqa
+  have hbl := rootPending_extends_target hv hq hqa .refl hFb
+  exact comparable_of_extends hRoot (h (hFb.trans hbl)) hbl
+
+open Family FGProjection.RunCuts in
+/-- The carry step from a majority cover, for an anchor input under an extra cut condition `E`
+(`True` for `ConfAnchorBefore`, the node-level carry at earlier events for
+`ConfAnchorBeforeNode`). -/
+private theorem lockCarry_of_cover_gen (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop} (E : Nat → Prop)
+    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainPending r z Q)
+    (hAnc : ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      E j →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
+            Extends q.frame ⟨l.target.root, .pending⟩ aq)
+    (hC : MajorityCastCover r z Q) :
+    ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      E j →
+      RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+      RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+      (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+        CastLineReady r P a (r.2.key a.signer) j) →
+      BallotAbove r l.target.root a := by
+  intro l n hl P hP hPr a j ha hjz hlt hlinesQ hprior hEj hRH hRR hLR
+  by_cases hg0 : l.target.root = ep.genesisRoot
+  · rw [hg0]; exact ballotAbove_genesis hv ha
+  have hFGa := fgAtCast_iff.mp hFG l n hl P hP hPr a j ha hjz hlt hlinesQ hprior
+  rw [← hPr]
+  set v := r.2.key a.signer
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨X, hX, hXr, hPX⟩ := hFGa q hq hqa hqh
+  have hcoh := heldBlocks_coherent hv hnc
+  have hjl := emittedAt_lt_length hv ha
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)) := hcut ▸ hqh
+  have hsubH : (Reads.atCut r v (j + 1)).node.fg.tree ⊆ HonestBlocks r :=
+    store_subset_honestBlocks hv hjl hvh
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  obtain ⟨st, hst, -, hfr, hlo, hhi, -⟩ := Family.castStore_of_cast hq hqa
+  have hXs : st.F = X := hinj (hsubH (hhi (Goldilocks.Store.cache_invariants _ _ _ st hst).1)) hX
+    (show st.F.root = X.root by rw [hXr, hfr]; rfl)
+  subst hXs
+  by_cases hnPF : Goldilocks.Anc (HonestBlocks r) P st.F
+  · exact ballotAbove_of_le_castF hv hq hqa hqh hfr hhi hP hnPF
+  have hFP' := hPX.resolve_left hnPF
+  have hRj := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)).1
+  obtain ⟨st₀, hfr₀, -, hF₀, -, -, -, -⟩ := castFrame_facts hv hq hqa
+  have hFj := store_tree_mono_atCut r v hjl (Goldilocks.Store.cache_invariants _ _ _ _ hRj).1
+  have hst₀F : st₀.F ∈ (Reads.atCut r v (j + 1)).node.fg.tree := by
+    by_cases he : (Reads.atCut r v j).node.fg.F = st₀.F
+    · exact he ▸ hFj
+    · exact (Goldilocks.Anc.mem hF₀ he).2
+  have h₀ : st₀.F = st.F := hinj (hsubH hst₀F)
+    (hsubH (hhi (Goldilocks.Store.cache_invariants _ _ _ st hst).1))
+    (show st₀.F.root = st.F.root by
+      have h1 : q.frame.F.root = st₀.F.root := by rw [hfr₀]; rfl
+      have h2 : q.frame.F.root = st.F.root := by rw [hfr]; rfl
+      exact h1.symm.trans h2)
+  have hFP : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F P :=
+    (h₀ ▸ hF₀.mono hsubH).trans hFP'
+  obtain ⟨hPs, hPj, hready⟩ := castLineReady_iff.mp (hLR hFP)
+  obtain ⟨A, hA'⟩ := castState_of_tally hv hq hqa
+  obtain ⟨⟨-, -, hE, hO⟩, -, h2, -, -, -, hWI, -, -, -, -, ⟨self, e, he, hm⟩, -⟩ :=
+    castState_iff.mp hA'
+  have hPst := hlo hPj
+  have hheldS : ∀ B ∈ st.tree, B ∈ HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, j + 1, hhi h⟩
+  have hFPst : st.Anc st.F P :=
+    storeAnc_of_held_anc hcoh hst hheldS (hFP'.mono honestBlocks_subset_held) hPst
+  obtain ⟨-, -, -, -, hTree, hRoot, hF, hAnch⟩ := castFrame_facts hv hq hqa
+  have hb : eraseBlock P ∈ q.frame.tree := by rw [hfr]; exact ⟨P, ⟨hPst, hFPst⟩, rfl⟩
+  have hFb := hAnch ⟨(eraseBlock P).root, .pending⟩ ⟨_, hb, rfl⟩
+  have hbl : Extends q.frame ⟨(eraseBlock P).root, .pending⟩ l.target :=
+    extends_rootPending hb (show (eraseBlock P).root = l.target.root from hPr)
+  -- the recorded walk domain and anchor
+  obtain ⟨aq, dq, hqd⟩ : ∃ aq dq, q.walkDomain = some (aq, dq) := by
+    have hw := congrArg (fun l : List (Tally _) => l.head?.bind Tally.walkDomain) hWI
+    unfold AC.walk at hw
+    simp only [List.head?_cons, Option.bind_some] at hw
+    exact ⟨_, _, hw.symm⟩
+  have hAq := walkInput_anchor hWI hqd
+  have hPr' : (eraseBlock P).root = l.target.root := hPr
+  have hAnchor : Extends q.frame aq ⟨(eraseBlock P).root, .pending⟩ ∨
+      Extends q.frame ⟨(eraseBlock P).root, .pending⟩ aq := by
+    rw [hPr']
+    exact hAnc l n hl P hP hPr a j ha hjz hlt hlinesQ hprior hEj q hq hqa aq dq hqd (hPr' ▸ hFb)
+  rw [hAq] at hAnchor
+  have hWalk : ∀ a' d, (AC.walk (Family.params (Reads.atCut r v j)) A q.frame q.time
+      false).1.tallies.head?.bind Tally.walkDomain = some (a', d) →
+      ∀ x, Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+        Extends q.frame x ⟨(eraseBlock P).root, .pending⟩ → d x := by
+    intro a' d hd x hFx hxb
+    rw [hWI] at hd
+    simp only [List.head?_cons, Option.bind_some] at hd
+    change q.walkDomain = some (a', d) at hd
+    exact confWalkDomainPending_iff.mp hDom l n hl P hP hPr a j ha hjz hlt hlinesQ hprior q hq
+      hqa a' d hd x hFx (hPr' ▸ hxb)
+  have hbs : (eraseBlock P).slot < (Family.params (Reads.atCut r v j)).slot q.time :=
+    h2 ▸ hPs
+  obtain ⟨S, hS, hCount⟩ := majorityCastCover_iff.mp hC l n hl hg0 P hP hPr a j ha hjz hlt hlinesQ
+    hprior hRH hRR q hq hqa hqh
+    A hA' (eraseBlock P) hb rfl
+  refine ballotAbove_of_cast hv hnc hq hqa hqh hP hb rfl ?_
+  exact AC.tryHead_carry_of_anchor hTree hRoot hF hb hbs hFb S hS hCount
+    (hAnchor.symm.imp id id) hWalk hAnch (hready q hq hqa A hE hO) self e he a hm
+
+open Family FGProjection.RunCuts in
+/-- **The carry step from a majority cover**, with its walk domain and anchor from strictly
+earlier events (`ConfWalkDomainBefore`, `ConfAnchorBefore`; the skeleton of
+`lockCarryCore_of_castCover`, with
+`AC.tryHead_carry_of_anchor`: the walk anchor's comparability (`ConfAnchor`) replaces the
+voter's lock lines, and the cover needs no half-committee bound). For any family: the cast
+frame's finalized block comparable with the beacon (`FGAtCast`), the walk domain on the line
+(`ConfWalkDomain`), the anchor (`ConfAnchor`) and the cover (`MajorityCastCover`). -/
+theorem lockCarryCore_of_majorityCover_before (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop}
+    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainBefore r z Q)
+    (hAnc : ConfAnchorBefore r z Q)
+    (hC : MajorityCastCover r z Q) : LockCarryCore r z Q := by
+  refine lockCarryCore_iff.mpr fun l n hl P hP hPr a j ha hjz hlt hlinesQ hprior =>
+    lockCarry_of_cover_gen hv hnc (fun _ => True) hFG (hDom.pending hv)
+      (fun l n hl P hP hPr a j ha hjz hlt hlinesQ hprior _ q hq hqa aq dq hqd hFb =>
+        anchor_pending_of_target hv hq hqa hFb
+          (confAnchorBefore_iff.mp hAnc l n hl P hP hPr a j ha hjz hlt hlinesQ hprior q hq hqa
+            aq dq hqd))
+      hC l n hl P hP hPr a j ha hjz hlt hlinesQ hprior trivial
+
+/-- **Named input: the walk anchor under the node-level carry at earlier events**
+(`ConfAnchorBefore` with the joint induction's node-level hypothesis at cut `j`: every lock of
+`Q` held by `j` is run-below every honest ballot of a later slot emitted before `j`). The combined
+beacon and status induction supplies that hypothesis from strictly earlier events. -/
+def ConfAnchorBeforeNode (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ l.target →
+          Extends q.frame aq l.target ∨ Extends q.frame l.target aq
+
+theorem confAnchorBeforeNode_iff {z : Time} {Q : Lock → Nat → Prop} :
+    ConfAnchorBeforeNode r z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ l.target →
+          Extends q.frame aq l.target ∨ Extends q.frame l.target aq := Iff.rfl
+
+theorem ConfAnchorBefore.node {z : Time} {Q : Lock → Nat → Prop}
+    (h : ConfAnchorBefore r z Q) : ConfAnchorBeforeNode r z Q :=
+  fun l n hl P hP hPr a j ha hjz hlt hlines hprior _ =>
+    confAnchorBefore_iff.mp h l n hl P hP hPr a j ha hjz hlt hlines hprior
+
+theorem ConfAnchorBeforeNode.pending (hv : (epbsSystem ep V).Valid r) {z : Time}
+    {Q : Lock → Nat → Prop} (h : ConfAnchorBeforeNode r z Q) : ConfAnchorPendingNode r z Q :=
+  fun l n hl P hP hPr a j ha hjz hlt hlines hprior hnode q hq hqa aq dq hqd hFb =>
+    anchor_pending_of_target hv hq hqa hFb (confAnchorBeforeNode_iff.mp h l n hl P hP hPr a j ha
+      hjz hlt hlines hprior hnode q hq hqa aq dq hqd)
+
+/-- **The carry step under the node-level hypothesis** (`LockCarryCore` whose step also receives
+the node-level carry of `Q` at earlier events, for the combined beacon and status induction). -/
+def LockCarryCoreNode (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+      RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+      (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+        CastLineReady r P a (r.2.key a.signer) j) →
+      BallotAbove r l.target.root a
+
+theorem lockCarryCoreNode_iff {z : Time} {Q : Lock → Nat → Prop} :
+    LockCarryCoreNode r z Q ↔
+    ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+        (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+          RunExtends r l'.target b.target) →
+        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+        (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+          CastLineReady r P a (r.2.key a.signer) j) →
+        BallotAbove r l.target.root a := Iff.rfl
+
+/-- **The node-level carry step from a majority cover** (`lockCarryCore_of_majorityCover_before`
+with the anchor from `ConfAnchorBeforeNode`). -/
+theorem lockCarryCoreNode_of_majorityCover_before (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop}
+    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainBefore r z Q)
+    (hAnc : ConfAnchorBeforeNode r z Q)
+    (hC : MajorityCastCover r z Q) : LockCarryCoreNode r z Q :=
+  lockCarry_of_cover_gen hv hnc _ hFG (hDom.pending hv)
+    (confAnchorPendingNode_iff.mp (hAnc.pending hv)) hC
+
+/-- **The node-level carry step from a majority cover, with the PENDING-line inputs**: the walk
+domain up to `⟨l.target.root, PENDING⟩` (`ConfWalkDomainPending`) and the anchor compared with
+that node (`ConfAnchorPendingNode`). -/
+theorem lockCarryCoreNode_of_majorityCover_pending (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop}
+    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainPending r z Q)
+    (hAnc : ConfAnchorPendingNode r z Q)
+    (hC : MajorityCastCover r z Q) : LockCarryCoreNode r z Q :=
+  lockCarry_of_cover_gen hv hnc _ hFG hDom (confAnchorPendingNode_iff.mp hAnc) hC
+
+/-- **The carry step from a majority cover** (`lockCarryCore_of_majorityCover_before` with the
+walk domain and anchor unconditional). For any family: the cast
+frame's finalized block comparable with the beacon (`FGAtCast`), the walk domain on the line
+(`ConfWalkDomain`), the anchor (`ConfAnchor`) and the cover (`MajorityCastCover`). -/
+theorem lockCarryCore_of_majorityCover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop}
+    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomain r z Q) (hAnc : ConfAnchor r z Q)
+    (hC : MajorityCastCover r z Q) : LockCarryCore r z Q :=
+  lockCarryCore_of_majorityCover_before hv hnc hFG hDom.before hAnc.before hC
+
+/-- The participants of an honest cast's views are seats of the previous slot's committee. -/
+private theorem views_participants_seats (hv : (epbsSystem ep V).Valid r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} {q : Tally (Fintype.card V)}
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A) :
+    (AC.views (Family.params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time
+      false).participants ⊆ r.2.sel (.c1 (a.slot - 1)) := by
+  intro k hk
+  obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hk
+  obtain ⟨-, -, has, -, -, -, -, hAH, -⟩ := castState_iff.mp hA
+  obtain ⟨hs, hsrc⟩ := views_held_slot hc
+  have seat := fun x u (hu : (x, u) ∈ A.heads) =>
+    (Compat.seated_iff.mp (Compat.seated_atCut hv (r.2.key a.signer) (j + 1))).2 _ (hAH hu)
+  rw [← has] at hs
+  rcases hsrc with ⟨u, hu⟩ | hcnt | ⟨x, hx, y, hy, -, hxs, -, hxk, -⟩
+  · rw [← hs]; exact seat c u hu
+  · obtain ⟨⟨c', u⟩, hu, rfl⟩ := List.mem_map.mp hcnt
+    rw [← hs]; exact seat _ u hu
+  · obtain ⟨⟨x', ux⟩, hux, rfl⟩ := List.mem_map.mp hx
+    rw [← hs, ← hxs, ← hxk]; exact seat x' ux hux
+
+/-- **The majority cover for the confirmation pseudo-locks**, from the shared no-drain covers in
+CastVoterCover: at the first successor, a regular confirming read's score set
+relayed into the cast's views (`regular_score_cover_at`) or an optimistic read's quorum
+(`first_transfer_cover_of_service`, the output being its own fast lock's target); at later
+successors the previous slot's honest seats (`laterSlot_voterCover_of_service`). -/
+theorem majorityCastCover_confLock (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop} {σ : Nat}
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
+    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot) :
+    MajorityCastCover r z (ConfLock r b z P) := by
+  have hΔ := r.1.ΔAC_pos
+  refine majorityCastCover_iff.mpr ?_
+  intro l n hl hg0 P hP hPr a j ha hjz hlt hlinesQ hprior hRH hRR q hq hqa hqh A hA b hb hbr sp M
+  have hgl := hQg l n hl
+  have hFl : CommitteeHonestHalf r l.slot := hF.mono (hσ l n hl)
+  rcases Nat.lt_or_ge (l.slot + 1) a.slot with hnext | hfirst
+  · -- later successors: the previous slot's honest seats
+    obtain ⟨S, -, hS, hCount⟩ := laterSlot_voterCover_of_service hv hnc hH hzH hFl hgl le_rfl hP
+      ha hjz hnext (fun c j' hj' hc hcs => hPr ▸ hprior c j' hj' hc hcs) hRH hRR hq hqa hqh hA hb
+      hbr
+    exact ⟨S, hS, hCount⟩
+  -- the first successor: the confirming read
+  have hbs : a.slot = l.slot + 1 := by omega
+  obtain ⟨v₀, e, p, rfl, hx, -, hez, hon, -⟩ := hl
+  obtain ⟨hi, q', hq', hqm, hc'⟩ := hx.read hv
+  have hbx : Extends q.frame ⟨b.root, .pending⟩ l.target :=
+    extends_rootPending hb (hbr.trans hPr)
+  have hxx : RunExtends r l.target l.target := ⟨P, hP, .refl⟩
+  rcases Compat.confirms_iff.mp hc' with ⟨hk, hgc⟩ | ⟨hk, -⟩
+  · -- a regular read: its score set relayed into the cast's views
+    have hRR' := regularRead_of_confirms hi hon hq' hk hqm hc'
+    have hFB : ∃ B ∈ q'.frame.tree, B.root = l.target.root := by
+      obtain ⟨B, hB, -, hBr, -⟩ := (Confirmation.deepest_spec hgc).1.1
+      exact ⟨B, hB, hBr⟩
+    obtain ⟨S, hPart, hSm⟩ : ∃ S : Finset (Fin sp.n), M.participants.card < 2 * S.card ∧
+        ∀ k ∈ S, ∃ c ∈ M.held, c.signer = k ∧ c ∈ M.support ∧ Extends q.frame l.target c.target ∧
+          ∀ d ∈ M.held, d.signer = k → d = c := by
+      obtain ⟨S, h1, -, h3⟩ := regular_score_cover_at hv hnc hnet hRR' hez hgl
+        (restarts_le_of_healthy hv hH hgl v₀ e) .refl hFB hg0 hxx hP hPr ha hjz hbs hq hqa hqh hA
+        hb hbr
+      exact ⟨S, h1, h3⟩
+    have hSsub : S ⊆ M.participants := fun k hk =>
+      let ⟨c, hc, hck, _⟩ := hSm k hk
+      Finset.mem_image.mpr ⟨c, hc, hck⟩
+    refine ⟨S, fun k hk => ?_, ?_⟩
+    · obtain ⟨c, hc, hck, hsu, hext, -⟩ := hSm k hk
+      exact ⟨hSsub hk, Or.inr ⟨c, hc, hck, hsu, hbx.trans hext⟩⟩
+    · refine (Finset.card_le_card (t := M.participants \ S) fun k hk => ?_).trans_lt ?_
+      · obtain ⟨hkp, hko⟩ := Finset.mem_filter.mp hk
+        refine Finset.mem_sdiff.mpr ⟨hkp, fun hkS => ?_⟩
+        rcases hko with h | h
+        · exact h hkS
+        · obtain ⟨c, -, -, -, -, huniq⟩ := hSm k hkS
+          exact absurd h (not_lt.mpr (signer_filter_card_le_one _ k c huniq))
+      · have := Finset.card_sdiff_of_subset hSsub
+        omega
+  · -- an optimistic read: its three-quarter quorum relayed into the cast's views
+    have ha1 : 1 ≤ a.slot := by omega
+    have hqs : q'.slot = a.slot - 1 := by omega
+    have hga : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) := by
+      rw [show a.slot - 1 = l.slot by omega]; exact hgl
+    have hT := optSupporters_in_cast_views hv hnc hnet ha hjz hq hqa hqh hA hP hb hbr ha1 hga hi hon
+      hq' hk hqs hPr hxx hc'
+    obtain ⟨hX, -⟩ := optimistic_quorum hk hc'
+    let S : Finset (Fin sp.n) := (optimisticSupporters q' l.target).image Ballot.signer
+    have hS : ∀ k ∈ S, k ∈ M.participants ∧
+        (1 < (M.held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+          ∃ c ∈ M.held, c.signer = k ∧ c ∈ M.support ∧
+            Extends q.frame ⟨b.root, .pending⟩ c.target) := by
+      intro k hk
+      obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hk
+      obtain ⟨hcp, h | h⟩ := hT c hc
+      · exact ⟨hcp, Or.inr ⟨c, h.1, rfl, h.2.1, h.2.2⟩⟩
+      · exact ⟨hcp, Or.inl h⟩
+    refine ⟨S, hS, ?_⟩
+    classical
+    -- the views' participants are seats of slot `a.slot - 1`
+    have hseat : M.participants ⊆ r.2.sel (.c1 (a.slot - 1)) := views_participants_seats hv hA
+    have hcard : (r.2.sel (.c1 (a.slot - 1))).card = min (Fintype.card V) ep.headSeats := by
+      have h := (show r.2.ExecutionValid from hv).selValid (.c1 (a.slot - 1))
+      change (r.2.sel (.c1 (a.slot - 1))).card = min ep.headSeats (Fintype.card V) at h
+      rw [h, min_comm]
+    have hP' : M.participants.card ≤ min (Fintype.card V) ep.headSeats :=
+      hcard ▸ Finset.card_le_card hseat
+    -- equivocating participants are seats faulty at the horizon
+    let F : Finset (Fin sp.n) := (r.2.sel (.c1 (a.slot - 1))).filter
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)
+    have hEsub : (M.participants.filter fun k =>
+        1 < (M.held.filter fun (w : HeadVote (Fintype.card V)) => w.signer = k).card) ⊆ F := by
+      intro k hk
+      obtain ⟨hp, hlt'⟩ := Finset.mem_filter.mp hk
+      refine Finset.mem_filter.mpr ⟨hseat hp, fun hh => ?_⟩
+      obtain ⟨c₁, hc₁, c₂, hc₂, hne⟩ := Finset.one_lt_card.mp hlt'
+      obtain ⟨hc₁, hk₁⟩ := Finset.mem_filter.mp hc₁
+      obtain ⟨hc₂, hk₂⟩ := Finset.mem_filter.mp hc₂
+      exact hne (views_honest_unique hv ha hA hc₁ hc₂ (hk₂.trans hk₁.symm) (hk₁ ▸ hh)).symm
+    have hH' : 4 * r.1.ΔAC * (a.slot - 1 : Nat) ≤ r.2.horizon := by
+      have h := (emittedAt_time hv ha).1
+      have hzz := (emittedAt_time hv ha).2
+      have : ((a.slot - 1 : Nat) : Int) ≤ (a.slot : Int) := by omega
+      nlinarith [hjz.trans hzH]
+    have hFc := committeeHonestHalf_iff.mp hFl (a.slot - 1) (by omega) hH'
+    have hSP : S ⊆ M.participants := fun k hk => (hS k hk).1
+    refine (Finset.card_le_card (t := (M.participants \ S) ∪ F) fun k hk => ?_).trans_lt ?_
+    · obtain ⟨hp, h | h⟩ := Finset.mem_filter.mp hk
+      · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hp, h⟩)
+      · exact Finset.mem_union_right _ (hEsub (Finset.mem_filter.mpr ⟨hp, h⟩))
+    have h2 := Finset.card_union_le (M.participants \ S) F
+    have h4 : (M.participants \ S).card = M.participants.card - S.card :=
+      Finset.card_sdiff_of_subset hSP
+    have h3 : S.card ≤ M.participants.card := Finset.card_le_card hSP
+    have hP'' : M.participants.card ≤ min (Fintype.card V) ep.headSeats := hP'
+    change 3 * min (Fintype.card V) ep.headSeats ≤ 4 * S.card at hX
+    have hFF : 2 * F.card < min (Fintype.card V) ep.headSeats := hFc
+    omega
+
+/-- **The carry step for the confirmation pseudo-locks** (`lockCarryCore_of_majorityCover` with
+`majorityCastCover_confLock`). -/
 theorem lockCarryCore_confLock (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop} {σ : Nat}
-    (hnet : NetService r g z)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
     (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hFG : FGAtCast r z (ConfLock r b z P))
     (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P)) :
-    LockCarryCore r z (ConfLock r b z P) := by
-  sorry
+    LockCarryCore r z (ConfLock r b z P) :=
+  lockCarryCore_of_majorityCover hv hnc hFG hDom hAnc
+    (majorityCastCover_confLock hv hnc hnet hzH hH hF hσ hQg)
 
-/-- **The status step for the confirmation pseudo-locks.** Proof open: at an older split the
-relayed majority elects the output's status (`chooseStatus_of_carried_cover`); every FULL or EMPTY
-output's beacon is at least two slots before the cast, since slot-`m` ballots name their own
-slot's blocks PENDING. -/
+/-- A node comparable with a FULL or EMPTY node `x` is not strictly between `⟨x, PENDING⟩` and
+`x`. -/
+private theorem anchor_good_of_comparable {n : Nat} {Φ : Frame n} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {a x : Node}
+    (hx : ∃ B ∈ Φ.tree, B.root = x.root) (h : Extends Φ a x ∨ Extends Φ x a) :
+    ¬ Extends Φ ⟨x.root, .pending⟩ a ∨ a = ⟨x.root, .pending⟩ ∨ Extends Φ x a := by
+  rcases h with h | h
+  · by_cases hp : Extends Φ ⟨x.root, .pending⟩ a
+    · by_cases hr : a.root = x.root
+      · by_cases has : a.status = .pending
+        · refine Or.inr (Or.inl ?_)
+          rcases a with ⟨ra, sa⟩
+          simp only at hr has ⊢
+          rw [hr, has]
+        · obtain ⟨B, hB, hBr⟩ := hx
+          have ha : a = ⟨B.root, a.status⟩ := by
+            rcases a with ⟨ra, sa⟩
+            simp only at hr ⊢
+            rw [hr, hBr]
+          have hx' : x = ⟨B.root, x.status⟩ := by
+            rcases x with ⟨rx, sx⟩
+            simp only at hBr ⊢
+            rw [hBr]
+          have h' := h
+          rw [ha, hx'] at h'
+          have hs := status_eq_of_extends_same hRoot hB has h'
+          have : a = x := by rw [ha, hx', hs]
+          exact Or.inr (Or.inr (this ▸ .refl))
+      · have h1 := extends_pending_of_root h hr
+        exact absurd (congrArg Node.root (extends_antisymm hTree hRoot h1 hp)) hr
+    · exact Or.inl hp
+  · exact Or.inr (Or.inr h)
+
+/-- A node above a node with a frame block has a frame block. -/
+private theorem extends_root_mem {n : Nat} {Φ : Frame n} {x y : Node} (h : Extends Φ x y)
+    (hx : ∃ X ∈ Φ.tree, X.root = x.root) : ∃ Y ∈ Φ.tree, Y.root = y.root := by
+  induction h with
+  | refl => exact hx
+  | tail _ e _ =>
+    obtain ⟨B, hB, -, h | ⟨-, C, hC, hCr, -⟩⟩ := e
+    · exact ⟨B, hB, h.2.1.symm⟩
+    · exact ⟨C, hC, hCr⟩
+
+/-- The recorded walk domain of an emitted HEAD's tally exists, and its views are the cast's. -/
+private theorem cast_walk_recorded (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {c : HeadVote (Fintype.card V)}
+    (hqc : q.emittedHead = some c) :
+    ∃ A, CastState r v j q c A ∧ ∃ aq dq, q.walkDomain = some (aq, dq) ∧
+      q.heads = AC.views (Family.params (Reads.atCut r v j)) A q.frame q.time false := by
+  obtain ⟨A, hA⟩ := castState_of_tally hv hq hqc
+  obtain ⟨-, -, -, -, -, -, hWI, -⟩ := castState_iff.mp hA
+  obtain ⟨aq, dq, hqd⟩ : ∃ aq dq, q.walkDomain = some (aq, dq) := by
+    have hw := congrArg (fun l : List (Tally _) => l.head?.bind Tally.walkDomain) hWI
+    unfold AC.walk at hw
+    simp only [List.head?_cons, Option.bind_some] at hw
+    exact ⟨_, _, hw.symm⟩
+  exact ⟨A, hA, aq, dq, hqd, (walk_head_eq hWI hqd).1⟩
+
+/-- `StatusAnchorGood` for any family, from `ConfAnchor`. -/
+theorem statusAnchorGood_of_confAnchor (hv : (epbsSystem ep V).Valid r) {z : Time}
+    {Q : Lock → Nat → Prop} (hAnc : ConfAnchor r z Q) : StatusAnchorGood r Q z := by
+  refine statusAnchorGood_iff.mpr fun L n hL _ c j hc hjz hlt _ _ q hq hqe hBf a d had => ?_
+  obtain ⟨-, -, -, -, hTree, hRoot, -, -⟩ := castFrame_facts hv hq hqe
+  exact anchor_good_of_comparable hTree hRoot hBf
+    (confAnchor_iff.mp hAnc L n hL c j hc hjz hlt q hq hqe a d had)
+
+/-- `StatusDomainInput` for any family, from `ConfWalkDomain`. -/
+theorem statusDomainInput_of_confWalkDomain (hv : (epbsSystem ep V).Valid r) {z : Time}
+    {Q : Lock → Nat → Prop} (hDom : ConfWalkDomain r z Q) : StatusDomainInput r Q z := by
+  rw [statusDomainInput_iff]
+  intro L n hL _ c j hc hjz hlt _ _ q hq hqe hBf a d had
+  obtain ⟨-, -, -, -, -, -, -, hAnch⟩ := castFrame_facts hv hq hqe
+  exact confWalkDomain_iff.mp hDom L n hL c j hc hjz hlt q hq hqe a d had L.target
+    (hAnch L.target hBf) .refl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The first-successor status cover for the confirmation pseudo-locks.** A regular confirming
+read's score set, relayed into the cast's views above the output itself (`regular_score_cover_at`);
+an optimistic read's three-quarter quorum, each supporter above the output in the cast frame
+(`optSupporters_in_cast_views`, `runExtends_in_cast`), against the committee with fewer than half
+faulty. -/
+theorem statusFirstCover_confLock (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop} {σ : Nat}
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
+    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hgen : ∀ l n, ConfLock r b z P l n → l.target.status ≠ .pending →
+      l.target.root ≠ ep.genesisRoot) :
+    StatusFirstCover r (ConfLock r b z P) z := by
+  have hΔ := r.1.ΔAC_pos
+  refine statusFirstCover_iff.mpr ?_
+  intro L n hL hst c j hc hjz h1 hab q hq hqe hBf
+  left
+  have hgl := hQg L n hL
+  have hFl : CommitteeHonestHalf r L.slot := hF.mono (hσ L n hL)
+  obtain ⟨Pb, hPb, hPbr, -⟩ := ballotAbove_iff.mp hab
+  obtain ⟨B, hB, hBr⟩ := hBf
+  obtain ⟨A, hA, aq, dq, hqd, hM⟩ := cast_walk_recorded hv hq hqe
+  obtain ⟨Q', hQ', hQ'e, hqh⟩ := emittedAt_iff.mp hc
+  have hjl1 : j + 1 ≤ r.2.events.length := emittedAt_lt_length hv hc
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqe
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hqh' : r.2.point.HonestAt (r.2.key c.signer) q.time := by
+    rw [← hcut]
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hQ' hQ'e
+    have : r.2.cutTime (j + 1) = Q'.time := by simp only [Model.Run.cutTime, hev]; exact het
+    rw [this]; exact hqh
+  have hvh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hcut ▸ hqh'
+  have hxx : RunExtends r L.target L.target := ⟨Pb, hPb, .refl⟩
+  have hLc := hL
+  obtain ⟨v₀, e, p, rfl, hx, -, hez, hon, -⟩ := hL
+  obtain ⟨hi, q', hq', hqm, hc'⟩ := hx.read hv
+  rcases Compat.confirms_iff.mp hc' with ⟨hk, hgc⟩ | ⟨hk, -⟩
+  · have hRR' := regularRead_of_confirms hi hon hq' hk hqm hc'
+    have hFB : ∃ B ∈ q'.frame.tree, B.root = L.target.root := by
+      obtain ⟨B, hB, -, hBr, -⟩ := (Confirmation.deepest_spec hgc).1.1
+      exact ⟨B, hB, hBr⟩
+    obtain ⟨S, hPart, -, hSm⟩ := regular_score_cover_at hv hnc hnet hRR' hez hgl
+      (restarts_le_of_healthy hv hH hgl v₀ e) .refl hFB (hgen _ _ hLc hst) hxx hPb hPbr hc hjz h1 hq
+      hqe hqh' hA hB (hBr.trans hPbr.symm)
+    rw [← hM] at hPart hSm
+    refine ⟨S, q.heads.participants, fun k hk => ?_, fun _ h => h, fun k hk => ?_, ?_⟩
+    · obtain ⟨a, ha, rfl, -⟩ := hSm k hk
+      exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
+    · obtain ⟨a, ha, hak, has, hext, -⟩ := hSm k hk
+      exact Or.inr ⟨a, ha, hak, has, hext⟩
+    · have hE : (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card =
+          0 := by
+        refine Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun k hk hlt => ?_)
+        obtain ⟨a, -, -, -, -, hu⟩ := hSm k hk
+        exact absurd hlt (not_lt.mpr (signer_filter_card_le_one _ k a hu))
+      omega
+  · -- an optimistic read: its quorum against the committee
+    have ha1 : 1 ≤ c.slot := by omega
+    have hqs : q'.slot = c.slot - 1 := by omega
+    have hga : g ≤ 4 * r.1.ΔAC * (c.slot - 1 : Nat) := by
+      rw [show c.slot - 1 = L.slot by omega]; exact hgl
+    have hT := optSupporters_in_cast_views hv hnc hnet hc hjz hq hqe hqh' hA hPb hB
+      (hBr.trans hPbr.symm) ha1 hga hi hon hq' hk hqs hPbr hxx hc'
+    rw [← hM] at hT
+    obtain ⟨hX, -⟩ := optimistic_quorum hk hc'
+    have hseat := views_participants_seats hv hA
+    rw [← hM] at hseat
+    let S : Finset (Fin (Fintype.card V)) :=
+      (optimisticSupporters q' L.target).image Ballot.signer
+    let K := r.2.sel (.c1 (c.slot - 1))
+    have hS : ∀ i ∈ S, i ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+            Extends q.frame L.target v.target) := by
+      intro i hi'
+      obtain ⟨c₀, hc₀, rfl⟩ := Finset.mem_image.mp hi'
+      obtain ⟨hcp, h | h⟩ := hT c₀ hc₀
+      · obtain ⟨-, hext, -⟩ := mem_optimisticSupporters.mp hc₀
+        refine ⟨hcp, Or.inr ⟨c₀, h.1, rfl, h.2.1, ?_⟩⟩
+        exact runExtends_in_cast hv hnc hq hqe hjl1 hvh
+          (runExtends_of_tally hv hi hon hq' hext) ⟨B, hB, hBr⟩
+          (extends_root_mem h.2.2 ⟨B, hB, rfl⟩)
+      · exact ⟨hcp, Or.inl h⟩
+    refine ⟨S, K, fun i hi' => hseat (hS i hi').1, hseat, fun i hi' => (hS i hi').2, ?_⟩
+    classical
+    let F : Finset (Fin (Fintype.card V)) :=
+      K.filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)
+    have hEF : (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card) ⊆ F := by
+      intro k hk
+      obtain ⟨hkS, hlt'⟩ := Finset.mem_filter.mp hk
+      refine Finset.mem_filter.mpr ⟨hseat (hS k hkS).1, fun hh => ?_⟩
+      obtain ⟨c₁, hc₁, c₂, hc₂, hne⟩ := Finset.one_lt_card.mp hlt'
+      obtain ⟨hc₁, hk₁⟩ := Finset.mem_filter.mp hc₁
+      obtain ⟨hc₂, hk₂⟩ := Finset.mem_filter.mp hc₂
+      rw [hM] at hc₁ hc₂
+      exact hne (views_honest_unique hv hc hA hc₁ hc₂ (hk₂.trans hk₁.symm) (hk₁ ▸ hh)).symm
+    have hH' : 4 * r.1.ΔAC * (c.slot - 1 : Nat) ≤ r.2.horizon := by
+      have h := (emittedAt_time hv hc).1
+      have : ((c.slot - 1 : Nat) : Int) ≤ (c.slot : Int) := by omega
+      nlinarith [hjz.trans hzH]
+    have hFc : 2 * F.card < min (Fintype.card V) ep.headSeats :=
+      committeeHonestHalf_iff.mp hFl (c.slot - 1) (by omega) hH'
+    have hKc : K.card = min (Fintype.card V) ep.headSeats := by
+      have h := (show r.2.ExecutionValid from hv).selValid (.c1 (c.slot - 1))
+      change K.card = min ep.headSeats (Fintype.card V) at h
+      rw [h, min_comm]
+    have hE := Finset.card_le_card hEF
+    change 3 * min (Fintype.card V) ep.headSeats ≤ 4 * S.card at hX
+    omega
+
+/-- **The status step for the confirmation pseudo-locks** (`statusCarryStep_of_cast`): the walk
+input from `ConfAnchor` and `ConfWalkDomain`, the first-successor cover from the confirming read
+(`statusFirstCover_confLock`), and the family-generic inputs taken explicitly: the counted ballot,
+the final case, the later cover, the line sampling and the FULL retention (in a drained run
+`statusCoverLater_of_drained`, `statusLineSampled_of_drained_cast`,
+`statusFullRetained_of_drained`). -/
 theorem statusCarryStep_confLock (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop} {σ : Nat}
-    (hnet : NetService r g z)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
     (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P)) :
-    StatusCarryStep r (ConfLock r b z P) z := by
-  sorry
+    (hgen : ∀ l n, ConfLock r b z P l n → l.target.status ≠ .pending →
+      l.target.root ≠ ep.genesisRoot)
+    (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P))
+    (hC : RefinedCountedBefore r (ConfLock r b z P))
+    (hFin : StatusFinalCase r (ConfLock r b z P) z)
+    (hLater : StatusCoverLater r (ConfLock r b z P) z)
+    (hLS : StatusLineSampled r (ConfLock r b z P) z)
+    (hRet : StatusFullRetained r (ConfLock r b z P) z) :
+    StatusCarryStep r (ConfLock r b z P) z :=
+  statusCarryStep_of_cast hv hnc (castFrameStore_of_run hv) hC (honestTargetSlot_of_run hv hnc)
+    hFin
+    (statusCast_of_parts
+      (statusWalkInput_of_good (statusAnchorGood_of_confAnchor hv hAnc)
+        (statusDomainInput_of_confWalkDomain hv hDom))
+      (statusCoverInput_of_first_later
+        (statusFirstCover_confLock hv hnc hnet hzH hH hF hσ hQg hgen) hLater)
+      (statusReadyInput_of_lineSampled hLS hRet))
+
+/-! ### The drained suppliers for the healed path -/
+
+/-- **The counted ballot of a confirmation pseudo-lock** in a drained run: clause 0's honest
+supporter, cast by the event, above the output (`confirmation_honestSupporter`). -/
+theorem refinedCountedBefore_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {P : Node → Nat → Prop} :
+    RefinedCountedBefore r (ConfLock r b z P) := by
+  refine refinedCountedBefore_iff.mpr fun l n hl => ?_
+  obtain ⟨v, e, p, rfl, hx, hbe, hez, hon, -⟩ := hl
+  obtain ⟨c, j, hje, hc, hcs, -, hxc⟩ := confirmation_honestSupporter hv hD hb hx hbe hez hon
+  exact ⟨(ballotAbove_of_runExtends hv hnc hc hxc).1, c, j, by omega, hc, hcs, hxc⟩
 
 end Consensus.EpbsGoldilocks
 
