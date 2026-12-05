@@ -1277,3 +1277,91 @@ uses `CommitteeHonestHalf r (b.slot − k)`. `RecoveredDrained`'s catch-up claus
   `[b.slot − k, b.slot − 1]`.
 - **Recommendation for Refined:** supply `hF` by this lemma, `slot(max g 0) + 2k + 8 ≤ u` from
   `DrainedAt`. Its only nontrivial step is `resetCut < a`.
+
+## 14. Older FULL edge decided by a sample the proposer lacks (H2's trace)
+
+### Stock comparison (Goldilocks)
+
+- **Stock has no status split, so no analogue.** The stock gate's non-viable-parent arm
+  (`ConsensusLean/Instances/Goldilocks/Spec/AC/ForkChoice.lean:30-33`) only admits a beacon child.
+- **The ePBS mirror is `ForkChoice.olderStatus` (`EpbsGoldilocks/Spec/ForkChoice.lean:59-60`).**
+  It reuses that arm to make FULL eligible, and wins the tie with `e ≤ f`.
+- **What makes the divergence possible is block/payload separation.** The sample is local and
+  unsigned, so the proposer and an honest caster can disagree on `viable ⟨B, FULL⟩` with no votes
+  either way.
+
+### (1) The trace is valid against the Spec, except one unverified FG ingredient
+
+- **The older edge has no sample cut.**
+  - `freshFullReady` (`Spec/AC.lean:185-190`) applies only when `B.slot + 1 = s`.
+  - The older FULL filter in `inDomain` (`Spec/AC.lean:215-217`) tests `targetStamp x < freeze`.
+    For FULL, `targetStamp` is the max of the block and binding-envelope stamps (`Spec/AC.lean:95-98`),
+    with no observation stamp.
+  - So y, which holds the envelope at `ts k + 2.5Δ < freeze = ts k + 3Δ` and samples at
+    `τ₀ < ts(k+1) + Δ`, has `⟨B, FULL⟩ ∈ inDomain`. `tryHead`'s ready check also passes, since
+    `τ₀` is before its deadline.
+- **The proposer is not ready.** The proposer walk skips the freeze filters, but `domain` still
+  needs `ReadyPayload` (`Spec/AC.lean:130`). Its sample is due only by `τ₀ + Δ > ts(k+1)`, so
+  `⟨B, FULL⟩ ∉ dp`, the proposer takes EMPTY, and Q binds B EMPTY.
+- **Unverified ingredient: `¬parentViable Φ B` at y.**
+  - It needs B's parent P to be no FG-viable head: `hmax ≥ h(P) + 2`, or the J-clause failing.
+  - This can come from ordinary height progress on the honest line, for example B and C′ each
+    justifying. It does not need an off-line justification.
+  - I have not checked an FG trace that reaches `h(P) + 2` by slot k+1 in this run.
+  - The adversary can choose which casters get the envelope before the freeze, so all of them can
+    be like y.
+
+### (2) Yes: y chooses FULL and leaves Q's line
+
+- **`olderStatus` gives FULL.** It computes `fullEligible := viable F ∧ (¬parentViable Φ B ∨ …)`
+  and returns FULL `if fullEligible ∧ (¬viable E ∨ e ≤ f)`. With `e = f = 0` and `¬parentViable`,
+  that is FULL.
+- **y's walk then stops at `⟨B, FULL⟩`.** Q binds EMPTY, so it is not a child of `⟨B, FULL⟩`.
+  The only FULL-binding child is C′ (slot k), whose gate needs a majority when B is a viable head.
+  It has none, so y's head stays at `⟨B, FULL⟩` and y votes `⟨B, FULL⟩` at the deadline.
+- **Which frozen statements fail.** Both are frozen contracts, not headline rows. The fix below is a
+  protocol Spec change, so it goes to fradamt anyway.
+  - **`HealthyReadPoint.proposal`** (`Milestones/Statements/Healing.lean`): Q, an honest drained
+    proposal, is not in ready reads 6Δ later.
+  - **`ACHealing.heal_after_reset` / `HealedFrom`**: Q is not an ancestor of the next honest
+    proposal, which builds on y's votes.
+- **Headline rows.** G4(b) assumes `PromptHeads`, so it is not hit. `healthyLive` and `healedSafe`
+  are not shown false: this orphans one proposal, and the next honest proposal is consistent.
+
+### (3) Reconciling with §10
+
+- **§10's case split was incomplete.** It handled "an honest vote extends ⟨B, FULL⟩" and "an
+  honest vote extends ⟨B, EMPTY⟩", but missed "no honest vote on either status". In that case
+  `e = f = 0`, and the `¬parentViable` arm decides the split by the local sample alone.
+- **§10 also attributed `¬parentViable` to (C). That was wrong.** Ordinary height progress makes
+  an older parent non-viable. §10's "older rival FULL edge is safe under `Admissible`" is
+  withdrawn for this case.
+
+### Minimal Spec fix (for an A3 read-back, then fradamt)
+
+- **The change.** Extend `freshFullReady`'s sample-before-freeze cut to older edges. Waive it when
+  a current-slot block extends the FULL node, which mirrors the existing `inDomain` arm.
+  `Spec/AC.lean:185-187`:
+  - old:
+    ```
+    def freshFullReady (s : Nat) (x : Node) : Prop :=
+      ∀ B ∈ Φ.tree, B.slot + 1 = s → x = ⟨B.root,.full⟩ →
+        fullBound sp A Φ s B ∨
+    ```
+  - new:
+    ```
+    def freshFullReady (s : Nat) (x : Node) : Prop :=
+      ∀ B ∈ Φ.tree, B.slot < s → x = ⟨B.root,.full⟩ →
+        fullBound sp A Φ s B ∨
+        (B.slot + 1 < s ∧ ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∨
+    ```
+- **Why it closes the gap.**
+  - **Without the waiver,** a caster's older FULL needs its own block, envelope and sample before
+    `ts(s−1) + 3Δ`. The §12 route (relay plus `ServiceR` clause 3) then makes the proposer ready by
+    `ts s`. Both sides see the same `e`, `f` and `parentViable`, so the proposer also takes FULL.
+  - **With the waiver,** a current-slot block extends `⟨B, FULL⟩`. That block is the unique honest
+    proposal, which already took FULL.
+- **Effect in H2's trace.** y's sample at `τ₀ > freeze` fails the cut, so y takes EMPTY and follows
+  Q.
+- **Side effect.** A voter now needs an earlier sample for older FULL edges that no current
+  proposal crosses. That only removes options the proposer could not have taken either.
