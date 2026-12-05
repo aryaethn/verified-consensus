@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfir
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
@@ -39,7 +40,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep read agreement and frame provenance alongside their consumers.
-set_option linter.style.longFile 2900
+set_option linter.style.longFile 3000
 
 public section
 
@@ -771,6 +772,87 @@ theorem nextSlot_participant_margin (sleepy : SleepyRun r) {s : Nat}
   have hsum := Finset.card_sdiff_add_card_eq_card hH
   have hlt := (Finset.card_le_card hbad).trans_lt (hcard.trans_le (Finset.card_le_card hSH))
   omega
+
+open Classical in
+/-- The recorded successor voter view supplies the majority interface of the carry walk,
+once the retained honest targets are resolved before the freeze in that same view. -/
+theorem nextSlot_view_certificate (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {c : HeadVote (Fintype.card V)} {j s : Nat} (hs : c.slot = s + 1)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqc : q.emittedHead = some c) (hc : r.2.point.HonestAt (r.2.key c.signer) q.time)
+    (hne : (r.2.sel (.c1 s)).Nonempty)
+    {x : Node} (hline : ∀ a i, EmittedAt r a i → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) → Extends q.frame x a.target)
+    (hstamps : let sp := Family.params (Reads.atCut r (r.2.key c.signer) j)
+      let f := Goldilocks.AC.freeze sp (sp.slot q.time)
+      ∀ W, q.heads = AC.views sp W q.frame q.time false →
+        (∀ a i, EmittedAt r a i → c.slot = a.slot + 1 →
+          RetainedBefore W (.head a) (4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC)) →
+        ∀ a i, EmittedAt r a i → a.slot = s →
+          r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) →
+          (∃ B ∈ q.frame.tree, B.root = a.target.root ∧ B.slot ≤ a.slot ∧
+            (B.slot = a.slot → a.target.status = .pending)) ∧
+          (∃ B u, (B, u) ∈ W.blocks ∧ B.root = a.target.root ∧ u < f) ∧
+          (a.target.status = .full → ∃ P p B u, (P, p) ∈ W.envelopes ∧ p < f ∧
+            (B, u) ∈ W.blocks ∧ B.root = a.target.root ∧ P.Binds B id)) :
+    ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+      ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+        Extends q.frame x a.target ∧ ∀ b ∈ q.heads.held, b.signer = k → b = a := by
+  let hv := sleepy.1.1
+  obtain ⟨hSend, _, hlo, hhi⟩ := head_cast_sends hv hq hqc
+  have hj := hSend.2.1
+  have hhor := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (j + 1) hj
+  change evtTime r j ≤ r.2.horizon at hhor
+  rw [hs] at hlo hhi
+  push_cast at hlo hhi
+  have hΔ := r.1.ΔAC_pos
+  have htime : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon := by linarith
+  let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+  have hjd : evtTime r j ≤ d := le_min (by linarith) hhor
+  obtain ⟨hcslot, hfreeze, _⟩ := cast_times hv hq hqc (by omega)
+  have hslot : (Family.params (Reads.atCut r (r.2.key c.signer) j)).slot q.time = s + 1 :=
+    hcslot.trans hs
+  rw [hs, Nat.add_sub_cancel] at hfreeze
+  obtain ⟨W, hview, hW, hret⟩ := nextSlot_voter_pool hv svc hq hqc hc
+  have hseats : q.heads.participants ⊆ r.2.sel (.c1 s) := by
+    intro k hk
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
+    rw [hview] at ha
+    obtain ⟨haS, haP⟩ := AC.views_held_counts ha
+    rw [hslot, Nat.add_sub_cancel] at haS
+    have seat {b : HeadVote (Fintype.card V)} (hb : b ∈ W.heads.map Prod.fst) :
+        b.signer ∈ r.2.sel (.c1 b.slot) := by
+      obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hb
+      exact (Compat.seated_iff.mp (Compat.seated_atCut hv _ (j + 1))).2 z (hW hz)
+    rcases haP with hm | ⟨b, hb, _, _, _, hbs, _, hbk, _⟩
+    · exact haS ▸ seat hm
+    · exact hbk ▸ (hbs.trans haS) ▸ seat hb
+  have cert (a : HeadVote (Fintype.card V)) (i : Nat) (ha : EmittedAt r a i) (has : a.slot = s)
+      (hah : r.2.point.HonestAt (r.2.key a.signer) d) :
+      a ∈ q.heads.held ∧ a ∈ q.heads.support ∧
+        ∀ b ∈ q.heads.held, b.signer = a.signer → b = a := by
+    have hah' : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) :=
+      fun hf => hah (r.2.point.faultyAt_mono hjd hf)
+    obtain ⟨hroot, hblock, hfull⟩ := hstamps W hview hret a i ha has hah'
+    refine nextSlot_supported_unique hv hj W hview hW ⟨i, ha⟩ hah'
+      (has ▸ hslot.symm) ?_ hroot hblock hfull
+    rw [hfreeze, ← has]
+    exact hret a i ha (hs.trans (congrArg (· + 1) has).symm)
+  let H := q.heads.participants.filter fun k => r.2.point.HonestAt (r.2.key k) d
+  refine ⟨H, Finset.filter_subset .., nextSlot_participant_margin sleepy htime hne hseats
+    (fun a i ha has hah => (cert a i ha has hah).1), ?_⟩
+  intro k hk
+  obtain ⟨hp, hh⟩ := Finset.mem_filter.mp hk
+  obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hp
+  have haV := ha
+  rw [hview] at haV
+  obtain ⟨has, hcount⟩ := AC.views_held_counts haV
+  rw [hslot, Nat.add_sub_cancel] at has
+  obtain ⟨_, _, i, _, hei⟩ := nextSlot_counted_head hv hj hW
+    (fun hf => hh (r.2.point.faultyAt_mono hjd hf)) hcount
+  obtain ⟨_, hsup, hu⟩ := cert a i hei has hh
+  exact ⟨a, ha, rfl, hsup, hline a i hei has (fun hf => hh (r.2.point.faultyAt_mono hjd hf)), hu⟩
 
 section RestartTrace
 
