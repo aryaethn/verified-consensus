@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.OldLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.TallyFrames
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -30,16 +31,22 @@ def OldLift (lo : Nat) (P0 L : Local ep p) : Prop :=
     (∀ l ∈ L.node.ac.locks, l.slot < lo →
       ∃ l₀ ∈ P0.node.ac.locks, l₀.slot = l.slot ∧ LocalExtends L l.target l₀.target) ∧
     (P0.node.ac.voted < ((lo + 1 : Nat) : Int) → ((lo + 1 : Nat) : Int) ≤ L.node.ac.voted →
-      ∃ q ∈ qs, q.kind = .voter ∧ lo ≤ q.slot ∧ ∀ l ∈ L.node.ac.locks, l.slot < lo →
-        ∃ x, LocalExtends L l.target x ∧ AC.UnlockOk q.frame q.heads x)
+      ∃ q ∈ qs, q.kind = .voter ∧ lo ≤ q.slot ∧ (∀ l ∈ L.node.ac.locks, l.slot < lo →
+        ∃ x, LocalExtends L l.target x ∧ AC.UnlockOk q.frame q.heads x) ∧
+        ∃ st : Goldilocks.Store (params L).toParams (Header p.n),
+          st.Reachable (epbsAC (params L)).genesisPayload ∧ BoundTree st.tree ∧
+          q.frame = eraseFrame st.toFrame ∧ st.tree ⊆ L.node.fg.tree)
 
 theorem oldLift_iff {lo : Nat} {P0 L : Local ep p} : OldLift lo P0 L ↔
     ∃ qs, L.node.ac.tallies = qs ++ P0.node.ac.tallies ∧
       (∀ l ∈ L.node.ac.locks, l.slot < lo →
         ∃ l₀ ∈ P0.node.ac.locks, l₀.slot = l.slot ∧ LocalExtends L l.target l₀.target) ∧
       (P0.node.ac.voted < ((lo + 1 : Nat) : Int) → ((lo + 1 : Nat) : Int) ≤ L.node.ac.voted →
-        ∃ q ∈ qs, q.kind = .voter ∧ lo ≤ q.slot ∧ ∀ l ∈ L.node.ac.locks, l.slot < lo →
-          ∃ x, LocalExtends L l.target x ∧ AC.UnlockOk q.frame q.heads x) := Iff.rfl
+        ∃ q ∈ qs, q.kind = .voter ∧ lo ≤ q.slot ∧ (∀ l ∈ L.node.ac.locks, l.slot < lo →
+          ∃ x, LocalExtends L l.target x ∧ AC.UnlockOk q.frame q.heads x) ∧
+          ∃ st : Goldilocks.Store (params L).toParams (Header p.n),
+            st.Reachable (epbsAC (params L)).genesisPayload ∧ BoundTree st.tree ∧
+            q.frame = eraseFrame st.toFrame ∧ st.tree ⊆ L.node.fg.tree) := Iff.rfl
 
 theorem oldLift_refl (lo : Nat) (P0 : Local ep p) : OldLift lo P0 P0 :=
   ⟨[], rfl, fun l hl _ => ⟨l, hl, rfl, LocalExtends.refl _⟩,
@@ -69,7 +76,7 @@ private theorem oldLift_acCall {lo : Nat} {P0 L : Local ep p} (h : OldLift lo P0
     (c : (epbsAC (params L)).Call) (hc : c ≠ .restart) (U : Local ep p)
     (hU : U.node = (Goldilocks.Node.acCall L.key nd t c).1) : OldLift lo P0 U := by
   obtain ⟨qs, hqs, hmv, hun⟩ := h
-  obtain ⟨-, hb, -, -⟩ := AC.nodeChain_iff.mp hn
+  obtain ⟨hr, hb, -, -⟩ := AC.nodeChain_iff.mp hn
   obtain ⟨hsl, hcut⟩ := window_slot L h₁ h₂
   have hlo : lo ≤ (params L).slot t := by omega
   obtain ⟨qs', hqs', hmv', hun'⟩ := AC.oldStep_iff.mp (AC.oldStep_step (lo := lo)
@@ -96,8 +103,9 @@ private theorem oldLift_acCall {lo : Nat} {P0 L : Local ep p} (h : OldLift lo P0
   · intro hP hUv
     rw [hUac] at hUv
     by_cases hL : ((lo + 1 : Nat) : Int) ≤ L.node.ac.voted
-    · obtain ⟨q, hq, hk, hqs₀, hall⟩ := hun hP hL
-      refine ⟨q, List.mem_append_right _ hq, hk, hqs₀, fun l hl hs => ?_⟩
+    · obtain ⟨q, hq, hk, hqs₀, hall, st, hst⟩ := hun hP hL
+      refine ⟨q, List.mem_append_right _ hq, hk, hqs₀, fun l hl hs => ?_,
+        st, hst.1, hst.2.1, hst.2.2.1, hst.2.2.2.trans hsub⟩
       rw [hUac] at hl
       obtain ⟨l', hl', hs', hx'⟩ := hmv' l hl hs
       rw [hac] at hl'
@@ -105,10 +113,15 @@ private theorem oldLift_acCall {lo : Nat} {P0 L : Local ep p} (h : OldLift lo P0
       exact ⟨x, (hloc hx').trans (hx.mono hsub), hok⟩
     · obtain ⟨q, hq, hk, hqs₀⟩ := hvr _ (by rw [hac]; exact lt_of_not_ge hL) hUv
       have hlq : lo ≤ q.slot := by omega
-      refine ⟨q, List.mem_append_left _ hq, hk, hlq, fun l hl hs => ?_⟩
-      rw [hUac] at hl
-      obtain ⟨x, hx, hf, hok⟩ := hun' q hq hk hlq l hl hs
-      exact ⟨x, hloc hx, hf ▸ hok⟩
+      obtain ⟨qsT, hqsT, hqf⟩ := AC.tallyFrames_iff.mp <|
+        AC.tallyFrames_step (t := t) nd.ac (Goldilocks.Node.frame nd) L.key c
+      have hTq : qsT = qs' := List.append_cancel_right (hqsT.symm.trans hqs')
+      refine ⟨q, List.mem_append_left _ hq, hk, hlq, fun l hl hs => ?_, nd.fg, hr, hb, ?_,
+        fun _ h => by rw [hUfg]; exact h⟩
+      · rw [hUac] at hl
+        obtain ⟨x, hx, hf, hok⟩ := hun' q hq hk hlq l hl hs
+        exact ⟨x, hloc hx, hf ▸ hok⟩
+      · exact hqf q (hTq ▸ hq)
 
 /-- **`OldLift` lifts through node events in the window of slot `lo + 1`.** -/
 theorem oldLift_step (lo : Nat) (P0 : Local ep p) (ok : Object p.n → Prop) :
@@ -124,8 +137,8 @@ theorem oldLift_step (lo : Nat) (P0 : Local ep p) (ok : Object p.n → Prop) :
       obtain ⟨l₀, h₀, hs₀, hx₀⟩ := hmv l hl hs
       exact ⟨l₀, h₀, hs₀, hx₀.congr (by rw [hn])⟩
     · rw [hn] at hUv
-      obtain ⟨q, hq, hk, hlq, hall⟩ := hun hP hUv
-      refine ⟨q, hq, hk, hlq, fun l hl hs => ?_⟩
+      obtain ⟨q, hq, hk, hlq, hall, st, h1, h2, h3, h4⟩ := hun hP hUv
+      refine ⟨q, hq, hk, hlq, fun l hl hs => ?_, st, h1, h2, h3, fun _ h => by rw [hn]; exact h4 h⟩
       rw [hn] at hl
       obtain ⟨x, hx, hok⟩ := hall l hl hs
       exact ⟨x, hx.congr (by rw [hn]), hok⟩
@@ -138,8 +151,9 @@ theorem oldLift_step (lo : Nat) (P0 : Local ep p) (ok : Object p.n → Prop) :
       obtain ⟨l₀, h₀, hs₀, hx₀⟩ := hmv l hl' hs
       exact ⟨l₀, h₀, hs₀, hx₀.congr hf⟩
     · rw [hv] at hUv
-      obtain ⟨q, hq, hk, hlq, hall⟩ := hun hP hUv
-      refine ⟨q, List.mem_append_right _ hq, hk, hlq, fun l hl' hs => ?_⟩
+      obtain ⟨q, hq, hk, hlq, hall, st, h1, h2, h3, h4⟩ := hun hP hUv
+      refine ⟨q, List.mem_append_right _ hq, hk, hlq, fun l hl' hs => ?_, st, h1, h2, h3,
+        fun _ h => by rw [hf]; exact h4 h⟩
       rw [hl] at hl'
       obtain ⟨x, hx, hok⟩ := hall l hl' hs
       exact ⟨x, hx.congr hf, hok⟩
@@ -163,8 +177,8 @@ theorem oldLift_step (lo : Nat) (P0 : Local ep p) (ok : Object p.n → Prop) :
     refine ⟨qs, hqs, fun l hl hs => ?_, fun hP hUv => ?_⟩
     · obtain ⟨l₀, h₀, hs₀, hx₀⟩ := hmv l hl hs
       exact ⟨l₀, h₀, hs₀, hx₀.mono hsub⟩
-    · obtain ⟨q, hq, hk, hlq, hall⟩ := hun hP hUv
-      refine ⟨q, hq, hk, hlq, fun l hl hs => ?_⟩
+    · obtain ⟨q, hq, hk, hlq, hall, st, h1, h2, h3, h4⟩ := hun hP hUv
+      refine ⟨q, hq, hk, hlq, fun l hl hs => ?_, st, h1, h2, h3, h4.trans hsub⟩
       obtain ⟨x, hx, hok⟩ := hall l hl hs
       exact ⟨x, hx.mono hsub, hok⟩
   · exact oldLift_acCall hq L.node rfl hn (fun _ h => h) hG.1 hG.2 .tick nofun _ rfl
