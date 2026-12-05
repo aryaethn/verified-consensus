@@ -923,3 +923,66 @@ The question: on the replayed walk from the anchor to a slot-s proposal Q, every
   proposer's view, up to equivocation pairs. The declared part is the proposer's own support.
 - **Verdict.** The inclusion holds for G3 throughout its GST range. No G3 statement change is
   needed. `AdmissionService`'s bound is stronger than this argument needs.
+
+## 9. G4(b) conjunct 4 (`Batch.RegularFull`)
+
+### Stock comparison (Goldilocks)
+
+- **Stock has no status,** so the FULL-domain question does not arise there. The analogous
+  beacon read gets viability from the reset and FG geometry (the `above_of_hi_height_at` pattern),
+  with no `RetainedViable`-style scope premise.
+- **ePBS-only:** the FULL clause of `AC.domain` (`EpbsGoldilocks/Spec/AC.lean:128-131`), from
+  block/payload separation.
+
+### 1. Equivocating slot-(s+1) proposer
+
+- **(a) Confirmed: honest targets need not be comparable with the reader's anchor.**
+  - A faulty slot-(s+1) proposer releases two FULL-binding children `c1`, `c2` of `b` to disjoint
+    seat sets just before their early-vote time.
+  - Each early voter sees a unique current-slot child and votes for it. Honest relay of the other
+    child arrives too late to change a cast that has already been made.
+  - `PromptHeads` still holds: both targets extend `⟨b, FULL⟩`.
+  - With a committee of 24, 7 faulty (`3·7 < 24`) and 17 honest, split 11 on `c1` and 6 on `c2`,
+    plus the 7 faulty on `c1`: `actual(c1) = 18`, and `3·24 ≤ 4·18`. So the reader optimistically
+    locks `c1`, which is incomparable with the 6 honest `c2` targets.
+- **(b) Confirmed: the conjunct still holds here.**
+  - `getConfirmation` (`Spec/Confirmation.lean:26-27`) needs a strict majority of participants,
+    so `c2` (6 of 24) is never the regular result. "c2 is vetoed" is not even needed.
+  - The regular result is `c1` (18 of 24), or `⟨b, FULL⟩` if the faulty early votes are withheld
+    (17 honest of 24). Both extend `⟨b, FULL⟩`.
+  - The record, the fast lock (`f`, at least `c/2`) and the optimistic lock all lie at or above
+    `⟨b, FULL⟩`.
+  - `fastExpiry ≥ s + 3` (older live expiries are ≥ s+1, plus `c ≥ 2`), so the lock is live at
+    `t + 10Δ`. The anchor and output head are then at or above `⟨b, FULL⟩`, and `refinedTip`
+    reads FULL.
+- **Recommended restatement of the assembly lemma.**
+  - Require `anchor ⪰ ⟨b, FULL⟩`, the common prefix of every honest slot-(s+1) target, instead of
+    comparability with each target.
+  - That fact holds because every lock formed from slot-(s+1) support extends `⟨b, FULL⟩`.
+  - It still needs older live locks not to be deeper and incomparable. That is the same
+    honest-lock comparability lemma as before.
+
+### 2. The FULL domain at `t + 10Δ`
+
+- **The new feature compared with conjunct 3.** By slot s+2, `b`'s line can reach `h(b) + 2`, so
+  `b` itself can be non-viable. Then `⟨b, FULL⟩` needs a viable FULL-binding child.
+- **The failure shape.** Every viable descendant goes through an EMPTY child `e`.
+  - This needs `e`'s line at `h(b) + 2` by slot s+2 while the FULL children are not viable.
+  - A timeout cannot do it, because `δt ≥ 3·fgSlots ≥ 6` slots.
+  - So `e` must be justified at `h(b) + 1`, which needs a quorum of rows naming `e`, hence honest
+    rows naming `e`.
+  - Above `H_z` those are post-reset rows from honest sources on `e`'s line. These conflict with
+    the honest slot-(s+1) locks on `⟨b, FULL⟩`, which is a failure of (C).
+  - Justification of a FULL child, `J = c_i`, keeps `c_i` viable.
+- **Verdict on (2).** Same as conjunct 3: no new scope premise. The FULL domain holds under (C),
+  carried as the parametric FG-height hypothesis.
+- **Input check.** `h(b) ≥ H_z + 1` comes from `hHigh_of_drained`. Its honest-ballot input should
+  be checked for ballots that extend `⟨b, FULL⟩` through a child, rather than naming `b`.
+
+### Verdict
+
+S4 should continue the full route:
+- replace the comparability premise by `anchor ⪰ ⟨b, FULL⟩`;
+- carry the (C) hypothesis for the FULL domain.
+
+There is no `RetainedViable`-style premise, and nothing goes to fradamt.
