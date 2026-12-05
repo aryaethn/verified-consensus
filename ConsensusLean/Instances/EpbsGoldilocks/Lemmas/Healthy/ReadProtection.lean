@@ -65,7 +65,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.ChainRows
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
 
 -- Keep the final-window assembly beside the native reader relay it invokes.
-set_option linter.style.longFile 2200
+set_option linter.style.longFile 2300
 
 public section
 
@@ -452,6 +452,25 @@ private theorem regular_confirms_of_majority {sp : Goldilocks.AC.ACParams} {A : 
       rw [← size]; change seats.card ≤ 2 * D.score (Extends Φ b); omega⟩
       (fun x hx => hx.1.2.2.1) (roots fun _ hx => hx.1.1)]
     exact List.mem_singleton_self _
+
+/-- **A regular confirmation of a node with an honest-majority early support** confirms it and,
+when it is comparable with the anchor, records it and installs its fast lock of the slot. -/
+theorem regularLock_of_majority {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {s : Nat} {t : Time} {b : Node} (finite : Φ.tree.Finite)
+    (root : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (candidate : Confirmation.Candidate Φ s b) (hgen : b.root ≠ sp.genesisRoot)
+    {seats H : Finset (Fin sp.n)} (sub : H ⊆ seats) (size : seats.card = sp.committeeSize)
+    (majority : 2 * (seats \ H).card < seats.card)
+    (part : (A.headView Φ s ⊤).participants ⊆ seats)
+    (support : ∀ k ∈ H, ∃ a ∈ (A.headView Φ s ⊤).held, a.signer = k ∧
+      a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support ∧
+      a.target = b ∧ ∀ a' ∈ (A.headView Φ s ⊤).held, a'.signer = k → a' = a) :
+    Confirmation.getConfirmation Φ s {A.headView Φ s ⊤ with support :=
+      (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support} = some b ∧
+    ((Extends Φ b (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) b) →
+      Extends Φ b (AC.regular sp A Φ t s).latestConfirmed ∧
+        (⟨b, s, true, AC.fastExpiry sp A Φ t s⟩ : Lock) ∈ (AC.regular sp A Φ t s).locks) :=
+  regular_confirms_of_majority finite root candidate hgen sub size majority part support
 
 private theorem batch_root_of_support {n s : Nat} {A : State n} {Φ : Frame n}
     {a : HeadVote n} {cut : Goldilocks.AC.ETime} (ha : a ∈ (A.headView Φ s cut).support) :
