@@ -151,6 +151,7 @@ keeping slot, kind and expiry, or was written by a read of the event whose ballo
 before the cast. -/
 def CastLockProvenance (r : (epbsSystem ep V).Run) : Prop :=
   ∀ v j q h, q ∈ Reads.talliesAt r v j → q.emittedHead = some h →
+    r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
     ∃ A : State (Fintype.card V),
       h.slot = (Family.params (Reads.atCut r v j)).slot q.time ∧
       Set.InjOn Goldilocks.Block.root q.frame.tree ∧
@@ -179,7 +180,7 @@ theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock →
   have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q₀ hq₀).1
   have hvh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hqt ▸ hhon
   obtain ⟨st, hr, hbd, hf, -, hhi, -, -⟩ := Family.castStore_in_cut hq hqe
-  obtain ⟨A, hcs, hinj, hWI, hnp, hlocks⟩ := hP _ j q c hq hqe
+  obtain ⟨A, hcs, hinj, hWI, hnp, hlocks⟩ := hP _ j q c hq hqe hvh
   -- the recorded anchor is the walk's
   have hd : (AC.walk (Family.params (Reads.atCut r (r.2.key c.signer) j)) A q.frame q.time
       false).1.tallies.head?.bind Tally.walkDomain = some (a, d) := by rw [hWI]; exact had
