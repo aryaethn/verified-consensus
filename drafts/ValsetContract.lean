@@ -6,11 +6,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Tactic.Positivity
 
-/-! READY FOR REVIEW: isolated C1 definitions, not a certified statement.
+/-! NOT FOR REVIEW: round-three revision in progress, not a certified statement.
 The abstract authentication and certificate predicates are instance proof obligations,
 not evidence that any current implementation satisfies them. -/
 
-set_option linter.style.longFile 1700
+set_option linter.style.longFile 1900
 
 @[expose] public section
 
@@ -35,11 +35,6 @@ structure Service where
   epochsPerChurnUnit : Nat
   epochsPerChurnUnit_pos : 0 < epochsPerChurnUnit
 
-/-- Timing is fixed by the problem contract, not selected by an implementation. -/
-structure CapabilityContract (Prog : Type) where
-  base : Contract Prog
-  service : Service
-
 /-- Requests precede the marker of the same block. Epoch stamps and finality
 markers are committed inputs, not inferred from the plain request ledger. -/
 inductive Entry where
@@ -48,6 +43,18 @@ inductive Entry where
   deriving DecidableEq
 
 abbrev CommittedLog := List Entry
+
+def Entry.epoch : Entry → Nat
+  | .request _ t => t
+  | .handoff t _ => t
+
+def EpochsThrough (L : CommittedLog) (t : Nat) : Prop := ∀ e ∈ L, e.epoch ≤ t
+
+structure InstalledPair where
+  previous : CommittedLog
+  current : CommittedLog
+
+def InstalledPair.logs (p : InstalledPair) : List CommittedLog := [p.previous, p.current]
 
 def requestTx : Entry → Option Tx
   | .request x _ => some x
@@ -62,16 +69,30 @@ structure Policy (V : Type) where
   init : State
   request : State → Tx → Nat → State
   handoff : State → Nat → Nat → State
-  /-- Departure/capture update and later entrant installation are distinct. -/
+  /-- `handoff` pops and captures; `activate` then activates the rotated entrants. -/
   departure : Tx → Prop := fun _ => True
-  install : State → Nat → Nat → State := fun s _ _ => s
+  rotate : State → Nat → Nat → State := fun s _ _ => s
+  activate : State → Nat → Nat → State := fun s _ _ => s
   captured : State → Weight V
   authorized : Tx → Prop
   owner : Tx → Option V
   nonce : Tx → Nat
+  ownerConsent : Tx → Prop := fun _ => False
+  depositBacked : Tx → Prop := fun _ => False
+  debit : Tx → Prop := fun _ => False
+  deposit : Tx → Prop := fun _ => False
+  inert : Tx → Prop := fun _ => True
+  domain : Tx → Nat := fun _ => 0
+  conflicts : Tx → Tx → Prop := fun _ _ => False
   /-- Capture-source logs currently installed for a candidate, in policy order.
   This excludes staged-next and retired tables; it is not chosen by the node. -/
-  installed : CommittedLog → List CommittedLog
+  installedPair : CommittedLog → InstalledPair
+
+def Policy.installed (P : Policy V) (L : CommittedLog) : List CommittedLog :=
+  (P.installedPair L).logs
+
+def Policy.replayKey (P : Policy V) (x : Tx) : Option V × Nat :=
+  (P.owner x, if (P.owner x).isSome then P.nonce x else x)
 
 omit [Fintype V] [DecidableEq V] in
 /-- The replay wrapper enforces authorization and exactly-once processing before
@@ -80,9 +101,9 @@ def Policy.step (P : Policy V) (s : P.State × List (Option V × Nat)) :
     Entry → P.State × List (Option V × Nat) := by
   classical
   exact fun
-  | .request x t => if P.authorized x ∧ (P.owner x, P.nonce x) ∉ s.2 then
-      (P.request s.1 x t, s.2 ++ [(P.owner x, P.nonce x)]) else s
-  | .handoff t f => (P.handoff (P.install s.1 t f) t f, s.2)
+  | .request x t => if P.authorized x ∧ P.replayKey x ∉ s.2 then
+      (P.request s.1 x t, s.2 ++ [P.replayKey x]) else s
+  | .handoff t f => (P.activate (P.rotate (P.handoff s.1 t f) t f) t f, s.2)
 
 def Policy.replay (P : Policy V) (L : CommittedLog) : P.State × List (Option V × Nat) :=
   L.foldl P.step (P.init, [])
@@ -100,7 +121,7 @@ structure Policy.Admissible (P : Policy V) : Prop where
 /-- An occurrence is fresh and authenticated. Later conflicting owner requests
 may supersede its effect, but cannot erase its processing. -/
 def Fresh (P : Policy V) (pre : CommittedLog) (x : Tx) : Prop :=
-  P.authorized x ∧ (P.owner x, P.nonce x) ∉ (P.replay pre).2
+  P.authorized x ∧ P.replayKey x ∉ (P.replay pre).2
 
 /-- Backlog and churn are fixed policy data. Ceil division includes the request
 itself; no request-rate premise or uniform deadline is smuggled in. Reflects is
@@ -115,7 +136,8 @@ structure Policy.Serves (P : Policy V) where
   baseDelay : Nat
   reflects : Tx → Weight V → Prop
   /-- Semantic conflict, not merely a second operation by the same owner. -/
-  conflicts : Tx → Tx → Prop
+  conflicts : Tx → Tx → Prop := P.conflicts
+  conflictsFixed : conflicts = P.conflicts := by rfl
   backlog_bound : ∀ pre x, backlog pre x ≤ pre.length
   /-- Deposits need inclusion finalized; exits may use 0. -/
   finalizedGate : Tx → Nat → Nat
@@ -127,16 +149,20 @@ structure Policy.Serves (P : Policy V) where
   superseded_sound : ∀ context x L, superseded context x L →
     ∃ before y t after, L = before ++ .request y t :: after ∧
       Fresh P (context ++ before) y ∧ conflicts x y ∧
-      P.owner y = P.owner x ∧ P.nonce y ≠ P.nonce x
-  fair : ∀ pre x t, Fresh P pre x →
+      (∃ v, P.owner x = some v) ∧ P.owner y = P.owner x ∧ P.nonce y ≠ P.nonce x
+  fair : ∀ pre x t, Fresh P pre x → EpochsThrough pre t →
     t ≤ due pre x t ∧ due pre x t ≤ t + baseDelay
   gate_le_due : ∀ pre x t, Fresh P pre x → finalizedGate x t ≤ due pre x t
   /-- Entrants become effective only when a later handoff installs their capture. -/
-  entrantEffect : ∀ capture mid h f x, ¬ P.departure x →
-    (∃ pre t pending hc fc, capture = pre ++ [.request x t] ++ pending ++ [.handoff hc fc] ∧
-      Fresh P pre x ∧ assigned (pre ++ [.request x t] ++ pending) x hc fc) →
-    installation capture (capture ++ mid) h f →
-    reflects x (P.snapshot capture).2
+  entrantEffect : ∀ pre x t pending hc fc mid h f, ¬ P.departure x → Fresh P pre x →
+    due pre x t ≤ hc → finalizedGate x t ≤ fc →
+    assigned (pre ++ [.request x t] ++ pending) x hc fc →
+    (∀ before h' f' after, pending = before ++ .handoff h' f' :: after →
+      ¬ assigned (pre ++ [.request x t] ++ before) x h' f') →
+    ¬ superseded (pre ++ [.request x t]) x pending →
+    let C := pre ++ [.request x t] ++ pending ++ [.handoff hc fc]
+    ¬ superseded C x mid → installation C (C ++ mid) h f →
+    reflects x (P.snapshot C).2
   effect : ∀ pre x t mid h f, P.departure x →
     Fresh P pre x → due pre x t ≤ h → finalizedGate x t ≤ f →
     assigned (pre ++ [.request x t] ++ mid) x h f →
@@ -159,7 +185,7 @@ structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
   queue : P.State → List Tx
   eligible : P.State → Nat → Nat → Tx → Bool
   popped : P.State → Nat → Nat → Finset Tx
-  /-- Install first, then pop/capture: entrants captured now cannot install now. -/
+  /-- Rotate frozen vectors after pop/capture, then activate the installed entrants. -/
   installedCapture : CommittedLog → CommittedLog → Nat → Nat → Prop
   installationExact : ∀ capture pre h f,
     Q.installation capture pre h f ↔ installedCapture capture pre h f
@@ -169,20 +195,20 @@ structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
   selectedAfterInstall : ∀ L capture, capture ∈ P.installed L → capture ≠ [] →
     ∃ mid h f suffix, L = capture ++ mid ++ [.handoff h f] ++ suffix ∧
       installedCapture capture (capture ++ mid) h f
-  installationQueue : ∀ pre h f,
-    queue (P.install (P.replay pre).1 h f) = queue (P.replay pre).1
-  installationCaptured : ∀ pre h f,
-    P.captured (P.install (P.replay pre).1 h f) = P.captured (P.replay pre).1
+  rotationCaptured : ∀ s h f, P.captured (P.rotate s h f) = P.captured s
+  activationCaptured : ∀ s h f, P.captured (P.activate s h f) = P.captured s
+  rotationQueue : ∀ s h f, queue (P.rotate s h f) = queue s
+  activationQueue : ∀ s h f, queue (P.activate s h f) = queue s
   /-- Public backlog allowance includes all earlier pending requests' gates and
   FIFO drain. It is not inferred from queue length alone. -/
   gateWait : CommittedLog → Tx → Nat → Nat
-  gateWaitCovers : ∀ pre x t, Fresh P pre x →
+  gateWaitCovers : ∀ pre x t, Fresh P pre x → EpochsThrough pre t →
     Q.due pre x t ≤ t + gateWait pre x t ∧
     ∀ before y ty after, pre = before ++ .request y ty :: after →
       Fresh P before y → y ∈ queue (P.replay pre).1 →
       Q.due before y ty ≤ t + gateWait pre x t ∧
       Q.finalizedGate y ty ≤ t + gateWait pre x t
-  gateAndDrainBound : ∀ pre x t, Fresh P pre x →
+  gateAndDrainBound : ∀ pre x t, Fresh P pre x → EpochsThrough pre t →
     gateWait pre x t * D.epochDuration +
       ((Q.backlog pre x + Q.churn) / Q.churn) * D.handoffInterval ≤
     (Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) * D.epochDuration
@@ -207,17 +233,25 @@ structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
     Q.finalizedGate x t ≤ f → x ∈ queue (P.replay (pre ++ [.request x t] ++ mid)).1 →
     eligible (P.replay (pre ++ [.request x t] ++ mid)).1 h f x = true
   queueAfterPop : ∀ pre h f,
-    queue (P.handoff (P.install (P.replay pre).1 h f) h f) =
+    queue (P.handoff (P.replay pre).1 h f) =
       (queue (P.replay pre).1).drop (popped (P.replay pre).1 h f).card
   newlyReflectedOnlyPopped : ∀ pre h f x, P.departure x →
     ¬ operationEffect x (P.captured (P.replay pre).1) →
-    operationEffect x (P.captured (P.handoff (P.install (P.replay pre).1 h f) h f)) →
+    operationEffect x (P.captured (P.handoff (P.replay pre).1 h f)) →
     x ∈ popped (P.replay pre).1 h f
+  batchUnopposed : CommittedLog → Nat → Nat → Tx → Prop
+  batchUnopposedExact : ∀ pre h f x, batchUnopposed pre h f x ↔
+    ∀ before tx rest y ty after,
+      pre = before ++ .request x tx :: rest ++ .request y ty :: after →
+      y ∈ popped (P.replay pre).1 h f → Fresh P (before ++ [.request x tx] ++ rest) y →
+      P.owner y = P.owner x → ¬ Q.conflicts x y
   popEffect : ∀ pre h f x, P.departure x → x ∈ popped (P.replay pre).1 h f →
-    operationEffect x (P.captured (P.handoff (P.install (P.replay pre).1 h f) h f))
+    batchUnopposed pre h f x →
+    operationEffect x (P.captured (P.handoff (P.replay pre).1 h f))
   departureWeight : ∀ pre h f x v, P.departure x → P.owner x = some v →
     x ∈ popped (P.replay pre).1 h f →
-    P.captured (P.handoff (P.install (P.replay pre).1 h f) h f) v ≤
+    batchUnopposed pre h f x →
+    P.captured (P.handoff (P.replay pre).1 h f) v ≤
       P.captured (P.replay pre).1 v
   popOrder : ∀ pre h f, (popped (P.replay pre).1 h f).toList.Perm
     ((queue (P.replay pre).1).take (popped (P.replay pre).1 h f).card)
@@ -229,6 +263,14 @@ structure Advertisement (V : Type) [Fintype V] [DecidableEq V] where
   nonempty : supports.Nonempty
   admissible : ∀ P ∈ supports, P.Admissible
   serves : ∀ P ∈ supports, P.Serves
+
+/-- Timing and policy service semantics are fixed by the problem, not selected
+by the implementation or a correctness proof. None advertises static only. -/
+structure CapabilityContract (Prog : Type) where
+  base : Contract Prog
+  service : Service
+  advertisement : (V : Type) → [Fintype V] → [DecidableEq V] →
+    Option (Advertisement V) := fun _ => none
 
 /-- S-FG builds a registry from this narrower interface. No full-block/FG-state
 callback is allowed to affect policy replay except through committed entries. -/
@@ -247,6 +289,16 @@ structure Source (V : Type) where
   ledger : Ledger
   log : CommittedLog
 
+/-- Full event identity retains the pre-state, both role sources, signer set,
+and the pass/fail bit. Failed candidates never need own-read ancestry. -/
+structure TestEvent (V : Type) where
+  candidate : Ledger
+  preState : CommittedLog
+  previous : Source V
+  current : Source V
+  signers : Finset V
+  passed : Bool
+
 /-- Data extracted from actual execution, not freely chosen probes. `tests` is
 complete for safety-relevant quorum tests (including failed tests and catch-up).
 `governing` is the current table(s), never the archived certificate history or next.
@@ -254,6 +306,8 @@ Path ties include the earlier trigger when it certifies the current read. -/
 structure Interface (S : System V) where
   governing : S.Run → V → Nat → Set (Source V)
   tests : S.Run → V → Nat → Set (Source V × Source V)
+  events : S.Run → V → Nat → Set (TestEvent V)
+  adoptedChain : S.Run → V → Nat → Ledger
   authentic : S.Run → Source V → Prop
   genesisRoot : Nat
   commitLog : S.Run → Ledger → CommittedLog
@@ -265,15 +319,18 @@ structure Interface (S : System V) where
   /-- Actual inclusion time of the indexed log entry on this authenticated chain. -/
   entryTime : S.Run → List Nat → Nat → Time
   entryFinalizedEpoch : S.Run → List Nat → Nat → Nat
+  entryFinalizedTime : S.Run → List Nat → Nat → Time
   onReadPath : S.Run → S.schema.Id → V → Nat → Source V → Prop
 
 def Interface.restrict (I : Interface S) (R : S.Run → Prop) : Interface (S.restrict R) :=
-  ⟨I.governing, I.tests, I.authentic, I.genesisRoot, I.commitLog, I.finalLog, I.readChain,
-    I.transactions, I.entryTime, I.entryFinalizedEpoch, I.onReadPath⟩
+  ⟨I.governing, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
+    I.commitLog, I.finalLog, I.readChain,
+    I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime, I.onReadPath⟩
 
 def Interface.atRun (I : Interface S) (r : S.Run) : Interface (S.atRun r) :=
-  ⟨I.governing, I.tests, I.authentic, I.genesisRoot, I.commitLog, I.finalLog, I.readChain,
-    I.transactions, I.entryTime, I.entryFinalizedEpoch, I.onReadPath⟩
+  ⟨I.governing, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
+    I.commitLog, I.finalLog, I.readChain,
+    I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime, I.onReadPath⟩
 
 /-- Committed log extraction is bound to the exact read chain. The concrete
 instance must additionally prove commitLog decodes every block's requests and
@@ -282,7 +339,7 @@ Those operational meanings cannot be proved from opaque L0 observations alone. -
 def ReadBinding (S : System V) (I : Interface S) (r : S.Run) : Prop :=
   ∀ g v i, i ≤ (S.trace r).cuts →
     I.finalLog r g v i = I.commitLog r (I.readChain r g v i) ∧
-    (S.trace r).read g v i = I.transactions r (I.readChain r g v i)
+    (S.trace r).read g v i = (I.transactions r (I.readChain r g v i)).eraseDups
 
 /-- Accountability provenance reuses L0 read histories; governing tables are a
 different projection and are deliberately not identified with these archives. -/
@@ -315,12 +372,28 @@ structure ExecutionData (S : System V) where
   blockTime : S.Run → Nat → Time
   finalizedPrefix : S.Run → Nat → Ledger
   finalizedSlot : S.Run → Nat → Nat
-  eligibleTest : S.Run → V → Nat → Ledger → Source V → Source V → Bool → Prop
-  ownerConsent : Tx → Prop
-  depositBacked : Tx → Prop
-  debit : Tx → Prop
-  deposit : Tx → Prop
-  domain : Tx → Nat
+  eligibleTest : S.Run → V → Nat → TestEvent V → Prop
+  /-- Verifies a signature over the full request, owner and replay domain. -/
+  signed : Tx → Option V → Nat → Prop
+
+def ExecutionData.restrict (E : ExecutionData S) (P : S.Run → Prop) :
+    ExecutionData (S.restrict P) where
+  decoder := E.decoder
+  actualBlock := E.actualBlock
+  blockTime := E.blockTime
+  finalizedPrefix := E.finalizedPrefix
+  finalizedSlot := E.finalizedSlot
+  eligibleTest := E.eligibleTest
+  signed := E.signed
+
+def ExecutionData.atRun (E : ExecutionData S) (r : S.Run) : ExecutionData (S.atRun r) where
+  decoder := E.decoder
+  actualBlock := E.actualBlock
+  blockTime := E.blockTime
+  finalizedPrefix := E.finalizedPrefix
+  finalizedSlot := E.finalizedSlot
+  eligibleTest := E.eligibleTest
+  signed := E.signed
 
 /-- Predicates in this record are *instance obligations*. Their implementation
 is the trusted concrete extraction, not freely chosen L0 observations. Both
@@ -329,26 +402,34 @@ that fail before authentication are not eligible quorum tests. -/
 structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
     extends ExecutionData S where
   authorization : ∀ x, M.authorized x →
-    (debit x → ownerConsent x) ∧ (deposit x → depositBacked x ∨ ownerConsent x)
+    (M.debit x → M.ownerConsent x) ∧ (M.deposit x → M.depositBacked x ∨ M.ownerConsent x)
+  signatureSound : ∀ x, M.authorized x → M.debit x → signed x (M.owner x) (M.domain x)
+  signedConsent : ∀ x, signed x (M.owner x) (M.domain x) → M.ownerConsent x
+  classification : ∀ x, (M.debit x ∧ ¬ M.deposit x ∧ ¬ M.inert x) ∨
+    (M.deposit x ∧ ¬ M.debit x ∧ ¬ M.inert x) ∨ (M.inert x ∧ ¬ M.debit x ∧ ¬ M.deposit x)
+  inertUnauthorized : ∀ x, M.inert x → ¬ M.authorized x
   requestKind : ∀ x, M.authorized x →
-    (debit x → M.departure x) ∧ (deposit x → ¬ M.departure x)
+    (M.debit x → M.departure x) ∧ (M.deposit x → ¬ M.departure x)
   nonceScope : ∀ x y, M.owner x = M.owner y → M.nonce x = M.nonce y →
-    domain x = domain y
+    M.domain x = M.domain y
   /-- Failure leaves both policy state and replay protection unchanged. -/
   invalidNoop : ∀ s x t, ¬ M.authorized x → M.step s (.request x t) = s
   extraction : ∀ r L, I.commitLog r L = L.flatMap (decoder r).entries ∧
     I.transactions r L = L.flatMap (fun root => (decoder r).decode ((decoder r).input root))
   requestProjection : ∀ r L, (I.commitLog r L).filterMap requestTx = I.transactions r L
-  honestAuthorization : ∀ r L pre x t post v,
-    S.Valid r → (∀ root ∈ L, actualBlock r root) →
-    I.commitLog r L = pre ++ .request x t :: post → Fresh M pre x →
-    M.owner x = some v →
-    (S.pt r).HonestAt v (I.entryTime r L pre.length) →
+  /-- Consent requires a submitted transaction, not personal delivery by its owner.
+  Backed third-party deposits need not have the recipient's consent/submission. -/
+  consentSubmission : ∀ r L pre x t post, S.Valid r →
+    (∀ root ∈ L, actualBlock r root) →
+    I.commitLog r L = pre ++ .request x t :: post →
+    M.authorized x → M.ownerConsent x →
     (S.pt r).SubmittedToSome x (I.entryTime r L pre.length)
   readBlocks : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
     (∀ root ∈ I.readChain r g v i, actualBlock r root) ∧
     (∀ pair ∈ (I.readChain r g v i).zip (I.readChain r g v i).tail,
       (decoder r).parent pair.2 = pair.1)
+  parentSlot : ∀ r b, actualBlock r b →
+    (decoder r).slot ((decoder r).parent b) < (decoder r).slot b
   finalizedPrefixExact : ∀ r root candidate, actualBlock r root →
     candidate.getLast? = some root → (∀ b ∈ candidate, actualBlock r b) →
     (∀ pair ∈ candidate.zip candidate.tail, (decoder r).parent pair.2 = pair.1) →
@@ -367,15 +448,37 @@ structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
     L = before ++ root :: after → j < ((decoder r).entries root).length →
     I.entryFinalizedEpoch r L ((before.flatMap (decoder r).entries).length + j) =
       (decoder r).epochOf (finalizedSlot r root)
-  testsExact : ∀ r v i a b, (a, b) ∈ I.tests r v i ↔
-    ∃ candidate passed, eligibleTest r v i candidate a b passed ∧
-      a.chain = candidate ∧ b.chain = candidate ∧
-      (∀ root ∈ candidate, actualBlock r root) ∧
-      (∀ pair ∈ candidate.zip candidate.tail, (decoder r).parent pair.2 = pair.1)
-  governingExact : ∀ r v i g, S.schema.output .final = some g →
+  entryFinalizedTimeExact : ∀ r L before root after j,
+    L = before ++ root :: after → j < ((decoder r).entries root).length →
+    I.entryFinalizedTime r L ((before.flatMap (decoder r).entries).length + j) =
+      blockTime r ((finalizedPrefix r root).getLastD I.genesisRoot)
+  epochsMonotone : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
+    (I.finalLog r g v i).Pairwise (fun a b => a.epoch ≤ b.epoch)
+  eventsExact : ∀ r v i e, e ∈ I.events r v i ↔ eligibleTest r v i e
+  eventWellFormed : ∀ r v i e, eligibleTest r v i e →
+    e.previous.chain = e.candidate ∧ e.current.chain = e.candidate ∧
+    e.preState = I.commitLog r e.candidate.dropLast ∧
+    e.previous.log = (M.installedPair e.preState).previous ∧
+    e.current.log = (M.installedPair e.preState).current ∧
+    (e.passed = true ↔
+      (0 < total e.previous.snapshot.weights ∧
+        2 * total e.previous.snapshot.weights ≤ 3 * mass e.previous.snapshot.weights e.signers) ∧
+      (0 < total e.current.snapshot.weights ∧
+        2 * total e.current.snapshot.weights ≤ 3 * mass e.current.snapshot.weights e.signers)) ∧
+    (∀ root ∈ e.candidate, actualBlock r root) ∧
+    (∀ pair ∈ e.candidate.zip e.candidate.tail, (decoder r).parent pair.2 = pair.1)
+  testsExact : ∀ r v i, I.tests r v i =
+    (fun e => (e.previous, e.current)) '' I.events r v i
+  /-- A nonempty final read was justified by a real earlier quorum check.
+  The checked candidate may extend the final read, not conversely. -/
+  readTestCoverage : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
+    (S.pt r).HonestAt v ((S.trace r).cutTime i) →
+    S.schema.output .final = some g → I.readChain r g v i ≠ [] →
+    ∃ j a b, j ≤ i ∧ (a, b) ∈ I.tests r v j ∧ I.readChain r g v i <+: a.chain
+  governingExact : ∀ r v i,
     (fun s => s.log) '' I.governing r v i =
-      {L | L ∈ M.installed (I.commitLog r (I.readChain r g v i))} ∧
-    ∀ s ∈ I.governing r v i, s.chain = I.readChain r g v i
+      {L | L ∈ M.installed (I.commitLog r (I.adoptedChain r v i))} ∧
+    ∀ s ∈ I.governing r v i, s.chain = I.adoptedChain r v i
   rootExact : ∀ r s, I.authentic r s →
     s.ledger <+: s.chain ∧ s.snapshot.captureRoot = s.ledger.getLastD I.genesisRoot
   /-- Explicit boot provenance: P0 is not the first captured table P1. -/
@@ -383,6 +486,16 @@ structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
     (s.snapshot.index = 0 ∧ s.ledger = [] ∧ s.log = [] ∧
       s.snapshot.weights = M.captured M.init) ∨
     ((s.snapshot.index, s.snapshot.weights) = M.snapshot s.log)
+
+theorem event_observed {M : Policy V} {I : Interface S}
+    (B : ExecutionBinding S M I) (r : S.Run) (v : V) (i : Nat)
+    (e : TestEvent V) (h : B.eligibleTest r v i e) : e ∈ I.events r v i :=
+  (B.eventsExact r v i e).2 h
+
+theorem observed_event {M : Policy V} {I : Interface S}
+    (B : ExecutionBinding S M I) (r : S.Run) (v : V) (i : Nat)
+    (e : TestEvent V) (h : e ∈ I.events r v i) : B.eligibleTest r v i e :=
+  (B.eventsExact r v i e).1 h
 
 /-- Canonical stamp faithfulness is asserted, not assumed in Bind. An epoch
 stamp's time interval contains the actual block time; finalized epoch never
@@ -395,7 +508,7 @@ def FaithfulStamps (S : System V) (I : Interface S) (D : Service) (r : S.Run) : 
       (epoch * D.epochDuration : Nat) * (S.pt r).env.ΔAC ≤ τ ∧
       τ < ((epoch + 1) * D.epochDuration : Nat) * (S.pt r).env.ΔAC ∧
       τ ≤ (S.trace r).cutTime i ∧
-      (match e with | .handoff t f => f ≤ t | _ => True)
+      (match e with | .handoff t f => f ≤ t | _ => True) ∧ EpochsThrough pre epoch
 
 def Bound (P : Policy V) (I : Interface S) (r : S.Run) (s : Source V) : Prop :=
   (I.authentic r s ∧ s.log = I.commitLog r s.ledger ∧
@@ -416,10 +529,11 @@ def Bind (S : System V) (M : Policy V) (I : Interface S) (r : S.Run) : Prop :=
   ∀ v i, i ≤ (S.trace r).cuts → (S.pt r).HonestAt v ((S.trace r).cutTime i) →
     (I.governing r v i).Nonempty ∧
     (∀ s ∈ I.governing r v i, Bound M I r s ∧ Installed M I r s ∧
-      ∃ g, s.chain = I.readChain r g v i) ∧
+      s.chain = I.adoptedChain r v i) ∧
     (∀ a b, (a, b) ∈ I.tests r v i →
-      (Bound M I r a ∧ Installed M I r a) ∧
-      (Bound M I r b ∧ Installed M I r b) ∧ a.chain = b.chain) ∧
+      Bound M I r a ∧ Bound M I r b ∧ a.chain = b.chain ∧
+      a.log = (M.installedPair (I.commitLog r a.chain.dropLast)).previous ∧
+      b.log = (M.installedPair (I.commitLog r a.chain.dropLast)).current) ∧
     (S.weights r v i).uses =
       (fun ab => (ab.1.snapshot, ab.2.snapshot)) '' I.tests r v i
 
@@ -512,7 +626,7 @@ def HandoffLive (S : System V) (I : Interface S) {Prog : Type}
       ∃ pre h f post, I.finalLog r g v i = pre ++ .handoff h f :: post ∧
         (S.trace r).cutTime k ≤ I.entryTime r (I.readChain r g v i) pre.length ∧
         f = I.entryFinalizedEpoch r (I.readChain r g v i) pre.length ∧
-        (S.trace r).cutTime k ≤ (f * D.epochDuration : Nat) * (S.pt r).env.ΔAC)
+        (S.trace r).cutTime k ≤ I.entryFinalizedTime r (I.readChain r g v i) pre.length)
 
 /-- A request has reached a qualifying, committed handoff on this source.
 Unlike a free reflection predicate, this cannot be satisfied by cosmetic weights. -/
@@ -526,27 +640,41 @@ def Captured (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
 
 /-- Departures are effective at capture. An entrant needs a strictly later
 handoff installing that exact capture; the current pop cannot activate itself. -/
+def ExactCapture (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
+    (x : Tx) (t : Nat) (C : CommittedLog) : Prop :=
+  ∃ pending h f, C = pre ++ [.request x t] ++ pending ++ [.handoff h f] ∧
+    Q.due pre x t ≤ h ∧ Q.finalizedGate x t ≤ f ∧
+    Q.assigned (pre ++ [.request x t] ++ pending) x h f ∧
+    (∀ before h' f' after, pending = before ++ .handoff h' f' :: after →
+      ¬ Q.assigned (pre ++ [.request x t] ++ before) x h' f')
+
+def InstalledLater {P : Policy V} (Q : P.Serves) (C G : CommittedLog) : Prop :=
+  ∃ mid h f suffix, C ++ mid ++ [.handoff h f] ++ suffix = G ∧
+    Q.installation C (C ++ mid) h f
+
 def Processed (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
     (x : Tx) (t : Nat) (L : CommittedLog) (governing : CommittedLog := L) : Prop :=
   if P.departure x then Captured P Q pre x t L else
-    Captured P Q pre x t L ∧ ∃ mid h f suffix,
-      L ++ mid ++ [.handoff h f] ++ suffix = governing ∧ Q.installation L (L ++ mid) h f
+    ∃ C tail, ExactCapture P Q pre x t C ∧ C ++ tail = L ∧
+      InstalledLater Q C governing ∧
+      (¬ Q.superseded (pre ++ [.request x t]) x (L.drop (pre.length + 1)) →
+        Q.reflects x (P.snapshot L).2)
 
 omit [Fintype V] in
-theorem entrant_not_at_capture (P : Policy V) (Q : P.Serves) (pre L : CommittedLog)
-    (x t : Nat) (hx : ¬ P.departure x) : ¬ Processed P Q pre x t L L := by
-  rw [Processed, ite_eq_right hx]
-  rintro ⟨_, mid, h, f, suffix, he, _⟩
+theorem entrant_not_at_capture (P : Policy V) (Q : P.Serves) (C : CommittedLog) :
+    ¬ InstalledLater Q C C := by
+  rintro ⟨mid, h, f, suffix, he, _⟩
   have := congrArg List.length he
   simp only [List.length_append, List.length_singleton] at this
   omega
 
 omit [Fintype V] in
 theorem entrant_after_install (P : Policy V) (Q : P.Serves) (pre L : CommittedLog)
-    (x t h f : Nat) (hx : ¬ P.departure x) (hc : Captured P Q pre x t L)
+    (x t h f : Nat) (hx : ¬ P.departure x) (hc : ExactCapture P Q pre x t L)
+    (effect : Q.reflects x (P.snapshot L).2)
     (hi : Q.installation L L h f) : Processed P Q pre x t L (L ++ [.handoff h f]) := by
   rw [Processed, ite_eq_right hx]
-  exact ⟨hc, [], h, f, [], by simp, by simpa using hi⟩
+  exact ⟨L, [], hc, by simp, ⟨[], h, f, [], by simp, by simpa using hi⟩, fun _ => effect⟩
 
 omit [Fintype V] in
 /-- Structural processing has semantic force; removing a handoff or replacing
@@ -702,9 +830,10 @@ structure Adequate (S : System V) {Prog : Type} (X : Progress S Prog) (I : Inter
 escape. Accountability is unconditional on regimes, with the original Holds excuse.
 Cryptographic authentication soundness and test extraction remain instance obligations. -/
 structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
-    (M : Policy V) (Q : M.Serves) (I : Interface S) (D : Service) : Prop where
+    (M : Policy V) (Q : M.Serves) (I : Interface S) (D : Service)
+    (E : ExecutionData S) : Prop where
   final : (S.schema.output .final).isSome
-  execution : Nonempty (ExecutionBinding S M I)
+  execution : ∃ B : ExecutionBinding S M I, B.toExecutionData = E
   serviceBinding : Nonempty (ServiceBinding M Q D)
   reads : S.HoldsAlways (ReadBinding S I)
   paths : S.HoldsAlways (PathBinding S I)
@@ -720,8 +849,9 @@ structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K
   adoption : Adoption S M Q I X K D
 
 structure DynamicCorrect (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
-    (M : Policy V) (Q : M.Serves) (I : Interface S) (D : Service) : Prop
-    extends DynamicBehaviour S X K M Q I D where
+    (M : Policy V) (Q : M.Serves) (I : Interface S) (D : Service)
+    (E : ExecutionData S) : Prop
+    extends DynamicBehaviour S X K M Q I D E where
   adequate : Adequate S X I
   realizable : K.params.Room (Fintype.card V) →
     WitnessRows S X K (FGObservationBudget S I) (fun r => PairBudget S I (S.aheadDur K r) r)
@@ -735,6 +865,7 @@ structure Implementation (V : Type) [Fintype V] [DecidableEq V] (Prog : Type) wh
   system : Policy V → System V
   progress : (M : Policy V) → Progress (system M) Prog
   interface : (M : Policy V) → Interface (system M)
+  execution : (M : Policy V) → ExecutionData (system M)
   service : Service
 
 /-! Historical component-packaging experiment. These declarations are NOT
@@ -750,6 +881,7 @@ def CorrectProtocol (S : System V) {Prog : Type} (X : Progress S Prog) (K : Cont
   | none => UnitWeights S ∧ Consensus.CorrectProtocol S X K
   | some C => ∀ M, ∀ h : M ∈ C.supports,
       DynamicCorrect (F.system M) (F.progress M) K M (C.serves M h) (F.interface M) F.service
+        (F.execution M)
 
 theorem static_iff (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
     (F : Implementation V Prog) (h : UnitWeights S) :
@@ -767,7 +899,8 @@ def CorrectProtocolOn (S : System V) {Prog : Type} (X : Progress S Prog) (K : Co
       let T := F.system M
       DynamicBehaviour (T.restrict fun r => R (T.pt r))
         ((F.progress M).restrict fun r => R (T.pt r)) K M (C.serves M h)
-        ((F.interface M).restrict fun r => R (T.pt r)) F.service ∧
+        ((F.interface M).restrict fun r => R (T.pt r)) F.service
+          ((F.execution M).restrict fun r => R (T.pt r)) ∧
       Adequate T (F.progress M) (F.interface M) ∧
       (K.params.Room (Fintype.card V) →
         WitnessRows T (F.progress M) K (FGObservationBudget T (F.interface M))
@@ -785,7 +918,7 @@ def CorrectProtocolWithExcuses (S : System V) {Prog : Type}
       let T := F.system M
       (∀ r, structural M r →
         DynamicBehaviour (T.atRun r) ((F.progress M).atRun r) K M (C.serves M h)
-          ((F.interface M).atRun r) F.service ∨ failure M r) ∧
+          ((F.interface M).atRun r) F.service ((F.execution M).atRun r) ∨ failure M r) ∧
       Adequate T (F.progress M) (F.interface M) ∧
       (K.params.Room (Fintype.card V) →
         WitnessRows T (F.progress M) K (FGObservationBudget T (F.interface M))
@@ -829,7 +962,8 @@ def Family.Obligations {Prog : Type} (F : Family Prog) (K : Contract Prog) : Pro
         let T := (F.implementation V).system M
         let X := (F.implementation V).progress M
         let I := (F.implementation V).interface M
-        DynamicBehaviour T X K M (C.serves M h) I (F.implementation V).service ∧
+        DynamicBehaviour T X K M (C.serves M h) I (F.implementation V).service
+          ((F.implementation V).execution M) ∧
         Adequate T X I ∧
         (K.params.Room (Fintype.card V) →
           WitnessRows T X K (FGObservationBudget T I)
@@ -885,7 +1019,8 @@ def Family.ObligationsOn {Prog : Type} (F : Family Prog) (K : Contract Prog)
         let I := (F.implementation V).interface M
         DynamicBehaviour (T.restrict fun r => R V (T.pt r))
           (X.restrict fun r => R V (T.pt r)) K M (C.serves M h)
-          (I.restrict fun r => R V (T.pt r)) (F.implementation V).service ∧
+          (I.restrict fun r => R V (T.pt r)) (F.implementation V).service
+          (((F.implementation V).execution M).restrict fun r => R V (T.pt r)) ∧
         Adequate T X I ∧
         (K.params.Room (Fintype.card V) →
           WitnessRows T X K (FGObservationBudget T I)
@@ -970,10 +1105,11 @@ inductive Claim (V : Type) [Fintype V] [DecidableEq V] (Prog : Type) where
   | dynamic (supported : Advertisement V) (implementation : Implementation V Prog)
 
 def CorrectProtocol {Prog : Type} (K : CapabilityContract Prog) : Claim V Prog → Prop
-  | .static S X => UnitWeights S ∧ Consensus.CorrectProtocol S X K.base
-  | .dynamic C F => ∀ M, ∀ h : M ∈ C.supports,
+  | .static S X => K.advertisement V = none ∧
+      UnitWeights S ∧ Consensus.CorrectProtocol S X K.base
+  | .dynamic C F => K.advertisement V = some C ∧ ∀ M, ∀ h : M ∈ C.supports,
       DynamicCorrect (F.system M) (F.progress M) K.base M (C.serves M h)
-        (F.interface M) K.service
+        (F.interface M) K.service (F.execution M)
 
 /-- Static Challenge statement types remain exactly the reviewed stock types.
 The dynamic declarations are separate targets, never substitutions by packaging. -/
@@ -988,12 +1124,14 @@ def GoldilocksCorrectWithExcuses : Prop := Consensus.Goldilocks.GoldilocksCorrec
 
 theorem static_iff {Prog : Type} (S : System V) (X : Progress S Prog) (K : Contract Prog)
     (D : Service) (h : UnitWeights S) :
-    CorrectProtocol ⟨K, D⟩ (.static S X) ↔ Consensus.CorrectProtocol S X K :=
-  and_iff_right h
+    CorrectProtocol ⟨K, D, fun _ => none⟩ (.static S X) ↔ Consensus.CorrectProtocol S X K := by
+  change (none = none ∧ UnitWeights S ∧ Consensus.CorrectProtocol S X K) ↔ _
+  simp only [true_and, h, eq_self]
 
 theorem goldilocks_static (s : Goldilocks.AsChainShape.Setup)
     (a : Goldilocks.ContractAssumptions s) (D : Service) :
-    CorrectProtocol ⟨Goldilocks.goldilocksContract a (Goldilocks.contract_coefficients s a), D⟩
+    CorrectProtocol ⟨Goldilocks.goldilocksContract a (Goldilocks.contract_coefficients s a), D,
+      fun _ => none⟩
       (.static (Model.sysOf Goldilocks.AsChainShape.schema
         (Shape.compiled (Goldilocks.AsChainShape.goldilocks s)) V)
         (Shape.shapeProgress (Goldilocks.AsChainShape.goldilocks s) V)) ↔
@@ -1004,7 +1142,7 @@ theorem goldilocks_static (s : Goldilocks.AsChainShape.Setup)
   static_iff _ _ _ D (PackagingExperiment.goldilocks_unitWeights s)
 
 theorem epbs_static (ep : EpbsGoldilocks.EpbsParams) (D : Service) :
-    CorrectProtocol ⟨EpbsGoldilocks.epbsContract ep, D⟩
+    CorrectProtocol ⟨EpbsGoldilocks.epbsContract ep, D, fun _ => none⟩
       (.static (EpbsGoldilocks.epbsSystem ep V) (EpbsGoldilocks.epbsProgress ep V)) ↔
     Consensus.CorrectProtocol (EpbsGoldilocks.epbsSystem ep V) (EpbsGoldilocks.epbsProgress ep V)
       (EpbsGoldilocks.epbsContract ep) :=
@@ -1013,10 +1151,10 @@ theorem epbs_static (ep : EpbsGoldilocks.EpbsParams) (D : Service) :
 /-- Restriction applies to behaviour, not to the witnesses or adequacy. -/
 def DynamicCorrectOn (S : System V) {Prog : Type} (X : Progress S Prog)
     (K : CapabilityContract Prog) (M : Policy V) (Q : M.Serves)
-    (I : Interface S) (R : EnvPoint V → Prop) : Prop :=
+    (I : Interface S) (E : ExecutionData S) (R : EnvPoint V → Prop) : Prop :=
   DynamicBehaviour (S.restrict fun r => R (S.pt r))
     (X.restrict fun r => R (S.pt r)) K.base M Q
-    (I.restrict fun r => R (S.pt r)) K.service ∧
+    (I.restrict fun r => R (S.pt r)) K.service (E.restrict fun r => R (S.pt r)) ∧
   Adequate S X I ∧ (K.base.params.Room (Fintype.card V) →
     WitnessRows S X K.base (FGObservationBudget S I)
       (fun r => PairBudget S I (S.aheadDur K.base r) r) ∧
@@ -1026,7 +1164,8 @@ def CorrectProtocolOn {Prog : Type} (K : CapabilityContract Prog)
     (R : EnvPoint V → Prop) : Claim V Prog → Prop
   | .static S X => UnitWeights S ∧ Consensus.CorrectProtocolOn S X K.base R
   | .dynamic C F => ∀ M, ∀ h : M ∈ C.supports,
-      DynamicCorrectOn (F.system M) (F.progress M) K M (C.serves M h) (F.interface M) R
+      DynamicCorrectOn (F.system M) (F.progress M) K M (C.serves M h) (F.interface M)
+        (F.execution M) R
 
 theorem static_on_iff {Prog : Type} (S : System V) (X : Progress S Prog)
     (K : CapabilityContract Prog) (R : EnvPoint V → Prop) (h : UnitWeights S) :
@@ -1041,6 +1180,22 @@ structure DynamicShapeAdapter (O : OutputSchema) (Info : Type)
   shape : Policy V → Shape.ChainShapeFamily O Info
   interface : (M : Policy V) → Interface (Model.sysOf O (Shape.compiled (shape M)) V)
   execution : (M : Policy V) → ExecutionData (Model.sysOf O (Shape.compiled (shape M)) V)
+
+/-- Model-owned state readers, supplied independently of the correctness
+adapter. No validity predicate or event result is chosen by a proof witness. -/
+structure EngineReadouts {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] (F : Shape.ChainShapeFamily O Info)
+    (V : Type) [Fintype V] [DecidableEq V] where
+  events : (E : Env V) → V → (Model.protoOf (Shape.compiled F) E).State → Set (TestEvent V)
+  adopted : (E : Env V) → V → (Model.protoOf (Shape.compiled F) E).State → Ledger
+
+def EngineReadouts.Pinned {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
+    (R : EngineReadouts F V) (I : Interface (Shape.Sys F V))
+    (D : ExecutionData (Shape.Sys F V)) : Prop :=
+  (∀ r v i, I.events r v i = R.events r.1 v (r.2.stateBefore i v).st ∧
+    I.adoptedChain r v i = R.adopted r.1 v (r.2.stateBefore i v).st) ∧
+  ∀ r v i e, D.eligibleTest r v i e ↔ e ∈ R.events r.1 v (r.2.stateBefore i v).st
 
 /-- Model-level extraction certification. This is a new target, NOT discharged
 by supplying an arbitrary eligibleTest predicate. Promotion requires identifying
@@ -1168,6 +1323,7 @@ def DynamicObligationsSufficient {O : OutputSchema} {Info : Type}
   DynamicShapeObligations C F K → ∀ M, ∀ h : M ∈ C.supports,
     DynamicCorrect (Model.sysOf O (Shape.compiled (F.shape M)) V)
       (Shape.shapeProgress (F.shape M) V) K.base M (C.serves M h) (F.interface M) K.service
+        (F.execution M)
 
 def DynamicObligationsSufficientOn {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] (C : Advertisement V)
@@ -1175,7 +1331,7 @@ def DynamicObligationsSufficientOn {O : OutputSchema} {Info : Type}
     (R : EnvPoint V → Prop) : Prop :=
   DynamicShapeObligations C F K R → ∀ M, ∀ h : M ∈ C.supports,
     DynamicCorrectOn (Shape.Sys (F.shape M) V) (Shape.shapeProgress (F.shape M) V)
-      K M (C.serves M h) (F.interface M) R
+      K M (C.serves M h) (F.interface M) (F.execution M) R
 
 def DynamicRegimesRealizable {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] (C : Advertisement V)
@@ -1203,7 +1359,7 @@ def DynamicGoldilocksCorrect (s : Goldilocks.AsChainShape.Setup)
     DynamicCorrect (Model.sysOf Goldilocks.AsChainShape.schema (Shape.compiled (F.shape M)) V)
       (Shape.shapeProgress (F.shape M) V)
       (Goldilocks.goldilocksContract a (Goldilocks.contract_coefficients s a))
-      M (C.serves M h) (F.interface M) D
+      M (C.serves M h) (F.interface M) D (F.execution M)
 
 /-- No caller-supplied failure predicate: only the compiled engine's actual
 StructuralValid and BindingFailure may appear in this headline. -/
@@ -1216,7 +1372,7 @@ def DynamicGoldilocksCorrectWithExcuses (s : Goldilocks.AsChainShape.Setup)
     let K := Goldilocks.goldilocksContract a (Goldilocks.contract_coefficients s a)
     S.Laws ∧ (∀ r : S.Run, r.2.StructuralValid →
       DynamicBehaviour (S.atRun r) (X.atRun r) K M (C.serves M h)
-        ((F.interface M).atRun r) D ∨ r.2.BindingFailure) ∧
+        ((F.interface M).atRun r) D ((F.execution M).atRun r) ∨ r.2.BindingFailure) ∧
     Adequate S X (F.interface M) ∧
     (K.params.Room (Fintype.card V) →
       WitnessRows S X K (FGObservationBudget S (F.interface M))
@@ -1231,7 +1387,7 @@ theorem unauthorized_inert (P : Policy V) (s : P.State × List (Option V × Nat)
 
 omit [Fintype V] in
 theorem replay_inert (P : Policy V) (s : P.State × List (Option V × Nat)) (x t : Nat)
-    (h : (P.owner x, P.nonce x) ∈ s.2) : P.step s (.request x t) = s := by
+    (h : P.replayKey x ∈ s.2) : P.step s (.request x t) = s := by
   simp [Policy.step, h]
 
 def Policy.unit (V : Type) : Policy V where
@@ -1243,7 +1399,7 @@ def Policy.unit (V : Type) : Policy V where
   authorized _ := False
   owner _ := none
   nonce := id
-  installed _ := [[]]
+  installedPair _ := ⟨[], []⟩
 
 omit [Fintype V] in
 theorem unit_snapshot (L : CommittedLog) : (Policy.unit V).snapshot L = (markers L + 1, unit) := rfl
@@ -1264,7 +1420,7 @@ def policy : Policy (Fin 2) where
   authorized x := x = 7
   owner _ := some 1
   nonce := id
-  installed L := [L]
+  installedPair L := ⟨L, L⟩
 
 theorem fold_pending (L : CommittedLog) (s : policy.State × List (Option (Fin 2) × Nat))
     (h : s.1.1 = true) :
@@ -1275,9 +1431,9 @@ theorem fold_pending (L : CommittedLog) (s : policy.State × List (Option (Fin 2
   | cons e L ih =>
     cases e with
     | request x t =>
-      by_cases hx : policy.authorized x ∧ (policy.owner x, policy.nonce x) ∉ s.2
+      by_cases hx : policy.authorized x ∧ policy.replayKey x ∉ s.2
       · simp only [List.foldl, Policy.step, ite_eq_left hx]
-        exact ih ((true, s.1.2), s.2 ++ [(policy.owner x, policy.nonce x)]) rfl
+        exact ih ((true, s.1.2), s.2 ++ [policy.replayKey x]) rfl
       · simpa only [List.foldl, Policy.step, ite_eq_right hx] using ih s h
     | handoff t f =>
       simp only [List.foldl, Policy.step]
@@ -1293,7 +1449,7 @@ theorem fold_invariant (L : CommittedLog) (s : policy.State × List (Option (Fin
     apply ih
     cases e with
     | request x t =>
-      by_cases hx : policy.authorized x ∧ (policy.owner x, policy.nonce x) ∉ s.2
+      by_cases hx : policy.authorized x ∧ policy.replayKey x ∉ s.2
       · simp only [Policy.step, ite_eq_left hx]
         simp [policy]
       · simpa only [Policy.step, ite_eq_right hx] using h
@@ -1318,10 +1474,10 @@ def serves : policy.Serves where
   effect := by
     intro pre x t mid h f _ fresh _ _ _ _ _
     have hp := fold_pending mid ((true, (policy.replay pre).1.2),
-      (policy.replay pre).2 ++ [(policy.owner x, policy.nonce x)]) rfl
+      (policy.replay pre).2 ++ [policy.replayKey x]) rfl
     change (policy.snapshot (pre ++ [.request x t] ++ mid ++ [.handoff h f])).2 1 = 1
     have hf : policy.authorized x ∧
-        (policy.owner x, policy.nonce x) ∉ (policy.replay pre).2 := fresh
+        policy.replayKey x ∉ (policy.replay pre).2 := fresh
     simp only [Policy.snapshot, Policy.replay, List.foldl_append, List.foldl_cons,
       List.foldl_nil]
     change policy.captured
@@ -1330,7 +1486,7 @@ def serves : policy.Serves where
     rw [Policy.step, ite_eq_left hf]
     change (if (1 : Fin 2) = 0 ∨
       (mid.foldl policy.step ((true, (policy.replay pre).1.2),
-        (policy.replay pre).2 ++ [(policy.owner x, policy.nonce x)])).1.1 = true then 1 else 0) = 1
+        (policy.replay pre).2 ++ [policy.replayKey x])).1.1 = true then 1 else 0) = 1
     simp [hp.1]
   persists := by
     intro L x suffix hx _
@@ -1364,6 +1520,8 @@ def source (L : Ledger) : Source (Fin 2) :=
   ⟨⟨(policy.snapshot (logOf L)).1, L.getLastD 0, (policy.snapshot (logOf L)).2⟩,
     L, L, logOf L⟩
 
+def forkSource : Source (Fin 2) := { source [] with chain := [8] }
+
 def ledger (i : Nat) : Ledger := if i = 0 then [] else [7]
 
 def system : System (Fin 2) where
@@ -1387,12 +1545,14 @@ def system : System (Fin 2) where
   Excuse _ := False
   weights _ _ i :=
     { readSnapshots := fun _ => {(source (ledger i)).snapshot}
-      uses := {((source [8]).snapshot, (source [8]).snapshot)} }
+      uses := {(forkSource.snapshot, forkSource.snapshot)} }
 
 def interface : Interface system where
   governing _ _ i := {source (ledger i)}
-  tests _ _ _ := {(source [8], source [8])}
-  authentic _ s := s = source [] ∨ s = source [7] ∨ s = source [8]
+  tests _ _ _ := {(forkSource, forkSource)}
+  events _ _ _ := ∅
+  adoptedChain _ _ i := ledger i
+  authentic _ s := s = source [] ∨ s = source [7] ∨ s = source [8] ∨ s = forkSource
   genesisRoot := 0
   commitLog _ := logOf
   finalLog _ _ _ i := logOf (ledger i)
@@ -1400,6 +1560,7 @@ def interface : Interface system where
   transactions _ := id
   entryTime _ _ i := i
   entryFinalizedEpoch _ _ _ := 0
+  entryFinalizedTime _ _ _ := 0
   onReadPath _ _ _ i s := s = source (ledger i)
 
 theorem source_bound (L : Ledger)
@@ -1419,15 +1580,17 @@ theorem bind : Bind system policy interface () := by
   · intro s hs
     have hs' : s = source (ledger i) := hs
     subst s
-    refine ⟨source_bound _ ?_, ?_, ⟨(), rfl⟩⟩
+    refine ⟨source_bound _ ?_, ?_, rfl⟩
     · by_cases h : i = 0 <;> simp [ledger, h]
-    · simp [Installed, policy, source, interface]
+    · simp [Installed, Policy.installed, InstalledPair.logs, policy, source, interface]
   · intro a b hab
-    have hab' : (a, b) = (source [8], source [8]) := hab
+    have hab' : (a, b) = (forkSource, forkSource) := hab
     cases hab'
-    refine ⟨⟨source_bound _ (by simp), ?_⟩,
-      ⟨source_bound _ (by simp), ?_⟩, rfl⟩ <;>
-      simp [Installed, policy, source, interface]
+    have hb : Bound policy interface () forkSource := by
+      refine ⟨⟨by simp [interface], rfl, rfl⟩, ?_, Or.inr rfl, ?_⟩
+      · simp [forkSource, source]
+      · exact (source_bound [] (by simp)).2.2.2
+    exact ⟨hb, hb, rfl, rfl, rfl⟩
   · ext p
     simp [system, interface]
 
@@ -1439,31 +1602,31 @@ theorem below_empty (s : Source (Fin 2)) (h : 0 < total s.snapshot.weights) (f :
 
 theorem horizon_budget : HorizonBudget system interface () := by
   intro v i _ _ a b hab
-  have hab' : (a, b) = (source [8], source [8]) := hab
+  have hab' : (a, b) = (forkSource, forkSource) := hab
   cases hab'
-  exact ⟨below_empty _ (source_bound _ (by simp)).2.2.2 _ (by positivity),
-    below_empty _ (source_bound _ (by simp)).2.2.2 _ (by positivity)⟩
+  exact ⟨below_empty _ (source_bound [] (by simp)).2.2.2 _ (by positivity),
+    below_empty _ (source_bound [] (by simp)).2.2.2 _ (by positivity)⟩
 
 theorem pair_budget (ahead : Time) : PairBudget system interface ahead () := by
   intro v i _ _ a b hab
-  have hab' : (a, b) = (source [8], source [8]) := hab
+  have hab' : (a, b) = (forkSource, forkSource) := hab
   cases hab'
-  exact Or.inl (below_empty _ (source_bound _ (by simp)).2.2.2 _ (by positivity))
+  exact Or.inl (below_empty _ (source_bound [] (by simp)).2.2.2 _ (by positivity))
 
 /-- The node really checks an incompatible fork, whose empty signer set fails
 the two-thirds quorum. That test is included in Bind and both fault budgets. -/
 theorem rejected_fork :
-    (source [8], source [8]) ∈ interface.tests () 0 1 ∧
-    ¬ Compatible (source [8]).chain ((system.trace ()).read () 0 1) ∧
-    ¬ (0 < total (source [8]).snapshot.weights ∧
-       2 * total (source [8]).snapshot.weights ≤
-         3 * mass (source [8]).snapshot.weights ∅) ∧
+    (forkSource, forkSource) ∈ interface.tests () 0 1 ∧
+    ¬ Compatible forkSource.chain ((system.trace ()).read () 0 1) ∧
+    ¬ (0 < total forkSource.snapshot.weights ∧
+       2 * total forkSource.snapshot.weights ≤
+         3 * mass forkSource.snapshot.weights ∅) ∧
     Bind system policy interface () ∧ HorizonBudget system interface () ∧
     PairBudget system interface 0 () := by
   refine ⟨rfl, ?_, ?_, bind, horizon_budget, pair_budget 0⟩
-  · simp [source, system, ledger, Compatible]
+  · simp [forkSource, system, ledger, Compatible]
   · simp [mass]
-    have := (source_bound [8] (by simp)).2.2.2
+    have := (source_bound [] (by simp)).2.2.2
     omega
 
 theorem changing_adoption :
@@ -1479,7 +1642,7 @@ theorem changing_adoption :
 An old source on an actually old candidate remains permitted. -/
 theorem stale_not_installed :
     ¬ Installed policy interface () { source [] with chain := [7] } := by
-  simp [Installed, policy, interface, source, logOf]
+  simp [Installed, Policy.installed, InstalledPair.logs, policy, interface, source, logOf]
 
 /-- Distinct owners may safely use the same local nonce. -/
 def twoOwners : Policy (Fin 2) :=
@@ -1489,7 +1652,7 @@ def twoOwners : Policy (Fin 2) :=
     nonce := fun _ => 0 }
 
 theorem cross_owner_fresh : Fresh twoOwners [.request 9 0] 7 := by
-  simp [Fresh, twoOwners, Policy.replay, Policy.step, policy]
+  simp [Fresh, twoOwners, Policy.replay, Policy.step, Policy.replayKey, policy]
 
 theorem structurally_processed : Processed policy serves [] 7 0 (logOf [7]) := by
   rw [Processed, ite_eq_left (show policy.departure 7 from trivial)]
@@ -1513,7 +1676,11 @@ theorem governing_adoption (v : Fin 2) (i : Nat) (hi : 1 ≤ i) :
 
 theorem reads : ReadBinding system interface () := by
   intro g v i _
-  exact ⟨rfl, rfl⟩
+  constructor
+  · rfl
+  · by_cases hi : i = 0 <;>
+      simp [system, interface, ledger, hi, List.eraseDups, List.eraseDupsBy,
+        List.eraseDupsBy.loop]
 
 theorem paths : PathBinding system interface () := by
   intro g v i _

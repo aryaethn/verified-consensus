@@ -1,6 +1,14 @@
 # Optional validator-set correctness contract
 
-**READY FOR REVIEW — isolated definitions, not promotion.** The draft is outside every library and generated root. No trusted declarations, snapshots, stock statements or implementations change. The review map below deliberately distinguishes implemented definitions from unresolved certification targets. Run `python3 drafts/check-valset.py` after building the imports.
+**NOT FOR REVIEW — round-three WIP.** The draft is outside every library and generated root. No trusted declarations, snapshots, stock statements or implementations change. Run `python3 drafts/check-valset.py` after building the imports. The round-three status below supersedes the earlier read-back and review map where they disagree.
+
+## Round-three checkpoint
+
+Implemented definition repairs: an ordered previous/current installed pair; pre-state test selection with explicit events, signers and pass/fail result; event equivalence without filtering; adopted-tip governors distinct from final-read paths; actual finalized time in handoff liveness; exact pop-ending entrant capture and later installation with persistent reflection; pop/capture → rotate → activate; epoch-order premises for all three fairness bounds; guarded entrant and same-batch departure effects; problem-fixed transaction classification/consent/backing/domain/conflicts; transaction-specific ownerless replay keys and owner-required supersession; deduplicated read binding; nonempty final-read test coverage; fixed execution readers in DynamicCorrect, On and excuses.
+
+Contract-owned advertisement is partially wired: `CapabilityContract.advertisement` fixes policy support and service semantics and `CorrectProtocol` checks it. On and concrete headlines still need the same check. `EngineReadouts.Pinned` exists but is not yet a premise of the concrete headline. Explicit three-handoff install/retire bounds and the two-request full `ServiceBinding` inhabitant remain unfinished. Consequently no round-two blocker set is claimed closed and this checkpoint is not a request for review.
+
+The finite `Control` deliberately proves Bind/read/path/budget and capture-side adoption facts only. Its empty events do **not** satisfy ExecutionBinding or full DynamicCorrect; it is not the required two-request service inhabitant. Static Goldilocks/ePBS reduction proofs remain included. Full protocol certification, queue deadline derivation and policy-built FG identity remain later work, after interface review.
 
 ## Read-back
 
