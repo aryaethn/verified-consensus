@@ -32,7 +32,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep call-level selection, read agreement, and frame provenance alongside their consumers.
-set_option linter.style.longFile 2600
+set_option linter.style.longFile 2700
 
 public section
 
@@ -1770,6 +1770,60 @@ private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
   exact ⟨_, i, p, a, hp, laws.cutTime_mono (i + 1) (j + 1) (by omega) hj, hslot,
     runExtends_of_tally hv hj hy hq hax⟩
 
+private theorem regular_support_rooted (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hk : q.kind = .regular) :
+    ∀ a ∈ q.heads.support, ∃ B ∈ q.frame.tree, B.root = a.target.root := by
+  obtain ⟨_, s, _, _, _, _, rfl⟩ := regularTally_native (y := y) (i := j)
+    ((mem_talliesAt_iff hv).trans (by simp only [tallyDelta_eq]))
+    (fun {e} he {ℓ} hℓ => eventLog_ac_step r hv he hℓ) hq hk
+  intro a ha
+  change a ∈ ((eraseState (Reads.atCut r y j).node.ac).headView _ s _).support at ha
+  unfold State.headView Pool.read at ha
+  change a ∈ List.filter _ _ at ha
+  have hs := of_decide_eq_true (List.mem_filter.mp ha).2
+  dsimp only [State.headStamp] at hs
+  split at hs
+  · rename_i hB
+    obtain ⟨B, hB, hroot, _⟩ := hB
+    exact ⟨B, hB, hroot⟩
+  · exact (not_lt_of_ge le_top hs).elim
+
+/-- Resolve the native regular tally's support and extract an honest emission. -/
+private theorem sleepy_regular_supporter (sleepy : SleepyRun r) {b : Time}
+    (svc : ACServiceBefore r b) {y : V} {j p : Nat} {x : Node}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {q : Tally (Fintype.card V)} (hq : q ∈ tallyDelta e) (hk : q.kind = .regular)
+    (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x)
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hb : evtTime r j ≤ b)
+    (casts : ∀ s k, k ∈ r.2.sel (.c1 s) →
+      r.2.point.Ready (19 * r.1.ΔAC) (r.2.key k) (4 * r.1.ΔAC * s + r.1.ΔAC) →
+      4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon →
+      ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s) :
+    ∃ w i k a, HonestHeadAt r w i k a ∧ evtTime r i ≤ evtTime r j ∧
+      a.slot = q.slot ∧ RunExtends r x a.target := by
+  classical
+  have hv := sleepy.1.1
+  have hqr := (mem_talliesAt_iff hv).mpr ⟨p, e, he, hq⟩
+  obtain ⟨hj, _⟩ := Family.regular_event hv y hqr hk
+  have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 q.slot)
+  change (r.2.sel (.c1 q.slot)).card = min ep.headSeats (Fintype.card V) at hsel
+  have hne : (r.2.sel (.c1 q.slot)).Nonempty := Finset.card_pos.mp (by
+    rw [hsel]
+    exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
+  have hth : 4 * r.1.ΔAC * q.slot + r.1.ΔAC ≤ r.2.horizon := by
+    obtain ⟨_, ht, hr⟩ := regular_tally_at_call hv he hℓ (tallyDelta_eq e ▸ hq) hk
+    have hreg := (AC.regTally_iff.mp hr).1
+    change q.time = 4 * r.1.ΔAC * ((q.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC at hreg
+    push_cast at hreg
+    have hh : evtTime r j ≤ r.2.horizon :=
+      ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (j + 1) hj
+    linarith [r.1.ΔAC_pos]
+  exact regular_supporter_of_margin hv hj hy hqr hk hx (regular_support_rooted hv hqr hk)
+    (regular_margin_of_ready_casts sleepy svc he hℓ hq hk hy hb hne
+      (fun k hk hr => casts q.slot k hk hr hth))
+
 /-- Compare an exact optimistic call and a regular success of the same slot, including vetoed
 regular results. -/
 private theorem sleepy_mixed_calls_compatible (clean : CleanRun r) {b : Time}
@@ -1925,6 +1979,26 @@ theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   exact ⟨_, i, k, a, hk, laws.cutTime_mono (i + 1) (j + 1) (Nat.succ_le_succ hij) hj,
     has.trans hslot, hax⟩
+
+/-- Both confirmation paths select below an actual honest HEAD of their own slot. -/
+private theorem sleepy_supporter (sleepy : SleepyRun r) {b : Time}
+    (service : ACServiceBefore r b)
+    (casts : ∀ s k, k ∈ r.2.sel (.c1 s) →
+      r.2.point.Ready (19 * r.1.ΔAC) (r.2.key k) (4 * r.1.ΔAC * s + r.1.ΔAC) →
+      4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon →
+      ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s)
+    {s : Nat} {x : Node} (hx : OriginBy r b s x) :
+    ∃ y i p v, HonestHeadAt r y i p v ∧ evtTime r i ≤ b ∧ v.slot = s ∧
+      RunExtends r x v.target := by
+  obtain ⟨y, j, p, _, ht, hy, hx⟩ := hx
+  obtain ⟨e, he, ℓ, hℓ, hx⟩ := slottedConfirmation_iff.mp hx
+  rcases hx with ⟨q, hq, hk, hs, hx⟩ | ⟨hs, U, hu, hx⟩
+  · obtain ⟨w, i, k, a, ha, hij, has, hext⟩ :=
+      sleepy_regular_supporter sleepy service he hℓ ((tallyDelta_eq e).symm ▸ hq) hk hx hy ht casts
+    exact ⟨w, i, k, a, ha, hij.trans ht, has.trans hs, hext⟩
+  · obtain ⟨w, i, k, a, ha, hij, has, hext⟩ :=
+      sleepy_optimistic_supporter sleepy hy he hℓ hu hs hx
+    exact ⟨w, i, k, a, ha, hij.trans ht, has, hext⟩
 
 section FrameTrace
 
@@ -2555,9 +2629,11 @@ private theorem recordOrF_mono_of_step (hv : (epbsSystem ep V).Valid r)
     · have heq : i = j + 1 := by omega
       exact heq ▸ hx
 
-private theorem sleepyPrefixAtHorizon (sleepy : SleepyRun r) (_ : ACServiceBefore r r.2.horizon)
-    (frames : AnchoredFrames r) : PrefixKernel r r.2.horizon := by
-  refine prefixKernel_of_steps sleepy.1 ?same ?supporter ?carry ?readOrigin
+private theorem sleepyPrefixAtHorizon (sleepy : SleepyRun r)
+    (service : ACServiceBefore r r.2.horizon) (frames : AnchoredFrames r) :
+    PrefixKernel r r.2.horizon := by
+  refine prefixKernel_of_steps sleepy.1 (fun _ _ _ => sleepy_same_slot sleepy service)
+    ?supporter ?carry ?readOrigin
   case readOrigin =>
     intro y T _ ready
     rcases confirmedRead_origin sleepy.1.1 frames ready with hg | h
