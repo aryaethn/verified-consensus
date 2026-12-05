@@ -115,7 +115,7 @@ variable (r : (epbsSystem ep V).Run)
 
 /-- **An honest regular result is not vetoed**: every stored lock target is below genesis or an
 earlier event (stock `SleepyInvariantUpTo.locks`, `Node/Defs.lean:157`), and events agree. -/
-theorem regular_not_vetoed (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
+theorem regular_not_vetoed (h : SleepyRowInputs ep V)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {y : V} {k p m : Nat} {c : Node} (hy : r.2.point.HonestAt y (evtTime r k))
     (hc : SlottedConfirmation r y k p m c) (hcΦ : ∃ X ∈
@@ -140,7 +140,7 @@ theorem regular_not_vetoed (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep 
       Extends (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)) c l.target ∨
         Extends (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)) l.target c := by
     intro l hl _ hlΦ
-    have hla := hr.locksAnchored r hrun hsvc hfr y k hcut l hl
+    have hla := locksAnchored r hrun hsvc hfr y k hcut l hl
     have hrun_cmp : CompatibleNodes r c l.target := by
       rcases hla with hg | ⟨x, hx, hlx⟩
       · -- the target is genesis, below every node of the frame
@@ -491,7 +491,7 @@ theorem exists_ready (hrun : SleepyRun r) {t : Time} (ht0 : 0 ≤ t) (hth : t �
   linarith
 
 /-- **The reader's update adopts every node all of whose slot's honest HEADs extend it.** -/
-theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
+theorem update_adopts_of_heads (h : SleepyRowInputs ep V)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {y : V} {u : Time} {m : Nat} (hy : ReadyRead ep r y u) (hdu : updateTime r m ≤ u)
     (hud : u < updateTime r m + 4 * r.1.ΔAC) {k : Nat}
@@ -527,7 +527,7 @@ theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs
   have hbc := RunExtends.trans hbx hxcR
   refine ⟨⟨p, c, hp, hbc⟩, RunExtends.trans hbc (hrec ?_)⟩
   have hcΦ := root_of_extends (by obtain ⟨X, hX, -, hXr, -⟩ := hx; exact ⟨X, hX, hXr⟩) hxc
-  have := regular_not_vetoed r h hr hrun hsvc hfr hyk hp hcΦ
+  have := regular_not_vetoed r h hrun hsvc hfr hyk hp hcΦ
   rwa [time_of_tick hk] at this
 
 /-- **The update tick of a slot at or after the proposal's slot adopts it.** The reader is
@@ -588,7 +588,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
           RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r y k).node.ac.latestConfirmed ∨
             RunExtends r ⟨B.root, .pending⟩ ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ :=
       fun hF => ⟨k + 1, hk1, Or.inl
-        (update_adopts_of_heads h hr hrun hsvc hfr hy hmu hum hk hjoin rfl hF hh).2⟩
+        (update_adopts_of_heads h hrun hsvc hfr hy hmu hum hk hjoin rfl hF hh).2⟩
     rcases (hfr y k hcut).1 with hg | ⟨x', hx', hFx'⟩
     · exact adopt (hg ▸ hgB)
     · rcases hcmp x' hx' with hxB | hBx
@@ -625,7 +625,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
             r.2.point.HonestAt y' (evtTime r j) ∧ SlottedConfirmation r y' j p ℓ z ∧
             ℓ ≤ B.slot + 1 ∧ RunExtends r ⟨B.root, .pending⟩ z := by
         intro hFw
-        obtain ⟨⟨pw, cw, hcw, hbcw⟩, -⟩ := update_adopts_of_heads h hr hrun hsvc hfr hw
+        obtain ⟨⟨pw, cw, hcw, hbcw⟩, -⟩ := update_adopts_of_heads h hrun hsvc hfr hw
           le_rfl (by linarith) hkw hjw rfl hFw hpivot
         exact ⟨w, kw, pw, B.slot, cw, le_rfl, hwk, hcw, by omega, hbcw⟩
       rcases (hfr w kw hwcut).1 with hg | ⟨x', hx', hFx'⟩

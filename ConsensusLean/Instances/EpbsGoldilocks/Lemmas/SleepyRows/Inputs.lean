@@ -10,7 +10,7 @@ the Sleepy invariant and the sleepy service. `SleepyReadInputs` states the facts
 inclusion needs beyond the invariant: an honest node's record or finalized root keeps
 covering a node it covered, a ready reader's confirmed read is at or above its record
 unless the record is at or below its finalized root, HEAD extension above a confirmation,
-lock provenance, the next-slot carry of a held proposal, and the deadline replay inputs. -/
+the next-slot carry of a held proposal, and the deadline replay inputs. -/
 
 public section
 
@@ -73,11 +73,6 @@ structure SleepyReadInputs : Prop where
       (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
       (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
       s < a.slot → RunExtends r x a.target
-  /-- Every stored lock target is genesis or below an earlier honest confirmation event
-  (stock `SleepyInvariantUpTo.locks`, `Node/Defs.lean:157`). -/
-  locksAnchored : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-    ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i, HonestCut r y i →
-    ∀ l ∈ (Reads.atCut r y i).node.ac.locks, Anchored r i l.target
   /-- **Next-slot carry of a held proposal**: when every honest HEAD of a ready, held
   proposal's slot extends it, and there is one, every honest HEAD of the next slot extends it
   (the Sleepy invariant lane's proposal-shaped carry, as agreed with that lane). -/
@@ -112,9 +107,6 @@ theorem SleepyReadInputs.of_record
       RunExtends r (localAt ep r y u).node.ac.latestConfirmed (confirmedRead r y u) ∨
         RunExtends r (localAt ep r y u).node.ac.latestConfirmed
           ⟨(localAt ep r y u).node.fg.F.root, .pending⟩)
-    (locks : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i, HonestCut r y i →
-      ∀ l ∈ (Reads.atCut r y i).node.ac.locks, Anchored r i l.target)
     (carry : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r →
       ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
@@ -131,7 +123,7 @@ theorem SleepyReadInputs.of_record
       r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
       DeadlineCastInputs r i B) :
     SleepyReadInputs ep V :=
-  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends, locks, carry, deadline⟩
+  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends, carry, deadline⟩
 
 end Consensus.EpbsGoldilocks
 
