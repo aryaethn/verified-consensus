@@ -10,6 +10,7 @@ public section
 namespace Consensus.Goldilocks.Dynasty
 
 open Shape Goldilocks.AsChainShape
+open Consensus.Model (protoOf)
 
 section Receipt
 
@@ -119,12 +120,307 @@ theorem visitCuts_message_verified (io : VoteAuth sp.n binding)
   obtain ⟨data, token, hd, hc⟩ := Goldilocks.Simulation.decodeVoteObj_verified io hm
   exact ⟨w, hw, data, token, hd, hc⟩
 
+/-- Own block admission cannot manufacture a received vote. -/
+theorem recordBlockCuts_not_message (st : AsChainShape.State sp R binding)
+    (k : Fin sp.n) (h : Blocks.Header Info) (hs : List (Blocks.Header Info × Nat))
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.recordBlockCuts st k h hs) : l.call ≠ .message v := by
+  rw [Simulation.recordBlockCuts_eq] at hl
+  split at hl
+  · rcases Node.onBlock_cuts_cases AsChainShape.encodeAC st.envelope.self
+      st.envelope.now st.node _ with he | he | ⟨fg, _, _, he⟩
+    · rw [he] at hl; cases hl
+    · rw [he] at hl
+      simp only [List.mem_singleton] at hl
+      cases hl
+    · rw [he] at hl
+      simp only [Node.acCall, List.mem_cons, List.not_mem_nil, or_false,
+        Cut.ac.injEq] at hl
+      rcases hl with hl | hl
+      · cases hl
+      subst l
+      intro hm
+      cases hm
+  · cases hl
+
+theorem tickCuts_not_message (st : AsChainShape.State sp R binding)
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.tickCuts st) : l.call ≠ .message v := by
+  classical
+  rw [Simulation.tickCuts_eq] at hl
+  split at hl
+  · simp only [Node.acCall, List.mem_singleton, Cut.ac.injEq] at hl
+    subst l
+    intro hm
+    cases hm
+  · cases hl
+
+theorem proposalCuts_not_message (st : AsChainShape.State sp R binding)
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.proposalCuts st) : l.call ≠ .message v := by
+  rw [Simulation.proposalCuts_eq] at hl
+  simp only [List.mem_singleton, Cut.ac.injEq] at hl
+  subst l
+  intro hm
+  cases hm
+
+theorem updateCuts_not_message (st : AsChainShape.State sp R binding)
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.updateCuts st) : l.call ≠ .message v := by
+  rw [Simulation.updateCuts_eq] at hl
+  dsimp only at hl
+  rcases List.mem_append.mp hl with hl | hl
+  · simp only [List.mem_singleton, Cut.ac.injEq] at hl
+    subst l
+    intro hm
+    cases hm
+  · split at hl
+    · cases hl
+    · simp only [Node.attest] at hl
+      split at hl <;> simp_all
+
+theorem updateAdmissions_not_message (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding)
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.updateAdmissions release st) : l.call ≠ .message v := by
+  rw [Simulation.updateAdmissions_eq] at hl
+  dsimp only at hl
+  split at hl
+  · cases hl
+  · split at hl
+    · cases hl
+    · split at hl <;> simp_all
+
+theorem admissionCuts_not_message (as : List (FG.Att sp.n))
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.admissionCuts as) : l.call ≠ .message v := by
+  induction as with
+  | nil => rw [Simulation.admissionCuts_nil] at hl; cases hl
+  | cons a as ih =>
+    rw [Simulation.admissionCuts_cons] at hl
+    rcases List.mem_cons.mp hl with hl | hl
+    · cases hl
+    · exact ih hl
+
+theorem pollCuts_not_message (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding)
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.pollCuts release st) : l.call ≠ .message v := by
+  rw [Simulation.pollCuts_eq] at hl
+  rcases List.mem_append.mp hl with hl | hl
+  · split at hl
+    · exact admissionCuts_not_message _ l v hl
+    · cases hl
+  · dsimp only at hl
+    split at hl
+    · rcases List.mem_append.mp hl with hl | hl
+      · exact updateCuts_not_message _ l v hl
+      · exact updateAdmissions_not_message release _ l v hl
+    · cases hl
+
+theorem recordOwnCuts_not_message (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (hs : List (Blocks.Header Info × Nat))
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.recordOwnCuts st o hs) : l.call ≠ .message v := by
+  rw [Simulation.recordOwnCuts_eq] at hl
+  split at hl
+  · exact recordBlockCuts_not_message st _ _ hs l v hl
+  · cases hl
+
+theorem restartCuts_not_message (st : AsChainShape.State sp R binding)
+    (self : Fin sp.n) (t : Time)
+    (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.restartCuts st self t) : l.call ≠ .message v := by
+  rw [Simulation.restartCuts_eq] at hl
+  simp only [Node.restart, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hl
+  subst l
+  intro hm
+  cases hm
+
 end Receipt
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+omit [DecidableEq V] in
+theorem actCuts_not_message
+    (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hl : Cut.ac l ∈ Simulation.actCuts S P hn st d) : l.call ≠ .message m := by
+  cases d with
+  | act s k => rw [Simulation.actCuts_act] at hl; cases hl
+  | propose s hs =>
+    rw [Simulation.actCuts_propose] at hl
+    exact proposalCuts_not_message _ l m hl
+  | pollPropose t =>
+    rw [Simulation.actCuts_pollPropose] at hl
+    exact tickCuts_not_message _ l m hl
+  | poll t =>
+    rw [Simulation.actCuts_poll] at hl
+    exact pollCuts_not_message _ _ l m hl
+
+omit [DecidableEq V] in
+theorem releaseCuts_not_message (k : Model.Key (Model.pubOf E))
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (cs : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hl : Cut.ac l ∈ Simulation.releaseCuts S P rho hn k nd cs) :
+    l.call ≠ .message m := by
+  induction cs generalizing nd with
+  | nil => rw [Simulation.releaseCuts_nil] at hl; cases hl
+  | cons c cs ih =>
+    rw [Simulation.releaseCuts_cons] at hl
+    split at hl
+    · rcases List.mem_append.mp hl with hl | hl
+      · exact recordOwnCuts_not_message _ c _ l m hl
+      · exact ih _ hl
+    · exact ih nd hl
+
+omit [DecidableEq V] in
+theorem dutyCuts_not_message (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hl : Cut.ac l ∈ Simulation.dutyCuts S P rho hn v nd d) :
+    l.call ≠ .message m := by
+  classical
+  rw [Simulation.dutyCuts_eq] at hl
+  split at hl
+  · dsimp only at hl
+    rcases List.mem_append.mp hl with hl | hl
+    · exact actCuts_not_message S P hn nd.st d l m hl
+    · exact releaseCuts_not_message S P rho hn _ _ _ l m hl
+  · cases hl
+
+omit [DecidableEq V] in
+theorem dutiesCuts_not_message (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hl : Cut.ac l ∈ Simulation.dutiesCuts S P rho hn v nd ds) :
+    l.call ≠ .message m := by
+  induction ds generalizing nd with
+  | nil => rw [Simulation.dutiesCuts_nil] at hl; cases hl
+  | cons d ds ih =>
+    rw [Simulation.dutiesCuts_cons] at hl
+    rcases List.mem_append.mp hl with hl | hl
+    · exact dutyCuts_not_message S P rho hn v nd d l m hl
+    · exact ih _ hl
+
+omit [DecidableEq V] in
+theorem dutiesGossipCuts_not_message (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hl : Cut.ac l ∈ Simulation.dutiesGossipCuts S P rho hn v t nd ds) :
+    l.call ≠ .message m := by
+  rw [Simulation.dutiesGossipCuts_eq] at hl
+  dsimp only at hl
+  rcases List.mem_append.mp hl with hl | hl
+  · exact dutiesCuts_not_message S P rho hn v nd ds l m hl
+  · exact releaseCuts_not_message S P rho hn _ _ _ l m hl
+
+omit [DecidableEq V] in
+theorem engineTickCuts_not_message (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hl : Cut.ac l ∈ Simulation.engineTickCuts S P rho hn v t nd) :
+    l.call ≠ .message m := by
+  classical
+  rw [Simulation.engineTickCuts_eq] at hl
+  split at hl
+  · exact dutiesGossipCuts_not_message S P rho hn v t _ _ l m hl
+  · cases hl
+
+omit [DecidableEq V] in
+/-- Delivery duties and their own publications add no received messages, so
+the checked recursive receipt is the only possible source. -/
+theorem engineDeliveryCuts_message_verified (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hl : Cut.ac l ∈ Simulation.engineDeliveryCuts S P rho hn v t nd o)
+    (hm : l.call = .message m) :
+    ∃ w ∈ o.parts, ∃ data token,
+      decodeVote (Fintype.card V) data = some m ∧
+      (nd.st.1 hn).envelope.voteIO.check m.val (S.vote.voteRole m.slot) data token = true := by
+  rw [Simulation.engineDeliveryCuts_eq] at hl
+  rcases List.mem_append.mp hl with hl | hl
+  · exact visitCuts_message_verified _ _ _ o l m hl hm
+  · exact False.elim (dutiesGossipCuts_not_message S P rho hn v t _ _ l m hl hm)
+
+/-- A message cut at an engine event is authenticated by an object carried by
+that event's actual receipt, not by an unrelated held object. -/
+theorem timedCutsAt_message_verified (i j : Nat)
+    (e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (he : rho.events[i]? = some e) (t : Time)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hl : (Simulation.timedCutsAt S P rho hn e.node i)[j]? = some (t, .ac l))
+    (hm : l.call = .message m) :
+    ∃ o receiptTime, e = .deliver e.node o receiptTime ∧
+      ∃ w ∈ o.parts, ∃ data token,
+        decodeVote (Fintype.card V) data = some m ∧
+        (Simulation.stateAt S P rho hn e.node i).envelope.voteIO.check
+          m.val (S.vote.voteRole m.slot) data token = true := by
+  have hmem := List.mem_of_getElem? hl
+  cases e with
+  | tick v et =>
+    simp only [Model.Event.node] at hmem
+    rw [Simulation.timedCutsAt_tick S P rho hn v i et he] at hmem
+    obtain ⟨c, hc, heq⟩ := List.mem_map.mp hmem
+    cases heq
+    exact False.elim (engineTickCuts_not_message S P rho hn v t _ l m hc hm)
+  | restart v et =>
+    simp only [Model.Event.node] at hmem
+    rw [Simulation.timedCutsAt_restart S P rho hn v i et he] at hmem
+    obtain ⟨c, hc, heq⟩ := List.mem_map.mp hmem
+    cases heq
+    exact False.elim (restartCuts_not_message _ _ _ l m hc hm)
+  | deliver v o et =>
+    simp only [Model.Event.node] at hmem ⊢
+    rw [Simulation.timedCutsAt_deliver S P rho hn v i et o he] at hmem
+    obtain ⟨c, hc, heq⟩ := List.mem_map.mp hmem
+    cases heq
+    refine ⟨o, et, rfl, ?_⟩
+    rcases List.mem_append.mp hc with hc | hc
+    · exact visitCuts_message_verified _ _ _ o l m hc hm
+    · exact False.elim (dutiesGossipCuts_not_message S P rho hn v et _ _ l m hc hm)
+
+/-- Flattening retains the delivery event, its receiver, and its recursively
+carried checked vote at every native message call. -/
+theorem nativeACTrace_message_verified (y : Fin (Fintype.card V)) (k : Nat)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hc : (Simulation.nativeACTrace S P rho hn).CallAt y k l)
+    (hm : l.call = .message m) :
+    ∃ i j v o receiptTime,
+      rho.events[i]? = some (.deliver v o receiptTime) ∧
+      k = Simulation.nativeCutMap S P rho hn i + j ∧ y = rho.ownKey v ∧
+      ∃ w ∈ o.parts, ∃ data token,
+        decodeVote (Fintype.card V) data = some m ∧
+        (Simulation.stateAt S P rho hn v i).envelope.voteIO.check
+          m.val (S.vote.voteRole m.slot) data token = true := by
+  have hl := (Simulation.nativeACTrace_label_some_iff S P rho hn k l).mp hc.2
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := Simulation.nativeTrace_origin S P rho hn hl
+  obtain ⟨o, receiptTime, hd, hw⟩ :=
+    timedCutsAt_message_verified S P rho hn i j e he _ l m hg hm
+  have hy : y = rho.ownKey e.node := by
+    have hn' := hc.1
+    rw [Simulation.nativeACTrace_node_eq] at hn'
+    exact hn'.symm.trans hnode
+  cases e <;> cases hd
+  exact ⟨i, j, _, o, receiptTime, he, hk, hy, hw⟩
 
 /-- Pool provenance at the actual flattened indices: a vote was received or
 emitted by this reader at an earlier cut. Blocks introduce no pool votes and
