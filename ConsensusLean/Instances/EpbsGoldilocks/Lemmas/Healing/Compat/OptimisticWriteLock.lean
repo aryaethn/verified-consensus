@@ -345,6 +345,59 @@ theorem lockX_step_inbound {Ψ : Frame sp.n} {x : Node} (hTree : (eraseFrame Ψ)
     exact lockX_tryHead hTree hRoot self (lockX_optimistic_of_select hsel) hsel2
       fun hm hdl hvo => hdom (hmA ▸ hm) hdl (hvA ▸ hvo) _ (hg.trans optimistic_growsPayload)
 
+/-! ### A lock with any property kept by one AC call
+
+The same three outcomes, for a lock with a property `P`: a re-pushed selection must have `P` for
+every unexpired expiry, and the off-committee clip must leave a live lock with `P` of the slot. -/
+
+/-- An optimistic step keeps a lock with `P` when every selection's pushed lock has `P`. -/
+theorem lockP_optimistic {P : Lock → Prop} (h : ∃ l ∈ A.locks, P l)
+    (hsel : ∀ y, Confirmation.optimisticSelect sp Φ t (joined sp A t) (veto sp A Φ t)
+      (A.headView Φ (sp.slot t) ⊤) = some y → ∀ e, sp.slot t ≤ e → P ⟨y, sp.slot t, true, e⟩) :
+    ∃ l ∈ (optimistic sp A Φ t).locks, P l := by
+  rw [optimistic_locks_eq]
+  split
+  · exact h
+  · rename_i y hy
+    exact ⟨_, List.mem_cons_self .., hsel y hy _ (slot_le_fastExpiry (by omega))⟩
+
+/-- An optimistic step that selects `y` pushes a lock with `P` when `P` holds of `y`'s lock. -/
+theorem lockP_optimistic_of_select {P : Lock → Prop} {y : Node}
+    (hsel : Confirmation.optimisticSelect sp Φ t (joined sp A t) (veto sp A Φ t)
+      (A.headView Φ (sp.slot t) ⊤) = some y) (hP : ∀ e, sp.slot t ≤ e → P ⟨y, sp.slot t, true, e⟩) :
+    ∃ l ∈ (optimistic sp A Φ t).locks, P l := by
+  rw [optimistic_locks_eq, hsel]
+  exact ⟨_, List.mem_cons_self .., hP _ (slot_le_fastExpiry (by omega))⟩
+
+/-- Unlocking keeps a live lock of the current slot. -/
+theorem lockP_unlock {P : Lock → Prop} (h : ∃ l ∈ live sp A Φ t, P l ∧ l.slot = sp.slot t)
+    (V : Declaration sp.n Node) : ∃ l ∈ (unlock sp A Φ t V (sp.slot t - 1)).locks, P l := by
+  classical
+  obtain ⟨l, hl, hP, hs⟩ := h
+  refine ⟨l, ?_, hP⟩
+  unfold unlock
+  refine List.mem_map.mpr ⟨l, hl, ?_⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+
+/-- **A HEAD attempt keeps a lock with `P`** when its emitted HEAD selects a node whose pushed lock
+has `P` and, for a node outside the slot's committee before the deadline and its vote, a live lock
+with `P` of the slot remains. -/
+theorem lockP_tryHead {P : Lock → Prop} (self : Fin sp.n) (h : ∃ l ∈ A.locks, P l)
+    (hsel : ∀ e ∈ (tryHead sp A Φ t self).2, ∀ b, e.msg = .head b →
+      let U := receive sp e.readPoint t e.msg
+      ∃ y, Confirmation.optimisticSelect sp Φ t (joined sp U t) (veto sp U Φ t)
+        (U.headView Φ (sp.slot t) ⊤) = some y ∧ ∀ ex, sp.slot t ≤ ex → P ⟨y, sp.slot t, true, ex⟩)
+    (hclip : ¬ A.mayHead (sp.slot t) → t ≤ sp.ts (sp.slot t) + sp.Δ → A.voted ≠ sp.slot t →
+      ∃ l ∈ live sp A Φ t, P l ∧ l.slot = sp.slot t) :
+    ∃ l ∈ (tryHead sp A Φ t self).1.locks, P l := by
+  rcases tryHead_lock_cases (A := A) (Φ := Φ) (t := t) self with hl | ⟨hm, hdl, hvo, hl⟩ |
+      ⟨e, he, b, hb, hR⟩
+  · exact hl ▸ h
+  · exact hl ▸ lockP_unlock (hclip hm hdl hvo) _
+  · rw [hR]
+    obtain ⟨y, hy, hP⟩ := hsel e he b hb
+    exact lockP_optimistic_of_select hy hP
+
 end Consensus.EpbsGoldilocks.AC
 
 namespace Consensus.EpbsGoldilocks
@@ -382,14 +435,14 @@ theorem selectionStable_iff {v : V} {a p : Nat} {x : Node} : SelectionStable r v
   Iff.rfl
 
 /-- **Named input (P2): the write's node outside the slot's committee keeps `x` in its domain.**
-In `v`'s event `a`, from the AC entry `p` on, an entry at or before the slot's HEAD deadline whose
-node may not HEAD in the slot and has not voted in it has `x` in the domain of its erased frame
+In `v`'s event `a`, from the AC entry `p` on, an entry strictly before the slot's HEAD deadline,
+whose node may not HEAD in the slot and has not voted in it, has `x` in the domain of its frame
 for every state growing its payload. -/
 def WriteDomain (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Prop :=
   ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
     (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
     ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
-    evtTime r a ≤ (Family.params (Reads.atCut r v a)).ts
+    evtTime r a < (Family.params (Reads.atCut r v a)).ts
       ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) +
       (Family.params (Reads.atCut r v a)).Δ →
     e'.acPre.voted ≠ (Family.params (Reads.atCut r v a)).slot (evtTime r a) →
@@ -401,7 +454,36 @@ theorem writeDomain_iff {v : V} {a p : Nat} {x : Node} : WriteDomain r v a p x �
     ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
       (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
       ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
-      evtTime r a ≤ (Family.params (Reads.atCut r v a)).ts
+      evtTime r a < (Family.params (Reads.atCut r v a)).ts
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) +
+        (Family.params (Reads.atCut r v a)).Δ →
+      e'.acPre.voted ≠ (Family.params (Reads.atCut r v a)).slot (evtTime r a) →
+      ∀ A', AC.GrowsPayload (eraseState e'.acPre) A' →
+        AC.domain (Family.params (Reads.atCut r v a)) A' (eraseFrame ℓ'.frame)
+          (eraseFrame ℓ'.frame).tree x :=
+  Iff.rfl
+
+/-- **Named residual: the write's node outside the slot's committee at the HEAD deadline instant
+keeps `x` in its domain.** As `WriteDomain`, at an event at exactly the slot's HEAD deadline
+`ts(slot) + Δ`, where the HEAD attempt of a node that has not voted still runs and returns the
+walk's unlocked locks. No claim is made about it here. -/
+def DeadlineClip (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Prop :=
+  ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
+    (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+    ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
+    evtTime r a = (Family.params (Reads.atCut r v a)).ts
+      ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) +
+      (Family.params (Reads.atCut r v a)).Δ →
+    e'.acPre.voted ≠ (Family.params (Reads.atCut r v a)).slot (evtTime r a) →
+    ∀ A', AC.GrowsPayload (eraseState e'.acPre) A' →
+      AC.domain (Family.params (Reads.atCut r v a)) A' (eraseFrame ℓ'.frame)
+        (eraseFrame ℓ'.frame).tree x
+
+theorem deadlineClip_iff {v : V} {a p : Nat} {x : Node} : DeadlineClip r v a p x ↔
+    ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
+      (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+      ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
+      evtTime r a = (Family.params (Reads.atCut r v a)).ts
         ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) +
         (Family.params (Reads.atCut r v a)).Δ →
       e'.acPre.voted ≠ (Family.params (Reads.atCut r v a)).slot (evtTime r a) →
@@ -413,8 +495,8 @@ theorem writeDomain_iff {v : V} {a p : Nat} {x : Node} : WriteDomain r v a p x �
 set_option backward.isDefEq.respectTransparency false in
 /-- **An optimistic selection of `x` leaves a fast lock on `x` at the end of its event.** An
 optimistic selection of `x` on an input of `v`'s AC entry `p` of event `a` (`OptimisticInput`)
-leaves `⟨x, slot, fast⟩` among `v`'s locks at cut `a + 1`, given `SelectionStable` and
-`WriteDomain` from `p` on. -/
+leaves `⟨x, slot, fast⟩` among `v`'s locks at cut `a + 1`, given `SelectionStable`,
+`WriteDomain` and `DeadlineClip` from `p` on. -/
 theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p : Nat}
     {en : LogEntry (Family.params (Reads.atCut r v a))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x : Node}
@@ -425,7 +507,8 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p : N
         (evtTime r a)) (AC.veto (Family.params (Reads.atCut r v a)) U (eraseFrame ℓ.frame)
         (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
         ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some x)
-    (hS : SelectionStable r v a p x) (hD : WriteDomain r v a p x) :
+    (hS : SelectionStable r v a p x) (hD : WriteDomain r v a p x)
+    (hDC : DeadlineClip r v a p x) :
     AC.LockX x ((Family.params (Reads.atCut r v a)).slot (evtTime r a))
       (Reads.atCut r v (a + 1)).node.ac.locks := by
   classical
@@ -466,7 +549,8 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p : N
               · exact Or.inr (Or.inl ⟨m, hm, rfl⟩)
               · exact Or.inr (Or.inr ⟨B, hB, rfl⟩)) y hy)
             (by rw [hstep]; exact hS2)
-            (fun hm hdl hvo => hD q e ℓ' hpq.le he' hce hm hdl hvo)
+            (fun hm hdl hvo => (lt_or_eq_of_le hdl).elim (hD q e ℓ' hpq.le he' hce hm · hvo)
+              (hDC q e ℓ' hpq.le he' hce hm · hvo))
           rw [hstep] at hpost
           exact hpost
       · -- the selecting entry
@@ -484,12 +568,14 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p : N
           exact AC.lockX_optimistic_of_select hsel
         · have hpost := AC.lockX_step_inbound (A := e.acPre) (t := t) hT hR self ℓ.call _
             (Or.inl ⟨m, hm, rfl⟩) hsel (by rw [hstep]; exact hS2)
-            (fun hm' hdl hvo => hD p e ℓ le_rfl he hc hm' hdl hvo)
+            (fun hm' hdl hvo => (lt_or_eq_of_le hdl).elim (hD p e ℓ le_rfl he hc hm' · hvo)
+              (hDC p e ℓ le_rfl he hc hm' · hvo))
           rw [hstep] at hpost
           exact hpost
         · have hpost := AC.lockX_step_inbound (A := e.acPre) (t := t) hT hR self ℓ.call _
             (Or.inr ⟨B, hB, rfl⟩) hsel (by rw [hstep]; exact hS2)
-            (fun hm' hdl hvo => hD p e ℓ le_rfl he hc hm' hdl hvo)
+            (fun hm' hdl hvo => (lt_or_eq_of_le hdl).elim (hD p e ℓ le_rfl he hc hm' · hvo)
+              (hDC p e ℓ le_rfl he hc hm' · hvo))
           rw [hstep] at hpost
           exact hpost)
   exact hend hp

@@ -707,7 +707,7 @@ def OptimisticSelectionInputs (r : (epbsSystem ep V).Run) (g d : Time) : Prop :=
       let Φ := eraseFrame ℓ.frame
       ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
         (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some w) →
-    SelectionStable r v i p w ∧ WriteDomain r v i p w
+    SelectionStable r v i p w ∧ WriteDomain r v i p w ∧ DeadlineClip r v i p w
 
 theorem optimisticSelectionInputs_iff {g d : Time} : OptimisticSelectionInputs r g d ↔
     ∀ v i p w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
@@ -718,7 +718,7 @@ theorem optimisticSelectionInputs_iff {g d : Time} : OptimisticSelectionInputs r
         let Φ := eraseFrame ℓ.frame
         ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
           (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some w) →
-      SelectionStable r v i p w ∧ WriteDomain r v i p w :=
+      SelectionStable r v i p w ∧ WriteDomain r v i p w ∧ DeadlineClip r v i p w :=
   Iff.rfl
 
 /-- **Every honest unvetoed confirmation of a high node after the reset is below a reset
@@ -768,9 +768,9 @@ theorem writtenSourceLock_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Tim
     obtain ⟨x, k, hk, hxk, X, hX, hXr, -⟩ := highAt_iff.mp hH
     exact ⟨X, store_subset_honestBlocks hv hk hxk hX, .refl⟩
   · obtain ⟨U, hUi, hsel⟩ := hopt
-    obtain ⟨hS, hD⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
+    obtain ⟨hS, hD, hDC⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
     obtain ⟨l, hl, hf, hs, -, hlt⟩ :=
-      AC.lockX_iff.mp (optimistic_select_held hv he hc hUi hsel hS hD)
+      AC.lockX_iff.mp (optimistic_select_held hv he hc hUi hsel hS hD hDC)
     have hil := lt_length_of_log he
     have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) hres
     refine refinedSourceOf_iff.mpr ⟨l, i + 1, resetSources_iff.mpr
@@ -834,9 +834,9 @@ theorem writtenSourceLockAt_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : T
       ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hil, v, hva, hl, hlo⟩), hH⟩, hil,
         hd.trans hdz⟩, hext, le_rfl⟩
   · obtain ⟨U, hUi, hsel⟩ := hopt
-    obtain ⟨hS, hD⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
+    obtain ⟨hS, hD, hDC⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
     obtain ⟨l, hl, hf, hs, -, hlt⟩ :=
-      AC.lockX_iff.mp (optimistic_select_held hv he hc hUi hsel hS hD)
+      AC.lockX_iff.mp (optimistic_select_held hv he hc hUi hsel hS hD hDC)
     have hil := lt_length_of_log he
     have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) hres
     exact ⟨l, i + 1, resetSources_iff.mpr
