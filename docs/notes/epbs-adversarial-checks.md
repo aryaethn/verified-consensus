@@ -1409,3 +1409,51 @@ of the healing rows as stated.
 - **B's older disjunct:** prove it from "every honest slot-k walk reaches B, or B's parent is
   viable", plus (C).
 - **Not covered here:** G3's pre-GST slots, where relay fails. That case is §10's separate G3 gap.
+
+## 14b. Concession on §14
+
+- **§14 is withdrawn as a counterexample to the frozen rows. A3's points hold.**
+  - **(a)** I supplied no reachable joint FG/cast frame. My own §14 update had already found that
+    the two-height lag needs a failure of (C) under Healthy with relay.
+  - **(c)** One divergent cast falsifies neither `HealthyReadPoint.proposal` nor `HealedFrom`. I
+    did not trace the confirmed read at ≥ 6Δ, or a later honest non-descendant proposal within
+    z, with the actual reset and `NetService`.
+  - **(d)** `PromptHeads` guards only G4(b)'s Healthy disjunct. The Sleepy-plus-hold disjunct uses
+    the sleepy invariant, not this replay. My "G4(b) not hit because of `PromptHeads`" was
+    imprecise.
+- **The fix claim is withdrawn too.** "Only removes options the proposer could not have taken" is
+  false. When the proposer and the voter both sample after the freeze, the extended
+  `freshFullReady` removes FULL from a voter that the proposer may legitimately have taken, if the
+  voter has not yet admitted a current FULL descendant. **No Spec edit is recommended.**
+
+### What B can prove for the older disjunct
+
+The claim: if the caster takes FULL at an older edge B (`B.slot + 1 < s`), then the proposer was
+ready for B's payload. The caster's FULL at an older split needs `fullEligible`, and there are
+three cases.
+
+1. **Strict FULL majority (`participants < 2f`).** Some honest slot-(s−1) vote extends
+   `⟨B, FULL⟩`. Its caster sampled B before `ts(s−1) + Δ` (`tryHead`'s ready check). Then
+   `SampleSound`, relay of the envelope, and `ServiceR` clause 3 make the proposer ready by
+   `ts(s−1) + 3Δ − 1 < ts s` (§10, §12).
+2. **`¬parentViable` with an honest vote on B's status.** If the vote extends `⟨B, EMPTY⟩`, then
+   `e > f`, so the caster chooses EMPTY. If it extends `⟨B, FULL⟩`, this is case 1's sample.
+3. **`¬parentViable` with `e = f = 0`.** Some block W in the caster's frame witnesses
+   `hmax ≥ h(P) + 2` (or an off-line J).
+   - **W descends from `⟨B, FULL⟩`, A3's (b).** The caster admitted W's FULL-binding ancestor only
+     after sampling B (`missingDependency`, `Spec/Family.lean:159-163`).
+     - If that admission was before the freeze, the §12 route makes the proposer ready.
+     - If after, W was not in the caster's frame at the freeze. Its height still counts at the
+       cast, so this subcase needs its own argument, which I have not given. The proposer then also
+       lacks W (no sample), so its `parentViable` differs and the frames are not joint.
+     - B should carry this as the open subcase: either show the caster's walk still meets the
+       proposer's, or add the sample cut.
+   - **W on B's line through `⟨B, EMPTY⟩`, or off-line.** This needs honest rows naming B's or
+     another line's entry above `h(P)`, so honest FG sources there. Either honest votes then cross
+     B (case 2), or (C) fails.
+   - **W on an honest sibling branch D.** D carries the honest votes and outscores B at P, so the
+     walk never reaches B.
+
+**Net.** The older disjunct follows from cases 1–3 under Healthy, relay and (C), except subcase
+3-after-freeze. That subcase is exactly where the optional sample cut would apply. B should state
+it as a named open premise rather than assume it. **Status:** argued, not mechanised.
