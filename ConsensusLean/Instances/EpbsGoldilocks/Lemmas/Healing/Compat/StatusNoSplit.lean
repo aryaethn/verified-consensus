@@ -9,6 +9,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 
 /-! # No sibling status above the voter's live locks (`StatusLockNoSplit`, lock clause)
 
@@ -249,6 +252,41 @@ theorem statusConfirmNoSplit_of_support (hv : (epbsSystem ep V).Valid r)
     cases hT : L.target; rw [hT] at hBr; simp only [Node.mk.injEq, and_true]; exact hBr.symm
   exact not_runExtends_siblings hv hnc hB hst hst' hne (hLt ▸ hLa)
     (hBr ▸ runExtends_trans hxB hxa)
+
+/-- **The reads of a cast event are optimistic reads of the cast's slot.** Every tally of an event
+carries the event's time (`tally_frame_retained`). A regular tally's time is `ts(s + 1) + 2Δ`
+(`regular_event`), never in the cast's window `[ts c, ts c + Δ]` (`emittedAt_time`); an
+optimistic tally reads the slot of its time (`optimistic_event`), the cast's slot. -/
+theorem castEvent_read (hv : (epbsSystem ep V).Valid r) {c : HeadVote (Fintype.card V)}
+    {j : Nat} (hc : EmittedAt r c j) {q' : Tally (Fintype.card V)}
+    (hq' : q' ∈ Reads.talliesAt r (r.2.key c.signer) j) {x : Node}
+    (hx : Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x) :
+    q'.kind = .optimistic ∧ q'.slot = c.slot := by
+  have hi : j < r.2.events.length := emittedAt_lt_length hv hc
+  have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q' hq').1
+  obtain ⟨hlo, hhi⟩ := emittedAt_time hv hc
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  rcases Compat.confirms_iff.mp hx with ⟨hk, -⟩ | ⟨hk, -⟩
+  · exfalso
+    obtain ⟨-, -, -, -, A, hA, -⟩ := Family.regular_event hv _ hq' hk
+    obtain ⟨hts, -⟩ := AC.regTally_iff.mp hA
+    have ht : r.2.cutTime (j + 1) = 4 * r.1.ΔAC * ((q'.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC :=
+      hqt ▸ hts
+    rw [ht] at hlo hhi
+    by_cases hs : q'.slot + 1 < c.slot
+    · have h3 : ((q'.slot + 1 : Nat) : Int) + 1 ≤ c.slot := by exact_mod_cast hs
+      have h4 := mul_le_mul_of_nonneg_left h3 (by linarith : (0 : Int) ≤ 4 * r.1.ΔAC)
+      linarith
+    · have h3 : (c.slot : Int) ≤ ((q'.slot + 1 : Nat) : Int) := by
+        exact_mod_cast Nat.le_of_not_lt hs
+      have h4 := mul_le_mul_of_nonneg_left h3 (by linarith : (0 : Int) ≤ 4 * r.1.ΔAC)
+      linarith
+  · refine ⟨hk, ?_⟩
+    obtain ⟨hs, -⟩ := AC.optTally_iff.mp (Family.optimistic_event hv _ hq' hk)
+    obtain ⟨q, hq, hqe, -⟩ := emittedAt_iff.mp hc
+    obtain ⟨-, -, hcs, -⟩ := walkInput_of_head_cast r hv hq hqe
+    have hqt₀ := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
+    rw [hs, hcs, hqt, hqt₀]
 
 end Consensus.EpbsGoldilocks
 
