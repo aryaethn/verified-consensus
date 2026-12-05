@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Laws
@@ -293,25 +294,60 @@ private theorem runExtends_of_frame {Φ : Frame (Fintype.card V)}
 
 /-- The read is either the finalized fallback, or a refined ancestor of the record.
 This reduction does not require the read to equal the effective record. -/
-private theorem confirmedReadAtCut_record_or_F (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
-    (hy : HonestCut r y i) :
+private theorem confirmedReadAtCut_record_or_F {y : V} {i : Nat} :
     let L := Reads.atCut r y i
     confirmedReadAtCut r y i = ⟨L.node.fg.F.root, .pending⟩ ∨
-      RunExtends r (confirmedReadAtCut r y i) L.node.ac.latestConfirmed := by
+      Extends (Goldilocks.Node.frame L.node) (confirmedReadAtCut r y i) L.node.ac.latestConfirmed := by
   let L := Reads.atCut r y i
   let Φ := Goldilocks.Node.frame L.node
   let f : Node := ⟨Φ.F.root, .pending⟩
   let good := fun z => Extends Φ f z ∧ Extends Φ z L.node.ac.latestConfirmed ∧
     Extends Φ z (headReadAtCut r y i)
   change (Confirmation.deepest Φ good).getD f = f ∨
-    RunExtends r ((Confirmation.deepest Φ good).getD f) L.node.ac.latestConfirmed
+    Extends Φ ((Confirmation.deepest Φ good).getD f) L.node.ac.latestConfirmed
   cases h : Confirmation.deepest Φ good with
   | none => exact Or.inl rfl
-  | some a =>
-    have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
-    have hF : Φ.F ∈ Φ.tree := ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hr).1, .refl⟩
-    have hsub : Φ.tree ⊆ HonestBlocks r := fun _ hB => honestBlocks_of_cut hv hy hB.1
-    exact Or.inr (runExtends_of_frame hsub hF (Confirmation.deepest_spec h).1.2.1)
+  | some a => exact Or.inr (Confirmation.deepest_spec h).1.2.1
+
+/-- A durable record at an honest cut came from an earlier honest confirmation, unless it
+still names genesis. Both kinds of write are interpreted in their actual AC call. -/
+private theorem record_event_atCut (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    (hy : HonestCut r y i) :
+    let c := (Reads.atCut r y i).node.ac.latestConfirmed
+    c = ⟨ep.genesisRoot, .pending⟩ ∨ EventWithin r i c := by
+  rcases Compat.latestConfirmed_writer r hv y i with h | ⟨j, hj, p, e, he, ℓ, hℓ, hw⟩
+  · exact Or.inl h
+  · have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    have ht : evtTime r j ≤ r.2.cutTime i := laws.cutTime_mono (j + 1) i hj hy.1
+    refine Or.inr ⟨y, j, p, hj, fun hf => hy.2 (r.2.point.faultyAt_mono ht hf), e, he, ℓ, hℓ, ?_⟩
+    rcases (Compat.recordWrite_iff.mp hw).2 with ⟨U, hU, hs, -⟩ | ⟨q, hq, hk, -, hs, -, -⟩
+    · exact Or.inr ⟨U, hU, hs⟩
+    · exact Or.inl ⟨q, hq, hk, hs⟩
+
+/-- Read provenance at a cut, before bounding the originating slot by a query time. -/
+private theorem confirmedReadAtCut_anchored (hv : (epbsSystem ep V).Valid r)
+    (frames : AnchoredFrames r) {y : V} {i : Nat} (hy : HonestCut r y i) :
+    Anchored r i (confirmedReadAtCut r y i) := by
+  let L := Reads.atCut r y i
+  let Φ := Goldilocks.Node.frame L.node
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  rcases confirmedReadAtCut_record_or_F (r := r) (y := y) (i := i) with h | h
+  · rw [h]; exact (frames y i hy).1
+  · rcases record_event_atCut hv hy with hg | he
+    · rw [hg] at h
+      rcases h.cases_tail with h | ⟨z, _, B, _, _, he | ⟨_, C, hC, hCr, hc⟩⟩
+      · exact Or.inl h.symm
+      · exact (he.2.2 rfl).elim
+      · have ht := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2
+        have hgen : (Family.params L).toParams.genesisBlock (epbsAC (Family.params L)).genesisPayload ∈
+            L.node.fg.tree := ht.2.1
+        have heq := ht.1.1 hC.1 hgen hCr
+        rw [heq] at hc
+        have hnone : none = some B.root := hc.1
+        cases hnone
+    · have hF : Φ.F ∈ Φ.tree := ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hr).1, .refl⟩
+      have hsub : Φ.tree ⊆ HonestBlocks r := fun _ hB => honestBlocks_of_cut hv hy hB.1
+      exact Or.inr ⟨_, he, runExtends_of_frame hsub hF h⟩
 
 private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (s : Nat) : Set (Beacon sp.n) :=

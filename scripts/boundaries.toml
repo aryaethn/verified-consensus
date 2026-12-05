@@ -247,6 +247,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity."
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter"]
+reason = "Sleepy record provenance reuses the ePBS record-writer replay; no Goldilocks lemma import."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
