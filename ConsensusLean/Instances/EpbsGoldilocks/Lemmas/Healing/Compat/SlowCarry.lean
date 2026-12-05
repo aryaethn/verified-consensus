@@ -368,13 +368,13 @@ theorem ballotAbove_genesis {V : Type} [Fintype V] [DecidableEq V]
   exact ballotAbove_of_le_castF hv hQ hQb hHon hst hStore (hsub (hStore hG))
     (Goldilocks.Anc.mono (fun _ h => hsub (hStore h)) (hAnc st.F hF))
 
-/-- The slot preceding a clean slow source's slot starts after GST. The first reset
+/-- Every label in the clean slow source's saved window starts after GST. The first reset
 signature must be after the reset cut: before then its height would be in the snapshot. -/
-theorem slowSource_prevSlot_after_gst {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+theorem slowSource_window_after_gst {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     {r : (epbsSystem ep V).Run} {g aR z : Time} {u σ : Nat}
     (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
-    {l : Lock} {n : Nat} (hl : SourceLock r σ l n) :
-    1 ≤ l.slot ∧ g ≤ 4 * r.1.ΔAC * (l.slot - 1 : Nat) := by
+    {l : Lock} {n q : Nat} (hl : SourceLock r σ l n) (hq : (l.slot : Int) - ep.k < q) :
+    1 ≤ q ∧ g ≤ 4 * r.1.ΔAC * q := by
   obtain ⟨v, j, a, hv, hs, hh, hj⟩ := hD.2.2.2.1.2.1.1
   have ha : resetCut r g < aR := by
     by_contra! h
@@ -395,7 +395,17 @@ theorem slowSource_prevSlot_after_gst {V : Type} [Fintype V] [DecidableEq V] {ep
   have hls := hl.slot_ge
   refine ⟨by omega, (g_le_floor g d hd).trans ?_⟩
   apply mul_le_mul_of_nonneg_left _ hd.le
-  exact_mod_cast (show (g / d).toNat + 3 ≤ l.slot - 1 by omega)
+  exact_mod_cast (show (g / d).toNat + 3 ≤ q by omega)
+
+/-- The slot preceding a clean slow source's slot starts after GST. -/
+theorem slowSource_prevSlot_after_gst {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    {l : Lock} {n : Nat} (hl : SourceLock r σ l n) :
+    1 ≤ l.slot ∧ g ≤ 4 * r.1.ΔAC * (l.slot - 1 : Nat) := by
+  have hk := ep.two_le_k
+  have h := slowSource_window_after_gst hD hσ hl (q := l.slot - 1) (by omega)
+  exact ⟨by omega, h.2⟩
 
 open Classical in
 /-- The first-transfer walk needs a strict majority of its participants, not half of the
@@ -628,6 +638,26 @@ theorem slowSource_beacon_line {V : Type} [Fintype V] [DecidableEq V]
         (store_anc_of_held_anc hcoh (hPX.mono honestBlocks_subset_held) hX) h).1
   exact ⟨P, hPh, hPr, hPX, C, hC, (split_extends hP .pending y.status (by simp)).trans hPY⟩
 
+/-- Refinement of a lock in the cast frame preserves its run-level line comparison. -/
+theorem live_comparable_in_cast {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {j : Nat} {Q : Tally (Fintype.card V)}
+    {b : HeadVote (Fintype.card V)} (hQ : Q ∈ Reads.talliesAt r v j) (hQb : Q.emittedHead = some b)
+    (hj : j + 1 ≤ r.2.events.length) (hHon : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    {x : Node} (hx : ∃ B ∈ Q.frame.tree, B.root = x.root)
+    {A : State (Fintype.card V)}
+    (hLocks : ∀ l ∈ A.locks,
+      (∃ B ∈ Q.frame.tree, B.root = l.target.root) → NodesComparable r x l.target) :
+    ∀ l ∈ AC.live (Family.params (Reads.atCut r v j)) A Q.frame Q.time,
+      Extends Q.frame x l.target ∨ Extends Q.frame l.target x := by
+  intro l hl
+  obtain ⟨k, hk, _, hRoot, _, _, _, _, hPath⟩ := AC.mem_live hl
+  obtain ⟨-, -, -, -, -, hFrame, -, -⟩ := castFrame_facts hv hQ hQb
+  refine comparable_of_extends hFrame ?_ hPath
+  rcases nodesComparable_iff.mp (hLocks k hk hRoot) with h | h
+  · exact Or.inl (runExtends_in_cast hv hnc hQ hQb hj hHon h hx hRoot)
+  · exact Or.inr (runExtends_in_cast hv hnc hQ hQb hj hHon h hRoot hx)
+
 open Family in
 /-- Once finalization is below the confirmation, the first successor carries its
 requested ancestor using the strict regular majority and the pre-freeze FULL line. -/
@@ -653,6 +683,16 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
       F.root = Q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F P)
     (hCarry : ∀ A, WalkInput (params (Reads.atCut r (r.2.key b.signer) j)) Q false A →
       let sp := params (Reads.atCut r (r.2.key b.signer) j)
+      let v := r.2.key b.signer
+      (∀ l ∈ A.locks,
+        (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks,
+          l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ l₀.expiry = l.expiry ∧
+            LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+        ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧ (q'.kind = .optimistic → l.fast = true) ∧
+          (∃ x, Compat.Confirms sp q' x ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target x) ∧
+          (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r v (j + 1)).node.fg.tree,
+            eraseBlock D = eraseBlock B) ∧
+          ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads) →
       eraseBlock P ∈ Q.frame.tree →
       (∀ l ∈ AC.live sp A Q.frame Q.time,
         Extends Q.frame ⟨P.root, .pending⟩ l.target ∨ Extends Q.frame l.target ⟨P.root, .pending⟩) ∧
@@ -675,13 +715,13 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     store_anc_of_held_anc (heldBlocks_coherent hv hnc)
       ((hFP F hFm hFr).mono honestBlocks_subset_held) (fg_blocks_mono hv _ (Nat.le_succ j) hPj))
   obtain ⟨A, ⟨hHeads, hBlocks, hEnv, hObs⟩, -, hSlot, -, -, -, hIn, hHeads', -, -, hKeyed,
-    ⟨self, e, he, hm⟩, -⟩ := walkInput_of_head_cast_decl r hv hQ hQb
+    ⟨self, e, he, hm⟩, -, -, -, -, -, hOrigins, -⟩ := walkInput_of_head_cast_locks r hv hQ hQb
   obtain ⟨S, hCount, hS⟩ := regularMajority_in_successor hv hnc hD hR hiz hg hb hbs hjz hQ hQb
     hHeads hHeads' hBlocks hEnv hKeyed hSlot hEarly
     (fun _ _ h _ hB hBr _ hEntry => slowCarry_support_stamp hv hnc hR hX hXr hxg h hB hBr hEntry)
     hX hXr hF hExt ⟨_, hPB, rfl⟩
   obtain ⟨-, -, -, -, hTree, hRoot, hFmem, hAnch⟩ := castFrame_facts hv hQ hQb
-  obtain ⟨hLocks, hWalk⟩ := hCarry A hIn hPB
+  obtain ⟨hLocks, hWalk⟩ := hCarry A hIn hOrigins hPB
   let sp := params (Reads.atCut r (r.2.key b.signer) j)
   have hSlot' : (eraseBlock P).slot < sp.slot Q.time := by
     change P.slot < (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time
