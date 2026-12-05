@@ -326,6 +326,28 @@ private theorem healthy_horizon_below_intersection {g : Time} (hh : HealthyRun r
     exact Set.subset_univ _
 
 open Goldilocks FGProjection.RunCuts in
+/-- A close store below the anchor's seed height has its finalized tip on the
+anchor's line, even before service has delivered the anchor to that store. -/
+theorem close_floor_anc_of_low_justification {g : Time} {x : V} {k q : Nat}
+    (hh : HealthyRun r g) (hq : q < (eventLog r x k).length)
+    (hx : r.2.point.HonestAt x (evtTime r k))
+    (hB : B ∈ (fgBeforeCall r x k q).tree)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hheight : (fgBeforeCall r y i p).hj < ((fgBeforeCall r x k q).σ B.root).h) :
+    Anc (HonestBlocks r) (fgBeforeCall r y i p).F B := by
+  have hrx := reachable_fgBeforeCall (r := r) x k q
+  have hry := reachable_fgBeforeCall (r := r) y i p
+  have hsx := reportStore_honestBlocks (p := q) hh.1.1 (isCall_of_log_index hq).1 hx
+  have hsy := reportStore_honestBlocks (p := p) hh.1.1 hi hy
+  have hsub : HonestBlocks r ⊆ HeldBlocks r :=
+    fun _ ⟨z, l, _, _, _, _, _, hz⟩ => mem_heldBlocks.mpr ⟨z, l, hz⟩
+  have hcoh := held_coherent r hh.1.1 hh.1.2 hsub
+  exact Anc.mono hsx (ProtocolBlocks.F_anc_of_hj_lt_of_safe hry hrx hcoh hsy hsx
+    (healthy_horizon_below_intersection hh)
+    (fun a b ⟨C, hC, ha⟩ ⟨D, hD, hb⟩ hv =>
+      held_atts_not_slashable r hh.1.1 hsub ⟨C, hsy hC, ha⟩ ⟨D, hsx hD, hb⟩ hv) hB hheight)
+
+open Goldilocks FGProjection.RunCuts in
 /-- Serve the fixed anchor before the close and transfer its seed height to the
 indexed call. The floor tests are separate from service: the event-start floor
 controls delivery, and the consuming frame's floor controls candidacy. -/
