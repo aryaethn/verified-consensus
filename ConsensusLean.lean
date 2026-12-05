@@ -18,6 +18,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalReadLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WildcardLead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
