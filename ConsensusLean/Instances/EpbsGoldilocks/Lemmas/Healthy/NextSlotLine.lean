@@ -3,7 +3,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refin
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
 /-! # Honest next-slot ballots are on the candidate's line (V2 consumer form)
 
@@ -80,6 +83,41 @@ theorem castStore_lineReset (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : 
     held_att_released hv (Fintype.card_pos_iff.mpr ⟨v⟩) (hsub hY) ha haH
   exact (honestTargetsOnLineBefore_iff.mp hT j hj _ t x hs hx haH a hxm hah v k hk E (hsub hE)
     hEr b (hsub hb) rfl).imp (hanc E hE b hb) (hanc b hb E hE)
+
+/-- **(H1) from a high seed below an honest ballot's target.** A high joint lock `l` (its target
+above the reset height in some honest store) of a slot below an honest ballot `a` emitted by `z`
+is carried by `a` (`highCarry_of_drained`). When `a` names the honest block `b`, `l`'s target is
+below `b`, so `b`'s state is above the reset height in every node's store holding `b`. -/
+theorem hHigh_of_seed (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {l : Lock} {n : Nat}
+    (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (haz : r.2.cutTime (j + 1) ≤ z) (hlt : l.slot < a.slot) {b : Beacon (Fintype.card V)}
+    (hb : b ∈ HonestBlocks r) (hab : a.target.root = b.root) {v : V} {k : Nat}
+    (hbk : b ∈ (Reads.atCut r v k).node.fg.tree) :
+    resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsub := honestBlocks_subset_held (r := r)
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ :=
+    ballotAbove_iff.mp (highCarry_of_drained hv hnc hD hF hK l n hl a j ha haz hlt)
+  obtain rfl : T = b := hcoh.1 (hsub hT) (hsub hb) (hTr.trans hab)
+  have hRb := store_anc_of_held_anc hcoh (hRT.mono hsub) hbk
+  have hreach (w : V) (m : Nat) := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w m)).1
+  have hheld (w : V) (m : Nat) :
+      (Reads.atCut r w m).node.fg.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, m, h⟩
+  have hRk : R ∈ (Reads.atCut r v k).node.fg.tree := by
+    rcases Relation.ReflTransGen.cases_head hRb with rfl | ⟨_, hp, _⟩
+    · exact hbk
+    · exact hp.1
+  obtain ⟨x, i, -, -, X, hX, hXr, hXh⟩ := highAt_iff.mp (highLock_iff.mp hl).2
+  obtain rfl : X = R := hcoh.1 (hheld x i hX) (hsub hR) (hXr.trans hRr.symm)
+  rw [ProtocolBlocks.σ_eq_of_mem (hreach x i) (hreach v k) hcoh.1 (hheld x i) (hheld v k) hX
+    hRk] at hXh
+  exact hXh.trans_le (Goldilocks.Healing.h_le_of_store_anc (hreach v k) hRb)
 
 end Consensus.EpbsGoldilocks
 
