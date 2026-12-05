@@ -1,0 +1,93 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
+import ConsensusLean.Lemmas.Tactic.Linarith
+
+/-! # Restricted FG viability at a sleepy cast
+
+At an honest cast, a candidate `P` of the cast store whose line above the finalized tip lies in
+the frozen voter set `S` has a frozen viable descendant `W`, and every frame block on `P`'s line
+is in the frame's viable tree restricted to `S`. Only the high honest rows matter: fewer than an
+FG quorum are faulty at the horizon (`sleepy_faults_half`), so each left entry of positive height
+has an honest row on its root (`cast_left_entry_row`), and the row premise puts that entry below
+`P` or below a frozen descendant of `P` (`castWalkDomain` with `H = 0`). There is no height-zero
+branch: every store block has positive height, `hj < h` (`ProtocolBlocks.hj_lt_h`). -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+open Goldilocks
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **Restricted FG viability of a candidate's line at a sleepy cast.** At an honest cast whose
+frame is the erased cast store `st`, a candidate `P` above the finalized tip, whose line is in
+the frozen set `S` (`hLine`), has a frozen viable descendant `W` in `S`, provided every honest
+row of positive height whose target entry is not below `P` names a target below a frozen
+descendant of `P` (`hRow`); and every frame block on `P`'s line is in the viable tree
+restricted to `S`. The horizon fault bound gives the honest rows (`cast_left_entry_row`). -/
+theorem sleepy_restricted_viable_line (sleepy : SleepyRun r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v (j + 1))).toParams
+      (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (Family.params (Reads.atCut r v (j + 1)))).genesisPayload)
+    (hf : q.frame = eraseFrame st.toFrame)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ st.tree) (hFP : st.Anc st.F P)
+    {S : Set (Beacon (Fintype.card V))}
+    (hLine : ∀ B ∈ st.tree, st.Anc st.F B → st.Anc B P → eraseBlock B ∈ S)
+    (hRow : ∀ Y ∈ st.tree, ∀ att ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key att.val) r.2.horizon → 0 < att.h →
+      ∀ E ∈ st.tree, E.root = att.T → ¬ st.Anc E P →
+        ∃ W ∈ st.tree, eraseBlock W ∈ S ∧ st.Anc P W ∧ st.Anc E W) :
+    ∃ W ∈ st.tree, eraseBlock W ∈ S ∧ st.Anc P W ∧
+      eraseBlock W ∈ q.frame.viableHeads ∧
+      ∀ B ∈ q.frame.tree, q.frame.Anc q.frame.F B →
+        q.frame.Anc B (eraseBlock P) → B ∈ q.frame.viableTree S := by
+  have hv := sleepy.1.1
+  -- fewer than an FG quorum are faulty at the horizon
+  let Hs : Set (Fin (Fintype.card V)) := {x | r.2.point.HonestAt (r.2.key x) r.2.horizon}
+  have hq' : Hsᶜ.ncard < (Family.params (Reads.atCut r v (j + 1))).toParams.fg.q := by
+    have he : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext x
+      simp [Hs, EnvPoint.HonestAt]
+    have hc : Hsᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+      rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+        Set.ncard_coe_finset]
+      · rfl
+      · rw [r.2.key.surjective.range_eq]
+        exact Set.subset_univ _
+    obtain ⟨ev, hev, -⟩ := cast_event r hv hq ha
+    have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+    have h0 : 0 ≤ r.2.horizon := by
+      have hlaws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+      have h1 : r.2.cutTime 0 ≤ r.2.cutTime (j + 1) := hlaws.cutTime_mono 0 (j + 1) (by omega) hjl
+      have h2 : r.2.cutTime (j + 1) ≤ r.2.horizon := hlaws.cutTime_le_horizon (j + 1) hjl
+      exact (show (0 : Time) ≤ r.2.cutTime 0 from le_refl 0).trans (h1.trans h2)
+    have hf2 := sleepy_faults_half sleepy h0
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+    omega
+  have hPh : 0 + 1 ≤ (st.σ P.root).h := by
+    have := ProtocolBlocks.hj_lt_h hr hP
+    omega
+  obtain ⟨W, hW, hWS, -, hPW, hWv⟩ := castWalkDomain hr hP hFP (hLine P hP hFP .refl) hPh
+    (good := fun _ => True) trivial fun E hE C hC hET hEh hEC hlt => by
+      obtain ⟨Y, hY, att, hatt, hattH, hah, haT⟩ := cast_left_entry_row hr hq' hC hET hEh hEC hlt
+      by_cases hEP : st.Anc E P
+      · exact Or.inl hEP
+      · obtain ⟨W, hW, hWS, hPW, hEW⟩ := hRow Y hY att hatt hattH (by omega) E hE haT.symm hEP
+        exact Or.inr ⟨W, hW, hWS, trivial, hPW, hEW⟩
+  refine ⟨W, hW, hWS, hPW, hf ▸ hWv, ?_⟩
+  rw [hf]
+  exact cast_frozen_line hr hP hFP hPW hWS hWv hLine
+
+end Consensus.EpbsGoldilocks
+
+end
