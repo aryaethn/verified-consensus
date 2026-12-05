@@ -260,6 +260,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgAdmit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgPublish
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NoEarlyCopyRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OffersBacked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
