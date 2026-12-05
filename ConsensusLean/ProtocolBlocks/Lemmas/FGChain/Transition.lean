@@ -101,6 +101,12 @@ theorem stateTransition_eq_some {σ σ' : ChainState gp.n} {B : FGBlock gp.n} :
   · exact ⟨fun e => ⟨h, Option.some.inj e⟩, fun ⟨_, e⟩ => congrArg some e⟩
   · exact ⟨fun e => (nomatch e), fun ⟨h', _⟩ => absurd h' h⟩
 
+end FGParams
+
+/-! Quorum-parametric height events. Execution instances identify their projected step
+with this algorithm at the pre-step family's index. -/
+namespace QuorumStep
+
 /-- One step of the fold of `bestFinal`: a pair with a quorum replaces a lower one. -/
 private def pick (Q : Nat × Nat → Prop) [DecidablePred Q] (acc : Option (Nat × Nat))
     (p : Nat × Nat) : Option (Nat × Nat) :=
@@ -178,40 +184,144 @@ private theorem foldl_pick_eq_none {l : List (Nat × Nat)} {acc : Option (Nat ×
 
 end pick
 
-private theorem bestFinal_eq_foldl (σ : ChainState gp.n) :
-    gp.bestFinal σ = σ.pending.foldl (pick (fun p => gp.q ≤ (σ.fin p.1).card)) none := rfl
+variable {n : Nat} (Q : Finset (Fin n) → Prop) [DecidablePred Q]
+
+/-- Select the highest pending pair whose finality bits satisfy the quorum test. -/
+def bestFinal (σ : ChainState n) : Option (Nat × Nat) :=
+  σ.pending.foldl (pick (fun p => Q (σ.fin p.1))) none
+
+/-- Finalize the selected pair, then prune the pairs at or below it. -/
+def finalizePrune (σ : ChainState n) : ChainState n :=
+  let σ₁ := match bestFinal Q σ with
+    | some p => { σ with F := p.2, hF := p.1 }
+    | none => σ
+  { σ₁ with pending := σ₁.pending.filter (fun p => σ₁.hF < p.1) }
+
+/-- The loose-BJ gate, independent of how quorums are measured. -/
+def justifies (σ : ChainState n) : Prop :=
+  Q σ.target ∧ (¬ σ.previousHeightJustified ∨ σ.hF = σ.hj)
+
+instance (σ : ChainState n) : Decidable (justifies Q σ) :=
+  inferInstanceAs (Decidable (Q σ.target ∧ (¬ σ.previousHeightJustified ∨ σ.hF = σ.hj)))
+
+/-- A mature progress quorum permits a timeout. -/
+def timesOut (δt : Nat) (σ : ChainState n) : Prop :=
+  Q σ.prog ∧ σ.ThSlot + δt ≤ σ.s
+
+instance (δt : Nat) (σ : ChainState n) : Decidable (timesOut Q δt σ) :=
+  inferInstanceAs (Decidable (Q σ.prog ∧ σ.ThSlot + δt ≤ σ.s))
+
+/-- Finalize, prune, then justify or time out, retaining the newest pending pair. -/
+def heightEvents (δt : Nat) (σ : ChainState n) : ChainState n :=
+  let σ₁ := finalizePrune Q σ
+  if justifies Q σ₁ then
+    let ps := σ₁.pending ++ [(σ₁.h, σ₁.Th)]
+    ChainState.advance
+      { σ₁ with J := σ₁.Th, hj := σ₁.h, pending := ps.drop (ps.length - 1),
+                fin := Function.update σ₁.fin σ₁.h ∅ }
+  else if timesOut Q δt σ₁ then ChainState.advance σ₁
+  else σ₁
+
+omit [DecidablePred Q] in
+theorem heightEvents_decidable (d e : DecidablePred Q) (δt : Nat) (σ : ChainState n) :
+    @heightEvents n Q d δt σ = @heightEvents n Q e δt σ := by
+  have he : d = e := Subsingleton.elim _ _
+  cases he
+  rfl
+
+private theorem bestFinal_eq_foldl (σ : ChainState n) :
+    bestFinal Q σ = σ.pending.foldl (pick (fun p => Q (σ.fin p.1))) none := by rfl
 
 /-- `bestFinal` picks a pending pair with a finality quorum, of the greatest height among
 them. -/
-theorem bestFinal_eq_some {σ : ChainState gp.n} {r : Nat × Nat} (h : gp.bestFinal σ = some r) :
-    r ∈ σ.pending ∧ gp.q ≤ (σ.fin r.1).card ∧
-      ∀ p ∈ σ.pending, gp.q ≤ (σ.fin p.1).card → p.1 ≤ r.1 := by
-  rw [bestFinal_eq_foldl] at h
+theorem bestFinal_eq_some {σ : ChainState n} {r : Nat × Nat} (h : bestFinal Q σ = some r) :
+    r ∈ σ.pending ∧ Q (σ.fin r.1) ∧
+      ∀ p ∈ σ.pending, Q (σ.fin p.1) → p.1 ≤ r.1 := by
+  rw [bestFinal_eq_foldl Q] at h
   obtain ⟨h1, h2, -⟩ := foldl_pick_eq_some h
   simp only [reduceCtorEq, false_or] at h1
   exact ⟨h1.1, h1.2, h2⟩
 
 /-- `bestFinal` is none only when no pending pair has a finality quorum. -/
-theorem bestFinal_eq_none {σ : ChainState gp.n} (h : gp.bestFinal σ = none) :
-    ∀ p ∈ σ.pending, (σ.fin p.1).card < gp.q := by
-  rw [bestFinal_eq_foldl] at h
-  simpa using foldl_pick_eq_none h
+theorem bestFinal_eq_none {σ : ChainState n} (h : bestFinal Q σ = none) :
+    ∀ p ∈ σ.pending, ¬ Q (σ.fin p.1) := by
+  rw [bestFinal_eq_foldl Q] at h
+  exact foldl_pick_eq_none h
 
 /-- The finality step moves `(F, h_F)` to a pending pair with a finality quorum or keeps it,
 and the prune keeps the pairs above the new `h_F`. -/
-theorem finalizePrune_eq (σ : ChainState gp.n) :
-    ∃ F hF, gp.finalizePrune σ =
+theorem finalizePrune_eq (σ : ChainState n) :
+    ∃ F hF, finalizePrune Q σ =
         { σ with F := F, hF := hF, pending := σ.pending.filter (fun p => hF < p.1) } ∧
-      ((F = σ.F ∧ hF = σ.hF) ∨ ((hF, F) ∈ σ.pending ∧ gp.q ≤ (σ.fin hF).card)) := by
-  unfold finalizePrune
-  cases hb : gp.bestFinal σ with
+      ((F = σ.F ∧ hF = σ.hF) ∨ ((hF, F) ∈ σ.pending ∧ Q (σ.fin hF))) := by
+  rw [finalizePrune]
+  cases hb : bestFinal Q σ with
   | none => exact ⟨σ.F, σ.hF, rfl, Or.inl ⟨rfl, rfl⟩⟩
   | some r =>
-    obtain ⟨h1, h2, -⟩ := gp.bestFinal_eq_some hb
+    obtain ⟨h1, h2, -⟩ := bestFinal_eq_some Q hb
     exact ⟨r.2, r.1, rfl, Or.inr ⟨h1, h2⟩⟩
 
 /-- The height events: the finality step and the prune give `σ₁`, which then justifies
 (append the entry, keep the newest `K_W` pairs, advance), times out (advance) or stays. -/
+theorem heightEvents_cases (δt : Nat) (σ : ChainState n) :
+    ∃ F hF σ₁, σ₁ = { σ with F := F, hF := hF, pending := σ.pending.filter (fun p => hF < p.1) } ∧
+      ((F = σ.F ∧ hF = σ.hF) ∨ ((hF, F) ∈ σ.pending ∧ Q (σ.fin hF))) ∧
+      ((justifies Q σ₁ ∧ heightEvents Q δt σ = ChainState.advance
+          { σ₁ with J := σ₁.Th, hj := σ₁.h,
+                    pending := (σ₁.pending ++ [(σ₁.h, σ₁.Th)]).drop
+                      ((σ₁.pending ++ [(σ₁.h, σ₁.Th)]).length - 1),
+                    fin := Function.update σ₁.fin σ₁.h ∅ }) ∨
+        (¬ justifies Q σ₁ ∧ timesOut Q δt σ₁ ∧ heightEvents Q δt σ = ChainState.advance σ₁) ∨
+        (¬ justifies Q σ₁ ∧ ¬ timesOut Q δt σ₁ ∧ heightEvents Q δt σ = σ₁)) := by
+  obtain ⟨F, hF, he, hc⟩ := finalizePrune_eq Q σ
+  refine ⟨F, hF, _, rfl, hc, ?_⟩
+  rw [heightEvents]
+  rw [he]
+  dsimp only
+  split_ifs with h₁ h₂
+  · exact Or.inl ⟨h₁, rfl⟩
+  · exact Or.inr (Or.inl ⟨h₁, h₂, rfl⟩)
+  · exact Or.inr (Or.inr ⟨h₁, h₂, rfl⟩)
+
+end QuorumStep
+
+namespace FGParams
+
+variable (gp : FGParams)
+
+private theorem bestFinal_quorumStep (σ : ChainState gp.n) :
+    gp.bestFinal σ = QuorumStep.bestFinal (fun S => gp.q ≤ S.card) σ := by rfl
+
+private theorem finalizePrune_quorumStep (σ : ChainState gp.n) :
+    gp.finalizePrune σ = QuorumStep.finalizePrune (fun S => gp.q ≤ S.card) σ := by rfl
+
+theorem heightEvents_quorumStep (σ : ChainState gp.n) :
+    gp.heightEvents σ = QuorumStep.heightEvents (fun S => gp.q ≤ S.card) gp.δt σ := by
+  unfold FGParams.heightEvents QuorumStep.heightEvents
+  rw [gp.finalizePrune_quorumStep]
+  rfl
+
+/-- Stock counting specializes the quorum-parametric finality selection. -/
+theorem bestFinal_eq_some {σ : ChainState gp.n} {r : Nat × Nat} (h : gp.bestFinal σ = some r) :
+    r ∈ σ.pending ∧ gp.q ≤ (σ.fin r.1).card ∧
+      ∀ p ∈ σ.pending, gp.q ≤ (σ.fin p.1).card → p.1 ≤ r.1 :=
+  QuorumStep.bestFinal_eq_some (fun S => gp.q ≤ S.card) ((gp.bestFinal_quorumStep σ) ▸ h)
+
+/-- Stock counting specializes absence of a quorum-qualified pending pair. -/
+theorem bestFinal_eq_none {σ : ChainState gp.n} (h : gp.bestFinal σ = none) :
+    ∀ p ∈ σ.pending, (σ.fin p.1).card < gp.q := by
+  simpa using QuorumStep.bestFinal_eq_none (fun S => gp.q ≤ S.card)
+    ((gp.bestFinal_quorumStep σ) ▸ h)
+
+/-- The stock finality and pruning step. -/
+theorem finalizePrune_eq (σ : ChainState gp.n) :
+    ∃ F hF, gp.finalizePrune σ =
+        { σ with F := F, hF := hF, pending := σ.pending.filter (fun p => hF < p.1) } ∧
+      ((F = σ.F ∧ hF = σ.hF) ∨ ((hF, F) ∈ σ.pending ∧ gp.q ≤ (σ.fin hF).card)) := by
+  rw [gp.finalizePrune_quorumStep]
+  exact QuorumStep.finalizePrune_eq (fun S => gp.q ≤ S.card) σ
+
+/-- The stock height events specialize the quorum-parametric case split. -/
 theorem heightEvents_cases (σ : ChainState gp.n) :
     ∃ F hF σ₁, σ₁ = { σ with F := F, hF := hF, pending := σ.pending.filter (fun p => hF < p.1) } ∧
       ((F = σ.F ∧ hF = σ.hF) ∨ ((hF, F) ∈ σ.pending ∧ gp.q ≤ (σ.fin hF).card)) ∧
@@ -222,17 +332,18 @@ theorem heightEvents_cases (σ : ChainState gp.n) :
                     fin := Function.update σ₁.fin σ₁.h ∅ }) ∨
         (¬ gp.justifies σ₁ ∧ gp.timesOut σ₁ ∧ gp.heightEvents σ = ChainState.advance σ₁) ∨
         (¬ gp.justifies σ₁ ∧ ¬ gp.timesOut σ₁ ∧ gp.heightEvents σ = σ₁)) := by
-  obtain ⟨F, hF, he, hc⟩ := gp.finalizePrune_eq σ
-  refine ⟨F, hF, _, rfl, hc, ?_⟩
-  unfold heightEvents
-  rw [he]
-  dsimp only
-  split_ifs with h₁ h₂
-  · exact Or.inl ⟨h₁, rfl⟩
-  · exact Or.inr (Or.inl ⟨h₁, h₂, rfl⟩)
-  · exact Or.inr (Or.inr ⟨h₁, h₂, rfl⟩)
+  simpa only [gp.heightEvents_quorumStep, FGParams.justifies, FGParams.timesOut,
+    QuorumStep.justifies, QuorumStep.timesOut, KW] using
+    QuorumStep.heightEvents_cases (fun S => gp.q ≤ S.card) gp.δt σ
 
 end FGParams
+
+theorem Dynasty_heightEvents_quorumStep {n : Nat} {App : Type} (gp : FGParams)
+    (c : Dynasty.Cfg n App) (σ : ChainState n) :
+    Dynasty.heightEvents gp c σ = QuorumStep.heightEvents (Dynasty.dualQuorum c) gp.δt σ := by
+  unfold Dynasty.heightEvents QuorumStep.heightEvents QuorumStep.finalizePrune
+    QuorumStep.bestFinal
+  rfl
 
 end Consensus.Goldilocks.FG
 
