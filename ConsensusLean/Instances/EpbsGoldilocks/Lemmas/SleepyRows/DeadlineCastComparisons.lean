@@ -2,7 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 
 /-! # Comparisons at an honest deadline cast -/
@@ -33,9 +34,17 @@ theorem deadline_cast_ptc_of_service {g z : Time} (healthy : HealthyRun r g)
       t < Goldilocks.AC.freeze sp (k + 1) → P.ptc.counts v) ∧
     (∀ v t, (v, t) ∈ P.ptc → v.slot = k → A.ptc.counts v) := by
   obtain ⟨_, _, _, _, _, _, _, _, post, _⟩ := castState_iff.mp cast
+  have h0 : 0 ≤ slotStart r k := by
+    have := r.1.ΔAC_pos
+    change 0 ≤ 4 * r.1.ΔAC * (k : Time)
+    positivity
+  have restart {v : V} {l : Nat} (hr : RestartAt r v l) : evtTime r l ≤ slotStart r k := by
+    obtain ⟨t, ht⟩ := restart_event healthy.1.1 hr
+    rw [evtTime_of ht]
+    exact (restart_event_le_gst_of_healthy healthy.1.1 healthy.2.2
+      (List.mem_of_getElem? ht)).trans (max_le hg h0)
   exact deadline_ptc_of_relay healthy net proposed hQ hq he hs ht hy hz hg
-    (restarts_le_of_healthy healthy.1.1 healthy.2.2 hg _ _)
-    (restarts_le_of_healthy healthy.1.1 healthy.2.2 hg _ _) pre post
+    (fun _ _ hr => restart hr) (fun _ _ hr => restart hr) pre post
 
 /-- In a drained slot, the predecessor starts after GST, so both PTC
 comparisons follow from the drain's service. -/
