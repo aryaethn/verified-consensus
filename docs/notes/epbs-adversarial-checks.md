@@ -1365,3 +1365,47 @@ uses `CommitteeHonestHalf r (b.slot − k)`. `RecoveredDrained`'s catch-up claus
   Q.
 - **Side effect.** A voter now needs an earlier sample for older FULL edges that no current
   proposal crosses. That only removes options the proposer could not have taken either.
+
+### Update: the `¬parentViable` ingredient needs (C) to fail
+
+I tried to build the FG trace. Under Healthy with relay, the ingredient cannot coexist with
+`e = f = 0`. So §14's counterexample needs an extra assumption, a failure of (C), and is not a run
+of the healing rows as stated.
+
+- **`e = f = 0` forces the honest slot-k seats not to reach B.**
+  - Every honest slot-k seat (Healthy: all awake, more than half the committee) whose walk reaches
+    B is at B's fresh split (`slot = B.slot + 1`).
+  - Without the sample, `viable F` fails. So the seat chooses EMPTY when `⟨B, EMPTY⟩` is viable,
+    and PENDING otherwise.
+  - `present` (`Spec/AC.lean:123-124, 298`) maps PENDING to EMPTY for a non-current block.
+  - So the ballot extends `⟨B, EMPTY⟩`, and `e ≥` the honest count `> f`, even with wildcards,
+    since equivocators shift `e` and `f` equally. That makes the caster choose EMPTY.
+  - A seat that votes FULL sampled before `ts k + Δ`, which makes the proposer ready (§10). So
+    `e = f = 0` needs every honest slot-k walk to stop below B.
+- **Then nothing lifts `hmax` to `h(P) + 2`.**
+  - **No timeout.** C′ (slot k) cannot time out B's entry (slot k−1), since `δt ≥ 6`.
+  - **So C′ reaches `h(P) + 2` only by justifying B's entry.** That needs a quorum of rows naming
+    B, hence honest rows from honest FG sources at B, hence honest live fast locks at or above
+    `⟨B, pending⟩`.
+  - Those come from slot-(k−1) origin votes for B confirmed optimistically (at least ¾ actual)
+    before `ts(k−1) + 2Δ`.
+  - Relay then delivers those votes and B to every slot-k seat before the freeze `ts(k−1) + 3Δ`.
+    So B is in their frozen set, has a strict support majority, and is eligible and best at P. The
+    seats then reach B, which is a contradiction.
+- **B is the only route under the line hypothesis.** A block at `h(P) + 2` on another branch, or
+  an off-line J at `h(P) + 1`, needs honest rows on a line the honest votes do not follow. That is
+  (C), carried as a hypothesis.
+- **If instead there is an honest sibling D of B carrying the votes,** D outscores B at P, so the
+  proposer's walk never takes B.
+
+### Revised verdict for §14
+
+- **Under Healthy, relay and the (C) hypothesis, H2's trace is not realizable.** The older
+  disjunct of `hSplitF` holds: either an honest vote crosses B's status (§10), or the walk cannot
+  reach B through a non-viable parent.
+- **`HealthyReadPoint.proposal` and `heal_after_reset` are not refuted.**
+- **The `freshFullReady` extension is a hardening, not a required fix.** It makes the older edge
+  independent of (C) and of FG heights. It is optional for fradamt.
+- **B's older disjunct:** prove it from "every honest slot-k walk reaches B, or B's parent is
+  viable", plus (C).
+- **Not covered here:** G3's pre-GST slots, where relay fails. That case is §10's separate G3 gap.
