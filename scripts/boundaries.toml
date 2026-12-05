@@ -309,9 +309,6 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it); ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun; WarmLine only through the proposer-cover lemmas; WindowProposerSupply through ProposerSeats, OlderFastStatus and StatusReadinessRun, not through FollowSource."
 
 [[exception]]
-reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it). ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun. WindowProposerSupply reaches it through ProposerSeats, OlderFastStatus and StatusReadinessRun, not through FollowSource. WarmLine reaches it only through the proposer-cover lemmas."
-
-[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks",
