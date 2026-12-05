@@ -20,6 +20,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
@@ -333,15 +334,17 @@ private theorem regular_confirms_of_majority {sp : Goldilocks.AC.ACParams} {A : 
     {Φ : Frame sp.n} {s : Nat} {t : Time} {b : Node} (finite : Φ.tree.Finite)
     (root : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     (candidate : Confirmation.Candidate Φ s b) (hgen : b.root ≠ sp.genesisRoot)
-    (anchor : Extends Φ b (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) b)
     {seats H : Finset (Fin sp.n)} (sub : H ⊆ seats) (size : seats.card = sp.committeeSize)
     (majority : 2 * (seats \ H).card < seats.card)
     (part : (A.headView Φ s ⊤).participants ⊆ seats)
     (support : ∀ k ∈ H, ∃ a ∈ (A.headView Φ s ⊤).held, a.signer = k ∧
       a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support ∧
       a.target = b ∧ ∀ a' ∈ (A.headView Φ s ⊤).held, a'.signer = k → a' = a) :
-    Extends Φ b (AC.regular sp A Φ t s).latestConfirmed ∧
-      (⟨b, s, true, AC.fastExpiry sp A Φ t s⟩ : Lock) ∈ (AC.regular sp A Φ t s).locks := by
+    Confirmation.getConfirmation Φ s {A.headView Φ s ⊤ with support :=
+      (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support} = some b ∧
+    ((Extends Φ b (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) b) →
+      Extends Φ b (AC.regular sp A Φ t s).latestConfirmed ∧
+        (⟨b, s, true, AC.fastExpiry sp A Φ t s⟩ : Lock) ∈ (AC.regular sp A Φ t s).locks) := by
   classical
   let D : Declaration sp.n Node := {A.headView Φ s ⊤ with
     support := (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support}
@@ -370,6 +373,7 @@ private theorem regular_confirms_of_majority {sp : Goldilocks.AC.ACParams} {A : 
     rw [Finset.inter_eq_right.mpr hpart] at hcard'
     have h := hx.2
     omega
+  refine ⟨hc, fun anchor => ?_⟩
   have veto : ¬ AC.veto sp A Φ t b := fun h => anchor.elim h.1 h.2
   unfold AC.regular
   dsimp only
@@ -525,12 +529,16 @@ structure BatchOriginRules (r : (epbsSystem ep V).Run) (j s : Nat) (x w : Node) 
   replay : ∀ v i, ∀ e ∈ eventLog r v i, ∀ ℓ, e.cut = .ac ℓ → ∃ self,
       (epbsAC (Family.params (Reads.atCut r v i))).step self e.acPre ℓ.frame
         (evtTime r i) ℓ.call = (e.acPost, ℓ.emits)
+  tallyAt : ∀ v (i p : Nat) (e : LogEntry (Family.params (Reads.atCut r v i))),
+      (eventLog r v i)[p]? = some e → ∀ (q : Tally (Fintype.card V)),
+      q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length) →
+      q ∈ Reads.talliesAt r v i
   regular : ∀ v (i p : Nat), i < j → r.2.point.HonestAt v (evtTime r i) →
       ∀ (e : LogEntry (Family.params (Reads.atCut r v i))), (eventLog r v i)[p]? = some e →
       ∀ ℓ, e.cut = .ac ℓ → ∀ (q : Tally (Fintype.card V))
         (_ : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)),
         q.kind = .regular → Confirmation.getConfirmation q.frame q.slot q.heads = some w →
-        (q.slot < s → CompatibleNodes r x w) ∧ (q.slot = s → CompatibleNodes r x w)
+        q.slot < s → CompatibleNodes r x w
   optimistic : ∀ v (i p : Nat), i < j → r.2.point.HonestAt v (evtTime r i) →
       ∀ (e : LogEntry (Family.params (Reads.atCut r v i))), (eventLog r v i)[p]? = some e →
       ∀ ℓ, e.cut = .ac ℓ →
@@ -545,18 +553,25 @@ structure BatchOriginRules (r : (epbsSystem ep V).Run) (j s : Nat) (x w : Node) 
         (m = s + 1 → t < evtTime r j → CompatibleNodes r x w)
 
 private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
-    {j s : Nat} {x w : Node} (hj : j < r.2.events.length)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j s : Nat} {x w : Node}
+    {q₀ : Tally (Fintype.card V)} (read : RegularRead r y j q₀ s x)
     (ht : evtTime r j = slotStart r s + 6 * r.1.ΔAC) (hw : EventWithin r j w)
-    {z : Time} (hz : evtTime r j ≤ z)
+    {g z : Time} (net : NetService r g z) (hg : g ≤ slotStart r s)
+    (freeze : slotStart r s + 3 * r.1.ΔAC ≤ z) (hz : evtTime r j ≤ z)
     (unanimous : ∀ v i e ℓ em a, r.2.point.HonestAt v (evtTime r i) →
       e ∈ eventLog r v i → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head a →
       a.slot = s → evtTime r i ≤ z → a.target = x)
     (rules : BatchOriginRules r j s x w) : CompatibleNodes r x w := by
+  have hj := (regularRead_iff.mp read).1
   obtain ⟨v, i, p, hij, honest, e, he, ℓ, hℓ, h | h⟩ := hw
   · obtain ⟨q, hq, kind, select⟩ := h
-    have cmp := rules.regular v i p hij honest e he ℓ hℓ q hq kind select
-    exact (batch_regular_origin_age hv hij hj ht
-      (rules.replay v i e (List.mem_of_getElem? he) ℓ hℓ) hq kind).elim cmp.1 cmp.2
+    rcases batch_regular_origin_age hv hij hj ht
+      (rules.replay v i e (List.mem_of_getElem? he) ℓ hℓ) hq kind with old | same
+    · exact rules.regular v i p hij honest e he ℓ hℓ q hq kind select old
+    · have other : RegularRead r v i q s w := regularRead_iff.mpr
+        ⟨hij.trans hj, honest, rules.tallyAt v i p e he q hq, kind, same, same ▸ select⟩
+      exact nodesComparable_iff.mp (regularReads_comparable_of_relayed hv hnc
+        (regularRelayed_of_netService hv net) read other hg freeze)
   · obtain ⟨U, input, select⟩ := h
     obtain ⟨old, same, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
     rcases batch_optimistic_origin_age hv hij hj ht select with h | h | ⟨h, before⟩
@@ -722,19 +737,26 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     j (j + 1) (Nat.le_succ j) (List.getElem?_eq_some_iff.mp hev).1
   have hjhon : HonestCut r y j := ⟨hjk.le.trans hk, fun hf =>
     ready.2.2.1 (r.2.point.faultyAt_mono (htime.trans hj.le) hf)⟩
+  have selected := regular_confirms_of_majority (A := eraseState e.acPre) (sp := sp)
+    (t := t) finite root candidate hgen subset size faults
+      (by rw [hpre]; exact participants) (by rw [hpre]; exact supporters)
+  have ⟨_, read⟩ : ∃ q, RegularRead r y j q s ⟨B.root, .pending⟩ := by
+    refine ⟨_, regularRead_iff.mpr
+      ⟨(List.getElem?_eq_some_iff.mp hev).1, hkH ▸ ready.2.2.1, tally, rfl, rfl, ?_⟩⟩
+    have result := selected.1
+    rw [hpre] at result
+    exact result
   have preFloor := anchored ⟨B.root, .pending⟩ ⟨eraseBlock B, ⟨B, hC, rfl⟩, rfl⟩
   have anchor := batchAnchor_comparable_of_origins (t := t) hv hnc hjhon
     (runExtends_of_honestCut hv hjhon (extends_of_erase (fun _ h => h) preFloor))
     (A := eraseState e.acPre) (fun l hl => origins l (by rw [hpre] at hl; exact hl))
-    (fun l hl w hw hLw => BatchOriginRules.comparable hv (List.getElem?_eq_some_iff.mp hev).1
-      hj hw (hj.trans_le deadline) unanimous (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
+    (fun l hl w hw hLw => BatchOriginRules.comparable hv hnc read hj hw net hgz hfz
+      (hj.trans_le deadline) unanimous (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
   obtain ⟨_, ⟨D, hD, rfl⟩, hDr⟩ :=
     AC.anchor_root (A := eraseState e.acPre) (t := t) floorMem
   have hcomp := anchor.imp (runPath_in_erasedFrame hv hnc hjhon hC hD rfl hDr)
     (runPath_in_erasedFrame hv hnc hjhon hD hC hDr rfl)
-  obtain ⟨written, lock⟩ :=
-    regular_confirms_of_majority finite root candidate hgen hcomp subset size faults
-      (by rw [hpre]; exact participants) (by rw [hpre]; exact supporters)
+  obtain ⟨written, lock⟩ := selected.2 hcomp
   have hr := batchFrame_transport hv hnc hjk.le hk written held
   have hslot := (batch_regularPhase (r := r) y k s).1
   have hexp := AC.slot_le_fastExpiry (sp := sp) (A := eraseState e.acPre)
