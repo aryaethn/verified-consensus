@@ -222,6 +222,25 @@ private theorem emitted_head_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : St
   cases hv
   simp [AC.present, beacon_of_root sp (x := ⟨Q.root, .pending⟩) hroot hQ rfl, hslot]
 
+private theorem slot_of_tryHead_emission {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp} {v : HeadVote sp.n}
+    (hem : em ∈ (AC.tryHead sp A Φ t self).2) (hv : em.msg = .head v) : v.slot = sp.slot t := by
+  classical
+  unfold AC.tryHead at hem
+  dsimp only at hem
+  split at hem
+  · cases hem
+  generalize AC.walk sp A Φ t false = w at hem
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hem
+  split at hem
+  · cases hem
+  split at hem
+  · cases hem
+  obtain rfl := List.mem_singleton.mp hem
+  cases hv
+  rfl
+
 /-- Finish opening unanimity at the real pre-cast input. Run-level replay and the
 walk and sampling transfers must all refer to the same call, not the post-event state.
 Only strictly earlier opening HEADs may be used to justify the current optimistic anchor. -/
@@ -236,22 +255,31 @@ theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V
       let sp := Family.params (Reads.atCut r x k)
       let Φ := eraseFrame ℓ.frame
       let t := evtTime r k
-      ∃ A self, em ∈ (AC.tryHead sp A Φ t self).2 ∧
-        Set.InjOn Goldilocks.Block.root Φ.tree ∧ eraseBlock Q ∈ Φ.tree ∧ Q.slot = sp.slot t ∧
+      ∀ A self q, em ∈ (AC.tryHead sp A Φ t self).2 →
+        q.emittedHead = some v → q.frame = Φ → q.time = t → WalkInput sp q false A →
+        (∀ l ∈ A.locks,
+          (∃ m ∈ e.acPre.locks, m.slot = l.slot ∧ Extends Φ l.target m.target) ∨
+          ∃ U : State sp.n, A = AC.optimistic sp U Φ t ∧ l.slot = sp.slot t ∧
+            Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+              (U.headView Φ (sp.slot t) ⊤) = some l.target) →
+        Set.InjOn Goldilocks.Block.root Φ.tree ∧ eraseBlock Q ∈ Φ.tree ∧
         (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩ ∧
         ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
           ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
-            (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) :
-    OpeningHeadUnanimous r Q z := by
+            (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+    (hv : (epbsSystem ep V).Valid r) : OpeningHeadUnanimous r Q z := by
   apply (openingHeadUnanimous_iff r Q z).mpr
   intro x k
   induction k using Nat.strong_induction_on generalizing x with
   | _ k ih =>
-    intro e ℓ em v hx he hc hem hv hs hz
-    obtain ⟨A, _, hcast, hroot, hQ, hslot, hw, hr⟩ :=
-      castInput k (fun j hj y => ih j hj y) x e ℓ em v hx he hc hem hv hs hz
+    intro e ℓ em v hx he hc hem hmsg hs hz
+    obtain ⟨self, A, q, hcast, _, hhead, hframe, htime, hwalk, hlocks⟩ :=
+      eventLog_head_tally hv he hc hem hmsg
+    obtain ⟨hroot, hQ, hw, hr⟩ := castInput k (fun j hj y => ih j hj y) x e ℓ em v hx
+      he hc hem hmsg hs hz A self q hcast hhead hframe htime hwalk hlocks
+    have hslot := hs.symm.trans (slot_of_tryHead_emission hcast hmsg)
     exact emitted_head_of_ready_walk (A := A) (t := evtTime r k)
-      (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hcast hv
+      (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hcast hmsg
 
 /-- If a consumer holds a descendant of the designated carrier, the carrier and
 the protected source are in its own tree. The carrier keeps its height even if
