@@ -18,6 +18,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OutboxShape
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.PayloadSide
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalReadLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.QuietRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -46,6 +47,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.SlowLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
@@ -85,6 +87,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OwnEm
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PostReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
@@ -142,6 +145,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection

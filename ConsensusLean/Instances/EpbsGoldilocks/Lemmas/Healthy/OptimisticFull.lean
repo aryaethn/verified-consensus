@@ -15,6 +15,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
+import Mathlib.Tactic.Ring
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -80,55 +82,12 @@ theorem payload_ready_of_release (hv : (epbsSystem ep V).Valid r)
       r.2.cutTime j < max w (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) + r.1.ΔAC ∧
       ReadyPayload b (Reads.atCut r y j).node.ac.holds (Reads.atCut r y j).node.ac.sampled id := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  set T : Time := 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC with hT
   obtain ⟨P, i, u, hb, hs, hx, hiT, hav, hu⟩ := promptRelease_admitted hv hS hPR
-  have hd : deadline r y k (max (evtTime r i) g) r.1.ΔAC ≤ T := by
-    have h1 := deadline_le (r := r) (y := y) (k := k) (τ := max (evtTime r i) g)
-      (δ := r.1.ΔAC) hrs
-    have h2 : max (max (evtTime r i) g) (4 * r.1.ΔAC * b.slot + r.1.ΔAC) ≤
-        4 * r.1.ΔAC * b.slot + r.1.ΔAC := max_le (max_le hiT hg) le_rfl
-    linarith
-  obtain ⟨u', hu'T, hu'⟩ := envelope_held_before_of_max hv hnet hx hs hy hc hz hd hk
-  -- the first stamp `e₀` of `P` at `y`'s final cut
-  have hkl : k < r.2.events.length := hc.1
-  let Lf := (Reads.atCut r y r.2.events.length).node.ac.envelopes
-  have huf : (P, u') ∈ Lf := envelope_mono r.2 hv y hkl.le le_rfl hu'
-  let Fs := Lf.toFinset.filter (fun q : Envelope (Fintype.card V) × Time => q.1 = P)
-  obtain ⟨q, hq, hmin⟩ := Fs.exists_min_image Prod.snd
-    ⟨(P, u'), Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr huf, rfl⟩⟩
-  obtain ⟨hqL, hqP⟩ := Finset.mem_filter.mp hq
-  obtain ⟨P', e₀⟩ := q
-  simp only at hqP
-  subst hqP
-  have hheld : (P', e₀) ∈ Lf := List.mem_toFinset.mp hqL
-  have hfirst : ∀ τ, (P', τ) ∈ Lf → e₀ ≤ τ := fun τ hτ =>
-    hmin (P', τ) (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hτ, rfl⟩)
-  have he₀ : e₀ < T := lt_of_le_of_lt (hfirst u' huf) hu'T
-  have hle : max (max u w) e₀ + r.1.ΔAC ≤ max w T + r.1.ΔAC := by
-    have : max (max u w) e₀ ≤ max w T :=
-      max_le (max_le (le_max_of_le_right (by linarith)) (le_max_left _ _))
-        (le_max_of_le_right he₀.le)
-    linarith
-  obtain ⟨j, hj, hjlo, hjlt, hjP, rc, -, hsam⟩ := sample_before_max hS hb hav hw hheld hfirst
-    (hle.trans hH) (fun hf' => hHon (r.2.point.faultyAt_mono hle hf'))
-    (fun τ h₁ h₂ => hAwake τ h₁ (h₂.trans hle))
-  refine ⟨j, hj, le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) hjlo,
-    lt_of_lt_of_le hjlt hle, P', ⟨e₀, hjP⟩, hb, rc, ?_⟩
-  obtain ⟨-, h1, h2, h3⟩ := hb
-  have hid : (⟨P'.slot, P'.root, P'.payload⟩ : PayloadId) = payloadId b := by
-    simp only [payloadId, h1, h2, ← h3, id]
-  rw [hid]
-  exact hsam
-
-/-- **A ready payload stays ready** at every later cut within the execution: envelopes and
-samples persist, restarts included (`envelope_mono`, `samples_mono`). -/
-theorem readyPayload_persist (hv : (epbsSystem ep V).Valid r) {b : Beacon (Fintype.card V)}
-    {y : V} {j m : Nat} (hjm : j ≤ m) (hm : m ≤ r.2.events.length)
-    (h : ReadyPayload b (Reads.atCut r y j).node.ac.holds (Reads.atCut r y j).node.ac.sampled
-      id) :
-    ReadyPayload b (Reads.atCut r y m).node.ac.holds (Reads.atCut r y m).node.ac.sampled id := by
-  obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
-  exact ⟨P, ⟨u, envelope_mono r.2 hv y hjm hm hu⟩, hb, ⟨w, samples_mono r.2 y hjm hw⟩⟩
+  have h2 : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC = 4 * r.1.ΔAC * b.slot + r.1.ΔAC + r.1.ΔAC := by
+    ring
+  rw [h2] at hH hHon hAwake ⊢
+  exact payload_ready_of_admitted hv hS hnet hb hs hx hiT hav hu hg hy hc hz hrs (by linarith)
+    hw hH hHon hAwake
 
 /-- **A promptly released payload is ready at every read from a delay after the later of the
 reader's wake and `ts(b.slot) + 2Δ`**: `payload_ready_of_release` and `readyPayload_persist`. -/
