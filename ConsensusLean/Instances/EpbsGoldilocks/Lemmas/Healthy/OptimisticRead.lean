@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 
 /-! # The optimistic beacon read: a HEAD vote stays in the reader's support
@@ -312,6 +314,112 @@ theorem step_latest_onLine {Ψ : Frame sp.n}
       (hsub fun e he => ?_)) seats F hseats hFault self hPool
     · split <;> exact hE
     · exact tryHead_heads_sub self e (by rw [optimistic_pool]; exact he)
+  | restart => exact hE
+
+/-- A fast lock of slot `σ`, unexpired at `σ`, at or above `x`. -/
+def LockAbove (Φ : Frame sp.n) (x : Node) (σ : Nat) (A : State sp.n) : Prop :=
+  ∃ l ∈ A.locks, l.fast = true ∧ l.slot = σ ∧ σ ≤ l.expiry ∧ Extends Φ x l.target
+
+theorem lockAbove_iff {x : Node} {σ : Nat} : LockAbove Φ x σ A ↔
+    ∃ l ∈ A.locks, l.fast = true ∧ l.slot = σ ∧ σ ≤ l.expiry ∧ Extends Φ x l.target := Iff.rfl
+
+section LockAbove
+
+variable (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+  {x : Node} (hx : ∃ B ∈ Φ.tree, B.root = x.root)
+  (hDom : ∀ A' : State sp.n, domain sp A' Φ Φ.tree x)
+include hTree hRoot hx hDom
+
+/-- The lock stays live, at or above `x`. -/
+theorem live_lockAbove (h : LockAbove Φ x (sp.slot t) A) :
+    ∃ l ∈ live sp A Φ t, l.fast = true ∧ l.slot = sp.slot t ∧ sp.slot t ≤ l.expiry ∧
+      Extends Φ x l.target := by
+  obtain ⟨l₀, h₀, hf, hs, he, hxl⟩ := h
+  obtain ⟨l, hl, hls, hlf, hle, hxl'⟩ :=
+    exists_live (t := t) hTree hRoot h₀ he (root_of_extends hx hxl) (hDom A) hxl
+  exact ⟨l, hl, hlf ▸ hf, hls.trans hs, hle ▸ he, hxl'⟩
+
+theorem optimistic_lockAbove (h : LockAbove Φ x (sp.slot t) A) :
+    LockAbove Φ x (sp.slot t) (optimistic sp A Φ t) := by
+  classical
+  unfold optimistic
+  dsimp only
+  have h' : LockAbove Φ x (sp.slot t) (if joined sp A t ∧ 0 < sp.slot t ∧
+      t < sp.ts (sp.slot t) + 2 * sp.Δ then {A with tallies := ⟨.optimistic, Φ, t, sp.slot t,
+        A.headView Φ (sp.slot t) ⊤, none, none, none⟩ :: A.tallies} else A) := by
+    split <;> exact h
+  split
+  · exact h'
+  · obtain ⟨l, hl, hrest⟩ := live_lockAbove hTree hRoot hx hDom h'
+    exact ⟨l, List.mem_cons_of_mem _ hl, hrest⟩
+
+theorem unlock_lockAbove (h : LockAbove Φ x (sp.slot t) A) (V : Declaration sp.n Node) :
+    LockAbove Φ x (sp.slot t) (unlock sp A Φ t V (sp.slot t - 1)) := by
+  classical
+  obtain ⟨l, hl, hf, hs, he, hxl⟩ := live_lockAbove hTree hRoot hx hDom h
+  refine ⟨l, ?_, hf, hs, he, hxl⟩
+  unfold unlock
+  refine List.mem_map.mpr ⟨l, hl, ?_⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+
+theorem tryHead_lockAbove (h : LockAbove Φ x (sp.slot t) A) (self : Fin sp.n) :
+    LockAbove Φ x (sp.slot t) (tryHead sp A Φ t self).1 := by
+  unfold tryHead
+  dsimp only
+  split
+  · exact h
+  have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  simp only [Bool.false_eq_true, ↓reduceIte] at hw
+  have hU : LockAbove Φ x (sp.slot t) U := by
+    obtain ⟨l, hl, hrest⟩ := unlock_lockAbove hTree hRoot hx hDom h (views sp A Φ t false)
+    exact ⟨l, hw ▸ hl, hrest⟩
+  dsimp only
+  split
+  · exact h
+  split
+  · exact hU
+  refine optimistic_lockAbove hTree hRoot hx hDom ?_
+  obtain ⟨l, hl, hrest⟩ := hU
+  exact ⟨l, by rw [(receive_locks _).1]; exact hl, hrest⟩
+
+theorem tick_lockAbove (h : LockAbove Φ x (sp.slot t) A) (self : Fin sp.n)
+    (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) : LockAbove Φ x (sp.slot t) (tick sp A Φ t self).1 := by
+  unfold tick
+  dsimp only
+  split_ifs <;>
+    first
+    | exact h
+    | exact tryHead_lockAbove hTree hRoot hx hDom h self
+
+end LockAbove
+
+/-- **One AC call keeps a fast lock of its slot at or above `x`** before the regular
+confirmation time, when `x` is rooted and in the domain of the call's erased frame. -/
+theorem step_lockAbove {Ψ : Frame sp.n} (hTree : (eraseFrame Ψ).tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) (eraseFrame Ψ).tree) {x : Node}
+    (hx : ∃ B ∈ (eraseFrame Ψ).tree, B.root = x.root)
+    (hDom : ∀ A' : State sp.n, domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x)
+    (h : LockAbove (eraseFrame Ψ) x (sp.slot t) A) (self : Fin sp.n)
+    (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call) :
+    LockAbove (eraseFrame Ψ) x (sp.slot t) ((epbsAC sp).step self A Ψ t c).1 := by
+  have hE : LockAbove (eraseFrame Ψ) x (sp.slot t) (eraseState A) := h
+  cases c with
+  | tick => exact tick_lockAbove hTree hRoot hx hDom hE self ht
+  | proposal =>
+    obtain ⟨l, hl, hrest⟩ := hE
+    exact ⟨l, by
+      change l ∈ (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1.locks
+      rw [proposal_locks]; exact hl, hrest⟩
+  | toFG => exact hE
+  | message m =>
+    refine tryHead_lockAbove hTree hRoot hx hDom (optimistic_lockAbove hTree hRoot hx hDom ?_) self
+    obtain ⟨l, hl, hrest⟩ := hE
+    exact ⟨l, by rw [(receive_locks m).1]; exact hl, hrest⟩
+  | block B =>
+    refine tryHead_lockAbove hTree hRoot hx hDom (optimistic_lockAbove hTree hRoot hx hDom ?_) self
+    split <;> exact hE
   | restart => exact hE
 
 end AC
