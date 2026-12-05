@@ -281,6 +281,7 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusWriters",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThroughRun",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WarmLine",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun",
@@ -288,6 +289,9 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it); ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun."
+
+[[exception]]
+reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it). WarmLine reaches it only through the proposer-cover lemmas."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
