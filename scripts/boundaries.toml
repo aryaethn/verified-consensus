@@ -1576,6 +1576,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PostReset"]
