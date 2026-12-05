@@ -2,7 +2,10 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularClose
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
@@ -514,6 +517,73 @@ theorem eventLog_healthy_regular_close {V : Type} [Fintype V] [DecidableEq V]
     simp only [List.append_assoc, List.singleton_append]
     rfl
   · exact List.mem_append_right _ (List.mem_singleton_self q)
+
+open Goldilocks.AC Compat in
+/-- If the healthy casts name the same candidate and resolve above the reader's
+floor, the exact regular tick installs its still-unexpired fast lock. -/
+theorem healthy_close_fast_lock {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g z : Time} {s j : Nat} {y : V} {b : Node}
+    (hh : HealthyRun r g) (hn : NetService r g z) (hz : z ≤ r.2.horizon)
+    (hs : 1 ≤ s) (hg : g ≤ slotStart r (s - 1)) (hgs : max g 0 ≤ slotStart r s)
+    (hf : slotStart r s + 3 * r.1.ΔAC ≤ z)
+    (he : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
+    (hy : r.2.point.HonestAt y (evtTime r j))
+    (hcasts : ∀ a i, EmittedAt r a i → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.target = b)
+    (hfloor : ∀ B ∈ HonestBlocks r, B.root = b.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y (j + 1)).node.fg.F B ∧
+      B.slot ≤ s ∧ (B.slot = s → b.status = .pending)) :
+    let t := slotStart r (s + 1) + 2 * r.1.ΔAC
+    let L := (Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
+      (Model.mempool r.2.inbox y t)
+    let sp := params L
+    let Φ := eraseFrame L.node.fg.toFrame
+    let A := eraseState L.node.ac
+    Φ.tree.Finite → Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree →
+    Confirmation.Candidate Φ s b → b.root ≠ sp.genesisRoot →
+    (Extends Φ b (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) b) →
+    ∃ e expiry, (eventLog r y j)[0]? = some e ∧
+      (⟨b, s, true, expiry⟩ : Lock) ∈ e.acPost.locks ∧ sp.slot t ≤ expiry ∧ sp.slot t ≤ s + 2 := by
+  classical
+  intro t L sp Φ A hfin hkey hc hgen hanchor
+  obtain ⟨hslot, hq, e, hlog, -, hpost⟩ := eventLog_healthy_regular_close hh hgs he
+  let seats := r.2.sel (.c1 s)
+  let H := seats.filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have hcard : seats.card = sp.committeeSize := by
+    have h := (show r.2.ExecutionValid from hh.1.1).selValid (.c1 s)
+    change seats.card = min ep.headSeats (Fintype.card V) at h
+    exact h.trans (min_comm _ _)
+  have hp : seats.Nonempty := Finset.card_pos.mp (by
+    rw [hcard]
+    exact lt_min (Fintype.card_pos_iff.mpr ⟨y⟩) ep.headSeats_pos)
+  have hΔ := r.1.ΔAC_pos
+  have hhf := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hh.2.2 (s := s)
+    (show max g 0 ≤ slotStart r s + r.1.ΔAC by linarith only [hgs, hΔ])
+    (show slotStart r s + r.1.ΔAC ≤ r.2.horizon by linarith only [hz, hf, hΔ])) hp
+  have hdiff : seats \ H = seats.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon := by
+    ext k
+    simp only [H, Finset.mem_sdiff, Finset.mem_filter]
+    tauto
+  have hpart : (A.headView Φ s ⊤).participants ⊆ seats := by
+    intro k hk
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨-, -, -, -, _, hR, -, hAU, -, -⟩ := regular_event hh.1.1 y hq rfl
+    obtain ⟨u, hu, hslot'⟩ := (AC.regTally_iff.mp hR).2.2.2.2.1 a ha
+    change a.slot = s at hslot'
+    have hseat := (seated_iff.mp (seated_atCut hh.1.1 y (j + 1))).2 _ (hAU _ hu)
+    rw [hslot'] at hseat
+    exact hseat
+  have hlock := AC.regular_fast_lock_of_unanimous (t := t) hfin hkey hc hgen seats H
+    (Finset.filter_subset _ _) hcard (hdiff.symm ▸ hhf) hpart (fun k hk => by
+      obtain ⟨hks, hkh⟩ := Finset.mem_filter.mp hk
+      obtain ⟨a, ha, hak, hsu, hu, i, hei, has⟩ :=
+        healthy_regular_support_of_seat hh hn hz hs hg hf hq rfl rfl hy hks hkh
+          (fun a i hai hak has B hB hr => by
+            have ht := hcasts a i hai has (hak.symm ▸ hkh)
+            simpa only [ht, has] using hfloor B hB (hr.trans (congrArg Node.root ht)))
+      exact ⟨a, ha, hak, hsu, hcasts a i hei has (hak.symm ▸ hkh), hu⟩) hanchor
+  have hle : sp.slot t ≤ s + 2 := by rw [hslot]; omega
+  exact ⟨e, _, hlog, hpost.symm ▸ hlock, AC.slot_le_fastExpiry hle, hle⟩
 
 /-- At an awake regular-close tick, a scheduled FG member's actual `.toFG` duty starts
 with the exact locks installed by the first logged call, even if the frame has changed. -/

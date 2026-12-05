@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
@@ -113,8 +114,40 @@ def SignedProposalCut {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
       let proposalStore := fgBeforeCall r y i q
       let pre := fgBeforeCall r y i p
       proposalStore = pre ∧ ℓ.frame = proposalStore.toFrame ∧ D ∈ pre.tree ∧
-      B.fgView.atts = pre.proposalAttestations D ∧
+      B.fgView.atts = pre.proposalAttestations d.head ∧
       pre.onBlock B = some (fgBeforeCall r y i (p+1))
+
+open Classical Family Wire in
+/-- The item candidate and the logged proposer read use the same parent and FG
+attestations. The proposing duty itself does not change the FG store. -/
+theorem actLog_propose_item {ep : EpbsParams} {p : Model.Public}
+    (L : Local ep p) (s : Nat) {it : Item p.n} {args : List (Object p.n)}
+    (hm : (Model.Msg.item it, args) ∈ (act L (.propose s)).2) :
+    ∃ (e : LogEntry (params L)) (ℓ : ACLabel (epbsAC (params L))), ∃ d h,
+      (CallLog.actLog L (.propose s)).2 = [e] ∧
+      e.origin = .duty (.propose s) ∧ e.cut = .ac ℓ ∧ ℓ.call = .proposal ∧
+      ℓ.frame = L.node.fg.toFrame ∧
+      ((epbsAC (params L)).proposal e.acPre ℓ.frame L.time).2 = some (d, h) ∧
+      parentRoot ep.genesisRoot it.parent = d.head.root ∧
+      it.atts = L.node.fg.proposalAttestations d.head ∧
+      (CallLog.actLog L (.propose s)).1.1.node.fg = L.node.fg := by
+  have hr : (Goldilocks.Node.acProposal L.node L.time).2.2 =
+      ((epbsAC (params L)).proposal L.node.ac L.node.fg.toFrame L.time).2 := rfl
+  cases he : ((epbsAC (params L)).proposal L.node.ac L.node.fg.toFrame L.time).2 with
+  | none =>
+    simp only [act, hr, he, List.not_mem_nil] at hm
+  | some out =>
+    obtain ⟨d, h⟩ := out
+    simp only [act, hr, he, List.mem_singleton, Prod.mk.injEq, Model.Msg.item.injEq] at hm
+    obtain ⟨rfl, _⟩ := hm
+    let post := (Goldilocks.Node.acProposal L.node L.time).1.ac
+    refine ⟨⟨.duty (.propose s), .ac ⟨.proposal, L.node.fg.toFrame, []⟩, L.node.ac, post⟩,
+      _, d, h, ?_, rfl, rfl, rfl, rfl, he, FGProjection.Calls.parentRoot_parentRef _ _, rfl, ?_⟩
+    · simp only [CallLog.actLog, hr, he]
+      rfl
+    · rw [CallLog.actLog_state]
+      simp only [act]
+      split <;> rfl
 
 open Classical Family Wire in
 /-- The first log entry of direct own admission is the accepted FG block, before the
