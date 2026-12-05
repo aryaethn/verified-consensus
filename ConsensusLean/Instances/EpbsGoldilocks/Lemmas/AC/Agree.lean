@@ -1518,7 +1518,7 @@ private theorem proposed_cast_early (hv : (epbsSystem ep V).Valid r)
     (ht : qy.time < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) :
     h.target = ⟨C.root,.pending⟩ := by
   let sp := Family.params (Reads.atCut r y j)
-  obtain ⟨A,_,hys,_,_,hr,hw,_,_,_,_,self,e,he,hm⟩ := walkInput_of_head_cast r hv hyq hh
+  obtain ⟨A,_,hys,_,_,hr,hw,_,_,_,_,⟨self,e,he,hm⟩,_⟩ := walkInput_of_head_cast r hv hyq hh
   have hslot : sp.slot qy.time = s+1 := hys.symm.trans hs
   have hEarly : qy.time < sp.ts (sp.slot qy.time) + sp.Δ := by
     rw [hslot]
