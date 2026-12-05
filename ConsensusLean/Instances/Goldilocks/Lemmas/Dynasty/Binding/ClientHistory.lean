@@ -11,7 +11,11 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbo
 public import ConsensusLean.Lemmas.Model.Candidates
 public import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Model.DutyFold
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Shape
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.AttGuard
 
+set_option linter.style.longFile 1800
 public section
 namespace Consensus.Goldilocks.Dynasty.Store
 variable {P : Params} {ACP : Type} {R : Registry P.n}
@@ -686,6 +690,76 @@ private def Signs (v : V)
       st.fg.toStore.attest st.envelope.node.record st.envelope.self C = some (a, Λ')
 
 omit [DecidableEq V] in
+private theorem queued_release (key : Fin (Fintype.card V))
+    {signed : FG.Att (Fintype.card V) → Prop} :
+    ∀ (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) cs,
+      Queued (nd.st.1 hn).envelope signed →
+      Queued ((Model.releaseAll (protoOf (compiled (AsChainShape.goldilocks S P)) E)
+        rho.hash key nd cs).1.st.1 hn).envelope signed
+  | nd, [], h => h
+  | nd, c :: cs, h => by
+    unfold Model.releaseAll
+    split
+    · exact queued_release key _ cs
+        (queued_recordOwn (nd.st.1 hn) c (Model.digests rho.hash c) h)
+    · exact queued_release key nd cs h
+
+omit [DecidableEq V] in
+private theorem queued_duty {v : V} {signed : FG.Att (Fintype.card V) → Prop}
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (d)
+    (h : Queued (nd.st.1 hn).envelope signed) :
+    Queued ((rho.dutyStep v nd d).1.st.1 hn).envelope
+      (fun a => signed a ∨ Signs S P rho hn v nd d a) := by
+  unfold Model.Run.dutyStep
+  split
+  · rename_i hsel
+    apply queued_release S P rho hn
+    cases d with
+    | act s k => exact queued_mono h fun _ ha => Or.inl ha
+    | propose s hs =>
+      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+      rw [dite_eq_left hn]
+      exact queued_mono (queued_propose _ _ _ _ h) fun _ ha => Or.inl ha
+    | pollPropose t =>
+      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+      rw [dite_eq_left hn]
+      exact queued_mono (queued_tick _ _ _ h) fun _ ha => Or.inl ha
+    | poll t =>
+      dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+      rw [dite_eq_left hn]
+      apply queued_mono (queued_pollBatch (nd.st.1 hn) (S.release (pubOf E)) t h).1
+      intro a ha
+      rcases ha with ha | ⟨hd, ha⟩
+      · exact Or.inl ha
+      · exact Or.inr ⟨t, rfl, hsel, hd, ha⟩
+  · exact queued_mono h (fun _ ha => Or.inl ha)
+
+omit [DecidableEq V] in
+private theorem queued_duties {v : V} {signed : FG.Att (Fintype.card V) → Prop}
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (ds)
+    (h : Queued (nd.st.1 hn).envelope signed) :
+    Queued ((rho.runDuties v nd ds).1.st.1 hn).envelope
+      (fun a => signed a ∨ ∃ q d, ds[q]? = some d ∧
+        Signs S P rho hn v (rho.runDuties v nd (ds.take q)).1 d a) := by
+  induction ds using List.reverseRecOn with
+  | nil => exact queued_mono h (fun _ ha => Or.inl ha)
+  | append_singleton ds d ih =>
+    rw [rho.runDuties_append_fst]
+    change Queued ((rho.dutyStep v (rho.runDuties v nd ds).1 d).1.st.1 hn).envelope _
+    apply queued_mono (queued_duty S P rho hn _ d ih)
+    intro a ha
+    rcases ha with (ha | ⟨q, d', hq, hs⟩) | hs
+    · exact Or.inl ha
+    · have hlt : q < ds.length := List.getElem?_eq_some_iff.mp hq |>.1
+      refine Or.inr ⟨q, d', ?_, ?_⟩
+      · simpa [List.getElem?_append, hlt] using hq
+      · simpa only [List.take_append_of_le_length (Nat.le_of_lt hlt)] using hs
+    · exact Or.inr ⟨ds.length, d, by simp, by simpa using hs⟩
+
+omit [DecidableEq V] in
 private theorem history_duty_sign {v : V} {signed : FG.Att (Fintype.card V) → Prop}
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (d)
     (h : History S P hn (rho.ownKey v) nd.st signed) :
@@ -831,6 +905,157 @@ private theorem signs_event {v : V} {i q : Nat} {a : FG.Att (Fintype.card V)}
   | tick he hw hp => exact ⟨_, he, rfl⟩
   | deliver he hp => exact ⟨_, he, rfl⟩
 
+private theorem signs_of_tick {v : V} {i q : Nat} {t : Time} {d} {a}
+    (he : rho.events[i]? = some (.tick v t)) (hw : E.awake v t = true)
+    (hd : ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)[q]? = some d)
+    (hs : Signs S P rho hn v (rho.runDuties v
+      ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+        (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+        (rho.stateBefore i v).seen⟩
+      (((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t).take q)).1 d a) :
+    EngineSignsAt S P rho hn v i q a := by
+  obtain ⟨k, rfl, hsel, hdue, C, Λ', hC, ha⟩ := hs
+  exact ⟨_, .tick he hw (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hd).1),
+    k, Or.inl ⟨t, he, hw, hd⟩, hsel, hdue, C, Λ', hC, ha⟩
+
+private theorem signs_of_deliver {v : V} {i q : Nat} {t : Time} {o d a}
+    (he : rho.events[i]? = some (.deliver v o t))
+    (hd : ((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t)[q]? = some d)
+    (hs : Signs S P rho hn v (rho.runDuties v
+      ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+        (rho.stateBefore i v).st o (Model.digests rho.hash o),
+        (rho.stateBefore i v).seen ++ [o]⟩
+      (((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t).take q)).1 d a) :
+    EngineSignsAt S P rho hn v i q a := by
+  obtain ⟨k, rfl, hsel, hdue, C, Λ', hC, ha⟩ := hs
+  exact ⟨_, .deliver he (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hd).1),
+    k, Or.inr ⟨t, o, he, hd⟩, hsel, hdue, C, Λ', hC, ha⟩
+
+private theorem queued_before (v : V) (i : Nat) :
+    Queued ((rho.stateBefore i v).st.1 hn).envelope
+      (fun a => ∃ j q, j < i ∧ EngineSignsAt S P rho hn v j q a) := by
+  induction i with
+  | zero => constructor <;> intro _ h <;> cases h
+  | succ i ih =>
+    have hold : ∀ a, (∃ j q, j < i ∧ EngineSignsAt S P rho hn v j q a) →
+        ∃ j q, j < i + 1 ∧ EngineSignsAt S P rho hn v j q a := by
+      rintro a ⟨j, q, hj, hs⟩
+      exact ⟨j, q, by omega, hs⟩
+    cases he : rho.events[i]? with
+    | none =>
+      have hst : rho.stateBefore (i + 1) = rho.stateBefore i := by
+        simp only [Model.Run.stateBefore, List.take_add_one, he,
+          Option.toList_none, List.append_nil]
+      rw [hst]
+      exact queued_mono ih hold
+    | some e =>
+      rw [rho.stateBefore_succ he]
+      cases e with
+      | tick u t =>
+        by_cases hu : v = u
+        · subst u
+          simp only [Model.Run.step, Function.update_self, Model.Run.tick]
+          split
+          · rename_i hw
+            apply queued_release S P rho hn
+            apply queued_mono (queued_duties S P rho hn
+              ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+                (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+                (rho.stateBefore i v).seen⟩ _ ih)
+            rintro a (ha | ⟨q, d, hd, hs⟩)
+            · exact hold a ha
+            · exact ⟨i, q, by omega, signs_of_tick S P rho hn he hw hd hs⟩
+          · exact queued_mono ih hold
+        · simpa only [Model.Run.step, Function.update_of_ne hu] using queued_mono ih hold
+      | deliver u o t =>
+        by_cases hu : v = u
+        · subst u
+          simp only [Model.Run.step, Function.update_self, Model.Run.deliver]
+          apply queued_release S P rho hn
+          apply queued_mono (queued_duties S P rho hn
+            ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+              (rho.stateBefore i v).st o (Model.digests rho.hash o),
+              (rho.stateBefore i v).seen ++ [o]⟩ _
+            (queued_process ((rho.stateBefore i v).st.1 hn) o (Model.digests rho.hash o) ih))
+          rintro a (ha | ⟨q, d, hd, hs⟩)
+          · exact hold a ha
+          · exact ⟨i, q, by omega, signs_of_deliver S P rho hn he hd hs⟩
+        · simpa only [Model.Run.step, Function.update_of_ne hu] using queued_mono ih hold
+      | restart u t =>
+        by_cases hu : v = u
+        · subst u
+          simp only [Model.Run.step, Function.update_self]
+          apply queued_mono (p := fun a => ∃ j q,
+            j < i ∧ EngineSignsAt S P rho hn v j q a) (hp := hold)
+          change Queued (NodeAsChainShape.restore
+            (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
+            (rho.ownKey v) ((rho.stateBefore i v).st.1 hn) t).envelope _
+          unfold NodeAsChainShape.restore
+          dsimp only [AsChainShape.adapter]
+          exact queued_apply _ none _ ih
+        · simpa only [Model.Run.step, Function.update_of_ne hu] using queued_mono ih hold
+
+private theorem queued_cut {v : V} {i p : Nat} {nd}
+    (hc : EngineDutyCut S P rho v i p nd) :
+    Queued (nd.st.1 hn).envelope (fun a => ∃ j q, (j < i ∨ j = i ∧ q < p) ∧
+      EngineSignsAt S P rho hn v j q a) := by
+  cases hc with
+  | tick he hw hp =>
+    rename_i t
+    apply queued_mono (queued_duties S P rho hn
+      ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+        (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+        (rho.stateBefore i v).seen⟩ _ (queued_before S P rho hn v i))
+    rintro a (⟨j, q, hj, ha⟩ | ⟨q, d, hd, ha⟩)
+    · exact ⟨j, q, Or.inl hj, ha⟩
+    · have hq : q < p := lt_of_lt_of_le
+        (List.getElem?_eq_some_iff.mp hd).1 (List.length_take_le _ _)
+      rw [List.getElem?_take_of_lt hq] at hd
+      simp only [List.take_take, Nat.min_eq_left (Nat.le_of_lt hq)] at ha
+      exact ⟨i, q, Or.inr ⟨rfl, hq⟩, signs_of_tick S P rho hn he hw hd ha⟩
+  | deliver he hp =>
+    rename_i t o
+    apply queued_mono (queued_duties S P rho hn
+      ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+        (rho.stateBefore i v).st o (Model.digests rho.hash o),
+        (rho.stateBefore i v).seen ++ [o]⟩ _
+      (queued_process ((rho.stateBefore i v).st.1 hn) o (Model.digests rho.hash o)
+        (queued_before S P rho hn v i)))
+    rintro a (⟨j, q, hj, ha⟩ | ⟨q, d, hd, ha⟩)
+    · exact ⟨j, q, Or.inl hj, ha⟩
+    · have hq : q < p := lt_of_lt_of_le
+        (List.getElem?_eq_some_iff.mp hd).1 (List.length_take_le _ _)
+      rw [List.getElem?_take_of_lt hq] at hd
+      simp only [List.take_take, Nat.min_eq_left (Nat.le_of_lt hq)] at ha
+      exact ⟨i, q, Or.inr ⟨rfl, hq⟩, signs_of_deliver S P rho hn he hd ha⟩
+
+/-- Delayed release retains the actual earlier engine signing. -/
+theorem engine_held_att_signed {v : V} {i p : Nat} {nd}
+    (hc : EngineDutyCut S P rho v i p nd) {a : FG.Att (Fintype.card V)}
+    (hm : a ∈ (nd.st.1 hn).envelope.held) :
+    ∃ j q, (j < i ∨ j = i ∧ q < p) ∧ EngineSignsAt S P rho hn v j q a :=
+  (queued_cut S P rho hn hc).2 a hm
+
+/-- Every emitted attestation was generated by an actual engine poll. -/
+theorem engine_batch_att_signed {v : V} {i p : Nat} {nd} {k : Nat}
+    (hc : EngineDutyCut S P rho v i p nd)
+    (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧ E.awake v t = true ∧
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)[p]? = some (.poll k)) ∨
+      ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t)[p]? =
+          some (.poll k))
+    (hsel : rho.ownKey v ∈ rho.sel .poll) {w cs}
+    (hm : (Body.att w, cs) ∈
+      (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) k).2) :
+    ∃ a j q, w = encodeAtt a ∧ cs = [] ∧ EngineSignsAt S P rho hn v j q a := by
+  have hq : Queued (nd.st.1 hn).envelope (fun a => ∃ j q, EngineSignsAt S P rho hn v j q a) :=
+    queued_mono (queued_cut S P rho hn hc) fun _ ⟨j, q, _, ha⟩ => ⟨j, q, ha⟩
+  obtain ⟨a, he, hcs, ha⟩ :=
+    (queued_pollBatch (nd.st.1 hn) (S.release (pubOf E)) k hq).2 w cs hm
+  rcases ha with ⟨j, q, ha⟩ | ⟨hdue, C, Λ', hC, ha⟩
+  · exact ⟨a, j, q, he, hcs, ha⟩
+  · exact ⟨a, i, p, he, hcs, nd, hc, k, hd, hsel, hdue, C, Λ', hC, ha⟩
+
 private theorem history_events (v : V) (i : Nat) :
     History S P hn (rho.ownKey v) (rho.stateBefore i v).st
       (fun a => ∃ j q, j < i ∧ EngineSignsAt S P rho hn v j q a) := by
@@ -952,6 +1177,247 @@ private theorem history_events (v : V) (i : Nat) :
           cases Option.some.inj (he'.symm.trans he)
           exact huv hv'
 
+private theorem cut_self {v : V} {i p : Nat} {nd}
+    (hc : EngineDutyCut S P rho v i p nd) :
+    (nd.st.1 hn).envelope.self = rho.ownKey v := by
+  have hi := history_events S P rho hn v i
+  cases hc with
+  | tick he hw hp =>
+    rename_i t
+    have hclock : History S P hn (rho.ownKey v)
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t))
+        (fun a => ∃ j q, j < i ∧ EngineSignsAt S P rho hn v j q a) := hi
+    exact (history_duties_sign S P rho hn
+      ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+        (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+        (rho.stateBefore i v).seen⟩ _ hclock).1
+  | deliver he hp =>
+    exact (history_duties_sign S P rho hn _ _
+      (history_process hi _ _)).1
+
+private theorem signing_val {v : V} {i p : Nat} {a : FG.Att (Fintype.card V)}
+    (ha : EngineSignsAt S P rho hn v i p a) : a.val = rho.ownKey v := by
+  obtain ⟨nd, hc, k, hd, hsel, hdue, C, Λ', hC, ha⟩ := ha
+  have hv := (FG.Record.createAtt_some ha).1
+  have hk : (Simulation.pollAdmitted (S.release (pubOf E)) (nd.st.1 hn)).envelope.self =
+      (nd.st.1 hn).envelope.self := by
+    rw [Simulation.pollAdmitted_eq]
+    split <;> rfl
+  exact hv.trans (hk.trans (cut_self S P rho hn hc))
+
+omit [DecidableEq V] in
+private theorem release_duty_at (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (ds)
+    {o} (ho : o ∈ (rho.runDuties v nd ds).2) :
+    ∃ p d, ds[p]? = some d ∧
+      o ∈ (rho.dutyStep v (rho.runDuties v nd (ds.take p)).1 d).2 := by
+  induction ds using List.reverseRecOn with
+  | nil => cases ho
+  | append_singleton ds d ih =>
+    rw [rho.runDuties_append] at ho
+    rcases List.mem_append.mp ho with ho | ho
+    · obtain ⟨p, d', hp, ho⟩ := ih ho
+      have hlt := (List.getElem?_eq_some_iff.mp hp).1
+      refine ⟨p, d', ?_, ?_⟩
+      · simpa [List.getElem?_append, hlt] using hp
+      · simpa only [List.take_append_of_le_length (Nat.le_of_lt hlt)] using ho
+    · exact ⟨ds.length, d, by simp,
+        by simpa only [List.take_left, rho.runDuties_cons, rho.runDuties_nil,
+          List.append_nil] using ho⟩
+
+private theorem released_poll_at {v : V} {i p : Nat} {nd}
+    (hc : EngineDutyCut S P rho v i p nd) {d} {a : FG.Att (Fintype.card V)}
+    (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧ E.awake v t = true ∧
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)[p]? = some d) ∨
+      ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t)[p]? = some d)
+    (hr : attObj a ∈ (rho.dutyStep v nd d).2) :
+    a.val = rho.ownKey v ∧ ∃ j q, EngineSignsAt S P rho hn v j q a := by
+  unfold Model.Run.dutyStep at hr
+  split at hr
+  · rename_i hsel
+    have hcand := Model.releaseAll_subset _ _ _ _ _ hr
+    obtain ⟨m, cs, hm, _, _, he⟩ := rho.mem_signedCandidate.mp hcand
+    change (Model.Obj.mk (.signed a.val (ShapeRole.poll : ShapeRole S.vote.Kind))
+      (.data (Body.att (encodeAtt a))) [] : Wire (Fintype.card V) S.vote) = _ at he
+    obtain ⟨hauth, hmsg, hcs⟩ := Model.Obj.mk.inj he
+    subst m cs
+    cases d with
+    | act s k => exact absurd hm List.not_mem_nil
+    | propose s hs =>
+      have hh : (ShapeRole.poll : ShapeRole S.vote.Kind) = .proposer s := by
+        injection hauth with _ h
+        have hr : (protoOf (compiled (AsChainShape.goldilocks S P)) E).candidateRole
+            (.propose s hs) (.data (.att (encodeAtt a))) = .proposer s := by
+          change (S.vote.candidateRole _ (.propose s hs) (.data (.att (encodeAtt a)))).getD
+            (.proposer s) = .proposer s
+          rw [Goldilocks.Simulation.candidateRole_of_not_vote _ _ _ _ fun _ _ h => by cases h]
+          rfl
+        exact h.trans hr
+      cases hh
+    | pollPropose t =>
+      dsimp only [protoOf, compiled, compile, withMempool,
+        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Goldilocks.NodeAsChainShape.familyOps] at hm
+      rw [dite_eq_left hn] at hm
+      cases hm
+    | poll t =>
+      dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps] at hm
+      rw [dite_eq_left hn] at hm
+      obtain ⟨⟨b, cs⟩, hb, heq⟩ := List.mem_map.mp hm
+      obtain ⟨hb', hcs'⟩ := Prod.mk.inj heq
+      cases Model.Msg.data.inj hb'
+      change cs = [] at hcs'
+      subst cs
+      obtain ⟨b, j, q, heq, _, hs⟩ := engine_batch_att_signed S P rho hn hc hd hsel hb
+      have hab : a = b := by
+        have hh := congrArg (decodeAtt (Fintype.card V)) heq
+        simpa only [Goldilocks.Simulation.decodeAtt_encodeAtt, Option.some.injEq] using hh
+      subst b
+      exact ⟨signing_val S P rho hn hs, j, q, hs⟩
+  · cases hr
+
+omit [DecidableEq V] in
+private theorem att_not_gossip
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (k : Fin (Fintype.card V)) (t : Time) (a : FG.Att (Fintype.card V)) :
+    attObj a ∉ (Model.releaseAll (protoOf (compiled (AsChainShape.goldilocks S P)) E)
+      rho.hash k nd
+      (Model.gossipCandidates (protoOf (compiled (AsChainShape.goldilocks S P)) E) nd.st t)).2 := by
+  intro ha
+  obtain ⟨mc, _, he⟩ := Model.mem_gossipCandidates.mp
+    (Model.releaseAll_subset _ _ _ _ _ ha)
+  have hh := congrArg Model.Obj.auth he
+  cases hh
+
+private theorem released_att_signed_at {v : V} {i : Nat} {t : Time}
+    (hs : rho.SendsAt v i t) {a : FG.Att (Fintype.card V)}
+    (ha : attObj a ∈ rho.releasesAt i) :
+    ∃ j q, EngineSignsAt S P rho hn v j q a := by
+  rcases hs with he | ⟨o, he⟩
+  · simp only [Model.Run.releasesAt, he] at ha
+    unfold Model.Run.tick at ha
+    split at ha
+    · rename_i hw
+      rcases List.mem_append.mp ha with ha | ha
+      · obtain ⟨p, d, hd, hr⟩ := release_duty_at S P rho v _ _ ha
+        exact (released_poll_at S P rho hn
+          (.tick he hw (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hd).1))
+          (Or.inl ⟨t, he, hw, hd⟩) hr).2
+      · exact False.elim (att_not_gossip S P rho _ _ t a ha)
+    · cases ha
+  · simp only [Model.Run.releasesAt, he, Model.Run.deliver] at ha
+    rcases List.mem_append.mp ha with ha | ha
+    · obtain ⟨p, d, hd, hr⟩ := release_duty_at S P rho v _ _ ha
+      exact (released_poll_at S P rho hn
+        (.deliver he (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hd).1))
+        (Or.inr ⟨t, o, he, hd⟩) hr).2
+    · exact False.elim (att_not_gossip S P rho _ _ t a ha)
+
+omit [DecidableEq V] in
+private theorem att_mem_closure_duties (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (ds)
+    (a : FG.Att (Fintype.card V))
+    (ha : attObj a ∈ Model.closure (rho.runDuties v nd ds).1.seen) :
+    attObj a ∈ Model.closure nd.seen ∨ attObj a ∈ (rho.runDuties v nd ds).2 := by
+  induction ds using List.reverseRecOn with
+  | nil => exact Or.inl ha
+  | append_singleton ds d ih =>
+    rw [rho.runDuties_append] at ha ⊢
+    change _ ∨ attObj a ∈ _ ++ (rho.dutyStep v (rho.runDuties v nd ds).1 d).2
+    change attObj a ∈ Model.closure (rho.dutyStep v (rho.runDuties v nd ds).1 d).1.seen at ha
+    unfold Model.Run.dutyStep at ha ⊢
+    split at ha
+    · rename_i hsel
+      simp only [hsel, ↓reduceIte]
+      let Q := fun o => o = attObj (binding := S.vote) a →
+        attObj a ∈ Model.closure (rho.runDuties v nd ds).1.seen ∨
+          attObj a ∈ (Model.releaseAll (protoOf (compiled (AsChainShape.goldilocks S P)) E)
+            rho.hash (rho.ownKey v)
+            ⟨((protoOf (compiled (AsChainShape.goldilocks S P)) E).act
+              (rho.runDuties v nd ds).1.st d).1, (rho.runDuties v nd ds).1.seen⟩
+            (rho.signedCandidate v d
+              ((protoOf (compiled (AsChainShape.goldilocks S P)) E).act
+                (rho.runDuties v nd ds).1.st d).2)).2
+      have hp := Model.releaseAll_preserves rho.hash (rho.ownKey v) Q
+        ⟨((protoOf (compiled (AsChainShape.goldilocks S P)) E).act
+          (rho.runDuties v nd ds).1.st d).1, (rho.runDuties v nd ds).1.seen⟩
+        (rho.signedCandidate v d
+          ((protoOf (compiled (AsChainShape.goldilocks S P)) E).act
+            (rho.runDuties v nd ds).1.st d).2)
+        (fun o ho b hb he => Or.inl (he ▸ (Model.mem_closure_iff _ _).mpr ⟨o, ho, hb⟩))
+        (fun o ho he => Or.inr (he ▸ ho))
+      obtain ⟨o, ho, hc⟩ := (Model.mem_closure_iff _ _).mp ha
+      rcases hp.1 o ho _ hc rfl with hh | hh
+      · rcases ih hh with hh | hh
+        · exact Or.inl hh
+        · exact Or.inr (List.mem_append_left _ hh)
+      · exact Or.inr (List.mem_append_right _ hh)
+    · rename_i hsel
+      simp only [hsel, ↓reduceIte, List.append_nil]
+      exact ih ha
+
+/-- Own attestations in an actual duty log have genuine native engine signings. -/
+theorem engine_seen_att_signed_at (hv : rho.ExecutionValid) {v u : V}
+    {i p : Nat} {nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)}
+    (hc : EngineDutyCut S P rho v i p nd) (hu : u ∉ rho.faultyAt (rho.cutTime (i + 1)))
+    {a : FG.Att (Fintype.card V)} (ha : a.val = rho.ownKey u)
+    (hm : attObj a ∈ Model.closure nd.seen) :
+    ∃ j q, EngineSignsAt S P rho hn u j q a := by
+  have hsigner : rho.signerOf (attObj a) = some u := by
+    change Option.map rho.key (some a.val) = some u
+    simp [ha, Model.Run.ownKey]
+  have hbefore (hi : i < rho.events.length)
+      (hm : attObj a ∈ Model.closure (rho.stateBefore i v).seen) :
+      ∃ j q, EngineSignsAt S P rho hn u j q a := by
+    have hlaws := (Model.sysOf_laws schema (compiled (AsChainShape.goldilocks S P)) V).trace
+      ⟨E, rho⟩ hv
+    have ht := hlaws.cutTime_mono i (i + 1) (by omega)
+      (by change i + 1 ≤ rho.events.length; omega)
+    obtain ⟨j, _, t, hs, hr⟩ := rho.signed_seen_released hv (Nat.le_of_lt hi) hm
+      (fun hf => hu (rho.faultyAt_mono ht hf)) hsigner
+    exact released_att_signed_at S P rho hn hs hr
+  cases hc with
+  | tick he hw hp =>
+    rename_i t
+    rcases att_mem_closure_duties S P rho v _ _ a hm with hm | hm
+    · exact hbefore (List.getElem?_eq_some_iff.mp he).1 hm
+    · obtain ⟨q, d, hd, hr⟩ := release_duty_at S P rho v _ _ hm
+      have hq : q < p := lt_of_lt_of_le
+        (List.getElem?_eq_some_iff.mp hd).1 (List.length_take_le _ _)
+      rw [List.getElem?_take_of_lt hq] at hd
+      simp only [List.take_take, Nat.min_eq_left (Nat.le_of_lt hq)] at hr
+      obtain ⟨hval, j, r, hs⟩ := released_poll_at S P rho hn
+        (.tick he hw (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hd).1))
+        (Or.inl ⟨t, he, hw, hd⟩) hr
+      have huv := rho.key.symm.injective (ha.symm.trans hval)
+      exact huv ▸ ⟨j, r, hs⟩
+  | deliver he hp =>
+    rename_i t o
+    rcases att_mem_closure_duties S P rho v _ _ a hm with hm | hm
+    · rw [Model.closure_append] at hm
+      rcases List.mem_append.mp hm with hm | hm
+      · exact hbefore (List.getElem?_eq_some_iff.mp he).1 hm
+      · have hcontains : Model.Obj.Contains o (attObj a) := by
+          simp only [Model.closure, List.flatMap_singleton] at hm
+          exact hm
+        have hut : u ∉ rho.faultyAt t := by
+          simpa only [Model.Run.cutTime, he, Model.Event.time] using hu
+        obtain ⟨j, t', _, hs, hr⟩ := hv.unforgeable i v o t he _ hcontains u hsigner hut
+        exact released_att_signed_at S P rho hn hs hr
+    · obtain ⟨q, d, hd, hr⟩ := release_duty_at S P rho v _ _ hm
+      have hq : q < p := lt_of_lt_of_le
+        (List.getElem?_eq_some_iff.mp hd).1 (List.length_take_le _ _)
+      rw [List.getElem?_take_of_lt hq] at hd
+      simp only [List.take_take, Nat.min_eq_left (Nat.le_of_lt hq)] at hr
+      obtain ⟨hval, j, r, hs⟩ := released_poll_at S P rho hn
+        (.deliver he (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hd).1))
+        (Or.inr ⟨t, o, he, hd⟩) hr
+      have huv := rho.key.symm.injective (ha.symm.trans hval)
+      exact huv ▸ ⟨j, r, hs⟩
+
 /-- Every generated attestation before an event belongs to one valid durable-client run. -/
 theorem engine_event_signing_history (v : V) (i : Nat) :
     ∃ inputs, FG.EntryInputs (S.params (pubOf E) hn).toParams.fg inputs ∧
@@ -980,6 +1446,249 @@ theorem engine_record_history (v : V) (i : Nat) :
         (FG.Record.run (rho.ownKey v) FG.Record.empty inputs).1 := by
   obtain ⟨_, _, ins, hi, hr, _⟩ := history_events S P rho hn v i
   exact ⟨ins, hi, hr⟩
+
+private theorem batch_att_candidate {v : V} {i p : Nat} {nd} {k : Nat}
+    (hc : EngineDutyCut S P rho v i p nd)
+    (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧ E.awake v t = true ∧
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)[p]? = some (.poll k)) ∨
+      ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t)[p]? =
+          some (.poll k))
+    (hsel : rho.ownKey v ∈ rho.sel .poll) {c}
+    (hm : c ∈ rho.signedCandidate v (.poll k)
+      ((AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) k).2.map
+        fun bc => (Model.Msg.data bc.1, bc.2)))
+    {x w} (he : c = .mk (.signed x .poll) (.data (.att w)) []) :
+    ∃ a j q, c = attObj a ∧ EngineSignsAt S P rho hn v j q a := by
+  obtain ⟨m, cs, hmc, _, _, rfl⟩ := rho.mem_signedCandidate.mp hm
+  obtain ⟨hauth, hmsg, rfl⟩ := Model.Obj.mk.inj he
+  subst hmsg
+  obtain ⟨⟨b, cs'⟩, hb, heq⟩ := List.mem_map.mp hmc
+  obtain ⟨hb', rfl⟩ := Prod.mk.inj heq
+  cases Model.Msg.data.inj hb'
+  obtain ⟨a, j, q, rfl, _, ha⟩ := engine_batch_att_signed S P rho hn hc hd hsel hb
+  have hav := signing_val S P rho hn ha
+  refine ⟨a, j, q, ?_, ha⟩
+  injection hauth with _ hr
+  unfold attObj
+  rw [hav, hr]
+  rfl
+
+omit [DecidableEq V] in
+private theorem protects_not_att (k : Fin (Fintype.card V))
+    (seen : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) (c)
+    (h : ∀ x w, c ≠ .mk (.signed x .poll) (.data (.att w)) []) :
+    Model.protects (protoOf (compiled (AsChainShape.goldilocks S P)) E) k seen c = true := by
+  unfold Model.protects
+  split
+  · have hc : ∀ o, conflicts c o = false := by
+      intro o
+      apply Bool.eq_false_iff.mpr
+      intro hh
+      obtain ⟨a, b, he, _, _⟩ :=
+        (Goldilocks.Simulation.conflictsIff_iff.mp
+          Goldilocks.Simulation.conflicts_iff _ _ _ _).mp hh
+      exact h _ _ he
+    simp only [Bool.and_eq_true, Bool.not_eq_true']
+    refine ⟨hc c, ?_⟩
+    simp only [List.all_eq_true]
+    intro o _
+    have hc' : conflicts o c = false := by
+      apply Bool.eq_false_iff.mpr
+      intro hh
+      obtain ⟨a, b, _, he, _⟩ :=
+        (Goldilocks.Simulation.conflictsIff_iff.mp
+          Goldilocks.Simulation.conflicts_iff _ _ _ _).mp hh
+      exact h _ _ he
+    change (_ != _ || !(conflicts c o || conflicts o c)) = true
+    simp [hc o, hc']
+  · rfl
+
+private theorem att_protected {v : V}
+    (seen : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (hseen : ∀ {a : FG.Att (Fintype.card V)}, a.val = rho.ownKey v →
+      attObj a ∈ Model.closure seen → ∃ j q, EngineSignsAt S P rho hn v j q a)
+    {j q : Nat} {a : FG.Att (Fintype.card V)} (ha : EngineSignsAt S P rho hn v j q a) :
+    Model.protects (protoOf (compiled (AsChainShape.goldilocks S P)) E) (rho.ownKey v)
+      seen (attObj a) = true := by
+  have hself : conflicts (binding := S.vote) (attObj a) (attObj a) = false := by
+    apply Bool.eq_false_iff.mpr
+    intro h
+    obtain ⟨b, c, hb, hc, hbc⟩ :=
+      (Goldilocks.Simulation.conflictsIff_iff.mp Goldilocks.Simulation.conflicts_iff _ _ _ _).mp h
+    obtain rfl := Goldilocks.Simulation.attObj_inj S hb
+    obtain rfl := Goldilocks.Simulation.attObj_inj S hc
+    exact engine_signings_nonFraming S P rho hn ha ha hbc
+  unfold Model.protects
+  split
+  · simp only [Bool.and_eq_true, Bool.not_eq_true']
+    refine ⟨hself, ?_⟩
+    rw [List.all_eq_true]
+    intro o ho
+    by_cases hk : o.signer? = some (rho.ownKey v)
+    · have hconf : conflicts (attObj a) o = false ∧ conflicts o (attObj a) = false := by
+        constructor <;> apply Bool.eq_false_iff.mpr <;> intro h
+        · obtain ⟨b, c, hb, rfl, hbc⟩ :=
+            (Goldilocks.Simulation.conflictsIff_iff.mp
+              Goldilocks.Simulation.conflicts_iff _ _ _ _).mp h
+          obtain rfl := Goldilocks.Simulation.attObj_inj S hb
+          obtain ⟨j', q', hc⟩ := hseen (Option.some.inj hk) ho
+          exact engine_signings_nonFraming S P rho hn ha hc hbc
+        · obtain ⟨b, c, rfl, hc, hbc⟩ :=
+            (Goldilocks.Simulation.conflictsIff_iff.mp
+              Goldilocks.Simulation.conflicts_iff _ _ _ _).mp h
+          obtain rfl := Goldilocks.Simulation.attObj_inj S hc
+          obtain ⟨j', q', hb⟩ := hseen (Option.some.inj hk) ho
+          exact engine_signings_nonFraming S P rho hn hb ha hbc
+      change (_ != _ || !(conflicts (attObj a) o || conflicts o (attObj a))) = true
+      simp [hconf.1, hconf.2]
+    · simp [hk]
+  · rfl
+
+private theorem guardRefusals_nil {pub : Model.Public} {Out : Type}
+    {Q : Model.Protocol pub Out} (hash : Q.Item → Nat) (k : Model.Key pub)
+    {cs : List Q.Object}
+    (h : ∀ c ∈ cs, ∀ seen, Model.protects Q k seen c = true) :
+    ∀ nd, Model.guardRefusals Q hash k nd cs = [] := by
+  induction cs with
+  | nil => intro _; rfl
+  | cons c cs ih =>
+    intro nd
+    simp only [Model.guardRefusals, h c List.mem_cons_self, ↓reduceIte, List.nil_append]
+    exact ih (fun x hx => h x (List.mem_cons_of_mem _ hx)) _
+
+omit [DecidableEq V] in
+private theorem gossipRefusals_nil (k : Fin (Fintype.card V))
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (st) (t : Time) :
+    Model.guardRefusals (protoOf (compiled (AsChainShape.goldilocks S P)) E) rho.hash k nd
+      (Model.gossipCandidates (protoOf (compiled (AsChainShape.goldilocks S P)) E) st t) = [] :=
+  guardRefusals_nil _ _ (fun c hc seen => by
+    obtain ⟨mc, _, rfl⟩ := Model.mem_gossipCandidates.mp hc
+    exact protects_not_att S P k seen _ fun _ _ h => by cases h) _
+
+private theorem duty_honest (hv : rho.ExecutionValid) {v : V} {i p : Nat} {nd}
+    (hc : EngineDutyCut S P rho v i p nd) : v ∉ rho.faultyAt (rho.cutTime (i + 1)) := by
+  cases hc with
+  | tick he _ _ =>
+    simpa only [Model.Run.cutTime, he, Model.Event.time, Model.Event.node] using
+      hv.honest_only _ (List.mem_of_getElem? he)
+  | deliver he _ =>
+    simpa only [Model.Run.cutTime, he, Model.Event.time, Model.Event.node] using
+      hv.honest_only _ (List.mem_of_getElem? he)
+
+private theorem dutyRefusals_nil (hv : rho.ExecutionValid) {v : V} {i p : Nat} {nd}
+    (hc : EngineDutyCut S P rho v i p nd) {d}
+    (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧ E.awake v t = true ∧
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)[p]? = some d) ∨
+      ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t)[p]? = some d) :
+    rho.dutyRefusals v nd d = [] := by
+  have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
+  unfold Model.Run.dutyRefusals
+  split
+  · rename_i hsel
+    cases d with
+    | poll k =>
+      have hact : ((protoOf (compiled (AsChainShape.goldilocks S P)) E).act nd.st (.poll k)).2 =
+          (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) k).2.map
+            fun bc => (Model.Msg.data bc.1, bc.2) := by
+        dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+          Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+        rw [dite_eq_left hn]
+        rfl
+      dsimp only
+      rw [hact]
+      refine Goldilocks.Simulation.guardRefusals_eq_nil_of_preserves _ _
+        (fun x => ∀ a : FG.Att (Fintype.card V), a.val = rho.ownKey v → x = attObj a →
+          ∃ j q, EngineSignsAt S P rho hn v j q a) _
+        (fun c hc' a hav he => ?_) (fun c hc' seen hseen => ?_) _
+        (fun o ho d hd a hav he => ?_)
+      · obtain ⟨b, j, q, hb, hs⟩ := batch_att_candidate S P rho hn hc hd hsel hc' he
+        cases Goldilocks.Simulation.attObj_inj S (he.symm.trans hb)
+        exact ⟨j, q, hs⟩
+      · by_cases hatt : ∃ x w, c = .mk (.signed x .poll) (.data (.att w)) []
+        · obtain ⟨x, w, he⟩ := hatt
+          obtain ⟨a, j, q, rfl, ha⟩ := batch_att_candidate S P rho hn hc hd hsel hc' he
+          exact att_protected S P rho hn seen
+            (fun {b} hbv hm => by
+              obtain ⟨o, ho, hco⟩ := (Model.mem_closure_iff _ _).mp hm
+              exact hseen o ho _ hco b hbv rfl) ha
+        · exact protects_not_att S P _ _ _ fun x w he => hatt ⟨x, w, he⟩
+      · subst he
+        exact engine_seen_att_signed_at S P rho hn hv hc (duty_honest S P rho hv hc) hav
+          ((Model.mem_closure_iff _ _).mpr ⟨o, ho, hd⟩)
+    | propose s hs =>
+      apply guardRefusals_nil
+      intro c hc' seen
+      obtain ⟨m, cs, hm, _, _, rfl⟩ := rho.mem_signedCandidate.mp hc'
+      apply protects_not_att
+      intro x w he
+      have hmsg := (Model.Obj.mk.inj he).2.1
+      subst m
+      dsimp only [protoOf, compiled, compile, withMempool,
+        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Goldilocks.NodeAsChainShape.familyOps] at hm
+      rw [dite_eq_left hn] at hm
+      obtain ⟨⟨par, info, cs'⟩, _, he⟩ := Option.map_eq_some_iff.mp (Option.mem_toList.mp hm)
+      cases (Prod.mk.inj he).1
+    | act s k =>
+      apply guardRefusals_nil
+      intro c hc' seen
+      obtain ⟨m, cs, hm, _, _, rfl⟩ := rho.mem_signedCandidate.mp hc'
+      exact absurd hm List.not_mem_nil
+    | pollPropose t =>
+      apply guardRefusals_nil
+      intro c hc' seen
+      obtain ⟨m, cs, hm, _, _, rfl⟩ := rho.mem_signedCandidate.mp hc'
+      dsimp only [protoOf, compiled, compile, withMempool,
+        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Goldilocks.NodeAsChainShape.familyOps] at hm
+      rw [dite_eq_left hn] at hm
+      cases hm
+  · rfl
+
+omit [DecidableEq V] in
+private theorem runDutiesRefusals_nil (v : V)
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    ∀ nd, (∀ p d, ds[p]? = some d → rho.dutyRefusals v (rho.runDuties v nd (ds.take p)).1 d = []) →
+      rho.runDutiesRefusals v nd ds = [] := by
+  induction ds with
+  | nil => intro _ _; rfl
+  | cons d ds ih =>
+    intro nd h
+    simp only [Model.Run.runDutiesRefusals]
+    rw [show rho.dutyRefusals v nd d = [] from h 0 d rfl, List.nil_append]
+    refine ih _ fun p d' hp => ?_
+    have h' := h (p + 1) d' (by simpa using hp)
+    simpa only [List.take_succ_cons, rho.runDuties_cons] using h'
+
+/-- No actual native dynasty engine event refuses a candidate at its slashing guard. -/
+theorem engine_guardIdle (hv : rho.ExecutionValid) : rho.GuardIdle := by
+  intro i
+  unfold Model.Run.guardRefusalsAt
+  split
+  · rename_i v t he
+    have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
+    unfold Model.Run.tickRefusals
+    split
+    · rename_i hw
+      dsimp only
+      rw [runDutiesRefusals_nil S P rho v _ _ fun p d hp =>
+          dutyRefusals_nil S P rho hv
+            (.tick he hw (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hp).1))
+            (Or.inl ⟨t, he, hw, hp⟩),
+        gossipRefusals_nil, List.append_nil]
+    · rfl
+  · rename_i v o t he
+    have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
+    unfold Model.Run.deliverRefusals
+    dsimp only
+    rw [runDutiesRefusals_nil S P rho v _ _ fun p d hp =>
+        dutyRefusals_nil S P rho hv
+          (.deliver he (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hp).1))
+          (Or.inr ⟨t, o, he, hp⟩),
+      gossipRefusals_nil, List.append_nil]
+  · rfl
 
 end Guard
 end Consensus.Goldilocks.Dynasty
