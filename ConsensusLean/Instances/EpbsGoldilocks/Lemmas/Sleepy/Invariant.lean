@@ -385,6 +385,46 @@ private theorem regular_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {
     rw [hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
     exact hs q hq hk
 
+/-- Call-indexed service gives the exact HEAD or a conflicting pair in the
+consuming regular view. The result need not have written a lock. -/
+private theorem regular_relay_at_call {x y : V} {i j p : Nat}
+    {a : HeadVote (Fintype.card V)} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    {q : Tally (Fintype.card V)} {b : Time}
+    (hv : (epbsSystem ep V).Valid r) (svc : ACServiceBefore r b)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (ha : SendOrAdmitAt r x i (.head a))
+    (hi : 0 ≤ evtTime r i) (hy : r.2.point.HonestAt y (evtTime r j))
+    (he : (eventLog r y j)[p]? = some e) (hl : e.cut = .ac ℓ)
+    (hb : deadline r y j (evtTime r i) r.1.ΔAC ≤ b)
+    (ht : deadline r y j (evtTime r i) r.1.ΔAC ≤ evtTime r j)
+    (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
+    (hk : q.kind = .regular) (hs : a.slot = q.slot) :
+    a ∈ q.heads.held ∨ ∃ u ∈ q.heads.held, ∃ v ∈ q.heads.held, u ≠ v ∧ u ≠ a ∧ v ≠ a ∧
+      u.signer = a.signer ∧ v.signer = a.signer ∧ u.slot = a.slot ∧ v.slot = a.slot := by
+  classical
+  obtain ⟨_, hqt, hreg⟩ := regular_tally_at_call hv he hl hq hk
+  obtain ⟨_, hj, hh, _⟩ := AC.regTally_iff.mp hreg
+  obtain ⟨use, huse, k, _, _, _, _, _, _, hKeep⟩ :=
+    svc.message x i (.head a) hx ha hi y j p e ℓ hy he hl hb ht
+  have hue : use = e := Option.some.inj (huse.symm.trans he)
+  subst use
+  have hc := hKeep ⟨ℓ, hl, hqt ▸ hj, Or.inl ⟨q, hq, hs.symm⟩⟩
+  change Pool.counts (e.acPre.heads.filter fun a => decide
+    (a.2 < deadline r y k (evtTime r i) r.1.ΔAC)) a at hc
+  have held {v : HeadVote (Fintype.card V)} {d : Time}
+      (hm : v ∈ ((e.acPre.heads.filter fun a => a.2 < d).map Prod.fst)) (hv : v.slot = q.slot) :
+      v ∈ q.heads.held := by
+    obtain ⟨⟨w, t⟩, hw, rfl⟩ := List.mem_map.mp hm
+    exact hh w t (List.mem_filter.mp hw).1 hv
+  rcases hc with h | ⟨u, hu, v, hv, hne, hus, hvs, huk, hvk⟩
+  · exact Or.inl (held h hs)
+  · by_cases hua : u = a
+    · exact Or.inl (hua ▸ held hu (hus.trans hs))
+    by_cases hva : v = a
+    · exact Or.inl (hva ▸ held hv (hvs.trans hs))
+    exact Or.inr
+      ⟨u, held hu (hus.trans hs), v, held hv (hvs.trans hs), hne, hua, hva, huk, hvk, hus, hvs⟩
+
 private theorem optimisticSlotStart (hv : (epbsSystem ep V).Valid r) {y : V} {i s : Nat}
     (hi : i < r.2.events.length) (hs : s = (Family.params (Reads.atCut r y i)).slot (evtTime r i)) :
     4 * r.1.ΔAC * s ≤ evtTime r i := by
