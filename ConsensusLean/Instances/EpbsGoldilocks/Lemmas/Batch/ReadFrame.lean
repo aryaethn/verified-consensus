@@ -1,7 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
@@ -88,7 +87,8 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
   set T : Time := 4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC with hTdef
   have hΔ := r.1.ΔAC_pos
   have hcoh := heldBlocks_coherent hv hnc
-  have hinj := honestBlocks_rootInj hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
   have hT0 : (0 : Time) ≤ 4 * r.1.ΔAC * b.slot :=
     mul_nonneg (mul_nonneg (by decide) hΔ.le) (by positivity)
   have hTs2 : T < 4 * r.1.ΔAC * (b.slot + 1 + 1 : Nat) := by
@@ -188,10 +188,11 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     obtain ⟨m, hm⟩ : ∃ m, K = m + 1 := ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
     rw [hm] at hle hKl
     exact (Family.evtTime_le_evtTime hv (by omega) (by omega)).trans hle
-  have hvK : r.2.point.HonestAt v (r.2.cutTime K) := readAt_honest hv6 le_rfl
   have hcutK : r.2.cutTime K ≤ T := by
     have hne : K ≠ 0 := by omega
     exact Nat.findGreatest_of_ne_zero rfl hne
+  have hvK : r.2.point.HonestAt v (r.2.cutTime K) :=
+    fun hf => hvT (r.2.point.faultyAt_mono hcutK hf)
   -- the read store's finalized tip is below `b`
   have hFbK : (Reads.atCut r v K).node.fg.Anc (Reads.atCut r v K).node.fg.F b :=
     finalized_anc_candidate hv hnc hD hA hj₀l hxj hbx (hHigh (r.2.key a₀.signer) _ hbx) hKl hvK
