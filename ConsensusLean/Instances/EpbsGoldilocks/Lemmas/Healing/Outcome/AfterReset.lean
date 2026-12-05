@@ -670,17 +670,25 @@ theorem live_lock_comparable_of_counted_seed (hclean : CleanRun r)
 /-- Restrict the high carried line to the opening's actual proposal frame.
 `readLine` is the cut-level conclusion of `readLine_viable`. The height
 premise belongs to the held descendant, not the seed being transferred. -/
-theorem opening_seed_viable_of_readLine {j : Nat} {y : V} {t : Time} {H : Nat}
+theorem opening_seed_viable_of_readLine (hclean : CleanRun r) {j : Nat} {y : V} {t : Time} {H : Nat}
     {B W : Beacon (Fintype.card V)} :
     let st := (Reads.atCut r y j).node.fg
     let L := proposalRead ep r j y t
     L.node.fg = st → st.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload →
-    B ∈ st.tree → st.Anc B W → st.Anc st.F W → H + 1 ≤ (st.σ W.root).h →
+    st.tree ⊆ HonestBlocks r → W ∈ st.tree → Anc (HonestBlocks r) B W →
+    st.Anc st.F W → H + 1 ≤ (st.σ W.root).h →
     (H + 1 ≤ (st.σ W.root).h → ∀ C ∈ st.tree, st.toFrame.Anc st.F C →
       st.toFrame.Anc C W → C ∈ st.toFrame.viableTree st.tree) →
     st.Anc B st.F ∨
       B ∈ (Goldilocks.Node.frame L.node).viableTree (Goldilocks.Node.frame L.node).tree := by
-  intro st L hfg hreach hB hBW hFW hHigh readLine
+  intro st L hfg hreach hsub hW hBW hFW hHigh readLine
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
+    (fun _ ⟨v, k, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, k, h⟩)
+  have hBW := store_anc_of_honest_anc hcoh hsub hBW hW
+  have hB : B ∈ st.tree := by
+    by_cases h : B = W
+    · exact h ▸ hW
+    · exact (Anc.mem hBW h).1
   rcases hBW.total (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1 hFW with hBF | hFB
   · exact Or.inl hBF
   right
@@ -728,9 +736,34 @@ private theorem proposal_target_of_relay (hclean : CleanRun r) {j : Nat}
     (fun U o ds ⟨t, ht⟩ => ⟨t, recordOwn_envelopes_subset U o ds ht⟩)
     (fun _ _ _ h => h) hE
 
+/-- The held block and envelope conclusion of `cast_target_relayed_early`,
+with its service window and receiver-finalized branch made explicit. -/
+def EarlyCastDependencies (r : (epbsSystem ep V).Run) (g z : Time) (s i j : Nat)
+    (y : V) (b : HeadVote (Fintype.card V)) : Prop :=
+  let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
+  let U := Reads.atCut r y j
+  NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
+    IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
+    (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
+    (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
+    ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
+      (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id)
+
+theorem earlyCastDependencies_iff {g : Time} {s i j : Nat} {y : V}
+    {b : HeadVote (Fintype.card V)} : EarlyCastDependencies r g z s i j y b ↔
+    let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
+    let U := Reads.atCut r y j
+    NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
+      IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
+      (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
+      (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
+      ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
+        (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id) := by rfl
+
 /-- A cast in the carrier's direction relays into the actual proposal frame.
 Only the dependency relay itself is supplied; its ancestry premise follows
-from the carrier's membership above the receiver's finalized floor. -/
+from global ancestry above the receiver's finalized floor. The carrier need
+not already be held at the receiver. -/
 private theorem drained_cast_inputs (hclean : CleanRun r) {g a : Time} {j s : Nat}
     (hd : DrainedAt ep r g a u z) {B D : Beacon (Fintype.card V)}
     (hD : HonestProposal r j D) (hs : D.slot = s + 1) (hg : g ≤ slotStart r s)
@@ -739,17 +772,13 @@ private theorem drained_cast_inputs (hclean : CleanRun r) {g a : Time} {j s : Na
     (hcast : RunExtends r ⟨B.root, .pending⟩ b.target) :
     let y := r.2.key D.proposer
     let U := Reads.atCut r y j
-    let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
-    B ∈ U.node.fg.toFrame.tree →
-    (NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
-      IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
-      (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
-      (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
-      ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
-        (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id)) →
+    B ∈ HonestBlocks r → Anc (HonestBlocks r) U.node.fg.F B →
+    EarlyCastDependencies r g z s i j y b →
     ∃ X ∈ U.node.fg.tree, X.root = b.target.root ∧ U.node.fg.Anc U.node.fg.F X ∧
+      Anc (HonestBlocks r) B X ∧
       (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id) := by
-  intro y U S hB relay
+  intro y U hB hFB relay
+  let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
   obtain ⟨_, hHon, hjz, h2, hrs⟩ := drained_proposal_relay_window hclean.1 hd hD hs hg hz
   have hy : r.2.point.HonestAt y (r.2.cutTime j) := by
     intro hf
@@ -761,13 +790,50 @@ private theorem drained_cast_inputs (hclean : CleanRun r) {g a : Time} {j s : Na
   obtain ⟨hsend, hi, _, _⟩ := head_cast_sends hclean.1 hq hb
   have hsub' := store_subset_honestBlocks hclean.1 (Nat.succ_le_of_lt hsend.2.1) (hi ▸ hh)
   obtain ⟨F, _, hcast⟩ := hcast
-  obtain ⟨T, hT, hTr, hBT⟩ := anc_of_extends hcoh.1 (hsub hB.1) hcast
-  have hAnc : ∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X := by
+  obtain ⟨T, hT, hTr, hBT⟩ := anc_of_extends hcoh.1 hB hcast
+  have hAnc : ∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) B X := by
     intro X hX hXr
     have hTX := hcoh.1 hT (hsub' hX) (hTr.trans hXr.symm)
-    exact (hB.2.mono hsub).trans (hTX ▸ hBT)
-  obtain ⟨X, hX, hr, hheld, hE⟩ := relay hd.2.2.2.1.1 hg hHon hc hjz h2 hrs hAnc
-  exact ⟨X, hheld, hr, store_anc_of_honest_anc hcoh hsub (hAnc X hX hr) hheld, hE⟩
+    exact hTX ▸ hBT
+  obtain ⟨X, hX, hr, hheld, hE⟩ := earlyCastDependencies_iff.mp relay
+    hd.2.2.2.1.1 hg hHon hc hjz h2 hrs (fun X hX hr => hFB.trans (hAnc X hX hr))
+  exact ⟨X, hheld, hr, store_anc_of_honest_anc hcoh hsub (hFB.trans (hAnc X hX hr)) hheld,
+    hAnc X hX hr, hE⟩
+
+/-- The old seed is below the proposer floor or is viable in the actual frame.
+In the second case, obtain the held seed via a predecessor cast's relayed
+target, using that target's explicit height and FG viability. -/
+theorem opening_seed_viable_of_predecessor_cast (hclean : CleanRun r) {g a : Time} {j s : Nat}
+    (hd : DrainedAt ep r g a u z) {B D : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (hD : HonestProposal r j D) (hs : D.slot = s + 1) (hg : g ≤ slotStart r s)
+    (hz : slotStart r D.slot ≤ z) (hc : IsCall r (r.2.key D.proposer) j)
+    {i : Nat} {b : HeadVote (Fintype.card V)} (he : EmittedAt r b i)
+    (hcast : RunExtends r ⟨B.root, .pending⟩ b.target) :
+    let y := r.2.key D.proposer
+    let st := (Reads.atCut r y j).node.fg
+    let L := proposalRead ep r j y (slotStart r D.slot)
+    L.node.fg = st →
+    (Anc (HonestBlocks r) B st.F ∨ Anc (HonestBlocks r) st.F B) →
+    EarlyCastDependencies r g z s i j y b →
+    (∀ W ∈ st.tree, W.root = b.target.root → resetHeight r g + 1 ≤ (st.σ W.root).h) →
+    (∀ W ∈ st.tree, W.root = b.target.root → st.Anc st.F W →
+      resetHeight r g + 1 ≤ (st.σ W.root).h → ∀ C ∈ st.tree, st.toFrame.Anc st.F C →
+        st.toFrame.Anc C W → C ∈ st.toFrame.viableTree st.tree) →
+    Anc (HonestBlocks r) B st.F ∨
+      B ∈ (Goldilocks.Node.frame L.node).viableTree (Goldilocks.Node.frame L.node).tree := by
+  intro y st L hfg hcompare relay high readLine
+  rcases hcompare with hBF | hFB
+  · exact Or.inl hBF
+  obtain ⟨W, hW, hWr, hFW, hBW, _⟩ :=
+    drained_cast_inputs hclean hd hD hs hg hz hc he hcast hB hFB relay
+  have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+  have hHon : r.2.point.HonestAt y (r.2.cutTime j) := by
+    intro hf
+    exact hD.2 (r.2.point.faultyAt_mono ((cutTime_le hclean.1 (Nat.le_succ j) hc.1).trans
+      (proposed_evtTime hD.1 |>.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le)) hf)
+  have hsub := store_subset_honestBlocks hclean.1 hc.1.le hHon
+  exact (opening_seed_viable_of_readLine hclean hfg hreach hsub hW hBW hFW
+    (high W hW hWr) (readLine W hW hWr hFW)).imp (fun h => h.mono hsub) id
 
 open Classical in
 private theorem directional_cast_majority_of_seat (hv : (epbsSystem ep V).Valid r)
@@ -967,14 +1033,7 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
               RunExtends r ⟨B.root, .pending⟩ b.target ∧
               (∀ X ∈ (Reads.atCut r y j).node.fg.tree, X.root = b.target.root →
                 X.slot ≤ b.slot ∧ (X.slot = b.slot → b.target.status = .pending)) ∧
-              (let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
-               let U := Reads.atCut r y j
-               NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
-               IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
-               (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
-               (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
-               ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
-                 (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id)))) →
+              EarlyCastDependencies r g z s i j y b)) →
     ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧ P ∈ pre.tree := by
   intro y pre post L raw Φ A replay hpre held hcase
   have hstep := replay he hc
@@ -1004,8 +1063,9 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
   have hB' : B ∈ (Reads.atCut r y j).node.fg.toFrame.tree := by
     rw [← hfg]
     exact hB.1
-  obtain ⟨X, hX, hroot, hAnc, hEnv⟩ :=
-    drained_cast_inputs hclean hd hD hs hg hz hcall hem hcast hB' hrelay
+  obtain ⟨X, hX, hroot, hAnc, _, hEnv⟩ :=
+    drained_cast_inputs hclean hd hD hs hg hz hcall hem hcast (hsub (hfg.symm ▸ hB'.1))
+      (hB'.2.mono (hfg ▸ hsub)) hrelay
   obtain ⟨hslot, hstatus⟩ := hshape X hX hroot
   have htarget := proposal_target_of_relay hclean hD hroot hX hEnv hslot hstatus hcast
     hfg hB.1 hAnc hsub
