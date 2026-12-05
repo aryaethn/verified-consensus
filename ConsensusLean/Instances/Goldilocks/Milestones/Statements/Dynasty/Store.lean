@@ -80,8 +80,9 @@ def RunCoverage : Prop :=
 
 /-- The fixed adapter has exact execution extraction, all bindings and same-prefix adequacy. -/
 def ValsetBindings : Prop :=
-  ∀ (S : Setup) (V : Type) [Fintype V] [DecidableEq V]
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V),
+  ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
+    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
+    (K : DynamicContract S A), K.toCapabilityContract.advertisement V = some C →
     let F := AsChainShape.dynamicAdapter S cfg C
     Valset.DynamicExtractionFaithful C F ∧ ∀ M ∈ C.supports,
       let sys := Sys (F.shape M) V

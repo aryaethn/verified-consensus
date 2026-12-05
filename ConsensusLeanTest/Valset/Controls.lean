@@ -27,6 +27,12 @@ def policy : Policy (Fin 2) where
   inert _ := False
   installedPair L := ⟨L, L⟩
 
+/-- The finite partial-read control can use the canonical role schedule too. -/
+def scheduledPolicy : Policy (Fin 2) := { policy with installedPair := markerPair }
+
+theorem scheduled_pair_exact (L : CommittedLog) :
+    scheduledPolicy.installedPair L = markerPair L := by rfl
+
 theorem fold_pending (L : CommittedLog) (s : policy.State × List (Option (Fin 2) × Nat))
     (h : s.1.1 = true) :
     (L.foldl policy.step s).1.1 = true ∧

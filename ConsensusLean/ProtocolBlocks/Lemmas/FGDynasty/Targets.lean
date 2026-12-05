@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.ProtocolBlocks.Milestones.Statements.FGDynasty
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
 
 public section
 namespace Consensus.Goldilocks.Dynasty
