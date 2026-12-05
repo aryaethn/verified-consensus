@@ -1130,6 +1130,21 @@ theorem not_pending_of_ready {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V)
     cases hP'
     omega
 
+/-- The clock after a node's tick or delivery is the event's time. -/
+theorem atCut_time_of_sends {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {x : V} {j : Nat} {t : Time} (hs : r.2.SendsAt x j t) :
+    (Reads.atCut r x (j + 1)).time = t := by
+  have hsel := localDuty_selected hv x
+  obtain ⟨hok, hb⟩ := pendingOK_atCut hv x j
+  unfold Reads.atCut at hok hb ⊢
+  rcases hs with he | ⟨o, he⟩
+  · rw [r.2.stateBefore_succ he]
+    simp only [Model.Run.step, Function.update_self]
+    exact (tick_tickOK r.2 _ x t hsel (hb j le_rfl _ he) hok).1
+  · rw [r.2.stateBefore_succ he]
+    simp only [Model.Run.step, Function.update_self]
+    exact (deliver_deliverOK r.2 _ x o t hsel (hb j le_rfl _ he)).1
+
 end Run
 
 end Consensus.EpbsGoldilocks.Family

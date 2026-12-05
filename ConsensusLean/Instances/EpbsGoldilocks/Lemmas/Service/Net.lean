@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Carried
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PendingRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 import ConsensusLean.Lemmas.Model.SysLog
 import ConsensusLean.Lemmas.Model.Laws
@@ -63,20 +64,6 @@ theorem noEarlyCopy_iff (r : (epbsSystem ep V).Run) : NoEarlyCopy r ↔
       ∃ O o, Designated r x i m O o ∧
         ∀ y k t, r.2.events[k]? = some (.deliver y O t) → t < evtTime r i →
           ¬ futureSlot {Reads.atCut r y k with time := t} o := Iff.rfl
-
-/-- The part saying an honestly sent or admitted message `m`, in a delivered copy of an
-object signed by its honest releaser, is not of a future slot at the delivery: unforgeability
-puts an earlier release of the same object before the delivery, and an honest node sends or
-admits no ballot of a slot after its clock. Open. -/
-theorem not_futureSlot_of_signed {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {x : V} {i : Nat} {m : Message (Fintype.card V)}
-    (hx : r.2.point.HonestAt x (evtTime r i)) (hsa : SendOrAdmitAt r x i m)
-    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt i)
-    (hsig : O.signer? = some (r.2.ownKey x)) {o : Object (Fintype.card V)} (ho : o ∈ O.parts)
-    (hm : o.msg = .data (.ac m)) {y : V} {k : Nat} {t : Time}
-    (he : r.2.events[k]? = some (.deliver y O t)) :
-    ¬ futureSlot {Reads.atCut r y k with time := t} o := by
-  sorry
 
 theorem honestAt_of_le {r : (epbsSystem ep V).Run} {y : V} {t u : Time} (hu : u ≤ t)
     (h : r.2.point.HonestAt y t) : r.2.point.HonestAt y u :=
@@ -171,6 +158,134 @@ theorem sendsAt_time {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
     (hs : r.2.SendsAt y k t) : evtTime r k = t ∧ k < r.2.events.length := by
   rcases hs with he | ⟨o, he⟩ <;>
     exact ⟨by rw [evtTime_of_getElem he]; rfl, (List.getElem?_eq_some_iff.mp he).1⟩
+
+/-- Every part of an object an honest node releases that is signed by a key honest at the release
+is not of a future slot at the release. To be supplied by lane H2. -/
+def OwnPartsNow (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ x j t (O : (Model.protoOf (epbsFamily ep) r.1).Object), r.2.point.HonestAt x t →
+    r.2.SendsAt x j t → O ∈ r.2.releasesAt j →
+    ∀ o ∈ O.parts, ∀ k ro, o.auth = .signed k ro → r.2.key k ∉ r.2.faultyAt t →
+      ¬ futureSlot {Reads.atCut r x j with time := t} o
+
+theorem ownPartsNow_iff (r : (epbsSystem ep V).Run) : OwnPartsNow r ↔
+    ∀ x j t (O : (Model.protoOf (epbsFamily ep) r.1).Object), r.2.point.HonestAt x t →
+      r.2.SendsAt x j t → O ∈ r.2.releasesAt j →
+      ∀ o ∈ O.parts, ∀ k ro, o.auth = .signed k ro → r.2.key k ∉ r.2.faultyAt t →
+        ¬ futureSlot {Reads.atCut r x j with time := t} o := Iff.rfl
+
+/-- No object in a node's `seen` is of a future slot at its clock. To be supplied by lane H2 or
+proved here. -/
+def SeenNotFuture (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ v k, ∀ o ∈ (Reads.atCut r v k).seen, ¬ futureSlot (Reads.atCut r v k) o
+
+theorem seenNotFuture_iff (r : (epbsSystem ep V).Run) : SeenNotFuture r ↔
+    ∀ v k, ∀ o ∈ (Reads.atCut r v k).seen, ¬ futureSlot (Reads.atCut r v k) o := Iff.rfl
+
+/-- Not being of a future slot persists to any later clock, of any node. -/
+theorem not_futureSlot_mono {p : Model.Public} {L U : Local ep p} {o : Object p.n}
+    (h : ¬ futureSlot L o) (ht : L.time ≤ U.time) : ¬ futureSlot U o := by
+  have hs : (params L).slot L.time ≤ (params U).slot U.time := clock_slot_mono ht
+  rintro (⟨v, hv, hlt⟩ | ⟨v, hv, hlt⟩ | ⟨i, hi, hlt⟩)
+  · exact h (Or.inl ⟨v, hv, lt_of_le_of_lt hs hlt⟩)
+  · exact h (Or.inr (Or.inl ⟨v, hv, lt_of_le_of_lt hs hlt⟩))
+  · exact h (Or.inr (Or.inr ⟨i, hi, lt_of_le_of_lt hs hlt⟩))
+
+/-- A node's key at every cut is its own key. -/
+theorem atCut_key (r : (epbsSystem ep V).Run) (y : V) (k : Nat) :
+    (Reads.atCut r y k).key = r.2.ownKey y := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    unfold Reads.atCut at ih ⊢
+    cases he : r.2.events[k]? with
+    | none =>
+      have hw : r.2.stateBefore (k + 1) = r.2.stateBefore k := by
+        simp [Model.Run.stateBefore, List.take_add_one, he]
+      rw [hw]; exact ih
+    | some e =>
+      rw [r.2.stateBefore_succ he]
+      cases e with
+      | tick v t =>
+        by_cases hy : y = v
+        · subst hy
+          simp only [Model.Run.step, Function.update_self]
+          cases hw : r.1.awake y t
+          · rw [r.2.tick_of_asleep _ y t hw]; exact ih
+          · rw [r.2.tick_of_awake _ y t hw]
+            exact ((releaseAll_key r.2 _ _ _).trans (runDuties_key r.2 y _ _)).trans ih
+        · simpa only [Model.Run.step, Function.update_of_ne hy] using ih
+      | deliver v o t =>
+        by_cases hy : y = v
+        · subst hy
+          simp only [Model.Run.step, Function.update_self]
+          rw [r.2.deliver_eq _ y o t]
+          exact ((releaseAll_key r.2 _ _ _).trans (runDuties_key r.2 y _ _)).trans ih
+        · simpa only [Model.Run.step, Function.update_of_ne hy] using ih
+      | restart v t =>
+        by_cases hy : y = v
+        · subst hy
+          simp only [Model.Run.step, Function.update_self]
+          exact ih
+        · simpa only [Model.Run.step, Function.update_of_ne hy] using ih
+
+/-- A carried part, or the object itself, of a release by honest `x` at event `j` is not of a
+future slot at the release: it is in `x`'s `seen` after the event or signed by `x`. -/
+theorem not_futureSlot_at_release {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hop : OwnPartsNow r) (hsn : SeenNotFuture r) {x : V} {j : Nat} {t : Time}
+    (hx : r.2.point.HonestAt x t) (hs : r.2.SendsAt x j t)
+    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt j)
+    (hsig : O.signer? = some (r.2.ownKey x)) {o : Object (Fintype.card V)}
+    (ho : o ∈ O.carried ∨ o = O) :
+    ¬ futureSlot {Reads.atCut r x j with time := t} o := by
+  have hkx : r.2.key (r.2.ownKey x) = x := r.2.key.apply_symm_apply x
+  have hxk : r.2.key (r.2.ownKey x) ∉ r.2.faultyAt t := by
+    rw [hkx]; exact hx
+  have own : ∀ o' ∈ O.parts, o'.signer? = some (r.2.ownKey x) →
+      ¬ futureSlot {Reads.atCut r x j with time := t} o' := by
+    intro o' ho' hs'
+    rcases ha : o'.auth with ⟨k, ro⟩ | _
+    · have hk : k = r.2.ownKey x := by
+        simp only [Model.Obj.signer?, ha, Option.some.injEq] at hs'; exact hs'
+      subst hk
+      exact (ownPartsNow_iff r).mp hop x j t O hx hs hO _ ho' _ ro ha hxk
+    · simp [Model.Obj.signer?, ha] at hs'
+  rcases ho with ho | ho
+  · rcases (owned_iff _ _).mp (carried_seen_of_release r hs hO o ho) with h | h
+    · have := (seenNotFuture_iff r).mp hsn x (j + 1) o h
+      refine not_futureSlot_mono this ?_
+      rw [atCut_time_of_sends hv hs]
+    · exact own o (Model.Obj.Contains.step ho (Model.Obj.Contains.refl o))
+        (h.trans (congrArg some (atCut_key r x (j + 1))))
+  · subst ho
+    exact own o (Model.Obj.Contains.refl o) hsig
+
+/-- **A carried part, or the object itself, of an honestly released signed object is not of a
+future slot at any delivery.** Before the honest release, `Valid.unforgeable` gives an earlier
+honest release by the signer (honest at every earlier time); at or after it, the release itself;
+either is not of a later slot than the delivery (`not_futureSlot_at_release`). -/
+theorem not_futureSlot_of_released {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hop : OwnPartsNow r) (hsn : SeenNotFuture r) {x : V} {i : Nat} {τ : Time}
+    (hx : r.2.point.HonestAt x τ) (hsend : r.2.SendsAt x i τ)
+    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt i)
+    (hsig : O.signer? = some (r.2.ownKey x)) {o : Object (Fintype.card V)}
+    (ho : o ∈ O.carried ∨ o = O)
+    {y : V} {k : Nat} {t : Time} (he : r.2.events[k]? = some (.deliver y O t)) :
+    ¬ futureSlot {Reads.atCut r y k with time := t} o := by
+  by_cases hτt : τ ≤ t
+  · exact not_futureSlot_mono (not_futureSlot_at_release hv hop hsn hx hsend hO hsig ho) hτt
+  · have hxt : r.2.point.HonestAt x t := honestAt_of_le (le_of_lt (not_le.mp hτt)) hx
+    have hsg : r.2.signerOf O = some x := by
+      simp only [Model.Run.signerOf, hsig, Option.map_some]
+      exact congrArg some (r.2.key.apply_symm_apply x)
+    obtain ⟨j, t', hjk, hs', hO'⟩ :=
+      hv.unforgeable k y O t he O (Model.Obj.Contains.refl O) x hsg hxt
+    have ht' : t' ≤ t := by
+      have h1 := (sendsAt_time hs').1
+      have h2 : evtTime r k = t := evtTime_of_getElem he
+      rw [← h1, ← h2]
+      exact evtTime_mono hv hjk.le (List.getElem?_eq_some_iff.mp he).1
+    exact not_futureSlot_mono (not_futureSlot_at_release hv hop hsn
+      (honestAt_of_le ht' hxt) hs' hO' hsig ho) ht'
 
 /-- **Message row of NetService from Healthy**, given `NoEarlyCopy`. -/
 theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
