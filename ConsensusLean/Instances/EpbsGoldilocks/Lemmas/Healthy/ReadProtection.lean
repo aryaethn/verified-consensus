@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Recor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
@@ -18,6 +19,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
@@ -523,6 +525,52 @@ private theorem batch_regular_origin_age (hv : (epbsSystem ep V).Valid r)
     linarith only [time]
   exact lt_or_eq_of_le (Int.ofNat_le.mp (le_of_mul_le_mul_left mul coeff))
 
+open Classical in
+/-- From the tally of a successful optimistic call, extract an actual emitted supporter
+whose target extends the selected node. The committee bound is for that tally's slot. -/
+private theorem batch_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
+    {v : V} {i : Nat} (hi : i < r.2.events.length) (hon : r.2.point.HonestAt v (evtTime r i))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v i) (kind : q.kind = .optimistic)
+    (fault : SeatHonestMajority r q.slot) {w : Node}
+    (count : 3 * (Family.params (Reads.atCut r v i)).committeeSize ≤
+      4 * (Confirmation.actual q.frame {q.heads with held := q.heads.support} w).card) :
+    ∃ k a, EmittedAt r a k ∧ evtTime r k ≤ evtTime r i ∧ a.slot = q.slot ∧
+      RunExtends r w a.target := by
+  let seats := r.2.sel (.c1 q.slot)
+  let bad := seats.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon
+  let counted := Confirmation.actual q.frame {q.heads with held := q.heads.support} w
+  have size := hv.selValid (.c1 q.slot)
+  change seats.card = min ep.headSeats (Fintype.card V) at size
+  have hne : seats.Nonempty := Finset.card_pos.mp (by
+    rw [size]; exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨v⟩))
+  have pool := (AC.optTally_iff.mp (Family.optimistic_event hv v hq kind)).2.2
+  have subset : counted ⊆ seats := by
+    intro key hk
+    obtain ⟨a, ha, rfl, _, _⟩ := Compat.mem_actual hk
+    obtain ⟨u, hu, hs⟩ := pool a ha
+    change a.signer ∈ r.2.sel (.c1 q.slot)
+    exact hs ▸ (Compat.seated_iff.mp (Compat.seated_atCut hv v (i + 1))).2 _ hu
+  have half : seats.card ≤ 2 * counted.card := by
+    have hs : seats.card = (Family.params (Reads.atCut r v i)).committeeSize :=
+      size.trans (min_comm _ _)
+    change 3 * (Family.params (Reads.atCut r v i)).committeeSize ≤ 4 * counted.card at count
+    rw [← hs] at count
+    omega
+  have margin : 2 * (seats ∩ bad).card < seats.card := by
+    rw [Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
+    exact seatHonestMajority_iff.mp fault hne
+  obtain ⟨key, hk, good⟩ := Compat.half_quorum_honest subset half margin
+  have honest : r.2.point.HonestAt (r.2.key key) r.2.horizon :=
+    fun hf => good (Finset.mem_filter.mpr ⟨subset hk, fun hh => hh hf⟩)
+  obtain ⟨a, ha, rfl, path, _⟩ := Compat.mem_actual hk
+  obtain ⟨u, hu, hs⟩ := pool a ha
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have time := laws.cutTime_le_horizon (i + 1) (Nat.succ_le_of_lt hi)
+  obtain ⟨k, hki, hem⟩ := pool_ballot_emitted hv (by omega) hu
+    (fun hf => honest (r.2.point.faultyAt_mono time hf))
+  exact ⟨k, a, hem, laws.cutTime_mono (k + 1) (i + 1) (by omega) hi, hs,
+    runExtends_of_tally hv hi hon hq path⟩
+
 /-- Inputs for comparing an opening with a particular indexed lock origin. The
 replay is the supplier's exact AC step, not an assumption about the lock's age. -/
 structure BatchOriginRules (r : (epbsSystem ep V).Run) (j s : Nat) (x w : Node) : Prop where
@@ -549,7 +597,8 @@ structure BatchOriginRules (r : (epbsSystem ep V).Run) (j s : Nat) (x w : Node) 
       ∀ U, OptimisticInput e ℓ t U → Confirmation.optimisticSelect sp Φ t
         (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ m ⊤) = some w →
         (m < s → CompatibleNodes r x w) ∧
-        (m = s → ∃ k a, EmittedAt r a k ∧ evtTime r k ≤ t ∧ a.slot = s ∧ RunExtends r w a.target) ∧
+        (∃ q ∈ Reads.talliesAt r v i, q.kind = .optimistic ∧ q.slot = m ∧ q.frame = Φ ∧
+          q.heads = U.headView Φ m ⊤) ∧
         (m = s + 1 → t < evtTime r j → CompatibleNodes r x w)
 
 private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
@@ -558,6 +607,7 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     (ht : evtTime r j = slotStart r s + 6 * r.1.ΔAC) (hw : EventWithin r j w)
     {g z : Time} (net : NetService r g z) (hg : g ≤ slotStart r s)
     (freeze : slotStart r s + 3 * r.1.ΔAC ≤ z) (hz : evtTime r j ≤ z)
+    (fault : SeatHonestMajority r s)
     (unanimous : ∀ v i e ℓ em a, r.2.point.HonestAt v (evtTime r i) →
       e ∈ eventLog r v i → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head a →
       a.slot = s → evtTime r i ≤ z → a.target = x)
@@ -573,15 +623,19 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
       exact nodesComparable_iff.mp (regularReads_comparable_of_relayed hv hnc
         (regularRelayed_of_netService hv net) read other hg freeze)
   · obtain ⟨U, input, select⟩ := h
-    obtain ⟨old, same, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
+    obtain ⟨old, tally, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
     rcases batch_optimistic_origin_age hv hij hj ht select with h | h | ⟨h, before⟩
     · exact old h
-    · obtain ⟨k, a, emitted, sent, slot, below⟩ := same h
+    · obtain ⟨q, hq, kind, slot, frame, heads⟩ := tally
+      have hs := slot.trans h
+      have count := Confirmation.actual_quorum_of_optimisticSelect (a := w) select .refl
+      obtain ⟨k, a, emitted, sent, slot, below⟩ := batch_optimistic_supporter hv
+        (hij.trans hj) honest hq kind (hs.symm ▸ fault) (by rw [frame, heads]; exact count)
       have time : evtTime r i ≤ evtTime r j :=
         ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
           (i + 1) (j + 1) (by omega) hj
       have target :=
-        emittedAt_target_of_unanimous hv emitted slot (sent.trans (time.trans hz)) unanimous
+        emittedAt_target_of_unanimous hv emitted (slot.trans hs) (sent.trans (time.trans hz)) unanimous
       exact Or.inr (target ▸ below)
     · exact next h before
 
@@ -751,7 +805,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     (runExtends_of_honestCut hv hjhon (extends_of_erase (fun _ h => h) preFloor))
     (A := eraseState e.acPre) (fun l hl => origins l (by rw [hpre] at hl; exact hl))
     (fun l hl w hw hLw => BatchOriginRules.comparable hv hnc read hj hw net hgz hfz
-      (hj.trans_le deadline) unanimous (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
+      (hj.trans_le deadline) hseat unanimous (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
   obtain ⟨_, ⟨D, hD, rfl⟩, hDr⟩ :=
     AC.anchor_root (A := eraseState e.acPre) (t := t) floorMem
   have hcomp := anchor.imp (runPath_in_erasedFrame hv hnc hjhon hC hD rfl hDr)
