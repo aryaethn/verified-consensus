@@ -77,6 +77,22 @@ theorem honestCarry_of_highLock (hv : (epbsSystem ep V).Valid r)
     highCarry_of_drained hv hnc hD hF hK L n hL hn hnz c j hc (hjz c j hc hcs) (hcs ▸ hLs))
     hjz hRefined
 
+/-- **The honest ballot carry of a slow lock**, in the exact conclusion forms of SC's suppliers:
+`hBA` is `ballotAbove_of_slow`'s conclusion (every later emitted ballot by `z` is above `L`'s
+root) and `hExact`, needed only for a FULL or EMPTY target, is `slowStatus_of_not_high`'s (non-high
+`L`) or Refined's `statusCarry_all` conclusion for a high family holding `L`. -/
+theorem honestCarry_of_slow (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {s : Nat} {L : Lock} (hLs : L.slot < s)
+    (hBA : ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → L.slot < b.slot →
+      BallotAbove r L.target.root b)
+    (hExact : L.target.status ≠ .pending → ∀ b j, EmittedAt r b j →
+      r.2.cutTime (j + 1) ≤ z → L.slot < b.slot → RunExtends r L.target b.target)
+    (hjz : ∀ c j, EmittedAt r c j → c.slot = s → r.2.cutTime (j + 1) ≤ z) :
+    ∀ c j, EmittedAt r c j → c.slot = s →
+      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → RunExtends r L.target c.target :=
+  fun c j hc hcs _ => runExtends_of_ballotAbove hv hnc (hBA c j hc (hjz c j hc hcs) (hcs ▸ hLs))
+    (fun hst => hExact hst c j hc (hjz c j hc hcs) (hcs ▸ hLs))
+
 end Consensus.EpbsGoldilocks
 
 end
