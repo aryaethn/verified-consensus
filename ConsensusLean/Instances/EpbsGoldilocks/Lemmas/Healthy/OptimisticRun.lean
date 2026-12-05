@@ -7,6 +7,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticPremises
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -394,8 +395,8 @@ theorem root_of_support {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {a : He
 /-- **G4(b) conjunct 2 at a reader, with the remaining read facts named.** For an honest proposal
 `b` of slot `s = b.slot > 0` with a prompt batch (`PromptHeads`, the honest seats `Hn` of the slot's
 committee, fewer than a quarter outside `Hn`), a reader awake and joined over `[t, t + 2Δ)`
-receiving each honest seat's vote for `b` in that window, O1 (`hfast`, `hslow`), a drained
-recovery `hD`, and at every read of the window the reader honest, the read honest, its clock in
+receiving each honest seat's vote for `b` in that window, O1 (`FastLocksComparable`, D1's, and
+`hslow`, SC's), a drained recovery `hD`, and at every read of the window the reader honest, the read honest, its clock in
 slot `s`, `b`'s line facts after the reset (`HonestTargetsOnLineBefore`, height, no held block
 beyond slot `s + 1`) and `b` above the finalized tip: `b` is on the reader's confirmed chain at
 some honest read of the window. -/
@@ -414,11 +415,9 @@ theorem optimisticBeacon_read (hv : (epbsSystem ep V).Valid r)
       ∃ z, 4 * r.1.ΔAC * b.slot ≤ z ∧ z < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ∧
         a ∈ ((localAt ep r v z).node.ac.headView
           (Goldilocks.Node.frame (localAt ep r v z).node) b.slot ⊤).support)
-    (hfast : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
-        (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = true →
-      b.slot - (Family.params (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
-        (4 * r.1.ΔAC * b.slot - 1)))).k ≤ l.slot →
-      NodesComparable r ⟨b.root, .pending⟩ l.target)
+    (hFLC : FastLocksComparable r b)
+    (hv₀ : r.2.point.HonestAt v
+      (r.2.cutTime (((epbsSystem ep V).trace r).endCut (4 * r.1.ΔAC * b.slot - 1))))
     (hslow : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
         (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
       NodesComparable r ⟨b.root, .pending⟩ l.target)
@@ -436,6 +435,20 @@ theorem optimisticBeacon_read (hv : (epbsSystem ep V).Valid r)
     ∃ u, 4 * r.1.ΔAC * b.slot ≤ u ∧ u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ∧
       HonestRead r v u ∧ ∃ status, OnChain ep r .confirmed v u b status := by
   have hΔ := r.1.ΔAC_pos
+  have hfast : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+      (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = true →
+      b.slot - (Family.params (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * b.slot - 1)))).k ≤ l.slot →
+      NodesComparable r ⟨b.root, .pending⟩ l.target := by
+    refine fastLocksComparable_iff.mp hFLC v _ (Nat.findGreatest_le _) hv₀ ?_
+    change _ < 4 * r.1.ΔAC * b.slot
+    have hpos : (0 : Time) < 4 * r.1.ΔAC * b.slot := by
+      have : (0 : Time) < b.slot := by exact_mod_cast hs0
+      positivity
+    by_cases h0 : ((epbsSystem ep V).trace r).endCut (4 * r.1.ΔAC * b.slot - 1) = 0
+    · rw [h0]; exact hpos
+    · have := cutTime_endCut_le (r := r) h0
+      linarith
   -- `b` is held above the finalized tip at a read where a vote for it is in the view
   have held : ∀ u, 4 * r.1.ΔAC * b.slot ≤ u → u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC →
       (∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ a.target.root = b.root ∧
