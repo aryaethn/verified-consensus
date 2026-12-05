@@ -2262,3 +2262,70 @@ ePBS already has the same split in `voterFinalized_comparable` (`Compat/CarryRun
 - A slot other than C.slot−1: hW only needs ≥ C.slot−1, so take slot s itself.
 
 **Simplification:** Refined's ¾ / quorum-intersection step is unnecessary. `CountedHonest` supplies the slot-s ballot directly.
+
+### §21b: repair after A3's check; FrameWindow; fixture
+
+**A3's (1), the locks: repaired.**
+- At `ts k + 2Δ`, `tick` calls `regular (k−1)` (`Spec/AC.lean:304-310`).
+- The source locks are therefore slot-(k−1) regular fast locks on ⟨B,PENDING⟩, read from slot-(k−1) early support before `ts(k−1)+2Δ`.
+- That early support has 3 honest B votes, 2 faulty B votes, and 4 honest P votes. The third faulty validator f3 sends nothing early.
+- So `getConfirmation` gives a strict majority, 5/9, and the half-committee test passes, 10 ≤ 2·5.
+- All 7 honest lock, so B is the FG source of every honest node from `ts k + 2Δ`, and the 7 honest rows alone form the quorum.
+
+**Split slot-k walks** (the freeze is `ts(k−1)+3Δ`):
+- f3 sends a P vote to everyone in (2Δ, 3Δ).
+- f3 sends a B vote only to the 3 crossers in (2Δ, 3Δ). Their relay arrives after the freeze.
+- Crossers see f3 equivocate (wildcard credit), so B has 6/10 and they cross.
+- Stoppers see B at 5/10, which is not a strict majority, so they stop at P (P is viable).
+- The slot-k proposer must be faulty, so that no view merge carries f3's second vote to the stoppers.
+
+**The guard** `¬previousHeightJustified ∨ hF = hj` (`FG/State.lean:198-200`):
+- It holds because the rows carry the honest finality pair (h(P), P). This is decided in `B_state`/`W_state`.
+
+**Simplification.** The faulty W is not needed. The honest proposal Q includes every valid pool row naming B (`proposalAttestations`), so Q itself justifies B and has height h(P)+2.
+- The proposer read before Q existed: hmax = 3, so P is viable.
+- Each caster that receives Q has hmax = 4, so P is not viable.
+- Q binds EMPTY, so receiving Q does not trigger an early cast: the walk ends at ⟨B,FULL⟩, whose slot is not the current one.
+
+**A3's (2), the domain: repaired.**
+- The envelope and the sample reach the casters in (`ts k + Δ`, `ts k + 3Δ`), after the slot-k votes and before the slot-(k+1) freeze.
+- So `targetStamp ⟨B,FULL⟩ < freeze (k+1)`, which meets the cutoff at `AC.lean:209-216`.
+- The faulty slot-k FULL votes then have a finite `headStamp` and are counted.
+- `freshFullReady` does not apply, because B is older (B.slot + 1 ≠ k+1).
+
+**A3's (3), FrameWindow: agreed.** No common FrameWindow covers the case.
+- The case needs hmax_p ≠ hmax_q, or J_p ≠ J_q at the top.
+- Inside a FrameWindow, hmax, top and J are fixed across honest calls, so `IsViable` of a fixed block is the same at p and q. Then `parentViable` agrees, `split_replay`'s `hParent` holds, and hReach is not needed.
+- So `report_follow` and `proposal_height` are not refuted, and a replay scoped to the window removes the gap.
+
+**But `heal_after_reset` (`DrainedAt → HealedFrom`, Healing.lean) has no FrameWindow, and it fails in this run** (argued).
+- Q (slot k+1) and the next honest proposal C at slot k+2 are honest proposals at or after u.
+- Every honest slot-(k+1) caster except p votes ⟨B,FULL⟩, and the faulty validators can as well.
+- C's proposer sees FULL as a majority (f = 9, e = 1 from p's own vote for Q). It is unrestricted and ready, so C binds ⟨B,FULL⟩, and Q ⋠ C.
+- I found no frozen Correct row (Statements/Protocol.lean) that fails. G4(b) assumes PromptHeads. The Milestone statement ACHealing.heal_after_reset fails.
+
+**A3's (4).** The waiver on the parent is ruled deliberate. Under that ruling, the consequence is the `heal_after_reset` failure above: an honest proposal is reorged in a drained run. Whether that is acceptable, or whether `HealedFrom` should be weakened, is fradamt's call. It is not a proof-cost question.
+
+**Fixture:** `scratch/adv2/OlderWaiver.lean`. It is checked with `lake lean`.
+- The FG states are decided: P at height 2, B at height 3, and the carrier W/Q justifies B and enters height 4. Four honest rows alone are short.
+- Viability at each store: P is viable at p and not at q; B is viable at both.
+- `older_split` gives FULL at q and EMPTY at p, on explicit frames with the same declaration (f = e = 3, 10 participants).
+- The scores are hypotheses.
+
+### §23: C-rows' Sleepy next-slot frame premise
+
+**Stock comparison.** Stock's Sleepy line viability is `ProtocolBlocks.mem_viableTree_of_line` (`ProtocolBlocks/Lemmas/Healing/FG/LineViable.lean:166`), applied to an honestly targeted line. ePBS uses the same FG store, so nothing ePBS-specific enters.
+
+**Verdict: HOLDS-WITH-PREMISE** (argued). The premise is that every honest confirmation made before the cast is compatible with ⟨B,PENDING⟩. That is stock's Sleepy vote carry, "honest ballots after an honest confirmation extend it", combined with the row's own premise that all honest slot-s ballots extend B.
+
+**Argument.**
+- **B is in the frame.** q is joined, so it is awake from `ts s` on. Under PSync 0, B arrives by `ts s + Δ`.
+- **F_q ⪯ B.** F_q is Anchored (AnchoredFrames clause 1), so it is genesis or below a confirmed event x, and x is compatible with B by the premise. F_q ≻ B is impossible: a finalized block of slot ≥ s+1 needs descendants of slot ≥ s+2, which future-slot gating keeps out.
+- **A viable head descends from B.** Apply `mem_viableTree_of_line` with W = Pb = B and H = 0 (h(B) ≥ 1).
+  - `hq`: Sleepy with θ = ½ at the horizon gives faulty < n/2 < q.
+  - `hT`: every horizon-honest row names an entry ⪯ its source. Each source is ⪯ some honest confirmed event, or ⪯ F, or genesis (`SourceProvenance`, plus Anchored F). So every entry is compatible with B: an ancestor of something compatible with B is either below B or comparable with it.
+  - This excludes the danger case: an off-line quorum needs ≥ q − f > n/6 honest rows naming an off-line entry.
+- **Why the premise is needed.** `EventSafety` gives compatibility among confirmations only, not with B.
+  - Honest confirmations from slot s on are compatible with B, because their majorities contain honest slot-s ballots ⪰ B, or slot-(s+1) early casts on slot-(s+1) blocks ⪰ B.
+  - Earlier confirmations need the vote carry: slot-s ballots ⪰ x and ⪰ B makes x comparable with B.
+- **Without the premise:** an honest node that confirmed a block x off B's line before slot s, with an honest slot-s majority not extending x, would break `hT`. That contradicts Sleepy AC safety, so the premise is the Sleepy safety core, not a new assumption.
