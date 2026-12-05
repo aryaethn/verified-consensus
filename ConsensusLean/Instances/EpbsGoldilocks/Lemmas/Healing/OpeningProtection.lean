@@ -102,6 +102,39 @@ theorem healed_opening_batch (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (openingBatchInput_iff.mp (input y ready)) hD.2.2.2.1.1 hdz hD.2.2.2.2.2 hB.1 hP
     ((openingHeadUnanimous_iff r B z).mp unanimous)
 
+/-! ### The opening's carry to later honest HEADs
+
+`keep` needs every honest HEAD after the opening slot to extend the opening. The HEADs of the
+next two slots are cast before the first confirmation strictly after `d` (the regular call at
+`d + 4Δ = ts(B.slot + 2) + 2Δ`), so their direction is shown directly from the opening's
+unanimity (`opening_heads_next`, `opening_heads_second`); every later HEAD is carried from
+that confirmation (`carriedOn_confLock_drained` with base `d`). -/
+
+/-- **The opening slot's successor HEADs extend the opening.** Every honest HEAD of slot
+`B.slot + 1` (cast at `ts(B.slot + 1) + Δ = d − Δ`) emitted by `z` extends `⟨B, PENDING⟩`. -/
+theorem opening_heads_next (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    ∀ b j, EmittedAt r b j → b.slot = B.slot + 1 → r.2.cutTime (j + 1) ≤ z →
+      RunExtends r ⟨B.root, .pending⟩ b.target := by
+  sorry
+
+/-- **The second slot's HEADs extend the opening.** Every honest HEAD of slot `B.slot + 2`
+(cast at `ts(B.slot + 2) + Δ = d + 3Δ`, before the regular call at `d + 4Δ`) emitted by `z`
+extends `⟨B, PENDING⟩`. -/
+theorem opening_heads_second (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    ∀ b j, EmittedAt r b j → b.slot = B.slot + 2 → r.2.cutTime (j + 1) ≤ z →
+      RunExtends r ⟨B.root, .pending⟩ b.target := by
+  sorry
+
 end Consensus.EpbsGoldilocks
 
 end
