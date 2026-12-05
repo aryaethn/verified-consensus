@@ -125,9 +125,18 @@ theorem wrapper_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid 
 
 /-- **Step 1: publication.** An honest acceptance or own block releases, at the same event, a
 non-attestation object whose parts hold, for every non-genesis ancestor `A` of `B` in the
-acceptor's tree, the item object it accepted for `A`. Open: the wrapper-chain invariant (every
-accepted non-genesis block has a signed wrapper nesting its parent's) and same-event release (a
-record accepts only the node's own proposal, whose forward the next duty of the tick drains). -/
+acceptor's tree, the item object it accepted for `A`.
+
+Done: every stored non-genesis block has a wrapper (`treeWrapped_atCut`), and every wrapper is a
+signed `forward` wrapper of a stored block nesting its parent's (`wrapper_atCut`). Open: the
+wrapper of `B` is released at event `i`. Its forward entry is queued with the wrapper's parts
+when `B` is accepted. Acceptances inside a draining duty (`.receive`, `.retry`) are drained by
+that duty. A record accepts a block only from its own object (an own proposal, recorded after
+`.propose`, drained by the tick's `.receive`) or from a retried queued item; at a tick records
+retry nothing, and at a delivery the queue is blocked before each record and the record unblocks
+only stale items (an own envelope is of the clock's slot), which a reachable store refuses. The
+drained candidate passes the engine's release guard: its parts are the parent wrapper, released
+earlier, and the processed object, in the closure of the node's engine `seen`. -/
 theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {x : V} {i : Nat} {B : Beacon (Fintype.card V)}
     (hx : r.2.point.HonestAt x (evtTime r i)) (hB : AcceptAt r x i B ∨ OwnBlockAt r x i B) :
