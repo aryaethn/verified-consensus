@@ -117,28 +117,35 @@ theorem committee_bound (hrun : SleepyRun r) (y : V) (m : Nat)
   exact_mod_cast this
 
 /-- `a` is the exact HEAD an honest node emitted in a logged AC call. -/
-def HonestHead (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : Prop :=
+def HonestLogHead (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : Prop :=
   ∃ (w : V) (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
     (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j)))),
     r.2.point.HonestAt w (evtTime r j) ∧ (eventLog r w j)[q]? = some e ∧ e.cut = .ac ℓ ∧
       ∃ em ∈ ℓ.emits, em.msg = .head a
 
-theorem honestHead_iff {a : HeadVote (Fintype.card V)} : HonestHead r a ↔
+theorem honestLogHead_iff {a : HeadVote (Fintype.card V)} : HonestLogHead r a ↔
     ∃ (w : V) (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
       (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j)))),
       r.2.point.HonestAt w (evtTime r j) ∧ (eventLog r w j)[q]? = some e ∧ e.cut = .ac ℓ ∧
         ∃ em ∈ ℓ.emits, em.msg = .head a := Iff.rfl
 
 /-- **A HEAD emitted by an honest tally is an honest log emission.** -/
-theorem honestHead_of_emitted (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fintype.card V)}
-    {j : Nat} (h : EmittedAt r a j) : HonestHead r a := by
+theorem honestLogHead_of_emitted (hv : (epbsSystem ep V).Valid r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (h : EmittedAt r a j) : HonestLogHead r a := by
   obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp h
   obtain ⟨⟨e, he, ℓ, hℓ, em, hem, hm⟩, -⟩ := Family.mem_talliesAt hv hq hqa
   obtain ⟨e0, hev, het⟩ := cast_event r hv hq hqa
   obtain ⟨qi, hqi⟩ := List.mem_iff_getElem?.mp he
-  refine honestHead_iff.mpr ⟨r.2.key a.signer, j, qi, e, ℓ, ?_, hqi, hℓ, em, hem, hm⟩
+  refine honestLogHead_iff.mpr ⟨r.2.key a.signer, j, qi, e, ℓ, ?_, hqi, hℓ, em, hem, hm⟩
   rw [Family.evtTime_of hev, het]
   exact hhon
+
+/-- `a` is recorded as emitted by an honest tally. -/
+def HonestHead (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : Prop :=
+  ∃ j, EmittedAt r a j
+
+theorem honestHead_iff {a : HeadVote (Fintype.card V)} : HonestHead r a ↔ ∃ j, EmittedAt r a j :=
+  Iff.rfl
 
 /-- A vote resolved before a finite cut has its target rooted in the frame. -/
 theorem rooted_of_support {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {c : Time}
@@ -557,7 +564,7 @@ theorem honest_participant_vote (hrun : SleepyRun r)
   intro k' hk' hhon
   obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk'
   obtain ⟨ham, j, hj⟩ := held a ha hhon
-  have hH := honestHead_of_emitted hv hj
+  have hH : HonestHead r a := ⟨j, hj⟩
   refine ⟨a, ha, rfl, ham, emitted_early r hrun hsvc hk hy hdu hud hjoin hj ham hhon
     (hFt a hH ham), fun a' ha' hs => ?_, hH⟩
   obtain ⟨ham', j', hj'⟩ := held a' ha' (hs ▸ hhon)

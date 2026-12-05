@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 import ConsensusLean.Lemmas.Model.Candidates
@@ -41,13 +42,14 @@ namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- Every honest HEAD of slot `m`, as its exact emission, extends `b` in the run. -/
+/-- Every honest HEAD of slot `m`, recorded by an honest tally, extends `b` in the run. -/
 def HeadsAbove (r : (epbsSystem ep V).Run) (m : Nat) (b : Node) : Prop :=
-  ∀ (w : V) (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
-    (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j))))
-    (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
-    (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
-    a.slot = m → RunExtends r b a.target
+  ∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j → a.slot = m →
+    RunExtends r b a.target
+
+theorem headsAbove_iff {r : (epbsSystem ep V).Run} {m : Nat} {b : Node} : HeadsAbove r m b ↔
+    ∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j → a.slot = m →
+      RunExtends r b a.target := Iff.rfl
 
 section Leaves
 
@@ -228,8 +230,8 @@ theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs
   obtain ⟨x, H, hx, hbx, hVotes, hMaj⟩ :=
     reader_batch hrun hsvc hk hy hdu hud hjoin hb hFb
       fun a ha ham => by
-        obtain ⟨w, j, q, e, ℓ, hw, he, hc, hem⟩ := honestHead_iff.mp ha
-        exact hheads w j q e ℓ a hw he hc hem ham
+        obtain ⟨j, hE⟩ := honestHead_iff.mp ha
+        exact hheads a j hE ham
   obtain ⟨hT, hR, -, -, -⟩ := Family.frame_wellFormed_atCut r y k
   obtain ⟨c, hc, hxc⟩ := AC.regular_result_above hT hR hx H hVotes hMaj
   obtain ⟨⟨p, hp⟩, hrec⟩ := tick_regular r hv hk hjoin hc
@@ -305,7 +307,9 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     have hwk : r.2.point.HonestAt w (evtTime r kw) := by
       rw [time_of_tick hkw]; exact hwd
     have hheads : HeadsAbove r m ⟨B.root, .pending⟩ := by
-      intro w' j q e ℓ a hw' he hc hem hslot
+      intro a j' hE hslot
+      obtain ⟨w', j, q, e, ℓ, hw', he, hc, hem⟩ :=
+        honestLogHead_iff.mp (honestLogHead_of_emitted hv hE)
       exact RunExtends.trans hbcw
         (hr.headExtends r hrun hsvc hfr w kw pw B.slot cw hwk hcw w' j q e ℓ a hw' he hc hem
           (hslot ▸ hlt))
