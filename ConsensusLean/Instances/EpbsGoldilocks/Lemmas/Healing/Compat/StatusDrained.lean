@@ -11,7 +11,8 @@ source comparison (`statusLockNoSplit_of_sources`), the confirmation clause from
 supporter (`statusConfirmNoSplit_of_support`,
 `statusEventSupport_of_quorum`), and the readiness inputs from the drained run
 (`statusLineSampled_of_drained`, `statusFullRetained_of_drained`). The remaining named inputs:
-`StatusFinalCase`, `StatusDomainInput`, `StatusFirstCover`, `CastLockProvenance` (C-AC's
+`StatusFinalCase`, `StatusDomainInput`, `StatusFirstCount` (the first-successor cover in
+Joint's count form), `CastLockProvenance` (C-AC's
 requested form), `StatusCutSource` (discharged for the high source family
 by `statusCutSource_highSourceLock`), and the family's same-slot comparability, beacon carry and
 committee fault bound. -/
@@ -31,7 +32,7 @@ theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
     (hQc : StatusCutSource r Q) {σ : Nat} (hF : CommitteeHonestHalf r σ)
     (hσ : ∀ L n, Q L n → σ ≤ L.slot)
     (hFin : StatusFinalCase r Q z) (hDom : StatusDomainInput r Q z)
-    (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hFirst : StatusFirstCount r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
     (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
       r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
@@ -44,7 +45,8 @@ theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
       (statusConfirmNoSplit_of_support hv hnc hC hQz hBA
         (statusEventSupport_of_quorum hv hF hσ (honestEmitsOnce_of_run hv)
           optimisticQuorum_of_run)))
-    hDom hFirst hQg hQz hBA hFB (statusLineSampled_of_drained hv hnc hD hC hQg hFB)
+    hDom (statusFirstCover_of_count hFirst) hQg hQz hBA hFB
+    (statusLineSampled_of_drained hv hnc hD hC hQg hFB)
     (statusFullRetained_of_drained hv hnc hD hAdm hC hQg)
 
 end Consensus.EpbsGoldilocks

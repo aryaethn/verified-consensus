@@ -101,7 +101,8 @@ def StatusFirstCover (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
-        (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+        (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
           Extends q.frame L.target v.target) ∧
         K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
           2 * S.card
@@ -112,7 +113,8 @@ theorem statusFirstCover_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFirs
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
-          (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
             2 * S.card := Iff.rfl
@@ -153,7 +155,7 @@ theorem statusFirstCover_of_majority {Q : Lock → Nat → Prop} {z : Time}
   · obtain ⟨a, ha, rfl, -⟩ := hSm k hk
     exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
   · obtain ⟨a, ha, hak, has, hext, -⟩ := hSm k hk
-    exact ⟨a, ha, hak, has, hext⟩
+    exact Or.inr ⟨a, ha, hak, has, hext⟩
   · have hnone : (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card) =
         ∅ := by
       refine Finset.filter_eq_empty_iff.mpr fun k hk hlt => ?_
@@ -165,6 +167,66 @@ theorem statusFirstCover_of_majority {Q : Lock → Nat → Prop} {z : Time}
       omega
     rw [hnone, Finset.card_empty, Nat.add_zero]
     exact hS
+
+/-- **Named input: the first-successor cover in count form**, the form of Joint's
+`CastVoterCover` at the status target: a set of participants of the cast's view, each
+equivocating or holding a supporting ballot above `L.target` in the cast frame, outnumbering the
+participants outside it or equivocating. It allows equivocators in the cover (an optimistic
+quorum's faulty members), which `StatusFirstMajority` does not. -/
+def StatusFirstCount (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+    r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+      ∃ S : Finset (Fin (Fintype.card V)),
+        (∀ k ∈ S, k ∈ q.heads.participants ∧
+          (1 < (q.heads.held.filter fun v => v.signer = k).card ∨
+            ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+              Extends q.frame L.target a.target)) ∧
+        (q.heads.participants.filter fun k =>
+          k ∉ S ∨ 1 < (q.heads.held.filter fun v => v.signer = k).card).card < S.card
+
+theorem statusFirstCount_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFirstCount r Q z ↔
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+        ∃ S : Finset (Fin (Fintype.card V)),
+          (∀ k ∈ S, k ∈ q.heads.participants ∧
+            (1 < (q.heads.held.filter fun v => v.signer = k).card ∨
+              ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+                Extends q.frame L.target a.target)) ∧
+          (q.heads.participants.filter fun k =>
+            k ∉ S ∨ 1 < (q.heads.held.filter fun v => v.signer = k).card).card < S.card :=
+  Iff.rfl
+
+/-- The count margin: a cover `S` of participants `P` outnumbering the participants outside it
+or in `E` bounds `P` and the cover's members in `E` by twice the cover. -/
+theorem count_margin {n : Nat} (P S : Finset (Fin n)) (E : Fin n → Prop) [DecidablePred E]
+    (h : (P.filter fun k => k ∉ S ∨ E k).card < S.card) :
+    P.card + (S.filter E).card < 2 * S.card := by
+  classical
+  have h1 := Finset.card_filter_add_card_filter_not (s := P) (fun k => k ∉ S ∨ E k)
+  have h3 := Finset.card_filter_add_card_filter_not (s := S) E
+  have h2 : (P.filter fun k => ¬ (k ∉ S ∨ E k)) ⊆ S.filter fun k => ¬ E k := by
+    intro k hk
+    obtain ⟨-, hk⟩ := Finset.mem_filter.mp hk
+    simp only [not_or, not_not] at hk
+    exact Finset.mem_filter.mpr hk
+  have := Finset.card_le_card h2
+  omega
+
+/-- **The first cover from the count form**: with the participants as `K`, the participants
+outside the cover or equivocating, plus the cover, bound the participants and the cover's
+equivocators. -/
+theorem statusFirstCover_of_count {Q : Lock → Nat → Prop} {z : Time}
+    (h : StatusFirstCount r Q z) : StatusFirstCover r Q z := by
+  rw [statusFirstCover_iff]
+  intro L n hL hst c j hc hjz h1 hab q hq hqe hBf
+  obtain ⟨S, hSm, hS⟩ := statusFirstCount_iff.mp h L n hL hst c j hc hjz h1 hab q hq hqe hBf
+  refine ⟨S, q.heads.participants, fun k hk => (hSm k hk).1, fun _ h => h,
+    fun k hk => (hSm k hk).2, ?_⟩
+  exact count_margin _ _ _ hS
 
 /-- **The cover from the honest majority of the cast's view.** After the first successor, the
 honest seats of `HonestViewMajority` cover the source's status: each one's ballot is above the
@@ -229,7 +291,7 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
     have hla : L.slot < a.slot := by omega
     have hrun := statusPrior_iff.mp hprior L n hL hst a j' hj' hem htime hla
       (hBA L n hL (hQz L n hL) a j' hem htime hla)
-    refine ⟨a, ha, hak, hsup, ?_⟩
+    refine Or.inr ⟨a, ha, hak, hsup, ?_⟩
     rw [hfr] at hB hX ⊢
     exact frame_extends_of_runExtends hinj hr hsub ⟨B, hB, hBr⟩ ⟨X, hX, hXr⟩ hrun
   · have hempty : (H.filter fun i =>

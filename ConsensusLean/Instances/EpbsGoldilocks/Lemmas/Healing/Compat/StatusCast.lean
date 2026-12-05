@@ -78,7 +78,8 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
             Extends q.frame L.target a) ∧ d L.target) ∧
         (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
-          (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
             2 * S.card) ∧
@@ -102,7 +103,8 @@ theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
             Extends q.frame L.target a) ∧ d L.target) ∧
         (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
-          (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
             2 * S.card) ∧
