@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
@@ -186,57 +187,6 @@ theorem walkDomain_of_frozen_rows {st : Store sp.toParams (Header sp.n)} {acp₀
 open Family Goldilocks.AC FGProjection.RunCuts
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
-
-/-- A block accepted strictly before freeze keeps a matching PENDING receipt in the cast state. -/
-theorem cast_pending_stamp_of_early_cut (hv : (epbsSystem ep V).Valid r)
-    {v : V} {j k : Nat} (hjl : j < r.2.events.length) (hkj : k ≤ j) {B : Beacon (Fintype.card V)}
-    (hBk : B ∈ (Reads.atCut r v k).node.fg.tree) {A : State (Fintype.card V)} {f : Time}
-    (hkf : r.2.cutTime k < f)
-    (hKeep : ∀ e ∈ (Reads.atCut r v j).node.ac.blocks,
-      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) :
-    A.targetStamp ⟨B.root, .pending⟩ < ETime.of f := by
-  obtain ⟨u, hut, hu⟩ := block_entry_of_early_cut hv hjl hkj hBk
-  have hA : (eraseBlock B, u) ∈ A.blocks := by
-    rcases hKeep _ hu with h | h
-    · exact h
-    · rwa [blocks_erased hv v j _ hu] at h
-  exact stamp_lt_of_entry (ok := fun X : Beacon _ => X.root = B.root) hA rfl (hut.trans_lt hkf)
-
-/-- A FULL ancestor of an early candidate has its envelope stamp and sample before freeze.
-It is older than the candidate and therefore not subject to the cast slot's fresh receipt gate. -/
-theorem cast_full_checks_of_early_cut (hv : (epbsSystem ep V).Valid r)
-    {v : V} {j k : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
-    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) (ha1 : 0 < a.slot)
-    (hkj : k ≤ j) {P : Beacon (Fintype.card V)} (hPk : P ∈ (Reads.atCut r v k).node.fg.tree)
-    (hPs : P.slot < a.slot) {A : State (Fintype.card V)}
-    (hKeep : ∀ e ∈ (Reads.atCut r v j).node.ac.blocks,
-      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks)
-    (hEnv : ∀ e ∈ (Reads.atCut r v j).node.ac.envelopes, e ∈ A.envelopes)
-    (hObs : ∀ e ∈ (Reads.atCut r v j).node.ac.observations, e ∈ A.observations) :
-    let sp := params (Reads.atCut r v j)
-    let s := sp.slot q.time
-    let f := freeze sp s
-    r.2.cutTime k < f → Set.InjOn (fun B : Beacon _ => B.root) q.frame.tree →
-    ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨P.root, .pending⟩ →
-      ReadyPayload B A.holds A.sampled id ∧ A.targetStamp ⟨B.root, .full⟩ < ETime.of f ∧
-      AC.freshFullReady sp A q.frame s ⟨B.root, .full⟩ := by
-  intro sp s f hkf hinj B hB hp
-  have hjl := (head_cast_sends hv hq ha).1.2.1
-  obtain ⟨hBs, ⟨D, hD, rfl⟩, E, u, τ, hE, hu, hut, hτ, -⟩ :=
-    full_line_observations hv hjl hkj hq hPk hEnv hObs hB hp
-  obtain ⟨w, hwt, hw⟩ := block_entry_of_early_cut hv hjl hkj hD
-  have hA : (eraseBlock D, w) ∈ A.blocks := by
-    rcases hKeep _ hw with h | h
-    · exact h
-    · rwa [blocks_erased hv v j _ hw] at h
-  refine ⟨⟨E, ⟨u, hu⟩, hE, τ, hτ⟩, ?_, ?_⟩
-  · simp only [State.targetStamp, ↓reduceIte, max_lt_iff]
-    exact ⟨stamp_lt_of_entry hA rfl (hwt.trans_lt hkf),
-      stamp_lt_of_entry hu ⟨eraseBlock D, w, hA, rfl, hE⟩ (hut.trans_lt hkf)⟩
-  · intro C hC hCs hEq
-    have hCD := hinj hC hB (congrArg Node.root hEq).symm
-    rw [hCD, show s = a.slot from (cast_times hv hq ha ha1).1] at hCs
-    omega
 
 /-- **An earlier counted row gives a frozen witness.** If the exact row entry is not
 below the candidate, its compatible source lies above the candidate. A counted ballot gives

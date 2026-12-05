@@ -1664,6 +1664,7 @@ about = "ePBS proof support: counts, merged split, status selection, available p
 [[layer]]
 name = "Instances.EpbsGoldilocks.Lemmas.FG"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextReset",
