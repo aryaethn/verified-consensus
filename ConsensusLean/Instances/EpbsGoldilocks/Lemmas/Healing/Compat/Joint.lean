@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -111,6 +112,23 @@ theorem countedBefore_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop
     CountedBefore r Q ↔ ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
       BallotAbove r l.target.root a := Iff.rfl
 
+/-- **Horizon-honest counted provenance**: `CountedBefore` with the counted ballot's signer
+honest through the horizon (`countedBallot_joint`), as an early carrier's row argument needs the
+signer honest at a later cast. -/
+def CountedHonest (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
+    BallotAbove r l.target.root a ∧ r.2.point.HonestAt (r.2.key a.signer) r.2.horizon
+
+theorem countedHonest_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} :
+    CountedHonest r Q ↔ ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
+      BallotAbove r l.target.root a ∧ r.2.point.HonestAt (r.2.key a.signer) r.2.horizon :=
+  Iff.rfl
+
+theorem CountedHonest.countedBefore {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop}
+    (h : CountedHonest r Q) : CountedBefore r Q := fun l n hl =>
+  let ⟨a, j, hj, ha, hs, hab, _⟩ := h l n hl
+  ⟨a, j, hj, ha, hs, hab⟩
+
 /-- **Named input: fast locks of one slot are comparable** (stock
 Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean), for a slot whose relay window ends by `z`
 (`ts s + 3Δ ≤ z`): the writes read supporters admitted before `ts s + 2Δ`. -/
@@ -148,6 +166,15 @@ def RelayedHeads (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop 
       (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₁, u) ∈ (Reads.atCut r y k).node.ac.heads) ∧
       ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads
 
+theorem relayedHeads_iff {r : (epbsSystem ep V).Run} {s : Nat} {y : V} {k : Nat} :
+    RelayedHeads r s y k ↔ ∀ c j, EmittedAt r c j → c.slot = s →
+      (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c, u) ∈ (Reads.atCut r y k).node.ac.heads) ∨
+      ∃ c₁ c₂ : HeadVote (Fintype.card V), c₁ ≠ c₂ ∧ c₁ ≠ c ∧ c₂ ≠ c ∧
+        c₁.signer = c.signer ∧ c₂.signer = c.signer ∧ c₁.slot = s ∧ c₂.slot = s ∧
+        (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₁, u) ∈ (Reads.atCut r y k).node.ac.heads) ∧
+        ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads :=
+  Iff.rfl
+
 /-- At cut `k`, node `y` has resolved, before the slot-`(s+1)` freeze `ts s + 3Δ`, the target of
 every honest slot-`s` ballot above its finalized block (as `NetService.block` relays, stock
 S5Carry.lean:41-52): a received block of the target's root, and for a FULL target a
@@ -162,6 +189,18 @@ def RelayedResolved (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Pr
     (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧
       B.root = c.target.root ∧ e.Binds B id ∧
       ∃ u', u' < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (e, u') ∈ (Reads.atCut r y k).node.ac.envelopes)
+
+theorem relayedResolved_iff {r : (epbsSystem ep V).Run} {s : Nat} {y : V} {k : Nat} :
+    RelayedResolved r s y k ↔ ∀ c j, EmittedAt r c j → c.slot = s →
+      ∀ Bc ∈ HonestBlocks r, Bc.root = c.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F Bc →
+      (∃ B u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧ B.root = c.target.root ∧
+        u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) ∧
+      (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧
+        B.root = c.target.root ∧ e.Binds B id ∧
+        ∃ u', u' < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧
+          (e, u') ∈ (Reads.atCut r y k).node.ac.envelopes) :=
+  Iff.rfl
 
 /-- **Resolution relay** (the block and envelope halves of the relay timing, from `NetService`'s
 block and message rows; `resolvedRelay_of_drained`). At the cut of an honest ballot's emission,
@@ -192,13 +231,13 @@ theorem lineSampled_iff {r : (epbsSystem ep V).Run} {P : Beacon (Fintype.card V)
       e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
         (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations := Iff.rfl
 
-/-- **`P`'s line is held and ready at the cast** of `a` by `y` at event `j`: `y` holds `P` at
-cut `j`, and at every pre-cast state `A` keeping the cut's envelopes and observations, every FULL
-ancestor edge of `P` in the cast frame was sampled before the voter's deadline (`AC.tryHead`'s
-readiness, at `P`). -/
+/-- **`P`'s line is held and ready at the cast** of `a` by `y` at event `j`: `P` is older than
+`a`, `y` holds `P` at cut `j`, and at every pre-cast state `A` keeping the cut's envelopes and
+observations, every FULL ancestor edge of `P` in the cast frame was sampled before the voter's
+deadline (`AC.tryHead`'s readiness, at `P`). -/
 def CastLineReady (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V))
     (a : HeadVote (Fintype.card V)) (y : V) (j : Nat) : Prop :=
-  P ∈ (Reads.atCut r y j).node.fg.tree ∧
+  P.slot < a.slot ∧ P ∈ (Reads.atCut r y j).node.fg.tree ∧
     ∀ q ∈ Reads.talliesAt r y j, q.emittedHead = some a → ∀ A : State (Fintype.card V),
       (∀ x ∈ (Reads.atCut r y j).node.ac.envelopes, x ∈ A.envelopes) →
       (∀ x ∈ (Reads.atCut r y j).node.ac.observations, x ∈ A.observations) →
@@ -209,7 +248,7 @@ def CastLineReady (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V))
 
 theorem castLineReady_iff {r : (epbsSystem ep V).Run} {P : Beacon (Fintype.card V)}
     {a : HeadVote (Fintype.card V)} {y : V} {j : Nat} : CastLineReady r P a y j ↔
-    P ∈ (Reads.atCut r y j).node.fg.tree ∧
+    P.slot < a.slot ∧ P ∈ (Reads.atCut r y j).node.fg.tree ∧
       ∀ q ∈ Reads.talliesAt r y j, q.emittedHead = some a → ∀ A : State (Fintype.card V),
         (∀ x ∈ (Reads.atCut r y j).node.ac.envelopes, x ∈ A.envelopes) →
         (∀ x ∈ (Reads.atCut r y j).node.ac.observations, x ∈ A.observations) →
@@ -267,12 +306,13 @@ a later slot than a fast lock of `Q`, descends from the lock's beacon `P`, given
 * the voter holds the previous slot's honest ballots before its freeze (`RelayedHeads`; for the
   first successor these are the lock's counted ballots, which the unlock counts), and has resolved
   their targets (`RelayedResolved`), holds `P` and sampled its line (`CastLineReady`).
-The fault bounds are added by `JointCarryStep`. -/
-def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Prop) : Prop :=
+Ballots are those emitted by `z`. -/
+def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (z : Time) (Q : Lock → Nat → Prop) :
+    Prop :=
   ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
-    ∀ a j, EmittedAt r a j → l.slot < a.slot →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
       HonestTargetsOnLineBefore r H P j →
-      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧
+      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧ CountedHonest r Q₀ ∧
         ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
       HighAt r H P.root →
       (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
@@ -282,12 +322,12 @@ def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Pr
         CastLineReady r P a (r.2.key a.signer) j) →
       BallotAbove r l.target.root a
 
-theorem lockCarryStep_iff {r : (epbsSystem ep V).Run} {H : Nat} {Q : Lock → Nat → Prop} :
-    LockCarryStep r H Q ↔
+theorem lockCarryStep_iff {r : (epbsSystem ep V).Run} {H : Nat} {z : Time}
+    {Q : Lock → Nat → Prop} : LockCarryStep r H z Q ↔
     ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
-      ∀ a j, EmittedAt r a j → l.slot < a.slot →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
         HonestTargetsOnLineBefore r H P j →
-        (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧
+        (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧ CountedHonest r Q₀ ∧
           ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
         HighAt r H P.root →
         (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
@@ -297,6 +337,35 @@ theorem lockCarryStep_iff {r : (epbsSystem ep V).Run} {H : Nat} {Q : Lock → Na
           CastLineReady r P a (r.2.key a.signer) j) →
         BallotAbove r l.target.root a :=
   Iff.rfl
+
+/-- **Named input: the AC carry step from the induction's facts alone** (the FG-free form of
+`LockCarryStep`). The same conclusion from what the joint induction itself provides at cut `j`:
+the locks of `Q` held by `j` are comparable with `P`, the earlier honest ballots of later slots
+are above `P`, the relayed and resolved ballots, and the line readiness. The FG facts at the cast
+(`P` FG-viable there, its finalized block comparable with `P`) are the instance's business: after
+the reset from `LockCarryStep` and the attestation sources (`lockCarryCore_of_step`), in a frame
+window from the window (`fgAtCast_of_frameWindow`, D1). -/
+def LockCarryCore (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+      RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+      (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+        CastLineReady r P a (r.2.key a.signer) j) →
+      BallotAbove r l.target.root a
+
+theorem lockCarryCore_iff {r : (epbsSystem ep V).Run} {z : Time} {Q : Lock → Nat → Prop} :
+    LockCarryCore r z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+        (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+        (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+          CastLineReady r P a (r.2.key a.signer) j) →
+        BallotAbove r l.target.root a := Iff.rfl
 
 /-- **Named input (FG): the voter's finalized block is on the lock's line** (stock's `hdomain`,
 FastVotes.lean:43). For a lock of `Q` whose beacon `P` is above `H` in an honest store, the
@@ -564,20 +633,6 @@ theorem jointLock_iff {r : (epbsSystem ep V).Run} {σ : Nat} {l : Lock} {n : Nat
         l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks ∧ l.fast = true ∧ σ ≤ l.slot :=
   Iff.rfl
 
-/-- **Named input (C-AC): the AC carry step for the joint locks**, under the fault bounds stock's
-transfers take (Goldilocks/Lemmas/Growing/AC/Transfer.lean:112-125, Next.lean:18-34): fewer than
-half of each HEAD committee from `σ` on faulty by the horizon (stock's `CS`, `hhalf`), and the
-healthy regime from `g ≤ ts σ` on (honest nodes awake, so honest seats cast). -/
-def JointCarryStep (r : (epbsSystem ep V).Run) (H σ : Nat) (g : Time) : Prop :=
-  CommitteeHonestHalf r σ →
-  (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
-  g ≤ 4 * r.1.ΔAC * σ → LockCarryStep r H (JointLock r σ)
-
-theorem jointCarryStep_iff {r : (epbsSystem ep V).Run} {H σ : Nat} {g : Time} :
-    JointCarryStep r H σ g ↔ (CommitteeHonestHalf r σ →
-      (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
-      g ≤ 4 * r.1.ΔAC * σ → LockCarryStep r H (JointLock r σ)) := Iff.rfl
-
 theorem attSourcedByLock_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} {H : Nat} :
     AttSourcedByLock r Q H ↔ ∀ j w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
       r.2.point.HonestAt w r.2.horizon →
@@ -615,9 +670,25 @@ theorem highLock_iff {σ H : Nat} {l : Lock} {n : Nat} : HighLock r σ H l n ↔
     JointLock r σ l n ∧ HighAt r H l.target.root := Iff.rfl
 
 /-- The carry step passes to a smaller lock family. -/
-theorem lockCarryStep_mono {H : Nat} {Q Q' : Lock → Nat → Prop}
-    (hQ : ∀ l n, Q' l n → Q l n) (h : LockCarryStep r H Q) : LockCarryStep r H Q' :=
+theorem lockCarryStep_mono {H : Nat} {z : Time} {Q Q' : Lock → Nat → Prop}
+    (hQ : ∀ l n, Q' l n → Q l n) (h : LockCarryStep r H z Q) : LockCarryStep r H z Q' :=
   fun l n hl => h l n (hQ l n hl)
+
+/-- **Named input: the AC carry step for the high joint locks** (`jointCarryStep_of_voterCover`),
+in the FG-free form `LockCarryCore`, under the fault bounds stock's transfers take
+(Goldilocks/Lemmas/Growing/AC/Transfer.lean:112-125, Next.lean:18-34): fewer than half of each
+HEAD committee from `σ` on faulty by the horizon (stock's `CS`, `hhalf`), and a drain to `z` from
+`g ≤ ts σ` on (the healthy regime, so honest seats cast, and the network service, so ballots and
+lines are relayed), for locks held and ballots emitted by `z`. -/
+def JointCarryStep (r : (epbsSystem ep V).Run) (H σ : Nat) (g : Time) : Prop :=
+  ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
+    g ≤ 4 * r.1.ΔAC * σ → LockCarryCore r z
+      (fun l n => HighLock r σ H l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
+
+theorem jointCarryStep_iff {r : (epbsSystem ep V).Run} {H σ : Nat} {g : Time} :
+    JointCarryStep r H σ g ↔ ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
+      g ≤ 4 * r.1.ΔAC * σ → LockCarryCore r z
+        (fun l n => HighLock r σ H l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) := Iff.rfl
 
 /-- Same-slot comparability passes to a smaller lock family. -/
 theorem sameSlotComparable_mono {z : Time} {Q Q' : Lock → Nat → Prop}
@@ -661,6 +732,11 @@ theorem countedBallot_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
   rcases h with ⟨hi, v, hvi, hl, hf, hσ⟩ | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, hf, hσ⟩
   · exact countedBallot_atCut hv hF hi hvi hl hf hσ
   · exact countedBallot_tickPre hv hF he hw (pre := pre) (post := .attest :: post) hds hvH hl hf hσ
+
+/-- `CountedHonest` for the high joint locks (`countedBallot_joint`). -/
+theorem countedHonest_high (hv : (epbsSystem ep V).Valid r) {σ H : Nat}
+    (hF : CommitteeHonestHalf r σ) : CountedHonest r (HighLock r σ H) :=
+  fun _ _ hl => countedBallot_joint hv hF hl.1
 
 /-- `CountedBefore` for the high joint locks. -/
 theorem countedBefore_high (hv : (epbsSystem ep V).Valid r) {σ H : Nat}
@@ -804,7 +880,7 @@ theorem seatHonestMajority_of_healthy {g : Time}
     simp only [Model.sysExternal]
     have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole
         (4 * r.1.ΔAC * s + r.1.ΔAC) = some (Role.c1 s) := by
-      change some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * r.1.ΔAC)).toNat) = _
+      change some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * (Model.pubOf r.1).ΔAC)).toNat) = _
       rw [hd]
     rw [hp]
   have hβ : (epbsContract ep).params.βK = 1 / 2 := rfl
@@ -1023,7 +1099,18 @@ theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time
     change r.2.point.HonestAt _ (r.2.cutTime (j + 1)); rw [hcut]; exact hqh
   obtain ⟨k, hkj, hPk, -⟩ := line_stored_before_cast_freeze hv hD.2.2.2.1.1 hvh hz hq hqa hg hl hx
     hanc
-  refine castLineReady_iff.mpr ⟨?_, fun q' hq' hq'a A hE hO => ?_⟩
+  refine castLineReady_iff.mpr ⟨?_, ?_, fun q' hq' hq'a A hE hO => ?_⟩
+  · -- `P` is held by `ts l + Δ`, before slot `l + 1` starts
+    obtain ⟨x, i, hi, -, hPx, hit⟩ := hx
+    have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+    have hLS := Family.lockSlot_atCut r hv x hi l.slot fun j' hj' e he _ _ => by
+      have hte : e.time = r.2.cutTime (j' + 1) := by simp [Model.Run.cutTime, he]
+      rw [hte]
+      have h1 := cutTime_le hv (show j' + 1 ≤ i by omega) hi
+      push_cast
+      linarith
+    have := (AC.lockSlot_iff.mp hLS).1 P hPx
+    omega
   · have hmono : ∀ m, k + m ≤ j →
         P ∈ (Reads.atCut r (r.2.key a.signer) (k + m)).node.fg.tree := by
       intro m
@@ -1051,20 +1138,38 @@ theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
 
 /-! ### The joint induction -/
 
-/-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
-viability of their lines, from the named inputs. -/
-theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
+/-- **`LockCarryCore` after the reset** from `LockCarryStep` and a horizon-honest counted family
+`Qs` of attestation sources above `H` whose locks held by `z` are in `Q`, with `Q`'s beacons high:
+the lines of `Q` up to the cast give those of `Qs`, hence honest targets on `P`'s line
+(`honestTargetsOnLineBefore_of_lines`). -/
+theorem lockCarryCore_of_step (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {H : Nat} {z : Time} {Q Qs : Lock → Nat → Prop}
+    (hA : AttSourcedByLock r Qs H) (hCH : CountedHonest r Qs)
+    (hQs : ∀ l n, Qs l n → n ≤ r.2.events.length → r.2.cutTime n ≤ z → Q l n)
+    (hQh : ∀ l n, Q l n → HighAt r H l.target.root) (hK : LockCarryStep r H z Q) :
+    LockCarryCore r z Q := by
+  intro l n hl P hP hPr a j ha hjz hlt hlinesQ hprior hRH hRR hLR
+  have hjl := emittedAt_lt_length hv ha
+  have hlines : ∀ l' n', n' ≤ j → Qs l' n' → RootsComparable r l'.target.root P.root :=
+    fun l' n' hn' h => hlinesQ l' n' hn' (hQs l' n' h (by omega)
+      ((cutTime_le hv (by omega) (by omega)).trans hjz))
+  exact hK l n hl P hP hPr a j ha hjz hlt
+    (honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hv hnc) hA hlines)
+    ⟨Qs, hA, hCH, hlines⟩ (hPr ▸ hQh l n hl) hprior hRH hRR hLR
+
+/-- **Honest fast locks are carried by every later honest ballot**, from the FG-free carry step
+(`LockCarryCore`): the induction on slot and event index supplies the step's lock lines and
+earlier ballots. The network enters only through `HeadRelay`, `ResolvedRelay` and
+`LockLineSampled`; the FG facts only through the step. -/
+theorem ballotAbove_of_joint_sources (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hR : HeadRelay r g z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
-    (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
-    (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
-    (hK : LockCarryStep r (resetHeight r g) Q) :
+    (hS : SameSlotComparable r Q z)
+    (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q) (hK : LockCarryCore r z Q) :
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
       BallotAbove r l.target.root b := by
   have hcoh := heldBlocks_coherent hv hnc
-  have hR := headRelay_of_drained hv hD
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   suffices h : ∀ s, ∀ L i, Q L i → L.slot = s → ∀ j b, EmittedAt r b j →
       r.2.cutTime (j + 1) ≤ z → s < b.slot → BallotAbove r L.target.root b from
@@ -1127,11 +1232,25 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
       obtain ⟨c', jc', hjc', hc', hcs', hc'l⟩ := hC l' j' hl'
       exact rootsComparable_of_common_ballot hcoh hc'l
         (ihj jc' (lt_of_lt_of_le hjc' hj') c' hc' (hbefore (lt_of_lt_of_le hjc' hj')) (by omega))
-  have hT := honestTargetsOnLineBefore_of_lines hcoh hA hlines
-  exact hK L i hL P hP hPr b j hb (hLs ▸ hsb) hT ⟨Q, hA, hlines⟩ (hPr ▸ hQh L i hL)
+  exact hK L i hL P hP hPr b j hb hbz (hLs ▸ hsb) hlines
     (fun b' j' hj' hb' hs' => ihj j' hj' b' hb' (hbefore hj') (hLs ▸ hs'))
     (hR b j hb (by omega) hbg hbz) (hRR b j hb (by omega) hbg hbz)
     (hLS L i hL P hP hPr b j hb (hLs ▸ hsb) hbg hbz hPheld)
+
+/-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
+viability of their lines, from the named inputs. -/
+theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
+    (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
+    (hCH : CountedHonest r Q) (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
+    (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
+    (hK : LockCarryStep r (resetHeight r g) z Q) :
+    ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
+      BallotAbove r l.target.root b :=
+  ballotAbove_of_joint_sources hv hnc (headRelay_of_drained hv hD) hC hQg hS hRR hLS
+    (lockCarryCore_of_step hv hnc hA hCH (fun _ _ h _ _ => h) hQh hK)
 
 end Consensus.EpbsGoldilocks
 

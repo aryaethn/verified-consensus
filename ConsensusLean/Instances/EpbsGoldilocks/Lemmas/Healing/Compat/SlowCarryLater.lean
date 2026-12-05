@@ -1,17 +1,33 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCastLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SlotStartOwn
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import Mathlib.Tactic.Ring
 
 /-! # The later-slot majority for a slow source -/
@@ -20,7 +36,7 @@ public section
 
 namespace Consensus.EpbsGoldilocks
 
-open Family
+open Family FGProjection.RunCuts
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
@@ -158,6 +174,63 @@ theorem slowCarry_sourceSupporter (hv : (epbsSystem ep V).Valid r)
   exact ⟨a, j, ha, has, (cutTime_le hv (by omega) (by omega)).trans hiZ,
     ballotAbove_iff.mpr ⟨P, hP, hPr, B, hB, hBr, hPB⟩⟩
 
+/-- The source is already held honestly by the deadline of its counted ballot.
+The regular write itself can occur after that deadline. -/
+theorem slowCarry_held_early (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {P : Beacon (Fintype.card V)}
+    (hP : P ∈ HonestBlocks r) {a : HeadVote (Fintype.card V)} {j : Nat}
+    (ha : EmittedAt r a j) (hPa : BallotAbove r P.root a) :
+    ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      P ∈ (Reads.atCut r x i).node.fg.tree ∧
+      r.2.cutTime i ≤ 4 * r.1.ΔAC * a.slot + r.1.ΔAC := by
+  obtain ⟨q, hq, hqa, hh⟩ := emittedAt_iff.mp ha
+  obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hq hqa
+  obtain ⟨P', hP', hP'r, T', hT', hT'r, hPT⟩ := ballotAbove_iff.mp hPa
+  have hc := heldBlocks_coherent hv hnc
+  obtain rfl : P' = P := hc.1 (honestBlocks_subset_held hP') (honestBlocks_subset_held hP) hP'r
+  obtain rfl : T' = T := hc.1 (honestBlocks_subset_held hT')
+    (mem_heldBlocks.mpr ⟨_, _, hT⟩) (hT'r.trans hTr.symm)
+  have ht : r.2.cutTime (j + 1) = q.time := (head_cast_sends hv hq hqa).2.1
+  refine ⟨r.2.key a.signer, j + 1, emittedAt_lt_length hv ha,
+    ht ▸ hh, ?_, (emittedAt_time hv ha).2⟩
+  exact anc_stored hv _ le_rfl hT (store_anc_of_held_anc hc (hPT.mono honestBlocks_subset_held) hT)
+
+/-- Compare the slow source with an older reset seed through the counted ballot.
+If the seed is above the source, seed carry suffices. Otherwise the source has
+at least the seed's FG height in the source writer's store. -/
+theorem slowCarry_seed_split (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {H q : Nat}
+    {P : Beacon (Fintype.card V)} {v : V} {i : Nat} {ρ : Nat}
+    (hi : i ≤ r.2.events.length) (hHon : r.2.point.HonestAt v (r.2.cutTime i))
+    (hP : P ∈ (Reads.atCut r v i).node.fg.tree) (hSeed : HighAt r H ρ)
+    {a : HeadVote (Fintype.card V)} (hPa : BallotAbove r P.root a)
+    (hSa : BallotAbove r ρ a)
+    (hFast : ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → q < b.slot → BallotAbove r ρ b) :
+    (∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → q < b.slot → BallotAbove r P.root b) ∨
+      HighAt r H P.root := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hHeld (w : V) (k : Nat) : (Reads.atCut r w k).node.fg.tree ⊆ HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, k, h⟩
+  obtain ⟨w, k, hk, hwh, S, hS, hSr, hSh⟩ := highAt_iff.mp hSeed
+  have hC := rootsComparable_of_common_ballot hcoh hPa hSa
+  rcases rootsComparable_iff.mp hC P (hHeld v i hP) rfl S (hHeld w k hS) hSr with hPS | hSP
+  · left
+    intro b j hb hjz hq
+    have hPS' := (store_anc_of_held_anc hcoh hPS hS).mono (store_subset_honestBlocks hv hk hwh)
+    obtain ⟨S', hS', hS'r, B, hB, hBr, hSB⟩ := ballotAbove_iff.mp (hFast b j hb hjz hq)
+    have he : S' = S := hcoh.1 (honestBlocks_subset_held hS') (hHeld w k hS) (hS'r.trans hSr.symm)
+    exact ballotAbove_iff.mpr ⟨P, store_subset_honestBlocks hv hi hHon hP, rfl,
+      B, hB, hBr, hPS'.trans (he ▸ hSB)⟩
+  · right
+    have hSP' := store_anc_of_held_anc hcoh hSP hP
+    have hSi : S ∈ (Reads.atCut r v i).node.fg.tree :=
+      anc_stored hv v le_rfl hP hSP'
+    have hr (w : V) (k : Nat) := (AC.nodeChain_iff.mp (nodeChain_atCut r w k)).1
+    have hσ := ProtocolBlocks.σ_eq_of_mem (hr w k) (hr v i) hcoh.1
+      (hHeld w k) (hHeld v i) hS hSi
+    exact highAt_iff.mpr ⟨v, i, hi, hHon, P, hP, rfl,
+      lt_of_lt_of_le (hσ ▸ hSh) (Goldilocks.Healing.h_le_of_store_anc (hr v i) hSP')⟩
+
 /-- Compare a slow source with a high source at the cast. An older high source
 is carried by one honest supporter of the slow source, an equal-label source
 compares by its actual writing read, and a newer source uses the induction
@@ -187,6 +260,94 @@ theorem slowCarry_highSource_comparable (hv : (epbsSystem ep V).Valid r)
       (exists_of_ballotAbove hLb) (nodesComparable_iff.mpr (nodesComparable_iff.mp hC).symm)
   · obtain ⟨a, k, hk, ha, has, hKa, -⟩ := countedBallot_joint hv hF (highLock_iff.mp hK).1
     exact rootsComparable_of_common_ballot hcoh hKa (hPrior a k (hk.trans_le hn) ha (has ▸ hgt))
+
+/-- At a later cast either the finalized block carries the slow source already,
+or the source is above that finalized block and all earlier honest high
+attestation targets compare with the source. -/
+theorem slowCarry_castLine_of_high (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    {L : Lock} {n i j : Nat} {w : V} {R Q : Tally (Fintype.card V)} {x : Node}
+    {b : HeadVote (Fintype.card V)} (hL : SourceLock r σ L n)
+    (hR : RegularRead r w i R L.slot x) (hiZ : r.2.cutTime (i + 1) ≤ z)
+    (hLx : RunExtends r L.target x)
+    (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
+    (hHon : r.2.point.HonestAt (r.2.key b.signer) Q.time)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = L.target.root)
+    (hHigh : HighAt r (resetHeight r g) P.root)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hFast : ∀ K m, m ≤ j →
+      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) K m →
+      ∀ a i', EmittedAt r a i' → r.2.cutTime (i' + 1) ≤ z → K.slot < a.slot →
+        BallotAbove r K.target.root a)
+    (hPrior : ∀ a i', i' < j → EmittedAt r a i' → L.slot < a.slot → BallotAbove r L.target.root a) :
+    BallotAbove r P.root b ∨
+      ((∀ K m, m ≤ j → HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) K m →
+        RootsComparable r K.target.root P.root) ∧
+      HonestTargetsOnLineBefore r (resetHeight r g) P j ∧
+      ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
+        F.root = Q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F P) := by
+  have hD₀ := hD.2.2.2.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hg := (slowSource_window_after_gst hD hσ hL (q := L.slot) (by
+    have := ep.two_le_k
+    omega)).2
+  obtain ⟨-, -, hRq, hk, hRs, -⟩ := regularRead_iff.mp hR
+  obtain ⟨-, -, -, ht, _, hAT, -⟩ := regular_event hv w hRq hk
+  have htime := (AC.regTally_iff.mp hAT).1
+  rw [hRs] at htime
+  change R.time = 4 * r.1.ΔAC * ((L.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC at htime
+  push_cast at htime
+  have hz : 4 * r.1.ΔAC * L.slot + 3 * r.1.ΔAC ≤ z :=
+    (show _ ≤ evtTime r i by linarith).trans hiZ
+  have hSupport := slowCarry_sourceSupporter hv hnc hD hσ hL hR hiZ hLx
+  have hLines K m hm hK := slowCarry_highSource_comparable hv hnc hD₀ hR hLx hg hz hK hm hF
+    (hFast K m hm hK) hSupport hPrior
+  have hA := attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF)
+  have hPLine K m hm hK := hPr.symm ▸ hLines K m hm hK
+  rcases slowCarry_castFinalized_of_sources hv hnc hD.2.2.1.2.1.1 hA hP hHigh
+    hQ hQb hHon hPLine with h | h
+  · exact Or.inl h
+  · exact Or.inr ⟨hPLine,
+      honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hv hnc) hA hPLine, h⟩
+
+/-- A newer inherited lock compares through an honest supporter of its actual
+writing read. The writer may be regular, unlike a same-slot optimistic lock. -/
+theorem slowCarry_inheritedLock_comparable (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    {L : Lock} {n : Nat} (hL : SourceLock r σ L n)
+    {K : Lock} {v : V} {i j : Nat} {R : Tally (Fintype.card V)} {x P : Node}
+    (hK : WrittenBy r K j v i R x) (hiZ : r.2.cutTime (i + 1) ≤ z) (hLK : L.slot < K.slot)
+    (hF : CommitteeHonestHalf r σ)
+    (hPrior : ∀ a k, k < j → EmittedAt r a k → L.slot < a.slot → RunExtends r P a.target) :
+    NodesComparable r P K.target := by
+  obtain ⟨hij, hi, hih, hR, hRs, -, hConf, hKx⟩ := writtenBy_iff.mp hK
+  have compare {a k} (hk : k ≤ i) (ha : EmittedAt r a k) (has : a.slot = K.slot)
+      (hxa : RunExtends r x a.target) : NodesComparable r P K.target :=
+    nodesComparable_of_common hv hnc (hPrior a k (hk.trans_lt hij) ha (has ▸ hLK))
+      (runExtends_trans hKx hxa)
+  rcases Compat.confirms_iff.mp hConf with ⟨hReg, hGet⟩ | ⟨hOpt, -⟩
+  · obtain ⟨hs, hg⟩ := slowSource_window_after_gst hD hσ hL (q := K.slot - 1) (by
+      have := ep.two_le_k
+      omega)
+    have hRead : RegularRead r v i R K.slot x :=
+      regularRead_iff.mpr ⟨hi, hih, hR, hReg, hRs, hRs ▸ hGet⟩
+    obtain ⟨a, -, k, hk, ha, has, -, hxa⟩ :=
+      slowCarry_regularSupporter hv hD hRead hiZ (by omega) hg
+    exact compare hk ha has (runExtends_of_tally hv hi hih hR hxa)
+  · obtain ⟨hS3, hS⟩ := optimistic_quorum (L := Reads.atCut r v i) hOpt hConf
+    have hTime := (AC.optTally_iff.mp (optimistic_event hv v hR hOpt)).1
+    have hTime' := (tally_frame_retained r.2 hv v i hi R hR).1
+    have hT : 4 * r.1.ΔAC * R.slot ≤ r.2.horizon := by
+      have h := (ProtocolBlocks.ts_le_iff_le_slot (params (Reads.atCut r v i))
+        (show 0 ≤ R.time from hTime' ▸ (cutTime_le hv (Nat.zero_le _) hi : _)) (R.slot : Int)).mpr
+        (by rw [hTime])
+      exact (h.trans (le_of_eq hTime')).trans (hiZ.trans hD.2.2.2.2.2)
+    obtain ⟨a, k, hk, ha, has, hxa, -, -⟩ := optimistic_supporter_emitted hv hi hih hR hOpt
+      (hiZ.trans hD.2.2.2.2.2) (committeeHonestHalf_iff.mp hF R.slot
+        (by have := hL.slot_ge; omega) hT) hS3 hS
+    exact compare hk ha (has.trans hRs) hxa
 
 /-- After the first successor, the honest strict majority of the preceding
 batch supports the slow source in the cast's actual walk. Unlike the first
@@ -249,6 +410,302 @@ theorem slowCarry_laterMajority (hv : (epbsSystem ep V).Valid r)
     exact runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT _
   exact ⟨a, hM ▸ ha, hak, hM ▸ hsup, runExtends_in_cast hv hnc hQ hQb hj hHon' hExt hPQ hT,
     fun c hc hck => hu c (hM.symm ▸ hc) hck⟩
+
+/-- Earlier carrying ballots give a refined comparison with the PENDING source. -/
+private theorem slowCarry_pending_of_ballot (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {P : Beacon (Fintype.card V)}
+    (hP : P ∈ HonestBlocks r) {b : HeadVote (Fintype.card V)}
+    (hb : BallotAbove r P.root b) : RunExtends r ⟨P.root, .pending⟩ b.target := by
+  obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hb
+  have hr : R = P := (heldBlocks_coherent hv hnc).1
+    (honestBlocks_subset_held hR) (honestBlocks_subset_held hP) hRr
+  rw [← hr, show b.target = ⟨b.target.root, b.target.status⟩ by cases b.target; rfl, ← hTr]
+  exact runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT _
+
+/-- A fixed slow source needs induction only on earlier casts. The two transfers
+share the resulting hypothesis, even if the source's write is after the first cast. -/
+theorem slowCarry_of_steps (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {L : Lock}
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = L.target.root)
+    (hStep : ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → L.slot < b.slot →
+      (∀ a k, k < j → EmittedAt r a k → L.slot < a.slot → BallotAbove r L.target.root a) →
+      (∀ a k, k < j → EmittedAt r a k → L.slot < a.slot →
+        RunExtends r ⟨P.root, .pending⟩ a.target) →
+      BallotAbove r P.root b) :
+    ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → L.slot < b.slot →
+      BallotAbove r L.target.root b := by
+  suffices h : ∀ j b, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → L.slot < b.slot →
+      BallotAbove r L.target.root b from fun b j => h j b
+  intro j
+  induction j using Nat.strong_induction_on with
+  | _ j ih =>
+    intro b hb hjz hslot
+    have hPrior a k hkj ha hslot' := ih k hkj a ha
+      ((cutTime_le hv (by omega) (emittedAt_lt_length hv hb)).trans hjz) hslot'
+    exact hPr ▸ hStep b j hb hjz hslot hPrior fun a k hk ha hslot' =>
+      slowCarry_pending_of_ballot hv hnc hP (hPr.symm ▸ hPrior a k hk ha hslot')
+
+/-- Later transfers use the honest prior-slot cover to unlock older labels.
+The preceding slot's inherited lock compares through its writer; for the cast's
+own slot, the cast ballot is excluded from that comparison. -/
+theorem slowCarry_laterCast (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    {L : Lock} {n : Nat} (hL : SourceLock r σ L n)
+    (hF : CommitteeHonestHalf r σ)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
+    {b : HeadVote (Fintype.card V)} {j : Nat} {Q : Tally (Fintype.card V)}
+    (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
+    (hHon : r.2.point.HonestAt (r.2.key b.signer) Q.time) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hGap : L.slot + 1 < b.slot) (hPslot : P.slot < b.slot)
+    (hPB : eraseBlock P ∈ Q.frame.tree)
+    (hPrior : ∀ a i, i < j → EmittedAt r a i → L.slot < a.slot →
+      RunExtends r ⟨P.root, .pending⟩ a.target)
+    (hReady : CastLineReady r P b (r.2.key b.signer) j) :
+    let sp := params (Reads.atCut r (r.2.key b.signer) j)
+    (∀ A, CastState r (r.2.key b.signer) j Q b A →
+      let M := AC.views sp A Q.frame Q.time false
+      ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+        (∀ k ∈ S, k ∈ M.participants ∧
+          (1 < (M.held.filter fun a => a.signer = k).card ∨
+            ∃ a ∈ M.held, a.signer = k ∧ a ∈ M.support ∧
+              Extends Q.frame ⟨P.root, .pending⟩ a.target)) ∧
+        (M.participants.filter fun k => k ∉ S ∨
+          1 < (M.held.filter fun a => a.signer = k).card).card < S.card) →
+    (∀ A, CastState r (r.2.key b.signer) j Q b A →
+      ∀ a d, (AC.walk sp A Q.frame Q.time false).1.tallies.head?.bind Tally.walkDomain =
+        some (a, d) → ∀ y, Extends Q.frame ⟨Q.frame.F.root, .pending⟩ y →
+          Extends Q.frame y ⟨P.root, .pending⟩ → d y) → BallotAbove r P.root b := by
+  intro sp hCover hDomain
+  have hb : EmittedAt r b j := emittedAt_iff.mpr ⟨Q, hQ, hQb, hHon⟩
+  have hj := emittedAt_lt_length hv hb
+  have ht : r.2.cutTime (j + 1) = Q.time := (head_cast_sends hv hQ hQb).2.1
+  have hvj : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime j) := by
+    intro hf
+    exact (ht ▸ hHon) (r.2.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) hf)
+  obtain ⟨A, hOwn, hKeep, hk, hs, hd, hJoined, hRoot, hWalk, hHeads, hPtc, hBlocks,
+    hKeyed, hEmit, hRec, hEnv, hObs, hDecl, -, hOrigins, -⟩ :=
+    walkInput_of_head_cast_locks_own hv hQ hQb (ht ▸ hHon)
+  have hA : CastState r (r.2.key b.signer) j Q b A :=
+    castState_iff.mpr ⟨hKeep, hk, hs, hd, hJoined, hRoot, hWalk, hHeads, hPtc, hBlocks, hKeyed,
+      hEmit, hRec, hEnv, hObs, hDecl⟩
+  have hF' : CommitteeHonestHalf r b.slot := committeeHonestHalf_iff.mpr fun s hsl =>
+    committeeHonestHalf_iff.mp hF s (by have := hL.slot_ge; omega)
+  have hLocks : ∀ K ∈ A.locks, sp.slot Q.time - 1 ≤ K.slot → sp.slot Q.time ≤ K.expiry →
+      (∃ B ∈ Q.frame.tree, B.root = K.target.root) →
+      Extends Q.frame ⟨P.root, .pending⟩ K.target ∨
+        Extends Q.frame K.target ⟨P.root, .pending⟩ := by
+    intro K hK hSlot _ hRootK
+    have hSlot' : b.slot - 1 ≤ K.slot := hs ▸ hSlot
+    have hCmp : NodesComparable r ⟨P.root, .pending⟩ K.target := by
+      have hOrigin := hOrigins K hK
+      by_cases hRecent : b.slot ≤ K.slot
+      · apply slowCarry_higherCastLock_comparable hv hnc hQ hQb rfl (ht ▸ hHon) hF'
+          (fun a i hi ha _ _ has => nodesComparable_iff.mpr (Or.inl (hPrior a i hi ha (by omega))))
+          hOwn hRecent
+        rcases hOrigin with ⟨K₀, hK₀, hslot, -, -, hp⟩ | ⟨q', hq', hslot, -, hp, -, hp'⟩
+        · exact Or.inl ⟨K₀, hK₀, hslot, hp⟩
+        · exact Or.inr ⟨q', hq', hslot, hp, fun c hc => (hp' c (Finset.mem_union_right _ hc)).2⟩
+      obtain ⟨K₀, hK₀, hslot, -, -, hp⟩ := olderCastLock_from_cut hv hQ hQb (l := K)
+        (by omega) (by
+          rcases hOrigin with h | ⟨q', hq', hslot, -, ⟨x, hx, -⟩, -, -⟩
+          · exact Or.inl h
+          · exact Or.inr ⟨q', hq', hslot, x, hx⟩)
+      obtain ⟨v, i, q', x, hw, -⟩ := lock_writer_atCut hv (n := j) hj.le hvj hK₀
+      have hi := (writtenBy_iff.mp hw).1
+      have hSub := store_subset_honestBlocks hv hj (ht ▸ hHon)
+      have hFin := (Goldilocks.Store.cache_invariants _ _ _ _
+        (AC.nodeChain_iff.mp (nodeChain_atCut r (r.2.key b.signer) (j + 1))).1).1
+      have hPath := runExtends_of_local hSub (hSub hFin) hp
+      have hCmp := slowCarry_inheritedLock_comparable hv hnc hD hσ hL hw
+        ((cutTime_le hv (by omega) hj).trans hjz) (by omega) hF hPrior
+      rcases nodesComparable_iff.mp hCmp with h | h
+      · exact nodesComparable_of_common hv hnc h hPath
+      · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans hPath h))
+    have hRootP : ∃ B ∈ Q.frame.tree, B.root = P.root := ⟨eraseBlock P, hPB, rfl⟩
+    exact (nodesComparable_iff.mp hCmp).imp
+      (fun h => runExtends_in_cast hv hnc hQ hQb hj (ht ▸ hHon) h hRootP hRootK)
+      (fun h => runExtends_in_cast hv hnc hQ hQb hj (ht ▸ hHon) h hRootK hRootP)
+  obtain ⟨-, -, -, -, hTree, -, hFin, hAnch⟩ := castFrame_facts hv hQ hQb
+  obtain ⟨S, hc, hS, hCount⟩ := hCover A hA
+  obtain ⟨self, e, he, hm⟩ := hEmit
+  have hReady' := (castLineReady_iff.mp hReady).2.2 Q hQ hQb A hKeep.2.2.1 hKeep.2.2.2
+  exact ballotAbove_of_cast hv hnc hQ hQb hHon hP hPB rfl
+    (AC.tryHead_carry (sp := sp) (A := A) (b := eraseBlock P)
+      hTree hRoot hFin hPB (hs ▸ hPslot) (hAnch _ ⟨_, hPB, rfl⟩) S hc hS hCount hLocks
+      (hDomain A hA) hAnch hReady' self e he b hm)
+
+/-- Choose the slow source's honest beacon and compare it to the carried reset
+seed. The remaining transfers concern only sources above the reset height. -/
+private theorem slowCarry_from_high (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    {L : Lock} {n : Nat} (hL : SourceLock r σ L n) (hnz : r.2.cutTime n ≤ z)
+    (hf : L.fast = false) {K : Lock} (hK : HighAt r (resetHeight r g) K.target.root)
+    (hKL : K.slot < L.slot)
+    (hFast : ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → K.slot < b.slot →
+      BallotAbove r K.target.root b)
+    (hStep : ∀ {w i R x X P}, RegularRead r w i R L.slot x → r.2.cutTime (i + 1) ≤ z →
+      RunExtends r L.target x → X ∈ HonestBlocks r → X.root = x.root → X.slot ≤ L.slot →
+      P ∈ HonestBlocks r → P.root = L.target.root → Goldilocks.Anc (HonestBlocks r) P X →
+      P.slot ≤ L.slot → RunExtends r ⟨P.root, .pending⟩ x → HighAt r (resetHeight r g) P.root →
+      (∃ v k, k ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime k) ∧
+        P ∈ (Reads.atCut r v k).node.fg.tree ∧ r.2.cutTime k ≤ 4 * r.1.ΔAC * L.slot + r.1.ΔAC) →
+      ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → L.slot < b.slot →
+        (∀ a k, k < j → EmittedAt r a k → L.slot < a.slot → BallotAbove r L.target.root a) →
+        (∀ a k, k < j → EmittedAt r a k → L.slot < a.slot →
+          RunExtends r ⟨P.root, .pending⟩ a.target) → BallotAbove r P.root b) :
+    ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → L.slot < b.slot →
+      BallotAbove r L.target.root b := by
+  obtain ⟨w, i, R, x, hiz, hRead, hLx⟩ := slowSource_regularRead_by hv hL hnz hf
+  obtain ⟨X, hX, hXr, hXs⟩ := regularRead_beacon hv hnc hRead
+  obtain ⟨P, hP, hPr, hPX, hExt⟩ := slowSource_beacon_line hv hnc hRead hLx hX hXr
+  obtain ⟨hi, hHon, -, -, -, -⟩ := regularRead_iff.mp hRead
+  have hSub := store_subset_honestBlocks hv hi hHon
+  obtain ⟨a, k, ha, has, hkz, hLa⟩ := slowCarry_sourceSupporter hv hnc hD hσ hL hRead hiz hLx
+  have hPa : BallotAbove r P.root a := hPr.symm ▸ hLa
+  rcases slowCarry_seed_split hv hnc (q := L.slot) hi hHon hP hK hPa
+    (hFast a k ha hkz (has ▸ hKL))
+    (fun b j hb hjz hlt => hFast b j hb hjz (hKL.trans hlt)) with h | h
+  · exact hPr ▸ h
+  have hEarly := has ▸ slowCarry_held_early hv hnc (hSub hP) ha hPa
+  have hPs : P.slot ≤ L.slot := by
+    obtain ⟨v, k, hk, _, hPv, htime⟩ := hEarly
+    exact (AC.lockSlot_iff.mp (Family.lockSlot_atCut r hv v hk L.slot (fun j hj e he _ _ => by
+      have ht : r.2.cutTime (j + 1) = e.time := by simp only [Model.Run.cutTime, he]
+      rw [← ht]
+      exact (cutTime_le hv (by omega) hk).trans_lt (htime.trans_lt (by
+        push_cast
+        linarith [r.1.ΔAC_pos]))))).1 P hPv
+  exact slowCarry_of_steps hv hnc (hSub hP) hPr
+    (hStep hRead hiz hLx (hSub hX) hXr hXs (hSub hP) hPr hPX hPs hExt h hEarly)
+
+/-- Slow carry assembly after the reset's fast transfer. The first successor
+uses the saved regular majority; every later cast uses the previous-slot cover. -/
+theorem ballotAbove_of_slow_of_fastCarry (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hOwn : ∀ {c : HeadVote (Fintype.card V)} {k : Nat}, EmittedAt r c k → 0 < c.slot →
+      r.2.events[k]? = some (.tick (r.2.key c.signer) (4 * r.1.ΔAC * c.slot)) →
+      ∃ W, Proposed ep r k W ∧ W.proposer = c.signer ∧ W.root = c.target.root)
+    {L : Lock} {n : Nat} (hL : SourceLock r σ L n) (hnz : r.2.cutTime n ≤ z)
+    (hf : L.fast = false) :
+    ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → L.slot < b.slot →
+      BallotAbove r L.target.root b := by
+  obtain ⟨K, m, hKhigh, hm, hmz, hKslot, -⟩ := highSeed_of_drained_held hv hnc hD hF
+  have hKfloor := jointLock_slot_ge (highLock_iff.mp hKhigh).1
+  have hLslot := hL.slot_ge
+  have hFσ : CommitteeHonestHalf r σ := committeeHonestHalf_iff.mpr fun s hs =>
+    committeeHonestHalf_iff.mp hF s (by omega)
+  have hFast := highCarry_of_drained hv hnc hD hF hK
+  by_cases hGen : L.target.root = ep.genesisRoot
+  · intro b j hb _ _
+    rw [hGen]
+    exact ballotAbove_genesis hv hb
+  apply slowCarry_from_high hv hnc hD hσ hL hnz hf (highLock_iff.mp hKhigh).2
+    (by omega) (hFast K m hKhigh hm hmz)
+  intro w i R x X P hR hiz hLx hX hXr hXs hP hPr hPX hPs hExt hHigh hEarly b j hb hjz hlt
+    hPrior hPriorExt
+  have hj := emittedAt_lt_length hv hb
+  obtain ⟨Q, hQ, hQb, hHon⟩ := emittedAt_iff.mp hb
+  have hΔ := r.1.ΔAC_pos
+  have hg := (slowSource_window_after_gst hD hσ hL (q := L.slot) (by
+    have := ep.two_le_k
+    omega)).2
+  have hgb : g ≤ 4 * r.1.ΔAC * (b.slot - 1 : Nat) := hg.trans
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast (show L.slot ≤ b.slot - 1 by omega))
+      (by linarith))
+  rcases slowCarry_castLine_of_high hv hnc hD hσ hL hR hiz hLx hQ hQb hHon hP hPr hHigh hF
+    (fun K m hm hK => hFast K m hK (by omega) ((cutTime_le hv (by omega) hj).trans hjz))
+    hPrior with h | ⟨hLines, hT, hFP⟩
+  · exact h
+  obtain ⟨st, hr, -, hFrame, hlo, hhi, -⟩ := castStore_of_cast hQ hQb
+  have ht := (head_cast_sends hv hQ hQb).2.1
+  have hSub := store_subset_honestBlocks hv hj (ht ▸ hHon)
+  have hFst := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hFpost := hFP st.F (hhi hFst) (by rw [hFrame]; rfl)
+  by_cases hnPF : Goldilocks.Anc (HonestBlocks r) P st.F
+  · exact ballotAbove_of_le_castF hv hQ hQb hHon hFrame hhi hP hnPF
+  have hFpre := cast_pre_finalized_anc hv hQ hQb hr hFrame hhi
+  have hFpreP := (Goldilocks.Anc.mono hSub hFpre).trans hFpost
+  obtain ⟨k, hkj, hPk, _⟩ := line_stored_before_cast_freeze hv hD.2.2.2.1.1
+    (ht ▸ hHon) hjz hQ hQb hgb hlt hEarly hFpreP
+  have hPj := fg_blocks_mono hv _ hkj hPk
+  have hReady : CastLineReady r P b (r.2.key b.signer) j :=
+    castLineReady_iff.mpr ⟨by omega, hPj, fun q hq hqb A hEnv hObs =>
+      cast_full_line_ready_of_relay hv hD.2.2.2.1.1 (ht ▸ hHon) hjz hq hqb hgb hlt
+        hEarly hFpreP hEnv hObs⟩
+  have hPst := hlo hPj
+  have hFPst := storeAnc_of_held_anc (heldBlocks_coherent hv hnc) hr
+    (fun Y hY => mem_heldBlocks.mpr ⟨_, _, hhi hY⟩)
+    (hFpost.mono honestBlocks_subset_held) hPst
+  have hPB : eraseBlock P ∈ Q.frame.tree := by rw [hFrame]; exact ⟨P, ⟨hPst, hFPst⟩, rfl⟩
+  have hA := attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF)
+  have hRows := cast_rows_of_slot_start_proposal hv hnc hD hOwn
+    (countedHonest_iff.mp (countedHonest_high hv hF)) hA
+    hQ hQb hHon hjz (by omega) hgb hr hFrame hlo hhi hPst hFPst hLines
+  have hDomain A hState := castWalkDomain_iff.mp (castWalkDomain_of_drained hv hnc)
+    aR u hD b j hb hjz hgb Q hQ hQb hHon A hState st hr hFrame hlo hhi P hP hPst hFPst hnPF
+    ⟨L.slot, hlt, hEarly⟩ hHigh ⟨_, countedBefore_high hv hF, hRows, hLines⟩ hT
+  by_cases hFirst : b.slot = L.slot + 1
+  · have hxg : x.root ≠ ep.genesisRoot := by
+      intro he
+      let G := (params (Reads.atCut r (r.2.key b.signer) (j + 1))).toParams.genesisBlock
+        (epbsAC (params (Reads.atCut r (r.2.key b.signer) (j + 1)))).genesisPayload
+      have hG : G ∈ st.tree := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.1
+      have hEq := (heldBlocks_coherent hv hnc).1 (honestBlocks_subset_held hX)
+        (mem_heldBlocks.mpr ⟨_, _, hhi hG⟩) (hXr.trans he)
+      have hParent : X.parent = none := by rw [hEq]; rfl
+      rcases Relation.ReflTransGen.cases_tail hPX with h | ⟨_, -, hEdge⟩
+      · exact hGen (hPr.symm.trans ((congrArg (·.root) h.symm).trans (hXr.trans he)))
+      · cases hParent.symm.trans hEdge.2.2
+    exact regularConfirmation_carried_by_successor hv hnc hD hL hf rfl hσ hR hiz hg hFirst hjz
+      hQ hQb hHon (fun _ h => regularRead_exact_support hv hR ▸ h) hX hXr hxg
+      hP hPs hPr hPX hExt hFP
+      (committeeHonestHalf_iff.mpr fun s hs => committeeHonestHalf_iff.mp hFσ s (by omega))
+      (fun a k hk ha _ _ hs => nodesComparable_iff.mpr (Or.inl (hPriorExt a k hk ha (by omega))))
+      hDomain
+  have hGap : L.slot + 1 < b.slot := by omega
+  refine slowCarry_laterCast hv hnc hD hσ hL hFσ hP hQ hQb hHon hjz hGap (by omega) hPB
+    hPriorExt hReady ?_ hDomain
+  intro A hState
+  have hRH : RelayedHeads r (b.slot - 1) (r.2.key b.signer) j := by
+    refine relayedHeads_iff.mpr ?_
+    intro c i hc hcs
+    obtain ⟨q, hq, hqc, hqh⟩ := emittedAt_iff.mp hc
+    exact heads_relayed_at_cast hv hD.2.2.2.1.1 hQ hQb hHon (by omega) hgb hjz _ c i q
+      hq hqc hqh hcs
+  have hRR : RelayedResolved r (b.slot - 1) (r.2.key b.signer) j := by
+    refine relayedResolved_iff.mpr ?_
+    intro c i hc hcs T hT hTr hAnc
+    obtain ⟨q, hq, hqc, hqh⟩ := emittedAt_iff.mp hc
+    obtain ⟨B, hB, hBr⟩ := emitted_target_held hv hq hqc
+    have hEq := (heldBlocks_coherent hv hnc).1 (honestBlocks_subset_held hT)
+      (mem_heldBlocks.mpr ⟨_, _, hB⟩) (hTr.trans hBr.symm)
+    exact resolved_relayed hv hD.2.2.2.1.1 hQ hQb hHon (by omega) hgb hjz hq hqc hqh hcs
+      hB hBr (hEq ▸ hAnc)
+  exact laterSlot_voterCover hv hnc hD hF (g_le_floor g _ (by linarith)) (by omega) hP hb hjz hGap
+    (b := eraseBlock P)
+    (fun a k hk ha haSlot => hPr.symm ▸ hPrior a k hk ha haSlot) hRH hRR hQ hQb hHon hState hPB rfl
+
+theorem slowCarry_ownProposal (hv : (epbsSystem ep V).Valid r)
+    {c : HeadVote (Fintype.card V)} {k : Nat} (hc : EmittedAt r c k) (hs : 0 < c.slot)
+    (ht : r.2.events[k]? = some (.tick (r.2.key c.signer) (4 * r.1.ΔAC * c.slot))) :
+    ∃ B, Proposed ep r k B ∧ B.proposer = c.signer ∧ B.root = c.target.root := by
+  obtain ⟨q, hq, hqc, _⟩ := emittedAt_iff.mp hc
+  have htime := (head_cast_sends hv hq hqc).2.1
+  change r.2.cutTime (k + 1) = q.time at htime
+  rw [show r.2.cutTime (k + 1) = 4 * r.1.ΔAC * c.slot by
+    simp only [Model.Run.cutTime, ht, Model.Event.time]] at htime
+  obtain ⟨B, hB, hBr, hBs⟩ := early_cast_target_slot hv hq hqc (by linarith [r.1.ΔAC_pos])
+  have hkl := emittedAt_lt_length hv hc
+  obtain ⟨-, hRet⟩ := tally_frame_retained r.2 hv _ k hkl q hq
+  obtain ⟨D, hD, hDe⟩ := hRet hB
+  have hDs : D.slot = c.slot := (congrArg (·.slot) hDe).trans hBs
+  obtain ⟨hProp, hKey⟩ := slotStart_block_own hv hs ht hD hDs
+  exact ⟨D, hProp, hKey.trans (r.2.key.symm_apply_apply _), (congrArg (·.root) hDe).trans hBr⟩
 
 end Consensus.EpbsGoldilocks
 

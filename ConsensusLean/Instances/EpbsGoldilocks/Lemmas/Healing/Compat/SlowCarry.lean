@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFinalized
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
@@ -15,7 +16,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCastLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -852,19 +852,19 @@ theorem slowSource_prevSlot_after_gst {V : Type} [Fintype V] [DecidableEq V] {ep
   have h := slowSource_window_after_gst hD hσ hl (q := l.slot - 1) (by omega)
   exact ⟨by omega, h.2⟩
 
-/-- An older lock live at the first successor is comparable with the slow
-source by comparing the writer to the regular read saved for that label. -/
+/-- A lock of at most the source label still live at a later cast is comparable
+with the slow source, by the regular read saved for the lock's label. -/
 theorem firstSuccessor_olderLock_comparable {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
     (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
     {n m i j : Nat} {l old : Lock} {v : V} {q : Tally (Fintype.card V)} {x : Node}
     (hl : SourceLock r σ l n) (hf : l.fast = false) (hw : WrittenBy r old m v i q x)
-    {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b j) (hbs : b.slot = l.slot + 1)
+    {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b j) (hbs : l.slot < b.slot)
     (hjz : r.2.cutTime (j + 1) ≤ z)
     (hOld : old.slot ≤ l.slot) (hLive : b.slot ≤ old.expiry)
     (hExpiry : old.expiry ≤ old.slot + ep.k) : NodesComparable r l.target old.target := by
-  obtain ⟨hlo, -⟩ := firstSuccessor_olderLock_in_window hOld (hbs ▸ hLive) hExpiry
+  obtain ⟨hlo, -⟩ := firstSuccessor_olderLock_in_window hOld (hbs.trans_le hLive) hExpiry
   obtain ⟨_, hg⟩ := slowSource_window_after_gst hD hσ hl hlo
   obtain ⟨w, k, -, p, y, hr, hy⟩ := slowSource_window_reads hv hl hf hlo hOld
   have hΔ := r.1.ΔAC_pos
@@ -948,7 +948,7 @@ theorem olderCastLock_from_cut {V : Type} [Fintype V] [DecidableEq V]
     omega
 
 open Family in
-/-- The first successor's older live locks are on the slow source's line.
+/-- The later cast's older live locks are on the slow source's line.
 Only locks inherited from the preceding cut can have such an old label, so
 the expiry bound at that cut suffices. -/
 theorem firstSuccessor_olderCastLocks_comparable {V : Type} [Fintype V] [DecidableEq V]
@@ -959,7 +959,7 @@ theorem firstSuccessor_olderCastLocks_comparable {V : Type} [Fintype V] [Decidab
     {b : HeadVote (Fintype.card V)} {q : Tally (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hqb : q.emittedHead = some b)
     (hHon : r.2.point.HonestAt (r.2.key b.signer) q.time)
-    (hbs : b.slot = l.slot + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hbs : l.slot < b.slot) (hjz : r.2.cutTime (j + 1) ≤ z)
     (hOld : old.slot ≤ l.slot) (hLive : b.slot ≤ old.expiry)
     (hOrigin : let v := r.2.key b.signer
       (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = old.slot ∧ l₀.fast = old.fast ∧
@@ -1387,9 +1387,11 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     (hLine : ∀ a jc, jc < j → EmittedAt r a jc →
       r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
       b.slot ≤ a.slot → NodesComparable r ⟨P.root, .pending⟩ a.target)
-    {lo hi : Time} {M : Nat} {top : Prop} {J : Beacon (Fintype.card V)}
-    (hWindow : FrameWindow r lo hi M top J) (hHeight : LineHeight r lo hi M top J P)
-    (hlo : lo ≤ Q.time) (hhi : Q.time ≤ hi) : BallotAbove r P.root b := by
+    (hDomain : ∀ A : State (Fintype.card V), CastState r (r.2.key b.signer) j Q b A →
+      let sp := params (Reads.atCut r (r.2.key b.signer) j)
+      ∀ a d, (AC.walk sp A Q.frame Q.time false).1.tallies.head?.bind Tally.walkDomain =
+        some (a, d) → ∀ y, Extends Q.frame ⟨Q.frame.F.root, .pending⟩ y →
+          Extends Q.frame y ⟨P.root, .pending⟩ → d y) : BallotAbove r P.root b := by
   have hb : EmittedAt r b j := emittedAt_iff.mpr ⟨Q, hQ, hQb, hHon⟩
   have hcut : r.2.cutTime (j + 1) = Q.time := by
     obtain ⟨e, he, ht⟩ := cast_event r hv hQ hQb
@@ -1404,9 +1406,14 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
   have hPB := relayedBlock_mem_castFrame hQ hQb hPj (fun F hFm hFr =>
     store_anc_of_held_anc (heldBlocks_coherent hv hnc)
       ((hFP F hFm hFr).mono honestBlocks_subset_held) (fg_blocks_mono hv _ (Nat.le_succ j) hPj))
-  obtain ⟨A, hOwn, ⟨hHeads, hBlocks, hEnv, hObs⟩, -, hSlot, -, -, -, -, hHeads', -, -, hKeyed,
-    ⟨self, e, he, hm⟩, -, -, -, -, -, hOrigins, -⟩ :=
+  obtain ⟨A, hOwn, hKeep, hk, hSlot, hd, hJoined, hRoot, hWalk, hHeads', hPtc, hFrameBlocks,
+    hKeyed, hEmit, hRec, hEnv', hObs', hDecl, -, hOrigins, -⟩ :=
       walkInput_of_head_cast_locks_own hv hQ hQb hHon'
+  have hA : CastState r (r.2.key b.signer) j Q b A :=
+    castState_iff.mpr ⟨hKeep, hk, hSlot, hd, hJoined, hRoot, hWalk, hHeads', hPtc, hFrameBlocks,
+      hKeyed, hEmit, hRec, hEnv', hObs', hDecl⟩
+  obtain ⟨hHeads, hBlocks, hEnv, hObs⟩ := hKeep
+  obtain ⟨self, e, he, hm⟩ := hEmit
   obtain ⟨S, hCount, hS⟩ := regularMajority_in_successor hv hnc hD hR hiz hg hb hbs hjz hQ hQb
     hHeads hHeads' hBlocks hEnv hKeyed hSlot hEarly
     (fun _ _ h _ hB hBr _ hEntry => slowCarry_support_stamp hv hnc hR hX hXr hxg h hB hBr hEntry)
@@ -1418,7 +1425,7 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
       intro old ho hexp _
       by_cases hs : old.slot ≤ s
       · have hComp := firstSuccessor_olderCastLocks_comparable hv hnc hD hσ hl hf hQ hQb hHon
-          (hls ▸ hbs) hjz (hls ▸ hs) (hSlot ▸ hexp) (by
+          (by omega) hjz (hls ▸ hs) (hSlot ▸ hexp) (by
             rcases hOrigins old ho with h | ⟨q', hq', hqs', -, ⟨y, hy, -⟩, -, -⟩
             · exact Or.inl h
             · exact Or.inr ⟨q', hq', hqs', y, hy⟩)
@@ -1436,31 +1443,6 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
         rcases hOrigins old ho with ⟨l₀, hl₀, hs₀, -, -, hp⟩ | ⟨q', hq', hs', -, hp, -, hPool⟩
         · exact Or.inl ⟨l₀, hl₀, hs₀, hp⟩
         · exact Or.inr ⟨q', hq', hs', hp, fun c hc => (hPool c (Finset.mem_union_right _ hc)).2⟩)
-  have htime := (head_cast_sends hv hQ hQb).2.1
-  have hPos : 0 < b.slot := by omega
-  have hFreeze := (cast_times hv hQ hQb hPos).2.1
-  have hk' : r.2.cutTime k < Goldilocks.AC.freeze (params (Reads.atCut r (r.2.key b.signer) j))
-      ((params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time) := by
-    rwa [hFreeze, hbs, Nat.add_sub_cancel]
-  have hMargin :
-      ({k | r.2.point.HonestAt (r.2.key k) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
-        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V := by
-    have he : ({k | r.2.point.HonestAt (r.2.key k) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ =
-        r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
-      ext k
-      simp [EnvPoint.HonestAt]
-    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
-    · have hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V := hD.2.2.1.2.1.1
-      have hb : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
-        exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
-          linarith only [hf])
-      change r.2.point.faultCount r.2.horizon < _
-      omega
-    · rw [r.2.key.surjective.range_eq]
-      exact Set.subset_univ _
-  have hWalk := slowCarry_domain_of_frameWindow ⟨hv, hnc⟩ hWindow hHeight
-    hMargin hQ hQb (htime ▸ hHon) (htime ▸ hlo)
-    (htime ▸ hhi) hkj hPk hPos (by omega) hBlocks hEnv hObs hk'
   let sp := params (Reads.atCut r (r.2.key b.signer) j)
   have hSlot' : (eraseBlock P).slot < sp.slot Q.time := by
     change P.slot < (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time
@@ -1469,7 +1451,7 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     (AC.tryHead_carry_of_live_comparable (sp := sp) (A := A) (Φ := Q.frame) (t := Q.time)
       (b := eraseBlock P) hTree hRoot hFmem hPB hSlot'
       (hAnch _ ⟨_, hPB, rfl⟩)
-      S hCount hS hLocks hWalk hAnch
+      S hCount hS hLocks (hDomain A hA) hAnch
       (slowCarry_full_line_ready hv hQ hQb hHon (by omega) hkj hPk
         (by rwa [hbs, Nat.add_sub_cancel]) hEnv hObs) self e he b hm)
 

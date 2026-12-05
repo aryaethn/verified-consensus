@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
@@ -28,30 +29,22 @@ open Goldilocks Goldilocks.AC Family
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- A line held honestly by an earlier slot's voting deadline reaches the reader before freeze. -/
-theorem line_stored_before_cast_freeze (hv : (epbsSystem ep V).Valid r)
+/-- A line held honestly by an earlier voting deadline reaches a reader before freeze,
+including when the service call is the tick at freeze itself. -/
+theorem line_stored_before_freeze_call (hv : (epbsSystem ep V).Valid r)
     {g z : Time} (hnet : NetService r g z) {b : Beacon (Fintype.card V)}
     {v : V} {j : Nat} (hvh : r.2.point.HonestAt v (evtTime r j)) (hjz : evtTime r j ≤ z)
-    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
-    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
-    (hg : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat)) {l : Nat} (hl : l < a.slot)
+    (hc : IsCall r v j) {s : Nat} (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hjlo : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ evtTime r j)
+    (hrs : ∀ i ≤ j, RestartAt r v i → evtTime r i ≤ 4 * r.1.ΔAC * s)
+    {l : Nat} (hl : l ≤ s)
     (hx : ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
       b ∈ (Reads.atCut r x i).node.fg.tree ∧ r.2.cutTime i ≤ 4 * r.1.ΔAC * l + r.1.ΔAC)
     (hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F b) :
     ∃ k ≤ j, b ∈ (Reads.atCut r v k).node.fg.tree ∧
-      r.2.cutTime k < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC := by
-  obtain ⟨hSend, -, hjlo, -⟩ := head_cast_sends hv hq ha
-  obtain ⟨-, hjl, e, he, -⟩ := hSend
-  have hc : IsCall r v j := ⟨hjl, List.ne_nil_of_mem he⟩
-  have hrs := head_cast_restarts hv hq ha
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  let T : Time := 4 * r.1.ΔAC * (a.slot - 1 : Nat)
-  have hslot : a.slot = (a.slot - 1) + 1 := by omega
-  have hts : (4 * r.1.ΔAC * a.slot : Time) = T + 4 * r.1.ΔAC := by
-    conv_lhs => rw [hslot]
-    push_cast
-    rw [mul_add, mul_one]
-  rw [hts] at hjlo
+  let T : Time := 4 * r.1.ΔAC * s
   obtain ⟨x, i, hil, hxh, hbx, hit⟩ := hx
   rcases tree_first x hbx with h0 | ⟨i', hi, hn, hD1⟩
   · exact ⟨0, Nat.zero_le _, h0, by
@@ -68,7 +61,6 @@ theorem line_stored_before_cast_freeze (hv : (epbsSystem ep V).Valid r)
   have hlT : (4 * r.1.ΔAC * l : Time) ≤ T := by
     dsimp [T]
     gcongr
-    omega
   have hd (k) (hk : k ≤ j) :
       deadline r v k (max (evtTime r i') g) r.1.ΔAC ≤ T + 2 * r.1.ΔAC := by
     have h := deadline_le (r := r) (y := v) (k := k) (τ := max (evtTime r i') g)
@@ -83,111 +75,25 @@ theorem line_stored_before_cast_freeze (hv : (epbsSystem ep V).Valid r)
   have hlt : k < j := lt_of_le_of_ne hkj (by rintro rfl; linarith)
   exact ⟨k + 1, hlt, accept_tree hv hAk, by change evtTime r k < T + 3 * r.1.ΔAC; linarith⟩
 
-/-- At an early cut containing `b`, every FULL ancestor in the actual cast frame already
-has a binding envelope and a sample. The first refined edge must be a FULL-binding child,
-and the child is in the accepted ancestry of `b` at that cut. -/
-private theorem full_line_at_early_cut (hv : (epbsSystem ep V).Valid r)
-    {v : V} {j k : Nat} (hjl : j < r.2.events.length) (hkj : k ≤ j)
+/-- A line held honestly by an earlier slot's voting deadline reaches the caster before freeze. -/
+theorem line_stored_before_cast_freeze (hv : (epbsSystem ep V).Valid r)
+    {g z : Time} (hnet : NetService r g z) {b : Beacon (Fintype.card V)}
+    {v : V} {j : Nat} (hvh : r.2.point.HonestAt v (evtTime r j)) (hjz : evtTime r j ≤ z)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
-    {b : Beacon (Fintype.card V)} (hb : b ∈ (Reads.atCut r v k).node.fg.tree)
-    {B : Beacon (Fintype.card V)} (hB : B ∈ q.frame.tree)
-    (hpath : Extends q.frame ⟨B.root, .full⟩ ⟨b.root, .pending⟩) :
-    B.slot < b.slot ∧
-      (∃ B₀ ∈ (Reads.atCut r v k).node.fg.tree, eraseBlock B₀ = B) ∧
-      ReadyPayload B (Reads.atCut r v k).node.ac.holds (Reads.atCut r v k).node.ac.sampled id := by
-  let st := (Reads.atCut r v (j + 1)).node.fg
-  have hr := (AC.nodeChain_iff.mp (nodeChain_atCut r v (j + 1))).1
-  have hinj := (Store.accepted_tree _ _ _ _ hr).2.1.1
-  have hsub := (tally_frame_retained r.2 hv v j hjl q hq).2
-  have hroot : Set.InjOn (fun X : Beacon _ => X.root) q.frame.tree := by
-    intro X hX Y hY hXY
-    obtain ⟨X₀, hX₀, rfl⟩ := hsub hX
-    obtain ⟨Y₀, hY₀, rfl⟩ := hsub hY
-    rw [hinj hX₀ hY₀ hXY]
-  have hb' : b ∈ st.tree := fg_blocks_mono hv v (by omega : k ≤ j + 1) hb
-  have hAnc {C : Beacon (Fintype.card V)} (hC : C ∈ q.frame.tree)
-      (hp : Extends q.frame ⟨C.root, .pending⟩ ⟨b.root, .pending⟩) :
-      ∃ C₀ ∈ (Reads.atCut r v k).node.fg.tree, eraseBlock C₀ = C ∧ C.slot ≤ b.slot := by
-    obtain ⟨D, hD, hDr, hCD⟩ := anc_of_extends hroot hC hp
-    obtain ⟨C₀, hC₀, rfl⟩ := hsub hC
-    obtain ⟨D₀, hD₀, rfl⟩ := hsub hD
-    have hCD' := hCD.mono hsub
-    let Φ : Frame (Fintype.card V) := ⟨st.tree, st.F, ∅⟩
-    have he : (eraseFrame Φ).Anc (eraseBlock C₀) (eraseBlock D₀) := hCD'
-    obtain ⟨Y, hY, heY, hCY⟩ := anc_of_anc_erase (Φ := Φ) hinj hC₀ he
-    have hYb : Y = b := hinj hY hb' ((root_of_erase heY).trans hDr)
-    have hCb : st.Anc C₀ b := hYb ▸ hCY
-    obtain ⟨Z, hZ, hZr, hle⟩ := slot_le_of_extends hroot hp hC rfl
-    obtain ⟨Z₀, hZ₀, rfl⟩ := hsub hZ
-    have hZb : Z₀ = b := hinj hZ₀ hb' hZr
-    exact ⟨C₀, anc_stored hv v (by omega : k ≤ j + 1) hb hCb, rfl, hZb ▸ hle⟩
-  rcases hpath.cases_head with he | ⟨x, ⟨D, hD, hDr, he | ⟨hx, C, hC, hCr, hbind⟩⟩, htail⟩
-  · cases (congrArg Node.status he)
-  · cases he.1
-  have hDB := hroot hD hB hDr
-  subst D
-  have hxC : x = ⟨C.root, .pending⟩ := by cases x; exact (Node.mk.injEq ..).mpr ⟨hCr.symm, hx⟩
-  obtain ⟨C₀, hC₀, rfl, hCs⟩ := hAnc hC (hxC ▸ htail)
-  obtain ⟨B₀, hB₀, rfl⟩ := hsub hB
-  have hp : C₀.parent = some B₀.root := hbind.1
-  have hf : C₀.acPayload.parentPayload = some B₀.acPayload.bid.digest := hbind.2.2
-  have hB₀k : B₀ ∈ (Reads.atCut r v k).node.fg.tree := by
-    have hreach := (AC.nodeChain_iff.mp (nodeChain_atCut r v k)).1
-    rcases (Store.accepted_tree _ _ _ _ hreach).2.2.2 _ hC₀ |>.cases_tail with hgen | ⟨P, -, hP⟩
-    · rw [hgen] at hp
-      cases hp
-    · have hPr := Option.some.inj (hP.2.2.symm.trans hp)
-      have hP' : P ∈ st.tree := fg_blocks_mono hv v (by omega : k ≤ j + 1) hP.1
-      exact (hinj hP' hB₀ hPr) ▸ hP.1
-  have hrdy := full_parent_ready (C := B₀) hv (by omega) hC₀ hp hB₀k hf
-  obtain ⟨P, hP, hPb, hObs⟩ := hrdy
-  exact ⟨hbind.2.1.trans_le hCs, ⟨B₀, hB₀k, rfl⟩, P, hP, hPb, hObs⟩
-
-/-- The recorded cast uses its ballot's slot, and its freeze is before its sampling deadline. -/
-theorem cast_times (hv : (epbsSystem ep V).Valid r)
-    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
-    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) (ha1 : 0 < a.slot) :
-    let sp := params (Reads.atCut r v j)
-    sp.slot q.time = a.slot ∧
-    freeze sp (sp.slot q.time) = 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC ∧
-    freeze sp (sp.slot q.time) < sp.ts (sp.slot q.time) + sp.Δ := by
-  obtain ⟨_, _, hs, _, _⟩ := walkInput_of_head_cast r hv hq ha
-  intro sp
-  refine ⟨hs.symm, ?_⟩
-  have hsub : ((a.slot - 1 : Nat) : Time) = (a.slot : Time) - 1 := by
-    change ((a.slot - 1 : Nat) : Int) = (a.slot : Int) - 1
-    omega
-  rw [← hs]
-  change 4 * r.1.ΔAC * ((a.slot : Time) - 1) + 3 * r.1.ΔAC = _ ∧
-    4 * r.1.ΔAC * ((a.slot : Time) - 1) + 3 * r.1.ΔAC <
-      4 * r.1.ΔAC * a.slot + r.1.ΔAC
-  rw [hsub, mul_sub, mul_one]
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  constructor <;> linarith
-
-/-- The retained binding envelope and sample of a strict FULL ancestor are stamped no later
-than the early cut holding the candidate. -/
-theorem full_line_observations (hv : (epbsSystem ep V).Valid r)
-    {v : V} {j k : Nat} (hjl : j < r.2.events.length) (hkj : k ≤ j)
-    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
-    {b : Beacon (Fintype.card V)} (hb : b ∈ (Reads.atCut r v k).node.fg.tree)
-    {A : State (Fintype.card V)}
-    (hEnv : ∀ x ∈ (Reads.atCut r v j).node.ac.envelopes, x ∈ A.envelopes)
-    (hObs : ∀ x ∈ (Reads.atCut r v j).node.ac.observations, x ∈ A.observations)
-    {B : Beacon (Fintype.card V)} (hB : B ∈ q.frame.tree)
-    (hpath : Extends q.frame ⟨B.root, .full⟩ ⟨b.root, .pending⟩) :
-    B.slot < b.slot ∧ (∃ B₀ ∈ (Reads.atCut r v k).node.fg.tree, eraseBlock B₀ = B) ∧
-      ∃ (P : Envelope (Fintype.card V)) (u τ : Time), P.Binds B id ∧
-      (P, u) ∈ A.envelopes ∧ u ≤ r.2.cutTime k ∧
-      (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations ∧ τ ≤ r.2.cutTime k := by
-  have hkl := hkj.trans hjl.le
-  obtain ⟨hbs, hB₀, P, ⟨u, hu⟩, hbP, τ, hτ⟩ := full_line_at_early_cut hv hjl hkj hq hb hB hpath
-  obtain ⟨m, hm, hmu, -⟩ := envelope_receipt_cut r.2 hv v hkl hu
-  have hu' := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono m k hm hkl
-  change r.2.cutTime m ≤ r.2.cutTime k at hu'
-  rw [hmu] at hu'
-  exact ⟨hbs, hB₀, P, u, τ, hbP, hEnv _ (envelope_mono r.2 hv v hkj hjl.le hu), hu',
-    hObs _ (samples_mono r.2 v hkj hτ), sample_time_le_cut r.2 hv v hkl hτ⟩
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hg : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat)) {l : Nat} (hl : l < a.slot)
+    (hx : ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      b ∈ (Reads.atCut r x i).node.fg.tree ∧ r.2.cutTime i ≤ 4 * r.1.ΔAC * l + r.1.ΔAC)
+    (hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F b) :
+    ∃ k ≤ j, b ∈ (Reads.atCut r v k).node.fg.tree ∧
+      r.2.cutTime k < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC := by
+  obtain ⟨⟨-, hjl, e, he, -⟩, -, hjlo, -⟩ := head_cast_sends hv hq ha
+  have hΔ := r.1.ΔAC_pos
+  have hs : (a.slot - 1) + 1 = a.slot := by omega
+  have hslot : (a.slot : Time) = ((a.slot - 1 : Nat) : Time) + 1 := by exact_mod_cast hs.symm
+  rw [hslot, mul_add, mul_one] at hjlo
+  exact line_stored_before_freeze_call hv hnet hvh hjz ⟨hjl, List.ne_nil_of_mem he⟩ hg
+    (by linarith) (head_cast_restarts hv hq ha) (by omega) hx hFb
 
 /-- **FULL ancestors of an earlier honest held block are ready at a later cast.** Relay the
 block to the reader by freeze; accepting its ancestry supplies the samples, which the cast's

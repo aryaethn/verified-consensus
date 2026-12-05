@@ -64,10 +64,12 @@ without `h` in its pool (`hOwn`). Given that the seated horizon-honest ballots o
 `lo` emitted before the event are comparable with `P` (`hLine`, used at slot `lo` too: for the
 counted ballots of the cut's fast locks of slot `lo` and the supporters of an optimistic writer of
 slot `lo`), the committee bound at `lo` and later, and the optimistic writers' committee bound
-(`hOpt`), every lock of `A` of slot `lo` or later is comparable with `P`. -/
-theorem castLocks_comparable_gen (hv : (epbsSystem ep V).Valid r)
+(`hOpt`), every lock of `A` of slot `lo` or later is comparable with `P`. Stated from a slot
+`m ≥ lo` on: the ballots, optimistic writers and locks of slot at least `m`, with the committee
+bound from `m` (the first transfer of a slot-`lo` lock excludes its own slot). -/
+theorem castLocks_comparable_from (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {P : Node} {lo : Nat} (hF : CommitteeHonestHalf r lo)
+    {P : Node} {lo m : Nat} (hm : lo ≤ m) (hF : CommitteeHonestHalf r m)
     {v : V} {j : Nat} (hjl : j < r.2.events.length)
     (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
@@ -75,8 +77,8 @@ theorem castLocks_comparable_gen (hv : (epbsSystem ep V).Valid r)
     (hsig : r.2.key h.signer = v)
     (hLine : ∀ a jc, jc < j → EmittedAt r a jc →
       r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
-      lo ≤ a.slot → NodesComparable r P a.target)
-    (hOpt : ∀ q' ∈ Reads.talliesAt r v j, q'.kind = .optimistic → lo ≤ q'.slot →
+      m ≤ a.slot → NodesComparable r P a.target)
+    (hOpt : ∀ q' ∈ Reads.talliesAt r v j, q'.kind = .optimistic → m ≤ q'.slot →
       2 * ((r.2.sel (.c1 q'.slot)).filter
         (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
         min (Fintype.card V) ep.headSeats)
@@ -91,7 +93,7 @@ theorem castLocks_comparable_gen (hv : (epbsSystem ep V).Valid r)
           eraseBlock D = eraseBlock B) ∧
         ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads)
     (hOwn : ∀ u, (h, u) ∉ A.heads) :
-    ∀ l ∈ A.locks, lo ≤ l.slot → NodesComparable r P l.target := by
+    ∀ l ∈ A.locks, m ≤ l.slot → NodesComparable r P l.target := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hsubH := store_subset_honestBlocks hv hjl hvh
   have toRun : ∀ {x y : Node}, LocalExtends (Reads.atCut r v (j + 1)) x y → RunExtends r x y :=
@@ -109,11 +111,13 @@ theorem castLocks_comparable_gen (hv : (epbsSystem ep V).Valid r)
   rcases hlocks l hl with ⟨l₀, hl₀, hs₀, -, -, hx₀⟩ | ⟨q', hq', hqs', -, ⟨x, hc, hlx⟩, -, hcnt⟩
   · -- a lock of the cut before the event
     have hT : ∀ k < j, ∀ e, r.2.events[k]? = some e → e.node = v → e.phase ≠ 0 →
-        e.time < 4 * r.1.ΔAC * (lo + 1 : Nat) + 2 * r.1.ΔAC := by
+        e.time < 4 * r.1.ΔAC * (m + 1 : Nat) + 2 * r.1.ΔAC := by
       intro k hk e he _ _
       have := Family.evtTime_le_evtTime hv hk.le hjl
       rw [Family.evtTime_of he] at this
-      push_cast
+      have hle : ((lo + 1 : Nat) : Int) ≤ ((m + 1 : Nat) : Int) := by exact_mod_cast (by omega)
+      have := mul_le_mul_of_nonneg_left hle (by linarith : (0 : Int) ≤ 4 * r.1.ΔAC)
+      push_cast at this ⊢
       linarith
     exact comparable_below hv hnc
       (recentLock_comparable hv hnc hF hLine hjl.le hvj hT hl₀ (hs₀ ▸ hls)) (toRun hx₀)
@@ -177,6 +181,36 @@ theorem castLocks_comparable_gen (hv : (epbsSystem ep V).Valid r)
         (r.2.key.injective (hka.trans hsig.symm)) hsl
       exact hOwn u (hah' ▸ hu)
 
+open Classical in
+/-- `castLocks_comparable_from` from the batch slot `lo` itself. -/
+theorem castLocks_comparable_gen (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {P : Node} {lo : Nat} (hF : CommitteeHonestHalf r lo)
+    {v : V} {j : Nat} (hjl : j < r.2.events.length)
+    (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hhs : h.slot = lo + 1)
+    (hsig : r.2.key h.signer = v)
+    (hLine : ∀ a jc, jc < j → EmittedAt r a jc →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
+      lo ≤ a.slot → NodesComparable r P a.target)
+    (hOpt : ∀ q' ∈ Reads.talliesAt r v j, q'.kind = .optimistic → lo ≤ q'.slot →
+      2 * ((r.2.sel (.c1 q'.slot)).filter
+        (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
+        min (Fintype.card V) ep.headSeats)
+    {A : State (Fintype.card V)}
+    (hlocks : ∀ l ∈ A.locks,
+      (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+        l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+      ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧ (q'.kind = .optimistic → l.fast = true) ∧
+        (∃ x, Compat.Confirms (Family.params (Reads.atCut r v j)) q' x ∧
+          LocalExtends (Reads.atCut r v (j + 1)) l.target x) ∧
+        (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r v (j + 1)).node.fg.tree,
+          eraseBlock D = eraseBlock B) ∧
+        ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads)
+    (hOwn : ∀ u, (h, u) ∉ A.heads) :
+    ∀ l ∈ A.locks, lo ≤ l.slot → NodesComparable r P l.target :=
+  castLocks_comparable_from hv hnc le_rfl hF hjl hvh hq hh hhs hsig hLine hOpt hlocks hOwn
 
 end Consensus.EpbsGoldilocks
 
