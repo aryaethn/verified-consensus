@@ -9,6 +9,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
@@ -463,11 +464,21 @@ noncomputable abbrev updateEarly (y : V) (k m : Nat) :=
 /-- **An honest HEAD's target block is of its slot or earlier, and PENDING in its own slot**:
 the walk keeps a block of the current slot PENDING (`chooseStatus`), and an honest frame holds
 no block of a later slot. -/
-theorem emitted_target_slot (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fintype.card V)}
+theorem emitted_target_slot (hclean : CleanRun r) {a : HeadVote (Fintype.card V)}
     {j : Nat} (hE : EmittedAt r a j) {T : Beacon (Fintype.card V)} (hTH : T ∈ HonestBlocks r)
     (hTr : T.root = a.target.root) :
     T.slot ≤ a.slot ∧ (T.slot = a.slot → a.target.status = .pending) := by
-  sorry
+  have hv := hclean.1
+  obtain ⟨T', hT', hT'r, hsl⟩ := emitted_target_slot_le hv hE
+  obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp hE
+  obtain ⟨-, hjt, -, -⟩ := head_cast_sends hv hq hqa
+  obtain ⟨e0, he0, -⟩ := cast_event r hv hq hqa
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
+  have hxj : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := hjt ▸ hhon
+  have hxcut : HonestCut r (r.2.key a.signer) (j + 1) := ⟨hjl, hxj⟩
+  obtain rfl : T' = T := honestBlocks_root_inj hclean (honestBlocks_of_cut hv hxcut hT') hTH
+    (hT'r.trans hTr.symm)
+  exact ⟨hsl, emitted_target_pending hv hE hT' hT'r⟩
 
 /-- **An honest slot-`m` HEAD above the reader's finalized root is in its early view**: the
 ballot, its target block and, for a FULL target, the envelope reach the reader before
@@ -497,7 +508,7 @@ theorem emitted_early (hrun : SleepyRun r)
     emitted_target_relayed hrun hsvc hk hy hdu hud hjoin hE ham hFt
   have hTΦ := target_frame hclean hcut hTk hTr hFt
   have hTe : eraseBlock T = T := (store_honest_erased hv hcut hTk).2
-  obtain ⟨hsl, hpend⟩ := emitted_target_slot r hv hE hTH hTr
+  obtain ⟨hsl, hpend⟩ := emitted_target_slot r hclean hE hTH hTr
   obtain ⟨t', ht', hmem⟩ := emitted_stamped hrun hsvc hk hy hdu hud hjoin hE ham hhd
   have hblk : (T, t) ∈ (eraseState (Reads.atCut r y k).node.ac).blocks := by
     have := List.mem_map_of_mem (f := Prod.map eraseBlock id) hTb
