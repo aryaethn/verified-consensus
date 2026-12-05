@@ -1729,20 +1729,18 @@ theorem parentViable_iff_of_earlier {n s : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     (hΦ : Goldilocks.Coherent Φ.tree) (hΨ : Goldilocks.Coherent Ψ.tree)
     (hBΦ : B ∈ Φ.tree) (hBΨ : B ∈ Ψ.tree) (hs : B.slot ≤ s)
     (hTree : {C ∈ Φ.tree | C.slot ≤ s} = {C ∈ Ψ.tree | C.slot ≤ s})
-    (hHeads : ∀ C ∈ Φ.tree, C ∈ Ψ.tree → (C ∈ Φ.viableHeads ↔ C ∈ Ψ.viableHeads))
+    (hHeads : ∀ C ∈ Φ.tree, C.slot ≤ s → (C ∈ Φ.viableHeads ↔ C ∈ Ψ.viableHeads))
     (hVΦ : Φ.viableHeads ⊆ Φ.tree) (hVΨ : Ψ.viableHeads ⊆ Ψ.tree) :
     ForkChoice.parentViable Φ B ↔ ForkChoice.parentViable Ψ B := by
   constructor
   · rintro ⟨C, hC, hpar⟩
     have hCΦ := hVΦ hC
-    have hCΨ := (hTree.le (show C ∈ {C ∈ Φ.tree | C.slot ≤ s} from
-      ⟨hCΦ, (hΦ.2 C hCΦ B hBΦ hpar).le.trans hs⟩)).1
-    exact ⟨C, (hHeads C hCΦ hCΨ).mp hC, hpar⟩
+    exact ⟨C, (hHeads C hCΦ ((hΦ.2 C hCΦ B hBΦ hpar).le.trans hs)).mp hC, hpar⟩
   · rintro ⟨C, hC, hpar⟩
     have hCΨ := hVΨ hC
-    have hCΦ := (hTree.ge (show C ∈ {C ∈ Ψ.tree | C.slot ≤ s} from
-      ⟨hCΨ, (hΨ.2 C hCΨ B hBΨ hpar).le.trans hs⟩)).1
-    exact ⟨C, (hHeads C hCΦ hCΨ).mpr hC, hpar⟩
+    have hCs := (hΨ.2 C hCΨ B hBΨ hpar).le.trans hs
+    have hCΦ := (hTree.ge (show C ∈ {C ∈ Ψ.tree | C.slot ≤ s} from ⟨hCΨ, hCs⟩)).1
+    exact ⟨C, (hHeads C hCΦ hCs).mpr hC, hpar⟩
 
 /-- Unlike FULL and EMPTY, a PENDING competitor on a viable branch needs no
 payload or binding witness to enter the unrestricted proposer domain. -/
@@ -2154,10 +2152,11 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hTime : sp.slot p.time = k + 1) (hCastTime : sp.slot q.time = k + 1)
     (hΦ : Goldilocks.Coherent q.frame.tree) (hFin : q.frame.tree.Finite)
     (hFq : q.frame.F ∈ q.frame.tree) (hFp : p.frame.F ∈ p.frame.tree)
-    (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree) (hPFin : p.frame.tree.Finite)
+    (hΨ : Goldilocks.Coherent p.frame.tree) (hPFin : p.frame.tree.Finite)
     (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
     (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
+    (hVq : q.frame.viableHeads ⊆ q.frame.tree) (hVp : p.frame.viableHeads ⊆ p.frame.tree)
     (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (hView : ScoreViewAgree p.heads q.heads)
@@ -2189,12 +2188,11 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩)
     (hSplitDomains : ∀ B ∈ q.frame.tree, B.slot ≤ k →
       (dp ⟨B.root, .full⟩ ↔ dq ⟨B.root, .full⟩) ∧ (dp ⟨B.root, .empty⟩ ↔ dq ⟨B.root, .empty⟩))
-    (hParentViable : ∀ B ∈ q.frame.tree, B.slot < k →
-      (ForkChoice.parentViable p.frame B ↔ ForkChoice.parentViable q.frame B))
     (hFrozenPtc : ∀ w t, (w, t) ∈ A.ptc → w.slot = k →
       t < Goldilocks.AC.freeze sp (k + 1) → P.ptc.counts w)
     (hLivePtc : ∀ w t, (w, t) ∈ P.ptc → w.slot = k → A.ptc.counts w) :
     (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ := by
+  have hRoot := hΨ.1
   have hpDom : (AC.walk sp P p.frame p.time true).1.tallies.head?.bind Tally.walkDomain =
       some (ap, dp) := by rw [show _ = _ from hP]; exact hp
   have hqDom : (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
@@ -2287,9 +2285,11 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
       exact hPrefixEnd B hB (congrArg Node.root he) (fun hn => hResolved (hst.symm.trans hn))
     have hChosen := hChosen he
     rcases hBs'.lt_or_eq with hOld | hFresh
-    · rw [← walk_eq_of_views_and_domain sp hP hA hp hq hRoot hΦ.1 hTree (earlier B hB hBs)
+    · have hParent := parentViable_iff_of_earlier hΦ hΨ hB (earlier B hB hBs) hBs'
+        hTree.symm hViable hVq hVp
+      rw [← walk_eq_of_views_and_domain sp hP hA hp hq hRoot hΦ.1 hTree (earlier B hB hBs)
         hBs' hView hSupport (fun he => (hOld.ne he).elim) hFull hEmpty
-        (fun _ => hParentViable B hB hOld)]
+        (fun _ => hParent.symm)]
       exact hChosen
     · have hCslot : C.slot = k + 1 := by
         have := hBind.2.1
