@@ -1549,3 +1549,61 @@ The claim: every L with `Q L n` has `slot(max g 0) + 2 ≤ L.slot`.
 - **The caveat to state explicitly.** Restrict the family to cuts at or after `resetCut`, or holders
   honest at `resetCut`. Before that, a node later compromised can hold a block above H.
 - **Status:** argued, not mechanised.
+
+## 16. Early high slow locks
+
+The question: `ballotAbove_of_high_slow` needs `g ≤ ts(L.slot + 1 − k)`. Under §15's floor
+(`L.slot ≥ slot(max g 0) + 2`), that fails for slow locks of slot below `slot(max g 0) + k`.
+
+### Stock comparison (Goldilocks)
+
+- **Stock has the same margin.** `regular_later_heads_at`
+  (`ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Healing/Report/RegularTransfer.lean:244`)
+  assumes `hwarm : s₀ + k ≤ s`, with `gbar g + 4Δ ≤ ts s₀`. That is, the lock's slot is k slots
+  into the post-GST window.
+- **Why the margin is there.** It keeps honest voters' live old locks, which last up to k slots,
+  post-GST. Pre-GST locks could block the transfer.
+- **ePBS can mirror this unchanged.** No block/payload separation is involved.
+
+### (a) Can such a lock matter? Yes, for large k
+
+- **The carry family is anchored at the consumer's root lock `L₀`.** For a consumer at `b.slot`,
+  `L₀.slot ≥ b.slot − k ≥ slot(max g 0) + k + 8`.
+- **Members can be up to k − 1 slots older than `L₀`.** The carry generates members from casts of
+  slot `> L₀.slot`, whose live locks have slot `≥ c.slot − k ≥ L₀.slot + 1 − k`. This is the
+  erosion of §15, bounded relative to `L₀`.
+- **So members can have slot `slot(max g 0) + 9` or so.** For k ≥ 10, that is below
+  `slot(max g 0) + k`, which breaks SC's premise.
+- **For k ≤ 9, the premise holds** for every member.
+
+### (b) What covers it: the slot-s regular result, with the warm margin replaced by the seed
+
+- **The lock's target sits under the same slot's regular result.**
+  - A slow lock L of slot s is written by `AC.regular` with target `z ⪯ x`, where x is that call's
+    regular confirmation of slot s (`Spec/AC.lean:257-264`, `path y → Extends Φ y x`).
+  - So BallotAbove for L follows from BallotAbove for x: a ballot above x's beacon is above z's.
+- **x has a sound post-GST majority.**
+  - `s ≥ slot(max g 0) + 2`, so x's early support (before `ts s + 2Δ`) and its committee
+    (observed at `ts s + Δ ≥ max g 0`) are post-GST.
+  - The strict majority is honest-backed, and relay holds.
+- **What remains to carry x: voters' old live locks must not block.** These are honest live locks of
+  slot `≥ s + 1 − k`.
+  - **Pre-reset (low) locks.** Their targets are at or below the reset seed S (SeedCarry). x is
+    high, so it extends S (high nodes are above the seed). Hence low locks are below x, so they are
+    compatible and do not block.
+  - **Post-reset (high) locks.** These are in the carry family itself. The induction is on ballot
+    order: their slots are lower, and their ballots come earlier.
+- **This replaces `hwarm` by SeedCarry for the low locks.** The old-lock window may then start
+  before GST.
+
+### Recommendation for SC
+
+- Add a variant `ballotAbove_of_high_slow_seeded`. Its inputs:
+  - the regular result x of L's own call, with `z ⪯ x`;
+  - `CommitteeHonestHalf r s`;
+  - SeedCarry for low live locks;
+  - the induction hypothesis for high locks of lower slot.
+- Use the existing lemma when `g ≤ ts(L.slot + 1 − k)`, and the variant below that.
+- **Status:** argued, not mechanised. It depends on SeedCarry stating "every honest live low lock
+  after `resetCut` is at or below S, and every high node extends S". Check that SC's SeedCarry has
+  this form.
