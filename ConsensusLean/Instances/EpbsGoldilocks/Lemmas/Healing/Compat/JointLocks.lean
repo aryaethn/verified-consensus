@@ -108,7 +108,6 @@ theorem castLockLine_of_firstTransfer (hv : (epbsSystem ep V).Valid r)
     refine committeeHonestHalf_iff.mp hF q'.slot (by omega) ?_
     have hle : ((q'.slot : Nat) : Int) ≤ ((a.slot : Nat) : Int) := by exact_mod_cast hq'l
     have := mul_le_mul_of_nonneg_left hle (by linarith : (0 : Int) ≤ 4 * r.1.ΔAC)
-    push_cast at this hlo hhor ⊢
     linarith
 
 /-- **`JointCarryStep` from the cast cover and the first transfer's same-slot locks** of the
