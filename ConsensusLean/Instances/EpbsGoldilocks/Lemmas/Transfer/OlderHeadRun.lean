@@ -28,7 +28,8 @@ cut `i` from the start of slot `u + 1` up to `z` of a node honest there, every b
 store at height at least `resetHeight + 2`, and every self-entry `X` (`σ[X].Th = X`) below `W`
 one height lower (the entry `W`'s chain left, `entry_at_height`), there is an honest post-reset
 high fast lock (`HighLock` from slot `slot(g) + 3`, above the reset height), held by cut `i`, of
-slot below `W`'s, whose target beacon descends from `X` among the honest blocks. -/
+slot at most the cut's, whose target beacon descends from `X` among the honest blocks. (A block's
+slot does not bound its rows' release: a faulty proposer can backdate `W`.) -/
 def PostResetCoherent (r : (epbsSystem ep V).Run) (g z : Time) (u : Nat) : Prop :=
   ∀ y i, i ≤ r.2.events.length → 4 * r.1.ΔAC * ((u + 1 : Nat) : Int) ≤ r.2.cutTime i →
     r.2.cutTime i ≤ z → r.2.point.HonestAt y (r.2.cutTime i) →
@@ -37,8 +38,9 @@ def PostResetCoherent (r : (epbsSystem ep V).Run) (g z : Time) (u : Nat) : Prop 
     ∀ X ∈ st.tree, st.Anc X W → (st.σ X.root).h + 1 = (st.σ W.root).h →
       (st.σ X.root).Th = X.root →
       ∃ l n, n ≤ i ∧ HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧
-        l.slot < W.slot ∧ ∃ Xh ∈ HonestBlocks r, Xh.root = X.root ∧
-          ∃ L ∈ HonestBlocks r, L.root = l.target.root ∧ Goldilocks.Anc (HonestBlocks r) Xh L
+        l.slot ≤ (r.2.cutTime i / (4 * r.1.ΔAC)).toNat ∧
+          ∃ Xh ∈ HonestBlocks r, Xh.root = X.root ∧ ∃ L ∈ HonestBlocks r,
+            L.root = l.target.root ∧ Goldilocks.Anc (HonestBlocks r) Xh L
 
 theorem postResetCoherent_iff {r : (epbsSystem ep V).Run} {g z : Time} {u : Nat} :
     PostResetCoherent r g z u ↔
@@ -49,8 +51,9 @@ theorem postResetCoherent_iff {r : (epbsSystem ep V).Run} {g z : Time} {u : Nat}
         ∀ X ∈ st.tree, st.Anc X W → (st.σ X.root).h + 1 = (st.σ W.root).h →
           (st.σ X.root).Th = X.root →
           ∃ l n, n ≤ i ∧ HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧
-            l.slot < W.slot ∧ ∃ Xh ∈ HonestBlocks r, Xh.root = X.root ∧
-              ∃ L ∈ HonestBlocks r, L.root = l.target.root ∧
+            l.slot ≤ (r.2.cutTime i / (4 * r.1.ΔAC)).toNat ∧
+              ∃ Xh ∈ HonestBlocks r, Xh.root = X.root ∧ ∃ L ∈ HonestBlocks r,
+                L.root = l.target.root ∧
                 Goldilocks.Anc (HonestBlocks r) Xh L :=
   Iff.rfl
 
