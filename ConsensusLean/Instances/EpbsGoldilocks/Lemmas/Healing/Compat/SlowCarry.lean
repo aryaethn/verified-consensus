@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastF
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
@@ -11,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -516,6 +518,48 @@ theorem slowCarry_ancestor_before_freeze {V : Type} [Fintype V] [DecidableEq V]
   by_cases h : P = B
   · exact ⟨k, hkj, h ▸ hkB, hkt⟩
   · exact ⟨k, hkj, (Goldilocks.Anc.mem hAnc h).1, hkt⟩
+
+open Family in
+/-- A non-genesis confirmation below the cast's support is itself in the
+successor's pre-freeze store: relay one early resolved supporter and take its ancestor. -/
+theorem regularConfirmation_before_successor {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    {w : V} {i j s : Nat} {R Q : Tally (Fintype.card V)}
+    {b : HeadVote (Fintype.card V)} {x : Node} (hR : RegularRead r w i R s x)
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hb : EmittedAt r b j) (hbs : b.slot = s + 1)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j)
+    (hQb : Q.emittedHead = some b)
+    (hHon : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime (j + 1)))
+    (hEarly : let L := Reads.atCut r w i
+      R.heads.support ⊆ ((eraseState L.node.ac).headView (eraseFrame (Goldilocks.Node.frame L.node)) s
+        (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support)
+    {X : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r) (hXr : X.root = x.root)
+    (hxg : x.root ≠ ep.genesisRoot)
+    (hF : ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
+      F.root = Q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F X) :
+    ∃ k ≤ j, X ∈ (Reads.atCut r (r.2.key b.signer) k).node.fg.tree ∧
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+  obtain ⟨hi, hih, hRead, -, -, hx⟩ := regularRead_iff.mp hR
+  obtain ⟨S, hSc, -, hS⟩ := Compat.exists_score_set (D := R.heads) (P := Extends R.frame x)
+  have hpos : 0 < S.card := by
+    have := (Confirmation.deepest_spec hx).1.2
+    omega
+  obtain ⟨a, -, -, ha, hxa, -⟩ := hS _ (Finset.card_pos.mp hpos).choose_spec
+  obtain ⟨B, hB, hBr, -, -, ⟨t, ht, hEntry⟩, -⟩ := regularSupport_early_receipts hv hnc (hEarly ha)
+  have hBH := store_subset_honestBlocks hv hi hih (fg_blocks_mono hv w (Nat.le_succ i) hB)
+  obtain ⟨hPre, _⟩ := regularSupport_above_castFinalized hv hnc hR hQ hQb
+    (emittedAt_lt_length hv hb) hHon hX hXr hBH hBr hxa hF
+  obtain ⟨e, he, hAcc, heq⟩ := slowCarry_support_stamp hv hnc hR hX hXr hxg hxa hB hBr hEntry
+  obtain ⟨hBefore, _⟩ := readBlock_before_successor hv hnet hi hih hg hb hbs hjz he hAcc (heq ▸ ht) hPre
+  obtain ⟨C, -, hPath⟩ := runExtends_of_tally hv hi hih hRead hxa
+  have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+  have hPath' : Extends ⟨HonestBlocks r, C, ∅⟩ ⟨X.root, x.status⟩ a.target := by
+    cases x
+    cases hXr
+    exact hPath
+  obtain ⟨D, hD, hDr, hXD⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, C, ∅⟩) hinj hX hPath'
+  exact slowCarry_ancestor_before_freeze hv hnc (hinj hD hBH (hDr.trans hBr.symm) ▸ hXD) hBefore
 
 end Consensus.EpbsGoldilocks
 
