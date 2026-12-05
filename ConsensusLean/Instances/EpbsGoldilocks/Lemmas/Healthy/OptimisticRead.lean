@@ -323,23 +323,45 @@ def LockAbove (Φ : Frame sp.n) (x : Node) (σ : Nat) (A : State sp.n) : Prop :=
 theorem lockAbove_iff {x : Node} {σ : Nat} : LockAbove Φ x σ A ↔
     ∃ l ∈ A.locks, l.fast = true ∧ l.slot = σ ∧ σ ≤ l.expiry ∧ Extends Φ x l.target := Iff.rfl
 
+/-- An AC state grows another's envelopes and observations. -/
+def GrowsPayload (A A' : State sp.n) : Prop :=
+  (∀ e ∈ A.envelopes, e ∈ A'.envelopes) ∧ ∀ o ∈ A.observations, o ∈ A'.observations
+
+theorem growsPayload_iff {A A' : State sp.n} : GrowsPayload A A' ↔
+    (∀ e ∈ A.envelopes, e ∈ A'.envelopes) ∧ ∀ o ∈ A.observations, o ∈ A'.observations := Iff.rfl
+
+theorem GrowsPayload.refl (A : State sp.n) : GrowsPayload A A := ⟨fun _ h => h, fun _ h => h⟩
+
+theorem GrowsPayload.trans {A B C : State sp.n} (h₁ : GrowsPayload A B) (h₂ : GrowsPayload B C) :
+    GrowsPayload A C := ⟨fun e h => h₂.1 e (h₁.1 e h), fun o h => h₂.2 o (h₁.2 o h)⟩
+
+theorem receive_growsPayload (m : Message sp.n) : GrowsPayload A (receive sp A t m) := by
+  classical
+  cases m <;> simp only [receive] <;> (try split_ifs) <;>
+    exact ⟨fun e he => by simp [he], fun o ho => by simp [ho]⟩
+
+theorem optimistic_growsPayload : GrowsPayload A (optimistic sp A Φ t) := by
+  classical
+  unfold optimistic record
+  dsimp only
+  split <;> split_ifs <;> exact ⟨fun e he => he, fun o ho => ho⟩
+
 section LockAbove
 
 variable (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
   {x : Node} (hx : ∃ B ∈ Φ.tree, B.root = x.root)
-  (hDom : ∀ A' : State sp.n, domain sp A' Φ Φ.tree x)
-include hTree hRoot hx hDom
+include hTree hRoot hx
 
 /-- The lock stays live, at or above `x`. -/
-theorem live_lockAbove (h : LockAbove Φ x (sp.slot t) A) :
+theorem live_lockAbove (hDom : domain sp A Φ Φ.tree x) (h : LockAbove Φ x (sp.slot t) A) :
     ∃ l ∈ live sp A Φ t, l.fast = true ∧ l.slot = sp.slot t ∧ sp.slot t ≤ l.expiry ∧
       Extends Φ x l.target := by
   obtain ⟨l₀, h₀, hf, hs, he, hxl⟩ := h
   obtain ⟨l, hl, hls, hlf, hle, hxl'⟩ :=
-    exists_live (t := t) hTree hRoot h₀ he (root_of_extends hx hxl) (hDom A) hxl
+    exists_live (t := t) hTree hRoot h₀ he (root_of_extends hx hxl) hDom hxl
   exact ⟨l, hl, hlf ▸ hf, hls.trans hs, hle ▸ he, hxl'⟩
 
-theorem optimistic_lockAbove (h : LockAbove Φ x (sp.slot t) A) :
+theorem optimistic_lockAbove (hDom : domain sp A Φ Φ.tree x) (h : LockAbove Φ x (sp.slot t) A) :
     LockAbove Φ x (sp.slot t) (optimistic sp A Φ t) := by
   classical
   unfold optimistic
@@ -348,12 +370,17 @@ theorem optimistic_lockAbove (h : LockAbove Φ x (sp.slot t) A) :
       t < sp.ts (sp.slot t) + 2 * sp.Δ then {A with tallies := ⟨.optimistic, Φ, t, sp.slot t,
         A.headView Φ (sp.slot t) ⊤, none, none, none⟩ :: A.tallies} else A) := by
     split <;> exact h
+  have hD' : domain sp (if joined sp A t ∧ 0 < sp.slot t ∧
+      t < sp.ts (sp.slot t) + 2 * sp.Δ then {A with tallies := ⟨.optimistic, Φ, t, sp.slot t,
+        A.headView Φ (sp.slot t) ⊤, none, none, none⟩ :: A.tallies} else A) Φ Φ.tree x := by
+    split <;> exact hDom
   split
   · exact h'
-  · obtain ⟨l, hl, hrest⟩ := live_lockAbove hTree hRoot hx hDom h'
+  · obtain ⟨l, hl, hrest⟩ := live_lockAbove hTree hRoot hx hD' h'
     exact ⟨l, List.mem_cons_of_mem _ hl, hrest⟩
 
-theorem unlock_lockAbove (h : LockAbove Φ x (sp.slot t) A) (V : Declaration sp.n Node) :
+theorem unlock_lockAbove (hDom : domain sp A Φ Φ.tree x) (h : LockAbove Φ x (sp.slot t) A)
+    (V : Declaration sp.n Node) :
     LockAbove Φ x (sp.slot t) (unlock sp A Φ t V (sp.slot t - 1)) := by
   classical
   obtain ⟨l, hl, hf, hs, he, hxl⟩ := live_lockAbove hTree hRoot hx hDom h
@@ -362,29 +389,35 @@ theorem unlock_lockAbove (h : LockAbove Φ x (sp.slot t) A) (V : Declaration sp.
   refine List.mem_map.mpr ⟨l, hl, ?_⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
 
-theorem tryHead_lockAbove (h : LockAbove Φ x (sp.slot t) A) (self : Fin sp.n) :
+theorem tryHead_lockAbove
+    (hDom : ∀ A' : State sp.n, GrowsPayload A A' → domain sp A' Φ Φ.tree x)
+    (h : LockAbove Φ x (sp.slot t) A) (self : Fin sp.n) :
     LockAbove Φ x (sp.slot t) (tryHead sp A Φ t self).1 := by
   unfold tryHead
   dsimp only
   split
   · exact h
   have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
-  generalize walk sp A Φ t false = w at hw
+  have hwe : GrowsPayload A (walk sp A Φ t false).1 := GrowsPayload.refl A
+  generalize walk sp A Φ t false = w at hw hwe
   obtain ⟨U, H, d⟩ := w
   simp only [Bool.false_eq_true, ↓reduceIte] at hw
   have hU : LockAbove Φ x (sp.slot t) U := by
-    obtain ⟨l, hl, hrest⟩ := unlock_lockAbove hTree hRoot hx hDom h (views sp A Φ t false)
+    obtain ⟨l, hl, hrest⟩ :=
+      unlock_lockAbove hTree hRoot hx (hDom A (.refl A)) h (views sp A Φ t false)
     exact ⟨l, hw ▸ hl, hrest⟩
   dsimp only
   split
   · exact h
   split
   · exact hU
-  refine optimistic_lockAbove hTree hRoot hx hDom ?_
+  refine optimistic_lockAbove hTree hRoot hx (hDom _ ⟨fun e he => hwe.1 e he,
+    fun o ho => hwe.2 o ho⟩) ?_
   obtain ⟨l, hl, hrest⟩ := hU
   exact ⟨l, by rw [(receive_locks _).1]; exact hl, hrest⟩
 
-theorem tick_lockAbove (h : LockAbove Φ x (sp.slot t) A) (self : Fin sp.n)
+theorem tick_lockAbove (hDom : ∀ A' : State sp.n, GrowsPayload A A' → domain sp A' Φ Φ.tree x)
+    (h : LockAbove Φ x (sp.slot t) A) (self : Fin sp.n)
     (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) : LockAbove Φ x (sp.slot t) (tick sp A Φ t self).1 := by
   unfold tick
   dsimp only
@@ -400,13 +433,17 @@ confirmation time, when `x` is rooted and in the domain of the call's erased fra
 theorem step_lockAbove {Ψ : Frame sp.n} (hTree : (eraseFrame Ψ).tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) (eraseFrame Ψ).tree) {x : Node}
     (hx : ∃ B ∈ (eraseFrame Ψ).tree, B.root = x.root)
-    (hDom : ∀ A' : State sp.n, domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x)
+    (hDom : ∀ A' : State sp.n, GrowsPayload A A' →
+      domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x)
     (h : LockAbove (eraseFrame Ψ) x (sp.slot t) A) (self : Fin sp.n)
     (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call) :
     LockAbove (eraseFrame Ψ) x (sp.slot t) ((epbsAC sp).step self A Ψ t c).1 := by
+  classical
   have hE : LockAbove (eraseFrame Ψ) x (sp.slot t) (eraseState A) := h
+  have hDE : ∀ A' : State sp.n, GrowsPayload (eraseState A) A' →
+      domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x := hDom
   cases c with
-  | tick => exact tick_lockAbove hTree hRoot hx hDom hE self ht
+  | tick => exact tick_lockAbove hTree hRoot hx hDE hE self ht
   | proposal =>
     obtain ⟨l, hl, hrest⟩ := hE
     exact ⟨l, by
@@ -414,11 +451,20 @@ theorem step_lockAbove {Ψ : Frame sp.n} (hTree : (eraseFrame Ψ).tree.Finite)
       rw [proposal_locks]; exact hl, hrest⟩
   | toFG => exact hE
   | message m =>
-    refine tryHead_lockAbove hTree hRoot hx hDom (optimistic_lockAbove hTree hRoot hx hDom ?_) self
+    have hg := receive_growsPayload (sp := sp) (A := eraseState A) (t := t) m
+    refine tryHead_lockAbove hTree hRoot hx
+      (fun A' h' => hDE A' ((hg.trans optimistic_growsPayload).trans h'))
+      (optimistic_lockAbove hTree hRoot hx (hDE _ hg) ?_) self
     obtain ⟨l, hl, hrest⟩ := hE
     exact ⟨l, by rw [(receive_locks m).1]; exact hl, hrest⟩
   | block B =>
-    refine tryHead_lockAbove hTree hRoot hx hDom (optimistic_lockAbove hTree hRoot hx hDom ?_) self
+    have hg : GrowsPayload (eraseState A) (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
+        C.root = (eraseBlock B).root then eraseState A else
+        {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}) := by
+      split <;> exact GrowsPayload.refl _
+    refine tryHead_lockAbove hTree hRoot hx
+      (fun A' h' => hDE A' ((hg.trans optimistic_growsPayload).trans h'))
+      (optimistic_lockAbove hTree hRoot hx (hDE _ hg) ?_) self
     split <;> exact hE
   | restart => exact hE
 
@@ -443,6 +489,82 @@ theorem optimistic_establish (hTree : Φ.tree.Finite)
     hFault hAssigned hHonest hCast
   obtain ⟨hlat, hlock⟩ := optimistic_confirms hgate hy
   exact ⟨hxy.trans hlat, _, hlock, rfl, rfl, slot_le_fastExpiry (by omega), hxy⟩
+
+section OnLine
+
+variable (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) {x : Node}
+  (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ x) (seats F : Finset (Fin sp.n))
+  (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+include hRoot hFb hseats hFault
+
+/-- **A HEAD attempt keeps every lock on `x`'s line**, when the pool it ends with is on the
+line. -/
+theorem tryHead_onLine (hA : LocksOnLine Φ x 0 A) (self : Fin sp.n)
+    (hPool : PoolOnLine Φ x (sp.slot t) seats F (tryHead sp A Φ t self).1.heads) :
+    LocksOnLine Φ x 0 (tryHead sp A Φ t self).1 := by
+  revert hPool
+  unfold tryHead
+  dsimp only
+  split
+  · exact fun _ => hA
+  have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  simp only [Bool.false_eq_true, ↓reduceIte] at hw
+  have hU : LocksOnLine Φ x 0 U :=
+    locksOnLine_of_locks_eq hw (onLine_unlock hRoot hFb hA _ _)
+  dsimp only
+  split
+  · exact fun _ => hA
+  split
+  · exact fun _ => locksOnLine_of_locks_eq (A := U) rfl hU
+  intro hPool
+  refine onLine_optimistic hRoot ?_ seats F hseats hFault fun _ => ?_
+  · exact locksOnLine_of_locks_eq ((receive_locks _).1.trans rfl)
+      (locksOnLine_of_locks_eq (A := U) rfl hU)
+  · rw [optimistic_pool] at hPool; exact hPool
+
+/-- **One AC call keeps every lock on `x`'s line** before the regular confirmation time. -/
+theorem step_onLine_eq {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (hA : LocksOnLine Φ x 0 A)
+    (self : Fin sp.n) (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call)
+    (hPool : PoolOnLine Φ x (sp.slot t) seats F ((epbsAC sp).step self A Ψ t c).1.heads) :
+    LocksOnLine Φ x 0 ((epbsAC sp).step self A Ψ t c).1 := by
+  subst hΦ
+  have hsub : ∀ {B : State sp.n}
+      (hBC : ∀ e ∈ B.heads, e ∈ ((epbsAC sp).step self A Ψ t c).1.heads),
+      PoolOnLine (eraseFrame Ψ) x (sp.slot t) seats F B.heads := fun hBC =>
+    poolOnLine_iff.mpr fun e he => poolOnLine_iff.mp hPool e (hBC e he)
+  have hE : LocksOnLine (eraseFrame Ψ) x 0 (eraseState A) :=
+    locksOnLine_of_locks_eq (A := A) rfl hA
+  cases c with
+  | tick =>
+    revert hPool
+    change PoolOnLine _ x _ seats F (tick sp (eraseState A) (eraseFrame Ψ) t self).1.heads →
+      LocksOnLine _ x 0 (tick sp (eraseState A) (eraseFrame Ψ) t self).1
+    unfold tick
+    dsimp only
+    split_ifs <;>
+      first
+      | exact fun _ => hE
+      | exact tryHead_onLine hRoot hFb seats F hseats hFault hE self
+  | proposal =>
+    exact locksOnLine_of_locks_eq (proposal_locks (sp := sp) (A := eraseState A)) hE
+  | toFG => exact hE
+  | message m =>
+    refine tryHead_onLine hRoot hFb seats F hseats hFault
+      (onLine_optimistic hRoot ?_ seats F hseats hFault fun _ => hsub fun e he => ?_) self hPool
+    · exact locksOnLine_of_locks_eq (receive_locks m).1 hE
+    · exact tryHead_heads_sub self e (by rw [optimistic_pool]; exact he)
+  | block B =>
+    refine tryHead_onLine hRoot hFb seats F hseats hFault
+      (onLine_optimistic hRoot ?_ seats F hseats hFault fun _ => hsub fun e he => ?_) self hPool
+    · split
+      · exact hE
+      · exact locksOnLine_of_locks_eq (A := eraseState A) rfl hE
+    · exact tryHead_heads_sub self e (by rw [optimistic_pool]; exact he)
+  | restart => exact locksOnLine_of_locks_eq (A := eraseState A) rfl hE
+
+end OnLine
 
 end AC
 
