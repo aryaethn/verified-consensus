@@ -82,7 +82,6 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
       NetService r g z ∧ CatchRun r g (2 * r.1.ΔAC) ∧
         ∀ y i, r.2.point.HonestAt y (evtTime r i) → RestartAt r y i → evtTime r i ≤ z →
           evtTime r i ≤ max g 0)
-    (own : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorOwnAccept r g a z)
     (cover : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorReportCover r g a z)
     (cross : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCrossedParent r g a z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
@@ -101,7 +100,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
       (fun u dr => healAfterReset r g a u z run.1 run.2.1 dr) (line r g a z).supply
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
   exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_anchor_steps htimeout reset healAfterReset healthy localRead own seed
+    (healthyLive_of_anchor_steps htimeout reset healAfterReset healthy localRead seed
       (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
       finalProposalRows (fun r g a z =>
         finalCloseRows_of_report_cover r (cover r g a z) (cross r g a z)
@@ -114,9 +113,6 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
 
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
 theorem optimisticBeacon
-    (hs0 : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → 0 < b.slot)
-    (hheld : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
-      b ∈ (Reads.atCut r (r.2.key b.proposer) (i + 1)).node.fg.tree)
     (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
       FastLocksComparable r b)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
@@ -135,8 +131,12 @@ theorem optimisticBeacon
         resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h) ∧
       (b ∈ (localAt ep r v u).node.fg.tree →
         (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)) :
-    Batch.OptimisticBeacon (V := V) ep :=
-  optimisticBeacon_of_inputs ep hs0 hheld hFLC hslow hline
+    Batch.OptimisticBeacon (V := V) ep := by
+  refine optimisticBeacon_of_inputs ep
+    (fun _ _ _ _ ctx => proposed_slot_pos ((optCtx_iff ep).mp ctx).2.2.2.1) ?_ hFLC hslow hline
+  intro r avail i b ctx
+  obtain ⟨hv, hnc, _, hP, _, _, hprop⟩ := (optCtx_iff ep).mp ctx
+  exact proposal_held_after hv hnc ⟨hP, hprop⟩ (proposed_slot_pos hP)
 
 open Classical in
 private theorem healthyCommittee {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
