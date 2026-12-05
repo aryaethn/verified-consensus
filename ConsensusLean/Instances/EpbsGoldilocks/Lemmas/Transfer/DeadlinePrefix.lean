@@ -146,10 +146,12 @@ theorem deadline_prefix_domain {q : Tally sp.n} {A : State sp.n} {ap aq : Node} 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
 open Classical in
-/-- The previous committee is a cover of a frame node carried by all its honest HEADs. -/
-theorem deadline_prefix_honest_cover (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u k j : Nat}
-    (hD : DrainedAt ep r g aR u z) {y : V} {q : Tally (Fintype.card V)}
+/-- The previous committee is a cover of a frame node carried by all its honest HEADs, under
+network service to `z ≤ horizon` in a Healthy run. -/
+theorem deadline_prefix_honest_cover_of_service (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {k j : Nat}
+    (hHl : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {y : V} {q : Tally (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
     (hy : r.2.point.HonestAt y q.time) (hSlot : h.slot = k + 1)
     (hGST : g ≤ slotStart r (k - 1)) (hk : 1 ≤ k) (hz : slotStart r k + 3 * r.1.ΔAC ≤ z)
@@ -185,8 +187,8 @@ theorem deadline_prefix_honest_cover (hv : (epbsSystem ep V).Valid r)
     rw [← hStart] at hPath
     obtain ⟨T', hT', hr', hRT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) hRoot hR hPath
     exact (hRoot hT' hT (hr'.trans ht'.symm)) ▸ hRT
-  obtain ⟨S, hS, hCount, -, hVotes⟩ := castViewMajority_above_of_casts hv hnc hD
-    (honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2) y j q k hj hHon hq hKind hqSlot
+  obtain ⟨S, hS, hCount, -, hVotes⟩ := castViewMajority_above_of_service hv hnc hHl hnet
+    (honest_seat_casts hv hzH hHl.2.1.2) y j q k hj hHon hq hKind hqSlot
     hk hGST hz hh hAbove (fun _ _ ha _ _ _ hT hr => emitted_target_shape hv hnc ha hT hr)
   obtain ⟨st, hr, -, hSub, hf⟩ :=
     castFrameStore_iff.mp (castFrameStore_of_run hv) y j q h hq hh hHon
@@ -196,6 +198,26 @@ theorem deadline_prefix_honest_cover (hv : (epbsSystem ep V).Valid r)
   rw [hf] at hB hT ⊢
   exact frame_extends_of_runExtends hRoot hr hSub ⟨B, hB, hBr⟩ ⟨T, hT, hTr⟩
     (hCarry a e hEm has (hai ▸ haH))
+
+open Classical in
+/-- The previous committee is a cover of a frame node carried by all its honest HEADs
+(`deadline_prefix_honest_cover_of_service` in a drained run). -/
+theorem deadline_prefix_honest_cover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u k j : Nat}
+    (hD : DrainedAt ep r g aR u z) {y : V} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (hy : r.2.point.HonestAt y q.time) (hSlot : h.slot = k + 1)
+    (hGST : g ≤ slotStart r (k - 1)) (hk : 1 ≤ k) (hz : slotStart r k + 3 * r.1.ΔAC ≤ z)
+    {A : State (Fintype.card V)} (hCS : CastState r y j q h A) {ap : Node}
+    (hap : ∃ B ∈ q.frame.tree, B.root = ap.root)
+    (hCarry : ∀ a e, EmittedAt r a e → a.slot = k →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → RunExtends r ap a.target) :
+    ∃ S : Finset (Fin (Fintype.card V)), q.heads.participants.card < 2 * S.card ∧
+      ∀ i ∈ S, i ∈ q.heads.participants ∧
+        ∃ a ∈ q.heads.held, a.signer = i ∧ a ∈ q.heads.support ∧ Extends q.frame ap a.target ∧
+          ∀ a' ∈ q.heads.held, a'.signer = i → a' = a :=
+  deadline_prefix_honest_cover_of_service hv hnc hD.2.2.1 hD.2.2.2.1.1 hD.2.2.2.2.2 hq hh hy hSlot
+    hGST hk hz hCS hap hCarry
 
 end Consensus.EpbsGoldilocks
 
