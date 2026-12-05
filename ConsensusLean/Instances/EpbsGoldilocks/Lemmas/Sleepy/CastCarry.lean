@@ -20,6 +20,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CoverThrough
@@ -512,22 +513,19 @@ private theorem castFrame_mem_between (sleepy : SleepyRun r) {v : V} {j : Nat}
 
 /-- An origin's honest supporting HEAD supplies a beacon at an actual pre-freeze
 cut. Keep the ballot's status: its beacon need not be a strict descendant of `x`. -/
-theorem origin_supporter_early_cut (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
-    {a : HeadVote (Fintype.card V)} {j s : Nat} {x : Node}
-    (hx : OriginBy r r.2.horizon s x) (hs : s < a.slot)
+private theorem emitted_line_early_cut (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {a c : HeadVote (Fintype.card V)} {i j : Nat} {x : Node}
+    (hc : EmittedAt r c i) (hs : c.slot < a.slot) (hxc : RunExtends r x c.target)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
     (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
     (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x) :
     let y := r.2.key a.signer
     let sp := Family.params (Reads.atCut r y j)
-    ∃ c i k, EmittedAt r c i ∧ c.slot = s ∧ k ≤ j ∧
-      r.2.cutTime k < Goldilocks.AC.freeze sp (sp.slot q.time) ∧
-      ∃ B ∈ (Reads.atCut r y k).node.fg.tree, B.root = c.target.root ∧ B.slot ≤ s ∧
+    ∃ k ≤ j, r.2.cutTime k < Goldilocks.AC.freeze sp (sp.slot q.time) ∧
+      ∃ B ∈ (Reads.atCut r y k).node.fg.tree, B.root = c.target.root ∧ B.slot ≤ c.slot ∧
         eraseBlock B ∈ q.frame.tree ∧ Extends q.frame x c.target := by
   intro y sp
   have hv := sleepy.1.1
-  obtain ⟨w, n, p, _, ht, hw, hsel⟩ := originBy_iff.mp hx
-  obtain ⟨_, i, _, c, _, hc, _, hcs, hxc⟩ := hsel.sleepy_supporter sleepy svc hw ht
   obtain ⟨B, hB, hBr, hBs⟩ := emitted_target_slot_le hv hc
   obtain ⟨Q, hQ, hQc, hHon⟩ := emittedAt_iff.mp hc
   have hi := emittedAt_lt_length hv hc
@@ -556,7 +554,7 @@ theorem origin_supporter_early_cut (sleepy : SleepyRun r) (svc : ACServiceBefore
     rw [hslot, mul_add, mul_one] at hlo
     linarith
   obtain ⟨k, hkj, hBk, hkf⟩ :=
-    castT₀_of_supporter sleepy.1 svc hy hq hqa hb hc (hcs ▸ hs) hBh hBr hAnc
+    castT₀_of_supporter sleepy.1 svc hy hq hqa hb hc hs hBh hBr hAnc
   obtain ⟨st, hr, _, hfr, hlo, hhi, _, _, _⟩ := Family.castStore_in_cut hq hqa
   have hBst := hlo (Family.fg_blocks_mono hv y hkj hBk)
   have hFst := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
@@ -569,9 +567,114 @@ theorem origin_supporter_early_cut (sleepy : SleepyRun r) (svc : ACServiceBefore
     (hinj hE hBh (hEr.trans hBr.symm) ▸ hFE) hBst
   have hBq : eraseBlock B ∈ q.frame.tree := hfr ▸ ⟨B, ⟨hBst, hFB⟩, rfl⟩
   have hCq : ∃ C ∈ q.frame.tree, C.root = c.target.root := ⟨eraseBlock B, hBq, hBr⟩
-  exact ⟨c, i, k, hc, hcs, hkj, hkf, B, hBk, hBr, hcs ▸ hBs, hBq,
+  exact ⟨k, hkj, hkf, B, hBk, hBr, hBs, hBq,
     castFrame_extends_of_run sleepy hj hy hq hqa (castFrame_mem_between sleepy hq hqa hy hF hxc hCq)
       hCq hxc⟩
+
+/-- The origin's honest supporting cast supplies a beacon in the destination's pre-freeze store. -/
+theorem origin_supporter_early_cut (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {a : HeadVote (Fintype.card V)} {j s : Nat} {x : Node}
+    (hx : OriginBy r r.2.horizon s x) (hs : s < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x) :
+    let y := r.2.key a.signer
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ c i k, EmittedAt r c i ∧ c.slot = s ∧ k ≤ j ∧
+      r.2.cutTime k < Goldilocks.AC.freeze sp (sp.slot q.time) ∧
+      ∃ B ∈ (Reads.atCut r y k).node.fg.tree, B.root = c.target.root ∧ B.slot ≤ s ∧
+        eraseBlock B ∈ q.frame.tree ∧ Extends q.frame x c.target := by
+  intro y sp
+  obtain ⟨w, n, p, _, ht, hw, hsel⟩ := originBy_iff.mp hx
+  obtain ⟨_, i, _, c, _, hc, _, hcs, hxc⟩ := hsel.sleepy_supporter sleepy svc hw ht
+  obtain ⟨k, hkj, hkf, B, hBk, hBr, hBs, hBq, hxc'⟩ :=
+    emitted_line_early_cut sleepy svc hc (hcs ▸ hs) hxc hq hqa hy hF
+  exact ⟨c, i, k, hc, hcs, hkj, hkf, B, hBk, hBr, hcs ▸ hBs, hBq, hxc'⟩
+
+/-- A row whose entry is not below the origin comes from a selection above both.
+Its supporting cast is strictly before the destination cast. -/
+theorem origin_row_source (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {j i : Nat} {x : Node} (hg : RunExtends r ⟨ep.genesisRoot, .pending⟩ x)
+    (hEv : ∀ c, EventWithin r j c → CompatibleNodes r x c) (hij : i < j)
+    {v : V} {t : Time} {o : (Model.protoOf (epbsFamily ep) r.1).Object}
+    (hs : r.2.SendsAt v i t) (ho : o ∈ r.2.releasesAt i)
+    {att : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg att))
+    (hh : r.2.point.HonestAt v r.2.horizon)
+    (hn : ¬ RunExtends r ⟨att.T, .pending⟩ x) :
+    ∃ c s b k, OriginBy r r.2.horizon s c ∧ EmittedAt r b k ∧ b.slot = s ∧ k ≤ i ∧
+      RunExtends r x c ∧ RunExtends r ⟨att.T, .pending⟩ c ∧ RunExtends r c b.target := by
+  rcases attestation_source_at_release sleepy.1 hs ho hm hh with hg' | ⟨c, hc, hEc⟩
+  · exact (hn (runExtends_trans hg' hg)).elim
+  obtain ⟨w, n, p, hni, hw, hc⟩ := hc
+  have hxc : RunExtends r x c := by
+    rcases hEv c ⟨w, n, p, by omega, hw, hc⟩ with hl | hr
+    · exact hl
+    · exact (hn (runExtends_trans hEc hr)).elim
+  obtain ⟨s, hc⟩ := confirmedEvent_iff_exists_slot.mp hc
+  have hv := sleepy.1.1
+  have hl := hc.event_lt_length
+  have ht := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (n + 1) hl
+  obtain ⟨_, k, _, b, _, hb, hkn, hbs, hcb⟩ := hc.sleepy_supporter_index sleepy svc hw ht
+  exact ⟨c, s, b, k, originBy_iff.mpr ⟨w, n, p, hl, ht, hw, hc⟩,
+    hb, hbs, by omega, hxc, hEc, hcb⟩
+
+/-- A row released strictly before the destination's deadline either uses an older
+supporting cast or uses a current-slot cast at slot start. -/
+theorem row_cast_before_deadline (hv : (epbsSystem ep V).Valid r)
+    {i k s : Nat} {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b k) (hki : k ≤ i)
+    {v : V} {t : Time} {o : (Model.protoOf (epbsFamily ep) r.1).Object}
+    (hs : r.2.SendsAt v i t) (ho : o ∈ r.2.releasesAt i)
+    {att : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg att))
+    (ht : t < 4 * r.1.ΔAC * s + r.1.ΔAC) :
+    b.slot < s ∨ b.slot = s ∧ evtTime r k = 4 * r.1.ΔAC * s := by
+  by_cases hlt : b.slot < s
+  · exact Or.inl hlt
+  obtain ⟨he, _, _, _, _⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
+  have hi := (List.getElem?_eq_some_iff.mp he).1
+  have hti : evtTime r i = t := by simp only [evtTime, Model.Run.cutTime, he]; rfl
+  have hkt := (Family.evtTime_le_evtTime hv hki hi).trans_eq hti
+  have hlo := (emittedAt_time hv hb).1
+  change 4 * r.1.ΔAC * b.slot ≤ evtTime r k at hlo
+  have hmono (k l : Nat) (hkl : k ≤ l) : 4 * r.1.ΔAC * k ≤ 4 * r.1.ΔAC * l :=
+    mul_le_mul_of_nonneg_left (by exact_mod_cast hkl) (by linarith [r.1.ΔAC_pos])
+  have hEq : b.slot = s := by
+    by_contra hne
+    have hgap := hmono (s + 1) b.slot (by omega)
+    push_cast at hgap
+    linarith [r.1.ΔAC_pos]
+  rw [hEq] at hlo
+  have hts := fg_release_time_eq_slot_start hs ho hm (hlo.trans hkt) ht
+  exact Or.inr ⟨hEq, le_antisymm (hkt.trans_eq hts) hlo⟩
+
+/-- An older cast above the row and origin gives an actual pre-freeze common carrier. -/
+theorem older_row_carrier (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {a b : HeadVote (Fintype.card V)} {j k : Nat} {x z : Node}
+    (hb : EmittedAt r b k) (hs : b.slot < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x)
+    (hxb : RunExtends r x b.target) (hzb : RunExtends r z b.target)
+    (hz : ∃ Z ∈ q.frame.tree, Z.root = z.root) {A : State (Fintype.card V)}
+    (hKeep : ∀ e ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.blocks,
+      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) :
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    ∃ B ∈ q.frame.tree, Extends q.frame x ⟨B.root, b.target.status⟩ ∧
+      Extends q.frame z ⟨B.root, b.target.status⟩ ∧
+      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of
+        (Goldilocks.AC.freeze sp (sp.slot q.time)) := by
+  intro sp
+  have hv := sleepy.1.1
+  have hj := (head_cast_sends hv hq hqa).1.2.1
+  obtain ⟨l, hlj, hlf, B, hBk, hBr, _, hBq, hxb'⟩ :=
+    emitted_line_early_cut sleepy svc hb hs hxb hq hqa hy hF
+  have eNode : (⟨B.root, b.target.status⟩ : Node) = b.target := by rw [hBr]
+  refine ⟨eraseBlock B, hBq, ?_, ?_, cast_pending_stamp_of_early_cut hv hj hlj hBk hlf hKeep⟩
+  · change Extends q.frame x (⟨B.root, b.target.status⟩ : Node)
+    rwa [eNode]
+  · change Extends q.frame z (⟨B.root, b.target.status⟩ : Node)
+    rw [eNode]
+    exact castFrame_extends_of_run sleepy hj hy hq hqa hz ⟨eraseBlock B, hBq, hBr⟩ hzb
 
 /-- Every pending beacon on the origin's line survives the cast's freeze filter.
 This gives membership in the voter set, not viability in that set. -/
