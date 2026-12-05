@@ -28,6 +28,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
@@ -40,6 +41,9 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.State
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
+
+-- Keep the final-window assembly beside the native reader relay it invokes.
+set_option linter.style.longFile 1700
 
 public section
 
@@ -1350,7 +1354,7 @@ theorem final_window_onChain (hn : 0 < (pubOf r.1).n) (hv : (epbsSystem ep V).Va
     (hx : r.2.point.HonestAt x (evtTime r i)) (hg : g ≤ evtTime r i)
     (call : IsCall r y j) (hz : evtTime r j ≤ z) (hT : evtTime r j ≤ T)
     (ht : evtTime r j = evtTime r i + r.1.ΔAC)
-    (normalized : ∀ k ≤ j, deadline r y k (max (evtTime r i) g) r.1.ΔAC = evtTime r j)
+    (restarts : ∀ k ≤ j, RestartAt r y k → evtTime r k ≤ evtTime r i)
     (ready : ReadyRead ep r y T)
     (faults : ((honestAt r.2 (max (evtTime r i) T))ᶜ : Set (Fin (Fintype.card V))).ncard <
       2 * (sp ep r.1 hn).toParams.fg.q - Fintype.card V)
@@ -1362,9 +1366,139 @@ theorem final_window_onChain (hn : 0 < (pubOf r.1).n) (hv : (epbsSystem ep V).Va
     ∃ status, OnChain ep r .finalized y T (eraseBlock (P 0)) status := by
   obtain ⟨F, hF⟩ :=
     final_window_replay_covers P hspan hslot (accepted_mem_post source) ancestry height
+  have normalized k (hk : k ≤ j) :
+      deadline r y k (max (evtTime r i) g) r.1.ΔAC = evtTime r j := by
+    rw [ht, max_eq_left hg]
+    apply le_antisymm
+    · simpa only [max_self] using Family.deadline_le (r := r) (y := y) (k := k)
+        (τ := evtTime r i) (δ := r.1.ΔAC) (fun l hl => restarts l (hl.trans hk))
+    · unfold deadline
+      cases lastRestart r y k with
+      | none => exact le_rfl
+      | some t => exact add_le_add_left (le_max_left _ _) _
   exact final_window_onChain_of_replay hn hv run net source hx hg call hz hT ht normalized
     ready faults nonGenesis (F := F) hF
 
-end Consensus.EpbsGoldilocks
+open Goldilocks Model FGProjection.RunCuts in
+/-- Full participation supplies the relay call at the fourth anchor's one-delay deadline,
+and rules out a restart that would postpone processing past that call. -/
+theorem final_window_onChain_of_healthy (hn : 0 < (pubOf r.1).n) {g T : Time}
+    (healthy : HealthyRun r g) (svc : RegimeService ep V)
+    (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
+      ((runTrace r.2 hn).HonestBlocksAt (honestAt r.2)) (runTrace r.2 hn).projFG)
+    {x y : V} {i s : Nat} (P : Fin 4 → Beacon (Fintype.card V))
+    (source : AcceptAt r x i (P 3)) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hg : max g 0 ≤ evtTime r i)
+    (hT : evtTime r i + r.1.ΔAC ≤ T)
+    (catchStart : max g 0 ≤ max 0 (evtTime r i + r.1.ΔAC -
+      (epbsSystem ep V).cDur (epbsContract ep) r - 1))
+    (ready : ReadyRead ep r y T)
+    (nonGenesis : (P 3).root ≠ ep.genesisRoot) (hspan : 3 * ep.fgSlots ≤ ep.timeout)
+    (hslot : ∀ k, (P k).slot = s + (k : Nat) * ep.fgSlots)
+    (ancestry : (Reads.atCut r x (i + 1)).node.fg.Anc (P 0) (P 3))
+    (height : let st := (Reads.atCut r x (i + 1)).node.fg
+      ∀ k : Fin 3, (st.σ (P k.castSucc).root).h < (st.σ (P k.succ).root).h) :
+    ∃ status, OnChain ep r .finalized y T (eraseBlock (P 0)) status := by
+  have hv := healthy.1.1
+  have hd : 0 ≤ evtTime r i + r.1.ΔAC :=
+    add_nonneg ((le_max_right g 0).trans hg) r.1.ΔAC_pos.le
+  have readyDeadline := readyRead_earlier_of_healthy healthy.2.2 hd hT ready catchStart
+  obtain ⟨j, call, ht⟩ := readyDeadline.exists_call_at hv
+  have hji := ht.trans_le hT
+  have net := svc.healthy r g healthy.1.1 healthy.1.2 healthy.2.1 healthy.2.2
+  have restarts k (_ : k ≤ j) (h : RestartAt r y k) : evtTime r k ≤ evtTime r i := by
+    obtain ⟨u, hu⟩ := Family.restart_event hv h
+    have hbound := restart_event_le_gst_of_healthy hv healthy.2.2 (List.mem_of_getElem? hu)
+    rw [Family.evtTime_of hu]
+    exact hbound.trans hg
+  have hobs : max (evtTime r i) T ≤ r.2.horizon :=
+    max_le ((le_add_of_nonneg_right r.1.ΔAC_pos.le).trans (hT.trans ready.2.1)) ready.2.1
+  have eq : (honestAt r.2 (max (evtTime r i) T))ᶜ =
+      r.2.key ⁻¹' (↑(r.2.point.faultyAt (max (evtTime r i) T)) : Set V) := by
+    ext k
+    simp only [Set.mem_compl_iff, mem_honestAt, Set.mem_preimage, Finset.mem_coe, not_not]
+    rfl
+  have hf : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+    have h := healthy.2.2.2.1.1
+    change (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V at h
+    exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+      linarith only [h])
+  have faults : (honestAt r.2 (max (evtTime r i) T))ᶜ.ncard <
+      2 * (sp ep r.1 hn).toParams.fg.q - Fintype.card V := by
+    rw [eq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · have hcard := Finset.card_le_card (r.2.point.faultyAt_mono hobs)
+      change (r.2.point.faultyAt _).card < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V
+      change 3 * (r.2.point.faultyAt r.2.horizon).card < Fintype.card V at hf
+      omega
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  exact final_window_onChain hn hv run P net source hx ((le_max_left g 0).trans hg) call
+    (hji.trans ready.2.1) hji ht restarts ready faults nonGenesis hspan hslot ancestry height
 
+open Goldilocks Model FGProjection.RunCuts in
+/-- The final-window reader conclusion from the actual fourth proposal cut and
+the three height rises there. The anchor steps are not inferred from slot spacing. -/
+theorem final_window_of_anchor_steps (hn : 0 < (pubOf r.1).n) {g T : Time} {X : ℕ+}
+    (healthy : HealthyRun r g) (svc : RegimeService ep V)
+    (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
+      ((runTrace r.2 hn).HonestBlocksAt (honestAt r.2)) (runTrace r.2 hn).projFG)
+    {s : Nat} (hs : 0 < s) (hspan : 3 * ep.fgSlots ≤ ep.timeout)
+    (pastHeal : (epbsSystem ep V).heal (epbsContract ep) .final X g r < slotStart r s)
+    (duties : ∀ j ∈ [0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots],
+      Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
+        (s + j) ((epbsSystem ep V).cDur (epbsContract ep) r) (slotStart r (s + j)) r.1.ΔAC)
+    (hT : slotStart r (s + 3 * ep.fgSlots) + r.1.ΔAC ≤ T) (horizon : T ≤ r.2.horizon)
+    (steps : ∀ (I : Fin 4 → Nat) (P : Fin 4 → Beacon (Fintype.card V)),
+      (∀ j, HonestProposal r (I j) (P j)) →
+      (∀ j : Fin 4, (P j).slot = s + (j : Nat) * ep.fgSlots) →
+      (∀ j, AcceptAt r (r.2.key (P j).proposer) (I j) (P j)) ∧
+      (∀ j : Fin 3, Anc (HonestBlocks r) (P j.castSucc) (P j.succ)) ∧
+      ∀ j : Fin 3,
+        ((Reads.atCut r (r.2.key (P j.castSucc).proposer) (I j.castSucc + 1)).node.fg.σ
+          (P j.castSucc).root).h <
+        ((Reads.atCut r (r.2.key (P j.succ).proposer) (I j.succ + 1)).node.fg.σ
+          (P j.succ).root).h) :
+    ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
+      ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
+      ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status := by
+  obtain ⟨I, P, proposals⟩ := final_window_proposals healthy.1.1 hs (hT.trans horizon) duties
+  have slots (j : Fin 4) := (proposals j).2.1
+  obtain ⟨accepted, line, rises⟩ := steps I P (fun j => (proposals j).1) slots
+  have honest (j : Fin 4) : r.2.point.HonestAt (r.2.key (P j).proposer) (evtTime r (I j)) := by
+    rw [(proposals j).1.1.evtTime_eq_slotStart]
+    exact fun bad => (proposals j).1.2
+      (r.2.point.faultyAt_mono (le_add_of_nonneg_right r.1.ΔAC_pos.le) bad)
+  have bound j := store_subset_honestBlocks healthy.1.1
+    (Nat.succ_le_of_lt (accepted j).1) (honest j)
+  have coherent := (heldBlocks_coherent healthy.1.1 healthy.1.2).mono honestBlocks_subset_held
+  obtain ⟨ancestry, height⟩ := final_anchor_steps_at_last I P accepted coherent.1 bound
+    (fun _ h => store_anc_of_honest_anc coherent (bound 3) h (accepted_mem_post (accepted 3)))
+    line rises
+  have time3 : evtTime r (I 3) = slotStart r (s + 3 * ep.fgSlots) :=
+    (proposals 3).1.1.evtTime_eq_slotStart.trans (congrArg (slotStart r) (slots 3))
+  have hmono : slotStart r s ≤ evtTime r (I 3) := by
+    rw [time3]
+    exact mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.le_add_right s (3 * ep.fgSlots))
+      (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
+  have hfit := final_reset_horizon_fit (r := r) X g hspan
+  have reserve : 0 ≤ (resetCoeff ep X : Time) + (12 * (ep.fgSlots : Time) - 2) := by
+    have h : (2 : Time) ≤ ep.fgSlots := by exact_mod_cast ep.two_le_fgSlots
+    exact add_nonneg (Int.natCast_nonneg _) (by linarith only [h])
+  have readyFirst : (epbsSystem ep V).ready (epbsContract ep) g r ≤ evtTime r (I 3) :=
+    (le_add_of_nonneg_right (mul_nonneg reserve r.1.ΔAC_pos.le)).trans
+      (hfit.trans (pastHeal.le.trans hmono))
+  change max g 0 + (epbsSystem ep V).cDur (epbsContract ep) r + 1 ≤ evtTime r (I 3) at readyFirst
+  have hc : 0 ≤ (epbsSystem ep V).cDur (epbsContract ep) r :=
+    mul_nonneg (Int.natCast_nonneg _) r.1.ΔAC_pos.le
+  have catchStart : max g 0 ≤ max 0 (evtTime r (I 3) + r.1.ΔAC -
+      (epbsSystem ep V).cDur (epbsContract ep) r - 1) :=
+    (show max g 0 ≤ _ by linarith only [readyFirst, r.1.ΔAC_pos]).trans (le_max_right _ _)
+  refine ⟨I 0, P 0, (proposals 0).1.1, by simpa using slots 0, (proposals 0).2.2.1, ?_, ?_⟩
+  · simpa using (proposals 0).2.2.2
+  · intro y ready
+    exact final_window_onChain_of_healthy hn healthy svc run P (accepted 3) (honest 3)
+      (by linarith only [readyFirst, hc])
+      (time3.symm ▸ hT) catchStart ready (proposals 3).2.2.1 hspan slots ancestry height
+
+end Consensus.EpbsGoldilocks
 end
