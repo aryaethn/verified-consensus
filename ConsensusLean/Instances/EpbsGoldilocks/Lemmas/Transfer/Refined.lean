@@ -39,7 +39,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 /-! # Refined ancestry transport and pre-retreat walk replay -/
 
-set_option linter.style.longFile 2000
+set_option linter.style.longFile 2200
 
 public section
 
@@ -1970,6 +1970,100 @@ theorem proposer_anchor_at_or_past_edge {n : Nat} {Φ : Frame n} {ap aq y : Node
             rwa [← he]
           have hDC := child_unique hRoot hB hD hC hXD hBind (hDa.trans hAp) hCy
           exact Or.inr (hDC ▸ hDa)
+
+/-- The recorded domains expose the actual pre-retreat cast walk, so a replay
+step can use the logged HEAD declaration and domain without choosing a new call. -/
+theorem walk_eq_pending_of_tally_line {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {aq dq} (hD : q.walkDomain = some (aq, dq))
+    (hFin : q.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root q.frame.tree)
+    (hF : q.frame.F ∈ q.frame.tree) {Q : Beacon sp.n} (hQ : Q ∈ q.frame.tree)
+    (hs : Q.slot = sp.slot q.time) (hSlots : ∀ B ∈ q.frame.tree, B.slot ≤ Q.slot)
+    (hAnchor : Extends q.frame aq ⟨Q.root, .pending⟩)
+    (hStep : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
+      Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      let score (D : Beacon sp.n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
+      let gate (D : Beacon sp.n) := B ∉ q.frame.viableHeads ∨ D.slot = Q.slot ∨
+        q.heads.participants.card < 2 * score D
+      chooseStatus q.frame aq Q.slot B q.heads (AC.splitCount sp A q.frame Q.slot false B)
+        dq A.holds id = st ∧ (dq ⟨C.root, .pending⟩ ∧ gate C) ∧
+      ∀ D ∈ q.frame.tree, ChildBinds B D st → dq ⟨D.root, .pending⟩ → gate D →
+        score D < score C ∨ (score D = score C ∧ C.root ≤ D.root)) :
+    (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ := by
+  unfold WalkInput at hA
+  have hViews : AC.views sp A q.frame q.time false = q.heads :=
+    congrArg Tally.heads (List.cons.inj hA).1
+  have hDom : (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
+      some (aq, dq) := by rw [hA]; exact hD
+  refine walk_eq_pending_of_line hFin hRoot hF hQ hs hSlots ?_ ?_
+  · intro a d hd
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hd.symm.trans hDom))
+    exact hAnchor
+  · intro a d hd
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hd.symm.trans hDom))
+    rw [hViews]
+    exact hStep
+
+/-- Assemble the two comparison proofs on the recorded cast suffix. An edge
+skipped by the proposer needs an independent comparison, not a replay. -/
+theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq dp dq} (hp : p.walkDomain = some (ap, dp)) (hq : q.walkDomain = some (aq, dq))
+    {k : Nat} {Q : Beacon sp.n} (hQ : Q ∈ q.frame.tree) (hQs : Q.slot = k + 1)
+    (hTime : sp.slot p.time = k + 1) (hCastTime : sp.slot q.time = k + 1)
+    (hΦ : Goldilocks.Coherent q.frame.tree) (hFin : q.frame.tree.Finite)
+    (hFq : q.frame.F ∈ q.frame.tree) (hFp : p.frame.F ∈ p.frame.tree)
+    (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree) (hPFin : p.frame.tree.Finite)
+    (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
+    (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
+    (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
+    (hView : ScoreViewAgree p.heads q.heads)
+    (hAnchor : Extends q.frame aq ⟨Q.root, .pending⟩)
+    (hProposerLine : Extends q.frame ap ⟨Q.root, .pending⟩)
+    (hFinal : ∀ B ∈ q.frame.tree, ∀ st, ChildBinds B Q st →
+      (AC.walk sp P p.frame p.time true).2.1 = ⟨B.root, st⟩)
+    (hEarlierTip : ∀ C ∈ q.frame.tree, C.slot ≤ k →
+      Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      Extends p.frame ⟨C.root, .pending⟩ (AC.walk sp P p.frame p.time true).2.1)
+    (hStatus : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
+      Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      chooseStatus q.frame aq (k + 1) B q.heads (AC.splitCount sp A q.frame (k + 1) false B)
+        dq A.holds id = st ∧ dq ⟨C.root, .pending⟩)
+    (hSkipped : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
+      Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ap →
+      let score (D : Beacon sp.n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
+      let gate (D : Beacon sp.n) := B ∉ q.frame.viableHeads ∨ D.slot = k + 1 ∨
+        q.heads.participants.card < 2 * score D
+      gate C ∧ ∀ D ∈ q.frame.tree, ChildBinds B D st → dq ⟨D.root, .pending⟩ → gate D →
+        score D < score C ∨ (score D = score C ∧ C.root ≤ D.root)) :
+    (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ := by
+  refine walk_eq_pending_of_tally_line hA hq hFin hΦ.1 hFq hQ (?_) (?_) hAnchor ?_
+  · exact hQs.trans hCastTime.symm
+  · simpa only [hQs] using hSlots
+  intro B C st hB hC hBind hCast hCQ
+  rw [hQs]
+  obtain ⟨hst, hCd⟩ := hStatus B C st hB hC hBind hCast hCQ
+  refine ⟨hst, ?_⟩
+  have hSupport := tally_proposer_support sp P hP hTime
+  have earlier : ∀ X ∈ q.frame.tree, X.slot < k + 1 → X ∈ p.frame.tree := fun X hX hXs =>
+    (hTree.ge ⟨hX, Nat.lt_succ_iff.mp hXs⟩).1
+  rcases (hSlots C hC).lt_or_eq with hCs | hCs
+  · have hCs' := Nat.lt_succ_iff.mp hCs
+    rcases proposer_anchor_at_or_past_edge hΦ.1 hB hC hBind hProposerLine hCast hCQ with h | h
+    · have hPrefix := proposer_prefix_of_cast_prefix hΦ.1 hTree hB (hBind.2.1.le.trans hCs') h .refl
+      exact earlier_child_best_of_proposer hP hA hp hq hΦ hRoot hFp hRooted hTree hViable hB hC hQ
+        hBind hCs' hCQ hSlots hUnique hTime hPrefix (hEarlierTip C hC hCs' hCQ) hView hSupport hCd
+    · obtain ⟨hg, hb⟩ := hSkipped B C st hB hC hBind hCast h
+      exact ⟨⟨hCd, hg⟩, hb⟩
+  · obtain rfl := hUnique C hC hCs
+    exact final_child_best_of_proposer_tip hP hA hp hq hΦ hB hQ hQs hBind hSlots hUnique hPFin hRoot
+      hFp hRooted earlier (fun X hX hXs => (hViable X hX (Nat.lt_succ_iff.mp hXs)).mp)
+      (hFinal B hB st hBind) (hViable B hB (Nat.lt_succ_iff.mp (hBind.2.1.trans_eq hQs))).mpr
+      (congrArg Finset.card hView.1.symm)
+      (fun D _ _ =>
+        (score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport ⟨D.root, .pending⟩).symm)
+      hCd
 
 end Consensus.EpbsGoldilocks
 
