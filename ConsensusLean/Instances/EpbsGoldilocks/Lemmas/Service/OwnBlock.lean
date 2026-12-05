@@ -170,14 +170,20 @@ theorem actLog_ownFor (L : Local ep p) (d : Duty) (d₀ : Option Duty) :
           subst he; cases ho
 
 open Classical in
-/-- **A refused block call of an ingested item** is a call on the item's block, whose ingest
-checks passed against `L`'s store, which refuses it. -/
-theorem ingestLog_refused (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
+/-- **A block call of an ingested item** is a call on the item's block, whose ingest checks
+passed against `L`'s store; the store accepts it exactly when the call is accepted, and the call
+reads `L`'s AC envelopes and observations. -/
+theorem ingestLog_block (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
     {i : Item p.n} (hm : o.msg = .item i) {e} (he : e ∈ (ingestLog L o ds origin).2)
-    {B : Beacon p.n} (hc : e.cut = .fg (.block B false)) :
+    {B : Beacon p.n} {acc : Bool} (hc : e.cut = .fg (.block B acc)) :
     ∃ digest k s, ds.lookup i = some digest ∧ o.auth = .signed k (.proposer s) ∧
       B = i.beacon ep.genesisRoot digest k ∧ (L.node.fg.blocks B.root).isNone ∧ i.slot = s ∧
-      (∀ a ∈ i.atts, a.WellFormed) ∧ L.node.fg.onBlock B = none := by
+      (∀ a ∈ i.atts, a.WellFormed) ∧
+      (∃ P, L.node.fg.blocks (parentRoot ep.genesisRoot i.parent) = some P ∧
+        (i.header.parentPayload = none ∨ i.header.parentPayload = some P.acPayload.bid.digest)) ∧
+      (acc = false → L.node.fg.onBlock B = none) ∧
+      (acc = true → (L.node.fg.onBlock B).isSome) ∧
+      e.acPre.envelopes = L.node.ac.envelopes ∧ e.acPre.observations = L.node.ac.observations := by
   classical
   unfold ingestLog at he
   by_cases fwd : Forwarding o
@@ -209,15 +215,32 @@ theorem ingestLog_refused (L : Local ep p) (o : Object p.n) (ds) (origin : Origi
       · cases hcm
       split at hcm
       · rename_i hnone
-        obtain rfl : B = i.beacon ep.genesisRoot dg k := by
-          have := List.mem_singleton.mp hcm
-          injection this with h; injection h with h
-        exact ⟨dg, k, s, hlook, hauth, rfl, hcond.1, hcond.2.1,
-          fun a ha => (hcond.2.2.2.2.1 a ha).1, hnone⟩
-      · rcases List.mem_cons.mp hcm with h | h
-        · injection h with h; injection h with _ h; cases h
+        have hc' := List.mem_singleton.mp hcm
+        injection hc' with h; injection h with h h'
+        subst h; subst h'
+        refine ⟨dg, k, s, hlook, hauth, rfl, hcond.1, hcond.2.1,
+          fun a ha => (hcond.2.2.2.2.1 a ha).1, hcond.2.2.2.1, fun _ => hnone, ?_, rfl, rfl⟩
+        intro h; exact absurd h Bool.false_ne_true
+      · rename_i fg' hsome
+        rcases List.mem_cons.mp hcm with h | h
+        · injection h with h; injection h with h h'
+          subst h; subst h'
+          refine ⟨dg, k, s, hlook, hauth, rfl, hcond.1, hcond.2.1,
+            fun a ha => (hcond.2.2.2.2.1 a ha).1, hcond.2.2.2.1, ?_, ?_, rfl, rfl⟩
+          · intro h; exact absurd h (by decide)
+          · intro _; rw [hsome]; rfl
         · simp [Goldilocks.Node.acCall] at h
   · simp at he
+
+open Classical in
+theorem ingestLog_refused (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
+    {i : Item p.n} (hm : o.msg = .item i) {e} (he : e ∈ (ingestLog L o ds origin).2)
+    {B : Beacon p.n} (hc : e.cut = .fg (.block B false)) :
+    ∃ digest k s, ds.lookup i = some digest ∧ o.auth = .signed k (.proposer s) ∧
+      B = i.beacon ep.genesisRoot digest k ∧ (L.node.fg.blocks B.root).isNone ∧ i.slot = s ∧
+      (∀ a ∈ i.atts, a.WellFormed) ∧ L.node.fg.onBlock B = none := by
+  obtain ⟨dg, k, s, h1, h2, h3, h4, h5, h6, -, h7, -⟩ := ingestLog_block L o ds origin hm he hc
+  exact ⟨dg, k, s, h1, h2, h3, h4, h5, h6, h7 rfl⟩
 
 theorem retryLog_origin (k : Nat) (L : Local ep p) :
     ∀ e ∈ (retryLog k L).2, ∃ o, e.origin = .retry o := by
@@ -334,17 +357,21 @@ theorem releaseAllLog_signed_nil (y : V) (d : Option Duty) (nd : EngineNode ep E
 
 /-- **A refused direct own call of the propose duty** is the call on the duty's item block,
 refused by the store the duty read. -/
-theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
+theorem dutyStepLog_propose_block (y : V) (nd : EngineNode ep E) (s : Nat) {e}
     (he : e ∈ (dutyStepLog ρ y nd (.propose s)).2) {o}
     (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Model.pubOf E).n}
-    (hc : e.cut = .fg (.block B false)) :
-    ∃ choice h, (Goldilocks.Node.acProposal nd.st.node nd.st.time).2.2 = some (choice, h) ∧
+    {acc : Bool} (hc : e.cut = .fg (.block B acc)) :
+    ∃ n₁ c₁ choice h, Goldilocks.Node.acProposal nd.st.node nd.st.time =
+        (n₁, c₁, some (choice, h)) ∧
       ∃ i : Item (Model.pubOf E).n, ∃ digest k,
         i.parent = parentRef ep.genesisRoot choice.head.root ∧
         i.slot = s ∧ i.atts = nd.st.node.fg.proposalAttestations choice.head ∧
+        i.header.parentPayload = h.parentPayload ∧
         B = i.beacon ep.genesisRoot digest k ∧ (nd.st.node.fg.blocks B.root).isNone ∧
         (∀ a ∈ i.atts, a.WellFormed) ∧
-        nd.st.node.fg.onBlock B = none := by
+        (acc = false → nd.st.node.fg.onBlock B = none) ∧
+        (acc = true → (nd.st.node.fg.onBlock B).isSome) ∧
+        e.acPre.envelopes = n₁.ac.envelopes ∧ e.acPre.observations = n₁.ac.observations := by
   classical
   have hno : ∀ {l : List (LogEntry (params nd.st))}, (∀ d₀, OwnFor d₀ l) → e ∈ l → False := by
     intro l h hl
@@ -362,11 +389,29 @@ theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
   · exact (releaseAllLog_signed_nil ρ y _ _ _ he).elim
   dsimp only at he
   have hi := recordOwnLog_direct _ _ _ _ (releaseAllLog_signed_single ρ y _ _ _ _ _ he) ho
-  obtain ⟨digest, k, s', -, -, hB, hnone, -, hwf, hon⟩ := ingestLog_refused _ _ _ _ rfl hi hc
+  obtain ⟨digest, k, s', -, -, hB, hnone, -, hwf, -, hrf, hacc, henv, hobs⟩ :=
+    ingestLog_block _ _ _ _ rfl hi hc
   have hn₁ : n₁.fg = nd.st.node.fg := (congrArg (fun x => x.1.fg) hR).symm
-  refine ⟨choice, h, rfl, _, digest, k, rfl, rfl, rfl, hB, ?_, hwf, ?_⟩
+  refine ⟨n₁, c₁, choice, h, rfl, _, digest, k, rfl, rfl, rfl, rfl, hB, ?_, hwf, ?_, ?_,
+    henv, hobs⟩
   · rw [← hn₁]; exact hnone
-  · rw [← hn₁]; exact hon
+  · intro h; rw [← hn₁]; exact hrf h
+  · intro h; rw [← hn₁]; exact hacc h
+
+theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
+    (he : e ∈ (dutyStepLog ρ y nd (.propose s)).2) {o}
+    (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Model.pubOf E).n}
+    (hc : e.cut = .fg (.block B false)) :
+    ∃ choice h, (Goldilocks.Node.acProposal nd.st.node nd.st.time).2.2 = some (choice, h) ∧
+      ∃ i : Item (Model.pubOf E).n, ∃ digest k,
+        i.parent = parentRef ep.genesisRoot choice.head.root ∧
+        i.slot = s ∧ i.atts = nd.st.node.fg.proposalAttestations choice.head ∧
+        B = i.beacon ep.genesisRoot digest k ∧ (nd.st.node.fg.blocks B.root).isNone ∧
+        (∀ a ∈ i.atts, a.WellFormed) ∧
+        nd.st.node.fg.onBlock B = none := by
+  obtain ⟨n₁, c₁, choice, h, hR, i, digest, k, h1, h2, h3, -, h4, h5, h6, h7, -⟩ :=
+    dutyStepLog_propose_block ρ y nd s he ho hc
+  exact ⟨choice, h, by rw [hR], i, digest, k, h1, h2, h3, h4, h5, h6, h7 rfl⟩
 
 private theorem foldLog_cons'' {α β γ : Type} (f : β → α → β × List γ)
     (b : β) (x : α) (xs : List α) :
@@ -499,6 +544,39 @@ theorem eventLog_own_propose {y : V} {k : Nat} {e} (he : e ∈ eventLog r y k) {
       cases ho
     · cases he
   · cases he
+
+/-- **The own block entry of a proposal, against its proposal read.** A direct own entry of a
+propose duty that is a block call is logged at a slot-start tick `t`; with `L` the proposal read
+(`proposalRead`), the AC proposal returned a head and header, the block is the item built from them
+(parent the head's root, payload the store's attestations for the head, the header's parent
+payload), new in `L`'s store, which accepts it exactly when the call is accepted; and the call reads
+the proposal's post-state envelopes and observations. -/
+theorem own_propose_block_entry {y : V} {k : Nat} {e} (he : e ∈ eventLog r y k) {s o}
+    (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Fintype.card V)}
+    {acc : Bool} (hc : e.cut = .fg (.block B acc)) :
+    ∃ t, r.2.events[k]? = some (.tick y t) ∧ t > 0 ∧ t % (4 * r.1.ΔAC) = 0 ∧
+      s = (t / (4 * r.1.ΔAC)).toNat ∧
+      let L := proposalRead ep r k y t
+      ∃ n₁ c₁ choice h, Goldilocks.Node.acProposal L.node L.time =
+          (n₁, c₁, some (choice, h)) ∧
+        ∃ i : Item (Fintype.card V), ∃ digest key,
+          i.parent = parentRef ep.genesisRoot choice.head.root ∧
+          i.slot = s ∧ i.atts = L.node.fg.proposalAttestations choice.head ∧
+          i.header.parentPayload = h.parentPayload ∧
+          B = i.beacon ep.genesisRoot digest key ∧ (L.node.fg.blocks B.root).isNone ∧
+          (∀ a ∈ i.atts, a.WellFormed) ∧
+          (acc = false → L.node.fg.onBlock B = none) ∧
+          (acc = true → (L.node.fg.onBlock B).isSome) ∧
+          e.acPre.envelopes = n₁.ac.envelopes ∧ e.acPre.observations = n₁.ac.observations := by
+  obtain ⟨t, hev, ht0, htm, hs, he'⟩ := eventLog_own_propose he ho
+  have hL : (CallLog.dutyStepLog r.2 y ⟨(Model.protoOf (epbsFamily ep) r.1).clock
+      (r.2.stateBefore k y).st t (Model.mempool r.2.inbox y t), (r.2.stateBefore k y).seen⟩
+      (.tick t)).1.1.st = proposalRead ep r k y t := by
+    rw [CallLog.dutyStepLog_state]; rfl
+  refine ⟨t, hev, ht0, htm, hs, ?_⟩
+  have := CallLog.dutyStepLog_propose_block r.2 y _ s he' ho hc
+  rw [hL] at this
+  exact this
 
 end Event
 
