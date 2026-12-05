@@ -806,9 +806,7 @@ theorem statusFirstCover_confLock (hv : (epbsSystem ep V).Valid r)
     (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
-    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hgen : ∀ l n, ConfLock r b z P l n → l.target.status ≠ .pending →
-      l.target.root ≠ ep.genesisRoot) :
+    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot) :
     StatusFirstCover r (ConfLock r b z P) z := by
   have hΔ := r.1.ΔAC_pos
   refine statusFirstCover_iff.mpr ?_
@@ -831,7 +829,6 @@ theorem statusFirstCover_confLock (hv : (epbsSystem ep V).Valid r)
     rw [this]; exact hqh
   have hvh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hcut ▸ hqh'
   have hxx : RunExtends r L.target L.target := ⟨Pb, hPb, .refl⟩
-  have hLc := hL
   obtain ⟨v₀, e, p, rfl, hx, -, hez, hon, -⟩ := hL
   obtain ⟨hi, q', hq', hqm, hc'⟩ := hx.read hv
   rcases Compat.confirms_iff.mp hc' with ⟨hk, hgc⟩ | ⟨hk, -⟩
@@ -839,9 +836,9 @@ theorem statusFirstCover_confLock (hv : (epbsSystem ep V).Valid r)
     have hFB : ∃ B ∈ q'.frame.tree, B.root = L.target.root := by
       obtain ⟨B, hB, -, hBr, -⟩ := (Confirmation.deepest_spec hgc).1.1
       exact ⟨B, hB, hBr⟩
-    obtain ⟨S, hPart, -, hSm⟩ := regular_score_cover_at hv hnc hnet hRR' hez hgl
-      (restarts_le_of_healthy hv hH hgl v₀ e) .refl hFB (hgen _ _ hLc hst) hxx hPb hPbr hc hjz h1 hq
-      hqe hqh' hA hB (hBr.trans hPbr.symm)
+    obtain ⟨S, hPart, -, hSm⟩ := regular_score_cover_at_any hv hnc hnet hRR' hez hgl
+      (restarts_le_of_healthy hv hH hgl v₀ e) .refl hxx hPb hPbr hc hjz h1 hq hqe hqh' hA hB
+      (hBr.trans hPbr.symm)
     rw [← hM] at hPart hSm
     refine ⟨S, q.heads.participants, fun k hk => ?_, fun _ h => h, fun k hk => ?_, ?_⟩
     · obtain ⟨a, ha, rfl, -⟩ := hSm k hk
@@ -920,8 +917,6 @@ theorem statusCarryStep_confLock (hv : (epbsSystem ep V).Valid r)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
     (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hgen : ∀ l n, ConfLock r b z P l n → l.target.status ≠ .pending →
-      l.target.root ≠ ep.genesisRoot)
     (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P))
     (hC : RefinedCountedBefore r (ConfLock r b z P))
     (hFin : StatusFinalCase r (ConfLock r b z P) z)
@@ -935,7 +930,7 @@ theorem statusCarryStep_confLock (hv : (epbsSystem ep V).Valid r)
       (statusWalkInput_of_good (statusAnchorGood_of_confAnchor hv hAnc)
         (statusDomainInput_of_confWalkDomain hv hDom))
       (statusCoverInput_of_first_later
-        (statusFirstCover_confLock hv hnc hnet hzH hH hF hσ hQg hgen) hLater)
+        (statusFirstCover_confLock hv hnc hnet hzH hH hF hσ hQg) hLater)
       (statusReadyInput_of_lineSampled hLS hRet))
 
 /-! ### The drained suppliers for the healed path -/
@@ -976,8 +971,7 @@ private theorem confLock_slot_floor (hv : (epbsSystem ep V).Valid r) {g z b : Ti
 
 /-- **`CarriedOn` from the base `b` in a drained run**, with the output premise trivial. The
 remaining named inputs are the cast-frame finality (`FGAtCast`), the walk domain (P2,
-`ConfWalkDomain`), the walk anchor (P1, `ConfAnchor`), the status final case and the genesis
-exclusion for FULL or EMPTY outputs. -/
+`ConfWalkDomain`), the walk anchor (P1, `ConfAnchor`) and the status final case. -/
 theorem carriedOn_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
@@ -985,9 +979,7 @@ theorem carriedOn_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty
     (hFG : FGAtCast r z (ConfLock r b z fun _ _ => True))
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
     (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True))
-    (hFin : StatusFinalCase r (ConfLock r b z fun _ _ => True) z)
-    (hgen : ∀ l n, ConfLock r b z (fun _ _ => True) l n → l.target.status ≠ .pending →
-      l.target.root ≠ ep.genesisRoot) :
+    (hFin : StatusFinalCase r (ConfLock r b z fun _ _ => True) z) :
     CarriedOn r g z b z fun _ _ => True := by
   have hΔ := r.1.ΔAC_pos
   set σ := (g / (4 * r.1.ΔAC)).toNat + 1
@@ -1006,7 +998,7 @@ theorem carriedOn_confLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty
     exact hez
   have hBA := ballotAbove_of_joint_sources hv hnc (headRelay_of_drained hv hD) hC₀ hQg hS
     (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _) hK
-  have hSt := statusCarryStep_confLock hv hnc hnet hzH hH hF hσ hQg hgen hDom hAnc hC hFin
+  have hSt := statusCarryStep_confLock hv hnc hnet hzH hH hF hσ hQg hDom hAnc hC hFin
     (statusCoverLater_iff.mpr (statusCoverLater_of_drained hv hnc hD hQg hQz
       (fun l n hl _ => hBA l n hl)))
     (statusLineSampled_of_drained_cast hv hnc hD hC hQg)
@@ -1031,13 +1023,11 @@ theorem healedReads_compatible_of_drained (hv : (epbsSystem ep V).Valid r) [None
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
     (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True))
     (hFin : StatusFinalCase r (ConfLock r b z fun _ _ => True) z)
-    (hgen : ∀ l n, ConfLock r b z (fun _ _ => True) l n → l.target.status ≠ .pending →
-      l.target.root ≠ ep.genesisRoot)
     (hPre : PreBaseTipCovered r g b z d fun _ _ => True) {y w : V} {j k : Nat}
     (hyj : ReadyCut r y j) (hwk : ReadyCut r w k) (hj : d < r.2.cutTime j)
     (hk : d < r.2.cutTime k) (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
-  have hCO := carriedOn_confLock_of_drained hv hnc hD hAdm hb hFG hDom hAnc hFin hgen
+  have hCO := carriedOn_confLock_of_drained hv hnc hD hAdm hb hFG hDom hAnc hFin
   exact confirmedReads_compatible_of_healedQ hv hnc hD hAdm
     (confirmationCarried_iff.mpr (hCO.mono hbd le_rfl))
     (hCO.mono le_rfl hdz)
