@@ -1454,8 +1454,18 @@ theorem proposer_heads_admission_eq {sp : Goldilocks.AC.ACParams} {q : Tally sp.
     Finset.filter_subset _ _
   rw [Finset.inter_eq_left.mpr hSub]
 
+/-- Earlier-cut HEAD transport needed for score replay. A declaration names votes but
+does not supply the cast's authentication or resolve a target in either frame. -/
+structure EarlierHeadTransport {n : Nat} (p q : Tally n) (A : State n)
+    (s : Nat) (freeze : Goldilocks.AC.ETime) : Prop where
+  backed : ∀ v ∈ p.heads.held, A.heads.counts v
+  resolvedAtCast : ∀ v ∈ p.heads.support, A.headStamp q.frame v < ⊤
+  resolvedAtProposal : ∀ v ∈ (A.headView q.frame s freeze).support,
+    v ∈ p.heads.held → v ∈ p.heads.support
+
 /-- Identify the carrier used by the same cast input that supplies the pool bounds.
-The remaining score premises concern only admission and target resolution. -/
+Require backing at the call itself, not at a later regular read or even at the end of
+the cast event. -/
 theorem cast_score_carrier_of_honestProposal {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {s i j : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
@@ -1468,13 +1478,10 @@ theorem cast_score_carrier_of_honestProposal {V : Type} [Fintype V] [DecidableEq
     ∃ A, WalkInput sp q false A ∧ A.declarations Q.root = p.heads ∧ Q.acPayload.heads = p.heads ∧
       (Reads.atCut r y j).node.ac.heads ⊆ A.heads ∧
       A.heads ⊆ (Reads.atCut r y (j+1)).node.ac.heads ∧
-      let frozen := A.headView q.frame s (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s+1)))
-      (∀ v ∈ p.heads.held, (Reads.atCut r y j).node.ac.heads.counts v) →
-      (∀ v ∈ p.heads.support, A.headStamp q.frame v < ⊤) →
-      (∀ v ∈ frozen.support, v ∈ p.heads.held → v ∈ p.heads.support) →
-      ScoreViewAgree p.heads q.heads := by
-  obtain ⟨A, hLower, -, hslot, hd, -, hRoot, hA, hUpper, -, hBlocks, -, -, hRec, -, -, hDecl⟩ :=
-    walkInput_of_head_cast_decl r hv hq hh
+      (EarlierHeadTransport p q A s (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s+1))) →
+        ScoreViewAgree p.heads q.heads) := by
+  obtain ⟨A, hLower, -, hslot, hd, -, hRoot, hA, hUpper, -, hBlocks, -, -, hRec, -, -, hDecl,
+    -, -⟩ := walkInput_of_head_cast_locks r hv hq hh
   obtain ⟨e, he, ht⟩ := cast_event r hv hq hh
   have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
   have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using ht
@@ -1504,8 +1511,9 @@ theorem cast_score_carrier_of_honestProposal {V : Type} [Fintype V] [DecidableEq
     exact (Finset.mem_filter.mp (Finset.mem_inter.mp hv).2).1
   obtain ⟨u, hu⟩ := hBlocks Q hMem
   refine ⟨A, hA, hCarrier, hHeads, hLower.1, hUpper, ?_⟩
-  intro frozen hBack hResolved hSupport
+  rintro ⟨hBack, hResolved, hSupport⟩
   let sp := Family.params (Reads.atCut r y j)
+  let frozen := A.headView q.frame s (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s+1)))
   have hFreeze : Goldilocks.AC.freeze sp (s + 1) = 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
     unfold Goldilocks.AC.freeze Goldilocks.AC.ACParams.ts
     rw [show ((s + 1 : Nat) : Int) - 1 = s by omega]
@@ -1526,17 +1534,9 @@ theorem cast_score_carrier_of_honestProposal {V : Type} [Fintype V] [DecidableEq
     have hle : u ≤ q.time := hu.le.trans ((Int.add_le_add_left hGap _).trans hStart)
     exact hy (r.2.point.faultyAt_mono hle hf)
   rw [hs] at hScreen
-  have hNames : ((Reads.atCut r y j).node.ac.heads.map Prod.fst) ⊆ A.heads.map Prod.fst := by
-    intro v hv
-    obtain ⟨entry, hEntry, rfl⟩ := List.mem_map.mp hv
-    exact List.mem_map.mpr ⟨entry, hLower.1 hEntry, rfl⟩
-  have hBack' v (hv : v ∈ p.heads.held) : A.heads.counts v := by
-    rcases hBack v hv with hv | ⟨a, ha, b, hb, rest⟩
-    · exact Or.inl (hNames hv)
-    · exact Or.inr ⟨a, hNames ha, b, hNames hb, rest⟩
   exact scoreViewAgree_of_castInput hA (hslot.symm.trans (hhs.trans hs)) hScreen
     (List.mem_map.mpr ⟨(Q,u), hu, rfl⟩) hUnique hCarrier
-    (fun v hv => ⟨hBatch v hv, hBack' v hv⟩)
+    (fun v hv => ⟨hBatch v hv, hBack v hv⟩)
     (fun v hv => ⟨hSupportHeld hv, hResolved v hv⟩) hHeld hSupport
 
 /-- In a constant window, a common block above both finalized floors has the
