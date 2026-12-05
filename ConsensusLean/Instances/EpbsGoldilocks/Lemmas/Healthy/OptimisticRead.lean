@@ -6,9 +6,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 
 G4(b) conjunct 2 reads the candidate at the latest arrival of the honest votes of its batch. A
 vote in a reader's slot-`s` support at cut `i` is still there at a later cut `k` of the same reader
-with no restart in between, while the block its PENDING target names stays above the finalized
-tip: the pool keeps the vote (`heads_persist`), the AC block entries keep the target's stamp
-finite (`blocks_persist`), and the store keeps the block (`store_tree_mono_atCut`). -/
+with no restart in between, while the block its (PENDING or EMPTY) target names stays above the
+finalized tip: the pool keeps the vote (`heads_persist`), the AC block entries keep the target's
+stamp finite (`blocks_persist`), and the store keeps the block (`store_tree_mono_atCut`). -/
 
 public section
 
@@ -91,7 +91,7 @@ theorem headSupport_persist (hv : (epbsSystem ep V).Valid r) (y : V) {i k : Nat}
     {a : HeadVote (Fintype.card V)}
     (ha : a ∈ ((Reads.atCut r y i).node.ac.headView
       (Goldilocks.Node.frame (Reads.atCut r y i).node) s ⊤).support)
-    (hpend : a.target.status = .pending)
+    (hpend : a.target.status ≠ .full)
     (hFB : ∀ B ∈ (Reads.atCut r y k).node.fg.tree, B.root = a.target.root →
       (Reads.atCut r y k).node.fg.Anc (Reads.atCut r y k).node.fg.F B) :
     a ∈ ((Reads.atCut r y k).node.ac.headView
@@ -111,7 +111,7 @@ theorem headSupport_persist (hv : (epbsSystem ep V).Valid r) (y : V) {i k : Nat}
     have hBk := htree hB.1
     rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨B, ⟨hBk, hFB B hBk hBr⟩, hBr, hBs, hBp⟩)]
     unfold State.targetStamp at hst ⊢
-    rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [hpend]; decide))] at hst ⊢
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hpend)] at hst ⊢
     obtain ⟨e, he, hok⟩ := exists_of_stamp_lt_top hst
     exact stamp_lt_top_of_mem (Family.blocks_persist hv y hik he) hok
   · exact absurd hst (lt_irrefl _)
