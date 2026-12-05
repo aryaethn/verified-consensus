@@ -6,9 +6,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Tactic.Positivity
 
-/-! Isolated C1 proposal, not part of any library or certified statement.
+/-! READY FOR REVIEW: isolated C1 definitions, not a certified statement.
 The abstract authentication and certificate predicates are instance proof obligations,
 not evidence that any current implementation satisfies them. -/
+
+set_option linter.style.longFile 1700
 
 @[expose] public section
 
@@ -28,6 +30,10 @@ structure Service where
   /-- Capture, install, then retire the previous governor. -/
   adoptionHandoffs : Nat
   adoptionHandoffs_ge_three : 3 ≤ adoptionHandoffs
+  adoptionHandoffs_le_three : adoptionHandoffs ≤ 3
+  /-- Public per-unit allowance covers gate waiting AND FIFO service. -/
+  epochsPerChurnUnit : Nat
+  epochsPerChurnUnit_pos : 0 < epochsPerChurnUnit
 
 /-- Timing is fixed by the problem contract, not selected by an implementation. -/
 structure CapabilityContract (Prog : Type) where
@@ -56,6 +62,9 @@ structure Policy (V : Type) where
   init : State
   request : State → Tx → Nat → State
   handoff : State → Nat → Nat → State
+  /-- Departure/capture update and later entrant installation are distinct. -/
+  departure : Tx → Prop := fun _ => True
+  install : State → Nat → Nat → State := fun s _ _ => s
   captured : State → Weight V
   authorized : Tx → Prop
   owner : Tx → Option V
@@ -73,7 +82,7 @@ def Policy.step (P : Policy V) (s : P.State × List (Option V × Nat)) :
   exact fun
   | .request x t => if P.authorized x ∧ (P.owner x, P.nonce x) ∉ s.2 then
       (P.request s.1 x t, s.2 ++ [(P.owner x, P.nonce x)]) else s
-  | .handoff t f => (P.handoff s.1 t f, s.2)
+  | .handoff t f => (P.handoff (P.install s.1 t f) t f, s.2)
 
 def Policy.replay (P : Policy V) (L : CommittedLog) : P.State × List (Option V × Nat) :=
   L.foldl P.step (P.init, [])
@@ -112,6 +121,8 @@ structure Policy.Serves (P : Policy V) where
   finalizedGate : Tx → Nat → Nat
   /-- Assignment happens at a concrete handoff, not at inclusion. -/
   assigned : CommittedLog → Tx → Nat → Nat → Prop
+  /-- Installation is certified against policy selection in ServiceBinding. -/
+  installation : CommittedLog → CommittedLog → Nat → Nat → Prop := fun _ _ _ _ => False
   superseded : CommittedLog → Tx → CommittedLog → Prop
   superseded_sound : ∀ context x L, superseded context x L →
     ∃ before y t after, L = before ++ .request y t :: after ∧
@@ -120,7 +131,14 @@ structure Policy.Serves (P : Policy V) where
   fair : ∀ pre x t, Fresh P pre x →
     t ≤ due pre x t ∧ due pre x t ≤ t + baseDelay
   gate_le_due : ∀ pre x t, Fresh P pre x → finalizedGate x t ≤ due pre x t
-  effect : ∀ pre x t mid h f, Fresh P pre x → due pre x t ≤ h → finalizedGate x t ≤ f →
+  /-- Entrants become effective only when a later handoff installs their capture. -/
+  entrantEffect : ∀ capture mid h f x, ¬ P.departure x →
+    (∃ pre t pending hc fc, capture = pre ++ [.request x t] ++ pending ++ [.handoff hc fc] ∧
+      Fresh P pre x ∧ assigned (pre ++ [.request x t] ++ pending) x hc fc) →
+    installation capture (capture ++ mid) h f →
+    reflects x (P.snapshot capture).2
+  effect : ∀ pre x t mid h f, P.departure x →
+    Fresh P pre x → due pre x t ≤ h → finalizedGate x t ≤ f →
     assigned (pre ++ [.request x t] ++ mid) x h f →
     (∀ before h' f' after, mid = before ++ .handoff h' f' :: after →
       ¬ assigned (pre ++ [.request x t] ++ before) x h' f') →
@@ -132,22 +150,42 @@ structure Policy.Serves (P : Policy V) where
     (P.snapshot (pre ++ [.request x t] ++ mid ++ [.handoff h f])).2 ≠
       (P.snapshot (pre ++ mid ++ [.handoff h f])).2
 
-/-- Legacy reservation control, not an advertised-class requirement. Actual
-handoff capacity is ServiceBinding.actualCapacity; no accrued credits are implied. -/
-def Policy.SharedCapacity (P : Policy V) (Q : P.Serves) : Prop :=
-  ∀ (L : CommittedLog) (epoch : Nat) (batch : Finset Tx),
-    (∀ x ∈ batch, ∃ pre t post, L = pre ++ .request x t :: post ∧
-      Fresh P pre x ∧ Q.due pre x t = epoch) → batch.card ≤ Q.churn
-
 /-- Separate unit-cost no-accrual service profile. A late handoff still has ONE
 budget; assigned due epochs cannot be cashed out together. A future accrual
 profile must instead state and prove a balance conservation equation. -/
-structure ServiceBinding (P : Policy V) (Q : P.Serves) where
+structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
   operationEffect : Tx → Weight V → Prop
   operationConflict : Tx → Tx → Prop
   queue : P.State → List Tx
   eligible : P.State → Nat → Nat → Tx → Bool
   popped : P.State → Nat → Nat → Finset Tx
+  /-- Install first, then pop/capture: entrants captured now cannot install now. -/
+  installedCapture : CommittedLog → CommittedLog → Nat → Nat → Prop
+  installationExact : ∀ capture pre h f,
+    Q.installation capture pre h f ↔ installedCapture capture pre h f
+  installationSource : ∀ capture pre h f, installedCapture capture pre h f →
+    capture <+: pre ∧ (∃ before hc fc, capture = before ++ [.handoff hc fc]) ∧
+    capture ∈ P.installed (pre ++ [.handoff h f])
+  selectedAfterInstall : ∀ L capture, capture ∈ P.installed L → capture ≠ [] →
+    ∃ mid h f suffix, L = capture ++ mid ++ [.handoff h f] ++ suffix ∧
+      installedCapture capture (capture ++ mid) h f
+  installationQueue : ∀ pre h f,
+    queue (P.install (P.replay pre).1 h f) = queue (P.replay pre).1
+  installationCaptured : ∀ pre h f,
+    P.captured (P.install (P.replay pre).1 h f) = P.captured (P.replay pre).1
+  /-- Public backlog allowance includes all earlier pending requests' gates and
+  FIFO drain. It is not inferred from queue length alone. -/
+  gateWait : CommittedLog → Tx → Nat → Nat
+  gateWaitCovers : ∀ pre x t, Fresh P pre x →
+    Q.due pre x t ≤ t + gateWait pre x t ∧
+    ∀ before y ty after, pre = before ++ .request y ty :: after →
+      Fresh P before y → y ∈ queue (P.replay pre).1 →
+      Q.due before y ty ≤ t + gateWait pre x t ∧
+      Q.finalizedGate y ty ≤ t + gateWait pre x t
+  gateAndDrainBound : ∀ pre x t, Fresh P pre x →
+    gateWait pre x t * D.epochDuration +
+      ((Q.backlog pre x + Q.churn) / Q.churn) * D.handoffInterval ≤
+    (Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) * D.epochDuration
   assignment : ∀ pre x h f, Q.assigned pre x h f ↔ x ∈ popped (P.replay pre).1 h f
   queueInit : queue P.init = []
   queueAfterRequest : ∀ pre x t, Fresh P pre x →
@@ -169,14 +207,18 @@ structure ServiceBinding (P : Policy V) (Q : P.Serves) where
     Q.finalizedGate x t ≤ f → x ∈ queue (P.replay (pre ++ [.request x t] ++ mid)).1 →
     eligible (P.replay (pre ++ [.request x t] ++ mid)).1 h f x = true
   queueAfterPop : ∀ pre h f,
-    queue (P.handoff (P.replay pre).1 h f) =
+    queue (P.handoff (P.install (P.replay pre).1 h f) h f) =
       (queue (P.replay pre).1).drop (popped (P.replay pre).1 h f).card
-  newlyReflectedOnlyPopped : ∀ pre h f x,
+  newlyReflectedOnlyPopped : ∀ pre h f x, P.departure x →
     ¬ operationEffect x (P.captured (P.replay pre).1) →
-    operationEffect x (P.captured (P.handoff (P.replay pre).1 h f)) →
+    operationEffect x (P.captured (P.handoff (P.install (P.replay pre).1 h f) h f)) →
     x ∈ popped (P.replay pre).1 h f
-  popEffect : ∀ pre h f x, x ∈ popped (P.replay pre).1 h f →
-    operationEffect x (P.captured (P.handoff (P.replay pre).1 h f))
+  popEffect : ∀ pre h f x, P.departure x → x ∈ popped (P.replay pre).1 h f →
+    operationEffect x (P.captured (P.handoff (P.install (P.replay pre).1 h f) h f))
+  departureWeight : ∀ pre h f x v, P.departure x → P.owner x = some v →
+    x ∈ popped (P.replay pre).1 h f →
+    P.captured (P.handoff (P.install (P.replay pre).1 h f) h f) v ≤
+      P.captured (P.replay pre).1 v
   popOrder : ∀ pre h f, (popped (P.replay pre).1 h f).toList.Perm
     ((queue (P.replay pre).1).take (popped (P.replay pre).1 h f).card)
 
@@ -288,6 +330,8 @@ structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
     extends ExecutionData S where
   authorization : ∀ x, M.authorized x →
     (debit x → ownerConsent x) ∧ (deposit x → depositBacked x ∨ ownerConsent x)
+  requestKind : ∀ x, M.authorized x →
+    (debit x → M.departure x) ∧ (deposit x → ¬ M.departure x)
   nonceScope : ∀ x y, M.owner x = M.owner y → M.nonce x = M.nonce y →
     domain x = domain y
   /-- Failure leaves both policy state and replay protection unchanged. -/
@@ -434,10 +478,9 @@ def Due (S : System V) (P : Policy V) (I : Interface S) (g : S.schema.Id)
 
 def deadline (S : System V) {Prog : Type} (K : Contract Prog) (P : Policy V)
     (Q : P.Serves) (D : Service) (r : S.Run) (pre : CommittedLog) (x : Tx)
-    (t : Nat) (stable : Time) : Time :=
-  stable + ((Q.due pre x t - t) * D.epochDuration + D.epochDuration +
-    ((Q.backlog pre x + Q.churn) / Q.churn + D.adoptionHandoffs) *
-      D.handoffInterval : Nat) *
+    (_t : Nat) (stable : Time) : Time :=
+  stable + ((Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) *
+    D.epochDuration + D.epochDuration + D.adoptionHandoffs * D.handoffInterval : Nat) *
     (S.pt r).env.ΔAC + S.cDur K r
 
 /-- Full-epoch slack covers a request included anywhere in its stamped epoch.
@@ -473,7 +516,7 @@ def HandoffLive (S : System V) (I : Interface S) {Prog : Type}
 
 /-- A request has reached a qualifying, committed handoff on this source.
 Unlike a free reflection predicate, this cannot be satisfied by cosmetic weights. -/
-def Processed (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
+def Captured (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
     (x : Tx) (t : Nat) (L : CommittedLog) : Prop :=
   ∃ mid h f suffix, pre ++ [.request x t] ++ mid ++ [.handoff h f] ++ suffix = L ∧
     Q.due pre x t ≤ h ∧ Q.finalizedGate x t ≤ f ∧
@@ -481,11 +524,36 @@ def Processed (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
     (∀ before h' f' after, mid = before ++ .handoff h' f' :: after →
       ¬ Q.assigned (pre ++ [.request x t] ++ before) x h' f')
 
+/-- Departures are effective at capture. An entrant needs a strictly later
+handoff installing that exact capture; the current pop cannot activate itself. -/
+def Processed (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
+    (x : Tx) (t : Nat) (L : CommittedLog) (governing : CommittedLog := L) : Prop :=
+  if P.departure x then Captured P Q pre x t L else
+    Captured P Q pre x t L ∧ ∃ mid h f suffix,
+      L ++ mid ++ [.handoff h f] ++ suffix = governing ∧ Q.installation L (L ++ mid) h f
+
+omit [Fintype V] in
+theorem entrant_not_at_capture (P : Policy V) (Q : P.Serves) (pre L : CommittedLog)
+    (x t : Nat) (hx : ¬ P.departure x) : ¬ Processed P Q pre x t L L := by
+  rw [Processed, ite_eq_right hx]
+  rintro ⟨_, mid, h, f, suffix, he, _⟩
+  have := congrArg List.length he
+  simp only [List.length_append, List.length_singleton] at this
+  omega
+
+omit [Fintype V] in
+theorem entrant_after_install (P : Policy V) (Q : P.Serves) (pre L : CommittedLog)
+    (x t h f : Nat) (hx : ¬ P.departure x) (hc : Captured P Q pre x t L)
+    (hi : Q.installation L L h f) : Processed P Q pre x t L (L ++ [.handoff h f]) := by
+  rw [Processed, ite_eq_right hx]
+  exact ⟨hc, [], h, f, [], by simp, by simpa using hi⟩
+
 omit [Fintype V] in
 /-- Structural processing has semantic force; removing a handoff or replacing
 reflection by an arbitrary reported table cannot establish this lemma. -/
 theorem processed_effect (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
     (x : Tx) (t : Nat) (mid : CommittedLog) (h f : Nat) (suffix : CommittedLog)
+    (departure : P.departure x)
     (fresh : Fresh P pre x) (due : Q.due pre x t ≤ h) (gate : Q.finalizedGate x t ≤ f)
     (assigned : Q.assigned (pre ++ [.request x t] ++ mid) x h f)
     (first : ∀ before h' f' after, mid = before ++ .handoff h' f' :: after →
@@ -494,7 +562,8 @@ theorem processed_effect (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
     (after : ¬ Q.superseded (pre ++ [.request x t] ++ mid ++ [.handoff h f]) x suffix) :
     Q.reflects x (P.snapshot
       ((pre ++ [.request x t] ++ mid ++ [.handoff h f]) ++ suffix)).2 :=
-  Q.persists _ x suffix (Q.effect pre x t mid h f fresh due gate assigned first before) after
+  Q.persists _ x suffix
+    (Q.effect pre x t mid h f departure fresh due gate assigned first before) after
 
 /-- Adoption has no antecedent saying a quorum was tested. It constrains every
 current governing table of each ready reader after max(stability, catch-up, heal)
@@ -511,7 +580,7 @@ def Adoption (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
       ∀ s ∈ I.governing r v i,
         pre ++ [.request x t] <+: s.log ∧
         (Q.superseded (pre ++ [.request x t]) x (s.log.drop (pre.length + 1)) ∨
-          Processed M Q pre x t s.log))
+          Processed M Q pre x t s.log (I.commitLog r s.chain)))
 
 /-- Same run witnesses actual authorized-request adoption, changed weights, and
 the healthy regime with final progress. Nonconstancy of M alone is insufficient. -/
@@ -523,7 +592,8 @@ def Changes (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
     Due S M I g r pre x t k ∧ i < k ∧ k ≤ j ∧ j ≤ (S.trace r).cuts ∧
     (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime j) ∧
     a ∈ I.governing r v i ∧ b ∈ I.governing r v j ∧
-    ¬ Processed M Q pre x t a.log ∧ Processed M Q pre x t b.log ∧
+    ¬ Processed M Q pre x t a.log (I.commitLog r a.chain) ∧
+    Processed M Q pre x t b.log (I.commitLog r b.chain) ∧
     pre ++ [.request x t] <+: b.log ∧
     a.snapshot.weights ≠ b.snapshot.weights ∧
     ∃ suffix, b.log = pre ++ [.request x t] ++ suffix ∧
@@ -635,7 +705,7 @@ structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K
     (M : Policy V) (Q : M.Serves) (I : Interface S) (D : Service) : Prop where
   final : (S.schema.output .final).isSome
   execution : Nonempty (ExecutionBinding S M I)
-  serviceBinding : Nonempty (ServiceBinding M Q)
+  serviceBinding : Nonempty (ServiceBinding M Q D)
   reads : S.HoldsAlways (ReadBinding S I)
   paths : S.HoldsAlways (PathBinding S I)
   stamps : ∀ gst, S.Holds
@@ -1081,7 +1151,7 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
     (ReadBinding _ (F.interface M))
   paths : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).HoldsAlways
     (PathBinding _ (F.interface M))
-  service : ∀ M, ∀ h : M ∈ C.supports, Nonempty (ServiceBinding M (C.serves M h))
+  service : ∀ M, ∀ h : M ∈ C.supports, Nonempty (ServiceBinding M (C.serves M h) K.service)
   handoff : ∀ M ∈ C.supports, HandoffLive _ (F.interface M)
     (Shape.shapeProgress (F.shape M) V) K.base K.service
   adoption : ∀ M, ∀ h : M ∈ C.supports, Adoption _ M (C.serves M h) (F.interface M)
@@ -1179,7 +1249,7 @@ omit [Fintype V] in
 theorem unit_snapshot (L : CommittedLog) : (Policy.unit V).snapshot L = (markers L + 1, unit) := rfl
 
 /-! ## Small concrete controls
-Two potential validators. Transaction 7 is a backed/authorized deposit of key 1;
+Two potential validators. Transaction 7 is an authorized immediate credit of key 1;
 8 is malformed. The table changes from {0 ↦ 1, 1 ↦ 0} to both weights one.
 This is a finite execution control, not a proof of the whole all-environment
 CorrectProtocol or its seven witness families. -/
@@ -1244,8 +1314,9 @@ def serves : policy.Serves where
   superseded_sound := by simp
   fair := by intros; omega
   gate_le_due := by intros; exact Nat.zero_le _
+  entrantEffect := by intros; contradiction
   effect := by
-    intro pre x t mid h f fresh _ _ _ _ _
+    intro pre x t mid h f _ fresh _ _ _ _ _
     have hp := fold_pending mid ((true, (policy.replay pre).1.2),
       (policy.replay pre).2 ++ [(policy.owner x, policy.nonce x)]) rfl
     change (policy.snapshot (pre ++ [.request x t] ++ mid ++ [.handoff h f])).2 1 = 1
@@ -1421,6 +1492,7 @@ theorem cross_owner_fresh : Fresh twoOwners [.request 9 0] 7 := by
   simp [Fresh, twoOwners, Policy.replay, Policy.step, policy]
 
 theorem structurally_processed : Processed policy serves [] 7 0 (logOf [7]) := by
+  rw [Processed, ite_eq_left (show policy.departure 7 from trivial)]
   refine ⟨[], 1, 0, [], ?_, by decide, by decide, trivial, ?_⟩
   · rfl
   · intro before h f after he
@@ -1452,16 +1524,6 @@ theorem paths : PathBinding system interface () := by
     have he : s = source (ledger i) := hs
     subst s
     rfl
-
-theorem capacity : policy.SharedCapacity serves := by
-  intro L epoch batch hb
-  have hs : batch ⊆ {7} := by
-    intro x hx
-    obtain ⟨pre, t, post, _, hf, _⟩ := hb x hx
-    have he : x = 7 := hf.1
-    simpa using he
-  have hc := Finset.card_le_card hs
-  simpa [serves] using hc
 
 theorem advertised : ∃ A : Advertisement (Fin 2), policy ∈ A.supports := by
   exact ⟨⟨{policy}, ⟨policy, rfl⟩,
