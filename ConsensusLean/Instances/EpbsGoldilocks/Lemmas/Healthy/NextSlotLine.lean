@@ -1,6 +1,9 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Honest next-slot ballots are on the candidate's line (V2 consumer form)
 
@@ -31,6 +34,52 @@ theorem nextSlotBallot_comparable (hv : (epbsSystem ep V).Valid r)
     ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
       a.slot = s + 1 → NodesComparable r ⟨b.root, .pending⟩ a.target := by
   sorry
+
+/-- **(H1) and (H2) for the candidate at a store bounded by a cut store** (per-cast V2, `W = b`).
+The store `st` (the voter's store at an in-event cast) is a reachable, bound subtree of the
+voter's store at cut `k`, ancestry-closed in it and agreeing on `b`'s state. With the honest
+targets above the reset height on `b`'s line before `k` (`honestTargetsOnLine_of_drained`), `b`'s
+state above the reset height (H1, a named input) and the cut store's slots at most
+`b.slot + 1`, both reset obligations of `AC.tryHead_target_extends_of_reset` hold at `st`. -/
+theorem castStore_lineReset (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {b : Beacon (Fintype.card V)} {v : V} {k : Nat}
+    (hk : k ≤ r.2.events.length) (hT : HonestTargetsOnLineBefore r (resetHeight r g) b k)
+    (hHigh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h)
+    (hcut : ∀ B ∈ (Reads.atCut r v k).node.fg.tree, B.slot ≤ b.slot + 1)
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v k)).toParams
+      (Header (Fintype.card V))} {acp₀ : Header (Fintype.card V)}
+    (hr : st.Reachable acp₀) (hB : BoundTree st.tree)
+    (hsub : st.tree ⊆ (Reads.atCut r v k).node.fg.tree)
+    (hanc : ∀ X ∈ st.tree, ∀ Y ∈ st.tree, (Reads.atCut r v k).node.fg.Anc X Y → st.Anc X Y)
+    (hσ : st.σ b.root = (Reads.atCut r v k).node.fg.σ b.root) (hb : b ∈ st.tree) :
+    Goldilocks.Store.Growing.LineAboveReset st (resetHeight r g) b ∧
+      Goldilocks.Store.Growing.HighEntriesBelow st (resetHeight r g) b := by
+  -- fewer than `q` validators are faulty at the horizon
+  let Hs : Set (Fin (Fintype.card V)) := {x | r.2.point.HonestAt (r.2.key x) r.2.horizon}
+  have hq : Hsᶜ.ncard < (Family.params (Reads.atCut r v k)).toParams.fg.q := by
+    have he : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext x
+      simp [Hs, EnvPoint.HonestAt]
+    have hc : Hsᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+      rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+        Set.ncard_coe_finset]
+      · rfl
+      · rw [r.2.key.surjective.range_eq]
+        exact Set.subset_univ _
+    have hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V :=
+      hD.2.2.1.2.1.1
+    have hf' : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+      exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+        linarith only [hf])
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+    omega
+  refine AC.lineReset_of_store hr hB (c := b.slot + 1) (fun B hB' => hcut B (hsub hB')) le_rfl
+    hq (fun Y hY a ha haH hah E hE hEr => ?_) (hσ ▸ hHigh)
+  obtain ⟨j, hj, t, x, hs, hx, hxm⟩ :=
+    held_att_released hv (Fintype.card_pos_iff.mpr ⟨v⟩) (hsub hY) ha haH
+  exact (honestTargetsOnLineBefore_iff.mp hT j hj _ t x hs hx haH a hxm hah v k hk E (hsub hE)
+    hEr b (hsub hb) rfl).imp (hanc E hE b hb) (hanc b hb E hE)
 
 end Consensus.EpbsGoldilocks
 
