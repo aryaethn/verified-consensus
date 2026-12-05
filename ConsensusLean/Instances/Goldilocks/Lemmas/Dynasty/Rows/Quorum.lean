@@ -18,12 +18,12 @@ The progress branch retains failure of the complete loose-BJ guard. -/
 theorem tested_transitionTests (gp : FGParams)
     {s t : ChainState gp.n gp.registry.App} {B : FGBlock gp.n}
     (ht : stateTransition gp s B = some t) {Q : Finset (Fin gp.n)}
-    (hpost : FG.QuorumStep.finalizePrune (dualQuorum s.cfg) (countingState s B) =
-      finalizedCountingState s.cfg (countingState s B))
     (hq : FG.QuorumStep.Tested (dualQuorum s.cfg) (countingState s B) Q) :
     ∃ e ∈ transitionTests gp s B,
       e.previous = s.cfg.previous ∧ e.current = s.cfg.current ∧
         e.signers = Q ∧ e.passed = true := by
+  have hpost := FG.Dynasty_finalizedCountingState_quorumStep s.cfg
+    (countingState s B) inferInstance
   have hadmit := ((stateTransition_eq_some gp).mp ht).1
   have hbits : (finalizedCountingState s.cfg (countingState s B)).target =
       (countingState s B).target ∧
@@ -118,10 +118,6 @@ with the parent's installed snapshots even when the child rotates the configurat
 theorem held_tested_receipt (hr : Store.Reachable encode acp₀ st)
     {Y Z : NodeBlock P ACP} (hY : Y ∈ st.tree) (hZ : Z ∈ st.tree)
     (hp : Z.parent = some Y.root) {Q : Finset (Fin P.n)}
-    (hpost : FG.QuorumStep.finalizePrune (dualQuorum (st.chainState Y.root).cfg)
-        (countingState (st.chainState Y.root) (Store.blockView encode Z)) =
-      finalizedCountingState (st.chainState Y.root).cfg
-        (countingState (st.chainState Y.root) (Store.blockView encode Z)))
     (hq : FG.QuorumStep.Tested (dualQuorum (st.chainState Y.root).cfg)
       (countingState (st.chainState Y.root) (Store.blockView encode Z)) Q) :
     ∃ e ∈ st.tests Z.root,
@@ -136,7 +132,7 @@ theorem held_tested_receipt (hr : Store.Reachable encode acp₀ st)
   subst pr
   rw [htests]
   exact tested_transitionTests { P.fg with registry := R }
-    (store_execution_step hr hY hZ hp) hpost hq
+    (store_execution_step hr hY hZ hp) hq
 
 /-- A dynasty cache witness retains the actual accepted step's installed snapshot pair. -/
 theorem held_cache_quorum (hr : Store.Reachable encode acp₀ st)
