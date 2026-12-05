@@ -369,6 +369,50 @@ abbrev castWalkSet {sp : Goldilocks.AC.ACParams} (A : State sp.n) (q : Tally sp.
     Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
     ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc B C}
 
+/-- **A FULL node in the restricted voter domain** is a block of the voter's viable tree over its
+walk set that is a viable head or has a FULL child in that viable tree. -/
+theorem voter_full_restricted {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {a d} (hd : q.walkDomain = some (a, d))
+    (hRoot : Set.InjOn Goldilocks.Block.root q.frame.tree)
+    (hNe : (q.frame.viableTree (castWalkSet A q)).Nonempty)
+    {C : Beacon sp.n} (hC : C ∈ q.frame.tree) (hDom : d ⟨C.root, .full⟩) :
+    C ∈ q.frame.viableTree (castWalkSet A q) ∧ (C ∈ q.frame.viableHeads ∨
+      ∃ C' ∈ q.frame.viableTree (castWalkSet A q), ChildBinds C C' .full) := by
+  classical
+  unfold WalkInput at hA
+  have hD := congrArg Tally.walkDomain (List.cons.inj hA).1
+  change some _ = q.walkDomain at hD
+  rw [hd] at hD
+  obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  rw [← hdom] at hDom
+  have h1 := hDom.1
+  split at h1
+  · rename_i h
+    simp only [Bool.false_eq_true, false_or] at h
+    exact (hNe.ne_empty h).elim
+  obtain ⟨B, hB, hBr, hst⟩ := h1
+  obtain rfl := hRoot (Goldilocks.Frame.viableTree_subset hB).1 hC hBr
+  rcases hst with hp | ⟨-, hst⟩
+  · cases hp
+  exact ⟨hB, hst⟩
+
+/-- **A FULL node of the proposer's domain** from a block of its viable tree, ready at the
+proposer, that is a viable head or has a FULL child in the viable tree. -/
+theorem proposer_full_domain_of_viableTree {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {P : State sp.n} (hP : WalkInput sp q true P) {a d} (hd : q.walkDomain = some (a, d))
+    {C : Beacon sp.n} (hC : C ∈ q.frame.viableTree q.frame.tree)
+    (hReady : ReadyPayload C P.holds P.sampled id)
+    (hV : C ∈ q.frame.viableHeads ∨ ∃ C' ∈ q.frame.viableTree q.frame.tree, ChildBinds C C' .full) :
+    d ⟨C.root, .full⟩ := by
+  unfold WalkInput at hP
+  have hD := congrArg Tally.walkDomain (List.cons.inj hP).1
+  change some _ = q.walkDomain at hD
+  rw [hd] at hD
+  obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  rw [← hdom]
+  simp only [true_or, ite_true, and_true]
+  exact ⟨C, hC, rfl, Or.inr ⟨fun _ => hReady, hV⟩⟩
+
 /-- **An earlier line edge of the cast replays the proposer's comparison**, the proposer's old
 tree included in the caster's: as `earlier_child_best_of_proposer`, with rivals reflected
 through the voter's walk set. -/
