@@ -16,6 +16,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
@@ -95,16 +96,18 @@ membership, the cast witness, inclusion, the extra old blocks late, root injecti
 ancestors, the older-split condition, the proposer tip's resolution, the cast floors below the
 proposal (`cast_floor_below_proposal`), payload readiness for the cast witness
 (`cast_fullLine_ready`), the proposal viable at the caster (`proposal_cast_viableHead`) and the
-cast witness's lock lines (`castLockLines`, from `hFast`, the older slow carry `hSlow` and the
+cast witness's lock lines (`castLockLines`, from `hFast`, the older slow carry and the
 earlier same-slot casts, by strong induction over cast events), the score views
 (`deadline_heads_agree`), the fresh and EMPTY splits (`deadline_split_callbacks`) and the PTC
 pair (`deadline_ptc_of_castState`), shared viability (5a, `sharedViable_of_cast`), the
 proposal's parent viable at the caster (5b, `parentViable_of_cast_frameWindow_slot`) and the
-prefix status, child and end (`deadline_prefix_of_window'`). The window is report_follow's
+prefix status, child and end (`deadline_prefix_of_frameWindow`). The window is report_follow's
 (`slotStart s₀` to `slotStart N + 2Δ`, warm margin `s₀ + 2k ≤ Q.slot`), with the early seed `B`
 (an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it). Named inputs: `hFast`,
-`hSlow`, the status carry `hSt`, the service `hsvc`, the proposer's ready read `hready`, the
-slot-`k` cover `hSame`, and per cast the older-split readiness (`hrest`, item 10). -/
+the status inputs `hSD` (domain) and `hSR` (readiness; the older slow carry
+`olderSlowCarry_of_window_status` and the prefix's status step use them), the proposer's ready
+read `hready` (`readyRead_of_healthy` once
+the catch-up has elapsed), and per cast the older-split readiness (`hrest`, item 10). -/
 theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -113,33 +116,14 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
     {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B)
     (hcastsB : HeadsTargetProposal r B) (hBs₀ : s₀ ≤ B.slot) (hBk : B.slot ≤ s₀ + ep.k)
-    (hSt : StatusCarryStepIH r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+    (hSD : StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC))
+    (hSR : StatusReadyInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
       (slotStart r N + 2 * r.1.ΔAC))
     {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
-    {b : Time} (hsvc : ACServiceBefore r b) (hbQ : slotStart r Q.slot + r.1.ΔAC ≤ b)
     (hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i))
     (hFast : FastLocksComparable r Q)
-    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
-      r.2.cutTime n < slotStart r Q.slot →
-      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
-        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
-        RunExtends r l.target ⟨Q.root, .pending⟩)
-    (hSame : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
-      q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
-      ∀ (k : Nat) (p : Tally (Fintype.card V)), Q.slot = k + 1 →
-        p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
-        ∀ ap dp, p.walkDomain = some (ap, dp) →
-        ∀ L ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks, L.slot = k →
-          RunExtends r ap L.target →
-          ∃ S E : Finset (Fin (Fintype.card V)),
-            (∀ x ∈ S, x ∈ q.heads.participants ∧
-              (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
-                ∃ a ∈ q.heads.held, a.signer = x ∧ a ∈ q.heads.support ∧
-                  Extends q.frame ap a.target)) ∧
-            (∀ x ∈ S, 1 < (q.heads.held.filter fun a => a.signer = x).card → x ∈ E) ∧
-            q.heads.participants.card + E.card < 2 * S.card)
     (hrest : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
       q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
@@ -173,6 +157,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
   have hBQ : B.slot + ep.k ≤ Q.slot := by omega
   have hg0 : max g 0 ≤ slotStart r Q.slot := by linarith only [hgQ, hΔ]
   have hmargin := horizon_faults_below_intersection hh.2.2.2.1.1
+  have hSlow := olderSlowCarry_iff.mp (olderSlowCarry_of_window_status hh hnet hbH hwindow hg
+    hmargin hB hBs₀ hcastsB hSD hSR hQ (by omega) hBQ)
   have : Nonempty V := ⟨r.2.key Q.proposer⟩
   have hHalf : 2 * ((r.2.sel (.c1 Q.slot)).filter fun k =>
       ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats := by
@@ -190,7 +176,6 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     intro y j q h hq hh' hs ht hy hcasts
     refine deadlineCastInputsAt_of_parts hv hQ hpos hq hh' hs ?_
     have hz : q.time ≤ slotStart r N + 2 * r.1.ΔAC := ht ▸ hzQ
-    have hb : q.time ≤ b := ht ▸ hbQ
     have hMem := proposal_mem_cast_frame hh hnet hQ hpos hg0 hq hh' ht hy hz
       (cast_floor_below_proposal hwindow hh hQ hlo hhi y j q h hq hh' hs ht hy)
     have hWit := castWitness_of_ready hv hQ hq hh' hs ht hy hMem
@@ -202,8 +187,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
       have : slotStart r Q.slot = slotStart r k + 4 * r.1.ΔAC := by
         simp only [slotStart, hk, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
       linarith only [hgQ, this, le_max_left g 0]
-    obtain ⟨hCard, hScore⟩ := deadline_heads_agree hh hnet hsvc hQ hk hgk hgQ hready hp hpk hq hh'
-      hs ht hy hz hb hMem hCS₀ hKeep₀
+    obtain ⟨hCard, hScore⟩ := deadline_heads_agree_of_net hh hnet hQ hk hgk hgQ hready hp hpk hq hh'
+      hs ht hy hz hMem hCS₀ hKeep₀
     have hImp := hrest y j q h hq hh' hs ht hy k p hk hp hpk
     have h5a := sharedViable_of_cast hh hQ hk hgQ hp hpk hq hh' ht hy
     have h5b := parentViable_of_cast_frameWindow_slot hh hwindow hQ hpos hlo hhi hq hh' ht hy
@@ -254,11 +239,10 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
           rw [← hslA, hs]
           exact uniqueProposal_of_castReceipts (j := j + 1) hv hQ hjc1 (hcut1.symm ▸ hy)
             (hcut1.trans ht).le hRecA hMem
-        obtain ⟨hSt', hCh, hEnd⟩ := deadline_prefix_of_window' hh hnet hbH hwindow hg hB hBs₀
-          hcastsB hSt hQ hk (by omega) hBQ hq hh' hs hy hp hpk hA hCS hPd hQd hFQ hBound hQuA hBV
+        obtain ⟨hSt', hCh, hEnd⟩ := deadline_prefix_of_frameWindow hh hnet hbH hwindow hg hB hBs₀
+          hcastsB hSD hSR hQ hk (by omega) hBQ hq hh' hs hy hp hpk hA hCS hPd hQd hFQ hBound hQuA hBV
           (cast_fullLine_ready hwindow hh hnet hQ hpos hg0 hlo hhi hzQ y j q h hq hh' hs ht hy A
             hLower.2.2.1 hLower.2.2.2)
-          (hSame y j q h hq hh' hs ht hy k p hk hp hpk ap dp hPd)
         obtain ⟨hFresh, hEmpty⟩ := deadline_split_callbacks hv hAdm.2.2.1 hAdm.2.2.2 hnet hQ hk hks
           (fun l hl hR => (hrs l hl hR).trans (by linarith only [hΔ])) hAwake
           hp hpk hq hh' hs ht hy hz hMem hBV hCS hPd hQd hSub hRoot h5a hScore
