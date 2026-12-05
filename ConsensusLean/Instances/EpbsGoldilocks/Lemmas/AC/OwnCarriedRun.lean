@@ -418,6 +418,67 @@ theorem dutyStep_jq (hsel : r.2.ownKey v ∈ r.2.sel .localDuty)
 
 end DutyRun
 
+section RunDuties
+
+variable {r : (epbsSystem ep V).Run} {v : V} {W0 : List (Nat × Object (pubOf r.1).n)}
+
+/-- A duty moves the clock only by receiving. -/
+theorem dutyStep_time (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (d : Duty) :
+    (r.2.dutyStep v nd d).1.st.time = nd.st.time ∨
+      ∃ t, d = .receive t ∧ (r.2.dutyStep v nd d).1.st.time = t := by
+  rw (config := {transparency := .default}) [r.2.dutyStep_eq]
+  by_cases hs : r.2.ownKey v ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role d)
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
+    have h := releaseAll_invariant_digests r v
+      (fun L => L.time = ((protoOf (epbsFamily ep) r.1).act nd.st d).1.time)
+      ⟨((protoOf (epbsFamily ep) r.1).act nd.st d).1, nd.seen⟩
+      (r.2.signedCandidate v d ((protoOf (epbsFamily ep) r.1).act nd.st d).2)
+      (fun L o _ hL => ((Prod.mk.inj (recordOwn_key_time L o _)).2).trans hL) rfl
+    rw [h]
+    have ha := (Prod.mk.inj (act_key_time nd.st d)).2
+    cases d with
+    | receive t => exact Or.inr ⟨t, rfl, ha⟩
+    | _ => exact Or.inl ha
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hs)]
+    exact Or.inl rfl
+
+/-- **Duties at time `T`** keep the joint invariant. -/
+theorem runDuties_jq (hsel : r.2.ownKey v ∈ r.2.sel .localDuty) (T : Time) (ds : List Duty)
+    (hds : ∀ d ∈ ds, (∀ t, d = .tick t → t = T) ∧ (∀ t, d = .receive t → t = T))
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1))
+    (hprop : ∀ s, Duty.propose s ∈ ds → s ≤ (params nd.st).slot T)
+    (hT : nd.st.time ≤ T)
+    (hfix : ∀ d ∈ ds, ((∃ t, d = .tick t) ∨ ∃ s, d = .propose s) → nd.st.time = T)
+    {Rev : List (protoOf (epbsFamily ep) r.1).Object} (h : JQ r v W0 Rev nd.seen [] [] nd.st) :
+    JQ r v W0 (Rev ++ (r.2.runDuties v nd ds).2) (r.2.runDuties v nd ds).1.seen [] []
+        (r.2.runDuties v nd ds).1.st ∧
+      (r.2.runDuties v nd ds).1.seen = nd.seen ++ (r.2.runDuties v nd ds).2 := by
+  induction ds generalizing nd Rev with
+  | nil =>
+    rw (config := {transparency := .default}) [r.2.runDuties_nil]
+    exact ⟨h.congR (List.append_nil _).symm, (List.append_nil _).symm⟩
+  | cons d ds ih =>
+    rw (config := {transparency := .default}) [r.2.runDuties_cons]
+    dsimp only
+    obtain ⟨hd1, hd2⟩ := hds d List.mem_cons_self
+    obtain ⟨h1, h2⟩ := dutyStep_jq hsel nd d h
+      (fun t ht => by rw [hd1 t ht, hfix d List.mem_cons_self (Or.inl ⟨t, ht⟩)])
+      (fun t ht => by rw [hd2 t ht]; exact hT)
+      (fun s hs => by
+        rw [hfix d List.mem_cons_self (Or.inr ⟨s, hs⟩)]
+        exact hprop s (hs ▸ List.mem_cons_self))
+    have hstep : (r.2.dutyStep v nd d).1.st.time = nd.st.time ∨
+        (r.2.dutyStep v nd d).1.st.time = T :=
+      (dutyStep_time (v := v) nd d).imp_right fun ⟨t, ht, h'⟩ => h'.trans (hd2 t ht)
+    obtain ⟨h3, h4⟩ := ih (fun d' hd' => hds d' (List.mem_cons_of_mem _ hd'))
+      (r.2.dutyStep v nd d).1 (fun s hs => hprop s (List.mem_cons_of_mem _ hs))
+      (hstep.elim (fun h => h ▸ hT) (fun h => h.le))
+      (fun d' hd' hk => hstep.elim (fun h => h.trans (hfix d' (List.mem_cons_of_mem _ hd') hk))
+        id) h1
+    exact ⟨h3.congR (List.append_assoc _ _ _), by rw [h4, h2, List.append_assoc]⟩
+
+end RunDuties
+
 end Consensus.EpbsGoldilocks.Family
 
 end
