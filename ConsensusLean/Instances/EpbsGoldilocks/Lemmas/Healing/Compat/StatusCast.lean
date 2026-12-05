@@ -206,8 +206,8 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
   have hi : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
   have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
   obtain ⟨st, hr, hb, hsub, hfr⟩ := hFS _ j q c hq hqe (hqt ▸ hhon)
-  obtain ⟨A, -, hslot, -, -, hinj, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -, hEnv, hObs⟩ :=
-    walkInput_of_head_cast_retains_payload r hv hq hqe
+  obtain ⟨A, ⟨-, -, hEnv, hObs⟩, -, hslot, -, -, hinj, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -⟩ :=
+    walkInput_of_head_cast_lower r hv hq hqe
   -- the cast frame
   -- the source's beacon is below the source's slot
   have hBs : B.slot + 2 ≤ c.slot := by
@@ -263,7 +263,7 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
         (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id := by
     intro C hC hext
     obtain ⟨P, ⟨u, hu⟩, hbind, u', hu', hobs⟩ := hReady C hC hext
-    exact ⟨P, ⟨u, hEnv hu⟩, hbind, u', hslot ▸ hu', hObs hobs⟩
+    exact ⟨P, ⟨u, hEnv _ hu⟩, hbind, u', hslot ▸ hu', hObs _ hobs⟩
   -- the beacon carry, in the cast frame
   have hT := tryHead_target_root A q.frame q.time self hF e he c hem
   have hab' : Extends q.frame ⟨B.root, .pending⟩ c.target := by
