@@ -624,6 +624,17 @@ theorem countedBefore_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
       (pre := pre) (post := .attest :: post) hds hvH hl hf hσ
     exact ⟨a, j', hj', ha, has, hab⟩
 
+/-- **A horizon-honest counted ballot of a joint lock** (`countedBallot_atCut`,
+`countedBallot_tickPre`): `countedBefore_joint` keeping the signer's honesty through the
+horizon. -/
+theorem countedBallot_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
+    (hF : CommitteeHonestHalf r σ) {l : Lock} {n : Nat} (h : JointLock r σ l n) :
+    ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ BallotAbove r l.target.root a ∧
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
+  rcases h with ⟨hi, v, hvi, hl, hf, hσ⟩ | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, hf, hσ⟩
+  · exact countedBallot_atCut hv hF hi hvi hl hf hσ
+  · exact countedBallot_tickPre hv hF he hw (pre := pre) (post := .attest :: post) hds hvH hl hf hσ
+
 /-- `CountedBefore` for the high joint locks. -/
 theorem countedBefore_high (hv : (epbsSystem ep V).Valid r) {σ H : Nat}
     (hF : CommitteeHonestHalf r σ) : CountedBefore r (HighLock r σ H) :=
