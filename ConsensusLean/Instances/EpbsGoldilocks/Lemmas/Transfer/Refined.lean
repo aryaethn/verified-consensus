@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
@@ -1611,6 +1612,27 @@ theorem call_viableHead_iff_of_window {V : Type} [Fintype V] [DecidableEq V]
   rw [hJ]
   exact ⟨fun h => ProtocolBlocks.anc_of_anc_universe hrY hcoh hsubY (h.mono hsubX) hBy.1,
     fun h => ProtocolBlocks.anc_of_anc_universe hrX hcoh hsubX (h.mono hsubY) hBx.1⟩
+
+/-- The older FULL/EMPTY split looks up the parent of the beacon being split.
+That parent is in the common earlier prefix whenever it is viable in either frame. -/
+theorem parentViable_iff_of_earlier {n s : Nat} {Φ Ψ : Frame n} {B : Beacon n}
+    (hΦ : Goldilocks.Coherent Φ.tree) (hΨ : Goldilocks.Coherent Ψ.tree)
+    (hBΦ : B ∈ Φ.tree) (hBΨ : B ∈ Ψ.tree) (hs : B.slot ≤ s)
+    (hTree : {C ∈ Φ.tree | C.slot ≤ s} = {C ∈ Ψ.tree | C.slot ≤ s})
+    (hHeads : ∀ C ∈ Φ.tree, C ∈ Ψ.tree → (C ∈ Φ.viableHeads ↔ C ∈ Ψ.viableHeads))
+    (hVΦ : Φ.viableHeads ⊆ Φ.tree) (hVΨ : Ψ.viableHeads ⊆ Ψ.tree) :
+    ForkChoice.parentViable Φ B ↔ ForkChoice.parentViable Ψ B := by
+  constructor
+  · rintro ⟨C, hC, hpar⟩
+    have hCΦ := hVΦ hC
+    have hCΨ := (hTree.le (show C ∈ {C ∈ Φ.tree | C.slot ≤ s} from
+      ⟨hCΦ, (hΦ.2 C hCΦ B hBΦ hpar).le.trans hs⟩)).1
+    exact ⟨C, (hHeads C hCΦ hCΨ).mp hC, hpar⟩
+  · rintro ⟨C, hC, hpar⟩
+    have hCΨ := hVΨ hC
+    have hCΦ := (hTree.ge (show C ∈ {C ∈ Ψ.tree | C.slot ≤ s} from
+      ⟨hCΨ, (hΨ.2 C hCΨ B hBΨ hpar).le.trans hs⟩)).1
+    exact ⟨C, (hHeads C hCΦ hCΨ).mpr hC, hpar⟩
 
 /-- Unlike FULL and EMPTY, a PENDING competitor that is itself viable needs no
 payload or binding witness to enter the unrestricted proposer domain. -/
