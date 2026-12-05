@@ -21,8 +21,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Lemmas.Model.Laws
@@ -637,6 +639,52 @@ theorem nextSlot_head_relay_at_call (hv : (epbsSystem ep V).Valid r)
   rcases hkeep with h | ⟨u, hu, v, hv, hne, hus, hvs, huk, hvk⟩
   · exact Or.inl (incl _ h)
   · exact Or.inr ⟨u, incl _ hu, v, incl _ hv, hne, hus, hvs, huk, hvk⟩
+
+/-- The successor's recorded voter view reads a pool that retains every honest previous-slot
+HEAD before the freeze. This is the pool of the tally's writing call, not the end of the event. -/
+theorem nextSlot_voter_pool (hv : (epbsSystem ep V).Valid r)
+    (svc : ACServiceBefore r r.2.horizon)
+    {c : HeadVote (Fintype.card V)} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqc : q.emittedHead = some c) (hc : r.2.point.HonestAt (r.2.key c.signer) q.time) :
+    let y := r.2.key c.signer
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ W, q.heads = AC.views sp W q.frame q.time false ∧
+      W.heads ⊆ (Reads.atCut r y (j + 1)).node.ac.heads ∧
+      ∀ a i, EmittedAt r a i → c.slot = a.slot + 1 →
+        RetainedBefore W (.head a) (4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC) := by
+  intro y sp
+  obtain ⟨p, e, he, hdelta⟩ := (mem_talliesAt_iff hv).mp hq
+  obtain ⟨ℓ, hcut⟩ := tallyDelta_ac he hdelta
+  have hem := List.mem_of_getElem? he
+  obtain ⟨self, hr⟩ := eventLog_ac_step r hv hem hcut
+  have hnr : ℓ.call ≠ .restart := by
+    intro h
+    rw [h] at hr
+    have ht : e.acPost.tallies = e.acPre.tallies := (congrArg (fun z => z.1.tallies) hr).symm
+    rw [tallyDelta_eq, ht, Nat.sub_self, List.take_zero] at hdelta
+    cases hdelta
+  obtain ⟨_, hk, hs, _, _⟩ := walkInput_of_head_cast r hv hq hqc
+  obtain ⟨qs, hqs, hV⟩ := AC.voter_step e.acPre ℓ.frame (evtTime r j) self ℓ.call hnr
+  rw [congrArg Prod.fst hr] at hqs hV
+  have hq' := hdelta
+  rw [tallyDelta_eq, hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hq'
+  obtain ⟨_, ht, W, hW, hrestart, hin, hout, _, _⟩ := hV q hq' hk
+  have hj : AC.joined sp e.acPre (evtTime r j) := by
+    have hj := (AC.voterTally_iff.mp hW).2.2
+    unfold AC.joined at hj ⊢
+    rwa [hrestart, ht] at hj
+  refine ⟨W, (AC.voterTally_iff.mp hW).1, fun _ hx => entry_heads_cut hv y hem _ (hout _ hx), ?_⟩
+  intro a i ha hslot
+  have hqslot : q.slot = a.slot := by
+    rw [(AC.voterTally_iff.mp hW).2.1, ← hs, hslot, Nat.add_sub_cancel]
+  have huse : Consumes e (evtTime r j) (.head a) :=
+    ⟨ℓ, hcut, hj, Or.inl ⟨q, (tallyDelta_eq e) ▸ hdelta, hqslot⟩⟩
+  have hret := nextSlot_head_relay_at_call hv svc ha (emittedAt_iff.mpr ⟨q, hq, hqc, hc⟩)
+    hslot he hcut huse
+  exact AC.counts_mono hret fun x hx =>
+    let hx' := List.mem_filter.mp hx
+    List.mem_filter.mpr ⟨hin x hx'.1, hx'.2⟩
 
 section RestartTrace
 
