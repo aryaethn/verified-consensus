@@ -124,6 +124,8 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Instances
          "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Statements.Dynasty",
          "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.Frame",
          "Instances.Goldilocks.Lemmas.Simulation", "ProtocolBlocks.Lemmas.FGStore",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.Quorum",
+         "ProtocolBlocks.Lemmas.FGDynasty", "ProtocolBlocks.Lemmas.Schedule",
          "Instances.Goldilocks.Milestones.Spec.Node",
          "Instances.Goldilocks.Lemmas.Common",
          "Instances.Goldilocks.Lemmas.Compose", "Instances.Goldilocks.Lemmas.FGChain",
@@ -139,8 +141,6 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Instances
          "ProtocolBlocks.Lemmas.ComposeRun", "ProtocolBlocks.Lemmas.FGChain", "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Milestones.Statements.ComposeAnyAC", "ProtocolBlocks.Milestones.Statements.FG",
          "ProtocolBlocks.Milestones.Statements.FGStore",
-         "ProtocolBlocks.Lemmas.FGDynasty", "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.Schedule",
          "ProtocolBlocks.Milestones.Statements.FGDynasty",
          "Instances.Goldilocks.Milestones.Statements.Dynasty"]
 
