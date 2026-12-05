@@ -72,8 +72,9 @@ theorem liveLocks_comparable_atCut (hv : (epbsSystem ep V).Valid r)
 HEADs only need to be held; the confirmation's score supplies resolution for the
 intersection. In particular this does not assume any honest target descends
 from the reader's finalized block. -/
-theorem slowCarry_regularSupporter (hv : (epbsSystem ep V).Valid r)
-    {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z)
+theorem slowCarry_regularSupporter_of_service (hv : (epbsSystem ep V).Valid r)
+    {g z : Time} (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hHl : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     {v : V} {i s : Nat} {R : Tally (Fintype.card V)} {x : Node}
     (hR : RegularRead r v i R s x) (hiZ : r.2.cutTime (i + 1) ≤ z)
     (hs : 1 ≤ s) (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat)) :
@@ -113,7 +114,7 @@ theorem slowCarry_regularSupporter (hv : (epbsSystem ep V).Valid r)
   have hH : H ⊆ R.heads.participants := by
     intro k hkH
     obtain ⟨hkS, hkh⟩ := Finset.mem_filter.mp hkH
-    obtain ⟨a, j, ha, hak, has⟩ := honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2
+    obtain ⟨a, j, ha, hak, has⟩ := honest_seat_casts hv hzH hHl.2.1.2
       s hs hg (hfreeze.trans hiZ) k hkS hkh
     obtain ⟨Q, hQ, hQa, hqh⟩ := emittedAt_iff.mp ha
     obtain ⟨hSend, hqt, -, hupper⟩ := head_cast_sends hv hQ hQa
@@ -125,7 +126,7 @@ theorem slowCarry_regularSupporter (hv : (epbsSystem ep V).Valid r)
     have hold (b : HeadVote (Fintype.card V)) (hb : b.slot = a.slot) w
         (hm : (b, w) ∈ (Reads.atCut r v i).node.ac.heads) : b ∈ R.heads.held :=
       hh b w (hpre _ hm) (hb.trans (has.trans hRs.symm))
-    rcases head_held_before_of_max hv hD.2.2.2.1.1 (hqt ▸ hqh) hSend
+    rcases head_held_before_of_max hv hnet (hqt ▸ hqh) hSend
         (T := 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) (by rw [has]; linarith)
         (by rw [has]; linarith) hvi ⟨hi, hcall⟩ hiZ (by rw [has]; linarith)
         (has.symm ▸ hfreeze) (has.symm ▸ hrest) with h | h
@@ -145,8 +146,8 @@ theorem slowCarry_regularSupporter (hv : (epbsSystem ep V).Valid r)
     rw [h, min_comm]
   have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (by
     rw [hsize]; exact lt_min (Fintype.card_pos_iff.mpr ⟨v⟩) ep.headSeats_pos)
-  have hiH : evtTime r i ≤ r.2.horizon := hiZ.trans hD.2.2.2.2.2
-  have hSeat := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hD.2.2.1 (s := s)
+  have hiH : evtTime r i ≤ r.2.horizon := hiZ.trans hzH
+  have hSeat := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hHl (s := s)
     (max_le (by linarith) (by positivity)) (by linarith)) hne
   have hsplit := Finset.card_filter_add_card_filter_not
     (s := r.2.sel (.c1 s)) (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon)
@@ -168,10 +169,20 @@ theorem slowCarry_regularSupporter (hv : (epbsSystem ep V).Valid r)
   have hhon := (Finset.mem_filter.mp hkH).2
   obtain ⟨w, hw, has⟩ := hpooled a haH
   obtain ⟨j, hj, hjE⟩ := pool_ballot_emitted hv (i := i + 1) hi (hpost _ hw) (by
-    rw [hak]; exact fun hf => hhon (r.2.point.faultyAt_mono (hiZ.trans hD.2.2.2.2.2) hf))
+    rw [hak]; exact fun hf => hhon (r.2.point.faultyAt_mono (hiZ.trans hzH) hf))
   have haj : j ≤ i := by omega
   have hah : r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by rw [hak]; exact hhon
   exact ⟨a, haS, j, haj, hjE, has.trans hRs, hah, hax⟩
+
+/-- `slowCarry_regularSupporter_of_service` in a drained run. -/
+theorem slowCarry_regularSupporter (hv : (epbsSystem ep V).Valid r)
+    {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z)
+    {v : V} {i s : Nat} {R : Tally (Fintype.card V)} {x : Node}
+    (hR : RegularRead r v i R s x) (hiZ : r.2.cutTime (i + 1) ≤ z)
+    (hs : 1 ≤ s) (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat)) :
+    ∃ a ∈ R.heads.support, ∃ j ≤ i, EmittedAt r a j ∧ a.slot = s ∧
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon ∧ Extends R.frame x a.target :=
+  slowCarry_regularSupporter_of_service hv hD.2.2.2.1.1 hD.2.2.2.2.2 hD.2.2.1 hR hiZ hs hg
 
 /-- The counted supporter of the slow source's writing confirmation is above the
 source itself and was emitted by the horizon of the drain. -/

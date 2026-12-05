@@ -55,13 +55,17 @@ theorem castLocks_compatible (clean : CleanRun r) {v : V} {j : Nat}
       (Reads.talliesAt r v j)[i']? = some q' → i' < i →
       Compat.Confirms (Family.params (Reads.atCut r v j)) q' c → CompatibleNodes r x c) :
     let sp := Family.params (Reads.atCut r v j)
+    let L := (Reads.atCut r v j).node.ac
     ∃ A, WalkInput sp q false A ∧
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
-      ∀ l ∈ A.locks, CompatibleNodes r x l.target := by
-  intro sp
+      (∀ l ∈ A.locks, CompatibleNodes r x l.target) ∧
+      (∀ e ∈ L.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) ∧
+      (∀ e ∈ L.envelopes, e ∈ A.envelopes) ∧ ∀ e ∈ L.observations, e ∈ A.observations := by
+  intro sp L
   have hv := clean.1
-  obtain ⟨A, i, hi, hWI, hem, hlocks⟩ := walkInput_of_head_cast_lock_order r hv hq hh
-  refine ⟨A, hWI, hem, fun l hl => ?_⟩
+  obtain ⟨A, i, hi, hWI, hem, hlocks, _, _, _, _, _, hblocks, henv, hobs⟩ :=
+    walkInput_of_head_cast_emit_order_retained r hv hq hh
+  refine ⟨A, hWI, hem, (fun l hl => ?_), hblocks, henv, hobs⟩
   have hsubH := store_subset_honestBlocks hv (by omega : j + 1 ≤ r.2.events.length) hvh
   have hRF : (Reads.atCut r v (j + 1)).node.fg.F ∈ HonestBlocks r :=
     hsubH (Goldilocks.Store.cache_invariants _ _ _ _
