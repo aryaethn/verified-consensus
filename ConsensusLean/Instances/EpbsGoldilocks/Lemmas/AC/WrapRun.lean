@@ -63,6 +63,11 @@ noncomputable def sgnFwd (r : (epbsSystem ep V).Run) (v : V) (f : Forward (pubOf
     (protoOf (epbsFamily ep) r.1).Object :=
   .mk (.signed (r.2.ownKey v) .localDuty) (forwardCandidate f).1 (forwardCandidate f).2
 
+theorem sgnFwd_eq (r : (epbsSystem ep V).Run) (v : V) (f : Forward (pubOf r.1).n) :
+    sgnFwd r v f =
+      .mk (.signed (r.2.ownKey v) .localDuty) (forwardCandidate f).1 (forwardCandidate f).2 :=
+  by rfl
+
 theorem sgnFwd_none (r : (epbsSystem ep V).Run) (v : V) {f : Forward (pubOf r.1).n}
     (hf : f.2.1 = none) :
     sgnFwd r v f = wobj (r.2.ownKey v) f := by

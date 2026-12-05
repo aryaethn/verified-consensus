@@ -223,6 +223,93 @@ theorem releaseC (d : Duty)
 
 end Release
 
+section ReleaseF
+
+variable {r : (epbsSystem ep V).Run} {v : V} {W0 : List (Nat × Object (pubOf r.1).n)}
+
+theorem sgnFwd_carried (f : Forward (pubOf r.1).n) : (sgnFwd r v f).carried = f.2.2 := by
+  rw [sgnFwd_eq]
+  obtain ⟨t, m, cs⟩ := f
+  cases m <;> rfl
+
+theorem sgnFwd_now (L : Local ep (pubOf r.1)) (f : Forward (pubOf r.1).n) :
+    ¬ futureSlot L (sgnFwd r v f) := by
+  rw [sgnFwd_eq]
+  obtain ⟨t, m, cs⟩ := f
+  intro hf
+  unfold futureSlot at hf
+  cases m <;> rcases hf with ⟨x, hx, -⟩ | ⟨x, hx, -⟩ | ⟨x, hx, -⟩ <;> cases hx
+
+/-- **The in-flight forwards are released in order**, carrying seen AC messages. -/
+theorem releaseF (Fs : List (Forward (pubOf r.1).n))
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1))
+    {Rev : List (protoOf (epbsFamily ep) r.1).Object}
+    (h : JQ r v W0 Rev nd.seen [] Fs nd.st) :
+    JQ r v W0 (Rev ++ (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (Fs.map (sgnFwd r v))).2)
+        (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (Fs.map (sgnFwd r v))).1.seen [] []
+        (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (Fs.map (sgnFwd r v))).1.st ∧
+      (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (Fs.map (sgnFwd r v))).1.seen =
+        nd.seen ++ (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (Fs.map (sgnFwd r v))).2 := by
+  induction Fs generalizing nd Rev with
+  | nil => simpa [releaseAll] using h
+  | cons f Fs ih =>
+    rw [List.map_cons]
+    unfold releaseAll
+    have hcar : ∀ x ∈ (sgnFwd r v f).carried, IsAC x → x ∈ nd.st.seen := by
+      intro x hx ha
+      rw [sgnFwd_carried] at hx
+      rcases h.cq.fly f List.mem_cons_self x hx ha with h' | h'
+      · exact h'
+      · obtain ⟨m, cs, -, h2, -⟩ := pend_iff.mp h'
+        cases h2
+    by_cases hb : (releasable nd.seen (sgnFwd r v f) &&
+        (protoOf (epbsFamily ep) r.1).dependencies.ready (closure nd.seen) (sgnFwd r v f)) = true
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hb)]
+      have h1 := h.record (sgnFwd r v f) (digests r.2.hash (sgnFwd r v f))
+        ⟨hcar, sgnFwd_now _ f⟩
+      have hc : InCl (nd.seen ++ [sgnFwd r v f]) (sgnFwd r v f) :=
+        InCl.of_mem (List.mem_append_right _ List.mem_cons_self)
+      have h2 : JQ r v W0 (Rev ++ [sgnFwd r v f]) (nd.seen ++ [sgnFwd r v f]) [] Fs
+          (Family.recordOwn nd.st (sgnFwd r v f) (digests r.2.hash (sgnFwd r v f))) := by
+        have hw : WQ (r.2.ownKey v) W0 (Rev ++ [sgnFwd r v f]) (nd.seen ++ [sgnFwd r v f]) Fs
+            nd.st :=
+          h.wq.pop r (List.subset_append_left _ _) (List.subset_append_left _ _)
+            (fun x hx => (List.mem_append.mp hx).elim
+              (fun hx => (h.wq.rel x hx).mono (List.subset_append_left _ _))
+              (fun hx => (List.mem_singleton.mp hx) ▸ hc))
+            fun hf => by
+              have hw : wobj (r.2.ownKey v) f = sgnFwd r v f := (sgnFwd_none r v hf).symm
+              exact ⟨hw ▸ List.mem_append_right _ List.mem_cons_self, hw ▸ hc⟩
+        exact ⟨hw.recordOwn hc _, h1.cq.popF, h1.claim⟩
+      obtain ⟨h3, h4⟩ := ih ⟨_, nd.seen ++ [sgnFwd r v f]⟩ h2
+      exact ⟨h3.congR (by rw [List.append_assoc]; rfl), h4.trans (List.append_assoc _ _ _)⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hb)]
+      refine ih nd ⟨h.wq.pop r (fun _ h => h) (fun _ h => h) h.wq.rel fun hf => ?_, h.cq.popF,
+        h.claim⟩
+      exfalso
+      apply hb
+      have hcar' : ∀ z ∈ f.2.2, z ∈ closure nd.seen := by
+        intro z hz
+        rcases fwdOrd_iff.mp h.wq.ord [] f (Fs ++ nd.st.forwards) rfl hf z hz with
+          h1 | ⟨g, hg, -⟩
+        · obtain ⟨y, hy, hyz⟩ := inCl_iff.mp h1
+          exact List.mem_flatMap.mpr ⟨y, hy, hyz⟩
+        · cases hg
+      rw [Bool.and_eq_true]
+      refine ⟨?_, rfl⟩
+      unfold releasable
+      rw [List.all_eq_true]
+      intro z hz
+      rw [sgnFwd_carried] at hz
+      exact decide_eq_true (hcar' z hz)
+
+end ReleaseF
+
 end Consensus.EpbsGoldilocks.Family
 
 end
