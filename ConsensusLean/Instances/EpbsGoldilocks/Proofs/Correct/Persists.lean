@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
@@ -120,6 +121,32 @@ theorem confirmed_ledger_prefix {r : (epbsSystem ep V).Run}
     (honestBlocks_of_cut hv hj hQ) (hPr.trans hQr.symm)
   exact ⟨eraseBlock P, eraseBlock_mem_retained r v i hP,
     hpq ▸ eraseBlock_mem_retained r w j hQ, hPr, hPlt⟩
+
+/-- The restored regular call leaves the record above the protected node, even
+when a compatible anchor vetoes the selected result. -/
+theorem restored_gate_record_extends {r : (epbsSystem ep V).Run}
+    {y : V} {i s : Nat} {t : Time} {a x : Node}
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (hlocks : e.acPre.locks = (Reads.atCut r y i).node.ac.locks)
+    (hrecord : e.acPre.latestConfirmed = (Reads.atCut r y i).node.ac.latestConfirmed)
+    (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y i).node) :
+    let sp := Family.params (Reads.atCut r y i)
+    let A := eraseState e.acPre
+    let Φ := eraseFrame ℓ.frame
+    e.acPost.latestConfirmed = (AC.regular sp A Φ t s).latestConfirmed →
+    Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with
+      support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support } = some x →
+    Extends Φ a x → Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    (Extends Φ a (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) a) →
+    Extends Φ a e.acPost.latestConfirmed := by
+  intro sp A Φ hpost hresult hax hFa hAnchor
+  rw [hpost]
+  apply AC.regular_record_extends_of_cover hresult hax hFa hAnchor
+  change ∀ l ∈ e.acPre.locks, (∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = l.target.root) →
+    Extends (eraseFrame ℓ.frame) a l.target → Extends (eraseFrame ℓ.frame) a e.acPre.latestConfirmed
+  rw [hlocks, hrecord, hframe]
+  exact recordCovers_atCut (r := r) (v := y) (k := i) (x := a)
 
 private theorem honest_endCut {r : (epbsSystem ep V).Run} {v : V} {t : Time}
     (h : ReadyRead ep r v t) : HonestCut r v (((epbsSystem ep V).trace r).endCut t) := by
