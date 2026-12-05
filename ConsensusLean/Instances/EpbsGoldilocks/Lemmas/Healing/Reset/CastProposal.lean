@@ -168,19 +168,22 @@ theorem proposal_cast_viableHead {g z lo hi : Time} {M : Nat} {top : Prop}
   obtain ⟨hl1, hl2⟩ := lineHeight_iff.mp hL y j p hp hyj hjl hjh hX
   exact ⟨X, ⟨hX, hFX, isViable_of_frameWindow hW hh.1 hp hyj hjl hjh hX hl1 hl2⟩, hXe⟩
 
-/-- **`hReady` of the deadline cast** (D1's `heads_target_proposal_of_window` input): at an honest
-deadline cast of `Q`'s slot inside the window, every FULL edge `⟨C, FULL⟩` below `⟨Q, PENDING⟩` in
-the cast frame is ready in every state keeping the cut's envelopes and observations, with a sample
+/-- **`hReady` of the deadline cast, from the cast floors** (no frame window): when every call
+store of an honest deadline cast of `Q`'s slot has its finalized block below `Q` (`hfloor`),
+every FULL edge `⟨C, FULL⟩` below `⟨Q, PENDING⟩` in the cast frame is ready in every state keeping
+the cut's envelopes and observations, with a sample
 strictly before the cast. The caster accepted `Q` strictly before the deadline
 (`proposal_accepted_before_deadline`); its store after that acceptance holds `Q`'s line, so the
 FULL child of `C` on it, and a stored FULL child makes its parent ready (`full_parent_ready`), with
 the sample stamped by that earlier cut. -/
-theorem cast_fullLine_ready {g z lo hi : Time} {M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hh : HealthyRun r g)
+theorem cast_fullLine_ready_of_floor {g z : Time} (hh : HealthyRun r g)
     (hnet : NetService r g z) {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
     (hs0 : 0 < Q.slot) (hg : max g 0 ≤ slotStart r Q.slot)
-    (hlo : lo ≤ slotStart r Q.slot) (hhi : slotStart r Q.slot + r.1.ΔAC ≤ hi)
-    (hzQ : slotStart r Q.slot + r.1.ΔAC ≤ z) :
+    (hzQ : slotStart r Q.slot + r.1.ΔAC ≤ z)
+    (hfloor : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+      q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
+      ∀ p < (eventLog r y j).length, Anc (HonestBlocks r) (fgBeforeCall r y j p).F Q) :
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
       q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
@@ -201,7 +204,7 @@ theorem cast_fullLine_ready {g z lo hi : Time} {M : Nat} {top : Prop}
   have hc := isCall_of_log_index hp
   have hjl : j < r.2.events.length := hc.1
   -- the caster accepted `Q` strictly before the deadline
-  have hfloor := cast_floor_below_proposal hW hh hQ hlo hhi y j q h hq hh' hhs ht hy
+  have hfloor := hfloor y j q h hq hh' hhs ht hy
   obtain ⟨-, hF0⟩ := fgBeforeCall_mono (r := r) y j (Nat.zero_le p)
   have hsubH := fgBeforeCall_honestBlocks hv (p := p) hjl hjy
   have hfl0 : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F Q :=
@@ -250,6 +253,27 @@ theorem cast_fullLine_ready {g z lo hi : Time} {M : Nat} {top : Prop}
   have hwq : w < q.time := (sample_time_le_cut r.2 hv y (by omega) hw).trans_lt hmq
   exact ⟨P, ⟨u, hEnv _ (envelope_mono r.2 hv y (by omega : a + 1 ≤ j) hjl.le hu)⟩, hb, w, hwq,
     hObs _ (samples_mono r.2 y (by omega : a + 1 ≤ j) hw)⟩
+
+/-- **`hReady` of the deadline cast** (D1's `heads_target_proposal_of_window` input): at an honest
+deadline cast of `Q`'s slot inside the window, every FULL edge below `⟨Q, PENDING⟩` in the cast
+frame is ready in every state keeping the cut's envelopes and observations, with a sample strictly
+before the cast (`cast_fullLine_ready_of_floor` with `cast_floor_below_proposal`). -/
+theorem cast_fullLine_ready {g z lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hh : HealthyRun r g)
+    (hnet : NetService r g z) {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    (hs0 : 0 < Q.slot) (hg : max g 0 ≤ slotStart r Q.slot)
+    (hlo : lo ≤ slotStart r Q.slot) (hhi : slotStart r Q.slot + r.1.ΔAC ≤ hi)
+    (hzQ : slotStart r Q.slot + r.1.ΔAC ≤ z) :
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+      q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
+      let L := (Reads.atCut r y j).node.ac
+      ∀ A : State (Fintype.card V), (∀ x ∈ L.envelopes, x ∈ A.envelopes) →
+        (∀ x ∈ L.observations, x ∈ A.observations) →
+        ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+          ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+            (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id :=
+  cast_fullLine_ready_of_floor hh hnet hQ hs0 hg hzQ (cast_floor_below_proposal hW hh hQ hlo hhi)
 
 end Consensus.EpbsGoldilocks
 

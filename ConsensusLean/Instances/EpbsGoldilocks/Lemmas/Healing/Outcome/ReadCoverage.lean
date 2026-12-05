@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -9,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
@@ -190,6 +192,71 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
       ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2)
     exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
   · exact live h
+
+/-- Use the opening's regular deadline `d` as the base of the confirmation
+family. A record written at or before `d` uses the pre-base input. The final raw-head
+path and opening protection are independent of confirmation comparability. -/
+theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {P : Node → Nat → Prop} :
+    let d := slotStart r B.slot + 6 * r.1.ΔAC
+    ConfirmationCarried r g z d P →
+    (∀ v e p x m, ConfirmedEventAt r v e p x m → d < evtTime r e → evtTime r e ≤ z →
+      r.2.point.HonestAt v (evtTime r e) → P x m) →
+    PreBaseTipCovered r g d z d P →
+    (∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r y k →
+      let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      x ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k)) →
+    (∀ y, ReadyRead ep r y d →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩) →
+    (∀ y t, d ≤ t → t ≤ z → ReadyRead ep r y t →
+      let tr := (epbsSystem ep V).trace r
+      ∀ k, tr.endCut d ≤ k → k < tr.endCut t → PrefixWriteCoverage r y k ⟨B.root, .pending⟩) →
+    (∀ y w j k, evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j →
+      evtTime r i + 6 * r.1.ΔAC < r.2.cutTime k → r.2.cutTime j ≤ z → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r w k →
+      CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k)) ∧
+    (∀ y j k, j ≤ k → evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r y k →
+      RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
+    ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+      RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  intro d carry premise pre head batch keep
+  have : Nonempty V := ⟨r.2.key B.proposer⟩
+  have htime := proposed_evtTime hB.1
+  have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
+    simpa only [htime] using margin
+  have hg : g ≤ slotStart r B.slot := (le_max_left g 0).trans
+    ((le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)).trans hslotMargin)
+  have hmargin : g + 6 * r.1.ΔAC ≤ d := add_le_add_left hg _
+  have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin P
+  have early : CarriedOn r g z d d P := carriedOn_iff.mpr
+    (fun _ _ _ _ _ _ hlo hhi => (not_lt_of_ge hhi hlo).elim)
+  refine ⟨?_, ?_, ?_⟩
+  · intro y w j k hj hk hjz hkz hy hw
+    rw [htime] at hj hk
+    exact confirmedReads_compatible_of_healedQ hclean.1 hclean.2 hD hAdm
+      carry early same premise pre hy hw hj hk hjz hkz
+  · intro y j k hjk hj hkz hy hk
+    rw [htime] at hj
+    have hon : HonestCut r y k := ⟨hk.1, hk.2.1⟩
+    by_cases hf : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+    · apply source_extends_confirmed_of_honestCut hclean.1 hon
+      rw [hf]
+      exact Or.inl (finalized_pending_runExtends hclean.1 hclean.2 hjk hon)
+    exact confirmed_forward_of_comparable_writes hclean hjk hon
+      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
+        carry early same premise pre le_rfl hjk hy hk hj hkz) (head y j k hjk hj hkz hy hk hf)
+  · intro y t ht hz hy
+    have hdt : d ≤ t := by simpa only [htime] using ht
+    exact proposal_read_of_lastWrite hclean.1 hB.1 hD ht hy (batch y)
+      (keep y t hdt hz hy)
 
 end Consensus.EpbsGoldilocks
 
