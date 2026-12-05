@@ -1,12 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFirst
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
@@ -93,6 +94,19 @@ theorem olderSlowCastLock_source (hv : (epbsSystem ep V).Valid r)
   refine ⟨k, hk, hkt, L, sourceLock_iff.mpr (Or.inr ⟨hk.trans hj.le, v, hyk, hL, ?_⟩),
     hLs, hLf.trans hf, runExtends_of_local hSub (hSub hF) hPath⟩
   exact hLs ▸ hσ
+
+/-- A slow source's regular writer supplies the first-successor status read. The cut carrying
+the source bounds the writer's cut, so both lie within the same horizon. -/
+theorem slowFirstRead_of_sourceLocks (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {σ : Nat} {z : Time} {Q : Lock → Nat → Prop}
+    (hQ : ∀ l n, Q l n → SourceLock r σ l n ∧ r.2.cutTime n ≤ z) : SlowFirstRead r Q z := by
+  rw [slowFirstRead_iff]
+  intro l n hl hf _ c j _ _ _ _ q _ _
+  obtain ⟨hSrc, hnz⟩ := hQ l n hl
+  obtain ⟨w, i, R, x, hiz, hRead, hPath⟩ := slowSource_regularRead_by hv hSrc hnz hf
+  obtain ⟨X, hX, hXr, -⟩ := regularRead_beacon hv hnc hRead
+  obtain ⟨hi, hw, -⟩ := regularRead_iff.mp hRead
+  exact ⟨w, i, R, x, X, hRead, hiz, hPath, store_subset_honestBlocks hv hi hw hX, hXr⟩
 
 /-- A slow source carried by the honest previous-slot ballots and the earlier casts of the
 proposal slot is below the honest proposal, provided its target is in the proposer walk's domain. -/
