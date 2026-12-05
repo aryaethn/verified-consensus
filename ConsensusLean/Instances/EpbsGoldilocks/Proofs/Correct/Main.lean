@@ -14,20 +14,27 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRu
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularBeacon
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -35,6 +42,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Round
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
@@ -54,9 +63,62 @@ theorem correct_of_rows (nonFraming : NonFraming ep V) (finalMonotone : FinalMon
     finalAccountable, healthyLive, sleepySafe, sleepyLive, healedSafe, persists⟩,
     adequate, realizable hfg htimeout⟩
 
-/-- Assemble the five AC rows, building the finalized liveness read from the
-four fixed anchors and their proof-side suppliers. -/
-theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
+/-- Full participation gives each honest receiver a call at GST + Δ, strictly before
+the first event at or after GST + 2Δ. The floor at that call is no later than the
+cutoff floor, so Healthy block service applies using the cutoff ancestry. -/
+private theorem healthyService_of_regime (service : RegimeService ep V)
+    (r : (epbsSystem ep V).Run) (g z : Time) (healthy : HealthyRun r g) (hz : z ≤ r.2.horizon) :
+    NetService r g z ∧ CatchRun r g (2 * r.1.ΔAC) ∧
+      ∀ y i, r.2.point.HonestAt y (evtTime r i) → RestartAt r y i → evtTime r i ≤ z →
+        evtTime r i ≤ max g 0 := by
+  obtain ⟨⟨hv, hnc⟩, hadm, hh⟩ := healthy
+  have net := service.healthy r g hv hnc hadm hh
+  refine ⟨⟨net.deltaF, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · intro x i m hx hm y j hy hc hj hd
+    exact net.message x i m hx hm y j hy hc (hj.trans hz) hd
+  · intro x i B hx hB y j hy hc hj hd hF
+    exact net.block x i B hx hB y j hy hc (hj.trans hz) hd hF
+  · intro x i a hx ha y j hy hc hj hd
+    exact net.signedRow x i a hx ha y j hy hc (hj.trans hz) hd
+  · intro x i B hx hB hi y j hy hj hF
+    let t := max g 0 + r.1.ΔAC
+    have hΔ := r.1.ΔAC_pos
+    have hgt : max g 0 ≤ t := le_add_of_nonneg_right hΔ.le
+    have htt : t < max g 0 + 2 * r.1.ΔAC := by dsimp [t]; linarith
+    have he := List.getElem?_eq_getElem hj.1
+    have hjz : evtTime r j ≤ r.2.horizon := by
+      rw [evtTime_of_getElem he]
+      exact (hv.in_horizon _ (List.mem_of_getElem? he)).2
+    have htz := htt.le.trans (hj.2.1.trans hjz)
+    have hyt := honestAt_of_le htt.le hy
+    obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp
+      (hv.tick_total y t ((le_max_right g 0).trans hgt) htz hyt (hh.2.1.2 y t hgt htz hyt))
+    have hpt : evtTime r p = t := evtTime_of_getElem hp
+    have hpj := lt_of_evtTime_lt hv (List.getElem?_eq_some_iff.mp hp).1
+      (hpt ▸ htt.trans_le hj.2.1)
+    have hjcut : r.2.point.HonestAt y (r.2.cutTime j) := by
+      apply honestAt_of_le _ hy
+      cases j with
+      | zero => simp [Model.Run.cutTime]; linarith [le_max_right g (0 : Time)]
+      | succ j => exact (hj.2.2 j (Nat.lt_succ_self j)).le
+    have hFp := ((Family.F_anc_le hv y hpj.le).mono
+      (store_subset_honestBlocks hv hj.1.le hjcut)).trans hF
+    have hmax : max (evtTime r i) g = max g 0 := by
+      apply le_antisymm (max_le hi.le (le_max_left g 0))
+      exact max_le (le_max_right _ _) ((evtTime_nonneg hv i).trans (le_max_left _ _))
+    have hdp : deadline r y p (max (evtTime r i) g) r.1.ΔAC = evtTime r p := by
+      rw [hmax, deadline_eq_of_healthy hv hh y p le_rfl, hpt]
+    obtain ⟨k, hk, ha, -⟩ := net.block x i B hx (.inl hB) y p (hpt.symm ▸ hyt)
+      (Family.tick_isCall hv hp) (hpt.symm ▸ htz) hdp.le hFp
+    exact ⟨k, hk.trans_lt hpj, ha⟩
+  · intro y i _ hR _
+    obtain ⟨t, ht⟩ := Family.restart_event hv hR
+    rw [evtTime_of_getElem ht]
+    exact restart_event_le_gst_of_healthy hv hh (List.mem_of_getElem? ht)
+
+section ReadPoints
+
+variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1 ep V)
     (sleepyRead : SleepyReadInputs ep V)
@@ -79,19 +141,20 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
           Goldilocks.Anc (HonestBlocks r) R D)
     (healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z,
       CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
-    (healthyService : ∀ (r : (epbsSystem ep V).Run) g z, HealthyRun r g → z ≤ r.2.horizon →
-      NetService r g z ∧ CatchRun r g (2 * r.1.ΔAC) ∧
-        ∀ y i, r.2.point.HonestAt y (evtTime r i) → RestartAt r y i → evtTime r i ≤ z →
-          evtTime r i ≤ max g 0)
     (cross : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCrossedParent r g a z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
     (origin : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningOrigin r g a z)
     (line : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningLine r g a z)
-    (gapTwo : ∀ (r : (epbsSystem ep V).Run) g a z, FinalGapTwoInputs r g a z)
-    (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
+
+include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead healthy outage
+  reportFollow healAfterReset cross unan origin line
+
+private theorem correct_of_readPoints_transfer
+    (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z) :
     EpbsGoldilocksCorrect (V := V) ep := by
   intro hfg htimeout
-  have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height reportFollow healthyService
+  have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height reportFollow
+    (healthyService_of_regime service)
   have seed (r : (epbsSystem ep V).Run) g a z : FinalAnchorSeed r g a z := by
     rw [finalAnchorSeed_iff]
     intro j Q i B run
@@ -101,8 +164,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
       (fun u dr => healAfterReset r g a u z run.1 run.2.1 dr) (line r g a z).supply
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
   exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_anchor_steps htimeout reset healAfterReset healthy localRead seed
-      (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
+    (healthyLive_of_anchor_steps htimeout reset healthy localRead seed transfer
       finalProposalRows (fun r g a z =>
         finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z) (cross r g a z)
           (unan r g a z) (line r g a z)))
@@ -111,6 +173,26 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
     hfg htimeout
+
+/-- Assemble the five AC rows using the predecessor-seat inputs at gap two. -/
+theorem correct_of_readPoints
+    (gapTwo : ∀ (r : (epbsSystem ep V).Run) g a z, FinalGapTwoInputs r g a z)
+    (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
+    EpbsGoldilocksCorrect (V := V) ep :=
+  correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
+    sleepyRead healthy outage reportFollow healAfterReset cross unan origin line
+    (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
+
+/-- Assemble the five AC rows using the held parent at the exact gap-two accepting call. -/
+theorem correct_of_readPoints_gapTwoParent
+    (gapTwo : ∀ (r : (epbsSystem ep V).Run) g a z, FinalGapTwoParent r g a z)
+    (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
+    EpbsGoldilocksCorrect (V := V) ep :=
+  correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
+    sleepyRead healthy outage reportFollow healAfterReset cross unan origin line
+    (fun r g a z => finalParentTransfer_of_gapTwoParent r (gapTwo r g a z) (parentLine r g a z))
+
+end ReadPoints
 
 open Classical in
 private theorem healthyCommittee {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
@@ -317,48 +399,97 @@ private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
 
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
 theorem optimisticBeacon
-    (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
+    (hfast : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
       ∀ g aR, DrainedAt ep r g aR b.slot (slotStart r b.slot + 2 * r.1.ΔAC) →
-      NextSlotFastCarry r b ∧
-        ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
-          r.2.cutTime n < slotStart r b.slot →
-          ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
-            b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
-            HighAt r (resetHeight r g) l.target.root → RunExtends r l.target ⟨b.root, .pending⟩)
+      (∃ j, i = j + 1) ∧ NextSlotFastCarry r b)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
       ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
         (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
-        NodesComparable r ⟨b.root, .pending⟩ l.target) :
+        l.slot + 1 = b.slot → NodesComparable r ⟨b.root, .pending⟩ l.target) :
     Batch.OptimisticBeacon (V := V) ep := by
-  refine optimisticBeacon_of_inputs ep
-    (fun _ _ _ _ ctx => proposed_slot_pos ((optCtx_iff ep).mp ctx).2.2.2.1) ?_ hslow ?_
-  · intro r avail i b ctx
-    obtain ⟨hv, hnc, -, hP, hB, ⟨g, aR, hD, -⟩, hprop⟩ := (optCtx_iff ep).mp ctx
-    have : Nonempty V := ⟨r.2.key b.proposer⟩
-    have hb := honestBlocks_of_proposal_held hv ⟨hP, hprop⟩
-      (proposal_held_after hv hnc ⟨hP, hprop⟩ (proposed_slot_pos hP))
-    obtain ⟨-, c, k, hc, hcs, hcr, hck⟩ :=
-      healthyPromptBallots hv hnc hP hb (by decide) hB hD.2.2.2.2.2
-    have hF := healthyCommittee hv hD.2.2.1 (g_le_floor g _ (by linarith [r.1.ΔAC_pos]))
-    have hK := jointCarryStep_of_rowSources hv hnc (g := g)
-      (fun _ _ _ hd _ => castRowSources_of_drained hv hnc hd)
-    obtain ⟨hnext, hruns⟩ := hFLC r avail i b ctx g aR hD
-    exact ⟨committeeHonestHalf_of_drained hv hD, hnext, resetHeight r g,
-      seedCarry_of_openingBallot hv hnc hD hF hK hc hcs hcr (by linarith [r.1.ΔAC_pos]), hruns⟩
-  intro r avail i b ctx v hRR hAJ g aR hD u hu₀ hu₁
-  obtain ⟨hv, hnc, -, hP, hB, -, hprop⟩ := (optCtx_iff ep).mp ctx
+  classical
+  intro r avail hv hnc hadm i b hP _ _ _ hB hRD hprop v hRR hAJ
+  have ctx : OptCtx ep r avail i b := (optCtx_iff ep).mpr ⟨hv, hnc, hadm, hP, hB, hRD, hprop⟩
+  obtain ⟨g, aR, hD, -⟩ := hRD
   have : Nonempty V := ⟨v⟩
   have hΔ := r.1.ΔAC_pos
+  have hs := proposed_slot_pos hP
   have hb := honestBlocks_of_proposal_held hv ⟨hP, hprop⟩
-    (proposal_held_after hv hnc ⟨hP, hprop⟩ (proposed_slot_pos hP))
+    (proposal_held_after hv hnc ⟨hP, hprop⟩ hs)
   obtain ⟨hRoot, c, k, hc, hcs, hcr, hck⟩ :=
     healthyPromptBallots hv hnc hP hb (by decide) hB hRR.2.1
   have hF := healthyCommittee hv hD.2.2.1 (g_le_floor g _ (by linarith))
   have hK := jointCarryStep_of_rowSources hv hnc (g := g)
     (fun _ _ _ hD _ => castRowSources_of_drained hv hnc hD)
   have hcz : r.2.cutTime (k + 1) ≤ 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC := by linarith
+  have hA := attSourcedByLock_of_drained hv hnc hD
+  have hseed := seedCarry_of_openingBallot hv hnc hD hF hK hc hcs hcr hcz
+  obtain ⟨⟨j, hij⟩, hnext⟩ := hfast r avail i b ctx g aR hD
+  have hti := Proposed.evtTime_eq_slotStart hP
+  have hy : r.2.point.HonestAt (r.2.key b.proposer) (evtTime r i) := by
+    rw [hti]
+    exact fun hf => hprop (r.2.point.faultyAt_mono (le_add_of_nonneg_right hΔ.le) hf)
+  have hi := (List.getElem?_eq_some_iff.mp hP.1).1
+  have hcut : HonestCut r (r.2.key b.proposer) i :=
+    ⟨hi.le, honestAt_of_le (cutTime_le hv (Nat.le_succ i) hi) hy⟩
+  have hz : slotStart r b.slot ≤ slotStart r b.slot + 2 * r.1.ΔAC :=
+    le_add_of_nonneg_right (by positivity)
+  have hFLC := fastLocksComparable_of_drained_seed hv hnc hD hadm hP
+    (show b.slot = b.slot - 1 + 1 by omega) hij hb hcut hy (hti.symm ▸ hz) hseed hnext
+  let m := ((epbsSystem ep V).trace r).endCut (slotStart r b.slot - 1)
+  have hm : m ≤ r.2.events.length := Nat.findGreatest_le _
+  have hmC : r.2.cutTime m < slotStart r b.slot := by
+    by_cases hm0 : m = 0
+    · rw [hm0]
+      exact Int.mul_pos (by positivity) (show (0 : Int) < b.slot by omega)
+    · have ht : r.2.cutTime m ≤ slotStart r b.slot - 1 :=
+        Nat.findGreatest_of_ne_zero rfl hm0
+      exact ht.trans_lt (sub_lt_self _ (by decide))
+  have slow : ∀ l ∈ (Reads.atCut r v m).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
+      NodesComparable r ⟨b.root, .pending⟩ l.target := by
+    intro l hl hf he
+    have hlt := lock_slot_lt_of_cut hv hm hmC hl
+    by_cases hgap : l.slot + 2 ≤ b.slot
+    · have hExp := Family.lockExpiry_atCut r v m l hl
+      change l.expiry ≤ l.slot + ep.k at hExp
+      have hDrain := hD.2.2.2.2.1
+      unfold drainTime at hDrain
+      have hRead := (sub_le_self (slotStart r b.slot) (by decide : (0 : Time) ≤ 1)).trans hz
+      have hsrc : SourceLock r (b.slot - ep.k) l m := sourceLock_iff.mpr
+        (Or.inr ⟨hm, v, readAt_honest hRR hRead, hl, by omega⟩)
+      exact nodesComparable_iff.mpr (Or.inr (slowLock_runExtends_proposal_of_ballotCarry
+        hv hnc ⟨hP, hprop⟩ hD hsrc (hmC.le.trans hz) hf (by omega) hgap hadm
+        (hti.symm ▸ hz) hmC hseed))
+    · exact hslow r avail i b ctx v hRR hAJ l hl hf he (by omega)
+  obtain ⟨-, hfb, hPH⟩ := hB
+  let Hn := (r.2.sel (.c1 b.slot)).filter
+    (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
+  have hFault := honestSeats_fault hfb hRR.2.1
+  have hHne : Hn.Nonempty := by
+    rw [Finset.nonempty_iff_ne_empty]
+    intro he
+    change 4 * (r.2.sel (.c1 b.slot) \ Hn).card < (r.2.sel (.c1 b.slot)).card at hFault
+    rw [he, Finset.sdiff_empty] at hFault
+    omega
+  suffices hline : ∀ u, 4 * r.1.ΔAC * b.slot ≤ u → u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC →
+      HonestTargetsOnLineBefore r (resetHeight r g) b (((epbsSystem ep V).trace r).endCut u) ∧
+      (b ∈ (localAt ep r v u).node.fg.tree →
+        resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h) ∧
+      (b ∈ (localAt ep r v u).node.fg.tree →
+        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b) by
+    exact optimisticBeacon_read hv (honestBlocks_rootInj hv hnc) hb v Hn hs
+      (Finset.filter_subset _ _) hFault (sel_c1_card hv b.slot)
+      (fun k hk => (Finset.mem_filter.mp hk).2) hHne hPH hAJ
+      (window_arrivals hv (honestBlocks_rootInj hv hnc) hb hPH hRR Hn (Finset.filter_subset _ _)
+        fun k hk => (Finset.mem_filter.mp hk).2)
+      hFLC (readAt_honest hRR (by linarith)) slow hD
+      (fun u h₀ h₁ => (hline u h₀ h₁).2.2)
+      fun u h₀ h₁ => ⟨readAt_honest hRR (by linarith), readAt_honestRead hRR hAJ h₀ h₁,
+        readAt_slot hv hRR hAJ h₀ h₁, (hline u h₀ h₁).1, (hline u h₀ h₁).2.1,
+        fun Y hY => (readAt_store_slot hv h₁ Y hY).trans (Nat.le_succ _)⟩
+  intro u hu₀ hu₁
   have hvoted := lineVotedBy_iff.mpr ⟨c, k, hc, hcz, hcs.ge,
     ballotAbove_iff.mpr ⟨b, hb, rfl, b, hb, hcr.symm, .refl⟩⟩
   let j := ((epbsSystem ep V).trace r).endCut u
@@ -385,7 +516,6 @@ theorem optimisticBeacon
       (honestBlocks_subset_held hb) (hBr.trans (hRoot d m hd hs hdh))
     subst B
     exact Or.inl .refl
-  have hA := attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF)
   have hh : b ∈ (Reads.atCut r v j).node.fg.tree → _ :=
     hHigh_of_drained hv hnc hD hF hK hc hcz hcs.ge hb hcr
   refine ⟨honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hv hnc) hA hlines, hh, ?_⟩

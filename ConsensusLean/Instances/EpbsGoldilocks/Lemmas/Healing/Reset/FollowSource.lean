@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
@@ -7,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -68,6 +70,42 @@ theorem report_source_lock {y : V} {j p : Nat} {Φ : Frame (Fintype.card V)}
   refine ⟨l, hl, hlf, hls, L, hL, ?_, hRL⟩
   rw [← hCr, ← hLC]
   rfl
+
+/-- A report reads a joint lock at its attest duty, not necessarily a lock already present
+at the pre-event cut. The report's block is below the stored target even when `live` clips it. -/
+theorem report_jointLock (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j p : Nat} {Φ : Frame (Fintype.card V)} {E R : Beacon (Fintype.card V)}
+    (hrep : ReportEntry r y j p Φ E) (hy : r.2.point.HonestAt y (evtTime r j))
+    (hR : R ∈ Φ.tree) (hRE : eraseBlock R = E) :
+    ∃ l, JointLock r ((Family.params (Reads.atCut r y j)).slot (evtTime r j) - 2) l (j + 1) ∧
+      ∃ L ∈ (fgBeforeCall r y j p).tree, L.root = l.target.root ∧
+        Anc (HonestBlocks r) R L := by
+  obtain ⟨e, he, ℓ, hc, hcall, hΦ, a, l, ha, hdom, hl, hf, hage, _, ⟨D, hD, hDr⟩, hal⟩ :=
+    report_entry_source hrep
+  have hframe := hΦ.symm.trans (report_frame_eq_replay he hc hcall)
+  have hj := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
+  have hreach := reachable_fgBeforeCall (r := r) y j p
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree := by
+    rw [hframe]
+    exact (Store.accepted_tree _ _ _ _ hreach).2.1.1.mono fun _ h => h.1
+  obtain ⟨Y, hY, hYr, _⟩ := hdom
+  have hRr := (congrArg Block.root (hRE.trans ha)).trans
+    (AC.beacon_spec (sp := Family.params (Reads.atCut r y j))
+      (Φ := eraseFrame Φ) ⟨Y, hY.1, hYr⟩).2
+  obtain ⟨L, hL, rfl⟩ := hD
+  have hRL := anc_of_erased_extends hinj hR hL hRr hDr hal
+  obtain ⟨t, pre, e', hev, hw, hds, _, he', hepre⟩ := report_acPre_tickPre hrep
+  obtain rfl : e' = e := Option.some.inj (he'.symm.trans he)
+  have ht : evtTime r j = t := by simp [evtTime, Model.Run.cutTime, hev]; rfl
+  refine ⟨l, jointLock_iff.mpr (Or.inr
+    ⟨y, j, t, pre, [.retry], rfl, hev, hw, hds, ht ▸ hy, ?_, hf, by omega⟩),
+    L, (hframe ▸ hL).1, hDr, hRL.mono ?_⟩
+  · have hpre : e'.acPre = (Family.tickPre r y j t pre).1.st.node.ac := by
+      erw [Family.tickPre_eq r y j t pre]
+      exact hepre
+    exact hpre ▸ hl
+  · intro X hX
+    exact fgBeforeCall_honestBlocks hv hj hy (hframe ▸ hX).1
 
 /-- **The locks a report starts from have slot at most the report's slot** (the `LockSlot`
 invariant at the attest duty's pre-state, `report_acPre_tickPre`). -/
