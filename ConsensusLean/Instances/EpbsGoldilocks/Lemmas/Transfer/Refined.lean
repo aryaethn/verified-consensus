@@ -1095,7 +1095,8 @@ theorem cast_full_line_ready_of_accepted {V : Type} [Fintype V] [DecidableEq V]
   intro hTree hViable a d hd
   obtain ⟨W, hWViable, hWmem, hQW, hWstamp⟩ := hViable
   refine AC.walkDomain_of_line (sp := Family.params (Reads.atCut r y k)) (A := A)
-    (Φ := q.frame) (t := q.time) (b := Q) hTree hRoot (cast_frame_F_mem r hv hq hh) hMem ?_ ?_ a d ?_
+    (Φ := q.frame) (t := q.time) (b := Q) hTree hRoot
+    (cast_frame_F_mem r hv hq hh) hMem ?_ ?_ a d ?_
   · intro B hB hFB hBQ
     exact Goldilocks.Frame.mem_viableTree_iff.mpr
       ⟨⟨hB, Or.inr ⟨Q, hMem, hqs.symm, hBQ⟩⟩, hFB,
