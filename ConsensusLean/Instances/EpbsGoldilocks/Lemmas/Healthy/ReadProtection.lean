@@ -17,6 +17,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
@@ -1237,6 +1238,106 @@ theorem finalized_onChain_of_storeAnc {y : V} {T : Time} {B : Beacon (Fintype.ca
     (Family.retained_headers r y k).2 ⟨B, hB, rfl⟩
     (extends_pending_of_anc (fun _ hz => hz) (boundTree_erase bound) (anc_erase (Φ := Φ) h))
   exact ⟨status, hm⟩
+
+open Goldilocks Model FGProjection.RunCuts in
+private theorem projected_time_before {hn : 0 < (pubOf r.1).n} {e k : Nat}
+    (hk : k < offs r.2 hn e) (he : e ≤ r.2.events.length) {t : Time}
+    (ht : ∀ l < e, evtTime r l ≤ t) : (runTrace r.2 hn).projFG.time k ≤ t := by
+  have hcut : k < (cuts r.2 hn).length := by
+    rw [cuts_length]
+    exact hk.trans_le (offs_mono r.2 hn he)
+  let c := (cuts r.2 hn)[k]
+  have hc : (cuts r.2 hn)[k]? = some c := List.getElem?_eq_getElem hcut
+  obtain ⟨_, _, hp, _⟩ := cuts_inv r.2 hn hc
+  have hce : c.1 < e := by
+    by_contra! hle
+    have := offs_mono r.2 hn hle
+    omega
+  change (runTrace r.2 hn).time k ≤ t
+  rw [time_of hc, evTime_of (List.getElem?_eq_getElem (hce.trans_le he))]
+  simpa only [evtTime, Run.cutTime, List.getElem?_eq_getElem (hce.trans_le he)] using ht c.1 hce
+
+open Goldilocks Model FGProjection.RunCuts in
+private theorem projected_store {hn : 0 < (pubOf r.1).n} {e : Nat}
+    (he : e ≤ r.2.events.length) (y : V) :
+    (runTrace r.2 hn).projFG.store (r.2.ownKey y) (offs r.2 hn e) =
+      (Reads.atCut r y e).node.fg := by
+  have h := congrArg Prod.fst (state_offs r.2 hn he (r.2.ownKey y))
+  change _ = (r.2.stateBefore e (r.2.key (r.2.key.symm y))).st.node.fg at h
+  rwa [Equiv.apply_symm_apply] at h
+
+open Goldilocks Model FGProjection.RunCuts in
+/-- From the fourth anchor's native acceptance to finalized output at the reader's end cut.
+Relay is needed only if the reader's finalized floor is below the fourth anchor. -/
+theorem final_window_onChain_of_replay (hn : 0 < (pubOf r.1).n) (hv : (epbsSystem ep V).Valid r)
+    (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
+      ((runTrace r.2 hn).HonestBlocksAt (honestAt r.2)) (runTrace r.2 hn).projFG)
+    {g z T : Time} {x y : V} {i j : Nat} {A B F : Beacon (Fintype.card V)}
+    (net : NetService r g z) (source : AcceptAt r x i B)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hg : g ≤ evtTime r i)
+    (call : IsCall r y j) (hz : evtTime r j ≤ z) (hT : evtTime r j ≤ T)
+    (ht : evtTime r j = evtTime r i + r.1.ΔAC)
+    (normalized : ∀ k ≤ j, deadline r y k (max (evtTime r i) g) r.1.ΔAC = evtTime r j)
+    (ready : ReadyRead ep r y T)
+    (faults : ((honestAt r.2 (max (evtTime r i) T))ᶜ : Set (Fin (Fintype.card V))).ncard <
+      2 * (sp ep r.1 hn).toParams.fg.q - Fintype.card V)
+    (nonGenesis : B.root ≠ ep.genesisRoot)
+    (replay : let st := (Reads.atCut r x (i + 1)).node.fg
+      st.blocks (st.σ B.root).F = some F ∧ st.Anc A F) :
+    ∃ status, OnChain ep r .finalized y T (eraseBlock A) status := by
+  let e := ((epbsSystem ep V).trace r).endCut T
+  have he : e ≤ r.2.events.length := Nat.findGreatest_le _
+  have hje : j < e := event_lt_endCut call.1 hT
+  have hi : i + 1 ≤ r.2.events.length := source.1
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have before {k m : Nat} (hkm : k < m) (hm : m ≤ r.2.events.length) :
+      evtTime r k ≤ r.2.cutTime m := laws.cutTime_mono (k + 1) m hkm hm
+  have ey : r.2.cutTime e = T := (ready.readyCut_endCut hv).1
+  have hs : 0 ≤ evtTime r i := laws.cutTime_mono 0 (i + 1) (Nat.zero_le _) hi
+  have honest (v : V) {t : Time} (h : r.2.point.HonestAt v t) : r.2.ownKey v ∈ honestAt r.2 t := by
+    apply (mem_honestAt r.2).mpr
+    change r.2.key (r.2.key.symm v) ∉ r.2.faultyAt t
+    rwa [Equiv.apply_symm_apply]
+  have readHonest : r.2.point.HonestAt y (evtTime r j) :=
+    fun bad => ready.2.2.1 (r.2.faultyAt_mono hT bad)
+  have hsrc := projected_store (hn := hn) hi x
+  have hread := projected_store (hn := hn) he y
+  have hcall := projected_store (hn := hn) (hje.le.trans he) y
+  have srcObs k (hk : k < offs r.2 hn (i + 1)) : (runTrace r.2 hn).projFG.time k ≤ evtTime r i :=
+    projected_time_before hk hi (fun _ hl => before hl hi)
+  have readObs k (hk : k < offs r.2 hn e) : (runTrace r.2 hn).projFG.time k ≤ T :=
+    projected_time_before hk he (fun _ hl => ey ▸ before hl he)
+  have held := accepted_mem_post source
+  apply finalized_onChain_of_storeAnc
+  change (Reads.atCut r y e).node.fg.Anc A (Reads.atCut r y e).node.fg.F
+  rw [← hread]
+  apply final_window_reader_cache run hs ready.1 (honest x hx) (honest y ready.2.2.1)
+    srcObs readObs faults (hsrc ▸ held) (hsrc ▸ replay.1) (hsrc ▸ replay.2)
+  intro floor
+  have hrw (m : Nat) (hm : offs r.2 hn m ≤ offs r.2 hn e) :
+      FGTrace.store ((runTrace r.2 hn).projFG.upTo T) (r.2.ownKey y) (offs r.2 hn m) =
+      (runTrace r.2 hn).projFG.store (r.2.ownKey y) (offs r.2 hn m) :=
+    congrArg Prod.fst (Trace.upTo_state _ _ (fun l hl => readObs l (hl.trans_le hm)))
+  have hj' := offs_mono r.2 hn hje.le
+  have floorGrow := projected_cache_grows (run.upTo ready.1) (honest y ready.2.2.1) hj'
+  rw [hrw j hj', hrw e le_rfl] at floorGrow
+  have sourceStore : FGTrace.store ((runTrace r.2 hn).projFG.upTo (evtTime r i))
+      (r.2.ownKey x) (offs r.2 hn (i + 1)) = (Reads.atCut r x (i + 1)).node.fg :=
+    (congrArg Prod.fst (Trace.upTo_state _ _ srcObs)).trans hsrc
+  have anc := Store.anc_of_U (run.upTo hs) (honest x hx)
+    (floorGrow.trans floor) (sourceStore ▸ held)
+  have sub : (Reads.atCut r x (i + 1)).node.fg.tree ⊆ HonestBlocks r :=
+    fun _ h => ⟨x, i + 1, evtTime r i, hi, hs, fun _ hl => before hl hi, hx, h⟩
+  have floorNative : Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B :=
+    hcall ▸ (sourceStore ▸ anc).mono sub
+  obtain ⟨k, hk, ha, _⟩ := finalRelay_at_deadline net hx source hg readHonest call hz ht
+    normalized floorNative
+  have hke := offs_mono r.2 hn (show k + 1 ≤ e from hk.trans_le hje.le)
+  have post := (hrw (k + 1) hke).trans (projected_store (ha.1) y)
+  rcases Store.tree_accepted (run.upTo ready.1) (honest y ready.2.2.1)
+    (post ▸ accepted_mem_post ha) with hgen | ⟨l, hl, hal⟩
+  · exact (nonGenesis (congrArg Block.root hgen)).elim
+  · exact ⟨l, hl.trans_le hke, (Trace.upTo_callAt _).mp hal |>.2⟩
 
 end Consensus.EpbsGoldilocks
 
