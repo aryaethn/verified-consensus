@@ -24,7 +24,8 @@ theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
-    (hS : RefinedSameSlot r Q) (hQc : StatusCutSource r Q) (hE : StatusEventSupport r Q z)
+    (hS : RefinedSameSlot r Q) (hP : CastLockProvenance r)
+    (hQc : StatusCutSource r Q) (hE : StatusEventSupport r Q z)
     (hFin : StatusFinalCase r Q z) (hDom : StatusDomainInput r Q z)
     (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
@@ -34,7 +35,7 @@ theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
       ∀ a j', EmittedAt r a j' → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
     StatusCarried r Q z :=
-  statusCarried_of_drained_noSplit hv hnc hD hC hFin
+  statusCarried_of_drained_noSplit hv hnc hD hC hFin hP
     (statusLockNoSplit_of_sources hv hnc hC hS hQc hQz hBA
       (statusConfirmNoSplit_of_support hv hnc hC hQz hBA hE))
     hDom hFirst hQg hQz hBA hFB (statusLineSampled_of_drained hv hnc hD hC hQg hFB)

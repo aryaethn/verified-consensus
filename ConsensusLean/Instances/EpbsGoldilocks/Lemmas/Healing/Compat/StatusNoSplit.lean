@@ -87,7 +87,7 @@ def StatusConfirmNoSplit (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop)
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
     StatusPrior r Q z j → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
-      ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+      ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, c ∉ q'.heads.support → ∀ x,
         Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
         ¬ RunExtends r ⟨L.target.root, st'⟩ x
 
@@ -96,7 +96,7 @@ theorem statusConfirmNoSplit_iff {Q : Lock → Nat → Prop} {z : Time} :
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
       StatusPrior r Q z j → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
-        ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+        ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, c ∉ q'.heads.support → ∀ x,
           Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
           ¬ RunExtends r ⟨L.target.root, st'⟩ x := Iff.rfl
 
@@ -220,14 +220,14 @@ own slot-`c.slot` ballot does not exist yet (`A.voted ≠ c.slot`). -/
 def StatusEventSupport (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
-    ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+    ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, c ∉ q'.heads.support → ∀ x,
       Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
       ∃ a j', j' < j ∧ EmittedAt r a j' ∧ L.slot < a.slot ∧ RunExtends r x a.target
 
 theorem statusEventSupport_iff {Q : Lock → Nat → Prop} {z : Time} : StatusEventSupport r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
-      ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+      ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, c ∉ q'.heads.support → ∀ x,
         Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
         ∃ a j', j' < j ∧ EmittedAt r a j' ∧ L.slot < a.slot ∧ RunExtends r x a.target := Iff.rfl
 
@@ -240,9 +240,9 @@ theorem statusConfirmNoSplit_of_support (hv : (epbsSystem ep V).Valid r)
       r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
     (hE : StatusEventSupport r Q z) : StatusConfirmNoSplit r Q z := by
   rw [statusConfirmNoSplit_iff]
-  intro L n hL hst c j hc hjz hlt _ hprior st' hst' hne q' hq' x hx hxB
+  intro L n hL hst c j hc hjz hlt _ hprior st' hst' hne q' hq' hcq x hx hxB
   obtain ⟨a, j', hj', ha, has, hxa⟩ :=
-    statusEventSupport_iff.mp hE L n hL hst c j hc hjz hlt q' hq' x hx
+    statusEventSupport_iff.mp hE L n hL hst c j hc hjz hlt q' hq' hcq x hx
   have hi : j < r.2.events.length := emittedAt_lt_length hv hc
   have hj'z : r.2.cutTime (j' + 1) ≤ z := (cutTime_le hv (by omega) hi).trans hjz
   have hLa := statusPrior_iff.mp hprior L n hL hst a j' hj' ha hj'z has
