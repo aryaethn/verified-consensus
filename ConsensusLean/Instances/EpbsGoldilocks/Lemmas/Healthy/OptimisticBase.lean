@@ -449,6 +449,23 @@ def BaseWin (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
         LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
           l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target)
 
+/-- The antecedents of the base at a node. -/
+abbrev BaseAnte (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
+    (seats Hn F : Finset (Fin (Fintype.card V))) (T : Set (Beacon (Fintype.card V)))
+    (L : Family.Local ep (Model.pubOf r.1)) (P : Prop) : Prop :=
+  L.node.fg.tree ⊆ T → (∃ X ∈ L.node.fg.tree, X.root = x.root ∧ L.node.fg.Anc L.node.fg.F X) →
+    L.node.ac.restartTime ≤ (((Family.params L).ts ((s : Int) - 1) : Time) : WithBot Time) →
+    PoolAboveRun r x s seats Hn F L.node.ac.heads → P
+
+theorem baseWin_iff {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.card V))}
+    {T : Set (Beacon (Fintype.card V))} {R : State (Fintype.card V) → Prop}
+    {L : Family.Local ep (Model.pubOf r.1)} : BaseWin r x s seats Hn F T R L ↔
+      BaseAnte r x s seats Hn F T L
+        (AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac ∧
+          (AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac ∧ R L.node.ac →
+            LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
+              l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target)) := Iff.rfl
+
 theorem BaseWin.congr {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.card V))}
     {T : Set (Beacon (Fintype.card V))} {R : State (Fintype.card V) → Prop}
     {L U : Family.Local ep (Model.pubOf r.1)} (h : BaseWin r x s seats Hn F T R L)
@@ -461,14 +478,6 @@ theorem BaseWin.congr {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.ca
   obtain ⟨h3, l, hl, hrest⟩ := h2 hB
   refine ⟨by rw [hn]; exact LocalExtends.congr (by rw [hn]) h3, l, by rw [hn]; exact hl,
     hrest.1, hrest.2.1, hrest.2.2.1, LocalExtends.congr (by rw [hn]) hrest.2.2.2⟩
-
-/-- The antecedents of the base at a node. -/
-abbrev BaseAnte (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
-    (seats Hn F : Finset (Fin (Fintype.card V))) (T : Set (Beacon (Fintype.card V)))
-    (L : Family.Local ep (Model.pubOf r.1)) (P : Prop) : Prop :=
-  L.node.fg.tree ⊆ T → (∃ X ∈ L.node.fg.tree, X.root = x.root ∧ L.node.fg.Anc L.node.fg.F X) →
-    L.node.ac.restartTime ≤ (((Family.params L).ts ((s : Int) - 1) : Time) : WithBot Time) →
-    PoolAboveRun r x s seats Hn F L.node.ac.heads → P
 
 /-- **One AC call of a node carries the base** at a time of slot `s` before the regular
 confirmation, from the locks on `x`'s line before the call and, unless the call is a block call,
