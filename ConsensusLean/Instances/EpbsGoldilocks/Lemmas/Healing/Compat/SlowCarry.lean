@@ -53,19 +53,16 @@ open Classical in
 including when the veto prevents it updating `latestConfirmed`. -/
 private theorem AC.regular_saved_tally {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (s : Nat) :
-    ∃ q, q.kind = .regular ∧ q.slot = s ∧
-      (regular sp A Φ t s).tallies = q :: A.tallies ∧
-      (regular sp A Φ t s).saved = Function.update A.saved (s : Int)
-        (Confirmation.getConfirmation q.frame q.slot q.heads) := by
-  refine ⟨⟨.regular, Φ, t, s, {A.headView Φ s ⊤ with support :=
-    (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support},
-    none, none, none⟩, rfl, rfl, ?_⟩
+    let q : Tally sp.n := ⟨.regular, Φ, t, s, { A.headView Φ s ⊤ with support :=
+      (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support }, none, none, none⟩
+    (regular sp A Φ t s).saved = Function.update A.saved (s : Int)
+      (Confirmation.getConfirmation q.frame q.slot q.heads) := by
   unfold regular
   dsimp only
   split
-  · exact ⟨rfl, rfl⟩
+  · rfl
   · simp only [record]
-    split_ifs <;> exact ⟨rfl, rfl⟩
+    split_ifs <;> rfl
 
 private theorem AC.optimistic_saved_eq {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) : (optimistic sp A Φ t).saved = A.saved := by
@@ -143,6 +140,37 @@ theorem savedRead_gate_of_some {V : Type} [Fintype V] [DecidableEq V] {ep : Epbs
       exact hex ⟨i, hi, phase ht hslot ▸ he⟩)
     rw [hInit] at hx
     cases hx
+
+open Family in
+/-- Turn a saved row at its writing gate into an honest regular read. The exact tally
+membership comes from `regularTally_mem_talliesAt`; the cut's saved row comes from the
+first-call saved-row equation. The latter is about `saved`, not `latestConfirmed`. -/
+theorem regularRead_of_saved_gate {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} {v : V} {i s : Nat} {t : Time} {x : Node}
+    (hi : i < r.2.events.length) (hv : r.2.point.HonestAt v (r.2.cutTime (i + 1)))
+    (hx : (Reads.atCut r v (i + 1)).node.ac.saved s = some x)
+    (hGate : let L := Reads.atCut r v i
+      let sp := params L
+      let A := eraseState L.node.ac
+      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+      (Reads.atCut r v (i + 1)).node.ac.saved s = (AC.regular sp A Φ t s).saved s)
+    (hTally : let L := Reads.atCut r v i
+      let sp := params L
+      let A := eraseState L.node.ac
+      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+      (⟨.regular, Φ, t, s, { A.headView Φ s ⊤ with support :=
+        (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support }, none, none, none⟩ : Tally sp.n)
+        ∈ Reads.talliesAt r v i) :
+    ∃ q, RegularRead r v i q s x := by
+  let L := Reads.atCut r v i
+  let A := eraseState L.node.ac
+  let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+  let sp := params L
+  let q : Tally sp.n := ⟨.regular, Φ, t, s, { A.headView Φ s ⊤ with support :=
+    (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support }, none, none, none⟩
+  refine ⟨q, regularRead_iff.mpr ⟨hi, hv, hTally, rfl, rfl, ?_⟩⟩
+  change _ = (AC.regular sp A Φ t s).saved s at hGate
+  rwa [hGate, AC.regular_saved_tally, Function.update_self] at hx
 
 /-- A slow source lies below the confirmation of its honest regular writer. An optimistic
 write cannot account for it, even if its target has since moved to an ancestor. -/
