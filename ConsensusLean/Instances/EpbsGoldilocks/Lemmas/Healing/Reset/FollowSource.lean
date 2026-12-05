@@ -71,10 +71,10 @@ theorem report_source_lock {y : V} {j p : Nat} {Φ : Frame (Fintype.card V)}
 /-- **The fast-lock carry in a frame window** (named input; stock
 `RegularTransfer.lean:244`, `regular_later_heads_at`, second clause). In a warm frame window,
 every honest proposal at least two slots after an honest cut holding a live fast lock of slot
-at least that cut's slot minus two extends the held block that the lock names. (A held lock's
-slot is at most its cut's slot, by the `LockSlot` invariant, so this is stock's `l.slot + 2`
-offset.) To be supplied from the joint carry in its pre-reset
-form. -/
+at least that cut's slot minus two extends the held block that the lock names. The offset is
+from the cut's slot, which is at least the lock's slot, so this is weaker than stock's
+`l.slot + 2` for a lock first held in the slot after its own (a regular fast lock). To be
+supplied from the joint carry in its pre-reset form. -/
 def WindowFastCarry (r : (epbsSystem ep V).Run) (g b : Time) (s₀ N M : Nat) (top : Prop)
     (J : Beacon (Fintype.card V)) : Prop :=
   HealthyRun r g → NetService r g b → CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon →
