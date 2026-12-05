@@ -111,6 +111,17 @@ def ProtectedPrefixAt (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) :
     (Extends Φ floor x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
       Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time))
 
+theorem protectedPrefixAt_iff {y : V} {k : Nat} {x : Node} : ProtectedPrefixAt r y k x ↔
+    RunExtends r x ⟨(Goldilocks.Node.frame (Reads.atCut r y k).node).F.root, .pending⟩ ∨
+      (Extends (Goldilocks.Node.frame (Reads.atCut r y k).node)
+          ⟨(Goldilocks.Node.frame (Reads.atCut r y k).node).F.root, .pending⟩ x ∧
+        Extends (Goldilocks.Node.frame (Reads.atCut r y k).node) x
+          (Reads.atCut r y k).node.ac.latestConfirmed ∧
+        Extends (Goldilocks.Node.frame (Reads.atCut r y k).node) x
+          (AC.anchor (Family.params (Reads.atCut r y k)) (Reads.atCut r y k).node.ac
+            (Goldilocks.Node.frame (Reads.atCut r y k).node) (Reads.atCut r y k).time)) :=
+  Iff.rfl
+
 /-- The exact read is either the finalized floor or a node below the current
 record. Even when the record is absent from the frame, the read extends the floor. -/
 theorem confirmedReadAtCut_record_or_floor (r : (epbsSystem ep V).Run) (y : V) (k : Nat) :

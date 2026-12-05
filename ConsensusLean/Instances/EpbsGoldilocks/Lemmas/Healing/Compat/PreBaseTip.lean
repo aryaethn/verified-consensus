@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
@@ -8,6 +9,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 
 /-! # Confirmed tips whose record predates the opening's regular read
 
@@ -15,7 +20,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 read of the opening's slot. A ready reader's record evolves after `d` only by confirmation writes
 at events after `d`, which are post-base confirmation outputs (`ConfRecord`); so its record is
 either such an output or its record at the last cut before those events. That record extends the
-opening `⟨B, PENDING⟩` (`AfterOpening`) and is below a reset source (`BelowResetSource`).
+opening `⟨B, PENDING⟩` (D3's opening protection at `d`, for a reader ready then) and is below a
+reset source (`BelowResetSource`).
 `preBaseTipCovered_of_parts` composes these; it covers every non-floor tip, whatever its record's
 writer. -/
 
@@ -25,19 +31,13 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **Named input: the record after the opening's regular read extends the opening.** For a ready
-reader at a cut in `(d, z]`, the cut `N` at or before it that splits its events at `d` (those
-before `N` at or before `d`, those from `N` up to the reader's cut after `d`) has a record
-extending `⟨B, PENDING⟩`. -/
-def AfterOpening (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) (d z : Time) : Prop :=
-  ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
-    ∃ N ≤ i, (∀ k < N, evtTime r k ≤ d) ∧ (∀ k, N ≤ k → k < i → d < evtTime r k) ∧
-      RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v N).node.ac.latestConfirmed
+/-- **Named input (G1): a ready reader after the opening's regular read was ready at it.** -/
+def ReadyAtOpening (r : (epbsSystem ep V).Run) (d z : Time) : Prop :=
+  ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z → ReadyRead ep r v d
 
-theorem afterOpening_iff {B : Beacon (Fintype.card V)} {d z : Time} :
-    AfterOpening r B d z ↔ ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
-      ∃ N ≤ i, (∀ k < N, evtTime r k ≤ d) ∧ (∀ k, N ≤ k → k < i → d < evtTime r k) ∧
-        RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v N).node.ac.latestConfirmed := Iff.rfl
+theorem readyAtOpening_iff {d z : Time} : ReadyAtOpening r d z ↔
+    ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z → ReadyRead ep r v d :=
+  Iff.rfl
 
 /-- **Named input: a record extending the opening is below a reset source.** At an honest cut
 whose events are all at or before `d`, a record extending `⟨B, PENDING⟩` is below the target of a
@@ -83,24 +83,67 @@ private theorem record_after (hv : (epbsSystem ep V).Valid r) {d z : Time} {v : 
       obtain ⟨m, hm⟩ := confirmedEventAt_of_write he hc hw
       exact confRecord_iff.mpr ⟨v, k, p, m, hm, hd k hNk (by omega), hkz, hvk, trivial⟩
 
+/-- A node below a reader's finalized floor stays below its later floors (as
+`floor_coverage_mono`). -/
+private theorem floor_mono (hclean : CleanRun r) {y : V} {j k : Nat}
+    (hjk : j ≤ k) (hk : HonestCut r y k) {x : Node}
+    (hx : RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
+    RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := by
+  have hsub := store_subset_honestBlocks hclean.1 hk.1 hk.2
+  have hF : (Reads.atCut r y j).node.fg.F ∈ (Reads.atCut r y k).node.fg.tree :=
+    Family.fg_blocks_mono hclean.1 y hjk
+      (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+  exact runExtends_trans hx (runExtends_pending_of_anc (honestChildBinds hclean.1 hclean.2)
+    (hsub hF) ((Family.F_anc_le hclean.1 y hjk).mono hsub) .pending)
+
+/-- Events before the cut ending time `u` are at most `u`. -/
+private theorem evtTime_le_of_lt_endCut (hv : (epbsSystem ep V).Valid r) {u : Time} {j : Nat}
+    (h : j < ((epbsSystem ep V).trace r).endCut u) : evtTime r j ≤ u := by
+  have hk : ((epbsSystem ep V).trace r).endCut u ≤ r.2.events.length := Nat.findGreatest_le _
+  have hle : r.2.cutTime (((epbsSystem ep V).trace r).endCut u) ≤ u :=
+    Nat.findGreatest_of_ne_zero rfl (Nat.ne_of_gt (lt_of_le_of_lt (Nat.zero_le j) h))
+  obtain ⟨k, hk'⟩ : ∃ k, ((epbsSystem ep V).trace r).endCut u = k + 1 :=
+    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
+  rw [hk'] at h hk hle
+  exact (Family.evtTime_le_evtTime hv (Nat.le_of_lt_succ h) (by omega)).trans hle
+
 set_option backward.isDefEq.respectTransparency false in
-/-- **`PreBaseTipCovered` at the opening's regular read** from `AfterOpening` and
-`BelowResetSource`: the tip is below its record (`confirmedReadAtCut_record_or_floor`), which is
-a post-base confirmation output or the record at `N`, below a reset source. -/
-theorem preBaseTipCovered_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Time}
-    {B : Beacon (Fintype.card V)} (hA : AfterOpening r B d z) (hS : BelowResetSource r g B d z) :
+/-- **`PreBaseTipCovered` at the opening's regular read** from the opening protection at the end
+cut of `d` (`ProtectedPrefixAt`, D3's opening-protection input), `ReadyAtOpening` and
+`BelowResetSource`. After the end cut `N` of `d` the record is unchanged or a post-base
+confirmation output (`lastWrite_atCut`). An unchanged record is above the tip, which is above the
+reader's floor (`confirmedReadAtCut_record_or_floor`); protection puts `⟨B, PENDING⟩` below the
+floor at `N` (hence below the floor now) or below the record at `N`. -/
+theorem preBaseTipCovered_of_parts (hclean : CleanRun r) {g d z : Time}
+    {B : Beacon (Fintype.card V)}
+    (hkeep : ∀ y, ReadyRead ep r y d →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩)
+    (hready : ReadyAtOpening r d z) (hS : BelowResetSource r g B d z) :
     PreBaseTipCovered r g d z d (fun _ _ => True) := by
+  have hv := hclean.1
   refine preBaseTipCovered_iff.mpr ?_
   intro v i hvi hd hiz hne _
   have hcut : HonestCut r v i := ⟨hvi.1, hvi.2.1⟩
-  have hrec := (confirmedReadAtCut_record_or_floor r v i).2.resolve_left hne
+  obtain ⟨hfl, hrec⟩ := confirmedReadAtCut_record_or_floor r v i
+  have hrec := hrec.resolve_left hne
   have hx := runExtends_of_honestCut hv hcut hrec
-  obtain ⟨N, hNi, hbefore, hafter, hBN⟩ := hA v i hvi hd hiz
+  set N := ((epbsSystem ep V).trace r).endCut d with hNdef
+  have hNi : N ≤ i := batch_endCut_le_of_later hv hd
+  have hbefore : ∀ k < N, evtTime r k ≤ d := fun k hk => evtTime_le_of_lt_endCut hv hk
+  have hafter : ∀ k, N ≤ k → k < i → d < evtTime r k := fun k hNk hki => by
+    by_contra hn
+    exact absurd (event_lt_endCut (by have := hvi.1; omega) (not_lt.mp hn)) (not_lt.mpr hNk)
   rcases record_after hv (d := d) (z := z) (N := N) i hNi hvi.1 hiz hvi.2.1 hafter with
     heq | hconf
   · have hNle : r.2.cutTime N ≤ r.2.cutTime i := cutTime_le hv hNi hvi.1
     have hNcut : HonestCut r v N :=
       ⟨hNi.trans hvi.1, fun hf => hvi.2.1 (r.2.point.faultyAt_mono hNle hf)⟩
+    have hBN : RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v N).node.ac.latestConfirmed := by
+      rcases protectedPrefixAt_iff.mp (hkeep v (hready v i hvi hd hiz)) with hfloor | ⟨-, hBr, -⟩
+      · rw [← heq]
+        exact runExtends_trans (runExtends_trans (floor_mono hclean hNi hcut hfloor)
+          (runExtends_of_honestCut hv hcut hfl)) hx
+      · exact runExtends_of_honestCut hv hNcut hBr
     refine ⟨_, healedQ_iff.mpr (Or.inl (hS v N hNcut hbefore hBN)), ?_⟩
     rw [← heq]
     exact hx
