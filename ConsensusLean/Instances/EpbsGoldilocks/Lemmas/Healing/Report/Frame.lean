@@ -61,6 +61,33 @@ theorem toFG_extends_pending {sp : Goldilocks.AC.ACParams} {A : State sp.n} {Φ 
   change (if AC.joined sp S t then (Confirmation.deepest Ψ p).map (AC.beacon sp Ψ) else none) = _
   rw [ite_eq_left hjoin, hm, Option.map_some, he, hRe]
 
+/-- Read PENDING eligibility and the live lock in the report's frame, not the
+regular update's frame. For an exact PENDING lock the viability witness suffices;
+no FULL envelope or sample is needed. -/
+theorem pending_live_of_viable_stored {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {B : Beacon sp.n} {s expiry : Nat}
+    (hfin : Φ.tree.Finite) (hkey : Set.InjOn (fun X : Beacon sp.n => X.root) Φ.tree)
+    (hB : B ∈ Φ.viableTree Φ.tree) (hl : (⟨⟨B.root,.pending⟩,s,true,expiry⟩ : Lock) ∈ A.locks)
+    (hexp : sp.slot t ≤ expiry) (hslot : sp.slot t ≤ s + 2) :
+    let Ψ := eraseFrame Φ
+    let b : Node := ⟨B.root,.pending⟩
+    AC.domain sp (eraseState A) Ψ Ψ.tree b ∧
+      ∃ l ∈ AC.live sp (eraseState A) Ψ t, l.fast ∧ sp.slot t ≤ l.slot + 2 ∧
+        Extends Ψ b l.target := by
+  intro Ψ b
+  have hinj : Set.InjOn (fun X : Beacon sp.n => X.root) Ψ.tree := by
+    rintro _ ⟨X, hX, rfl⟩ _ ⟨Y, hY, rfl⟩ h
+    exact congrArg eraseBlock (hkey hX hY h)
+  obtain ⟨hBt, hFB, W, hWt, hWv, hBW⟩ := hB
+  have hBe : eraseBlock B ∈ Ψ.tree := ⟨B, hBt, rfl⟩
+  have hv : eraseBlock B ∈ Ψ.viableTree Ψ.tree :=
+    ⟨hBe, anc_erase hFB, eraseBlock W, ⟨W, hWt, rfl⟩, ⟨W, hWv, rfl⟩, anc_erase hBW⟩
+  have hd : AC.domain sp (eraseState A) Ψ Ψ.tree b := ⟨eraseBlock B, hv, rfl, Or.inl rfl⟩
+  obtain ⟨l, hmem, hs, hfast, _, hpath⟩ := AC.exists_live (t := t) (hfin.image _) hinj
+    (show (⟨b,s,true,expiry⟩ : Lock) ∈ (eraseState A).locks from hl) hexp
+    ⟨eraseBlock B, hBe, rfl⟩ hd Relation.ReflTransGen.refl
+  exact ⟨hd, l, hmem, hfast, hs ▸ hslot, hpath⟩
+
 private theorem toFG_mem_erased_frame {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {B : Beacon sp.n}
     (h : ((epbsAC sp).toFG A Φ t).2 = some B) :
