@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
@@ -1582,6 +1583,28 @@ theorem close_extends_of_runExtends (hclean : CleanRun r)
       have hQf : Q ∈ st.toFrame.tree := ⟨hQ, hPF⟩
       exact (ih ⟨Q, hQf, hPr⟩).tail ⟨eraseBlock Q, ⟨Q, hQf, rfl⟩, hPr,
         Or.inr ⟨hz, eraseBlock C, ⟨C, hT, rfl⟩, hTr, hPC⟩⟩
+
+open Goldilocks in
+/-- Run-wide comparisons of stored lock targets suffice for the close lock.
+Only locks that have not expired and are still rooted need a comparison. -/
+theorem close_stored_locks_of_nodesComparable (hclean : CleanRun r)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hB : B ∈ (Reads.atCut r y i).node.fg.toFrame.tree)
+    (hcmp : let L := Reads.atCut r y i
+      ∀ l ∈ L.node.ac.locks, (Family.params L).slot (evtTime r i) ≤ l.expiry →
+        (∃ X ∈ (eraseFrame L.node.fg.toFrame).tree, X.root = l.target.root) →
+        NodesComparable r ⟨B.root, .pending⟩ l.target) :
+    let L := Reads.atCut r y i
+    let Φ := eraseFrame L.node.fg.toFrame
+    let b : Node := ⟨B.root, .pending⟩
+    ∀ l ∈ L.node.ac.locks, (Family.params L).slot (evtTime r i) ≤ l.expiry →
+      (∃ X ∈ Φ.tree, X.root = l.target.root) →
+      Extends Φ b l.target ∨ Extends Φ l.target b := by
+  intro L Φ b l hl hex hroot
+  obtain ⟨_, ⟨X, hX, rfl⟩, hXr⟩ := hroot
+  rcases nodesComparable_iff.mp (hcmp l hl hex ⟨_, ⟨X, hX, rfl⟩, hXr⟩) with h | h
+  · exact Or.inl (close_extends_of_runExtends hclean hi hy h ⟨B, hB, rfl⟩ ⟨X, hX, hXr⟩)
+  · exact Or.inr (close_extends_of_runExtends hclean hi hy h ⟨X, hX, hXr⟩ ⟨B, hB, rfl⟩)
 
 open Goldilocks in
 /-- Install the fixed anchor's regular lock in the actual close frame.
