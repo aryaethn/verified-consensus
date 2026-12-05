@@ -163,6 +163,18 @@ theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
   exact Or.inr ⟨hF, hrec, hxa.trans (AC.live_le_anchor hfinite hroot
     (AC.live_comparable_of_chain hroot chain) ha)⟩
 
+private theorem emittedAt_target_of_unanimous (hv : (epbsSystem ep V).Valid r)
+    {z : Time} {s j : Nat} {x : Node} {a : HeadVote (Fintype.card V)}
+    (he : EmittedAt r a j) (hslot : a.slot = s) (ht : evtTime r j ≤ z)
+    (unanimous : ∀ v i e ℓ em b, r.2.point.HonestAt v (evtTime r i) →
+      e ∈ eventLog r v i → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head b →
+      b.slot = s → evtTime r i ≤ z → b.target = x) : a.target = x := by
+  obtain ⟨q, hq, hhead, hhon⟩ := emittedAt_iff.mp he
+  obtain ⟨⟨e, he', ℓ, hcut, em, hem, hmsg⟩, -⟩ := Family.mem_talliesAt hv hq hhead
+  obtain ⟨ev, hev, hqtime⟩ := cast_event r hv hq hhead
+  have hclock : evtTime r j = q.time := by simpa [evtTime, Model.Run.cutTime, hev] using hqtime
+  exact unanimous _ _ _ _ _ _ (hclock.symm ▸ hhon) he' hcut hem hmsg hslot ht
+
 /-- Turn unanimity of the actual honest casts into one opening ballot per honest seat. -/
 theorem openingCasts_of_unanimous (hv : (epbsSystem ep V).Valid r)
     {g z : Time} {B : Beacon (Fintype.card V)}
@@ -180,12 +192,8 @@ theorem openingCasts_of_unanimous (hv : (epbsSystem ep V).Valid r)
   rw [hslot] at htime
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   change 4 * r.1.ΔAC * (B.slot : Time) + 3 * r.1.ΔAC ≤ z at hz
-  obtain ⟨q, hq, hhead, hhon⟩ := emittedAt_iff.mp he
-  obtain ⟨⟨e, he', ℓ, hcut, em, hem, hmsg⟩, -⟩ := Family.mem_talliesAt hv hq hhead
-  obtain ⟨ev, hev, hqtime⟩ := cast_event r hv hq hhead
-  have hclock : evtTime r j = q.time := by simpa [evtTime, Model.Run.cutTime, hev] using hqtime
-  have htarget := unanimous _ _ _ _ _ _ (hclock.symm ▸ hhon) he' hcut hem hmsg hslot
-    (show r.2.cutTime (j + 1) ≤ z by linarith only [htime, hz, hΔ])
+  have hsent : r.2.cutTime (j + 1) ≤ z := by linarith only [htime, hz, hΔ]
+  have htarget := emittedAt_target_of_unanimous hv he hslot hsent unanimous
   have ha : a = ⟨k, B.slot, ⟨B.root, .pending⟩⟩ := by cases a; simp_all
   exact ⟨j, ha ▸ he⟩
 
@@ -430,6 +438,138 @@ private theorem runPath_in_erasedFrame (hv : (epbsSystem ep V).Valid r)
     · exact ih.tail ⟨eraseBlock A, ⟨A, hA, rfl⟩, hr,
         Or.inr ⟨hp, eraseBlock D, ⟨D, hD, rfl⟩, hDr, hb⟩⟩
 
+/-- Separate indexed confirmation evidence before the opening slot, in that slot,
+and after it. Optimism is indexed by the event clock, not the selected node's
+slot. A next-slot optimistic writer can precede this regular tick, but only
+strictly before its deadline, even when its event index is earlier. -/
+private theorem batch_optimistic_origin_age (hv : (epbsSystem ep V).Valid r)
+    {v : V} {i j s : Nat} (hij : i < j) (hj : j < r.2.events.length)
+    (ht : evtTime r j = slotStart r s + 6 * r.1.ΔAC)
+    {x : Node} {Φ : Frame (Fintype.card V)} {join : Prop} {veto : Node → Prop}
+    {D : Declaration (Fintype.card V) Node}
+    (sel : Confirmation.optimisticSelect (Family.params (Reads.atCut r v i))
+      Φ (evtTime r i) join veto D = some x) :
+    let m := (Family.params (Reads.atCut r v i)).slot (evtTime r i)
+    m < s ∨ m = s ∨ (m = s + 1 ∧ evtTime r i < evtTime r j) := by
+  intro m
+  let sp := Family.params (Reads.atCut r v i)
+  have ti : 0 ≤ evtTime r i := by
+    have hi := hij.trans hj
+    have valid : r.2.ExecutionValid := hv
+    simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hi]
+    exact (valid.in_horizon _ (List.getElem_mem hi)).1
+  have time := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    (i + 1) (j + 1) (by omega) hj
+  have hslot : sp.slot (evtTime r j) = s + 1 :=
+    ht ▸ (batch_regularPhase (r := r) v i s).1
+  have phase : evtTime r j = sp.ts (↑(s + 1 : Nat)) + 2 * sp.Δ := by
+    obtain ⟨hs, h⟩ := batch_regularPhase (r := r) v i s
+    rw [hs] at h
+    exact ht.trans h
+  have hm := ProtocolBlocks.slot_mono sp ti (show evtTime r i ≤ evtTime r j from time)
+  change m ≤ sp.slot (evtTime r j) at hm
+  rw [hslot] at hm
+  rcases lt_trichotomy m s with h | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · have hs : m = s + 1 := by omega
+    refine Or.inr (Or.inr ⟨hs, ?_⟩)
+    classical
+    unfold Confirmation.optimisticSelect at sel
+    dsimp only at sel
+    split at sel
+    · rename_i guard
+      rw [phase, ← hs]
+      exact guard.2.2
+    · cases sel
+
+/-- A regular writer before the opening's deadline read the opening batch or an
+earlier one. Unlike optimism, the regular phase reads the previous slot. -/
+private theorem batch_regular_origin_age (hv : (epbsSystem ep V).Valid r)
+    {v : V} {i j s : Nat} (hij : i < j) (hj : j < r.2.events.length)
+    (ht : evtTime r j = slotStart r s + 6 * r.1.ΔAC)
+    {e : LogEntry (Family.params (Reads.atCut r v i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v i)))}
+    (replay : ∃ self, (epbsAC (Family.params (Reads.atCut r v i))).step self e.acPre
+      ℓ.frame (evtTime r i) ℓ.call = (e.acPost, ℓ.emits))
+    {q : Tally (Fintype.card V)}
+    (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
+    (kind : q.kind = .regular) : q.slot < s ∨ q.slot = s := by
+  obtain ⟨self, step⟩ := replay
+  by_cases restart : ℓ.call = .restart
+  · rw [restart] at step
+    have same : e.acPost.tallies = e.acPre.tallies := (congrArg (fun u => u.1.tallies) step).symm
+    rw [same, Nat.sub_self, List.take_zero] at hq
+    cases hq
+  obtain ⟨qs, hqs, source⟩ := AC.regular_step e.acPre ℓ.frame (evtTime r i) self ℓ.call restart
+  rw [congrArg Prod.fst step] at hqs
+  rw [hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
+  obtain ⟨_, clock, hreg, _⟩ := source q hq kind
+  let sp := Family.params (Reads.atCut r v i)
+  have hphase := (AC.regTally_iff.mp hreg).1
+  have time : evtTime r i ≤ evtTime r j :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (i + 1) (j + 1) (by omega) hj
+  have coeff : 0 < 4 * sp.Δ := Int.mul_pos (by decide) sp.toParams.hΔ
+  have mul : 4 * sp.Δ * (q.slot : Int) ≤ 4 * sp.Δ * (s : Int) := by
+    rw [ht, ← clock, hphase] at time
+    change 4 * sp.Δ * ((q.slot + 1 : Nat) : Int) + 2 * sp.Δ ≤
+      4 * sp.Δ * (s : Int) + 6 * sp.Δ at time
+    push_cast at time
+    linarith only [time]
+  exact lt_or_eq_of_le (Int.ofNat_le.mp (le_of_mul_le_mul_left mul coeff))
+
+/-- Inputs for comparing an opening with a particular indexed lock origin. The
+replay is the supplier's exact AC step, not an assumption about the lock's age. -/
+structure BatchOriginRules (r : (epbsSystem ep V).Run) (j s : Nat) (x w : Node) : Prop where
+  replay : ∀ v i, ∀ e ∈ eventLog r v i, ∀ ℓ, e.cut = .ac ℓ → ∃ self,
+      (epbsAC (Family.params (Reads.atCut r v i))).step self e.acPre ℓ.frame
+        (evtTime r i) ℓ.call = (e.acPost, ℓ.emits)
+  regular : ∀ v (i p : Nat), i < j → r.2.point.HonestAt v (evtTime r i) →
+      ∀ (e : LogEntry (Family.params (Reads.atCut r v i))), (eventLog r v i)[p]? = some e →
+      ∀ ℓ, e.cut = .ac ℓ → ∀ (q : Tally (Fintype.card V))
+        (_ : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)),
+        q.kind = .regular → Confirmation.getConfirmation q.frame q.slot q.heads = some w →
+        (q.slot < s → CompatibleNodes r x w) ∧ (q.slot = s → CompatibleNodes r x w)
+  optimistic : ∀ v (i p : Nat), i < j → r.2.point.HonestAt v (evtTime r i) →
+      ∀ (e : LogEntry (Family.params (Reads.atCut r v i))), (eventLog r v i)[p]? = some e →
+      ∀ ℓ, e.cut = .ac ℓ →
+      let sp := Family.params (Reads.atCut r v i)
+      let t := evtTime r i
+      let Φ := eraseFrame ℓ.frame
+      let m := sp.slot t
+      ∀ U, OptimisticInput e ℓ t U → Confirmation.optimisticSelect sp Φ t
+        (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ m ⊤) = some w →
+        (m < s → CompatibleNodes r x w) ∧
+        (m = s → ∃ k a, EmittedAt r a k ∧ evtTime r k ≤ t ∧ a.slot = s ∧ RunExtends r w a.target) ∧
+        (m = s + 1 → t < evtTime r j → CompatibleNodes r x w)
+
+private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
+    {j s : Nat} {x w : Node} (hj : j < r.2.events.length)
+    (ht : evtTime r j = slotStart r s + 6 * r.1.ΔAC) (hw : EventWithin r j w)
+    {z : Time} (hz : evtTime r j ≤ z)
+    (unanimous : ∀ v i e ℓ em a, r.2.point.HonestAt v (evtTime r i) →
+      e ∈ eventLog r v i → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head a →
+      a.slot = s → evtTime r i ≤ z → a.target = x)
+    (rules : BatchOriginRules r j s x w) : CompatibleNodes r x w := by
+  obtain ⟨v, i, p, hij, honest, e, he, ℓ, hℓ, h | h⟩ := hw
+  · obtain ⟨q, hq, kind, select⟩ := h
+    have cmp := rules.regular v i p hij honest e he ℓ hℓ q hq kind select
+    exact (batch_regular_origin_age hv hij hj ht
+      (rules.replay v i e (List.mem_of_getElem? he) ℓ hℓ) hq kind).elim cmp.1 cmp.2
+  · obtain ⟨U, input, select⟩ := h
+    obtain ⟨old, same, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
+    rcases batch_optimistic_origin_age hv hij hj ht select with h | h | ⟨h, before⟩
+    · exact old h
+    · obtain ⟨k, a, emitted, sent, slot, below⟩ := same h
+      have time : evtTime r i ≤ evtTime r j :=
+        ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+          (i + 1) (j + 1) (by omega) hj
+      have target :=
+        emittedAt_target_of_unanimous hv emitted slot (sent.trans (time.trans hz)) unanimous
+      exact Or.inr (target ▸ below)
+    · exact next h before
+
 /-- Compare the opening with the actual regular-call anchor by following a live lock back
 to the stored lock and then to its indexed confirmation. The floor needs no origin. -/
 private theorem batchAnchor_comparable_of_origins (hv : (epbsSystem ep V).Valid r)
@@ -479,7 +619,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
         (∀ l ∈ (Reads.atCut r y j).node.ac.locks,
           ∃ w, EventWithin r j w ∧ RunExtends r l.target w) ∧
         (∀ l ∈ (Reads.atCut r y j).node.ac.locks, ∀ w, EventWithin r j w →
-          RunExtends r l.target w → CompatibleNodes r x w) ∧
+          RunExtends r l.target w → BatchOriginRules r j s x w) ∧
         (B ∈ Ψ.tree ∧ ∀ C ∈ L.node.fg.tree, Ψ.Anc Ψ.F C → Ψ.Anc C B →
           C ∈ Ψ.viableTree L.node.fg.tree)))
     {z : Time} (net : NetService r g z) (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
@@ -586,7 +726,8 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   have anchor := batchAnchor_comparable_of_origins (t := t) hv hnc hjhon
     (runExtends_of_honestCut hv hjhon (extends_of_erase (fun _ h => h) preFloor))
     (A := eraseState e.acPre) (fun l hl => origins l (by rw [hpre] at hl; exact hl))
-    (fun l hl => compare l (by rw [hpre] at hl; exact hl))
+    (fun l hl w hw hLw => BatchOriginRules.comparable hv (List.getElem?_eq_some_iff.mp hev).1
+      hj hw (hj.trans_le deadline) unanimous (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
   obtain ⟨_, ⟨D, hD, rfl⟩, hDr⟩ :=
     AC.anchor_root (A := eraseState e.acPre) (t := t) floorMem
   have hcomp := anchor.imp (runPath_in_erasedFrame hv hnc hjhon hC hD rfl hDr)
