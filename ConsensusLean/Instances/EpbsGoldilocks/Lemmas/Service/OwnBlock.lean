@@ -232,6 +232,63 @@ theorem ingestLog_block (L : Local ep p) (o : Object p.n) (ds) (origin : Origin 
         · simp [Goldilocks.Node.acCall] at h
   · simp at he
 
+/-- A block cut of an ingest is its first entry. -/
+theorem ingestLog_block_index (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
+    {q : Nat} {x} (hx : (ingestLog L o ds origin).2[q]? = some x) {B : Beacon p.n} {acc : Bool}
+    (hc : x.cut = .fg (.block B acc)) : q = 0 := by
+  classical
+  have key : ∀ {L' : Local ep p} {r : Goldilocks.NodeState (epbsAC (params L')) ×
+      List (Goldilocks.Cut (epbsAC (params L')))},
+      (entries L' origin r)[q]? = some x →
+      (∀ q' c, r.2[q']? = some c → ∀ B' acc', c = .fg (.block B' acc') → q' = 0) → q = 0 := by
+    intro L' r hq hr
+    unfold entries at hq
+    rw [List.getElem?_map] at hq
+    cases hc' : r.2[q]? with
+    | none => rw [hc'] at hq; cases hq
+    | some c =>
+      rw [hc'] at hq
+      simp only [Option.map_some, Option.some.injEq] at hq
+      subst hq
+      exact hr q c hc' B acc hc
+  have onBlock_ok : ∀ (key : Fin (params L).n) (nd : Goldilocks.NodeState (epbsAC (params L)))
+      (t : Time) (B' : Beacon p.n) q' c,
+      (Goldilocks.Node.onBlock key nd t B').2[q']? = some c →
+      ∀ B'' acc', c = .fg (.block B'' acc') → q' = 0 := by
+    intro key nd t B' q' c h B'' acc' hc'
+    subst hc'
+    unfold Goldilocks.Node.onBlock at h
+    split at h
+    · simp at h
+    split at h
+    · rcases q' with _ | q'
+      · rfl
+      · simp at h
+    · rcases q' with _ | _ | q'
+      · rfl
+      · simp [Goldilocks.Node.acCall] at h
+      · simp at h
+  have single_ac : ∀ (L' : Local ep p) (r : Goldilocks.NodeState (epbsAC (params L')) ×
+      Goldilocks.Cut (epbsAC (params L'))), (∀ B' acc', r.2 ≠ .fg (.block B' acc')) →
+      ∀ q' c, [r.2][q']? = some c → ∀ B' acc', c = .fg (.block B' acc') → q' = 0 := by
+    intro L' r hr q' c h B' acc' hc'
+    rcases q' with _ | q'
+    · rfl
+    · simp at h
+  unfold ingestLog at hx
+  repeat' split at hx
+  all_goals (try simp only [apply_ite Prod.snd] at hx)
+  all_goals (try split_ifs at hx)
+  all_goals first
+    | simp at hx
+    | exact key hx (onBlock_ok _ _ _ _)
+    | (refine key hx (fun q' c h B' acc' hc' => ?_)
+       rcases q' with _ | q'
+       · rfl
+       · first
+         | (unfold Goldilocks.Node.onMessage at h; simp at h)
+         | (unfold Goldilocks.Node.onAttestation at h; simp at h))
+
 open Classical in
 theorem ingestLog_refused (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
     {i : Item p.n} (hm : o.msg = .item i) {e} (he : e ∈ (ingestLog L o ds origin).2)
@@ -412,6 +469,99 @@ theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
   obtain ⟨n₁, c₁, choice, h, hR, i, digest, k, h1, h2, h3, -, h4, h5, h6, h7, -⟩ :=
     dutyStepLog_propose_block ρ y nd s he ho hc
   exact ⟨choice, h, by rw [hR], i, digest, k, h1, h2, h3, h4, h5, h6, h7 rfl⟩
+
+/-- Recording an item object logs its ingest, then retries. -/
+theorem recordOwnLog_item (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty)
+    {i : Item p.n} (hm : o.msg = .item i) : ∃ k L',
+    (recordOwnLog L o ds d).2 = (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2 ++
+      (retryLog k L').2 := by
+  unfold recordOwnLog
+  dsimp only
+  split
+  · rename_i h; rw [hm] at h; cases h
+  · exact ⟨_, _, rfl⟩
+
+theorem recordOwnLog_block_index {L : Local ep p} {o : Object p.n} {ds} {d : Option Duty}
+    {q : Nat} {e} (hq : (recordOwnLog L o ds d).2[q]? = some e) {i : Item p.n}
+    (hm : o.msg = .item i) {d' o'} (ho : e.origin = .own d' o' true) {B : Beacon p.n}
+    {acc : Bool} (hc : e.cut = .fg (.block B acc)) : q = 0 := by
+  obtain ⟨k, L', h2⟩ := recordOwnLog_item L o ds d hm
+  rw [h2] at hq
+  by_cases hlt : q < (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2.length
+  · rw [List.getElem?_append_left hlt] at hq
+    exact ingestLog_block_index _ _ _ _ hq hc
+  · rw [List.getElem?_append_right (by omega)] at hq
+    obtain ⟨_, hr⟩ := retryLog_origin k L' e (List.mem_of_getElem? hq)
+    rw [ho] at hr; cases hr
+
+theorem releaseAllLog_single_eq (y : V) (d : Option Duty) (nd : EngineNode ep E) (c) :
+    (releaseAllLog ρ y d nd [c]).2 = (recordOwnLog nd.st c (Model.digests ρ.hash c) d).2 ∨
+      (releaseAllLog ρ y d nd [c]).2 = [] := by
+  unfold releaseAllLog
+  dsimp only
+  split
+  · exact Or.inl (List.append_nil _)
+  · exact Or.inr rfl
+
+theorem releaseAllLog_signed_single_index (y : V) (d : Option Duty) (nd : EngineNode ep E)
+    (d' : Duty) (m cs) {q : Nat} {e}
+    (he : (releaseAllLog ρ y d nd (ρ.signedCandidate y d' [(m, cs)])).2[q]? = some e) :
+    (recordOwnLog nd.st (.mk (.signed (ρ.ownKey y)
+      ((Model.protoOf (epbsFamily ep) E).candidateRole d' m)) m cs)
+      (Model.digests ρ.hash (.mk (.signed (ρ.ownKey y)
+        ((Model.protoOf (epbsFamily ep) E).candidateRole d' m)) m cs)) d).2[q]? = some e := by
+  rcases signedCandidate_single ρ y d' m cs with h0 | h0 <;> rw [h0] at he
+  · simp [releaseAllLog] at he
+  · rcases releaseAllLog_single_eq ρ y d nd _ with h1 | h1 <;> rw [h1] at he
+    · exact he
+    · simp at he
+
+theorem actLog_propose_log (nd : EngineNode ep E) (s : Nat) :
+    (actLog nd.st (.propose s)).2 = entries nd.st (.duty (.propose s))
+      ((Goldilocks.Node.acProposal nd.st.node nd.st.time).1,
+        [(Goldilocks.Node.acProposal nd.st.node nd.st.time).2.1]) := by
+  simp only [actLog]
+  split <;> rfl
+
+/-- **The index of the own block entry of a propose duty**: right after the duty's AC proposal
+entry, which comes first. -/
+theorem dutyStepLog_propose_index (y : V) (nd : EngineNode ep E) (s : Nat) {q : Nat} {e}
+    (hq : (dutyStepLog ρ y nd (.propose s)).2[q]? = some e) {o}
+    (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Model.pubOf E).n}
+    {acc : Bool} (hc : e.cut = .fg (.block B acc)) :
+    q = 1 ∧ ∃ e₀, (dutyStepLog ρ y nd (.propose s)).2[0]? = some e₀ ∧
+      e₀.origin = .duty (.propose s) ∧
+      e₀.cut = .ac ⟨.proposal, Goldilocks.Node.frame nd.st.node, []⟩ := by
+  classical
+  unfold dutyStepLog at hq ⊢
+  dsimp only at hq ⊢
+  split at hq
+  swap
+  · simp at hq
+  rename_i hsel
+  rw [if_pos hsel]
+  dsimp only at hq ⊢
+  rw [actLog_propose_log] at hq ⊢
+  have hlen : (entries nd.st (.duty (.propose s))
+      ((Goldilocks.Node.acProposal nd.st.node nd.st.time).1,
+        [(Goldilocks.Node.acProposal nd.st.node nd.st.time).2.1])).length = 1 := rfl
+  refine ⟨?_, _, by rw [List.getElem?_append_left (by omega)]; rfl, rfl, rfl⟩
+  rcases q with _ | q
+  · rw [List.getElem?_append_left (by omega)] at hq
+    simp only [entries, List.map_cons, List.map_nil, List.getElem?_cons_zero,
+      Option.some.injEq] at hq
+    subst hq; cases ho
+  rw [List.getElem?_append_right (by omega), hlen] at hq
+  simp only [Nat.add_sub_cancel] at hq
+  have hmem := List.mem_of_getElem? hq
+  simp only [actLog] at hq hmem
+  generalize hR : Goldilocks.Node.acProposal nd.st.node nd.st.time = R at hq hmem
+  obtain ⟨n₁, c₁, _ | ⟨choice, h⟩⟩ := R
+  · exact (releaseAllLog_signed_nil ρ y _ _ _ hmem).elim
+  dsimp only at hq hmem
+  have hq' := releaseAllLog_signed_single_index ρ y _ _ _ _ _ hq
+  have := recordOwnLog_block_index hq' rfl ho hc
+  omega
 
 private theorem foldLog_cons'' {α β γ : Type} (f : β → α → β × List γ)
     (b : β) (x : α) (xs : List α) :
