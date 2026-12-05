@@ -273,6 +273,77 @@ theorem freshFullReady_agree (hblk : B.blocks = A.blocks)
 
 end Payload
 
+/-- The beacon a node names is in the frame, or is the finalized root. -/
+theorem beacon_mem (hF : Φ.F ∈ Φ.tree) (x : Node) : beacon sp Φ x ∈ Φ.tree := by
+  classical
+  unfold beacon
+  split
+  · rename_i h; exact h.choose_spec.1
+  · exact hF
+
+/-- **The voter's HEAD walk ignores new envelopes and samples of a beacon of its slot.** Two
+states agree on the pool, declarations, blocks, proposal receipts, PTC pool and live lock members;
+the second adds only envelopes and observations of root `Xr`, every frame block of that root is
+at least the walk's slot, and no unlocked target reaches `⟨Xr, FULL⟩`. Then the walk heads are
+equal. -/
+theorem walk_head_agree {A B : State sp.n} {Xr : Nat}
+    (hE : ∃ es, B.envelopes = es ++ A.envelopes ∧ ∀ e ∈ es, e.1.root = Xr)
+    (hO : ∃ os, B.observations = os ++ A.observations ∧ ∀ o ∈ os, o.1.root = Xr)
+    (hblk : B.blocks = A.blocks) (hh : B.heads = A.heads) (hdec : B.declarations = A.declarations)
+    (hrc : B.proposalReceipts = A.proposalReceipts) (hptc : B.ptc = A.ptc)
+    (hX : ∀ C ∈ Φ.tree, C.root = Xr → sp.slot t ≤ C.slot) (hF : Φ.F ∈ Φ.tree)
+    (hlive : ∀ l, l ∈ live sp B Φ t ↔ l ∈ live sp A Φ t)
+    (hzU : ∀ l ∈ (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)).locks,
+      ¬ Extends Φ ⟨Xr, .full⟩ l.target) :
+    (walk sp B Φ t false).2.1 = (walk sp A Φ t false).2.1 := by
+  classical
+  have hV := views_agree hE hblk hX hh hdec hrc
+  have hUmem := unlock_mem_congr (Φ := Φ) (t := t) hlive (views sp A Φ t false) (sp.slot t - 1)
+  have hdU : ∀ x, x ≠ ⟨Xr, .full⟩ →
+      (domain sp (unlock sp B Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ Φ.tree x ↔
+        domain sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ Φ.tree x) := by
+    intro x hx
+    have h1 : domain sp (unlock sp B Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ Φ.tree =
+        domain sp B Φ Φ.tree := by
+      funext y; unfold domain; rw [(unlock_holds B _ _).1, (unlock_holds B _ _).2]
+    have h2 : domain sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ Φ.tree =
+        domain sp A Φ Φ.tree := by
+      funext y; unfold domain; rw [(unlock_holds A _ _).1, (unlock_holds A _ _).2]
+    rw [h1, h2]
+    exact domain_agree hE hO _ x hx
+  have ha : anchor sp (unlock sp B Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t =
+      anchor sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t :=
+    anchor_of_mem (live_mem_congr hUmem hdU hzU)
+  have hsc : splitCount sp B Φ (sp.slot t) false = splitCount sp A Φ (sp.slot t) false := by
+    funext C; unfold splitCount fullBound uniqueProposal; rw [hptc, hrc]
+  have hS : {C ∈ Φ.tree | B.targetStamp ⟨C.root, .pending⟩ <
+        Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+        ∃ D ∈ Φ.tree, D.slot = sp.slot t ∧ Φ.Anc C D} =
+      {C ∈ Φ.tree | A.targetStamp ⟨C.root, .pending⟩ <
+        Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+        ∃ D ∈ Φ.tree, D.slot = sp.slot t ∧ Φ.Anc C D} := by
+    ext C
+    simp only [Set.mem_ofPred_eq]
+    rw [targetStamp_agree hE hblk _ (by intro h; cases h)]
+  unfold walk
+  simp only [Bool.false_eq_true, ↓reduceIte, false_or]
+  rw [hV, ha, hsc, hS]
+  refine headWalk_congr (Xr := Xr) ?_ ?_ hX _ _ _ ?_
+  · intro x hx
+    refine and_congr (domain_agree hE hO _ x hx) (and_congr ?_ ?_)
+    · rw [targetStamp_agree hE hblk x hx]
+    · exact freshFullReady_agree hE hO hblk hrc _ x hx
+  · intro C hC
+    unfold FullHeld
+    refine exists_congr fun P => ?_
+    constructor
+    · rintro ⟨h1, h2⟩
+      exact ⟨(holds_agree hE P (h2.2.2.1 ▸ hC)).mp h1, h2⟩
+    · rintro ⟨h1, h2⟩
+      exact ⟨(holds_agree hE P (h2.2.2.1 ▸ hC)).mpr h1, h2⟩
+  · intro hr
+    exact hX _ (beacon_mem hF _) hr
+
 end Consensus.EpbsGoldilocks.AC
 
 end
