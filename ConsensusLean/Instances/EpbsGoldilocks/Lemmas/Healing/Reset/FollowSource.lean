@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
@@ -27,6 +28,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCall
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
@@ -876,6 +878,27 @@ def WindowProposerCover {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Fra
     ∀ c ∈ (AC.views sp A Φ t true).held, c.signer = k → c = a) ∧
   (∀ l ∈ AC.live sp A Φ t, sp.slot t - 1 ≤ l.slot →
     Extends Φ ⟨P.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨P.root, .pending⟩)
+
+/-- A prefix in the logged proposal frame is from a strictly earlier slot. -/
+theorem proposal_prefix_slot_lt (hv : (epbsSystem ep V).Valid r)
+    {w : V} {k q : Nat} {e : LogEntry (Family.params (Reads.atCut r w k))}
+    (he : (eventLog r w k)[q]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r w k)))}
+    (hc : e.cut = .ac ℓ) (hcall : ℓ.call = .proposal) {s : Nat}
+    (hs : (Family.params (Reads.atCut r w k)).slot (evtTime r k) = s + 1)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ ℓ.frame.tree) :
+    (eraseBlock P).slot < (Family.params (Reads.atCut r w k)).slot (evtTime r k) := by
+  obtain ⟨hev, ht0, htm, -, hfr⟩ := proposal_call_read he hc hcall
+  have ht : evtTime r k = 4 * r.1.ΔAC * (s + 1 : Nat) := by
+    have h := ProtocolBlocks.slot_eq (Family.params (Reads.atCut r w k)) ht0.le
+    rw [hs] at h
+    change ((s + 1 : Nat) : Int) = evtTime r k / (4 * r.1.ΔAC) at h
+    rw [h]
+    exact (Int.mul_ediv_cancel' (Int.dvd_of_emod_eq_zero htm)).symm
+  have hLS := (Family.lockSlot_proposalRead r hv ht hev).1
+  have hPs := (AC.lockSlot_iff.mp hLS).1 P (hfr ▸ hP).1
+  change P.slot < (Family.params (Reads.atCut r w k)).slot (evtTime r k)
+  omega
 
 /-- Every FULL ancestor of a PENDING prefix is ready in the logged pre-state:
 its first edge is a held FULL-binding child. No terminal FULL case is needed. -/
