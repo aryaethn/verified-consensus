@@ -1019,9 +1019,9 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
 `DeadlineReplayWithRivalGate`, with the FULL and EMPTY rival transports guarded by the
 proposer's walk from its anchor (`Extends p.frame ap`) instead of the caster's frame, so that
 they also reach splits above a finalized block of the caster newer than the proposer's. -/
-abbrev DeadlineReplaySubset {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
+abbrev DeadlineReplaySubsetFor {sp : Goldilocks.AC.ACParams} (P A : State sp.n) (k : Nat)
     (p q : Tally sp.n) (Q : Beacon sp.n) (h : HeadVote sp.n) (post : State sp.n) : Prop :=
-  ∃ A ap aq dp dq, WalkInput sp q false A ∧
+  ∃ ap aq dp dq, WalkInput sp q false A ∧
     p.walkDomain = some (ap, dp) ∧ q.walkDomain = some (aq, dq) ∧ A.ptc ⊆ post.ptc ∧
     (Q ∈ q.frame.viableHeads →
     (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
@@ -1059,6 +1059,11 @@ abbrev DeadlineReplaySubset {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : 
     (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ ∧
     h.target = ⟨Q.root, .pending⟩)
 
+/-- The deadline replay result for some cast walk input (`DeadlineReplaySubsetFor`). -/
+abbrev DeadlineReplaySubset {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
+    (p q : Tally sp.n) (Q : Beacon sp.n) (h : HeadVote sp.n) (post : State sp.n) : Prop :=
+  ∃ A, DeadlineReplaySubsetFor P A k p q Q h post
+
 /-- **The deadline replay, the proposer's old tree included in the caster's above both finalized
 blocks.** As `deadline_walk_of_proposer_replay_of_ready_with_empty`, with tree equality
 replaced by inclusion and the freeze condition on the caster's extra old blocks. When the caster
@@ -1075,8 +1080,9 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
     (hq : q ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)}
     (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
     (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hMem : Q ∈ q.frame.tree)
+    {A : State (Family.params (Reads.atCut r y j)).n}
     (hCast : let sp := Family.params (Reads.atCut r y j)
-      ∃ A, WalkInput sp q false A ∧
+      WalkInput sp q false A ∧
         (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
         sp.slot q.time = Q.slot ∧ AC.uniqueProposal sp A q.frame Q.slot Q ∧
         A.ptc ⊆ (Reads.atCut r y (j + 1)).node.ac.ptc ∧
@@ -1115,9 +1121,9 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
         (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
       (∀ R ∈ p.frame.tree, ChildBinds R Q .empty → R ∈ p.frame.viableHeads ∨
         ∃ C ∈ p.frame.viableTree p.frame.tree, ChildBinds R C .empty)) :
-    DeadlineReplaySubset (sp := Family.params (Reads.atCut r y j))
+    DeadlineReplaySubsetFor (sp := Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) k p q Q h (Reads.atCut r y (j + 1)).node.ac := by
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) A k p q Q h (Reads.atCut r y (j + 1)).node.ac := by
   classical
   let sp := Family.params (Reads.atCut r y j)
   let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
@@ -1175,7 +1181,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
   have hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩ :=
     recorded_proposer_tip_of_binding hQs hQ.1 hp hpk hFrameP hRp hBind
       (hResolved.imp_right fun hEmpty he => hEmpty R hRp (he ▸ hBind))
-  obtain ⟨A, hA, ⟨self, e, he, hem⟩, hTime, hProposal, hPtc, hKeep, hReady⟩ := hCast
+  obtain ⟨hA, ⟨self, e, he, hem⟩, hTime, hProposal, hPtc, hKeep, hReady⟩ := hCast
   have hRawS : ∀ X ∈ q.frame.tree, X.slot ≤ k →
       (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) →
       X ∈ castWalkSet A q → X ∈ p.frame.tree := by
@@ -1207,7 +1213,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
     exact ⟨E, hHeld, hBinds, t, hObs⟩
   have hSlotsQ : ∀ B ∈ q.frame.tree, B.slot ≤ k + 1 :=
     fun B hB => (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs)
-  refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd, hPtc,
+  refine ⟨ap, aq, dp, dq, hA, hPd, hQd, hPtc,
     fun hQViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
       hSplitF hSplitOlder hSplitE hFrozenPtc hLivePtc => ?_⟩
   have hFrozenViable : ∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧

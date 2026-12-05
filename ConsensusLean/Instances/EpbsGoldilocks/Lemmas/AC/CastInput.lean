@@ -30,7 +30,7 @@ tallies (`CastAppend`), so every emitted HEAD of an event has its pre-cast state
 `walkInput_of_head_cast_retains_payload`, `head_cast_payload_at_next_cut`). -/
 
 -- The cast exports share the private `castInput_atCut` destructuring.
-set_option linter.style.longFile 2100
+set_option linter.style.longFile 2300
 
 public section
 
@@ -1866,6 +1866,27 @@ private theorem head_cast_fresh_ptc (hv : (epbsSystem ep V).Valid r)
     obtain ⟨e, he, hee⟩ := (hlog.mono sp hK) B hB
     obtain ⟨D, hD', hDe⟩ := hΨ e.1 e.2 he
     exact ⟨D, hD', hDe.trans hee⟩
+
+/-- **One cast witness with its PTC lower bound, cast-state facts and kept blocks.** -/
+theorem walkInput_of_head_cast_ptc_kept (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) : let sp := Family.params (Reads.atCut r v j)
+    let L := (Reads.atCut r v j).node.ac; let L' := (Reads.atCut r v (j+1)).node.ac
+    ∃ A, L.ptc ⊆ A.ptc ∧ ((L.heads ⊆ A.heads ∧ (∀ e ∈ L.blocks, e ∈ A.blocks ∨
+      (eraseBlock e.1, e.2) ∈ A.blocks) ∧ (∀ x ∈ L.envelopes, x ∈ A.envelopes) ∧
+      ∀ x ∈ L.observations, x ∈ A.observations) ∧ q.kind = .voter ∧ h.slot = sp.slot q.time ∧
+      q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
+      Set.InjOn Goldilocks.Block.root q.frame.tree ∧ WalkInput sp q false A ∧ A.heads ⊆ L'.heads ∧
+      A.ptc ⊆ L'.ptc ∧ (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧ (∀ B t, (B,t) ∈ A.blocks →
+      ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧ (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time
+      self).2 ∧ e.msg = .head h) ∧ A.proposalReceipts ⊆ L'.proposalReceipts ∧
+      A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
+      ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B) ∧
+      ∀ e ∈ A.blocks, e ∈ L'.blocks ∨ (eraseBlock e.1, e.2) ∈ L'.blocks :=
+  let ⟨A, ⟨l1, l2⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, hK, hR, ⟨l3, l4⟩, ⟨p1, p2⟩, hD,
+    _, _, _, _, _, _, hpp⟩ := (castInput_atCut r hv hq).1 h hh
+  ⟨A, hpp, ⟨⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
+    h11, hR, p1, p2, hD⟩, hK⟩
 
 /-- **The pre-cast locks and pool sources.** `walkInput_of_head_cast_locks`'s tuple for one
 witness `A`, which also has the voting guard at least the guard at the cut before the event and

@@ -15,7 +15,8 @@ in report_follow's frame window, from the deadline replay with the proposer's ol
 in the caster's (`DeadlineCastInputsSubset`). The conjuncts with a supplier are discharged
 here: the proposal in the cast frame (`proposal_mem_cast_frame`), the cast witness
 (`castWitness_of_ready`), the guarded inclusion (`deadline_sub_cast_of_served`), root
-injectivity (`deadline_frames_root_inj`), the proposer tree's viable ancestors
+injectivity (`deadline_frames_root_inj`), the caster's extra old blocks late (`extraOld_late`), the
+proposer tree's viable ancestors
 (`viableAncestor_mem`), and the older-split condition (`deadline_older_of_frameWindow`). The rest
 are named inputs, in the exact shape of the replay's conjuncts. -/
 
@@ -28,10 +29,10 @@ open Model
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
 /-- **Honest HEADs of a warm proposal's slot target it** inside a frame window. Supplied here:
-membership, the cast witness, inclusion, root injectivity, viable ancestors and the older-split
-condition. Named inputs, per honest deadline cast: the cast floors below the proposal
-(`hfloor`), payload readiness for the cast witness (`hReady`), and `hrest`: the caster's extra
-old blocks late (lane A's `extraOld_late`), caster-to-proposer viability on old blocks (5a), the
+membership, the cast witness, inclusion, the extra old blocks late, root injectivity, viable
+ancestors and the older-split condition. Named inputs, per honest deadline cast: the cast floors
+below the proposal (`hfloor`), payload readiness for the cast witness (`hReady`), and `hrest`:
+caster-to-proposer viability on old blocks (5a), the
 proposal's parent viable at the caster (5b), the score views, the proposer tip's resolution,
 the proposal viable at the caster, and the cast's lock, prefix, split and PTC inputs (item 10;
 its older split is readiness, from `NextBallotsAbove`). -/
@@ -61,14 +62,6 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
       let sp := Family.params (Reads.atCut r y j)
       ∀ (k : Nat) (p : Tally (Fintype.card V)), Q.slot = k + 1 →
         p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
-        (∀ X ∈ q.frame.tree, X.slot ≤ k → X ∉ p.frame.tree →
-          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) →
-          (∀ A, WalkInput sp q false A →
-            (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
-              (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
-            Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (k + 1)) ≤
-              A.targetStamp ⟨X.root, .pending⟩) ∧
-          ∀ C ∈ q.frame.tree, C.slot = k + 1 → ¬ q.frame.Anc X C) ∧
         (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
         (∀ R ∈ q.frame.tree, Q.parent = some R.root → R ∈ q.frame.viableHeads) ∧
         ScoreViewAgree p.heads q.heads ∧
@@ -80,6 +73,8 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
         let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
         ∀ A ap aq dp dq, WalkInput sp q false A →
+          CastState r y j q h A →
+          (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc →
           p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
           (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
             (∃ C ∈ q.frame.tree, C.root = l.target.root) →
@@ -126,8 +121,9 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
     (hfloor y j q h hq hh' hs ht hy)
   refine ⟨hMem, castWitness_of_ready hv hQ hq hh' hs ht hy hMem (hReady y j q h hq hh' hs ht hy),
     fun k p hk hp hpk => ?_⟩
-  obtain ⟨hExtra, h5a, h5b, hView, hRes, hBV, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
-  exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem, hExtra,
+  obtain ⟨h5a, h5b, hView, hRes, hBV, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+  exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem,
+    extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy,
     fun _ => deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy, h5a, h5b,
     viableAncestor_mem hh hQ hk hgQ hp hpk hq hh' ht hy,
     fun C hC _ _ _ hpv => Or.inl (deadline_older_of_frameWindow hh.1 hwindow hmargin hQ hk hp hpk
