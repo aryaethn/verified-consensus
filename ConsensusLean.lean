@@ -170,6 +170,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Older
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastStatus
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OpeningLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticCastCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OwnEmission
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -410,6 +411,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.CastAncestr
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlinePrefix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineSameSlotCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
