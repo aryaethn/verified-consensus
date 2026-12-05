@@ -104,6 +104,24 @@ theorem chains_linked {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
     Goldilocks.Store.LinkedFromGenesis P ACP (st.chains r) :=
   (chains_good hs).1 r
 
+/-- Optional outer linkage entails the replay interface's explicit parent roots. -/
+theorem parentLinked_of_linked (encode : ACP → Nat) {c : List (NodeBlock P ACP)}
+    (hc : Goldilocks.Store.LinkedFromGenesis P ACP c) :
+    ParentLinked P.genesisRoot (c.map (blockView encode)) := by
+  have convert : ∀ (root : Nat) (c : List (NodeBlock P ACP)),
+      c.map Block.parent = ((root :: c.map Block.root).take c.length).map some →
+      ParentLinked root (c.map (blockView encode)) := by
+    intro root c
+    induction c generalizing root with
+    | nil => intro _; trivial
+    | cons B c ih =>
+        intro h
+        simp only [List.map_cons, List.length_cons, List.take_succ_cons,
+          List.cons.injEq] at h
+        change (B.parent.getD P.genesisRoot = root) ∧ _
+        exact ⟨by rw [h.1]; rfl, ih B.root h.2⟩
+  exact convert P.genesisRoot c hc
+
 /-- The stored ancestry ends at its lookup block, with genesis implicit for an empty list. -/
 theorem chains_last {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
     (hs : Reachable encode acp₀ st) {r : Nat} {B : NodeBlock P ACP}

@@ -145,8 +145,7 @@ theorem block_origin {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
         rcases hb with rfl | hb
         · right
           refine ⟨pr, hp, ?_, ?_, ?_⟩
-          · change ((Goldilocks.Store.updateFinality _ next.toChainState).blocks pr).isSome
-            rw [hk]
+          · rw [hk]
             simpa only [Function.update_of_ne newparent] using hpr
           · change Function.update pre.chains B.root (pre.chains pr ++ [B]) B.root =
               Function.update pre.chains B.root (pre.chains pr ++ [B]) pr ++ [B]
@@ -160,8 +159,7 @@ theorem block_origin {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
           · have oldparent := fresh r hheld
             right
             refine ⟨r, hpar, ?_, ?_, ?_⟩
-            · change ((Goldilocks.Store.updateFinality _ next.toChainState).blocks r).isSome
-              rw [hk]
+            · rw [hk]
               simpa only [Function.update_of_ne oldparent] using hheld
             · simpa only [Function.update_of_ne oldroot, Function.update_of_ne oldparent] using hc
             · simpa only [Params.fg, chainState, hσ, Function.update_of_ne oldroot,
@@ -169,6 +167,51 @@ theorem block_origin {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
       · obtain ⟨atts, he⟩ := Goldilocks.Store.onAttestation_eq pre.toStore a
         rw [he] at hb ⊢
         exact ih hb
+
+/-- Genesis keeps its empty replay ancestry and consumes no tests. Fresh-root
+admission cannot overwrite either table at the genesis key. -/
+theorem genesis_tables {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hs : Reachable encode acp₀ st) :
+    st.chains P.genesisRoot = [] ∧ st.tests P.genesisRoot = [] := by
+  classical
+  have hg : ∀ {s : Store P ACP R}, Reachable encode acp₀ s →
+      s.blocks P.genesisRoot = some (P.genesisBlock acp₀) := by
+    intro s hr
+    induction hr with
+    | refl => simp [init, Goldilocks.Store.init]
+    | @tail pre post hr step ih =>
+        rcases step with ⟨B, hb⟩ | ⟨a, rfl⟩
+        · obtain ⟨pr, next, _, hn, _, _, _, hout⟩ := onBlock_eq_some hb
+          have hne : P.genesisRoot ≠ B.root := by
+            intro he
+            rw [← he, ih] at hn
+            cases hn
+          rw [hout]
+          obtain ⟨atts, he⟩ := Goldilocks.Store.addAtts_eq
+            (Goldilocks.Store.updateFinality
+              { pre.toStore with
+                blocks := Function.update pre.blocks B.root (some B)
+                σ := Function.update pre.σ B.root next.toChainState } next.toChainState) B.fgPayload
+          rw [he]
+          change (Goldilocks.Store.updateFinality _ _).blocks _ = _
+          rw [(Goldilocks.Store.updateFinality_spec _ _).1]
+          exact (Function.update_of_ne hne _ _).trans ih
+        · obtain ⟨atts, he⟩ := Goldilocks.Store.onAttestation_eq pre.toStore a
+          rw [he]
+          exact ih
+  induction hs with
+  | refl => exact ⟨rfl, rfl⟩
+  | @tail pre post hr step ih =>
+      rcases step with ⟨B, hb⟩ | ⟨a, rfl⟩
+      · obtain ⟨pr, next, _, hn, _, _, _, hout⟩ := onBlock_eq_some hb
+        have hne : P.genesisRoot ≠ B.root := by
+          intro he
+          rw [← he, hg hr] at hn
+          cases hn
+        rw [hout]
+        exact ⟨(Function.update_of_ne hne _ _).trans ih.1,
+          (Function.update_of_ne hne _ _).trans ih.2⟩
+      · exact ih
 
 end Consensus.Goldilocks.Dynasty.Store
 end

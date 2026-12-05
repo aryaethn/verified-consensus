@@ -250,7 +250,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targe
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Caches
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Certificates
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Entry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Fields
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Handlers
