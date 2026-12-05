@@ -20,24 +20,17 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- The proposer tally replays its read state, and each lock from the previous slot or later
-in that state has an honest counted ballot emitted by the proposal time. -/
-theorem walkInput_of_proposal_locks (hv : (epbsSystem ep V).Valid r)
-    {s i : Nat} {C : Beacon (Fintype.card V)} (hCs : C.slot = s + 1) (hC : Proposed ep r i C)
-    {qp : Tally (Fintype.card V)} (hpq : qp ∈ Reads.talliesAt r (r.2.key C.proposer) i)
-    (hpk : qp.kind = .proposer) (hF : CommitteeHonestHalf r s)
-    (hon : r.2.point.HonestAt (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)) :
-    let t : Time := 4 * r.1.ΔAC * C.slot
-    let v := r.2.key C.proposer
-    let A := eraseState (proposalRead ep r i v t).node.ac
-    WalkInput (Family.params (Reads.atCut r v i)) qp true A ∧
-      ∀ l ∈ A.locks, s ≤ l.slot → ∃ a j, EmittedAt r a j ∧
-        r.2.cutTime (j + 1) ≤ t ∧ a.slot = l.slot ∧ RunExtends r l.target a.target := by
+/-- Each lock from the previous slot or later in the read state of a slot-start tick of
+`v` at `ts(s + 1)`, honest then, has an honest counted ballot emitted by the tick. The lock
+part of `walkInput_of_proposal_locks`, without the release of a proposal. -/
+theorem proposal_locks_counted_of_tick (hv : (epbsSystem ep V).Valid r) {s i : Nat} {v : V}
+    {t : Time} (ht : t = 4 * r.1.ΔAC * (s + 1 : Nat))
+    (he : r.2.events[i]? = some (.tick v t)) (hF : CommitteeHonestHalf r s)
+    (hon : r.2.point.HonestAt v t) :
+    ∀ l ∈ (eraseState (proposalRead ep r i v t).node.ac).locks, s ≤ l.slot → ∃ a j,
+      EmittedAt r a j ∧ r.2.cutTime (j + 1) ≤ t ∧ a.slot = l.slot ∧
+        RunExtends r l.target a.target := by
   classical
-  intro t v A
-  have ht : t = 4 * r.1.ΔAC * (s + 1 : Nat) :=
-    congrArg (fun n : Nat => 4 * r.1.ΔAC * (n : Int)) hCs
-  have he : r.2.events[i]? = some (.tick v t) := hC.1
   have hi := (List.getElem?_eq_some_iff.mp he).1
   have hcut : r.2.cutTime (i + 1) = t := Family.evtTime_of he
   have htime := hv.in_horizon _ (List.mem_of_getElem? he)
@@ -50,10 +43,6 @@ theorem walkInput_of_proposal_locks (hv : (epbsSystem ep V).Valid r)
       [Family.tickPre_eq, r.2.runDuties_cons, r.2.runDuties_nil]
     rfl
   obtain ⟨hslots, hchain⟩ := Family.lockSlot_proposalRead r hv ht he
-  refine ⟨?_, ?_⟩
-  · have h := proposed_read_walkInput r hCs hC hpq hpk
-    rw (config := {transparency := .default}) [← ht] at h
-    exact h
   intro l hl hsl
   change l ∈ L.node.ac.locks at hl
   have hrs : l.slot = s := le_antisymm ((AC.lockSlot_iff.mp hslots).2 l hl).1 hsl
@@ -87,8 +76,8 @@ theorem walkInput_of_proposal_locks (hv : (epbsSystem ep V).Valid r)
   let F := (r.2.sel (.c1 l.slot)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)
   have hstart : 4 * r.1.ΔAC * l.slot ≤ r.2.horizon := by
     have hΔ : 0 ≤ 4 * r.1.ΔAC := Int.mul_nonneg (by decide) r.1.ΔAC_pos.le
-    have hs : (l.slot : Int) ≤ (C.slot : Int) := by omega
-    exact (Int.mul_le_mul_of_nonneg_left hs hΔ).trans htime.2
+    have hs : (l.slot : Int) ≤ ((s + 1 : Nat) : Int) := by omega
+    exact (Int.mul_le_mul_of_nonneg_left hs hΔ).trans (ht ▸ htime.2)
   have hbad : 2 * (r.2.sel (.c1 l.slot) ∩ F).card < min (Fintype.card V) ep.headSeats := by
     rw [Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
     exact committeeHonestHalf_iff.mp hF l.slot hsl hstart
@@ -109,6 +98,31 @@ theorem walkInput_of_proposal_locks (hv : (epbsSystem ep V).Valid r)
   exact ⟨a, j', hem, (Family.evtTime_le_evtTime hv (by omega : j' ≤ j) hjlen).trans hjt,
     has.trans hqs, runExtends_trans (runExtends_of_local hsub (hsub hR) hxL)
       (runExtends_of_tally hv hjlen hjhon hq (hsupp a ha).2)⟩
+
+
+/-- The proposer tally replays its read state, and each lock from the previous slot or later
+in that state has an honest counted ballot emitted by the proposal time. -/
+theorem walkInput_of_proposal_locks (hv : (epbsSystem ep V).Valid r)
+    {s i : Nat} {C : Beacon (Fintype.card V)} (hCs : C.slot = s + 1) (hC : Proposed ep r i C)
+    {qp : Tally (Fintype.card V)} (hpq : qp ∈ Reads.talliesAt r (r.2.key C.proposer) i)
+    (hpk : qp.kind = .proposer) (hF : CommitteeHonestHalf r s)
+    (hon : r.2.point.HonestAt (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)) :
+    let t : Time := 4 * r.1.ΔAC * C.slot
+    let v := r.2.key C.proposer
+    let A := eraseState (proposalRead ep r i v t).node.ac
+    WalkInput (Family.params (Reads.atCut r v i)) qp true A ∧
+      ∀ l ∈ A.locks, s ≤ l.slot → ∃ a j, EmittedAt r a j ∧
+        r.2.cutTime (j + 1) ≤ t ∧ a.slot = l.slot ∧ RunExtends r l.target a.target := by
+  classical
+  intro t v A
+  have ht : t = 4 * r.1.ΔAC * (s + 1 : Nat) :=
+    congrArg (fun n : Nat => 4 * r.1.ΔAC * (n : Int)) hCs
+  have he : r.2.events[i]? = some (.tick v t) := hC.1
+  refine ⟨?_, ?_⟩
+  · have h := proposed_read_walkInput r hCs hC hpq hpk
+    rw (config := {transparency := .default}) [← ht] at h
+    exact h
+  exact proposal_locks_counted_of_tick hv ht he hF hon
 
 end Consensus.EpbsGoldilocks
 
