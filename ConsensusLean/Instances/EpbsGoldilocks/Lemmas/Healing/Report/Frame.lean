@@ -521,14 +521,184 @@ theorem report_of_higher_sign {x : V} {k : Nat} {a : Goldilocks.FG.Att (Fintype.
     rw [hEq, ← haH] at hle
     exact (not_le_of_gt hhigh hle).elim
 
+open Goldilocks Model Family CallLog in
+private theorem attest_prefix_log {t : Time} {pre post : List Duty}
+    (htick : r.2.events[i]? = some (.tick y t)) (hw : r.1.awake y t = true)
+    (hsel : r.2.ownKey y ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role .attest))
+    (hds : (protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post) :
+    let P := protoOf (epbsFamily ep) r.1
+    let nd := r.2.stateBefore i y
+    let start : EngineNode ep r.1 := ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
+    let mid := (runDutiesLog r.2 y start pre).1.1
+    ∃ tail, eventLog r y i = (runDutiesLog r.2 y start pre).2 ++
+      (actLog mid.st .attest).2 ++ tail := by
+  dsimp only
+  simp only [eventLog, htick, tickLog, hw, ↓reduceIte]
+  unfold runDutiesLog
+  rw [hds]
+  unfold foldLog
+  rw [List.foldl_append, List.foldl_cons]
+  have keep (xs : List Duty) :
+      ∀ (s : (EngineNode ep r.1 × List (protoOf (epbsFamily ep) r.1).Object) ×
+        List (LogEntry (Family.params (Reads.atCut r y i)))), ∃ tail,
+      (xs.foldl (fun (z : _ × List (LogEntry (Family.params (Reads.atCut r y i)))) d =>
+        let u := dutyStepLog r.2 y z.1.1 d
+        ((u.1.1, z.1.2 ++ u.1.2), z.2 ++ u.2)) s).2 = s.2 ++ tail := by
+    induction xs with
+    | nil => exact fun _ => ⟨[], (List.append_nil _).symm⟩
+    | cons d xs ih =>
+      intro s
+      rw [List.foldl_cons]
+      obtain ⟨u, hu⟩ := ih _
+      exact ⟨_, hu.trans (List.append_assoc _ _ _)⟩
+  obtain ⟨tail, ht⟩ := keep post _
+  rw [ht]
+  apply Exists.intro
+  · simp only [dutyStepLog, hsel, ↓reduceIte, List.append_assoc]
+    rfl
+
+open Goldilocks Model Family CallLog FGProjection in
+/-- A released row also exposes its report at the state immediately before `.attest`. -/
+private theorem release_report {x : V} {k : Nat} {t : Time} {o : Wire.Object (Fintype.card V)}
+    {a : FG.Att (Fintype.card V)} (hs : r.2.SendsAt x k t) (ho : o ∈ r.2.releasesAt k)
+    (hm : o.msg = .data (.fg a)) :
+    SignAt r x k a ∧ r.2.events[k]? = some (.tick x t) ∧ ∃ pre post,
+      (protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post ∧
+      ∃ (q : Nat) (e : LogEntry (params (Reads.atCut r x k)))
+        (ℓ : ACLabel (epbsAC (params (Reads.atCut r x k)))),
+        (eventLog r x k)[q]? = some e ∧ e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
+        let nd := r.2.stateBefore k x
+        let start : EngineNode ep r.1 := ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t
+          (mempool r.2.inbox x t), nd.seen⟩
+        fgBeforeCall r x k q = (r.2.runDuties x start pre).1.st.node.fg := by
+  obtain ⟨he, _, hw, hsel, pre, post, hds, ha⟩ := RunCuts.released_fg_attest r.2 hs ho hm
+  let P := protoOf (epbsFamily ep) r.1
+  let nd := r.2.stateBefore k x
+  let start : EngineNode ep r.1 := ⟨P.clock nd.st t (mempool r.2.inbox x t), nd.seen⟩
+  let mid := (runDutiesLog r.2 x start pre).1.1
+  have hmid : mid = (r.2.runDuties x start pre).1 :=
+    congrArg Prod.fst (runDutiesLog_state r.2 x start pre)
+  obtain ⟨hp, B, Λ, hB, hsign⟩ := Calls.attestsAt_iff.mp (hmid.symm ▸ ha)
+  let next := (Node.acToFG mid.st.node mid.st.time).1
+  let ℓ : ACLabel (epbsAC (params mid.st)) := ⟨.toFG, mid.st.node.fg.toFrame, []⟩
+  let e : LogEntry (params mid.st) := ⟨.duty .attest, .ac ℓ, mid.st.node.ac, next.ac⟩
+  let e' : LogEntry (params mid.st) := ⟨.duty .attest, .fg (.attest B (some a)), next.ac, next.ac⟩
+  have hentries : (actLog mid.st .attest).2 = [e, e'] := by
+    classical
+    simp only [actLog, hp, hB, hsign, not_true_eq_false, ↓reduceIte]
+    rfl
+  obtain ⟨tail, hlog⟩ := attest_prefix_log he hw hsel hds
+  let prelog := (runDutiesLog r.2 x start pre).2
+  change eventLog r x k = prelog ++ (actLog mid.st .attest).2 ++ tail at hlog
+  rw [hentries, List.append_assoc] at hlog
+  have hmem' : e' ∈ eventLog r x k := by
+    rw [hlog]
+    exact List.mem_append_right _ (List.mem_cons_of_mem _ List.mem_cons_self)
+  have hq : (eventLog r x k)[prelog.length]? = some e := by
+    rw [hlog, List.getElem?_append_right (by omega)]
+    simp
+  refine ⟨⟨B, (List.getElem?_eq_some_iff.mp he).1, e', hmem', rfl⟩,
+    he, pre, post, hds, prelog.length, e, ℓ, hq, rfl, rfl, ?_⟩
+  unfold fgBeforeCall
+  rw [hlog, List.take_left]
+  have hfg := runDutiesLog_replay r.2 x start pre
+  change _ = mid.st.node.fg at hfg
+  rw [hmid] at hfg
+  refine Eq.trans ?_ hfg
+  congr 1
+  funext st entry
+  cases entry.cut with
+  | ac l => rfl
+  | fg l =>
+    cases l with
+    | block B accepted => cases accepted <;> rfl
+    | attest B a => rfl
+    | attestation a => rfl
+
+open Goldilocks Model Family FGProjection.Calls FGProjection.RunCuts in
+private theorem carried_release_before_attest {t : Time} {pre post : List Duty}
+    (hv : (epbsSystem ep V).Valid r)
+    (hds : (protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post)
+    {C : Beacon (Fintype.card V)} {row : FG.Att (Fintype.card V)}
+    (hC : let P := protoOf (epbsFamily ep) r.1
+      let nd := r.2.stateBefore i y
+      let start : Model.Node P := ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
+      C ∈ (r.2.runDuties y start pre).1.st.node.fg.tree)
+    (hrow : row ∈ C.fgPayload) (hh : r.2.point.HonestAt (r.2.key row.val) r.2.horizon) :
+    ∃ k < i, ∃ s o, r.2.SendsAt (r.2.key row.val) k s ∧ o ∈ r.2.releasesAt k ∧
+      o.msg = .data (.fg row) := by
+  classical
+  let P := protoOf (epbsFamily ep) r.1
+  let nd := r.2.stateBefore i y
+  let start : Model.Node P := ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
+  have hn : 0 < (pubOf r.1).n := Nat.zero_lt_of_lt nd.st.key.isLt
+  obtain ⟨ds, hcanon, hno⟩ := duties_split (ep := ep) (E := r.1) hn t
+  have hp : pre = ds := by
+    change List Duty at ds
+    have heq : ds ++ .attest :: [.retry] = pre ++ .attest :: post := hcanon.symm.trans hds
+    rcases List.append_eq_append_iff.mp heq with ⟨more, hp, hm⟩ | ⟨more, hp, hm⟩
+    · cases more with
+      | nil => exact hp.trans (List.append_nil _)
+      | cons d more =>
+        have hbad : Duty.attest ∈ ([.retry] : List Duty) := by
+          rw [(List.cons.inj hm).2]
+          exact List.mem_append_right _ List.mem_cons_self
+        simp at hbad
+    · cases more with
+      | nil => exact (List.append_nil _).symm.trans hp.symm
+      | cons d more =>
+        obtain rfl := (List.cons.inj hm).1
+        exact ((hno _ (hp.symm ▸ List.mem_append_right _ List.mem_cons_self)).1 rfl).elim
+  let ok := fun o : Wire.Object (Fintype.card V) => o.msg = .data (.fg row) → Src r.2 y i o
+  have hstart : Held ok start.st := by
+    obtain ⟨h1, -, h3, h4⟩ := held_iff.mp ((held_stateBefore r.2 i y).mono
+      (ok' := ok) fun _ hx _ => hx)
+    exact held_iff.mpr ⟨h1, (fun _ hz => by cases hz), h3, h4⟩
+  have hseen : ∀ o ∈ start.seen, AllParts ok o := fun o ho =>
+    ((held_seen_stateBefore r.2 i y).2 o ho).mono fun _ hs _ => hs
+  have hrelease : ∀ o ∈ (r.2.runDuties y start pre).2, ok o := by
+    intro o ho hm
+    have hout := ((queues_iff r.2).mp (runQueues r.2 i y)).1
+    obtain ⟨-, -, pre', post', hs, -⟩ := runDuties_fg r.2 y pre start
+      (outAc_iff.mpr fun c hc => outAc_iff.mp hout c hc) ho hm
+    have hmem : Duty.attest ∈ pre := hs ▸ List.mem_append_right _ List.mem_cons_self
+    exact ((hno _ (hp ▸ hmem)).1 rfl).elim
+  have htree := treeFrom_stateBefore (hn' := hn) r.2 i y
+  have htreeStart : TreeFrom hn r.2.hash start.st :=
+    htree.of (fun _ hx => hx) (fun _ hx => hx) (fun _ hx => hx)
+  obtain ⟨O, hO, o, ho, ha, hm⟩ :=
+    ((htreeStart.runDuties r.2 y pre).prov hC).attestation hrow
+  have hparts := (held_iff.mp (held_runDuties r.2 y pre start hstart hseen hrelease).1).1 O hO
+  have hsrc : Src r.2 y i o := (hparts.part ho).self hm
+  have findRelease {j s O} (hj : j < i)
+      (hs : (r.2.SendsAt y j s ∧ O ∈ r.2.releasesAt j) ∨
+        r.2.events[j]? = some (.deliver y O s)) (ho' : o ∈ O.parts) :
+      ∃ k < i, ∃ s o, r.2.SendsAt (r.2.key row.val) k s ∧ o ∈ r.2.releasesAt k ∧
+        o.msg = .data (.fg row) := by
+    have htime : evTime r.2 j = s := by
+      rcases hs with ⟨hs, -⟩ | he
+      · exact sendsAt_time r.2 hs
+      · exact evTime_of he
+    have hlim : s ≤ r.2.horizon := htime ▸ evTime_le_horizon r.2 hv j
+    obtain ⟨k, hk, t', hs', ho'⟩ := signed_part_released r.2 hv hs ho' ha
+      (fun hf => hh (r.2.faultyAt_mono hlim hf))
+    exact ⟨k, hk.trans_lt hj, t', o, hs', ho', hm⟩
+  rw [src_iff] at hsrc
+  rcases hsrc with ⟨j, hj, O', s, he, ho'⟩ | ⟨j, hj, s, hs, ho'⟩
+  · exact findRelease hj (Or.inr he) ho'
+  · exact findRelease hj (Or.inl ⟨hs, ho'⟩) (Model.Obj.Contains.refl o)
+
 open Goldilocks FGProjection.RunCuts in
 /-- The high-frame fallback uses the row at successor height, not an arbitrary
-signature carried by a higher beacon. The crossing only bounds its event by `i`. -/
+signature carried by a higher beacon. It was signed before the close event. -/
 theorem close_viable_or_higher_report {g a : Time} (hreset : IsReset r g a)
     (hclean : CleanRun r)
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
     (hcut : resetCut r g ≤ r.2.horizon) (hi : i < r.2.events.length)
     (hy : r.2.point.HonestAt y (evtTime r i))
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
     (hB : B ∈ (fgBeforeCall r y i p).toFrame.tree)
     (hhigh : resetHeight r g < ((fgBeforeCall r y i p).σ B.root).h + 1)
     (hJ : let st := fgBeforeCall r y i p
@@ -538,7 +708,7 @@ theorem close_viable_or_higher_report {g a : Time} (hreset : IsReset r g a)
       SignAt r x k row → row.h = ((fgBeforeCall r y i p).σ B.root).h + 1 →
       ∀ T ∈ HonestBlocks r, T.root = row.T → Goldilocks.Compatible (HonestBlocks r) B T) :
     (let Φ := (fgBeforeCall r y i p).toFrame; B ∈ Φ.viableTree Φ.tree) ∨
-    ∃ x k q Φ E R, k ≤ i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+    ∃ x k q Φ E R, k < i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
       ReportEntry r x k q Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
       B ∈ (fgBeforeCall r x k q).tree ∧ R ∈ (fgBeforeCall r x k q).tree ∧
       Anc (HonestBlocks r) B R ∧
@@ -546,10 +716,47 @@ theorem close_viable_or_higher_report {g a : Time} (hreset : IsReset r g a)
   rcases close_viable_or_crossed (reachable_fgBeforeCall (r := r) y i p) hB hJ with hv | hW
   · exact Or.inl hv
   obtain ⟨W, hW, hcross⟩ := hW
-  obtain ⟨-, -, row, -, hh, hx, k, hk, hs, hka⟩ :=
+  obtain ⟨C, hCW, row, hrow, hh, hx, k, hk, hs, hka⟩ :=
     high_crossing_signed_after_reset hreset hclean.1 hfault hcut hi hW hhigh hcross
+  have hC : C ∈ (fgBeforeCall r y i p).tree := by
+    by_cases h : C = W
+    · exact h.symm ▸ hW
+    · exact (Anc.mem hCW h).1
+  obtain ⟨k, hk, hs, hka⟩ : ∃ k < i, SignAt r (r.2.key row.val) k row ∧ a ≤ evtTime r k := by
+    rcases Nat.lt_or_eq_of_le hk with hk | hki
+    · exact ⟨k, hk, hs, hka⟩
+    subst k
+    generalize hkey : r.2.key row.val = x at hs
+    obtain ⟨t, o, hsend, ho, hm⟩ := signAt_released hs
+    obtain ⟨-, htick, pre, post, hds, q, e', ℓ', he', hc', ht', hf'⟩ := release_report hsend ho hm
+    have hxy : x = y := by
+      -- Only the actor has a nonempty log at this event.
+      by_contra hn
+      simp [eventLog, htick, Ne.symm hn] at he
+    have hkey' := hkey.trans hxy
+    clear hkey
+    subst x
+    have hp := report_index_unique he' hc' ht' he hc ht
+    rw [hp] at hf'
+    have hCmid := hf' ▸ hC
+    obtain ⟨j, hj, s, o', hsend', ho', hm'⟩ :=
+      carried_release_before_attest hclean.1 hds hCmid hrow hx
+    have hsign := (release_report hsend' ho' hm').1
+    have hjtime : evtTime r j ≤ r.2.horizon := by
+      have h := List.getElem?_eq_getElem (hj.trans hi)
+      have heq : evtTime r j = evTime r.2 j := by
+        rw [evTime_of h]
+        simp only [evtTime, Model.Run.cutTime, h]
+      exact heq.symm ▸ evTime_le_horizon r.2 hclean.1 j
+    have hxmax : r.2.point.HonestAt (r.2.key row.val) (max (resetCut r g) (evtTime r j)) :=
+      fun hf => hx (r.2.faultyAt_mono (max_le hcut hjtime) hf)
+    refine ⟨j, hj, ?_, ?_⟩
+    · simpa only [hkey'] using hsign
+    by_contra! hja
+    exact (not_le_of_gt (hh ▸ hhigh))
+      (signed_height_le_before_reset hreset hclean.1 hfault hcut hxmax hsign hja)
   have hktime : evtTime r k ≤ r.2.horizon := by
-    have he := List.getElem?_eq_getElem (hk.trans_lt hi)
+    have he := List.getElem?_eq_getElem (hk.trans hi)
     have eqTime : evtTime r k = evTime r.2 k := by
       rw [evTime_of he]
       simp only [evtTime, Model.Run.cutTime, he]
