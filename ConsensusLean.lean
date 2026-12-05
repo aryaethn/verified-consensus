@@ -54,6 +54,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Unforge
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularClose
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
