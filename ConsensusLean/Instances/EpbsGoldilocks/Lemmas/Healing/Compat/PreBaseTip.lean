@@ -39,6 +39,18 @@ theorem readyAtOpening_iff {d z : Time} : ReadyAtOpening r d z ↔
     ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z → ReadyRead ep r v d :=
   Iff.rfl
 
+/-- **`ReadyAtOpening` in a run drained at the opening's slot**: after GST every honest node is
+awake, so a reader ready later was ready at the regular read (`readyRead_batch_of_drained`). -/
+theorem readyAtOpening_of_drained {g a z : Time} {s : Nat} (drained : DrainedAt ep r g a s z) :
+    ReadyAtOpening r (slotStart r s + 6 * r.1.ΔAC) z := by
+  intro v i hvi hd hiz
+  have hslot : 0 ≤ slotStart r s :=
+    mul_nonneg (mul_nonneg (by decide) r.1.ΔAC_pos.le) (Int.natCast_nonneg s)
+  have h0 : (0 : Time) ≤ r.2.cutTime i := (add_nonneg hslot
+    (mul_nonneg (by decide) r.1.ΔAC_pos.le : (0 : Time) ≤ 6 * r.1.ΔAC)).trans hd.le
+  exact readyRead_batch_of_drained drained hd.le
+    (show ReadyRead ep r v (r.2.cutTime i) from ⟨h0, hiz.trans drained.2.2.2.2.2, hvi.2⟩)
+
 /-- **Named input: a record extending the opening is below a reset source.** At an honest cut
 whose events are all at or before `d`, a record extending `⟨B, PENDING⟩` is below the target of a
 reset-family source (`ResetSources`). -/
