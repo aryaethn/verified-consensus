@@ -1501,3 +1501,6 @@ public import ConsensusLean.Spec.Shape.ProgressFit
 public import ConsensusLean.Spec.Shape.Run
 public import ConsensusLean.Spec.Shape.Shape
 public import ConsensusLean.Statements.Review
+
+-- This generated root must list every library module.
+set_option linter.style.longFile 1700
