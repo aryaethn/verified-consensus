@@ -58,7 +58,7 @@ theorem olderSlowCarry_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
       (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)))
     (hAnc : ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
       (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)))
-    (hSt : StatusCarryStep r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+    (hSt : StatusCarryStepIH r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
       (slotStart r N + 2 * r.1.ΔAC))
     {i : Nat} {C : Beacon (Fintype.card V)} (hC : HonestProposal r i C) (hCN : C.slot ≤ N)
     (hBC : B.slot + ep.k ≤ C.slot) (hframe : SlowTargetInProposerFrame r i C) :
@@ -112,7 +112,7 @@ theorem olderSlowCarry_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
       fastWriter_iff.mpr fun _ hf => absurd hf (by simp [hslow])⟩, hσl, hn, hnt.le.trans hCz⟩
   have habove : ∀ a ja, EmittedAt r a ja → C.slot - 1 ≤ a.slot →
       r.2.cutTime (ja + 1) ≤ slotStart r C.slot → RunExtends r l.target a.target :=
-    fun a ja ha hsa hcut => (runExtends_writtenAny hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hFG hDom
+    fun a ja ha hsa hcut => (runExtends_writtenAnyIH hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hFG hDom
       hAnc hSt l n hWA a ja ha (hcut.trans hCz) (by omega)).2
   exact proposal_above_of_prevSlot_votes hh hnet hb hW hg le_rfl hB hBs₀ hcasts hC
     (show C.slot = C.slot - 1 + 1 by omega) hCN (by omega)

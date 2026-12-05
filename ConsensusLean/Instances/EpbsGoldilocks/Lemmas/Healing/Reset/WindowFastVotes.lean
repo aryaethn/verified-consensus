@@ -686,27 +686,52 @@ private theorem runExtends_of_ballotAbove (hv : (epbsSystem ep V).Valid r)
     exact h
   · exact statusCarry_all hSt l n hl hst b j hb hjz hlt hab
 
-/-- **The combined beacon and status induction**: every lock of `Q` is run-below every later
-honest ballot emitted by `z`. By strong induction on the ballot's emission index, beacon first
-(`LockCarryCoreNode`, whose node-level hypothesis comes from strictly earlier events), then
-status (`StatusCarryStep`, consuming the beacon carry). The same inputs as
-`ballotAbove_of_joint_sources` otherwise. -/
-theorem runExtends_of_joint_sources (hv : (epbsSystem ep V).Valid r)
+/-- **Named input: the status carry step under the joint induction's earlier-event facts**
+(`StatusCarryStep` with, after the current ballot's beacon carry, the lock's beacon block `P`, the
+lines of `Q` by the cut, the earlier ballots above the lock, and the node-level carry of `Q` at
+earlier events). The combined induction supplies all of them from strictly earlier events. -/
+def StatusCarryStepIH (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+    L.slot < c.slot → BallotAbove r L.target.root c →
+    ∀ P ∈ HonestBlocks r, P.root = L.target.root →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+    StatusPrior r Q z j → RunExtends r L.target c.target
+
+theorem statusCarryStepIH_iff {Q : Lock → Nat → Prop} {z : Time} :
+    StatusCarryStepIH r Q z ↔ ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j,
+      EmittedAt r c j → r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
+      BallotAbove r L.target.root c →
+      ∀ P ∈ HonestBlocks r, P.root = L.target.root →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      StatusPrior r Q z j → RunExtends r L.target c.target := Iff.rfl
+
+theorem StatusCarryStep.ih {Q : Lock → Nat → Prop} {z : Time} (h : StatusCarryStep r Q z) :
+    StatusCarryStepIH r Q z :=
+  fun L n hL hst c j hc hjz hlt hab _ _ _ _ _ _ hprior =>
+    statusCarryStep_iff.mp h L n hL hst c j hc hjz hlt hab hprior
+
+/-- **The combined beacon and status induction, with the status step under the earlier-event
+facts** (`StatusCarryStepIH`). -/
+theorem runExtends_of_joint_sourcesIH (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
     (hR : HeadRelay r g z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
     (hS : SameSlotComparable r Q z)
     (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q) (hK : LockCarryCoreNode r z Q)
-    (hSt : StatusCarryStep r Q z) :
+    (hSt : StatusCarryStepIH r Q z) :
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
       BallotAbove r l.target.root b ∧ RunExtends r l.target b.target := by
   have hcoh := heldBlocks_coherent hv hnc
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   suffices h : ∀ j, ∀ L i, Q L i → ∀ b, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
-      L.slot < b.slot → BallotAbove r L.target.root b by
-    intro l n hl b j hb hjz hlt
-    have hab := h j l n hl b hb hjz hlt
-    exact ⟨hab, runExtends_of_ballotAbove hv hnc hSt hl hb hjz hlt hab⟩
+      L.slot < b.slot → BallotAbove r L.target.root b ∧ RunExtends r L.target b.target from
+    fun l n hl b j hb hjz hlt => h j l n hl b hb hjz hlt
   intro j
   induction j using Nat.strong_induction_on with
   | _ j ihj =>
@@ -751,7 +776,7 @@ theorem runExtends_of_joint_sources (hv : (epbsSystem ep V).Valid r)
     rw [hPr]
     rcases lt_trichotomy l'.slot L.slot with hlt | heq | hgt
     · exact rootsComparable_of_common_ballot hcoh
-        (ihj jc hjcj l' j' hl' c hc (hbefore hjcj) (by omega)) hcL
+        (ihj jc hjcj l' j' hl' c hc (hbefore hjcj) (by omega)).1 hcL
     · refine sameSlotComparable_iff.mp hS l' j' L i hl' hL heq ?_
       have h1 := (emittedAt_time hv hb).1
       have h2 : ((l'.slot : Nat) : Int) + 1 ≤ (b.slot : Int) := by exact_mod_cast (by omega)
@@ -760,14 +785,44 @@ theorem runExtends_of_joint_sources (hv : (epbsSystem ep V).Valid r)
     · obtain ⟨c', jc', hjc', hc', hcs', hc'l⟩ := countedBefore_iff.mp hC l' j' hl'
       exact rootsComparable_of_common_ballot hcoh hc'l
         (ihj jc' (lt_of_lt_of_le hjc' hj') L i hL c' hc' (hbefore (lt_of_lt_of_le hjc' hj'))
-          (by omega))
-  exact lockCarryCoreNode_iff.mp hK L i hL P hP hPr b j hb hbz hsb hlines
-    (fun b' j' hj' hb' hs' => ihj j' hj' L i hL b' hb' (hbefore hj') hs')
-    (fun l' n' _ hl' b' j' hj' hb' hs' => runExtends_of_ballotAbove hv hnc hSt hl' hb'
-      (hbefore hj') hs' (ihj j' hj' l' n' hl' b' hb' (hbefore hj') hs'))
+          (by omega)).1
+  have hprior : ∀ b' j', j' < j → EmittedAt r b' j' → L.slot < b'.slot →
+      BallotAbove r L.target.root b' :=
+    fun b' j' hj' hb' hs' => (ihj j' hj' L i hL b' hb' (hbefore hj') hs').1
+  have hnode : ∀ l' n', n' ≤ j → Q l' n' → ∀ b' j', j' < j → EmittedAt r b' j' →
+      l'.slot < b'.slot → RunExtends r l'.target b'.target :=
+    fun l' n' _ hl' b' j' hj' hb' hs' => (ihj j' hj' l' n' hl' b' hb' (hbefore hj') hs').2
+  have hab := lockCarryCoreNode_iff.mp hK L i hL P hP hPr b j hb hbz hsb hlines hprior hnode
     (headRelay_iff.mp hR b j hb (by omega) hbg hbz)
     (resolvedRelay_iff.mp hRR b j hb (by omega) hbg hbz)
     (lockLineSampled_iff.mp hLS L i hL P hP hPr b j hb hsb hbg hbz hPheld)
+  refine ⟨hab, ?_⟩
+  by_cases hst : L.target.status = .pending
+  · obtain ⟨R, hR', hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hab
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR' hRT b.target.status
+    have hl' : L.target = ⟨R.root, .pending⟩ := by rw [hRr, ← hst]
+    have hb' : (⟨T.root, b.target.status⟩ : Node) = b.target := by rw [hTr]
+    rw [hl', ← hb']
+    exact h
+  · exact statusCarryStepIH_iff.mp hSt L i hL hst b j hb hbz hsb hab P hP hPr hlines hprior hnode
+      (statusPrior_iff.mpr fun L' n' hL' _ b' j' hj' hb' hbz' hs' _ =>
+        (ihj j' hj' L' n' hL' b' hb' hbz' hs').2)
+
+/-- **The combined beacon and status induction**: every lock of `Q` is run-below every later
+honest ballot emitted by `z`. By strong induction on the ballot's emission index, beacon first
+(`LockCarryCoreNode`, whose node-level hypothesis comes from strictly earlier events), then
+status (`StatusCarryStep`, consuming the beacon carry). The same inputs as
+`ballotAbove_of_joint_sources` otherwise. -/
+theorem runExtends_of_joint_sources (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hR : HeadRelay r g z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
+    (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hS : SameSlotComparable r Q z)
+    (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q) (hK : LockCarryCoreNode r z Q)
+    (hSt : StatusCarryStep r Q z) :
+    ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
+      BallotAbove r l.target.root b ∧ RunExtends r l.target b.target :=
+  runExtends_of_joint_sourcesIH hv hnc hR hC hQg hS hRR hLS hK hSt.ih
 
 open Goldilocks in
 /-- **The FG fact at the cast for the written locks of any kind, in a frame window**
@@ -832,6 +887,38 @@ theorem fgAtCast_writtenAny (hv : (epbsSystem ep V).Valid r)
   refine ⟨_, hXH, by rw [hframe]; rfl, ?_⟩
   exact anc_comparable_of_common hinj (hRT.trans hTW) hFW
 
+/-- **`runExtends_writtenAny` with the status step under the earlier-event facts**
+(`StatusCarryStepIH`). -/
+theorem runExtends_writtenAnyIH (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat))
+    (hFG : FGAtCast r z (WrittenAny r σ z))
+    (hDom : ConfWalkDomainPending r z (WrittenAny r σ z))
+    (hAnc : ConfAnchorPendingNode r z (WrittenAny r σ z))
+    (hSt : StatusCarryStepIH r (WrittenAny r σ z) z) :
+    ∀ l n, WrittenAny r σ z l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
+      l.slot < b.slot → BallotAbove r l.target.root b ∧ RunExtends r l.target b.target := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hgσ' : g ≤ 4 * r.1.ΔAC * σ :=
+    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ σ by omega))
+      (by linarith))
+  have hQg : ∀ l n, WrittenAny r σ z l n → g ≤ 4 * r.1.ΔAC * l.slot :=
+    fun l n hl => hgσ'.trans (mul_le_mul_of_nonneg_left
+      (by exact_mod_cast hl.2.1) (by linarith))
+  exact runExtends_of_joint_sourcesIH hv hnc (headRelay_of_netService hv hnet)
+    (countedBefore_iff.mpr fun l n hl => by
+      obtain ⟨-, a, j, hj, ha, has, -, hab, -⟩ :=
+        writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ hl
+      exact ⟨a, j, hj, ha, has, hab⟩)
+    hQg (writtenAny_sameSlot hv hnc hnet hzH hH hCH hσ1 hgσ)
+    (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
+    (lockCarryCoreNode_of_majorityCover_pending hv hnc hFG hDom hAnc
+      (majorityCastCover_writtenAny hv hnc hnet hzH hH hCH hgσ'))
+    hSt
+
 /-- **Written locks of any kind are run-below every later honest vote**, without a drain: the
 combined induction (`runExtends_of_joint_sources`) over `WrittenAny`, with the carry step from
 the PENDING-line inputs (`lockCarryCoreNode_of_majorityCover_pending`). Named inputs: the FG fact
@@ -848,25 +935,8 @@ theorem runExtends_writtenAny (hv : (epbsSystem ep V).Valid r)
     (hAnc : ConfAnchorPendingNode r z (WrittenAny r σ z))
     (hSt : StatusCarryStep r (WrittenAny r σ z) z) :
     ∀ l n, WrittenAny r σ z l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
-      l.slot < b.slot → BallotAbove r l.target.root b ∧ RunExtends r l.target b.target := by
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hgσ' : g ≤ 4 * r.1.ΔAC * σ :=
-    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ σ by omega))
-      (by linarith))
-  have hQg : ∀ l n, WrittenAny r σ z l n → g ≤ 4 * r.1.ΔAC * l.slot :=
-    fun l n hl => hgσ'.trans (mul_le_mul_of_nonneg_left
-      (by exact_mod_cast hl.2.1) (by linarith))
-  exact runExtends_of_joint_sources hv hnc (headRelay_of_netService hv hnet)
-    (countedBefore_iff.mpr fun l n hl => by
-      obtain ⟨-, a, j, hj, ha, has, -, hab, -⟩ :=
-        writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ hl
-      exact ⟨a, j, hj, ha, has, hab⟩)
-    hQg (writtenAny_sameSlot hv hnc hnet hzH hH hCH hσ1 hgσ)
-    (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
-    (lockCarryCoreNode_of_majorityCover_pending hv hnc hFG hDom hAnc
-      (majorityCastCover_writtenAny hv hnc hnet hzH hH hCH hgσ'))
-    hSt
-
+      l.slot < b.slot → BallotAbove r l.target.root b ∧ RunExtends r l.target b.target :=
+  runExtends_writtenAnyIH hv hnc hnet hzH hH hCH hσ1 hgσ hFG hDom hAnc hSt.ih
 end Consensus.EpbsGoldilocks
 
 end
