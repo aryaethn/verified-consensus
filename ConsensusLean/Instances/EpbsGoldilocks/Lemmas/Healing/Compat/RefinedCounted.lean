@@ -297,9 +297,7 @@ theorem refinedCountedBefore_of_run (hv : (epbsSystem ep V).Valid r) {σ : Nat}
       (rcountedIn_atCut hv v n hn l hl hf)
   · have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
     have hte : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
-    have hτH : t ≤ r.2.horizon := hte ▸ (cutTime_succ_mem' hv hj).2
-    have hvt : r.2.point.HonestAt v (r.2.cutTime (j + 1)) :=
-      hte ▸ fun hf' => hvH (r.2.faultyAt_mono hτH hf')
+    have hvt : r.2.point.HonestAt v (r.2.cutTime (j + 1)) := hte ▸ hvH
     have hc := (Family.nodeStepOn_tickPre r (Compat.grows_step _ _ fun _ => True) v he hw trivial
       (pre := pre) (post := .attest :: post) hds (Compat.grows_refl _)).2.1
     have hsub := (tickPre_store_sub hv he hw hds).trans (store_subset_honestBlocks hv hj hvt)
