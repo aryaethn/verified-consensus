@@ -225,6 +225,18 @@ def ConfirmedEventAt (r : (epbsSystem ep V).Run) (y : V) (i p : Nat) (x : Node) 
     sp.slot t = m ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
       (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some x)
 
+theorem confirmedEventAt_iff {y : V} {i p : Nat} {x : Node} {m : Nat} :
+    ConfirmedEventAt r y i p x m ↔
+    ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+    ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
+      q.kind = .regular ∧ q.slot = m ∧
+        Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
+      let sp := Family.params (Reads.atCut r y i)
+      let t := evtTime r i
+      let Φ := eraseFrame ℓ.frame
+      sp.slot t = m ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
+        (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some x) := Iff.rfl
+
 /-- Every confirmation event has its slot. -/
 theorem ConfirmedEvent.at {y : V} {i p : Nat} {x : Node} (h : ConfirmedEvent r y i p x) :
     ∃ m, ConfirmedEventAt r y i p x m := by
