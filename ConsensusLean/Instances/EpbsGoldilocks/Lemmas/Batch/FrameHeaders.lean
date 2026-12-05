@@ -425,6 +425,13 @@ theorem frame_header_retained {V : Type} [Fintype V] [DecidableEq V]
   intro L B hB
   exact ((covered_atCut r v i).2 B).mp hB.1
 
+/-- The FG store and the AC path log hold the same headers, pruned or not. -/
+theorem store_header_retained {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (v : V) (i : Nat) (B : Beacon (Fintype.card V)) :
+    (Reads.atCut r v i).node.fg.blocks B.root = some B ↔
+      B ∈ (Reads.atCut r v i).node.ac.blocks.map Prod.fst :=
+  (covered_atCut r v i).2 B
+
 end Consensus.EpbsGoldilocks.Family
 
 end

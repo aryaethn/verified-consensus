@@ -126,6 +126,31 @@ private theorem talliesAt_honest {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
   rw [← ht, ← hw]
   exact hv'.honest_only e hmem
 
+/-- **An emitted HEAD's signer is seated** in its slot's HEAD committee: the emitting `tryHead`
+needs the HEAD permission for the slot, which the pre-cast state keeps from the cut
+(`walkInput_of_head_cast_locks`), where permissions are only for seats (`seated_atCut`). -/
+theorem emittedAt_seated {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j) :
+    a.signer ∈ r.2.sel (.c1 a.slot) := by
+  obtain ⟨q, hq, hqa, -⟩ := emittedAt_iff.mp ha
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hm⟩, -, -, -, -, -, -, hmay⟩ :=
+    walkInput_of_head_cast_locks r hv hq hqa
+  obtain ⟨a', hm', -, hmh⟩ := Compat.tryHead_emits A q.frame q.time self e he
+  have haa : a' = a := by
+    rw [hm] at hm'
+    exact (Message.head.inj hm').symm
+  rw [haa] at hmh
+  have hjl : j ≤ r.2.events.length := by
+    obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqa
+    exact (List.getElem?_eq_some_iff.mp hev).1.le
+  have hkey : (Reads.atCut r (r.2.key a.signer) j).key = a.signer := by
+    change (r.2.stateBefore j (r.2.key a.signer)).st.key = a.signer
+    rw [(Family.key_time_queuedHeads r hv (r.2.key a.signer) hjl).1]
+    exact r.2.key.symm_apply_apply a.signer
+  rw [hmay] at hmh
+  have h := (Compat.seated_iff.mp (Compat.seated_atCut hv (r.2.key a.signer) j)).1 _ hmh
+  rwa [hkey] at h
+
 /-- **A HEAD released at the top level was emitted** at that event or before (stock
 `HonestObjects.pool_vote`, `Goldilocks/Milestones/Spec/AC/Events.lean:135-136`, an obligation
 there; here `Compat.recorded_of_release`). -/

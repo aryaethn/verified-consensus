@@ -64,12 +64,7 @@ theorem jointLock_writer (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} 
   · have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
     obtain ⟨j', hj', q, hq, hqs, hse, hko, x, hc, hx⟩ := writer_tickPre v he hw hds l hl
     have hte : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
-    have hτH : r.2.cutTime (j + 1) ≤ r.2.horizon := by
-      have hv' : r.2.ExecutionValid := hv
-      simp only [Model.Run.cutTime, List.getElem?_eq_getElem hj]
-      exact (hv'.in_horizon _ (List.getElem_mem hj)).2
-    have hvt : r.2.point.HonestAt v (r.2.cutTime (j + 1)) :=
-      fun hf' => hvH (r.2.faultyAt_mono hτH hf')
+    have hvt : r.2.point.HonestAt v (r.2.cutTime (j + 1)) := hte ▸ hvH
     have hsub := (tickPre_store_sub hv he hw hds).trans (store_subset_honestBlocks hv hj hvt)
     have hc' := (Family.nodeStepOn_tickPre r (Compat.grows_step _ _ fun _ => True) v he hw trivial
       hds (Compat.grows_refl _)).2.1
@@ -77,6 +72,65 @@ theorem jointLock_writer (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} 
     exact ⟨v, j', q, x, ⟨hj', by omega, fun hf' => hvt (r.2.faultyAt_mono
       (cutTime_mono' hv (by omega) hj) hf'), hq, hqs, hse, hc,
       runExtends_of_local hsub (hsub hR) hx⟩, hko⟩
+
+/-- **The fast threshold of a regular writer** (stock's counted supporters at the first
+transfer, `hfast.half_fastCounted`, Goldilocks/Lemmas/Growing/AC/Transfer.lean:154-158): a
+fast lock written by a regular read lies, in the honest tree, below a node `f` of the read's
+frame that is below the read's confirmation `x'` there, with at least half the committee in the
+read's score at `f`. -/
+def FastWriter (r : (epbsSystem ep V).Run) (l : Lock) (v : V) (j : Nat)
+    (q : Tally (Fintype.card V)) : Prop :=
+  q.kind = .regular → l.fast = true → ∃ f x', RunExtends r l.target f ∧ Extends q.frame f x' ∧
+    Compat.Confirms (Family.params (Reads.atCut r v j)) q x' ∧
+    (Family.params (Reads.atCut r v j)).committeeSize ≤ 2 * q.heads.score (Extends q.frame f) ∧
+    (∃ B ∈ q.frame.tree, B.root = f.root) ∧
+    f.root ≠ (Family.params (Reads.atCut r v j)).genesisRoot
+
+theorem fastWriter_iff {l : Lock} {v : V} {j : Nat} {q : Tally (Fintype.card V)} :
+    FastWriter r l v j q ↔ (q.kind = .regular → l.fast = true → ∃ f x',
+      RunExtends r l.target f ∧ Extends q.frame f x' ∧
+      Compat.Confirms (Family.params (Reads.atCut r v j)) q x' ∧
+      (Family.params (Reads.atCut r v j)).committeeSize ≤
+        2 * q.heads.score (Extends q.frame f) ∧
+      (∃ B ∈ q.frame.tree, B.root = f.root) ∧
+      f.root ≠ (Family.params (Reads.atCut r v j)).genesisRoot) := Iff.rfl
+
+/-- `lock_writer_atCut` with the fast threshold of a regular writer (`FastWriter`). -/
+theorem lock_writer_atCut_fast (hv : (epbsSystem ep V).Valid r) {l : Lock} {n : Nat} {v : V}
+    (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
+    (hl : l ∈ (Reads.atCut r v n).node.ac.locks) :
+    ∃ v j q x, WrittenBy r l n v j q x ∧ (q.kind = .optimistic → l.fast = true) ∧
+      FastWriter r l v j q := by
+  obtain ⟨j, hj, q, hq, hqs, hse, hko, ⟨x, hc, hx⟩, hfw⟩ := writer_atCut_fast v n l hl
+  have hsub := store_subset_honestBlocks hv hn hvn
+  obtain ⟨R, hR, -⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v n)).2.2.1 l hl
+  refine ⟨v, j, q, x, ⟨hj, by omega, fun hf' => hvn (r.2.faultyAt_mono
+    (cutTime_mono' hv (by omega) hn) hf'), hq, hqs, hse, hc,
+    runExtends_of_local hsub (hsub hR) hx⟩, hko, fun hk hf => ?_⟩
+  obtain ⟨f, x', hf', hfx, hc', hsc, hfB, hfg⟩ := hfw hk hf
+  exact ⟨f, x', runExtends_of_local hsub (hsub hR) hf', hfx, hc', hsc, hfB, hfg⟩
+
+/-- **Every joint lock has a writing read**, with the fast threshold of a regular writer. -/
+theorem jointLock_writer_fast (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} {n : Nat}
+    (h : JointLock r σ l n) :
+    ∃ v j q x, WrittenBy r l n v j q x ∧ (q.kind = .optimistic → l.fast = true) ∧
+      FastWriter r l v j q := by
+  rcases jointLock_iff.mp h with h | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, -, -⟩
+  · obtain ⟨hn, v, hvn, hl, -, -⟩ := honestFastLock_iff.mp h
+    exact lock_writer_atCut_fast hv hn hvn hl
+  · have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+    obtain ⟨j', hj', q, hq, hqs, hse, hko, ⟨x, hc, hx⟩, hfw⟩ := writer_tickPre_fast v he hw hds l hl
+    have hte : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
+    have hvt : r.2.point.HonestAt v (r.2.cutTime (j + 1)) := hte ▸ hvH
+    have hsub := (tickPre_store_sub hv he hw hds).trans (store_subset_honestBlocks hv hj hvt)
+    have hc' := (Family.nodeStepOn_tickPre r (Compat.grows_step _ _ fun _ => True) v he hw trivial
+      hds (Compat.grows_refl _)).2.1
+    obtain ⟨R, hR, -⟩ := (AC.nodeChain_iff.mp hc').2.2.1 l hl
+    refine ⟨v, j', q, x, ⟨hj', by omega, fun hf' => hvt (r.2.faultyAt_mono
+      (cutTime_mono' hv (by omega) hj) hf'), hq, hqs, hse, hc,
+      runExtends_of_local hsub (hsub hR) hx⟩, hko, fun hk hf => ?_⟩
+    obtain ⟨f, x', hf', hfx, hc'', hsc, hfB, hfg⟩ := hfw hk hf
+    exact ⟨f, x', runExtends_of_local hsub (hsub hR) hf', hfx, hc'', hsc, hfB, hfg⟩
 
 /-- **The source family**: the joint locks, and every lock (fast or slow) of slot at least `σ`
 held at a cut by a node honest at the cut. `AC.anchor` ranges over all live locks, slow ones
@@ -162,28 +216,38 @@ theorem optimisticRelayed_iff {g z : Time} : OptimisticRelayed r g z ↔
       ∀ v ∈ q₁.heads.support, HoldsOrEquivocates q₂.heads v := Iff.rfl
 
 /-- The resolved supporters of an optimistic read extending its selection. -/
-private noncomputable def supporters (q : Tally (Fintype.card V)) (x : Node) :
+noncomputable def optimisticSupporters (q : Tally (Fintype.card V)) (x : Node) :
     Finset (HeadVote (Fintype.card V)) := by
   classical
   exact q.heads.support.filter fun v => Extends q.frame x v.target ∧
     ∃ B ∈ q.frame.tree, B.root = v.target.root
 
+omit [DecidableEq V] in
+theorem mem_optimisticSupporters {q : Tally (Fintype.card V)} {x : Node}
+    {b : HeadVote (Fintype.card V)} : b ∈ optimisticSupporters q x ↔
+      b ∈ q.heads.support ∧ Extends q.frame x b.target ∧
+        ∃ B ∈ q.frame.tree, B.root = b.target.root := by
+  classical
+  unfold optimisticSupporters
+  exact Finset.mem_filter
+
 set_option linter.unusedSectionVars false in
 /-- An optimistic writer's supporters: a three-quarter quorum of the committee, of resolved
 ballots of the read extending its selection (fix (a′)). -/
-private theorem optimistic_quorum {L : Family.Local ep (Model.pubOf r.1)}
+theorem optimistic_quorum {L : Family.Local ep (Model.pubOf r.1)}
     {q : Tally (Fintype.card V)} {x : Node} (hk : q.kind = .optimistic)
     (hc : Compat.Confirms (Family.params L) q x) :
-    3 * min (Fintype.card V) ep.headSeats ≤ 4 * ((supporters q x).image Ballot.signer).card ∧
-      ∀ b ∈ supporters q x, b ∈ q.heads.support ∧ Extends q.frame x b.target := by
+    3 * min (Fintype.card V) ep.headSeats ≤
+      4 * ((optimisticSupporters q x).image Ballot.signer).card ∧
+      ∀ b ∈ optimisticSupporters q x, b ∈ q.heads.support ∧ Extends q.frame x b.target := by
   classical
   rcases Compat.confirms_iff.mp hc with ⟨hk', -⟩ | ⟨-, jn, ve, hsel⟩
   · rw [hk] at hk'; cases hk'
   have hq := Confirmation.actual_quorum_of_optimisticSelect hsel .refl
   refine ⟨?_, fun b hb => ?_⟩
   · have he : Confirmation.actual q.frame ⟨q.heads.support, q.heads.support⟩ x =
-        (supporters q x).image Ballot.signer := by
-      unfold Confirmation.actual supporters
+        (optimisticSupporters q x).image Ballot.signer := by
+      unfold Confirmation.actual optimisticSupporters
       rfl
     exact hq.trans_eq (congrArg (fun S : Finset (Fin (Fintype.card V)) => 4 * S.card) he)
   · obtain ⟨hbs, hx, -⟩ := Finset.mem_filter.mp hb
@@ -230,7 +294,7 @@ theorem optimistic_regular_comparable (hv : (epbsSystem ep V).Valid r)
     rcases Compat.confirms_iff.mp hc₂ with ⟨-, h⟩ | ⟨hk', -⟩
     · exact (hqs₂.trans hs.symm) ▸ h
     · rw [hk₂] at hk'; cases hk'
-  obtain ⟨b, -, hb₁, hb₂⟩ := quorum_meets_majority q₂.heads (supporters q₁ x₁)
+  obtain ⟨b, -, hb₁, hb₂⟩ := quorum_meets_majority q₂.heads (optimisticSupporters q₁ x₁)
     (Extends q₁.frame x₁ ·) (Extends q₂.frame x₂ ·) _ (fun b hb => (hXs b hb).2)
     (fun b hb => optimisticRelayed_iff.mp hO _ _ _ _ _ _ _ _ hj₁ hv₁ hq₁ hk₁ hqs₁ hr₂ hg hsz b
       (hXs b hb).1) hX (participants_le hv hp₂) (regular_majority hk₂ hc₂)
@@ -275,7 +339,8 @@ theorem optimistic_optimistic_comparable (hv : (epbsSystem ep V).Valid r)
     obtain ⟨j', -, he⟩ := pool_ballot_emitted hv (Nat.succ_le_of_lt hj) hu
       fun hf => hbh (r.2.faultyAt_mono hτ hf)
     exact ⟨j', he⟩
-  obtain ⟨b, hb₁, hb₂⟩ := quorums_share_ballot (supporters q₁ x₁) (supporters q₂ x₂)
+  obtain ⟨b, hb₁, hb₂⟩ := quorums_share_ballot (optimisticSupporters q₁ x₁)
+    (optimisticSupporters q₂ x₂)
     (Extends q₁.frame x₁ ·) (Extends q₂.frame x₂ ·) C F _ (fun b hb => (hXs b hb).2)
     (fun b hb => (hYs b hb).2)
     (fun i hi => by
