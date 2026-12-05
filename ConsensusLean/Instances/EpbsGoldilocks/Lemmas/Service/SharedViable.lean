@@ -15,7 +15,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -25,6 +24,9 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 
 /-! # Viability of a shared block passes from a later store to an earlier one
 
@@ -376,6 +378,51 @@ theorem parentViable_of_cast {g : Time} (hH : HealthyRun r g) {B : Beacon (Finty
       rw [hqf]
       exact ⟨Y, ⟨hY, hB0.2.trans hBY⟩, erase_of_tree (hSU hY)⟩
     exact (cast_frame_slot_le hv hq hh Y hYq).trans_eq hs
+
+/-- **Honest high attestations at a store name blocks comparable with `B`, given the source
+locks' lines.** An honest attestation above `H` held at cut `j + 1` was released at an event
+`k < j` (`held_att_released_before`) and is sourced by a lock of `Q` held at `k + 1`
+(`AttSourcedByLock`; in a drained run `attSourcedByLock_of_drained` with the high joint locks and
+`H = resetHeight g`); when every such lock's target is root-comparable with `B`, its target is
+comparable with `B` (`close_signed_target_comparable`). -/
+theorem attTargets_comparable_of_lockLines [Nonempty V] (hclean : CleanRun r)
+    {Q : Lock → Nat → Prop} {H : Nat} (hA : AttSourcedByLock r Q H)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r) {y : V} {j : Nat}
+    (hU : (Reads.atCut r y (j + 1)).node.fg.tree ⊆ HonestBlocks r)
+    (hlines : ∀ k < j, ∀ l, Q l (k + 1) → RootsComparable r l.target.root B.root) :
+    ∀ Y ∈ (Reads.atCut r y (j + 1)).node.fg.tree, ∀ a ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key a.val) r.2.horizon → H < a.h →
+      ∀ E ∈ (Reads.atCut r y (j + 1)).node.fg.tree, E.root = a.T →
+        Goldilocks.Anc (HonestBlocks r) E B ∨ Goldilocks.Anc (HonestBlocks r) B E := by
+  intro Y hY a ha hk hah E hE hEr
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ‹Nonempty V›
+  obtain ⟨k, hkj, t, o, hs, ho, hm⟩ := held_att_released_before hclean.1 hn hY ha hk
+  rcases close_signed_target_comparable hclean hA hB hs ho hk hm hah
+    (hlines k hkj) E (hU hE) hEr with h | h
+  · exact Or.inr h
+  · exact Or.inl h
+
+/-- **Item 5b from the source locks' lines**: `parentViable_of_cast` with its attestation premise
+from `attTargets_comparable_of_lockLines`. In a drained run take `Q` the high joint locks and
+`H = resetHeight g` (`attSourcedByLock_of_drained`). -/
+theorem parentViable_of_cast_lockLines [Nonempty V] {g : Time} (hH : HealthyRun r g)
+    {Q : Lock → Nat → Prop} {H : Nat} (hA : AttSourcedByLock r Q H)
+    {B : Beacon (Fintype.card V)} (hBH : B ∈ HonestBlocks r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h) (hs : h.slot = B.slot)
+    (hy : r.2.point.HonestAt y q.time) (hBq : B ∈ q.frame.tree)
+    (hlines : ∀ k < j, ∀ l, Q l (k + 1) → RootsComparable r l.target.root B.root) :
+    ∀ R ∈ q.frame.tree, B.parent = some R.root →
+      H + 1 ≤ ((Reads.atCut r y (j + 1)).node.fg.σ R.root).h → R ∈ q.frame.viableHeads := by
+  have hv := hH.1.1
+  obtain ⟨ev, hevj, hevt⟩ := cast_event r hv hq hh
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hevj).1
+  have hyj : r.2.point.HonestAt y (evtTime r j) := (evtTime_of_getElem hevj).trans hevt ▸ hy
+  have hU : (Reads.atCut r y (j + 1)).node.fg.tree ⊆ HonestBlocks r := fun _ hX =>
+    ⟨y, j + 1, evtTime r j, hjl, evtTime_nonneg hv j,
+      fun k' hk' => evtTime_mono hv (Nat.lt_succ_iff.mp hk') hjl, hyj, hX⟩
+  exact parentViable_of_cast hH hq hh hs hy hBq H
+    (attTargets_comparable_of_lockLines hH.1 hA hBH hU hlines)
 
 end Consensus.EpbsGoldilocks
 
