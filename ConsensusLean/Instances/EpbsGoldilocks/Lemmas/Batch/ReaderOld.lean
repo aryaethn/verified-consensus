@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority
 
 /-! # Older locks over a node's cuts in a slot's window
 
@@ -149,6 +150,77 @@ theorem readerLocks_comparable (hv : (epbsSystem ep V).Valid r)
   obtain ⟨x, hlx, hok⟩ := hall l hl (by omega)
   obtain ⟨hbst, hFb, H, hH, hVotes⟩ := hUnlock q j' hj' hq hk hqs st hr hB hf hsub
   exact oldLock_comparable hv hnc hn hvn hr hB hf hsub hbst hFb H hH hVotes hlx hok
+
+/-- **The unlock input of a reader's voter tally of the candidate's slot** (`hUnlock` of
+`readerLocks_comparable`). An honest voter tally `q` of slot `b.slot` appended at event `j'`, whose
+frame is the erased frame of a store `st` inside the reader's store at a later honest cut `k`,
+holds in its views a half-committee of supported votes for `⟨b, PENDING⟩`
+(`honestViewMajorityH_of_drained`, the honest ballots naming `⟨b, PENDING⟩` by `hRoot`, `hPend`),
+and `st` holds `b` above its finalized block (a vote's frame block of `b`'s root). -/
+theorem unlock_of_view (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    {b : Beacon (Fintype.card V)} (hbH : b ∈ HonestBlocks r) (hs1 : 1 ≤ b.slot)
+    (hg : g ≤ 4 * r.1.ΔAC * (b.slot - 1 : Nat))
+    (hbz : 4 * r.1.ΔAC * b.slot + 3 * r.1.ΔAC ≤ z)
+    (hRoot : ∀ c jc, EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+      c.signer ∈ r.2.sel (.c1 b.slot) → c.slot = b.slot → c.target.root = b.root)
+    (hPend : ∀ c jc, EmittedAt r c jc → c.slot = b.slot →
+      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → c.target.status = .pending)
+    {v : V} {j' : Nat} (hj' : j' < r.2.events.length)
+    (hvh : r.2.point.HonestAt v (r.2.cutTime (j' + 1)))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j') (hk : q.kind = .voter)
+    (hqs : q.slot = b.slot)
+    (hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j' + 1)).node.fg.F b)
+    {k : Nat} (hkl : k ≤ r.2.events.length) (hvk : r.2.point.HonestAt v (r.2.cutTime k))
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v k)).toParams (Header (Fintype.card V))}
+    (hf : q.frame = eraseFrame st.toFrame) (hsub : st.tree ⊆ (Reads.atCut r v k).node.fg.tree) :
+    b ∈ st.tree ∧ st.Anc st.F b ∧ ∃ H : Finset (Fin (Fintype.card V)),
+      (Family.params (Reads.atCut r v k)).committeeSize ≤ 2 * H.card ∧
+      ∀ k ∈ H, ∃ c ∈ q.heads.support, c ∈ q.heads.held ∧ c.signer = k ∧
+        c.target = ⟨b.root, .pending⟩ := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  have hBb : ∀ c jc, EmittedAt r c jc → c.slot = b.slot →
+      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → ∀ B ∈ HonestBlocks r,
+      B.root = c.target.root → B = b := fun c jc hc hcs hch B hB hBr =>
+    hinj hB hbH (hBr.trans (hRoot c jc hc hch (hcs ▸ emittedAt_seated hv hc) hcs))
+  obtain ⟨H, -, -, hcC, hH⟩ := honestViewMajorityH_iff.mp
+    (honestViewMajorityH_of_drained hv hnc hD) v j' q b.slot hj' hvh hq hk hqs hs1 hg hbz
+    (fun c jc hc hcs hch B hB hBr => by rw [hBb c jc hc hcs hch B hB hBr]; exact hFb)
+    (fun c jc hc hcs hch B hB hBr => by
+      rw [hBb c jc hc hcs hch B hB hBr]; exact ⟨hcs.ge, fun _ => hPend c jc hc hcs hch⟩)
+  have hvote : ∀ kk ∈ H, ∃ c ∈ q.heads.support, c ∈ q.heads.held ∧ c.signer = kk ∧
+      c.target = ⟨b.root, .pending⟩ ∧ ∃ X ∈ q.frame.tree, X.root = c.target.root := by
+    intro kk hkk
+    obtain ⟨hks, hkh, c, hc, hck, hcs, hcsup, -, hX, jc, -, hcE⟩ := hH kk hkk
+    have hr := hRoot c jc hcE (hck ▸ hkh) (hck ▸ hks) hcs
+    have hst := hPend c jc hcE hcs (hck ▸ hkh)
+    refine ⟨c, hcsup, hc, hck, ?_, hX⟩
+    cases hct : c.target with
+    | mk tr ts =>
+      rw [hct] at hr hst
+      change tr = b.root at hr
+      change ts = .pending at hst
+      rw [hr, hst]
+  have hcs : (Family.params (Reads.atCut r v k)).committeeSize ≤ 2 * H.card := by
+    have h := (show r.2.ExecutionValid from hv).selValid (.c1 b.slot)
+    change (r.2.sel (.c1 b.slot)).card = min ep.headSeats (Fintype.card V) at h
+    change min (Fintype.card V) ep.headSeats ≤ 2 * H.card
+    rw [min_comm, ← h]
+    exact hcC.le
+  obtain ⟨kk, hkk⟩ : H.Nonempty := Finset.card_pos.mp (by omega)
+  obtain ⟨c, -, -, -, hct, X, hX, hXr⟩ := hvote kk hkk
+  rw [hf] at hX
+  obtain ⟨B, ⟨hB, hFB⟩, hBe⟩ := hX
+  have hBr : B.root = b.root := by
+    have := congrArg Goldilocks.Block.root hBe
+    rw [hXr, hct] at this
+    exact this
+  obtain rfl : B = b := hinj (store_subset_honestBlocks hv hkl hvk (hsub hB)) hbH hBr
+  exact ⟨hB, hFB, H, hcs, fun kk hkk => by
+    obtain ⟨c, h1, h2, h3, h4, -⟩ := hvote kk hkk
+    exact ⟨c, h1, h2, h3, h4⟩⟩
 
 end Consensus.EpbsGoldilocks
 
