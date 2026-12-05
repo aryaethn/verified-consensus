@@ -203,6 +203,115 @@ private theorem proposal_store_index {i : Nat} {B : Beacon (Fintype.card V)}
     unfold CallLog.tickLog at ho
     simp [hw] at ho
 
+set_option backward.isDefEq.respectTransparency false in
+private theorem tick_proposal_log {i s : Nat} {y : V}
+    (he : r.2.events[i]? = some (.tick y (slotStart r s)))
+    (hwake : r.1.awake y (slotStart r s) = true)
+    (hsel : r.2.ownKey y ∈ r.2.sel (.proposer s))
+    (hds : (protoOf (epbsFamily ep) r.1).duties (slotStart r s) =
+      [.tick (slotStart r s), .propose s, .receive (slotStart r s), .release, .attest, .retry]) :
+    let t := slotStart r s
+    let P := protoOf (epbsFamily ep) r.1
+    let nd := r.2.stateBefore i y
+    let start : CallLog.EngineNode ep r.1 :=
+      ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
+    let a := CallLog.dutyStepLog r.2 y start (.tick t)
+    ∃ log, eventLog r y i = a.2 ++ (CallLog.actLog a.1.1.st (.propose s)).2 ++ log := by
+  intro t P nd start a
+  unfold eventLog
+  rw [he]
+  simp only [↓reduceIte]
+  unfold CallLog.tickLog
+  dsimp only
+  rw [ite_eq_left hwake, hds, runDutiesLog_cons r.2 y start]
+  dsimp only
+  rw [runDutiesLog_cons r.2 y a.1.1]
+  dsimp only
+  have hb : ∃ log, (CallLog.dutyStepLog r.2 y a.1.1 (.propose s)).2 =
+      (CallLog.actLog a.1.1.st (.propose s)).2 ++ log := by
+    unfold CallLog.dutyStepLog
+    dsimp only
+    rw [ite_eq_left (show r.2.ownKey y ∈ r.2.sel (P.role (.propose s)) from hsel)]
+    exact ⟨_, rfl⟩
+  obtain ⟨log, hlog⟩ := hb
+  simp only [hlog, List.append_assoc]
+  exact ⟨_, rfl⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The logged proposal call of an honest proposal.** The proposing event logs, at the index
+right after its `.tick` duty, the AC `.proposal` call on the proposal read: it reads that
+state's AC state and frame, and the FG store before it is the read's store. -/
+theorem proposal_call_logged {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
+    (hpos : 0 < B.slot) :
+    let y := r.2.key B.proposer
+    let L := proposalRead ep r i y (slotStart r B.slot)
+    ∃ pp e, (eventLog r y i)[pp]? = some e ∧
+      e.cut = .ac ⟨.proposal, Goldilocks.Node.frame L.node, []⟩ ∧ e.acPre = L.node.ac ∧
+      fgBeforeCall r y i pp = L.node.fg := by
+  intro y L
+  obtain ⟨htick, o, ho, it, hm, -⟩ := hB
+  obtain ⟨hwake, hds, hsel⟩ := released_item_propose_selected hpos htick ho hm
+  obtain ⟨log, hlog⟩ := tick_proposal_log (s := B.slot) htick hwake hsel hds
+  let t := slotStart r B.slot
+  let P := protoOf (epbsFamily ep) r.1
+  let nd := r.2.stateBefore i y
+  let start : CallLog.EngineNode ep r.1 := ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
+  let a := CallLog.dutyStepLog r.2 y start (.tick t)
+  have hL : a.1.1.st = L := by
+    change (CallLog.dutyStepLog r.2 y start (.tick t)).1.1.st = L
+    rw [CallLog.dutyStepLog_state]
+    rfl
+  refine ⟨a.2.length, ⟨.duty (.propose B.slot),
+    .ac ⟨.proposal, Goldilocks.Node.frame L.node, []⟩, L.node.ac,
+    (Goldilocks.Node.acProposal L.node L.time).1.ac⟩, ?_, rfl, rfl, ?_⟩
+  · rw [hlog, List.append_assoc, List.getElem?_append_right le_rfl, Nat.sub_self]
+    rw [hL]
+    unfold CallLog.actLog
+    dsimp only
+    split <;> simp [CallLog.entries, Goldilocks.Node.acProposal]
+  · unfold fgBeforeCall Reads.atCut
+    rw [hlog, List.append_assoc, List.take_left]
+    have h := dutyStepLog_replay r.2 y start (.tick t)
+    rw [CallLog.dutyStepLog_state] at h
+    have hs : start.st.node.fg = (r.2.stateBefore i y).st.node.fg := rfl
+    rw [hs] at h
+    convert h using 2
+    case e'_3 => rfl
+    funext st e
+    rcases e with ⟨o, c, pre, post⟩
+    cases c with
+    | ac ℓ => rfl
+    | fg l =>
+      cases l with
+      | block B accepted => cases accepted <;> rfl
+      | attest B a => rfl
+      | attestation a => rfl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The parent of an honest proposal is the head of its logged proposal call**: the
+proposing event logs a `.proposal` call returning a duty head, and the proposal's parent is a
+block of the store before that call whose erasure is the head. -/
+theorem proposal_parent_logged {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
+    (hpos : 0 < B.slot) :
+    let y := r.2.key B.proposer
+    ∃ pp e ℓ choice h Pr, (eventLog r y i)[pp]? = some e ∧ e.cut = .ac ℓ ∧
+      ℓ.call = .proposal ∧
+      ((epbsAC (Family.params (Reads.atCut r y i))).proposal e.acPre ℓ.frame
+        (evtTime r i)).2 = some (choice, h) ∧
+      Pr ∈ (fgBeforeCall r y i pp).tree ∧ eraseBlock Pr = choice.head ∧
+      B.parent = some Pr.root := by
+  intro y
+  obtain ⟨pp, e, he, hc, hpre, hfg⟩ := proposal_call_logged hB hpos
+  have hreach := reachable_fgBeforeCall (r := r) y i pp
+  have hF := (Store.cache_invariants _ _ _ _ hreach).1
+  rw [hfg] at hF
+  obtain ⟨choice, h, Pr, hch, hPr, hd, hparent, -⟩ := proposed_parent_payload_at_read hB hpos hF
+  have hti : evtTime r i = slotStart r B.slot := by
+    simp [evtTime, Model.Run.cutTime, hB.1, Model.Event.time, slotStart]
+  refine ⟨pp, e, _, choice, h, Pr, he, hc, rfl, ?_, hfg ▸ hPr, hd, hparent⟩
+  rw [hpre, hti]
+  exact hch
+
 private theorem onChain_erase_store {sp : Goldilocks.AC.ACParams}
     {st : Store sp.toParams (epbsAC sp).Payload} {Pr : Beacon sp.n} {row}
     (hPr : Pr ∈ st.tree) (hrow : st.OnChain (eraseBlock Pr) row) : st.OnChain Pr row := by
