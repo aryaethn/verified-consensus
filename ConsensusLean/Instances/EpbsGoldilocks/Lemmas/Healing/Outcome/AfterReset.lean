@@ -795,6 +795,43 @@ theorem directional_cast_majority (hv : (epbsSystem ep V).Valid r)
   directional_cast_majority_of_seat hv hHalf hσ hs hEmit fun b i he hb hHon hseat =>
     above b i he hHon (hb ▸ hseat) (hb ▸ hlo) (hb ▸ hhi)
 
+private theorem runExtends_of_ballotAbove (hclean : CleanRun r)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    {b : HeadVote (Fintype.card V)} (h : BallotAbove r B.root b) :
+    RunExtends r ⟨B.root, .pending⟩ b.target := by
+  obtain ⟨R, hR, hRr, T, _, hTr, hRT⟩ := ballotAbove_iff.mp h
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
+    (fun _ ⟨v, k, _, _, _, _, _, hh⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, k, hh⟩)
+  have hRB := hcoh.1 hR hB hRr
+  subst R
+  have ht : (⟨T.root, b.target.status⟩ : Node) = b.target := by rw [hTr]
+  rw [← ht]
+  exact runExtends_pending_of_anc (honestChildBinds hclean.1 hclean.2) hB hRT _
+
+/-- A recent source's indexed counted ballot and the older seed's carry share
+the same target. This reduces proposer-read anchor comparison to write
+provenance, without requiring the counted ballot to be in the proposer pool. -/
+theorem live_lock_comparable_of_counted_carry (hclean : CleanRun r)
+    {L : Family.Local ep (Model.pubOf r.1)} {t : Time} {B : Beacon (Fintype.card V)}
+    (hreach : L.node.fg.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hsub : L.node.fg.tree ⊆ HonestBlocks r) (hB : B ∈ L.node.fg.toFrame.tree)
+    {l₀ : Lock} (hroot : B.root = l₀.target.root)
+    (hold : l₀.slot < (Family.params L).slot t - 1)
+    (carry : ∀ b i, EmittedAt r b i → r.2.cutTime (i + 1) ≤ z → l₀.slot < b.slot →
+      BallotAbove r l₀.target.root b) :
+    let Φ := eraseFrame L.node.fg.toFrame
+    let A := eraseState L.node.ac
+    let s := (Family.params L).slot t - 1
+    (∀ m ∈ A.locks, s ≤ m.slot → ∃ b i, EmittedAt r b i ∧ r.2.cutTime (i + 1) ≤ z ∧
+      b.slot = m.slot ∧ RunExtends r m.target b.target) →
+    ∀ l ∈ AC.live (Family.params L) A Φ t, s ≤ l.slot →
+      Extends Φ ⟨B.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨B.root, .pending⟩ := by
+  intro Φ A s counted
+  refine live_lock_comparable_of_counted_seed hclean hreach hsub hB fun m hm hs => ?_
+  obtain ⟨b, i, he, hiz, hslot, hmb⟩ := counted m hm hs
+  have hAbove := carry b i he hiz (hslot ▸ hold.trans_le hs)
+  exact ⟨b, hmb, runExtends_of_ballotAbove hclean (hsub hB.1) (hroot.symm ▸ hAbove)⟩
+
 /-- A seed older than the predecessor committee supplies a directional
 majority before the opening, without a ballot that already names the opening.
 `carry` is the conclusion of high-lock carry for the chosen seed lock. -/
@@ -815,14 +852,7 @@ theorem directional_cast_majority_of_seed (hclean : CleanRun r)
   obtain ⟨q, hq, hem, _⟩ := emittedAt_iff.mp he
   obtain ⟨_, _, _, hi⟩ := head_cast_sends hclean.1 hq hem
   rw [hb] at hi
-  obtain ⟨R, hR, hRr, T, _, hTr, hRT⟩ := ballotAbove_iff.mp (carry b i he (hi.trans hz) (hb ▸ hold))
-  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
-    (fun _ ⟨v, k, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, k, h⟩)
-  have hRB := hcoh.1 hR hB (hRr.trans hroot.symm)
-  subst R
-  have ht : (⟨T.root, b.target.status⟩ : Node) = b.target := by rw [hTr]
-  rw [← ht]
-  exact runExtends_pending_of_anc (honestChildBinds hclean.1 hclean.2) hB hRT _
+  exact runExtends_of_ballotAbove hclean hB (hroot.symm ▸ carry b i he (hi.trans hz) (hb ▸ hold))
 
 /-- Join the accepting FG call to the actual proposal walk. The replay inputs
 describe the logged call, not the event as a whole. The preceding slot need
