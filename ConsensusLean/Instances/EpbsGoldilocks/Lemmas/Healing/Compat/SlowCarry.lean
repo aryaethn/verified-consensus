@@ -537,6 +537,57 @@ theorem regularRead_relayed_to_castView {V : Type} [Fintype V] [DecidableEq V]
   · exact holdsOrEquivocates_iff.mpr (Or.inr ⟨a₁, held hs1 hu1, a₂, held hs2 hu2,
       h12, h1, h2, hk1, hk2, hs1.trans hsa.symm, hs2.trans hsa.symm⟩)
 
+open Goldilocks.AC in
+/-- The exact frozen read supplies the receipts used to resolve a target. This converse to
+`honest_votes_in_early_view` does not assume the signer of the supported name is honest. -/
+theorem AC.early_support_receipts {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {c : Time}
+    {a : HeadVote n} (ha : a ∈ (A.headView Φ s (ETime.of c)).support) :
+    (∃ B ∈ Φ.tree, B.root = a.target.root ∧ B.slot ≤ a.slot ∧
+      (B.slot = a.slot → a.target.status = .pending)) ∧
+    (∃ B u, (B, u) ∈ A.blocks ∧ B.root = a.target.root ∧ u < c) ∧
+    (a.target.status = .full → ∃ E u, (E, u) ∈ A.envelopes ∧ u < c ∧
+      ∃ B w, (B, w) ∈ A.blocks ∧ B.root = a.target.root ∧ E.Binds B id) := by
+  classical
+  have stamp_receipt {α : Type} {entries : List (α × Time)} {ok : α → Prop}
+      (h : State.stamp entries ok < ETime.of c) : ∃ e ∈ entries, ok e.1 ∧ e.2 < c := by
+    suffices ∀ acc, entries.foldl (fun u e => if ok e.1 then min u (ETime.of e.2) else u) acc <
+        ETime.of c → acc < ETime.of c ∨ ∃ e ∈ entries, ok e.1 ∧ e.2 < c by
+      exact (this ⊤ h).resolve_left not_top_lt
+    clear h
+    intro acc
+    induction entries generalizing acc with
+    | nil => exact fun h => Or.inl h
+    | cons e es ih =>
+      rw [List.foldl_cons]
+      intro h
+      rcases ih _ h with h | ⟨f, hf, hOk, hfC⟩
+      · split at h
+        · rename_i hOk
+          rcases min_lt_iff.mp h with h | h
+          · exact Or.inl h
+          · exact Or.inr ⟨e, List.mem_cons_self, hOk,
+              WithTop.coe_lt_coe.mp (WithBot.coe_lt_coe.mp h)⟩
+        · exact Or.inl h
+      · exact Or.inr ⟨f, List.mem_cons_of_mem _ hf, hOk, hfC⟩
+  have h : A.headStamp Φ a < ETime.of c := by
+    unfold State.headView Pool.read at ha
+    exact (Finset.mem_filter.mp ha).2
+  unfold State.headStamp State.targetStamp at h
+  split at h
+  · rename_i hRoot
+    refine ⟨hRoot, ?_, ?_⟩
+    · have hB : State.stamp A.blocks (fun B => B.root = a.target.root) < ETime.of c := by
+        split at h
+        · exact (max_lt_iff.mp h).1
+        · exact h
+      obtain ⟨⟨B, u⟩, hB, hBr, hu⟩ := stamp_receipt hB
+      exact ⟨B, u, hB, hBr, hu⟩
+    · intro hf
+      rw [ite_eq_left hf] at h
+      obtain ⟨⟨E, u⟩, hE, hBind, hu⟩ := stamp_receipt (max_lt_iff.mp h).2
+      exact ⟨E, u, hE, hu, hBind⟩
+  · exact (not_top_lt h).elim
+
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
 the successor view. The backward relay accounts for all held names, including merged ones.
