@@ -1666,6 +1666,29 @@ theorem earlier_viableTree_of_witness {n s : Nat} {Φ Ψ : Frame n}
       exact (ih hBs).tail ⟨hTree _ hB hBs, hTree _ hD hDs, hpar⟩
   exact Goldilocks.Frame.mem_viableTree_iff.mpr ⟨hC', hΨ C hC', W, hW', hV, transport hCW hWs⟩
 
+/-- A rival child of a split cannot use the proposal on the chosen child's line as its
+viability witness. With no other present-slot block, its witness is earlier. -/
+theorem rival_witness_earlier {n s : Nat} {Φ : Frame n}
+    (hΦ : Goldilocks.Coherent Φ.tree) {B C D Q W : Beacon n}
+    (hB : B ∈ Φ.tree) (hC : C ∈ Φ.tree) (hD : D ∈ Φ.tree) (hW : W ∈ Φ.tree)
+    (hDC : D ≠ C) (hBC : C.parent = some B.root) (hBD : D.parent = some B.root)
+    (hCQ : Φ.Anc C Q) (hDW : Φ.Anc D W)
+    (hSlots : ∀ X ∈ Φ.tree, X.slot ≤ s) (hUnique : ∀ X ∈ Φ.tree, X.slot = s → X = Q) :
+    W.slot < s := by
+  refine lt_of_le_of_ne (hSlots W hW) ?_
+  intro hWs
+  obtain rfl := hUnique W hW hWs
+  have noDesc {X Y : Beacon n} (hXt : X ∈ Φ.tree) (hXY : X ≠ Y)
+      (hX : X.parent = some B.root) (hYp : Y.parent = some B.root) (hXYa : Φ.Anc X Y) : False := by
+    rcases hXYa.cases_tail with he | ⟨Z, hXZ, hZY⟩
+    · exact hXY he.symm
+    · obtain rfl := hΦ.1 hZY.1 hB (Option.some.inj (hZY.2.2.symm.trans hYp))
+      have hXL := (Goldilocks.Anc.slot_le hΦ hXZ).1
+      exact (not_lt_of_ge hXL) (hΦ.2 Z hB X hXt hX)
+  rcases hDW.total hΦ hCQ with h | h
+  · exact noDesc hD hDC hBD hBC h
+  · exact noDesc hC hDC.symm hBC hBD h
+
 end Consensus.EpbsGoldilocks
 
 end
