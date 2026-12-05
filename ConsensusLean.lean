@@ -25,6 +25,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.PayloadSide
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalReadLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.PtcEmit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.QuietRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCore
