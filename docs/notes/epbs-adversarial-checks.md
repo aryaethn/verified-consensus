@@ -3016,3 +3016,23 @@ slot floor for JointLock members too.
     the (a) repair.
 - **Status: a sketch.** Not built event by event: the base of the split at s₀, and the FG stall
   before s₀ (§29b), are described, not constructed.
+
+**§30c, finished with R's lemma** (`ballotAbove_of_high_slow_of_reset_floor`,
+`Lemmas/Healing/Compat/SlowCarryLater.lean:941` on `origin/work/epbs-m4-recon` 367938a25a).
+- **It does not assume my P1 base; it closes it.**
+  - `slowSource_slot_floor` (`:876`): the oldest saved confirmation behind a high slow lock is
+    itself high, so it lies after resetCut. That gives `L.slot ≥ slot(g)+k+1`.
+  - So the whole saved window `[L.slot+1−k, L.slot]` is after GST, which is exactly the window I
+    could not cover.
+  - `ballotAbove_of_high_slow` (`:834`) then carries through
+    `jointCarryStep_of_rowSources` + `castRowSources_of_drained`: the joint induction, with §31's
+    P2 supplied by drained row sources.
+- **Clause 2 (ii) at slots < m therefore HOLDS** for the full ResetSources family, with R's status
+  carry (`Compat/StatusDrained.lean`) for the refined target.
+- **The same pair settles P1 in §30 clause 1 under DrainedAt:**
+  - high slow locks are covered by this lemma;
+  - non-high slow sources are covered by `slowStatus_of_not_high` (`:989`, needs
+    `slot(aR)+k+5 ≤ σ`).
+- **Sorry check.** No `sorry` in SlowCarryLater, StatusDrained or CastRows. The only `sorry` under
+  `EpbsGoldilocks/Lemmas` on that branch is `Sleepy/Invariant.lean:2975`, which no Healing file
+  imports directly. Transitive axioms were not printed.
