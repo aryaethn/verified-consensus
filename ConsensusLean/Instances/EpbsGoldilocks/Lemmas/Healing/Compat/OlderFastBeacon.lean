@@ -53,6 +53,31 @@ theorem olderFastBeaconCarry_of_proposer (hv : (epbsSystem ep V).Valid r)
     (hcover v n hn hvn hts l hl hf hk h2)
   exact anc_of_extends_to (Φ := ⟨HonestBlocks r, B', ∅⟩) hinj hbH hE
 
+/-- **The beacon carry of the high older fast locks from the proposer walk's covers**
+(`olderFastBeaconCarry_of_proposer` restricted to targets high at `H`, as D1's
+`fastLocksComparable_of_high` splits: the reset seed handles the other locks). -/
+theorem olderFastBeaconCarry_high_of_proposer (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i H : Nat} {b : Beacon (Fintype.card V)}
+    (hb : Proposed ep r i b) (hpos : 0 < b.slot) (hbH : b ∈ HonestBlocks r)
+    (hcut : HonestCut r (r.2.key b.proposer) i)
+    (hcover : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        HighAt r H l.target.root → ProposerStatusCover r i b l.target) :
+    ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        HighAt r H l.target.root →
+        ∃ L ∈ HonestBlocks r, L.root = l.target.root ∧ Goldilocks.Anc (HonestBlocks r) L b := by
+  intro v n hn hvn hts l hl hf hk h2 hH
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  obtain ⟨B', -, hE⟩ := runExtends_of_proposerStatusCover hv hnc hb hpos hbH hcut
+    (hcover v n hn hvn hts l hl hf hk h2 hH)
+  exact anc_of_extends_to (Φ := ⟨HonestBlocks r, B', ∅⟩) hinj hbH hE
+
 end Consensus.EpbsGoldilocks
 
 end
