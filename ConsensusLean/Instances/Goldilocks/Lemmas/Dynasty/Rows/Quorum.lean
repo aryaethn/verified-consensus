@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.CountedReceipts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Coherence
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
 import ConsensusLean.Lemmas.Model.Laws
@@ -293,6 +294,68 @@ theorem countedQuorum_consumed {V : Type} [Fintype V] [DecidableEq V] {E : Env V
     obtain ⟨k, hk, hkr⟩ := consumed_at_transition S P rho hn v i r hr
     exact ⟨k, hk, r, hkr, hrt ▸ hprev, hrt ▸ hcur, hrt ▸ hsign, hrt ▸ hpass⟩
 
+/-- Actual held ancestries of honest readers authenticate complete outer blocks
+across forks, including the input and encoded AC payload. -/
+theorem held_chains_outerAuthenticated {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (run : (Sys (AsChainShape.goldilocks S P) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (v w : V) (i j : Nat) (hi : i ≤ run.2.events.length) (hj : j ≤ run.2.events.length)
+    (hhv : run.2.point.HonestAt v (run.2.cutTime i))
+    (hhw : run.2.point.HonestAt w (run.2.cutTime j)) (r s : Nat) :
+    OuterAuthenticated { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P (Fintype.card V)) }
+      (((stateAt S P run.2 hn v i).fg.chains r).map (Store.blockView AsChainShape.encodeAC))
+      (((stateAt S P run.2 hn w j).fg.chains s).map (Store.blockView AsChainShape.encodeAC)) := by
+  have hr := engine_reachable S P run.2 hn v i
+  have hs := engine_reachable S P run.2 hn w j
+  have mem : ∀ b ∈
+      ((stateAt S P run.2 hn v i).fg.chains r).map (Store.blockView AsChainShape.encodeAC) ++
+      ((stateAt S P run.2 hn w j).fg.chains s).map (Store.blockView AsChainShape.encodeAC),
+      ∃ B ∈ HonestBlocks S P run.2 hn, Store.blockView AsChainShape.encodeAC B = b := by
+    intro b hb
+    rcases List.mem_append.mp hb with hb | hb
+    · obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hb
+      exact ⟨B, (honestBlocks_iff S P run.2 hn).mpr
+        ⟨v, i, hi, hhv, Store.chains_mem hr r B hB⟩, rfl⟩
+    · obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hb
+      exact ⟨B, (honestBlocks_iff S P run.2 hn).mpr
+        ⟨w, j, hj, hhw, Store.chains_mem hs s B hB⟩, rfl⟩
+  refine ⟨Store.parentLinked_of_linked _ (Store.chains_linked hr r),
+    Store.parentLinked_of_linked _ (Store.chains_linked hs s), ?_, ?_⟩
+  · intro b hb hg
+    obtain ⟨B, hB, he⟩ := mem b hb
+    obtain ⟨u, k, hk, hhu, hBu⟩ := (honestBlocks_iff S P run.2 hn).mp hB
+    have hgen := held_genesis_eq S P run.2 hn u k hBu
+      (show B.root = (S.params (pubOf run.1) hn).genesisRoot from
+        (congrArg (·.root) he).trans hg)
+    have hslot : b.slot = 0 := by rw [← he, hgen]; rfl
+    have positive : ∀ {chain : List (FGBlock (Fintype.card V))}
+        {out : ChainState (Fintype.card V) (policyRegistry (P (Fintype.card V))).App},
+        replay { (S.params (pubOf run.1) hn).toParams.fg with
+          registry := policyRegistry (P (Fintype.card V)) } chain = some out →
+        ∀ x ∈ chain, 0 < x.slot := by
+      intro chain out hp
+      apply replay_induction _ (P := fun chain _ => ∀ x ∈ chain, 0 < x.slot) ?_ ?_ hp
+      · simp
+      · intro pre u x t hp ih ht y hy
+        rcases List.mem_append.mp hy with hy | hy
+        · exact ih y hy
+        · have e := List.mem_singleton.mp hy
+          subst y
+          have h := (Store.stateTransition_slot ht).2.2
+          omega
+    rcases List.mem_append.mp hb with hb | hb
+    · have hpos := positive (Store.chains_replay hr r) b hb
+      omega
+    · have hpos := positive (Store.chains_replay hs s) b hb
+      omega
+  · intro a ha b hb he
+    obtain ⟨A, hA, rfl⟩ := mem a ha
+    obtain ⟨B, hB, rfl⟩ := mem b hb
+    have eq := honest_blocks_root_injective S P run.2 hn hv hcol hA hB he
+    exact congrArg (Store.blockView AsChainShape.encodeAC) eq
+
 /-- Honesty at an actual reader cut includes every preceding engine cut. -/
 theorem honest_before {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, Valset.FGPolicy n)
@@ -384,6 +447,56 @@ theorem countedQuorum_pair_budget {V : Type} [Fintype V] [DecidableEq V]
   refine ⟨k, hk, ?_⟩
   simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
     AsChainShape.reindexSource, AsChainShape.source, hp, hc] using hbound
+
+/-- A native counted certificate inherits the observation budget at its exact
+consumption cut, reindexed to the native quorum-family key slots. -/
+theorem countedAt_observation_budget {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
+    (hi : i ≤ run.2.events.length) (hv : run.2.ExecutionValid)
+    (hh : run.2.point.HonestAt v (run.2.cutTime i))
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    {chain candidate : List (FGBlock (Fintype.card V))} {j : Nat}
+    {c : Cfg (Fintype.card V) (policyRegistry (P (Fintype.card V)).toFGPolicy).App}
+    {Q : Finset (Fin (Fintype.card V))}
+    (hc : CountedAt { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P (Fintype.card V)).toFGPolicy } chain j c Q candidate)
+    (hl : ParentLinked (S.params (pubOf run.1) hn).genesisRoot chain)
+    (hm : ∀ b ∈ chain, ∃ B ∈
+      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = b) :
+    ((QuorumFamily.installed (Fintype.card V)).model (c.previous, c.current)).Ok
+      ((run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding) := by
+  obtain ⟨k, hk, r, hr, _, _, hp, hcur, _, _⟩ :=
+    countedAt_consumed S (fun n => (P n).toFGPolicy) run.2 hn v i hc hl hm
+  have he := receipt_engine_event S (fun n => (P n).toFGPolicy) run hn v k r hr
+  have hpair :
+      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _).toFGPolicy r)).previous,
+        (AsChainShape.reindexEvent run.2.key
+          (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
+      (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
+  have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
+    (honest_before S (fun n => (P n).toFGPolicy) run hv v i hi hh (k + 1) (by omega))
+    _ _ hpair
+  change Valset.Below _ (run.2.faultyAt run.2.horizon) (1 / 3) ∧
+    Valset.Below _ (run.2.faultyAt run.2.horizon) (1 / 3) at hbound
+  have bounds :
+      Valset.Below (c.previous.reindex run.2.key.symm).weights
+        (run.2.faultyAt run.2.horizon) (1 / 3) ∧
+      Valset.Below (c.current.reindex run.2.key.symm).weights
+        (run.2.faultyAt run.2.horizon) (1 / 3) := by
+    simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
+      AsChainShape.reindexSource, AsChainShape.source, hp, hcur] using hbound
+  rw [QuorumFamily.installed_budget]
+  have transport (p : Snapshot (Fin (Fintype.card V)))
+      (hp : Valset.Below (p.reindex run.2.key.symm).weights
+        (run.2.faultyAt run.2.horizon) (1 / 3)) :
+      Valset.Below p.weights
+        ((run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding) (1 / 3) := by
+    change Valset.Below (Valset.pull run.2.key p.weights) _ (1 / 3) at hp
+    simpa only [Valset.Below, Valset.mass_pull, Valset.total_pull] using hp
+  exact ⟨transport c.previous bounds.1, transport c.current bounds.2⟩
 
 /-- The native quorum-family budget for any selected certificate on an actual
 held ancestry follows from that run's observation budget. -/
