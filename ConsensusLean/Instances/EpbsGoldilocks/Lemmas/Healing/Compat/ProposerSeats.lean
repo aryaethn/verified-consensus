@@ -24,6 +24,8 @@ import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 
 /-! # The proposer walk's cover from the committee's honest seats
 
@@ -342,7 +344,9 @@ by `ts(s)`), with the GST by `ts(s)`, if every horizon-honest seat of slot `s`'s
 a slot-`s` HEAD (`honest_seat_casts`), every such cast's target is above the proposer's
 finalized block and of at most its slot (PENDING when equal), and its target is at or above `x`
 in the proposer's frame, then each seat supports `x` in the proposer's views
-(`proposer_view_supports_honest_cast`). -/
+(`proposer_view_supports_honest_cast`). The above-`x` premise is at run level, for every honest
+ballot of slot at least `s` emitted by the proposal (the form `statusCarry_all` gives); the
+ancestry moves into the proposer's frame (`frame_extends_of_runExtends`). -/
 theorem proposerSeatSupport_of_casts (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z) {i s : Nat}
     {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hs : C.slot = s + 1)
@@ -363,8 +367,8 @@ theorem proposerSeatSupport_of_casts (hv : (epbsSystem ep V).Valid r)
     {x : Node}
     (hx : ∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
       (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = x.root)
-    (habove : ∀ a j, EmittedAt r a j → a.slot = s →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → RunExtends r x a.target) :
+    (habove : ∀ a j, EmittedAt r a j → s ≤ a.slot →
+      r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot → RunExtends r x a.target) :
     ProposerSeatSupport r i C x := by
   rw [proposerSeatSupport_iff]
   intro L sp A Φ t k hk hkh
@@ -397,7 +401,95 @@ theorem proposerSeatSupport_of_casts (hv : (epbsSystem ep V).Valid r)
   rw [hΦ']
   exact frame_extends_of_runExtends hinj
     (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
-    (store_subset_honestBlocks hv hil.le hyi) hx hX (habove a j ha has haH)
+    (store_subset_honestBlocks hv hil.le hyi) hx hX (habove a j ha has.ge (by
+      have h := (emittedAt_time hv ha).2
+      rw [has] at h
+      have hΔ := r.1.ΔAC_pos
+      have hCs : (4 * r.1.ΔAC * C.slot : Time) = 4 * r.1.ΔAC * s + 4 * r.1.ΔAC := by
+        rw [hs]; push_cast; ring
+      rw [hCs]; linarith))
+
+/-- **The proposer walk's cover from the honest casts** (run level, all inputs but the domain).
+At the proposal `C` of slot `s + 1` (its proposer honest and calling at the proposal event within
+the service horizon, its restarts by `ts(s)`), with the GST by `ts(s)`, fewer than half of slot
+`s`'s committee faulty, and every horizon-honest seat casting (`honest_seat_casts`) a ballot whose
+target is above the proposer's finalized block and of at most its slot, a node `x` named by a
+frame block of an earlier slot (two earlier when FULL or EMPTY) is covered by the proposer's walk
+if every honest ballot of slot at least `s` emitted by the proposal extends `x` and `x`'s line is
+in the walk domain. The recent stored locks are comparable with `x`: each has an honest counted
+ballot of its slot emitted by the proposal extending its target (`walkInput_of_proposal_locks`),
+which also extends `x` (`nodesComparable_of_common`). -/
+theorem proposerStatusCover_of_casts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z) {i s : Nat}
+    {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hs : C.slot = s + 1)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hF : CommitteeHonestHalf r s)
+    (hcast : ∀ k ∈ r.2.sel (.c1 s), r.2.point.HonestAt (r.2.key k) r.2.horizon →
+      ∃ a j, EmittedAt r a j ∧ a.signer = k ∧ a.slot = s)
+    (hFB : ∀ a j, EmittedAt r a j → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F B)
+    (hShape : ∀ a j, EmittedAt r a j → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending))
+    {x : Node}
+    (hx : ∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = x.root ∧ B.slot < C.slot ∧
+      (x.status ≠ .pending → B.slot + 1 < C.slot))
+    (habove : ∀ a j, EmittedAt r a j → s ≤ a.slot →
+      r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot → RunExtends r x a.target)
+    (hDom : ∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
+        (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) y x →
+      AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)))
+        (eraseState (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac)
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node))
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node)).tree y) :
+    ProposerStatusCover r i C x := by
+  have hpos : 0 < C.slot := by omega
+  have hx' := hx
+  obtain ⟨B, hB, hBr, hBs, hst⟩ := hx
+  have hxΦ : ∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+      (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = x.root := ⟨B, hB, hBr⟩
+  have hSeat := proposerSeatSupport_of_casts hv hnc hnet hC hs hy hcall hz hrs hg hcast hFB hShape
+    hxΦ habove
+  -- the recent stored locks
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := hcall.1
+  have hti : evtTime r i = 4 * r.1.ΔAC * C.slot := Proposed.evtTime_eq_slotStart hC
+  obtain ⟨-, qp, hqp, -, hpk, -⟩ := proposed_walk_read hC hpos
+  have hlocks := (walkInput_of_proposal_locks hv hs hC hqp hpk hF (hti ▸ hy)).2
+  have hfg : (proposalRead ep r i y (4 * r.1.ΔAC * C.slot)).node.fg =
+      (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i s
+    rw [show slotStart r (s + 1) = 4 * r.1.ΔAC * C.slot by rw [hs]; rfl] at h
+    exact h
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hyi : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hy (r.2.point.faultyAt_mono
+    (hmono i (i + 1) (Nat.le_succ i) hil) hf)
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have hΦ : eraseFrame (Goldilocks.Node.frame (proposalRead ep r i y
+      (4 * r.1.ΔAC * C.slot)).node) = eraseFrame (Reads.atCut r y i).node.fg.toFrame := by
+    change eraseFrame (proposalRead ep r i y (4 * r.1.ΔAC * C.slot)).node.fg.toFrame = _
+    rw [hfg]
+  have hF' : CommitteeHonestHalf r (C.slot - 1) := by
+    rw [show C.slot - 1 = s by omega]; exact hF
+  refine proposerStatusCover_of_seatSupport hv hC hpos hF' hx'
+    (fun l hl hsl _ hlΦ => ?_) hDom hSeat
+  obtain ⟨a, j, ha, hjt, has, hla⟩ := hlocks l hl (by omega)
+  have hxa := habove a j ha (by omega) hjt
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have hsub := store_subset_honestBlocks hv hil.le hyi
+  rw [hΦ] at hlΦ hxΦ ⊢
+  rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hxa hla) with h | h
+  · exact Or.inl (frame_extends_of_runExtends hinj hr hsub hxΦ hlΦ h)
+  · exact Or.inr (frame_extends_of_runExtends hinj hr hsub hlΦ hxΦ h)
 
 open Family in
 /-- **The proposer's restarts are by the GST** in a healthy run (`restart_event_le_gst_of_healthy`):
