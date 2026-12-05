@@ -19,8 +19,8 @@ persists to the read, since every later confirmation is compatible with the hone
 the proposal (`recordOrF_mono_of_compat`). At the read the finalized block is comparable with
 the proposal (anchored frames), so the proposal lies in the frame between the finalized root
 and the record (`recordCover_frame`); the reader's head walk takes its branch
-(`SleepyReadInputs.walkSteps`), so it is below the output head (`headCover_of_walk`) and hence
-below the confirmed read. -/
+(`walkSteps_at_read`, from the honest slot-`(m + 1)` majority), so it is below the output head
+(`headCover_of_walk`) and hence below the confirmed read. -/
 
 public section
 
@@ -112,9 +112,10 @@ theorem heldProposalCoverage (h : SleepyRowInputs ep V) (hr : SleepyReadInputs e
             (Goldilocks.Node.frame (Reads.atCut r y
               (((epbsSystem ep V).trace r).endCut u)).node).tree :=
           ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hR).1, .refl⟩
-        obtain ⟨hst, hwin⟩ := walkSteps_iff.mp hwalk
+        have hbΦ := root_of_extends ⟨_, hFm, rfl⟩ hFb
+        obtain ⟨hst, hwin⟩ := walkSteps_iff.mp (hwalk hbΦ)
         rcases headCover_of_walk r hrun hsvc hfr hsafe hj le_rfl hj.1 rfl hze hbz
-            (Or.inr (root_of_extends ⟨_, hFm, rfl⟩ hFb)) hst hwin with hbF | ⟨-, hbH⟩
+            (Or.inr hbΦ) hst hwin with hbF | ⟨-, hbH⟩
         · exact runExtends_trans hbF hF
         · exact read_extends_of_frame hv hj hFb hbrec hbH
     · exact runExtends_trans hfinj hF
