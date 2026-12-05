@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
@@ -11,6 +11,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -970,22 +971,20 @@ theorem ProtectedPrefixAt.runExtends_read_of_honest (hv : (epbsSystem ep V).Vali
   exact p.runExtends_read hF (fun h => ⟨Φ.F, sub hF, extends_mono sub h⟩)
 
 /-- When the floor has not covered the prefix, a stored unexpired lock over
-that prefix gives anchor protection, provided the prefix is in the domain
-and the anchor is on its line. -/
+that prefix gives anchor protection, provided the prefix is in the domain.
+The native lock chain makes the live targets comparable. -/
 theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
     (h : let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
       let sp := Family.params L
       Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
       AC.domain sp L.node.ac Φ Φ.tree x ∧ l ∈ L.node.ac.locks ∧ sp.slot L.time ≤ l.expiry ∧
-      Extends Φ x l.target ∧ (∃ B ∈ Φ.tree, B.root = l.target.root) ∧
-      (Extends Φ x (AC.anchor sp L.node.ac Φ L.time) ∨
-        Extends Φ (AC.anchor sp L.node.ac Φ L.time) x)) :
+      Extends Φ x l.target ∧ (∃ B ∈ Φ.tree, B.root = l.target.root)) :
     ProtectedPrefixAt r y k x := by
   classical
   let L := Reads.atCut r y k
   let Φ := Goldilocks.Node.frame L.node
-  obtain ⟨hF, hrec, hdom, hmem, hexp, hxl, hr, hcmp⟩ := h
+  obtain ⟨hF, hrec, hdom, hmem, hexp, hxl, hr⟩ := h
   have held := Family.frame_header_retained r y k
   let seen := (L.node.ac.blocks.map Prod.fst).toFinset
   have hfinite : Φ.tree.Finite :=
@@ -993,8 +992,22 @@ theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
   have unique := (Family.retained_headers r y k).2
   have hroot : Set.InjOn (fun C : Beacon (Fintype.card V) => C.root) Φ.tree :=
     fun C hC D hD he => unique C (held C hC) D (held D hD) he
+  have chain : AC.LockChain Φ L.node.ac := by
+    let sp := Family.params L
+    have hc := (AC.locksComparable_iff (sp := sp)).mp
+      ((AC.lockChain_iff (sp := sp)).mp (Family.frame_wellFormed_atCut r y k).2.2.2.2)
+    apply (AC.lockChain_iff (sp := sp)).mpr
+    apply (AC.locksComparable_iff (sp := sp)).mpr
+    intro l₁ h₁ l₂ h₂ r₁ r₂
+    have erased {z : Node} : (∃ B ∈ Φ.tree, B.root = z.root) →
+        ∃ B ∈ (eraseFrame Φ).tree, B.root = z.root := by
+      rintro ⟨B, hB, hBr⟩
+      exact ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr⟩
+    exact (hc l₁ h₁ l₂ h₂ (erased r₁) (erased r₂)).imp
+      (extends_of_erase fun _ h => h) (extends_of_erase fun _ h => h)
   obtain ⟨a, ha, _, _, _, hxa⟩ := AC.exists_live hfinite hroot hmem hexp hr hdom hxl
-  exact Or.inr ⟨hF, hrec, AC.extends_anchor_of_comparable hfinite hroot hcmp ha hxa⟩
+  exact Or.inr ⟨hF, hrec, hxa.trans (AC.live_le_anchor hfinite hroot
+    (AC.live_comparable_of_chain hroot chain) ha)⟩
 
 /-- Turn unanimity of the actual honest casts into one opening ballot per honest seat. -/
 theorem openingCasts_of_unanimous (hv : (epbsSystem ep V).Valid r)
@@ -1246,9 +1259,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
         let Φ := eraseFrame ℓ.frame
         (Extends Φ x (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) x) ∧
         Goldilocks.Anc (HonestBlocks r) L.node.fg.F B ∧
-        AC.domain (Family.params L) L.node.ac Ψ Ψ.tree x ∧
-        (Extends Ψ x (AC.anchor (Family.params L) L.node.ac Ψ L.time) ∨
-          Extends Ψ (AC.anchor (Family.params L) L.node.ac Ψ L.time) x)))
+        AC.domain (Family.params L) L.node.ac Ψ Ψ.tree x))
     {z : Time} (net : NetService r g z) (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
     (proposed : Proposed ep r i B) (opening : B ∈ HonestBlocks r)
     (cast : ∀ k ∈ r.2.sel (.c1 B.slot), r.2.point.HonestAt (r.2.key k) r.2.horizon →
@@ -1268,7 +1279,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   have hk : k ≤ r.2.events.length := Nat.findGreatest_le _
   have hon := (ready.readyCut_endCut hv).2.2.1
   have joined := batch_joined_of_healthy hv healthy hg ready hev
-  obtain ⟨anchor, endFloor, dom, cmp⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
+  obtain ⟨anchor, endFloor, dom⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
   have hFB := ((Family.F_anc_le hv y (show j + 1 ≤ k by omega)).mono
     (store_subset_honestBlocks hv hk hon)).trans endFloor
   let Δ := r.1.ΔAC
@@ -1336,7 +1347,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
       rw [(batch_regularPhase (r := r) y j s).1]; omega)
   rw [hpre] at hexp
   refine protectedPrefixAt_of_lock ⟨above, record.symm ▸ hr, dom,
-    locks.symm ▸ lock, ?_, .refl, held, cmp⟩
+    locks.symm ▸ lock, ?_, .refl, held⟩
   change (Family.params L).slot L.time ≤ _
   rw [ht, hslot]
   exact (batch_regularPhase (r := r) y j s).1 ▸ hexp
