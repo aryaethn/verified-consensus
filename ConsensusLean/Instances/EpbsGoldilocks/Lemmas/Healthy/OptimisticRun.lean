@@ -393,13 +393,13 @@ theorem root_of_support {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {a : He
   · exact absurd h (lt_irrefl _)
 
 /-- **G4(b) conjunct 2 at a reader, with the remaining read facts named.** For an honest proposal
-`b` of slot `s = b.slot > 0` with a prompt batch (`PromptHeads`, the honest seats `Hn` of the slot's
-committee, fewer than a quarter outside `Hn`), a reader awake and joined over `[t, t + 2Δ)`
-receiving each honest seat's vote for `b` in that window, O1 (`FastLocksComparable`, D1's, and
-`hslow`, SC's), a drained recovery `hD`, and at every read of the window the reader honest, the read honest, its clock in
-slot `s`, `b`'s line facts after the reset (`HonestTargetsOnLineBefore`, height, no held block
-beyond slot `s + 1`) and `b` above the finalized tip: `b` is on the reader's confirmed chain at
-some honest read of the window. -/
+`b` of slot `s = b.slot > 0` with a prompt batch (`PromptHeads`, the honest seats `Hn` of the
+slot's committee, fewer than a quarter outside `Hn`), a reader awake and joined over `[t, t +
+2Δ)` receiving each honest seat's vote for `b` in that window, O1 (`FastLocksComparable`, D1's,
+and `hslow`, SC's), a drained recovery `hD`, and at every read of the window the reader honest,
+the read honest, its clock in slot `s`, `b`'s line facts after the reset
+(`HonestTargetsOnLineBefore`, height, no held block beyond slot `s + 1`) and `b` above the
+finalized tip: `b` is on the reader's confirmed chain at some honest read of the window. -/
 theorem optimisticBeacon_read (hv : (epbsSystem ep V).Valid r)
     (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
     {b : Beacon (Fintype.card V)} (hb : b ∈ HonestBlocks r) (v : V)
