@@ -390,6 +390,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.RestrictedViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SelectionTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
