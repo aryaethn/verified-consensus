@@ -159,6 +159,56 @@ theorem actLog_ownFor (L : Local ep p) (d : Duty) (d₀ : Option Duty) :
           rw [List.mem_singleton] at he
           subst he; cases ho
 
+open Classical in
+/-- **A refused block call of an ingested item** is a call on the item's block, whose ingest
+checks passed against `L`'s store, which refuses it. -/
+theorem ingestLog_refused (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
+    {i : Item p.n} (hm : o.msg = .item i) {e} (he : e ∈ (ingestLog L o ds origin).2)
+    {B : Beacon p.n} (hc : e.cut = .fg (.block B false)) :
+    ∃ digest k s, ds.lookup i = some digest ∧ o.auth = .signed k (.proposer s) ∧
+      B = i.beacon ep.genesisRoot digest k ∧ (L.node.fg.blocks B.root).isNone ∧ i.slot = s ∧
+      (∀ a ∈ i.atts, a.WellFormed) ∧ L.node.fg.onBlock B = none := by
+  classical
+  unfold ingestLog at he
+  by_cases fwd : Forwarding o
+  · simp [fwd] at he
+  by_cases seen : o ∈ L.seen
+  · simp [fwd, seen] at he
+  by_cases fut : futureSlot L o
+  · simp [fwd, seen, fut] at he
+  by_cases dep : missingDependency L o
+  · simp [fwd, seen, fut, dep] at he
+  simp only [fwd, seen, fut, dep, ite_false] at he
+  split at he
+  · rename_i hm'; rw [hm] at hm'; cases hm'
+  · rename_i hm'; rw [hm] at hm'; cases hm'
+  · rename_i hm'; rw [hm] at hm'; cases hm'
+  rename_i i' hm'
+  rw [hm] at hm'
+  cases hm'
+  split at he
+  · rename_i k s dg hauth hlook
+    split_ifs at he with hcond hU
+    all_goals try simp at he
+    all_goals
+      obtain ⟨c, hcm, rfl⟩ := List.mem_map.mp he
+      simp only at hc
+      subst hc
+      unfold Goldilocks.Node.onBlock at hcm
+      split at hcm
+      · cases hcm
+      split at hcm
+      · rename_i hnone
+        obtain rfl : B = i.beacon ep.genesisRoot dg k := by
+          have := List.mem_singleton.mp hcm
+          injection this with h; injection h with h
+        exact ⟨dg, k, s, hlook, hauth, rfl, hcond.1, hcond.2.1,
+          fun a ha => (hcond.2.2.2.2.1 a ha).1, hnone⟩
+      · rcases List.mem_cons.mp hcm with h | h
+        · injection h with h; injection h with _ h; cases h
+        · simp [Goldilocks.Node.acCall] at h
+  · simp at he
+
 section Engine
 
 variable {V : Type} [Fintype V] {E : Env V} (ρ : Model.Run (epbsFamily ep) E)
