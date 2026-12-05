@@ -295,6 +295,21 @@ theorem supporter_resolved_at_proposal (hv : (epbsSystem ep V).Valid r)
       (by linarith)) le_top)
   · exact hblk
 
+/-- **The proposal's read pool lies inside the pool after its event**: the rest of the tick
+keeps the HEAD pool (`tick_rest_heads`). -/
+theorem proposalRead_heads_sub_next (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {t : Time} (he : r.2.events[i]? = some (.tick y t)) :
+    ∀ x ∈ (proposalRead ep r i y t).node.ac.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads := by
+  have hmem : Model.Event.tick y t ∈ r.2.events := List.mem_of_getElem? he
+  have hw := hv.tick_awake _ _ hmem
+  have ht : 0 ≤ t := (hv.in_horizon _ hmem).1
+  intro x hx
+  unfold Reads.atCut
+  rw [r.2.stateBefore_succ he]
+  simp only [Model.Run.step]
+  rw [Function.update_self]
+  exact Family.tick_rest_heads r.2 ht y _ hw x hx
+
 /-- A pool entry of a slot is held in that slot's full view. -/
 theorem mem_headView_top_held {n : Nat} {A : State n} {Φ : Frame n} {s : Nat}
     {a : HeadVote n} {u : Time} (hu : (a, u) ∈ A.heads) (hs : a.slot = s) :
