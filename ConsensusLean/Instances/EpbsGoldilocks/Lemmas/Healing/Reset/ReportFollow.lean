@@ -158,6 +158,61 @@ theorem sameReaderReport_of_close {g b : Time} {s₀ N : Nat} (hh : HealthyRun r
       rw [htime]; unfold slotStart; push_cast; linarith only [hΔ]
   exact ⟨hview i B hB hwarm hBN y j q e ℓ hj hy he hc ht, expiry, hl, by omega, by omega⟩
 
+/-- **Named input: the proposal's own accepted cut, with its height** (the
+`ACHealing.proposal_height` field's conclusion at the proposer's event at `ts(B.slot)`, with the
+AC call that follows the accepted block cut). -/
+def ProposalAcceptHeight (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) : Prop :=
+  ∃ (k q : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key B.proposer) k))),
+    evtTime r k = slotStart r B.slot ∧ (eventLog r (r.2.key B.proposer) k)[q]? = some e ∧
+    e.cut = .fg (.block B true) ∧ q + 1 < (eventLog r (r.2.key B.proposer) k).length ∧
+    (fgBeforeCall r (r.2.key B.proposer) k q).hmax - 1 ≤
+      ((fgBeforeCall r (r.2.key B.proposer) k (q + 1)).σ B.root).h ∧
+    (fgBeforeCall r (r.2.key B.proposer) k q).hj <
+      ((fgBeforeCall r (r.2.key B.proposer) k (q + 1)).σ B.root).h
+
+theorem proposalAcceptHeight_iff {B : Beacon (Fintype.card V)} : ProposalAcceptHeight r B ↔
+    ∃ (k q : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key B.proposer) k))),
+      evtTime r k = slotStart r B.slot ∧ (eventLog r (r.2.key B.proposer) k)[q]? = some e ∧
+      e.cut = .fg (.block B true) ∧ q + 1 < (eventLog r (r.2.key B.proposer) k).length ∧
+      (fgBeforeCall r (r.2.key B.proposer) k q).hmax - 1 ≤
+        ((fgBeforeCall r (r.2.key B.proposer) k (q + 1)).σ B.root).h ∧
+      (fgBeforeCall r (r.2.key B.proposer) k q).hj <
+        ((fgBeforeCall r (r.2.key B.proposer) k (q + 1)).σ B.root).h := Iff.rfl
+
+/-- **Close viability from the proposal height** in a frame window of a healthy, served run
+(D2's `rooted_viable_at_close_of_signed_admission`). -/
+theorem closeViable_of_proposalHeight {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hs : s₀ ≤ B.slot)
+    (hBN : B.slot + 1 ≤ N) (hph : ProposalAcceptHeight r B) : CloseViable r B := by
+  intro y j p e ℓ hj hy he hc ht
+  obtain ⟨k, q, e', hkt, he', hcut, hq, hpred, hstrict⟩ := hph
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hmono {u v : Nat} (huv : u ≤ v) : slotStart r u ≤ slotStart r v :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huv) (by linarith only [hΔ])
+  have hjt : evtTime r j = slotStart r (B.slot + 1) + 2 * r.1.ΔAC := by
+    simp only [evtTime, Model.Run.cutTime, hj, Model.Event.time]
+  have hstep : slotStart r (B.slot + 1) = slotStart r B.slot + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hsB := hmono hs
+  have hBN' := hmono hBN
+  have hx : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r k) := by
+    refine fun hf => hB.2 (r.2.point.faultyAt_mono ?_ hf)
+    rw [hkt]; linarith only [hΔ]
+  have hp : p < (eventLog r y j).length := (List.getElem?_eq_some_iff.mp he).1
+  exact rooted_viable_at_close_of_signed_admission hW hh he' hcut hq hx hp (hjt ▸ hy)
+    (by rw [hkt]; exact hsB) (by rw [hkt]; linarith only [hBN', hstep, hΔ])
+    (by rw [hjt]; linarith only [hsB, hstep, hΔ]) (by rw [hjt]; linarith only [hBN'])
+    hpred hstrict hnet (by rw [hjt]; linarith only [hBN', hNb])
+    (by
+      rw [hkt, hjt]
+      have hm : max (slotStart r B.slot) (max g 0) = slotStart r B.slot :=
+        max_eq_left (by linarith only [hg, hsB, hΔ])
+      rw [hm]
+      linarith only [hstep, hΔ])
+
 end Consensus.EpbsGoldilocks
 
 end
