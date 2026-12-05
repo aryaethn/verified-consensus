@@ -14,6 +14,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # HEAD targets of a warm proposal in a frame window
@@ -39,7 +44,7 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSyst
 /-- **An honest HEAD of `Q`'s slot targets `⟨Q, PENDING⟩`** when the deadline casts at its own
 event do: an early cast targets the unique block of its slot, PENDING
 (`honest_heads_target_proposal` at one event). -/
-private theorem emitted_target_of_deadline_at (hv : (epbsSystem ep V).Valid r) {i : Nat}
+theorem emitted_target_of_deadline_at (hv : (epbsSystem ep V).Valid r) {i : Nat}
     {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
     {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (has : a.slot = Q.slot)
     (hdl : ∀ (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
@@ -89,16 +94,20 @@ ancestors, the older-split condition, the proposer tip's resolution, the cast fl
 proposal (`cast_floor_below_proposal`), payload readiness for the cast witness
 (`cast_fullLine_ready`), the proposal viable at the caster (`proposal_cast_viableHead`) and the
 cast witness's lock lines (`castLockLines`, from `hFast`, the older slow carry `hSlow` and the
-earlier same-slot casts, by strong induction over cast events). Named inputs, per honest deadline
-cast (`hrest`): caster-to-proposer viability on old blocks (5a), the proposal's parent viable at
-the caster (5b), the score views, and the cast's prefix, split and PTC inputs (item 10; its
-older split is readiness, from `NextBallotsAbove`). -/
+earlier same-slot casts, by strong induction over cast events), the score views
+(`deadline_heads_agree`), the fresh and EMPTY splits (`deadline_split_callbacks`) and the PTC
+pair (`deadline_ptc_of_castState`). Named inputs: `hFast`, `hSlow`, the service `hsvc` and the
+proposer's ready read `hready`; and, per honest deadline cast (`hrest`), caster-to-proposer
+viability on old blocks (5a), the proposal's parent viable at the caster (5b), and the cast's
+prefix status, child, end and older-split readiness (item 10). -/
 theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g z)
     (hwindow : FrameWindow r lo hi M top J) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
     (hgQ : max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot) (hlo : lo ≤ slotStart r Q.slot)
     (hhi : slotStart r Q.slot + r.1.ΔAC ≤ hi) (hzQ : slotStart r Q.slot + r.1.ΔAC ≤ z)
+    {b : Time} (hsvc : ACServiceBefore r b) (hbQ : slotStart r Q.slot + r.1.ΔAC ≤ b)
+    (hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i))
     (hFast : FastLocksComparable r Q)
     (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
       r.2.cutTime n < slotStart r Q.slot →
@@ -113,12 +122,6 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
         p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
         (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
         (∀ R ∈ q.frame.tree, Q.parent = some R.root → R ∈ q.frame.viableHeads) ∧
-        p.heads.participants.card = q.heads.participants.card ∧
-        (∀ Y ∈ p.frame.tree, Y.slot ≤ k →
-          (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
-          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ s : Status,
-            p.heads.score (Extends p.frame ⟨Y.root, s⟩) true =
-              q.heads.score (Extends q.frame ⟨Y.root, s⟩) true) ∧
         let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
         ∀ A ap aq dp dq, WalkInput sp q false A →
@@ -141,20 +144,8 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
             Extends p.frame ap ⟨C.root, .empty⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨Q.root, .pending⟩ →
-            dq ⟨C.root, .full⟩ → C.slot = k →
-            directMajority C (AC.splitCount sp A q.frame (k + 1) false C) → dp ⟨C.root, .full⟩) ∧
-          (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
-            Extends p.frame ap ⟨C.root, .empty⟩ →
-            Extends q.frame ⟨D.root, .pending⟩ ⟨Q.root, .pending⟩ →
             dq ⟨C.root, .full⟩ → C.slot < k → OlderFullWins q.frame q.heads C →
-            ReadyPayload C P.holds P.sampled id) ∧
-          (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
-            Extends p.frame ap ⟨C.root, .full⟩ →
-            Extends q.frame ⟨D.root, .pending⟩ ⟨Q.root, .pending⟩ →
-            dq ⟨C.root, .empty⟩ → dp ⟨C.root, .empty⟩) ∧
-          (∀ v t, (v, t) ∈ A.ptc → v.slot = k →
-            t < Goldilocks.AC.freeze sp (k + 1) → P.ptc.counts v) ∧
-          (∀ v t, (v, t) ∈ P.ptc → v.slot = k → A.ptc.counts v)) :
+            ReadyPayload C P.holds P.sampled id)) :
     HeadsTargetProposal r Q := by
   have hv := hh.1.1
   have hnc := hh.1.2
@@ -178,23 +169,63 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
     intro y j q h hq hh' hs ht hy hcasts
     refine deadlineCastInputsAt_of_parts hv hQ hpos hq hh' hs ?_
     have hz : q.time ≤ z := ht ▸ hzQ
+    have hb : q.time ≤ b := ht ▸ hbQ
     have hMem := proposal_mem_cast_frame hh hnet hQ hpos hg0 hq hh' ht hy hz
       (cast_floor_below_proposal hwindow hh hQ hlo hhi y j q h hq hh' hs ht hy)
-    refine ⟨hMem, castWitness_of_ready hv hQ hq hh' hs ht hy hMem
-      (cast_fullLine_ready hwindow hh hnet hQ hpos hg0 hlo hhi hzQ y j q h hq hh' hs ht hy),
-      fun k p hk hp hpk => ?_⟩
+    have hWit := castWitness_of_ready hv hQ hq hh' hs ht hy hMem
+      (cast_fullLine_ready hwindow hh hnet hQ hpos hg0 hlo hhi hzQ y j q h hq hh' hs ht hy)
+    obtain ⟨A₀, -, hCS₀, -, -, -, -, -, -, hKeep₀, -⟩ := id hWit
+    refine ⟨hMem, hWit, fun k p hk hp hpk => ?_⟩
     have hBV := proposal_cast_viableHead hwindow hh hnet hQ hpos hg0 hlo hhi hq hh' hs ht hy hz
-    obtain ⟨h5a, h5b, hCard, hScore, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
-    exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem,
-      extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy,
-      fun _ => deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy, h5a, h5b,
+    have hgk : g ≤ slotStart r k := by
+      have : slotStart r Q.slot = slotStart r k + 4 * r.1.ΔAC := by
+        simp only [slotStart, hk, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+      linarith only [hgQ, this, le_max_left g 0]
+    obtain ⟨hCard, hScore⟩ := deadline_heads_agree hh hnet hsvc hQ hk hgk hgQ hready hp hpk hq hh'
+      hs ht hy hz hb hMem hCS₀ hKeep₀
+    obtain ⟨h5a, h5b, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+    have hSub := deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem
+    have hExtra := extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy
+    have hRoot := fun (_ : q.frame.F ∈ p.frame.tree) =>
+      deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy
+    have hFQ := deadline_cast_frame_ok hv hq hh'
+    obtain ⟨avail, hAdm⟩ := hh.2.1
+    have hks : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC := by
+      change g ≤ slotStart r k at hgk; change g ≤ 4 * r.1.ΔAC * k at hgk; linarith
+    have hrs : ∀ l ≤ i, RestartAt r (r.2.key Q.proposer) l → evtTime r l ≤ 4 * r.1.ΔAC * k := by
+      intro l _ hR
+      obtain ⟨w, hw⟩ := Family.restart_event hv hR
+      rw [evtTime_of_getElem hw]
+      have h0 : (0 : Time) ≤ 4 * r.1.ΔAC * k := by positivity
+      exact (restart_event_le_gst_of_healthy hv hh.2.2 (List.mem_of_getElem? hw)).trans
+        (max_le (by change g ≤ slotStart r k; exact hgk) h0)
+    have hQh : slotStart r Q.slot ≤ r.2.horizon := (hv.in_horizon _ (List.mem_of_getElem? hQ.1.1)).2
+    have hAwake : r.2.point.AwakeOnClosed (r.2.key Q.proposer) (slotStart r k)
+        (slotStart r (k + 1)) := by
+      intro τ hτ hτd
+      have hkQ : slotStart r (k + 1) = slotStart r Q.slot := by rw [hk]
+      have hkk : slotStart r (k + 1) = slotStart r k + 4 * r.1.ΔAC := by
+        simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+      exact hh.2.2.2.1.2 _ τ (by linarith only [hgQ, hτ, hkQ, hkk])
+        (le_trans hτd (hkQ ▸ hQh))
+        (fun hf => hQ.2 (r.2.point.faultyAt_mono (by linarith only [hτd, hkQ, hΔ]) hf))
+    exact ⟨hSub, hExtra, hRoot, h5a, h5b,
       viableAncestor_mem hh hQ hk hgQ hp hpk hq hh' ht hy,
       fun C hC _ _ _ hpv => Or.inl (deadline_older_of_frameWindow hh.1 hwindow hmargin hQ hk hp
         hpk hq hh' ht hy hlo hhi C hC hpv), hCard, hScore,
       deadline_proposer_resolved_or_empty hh hQ hk hp hpk (y := y) (j := j), hBV,
-      fun A ap aq dp dq hA hCS hPL hCL hPd hQd =>
-        ⟨castLockLines hv hnc hQ hpos hHalf hq hh' hs ht hy hMem hCL hFast hSlow hcasts,
-          hImp A ap aq dp dq hA hCS hPL hCL hPd hQd⟩⟩
+      fun A ap aq dp dq hA hCS hPL hCL hKeep hPd hQd => by
+        obtain ⟨hSt, hCh, hEnd, hOld⟩ := hImp A ap aq dp dq hA hCS hPL hCL hPd hQd
+        obtain ⟨hFresh, hEmpty⟩ := deadline_split_callbacks hv hAdm.2.2.1 hAdm.2.2.2 hnet hQ hk hks
+          (fun l hl hR => (hrs l hl hR).trans (by linarith only [hΔ])) hAwake
+          hp hpk hq hh' hs ht hy hz hMem hBV hCS hPd hQd hSub hRoot h5a hScore
+          (fun X hX hXs hXp hG => ⟨(hExtra X hX hXs hXp hG).1 A hA hKeep,
+            (hExtra X hX hXs hXp hG).2⟩)
+          (fun B C hB hC hBC hp' hCQ hd hBs hW =>
+            hOld B C (hFQ.viableHeads_subset hB) hC hBC hp' hCQ hd hBs hW)
+        obtain ⟨hP1, hP2⟩ := deadline_ptc_of_castState hh hnet hQ hk hq hh' hs ht hy hz hgk hCS hPL
+        exact ⟨castLockLines hv hnc hQ hpos hHalf hq hh' hs ht hy hMem hCL hFast hSlow hcasts,
+          hSt, hCh, hEnd, hFresh, hOld, hEmpty, hP1, hP2⟩⟩
   -- strong induction over cast events: each cast sees the earlier ones target `Q`
   have hall : ∀ n, ∀ a ja, EmittedAt r a ja → a.slot = Q.slot → ja < n →
       a.target = ⟨Q.root, .pending⟩ := by

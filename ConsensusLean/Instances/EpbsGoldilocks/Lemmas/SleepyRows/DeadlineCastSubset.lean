@@ -135,6 +135,8 @@ def DeadlineCastInputsAt (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (Fint
       ∀ A ap aq dp dq, WalkInput sp q false A →
         CastState r y j q h A →
         (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc → CastLocks r y j h A →
+        (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
+          (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
         p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
         (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
           (∃ C ∈ q.frame.tree, C.root = l.target.root) →
@@ -356,6 +358,8 @@ theorem deadlineCastInputsAt_of_parts (hv : (epbsSystem ep V).Valid r) {i : Nat}
         ∀ A ap aq dp dq, WalkInput sp q false A →
           CastState r y j q h A →
           (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc → CastLocks r y j h A →
+          (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
+            (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
           p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
           (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
             (∃ C ∈ q.frame.tree, C.root = l.target.root) →
@@ -497,6 +501,8 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
         ∀ A ap aq dp dq, WalkInput sp q false A →
           CastState r y j q h A →
           (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc → CastLocks r y j h A →
+          (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
+            (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
           p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
           (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
             (∃ C ∈ q.frame.tree, C.root = l.target.root) →
@@ -547,11 +553,13 @@ theorem deadline_cast_target_of_at (hv : (epbsSystem ep V).Valid r) {i : Nat}
   obtain ⟨hMem, hCast, k, p, hBs, hp, hpk, hFP, hFQ, hSub, hExtra, hRootPQ, hViable, hParentV,
     hParV, hOlder, hCard, hScore, ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩ := hin
   obtain ⟨A', hA', hCS, hPL, hCL, hCast⟩ := hCast
+  have hKeepA : ∀ e ∈ A'.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
+      (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks := hCast.2.2.2.2.1
   obtain ⟨ap, aq, dp, dq, -, hPd, hQd, -, hRes⟩ :=
     deadline_walk_of_proposer_replay_of_subset hv hB hBs hp hpk hq hh hs ht hMem
       ⟨hA', hCast⟩ hFP hFQ hSub hExtra hRootPQ hViable hParentV hParV hOlder hCard hScore hR hBind
       hResolved
-  obtain ⟨h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := hImp A' ap aq dp dq hA' hCS hPL hCL hPd hQd
+  obtain ⟨h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := hImp A' ap aq dp dq hA' hCS hPL hCL hKeepA hPd hQd
   refine ⟨(hRes hBV h2 h3 h4 h5 h6 h7 h8 h9 h10).2, ?_⟩
   obtain ⟨e0, he0, -⟩ := cast_event r hv hq hh
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
