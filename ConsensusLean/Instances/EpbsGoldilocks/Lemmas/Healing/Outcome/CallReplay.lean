@@ -440,13 +440,14 @@ private theorem optimistic_locks_before_head {sp : Goldilocks.AC.ACParams} {A : 
 private theorem head_tally_of_tryHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp} {v : HeadVote sp.n}
     (hem : em ∈ (AC.tryHead sp A Φ t self).2) (hv : em.msg = .head v) :
-    ∃ q, em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
-      q.time = t ∧ WalkInput sp q false A := by
+    ∃ q, em.readPoint.tallies = q :: A.tallies ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
+      q.time = t ∧ WalkInput sp q false A ∧ A.voted ≠ (sp.slot t : Int) := by
   classical
   unfold AC.tryHead at hem
   dsimp only at hem
   split at hem
   · cases hem
+  rename_i hguard
   generalize hw : AC.walk sp A Φ t false = w at hem
   obtain ⟨U, H, d⟩ := w
   dsimp only at hem
@@ -462,8 +463,8 @@ private theorem head_tally_of_tryHead {sp : Goldilocks.AC.ACParams} {A : State s
     rw [← hT]
     exact ⟨_, rfl, rfl, rfl, rfl⟩
   obtain ⟨q, hU, hframe, ht, hno⟩ := hshape
-  refine ⟨{q with emittedHead := some _}, ?_, rfl, hframe, ht, ?_⟩
-  · change (U.tallies.modifyHead _).head? = _
+  refine ⟨{q with emittedHead := some _}, ?_, rfl, hframe, ht, ?_, ?_⟩
+  · change U.tallies.modifyHead _ = _
     rw [hU]
     rfl
   · have hq : {q with emittedHead := none} = q := by cases q; simp_all
@@ -471,6 +472,7 @@ private theorem head_tally_of_tryHead {sp : Goldilocks.AC.ACParams} {A : State s
     dsimp only
     rw [hq, hframe, ht]
     exact hT.trans hU
+  · exact fun h => hguard (Or.inr (Or.inl h))
 
 /-- Replay a stepped AC call to locate the exact HEAD input and tally. For receipt
 and admission this includes the optimistic update before the walk. -/
@@ -478,35 +480,42 @@ theorem head_tally_of_step {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
     {Ψ : Frame sp.n} {t : Time} {self : Fin sp.n} {c : (epbsAC sp).Call}
     {em : AC.Em sp} {v : HeadVote sp.n}
     (hem : em ∈ ((epbsAC sp).step self pre Ψ t c).2) (hv : em.msg = .head v) :
-    ∃ A q, em ∈ (AC.tryHead sp A (eraseFrame Ψ) t self).2 ∧
-      em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = eraseFrame Ψ ∧
-      q.time = t ∧ WalkInput sp q false A ∧
+    ∃ A q, (epbsAC sp).step self pre Ψ t c = AC.tryHead sp A (eraseFrame Ψ) t self ∧
+      em.readPoint.tallies = q :: A.tallies ∧ q.emittedHead = some v ∧ q.frame = eraseFrame Ψ ∧
+      q.time = t ∧ WalkInput sp q false A ∧ A.voted ≠ (sp.slot t : Int) ∧
       (∀ l ∈ A.locks,
         (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends (eraseFrame Ψ) l.target k.target) ∨
-        (∃ S : State sp.n, A = AC.optimistic sp S (eraseFrame Ψ) t ∧ l.slot = sp.slot t ∧
+        (∃ S : State sp.n, A = AC.optimistic sp S (eraseFrame Ψ) t ∧
+          S.tallies = pre.tallies ∧ l.slot = sp.slot t ∧
           Confirmation.optimisticSelect sp (eraseFrame Ψ) t (AC.joined sp S t)
             (AC.veto sp S (eraseFrame Ψ) t) (S.headView (eraseFrame Ψ) (sp.slot t) ⊤) =
             some l.target)) := by
   let Φ := eraseFrame Ψ
-  suffices h : ∃ A, em ∈ (AC.tryHead sp A Φ t self).2 ∧
+  suffices h : ∃ A, (epbsAC sp).step self pre Ψ t c = AC.tryHead sp A Φ t self ∧
       (∀ l ∈ A.locks, (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
-        (∃ S : State sp.n, A = AC.optimistic sp S Φ t ∧ l.slot = sp.slot t ∧
+        (∃ S : State sp.n, A = AC.optimistic sp S Φ t ∧ S.tallies = pre.tallies ∧
+          l.slot = sp.slot t ∧
           Confirmation.optimisticSelect sp Φ t (AC.joined sp S t) (AC.veto sp S Φ t)
             (S.headView Φ (sp.slot t) ⊤) = some l.target)) by
     obtain ⟨A, hA, hl⟩ := h
-    obtain ⟨q, hq⟩ := head_tally_of_tryHead hA hv
-    exact ⟨A, q, hA, hq.1, hq.2.1, hq.2.2.1, hq.2.2.2.1, hq.2.2.2.2, hl⟩
-  have opt (S : State sp.n) (hS : S.locks = pre.locks)
-      (hem' : em ∈ (AC.tryHead sp (AC.optimistic sp S Φ t) Φ t self).2) :
-      ∃ A, em ∈ (AC.tryHead sp A Φ t self).2 ∧
+    rw [hA] at hem
+    obtain ⟨q, hq⟩ := head_tally_of_tryHead hem hv
+    obtain ⟨hts, he, hf, ht, hw, hguard⟩ := hq
+    exact ⟨A, q, hA, hts, he, hf, ht, hw, hguard, hl⟩
+  have opt (S : State sp.n) (hS : S.locks = pre.locks) (hT : S.tallies = pre.tallies)
+      (hstep : (epbsAC sp).step self pre Ψ t c = AC.tryHead sp (AC.optimistic sp S Φ t) Φ t self) :
+      ∃ A, (epbsAC sp).step self pre Ψ t c = AC.tryHead sp A Φ t self ∧
         (∀ l ∈ A.locks, (∃ k ∈ pre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
-          (∃ W : State sp.n, A = AC.optimistic sp W Φ t ∧ l.slot = sp.slot t ∧
+          (∃ W : State sp.n, A = AC.optimistic sp W Φ t ∧ W.tallies = pre.tallies ∧
+            l.slot = sp.slot t ∧
             Confirmation.optimisticSelect sp Φ t (AC.joined sp W t) (AC.veto sp W Φ t)
               (W.headView Φ (sp.slot t) ⊤) = some l.target)) :=
-    ⟨AC.optimistic sp S Φ t, hem', fun _ hl =>
-      (optimistic_locks_before_head hS hl).imp id (fun h => ⟨S, rfl, h⟩)⟩
+    ⟨AC.optimistic sp S Φ t, hstep, fun _ hl =>
+      (optimistic_locks_before_head hS hl).imp id (fun h => ⟨S, rfl, hT, h⟩)⟩
   cases c with
-  | message m => exact opt (AC.receive sp (eraseState pre) t m) (AC.receive_locks m).1 hem
+  | message m =>
+    refine opt (AC.receive sp (eraseState pre) t m) (AC.receive_locks m).1 ?_ rfl
+    cases m <;> dsimp only [AC.receive] <;> (try split) <;> rfl
   | block B =>
     classical
     let S := eraseState pre
@@ -514,17 +523,23 @@ theorem head_tally_of_step {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
     let U := if ∃ C u, (C,u) ∈ S.blocks ∧ C.root = B'.root then S else
         {S with blocks := (B',t) :: S.blocks}
     have hU : U.locks = pre.locks := by unfold U; split <;> rfl
-    exact opt U hU hem
+    have hT : U.tallies = pre.tallies := by unfold U; split <;> rfl
+    exact opt U hU hT rfl
   | proposal | toFG | restart => cases hem
   | tick =>
     classical
     change em ∈ (AC.tick sp (eraseState pre) (eraseFrame Ψ) t self).2 at hem
-    unfold AC.tick at hem
-    dsimp only at hem
-    split at hem
-    · cases hem
-    split at hem
-    · exact ⟨_, hem, fun l hl => Or.inl ⟨l, hl, rfl, .refl⟩⟩
+    change ∃ A, AC.tick sp (eraseState pre) (eraseFrame Ψ) t self = AC.tryHead sp A Φ t self ∧ _
+    unfold AC.tick at hem ⊢
+    dsimp only at hem ⊢
+    by_cases hj : ¬AC.joined sp (eraseState pre) t
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hj)] at hem
+      cases hem
+    by_cases hd : t = sp.ts (sp.slot t) + sp.Δ
+    · refine ⟨eraseState pre, ?_, fun l hl => Or.inl ⟨l, hl, rfl, .refl⟩⟩
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hj), ite_eq_left_of_eq_true _ _ (eq_true hd)]
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hj),
+      ite_eq_right_of_eq_false _ _ (eq_false hd)] at hem
     split at hem
     · generalize (if sp.slot t = 0 then eraseState pre else
         AC.regular sp (eraseState pre) (eraseFrame Ψ) t (sp.slot t - 1)) = U at hem
@@ -546,17 +561,45 @@ theorem eventLog_head_tally {V : Type} [Fintype V] [DecidableEq V]
     let Φ := eraseFrame ℓ.frame
     let t := evtTime r j
     ∃ self A q, em ∈ (AC.tryHead sp A Φ t self).2 ∧
-      em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
-      q.time = t ∧ WalkInput sp q false A ∧
+      e.acPost = (AC.tryHead sp A Φ t self).1 ∧
+      em.readPoint.tallies = q :: A.tallies ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
+      q.time = t ∧ WalkInput sp q false A ∧ A.voted ≠ (sp.slot t : Int) ∧
       (∀ l ∈ A.locks, (∃ k ∈ e.acPre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
-        (∃ S : State sp.n, A = AC.optimistic sp S Φ t ∧ l.slot = sp.slot t ∧
+        (∃ S : State sp.n, A = AC.optimistic sp S Φ t ∧ S.tallies = e.acPre.tallies ∧
+          l.slot = sp.slot t ∧
           Confirmation.optimisticSelect sp Φ t (AC.joined sp S t) (AC.veto sp S Φ t)
             (S.headView Φ (sp.slot t) ⊤) = some l.target)) := by
   obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
   have h : em ∈ ((epbsAC (Family.params (Reads.atCut r y j))).step self e.acPre ℓ.frame
       (evtTime r j) ℓ.call).2 := by rw [hs]; exact hem
-  obtain ⟨A, q, ht⟩ := head_tally_of_step h hm
-  exact ⟨self, A, q, ht⟩
+  obtain ⟨A, q, hstep, ht⟩ := head_tally_of_step h hm
+  rw [hstep] at h hs
+  exact ⟨self, A, q, h, (congrArg Prod.fst hs).symm, ht⟩
+
+/-- A successful HEAD attempt keeps its read point's tallies in the post-state.
+The post-emission optimistic update can prepend another tally but cannot
+replace the pre-cast one. -/
+theorem tryHead_tallies_append {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp}
+    (hem : em ∈ (AC.tryHead sp A Φ t self).2) :
+    ∃ qs, (AC.tryHead sp A Φ t self).1.tallies = qs ++ em.readPoint.tallies := by
+  classical
+  have opt (S : State sp.n) : ∃ qs, (AC.optimistic sp S Φ t).tallies = qs ++ S.tallies := by
+    unfold AC.optimistic AC.record
+    dsimp only
+    split_ifs <;> split <;> (try split_ifs) <;> first | exact ⟨[], rfl⟩ | exact ⟨[_], rfl⟩
+  unfold AC.tryHead at hem ⊢
+  dsimp only at hem ⊢
+  by_cases hg : ¬AC.joined sp A t ∨ A.voted = (sp.slot t : Int) ∨ sp.ts (sp.slot t) + sp.Δ < t
+  · simp only [hg, ↓reduceIte] at hem
+    cases hem
+  simp only [hg, ↓reduceIte] at hem ⊢
+  generalize AC.walk sp A Φ t false = w at hem ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hem ⊢
+  split_ifs at hem ⊢ <;> first
+    | (obtain rfl := List.mem_singleton.mp hem; exact opt _)
+    | exact (List.not_mem_nil hem).elim
 
 end Consensus.EpbsGoldilocks
 

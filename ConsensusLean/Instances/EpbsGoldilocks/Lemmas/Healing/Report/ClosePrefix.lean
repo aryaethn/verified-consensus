@@ -311,7 +311,7 @@ private theorem attest_suffix_locks {V : Type} [Fintype V] {ep : EpbsParams} {E 
       e.origin = .duty .attest ∧ e.acPre.locks = nd.st.node.ac.locks ∧
       e.acPre = (ρ.runDuties y nd ds).1.st.node.ac ∧
       ∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
-        pre.foldl closeReplay nd.st.node.fg = (ρ.runDuties y nd ds).1.st.node.fg ∧
+        ℓ.frame = (pre.foldl closeReplay nd.st.node.fg).toFrame ∧
         ℓ.frame = (ρ.runDuties y nd ds).1.st.node.fg.toFrame := by
   induction ds generalizing nd with
   | nil =>
@@ -342,7 +342,6 @@ private theorem attest_suffix_locks {V : Type} [Fintype V] {ep : EpbsParams} {E 
     · erw [ρ.runDuties_cons y nd d ds, ← dutyStepLog_state ρ y nd d]
       exact ha
     · rw [List.foldl_append, closeReplay_duty]
-      erw [ρ.runDuties_cons y nd d ds, ← dutyStepLog_state ρ y nd d]
       exact hf
     · erw [ρ.runDuties_cons y nd d ds, ← dutyStepLog_state ρ y nd d]
       exact hf'
@@ -610,7 +609,7 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
         ℓ.frame = (fgBeforeCall r y j q).toFrame ∧
         ∃ ds tail, (Model.protoOf (epbsFamily ep) r.1).duties t = ds ++ .attest :: tail ∧
           let U := (tickPre r y j t ds).1.st
-          e.acPre = U.node.ac ∧ fgBeforeCall r y j q = U.node.fg := by
+          e.acPre = U.node.ac ∧ ℓ.frame = U.node.fg.toFrame := by
   intro L ht hp
   let P := Model.protoOf (epbsFamily ep) r.1
   let nd : EngineNode ep r.1 := ⟨L, (r.2.stateBefore j y).seen⟩
@@ -673,14 +672,22 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
     simp only [List.append_assoc, List.cons_append]
     exact ⟨_, rfl⟩
   obtain ⟨rest, hlog⟩ := hlog
-  have hfg : fgBeforeCall r y j (first ++ pre).length = (r.2.runDuties y next ds).1.st.node.fg := by
-    unfold fgBeforeCall
-    rw [hlog, List.take_left]
-    refine Eq.trans ?_ (show (first ++ pre).foldl closeReplay nd.st.node.fg = _ from by
+  refine ⟨(first ++ pre).length, e₀, e, ?_, ?_, ho, ℓ, hc, hcall,
+    hl.trans ((congrArg Prod.fst hnext).trans hlock), ?_, ?_⟩
+  · have hpos : 0 < first.length := List.getElem?_eq_some_iff.mp hfirst |>.choose
+    rw [hlog, List.append_assoc, List.getElem?_append_left hpos]
+    exact hfirst
+  · rw [hlog, List.getElem?_append_right (by omega)]
+    simp
+  · unfold fgBeforeCall
+    rw [hlog, List.take_left, List.foldl_append]
+    rw [← List.foldl_append]
+    have h : ℓ.frame = ((first ++ pre).foldl closeReplay nd.st.node.fg).toFrame := by
       rw [List.foldl_append, show first = (dutyStepLog r.2 y nd (.tick t)).2 from rfl]
       erw [closeReplay_duty r.2 nd y (.tick t)]
-      exact hf)
-    congr 1
+      exact hf
+    rw [h]
+    congr 2
     funext fg e
     cases he : e.cut with
     | ac l => simp [closeReplay, he]
@@ -688,20 +695,12 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
       | block B ok => cases ok <;> simp [closeReplay, he]
       | attest B a => simp [closeReplay, he]
       | attestation a => simp [closeReplay, he]
-  refine ⟨(first ++ pre).length, e₀, e, ?_, ?_, ho, ℓ, hc, hcall,
-    hl.trans ((congrArg Prod.fst hnext).trans hlock), hF.trans (congrArg _ hfg).symm, ?_⟩
-  · have hpos : 0 < first.length := List.getElem?_eq_some_iff.mp hfirst |>.choose
-    rw [hlog, List.append_assoc, List.getElem?_append_left hpos]
-    exact hfirst
-  · rw [hlog, List.getElem?_append_right (by omega)]
-    simp
   · refine ⟨.tick t :: ds, [.retry], hd, ?_⟩
     rw [tickPre_eq]
     erw [r.2.runDuties_cons y nd (.tick t) ds, ← dutyStepLog_state r.2 y nd (.tick t)]
-    exact ⟨hA, hfg⟩
+    exact ⟨hA, hF⟩
 
-/-- Expose the actual duty prefix of the close report for provenance in its FG frame. -/
-theorem close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+private theorem close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     {r : (epbsSystem ep V).Run} {s j : Nat} {y : V}
     (hv : r.2.ExecutionValid)
     (he : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
@@ -714,7 +713,7 @@ theorem close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsPa
       (∃ pre tail, (Model.protoOf (epbsFamily ep) r.1).duties
           (slotStart r (s + 1) + 2 * r.1.ΔAC) = pre ++ .attest :: tail ∧
         let U := (tickPre r y j (slotStart r (s + 1) + 2 * r.1.ΔAC) pre).1.st
-        e.acPre = U.node.ac ∧ fgBeforeCall r y j q = U.node.fg) := by
+        e.acPre = U.node.ac ∧ ℓ.frame = U.node.fg.toFrame) := by
   let Δ := r.1.ΔAC
   let t := slotStart r (s + 1) + 2 * Δ
   have hΔ : 0 < Δ := r.1.ΔAC_pos
@@ -795,7 +794,7 @@ theorem healthy_close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep 
     change (params U).slot t = s + 1 at hs
     rw [hs, show ((s + 1 : Nat) : Int) - 1 = s by omega]
     exact hr.trans (WithBot.coe_le_coe.mpr hg)
-  · rw [hA, hf, hF]
+  · rw [hA, hF]
     exact (AC.nodeChain_iff.mp hChain).2.2.2
 
 /-- Full participation supplies the actual `.toFG` cut at the next-slot midpoint

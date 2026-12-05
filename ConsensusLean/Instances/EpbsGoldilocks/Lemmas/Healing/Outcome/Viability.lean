@@ -3,16 +3,19 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Servi
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
@@ -257,6 +260,66 @@ private theorem slot_of_tryHead_emission {sp : Goldilocks.AC.ACParams} {A : Stat
   cases hv
   rfl
 
+/-- The exact optimistic read before a HEAD does not count that HEAD when its
+pool contains neither an earlier copy nor a delivered copy of the ballot. The
+remaining pool source, a ballot at or below the voting guard, is ruled out by
+the successful cast at this slot. -/
+theorem pre_cast_optimistic_support_excludes_head {sp : Goldilocks.AC.ACParams}
+    {A S : State sp.n} {Φ : Frame sp.n} {t : Time} {self : Fin sp.n}
+    {em : AC.Em sp} {c : HeadVote sp.n} (hem : em ∈ (AC.tryHead sp A Φ t self).2)
+    (hmsg : em.msg = .head c) (hA : A = AC.optimistic sp S Φ t)
+    (hguard : A.voted ≠ (sp.slot t : Int)) (hle : A.voted ≤ (sp.slot t : Int))
+    (hpool : ∀ u, (c, u) ∈ A.heads → (c.slot : Int) ≤ A.voted) :
+    c ∉ (S.headView Φ (sp.slot t) ⊤).support := by
+  classical
+  intro hc
+  have hh : c ∈ (S.headView Φ (sp.slot t) ⊤).held := by
+    unfold State.headView Pool.read at hc ⊢
+    exact (Finset.mem_filter.mp hc).1
+  obtain ⟨u, hu, _⟩ := AC.mem_headView_held hh
+  have hheads : A.heads = S.heads := hA ▸ AC.optimistic_pool
+  have hv := hpool u (hheads.symm ▸ hu)
+  have hs := slot_of_tryHead_emission hem hmsg
+  exact hguard (le_antisymm hle (hs ▸ hv))
+
+/-- Place the exact pre-cast tally in the event's appended segment. The two
+suffix equations link the logged call to the surrounding event; neither can
+be replaced by mere tally membership in the post-event state. -/
+theorem pre_cast_optimistic_mem_talliesAt {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {y : V} {j : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} {A S : State (Fintype.card V)}
+    {Φ : Frame (Fintype.card V)} {t : Time} {self : Fin (Fintype.card V)}
+    {em : AC.Em (Family.params (Reads.atCut r y j))} {q : Tally (Fintype.card V)} {x : Node} :
+    let sp := Family.params (Reads.atCut r y j)
+    em ∈ (AC.tryHead sp A Φ t self).2 → e.acPost = (AC.tryHead sp A Φ t self).1 →
+    em.readPoint.tallies = q :: A.tallies → A = AC.optimistic sp S Φ t →
+    S.tallies = e.acPre.tallies →
+    (∃ pre, e.acPre.tallies = pre ++ (Reads.atCut r y j).node.ac.tallies) →
+    (∃ post, (Reads.atCut r y (j + 1)).node.ac.tallies = post ++ e.acPost.tallies) →
+    Confirmation.optimisticSelect sp Φ t (AC.joined sp S t) (AC.veto sp S Φ t)
+      (S.headView Φ (sp.slot t) ⊤) = some x →
+    let w : Tally sp.n := ⟨.optimistic, Φ, t, sp.slot t, S.headView Φ (sp.slot t) ⊤,
+      none, none, none⟩
+    w ∈ Reads.talliesAt r y j ∧ Compat.Confirms sp w x := by
+  intro sp hem hpost hread hA hS ⟨pre, hpre⟩ ⟨post, hnext⟩ hselect w
+  obtain ⟨middle, hmid⟩ := tryHead_tallies_append hem
+  have hopt : (AC.optimistic sp S Φ t).tallies = w :: S.tallies :=
+    optimistic_select_tally hselect
+  change List (Tally (Fintype.card V)) at pre post middle
+  refine ⟨(mem_talliesAt_of_append
+    (qs := post ++ (middle ++ (q :: w :: pre))) ?_).mpr ?_,
+    Compat.confirms_iff.mpr (Or.inr ⟨rfl, _, _, hselect⟩)⟩
+  · rw [hnext, hpost, hmid, hread, hA, hopt, hS, hpre]
+    generalize (Reads.atCut r y j).node.ac.tallies = base
+    change List (Tally (Fintype.card V)) at base
+    change Tally (Fintype.card V) at w
+    change post ++ (middle ++ (q :: w :: (pre ++ base))) =
+      (post ++ (middle ++ (q :: w :: pre))) ++ base
+    rw [List.append_assoc post, List.append_assoc middle]
+    rfl
+  · exact List.mem_append_right post (List.mem_append_right middle
+      (List.mem_cons_of_mem q (List.mem_cons_self ..)))
+
 /-- Finish opening unanimity at the real pre-cast input. Run-level replay and the
 walk and sampling transfers must all refer to the same call, not the post-event state.
 Only strictly earlier opening HEADs may be used to justify the current optimistic anchor. -/
@@ -275,7 +338,8 @@ theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V
         q.emittedHead = some v → q.frame = Φ → q.time = t → WalkInput sp q false A →
         (∀ l ∈ A.locks,
           (∃ m ∈ e.acPre.locks, m.slot = l.slot ∧ Extends Φ l.target m.target) ∨
-          ∃ U : State sp.n, A = AC.optimistic sp U Φ t ∧ l.slot = sp.slot t ∧
+          ∃ U : State sp.n, A = AC.optimistic sp U Φ t ∧ U.tallies = e.acPre.tallies ∧
+            l.slot = sp.slot t ∧
             Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
               (U.headView Φ (sp.slot t) ⊤) = some l.target) →
         Set.InjOn Goldilocks.Block.root Φ.tree ∧ eraseBlock Q ∈ Φ.tree ∧
@@ -289,7 +353,7 @@ theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V
   induction k using Nat.strong_induction_on generalizing x with
   | _ k ih =>
     intro e ℓ em v hx he hc hem hmsg hs hz
-    obtain ⟨self, A, q, hcast, _, hhead, hframe, htime, hwalk, hlocks⟩ :=
+    obtain ⟨self, A, q, hcast, _, _, hhead, hframe, htime, hwalk, _, hlocks⟩ :=
       eventLog_head_tally hv he hc hem hmsg
     obtain ⟨hroot, hQ, hw, hr⟩ := castInput k (fun j hj y => ih j hj y) x e ℓ em v hx
       he hc hem hmsg hs hz A self q hcast hhead hframe htime hwalk hlocks
