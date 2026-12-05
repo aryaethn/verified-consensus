@@ -38,6 +38,7 @@ cast is the erased frame of a reachable store whose parent edges bind statuses a
 are honest. -/
 def CastFrameStore (r : (epbsSystem ep V).Run) : Prop :=
   ∀ v j (q : Tally (Fintype.card V)) c, q ∈ Reads.talliesAt r v j → q.emittedHead = some c →
+    r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
     ∃ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
         (Header (Fintype.card V)),
       st.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload ∧
@@ -45,6 +46,7 @@ def CastFrameStore (r : (epbsSystem ep V).Run) : Prop :=
 
 theorem castFrameStore_iff : CastFrameStore r ↔
     ∀ v j (q : Tally (Fintype.card V)) c, q ∈ Reads.talliesAt r v j → q.emittedHead = some c →
+      r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
       ∃ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
           (Header (Fintype.card V)),
         st.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload ∧
@@ -189,7 +191,10 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
   obtain ⟨q, hq, hqe, hhon⟩ := emittedAt_iff.mp hc
   obtain ⟨B, hB, hBr, hBs, hW, ⟨S, K, hSK, hVK, hCarry, hMargin⟩, hReady⟩ :=
     hSC L n hL hst c j hc hlt hab hprior q hq hqe
-  obtain ⟨st, hr, hb, hsub, hfr⟩ := hFS _ j q c hq hqe
+  obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqe
+  have hi : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+  have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
+  obtain ⟨st, hr, hb, hsub, hfr⟩ := hFS _ j q c hq hqe (hqt ▸ hhon)
   obtain ⟨A, -, hslot, -, -, hinj, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -, hEnv, hObs⟩ :=
     walkInput_of_head_cast_retains_payload r hv hq hqe
   -- the cast frame
@@ -237,9 +242,6 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
     hCarry hMargin hReady' self e he c hem hab'
   rw [← hLt] at h
   -- back to the run
-  obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqe
-  have hi : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
-  have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
   exact runExtends_of_tally hv hi (hqt ▸ hhon) hq h
 
 /-- **`StatusCarried` from the voter's casts.** -/
