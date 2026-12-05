@@ -32,6 +32,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHone
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerFloorVotes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
@@ -735,6 +742,166 @@ theorem statusAnchorInput_writtenAny {g z : Time} {σ : Nat} (hh : HealthyRun r 
   rcases hcmp with h | h
   · exact ⟨l.target, h, Or.inl .refl⟩
   · exact ⟨aq, .refl, Or.inr h⟩
+
+/-! ## A window slow lock's target in the proposer's read frame
+
+At an honest proposal `C` of the warm window (`B.slot + k ≤ C.slot ≤ N`), a slow lock held at an
+honest cut before `ts(C)`, of slot in `[C.slot − k, C.slot − 2]`, is a written lock of floor
+`B.slot` (`slowLock_regular_writer`). Its counted ballot `c` is of slot at least the seed's, so the
+proposer's finalized block `F` is below `c`'s target (`callFloor_below_votes_of_seed`), and the
+lock's target and `⟨F, PENDING⟩` are comparable. Above `⟨F, PENDING⟩`, the target's block is
+below `c`'s target block, which reached the proposer before `ts(c.slot) + 2Δ`
+(`cast_target_relayed_early`); so it is in the proposer's store above `F`, in its read frame, of
+slot at most `c.slot`. Below `⟨F, PENDING⟩`, the target is below the proposal, whose floor is `F`
+(`proposal_floor_of_window`). -/
+
+open Goldilocks in
+/-- **A window slow lock's target in the proposer's read frame, or below the proposal**
+(`SlowTargetInProposerFrame` with the case of a target below the proposer's finalized block). -/
+theorem slowTargetInProposerFrame_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
+    (hcasts : HeadsTargetProposal r B)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : HonestProposal r i C) (hCN : C.slot ≤ N)
+    (hBC : B.slot + ep.k ≤ C.slot) :
+    ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r C.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
+        C.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ C.slot →
+        let L := proposalRead ep r i (r.2.key C.proposer) (slotStart r C.slot)
+        (∃ D ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree, D.root = l.target.root ∧
+          D.slot < C.slot ∧ (l.target.status ≠ .pending → D.slot + 1 < C.slot)) ∨
+        RunExtends r l.target ⟨C.root, .pending⟩ := by
+  intro v n hn hvn hnt l hl hslow hkl hl2
+  dsimp only
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have hΔ := r.1.ΔAC_pos
+  have hk2 := ep.two_le_k
+  set z := slotStart r N + 2 * r.1.ΔAC with hzdef
+  have hmono {u w : Nat} (huw : u ≤ w) : slotStart r u ≤ slotStart r w :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huw) (by linarith only [hΔ])
+  have hsucc (u : Nat) : slotStart r (u + 1) = slotStart r u + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hcoh := honestBlocks_coherent hh.1
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have hσ1 : 1 ≤ B.slot := by
+    by_contra h0
+    have h1 := hmono hBs₀
+    rw [show B.slot = 0 by omega] at h1
+    simp only [slotStart, Nat.cast_zero, mul_zero] at h1
+    have := le_max_right g 0
+    have hg' : max g 0 + 4 * r.1.ΔAC ≤ 4 * r.1.ΔAC * s₀ := hg
+    linarith
+  have hgσ : g ≤ 4 * r.1.ΔAC * (B.slot - 1 : Nat) := by
+    have h1 := hmono hBs₀
+    have h2 := hsucc (B.slot - 1)
+    rw [show B.slot - 1 + 1 = B.slot by omega] at h2
+    have := le_max_left g 0
+    change g ≤ slotStart r (B.slot - 1)
+    linarith
+  have hgσ' : g ≤ 4 * r.1.ΔAC * B.slot :=
+    hgσ.trans (hmono (show B.slot - 1 ≤ B.slot by omega))
+  have : Nonempty V := ⟨r.2.key C.proposer⟩
+  have hCH := committeeHonestHalf_of_healthy_gst hv hh.2.2 hgσ'
+  have hzH : z ≤ r.2.horizon := hb
+  have hCz : slotStart r C.slot ≤ z := by
+    have := hmono hCN; linarith only [this, hΔ]
+  have hkp : (Family.params (Reads.atCut r v n)).k = ep.k := rfl
+  rw [hkp] at hkl
+  have hσl : B.slot ≤ l.slot := by omega
+  -- the lock is a written lock of floor `B.slot`, with a counted ballot `c` of its slot
+  obtain ⟨w, j, q, x, hW', hkind, -⟩ := slowLock_regular_writer hv hn hvn hl hslow
+  have hWA : WrittenAny r B.slot z l n :=
+    ⟨⟨w, j, q, x, hW', fun h => absurd (hkind.symm.trans h) (by decide),
+      fastWriter_iff.mpr fun _ hf => absurd hf (by simp [hslow])⟩, hσl, hn, hnt.le.trans hCz⟩
+  obtain ⟨-, c, ic, -, hc, hcs, hlc, -, -⟩ :=
+    writtenAny_counted hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hWA
+  -- the proposer's call and store
+  set y := r.2.key C.proposer with hydef
+  have hCpos : 0 < C.slot := by omega
+  obtain ⟨pp, e, he, -⟩ := proposal_call_logged hC.1 hCpos
+  have hpp := (List.getElem?_eq_some_iff.mp he).1
+  have h0 : 0 < (eventLog r y i).length := lt_of_le_of_lt (Nat.zero_le _) hpp
+  have hil : i < r.2.events.length := (isCall_of_log_index hpp).1
+  have hit : evtTime r i = slotStart r C.slot := Proposed.evtTime_eq_slotStart hC.1
+  have hyi : r.2.point.HonestAt y (evtTime r i) := fun hf =>
+    hC.2 (r.2.point.faultyAt_mono (by rw [hit]; linarith only [hΔ]) hf)
+  have hmono' := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hyc : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hyi (r.2.point.faultyAt_mono
+    (hmono' i (i + 1) (Nat.le_succ i) hil) hf)
+  have hilo : slotStart r s₀ ≤ evtTime r i := by rw [hit]; exact hmono (by omega)
+  have hihi : evtTime r i ≤ slotStart r N + 2 * r.1.ΔAC := by rw [hit]; linarith only [hCz]
+  set S := (Reads.atCut r y i).node.fg with hSdef
+  have hreachS := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have hsubS : S.tree ⊆ HonestBlocks r := store_subset_honestBlocks hv hil.le hyc
+  have hFH : S.F ∈ HonestBlocks r := hsubS (Store.cache_invariants _ _ _ _ hreachS).1
+  have callFloor := callFloor_below_votes_of_seed hh hnet hb hW hg le_rfl hB hBs₀ (by omega)
+    hcasts h0 hyi hilo hihi
+  -- `⟨F, PENDING⟩` is below `c`'s target
+  obtain ⟨qc, hqc, hqca, hqch⟩ := emittedAt_iff.mp hc
+  have hicl := emittedAt_lt_length hv hc
+  have hxc : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (ic + 1)) := by
+    change r.2.point.HonestAt _ (evtTime r ic)
+    rw [(head_cast_sends hv hqc hqca).2.1]; exact hqch
+  have hsubc := store_subset_honestBlocks hv (show ic + 1 ≤ r.2.events.length by omega) hxc
+  obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hqc hqca
+  have hFT := callFloor c ic hc (by omega) (by omega) T (hsubc hT) hTr
+  have hFc : RunExtends r ⟨S.F.root, .pending⟩ c.target := by
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hFH hFT c.target.status
+    rw [hTr] at h
+    exact h
+  rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hFc hlc) with hFl | hlF
+  · -- the target is above `⟨F, PENDING⟩`: its block is in the proposer's store, above `F`
+    left
+    obtain ⟨D, hD, hDr, hFD⟩ := honestAnc_of_runExtends hv hnc hFH rfl hFl
+    have hgl : g ≤ 4 * r.1.ΔAC * l.slot := hgσ'.trans (hmono hσl)
+    have hrs : ∀ j' ≤ i, RestartAt r y j' → evtTime r j' ≤ 4 * r.1.ΔAC * l.slot := by
+      intro j' _ hj'
+      obtain ⟨t, ht'⟩ := Family.restart_event hv hj'
+      rw [Family.evtTime_of ht']
+      have h1 := restart_event_le_gst_of_healthy hv hh.2.2 (List.mem_of_getElem? ht')
+      have h2 := hmono hσl
+      have h3 := hmono hBs₀
+      change t ≤ slotStart r l.slot
+      linarith only [h1, h2, h3, hg, hΔ]
+    have hkt : 4 * r.1.ΔAC * l.slot + 2 * r.1.ΔAC ≤ evtTime r i := by
+      have := hmono (show l.slot + 1 ≤ C.slot by omega)
+      rw [hsucc] at this
+      rw [hit]; change slotStart r l.slot + 2 * r.1.ΔAC ≤ _; linarith only [this, hΔ]
+    obtain ⟨D₁, hD₁c, hD₁r, hD₁S, -, -⟩ := cast_target_relayed_early hv hnet hqc hqca hqch hcs hgl
+      hyi (isCall_of_log_index hpp) hihi hkt hrs
+      (fun D' hD' hD'r => callFloor c ic hc (by omega) (by omega) D' (hsubc hD') hD'r)
+    obtain ⟨Y, hYH, hYr, hDY⟩ := honestAnc_of_runExtends hv hnc hD hDr hlc
+    obtain rfl : Y = D₁ := hinj hYH (hsubc hD₁c) (hYr.trans hD₁r.symm)
+    have hDYS := store_anc_of_honest_anc hcoh hsubS hDY hD₁S
+    have hDS : D ∈ S.tree := anc_mem_left hDYS hD₁S
+    have hFDS : S.Anc S.F D := store_anc_of_honest_anc hcoh hsubS hFD hDS
+    have hDs : D.slot ≤ Y.slot := ProtocolBlocks.slot_le_of_anc hreachS hDYS
+    have hYs := (honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) c ic hc Y hYH hYr).1
+    have hfg : (proposalRead ep r i y (slotStart r C.slot)).node.fg = S := by
+      have h := proposalRead_fg_eq_atCut r y i (C.slot - 1)
+      rw [show C.slot - 1 + 1 = C.slot by omega] at h
+      exact h
+    have hΦ : Goldilocks.Node.frame (proposalRead ep r i y (slotStart r C.slot)).node =
+        S.toFrame := by
+      change (proposalRead ep r i y (slotStart r C.slot)).node.fg.toFrame = S.toFrame
+      rw [hfg]
+    rw [hΦ]
+    exact ⟨eraseBlock D, ⟨D, ⟨hDS, hFDS⟩, rfl⟩, hDr, by change D.slot < C.slot; omega,
+      fun _ => by change D.slot + 1 < C.slot; omega⟩
+  · -- the target is below `⟨F, PENDING⟩`, which is below the proposal
+    right
+    have hFC := proposal_floor_of_window hW hh hC (hit ▸ hilo) (hit ▸ hihi) h0 hyi hilo hihi
+    have h00 : fgBeforeCall r y i 0 = S := by simp [fgBeforeCall, hSdef]
+    rw [h00] at hFC
+    exact runExtends_trans hlF (runExtends_pending_of_anc (honestChildBinds hv hnc) hFH hFC
+      .pending)
 
 end Consensus.EpbsGoldilocks
 
