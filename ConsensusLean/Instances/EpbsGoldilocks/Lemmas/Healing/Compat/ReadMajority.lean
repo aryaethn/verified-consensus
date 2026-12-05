@@ -118,21 +118,21 @@ theorem honestReadMajority_of_casts (hv : (epbsSystem ep V).Valid r)
     fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon).card
   omega
 
-/-- **`HonestViewMajority` from the honest seats' casts** in a drained run, as
+/-- **`HonestViewMajorityH` from the honest seats' casts** in a drained run, as
 `honestReadMajority_of_casts`: each horizon-honest seat's cast is held and supported in the
 walk's views (`voter_view_supports_honest_cast`), and every held name of the views counts in the
 walk's pool (`AC.views_held_counts`), so it is pooled or one of a pooled pair of its signer, which
 for an honest signer is its one emission. -/
-theorem honestViewMajority_of_casts (hv : (epbsSystem ep V).Valid r)
+theorem honestViewMajorityH_of_casts (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z)
     (hcast : ∀ s, 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
       4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z → ∀ k ∈ r.2.sel (.c1 s),
         r.2.point.HonestAt (r.2.key k) r.2.horizon →
         ∃ a j, EmittedAt r a j ∧ a.signer = k ∧ a.slot = s) :
-    HonestViewMajority r g z := by
+    HonestViewMajorityH r g z := by
   classical
-  refine honestViewMajority_iff.mpr fun v i q s hi hvh hq hk hs hs1 hg hdz hFB hShape => ?_
+  refine honestViewMajorityH_iff.mpr fun v i q s hi hvh hq hk hs hs1 hg hdz hFB hShape => ?_
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hnet : NetService r g z := hD.2.2.2.1.1
   have hss : (4 * r.1.ΔAC * (s - 1 : Nat) : Time) ≤ 4 * r.1.ΔAC * s :=
@@ -209,8 +209,8 @@ theorem honestViewMajority_of_casts (hv : (epbsSystem ep V).Valid r)
       rw [has] at h2
       linarith
     obtain ⟨hh, hsu, hX⟩ := voter_view_supports_honest_cast hv hnc hnet ha (hak ▸ hkh) hs1 has
-      hgs hq hk hs hvh hdz (fun B hB hBr => hFB a j ha has B hB hBr)
-      (fun B hB hBr => hShape a j ha has B hB hBr)
+      hgs hq hk hs hvh hdz (fun B hB hBr => hFB a j ha has (hak ▸ hkh) B hB hBr)
+      (fun B hB hBr => hShape a j ha has (hak ▸ hkh) B hB hBr)
     exact ⟨hkS, hkh, a, hh, hak, has, hsu, uniq, hX, j, hjlt, ha⟩
   have hsub : q.heads.participants ⊆ r.2.sel (.c1 s) := by
     intro k hk
@@ -242,6 +242,20 @@ theorem honestViewMajority_of_casts (hv : (epbsSystem ep V).Valid r)
       fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon).card
     omega
 
+/-- `honestViewMajorityH_of_casts` for the target premises at every honest signer. -/
+theorem honestViewMajority_of_casts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z)
+    (hcast : ∀ s, 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
+      4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z → ∀ k ∈ r.2.sel (.c1 s),
+        r.2.point.HonestAt (r.2.key k) r.2.horizon →
+        ∃ a j, EmittedAt r a j ∧ a.signer = k ∧ a.slot = s) :
+    HonestViewMajority r g z :=
+  honestViewMajority_iff.mpr fun v i q s hi hvh hq hk hs hs1 hg hdz hFB hShape =>
+    honestViewMajorityH_iff.mp (honestViewMajorityH_of_casts hv hnc hD hcast) v i q s hi hvh hq
+      hk hs hs1 hg hdz (fun a j ha has _ => hFB a j ha has)
+      (fun a j ha has _ => hShape a j ha has)
+
 /-- **`HonestReadMajority` in a drained run**: `honestReadMajority_of_casts` with the honest
 seats' casts from `honest_seat_casts` (Healthy's awake clause and `z ≤ horizon`). -/
 theorem honestReadMajority_of_drained (hv : (epbsSystem ep V).Valid r)
@@ -255,6 +269,13 @@ theorem honestViewMajority_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) : HonestViewMajority r g z :=
   honestViewMajority_of_casts hv hnc hD (honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2)
+
+/-- **`HonestViewMajorityH` in a drained run**: the target premises at horizon-honest signers
+only. -/
+theorem honestViewMajorityH_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) : HonestViewMajorityH r g z :=
+  honestViewMajorityH_of_casts hv hnc hD (honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2)
 
 end Consensus.EpbsGoldilocks
 
