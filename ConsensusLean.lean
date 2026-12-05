@@ -114,8 +114,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFinalized
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFrameAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThrough
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
@@ -129,6 +131,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Local
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.MajorityThrough
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastStatus
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
