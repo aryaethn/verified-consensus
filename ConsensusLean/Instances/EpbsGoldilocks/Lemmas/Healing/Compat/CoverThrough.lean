@@ -103,6 +103,62 @@ theorem walk_through_of_cover {q : Tally sp.n} {A : State sp.n}
       rw [hxb]
     exact status b hb x.status hx (by rw [hxe]; exact hxy) (by rw [hxe]; exact hd) hs
 
+open Classical in
+/-- **A node below a relayed optimistic quorum is below the raw cast walk head.** The ballots
+`T` (an optimistic read's supporters, relayed into the cast views as C-AC's
+`optSupporters_in_cast_views` gives) each have a participating signer and are either held,
+supported and at or above `y`, or equivocated in the views. With `3c ≤ 4|signers(T)|`, at most `c`
+participants and fewer than `c/2` equivocating participants, `walk_through_of_cover` applies to
+the signers of `T`. -/
+theorem walk_through_of_quorum {q : Tally sp.n} {A : State sp.n}
+    (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq)) (hTree : q.frame.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree)
+    {x y : Node} {b : Beacon sp.n} (hb : b ∈ q.frame.tree) (hxb : x.root = b.root)
+    (hax : Extends q.frame aq x) (hxy : Extends q.frame x y) {c : Nat}
+    (T : Finset (HeadVote sp.n))
+    (hT : ∀ v ∈ T, v.signer ∈ q.heads.participants ∧
+      ((v ∈ q.heads.held ∧ v ∈ q.heads.support ∧ Extends q.frame y v.target) ∨
+        1 < (q.heads.held.filter fun (w : HeadVote sp.n) => w.signer = v.signer).card))
+    (hq3 : 3 * c ≤ 4 * (T.image Ballot.signer).card) (hP : q.heads.participants.card ≤ c)
+    (hEq : 2 * (q.heads.participants.filter fun k =>
+      1 < (q.heads.held.filter fun (w : HeadVote sp.n) => w.signer = k).card).card < c)
+    (hDom : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
+      Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ x →
+      dq ⟨C.root, .pending⟩ ∧ dq ⟨B.root, st⟩ ∧ B.slot + 2 ≤ sp.slot q.time)
+    (hHere : x.status ≠ .pending → dq x ∧ b.slot + 2 ≤ sp.slot q.time) :
+    Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 := by
+  classical
+  set P := q.heads.participants
+  set S := T.image Ballot.signer
+  have hS : ∀ k ∈ S, k ∈ P ∧
+      (1 < (q.heads.held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+        ∃ v ∈ q.heads.held, v.signer = k ∧ v ∈ q.heads.support ∧ Extends q.frame y v.target) := by
+    intro k hk
+    obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨hp, ⟨hh, hs, hy⟩ | he⟩ := hT v hv
+    · exact ⟨hp, Or.inr ⟨v, hh, rfl, hs, hy⟩⟩
+    · exact ⟨hp, Or.inl he⟩
+  have hSP : S ⊆ P := fun k hk => (hS k hk).1
+  have hBad : (P.filter fun k => k ∉ S ∨
+      1 < (q.heads.held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := by
+    have hsub : (P.filter fun k => k ∉ S ∨
+        1 < (q.heads.held.filter fun (v : HeadVote sp.n) => v.signer = k).card) ⊆
+        (P \ S) ∪ P.filter fun k =>
+          1 < (q.heads.held.filter fun (w : HeadVote sp.n) => w.signer = k).card := by
+      intro k hk
+      obtain ⟨hp, hk⟩ := Finset.mem_filter.mp hk
+      rcases hk with hn | he
+      · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hp, hn⟩)
+      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hp, he⟩)
+    have h1 := Finset.card_le_card hsub
+    have h2 := Finset.card_union_le (P \ S) (P.filter fun k =>
+      1 < (q.heads.held.filter fun (w : HeadVote sp.n) => w.signer = k).card)
+    have h3 := Finset.card_sdiff_add_card_inter P S
+    rw [Finset.inter_eq_right.mpr hSP] at h3
+    omega
+  exact walk_through_of_cover hA hq hTree hRoot hb hxb hax hxy S hS hBad hDom hHere
+
 end Consensus.EpbsGoldilocks
 
 end
