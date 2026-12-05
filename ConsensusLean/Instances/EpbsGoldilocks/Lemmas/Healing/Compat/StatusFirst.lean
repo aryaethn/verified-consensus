@@ -6,6 +6,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
@@ -120,15 +122,7 @@ def SlowFirstRead (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : T
       ∃ (w : V) (i : Nat) (R : Tally (Fintype.card V)) (x : Node)
         (X : Beacon (Fintype.card V)),
         RegularRead r w i R L.slot x ∧ r.2.cutTime (i + 1) ≤ z ∧ RunExtends r L.target x ∧
-        X ∈ HonestBlocks r ∧ X.root = x.root ∧
-        (R ∈ Reads.talliesAt r w i ↔
-          ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r w i))),
-            (eventLog r w i)[p]? = some e ∧
-            R ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)) ∧
-        (∀ {e : LogEntry (Family.params (Reads.atCut r w i))}, e ∈ eventLog r w i →
-          ∀ {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w i)))},
-            e.cut = .ac ℓ → ∃ self, (epbsAC (Family.params (Reads.atCut r w i))).step self
-              e.acPre ℓ.frame (evtTime r i) ℓ.call = (e.acPost, ℓ.emits))
+        X ∈ HonestBlocks r ∧ X.root = x.root
 
 /-- **Named input: the first-successor cover of a fast source** (`StatusFirstCount` for fast
 `L`; the optimistic first transfer). -/
@@ -153,7 +147,7 @@ theorem statusFirstCount_of_parts (hv : (epbsSystem ep V).Valid r)
   | true =>
     exact statusFirstCount_iff.mp hFast L n ⟨hL, hf⟩ hst c j hc hjz h1 hab q hq hqe hBf
   | false =>
-  obtain ⟨w, i, R, x, X, hR, hiz, hyx, hXH, hXr, hIdx, hRep⟩ :=
+  obtain ⟨w, i, R, x, X, hR, hiz, hyx, hXH, hXr⟩ :=
     hSlow L n hL hf hst c j hc hjz h1 hab q hq hqe
   -- the read's supporters above `x` are above the high `L.target`, so off genesis
   have hGen : ∀ a ∈ R.heads.support, Extends R.frame x a.target →
@@ -174,7 +168,10 @@ theorem statusFirstCount_of_parts (hv : (epbsSystem ep V).Valid r)
       R.heads.support ⊆ ((eraseState Lw.node.ac).headView Φ L.slot
         (.of (4 * r.1.ΔAC * L.slot + 2 * r.1.ΔAC))).support := by
     obtain ⟨-, -, hRq, hRk, hRs, -⟩ := regularRead_iff.mp hR
-    obtain ⟨t, s, -, -, hs1, -, hReq⟩ := regularTally_native hIdx hRep hRq hRk
+    have hIdx := mem_talliesAt_iff (r := r) hv (y := w) (j := i) (q := R)
+    simp only [tallyDelta_eq] at hIdx
+    obtain ⟨t, s, -, -, hs1, -, hReq⟩ := regularTally_native hIdx
+      (fun he _ hℓ => eventLog_ac_step r hv he hℓ) hRq hRk
     have hss : s = L.slot := by rw [← hRs, hReq]
     subst hss
     intro Lw Φ
