@@ -119,6 +119,30 @@ theorem hHigh_of_seed (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep 
     hRk] at hXh
   exact hXh.trans_le (Goldilocks.Healing.h_le_of_store_anc (hreach v k) hRb)
 
+/-- **V1: the candidate's line is viable at an honest cut store, below the reset height too.**
+With the joint inputs, `B`'s line voted and kept by `z`, and `B`'s state above the reset height
+at an honest cut `k` no later than `z` (`hHigh_of_seed`), `B` is in the viable tree
+(`lineViable_of_drained`), and so is every block between the finalized tip and `B`: they share
+`B`'s viable witness. -/
+theorem readLine_viable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hVoted : LineVotedBy r B z) (hLine : LineKeptBy r B z) {k : Nat}
+    (hk : k ≤ r.2.events.length) (hkz : r.2.cutTime k ≤ z) {v : V}
+    (hvk : r.2.point.HonestAt v (r.2.cutTime k))
+    (hBk : B ∈ (Reads.atCut r v k).node.fg.tree)
+    (hFB : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F B)
+    (hHigh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ B.root).h) :
+    let st := (Reads.atCut r v k).node.fg
+    ∀ C ∈ st.tree, st.toFrame.Anc st.toFrame.F C → st.toFrame.Anc C B →
+      C ∈ st.toFrame.viableTree st.tree := by
+  intro st C hC hFC hCB
+  obtain ⟨-, -, W, hW, hWv, hBW⟩ :=
+    lineViable_of_drained hv hnc hD hB hF hK hVoted hLine k hk hkz v hvk B hBk hFB .refl hHigh
+  exact ⟨hC, hFC, W, hW, hWv, hCB.trans hBW⟩
+
 end Consensus.EpbsGoldilocks
 
 end
