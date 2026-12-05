@@ -488,30 +488,19 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
       | attest B a => simp [closeReplay, he]
       | attestation a => simp [closeReplay, he]
 
-/-- Full participation supplies the actual `.toFG` cut at the next-slot midpoint
-for each honest reader, with the regular-close locks and the replayed frame. -/
-theorem exists_healthy_close_attest {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
-    {r : (epbsSystem ep V).Run} {g : Time} {s : Nat} {y : V}
-    (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
-    (hz : slotStart r (s + 1) + 2 * r.1.ΔAC ≤ r.2.horizon)
-    (hy : r.2.point.HonestAt y (slotStart r (s + 1) + 2 * r.1.ΔAC)) :
-    ∃ (j q : Nat) (e₀ e : LogEntry (params (Reads.atCut r y j)))
+private theorem close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} {s j : Nat} {y : V}
+    (hv : r.2.ExecutionValid)
+    (he : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
+    (hawake : r.1.awake y (slotStart r (s + 1) + 2 * r.1.ΔAC)) :
+    ∃ (q : Nat) (e₀ e : LogEntry (params (Reads.atCut r y j)))
       (ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y j)))),
-      r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)) ∧
       (eventLog r y j)[0]? = some e₀ ∧ (eventLog r y j)[q]? = some e ∧
       e.origin = .duty .attest ∧ e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
       e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame := by
   let Δ := r.1.ΔAC
   let t := slotStart r (s + 1) + 2 * Δ
   have hΔ : 0 < Δ := r.1.ΔAC_pos
-  have hstep : slotStart r (s + 1) = slotStart r s + 4 * Δ := by
-    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one, Δ]
-  have hgt : max g 0 ≤ t := by dsimp only [t]; linarith only [hg, hstep, hΔ]
-  have ht₀ := (le_max_right g 0).trans hgt
-  have hvalid := hh.1.1
-  have hawake := hh.2.2.2.1.2 y t hgt hz hy
-  obtain ⟨j, he⟩ := List.mem_iff_getElem?.mp (hvalid.tick_total y t ht₀ hz hy hawake)
-  have hv : r.2.ExecutionValid := hvalid
   have hkey : r.2.ownKey y ∈ r.2.sel .fg := by
     rw [show r.2.sel .fg = Finset.univ from hv.selValid .fg]
     exact Finset.mem_univ _
@@ -538,6 +527,47 @@ theorem exists_healthy_close_attest {V : Type} [Fintype V] [DecidableEq V] {ep :
     exact dvd_add (dvd_mul_of_dvd_left (dvd_mul_left Δ 4) _) (dvd_mul_left Δ 2)
   obtain ⟨q, e₀, e, h₀, hq, ho, ℓ, hc, hcall, hl, hf⟩ :=
     eventLog_regular_attest_locks r y he hawake hv hkey hmid hlate hpublic
+  exact ⟨q, e₀, e, ℓ, h₀, hq, ho, hc, hcall, hl, hf⟩
+
+/-- Full participation supplies the actual `.toFG` cut at the next-slot midpoint
+for each honest reader, with the regular-close locks and the replayed frame. -/
+theorem exists_healthy_close_attest {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} {g : Time} {s : Nat} {y : V}
+    (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
+    (hz : slotStart r (s + 1) + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hy : r.2.point.HonestAt y (slotStart r (s + 1) + 2 * r.1.ΔAC)) :
+    ∃ (j q : Nat) (e₀ e : LogEntry (params (Reads.atCut r y j)))
+      (ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y j)))),
+      r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)) ∧
+      (eventLog r y j)[0]? = some e₀ ∧ (eventLog r y j)[q]? = some e ∧
+      e.origin = .duty .attest ∧ e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
+      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame := by
+  let t := slotStart r (s + 1) + 2 * r.1.ΔAC
+  have hstep : slotStart r (s + 1) = slotStart r s + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hgt : max g 0 ≤ t := by dsimp only [t]; linarith only [hg, hstep, r.1.ΔAC_pos]
+  have hawake := hh.2.2.2.1.2 y t hgt hz hy
+  obtain ⟨j, he⟩ := List.mem_iff_getElem?.mp (hh.1.1.tick_total y t ((le_max_right g 0).trans hgt) hz hy hawake)
+  obtain ⟨q, e₀, e, ℓ, h₀, hq, ho, hc, hcall, hl, hf⟩ := close_attest_at_tick hh.1.1 he hawake
   exact ⟨j, q, e₀, e, ℓ, he, h₀, hq, ho, hc, hcall, hl, hf⟩
+
+/-- At the supplied close tick, uniqueness of the `.toFG` index identifies the
+given call with the replay and lock transport witness, not a later state. -/
+theorem regular_close_at_attest_index {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} {s j q : Nat} {y : V}
+    {e : LogEntry (params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y j)))}
+    (hv : r.2.ExecutionValid)
+    (htick : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
+    (hawake : r.1.awake y (slotStart r (s + 1) + 2 * r.1.ΔAC))
+    (he : (eventLog r y j)[q]? = some e) (hc : e.cut = .ac ℓ)
+    (hunique : ∀ q' e' ℓ', (eventLog r y j)[q']? = some e' → e'.cut = .ac ℓ' → ℓ'.call = .toFG → q' = q) :
+    ∃ e₀, (eventLog r y j)[0]? = some e₀ ∧
+      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame := by
+  obtain ⟨q', e₀, e', ℓ', h₀, hq, _, hc', hcall, hlock, hf⟩ := close_attest_at_tick hv htick hawake
+  obtain rfl : q' = q := hunique q' e' ℓ' hq hc' hcall
+  obtain rfl : e' = e := Option.some.inj (hq.symm.trans he)
+  obtain rfl : ℓ' = ℓ := Goldilocks.Cut.ac.inj (hc'.symm.trans hc)
+  exact ⟨e₀, h₀, hlock, hf⟩
 
 end Consensus.EpbsGoldilocks.CallLog
