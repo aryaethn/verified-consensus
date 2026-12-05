@@ -1072,7 +1072,14 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
               RunExtends r ⟨B.root, .pending⟩ b.target ∧
               (∀ X ∈ (Reads.atCut r y j).node.fg.tree, X.root = b.target.root →
                 X.slot ≤ b.slot ∧ (X.slot = b.slot → b.target.status = .pending)) ∧
-              EarlyCastDependencies r g z s i j y b)) →
+              (let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
+               let U := Reads.atCut r y j
+               NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
+               IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
+               (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
+               (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
+               ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
+                 (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id)))) →
     ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧ P ∈ pre.tree := by
   intro y pre post L raw Φ A replay hpre held hcase
   have hstep := replay he hc
@@ -1104,12 +1111,93 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
     exact hB.1
   obtain ⟨X, hX, hroot, hAnc, _, hEnv⟩ :=
     drained_cast_inputs hclean hd hD hs hg hz hcall hem hcast (hsub (hfg.symm ▸ hB'.1))
-      (hB'.2.mono (hfg ▸ hsub)) hrelay
+      (hB'.2.mono (hfg ▸ hsub)) (earlyCastDependencies_iff.mpr hrelay)
   obtain ⟨hslot, hstatus⟩ := hshape X hX hroot
   have htarget := proposal_target_of_relay hclean hD hroot hX hEnv hslot hstatus hcast
     hfg hB.1 hAnc hsub
   exact ⟨fun hf => hHon (r.2.point.faultyAt_mono (hDtime.trans_le hEnd) hf),
     b, i, eraseBlock X, hkey, hb, hem, htarget⟩
+
+/-- Finish the opening's height at its real accepting call. Above the floor,
+the resolved predecessor majority and indexed recent-lock comparison control
+the proposer anchor. Below the accepting floor no AC walk is needed. -/
+theorem opening_height_of_seed_and_votes (hclean : CleanRun r) {g : Time}
+    {i j p s : Nat} {x : V} {B D : Beacon (Fintype.card V)}
+    (hi : i ≤ r.2.events.length) (hBx : B ∈ (Reads.atCut r x i).node.fg.tree)
+    (hHigh : resetHeight r g < ((Reads.atCut r x i).node.fg.σ B.root).h)
+    (hD : HonestProposal r j D) (hs : D.slot = s + 1) :
+    let y := r.2.key D.proposer
+    let pre := fgBeforeCall r y j p
+    let post := fgBeforeCall r y j (p + 1)
+    let cut := (Reads.atCut r y (j + 1)).node.fg
+    let L := proposalRead ep r j y (slotStart r D.slot)
+    let A := eraseState L.node.ac
+    let raw := Goldilocks.Node.frame L.node
+    let Φ := eraseFrame raw
+    let sp := Family.params L
+    let t := slotStart r D.slot
+    let views := AC.views sp A Φ t true
+    pre.onBlock D = some post →
+    pre.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload →
+    pre.tree ⊆ cut.tree → post.tree ⊆ cut.tree →
+    (Anc (HonestBlocks r) B pre.F ∨
+      (L.node.fg = (Reads.atCut r y j).node.fg ∧ B ∈ raw.viableTree raw.tree ∧ B.slot < D.slot ∧
+        (∀ N M : Beacon (Fintype.card V), (Reads.atCut r y j).node.fg.blocks N.root = some N →
+          (Reads.atCut r y j).node.fg.blocks M.root = some M → ChildBinds N M .full →
+          ∃ E, (Reads.atCut r y j).node.ac.holds E ∧ E.Binds N id) ∧
+        (∀ l ∈ AC.live sp A Φ t, s ≤ l.slot →
+          Extends Φ ⟨B.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨B.root, .pending⟩) ∧
+        ∃ H ⊆ r.2.sel (.c1 s), (r.2.sel (.c1 s)).card < 2 * H.card ∧
+          ∀ k ∈ H, ∃ b ∈ views.held, b.signer = k ∧ b ∈ views.support ∧
+            Extends Φ ⟨B.root, .pending⟩ b.target ∧ ∀ c ∈ views.held, c.signer = k → c = b)) →
+    B ∈ HonestBlocks r ∧ Anc (HonestBlocks r) B D ∧
+      D ∈ cut.tree ∧ resetHeight r g < (cut.σ D.root).h := by
+  intro y pre post cut L A raw Φ sp t views hstep hpre hsub hpost hcase
+  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have hparent : ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧
+      Anc (HonestBlocks r) B P ∧ P ∈ pre.tree := by
+    rcases hcase with hfinal | ⟨hfg, hBV, hBD, henv, hrecent, H, hH, hmaj, hVotes⟩
+    · exact held_parent_of_finalized_at_accept hclean hD hstep hpre hsub hpost hfinal
+    classical
+    have hΦ : Φ = eraseFrame (Goldilocks.Node.frame (Reads.atCut r y j).node) := by
+      change eraseFrame L.node.fg.toFrame = _
+      rw [hfg]
+      rfl
+    obtain ⟨_, hR, _, hF, _⟩ := Family.frame_wellFormed_atCut r y j
+    have hfloor : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨B.root, .pending⟩ := by
+      rw [hΦ]
+      exact hF _ ⟨eraseBlock B, hΦ ▸ ⟨B, hBV.1, rfl⟩, rfl⟩
+    have hclock : sp.slot t = s + 1 := by
+      change (Family.params L).slot (slotStart r D.slot) = s + 1
+      rw [hs]
+      exact Family.slot_slotStart L s
+    have hsize := hclean.1.selValid (.c1 s)
+    change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hsize
+    have hsize' : (r.2.sel (.c1 s)).card = sp.committeeSize := by
+      change (r.2.sel (.c1 s)).card = min (Fintype.card V) ep.headSeats
+      rwa [min_comm]
+    have hdiff := Finset.card_sdiff_add_card_inter (r.2.sel (.c1 s)) H
+    rw [Finset.inter_eq_right.mpr hH] at hdiff
+    refine held_parent_of_drained_proposal_line hclean hD hs hstep hpre hsub (B := B) .refl H hH
+      (by omega) hfg hBV hBD (sampled_full_prefix_of_proposal (B := B) hD.1 hfg henv) ?_ hVotes
+    have hroot : Set.InjOn Goldilocks.Block.root Φ.tree := by rw [hΦ]; exact hR
+    have hmajority : sp.committeeSize ≤ 2 * H.card := by rw [← hsize']; exact hmaj.le
+    intro a d hd
+    refine proposer_anchor_of_directional_votes (sp := sp) (A := A) (t := t)
+      hroot hfloor H hmajority ?_ ?_ a d hd
+    · intro k hk
+      obtain ⟨b, hb, hkey, hsupp, hext, _⟩ := hVotes k hk
+      exact ⟨b, hsupp, hb, hkey, hext⟩
+    · rwa [hclock, Nat.add_sub_cancel]
+  obtain ⟨P, hP, hp, hBP, hheld⟩ := hparent
+  obtain ⟨hDmem, hDh⟩ := opening_height_of_accept_above_seed hclean hi hj hBx hHigh hBP hp
+    hpre hsub hpost hheld hstep
+  have hDH := honestBlocks_of_proposal_held hclean.1 hD hDmem
+  have hBH : B ∈ HonestBlocks r := by
+    by_cases h : B = P
+    · exact h ▸ hP
+    · exact (Anc.mem hBP h).1
+  exact ⟨hBH, hBP.tail ⟨hP, hDH, hp⟩, hDmem, hDh⟩
 
 /-- A drained source satisfies the clean-label floor of the status family. -/
 theorem drained_source_floor {g a : Time} (hd : DrainedAt ep r g a u z) {s : Nat} (hs : u ≤ s) :
