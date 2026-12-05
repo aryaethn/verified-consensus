@@ -373,6 +373,44 @@ theorem held_root_auth (v : V) (i : Nat) {B : Blk (S.params (pubOf E) hn)}
           · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
   exact (authenticated_iff _ _).mp (inv i) B hB hg
 
+/-- The native authentication invariant also supplies the stock digest vocabulary. -/
+theorem held_rootOk (v : V) (i : Nat) {B : Blk (S.params (pubOf E) hn)}
+    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
+    (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
+    B.RootOk (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) := by
+  obtain ⟨hb, hp⟩ := held_root_auth S P rho hn v i hB hg
+  obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.mp hp
+  change B.root = Goldilocks.Simulation.dgOf rho.hash S.genesisRoot
+    B.parent B.slot B.input B.fgPayload B.acPayload
+  rw (config := { transparency := .default }) [Goldilocks.Simulation.dgOf_eq, hr]
+  simpa only [headerOf_eq, hr] using hb
+
+/-- Collision freedom identifies headers across two honest readers' stores. It does not
+identify proposer fields: credentials, rather than a header hash, authenticate the signer. -/
+theorem held_header_eq (hcol : ¬ rho.HashCollision)
+    (v w : V) (i j : Nat) (hi : i ≤ rho.events.length) (hj : j ≤ rho.events.length)
+    (hv : rho.point.HonestAt v (rho.cutTime i))
+    (hw : rho.point.HonestAt w (rho.cutTime j))
+    {B C : Blk (S.params (pubOf E) hn)}
+    (hB : B ∈ (stateAt S P rho hn v i).fg.tree)
+    (hC : C ∈ (stateAt S P rho hn w j).fg.tree)
+    (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) (hr : B.root = C.root) :
+    headerOf (S.params (pubOf E) hn) B = headerOf (S.params (pubOf E) hn) C := by
+  have hgC : C.root ≠ (S.params (pubOf E) hn).genesisRoot := hr ▸ hg
+  have hb := (held_root_auth S P rho hn v i hB hg).1
+  have hc := (held_root_auth S P rho hn w j hC hgC).1
+  have hh : rho.hash (headerOf (S.params (pubOf E) hn) B) =
+      rho.hash (headerOf (S.params (pubOf E) hn) C) := by
+    have ht := congrArg (rawRoot S.genesisRoot) (hb.symm.trans (hr.trans hc))
+    simpa only [Goldilocks.Simulation.rawRoot_taggedRoot] using ht
+  by_contra he
+  apply hcol
+  refine ⟨_, _, he, ?_, ?_, hh⟩
+  · exact ⟨blockObj (S.params (pubOf E) hn) B,
+      ⟨v, i, hi, hv, held_in_view_at S P rho hn v i hB hg⟩, rfl⟩
+  · exact ⟨blockObj (S.params (pubOf E) hn) C,
+      ⟨w, j, hj, hw, held_in_view_at S P rho hn w j hC hgC⟩, rfl⟩
+
 end Engine
 
 end Consensus.Goldilocks.Dynasty.Simulation
