@@ -508,7 +508,7 @@ private theorem batch_regular_origin_age (hv : (epbsSystem ep V).Valid r)
   obtain ⟨qs, hqs, source⟩ := AC.regular_step e.acPre ℓ.frame (evtTime r i) self ℓ.call restart
   rw [congrArg Prod.fst step] at hqs
   rw [hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
-  obtain ⟨_, clock, hreg, _⟩ := source q hq kind
+  obtain ⟨_, clock, hreg⟩ := source q hq kind
   let sp := Family.params (Reads.atCut r v i)
   have hphase := (AC.regTally_iff.mp hreg).1
   have time : evtTime r i ≤ evtTime r j :=
