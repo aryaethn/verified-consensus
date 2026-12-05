@@ -423,14 +423,15 @@ theorem optimisticBeacon_read (hv : (epbsSystem ep V).Valid r)
       NodesComparable r ⟨b.root, .pending⟩ l.target)
     {g aR : Time} {u₀ : Nat} {z₀ : Time} (hD : DrainedAt ep r g aR u₀ z₀)
     (hFB : ∀ u, 4 * r.1.ΔAC * b.slot ≤ u → u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC →
-      ∀ B ∈ (localAt ep r v u).node.fg.tree, B.root = b.root →
-        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F B)
+      b ∈ (localAt ep r v u).node.fg.tree →
+        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)
     (hreadAt : ∀ u, 4 * r.1.ΔAC * b.slot ≤ u → u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC →
       r.2.point.HonestAt v (r.2.cutTime (((epbsSystem ep V).trace r).endCut u)) ∧
       HonestRead r v u ∧
       (Family.params (localAt ep r v u)).slot (localAt ep r v u).time = b.slot ∧
       HonestTargetsOnLineBefore r (resetHeight r g) b (((epbsSystem ep V).trace r).endCut u) ∧
-      resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h ∧
+      (b ∈ (localAt ep r v u).node.fg.tree →
+        resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h) ∧
       ∀ Y ∈ (localAt ep r v u).node.fg.tree, Y.slot ≤ b.slot + 1) :
     ∃ u, 4 * r.1.ΔAC * b.slot ≤ u ∧ u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ∧
       HonestRead r v u ∧ ∃ status, OnChain ep r .confirmed v u b status := by
@@ -466,16 +467,19 @@ theorem optimisticBeacon_read (hv : (epbsSystem ep V).Valid r)
   obtain ⟨u, hu₀, hu₁, hvotes, hl, hlat, hlock⟩ := window_read_of_batch hv hinj v
     ⟨b.root, .pending⟩ hs0 Hn (fun _ => True) (fun _ _ _ _ _ => trivial) hHs hFault hseats hHn
     hHne hPH hAJ (P := fun a => a.target.root = b.root) le_rfl (by linarith) le_rfl harr hfast
-    hslow (fun u h₀ h₁ a ha B hB hBr => hFB u h₀ h₁ B hB (hBr.trans ha))
+    hslow (fun u h₀ h₁ a ha B hB hBr => by
+      have hHon := store_subset_honestBlocks hv (Nat.findGreatest_le _) (hreadAt u h₀ h₁).1
+      obtain rfl : B = b := hinj (hHon hB) hb (hBr.trans ha)
+      exact hFB u h₀ h₁ hB)
     (fun u h₀ h₁ hvotes => by
       obtain ⟨hHon, hbt, hFb⟩ := held u h₀ h₁ hvotes
       obtain ⟨-, -, -, hTL, hh, hslot⟩ := hreadAt u h₀ h₁
       exact ⟨hHon, Or.inl rfl, ⟨b, hbt, rfl, hFb⟩, trivial,
         fun L st hst hT hx A' _ => (pending_domain_of_line hv hD (Nat.findGreatest_le _) hTL hbt
-          hh hslot L st hst hT hx A').2⟩)
+          (hh hbt) hslot L st hst hT hx A').2⟩)
   obtain ⟨-, hbt, hFb⟩ := held u hu₀ hu₁ hvotes
   obtain ⟨-, hread, hclock, hTL, hh, hslot⟩ := hreadAt u hu₀ hu₁
-  have hDomU := (pending_domain_of_line hv hD (Nat.findGreatest_le _) hTL hbt hh hslot
+  have hDomU := (pending_domain_of_line hv hD (Nat.findGreatest_le _) hTL hbt (hh hbt) hslot
     (localAt ep r v u) (localAt ep r v u).node.fg
     (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v _)).1 subset_rfl ⟨b, hbt, rfl, hFb⟩
     (localAt ep r v u).node.ac).1
