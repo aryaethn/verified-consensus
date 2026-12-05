@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Spec.FG.State
 public import ConsensusLean.Instances.Goldilocks.Spec.Common.Block
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Block
 public import ConsensusLean.Instances.Goldilocks.AsChainShape.Dynasty
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
 
 @[expose] public section
 
@@ -51,5 +52,38 @@ theorem event_uses_actual_pki :
       e.previous.chain = [11, 17, 23] ∧ e.passed = false := by decide
 
 end Consensus.Goldilocks.Test.Dynasty
+
+namespace Consensus.Goldilocks.Dynasty.Store
+
+/-- Unit installed snapshots make actual store admission and every stock cache write
+identical, including refusal. Registry-only archives disappear under projection. -/
+theorem onBlock_unit {P : Params} {ACP : Type} {R : Registry P.n}
+    (encode : ACP → Nat) (st : Store P ACP R) (B : NodeBlock P ACP)
+    (hc : ∀ root, UnitCfg (st.cfg root)) :
+    (onBlock encode st B).map (·.toStore) = st.toStore.onBlock B := by
+  classical
+  unfold onBlock Goldilocks.Store.onBlock
+  cases hp : B.parent with
+  | none => rfl
+  | some pr =>
+    simp only
+    split
+    · rfl
+    · have h := stateTransition_unit ({ P.fg with registry := R } : FGParams)
+        (st.chainState pr) (hc pr) (blockView encode B)
+      cases ht : stateTransition ({ P.fg with registry := R } : FGParams)
+          (st.chainState pr) (blockView encode B) with
+      | none =>
+        simp only [ht, Option.map_none] at h
+        change none = P.fg.stateTransition (st.σ pr) B.fgView at h
+        rw [← h]
+        rfl
+      | some next =>
+        simp only [ht, Option.map_some] at h
+        change some next.toChainState = P.fg.stateTransition (st.σ pr) B.fgView at h
+        rw [← h]
+        rfl
+
+end Consensus.Goldilocks.Dynasty.Store
 
 end

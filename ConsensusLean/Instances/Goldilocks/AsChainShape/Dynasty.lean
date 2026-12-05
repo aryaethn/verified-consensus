@@ -298,14 +298,15 @@ noncomputable def readChain (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (node.fg.chains tip.root).map (·.root)
   else []
 
-/-- A root lookup is drawn only from blocks actually accepted in this run.
+/-- A root lookup is drawn only from blocks held while their holder is honest.
 Collision-free execution makes the choice unique; no root is fabricated when absent. -/
 noncomputable def heldBlock (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (r : (Shape.Sys (goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
     (root : Nat) : Option (Blk (S.params (pubOf r.1) hn)) := by
   classical
   let held := fun B : Blk (S.params (pubOf r.1) hn) =>
-    ∃ v i, i ≤ r.2.events.length ∧ ((r.2.stateBefore i v).st.1 hn).fg.blocks root = some B
+    ∃ v i, i ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime i) ∧
+      ((r.2.stateBefore i v).st.1 hn).fg.blocks root = some B
   exact if h : ∃ B, held B then some h.choose else none
 
 open Classical in
@@ -324,6 +325,7 @@ noncomputable def decoder (S : Setup) (P : ∀ n, PolicyConfig n)
     let sp := S.params (pubOf r.1) hn
     (heldBlock S _ r hn root).bind fun B =>
       let held := fun v : V => ∃ i, i ≤ r.2.events.length ∧
+        r.2.point.HonestAt v (r.2.cutTime i) ∧
         ((r.2.stateBefore i v).st.1 hn).fg.blocks root = some B
       if h : ∃ v, held v then
         let v := h.choose
@@ -356,6 +358,7 @@ noncomputable def finalizedPrefix (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   classical
   exact if hn : 1 ≤ Fintype.card V then
     let held := fun v : V => ∃ i, i ≤ r.2.events.length ∧
+      r.2.point.HonestAt v (r.2.cutTime i) ∧
       (((r.2.stateBefore i v).st.1 hn).fg.blocks root).isSome
     if h : ∃ v, held v then
       let v := h.choose

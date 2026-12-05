@@ -243,6 +243,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows

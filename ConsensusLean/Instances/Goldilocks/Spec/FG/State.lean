@@ -292,38 +292,6 @@ noncomputable def policyRegistry {n : Nat} (P : Valset.FGPolicy n) : Registry n 
 def PolicyApp.Consistent {n : Nat} {P : Valset.FGPolicy n} (a : PolicyApp P) : Prop :=
   a.state = P.policy.replay a.log
 
-theorem policyRegistry_seed_consistent {n : Nat} (P : Valset.FGPolicy n) :
-    PolicyApp.Consistent (P := P) (policyRegistry P).seed := by
-  rfl
-
-theorem policyRegistry_update_consistent {n : Nat} (P : Valset.FGPolicy n)
-    (a : PolicyApp P) (ha : a.Consistent) (B : FGBlock n) (s : FG.ChainState n) :
-    PolicyApp.Consistent (P := P) ((policyRegistry P).update a B s) := by
-  simpa [PolicyApp.Consistent, policyRegistry, Valset.Policy.replay, List.foldl_append]
-    using congrArg
-      (fun state => ((P.decode B.input).map
-        (fun x => Valset.Entry.request x (P.epochOf B.slot))).foldl P.policy.step state) ha
-
-theorem policyRegistry_handoff_consistent {n : Nat} (P : Valset.FGPolicy n)
-    (a : PolicyApp P) (ha : a.Consistent) (w : Weight (Fin n)) :
-    PolicyApp.Consistent (P := P) ((policyRegistry P).activate ((policyRegistry P).pop a) w) := by
-  simp only [PolicyApp.Consistent] at ha ⊢
-  simp only [Valset.Policy.replay] at ha
-  simp [policyRegistry, Valset.Policy.replay, List.foldl_append, Valset.Policy.step, ← ha]
-
-/-- Capture before activation agrees with the snapshot of the completed committed marker;
-the only semantic laws needed are the public microstep capture-preservation laws. -/
-theorem policyRegistry_capture_eq {n : Nat} (P : Valset.FGPolicy n)
-    (rotation : ∀ s h f, P.policy.captured (P.policy.rotate s h f) = P.policy.captured s)
-    (activation : ∀ s h f, P.policy.captured (P.policy.activate s h f) = P.policy.captured s)
-    (a : PolicyApp P) (ha : a.Consistent) :
-    (policyRegistry P).capture ((policyRegistry P).pop a) =
-      (P.policy.snapshot (a.log ++ [.handoff a.epoch a.finalizedEpoch])).2 := by
-  simp only [PolicyApp.Consistent] at ha
-  simp only [Valset.Policy.replay] at ha
-  simp [policyRegistry, Valset.Policy.snapshot, Valset.Policy.replay, List.foldl_append,
-    Valset.Policy.step, ← ha, activation, rotation]
-
 /-- The instance-level decoder join. FGPolicy remains the frozen generic interface;
 the concrete node's input decoder must be exactly the engine's transaction decoder. -/
 structure PolicyConfig (n : Nat) extends Valset.FGPolicy n where
@@ -431,7 +399,9 @@ def heightEvents {n : Nat} {App : Type} (gp : FG.FGParams)
 
 /-- Update → pop → capture → activate, at most once per block. The trigger reads the
 finalized block's slot. Pending owner decision: the AC rollover-readiness gate is omitted,
-as in the dynasty reference model, not claimed literally equivalent to that extra spec gate. -/
+as in the dynasty reference model. This gives a coarser trigger, not a weaker check:
+there is no AC snapshot cycle in this model. This is a fidelity gap, not spec equivalence;
+adoption and handoff bounds do not transfer to EIP-8453 without accounting for gate delay. -/
 def rotate {n : Nat} (R : Registry n) (old : ChainState n R.App)
     (s : FG.ChainState n) (B : FGBlock n) (slots : Nat → Nat) : Cfg n R.App :=
   let a := R.update old.cfg.app B s
@@ -496,46 +466,6 @@ def replay (gp : FGParams) (blocks : List (FGBlock gp.n)) :
     Option (ChainState gp.n gp.registry.App) :=
   blocks.foldl (fun acc b => acc.bind (fun s => stateTransition gp s b)) (some (initial gp))
 
-/-- Every admitted block preserves committed-policy replay, including a rotating block. -/
-theorem stateTransition_policy_consistent (base : FG.FGParams) (P : Valset.FGPolicy base.n)
-    (s t : ChainState base.n (PolicyApp P)) (B : FGBlock base.n)
-    (hs : s.cfg.app.Consistent)
-    (ht : stateTransition ({ base with registry := policyRegistry P } : FGParams)
-      s B = some t) : t.cfg.app.Consistent := by
-  unfold stateTransition at ht
-  split at ht
-  · cases Option.some.inj ht
-    dsimp only
-    unfold rotate
-    split
-    · exact policyRegistry_handoff_consistent P _
-        (policyRegistry_update_consistent P _ hs _ _) s.cfg.next.weights
-    · exact policyRegistry_update_consistent P _ hs _ _
-  · cases ht
-
-/-- Successful chain replay computes the policy's committed-log replay by construction. -/
-theorem replay_policy_consistent (base : FG.FGParams) (P : Valset.FGPolicy base.n)
-    (blocks : List (FGBlock base.n)) (s : ChainState base.n (PolicyApp P))
-    (hs : replay ({ base with registry := policyRegistry P } : FGParams) blocks = some s) :
-    s.cfg.app.Consistent := by
-  let gp : FGParams := { base with registry := policyRegistry P }
-  change replay gp blocks = some s at hs
-  induction blocks using List.reverseRecOn generalizing s with
-  | nil =>
-      simp only [replay, List.foldl_nil] at hs
-      cases hs
-      exact policyRegistry_seed_consistent P
-  | append_singleton blocks B ih =>
-      have snoc : replay gp (blocks ++ [B]) =
-          (replay gp blocks).bind (fun t => stateTransition gp t B) := by
-        simp only [replay, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      rw [snoc] at hs
-      cases pre : replay gp blocks with
-      | none => simp [pre] at hs
-      | some t =>
-          simp only [pre, Option.bind_some] at hs
-          exact stateTransition_policy_consistent base P t s B (ih t pre) hs
-
 /-- Full outer parent linkage, beginning at genesis. -/
 def ParentLinked {n : Nat} : Nat → List (FGBlock n) → Prop
   | _, [] => True
@@ -590,72 +520,11 @@ def Counted (gp : FGParams) (chain : List (FGBlock gp.n)) (j : Nat)
 def UnitCfg {n : Nat} {App : Type} (c : Cfg n App) : Prop :=
   c.previous.weights = unit ∧ c.current.weights = unit ∧ c.next.weights = unit
 
-/-- Zero inputs keep the seed capture throughout the admitted witness contexts. -/
-theorem Registry.zeroPath_capture {n : Nat} (R : Registry n) (hn : R.WitnessNoop)
-    {a : R.App} (h : ZeroPath R a) : R.capture a = R.capture R.seed := by
-  induction h with
-  | seed => rfl
-  | update h B s hz ih => exact ((hn _ h B s Consensus.unit hz).1).trans ih
-  | cycle h B s w hz ih => exact ((hn _ h B s w hz).2.2).trans ih
-
-/-- Unit registry operations satisfy the stronger pending witness law. -/
-theorem Registry.unit_witnessNoop (n : Nat) : (Registry.unit n).WitnessNoop :=
-  fun _ _ _ _ _ _ => ⟨rfl, rfl, rfl⟩
-
 /-- All-one registry family, with positivity only at nonempty populations. -/
 def unitRegistries : Registries where
   registry := Registry.unit
-  admissible n hn _ := by simpa [Registry.unit, total_unit] using hn
-  witnessNoop := Registry.unit_witnessNoop
-
-/-- Exact rounded unit threshold, including the zero-population corner. -/
-theorem unit_quorum_all_n (n k : Nat) :
-    (0 < n ∧ 2 * n ≤ 3 * k) ↔ (0 < n ∧ (2 * n + 2) / 3 ≤ k) := by omega
-
-/-- Dual quorum agrees with the stock q-test under unit weights and nonempty population. -/
-theorem dualQuorum_unit {n : Nat} {App : Type} (c : Cfg n App) (hc : UnitCfg c)
-    (hn : 0 < n) (A : Finset (Fin n)) :
-    dualQuorum c A ↔ (2 * n + 2) / 3 ≤ A.card := by
-  simp only [dualQuorum, quorum, hc.1, hc.2.1, total_unit, mass_unit, Fintype.card_fin]
-  omega
-
-/-- Unit rotations preserve vectors, without collapsing their provenance. -/
-theorem rotate_unit {n : Nat} (s : ChainState n Unit) (hs : UnitCfg s.cfg)
-    (t : FG.ChainState n) (B : FGBlock n) (slots : Nat → Nat) :
-    UnitCfg (rotate (Registry.unit n) s t B slots) := by
-  unfold rotate
-  split
-  · exact ⟨hs.2.1, hs.2.2, rfl⟩
-  · exact hs
-
-/-- Unit finality selection is the actual stock finality fold. -/
-theorem bestFinal_unit {App : Type} (gp : FG.FGParams)
-    (c : Cfg gp.n App) (hc : UnitCfg c)
-    (s : FG.ChainState gp.n) : bestFinal c s = gp.bestFinal s := by
-  unfold bestFinal FG.FGParams.bestFinal
-  simp_rw [dualQuorum_unit c hc (by have := gp.hn; omega)]
-  rfl
-
-/-- Unit height events agree with stock, including loose BJ and the timeout fallback. -/
-theorem heightEvents_unit {App : Type} (gp : FG.FGParams)
-    (c : Cfg gp.n App) (hc : UnitCfg c)
-    (s : FG.ChainState gp.n) : heightEvents gp c s = gp.heightEvents s := by
-  unfold heightEvents finalizedCountingState JustificationGuard
-    FG.FGParams.heightEvents FG.FGParams.finalizePrune
-  rw [bestFinal_unit gp c hc]
-  simp_rw [dualQuorum_unit c hc (by have := gp.hn; omega)]
-  rfl
-
-/-- Projection of the extended unit transition equals the actual stock transition. -/
-theorem stateTransition_unit (gp : FGParams) (s : ChainState gp.n gp.registry.App)
-    (hc : UnitCfg s.cfg) (B : FGBlock gp.n) :
-    (stateTransition gp s B).map ChainState.toChainState =
-      gp.toFGParams.stateTransition s.toChainState B.toFGBlock := by
-  unfold stateTransition FG.FGParams.stateTransition
-  split
-  · simp only [Option.map_some]
-    exact congrArg some (heightEvents_unit gp.toFGParams s.cfg hc _)
-  · rfl
+  admissible n hn _ := by simpa [Registry.unit, total, mass, Consensus.unit] using hn
+  witnessNoop _ := fun _ _ _ _ _ _ => ⟨rfl, rfl, rfl⟩
 
 end Consensus.Goldilocks.Dynasty
 
