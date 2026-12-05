@@ -183,8 +183,7 @@ theorem castStore_step {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     rfl
   · exact castStoreRel_step hq L.node hc (fun _ h => h) (fun _ h => h)
       (step_framedAppend _ _ _ _ _)
-  · change CastStoreRel P0 {L with node := (Goldilocks.Node.onBlock L.key L.node L.time B).1}
-    unfold Goldilocks.Node.onBlock
+  · unfold Goldilocks.Node.onBlock
     split
     · exact hq
     split
