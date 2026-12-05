@@ -1120,3 +1120,69 @@ in the caster's and each extra block lies off a line child with a q-majority?
 - Its consumer: the restricted `S` excludes the extra block, given that the caster holds Q and the
   line is in `viableTree S`.
 - **Status:** argued, not mechanised.
+
+## 12. Fresh FULL split without a PTC honesty bound
+
+The question: the replay's one-directional `hSplitF` says that if the caster crosses the fresh edge
+`⟨B, FULL⟩` (B.slot = k) at slot k+1, then the slot-(k+1) proposer was ready for B's payload
+(`hReadyP`). No statement bounds `sel (.ptc s)`. Is a premise needed?
+
+### Stock comparison (Goldilocks)
+
+- **There is no stock analogue to compare against.** Stock has no PTC and no status split; the
+  payload committee comes from block/payload separation.
+- **Healthy's committee clause reads `participationRole`, which in ePBS is `c1` only**
+  (`EpbsGoldilocks/Spec/Family.lean:367`). So the PTC is unconstrained, as H2 says.
+
+### (1) Which rows depend on it
+
+- **The healing and healthy rows do,** through B's transfer:
+  - `HealthyReadPoint.proposal` and the `ACHealing` fields, which lane B's replay feeds via
+    `walk_eq_pending_of_proposer_comparisons`.
+- **G4(b) conjuncts 1–4 do not.** Their `PromptHeads` premise supplies the votes directly.
+- **G1's FULL read uses `PtcHonestMajority` for a different purpose:** to make FULL win, not for
+  readiness.
+
+### (4) A route to readiness without PTC honesty
+
+The readiness follows from the caster's own fresh-edge gate, plus relay and `ServiceR`.
+
+- **Waived case: `fullBound`.** Here Q binds `⟨B, FULL⟩`. The honest proposer built on FULL only
+  through its walk domain, which requires `ReadyPayload`. So the proposer was ready.
+- **Non-waived case.** The voter's walk domain requires `freshFullReady`. So the caster holds three
+  things before the freeze `ts k + 3Δ`: B (at time `eb`), a binding envelope (at `ec`), and a sample
+  (at `τ`).
+  - **Availability.** `SampleSound` gives `avail(B)` at `τ`, and clause 2 extends it to
+    `a := max τ ec w`, where `w := max g 0`.
+  - **Envelope at the proposer.** The caster admitted the signed envelope, so it relays it, and the
+    proposer receives it at `e₀ ≤ max ec g + Δ − 1`.
+  - **Sample at the proposer.** `e₀ < a + Δ`, so `ServiceR` clause 3 gives the proposer a sample
+    strictly before `a + Δ ≤ ts k + 4Δ = ts(k+1)`, provided `w ≤ ts k + 3Δ`. This holds whenever
+    GST ≤ `ts(k+1) − Δ`, which is `AlignedStart`'s bound.
+  - **B itself** reaches the proposer by relay.
+  - So the proposer is ready at its proposal call at `ts(k+1)`.
+- **This is the same arithmetic as `sample_deadline_eq`** in `scratch/adv2/BlockRowSample.lean`.
+
+### (2) Can an adversarial PTC majority falsify a frozen row?
+
+- **Readiness: no.** It follows from the route above whatever the PTC is.
+- **A count split: also no, by relay.**
+  - The attack: faulty PTC seats send YES to the caster before the freeze and NO to the proposer.
+    The proposer then takes EMPTY while a binding-blind caster would take FULL. This is the
+    `StatusSplit.binding_blind_voter_orphans` shape.
+  - Every signed ballot admitted by an honest node is relayed within `Δ − 1`.
+  - The caster's YES ballots reach the proposer by `ts(k+1) − 1`. The proposer's NO reaches the
+    caster before its deadline.
+  - So the pair rule makes the seat count NO at both. Covers/Backs give `voter_follows_empty`.
+  - A caster at the fresh FULL edge cannot reach Q early, because Q binds EMPTY and is not
+    eligible. So it votes only at the deadline, after the pair has arrived.
+- **No run found.**
+
+### (3) Premise form
+
+- **No PTC premise is needed** for `hReadyP` or for the healing rows.
+- **If B prefers a premise route,** `PtcHonestMajority` with ballots disclosed by `ts(s+1)` would
+  suffice for B's one-directional claim, but it is unnecessary.
+- **Recommendation:** B should prove `hReadyP` from `freshFullReady` / `fullBound`, `SampleSound`,
+  relay and `ServiceR`.
+- **Status:** argued, not mechanised.
