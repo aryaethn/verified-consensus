@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
@@ -176,6 +177,36 @@ theorem unlock_of_view_full (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyst
   rw [hf] at hcX ⊢
   exact frame_extends_of_runExtends hinj hr hsubH ⟨eraseBlock b, ⟨b, ⟨hbst, hFst'⟩, rfl⟩, rfl⟩
     hcX hcR
+
+/-- **An honest ballot of the FULL batch's slot is above `⟨b, FULL⟩`**: a horizon-honest seat of
+slot `b.slot + 1` emits once in the slot (`honestEmitsOnce_of_run`), so its ballot is its prompt
+HEAD, whose cast frame has it above `⟨b, FULL⟩` (`PromptHeads`, `runExtends_of_tally`). -/
+theorem fullBallot_above (hv : (epbsSystem ep V).Valid r) {b : Beacon (Fintype.card V)}
+    {full : Option (Beacon (Fintype.card V))} {den : Nat}
+    (hB : HealthyBatch ep r (b.slot + 1) den ⟨b.root, .full⟩ full)
+    (hH : 4 * r.1.ΔAC * (b.slot + 1 : Nat) + 2 * r.1.ΔAC ≤ r.2.horizon)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hah : r.2.point.HonestAt (r.2.key a.signer) r.2.horizon)
+    (hseat : a.signer ∈ r.2.sel (.c1 (b.slot + 1))) (has : a.slot = b.slot + 1) :
+    RunExtends r ⟨b.root, .full⟩ a.target := by
+  have honT : r.2.point.HonestAt (r.2.key a.signer)
+      (4 * r.1.ΔAC * (b.slot + 1 : Nat) + 2 * r.1.ΔAC) :=
+    fun hf' => hah (r.2.point.faultyAt_mono hH hf')
+  obtain ⟨i, u', o, a₀, -, hu, -, -, -, -, hka, has₀, q₀, hq₀, -, hem, hqu, hext, -⟩ :=
+    hB.2.2 a.signer hseat honT
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have huH : u' ≤ r.2.horizon := by linarith
+  have hax : r.2.point.HonestAt (r.2.key a₀.signer) q₀.time := by
+    rw [hka, hqu]; exact fun hf' => hah (r.2.point.faultyAt_mono huH hf')
+  have haE : EmittedAt r a₀ i := emittedAt_iff.mpr ⟨q₀, hka ▸ hq₀, hem, hax⟩
+  obtain ⟨e, he, het⟩ := cast_event r hv (hka ▸ hq₀) hem
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcut : r.2.cutTime (i + 1) = q₀.time := by
+    simpa only [Model.Run.cutTime, he] using het
+  have heq : a = a₀ := honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) a a₀ j i ha haE
+    hka.symm (has.trans has₀.symm)
+  subst heq
+  exact runExtends_of_tally hv hil (hcut ▸ hax) (hka ▸ hq₀) hext
 
 end Consensus.EpbsGoldilocks
 
