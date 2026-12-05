@@ -166,7 +166,7 @@ theorem sleepy_cast_extends (hrun : SleepyRun r) {v : V} {j : Nat}
   obtain ⟨hTx, W, hW, hWv, hBW⟩ :=
     cast_proposal_viable hrun hjl hvh hq ha hP hgb hkj hT₀k hFB₀
   -- the walk input's locks and the recorded anchor
-  obtain ⟨A, hWI, -, hlocks⟩ := castLocks_compatible hrun.1 hjl hvh hq ha hgx hAnch hEv hSame
+  obtain ⟨A, hWI, -, hlocks, _⟩ := castLocks_compatible hrun.1 hjl hvh hq ha hgx hAnch hEv hSame
   obtain ⟨aq, dq, hqd⟩ := recorded_domain_exists hWI
   obtain ⟨st, hr, hbt, hf, -, -, -, -, -⟩ := Family.castStore_in_cut hq ha
   obtain ⟨st', hst', -, hf', -, hhi', -⟩ := Family.castStore_of_cast hq ha
@@ -1315,8 +1315,14 @@ theorem sleepy_cast_step_of_above_root (sleepy : SleepyRun r) (svc : ACServiceBe
       r.2.point.HonestAt y (evtTime r j) → q ∈ Reads.talliesAt r y j → q.emittedHead = some a →
       RunExtends r ⟨q.frame.F.root, .pending⟩ x →
       (∀ c, EventWithin r j c → CompatibleNodes r x c) →
-      (∃ A, WalkInput (Family.params (Reads.atCut r y j)) q false A ∧
-        ∀ l ∈ A.locks, CompatibleNodes r x l.target) → RunExtends r x a.target) :
+      (let L := (Reads.atCut r y j).node.ac
+       let sp := Family.params (Reads.atCut r y j)
+       ∃ A, WalkInput sp q false A ∧
+        (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head a) ∧
+        (∀ l ∈ A.locks, CompatibleNodes r x l.target) ∧
+        (∀ e ∈ L.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) ∧
+        (∀ e ∈ L.envelopes, e ∈ A.envelopes) ∧ ∀ e ∈ L.observations, e ∈ A.observations) →
+      RunExtends r x a.target) :
     ∀ j, VotesBefore r j → ∀ s x, OriginBy r r.2.horizon s x →
       ∀ y p a, HonestHeadAt r y j p a → s < a.slot → RunExtends r x a.target := by
   intro j votes s x hx y p a hha hs
@@ -1335,11 +1341,11 @@ theorem sleepy_cast_step_of_above_root (sleepy : SleepyRun r) (svc : ACServiceBe
   · have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
     have hcut : HonestCut r y j := ⟨hj.le, fun hf =>
       hy (r.2.point.faultyAt_mono (laws.cutTime_mono j (j + 1) (Nat.le_succ j) hj) hf)⟩
-    obtain ⟨A, hA, _, hl⟩ := castLocks_compatible sleepy.1 hj hy hq hqa hg
+    have hInput := castLocks_compatible sleepy.1 hj hy hq hqa hg
       (locksAnchored r sleepy svc frames y j hcut) hEv
       (fun _ _ _ _ hQi hqi hlt hc => compatible_of_tally_at_cast sleepy svc votes hx hy
         hQi hqa hs hqi hlt hc)
-    exact above votes hx hs hy hq hqa h hEv ⟨A, hA, hl⟩
+    exact above votes hx hs hy hq hqa h hEv hInput
 
 end Consensus.EpbsGoldilocks
 
