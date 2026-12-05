@@ -8,6 +8,7 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.ChainRows
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.UpdateFinality
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
 
 public section
@@ -36,6 +37,24 @@ private theorem hmax_le_of_onBlock {P : Goldilocks.Params} {A : Type}
 private theorem hmax_le_of_onAttestation {P : Goldilocks.Params} {A : Type}
     (st : Goldilocks.Store P A) (a : Goldilocks.FG.Att P.n) :
     st.hmax ≤ (st.onAttestation a).hmax := by
+  obtain ⟨atts, h⟩ := st.onAttestation_eq a
+  rw [h]
+
+private theorem hj_le_of_onBlock {P : Goldilocks.Params} {A : Type}
+    {st st' : Goldilocks.Store P A} {B : Goldilocks.NodeBlock P A}
+    (h : st.onBlock B = some st') : st.hj ≤ st'.hj := by
+  obtain ⟨parent, σ, _, _, _, _, _, rfl⟩ := Goldilocks.Store.onBlock_eq_some h
+  let inserted : Goldilocks.Store P A := { st with
+    blocks := Function.update st.blocks B.root (some B)
+    σ := Function.update st.σ B.root σ }
+  change st.hj ≤ ((inserted.updateFinality σ).addAtts B.fgPayload).hj
+  obtain ⟨atts, he⟩ := Goldilocks.Store.addAtts_eq (inserted.updateFinality σ) B.fgPayload
+  rw [he]
+  exact ProtocolBlocks.updateFinality_hj_le inserted σ
+
+private theorem hj_le_of_onAttestation {P : Goldilocks.Params} {A : Type}
+    (st : Goldilocks.Store P A) (a : Goldilocks.FG.Att P.n) :
+    st.hj ≤ (st.onAttestation a).hj := by
   obtain ⟨atts, h⟩ := st.onAttestation_eq a
   rw [h]
 
@@ -96,6 +115,25 @@ private theorem replay_height {sp : Goldilocks.AC.ACParams}
   induction log generalizing fg with
   | nil => exact le_rfl
   | cons e log ih => exact (replayStep_height fg e).trans (ih (replayStep fg e))
+
+private theorem replayStep_hj {sp : Goldilocks.AC.ACParams}
+    (fg : Store sp.toParams (epbsAC sp).Payload) (e : LogEntry sp) :
+    fg.hj ≤ (replayStep fg e).hj := by
+  unfold replayStep
+  split
+  · rename_i B _
+    cases hb : fg.onBlock B with
+    | none => exact le_rfl
+    | some st => exact hj_le_of_onBlock hb
+  · exact hj_le_of_onAttestation _ _
+  · exact le_rfl
+
+private theorem replay_hj {sp : Goldilocks.AC.ACParams}
+    (fg : Store sp.toParams (epbsAC sp).Payload) (log : List (LogEntry sp)) :
+    fg.hj ≤ (log.foldl replayStep fg).hj := by
+  induction log generalizing fg with
+  | nil => exact le_rfl
+  | cons e log ih => exact (replayStep_hj fg e).trans (ih (replayStep fg e))
 
 private theorem mem_replay_atts {sp : Goldilocks.AC.ACParams}
     (fg : Store sp.toParams (epbsAC sp).Payload) (log : List (LogEntry sp)) {a : FG.Att sp.n}
@@ -839,6 +877,35 @@ theorem hmax_bounds_fgBeforeCall (y : V) (i p : Nat) :
   rw [← List.take_append_drop p log, List.foldl_append] at hr
   rw [← hr]
   exact replay_height _ _
+
+/-- A prefix of the actual call log lies between the engine event's endpoint justified
+heights. -/
+theorem hj_bounds_fgBeforeCall (y : V) (i p : Nat) :
+    (Reads.atCut r y i).node.fg.hj ≤ (fgBeforeCall r y i p).hj ∧
+      (fgBeforeCall r y i p).hj ≤ (Reads.atCut r y (i+1)).node.fg.hj := by
+  let log := eventLog r y i
+  let fg := (Reads.atCut r y i).node.fg
+  rw [fgBeforeCall_eq_replay]
+  change fg.hj ≤ ((log.take p).foldl replayStep fg).hj ∧
+    ((log.take p).foldl replayStep fg).hj ≤ (Reads.atCut r y (i+1)).node.fg.hj
+  refine ⟨replay_hj fg _, ?_⟩
+  have hr : log.foldl replayStep fg = (Reads.atCut r y (i+1)).node.fg :=
+    (ShareFrame.event (r := r) y i).replay
+  rw [← List.take_append_drop p log, List.foldl_append] at hr
+  rw [← hr]
+  exact replay_hj _ _
+
+/-- The justified height is monotone across engine cuts. -/
+theorem hj_mono_atCut (y : V) : Monotone fun i => (Reads.atCut r y i).node.fg.hj :=
+  monotone_nat_of_le_succ (fun i => by
+    simpa [fgBeforeCall] using (hj_bounds_fgBeforeCall y i 0).2)
+
+/-- The justified height of a store before a call is at most that of every store before a
+call of a later event. -/
+theorem hj_le_fgBeforeCall_of_lt (y : V) {k j : Nat} (hkj : k < j) (q p : Nat) :
+    (fgBeforeCall r y k q).hj ≤ (fgBeforeCall r y j p).hj :=
+  (hj_bounds_fgBeforeCall y k q).2.trans
+    ((hj_mono_atCut y (Nat.succ_le_of_lt hkj)).trans (hj_bounds_fgBeforeCall y j p).1)
 
 /-- FG height is monotone across engine cuts, even with multiple calls per event. -/
 theorem hmax_mono_atCut (y : V) : Monotone fun i => (Reads.atCut r y i).node.fg.hmax :=
