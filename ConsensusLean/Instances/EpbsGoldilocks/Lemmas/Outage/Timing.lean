@@ -186,6 +186,21 @@ theorem outage_arming_gate_bound (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Mod
   have hsle : sp.ts s ≤ sp.ts j := (ts_le_iff sp).2 (by exact_mod_cast hsj)
   exact (add_le_add_left hsle (6 * sp.Δ)).trans (hj.trans horizon)
 
+/-- A later tick of the same validator in the writer's slot cannot be at the
+regular phase again. This uses event identity, not strict time between cuts. -/
+theorem outage_later_tick_not_writer_phase (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i j : Nat} {s : Nat} {u t : Time} (hij : i < j)
+    (hi : r.2.events[i]? = some (.tick y u)) (hj : r.2.events[j]? = some (.tick y t))
+    (hu : u = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC) :
+    t ≠ 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC := by
+  intro ht
+  have eq : u = t := hu.trans ht.symm
+  rw [← eq] at hj
+  obtain ⟨hil, hie⟩ := List.getElem?_eq_some_iff.mp hi
+  obtain ⟨hjl, hje⟩ := List.getElem?_eq_some_iff.mp hj
+  have hsame : r.2.events[i] = r.2.events[j] := hie.trans hje.symm
+  exact hij.ne ((hv.nodup.getElem_inj_iff).mp hsame)
+
 /-- Shortening the pre-service interval restricts the recipient deadlines, not
 the times of the later consuming calls. -/
 theorem preService_mono {c b : Time} (h : ACServiceBefore r b) (hc : c ≤ b) :
