@@ -163,9 +163,11 @@ theorem voterFinalizedOnLine_of_drained (hv : (epbsSystem ep V).Valid r)
 `honest_votes_carry_reset_at`). Let an honest `v` record a regular tally `q` of slot `s ≥ 1` at
 event `i`, with the GST `g` at or before `ts(s-1)` and the freeze `ts(s) + 3Δ` within the service
 horizon `z`, and let `v`'s finalized block after the read be an ancestor of every honest block
-named by an honest slot-`s` HEAD (stock's `hFB`, ResetSuppliers.lean:304-312). Then a set `H` of
-`q`'s participants, more than half of them, each has exactly one held ballot in `q`, which is in
-`q`'s resolved support and was emitted honestly at an event up to `i`. -/
+named by an honest slot-`s` HEAD (stock's `hFB`, ResetSuppliers.lean:304-312), and let each such
+block be of at most the ballot's slot, the ballot PENDING when equal (`headStamp`'s shape gate,
+Spec/AC.lean:104-106; stock targets carry no status). Then a set `H` of `q`'s participants, more
+than half of them, each has exactly one held ballot in `q`, of slot `s`, which is in `q`'s
+resolved support and was emitted honestly at an event up to `i`. -/
 def HonestReadMajority (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
   ∀ (v : V) (i : Nat) (q : Tally (Fintype.card V)) (s : Nat), i < r.2.events.length →
     r.2.point.HonestAt v (r.2.cutTime (i + 1)) → q ∈ Reads.talliesAt r v i →
@@ -173,8 +175,10 @@ def HonestReadMajority (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
     4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
     (∀ a j, EmittedAt r a j → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (i + 1)).node.fg.F B) →
+    (∀ a j, EmittedAt r a j → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+      B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) →
     ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
-      ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+      ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
         (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧ ∃ j ≤ i, EmittedAt r a j
 
 theorem honestReadMajority_iff {g z : Time} : HonestReadMajority r g z ↔
@@ -184,8 +188,10 @@ theorem honestReadMajority_iff {g z : Time} : HonestReadMajority r g z ↔
       4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
       (∀ a j, EmittedAt r a j → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (i + 1)).node.fg.F B) →
+      (∀ a j, EmittedAt r a j → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) →
       ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
-        ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+        ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
           (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧ ∃ j ≤ i, EmittedAt r a j :=
   Iff.rfl
 

@@ -604,7 +604,7 @@ theorem regular_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : 
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   -- the supporter: admitted by `v₁` before `ts(s) + 2Δ`
   obtain ⟨hl₁, -, -, -, A₁, hR₁, -, hA₁, -⟩ := regular_event hv v₁ hq₁ hk₁
-  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hR₁).2.2.2 a ha
+  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hR₁).2.2.2.1 a ha
   rw [hs₁] at hu has
   obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv (hA₁ _ hau)
   have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_le_evtTime hv (by omega) hl₁
@@ -633,7 +633,7 @@ theorem regular_supporters_relayed' {V : Type} [Fintype V] [DecidableEq V] {ep :
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   -- the supporter: admitted by `v₁` before `ts(s) + 2Δ`
   obtain ⟨hl₁, -, -, -, A₁, hR₁, -, hA₁, -⟩ := regular_event hv v₁ hq₁ hk₁
-  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hR₁).2.2.2 a ha
+  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hR₁).2.2.2.1 a ha
   rw [hs₁] at hu has
   obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv (hA₁ _ hau)
   have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_le_evtTime hv (by omega) hl₁
