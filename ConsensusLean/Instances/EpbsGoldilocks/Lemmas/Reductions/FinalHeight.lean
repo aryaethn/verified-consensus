@@ -101,32 +101,6 @@ theorem finalAnchorReportCover_iff (g a z : Time) : FinalAnchorReportCover r g a
         ((fgBeforeCall r x k p).σ B.root).h < ((fgBeforeCall r x k p).σ C.root).h := by
   exact Iff.rfl
 
-/-- Own acceptance at the proposal event, not acceptance by a later relay or
-retry. For FULL, the parent and its binding envelope and sample must be present
-at this acceptance call. EMPTY does not add a sample condition. -/
-def FinalAnchorOwnAccept (g a z : Time) : Prop :=
-  ∀ i B, HealthyRun r g → HonestProposal r i B → 0 < B.slot →
-    ReadyRead ep r (r.2.key B.proposer) (slotStart r B.slot) →
-    DrainedAt ep r g a B.slot z → slotStart r B.slot ≤ z →
-    let y := r.2.key B.proposer
-    AcceptAt r y i B ∧ ∃ p e o, (eventLog r y i)[p]? = some e ∧
-      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
-      (B.acPayload.parentPayload ≠ none → ∃ P ∈ (fgBeforeCall r y i p).tree,
-        ChildBinds P B .full ∧
-        ReadyPayload P e.acPre.holds e.acPre.sampled id)
-
-theorem finalAnchorOwnAccept_iff (g a z : Time) : FinalAnchorOwnAccept r g a z ↔
-  ∀ i B, HealthyRun r g → HonestProposal r i B → 0 < B.slot →
-    ReadyRead ep r (r.2.key B.proposer) (slotStart r B.slot) →
-    DrainedAt ep r g a B.slot z → slotStart r B.slot ≤ z →
-    let y := r.2.key B.proposer
-    AcceptAt r y i B ∧ ∃ p e o, (eventLog r y i)[p]? = some e ∧
-      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
-      (B.acPayload.parentPayload ≠ none → ∃ P ∈ (fgBeforeCall r y i p).tree,
-        ChildBinds P B .full ∧
-        ReadyPayload P e.acPre.holds e.acPre.sampled id) := by
-  exact Iff.rfl
-
 /-- The post-drain opening seeds the fixed first anchor at the reset height plus
 two. The gap allows the opening height to mature under the FG timeout; the
 height is read after the anchor's own proposal event. The horizon covers the
