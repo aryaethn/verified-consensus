@@ -39,6 +39,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledSuffix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkCongr
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkStable
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WildcardLead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
