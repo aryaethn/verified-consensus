@@ -1108,6 +1108,40 @@ theorem cast_full_line_ready_of_accepted {V : Type} [Fintype V] [DecidableEq V]
   · unfold WalkInput at hW
     simpa only [hW, List.head?_cons, Option.bind_some] using hd
 
+/-- A ready current-slot walk tip is the emitted HEAD target, without retreat or
+EMPTY presentation at the deadline. -/
+theorem tryHead_target_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {Q : Beacon sp.n}
+    (hQ : Q ∈ Φ.tree) (hs : Q.slot = sp.slot t)
+    (hWalk : (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩)
+    (hReady : ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
+      ReadyPayload B A.holds (fun E => ∃ τ < sp.ts (sp.slot t) + sp.Δ,
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
+    {e : AC.Em sp} (he : e ∈ (AC.tryHead sp A Φ t self).2)
+    {h : HeadVote sp.n} (hh : e.msg = .head h) : h.target = ⟨Q.root, .pending⟩ := by
+  classical
+  have hBeacon : AC.beacon sp Φ ⟨Q.root, .pending⟩ = Q := by
+    unfold AC.beacon
+    split
+    · rename_i h
+      exact hRoot h.choose_spec.1 hQ h.choose_spec.2
+    · rename_i h
+      exact (h ⟨Q, hQ, rfl⟩).elim
+  unfold AC.tryHead at he
+  dsimp only at he
+  split at he
+  · cases he
+  rw [hWalk, ite_eq_left hReady] at he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  rw [List.mem_singleton] at he
+  subst he
+  cases hh
+  simp [AC.present, hBeacon, hs]
+
 end Consensus.EpbsGoldilocks
 
 end
