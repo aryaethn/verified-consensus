@@ -948,12 +948,38 @@ theorem confirmedReads_compatible_of_sources {d z : Time} {Q : Node → Prop}
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc (runExtends_trans hya hab) hwb)
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hya (runExtends_trans hwb hba))
 
+/-- Source coverage is needed only for a finalized floor, the genesis record,
+or the record of an actual indexed write by the reader. -/
+theorem confirmedReads_compatible_of_recordWriters {d z : Time} {Q : Node → Prop}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (floor : ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
+      Q ⟨(Reads.atCut r v i).node.fg.F.root, .pending⟩)
+    (genesis : Q ⟨ep.genesisRoot, .pending⟩)
+    (write : ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
+      ∀ j < i, ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r v j))),
+        (eventLog r v j)[p]? = some e → ∀ ℓ, e.cut = .ac ℓ →
+          Compat.RecordWrite e ℓ (evtTime r j) (Reads.atCut r v i).node.ac.latestConfirmed →
+          Q (Reads.atCut r v i).node.ac.latestConfirmed)
+    (compare : ∀ {a b : Node}, Q a → Q b → CompatibleNodes r a b)
+    {y w : V} {j k : Nat} (yj : ReadyCut r y j) (wk : ReadyCut r w k)
+    (hj : d < r.2.cutTime j) (hk : d < r.2.cutTime k)
+    (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
+    CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
+  refine confirmedReads_compatible_of_sources hv hnc ?_ compare yj wk hj hk hjz hkz
+  intro v i ready after before
+  refine ⟨floor v i ready after before, fun {_} path =>
+    ⟨(Reads.atCut r v i).node.ac.latestConfirmed, ?_, runExtends_of_honestCut hv
+      ⟨ready.1, ready.2.1⟩ path⟩⟩
+  rcases Compat.latestConfirmed_writer r hv v i with eq | ⟨a, hai, p, e, he, ℓ, hc, hw⟩
+  · exact eq.symm ▸ genesis
+  · exact write v i ready after before a hai p e he ℓ hc hw
+
 /-- Carry a fixed refined prefix through an interval. An advanced floor covers it
 without needing the old record locally. Otherwise the record must survive
 reframing or the last write, and the live anchor must still cover the prefix. -/
 theorem ProtectedPrefixAt.interval {y : V} {i j : Nat} {x : Node} (hij : i ≤ j)
     (initial : ProtectedPrefixAt r y i x)
-    (advance : ∀ k, i ≤ k → k < j →
+    (advance : ∀ k, i ≤ k → k < j → ProtectedPrefixAt r y k x →
       let L := Reads.atCut r y k
       let U := Reads.atCut r y (k + 1)
       let Φ := Goldilocks.Node.frame L.node
@@ -975,19 +1001,22 @@ theorem ProtectedPrefixAt.interval {y : V} {i j : Nat} {x : Node} (hij : i ≤ j
   | base => exact fun _ => initial
   | succ k hik ih =>
     intro hkj
-    obtain ⟨hFG, hG | ⟨hG, hA, hR⟩⟩ := advance k hik hkj
+    have prior := ih (Nat.le_of_succ_le hkj)
+    obtain ⟨hFG, hG | ⟨hG, hA, hR⟩⟩ := advance k hik hkj prior
     · exact Or.inl hG
-    · rcases ih (Nat.le_of_succ_le hkj) with hF | ⟨_, hRec, _⟩
+    · rcases prior with hF | ⟨_, hRec, _⟩
       · exact Or.inl (trans hF hFG)
       · exact Or.inr ⟨hG, hR hRec, hA⟩
 
 /-- Post-event evidence for carrying a prefix: either the floor covers it, or
-the live anchor and any actual last write both cover it. Only a live pre-event
-prefix needs this evidence; a prefix below the old floor follows finality. -/
+the live anchor and any actual last write both cover it. Only a protected live
+prefix at a reader's own event needs this evidence. -/
 def PrefixWriteCoverage (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : Prop :=
   let L := Reads.atCut r y k
   let U := Reads.atCut r y (k + 1)
   let Ψ := Goldilocks.Node.frame U.node
+  (∃ ev, r.2.events[k]? = some ev ∧ ev.node = y) →
+  ProtectedPrefixAt r y k x →
   ¬ RunExtends r x ⟨L.node.fg.F.root, .pending⟩ →
   RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
     (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
@@ -1005,8 +1034,9 @@ theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
     (initial : ProtectedPrefixAt r y i x)
     (advance : ∀ k, i ≤ k → k < j → PrefixWriteCoverage r y k x) :
     ProtectedPrefixAt r y j x := by
+  classical
   refine ProtectedPrefixAt.interval hij initial ?_
-  intro k hik hkj
+  intro k hik hkj prior
   have hs : k + 1 ≤ j := hkj
   have hlen := hs.trans hj
   have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono _ _ hs hj
@@ -1014,9 +1044,16 @@ theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
   have hf := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y (k + 1))).2.2.2
   have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (k + 1))).2.1
   have floor := runExtends_of_floor_advance hv hon hb hf (Family.F_anc_succ hv y k)
+  by_cases actor : ¬ ∃ ev, r.2.events[k]? = some ev ∧ ev.node = y
+  · have same := (Family.atCut_succ_other (r := r) y (fun ev he h => actor ⟨ev, he, h⟩)).1
+    refine ⟨floor, ?_⟩
+    rw [same]
+    rcases prior with hF | ⟨hG, _, hA⟩
+    · exact Or.inl hF
+    · exact Or.inr ⟨hG, hA, id⟩
   by_cases oldFloor : RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
   · exact ⟨floor, Or.inl (runExtends_trans oldFloor floor)⟩
-  rcases advance k hik hkj oldFloor with h | ⟨hanchor, write⟩
+  rcases advance k hik hkj (not_not.mp actor) prior oldFloor with h | ⟨hanchor, write⟩
   · exact ⟨floor, Or.inl h⟩
   let U := Reads.atCut r y (k + 1)
   let Ψ := Goldilocks.Node.frame U.node
