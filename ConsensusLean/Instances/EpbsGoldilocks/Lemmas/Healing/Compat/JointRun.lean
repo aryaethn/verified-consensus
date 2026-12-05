@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 
@@ -9,8 +10,8 @@ import ConsensusLean.Lemmas.Model.Laws
 The joint induction (`ballotAbove_of_joint`) over the high joint locks (`HighLock`, targets above
 the reset height, as stock's high origins), with same-slot comparability from `NetService`
 (`jointLocks_sameSlot_of_netService`). The remaining named inputs are the AC carry step under the
-fault bounds (`JointCarryStep`) and the FG fact that later voters' finalized blocks are on the
-lock's line (`VoterFinalizedOnLine`). -/
+fault bounds (`JointCarryStep`); that later voters' finalized blocks are on the lock's line is
+`voterFinalizedOnLine_of_drained`. -/
 
 public section
 
@@ -53,8 +54,6 @@ theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hFl : VoterFinalizedOnLine r (resetHeight r g) z
-      (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g)))
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g) :
     ∀ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
@@ -70,7 +69,8 @@ theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
         (g_le_floor g _ (by linarith))))
   exact ballotAbove_of_joint hv hnc hD (countedBefore_high hv hF) hQg hS
     (attSourcedByLock_high hv hnc (highSourceFloor_of hv hnc hD hF))
-    (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _) hFl
+    (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _)
+    (voterFinalizedOnLine_of_drained hv hnc hD _)
     (fun l n hl => (highLock_iff.mp hl).2)
     (lockCarryStep_mono (fun l n hl => (highLock_iff.mp hl).1)
       (jointCarryStep_iff.mp hK hF hD.2.2.1 (g_le_floor g _ (by linarith))))
@@ -81,8 +81,6 @@ theorem rootsComparable_high (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hFl : VoterFinalizedOnLine r (resetHeight r g) z
-      (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g)))
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     (hVoted : LineVotedBy r P z) {l : Lock} {n : Nat}
     (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
@@ -104,7 +102,7 @@ theorem rootsComparable_high (hv : (epbsSystem ep V).Valid r)
     exact hcmp.imp (fun h => h.mono hsub) (fun h => h.mono hsub)
   · obtain ⟨a, ja, ha, haz, haP, haA⟩ := hVoted
     exact rootsComparable_of_common_ballot hcoh
-      (highCarry_of_drained hv hnc hD hF hFl hK l n hl a ja ha haz (by omega)) haA
+      (highCarry_of_drained hv hnc hD hF hK l n hl a ja ha haz (by omega)) haA
 
 /-- **Honest attestations above the reset height name blocks on `P`'s line** before every cut no
 later than `z`: each is sourced by a high joint lock held by then (`attSourcedByLock_high`),
@@ -113,15 +111,13 @@ theorem honestTargetsOnLine_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hFl : VoterFinalizedOnLine r (resetHeight r g) z
-      (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g)))
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     (hVoted : LineVotedBy r P z) (hLine : LineKeptBy r P z) {k : Nat}
     (hk : k ≤ r.2.events.length) (hkz : r.2.cutTime k ≤ z) :
     HonestTargetsOnLineBefore r (resetHeight r g) P k := by
   refine honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hv hnc)
     (attSourcedByLock_high hv hnc (highSourceFloor_of hv hnc hD hF)) fun l n hn hl => ?_
-  refine rootsComparable_high hv hnc hD hP hF hFl hK hVoted hl fun c jc hc hjc hcs => ?_
+  refine rootsComparable_high hv hnc hD hP hF hK hVoted hl fun c jc hc hjc hcs => ?_
   exact hLine c jc hc ((cutTime_le hv (by omega) (hn.trans hk)).trans
     ((cutTime_le hv hn hk).trans hkz)) hcs
 
@@ -131,8 +127,6 @@ theorem lineViable_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hFl : VoterFinalizedOnLine r (resetHeight r g) z
-      (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g)))
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     (hVoted : LineVotedBy r P z) (hLine : LineKeptBy r P z) (k : Nat)
     (hk : k ≤ r.2.events.length) (hkz : r.2.cutTime k ≤ z) :
@@ -141,7 +135,7 @@ theorem lineViable_of_drained (hv : (epbsSystem ep V).Valid r)
       ∀ W ∈ st.tree, st.Anc st.F W → st.Anc W P → resetHeight r g + 1 ≤ (st.σ W.root).h →
         W ∈ st.toFrame.viableTree st.tree :=
   fg_line_viable_step hv hD hP k hk
-    (honestTargetsOnLine_of_drained hv hnc hD hP hF hFl hK hVoted hLine hk hkz)
+    (honestTargetsOnLine_of_drained hv hnc hD hP hF hK hVoted hLine hk hkz)
 
 /-- **The committee bound from Healthy**: every HEAD committee from slot `σ` on, with `g ≤ ts σ`,
 is observed at `ts s + Δ` inside Healthy's window when that time is before the horizon, and is
@@ -176,8 +170,6 @@ theorem lineKept_above_lock (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hFl : VoterFinalizedOnLine r (resetHeight r g) z
-      (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g)))
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     {L : Lock} {i : Nat} (hL : HonestFastLock r ((g / (4 * r.1.ΔAC)).toNat + 3) L i)
     (hLh : HighAt r (resetHeight r g) L.target.root)
@@ -188,7 +180,7 @@ theorem lineKept_above_lock (hv : (epbsSystem ep V).Valid r)
   have hsub := honestBlocks_subset_held (r := r)
   intro a j ha haz hlt T hT hTr
   obtain ⟨R, hR, hRr, T', hT', hT'r, hRT⟩ := ballotAbove_iff.mp
-    (highCarry_of_drained hv hnc hD hF hFl hK L i
+    (highCarry_of_drained hv hnc hD hF hK L i
       (highLock_iff.mpr ⟨jointLock_iff.mpr (Or.inl hL), hLh⟩) a j ha haz hlt)
   obtain rfl : R = P := hcoh.1 (hsub hR) (hsub hP) (hRr.trans hPr.symm)
   obtain rfl : T' = T := hcoh.1 (hsub hT') (hsub hT) (hT'r.trans hTr.symm)
@@ -202,8 +194,6 @@ theorem postResetHighFastOnCarrier_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hFl : VoterFinalizedOnLine r (resetHeight r g) z
-      (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g)))
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     (hVoted : LineVotedBy r P z) (hLine : ∀ z', LineKeptBy r P z') :
     ∀ v i w k, i ≤ r.2.events.length → k ≤ r.2.events.length →
@@ -217,7 +207,7 @@ theorem postResetHighFastOnCarrier_of_drained (hv : (epbsSystem ep V).Valid r)
   have hcoh := heldBlocks_coherent hv hnc
   have hheld : st.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
     fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, k, h⟩
-  have hc := rootsComparable_high hv hnc hD hP hF hFl hK hVoted
+  have hc := rootsComparable_high hv hnc hD hP hF hK hVoted
     (highLock_iff.mpr ⟨jointLock_iff.mpr (Or.inl (honestFastLock_iff.mpr ⟨hi, v, hvi, hl, hf, hσ⟩)),
       hlh⟩)
     fun c jc hc _ hcs => hLine _ c jc hc le_rfl hcs

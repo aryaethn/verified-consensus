@@ -105,7 +105,10 @@ theorem nextCast_ready (hv : (epbsSystem ep V).Valid r)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) (has : a.slot = b.slot + 1)
     (hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F b)
     (hbj : b ∈ (Reads.atCut r v j).node.fg.tree)
-    (hbF : (Reads.atCut r v (j + 1)).node.fg.Anc (Reads.atCut r v (j + 1)).node.fg.F b) :
+    (hbF : ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
+        (Header (Fintype.card V)),
+      q.frame = eraseFrame st.toFrame → (Reads.atCut r v j).node.fg.tree ⊆ st.tree →
+      st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree → st.Anc st.F b) :
     ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams (Header (Fintype.card V)),
       q.frame = eraseFrame st.toFrame → (Reads.atCut r v j).node.fg.tree ⊆ st.tree →
       st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree → ∀ A : State (Fintype.card V),
@@ -124,14 +127,9 @@ theorem nextCast_ready (hv : (epbsSystem ep V).Valid r)
     (hs.symm ▸ hg) (show b.slot < a.slot by omega)
     (candidate_held_by_slot_deadline hv hnc hbH ha₀ ha₀s ha₀b) hFb
   have hkt' : r.2.cutTime k < d := hkt.trans_eq hfreeze.symm
-  obtain ⟨st₀, hr, -, hf₀, hlo₀, -, hFF, hanc, -⟩ := Family.castStore_in_cut hq ha
-  have hbst := hlo₀ hbj
-  have hFst := (Store.cache_invariants _ _ _ _ hr).1
-  have hbq : eraseBlock b ∈ q.frame.tree := by
-    rw [hf₀]
-    exact ⟨b, ⟨hbst, hanc _ hFst _ hbst (hFF.trans hbF)⟩, rfl⟩
+  obtain ⟨st₀, hr, -, hf₀, -⟩ := Family.castStore_in_cut hq ha
   have hroot : Set.InjOn (fun X : Beacon _ => X.root) q.frame.tree := hf₀ ▸ AC.erase_injOn hr
-  intro st hf _ hhi A _ hBlocks hEnv hObs _
+  intro st hf hlo hhi A _ hBlocks hEnv hObs _
   have entry (B : Beacon _) (hB : B ∈ (Reads.atCut r v k).node.fg.tree) :
       ∃ u < d, (eraseBlock B, u) ∈ A.blocks := by
     obtain ⟨u, hut, hu⟩ := block_entry_of_early_cut hv hjl hkj hB
@@ -146,7 +144,7 @@ theorem nextCast_ready (hv : (epbsSystem ep V).Valid r)
       he rfl hu)
   apply castReady_iff.mpr
   dsimp only
-  refine ⟨⟨⟨hf ▸ hbq, Or.inl (pend b hbk)⟩, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨⟨⟨b, ⟨hlo hbj, hbF st hf hlo hhi⟩, rfl⟩, Or.inl (pend b hbk)⟩, ?_⟩, ?_, ?_⟩
   · intro B hB hFB hBb
     have hBk := anc_stored hv v (show k ≤ j + 1 by omega) hbk (hBb.mono hhi)
     exact ⟨⟨B, ⟨hB, hFB⟩, rfl⟩, Or.inl (pend B hBk)⟩

@@ -182,6 +182,15 @@ def LineSampled (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) (s : N
       e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
         (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations
 
+theorem lineSampled_iff {r : (epbsSystem ep V).Run} {P : Beacon (Fintype.card V)} {s : Nat}
+    {y : V} {k : Nat} : LineSampled r P s y k ↔
+  let st := (Reads.atCut r y k).node.fg
+  ∀ C ∈ st.tree, ∀ D ∈ st.tree, D.parent = some C.root →
+    D.acPayload.parentPayload = some C.acPayload.bid.digest → st.Anc D P →
+    ∃ e : Envelope (Fintype.card V), (∃ u, (e, u) ∈ (Reads.atCut r y k).node.ac.envelopes) ∧
+      e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
+        (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations := Iff.rfl
+
 /-- **Line sampling** (the sample half of the relay timing; `lockLineSampled_of_drained`). For a
 fast lock of `Q` with beacon `P`, every later honest ballot of a slot whose previous slot starts
 after `g`, emitted by `z`, is cast by a node that sampled `P`'s line before its deadline
@@ -493,20 +502,20 @@ theorem emitted_target_held (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
 /-! ### The lock family of the joint induction -/
 
 /-- **The lock family `JointLock r σ`**: fast locks of slot at least `σ` that an honest node holds
-at a cut (`HonestFastLock`), or that a node honest through the horizon holds in the AC state its
+at a cut (`HonestFastLock`), or that a node honest at the tick time holds in the AC state its
 `.attest` duty reads at its tick at event `j` (indexed `j + 1`). -/
 def JointLock (r : (epbsSystem ep V).Run) (σ : Nat) (l : Lock) (n : Nat) : Prop :=
   HonestFastLock r σ l n ∨
     ∃ v j t pre post, n = j + 1 ∧ r.2.events[j]? = some (.tick v t) ∧ r.1.awake v t = true ∧
       (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post ∧
-      r.2.point.HonestAt v r.2.horizon ∧
+      r.2.point.HonestAt v t ∧
       l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks ∧ l.fast = true ∧ σ ≤ l.slot
 
 theorem jointLock_iff {r : (epbsSystem ep V).Run} {σ : Nat} {l : Lock} {n : Nat} :
     JointLock r σ l n ↔ HonestFastLock r σ l n ∨
       ∃ v j t pre post, n = j + 1 ∧ r.2.events[j]? = some (.tick v t) ∧ r.1.awake v t = true ∧
         (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post ∧
-        r.2.point.HonestAt v r.2.horizon ∧
+        r.2.point.HonestAt v t ∧
         l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks ∧ l.fast = true ∧ σ ≤ l.slot :=
   Iff.rfl
 
@@ -593,15 +602,8 @@ theorem countedBefore_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
   rintro l n (⟨hi, v, hvi, hl, hf, hσ⟩ | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, hf, hσ⟩)
   · obtain ⟨a, j', hj', ha, has, hab, -⟩ := countedBallot_atCut hv hF hi hvi hl hf hσ
     exact ⟨a, j', hj', ha, has, hab⟩
-  · have ht : t ≤ r.2.horizon := by
-      have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
-      have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hj)
-      rw [show r.2.events[j] = .tick v t from Option.some.inj
-        ((List.getElem?_eq_getElem hj).symm.trans he)] at h
-      exact h.2
-    have hvt : r.2.point.HonestAt v t := fun hft => hvH (r.2.point.faultyAt_mono ht hft)
-    obtain ⟨a, j', hj', ha, has, hab, -⟩ := countedBallot_tickPre hv hF he hw
-      (pre := pre) (post := .attest :: post) hds hvt hl hf hσ
+  · obtain ⟨a, j', hj', ha, has, hab, -⟩ := countedBallot_tickPre hv hF he hw
+      (pre := pre) (post := .attest :: post) hds hvH hl hf hσ
     exact ⟨a, j', hj', ha, has, hab⟩
 
 /-- `CountedBefore` for the high joint locks. -/
@@ -629,14 +631,15 @@ theorem attSourcedByLock_high (hv : (epbsSystem ep V).Valid r)
     (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w (j + 1))).1 (heldBlocks_coherent hv hnc).1
     hsub (fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, j + 1, h⟩) hX hXj
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
-  have hwj : r.2.point.HonestAt w (r.2.cutTime (j + 1)) := by
+  have hwt : r.2.point.HonestAt w t := by
     have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
     rw [show r.2.events[j] = .tick w t from Option.some.inj
       ((List.getElem?_eq_getElem hjl).symm.trans he)] at h
-    have hc : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
-    rw [hc]
     exact fun hft => hwH (r.2.point.faultyAt_mono h.2 hft)
-  exact ⟨l, ⟨Or.inr ⟨w, j, t, pre, post, rfl, he, hw, hds, hwH, hl, hf,
+  have hwj : r.2.point.HonestAt w (r.2.cutTime (j + 1)) := by
+    have hc : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
+    rw [hc]; exact hwt
+  exact ⟨l, ⟨Or.inr ⟨w, j, t, pre, post, rfl, he, hw, hds, hwt, hl, hf,
     hfloor w j t pre post he hw hds hwH l hl hf hls X hX hXr hXh⟩,
     w, j + 1, hjl, hwj, X, hXj, hXr, hσ ▸ hXh⟩, E, hsub hE, hEr, X, hsub hX, hXr,
     Goldilocks.Anc.mono hsub hEX⟩
