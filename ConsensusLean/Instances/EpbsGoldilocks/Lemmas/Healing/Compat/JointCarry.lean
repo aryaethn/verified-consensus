@@ -73,7 +73,7 @@ theorem castFrame_facts (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
       ∀ y : Node, (∃ B ∈ q.frame.tree, B.root = y.root) →
         Extends q.frame ⟨q.frame.F.root, .pending⟩ y := by
   obtain ⟨-, -, -, hfa⟩ := mem_talliesAt hv hq hqa
-  obtain ⟨st, hst, hT, hA, -⟩ := frameAbove_iff.mp hfa
+  obtain ⟨st, hst, hT, hA, -, -⟩ := frameAbove_iff.mp hfa
   obtain ⟨hreach, hbound, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))
   have hfin := (Goldilocks.Store.accepted_tree _ _ _ _ hreach).1
   have hinj := (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1.1
