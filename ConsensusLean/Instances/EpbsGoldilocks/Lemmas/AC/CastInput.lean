@@ -1888,10 +1888,9 @@ theorem walkInput_of_head_cast_ptc_kept (hv : (epbsSystem ep V).Valid r) {v : V}
   ⟨A, hpp, ⟨⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
     h11, hR, p1, p2, hD⟩, hK⟩
 
-/-- **One cast witness with its PTC lower bound, cast-state facts, kept blocks and pre-cast
-locks**: `walkInput_of_head_cast_ptc_kept`'s witness, with each lock a lock of the voter at the
-cut moved down in the next cut's store, or below a confirmation of a read appended in this event
-(`walkInput_of_head_cast_locks`). -/
+/-- **One cast witness with its PTC lower bound, cast-state facts, kept blocks, voting guard,
+pool sources and pre-cast locks**: `walkInput_of_head_cast_ptc_kept`'s witness with the rest of
+`walkInput_of_head_cast_fresh`'s tuple. -/
 theorem walkInput_of_head_cast_ptc_locks (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
     (hh : q.emittedHead = some h) : let sp := Family.params (Reads.atCut r v j)
@@ -1907,6 +1906,11 @@ theorem walkInput_of_head_cast_ptc_locks (hv : (epbsSystem ep V).Valid r) {v : V
       A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
       ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B) ∧
       (∀ e ∈ A.blocks, e ∈ L'.blocks ∨ (eraseBlock e.1, e.2) ∈ L'.blocks) ∧
+      A.voted ≠ (sp.slot q.time : Int) ∧ L.voted ≤ A.voted ∧ A.voted ≤ (sp.slot q.time : Int) ∧
+      (∀ x ∈ A.heads, x ∈ L.heads ∨
+        (∃ o x', r.2.events[j]? = some (.deliver v o q.time) ∧ x' ∈ o.parts ∧
+          x'.msg = .data (.ac (.head x.1)) ∧ Wire.authentic x' (.head x.1)) ∨
+        (x.1.slot : Int) ≤ A.voted) ∧
       ∀ l ∈ A.locks,
         (∃ l₀ ∈ L.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ l₀.expiry = l.expiry ∧
           LocalExtends (Reads.atCut r v (j+1)) l.target l₀.target) ∨
@@ -1917,7 +1921,8 @@ theorem walkInput_of_head_cast_ptc_locks (hv : (epbsSystem ep V).Valid r) {v : V
           ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads := by
   intro sp L L'
   obtain ⟨A, ⟨l1, l2⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, hK, hR, ⟨l3, l4⟩,
-    ⟨p1, p2⟩, hD, ⟨xs, hxs⟩, ⟨ys, hys, -⟩, -, hlm, -, -, hpp⟩ := (castInput_atCut r hv hq).1 h hh
+    ⟨p1, p2⟩, hD, ⟨xs, hxs⟩, ⟨ys, hys, -⟩, hvot, hlm, -, hg, hpp⟩ :=
+    (castInput_atCut r hv hq).1 h hh
   have hbc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v (j+1))).2.1
   have hΨ : ∀ B t, (B, t) ∈ L'.blocks → ∃ B' ∈ (Reads.atCut r v (j+1)).node.fg.tree,
       eraseBlock B' = eraseBlock B := by
@@ -1927,8 +1932,18 @@ theorem walkInput_of_head_cast_ptc_locks (hv : (epbsSystem ep V).Valid r) {v : V
   have hloc : ∀ {x y : Node}, BExt sp A x y →
       LocalExtends (Reads.atCut r v (j+1)) x y := fun hx =>
     localExtends_iff.mpr ((hx.mono sp hK) ⟨_, _, ∅⟩ hΨ)
+  have htq : r.2.cutTime (j+1) = q.time := ((castInput_atCut r hv hq).2 (by simp [hh])).symm
+  obtain ⟨e, he, -⟩ := cast_event r hv hq hh
+  have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨-, hslot, hvs, -⟩ := cut_facts r hv v hj
+  rw [htq] at hslot hg
+  obtain ⟨g1, g2, g3⟩ := hg (hvs.trans (Int.ofNat_le.mpr hslot))
   refine ⟨A, hpp, ⟨⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8,
-    h9, h10, h11, hR, p1, p2, hD⟩, hK, fun l hl => ?_⟩
+    h9, h10, h11, hR, p1, p2, hD⟩, hK, hvot, g1, g2, fun x hx => ?_, fun l hl => ?_⟩
+  · rcases g3 x hx with hx | ⟨o, x', ho, hx', hm, ha⟩ | hs
+    · exact Or.inl hx
+    · exact Or.inr (Or.inl ⟨o, x', ho, hx', hm, ha⟩)
+    · exact Or.inr (Or.inr hs)
   rcases hlm l hl with
     ⟨l₀, hl₀, hs, hf, hx, he⟩ | ⟨zs, hzs, q', hq', hs, hko, ⟨x, hc, hx⟩, hlog, hp⟩
   · exact Or.inl ⟨l₀, hl₀, hs, hf, he, hloc hx⟩
