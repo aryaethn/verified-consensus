@@ -76,11 +76,11 @@ private theorem counted_held_early (hv : (epbsSystem ep V).Valid r)
 /-- **The recorded domain carries a refined source.** A high left entry beyond the source
 has a comparable refined row source. The first child binding the carried status is on the
 line to that entry, so it is frozen together with the row's carrier. -/
-theorem statusDomainInput_of_drained (hv : (epbsSystem ep V).Valid r)
+theorem statusDomainInput_of_drained_by (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q) (hCH : CountedHonest r Q)
-    (hS : RefinedSameSlot r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
+    (hS : RefinedSameSlot r Q) {H : Nat} (hA : AttSourcedByLockBy r Q H z)
     (hQh : ∀ L n, Q L n → HighAt r H L.target.root)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
@@ -146,7 +146,7 @@ theorem statusDomainInput_of_drained (hv : (epbsSystem ep V).Valid r)
   have hPS := frozen_old hPk hkj hkt hFP hP
   let good := fun W => W = P ∨ ∃ C ∈ st.tree,
     st.Anc st.F C ∧ ChildBinds P C L.target.status ∧ st.Anc C W ∧ eraseBlock C ∈ S
-  have hRows := cast_rows_of_slot_start_proposal hv hnc hD (slotStart_block_own hv)
+  have hRows := cast_rows_of_slot_start_proposal_by hv hnc hD (slotStart_block_own hv)
     (countedHonest_iff.mp hCH) hA hq hqe hqh hjz (by omega) hg hr hfr hlo hhi hP hFP
     (fun K m hm hK => hroot K m hK hm)
   have hPh := cast_high_of_highAt hv hnc (j := j) hr hhi hP (hPr.symm ▸ hQh L n hL)
@@ -245,6 +245,20 @@ theorem statusDomainInput_of_drained (hv : (epbsSystem ep V).Valid r)
   refine AC.walkDomain_of_status hPV' ?_ hFull hFresh a d ?_
   · rw [hfr, ← hPB]; exact hBind
   · rw [hWI]; exact hd
+
+/-- The recorded domain with attestation provenance over the entire run. -/
+theorem statusDomainInput_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q) (hCH : CountedHonest r Q)
+    (hS : RefinedSameSlot r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
+    (hQh : ∀ L n, Q L n → HighAt r H L.target.root)
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b) :
+    StatusDomainInput r Q z :=
+  statusDomainInput_of_drained_by hv hnc hD hAdm hC hCH hS hA.byTime hQh hQg hQz hBA
 
 /-- **Status domain for the bounded high-lock family.** The drained committee bound supplies
 the horizon-honest counted ballot without adding a premise to the status-carry assembly. -/

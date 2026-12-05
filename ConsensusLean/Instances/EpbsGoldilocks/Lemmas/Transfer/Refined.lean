@@ -2189,6 +2189,11 @@ def OlderFullWins {n : Nat} (Φ : Frame n) (J : Declaration n Node) (B : Beacon 
   let f := J.score (Extends Φ ⟨B.root, .full⟩) true
   let e := J.score (Extends Φ ⟨B.root, .empty⟩) true
   (¬ ForkChoice.parentViable Φ B ∨ J.participants.card < 2 * f) ∧ e ≤ f
+theorem olderFullWins_iff {n : Nat} {Φ : Frame n} {J : Declaration n Node} {B : Beacon n} :
+    OlderFullWins Φ J B ↔ (¬ ForkChoice.parentViable Φ B ∨
+      J.participants.card < 2 * J.score (Extends Φ ⟨B.root, .full⟩) true) ∧
+      J.score (Extends Φ ⟨B.root, .empty⟩) true ≤ J.score (Extends Φ ⟨B.root, .full⟩) true :=
+  Iff.rfl
 
 /-- Shrinking the rival's domain preserves the chosen split when the chosen
 status stays eligible and the fresh PTC comparison moves toward that status. -/

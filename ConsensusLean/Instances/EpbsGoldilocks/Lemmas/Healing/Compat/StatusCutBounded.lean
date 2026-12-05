@@ -194,6 +194,33 @@ theorem AttSourcedByLock.byTime {Q : Lock → Nat → Prop} {H : Nat} {z : Time}
     (h : AttSourcedByLock r Q H) : AttSourcedByLockBy r Q H z :=
   fun i w t o hs ho _ => attSourcedByLock_iff.mp h i w t o hs ho
 
+/-- High attestation releases by `z` have a fast joint source at or above the reset
+label. In particular its label is at least the reset slot minus two; this bound comes
+from attest-time provenance, not from the later cast that reads the attestation. -/
+theorem attSourcedByLockBy_resetFast (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
+    AttSourcedByLockBy r
+      (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g)) (resetHeight r g) z :=
+  (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF)).byTime
+
+/-- The fast attest-time witnesses also belong to the bounded mixed family. -/
+theorem boundedHighSource_of_resetFast {g z : Time} {l : Lock} {n : Nat}
+    (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) :
+    HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) l n ∧
+      n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z := by
+  have hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ (g / (4 * r.1.ΔAC)).toNat + 3 := by omega
+  obtain ⟨hl, hh⟩ := highLock_iff.mp hl
+  refine ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr ?_, hh⟩, hn, hnz⟩
+  rcases jointLock_iff.mp hl with h | h
+  · obtain ⟨hn, v, hv, hl, -, hf⟩ := honestFastLock_iff.mp h
+    exact Or.inr ⟨hn, v, hv, hl, hσ.trans hf⟩
+  · obtain ⟨v, i, t, pre, post, hni, he, hw, hds, hh, hlock, hf, hfl⟩ := h
+    exact Or.inl (jointLock_iff.mpr (Or.inr
+      ⟨v, i, t, pre, post, hni, he, hw, hds, hh, hlock, hf, hσ.trans hfl⟩))
+
 /-- Every high attestation released by `z` comes from a fast member of the bounded
 mixed family. Attestation provenance uses the attest-time state, not the post-tick store. -/
 theorem attSourcedByLockBy_resetHigh (hv : (epbsSystem ep V).Valid r)
@@ -204,23 +231,13 @@ theorem attSourcedByLockBy_resetHigh (hv : (epbsSystem ep V).Valid r)
       HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
         n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) (resetHeight r g) z := by
   intro j w t o hs ho hjz hh a hm hH
-  obtain ⟨l, hl, hLine⟩ := attSourcedByLock_iff.mp (attSourcedByLock_high hv hnc
-    (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF)) j w t o hs ho hh a hm hH
-  have hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ (g / (4 * r.1.ΔAC)).toNat + 3 := by omega
-  have hsrc := highLock_iff.mp hl
-  have hj : j < r.2.events.length := (sendsAt_time hs).2
-  rcases jointLock_iff.mp hsrc.1 with h | h
-  · obtain ⟨hn, v, hv, hl, -, hf⟩ := honestFastLock_iff.mp h
-    exact ⟨l, ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr
-      (Or.inr ⟨hn, v, hv, hl, hσ.trans hf⟩), hsrc.2⟩, hj, hjz⟩, hLine⟩
-  · obtain ⟨v, i, t', pre, post, hji, he, hw, hds, hh', hlock, hf, hfl⟩ := h
-    exact ⟨l, ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr
-      (Or.inl (jointLock_iff.mpr (Or.inr
-        ⟨v, i, t', pre, post, hji, he, hw, hds, hh', hlock, hf, hσ.trans hfl⟩))),
-      hsrc.2⟩, hj, hjz⟩, hLine⟩
+  obtain ⟨l, hl, hLine⟩ := attSourcedByLockBy_iff.mp (attSourcedByLockBy_resetFast hv hnc hD hF)
+    j w t o hs ho hjz hh a hm hH
+  exact ⟨l, boundedHighSource_of_resetFast hl (sendsAt_time hs).2 hjz, hLine⟩
 
-/-- Source comparison only uses closure at the current cast. For an older anchor,
-compare the targets directly or supply beacon carry to the source's counted ballot. -/
+/-- Source comparison only uses closure at the current cast. Same-caster locks compare
+in the local lock chain before any lookback. An older anchor that is not comparable this
+way can be compared directly or carried to the source's counted ballot. -/
 theorem statusLockNoSplit_of_sources_by_comp (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q) (hQc : StatusCutSourceBy r Q z)
@@ -244,6 +261,25 @@ theorem statusLockNoSplit_of_sources_by_comp (hv : (epbsSystem ep V).Valid r)
   have key : ∀ y, RunExtends r L.target y → RunExtends r l₀.target y → False := fun y h₁ h₂ =>
     not_runExtends_siblings hv hnc hB hst hst' hne (hLt ▸ h₁)
       (hBr ▸ runExtends_trans hl₀B h₂)
+  let pre := Reads.atCut r (r.2.key c.signer) j
+  let Φ := eraseFrame (Goldilocks.Node.frame pre.node)
+  by_cases hLocal : L ∈ pre.node.ac.locks ∧ (∃ X ∈ Φ.tree, X.root = L.target.root) ∧
+      (∃ X ∈ Φ.tree, X.root = l₀.target.root)
+  · obtain ⟨hmem, hLroot, h₀root⟩ := hLocal
+    obtain ⟨q, hq, -, hHon⟩ := emittedAt_iff.mp hc
+    have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
+    have hvj : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime j) :=
+      fun hf => (hqt ▸ hHon) (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hi) hf)
+    have hnode := AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key c.signer) j)
+    have hF := (Goldilocks.Store.cache_invariants _ _ _ _ hnode.1).1
+    have hsub := store_subset_honestBlocks hv hi.le hvj
+    have hchain := (Family.frame_wellFormed_atCut r (r.2.key c.signer) j).2.2.2.2
+    rcases AC.locksComparable_iff.mp (AC.lockChain_iff.mp hchain) L hmem l₀ hl₀
+      hLroot h₀root with h | h
+    · exact key l₀.target (runExtends_of_local hsub (hsub hF) (LocalExtends.of_erase h))
+        ⟨B, hB, .refl⟩
+    · exact key L.target ⟨B, hB, .refl⟩
+        (runExtends_of_local hsub (hsub hF) (LocalExtends.of_erase h))
   have hjL : jL < j := by
     have hlt' := emittedAt_time_lt hv haL hc (haLs ▸ hlt)
     by_contra hle
@@ -253,9 +289,9 @@ theorem statusLockNoSplit_of_sources_by_comp (hv : (epbsSystem ep V).Valid r)
   · exact key aL.target hLaL (hEarly aL jL hjL haL haLs)
   rcases lt_trichotomy L.slot l₀.slot with hs | hs | hs
   · obtain ⟨-, a, ja, hja, ha, has, hl₀a⟩ := refinedCountedBefore_iff.mp hC l₀ j hQ₀
-    have hjaz := (cutTime_le hv (by omega : ja + 1 ≤ j) hi.le).trans (hQz l₀ j hQ₀)
+    have hjaz := (cutTime_le hv (by omega : ja + 1 ≤ j + 1) hi).trans hjz
     have hLa := statusPrior_iff.mp hprior L n hL hst a ja hja ha hjaz (by omega)
-      (hBA L n hL (hQz L n hL) a ja ha hjaz (by omega))
+      (hBA L n hL (hQz L n hL) a ja ha hjaz (has ▸ hs))
     exact key a.target hLa hl₀a
   · rcases nodesComparable_iff.mp (refinedSameSlot_iff.mp hS L n l₀ j hL hQ₀ hs) with h | h
     · exact key l₀.target h ⟨B, hB, .refl⟩

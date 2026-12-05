@@ -134,7 +134,7 @@ private theorem eraseBlock_root' {n : Nat} (B : Beacon n) : (eraseBlock B).root 
 
 /-- Refined paths of the erased frame are paths of the raw frame: erasure keeps roots and child
 bindings. -/
-private theorem extends_raw_of_erase {n : Nat} {Φ : Frame n} {x y : Node}
+theorem extends_raw_of_erase {n : Nat} {Φ : Frame n} {x y : Node}
     (hxy : Extends (eraseFrame Φ) x y) : Extends Φ x y := by
   induction hxy with
   | refl => exact .refl
@@ -148,7 +148,7 @@ private theorem extends_raw_of_erase {n : Nat} {Φ : Frame n} {x y : Node}
 
 variable (r : (epbsSystem ep V).Run) (y : V) (k : Nat) in
 /-- The raw frame of a cut: finite, roots injective, holding its root, and anchored at it. -/
-private theorem rawFrame_wellFormed :
+theorem rawFrame_wellFormed :
     let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
     Φ.tree.Finite ∧ Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree ∧
       Φ.F ∈ Φ.tree ∧
