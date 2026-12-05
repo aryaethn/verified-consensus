@@ -2448,11 +2448,25 @@ ballots extend it.
 - **A late old-slot block D** can raise hmax only through a justified entry E named by honest
   rows, which is in S by the above. D itself need not be in S.
 
-**Residual (same-instant boundary).** A row signed at exactly `ts(s+1)+Δ` from an optimistic
-slot-(s+1) lock, carried in a faulty block delivered at that instant before the caster's tick.
-Its entry lies below a slot-(s+1) block C, but C need not be in the caster's tree. This closes
-if same-time deliveries are processed after the cast tick, or with a zero-delay exclusion.
-Not traced further.
+**Residual (same-instant boundary): closed.** The worry was a row signed at exactly
+`ts(s+1)+Δ` from an optimistic slot-(s+1) lock, carried in a faulty block delivered at that
+instant before the caster's tick. The run model rules out every step of it.
+- **Event order.** At equal times, restarts come first, then ticks, then deliveries
+  (`Spec/Model/Run.lean:77-83`, `ExecutionValid.sorted`). So every object delivered at time t is
+  processed after every node's tick at t.
+- **Rows are signed only inside ticks, at public times.** `.attest` is in the tick's duty list
+  after `.tick`/`.receive` (`Family.lean:368-371`), not in `deliverDuties`, and acts only when
+  `Δ ∣ t` (`Family.lean:323-326`).
+- **No optimistic slot-(s+1) lock exists at y's attest at `ts(s+1)`.** y's tick at `ts(s+1)` sees only
+  deliveries before `ts(s+1)`. Slot-(s+1) ballots cannot arrive earlier: `Pool.receive` needs
+  `v.slot ≤ slot t` (`Ballots.lean:49`).
+- So a row sourced from such a lock is signed at the earliest at `ts(s+1)+Δ`, in y's tick. Any
+  block carrying it reaches the caster in a delivery event at time ≥ `ts(s+1)+Δ`, phase 2. That
+  is after the caster's deadline cast in its own tick at `ts(s+1)+Δ`, and after any earlier
+  early cast.
+- **Every row in the cast frame is therefore covered by the main argument.** Its source lock is
+  `regular (s−1)` or older, or optimistic for slot ≤ s. That lock is backed by an honest ballot
+  of slot ≤ s, so the named entry is in S. §26 holds with the status-level premise alone.
 
 **Without the status-level premise** an honest slot-(s−1) lock on ⟨X,st'⟩ would make E sit on
 the sibling status: S keeps E and drops ⟨X,st⟩. That is a carry failure, not a late-block issue.
