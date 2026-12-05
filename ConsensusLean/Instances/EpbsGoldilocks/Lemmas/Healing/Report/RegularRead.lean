@@ -1014,6 +1014,39 @@ theorem closeStoredLocks_of_window_casts {g b : Time} {s₀ N M : Nat} {top : Pr
   · obtain ⟨c, hsup, hheld, hcn, hct, -⟩ := hvotes n hn
     exact ⟨c, hsup, hheld, hcn, hct ▸ .refl⟩
 
+/-- Main's healing report input, from warm slot unanimity and the later fast-lock carry.
+The next-slot ancestry needed at the close is derived here, not a supplier premise. -/
+theorem acHealing_report_follow
+    (heads : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+        HeadsTargetProposal r B)
+    (carry : ∀ (r : (epbsSystem ep V).Run) g b s₀ N M top J,
+      WindowFastCarry r g b s₀ N M top J) :
+    ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      ∀ y, r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+      ∃ j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+        R ∈ HonestBlocks r ∧ slotStart r B.slot ≤ evtTime r j ∧
+        evtTime r j ≤ slotStart r (B.slot + 1) + 2 * r.1.ΔAC ∧
+        Goldilocks.Anc (HonestBlocks r) B R ∧
+        ∀ w k, r.2.point.HonestAt w (evtTime r k) → ∀ e ∈ eventLog r w k, ∀ ℓ, e.cut = .ac ℓ →
+        ℓ.call = .proposal → ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+          e.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+        slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
+        ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
+          Goldilocks.Anc (HonestBlocks r) R D := by
+  intro r g b hh hnet hcatch hb s₀ N M top J hW hg hNb
+  have hcasts := heads r g b hh hnet hcatch hb s₀ N M top J hW hg hNb
+  exact reportFollow_of_heads_locks hh hnet hcatch hb hW hg hNb hcasts
+    (fun i B hB hwarm hBN => closeStoredLocks_of_window_casts hh hnet hb hW hg hNb
+      hB (by omega) hBN (hcasts i B hB hwarm hBN)) (carry r g b s₀ N M top J)
+
 end Consensus.EpbsGoldilocks
 
 end

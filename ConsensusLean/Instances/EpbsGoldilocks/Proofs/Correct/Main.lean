@@ -26,6 +26,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry
@@ -399,9 +400,6 @@ private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
 
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
 theorem optimisticBeacon
-    (hfast : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
-      ∀ g aR, DrainedAt ep r g aR b.slot (slotStart r b.slot + 2 * r.1.ΔAC) →
-      (∃ j, i = j + 1) ∧ NextSlotFastCarry r b)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
       ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
@@ -426,8 +424,14 @@ theorem optimisticBeacon
   have hcz : r.2.cutTime (k + 1) ≤ 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC := by linarith
   have hA := attSourcedByLock_of_drained hv hnc hD
   have hseed := seedCarry_of_openingBallot hv hnc hD hF hK hc hcs hcr hcz
-  obtain ⟨⟨j, hij⟩, hnext⟩ := hfast r avail i b ctx g aR hD
   have hti := Proposed.evtTime_eq_slotStart hP
+  obtain ⟨q, hq, _, hqa⟩ := post_snapshot_event_of_reset hD.2.2.2.1.2.1
+    (resetCut_lt_of_isReset hD.2.2.2.1.2.1)
+  have haR := (evtTime_nonneg hv q).trans hqa
+  have hbefore : aR < slotStart r b.slot :=
+    (slotStart_drain_bounds (r := r) (ep := ep) haR).1.trans_le
+      (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hD.2.2.2.2.1) (by positivity))
+  have hqi : q < i := lt_of_evtTime_lt hv hq (hti.symm ▸ hqa.trans_lt hbefore)
   have hy : r.2.point.HonestAt (r.2.key b.proposer) (evtTime r i) := by
     rw [hti]
     exact fun hf => hprop (r.2.point.faultyAt_mono (le_add_of_nonneg_right hΔ.le) hf)
@@ -436,8 +440,8 @@ theorem optimisticBeacon
     ⟨hi.le, honestAt_of_le (cutTime_le hv (Nat.le_succ i) hi) hy⟩
   have hz : slotStart r b.slot ≤ slotStart r b.slot + 2 * r.1.ΔAC :=
     le_add_of_nonneg_right (by positivity)
-  have hFLC := fastLocksComparable_of_drained_seed hv hnc hD hadm hP
-    (show b.slot = b.slot - 1 + 1 by omega) hij hb hcut hy (hti.symm ▸ hz) hseed hnext
+  have hFLC := fastLocksComparable_of_drained_run hv hnc hD hadm hP
+    (show b.slot = b.slot - 1 + 1 by omega) (show i = i - 1 + 1 by omega) hb hcut hy (hti.symm ▸ hz)
   let m := ((epbsSystem ep V).trace r).endCut (slotStart r b.slot - 1)
   have hm : m ≤ r.2.events.length := Nat.findGreatest_le _
   have hmC : r.2.cutTime m < slotStart r b.slot := by

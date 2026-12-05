@@ -57,7 +57,7 @@ theorem ballotAbove_of_boundedHighSource (hv : (epbsSystem ep V).Valid r)
   · exact ballotAbove_of_high_slow_of_reset_floor hv hnc hD hL hnz hf
   · exact ballotAbove_of_high_fast_of_drained hv hnc hD hL hn hnz hf
 
-private theorem boundedHighSource_counted (hv : (epbsSystem ep V).Valid r)
+theorem boundedHighSource_counted (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 2))
@@ -91,7 +91,7 @@ private theorem boundedHighSource_counted (hv : (epbsSystem ep V).Valid r)
   exact ⟨⟨P, store_subset_honestBlocks hv hn hvn hP, hPr⟩, a, j, by omega, ha, hs,
     runExtends_trans hPath (runExtends_of_tally hv hi hwi hRq hExt), hh⟩
 
-private theorem boundedSource_sameSlot (hv : (epbsSystem ep V).Valid r)
+theorem boundedSource_sameSlot (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ : Nat} (hnet : NetService r g z)
     (hF : CommitteeHonestHalf r σ) (hg : g ≤ 4 * r.1.ΔAC * σ)
     {L K : Lock} {n m : Nat} (hL : SourceLock r σ L n) (hK : SourceLock r σ K m)
