@@ -293,6 +293,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; reached only through Sleepy.Invariant and RunAncestry (the exception above)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Adjacent consumes honest_heads_target_proposal_of_deadline; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "Outage sampling uses the FULL-vote and FULL-parent readiness and envelope admission facts."
