@@ -396,40 +396,6 @@ theorem final_child_best_of_proposer_tip_subset {sp : Goldilocks.AC.ACParams}
     (congrArg Finset.card hView.1.symm)
     (score_eq_of_shared_support hΨ hΦ hRooted hSub hView hSupport hDp hDs' .pending).symm
 
-/-- A resolved status cannot receive singleton HEAD support at its own slot. -/
-private theorem proposer_fresh_support_off_split {sp : Goldilocks.AC.ACParams} {P : State sp.n}
-    {p : Tally sp.n} (hP : WalkInput sp p true P) {k : Nat} (ht : sp.slot p.time = k + 1)
-    (hFin : p.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree)
-    {B : Beacon sp.n} (hB : B ∈ p.frame.tree) (hs : B.slot = k) {s : Status}
-    (hne : s ≠ .pending) {v : HeadVote sp.n} (hv : v ∈ p.heads.support) :
-    ¬ Extends p.frame ⟨B.root, s⟩ v.target := by
-  classical
-  obtain ⟨D, hD, hDr, hDs⟩ := tally_proposer_support sp P hP ht v hv
-  have hViews : AC.views sp P p.frame p.time true = p.heads :=
-    congrArg Tally.heads (List.cons.inj hP).1
-  rw [← hViews] at hv
-  have hv : v ∈ (P.headView p.frame k ⊤).support := by simpa [AC.views, ht] using hv
-  obtain ⟨hheld, hstamp⟩ := Finset.mem_filter.mp hv
-  have vs : v.slot = k := by
-    simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq] at hheld
-    obtain ⟨⟨w, t⟩, ⟨_, hw, _⟩, rfl⟩ := hheld
-    exact hw
-  intro hpath
-  obtain ⟨E, hE, hEr, hBE⟩ := slot_le_of_extends hRoot hpath hB rfl
-  obtain rfl := hRoot hE hD (hEr.trans hDr.symm)
-  have heq : E.slot = k := le_antisymm hDs (hs ▸ hBE)
-  have hr := root_eq_of_extends_slot hRoot hB hpath hE hEr (hs.symm ▸ hDs)
-  unfold State.headStamp at hstamp
-  split at hstamp
-  · rename_i hshape
-    obtain ⟨X, hX, hXr, _, hXp⟩ := hshape
-    obtain rfl := hRoot hX hE (hXr.trans hEr.symm)
-    have hvEq : v.target = ⟨B.root, .pending⟩ :=
-      (Node.mk.injEq ..).mpr ⟨hr, hXp (heq.trans vs.symm)⟩
-    have hback := split_extends hB .pending s (fun h => (h rfl).elim)
-    exact hne (congrArg Node.status (extends_antisymm hFin hRoot (hvEq ▸ hpath) hback))
-  · exact (not_top_lt hstamp).elim
-
 /-- A nontrivial path to the proposal's PENDING node ends at its unique binding edge; with
 the cast line below the binding parent shared, the path reaches it in the smaller frame. -/
 theorem extends_proposer_tip_of_line {n : Nat} {Φ Ψ : Frame n}
