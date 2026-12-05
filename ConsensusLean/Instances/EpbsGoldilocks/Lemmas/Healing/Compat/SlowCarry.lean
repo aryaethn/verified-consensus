@@ -486,6 +486,57 @@ theorem regularRead_pool_before_successor {V : Type} [Fintype V] [DecidableEq V]
   · exact ⟨has, Or.inr ⟨a₁, a₂, h12, h1, h2, hk1, hk2, hs1.trans has, hs2.trans has,
       by simpa only [has, F, H] using hu1, by simpa only [has, F, H] using hu2⟩⟩
 
+open Classical Goldilocks.AC in
+/-- Frozen pool entries survive the declaration merge even without target evidence. -/
+private theorem AC.views_held_of_frozen {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n}
+    {t u : Time} {a : HeadVote sp.n} (hs0 : sp.slot t ≠ 0) (hs : a.slot = sp.slot t - 1)
+    (hu : u < freeze sp (sp.slot t)) (ha : (a, u) ∈ A.heads) :
+    a ∈ (views sp A Φ t false).held := by
+  have h : a ∈ (A.headView Φ (sp.slot t - 1) (ETime.of (freeze sp (sp.slot t)))).held := by
+    unfold State.headView Pool.read
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter]
+    exact ⟨(a, u), ⟨ha, decide_eq_true ⟨hs,
+      WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr hu)⟩⟩, rfl⟩
+  unfold views
+  simp only [hs0, ↓reduceIte, Bool.false_eq_true]
+  exact (merge_base _ _ _ _ _).1 h
+
+open Family in
+/-- All supporters of the regular read are held or represented by a conflicting pair
+in the actual merged successor view. Resolution is not needed to count held names. -/
+theorem regularRead_relayed_to_castView {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {g z : Time} (hnet : NetService r g z) {w : V} {i j s : Nat}
+    {R Q : Tally (Fintype.card V)} {b : HeadVote (Fintype.card V)} {x : Node}
+    {A : State (Fintype.card V)} (hR : RegularRead r w i R s x) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hb : EmittedAt r b j) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hslot : b.slot = (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time)
+    (hPool : (Reads.atCut r (r.2.key b.signer) j).node.ac.heads ⊆ A.heads) :
+    ∀ a ∈ R.heads.support, HoldsOrEquivocates
+      (AC.views (params (Reads.atCut r (r.2.key b.signer) j)) A Q.frame Q.time false) a := by
+  let sp := params (Reads.atCut r (r.2.key b.signer) j)
+  have hs : sp.slot Q.time = s + 1 := hslot.symm.trans hbs
+  have hF : Goldilocks.AC.freeze sp (sp.slot Q.time) = 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+    rw [hs]
+    unfold Goldilocks.AC.freeze
+    rw [show ((s + 1 : Nat) : Int) - 1 = s by omega]
+    rfl
+  have held {a : HeadVote (Fintype.card V)} (ha : a.slot = s)
+      (h : ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+        (a, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.heads) :
+      a ∈ (AC.views sp A Q.frame Q.time false).held := by
+    obtain ⟨t, ht, h⟩ := h
+    apply AC.views_held_of_frozen (u := t) (hs0 := hs ▸ Nat.succ_ne_zero s)
+    · rw [hs, Nat.add_sub_cancel]; exact ha
+    · rw [hF]; exact ht
+    · exact hPool h
+  intro a ha
+  obtain ⟨hsa, h | ⟨a₁, a₂, h12, h1, h2, hk1, hk2, hs1, hs2, hu1, hu2⟩⟩ :=
+    regularRead_pool_before_successor hv hnet hR hg hb hbs hjz ha
+  · exact holdsOrEquivocates_iff.mpr (Or.inl (held hsa h))
+  · exact holdsOrEquivocates_iff.mpr (Or.inr ⟨a₁, held hs1 hu1, a₂, held hs2 hu2,
+      h12, h1, h2, hk1, hk2, hs1.trans hsa.symm, hs2.trans hsa.symm⟩)
+
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
 the successor view. The backward relay accounts for all held names, including merged ones.
