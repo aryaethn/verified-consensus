@@ -891,13 +891,13 @@ theorem tickOK_iff (t : Time) (L : Local ep (Model.pubOf E)) : TickOK t L ↔
     L.time = t ∧ L.atTick = true ∧ SlotBound L ∧ PendingOK L := Iff.rfl
 
 /-- A record that cannot unblock a non-stale queued item. -/
-def Harmless (t : Time) (o : (Model.protoOf (epbsFamily ep) E).Object) : Prop :=
+def OwnHarmless (t : Time) (o : (Model.protoOf (epbsFamily ep) E).Object) : Prop :=
   (∀ i, o.msg ≠ .item i) ∧ (∀ x, o.msg ≠ .data (.ac (.observation x))) ∧
     ∀ e : Envelope (Model.pubOf E).n, o.msg = .data (.ac (.envelope e)) →
       ∀ L : Local ep (Model.pubOf E), e.slot = (params L).slot t
 
 theorem TickOK.recordOwn {t : Time} {L : Local ep (Model.pubOf E)} (h : TickOK t L)
-    {o : (Model.protoOf (epbsFamily ep) E).Object} (ho : Harmless t o) (ds) :
+    {o : (Model.protoOf (epbsFamily ep) E).Object} (ho : OwnHarmless t o) (ds) :
     TickOK t (Family.recordOwn L o ds) := by
   refine ⟨(recordOwn_time L o ds).trans h.1, (recordOwn_atTick L o ds).trans h.2.1,
     h.2.2.1.recordOwn o ds, h.2.2.2.recordOwn h.2.2.1 h.2.1 ds ho.1 ho.2.1 fun e he => ?_⟩
@@ -930,20 +930,21 @@ theorem gossip_msg (st : Local ep (Model.pubOf E)) (t : Time) :
   · obtain rfl := List.mem_singleton.mp h
     rfl
 
-theorem harmless_iff (t : Time) (o : (Model.protoOf (epbsFamily ep) E).Object) : Harmless t o ↔
+theorem ownHarmless_iff (t : Time) (o : (Model.protoOf (epbsFamily ep) E).Object) :
+    OwnHarmless t o ↔
     (∀ i, o.msg ≠ .item i) ∧ (∀ x, o.msg ≠ .data (.ac (.observation x))) ∧
       ∀ e : Envelope (Model.pubOf E).n, o.msg = .data (.ac (.envelope e)) →
         ∀ L : Local ep (Model.pubOf E), e.slot = (params L).slot t := Iff.rfl
 
 theorem harmless_drain {t : Time} {U : Local ep (Model.pubOf E)} (hU : OutEnv U) (ht : U.time = t)
     {m cs} (hm : (m, cs) ∈ U.outbox ++ U.forwards.map forwardCandidate)
-    (c : (Model.protoOf (epbsFamily ep) E).Object) (hc : c.msg = m) : Harmless t c := by
+    (c : (Model.protoOf (epbsFamily ep) E).Object) (hc : c.msg = m) : OwnHarmless t c := by
   rcases List.mem_append.mp hm with hm | hm
   · obtain ⟨m', hm', hx⟩ := hU _ hm
     obtain ⟨hx, hen⟩ := (envSlot_iff _ _).mp hx
     simp only at hm'
     subst hm'
-    refine (harmless_iff t c).mpr ⟨fun i h => (by rw [hc] at h; cases h), fun x h => ?_,
+    refine (ownHarmless_iff t c).mpr ⟨fun i h => (by rw [hc] at h; cases h), fun x h => ?_,
       fun e h L => ?_⟩
     · rw [hc] at h; cases h; exact hx x rfl
     · rw [hc] at h; cases h; rw [hen e rfl, ht]
@@ -952,7 +953,7 @@ theorem harmless_drain {t : Time} {U : Local ep (Model.pubOf E)} (hU : OutEnv U)
     have h₂ := forwardCandidate_ne_ac f
     rw [hf] at h₁ h₂
     simp only at h₁ h₂
-    exact (harmless_iff t c).mpr ⟨fun i h => h₁ i (hc ▸ h), fun x h => h₂ _ (hc ▸ h),
+    exact (ownHarmless_iff t c).mpr ⟨fun i h => h₁ i (hc ▸ h), fun x h => h₂ _ (hc ▸ h),
       fun e h => absurd (hc ▸ h) (h₂ _)⟩
 
 /-- **A tick ends with every queued item blocked or stale.** The trailing `.retry` duty leaves
@@ -1001,7 +1002,7 @@ theorem tick_tickOK (nd : CallLog.EngineNode ep E) (y : V) (t : Time)
     refine hL.recordOwn ?_ _
     obtain ⟨mc, hmc, rfl⟩ := Model.mem_gossipCandidates.mp hc
     have hm := gossip_msg _ t mc hmc
-    refine (harmless_iff t _).mpr ⟨fun i h => ?_, fun x h => ?_, fun e h => ?_⟩ <;>
+    refine (ownHarmless_iff t _).mpr ⟨fun i h => ?_, fun x h => ?_, fun e h => ?_⟩ <;>
       (change mc.1 = _ at h; rw [hm] at h; cases h)
 
 /-- The clock, the cleared tick flag, the queue bound and `PendingOK`, in a delivery. -/

@@ -8,6 +8,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OwnCarriedRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapRun
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
@@ -207,7 +209,7 @@ theorem served_ancestor (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
     {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hne : NoEarlyCopy r) (hnw : NewWrapperReleased r) (hop : OwnPartsNow r)
-    (hsn : SeenNotFuture r) {z : Time} (hz : z ≤ r.2.horizon)
+    (hsn : SeenNotFuture r) (hcs : ReleaseCarriedSeen r) {z : Time} (hz : z ≤ r.2.horizon)
     {x : V} {i : Nat} (hx : r.2.point.HonestAt x (evtTime r i)) (hil : i < r.2.events.length)
     {B : Beacon (Fintype.card V)}
     {y : V} {j : Nat} (hy : r.2.point.HonestAt y (evtTime r j)) (hc : IsCall r y j)
@@ -227,7 +229,7 @@ theorem served_ancestor (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
   have hΔ : (1 : Int) ≤ r.1.ΔAC := Int.add_one_le_of_lt r.1.ΔAC_pos
   have hjh : evtTime r j ≤ r.2.horizon :=
     ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (j+1) hjl
-  have hmsg : MsgRow r g z := (msgRow_iff r g z).mpr (netService_message hv hh hne hz)
+  have hmsg : MsgRow r g z := (msgRow_iff r g z).mpr (netService_message hv hh hne hcs hz)
   -- an event before the deadline of an earlier source is before `m`
   have before_m : ∀ {k}, k < r.2.events.length →
       evtTime r k < max (evtTime r i) g + r.1.ΔAC → k < m := by
@@ -371,8 +373,9 @@ theorem served_ancestor (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
       exact tree_of_logged_call hv hnc hp₀ hc₀ hp hce (by omega) hCB hFB
   exact held_atCut_mono y (by omega) hCl
 
-/-- **Block row of NetService from Healthy**, given `NoEarlyCopy`, `NewWrapperReleased`,
-`OwnPartsNow` and `SeenNotFuture`. With `D = max τ g + Δ` and `m` the first
+/-- **Block row of NetService from Healthy**, given `NoEarlyCopy`; `NewWrapperReleased`,
+`OwnPartsNow`, `SeenNotFuture` and `ReleaseCarriedSeen` are discharged from `Valid`. With
+`D = max τ g + Δ` and `m` the first
 event at or after `D`, `B` is in the reader's tree at `m` (`served_ancestor`), so it was accepted
 at an event before `m`, hence before `D`. Open: an honest node's own block call refused by its own
 store. -/
@@ -380,8 +383,7 @@ theorem netService_block (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
     (hadm : Admissible ep r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    (hne : NoEarlyCopy r) (hnw : NewWrapperReleased r) (hop : OwnPartsNow r)
-    (hsn : SeenNotFuture r) {z : Time} (hz : z ≤ r.2.horizon) :
+    (hne : NoEarlyCopy r) {z : Time} (hz : z ≤ r.2.horizon) :
     ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →
     ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
       deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
@@ -410,7 +412,12 @@ theorem netService_block (hv : (epbsSystem ep V).Valid r)
     Anc.mono (fun X (hX : X ∈ HonestBlocks r) => by
       obtain ⟨w, k, _, _, _, _, _, hX⟩ := hX
       exact FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, k, hX⟩) hF
-  have hBm := served_ancestor hv hnc hadm hh hne hnw hop hsn hz hx hil hy hc hzj hdl hFB
+  have hnw : NewWrapperReleased r := (newWrapperReleased_iff r).mpr (new_wrapper_released hv)
+  have hop : OwnPartsNow r := (ownPartsNow_iff r).mpr (Family.released_signed_parts_now hv)
+  have hsn : SeenNotFuture r := (seenNotFuture_iff r).mpr (Family.seen_not_future hv)
+  have hcs : ReleaseCarriedSeen r := (releaseCarriedSeen_iff r).mpr
+    fun _ _ _ hs _ hO _ ho _ hm => Family.release_carried_seen_own hv hs hO ho hm
+  have hBm := served_ancestor hv hnc hadm hh hne hnw hop hsn hcs hz hx hil hy hc hzj hdl hFB
     hmj hm B.slot B rfl (accept_tree hv hA) .refl
   rcases tree_first y hBm with hB0 | ⟨k, hkm, h1, h2⟩
   · exfalso

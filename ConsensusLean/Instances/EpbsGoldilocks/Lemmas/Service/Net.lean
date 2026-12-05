@@ -140,19 +140,19 @@ theorem release_signer {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
   · exact r.2.deliver_signer _ y o t hO
 
 /-- A carried AC message of a released object is in its releaser's `seen` after the event.
-Restricted to AC messages: a carried forwarding wrapper need not be in `seen`. Carried objects in
-`seen` are covered by `carried_seen_of_release`. Open: the node's own signed AC emission carried
-by its signed forward. It was recorded into `seen` by the release of the emission itself earlier
-in the same draining duty (the outbox precedes the forwards), which needs the engine's release
-order and the `releasable` check tied to the protocol's `seen`. -/
-theorem release_carried_seen {r : (epbsSystem ep V).Run}
-    {y : V} {k : Nat} {t : Time} (hs : r.2.SendsAt y k t)
-    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k)
-    {o : Object (Fintype.card V)} (ho : o ∈ O.carried) {m : Message (Fintype.card V)}
-    (_hm : o.msg = .data (.ac m)) : o ∈ (Reads.atCut r y (k+1)).seen := by
-  rcases (owned_iff _ _).mp (carried_seen_of_release r hs hO o ho) with h | _
-  · exact h
-  · sorry
+Restricted to AC messages: a carried forwarding wrapper need not be in `seen`. Supplied by
+`release_carried_seen_own` (Lemmas/AC/OwnCarriedRun.lean, an FG-layer module). -/
+def ReleaseCarriedSeen (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ (y : V) (k : Nat) (t : Time), r.2.SendsAt y k t →
+    ∀ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt k →
+    ∀ o : Object (Fintype.card V), o ∈ O.carried → ∀ m : Message (Fintype.card V),
+      o.msg = .data (.ac m) → o ∈ (Reads.atCut r y (k+1)).seen
+
+theorem releaseCarriedSeen_iff (r : (epbsSystem ep V).Run) : ReleaseCarriedSeen r ↔
+    ∀ (y : V) (k : Nat) (t : Time), r.2.SendsAt y k t →
+      ∀ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt k →
+      ∀ o : Object (Fintype.card V), o ∈ O.carried → ∀ m : Message (Fintype.card V),
+        o.msg = .data (.ac m) → o ∈ (Reads.atCut r y (k+1)).seen := Iff.rfl
 
 theorem sendsAt_time {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
     (hs : r.2.SendsAt y k t) : evtTime r k = t ∧ k < r.2.events.length := by
@@ -287,10 +287,10 @@ theorem not_futureSlot_of_released {r : (epbsSystem ep V).Run} (hv : (epbsSystem
     exact not_futureSlot_mono (not_futureSlot_at_release hv hop hsn
       (honestAt_of_le ht' hxt) hs' hO' hsig ho) ht'
 
-/-- **Message row of NetService from Healthy**, given `NoEarlyCopy`. -/
+/-- **Message row of NetService from Healthy**, given `NoEarlyCopy` and `ReleaseCarriedSeen`. -/
 theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {g : Time} (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    (hne : NoEarlyCopy r) {z : Time} (hz : z ≤ r.2.horizon) :
+    (hne : NoEarlyCopy r) (hcs : ReleaseCarriedSeen r) {z : Time} (hz : z ≤ r.2.horizon) :
     ∀ x i m, r.2.point.HonestAt x (evtTime r i) → SendOrAdmitAt r x i m →
     ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
       deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
@@ -345,7 +345,7 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
       have h1 : (0:Int) + 1 ≤ r.1.ΔAC := Int.add_one_le_of_lt r.1.ΔAC_pos
       linarith [le_max_left τ g]
     · obtain ⟨k', hk', hcall⟩ :=
-        msgCallAt_of_seen r y (release_carried_seen hsk hOk hcar hm) hm ha
+        msgCallAt_of_seen r y ((releaseCarriedSeen_iff r).mp hcs _ _ _ hsk _ hOk _ hcar _ hm) hm ha
       exact finish k' ((evtTime_mono hv (Nat.lt_succ_iff.mp hk') hkl).trans (htk ▸ ht')) hcall
   · have htk : evtTime r k = t' := evtTime_of_getElem hek
     have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hek).1
