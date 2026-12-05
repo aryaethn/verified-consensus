@@ -21,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFrameAnchor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -28,12 +29,15 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
@@ -647,12 +651,9 @@ def OpeningCastCover (r : (epbsSystem ep V).Run) (s k : Nat) (x : Node)
     ∀ (q : Tally (Fintype.card V)),
       q ∈ Reads.talliesAt r (r.2.key a.signer) k → q.emittedHead = some a →
       let sp := Family.params (Reads.atCut r (r.2.key a.signer) k)
-      (∀ w : Node, (∃ B ∈ q.frame.tree, B.root = w.root) →
-        Extends q.frame ⟨q.frame.F.root, .pending⟩ w) ∧
-      (RunExtends r x ⟨q.frame.F.root, .pending⟩ ∨
+      RunExtends r x ⟨q.frame.F.root, .pending⟩ ∨
         ∀ A, WalkInput sp q false A →
-          ∃ b ∈ q.frame.tree, x = ⟨b.root, .pending⟩ ∧ b.slot ≤ s ∧ q.frame.tree.Finite ∧
-            Extends q.frame ⟨q.frame.F.root, .pending⟩ x ∧
+          ∃ b ∈ q.frame.tree, x = ⟨b.root, .pending⟩ ∧ b.slot ≤ s ∧
             ∃ (seats H : Finset (Fin sp.n)), H ⊆ seats ∧ 3 * (seats \ H).card < seats.card ∧
               (AC.views sp A q.frame q.time false).participants ⊆ seats ∧
               (∀ m ∈ H, ∃ c ∈ (AC.views sp A q.frame q.time false).held, c.signer = m ∧
@@ -663,7 +664,7 @@ def OpeningCastCover (r : (epbsSystem ep V).Run) (s k : Nat) (x : Node)
                   ∀ w, Extends q.frame ⟨q.frame.F.root, .pending⟩ w → Extends q.frame w x → d w) ∧
               ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ x →
                 ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
-                  (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+                  (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id
 
 /-- Transfer the opening through the actual HEAD counted by the adjacent optimistic read. -/
 theorem opening_extends_adjacent_cast (hv : (epbsSystem ep V).Valid r)
@@ -672,32 +673,28 @@ theorem opening_extends_adjacent_cast (hv : (epbsSystem ep V).Valid r)
   obtain ⟨q, hq, head, honest⟩ := emittedAt_iff.mp cast
   obtain ⟨A, -, clock, -, -, inj, walk, -, -, -, -, ⟨self, e, he, msg⟩, -⟩ :=
     walkInput_of_head_cast r hv hq head
-  have floor := cast_frame_F_mem r hv hq head
+  have frame := deadline_cast_frame_ok hv hq head
+  have floor := frame.rooted.1
+  have rooted (w : Node) (hw : ∃ B ∈ q.frame.tree, B.root = w.root) :
+      Extends q.frame ⟨q.frame.F.root, .pending⟩ w := castFrame_anchored hv hq head hw
   have hi := emittedAt_lt_length hv cast
   have cut : r.2.cutTime (k + 1) = q.time := by
     obtain ⟨ev, hev, ht⟩ := cast_event r hv hq head
     exact (Family.evtTime_of hev).trans ht
   have lift {u v : Node} (path : Extends q.frame u v) : RunExtends r u v :=
     runExtends_of_tally hv hi (cut.symm ▸ honest) hq path
-  obtain ⟨rooted, below | step⟩ := cover q hq head
+  rcases cover q hq head with below | step
   · exact runExtends_trans below (lift (rooted _ (tryHead_target_root A q.frame q.time
       self floor e he a msg)))
-  · obtain ⟨b, hb, rfl, hbs, finite, hFb, seats, H, sub, faults, part, votes, walk', ready⟩ :=
+  · obtain ⟨b, hb, rfl, hbs, seats, H, sub, faults, part, votes, walk', ready⟩ :=
       step A walk
-    exact lift (AC.tryHead_target_extends finite inj floor hb (by rw [← clock, slot]; omega)
-      hFb seats H sub (by omega) part votes walk' rooted ready self e he a msg)
+    exact lift (AC.tryHead_target_extends frame.finite inj floor hb (by rw [← clock, slot]; omega)
+      (rooted _ ⟨b, hb, rfl⟩) seats H sub (by omega) part votes walk' rooted ready self e he a msg)
 
-/-- Inputs for comparing an opening with a particular indexed lock origin. The
-replay is the supplier's exact AC step, not an assumption about the lock's age. -/
+/-- Inputs for comparing an opening with a particular indexed lock origin.
+AC replay and membership of call-local tallies come from the log itself. -/
 structure BatchOriginRules (r : (epbsSystem ep V).Run)
     (g z : Time) (j s : Nat) (x w : Node) : Prop where
-  replay : ∀ v i, ∀ e ∈ eventLog r v i, ∀ ℓ, e.cut = .ac ℓ → ∃ self,
-      (epbsAC (Family.params (Reads.atCut r v i))).step self e.acPre ℓ.frame
-        (evtTime r i) ℓ.call = (e.acPost, ℓ.emits)
-  tallyAt : ∀ v (i p : Nat) (e : LogEntry (Family.params (Reads.atCut r v i))),
-      (eventLog r v i)[p]? = some e → ∀ (q : Tally (Fintype.card V)),
-      q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length) →
-      q ∈ Reads.talliesAt r v i
   older : ∀ v i p m, i < j → r.2.point.HonestAt v (evtTime r i) →
     ConfirmationAtSlot r v i p m w → m < s →
     ∀ k a, EmittedAt r a k → a.slot = s → evtTime r k ≤ z → a.target = x →
@@ -715,8 +712,8 @@ structure BatchOriginRules (r : (epbsSystem ep V).Run)
       let m := sp.slot t
       ∀ U, OptimisticInput e ℓ t U → Confirmation.optimisticSelect sp Φ t
         (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ m ⊤) = some w →
-        (∃ q ∈ Reads.talliesAt r v i, q.kind = .optimistic ∧ q.slot = m ∧ q.frame = Φ ∧
-          q.heads = U.headView Φ m ⊤) ∧
+        (⟨.optimistic, Φ, t, m, U.headView Φ m ⊤, none, none, none⟩ : Tally sp.n) ∈
+          e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length) ∧
         (m = s + 1 → ∀ k a, EmittedAt r a k → a.slot = m → evtTime r k < evtTime r j →
           OpeningCastCover r s k x a)
 
@@ -742,24 +739,28 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     exact opening_comparable_of_older_confirmation (g := g) hv hnc castTarget beacon status low
   rcases h with h | h
   · obtain ⟨q, hq, kind, select⟩ := h
+    have hRead := (mem_talliesAt_iff hv).mpr ⟨p, e, he, by rwa [tallyDelta_eq]⟩
     rcases batch_regular_origin_age hv hij hj ht
-      (rules.replay v i e (List.mem_of_getElem? he) ℓ hℓ) hq kind with old | same
+      (eventLog_ac_step r hv (List.mem_of_getElem? he) hℓ) hq kind with old | same
     · exact older q.slot ⟨e, he, ℓ, hℓ, Or.inl ⟨q, hq, kind, rfl, select⟩⟩ old
     · have other : RegularRead r v i q s w := regularRead_iff.mpr
-        ⟨hij.trans hj, honest, rules.tallyAt v i p e he q hq, kind, same, same ▸ select⟩
+        ⟨hij.trans hj, honest, hRead, kind, same, same ▸ select⟩
       exact nodesComparable_iff.mp (regularReads_comparable_of_relayed hv hnc
         (regularRelayed_of_netService hv net) read other hg freeze)
   · obtain ⟨U, input, select⟩ := h
-    obtain ⟨tally, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
-    let m := (Family.params (Reads.atCut r v i)).slot (evtTime r i)
+    let sp := Family.params (Reads.atCut r v i)
+    let t := evtTime r i
+    let m := sp.slot t
+    let Φ := eraseFrame ℓ.frame
+    let q : Tally sp.n := ⟨.optimistic, Φ, t, m, U.headView Φ m ⊤, none, none, none⟩
+    obtain ⟨delta, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
+    have hq : q ∈ Reads.talliesAt r v i := (mem_talliesAt_iff hv).mpr
+      ⟨p, e, he, by rw [tallyDelta_eq]; exact delta⟩
     have supporter (hf : SeatHonestMajority r m) :
         ∃ k a, EmittedAt r a k ∧ evtTime r k ≤ evtTime r i ∧ a.slot = m ∧
           RunExtends r w a.target := by
-      obtain ⟨q, hq, kind, slot, frame, heads⟩ := tally
       have count := Confirmation.actual_quorum_of_optimisticSelect (a := w) select .refl
-      obtain ⟨k, a, emitted, sent, hs, below⟩ := batch_optimistic_supporter hv
-        (hij.trans hj) honest hq kind (slot.symm ▸ hf) (by rw [frame, heads]; exact count)
-      exact ⟨k, a, emitted, sent, hs.trans slot, below⟩
+      exact batch_optimistic_supporter hv (hij.trans hj) honest hq rfl hf count
     rcases batch_optimistic_origin_age hv hij hj ht select with h | h | ⟨h, before⟩
     · exact older m ⟨e, he, ℓ, hℓ, Or.inr ⟨rfl, U, input, select⟩⟩ h
     · obtain ⟨k, a, emitted, sent, slot, below⟩ :=
