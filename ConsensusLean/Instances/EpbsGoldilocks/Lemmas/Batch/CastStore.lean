@@ -88,7 +88,7 @@ private theorem castStores_acCall {P0 L : Local ep p} (h : CastStores P0 L)
   obtain ⟨qs', hqs', hf'⟩ := AC.tallyFrames_iff.mp <|
     AC.tallyFrames_step (t := t) nd.ac (Goldilocks.Node.frame nd) L.key c
   have hUfg : U.node.fg = nd.fg := by rw [hU]; rfl
-  have hsub : nd.fg.tree ⊆ U.node.fg.tree := by rw [hUfg] <;> exact fun _ h => h
+  have hsub : nd.fg.tree ⊆ U.node.fg.tree := by rw [hUfg]
   have hUac : U.node.ac.tallies = qs' ++ nd.ac.tallies := by rw [hU]; exact hqs'
   refine ⟨hP.trans (hT.trans hsub), qs' ++ qs, by rw [hUac, hac, hqs, List.append_assoc],
     fun q hm he => ?_⟩
