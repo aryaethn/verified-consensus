@@ -14,6 +14,15 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 import ConsensusLean.Lemmas.Model.Laws
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
@@ -285,6 +294,183 @@ theorem supporter_resolved_at_proposal (hv : (epbsSystem ep V).Valid r)
       hE' ⟨eraseBlock (eraseBlock X), u, List.mem_map.mpr ⟨_, hu, rfl⟩, hDr, hEX⟩
       (by linarith)) le_top)
   · exact hblk
+
+/-- A pool entry of a slot is held in that slot's full view. -/
+theorem mem_headView_top_held {n : Nat} {A : State n} {Φ : Frame n} {s : Nat}
+    {a : HeadVote n} {u : Time} (hu : (a, u) ∈ A.heads) (hs : a.slot = s) :
+    a ∈ (A.headView Φ s ⊤).held := by
+  classical
+  unfold State.headView Pool.read
+  simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq]
+  exact ⟨(a, u), ⟨hu, hs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top u)⟩, rfl⟩
+
+open Classical in
+/-- **An optimistic writer's quorum covers its selection in the proposer's view.** Let `q` be an
+optimistic tally of slot `s`, pooled, recorded by `v₁` at event `j₁`, `v₁` honest after it,
+confirming `x'`, and `x` a node below `x'` in the honest tree rooted in the proposer's read frame.
+At the proposal `C` of slot `s + 1` (proposer honest and calling at the proposal event within the
+service horizon, restarts by `ts(s)`, GST by `ts(s)`), with the honest blocks of every supported
+target above the proposer's finalized block, the proposal's read pool inside the pool after the
+event (`hnext`), honest signers emitting once and fewer than half of the slot-`s` seats faulty,
+the writer's quorum `S` covers `x` in the proposer's full slot-`s` view (`views … true`): every
+signer of `S` equivocates there or holds a resolved ballot at or above `x`, and fewer
+participants are outside `S` or equivocating than `S` has members (`cover_count`). These are the
+`hS` and `hCount` of `AC.walk_proposer_cover`. -/
+theorem proposer_quorum_cover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hs : C.slot = s + 1)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hE : HonestEmitsOnce r)
+    (hHalf : 2 * ((r.2.sel (.c1 s)).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
+    {v₁ : V} {j₁ : Nat} {q : Tally (Fintype.card V)} {x' : Node}
+    (hq : q ∈ Reads.talliesAt r v₁ j₁) (hk : q.kind = .optimistic) (hqs : q.slot = s)
+    (hj₁ : j₁ < r.2.events.length) (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)))
+    (hp : ReadPooled r v₁ j₁ q) (hc : Compat.Confirms (Family.params (Reads.atCut r v₁ j₁)) q x')
+    {x : Node} (hxx' : RunExtends r x x')
+    (hxΦ : ∃ X ∈ (Goldilocks.Node.frame
+      (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node).tree,
+        X.root = x.root)
+    (hF : ∀ b ∈ q.heads.support, ∀ D ∈ HonestBlocks r, D.root = b.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D)
+    (hnext : ∀ e ∈ (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac.heads,
+      e ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.heads) :
+    let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+    let sp := Family.params L
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    let W : Declaration (Fintype.card V) Node := AC.views sp A Φ (4 * r.1.ΔAC * C.slot) true
+    let S := (optimisticSupporters q x').image Ballot.signer
+    (∀ k ∈ S, k ∈ W.participants ∧
+      (1 < (W.held.filter fun (v : HeadVote (Fintype.card V)) => v.signer = k).card ∨
+        ∃ a ∈ W.held, a.signer = k ∧ a ∈ W.support ∧ Extends Φ x a.target)) ∧
+    (W.participants.filter fun k => k ∉ S ∨
+      1 < (W.held.filter fun (v : HeadVote (Fintype.card V)) => v.signer = k).card).card <
+        S.card := by
+  intro L sp A Φ W S
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := hcall.1
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  -- the proposer's full view is the pool's slot-`s` read to `⊤`
+  have hslot : sp.slot (4 * r.1.ΔAC * C.slot) = s + 1 := by
+    rw [← hs]; exact slot_at_start r L C.slot
+  have hW : W = A.headView Φ s ⊤ := by
+    change AC.views sp A Φ (4 * r.1.ΔAC * C.slot) true = _
+    unfold AC.views
+    rw [hslot]
+    simp only [Nat.add_one_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
+    try rfl
+  have memHeld : ∀ a : HeadVote (Fintype.card V), a ∈ W.held ↔
+      a.slot = s ∧ ∃ u, (a, u) ∈ L.node.ac.heads := by
+    intro a
+    rw [hW]
+    constructor
+    · intro h
+      obtain ⟨u, hu, hsl⟩ := AC.mem_headView_held h
+      exact ⟨hsl, u, hu⟩
+    · rintro ⟨hsl, u, hm⟩
+      exact mem_headView_top_held hm hsl
+  have memSupp : ∀ a : HeadVote (Fintype.card V), a ∈ W.held → A.headStamp Φ a < ⊤ →
+      a ∈ W.support := by
+    intro a ha hst
+    rw [hW] at ha ⊢
+    obtain ⟨u, hu, hsl⟩ := AC.mem_headView_held ha
+    exact mem_headView_top_support.mpr ⟨⟨u, hu, hsl⟩, hst⟩
+  -- seats, quorum and faulty seats
+  set seats := r.2.sel (.c1 s)
+  set F := seats.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have hcard := hv.selValid (.c1 s)
+  change seats.card = min ep.headSeats (Fintype.card V) at hcard
+  obtain ⟨hQq, hQs⟩ := optimistic_quorum hk hc
+  have hSseats : S ⊆ seats := by
+    intro k hk'
+    obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hk'
+    have := hp.seated hv b (Finset.mem_union_right _ (hQs b hb).1)
+    rw [hqs] at this
+    exact this
+  have hyi1 : r.2.point.HonestAt y (r.2.cutTime (i + 1)) := hy
+  -- a pooled ballot of the read state is a pooled ballot after the event, seated
+  have seated : ∀ a ∈ W.held, a.signer ∈ seats := by
+    intro a ha
+    obtain ⟨hsl, u, hu⟩ := (memHeld a).mp ha
+    have := (Compat.seated_iff.mp (Compat.seated_atCut hv y (i + 1))).2 _ (hnext _ hu)
+    rw [hsl] at this
+    exact this
+  -- the writer's read is early
+  have hqt : q.time = evtTime r j₁ := (tally_frame_retained r.2 hv v₁ j₁ hj₁ q hq).1
+  obtain ⟨-, hlt, hpool⟩ := AC.optTally_iff.mp (optimistic_event hv v₁ hq hk)
+  have hearly : evtTime r j₁ < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := by
+    rw [← hqt, ← hqs]; exact hlt
+  have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i s
+    rw [show slotStart r (s + 1) = 4 * r.1.ΔAC * C.slot by rw [hs]; rfl] at h
+    exact h
+  have hyi : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hy (r.2.point.faultyAt_mono
+    (hmono i (i + 1) (Nat.le_succ i) hil) hf)
+  have hsubL : L.node.fg.tree ⊆ HonestBlocks r := by
+    rw [hfg]; exact store_subset_honestBlocks hv hil.le hyi
+  have hrL : L.node.fg.Reachable (epbsAC (Family.params (Reads.atCut r y i))).genesisPayload := by
+    rw [hfg]; exact (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  refine ⟨fun k hkS => ?_, ?_⟩
+  · obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hkS
+    obtain ⟨hbs, hbx', -⟩ := mem_optimisticSupporters.mp hb
+    obtain ⟨u, hu, hbsl⟩ := hpool b hbs
+    obtain ⟨e, he, hse, het⟩ := pool_head_admitted hv hu
+    have hbslot : b.slot = s := hbsl.trans hqs
+    have hxe : r.2.point.HonestAt v₁ (evtTime r e) := fun hf => hh₁
+      (r.2.point.faultyAt_mono (hmono (e + 1) (j₁ + 1) (by omega)
+        (by change j₁ + 1 ≤ r.2.events.length; omega)) hf)
+    have het' : evtTime r e < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC := by
+      rw [hbslot]; exact lt_of_le_of_lt (evtTime_le_evtTime hv (by omega) hj₁) hearly
+    have hτ : max (evtTime r e) g < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC :=
+      max_lt het' (by rw [hbslot]; linarith)
+    rcases proposalRead_head_held hv hnet hC hy hcall hz (by rw [hbslot, hs]) (hbslot ▸ hrs) hxe
+      hse hτ with ⟨u', -, hu'⟩ | ⟨a₁, a₂, h12, -, -, h1s, h2s, h1l, h2l, ⟨u₁, -, hu₁⟩, u₂, -, hu₂⟩
+    · have hbH : b ∈ W.held := (memHeld b).mpr ⟨hbslot, u', hu'⟩
+      obtain ⟨hstamp, hyb⟩ := supporter_resolved_at_proposal hv hnc hnet hC hs hy hcall hz hrs hg
+        hq hk hqs hj₁ hh₁ hbs (hF b hbs)
+      refine ⟨Finset.mem_image.mpr ⟨b, hbH, rfl⟩, Or.inr ⟨b, hbH, rfl, memSupp b hbH hstamp, ?_⟩⟩
+      exact runExtends_to_frame (L := L) hv hnc hrL hsubL hxΦ hyb
+        (runExtends_trans hxx' (runExtends_of_tally hv hj₁ hh₁ hq hbx'))
+    · have h1H : a₁ ∈ W.held := (memHeld a₁).mpr ⟨h1l.trans hbslot, u₁, hu₁⟩
+      have h2H : a₂ ∈ W.held := (memHeld a₂).mpr ⟨h2l.trans hbslot, u₂, hu₂⟩
+      refine ⟨Finset.mem_image.mpr ⟨a₁, h1H, h1s⟩, Or.inl ?_⟩
+      exact Finset.one_lt_card.mpr ⟨a₁, Finset.mem_filter.mpr ⟨h1H, h1s⟩, a₂,
+        Finset.mem_filter.mpr ⟨h2H, h2s⟩, h12⟩
+  · have hPart : W.participants ⊆ seats := by
+      intro k hk'
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk'
+      exact seated a ha
+    have hQc : 3 * seats.card ≤ 4 * S.card := by rw [hcard, min_comm]; exact hQq
+    have hFc : 2 * F.card < seats.card := by rw [hcard, min_comm]; exact hHalf
+    have hEq : ∀ k ∈ S,
+        1 < (W.held.filter fun (v : HeadVote (Fintype.card V)) => v.signer = k).card →
+        k ∈ F := by
+      intro k hkS hk2
+      refine Finset.mem_filter.mpr ⟨hSseats hkS, fun hkh => ?_⟩
+      obtain ⟨a₁, ha₁, a₂, ha₂, h12⟩ := Finset.one_lt_card.mp hk2
+      obtain ⟨h1H, h1s⟩ := Finset.mem_filter.mp ha₁
+      obtain ⟨h2H, h2s⟩ := Finset.mem_filter.mp ha₂
+      obtain ⟨h1l, u₁, hu₁⟩ := (memHeld a₁).mp h1H
+      obtain ⟨h2l, u₂, hu₂⟩ := (memHeld a₂).mp h2H
+      have hτ : r.2.cutTime (i + 1) ≤ r.2.horizon := by
+        have hv' : r.2.ExecutionValid := hv
+        simp only [Model.Run.cutTime, List.getElem?_eq_getElem hil]
+        exact (hv'.in_horizon _ (List.getElem_mem hil)).2
+      have hon : ∀ a : HeadVote (Fintype.card V), a.signer = k →
+          r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (i + 1)) := fun a ha hf =>
+        hkh (r.2.point.faultyAt_mono hτ (ha ▸ hf))
+      obtain ⟨j₁', -, he₁⟩ := pool_ballot_emitted hv (Nat.succ_le_of_lt hil) (hnext _ hu₁)
+        (hon a₁ h1s)
+      obtain ⟨j₂', -, he₂⟩ := pool_ballot_emitted hv (Nat.succ_le_of_lt hil) (hnext _ hu₂)
+        (hon a₂ h2s)
+      exact h12 (honestEmitsOnce_iff.mp hE a₁ a₂ j₁' j₂' he₁ he₂ (h1s.trans h2s.symm)
+        (h1l.trans h2l.symm))
+    exact AC.cover_count (sp := sp) (V := W) seats S F hPart hSseats hQc hFc hEq
 
 end Consensus.EpbsGoldilocks
 
