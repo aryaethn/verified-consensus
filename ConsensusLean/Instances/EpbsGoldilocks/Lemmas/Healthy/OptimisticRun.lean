@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -264,6 +265,23 @@ theorem pending_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u 
   exact ⟨⟨b, ⟨hbt, frame_anc hFX, b, hbt, hXh, .refl⟩, rfl, Or.inl rfl⟩,
     ⟨eraseBlock b, ⟨hXt, anc_erase (frame_anc hFX), eraseBlock b, hXt, hXv, .refl⟩, rfl,
       Or.inl rfl⟩⟩
+
+/-- **O1 from its fast and slow parts.** A lock unexpired at slot `s` is of slot at least
+`s - k` (`lockExpiry_atCut`), so the reader's locks at a cut are comparable with `x` when its fast
+locks of slot at least `s - k` are, and its slow locks unexpired at `s` are. -/
+theorem lockComparable_of_parts (v : V) (x : Node) (s : Nat)
+    (seats F : Finset (Fin (Fintype.card V))) (i : Nat)
+    (hfast : ∀ l ∈ (Reads.atCut r v i).node.ac.locks, l.fast = true →
+      s - (Family.params (Reads.atCut r v i)).k ≤ l.slot → NodesComparable r x l.target)
+    (hslow : ∀ l ∈ (Reads.atCut r v i).node.ac.locks, l.fast = false → s ≤ l.expiry →
+      NodesComparable r x l.target) :
+    LockComparable r x s seats F (Reads.atCut r v i) := by
+  refine lockComparable_iff.mpr fun _ _ _ => AC.locksIn_iff.mpr fun l hl he _ => ?_
+  cases hf : l.fast with
+  | true =>
+    have := Family.lockExpiry_atCut r v i l hl
+    exact hfast l hl hf (by omega)
+  | false => exact hslow l hl hf he
 
 end Run
 
