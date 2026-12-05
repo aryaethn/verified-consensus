@@ -5,6 +5,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastAnchor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # An honest next-slot cast in a drained run
@@ -25,14 +27,43 @@ open Goldilocks Goldilocks.AC
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
+/-- The voter's store after an honest HEAD cast holds no block of a later slot than the HEAD:
+the cast is before the next slot, and so are all of the voter's earlier ticks and deliveries. -/
+theorem castCut_slot_le (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) :
+    ∀ B ∈ (Reads.atCut r y (j + 1)).node.fg.tree, B.slot ≤ h.slot := by
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hh
+  obtain ⟨_, _, hs, hd, _⟩ := walkInput_of_head_cast r hv hq hh
+  let sp := Family.params (Reads.atCut r y j)
+  change h.slot = sp.slot q.time at hs
+  change q.time ≤ sp.ts (sp.slot q.time) + sp.Δ at hd
+  have hnext : q.time < 4 * r.1.ΔAC * (h.slot + 1 : Nat) := by
+    rw [← hs] at hd
+    change q.time ≤ 4 * r.1.ΔAC * (h.slot : Int) + r.1.ΔAC at hd
+    have hΔ : (0 : Int) < r.1.ΔAC := r.1.ΔAC_pos
+    push_cast
+    rw [Int.mul_add, Int.mul_one]
+    exact hd.trans_lt (Int.add_lt_add_left (by omega) _)
+  have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hjTime : r.2.cutTime (j + 1) = q.time := by simpa only [Model.Run.cutTime, he] using ht
+  have hb := Family.lockSlot_atCut r hv y hj h.slot fun k hk e' he' _ _ => by
+    have hkTime : r.2.cutTime (k + 1) = e'.time := by simp only [Model.Run.cutTime, he']
+    have hle := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (k + 1) (j + 1) (by omega) hj
+    change r.2.cutTime (k + 1) ≤ r.2.cutTime (j + 1) at hle
+    rw [hkTime, hjTime] at hle
+    exact hle.trans_lt hnext
+  exact (AC.lockSlot_iff.mp hb).1
+
 /-- **An honest next-slot cast in a drained run is at or above the candidate.** Let `v`, honest
-after event `j`, emit the slot-`(b.slot + 1)` HEAD `a` with the tally `q`,
-with the honest block `b` in its store before the event, the voter's store after the event of
-slots at most `b.slot + 1`, and a seed ballot naming `b` of slot at least `u`. Given that every
-high joint lock held by cut `j + 1` is comparable with `b`, that horizon-honest slot-`b.slot`
-ballots name `b`'s root, and the shape premises of the honest view majority at the cast, the
-state readiness at the cast (`hReady`) and the line of the pre-cast locks of slot `b.slot` or later
-(`hRun`), `a`'s target is at or above `⟨b, PENDING⟩`. -/
+after event `j`, emit the slot-`(b.slot + 1)` HEAD `a` with the tally `q`, with the honest block
+`b` in its store before the event, and a seed ballot naming `b` of slot at least `u`. Given that
+every high joint lock held by cut `j + 1` is comparable with `b`, that horizon-honest
+slot-`b.slot` ballots name `b`'s root, the shape premises of the honest view majority at the
+cast, the state readiness at the cast (`hReady`), and a walk input of the cast whose locks of
+slot `b.slot` or later are comparable with `b` (`hRun`), `a`'s target is at or above
+`⟨b, PENDING⟩`. -/
 theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
@@ -49,7 +80,6 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) (has : a.slot = b.slot + 1)
     (hbj : b ∈ (Reads.atCut r v j).node.fg.tree)
-    (hcut : ∀ B ∈ (Reads.atCut r v (j + 1)).node.fg.tree, B.slot ≤ b.slot + 1)
     (hlines : ∀ l n, n ≤ j + 1 →
       HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       RootsComparable r l.target.root b.root)
@@ -68,7 +98,7 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
       (∀ x ∈ (Reads.atCut r v j).node.ac.observations, x ∈ A.observations) →
       WalkInput (Family.params (Reads.atCut r v j)) q false A →
       CastReady (Family.params (Reads.atCut r v j)) st A q.time b)
-    (hRun : ∀ A : State (Fintype.card V), WalkInput (Family.params (Reads.atCut r v j)) q false A →
+    (hRun : ∃ A : State (Fintype.card V), WalkInput (Family.params (Reads.atCut r v j)) q false A ∧
       ∀ l ∈ A.locks, (Family.params (Reads.atCut r v j)).slot q.time - 1 ≤ l.slot →
       (∃ B ∈ q.frame.tree, B.root = l.target.root) →
       NodesComparable r ⟨b.root, .pending⟩ l.target) :
@@ -76,6 +106,8 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hj1 : j + 1 ≤ r.2.events.length := hjl
   have hcoh := heldBlocks_coherent hv hnc
+  have hcut : ∀ B ∈ (Reads.atCut r v (j + 1)).node.fg.tree, B.slot ≤ b.slot + 1 :=
+    has ▸ castCut_slot_le hv hq ha
   have hA := attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF)
   have hbj1 : b ∈ (Reads.atCut r v (j + 1)).node.fg.tree :=
     Family.fg_blocks_mono hv v (Nat.le_succ j) hbj
@@ -86,7 +118,8 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
   have hbF : (Reads.atCut r v (j + 1)).node.fg.Anc (Reads.atCut r v (j + 1)).node.fg.F b :=
     finalized_anc_candidate hv hnc hD hA hj1 hvh hbj1 hHigh hj1 hvh hlines hbj1 hcut
   -- the cast's slot and the views' slot
-  obtain ⟨A, hkind, hslot, -, -, -, hWI, -, -, -, -, -, -⟩ := walkInput_of_head_cast r hv hq ha
+  obtain ⟨-, hkind, hslot, -⟩ := walkInput_of_head_cast r hv hq ha
+  obtain ⟨A, hWI, hRunA⟩ := hRun
   obtain ⟨-, -, -, -, W, hVT, -⟩ := Family.voter_event hv v hq hkind
   obtain ⟨-, hqs, -⟩ := AC.voterTally_iff.mp hVT
   have hst : (Family.params (Reads.atCut r v j)).slot q.time = b.slot + 1 := by
@@ -126,7 +159,7 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
       (fun k hk => by
         obtain ⟨c, hc, hck, hcsup, hct, -⟩ := hvote k hk
         exact ⟨c, hcsup, hc, hck, hct⟩)
-      (hRun A hWI)
+      hRunA
 
 end Consensus.EpbsGoldilocks
 
