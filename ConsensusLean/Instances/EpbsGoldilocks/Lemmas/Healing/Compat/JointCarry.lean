@@ -6,6 +6,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The AC carry step for the joint locks, at the cast
 
@@ -162,6 +165,87 @@ def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Prop) 
             (∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
               ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
                 (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)))
+
+/-! ### FG facts at the cast store
+
+The store a cast reads can differ from the voter's store at the cut (a retry after an FG block
+or attestation within the event); stock reads the cast frame (`ell.frame`,
+Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:43). The FG arguments are store-generic
+given reachability: restated here for a reachable store below the voter's next cut store. -/
+
+/-- Ancestry among the held blocks, down to a block of a reachable store of held blocks, is
+store ancestry (`store_anc_of_held_anc` for any such store). -/
+theorem storeAnc_of_held_anc (hcoh : Goldilocks.Coherent (HeldBlocks r))
+    {L : Family.Local ep (Model.pubOf r.1)}
+    {st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hsub : ∀ B ∈ st.tree, B ∈ HeldBlocks r)
+    {X Y : Beacon (Fintype.card V)} (h : Goldilocks.Anc (HeldBlocks r) X Y) (hY : Y ∈ st.tree) :
+    st.Anc X Y := by
+  induction h with
+  | refl => exact .refl
+  | tail _ hYC ih =>
+    rcases ((Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 _ hY).cases_tail with
+      hg | ⟨Z, -, hZ⟩
+    · exact absurd hYC.2.2 (by rw [hg]; simp [Goldilocks.Params.genesisBlock])
+    · obtain rfl : Z = _ := hcoh.1 (hsub _ hZ.1) hYC.1
+        (Option.some.inj (hZ.2.2.symm.trans hYC.2.2))
+      exact (ih hZ.1).tail hZ
+
+/-- **`P`'s line is FG-viable at a cast store** (`fg_line_viable_step`, FGLine.lean, at a
+reachable store `st` below the next cut store of a node honest there): honest attestations in
+`st`'s blocks were released before event `j` (`held_att_released_before`), so honest targets on
+`P`'s line before cut `j` suffice (`ProtocolBlocks.mem_viableTree_of_line`). -/
+theorem castLine_viable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    {P : Beacon (Fintype.card V)} {v : V} {j : Nat} (hj : j < r.2.events.length)
+    (hT : HonestTargetsOnLineBefore r (resetHeight r g) P j)
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v (j + 1))).toParams
+      (Header (Fintype.card V))}
+    (hst : st.Reachable (epbsAC (Family.params (Reads.atCut r v (j + 1)))).genesisPayload)
+    (hsub : st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree) :
+    ∀ W ∈ st.tree, st.Anc st.F W → st.Anc W P → resetHeight r g + 1 ≤ (st.σ W.root).h →
+      W ∈ st.toFrame.viableTree st.tree := by
+  intro W hW hF hWP hh
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  have hcoh := heldBlocks_coherent hv hnc
+  have hheld : ∀ B ∈ st.tree, B ∈ HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, j + 1, hsub h⟩
+  let Hs : Set (Fin (Fintype.card V)) := {x | r.2.point.HonestAt (r.2.key x) r.2.horizon}
+  have hq : Hsᶜ.ncard < (Family.params (Reads.atCut r v (j + 1))).toParams.fg.q := by
+    have he : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext x
+      simp [Hs, EnvPoint.HonestAt]
+    have hc : Hsᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+      rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+        Set.ncard_coe_finset]
+      · rfl
+      · rw [r.2.key.surjective.range_eq]
+        exact Set.subset_univ _
+    have hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V :=
+      hD.2.2.1.2.1.1
+    have hf' : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+      exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+        linarith only [hf])
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+    omega
+  have hPt : P ∈ st.tree := by
+    rcases Relation.ReflTransGen.cases_tail hWP with he | ⟨_, _, hp⟩
+    · exact he ▸ hW
+    · exact hp.2.1
+  refine ProtocolBlocks.mem_viableTree_of_line hst hq (resetHeight r g) (Pb := P)
+    (fun Y hY a ha haH hH E hE hEr => ?_) hW hF hWP hh
+  obtain ⟨j', hj', t, x, hs, hx, hxm⟩ := held_att_released_before hv hn (hsub hY) ha haH
+  have hU := honestTargetsOnLineBefore_iff.mp hT j' hj' _ t x hs hx haH a hxm hH v (j + 1) hj
+    E (hsub hE) hEr P (hsub hPt) rfl
+  have hmono : ∀ {A B : Beacon (Fintype.card V)},
+      (Reads.atCut r v (j + 1)).node.fg.Anc A B → Goldilocks.Anc (HeldBlocks r) A B :=
+    fun h => Goldilocks.Anc.mono (fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr
+      ⟨v, j + 1, h⟩) h
+  rcases hU with h | h
+  · exact Or.inl (storeAnc_of_held_anc hcoh hst hheld (hmono h) hPt)
+  · exact Or.inr (storeAnc_of_held_anc hcoh hst hheld (hmono h) hE)
 
 /-- **Named input (C-AC): the voter cover at the cast** for the joint locks of slot at least
 `σ` (stock's three cover sources: the honest seats of the batch committee, `next_transfer_from`;
