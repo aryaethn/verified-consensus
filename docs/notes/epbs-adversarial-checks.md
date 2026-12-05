@@ -1854,3 +1854,69 @@ The question: `ballotAbove_of_high_slow` needs `g ≤ ts(L.slot + 1 − k)`. Und
   - G1, G3 and G4(b) inherit the later drain through `FGDrained` and `RecoveredDrained`.
 - **Recommendation.** Pursue (C). The design rule judges protocol on merits; (B) costs protocol
   liveness (a later heal) to buy proof convenience. Use (B) only if the base-case comparison fails.
+
+## 18b. Refining (C): fast younger locks and the attestation consumer
+
+### Stock comparison (Goldilocks)
+
+- **Stock: no status, so no resolution gap.** Stock votes name roots and are support as soon as
+  held, so a stock optimistic quorum is a conflict count at every receiver.
+- **ePBS-only: a held FULL vote whose envelope is missing is unresolved.** It is a participant but
+  not a conflict for `unlock` (`Spec/AC.lean` `unlock`, `Spec/Ballots.lean` `Declaration.merge`).
+  This comes from block/payload separation and is decision 1's mechanism (§S-X4).
+
+### (1) Fast younger locks, compared by their own quorum
+
+The claim: a fast lock Y of label j ≥ `slot(max g 0) + 1`, written by an honest node, makes every
+older lock O that is incompatible with Y and held by an honest node o be trimmed at o's first cast
+of slot `j + 1` or later. So O cannot block. This replaces the saved-read comparison when the
+younger lock is fast.
+
+- **Regular-fast f** (`Spec/AC.lean:257-264`).
+  - The writer has `committeeSize ≤ 2·V.score(Extends y)` over early support, meaning votes resolved
+    at the writer before `ts j + 2Δ`.
+  - The writer holds those votes, their blocks and their envelopes. It relays them all, so o has
+    them by `ts j + 3Δ − 1 < freeze(j+1)`.
+  - At o's slot-(j+1) unlock (batch j), they are resolved conflicts against O, and there are at
+    least `c/2` of them. So `2·conflicts ≥ c`, and O is trimmed.
+  - **This holds under the current Spec.**
+- **Optimistic** (`Spec/AC.lean:236-243`).
+  - `optimisticSelect` counts `actual`: held votes, including unresolved FULL votes.
+  - A FULL vote whose envelope was withheld counts toward Y's ¾ at the writer but is never a
+    conflict at o. This is exactly X4's renewal mechanism, so O can survive.
+  - **The current Spec does not support the comparison.**
+  - **Under decision 1's (a′)** (optimism counts only resolved votes), the writer's ¾ are resolved
+    there. Relay then resolves them at o by the freeze, as above, so `2·(3c/4) ≥ c` trims O.
+  - **Under X4's (b)** (unlock counts held in-tree votes as conflicts), this holds directly.
+- **The base case and the recursion cut of (C)** are therefore repaired, given decision 1 (a′) or
+  (b), for every fast younger lock.
+- **Slow younger locks** keep the saved-read comparison, which needs an actual read at the older
+  label.
+
+### (2) The lower bound in `StatusFinal.sourcesComparable_before`
+
+- **The witnesses have a lower bound.**
+  - The attestation is an honest FG row counted above H, so it was signed after the reset signature
+    a, at a time after `resetCut` (F1).
+  - Its source comes from `toFG`, which reads only fast live locks with `slot t ≤ l.slot + 2`
+    (`Spec/AC.lean:401-407`). So the counted witnesses are fast locks of label
+    `≥ slot(resetCut) − 2 ≥ slot(max g 0) + 1`.
+- **So this consumer meets only fast sources.** Fast sources need no W restriction: by (1), their
+  quorum trims conflicting older locks from label + 1 on, which gives their BallotAbove.
+- **The restructuring.** Split the family by lock kind:
+  - fast members: full BallotAbove from label + 1, via (1);
+  - slow members: `BallotAboveFrom W` (§18).
+- **`sourcesComparable_before` then uses only the fast branch.** The cast-anchored consumers
+  (`StatusCover`, `StatusConfirmNoSplit`, `statusLockNoSplit_of_sources_by`) use the slow branch
+  only at casts of slot `≥ W`.
+
+### Verdict
+
+- **(C) is repairable,** but its fast-optimistic case depends on decision 1. With (a′) or (b)
+  adopted, (C) holds as refined.
+- **Without a decision-1 fix, (C) fails for optimistic fast locks, and so does (B).** Shifting the
+  reset cut does not stop optimistic renewal through unresolved FULL votes. So (B) is not a
+  substitute for decision 1.
+- **Recommendation:** take (C), conditioned on decision 1. Do not take (B) to fradamt on this
+  evidence.
+- **Status:** argued, not mechanised.
