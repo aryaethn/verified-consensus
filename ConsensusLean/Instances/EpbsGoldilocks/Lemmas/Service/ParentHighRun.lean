@@ -57,20 +57,19 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **A post-drain honest proposal has a high honest strict ancestor**: the target block of the
-reset's high joint lock. -/
-theorem seed_below_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+/-- **A high joint lock two or more slots older than a post-drain honest proposal refines it**
+(`runExtends_proposal_of_highLock` at the proposal, drained at its slot, with the seat witness
+`seatTarget_above_F`): for a high joint lock `l` of a cut by `z` with `l.slot + 2 ≤ B.slot`, `l`'s
+target refines `⟨B, PENDING⟩`. -/
+theorem runExtends_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
-    (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z) :
-    ∃ X ∈ HonestBlocks r, HighAt r (resetHeight r g) X.root ∧
-      Goldilocks.Anc (HonestBlocks r) X B ∧ X ≠ B := by
+    (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z)
+    {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) (h2 : l.slot + 2 ≤ B.slot) :
+    RunExtends r l.target ⟨B.root, .pending⟩ := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hcoh := heldBlocks_coherent hv hnc
-  have hsubH := honestBlocks_subset_held (r := r)
-  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
-    hcoh.1.mono hsubH
   have hdr : drainTime ep r aR ≤ u := hD.2.2.2.2.1
   unfold drainTime at hdr
   have hk2 := ep.two_le_k
@@ -95,10 +94,6 @@ theorem seed_below_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Vali
     (cutTime_le hv (Nat.le_succ i) hil) hf)⟩
   have hCH : B ∈ HonestBlocks r :=
     honestBlocks_of_proposal_held hv hB (proposal_held_after hv hnc hB (by omega))
-  -- the reset's high joint lock
-  have hF3 := committeeHonestHalf_of_healthy_gst hv hD.2.2.1
-    (g_le_floor g (4 * r.1.ΔAC) (by positivity))
-  obtain ⟨l, n, hl, hn, hnz, hla, -⟩ := highSeed_of_drained_held hv hnc hD hF3
   -- the proposal is not the first event: the reset's signature comes before it
   obtain ⟨j, hij⟩ : ∃ j, i = j + 1 := by
     refine ⟨i - 1, ?_⟩
@@ -116,9 +111,33 @@ theorem seed_below_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Vali
     rw [h2] at h3
     rw [hti, hka] at hle
     nlinarith
+  exact runExtends_proposal_of_highLock hv hnc hD' hAdm hB.1 hs hij hCH hcut hy hzi
+    (seatTarget_above_F hv hnc hD' hB.1 hs hy hzi) hl hn hnz h2
+
+/-- **A post-drain honest proposal has a high honest strict ancestor**: the target block of the
+reset's high joint lock. -/
+theorem seed_below_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hz : slotStart r B.slot ≤ z) :
+    ∃ X ∈ HonestBlocks r, HighAt r (resetHeight r g) X.root ∧
+      Goldilocks.Anc (HonestBlocks r) X B ∧ X ≠ B := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsubH := honestBlocks_subset_held (r := r)
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono hsubH
+  have hdr : drainTime ep r aR ≤ u := hD.2.2.2.2.1
+  unfold drainTime at hdr
+  have hk2 := ep.two_le_k
+  have hCH : B ∈ HonestBlocks r :=
+    honestBlocks_of_proposal_held hv hB (proposal_held_after hv hnc hB (by omega))
+  -- the reset's high joint lock
+  have hF3 := committeeHonestHalf_of_healthy_gst hv hD.2.2.1
+    (g_le_floor g (4 * r.1.ΔAC) (by positivity))
+  obtain ⟨l, n, hl, hn, hnz, hla, -⟩ := highSeed_of_drained_held hv hnc hD hF3
   -- `l`'s target refines the proposal
-  have hext := runExtends_proposal_of_highLock hv hnc hD' hAdm hB.1 hs hij hCH hcut hy hzi
-    (seatTarget_above_F hv hnc hD' hB.1 hs hy hzi) hl hn hnz (by omega)
+  have hext := runExtends_proposal_of_drained hv hnc hD hAdm hB hu hz hl hn hnz (by omega)
   obtain ⟨w, kw, hkw, hw, X, hXw, hXr, hXh⟩ := highAt_iff.mp (highLock_iff.mp hl).2
   have hXH : X ∈ HonestBlocks r := store_subset_honestBlocks hv hkw hw hXw
   have anc {x y : Node} {Y : Beacon (Fintype.card V)} (hY : Y ∈ HonestBlocks r)
