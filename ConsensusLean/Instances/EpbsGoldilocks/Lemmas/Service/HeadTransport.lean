@@ -7,6 +7,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Servi
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -18,7 +21,8 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 The HEAD relay row: a HEAD ballot sent or admitted by an honest node reaches every honest node
 whose relay deadline for it is not after its call, before that deadline (`HeadRelayRow`). It is
 the HEAD part of the message rows of both `ACServiceBefore` and `PostStopService`, bounded by a
-time `b`; `ACServiceBefore` supplies it (`headRelayRow_of_service`).
+time `b` and relaying from a time `g`; `ACServiceBefore` supplies it from `0`
+(`headRelayRow_of_service`), `PostStopService` from its stop time (`headRelayRow_of_postStop`).
 
 With it, a ballot the proposer of slot `s + 1` admitted before its proposal is pooled, or capped
 by two other ballots of its signer, at a voter's deadline cast `ts(s+1) + Δ`
@@ -35,36 +39,37 @@ open Family Model
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- **The HEAD relay row through `b`**: a HEAD ballot sent or admitted by an honest node reaches
-every honest AC call whose relay deadline for it is not after the call nor after `b`: by an AC
-call at an event before that deadline, or held after such an event. -/
-def HeadRelayRow (r : (epbsSystem ep V).Run) (b : Time) : Prop :=
+/-- **The HEAD relay row through `b`, relaying from `g`**: a HEAD ballot sent or admitted by an
+honest node reaches every honest AC call whose relay deadline for it (from the later of the
+send and `g`) is not after the call nor after `b`: by an AC call at an event before that
+deadline, or held after such an event. -/
+def HeadRelayRow (r : (epbsSystem ep V).Run) (b g : Time) : Prop :=
   ∀ (x : V) (i : Nat) (a : HeadVote (Fintype.card V)), r.2.point.HonestAt x (evtTime r i) →
     SendOrAdmitAt r x i (.head a) → 0 ≤ evtTime r i →
     ∀ (y : V) (j : Nat), r.2.point.HonestAt y (evtTime r j) →
       (∃ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
         (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
         (eventLog r y j)[q]? = some e ∧ e.cut = .ac ℓ) →
-      deadline r y j (evtTime r i) r.1.ΔAC ≤ b →
-      deadline r y j (evtTime r i) r.1.ΔAC ≤ evtTime r j →
+      deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ b →
+      deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
       ∃ k ≤ j, (MsgCallAt r y k (.head a) ∨
         (epbsAC (Family.params (Reads.atCut r y (k + 1)))).holdsMsg
           (Reads.atCut r y (k + 1)).node.ac (.head a)) ∧
-        evtTime r k < deadline r y k (evtTime r i) r.1.ΔAC
+        evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC
 
-theorem headRelayRow_iff {r : (epbsSystem ep V).Run} {b : Time} : HeadRelayRow r b ↔
+theorem headRelayRow_iff {r : (epbsSystem ep V).Run} {b g : Time} : HeadRelayRow r b g ↔
     ∀ (x : V) (i : Nat) (a : HeadVote (Fintype.card V)), r.2.point.HonestAt x (evtTime r i) →
       SendOrAdmitAt r x i (.head a) → 0 ≤ evtTime r i →
       ∀ (y : V) (j : Nat), r.2.point.HonestAt y (evtTime r j) →
         (∃ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
         (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
         (eventLog r y j)[q]? = some e ∧ e.cut = .ac ℓ) →
-        deadline r y j (evtTime r i) r.1.ΔAC ≤ b →
-        deadline r y j (evtTime r i) r.1.ΔAC ≤ evtTime r j →
+        deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ b →
+        deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
         ∃ k ≤ j, (MsgCallAt r y k (.head a) ∨
           (epbsAC (Family.params (Reads.atCut r y (k + 1)))).holdsMsg
             (Reads.atCut r y (k + 1)).node.ac (.head a)) ∧
-          evtTime r k < deadline r y k (evtTime r i) r.1.ΔAC := Iff.rfl
+          evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := Iff.rfl
 
 variable {r : (epbsSystem ep V).Run}
 
@@ -72,10 +77,31 @@ variable {r : (epbsSystem ep V).Run}
 earlier entry before the deadline, by an AC call of it or held after that entry, hence held
 after its event (`entry_heads_cut`). -/
 theorem headRelayRow_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
-    (hsvc : ACServiceBefore r b) : HeadRelayRow r b := by
+    (hsvc : ACServiceBefore r b) : HeadRelayRow r b 0 := by
   intro x i a hx hs hi0 y j hy ⟨q, e, ℓ, he, hℓ⟩ hdb hdj
+  rw [max_eq_left hi0] at hdb hdj ⊢
   obtain ⟨use, -, k, p, e', hearl, he', hcase, hlt, -⟩ :=
     hsvc.message x i (.head a) hx hs hi0 y j q e ℓ hy he hℓ hdb hdj
+  have hkj : k ≤ j := by rcases hearl with h | ⟨h, -⟩ <;> omega
+  have hkl : k < r.2.events.length := by
+    by_contra! hi
+    simp [eventLog, List.getElem?_eq_none hi] at he'
+  have hmem := List.mem_of_getElem? he'
+  refine ⟨k, hkj, ?_, hlt⟩
+  rcases hcase with ⟨-, ℓ', hℓ', hcall⟩ | hhold | ⟨-, ⟨ℓ', hℓ', hcall⟩, -⟩
+  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
+  · obtain ⟨t, ht⟩ : ∃ t, (a, t) ∈ e'.acPost.heads := hhold
+    exact Or.inr ⟨t, entry_heads_cut hv y hmem _ ht⟩
+  · exact Or.inl ⟨ℓ', ⟨hkl, e', hmem, hℓ'⟩, Or.inl hcall⟩
+
+/-- **The post-stop service supplies the HEAD relay row from the stop time `g`**, through any
+`b`: the same serving argument as `headRelayRow_of_service`. -/
+theorem headRelayRow_of_postStop (hv : (epbsSystem ep V).Valid r) {g : Time}
+    (hps : PostStopService r g) (b : Time) : HeadRelayRow r b g := by
+  intro x i a hx hs _ y j hy ⟨q, e, ℓ, he, hℓ⟩ _ hdj
+  have hq : q < (eventLog r y j).length := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨use, -, k, p, e', hearl, he', hcase, hlt, -⟩ :=
+    hps.message x i (.head a) hx hs y j q hy hq hdj
   have hkj : k ≤ j := by rcases hearl with h | ⟨h, -⟩ <;> omega
   have hkl : k < r.2.events.length := by
     by_contra! hi
@@ -92,11 +118,12 @@ theorem headRelayRow_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
 ballot's slot started: pooled, or capped by two other ballots of its signer, stamped before
 `T`. The relay argument of `head_held_before_of_max`, from the row; the call is before the end
 of the slot after the ballot's. -/
-theorem head_held_of_row (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : HeadRelayRow r b)
+theorem head_held_of_row (hv : (epbsSystem ep V).Valid r) {b g : Time}
+    (hrow : HeadRelayRow r b g)
     {x : V} {i : Nat} {a : HeadVote (Fintype.card V)}
     (hx : r.2.point.HonestAt x (evtTime r i)) (hs : SendOrAdmitAt r x i (.head a))
     (hi0 : 0 ≤ evtTime r i)
-    {T : Time} (hT : max (evtTime r i) (4 * r.1.ΔAC * a.slot) + r.1.ΔAC ≤ T)
+    {T : Time} (hT : max (max (evtTime r i) g) (4 * r.1.ΔAC * a.slot) + r.1.ΔAC ≤ T)
     (hT8 : T ≤ 4 * r.1.ΔAC * a.slot + 8 * r.1.ΔAC)
     {y : V} {k : Nat} (hy : r.2.point.HonestAt y (evtTime r k))
     (hc : ∃ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r y k)))
@@ -112,10 +139,12 @@ theorem head_held_of_row (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : Hea
         ∃ u < T, (a₂, u) ∈ H := by
   intro H
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hdk := deadline_le (r := r) (y := y) (k := k) (τ := evtTime r i) (δ := r.1.ΔAC) hrs
+  have hdk := deadline_le (r := r) (y := y) (k := k) (τ := max (evtTime r i) g)
+    (δ := r.1.ΔAC) hrs
   obtain ⟨k', hk'k, hcase, hlt⟩ := hrow x i a hx hs hi0 y k hy hc (hdk.trans (hT.trans hb))
     (hdk.trans (hT.trans hf))
-  have hdl := deadline_le (r := r) (y := y) (k := k') (τ := evtTime r i) (δ := r.1.ΔAC)
+  have hdl := deadline_le (r := r) (y := y) (k := k') (τ := max (evtTime r i) g)
+    (δ := r.1.ΔAC)
     (fun j hj hR => hrs j (hj.trans hk'k) hR)
   have hk'S : evtTime r k' < T := by linarith
   have hk'lt : k' < k := by
@@ -224,7 +253,8 @@ theorem head_held_of_row (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : Hea
 name of its proposal tally `p` (all of slot `s`) before its proposal event. Then each is
 pooled at the voter's cut before the cast, or capped by two other ballots of its signer
 (`head_held_of_row`), so it counts in any cast input `A` holding that pool. -/
-theorem transport_backed (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : HeadRelayRow r b)
+theorem transport_backed (hv : (epbsSystem ep V).Valid r) {b g : Time}
+    (hrow : HeadRelayRow r b g)
     {s i j : Nat} {Q : Beacon (Fintype.card V)} (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
     {p : Tally (Fintype.card V)}
     (hrecv : ∀ v ∈ p.heads.held, v.slot = s ∧
@@ -234,6 +264,7 @@ theorem transport_backed (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : Hea
     (hy : r.2.point.HonestAt y q.time)
     (hhon : r.2.point.HonestAt (r.2.key Q.proposer) q.time)
     (hdl : q.time = 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) (hb : q.time ≤ b)
+    (hg : g ≤ 4 * r.1.ΔAC * s)
     {A : State (Fintype.card V)} (hA : (Reads.atCut r y j).node.ac.heads ⊆ A.heads) :
     ∀ v ∈ p.heads.held, A.heads.counts v := by
   intro v hv'
@@ -266,8 +297,9 @@ theorem transport_backed (hv : (epbsSystem ep V).Valid r) {b : Time} (hrow : Hea
     rw [hdl, hvs]; push_cast; ring
   have hheld := head_held_of_row hv hrow hx hsend hk0 (T := q.time)
     (by rw [← hTq, hvs]; push_cast at hki' ⊢; exact (by
-      have : max (evtTime r k) (4 * r.1.ΔAC * (s : Time)) ≤ 4 * r.1.ΔAC * s + 4 * r.1.ΔAC :=
-        max_le (by linarith) (by linarith)
+      have : max (max (evtTime r k) g) (4 * r.1.ΔAC * (s : Time)) ≤
+          4 * r.1.ΔAC * s + 4 * r.1.ΔAC :=
+        max_le (max_le (by linarith) (by linarith)) (by linarith)
       linarith))
     (by rw [← hTq]; linarith) (hjt ▸ hy) hc hb hjt.ge hrs
   rcases hheld with ⟨u, -, hu⟩ | ⟨a₁, a₂, h12, -, -, h1s, h2s, h1l, h2l, ⟨u₁, -, hu₁⟩, u₂, -, hu₂⟩
@@ -280,9 +312,10 @@ and any cast input `A` holding the voter's pool before the cast: the proposer's 
 backed (`transport_backed`); the resolution of the proposal's support at the cast and of the
 frozen view's names at the proposal are explicit premises (actual target membership and
 stamps). -/
-theorem earlierHeadTransport_of_deadline (hv : (epbsSystem ep V).Valid r) {b : Time}
-    (hrow : HeadRelayRow r b)
-    {s i j : Nat} {Q : Beacon (Fintype.card V)} (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
+theorem earlierHeadTransport_of_deadline (hv : (epbsSystem ep V).Valid r) {b g : Time}
+    (hrow : HeadRelayRow r b g)
+    {s i j : Nat} (hg : g ≤ 4 * r.1.ΔAC * s) {Q : Beacon (Fintype.card V)}
+    (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
     {p : Tally (Fintype.card V)}
     (hrecv : ∀ v ∈ p.heads.held, v.slot = s ∧
       ∃ k < i, SendOrAdmitAt r (r.2.key Q.proposer) k (.head v))
@@ -297,7 +330,7 @@ theorem earlierHeadTransport_of_deadline (hv : (epbsSystem ep V).Valid r) {b : T
     (hprop : ∀ v ∈ (A.headView q.frame s freeze).support, v ∈ p.heads.held →
       v ∈ p.heads.support) :
     EarlierHeadTransport p q A s freeze :=
-  ⟨transport_backed hv hrow hQ hs hrecv hq hh hhs hy hhon hdl hb hA, hcast, hprop⟩
+  ⟨transport_backed hv hrow hQ hs hrecv hq hh hhs hy hhon hdl hb hg hA, hcast, hprop⟩
 
 /-! ### Envelope relay -/
 
@@ -541,6 +574,106 @@ theorem resolvedAtProposal_of_shared {P U : State n} {Φ Ψ : Frame n} {s : Nat}
 
 end Resolve
 
+/-- **A held envelope receipt was sent or admitted by the node at an event no later than its
+stamp**: a new receipt carries its event's time (`envelope_step`). -/
+theorem envelope_admitted_stamped (hv : (epbsSystem ep V).Valid r) (y : V) {m : Nat}
+    {P : Envelope (Fintype.card V)} {u : Time}
+    (h : (P, u) ∈ (Reads.atCut r y m).node.ac.envelopes) :
+    ∃ i < m, SendOrAdmitAt r y i (.envelope P) ∧ evtTime r i ≤ u := by
+  induction m with
+  | zero => cases h
+  | succ m ih =>
+    by_cases hm : (P, u) ∈ (Reads.atCut r y m).node.ac.envelopes
+    · obtain ⟨i, hi, hs, hle⟩ := ih hm
+      exact ⟨i, by omega, hs, hle⟩
+    obtain ⟨i, hi, hs⟩ := envelope_admitted hv y (m := m + 1) ⟨u, h⟩
+    refine ⟨i, hi, hs, ?_⟩
+    cases hev : r.2.events[m]? with
+    | none =>
+      obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := m) (fun ev h => by simp [hev] at h)
+      rw [h1] at h; exact absurd h hm
+    | some ev =>
+      have hml : m < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+      rcases (envelope_step r.2 hv y m hml).2 _ h with h' | h'
+      · exact absurd h' hm
+      · have hu : u = evtTime r m := h'
+        rw [hu]
+        exact evtTime_le_evtTime hv (by omega) hml
+
+/-- **`resolvedAtProposal` at a deadline cast, from the AC service.** A FULL name the cast
+input's frozen view supports has its binding envelope stamped before the freeze; the voter
+admitted it by then (`envelope_admitted_stamped`), so it reached the proposer, ready at its
+proposal, before the proposal (`envelope_held_of_service`), and the proposal's read state
+keeps it (`proposalRead_receipts`). The rest is the shared earlier tree
+(`resolvedAtProposal_of_shared`). -/
+theorem resolvedAtProposal_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
+    (hsvc : ACServiceBefore r b) {s i j : Nat} {Q : Beacon (Fintype.card V)}
+    (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
+    (hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i)) (hb : evtTime r i ≤ b)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    {y : V} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (hy : r.2.point.HonestAt y q.time)
+    {A : State (Fintype.card V)}
+    (hAenv : ∀ x ∈ A.envelopes, x ∈ (Reads.atCut r y (j + 1)).node.ac.envelopes)
+    (hroot : ∀ B t, (B, t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B)
+    {Φ : Frame (Fintype.card V)}
+    (hd : p.heads = (eraseState (proposalRead ep r i (r.2.key Q.proposer)
+      (4 * r.1.ΔAC * (s + 1 : Nat))).node.ac).headView Φ s ⊤)
+    (hTree : {B ∈ Φ.tree | B.slot ≤ s} = {B ∈ q.frame.tree | B.slot ≤ s})
+    (hBlocks : ∀ B ∈ Φ.tree, ∃ t, (B, t) ∈ (eraseState (proposalRead ep r i (r.2.key Q.proposer)
+      (4 * r.1.ΔAC * (s + 1 : Nat))).node.ac).blocks)
+    {F : Time} (hF : F ≤ 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) :
+    ∀ v ∈ (A.headView q.frame s (Goldilocks.AC.ETime.of F)).support, v ∈ p.heads.held →
+      v ∈ p.heads.support := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hQ.1).1
+  have hit : evtTime r i = 4 * r.1.ΔAC * Q.slot := by
+    simp only [evtTime, Model.Run.cutTime, hQ.1]
+    rfl
+  rw [hs] at hit
+  -- the proposer's AC call at its proposal
+  have hc : ∃ (q' : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key Q.proposer) i)))
+      (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r (r.2.key Q.proposer) i)))),
+      (eventLog r (r.2.key Q.proposer) i)[q']? = some e ∧ e.cut = .ac ℓ := by
+    obtain ⟨q', e, he, hqe⟩ := (mem_talliesAt_iff hv).mp hp
+    obtain ⟨ℓ, hℓ⟩ := tallyDelta_ac he hqe
+    exact ⟨q', e, ℓ, he, hℓ⟩
+  obtain ⟨-, hjt, -, -⟩ := head_cast_sends hv hq hh
+  obtain ⟨e0, he0, -⟩ := cast_event r hv hq hh
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
+  -- the proposer's restarts are before its awake window
+  have hrs : ∀ k ≤ i, RestartAt r (r.2.key Q.proposer) k →
+      evtTime r k ≤ max 0 (evtTime r i - 19 * r.1.ΔAC) := fun k hk hR =>
+    ready_restart_le hv hready hR (evtTime_le_evtTime hv hk hil)
+  have hP0 : (0 : Time) ≤ 4 * r.1.ΔAC * (s + 1 : Nat) := by positivity
+  refine resolvedAtProposal_of_shared hd hTree
+    (fun v _ B u hB hBr C hC hCr => hroot B u hB C hC (hCr.trans hBr.symm)) hBlocks ?_
+  intro v _ _ E u hEu hu
+  have hu' : u < F := by
+    simpa [Goldilocks.AC.ETime.of] using hu
+  obtain ⟨k, hk, hsend, hku⟩ := envelope_admitted_stamped hv y (hAenv _ hEu)
+  have hkj : evtTime r k ≤ q.time := by
+    rw [← hjt]; exact evtTime_le_evtTime hv (by omega) hjl
+  have hyk : r.2.point.HonestAt y (evtTime r k) :=
+    fun hf => hy (r.2.point.faultyAt_mono hkj hf)
+  have hk0 : 0 ≤ evtTime r k :=
+    hl.cutTime_mono 0 (k + 1) (Nat.zero_le _)
+      (Nat.succ_le_of_lt (lt_of_lt_of_le hk (Nat.succ_le_of_lt hjl)))
+  have hit' : evtTime r i = 4 * r.1.ΔAC * s + 4 * r.1.ΔAC := by rw [hit]; push_cast; ring
+  have hdk := deadline_le (r := r) (y := r.2.key Q.proposer) (k := i) (τ := evtTime r k)
+    (δ := r.1.ΔAC) hrs
+  have hdi : deadline r (r.2.key Q.proposer) i (evtTime r k) r.1.ΔAC ≤ evtTime r i := by
+    refine hdk.trans ?_
+    have : max (evtTime r k) (max 0 (evtTime r i - 19 * r.1.ΔAC)) ≤ 4 * r.1.ΔAC * s +
+        3 * r.1.ΔAC := by
+      refine max_le (by linarith) (max_le (by positivity) (by linarith))
+    linarith
+  have hpi : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i) := hready.2.2.1
+  obtain ⟨w, hw⟩ := envelope_held_of_service hv hsvc hyk hsend hk0 hpi hc (hdi.trans hb) hdi
+  exact ⟨w, (proposalRead_receipts hv _ i hP0).2 _ hw⟩
+
 /-- **Earlier HEAD transport at a deadline cast, from the AC service.** `backed` from the HEAD
 relay row (`headRelayRow_of_service`); `resolvedAtCast` over the shared earlier tree, with the
 proposer's envelopes, admitted by its proposal, relayed to the cast (`transport_envelopes`);
@@ -569,8 +702,9 @@ theorem earlierHeadTransport_of_service (hv : (epbsSystem ep V).Valid r) {b : Ti
     (hprop : ∀ v ∈ (A.headView q.frame s freeze).support, v ∈ p.heads.held →
       v ∈ p.heads.support) :
     EarlierHeadTransport p q A s freeze :=
-  earlierHeadTransport_of_deadline hv (headRelayRow_of_service hv hsvc) hQ hs hrecv hq hh hhs hy
-    hhon hdl hb hA
+  earlierHeadTransport_of_deadline hv (headRelayRow_of_service hv hsvc)
+    (by have := r.1.ΔAC_pos; positivity) hQ hs
+    hrecv hq hh hhs hy hhon hdl hb hA
     (resolvedAtCast_of_shared hd hTree hroot hAblocks fun _ _ _ E u hE =>
       transport_envelopes hv hsvc hQ hs (hPenv E u hE) hq hh hhs hy hhon hdl hb hAenv)
     hprop
