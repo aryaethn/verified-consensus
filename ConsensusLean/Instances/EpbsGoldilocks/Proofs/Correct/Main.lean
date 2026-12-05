@@ -26,6 +26,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusHonestCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
@@ -374,7 +377,7 @@ private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
 theorem optimisticBeacon
     (hfast : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
       ∀ g aR, DrainedAt ep r g aR b.slot (slotStart r b.slot + 2 * r.1.ΔAC) →
-      ∃ j, i = j + 1 ∧ HonestCut r (r.2.key b.proposer) i ∧ NextSlotFastCarry r b ∧
+      (∃ j, i = j + 1) ∧ NextSlotFastCarry r b ∧
         (∃ a k, EmittedAt r a k ∧ b.slot - 1 ≤ a.slot ∧
           r.2.cutTime (k + 1) ≤ slotStart r b.slot ∧
           let fg := (Reads.atCut r (r.2.key b.proposer) i).node.fg
@@ -384,15 +387,10 @@ theorem optimisticBeacon
           ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
             b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
             HighAt r (resetHeight r g) l.target.root →
-            (∀ a k, EmittedAt r a k → b.slot - 1 ≤ a.slot →
-              r.2.cutTime (k + 1) ≤ slotStart r b.slot → RunExtends r l.target a.target) ∧
-            (∀ P ∈ HonestBlocks r, P.root = l.target.root → ∀ l' n', n' ≤ j →
-              HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l' n' →
-                RootsComparable r l'.target.root P.root) ∧
-            (let L := proposalRead ep r i (r.2.key b.proposer) (slotStart r b.slot)
-             let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-             ∀ y, Extends Φ y l.target →
-               AC.domain (Family.params L) (eraseState L.node.ac) Φ Φ.tree y)))
+            let L := proposalRead ep r i (r.2.key b.proposer) (slotStart r b.slot)
+            let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+            ∀ y, Extends Φ y l.target →
+              AC.domain (Family.params L) (eraseState L.node.ac) Φ Φ.tree y))
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
       ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
@@ -417,14 +415,32 @@ theorem optimisticBeacon
   have hcz : r.2.cutTime (k + 1) ≤ 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC := by linarith
   have hA := attSourcedByLock_of_drained hv hnc hD
   have hseed := seedCarry_of_openingBallot hv hnc hD hF hK hc hcs hcr hcz
-  obtain ⟨j, hij, hcut, hnext, hW, hlock⟩ := hfast r avail i b ctx g aR hD
+  obtain ⟨⟨j, hij⟩, hnext, hW, hlock⟩ := hfast r avail i b ctx g aR hD
   have hti := Proposed.evtTime_eq_slotStart hP
   have hy : r.2.point.HonestAt (r.2.key b.proposer) (evtTime r i) := by
     rw [hti]
     exact fun hf => hprop (r.2.point.faultyAt_mono (le_add_of_nonneg_right hΔ.le) hf)
-  have hFLC := fastLocksComparable_of_drained hv hnc hD hP
-    (show b.slot = b.slot - 1 + 1 by omega) hij hb hcut hy
-    (hti.symm ▸ le_add_of_nonneg_right (show 0 ≤ 2 * r.1.ΔAC by positivity)) hW hA hseed hnext hlock
+  have hi := (List.getElem?_eq_some_iff.mp hP.1).1
+  have hcut : HonestCut r (r.2.key b.proposer) i :=
+    ⟨hi.le, honestAt_of_le (cutTime_le hv (Nat.le_succ i) hi) hy⟩
+  have hz : slotStart r b.slot ≤ slotStart r b.slot + 2 * r.1.ΔAC :=
+    le_add_of_nonneg_right (by positivity)
+  have hFLC : FastLocksComparable r b := by
+    refine fastLocksComparable_of_drained_reset hv hnc hD hP
+      (show b.slot = b.slot - 1 + 1 by omega) hij hb hcut hy (hti.symm ▸ hz) hW hseed hnext ?_
+    intro w n hn hwn ht l hl hf hk hgap hhigh
+    have hfloor := gstSlot_add_le_of_drained hD
+    have hq := Int.toNat_le_toNat (Int.ediv_le_ediv (show 0 < 4 * r.1.ΔAC by positivity)
+      (le_max_left g 0))
+    change b.slot - ep.k ≤ l.slot at hk
+    have hls : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ l.slot := by omega
+    have hnz := ht.le.trans hz
+    have hL : HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) l n :=
+      highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hn, w, hwn, hl, hls⟩), hhigh⟩
+    obtain ⟨Q, m, hm, hcarry⟩ := refinedCarry_of_boundedHighSource hv hnc hD hadm hL hn hnz
+    exact ⟨lockCarry_of_statusCarry hv hnc hcarry hm
+      (ballotAbove_of_boundedHighSource hv hnc hD l n ⟨hL, hn, hnz⟩ hnz) (C := b) hgap hz,
+      hlock w n hn hwn ht l hl hf hk hgap hhigh⟩
   obtain ⟨-, hfb, hPH⟩ := hB
   let Hn := (r.2.sel (.c1 b.slot)).filter
     (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))

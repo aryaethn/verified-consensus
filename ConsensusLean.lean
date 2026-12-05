@@ -56,6 +56,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastAnchor
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastAnchorNode
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady
@@ -361,6 +362,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.CastAncestr
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.RefinedSubset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain
