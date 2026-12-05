@@ -28,7 +28,7 @@ Every honest HEAD of slot `B.slot + 1` emitted by a seat honest at the horizon e
 `⟨B, PENDING⟩` (the unfolded `NextBallotsAbove r B.root (B.slot + 1)`), when every honest HEAD of
 `B.slot` targets `⟨B, PENDING⟩` (`HeadsTargetProposal`) and at each such cast the proposal is on the
 caster's line (`castLine`): above the post-cast finalized block, stored before the cast's freeze,
-and a viable head of the cast frame. The seat majority of the cast view comes from service; the
+and in the viable tree of the cast frame. The seat majority of the cast view comes from service; the
 cast anchor is comparable with `⟨B, PENDING⟩` through the earlier casts, by induction on the
 emitting event (`nextSlot_cast_above`). This is the frame-window argument with the window's line
 supplier replaced by `castLine`, so it applies in a drained run without a frame window. -/
@@ -40,27 +40,36 @@ open Family Model
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
 /-- **Named input: the proposal is on every honest next-slot caster's line**: at an honest HEAD
-cast of slot `B.slot + 1`, `B` is above the post-cast finalized block, stored before the cast's
-freeze, and a viable head of the cast frame. -/
+cast of slot `B.slot + 1`, given that the earlier such casts extend `⟨B, PENDING⟩`, either this
+cast does too, or `B` is above the post-cast finalized block, stored before the cast's freeze, and
+in the viable tree of the cast frame. -/
 def NextCastLine (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) : Prop :=
   ∀ {v : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)},
     q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = B.slot + 1 →
     r.2.point.HonestAt v (evtTime r j) →
-    Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B ∧
+    (∀ c jc, jc < j → EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+      c.signer ∈ r.2.sel (.c1 (B.slot + 1)) → c.slot = B.slot + 1 →
+      RunExtends r ⟨B.root, .pending⟩ c.target) →
+    RunExtends r ⟨B.root, .pending⟩ a.target ∨
+    (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B ∧
       (∃ k ≤ j, B ∈ (Reads.atCut r v k).node.fg.tree ∧
         r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r v j))
           ((Family.params (Reads.atCut r v j)).slot q.time)) ∧
-      eraseBlock B ∈ q.frame.tree ∧ eraseBlock B ∈ q.frame.viableHeads
+      eraseBlock B ∈ q.frame.viableTree q.frame.tree)
 
 theorem nextCastLine_iff {B : Beacon (Fintype.card V)} : NextCastLine r B ↔
     ∀ {v : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)},
       q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = B.slot + 1 →
       r.2.point.HonestAt v (evtTime r j) →
-      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B ∧
+      (∀ c jc, jc < j → EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+        c.signer ∈ r.2.sel (.c1 (B.slot + 1)) → c.slot = B.slot + 1 →
+        RunExtends r ⟨B.root, .pending⟩ c.target) →
+      RunExtends r ⟨B.root, .pending⟩ a.target ∨
+      (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B ∧
         (∃ k ≤ j, B ∈ (Reads.atCut r v k).node.fg.tree ∧
           r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r v j))
             ((Family.params (Reads.atCut r v j)).slot q.time)) ∧
-        eraseBlock B ∈ q.frame.tree ∧ eraseBlock B ∈ q.frame.viableHeads := Iff.rfl
+        eraseBlock B ∈ q.frame.viableTree q.frame.tree) := Iff.rfl
 
 /-- **Slot unanimity propagates through the next slot's honest casts**, given the proposal on the
 casters' lines (`NextCastLine`), GST before the previous slot and service through the next slot's
@@ -118,7 +127,10 @@ theorem nextBallots_of_castLine {g b : Time} (hh : HealthyRun r g) (hnet : NetSe
   have hjl := emittedAt_lt_length hv ha
   have hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) :=
     (head_cast_sends hv hq hqa).2.1 ▸ hqh
-  obtain ⟨hpost, ⟨k, hkj, hkB, hkf⟩, hBt, hV⟩ := castLine hq hqa has hy
+  rcases castLine hq hqa has hy (fun c jc hjc hc hcH hseat hcs => ih jc hjc c hc hcH hseat hcs)
+    with hdone | ⟨hpost, ⟨k, hkj, hkB, hkf⟩, hVT⟩
+  · exact hdone
+  obtain ⟨hBt, -, W, hW, hWv, hBW⟩ := hVT
   have hBj := Family.fg_blocks_mono hv _ hkj hkB
   have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key a.signer) (j + 1))).1
   have hcoh := heldBlocks_coherent hv hnc
@@ -210,7 +222,7 @@ theorem nextBallots_of_castLine {g b : Time} (hh : HealthyRun r g) (hnet : NetSe
     H K (Finset.filter_subset _ _) hK hlarge
     (fun n hn => by
       obtain ⟨c, hc, hcn, hsup, hct, huniq⟩ := hVotes n hn
-      exact ⟨c, hc, hcn, hsup, hct ▸ .refl, huniq⟩) hBt hV .refl
+      exact ⟨c, hc, hcn, hsup, hct ▸ .refl, huniq⟩) hW hWv hBW
   exact nextSlot_cast_above_run hv hjl hy hq hqa ⟨eraseBlock B, hBt, rfl⟩ hext
 
 /-- **Named input: the proposal is on every honest close reader's line**: at an honest tick at
