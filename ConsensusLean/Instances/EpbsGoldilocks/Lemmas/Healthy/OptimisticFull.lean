@@ -283,6 +283,17 @@ theorem readyPayload_step (b : Beacon (Fintype.card V)) (ok : Wire.Object (Finty
     · rename_i fg' _
       exact call L {L.node with fg := fg'} L.time (.block B) nofun rfl hq
 
+/-- **Payload readiness reads only the envelopes and the observations**: the shape of the state
+fact `R` the optimistic window base takes. -/
+theorem readyPayload_congr {n : Nat} (b : Beacon n) {A B : State n}
+    (he : A.envelopes = B.envelopes) (ho : A.observations = B.observations) :
+    ReadyPayload b A.holds A.sampled id ↔ ReadyPayload b B.holds B.sampled id := by
+  have tr : ∀ {U W : State n}, U.envelopes = W.envelopes →
+      U.observations = W.observations →
+      ReadyPayload b U.holds U.sampled id → ReadyPayload b W.holds W.sampled id :=
+    fun he ho ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ => ⟨P, ⟨u, he ▸ hu⟩, hb, ⟨w, ho ▸ hw⟩⟩
+  exact ⟨tr he ho, tr he.symm ho.symm⟩
+
 end Consensus.EpbsGoldilocks
 
 end
