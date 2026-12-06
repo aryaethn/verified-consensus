@@ -188,6 +188,123 @@ theorem outage_arming_gate_bound (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Mod
   have hsle : sp.ts s ≤ sp.ts j := (ts_le_iff sp).2 (by exact_mod_cast hsj)
   exact (add_le_add_left hsle (6 * sp.Δ)).trans (hj.trans horizon)
 
+/-- Up to the cover lock's expiry, a post-stop cast uses the previous regular
+gate if that lock is still live, and the cover gate otherwise. The selected
+gate is strictly before the cast, even when the cast is at its slot start. -/
+theorem outage_holder_writer_slot (h : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) {s : Nat} {u : Time} :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let j₀ := coverLabel sp b₀
+    b₀ < u → sp.ts s ≤ u → u ≤ sp.ts s + sp.Δ → s ≤ j₀ + ep.k →
+    let m := if s ≤ j₀ - 1 + ep.k then j₀ - 1 else j₀
+    m < s ∧ s ≤ m + ep.k ∧ T < sp.ts m ∧
+      outageWinStart sp b₀ r.2.horizon ≤ sp.ts m ∧ sp.ts m + 6 * sp.Δ < u := by
+  intro sp j₀ hstop hstart hend hexp m
+  obtain ⟨hT, hlag, _, _⟩ := outage_times h
+  change T + (4 * (ep.k : Time) + 6) * sp.Δ ≤ b₀ at hlag
+  have hΔ := sp.toParams.hΔ
+  have hK := ep.two_le_k
+  have hk : (0 : Time) ≤ (4 * (ep.k : Time)) * sp.Δ := by positivity
+  obtain ⟨hgate, hgate'⟩ := coverLabel_gates (sp := sp) (b₀ := b₀)
+    (by linarith only [hT, hlag, hk, hΔ])
+  have hj₀ : ep.k < j₀ := (armed_label_lt (sp := sp) (σ := 0) hT hlag
+    (by simpa only [Goldilocks.AC.ACParams.ts, Nat.cast_zero, mul_zero] using hT)).2
+  have hs : j₀ < s := by
+    by_contra! hle
+    have ht := (ts_le_iff sp).2 (show (s : Int) ≤ j₀ by exact_mod_cast hle)
+    linarith only [ht, hstop, hend, hgate, hΔ]
+  have hprev : sp.ts (j₀ - 1 : Nat) + 6 * sp.Δ = sp.ts j₀ + 2 * sp.Δ := by
+    simp only [Goldilocks.AC.ACParams.ts]
+    rw [Nat.cast_sub (by omega : 1 ≤ j₀), Nat.cast_one, mul_sub, mul_one]
+    ring
+  have hK' : (2 : Time) ≤ ep.k := by exact_mod_cast hK
+  have extra := mul_nonneg (show (0 : Time) ≤ 4 * (ep.k : Time) - 4 by linarith only [hK']) hΔ.le
+  have hTprev : T < sp.ts (j₀ - 1 : Nat) := by linarith only [hlag, hgate', hprev, extra]
+  have hwprev : outageWinStart sp b₀ r.2.horizon ≤ sp.ts (j₀ - 1 : Nat) := by
+    rw [outageWinStart_eq]
+    apply (min_le_left _ _).trans
+    apply max_le (hT.trans hTprev.le)
+    change b₀ - (4 * (ep.k : Time) + 6) * sp.Δ ≤ sp.ts (j₀ - 1 : Nat)
+    linarith only [hgate', hprev, extra]
+  by_cases he : s ≤ j₀ - 1 + ep.k
+  · rw [show m = j₀ - 1 from ite_eq_left he]
+    exact ⟨by omega, he, hTprev, hwprev, by linarith only [hprev, hgate, hstop]⟩
+  rw [show m = j₀ from ite_eq_right he]
+  have hg := (ts_le_iff sp).2 (show ((j₀ + 2 : Nat) : Int) ≤ s by
+    exact_mod_cast (show j₀ + 2 ≤ s by omega))
+  have hg' : sp.ts (j₀ + 2 : Nat) = sp.ts j₀ + 8 * sp.Δ := by
+    simp only [Goldilocks.AC.ACParams.ts]
+    push_cast
+    ring
+  have hprevle := (ts_le_iff sp).2 (show (((j₀ - 1 : Nat) : Int)) ≤ j₀ by
+    exact_mod_cast Nat.sub_le j₀ 1)
+  exact ⟨hs, hexp, hTprev.trans_le hprevle, hwprev.trans hprevle,
+    by linarith only [hg, hg', hstart, hΔ]⟩
+
+/-- Both writers' voting phases and delivery deadlines are still served before
+the stop. A counted holder was already awake at the preceding slot start. -/
+theorem outage_writer_vote_window (h : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) {s : Nat} :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let j₀ := coverLabel sp b₀
+    j₀ - 1 ≤ s → s ≤ j₀ →
+    1 ≤ s ∧ outageWinStart sp b₀ r.2.horizon ≤ sp.ts (s - 1 : Nat) ∧
+      sp.ts s + 2 * sp.Δ ≤ b₀ := by
+  intro sp j₀ hprev hs
+  obtain ⟨hT, hlag, _, _⟩ := outage_times h
+  change T + (4 * (ep.k : Time) + 6) * sp.Δ ≤ b₀ at hlag
+  have hΔ := sp.toParams.hΔ
+  have hk : (0 : Time) ≤ (4 * (ep.k : Time)) * sp.Δ := by positivity
+  obtain ⟨hgate, hgate'⟩ := coverLabel_gates (sp := sp) (b₀ := b₀)
+    (by linarith only [hT, hlag, hk, hΔ])
+  have hK := ep.two_le_k
+  have hj₀ : ep.k < j₀ := (armed_label_lt (sp := sp) (σ := 0) hT hlag
+    (by simpa only [Goldilocks.AC.ACParams.ts, Nat.cast_zero, mul_zero] using hT)).2
+  have hpos : 1 ≤ s := by omega
+  have hts := (ts_le_iff sp).2 (show (s : Int) ≤ j₀ by exact_mod_cast hs)
+  refine ⟨hpos, ?_, (add_le_add_left hts _).trans hgate⟩
+  rw [outageWinStart_eq]
+  apply (min_le_left _ _).trans
+  apply max_le
+  · simp only [Goldilocks.AC.ACParams.ts]
+    positivity
+  have hsk : (j₀ : Int) ≤ ((s - 1 : Nat) : Int) + ep.k := by omega
+  have hgap := (ts_le_iff sp).2 hsk
+  change b₀ - (4 * (ep.k : Time) + 6) * sp.Δ ≤ sp.ts (s - 1 : Nat)
+  change b₀ < sp.ts j₀ + 6 * sp.Δ at hgate'
+  simp only [Goldilocks.AC.ACParams.ts, mul_add] at hgap hgate' ⊢
+  linarith only [hgap, hgate']
+
+/-- Every row read by either slow writer comes from a strictly later label
+than the source origin, and its own regular call is still before the stop.
+The writer is awake by that row's slot start, not necessarily one slot earlier. -/
+theorem outage_saved_row_window (h : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (horizon : b₀ ≤ r.2.horizon) {σ s q : Nat} :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let j₀ := coverLabel sp b₀
+    sp.ts σ ≤ T → j₀ - 1 ≤ s → s ≤ j₀ → (s : Int) - ep.k < q → q < s →
+      σ < q ∧ 0 < q ∧ outageWinStart sp b₀ r.2.horizon ≤ sp.ts q ∧
+        sp.ts q + 6 * sp.Δ ≤ b₀ ∧ sp.ts q + 6 * sp.Δ < sp.ts s + 6 * sp.Δ := by
+  intro sp j₀ hσ hprev hs hq₀ hq₁
+  obtain ⟨hT, hlag, _, _⟩ := outage_times h
+  change T + (4 * (ep.k : Time) + 6) * sp.Δ ≤ b₀ at hlag
+  have hΔ := sp.toParams.hΔ
+  have hk : (0 : Time) ≤ (4 * (ep.k : Time)) * sp.Δ := by positivity
+  have hK := ep.two_le_k
+  obtain ⟨hσ₀, hj₀⟩ : σ + ep.k < j₀ ∧ ep.k < j₀ := armed_label_lt (sp := sp) hT hlag hσ
+  have hq : (j₀ : Int) - ep.k ≤ q := by omega
+  have hw := (outage_source_deadline h hn horizon).2.2 q hq
+  have hwq : outageWinStart sp b₀ r.2.horizon ≤ sp.ts q := by
+    have hw' := add_le_add_left (le_max_right T (outageWinStart sp b₀ r.2.horizon)) sp.Δ
+    exact le_of_add_le_add_right (hw'.trans hw)
+  have hgate := (coverLabel_gates (sp := sp) (b₀ := b₀)
+    (by linarith only [hT, hlag, hk, hΔ])).1
+  have hqj := (ts_le_iff sp).2 (show (q : Int) + 1 ≤ j₀ by omega)
+  have hqs := (ts_lt_iff sp).2 (show (q : Int) < s by exact_mod_cast hq₁)
+  refine ⟨by omega, by omega, hwq, ?_, add_lt_add_left hqs _⟩
+  simp only [Goldilocks.AC.ACParams.ts, mul_add, mul_one] at hqj hgate ⊢
+  linarith only [hqj, hgate]
+
 /-- A later tick of the same validator in the writer's slot cannot be at the
 regular phase again. This uses event identity, not strict time between cuts. -/
 theorem outage_later_tick_not_writer_phase (hv : (epbsSystem ep V).Valid r)
