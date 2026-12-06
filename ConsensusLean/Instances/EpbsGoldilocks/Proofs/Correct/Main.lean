@@ -221,7 +221,7 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (covers : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r →
       (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
-      HealedReadCovers r B z ∧ HealedOpeningCovers r B z)
+      HealedReadCovers r B z)
     (healthyProposal : ∀ (r : (epbsSystem ep V).Run) g a i B z,
       CleanRun r → (∃ avail, Admissible ep r avail) →
       HonestProposal r i B → ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
