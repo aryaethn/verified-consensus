@@ -1,9 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows
-import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposal
-import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedWire
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
-import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 
@@ -21,13 +19,7 @@ restricting to honest clients. -/
 theorem final_signed_wellFormed (Q : FinalQueryAt S A V cfg M)
     {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
     (ha : Q.trace.SignAt y k a) : a.WellFormed := by
-  obtain ⟨C, hc⟩ := ha
-  have hl := (Simulation.projectedTrace_cutStepWith S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn hc).1
-  rw [projectedTrace_state, Simulation.project_eq] at hl
-  exact native_attest_wellFormed
-    (Simulation.nativeTrace_store_reachable S
-      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn y k) hl
+  exact Simulation.projectedTrace_sign_wellFormed S _ Q.run.2 Q.hn ha
 
 /-- The signing source comes from an actual report; its retained replay entry
 has the source height, without assuming that arbitrary registry keys are held. -/
