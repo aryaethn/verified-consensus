@@ -4343,3 +4343,50 @@ and the slot-(s+1) regular confirms a node ⪰ ⟨B,FULL⟩.
   - This touches the trusted surface (Spec), so it is a decision for fradamt.
   - It also removes the EventSafety candidate. Check it against `present`'s rationale ("never
     cross an edge") before adopting it.
+
+### §51b: OW's sharper questions on the §50 run
+
+**(1) Stored raw.** `regular` stores `locks := f.toList ++ z.toList ++ live`, and the `path` for f
+has no `domain` conjunct. So the writer stores ⟨⟨B,EMPTY⟩, s, fast⟩ raw at ts(s+1)+2Δ.
+- Clipping happens only when `live` is evaluated:
+  - at reads: `anchor`, `toFG`, `unlock` inside `walk`;
+  - and permanently at the next *storing* call: an `optimistic` success (`_ :: live`), the next
+    `regular` (`… ++ live`), or a `tryHead` that returns the walk's U (`unlock (live …)`), when it
+    votes or off the committee.
+- So raw cuts show ⟨B,EMPTY⟩ from the write until the writer's next storing call. That is at the
+  latest its slot-(s+2) cast at ≤ ts(s+2)+Δ, about 3Δ. `SourceLock`, `WrittenAny` and
+  `ResetSources` see it.
+
+**(2) `StatusDomainInput` (StatusParts.lean:131) is FALSE in this run.**
+- Take the first honest slot-(s+1) emission c, at ≤ ts(s+1)+Δ. It comes before the write, but
+  the definition quantifies over every c with L.slot < c.slot.
+- `BallotAbove` holds, since c is on C's line, above B. `StatusPrior` is vacuous for L, because no
+  earlier honest ballot has slot > s. It holds for the other sources by the normal carry.
+- But c's walk domain lacks ⟨B,EMPTY⟩: B is not a viable head (viability is constant in the
+  window), and B has no EMPTY child. The same holds at every later cast.
+
+**(3) Warm `HeadsTargetProposal` survives.**
+- The effective (live) target ⟨B,PENDING⟩ is what anchors read.
+- Every honest slot-(s+1) ballot, and so every later honest proposal, is ⪰ ⟨B,FULL⟩ ⪰ ⟨B,PENDING⟩.
+- §45b's convergence runs on effective targets, so it is unchanged.
+- *Attack checked and failed: a late viable EMPTY child E′.* E′ arrives after the slot-(s+1) casts
+  and before freeze(s+2). Before the next store it makes ⟨B,EMPTY⟩ a domain node, so
+  `live` would keep the raw target. But at every slot-(s+2) cast, `unlock` (batch s+1 > L.slot = s)
+  counts all honest slot-(s+1) ballots, which are on the FULL side, as conflicts, and
+  2·7 ≥ c (honest > c/2). So it clips L to ⟨B,PENDING⟩ before the anchor is taken, at casters and
+  at the proposer alike.
+
+**(4) Repair: carry the effective target; a "never binds" invariant is not cheaper.**
+- The raw target never anchors an honest cast after its slot:
+  - casts of slot s+1 precede the write;
+  - from slot s+2 on, the raw lock is clipped by `live` (no EMPTY domain) or by `unlock`.
+- But proving that in general needs the honest-ballot carry for the *effective* target (to get
+  ≥ c/2 conflicting slot-(s+1) ballots), which is the same induction.
+- Recommendation:
+  - Define the effective target, `live` applied at the writing cut, which equals the raw target
+    except in the presented-PENDING case.
+  - State `StatusDomainInput`, `StatusPrior`, X1, X2, I3 and `WarmHeldWitness` over it,
+    equivalently over locks whose target is in the writer's own domain at the write.
+  - Raw-reading consumers (`SourceLock`, `ResetSources`, `EventWithin`) need the same treatment, or
+    the Spec fix of §51 (`present` keeps PENDING when EMPTY is not in the domain), which makes raw
+    = effective and also removes the EventSafety candidate.
