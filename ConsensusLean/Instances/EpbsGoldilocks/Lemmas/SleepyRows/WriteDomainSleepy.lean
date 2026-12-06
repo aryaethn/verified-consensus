@@ -41,7 +41,7 @@ theorem writeDomain_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
       ⟨(Reads.atCut r y (j₀ + 1)).node.fg.F.root, .pending⟩) :
     WriteDomain r y j₀ q (confirmedReadAtCut r y i) := by
   rw [writeDomain_iff]
-  intro p' e' ℓ' hpp he hc _ _ _ _ A' hA'
+  intro p' e' ℓ' hpp he hc _ _ _ _ _ A' hA'
   exact domain_of_growsPayload (readDomainAlong_of_sleepy_le hrun hfr hsafe y i i le_rfl hi hi
     j₀ q s hj₀ hS hxc hres j₀ le_rfl hj₀ hnf p' e' he (fun _ => hpp) ℓ' hc).2 hA'
 

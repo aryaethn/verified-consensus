@@ -42,7 +42,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 /-- **Named input: an optimistic record leaves an armed fast lock above the earlier read** at
 the cut after its selection's event: for a reader ready at `i`, whose record `c` at `i` was
 selected optimistically at `(j₀, q)` in slot `s`, and whose earlier read `x` is below `c` and is
-not `c` itself at FULL, a fast lock of slot `s`, expiring no earlier than `s + 2`, above `x`.
+not `c` itself at FULL, a fast lock of slot `s`, expiring no earlier than `s + 2`, above `x`,
+unless the reader's floor after the selection's event already covers `x`.
 The prefix form of `optimistic_select_held_expiry` (a lock above `c` itself can be clipped when
 `c` is FULL and the reader has not yet sampled its payload). -/
 def RecordLockSeed (r : (epbsSystem ep V).Run) : Prop :=
@@ -52,6 +53,7 @@ def RecordLockSeed (r : (epbsSystem ep V).Run) : Prop :=
     let x := confirmedReadAtCut r y i
     let c := (Reads.atCut r y i).node.ac.latestConfirmed
     RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
+    ¬ RunExtends r x ⟨(Reads.atCut r y (j₀ + 1)).node.fg.F.root, .pending⟩ →
     ∃ l ∈ (Reads.atCut r y (j₀ + 1)).node.ac.locks, l.fast = true ∧ l.slot = s ∧
       s + 2 ≤ l.expiry ∧ RunExtends r x l.target
 
@@ -62,6 +64,7 @@ theorem recordLockSeed_iff {r : (epbsSystem ep V).Run} : RecordLockSeed r ↔
       let x := confirmedReadAtCut r y i
       let c := (Reads.atCut r y i).node.ac.latestConfirmed
       RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
+      ¬ RunExtends r x ⟨(Reads.atCut r y (j₀ + 1)).node.fg.F.root, .pending⟩ →
       ∃ l ∈ (Reads.atCut r y (j₀ + 1)).node.ac.locks, l.fast = true ∧ l.slot = s ∧
         s + 2 ≤ l.expiry ∧ RunExtends r x l.target := Iff.rfl
 
@@ -165,6 +168,7 @@ theorem sameSlotCoverAt_of_seed {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
   -- the seed lock
   obtain ⟨l, hl, -, hls, hle, hxl⟩ :=
     recordLockSeed_iff.mp hseed y i hi j₀ q s hj₀ hS hopt hxcR hres
+      fun h => hFk (floor_coverage_mono hclean (by omega) hck h)
   have hdom := readDomainAlong_of_sleepy hrun hfr hsafe y i k hik hi hk j₀ q s hj₀ hS hxcR hres
   -- the reader's call slots are at most `s + 1`
   have hcallSlot : ∀ (j p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))), j < k →
