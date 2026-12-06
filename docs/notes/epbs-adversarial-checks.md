@@ -3717,3 +3717,51 @@ view at ts(u)) with an honest caster c at the deadline ts(u)+Δ. Early casts are
 Its `parentViable p.frame C → parentViable q.frame C ∨ …` conjunct is now obsolete. FrameWindow
 was needed mainly to pin hmax for the parent waiver, so a DrainedAt-only `HeadsTargetProposal` for
 the opening now looks attainable. I found no run that splits honest slot-u casts under (3′).
+
+### §42: F2's same-slot `ReadHeadCover` after an optimistic record — TRUE via the record's own lock (argued); route (1) is false
+
+Context: work/epbs-m4-h-readext 616399f833, `SleepyRows/ReadHeadWindow.lean`
+(`headRead_extends_of_update_window`), `ReadExtension.lean` (`ReadHeadCover`). Setting: SleepyRun,
+`ACServiceBefore`, `AnchoredFrames`, event safety. y's record at cut i is c, from an optimistic
+selection at slot m+1 (time t_c < ts(m+1)+2Δ). The read x := `confirmedReadAtCut r y i` = `refinedTip` ⪯ c.
+The later cut k is in slot m+1 with time ≥ ts(m+1)+2Δ.
+
+**Route (1) is false: an honest slot-(m+1) ballot need not extend c.** Use committee 10 with
+f1, f2 faulty, c = ⟨B,FULL⟩, and B of slot m with a faulty builder. Six honest voters get the
+envelope at ts(m+1)+Δ−3ε, and the payload is available then. They sample and vote ⟨B,FULL⟩ at the
+deadline, and f1, f2 also vote ⟨B,FULL⟩. Honest h′ gets the envelope at ts+Δ−ε by relay. ServiceR
+only forces its sample before a+Δ = ts+2Δ−3ε, so h′ samples after its deadline. At the deadline,
+`tryHead` retreats to the deepest ready node ⟨B,PENDING⟩ and presents it as ⟨B,EMPTY⟩
+(`present`, B.slot ≠ m+1). y holds 8 ≥ 7.5 actual signers on ⟨B,FULL⟩ before ts+2Δ and records c.
+So F2's `hheads` with x = c fails. A selection reads one view, and other honest ballots may sit
+just below c.
+
+**Route (2) is true: the optimistic lock persists and carries the head.**
+1. *The lock is written and kept.* `optimistic` pushes `⟨c, m+1, fast, e⟩ :: live` (`AC.lean:236-243`)
+   with e = `fastExpiry` ≥ m+1. Later AC calls of y through k do one of three things:
+   - `regular`: `f ++ z ++ live`;
+   - `optimistic`: `_ :: live`;
+   - `tryHead`: after the deadline it returns its input; before the deadline it applies
+     `unlock` with batch m, which leaves a slot-(m+1) lock alone.
+   None drops the lock, and `live` only clips its target to the deepest domain node ⪯ c. A
+   restart is excluded at ready cuts after the update tick (`no_restart_after_update`,
+   ReadMajority). §41b's same-event clip also only clips by domain.
+2. *Its clipped target is ⪰ x* if x is in y's domain at k. Then x is a domain node ⪯ c, the
+   domain nodes ⪯ c form a chain, and `live` takes the deepest. The lock is live at k: slot
+   m+1 ≤ e. If c's root has left the tree, F has passed it on c's line (event safety), and the
+   first disjunct of `ReadHeadCover` holds.
+3. *The anchor at k is ⪰ x.* `anchor_comparable_atCut_raw` (x below the event c) makes the anchor
+   comparable with x. `extends_anchor_of_comparable` (Batch/Locks), with the live lock of step 2
+   at or above x, gives x ⪯ anchor.
+4. *The head is ⪰ the anchor:* `outputHead_extends_anchor` (Batch/Output). So x ⪯ `headReadAtCut r y k`.
+
+**Premises used.** The only non-local premise is that x is in y's walk domain at k: `AC.domain …
+Φ.tree x` in the read frame. This is exactly F2's `hterm`. FULL readiness persists, because x ⪯
+the head at i makes the sample held at i, and no restart follows. So the premise reduces to FG
+viability of x's line not shrinking between i and k, both inside the slot-m update window. The
+lock route needs no `hheads`, no `read_majority` and no `walkSpan_domain`. It works for any cut
+k after i at which the lock is still live, so for any k before slot e+1, not only in slot m+1.
+
+**Suggestion for F2.** For the optimistic-record case, prove `ReadHeadCover` by steps 1–4. Keep
+`headRead_extends_of_update_window` for the regular-record case. There a regular record has a
+committee majority, not ¾ of one view; §41 shows the same caveat for `hheads`.
