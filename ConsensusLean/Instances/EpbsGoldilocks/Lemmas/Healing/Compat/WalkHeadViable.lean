@@ -1,0 +1,204 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.ForkChoice
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+
+/-! # The head walk ends at a viable head, or at a parent of a viable current-slot child
+
+Part (b) of `HonestHeadWalkHead` (adv6 §48 step 3, §49, §50), its walk-local core
+(`headWalk_viable_or_gate`). For a walk domain `dom` over a selected set `S`:
+* the PENDING members of `dom` are exactly the blocks of `viableTree S`;
+* a non-PENDING status in `dom` at a non-viable beacon has a binding child in `viableTree S`
+  (`hdomBind`, the shape of `AC.domain`);
+* at an older split of a non-viable beacon of `viableTree S`, FULL or EMPTY is in `dom`
+  (`havail`).
+
+Then a walk from a beacon of `viableTree S`, with a PENDING or in-domain initial status, ends at a
+beacon that is a viable head or has a viable child of the walk's slot. The second case is the
+fresh-FULL gate: at a fresh split with neither status in `dom` the walk stops at PENDING, and
+the viable witness above the non-viable beacon is then a current-slot child (adv6 §50). A
+current-slot beacon of the viable tree has no descendant, so it is itself viable. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+open Goldilocks
+
+variable {n : Nat}
+
+open Classical in
+/-- At an older split, a status in `dom` cannot lose to PENDING, and the chosen status is in
+`dom`. -/
+private theorem olderStatus_in_dom {Φ : Frame n} {B : Beacon n} {votes : Declaration n Node}
+    {dom : Node → Prop} (havail : dom ⟨B.root, .full⟩ ∨ dom ⟨B.root, .empty⟩) :
+    ForkChoice.olderStatus Φ votes B dom ≠ .pending ∧
+      dom ⟨B.root, ForkChoice.olderStatus Φ votes B dom⟩ := by
+  unfold ForkChoice.olderStatus
+  dsimp only
+  split
+  · rename_i h
+    exact ⟨by decide, h.1.1⟩
+  · rename_i h
+    split
+    · rename_i he
+      exact ⟨by decide, he⟩
+    · rename_i he
+      exact (h ⟨⟨havail.resolve_right he, Or.inl he⟩, Or.inl he⟩).elim
+
+open Classical in
+/-- **The head walk ends at a viable head, or at a parent of a viable current-slot child.** -/
+theorem headWalk_viable_or_gate {Φ : Frame n} {a : Node} {s : Nat} {V : Declaration n Node}
+    {P : Beacon n → PtcCount n} {dom : Node → Prop} {held : Envelope n → Prop}
+    {S : Set (Beacon n)} (hTree : Φ.tree.Finite) (hco : Coherent Φ.tree)
+    (hS : S ⊆ Φ.tree) (hslots : ∀ X ∈ Φ.tree, X.slot ≤ s)
+    (hdomP : ∀ C ∈ Φ.viableTree S, dom ⟨C.root, .pending⟩)
+    (hdomTree : ∀ C ∈ Φ.tree, dom ⟨C.root, .pending⟩ → C ∈ Φ.viableTree S)
+    (hdomBind : ∀ B ∈ Φ.tree, ∀ st, st ≠ .pending → dom ⟨B.root, st⟩ → B ∉ Φ.viableHeads →
+      ∃ C ∈ Φ.viableTree S, ChildBinds B C st)
+    (havail : ∀ B ∈ Φ.viableTree S, B ∉ Φ.viableHeads → B.slot + 1 < s →
+      dom ⟨B.root, .full⟩ ∨ dom ⟨B.root, .empty⟩)
+    {B : Beacon n} {initial : Status} {fuel : Nat} (hB : B ∈ Φ.viableTree S)
+    (hinit : initial = .pending ∨ dom ⟨B.root, initial⟩)
+    (hf : {D ∈ Φ.tree | B.slot ≤ D.slot}.ncard ≤ fuel) :
+    ∃ X ∈ Φ.tree, X.root = (headWalk Φ a s V P V dom held id fuel B initial).root ∧
+      (X ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableHeads, C.parent = some X.root ∧ C.slot = s) := by
+  have hFin (b : Beacon n) : {D ∈ Φ.tree | b.slot ≤ D.slot}.Finite :=
+    hTree.subset (fun _ h => h.1)
+  induction fuel generalizing B initial with
+  | zero =>
+    have hpos := (Set.ncard_pos (hFin B)).2 ⟨B, hS hB.1, le_rfl⟩
+    omega
+  | succ k ih =>
+    have hBt : B ∈ Φ.tree := hS hB.1
+    let st := if initial = .pending then
+      chooseStatus Φ a s B V (P B) dom held id V else initial
+    let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
+    let ok (D : Beacon n) := D ∈ Φ.tree ∧ dom ⟨D.root, .pending⟩ ∧ ChildBinds B D st ∧
+      (B ∉ Φ.viableHeads ∨ D.slot = s ∨ V.participants.card < 2 * score D)
+    let Best := ∃ D, ok D ∧ ∀ E, ok E → score E < score D ∨
+      (score E = score D ∧ D.root ≤ E.root)
+    by_cases h : Best
+    · have hD := h.choose_spec.1
+      have hDv := hdomTree h.choose hD.1 hD.2.1
+      have hlt : {D ∈ Φ.tree | h.choose.slot ≤ D.slot}.ncard <
+          {D ∈ Φ.tree | B.slot ≤ D.slot}.ncard := by
+        apply Set.ncard_lt_ncard _ (hFin B)
+        refine lt_of_le_not_ge (fun _ h' => ⟨h'.1, hD.2.2.1.2.1.le.trans h'.2⟩) ?_
+        exact fun hsub => hD.2.2.1.2.1.not_ge (hsub ⟨hBt, le_rfl⟩).2
+      change ∃ X ∈ Φ.tree, X.root = (if h' : Best then
+        headWalk Φ a s V P V dom held id k h'.choose .pending
+        else (⟨B.root, st⟩ : Node)).root ∧ _
+      rw [dite_eq_left h]
+      exact ih hDv (Or.inl rfl) (by omega)
+    · have hwalk : headWalk Φ a s V P V dom held id (k + 1) B initial = ⟨B.root, st⟩ := by
+        change (if h' : Best then
+          headWalk Φ a s V P V dom held id k h'.choose .pending
+          else (⟨B.root, st⟩ : Node)) = _
+        exact dite_eq_right h
+      refine ⟨B, hBt, by rw [hwalk], ?_⟩
+      by_cases hv : B ∈ Φ.viableHeads
+      · exact Or.inl hv
+      right
+      -- the viable witness above `B`
+      obtain ⟨W, hWS, hWv, hBW⟩ := Goldilocks.Frame.viableTree_witness hB
+      -- a binding child in the viable tree would be eligible
+      have noBind : ∀ C ∈ Φ.viableTree S, ¬ ChildBinds B C st := fun C hC hBC =>
+        headWalk_tip_has_no_eligible_child hTree hco.1 hBt hf hBt (hS hC.1)
+          (congrArg Node.root hwalk) (by rw [hwalk]; exact hBC) (hdomP C hC) (Or.inl hv)
+      rcases Nat.lt_trichotomy (B.slot + 1) s with hold | hfresh | hcur
+      · -- older split: a status in the domain binds a child of the viable tree
+        exfalso
+        have hst : st ≠ .pending ∧ dom ⟨B.root, st⟩ := by
+          by_cases hp : initial = .pending
+          · have hc : chooseStatus Φ a s B V (P B) dom held id V =
+                ForkChoice.olderStatus Φ V B dom := by
+              simp only [chooseStatus, show ¬ s ≤ B.slot by omega,
+                show s ≠ B.slot + 1 by omega, ite_false]
+            simp only [st, hp, ite_true, hc]
+            exact olderStatus_in_dom (havail B hB hv hold)
+          · simp only [st, hp, ite_false]
+            exact ⟨hp, hinit.resolve_left hp⟩
+        obtain ⟨C, hC, hBC⟩ := hdomBind B hBt st hst.1 hst.2 hv
+        exact noBind C hC hBC
+      · -- At a fresh split the first child is already in slot `s`, so it is the witness.
+        rcases hBW.cases_head with rfl | ⟨C, hBC, hCW⟩
+        · exact (hv hWv).elim
+        · have hstep := hco.2 B hBt C hBC.2.1 hBC.2.2
+          have hCWslot := Anc.slot_le hco hCW
+          have hWs := hslots W (hS hWS)
+          have he : C = W := by
+            by_contra hn
+            have := hCWslot.2 hn
+            omega
+          subst C
+          exact ⟨W, hWv, hBC.2.2, by omega⟩
+      · -- A current-slot beacon cannot have a strict viable descendant.
+        exfalso
+        by_cases he : B = W
+        · exact hv (he ▸ hWv)
+        · have hlt := (Anc.slot_le hco hBW).2 he
+          have := hslots W (hS hWS)
+          omega
+
+open Classical in
+/-- Instantiate the walk-local result on a recorded voter domain. The only domain obligations
+left are the selected-tree anchor and availability at nonviable older splits. The latter two
+premises can be proved using a different replay state for the same recorded tally. -/
+theorem walk_beacon_viable_or_gate {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq)) (hTree : q.frame.tree.Finite)
+    (hco : Coherent q.frame.tree) (hslots : ∀ X ∈ q.frame.tree, X.slot ≤ sp.slot q.time)
+    (hstart : dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq))
+    (havail : ∀ B ∈ q.frame.tree, dq ⟨B.root, .pending⟩ → B ∉ q.frame.viableHeads →
+      B.slot + 1 < sp.slot q.time → dq ⟨B.root, .full⟩ ∨ dq ⟨B.root, .empty⟩) :
+    let H := AC.beacon sp q.frame (AC.walk sp A q.frame q.time false).2.1
+    H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+      C.parent = some H.root ∧ C.slot = sp.slot q.time := by
+  let S := voterDomainSet sp A q.frame q.time
+  have hS : S ⊆ q.frame.tree := by
+    dsimp only [S]
+    rw [voterDomainSet_eq]
+    split
+    · exact Set.Subset.rfl
+    · exact fun _ h => (voterSet_iff.mp h).1
+  have hdomP : ∀ C ∈ q.frame.viableTree S, dq ⟨C.root, .pending⟩ := by
+    intro C hC
+    refine (walkDomain_voter_iff hA hq _).mpr ⟨⟨C, hC, rfl, Or.inl rfl⟩,
+      Or.inr (Or.inl (by change Status.pending ≠ .full; decide)), ?_⟩
+    intro B _ _ he
+    cases (congrArg Node.status he)
+  have hdomTree : ∀ C ∈ q.frame.tree, dq ⟨C.root, .pending⟩ → C ∈ q.frame.viableTree S := by
+    intro C hC hd
+    obtain ⟨D, hD, hr, -⟩ := ((walkDomain_voter_iff hA hq _).mp hd).1
+    rwa [hco.1 (hS hD.1) hC hr] at hD
+  have hdomBind : ∀ B ∈ q.frame.tree, ∀ st, st ≠ .pending → dq ⟨B.root, st⟩ →
+      B ∉ q.frame.viableHeads → ∃ C ∈ q.frame.viableTree S, ChildBinds B C st := by
+    intro B hB st hn hd hv
+    obtain ⟨D, hD, hr, hs⟩ := ((walkDomain_voter_iff hA hq _).mp hd).1
+    obtain rfl : D = B := hco.1 (hS hD.1) hB hr
+    exact ((hs.resolve_left hn).2).resolve_left hv
+  obtain ⟨B, hB, hBr, -⟩ := ((walkDomain_voter_iff hA hq _).mp hstart.1).1
+  have hBe : AC.beacon sp q.frame aq = B := beacon_of_root sp hco.1 (hS hB.1) hBr
+  have hi : aq.status = .pending ∨ dq ⟨B.root, aq.status⟩ := by
+    rw [hBr, show (⟨aq.root, aq.status⟩ : Node) = aq by cases aq; rfl]
+    exact hstart.2
+  have hf : {D ∈ q.frame.tree | B.slot ≤ D.slot}.ncard ≤ q.frame.tree.ncard :=
+    Set.ncard_le_ncard Set.inter_subset_left hTree
+  obtain ⟨X, hX, hr, hv⟩ := headWalk_viable_or_gate (a := aq) (V := q.heads)
+    (P := AC.splitCount sp A q.frame (sp.slot q.time) false) (held := A.holds)
+    hTree hco hS hslots hdomP hdomTree hdomBind
+    (fun C hC => havail C (hS hC.1) (hdomP C hC)) hB hi hf
+  dsimp only
+  rw [(walk_head_eq hA hq).2.2, hBe, beacon_of_root sp hco.1 hX hr]
+  exact hv
+
+end Consensus.EpbsGoldilocks
+
+end
