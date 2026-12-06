@@ -287,6 +287,11 @@ noncomputable def nativeFGTrace :
   awake := (nativeTrace S P rho hn).awake
   observationHorizon := some rho.horizon
 
+theorem nativeFGTrace_post (k : Nat) :
+    (nativeFGTrace S P rho hn).post k =
+      (((nativeTrace S P rho hn).post k).fg.toStore,
+        ((nativeTrace S P rho hn).post k).record) := by rfl
+
 theorem nativeFGTrace_eq : nativeFGTrace S P rho hn = {
     init := fun y => (((nativeTrace S P rho hn).init y).fg.toStore,
       ((nativeTrace S P rho hn).init y).record)

@@ -65,14 +65,22 @@ theorem nativeTrace_group_phase (hv : rho.ExecutionValid)
     (hp : (S.params (pubOf E) hn).toParams.IsPublic t)
     (hg : tr.GroupAtWith (nativeEventLabels S P rho hn tr proposer dg) y j t tag) :
     ∃ i e, rho.events[i]? = some e ∧ j = nativeCutMap S P rho hn i ∧
-      e.time = t ∧ e.phase = tag.phase := by
+      e.time = t ∧ e.phase = tag.phase ∧
+      0 < (nativeEventAddresses S P rho hn i).length := by
   cases tag with
   | tick x due =>
     obtain ⟨i, hq⟩ := nativeTrace_tick_origin S P rho hn hv tr hnodes htimes
       hevents hpositions hlabels _
       (nativeEventLabels_tickCalendar S P rho hn hv tr proposer dg) hg
+    have hcal := nativeTickQuery_calendar S P rho hn hv hq
     rw [nativeTickQuery_iff] at hq
-    exact ⟨i, _, hq.1, hq.2.1, rfl, rfl⟩
+    refine ⟨i, _, hq.1, hq.2.1, rfl, rfl, ?_⟩
+    rw [nativeEventAddresses_length S P rho hn hq.1]
+    by_contra! hz
+    have hempty := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero hz)
+    change timedCutsAt S P rho hn (rho.key y) i = [] at hempty
+    rw [hempty, List.map_nil, Compose.calendarCalls_eq, List.filterMap_nil] at hcal
+    cases hcal
   | _ =>
     have hl := hg.1
     rw [nativeEventLabels_nonTick S P rho hn tr proposer dg _ _ _ _
@@ -82,7 +90,7 @@ theorem nativeTrace_group_phase (hv : rho.ExecutionValid)
     · rename_i h
       obtain ⟨e, he, ht, hph⟩ := nativeEventQuery_phase S P rho hn hp h.choose_spec
       exact ⟨_, e, he, ((nativeEventQuery_iff S P rho hn _ _ _ _ _).mp
-        h.choose_spec).1, ht, hph⟩
+        h.choose_spec).1, ht, hph, nativeEventQuery_nonempty S P rho hn h.choose_spec⟩
     · exact (hl rfl).elim
 
 /-- Native groups at a public time are ordered across nodes by engine phase.
@@ -94,9 +102,9 @@ theorem nativeTrace_phase_order (hv : rho.ExecutionValid)
     (hg : tr.GroupAtWith (nativeEventLabels S P rho hn tr proposer dg) y j t tag)
     (hg' : tr.GroupAtWith (nativeEventLabels S P rho hn tr proposer dg) y' j' t tag')
     (hj : j < j') : tag.phase ≤ tag'.phase := by
-  obtain ⟨i, e, he, rfl, ht, hph⟩ := nativeTrace_group_phase S P rho hn tr
+  obtain ⟨i, e, he, rfl, ht, hph, _⟩ := nativeTrace_group_phase S P rho hn tr
     hnodes htimes hevents hpositions hlabels proposer dg hv hp hg
-  obtain ⟨i', e', he', rfl, ht', hph'⟩ := nativeTrace_group_phase S P rho hn tr
+  obtain ⟨i', e', he', rfl, ht', hph', _⟩ := nativeTrace_group_phase S P rho hn tr
     hnodes htimes hevents hpositions hlabels proposer dg hv hp hg'
   have hi : i < i' := by
     by_contra! h
