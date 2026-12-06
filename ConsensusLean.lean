@@ -300,6 +300,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposa
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAnchors
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFrameBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission

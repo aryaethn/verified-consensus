@@ -787,6 +787,12 @@ def selectedBudget (pair : InstalledPair (Fintype.card V)) (t : Time) : Prop :=
     ((rho.faultyAt t).map rho.key.symm.toEmbedding)
 
 omit [DecidableEq V] in
+theorem selectedBudget_iff (pair : InstalledPair (Fintype.card V)) (t : Time) :
+    selectedBudget rho pair t ↔
+      ((QuorumFamily.installed (Fintype.card V)).model pair).Ok
+        ((rho.faultyAt t).map rho.key.symm.toEmbedding) := by rfl
+
+omit [DecidableEq V] in
 theorem selectedBudget_mono {pair : InstalledPair (Fintype.card V)} {t u : Time}
     (hb : selectedBudget rho pair t) (hut : u ≤ t) : selectedBudget rho pair u := by
   apply ((QuorumFamily.installed (Fintype.card V)).model pair).Ok_mono _ hb
@@ -859,6 +865,29 @@ noncomputable def selectedQuorumFacts
     _ Q _ hb hq hs
   refine ⟨v, (Finset.mem_inter.mp hv).1, ?_⟩
   exact (Finset.mem_filter.mp (Finset.mem_inter.mp hv).2).2
+
+theorem selectedQuorumFacts_counted_iff
+    {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (y : Fin (Fintype.card V)) (i : Nat) (pair : InstalledPair (Fintype.card V))
+    (Q : Finset (Fin (Fintype.card V))) (root j : Nat) :
+    (selectedQuorumFacts S P run hn hv hcol hb).Counted y i pair Q root j ↔
+      HeldCounted AsChainShape.encodeAC
+        ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg
+        pair Q root j := by rfl
+
+theorem selectedQuorumFacts_liveBudget_iff
+    {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (pair : InstalledPair (Fintype.card V)) (t : Time) :
+    (selectedQuorumFacts S P run hn hv hcol hb).LiveBudget pair t ↔
+      selectedBudget run.2 pair t := by rfl
 
 end Consensus.Goldilocks.Dynasty
 end
