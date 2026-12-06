@@ -55,11 +55,18 @@ variable {sp : ACParams}
 variable {hold : Time}
 
 /-- Fast-lock carry does not require the writer to remain honest at the next cast. -/
-private theorem fastLock_carry_service_at
-    {ini : Fin sp.n → (goldilocksNode sp).State}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) {g ΔF b : Time} (hsvc : ResetService tr H g ΔF b hold)
-    (hcatch : CatchRun tr H g (2 * sp.Δ)) {s : Nat} (hm : gbar g ≤ sp.ts s)
+private theorem fastLock_carry_service_atWith
+    {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {g : Time} {s : Nat}
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts s + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ)
+    (hm : gbar g ≤ sp.ts s)
     {x y : Fin sp.n} {c i : Nat} (hx : x ∈ H (tr.time c)) (hy : y ∈ H (tr.time i))
     {D : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (Vote sp.n)}
     (hfl : AC.FastLockAt tr.projAC x c s D CV)
@@ -67,13 +74,47 @@ private theorem fastLock_carry_service_at
     (hc : AC.CastAt tr.projAC y i ell e) (hs : e.msg.slot = s + 1)
     (hFD : Anc (tr.HonestBlocksAt H) ell.frame.F D) :
     AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e s CV := by
-  apply carry_of_service_senders hrun hnc hsvc hcatch hm hy hc hs
-  have hac := goldilocks_ac_projection_from hrun hnc
+  apply carry_of_service_senders_atWith hac hsync hcatch hm hy hc hs
   intro v hv
   obtain ⟨hvs, ⟨k, hk, hsend, hlo, hhi⟩, Hv, -, hroot, hanc, hacc⟩ :=
     Healing.Growing.fastLock_writer_at hac.localRun hac.vstart hx hfl v hv
   refine ⟨hvs, ⟨x, k, hk, hsend, hlo, hhi⟩, Hv, hroot, hFD.trans hanc, ?_⟩
   exact hacc.imp_right fun ⟨k', hk', hacc', ht⟩ => ⟨x, k', hk', hacc', ht⟩
+
+/-- Native service and receiving-cut committee budgets suffice for the first transfer. -/
+theorem first_transfer_service_atWith
+    {K : AC.CommitteeDict sp.n} {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt K tr.projAC H) (hTK : AC.CommitteeTAt K tr.projAC H)
+    (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize)
+    {g : Time} {s : Nat}
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts s + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ)
+    (hm : gbar g ≤ sp.ts s)
+    {x y : Fin sp.n} {c i : Nat} (hx : x ∈ H (tr.time c)) (hy : y ∈ H (tr.time i))
+    {B D : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (Vote sp.n)}
+    (hfl : AC.FastLockAt tr.projAC x c s D CV) (hBD : Anc (tr.HonestBlocksAt H) B D)
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y i ell e) (hs : e.msg.slot = s + 1)
+    (hdelivery : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      (sp.ts s) (tr.time i) tr.projAC)
+    (hFB : Anc (tr.HonestBlocksAt H) ell.frame.F B)
+    (hfault : AC.FaultBoundK K s tr.projAC (H (tr.time i)) (tr.time i))
+    (hf1 : 2 * (K.committee (s + 1) ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize)
+    (hviab : AC.ViableAtVote ell e (s + 1) B)
+    (hearlier : AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (s + 1) B) :
+    AC.VoteExtends (tr.HonestBlocksAt H) e.msg B :=
+  AC.Growing.first_transfer_stored hac K
+    (AC.CommitteePAt.upTo hac.localRun.time_mono hac.localRun.antitone hPK)
+    (AC.CommitteeTAt.upTo hac.localRun.antitone hTK) hsize hx hfl hBD hy hc hs
+    hdelivery
+    (fastLock_carry_service_atWith hac hsync hcatch hm hx hy hfl hc hs (hFB.trans hBD))
+    hfault hf1 hviab hearlier
 
 /-- The regular fast transfer step with service and committee fault margins. -/
 theorem first_transfer_service_at
@@ -105,12 +146,14 @@ theorem first_transfer_service_at
   have hnext : sp.ts (s + 1 : Nat) ≤ tr.time i :=
     (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).2 (by rw [hslot])
   have hss : sp.ts s ≤ sp.ts (s + 1 : Nat) := (AC.ts_le_iff sp).2 (by omega)
-  exact AC.Growing.first_transfer_stored hac K
-    (AC.CommitteePAt.upTo hrun.time_mono hrun.antitone hK.facts.hP)
-    (AC.CommitteeTAt.upTo hrun.antitone (hK.facts.committeeTAt hrun hnc)) hK.facts.hsize
-    hx hfl hBD hy hc hs
+  exact first_transfer_service_atWith hac hK.facts.hP
+    (hK.facts.committeeTAt hrun hnc) hK.facts.hsize
+    (service_syncACAt hrun hsvc le_rfl)
+    (fun _ _ _ hw ha ht _ _ _ hy hc hi hanc =>
+      service_catch_at hrun hcatch hw ha ht hy hc hi hanc) hm
+    hx hy hfl hBD hc hs
     (service_syncACAt hrun hsvc ((AC.le_gbar g).trans hm))
-    (fastLock_carry_service_at hrun hnc hsvc hcatch hm hx hy hfl hc hs (hFB.trans hBD))
+    hFB
     (faultBoundK_of_service_at hK hrun hawake hnr hm (by linarith) (hrun.time_nonneg i) hprev hib)
     (hK.cs2 (s + 1) (hm.trans hss) (hnext.trans hib) _ (hrun.time_nonneg i) hib)
     hviab hearlier
@@ -143,6 +186,93 @@ variable {sp : ACParams}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp} {hold : Time}
 
 /-- Stored slow-window locks compare with the slow origin. -/
+private theorem slow_live_locks_service_atWith
+    {K : AC.CommitteeDict sp.n} {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt K tr.projAC H)
+    (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize)
+    {g b : Time}
+    (hservice : ∀ d, AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) g d tr.projAC)
+    {x : Fin sp.n} {c s : Nat} (hx : x ∈ H (tr.time c))
+    {D : AC.Blk sp.n (List (FG.Att sp.n))} (hsl : AC.SlowLockAt tr.projAC x c s D)
+    (hm : gbar g ≤ sp.ts ((s : Int) - sp.k + 1))
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y i ell e) (hs : e.msg.slot = s + 1)
+    (_hib : tr.time i ≤ b)
+    (hE : ∀ z k ev, k < i → z ∈ H (tr.time k) → AC.VoteAt tr.projAC z k ev →
+      ev.msg.slot = s + 1 → AC.VoteExtends (tr.HonestBlocksAt H) ev.msg D)
+    (hhalf : 2 * (K.committee (s + 1) ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize) :
+    ∀ L ∈ AC.liveLockBlocks sp e.readPoint.locks ell.frame (tr.time i),
+      Compatible (tr.HonestBlocksAt H) L D := by
+  have hr := hac.upTo (hac.localRun.time_nonneg i)
+  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+  have hslot : sp.slot (tr.time i) = s + 1 :=
+    ((AC.castAt_specU hr.localRun.toU hy hc').2.1).symm.trans hs
+  apply AC.live_locks_of_stored_before hr K
+    (AC.CommitteePAt.upTo hac.localRun.time_mono hac.localRun.antitone hPK _)
+    hhalf hy hc' hs ?_ ?_
+  · intro l hl hlive hle Y hY hYr
+    change sp.slot (tr.time i) ≤ l.slot + sp.k at hlive
+    rw [hslot] at hlive
+    rw [Trace.upTo_state tr.projAC y (fun _ hk => hac.localRun.time_mono hk.le)] at hl
+    have hri := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+    obtain ⟨L, hL, hLr, O, hLO, k, hki, CV, ho⟩ :=
+      AC.lock_below_origin hri hac.vstart hy i l
+        (by rwa [Trace.upTo_state tr.projAC y (fun _ hk => hac.localRun.time_mono hk.le)])
+    obtain rfl : Y = L := hac.localRun.coherent.1 hY hL (hYr.trans hLr.symm)
+    have hrx := (hac.upTo (hac.localRun.time_nonneg c)).localRun
+    have hsl' : AC.SlowLockAt (tr.projAC.upTo (tr.time c)) x c s D := by
+      obtain ⟨ellx, C, hu, hconf, hdeep⟩ := hsl
+      refine ⟨ellx, C, (AC.upTo_updateAt hac.localRun.time_mono).mpr ⟨le_rfl, hu⟩, ?_, ?_⟩
+      · rwa [Trace.upTo_state tr.projAC x (d := tr.time c) (i := c)
+          (fun _ hk => hac.localRun.time_mono hk.le)]
+      · simpa only [Trace.upTo_state tr.projAC x (d := tr.time c) (i := c)
+          (fun _ hk => hac.localRun.time_mono hk.le),
+          Trace.upTo_time] using hdeep
+    obtain ⟨kx, R, CVx, hR, hDR⟩ := AC.slow_window_results hrx hac.vstart hx
+      hsl' l.slot (by omega) hle
+    obtain ⟨hkxc, hR⟩ := (AC.upTo_resultAt hac.localRun.time_mono).mp hR
+    have hxk := hac.localRun.antitone hkxc hx
+    have hj : g ≤ sp.ts l.slot := (AC.le_gbar g).trans
+      (hm.trans ((AC.ts_le_iff sp).mpr (by omega)))
+    have hreset : ∀ {z q j CV B}, z ∈ H (tr.time q) →
+        AC.ResultAt tr.projAC z q j B CV →
+        ∀ r ≤ q, tr.projAC.RestartAt z r → tr.time r ≤ sp.ts j := by
+      rintro z q j CV B hz ⟨ell, hu, -, -⟩ r hr hrst
+      exact Compose.update_restarts (hac.upTo (hac.localRun.time_nonneg q)).localRun hz
+        ((AC.upTo_updateAt hac.localRun.time_mono).mpr ⟨le_rfl, hu⟩) r hr
+        (ACTrace.upTo_restartAt.mpr ⟨hac.localRun.time_mono hr, hrst⟩)
+    have hcomp : Compatible (tr.HonestBlocksAt H) O R := by
+      rcases ho with ho | ho
+      · obtain ⟨hkt, ho⟩ := (AC.upTo_resultAt hac.localRun.time_mono).mp ho
+        have hto : tr.time k = sp.ts l.slot + 6 * sp.Δ := by
+          obtain ⟨ell, hu, -, -⟩ := ho
+          exact hu.2.2.1
+        have htr : tr.time kx = sp.ts l.slot + 6 * sp.Δ := by
+          obtain ⟨ell, hu, -, -⟩ := hR
+          exact hu.2.2.1
+        exact AC.Growing.result_result_compatible_window_before_at hac
+          (hservice (sp.ts l.slot + 6 * sp.Δ)) hj
+          (hac.localRun.antitone hkt hy) hxk ho hR hto.le
+          htr.le (hreset (hac.localRun.antitone hkt hy) ho) (hreset hxk hR)
+      · obtain ⟨hkt, ho⟩ := (AC.upTo_optimisticLockAt hac.localRun.time_mono).mp ho
+        obtain ⟨ellR, huR, hcR, hCVR⟩ := hR
+        have hR : AC.ResultAt tr.projAC x kx l.slot R CVx := ⟨ellR, huR, hcR, hCVR⟩
+        exact (AC.Growing.result_optimistic_compatible_window_before_at hac
+          (b := max (tr.time kx) (tr.time k))
+          (hservice _) hj hxk (hac.localRun.antitone hkt hy) hR ho
+          (le_max_left _ _) (le_max_right _ _) (hreset hxk hR)
+          (fun v hv => hPK.1 _ x hxk kx
+            (fun _ hk => hac.localRun.time_mono hk.le) l.slot v hv) (hsize l.slot)).symm
+    rcases hcomp with hcomp | hcomp
+    · exact AC.anc_total hac.localRun.coherent (hLO.trans hcomp) hDR
+    · exact AC.anc_total hac.localRun.coherent hLO (hDR.trans hcomp)
+  · intro z hz k hki ev he hes
+    obtain ⟨hkt, he⟩ := AC.upTo_voteAt.mp he
+    exact hE z k ev hki (hac.localRun.antitone hkt hz) he hes
+
+/-- The stock service and committee bounds instantiate native slow-lock comparison. -/
 private theorem slow_live_locks_service_at
     {K : AC.CommitteeDict sp.n}
     (hrun : Growing.GoldilocksRun proposer dg H tr (AC.committeeStart sp.genesisRoot K))
@@ -162,83 +292,22 @@ private theorem slow_live_locks_service_at
       Compatible (tr.HonestBlocksAt H) L D := by
   have hac := Compose.Growing.goldilocks_ac_projection_from hrun hnc
   have hr := hac.upTo (hrun.time_nonneg i)
-  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
   have hslot : sp.slot (tr.time i) = s + 1 :=
-    ((AC.castAt_specU hr.localRun.toU hy hc').2.1).symm.trans hs
+    ((AC.castAt_specU hr.localRun.toU hy (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)).2.1).symm.trans hs
   have hgs : gbar g ≤ sp.ts (s + 1 : Nat) := hm.trans ((AC.ts_le_iff sp).mpr (by omega))
   have hsb : sp.ts (s + 1 : Nat) ≤ b :=
     ((AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).2 (by rw [hslot])).trans hib
-  have hservice (d : Time) :
-      AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) g d tr.projAC := by
-    constructor
-    · intro x k v hx hv hk y j ell hy hj _ hdl
-      exact (AC.messageServedBefore_iff _ _ _ _).mpr (Or.inl
-        ((Healing.Growing.KernelProof.service_syncACAt hrun hsvc (lo := g) le_rfl).1
-          x k v hx hv hk le_rfl y j ell hy hj hdl))
-    · intro x k B hx hB hk y j ell hy hj _ hdl hanc
-      exact (Healing.Growing.KernelProof.service_syncACAt hrun hsvc (lo := g) le_rfl).2
-        x k B hx hB hk le_rfl y j ell hy hj hdl hanc
-  apply AC.live_locks_of_stored_before hr K
-    (AC.CommitteePAt.upTo hrun.time_mono hrun.antitone hK.facts.hP _)
-    (hK.cs2 (s + 1) hgs hsb _ (hrun.time_nonneg i) hib) hy hc' hs ?_ ?_
-  · intro l hl hlive hle Y hY hYr
-    change sp.slot (tr.time i) ≤ l.slot + sp.k at hlive
-    rw [hslot] at hlive
-    rw [Trace.upTo_state tr.projAC y (fun _ hk => hrun.time_mono hk.le)] at hl
-    have hri := (hac.upTo (hrun.time_nonneg i)).localRun
-    obtain ⟨L, hL, hLr, O, hLO, k, hki, CV, ho⟩ :=
-      AC.lock_below_origin hri hac.vstart hy i l
-        (by rwa [Trace.upTo_state tr.projAC y (fun _ hk => hrun.time_mono hk.le)])
-    obtain rfl : Y = L := hac.localRun.coherent.1 hY hL (hYr.trans hLr.symm)
-    have hrx := (hac.upTo (hrun.time_nonneg c)).localRun
-    have hsl' : AC.SlowLockAt (tr.projAC.upTo (tr.time c)) x c s D := by
-      obtain ⟨ellx, C, hu, hconf, hdeep⟩ := hsl
-      refine ⟨ellx, C, (AC.upTo_updateAt hrun.time_mono).mpr ⟨le_rfl, hu⟩, ?_, ?_⟩
-      · rwa [Trace.upTo_state tr.projAC x (fun _ hk => hrun.time_mono hk.le)]
-      · simpa only [Trace.upTo_state tr.projAC x (fun _ hk => hrun.time_mono hk.le),
-          Trace.upTo_time] using hdeep
-    obtain ⟨kx, R, CVx, hR, hDR⟩ := AC.slow_window_results hrx hac.vstart hx
-      hsl' l.slot (by omega) hle
-    obtain ⟨hkxc, hR⟩ := (AC.upTo_resultAt hrun.time_mono).mp hR
-    have hxk := hrun.antitone hkxc hx
-    have hj : g ≤ sp.ts l.slot := (AC.le_gbar g).trans
-      (hm.trans ((AC.ts_le_iff sp).mpr (by omega)))
-    have hreset : ∀ {z q j CV B}, z ∈ H (tr.time q) →
-        AC.ResultAt tr.projAC z q j B CV →
-        ∀ r ≤ q, tr.projAC.RestartAt z r → tr.time r ≤ sp.ts j := by
-      rintro z q j CV B hz ⟨ell, hu, -, -⟩ r hr hrst
-      exact Compose.update_restarts (hac.upTo (hrun.time_nonneg q)).localRun hz
-        ((AC.upTo_updateAt hrun.time_mono).mpr ⟨le_rfl, hu⟩) r hr
-        (ACTrace.upTo_restartAt.mpr ⟨hrun.time_mono hr, hrst⟩)
-    have hcomp : Compatible (tr.HonestBlocksAt H) O R := by
-      rcases ho with ho | ho
-      · obtain ⟨hkt, ho⟩ := (AC.upTo_resultAt hrun.time_mono).mp ho
-        have hto : tr.time k = sp.ts l.slot + 6 * sp.Δ := by
-          obtain ⟨ell, hu, -, -⟩ := ho
-          exact hu.2.2.1
-        have htr : tr.time kx = sp.ts l.slot + 6 * sp.Δ := by
-          obtain ⟨ell, hu, -, -⟩ := hR
-          exact hu.2.2.1
-        exact AC.Growing.result_result_compatible_window_before_at hac
-          (hservice (sp.ts l.slot + 6 * sp.Δ)) hj
-          (hrun.antitone hkt hy) hxk ho hR hto.le
-          htr.le (hreset (hrun.antitone hkt hy) ho) (hreset hxk hR)
-      · obtain ⟨hkt, ho⟩ := (AC.upTo_optimisticLockAt hrun.time_mono).mp ho
-        obtain ⟨ellR, huR, hcR, hCVR⟩ := hR
-        have hR : AC.ResultAt tr.projAC x kx l.slot R CVx := ⟨ellR, huR, hcR, hCVR⟩
-        exact (AC.Growing.result_optimistic_compatible_window_before_at hac
-          (b := max (tr.time kx) (tr.time k))
-          (hservice _) hj hxk (hrun.antitone hkt hy) hR ho
-          (le_max_left _ _) (le_max_right _ _) (hreset hxk hR)
-          (fun v hv => hK.facts.hP.1 _ x hxk kx
-            (fun _ hk => hrun.time_mono hk.le) l.slot v hv) (hK.facts.hsize l.slot)).symm
-    rcases hcomp with hcomp | hcomp
-    · exact AC.anc_total hac.localRun.coherent (hLO.trans hcomp) hDR
-    · exact AC.anc_total hac.localRun.coherent hLO (hDR.trans hcomp)
-  · intro z hz k hki ev he hes
-    obtain ⟨hkt, he⟩ := AC.upTo_voteAt.mp he
-    exact hE z k ev hki (hrun.antitone hkt hz) he hes
-
+  apply slow_live_locks_service_atWith hac hK.facts.hP hK.facts.hsize
+    (fun d => ?_) hx hsl hm hy hc hs hib hE
+    (hK.cs2 (s + 1) hgs hsb _ (hrun.time_nonneg i) hib)
+  constructor
+  · intro x k v hx hv hk y j ell hy hj _ hdl
+    exact (AC.messageServedBefore_iff _ _ _ _).mpr (Or.inl
+      ((KernelProof.service_syncACAt hrun hsvc (lo := g) le_rfl).1
+        x k v hx hv hk le_rfl y j ell hy hj hdl))
+  · intro x k B hx hB hk y j ell hy hj _ hdl hanc
+    exact (KernelProof.service_syncACAt hrun hsvc (lo := g) le_rfl).2
+      x k B hx hB hk le_rfl y j ell hy hj hdl hanc
 
 /-- V-B8 over the fixed-maximum shadow window; the stock-window version remains open. -/
 theorem regular_later_heads_at

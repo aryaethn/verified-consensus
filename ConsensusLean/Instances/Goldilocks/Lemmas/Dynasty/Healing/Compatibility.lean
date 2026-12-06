@@ -279,6 +279,27 @@ theorem badAt_of_shared_snapshot_targets (gp : FGParams) {c d : List (FGBlock gp
   obtain ⟨bt, hbt, hbv, hbh, hbnt, hbT⟩ := sb v (Finset.mem_inter.mp hv).2
   exact evidenceAt_of_target_target hat hbt hav hbv hah hbh hant hbnt haT hbT ne
 
+/-- An accepted certificate lies strictly below the replay's final height. -/
+theorem countedAt_lt_tip (gp : FGParams) {c : List (FGBlock gp.n)}
+    {out : ChainState gp.n gp.registry.App} {j : Nat}
+    {cfg : Cfg gp.n gp.registry.App} {Q : Finset (Fin gp.n)} {candidate}
+    (hr : replay gp c = some out) (hc : CountedAt gp c j cfg Q candidate) :
+    j < out.h := by
+  obtain ⟨pre, B, suf, s, t, rfl, _, hs, ht, rfl, _, arm⟩ := hc
+  have hp : replay gp (pre ++ [B]) = some t := by
+    rw [replay_append, hs]; exact ht
+  have hm : t.h ≤ out.h := (history_le_tip gp hr t (by
+    simpa only [List.append_assoc, List.singleton_append] using
+      (history_mono gp (pre ++ [B]) suf).mem (history_tip gp hp))).1
+  rcases arm with ⟨p, hb, hj, _⟩ | ⟨hj, hstep, _⟩
+  · have hmem := (bestFinal_mem s.cfg (countingState s B) hb).1
+    rw [(countingState_fields s B).2.2.2.2] at hmem
+    have ho := (replay_ordered gp hs).pending p hmem
+    have hjh := (replay_ordered gp hs).hj_lt_h
+    have hh := stateTransition_height gp ht
+    rcases hh with hh | hh <;> omega
+  · omega
+
 /-- Actual counted certificates on bounded honest-held chains use a common
 snapshot under the observation budget. Both tip bounds are retained because
 the dynasty ordering determines which orientation of the accessor is used. -/
@@ -563,6 +584,274 @@ theorem native_step_prefix_honest {V : Type} [Fintype V] [DecidableEq V]
   refine ⟨v, (Finset.mem_inter.mp hvm).1, ?_⟩
   intro hf
   exact hvF (Finset.mem_map.mpr ⟨run.2.key v, hf, by simp⟩)
+
+/-- Native cache extraction at every projected cut retains the actual held
+certificate, rather than substituting the store's latest installed pair. -/
+theorem projected_cache_quorum {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (y : Fin (Fintype.card V)) (i : Nat)
+    {X : (goldilocksNode (S.params (Model.pubOf E) hn)).Blk}
+    (hX : X ∈ ({((projectedTrace S P rho hn).state y i).fg.J,
+      ((projectedTrace S P rho hn).state y i).fg.F} : Set _)) :
+    X.root = S.genesisRoot ∨ ∃ pair Q j,
+      HeldCounted AsChainShape.encodeAC
+        ((Simulation.nativeTrace S P rho hn).state y i).fg pair Q X.root j ∧
+      ∀ v ∈ Q, ∃ Z ∈ ((projectedTrace S P rho hn).state y i).fg.tree,
+        ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = X.root := by
+  rw [projectedTrace_state, Simulation.project_eq] at hX ⊢
+  have hr := Simulation.nativeTrace_store_reachable S P rho hn y i
+  obtain ⟨_, _, _, ⟨BJ, hBJ, hJ, _⟩, _, _, BF, hBF, hF⟩ :=
+    Store.cache_invariants hr
+  rcases hX with rfl | rfl
+  · exact heldCounted_cache_quorum hr hBJ (Or.inl hJ)
+  · exact heldCounted_cache_quorum hr hBF (Or.inr hF)
+
+/-- A certificate held at a bounded honest micro-observation is charged at
+its consumed test, even when the observation is inside an engine event. -/
+theorem native_heldCounted_budget {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (y : Fin (Fintype.card V)) (k : Nat) (t : Time) (ht : 0 ≤ t)
+    (hk : ∀ q < k, (Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    {pair : InstalledPair (Fintype.card V)} {Q : Finset (Fin (Fintype.card V))} {root j : Nat}
+    (hc : HeldCounted AsChainShape.encodeAC
+      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg
+      pair Q root j) :
+    ((QuorumFamily.installed (Fintype.card V)).model pair).Ok
+      ((run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding) := by
+  obtain ⟨i, hi, hit, subset⟩ := projectedTrace_tree_subset_engine_before S
+    (fun n => (P n).toFGPolicy) run.2 hn hv y k t ht hk
+  have honest : run.2.point.HonestAt (run.2.key y) (run.2.cutTime i) :=
+    fun hf => hy (run.2.faultyAt_mono hit hf)
+  obtain ⟨B, hB, cert⟩ := hc
+  have hr := Simulation.nativeTrace_store_reachable S (fun n => (P n).toFGPolicy) run.2 hn y k
+  have bounds := Simulation.countedQuorum_observation_budget S P run hn (run.2.key y)
+    i hi hv honest hb cert.forget
+    (Store.parentLinked_of_linked _ (Store.chains_linked hr B.root)) (by
+      intro b hm
+      obtain ⟨Z, hZ, rfl⟩ := List.mem_map.mp hm
+      apply Exists.intro Z
+      refine ⟨subset ?_, rfl⟩
+      rw [projectedTrace_state, Simulation.project_eq]
+      exact Store.chains_mem hr B.root Z hZ)
+  rw [QuorumFamily.installed_budget]
+  have transport (p : Snapshot (Fin (Fintype.card V)))
+      (hp : Valset.Below (p.reindex run.2.key.symm).weights
+        (run.2.faultyAt run.2.horizon) (1 / 3)) :
+      Valset.Below p.weights
+        ((run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding) (1 / 3) := by
+    change Valset.Below (Valset.pull run.2.key p.weights) _ (1 / 3) at hp
+    simpa only [Valset.Below, Valset.mass_pull, Valset.total_pull] using hp
+  exact ⟨transport pair.1 bounds.1, transport pair.2 bounds.2⟩
+
+/-- Native held certificates at honest completed cuts share a captured
+snapshot. The budget is the run's observation budget, not compatibility
+inserted into an installed pair's fault predicate. -/
+theorem native_heldCounted_compatible {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
+    (ht : 0 ≤ t)
+    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    (hu : 0 ≤ u)
+    (hk : ∀ q < k, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ u)
+    (hz : run.2.key z ∉ run.2.faultyAt u)
+    {pair pair' : InstalledPair (Fintype.card V)} {Q Q' : Finset (Fin (Fintype.card V))}
+    {r r' j : Nat}
+    (hc : HeldCounted AsChainShape.encodeAC
+      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg pair Q r j)
+    (hd : HeldCounted AsChainShape.encodeAC
+      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state z k).fg
+      pair' Q' r' j) :
+    (QuorumFamily.installed (Fintype.card V)).Compat pair pair' := by
+  classical
+  let policy := fun n => (P n).toFGPolicy
+  let a := ((Simulation.nativeTrace S policy run.2 hn).state y i).fg
+  let b := ((Simulation.nativeTrace S policy run.2 hn).state z k).fg
+  let gp : FGParams := { (S.params (Model.pubOf run.1) hn).toParams.fg with
+    registry := policyRegistry (P _).toFGPolicy }
+  have ha := Simulation.nativeTrace_store_reachable S policy run.2 hn y i
+  have hb' := Simulation.nativeTrace_store_reachable S policy run.2 hn z k
+  obtain ⟨B, hB, cert⟩ := hc
+  obtain ⟨D, hD, cert'⟩ := hd
+  obtain ⟨cfg, candidate, he, count⟩ := selectedCountedQuorum_countedAt gp cert
+  obtain ⟨cfg', candidate', he', count'⟩ := selectedCountedQuorum_countedAt gp cert'
+  obtain ⟨m, hm, hmt, subA⟩ := projectedTrace_tree_subset_engine_before S policy
+    run.2 hn hv y i t ht (by simpa only [projectedTrace_time] using hi)
+  obtain ⟨n, hn', hnu, subB⟩ := projectedTrace_tree_subset_engine_before S policy
+    run.2 hn hv z k u hu (by simpa only [projectedTrace_time] using hk)
+  rw [projectedTrace_state, Simulation.project_eq] at subA subB
+  have hym : run.2.point.HonestAt (run.2.key y) (run.2.cutTime m) :=
+    fun hf => hy (run.2.faultyAt_mono hmt hf)
+  have hzn : run.2.point.HonestAt (run.2.key z) (run.2.cutTime n) :=
+    fun hf => hz (run.2.faultyAt_mono hnu hf)
+  have heldA : ∀ Z ∈ (a.chains B.root).map (Store.blockView AsChainShape.encodeAC),
+      ∃ Y ∈ a.tree, Store.blockView AsChainShape.encodeAC Y = Z := by
+    intro Z hZ
+    obtain ⟨Y, hY, rfl⟩ := List.mem_map.mp hZ
+    exact ⟨Y, Store.chains_mem ha B.root Y hY, rfl⟩
+  have heldB : ∀ Z ∈ (b.chains D.root).map (Store.blockView AsChainShape.encodeAC),
+      ∃ Y ∈ b.tree, Store.blockView AsChainShape.encodeAC Y = Z := by
+    intro Z hZ
+    obtain ⟨Y, hY, rfl⟩ := List.mem_map.mp hZ
+    exact ⟨Y, Store.chains_mem hb' D.root Y hY, rfl⟩
+  have inj := Simulation.projectedTrace_honest_blocks_root_injective S policy run.2 hn hv hcol
+  have nativeHeldA : a.toStore.tree ⊆ (projectedTrace S policy run.2 hn).HonestBlocksAt
+      (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) := by
+    intro X hX
+    refine ⟨y, i, t, ht, hi, hy, ?_⟩
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hX
+  have nativeHeldB : b.toStore.tree ⊆ (projectedTrace S policy run.2 hn).HonestBlocksAt
+      (fun t => {x | run.2.key x ∉ run.2.faultyAt t}) := by
+    intro X hX
+    refine ⟨z, k, u, hu, hk, hz, ?_⟩
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hX
+  have auth : OuterAuthenticated gp
+      ((a.chains B.root).map (Store.blockView AsChainShape.encodeAC))
+      ((b.chains D.root).map (Store.blockView AsChainShape.encodeAC)) := by
+    have mem : ∀ Z ∈ (a.chains B.root).map (Store.blockView AsChainShape.encodeAC) ++
+        (b.chains D.root).map (Store.blockView AsChainShape.encodeAC),
+        ∃ Y ∈ (projectedTrace S policy run.2 hn).HonestBlocksAt
+          (fun t => {x | run.2.key x ∉ run.2.faultyAt t}),
+          Store.blockView AsChainShape.encodeAC Y = Z := by
+      intro Z hZ
+      rcases List.mem_append.mp hZ with hZ | hZ
+      · obtain ⟨Y, hY, he⟩ := heldA Z hZ
+        exact ⟨Y, nativeHeldA hY, he⟩
+      · obtain ⟨Y, hY, he⟩ := heldB Z hZ
+        exact ⟨Y, nativeHeldB hY, he⟩
+    refine ⟨Store.parentLinked_of_linked _ (Store.chains_linked ha B.root),
+      Store.parentLinked_of_linked _ (Store.chains_linked hb' D.root), ?_, ?_⟩
+    · have positive {c : List (FGBlock gp.n)} {s : ChainState gp.n gp.registry.App}
+          (hr : replay gp c = some s) : ∀ Z ∈ c, 0 < Z.slot := by
+        apply replay_induction gp (P := fun c _ => ∀ Z ∈ c, 0 < Z.slot) ?_ ?_ hr
+        · simp
+        · intro pre s Z out hs ih hstep X hX
+          rcases List.mem_append.mp hX with hX | hX
+          · exact ih X hX
+          · obtain rfl := List.mem_singleton.mp hX
+            have hs0 := (Store.stateTransition_slot hstep).2.2
+            omega
+      intro Z hZ hg
+      obtain ⟨Y, hY, he⟩ := mem Z hZ
+      have hgen : Y = (S.params (Model.pubOf run.1) hn).toParams.genesisBlock
+          (goldilocksNode (S.params (Model.pubOf run.1) hn)).genesisPayload :=
+        inj hY (nativeHeldA (Store.tree_coherent ha).2.2)
+          ((congrArg (·.root) he).trans hg)
+      have hz0 : Z.slot = 0 := by rw [← he, hgen]; rfl
+      rcases List.mem_append.mp hZ with hZ | hZ
+      · have := positive (Store.chains_replay ha B.root) Z hZ; omega
+      · have := positive (Store.chains_replay hb' D.root) Z hZ; omega
+    · intro X hX Y hY he
+      obtain ⟨A, hA, rfl⟩ := mem X hX
+      obtain ⟨C, hC, rfl⟩ := mem Y hY
+      exact congrArg (Store.blockView AsChainShape.encodeAC) (inj hA hC he)
+  obtain ⟨p, hp, hp'⟩ := compat_of_budget S P run hn (run.2.key y) (run.2.key z)
+    m n hm hn' hv hym hb (Store.chains_replay ha B.root) (Store.chains_replay hb' D.root)
+    auth count count' (countedAt_lt_tip gp (Store.chains_replay ha B.root) count)
+    (countedAt_lt_tip gp (Store.chains_replay hb' D.root) count')
+    (by intro Z hZ; obtain ⟨Y, hY, he⟩ := heldA Z hZ; exact ⟨Y, subA hY, he⟩)
+    (by intro Z hZ; obtain ⟨Y, hY, he⟩ := heldB Z hZ; exact ⟨Y, subB hY, he⟩)
+  apply (QuorumFamily.installed_compatible pair pair').mpr
+  rw [← he, ← he']
+  exact ⟨p, hp, hp'⟩
+
+section SelectedFacts
+variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+  (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+  (hn : 1 ≤ Fintype.card V)
+
+variable {S P}
+
+/-- The installed pair's ordinary one-third fault budget at the observation
+time. It contains no compatibility or certificate-origin premise. -/
+def selectedBudget (pair : InstalledPair (Fintype.card V)) (t : Time) : Prop :=
+  ((QuorumFamily.installed (Fintype.card V)).model pair).Ok
+    ((rho.faultyAt t).map rho.key.symm.toEmbedding)
+
+omit [DecidableEq V] in
+theorem selectedBudget_mono {pair : InstalledPair (Fintype.card V)} {t u : Time}
+    (hb : selectedBudget rho pair t) (hut : u ≤ t) : selectedBudget rho pair u := by
+  apply ((QuorumFamily.installed (Fintype.card V)).model pair).Ok_mono _ hb
+  exact Finset.map_subset_map.mpr (rho.faultyAt_mono hut)
+
+private theorem honest_filter (t : Time) :
+    (Finset.univ.filter (fun v => rho.key v ∉ rho.faultyAt t)) =
+      Finset.univ \ ((rho.faultyAt t).map rho.key.symm.toEmbedding) := by
+  classical
+  ext v
+  simp
+
+theorem selectedBudget_honest_supply {pair : InstalledPair (Fintype.card V)} {t : Time}
+    (hb : selectedBudget rho pair t) :
+    ((QuorumFamily.installed (Fintype.card V)).model pair).Q
+      (Finset.univ.filter (fun v => rho.key v ∉ rho.faultyAt t)) := by
+  rw [honest_filter]
+  exact ((QuorumFamily.installed (Fintype.card V)).model pair).honest _ hb
+
+omit [DecidableEq V] in
+theorem selectedBudget_share {pair pair' : InstalledPair (Fintype.card V)} {t : Time}
+    {Q Q' : Finset (Fin (Fintype.card V))}
+    (hc : (QuorumFamily.installed (Fintype.card V)).Compat pair pair')
+    (hb : selectedBudget rho pair t) (hb' : selectedBudget rho pair' t)
+    (hq : ((QuorumFamily.installed (Fintype.card V)).model pair).Q Q)
+    (hq' : ((QuorumFamily.installed (Fintype.card V)).model pair').Q Q') :
+    ∃ v ∈ Q ∩ Q', rho.key v ∉ rho.faultyAt t := by
+  obtain ⟨v, hv, hf⟩ := (QuorumFamily.installed (Fintype.card V)).shareAcross
+    pair pair' _ Q Q' hc hb hb' hq hq'
+  refine ⟨v, hv, fun h => hf ?_⟩
+  exact Finset.mem_map.mpr ⟨rho.key v, h, by simp⟩
+
+end SelectedFacts
+
+/-- Native selected-quorum facts retain the actual held counting event and
+derive compatibility from the run's observation budget. The per-pair budgets
+remain ordinary fault bounds, independent of certificate provenance. -/
+noncomputable def selectedQuorumFacts
+    {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run) :
+    Generic.SelectedQuorumFacts (QuorumFamily.installed (Fintype.card V))
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {v | run.2.key v ∉ run.2.faultyAt t}) := by
+  classical
+  let policy := fun n => (P n).toFGPolicy
+  refine {
+    H_antitone := fun t u h v hv hf => hv (run.2.faultyAt_mono h hf)
+    Counted := fun y i => HeldCounted AsChainShape.encodeAC
+      ((Simulation.nativeTrace S policy run.2 hn).state y i).fg
+    CacheBudget := selectedBudget run.2
+    LiveBudget := selectedBudget run.2
+    cache_mono := fun _ _ _ hb ht => selectedBudget_mono run.2 hb ht
+    live_mono := fun _ _ _ hb ht => selectedBudget_mono run.2 hb ht
+    counted_quorum := fun y i _ _ _ _ hc => heldCounted_quorum
+      (Simulation.nativeTrace_store_reachable S policy run.2 hn y i) hc
+    cache_quorum := fun y i _ _ _ _ X hX => projected_cache_quorum S policy run.2 hn y i hX
+    cache_honest := ?_
+    honest_supply := fun _ _ hb => by
+      simpa only [Set.mem_ofPred_eq] using selectedBudget_honest_supply run.2 hb
+    compat := fun y i t z k u _ _ _ _ _ _ _ _ ht hi hy _ hu hk hz _ hc hd _ _ =>
+      native_heldCounted_compatible S P run hn hv hcol hb y z i k t u ht hi hy hu hk hz hc hd
+    share := fun _ _ _ _ _ hc hb hb' hq hq' => selectedBudget_share run.2 hc hb hb' hq hq' }
+  intro y i pair Q root j t hc hb
+  have hq := heldCounted_quorum (Simulation.nativeTrace_store_reachable S policy run.2 hn y i) hc
+  have hs := selectedBudget_honest_supply run.2 hb
+  obtain ⟨v, hv, _⟩ := ((QuorumFamily.installed (Fintype.card V)).model pair).share
+    _ Q _ hb hq hs
+  refine ⟨v, (Finset.mem_inter.mp hv).1, ?_⟩
+  exact (Finset.mem_filter.mp (Finset.mem_inter.mp hv).2).2
 
 end Consensus.Goldilocks.Dynasty
 end

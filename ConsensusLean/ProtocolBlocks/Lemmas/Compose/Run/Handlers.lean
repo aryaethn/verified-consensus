@@ -465,6 +465,15 @@ def calendarCalls (cs : List (Cut A)) : List Bool :=
       | _ => none
     | .fg _ => none
 
+/-- Read-back retaining calendar-call multiplicity and order. -/
+theorem calendarCalls_eq (cs : List (Cut A)) : calendarCalls cs =
+    cs.filterMap (fun c => match c with
+      | .ac ℓ => match ℓ.call with
+        | .tick => some false
+        | .toFG => some true
+        | _ => none
+      | .fg _ => none) := by rfl
+
 /-- Membership identifies an actual calendar-relevant AC label. -/
 theorem calendarCalls_mem (cs : List (Cut A)) (due : Bool) :
     due ∈ calendarCalls cs ↔ ∃ ℓ : ACLabel A,
@@ -487,6 +496,11 @@ Admission and recursive receipt cuts may occur elsewhere in the whole engine-eve
 def TickCalendar (labels : RunTrace.EventLabels A) : Prop :=
   ∀ y j t x due, calendarCalls (labels y j t (.tick x due)) =
     [false] ++ if due then [true] else []
+
+theorem tickCalendar_iff (labels : RunTrace.EventLabels A) : TickCalendar labels ↔
+    ∀ y j t x due, calendarCalls (labels y j t (.tick x due)) =
+      [false] ++ if due then [true] else [] := by
+  exact Iff.rfl
 
 /-- Stock tick handlers have precisely the calendar calls of their due flag. -/
 theorem stock_tickCalendar : TickCalendar (tr.stockLabels proposer dg) := by

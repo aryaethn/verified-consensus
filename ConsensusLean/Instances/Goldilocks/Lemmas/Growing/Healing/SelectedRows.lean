@@ -114,6 +114,8 @@ theorem selected_finalized_anc_obs (facts : Generic.SelectedQuorumFacts K tr H)
     {y x : Fin P.n} {m i : Nat} {u t : Time}
     (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
     (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (huh : ∀ horizon ∈ tr.observationHorizon, u ≤ horizon)
+    (hth : ∀ horizon ∈ tr.observationHorizon, t ≤ horizon)
     (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
     (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
     (hcoh : Coherent (tr.HonestBlocksAt H))
@@ -125,7 +127,7 @@ theorem selected_finalized_anc_obs (facts : Generic.SelectedQuorumFacts K tr H)
     (hW : W ∈ (tr.state x i).fg.tree)
     (hlt : ((tr.state y m).fg.σ X.root).hF < ((tr.state x i).fg.σ W.root).h) :
     Anc (tr.HonestBlocksAt H) F W := by
-  have ha := Generic.finalized_anc_with facts crossing hu hytime hy ht hxtime hx hby hbx
+  have ha := Generic.finalized_anc_with facts crossing hu hytime hy ht hxtime hx huh hth hby hbx
     (fun a b ⟨Z, hZ, ha⟩ ⟨V, hV, hb⟩ => hsafe Z hZ a ha V hV b hb)
     hcoh hX hF hFr hW hlt
   exact ha.mono (fun _ h => ⟨x, i, t, ht, hxtime, hx, h⟩)
@@ -137,6 +139,8 @@ theorem selected_justified_roots_eq_obs (facts : Generic.SelectedQuorumFacts K t
     {y x : Fin P.n} {m i : Nat} {u t : Time}
     (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
     (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (huh : ∀ horizon ∈ tr.observationHorizon, u ≤ horizon)
+    (hth : ∀ horizon ∈ tr.observationHorizon, t ≤ horizon)
     (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
     (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
     (hsafe : ∀ Z ∈ (tr.state y m).fg.tree, ∀ a ∈ Z.fgPayload,
@@ -145,7 +149,7 @@ theorem selected_justified_roots_eq_obs (facts : Generic.SelectedQuorumFacts K t
     {B B' : A.Blk} (hB : B ∈ (tr.state y m).fg.tree) (hB' : B' ∈ (tr.state x i).fg.tree)
     (he : ((tr.state y m).fg.σ B.root).hj = ((tr.state x i).fg.σ B'.root).hj) :
     ((tr.state y m).fg.σ B.root).J = ((tr.state x i).fg.σ B'.root).J := by
-  exact Generic.justified_root_eq_with facts crossing hu hytime hy ht hxtime hx hby hbx
+  exact Generic.justified_root_eq_with facts crossing hu hytime hy ht hxtime hx huh hth hby hbx
     (fun a b ⟨Z, hZ, ha⟩ ⟨V, hV, hb⟩ => hsafe Z hZ a ha V hV b hb) hB hB' he
 
 /-- Cached finality is below every higher held entry. The cache supplier retains
@@ -155,6 +159,8 @@ theorem selected_finalized_below_of_hj_lt_at (facts : Generic.SelectedQuorumFact
     {y x : Fin P.n} {m i : Nat} {u t : Time}
     (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
     (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (huh : ∀ horizon ∈ tr.observationHorizon, u ≤ horizon)
+    (hth : ∀ horizon ∈ tr.observationHorizon, t ≤ horizon)
     (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
     (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
     (hcoh : Coherent (tr.HonestBlocksAt H))
@@ -169,7 +175,7 @@ theorem selected_finalized_below_of_hj_lt_at (facts : Generic.SelectedQuorumFact
     (hgt : (tr.state y m).fg.hj < ((tr.state x i).fg.σ W.root).h) :
     Anc (tr.HonestBlocksAt H) (tr.state y m).fg.F W := by
   obtain ⟨X, hX, hFr, hbound⟩ := hcache
-  exact selected_finalized_anc_obs facts crossing hu hytime hy ht hxtime hx hby hbx
+  exact selected_finalized_anc_obs facts crossing hu hytime hy ht hxtime hx huh hth hby hbx
     hcoh hsafe hX hF hFr hW (hbound.trans_lt hgt)
 
 /-- Equal cached justified heights identify the held cache blocks, using the
@@ -179,6 +185,8 @@ theorem selected_cache_justified_eq_obs (facts : Generic.SelectedQuorumFacts K t
     {y x : Fin P.n} {m i : Nat} {u t : Time}
     (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
     (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (huh : ∀ horizon ∈ tr.observationHorizon, u ≤ horizon)
+    (hth : ∀ horizon ∈ tr.observationHorizon, t ≤ horizon)
     (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
     (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
     (hcoh : Coherent (tr.HonestBlocksAt H))
@@ -195,7 +203,7 @@ theorem selected_cache_justified_eq_obs (facts : Generic.SelectedQuorumFacts K t
         ((tr.state x i).fg.σ B.root).hj = (tr.state x i).fg.hj)
     (he : (tr.state y m).fg.hj = (tr.state x i).fg.hj) :
     (tr.state y m).fg.J = (tr.state x i).fg.J := by
-  exact Generic.cache_J_eq_with facts crossing hu hytime hy ht hxtime hx hby hbx
+  exact Generic.cache_J_eq_with facts crossing hu hytime hy ht hxtime hx huh hth hby hbx
     (fun a b ⟨Z, hZ, ha⟩ ⟨V, hV, hb⟩ => hsafe Z hZ a ha V hV b hb)
     hcoh hJy hJx hcy hcx he
 
@@ -236,6 +244,8 @@ theorem selected_finalized_anc_obs_with (facts : Generic.SelectedQuorumFacts K t
     {y x : Fin P.n} {m i : Nat} {u t : Time}
     (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
     (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (huh : ∀ horizon ∈ tr.observationHorizon, u ≤ horizon)
+    (hth : ∀ horizon ∈ tr.observationHorizon, t ≤ horizon)
     (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
     (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
     (hcoh : Coherent (tr.HonestBlocksAt H))
@@ -244,7 +254,7 @@ theorem selected_finalized_anc_obs_with (facts : Generic.SelectedQuorumFacts K t
     (hW : W ∈ (tr.state x i).fg.tree)
     (hlt : ((tr.state y m).fg.σ X.root).hF < ((tr.state x i).fg.σ W.root).h) :
     Anc (tr.HonestBlocksAt H) F W :=
-  selected_finalized_anc_obs facts crossing hu hytime hy ht hxtime hx hby hbx hcoh
+  selected_finalized_anc_obs facts crossing hu hytime hy ht hxtime hx huh hth hby hbx hcoh
     (selected_held_rows_safe_with hrun hinput hu hytime hy ht hxtime hx) hX hF hFr hW hlt
 
 end HistoricalSafety
