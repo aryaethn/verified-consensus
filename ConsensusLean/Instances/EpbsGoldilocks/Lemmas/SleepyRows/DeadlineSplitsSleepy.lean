@@ -35,7 +35,7 @@ proposer's domain, and an EMPTY split in the cast domain is in the proposer's do
 healthy `deadline_split_callbacks` (Transfer/FullParentReady.lean) with the AC service from time
 `0` (`ACServiceBefore`) in place of the network service from the GST: the only network step is
 the relay of the caster's fresh envelope to the proposer (`proposalRead_ready_sharp`), redone here
-from `ACServiceBefore.message` (`envelope_held_before_of_service`). The proposer's restarts are
+from `ACServiceBefore.message` (`envelope_held_before_at_call`). The proposer's restarts are
 before its awake window (`ready_restart_le`), which covers `[ts k, ts(k+1)]` (catch-up `19Δ`).
 The frame facts come from the sibling deadline families. -/
 
@@ -58,7 +58,7 @@ private theorem receive_envelope_holds' {sp : Goldilocks.AC.ACParams} (A : State
 /-- **An envelope sent or admitted by an honest node is held, stamped before the deadline, at a
 later honest AC call** (`ACServiceBefore`'s message row; the sharp form of
 `envelope_held_of_service`). -/
-theorem envelope_held_before_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
+private theorem envelope_held_before_at_call (hv : (epbsSystem ep V).Valid r) {b : Time}
     (hsvc : ACServiceBefore r b) {x : V} {i : Nat} {P : Envelope (Fintype.card V)}
     (hx : r.2.point.HonestAt x (evtTime r i)) (hs : SendOrAdmitAt r x i (.envelope P))
     (hi0 : 0 ≤ evtTime r i) {y : V} {j : Nat} (hy : r.2.point.HonestAt y (evtTime r j))
@@ -111,7 +111,7 @@ theorem envelope_held_before_of_service (hv : (epbsSystem ep V).Valid r) {b : Ti
 
 /-- **`proposalRead_ready_sharp` under the AC service through the horizon.** A payload sample by
 `T₀` with `T₀ + Δ` at most the slot start is ready at the proposal's read: the relayed envelope's
-first receipt at the proposer is before `T₀ + Δ` (`envelope_held_before_of_service`), and the
+first receipt at the proposer is before `T₀ + Δ` (`envelope_held_before_at_call`), and the
 sampling clause of `ServiceR` does the rest, as in the healthy lemma. -/
 theorem proposalRead_ready_sharp_of_service (hv : (epbsSystem ep V).Valid r)
     {avail : PayloadId → Time → Prop} (hS : ServiceR r avail)
@@ -142,7 +142,7 @@ theorem proposalRead_ready_sharp_of_service (hv : (epbsSystem ep V).Valid r)
       (τ := evtTime r j) (δ := r.1.ΔAC) hrs
     have h2 : max (evtTime r j) T₀ ≤ T₀ := max_le hjT le_rfl
     linarith
-  obtain ⟨u', hu'T, hu'⟩ := envelope_held_before_of_service hv hsvc hx hs
+  obtain ⟨u', hu'T, hu'⟩ := envelope_held_before_at_call hv hsvc hx hs
     (evtTime_nonneg hv j) hy hcP (by linarith) hd (by rw [hti]; exact hT)
   have hfin := envelope_mono r.2 hv (r.2.key C.proposer) hil.le le_rfl hu'
   have hTH : T₀ ≤ r.2.horizon := by rw [hti] at hiH; linarith
