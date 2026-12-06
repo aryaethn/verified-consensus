@@ -54,9 +54,10 @@ theorem deadlineEventsCompatible_cast (hP : DeadlineEventsCompatible ep V) :
       ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B.root, .pending⟩ := by
   intro r hrun hsvc hfr i B hB hready hhold y j q h hq hh _ ht _ hc
   obtain ⟨ev, hev, het⟩ := cast_event r hrun.1.1 hq hh
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
   have hjB : evtTime r j ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC := by
     rw [(Family.evtTime_of hev).trans het, ht]; rfl
-  exact deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold hjB hc
+  exact deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold hjl hjB hc
 
 open Goldilocks in
 /-- **The Sleepy supplier of `DeadlineReplayCompare`.** -/
