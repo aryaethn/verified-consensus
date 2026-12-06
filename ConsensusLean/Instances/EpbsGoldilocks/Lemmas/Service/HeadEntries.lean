@@ -908,6 +908,13 @@ theorem eventLog_payload_forward (y : V) (j : Nat)
   simp only [envList, Nat.zero_add] at h
   exact h
 
+/-- **FG entries leave the envelope receipts and sampling observations unchanged.** -/
+theorem entry_fg_payload (y : V) {k : Nat} {e : LogEntry (Family.params (Reads.atCut r y k))}
+    (he : e ∈ eventLog r y k) {f} (hf : e.cut = .fg f) :
+    e.acPost.envelopes = e.acPre.envelopes ∧ e.acPost.observations = e.acPre.observations :=
+  ⟨((envTrace_atCut (r := r) y k).fg_eq he hf).symm,
+    ((envTrace_atCut (r := r) y k).fg_obs he hf).symm⟩
+
 open Family in
 /-- **Every logged entry keeps the envelope receipts and sampling observations.** -/
 theorem entry_payload_step (hv : (epbsSystem ep V).Valid r) (y : V) {k : Nat}

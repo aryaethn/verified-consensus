@@ -164,7 +164,7 @@ private theorem ConfirmedEventAt.event {v : V} {i p m : Nat} {w : Node}
   · exact Or.inr ⟨U, hU, hs⟩
 
 /-- A drain at `u` gives `max g 0 + 10Δ < ts u` (the drained slot is `2k + 8` past the GST's). -/
-private theorem gst_margin_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :
+theorem gst_margin_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :
     max g 0 + 10 * r.1.ΔAC < slotStart r u := by
   have hΔ := r.1.ΔAC_pos
   have hgk := gstSlot_add_le_of_drained hD
@@ -182,7 +182,7 @@ private theorem gst_margin_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt 
   nlinarith
 
 /-- A drain at any slot is a drain at the reset's drain time. -/
-private theorem drainedAt_drainTime {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :
+theorem drainedAt_drainTime {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :
     DrainedAt ep r g aR (drainTime ep r aR) z := by
   obtain ⟨h1, -, h3, h4, -, h6⟩ := hD
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
@@ -212,7 +212,7 @@ private theorem drainedAt_drainTime {g aR z : Time} {u : Nat} (hD : DrainedAt ep
 
 /-- An honest opening cast exists, of the opening's slot, targeting the opening, cast by
 `ts(B.slot) + Δ`. -/
-private theorem opening_cast_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+theorem opening_cast_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot)
     (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
@@ -242,7 +242,7 @@ private theorem opening_cast_of_drained (hclean : CleanRun r) {g aR z : Time} {i
   exact ⟨_, j₀, ha₀, rfl, rfl, (emittedAt_time hv ha₀).2⟩
 
 /-- A target below a node comparable with `x` is comparable with `x`. -/
-private theorem compatible_of_below (hv : (epbsSystem ep V).Valid r)
+theorem compatible_of_below (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {x a b : Node} (h : CompatibleNodes r x b)
     (hab : RunExtends r a b) : CompatibleNodes r x a := by
   rcases h with hxb | hbx

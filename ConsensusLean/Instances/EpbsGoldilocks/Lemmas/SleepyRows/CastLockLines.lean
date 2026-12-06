@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Heali
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSubset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastLive
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
@@ -275,8 +276,9 @@ theorem olderCastLock_below (hv : (epbsSystem ep V).Valid r)
 
 /-- **A cast-witness lock of an earlier slot lies below the proposal in effect**: its effective
 target is below `⟨Q, PENDING⟩`. As `olderCastLock_below`, from the effective fast-lock
-comparability (`FastLocksComparableEff`); the carried lock's effective target is below its raw
-target, and the effective target moves down with the raw one (`effTarget_extends_of_below`). -/
+comparability (`FastLocksComparableEff`) and the effective older slow carry
+(`OlderSlowCarryEff`); the effective target moves down with the raw one
+(`effTarget_extends_of_below`). -/
 theorem olderCastLock_below_eff (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Beacon (Fintype.card V)} (hpos : 0 < Q.slot)
     (hQH : Q ∈ HonestBlocks r)
@@ -285,16 +287,11 @@ theorem olderCastLock_below_eff (hv : (epbsSystem ep V).Valid r)
     (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
     {A : State (Fintype.card V)} (hCL : CastLocks r y j h A)
     (hFast : FastLocksComparableEff r Q)
-    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
-      r.2.cutTime n < slotStart r Q.slot →
-      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
-        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
-        RunExtends r l.target ⟨Q.root, .pending⟩)
+    (hSlow : OlderSlowCarryEff r Q)
     {l : Lock} (hl : l ∈ A.locks) (hexp : Q.slot ≤ l.expiry) (hls : l.slot < Q.slot) :
     RunExtends r (effTarget r l) ⟨Q.root, .pending⟩ := by
   obtain ⟨n₀, l₁, hn₀l, hyn₀, hcut₀, hl₁, hf, hs, hK, hll₁, hnot⟩ :=
     older_cast_lock_carried hv hnc hpos hQH hq hh ht hy hCL hl hexp hls
-  have hle₁ := effTarget_runExtends_of_held hv hn₀l hyn₀ hl₁
   have hcmp : NodesComparable r ⟨Q.root, .pending⟩ (effTarget r l₁) := by
     cases hfl : l.fast with
     | true =>
@@ -303,8 +300,8 @@ theorem olderCastLock_below_eff (hv : (epbsSystem ep V).Valid r)
       by_cases h1 : l₁.slot + 1 = Q.slot
       · exact (no_prevSlot_slowLock hv hn₀l (by linarith [r.1.ΔAC_pos]) hl₁ (hf.trans hfl)
           h1).elim
-      · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans hle₁
-          (hSlow y n₀ hn₀l hyn₀ hcut₀ l₁ hl₁ (hf.trans hfl) hK (by omega))))
+      · exact nodesComparable_iff.mpr (Or.inr
+          (olderSlowCarryEff_iff.mp hSlow y n₀ hn₀l hyn₀ hcut₀ l₁ hl₁ (hf.trans hfl) hK (by omega)))
   rcases nodesComparable_iff.mp hcmp with h' | h'
   · exact (hnot _ effTarget_root h').elim
   obtain ⟨X, hX, hXr⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y n₀)).2.2.1 l₁ hl₁
@@ -572,11 +569,7 @@ theorem castLockLines (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep 
     (hMem : Q ∈ q.frame.tree) {A : State (Fintype.card V)}
     (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A) (hCL : CastLocks r y j h A)
     (hFast : FastLocksComparableEff r Q)
-    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
-      r.2.cutTime n < slotStart r Q.slot →
-      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
-        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
-        RunExtends r l.target ⟨Q.root, .pending⟩)
+    (hSlow : OlderSlowCarryEff r Q)
     (hcasts : ∀ a ja, EmittedAt r a ja → a.slot = Q.slot → ja < j →
       a.target = ⟨Q.root, .pending⟩)
     (hKept : KeptDemotedLockBelow r Q) :
