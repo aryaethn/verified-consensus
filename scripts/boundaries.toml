@@ -374,6 +374,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "The armed outage call restricts run ancestry to the replayed call store with SleepyRows.Ledger's pullback; reached only through Ledger and RunAncestry (the exceptions above)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The optimistic writer's three-quarter count at a later read uses the logged selection's quorum (Sleepy.Invariant's optimistic_quorum_at_call); reached only through Sleepy.Invariant and RunAncestry (the exception above)."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; reached only through Sleepy.Invariant and RunAncestry (the exception above)."
@@ -2221,6 +2226,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullAnchor",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLineRun",
