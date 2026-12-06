@@ -1591,17 +1591,17 @@ private theorem tryHead_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.
     (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
     (hF : ∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x)
     {l : Lock} (hl : l ∈ (AC.tryHead sp A Φ t self).1.locks) :
-    (∃ k ∈ A.locks, Extends Φ l.target k.target) ∨
-      ∃ em ∈ (AC.tryHead sp A Φ t self).2, ∃ a, em.msg = .head a ∧
+    (∃ k ∈ A.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+      ∃ em ∈ (AC.tryHead sp A Φ t self).2, ∃ a, em.msg = .head a ∧ l.slot = sp.slot t ∧
         let U := AC.receive sp em.readPoint t em.msg
         Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
           (U.headView Φ (sp.slot t) ⊤) = some l.target := by
   have hw (k : Lock) (hk : k ∈ (AC.walk sp A Φ t false).1.locks) :
-      ∃ k₀ ∈ A.locks, Extends Φ k.target k₀.target := by
+      ∃ k₀ ∈ A.locks, k₀.slot = k.slot ∧ Extends Φ k.target k₀.target := by
     rw [AC.walk_locks] at hk
-    obtain ⟨live, hlive, _, _, _, heq, hmove⟩ := AC.unlock_locks hk
-    obtain ⟨old, hold, _, _, _, _, _, _, hdown⟩ := AC.mem_live hlive
-    refine ⟨old, hold, Relation.ReflTransGen.trans ?_ hdown⟩
+    obtain ⟨live, hlive, hs₁, _, _, heq, hmove⟩ := AC.unlock_locks hk
+    obtain ⟨old, hold, _, _, hs₂, _, _, _, hdown⟩ := AC.mem_live hlive
+    refine ⟨old, hold, (hs₁.trans hs₂).symm, Relation.ReflTransGen.trans ?_ hdown⟩
     by_cases h : sp.slot t - 1 ≤ live.slot
     · rw [heq h]
     · rcases hmove (Nat.lt_of_not_ge h) with he | ⟨x, he, _, hx, _⟩
@@ -1612,39 +1612,39 @@ private theorem tryHead_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.
   unfold AC.tryHead
   dsimp only
   split
-  · exact fun hl => Or.inl ⟨l, hl, .refl⟩
+  · exact fun hl => Or.inl ⟨l, hl, rfl, .refl⟩
   generalize AC.walk sp A Φ t false = w at hw ⊢
   obtain ⟨U, H, d⟩ := w
   dsimp only at hw ⊢
   split
-  · exact fun hl => Or.inl ⟨l, hl, .refl⟩
+  · exact fun hl => Or.inl ⟨l, hl, rfl, .refl⟩
   split
   · exact fun hl => Or.inl (hw l hl)
   intro hl
   have recv (R : State sp.n) (a : HeadVote sp.n) :
       (AC.receive sp R t (.head a)).locks = R.locks := rfl
-  rcases AC.optimistic_locks hl with hl | hl | ⟨_, hsel⟩
+  rcases AC.optimistic_locks hl with hl | hl | ⟨hls, hsel⟩
   · rw [recv] at hl
     exact Or.inl (hw l hl)
-  · obtain ⟨k, hk, _, _, _, _, _, _, hkDown⟩ := AC.mem_live hl
+  · obtain ⟨k, hk, _, _, hks, _, _, _, hkDown⟩ := AC.mem_live hl
     rw [recv] at hk
-    obtain ⟨old, hold, hdown⟩ := hw k hk
-    exact Or.inl ⟨old, hold, hkDown.trans hdown⟩
-  · exact Or.inr ⟨_, List.mem_singleton_self _, _, rfl, hsel⟩
+    obtain ⟨old, hold, hos, hdown⟩ := hw k hk
+    exact Or.inl ⟨old, hold, hos.trans hks.symm, hkDown.trans hdown⟩
+  · exact Or.inr ⟨_, List.mem_singleton_self _, _, rfl, hls, hsel⟩
 
 /-- The regular call's sole new tally is the one read by both lock writes. -/
 private theorem regular_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (s : Nat) :
     ∃ q, (AC.regular sp A Φ t s).tallies = q :: A.tallies ∧ q.kind = .regular ∧
       ∀ l ∈ (AC.regular sp A Φ t s).locks,
-        (∃ k ∈ A.locks, Extends Φ l.target k.target) ∨
-          ∃ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
+        (∃ k ∈ A.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+          l.slot = q.slot ∧ ∃ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
             Extends Φ l.target x := by
   classical
   unfold AC.regular
   dsimp only
   split
-  · exact ⟨_, rfl, rfl, fun l h => Or.inl ⟨l, h, .refl⟩⟩
+  · exact ⟨_, rfl, rfl, fun l h => Or.inl ⟨l, h, rfl, .refl⟩⟩
   · rename_i x hx
     refine ⟨⟨.regular, Φ, t, s, {A.headView Φ s ⊤ with
       support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support}, none, none, none⟩,
@@ -1655,49 +1655,49 @@ private theorem regular_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.
       · rcases List.mem_append.mp hl with hl | hl <;>
           simp only [Option.mem_toList, Option.map_eq_some_iff] at hl <;>
           obtain ⟨z, hz, rfl⟩ := hl <;>
-          exact Or.inr ⟨x, hx, (Confirmation.deepest_spec hz).1.1.2.2.1⟩
-      · obtain ⟨k, hk, _, _, _, _, _, _, h⟩ := AC.mem_live hl
-        exact Or.inl ⟨k, hk, h⟩
+          exact Or.inr ⟨rfl, x, hx, (Confirmation.deepest_spec hz).1.1.2.2.1⟩
+      · obtain ⟨k, hk, _, _, hks, _, _, _, h⟩ := AC.mem_live hl
+        exact Or.inl ⟨k, hk, hks.symm, h⟩
 
 private theorem tick_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
     (hF : ∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x) :
     let R := AC.tick sp A Φ t self
-    ∀ l ∈ R.1.locks, (∃ k ∈ A.locks, Extends Φ l.target k.target) ∨
-      (∃ em ∈ R.2, ∃ a, em.msg = .head a ∧
+    ∀ l ∈ R.1.locks, (∃ k ∈ A.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+      (∃ em ∈ R.2, ∃ a, em.msg = .head a ∧ l.slot = sp.slot t ∧
         let U := AC.receive sp em.readPoint t em.msg
         Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
           (U.headView Φ (sp.slot t) ⊤) = some l.target) ∨
       ∃ q ∈ R.1.tallies.take (R.1.tallies.length - A.tallies.length), q.kind = .regular ∧
-        ∃ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
+        l.slot = q.slot ∧ ∃ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
           Extends Φ l.target x := by
   classical
   unfold AC.tick
   dsimp only
   split
-  · exact fun l hl => Or.inl ⟨l, hl, .refl⟩
+  · exact fun l hl => Or.inl ⟨l, hl, rfl, .refl⟩
   split
   · intro l hl
     exact (tryHead_lock_writer A Φ t self hF hl).imp_right Or.inl
   split
   · have hU : ∀ l ∈ (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)).locks,
-        (∃ k ∈ A.locks, Extends Φ l.target k.target) ∨
+        (∃ k ∈ A.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
           ∃ q, (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)).tallies =
-            q :: A.tallies ∧ q.kind = .regular ∧
+            q :: A.tallies ∧ q.kind = .regular ∧ l.slot = q.slot ∧
             ∃ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
               Extends Φ l.target x := by
       split
-      · exact fun l hl => Or.inl ⟨l, hl, .refl⟩
+      · exact fun l hl => Or.inl ⟨l, hl, rfl, .refl⟩
       · obtain ⟨q, hq, hk, hw⟩ := regular_lock_writer A Φ t (sp.slot t - 1)
         intro l hl
-        exact (hw l hl).imp_right fun h => ⟨q, hq, hk, h⟩
+        exact (hw l hl).imp_right fun ⟨hs, h⟩ => ⟨q, hq, hk, hs, h⟩
     generalize (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U at hU ⊢
     split
     · intro l hl
       change l ∈ U.locks at hl
-      rcases hU l hl with h | ⟨q, hq, hk, hw⟩
+      rcases hU l hl with h | ⟨q, hq, hk, hs, hw⟩
       · exact Or.inl h
-      · refine Or.inr (Or.inr ⟨q, ?_, hk, hw⟩)
+      · refine Or.inr (Or.inr ⟨q, ?_, hk, hs, hw⟩)
         change q ∈ (AC.walk sp U Φ t false true).1.tallies.take
           ((AC.walk sp U Φ t false true).1.tallies.length - A.tallies.length)
         have ht : ∃ w, (AC.walk sp U Φ t false true).1.tallies = w :: U.tallies := ⟨_, rfl⟩
@@ -1707,24 +1707,24 @@ private theorem tick_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.n)
         rw [List.length_append, Nat.add_sub_cancel, List.take_left]
         exact List.mem_cons_of_mem _ (List.mem_singleton_self _)
     · intro l hl
-      rcases hU l hl with h | ⟨q, hq, hk, hw⟩
+      rcases hU l hl with h | ⟨q, hq, hk, hs, hw⟩
       · exact Or.inl h
-      · refine Or.inr (Or.inr ⟨q, ?_, hk, hw⟩)
+      · refine Or.inr (Or.inr ⟨q, ?_, hk, hs, hw⟩)
         change q ∈ U.tallies.take (U.tallies.length - A.tallies.length)
         rw [hq, ← List.singleton_append, List.length_append, Nat.add_sub_cancel, List.take_left]
         exact List.mem_singleton_self _
-  · exact fun l hl => Or.inl ⟨l, hl, .refl⟩
+  · exact fun l hl => Or.inl ⟨l, hl, rfl, .refl⟩
 
-/-- A logged lock either moves down from its entry pre-state or has an actual
-confirmation at the same entry, below which its target lies. -/
-theorem lock_writer_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+/-- `lock_writer_at_call` keeping the lock's slot: a moved lock keeps it, and a written lock's
+slot is its confirmation's. -/
+private theorem lock_writer_at_call_slotted (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
     {l : Lock} (hl : l ∈ e.acPost.locks) :
     let Φ := eraseFrame ℓ.frame
     (∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x) →
-    (∃ k ∈ e.acPre.locks, Extends Φ l.target k.target) ∨
-      ∃ x, ConfirmedEvent r y j p x ∧ Extends Φ l.target x := by
+    (∃ k ∈ e.acPre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+      ∃ x, SlottedConfirmation r y j p l.slot x ∧ Extends Φ l.target x := by
   classical
   obtain ⟨self, hr⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hℓ
   dsimp only
@@ -1733,29 +1733,31 @@ theorem lock_writer_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
   let t := evtTime r j
   let Φ := eraseFrame ℓ.frame
   let A := eraseState e.acPre
-  have opt {U : State sp.n} {x : Node} (hu : OptimisticInput e ℓ t U)
+  have opt {U : State sp.n} {x : Node} {m : Nat} (hm : m = sp.slot t)
+      (hu : OptimisticInput e ℓ t U)
       (hs : Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
-        (U.headView Φ (sp.slot t) ⊤) = some x) : ConfirmedEvent r y j p x :=
-    ⟨e, he, ℓ, hℓ, Or.inr ⟨U, hu, hs⟩⟩
+        (U.headView Φ (sp.slot t) ⊤) = some x) : SlottedConfirmation r y j p m x :=
+    slottedConfirmation_iff.mpr ⟨e, he, ℓ, hℓ, Or.inr ⟨hm, U, hu, hs⟩⟩
   have inner {R : State sp.n × List (AC.Em sp)} (h : R = (e.acPost, ℓ.emits))
-      (hw : ∃ em ∈ R.2, ∃ a, em.msg = .head a ∧
+      (hw : ∃ em ∈ R.2, ∃ a, em.msg = .head a ∧ l.slot = sp.slot t ∧
         let U := AC.receive sp em.readPoint t em.msg
         Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
-          (U.headView Φ (sp.slot t) ⊤) = some l.target) : ConfirmedEvent r y j p l.target := by
+          (U.headView Φ (sp.slot t) ⊤) = some l.target) :
+      SlottedConfirmation r y j p l.slot l.target := by
     rw [h] at hw
-    obtain ⟨em, hem, a, ha, hs⟩ := hw
-    exact opt (Or.inl ⟨em, hem, a, ha, rfl⟩) hs
+    obtain ⟨em, hem, a, ha, hls, hs⟩ := hw
+    exact opt hls (Or.inl ⟨em, hem, a, ha, rfl⟩) hs
   have inbound (U : State sp.n) (hu : OptimisticInput e ℓ t U) (huL : U.locks = A.locks)
       (h : AC.tryHead sp (AC.optimistic sp U Φ t) Φ t self = (e.acPost, ℓ.emits)) :
-      (∃ k ∈ e.acPre.locks, Extends Φ l.target k.target) ∨
-        ∃ x, ConfirmedEvent r y j p x ∧ Extends Φ l.target x := by
+      (∃ k ∈ e.acPre.locks, k.slot = l.slot ∧ Extends Φ l.target k.target) ∨
+        ∃ x, SlottedConfirmation r y j p l.slot x ∧ Extends Φ l.target x := by
     rw [← congrArg (fun z => z.1.locks) h] at hl
-    rcases tryHead_lock_writer _ Φ t self hF hl with ⟨k, hk, hdown⟩ | hw
-    · rcases AC.optimistic_locks hk with hk | hk | ⟨_, hs⟩
-      · exact Or.inl ⟨k, huL ▸ hk, hdown⟩
-      · obtain ⟨old, ho, _, _, _, _, _, _, hko⟩ := AC.mem_live hk
-        exact Or.inl ⟨old, huL ▸ ho, hdown.trans hko⟩
-      · exact Or.inr ⟨k.target, opt hu hs, hdown⟩
+    rcases tryHead_lock_writer _ Φ t self hF hl with ⟨k, hk, hks, hdown⟩ | hw
+    · rcases AC.optimistic_locks hk with hk | hk | ⟨hkt, hs⟩
+      · exact Or.inl ⟨k, huL ▸ hk, hks, hdown⟩
+      · obtain ⟨old, ho, _, _, hos, _, _, _, hko⟩ := AC.mem_live hk
+        exact Or.inl ⟨old, huL ▸ ho, hos.symm.trans hks, hdown.trans hko⟩
+      · exact Or.inr ⟨k.target, opt (hks.symm.trans hkt) hu hs, hdown⟩
     · exact Or.inr ⟨l.target, inner h hw, .refl⟩
   cases hc : ℓ.call with
   | message m =>
@@ -1770,15 +1772,15 @@ theorem lock_writer_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
     rw [hc] at hr
     have h : AC.tick sp A Φ t self = (e.acPost, ℓ.emits) := hr
     rw [← congrArg (fun z => z.1.locks) h] at hl
-    rcases tick_lock_writer A Φ t self hF l hl with hw | hw | ⟨q, hq, hk, x, hx, hdown⟩
+    rcases tick_lock_writer A Φ t self hF l hl with hw | hw | ⟨q, hq, hk, hlq, x, hx, hdown⟩
     · exact Or.inl hw
     · exact Or.inr ⟨l.target, inner h hw, .refl⟩
     · rw [h] at hq
-      exact Or.inr ⟨x, ⟨e, he, ℓ, hℓ, Or.inl ⟨q, hq, hk, hx⟩⟩, hdown⟩
+      exact Or.inr ⟨x, SlottedConfirmation.of_regular he hℓ hq hk hlq.symm hx, hdown⟩
   | restart | toFG =>
     rw [hc] at hr
     have h : e.acPost.locks = e.acPre.locks := (congrArg (fun z => z.1.locks) hr).symm
-    exact Or.inl ⟨l, h ▸ hl, .refl⟩
+    exact Or.inl ⟨l, h ▸ hl, rfl, .refl⟩
   | proposal =>
     rw [hc] at hr
     have hp : (AC.proposal sp A Φ t).1.locks = e.acPost.locks := congrArg (fun z => z.1.locks) hr
@@ -1787,7 +1789,20 @@ theorem lock_writer_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
       dsimp only
       split <;> rfl
     rw [hp] at h
-    exact Or.inl ⟨l, h ▸ hl, .refl⟩
+    exact Or.inl ⟨l, h ▸ hl, rfl, .refl⟩
+
+/-- A logged lock either moves down from its entry pre-state or has an actual
+confirmation at the same entry, below which its target lies. -/
+theorem lock_writer_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {l : Lock} (hl : l ∈ e.acPost.locks) :
+    let Φ := eraseFrame ℓ.frame
+    (∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x) →
+    (∃ k ∈ e.acPre.locks, Extends Φ l.target k.target) ∨
+      ∃ x, ConfirmedEvent r y j p x ∧ Extends Φ l.target x := fun hF =>
+  (lock_writer_at_call_slotted hv he hℓ hl hF).imp (fun ⟨k, hk, _, h⟩ => ⟨k, hk, h⟩)
+    fun ⟨x, hx, h⟩ => ⟨x, confirmedEvent_iff_exists_slot.mpr ⟨_, hx⟩, h⟩
 
 private theorem supporter_admitted_early (hv : (epbsSystem ep V).Valid r)
     {x : V} {i : Nat} {q₁ : Tally (Fintype.card V)}
@@ -3144,8 +3159,9 @@ private theorem runExtends_of_erased_frame {Φ : Frame (Fintype.card V)}
   · exact ⟨B, hsub hB, hBu, Or.inr ⟨hp, C, hsub hC, hCv, hb.1, hb.2.1, hb.2.2⟩⟩
 
 private def LockOrigins (r : (epbsSystem ep V).Run) (y : V) (j p : Nat) (ls : List Lock) : Prop :=
-  ∀ l ∈ ls, (∃ k ∈ (Reads.atCut r y j).node.ac.locks, RunExtends r l.target k.target) ∨
-    ∃ q < p, ∃ x, ConfirmedEvent r y j q x ∧ RunExtends r l.target x
+  ∀ l ∈ ls, (∃ k ∈ (Reads.atCut r y j).node.ac.locks, k.slot = l.slot ∧
+      RunExtends r l.target k.target) ∨
+    ∃ q < p, ∃ x, SlottedConfirmation r y j q l.slot x ∧ RunExtends r l.target x
 
 private theorem lock_origins_steps (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
     (hh : HonestCut r y (j + 1)) :
@@ -3159,11 +3175,11 @@ private theorem lock_origins_steps (hv : (epbsSystem ep V).Valid r) {y : V} {j :
   have refl (x : Node) : RunExtends r x x := ⟨fg.F, hF, .refl⟩
   have hstep (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
       (he : (eventLog r y j)[p]? = some e) (l : Lock) (hl : l ∈ e.acPost.locks) :
-      (∃ k ∈ e.acPre.locks, RunExtends r l.target k.target) ∨
-        ∃ x, ConfirmedEvent r y j p x ∧ RunExtends r l.target x := by
+      (∃ k ∈ e.acPre.locks, k.slot = l.slot ∧ RunExtends r l.target k.target) ∨
+        ∃ x, SlottedConfirmation r y j p l.slot x ∧ RunExtends r l.target x := by
     cases hc : e.cut with
     | fg f =>
-      exact Or.inl ⟨l, eventLog_fg_locks (List.mem_of_getElem? he) hc ▸ hl, refl _⟩
+      exact Or.inl ⟨l, eventLog_fg_locks (List.mem_of_getElem? he) hc ▸ hl, rfl, refl _⟩
     | ac ℓ =>
       obtain ⟨hs, hroot⟩ := (frameTrace_atCut (r := r) y j).2 e (List.mem_of_getElem? he) ℓ hc
       have hanch (x : Node) (hx : ∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = x.root) :
@@ -3173,17 +3189,17 @@ private theorem lock_origins_steps (hv : (epbsSystem ep V).Valid r) {y : V} {j :
             boundTree_iff.mp hb C (hs hC) P (hs hP))) hx
       have lift {a b : Node} (h : Extends (eraseFrame ℓ.frame) a b) : RunExtends r a b :=
         runExtends_of_erased_frame (hs.trans hsub) ⟨_, hF⟩ h
-      rcases lock_writer_at_call hv he hc hl hanch with ⟨k, hk, h⟩ | ⟨x, hx, h⟩
-      · exact Or.inl ⟨k, hk, lift h⟩
+      rcases lock_writer_at_call_slotted hv he hc hl hanch with ⟨k, hk, hks, h⟩ | ⟨x, hx, h⟩
+      · exact Or.inl ⟨k, hk, hks, lift h⟩
       · exact Or.inr ⟨x, hx, lift h⟩
   refine ⟨?_, ?_⟩
   · intro l hl
-    exact Or.inl ⟨l, hl, refl _⟩
+    exact Or.inl ⟨l, hl, rfl, refl _⟩
   · intro p e he hpre l hl
-    rcases hstep p e he l hl with ⟨k, hk, hlk⟩ | ⟨x, hx, hlx⟩
-    · rcases hpre k hk with ⟨k', hk', hkk'⟩ | ⟨q, hq, x, hx, hkx⟩
-      · exact Or.inl ⟨k', hk', hlk.trans hkk'⟩
-      · exact Or.inr ⟨q, Nat.lt_succ_of_lt hq, x, hx, hlk.trans hkx⟩
+    rcases hstep p e he l hl with ⟨k, hk, hks, hlk⟩ | ⟨x, hx, hlx⟩
+    · rcases hpre k hk with ⟨k', hk', hk's, hkk'⟩ | ⟨q, hq, x, hx, hkx⟩
+      · exact Or.inl ⟨k', hk', hk's.trans hks, hlk.trans hkk'⟩
+      · exact Or.inr ⟨q, Nat.lt_succ_of_lt hq, x, hks ▸ hx, hlk.trans hkx⟩
     · exact Or.inr ⟨p, Nat.lt_succ_self p, x, hx, hlx⟩
 
 private theorem lock_origins_in_event (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
@@ -3200,16 +3216,55 @@ theorem entry_lock_origin (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
     (he : (eventLog r y j)[p]? = some e) {l : Lock} (hl : l ∈ e.acPre.locks) :
     (∃ k ∈ (Reads.atCut r y j).node.ac.locks, RunExtends r l.target k.target) ∨
       ∃ q < p, ∃ x, ConfirmedEvent r y j q x ∧ RunExtends r l.target x :=
-  (lock_origins_in_event hv hh).2 p e he l hl
+  ((lock_origins_in_event hv hh).2 p e he l hl).imp (fun ⟨k, hk, _, h⟩ => ⟨k, hk, h⟩)
+    fun ⟨q, hq, x, hx, h⟩ => ⟨q, hq, x, confirmedEvent_iff_exists_slot.mpr ⟨_, hx⟩, h⟩
 
 private theorem lock_origin_in_event (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
     (hh : HonestCut r y (j + 1))
     {l : Lock} (hl : l ∈ (Reads.atCut r y (j + 1)).node.ac.locks) :
     (∃ k ∈ (Reads.atCut r y j).node.ac.locks, RunExtends r l.target k.target) ∨
       ∃ p x, ConfirmedEvent r y j p x ∧ RunExtends r l.target x := by
-  rcases (lock_origins_in_event hv hh).1 l hl with h | ⟨p, _, x, hx, h⟩
-  · exact Or.inl h
-  · exact Or.inr ⟨p, x, hx, h⟩
+  rcases (lock_origins_in_event hv hh).1 l hl with ⟨k, hk, _, h⟩ | ⟨p, _, x, hx, h⟩
+  · exact Or.inl ⟨k, hk, h⟩
+  · exact Or.inr ⟨p, x, confirmedEvent_iff_exists_slot.mpr ⟨_, hx⟩, h⟩
+
+/-- **Every lock held at an honest cut has a writing confirmation of its own slot, and a lock of
+that slot held at the end of the writing event**: following the lock back through the events that
+carried it (slot preserved), it is below a lock `L` of its slot held at the cut after the event
+`i'` where it was written, and `L` is below the output of a confirmation, regular or optimistic,
+by the same node at `i'`, whose slot is the lock's. -/
+theorem lockOrigin_slotted_held_atCut (hv : (epbsSystem ep V).Valid r) {y : V} :
+    ∀ i, HonestCut r y i → ∀ l ∈ (Reads.atCut r y i).node.ac.locks,
+      ∃ i' < i, ∃ p w, SlottedConfirmation r y i' p l.slot w ∧
+        ∃ L ∈ (Reads.atCut r y (i' + 1)).node.ac.locks, L.slot = l.slot ∧
+          RunExtends r l.target L.target ∧ RunExtends r L.target w := by
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  intro i
+  induction i with
+  | zero =>
+    intro _ l hl
+    change l ∈ ([] : List Lock) at hl
+    cases hl
+  | succ j ih =>
+    intro hh l hl
+    rcases (lock_origins_in_event hv hh).1 l hl with ⟨k, hk, hks, hdown⟩ | ⟨p, _, x, hx, hdown⟩
+    · have hlen : j ≤ r.2.events.length := (Nat.le_succ j).trans hh.1
+      have ht := laws.cutTime_mono j (j + 1) (Nat.le_succ j) hh.1
+      obtain ⟨i', hi', p, w, hw, L, hL, hLs, hkL, hLw⟩ :=
+        ih ⟨hlen, fun hf => hh.2 (r.2.point.faultyAt_mono ht hf)⟩ k hk
+      exact ⟨i', hi'.trans (Nat.lt_succ_self j), p, w, hks ▸ hw, L, hL, hLs.trans hks,
+        hdown.trans hkL, hLw⟩
+    · have ⟨F, hF, _⟩ := hdown
+      exact ⟨j, Nat.lt_succ_self j, p, x, hx, l, hl, rfl, ⟨F, hF, .refl⟩, hdown⟩
+
+/-- **Every lock held at an honest cut has a writing confirmation of its own slot**
+(`lockOrigin_slotted_held_atCut` without the held lock). -/
+theorem lockOrigin_slotted_atCut (hv : (epbsSystem ep V).Valid r) {y : V} :
+    ∀ i, HonestCut r y i → ∀ l ∈ (Reads.atCut r y i).node.ac.locks,
+      ∃ i' < i, ∃ p w, SlottedConfirmation r y i' p l.slot w ∧ RunExtends r l.target w :=
+  fun i hi l hl =>
+    let ⟨i', hi', p, w, hw, _, _, _, hlL, hLw⟩ := lockOrigin_slotted_held_atCut hv i hi l hl
+    ⟨i', hi', p, w, hw, hlL.trans hLw⟩
 
 /-- Every stored lock at an honest cut lies below an earlier confirmation, or is genesis.
 The target retains its refined status. -/
@@ -3252,8 +3307,8 @@ theorem tickPre_locks_anchored (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat
     Anchored r (j + 1) l.target := by
   obtain ⟨h0, step⟩ := lock_origins_steps hv hh
   obtain ⟨_, hpre⟩ := tickPre_locks_forward he hw hd h0 step
-  exact anchored_of_lock_origin hv hh ((hpre l hl).imp id fun ⟨q, _, x, hx, hext⟩ =>
-    ⟨q, x, hx, hext⟩)
+  exact anchored_of_lock_origin hv hh ((hpre l hl).imp (fun ⟨k, hk, _, h⟩ => ⟨k, hk, h⟩)
+    fun ⟨q, _, x, hx, hext⟩ => ⟨q, x, confirmedEvent_iff_exists_slot.mpr ⟨_, hx⟩, hext⟩)
 
 /-- An honest row names an entry below genesis or below a confirmation in the prefix
 ending with the release event. Keep the confirmation witness for relaying the line. -/
