@@ -38,13 +38,15 @@ theorem healedReads_compatible (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) (hbd : b ≤ d) (hdz : d ≤ z)
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
     (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True))
-    (hPre : PreBaseTipCovered r g b z d fun _ _ => True) {y w : V} {j k : Nat}
+    {b' : Time} {P' : Node → Nat → Prop} (hb'b : b' ≤ b) (hE' : CarriedOn r g z b' b P')
+    (hS' : PreSameSlotComparable r b' b z P' fun _ _ => True)
+    (hPre : PreBaseTipCovered r g b z d (fun _ _ => True) b' P') {y w : V} {j k : Nat}
     (hyj : ReadyCut r y j) (hwk : ReadyCut r w k) (hj : d < r.2.cutTime j)
     (hk : d < r.2.cutTime k) (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) :=
   healedReads_compatible_of_drained hv hnc hD hAdm hb hbd hdz
     (fgAtCast_low (fgAtCast_confLock hv hnc hD hAdm hb hbu)) hDom hAnc
-    (statusFinalCase_confLock hv hnc hD hAdm hb hbu) hPre hyj hwk hj hk hjz hkz
+    (statusFinalCase_confLock hv hnc hD hAdm hb hbu) hb'b hE' hS' hPre hyj hwk hj hk hjz hkz
 
 end Consensus.EpbsGoldilocks
 

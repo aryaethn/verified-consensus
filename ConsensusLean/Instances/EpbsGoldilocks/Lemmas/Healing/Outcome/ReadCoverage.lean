@@ -371,9 +371,10 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) :
+    (hAdm : Admissible ep r avail) {b' : Time} {P' : Node → Nat → Prop} :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
-    PreBaseTipCovered r g d z d (fun _ _ => True) →
+    b' ≤ d → CarriedOn r g z b' d P' → PreSameSlotComparable r b' d z P' (fun _ _ => True) →
+    PreBaseTipCovered r g d z d (fun _ _ => True) b' P' →
     ((∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
       confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
@@ -392,7 +393,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
-  intro d pre head opening
+  intro d hb'd hE' hS' pre head opening
   have : Nonempty V := ⟨r.2.key B.proposer⟩
   have htime := proposed_evtTime hB.1
   have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
@@ -408,7 +409,8 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
   refine ⟨?_, ?_, ?_⟩
   · intro y w j k hj hk hjz hkz hy hw
     rw [htime] at hj hk
-    exact healedReads_compatible_drained hclean.1 hclean.2 hD hAdm hb hbu le_rfl hdz pre
+    exact healedReads_compatible_drained hclean.1 hclean.2 hD hAdm hb hbu le_rfl hdz hb'd hE' hS'
+      pre
       hy hw hj hk hjz hkz
   · intro y j k hjk hj hkz hy hk
     rw [htime] at hj
@@ -423,7 +425,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     exact confirmed_forward_of_comparable_writes hclean hjk hon
       (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
         (confirmationCarried_iff.mpr carried) (carried.mono le_rfl hdz) same
-        (fun _ _ _ _ _ _ _ _ _ => trivial) pre le_rfl hjk hy hk hj hkz)
+        hb'd le_rfl hdz hE' hS' (fun _ _ _ _ _ _ _ _ _ => trivial) pre hjk hy hk hj hkz)
       (head.1 y j k hjk hj hkz hy hk hf)
   · intro y t ht hz hy
     have hdt : d ≤ t := by simpa only [htime] using ht
