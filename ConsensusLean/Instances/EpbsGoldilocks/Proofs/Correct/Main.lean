@@ -26,6 +26,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineScoreSle
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastWitnessSleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOldTreeSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastMemSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads
@@ -139,13 +140,10 @@ private theorem healthyService_of_regime (service : RegimeService ep V)
     rw [evtTime_of_getElem ht]
     exact restart_event_le_gst_of_healthy hv hh (List.mem_of_getElem? ht)
 
-section ReadPoints
-
-variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
-    (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
-    (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1Rest ep V)
-    (deadlineMem : SleepyDeadlineFamily ep V DeadlineCastMem)
-    (deadlineEventsCompatible : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+/-- The viable supplier's events premise, at a deadline cast, from `DeadlineEventsCompatible`: the
+cast's event is at its time, the deadline of its slot. -/
+private theorem viableEvents_of_compatible (hP : DeadlineEventsCompatible ep V) :
+    ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r →
       ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
       ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
@@ -155,7 +153,19 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
         q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
         (∀ a ja, EmittedAt r a ja → a.slot = B.slot → ja < j →
           a.target = ⟨B.root, .pending⟩) →
-        ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B.root, .pending⟩)
+        ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B.root, .pending⟩ := by
+  intro r hrun hsvc hfr i B hB hready hhold y j q h hq hqh _ ht _ hcasts
+  obtain ⟨e, he, het⟩ := cast_event r hrun.1.1 hq hqh
+  have hj : evtTime r j ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC := by
+    rw [evtTime_of_getElem he, het, ht]; exact le_rfl
+  exact deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold hj hcasts
+
+section ReadPoints
+
+variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
+    (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
+    (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1Rest ep V)
+    (eventsCompatible : DeadlineEventsCompatible ep V)
     (deadlineReplay : SleepyDeadlineFamily ep V DeadlineReplayCompare)
     (healthy : HealthyReadPoint ep V) (outage : OutageReadPoint ep V)
     (seed : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
@@ -173,8 +183,8 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
 
-include nonFraming finalMonotone finalAccountable service localRead sleepy deadlineMem
-  deadlineEventsCompatible deadlineReplay healthy outage
+include nonFraming finalMonotone finalAccountable service localRead sleepy eventsCompatible
+  deadlineReplay healthy outage
   seed kept healAfterReset unan
 
 private theorem correct_of_readPoints_transfer
@@ -202,10 +212,13 @@ private theorem correct_of_readPoints_transfer
     (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service)
       (sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy
-        (deadlineCast_of_sleepy deadlineMem (deadlineCastWitness_sleepy deadlineMem)
-          (deadlineOldTree_sleepy deadlineMem)
-          (deadlineViable_sleepy deadlineMem deadlineEventsCompatible)
-          (deadlineScoreAgree_sleepy deadlineMem (deadlineOldTree_sleepy deadlineMem))
+        (deadlineCast_of_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
+          (deadlineCastWitness_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible))
+          (deadlineOldTree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible))
+          (deadlineViable_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
+            (viableEvents_of_compatible eventsCompatible))
+          (deadlineScoreAgree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
+            (deadlineOldTree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)))
           deadlineReplay)))
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
@@ -218,7 +231,7 @@ theorem correct_of_readPoints
       slotStart r C.slot + 6 * r.1.ΔAC ≤ z → HeadsTargetProposal r C) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    deadlineMem deadlineEventsCompatible deadlineReplay healthy outage
+    eventsCompatible deadlineReplay healthy outage
     seed kept healAfterReset unan
     (fun r g a z => finalParentTransfer_of_line r
       (finalGapTwoInputs_of_heads (heads r g a z)) (finalParentLine_of_heads (heads r g a z)))
@@ -229,7 +242,7 @@ theorem correct_of_readPoints_gapTwoParent
     (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    deadlineMem deadlineEventsCompatible deadlineReplay healthy outage
+    eventsCompatible deadlineReplay healthy outage
     seed kept healAfterReset unan
     (fun r g a z => finalParentTransfer_of_gapTwoParent r (gapTwo r g a z) (parentLine r g a z))
 
@@ -240,18 +253,7 @@ section ReadPointsWarm
 variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1Rest ep V)
-    (deadlineMem : SleepyDeadlineFamily ep V DeadlineCastMem)
-    (deadlineEventsCompatible : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → AnchoredFrames r →
-      ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
-      ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
-      r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
-      ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-        q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
-        q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
-        (∀ a ja, EmittedAt r a ja → a.slot = B.slot → ja < j →
-          a.target = ⟨B.root, .pending⟩) →
-        ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B.root, .pending⟩)
+    (eventsCompatible : DeadlineEventsCompatible ep V)
     (deadlineReplay : SleepyDeadlineFamily ep V DeadlineReplayCompare)
     (outage : OutageReadPoint ep V)
     (warm : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
@@ -264,8 +266,8 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
       HealedReadCovers r B z)
 
-include nonFraming finalMonotone finalAccountable service localRead sleepy deadlineMem
-  deadlineEventsCompatible deadlineReplay outage warm covers
+include nonFraming finalMonotone finalAccountable service localRead sleepy eventsCompatible
+  deadlineReplay outage warm covers
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
@@ -320,10 +322,13 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service)
       (sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy
-        (deadlineCast_of_sleepy deadlineMem (deadlineCastWitness_sleepy deadlineMem)
-          (deadlineOldTree_sleepy deadlineMem)
-          (deadlineViable_sleepy deadlineMem deadlineEventsCompatible)
-          (deadlineScoreAgree_sleepy deadlineMem (deadlineOldTree_sleepy deadlineMem))
+        (deadlineCast_of_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
+          (deadlineCastWitness_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible))
+          (deadlineOldTree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible))
+          (deadlineViable_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
+            (viableEvents_of_compatible eventsCompatible))
+          (deadlineScoreAgree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
+            (deadlineOldTree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)))
           deadlineReplay)))
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
