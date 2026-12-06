@@ -2,6 +2,7 @@ module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastUpdateSelection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Prot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PrefixBase
@@ -392,16 +393,8 @@ theorem fast_update_of_unvetoed_at
     (hnv : ¬ AC.conflictsWithLock sp (tr.projAC.state y k).locks ell.frame (tr.time k) P)
     (hfast : AC.FastTest sp (tr.projAC.state y k) ell.frame s P) :
     ∃ D CV, AC.FastUpdateAt tr.projAC y k s D CV ∧ Anc (tr.HonestBlocksAt H) P D := by
-  have hPhi := Compose.Growing.frameIn_at hrun hnc hy hu.1
-  set S := {X | X ∈ AC.confirmationPath sp ell.frame C ∧
-    ¬ AC.conflictsWithLock sp (tr.projAC.state y k).locks ell.frame (tr.time k) X ∧
-    AC.FastTest sp (tr.projAC.state y k) ell.frame s X}
-  have hPS : P ∈ S := ⟨⟨hPt, hPg, hPC⟩, hnv, hfast⟩
-  obtain ⟨D, hD⟩ := AC.exists_deepest hPhi.1 (fun X hX => hX.1.1) ⟨P, hPS⟩
-  have hDd := AC.deepest_mem hD
-  have hPD : ell.frame.Anc P D := AC.anc_of_isDeepest hPhi.1 hDd hPS hPt
-    (AC.anc_total hPhi.1.coherent hPC hDd.1.1.2.2)
-  exact ⟨D, _, ⟨ell, C, hu, hconf, hD, rfl⟩, hPD.mono hPhi.2⟩
+  exact AC.fast_update_of_unvetoed (Compose.Growing.frameIn_at hrun hnc hy hu.1)
+    hu hconf hPt hPg hPC hnv hfast
 
 /-- A raw fast selection above `P` forces a live fast update above `P` when finality is
 below `P` and the stored lock roots are compatible with it. -/
