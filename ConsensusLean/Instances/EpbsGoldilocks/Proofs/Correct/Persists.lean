@@ -3,7 +3,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadP
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -571,8 +573,11 @@ private theorem outage_arming_ready {r : (epbsSystem ep V).Run} {avail : Payload
     Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with
       support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support } = some c →
     Extends Φ c v.target →
-    ∀ l ∈ e.acPost.locks, FullReadyIn Φ e.acPost l.target := by
-  intro sp A Φ hwrite hc hcv l hl
+    (∀ l ∈ e.acPost.locks, FullReadyIn Φ e.acPost l.target) ∧
+      ∀ D ∈ Φ.tree, Extends Φ ⟨D.root, .full⟩ c →
+        ReadyPayload D e.acPre.holds (fun b => ∃ τ < evtTime r j,
+          (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
+  intro sp A Φ hwrite hc hcv
   have hj : HonestCut r y (j + 1) := ⟨(List.getElem?_eq_some_iff.mp he).1, honest⟩
   have hr := reachable_fgBeforeCall (r := r) y j 0
   have hf : ℓ.frame = (fgBeforeCall r y j 0).toFrame := acCall_frame_eq_replay hlog hcut
@@ -596,17 +601,21 @@ private theorem outage_arming_ready {r : (epbsSystem ep V).Run} {avail : Payload
     exact honestBlocks_of_cut clean.1 hj
       ((fgBeforeCall_tree_bounds y j 0).2 (Store.cache_invariants _ _ _ _ hr).1)
   have hReady : ∀ D ∈ Φ.tree, Extends Φ ⟨D.root, .full⟩ c →
-      ReadyPayload D e.acPre.holds e.acPre.sampled id := by
+      ReadyPayload D e.acPre.holds (fun b => ∃ τ < evtTime r j,
+        (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
     rintro _ ⟨B, hB, rfl⟩ hBc
     have path : RunExtends r ⟨B.root, .full⟩ v.target :=
       ⟨_, hF, extends_of_erase hsub (hBc.trans hcv)⟩
     obtain ⟨P, k, hb, hav, hsource⟩ :=
       full_source_of_head_tally_run clean.1 clean.2 adm hq hqv hqh hiT hT (hsub hB) path
-    obtain ⟨P', hP', ⟨hbs, hbd, hbr, hbp⟩, u, _, hu⟩ :=
+    obtain ⟨P', hP', ⟨hbs, hbd, hbr, hbp⟩, u, htime, hu⟩ :=
       full_ready_pre_tick_of_service clean.1 adm.2.2.1 pre hb hav hsource he haw hlog
         (consumes B hB P hb) honest hw restart stop call awake
-    exact ⟨P', hP', ⟨hbs, hbd, hbr, hbp⟩, u, hu⟩
-  have hready := regular_lock_targets_ready hR hc hReady l (hwrite ▸ hl)
+    exact ⟨P', hP', ⟨hbs, hbd, hbr, hbp⟩, u, htime, hu⟩
+  refine ⟨fun l hl => ?_, hReady⟩
+  have hready := regular_lock_targets_ready hR hc (fun D hD hDc => by
+    obtain ⟨P, hp, hb, τ, _, hτ⟩ := hReady D hD hDc
+    exact ⟨P, hp, hb, τ, hτ⟩) l (hwrite ▸ hl)
   obtain ⟨henv, hobs⟩ := entry_payload_step clean.1 y (List.mem_of_getElem? hlog)
   exact hready.mono henv hobs
 
@@ -651,7 +660,11 @@ private theorem outage_writer_cover_or_ready {r : (epbsSystem ep V).Run}
     RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
       (∃ x, Confirmation.getConfirmation Φ s
         { A.headView Φ s ⊤ with support := (A.headView Φ s (.of c)).support } = some x ∧
-        Extends Φ a x) ∧ ∀ l ∈ e.acPost.locks, FullReadyIn Φ e.acPost l.target := by
+        Extends Φ a x ∧
+        (∀ l ∈ e.acPost.locks, FullReadyIn Φ e.acPost l.target) ∧
+        ∀ D ∈ Φ.tree, Extends Φ ⟨D.root, .full⟩ a →
+          ReadyPayload D e.acPre.holds (fun b => ∃ τ < evtTime r j,
+            (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id) := by
   intro sp c A Φ early call hwrite
   have hr := reachable_fgBeforeCall (r := r) y j 0
   have hf := acCall_frame_eq_replay hlog hcut
@@ -661,8 +674,9 @@ private theorem outage_writer_cover_or_ready {r : (epbsSystem ep V).Run}
       casts with
     h | ⟨x, hx, hax, v, i, hv, hiT, hxv⟩
   · exact Or.inl h
-  · exact Or.inr ⟨⟨x, hx, hax⟩, outage_arming_ready clean adm pre he haw hlog hcut honest hw
-      restart stop (early.trans call) awake consume hv hiT hwrite hx hxv⟩
+  · obtain ⟨locks, ready⟩ := outage_arming_ready clean adm pre he haw hlog hcut honest hw
+      restart stop (early.trans call) awake consume hv hiT hwrite hx hxv
+    exact Or.inr ⟨x, hx, hax, locks, fun D hD hDa => ready D hD (hDa.trans hax)⟩
 
 /-- Pool growth carries a FULL target's readiness from its held beacon to the
 same root in a later honest call frame. The beacon need not be viable. -/
@@ -752,6 +766,62 @@ private theorem outage_replay_frame_of_held {r : (epbsSystem ep V).Run} (clean :
     (fgBeforeCall_mono (r := r) y j hpq).2.trans hB.2
   exact ⟨hC, ProtocolBlocks.anc_of_anc_universe (reachable_fgBeforeCall (r := r) y j p)
     (honestBlocks_coherent clean) (sub p) (hanc.mono (sub q)) hC⟩
+
+/-- The lock chain holds in the actual replay frame before each logged call.
+FG may restrict the frame, but cannot introduce a previously unknown lock root. -/
+private theorem outage_entry_lock_chain {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {y : V} {j p : Nat} (hj : HonestCut r y (j + 1))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ) :
+    AC.LockChain (eraseFrame ℓ.frame) e.acPre := by
+  let st := fgBeforeCall r y j
+  let sp := Family.params (Reads.atCut r y j)
+  let P := fun k ls => AC.LocksComparable (sp := sp) (eraseFrame (st k).toFrame) ls
+  rw [acCall_frame_eq_replay he hc, AC.lockChain_iff]
+  apply (eventLog_locks_forward (P := P) ?_ ?_).2 p e he
+  · have h := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).2
+    have h0 : st 0 = (Reads.atCut r y j).node.fg := by simp [st, fgBeforeCall]
+    change AC.LocksComparable (sp := sp) (eraseFrame (st 0).toFrame)
+      (Reads.atCut r y j).node.ac.locks
+    rw [h0]
+    exact AC.lockChain_iff.mp h.2.2
+  · intro k f hf ih
+    have hpre : AC.LockChain (eraseFrame (st k).toFrame) f.acPre := AC.lockChain_iff.mpr ih
+    have hmem := List.mem_of_getElem? hf
+    have sub (n : Nat) : (st n).tree ⊆ HonestBlocks r :=
+      fun _ h => honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j n).2 h)
+    have grow := (fgBeforeCall_mono (r := r) y j (Nat.le_succ k)).1
+    cases hcut : f.cut with
+    | fg lab =>
+      rw [eventLog_fg_locks hmem hcut]
+      apply (AC.lockChain_iff (A := f.acPre)).mp
+      apply AC.lockChain_transport (Φ := eraseFrame (st k).toFrame) _ _ _ hpre
+      · rintro _ ⟨B, hB, rfl⟩ _ ⟨C, hC, rfl⟩ h
+        rw [honestBlocks_root_inj clean (sub k hB.1) (sub (k + 1) hC.1) h]
+      · rintro _ ⟨B, hB, rfl⟩ _ ⟨C, hC, rfl⟩ hpar
+        exact ⟨C, ⟨grow hC.1, hB.2.tail ⟨hB.1, grow hC.1, hpar⟩⟩, rfl⟩
+      · rintro l hl _ ⟨B, hB, rfl⟩ hBr
+        exact ⟨B, outage_replay_frame_of_held clean hj (Nat.le_succ k) hB
+          (hBr ▸ entry_lock_held clean.1 y j k f hf l hl), rfl⟩
+    | ac lab =>
+      have hframe := acCall_frame_eq_replay hf hcut
+      have hst : st (k + 1) = st k := by
+        have hindex := List.getElem?_eq_some_iff.mp hf
+        simp only [st, fgBeforeCall, List.take_succ_eq_append_getElem hindex.1, List.foldl_append,
+          hindex.2, List.foldl_cons, List.foldl_nil, hcut]
+      have hb : BoundTree (st k).tree := by
+        have H := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+        have hs := (fgBeforeCall_tree_bounds (r := r) y j k).2
+        exact boundTree_iff.mpr fun C hC B hB => boundTree_iff.mp H C (hs hC) B (hs hB)
+      have hr := reachable_fgBeforeCall (r := r) y j k
+      obtain ⟨self, hstep⟩ := eventLog_ac_step r clean.1 hmem hcut
+      apply (AC.lockChain_iff (A := f.acPost)).mp
+      have hpost : ((epbsAC sp).step self f.acPre lab.frame (evtTime r j) lab.call).1 = f.acPost :=
+        congrArg Prod.fst hstep
+      rw [hst, ← hframe, ← hpost]
+      rw [hframe]
+      exact AC.lockChain_step (AC.erase_finite hr) (AC.erase_injOn hr) (AC.erase_anchored hb)
+        hpre self lab.call
 
 /-- Carry readiness from the cut or from a writer to every subsequent call and
 the end of the event. FG entries only change the frame and grow the pools. -/
@@ -1046,19 +1116,35 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
       ∃ x, RunExtends r a x ∧ { seed with target := x } ∈ ls
     let start := if i = j then 1 else 0
     (if i = j then
-      ∃ e, (eventLog r y j)[0]? = some e ∧ armed e.acPost.locks ∧
+      ∃ e, (eventLog r y j)[0]? = some e ∧
+        (∃ x, RunExtends r a x ∧ {seed with target := x} ∈ e.acPost.locks) ∧
         ∀ l ∈ e.acPost.locks, l.slot = seed.slot →
           FullReadyIn (eraseFrame (fgBeforeCall r y j 0).toFrame) e.acPost l.target
     else let L := Reads.atCut r y j
-      armed L.node.ac.locks ∧ ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
+      (∃ x, RunExtends r a x ∧ {seed with target := x} ∈ L.node.ac.locks) ∧
+      ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
         FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target) →
       armed (Reads.atCut r y (j + 1)).node.ac.locks ∧
       (∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
-        start ≤ p → (eventLog r y j)[p]? = some e → armed e.acPre.locks) ∧
+        start ≤ p → (eventLog r y j)[p]? = some e →
+        (RunExtends r a ⟨(fgBeforeCall r y j p).F.root, .pending⟩ ∨
+          ∃ x, RunExtends r a x ∧ {seed with target := x} ∈ e.acPre.locks) ∧
+        ∀ l ∈ e.acPre.locks, l.slot = seed.slot →
+          FullReadyIn (eraseFrame (fgBeforeCall r y j p).toFrame) e.acPre l.target) ∧
       (let L := Reads.atCut r y (j + 1)
        ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
          FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target) := by
   intro armed start initial
+  let protectedAt := fun (p : Nat) (ls : List Lock) =>
+    RunExtends r a ⟨(fgBeforeCall r y j p).F.root, .pending⟩ ∨
+      ∃ x, RunExtends r a x ∧ {seed with target := x} ∈ ls
+  have advance {p : Nat} (h : RunExtends r a ⟨(fgBeforeCall r y j p).F.root, .pending⟩) :
+      RunExtends r a ⟨(fgBeforeCall r y j (p + 1)).F.root, .pending⟩ := by
+    have hs (k : Nat) : (fgBeforeCall r y j k).tree ⊆ HonestBlocks r :=
+      fun _ h => honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j k).2 h)
+    have hp := (fgBeforeCall_mono (r := r) y j (Nat.le_succ p)).2.mono (hs (p + 1))
+    exact h.trans (runExtends_pending_of_anc (honestChildBinds clean.1 clean.2)
+      (hs p (Store.cache_invariants _ _ _ _ (reachable_fgBeforeCall (r := r) y j p)).1) hp .pending)
   let writer := if i = j then some 0 else none
   have hstart : (writer.map (· + 1)).getD 0 = start := by
     by_cases h : i = j <;> simp [writer, start, h]
@@ -1083,13 +1169,13 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
       · exact Or.inl (hij.lt_of_ne h)) (by have := hj.1; omega) he hc)
   rw [hstart] at preReady
   have carry (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
-      (hp : start ≤ p) (he : (eventLog r y j)[p]? = some e) (hpre : armed e.acPre.locks) :
-      armed e.acPost.locks := by
+      (hp : start ≤ p) (he : (eventLog r y j)[p]? = some e) (hpre : protectedAt p e.acPre.locks) :
+      protectedAt (p + 1) e.acPost.locks := by
+   rcases hpre with hcov | ⟨x, hax, hx⟩
+   · exact Or.inl (advance hcov)
    cases hc : e.cut with
-   | fg f => rw [eventLog_fg_locks (List.mem_of_getElem? he) hc]; exact hpre
+   | fg f => rw [eventLog_fg_locks (List.mem_of_getElem? he) hc]; exact Or.inr ⟨x, hax, hx⟩
    | ac ℓ =>
-    rcases hpre with hcov | ⟨x, hax, hx⟩
-    · exact Or.inl hcov
     have hFcmp := outage_finalized_compatible clean hout he hc hj genesis locks
     have rows : ∀ Y ∈ (fgBeforeCall r y j p).tree, ∀ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (j + 1)) →
@@ -1099,12 +1185,13 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
     have readyAt l (hl : l ∈ e.acPre.locks) (hs : l.slot = seed.slot) :
         FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target :=
       hf.symm ▸ preReady p hp e he l hl hs
-    rcases outage_armed_call clean hout hj p e he ℓ hc x hax hx rows hFcmp
+    rcases outage_armed_call_replay clean hout hj p e he ℓ hc x hax hx rows hFcmp
         (fun eq hs B hB hBr => fullReadyIn_iff.mp
           (readyAt { seed with target := a } (eq.symm ▸ hx) rfl) hs B hB hBr)
         (fun hs => outage_stopping_witness clean hout he hc hj rows hs) with
       hcov | ⟨hFa, hLocal, hDomain, hxRoot⟩
-    · exact Or.inl hcov
+    · rw [hf] at hcov
+      exact Or.inl (advance hcov)
     have hr := reachable_fgBeforeCall (r := r) y j p
     have hF := hf.symm ▸ AC.erase_F_mem hr
     obtain ⟨z, haz, hzLock⟩ := outage_logged_lock_carry clean.1 hout he hc hw hz
@@ -1122,14 +1209,14 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
       exact honestBlocks_of_cut clean.1 hj
         ((fgBeforeCall_tree_bounds y j p).2 (Goldilocks.Store.cache_invariants _ _ _ _ hr).1)
     exact Or.inr ⟨z, ⟨ℓ.frame.F, hFH, extends_of_erase hsub haz⟩, hzLock⟩
-  have h0 : start ≤ 0 → armed (Reads.atCut r y j).node.ac.locks := by
+  have h0 : start ≤ 0 → protectedAt 0 (Reads.atCut r y j).node.ac.locks := by
     intro h0
     have h : i ≠ j := by intro h; simp [start, h] at h0
     simp only [h, ↓reduceIte] at initial
-    exact initial.1
+    exact Or.inr initial.1
   have step (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
-      (he : (eventLog r y j)[p]? = some e) (hpre : start ≤ p → armed e.acPre.locks)
-      (hn : start ≤ p + 1) : armed e.acPost.locks := by
+      (he : (eventLog r y j)[p]? = some e) (hpre : start ≤ p → protectedAt p e.acPre.locks)
+      (hn : start ≤ p + 1) : protectedAt (p + 1) e.acPost.locks := by
     by_cases hp : start ≤ p
     · exact carry p e hp he (hpre hp)
     · have h : i = j := by by_contra h; simp [start, h] at hp
@@ -1139,15 +1226,20 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
       obtain ⟨seedEntry, hentry, hArmed, _⟩ := initial
       rw [he] at hentry
       cases hentry
-      exact hArmed
-  obtain ⟨last, each⟩ := eventLog_locks_forward (P := fun p ls => start ≤ p → armed ls) h0 step
+      exact Or.inr hArmed
+  obtain ⟨last, each⟩ := eventLog_locks_forward
+    (P := fun p ls => start ≤ p → protectedAt p ls) h0 step
   have hlen : start ≤ (eventLog r y j).length := by
     by_cases h : i = j
     · simp only [h, ↓reduceIte] at initial
       obtain ⟨e, he, _⟩ := initial
       simpa only [start, h, ↓reduceIte] using Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp he).1
     · simp [start, h]
-  exact ⟨last hlen, fun p e hp he => each p e he hp, endReady⟩
+  have exit : armed (Reads.atCut r y (j + 1)).node.ac.locks := by
+    have h := last hlen
+    dsimp only [protectedAt] at h
+    rwa [CallReplayFull y j] at h
+  exact ⟨exit, fun p e hp he => ⟨each p e he hp, preReady p hp e he⟩, endReady⟩
 
 /-- Carry one writer's protection across honest cuts. Retain the slot payload
 invariant only while a lock is needed; finality cover is monotone by itself. -/
@@ -1201,13 +1293,177 @@ private theorem outage_lock_carry_to_cut {r : (epbsSystem ep V).Run} {T b₀ b�
     have hc := carry j (by omega) (by omega)
     by_cases h : i = j
     · subst j
-      have hinit := hc (by simp only [↓reduceIte]; exact ⟨e, he, Or.inr armed, ready⟩)
+      have hinit := hc (by simp only [↓reduceIte]; exact ⟨e, he, armed, ready⟩)
       exact hinit.1.imp_right fun h => ⟨h, hinit.2.2⟩
     · rcases ih (by omega) (by omega) with done | ⟨hold, payload⟩
       · exact Or.inl (done.trans (finalized_pending_runExtends clean.1 clean.2 (Nat.le_succ j)
           (honestCut_of_le clean.1 hjm hy)))
-      have hinit := hc (by simp only [h, ↓reduceIte]; exact ⟨Or.inr hold, payload⟩)
+      have hinit := hc (by simp only [h, ↓reduceIte]; exact ⟨hold, payload⟩)
       exact hinit.1.imp_right fun h => ⟨h, hinit.2.2⟩
+
+open Classical in
+/-- The replayed call, not the event's exit state, determines the protected cast. -/
+private theorem outage_logged_head_extends {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {j p : Nat} (hj : HonestCut r y (j + 1))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    {em : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
+    (hem : em ∈ ℓ.emits) (hm : em.msg = .head v) {a : Node} {l : Lock} :
+    let sp := Family.params (Reads.atCut r y j)
+    let t := evtTime r j
+    let Φ := eraseFrame ℓ.frame
+    let s := sp.slot t - 1
+    ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts s →
+    t ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon → OutageCarryCasts r b₁ a y j →
+    RunExtends r ⟨ℓ.frame.F.root, .pending⟩ a → Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    AC.domain sp (eraseState e.acPre) Φ Φ.tree a → l ∈ e.acPre.locks →
+    sp.slot t ≤ l.expiry → Extends Φ a l.target →
+    (t = sp.ts (sp.slot t) + sp.Δ →
+      ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+      ReadyPayload B e.acPre.holds (fun b => ∃ τ < t,
+        (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id) →
+    RunExtends r a v.target := by
+  intro sp t Φ s hw hz casts hFa hLocal hDomain hl hExpiry hal hReady
+  have hf := acCall_frame_eq_replay he hc
+  have hΦ := congrArg eraseFrame hf
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have hF := hΦ.symm ▸ AC.erase_F_mem hr
+  have hb : BoundTree (fgBeforeCall r y j p).tree := by
+    have H := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+    have hs := (fgBeforeCall_tree_bounds (r := r) y j p).2
+    exact boundTree_iff.mpr fun C hC B hB => boundTree_iff.mp H C (hs hC) B (hs hB)
+  obtain ⟨self, hstep⟩ := eventLog_ac_step r clean.1 (List.mem_of_getElem? he) hc
+  have hem' : em ∈ ((epbsAC sp).step self e.acPre ℓ.frame t ℓ.call).2 := by
+    rw [hstep]; exact hem
+  have hcast := AC.step_head_extends_of_armed_lock hem' hm (l := l)
+    (hΦ.symm ▸ AC.erase_finite hr) (hΦ.symm ▸ AC.erase_injOn hr)
+    (outage_entry_lock_chain clean hj he hc) hF hLocal (hΦ.symm ▸ AC.erase_anchored hb)
+    hDomain hl hExpiry hal (fun U h => ?_) hReady
+  · have hsub : ℓ.frame.tree ⊆ HonestBlocks r := by
+      rw [hf]
+      exact fun _ h => honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j p).2 h.1)
+    have hFH : ℓ.frame.F ∈ HonestBlocks r := by
+      rw [hf]
+      exact honestBlocks_of_cut clean.1 hj
+        ((fgBeforeCall_tree_bounds y j p).2 (Store.cache_invariants _ _ _ _ hr).1)
+    exact ⟨ℓ.frame.F, hFH, extends_of_erase hsub hcast⟩
+  · apply outage_call_unlock_count clean.1 hout he hc (Or.inr ⟨self, h.trans hstep⟩) hw hz
+    intro b hb hslot hH i hi hem
+    exact (casts i hi b hslot hH hem).imp
+      (fun h => outage_call_extends clean he hc hj (outage_support_root hb) h (Or.inr hFa))
+      (fun h => outage_call_extends clean he hc hj
+        (root_of_extends ⟨_, hF, rfl⟩ hLocal) h (Or.inl (outage_support_root hb)))
+
+/-- Payload evidence already present at a strictly earlier cut is timely at
+the call, regardless of timestamp ties between entries of the current event. -/
+private theorem outage_call_ready_of_early_cut {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {y : V} {j k p : Nat}
+    (hj : j < r.2.events.length) (hkj : k ≤ j) (ht : r.2.cutTime k < evtTime r j)
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {B : Beacon (Fintype.card V)}
+    (ready : let A := (Reads.atCut r y k).node.ac; ReadyPayload B A.holds A.sampled id) :
+    ReadyPayload B e.acPre.holds (fun b => ∃ τ < evtTime r j,
+      (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
+  obtain ⟨P, ⟨u, hu⟩, hb, τ, hτ⟩ := ready
+  obtain ⟨henv, hobs⟩ := payload_before_entry hv y j p e he
+  exact ⟨P, ⟨u, henv _ (envelope_mono r.2 hv y hkj hj.le hu)⟩, hb, τ,
+    (sample_time_le_cut r.2 hv y (hkj.trans hj.le) hτ).trans_lt ht,
+    hobs _ (samples_mono r.2 y hkj hτ)⟩
+
+/-- Unlike ordinary readiness at a cut, the writer's strict timestamp remains
+strict even if a later call has the same event time. -/
+private theorem outage_call_ready_of_writer {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {y : V} {i j q p : Nat}
+    (hij : Earlier i q j p) (hj : j < r.2.events.length)
+    {f : LogEntry (Family.params (Reads.atCut r y i))}
+    {e : LogEntry (Family.params (Reads.atCut r y j))}
+    (hf : (eventLog r y i)[q]? = some f) (he : (eventLog r y j)[p]? = some e)
+    {B : Beacon (Fintype.card V)}
+    (ready : ReadyPayload B f.acPre.holds (fun b => ∃ τ < evtTime r i,
+      (⟨b.slot, b.root, b.payload⟩, τ) ∈ f.acPre.observations) id) :
+    ReadyPayload B e.acPre.holds (fun b => ∃ τ < evtTime r j,
+      (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
+  obtain ⟨P, ⟨u, hu⟩, hb, τ, ht, hτ⟩ := ready
+  rcases hij with hi | ⟨rfl, hp⟩
+  · let Q := fun k (es : List (Envelope (Fintype.card V) × Time)) (os : List (SampleObs × Time)) =>
+      q < k → (P, u) ∈ es ∧ (⟨P.slot, P.root, P.payload⟩, τ) ∈ os
+    have hcut := (eventLog_payload_forward (r := r) y i (P := Q) (fun h => by omega) (by
+      intro k a ha ih hq
+      have ⟨hE, hO⟩ := entry_payload_step hv y (List.mem_of_getElem? ha)
+      by_cases h : q < k
+      · exact ⟨hE _ (ih h).1, hO _ (ih h).2⟩
+      · obtain rfl : q = k := by omega
+        rw [hf] at ha
+        cases ha
+        exact ⟨hE _ hu, hO _ hτ⟩)).1
+    have hBefore := payload_before_entry hv y j p e he
+    obtain ⟨henv, hobs⟩ := hcut (List.getElem?_eq_some_iff.mp hf).1
+    exact ⟨P, ⟨u, hBefore.1 _ (envelope_mono r.2 hv y hi hj.le henv)⟩, hb, τ,
+      ht.trans_le (Family.evtTime_le_evtTime hv hi.le hj),
+      hBefore.2 _ (samples_mono r.2 y hi hobs)⟩
+  · obtain ⟨henv, hobs⟩ := payload_entry_mono hv y i hf p e he hp.le
+    exact ⟨P, ⟨u, henv _ hu⟩, hb, τ, ht, hobs _ hτ⟩
+
+/-- Restrict the later FULL line to the writer frame. The writer already held
+the protected tip and hence held its parents, even if later finality has
+clipped the line to a smaller subtree. -/
+private theorem outage_call_line_ready_of_writer {r : (epbsSystem ep V).Run}
+    (clean : CleanRun r) {y : V} {i j q p : Nat}
+    (earlier : Earlier i q j p) (hj : HonestCut r y (j + 1))
+    {f : LogEntry (Family.params (Reads.atCut r y i))}
+    {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {κ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (hf : (eventLog r y i)[q]? = some f) (hκ : f.cut = .ac κ)
+    (he : (eventLog r y j)[p]? = some e) (hℓ : e.cut = .ac ℓ) {a : Node}
+    (root : ∃ A ∈ (eraseFrame κ.frame).tree, A.root = a.root)
+    (ready : ∀ B ∈ (eraseFrame κ.frame).tree, Extends (eraseFrame κ.frame) ⟨B.root, .full⟩ a →
+      ReadyPayload B f.acPre.holds (fun b => ∃ τ < evtTime r i,
+        (⟨b.slot, b.root, b.payload⟩, τ) ∈ f.acPre.observations) id) :
+    ∀ B ∈ (eraseFrame ℓ.frame).tree, Extends (eraseFrame ℓ.frame) ⟨B.root, .full⟩ a →
+      ReadyPayload B e.acPre.holds (fun b => ∃ τ < evtTime r j,
+        (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
+  intro D hD hDa
+  let S := fgBeforeCall r y i q
+  let U := fgBeforeCall r y j p
+  have hi := honestCut_of_le clean.1 (show i + 1 ≤ j + 1 by
+    rcases earlier with h | ⟨h, _⟩ <;> omega) hj
+  have hs : κ.frame = S.toFrame := acCall_frame_eq_replay hf hκ
+  have hu : ℓ.frame = U.toFrame := acCall_frame_eq_replay he hℓ
+  have subS : S.tree ⊆ HonestBlocks r :=
+    fun _ h => honestBlocks_of_cut clean.1 hi ((fgBeforeCall_tree_bounds y i q).2 h)
+  have subU : U.tree ⊆ HonestBlocks r :=
+    fun _ h => honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j p).2 h)
+  have hF : Anc (HonestBlocks r) S.F U.F := by
+    rcases earlier with hij | ⟨rfl, hqp⟩
+    · have h₀ := (fgBeforeCall_F_anc (r := r) y q hij).2
+      have h₁ := fgBeforeCall_mono (r := r) y j (Nat.zero_le p)
+      exact (h₀.mono (h₁.1.trans subU)).trans (h₁.2.mono subU)
+    · exact ((fgBeforeCall_mono (r := r) y i hqp.le).2).mono subU
+  rw [hu] at hD hDa
+  obtain ⟨B, hB, rfl⟩ := hD
+  have hpath := extends_of_erase (Ψ := U.toFrame) (Φ := ⟨HonestBlocks r, U.F, ∅⟩)
+    (fun _ h => subU h.1) hDa
+  rw [hs] at root
+  obtain ⟨_, ⟨A, hA, rfl⟩, hAr⟩ := root
+  have hBr : (eraseBlock B).root = B.root := by cases B; rfl
+  have hpath' : Extends ⟨HonestBlocks r, U.F, ∅⟩ ⟨B.root, .full⟩ a :=
+    hBr ▸ hpath
+  obtain ⟨C, hC, hCr, hBC⟩ := anc_of_extends (honestBlocks_root_inj clean) (subU hB.1) hpath'
+  have eq : C = A := honestBlocks_root_inj clean hC (subS hA.1) (hCr.trans hAr.symm)
+  subst C
+  have hr := reachable_fgBeforeCall (r := r) y i q
+  have hBS := mem_tree_of_anc (st := S) (U := HonestBlocks r)
+    (fun _ hX _ hY heq => honestBlocks_root_inj clean hX hY heq) hr subS hBC hA.1
+  have hBFrame : eraseBlock B ∈ (eraseFrame κ.frame).tree := by
+    rw [hs]
+    exact ⟨B, ⟨hBS, ProtocolBlocks.anc_of_anc_universe hr (honestBlocks_coherent clean) subS
+      (hF.trans (hB.2.mono subU)) hBS⟩, rfl⟩
+  apply outage_call_ready_of_writer clean.1 earlier hj.1 hf he
+  exact ready _ hBFrame (outage_call_extends clean hf hκ hi (hs.symm ▸
+    ⟨_, ⟨A, hA, rfl⟩, hAr⟩) ⟨U.F, subU (Store.cache_invariants _ _ _ _
+      (reachable_fgBeforeCall (r := r) y j p)).1, hpath⟩ (Or.inl ⟨_, hBFrame, rfl⟩))
 
 private theorem confirmed_path_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     let L := Reads.atCut r v i
