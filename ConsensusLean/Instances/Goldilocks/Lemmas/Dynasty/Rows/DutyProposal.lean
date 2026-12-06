@@ -154,5 +154,53 @@ theorem scheduled_proposal_returns (hv : rho.ExecutionValid) {v : V} {i s : Nat}
   obtain ⟨d, p, hp⟩ := ready_proposal_returns S P rho hn hv hs hc ht hw l.frame
   exact ⟨k, l, d, p, hcall, hl, ht, hp⟩
 
+/-- Readiness makes the actual scheduled node proposal succeed. -/
+theorem scheduled_node_proposal (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+    {c : Time} (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (hc : 4 * (S.params (pubOf E) hn).Δ ≤ c + 1)
+    (hw : ∀ u, max 0 ((S.params (pubOf E) hn).ts s - c - 1) ≤ u →
+      u ≤ (S.params (pubOf E) hn).ts s →
+        (nativeACTrace S P rho hn).awake (rho.ownKey v) u) :
+    ∃ par info cs,
+      let nd := proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)
+      (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
+          (nd.st.1 hn).envelope.voteIO)
+        (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
+        (nd.st.1 hn) s).2 = some (par, info, cs) := by
+  let t := (S.params (pubOf E) hn).ts s
+  let nd := proposalPrefix S P rho v i t
+  obtain ⟨k, l, _, _, ht, hstate⟩ := scheduled_proposal_call S P rho hn hv hs he hsel
+  obtain ⟨d, p, hp⟩ := ready_proposal_returns S P rho hn hv hs hc ht hw
+    (nd.st.1 hn).fg.toStore.toFrame
+  rw [hstate] at hp
+  have hnw := proposalPrefix_now S P rho hn v i t
+  change (nd.st.1 hn).envelope.now = t at hnw
+  change (AC.acProposal (S.params (pubOf E) hn) (nd.st.1 hn).node.ac
+    (nd.st.1 hn).node.fg.toStore.toFrame t).2 = some (d, p) at hp
+  dsimp only
+  unfold NodeAsChainShape.propose
+  dsimp only [AsChainShape.adapter]
+  rw [hnw]
+  rw (config := { transparency := .default }) [hp]
+  exact ⟨_, _, _, rfl⟩
+
+/-- A selected ready duty releases an actual signed block at its scheduled time. -/
+theorem ready_proposal_released (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+    {c : Time} (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (hc : 4 * (S.params (pubOf E) hn).Δ ≤ c + 1)
+    (hw : ∀ u, max 0 ((S.params (pubOf E) hn).ts s - c - 1) ≤ u →
+      u ≤ (S.params (pubOf E) hn).ts s →
+        (nativeACTrace S P rho hn).awake (rho.ownKey v) u) :
+    ∃ par info cs x, rho.releases v
+      (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
+        (.item ⟨par, s, x, info⟩) cs) ((S.params (pubOf E) hn).ts s) := by
+  obtain ⟨par, info, cs, hp⟩ := scheduled_node_proposal S P rho hn hv hs he hsel hc hw
+  obtain ⟨x, hx⟩ := scheduled_proposal_released S P rho hn hv hs he hsel par info cs hp
+  exact ⟨par, info, cs, x, hx⟩
+
 end Consensus.Goldilocks.Dynasty
 end

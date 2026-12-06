@@ -25,16 +25,19 @@ private theorem dutiesCuts_append (v : V)
     rw [List.cons_append, dutiesCuts_cons, dutiesCuts_cons, ih,
       rho.runDuties_cons, List.append_assoc]
 
-/-- Selection gives an actual native proposal call at the scheduled prefix state. -/
-theorem scheduled_proposal_call (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+/-- Selection locates the full native node state of the proposal call, including
+the FG store after the three leading duties, not merely its AC projection. -/
+theorem scheduled_proposal_native_call (hv : rho.ExecutionValid) {v : V} {i s : Nat}
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) :
-    ∃ k l, (nativeACTrace S P rho hn).CallAt (rho.ownKey v) k l ∧
+    ∃ k l, (nativeTrace S P rho hn).CallAt (rho.ownKey v) k (.ac l) ∧
       l.call = .proposal ∧
-      (nativeACTrace S P rho hn).time k = (S.params (pubOf E) hn).ts s ∧
-      (nativeACTrace S P rho hn).state (rho.ownKey v) k =
-        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac := by
+      (nativeTrace S P rho hn).time k = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S P rho hn).state (rho.ownKey v) k =
+        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
+      l.frame = ((proposalPrefix S P rho v i
+        ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame := by
   let t := (S.params (pubOf E) hn).ts s
   let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
     ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock (rho.stateBefore i v).st t
@@ -81,10 +84,8 @@ theorem scheduled_proposal_call (hv : rho.ExecutionValid) {v : V} {i s : Nat}
     rw [timedCutsAt_tick S P rho hn v i t he, hsplit, List.map_append]
     simp
   have h := nativeTrace_at S P rho hn he hj
-  refine ⟨_, l, (nativeACTrace_callAt S P rho hn _ _ _).mpr
-    ⟨h.1, h.2.2.2.2.1⟩, rfl,
-    (nativeACTrace_time_eq S P rho hn _).trans h.2.1, ?_⟩
-  have hstate := nativeACTrace_state_at S P rho hn he (List.getElem?_eq_some_iff.mp hj).1.le
+  refine ⟨_, l, ⟨h.1, h.2.2.2.2.1⟩, rfl, h.2.1, ?_, rfl⟩
+  have hstate := nativeTrace_state_at S P rho hn he (List.getElem?_eq_some_iff.mp hj).1.le
   dsimp only [Model.Event.node] at hstate
   rw [hstate, timedMicroState_eq, timedNativeState_eq,
     timedCutsAt_tick S P rho hn v i t he, hsplit,
@@ -96,7 +97,24 @@ theorem scheduled_proposal_call (hv : rho.ExecutionValid) {v : V} {i s : Nat}
   have hf := foldl_dutiesCuts S P rho hn v clk
     [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]
   rw [hk, htclk, hnode, ← hpre] at hf
-  exact congrArg (·.ac) hf
+  exact hf
+
+/-- Selection gives an actual native proposal call at the scheduled prefix state. -/
+theorem scheduled_proposal_call (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+    (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) :
+    ∃ k l, (nativeACTrace S P rho hn).CallAt (rho.ownKey v) k l ∧
+      l.call = .proposal ∧
+      (nativeACTrace S P rho hn).time k = (S.params (pubOf E) hn).ts s ∧
+      (nativeACTrace S P rho hn).state (rho.ownKey v) k =
+        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac := by
+  obtain ⟨k, l, hc, hl, ht, hstate, _⟩ :=
+    scheduled_proposal_native_call S P rho hn hv hs he hsel
+  refine ⟨k, l, (nativeACTrace_callAt S P rho hn _ _ _).mpr ⟨hc.1, ?_⟩,
+    hl, (nativeACTrace_time_eq S P rho hn _).trans ht, ?_⟩
+  · rw [hc.2]
+  · rw [nativeACTrace_state, hstate]
 
 omit [DecidableEq V] in
 private theorem act_now

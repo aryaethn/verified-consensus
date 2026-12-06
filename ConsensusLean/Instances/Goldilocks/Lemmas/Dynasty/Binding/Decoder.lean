@@ -7,6 +7,42 @@ public section
 namespace Consensus.Goldilocks.Dynasty.Binding
 open Consensus Shape Goldilocks.AsChainShape
 
+theorem firstHolder_facts (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    {V : Type} [Fintype V] [DecidableEq V]
+    (r : (Sys (AsChainShape.goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
+    (root : Nat) (ik : Nat × Fin (Fintype.card V))
+    (he : AsChainShape.firstHolder S P r hn root = some ik) :
+    ik.1 ≤ r.2.events.length ∧
+      r.2.point.HonestAt (r.2.key ik.2) (r.2.cutTime ik.1) ∧
+      (((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.blocks root).isSome := by
+  classical
+  unfold AsChainShape.firstHolder at he
+  have hm := List.mem_of_find?_eq_some he
+  have hp := List.find?_some he
+  simp only [List.mem_flatMap, List.mem_range, List.mem_map, List.mem_finRange,
+    true_and] at hm
+  obtain ⟨i, hi, k, hk⟩ := hm
+  cases hk
+  exact ⟨by omega, by simpa only [Bool.and_eq_true, decide_eq_true_eq] using hp⟩
+
+theorem firstHolder_exists (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    {V : Type} [Fintype V] [DecidableEq V]
+    (r : (Sys (AsChainShape.goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
+    (root : Nat) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
+    (hh : r.2.point.HonestAt v (r.2.cutTime i))
+    (hb : (((r.2.stateBefore i v).st.1 hn).fg.blocks root).isSome) :
+    (AsChainShape.firstHolder S P r hn root).isSome := by
+  classical
+  cases he : AsChainShape.firstHolder S P r hn root with
+  | some ik => rfl
+  | none =>
+    unfold AsChainShape.firstHolder at he
+    have bad := List.find?_eq_none.mp he (i, r.2.key.symm v)
+      (by simp only [List.mem_flatMap, List.mem_range, List.mem_map, List.mem_finRange,
+            true_and]; exact ⟨i, by omega, r.2.key.symm v, rfl⟩)
+    simp only [Equiv.apply_symm_apply, hh, decide_true, Bool.true_and, hb,
+      not_true_eq_false] at bad
+
 theorem heldBlock_eq (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (Sys (AsChainShape.goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
@@ -17,17 +53,14 @@ theorem heldBlock_eq (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (hb : ((r.2.stateBefore i v).st.1 hn).fg.blocks B.root = some B) :
     AsChainShape.heldBlock S P r hn B.root = some B := by
   classical
-  unfold AsChainShape.heldBlock
-  dsimp only
-  split
-  · rename_i h
-    congr 1
-    obtain ⟨w, j, hj, hw, hc⟩ := h.choose_spec
-    have hr := Store.root_eq_key (Simulation.engine_reachable S P r.2 hn w j) hc
-    exact Simulation.held_root_injective S P r.2 hn hv hcol w v j i hj hi hw hh
-      (by change _ = _; rwa [hr]) hb hr
-  · rename_i h
-    exact (h ⟨B, v, i, hi, hh, hb⟩).elim
+  obtain ⟨ik, he⟩ := Option.isSome_iff_exists.mp
+    (firstHolder_exists S P r hn B.root v i hi hh (by rw [hb]; rfl))
+  obtain ⟨hj, hw, held⟩ := firstHolder_facts S P r hn B.root ik he
+  obtain ⟨C, hc⟩ := Option.isSome_iff_exists.mp held
+  have hr := Store.root_eq_key (Simulation.engine_reachable S P r.2 hn _ _) hc
+  have eq := Simulation.held_root_injective S P r.2 hn hv hcol (r.2.key ik.2) v
+    ik.1 i hj hi hw hh (by change _ = _; rwa [hr]) hb hr
+  simp only [AsChainShape.heldBlock, he, Option.bind_some, hc, eq]
 
 theorem decoder_fields (S : Setup) (P : ∀ n, PolicyConfig n)
     {V : Type} [Fintype V] [DecidableEq V]
@@ -194,17 +227,21 @@ theorem decoder_marker (S : Setup) (P : ∀ n, PolicyConfig n)
   have hroot : B.root = b.root := congrArg (·.root) hview
   have hb : ((r.2.stateBefore i v).st.1 hn).fg.blocks b.root = some B := by
     rwa [← hroot]
-  have he := heldBlock_eq S (fun n => (P n).toFGPolicy) r hn hv hcol v i hi hh
-    (show ((r.2.stateBefore i v).st.1 hn).fg.blocks B.root = some B from hB)
-  rw [hroot] at he
+  obtain ⟨ik, he⟩ := Option.isSome_iff_exists.mp
+    (firstHolder_exists S (fun n => (P n).toFGPolicy) r hn b.root v i hi hh
+      (by rw [hb]; rfl))
+  obtain ⟨hj, hw, held⟩ := firstHolder_facts S (fun n => (P n).toFGPolicy) r hn b.root ik he
+  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.mp held
+  have hCr := Store.root_eq_key
+    (Simulation.engine_reachable S (fun n => (P n).toFGPolicy) r.2 hn _ _) hC
+  have eq := Simulation.held_root_injective S (fun n => (P n).toFGPolicy) r.2 hn hv hcol
+    (r.2.key ik.2) v ik.1 i hj hi hw hh (by change _ = _; rwa [hCr]) hB
+    (hCr.trans hroot.symm)
+  have hheld : ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.blocks b.root = some B :=
+    eq ▸ hC
   simp only [AsChainShape.decoder, dite_eq_left hn, he, Option.bind_some]
-  split
-  · rename_i h
-    let w := h.choose
-    let j := h.choose_spec.choose
-    have hj := h.choose_spec.choose_spec.1
-    have hw := h.choose_spec.choose_spec.2.1
-    have hheld := h.choose_spec.choose_spec.2.2
+  · let w := r.2.key ik.2
+    let j := ik.1
     let st := ((r.2.stateBefore j w).st.1 hn).fg
     have hr := Simulation.engine_reachable S (fun n => (P n).toFGPolicy) r.2 hn w j
     have hrep := Store.chains_replay hr b.root
@@ -238,9 +275,6 @@ theorem decoder_marker (S : Setup) (P : ∀ n, PolicyConfig n)
       rw [← hc, List.dropLast_concat]; exact hs
     dsimp only [Params.fg] at hdrop hrep hstate ⊢
     rw [hdrop, hrep, ← hstate]
-  · rename_i h
-    exact (h ⟨v, i, hi, hh, hb⟩).elim
-
 theorem held_replay_log (S : Setup) (P : ∀ n, PolicyConfig n)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
