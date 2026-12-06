@@ -3935,3 +3935,10 @@ max g 0 + 4Δ(k+1) ≤ ts s₀.
     unchecked.
 - The alternative premise is the existing warm seed (an honest L with HeadsTargetProposal, k
   slots earlier), which prog supplies only if the window is ≥ k + X slots.
+
+**§45 follow-up (D1).** D1 now proposes stock's form: `HeadsTargetProposal` for every honest warm Q
+in the FrameWindow, with s₀ + 2k ≤ Q.slot (stock `honest_vote_heads_eq_at`). The §45 lock (slot
+≤ s₀−1) is dead by then. For the open in-window cross-slot case, the prior is §39/§39b: the
+run there has s₀ + 2k = b with every proposer in [s₀, b) faulty, and it refutes the old Spec only
+through the parent waiver. §39a shows (3′) removes that mechanism. A recheck of §39b's
+3/2/2-steered no-seed regime under (3′), against Q at s₀ + 2k, is the natural next attack.
