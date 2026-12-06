@@ -108,6 +108,15 @@ def OutageReaderStoredLocks (r : (epbsSystem ep V).Run) (y : V) (t : Time) (a : 
   ∀ l ∈ L.node.ac.locks, (Family.params L).slot L.time ≤ l.expiry →
     (∃ B ∈ Φ.tree, B.root = l.target.root) → CompatibleNodes r a l.target
 
+theorem outageReaderStoredLocks_iff {r : (epbsSystem ep V).Run} {y : V} {t : Time} {a : Node} :
+    OutageReaderStoredLocks r y t a ↔
+      let k := ((epbsSystem ep V).trace r).endCut t
+      let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      ∀ l ∈ L.node.ac.locks, (Family.params L).slot L.time ≤ l.expiry →
+        (∃ B ∈ Φ.tree, B.root = l.target.root) → CompatibleNodes r a l.target :=
+  Iff.rfl
+
 /-- The read uses the locks and frame at the end cut, not the gate's pre-state.
 Only locks that have not expired and whose roots are still in that frame matter. -/
 theorem outage_reader_anchor_of_read_locks {T t : Time} {x y : V}

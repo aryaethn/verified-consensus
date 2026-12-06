@@ -121,6 +121,19 @@ def OutageReaderHeadInWindow (ep : EpbsParams) (V : Type) [Fintype V] [Decidable
     outageReaderHeadDeadline r y k ≤ outageWinEnd sp b₁ r.2.horizon →
     Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k)
 
+theorem outageReaderHeadInWindow_iff : OutageReaderHeadInWindow ep V ↔
+    (OutagePostWindowCarry ep V →
+      ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
+        CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+        ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+        b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
+        let k := ((epbsSystem ep V).trace r).endCut t
+        let a := confirmedRead r x T
+        let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+        let sp := Family.params (Reads.atCut r y k)
+        outageReaderHeadDeadline r y k ≤ outageWinEnd sp b₁ r.2.horizon →
+        Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k)) := by rfl
+
 /-- The late raw-head consumer takes the post-window carry as an input. -/
 def OutageReaderHeadLate (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   OutagePostWindowCarry ep V →
@@ -134,6 +147,19 @@ def OutageReaderHeadLate (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V
     let sp := Family.params (Reads.atCut r y k)
     outageWinEnd sp b₁ r.2.horizon < outageReaderHeadDeadline r y k →
     Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k)
+
+theorem outageReaderHeadLate_iff : OutageReaderHeadLate ep V ↔
+    (OutagePostWindowCarry ep V →
+      ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
+        CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+        ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+        b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
+        let k := ((epbsSystem ep V).trace r).endCut t
+        let a := confirmedRead r x T
+        let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+        let sp := Family.params (Reads.atCut r y k)
+        outageWinEnd sp b₁ r.2.horizon < outageReaderHeadDeadline r y k →
+        Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k)) := by rfl
 
 theorem outageReaderHead_of_inWindow_of_late (early : OutageReaderHeadInWindow ep V)
     (late : OutageReaderHeadLate ep V) (carry : OutagePostWindowCarry ep V) :
