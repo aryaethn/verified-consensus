@@ -1155,6 +1155,8 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Internal
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Results
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Entry
@@ -1215,6 +1217,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.ChainRows
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.ClientSteps
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Crossing
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
