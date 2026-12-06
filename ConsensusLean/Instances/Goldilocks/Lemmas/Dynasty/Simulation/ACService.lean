@@ -1,6 +1,9 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSourceRelease
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierDeadline
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierSources
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierStamp
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
@@ -267,6 +270,34 @@ theorem nativeACTrace_emission_token (hv : rho.ExecutionValid)
   change (rho.voteIO (rho.key x)).own (S.vote.voteRole e.msg.slot) (encodeVote e.msg) =
     some (rho.issue (x, S.vote.voteRole e.msg.slot, encodeVote e.msg))
   simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using ht
+
+/-- Honesty at the carrier's claimed stamp discharges receipt-clock validation.
+No per-receipt clock assumption is added to the service interface. -/
+theorem honest_carrier_service_reader_accepts_before (hv : rho.ExecutionValid)
+    (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {d t D : Time}
+    {e ea : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[r]? = some e) (hea : rho.events[a]? = some ea)
+    (hsourceTime : ea.time < D)
+    {o : Wire (Fintype.card V) S.vote}
+    (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
+    {B : Blk (S.params (pubOf E) hn)} {p : Option (Wire (Fintype.card V) S.vote)}
+    (hd : Goldilocks.Simulation.decodeForward (S.params (pubOf E) hn)
+      (Model.digests rho.hash o) o = some (rho.ownKey v, t, p, B))
+    (hs : 0 < B.slot) (hhonest : v ∉ rho.faultyAt t)
+    (hh : rho.log.Held rho.point (rho.key y) o d)
+    (hdD : d < D) (hDe : D ≤ e.time)
+    (har : a ≤ r) (hrj : nativeCutMap S P rho hn r ≤ j)
+    {U : Set (Blk (S.params (pubOf E) hn))} (hU : Goldilocks.Coherent U)
+    (hsrc : (stateAt S P rho hn v a).fg.tree ⊆ U)
+    (hreader : ((nativeTrace S P rho hn).state y j).fg.tree ⊆ U)
+    (hFB : Goldilocks.Anc U ((nativeTrace S P rho hn).state y j).fg.F B) :
+    ∃ k < j, (nativeACTrace S P rho hn).AcceptAt y k B ∧
+      (nativeACTrace S P rho hn).time k < D := by
+  refine carrier_service_reader_accepts_before S P rho hn hv v a he hea hsourceTime
+    ho hd hs hh hdD hDe ?_ har hrj hU hsrc hreader hFB
+  intro i u hi
+  exact received_forward_stamp_le_of_stamp_at S P rho hn hv hi (.refl _)
+    (by simpa only [Model.Run.ownKey, rho.key.apply_symm_apply] using hhonest) hd
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
