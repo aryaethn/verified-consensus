@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
@@ -30,6 +31,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCall
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
@@ -452,48 +456,107 @@ theorem windowFastLock_ballotAbove {g : Time} {s₀ : Nat}
   obtain ⟨Q, hQ, hQr, hPQ⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) hcoh.1 hP hpath
   exact ⟨a, i, Q, hij, ha, has, haw, hah, hQ, hQr, hPQ⟩
 
+private def CastViableLine {n : Nat} (Φ : Frame n) (x : Node) : Prop :=
+  ∃ W ∈ Φ.tree, W ∈ Φ.viableHeads ∧
+    (W.root = x.root ∨ Extends Φ x ⟨W.root, .pending⟩)
+
+private theorem castViableLine_of_full_domain {sp : Goldilocks.AC.ACParams}
+    {A : State sp.n} {Φ : Frame sp.n} (hBound : BoundTree Φ.tree)
+    {S : Set (Beacon sp.n)} (hS : S ⊆ Φ.tree) {x : Node} (hx : x.status = .full)
+    (hd : AC.domain sp A Φ S x) : CastViableLine Φ x := by
+  obtain ⟨B, hB, hBr, hp | ⟨_, hV | ⟨C, hC, hbind⟩⟩⟩ := hd
+  · simp [hx] at hp
+  · exact ⟨B, hS hB.1, hV, Or.inl hBr⟩
+  · obtain ⟨hCS, -, W, hWS, hWV, hCW⟩ := hC
+    have hstep : RefinedEdge Φ x ⟨C.root, .pending⟩ :=
+      ⟨B, hS hB.1, hBr, Or.inr ⟨rfl, C, hS hCS, rfl, hbind⟩⟩
+    exact ⟨W, hS hWS, hWV, Or.inr <|
+      (Relation.ReflTransGen.single hstep).trans (extends_pending_of_anc_bound hBound hCW)⟩
+
 open Classical in
-/-- A voter walk starts at the floor or in the viable tree. Every actual descent stays
-in the viable tree, even when the frozen domain falls back to the full tree. -/
+private theorem chooseStatus_full_domain {n : Nat} {Φ : Frame n} {a : Node} {s : Nat}
+    {B : Beacon n} {H V : Declaration n Node} {P : PtcCount n} {d : Node → Prop}
+    {held : Envelope n → Prop}
+    (h : chooseStatus Φ a s B H P d held id V = .full) : d ⟨B.root, .full⟩ := by
+  unfold chooseStatus at h
+  split at h
+  · contradiction
+  split at h
+  · dsimp only at h
+    split at h
+    · rename_i hFull
+      exact hFull.1
+    · split at h <;> contradiction
+  · unfold ForkChoice.olderStatus at h
+    dsimp only at h
+    split at h
+    · rename_i hFull
+      exact hFull.1.1
+    · split at h <;> contradiction
+
+open Classical in
+/-- The walk tip is at the floor or on a viable beacon line. If it is FULL, its
+viable witness is at its own beacon or on its FULL side, from the anchor or the chosen status. -/
 private theorem voter_tip_viable {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (hroot : Set.InjOn (fun B => B.root) Φ.tree)
-    (hF : Φ.F ∈ Φ.tree) :
-    ∃ B, B.root = (AC.walk sp A Φ t false).2.1.root ∧
-      (B = Φ.F ∨ B ∈ Φ.viableTree Φ.tree) := by
+    (hF : Φ.F ∈ Φ.tree) (hBound : BoundTree Φ.tree) :
+    let H := (AC.walk sp A Φ t false).2.1
+    (∃ B, B.root = H.root ∧ (B = Φ.F ∨ B ∈ Φ.viableTree Φ.tree)) ∧
+      (H.status = .full → CastViableLine Φ H) := by
   let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
-  have hStart : AC.beacon sp Φ a = Φ.F ∨ AC.beacon sp Φ a ∈ Φ.viableTree Φ.tree := by
+  have hStart : (AC.beacon sp Φ a = Φ.F ∨ AC.beacon sp Φ a ∈ Φ.viableTree Φ.tree) ∧
+      (a.status = .full → CastViableLine Φ ⟨(AC.beacon sp Φ a).root, .full⟩) := by
     rcases AC.anchor_cases (sp := sp) (A := AC.unlock sp A Φ t (AC.views sp A Φ t false))
       (Φ := Φ) (t := t) with he | ⟨l, hl, he⟩
     · change a = ⟨Φ.F.root, .pending⟩ at he
       rw [he]
-      exact Or.inl (beacon_of_root sp hroot hF rfl)
-    · obtain ⟨_, _, _, _, _, _, _, ⟨B, hB, hr, -⟩, -⟩ := AC.mem_live hl
+      exact ⟨Or.inl (beacon_of_root sp hroot hF rfl), by simp⟩
+    · obtain ⟨_, _, _, _, _, _, _, hdom, -⟩ := AC.mem_live hl
+      have hdom' := hdom
+      obtain ⟨B, hB, hr, -⟩ := hdom'
       change l.target = a at he
       rw [← he, beacon_of_root sp hroot hB.1 hr]
-      exact Or.inr hB
+      refine ⟨Or.inr hB, fun hf => ?_⟩
+      have h := castViableLine_of_full_domain hBound Set.Subset.rfl hf hdom
+      rwa [show l.target = ⟨B.root, .full⟩ from (Node.mk.injEq ..).mpr ⟨hr.symm, hf⟩] at h
   have walk (S : Set (Beacon sp.n)) (hS : S ⊆ Φ.tree) (dom : Node → Prop)
       (hdom : ∀ x, dom x → AC.domain sp A Φ S x) (fuel : Nat) (B : Beacon sp.n)
-      (st : Status) (hB : B = Φ.F ∨ B ∈ Φ.viableTree Φ.tree) :
-      ∃ C, C.root = (headWalk Φ a (sp.slot t) (AC.views sp A Φ t false)
+      (st : Status) (hB : B = Φ.F ∨ B ∈ Φ.viableTree Φ.tree)
+      (hf : st = .full → CastViableLine Φ ⟨B.root, .full⟩) :
+      let H := headWalk Φ a (sp.slot t) (AC.views sp A Φ t false)
         (AC.splitCount sp A Φ (sp.slot t) false) (AC.views sp A Φ t false)
-        dom A.holds id fuel B st).root ∧ (C = Φ.F ∨ C ∈ Φ.viableTree Φ.tree) := by
+        dom A.holds id fuel B st
+      (∃ C, C.root = H.root ∧ (C = Φ.F ∨ C ∈ Φ.viableTree Φ.tree)) ∧
+        (H.status = .full → CastViableLine Φ H) := by
+    have here (B : Beacon sp.n) (st : Status) (hf : st = .full → CastViableLine Φ ⟨B.root, .full⟩)
+        (e : (if st = .pending then chooseStatus Φ a (sp.slot t) B
+        (AC.views sp A Φ t false) (AC.splitCount sp A Φ (sp.slot t) false B) dom A.holds id
+        (AC.views sp A Φ t false) else st) = .full) : CastViableLine Φ ⟨B.root, .full⟩ := by
+      split at e
+      · exact castViableLine_of_full_domain hBound hS rfl (hdom _ (chooseStatus_full_domain e))
+      · exact hf e
     induction fuel generalizing B st with
-    | zero => exact ⟨B, rfl, hB⟩
+    | zero =>
+      rw [headWalk]
+      refine ⟨⟨B, rfl, hB⟩, fun h => ?_⟩
+      exact (congrArg (Node.mk B.root) h).symm ▸ here B st hf h
     | succ k ih =>
       rw [headWalk]
       dsimp only
-      generalize (if st = .pending then chooseStatus Φ a (sp.slot t) B (AC.views sp A Φ t false)
+      generalize hc : (if st = .pending then
+        chooseStatus Φ a (sp.slot t) B (AC.views sp A Φ t false)
         (AC.splitCount sp A Φ (sp.slot t) false B) dom A.holds id (AC.views sp A Φ t false)
         else st) = chosen
       split
       · rename_i h
         obtain ⟨X, hX, hXr, -⟩ := hdom _ h.choose_spec.1.2.1
         have hEq : X = h.choose := hroot (hS hX.1) h.choose_spec.1.1 hXr
-        exact ih _ .pending (Or.inr (hEq ▸ viableTree_mono hS hX))
-      · exact ⟨B, rfl, hB⟩
+        exact ih _ .pending (Or.inr (hEq ▸ viableTree_mono hS hX)) (by simp)
+      · refine ⟨⟨B, rfl, hB⟩, fun h => ?_⟩
+        exact (congrArg (Node.mk B.root) h).symm ▸ here B st hf (hc.trans h)
   unfold AC.walk
   dsimp only [Bool.false_eq_true, ite_false]
-  refine walk _ ?_ _ (fun _ hx => hx.1) _ _ _ hStart
+  refine walk _ ?_ _ (fun _ hx => hx.1) _ _ _ hStart.1 hStart.2
   split
   · exact Set.Subset.rfl
   · exact fun _ h => h.1
@@ -502,11 +565,11 @@ open Classical in
 /-- Even a deadline retreat is below the viable witness of the original walk tip. -/
 private theorem emitted_target_viable {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (hcoh : Coherent Φ.tree)
-    (hF : Φ.F ∈ Φ.tree) {self : Fin sp.n} {em : AC.Em sp}
+    (hF : Φ.F ∈ Φ.tree) (hBound : BoundTree Φ.tree) {self : Fin sp.n} {em : AC.Em sp}
     (hem : em ∈ (AC.tryHead sp A Φ t self).2) {a : HeadVote sp.n} (ha : em.msg = .head a) :
     ∃ B ∈ Φ.tree, B.root = a.target.root ∧ (B = Φ.F ∨ B ∈ Φ.viableTree Φ.tree) := by
   have hroot := hcoh.1
-  have htip := voter_tip_viable A Φ t hroot hF
+  have htip := (voter_tip_viable A Φ t hroot hF hBound).1
   unfold AC.tryHead at hem
   dsimp only at hem
   split at hem
@@ -546,6 +609,75 @@ private theorem emitted_target_viable {sp : Goldilocks.AC.ACParams} (A : State s
       · exact Or.inl (hBD.antisymm hcoh hFB)
       · exact Or.inr ⟨hB, hFB, V, hV, hVv, hBD.trans hWV⟩
 
+open Classical in
+private theorem emitted_full_viable_line {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (hcoh : Coherent Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    (hBound : BoundTree Φ.tree) {self : Fin sp.n} {em : AC.Em sp}
+    (hem : em ∈ (AC.tryHead sp A Φ t self).2) {a : HeadVote sp.n} (ha : em.msg = .head a)
+    (hf : a.target.status = .full) : CastViableLine Φ a.target := by
+  have hroot := hcoh.1
+  have htip := voter_tip_viable A Φ t hroot hF hBound
+  unfold AC.tryHead at hem
+  dsimp only at hem
+  split at hem
+  · cases hem
+  generalize hw : AC.walk sp A Φ t false = w at hem htip
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hem htip
+  split at hem
+  · cases hem
+  split at hem
+  · cases hem
+  rw [List.mem_singleton] at hem
+  subst em
+  cases ha
+  have unpresent (x : Node) (b : Bool) (h : (AC.present x b).status = .full) :
+      x.status = .full ∧ AC.present x b = x := by
+    cases x with
+    | mk r st => cases st <;> cases b <;> simp [AC.present] at h ⊢
+  have hv := unpresent _ _ hf
+  rw [hv.2]
+  have hx := hv.1
+  split <;> rename_i hready
+  · exact htip.2 (by simpa only [ite_eq_left hready] using hx)
+  · simp only [ite_eq_right hready] at hx
+    cases hd : Confirmation.deepest Φ _ with
+    | none => simp [hd] at hx
+    | some x =>
+      simp only [hd, Option.getD_some] at hx ⊢
+      obtain ⟨hFx, hxH, _⟩ := (Confirmation.deepest_spec hd).1
+      obtain ⟨B, hB, hBr, hFB⟩ := anc_of_extends hroot hF hFx
+      obtain ⟨T, hTr, hT⟩ := htip.1
+      have hTt := hT.elim (fun h => h ▸ hF) fun h => h.1
+      by_cases hr : H.root = x.root
+      · rcases root_or_slot_lt hroot hxH hB hBr with ⟨-, hp | heq⟩ | ⟨D, hD, hDr, hlt⟩
+        · simp [hx] at hp
+        · rw [heq]; exact htip.2 (heq ▸ hx)
+        · obtain rfl := hroot hD hB (hDr.trans (hr.trans hBr.symm))
+          exact (lt_irrefl _ hlt).elim
+      · rcases hT with rfl | ⟨_, _, W, hW, hWV, hTW⟩
+        · have he : x = ⟨B.root, x.status⟩ := by rw [hBr]
+          rw [he] at hxH
+          obtain ⟨D, hD, hDr, hBD⟩ := anc_of_extends hroot hB hxH
+          obtain rfl := hroot hD hF (hDr.trans hTr.symm)
+          exact (hr (hTr.symm.trans ((congrArg (fun B : Beacon sp.n => B.root)
+            (hBD.antisymm hcoh hFB)).symm.trans hBr))).elim
+        · have hx' : x = ⟨B.root, .full⟩ := by
+            cases x with | mk r st => exact congrArg₂ Node.mk hBr.symm hx
+          rw [hx'] at hxH
+          obtain ⟨st, C, hC, hbind, hs, hCH⟩ := extends_child hroot hB hxH
+            (fun he => hr (he.trans hBr))
+          have hCT : Φ.Anc C T := by
+            obtain ⟨D, hD, hDr, hCD⟩ := anc_of_extends hroot hC hCH
+            exact hroot hD hTt (hDr.trans hTr.symm) ▸ hCD
+          have hstep : RefinedEdge Φ x ⟨C.root, .pending⟩ := by
+            refine ⟨B, hB, hBr, Or.inr ⟨rfl, C, hC, rfl, ?_⟩⟩
+            rcases hs with hp | hs
+            · cases hp
+            · rwa [hx, hs]
+          exact ⟨W, hW, hWV, Or.inr <| (Relation.ReflTransGen.single hstep).trans
+            (extends_pending_of_anc_bound hBound (hCT.trans hTW))⟩
+
 /-- A counted HEAD puts its honest target at the cast's floor, or below a viable
 beacon in the actual replayed cast store. This only classifies the emitting store;
 it does not assert delivery of the witness to a later reader. -/
@@ -574,8 +706,13 @@ theorem emitted_target_floor_or_viable (hclean : CleanRun r) {i : Nat}
       exact hcoh.2 X (hsub hX.1) Y (hsub hY.1) hpar
   obtain ⟨A, _, _, _, _, _, _, _, _, _, _, ⟨self, em, hem, hm⟩, _⟩ :=
     walkInput_of_head_cast r hv hq hqa
+  have hBound : BoundTree q.frame.tree := by
+    have hKeep := (tally_frame_retained r.2 hv (r.2.key a.signer) i hi q hq).2
+    have hB := boundTree_erase
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key a.signer) (i + 1))).2.1
+    exact boundTree_iff.mpr fun B hB' C hC => boundTree_iff.mp hB B (hKeep hB') C (hKeep hC)
   obtain ⟨B, hB, hBr, hvB⟩ := emitted_target_viable A q.frame q.time hfrcoh
-    (cast_frame_F_mem r hv hq hqa) hem hm
+    (cast_frame_F_mem r hv hq hqa) hBound hem hm
   rw [hfr] at hB hvB
   obtain ⟨B₀, hB₀, rfl⟩ := hB
   have hBQ : B₀ = Q := hcoh.1 (hsub hB₀.1) hQ (hBr.trans hQr.symm)
@@ -593,6 +730,42 @@ theorem emitted_target_floor_or_viable (hclean : CleanRun r) {i : Nat}
     have hEq : Y = X := hcoh.1 (hsub hY.1) (hsub hX.1) (root_of_erase hYX)
     subst Y
     exact Or.inr ⟨X, hX.1, hX.2.2, hQY.mono (fun _ h => hsub h.1)⟩
+
+/-- An emitted FULL vote has a viable witness in its cast store, at its own
+root or on a refined path that binds its FULL status. -/
+theorem emitted_full_cast_witness (hh : CleanRun r) {i : Nat}
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a i) (hf : a.target.status = .full)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) i)
+    (hqa : q.emittedHead = some a) :
+    ∃ p < (eventLog r (r.2.key a.signer) i).length,
+      ∃ W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree,
+        (fgBeforeCall r (r.2.key a.signer) i p).IsViable W ∧
+        (W.root = a.target.root ∨ RunExtends r a.target ⟨W.root, .pending⟩) := by
+  have hv := hh.1
+  have hi := emittedAt_lt_length hv ha
+  obtain ⟨q', hq', hqa', hHon⟩ := emittedAt_iff.mp ha
+  have ht := (tally_frame_retained r.2 hv _ i hi q' hq').1
+  have hHon' := ht ▸ hHon
+  obtain ⟨p, _, _, hp, _, _, hfr⟩ := cast_call_store hv hq hqa
+  have hKeep := (tally_frame_retained r.2 hv _ i hi q hq).2
+  have hsub := store_subset_honestBlocks hv (Nat.succ_le_of_lt hi) hHon'
+  have hBound := boundTree_erase
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key a.signer) (i + 1))).2.1
+  obtain ⟨A, _, _, _, _, _, _, _, _, _, _, ⟨self, em, hem, hm⟩, _⟩ :=
+    walkInput_of_head_cast r hv hq hqa
+  obtain ⟨-, -, -, -, -, hInj, hF, -⟩ := castFrame_facts hv hq hqa
+  have hcoh : Coherent q.frame.tree := by
+    refine ⟨hInj, ?_⟩
+    intro B hB C hC hpar
+    obtain ⟨X, hX, rfl⟩ := hKeep hB
+    obtain ⟨Y, hY, rfl⟩ := hKeep hC
+    exact (honestBlocks_coherent hh).2 X (hsub hX) Y (hsub hY) hpar
+  obtain ⟨W, _, hWV, hW⟩ := emitted_full_viable_line A q.frame q.time hcoh hF
+    (boundTree_iff.mpr fun B hB C hC => boundTree_iff.mp hBound B (hKeep hB) C (hKeep hC)) hem hm hf
+  rw [hfr] at hWV
+  obtain ⟨X, ⟨hX, -, hXV⟩, rfl⟩ := hWV
+  exact ⟨p, (List.getElem?_eq_some_iff.mp hp).1, X, hX, hXV,
+    hW.elim Or.inl (fun h => Or.inr (runExtends_of_tally hv hi hHon' hq h))⟩
 
 /-- A non-genesis witness in a logged store has an honest acceptance no later than
 that event, including acceptance at an earlier call of the same event. -/
