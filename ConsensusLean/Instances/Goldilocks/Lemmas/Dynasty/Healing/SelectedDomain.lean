@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Selected
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 
@@ -434,6 +435,67 @@ theorem native_result_prefix_votes_of_reset
     law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
     hcf hβ hpos hawake c hz0 hzb hsnap hq hsync hcatch B C s w q CV hw hqb hres hBC
     hfloor x r m O ho hrb hrt hm
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Native replay and high-origin vote production discharge both generic source-cover
+inputs. Quarantine through the bounded horizon and native service remain explicit. -/
+theorem native_healed_votes_of_reset
+    {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V)
+    (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (g : Time) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels)
+    (_ : Compose.SelectedEventLaws tr H labels) (_ : Compose.TickCalendar labels)
+    (cm : Time → Finset (Fin sp.n)) (βK : ℚ)
+    (_ : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (_ : Compose.Growing.CommitteeFacts tr H (Generic.dictOfTime sp cm))
+    (_ : Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g run.2.horizon)
+    (_ : βK ≤ 1 / 2) (_ : 0 < sp.committeeSize)
+    (_ : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ run.2.horizon → tr.awake y t)
+    (c : Nat)
+    (_ : 0 ≤ Healing.cutZ sp.toParams g) (_ : Healing.cutZ sp.toParams g ≤ run.2.horizon)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g run.2.horizon)
+    (_ : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H) g run.2.horizon tr.projAC)
+    (_ : ∀ x q D, x ∈ H (tr.time q) → tr.projAC.AcceptAt x q D →
+      tr.time q < AC.gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → AC.gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F D →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k D ∧ tr.time k < AC.gbar g + 2 * sp.Δ)
+    (a : Time) (_ : Healing.Growing.IsReset tr H g a) (_ : a ≤ run.2.horizon)
+    (_ : sp.slot (AC.gbar g) + 3 ≤ sp.slot a)
+    (B : AC.Blk sp.n (List (FG.Att sp.n))) (s : Nat)
+    (_ : Compose.Growing.HealedOrigin tr H g (Healing.Growing.healedLockFloor sp a)
+      (Healing.Growing.healedOriginFloor sp a) B s run.2.horizon),
+    ∀ y i e, Compose.Growing.HVoteAt tr H y i e → tr.time i ≤ run.2.horizon →
+      s < e.msg.slot → AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
+    hcf hβ hpos hawake c hz0 hzb hsnap hq hsync hcatch a reset hab hfloor B s hB
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy) run.2 hn
+    (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon
+  apply Generic.selected_healed_votes_of_reset G src hrun pairing calendar hac hK hcf hβ hpos
+    hawake hsync hcatch (nativeChainAccountabilityFacts S P run hn hv hcol hobs _)
+    hz0 hzb hsnap ?_ ?_ reset hab (fun D hD => hab.trans (hq D hD)) hfloor hB
+  · intro x r m O ho hrb z j e hz hjb hv hms
+    obtain ⟨ell, hc⟩ := hv
+    exact native_high_origin_votes_of_bounded_service S P run hn hv hcol hb hobs g
+      law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
+      hcf hβ hpos hawake c hz0 hzb hsnap hq hsync j hjb x r m O ho hrb z ell e hz hc hms
+  · exact native_left_entries_vote_origins S P run hn hv hcol hb g hz0 hzb law labels proposer
+      dg ini ownOrigin hrun pairing events calendar ini (Generic.dictOfTime _ cm) hac hK c hsnap
+      (fun k hkb D hD => hkb.trans (hq D hD))
 
 end Consensus.Goldilocks.Dynasty
 
