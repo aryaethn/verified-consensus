@@ -363,6 +363,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outpu
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.OwnCarrier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.OwnCarrierBoundary
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PoolAdmission
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PostCarrierDeadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriven
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalPrefix
