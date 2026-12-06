@@ -45,6 +45,73 @@ open Goldilocks ProtocolBlocks
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 
 open Classical in
+/-- **Case (B) when `E` is old-slot and not held early** (the first-late-event argument)
+(adversarial notes §80m). When `y`'s justification is below `hmax − 1`, the honestly named entry
+`E` is current-slot, or some honestly named entry `Z ⪰ Bx` at `hmax − 1` (possibly `E`) was held
+by an honest node by `ts s + 2Δ`, hence is in the call store. Otherwise the first honest
+slot-`(s + 1)` cast, lock, toFG source or anchor above an old-slot block not held early would sit
+in a store with `hmax ≤ hmax − 1` and justification at most `T'`, whose `hmax − 2` region is
+viable; the walk leaves it only for a current-slot child or a majority (`scored`). -/
+theorem early_named_entry_late
+    {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
+    {v : HeadVote (Fintype.card V)} {i p s : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
+    (hqv : q.emittedHead = some v) (cast : HonestHeadAt r (r.2.key v.signer) i p v)
+    (slot : v.slot = s + 1)
+    (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
+    (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    (early : evtTime r i < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) {P : Node}
+    (rowsAll : ∀ x n p', n ≤ i → HonestCut r x (n + 1) →
+      ∀ Y ∈ (fgBeforeCall r x n p').tree, ∀ row ∈ Y.fgPayload,
+        r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (n + 1)) →
+        CompatibleNodes r P ⟨row.T, .pending⟩)
+    (scored : ∀ (w : HeadVote (Fintype.card V)) (k : Nat) (qw : Tally (Fintype.card V)),
+      k ≤ i → qw ∈ Reads.talliesAt r (r.2.key w.signer) k → qw.emittedHead = some w →
+      w.slot = s + 1 → r.2.point.HonestAt (r.2.key w.signer) (evtTime r k) →
+      RunExtends r ⟨qw.frame.F.root, .pending⟩ P →
+      ∃ H O : Finset (Fin (Fintype.card V)), O.card < H.card ∧ H ⊆ qw.heads.participants ∧
+        qw.heads.participants ⊆ H ∪ O ∧
+        ∀ c ∈ qw.heads.held, c.signer ∈ H → ∃ m, EmittedAt r c m ∧
+          RunExtends r P c.target ∧ evtTime r m ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    (floor : RunExtends r ⟨(fgBeforeCall r (r.2.key v.signer) i p).F.root, .pending⟩ P)
+    {A : State (Fintype.card V)}
+    (hKeep : ∀ e ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.blocks,
+      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks)
+    {Bx : Beacon (Fintype.card V)}
+    (hBx : Bx ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree) (hBxr : Bx.root = P.root)
+    (hBxv : ¬ (fgBeforeCall r (r.2.key v.signer) i p).IsViable Bx)
+    (rowsRun : ∀ (row : Goldilocks.FG.Att (Fintype.card V)) (j : Nat) (t : Time)
+      (o : Wire.Object (Fintype.card V)), j < i → r.2.SendsAt (r.2.key row.val) j t →
+      o ∈ r.2.releasesAt j → o.msg = .data (.fg row) →
+      r.2.point.HonestAt (r.2.key row.val) (evtTime r j) → CompatibleNodes r P ⟨row.T, .pending⟩)
+    (hjB : (fgBeforeCall r (r.2.key v.signer) i p).hj + 1 <
+      (fgBeforeCall r (r.2.key v.signer) i p).hmax)
+    {E : Beacon (Fintype.card V)} (hE : E ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree)
+    (hBxE : (fgBeforeCall r (r.2.key v.signer) i p).Anc Bx E)
+    (hEv : (fgBeforeCall r (r.2.key v.signer) i p).IsViable E)
+    (hEh : ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).h + 1 =
+      (fgBeforeCall r (r.2.key v.signer) i p).hmax)
+    (hETh : ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).Th = E.root)
+    (hEbind : RunExtends r P ⟨E.root, .pending⟩)
+    {Y : Beacon (Fintype.card V)} (hY : Y ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree)
+    {row : Goldilocks.FG.Att (Fintype.card V)} (hrow : row ∈ Y.fgPayload)
+    (hon : r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1))) (hrT : row.T = E.root)
+    (hEold : E.slot ≠ (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time)
+    (hElate : ¬ ∃ x k, k ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime k) ∧
+      E ∈ (Reads.atCut r x k).node.fg.tree ∧ r.2.cutTime k ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) :
+    let st := fgBeforeCall r (r.2.key v.signer) i p
+    let sp := Family.params (Reads.atCut r (r.2.key v.signer) i)
+    ∃ Z ∈ st.tree, st.Anc Bx Z ∧ (st.σ Z.root).h + 1 = st.hmax ∧
+      RunExtends r P ⟨Z.root, .pending⟩ ∧
+      (Z.slot = sp.slot q.time ∨
+        ∃ x k, k ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime k) ∧
+          Z ∈ (Reads.atCut r x k).node.fg.tree ∧
+          r.2.cutTime k ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) := by
+  sorry
+
+open Classical in
 /-- **Case (B): some honestly named entry at `hmax − 1` above `Bx` is current-slot or held early**
 (adversarial notes §80m). When `y`'s justification is below `hmax − 1`, the honestly named entry
 `E` is current-slot, or some honestly named entry `Z ⪰ Bx` at `hmax − 1` (possibly `E`) was held
@@ -94,6 +161,7 @@ theorem early_named_entry
     (hEh : ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).h + 1 =
       (fgBeforeCall r (r.2.key v.signer) i p).hmax)
     (hETh : ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).Th = E.root)
+    (hEbind : RunExtends r P ⟨E.root, .pending⟩)
     {Y : Beacon (Fintype.card V)} (hY : Y ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree)
     {row : Goldilocks.FG.Att (Fintype.card V)} (hrow : row ∈ Y.fgPayload)
     (hon : r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1))) (hrT : row.T = E.root) :
@@ -105,7 +173,15 @@ theorem early_named_entry
         ∃ x k, k ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime k) ∧
           Z ∈ (Reads.atCut r x k).node.fg.tree ∧
           r.2.cutTime k ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) := by
-  sorry
+  intro st sp
+  by_cases hcur : E.slot = sp.slot q.time
+  · exact ⟨E, hE, hBxE, hEh, hEbind, Or.inl hcur⟩
+  by_cases hearly : ∃ x k, k ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime k) ∧
+      E ∈ (Reads.atCut r x k).node.fg.tree ∧ r.2.cutTime k ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC
+  · exact ⟨E, hE, hBxE, hEh, hEbind, Or.inr hearly⟩
+  exact early_named_entry_late clean adm hout pre post hq hqv cast slot awake restore early rowsAll
+    scored floor hKeep hBx hBxr hBxv rowsRun hjB hE hBxE hEv hEh hETh hEbind hY hrow hon hrT hcur
+    hearly
 
 open Classical in
 /-- **Middle regime** (`h(Bx) = hmax − 2`): a named entry at `hmax − 1` held early or
@@ -312,7 +388,7 @@ theorem restored_early_timing_mid
       · exact hA ⟨h.trans hJW, Or.inr ⟨hj', hJW⟩⟩
   obtain ⟨Z, hZ, hBxZ, hZh, hbind, hZcase⟩ := early_named_entry clean adm hout pre post hq hqv
     cast slot awake restore early rowsAll scored floor hKeep hBx hBxr hBxv rowsRun hjB hE hBxE
-    hEv hEh hET hY ha haH haT
+    hEv hEh hET (bind E hE hBxEh ⟨Y, hY, a, ha, haH, haT⟩) hY ha haH haT
   have hFZ := hFBx.trans hBxZ
   refine ⟨Z, hZ, hFZ, Or.inr ⟨hZh, Or.inl hjB⟩, hBxZ, fun _ => hbind, ?_⟩
   rcases hZcase with hcur | ⟨x, k, hk, hx, hZk, hkt⟩
