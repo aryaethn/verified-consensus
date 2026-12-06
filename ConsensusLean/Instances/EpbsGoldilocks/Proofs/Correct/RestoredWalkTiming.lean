@@ -44,6 +44,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 /-! # Named entries at a restored cast: stamped or below a current-slot block
 
 The `timing` input of `restored_cast_walk_domain_ready_of`, in the voter-set form of the
@@ -703,46 +706,86 @@ theorem restored_named_line_at_deadline_cast {r : (epbsSystem ep V).Run} (clean 
   rw [(cast_times hv hq hqv hs0).1]
   exact hBqs.trans hbs
 
-open Classical in
-/-- **The named line at a restored cast** (the `timing` input of
-`restored_cast_walk_domain_ready_of`), given the residual fact of the adversarial notes (§80i)
-for every honestly named height entry above `P`'s block. -/
+open Classical FGProjection.RunCuts in
+/-- **The frozen witness at a restored cast** (the `timing` input of
+`restored_cast_walk_domain_ready_of`). When `P`'s block `Bx` is not viable, some viable block `W`
+above it, bound to `P` when `P` is not PENDING, has its line stamped before the freeze or below a
+current-slot block. For a deadline cast, `W` is the honestly named height entry above `Bx`
+(`viable_or_named_above`, the rows being comparable with `P` through the live fast locks), whose
+line is delivered by `restored_named_line_at_deadline_cast`. Early casts are the input
+`earlyCast`. -/
 theorem restored_cast_named_line_before_freeze {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {b₁ : Time} (post : PostStopService r b₁)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (post : PostStopService r b₁)
     {v : HeadVote (Fintype.card V)} {i p s : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
     (hqv : q.emittedHead = some v) (cast : HonestHeadAt r (r.2.key v.signer) i p v)
-    (slot : v.slot = s + 1) (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC) {P : Node}
+    (slot : v.slot = s + 1)
+    (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
+    (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC) {P : Node} (fast : OutageLiveFastCompatible r P i)
     (floor : RunExtends r ⟨(fgBeforeCall r (r.2.key v.signer) i p).F.root, .pending⟩ P)
-    (residual : let st := fgBeforeCall r (r.2.key v.signer) i p
-      ∀ Bx ∈ st.tree, Bx.root = P.root → ¬ st.IsViable Bx →
-      ∀ E ∈ st.tree, st.Anc Bx E → st.IsViable E →
-      (st.σ E.root).h + 1 = st.hmax → (st.σ E.root).Th = E.root →
-      (∃ Y ∈ st.tree, ∃ row ∈ Y.fgPayload,
-        r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) ∧ row.T = E.root) →
-      E.slot = (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time ∨
-      ∃ x k, k ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime k) ∧
-        E ∈ (Reads.atCut r x k).node.fg.tree ∧ r.2.cutTime k ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
     {A : State (Fintype.card V)}
     (hKeep : ∀ e ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.blocks,
-      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) :
+      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks)
+    (earlyCast : evtTime r i < 4 * r.1.ΔAC * v.slot + r.1.ΔAC →
+      let st := fgBeforeCall r (r.2.key v.signer) i p
+      let sp := Family.params (Reads.atCut r (r.2.key v.signer) i)
+      ∀ Bx ∈ st.tree, Bx.root = P.root → ¬ st.IsViable Bx →
+      ∃ W ∈ st.tree, st.Anc st.F W ∧ st.IsViable W ∧ st.Anc Bx W ∧
+        (P.status ≠ .pending → RunExtends r P ⟨W.root, .pending⟩) ∧
+        ∀ B ∈ st.tree, st.Anc B W →
+          A.targetStamp ⟨B.root, .pending⟩ <
+            Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
+          ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C) :
     let y := r.2.key v.signer
     let st := fgBeforeCall r y i p
     let sp := Family.params (Reads.atCut r y i)
     ∀ Bx ∈ st.tree, Bx.root = P.root → ¬ st.IsViable Bx →
-      ∀ E ∈ st.tree, st.Anc Bx E → st.IsViable E →
-      (st.σ E.root).h + 1 = st.hmax → (st.σ E.root).Th = E.root →
-      (∃ Y ∈ st.tree, ∃ row ∈ Y.fgPayload,
-        r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) ∧ row.T = E.root) →
-      ∀ B ∈ st.tree, st.Anc B E →
-        A.targetStamp ⟨B.root, .pending⟩ <
-          Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-        ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C := by
-  intro y st sp Bx hBx hBxr hBxv E hE hBxE hEv hEh hETh hrow B hB hBE
+      ∃ W ∈ st.tree, st.Anc st.F W ∧ st.IsViable W ∧ st.Anc Bx W ∧
+        (P.status ≠ .pending → RunExtends r P ⟨W.root, .pending⟩) ∧
+        ∀ B ∈ st.tree, st.Anc B W →
+          A.targetStamp ⟨B.root, .pending⟩ <
+            Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
+          ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C := by
+  intro y st sp Bx hBx hBxr hBxv
   have hv := clean.1
   obtain ⟨len, hy, -⟩ := honestHeadAt_iff.mp cast
+  rcases (head_cast_sends hv hq hqv).2.2.2.lt_or_eq with hlt | atDeadline
+  · exact earlyCast hlt Bx hBx hBxr hBxv
+  have hi : HonestCut r y (i + 1) := ⟨Nat.succ_le_of_lt len, hy⟩
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hcoh := heldBlocks_coherent hv clean.2
   have hst : st.tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv len hy
+  have hHeld : st.tree ⊆ HeldBlocks r := fun _ h => honestBlocks_subset_held (hst h)
+  have hstcoh := (Goldilocks.Store.accepted_tree _ _ _ st hr).2.1
   have hinj := honestBlocks_root_inj clean
+  -- rows of the call store are comparable with `P`
+  have rows : ∀ Y ∈ st.tree, ∀ row ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) →
+      CompatibleNodes r P ⟨row.T, .pending⟩ :=
+    fun Y hY row hrow hon => outage_replayed_row_pending_compatible clean hi.1 fast hY hrow hon
+  let tc := r.2.cutTime (i + 1)
+  let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) tc}
+  have hqF : Hᶜ.ncard < (Family.params (Reads.atCut r y i)).toParams.fg.q := by
+    have hEq : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt tc) : Set V) := by
+      ext k
+      simp [H, EnvPoint.HonestAt]
+    rw [hEq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · have htrace := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+      exact outage_fg_faults_lt hout (htrace.cutTime_mono 0 (i + 1) (Nat.zero_le _) hi.1)
+        (htrace.cutTime_le_horizon (i + 1) hi.1)
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  have hTargets : ∀ Y ∈ st.tree, ∀ row ∈ Y.fgPayload, row.val ∈ H → 0 < row.h →
+      ∀ E ∈ st.tree, E.root = row.T → st.Anc E Bx ∨ st.Anc Bx E := by
+    intro Y hY row hrow hrowH _ E hE hEr
+    have hcmp := rootsComparable_of_nodesComparable clean.1 clean.2 ⟨Bx, hst hBx, hBxr⟩
+      ⟨E, hst hE, hEr⟩ (nodesComparable_iff.mpr (rows Y hY row hrow hrowH))
+    rcases rootsComparable_iff.mp hcmp Bx (hHeld hBx) hBxr E (hHeld hE) hEr with h | h
+    · exact Or.inr (storeAnc_of_held_anc hcoh hr hHeld h hE)
+    · exact Or.inl (storeAnc_of_held_anc hcoh hr hHeld h hBx)
+  rcases ProtocolBlocks.viable_or_named_above hr hqF hBx hTargets with
+    hBv | ⟨E, hE, hBxE, hEv, -, -, Y, hY, row, hrow, hon, hrT⟩
+  · exact (hBxv hBv).elim
   -- the finalized block is below `P`'s block, hence below `E`
   have hFst : st.F ∈ st.tree :=
     (Store.cache_invariants _ _ _ _ (reachable_fgBeforeCall (r := r) y i p)).1
@@ -752,8 +795,25 @@ theorem restored_cast_named_line_before_freeze {r : (epbsSystem ep V).Run} (clea
   have hCB : C = Bx := hinj hC (hst hBx) (hCr.trans hBxr.symm)
   rw [hCB] at hFC
   have hFE : Goldilocks.Anc (HonestBlocks r) st.F E := hFC.trans (Goldilocks.Anc.mono hst hBxE)
-  exact restored_named_line_of_current_supporter clean post hq hqv cast slot restore hE hFE
-    (residual Bx hBx hBxr hBxv E hE hBxE hEv hEh hETh hrow) hKeep B hB hBE
+  refine ⟨E, hE, storeAnc_of_held_anc hcoh hr hHeld
+    (Goldilocks.Anc.mono honestBlocks_subset_held hFE) hE, hEv, hBxE, fun _ => ?_,
+    restored_named_line_at_deadline_cast clean hout post hq hqv cast slot awake restore
+      atDeadline hE hFE hY hrow hon hrT.symm hKeep⟩
+  -- `P`'s binding: the row naming `E` is comparable with `P`, and `E` is strictly above `Bx`
+  rcases rows Y hY row hrow hon with hPE | hEP
+  · exact hrT ▸ hPE
+  exfalso
+  obtain ⟨B2, -, hext2⟩ := hEP
+  have hPx : P = ⟨Bx.root, P.status⟩ := by rw [hBxr]
+  rw [hPx, hrT] at hext2
+  obtain ⟨C2, hC2, hC2r, hEC2⟩ :=
+    anc_of_extends (Φ := ⟨HonestBlocks r, B2, ∅⟩) hinj (hst hE) hext2
+  have hC2B : C2 = Bx := hinj hC2 (hst hBx) hC2r
+  rw [hC2B] at hEC2
+  have hEBx : st.Anc E Bx :=
+    storeAnc_of_held_anc hcoh hr hHeld (Goldilocks.Anc.mono honestBlocks_subset_held hEC2) hBx
+  have hEq := Goldilocks.Anc.antisymm hstcoh hEBx hBxE
+  exact hBxv (hEq ▸ hEv)
 
 end Consensus.EpbsGoldilocks.Correct
 
