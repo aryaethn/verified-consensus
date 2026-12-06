@@ -132,7 +132,7 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
       ∀ A, WalkInput sp q false A →
         (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) →
         let H := (AC.walk sp A q.frame q.time false).2.1
-        a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) →
+        (∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k)) →
         AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
           ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
             C.slot = sp.slot q.time
@@ -175,8 +175,9 @@ theorem honestHeadWalkHead_of_viable (hc : CleanRun r) {g : Time} {s₀ N M : Na
   rw [honestHeadWalkHead_iff]
   intro hH y j q a hP hq hqa hy hg hs
   obtain ⟨A, hA, hem, hready, htgt⟩ := honestHeadPresented_walkInput hc.1 hH hq hqa hg hs
-  exact ⟨A, hem, hready, htgt,
-    hin.walkHeadViable hH y j q a hP.1 hP.2 hq hqa hy hg hs A hA hem htgt⟩
+  obtain ⟨k, ht⟩ := htgt
+  exact ⟨A, hem, hready, k, ht,
+    hin.walkHeadViable hH y j q a hP.1 hP.2 hq hqa hy hg hs A hA hem ⟨k, ht⟩⟩
 
 /-- **The proposer's read finalizes a block at least two slots below the proposal**: the read is
 the store of the proposal's call, whose finalized block is below the store's after the event
