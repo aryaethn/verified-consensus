@@ -9,6 +9,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedOpening
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Healing after the reset in a drained run
@@ -237,6 +240,29 @@ theorem healthyReadPoint_proposal_of_healed
   exact healed r g a i B z hclean hadm hB hd
     (heal_after_reset_of_drained r g a B.slot z hclean hadm hd)
     (by linarith) (by linarith) y t ht htz hy
+
+/-- **`HealthyReadPoint.proposal` in a clean, admissible run**, with no named input and without
+the healed field. The opening's honest HEADs are unanimous (`openingHeadUnanimous_of_drained`),
+its raw heads are covered at every ready read after `ts(B.slot) + 6Δ`
+(`healedOpeningCovers_of_drained`), and those two give the proposal at every such confirmed read
+(`healed_opening_read_heads`). The proposal's `6Δ` margin above `max g 0` covers the `4Δ` these
+need, and the read itself gives `ts(B.slot) + 6Δ ≤ z`. The proposer's ready read is unused. -/
+theorem healthyReadPoint_proposal_of_drained :
+    ∀ (r : (epbsSystem ep V).Run) g a i B z,
+      CleanRun r → (∃ avail, Admissible ep r avail) →
+      HonestProposal r i B → ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
+      DrainedAt ep r g a B.slot z → max g 0 + 6 * r.1.ΔAC ≤ evtTime r i →
+      ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+        RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  intro r g a i B z hclean ⟨avail, hAdm⟩ hB _ hd margin6 y t ht htz hy
+  have hΔ := r.1.ΔAC_pos
+  have margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i := by linarith
+  have deadline : evtTime r i + 6 * r.1.ΔAC ≤ z := ht.trans htz
+  have unanimous := openingHeadUnanimous_of_drained hclean hB margin deadline hd hAdm
+  exact healed_opening_read_heads hclean hB margin deadline hd hAdm unanimous
+    (healedOpeningCovers_iff.mp
+      (healedOpeningCovers_of_drained hclean hB margin deadline hd hAdm unanimous))
+    y t ht htz hy
 
 end Consensus.EpbsGoldilocks
 
