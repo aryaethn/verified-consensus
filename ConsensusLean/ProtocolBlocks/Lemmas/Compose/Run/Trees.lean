@@ -53,7 +53,8 @@ private theorem accept_tree {law : OnBlockLaw P A.Payload} {st st' : Store P A.P
 
 /-- **The tree of an honest node only grows.** -/
 theorem tree_monoWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (h : Node.LocalRunWith law labels proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin) {y : Fin P.n} (hy : y ∈ H)
     {k i : Nat} (hki : k ≤ i) : (tr.state y k).fg.tree ⊆ (tr.state y i).fg.tree := by
   induction i, hki using Nat.le_induction with
   | base => exact subset_rfl
@@ -88,7 +89,8 @@ theorem tree_mono (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy 
 
 /-- **A block of an honest tree is genesis or was accepted by that node before.** -/
 theorem tree_casesWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (h : Node.LocalRunWith law labels proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin) {y : Fin P.n} (hy : y ∈ H)
     {i : Nat} {X : A.Blk} (hX : X ∈ (tr.state y i).fg.tree) :
     X = P.genesisBlock A.genesisPayload ∨ ∃ k < i, tr.AcceptAt y k X := by
   induction i with

@@ -527,7 +527,8 @@ theorem stock_tickCalendar : TickCalendar (tr.stockLabels proposer dg) := by
 
 /-- A cut of a supplied event is located by its local offset, independently of its handler. -/
 theorem call_in_groupWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H) {i : Nat} {c : Cut A} (hc : tr.CallAt y i c) :
     ∃ j e k, tr.GroupAtWith labels y j (tr.time i) e ∧ i = j + k ∧
       (labels y j (tr.time i) e)[k]? = some c := by
@@ -561,7 +562,8 @@ theorem toFG_call_of_signing_tickWith {labels : RunTrace.EventLabels A}
 
 /-- Accepted-block adjacency depends on event pairing, not on stock handler offsets. -/
 theorem accept_nextWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (hp : EventPairing labels) (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hp : EventPairing labels) (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H) {i : Nat} {B : A.Blk}
     (hc : tr.CallAt y i (.fg (.block B true))) :
     ∃ ℓ : ACLabel A, tr.CallAt y (i + 1) (.ac ℓ) ∧ ℓ.call = .block B ∧
@@ -573,7 +575,8 @@ theorem accept_nextWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventL
 
 /-- Every AC block notification has the immediately preceding accepted-block cut. -/
 theorem acBlock_prevWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (hp : EventPairing labels) (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hp : EventPairing labels) (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H) {i : Nat} {ℓ : ACLabel A} {B : A.Blk}
     (hc : tr.CallAt y i (.ac ℓ)) (hb : ℓ.call = .block B) :
     ∃ i', i = i' + 1 ∧ tr.CallAt y i' (.fg (.block B true)) ∧ tr.time i' = tr.time i := by

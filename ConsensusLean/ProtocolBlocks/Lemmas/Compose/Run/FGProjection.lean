@@ -73,7 +73,8 @@ private theorem own_accept {V : HeadViability P.n (List (FG.Att P.n)) A.Payload 
 /-- **The FG projection executes the FG** at the honest nodes (no `NoColl`): the initial state
 and every FG call's step. -/
 theorem fg_execWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (h : Node.LocalRunWith law labels proposer dg H sg tr ini) :
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin) :
     Store.FGExecWith law A.genesisPayload H tr.projFG := by
   refine ⟨fun y hy => by simp [RunTrace.projFG, h.init y hy, Node.initWith], fun i ℓ hl hH => ?_⟩
   have hH : tr.node i ∈ H := hH
@@ -173,7 +174,8 @@ structure FGDuties (law : OnBlockLaw P A.Payload) (labels : RunTrace.EventLabels
 
 /-- The selected-law FG projection separates execution from native duty and coherence proofs. -/
 theorem fg_projectionWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     (hd : FGDuties law labels H tr) (hcoh : Coherent (tr.HonestBlocks H)) :
     FGLocalRunWith law A.genesisPayload H (tr.HonestBlocks H) tr.projFG := by
   refine

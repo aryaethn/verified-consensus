@@ -17,11 +17,12 @@ namespace Growing
 variable {A : NodeAC P} {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {H : Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A} {ini : Fin P.n → A.State}
   {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+  {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
 
 /-- The run model with a constant honest set is `Node.LocalRun`. Kept for a downstream consumer. -/
 theorem LocalRunWith.const_iff :
-    Growing.LocalRunWith law labels proposer dg (fun _ => H) sg tr ini ↔
-      Node.LocalRunWith law labels proposer dg H sg tr ini := by
+    Growing.LocalRunWith law labels proposer dg (fun _ => H) sg tr ini ownOrigin ↔
+      Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin := by
   constructor
   · intro h
     exact
