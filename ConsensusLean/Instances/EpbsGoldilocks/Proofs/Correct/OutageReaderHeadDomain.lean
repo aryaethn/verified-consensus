@@ -86,6 +86,15 @@ theorem outage_reader_split_not_fresh {T b₀ b₁ t : Time} {x y : V}
     linarith
   exact_mod_cast (ts_le_iff_le_slot (Family.params L) hL₀ _).mp hts
 
+/-- Unlike `OutageLiveFastCompatible`, raw read anchor compatibility concerns
+both fast and slow locks, including locks written after the reader's last gate. -/
+def OutageReaderStoredLocks (r : (epbsSystem ep V).Run) (y : V) (t : Time) (a : Node) : Prop :=
+  let k := ((epbsSystem ep V).trace r).endCut t
+  let L := Reads.atCut r y k
+  let Φ := Goldilocks.Node.frame L.node
+  ∀ l ∈ L.node.ac.locks, (Family.params L).slot L.time ≤ l.expiry →
+    (∃ B ∈ Φ.tree, B.root = l.target.root) → CompatibleNodes r a l.target
+
 /-- The read uses the locks and frame at the end cut, not the gate's pre-state.
 Only locks that have not expired and whose roots are still in that frame matter. -/
 theorem outage_reader_anchor_of_read_locks {T t : Time} {x y : V}
@@ -96,8 +105,7 @@ theorem outage_reader_anchor_of_read_locks {T t : Time} {x y : V}
     let a := confirmedRead r x T
     let an := AC.anchor (Family.params L) L.node.ac Φ L.time
     Extends Φ ⟨Φ.F.root, .pending⟩ a →
-    (∀ l ∈ L.node.ac.locks, (Family.params L).slot L.time ≤ l.expiry →
-      (∃ B ∈ Φ.tree, B.root = l.target.root) → CompatibleNodes r a l.target) →
+    OutageReaderStoredLocks r y t a →
     Extends Φ a an ∨ Extends Φ an a := by
   intro k L Φ a an hFa locks
   have hv := clean.1
@@ -112,6 +120,7 @@ theorem outage_reader_anchor_of_read_locks {T t : Time} {x y : V}
   have ha := erased (root_of_extends ⟨Φ.F, hF, rfl⟩ hFa)
   refine gate_anchor_comparable_of_locks hR hFa fun l hl he hL => ?_
   have hL' := erased hL
+  unfold OutageReaderStoredLocks at locks
   rcases locks l hl he hL with h | h
   · exact Or.inl (extends_raw_of_erase
       (frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hsub ha hL' h))
@@ -149,6 +158,40 @@ theorem outage_reader_full_ready_of_child {y : V} {k : Nat} {a : Node}
   obtain ⟨st, C, hC, hbind, hs, _⟩ := extends_child hR hB hBa hne
   have hst : .full = st := hs.resolve_left (by decide)
   exact (run_fullParentsReady r.2 k y).ready_of_binding hB.1 hC.1 (hst.symm ▸ hbind)
+
+/-- A strict protected continuation in the raw read frame supplies both the
+terminal support and the payload readiness of every FULL node below the source. -/
+theorem outage_reader_domain_of_viable_continuation {T t : Time} {x y : V} {p : Node} :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let a := confirmedRead r x T
+    ∀ B ∈ Φ.tree, B.root = a.root →
+      (∃ P ∈ Φ.viableTree Φ.tree, P.root = p.root) →
+      Extends Φ a p → a.root ≠ p.root →
+      ∀ u, Extends Φ u a → AC.domain (Family.params L) L.node.ac Φ Φ.tree u := by
+  intro k L Φ a B hB hBr hp hap hne
+  obtain ⟨_, hR, _, _⟩ := rawFrame_wellFormed r y k
+  obtain ⟨P, hP, hPr⟩ := hp
+  have ha : a = ⟨B.root, a.status⟩ := congrArg (fun root => Node.mk root a.status) hBr.symm
+  have hline := AC.viable_on_line (Φ := Φ) hR (fun _ h => Goldilocks.Anc.restrict .refl h.2)
+    hP hPr.symm
+  have hpend : Extends Φ ⟨B.root, .pending⟩ p := by
+    by_cases hs : a.status = .pending
+    · exact (ha.trans (congrArg (Node.mk B.root) hs)) ▸ hap
+    · have hsplit : Extends Φ ⟨B.root, .pending⟩ a :=
+        Relation.ReflTransGen.single ⟨B, hB, rfl, Or.inl ⟨rfl, hBr.symm, hs⟩⟩
+      exact hsplit.trans hap
+  have hready (C : Beacon (Fintype.card V)) (hC : C ∈ Φ.tree)
+      (hCa : Extends Φ ⟨C.root, .full⟩ a) : ReadyPayload C L.node.ac.holds L.node.ac.sampled id := by
+    by_cases h : a.root = C.root
+    · exact outage_reader_full_ready_of_child hC (hCa.trans hap) (fun he => hne (h.trans he.symm))
+    · exact outage_reader_full_ready_of_child hC hCa h
+  refine outage_reader_domain_of_read_line B (hline B hB hpend) hBr.symm ?_ hready
+  intro hs
+  obtain ⟨st, C, hC, hbind, hst, hCp⟩ := extends_child hR hB (ha ▸ hap)
+    (fun h => hne (hBr.symm.trans h.symm))
+  exact Or.inr ⟨C, hline C hC hCp, (hst.resolve_left hs).symm ▸ hbind⟩
 
 /-- Readiness established by service before the read survives to the end cut:
 neither the envelope receipt nor the payload observation is lost. -/
