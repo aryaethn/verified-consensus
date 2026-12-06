@@ -4739,3 +4739,18 @@ through the current-slot D.
 
 **Dependence.** The argument uses FrameWindow viability constancy. Outside the window a witness can
 lose viability between storage and cast. That is not part of (b)'s scope.
+
+**§56 addendum: E3 under the existential form.** D1 is right, and §54's "E3 is true for both forms"
+is corrected: E3 (eff ⪯ every honest supporter's head H_a) holds only for the universal form. In the
+mixed case eff = ⟨B,EMPTY⟩ ⋠ H₂ = ⟨B,PENDING⟩. D1's E3a/E3b are the right replacements. No consumer
+needs eff ⪯ H_a for *every* supporter:
+- **X1_eff** uses the chooser's relayed EMPTY witness plus e > f at σ+1. e counts ballot *targets*:
+  a₂'s presented ⟨B,EMPTY⟩ extends ⟨B,EMPTY⟩. Heads are not used.
+- **StatusDomainInput** uses the chooser's witness, relayed before freeze(σ+1) (§55a).
+- **FastLocks and status carries (A)** compare honest ballot targets with lock targets. For an exact
+  supporter, a.target = raw = eff, and later ballots are covered by X1_eff. Heads are not used.
+- **D4's anchor witness (§56)** uses the chooser's witness when eff = raw, and `unlock` or an honest
+  slot-(σ+1) EMPTY ballot when eff is demoted.
+- **One care point, OW's `WarmHeldWitness` (§46 refined witness):** when the counted honest ballot is
+  a presented one (a₂-type, H = ⟨B,PENDING⟩) and eff = ⟨B,EMPTY⟩ by a chooser, W must be taken from
+  the chooser's relayed witness, not from the counted ballot's own domain.
