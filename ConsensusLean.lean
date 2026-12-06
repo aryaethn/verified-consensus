@@ -449,8 +449,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineC
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSubset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineHeadTransport
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOlderReadySleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlinePtcSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplaySleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineScoreSleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineSplitsSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.EarlyReadCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.GapCast

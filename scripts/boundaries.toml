@@ -459,9 +459,10 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Layer1",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCarry",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplaySleepy"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplaySleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOlderReadySleepy"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
-reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming); SleepyRows.SameSlotFullCoverProof composes the Sleepy invariant with CastCarry. SleepyRows.NextSlotCarry uses CastCarry's predecessor receipts for the next-slot view majority; SleepyRows.DeadlineViableSleepy takes event safety from CastCarry; SleepyRows.DeadlineReplaySleepy takes the committee charge from RecordLockSeedProof."
+reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming); SleepyRows.SameSlotFullCoverProof composes the Sleepy invariant with CastCarry. SleepyRows.NextSlotCarry uses CastCarry's predecessor receipts for the next-slot view majority; SleepyRows.DeadlineViableSleepy takes event safety from CastCarry; SleepyRows.DeadlineReplaySleepy takes the committee charge from RecordLockSeedProof; SleepyRows.DeadlineOlderReadySleepy takes the predecessor stamps from CastCarry and an honest FULL ballot's payload sample from Transfer.OlderHeadRun."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline",
