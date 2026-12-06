@@ -6,12 +6,14 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Carri
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierStamp
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
 import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Lemmas.Model.DutyFold
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.DeadlineWake
 
 public section
 
@@ -450,6 +452,72 @@ theorem pollPrepared_length_le_two
       omega
   · rw [pollAdmitted_outbox]; omega
 
+/-- The native leading duties and optional proposal leave at most one body
+before the two trailing polls. This is derived from the engine boundary,
+not assumed as a publication-service premise. -/
+theorem tick_trailing_outbox_bound (hv : rho.ExecutionValid) (v : V) (i : Nat)
+    (t : Time) (ht : 0 ≤ t) :
+    let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+      ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+        (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+        (rho.stateBefore i v).seen⟩
+    let pre := [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
+      (skeleton (pubOf E) S.vote).proposeAt t
+    ((rho.runDuties v clk pre).1.st.1 hn).envelope.outbox.length ≤ 1 := by
+  let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+    ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+      (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+      (rho.stateBefore i v).seen⟩
+  have hnow : (clk.st.1 hn).envelope.now = t := rfl
+  have hb : (clk.st.1 hn).envelope.outbox.length ≤ 1 := by
+    change (stateAt S P rho hn v i).envelope.outbox.length ≤ 1
+    rw [engine_outbox_empty S P rho hn hv]
+    decide
+  have hp := preDuties_oneVote S P rho hn v clk t.toNat
+    (engine_poll_selected S P rho hv v) (by rwa [hnow]) hb
+  have hq := proposeAt_oneVote S P rho hn v
+    (rho.runDuties v clk [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]).1 t
+    (by rw [hp.1, hnow]; exact ht) (by rw [hp.1]; exact hp.2)
+  change ((rho.runDuties v clk
+    ([.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
+      (skeleton (pubOf E) S.vote).proposeAt t)).1.st.1 hn).envelope.outbox.length ≤ 1
+  rw (config := { transparency := .default }) [rho.runDuties_append_fst]
+  exact (Goldilocks.Simulation.atMostOneVote_iff _).mp
+    (Goldilocks.Simulation.OneVote.atMost hq.2) |>.2
+
+/-- A canonical own vote present after the real leading duties and optional
+proposal is published by the tick's two trailing polls. No queue-size or
+schedule premise is left to the caller. -/
+theorem tick_trailing_vote_released (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t : Time}
+    (he : rho.events[i]? = some (.tick v t))
+    (m : AC.Vote (Fintype.card V)) (z : Nat)
+    (hm : m.val = rho.ownKey v)
+    (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot))
+    (hout : let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩
+      let pre := [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
+        (skeleton (pubOf E) S.vote).proposeAt t
+      Body.vote (encodeVote m) z ∈ ((rho.runDuties v clk pre).1.st.1 hn).envelope.outbox) :
+    voteObj m z ∈ rho.releasesAt i := by
+  have ht : 0 ≤ t := (hv.in_horizon _ (List.mem_of_getElem? he)).1
+  let pre : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty :=
+    [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
+      (skeleton (pubOf E) S.vote).proposeAt t
+  have hd : (protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t =
+      pre ++ .poll t.toNat :: .poll t.toNat :: [] := by
+    change (skeleton (pubOf E) S.vote).duties t = _
+    simp only [Skeleton.duties, Skeleton.stepAt, skeleton, ht, ite_true,
+      List.flatMap_cons, List.flatMap_nil, List.append_nil, List.cons_append]
+    rfl
+  apply tick_own_vote_within_two_released S P rho hn hv he t.toNat t.toNat pre []
+    hd m z hm hmem
+  · exact pollPrepared_length_le_two _ _ (tick_trailing_outbox_bound S P rho hn hv v i t ht)
+  · apply pollPrepared_vote_retained
+    exact hout
+
 /-- A real AC emission in the native tick is appended to the ordinary queue
 using exactly the token supplied by that state's authenticator. -/
 theorem nodeTick_emission_pending
@@ -741,6 +809,56 @@ theorem nativeACTrace_sendOrAdmit_verifies (hv : rho.ExecutionValid)
   · exact nativeACTrace_message_verifies S P rho hn hc hm
   · obtain ⟨z, _, hz⟩ := nativeACTrace_emission_verifies S P rho hn hv hc he
     exact ⟨z, hz⟩
+
+/-- Move native service back to its processing cut when a later restart has
+enlarged the reader's deadline. This uses only native cut-time monotonicity
+and growing honesty, not a stock local-run replay. -/
+theorem native_service_at_processing_cut (hv : rho.ExecutionValid)
+    {H : Time → Set (Fin (Fintype.card V))} (hH : Antitone H)
+    {y : Fin (Fintype.card V)} {τ : Time} {inScope processed : Nat → Prop}
+    (earlier : ∀ {k j}, k ≤ j → y ∈ H ((nativeACTrace S P rho hn).time j) →
+      inScope j → inScope k)
+    (step : ∀ j, y ∈ H ((nativeACTrace S P rho hn).time j) →
+      (∃ l, (nativeACTrace S P rho hn).CallAt y j l) → inScope j →
+      (nativeACTrace S P rho hn).deadline y j τ ≤ (nativeACTrace S P rho hn).time j →
+      ∃ k ≤ j, (∃ l, (nativeACTrace S P rho hn).CallAt y k l) ∧ processed k ∧
+        (nativeACTrace S P rho hn).time k < (nativeACTrace S P rho hn).deadline y j τ)
+    {j : Nat} (hy : y ∈ H ((nativeACTrace S P rho hn).time j))
+    (hj : ∃ l, (nativeACTrace S P rho hn).CallAt y j l) (hs : inScope j)
+    (hd : (nativeACTrace S P rho hn).deadline y j τ ≤ (nativeACTrace S P rho hn).time j) :
+    ∃ k ≤ j, processed k ∧
+      (nativeACTrace S P rho hn).time k < (nativeACTrace S P rho hn).deadline y k τ := by
+  have hmono : Monotone (nativeACTrace S P rho hn).time :=
+    fun _ _ h => by
+      simp only [nativeACTrace_time_eq]
+      exact nativeTrace_time_mono S P rho hn hv h
+  induction j using Nat.strong_induction_on with
+  | h j ih =>
+    obtain ⟨k, hkj, hc, hp, ht⟩ := step j hy hj hs hd
+    by_cases hk : (nativeACTrace S P rho hn).time k <
+        (nativeACTrace S P rho hn).deadline y k τ
+    · exact ⟨k, hkj, hp, hk⟩
+    · have hkj' : k < j := lt_of_le_of_ne hkj (by rintro rfl; exact hk ht)
+      obtain ⟨l, hl, hl', hlt⟩ := ih k hkj' (hH (hmono hkj) hy) hc
+        (earlier hkj hy hs) (le_of_not_gt hk)
+      exact ⟨l, hl.trans hkj, hl', hlt⟩
+
+/-- A native reader is continuously awake from its effective source/restart
+start. The interval follows from actual restart cuts, not an outage field. -/
+theorem projected_deadline_awake_interval (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {j : Nat} {τ Δ : Time}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
+    (hj : (projectedTrace S P rho hn).IsCall y j) (hτ : 0 ≤ τ) :
+    ∃ a, τ ≤ a ∧ (projectedTrace S P rho hn).deadline y j τ Δ = a + Δ ∧
+      rho.point.AwakeOnClosed (rho.key y) a ((projectedTrace S P rho hn).time j) := by
+  obtain ⟨a, ha, hd, hw⟩ := (projectedTrace S P rho hn).deadline_awake_of_call
+    (projectedTrace_time_mono S P rho hn hv) hj
+    (projectedTrace_awake_of_call S P rho hn hv hj)
+    (fun u hu huj hs hw => projectedTrace_restart_at_wake S P rho hn hv hy hu huj hs hw)
+    (fun k hk _ => projectedTrace_sleep_of_restart S P rho hn hv hk) hτ Δ
+  refine ⟨a, ha, hd, fun u hau huj => ?_⟩
+  exact ((nativeTrace_awake_iff S P rho hn y u).mp
+    ((projectedTrace_awake S P rho hn y u).mp (hw u hau huj))).1
 
 /-- Honesty at the carrier's claimed stamp discharges receipt-clock validation.
 No per-receipt clock assumption is added to the service interface. -/
