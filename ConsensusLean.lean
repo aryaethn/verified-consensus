@@ -367,6 +367,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Nativ
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeDriven
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReleaseGap
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCall
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRowDeadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Network
