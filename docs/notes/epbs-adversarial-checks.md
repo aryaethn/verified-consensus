@@ -4045,3 +4045,26 @@ f, so §45b's numeric step stands.
   visible to every honest node, so it forces convergence rather than a competing anchor.
 - What remains is R's geometry and domain point: viability and domain agreement under
   FrameWindow, which §45b assumes as stock does.
+
+### §45e: lane A's `WarmAnchor r s₀ N` — FALSE as stated; only a vacuous variant holds, and none is needed
+
+**(1) False.** Take every proposer in [s₀, s₀+k] faulty and silent. Healthy allows this (§45). Then
+no block of those slots exists, so no X ∈ HonestBlocks has s₀ ≤ X.slot ≤ s₀+k. Note that
+`HonestBlocks` means honestly *held*, not honestly proposed. With silent proposers no such block
+exists at all. FrameWindow and (3′) do not change this.
+
+**(2) Variants.**
+- *Drop s₀ ≤ X.slot.* The HEAD conjunct must also be limited to window HEADs, since pre-window
+  HEADs in [X.slot, s₀) are pre-GST and arbitrary. Then X := the window's finalized block
+  (FrameWindow pins it) satisfies it, but the statement only says "F ⪯ frames, and HEADs lie in
+  frames", which is vacuous.
+- *Any lower slot bound on X* (a recent common beacon by s₀+k): false. §39b's steering is a split
+  of beacon views among branches without a majority (faulty ballots timed at the freeze boundary).
+  (3′) does not touch it, because (3′) changes only the older FULL waiver. With silent proposers it
+  keeps honest votes split 3/2/2 above a meet Φ₀ with Φ₀.slot < s₀. So the deepest common prefix
+  of the window HEADs can be pre-window. §45b's convergence starts only when some lock with a
+  support set forms, and in a no-majority split none forms above the meet.
+- *No seed is needed.* Under (3′), §45b gives `HeadsTargetProposal r Q` directly for every honest Q
+  with s₀+2k ≤ Q.slot. The split above is harmless there: the merged view at Q's casts equals the
+  proposer's declared view (§41c), and stale locks are dead (§45d). Recommendation: delete the seed
+  and state the warm form, rather than replacing the seed with WarmAnchor.
