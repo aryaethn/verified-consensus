@@ -6,8 +6,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 `tryHead` (Spec/AC.lean) emits `present x`, where `x` is the walk head `H` when every FULL edge
 below `H` is sampled before the slot's deadline, and otherwise the deepest such ancestor (or the
 floor). `HonestHeadPresented` states that the fallback never fires: for every honest emitted HEAD
-there is a pre-cast state `A` (`CastState`) whose walk head `H` is ready in that sense and the
-ballot targets `present H`. `HonestHeadWalkHead` adds, for casts in a fixed-viability window,
+there is a state `A` on which `tryHead` emits the ballot, whose walk head `H` is ready in that
+sense, and the ballot targets `present H`. `HonestHeadWalkHead` adds, for casts in a fixed-viability window,
 that `H`'s beacon is a viable head of the cast frame or has a viable current-slot child. Both are
 named inputs here. -/
 
@@ -18,14 +18,14 @@ namespace Consensus.EpbsGoldilocks
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 
 /-- **Honest HEAD targets are presented walk heads.** For every tally of an honest node that
-emitted a HEAD ballot `a`, some pre-cast state `A` of that cast (`CastState`) has every FULL edge
-below its walk head `H` sampled before the deadline (so `tryHead` does not fall back), and
-`a.target = present H`. -/
+emitted a HEAD ballot `a`, some state `A` on which `tryHead` emits `a` in the cast frame has every
+FULL edge below its walk head `H` sampled before the deadline (so `tryHead` does not fall back),
+and `a.target = present H`. -/
 def HonestHeadPresented (r : (epbsSystem ep V).Run) : Prop :=
   ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
     q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
-    ∃ A, CastState r y j q a A ∧
-      let sp := Family.params (Reads.atCut r y j)
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
       let H := (AC.walk sp A q.frame q.time false).2.1
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
         ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
@@ -35,8 +35,8 @@ def HonestHeadPresented (r : (epbsSystem ep V).Run) : Prop :=
 theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} : HonestHeadPresented r ↔
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
-      ∃ A, CastState r y j q a A ∧
-        let sp := Family.params (Reads.atCut r y j)
+      let sp := Family.params (Reads.atCut r y j)
+      ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
         let H := (AC.walk sp A q.frame q.time false).2.1
         (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
           ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
@@ -52,8 +52,8 @@ def HonestHeadWalkHead (r : (epbsSystem ep V).Run) (P : V → Nat → Prop) : Pr
   ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
     P y j → q ∈ Reads.talliesAt r y j → q.emittedHead = some a →
     r.2.point.HonestAt y q.time →
-    ∃ A, CastState r y j q a A ∧
-      let sp := Family.params (Reads.atCut r y j)
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
       let H := (AC.walk sp A q.frame q.time false).2.1
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
         ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
@@ -68,8 +68,8 @@ theorem honestHeadWalkHead_iff {r : (epbsSystem ep V).Run} {P : V → Nat → Pr
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       P y j → q ∈ Reads.talliesAt r y j → q.emittedHead = some a →
       r.2.point.HonestAt y q.time →
-      ∃ A, CastState r y j q a A ∧
-        let sp := Family.params (Reads.atCut r y j)
+      let sp := Family.params (Reads.atCut r y j)
+      ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
         let H := (AC.walk sp A q.frame q.time false).2.1
         (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
           ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
