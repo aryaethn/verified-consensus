@@ -5,6 +5,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderFloors
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCarrier
 
 /-! Standalone proof targets for the remaining outage reader work. These are
 propositions, not assumed facts, and are not inputs to the frozen theorem. -/
@@ -211,6 +212,64 @@ def OutageRestoredCallDomain (ep : EpbsParams) (V : Type) [Fintype V] [Decidable
       let Φ := eraseFrame ℓ.frame
       Extends Φ ⟨Φ.F.root, .pending⟩ a →
       AC.domain (Family.params (Reads.atCut r y i)) (eraseState e.acPre) Φ Φ.tree a
+
+/-- Discharge the exact-call domain obligation using the replayed frame and
+the preceding restored HEAD. -/
+theorem outageRestoredCallDomain : OutageRestoredCallDomain ep V := by
+  intro r avail T b₀ b₁ y i p j a u v clean adm hout post cast prior _ slot restore awake path
+    locks e ℓ he hc
+  exact restored_domain_at_call clean adm hout post cast prior slot restore awake path locks he hc
+
+/-- Assemble the reader facts from the lines at the actual cuts. The gate uses
+the strict prefix at `j`; the finalized-floor proof also needs the line at the
+read cut. The gate's output is not an input to either line. -/
+theorem outageReaderCover_of_cut_lines (carry : OutagePostWindowCarry ep V)
+    (lines : ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x},
+      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+      let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
+      let a := confirmedRead r x T
+      ∀ n ≤ r.2.events.length,
+        OutageHolderLine (r := r) hn T b₀ b₁ a n ∧ OutageLiveFastCompatible r a n)
+    (gate : ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t} {s j : Nat}
+      {e : LogEntry (Family.params (Reads.atCut r y j))}
+      {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))},
+      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+      b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
+      b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC → 4 * r.1.ΔAC * s + 6 * r.1.ΔAC ≤ t →
+      j < ((epbsSystem ep V).trace r).endCut t →
+      r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)) →
+      (eventLog r y j)[0]? = some e → e.cut = .ac ℓ → ℓ.call = .tick →
+      ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node →
+      let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
+      let a := confirmedRead r x T
+      let sp := Family.params (Reads.atCut r y j)
+      let A := eraseState e.acPre
+      let Φ := eraseFrame ℓ.frame
+      CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      OutageHolderLine (r := r) hn T b₀ b₁ a j → OutageLiveFastCompatible r a j →
+      OutagePostWindowCarry ep V →
+      (RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
+        ∃ x', Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with
+          support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support } = some x' ∧
+          Extends Φ a x') ∧
+      (Extends Φ ⟨Φ.F.root, .pending⟩ a →
+        Extends Φ a (AC.anchor sp A Φ (evtTime r j)) ∨
+          Extends Φ (AC.anchor sp A Φ (evtTime r j)) a))
+    (later : OutageReaderLater ep V) (head : OutageReaderHead ep V) : OutageReaderCover ep V := by
+  apply outageReaderCover_iff.mpr
+  intro r avail T b₀ b₁ hv hnc adm hout pre post x hx t ht y hy s j e ℓ
+    hrestore hgt hjk hev he hc hcall hframe a k sp A Φ Ψ
+  have clean : CleanRun r := ⟨hv, hnc⟩
+  have hk : k ≤ r.2.events.length := Nat.findGreatest_le _
+  have runLines := lines r clean adm hout pre post hx
+  obtain ⟨holderAtGate, fastAtGate⟩ := runLines j (hjk.le.trans hk)
+  have floor := outageReaderFloors r clean adm hout pre post hx ht hy (runLines k hk).2
+  obtain ⟨cover, anchor⟩ := gate r clean adm hout pre post hx ht hy hrestore hgt hjk
+    hev he hc hcall hframe (floor j hjk.le) holderAtGate fastAtGate carry
+  exact ⟨cover, anchor, later r clean adm hout pre post hx ht hy hrestore hev hjk,
+    nodesComparable_iff.mpr (floor k le_rfl), head r clean adm hout pre post hx ht hy⟩
 
 end Consensus.EpbsGoldilocks.Correct
 
