@@ -494,6 +494,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Optimistic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Service
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ServicePrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Source
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Transfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
@@ -904,6 +905,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Engine.Re
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Engine.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Engine.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Chain
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Count
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Facts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FamilyMembers
