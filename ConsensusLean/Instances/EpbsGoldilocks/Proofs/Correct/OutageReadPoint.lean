@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
@@ -76,6 +78,36 @@ def OutageReaderCover (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] :
       NodesComparable r a w) ∧
     NodesComparable r a ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ ∧
     (Extends Ψ ⟨Ψ.F.root, .pending⟩ a → Extends Ψ a (headReadAtCut r y k))
+
+theorem outageReaderCover_iff : OutageReaderCover ep V ↔
+    ∀ (r : (epbsSystem ep V).Run) avail T b₀ b₁,
+      (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
+      OutagePolicy r T b₀ b₁ → ACServiceBefore r b₀ → PostStopService r b₁ →
+      ∀ x, ReadyRead ep r x T → ∀ t, b₁ + 9 * r.1.ΔAC ≤ t → ∀ y, ReadyRead ep r y t →
+      ∀ (s j : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
+      b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC → 4 * r.1.ΔAC * s + 6 * r.1.ΔAC ≤ t →
+      j < ((epbsSystem ep V).trace r).endCut t →
+      r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)) →
+      (eventLog r y j)[0]? = some e → e.cut = .ac ℓ → ℓ.call = .tick →
+      ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node →
+      let a := confirmedRead r x T
+      let k := ((epbsSystem ep V).trace r).endCut t
+      let sp := Family.params (Reads.atCut r y j)
+      let A := eraseState e.acPre
+      let Φ := eraseFrame ℓ.frame
+      let Ψ := Goldilocks.Node.frame (Reads.atCut r y k).node
+      (RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
+        ∃ x', Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with
+          support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support } = some x' ∧
+          Extends Φ a x') ∧
+      (Extends Φ ⟨Φ.F.root, .pending⟩ a →
+        Extends Φ a (AC.anchor sp A Φ (evtTime r j)) ∨
+          Extends Φ (AC.anchor sp A Φ (evtTime r j)) a) ∧
+      (∀ k' p w, j ≤ k' → k' < k → (k' = j → 0 < p) → ConfirmedEvent r y k' p w →
+        NodesComparable r a w) ∧
+      NodesComparable r a ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ ∧
+      (Extends Ψ ⟨Ψ.F.root, .pending⟩ a → Extends Ψ a (headReadAtCut r y k)) := by rfl
 
 open Classical in
 /-- A selected holder counted at the restored regular gate supplies an actual HEAD by the

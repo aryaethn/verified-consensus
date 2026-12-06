@@ -61,7 +61,10 @@ private theorem read_extends_of_frame (hv : (epbsSystem ep V).Valid r) {y : V} {
       (extends_total hRoot hx.2.1 (Confirmation.deepest_spec hm).1.2.1))⟩
 
 /-- **Sleepy inclusion under hold.** -/
-theorem heldProposalCoverage (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
+theorem heldProposalCoverage
+    (hsafe : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon →
+      AnchoredFrames r → ∀ i x y, i ≤ r.2.events.length →
+      EventWithin r i x → EventWithin r i y → CompatibleNodes r x y) (hr : SleepyReadInputs ep V)
     (r : (epbsSystem ep V).Run)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
@@ -72,14 +75,14 @@ theorem heldProposalCoverage (h : SleepyRowInputs ep V) (hr : SleepyReadInputs e
   have hv := hrun.1.1
   have hnc := hrun.1.2
   obtain ⟨k, hk, hcov⟩ :=
-    adoptCover_iff.mp (slot_update_adopts h hr r hrun hsvc hfr hB hready hhold hu hy)
+    adoptCover_iff.mp (slot_update_adopts hsafe hr r hrun hsvc hfr hB hready hhold hu hy)
   have hj := honestCut_endCut hv hy.1 hy.2.2.1
   have hF := F_le_confirmedRead hv hy.1 hy.2.2.1
   rcases hcov with ⟨hrec, ⟨z, hz, hbz⟩, hwalk⟩ | hfin
   · have hze : EventWithin r (((epbsSystem ep V).trace r).endCut u) z := by
       obtain ⟨y', i', p', hi', hy', hz'⟩ := hz
       exact ⟨y', i', p', lt_of_lt_of_le hi' hk, hy', hz'⟩
-    have hsafe := h.EventSafety r hrun hsvc hfr
+    have hsafe := hsafe r hrun hsvc hfr
     have hcmp : ∀ k', k ≤ k' → k' < ((epbsSystem ep V).trace r).endCut u → ∀ p x,
         ConfirmedEvent r y k' p x → NodesComparable r ⟨B.root, .pending⟩ x := by
       intro k' _ hk'j p x hx
