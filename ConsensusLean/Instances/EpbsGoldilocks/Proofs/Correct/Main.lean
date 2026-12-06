@@ -21,6 +21,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Heads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowHeldCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastLockLines
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSleepy
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineScoreSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads
@@ -139,12 +141,11 @@ section ReadPoints
 variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1Rest ep V)
-    (deadlineCast : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → AnchoredFrames r →
-      ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
-      ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
-      r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
-      DeadlineCastInputsSubset r i B)
+    (deadlineMem : SleepyDeadlineFamily ep V DeadlineCastMem)
+    (deadlineWitness : SleepyDeadlineFamily ep V DeadlineCastWitness)
+    (deadlineOldTree : SleepyDeadlineFamily ep V DeadlineOldTree)
+    (deadlineViable : SleepyDeadlineFamily ep V DeadlineViable)
+    (deadlineReplay : SleepyDeadlineFamily ep V DeadlineReplayCompare)
     (healthy : HealthyReadPoint ep V) (outage : OutageReadPoint ep V)
     (seed : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
@@ -161,8 +162,8 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
 
-include nonFraming finalMonotone finalAccountable service localRead sleepy deadlineCast healthy
-  outage
+include nonFraming finalMonotone finalAccountable service localRead sleepy deadlineMem
+  deadlineWitness deadlineOldTree deadlineViable deadlineReplay healthy outage
   seed kept healAfterReset unan
 
 private theorem correct_of_readPoints_transfer
@@ -189,7 +190,9 @@ private theorem correct_of_readPoints_transfer
           (unan r g a z) (line r g a z)))
     (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service)
-      (sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy deadlineCast))
+      (sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy
+        (deadlineCast_of_sleepy deadlineMem deadlineWitness deadlineOldTree deadlineViable
+          (deadlineScoreAgree_sleepy deadlineMem deadlineOldTree) deadlineReplay)))
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
     hfg htimeout
@@ -201,7 +204,8 @@ theorem correct_of_readPoints
       slotStart r C.slot + 6 * r.1.ΔAC ≤ z → HeadsTargetProposal r C) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    deadlineCast healthy outage seed kept healAfterReset unan
+    deadlineMem deadlineWitness deadlineOldTree deadlineViable deadlineReplay healthy outage
+    seed kept healAfterReset unan
     (fun r g a z => finalParentTransfer_of_line r
       (finalGapTwoInputs_of_heads (heads r g a z)) (finalParentLine_of_heads (heads r g a z)))
 
@@ -211,7 +215,8 @@ theorem correct_of_readPoints_gapTwoParent
     (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    deadlineCast healthy outage seed kept healAfterReset unan
+    deadlineMem deadlineWitness deadlineOldTree deadlineViable deadlineReplay healthy outage
+    seed kept healAfterReset unan
     (fun r g a z => finalParentTransfer_of_gapTwoParent r (gapTwo r g a z) (parentLine r g a z))
 
 end ReadPoints
@@ -221,12 +226,11 @@ section ReadPointsWarm
 variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1Rest ep V)
-    (deadlineCast : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → AnchoredFrames r →
-      ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
-      ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
-      r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
-      DeadlineCastInputsSubset r i B)
+    (deadlineMem : SleepyDeadlineFamily ep V DeadlineCastMem)
+    (deadlineWitness : SleepyDeadlineFamily ep V DeadlineCastWitness)
+    (deadlineOldTree : SleepyDeadlineFamily ep V DeadlineOldTree)
+    (deadlineViable : SleepyDeadlineFamily ep V DeadlineViable)
+    (deadlineReplay : SleepyDeadlineFamily ep V DeadlineReplayCompare)
     (outage : OutageReadPoint ep V)
     (warm : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
@@ -238,8 +242,8 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
       HealedReadCovers r B z)
 
-include nonFraming finalMonotone finalAccountable service localRead sleepy deadlineCast outage
-  warm covers
+include nonFraming finalMonotone finalAccountable service localRead sleepy deadlineMem
+  deadlineWitness deadlineOldTree deadlineViable deadlineReplay outage warm covers
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
@@ -293,7 +297,9 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
       finalProposalRows rows)
     (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service)
-      (sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy deadlineCast))
+      (sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy
+        (deadlineCast_of_sleepy deadlineMem deadlineWitness deadlineOldTree deadlineViable
+          (deadlineScoreAgree_sleepy deadlineMem deadlineOldTree) deadlineReplay)))
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
     hfg htimeout
