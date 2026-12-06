@@ -37,7 +37,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2600
+set_option linter.style.longFile 2800
 
 public section
 
@@ -594,6 +594,120 @@ theorem tryHead_extends_of_full_prefix_ready {sp : Goldilocks.AC.ACParams} {A : 
     obtain ⟨B, hB, hBx⟩ := root_of_extends ⟨Φ.F, hF, rfl⟩ (hFa.trans hax)
     exact hax.tail ⟨B, hB, hBx, Or.inl ⟨h.1, hBx.symm, Status.noConfusion⟩⟩
   · exact hax.trans (by cases x; exact .refl)
+
+open Classical in
+/-- The emitted HEAD uses the armed lock from before the call. Inbound calls
+first receive data and optimistically project the lock; a timeout uses the
+stored state directly. The count and timed samples are for the actual input. -/
+theorem step_head_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
+    {Ψ : Frame sp.n} {t : Time} {a : Node} {l : Lock} {self : Fin sp.n}
+    {c : (epbsAC sp).Call} {em : Em sp} {v : HeadVote sp.n}
+    (hem : em ∈ ((epbsAC sp).step self pre Ψ t c).2) (hm : em.msg = .head v) :
+    let Φ := eraseFrame Ψ
+    let A := eraseState pre
+    let out := (epbsAC sp).step self pre Ψ t c
+    Φ.tree.Finite → Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree →
+    LockChain Φ pre → Φ.F ∈ Φ.tree → Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    (∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x) →
+    domain sp A Φ Φ.tree a → l ∈ pre.locks → sp.slot t ≤ l.expiry → Extends Φ a l.target →
+    (∀ U, tryHead sp U Φ t self = out →
+      let D := views sp U Φ t false
+      2 * (D.participants.filter fun i => 1 < (D.held.filter fun v => v.signer = i).card ∨
+        ∃ v ∈ D.support, v.signer = i ∧ ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card <
+          sp.committeeSize) →
+    (t = sp.ts (sp.slot t) + sp.Δ →
+      ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+      ReadyPayload B A.holds (fun p => ∃ u < t,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) →
+    Extends Φ a v.target := by
+  intro Φ A out hTree hRoot hChain hF hFa hAnch hDomain hl hExpiry hal hCount hReady
+  change em ∈ out.2 at hem
+  have emit (U : State sp.n) (h : tryHead sp U Φ t self = out) (hc : LockChain Φ U)
+      (hd : domain sp U Φ Φ.tree a) (x : Node) (hx : {l with target := x} ∈ U.locks)
+      (hax : Extends Φ a x) (hE : A.envelopes ⊆ U.envelopes)
+      (hO : A.observations ⊆ U.observations) : Extends Φ a v.target := by
+    have hmem : em ∈ (tryHead sp U Φ t self).2 := h.symm ▸ hem
+    have htime : t ≤ sp.ts (sp.slot t) + sp.Δ := by
+      by_contra! hlate
+      unfold tryHead at hmem
+      simp [hlate] at hmem
+    refine tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa
+      (outage_walk_extends_of_armed_lock hTree hRoot hc hF hFa hAnch hd hx hExpiry hax
+        (hCount U h)) ?_ hmem hm
+    rcases htime.lt_or_eq with hearly | ht
+    · exact Or.inl hearly
+    · right
+      intro B hB hBa
+      obtain ⟨P, ⟨u, hu⟩, hb, τ, hτ, hp⟩ := hReady ht B hB hBa
+      exact ⟨P, ⟨u, hE hu⟩, hb, τ, hτ.trans_eq ht, hO hp⟩
+  have inbound (U : State sp.n) (hL : U.locks = pre.locks) (hD : domain sp U Φ Φ.tree a)
+      (hE : A.envelopes ⊆ U.envelopes) (hO : A.observations ⊆ U.observations)
+      (h : tryHead sp (optimistic sp U Φ t) Φ t self = out) : Extends Φ a v.target := by
+    have ha := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
+    obtain ⟨x, hax, hx⟩ := optimistic_keeps_armed_lock hTree hRoot ha hD (hL.symm ▸ hl) hExpiry hal
+    obtain ⟨hOE, hOO⟩ := optimistic_holds (Φ := Φ) (t := t) U
+    have hObs : (optimistic sp U Φ t).observations = U.observations := by
+      unfold optimistic record
+      dsimp only
+      split_ifs <;> split <;> (try split_ifs) <;> rfl
+    refine emit _ h (lockChain_optimistic hTree hRoot (lockChain_of_locks_eq hL hChain))
+      ?_ x hx hax (fun _ hz => (optimistic_envelopes sp U Φ t).symm ▸ hE hz)
+      (fun _ hz => hObs.symm ▸ hO hz)
+    unfold domain
+    rw [hOE, hOO]
+    exact hD
+  cases c with
+  | message m =>
+    have hE : A.envelopes ⊆ (receive sp A t m).envelopes := by
+      intro p hp
+      cases m <;> simp only [receive] <;> (try split) <;> first | exact hp |
+        exact List.mem_cons_of_mem _ hp
+    have hO : A.observations ⊆ (receive sp A t m).observations := by
+      intro p hp
+      cases m <;> simp only [receive] <;> (try split) <;> first | exact hp |
+        exact List.mem_cons_of_mem _ hp
+    apply inbound (receive sp A t m) (receive_locks m).1 _ hE hO rfl
+    obtain ⟨B, hB, hBr, ht⟩ := hDomain
+    refine ⟨B, hB, hBr, ht.imp id (fun ⟨hr, hh⟩ => ⟨fun hs => ?_, hh⟩)⟩
+    obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := hr hs
+    refine ⟨P, ⟨u, ?_⟩, hb, ⟨w, ?_⟩⟩
+    · exact hE hu
+    · exact hO hw
+  | block B =>
+    let C := eraseBlock B
+    let U := if ∃ D u, (D,u) ∈ A.blocks ∧ D.root = C.root then A else
+        {A with blocks := (C,t) :: A.blocks}
+    apply inbound U _ _ _ _ rfl
+    · unfold U; split <;> rfl
+    · unfold U; split <;> exact hDomain
+    · unfold U; split <;> exact fun _ h => h
+    · unfold U; split <;> exact fun _ h => h
+  | proposal | toFG | restart => cases hem
+  | tick =>
+    change em ∈ (tick sp A Φ t self).2 at hem
+    have hout : out = tick sp A Φ t self := rfl
+    unfold tick at hem hout
+    dsimp only at hem hout
+    by_cases hj : ¬joined sp A t
+    · rw [ite_eq_left hj] at hem
+      cases hem
+    rw [ite_eq_right hj] at hem hout
+    by_cases ht : t = sp.ts (sp.slot t) + sp.Δ
+    · rw [ite_eq_left ht] at hout
+      have hkeep : {l with target := l.target} ∈ A.locks := by
+        change {l with target := l.target} ∈ pre.locks
+        cases l
+        exact hl
+      have hA := lockChain_of_locks_eq (A := pre) (B := A) rfl hChain
+      exact emit A hout.symm hA hDomain l.target hkeep hal (fun _ h => h) (fun _ h => h)
+    · rw [ite_eq_right ht] at hem
+      split at hem
+      · generalize (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U at hem
+        split at hem
+        · obtain rfl := List.mem_singleton.mp hem
+          cases hm
+        · cases hem
+      · cases hem
 
 end Consensus.EpbsGoldilocks.AC
 

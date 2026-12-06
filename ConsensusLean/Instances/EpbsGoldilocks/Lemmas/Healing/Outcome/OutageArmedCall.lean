@@ -29,9 +29,9 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 /-! # The armed node at an actual AC call of the outage
 
 At each logged AC call of an event that holds the retargeted seed lock at `x` with `a ⪯ x`,
-either the post-event finalized root covers `a`, or `a` is above the call frame's finalized
+either the call frame's finalized root covers `a`, or `a` is above the call frame's finalized
 root, in that frame, in the call's AC domain, and the lock target `x` is rooted in the frame
-(`outage_armed_call`). This is the per-call premise of the outage lock carry.
+(`outage_armed_call_replay`). The coarser `outage_armed_call` suffices at event exit.
 
 The finalized root of the call frame is comparable with `a` (a narrow input). When it is above
 `a`, it is below the post-event finalized root (`fgBeforeCall_F_anc`). Otherwise the lock
@@ -138,14 +138,14 @@ private theorem call_extends (clean : CleanRun r)
 
 open Classical in
 /-- **The armed node at a logged AC call of the outage.** For a logged AC call of `y` at event
-`j` holding the retargeted seed lock at `x`, with `a ⪯ x`: the post-event finalized root covers
+`j` holding the retargeted seed lock at `x`, with `a ⪯ x`: the call's finalized root covers
 `a`, or `a` is above the call frame's finalized root (in the run and in the frame), in the
 call's AC domain, and `x` is rooted in the frame. Inputs beyond the run: the honest FG rows of
 the replayed store are comparable with `a` (`hrows`, supplied by the outer lock induction), the
 call frame's finalized root is comparable with `a` (`hF`), the readiness of a FULL `a` that is
 itself the lock target (`hReady`; below a strictly higher target the replayed store supplies it,
 `armed_call_ready_below`), and the stopping witness of a non-PENDING `a` (`hTop`). -/
-theorem outage_armed_call (clean : CleanRun r) {T b₀ b₁ : Time}
+theorem outage_armed_call_replay (clean : CleanRun r) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) {y : V} {j : Nat} (hj : HonestCut r y (j + 1))
     {a : Node} {seed : Lock} (p : Nat) (e : LogEntry (params (Reads.atCut r y j)))
     (he : (eventLog r y j)[p]? = some e)
@@ -163,7 +163,7 @@ theorem outage_armed_call (clean : CleanRun r) {T b₀ b₁ : Time}
         B ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds B C a.status) :
     let sp := params (Reads.atCut r y j)
     let Φ := eraseFrame ℓ.frame
-    RunExtends r a ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ ∨
+    RunExtends r a ⟨ℓ.frame.F.root, .pending⟩ ∨
       (RunExtends r ⟨ℓ.frame.F.root, .pending⟩ a ∧
         Extends Φ ⟨Φ.F.root, .pending⟩ a ∧ AC.domain sp (eraseState e.acPre) Φ Φ.tree a ∧
         ∃ B ∈ Φ.tree, B.root = x.root) := by
@@ -176,19 +176,7 @@ theorem outage_armed_call (clean : CleanRun r) {T b₀ b₁ : Time}
   have hFst : st.F ∈ st.tree := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
   have hFroot : ℓ.frame.F.root = st.F.root := by rw [hf]; rfl
   rcases hF with haF | hFa
-  · -- the call frame's root is above `a`, and below the post-event root
-    left
-    obtain ⟨hst, hanc⟩ := fgBeforeCall_F_anc (r := r) y p (Nat.lt_succ_self j)
-    have hn := Family.nodeChain_atCut r y (j + 1)
-    have hHon : (Reads.atCut r y (j + 1)).node.fg.tree ⊆ HonestBlocks r := fun _ h =>
-      store_subset_honestBlocks clean.1 hj.1 hj.2 h
-    have hFj : (Reads.atCut r y (j + 1)).node.fg.F ∈ (Reads.atCut r y (j + 1)).node.fg.tree :=
-      (Goldilocks.Store.cache_invariants _ _ _ _ (AC.nodeChain_iff.mp hn).1).1
-    have hstep : RunExtends r ⟨st.F.root, .pending⟩
-        ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ :=
-      ⟨_, hHon hFj, honest_extends_of_anc hn hHon ⟨_, hFj, rfl, hanc⟩ _⟩
-    rw [hFroot] at haF
-    exact runExtends_trans haF hstep
+  · exact Or.inl haF
   right
   rw [hFroot] at hFa
   -- the lock target's block is held and above the root
@@ -254,6 +242,41 @@ theorem outage_armed_call (clean : CleanRun r) {T b₀ b₁ : Time}
   have hDom := AC.domain_on_line_tree (sp := sp) (A := eraseState e.acPre) hRoot hRooted hbx hxb
     hReady' (fun hs => hTop hs _ hbx.1 hxb.symm) a .refl
   exact ⟨hFa_run, hLocal, hDom, hxΦ⟩
+
+/-- Call-frame coverage implies coverage at event exit. -/
+theorem outage_armed_call (clean : CleanRun r) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) {y : V} {j : Nat} (hj : HonestCut r y (j + 1))
+    {a : Node} {seed : Lock} (p : Nat) (e : LogEntry (params (Reads.atCut r y j)))
+    (he : (eventLog r y j)[p]? = some e)
+    (ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))) (hc : e.cut = .ac ℓ)
+    (x : Node) (hax : RunExtends r a x) (hx : { seed with target := x } ∈ e.acPre.locks)
+    (hrows : ∀ Y ∈ (fgBeforeCall r y j p).tree, ∀ row ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (j + 1)) →
+      CompatibleNodes r a ⟨row.T, .pending⟩)
+    (hF : CompatibleNodes r a ⟨ℓ.frame.F.root, .pending⟩)
+    (hReady : let Φ := eraseFrame ℓ.frame
+      a = x → a.status = .full → ∀ B ∈ Φ.tree, B.root = a.root →
+        ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id)
+    (hTop : let Φ := eraseFrame ℓ.frame
+      a.status ≠ .pending → ∀ B ∈ Φ.tree, B.root = a.root →
+        B ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds B C a.status) :
+    let sp := params (Reads.atCut r y j)
+    let Φ := eraseFrame ℓ.frame
+    RunExtends r a ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ ∨
+      (RunExtends r ⟨ℓ.frame.F.root, .pending⟩ a ∧
+        Extends Φ ⟨Φ.F.root, .pending⟩ a ∧ AC.domain sp (eraseState e.acPre) Φ Φ.tree a ∧
+        ∃ B ∈ Φ.tree, B.root = x.root) := by
+  intro sp Φ
+  apply (outage_armed_call_replay clean hout hj p e he ℓ hc x hax hx hrows hF hReady hTop).imp_left
+  intro haF
+  rw [acCall_frame_eq_replay he hc] at haF
+  obtain ⟨_, hanc⟩ := fgBeforeCall_F_anc (r := r) y p (Nat.lt_succ_self j)
+  have hn := Family.nodeChain_atCut r y (j + 1)
+  have hHon : (Reads.atCut r y (j + 1)).node.fg.tree ⊆ HonestBlocks r := fun _ h =>
+    store_subset_honestBlocks clean.1 hj.1 hj.2 h
+  have hFj : (Reads.atCut r y (j + 1)).node.fg.F ∈ (Reads.atCut r y (j + 1)).node.fg.tree :=
+    (Goldilocks.Store.cache_invariants _ _ _ _ (AC.nodeChain_iff.mp hn).1).1
+  exact runExtends_trans haF ⟨_, hHon hFj, honest_extends_of_anc hn hHon ⟨_, hFj, rfl, hanc⟩ _⟩
 
 /-! ### A retargeted lock keeps a FULL target's payload ready
 
