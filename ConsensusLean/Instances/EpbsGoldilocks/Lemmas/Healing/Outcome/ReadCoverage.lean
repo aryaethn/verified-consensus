@@ -172,7 +172,7 @@ theorem healed_seed_of_writer (clean : CleanRun r) {y : V} {j p m : Nat} {x q : 
         l.slot = m ∧ RunExtends r q l.target)
     (stable : SelectionStable r y j p q) (domain : WriteDomain r y j p q)
     (clip : DeadlineClip r y j p q)
-    (held : ∀ p' (e' : LogEntry (params (Reads.atCut r y j))) ℓ', p ≤ p' →
+    (frames : ∀ p' (e' : LogEntry (params (Reads.atCut r y j))) ℓ', p ≤ p' →
       (eventLog r y j)[p']? = some e' → e'.cut = .ac ℓ' →
       ∃ X ∈ (eraseFrame ℓ'.frame).tree,
         (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = q.root) :
@@ -181,7 +181,7 @@ theorem healed_seed_of_writer (clean : CleanRun r) {y : V} {j p m : Nat} {x q : 
   · obtain ⟨l, hl, hs, hq⟩ := regular e he ℓ hc hr
     exact ⟨l, hl, hs, runExtends_trans hx hq⟩
   · obtain ⟨l, hl, _, hs, hq, -⟩ :=
-      optimistic_select_held clean.1 clean.2 he hc hon hU hsel stable domain clip held
+      optimistic_select_held clean.1 clean.2 he hc hon hU hsel stable domain clip frames
     exact ⟨l, hl, hs.trans hm, runExtends_trans hx hq⟩
 
 open Family Goldilocks in
@@ -376,12 +376,10 @@ theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
 its actual indexed confirmation. Otherwise the latest write is at or before the base,
 so `PreBaseTipCovered` supplies the source, without assuming the reader held its lock. -/
 theorem healedQ_of_nonfloor_read (hv : (epbsSystem ep V).Valid r)
-    {g d z : Time} {y : V} {j : Nat} {b' : Time} {P' : Node → Nat → Prop}
-    (pre : PreBaseTipCovered r g d z d (fun _ _ => True) b' P')
+    {g d z : Time} {y : V} {j : Nat} (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
     (ready : ReadyCut r y j) (hd : d < r.2.cutTime j) (hjz : r.2.cutTime j ≤ z)
     (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
-    ∃ q, HealedQ r g d z (fun _ _ => True) b' P' q ∧
-      RunExtends r (confirmedReadAtCut r y j) q := by
+    ∃ q, HealedQ r g d z (fun _ _ => True) q ∧ RunExtends r (confirmedReadAtCut r y j) q := by
   have hj : HonestCut r y j := ⟨ready.1, ready.2.1⟩
   have pre' := preBaseTipCovered_iff.mp pre y j ready hd hjz hne
   rcases Compat.latestConfirmed_writer r hv y j with hgen | ⟨a, ha, p, e, he, ℓ, hc, hw⟩
@@ -397,8 +395,8 @@ theorem healedQ_of_nonfloor_read (hv : (epbsSystem ep V).Valid r)
     have hon : r.2.point.HonestAt y (evtTime r a) :=
       fun hf => hj.2 (r.2.point.faultyAt_mono ht hf)
     have hpath := (confirmedReadAtCut_record_or_floor r y j).2.resolve_left hne
-    exact ⟨_, healedQ_iff.mpr (Or.inr (Or.inl (confRecord_iff.mpr
-      ⟨y, a, p, m, hm, hda, ht.trans hjz, hon, trivial⟩))), runExtends_of_honestCut hv hj hpath⟩
+    exact ⟨_, healedQ_iff.mpr (Or.inr (confRecord_iff.mpr
+      ⟨y, a, p, m, hm, hda, ht.trans hjz, hon, trivial⟩)), runExtends_of_honestCut hv hj hpath⟩
   · exact pre' (Or.inr ⟨a, ha, le_of_not_gt hda, p, e, he, ℓ, hc, hw⟩)
 
 /-- Both kinds of healed source carry their exact refined prefixes to honest
@@ -480,15 +478,14 @@ theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b d z : Time} {
     (drained : DrainedAt ep r g b u z) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail)
     (carry : CarriedOn r g z d z (fun _ _ => True))
-    {b' : Time} {P' : Node → Nat → Prop}
-    (pre : PreBaseTipCovered r g d z d (fun _ _ => True) b' P')
+    (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
     {y : V} {i j k s : Nat} (hjk : j ≤ k) (hj : ReadyCut r y j) (hd : d < r.2.cutTime j)
     (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
     (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
     (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 3 * r.1.ΔAC)))
     (hik : i < k) (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
     (older : ∀ q, RunExtends r (confirmedReadAtCut r y j) q →
-      HealedQ r g d z (fun _ _ => True) b' P' q →
+      HealedQ r g d z (fun _ _ => True) q →
       (∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
         ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
           r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
@@ -660,8 +657,27 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
     exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
   · exact live h
 
-/-- The three conclusions of `HealthyReadPoint.healed`, using the opening's regular deadline
-`d` as the base of the confirmation family. A record written at or before `d` uses the
+/-- A drain at `u` gives `max g 0 + 10Δ < ts u` (the drained slot is `2k + 8` past the GST's). -/
+private theorem gst_margin_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :
+    max g 0 + 10 * r.1.ΔAC < slotStart r u := by
+  have hΔ := r.1.ΔAC_pos
+  have hgk := gstSlot_add_le_of_drained hD
+  have hk := ep.two_le_k
+  have hq0 : 0 ≤ max g 0 / (4 * r.1.ΔAC) := Int.ediv_nonneg (le_max_right g 0) (by linarith)
+  have hmod := Int.emod_lt_of_pos (max g 0) (show (0 : Time) < 4 * r.1.ΔAC by linarith)
+  have hdiv := Int.emod_add_mul_ediv (max g 0) (4 * r.1.ΔAC)
+  have hslot : (((max g 0 / (4 * r.1.ΔAC)).toNat : Nat) : Time) + 2 * ep.k + 8 ≤ u := by
+    exact_mod_cast hgk
+  have hto : (((max g 0 / (4 * r.1.ΔAC)).toNat : Nat) : Time) = max g 0 / (4 * r.1.ΔAC) :=
+    Int.toNat_of_nonneg hq0
+  have hmod0 := Int.emod_nonneg (max g 0) (show (4 * r.1.ΔAC : Time) ≠ 0 by linarith)
+  change max g 0 + 10 * r.1.ΔAC < 4 * r.1.ΔAC * (u : Time)
+  have hkt : (2 : Time) ≤ ep.k := by exact_mod_cast hk
+  nlinarith
+
+/-- The three conclusions of `HealthyReadPoint.healed`, using `ts(B.slot) − 1` as the base of
+the confirmation family (after `max g 0 + 10Δ` by the drain), so that every record above the
+opening is a post-base confirmation output; a record written at or before the base uses the
 pre-base input. The same raw-head coverage condition serves both forward reads and
 the opening prefix; opening confirmation transport is supplied separately. -/
 theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
@@ -669,10 +685,9 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {b' : Time} {P' : Node → Nat → Prop} :
+    (hAdm : Admissible ep r avail) :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
-    b' ≤ d → CarriedOn r g z b' d P' → PreSameSlotComparable r b' d z P' (fun _ _ => True) →
-    PreBaseTipCovered r g d z d (fun _ _ => True) b' P' →
+    PreBaseTipCovered r g (slotStart r B.slot - 1) z d (fun _ _ => True) →
     ((∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
       confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
@@ -691,24 +706,25 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
-  intro d hb'd hE' hS' pre head opening
+  intro d pre head opening
   have : Nonempty V := ⟨r.2.key B.proposer⟩
   have htime := proposed_evtTime hB.1
   have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
     simpa only [htime] using margin
-  have hb : max g 0 + 10 * r.1.ΔAC ≤ d := by
+  have hb : max g 0 + 10 * r.1.ΔAC ≤ slotStart r B.slot - 1 :=
+    Int.le_sub_one_of_lt (gst_margin_of_drained hD)
+  have hbu : 4 * r.1.ΔAC * B.slot ≤ slotStart r B.slot - 1 + 1 := by
+    rw [sub_add_cancel]; rfl
+  have hbd : slotStart r B.slot - 1 ≤ d := by
     dsimp only [d]
-    linarith only [hslotMargin]
-  have hbu : 4 * r.1.ΔAC * B.slot ≤ d :=
-    le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)
+    linarith only [r.1.ΔAC_pos]
   have hdz : d ≤ z := by simpa only [htime] using deadline
-  have hmargin : g + 6 * r.1.ΔAC ≤ d := by
+  have hmargin : g + 6 * r.1.ΔAC ≤ slotStart r B.slot - 1 := by
     linarith only [le_max_left g 0, r.1.ΔAC_pos, hb]
   refine ⟨?_, ?_, ?_⟩
   · intro y w j k hj hk hjz hkz hy hw
     rw [htime] at hj hk
-    exact healedReads_compatible_drained hclean.1 hclean.2 hD hAdm hb hbu le_rfl hdz hb'd hE' hS'
-      pre
+    exact healedReads_compatible_drained hclean.1 hclean.2 hD hAdm hb hbu hbd hdz pre
       hy hw hj hk hjz hkz
   · intro y j k hjk hj hkz hy hk
     rw [htime] at hj
@@ -723,8 +739,8 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     exact confirmed_forward_of_comparable_writes hclean hjk hon
       (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD
         (effStatusCarried_of_drained hclean.1 hclean.2 hD hAdm)
-        (confirmationCarried_iff.mpr carried) (carried.mono le_rfl hdz) same
-        hb'd le_rfl hdz hE' hS' (fun _ _ _ _ _ _ _ _ _ => trivial) pre hjk hy hk hj hkz)
+        (confirmationCarried_iff.mpr (carried.mono hbd le_rfl)) (carried.mono le_rfl hdz) same
+        (fun _ _ _ _ _ _ _ _ _ => trivial) pre hbd hjk hy hk hj hkz)
       (head.1 y j k hjk hj hkz hy hk hf)
   · intro y t ht hz hy
     have hdt : d ≤ t := by simpa only [htime] using ht

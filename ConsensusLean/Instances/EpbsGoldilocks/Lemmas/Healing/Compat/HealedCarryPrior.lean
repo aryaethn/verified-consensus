@@ -109,7 +109,7 @@ set_option backward.isDefEq.respectTransparency false in
 theorem lockCarryCore_confLock_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) :
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) :
     LockCarryCore r z (ConfLock r b z fun _ _ => True) := by
   have hΔ := r.1.ΔAC_pos
   set σ := (g / (4 * r.1.ΔAC)).toNat + 1
@@ -208,7 +208,7 @@ step from the global beacon carry (`ballotAbove_of_joint_sources`) through
 theorem carriedOn_confLock_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) :
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) :
     CarriedOn r g z b z fun _ _ => True := by
   have hΔ := r.1.ΔAC_pos
   set σ := (g / (4 * r.1.ΔAC)).toNat + 1
@@ -249,10 +249,8 @@ domain and the anchor discharged: for a base `b ≤ d ≤ z` after the drain slo
 theorem healedReads_compatible_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) (hbd : b ≤ d) (hdz : d ≤ z)
-    {b' : Time} {P' : Node → Nat → Prop} (hb'b : b' ≤ b) (hE' : CarriedOn r g z b' b P')
-    (hS' : PreSameSlotComparable r b' b z P' fun _ _ => True)
-    (hPre : PreBaseTipCovered r g b z d (fun _ _ => True) b' P') {y w : V} {j k : Nat}
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) (hbd : b ≤ d) (hdz : d ≤ z)
+    (hPre : PreBaseTipCovered r g b z d fun _ _ => True) {y w : V} {j k : Nat}
     (hyj : ReadyCut r y j) (hwk : ReadyCut r w k) (hj : d < r.2.cutTime j)
     (hk : d < r.2.cutTime k) (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
@@ -262,7 +260,7 @@ theorem healedReads_compatible_drained (hv : (epbsSystem ep V).Valid r) [Nonempt
     (hCO.mono le_rfl hdz)
     (sameSlotConfirmationsComparable_of_drained hv hnc hD
       (by linarith [le_max_left g 0, r.1.ΔAC_pos]) _)
-    hb'b hbd hdz hE' hS' (fun _ _ _ _ _ _ _ _ _ => trivial) hPre hyj hwk hj hk hjz hkz
+    (fun _ _ _ _ _ _ _ _ _ => trivial) hPre hyj hwk hj hk hjz hkz
 
 end Consensus.EpbsGoldilocks
 
