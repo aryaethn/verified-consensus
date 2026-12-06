@@ -1,10 +1,210 @@
 module
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Accountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing
 
 public section
 namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape
+open ProtocolBlocks
+
+/-- The accepted generic certificate retains precisely the native counting
+event, including the finality choice and the complete height-advance guard. -/
+theorem selectedCountedQuorum_countedAt (gp : FGParams)
+    {chain : List (FGBlock gp.n)} {pair : InstalledPair gp.n} {j root : Nat}
+    {Q : Finset (Fin gp.n)}
+    (cert : SelectedCountedQuorum (FGExecution.dynasty gp) chain pair j root Q) :
+    ∃ cfg candidate, (cfg.previous, cfg.current) = pair ∧
+      CountedAt gp chain j cfg Q candidate := by
+  classical
+  obtain ⟨pre, B, suf, s, t, hc, hs, ht, hi, arm⟩ :=
+    ((FGExecution.dynasty gp).countedAtHeight_iff _ _ _ _ _).mp
+      ((selectedCountedQuorum_iff _ _ _ _ _ _).mp cert)
+  rw [FGExecution.dynasty_replay] at hs
+  change stateTransition gp s B = some t at ht
+  change (s.cfg.previous, s.cfg.current) = pair at hi
+  subst pair
+  rw [QuorumFamily.installed_quorum] at arm
+  let : DecidablePred (dualQuorum s.cfg) := fun Q => Classical.propDecidable _
+  have arm :
+    ((j, root) ∈ (countingState s B).pending ∧ Q = (countingState s B).fin j ∧
+      dualQuorum s.cfg Q ∧
+      (FG.QuorumStep.heightEvents (dualQuorum s.cfg) gp.δt (countingState s B)).hF = j ∧
+      (FG.QuorumStep.heightEvents (dualQuorum s.cfg) gp.δt (countingState s B)).F = root) ∨
+    ((countingState s B).h = j ∧ (countingState s B).Th = root ∧
+      ((Q = (countingState s B).target ∧ dualQuorum s.cfg Q ∧
+        FG.QuorumStep.justifies (dualQuorum s.cfg)
+          (FG.QuorumStep.finalizePrune (dualQuorum s.cfg) (countingState s B))) ∨
+       (¬ FG.QuorumStep.justifies (dualQuorum s.cfg)
+          (FG.QuorumStep.finalizePrune (dualQuorum s.cfg) (countingState s B)) ∧
+        Q = (countingState s B).prog ∧ dualQuorum s.cfg Q ∧
+        FG.QuorumStep.timesOut (dualQuorum s.cfg) gp.δt
+          (FG.QuorumStep.finalizePrune (dualQuorum s.cfg) (countingState s B))))) := by
+    simpa only [countingState] using arm
+  rw [FG.Dynasty_finalizedCountingState_quorumStep] at arm
+  have bits := finalizedCountingState_eq s.cfg (countingState s B)
+  obtain ⟨F, hF, hf, _⟩ := bits
+  have hheight : (heightEvents gp.toFGParams s.cfg (countingState s B)).h = t.h :=
+    congrArg (fun u : ChainState gp.n gp.registry.App => u.h)
+      ((stateTransition_eq_some gp).mp ht).2
+  refine ⟨s.cfg, pre ++ [B], rfl, pre, B, suf, s, t, hc, rfl, hs, ht, rfl, ?_⟩
+  rcases arm with ⟨pending, rfl, hQ, hj, hr⟩ | ⟨hj, _, branch⟩
+  · refine ⟨hQ, Or.inl ⟨(j, root), ?_, rfl, rfl⟩⟩
+    have final : t.hF = j ∧ t.F = root := by
+      have he := ((stateTransition_eq_some gp).mp ht).2
+      have hj' := congrArg (fun u : ChainState gp.n gp.registry.App => u.hF) he
+      have hr' := congrArg (fun u : ChainState gp.n gp.registry.App => u.F) he
+      rw [FG.Dynasty_heightEvents_quorumStep] at hj' hr'
+      simp only [FG.QuorumStep.heightEvents_decidable _ _
+        (fun Q => Classical.propDecidable (dualQuorum s.cfg Q))] at hj' hr'
+      exact ⟨hj'.symm.trans hj, hr'.symm.trans hr⟩
+    rcases stateTransition_finality gp ht with same | best
+    · have hp := (replay_ordered gp hs).pending (j, root)
+        (by simpa only [(countingState_fields s B).2.2.2.2] using pending)
+      omega
+    · simpa only [final.1, final.2] using best
+  · have jh : j = s.h := hj.symm.trans (countingState_fields s B).1
+    rcases branch with ⟨rfl, hQ, guard⟩ | ⟨guard, rfl, hQ, timeout⟩
+    · have hg : JustificationGuard s.cfg (finalizedCountingState s.cfg (countingState s B)) :=
+        (FG.QuorumStep.justifies_iff _ _).mp guard
+      have step : s.h < t.h := by
+        unfold heightEvents at hheight
+        rw [ite_eq_left hg] at hheight
+        simp only [FG.ChainState.advance, hf] at hheight
+        rw [(countingState_fields s B).1] at hheight
+        omega
+      exact ⟨hQ, Or.inr ⟨jh, step, Or.inl ⟨hg, by rw [hf]⟩⟩⟩
+    · have hg : ¬ JustificationGuard s.cfg (finalizedCountingState s.cfg (countingState s B)) :=
+        fun h => guard ((FG.QuorumStep.justifies_iff _ _).mpr h)
+      have hto := (FG.QuorumStep.timesOut_iff _ _ _).mp timeout
+      have step : s.h < t.h := by
+        unfold heightEvents at hheight
+        rw [ite_eq_right hg, ite_eq_left hto] at hheight
+        simp only [FG.ChainState.advance, hf] at hheight
+        rw [(countingState_fields s B).1] at hheight
+        omega
+      exact ⟨hQ, Or.inr ⟨jh, step, Or.inr ⟨hg, hto.2, by rw [hf]⟩⟩⟩
+
+/-- A selected certificate on an actual held chain. The index is the installed
+pair at the accepted event, not the store's latest configuration. -/
+def HeldCounted {P : Params} {ACP : Type} {R : Registry P.n}
+    (encode : ACP → Nat) (st : Store P ACP R) (pair : InstalledPair P.n)
+    (Q : Finset (Fin P.n)) (root j : Nat) : Prop :=
+  ∃ B ∈ st.tree,
+    SelectedCountedQuorum (FGExecution.dynasty { P.fg with registry := R })
+      ((st.chains B.root).map (Store.blockView encode)) pair j root Q
+
+theorem heldCounted_countedAt {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R} {pair : InstalledPair P.n}
+    {Q : Finset (Fin P.n)} {root j : Nat}
+    (hr : Store.Reachable encode acp₀ st)
+    (hc : HeldCounted encode st pair Q root j) :
+    ∃ chain cfg candidate,
+      (∀ b ∈ chain, ∃ B ∈ st.tree, Store.blockView encode B = b) ∧
+      (cfg.previous, cfg.current) = pair ∧
+      CountedAt { P.fg with registry := R } chain j cfg Q candidate := by
+  obtain ⟨B, hB, cert⟩ := hc
+  obtain ⟨cfg, candidate, pair, counted⟩ := selectedCountedQuorum_countedAt _ cert
+  refine ⟨_, cfg, candidate, ?_, pair, counted⟩
+  intro b hb
+  obtain ⟨Z, hZ, rfl⟩ := List.mem_map.mp hb
+  exact ⟨Z, Store.chains_mem hr B.root Z hZ, rfl⟩
+
+theorem heldCounted_quorum {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R} {pair : InstalledPair P.n}
+    {Q : Finset (Fin P.n)} {root j : Nat}
+    (hr : Store.Reachable encode acp₀ st) (hc : HeldCounted encode st pair Q root j) :
+    ((QuorumFamily.installed P.n).model pair).Q Q := by
+  obtain ⟨chain, cfg, candidate, held, he, counted⟩ := heldCounted_countedAt hr hc
+  have hQ := (countedAt_snapshots _ counted).2.2.2.2
+  have hQi := (congrFun (QuorumFamily.installed_quorum cfg) Q).mpr hQ
+  exact he ▸ hQi
+
+/-- Off-chain finality returns certificates on the two actual stored ancestries,
+so each can be charged at its own reader and cut. -/
+theorem heldCounted_finalized_crossing {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st₁ st₂ : Store P ACP R}
+    (hr₁ : Store.Reachable encode acp₀ st₁) (hr₂ : Store.Reachable encode acp₀ st₂)
+    {X F W : NodeBlock P ACP} (hX : X ∈ st₁.tree)
+    (hFr : F.root = (st₁.σ X.root).F) (hW : W ∈ st₂.tree)
+    (hlt : (st₁.σ X.root).hF < (st₂.σ W.root).h)
+    (hoff : ∀ Y ∈ st₂.tree, st₂.toStore.Anc Y W → Y.root ≠ F.root) :
+    ∃ root pair pair' Q Q',
+      HeldCounted encode st₁ pair Q (st₁.σ X.root).F (st₁.σ X.root).hF ∧
+      HeldCounted encode st₂ pair' Q' root (st₁.σ X.root).hF ∧
+      ∀ v ∈ Q ∩ Q',
+        ∃ a, (∃ Y ∈ st₁.tree, st₁.toStore.Anc Y X ∧ a ∈ Y.fgPayload) ∧
+          ∃ b, (∃ Y ∈ st₂.tree, st₂.toStore.Anc Y W ∧ b ∈ Y.fgPayload) ∧
+            a.val = v ∧ FG.slashable a b := by
+  obtain ⟨root, pair, pair', Q, Q', hc, hc', votes⟩ :=
+    (store_execution hr₁).finalized_counted_crossing (store_execution hr₂)
+      (Store.tree_coherent hr₁).2.2 (Store.tree_coherent hr₂).2.2 hX hFr hW hlt hoff
+  refine ⟨root, pair, pair', Q, Q', ⟨X, hX, ?_⟩, ⟨W, hW, ?_⟩, votes⟩
+  · simpa only [store_execution_chains, store_execution_embed] using hc
+  · simpa only [store_execution_chains, store_execution_embed] using hc'
+
+/-- Conflicting equal-height justifications retain accepted target certificates
+on the same two held ancestries as their slashable attestation witnesses. -/
+theorem heldCounted_justified_crossing {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st₁ st₂ : Store P ACP R}
+    (hr₁ : Store.Reachable encode acp₀ st₁) (hr₂ : Store.Reachable encode acp₀ st₂)
+    {B B' : NodeBlock P ACP} (hB : B ∈ st₁.tree) (hB' : B' ∈ st₂.tree)
+    (he : (st₁.σ B.root).hj = (st₂.σ B'.root).hj)
+    (hne : (st₁.σ B.root).J ≠ (st₂.σ B'.root).J) :
+    ∃ pair pair' Q Q',
+      HeldCounted encode st₁ pair Q (st₁.σ B.root).J (st₁.σ B.root).hj ∧
+      HeldCounted encode st₂ pair' Q' (st₂.σ B'.root).J (st₁.σ B.root).hj ∧
+      ∀ v ∈ Q ∩ Q',
+        ∃ a, (∃ Y ∈ st₁.tree, st₁.toStore.Anc Y B ∧ a ∈ Y.fgPayload) ∧
+          ∃ b, (∃ Y ∈ st₂.tree, st₂.toStore.Anc Y B' ∧ b ∈ Y.fgPayload) ∧
+            a.val = v ∧ FG.slashable a b := by
+  obtain ⟨pair, pair', Q, Q', hc, hc', votes⟩ :=
+    (store_execution hr₁).justified_counted_crossing (store_execution hr₂)
+      (Store.tree_coherent hr₁).2.2 (Store.tree_coherent hr₂).2.2 hB hB' he hne
+  refine ⟨pair, pair', Q, Q', ⟨B, hB, ?_⟩, ⟨B', hB', ?_⟩, votes⟩
+  · simpa only [store_execution_chains, store_execution_embed] using hc.counted
+  · simpa only [store_execution_chains, store_execution_embed] using hc'.counted
+
+/-- Native cache extraction supplies the accepted naming test, with its semantic
+height and installed pair, and transports every signer to the same held tree. -/
+theorem heldCounted_cache_quorum {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hr : Store.Reachable encode acp₀ st) {B : NodeBlock P ACP} (hB : B ∈ st.tree)
+    {root : Nat} (hroot : (st.σ B.root).J = root ∨ (st.σ B.root).F = root) :
+    root = P.genesisRoot ∨ ∃ pair Q j, HeldCounted encode st pair Q root j ∧
+      ∀ v ∈ Q, ∃ Z ∈ st.tree, ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = root := by
+  classical
+  let E := FGExecution.dynasty { P.fg with registry := R }
+  let C := store_execution hr
+  have named := replay_cache_quorum E (C.replay B hB)
+  rw [C.view_stateAt] at named
+  have hn : root = P.genesisRoot ∨ NamedQuorum E ((C.chains B.root).map C.embed) root := by
+    rcases hroot with he | he
+    · exact he ▸ named.1
+    · exact he ▸ named.2
+  rcases hn with hg | hn
+  · exact Or.inl hg
+  obtain ⟨pre, b, suf, s, t, Q, he, hs, ht, hQ, hTh, hj, heQ, votes⟩ :=
+    (namedQuorum_iff _ _ _).mp hn
+  have selected : SelectedJustificationQuorum E ((C.chains B.root).map C.embed)
+      (E.index s) Q root (E.view s).h :=
+    (selectedJustificationQuorum_iff _ _ _ _ _ _).mpr
+      ⟨pre, b, suf, s, t, he, hs, ht, rfl, rfl, hTh, hj, hQ, heQ⟩
+  have held : ∀ z ∈ (C.chains B.root).map C.embed,
+      ∃ Z ∈ st.tree, Store.blockView encode Z = z := by
+    intro z hz
+    obtain ⟨Z, hZ, rfl⟩ := List.mem_map.mp hz
+    exact ⟨Z, C.held B hB Z hZ, congrFun (store_execution_embed hr).symm Z⟩
+  refine Or.inr ⟨E.index s, Q, (E.view s).h,
+    ⟨B, hB, ?_⟩, fun v hv => ?_⟩
+  · simpa only [C, store_execution_chains, store_execution_embed] using selected.counted
+  · obtain ⟨a, ha, hav, haT⟩ := votes v hv
+    change a ∈ (((C.chains B.root).map C.embed).map E.block).flatMap FG.FGBlock.atts at ha
+    obtain ⟨b, hb, ha⟩ := List.mem_flatMap.mp ha
+    obtain ⟨eb, heb, rfl⟩ := List.mem_map.mp hb
+    obtain ⟨Z, hZ, hz⟩ := held eb heb
+    rw [← hz] at ha
+    exact ⟨Z, hZ, a, ha, hav, haT⟩
 
 /-- Conflicting non-timeout target votes at one height are stock E2 evidence.
 No finality vote or stronger timeout slashing rule is used. -/
