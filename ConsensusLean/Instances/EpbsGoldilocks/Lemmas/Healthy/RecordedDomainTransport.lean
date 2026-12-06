@@ -19,6 +19,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.SameSlotWriterSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.WalkHeadWitness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
@@ -413,6 +414,41 @@ theorem deadline_walk_start_or_older {g hi : Time} {s M : Nat} {top : Prop}
     · exact Or.inr (Or.inr h)
   · exact Or.inl ⟨L, hL, hLs, haL, hroot⟩
 
+/-- Early casts and deadline casts reduce the warm-window obligation to an older lock on
+the actual pre-cut anchor line. -/
+theorem walkHeadViable_of_older_anchor {g hi : Time} {s M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hW : FrameWindow r (slotStart r s) hi M top J)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : slotStart r s ≤ evtTime r j)
+    (hjh : evtTime r j ≤ hi) (hg : g ≤ slotStart r (a.slot - 1)) (hs : 0 < a.slot) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∀ A, WalkInput sp q false A →
+      let x := (AC.walk sp A q.frame q.time false).2.1
+      let H := AC.beacon sp q.frame x
+      a.target = AC.present x (H.slot == sp.slot q.time) →
+      (∀ aq dq, q.walkDomain = some (aq, dq) → aq ≠ ⟨q.frame.F.root, .pending⟩ →
+        ∀ L ∈ (Reads.atCut r y j).node.ac.locks, L.slot ≠ a.slot → Extends q.frame aq L.target →
+          (∃ B ∈ q.frame.tree, B.root = aq.root) →
+          (dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) ∨
+            H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+              C.parent = some H.root ∧ C.slot = sp.slot q.time) →
+      H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+        C.parent = some H.root ∧ C.slot = sp.slot q.time := by
+  intro sp A hA x H htarget hOlder
+  have hv := hh.1.1
+  obtain ⟨-, -, -, hle⟩ := head_cast_sends hv hq hqa
+  rcases hle.lt_or_eq with he | hd
+  · exact Or.inl (early_cast_walk_beacon_viable hh hW hq hqa hy hjl hjh he A htarget)
+  apply walk_beacon_viable_or_gate_of_anchor hh.1
+    (horizon_faults_below_intersection hh.2.2.2.1.1) hq hqa hs A hA
+  intro aq dq ha hf
+  rcases deadline_walk_start_or_older hh hW hq hqa hy hjl hjh hg hs hd ha hf hA with
+      ⟨L, hL, hLs, haL, hroot⟩ | h
+  · exact hOlder aq dq ha hf L hL hLs haL hroot
+  · exact h
+
 /-- **A viable prior-walk witness selects its line at the receiving cast.** This uses the
 receiver's receipts, without identifying its walk input with the prior call's replay state. -/
 theorem dq_below_priorWalkWitness {g lo hi : Time} {M : Nat} {top : Prop}
@@ -450,8 +486,10 @@ theorem freshFullReady_of_early_ready (hv : (epbsSystem ep V).Valid r) {y : V} {
     (hrdy : ReadyPayload B₀ (Reads.atCut r y k).node.ac.holds
       (Reads.atCut r y k).node.ac.sampled id) :
     let sp := Family.params (Reads.atCut r y j)
+    (∀ B ∈ q.frame.tree, B.root = B₀.root → ReadyPayload B A.holds A.sampled id) ∧
+    A.targetStamp ⟨B₀.root, .full⟩ < ETime.of (freeze sp (sp.slot q.time)) ∧
     AC.freshFullReady sp A q.frame (sp.slot q.time) ⟨B₀.root, .full⟩ := by
-  intro sp C hC _ hCx
+  intro sp
   have hc := castState_iff.mp hA
   obtain ⟨hKeep, hEnv, hObs⟩ := hc.1.2
   have hUniq := hc.2.2.2.2.2.2.2.2.2.2.1
@@ -462,19 +500,30 @@ theorem freshFullReady_of_early_ready (hv : (epbsSystem ep V).Valid r) {y : V} {
     rcases hKeep _ hw with h | h
     · exact h
     · rwa [Family.blocks_erased hv y j _ hw] at h
-  have hCe : C = eraseBlock B₀ := hUniq _ w hAw C hC (congrArg Node.root hCx).symm
-  subst hCe
   obtain ⟨P, ⟨u, hu⟩, hPb, τ, hτ⟩ := hrdy
   obtain ⟨m, hm, hmu, -⟩ := envelope_receipt_cut r.2 hv y hkl hu
   have hmk := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono m k hm hkl
   change r.2.cutTime m ≤ r.2.cutTime k at hmk
   rw [hmu] at hmk
   have hτk : τ ≤ r.2.cutTime k := sample_time_le_cut r.2 hv y hkl hτ
+  have hPu := hEnv _ (envelope_mono r.2 hv y hkj hjl.le hu)
+  have hPτ := hObs _ (samples_mono r.2 y hkj hτ)
+  have hPb' : P.Binds (eraseBlock B₀) id := hPb
+  refine ⟨?_, ?_, ?_⟩
+  · intro C hC hCr
+    rw [hUniq _ w hAw C hC hCr]
+    exact ⟨P, ⟨u, hPu⟩, hPb', τ, hPτ⟩
+  · simp only [State.targetStamp, ↓reduceIte, max_lt_iff]
+    exact ⟨stamp_lt_of_entry hAw rfl (hwt.trans_lt hkf),
+      stamp_lt_of_entry hPu ⟨eraseBlock B₀, w, hAw, rfl, hPb'⟩ (hmk.trans_lt hkf)⟩
+  intro C hC _ hCx
+  have hCe : C = eraseBlock B₀ := hUniq _ w hAw C hC (congrArg Node.root hCx).symm
+  subst hCe
   obtain ⟨h0, h1, h2, h3⟩ := hPb
   right
   refine ⟨⟨(eraseBlock B₀, w), hAw, rfl, hwt.trans_lt hkf⟩,
-    (P, u), hEnv _ (envelope_mono r.2 hv y hkj hjl.le hu), ⟨h0, h1, h2, h3⟩, hmk.trans_lt hkf,
-    (⟨P.slot, P.root, P.payload⟩, τ), hObs _ (samples_mono r.2 y hkj hτ), ?_, hτk.trans_lt hkf⟩
+    (P, u), hPu, ⟨h0, h1, h2, h3⟩, hmk.trans_lt hkf,
+    (⟨P.slot, P.root, P.payload⟩, τ), hPτ, ?_, hτk.trans_lt hkf⟩
   change (⟨P.slot, P.root, P.payload⟩ : PayloadId) = ⟨B₀.slot, B₀.root, B₀.acPayload.bid.digest⟩
   rw [h1, h2, ← h3]
   rfl
@@ -499,6 +548,8 @@ theorem freshFullReady_of_prior_domain (hv : (epbsSystem ep V).Valid r) {y : V} 
     (hΦk : ∀ D ∈ S, ∃ D₀ ∈ (Reads.atCut r y k).node.fg.tree,
       D₀.root = D.root ∧ D₀.slot = D.slot ∧ D₀.acPayload.bid = D.acPayload.bid) :
     let sp := Family.params (Reads.atCut r y j)
+    (∀ B ∈ q.frame.tree, B.root = X → ReadyPayload B A.holds A.sampled id) ∧
+    A.targetStamp ⟨X, .full⟩ < ETime.of (freeze sp (sp.slot q.time)) ∧
     AC.freshFullReady sp A q.frame (sp.slot q.time) ⟨X, .full⟩ := by
   obtain ⟨D, hD, hDr, hcase⟩ := hdom
   rcases hcase with h | ⟨hready, -⟩
