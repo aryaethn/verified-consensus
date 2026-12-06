@@ -319,6 +319,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledOw
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedSafety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Coverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Targets
