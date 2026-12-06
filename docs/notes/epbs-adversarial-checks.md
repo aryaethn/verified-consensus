@@ -6335,3 +6335,36 @@ node (`RunExtends`, `CompatibleNodes`), not by beacon.
 
 *Stock comparison.* Stock Goldilocks has no status split and no PTC. The read walk passes X by beacon
 scores, and coverage of a beacon record needs only viability, so the case does not arise there.
+
+**§74c: Joint's clip challenge. The clip happens, but every clipping call before the cutoff also
+re-adds a fresh unclipped lock ⪰ x. §74b stands (argued).**
+
+*Which calls write y's locks between e and ts(s)+2Δ.*
+- `onMessage` and `onBlock` are `tryHead (optimistic …)` (Spec/AC.lean, epbsAC). `optimistic` runs
+  first and, while joined with t < ts(s)+2Δ, rewrites `locks := ⟨sel, s, true, fastExpiry⟩ :: live`
+  whenever it selects.
+- `tryHead` after the deadline returns A unchanged. `toFG` returns A unchanged.
+- The ts(s)+Δ tick precedes e. The next tick is `regular` at ts(s)+2Δ, the cutoff.
+- So every lock-writing call in (e, ts(s)+2Δ) is an `optimistic` call. It clips the old copies through
+  `live`, as Joint says, but it also writes the fresh selection.
+
+*The re-selection is still ⪰ x.*
+- y's ⊤ view only grows, so x keeps ≥ ¾c actual signers.
+- x is not vetoed: the anchor is ⪯ ⟨X,PENDING⟩ ⪯ x, or ⪰ x.
+- No incomparable node can also have ¾c. The two actual sets would meet in ≥ c/2 > faulty signers,
+  so some honest signer would support both, which is impossible with one ballot.
+- `deepest` therefore returns a node ⪰ x, and the stored list holds a fresh lock with target ⪰ x
+  after every such call, and at e itself.
+
+*Answers.*
+1. The sequence "write at e, unready call clips, ready read before the cutoff with no lock ⪰ x" is
+   **not valid**. The read uses the stored state of the last call, which carries a fresh target ⪰ x.
+   If y is ready, `live` keeps it in AC.domain, so the anchor is ⪰ x and no chooseStatus runs at X.
+   The PTC is never consulted.
+   - At and after the cutoff (the regular call at ts(s)+2Δ, which clips without re-adding),
+     `latest` = the slot-s ⊤ view. A's count f > e gives FULL without PTC input.
+2. An earlier read equal to x needed ReadyPayload X (the anchor ⪰ ⟨X,FULL⟩ in AC.domain, or FULL in
+   dq). That persists (no restarts after GST), and it is exactly the premise used at the later read.
+   Late PTC flips (`liveNo ∨ pair`) are possible, but no read after it consults the PTC at X.
+3. **Monotonicity is not threatened.** Before the cutoff a ready y reads ⪰ x; after it, the slot-s
+   count gives FULL. y cannot read x and later read the EMPTY side.
