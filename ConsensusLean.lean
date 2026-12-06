@@ -284,6 +284,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AcceptanceUnique
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
