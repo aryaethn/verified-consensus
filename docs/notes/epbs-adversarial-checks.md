@@ -7757,3 +7757,26 @@ casts from ts(s₀+1).
    *proposer's* F ⪯ X needs a finality-consistency argument; F is not fixed by FrameWindow. A
    weaker H2 premise, "target block in the cast frame with a viable descendant there", is the natural
    replacement, but it is not proved.
+
+**§80s: C-inv's counter to the rerouted H2. It is valid (argued), so fix 2 of §80r is dead.**
+
+- **(a) A finality quorum can form in time.** X is justified at h before v's cast, so (h, X) is
+  pending. FG attestations fall at multiples of Δ, giving the ts(a)+2Δ and ts(a)+3Δ rounds before
+  ts(a+1). Under full participation the honest attesters on X's line sign rows with fin = (h, X),
+  which makes q. A block carrying them (faulty, old-slot) reaches Q before ts(a+1).
+  `updateFinality` then moves F to X: F ≺ X ⪯ J, and X has a viable descendant. FrameWindow
+  does not constrain F.
+- **(b) The split exists at a single deadline.** Honest receipt times of D's envelope or samples
+  can differ by up to Δ. So u can be ready before ts(a)+Δ while v is not, and both cast at the
+  deadline tick. For v, X.slot ≤ a−1 gives D.slot ≤ a−2, an older split:
+  - ⟨D,FULL⟩ fails ReadyPayload;
+  - ⟨D,EMPTY⟩ has no viable EMPTY child;
+  - so v stops at PENDING and publishes ⟨D,EMPTY⟩. u goes FULL to X.
+- **Consequence.** F_Q = X ≻ D, so the root-level ProposerFloorPrev fails. Its route through H2
+  (original or rerouted) cannot be repaired at the root level.
+- **The real defect is the published EMPTY.** v publishes ⟨D,EMPTY⟩, which contradicts the
+  finalized ⟨D,FULL⟩ line. Under the §65 guard, v publishes ⟨D,PENDING⟩, an ancestor of
+  ⟨X,PENDING⟩. A node-level floor ("every previous-slot honest HEAD target is comparable with
+  ⟨F_Q, PENDING⟩") could then survive this run.
+- **Candidate fix to evaluate:** the guard (fradamt) plus a node-level ProposerFloorPrev (ours).
+  It is unchecked against the downstream heads_target_proposal argument.
