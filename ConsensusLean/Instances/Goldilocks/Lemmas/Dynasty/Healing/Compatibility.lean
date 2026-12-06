@@ -1,0 +1,454 @@
+module
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Accountability
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
+
+public section
+namespace Consensus.Goldilocks.Dynasty
+open Shape Goldilocks.AsChainShape
+open ProtocolBlocks
+
+/-- The accepted generic certificate retains precisely the native counting
+event, including the finality choice and the complete height-advance guard. -/
+theorem selectedCountedQuorum_countedAt (gp : FGParams)
+    {chain : List (FGBlock gp.n)} {pair : InstalledPair gp.n} {j root : Nat}
+    {Q : Finset (Fin gp.n)}
+    (cert : SelectedCountedQuorum (FGExecution.dynasty gp) chain pair j root Q) :
+    ∃ cfg candidate, (cfg.previous, cfg.current) = pair ∧
+      CountedAt gp chain j cfg Q candidate := by
+  classical
+  obtain ⟨pre, B, suf, s, t, hc, hs, ht, hi, arm⟩ :=
+    ((FGExecution.dynasty gp).countedAtHeight_iff _ _ _ _ _).mp
+      ((selectedCountedQuorum_iff _ _ _ _ _ _).mp cert)
+  rw [FGExecution.dynasty_replay] at hs
+  change stateTransition gp s B = some t at ht
+  change (s.cfg.previous, s.cfg.current) = pair at hi
+  subst pair
+  rw [QuorumFamily.installed_quorum] at arm
+  let : DecidablePred (dualQuorum s.cfg) := fun Q => Classical.propDecidable _
+  have arm :
+    ((j, root) ∈ (countingState s B).pending ∧ Q = (countingState s B).fin j ∧
+      dualQuorum s.cfg Q ∧
+      (FG.QuorumStep.heightEvents (dualQuorum s.cfg) gp.δt (countingState s B)).hF = j ∧
+      (FG.QuorumStep.heightEvents (dualQuorum s.cfg) gp.δt (countingState s B)).F = root) ∨
+    ((countingState s B).h = j ∧ (countingState s B).Th = root ∧
+      ((Q = (countingState s B).target ∧ dualQuorum s.cfg Q ∧
+        FG.QuorumStep.justifies (dualQuorum s.cfg)
+          (FG.QuorumStep.finalizePrune (dualQuorum s.cfg) (countingState s B))) ∨
+       (¬ FG.QuorumStep.justifies (dualQuorum s.cfg)
+          (FG.QuorumStep.finalizePrune (dualQuorum s.cfg) (countingState s B)) ∧
+        Q = (countingState s B).prog ∧ dualQuorum s.cfg Q ∧
+        FG.QuorumStep.timesOut (dualQuorum s.cfg) gp.δt
+          (FG.QuorumStep.finalizePrune (dualQuorum s.cfg) (countingState s B))))) := by
+    simpa only [countingState] using arm
+  rw [FG.Dynasty_finalizedCountingState_quorumStep] at arm
+  have bits := finalizedCountingState_eq s.cfg (countingState s B)
+  obtain ⟨F, hF, hf, _⟩ := bits
+  have hheight : (heightEvents gp.toFGParams s.cfg (countingState s B)).h = t.h :=
+    congrArg (fun u : ChainState gp.n gp.registry.App => u.h)
+      ((stateTransition_eq_some gp).mp ht).2
+  refine ⟨s.cfg, pre ++ [B], rfl, pre, B, suf, s, t, hc, rfl, hs, ht, rfl, ?_⟩
+  rcases arm with ⟨pending, rfl, hQ, hj, hr⟩ | ⟨hj, _, branch⟩
+  · refine ⟨hQ, Or.inl ⟨(j, root), ?_, rfl, rfl⟩⟩
+    have final : t.hF = j ∧ t.F = root := by
+      have he := ((stateTransition_eq_some gp).mp ht).2
+      have hj' := congrArg (fun u : ChainState gp.n gp.registry.App => u.hF) he
+      have hr' := congrArg (fun u : ChainState gp.n gp.registry.App => u.F) he
+      rw [FG.Dynasty_heightEvents_quorumStep] at hj' hr'
+      simp only [FG.QuorumStep.heightEvents_decidable _ _
+        (fun Q => Classical.propDecidable (dualQuorum s.cfg Q))] at hj' hr'
+      exact ⟨hj'.symm.trans hj, hr'.symm.trans hr⟩
+    rcases stateTransition_finality gp ht with same | best
+    · have hp := (replay_ordered gp hs).pending (j, root)
+        (by simpa only [(countingState_fields s B).2.2.2.2] using pending)
+      omega
+    · simpa only [final.1, final.2] using best
+  · have jh : j = s.h := hj.symm.trans (countingState_fields s B).1
+    rcases branch with ⟨rfl, hQ, guard⟩ | ⟨guard, rfl, hQ, timeout⟩
+    · have hg : JustificationGuard s.cfg (finalizedCountingState s.cfg (countingState s B)) :=
+        (FG.QuorumStep.justifies_iff _ _).mp guard
+      have step : s.h < t.h := by
+        unfold heightEvents at hheight
+        rw [ite_eq_left hg] at hheight
+        simp only [FG.ChainState.advance, hf] at hheight
+        rw [(countingState_fields s B).1] at hheight
+        omega
+      exact ⟨hQ, Or.inr ⟨jh, step, Or.inl ⟨hg, by rw [hf]⟩⟩⟩
+    · have hg : ¬ JustificationGuard s.cfg (finalizedCountingState s.cfg (countingState s B)) :=
+        fun h => guard ((FG.QuorumStep.justifies_iff _ _).mpr h)
+      have hto := (FG.QuorumStep.timesOut_iff _ _ _).mp timeout
+      have step : s.h < t.h := by
+        unfold heightEvents at hheight
+        rw [ite_eq_right hg, ite_eq_left hto] at hheight
+        simp only [FG.ChainState.advance, hf] at hheight
+        rw [(countingState_fields s B).1] at hheight
+        omega
+      exact ⟨hQ, Or.inr ⟨jh, step, Or.inr ⟨hg, hto.2, by rw [hf]⟩⟩⟩
+
+/-- A selected certificate on an actual held chain. The index is the installed
+pair at the accepted event, not the store's latest configuration. -/
+def HeldCounted {P : Params} {ACP : Type} {R : Registry P.n}
+    (encode : ACP → Nat) (st : Store P ACP R) (pair : InstalledPair P.n)
+    (Q : Finset (Fin P.n)) (root j : Nat) : Prop :=
+  ∃ B ∈ st.tree,
+    SelectedCountedQuorum (FGExecution.dynasty { P.fg with registry := R })
+      ((st.chains B.root).map (Store.blockView encode)) pair j root Q
+
+theorem heldCounted_countedAt {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R} {pair : InstalledPair P.n}
+    {Q : Finset (Fin P.n)} {root j : Nat}
+    (hr : Store.Reachable encode acp₀ st)
+    (hc : HeldCounted encode st pair Q root j) :
+    ∃ chain cfg candidate,
+      (∀ b ∈ chain, ∃ B ∈ st.tree, Store.blockView encode B = b) ∧
+      (cfg.previous, cfg.current) = pair ∧
+      CountedAt { P.fg with registry := R } chain j cfg Q candidate := by
+  obtain ⟨B, hB, cert⟩ := hc
+  obtain ⟨cfg, candidate, pair, counted⟩ := selectedCountedQuorum_countedAt _ cert
+  refine ⟨_, cfg, candidate, ?_, pair, counted⟩
+  intro b hb
+  obtain ⟨Z, hZ, rfl⟩ := List.mem_map.mp hb
+  exact ⟨Z, Store.chains_mem hr B.root Z hZ, rfl⟩
+
+theorem heldCounted_quorum {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R} {pair : InstalledPair P.n}
+    {Q : Finset (Fin P.n)} {root j : Nat}
+    (hr : Store.Reachable encode acp₀ st) (hc : HeldCounted encode st pair Q root j) :
+    ((QuorumFamily.installed P.n).model pair).Q Q := by
+  obtain ⟨chain, cfg, candidate, held, he, counted⟩ := heldCounted_countedAt hr hc
+  have hQ := (countedAt_snapshots _ counted).2.2.2.2
+  have hQi := (congrFun (QuorumFamily.installed_quorum cfg) Q).mpr hQ
+  exact he ▸ hQi
+
+/-- Off-chain finality returns certificates on the two actual stored ancestries,
+so each can be charged at its own reader and cut. -/
+theorem heldCounted_finalized_crossing {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st₁ st₂ : Store P ACP R}
+    (hr₁ : Store.Reachable encode acp₀ st₁) (hr₂ : Store.Reachable encode acp₀ st₂)
+    {X F W : NodeBlock P ACP} (hX : X ∈ st₁.tree)
+    (hFr : F.root = (st₁.σ X.root).F) (hW : W ∈ st₂.tree)
+    (hlt : (st₁.σ X.root).hF < (st₂.σ W.root).h)
+    (hoff : ∀ Y ∈ st₂.tree, st₂.toStore.Anc Y W → Y.root ≠ F.root) :
+    ∃ root pair pair' Q Q',
+      HeldCounted encode st₁ pair Q (st₁.σ X.root).F (st₁.σ X.root).hF ∧
+      HeldCounted encode st₂ pair' Q' root (st₁.σ X.root).hF ∧
+      ∀ v ∈ Q ∩ Q',
+        ∃ a, (∃ Y ∈ st₁.tree, st₁.toStore.Anc Y X ∧ a ∈ Y.fgPayload) ∧
+          ∃ b, (∃ Y ∈ st₂.tree, st₂.toStore.Anc Y W ∧ b ∈ Y.fgPayload) ∧
+            a.val = v ∧ FG.slashable a b := by
+  obtain ⟨root, pair, pair', Q, Q', hc, hc', votes⟩ :=
+    (store_execution hr₁).finalized_counted_crossing (store_execution hr₂)
+      (Store.tree_coherent hr₁).2.2 (Store.tree_coherent hr₂).2.2 hX hFr hW hlt hoff
+  refine ⟨root, pair, pair', Q, Q', ⟨X, hX, ?_⟩, ⟨W, hW, ?_⟩, votes⟩
+  · simpa only [store_execution_chains, store_execution_embed] using hc
+  · simpa only [store_execution_chains, store_execution_embed] using hc'
+
+/-- Conflicting equal-height justifications retain accepted target certificates
+on the same two held ancestries as their slashable attestation witnesses. -/
+theorem heldCounted_justified_crossing {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st₁ st₂ : Store P ACP R}
+    (hr₁ : Store.Reachable encode acp₀ st₁) (hr₂ : Store.Reachable encode acp₀ st₂)
+    {B B' : NodeBlock P ACP} (hB : B ∈ st₁.tree) (hB' : B' ∈ st₂.tree)
+    (he : (st₁.σ B.root).hj = (st₂.σ B'.root).hj)
+    (hne : (st₁.σ B.root).J ≠ (st₂.σ B'.root).J) :
+    ∃ pair pair' Q Q',
+      HeldCounted encode st₁ pair Q (st₁.σ B.root).J (st₁.σ B.root).hj ∧
+      HeldCounted encode st₂ pair' Q' (st₂.σ B'.root).J (st₁.σ B.root).hj ∧
+      ∀ v ∈ Q ∩ Q',
+        ∃ a, (∃ Y ∈ st₁.tree, st₁.toStore.Anc Y B ∧ a ∈ Y.fgPayload) ∧
+          ∃ b, (∃ Y ∈ st₂.tree, st₂.toStore.Anc Y B' ∧ b ∈ Y.fgPayload) ∧
+            a.val = v ∧ FG.slashable a b := by
+  obtain ⟨pair, pair', Q, Q', hc, hc', votes⟩ :=
+    (store_execution hr₁).justified_counted_crossing (store_execution hr₂)
+      (Store.tree_coherent hr₁).2.2 (Store.tree_coherent hr₂).2.2 hB hB' he hne
+  refine ⟨pair, pair', Q, Q', ⟨B, hB, ?_⟩, ⟨B', hB', ?_⟩, votes⟩
+  · simpa only [store_execution_chains, store_execution_embed] using hc.counted
+  · simpa only [store_execution_chains, store_execution_embed] using hc'.counted
+
+/-- Native cache extraction supplies the accepted naming test, with its semantic
+height and installed pair, and transports every signer to the same held tree. -/
+theorem heldCounted_cache_quorum {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hr : Store.Reachable encode acp₀ st) {B : NodeBlock P ACP} (hB : B ∈ st.tree)
+    {root : Nat} (hroot : (st.σ B.root).J = root ∨ (st.σ B.root).F = root) :
+    root = P.genesisRoot ∨ ∃ pair Q j, HeldCounted encode st pair Q root j ∧
+      ∀ v ∈ Q, ∃ Z ∈ st.tree, ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = root := by
+  classical
+  let E := FGExecution.dynasty { P.fg with registry := R }
+  let C := store_execution hr
+  have named := replay_cache_quorum E (C.replay B hB)
+  rw [C.view_stateAt] at named
+  have hn : root = P.genesisRoot ∨ NamedQuorum E ((C.chains B.root).map C.embed) root := by
+    rcases hroot with he | he
+    · exact he ▸ named.1
+    · exact he ▸ named.2
+  rcases hn with hg | hn
+  · exact Or.inl hg
+  obtain ⟨pre, b, suf, s, t, Q, he, hs, ht, hQ, hTh, hj, heQ, votes⟩ :=
+    (namedQuorum_iff _ _ _).mp hn
+  have selected : SelectedJustificationQuorum E ((C.chains B.root).map C.embed)
+      (E.index s) Q root (E.view s).h :=
+    (selectedJustificationQuorum_iff _ _ _ _ _ _).mpr
+      ⟨pre, b, suf, s, t, he, hs, ht, rfl, rfl, hTh, hj, hQ, heQ⟩
+  have held : ∀ z ∈ (C.chains B.root).map C.embed,
+      ∃ Z ∈ st.tree, Store.blockView encode Z = z := by
+    intro z hz
+    obtain ⟨Z, hZ, rfl⟩ := List.mem_map.mp hz
+    exact ⟨Z, C.held B hB Z hZ, congrFun (store_execution_embed hr).symm Z⟩
+  refine Or.inr ⟨E.index s, Q, (E.view s).h,
+    ⟨B, hB, ?_⟩, fun v hv => ?_⟩
+  · simpa only [C, store_execution_chains, store_execution_embed] using selected.counted
+  · obtain ⟨a, ha, hav, haT⟩ := votes v hv
+    change a ∈ (((C.chains B.root).map C.embed).map E.block).flatMap FG.FGBlock.atts at ha
+    obtain ⟨b, hb, ha⟩ := List.mem_flatMap.mp ha
+    obtain ⟨eb, heb, rfl⟩ := List.mem_map.mp hb
+    obtain ⟨Z, hZ, hz⟩ := held eb heb
+    rw [← hz] at ha
+    exact ⟨Z, hZ, a, ha, hav, haT⟩
+
+/-- The two crossing suppliers use the native stores at the very observation
+cuts of the selected facts. No engine-boundary replacement or independent
+choice of held ancestry is made. -/
+theorem selectedCrossingFacts {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (H : Time → Set (Fin (Fintype.card V)))
+    (facts : Generic.SelectedQuorumFacts (QuorumFamily.installed (Fintype.card V))
+      (projectedTrace S P rho hn) H)
+    (counted : facts.Counted = fun y i pair Q root j =>
+      HeldCounted AsChainShape.encodeAC
+        ((Simulation.nativeTrace S P rho hn).state y i).fg pair Q root j) :
+    Generic.SelectedCrossingFacts facts := by
+  have state (y : Fin (Fintype.card V)) (i : Nat) :
+      Trace.state (projectedTrace S P rho hn) y i =
+        Simulation.project ((Simulation.nativeTrace S P rho hn).state y i) :=
+    projectedTrace_state S P rho hn y i
+  refine ⟨?_, ?_⟩
+  · intro y i t z k u _ht _hi _hy _hu _hk _hz X F W hX hFr hW hlt hoff
+    simp only [state, Simulation.project_eq] at hX hFr hW hlt hoff ⊢
+    rw [counted]
+    exact heldCounted_finalized_crossing
+      (Simulation.nativeTrace_store_reachable S P rho hn y i)
+      (Simulation.nativeTrace_store_reachable S P rho hn z k) hX hFr hW hlt hoff
+  · intro y i t z k u _ht _hi _hy _hu _hk _hz B B' hB hB' he hne
+    simp only [state, Simulation.project_eq] at hB hB' he hne ⊢
+    rw [counted]
+    exact heldCounted_justified_crossing
+      (Simulation.nativeTrace_store_reachable S P rho hn y i)
+      (Simulation.nativeTrace_store_reachable S P rho hn z k) hB hB' he hne
+
+/-- Conflicting non-timeout target votes at one height are stock E2 evidence.
+No finality vote or stronger timeout slashing rule is used. -/
+theorem evidenceAt_of_target_target {n : Nat} {c d : List (FGBlock n)}
+    {j x y : Nat} {v : Fin n} {a b : FG.Att n}
+    (ha : a ∈ c.flatMap (·.atts)) (hb : b ∈ d.flatMap (·.atts))
+    (hav : a.val = v) (hbv : b.val = v)
+    (hah : a.h = j) (hbh : b.h = j)
+    (hat : a.timeout = false) (hbt : b.timeout = false)
+    (haT : a.T = x) (hbT : b.T = y) (hne : x ≠ y) : EvidenceAt c d j v := by
+  have he : FG.e2 a b := ⟨hah.trans hbh.symm, hat, hbt, by simpa only [haT, hbT] using hne⟩
+  exact ⟨a, ha, b, hb, hav, hbv,
+    ⟨hav.trans hbv.symm, Or.inr (Or.inr he)⟩, Or.inr (Or.inr ⟨he, hah⟩)⟩
+
+/-- At a shared captured snapshot, conflicting target certificates carry the
+same integer accountability margin as finality-versus-crossing certificates. -/
+theorem badAt_of_shared_snapshot_targets (gp : FGParams) {c d : List (FGBlock gp.n)}
+    {j x y : Nat} {a b : Cfg gp.n gp.registry.App} {qa qb : Finset (Fin gp.n)}
+    {cc cd : List (FGBlock gp.n)} {p : Snapshot (Fin gp.n)}
+    (hc : CountedAt gp c j a qa cc) (hd : CountedAt gp d j b qb cd)
+    (nc : ¬ cc.IsPrefix d) (nd : ¬ cd.IsPrefix c)
+    (ua : Uses a p) (ub : Uses b p) (pc : Captured gp c p) (pd : Captured gp d p)
+    (ne : x ≠ y)
+    (sa : ∀ v ∈ qa, ∃ att ∈ c.flatMap (·.atts),
+      att.val = v ∧ att.h = j ∧ att.timeout = false ∧ att.T = x)
+    (sb : ∀ v ∈ qb, ∃ att ∈ d.flatMap (·.atts),
+      att.val = v ∧ att.h = j ∧ att.timeout = false ∧ att.T = y) :
+    BadAt gp c d j := by
+  have hqa := dualQuorum_uses (countedAt_snapshots gp hc).2.2.2.2 ua
+  have hqb := dualQuorum_uses (countedAt_snapshots gp hd).2.2.2.2 ub
+  apply (badAt_iff gp c d j).mpr
+  refine ⟨a, b, p, p, qa, qb, qa ∩ qb, cc, cd, hc, hd, nc, nd, ua, ub, pc, pd,
+    rfl, hqa.1, Finset.Subset.refl _, ?_, quorum_intersection p qa qb hqa hqb⟩
+  intro v hv
+  obtain ⟨att, hat, hav, hah, hant, haT⟩ := sa v (Finset.mem_inter.mp hv).1
+  obtain ⟨bt, hbt, hbv, hbh, hbnt, hbT⟩ := sb v (Finset.mem_inter.mp hv).2
+  exact evidenceAt_of_target_target hat hbt hav hbv hah hbh hant hbnt haT hbT ne
+
+/-- Actual counted certificates on bounded honest-held chains use a common
+snapshot under the observation budget. Both tip bounds are retained because
+the dynasty ordering determines which orientation of the accessor is used. -/
+theorem compat_of_budget {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Shape.Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (u v : V) (i k : Nat)
+    (hi : i ≤ run.2.events.length) (hk : k ≤ run.2.events.length)
+    (hv : run.2.ExecutionValid)
+    (hu : run.2.point.HonestAt u (run.2.cutTime i))
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    : let gp : FGParams := { (S.params (Model.pubOf run.1) hn).toParams.fg with
+        registry := policyRegistry (P _).toFGPolicy }
+    ∀ {c d : List (FGBlock gp.n)} {sc td : ChainState gp.n gp.registry.App}
+    {j : Nat} {a b : Cfg gp.n gp.registry.App} {qa qb : Finset (Fin gp.n)} {cc cd}
+    (_hc : replay gp c = some sc) (_hd : replay gp d = some td)
+    (_ha : OuterAuthenticated gp c d)
+    (_countC : CountedAt gp c j a qa cc) (_countD : CountedAt gp d j b qb cd)
+    (_tipC : j < sc.h) (_tipD : j < td.h)
+    (_heldC : ∀ block ∈ c, ∃ B ∈
+      (Simulation.stateAt S (fun n => (P n).toFGPolicy) run.2 hn u i).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = block)
+    (_heldD : ∀ block ∈ d, ∃ B ∈
+      (Simulation.stateAt S (fun n => (P n).toFGPolicy) run.2 hn v k).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = block),
+    ∃ p, Uses a p ∧ Uses b p := by
+  intro gp c d sc td j a b qa qb cc cd hc hd ha countC countD tipC tipD heldC heldD
+  have no : ∀ l, ¬ BadAt _ c d l := fun l =>
+    held_badAt_excluded S P run hn u v i k hi hk hv hu hb ha.1 heldC heldD
+  by_cases order : b.dynasty ≤ a.dynasty
+  · obtain ⟨p, ua, ub, _, _⟩ := common_snapshot_of_countedAt _ hc hd ha countC countD
+      tipD (by rintro ⟨l, _, _, bad⟩; exact no l bad) order
+    exact ⟨p, ua, ub⟩
+  · obtain ⟨p, ub, ua, _, _⟩ := common_snapshot_of_countedAt _ hd hc
+      (outerAuthenticated_symm _ ha) countD countC tipC
+      (by rintro ⟨l, _, _, bad⟩; exact no l (badAt_symm _ bad)) (by omega)
+    exact ⟨p, ua, ub⟩
+
+/-- Every entry of a reachable store, including an unused key, is the view
+of its successful native replay. No held-root or signing premise is needed. -/
+theorem store_entry_replay {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hs : Store.Reachable encode acp₀ st) (r : Nat) :
+    let exe := FGExecution.dynasty { P.fg with registry := R }
+    ∃ c s, exe.replay c = some s ∧ st.σ r = exe.view s := by
+  exact ⟨_, _, (FGExecution.dynasty_replay _ _).trans
+    (Store.chains_replay hs r), rfl⟩
+
+/-- The cached justification has an actual held replay witness above its
+justified height, and that witness descends from the cached block. -/
+theorem store_justification_witness {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hs : Store.Reachable encode acp₀ st) :
+    st.J ∈ st.toStore.tree ∧ ∃ B ∈ st.toStore.tree,
+      (st.σ B.root).J = st.J.root ∧ (st.σ B.root).hj = st.hj ∧
+      st.hj < (st.σ B.root).h ∧ st.toStore.Anc st.J B := by
+  have cache := Store.cache_invariants hs
+  obtain ⟨B, hb, hj, hheight⟩ := cache.2.2.2.1
+  obtain ⟨X, hx, hr, ha⟩ := (Store.checkpoint_anc hs hb).2.1
+  have he : X = st.J := (Store.tree_coherent hs).2.1.1 hx cache.2.1
+    (hr.trans hj)
+  have ordered := replay_ordered _ (Store.chains_replay hs B.root)
+  refine ⟨cache.2.1, B, hb, hj, hheight, ?_, he ▸ ha⟩
+  exact hheight ▸ ordered.hj_lt_h
+
+/-- All live native store entries admit replay, so in particular the target
+entry read by any honest successful attest call does. -/
+theorem native_store_entry_replay {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (v : Fin (Fintype.card V)) (k r : Nat) :
+    let exe := FGExecution.dynasty { (S.params (Model.pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P _) }
+    ∃ c s, exe.replay c = some s ∧
+      ((Simulation.nativeTrace S P rho hn).state v k).fg.σ r = exe.view s := by
+  exact store_entry_replay (Simulation.nativeTrace_store_reachable S P rho hn v k) r
+
+/-- Every key of the truncated projected FG table, including an unused key,
+is the view of a successful native replay. Truncation selects an actual earlier
+cut; it does not invent a stock transition. -/
+theorem projectedFG_upTo_replay {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
+    (d : Time) (v : Fin (Fintype.card V)) (k r : Nat) :
+    let exe := FGExecution.dynasty { (S.params (Model.pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P _) }
+    ∃ c s, exe.replay c = some s ∧
+      (((projectedTrace S P rho hn).upTo d).projFG.state v k).1.σ r = exe.view s := by
+  intro exe
+  rw [RunTrace.upTo_projFG, projectedTrace_projFG]
+  obtain ⟨i, _, _, hs⟩ := Trace.upTo_state_exists (Simulation.nativeFGTrace S P rho hn)
+    (by simpa only [Simulation.nativeFGTrace_eq] using
+      Simulation.nativeTrace_time_mono S P rho hn hv) v k (d := d)
+  rw [hs, Simulation.nativeFGTrace_state]
+  exact native_store_entry_replay S P rho hn v i r
+
+/-- Shared blocks in two reachable stores have the same complete ancestry
+when roots identify blocks across their union. The readers need not coincide. -/
+theorem stores_shared_chain {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {sx sz : Store P ACP R}
+    (hx : Store.Reachable encode acp₀ sx) (hz : Store.Reachable encode acp₀ sz)
+    (hinj : Set.InjOn Block.root (sx.toStore.tree ∪ sz.toStore.tree))
+    {B : NodeBlock P ACP} (hBx : B ∈ sx.toStore.tree) (hBz : B ∈ sz.toStore.tree) :
+    sx.chains B.root = sz.chains B.root := by
+  have hg := Store.genesis_anc hx hBx
+  induction hg with
+  | refl => exact (Store.genesis_tables hx).1.trans (Store.genesis_tables hz).1.symm
+  | @tail X Y _ edge ih =>
+    obtain ⟨hXx, hYx, hp⟩ := edge
+    have hXz : X ∈ sz.toStore.tree := by
+      rcases Relation.ReflTransGen.cases_tail (Store.genesis_anc hz hBz) with he | ⟨Z, _, e⟩
+      · rw [he] at hp
+        cases hp
+      · have heq : Z = X := hinj (Or.inr e.1) (Or.inl hXx)
+          (Option.some.inj (e.2.2.symm.trans hp))
+        exact heq ▸ e.1
+    rcases Store.block_origin hx hYx with ⟨he, _⟩ | ⟨pr, hpar, _, hc, _⟩
+    · rw [he] at hp
+      cases hp
+    rcases Store.block_origin hz hBz with ⟨he, _⟩ | ⟨qr, hpar', _, hd, _⟩
+    · rw [he] at hp
+      cases hp
+    rw [hp, Option.some.injEq] at hpar hpar'
+    rw [hc, hd, ← hpar, ← hpar', ih hXx hXz]
+
+/-- Replay determinism gives equality of the complete stored chain state,
+not just the height or the installed index. -/
+theorem stores_shared_state {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {sx sz : Store P ACP R}
+    (hx : Store.Reachable encode acp₀ sx) (hz : Store.Reachable encode acp₀ sz)
+    (hinj : Set.InjOn Block.root (sx.toStore.tree ∪ sz.toStore.tree))
+    {B : NodeBlock P ACP} (hBx : B ∈ sx.toStore.tree) (hBz : B ∈ sz.toStore.tree) :
+    sx.chainState B.root = sz.chainState B.root := by
+  have h := Store.chains_replay hx B.root
+  rw [stores_shared_chain hx hz hinj hBx hBz, Store.chains_replay hz B.root] at h
+  exact (Option.some.inj h).symm
+
+/-- Full FG state agreement on shared blocks at arbitrary honest readers and
+native micro-cuts. No ordering or equality of the readers or cuts is assumed. -/
+theorem native_stores_shared_sigma {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    (v w : Fin (Fintype.card V)) (i k : Nat)
+    (hv' : rho.key v ∉ rho.faultyAt ((Simulation.nativeTrace S P rho hn).time i))
+    (hw : rho.key w ∉ rho.faultyAt ((Simulation.nativeTrace S P rho hn).time k))
+    {B : AsChainShape.Blk (S.params (Model.pubOf E) hn)}
+    (hBv : B ∈ ((Simulation.nativeTrace S P rho hn).state v i).fg.tree)
+    (hBw : B ∈ ((Simulation.nativeTrace S P rho hn).state w k).fg.tree) :
+    ((Simulation.nativeTrace S P rho hn).state v i).fg.σ B.root =
+      ((Simulation.nativeTrace S P rho hn).state w k).fg.σ B.root := by
+  have inj := Simulation.projectedTrace_honest_blocks_root_injective S P rho hn hv hcol
+  have held (y : Fin (Fintype.card V)) (j : Nat)
+      (hh : rho.key y ∉ rho.faultyAt ((Simulation.nativeTrace S P rho hn).time j)) :
+      ((Simulation.nativeTrace S P rho hn).state y j).fg.tree ⊆
+        (projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {x | rho.key x ∉ rho.faultyAt t}) := by
+    intro X hx
+    refine ⟨y, j, (Simulation.nativeTrace S P rho hn).time j, ?_, ?_, hh, ?_⟩
+    · exact Simulation.nativeTrace_time_nonneg S P rho hn hv j
+    · intro l hl
+      simpa only [projectedTrace_time] using
+        Simulation.nativeTrace_time_mono S P rho hn hv hl.le
+    · rw [projectedTrace_state, Simulation.project_eq]
+      exact hx
+  have state := stores_shared_state
+    (Simulation.nativeTrace_store_reachable S P rho hn v i)
+    (Simulation.nativeTrace_store_reachable S P rho hn w k)
+    (inj.mono (Set.union_subset (held v i hv') (held w k hw))) hBv hBw
+  exact congrArg ChainState.toChainState state
+
+end Consensus.Goldilocks.Dynasty
+end

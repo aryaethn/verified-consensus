@@ -283,12 +283,11 @@ set_option backward.isDefEq.respectTransparency false in
 theorem path_binding_clean (S : Setup) (P : ∀ n, PolicyConfig n)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
-    (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision) :
+    (_hv : r.2.ExecutionValid) (_hcol : ¬ r.2.HashCollision) :
     Valset.PathBinding (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V)
       (AsChainShape.interface S P) r := by
   intro g v i hi
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  have hresolve := resolve_stored_all S P r hn hv hcol v i hi
   change ((if h : 1 ≤ Fintype.card V then AsChainShape.observe
     (sp := S.params (Model.pubOf r.1) h) i
     ((r.2.stateBefore (i - 1) v).st.1 h) ((r.2.stateBefore i v).st.1 h)
@@ -297,11 +296,8 @@ theorem path_binding_clean (S : Setup) (P : ∀ n, PolicyConfig n)
   rw [dite_eq_left hn]
   dsimp only [AsChainShape.interface, AsChainShape.onReadPath]
   simp only [dite_eq_left hn]
-  cases g <;>
-    simp only [AsChainShape.readChain, dite_eq_left hn] at *
+  cases g
   all_goals
-    simp only [hresolve]
-    simp only [Option.some.injEq, exists_eq_left']
     constructor
     · ext p
       simp only [Observations.reindex, AsChainShape.observe, AsChainShape.readSnapshots,
@@ -310,7 +306,8 @@ theorem path_binding_clean (S : Setup) (P : ∀ n, PolicyConfig n)
     · intro s hs
       obtain ⟨p, rfl, _⟩ := hs
       dsimp only [AsChainShape.reindexSource, AsChainShape.source]
-      simp only [List.map_map, Function.comp_def, Store.blockView, Block.fgView]
+      simp only [List.map_map, Function.comp_def, Store.blockView, Block.fgView,
+        AsChainShape.readChain, dite_eq_left hn]
 
 /-- Every read root is an actual non-genesis block with an honest holder, for
 all readers on valid clean runs. -/

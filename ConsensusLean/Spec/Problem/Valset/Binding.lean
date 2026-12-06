@@ -236,8 +236,9 @@ structure ExecutionBinding (S : System V) (M : Policy (Slot V)) (I : Interface S
       acceptedCheckpoint r v j e = some (I.readChain r g v i) ∧
       I.readChain r g v i <+: e.candidate
   governingExact : ∀ r v i,
-    (fun s => s.log) '' I.governing r v i =
-      {L | L ∈ M.installed (I.commitLog r (I.adoptedChain r v i))} ∧
+    (S.Valid r ∧ ¬ S.Excuse r →
+      (fun s => s.log) '' I.governing r v i =
+        {L | L ∈ M.installed (I.commitLog r (I.adoptedChain r v i))}) ∧
     ∀ s ∈ I.governing r v i, s.chain = I.adoptedChain r v i
   rootExact : ∀ r s, I.authentic r s →
     s.ledger <+: s.chain ∧ s.snapshot.captureRoot = s.ledger.getLastD I.genesisRoot

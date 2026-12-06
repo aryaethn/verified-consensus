@@ -257,6 +257,16 @@ to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum"]
 reason = "The stock selected-quorum instance retains actual replay-backed counting heights."
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
+reason = "The dynasty instance supplies the generic selected crossing facts from native held certificates. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
+reason = "The projected replay bridge uses the generic commutation of projection with truncation (RunTrace.upTo_projFG). Exact source and target module only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.SelectedCrossing"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing"]
 reason = "Selected crossing reads the accepted counted crossing certificates over held store executions. Exact source and target module only."
