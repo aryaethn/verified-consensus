@@ -4,7 +4,16 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTr
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Shape
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Relay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Release
 import ConsensusLean.Lemmas.Model.Objects
+
+/-! # Native vote provenance
+
+Canonical receipt authentication and publication causality through durable engine queues.
+-/
+
+-- Keep the private queue-source induction with its receipt and native-trace consumers.
+set_option linter.style.longFile 1600
 
 public section
 
@@ -480,6 +489,39 @@ private theorem pollBatch_outbox_vote (release : Fin sp.n → Time → Bool)
     exact h
   · exact List.mem_of_mem_drop hm
 
+private theorem pollBatch_vote_source (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t : Time) (data : WireVote) (token : Nat)
+    (cs : List (Wire sp.n binding))
+    (hm : (Body.vote data token, cs) ∈ (AsChainShape.pollBatch release st t).2) :
+    Body.vote data token ∈ st.envelope.outbox := by
+  classical
+  unfold AsChainShape.pollBatch at hm
+  dsimp only at hm
+  rcases List.mem_append.mp hm with hm | hm
+  · rcases List.mem_append.mp hm with hm | hm
+    · rcases List.mem_append.mp hm with hm | hm
+      · have hb := Option.mem_toList.mp hm
+        obtain ⟨body, hbody, hpair⟩ := Option.map_eq_some_iff.mp hb
+        have he := congrArg Prod.fst hpair
+        dsimp only at he
+        subst body
+        have hmem := List.mem_of_mem_head? hbody
+        split at hmem <;> split at hmem
+        · have h := update_outbox_vote release _ data token hmem
+          exact h
+        · exact hmem
+        · have h := update_outbox_vote release _ data token hmem
+          exact h
+        · exact hmem
+      · obtain ⟨_, _, he⟩ := List.mem_map.mp hm
+        cases he
+    · obtain ⟨_, _, he⟩ := List.mem_map.mp hm
+      cases he
+  · split at hm
+    · obtain ⟨_, _, he⟩ := List.mem_map.mp hm
+      cases he
+    · cases hm
+
 private theorem recordBlock_outbox_vote
     (st : AsChainShape.State sp R binding) (k : Fin sp.n) (h : Blocks.Header Info)
     (hs : List (Blocks.Header Info × Nat)) (data : WireVote) (token : Nat)
@@ -711,6 +753,384 @@ private theorem runDuties_outbox_vote (v : V)
     · rw [dutyStep_voteIO] at hm
       exact Or.inr (by
         simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inr hm)
+
+omit [DecidableEq V] in
+private theorem dutyStep_vote_source (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (m : AC.Vote (Fintype.card V)) (token : Nat)
+    (hm : voteObj m token ∈ (rho.dutyStep v nd d).2) :
+    Body.vote (encodeVote m) token ∈ (nd.st.1 hn).envelope.outbox := by
+  unfold Model.Run.dutyStep at hm
+  split at hm
+  · have hc := Model.releaseAll_subset _ _ _ _ _ hm
+    obtain ⟨msg, cs, hc, _, _, he⟩ := rho.mem_signedCandidate.mp hc
+    have hmsg := congrArg Model.Obj.msg he
+    have hcs := congrArg Model.Obj.carried he
+    change .data (Body.vote (encodeVote m) token) = msg at hmsg
+    change [] = cs at hcs
+    subst msg cs
+    cases d with
+    | act s k => cases hc
+    | propose s hs =>
+      dsimp only [protoOf, compiled, compile, withMempool,
+        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Goldilocks.NodeAsChainShape.familyOps] at hc
+      rw [dite_eq_left hn] at hc
+      obtain ⟨_, _, he⟩ := Option.map_eq_some_iff.mp (Option.mem_toList.mp hc)
+      cases he
+    | pollPropose t =>
+      dsimp only [protoOf, compiled, compile, withMempool,
+        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Goldilocks.NodeAsChainShape.familyOps] at hc
+      rw [dite_eq_left hn] at hc
+      cases hc
+    | poll t =>
+      dsimp only [protoOf, compiled, compile,
+        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Goldilocks.NodeAsChainShape.familyOps] at hc
+      rw [dite_eq_left hn] at hc
+      obtain ⟨⟨b, cs⟩, hb, he⟩ := List.mem_map.mp hc
+      have hbody := Model.Msg.data.inj (congrArg Prod.fst he)
+      have hcar := congrArg Prod.snd he
+      dsimp only at hbody hcar
+      subst b cs
+      exact pollBatch_vote_source _ _ (t : Time) _ _ [] hb
+  · cases hm
+
+omit [DecidableEq V] in
+private theorem runDuties_vote_source (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (m : AC.Vote (Fintype.card V)) (token : Nat)
+    (hm : voteObj m token ∈ (rho.runDuties v nd ds).2) :
+    Body.vote (encodeVote m) token ∈ (nd.st.1 hn).envelope.outbox ∨
+      Body.vote (encodeVote m) token ∈ emitted (nd.st.1 hn).envelope.voteIO
+        (Simulation.dutiesCuts S P rho hn v nd ds) := by
+  induction ds generalizing nd with
+  | nil => cases hm
+  | cons d ds ih =>
+    rw [rho.runDuties_cons] at hm
+    rw [Simulation.dutiesCuts_cons]
+    rcases List.mem_append.mp hm with hm | hm
+    · exact Or.inl (dutyStep_vote_source S P rho hn v nd d m token hm)
+    · rcases ih _ hm with hm | hm
+      · rcases dutyStep_outbox_vote S P rho hn v nd d _ token hm with hm | hm
+        · exact Or.inl hm
+        · exact Or.inr (by
+            simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+      · rw [dutyStep_voteIO] at hm
+        exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inr hm)
+
+omit [DecidableEq V] in
+private theorem vote_not_gossip
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (k : Model.Key (Model.pubOf E)) (t : Time)
+    (m : AC.Vote (Fintype.card V)) (token : Nat) :
+    voteObj m token ∉
+      (Model.releaseAll (protoOf (compiled (AsChainShape.goldilocks S P)) E)
+        rho.hash k nd
+        (Model.gossipCandidates (protoOf (compiled (AsChainShape.goldilocks S P)) E)
+          nd.st t)).2 := by
+  intro hm
+  obtain ⟨_, _, he⟩ := Model.mem_gossipCandidates.mp
+    (Model.releaseAll_subset _ _ _ _ _ hm)
+  have ha := congrArg Model.Obj.auth he
+  cases ha
+
+omit [DecidableEq V] in
+private theorem runDuties_voteIO (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    ((rho.runDuties v nd ds).1.st.1 hn).envelope.voteIO =
+      (nd.st.1 hn).envelope.voteIO := by
+  induction ds generalizing nd with
+  | nil => rfl
+  | cons d ds ih =>
+    rw [rho.runDuties_cons]
+    exact (ih _).trans (dutyStep_voteIO S P rho hn v nd d)
+
+omit [DecidableEq V] in
+private theorem tick_vote_source (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (m : AC.Vote (Fintype.card V)) (token : Nat)
+    (hm : voteObj m token ∈ (rho.tick nd v t).2) :
+    Body.vote (encodeVote m) token ∈ (nd.st.1 hn).envelope.outbox ∨
+      Body.vote (encodeVote m) token ∈ emitted (nd.st.1 hn).envelope.voteIO
+        (Simulation.engineTickCuts S P rho hn v t nd) := by
+  unfold Model.Run.tick at hm
+  rw [Simulation.engineTickCuts_eq]
+  split at hm
+  · rename_i h
+    rw [ite_eq_left h]
+    rcases List.mem_append.mp hm with hm | hm
+    · rcases runDuties_vote_source S P rho hn v _ _ m token hm with hm | hm
+      · exact Or.inl hm
+      · have hv :
+            (((protoOf (compiled (AsChainShape.goldilocks S P)) E).clock nd.st t
+              (Model.mempool rho.inbox v t)).1 hn).envelope.voteIO =
+              (nd.st.1 hn).envelope.voteIO := by rfl
+        rw [hv] at hm
+        rw [Simulation.dutiesGossipCuts_eq]
+        exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+    · exact False.elim (vote_not_gossip S P rho _ _ t m token hm)
+  · cases hm
+
+omit [DecidableEq V] in
+private theorem deliver_vote_source (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (m : AC.Vote (Fintype.card V)) (token : Nat)
+    (hm : voteObj m token ∈ (rho.deliver nd v o t).2) :
+    Body.vote (encodeVote m) token ∈ (nd.st.1 hn).envelope.outbox ∨
+      Body.vote (encodeVote m) token ∈ emitted (nd.st.1 hn).envelope.voteIO
+        (Simulation.engineDeliveryCuts S P rho hn v t nd o) := by
+  unfold Model.Run.deliver at hm
+  rw [Simulation.engineDeliveryCuts_eq]
+  rcases List.mem_append.mp hm with hm | hm
+  · rcases runDuties_vote_source S P rho hn v _ _ m token hm with hm | hm
+    · rcases visit_outbox_vote _ (Model.digests rho.hash o) (nd.st.1 hn) o
+        _ token hm with hm | hm
+      · exact Or.inl hm
+      · exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+    · change Body.vote (encodeVote m) token ∈ emitted
+        (AsChainShape.process (nd.st.1 hn) o (Model.digests rho.hash o)).envelope.voteIO _ at hm
+      rw [show (AsChainShape.process (nd.st.1 hn) o
+          (Model.digests rho.hash o)).envelope.voteIO =
+          (nd.st.1 hn).envelope.voteIO from visit_voteIO _ _ _ _] at hm
+      rw [Simulation.dutiesGossipCuts_eq]
+      exact Or.inr (by
+        simp only [emitted, List.flatMap_append, List.mem_append] at hm ⊢
+        exact Or.inr (Or.inl hm))
+  · exact False.elim (vote_not_gossip S P rho _ _ t m token hm)
+
+omit [DecidableEq V] in
+private theorem tick_outbox_source (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈ ((rho.tick nd v t).1.st.1 hn).envelope.outbox) :
+    Body.vote data token ∈ (nd.st.1 hn).envelope.outbox ∨
+      Body.vote data token ∈ emitted (nd.st.1 hn).envelope.voteIO
+        (Simulation.engineTickCuts S P rho hn v t nd) := by
+  unfold Model.Run.tick at hm
+  rw [Simulation.engineTickCuts_eq]
+  split at hm
+  · rename_i h
+    rw [ite_eq_left h]
+    rw [Simulation.dutiesGossipCuts_eq]
+    have hv :
+        (((protoOf (compiled (AsChainShape.goldilocks S P)) E).clock nd.st t
+          (Model.mempool rho.inbox v t)).1 hn).envelope.voteIO =
+            (nd.st.1 hn).envelope.voteIO := by rfl
+    rcases releaseAll_outbox_vote S P rho hn _ _ _ data token hm with hm | hm
+    · rcases runDuties_outbox_vote S P rho hn v _ _ data token hm with hm | hm
+      · exact Or.inl hm
+      · rw [hv] at hm
+        exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+    · rw [runDuties_voteIO, hv] at hm
+      exact Or.inr (by
+        simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inr hm)
+  · exact Or.inl hm
+
+omit [DecidableEq V] in
+private theorem deliver_outbox_source (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈ ((rho.deliver nd v o t).1.st.1 hn).envelope.outbox) :
+    Body.vote data token ∈ (nd.st.1 hn).envelope.outbox ∨
+      Body.vote data token ∈ emitted (nd.st.1 hn).envelope.voteIO
+        (Simulation.engineDeliveryCuts S P rho hn v t nd o) := by
+  unfold Model.Run.deliver at hm
+  rw [Simulation.engineDeliveryCuts_eq, Simulation.dutiesGossipCuts_eq]
+  have hv :
+      (((protoOf (compiled (AsChainShape.goldilocks S P)) E).process nd.st o
+        (Model.digests rho.hash o)).1 hn).envelope.voteIO =
+        (nd.st.1 hn).envelope.voteIO := visit_voteIO _ _ _ _
+  rcases releaseAll_outbox_vote S P rho hn _ _ _ data token hm with hm | hm
+  · rcases runDuties_outbox_vote S P rho hn v _ _ data token hm with hm | hm
+    · rcases visit_outbox_vote _ (Model.digests rho.hash o) (nd.st.1 hn) o
+        data token hm with hm | hm
+      · exact Or.inl hm
+      · exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+    · rw [hv] at hm
+      exact Or.inr (by
+        simp only [emitted, List.flatMap_append, List.mem_append] at hm ⊢
+        exact Or.inr (Or.inl hm))
+  · rw [runDuties_voteIO, hv] at hm
+    exact Or.inr (by
+      simp only [emitted, List.flatMap_append, List.mem_append] at hm ⊢
+      exact Or.inr (Or.inr hm))
+
+private theorem step_outbox_source (v : V)
+    (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈ ((rho.step w e v).st.1 hn).envelope.outbox) :
+    Body.vote data token ∈ ((w v).st.1 hn).envelope.outbox ∨
+      Body.vote data token ∈ emitted ((w v).st.1 hn).envelope.voteIO
+        (Simulation.engineEventCuts S P rho hn v w e) := by
+  cases e with
+  | tick u t =>
+    by_cases h : u = v
+    · subst u
+      simp only [Model.Run.step, Function.update_self] at hm
+      simpa only [Simulation.engineEventCuts_tick, ite_true] using
+        tick_outbox_source S P rho hn v t (w v) data token hm
+    · exact Or.inl (by
+        simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using hm)
+  | deliver u o t =>
+    by_cases h : u = v
+    · subst u
+      simp only [Model.Run.step, Function.update_self] at hm
+      simpa only [Simulation.engineEventCuts_deliver, ite_true] using
+        deliver_outbox_source S P rho hn v t (w v) o data token hm
+    · exact Or.inl (by
+        simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using hm)
+  | restart u t =>
+    by_cases h : u = v
+    · subst u
+      simp only [Model.Run.step, Function.update_self] at hm
+      dsimp only [protoOf, compiled, compile, withMempool,
+        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Goldilocks.NodeAsChainShape.familyOps, AsChainShape.nodeOps,
+        NodeAsChainShape.restore, AsChainShape.adapter] at hm
+      change Body.vote data token ∈ ((w v).st.1 hn).envelope.outbox ++
+        emitted ((w v).st.1 hn).envelope.voteIO
+          (Node.restart (rho.ownKey v) ((w v).st.1 hn).node t).2 at hm
+      rw (config := { transparency := .default })
+        [Simulation.engineEventCuts_restart, ite_eq_left rfl, Simulation.restartCuts_eq]
+      exact List.mem_append.mp hm
+    · exact Or.inl (by
+        simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using hm)
+
+private theorem outbox_event_source (v : V) (i : Nat) (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈ (Simulation.stateAt S P rho hn v i).envelope.outbox) :
+    ∃ j < i, ∃ e, rho.events[j]? = some e ∧
+      Body.vote data token ∈ emitted (Simulation.stateAt S P rho hn v j).envelope.voteIO
+        (Simulation.engineEventCuts S P rho hn v (rho.stateBefore j) e) := by
+  induction i with
+  | zero => cases hm
+  | succ i ih =>
+    cases he : rho.events[i]? with
+    | none =>
+      have hs : Simulation.stateAt S P rho hn v (i + 1) =
+          Simulation.stateAt S P rho hn v i := by
+        simp only [Simulation.stateAt, Model.Run.stateBefore, List.take_add_one, he,
+          Option.toList_none, List.append_nil]
+      obtain ⟨j, hj, e, he, hm⟩ := ih (hs ▸ hm)
+      exact ⟨j, by omega, e, he, hm⟩
+    | some e =>
+      rw [show Simulation.stateAt S P rho hn v (i + 1) =
+          (rho.step (rho.stateBefore i) e v).st.1 hn from
+        congrArg (fun w => (w v).st.1 hn) (rho.stateBefore_succ he)] at hm
+      rcases step_outbox_source S P rho hn v _ e data token hm with hm | hm
+      · obtain ⟨j, hj, e, he, hm⟩ := ih hm
+        exact ⟨j, by omega, e, he, hm⟩
+      · exact ⟨i, by omega, e, he, hm⟩
+
+private theorem vote_of_event_emitted {i : Nat} {v : V}
+    {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some e) (m : AC.Vote (Fintype.card V)) (token : Nat)
+    (hm : Body.vote (encodeVote m) token ∈
+      emitted (Simulation.stateAt S P rho hn v i).envelope.voteIO
+        (Simulation.engineEventCuts S P rho hn v (rho.stateBefore i) e)) :
+    ∃ k < Simulation.nativeCutMap S P rho hn (i + 1),
+      ∃ em, AC.VoteAt (Simulation.nativeACTrace S P rho hn) (rho.ownKey v) k em ∧
+        em.msg = m := by
+  obtain ⟨⟨l, hl, em, hem, hmsg⟩, _⟩ := Goldilocks.Simulation.mem_emitted.mp hm
+  have hnode : e.node = v := by
+    cases e with
+    | tick u t =>
+      rw [Simulation.engineEventCuts_tick] at hl
+      split at hl
+      · assumption
+      · cases hl
+    | deliver u o t =>
+      rw [Simulation.engineEventCuts_deliver] at hl
+      split at hl
+      · assumption
+      · cases hl
+    | restart u t =>
+      rw [Simulation.engineEventCuts_restart] at hl
+      split at hl
+      · assumption
+      · cases hl
+  have htimed : ∃ t, (t, Cut.ac l) ∈ Simulation.timedCutsAt S P rho hn e.node i := by
+    cases e with
+    | tick u t =>
+      dsimp only [Model.Event.node] at hnode ⊢
+      subst u
+      rw [Simulation.timedCutsAt_tick S P rho hn v i t he]
+      rw [Simulation.engineEventCuts_tick, ite_eq_left rfl] at hl
+      exact ⟨t, List.mem_map.mpr ⟨_, hl, rfl⟩⟩
+    | deliver u o t =>
+      dsimp only [Model.Event.node] at hnode ⊢
+      subst u
+      rw [Simulation.timedCutsAt_deliver S P rho hn v i t o he]
+      rw [Simulation.engineEventCuts_deliver, ite_eq_left rfl,
+        Simulation.engineDeliveryCuts_eq] at hl
+      exact ⟨_, List.mem_map.mpr ⟨_, hl, rfl⟩⟩
+    | restart u t =>
+      dsimp only [Model.Event.node] at hnode ⊢
+      subst u
+      rw [Simulation.timedCutsAt_restart S P rho hn v i t he]
+      rw [Simulation.engineEventCuts_restart, ite_eq_left rfl] at hl
+      exact ⟨t, List.mem_map.mpr ⟨_, hl, rfl⟩⟩
+  obtain ⟨t, htimed⟩ := htimed
+  obtain ⟨k, hk, hv⟩ := vote_of_timed_cut S P rho hn he htimed hem
+  rw [hnode] at hv
+  exact ⟨k, hk, em, hv, hmsg⟩
+
+/-- Every queued canonical vote has an actual native emission strictly before
+the current engine-event boundary, even if polling was delayed by restarts. -/
+theorem outbox_vote_before (v : V) (i : Nat)
+    (m : AC.Vote (Fintype.card V)) (token : Nat)
+    (hm : Body.vote (encodeVote m) token ∈
+      (Simulation.stateAt S P rho hn v i).envelope.outbox) :
+    ∃ k < Simulation.nativeCutMap S P rho hn i,
+      ∃ em, AC.VoteAt (Simulation.nativeACTrace S P rho hn) (rho.ownKey v) k em ∧
+        em.msg = m := by
+  obtain ⟨j, hj, e, he, hm⟩ := outbox_event_source S P rho hn v i _ token hm
+  obtain ⟨k, hk, em, hv, hm⟩ := vote_of_event_emitted S P rho hn he m token hm
+  have hle := Simulation.nativeCutMap_mono S P rho hn (show j + 1 ≤ i by omega)
+  exact ⟨k, lt_of_lt_of_le hk hle, em, hv, hm⟩
+
+/-- An actual release of a canonical vote follows an actual native emission
+by that engine node, not merely a credential authorizing it. -/
+theorem released_vote_before {i : Nat} {v : V} {t : Time}
+    (hs : rho.SendsAt v i t) (m : AC.Vote (Fintype.card V)) (token : Nat)
+    (hm : voteObj m token ∈ rho.releasesAt i) :
+    ∃ k < Simulation.nativeCutMap S P rho hn (i + 1),
+      ∃ em, AC.VoteAt (Simulation.nativeACTrace S P rho hn) (rho.ownKey v) k em ∧
+        em.msg = m := by
+  have source : Body.vote (encodeVote m) token ∈
+        (Simulation.stateAt S P rho hn v i).envelope.outbox ∨
+      ∃ e, rho.events[i]? = some e ∧
+        Body.vote (encodeVote m) token ∈
+          emitted (Simulation.stateAt S P rho hn v i).envelope.voteIO
+            (Simulation.engineEventCuts S P rho hn v (rho.stateBefore i) e) := by
+    rcases hs with he | ⟨o, he⟩
+    · simp only [Model.Run.releasesAt, he] at hm
+      rcases tick_vote_source S P rho hn v t _ m token hm with hm | hm
+      · exact Or.inl hm
+      · exact Or.inr ⟨_, he, by
+          simpa only [Simulation.engineEventCuts_tick, ite_true] using hm⟩
+    · simp only [Model.Run.releasesAt, he] at hm
+      rcases deliver_vote_source S P rho hn v t _ o m token hm with hm | hm
+      · exact Or.inl hm
+      · exact Or.inr ⟨_, he, by
+          simpa only [Simulation.engineEventCuts_deliver, ite_true] using hm⟩
+  rcases source with hm | ⟨e, he, hm⟩
+  · obtain ⟨k, hk, em, hv, hm⟩ := outbox_vote_before S P rho hn v i m token hm
+    exact ⟨k, lt_of_lt_of_le hk (Simulation.nativeCutMap_mono S P rho hn (by omega)),
+      em, hv, hm⟩
+  · exact vote_of_event_emitted S P rho hn he m token hm
 
 /-- Actual receipt credentials are the receiver's installed engine credentials,
 through restarts, recursive receipts and late publication. -/
@@ -977,6 +1397,24 @@ theorem nativeACTrace_message_released (hv : rho.ExecutionValid)
   refine ⟨j, t, token, hs, hobj ▸ hr, ?_⟩
   have hle := Simulation.nativeCutMap_mono S P rho hn (show j + 1 ≤ i by omega)
   omega
+
+/-- Honest received messages have an earlier emission by their claimed signer
+in the actual native trace, including delayed releases from durable queues. -/
+theorem nativeACTrace_message_vote (hv : rho.ExecutionValid)
+    (y : Fin (Fintype.card V)) (k : Nat)
+    (l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn)))
+    (m : AC.Vote (Fintype.card V))
+    (hc : (Simulation.nativeACTrace S P rho hn).CallAt y k l)
+    (hm : l.call = .message m)
+    (hh : rho.key m.val ∉ rho.faultyAt ((Simulation.nativeACTrace S P rho hn).time k)) :
+    ∃ j < k, ∃ em,
+      AC.VoteAt (Simulation.nativeACTrace S P rho hn) m.val j em ∧ em.msg = m := by
+  obtain ⟨i, t, token, hs, hr, hle⟩ :=
+    nativeACTrace_message_released S P rho hn hv y k l m hc hm hh
+  obtain ⟨j, hj, em, he, hm⟩ := released_vote_before S P rho hn hs m token hr
+  have hkey : rho.ownKey (rho.key m.val) = m.val := rho.key.symm_apply_apply m.val
+  rw [hkey] at he
+  exact ⟨j, lt_of_lt_of_le hj hle, em, he, hm⟩
 
 /-- Received votes belong to the actual selected committee, including when
 the signer is faulty. Credential membership does not require signer honesty. -/
