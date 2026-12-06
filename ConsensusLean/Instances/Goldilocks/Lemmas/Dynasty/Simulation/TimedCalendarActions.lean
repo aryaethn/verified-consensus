@@ -18,6 +18,14 @@ def calendarCalls (cs : List (Cut (goldilocksNode sp))) : List Bool :=
       | _ => none
     | .fg _ => none
 
+theorem calendarCalls_eq (cs : List (Cut (goldilocksNode sp))) : calendarCalls cs =
+    cs.filterMap (fun c => match c with
+      | .ac l => match l.call with
+        | .tick => some false
+        | .toFG => some true
+        | _ => none
+      | .fg _ => none) := by rfl
+
 theorem calendarCalls_nil : calendarCalls (sp := sp) [] = [] := by rfl
 
 theorem calendarCalls_append (cs ds : List (Cut (goldilocksNode sp))) :
