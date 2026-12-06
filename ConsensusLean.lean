@@ -582,6 +582,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.R
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.RowLate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.RowSign
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.Seed
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SelectedLateDelivery
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.TargetCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteDomain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteParent
@@ -792,6 +793,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedL
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedPremises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedProtection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedS5Count
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
