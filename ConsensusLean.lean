@@ -233,6 +233,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameLabe
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.HeldRow
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Participants
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordWrites
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Served
