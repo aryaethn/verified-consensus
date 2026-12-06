@@ -137,19 +137,25 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
       EarlySeed r s₀)
+    (kept : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot → Q.slot + 1 ≤ N →
+      KeptDemotedLockBelow r Q)
     (healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z,
       CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
 
 include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead healthy outage
-  seed healAfterReset unan
+  seed kept healAfterReset unan
 
 private theorem correct_of_readPoints_transfer
     (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z) :
     EpbsGoldilocksCorrect (V := V) ep := by
   intro hfg htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height
-    (acHealing_report_follow_of_earlySeed seed)
+    (acHealing_report_follow_of_earlySeed seed kept)
     (healthyService_of_regime service)
   have line (r : (epbsSystem ep V).Run) g a z := finalOpeningLine_of_heads (unan r g a z)
   have anchorSeed (r : (epbsSystem ep V).Run) g a z : FinalAnchorSeed r g a z := by
@@ -179,7 +185,7 @@ theorem correct_of_readPoints
       slotStart r C.slot + 6 * r.1.ΔAC ≤ z → HeadsTargetProposal r C) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    sleepyRead healthy outage seed healAfterReset unan
+    sleepyRead healthy outage seed kept healAfterReset unan
     (fun r g a z => finalParentTransfer_of_line r
       (finalGapTwoInputs_of_heads (heads r g a z)) (finalParentLine_of_heads (heads r g a z)))
 
@@ -189,7 +195,7 @@ theorem correct_of_readPoints_gapTwoParent
     (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    sleepyRead healthy outage seed healAfterReset unan
+    sleepyRead healthy outage seed kept healAfterReset unan
     (fun r g a z => finalParentTransfer_of_gapTwoParent r (gapTwo r g a z) (parentLine r g a z))
 
 end ReadPoints

@@ -449,7 +449,7 @@ comparable with `c`, so blocks on `c`'s line are viable; and FULL payloads stric
 ready in the call's pre-state (`armed_call_ready_below`). The read must lie below the record
 (`hxc`; a read at the finalized floor above an older record can be absent from earlier stores),
 and must not be a FULL record (its sample can arrive after the selection). -/
-theorem readDomainAlong_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
+theorem readDomainAlong_of_sleepy_le (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
       CompatibleNodes r x y) :
     ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
@@ -461,7 +461,7 @@ theorem readDomainAlong_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
       ∀ j, j₀ ≤ j → j < k →
         ¬ RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ →
         ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
-          (eventLog r y j)[p]? = some e → (j = j₀ → q < p) →
+          (eventLog r y j)[p]? = some e → (j = j₀ → q ≤ p) →
         ∀ ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j))), e.cut = .ac ℓ →
           let Φ := eraseFrame ℓ.frame
           Extends Φ ⟨Φ.F.root, .pending⟩ x ∧
@@ -497,7 +497,7 @@ theorem readDomainAlong_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     · have h1 := (fgBeforeCall_F_anc (r := r) y q hlt).1 hX₀
       exact (fgBeforeCall_tree_bounds y j p).1 h1
     · obtain rfl : j₀ = j := by omega
-      exact (fgBeforeCall_mono (r := r) y j₀ (hqp rfl).le).1 hX₀
+      exact (fgBeforeCall_mono (r := r) y j₀ (hqp rfl)).1 hX₀
   have hcx : c = ⟨Xc.root, c.status⟩ := by rw [hXcr]
   -- `x`'s beacon is in the call store, below `Xc`
   have hxst := extends_of_run_in_store (y := y) (k := j) hv hnc (callStore_ok y j p) hsub hxc
@@ -623,6 +623,28 @@ theorem readDomainAlong_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     have hFC : st.Anc st.F C := hFX.tail ⟨hX, hC, hbind.1⟩
     obtain ⟨W', hW', hCW, hvW'⟩ := hline C hC hFC hCD
     exact Or.inr ⟨eraseBlock C, erasedViable hC hFC hW' hCW hvW', hbind⟩
+
+/-- `readDomainAlong_of_sleepy_le` for calls strictly after the selection entry. -/
+theorem readDomainAlong_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
+    (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
+      CompatibleNodes r x y) :
+    ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
+      ∀ j₀ q s, j₀ < i →
+        SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
+      let x := confirmedReadAtCut r y i
+      let c := (Reads.atCut r y i).node.ac.latestConfirmed
+      RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
+      ∀ j, j₀ ≤ j → j < k →
+        ¬ RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ →
+        ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+          (eventLog r y j)[p]? = some e → (j = j₀ → q < p) →
+        ∀ ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j))), e.cut = .ac ℓ →
+          let Φ := eraseFrame ℓ.frame
+          Extends Φ ⟨Φ.F.root, .pending⟩ x ∧
+            AC.domain (Family.params (Reads.atCut r y j)) (eraseState e.acPre) Φ Φ.tree x := by
+  intro y i k hik hiR hkR j₀ q s hj₀ hsel x c hxc hres j hj₀j hjk hnf p e he hqp
+  exact readDomainAlong_of_sleepy_le hrun hfr hsafe y i k hik hiR hkR j₀ q s hj₀ hsel hxc hres j
+    hj₀j hjk hnf p e he fun h => (hqp h).le
 
 end Run
 
