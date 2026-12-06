@@ -74,7 +74,8 @@ private theorem effective_record_frame_of_run_at
   have hit : ∀ k < i, tr.time k ≤ t := fun k hk => hjt k (by omega)
   have hreach := Healing.Growing.fg_reachable_at hrun ht0 hjt hy
   have hΨ := Store.frame_realization _ _ _ _ hreach
-  have hFF := hrun.toLocalRun.finalized_mono_on_prefix ht0 hy hij hjt
+  have hFF := Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix
+    hrun.toLocalRun ht0 hy hij hjt
   apply effective_record_frame_of_compatible hU (Φ := Node.frame (tr.state y i)) hΨ
     (fun X hX => Compose.Growing.tree_subset_at ht0 hit hy hX.1)
     (fun X hX => Compose.Growing.tree_subset_at ht0 hjt hy hX.1) hFF hFO ?_ hO

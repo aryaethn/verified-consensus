@@ -103,12 +103,14 @@ theorem reader_cache_covers_at {ini : Fin sp.n → (goldilocksNode sp).State}
     (hf : (H t)ᶜ.ncard < 2 * sp.toParams.fg.q - sp.n)
     (hacc : Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F B → ∃ k < j, tr.AcceptAt y k B) :
     Anc (tr.HonestBlocksAt H) A (tr.state y j).fg.F := by
-  have fg := Compose.Growing.fg_projection _ _ _ _ _ _ _
+  have fg := Compose.Growing.fg_projection sp.toParams (goldilocksNode sp)
+    dg H (fun v => v.val) tr proposer
     (fun z => Compose.requirements_from _ (hrun.vstart z)) hrun.genesis_root_ok
     hrun.toLocalRun hnc
   have hstore : ∀ {z : Fin sp.n} {i : Nat} {u : Time}, 0 ≤ u → (∀ q < i, tr.time q ≤ u) →
       z ∈ H u → tr.projFG.store z i = (tr.state z i).fg := fun {_ i _} hu hl hz => by
-    have h := Compose.projFG_state (hrun.toLocalRun.upTo hu) hz i
+    have h := Compose.projFG_state
+      (Consensus.Goldilocks.Growing.LocalRun.upTo hrun.toLocalRun hu) hz i
     rw [RunTrace.upTo_projFG, Trace.upTo_state tr.projFG _ hl, Trace.upTo_state tr _ hl] at h
     exact congrArg Prod.fst h
   have hmono := hrun.time_mono

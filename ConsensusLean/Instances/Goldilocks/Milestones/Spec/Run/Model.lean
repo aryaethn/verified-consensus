@@ -172,6 +172,49 @@ noncomputable def confirmedAt (y : Fin P.n) (i : Nat) : A.Blk :=
 noncomputable def headAt (y : Fin P.n) (i : Nat) : A.Blk :=
   A.head (tr.state y i).ac (Node.frame (tr.state y i)) (tr.time i)
 
+/-- Event cuts may read auxiliary native state at the group-start cut. -/
+abbrev EventLabels (A : NodeAC P) := Fin P.n → Nat → Time → Node.Event A → List (Cut A)
+
+/-- The stock event supplier reads the projected node state at the group start. -/
+noncomputable abbrev stockLabels (proposer : Nat → Fin P.n)
+    (dg : Digest (List (FG.Att P.n)) A.Payload) : EventLabels A :=
+  fun y j t e => (Node.exec proposer dg y (tr.state y j) t e).2
+
+/-- The supplied event cuts form one consecutive group with local positions. -/
+def GroupAtWith (labels : EventLabels A) (y : Fin P.n) (j : Nat) (t : Time)
+    (e : Node.Event A) : Prop :=
+  let cs := labels y j t e
+  cs ≠ [] ∧
+    (∀ k, (hk : k < cs.length) → tr.node (j + k) = y ∧ tr.time (j + k) = t ∧
+      tr.event (j + k) = tr.event j ∧ tr.pos (j + k) = k ∧ tr.label (j + k) = some cs[k]) ∧
+    ∀ i, tr.event i = tr.event j → j ≤ i ∧ i < j + cs.length
+
+/-- A cut belongs to the supplied event group. -/
+def InGroupWith (labels : EventLabels A) (y : Fin P.n) (j i : Nat) (t : Time)
+    (e : Node.Event A) : Prop :=
+  tr.GroupAtWith labels y j t e ∧ j ≤ i ∧ i < j + (labels y j t e).length
+
+/-- A supplied tick group, whether or not its signing calendar permits an update. -/
+def TickAtWith (labels : EventLabels A) (y : Fin P.n) (j : Nat) (t : Time) : Prop :=
+  ∃ x due, tr.GroupAtWith labels y j t (.tick x due)
+
+/-- A supplied tick group whose signing calendar permits an update. -/
+def SignTickAtWith (labels : EventLabels A) (y : Fin P.n) (j : Nat) (t : Time) : Prop :=
+  ∃ x, tr.GroupAtWith labels y j t (.tick x true)
+
+/-- An own attestation publication following the supplied tick group. -/
+def OwnPublicationAtWith (labels : EventLabels A) (y : Fin P.n) (j : Nat) (t : Time) : Prop :=
+  ∃ a, tr.GroupAtWith labels y j t (.attestation a) ∧ a.val = y ∧
+    a ∉ (tr.state y j).fg.atts ∧
+    ∃ j₀ x due, tr.GroupAtWith labels y j₀ t (.tick x due) ∧
+      j₀ + (labels y j₀ t (.tick x due)).length ≤ j ∧
+      ∀ k, j₀ + (labels y j₀ t (.tick x due)).length ≤ k → k < j →
+        tr.node k = y ∧ ∃ b : FG.Att P.n, b.val = y ∧ tr.label k = some (.fg (.attestation b))
+
+/-- Every supplied tick of an honest validator permits an FG update. -/
+def AllTicksSignWith (labels : EventLabels A) (H : Set (Fin P.n)) : Prop :=
+  ∀ y ∈ H, ∀ j t, tr.TickAtWith labels y j t → tr.SignTickAtWith labels y j t
+
 /-- The cuts of the top-level event `e` of `y` at time `t` start at cut `j`: the handler's cuts
 (`Node.exec` on the state before `j`), non-empty, at `j, j + 1, …`, with one `event` id, the
 positions `0, 1, …`, the node `y`, the time `t`, and nothing else under that id. -/
@@ -195,7 +238,7 @@ def InGroup (proposer : Nat → Fin P.n)
 def TickAt (proposer : Nat → Fin P.n)
     (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n) (j : Nat) (t : Time) :
     Prop :=
-  ∃ x fgDue, tr.GroupAt proposer dg y j t (.tick x fgDue)
+  ∃ x due, tr.GroupAt proposer dg y j t (.tick x due)
 
 /-- The tick of `y` at time `t` starts at cut `j` and runs the FG update (`fgDue = true`). -/
 def SignTickAt (proposer : Nat → Fin P.n)
@@ -213,9 +256,9 @@ def OwnPublicationAt (proposer : Nat → Fin P.n)
     (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n) (j : Nat) (t : Time) : Prop :=
   ∃ a, tr.GroupAt proposer dg y j t (.attestation a) ∧ a.val = y ∧
     a ∉ (tr.state y j).fg.atts ∧
-    ∃ j₀ x fgDue, tr.GroupAt proposer dg y j₀ t (.tick x fgDue) ∧
-      j₀ + (Node.exec proposer dg y (tr.state y j₀) t (.tick x fgDue)).2.length ≤ j ∧
-      ∀ k, j₀ + (Node.exec proposer dg y (tr.state y j₀) t (.tick x fgDue)).2.length ≤ k →
+    ∃ j₀ x due, tr.GroupAt proposer dg y j₀ t (.tick x due) ∧
+      j₀ + (Node.exec proposer dg y (tr.state y j₀) t (.tick x due)).2.length ≤ j ∧
+      ∀ k, j₀ + (Node.exec proposer dg y (tr.state y j₀) t (.tick x due)).2.length ≤ k →
         k < j → tr.node k = y ∧ ∃ b : FG.Att P.n, b.val = y ∧
           tr.label k = some (.fg (.attestation b))
 
@@ -237,7 +280,8 @@ def Event.phase {A : NodeAC P} : Event A → Nat
 
 /-- **A run of the node** (claims §"Runs"; `Node.LocalRun`), for the honest
 validators `H`, the digest `dg` and the AC message signer map `sg`. -/
-structure LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
+structure LocalRunWith {A : NodeAC P} (law : OnBlockLaw P A.Payload)
+    (labels : RunTrace.EventLabels A) (proposer : Nat → Fin P.n)
     (dg : Digest (List (FG.Att P.n)) A.Payload)
     (H : Set (Fin P.n)) (sg : A.Msg → Fin P.n) (tr : RunTrace A)
     (ini : Fin P.n → A.State := fun _ => A.initial) : Prop where
@@ -246,16 +290,17 @@ structure LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
   init : ∀ y ∈ H, tr.init y = Node.initWith A (ini y)
   /-- Every labelled cut of an honest node lies in the group of a top-level event. -/
   grouped : ∀ y ∈ H, ∀ i c, tr.CallAt y i c →
-    ∃ j e, tr.InGroup proposer dg y j i (tr.time i) e
+    ∃ j e, tr.InGroupWith labels y j i (tr.time i) e
   /-- Every labelled cut of an honest node obeys the cut law: an AC cut executes the AC with the
   frame `fg_to_ac(Σ)` and changes only `𝒜`, an FG cut executes its FG call. -/
-  cutLaw : ∀ y ∈ H, ∀ i c, tr.CallAt y i c → CutStep y (tr.time i) (tr.state y i) c (tr.post i)
+  cutLaw : ∀ y ∈ H, ∀ i c, tr.CallAt y i c →
+    CutStepWith law y (tr.time i) (tr.state y i) c (tr.post i)
   /-- A delivery to an honest node passes the wire checks. -/
-  wire : ∀ y ∈ H, ∀ j t e, tr.GroupAt proposer dg y j t e → WireOK dg e
+  wire : ∀ y ∈ H, ∀ j t e, tr.GroupAtWith labels y j t e → WireOK dg e
   /-- The ideal proposer credential functionality authenticates a delivered block's
   signer for its slot. In an engine simulation `proposer` is the run-selected key;
   this is supplied by Credentials, not a receiver comparison with a fixed schedule. -/
-  proposerCredential : ∀ y ∈ H, ∀ j t B, tr.GroupAt proposer dg y j t (.block B) →
+  proposerCredential : ∀ y ∈ H, ∀ j t B, tr.GroupAtWith labels y j t (.block B) →
     B.proposer = proposer B.slot
   /-- Cuts are at times from `0` on. -/
   time_nonneg : ∀ i, 0 ≤ tr.time i
@@ -266,17 +311,17 @@ structure LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
   /-- At one time, across the honest nodes, restarts come before ticks and ticks before
   deliveries: the groups of one time are in phase order, except that a node's own publications
   may come before another node's tick at that time. -/
-  phase_order : ∀ y ∈ H, ∀ y' ∈ H, ∀ j j' t e e', tr.GroupAt proposer dg y j t e →
-    tr.GroupAt proposer dg y' j' t e' → j < j' →
-    (y = y' ∨ ¬ tr.OwnPublicationAt proposer dg y j t) → e.phase ≤ e'.phase
+  phase_order : ∀ y ∈ H, ∀ y' ∈ H, ∀ j j' t e e', tr.GroupAtWith labels y j t e →
+    tr.GroupAtWith labels y' j' t e' → j < j' →
+    (y = y' ∨ ¬ tr.OwnPublicationAtWith labels y j t) → e.phase ≤ e'.phase
   /-- A tick is at a public time. -/
-  tick_public : ∀ y ∈ H, ∀ j t, tr.TickAt proposer dg y j t → P.IsPublic t
+  tick_public : ∀ y ∈ H, ∀ j t, tr.TickAtWith labels y j t → P.IsPublic t
   /-- One tick per node and time. -/
   tick_unique : ∀ y ∈ H, ∀ j j' t,
-    tr.TickAt proposer dg y j t → tr.TickAt proposer dg y j' t → j = j'
+    tr.TickAtWith labels y j t → tr.TickAtWith labels y j' t → j = j'
   /-- An honest node awake at a public time (from `0` on) ticks there. -/
   tick_of_awake : ∀ y ∈ H, ∀ t, 0 ≤ t → P.IsPublic t → tr.awake y t →
-    ∃ j, tr.TickAt proposer dg y j t
+    ∃ j, tr.TickAtWith labels y j t
   /-- An honest node is awake only within the run's horizon. -/
   awake_in_horizon : ∀ y ∈ H, ∀ t, tr.awake y t → tr.InHorizon t
   /-- An honest node is called only while awake. -/
@@ -303,6 +348,13 @@ structure LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
   /-- An AC message of an honest signer that an honest node receives was emitted by that signer's
   node at an earlier cut. -/
   msg_unforgeable : ∀ y ∈ H, ∀ i m, tr.MsgCallAt y i m → sg m ∈ H → ∃ j < i, tr.EmitAt (sg m) j m
+
+/-- The stock run specializes the block law and the event-cut supplier. -/
+noncomputable abbrev LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
+    (dg : Digest (List (FG.Att P.n)) A.Payload)
+    (H : Set (Fin P.n)) (sg : A.Msg → Fin P.n) (tr : RunTrace A)
+    (ini : Fin P.n → A.State := fun _ => A.initial) : Prop :=
+  LocalRunWith (OnBlockLaw.stock P A.Payload) (tr.stockLabels proposer dg) proposer dg H sg tr ini
 
 end Node
 

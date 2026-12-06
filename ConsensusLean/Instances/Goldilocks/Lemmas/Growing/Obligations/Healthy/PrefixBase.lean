@@ -64,7 +64,8 @@ theorem ACResetService.syncACAt
       change tr.time k < tr.deadline y k (tr.time i) sp.Δ
       simpa only [he] using h3
   · intro x i B hx hacc hai _ y j ell hy hcj hdl hanc
-    apply core.toLocalRun.acRelayAt (σ := tr.time i) hx hacc hy hcj hanc
+    apply Consensus.Goldilocks.Growing.LocalRun.acRelayAt core.toLocalRun
+      (σ := tr.time i) hx hacc hy hcj hanc
     intro k hki hx' hk hj hF
     have hgi : g ≤ tr.time k := hki ▸ hg.trans hai
     have he : max (tr.time k) g = tr.time i := (max_eq_left hgi).trans hki
@@ -113,7 +114,8 @@ theorem catch_window_at_gbar_at
   rw [RunTrace.upTo_projAC] at ha hj ⊢
   obtain ⟨hid, ha'⟩ := ACTrace.upTo_acceptAt.mp ha
   obtain ⟨_, hj'⟩ := (Trace.upTo_callAt _).mp hj
-  obtain ⟨k, hkj, hak, hkt⟩ := core.toLocalRun.acCatchAt hc (core.antitone hid hx) ha' hi
+  obtain ⟨k, hkj, hak, hkt⟩ := Consensus.Goldilocks.Growing.LocalRun.acCatchAt
+    core.toLocalRun hc (core.antitone hid hx) ha' hi
     (core.antitone hjd hy) hj' ht (hF.mono (RunTrace.honestBlocks_upTo_subset hm hd0))
   exact ⟨k, hkj, ACTrace.upTo_acceptAt.mpr ⟨(hm hkj).trans hjd, hak⟩, hkt⟩
 

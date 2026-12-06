@@ -40,7 +40,8 @@ theorem attest_source {ini : Fin sp.n → (goldilocksNode sp).State}
       ((goldilocksNode sp).toFG (tr.state y j').ac ℓ.frame (tr.time j')).2 = some C ∧
       (tr.state y j).fg = (tr.state y j').fg := by
   obtain ⟨j', hj, ℓ, hc', hto, ht, hC, hs⟩ :=
-    Compose.attest_source (hrun.toLocalRun.upTo (hrun.time_nonneg j)) hy
+    Compose.attest_source
+      (Consensus.Goldilocks.Growing.LocalRun.upTo hrun.toLocalRun (hrun.time_nonneg j)) hy
       ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩)
   change tr.time j' = tr.time j at ht
   have hstate := RunTrace.upTo_state_of_le (tr := tr) (y := y)

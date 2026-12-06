@@ -49,6 +49,16 @@ structure OnBlockLaw (P : Params) (ACP : Type) where
   transition : Store P ACP → Nat → NodeBlock P ACP → FG.ChainState P.n → Prop
   accept : Store P ACP → NodeBlock P ACP → Store P ACP → Prop
   refuse : Store P ACP → NodeBlock P ACP → Prop
+  /-- Same-time FG cuts permitted before a validator's own attestation. -/
+  preAttest : Fin P.n → Time → FGLabel P ACP → Prop
+  /-- The store invariant retained by the selected block law. -/
+  reachable : ACP → Store P ACP → Prop
+  /-- Initialization establishes the selected store invariant. -/
+  initial : ∀ a, reachable a (Store.init a)
+  /-- Accepted blocks preserve the selected store invariant. -/
+  accept_reachable : ∀ a st B st', reachable a st → accept st B st' → reachable a st'
+  /-- Pool admission preserves the selected store invariant. -/
+  attestation_reachable : ∀ a st att, reachable a st → reachable a (st.onAttestation att)
   accept_shape : ∀ st B st', accept st B st' →
     ∃ pr σ', B.parent = some pr ∧ st.blocks B.root = none ∧ (st.blocks pr).isSome ∧
       Goldilocks.Anc (insert B st.tree) st.F B ∧ transition st pr B σ' ∧
@@ -62,6 +72,12 @@ noncomputable abbrev OnBlockLaw.stock (P : Params) (ACP : Type) : OnBlockLaw P A
   transition st pr B σ' := P.fg.stateTransition (st.σ pr) B.fgView = some σ'
   accept st B st' := st.onBlock B = some st'
   refuse st B := st.onBlock B = none
+  preAttest y t ℓ :=
+    ∃ B acc, ℓ = .block B acc ∧ B.proposer = y ∧ P.slotTime B.slot = t
+  reachable := Store.Reachable
+  initial _ := .refl
+  accept_reachable _ _ B _ hr hb := hr.tail (Or.inl ⟨B, hb⟩)
+  attestation_reachable _ _ att hr := hr.tail (Or.inr ⟨att, rfl⟩)
   accept_shape st B st' h := by
     unfold Store.onBlock at h
     split at h
@@ -163,12 +179,11 @@ structure FGLocalRunWith (law : OnBlockLaw P ACP)
   its own block back at that time, a refused duplicate, after accepting it.) -/
   own_first : ∀ y ∈ H, ∀ i B, tr.CallAt y i (.block B true) → B.proposer = y →
     P.slotTime B.slot = tr.time i → ∀ k < i, ∀ ℓ, tr.CallAt y k ℓ → tr.time k < tr.time i
-  /-- The tick order, (b): an FG cut of an honest node at the time of one of its `attest` calls
-  and before it is the acceptance of its own proposal of that slot (the tick's step 3); no
-  object received at that time is processed before the tick's FG update. -/
+  /-- Earlier FG cuts at the signing time satisfy the selected admission order.
+  Stock permits only own-block cuts; a native release queue may also process attestations. -/
   attest_order : ∀ y ∈ H, ∀ j src signed, tr.CallAt y j (.attest src signed) →
     ∀ i ℓ, i < j → tr.CallAt y i ℓ → tr.time i = tr.time j →
-      ∃ B acc, ℓ = .block B acc ∧ B.proposer = y ∧ P.slotTime B.slot = tr.time j
+      law.preAttest y (tr.time j) ℓ
   /-- The own proposal's payload comes from the pool (C0.5 (c), `proposal_attestations`): every
   attestation of an honest node's own proposal is in its pool when it accepts the proposal. (True
   of the node because the proposer's slot key signs a block, composition.tex §"Blocks", so no other

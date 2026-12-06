@@ -120,7 +120,8 @@ theorem proposal_entry_below_old_or_healed_at
   have hdt := hp.run.time_mono hdi.le
   have hvd := hp.run.antitone (hdt.trans (le_max_right _ _)) hvz
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
-  obtain ⟨E', hE', hEr, hE'h⟩ := hp.run.toLocalRun.signAt_entry hvd hs
+  obtain ⟨E', hE', hEr, hE'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+    hp.run.toLocalRun hvd hs
   have hsub : (tr.state p i).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>
     ⟨p, i, tr.time i, ht, hle, hpH, h⟩
   have hsub' : (tr.state v d).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>
