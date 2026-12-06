@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposerCoverSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OlderEventCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposerLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OlderEventDomainSleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalFinalized
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
@@ -24,7 +25,7 @@ compatible with `C`,
 * `olderEvent_cover_of_sleepy`: `x`'s block is an old block of the proposer's read frame, and a
   cover of the proposer's slot-`s` view outnumbers the rest (the ready honest seats for a label
   below `s`, the optimistic supporters for label `s`);
-* `olderEvent_domain_of_sleepy`: every node of the proposer's frame above `x` is in its walk
+* `olderEvent_domain_sleepy`: every node of the proposer's frame above `x` is in its walk
   domain;
 
 `proposerStatusCover_of_sleepy` then puts `⟨C, PENDING⟩` above `x`. -/
@@ -34,26 +35,6 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
-
-/-- **The proposer's walk domain contains the line above an earlier confirmation.** -/
-theorem olderEvent_domain_of_sleepy (hrun : SleepyRun r)
-    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
-    {i s : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hs : C.slot = s + 1)
-    (hready : ReadyRead ep r (r.2.key C.proposer) (evtTime r i))
-    (hhold : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC))
-    {y : V} {j p t : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
-    (hx : SlottedConfirmation r y j p t x) (ht : t ≤ s)
-    (hj : evtTime r j ≤ 4 * r.1.ΔAC * C.slot)
-    (hfirst : ∀ z, EventWithin r j z → CompatibleNodes r z ⟨C.root, .pending⟩) :
-    ∀ w, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
-        (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) w x →
-      AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)))
-        (eraseState (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac)
-        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
-          (4 * r.1.ΔAC * C.slot)).node))
-        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
-          (4 * r.1.ΔAC * C.slot)).node)).tree w := by
-  sorry
 
 /-- **Every event before a deadline cast of a held proposal's slot is compatible with it**, when
 the earlier honest casts of the slot target `⟨C, PENDING⟩`: by induction on the first violation,
@@ -148,7 +129,7 @@ theorem deadline_events_compatible (hrun : SleepyRun r)
     obtain ⟨B, hB, hBr, -⟩ := hxΦ
     exact ⟨B, hB, hBr⟩
   have hLocks := proposerLocks_comparable_of_sleepy hrun hsvc hfr hC hready hhold hw hz hkC hxΦ'
-  have hDom := olderEvent_domain_of_sleepy hrun hsvc hfr hC hs hready hhold hw hz hts hkC hfirst
+  have hDom := olderEvent_domain_sleepy hrun hsvc hfr hC hs hready hw hz hts hkC hxΦ'
   exact Or.inl (runExtends_of_proposerStatusCover hv hnc hC hpos hCH hcutI
     (proposerStatusCover_of_sleepy hrun hsvc hC hs hready hhold hxΦ hcov hLocks hDom))
 

@@ -353,6 +353,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "The older-event cover transports honest HEAD ancestry through CastCarry and uses the head receipts retained at the proposal through ProposerSeats."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OlderEventDomainSleepy"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "The Sleepy proposer walk domain samples a FULL confirmation's payload from its supporter's sample (payloadSample_of_emittedFull_honestCut in Transfer.OlderHeadRun), reached only through Sleepy.EarlierFullReady."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks",
