@@ -4,12 +4,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Window
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallFloorWindow
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarry
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
@@ -107,44 +105,34 @@ theorem acHealing_report_follow_of_earlySeed
 
 /-- **The seedless window inputs** of report_follow's HEAD targets, each field named after the
 export that will supply it. `z := slotStart N + 2Δ`, floor `s₀ + k`, warm proposals
-`s₀ + 2k ≤ Q.slot`. The proposer floor `hFB` of the lane-A carries is not a field: it is
-`proposerFloorPrev_of_walkHead` from `walkHeadViable` and `proposalRead_F_slot`.
-- `x1`: the warm cast conclusion X1 (lane R).
+`s₀ + 2k ≤ Q.slot`. The proposer floor `hFB` (`ProposerFloorPrev`) of lane A's exports is not a
+field: it is `proposerFloorPrev_of_walkHead` from `walkHeadViable` and `proposalRead_F_slot`.
+- `x1`: the warm cast conclusion X1 (lane R), consumed by the raw slow carry.
+- `x1Eff`: X1 over effective lock targets, X1_eff (lane R), consumed by lane A's exports.
 - `olderFastBeaconCarry_of_window_warm`: X2's beacon carry (lane R).
-- `confWalkDomainPending_writtenAny_warm`: I1 at floor `s₀ + k` (lane R).
-- `confAnchorPendingNode`, `statusAnchorInputIH`: I2 and I4, the post-unlock anchor inputs
-  (lane R, open).
-- `statusFinalCase_warmFloor`: I3 (lane OW).
-- `statusDomainInput_warmFloor`: the status domain at floor `s₀ + k` (lane OW).
 - `walkHeadViable`: D4's part (b) of OH's walk-head input for the window's casts: for a walk
   input state that emits the ballot and presents its walk head, the walk head's beacon, or a
   current-slot child of it, is viable in the cast frame. Part (a) is OH's
   `honestHeadPresented_walkInput`; `honestHeadWalkHead_of_viable` combines them.
-- `olderSlowHeldWitness`: the held witness of the slow carry (open).
-- `olderSlowCarry_of_window_warm`: the older slow carry from X1 and the held witness (lane D4).
+- `olderSlowHeldWitness`, `olderSlowCarry_of_window_warm`: the raw older slow carry and its held
+  witness (lane D4; to be replaced by the effective slow carry with OW's effective witness).
 - `olderFastStatusCarryEff_of_window_warm`, `nextSlotFastCarryEff_of_window_warm`,
-  `deadline_prefix_of_frameWindow_warm`: lane A's carries (over effective lock targets) and prefix
-  callbacks, from I1–I4, the status domain and the proposer floor (lane A's own line inputs,
-  `OlderWindowLockLine` and `WindowLockLineEff`, are inside these fields).
+  `deadline_prefix_of_frameWindow_warm`: lane A's carries and prefix callbacks over effective
+  lock targets, from X1_eff and the proposer floor (lane A's own inputs, `OlderWindowLockLine`,
+  `WindowLockLineEff` and the per-cast demoted-lock support of the prefix, are inside these
+  fields).
 - `keptDemotedLockBelow`: F2's kept demoted locks below `⟨Q, PENDING⟩` (`KeptDemotedLockBelow`,
-  supplier to be agreed between F2 and lane A). -/
+  lane A). -/
 structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Nat) (top : Prop)
     (J : Beacon (Fintype.card V)) : Prop where
   x1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
     ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
       l.slot < a.slot → BallotAbove r l.target.root a ∧ RunExtends r l.target a.target
+  x1Eff : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
+      l.slot < a.slot → RunExtends r (effTarget r l) a.target
   olderFastBeaconCarry_of_window_warm : ∀ k Q, HonestProposal r k Q →
     s₀ + 2 * ep.k ≤ Q.slot → Q.slot ≤ N → OlderFastBeaconCarry r Q
-  confWalkDomainPending_writtenAny_warm : ConfWalkDomainPending r
-    (slotStart r N + 2 * r.1.ΔAC) (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-  confAnchorPendingNode : ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-    (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-  statusFinalCase_warmFloor : StatusFinalCase r
-    (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) (slotStart r N + 2 * r.1.ΔAC)
-  statusAnchorInputIH : StatusAnchorInputIH r
-    (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) (slotStart r N + 2 * r.1.ΔAC)
-  statusDomainInput_warmFloor : StatusDomainInput r
-    (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) (slotStart r N + 2 * r.1.ΔAC)
   walkHeadViable : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       slotStart r s₀ ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
@@ -184,47 +172,20 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
     OlderSlowCarry r C
   olderFastStatusCarryEff_of_window_warm : ∀ i Q, HonestProposal r i Q → Q.slot ≤ N →
     s₀ + 2 * ep.k ≤ Q.slot →
-    ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) →
-    ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) →
-    StatusFinalCase r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) →
-    StatusAnchorInputIH r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) →
-    StatusDomainInput r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) →
-    (∀ a j, EmittedAt r a j → a.slot + 1 = Q.slot →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
-      ∀ D ∈ HonestBlocks r, D.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D) →
-    OlderFastStatusCarryEff r Q
+    (∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
+        l.slot < a.slot → RunExtends r (effTarget r l) a.target) →
+    ProposerFloorPrev r i Q → OlderFastStatusCarryEff r Q
   nextSlotFastCarryEff_of_window_warm : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot →
-    Q.slot + 1 ≤ N →
-    (∀ a j, EmittedAt r a j → a.slot + 1 = Q.slot →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
-      ∀ D ∈ HonestBlocks r, D.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D) →
-    NextSlotFastCarryEff r Q
+    Q.slot + 1 ≤ N → ProposerFloorPrev r i Q → NextSlotFastCarryEff r Q
   deadline_prefix_of_frameWindow_warm : ∀ i Q, HonestProposal r i Q → Q.slot ≤ N →
     s₀ + 2 * ep.k ≤ Q.slot →
-    ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) →
-    ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) →
-    StatusFinalCase r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) →
-    StatusAnchorInputIH r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) →
-    StatusDomainInput r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) →
-    (∀ a j, EmittedAt r a j → a.slot + 1 = Q.slot →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
-      ∀ D ∈ HonestBlocks r, D.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D) →
-    DeadlinePrefixCallbacks r i Q
-  keptDemotedLockBelow : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot → Q.slot + 1 ≤ N →
-    KeptDemotedLockBelow r Q
+    (∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
+        l.slot < a.slot → RunExtends r (effTarget r l) a.target) →
+    ProposerFloorPrev r i Q → DeadlinePrefixCallbacks r i Q
+  keptDemotedLockBelow : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot →
+    Q.slot + 1 ≤ N → KeptDemotedLockBelow r Q
 
 /-- **OH's walk-head input from part (b)**: part (a) is `honestHeadPresented_walkInput` (on a walk
 input state), and the viability of the presented walk head is `walkHeadViable`. -/
@@ -365,18 +326,14 @@ theorem heads_target_proposal_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {t
   have hQN' : Q.slot ≤ N := by omega
   have hFB := proposerFloorPrev_of_walkHead hh hW hg (honestHeadWalkHead_of_viable hh.1.1 hin) hQ
     hwarm hQN' (proposalRead_F_slot hh.1.1 hQ (by have := ep.two_le_k; omega))
-  have I1 := hin.confWalkDomainPending_writtenAny_warm
-  have I2 := hin.confAnchorPendingNode
-  have I3 := hin.statusFinalCase_warmFloor
-  have I4 := hin.statusAnchorInputIH
-  have hSD := hin.statusDomainInput_warmFloor
+  have hFB' : ProposerFloorPrev r i Q := proposerFloorPrev_iff.mpr hFB
   exact heads_target_proposal_of_carries hh hnet hW hg hQ hwarm hQN
     (hin.olderSlowCarry_of_window_warm i Q hQ hwarm hQN' hin.x1 hin.olderSlowHeldWitness)
     (fastLocksComparableEff_of_carry hh.1.1 hh.1.2
       (hin.olderFastBeaconCarry_of_window_warm i Q hQ hwarm hQN')
-      (hin.olderFastStatusCarryEff_of_window_warm i Q hQ hQN' hwarm I1 I2 I3 I4 hSD hFB)
-      (hin.nextSlotFastCarryEff_of_window_warm i Q hQ hwarm hQN hFB))
-    (hin.deadline_prefix_of_frameWindow_warm i Q hQ hQN' hwarm I1 I2 I3 I4 hSD hFB)
+      (hin.olderFastStatusCarryEff_of_window_warm i Q hQ hQN' hwarm hin.x1Eff hFB')
+      (hin.nextSlotFastCarryEff_of_window_warm i Q hQ hwarm hQN hFB'))
+    (hin.deadline_prefix_of_frameWindow_warm i Q hQ hQN' hwarm hin.x1Eff hFB')
     (hin.keptDemotedLockBelow i Q hQ hwarm hQN)
     (olderSplitReady_of_window hh hnet hbH hg hQ hwarm hQN)
 
