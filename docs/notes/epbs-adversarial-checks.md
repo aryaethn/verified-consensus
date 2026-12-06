@@ -6286,3 +6286,52 @@ precedes deliveries.
 - Viability transfers by uniformity, since both calls are window calls.
 - Still to establish: the logged pool timing, i.e. that the counted honest source was emitted
   strictly before ts(s)+Δ. This comes from the tick phase order (§72i).
+
+### §74b: A's PTC run before ts(s)+2Δ — **no frozen statement is falsified** (argued). §74's
+read-time claim needs a precondition, and the Byzantine PTC split is irrelevant.
+
+Setting: x = ⟨X,FULL⟩, the slot-s optimistic selection at e (s = X.slot+1). y's reads are at ready
+cuts in (e, ts(s)+2Δ). There `latest` is the slot-X.slot view, so f = e at X.
+
+*There are two cases at such a read. Neither needs y's PTC count.*
+- **y holds ReadyPayload X.**
+  - Then ⟨X,FULL⟩ ∈ AC.domain: X is viable (§66).
+  - The slot-s lock is still stored with target ⪰ x. Before ts(s)+2Δ, every `optimistic` call
+    rewrites `new :: live`, and the clip of the old copy keeps ⟨X,FULL⟩ when it is in the domain. No
+    `unlock` moves it, because its slot is s ≥ batch.
+  - So the anchor is ⪰ ⟨X,FULL⟩ and headWalk starts *at* status FULL. No chooseStatus runs at X, and
+    outputHead ⪰ x. So refinedTip = x, since latestConfirmed = x.
+- **y lacks ReadyPayload X.**
+  - Then ⟨X,FULL⟩ ∉ dq, so `viable F` is false and chooseStatus gives EMPTY or PENDING *whatever the
+    PTC says*. The read is ⟨X,PENDING⟩ ⪯ x.
+- So the PTC split changes nothing. A's run, as a counterexample, needs y to read EMPTY while
+  ReadyPayload holds, and the live lock excludes exactly that.
+
+*The three frozen clauses* (Healing.lean:103, `HealthyReadPoint.healed`). Coverage is by refined
+node (`RunExtends`, `CompatibleNodes`), not by beacon.
+1. *Same-reader monotonicity, j ≤ k.* A read equal to x needs ReadyPayload X at j: either the anchor
+   ⪰ ⟨X,FULL⟩ is in AC.domain, or FULL was chosen in dq. ReadyPayload persists, since there are no
+   restarts after GST. So at every later k, the first case applies, or after ts(s)+2Δ the slot-s view
+   gives f > e (A's own count). So reads of y go ⟨X,PENDING⟩ … ⟨X,PENDING⟩, x, … ⪰ x, with **no
+   regression**.
+   - The PTC can flip YES→NO late: `ptcSeat` voter branch, where `liveNo ∨ pair` ignores the stamp.
+     That would matter only for a FULL chosen *by PTC* at j, i.e. a ready y whose anchor is below X.
+     The live lock excludes that before ts(s)+2Δ.
+2. *Cross-reader compatibility.* ⟨X,PENDING⟩ is comparable with everything comparable with x.
+3. *Proposal clause.* For an honest B with ts(B.slot)+6Δ < the read, B.slot ≤ s−2 < X.slot, so
+   ⟨B,PENDING⟩ ⪯ ⟨X,PENDING⟩ whenever X ⪰ B.
+
+*Effect on §74 and D3's carry.*
+- "The read covers x" is false for reads before y's ReadyPayload X. A's run is right that the read
+  is then ⟨X,PENDING⟩.
+- But D3's x is an *earlier read value*, `confirmedReadAtCut r y j`, and a read equal to a FULL
+  node implies ReadyPayload at j.
+- So the correct read-time lemma takes "ReadyPayload X at the read" as a premise. It gives coverage:
+  - by the live slot-s lock before ts(s)+2Δ;
+  - by the slot-s view count after ts(s)+2Δ.
+- After ts(s)+2Δ the lock may have been clipped at the regular tick, if y was unready then. A's
+  count gives f > e from slot-s ballots without PTC input.
+- No proof-level restriction to reads ≥ ts(X.slot+1)+2Δ is needed, and no protocol fix.
+
+*Stock comparison.* Stock Goldilocks has no status split and no PTC. The read walk passes X by beacon
+scores, and coverage of a beacon record needs only viability, so the case does not arise there.
