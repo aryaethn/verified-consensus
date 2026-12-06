@@ -1,13 +1,20 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.HealedTipTerminal
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.HealedTipTerminalSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedReadOld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedOpening
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionStableProof
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteDomainBlock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCut
@@ -22,6 +29,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadRep
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -85,6 +93,83 @@ private theorem healedHeadCovers_of_recent_domain (clean : CleanRun r) {y : V} {
   obtain ⟨seed, hs, hslot, hExpiry, hx, hcalls, hread⟩ := hd
   exact healedHeadCovers_of_recent_lock clean (Nat.succ_le_of_lt hek) hk hs hx
     (hbatch.trans hExpiry) (hslot ▸ hbatch) hcalls hread
+
+/-- A high prefix of the actual optimistic selection seeds the recent lock carry. The writer
+frames must hold the prefix itself; the selected record is allowed to be strictly above it. -/
+theorem recentHealedSeed_of_drained (clean : CleanRun r) {g aR z : Time} {u : Nat}
+    (drained : DrainedAt ep r g aR u z) {y : V} {e p : Nat}
+    {en : LogEntry (params (Reads.atCut r y e))}
+    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y e)))}
+    {U : State (Fintype.card V)} {x q : Node}
+    (he : (eventLog r y e)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hon : HonestCut r y (e + 1)) (hcut : resetCut r g < evtTime r e) (hez : evtTime r e ≤ z)
+    (hU : OptimisticInput en ℓ (evtTime r e) U)
+    (hsel : Confirmation.optimisticSelect (params (Reads.atCut r y e))
+      (eraseFrame ℓ.frame) (evtTime r e) (AC.joined (params (Reads.atCut r y e)) U (evtTime r e))
+      (AC.veto (params (Reads.atCut r y e)) U (eraseFrame ℓ.frame) (evtTime r e))
+      (U.headView (eraseFrame ℓ.frame)
+        ((params (Reads.atCut r y e)).slot (evtTime r e)) ⊤) = some q)
+    (hxq : RunExtends r x q) (hHigh : HighAt r (resetHeight r g) x.root)
+    (frames : ∀ p' (en' : LogEntry (params (Reads.atCut r y e))) ℓ', p ≤ p' →
+      (eventLog r y e)[p']? = some en' → en'.cut = .ac ℓ' →
+      ∃ X ∈ (eraseFrame ℓ'.frame).tree, (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧
+        X.root = x.root) :
+    let m := (params (Reads.atCut r y e)).slot (evtTime r e)
+    ∃ seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks, seed.slot = m ∧ m + 2 ≤ seed.expiry ∧
+      RunExtends r x seed.target := by
+  let sp := params (Reads.atCut r y e)
+  have : Nonempty V := ⟨y⟩
+  have h0 := evtTime_nonneg clean.1 e
+  have hts := (ProtocolBlocks.ts_le_iff_le_slot sp h0 (sp.slot (evtTime r e) : Int)).mpr le_rfl
+  have hσ : (g / (4 * r.1.ΔAC)).toNat + 3 ≤ sp.slot (evtTime r e) := by
+    have h := (ProtocolBlocks.ts_le_iff_le_slot sp h0
+      (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int)).mp (by
+        change 4 * r.1.ΔAC * _ ≤ evtTime r e
+        rw [resetCut_eq] at hcut
+        exact hcut.le)
+    exact_mod_cast h
+  have hF := committeeHonestHalf_of_healthy_gst clean.1 drained.2.2.1
+    (g_le_floor g _ (Int.mul_pos (by decide) r.1.ΔAC_pos))
+  have hK := jointCarryStep_of_rowSources clean.1 clean.2 (g := g)
+    (fun _ _ _ hdr _ => castRowSources_of_drained clean.1 clean.2 hdr)
+  have hhor : evtTime r e ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1).cutTime_le_horizon
+      (e + 1) hon.1
+  have hq : ∃ Q ∈ (eraseFrame ℓ.frame).tree, Q.root = q.root := by
+    unfold Confirmation.optimisticSelect at hsel
+    dsimp only at hsel
+    split at hsel
+    · obtain ⟨Q, hQ, _, hr, _⟩ := (Confirmation.deepest_spec hsel).1.1
+      exact ⟨Q, hQ, hr⟩
+    · cases hsel
+  obtain ⟨X, hX, _, hXr⟩ := frames p en ℓ le_rfl he hc
+  have hframe := acCall_frame_eq_replay he hc
+  have hxc : Extends (eraseFrame ℓ.frame) x q := by
+    rw [hframe] at hX hq ⊢
+    exact frame_extends_of_runExtends (v := y) (j := e)
+      ((heldBlocks_coherent clean.1 clean.2).1.mono honestBlocks_subset_held)
+      (reachable_fgBeforeCall (r := r) y e p)
+      (fun _ h => store_subset_honestBlocks clean.1 hon.1 hon.2
+        ((fgBeforeCall_tree_bounds y e p).2 h))
+      ⟨X, hX, hXr⟩ hq hxq
+  have stable := selectionStable_of_committeeHonestHalf clean.1 clean.2 he hc hon.2 hU hsel hxc hF
+    hσ (hts.trans hhor) hhor
+  have domain : WriteDomain r y e p x := by
+    rw [writeDomain_iff]
+    intro p' en' ℓ' hp he' hc' habove hm hj hdl hvo A hg
+    obtain ⟨C, b, jb, hE, hjb, hbC, hbH, htgt, hCH, hCs, hqC, hCp⟩ :=
+      write_early_ballot clean (earlyCastSlot_of_valid clean.1)
+        (currentSlotPending_of_valid clean.1) hF he hc hon.2 hU hsel hσ hdl
+    have hVoted := lineVotedBy_iff.mpr ⟨b, jb, hE,
+      (cutTime_le clean.1 (Nat.succ_le_succ hjb) hon.1).trans hez, hbC.ge,
+      ballotAbove_iff.mpr ⟨C, hCH, rfl, C, hCH, by rw [htgt], .refl⟩⟩
+    exact writeDomain_iff.mp (writeDomain_of_block clean.1 clean.2 drained hF hK
+      (Nat.lt_of_succ_le hon.1) hon.2 hez hHigh (runExtends_trans hxq hqC) hCH hCs hCp hVoted
+      ⟨b, jb, hE, hbC, hbH, by rw [htgt]⟩) p' en' ℓ' hp he' hc' habove hm hj hdl hvo A hg
+  obtain ⟨seed, hs, _, hslot, hexp, hx, -⟩ :=
+    optimistic_select_held_prefix_of_frames clean.1 clean.2 he hc hon.2 hU hsel hxc stable domain
+      (deadlineClip_of_write clean.1 he hc hon.2 hU x) frames
+  exact ⟨seed, hs, hslot, hexp, hx⟩
 
 private theorem healedHeadCovers_of_below_opening (clean : CleanRun r)
     {B X : Beacon (Fintype.card V)} {y : V} {k : Nat} {x : Node} (hk : HonestCut r y k)
@@ -150,14 +235,13 @@ private theorem opening_slot_le_of_confirmed_descendant (clean : CleanRun r)
 
 /-- Below the opening, reuse its coverage at the same update. Above it, the older
 writer supplies the score ballots and the opening supplies height for the healed walk.
-Only the terminal evidence and the recent writer's own lock/domain are inputs. -/
+Only the recent writer's own lock/domain remains an input. -/
 theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (drained : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail)
-    (terminal : HealedTipTerminal r B z)
     (recent : ∀ y (j k e p m : Nat), j ≤ k → e < j →
       slotStart r B.slot + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
@@ -252,8 +336,9 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
       linarith only [hdz, hΔ])
     have hXh := Nat.succ_le_of_lt (height_lt_of_highAnchor clean.1 clean.2 hBH hHigh
       (hYX ▸ hBY) hX)
-    obtain ⟨hXs, hterm, hready⟩ := healedTipTerminal_iff.mp terminal y j k hjk hd hkz hj hk hne
-      X hX hXr
+    have terminal := healedTipTerminal_of_clean clean B z
+    obtain ⟨hXs, hterm, hready⟩ :=
+      healedTipTerminal_iff.mp terminal y j k hjk hd hkz hj hk hne X hX hXr
     have hslotRead : B.slot + 1 ≤ (params (Reads.atCut r y k)).slot (Reads.atCut r y k).time := by
       have h0 : 0 ≤ (Reads.atCut r y k).time := (by unfold updateTime; positivity :
         0 ≤ updateTime r s).trans hlo
