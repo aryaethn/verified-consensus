@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionStableProof
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 
 /-! # A recent optimistic writer's lock survives the reader's pre-cutoff calls
 
@@ -9,12 +10,11 @@ An honest reader `y` writes, at its AC call `p` of event `e` in slot `m`, the op
 later call of `y` before the optimistic cutoff `ts(m) + 2Δ` runs optimistic selection first and
 writes `⟨sel, m, fast⟩` in front of the live locks; `x` keeps at least three quarters of the
 committee in the growing slot-`m` view, there is no veto, and no node incomparable with `x` has
-three quarters, so each re-selection is above `x` (`reselect_of_select`). The deadline HEAD
-attempt, which passes the locks through `live` without selecting, has already run before the
-write (`hvoted`:
-`voted` is set to the slot before the committee check, and every later attempt of the slot is a
-no-op). So at every later cut up to `k` a slot-`m` lock above `x` is stored
-(`recentHealedLock_of_pre_cutoff`). -/
+three quarters, so each re-selection is above `x` (`reselect_of_select`). A HEAD attempt of
+a reader outside the slot's committee passes the locks through `live` without selecting; it runs
+at most once in the slot (`voted` is set before the committee check), and for that call the live
+projection keeps a lock above `x` (`hclip`, the clip premise of `AC.lockP_step`). So at every
+later cut up to `k` a slot-`m` lock above `x` is stored (`recentHealedLock_of_pre_cutoff`). -/
 
 public section
 
@@ -47,7 +47,18 @@ theorem recentHealedLock_of_pre_cutoff (clean : CleanRun r) {g aR z : Time} {u :
     (hseed : let m := (params (Reads.atCut r y e)).slot (evtTime r e)
       ∃ seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks, seed.slot = m ∧ m + 2 ≤ seed.expiry ∧
         RunExtends r x seed.target)
-    (hvoted : en.acPre.voted = (params (Reads.atCut r y e)).slot (evtTime r e))
+    (hclip : let m := (params (Reads.atCut r y e)).slot (evtTime r e)
+      ∀ j, e < j → j < k → ∀ (p' : Nat) (en' : LogEntry (params (Reads.atCut r y j)))
+        (ℓ' : ACLabel (epbsAC (params (Reads.atCut r y j)))),
+        (eventLog r y j)[p']? = some en' → en'.cut = .ac ℓ' →
+        ¬ en'.acPre.mayHead m →
+        AC.joined (params (Reads.atCut r y j)) (eraseState en'.acPre) (evtTime r j) →
+        evtTime r j ≤ (params (Reads.atCut r y j)).ts m + (params (Reads.atCut r y j)).Δ →
+        en'.acPre.voted ≠ m →
+        ∀ A' : State (params (Reads.atCut r y j)).n, AC.GrowsPayload (eraseState en'.acPre) A' →
+          (∃ l ∈ A'.locks, l.slot = m ∧ m ≤ l.expiry ∧ RunExtends r x l.target) →
+          ∃ l ∈ AC.live (params (Reads.atCut r y j)) A' (eraseFrame ℓ'.frame) (evtTime r j),
+            l.slot = m ∧ m ≤ l.expiry ∧ RunExtends r x l.target)
     (hpre : ∀ j, e < j → j < k → r.2.events[j]?.map (·.node) = some y →
       evtTime r j < 4 * r.1.ΔAC * ((params (Reads.atCut r y e)).slot (evtTime r e) : Nat) +
         2 * r.1.ΔAC) :
