@@ -366,6 +366,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkCas
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkFullReceipts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkWitnessRelay
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ProposerFinalTransfer
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RecordedDomainTransport
