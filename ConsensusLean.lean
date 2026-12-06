@@ -327,6 +327,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envel
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EnvelopeInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Evidence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.History
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.LocalAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MessageReceipt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
@@ -349,6 +350,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockInput
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockOrigin

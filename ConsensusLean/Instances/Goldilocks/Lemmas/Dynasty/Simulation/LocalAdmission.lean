@@ -1,0 +1,205 @@
+module
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttestationReceipt
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
+import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.GenericPremises
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
+import ConsensusLean.Lemmas.Model.DutyFold
+
+public section
+
+/-! # Local signed-row admission
+
+Immediate signing and delayed held-row flushing both produce real admission
+cuts. The indexed bridge retains the admission clock for deadline transport.
+-/
+
+namespace Consensus.Goldilocks.Dynasty.Simulation
+
+open Shape Goldilocks.AsChainShape
+open Consensus.Model (pubOf protoOf)
+
+variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
+
+/-- A released fresh signature is locally admitted by the same update. -/
+theorem updateAdmissions_signed (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) {B : Blk sp} {a : FG.Att sp.n}
+    {record : FG.Record}
+    (htarget : ((goldilocksNode sp).toFG st.node.ac st.node.fg.toStore.toFrame
+      st.envelope.now).2 = some B)
+    (hsign : st.node.fg.toStore.attest st.node.record st.envelope.self B =
+      some (a, record))
+    (hrelease : release st.envelope.self st.envelope.now = true) :
+    .fg (.attestation a) ∈ updateAdmissions release st := by
+  rw [updateAdmissions_eq]
+  dsimp only
+  change (AC.acToFG sp st.node.ac st.node.fg.toStore.toFrame st.envelope.now).2 =
+    some B at htarget
+  simp only [htarget, hsign, hrelease, ↓reduceIte, List.mem_singleton]
+
+/-- Delayed rows are admitted when a ticked poll flushes the held queue. -/
+theorem pollCuts_held_attestation (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) {a : FG.Att sp.n}
+    (ha : a ∈ st.envelope.held)
+    (hrelease : release st.envelope.self st.envelope.now = true)
+    (hticked : st.envelope.ticked = true) :
+    .fg (.attestation a) ∈ pollCuts release st := by
+  simp only [pollCuts_eq, hrelease, hticked, Bool.and_self, ↓reduceIte]
+  apply List.mem_append_left
+  have mem_admission (as : List (FG.Att sp.n)) (ha : a ∈ as) :
+      Cut.fg (A := goldilocksNode sp) (.attestation a) ∈ admissionCuts as := by
+    induction as with
+    | nil => cases ha
+    | cons b as ih =>
+      rw [admissionCuts_cons]
+      rcases List.mem_cons.mp ha with rfl | ha
+      · exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (ih ha)
+  exact mem_admission _ ha
+
+variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+  (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+  (hn : 1 ≤ Fintype.card V)
+
+/-- Local admission supplies the same indexed processing contract as receipt.
+It does not replace a self-release by a fictitious network delivery. -/
+theorem timed_attestation_processAt {v : V} {i : Nat}
+    {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some e) (hv : e.node = v)
+    {a : FG.Att (Fintype.card V)} {t : Time}
+    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i) :
+    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
+      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey v) k a ∧
+      (projectedTrace S P rho hn).time k = t := by
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hm
+  subst v
+  have ht := nativeTrace_at S P rho hn he hj
+  refine ⟨nativeCutMap S P rho hn i + j, Nat.le_add_right _ _, ?_, ?_, ?_⟩
+  · rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn he]
+    have := (List.getElem?_eq_some_iff.mp hj).1
+    omega
+  · exact Or.inl ((projectedTrace_callAt S P rho hn _ _ _).mpr
+      ⟨ht.1, ht.2.2.2.2.1⟩)
+  · rw [projectedTrace_time]
+    exact ht.2.1
+
+/-- Admission inside a strictly earlier engine event meets the reader's
+indexed service contract when its own clock meets the strict source budget. -/
+theorem timed_attestation_deliveredBy {v : V} {i r : Nat}
+    {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some e) (hv : e.node = v)
+    {a : FG.Att (Fintype.card V)} {t τ ΔF : Time}
+    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i)
+    (hir : i < r) (ht : t < τ + ΔF) :
+    (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey v)
+      (nativeCutMap S P rho hn r) τ ΔF a := by
+  obtain ⟨k, _, hk, ha, htime⟩ := timed_attestation_processAt S P rho hn he hv hm
+  refine ⟨k, (hk.trans_le (nativeCutMap_mono S P rho hn hir)).le, ha, ?_⟩
+  exact (htime ▸ ht).trans_le (RunTrace.self_add_le_deadline _ _ _ _ _)
+
+omit [DecidableEq V] in
+/-- A cut at a scheduled duty prefix is a cut of the full duty fold. -/
+theorem dutiesCuts_mem_at_prefix (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (pre post : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : c ∈ dutyCuts S P rho hn v (rho.runDuties v nd pre).1 d) :
+    c ∈ dutiesCuts S P rho hn v nd (pre ++ d :: post) := by
+  induction pre generalizing nd with
+  | nil =>
+    rw [List.nil_append, rho.runDuties_nil] at *
+    rw [dutiesCuts_cons]
+    exact List.mem_append_left _ hc
+  | cons a pre ih =>
+    rw [List.cons_append, dutiesCuts_cons]
+    apply List.mem_append_right
+    apply ih
+    simpa only [rho.runDuties_cons] using hc
+
+/-- A native poll's local admission is present in the actual tick history,
+not just in an isolated handler's cut list. -/
+theorem tick_poll_attestation_processAt (hvalid : rho.ExecutionValid)
+    {v : V} {i : Nat} {t : Time}
+    (he : rho.events[i]? = some (.tick v t)) (n : Nat)
+    (pre post : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (hschedule : (protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t =
+      pre ++ .poll n :: post)
+    (hsel : rho.ownKey v ∈ rho.sel .poll) {a : FG.Att (Fintype.card V)}
+    (hadmit : let nd := (rho.runDuties v
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩ pre).1
+      .fg (.attestation a) ∈ pollCuts (S.release (pubOf E)) (nd.st.1 hn)) :
+    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
+      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey v) k a ∧
+      (projectedTrace S P rho hn).time k = t := by
+  apply timed_attestation_processAt S P rho hn (v := v) he rfl
+  rw [timedCutsAt_tick S P rho hn v i t he]
+  apply List.mem_map.mpr
+  refine ⟨.fg (.attestation a), ?_, rfl⟩
+  rw [engineTickCuts_eq, ite_eq_left
+    (hvalid.tick_awake v t (List.mem_of_getElem? he)), dutiesGossipCuts_eq]
+  apply List.mem_append_left
+  rw [hschedule]
+  apply dutiesCuts_mem_at_prefix
+  rw (config := { transparency := .default }) [dutyCuts_eq, ite_eq_left hsel]
+  apply List.mem_append_left
+  rw [actCuts_poll]
+  exact hadmit
+
+/-- Delivery's trailing poll admits its own rows at the real receipt clock,
+independently of whether the received object itself was an attestation. -/
+theorem delivery_poll_attestation_processAt (hvalid : rho.ExecutionValid)
+    {v : V} {i : Nat} {t : Time} {o : Wire (Fintype.card V) S.vote}
+    (he : rho.events[i]? = some (.deliver v o t))
+    (hsel : rho.ownKey v ∈ rho.sel .poll) {a : FG.Att (Fintype.card V)}
+    (hadmit : let nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+          (rho.stateBefore i v).st o (Model.digests rho.hash o),
+          List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
+      .fg (.attestation a) ∈ pollCuts (S.release (pubOf E)) (nd.st.1 hn)) :
+    ∃ k, nativeCutMap S P rho hn i ≤ k ∧ k < nativeCutMap S P rho hn (i + 1) ∧
+      (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey v) k a ∧
+      (projectedTrace S P rho hn).time k = t := by
+  apply timed_attestation_processAt S P rho hn (v := v) he rfl
+  rw [timedCutsAt_deliver S P rho hn v i t o he,
+    receipt_clock_eq S P rho hn hvalid he]
+  apply List.mem_map.mpr
+  refine ⟨.fg (.attestation a), List.mem_append_right _ ?_, rfl⟩
+  rw [dutiesGossipCuts_eq]
+  apply List.mem_append_left
+  rw (config := { transparency := .default })
+    [show (protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t =
+      [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
+        (hvalid.in_horizon _ (List.mem_of_getElem? he)).1, dutiesCuts_cons]
+  apply List.mem_append_left
+  rw (config := { transparency := .default }) [dutyCuts_eq, ite_eq_left hsel]
+  apply List.mem_append_left
+  rw [actCuts_poll]
+  exact hadmit
+
+/-- A locally admitted row reaches any later actual reader without inventing
+a receipt. Its own processing cut satisfies the strict deadline. -/
+theorem timed_attestation_before_reader (hv : rho.ExecutionValid)
+    {v : V} {i j : Nat}
+    {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some e) (hnode : e.node = v)
+    {a : FG.Att (Fintype.card V)} {t τ ΔF : Time}
+    (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i)
+    {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hreader : (projectedTrace S P rho hn).CallAt (rho.ownKey v) j c)
+    (hevent : e.time < (projectedTrace S P rho hn).time j)
+    (hbudget : t < τ + ΔF) :
+    (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey v) j τ ΔF a := by
+  have hr := (projectedTrace_callAt S P rho hn _ _ _).mp hreader
+  obtain ⟨r, q, f, her, hj, hjt, _, _⟩ := nativeTrace_time_event S P rho hn hv hr.2
+  have hir : i < r := event_before_of_time_lt S P rho hv he her (by
+    simpa only [projectedTrace_time, hjt] using hevent)
+  obtain ⟨k, _, hk, hp, ht⟩ := timed_attestation_processAt S P rho hn he hnode hm
+  refine ⟨k, (hk.trans_le (nativeCutMap_mono S P rho hn hir)).le.trans
+    (hj ▸ Nat.le_add_right _ _), hp, ?_⟩
+  exact (ht ▸ hbudget).trans_le (RunTrace.self_add_le_deadline _ _ _ _ _)
+
+end Consensus.Goldilocks.Dynasty.Simulation
