@@ -373,8 +373,8 @@ variable {Φ : Frame sp.n} {t : Time}
 
 /-- A node presented at a HEAD is PENDING on a block of the slot when it is good. -/
 theorem present_pendingAt (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    {x : Node} (hx : GoodTarget Φ (sp.slot t) x) :
-    PendingAt Φ (sp.slot t) (present x ((beacon sp Φ x).slot == sp.slot t)) := by
+    {x : Node} (hx : GoodTarget Φ (sp.slot t) x) {k : Bool} :
+    PendingAt Φ (sp.slot t) (present x ((beacon sp Φ x).slot == sp.slot t || k)) := by
   classical
   intro X hX hXr hXs
   have hrt : ∃ B ∈ Φ.tree, B.root = x.root := ⟨X, hX, hXr⟩
@@ -384,7 +384,7 @@ theorem present_pendingAt (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.
     exact hRoot hrt.choose_spec.1 hX (hrt.choose_spec.2.trans hXr.symm)
   have hk : ((beacon sp Φ x).slot == sp.slot t) = true := by rw [hb, hXs]; exact beq_self_eq_true _
   unfold present
-  rw [hk]
+  rw [hk, Bool.true_or]
   simp only [Bool.not_true, Bool.false_eq_true, and_false, ↓reduceIte]
   by_contra hne
   exact absurd hXs (hx hne X hX hXr).ne
