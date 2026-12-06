@@ -111,27 +111,17 @@ theorem select_exists_above (hTree : Φ.tree.Finite)
 
 /-! ### Locks on a node's line -/
 
-/-- Every stored lock is rooted in the frame and comparable with `x`. -/
+/-- Every stored lock rooted in the frame is comparable with `x`. -/
 def LocksOn (Φ : Frame sp.n) (A : State sp.n) (x : Node) : Prop :=
-  ∀ l ∈ A.locks, (∃ B ∈ Φ.tree, B.root = l.target.root) ∧
-    (Extends Φ x l.target ∨ Extends Φ l.target x)
+  ∀ l ∈ A.locks, (∃ B ∈ Φ.tree, B.root = l.target.root) →
+    Extends Φ x l.target ∨ Extends Φ l.target x
 
 theorem locksOn_iff {A : State sp.n} {x : Node} : LocksOn Φ A x ↔
-    ∀ l ∈ A.locks, (∃ B ∈ Φ.tree, B.root = l.target.root) ∧
-      (Extends Φ x l.target ∨ Extends Φ l.target x) := Iff.rfl
+    ∀ l ∈ A.locks, (∃ B ∈ Φ.tree, B.root = l.target.root) →
+      Extends Φ x l.target ∨ Extends Φ l.target x := Iff.rfl
 
 theorem LocksOn.of_locks {A B : State sp.n} {x : Node} (h : LocksOn Φ A x)
     (hl : B.locks = A.locks) : LocksOn Φ B x := fun l hlB => h l (hl ▸ hlB)
-
-/-- The locks survive frame growth. -/
-theorem LocksOn.mono {Ψ : Frame sp.n} {A : State sp.n} {x : Node} (h : LocksOn Φ A x)
-    (ht : Φ.tree ⊆ Ψ.tree) : LocksOn Ψ A x := by
-  intro l hl
-  obtain ⟨⟨B, hB, hr⟩, hc⟩ := h l hl
-  refine ⟨⟨B, ht hB, hr⟩, ?_⟩
-  rcases hc with hc | hc
-  · exact Or.inl (extends_mono ht hc)
-  · exact Or.inr (extends_mono ht hc)
 
 /-- The source of a refined path is rooted when the path is nontrivial or its end is rooted. -/
 theorem rooted_of_extends {a b : Node} (h : Extends Φ a b) (hb : ∃ B ∈ Φ.tree, B.root = b.root) :
@@ -146,8 +136,8 @@ theorem not_veto_of_locksOn (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) �
     {A : State sp.n} {x : Node} (hFx : Extends Φ ⟨Φ.F.root, .pending⟩ x) (h : LocksOn Φ A x) :
     ¬ veto sp A Φ t x := by
   have hc := anchor_comparable (sp := sp) (A := A) (t := t) hFx fun l hl => by
-    obtain ⟨l₀, h₀, -, -, -, -, -, -, hx⟩ := mem_live hl
-    exact comparable_of_extends hRoot (h l₀ h₀).2 hx
+    obtain ⟨l₀, h₀, -, hr₀, -, -, -, -, hx⟩ := mem_live hl
+    exact comparable_of_extends hRoot (h l₀ h₀ hr₀) hx
   intro hv
   rcases hc with hc | hc
   · exact hv.1 hc
@@ -170,8 +160,8 @@ theorem locksOn_live (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     ∀ l ∈ live sp A Φ t, (∃ B ∈ Φ.tree, B.root = l.target.root) ∧
       (Extends Φ x l.target ∨ Extends Φ l.target x) := by
   intro l hl
-  obtain ⟨l₀, h₀, -, -, -, -, -, -, hx⟩ := mem_live hl
-  exact ⟨live_root hl, comparable_of_extends hRoot (h l₀ h₀).2 hx⟩
+  obtain ⟨l₀, h₀, -, hr₀, -, -, -, -, hx⟩ := mem_live hl
+  exact ⟨live_root hl, comparable_of_extends hRoot (h l₀ h₀ hr₀) hx⟩
 
 /-- **An optimistic step keeps the locks on the line** when its selection is above `x`. -/
 theorem locksOn_optimistic (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
@@ -185,22 +175,22 @@ theorem locksOn_optimistic (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ
   · exact h l hl
   · rename_i y hy
     rcases List.mem_cons.mp hl with rfl | hl
-    · exact ⟨select_rooted hy, Or.inl (hsel y hy)⟩
-    · exact locksOn_live hRoot h l hl
+    · exact fun _ => Or.inl (hsel y hy)
+    · exact fun _ => (locksOn_live hRoot h l hl).2
 
 /-- **Unlocking keeps the locks on the line** of a node above the finalized root. -/
 theorem locksOn_unlock (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    {A : State sp.n} {x : Node} (hF : ∃ B ∈ Φ.tree, B.root = Φ.F.root)
+    {A : State sp.n} {x : Node}
     (hFx : Extends Φ ⟨Φ.F.root, .pending⟩ x) (h : LocksOn Φ A x)
     (V : Declaration sp.n Node) (batch : Nat) : LocksOn Φ (unlock sp A Φ t V batch) x := by
   intro l hl
   obtain ⟨l₀, h₀, -, -, -, hkeep, hmove⟩ := unlock_locks hl
   have hl₀ := locksOn_live hRoot h l₀ h₀
   by_cases hb : batch ≤ l₀.slot
-  · rw [hkeep hb]; exact hl₀
+  · rw [hkeep hb]; exact fun _ => hl₀.2
   rcases hmove (not_le.mp hb) with ht | ⟨y, rfl, -, hy, -⟩
-  · rw [ht]; exact ⟨hF, Or.inr hFx⟩
-  · exact ⟨rooted_of_extends hy hl₀.1, comparable_of_extends hRoot hl₀.2 hy⟩
+  · rw [ht]; exact fun _ => Or.inr hFx
+  · exact fun _ => comparable_of_extends hRoot hl₀.2 hy
 
 /-- The state a HEAD attempt emits from carries the walk's unlocked locks. -/
 theorem tryHead_readPoint_locks (self : Fin sp.n) {A : State sp.n} :
@@ -226,7 +216,7 @@ theorem tryHead_readPoint_locks (self : Fin sp.n) {A : State sp.n} :
 /-- **A HEAD attempt keeps the locks on the line** when every emitted HEAD's selection, read with
 the locks on the line, is above `x`. -/
 theorem locksOn_tryHead (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    (self : Fin sp.n) {A : State sp.n} {x : Node} (hF : ∃ B ∈ Φ.tree, B.root = Φ.F.root)
+    (self : Fin sp.n) {A : State sp.n} {x : Node}
     (hFx : Extends Φ ⟨Φ.F.root, .pending⟩ x) (h : LocksOn Φ A x)
     (hsel : ∀ e ∈ (tryHead sp A Φ t self).2, ∀ b, e.msg = .head b →
       LocksOn Φ (receive sp e.readPoint t e.msg) x →
@@ -236,13 +226,13 @@ theorem locksOn_tryHead (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tr
     LocksOn Φ (tryHead sp A Φ t self).1 x ∧
       ∀ e ∈ (tryHead sp A Φ t self).2, LocksOn Φ (receive sp e.readPoint t e.msg) x := by
   have hR : ∀ e ∈ (tryHead sp A Φ t self).2, LocksOn Φ (receive sp e.readPoint t e.msg) x :=
-    fun e he => ((locksOn_unlock hRoot hF hFx h _ _).of_locks
+    fun e he => ((locksOn_unlock hRoot hFx h _ _).of_locks
       (tryHead_readPoint_locks self e he)).of_locks (receive_locks e.msg).1
   refine ⟨?_, hR⟩
   rcases tryHead_lock_cases (A := A) (Φ := Φ) (t := t) self with hl | ⟨-, -, -, -, hl⟩ |
       ⟨e, he, b, hb, hE⟩
   · exact h.of_locks hl
-  · exact (locksOn_unlock hRoot hF hFx h _ _).of_locks hl
+  · exact (locksOn_unlock hRoot hFx h _ _).of_locks hl
   · rw [hE]
     exact locksOn_optimistic hRoot (hR e he) (hsel e he b hb (hR e he))
 
@@ -253,7 +243,6 @@ locks on the line, is above `x`. It also keeps them at every emitted HEAD's stat
 theorem locksOn_step {Ψ : Frame sp.n} (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root)
       (eraseFrame Ψ).tree) (self : Fin sp.n) {A : State sp.n} {x : Node}
     (ht : t < sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call)
-    (hF : ∃ B ∈ (eraseFrame Ψ).tree, B.root = (eraseFrame Ψ).F.root)
     (hFx : Extends (eraseFrame Ψ) ⟨(eraseFrame Ψ).F.root, .pending⟩ x)
     (h : LocksOn (eraseFrame Ψ) A x)
     (hsel1 : ∀ U, ((∃ m, c = .message m ∧ U = receive sp (eraseState A) t m) ∨
@@ -286,7 +275,7 @@ theorem locksOn_step {Ψ : Frame sp.n} (hRoot : Set.InjOn (fun B : Beacon sp.n =
     by_cases hj : joined sp (eraseState A) t
     · by_cases hh : t = sp.ts (sp.slot t) + sp.Δ
       · rw [tick_eq_tryHead self hj hh] at hsel2 ⊢
-        exact locksOn_tryHead hRoot self hF hFx hE hsel2
+        exact locksOn_tryHead hRoot self hFx hE hsel2
       · rw [tick_eq_self self (Or.inr ⟨hh, hne⟩)]
         exact ⟨hE, fun e he => by cases he⟩
     · rw [tick_eq_self self (Or.inl hj)]
@@ -299,14 +288,14 @@ theorem locksOn_step {Ψ : Frame sp.n} (hRoot : Set.InjOn (fun B : Beacon sp.n =
   | message m =>
     have hU : LocksOn (eraseFrame Ψ) (receive sp (eraseState A) t m) x :=
       hE.of_locks (receive_locks m).1
-    exact locksOn_tryHead hRoot self hF hFx
+    exact locksOn_tryHead hRoot self hFx
       (locksOn_optimistic hRoot hU (hsel1 _ (Or.inl ⟨m, rfl, rfl⟩) hU)) hsel2
   | block B =>
     have hU : LocksOn (eraseFrame Ψ) (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
         C.root = (eraseBlock B).root then eraseState A else
         { eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks }) x := by
       split <;> exact hE.of_locks rfl
-    exact locksOn_tryHead hRoot self hF hFx
+    exact locksOn_tryHead hRoot self hFx
       (locksOn_optimistic hRoot hU (hsel1 _ (Or.inr ⟨B, rfl, rfl⟩) hU)) hsel2
   | restart => exact ⟨hE.of_locks rfl, fun e he => by cases he⟩
 
