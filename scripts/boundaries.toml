@@ -116,7 +116,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
 name = "Instances.Goldilocks.Lemmas.Dynasty"
 prefixes = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty"]
 sorry = true
-allow = ["ProtocolBlocks.Lemmas.FGAccountable", "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.FGDynasty",
+allow = ["ProtocolBlocks.Lemmas.FGAccountable",
          "Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Lemmas.AC",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
@@ -147,6 +147,8 @@ allow = ["ProtocolBlocks.Lemmas.FGAccountable", "ProtocolBlocks.Lemmas.Quorum", 
          "Instances.Goldilocks.Milestones.Statements.FGStore",
          "ProtocolBlocks.Lemmas.AC", "ProtocolBlocks.Lemmas.Compose", "ProtocolBlocks.Lemmas.ComposeRun",
          "Instances.Goldilocks.Lemmas.Simulation", "ProtocolBlocks.Lemmas.FGStore",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.Quorum",
+         "ProtocolBlocks.Lemmas.FGDynasty", "ProtocolBlocks.Lemmas.Schedule",
          "Instances.Goldilocks.Milestones.Spec.Node",
          "Instances.Goldilocks.Lemmas.Common",
          "Instances.Goldilocks.Lemmas.Compose", "Instances.Goldilocks.Lemmas.FGChain",
@@ -162,8 +164,6 @@ allow = ["ProtocolBlocks.Lemmas.FGAccountable", "ProtocolBlocks.Lemmas.Quorum", 
          "ProtocolBlocks.Lemmas.ComposeRun", "ProtocolBlocks.Lemmas.FGChain", "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Milestones.Statements.ComposeAnyAC", "ProtocolBlocks.Milestones.Statements.FG",
          "ProtocolBlocks.Milestones.Statements.FGStore",
-         "ProtocolBlocks.Lemmas.FGDynasty", "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.Schedule",
          "ProtocolBlocks.Milestones.Statements.FGDynasty",
          "Instances.Goldilocks.Milestones.Statements.Dynasty"]
 
@@ -331,6 +331,16 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
+reason = "hP intermediate-pool membership reuses stock ACLocalRun.upTo retention; exec-only, no duplication."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
+reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint retention; exec-only, no duplication."
 
 [[layer]]
 name = "Init"
