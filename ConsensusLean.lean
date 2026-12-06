@@ -277,6 +277,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Receipt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Receipts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.SourcePaths
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
