@@ -19,7 +19,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PreBaseTip
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
@@ -30,10 +32,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
 public section
 
@@ -401,7 +405,7 @@ theorem healedQ_of_nonfloor_read (hv : (epbsSystem ep V).Valid r)
   · exact pre' (Or.inr ⟨a, ha, le_of_not_gt hda, p, e, he, ℓ, hc, hw⟩)
 
 /-- Compare the earlier nonfloor tip with a reader lock by following it back to its writer.
-Only locks written at or before the confirmation base need a separate comparison. -/
+Only locks written at or before the confirmation base need a separate carrier. -/
 theorem readTip_comparable_of_lock_origin (clean : CleanRun r) {g aR b d z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) (status : EffStatusCarried r (ResetSources r g z) z)
     (carry : CarriedOn r g z b z (fun _ _ => True))
@@ -412,23 +416,77 @@ theorem readTip_comparable_of_lock_origin (clean : CleanRun r) {g aR b d z : Tim
     (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
     {l : Lock} {i p : Nat} {w : Node} (hik : i < k)
     (write : ConfirmedEventAt r y i p w l.slot) (hlw : RunExtends r l.target w)
-    (old : evtTime r i ≤ b → CompatibleNodes r (confirmedReadAtCut r y j) l.target) :
+    (old : evtTime r i ≤ b → ∃ q, HealedQ r g b z (fun _ _ => True) q ∧ RunExtends r l.target q) :
     CompatibleNodes r (confirmedReadAtCut r y j) l.target := by
   have : Nonempty V := ⟨y⟩
-  by_cases hb : b < evtTime r i
-  swap
-  · exact old (le_of_not_gt hb)
-  have ht := cutTime_le clean.1 (Nat.succ_le_of_lt hik) hk.1
-  have hon : r.2.point.HonestAt y (evtTime r i) :=
-    fun hf => hk.2 (r.2.point.faultyAt_mono ht hf)
+  have hcarrier : ∃ q, HealedQ r g b z (fun _ _ => True) q ∧ RunExtends r l.target q := by
+    by_cases hb : b < evtTime r i
+    · have ht := cutTime_le clean.1 (Nat.succ_le_of_lt hik) hk.1
+      have hon : r.2.point.HonestAt y (evtTime r i) :=
+        fun hf => hk.2 (r.2.point.faultyAt_mono ht hf)
+      exact ⟨w, healedQ_iff.mpr (Or.inr
+        (confRecord_iff.mpr ⟨y, i, p, l.slot, write, hb, ht.trans hkz, hon, trivial⟩)), hlw⟩
+    · exact old (le_of_not_gt hb)
   obtain ⟨q, hq, hxq⟩ := healedQ_of_nonfloor_read clean.1 pre hj hd
     ((cutTime_le clean.1 hjk hk.1).trans hkz) hne
-  have hwq : HealedQ r g b z (fun _ _ => True) w := healedQ_iff.mpr (Or.inr
-    (confRecord_iff.mpr ⟨y, i, p, l.slot, write, hb, ht.trans hkz, hon, trivial⟩))
+  obtain ⟨q', hq', hlq'⟩ := hcarrier
   apply nodesComparable_iff.mp
-  rcases healedQ_compatible clean.1 clean.2 drained status carry same hq hwq with hqw | hwq
-  · exact nodesComparable_of_common clean.1 clean.2 (runExtends_trans hxq hqw) hlw
-  · exact nodesComparable_of_common clean.1 clean.2 hxq (runExtends_trans hlw hwq)
+  rcases healedQ_compatible clean.1 clean.2 drained status carry same hq hq' with hqq' | hq'q
+  · exact nodesComparable_of_common clean.1 clean.2 (runExtends_trans hxq hqq') hlq'
+  · exact nodesComparable_of_common clean.1 clean.2 hxq (runExtends_trans hlq' hq'q)
+
+/-- Opening protection supplies a healed carrier for the opening itself, even when its
+batch-end floor already covers the opening. The carrier, not the opening, is in `HealedQ`. -/
+theorem opening_carrier_of_batch_protection (clean : CleanRun r) {g aR z : Time}
+    {B : Beacon (Fintype.card V)} (drained : DrainedAt ep r g aR B.slot z)
+    (hB : B ∈ HonestBlocks r) {y : V} (hdz : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
+    (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC)) :
+    let d := slotStart r B.slot + 6 * r.1.ΔAC
+    ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩ →
+    ∃ q, HealedQ r g (slotStart r B.slot - 1) z (fun _ _ => True) q ∧
+      RunExtends r ⟨B.root, .pending⟩ q := by
+  intro d hprotect
+  have : Nonempty V := ⟨y⟩
+  obtain ⟨hcut, ht⟩ := honestCut_endCut_of_readyRead ready
+  have hz := ht.trans hdz
+  rcases protectedPrefixAt_iff.mp hprotect with hfloor | ⟨-, hrecord, -⟩
+  · obtain ⟨l, n, hl, hpath⟩ := effSourceOf_iff.mp
+      (floor_refinedSource clean.1 clean.2 drained hcut.1 hcut.2 hz)
+    exact ⟨effTarget r l, healedQ_iff.mpr (Or.inl (effSourceOf_iff.mpr
+      ⟨l, n, hl, (by obtain ⟨F, hF, _⟩ := hpath; exact ⟨F, hF, .refl⟩)⟩)),
+      runExtends_trans hfloor hpath⟩
+  · have hrun := runExtends_of_honestCut clean.1 hcut hrecord
+    exact ⟨_, preRecordCovered_iff.mp (preRecordCovered_of_drained clean.1 clean.2 drained hB)
+      y _ hcut hz (fun _ hi => (cutTime_le clean.1 (Nat.succ_le_of_lt hi) hcut.1).trans ht)
+      hrun, hrun⟩
+
+/-- A lock traced to before the opening cannot be above the opening: the writer's
+held target would then require the opening's slot to have started already. -/
+theorem prebase_lock_below_opening (clean : CleanRun r) {B : Beacon (Fintype.card V)}
+    (hB : B ∈ HonestBlocks r) {y : V} {i : Nat} (hi : i < r.2.events.length)
+    (hon : r.2.point.HonestAt y (evtTime r i)) (early : evtTime r i < slotStart r B.slot)
+    {l L : Lock} (hL : L ∈ (Reads.atCut r y (i + 1)).node.ac.locks)
+    (origin : RunExtends r l.target L.target)
+    (cmp : CompatibleNodes r ⟨B.root, .pending⟩ l.target) :
+    RunExtends r l.target ⟨B.root, .pending⟩ := by
+  rcases cmp with h | h
+  · exfalso
+    obtain ⟨C, hC, hCr⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (i + 1))).2.2.1 L hL
+    have hCH := store_subset_honestBlocks clean.1 (Nat.succ_le_of_lt hi) hon hC
+    obtain ⟨G, _, hpath⟩ := runExtends_trans h origin
+    have hInj := (heldBlocks_coherent clean.1 clean.2).1.mono
+      (honestBlocks_subset_held (r := r))
+    obtain ⟨D, hD, hDr, hBD⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hInj hB hpath
+    rw [hInj hD hCH (hDr.trans hCr.symm)] at hBD
+    have hBC := slot_le_of_frame_anc (fun hp => by
+      rcases honestChildBinds_iff.mp (honestChildBinds clean.1 clean.2) _ hp.1 _ hp.2.1 hp.2.2
+        with h' | h' <;> exact h'.2.1) hBD
+    have hs := hBC.trans (store_slot_le clean.1 y hi le_rfl hC)
+    have h0 : 0 ≤ evtTime r i := (clean.1.in_horizon _ (List.getElem_mem hi)).1.trans_eq
+      (Family.evtTime_of (List.getElem?_eq_getElem hi)).symm
+    exact (not_le_of_gt early) ((ProtocolBlocks.ts_le_iff_le_slot
+      (Family.params (Reads.atCut r y (i + 1))) h0 (B.slot : Int)).mpr (by exact_mod_cast hs))
+  · exact h
 
 /-- Both kinds of healed source carry their exact refined prefixes to honest
 ballots strictly after the source slot. This does not claim that a particular
@@ -507,25 +565,23 @@ theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r) {g : Time}
   · exact ⟨C, hHeads hC, hC, hXE.tail ⟨hB, hHeads hC, hParent⟩⟩
 
 open Family Goldilocks in
-/-- A completed score window after a source of the earlier read supplies raw-head
-coverage. The source must be strictly older than the score slot: same-slot and
-pre-freeze reads cannot use this argument. -/
-theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g aR b d z : Time} {u : Nat}
+/-- A score window after a source of the earlier read supplies raw-head
+coverage. It suffices to find one source strictly older than the score slot:
+other sources of the same tip need not be older. The reader's tick at or after
+`ts(s) + 2Δ` supplies receipt evidence, including before the freeze tick. -/
+theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g aR b z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail)
     (carry : CarriedOn r g z b z (fun _ _ => True))
-    (pre : PreBaseTipCovered r g b z d (fun _ _ => True))
-    {y : V} {i j k s : Nat} (hjk : j ≤ k) (hj : ReadyCut r y j) (hd : d < r.2.cutTime j)
-    (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
+    {y : V} {i k s : Nat} {x : Node}
     (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
-    (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 3 * r.1.ΔAC)))
+    {τ : Time} (htick : r.2.events[i]? = some (.tick y τ))
+    (htickTime : 4 * r.1.ΔAC * s + 2 * r.1.ΔAC ≤ τ)
     (hik : i < k) (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
-    (older : ∀ q, RunExtends r (confirmedReadAtCut r y j) q →
-      HealedQ r g b z (fun _ _ => True) q →
-      (∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
+    (older : ∃ q, RunExtends r x q ∧
+      ((∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
         ∃ v e p m, ConfirmedEventAt r v e p q m ∧ b < evtTime r e ∧ evtTime r e ≤ z ∧
-          r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
-    let x := confirmedReadAtCut r y j
+          r.2.point.HonestAt v (evtTime r e) ∧ m < s)) :
     (¬ RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ →
       let L := Reads.atCut r y k
       let sp := params L
@@ -539,30 +595,28 @@ theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g aR b d z : Time
           Extends Φ ⟨C.root, st⟩ x → C.slot < sp.slot L.time ∧
           (sp.slot L.time = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C))) →
     HealedHeadCovers r y k x := by
-  intro x frame
+  intro frame
   rw [healedHeadCovers_iff]
   by_cases hF : RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
   · exact Or.inl hF
   obtain ⟨hFx, hx, walk⟩ := frame hF
   have : Nonempty V := ⟨y⟩
-  obtain ⟨q, hq, hxq⟩ := healedQ_of_nonfloor_read clean.1 pre hj hd
-    ((cutTime_le clean.1 hjk hk.1).trans hkz) hne
-  have source := older q hxq hq
+  obtain ⟨q, hxq, source⟩ := older
   have casts := healedSource_later_ballots clean.1 clean.2 drained adm carry hxq source
   have positive : 0 < s := by
     rcases source with ⟨l, n, hl, hpath, hs⟩ | ⟨v, e, p, m, hw, hde, hez, hon, hs⟩ <;> omega
-  have hfreeze : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z :=
-    (evtTime_of htick).symm.trans_le ((cutTime_le clean.1 hik hk.1).trans hkz)
+  have hreceipt := htickTime.trans ((evtTime_of htick).symm.trans_le
+    ((cutTime_le clean.1 hik hk.1).trans hkz))
   have onTime (a : HeadVote (Fintype.card V)) (j : Nat) (he : EmittedAt r a j)
       (hs : a.slot = s) : r.2.cutTime (j + 1) ≤ z := by
     have ht := (emittedAt_time clean.1 he).2
     rw [hs] at ht
-    linarith only [ht, hfreeze, r.1.ΔAC_pos]
+    linarith only [ht, hreceipt, r.1.ΔAC_pos]
   cases s with
   | zero => omega
   | succ s =>
-    exact Or.inr (headReadAtCut_extends_of_drained_window clean drained hg htick hik hk hkz hFx hx
-      (fun a j he hs _ => casts a j he hs (onTime a j he hs)) walk)
+    exact Or.inr (headReadAtCut_extends_of_drained_tick clean drained hg htick htickTime hik hk hkz
+      hFx hx (fun a j he hs _ => casts a j he hs (onTime a j he hs)) walk)
 
 /-- A prefix of the raw head need not lie below the anchor. Comparability of
 the intervening writes preserves the record independently of that head path. -/
