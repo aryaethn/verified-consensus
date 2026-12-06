@@ -5,6 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLock
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -198,6 +199,77 @@ theorem toFG_write_or_finalized_origin_atWith
     exact ⟨a, hai, l₀.slot, D, hac.localRun.antitone hat hy,
       ⟨ellu, C, hu, hC, hD⟩, hslot,
       (Anc.mono hPhiU (hRA.trans (AC.viableAncestor_anc hPhi hB₀).2)).trans hLD⟩
+
+/-- A report above a warm ancestor has a sufficiently recent fast or slow
+origin, or lies below its current finalized tip. Writer budgets are charged
+at the historical fast selection, not at the later proposal. -/
+theorem toFG_warm_origin_atWith
+    {sp : ACParams} {proposer : Nat → Fin sp.n}
+    {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
+    {acini : Fin sp.n → AC.ACState sp.n} {K : AC.CommitteeDict sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt K tr.projAC H)
+    (hf : ∀ x a j D CV, x ∈ H (tr.time a) → AC.FastLockAt tr.projAC x a j D CV →
+      2 * (K.committee j ∩ (H (tr.time a))ᶜ).ncard < sp.committeeSize)
+    {y : Fin sp.n} {i s₀ u r : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} {P R : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hto : AC.ToFGAt tr.projAC y i ell R) (hPs : P.slot = u)
+    (hPR : Anc (tr.HonestBlocksAt H) P R)
+    (hwarm : s₀ + 2 * sp.k ≤ u) (ht : tr.time i < sp.ts r) :
+    (∃ a < i, ∃ j ellw D CV, y ∈ H (tr.time a) ∧
+      tr.projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
+      AC.FastLockAt tr.projAC y a j D CV ∧ u ≤ j ∧ j < r ∧
+      Anc (tr.HonestBlocksAt H) R (ellw.frame.viableAncestor D)) ∨
+    Anc (tr.HonestBlocksAt H) R ell.frame.F ∨
+    (∃ a < i, ∃ j D, y ∈ H (tr.time a) ∧ AC.SlowLockAt tr.projAC y a j D ∧
+      s₀ + sp.k ≤ j ∧ 0 < j ∧ s₀ ≤ j - 1 ∧ j + 2 ≤ r ∧
+      Anc (tr.HonestBlocksAt H) R D) := by
+  have hts {p q : Nat} (hpq : p ≤ q) : sp.ts p ≤ sp.ts q :=
+    (AC.ts_le_iff sp).mpr (by exact_mod_cast hpq)
+  have hk := sp.two_le_k
+  obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, hRA⟩ | hsource :=
+    toFG_write_or_finalized_origin_atWith hac hy hto
+  · have hr := hac.upTo (hac.localRun.time_nonneg a)
+    have hW := AC.frameIn_of_callAt hr.localRun hya
+      ((Trace.upTo_callAt _).mpr ⟨le_rfl, ha⟩)
+    have hRD := hRA.trans ((AC.viableAncestor_anc hW.1 hD).2.mono hW.2)
+    have hPD := (Anc.slot_le hac.localRun.coherent (hPR.trans hRD)).1
+    have hDj := fast_selection_slot_le_atWith hac hPK hya hfast
+      (hf y a j D CV hya hfast)
+    have hjtime : sp.ts j ≤ tr.time a := by
+      rcases hfast with ⟨_, _, hu, _⟩ | ⟨_, _, _, hs, _⟩
+      · have he : tr.time a = sp.ts j + 6 * sp.Δ := hu.2.2.1
+        linarith [sp.toParams.hΔ]
+      · have hs' : sp.slot (tr.time a) = j := hs
+        exact (AC.ts_le_iff_le_slot sp (hac.localRun.time_nonneg a) _).mpr (by
+          change (j : Int) ≤ (sp.slot (tr.time a) : Int)
+          rw [hs'])
+    have hjr : j < r := by
+      by_contra hn
+      exact (not_lt_of_ge ((hts (by omega : r ≤ j)).trans
+        (hjtime.trans (hac.localRun.time_mono hai.le)))) ht
+    exact Or.inl ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, by omega, hjr, hRA⟩
+  · rcases hsource with hRF | ⟨a, hai, j, D, hya, hslow, hslot, hRD⟩
+    · exact Or.inr (Or.inl hRF)
+    have hr := hac.upTo (hac.localRun.time_nonneg i)
+    have hRc := (AC.toFG_source (AC.frameIn_of_callAt hr.localRun hy
+      ((Trace.upTo_callAt _).mpr ⟨le_rfl, hto.1⟩)).1 hto.2.2).1.1
+    have hRs := AC.frame_slot_leU sp hr.localRun.toU hy
+      ((Trace.upTo_callAt _).mpr ⟨le_rfl, hto.1⟩) R hRc
+    change R.slot ≤ sp.slot (tr.time i) at hRs
+    have hPRs := (Anc.slot_le hac.localRun.coherent hPR).1
+    have hjr : j + 2 ≤ r := by
+      obtain ⟨ellu, C, hu, _, _⟩ := hslow
+      have hwrite : tr.time a = sp.ts j + 6 * sp.Δ := hu.2.2.1
+      have hstep := AC.ts_succ j (sp := sp)
+      have hat := hac.localRun.time_mono hai.le
+      change tr.time a ≤ tr.time i at hat
+      by_contra hn
+      have hlo := hts (show r ≤ j + 1 by omega)
+      push_cast at hstep hlo
+      linarith [sp.toParams.hΔ]
+    exact Or.inr (Or.inr ⟨a, hai, j, D, hya, hslow, by omega, by omega,
+      by omega, hjr, hRD⟩)
 
 end Consensus.Goldilocks.Healing.Growing
 
