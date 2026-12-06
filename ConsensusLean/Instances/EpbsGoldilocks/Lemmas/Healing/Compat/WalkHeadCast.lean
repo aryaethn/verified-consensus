@@ -50,7 +50,8 @@ theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} {g : Time} :
         (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
           ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
             (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-        ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k) := Iff.rfl
+        ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k) :=
+  Iff.rfl
 
 /-- **Honest HEAD targets are presented walk heads at a viable head, for casts selected by `P`**
 (`P y j`: the cast of `y` in event `j` lies in a window where FG viability is fixed, adv6 §49).

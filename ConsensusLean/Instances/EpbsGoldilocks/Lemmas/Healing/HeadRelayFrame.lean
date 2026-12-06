@@ -305,18 +305,18 @@ private theorem tryHead_new (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : F
   have hU : U.heads = A.heads := by
     rw [← show (walk sp A Φ t false).1.heads = A.heads from rfl, hw]
   by_cases g1 : ¬joined sp A t ∨ A.voted = sp.slot t ∨ sp.ts (sp.slot t) + sp.Δ < t
-  · rw [if_pos g1]; exact fun hx => absurd hx hn
-  rw [if_neg g1]
+  · rw [ite_eq_left g1]; exact fun hx => absurd hx hn
+  rw [ite_eq_right g1]
   dsimp only
   by_cases g2 : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨ d.head.slot ≠ sp.slot t ∨
       ¬(∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ H → ReadyPayload C A.holds
         (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
           (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id))
-  · rw [if_pos g2]; exact fun hx => absurd hx hn
-  rw [if_neg g2]
+  · rw [ite_eq_left g2]; exact fun hx => absurd hx hn
+  rw [ite_eq_right g2]
   by_cases g3 : ¬A.mayHead (sp.slot t)
-  · rw [if_pos g3]; exact fun hx => absurd (hU ▸ hx) hn
-  rw [if_neg g3]
+  · rw [ite_eq_left g3]; exact fun hx => absurd (hU ▸ hx) hn
+  rw [ite_eq_right g3]
   intro hx _
   rw [optimistic_heads] at hx
   obtain ⟨hm, ht⟩ := receive_new _ t _ x hx (by

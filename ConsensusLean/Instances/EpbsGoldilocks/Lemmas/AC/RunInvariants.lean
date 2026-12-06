@@ -72,10 +72,8 @@ theorem tryHead_cast (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin s
       (⟨p.slot,p.root,p.payload⟩,u) ∈ A.observations) id
   let x := if ready H then H else (Confirmation.deepest Φ fun x =>
     Extends Φ ⟨Φ.F.root,.pending⟩ x ∧ Extends Φ x H ∧ ready x).getD ⟨Φ.F.root,.pending⟩
-  let emptyOk : Prop := ∃ a d, U.tallies.head?.bind Tally.walkDomain = some (a, d) ∧
-    d ⟨x.root, .empty⟩
-  let b : HeadVote sp.n := ⟨self,sp.slot t,AC.present x
-    ((AC.beacon sp Φ x).slot == sp.slot t || !decide emptyOk)⟩
+  let b : HeadVote sp.n := ⟨self,sp.slot t,AC.present x ((AC.beacon sp Φ x).slot == sp.slot t ||
+    !decide (∃ a d, U.tallies.head?.bind Tally.walkDomain = some (a, d) ∧ d ⟨x.root, .empty⟩))⟩
   let R := AC.receive sp {U with
     voted := sp.slot t
     tallies := U.tallies.modifyHead fun q => {q with emittedHead := some b}} t (.head b)
