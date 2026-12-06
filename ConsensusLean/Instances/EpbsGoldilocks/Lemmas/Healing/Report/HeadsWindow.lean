@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLo
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowPendingAnchor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowHeldCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowSlowCarryEff
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowEffectiveCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
@@ -111,9 +112,6 @@ theorem acHealing_report_follow_of_earlySeed
 export that will supply it. `z := slotStart N + 2Δ`, floor `s₀ + k`, warm proposals
 `s₀ + 2k ≤ Q.slot`. The proposer floor `hFB` (`ProposerFloorPrev`) of lane A's exports is not a
 field: it is `proposerFloorPrev_of_walkHead` from `walkHeadViable` and `proposalRead_F_slot`.
-- `x1Eff`: the warm cast conclusion over effective lock targets, X1_eff (lane R), for written
-  locks that are held when slow (`WrittenAnyHeld`), consumed by the slow carry and lane A's
-  exports.
 - `walkHeadViable`: D4's part (b) of OH's walk-head input for the window's casts: for a walk
   input state that emits the ballot and presents its walk head, the walk head's beacon, or a
   current-slot child of it, is viable in the cast frame. Part (a) is OH's
@@ -126,9 +124,6 @@ field: it is `proposerFloorPrev_of_walkHead` from `walkHeadViable` and `proposal
   lane A). -/
 structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Nat) (top : Prop)
     (J : Beacon (Fintype.card V)) : Prop where
-  x1Eff : ∀ l n, WrittenAnyHeld r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
-    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
-      l.slot < a.slot → RunExtends r (effTarget r l) a.target
   walkHeadViable : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       slotStart r s₀ ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
@@ -315,14 +310,15 @@ theorem heads_target_proposal_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {t
   have hFB := proposerFloorPrev_of_walkHead hh hW hg (honestHeadWalkHead_of_viable hh.1.1 hin) hQ
     hwarm hQN' (proposalRead_F_slot hh.1.1 hQ (by have := ep.two_le_k; omega))
   have hFB' : ProposerFloorPrev r i Q := proposerFloorPrev_iff.mpr hFB
+  have hX1E := x1Eff_of_window_warm hh hnet hbH hW hg
   have hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
       (l.fast = false → ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
         l ∈ (Reads.atCut r v n).node.ac.locks) → ∀ a j,
       EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
       RunExtends r (effTarget r l) a.target :=
-    fun l n hw hheld => hin.x1Eff l n ⟨hw, fun hf => heldLock_iff.mpr (hheld hf)⟩
+    fun l n hw hheld => hX1E l n ⟨hw, fun hf => heldLock_iff.mpr (hheld hf)⟩
   exact heads_target_proposal_of_carries hh hnet hW hg hQ hwarm hQN
-    (olderSlowCarryEff_of_window_warm hh hnet hbH hW hg hQ hwarm hQN' hin.x1Eff)
+    (olderSlowCarryEff_of_window_warm hh hnet hbH hW hg hQ hwarm hQN' hX1E)
     (fastLocksComparableEff_of_carry hh.1.1 hh.1.2
       (olderFastBeaconCarry_of_window_warm hh hnet hbH hW hg le_rfl hQ hwarm hQN')
       (olderFastStatusCarryEff_of_window_warm hh hnet hbH hW hg hX1 hQ hQN' hwarm hFB'
