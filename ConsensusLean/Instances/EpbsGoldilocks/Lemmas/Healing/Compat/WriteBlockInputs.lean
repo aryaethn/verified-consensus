@@ -4,6 +4,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSpli
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -120,6 +123,92 @@ theorem writeBlock_lineTargets (hv : (epbsSystem ep V).Valid r)
     with h | h
   · exact Or.inl (store_anc_of_held_anc hcoh h hY)
   · exact Or.inr (store_anc_of_held_anc hcoh h hX)
+
+/-- The locks before a tick's attest duty have slot at most the tick's slot (as PostReset's
+`tickPre_lock_slot`). -/
+private theorem tickPre_lock_slot' (hv : (epbsSystem ep V).Valid r) {w : V} {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick w t)) (hw : r.1.awake w t = true) {pre post : List Duty}
+    (hds : (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ post) {l : Lock}
+    (hl : l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks) :
+    l.slot ≤ (t / (4 * r.1.ΔAC)).toNat := by
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hevj : r.2.events[j] = .tick w t :=
+    Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans he)
+  have h0 : 0 ≤ t := by
+    have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
+    rw [hevj] at h
+    exact h.1
+  set c := (t / (4 * r.1.ΔAC)).toNat with hc
+  have hd : (0 : Int) < 4 * r.1.ΔAC := Int.mul_pos (by decide) r.1.ΔAC_pos
+  have hts : t < 4 * r.1.ΔAC * (c + 1 : Nat) := by
+    have h1 := Int.lt_ediv_add_one_mul_self t hd
+    have hq0 : 0 ≤ t / (4 * r.1.ΔAC) := Int.ediv_nonneg h0 hd.le
+    have hcq : ((c : Nat) : Int) = t / (4 * r.1.ΔAC) := Int.toNat_of_nonneg hq0
+    push_cast
+    rw [hcq]
+    linarith
+  have hT : ∀ k < j, ∀ ev, r.2.events[k]? = some ev → ev.node = w → ev.phase ≠ 0 →
+      ev.time < 4 * r.1.ΔAC * (c + 1 : Nat) := by
+    intro k hk ev hke _ _
+    have hkl : k < r.2.events.length := hk.trans hjl
+    have hsort := List.pairwise_iff_getElem.mp (show r.2.ExecutionValid from hv).sorted k j hkl
+      hjl hk
+    rw [Option.some.inj ((List.getElem?_eq_getElem hkl).symm.trans hke), hevj] at hsort
+    rcases hsort with hlt | ⟨heq, -⟩
+    · exact lt_trans hlt hts
+    · exact heq ▸ hts
+  have hLS := (Family.nodeStepOn_tickPre r (Family.lockSlot_lift _ c).toStep w he hw hts
+    (pre := pre) (post := post) hds (Family.lockSlot_atCut r hv w hjl.le c hT)).1
+  exact ((AC.lockSlot_iff.mp hLS).2 l hl).1
+
+/-- **Named residual: the fast locks at an attest tick from the start of `C`'s slot.** As
+`EarlyAttestLocksOld`, for the releasing ticks before cut `k` at a time at or after
+`ts(C.slot) = 4Δ · C.slot`. (Attestations are released at public times `Δ ∣ t`, so before the slot's
+HEAD deadline this is the tick at `ts(C.slot)` itself.) -/
+def SlotStartAttestLocks (r : (epbsSystem ep V).Run) (C : Beacon (Fintype.card V)) (k : Nat) :
+    Prop :=
+  ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+    ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) →
+    r.2.point.HonestAt w r.2.horizon → 4 * r.1.ΔAC * (C.slot : Int) ≤ t →
+    ∀ pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
+    ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true →
+      l.slot < C.slot ∨ RootsComparable r l.target.root C.root
+
+theorem slotStartAttestLocks_iff {C : Beacon (Fintype.card V)} {k : Nat} :
+    SlotStartAttestLocks r C k ↔
+    ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) →
+      r.2.point.HonestAt w r.2.horizon → 4 * r.1.ΔAC * (C.slot : Int) ≤ t →
+      ∀ pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
+      ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true →
+        l.slot < C.slot ∨ RootsComparable r l.target.root C.root :=
+  Iff.rfl
+
+/-- **`EarlyAttestLocksOld` from the slot-start residual.** A releasing tick before `C`'s slot
+starts has every lock of slot at most the tick's slot, below `C`'s (`tickPre_lock_slot'`); from
+the slot start on, `SlotStartAttestLocks`. -/
+theorem earlyAttestLocksOld_of_slotStart (hv : (epbsSystem ep V).Valid r)
+    {C : Beacon (Fintype.card V)} {k : Nat} (hS : SlotStartAttestLocks r C k) :
+    EarlyAttestLocksOld r C k := by
+  intro j hj w t o hs ho a hm hwH pre post hds l hl hf
+  by_cases ht : 4 * r.1.ΔAC * (C.slot : Int) ≤ t
+  · exact hS j hj w t o hs ho a hm hwH ht pre post hds l hl hf
+  · left
+    obtain ⟨he, -, haw, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
+    have hsl := tickPre_lock_slot' hv he haw hds hl
+    have hd : (0 : Int) < 4 * r.1.ΔAC := Int.mul_pos (by decide) r.1.ΔAC_pos
+    have hlt : t / (4 * r.1.ΔAC) < (C.slot : Int) := by
+      rw [Int.ediv_lt_iff_lt_mul hd]; linarith
+    have h1 : ((t / (4 * r.1.ΔAC)).toNat : Int) < (C.slot : Int) := by
+      have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+      have ht0 : 0 ≤ t := by
+        have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
+        rw [show r.2.events[j] = .tick w t from
+          Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans he)] at h
+        exact h.1
+      rw [Int.toNat_of_nonneg (Int.ediv_nonneg ht0 hd.le)]; exact hlt
+    have h2 : (l.slot : Int) ≤ ((t / (4 * r.1.ΔAC)).toNat : Int) := by exact_mod_cast hsl
+    exact_mod_cast lt_of_le_of_lt h2 h1
 
 end Consensus.EpbsGoldilocks
 
