@@ -21,12 +21,10 @@ their pools survive to the post-call state. Only the AC contract is needed. -/
 theorem projectedTrace_committeeP (hv : rho.ExecutionValid)
     {H : Time → Set (Fin (Fintype.card V))} {U}
     (hr : Growing.ACLocalRun (goldilocksNode (S.params (Model.pubOf E) hn)) H U
-      (Simulation.nativeACTrace S P rho hn))
-    (hmsg : ∀ y i l v, (Simulation.nativeACTrace S P rho hn).CallAt y i l →
-      l.call = .message v → v.val ∈ (voteK S P rho).committee v.slot) :
+      (Simulation.nativeACTrace S P rho hn)) :
     AC.CommitteePAt (voteK S P rho) (projectedTrace S P rho hn).projAC H := by
   rw [projectedTrace_projAC]
-  refine ⟨fun _ y _ i _ s v hp => nativeACTrace_pool_member S P rho hn hv hmsg y i s v hp,
+  refine ⟨fun _ y _ i _ s v hp => nativeACTrace_pool_member S P rho hn hv y i s v hp,
     fun y i l A hy hp s v hvp => ?_⟩
   have hr' := hr.upTo (hr.time_nonneg i)
   have hp' : AC.OptimisticPoint
@@ -36,19 +34,17 @@ theorem projectedTrace_committeeP (hv : rho.ExecutionValid)
   have hpost := AC.optimisticPoint_pool_postU hr'.toU hy hp' s hvp
   rw [Trace.upTo_state _ y (i := i + 1)
     (fun k hk => hr.time_mono (Nat.le_of_lt_succ hk))] at hpost
-  exact nativeACTrace_pool_member S P rho hn hv hmsg y (i + 1) s v hpost
+  exact nativeACTrace_pool_member S P rho hn hv y (i + 1) s v hpost
 
 /-- The native selected committees satisfy the stock consumer interface once
-checked-message membership and the independent AC scheduling contract are supplied. -/
+the independent AC scheduling contract is supplied. -/
 theorem projectedTrace_committeeFacts (hv : rho.ExecutionValid)
     {H : Time → Set (Fin (Fintype.card V))} {U}
     (hr : Growing.ACLocalRun (goldilocksNode (S.params (Model.pubOf E) hn)) H U
-      (Simulation.nativeACTrace S P rho hn))
-    (hmsg : ∀ y i l v, (Simulation.nativeACTrace S P rho hn).CallAt y i l →
-      l.call = .message v → v.val ∈ (voteK S P rho).committee v.slot) :
+      (Simulation.nativeACTrace S P rho hn)) :
     Compose.Growing.CommitteeFacts (projectedTrace S P rho hn) H (voteK S P rho) := by
   refine ⟨voteK_ncard S P rho hn hv,
-    projectedTrace_committeeP S P rho hn hv hr hmsg, ?_⟩
+    projectedTrace_committeeP S P rho hn hv hr, ?_⟩
   intro t _ x _ i _ s
   rw [projectedTrace_ac_state]
   exact nativeACTrace_gate S P rho hn hv x i s
