@@ -418,26 +418,105 @@ theorem late_cast_seed
     ⟨Goldilocks.Anc.mono hHon hBxE, fun h => hBxv (h ▸ hEv), by omega, hElate⟩,
     ⟨B1, hB1, hext'⟩⟩⟩
 
-open Classical in
-/-- **Step 2: the first late cast's anchor is not above a late block.** The recorded walk anchor
-is the finalized root's PENDING node or a live lock target after unlocking, each at or below an
-honest HEAD emitted at an earlier event (`restored_lock_provenance`; the finalized root through
-its honest naming row and `released_row_supporter`). An older-slot HEAD's target is held by
-`ts s + Δ`, and an earlier slot-`(s + 1)` HEAD is above no late block by minimality. -/
-theorem late_cast_anchor
-    {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
-    (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
-    {s : Nat} (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC) {Bx : Beacon (Fintype.card V)}
-    {w : HeadVote (Fintype.card V)} {m : Nat} {qw : Tally (Fintype.card V)}
-    (hqw : qw ∈ Reads.talliesAt r (r.2.key w.signer) m) (hqww : qw.emittedHead = some w)
-    (hwh : r.2.point.HonestAt (r.2.key w.signer) qw.time) (hws : w.slot = s + 1)
+private theorem taggedRoot_ne' (g h : Nat) : Wire.taggedRoot g h ≠ g := by
+  unfold Wire.taggedRoot
+  split <;> omega
+
+/-- An honest block with the genesis root has no parent. -/
+private theorem genesis_parent_none {r : (epbsSystem ep V).Run} {X : Beacon (Fintype.card V)}
+    (hX : X ∈ HonestBlocks r) (hg : X.root = ep.genesisRoot) : X.parent = none := by
+  rcases honestBlock_cases hX with h | h
+  · exfalso
+    obtain ⟨-, -, -, -, -, -, it, -, -, hb⟩ := h
+    have he : X.root = (it.beacon ep.genesisRoot (r.2.hash it) X.proposer).root := congrArg _ hb
+    rw [he] at hg
+    exact taggedRoot_ne' _ _ hg
+  · exact h.1
+
+/-- **A late block below an honest HEAD of an early-enough event makes it a late cast.** An
+older-slot HEAD's target block, held by its caster by `ts s + Δ`, would hold the late block; a
+HEAD of a slot after `s + 1` is emitted after `ts (s + 1) + Δ`. -/
+theorem late_cast_of_supporter {r : (epbsSystem ep V).Run} (clean : CleanRun r) {s : Nat}
+    {Bx L : Beacon (Fintype.card V)} (hL : LateBlock r s Bx L) {b : HeadVote (Fintype.card V)}
+    {k : Nat} (hb : EmittedAt r b k) (hkt : evtTime r k < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC)
+    (hLb : RunExtends r ⟨L.root, .pending⟩ b.target) : LateCast r s Bx k := by
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  have hinj := honestBlocks_root_inj clean
+  have hcoh := heldBlocks_coherent hv clean.2
+  obtain ⟨hBxL, hLBx, hLs, hLe⟩ := lateBlock_iff.mp hL
+  have hLH : L ∈ HonestBlocks r := (hBxL.mem (Ne.symm hLBx)).2
+  obtain ⟨T, hT, hTr, -⟩ := emitted_target_slot_le hv hb
+  obtain ⟨qb, hqb, hqbe, hqbh⟩ := emittedAt_iff.mp hb
+  have hbt := head_cast_sends hv hqb hqbe
+  have hbc : HonestCut r (r.2.key b.signer) (k + 1) := by
+    refine ⟨emittedAt_lt_length hv hb, ?_⟩
+    change r.2.point.HonestAt _ (evtTime r k)
+    rw [hbt.2.1]
+    exact hqbh
+  have hTH := honestBlocks_of_cut hv hbc hT
+  obtain ⟨B1, hB1, hext⟩ := hLb
+  obtain ⟨C, hC, hCr, hLC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B1, ∅⟩) hinj hLH hext
+  have hCT : C = T := hinj hC hTH (hCr.trans hTr.symm)
+  subst hCT
+  have hLst := store_anc_of_held_anc hcoh (Goldilocks.Anc.mono honestBlocks_subset_held hLC) hT
+  have hLk : L ∈ (Reads.atCut r (r.2.key b.signer) (k + 1)).node.fg.tree := by
+    by_cases h : L = C
+    · exact h ▸ hT
+    · exact (hLst.mem h).1
+  have hlo := hbt.2.2.1
+  have hhi := hbt.2.2.2
+  rcases Nat.lt_or_ge b.slot (s + 1) with hbs | hbs
+  · exfalso
+    refine hLe (earlyHeld_iff.mpr ⟨_, k + 1, hbc.1, hbc.2, hLk, ?_⟩)
+    have h1 : (b.slot : Int) ≤ s := by exact_mod_cast Nat.lt_succ_iff.mp hbs
+    have h2 : 4 * r.1.ΔAC * (b.slot : Int) ≤ 4 * r.1.ΔAC * s :=
+      mul_le_mul_of_nonneg_left h1 (by linarith)
+    change evtTime r k ≤ _
+    linarith
+  rcases Nat.lt_or_ge (s + 1) b.slot with hbs' | hbs'
+  · exfalso
+    have h1 : ((s + 2 : Nat) : Int) ≤ b.slot := by exact_mod_cast hbs'
+    have h2 : 4 * r.1.ΔAC * ((s + 2 : Nat) : Int) ≤ 4 * r.1.ΔAC * b.slot :=
+      mul_le_mul_of_nonneg_left h1 (by linarith)
+    push_cast at h2 hkt
+    linarith
+  exact lateCast_iff.mpr ⟨b, hb, le_antisymm hbs' hbs, L, hL, ⟨B1, hB1, hext⟩⟩
+
+/-- **Step 2: the first late cast's anchor is not above a late block.** The anchor is below the
+genesis PENDING node or below an honest HEAD emitted at an earlier event
+(`restored_cast_anchor_provenance`, supplied as `prov`). A late block is strictly above `Bx`, so
+not below genesis; below an earlier HEAD it would make that event a late cast
+(`late_cast_of_supporter`), against minimality. -/
+theorem late_cast_anchor {r : (epbsSystem ep V).Run} (clean : CleanRun r) {s : Nat}
+    {Bx : Beacon (Fintype.card V)} {m : Nat} (hml : m < r.2.events.length)
     (hmt : evtTime r m < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC)
-    (hfirst : ∀ m' < m, ¬ LateCast r s Bx m')
-    {a : Node} {d : Node → Prop} (hwd : qw.walkDomain = some (a, d))
+    (hfirst : ∀ m' < m, ¬ LateCast r s Bx m') {a : Node}
+    (prov : RunExtends r a ⟨ep.genesisRoot, .pending⟩ ∨
+      ∃ (b : HeadVote (Fintype.card V)) (m' : Nat), m' < m ∧ EmittedAt r b m' ∧
+        RunExtends r a b.target)
     {L : Beacon (Fintype.card V)} (hL : LateBlock r s Bx L) :
     ¬ RunExtends r ⟨L.root, .pending⟩ a := by
-  sorry
+  intro hLa
+  rcases prov with hg | ⟨b, m', hm', hb, hab⟩
+  · obtain ⟨hBxL, hLBx, -, -⟩ := lateBlock_iff.mp hL
+    have hLH : L ∈ HonestBlocks r := (hBxL.mem (Ne.symm hLBx)).2
+    obtain ⟨B1, -, hext⟩ := hLa.trans hg
+    obtain ⟨C, hC, hCr, hLC⟩ :=
+      anc_of_extends (Φ := ⟨HonestBlocks r, B1, ∅⟩) (honestBlocks_root_inj clean) hLH hext
+    have hpn := genesis_parent_none hC hCr
+    have bottom : ∀ {X}, Goldilocks.Anc (HonestBlocks r) X C → X = C := fun h => by
+      rcases h.cases_tail with h | ⟨Z, -, hZ⟩
+      · exact h.symm
+      · have h3 := hZ.2.2
+        rw [hpn] at h3
+        cases h3
+    have hLC' := bottom hLC
+    subst hLC'
+    exact hLBx (bottom hBxL).symm
+  · have hkt : evtTime r m' < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC :=
+      lt_of_le_of_lt (Family.evtTime_le_evtTime clean.1 hm'.le hml) hmt
+    exact hfirst m' hm' (late_cast_of_supporter clean hL hb hkt (hLa.trans hab))
 
 /-- A tree ancestor of a tree block is in the tree. -/
 private theorem anc_mem_left {n : Nat} {T : Set (Beacon n)} {X Y : Beacon n}
