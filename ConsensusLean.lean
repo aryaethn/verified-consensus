@@ -203,6 +203,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Recor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun

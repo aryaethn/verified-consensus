@@ -309,7 +309,8 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLineRun",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it); ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun; WarmLine only through the proposer-cover lemmas; WindowProposerSupply through ProposerSeats, OlderFastStatus and StatusReadinessRun, not through FollowSource."
 
@@ -348,9 +349,10 @@ reason = "Refined ancestry uses FG genesis and retained header identity without 
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
-reason = "Adjacent and the drained heads assembly consume honest_heads_target_proposal_of_inputs; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
+reason = "Adjacent, the drained heads assembly and RegularResultHeads (which applies it) consume honest_heads_target_proposal_of_inputs; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsWindow"]
@@ -2129,6 +2131,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteInputs",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockViable",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlotStartAttest",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCalls",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal",
