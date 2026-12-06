@@ -1,5 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.RecordLockSeedProof
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReselectCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
+import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadCoverProof
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainProof
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
@@ -197,7 +205,8 @@ theorem preCutoff_lock_of_reselect (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     (hS : SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed)
     (hx : confirmedReadAtCut r y i = (Reads.atCut r y i).node.ac.latestConfirmed)
     (hsl : (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time ≤ s + 1)
-    (hcall_s : ∀ j, j₀ ≤ j → j < k → (Family.params (Reads.atCut r y j)).slot (evtTime r j) = s)
+    (hcall_s : ∀ (j p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))), j₀ ≤ j → j < k →
+      (eventLog r y j)[p]? = some e → (Family.params (Reads.atCut r y j)).slot (evtTime r j) = s)
     (hF : ¬ RunExtends r (confirmedReadAtCut r y i)
       ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩)
     {X : Beacon (Fintype.card V)} (hXH : X ∈ HonestBlocks r)
@@ -401,7 +410,7 @@ theorem preCutoff_lock_of_reselect (hrun : SleepyRun r) (hfr : AnchoredFrames r)
       have hRU := rdyEq hpay.1.symm hpay.2.symm hR
       obtain ⟨y', hsel, hxy⟩ := hre j p e ℓ m h1 h2 h3 he hc hcall hnR hRU
       exact inbound j p e ℓ h1 h2 (fun h => (h3 h).le) he hc _ y' (AC.receive_growsPayload m)
-        hRU (fun self' => by rw [hcall]; rfl) hsel hxy (hcall_s j h1 h2)
+        hRU (fun self' => by rw [hcall]; rfl) hsel hxy (hcall_s j p e h1 h2 he)
     | tick => rw [hcall] at hpay; exact absurd (rdyEq hpay.1.symm hpay.2.symm hR) hnR
     | proposal => rw [hcall] at hpay; exact absurd (rdyEq hpay.1.symm hpay.2.symm hR) hnR
     | toFG => rw [hcall] at hpay; exact absurd (rdyEq hpay.1.symm hpay.2.symm hR) hnR
@@ -497,6 +506,316 @@ theorem preCutoff_lock_of_reselect (hrun : SleepyRun r) (hfr : AnchoredFrames r)
   have h := claim (k - (j₀ + 1)) (by omega)
   rw [show j₀ + 1 + (k - (j₀ + 1)) = k by omega] at h
   exact h hXk
+
+open Classical in
+/-- **The pre-cutoff case of `SameSlotFullCover`, given the re-selection**: before the slot's
+support cutoff, the same-slot FULL record is covered by its lock (`preCutoff_lock_of_reselect`).
+The record was selected optimistically (a regular selection is in the next slot), every call of
+the reader from the selection to the read cut is in slot `s`, and the record's payload, ready at
+`i` (the read's head walk passes `⟨X, FULL⟩`), stays ready. -/
+theorem sameSlotFull_cover_before_cutoff_of_reselect (hrun : SleepyRun r) (hfr : AnchoredFrames r)
+    (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
+      CompatibleNodes r x y)
+    {y : V} {i k : Nat} (hik : i ≤ k) (hi : ReadyCut r y i) (hk : ReadyCut r y k)
+    {j₀ q s : Nat} (hj₀ : j₀ < i)
+    (hS : SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed)
+    (hopt : s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀))
+    (hx : confirmedReadAtCut r y i = (Reads.atCut r y i).node.ac.latestConfirmed)
+    (hfull : (confirmedReadAtCut r y i).status = .full)
+    (hF : ¬ RunExtends r (confirmedReadAtCut r y i)
+      ⟨(Goldilocks.Node.frame (Reads.atCut r y k).node).F.root, .pending⟩)
+    (hpre : (Reads.atCut r y k).time < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
+    (hre : ∀ {X : Beacon (Fintype.card V)}, ∀ (j p : Nat)
+      (e : LogEntry (Family.params (Reads.atCut r y j))) ℓ m, j₀ ≤ j → j < k →
+      (j = j₀ → q < p) → (eventLog r y j)[p]? = some e → e.cut = .ac ℓ → ℓ.call = .message m →
+      X ∈ HonestBlocks r → X.root = (confirmedReadAtCut r y i).root →
+      let sp := Family.params (Reads.atCut r y j)
+      let U := AC.receive sp (eraseState e.acPre) (evtTime r j) m
+      ¬ ReadyPayload X (eraseState e.acPre).holds (eraseState e.acPre).sampled id →
+      ReadyPayload X U.holds U.sampled id →
+      ∃ y', Confirmation.optimisticSelect sp (eraseFrame ℓ.frame) (evtTime r j)
+          (AC.joined sp U (evtTime r j)) (AC.veto sp U (eraseFrame ℓ.frame) (evtTime r j))
+          (U.headView (eraseFrame ℓ.frame) (sp.slot (evtTime r j)) ⊤) = some y' ∧
+        Extends (eraseFrame ℓ.frame) (confirmedReadAtCut r y i) y') :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    ∃ l₀ : Lock, l₀ ∈ L.node.ac.locks ∧ (Family.params L).slot L.time ≤ l₀.expiry ∧
+      (∃ C ∈ Φ.tree, C.root = l₀.target.root) ∧ Extends Φ (confirmedReadAtCut r y i) l₀.target := by
+  intro L Φ
+  have hclean := hrun.1
+  have hv := hclean.1
+  have hnc := hclean.2
+  have hΔ := r.1.ΔAC_pos
+  have hci : HonestCut r y i := ⟨hi.1, hi.2.1⟩
+  have hck : HonestCut r y k := ⟨hk.1, hk.2.1⟩
+  have hFk : ¬ RunExtends r (confirmedReadAtCut r y i)
+      ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := hF
+  have hFi : ¬ RunExtends r (confirmedReadAtCut r y i)
+      ⟨(Goldilocks.Node.frame (Reads.atCut r y i).node).F.root, .pending⟩ :=
+    fun h => hFk (floor_coverage_mono hclean hik hck h)
+  -- the record's payload is ready at `i`, hence at `k`
+  obtain ⟨X, hXv, hXr, hcase⟩ :=
+    readDomainAt_iff.mp (readDomainAt_of_sleepy hrun hfr hsafe) y i i le_rfl hi hi hFi
+  have hXi : ReadyPayload X (Reads.atCut r y i).node.ac.holds
+      (Reads.atCut r y i).node.ac.sampled id := by
+    rcases hcase with hp | ⟨hr, -⟩
+    · rw [hfull] at hp; cases hp
+    · exact hr hfull
+  have hXH : X ∈ HonestBlocks r :=
+    store_subset_honestBlocks hv hci.1 hci.2 (Goldilocks.Frame.viableTree_subset hXv).1
+  have hXk : ReadyPayload X (Reads.atCut r y k).node.ac.holds
+      (Reads.atCut r y k).node.ac.sampled id :=
+    readyPayload_mono hXi (fun e he => envelope_mono r.2 hv y hik hk.1 he)
+      (fun o ho => samples_mono r.2 y hik ho)
+  -- the reader's calls are in slot `s`
+  have hs0 : (0 : Time) ≤ evtTime r j₀ := evtTime_nonneg hv j₀
+  have hcall_s : ∀ (j p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))), j₀ ≤ j →
+      j < k → (eventLog r y j)[p]? = some e →
+      (Family.params (Reads.atCut r y j)).slot (evtTime r j) = s := by
+    intro j p e h1 h2 he
+    have hjl : j < r.2.events.length := lt_of_lt_of_le h2 hk.1
+    have hle := Family.evtTime_le_evtTime hv h1 hjl
+    have hlo := ProtocolBlocks.slot_mono (Family.params (Reads.atCut r y j)) hs0 hle
+    obtain ⟨ev, hev, hn⟩ := eventLog_node he
+    have hjt : evtTime r j ≤ (Reads.atCut r y k).time := by
+      have := clock_ge_of_event hv hev hn h2
+      rwa [← Family.evtTime_of hev] at this
+    have hj0 : (0 : Time) ≤ evtTime r j := evtTime_nonneg hv j
+    have hhi : ¬ ((s : Int) + 1 ≤ (Family.params (Reads.atCut r y j)).slot (evtTime r j)) :=
+      fun h => by
+        have := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j)) hj0
+          ((s : Int) + 1)).mpr h
+        change 4 * r.1.ΔAC * ((s : Int) + 1) ≤ _ at this
+        linarith
+    have : (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) =
+        (Family.params (Reads.atCut r y j)).slot (evtTime r j₀) := rfl
+    omega
+  -- the selection's own call
+  have hsel₀ : ∀ e ℓ, (eventLog r y j₀)[q]? = some e → e.cut = .ac ℓ →
+      ∃ U, OptimisticInput e ℓ (evtTime r j₀) U ∧
+        Confirmation.optimisticSelect (Family.params (Reads.atCut r y j₀)) (eraseFrame ℓ.frame)
+          (evtTime r j₀) (AC.joined (Family.params (Reads.atCut r y j₀)) U (evtTime r j₀))
+          (AC.veto (Family.params (Reads.atCut r y j₀)) U (eraseFrame ℓ.frame) (evtTime r j₀))
+          (U.headView (eraseFrame ℓ.frame)
+            ((Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀)) ⊤) =
+          some (confirmedReadAtCut r y i) ∧
+        s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) := by
+    intro e ℓ he hc
+    obtain ⟨e', he', ℓ', hℓ', hreg | ⟨-, U, hU, hsel⟩⟩ := slottedConfirmation_iff.mp hS
+    · exfalso
+      obtain ⟨qt, hqt, hkd, hqs, -⟩ := hreg
+      obtain ⟨htq, hrt⟩ := regular_time_at_call hv he' hℓ' hqt hkd
+      have heq := htq.symm.trans (AC.regTally_iff.mp hrt).1
+      change evtTime r j₀ = 4 * r.1.ΔAC * (qt.slot + 1 : Nat) + 2 * r.1.ΔAC at heq
+      have := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j₀)) hs0
+        ((s : Int) + 1)).mp (by
+          change 4 * r.1.ΔAC * ((s : Int) + 1) ≤ _
+          rw [heq, hqs]; push_cast; linarith)
+      omega
+    rw [he] at he'
+    cases he'
+    rw [hc] at hℓ'
+    cases hℓ'
+    exact ⟨U, hU, hx ▸ hsel, hopt⟩
+  have hsl : (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time ≤ s + 1 := by
+    by_contra hn
+    have hk0 : (0 : Time) ≤ (Reads.atCut r y k).time :=
+      le_trans hs0 (by
+        obtain ⟨e₀, he₀, -⟩ := slottedConfirmation_iff.mp hS
+        obtain ⟨ev, hev, hn⟩ := eventLog_node he₀
+        have := clock_ge_of_event hv hev hn (lt_of_lt_of_le hj₀ hik)
+        rwa [← Family.evtTime_of hev] at this)
+    have := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y k)) hk0
+      ((s : Int) + 1)).mpr (by omega)
+    change 4 * r.1.ΔAC * ((s : Int) + 1) ≤ _ at this
+    linarith
+  obtain ⟨l, hl, -, hls, hle, hxl⟩ := preCutoff_lock_of_reselect hrun hfr hsafe hik hi hk hj₀ hS
+    hx hsl hcall_s hFk hXH hXr hXk hsel₀
+    fun j p e ℓ m h1 h2 h3 he hc hcall => hre j p e ℓ m h1 h2 h3 he hc hcall hXH hXr
+  -- the lock at the read cut, in the read frame
+  have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).1
+  have hsubk : (Reads.atCut r y k).node.fg.tree ⊆ HonestBlocks r :=
+    fun _ h => store_subset_honestBlocks hv hck.1 hck.2 h
+  have hzS := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).2.2.1 _ hl
+  obtain ⟨B, hB, hBr, -⟩ := readDomainAt_iff.mp (readDomainAt_of_sleepy hrun hfr hsafe)
+    y i k hik hi hk hF
+  have hxΦ : ∃ X ∈ Φ.tree, X.root = (confirmedReadAtCut r y i).root :=
+    ⟨B, Goldilocks.Frame.viableTree_subset hB, hBr⟩
+  have hext : Extends Φ (confirmedReadAtCut r y i) l.target :=
+    extends_raw_of_erase (runExtends_to_frame_of_held hv hnc hreach hsubk hxΦ hzS hxl)
+  exact ⟨l, hl, hsl.trans (by omega), root_of_extends hxΦ hext, hext⟩
+
+open Classical in
+/-- **The pre-cutoff case of `SameSlotFullCover`**: a same-slot FULL record that is itself the
+earlier read, read before the slot's support cutoff (`L.time < ts(s) + 2Δ`), is covered at the
+read cut by its lock. The re-selection at the first call making the record ready is
+`reselect_of_select`: the reader stays honest and joined (no restart since the selection: a
+restart after `ts(s)` would leave the reader's clock past `ts(s) + 2Δ` at the ready cut), the
+call is in slot `s` before its cutoff, the record's beacon is in the call frame, and fewer than
+half of the committee is compromised (`committee_half_at`). -/
+theorem sameSlotFull_cover_before_cutoff (hrun : SleepyRun r) (hfr : AnchoredFrames r)
+    (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
+      CompatibleNodes r x y)
+    {y : V} {i k : Nat} (hik : i ≤ k) (hi : ReadyCut r y i) (hk : ReadyCut r y k)
+    {j₀ q s : Nat} (hj₀ : j₀ < i)
+    (hS : SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed)
+    (hopt : s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀))
+    (hx : confirmedReadAtCut r y i = (Reads.atCut r y i).node.ac.latestConfirmed)
+    (hfull : (confirmedReadAtCut r y i).status = .full)
+    (_hsl : (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time ≤ s + 1)
+    (hF : ¬ RunExtends r (confirmedReadAtCut r y i)
+      ⟨(Goldilocks.Node.frame (Reads.atCut r y k).node).F.root, .pending⟩)
+    (hpre : (Reads.atCut r y k).time < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    (∃ l₀ : Lock, l₀ ∈ L.node.ac.locks ∧ (Family.params L).slot L.time ≤ l₀.expiry ∧
+      (∃ C ∈ Φ.tree, C.root = l₀.target.root) ∧
+      Extends Φ (confirmedReadAtCut r y i) l₀.target) ∨
+    ReadWildcardCover r y k (confirmedReadAtCut r y i) := by
+  intro L Φ
+  refine Or.inl (sameSlotFull_cover_before_cutoff_of_reselect hrun hfr hsafe hik hi hk hj₀ hS
+    hopt hx hfull hF hpre ?_)
+  intro X j p e ℓ m h1 h2 h3 he hc hcall hXH hXr _ _ hnR hRU
+  have hclean := hrun.1
+  have hv := hclean.1
+  have hnc := hclean.2
+  have hΔ := r.1.ΔAC_pos
+  have hck : HonestCut r y k := ⟨hk.1, hk.2.1⟩
+  have hj1 : HonestCut r y (j + 1) := honestCut_of_le hv (by omega) hck
+  have hjk₀ : j₀ < k := lt_of_lt_of_le hj₀ hik
+  have hFk : ¬ RunExtends r (confirmedReadAtCut r y i)
+      ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := hF
+  have hs0 : (0 : Time) ≤ evtTime r j₀ := evtTime_nonneg hv j₀
+  have hlo₀ : 4 * r.1.ΔAC * (s : Int) ≤ evtTime r j₀ := by
+    have := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j₀)) hs0
+      (s : Int)).mpr (by rw [hopt])
+    exact this
+  -- the call's time and slot
+  obtain ⟨ev, hev, hn⟩ := eventLog_node he
+  have hjt : evtTime r j ≤ (Reads.atCut r y k).time := by
+    have := clock_ge_of_event hv hev hn h2
+    rwa [← Family.evtTime_of hev] at this
+  have hjl : j < r.2.events.length := lt_of_lt_of_le h2 hk.1
+  have hj0 : (0 : Time) ≤ evtTime r j := evtTime_nonneg hv j
+  have hslot : (Family.params (Reads.atCut r y j)).slot (evtTime r j) =
+      (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) := by
+    have hle := Family.evtTime_le_evtTime hv h1 hjl
+    have hlo := ProtocolBlocks.slot_mono (Family.params (Reads.atCut r y j)) hs0 hle
+    have hhi : ¬ ((s : Int) + 1 ≤ (Family.params (Reads.atCut r y j)).slot (evtTime r j)) :=
+      fun h => by
+        have := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j)) hj0
+          ((s : Int) + 1)).mpr h
+        change 4 * r.1.ΔAC * ((s : Int) + 1) ≤ _ at this
+        linarith
+    have : (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) =
+        (Family.params (Reads.atCut r y j)).slot (evtTime r j₀) := rfl
+    omega
+  have htime : evtTime r j < (Family.params (Reads.atCut r y j)).ts
+      ((Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀)) +
+        2 * (Family.params (Reads.atCut r y j)).Δ := by
+    rw [← hopt]
+    change evtTime r j < 4 * r.1.ΔAC * (s : Int) + 2 * r.1.ΔAC
+    linarith
+  -- no restart since the selection
+  have hnores : ∀ j', j₀ < j' → j' ≤ j → ∀ t, r.2.events[j']? ≠ some (.restart y t) := by
+    intro j' hj' hj'j w hw
+    have law := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    have hwt : evtTime r j' = w := Family.evtTime_of hw
+    have hj'l : j' < r.2.events.length := (List.getElem?_eq_some_iff.mp hw).1
+    have hwk : w ≤ r.2.cutTime k := by
+      rw [← hwt]; exact law.cutTime_mono (j' + 1) k (by omega) hk.1
+    have hready : ReadyRead ep r y (r.2.cutTime k) :=
+      ⟨law.cutTime_zero ▸ law.cutTime_mono 0 k (Nat.zero_le _) hk.1,
+        law.cutTime_le_horizon k hk.1, hk.2⟩
+    have hrew := ready_restart_event_le hv hready hw hwk
+    have hw0 : 0 < w := (hv.restart_at_wake y w (List.mem_of_getElem? hw)).1
+    have hwlo : 4 * r.1.ΔAC * (s : Int) ≤ w := by
+      rw [← hwt]; exact hlo₀.trans (Family.evtTime_le_evtTime hv hj'.le hj'l)
+    -- a tick just before the ready cut, while awake, puts the reader's clock past the cutoff
+    have hcut : w + 19 * r.1.ΔAC ≤ r.2.cutTime k := by
+      have := le_max_iff.mp hrew
+      rcases this with h | h
+      · exact absurd h (not_le.mpr hw0)
+      · linarith
+    let t : Time := r.2.cutTime k - 1
+    have hw1 : (1 : Time) ≤ w := hw0
+    have hΔ1 : (1 : Time) ≤ r.1.ΔAC := hΔ
+    have ht0 : 0 ≤ t := by change 0 ≤ r.2.cutTime k - 1; linarith
+    have htH : t ≤ r.2.horizon :=
+      (Int.sub_le_self _ (by decide)).trans (law.cutTime_le_horizon k hk.1)
+    have hyt : y ∉ r.2.point.faultyAt t := fun hf =>
+      hk.2.1 (r.2.point.faultyAt_mono (by change r.2.cutTime k - 1 ≤ _; linarith) hf)
+    have haw : r.1.awake y t = true := hk.2.2 t (by
+      change max 0 (r.2.cutTime k - (epbsSystem ep V).cDur (epbsContract ep) r - 1) ≤
+        r.2.cutTime k - 1
+      have hc : (epbsSystem ep V).cDur (epbsContract ep) r = 19 * r.1.ΔAC := rfl
+      rw [hc]
+      exact max_le (by linarith) (by linarith)) (by change r.2.cutTime k - 1 ≤ _; linarith)
+    obtain ⟨g, hg⟩ := List.mem_iff_getElem?.mp (hv.tick_total y t ht0 htH hyt haw)
+    have hgt : evtTime r g = t := Family.evtTime_of hg
+    have hgk : g < k := by
+      by_contra hgk
+      have := law.cutTime_mono k (g + 1) (by omega) (List.getElem?_eq_some_iff.mp hg).1
+      change r.2.cutTime k ≤ evtTime r g at this
+      rw [hgt] at this
+      change r.2.cutTime k ≤ r.2.cutTime k - 1 at this
+      linarith
+    have hclk := clock_ge_of_event hv hg rfl hgk
+    change r.2.cutTime k - 1 ≤ (Reads.atCut r y k).time at hclk
+    linarith
+  -- the record's beacon in the call frame
+  have hnf : ¬ RunExtends r (confirmedReadAtCut r y i)
+      ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ :=
+    fun h => hFk (floor_coverage_mono hclean (by omega) hck h)
+  have hxcR : RunExtends r (confirmedReadAtCut r y i) (Reads.atCut r y i).node.ac.latestConfirmed :=
+    by rw [← hx]; exact ⟨X, hXH, .refl⟩
+  have hinjH : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have hG : ∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = (confirmedReadAtCut r y i).root := by
+    have hd := readDomainAlong_of_sleepy_ready hrun hfr hsafe y i k hik hi hk j₀ q s hj₀ hS hxcR
+      j h1 h2 hnf p e he (fun h => (h3 h).le) ℓ hc _ (AC.receive_growsPayload m)
+      (fun _ _ B hB hBr => by
+        rw [acCall_frame_eq_replay he hc] at hB
+        obtain ⟨X', ⟨hX', -⟩, rfl⟩ := hB
+        have hX'H := store_subset_honestBlocks hv hj1.1 hj1.2
+          ((fgBeforeCall_tree_bounds y j p).2 hX')
+        obtain rfl : X' = X := hinjH hX'H hXH (hBr.trans hXr.symm)
+        exact hRU)
+    have hr := reachable_fgBeforeCall (r := r) y j p
+    exact root_of_extends ⟨_, acCall_frame_eq_replay he hc ▸ AC.erase_F_mem hr, rfl⟩ hd.1
+  -- the selection's own call
+  obtain ⟨e₀, he₀, ℓ₀, hℓ₀, hreg | ⟨-, U₀, hU₀, hsel₀⟩⟩ := slottedConfirmation_iff.mp hS
+  · exfalso
+    obtain ⟨qt, hqt, hkd, hqs, -⟩ := hreg
+    obtain ⟨htq, hrt⟩ := regular_time_at_call hv he₀ hℓ₀ hqt hkd
+    have heq := htq.symm.trans (AC.regTally_iff.mp hrt).1
+    change evtTime r j₀ = 4 * r.1.ΔAC * (qt.slot + 1 : Nat) + 2 * r.1.ΔAC at heq
+    have := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j₀)) hs0
+      ((s : Int) + 1)).mp (by
+        change 4 * r.1.ΔAC * ((s : Int) + 1) ≤ _
+        rw [heq, hqs]; push_cast; linarith)
+    omega
+  -- the faults
+  have hth₀ : evtTime r j₀ ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (j₀ + 1)
+      (show j₀ < r.2.events.length by omega)
+  let sp₀ := Family.params (Reads.atCut r y j₀)
+  have hlo : 4 * r.1.ΔAC * ((sp₀.slot (evtTime r j₀) : Nat) : Int) ≤ evtTime r j₀ :=
+    (ProtocolBlocks.ts_le_iff_le_slot sp₀ hs0 _).mpr le_rfl
+  have hhi : evtTime r j₀ < 4 * r.1.ΔAC * ((sp₀.slot (evtTime r j₀) + 1 : Nat) : Int) := by
+    by_contra hn
+    have := (ProtocolBlocks.ts_le_iff_le_slot sp₀ hs0
+      ((sp₀.slot (evtTime r j₀) + 1 : Nat) : Int)).mp
+      (by change 4 * r.1.ΔAC * _ ≤ _; exact not_lt.mp hn)
+    omega
+  have hHalf := committee_half_at hrun y hs0 hlo hhi hth₀
+  have hthj : evtTime r j ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (j + 1) hjl
+  have hd : evtTime r j ≤ min (evtTime r j₀ + 5 * r.1.ΔAC) r.2.horizon :=
+    le_min (by linarith) hthj
+  have hcarry := reselect_of_select hv hnc he₀ hℓ₀ hU₀ hsel₀
+    (x := confirmedReadAtCut r y i) (by rw [hx]) h1 h3 he hc hj1.2 hslot htime hnores hG hd hHalf
+  exact (hcarry _ (Or.inr (Or.inl ⟨m, hcall, rfl⟩))).2
 
 end Consensus.EpbsGoldilocks
 
