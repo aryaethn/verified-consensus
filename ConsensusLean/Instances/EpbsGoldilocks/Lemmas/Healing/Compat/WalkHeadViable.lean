@@ -466,6 +466,47 @@ theorem voter_domain_below_early_head {V : Type} [Fintype V] [DecidableEq V]
     subst x
     exact (hFull B hB hx).2.2 B hB hb rfl
 
+open Goldilocks.AC (ACParams) in
+/-- A viable block of the cast slot selects its line without pre-freeze block admission.
+The FULL receipts are still required at a fresh split. -/
+theorem voter_domain_below_current_head {sp : ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) (hΦ : FrameOK q.frame)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    {W : Beacon sp.n} (hW : W ∈ q.frame.viableHeads) (hWs : W.slot = sp.slot q.time)
+    (hReady : ∀ B ∈ q.frame.tree, ∀ C ∈ q.frame.tree, ChildBinds B C .full →
+      ReadyPayload B A.holds A.sampled id)
+    (hFresh : ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨W.root, .pending⟩ →
+      AC.freshFullReady sp A q.frame (sp.slot q.time) ⟨B.root, .full⟩) :
+    ∀ x, Extends q.frame x ⟨W.root, .pending⟩ → dq x := by
+  classical
+  have hWt := hΦ.viableHeads_subset hW
+  have hSelected : ∀ B ∈ q.frame.tree, q.frame.Anc B W →
+      B ∈ voterDomainSet sp A q.frame q.time := by
+    intro B hB hBW
+    rw [voterDomainSet_eq (sp := sp) (A := A) (Φ := q.frame) (t := q.time)]
+    split
+    · exact hB
+    · exact voterSet_iff.mpr ⟨hB, Or.inr ⟨W, hWt, hWs, hBW⟩⟩
+  apply dq_on_line hA hd hΦ.coherent.1 ⟨W, hWt, rfl⟩
+  · intro B hB hBW
+    obtain ⟨C, hC, hCr, hBC⟩ := anc_of_extends hΦ.coherent.1 hB hBW
+    rw [hΦ.coherent.1 hC hWt hCr] at hBC
+    exact ⟨hSelected B hB hBC, hΦ.rooted.2 B hB, W, hSelected W hWt .refl, hW, hBC⟩
+  · intro B hB hBW
+    have hne : W.root ≠ B.root := by
+      intro he
+      have hEq := hΦ.coherent.1 hWt hB he
+      subst W
+      have hb := split_extends (Φ := q.frame) hB .pending .full (fun hn => (hn rfl).elim)
+      cases congrArg Node.status (extends_antisymm hΦ.finite hΦ.coherent.1 hBW hb)
+    obtain ⟨st, C, hC, hBC, hs, _⟩ := extends_child hΦ.coherent.1 hB hBW hne
+    exact hReady B hB C hC ((hs.resolve_left (by decide)).symm ▸ hBC)
+  · exact fun h => (h rfl).elim
+  · exact fun _ hx _ => Or.inr (Or.inr ⟨W, hWt, hWs, hx⟩)
+  · intro x hx B hB hBs he
+    subst x
+    exact hFresh B hB hx B hB hBs rfl
+
 open FGProjection.RunCuts in
 /-- The cast frame has a viable head: an attained maximum-height block is viable and FG
 attestation safety places it above the frame's finalized block. -/
