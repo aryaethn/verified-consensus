@@ -140,8 +140,16 @@ structure SleepyReadInputs : Prop where
     r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
     DeadlineCastInputs r i B
 
-/-- The HEAD extension input is the Sleepy invariant lane's `headExtends`. -/
+/-- Supply the Sleepy invariant lane's `headExtends` without importing the cast carry here. -/
 theorem SleepyReadInputs.of_record
+    (head : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+      ACServiceBefore r r.2.horizon → AnchoredFrames r →
+      ∀ y i p s x, r.2.point.HonestAt y (evtTime r i) → SlottedConfirmation r y i p s x →
+      ∀ w (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j))))
+        (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
+        (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
+        s < a.slot → RunExtends r x a.target)
     (carry : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r →
       ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
@@ -158,7 +166,7 @@ theorem SleepyReadInputs.of_record
       r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
       DeadlineCastInputs r i B) :
     SleepyReadInputs ep V :=
-  ⟨_root_.Consensus.EpbsGoldilocks.headExtends, carry, deadline⟩
+  ⟨head, carry, deadline⟩
 
 end Consensus.EpbsGoldilocks
 
