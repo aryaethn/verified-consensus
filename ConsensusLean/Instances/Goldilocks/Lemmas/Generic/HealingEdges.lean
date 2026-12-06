@@ -164,6 +164,90 @@ theorem frameData_of_frameKey_eq {α : Type*} (mem : α → Nat → Prop)
 
 end FrameWindowKey
 
+/-- A constant selected key gives a frame window. Native cache witnesses and
+client safety feed the same-height crossing kernel; no stock run or fixed
+quorum margin is required. -/
+theorem frameWindow_of_frameKey_eq_obs_with {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+    (facts : SelectedQuorumFacts K tr H) (crossing : SelectedCrossingFacts facts)
+    {lo hi d : Time}
+    (htime : Monotone tr.time) (hnonneg : ∀ i, 0 ≤ tr.time i)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hcache : ∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i ≤ hi →
+      (tr.state y i).fg.J ∈ (tr.state y i).fg.tree ∧
+      ∃ B ∈ (tr.state y i).fg.tree,
+        ((tr.state y i).fg.σ B.root).J = (tr.state y i).fg.J.root ∧
+        ((tr.state y i).fg.σ B.root).hj = (tr.state y i).fg.hj)
+    (hbudget : ∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i ≤ hi →
+      ∀ cfg Q root j, facts.Counted y i cfg Q root j → facts.LiveBudget cfg d)
+    (hsafe : ∀ y z i k, y ∈ H (tr.time i) → z ∈ H (tr.time k) →
+      lo ≤ tr.time i → tr.time i ≤ hi → lo ≤ tr.time k → tr.time k ≤ hi →
+      ∀ a b : FG.Att P.n,
+        (∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) →
+        (∃ Y ∈ (tr.state z k).fg.tree, b ∈ Y.fgPayload) →
+        a.val ∈ H d → ¬ FG.slashable a b)
+    (hK : ∀ y z i k, y ∈ H (tr.time i) → z ∈ H (tr.time k) →
+      lo ≤ tr.time i → tr.time i ≤ hi → lo ≤ tr.time k → tr.time k ≤ hi →
+      frameKey A (tr.state y i).fg = frameKey A (tr.state z k).fg) :
+    ∃ M isTop J, FrameWindow tr H lo hi M isTop J := by
+  obtain ⟨M, isTop, J, hM, htop, hJ⟩ := frameData_of_frameKey_eq
+    (fun y i => y ∈ H (tr.time i)) tr.time (fun y i => (tr.state y i).fg)
+    (P.genesisBlock A.genesisPayload) hK (fun y z i k hy hz hil hih hkl hkh he => by
+      obtain ⟨hJy, hcy⟩ := hcache y i hy hil hih
+      obtain ⟨hJz, hcz⟩ := hcache z k hz hkl hkh
+      exact cache_J_eq_with facts crossing (hnonneg i) (fun q hq => htime hq.le) hy
+        (hnonneg k) (fun q hq => htime hq.le) hz
+        (hbudget y i hy hil hih) (hbudget z k hz hkl hkh)
+        (hsafe y z i k hy hz hil hih hkl hkh) hcoh hJy hJz hcy hcz he)
+  exact ⟨M, isTop, J, ⟨hM, htop, hJ⟩⟩
+
+/-- Selected-law relay geometry for the frame key. The only safety input is
+final-cache ancestry, supplied by `cache_F_anc_with`; all remaining premises
+are native cache, ancestry, replay-agreement and relay facts. -/
+theorem frameKey_lag_with {P : Params} {A : NodeAC P}
+    {sx sz : Store P A.Payload}
+    (hmax : ∃ B ∈ sx.tree, (sx.σ B.root).h = sx.hmax)
+    (hjust : sx.J ∈ sx.tree ∧ ∃ B ∈ sx.tree,
+      (sx.σ B.root).J = sx.J.root ∧ (sx.σ B.root).hj = sx.hj ∧
+      sx.hj < (sx.σ B.root).h ∧ sx.Anc sx.J B)
+    (hentry : sx.J.root = P.genesisRoot ∧ sx.hj = 0 ∨ (sx.σ sx.J.root).h = sx.hj)
+    (hgez : ∀ B ∈ sz.tree, (sz.σ B.root).h ≤ sz.hmax)
+    (hjz : sz.hj < sz.hmax)
+    (hσ : ∀ B, B ∈ sz.tree → B ∈ sx.tree → sz.σ B.root = sx.σ B.root)
+    (hclosed : ∀ B C, sx.Anc B C → C ∈ sz.tree → sz.Anc B C)
+    (hheld : ∀ B ∈ sx.tree, sz.hmax ≤ (sx.σ B.root).h → B ∈ sz.tree)
+    (hF : sz.hj < (sx.σ sx.J.root).h → sx.Anc sz.F sx.J)
+    (hJMax : ∀ B ∈ sz.tree, ∀ X ∈ sz.tree, X.root = (sz.σ B.root).J →
+      sz.Anc sz.F X → (sz.σ B.root).hj ≤ sz.hj) :
+    frameKey A sx ≤ frameKey A sz := by
+  classical
+  rw [frameKey_eq, frameKey_eq]
+  by_cases hlt : sx.hmax < sz.hmax
+  · split_ifs <;> omega
+  obtain ⟨Bh, hBh, hBhh⟩ := hmax
+  obtain ⟨hJx, Bj, hBj, hBjJ, hBjhj, hBjh, hJB⟩ := hjust
+  have hBhz := hheld Bh hBh (by omega)
+  have heq : sz.hmax = sx.hmax := by
+    have hh := hgez Bh hBhz
+    rw [hσ Bh hBhz hBh, hBhh] at hh
+    omega
+  have htop : sx.hmax = sx.hj + 1 → sz.hmax = sz.hj + 1 := by
+    intro htx
+    have hBjz := hheld Bj hBj (by omega)
+    have hJz : sx.J ∈ sz.tree := by
+      by_cases he : sx.J = Bj
+      · exact he ▸ hBjz
+      · exact (Anc.mem (hclosed _ _ hJB hBjz) he).1
+    by_contra hn
+    have hJh : sz.hj < (sx.σ sx.J.root).h := by
+      rcases hentry with ⟨_, hh⟩ | hh <;> omega
+    have hFJ := hclosed _ _ (hF hJh) hJz
+    have hσj := hσ Bj hBjz hBj
+    have hh := hJMax Bj hBjz sx.J hJz (by rw [hσj, hBjJ]) hFJ
+    rw [hσj, hBjhj] at hh
+    omega
+  split_ifs <;> omega
+
 /-! ## Four-delay grid timing -/
 
 private theorem grid_span {P : Params} (hgrid : ∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ))
@@ -188,6 +272,30 @@ theorem timeout_grid_equation {P : Params} (ΔF : Time)
 theorem slotLen_of_grid {P : Params} (hgrid : ∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ)) :
     ∀ s, P.slotTime s + 4 * P.Δ ≤ P.slotTime (s + 1) := fun s => by
   simp only [grid_span hgrid s 1, Nat.cast_one, mul_one, le_refl]
+
+/-- Selected-law reset dichotomy from native frontier-row extraction. No
+stock cardinality budget or stock run is introduced by this assembly edge. -/
+theorem reset_or_noAdvance_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {g T : Time}
+    (hrows : ∀ y k att, y ∈ H (max (cutZ P g) (tr.time k)) → tr.SignAt y k att →
+      tr.time k < T → HZ tr H g + 1 < att.h →
+      ∃ Y ∈ (tr.state y k).fg.tree, ∃ a ∈ Y.fgPayload,
+        a.val ∈ H (max (cutZ P g) (tr.time k)) ∧ a.h = HZ tr H g + 1) :
+    (∃ a, IsReset tr H g a ∧ a ≤ T) ∨ NoAdvance tr H g T := by
+  by_cases hadv : ∃ v k att, v ∈ H (max (cutZ P g) (tr.time k)) ∧ tr.SignAt v k att ∧
+      tr.time k < T ∧ HZ tr H g + 1 ≤ att.h
+  · obtain ⟨v, k, att, hv, hs, hk, hh⟩ := hadv
+    obtain ⟨a, ha, hak⟩ := reset_of_height_advance_at_with hrun hv hs hh
+      (hrows v k att hv hs hk)
+    exact Or.inl ⟨a, ha, hak.trans hk.le⟩
+  · refine Or.inr fun v k att hv hs hk => ?_
+    by_contra h
+    exact hadv ⟨v, k, att, hv, hs, hk, by omega⟩
 
 section Edges
 
@@ -578,6 +686,229 @@ theorem exists_reset_within {hold : Time} (O : ACHealing A sg runs hold)
   exact ⟨a', (isReset_truncH_iff hczb (hab.trans hb)).mp ha', hab⟩
 
 end Edges
+
+section SelectedReset
+
+variable {P : Params} {A : NodeAC P} {ι : Type} {K : QuorumFamily ι P.n}
+  {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+  {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+  {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+  {sg : A.Msg → Fin P.n} {ini : Fin P.n → A.State}
+
+/-- A selected-law run reaches a reset within the sequential four-frame budget.
+The native protocol supplies replay geometry, delivery, safety and accepted-step
+placement. A constant frame window is derived, not assumed. The start is nonnegative
+so that its derived frame admits a natural-number slot alignment. -/
+theorem selectedTimedReset :
+  Growing.LocalRunWith law labels proposer dg H sg tr ini →
+  ∀ (facts : SelectedQuorumFacts K tr H) (_crossing : SelectedCrossingFacts facts)
+    (E : FGExecution P.fg K) (g r b D reportDelay : Time) (Gp L W : Nat),
+  let ρ := P.δt + Gp - 1
+  let T := r + (16 * (L : Time) + 24 * (ρ : Time) + 52) * P.Δ +
+    4 * (D + reportDelay)
+  let lo := r + 4 * P.Δ
+  0 ≤ r → 0 ≤ D → 0 ≤ reportDelay → 1 ≤ Gp → 1 ≤ P.δt → W + Gp ≤ L + 1 →
+  T ≤ b →
+  (∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ)) →
+  6 * P.Δ + D + reportDelay ≤ 4 * P.Δ * (P.δt : Time) →
+  (∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed) →
+  (∀ y k att, y ∈ H (max (Healing.cutZ P g) (tr.time k)) →
+    tr.SignAt y k att → HZ tr H g + 1 < att.h →
+    ∃ Y ∈ (tr.state y k).fg.tree, ∃ a ∈ Y.fgPayload,
+      a.val ∈ H (max (Healing.cutZ P g) (tr.time k)) ∧ a.h = HZ tr H g + 1) →
+  (∀ y k C s, y ∈ H (tr.time k) → tr.CallAt y k (.fg (.attest C s)) →
+    ((tr.state y k).fg.σ ((tr.state y k).fg.σ C.root).Th).h =
+      ((tr.state y k).fg.σ C.root).h) →
+  VoteLatencyAt tr H D →
+  Coherent (tr.HonestBlocksAt H) →
+  (∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i < T →
+    HZ tr H g ≤ (tr.state y i).fg.hmax ∧
+    (tr.state y i).fg.hj < (tr.state y i).fg.hmax) →
+  (∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i < T →
+    HZ tr H g + 1 < (tr.state y i).fg.hmax →
+    ∃ Y ∈ (tr.state y i).fg.tree, ∃ a ∈ Y.fgPayload,
+      a.val ∈ H (max (Healing.cutZ P g) (tr.time i)) ∧ a.h = HZ tr H g + 1) →
+  (∀ x z i k, x ∈ H (tr.time i) → z ∈ H (tr.time k) →
+    lo ≤ tr.time i → tr.time i < T → tr.time i + 2 * P.Δ ≤ tr.time k →
+    tr.time k < T → frameKey A (tr.state x i).fg ≤ frameKey A (tr.state z k).fg) →
+  (∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i < T →
+    (tr.state y i).fg.J ∈ (tr.state y i).fg.tree ∧
+    ∃ B ∈ (tr.state y i).fg.tree,
+      ((tr.state y i).fg.σ B.root).J = (tr.state y i).fg.J.root ∧
+      ((tr.state y i).fg.σ B.root).hj = (tr.state y i).fg.hj) →
+  (∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i < T →
+    ∀ cfg Q root j, facts.Counted y i cfg Q root j → facts.LiveBudget cfg b) →
+  (∀ y z i k, y ∈ H (tr.time i) → z ∈ H (tr.time k) →
+    lo ≤ tr.time i → tr.time i < T → lo ≤ tr.time k → tr.time k < T →
+    ∀ a c : FG.Att P.n, (∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) →
+      (∃ Y ∈ (tr.state z k).fg.tree, c ∈ Y.fgPayload) → a.val ∈ H b → ¬ FG.slashable a c) →
+  (∀ s₀ N, lo ≤ P.slotTime s₀ → P.slotTime N + 2 * P.Δ + reportDelay + D < T →
+    ProposalGap tr H proposer Gp s₀ N) →
+  (∀ af bf M top J u z k B, lo ≤ af → bf < T →
+    FrameWindow tr H af bf M top J → af ≤ P.slotTime u →
+    P.slotTime (u + 1) + 2 * P.Δ + reportDelay + D ≤ bf →
+    HonestProposal tr H proposer u z k B →
+    M - 1 ≤ ((tr.state z (k + 1)).fg.σ B.root).h) →
+  (∀ af bf M top J u z k B, lo ≤ af → bf < T →
+    FrameWindow tr H af bf M top J → af ≤ P.slotTime u →
+    P.slotTime (u + 1) + 2 * P.Δ + reportDelay + D ≤ bf →
+    HonestProposal tr H proposer u z k B →
+    ∃ y i R, y ∈ H (max (Healing.cutZ P g) (tr.time i + D)) ∧ ReportAt tr y i R ∧
+      tr.time i ≤ P.slotTime (u + 1) + 2 * P.Δ + reportDelay ∧
+      ((tr.state z (k + 1)).fg.σ B.root).h ≤ ((tr.state y i).fg.σ R.root).h) →
+  (∀ af bf M top J s₀ u x z p kB kX B X,
+    lo ≤ af → bf < T → FrameWindow tr H af bf M top J →
+    af ≤ P.slotTime s₀ → s₀ + W ≤ u → u + P.δt ≤ x →
+    P.slotTime (x + 1) + 2 * P.Δ + reportDelay + D ≤ bf →
+    HonestProposal tr H proposer u z kB B → HonestProposal tr H proposer x p kX X →
+    ∃ s s' Y, E.step s Y = some s' ∧
+      (E.view s').h = ((tr.state p (kX + 1)).fg.σ X.root).h ∧
+      facts.LiveBudget (E.index s) (tr.time kX) ∧
+      ((tr.state z (kB + 1)).fg.σ B.root).h ≤ (E.view s).h ∧
+      (((tr.state z (kB + 1)).fg.σ B.root).h = (E.view s).h →
+        (∀ v ∈ H (tr.time kX), v ∈ (E.view s).prog ∨
+          ∃ a ∈ (E.block Y).atts, a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th) ∧
+        (E.view s).ThSlot ≤ u ∧ (E.block Y).slot = x)) →
+  ∃ a, IsReset tr H g a ∧ a ≤ T := by
+  intro hrun facts crossing E g r b D reportDelay Gp L W ρ T lo
+    hr hD hd hG hδ hL hTb hgrid htimeout hwf hrows hentry hlat hcoh
+    hbounds hfront hlag hcache hbudget hsafe hgap hheight hreport hstep
+  classical
+  have hmono := P.slotTime_strictMono.monotone
+  have hΔ := P.hΔ
+  have hΔone : (1 : Time) ≤ P.Δ := Int.add_one_le_iff.mpr hΔ
+  have hρpos : 1 ≤ ρ := by dsimp [ρ]; omega
+  rcases reset_or_noAdvance_with hrun (g := g) (T := T)
+    (fun y k att hy hs _ => hrows y k att hy hs) with ⟨a, ha, hat⟩ | hna
+  · exact ⟨a, ha, hat⟩
+  have hmax : ∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i < T →
+      (tr.state y i).fg.hmax ≤ HZ tr H g + 1 := by
+    intro y i hy hil hit
+    by_contra hn
+    obtain ⟨Y, hY, att, hatt, hav, hah⟩ := hfront y i hy hil hit (by omega)
+    obtain ⟨k, hk, hs⟩ := held_att_signed_at_with hrun (hrun.time_nonneg i)
+      (fun q hq => hrun.time_mono hq.le) hy ⟨Y, hY, hatt⟩
+      (hrun.antitone (le_max_right _ _) hav)
+    have hki := hrun.time_mono hk.le
+    have hh := hna att.val k att (hrun.antitone (max_le_max le_rfl hki) hav) hs
+      (hki.trans_lt hit)
+    omega
+  let slack := 2 * P.Δ - 1 + D + reportDelay
+  let len : Nat → Time := fun v => Healing.riseLen (4 * P.Δ * ((L : Time) + 2))
+    (4 * P.Δ * (ρ : Time)) slack (HZ tr H g) v
+  have hlen : ∀ v, 0 ≤ len v := fun v =>
+    Healing.riseLen_nonneg (by positivity) (by positivity) (by dsimp [slack]; linarith) _ v
+  have hsum : lo + ∑ j ∈ Finset.range 4, (len (2 * HZ tr H g + j) + 2 * P.Δ) = T - 4 := by
+    simp only [len, Finset.sum_range_succ, Finset.sum_range_zero, Healing.riseLen_eq,
+      riseRounds, Nat.add_sub_cancel_left]
+    norm_num
+    dsimp [lo, slack, T]
+    ring
+  obtain ⟨v, hvl, hvh, af, haf, hend, hkey⟩ := Healing.exists_const_window_seq_of_mem
+    (fun y i => y ∈ H (tr.time i)) tr.time (fun y i => frameKey A (tr.state y i).fg)
+    (2 * HZ tr H g) 3 len hlen (show (0 : Time) ≤ 2 * P.Δ by linarith)
+    (lo := lo) (T := T)
+    (fun y i hy hil hit => frameKey_bounds (hbounds y i hy hil hit).1
+      (hmax y i hy hil hit))
+    hlag (by rw [hsum]; linarith)
+  have hpart : ∑ j ∈ Finset.range (v - 2 * HZ tr H g + 1),
+      (len (2 * HZ tr H g + j) + 2 * P.Δ) ≤
+      ∑ j ∈ Finset.range 4, (len (2 * HZ tr H g + j) + 2 * P.Δ) :=
+    Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono (by omega))
+      (fun j _ _ => add_nonneg (hlen _) (by linarith))
+  have haflo : lo ≤ af := by linarith
+  have hendT : af + len v < T := by linarith
+  obtain ⟨M, top, J, hwin⟩ := frameWindow_of_frameKey_eq_obs_with facts crossing
+    hrun.time_mono hrun.time_nonneg hcoh
+    (fun y i hy hi hj => hcache y i hy (haflo.trans hi) (hj.trans_lt hendT))
+    (fun y i hy hi hj => hbudget y i hy (haflo.trans hi) (hj.trans_lt hendT))
+    (fun y z i k hy hz hi hj hk hl =>
+      hsafe y z i k hy hz (haflo.trans hi) (hj.trans_lt hendT)
+        (haflo.trans hk) (hl.trans_lt hendT))
+    (fun y z i k hy hz hi hj hk hl =>
+      (hkey y i hy hi hj).trans (hkey z k hz hk hl).symm)
+  obtain ⟨s₀, hslo, hshi⟩ := exists_slot_align_of_grid (P := P) hgrid af (by
+    have : 0 ≤ lo := by dsimp [lo]; linarith
+    linarith)
+  let rr := riseRounds (HZ tr H g) v
+  let N := s₀ + L + rr * ρ + 1
+  have hdeadline : P.slotTime N + 2 * P.Δ + reportDelay + D ≤ af + len v := by
+    have halign := Int.le_sub_one_of_lt hshi
+    have hlv : len v = 4 * P.Δ * ((L : Time) + 2) +
+        (rr : Time) * (4 * P.Δ * (ρ : Time)) + slack := Healing.riseLen_eq _ _ _ _ _
+    rw [hlv, hgrid N]
+    dsimp [N, slack]
+    nlinarith only [halign]
+  have hgp := hgap s₀ N (haflo.trans hslo) (hdeadline.trans_lt hendT)
+  obtain ⟨u, hul, hur, hu, kB, B, hB, hBs⟩ :=
+    hgp (s₀ + W) (by omega) (by dsimp [N]; omega)
+  have hBP : HonestProposal tr H proposer u (proposer u) kB B := ⟨hu, rfl, hB, hBs⟩
+  have huN : u + rr * ρ + 1 ≤ N := by dsimp [N]; omega
+  have huTime : af ≤ P.slotTime u := hslo.trans (hmono (by omega))
+  have hboundu : P.slotTime (u + 1) + 2 * P.Δ + reportDelay + D ≤ af + len v := by
+    have := hmono (show u + 1 ≤ N by omega)
+    linarith
+  have hfloor := hheight af (af + len v) M top J u (proposer u) kB B
+    haflo hendT hwin huTime hboundu hBP
+  have hzk : proposer u ∈ H (tr.time kB) := by
+    rw [hB.2.2, hBs]
+    exact hrun.antitone (by linarith) hu
+  have hkt : tr.time kB = P.slotTime u := by rw [hB.2.2, hBs]
+  have huEnd : P.slotTime u ≤ af + len v := by
+    have := hmono (Nat.le_succ u)
+    linarith
+  have hM := hwin.M_eq (proposer u) kB hzk (hkt ▸ huTime) (by rw [hkt]; exact huEnd)
+  have hK := hkey (proposer u) kB hzk (hkt ▸ huTime) (by rw [hkt]; exact huEnd)
+  have hrise : HZ tr H g + 1 ≤ ((tr.state (proposer u) (kB + 1)).fg.σ B.root).h + rr := by
+    have hh := pred_add_riseRounds_of_key
+      (HZ := HZ tr H g) (M := (tr.state (proposer u) kB).fg.hmax)
+      (j := (tr.state (proposer u) kB).fg.hj) (by rw [← hK, frameKey_eq]) hvl
+    rw [hM] at hh
+    exact hh.trans (Nat.add_le_add_right hfloor _)
+  have rise : ∀ q u z kB B, s₀ + W ≤ u → u + q * ρ + 1 ≤ N →
+      HonestProposal tr H proposer u z kB B →
+      HZ tr H g + 1 ≤ ((tr.state z (kB + 1)).fg.σ B.root).h + q →
+      ∃ a, IsReset tr H g a ∧
+        a ≤ P.slotTime (u + q * ρ + 1) + 2 * P.Δ + reportDelay + D := by
+    intro q
+    induction q with
+    | zero =>
+      intro u z kB B hlu hu hB hh
+      obtain ⟨y, i, R, hy, hR, ht, hheight⟩ := hreport af (af + len v) M top J u z kB B
+        haflo hendT hwin (hslo.trans (hmono (by omega)))
+        (by have := hmono (show u + 1 ≤ N by simpa using hu); linarith) hB
+      obtain ⟨a, ha, hab⟩ := reset_of_high_report_within_with hrun hwf hrows hentry hlat
+        hy hR (by simpa using hh.trans hheight)
+      refine ⟨a, ha, ?_⟩
+      simpa only [Nat.zero_mul, Nat.add_zero] using
+        (show a ≤ P.slotTime (u + 1) + 2 * P.Δ + reportDelay + D by linarith)
+    | succ q ih =>
+      intro u z kB B hlu hu hB hh
+      have hmul := Nat.succ_mul q ρ
+      obtain ⟨x, hxl, hxr, hx, kX, X, hX, hXs⟩ := hgp (u + P.δt) (by omega)
+        (by dsimp [ρ] at *; omega)
+      have hXP : HonestProposal tr H proposer x (proposer x) kX X := ⟨hx, rfl, hX, hXs⟩
+      have hnext : x + q * ρ + 1 ≤ u + (q + 1) * ρ + 1 := by dsimp [ρ] at *; omega
+      obtain ⟨s, s', Y, hs, hpost, hb, hp, hbits⟩ :=
+        hstep af (af + len v) M top J s₀ u x z (proposer x) kB kX B X
+          haflo hendT hwin hslo hlu hxl
+          (by have := hmono (show x + 1 ≤ N by omega); linarith) hB hXP
+      have hc : ((tr.state z (kB + 1)).fg.σ B.root).h + 1 ≤
+          ((tr.state (proposer x) (kX + 1)).fg.σ X.root).h := by
+        rw [← hpost]
+        apply round_cross_at_with facts E hs hb hp
+        · exact fun he => (hbits he).1
+        · intro he
+          obtain ⟨_, hage, hslot⟩ := hbits he
+          rw [hslot]
+          change (E.view s).ThSlot + P.δt ≤ x
+          omega
+      obtain ⟨a, ha, hat⟩ := ih x (proposer x) kX X (by omega) (hnext.trans hu) hXP (by omega)
+      exact ⟨a, ha, hat.trans (by linarith [hmono hnext])⟩
+  obtain ⟨a, ha, hat⟩ := rise rr u (proposer u) kB B hul huN hBP hrise
+  exact ⟨a, ha, hat.trans (by linarith [hmono huN])⟩
+
+end SelectedReset
 
 end Consensus.Goldilocks.Generic
 

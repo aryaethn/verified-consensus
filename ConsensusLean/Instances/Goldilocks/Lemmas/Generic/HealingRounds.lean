@@ -9,6 +9,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -42,6 +43,218 @@ one height. The report-delivery spacing `t_{s+1} + 2Δ + ΔF ≤ t_{s+δt}` give
 -/
 
 namespace Consensus.Goldilocks.Generic
+
+private theorem selected_step_bits {gp : FG.FGParams} {ι : Type} {K : QuorumFamily ι gp.n}
+    (E : FGExecution gp K) {c : List E.Block} {s t : E.State} {B : E.Block}
+    (hr : E.replay c = some s) (ht : E.step s B = some t) :
+    ((E.view t).h = (E.view s).h ∧ ∀ v ∈ (E.view t).prog ∪ (E.view t).target,
+      v ∈ (E.view s).prog ∪ (E.view s).target ∨
+        ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) ∨
+    ((E.view t).h = (E.view s).h + 1 ∧ (E.view t).prog ∪ (E.view t).target = ∅ ∧
+      ∃ Q, (K.model (E.index s)).Q Q ∧ ∀ v ∈ Q,
+        v ∈ (E.view s).prog ∪ (E.view s).target ∨
+          ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) := by
+  classical
+  have hbits := Healing.foldl_processAtt_bits
+    { E.view s with s := (E.block B).slot } (E.block B).atts
+  have hsub := FG.ChainState.foldl_processAtt_target_subset
+    { E.view s with s := (E.block B).slot } (E.block B).atts (E.invariant hr).target_subset
+  rw [(E.step_sound _ _ _ ht).2.2]
+  obtain ⟨f, p, q, he⟩ := FG.ChainState.foldl_processAtt_eq
+    { E.view s with s := (E.block B).slot } (E.block B).atts
+  rw [he] at hbits hsub ⊢
+  dsimp only at hbits hsub ⊢
+  obtain ⟨F, hF, σ, rfl, -, hc⟩ := @FG.QuorumStep.heightEvents_cases gp.n
+    (K.model (E.index s)).Q (Classical.decPred _) gp.δt
+    { E.view s with s := (E.block B).slot, L := (E.block B).root, fin := f, prog := p, target := q }
+  dsimp only at hc
+  rcases hc with ⟨hj, he'⟩ | ⟨-, hp, he'⟩ | ⟨-, -, he'⟩ <;> rw [he']
+  · exact Or.inr ⟨rfl, by simp [FG.ChainState.advance], _,
+      ((FG.QuorumStep.justifies_iff _ _).1 hj).1,
+      fun v hv => hbits.2 v (Finset.mem_union_right _ hv)⟩
+  · exact Or.inr ⟨rfl, by simp [FG.ChainState.advance], _,
+      ((FG.QuorumStep.timesOut_iff _ _ _).1 hp).1,
+      fun v hv => hbits.2 v (Finset.mem_union_left _ hv)⟩
+  · exact Or.inl ⟨rfl, hbits.2⟩
+
+/-- Every height below a selected replay has an honest attestation on that
+replay, provided each actual pre-step quorum has an honest signer. The full
+execution state and its configuration are retained throughout induction. -/
+theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily ι P.n}
+    (E : FGExecution P.fg K) (V : Set (Fin P.n))
+    {c : List E.Block} {s : E.State} (hr : E.replay c = some s)
+    (hhonest : ∀ d B s, d ++ [B] <+: c → E.replay d = some s →
+      ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V)
+    {h : Nat} (h1 : 1 ≤ h) (hh : h < (E.view s).h) :
+    ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h := by
+  suffices key :
+      (∀ v ∈ (E.view s).prog ∪ (E.view s).target,
+        ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) ∧
+      (∀ h, 1 ≤ h → h < (E.view s).h →
+        ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h) from key.2 h h1 hh
+  apply E.replay_induction (P := fun c s =>
+    (∀ d B s, d ++ [B] <+: c → E.replay d = some s →
+      ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V) →
+    (∀ v ∈ (E.view s).prog ∪ (E.view s).target,
+      ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) ∧
+    (∀ h, 1 ≤ h → h < (E.view s).h →
+      ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h)) ?_ ?_ hr hhonest
+  · intro _
+    rw [E.initial_view]
+    constructor
+    · simp [FG.ChainState.init]
+    · intro h h1 hh
+      simp only [FG.ChainState.init] at hh
+      omega
+  intro c s B t hc ih ht hhonest
+  have ih := ih (fun d X s hd hs => hhonest d X s
+    (hd.trans (List.prefix_append c [B])) hs)
+  have old : ∀ v, v ∈ (E.view s).prog ∪ (E.view s).target ∨
+      (∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) →
+      ∃ W ∈ c ++ [B], ∃ a ∈ (E.block W).atts, a.val = v ∧ a.h = (E.view s).h := by
+    rintro v (hv | ⟨a, ha, hav, hah⟩)
+    · obtain ⟨W, hW, a, ha, hav, hah⟩ := ih.1 v hv
+      exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah⟩
+    · exact ⟨B, by simp, a, ha, hav, hah⟩
+  rcases selected_step_bits E hc ht with ⟨he, hbits⟩ | ⟨he, hnil, Q, hQ, hbits⟩
+  · refine ⟨fun v hv => he ▸ old v (hbits v hv), fun h h1 hh => ?_⟩
+    obtain ⟨W, hW, a, ha, hav, hah⟩ := ih.2 h h1 (he ▸ hh)
+    exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah⟩
+  · refine ⟨fun v hv => absurd hv (Finset.eq_empty_iff_forall_notMem.1 hnil v),
+      fun h h1 hh => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.1 (he ▸ hh) with hh | rfl
+    · obtain ⟨W, hW, a, ha, hav, hah⟩ := ih.2 h h1 hh
+      exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah⟩
+    · obtain ⟨v, hv, hvV⟩ := hhonest c B s ⟨[], by simp⟩ hc Q hQ
+      obtain ⟨W, hW, a, ha, hav, hah⟩ := old v (hbits v hv)
+      exact ⟨W, hW, a, ha, hav ▸ hvV, hah⟩
+
+/-- Extract the frontier row from an actual held chain replay. Only prefixes
+feeding an actual step need honest quorums, not the terminal installed configuration. -/
+theorem held_row_below_replay_with {P : Params} {ACP : Type} {ι : Type}
+    {K : QuorumFamily ι P.n} (E : FGExecution P.fg K) (st : Store P ACP)
+    (embed : NodeBlock P ACP → E.Block)
+    (hblock : ∀ B, E.block (embed B) = B.fgView)
+    {c : List (NodeBlock P ACP)} {s : E.State}
+    (hr : E.replay (c.map embed) = some s)
+    (hheld : ∀ B ∈ c, B ∈ st.tree) (V : Set (Fin P.n))
+    (hhonest : ∀ d B s, d ++ [B] <+: c.map embed → E.replay d = some s →
+      ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V)
+    {h : Nat} (h1 : 1 ≤ h) (hh : h < (E.view s).h) :
+    ∃ B ∈ st.tree, ∃ a ∈ B.fgPayload, a.val ∈ V ∧ a.h = h := by
+  obtain ⟨W, hW, a, ha, hav, hah⟩ := honest_row_below_replay_with E V hr hhonest h1 hh
+  obtain ⟨B, hB, rfl⟩ := List.mem_map.1 hW
+  rw [hblock] at ha
+  exact ⟨B, hheld B hB, a, ha, hav, hah⟩
+
+/-- A high report resets within its vote latency for a selected-law run.
+The report-to-attest schedule and native entry/replay suppliers are separate
+from the timed client argument. -/
+theorem reset_of_high_report_within_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    {g D : Time}
+    (hrows : ∀ y k att, y ∈ H (max (Healing.cutZ P g) (tr.time k)) →
+      tr.SignAt y k att → Healing.Growing.HZ tr H g + 1 < att.h →
+      ∃ Y ∈ (tr.state y k).fg.tree, ∃ a ∈ Y.fgPayload,
+        a.val ∈ H (max (Healing.cutZ P g) (tr.time k)) ∧
+        a.h = Healing.Growing.HZ tr H g + 1)
+    (hentry : ∀ y k C s, y ∈ H (tr.time k) → tr.CallAt y k (.fg (.attest C s)) →
+      ((tr.state y k).fg.σ ((tr.state y k).fg.σ C.root).Th).h =
+        ((tr.state y k).fg.σ C.root).h)
+    (hlat : VoteLatencyAt tr H D)
+    {y : Fin P.n} {i : Nat} {R : A.Blk}
+    (hyz : y ∈ H (max (Healing.cutZ P g) (tr.time i + D)))
+    (hR : ReportAt tr y i R)
+    (hh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y i).fg.σ R.root).h) :
+    ∃ a, Healing.Growing.IsReset tr H g a ∧ a ≤ tr.time i + D := by
+  obtain ⟨k, -, hk, C, s, hc, hCh, -, -⟩ :=
+    hlat.attests y i R hR (hrun.antitone (le_max_right _ _) hyz)
+  have hyk := hrun.antitone (max_le_max le_rfl hk) hyz
+  obtain ⟨a, ha, hat⟩ := reset_of_high_source_at_with hrun hwf hrows hyk hc
+    (hentry y k C s (hrun.antitone (le_max_right _ _) hyk) hc) (hh.trans hCh)
+  exact ⟨a, ha, hat.trans hk⟩
+
+/-- A selected proposal crosses the earlier round once historical rows have
+been placed in the actual accepted step. A higher parent already crosses it;
+otherwise honest supply pays the progress quorum. Replay and row delivery are
+native suppliers, not stock transition or cardinality assumptions. -/
+theorem round_cross_with {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+    (facts : SelectedQuorumFacts K tr H) (E : FGExecution P.fg K)
+    {s s' : E.State} {X : E.Block} (hstep : E.step s X = some s') {u : Time}
+    (hbudget : facts.LiveBudget (E.index s) u) {h : Nat}
+    (hparent : h ≤ (E.view s).h)
+    (hrows : h = (E.view s).h → ∀ v ∈ H u,
+      v ∈ ((E.block X).atts.foldl FG.ChainState.processAtt
+        { E.view s with s := (E.block X).slot }).prog)
+    (hage : h = (E.view s).h → (E.view s).ThSlot + P.fg.δt ≤ (E.block X).slot) :
+    h + 1 ≤ (E.view s').h := by
+  by_cases he : h = (E.view s).h
+  · rw [selected_cross_of_progress facts E hstep hbudget (hrows he) (hage he), he]
+  · rcases E.step_ThSlot hstep with hm | hm <;> omega
+
+/-- Historical rows already on the accepted parent's entry or placed in the
+proposal payload supply the selected round crossing. This is the native
+store-to-execution adapter; it preserves the actual step's index. -/
+theorem round_cross_at_with {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+    (facts : SelectedQuorumFacts K tr H) (E : FGExecution P.fg K)
+    {s s' : E.State} {X : E.Block} (hstep : E.step s X = some s') {u : Time}
+    (hbudget : facts.LiveBudget (E.index s) u) {h : Nat}
+    (hparent : h ≤ (E.view s).h)
+    (hrows : h = (E.view s).h → ∀ v ∈ H u,
+      v ∈ (E.view s).prog ∨ ∃ a ∈ (E.block X).atts,
+        a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th)
+    (hage : h = (E.view s).h → (E.view s).ThSlot + P.fg.δt ≤ (E.block X).slot) :
+    h + 1 ≤ (E.view s').h := by
+  apply round_cross_with facts E hstep hbudget hparent ?_ hage
+  intro he v hv
+  exact Store.mem_foldl_prog_of (hrows he v hv)
+
+/-- Signed-row service delivers historical rows before a later actual own
+block cut under any selected law and event labels. No proposal-admission
+argument or FG quorum is needed for this timing step. -/
+theorem rows_delivered_service_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {g ΔF b v hold : Time}
+    (hrows : ∀ x i att, x ∈ H (tr.time i) → tr.SignAt x i att →
+      (∀ k ≤ i, tr.SignAt x k att → tr.time k = tr.time i → hold ≠ 0 →
+        x ∈ H (max (tr.time i) g + hold)) →
+      ∀ y j, y ∈ H (tr.time j) → tr.IsCall y j → tr.time j ≤ b →
+        tr.deadline y j (max (tr.time i) g) ΔF ≤ tr.time j →
+        ∃ k ≤ j, tr.ProcessAttAt y k att ∧
+          tr.time k < tr.deadline y k (max (tr.time i) g) ΔF)
+    (hhold : hold ≤ ΔF) (hnr : Healing.Growing.NoRestartAfter tr H (AC.gbar g))
+    (hv : AC.gbar g ≤ v) {p : Fin P.n} {kX : Nat} (hp : p ∈ H (tr.time kX))
+    (hcall : tr.IsCall p kX) (hvx : v + ΔF ≤ tr.time kX) (hkb : tr.time kX ≤ b)
+    {y : Fin P.n} {k : Nat} (hy : y ∈ H (tr.time k)) {att : FG.Att P.n}
+    (hsig : tr.SignAt y k att) (hk : tr.time k ≤ v) (hyX : y ∈ H (tr.time kX)) :
+    ∃ k' < kX, tr.ProcessAttAt p k' att := by
+  have hdl : ∀ j ≤ kX, tr.deadline p j (max (tr.time k) g) ΔF ≤ v + ΔF := by
+    intro j hj
+    have hd := Compose.deadline_le_of_restarts
+      (fun k' hk' hr => hnr p k' (hrun.antitone (hrun.time_mono (hk'.trans hj)) hp) hr)
+      (max (tr.time k) g) ΔF
+    have hg : max (tr.time k) g ≤ v := max_le hk ((le_max_left g 0).trans hv)
+    have := max_le hg hv
+    linarith
+  obtain ⟨k', hk', hproc, hlt⟩ := hrows y k att hy hsig
+    (fun _ _ _ _ _ => hrun.antitone (by
+      have hg : max (tr.time k) g ≤ v := max_le hk ((le_max_left g 0).trans hv)
+      linarith) hyX) p kX hp hcall hkb
+    (by linarith [hdl kX le_rfl])
+  refine ⟨k', lt_of_le_of_ne hk' (fun he => ?_), hproc⟩
+  subst he
+  linarith only [hdl k' le_rfl, hlt, hvx]
 
 /-! ## Leaves 8 and 9, warm proposals in a frame window -/
 
