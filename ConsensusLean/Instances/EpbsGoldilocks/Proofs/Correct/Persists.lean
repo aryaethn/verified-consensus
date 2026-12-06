@@ -68,7 +68,7 @@ open Classical in
 /-- A declaration backed by the actual pool counts only holders or opponents in the
 outage band. For a non-opponent, every held name is its honest cast: the alternative
 pair backing would contradict uniqueness of honest emissions. -/
-private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {z : Time}
+theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {z : Time}
     (hv : (epbsSystem ep V).Valid r) {y : V} {i s : Nat}
     (hi : i ≤ r.2.events.length) {D : Declaration (Fintype.card V) Node}
     (backed : ∀ a ∈ D.held, a.slot = s ∧ (Reads.atCut r y i).node.ac.heads.counts a) :
@@ -152,32 +152,27 @@ private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {z : Time
 open Classical in
 /-- A half-committee score cannot consist only of opponents. The chosen
 supporter is an actual earlier cast, not the name of an equivocation pair. -/
-private theorem outage_half_score_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+private theorem outage_half_score_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ z : Time}
     (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
-    (hn : 0 < (Model.pubOf r.1).n) {y : V} {i s : Nat} (hi : i ≤ r.2.events.length)
+    (hz : z ≤ r.2.horizon) {y : V} {i s : Nat} (hi : i ≤ r.2.events.length)
     {D : Declaration (Fintype.card V) Node} {P : Node → Prop}
     (backed : ∀ a ∈ D.held, a.slot = s ∧ (Reads.atCut r y i).node.ac.heads.counts a) :
-    let sp := clock ep (Model.pubOf r.1) hn
-    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
-    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     let R := (r.2.point.retain z).readyAt c z
     let K := r.2.sel (.c1 s)
-    w ≤ sp.ts s → sp.ts s + sp.Δ ≤ z → r.2.cutTime i ≤ z →
+    max 0 (z - η) ≤ 4 * r.1.ΔAC * s → 4 * r.1.ΔAC * s + r.1.ΔAC ≤ z →
+    r.2.cutTime i ≤ z →
     K.Nonempty → K.card ≤ 2 * D.score P →
     ∃ a ∈ D.support, ∃ j < i, a.slot = s ∧ P a.target ∧
       r.2.key a.signer ∈ R ∧ EmittedAt r a j := by
-  intro sp w z η c R K hws hvote hiz hne hscore
+  intro η c R K hws hvote hiz hne hscore
   let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
   let H := K.filter fun k => r.2.key k ∈ R
   let B := K.filter fun k => r.2.key k ∈ O
-  obtain ⟨parts, emitted⟩ := outage_declaration_signers hv hi backed
-    ((outage_window_start_le hout hn hv.horizon_nonneg).trans hws) hiz
-  have counts : 2 * B.card < K.card := (outage_vote_signer_counts hout s z
-    (ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon) hne
-    ⟨(outage_window_start_le hout hn hv.horizon_nonneg).trans
-      (hws.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le)), hvote⟩).2
+  obtain ⟨parts, emitted⟩ := outage_declaration_signers hv hi backed hws hiz
+  have counts : 2 * B.card < K.card := (outage_vote_signer_counts hout s z hz hne
+    ⟨hws.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le), hvote⟩).2
   obtain ⟨S, hS, hpart, hballot⟩ := Compat.exists_score_set (D := D) (P := P)
   have outside : ∃ k ∈ S, k ∉ B := by
     by_contra! h
@@ -193,21 +188,21 @@ open Classical in
 /-- The fast target of a regular writer is below a holder's supporting cast.
 It is the half-committee fast score, not the regular result's majority, that
 provides a holder even when only a few seats participate. -/
-private theorem outage_regular_fast_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+theorem outage_regular_fast_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ z : Time}
     (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    (hz : z ≤ r.2.horizon)
     {l : Lock} {n : Nat} {y : V} {i : Nat} {q : Tally (Fintype.card V)} {x : Node}
     (hw : WrittenBy r l n y i q x) (hfast : FastWriter r l y i q)
     (hk : q.kind = .regular) (hf : l.fast = true) :
-    let sp := Family.params (Reads.atCut r y i)
-    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     let R := (r.2.point.retain z).readyAt c z
-    ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts q.slot →
-    sp.ts q.slot + sp.Δ ≤ z → evtTime r i ≤ z →
+    max 0 (z - η) ≤ 4 * r.1.ΔAC * q.slot →
+    4 * r.1.ΔAC * q.slot + r.1.ΔAC ≤ z → evtTime r i ≤ z →
     ∃ a ∈ q.heads.support, ∃ j < i, a.slot = q.slot ∧ r.2.key a.signer ∈ R ∧
       EmittedAt r a j ∧ RunExtends r l.target a.target := by
-  intro sp z η c R hstart hvote hz
+  intro η c R hstart hvote htime_le
+  let sp := Family.params (Reads.atCut r y i)
   obtain ⟨_, hi, hy, hq, _, pool, _, _⟩ := writtenBy_iff.mp hw
   obtain ⟨f, _, hlf, _, _, hscore, _, _⟩ := fastWriter_iff.mp hfast hk hf
   have hcard := hv.selValid (.c1 q.slot)
@@ -220,8 +215,7 @@ private theorem outage_regular_fast_writer_cast {r : (epbsSystem ep V).Run} {T b
     exact ⟨hs, Or.inl (List.mem_map.mpr ⟨(a, u), hu, rfl⟩)⟩
   have hseats : (r.2.sel (.c1 q.slot)).card = sp.committeeSize := hcard.trans (min_comm ..)
   obtain ⟨a, ha, j, hji, hs, path, hR, hE⟩ := outage_half_score_cast hv hout
-    (Fintype.card_pos_iff.mpr ⟨y⟩) hi backed (P := Extends q.frame f)
-    hstart hvote hz hne (hseats ▸ hscore)
+    hz hi backed (P := Extends q.frame f) hstart hvote htime_le hne (hseats ▸ hscore)
   have hji' : j < i := by
     refine (Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hji)).resolve_right fun eq => ?_
     subst j
@@ -240,20 +234,20 @@ private theorem outage_regular_fast_writer_cast {r : (epbsSystem ep V).Run} {T b
 open Classical in
 /-- An optimistic writer's actual quorum contains a holder. Unlike the
 regular writer, its supporting HEAD may have been emitted in the same event. -/
-private theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ z : Time}
     (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    (hz : z ≤ r.2.horizon)
     {l : Lock} {n : Nat} {y : V} {i : Nat} {q : Tally (Fintype.card V)} {x : Node}
     (hw : WrittenBy r l n y i q x) (hk : q.kind = .optimistic) :
-    let sp := Family.params (Reads.atCut r y i)
-    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     let R := (r.2.point.retain z).readyAt c z
-    ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts q.slot →
-    sp.ts q.slot + sp.Δ ≤ z → evtTime r i ≤ z →
+    max 0 (z - η) ≤ 4 * r.1.ΔAC * q.slot →
+    4 * r.1.ΔAC * q.slot + r.1.ΔAC ≤ z → evtTime r i ≤ z →
     ∃ a ∈ q.heads.support, ∃ j ≤ i, a.slot = q.slot ∧ r.2.key a.signer ∈ R ∧
       EmittedAt r a j ∧ RunExtends r l.target a.target := by
-  intro sp z η c R hstart hvote hz
+  intro η c R hstart hvote htime_le
+  let sp := Family.params (Reads.atCut r y i)
   obtain ⟨_, hi, hy, hq, _, pool, hconfirm, hlx⟩ := writtenBy_iff.mp hw
   obtain ⟨_, join, veto, hselect⟩ := (Compat.confirms_iff.mp hconfirm).resolve_left
     (fun h => by rw [hk] at h; cases h.1)
@@ -265,11 +259,8 @@ private theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b�
   change K.card = min ep.headSeats (Fintype.card V) at hcard
   have hne : K.Nonempty := Finset.card_pos.mp
     (hcard ▸ lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
-  have hn := Fintype.card_pos_iff.mpr ⟨y⟩
-  have counts : 2 * B.card < K.card := (outage_vote_signer_counts hout q.slot z
-    (ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon) hne
-    ⟨(outage_window_start_le hout hn hv.horizon_nonneg).trans
-      (hstart.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le)), hvote⟩).2
+  have counts : 2 * B.card < K.card := (outage_vote_signer_counts hout q.slot z hz hne
+    ⟨hstart.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le), hvote⟩).2
   have hquorum := Confirmation.actual_quorum_of_optimisticSelect hselect
     (.refl : Extends q.frame x x)
   have hseats : K.card = sp.committeeSize := hcard.trans (min_comm ..)
@@ -284,8 +275,7 @@ private theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b�
       b.slot = q.slot ∧ (Reads.atCut r y (i + 1)).node.ac.heads.counts b := by
     obtain ⟨hs, u, hu⟩ := readPooled_iff.mp pool b (Finset.mem_union_right _ hb)
     exact ⟨hs, Or.inl (List.mem_map.mpr ⟨(b, u), hu, rfl⟩)⟩
-  obtain ⟨parts, emits⟩ := outage_declaration_signers hv hi backed
-    ((outage_window_start_le hout hn hv.horizon_nonneg).trans hstart) hz
+  obtain ⟨parts, emits⟩ := outage_declaration_signers hv hi backed hstart htime_le
   have hR := ((Finset.mem_filter.mp
     ((Finset.mem_union.mp (parts (Finset.mem_image_of_mem _ ha))).resolve_right hkB)).2)
   obtain ⟨j, hj, hE⟩ := emits a ha hkB
@@ -470,13 +460,17 @@ private theorem outage_live_fast_of_lines {r : (epbsSystem ep V).Run} {T b₀ b�
       obtain ⟨hzi, hphase⟩ := window y i hi afterStop
       obtain ⟨later, hw₀, hw₁, hw₂⟩ := outage_post_stop_writer_window hout clean.1 written
         le_rfl hil afterStop hzi hphase
+      let sp := Family.params (Reads.atCut r y i)
+      have hlook := (outage_window_start_le hout (Fintype.card_pos_iff.mpr ⟨y⟩)
+        clean.1.horizon_nonneg).trans hw₀
+      have hz := ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon
       rcases Compat.confirms_iff.mp hcx with h | h
       · obtain ⟨b, _, k, hki, hb, hR, hE, hbelow⟩ :=
-          outage_regular_fast_writer_cast clean.1 hout written fast h.1 hf hw₀ hw₁ hw₂
+          outage_regular_fast_writer_cast clean.1 hout hz written fast h.1 hf hlook hw₁ hw₂
         exact run_extends_total clean
           (line y i q.slot hi hil afterStop later hw₀ k hki.le b hb hR hE) hbelow
       · obtain ⟨b, _, k, hki, hb, hR, hE, hbelow⟩ :=
-          outage_optimistic_writer_cast clean.1 hout written h.1 hw₀ hw₁ hw₂
+          outage_optimistic_writer_cast clean.1 hout hz written h.1 hlook hw₁ hw₂
         exact run_extends_total clean
           (line y i q.slot hi hil afterStop later hw₀ k hki b hb hR hE) hbelow
   have atCut (y : V) (i : Nat) (hi : stop ≤ i) (hic : i ≤ cut) (hy : HonestCut r y i) :
