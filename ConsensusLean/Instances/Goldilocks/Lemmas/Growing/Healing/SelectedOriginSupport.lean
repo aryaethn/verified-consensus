@@ -4,7 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.SideCount
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Restarts
-import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ResultAnc
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Participants
@@ -249,13 +249,8 @@ theorem selected_result_supporter
       e.msg.slot = s ∧ AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
   obtain ⟨ell, hu, hconf, hCV⟩ := hres
   have hparts := selected_update_participants hrun calendar hac hawake hsync hK hcut hx hu hrb hf
-  have hres' := (AC.upTo_resultAt hrun.time_mono).mpr ⟨le_rfl, ell, hu, hconf, hCV⟩
-  obtain ⟨z, hz, q, hqr, e, hv, _, hes, hVB⟩ := AC.result_honest_supporter_of_participants
-    sp (hac.upTo (hrun.time_nonneg r)) hx hres' hBC (by
-      rw [Trace.upTo_state tr.projAC x (fun _ h => hrun.time_mono h.le)]
-      exact hparts.le)
-  exact ⟨z, q, e, hrun.antitone (hrun.time_mono hqr.le) hz,
-    (hrun.time_mono hqr.le).trans hrb, (AC.upTo_voteAt.mp hv).2, hes, hVB⟩
+  exact Compose.Growing.SleepyKernel.result_supporter_at hac hx hrb
+    ⟨ell, hu, hconf, hCV⟩ hBC hparts.le
 
 end Consensus.Goldilocks.Generic
 end
