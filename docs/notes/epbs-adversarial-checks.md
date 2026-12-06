@@ -4835,3 +4835,46 @@ post-base confirmations, covered by `confirmation_honestSupporter` plus `LaterCa
 specifically, the record ⟨C1,PENDING⟩ (4 of 7 participants) is extended by every honest slot-(m+1)
 ballot. Every honest frozen and proposer view at m+1 is ⊆ the writer's participants (7), so the
 gate passes for C1 only (§55b (2)).
+
+### §60: the proposer's anchor x versus effTarget (lane A, ec8f6e0c54)
+
+**For the proposer itself, x ⪯ eff is the wrong requirement, and x ⪯ Q is automatic.**
+- The proposer's walk applies `unlock` too: `walk` with proposer = true uses
+  U = unlock (views true = ⊤ slot-(Q−1)), and the anchor is `anchor U`.
+- The walk extends its anchor (`outputHead_extends_anchor` has the same shape for `headWalk`), and Q
+  is a child of the proposer's head. So x ⪯ ⟨Q,PENDING⟩ always.
+- What the deadline-prefix theorems really need is that the casters' honest line agrees with x,
+  that is, the HeadsTargetProposal side.
+
+**When every honest node holds L, the §58 argument closes it.** Take a demoted L (raw ⟨B,EMPTY⟩, eff
+⟨B,PENDING⟩) and Q ≥ σ+2.
+- By X1_eff every honest slot-(Q−1) ballot passes B, with a status chosen at an older split.
+- If all of them are FULL-side, conflicts ≥ h > c/2, and `unlock` clips L at the proposer and at the
+  casters alike.
+- Otherwise some honest EMPTY-side ballot exists. Its witness reaches the proposer and the casters
+  before ts(Q) and is in S. All of them keep L and anchor ⟨B,EMPTY⟩, and Q is on the EMPTY side.
+- So the case "the proposer keeps L, its clip is ⟨B,EMPTY⟩, and the honest heads are FULL-side" is
+  impossible when all honest hold L.
+- All honest hold L whenever every honest regular of slot σ sees the same participants. That holds
+  unless faulty seats deliver late second ballots to some writers only.
+
+**Open candidate (not verified): honest holders and non-holders of L.**
+- *Setup at slot σ.* The faulty seats send single EMPTY-side ballots early, so they are counted at
+  every writer. They send second ballots to some writers only, just before ts(σ+1)+2Δ, which is too
+  late to be relayed to the others.
+  - Writers without the second ballots (holders) see score 3 honest + 3 faulty = 6 > P/2 = 5 and lock
+    L (10 ≤ 12).
+  - Writers with the second ballots (non-holders) see the faulty seats as equivocators, get score 3,
+    and do not lock.
+- *Steady state from slot Q−1 on.* The faulty seats are silent, so P = 7.
+  - The 3 holders keep L (FULL conflicts 4 < 5), have EMPTY in their domain, and vote EMPTY-side.
+  - The 4 non-holders choose by counts: f = 4, e = 3, P = 7, so FULL is eligible (7 < 8) and wins
+    (e ≤ f).
+  - At Q a holder proposer anchors ⟨B,EMPTY⟩, so Q is EMPTY-side. The non-holder casters choose FULL
+    and do not target Q, so **HeadsTargetProposal fails**.
+- *What is not checked.* Initiating the split at σ+1/σ+2. L is not yet held at σ+1, so a split there
+  needs freeze-boundary steering of the slot-σ counts (§29c(c)). I have not built that step, so this
+  is a candidate, not a run.
+- *If it holds, the fix direction* is to make lock holding uniform across honest writers: for
+  example, the regular's participant set cut at the same point as the support. That is a Spec change
+  for fradamt. The alternative is a proof that non-holders' counts always follow the holders.
