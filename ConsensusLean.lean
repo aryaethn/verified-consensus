@@ -457,6 +457,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineH
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOldTreeSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOlderEvents
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineScoreSleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.EarlyReadCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.GapCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadReach
@@ -1560,6 +1561,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Prefix
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Records
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.RelayViable
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Strict
