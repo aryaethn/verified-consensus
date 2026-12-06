@@ -116,7 +116,7 @@ theorem earlyReadCover_iff {r : (epbsSystem ep V).Run} : EarlyReadCover r ↔
       RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k) := Iff.rfl
 
 /-- A logged entry belongs to an event of its node. -/
-private theorem eventLog_node {r : (epbsSystem ep V).Run} {y : V} {j p : Nat}
+theorem eventLog_node {r : (epbsSystem ep V).Run} {y : V} {j p : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y j))} (h : (eventLog r y j)[p]? = some e) :
     ∃ ev, r.2.events[j]? = some ev ∧ ev.node = y := by
   unfold eventLog at h
