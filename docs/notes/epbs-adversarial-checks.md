@@ -4988,3 +4988,59 @@ faulty seats are 3 < 10/3, and the faulty timing is legal.
 single-presentation run of §50. The holder/non-holder run of §61 combines presentation with a
 faulty-induced split in lock holding, and it falsifies `HealthyReadPoint.proposal` (and likely
 `heal_after_reset` and `report_follow`). So the guard is a correctness fix, not proof economy.
+
+### §62: reconciling §61 with A3 — A3 is right on DrainedAt; frozen `report_follow` (non-drained) appears false
+
+**(a) Accepted: DrainedAt excludes the §61 run, so HealthyReadPoint.proposal and heal_after_reset
+are NOT falsified.**
+- `heads_target_proposal_of_drained` (Lemmas/Service/HeadsAssembly.lean:63, work/epbs-m4-base) is
+  proved with no named inputs and no sorry in Lemmas. It gives HeadsTargetProposal r Q for every
+  honest Q with u ≤ Q.slot, which §61's slot-(σ+2) N casters contradict.
+- A3's direct route (refinedCarry_of_boundedHighSource) also forces N's slot-(σ+1) ballot to extend
+  ⟨B,EMPTY⟩.
+- So some ingredient of §61 is impossible after a drain. I have not pinpointed which. The most likely
+  candidate is the FG one: B non-viable at height M−2 while C and E′ are viable through old rows
+  above the reset seed.
+- §61's frozen claims for `HealthyReadPoint.proposal` and `heal_after_reset` are withdrawn, and so
+  is the §53 correction derived from them.
+- A3's point (1) is accepted. `unlock` counts out of committeeSize: §61 used 2·4 < 10, so this holds.
+  H must receive C′ before admitting C: deliver C′ to H before C's sample-gated admission.
+  Otherwise H's walk sees a unique C and casts early irrevocably.
+- Point (3) is accepted: the guard removes L, and without L the σ+1 split converges at σ+2.
+
+**(b) Non-drained (FrameWindow): §61 still breaks the warm HeadsTargetProposal (argued).** In
+addition, it breaks the *frozen* `ACHealing.report_follow` (Milestones/Statements/Healing.lean:81).
+- report_follow's premises are HealthyRun, NetService, CatchRun, FrameWindow,
+  max g 0 + 4Δ ≤ ts s₀, s₀+2k ≤ B.slot, and B.slot+1 ≤ N. There is no DrainedAt.
+- Its conclusion asks, for *every* honest y at ts(Q+1)+2Δ, for a report R with Anc Q R.
+- For y ∈ N, `toFG`'s source is the deepest domain node ⪯ a live fast-lock target of slot ≥
+  slot(t)−2. N's only such lock is ⟨B,PENDING⟩: N's C-line confirmations have 4 < 5 and write no
+  fast lock. So every N report is ⪯ B, Q ⋠ R, and the ∃ fails.
+- This is exactly main's `seed` consumer: Proofs/Correct/Main.lean:135-158 feeds `seed` (and
+  `kept`) into `acHealing_report_follow_of_earlySeed`. So the non-drained report_follow, and with it
+  the seed, would be false. This needs A3's independent check.
+- Caveat: the excluded drained ingredient might also be excluded in the window. If A3 finds that the
+  FG step (B non-viable, C and E′ viable via old rows) is impossible under FrameWindow too, both
+  claims fall.
+
+**(c) Main's `seed` consumer is not under DrainedAt.** Main.lean:135-151 quantifies over HealthyRun,
+NetService, CatchRun and FrameWindow, and feeds report_follow. So `heads_target_proposal_of_drained`
+cannot replace it directly. The warm (non-drained) form is what report_follow needs, and §61, if it
+survives (b)'s caveat, refutes it there.
+
+### §63: lane E's `outage_restored_cast_extends` — no break found; the §50/§61 shapes are excluded or harmless
+
+- *Presentation is harmless when the holder's anchor is ⪰ c := confirmedRead x T.* `present`
+  changes only a final PENDING. A head strictly above c stays above c after presentation, a head
+  equal to ⟨Y,PENDING⟩ = c becomes ⟨Y,EMPTY⟩ ⪰ c, and an anchor with a fixed non-PENDING status is
+  never presented.
+- *§61 before b₀ is excluded by the premise.* `PrefixKernel.voteLine`
+  (Lemmas/Sleepy/Invariant.lean:379) asks every origin to be extended by every later honest HEAD
+  before b₀. The holder origin ⟨B,EMPTY⟩ against the non-holders' FULL ballots violates it.
+- *Residual risk, not a run:* after the outage, c ⪰ ⟨B,EMPTY⟩ while B's EMPTY side has lost
+  viability. Under (3′) honest casters would then take the sole FULL, and v.target ⋡ c. §43's
+  row-provenance argument (honest rows lie on c's line, so the st-side stays viable) closes this,
+  provided honest confirmations after b₁ stay compatible with c. That is the induction E's proof
+  carries.
+- Recommendation for E: prove that the holder's live anchor stays ⪰ c (the lock carry), and use §43
+  for domain persistence of c's status.
