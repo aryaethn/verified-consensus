@@ -325,6 +325,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Carri
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierRuntimeDecode
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierSources
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierStamp
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierTraversal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ChainAuth
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
