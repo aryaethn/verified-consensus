@@ -447,8 +447,7 @@ theorem restored_early_timing
   by_cases h : ((fgBeforeCall r (r.2.key v.signer) i p).σ Bx.root).h + 3 ≤
       (fgBeforeCall r (r.2.key v.signer) i p).hmax
   · exact restored_early_timing_low clean adm hout pre post hq hqv cast slot awake restore early
-      rowsAll (fun w k qw h1 h2 h3 h4 h5 _ => scored w k qw h1 h2 h3 h4 h5) floor hKeep hBx hBxr
-      hBxv h
+      rowsAll scored floor hKeep hBx hBxr hBxv h
   · exact restored_early_timing_mid clean adm hout pre post hq hqv cast slot awake restore early
       rowsAll scored floor hKeep hBx hBxr hBxv rowsRun (Nat.lt_of_not_le h)
 
