@@ -13,8 +13,6 @@ compatible with `C`,
   the slot-`s` freeze);
 * `olderEvent_domain_of_sleepy`: every node of the proposer's frame above `x` is in its walk
   domain;
-* `proposerFloor_below_prevSlot_sleepy`: the proposer's finalized block is below every honest
-  slot-`s` HEAD's target.
 
 `proposerStatusCover_of_sleepy` then puts `⟨C, PENDING⟩` above `x`. -/
 
@@ -59,19 +57,6 @@ theorem olderEvent_domain_of_sleepy (hrun : SleepyRun r)
           (4 * r.1.ΔAC * C.slot)).node))
         (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
           (4 * r.1.ΔAC * C.slot)).node)).tree w := by
-  sorry
-
-/-- **The proposer's finalized block is below the previous slot's honest HEADs.** -/
-theorem proposerFloor_below_prevSlot_sleepy (hrun : SleepyRun r)
-    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
-    {i s : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hs : C.slot = s + 1)
-    (hready : ReadyRead ep r (r.2.key C.proposer) (evtTime r i))
-    (hhold : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC))
-    (hfirst : ∀ z, EventWithin r i z → CompatibleNodes r z ⟨C.root, .pending⟩) :
-    ∀ a j, EmittedAt r a j → a.slot = s →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
-      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F B := by
   sorry
 
 /-- **Every event before a deadline cast of a held proposal's slot is compatible with it**, when
