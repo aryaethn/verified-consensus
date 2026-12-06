@@ -13,11 +13,23 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageCallDomain
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
 
 /-! # The restored cast walk: FULL readiness
 
@@ -32,6 +44,80 @@ with a sample before the cast's event, which is at most `ts (s + 1) + Δ`; the w
 `A` keeps the pre-state's envelopes and observations (`restored_cast_walk_full_ready`). -/
 
 public section
+
+namespace Consensus.ProtocolBlocks
+
+open Consensus.Goldilocks
+
+section ViableNamed
+
+variable {Pr : Consensus.Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
+  {st : Consensus.Goldilocks.Store Pr ACP}
+
+/-- **A block whose line is honestly targeted is viable, or has a viable honestly named block
+above it.** With fewer than `q` faulty validators, if every honest attestation names a block
+comparable with `Pb`, then `Pb` is viable, or some viable block above `Pb` is the block named by
+an honest attestation: the entry of the height below the top (or `Σ.J` when the justification
+is at that height). -/
+theorem viable_or_named_above (hr : st.Reachable acp₀) {Hs : Set (Fin Pr.n)}
+    (hq : Hsᶜ.ncard < Pr.fg.q) {Pb : NodeBlock Pr ACP} (hPb : Pb ∈ st.tree)
+    (hT : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs → 0 < a.h →
+      ∀ E ∈ st.tree, E.root = a.T → st.Anc E Pb ∨ st.Anc Pb E) :
+    st.IsViable Pb ∨ ∃ E ∈ st.tree, st.Anc Pb E ∧ st.IsViable E ∧
+      ∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, a.val ∈ Hs ∧ a.T = E.root := by
+  have hcoh := (Goldilocks.Store.accepted_tree Pr ACP acp₀ _ hr).2.1
+  obtain ⟨-, hJt, -, ⟨K, hK, hKJ, hKj⟩, -, ⟨X, hX, hXh⟩, -⟩ :=
+    Goldilocks.Store.cache_invariants _ _ _ _ hr
+  by_cases hm : st.hmax ≤ (st.σ Pb.root).h
+  · exact Or.inl (Or.inl hm)
+  push Not at hm
+  have hP1 := hj_lt_h hr hPb
+  have hjm := hj_lt_hmax_of_reachable hr
+  -- the justification, when it sits at the height below the top
+  have tight : st.hj + 1 = st.hmax → (st.σ st.J.root).h + 1 = st.hmax ∧
+      ∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, a.val ∈ Hs ∧ 0 < a.h ∧ a.T = st.J.root := by
+    intro hj
+    obtain ⟨J', hJ', hJr, hJK, hcase⟩ := Goldilocks.Store.J_entry_hj Pr ACP hr hK
+    obtain rfl : J' = st.J := hcoh.1 hJ' hJt (hJr.trans hKJ)
+    rcases hcase with ⟨-, h0⟩ | ⟨hJh, -⟩
+    · omega
+    obtain ⟨Y, hY, a, ha, haH, hah, haT⟩ := J_honest_att hr hq (H := 0) (by omega)
+    exact ⟨by omega, Y, hY, a, ha, haH, hah, haT⟩
+  -- `Pb` at the height below the top is viable unless the justification is above it
+  have atBelow : (st.σ Pb.root).h + 1 = st.hmax →
+      st.IsViable Pb ∨ ∃ E ∈ st.tree, st.Anc Pb E ∧ st.IsViable E ∧
+        ∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, a.val ∈ Hs ∧ a.T = E.root := by
+    intro hPh
+    by_cases hj : st.hj + 1 < st.hmax
+    · exact Or.inl (Or.inr ⟨hPh, Or.inl hj⟩)
+    obtain ⟨hJh, Y, hY, a, ha, haH, ha0, haT⟩ := tight (by omega)
+    rcases hT Y hY a ha haH ha0 st.J hJt haT.symm with hJP | hPJ
+    · exact Or.inl (Or.inr ⟨hPh, Or.inr hJP⟩)
+    · exact Or.inr ⟨st.J, hJt, hPJ, Or.inr ⟨hJh, Or.inr .refl⟩, Y, hY, a, ha, haH, haT⟩
+  -- the honest entry of the height below the top
+  obtain ⟨Z, -, hZX, hZh, Y, hY, a, ha, haH, hah, haT⟩ :=
+    entry_att_of_lt hr hq hX (st.hmax - 1) (by omega) (by omega)
+  obtain ⟨E, hE, hEX, hEh, hET⟩ :=
+    Goldilocks.Store.entry_at_height Pr ACP hr hX (h := st.hmax - 1) (by omega) (by omega)
+  have hZT : (st.σ Z.root).Th = E.root := by
+    rcases Anc.total hcoh hZX hEX with h | h
+    · exact (Healing.Th_eq_of_anc hr h (by omega)).symm.trans hET
+    · exact (Healing.Th_eq_of_anc hr h (by omega)).trans hET
+  rcases hT Y hY a ha haH (by omega) E hE (hZT ▸ haT).symm with hEP | hPE
+  · have := Healing.h_le_of_store_anc hr hEP
+    exact atBelow (by omega)
+  · have := Healing.h_le_of_store_anc hr hPE
+    by_cases hj : st.hj + 1 < st.hmax
+    · exact Or.inr ⟨E, hE, hPE, Or.inr ⟨by omega, Or.inl hj⟩, Y, hY, a, ha, haH, hZT ▸ haT⟩
+    obtain ⟨hJh, Y', hY', a', ha', haH', ha0', haT'⟩ := tight (by omega)
+    rcases hT Y' hY' a' ha' haH' ha0' st.J hJt haT'.symm with hJP | hPJ
+    · have := Healing.h_le_of_store_anc hr hJP
+      exact Or.inl (Or.inr ⟨by omega, Or.inr hJP⟩)
+    · exact Or.inr ⟨st.J, hJt, hPJ, Or.inr ⟨hJh, Or.inr .refl⟩, Y', hY', a', ha', haH', haT'⟩
+
+end ViableNamed
+
+end Consensus.ProtocolBlocks
 
 namespace Consensus.EpbsGoldilocks.Correct
 
@@ -110,10 +196,11 @@ theorem extends_into_cases {n : Nat} {Φ : Frame n} {y : Node} {R : Nat} {st : S
 
 open Classical in
 /-- **The restored cast walk's recorded domain holds every node below the protected node**,
-given a frozen viable head on the same refined line. `P` is below the predecessor's target in the
-cast frame; the target's block is in the caster's store at a cut before the freeze; the cast
-cut's pools are in the walk input `A`; and a viable head `W` above `P` (with `P`'s binding) has
-its whole line in the walk's domain set. A FULL target supplies its own readiness and stamp. -/
+given a frozen viable head on its line. `P` is below the predecessor's target in the cast frame;
+the target's block is in the caster's store at a cut before the freeze; the cast cut's pools are
+in the walk input `A`; and a viable head `W` above `P`'s block `Bp` (equal to `Bp` or above `P`
+with `P`'s binding when `P` is not PENDING) has its whole line in the walk's domain set
+(`frozen_viable_line` supplies it). A FULL target supplies its own readiness and stamp. -/
 theorem restored_cast_walk_domain (clean : CleanRun r) {y : V} {i : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i)
     {v : HeadVote (Fintype.card V)} (hqv : q.emittedHead = some v)
@@ -132,9 +219,11 @@ theorem restored_cast_walk_domain (clean : CleanRun r) {y : V} {i : Nat}
       ((Family.params (Reads.atCut r y i)).slot q.time))
     {P : Node} (pathF : Extends q.frame P u.target)
     {W : Beacon (Fintype.card V)} (hW : W ∈ q.frame.tree) (hWv : W ∈ q.frame.viableHeads)
-    (hPW : Extends q.frame P ⟨W.root, .pending⟩)
+    {Bp : Beacon (Fintype.card V)} (hBp : Bp ∈ q.frame.tree) (hBpr : Bp.root = P.root)
+    (hBpW : q.frame.Anc Bp W)
     (frozen : ∀ B ∈ q.frame.tree, q.frame.Anc B W →
       B ∈ voterDomainSet (Family.params (Reads.atCut r y i)) A q.frame q.time)
+    (hTopW : P.status ≠ .pending → W.root = P.root ∨ Extends q.frame P ⟨W.root, .pending⟩)
     (fullTarget : u.target.status = .full → ∀ B ∈ q.frame.tree, B.root = u.target.root →
       ReadyPayload B A.holds A.sampled id ∧
       A.targetStamp u.target < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
@@ -168,16 +257,21 @@ theorem restored_cast_walk_domain (clean : CleanRun r) {y : V} {i : Nat}
     obtain ⟨D, hD, hDr, hBD⟩ := anc_of_extends hinj hB h
     obtain rfl : D = W := hinj hD hW hDr
     exact hBD
-  have hx : ∃ B ∈ q.frame.tree, B.root = P.root := root_of_extends_left ⟨W, hW, rfl⟩ hPW
+  have hx : ∃ B ∈ q.frame.tree, B.root = P.root := ⟨Bp, hBp, hBpr⟩
   have hViable : ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .pending⟩ P →
       B ∈ q.frame.viableTree (voterDomainSet sp A q.frame q.time) := by
     intro B hB hBP
-    have hBW := below hB (hBP.trans hPW)
+    obtain ⟨D, hD, hDr, hBD⟩ := anc_of_extends hinj hB hBP
+    obtain rfl : D = Bp := hinj hD hBp (hDr.trans hBpr.symm)
+    have hBW := hBD.trans hBpW
     exact ⟨frozen B hB hBW, hFrame B hB, W, hWS, hWv, hBW⟩
   have hTop : P.status ≠ .pending → ∀ B ∈ q.frame.tree, B.root = P.root →
       B ∈ q.frame.viableHeads ∨
         ∃ C ∈ q.frame.viableTree (voterDomainSet sp A q.frame q.time), ChildBinds B C P.status := by
     intro hs B hB hBr
+    rcases hTopW hs with hWr | hPW
+    · obtain rfl : B = W := hinj hB hW (hBr.trans hWr.symm)
+      exact Or.inl hWv
     rcases hPW.cases_head with he | ⟨c, hc, hcW⟩
     · exact (hs (by rw [he])).elim
     obtain ⟨B', hB', hB'r, hcase⟩ := hc
@@ -243,6 +337,125 @@ theorem restored_cast_walk_domain (clean : CleanRun r) {y : V} {i : Nat}
         omega
     · intro D _ _ hDz
       exact (hzf (by rw [hDz])).elim
+
+open Classical FGProjection.RunCuts in
+/-- **A frozen viable line above a protected node.** At a call `(y, i, p)` of an honest reader,
+let every honest FG row of the call store be comparable with `X`, the blocks below `X`'s block
+`Bx` be stamped in `A` before the freeze, and so be the blocks below every block named by an
+honest row. Then the call frame has a viable head `W` above `Bx` whose whole line is in the
+voter walk's domain set; for a non-PENDING `X`, `W` is `X`'s block or above `X` with `X`'s
+binding. `W` is `Bx` when viable, and otherwise the viable honestly named block above it
+(`viable_or_named_above`). -/
+theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {i p : Nat} (hi : HonestCut r y (i + 1)) {X : Node} {Bx : Beacon (Fintype.card V)}
+    (hBx : Bx ∈ (fgBeforeCall r y i p).tree) (hBxr : Bx.root = X.root)
+    (hFBx : (fgBeforeCall r y i p).Anc (fgBeforeCall r y i p).F Bx)
+    (rows : ∀ Y ∈ (fgBeforeCall r y i p).tree, ∀ row ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) →
+      CompatibleNodes r X ⟨row.T, .pending⟩)
+    {A : State (Fintype.card V)} {t : Time}
+    (early : ∀ B ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc B Bx →
+      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+        (Family.params (Reads.atCut r y i)) ((Family.params (Reads.atCut r y i)).slot t)))
+    (timing : ∀ Y ∈ (fgBeforeCall r y i p).tree, ∀ row ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) →
+      ∀ E ∈ (fgBeforeCall r y i p).tree, E.root = row.T →
+      ∀ B ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc B E →
+      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+        (Family.params (Reads.atCut r y i)) ((Family.params (Reads.atCut r y i)).slot t))) :
+    let st := fgBeforeCall r y i p
+    let Φ := eraseFrame st.toFrame
+    ∃ W ∈ Φ.tree, W ∈ Φ.viableHeads ∧ Φ.Anc (eraseBlock Bx) W ∧
+      (∀ B ∈ Φ.tree, Φ.Anc B W →
+        B ∈ voterDomainSet (Family.params (Reads.atCut r y i)) A Φ t) ∧
+      (X.status ≠ .pending → W.root = X.root ∨ Extends Φ X ⟨W.root, .pending⟩) := by
+  intro st Φ
+  let sp := Family.params (Reads.atCut r y i)
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hcoh := heldBlocks_coherent clean.1 clean.2
+  have hHon : st.tree ⊆ HonestBlocks r :=
+    fun _ h => store_subset_honestBlocks clean.1 hi.1 hi.2 ((fgBeforeCall_tree_bounds y i p).2 h)
+  have hHeld : st.tree ⊆ HeldBlocks r := fun _ h => honestBlocks_subset_held (hHon h)
+  have hstcoh := (Goldilocks.Store.accepted_tree _ _ _ st hr).2.1
+  have hinjst : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) st.tree := hstcoh.1
+  have hinjF : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) st.toFrame.tree :=
+    fun _ h _ h' e => hinjst h.1 h'.1 e
+  let tc := r.2.cutTime (i + 1)
+  let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) tc}
+  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r y i)).toParams.fg.q := by
+    have hEq : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt tc) : Set V) := by
+      ext k
+      simp [H, EnvPoint.HonestAt]
+    rw [hEq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · have htrace := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+      exact outage_fg_faults_lt hout (htrace.cutTime_mono 0 (i + 1) (Nat.zero_le _) hi.1)
+        (htrace.cutTime_le_horizon (i + 1) hi.1)
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  have hTargets : ∀ Y ∈ st.tree, ∀ row ∈ Y.fgPayload, row.val ∈ H → 0 < row.h →
+      ∀ E ∈ st.tree, E.root = row.T → st.Anc E Bx ∨ st.Anc Bx E := by
+    intro Y hY row hrow hrowH _ E hE hEr
+    have hcmp := rootsComparable_of_nodesComparable clean.1 clean.2 ⟨Bx, hHon hBx, hBxr⟩
+      ⟨E, hHon hE, hEr⟩ (nodesComparable_iff.mpr (rows Y hY row hrow hrowH))
+    rcases rootsComparable_iff.mp hcmp Bx (hHeld hBx) hBxr E (hHeld hE) hEr with h | h
+    · exact Or.inr (storeAnc_of_held_anc hcoh hr hHeld h hE)
+    · exact Or.inl (storeAnc_of_held_anc hcoh hr hHeld h hBx)
+  -- membership of the domain set from a pre-freeze stamp
+  have inS : ∀ B ∈ st.tree, st.Anc st.F B →
+      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of
+        (Goldilocks.AC.freeze sp (sp.slot t)) → eraseBlock B ∈ voterDomainSet sp A Φ t := by
+    intro B hB hFB hs
+    have hmem : eraseBlock B ∈ Φ.tree := ⟨B, ⟨hB, hFB⟩, rfl⟩
+    have hV : eraseBlock B ∈ voterSet sp A Φ t := voterSet_iff.mpr ⟨hmem, Or.inl hs⟩
+    have e := voterDomainSet_eq (sp := sp) (A := A) (Φ := Φ) (t := t)
+    rw [e]
+    split
+    · exact hmem
+    · exact hV
+  -- the line below a block of the frame
+  have lineBelow : ∀ {Z : Beacon (Fintype.card V)}, Z ∈ st.tree → st.Anc st.F Z →
+      (∀ B ∈ st.tree, st.Anc B Z → A.targetStamp ⟨B.root, .pending⟩ <
+        Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t))) →
+      ∀ B ∈ Φ.tree, Φ.Anc B (eraseBlock Z) → B ∈ voterDomainSet sp A Φ t := by
+    intro Z hZ hFZ hst B hB hBZ
+    obtain ⟨B₀, hB₀, rfl⟩ := hB
+    have hZF : Z ∈ st.toFrame.tree := ⟨hZ, hFZ⟩
+    -- reverse the ancestry through the erasure
+    have hrev : st.toFrame.Anc B₀ Z := by
+      obtain ⟨Z₀, hZ₀, hZe, hBZ₀⟩ := anc_of_anc_erase hinjF hB₀ hBZ
+      obtain rfl : Z₀ = Z := hinjF hZ₀ hZF (root_of_erase hZe)
+      exact hBZ₀
+    exact inS B₀ hB₀.1 hB₀.2 (hst B₀ hB₀.1 (Goldilocks.Anc.mono (fun _ h => h.1) hrev))
+  have hBxF : Bx ∈ st.toFrame.tree := ⟨hBx, hFBx⟩
+  rcases viable_or_named_above hr hq hBx hTargets with
+    hv | ⟨E, hE, hBxE, hEv, Y, hY, a, ha, haH, haT⟩
+  · refine ⟨eraseBlock Bx, ⟨Bx, hBxF, rfl⟩, ⟨Bx, ⟨hBx, hFBx, hv⟩, rfl⟩, .refl,
+      lineBelow hBx hFBx early, fun _ => Or.inl hBxr⟩
+  have hFE := hFBx.trans hBxE
+  have hEF : E ∈ st.toFrame.tree := ⟨hE, hFE⟩
+  refine ⟨eraseBlock E, ⟨E, hEF, rfl⟩, ⟨E, ⟨hE, hFE, hEv⟩, rfl⟩,
+    anc_erase (Φ := st.toFrame) (Goldilocks.Anc.restrict hFBx hBxE),
+    lineBelow hE hFE (timing Y hY a ha haH E hE haT.symm), fun _ => ?_⟩
+  have hsub : st.tree ⊆ HonestBlocks r := hHon
+  have hxE : ∃ Z ∈ Φ.tree, Z.root = X.root := ⟨eraseBlock Bx, ⟨Bx, hBxF, rfl⟩, hBxr⟩
+  have hyE : ∃ Z ∈ Φ.tree, Z.root = (⟨(eraseBlock E).root, .pending⟩ : Node).root :=
+    ⟨eraseBlock E, ⟨E, hEF, rfl⟩, rfl⟩
+  have hcmp := rows Y hY a ha haH
+  rw [haT] at hcmp
+  rcases hcmp with h | h
+  · exact Or.inr (frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hsub hxE hyE h)
+  · have hf := frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hsub hyE hxE h
+    obtain ⟨D, hD, hDr, hED⟩ := anc_of_extends (AC.erase_injOn hr) ⟨E, hEF, rfl⟩ hf
+    obtain ⟨D₀, hD₀, hD₀e⟩ := hD
+    subst hD₀e
+    have hD₀x : D₀ = Bx := hinjF hD₀ hBxF (hDr.trans hBxr.symm)
+    subst hD₀x
+    obtain ⟨B₀, hB₀, hBe, hEB⟩ := anc_of_anc_erase hinjF hEF hED
+    have hB₀x : B₀ = D₀ := hinjF hB₀ hD₀ (root_of_erase hBe)
+    subst hB₀x
+    have := Goldilocks.Anc.antisymm hstcoh (Goldilocks.Anc.mono (fun _ h => h.1) hEB) hBxE
+    subst this
+    exact Or.inl hBxr
 
 end Consensus.EpbsGoldilocks.Correct
 
