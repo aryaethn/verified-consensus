@@ -601,6 +601,97 @@ theorem proposerFloorPrev_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D :=
   Iff.rfl
 
+/-- **Named input (`hFB`, node form): the proposer's finalized block is comparable with the
+previous slot's honest HEAD targets.** At the proposal `Q` (event `i`), the node
+`⟨F, PENDING⟩` of the finalized block `F` of the proposer's store at the cut before the event is
+below or above every horizon-honest HEAD target of slot `Q.slot − 1`. Implied by
+`ProposerFloorPrev` (`proposerNodeFloorPrev_of_floor`). -/
+def ProposerNodeFloorPrev (r : (epbsSystem ep V).Run) (i : Nat) (Q : Beacon (Fintype.card V)) :
+    Prop :=
+  ∀ a j, EmittedAt r a j → a.slot + 1 = Q.slot →
+    r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+    RunExtends r ⟨(Reads.atCut r (r.2.key Q.proposer) i).node.fg.F.root, .pending⟩ a.target ∨
+      RunExtends r a.target ⟨(Reads.atCut r (r.2.key Q.proposer) i).node.fg.F.root, .pending⟩
+
+theorem proposerNodeFloorPrev_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
+    ProposerNodeFloorPrev r i Q ↔ ∀ a j, EmittedAt r a j → a.slot + 1 = Q.slot →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      RunExtends r ⟨(Reads.atCut r (r.2.key Q.proposer) i).node.fg.F.root, .pending⟩ a.target ∨
+        RunExtends r a.target ⟨(Reads.atCut r (r.2.key Q.proposer) i).node.fg.F.root, .pending⟩ :=
+  Iff.rfl
+
+/-- The finalized block of an honest proposer's store at the cut before its proposal is an honest
+block. -/
+private theorem proposerF_honest (hv : (epbsSystem ep V).Valid r) {i : Nat}
+    {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot) :
+    (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F ∈ HonestBlocks r := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  obtain ⟨pp, e, he, -⟩ := proposal_call_logged hQ.1 hpos
+  have hpp := (List.getElem?_eq_some_iff.mp he).1
+  have hil : i < r.2.events.length := (isCall_of_log_index hpp).1
+  have hit : evtTime r i = slotStart r Q.slot := Proposed.evtTime_eq_slotStart hQ.1
+  have hyi : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i) := fun hf =>
+    hQ.2 (r.2.point.faultyAt_mono (by rw [hit]; linarith only [hΔ]) hf)
+  have hyc : r.2.point.HonestAt (r.2.key Q.proposer) (r.2.cutTime i) := fun hf =>
+    hyi (r.2.point.faultyAt_mono (hmono i (i + 1) (Nat.le_succ i) hil) hf)
+  have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key Q.proposer) i)).1
+  exact store_subset_honestBlocks hv hil.le hyc (Goldilocks.Store.cache_invariants _ _ _ _ hR).1
+
+/-- **The block floor gives the node floor**: an honest HEAD's target is named by a block of its
+voter's store after the cast (`emitted_target_held`), so the finalized block below that block
+puts `⟨F, PENDING⟩` below the target (`runExtends_pending_of_anc`). -/
+theorem proposerNodeFloorPrev_of_floor (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot) (hFB : ProposerFloorPrev r i Q) :
+    ProposerNodeFloorPrev r i Q := by
+  rw [proposerNodeFloorPrev_iff]
+  intro a j ha has hah
+  left
+  obtain ⟨q, hq, hqa, -⟩ := emittedAt_iff.mp ha
+  obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hq hqa
+  have hjl := emittedAt_lt_length hv ha
+  have hjh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := fun hf =>
+    hah (r.2.point.faultyAt_mono (by
+      have := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
+      simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjl]
+      exact this.2) hf)
+  have hTH : T ∈ HonestBlocks r := store_subset_honestBlocks hv hjl hjh hT
+  have h := runExtends_pending_of_anc (honestChildBinds hv hnc) (proposerF_honest hv hQ hpos)
+    (proposerFloorPrev_iff.mp hFB a j ha has hah T hTH hTr) a.target.status
+  rwa [hTr] at h
+
+open Classical in
+/-- **A previous-slot lock's target is comparable with the proposer's finalized block, from the
+node floor**: an honest seated supporter's target `a` extends the lock's target
+(`prevSlotLock_supporter`) and is comparable with `⟨F, PENDING⟩` (`ProposerNodeFloorPrev`). If
+`⟨F, PENDING⟩` is below `a`, the lock's target and `⟨F, PENDING⟩` are comparable as two nodes
+below `a`; if `a` is below `⟨F, PENDING⟩`, so is the lock's target. -/
+theorem prevSlotLock_F_of_nodeFloor (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i s : Nat} {Q : Beacon (Fintype.card V)}
+    (hQ : HonestProposal r i Q) (hs : Q.slot = s + 1)
+    (hHalf : 2 * ((r.2.sel (.c1 s)).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
+    (hFB : ProposerNodeFloorPrev r i Q)
+    {w : V} {n : Nat} (hn : n ≤ r.2.events.length) (hwn : r.2.point.HonestAt w (r.2.cutTime n))
+    (hnt : r.2.cutTime n < slotStart r Q.slot) {l : Lock}
+    (hl : l ∈ (Reads.atCut r w n).node.ac.locks) (hls : l.slot = s) :
+    (∀ D ∈ HonestBlocks r, D.root = l.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D) ∨
+      RunExtends r l.target ⟨(Reads.atCut r (r.2.key Q.proposer) i).node.fg.F.root, .pending⟩ := by
+  obtain ⟨a, ja, hae, has, hah, -, hla⟩ := prevSlotLock_supporter hv hHalf hn hwn (hs ▸ hnt) hl hls
+  rcases proposerNodeFloorPrev_iff.mp hFB a ja hae (by omega) hah with hFa | haF
+  · have hFH := proposerF_honest hv hQ (by omega)
+    rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hFa hla) with hFl | hlF
+    · left
+      intro D' hD' hD'r
+      obtain ⟨D'', hD'', hD''r, hFD'⟩ := honest_anc_of_runExtends hv hnc hFH rfl hFl
+      obtain rfl : D'' = D' := (heldBlocks_coherent hv hnc).1 (honestBlocks_subset_held hD'')
+        (honestBlocks_subset_held hD') (hD''r.trans hD'r.symm)
+      exact hFD'
+    · exact Or.inr hlF
+  · exact Or.inr (runExtends_trans hla haF)
+
 open Classical in
 /-- **A previous-slot lock's target is comparable with the proposer's finalized block, without a
 seed**: both are below an honest seated supporter's target (`prevSlotLock_supporter`, and the
@@ -618,39 +709,8 @@ theorem prevSlotLock_F_of_floor (hv : (epbsSystem ep V).Valid r)
     (∀ D ∈ HonestBlocks r, D.root = l.target.root →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D) ∨
       RunExtends r l.target ⟨(Reads.atCut r (r.2.key Q.proposer) i).node.fg.F.root, .pending⟩ := by
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
-  set y := r.2.key Q.proposer
-  have hpos : 0 < Q.slot := by omega
-  obtain ⟨a, ja, hae, has, hah, -, hla⟩ := prevSlotLock_supporter hv hHalf hn hwn (hs ▸ hnt) hl hls
-  -- the lock's target block, and the supporter's target block above it
-  obtain ⟨L, hL, hLr⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w n)).2.2.1 l hl
-  have hLH : L ∈ HonestBlocks r := store_subset_honestBlocks hv hn hwn hL
-  obtain ⟨D, hD, hDr, -⟩ := honest_anc_of_runExtends hv hnc hLH hLr hla
-  -- the proposer's finalized block is below it
-  obtain ⟨pp, e, he, -⟩ := proposal_call_logged hQ.1 hpos
-  have hpp := (List.getElem?_eq_some_iff.mp he).1
-  have hil : i < r.2.events.length := (isCall_of_log_index hpp).1
-  have hit : evtTime r i = slotStart r Q.slot := Proposed.evtTime_eq_slotStart hQ.1
-  have hyi : r.2.point.HonestAt y (evtTime r i) := fun hf =>
-    hQ.2 (r.2.point.faultyAt_mono (by rw [hit]; linarith only [hΔ]) hf)
-  have hyc : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hyi (r.2.point.faultyAt_mono
-    (hmono i (i + 1) (Nat.le_succ i) hil) hf)
-  have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
-  have hFH : (Reads.atCut r y i).node.fg.F ∈ HonestBlocks r :=
-    store_subset_honestBlocks hv hil.le hyc (Goldilocks.Store.cache_invariants _ _ _ _ hR).1
-  have hFD := proposerFloorPrev_iff.mp hFB a ja hae (by omega) hah D hD hDr
-  have hFa : RunExtends r ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩ a.target := by
-    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hFH hFD a.target.status
-    rwa [hDr] at h
-  rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hFa hla) with hFl | hlF
-  · left
-    intro D' hD' hD'r
-    obtain ⟨D'', hD'', hD''r, hFD'⟩ := honest_anc_of_runExtends hv hnc hFH rfl hFl
-    obtain rfl : D'' = D' := (heldBlocks_coherent hv hnc).1 (honestBlocks_subset_held hD'')
-      (honestBlocks_subset_held hD') (hD''r.trans hD'r.symm)
-    exact hFD'
-  · exact Or.inr hlF
+  exact prevSlotLock_F_of_nodeFloor hv hnc hQ hs hHalf
+    (proposerNodeFloorPrev_of_floor hv hnc hQ (by omega) hFB) hn hwn hnt hl hls
 
 /-- **The proposer-frame line of a previous-slot fast lock, over its effective target**
 (`WindowLockLine` with the status clause asked of `effTarget r l`): every block `R` of the target's
