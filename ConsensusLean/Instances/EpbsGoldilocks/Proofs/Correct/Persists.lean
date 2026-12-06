@@ -1143,6 +1143,112 @@ private theorem outage_writer_cover_or_ready {r : (epbsSystem ep V).Run}
     exact Or.inr ⟨x, hcan, hx, hax, locks, fun D hD hDa => ready D hD (hDa.trans hax)⟩
 
 open Classical ProtocolBlocks in
+/-- Use the pre-stop ballot deadline and a count retained through the call, for a caller
+awake and not restarted since `w ≤ ts s` and honest through the call. The counted
+seats' look-back at `d` is independent of the caller's wake interval. -/
+theorem outage_prefix_gate_result_of_awake {r : (epbsSystem ep V).Run}
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V} {d w : Time}
+    (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
+    (below : RunExtends r a P) (later : σ < s)
+    {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (hlog : (eventLog r y j)[0]? = some e) (hcut : e.cut = .ac ℓ)
+    (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node)
+    (he : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
+    (compare : CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
+    (headCall : ∀ v : HeadVote (Fintype.card V), v.slot = s → Consumes e (evtTime r j) (.head v))
+    (consume : ∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
+      Consumes e (evtTime r j) (.envelope P)) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    0 ≤ w → w ≤ sp.ts s → sp.ts s + 2 * sp.Δ ≤ b₀ → evtTime r j ≤ d → d ≤ z →
+    max 0 (d - η) ≤ sp.ts (s - 1 : Nat) →
+    (∀ u, lastRestart r y j = some u → u ≤ w) → r.2.point.AwakeOnClosed y w (evtTime r j) →
+    (∀ u ≤ evtTime r j, r.2.point.HonestAt y u) →
+    let p := Family.params (Reads.atCut r y j)
+    let A := eraseState e.acPre
+    let Φ := eraseFrame ℓ.frame
+    e.acPost.locks = (AC.regular p A Φ (evtTime r j) s).locks →
+    RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
+      ∃ x, Confirmation.Candidate Φ s a ∧ Confirmation.getConfirmation Φ s
+        { A.headView Φ s ⊤ with support := (A.headView Φ s (.of (p.ts s + 2 * p.Δ))).support } =
+          some x ∧ Extends Φ a x ∧ (∀ l ∈ e.acPost.locks, FullReadyIn Φ e.acPost l.target) ∧
+        ∀ D ∈ Φ.tree, Extends Φ ⟨D.root, .full⟩ a →
+          ReadyPayload D e.acPre.holds (fun b => ∃ τ < evtTime r j,
+            (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
+  intro sp z η hw₀ hw hd hjd hdz hprev hrestart awake honest p A Φ hwrite
+  let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+  let R := (r.2.point.retain d).readyAt c d
+  let O := ((r.2.point.retain d).awakeIn (max 0 (d - η)) d \ R) ∪ r.2.point.faultyAt d
+  let K := r.2.sel (.c1 s)
+  let H := K.filter fun k => r.2.key k ∈ R
+  let B := K.filter fun k => r.2.key k ∈ O
+  let u := sp.ts s + sp.Δ
+  have hΔ := r.1.ΔAC_pos
+  have ht := Family.evtTime_of he
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  have huj : u ≤ evtTime r j := by
+    rw [ht]
+    change 4 * r.1.ΔAC * s + r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC
+    linarith
+  have hud := huj.trans hjd
+  have hjz := hjd.trans hdz
+  have hprevs : max 0 (d - η) ≤ sp.ts s :=
+    hprev.trans ((ts_le_iff sp).2 (by exact_mod_cast Nat.sub_le s 1))
+  have hwu : w ≤ u := hw.trans (le_add_of_nonneg_right hΔ.le)
+  have haw := ht ▸ awake (evtTime r j) (hwu.trans huj) le_rfl
+  have hc : r.2.cutTime j ≤ evtTime r j :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1).cutTime_mono
+      j (j + 1) (Nat.le_succ j) hj
+  have hne : K.Nonempty := by
+    have hc := clean.1.selValid (.c1 s)
+    change K.card = min ep.headSeats (Fintype.card V) at hc
+    exact Finset.card_pos.mp (hc ▸ lt_min ep.headSeats_pos hn)
+  have hz := outageWinEnd_le_horizon sp b₁ r.2.horizon
+  have hdh := hdz.trans hz
+  have hcount : B.card < H.card := (outage_vote_signer_counts hout s d hdh hne
+    ⟨hprevs.trans (le_add_of_nonneg_right hΔ.le), hud⟩).1
+  have hparts : (A.headView Φ s ⊤).participants ⊆ H ∪ B := by
+    have backed : ∀ v ∈ (A.headView Φ s ⊤).held,
+        v.slot = s ∧ (Reads.atCut r y j).node.ac.heads.counts v := by
+      intro v hv
+      obtain ⟨t, hvt, hvs⟩ := AC.mem_headView_held (A := A) (Φ := Φ) (cut := ⊤) hv
+      have hh := (tick_first_payload_state clean.1 he haw hlog).2.2.2
+      exact ⟨hvs, Or.inl (List.mem_map.mpr ⟨(v, t), hh ▸ hvt, rfl⟩)⟩
+    exact (outage_declaration_signers clean.1 hj.le backed hprevs (hc.trans hjd)).1
+  have hcall : p.ts s + 2 * p.Δ ≤ evtTime r j := by
+    rw [ht]
+    change 4 * r.1.ΔAC * s + 2 * r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC
+    linarith
+  have hearly : max u w + r.1.ΔAC ≤ p.ts s + 2 * p.Δ := by
+    rw [max_eq_left hwu]
+    change 4 * r.1.ΔAC * s + r.1.ΔAC + r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC
+    linarith
+  have hready (k) (hk : k ∈ H) : (r.2.point.retain d).Ready c (r.2.key k) d :=
+    (Finset.mem_filter.mp (Finset.mem_filter.mp hk).2).2
+  have hh (k) (hk : k ∈ H) (t : Time) (ht : t ≤ d) : r.2.point.HonestAt (r.2.key k) t :=
+    fun hf => (hready k hk).1 (r.2.point.faultyAt_mono ht hf)
+  have hcastWake : max 0 (d - c - 1) ≤ sp.ts (s - 1 : Nat) := by
+    refine (max_le_max_left 0 ?_).trans hprev
+    have hη : η - 1 ≤ c := le_max_right _ _
+    linarith
+  have huStop : u ≤ b₀ := by
+    change sp.ts s + sp.Δ ≤ b₀
+    have hΔ' := sp.toParams.hΔ
+    linarith
+  exact outage_writer_cover_or_ready clean adm pre he haw hlog hcut
+    ⟨hj.le, honest _ hc⟩ (honest _ le_rfl) hrestart hw₀ (hud.trans hdh)
+    (hearly.trans hd) awake compare hframe hcount
+    (fun k hk => hh k hk _ (hc.trans hjd)) hparts headCall consume
+    (fun k hk => outage_prefix_seat_cast clean.1 kernel origin below later
+      (Finset.mem_filter.mp hk).1 (by omega) (hud.trans hdh) huStop (hh k hk _ hud)
+      (fun t ht htu => (hready k hk).2 t (hcastWake.trans ht) (htu.trans hud)))
+    hearly hcall hwrite
+
+open Classical ProtocolBlocks in
 /-- Use the pre-stop ballot deadline and a count retained through the call.
 The caller's wake interval and the counted seats' look-back may start at
 different times, as happens at the earliest saved-row gate. -/
@@ -1181,33 +1287,14 @@ theorem outage_prefix_gate_result {r : (epbsSystem ep V).Run}
           ReadyPayload D e.acPre.holds (fun b => ∃ τ < evtTime r j,
             (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
   intro sp w z η c hw hd hjd hdz hprev hy p A Φ hwrite
-  let R := (r.2.point.retain d).readyAt c d
-  let O := ((r.2.point.retain d).awakeIn (max 0 (d - η)) d \ R) ∪ r.2.point.faultyAt d
-  let K := r.2.sel (.c1 s)
-  let H := K.filter fun k => r.2.key k ∈ R
-  let B := K.filter fun k => r.2.key k ∈ O
-  let u := sp.ts s + sp.Δ
   have hΔ := r.1.ΔAC_pos
-  have ht := Family.evtTime_of he
   have hj := (List.getElem?_eq_some_iff.mp he).1
-  have huj : u ≤ evtTime r j := by
-    rw [ht]
-    change 4 * r.1.ΔAC * s + r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC
-    linarith
-  have hud := huj.trans hjd
   have hjz := hjd.trans hdz
-  have hprevs : max 0 (d - η) ≤ sp.ts s :=
-    hprev.trans ((ts_le_iff sp).2 (by exact_mod_cast Nat.sub_le s 1))
-  have hwu : w ≤ u := hw.trans (le_add_of_nonneg_right hΔ.le)
   have hw₀ : 0 ≤ w := by
     change 0 ≤ outageWinStart sp b₀ r.2.horizon
     rw [outageWinStart_eq]
     exact le_min (le_max_left ..) clean.1.horizon_nonneg
   obtain ⟨awake, honest⟩ := outage_holder_window hout hn clean.1.horizon_nonneg hy
-  have haw := ht ▸ awake (evtTime r j) (hwu.trans huj) hjz
-  have hc : r.2.cutTime j ≤ evtTime r j :=
-    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1).cutTime_mono
-      j (j + 1) (Nat.le_succ j) hj
   have hrestart : ∀ t, lastRestart r y j = some t → t ≤ w := by
     intro t h
     obtain ⟨i, hij, hi, hit⟩ := lastRestart_spec h
@@ -1224,50 +1311,9 @@ theorem outage_prefix_gate_result {r : (epbsSystem ep V).Run}
       awake _ hp (((sub_le_self _ (by decide)).trans hqj).trans hjz)
     rw [hgood] at hbad
     cases hbad
-  have hne : K.Nonempty := by
-    have hc := clean.1.selValid (.c1 s)
-    change K.card = min ep.headSeats (Fintype.card V) at hc
-    exact Finset.card_pos.mp (hc ▸ lt_min ep.headSeats_pos hn)
-  have hz := outageWinEnd_le_horizon sp b₁ r.2.horizon
-  have hdh := hdz.trans hz
-  have hcount : B.card < H.card := (outage_vote_signer_counts hout s d hdh hne
-    ⟨hprevs.trans (le_add_of_nonneg_right hΔ.le), hud⟩).1
-  have hparts : (A.headView Φ s ⊤).participants ⊆ H ∪ B := by
-    have backed : ∀ v ∈ (A.headView Φ s ⊤).held,
-        v.slot = s ∧ (Reads.atCut r y j).node.ac.heads.counts v := by
-      intro v hv
-      obtain ⟨t, hvt, hvs⟩ := AC.mem_headView_held (A := A) (Φ := Φ) (cut := ⊤) hv
-      have hh := (tick_first_payload_state clean.1 he haw hlog).2.2.2
-      exact ⟨hvs, Or.inl (List.mem_map.mpr ⟨(v, t), hh ▸ hvt, rfl⟩)⟩
-    exact (outage_declaration_signers clean.1 hj.le backed hprevs (hc.trans hjd)).1
-  have hcall : p.ts s + 2 * p.Δ ≤ evtTime r j := by
-    rw [ht]
-    change 4 * r.1.ΔAC * s + 2 * r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC
-    linarith
-  have hearly : max u w + r.1.ΔAC ≤ p.ts s + 2 * p.Δ := by
-    rw [max_eq_left hwu]
-    change 4 * r.1.ΔAC * s + r.1.ΔAC + r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC
-    linarith
-  have hready (k) (hk : k ∈ H) : (r.2.point.retain d).Ready c (r.2.key k) d :=
-    (Finset.mem_filter.mp (Finset.mem_filter.mp hk).2).2
-  have hh (k) (hk : k ∈ H) (t : Time) (ht : t ≤ d) : r.2.point.HonestAt (r.2.key k) t :=
-    fun hf => (hready k hk).1 (r.2.point.faultyAt_mono ht hf)
-  have hcastWake : max 0 (d - c - 1) ≤ sp.ts (s - 1 : Nat) := by
-    refine (max_le_max_left 0 ?_).trans hprev
-    have hη : η - 1 ≤ c := le_max_right _ _
-    linarith
-  have huStop : u ≤ b₀ := by
-    change sp.ts s + sp.Δ ≤ b₀
-    have hΔ' := sp.toParams.hΔ
-    linarith
-  exact outage_writer_cover_or_ready clean adm pre he haw hlog hcut
-    ⟨hj.le, honest _ (hc.trans hjz)⟩ (honest _ hjz) hrestart hw₀ (hud.trans hdh)
-    (hearly.trans hd) (fun t hwt htj => awake t hwt (htj.trans hjz)) compare hframe hcount
-    (fun k hk => hh k hk _ (hc.trans hjd)) hparts headCall consume
-    (fun k hk => outage_prefix_seat_cast clean.1 kernel origin below later
-      (Finset.mem_filter.mp hk).1 (by omega) (hud.trans hdh) huStop (hh k hk _ hud)
-      (fun t ht htu => (hready k hk).2 t (hcastWake.trans ht) (htu.trans hud)))
-    hearly hcall hwrite
+  exact outage_prefix_gate_result_of_awake clean adm hout hn pre kernel origin below later hlog
+    hcut hframe he compare headCall consume hw₀ hw hd hjd hdz hprev hrestart
+    (fun u hwu huj => awake u hwu (huj.trans hjz)) (fun u hu => honest u (hu.trans hjz)) hwrite
 
 open Classical ProtocolBlocks in
 /-- Below the writer's finalized tip there is nothing to arm. Otherwise each
