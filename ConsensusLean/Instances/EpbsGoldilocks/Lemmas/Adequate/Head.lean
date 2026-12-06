@@ -49,7 +49,7 @@ theorem tryHead_full_ready (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
     Extends Φ x H ∧ ready x
   let x := if ready H then H else pick.getD ⟨Φ.F.root,.pending⟩
   have hm := congrArg (fun z : AC.Em sp => z.msg) (List.mem_singleton.mp he)
-  have htarget : AC.present x ((AC.beacon sp Φ x).slot == sp.slot t) = ⟨B.root,.full⟩ :=
+  have htarget : AC.present x _ = ⟨B.root,.full⟩ :=
     (congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))).trans ht
   have hx : x = ⟨B.root,.full⟩ :=
     (present_full (congrArg Node.status htarget)).symm.trans htarget
@@ -180,7 +180,7 @@ theorem tryHead_full_source (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ :
     Extends Φ x H ∧ ready x
   let x := if ready H then H else pick.getD ⟨Φ.F.root,.pending⟩
   have hm := congrArg (fun z : AC.Em sp => z.msg) (List.mem_singleton.mp he')
-  have ht : AC.present x ((AC.beacon sp Φ x).slot == sp.slot t) = a.target :=
+  have ht : AC.present x _ = a.target :=
     congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))
   have hx : x = a.target := (present_full (ht ▸ hf)).symm.trans ht
   have hfull : x.status = .full := hx.symm ▸ hf

@@ -224,17 +224,18 @@ private theorem walk_read (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : F
 
 /-- A HEAD vote keeps the origin PENDING, but can retreat if an ancestor is not
 sampled. A retreat must be sampled and maximal by refined rank, or the finalized fallback
-when no deepest candidate exists. -/
+when no deepest candidate exists. The presentation may keep a PENDING node pending beyond the
+current slot (the present guard's flag `k`). -/
 def HeadVoteTarget (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (tip target : Node) : Prop :=
   let observed := fun (p : Envelope sp.n) => ∃ u < sp.ts (sp.slot t) + sp.Δ,
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x → sampled C
-  let present := fun x => AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)
-  ((ready tip ∧ target = present tip) ∨
+  let present := fun x k => AC.present x ((AC.beacon sp Φ x).slot == sp.slot t || k)
+  ∃ k, ((ready tip ∧ target = present tip k) ∨
     (¬ ready tip ∧ target = present ((Confirmation.deepest Φ fun x =>
-      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩)))
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩) k))
 
 /-- Viability for the ePBS proposal and vote reads. HEAD carries the possibly retreated target;
 PTC reports the beacon of the unmodified refined walk. -/
@@ -313,8 +314,8 @@ private theorem tryHead_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
         dsimp only
         rw [hholds, hobs]
         split
-        · exact Or.inl ⟨‹_›, rfl⟩
-        · exact Or.inr ⟨‹_›, rfl⟩
+        · exact ⟨_, Or.inl ⟨‹_›, rfl⟩⟩
+        · exact ⟨_, Or.inr ⟨‹_›, rfl⟩⟩
 
 private theorem tick_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (self : Fin sp.n) (hΦ : FrameOK Φ) (e : AC.Em sp)

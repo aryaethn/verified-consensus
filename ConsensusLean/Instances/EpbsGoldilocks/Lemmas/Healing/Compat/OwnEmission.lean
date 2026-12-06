@@ -137,7 +137,9 @@ theorem emitStep_tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : F
   · exact .of_eq rfl rfl
   split
   · exact ⟨[q₀], hU, fun _ h => (List.not_mem_nil h).elim, fun e he => Or.inl (hUh ▸ he)⟩
-  refine emitStep_vote Φ t ⟨_, by simp only [hU]; rfl, rfl⟩ (by rw [← hUh]) ?_
+  have hmod : ∀ f : Tally sp.n → Tally sp.n, List.modifyHead f U.tallies = f q₀ :: A.tallies :=
+    fun f => by rw [hU]; rfl
+  refine emitStep_vote Φ t ⟨_, hmod _, rfl⟩ (by rw [← hUh]) ?_
   intro e he h hm
   obtain rfl := List.mem_singleton.mp he
   injection hm with hm
