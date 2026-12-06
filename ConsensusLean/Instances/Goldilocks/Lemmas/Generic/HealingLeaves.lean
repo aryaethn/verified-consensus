@@ -117,8 +117,8 @@ theorem held_att_signed_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
     (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {a : FG.Att P.n}
     (ha : ∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) (hav : a.val ∈ H t) :
@@ -139,8 +139,8 @@ private theorem record_step_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (i : Nat) (hy : y ∈ H (tr.time i)) :
     (tr.state y (i + 1)).record = (tr.state y i).record ∨
       ∃ att, tr.SignAt y i att ∧
@@ -167,8 +167,8 @@ theorem client_record_origin_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} {t : Time} (ht : 0 ≤ t) (hy : y ∈ H t) (h r : Nat)
     (i : Nat) (hle : ∀ q < i, tr.time q ≤ t) :
     ((tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h →
@@ -233,8 +233,8 @@ theorem reachable_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
     (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) :
     law.reachable A.genesisPayload (tr.state y i).fg := by
@@ -325,8 +325,8 @@ theorem held_atts_safe_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y x : Fin P.n} {m i : Nat} {u t d : Time}
     (hinput : ∀ v ∈ H d, ∀ k r,
       1 ≤ ((((tr.upTo d).projFG).state v k).1.σ r).h ∧
@@ -493,8 +493,8 @@ theorem lock_none_of_noAdvance_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
     {c T t : Time} {h : Nat}
     (hna : ∀ v k att, v ∈ H (max c (tr.time k)) → tr.SignAt v k att →
@@ -518,8 +518,8 @@ theorem client_progress_of_lock_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} {k : Nat} {C : A.Blk} {signed : Option (FG.Att P.n)}
     (hy : y ∈ H (tr.time k)) (hc : tr.CallAt y k (.fg (.attest C signed)))
     {E : A.Blk} {h : Nat}
@@ -558,8 +558,8 @@ theorem row_or_high_of_attest_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} {k : Nat} {C B : A.Blk} {signed : Option (FG.Att P.n)}
     (hy : y ∈ H (tr.time k)) (hc : tr.CallAt y k (.fg (.attest C signed)))
     (hBm : B ∈ (tr.state y k).fg.tree) (hCm : C ∈ (tr.state y k).fg.tree)
@@ -596,8 +596,8 @@ theorem held_of_relay_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {g ΔF b κ τ hold : Time}
     (hsvc : Service tr H g ΔF b hold) (hcatch : Healing.Growing.CatchRun tr H g κ)
     {x z : Fin P.n} {i m : Nat} {B : A.Blk}
@@ -648,8 +648,8 @@ theorem signed_atts_safe_at_fromWith {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     (hinput : ∀ v j src a, v ∈ H (tr.time j) →
       tr.CallAt v j (.fg (.attest src (some a))) →
       let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
@@ -682,8 +682,8 @@ theorem held_att_signed_at_fromWith {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
     (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {a : FG.Att P.n}
     (ha : ∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) (hav : a.val ∈ H t) :
@@ -704,8 +704,8 @@ theorem held_atts_safe_at_fromWith {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     (hinput : ∀ v j src a, v ∈ H (tr.time j) →
       tr.CallAt v j (.fg (.attest src (some a))) →
       let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
@@ -911,8 +911,8 @@ theorem reset_of_height_advance_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {g : Time} {y : Fin P.n} {k : Nat} {att : FG.Att P.n}
     (hyz : y ∈ H (max (Healing.cutZ P g) (tr.time k)))
     (hs : tr.SignAt y k att)
@@ -952,8 +952,8 @@ theorem reset_of_high_source_at_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
     {g : Time}
     (hrows : ∀ y k att, y ∈ H (max (Healing.cutZ P g) (tr.time k)) →

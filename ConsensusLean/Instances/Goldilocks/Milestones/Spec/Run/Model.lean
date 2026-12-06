@@ -194,6 +194,11 @@ def InGroupWith (labels : EventLabels A) (y : Fin P.n) (j i : Nat) (t : Time)
     (e : Node.Event A) : Prop :=
   tr.GroupAtWith labels y j t e ∧ j ≤ i ∧ i < j + (labels y j t e).length
 
+/-- A proposal with the selected execution's own-origin evidence. -/
+def ProposesAtWith (ownOrigin : Fin P.n → Nat → A.Blk → Prop)
+    (y : Fin P.n) (k : Nat) (B : A.Blk) : Prop :=
+  ownOrigin y k B ∧ B.proposer = y ∧ tr.time k = P.slotTime B.slot
+
 /-- A supplied tick group, whether or not its signing calendar permits an update. -/
 def TickAtWith (labels : EventLabels A) (y : Fin P.n) (j : Nat) (t : Time) : Prop :=
   ∃ x due, tr.GroupAtWith labels y j t (.tick x due)
@@ -284,7 +289,8 @@ structure LocalRunWith {A : NodeAC P} (law : OnBlockLaw P A.Payload)
     (labels : RunTrace.EventLabels A) (proposer : Nat → Fin P.n)
     (dg : Digest (List (FG.Att P.n)) A.Payload)
     (H : Set (Fin P.n)) (sg : A.Msg → Fin P.n) (tr : RunTrace A)
-    (ini : Fin P.n → A.State := fun _ => A.initial) : Prop where
+    (ini : Fin P.n → A.State := fun _ => A.initial)
+    (ownOrigin : Fin P.n → Nat → A.Blk → Prop := tr.OwnBlockAt) : Prop where
   /-- Each honest node `y` starts from the initial node state with its given AC start `ini y`
   (`Node.initWith`; by default the initial AC state, which gives `Node.init A`). -/
   init : ∀ y ∈ H, tr.init y = Node.initWith A (ini y)
@@ -339,7 +345,7 @@ structure LocalRunWith {A : NodeAC P} (law : OnBlockLaw P A.Payload)
   /-- A block of an honest proposer that an honest node processes is that proposer's own block,
   processed by the proposer at or before (at the same cut when it is the proposer's own). -/
   block_unforgeable : ∀ y ∈ H, ∀ i B, tr.BlockCallAt y i B → B.proposer ∈ H →
-    ∃ j ≤ i, tr.OwnBlockAt B.proposer j B
+    ∃ j ≤ i, ownOrigin B.proposer j B
   /-- An attestation of an honest signer that an honest node processes, as such or carried by a
   processed block, was signed by that signer at an earlier cut. -/
   att_unforgeable : ∀ y ∈ H, ∀ i a,

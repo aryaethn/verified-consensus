@@ -212,11 +212,12 @@ section HistoricalSafety
 variable {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
   {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {sg : A.Msg → Fin P.n} {ini : Fin P.n → A.State}
+  {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
 
 /-- Historical client safety supplies the selected observation consumers' held-row
 premise. Valid inputs are required only at actual honest successful signing cuts. -/
 theorem selected_held_rows_safe_with
-    (hrun : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hrun : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     (hinput : ∀ v j src a, v ∈ H (tr.time j) →
       tr.CallAt v j (.fg (.attest src (some a))) →
       let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
@@ -235,7 +236,7 @@ theorem selected_held_rows_safe_with
 the actual law-parametric client history, rather than a stock reachability premise. -/
 theorem selected_finalized_anc_obs_with (facts : Generic.SelectedQuorumFacts K tr H)
     (crossing : Generic.SelectedCrossingFacts facts)
-    (hrun : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hrun : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     (hinput : ∀ v j src a, v ∈ H (tr.time j) →
       tr.CallAt v j (.fg (.attest src (some a))) →
       let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th

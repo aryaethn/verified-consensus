@@ -282,8 +282,8 @@ theorem reset_or_noAdvance_with {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State}
-    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {g T : Time}
     (hrows : ∀ y k att, y ∈ H (max (cutZ P g) (tr.time k)) → tr.SignAt y k att →
       tr.time k < T → HZ tr H g + 1 < att.h →
