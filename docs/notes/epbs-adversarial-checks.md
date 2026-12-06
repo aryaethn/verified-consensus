@@ -7362,3 +7362,45 @@ deadline casts alike. So:
 **Still to mechanise.** C-inv's sketch must be generalised from the §80e shape to an arbitrary
 old-slot E. Its premises are: the honest slot-s votes are all ⪰ P, and they are delivered to every
 honest node before ts(s)+2Δ; and |B| < |H| among slot-s participants.
+
+**§80j: C-inv's h(Bx) ≤ hmax−3 run. The §80i residual is withdrawn and the split is by h(Bx).**
+
+1. **C-inv is right about the residual and the premise, but the conclusion survives.**
+   - The run has h(Bx) = hmax−3 and a withheld line Bx ≺ T2 (hmax−2) ≺ E (hmax−1). Early casters
+     hold E, so their hmax is hmax−1 and D_u is not viable. Their walk crosses the non-viable region
+     with no vote test and casts on a current-slot C ⪰ E, naming E.
+   - So the §80i residual ("an honestly named E ⪰ Bx at hmax−1 that is not current-slot was held
+     honestly by ts(s)+2Δ") is false. Two-arm `timing`, quantified over every such E, is false too.
+     §80i's "drop the third arm" is withdrawn.
+   - In this very run, though, V is a child of parent(E) ⪰ T2 ⪰ Bx. So V ⪰ Bx, V is viable, and V is
+     stamped before the freeze: V is itself a frozen viable line above Bx. Only the premise fails,
+     not `frozen_viable_line`'s conclusion.
+2. **C-inv's split is correct.**
+   - **(H1):** if a viable W does not extend Bx, then h(Bx) = hmax−2.
+     - W is viable, so h(W) ≥ hmax−1. The entry e at height h(W)−1 on W's chain is honestly named
+       (`entry_att_of_lt`), so it is comparable with Bx. e ⪰ Bx would give W ⪰ Bx, so e ≺ Bx.
+     - Hence h(Bx) ≥ h(e) ≥ hmax−2. Together with §80e 1(a), h(Bx) ≤ hmax−2, so h(Bx) = hmax−2.
+   - **Early cast.** Its head H is current-slot and lies in viableTree(voterDomainSet). So some
+     viable W ⪰ H is in the domain set, and W is current-slot. W's line is in voterSet; if voterSet
+     has no viable block, the domain set is the whole tree, which contains it anyway.
+     - If h(Bx) ≤ hmax−3, (H1) gives W ⪰ Bx, which is the third arm.
+     - If h(Bx) = hmax−2, the two-arm argument of §80i is needed. I accept that it holds, with one
+       loose end: the case J ⋠ T'. There J ⪰ Bx would be an honestly named entry at hmax−2. It must be
+       shown either held early or ≤ the honest view's own J.
+   - **Deadline cast.** F2's `restored_named_line_at_deadline_cast` (two arms) covers it.
+3. **FULL P.**
+   - **When h(Bx) ≤ hmax−3, the binding is automatic.** The third-arm witness W' ⪰ Bx has
+     h(W') ≥ hmax−1 ≥ h(Bx)+2. So the entry e at height h(W')−1 on W''s chain is honestly named and
+     has h(e) ≥ hmax−2 > h(Bx), hence e ≻ Bx strictly. `rows` gives RunExtends P ⟨e, PENDING⟩, and
+     W' ⪰ e carries P's binding.
+   - **When h(Bx) = hmax−2, the binding can fail.** Take W' at hmax−1 whose entry e is Th(Bx) ⪯ Bx.
+     The block where W' entered hmax−1 need not be honestly named, so W' may sit on Bx's EMPTY side
+     while P = ⟨Bx, FULL⟩. Then `domain` at P needs a FULL child of Bx in the viable tree, and W' does
+     not supply one. In this regime the two-arm route applies instead: its witness E at hmax−1 is
+     honestly named and strictly above Bx, and `rows` gives the binding as now.
+4. **Recommended binder.** Index the arms by h(Bx):
+   - h(Bx) = hmax−2: the original two arms;
+   - h(Bx) ≤ hmax−3: "∃ current-slot viable C ⪰ Bx". Here RunExtends P ⟨C, PENDING⟩ for FULL P
+     is a consequence, by point 3, not an extra premise.
+
+   With that change `frozen_viable_line` needs nothing new. Deadline casts keep two arms throughout.
