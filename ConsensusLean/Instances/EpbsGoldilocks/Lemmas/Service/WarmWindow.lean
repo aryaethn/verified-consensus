@@ -113,7 +113,8 @@ theorem olderWindowLockLine_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
 open Goldilocks Classical in
 /-- **The status of an older fast lock is carried to a warm honest proposal, without a seed**
 (`OlderFastStatusCarryEff r Q`), given the effective carry of the written locks of floor `s₀ + k`
-(`hX1`: later honest ballots extend each such lock's effective target) and the proposer-specific
+(`hX1`: later honest ballots extend each such lock's effective target; a slow lock is asked
+only with held provenance, an honest node holding it at the cut) and the proposer-specific
 named inputs. -/
 theorem olderFastStatusCarryEff_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
@@ -121,7 +122,9 @@ theorem olderFastStatusCarryEff_of_window_warm {g : Time} {s₀ N M : Nat} {top 
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n → ∀ a j,
+    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+      (l.fast = false → ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
+        l ∈ (Reads.atCut r v n).node.ac.locks) → ∀ a j,
       EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
       RunExtends r (effTarget r l) a.target)
     {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQN : Q.slot ≤ N)
@@ -168,7 +171,8 @@ theorem olderFastStatusCarryEff_of_window_warm {g : Time} {s₀ N M : Nat} {top 
     ⟨⟨v₀, k₀, q₀, x₀, hW₀, hko₀, hfw₀⟩, hσl, hn, hts.le.trans hCz⟩
   have habove : ∀ a j, EmittedAt r a j → Q.slot - 1 ≤ a.slot →
       r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * Q.slot → RunExtends r l.target a.target :=
-    fun a j ha has hjt => hle ▸ hX1 l n hlW a j ha (hjt.trans hCz) (by omega)
+    fun a j ha has hjt =>
+      hle ▸ hX1 l n hlW (fun _ => ⟨v, hn, hvn, hl⟩) a j ha (hjt.trans hCz) (by omega)
   obtain ⟨⟨R, hR, hRr⟩, c, ic, -, hc, hcs, hlc, -, hch⟩ :=
     writtenAny_counted hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hlW
   -- the proposer's call and store
@@ -349,7 +353,9 @@ theorem deadline_prefix_of_window_warm {g : Time} {s₀ N : Nat} (hh : HealthyRu
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n → ∀ a j,
+    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+      (l.fast = false → ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
+        l ∈ (Reads.atCut r v n).node.ac.locks) → ∀ a j,
       EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
       RunExtends r (effTarget r l) a.target)
     {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
@@ -564,7 +570,7 @@ theorem deadline_prefix_of_window_warm {g : Time} {s₀ N : Nat} (hh : HealthyRu
         have hzk' : 4 * r.1.ΔAC * (k : Time) + 3 * r.1.ΔAC ≤ z := hzk
         linarith only [h1, hzk', hΔ]
       rw [← hdem]
-      exact hX1 L i hLW a e ha hez (by omega)
+      exact hX1 L i hLW (fun _ => ⟨w, hil.le, hwc, hL0⟩) a e ha hez (by omega)
     · -- a lock of slot `k`: the named cover
       exact hSame L hL0 (by omega) (by rw [hap, ← hl'e]; exact hapLr)
   obtain ⟨S, E, hS, hE, hCount⟩ := hcover
@@ -584,7 +590,9 @@ theorem deadline_prefix_of_window_warm' {g : Time} {s₀ N : Nat} (hh : HealthyR
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n → ∀ a j,
+    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+      (l.fast = false → ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
+        l ∈ (Reads.atCut r v n).node.ac.locks) → ∀ a j,
       EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
       RunExtends r (effTarget r l) a.target)
     {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
@@ -770,7 +778,9 @@ theorem deadline_prefix_of_frameWindow_warm {g : Time} {s₀ N : Nat} (hh : Heal
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n → ∀ a j,
+    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+      (l.fast = false → ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
+        l ∈ (Reads.atCut r v n).node.ac.locks) → ∀ a j,
       EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
       RunExtends r (effTarget r l) a.target)
     {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
