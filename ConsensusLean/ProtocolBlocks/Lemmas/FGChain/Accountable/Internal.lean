@@ -105,10 +105,14 @@ theorem countedQuorum_iff (c : List E.Block) (i : ι) (Q : Finset (Fin gp.n)) :
 def TestedAtHeight (K : QuorumFamily ι gp.n) (i : ι) (σ : ChainState gp.n) (j root : Nat)
     (Q : Finset (Fin gp.n)) : Prop :=
   letI := Classical.propDecidable
-  ((j, root) ∈ σ.pending ∧ Q = σ.fin j ∧ (K.model i).Q Q) ∨
-  (σ.h = j ∧ σ.Th = root ∧ ((Q = σ.target ∧ (K.model i).Q Q) ∨
+  ((j, root) ∈ σ.pending ∧ Q = σ.fin j ∧ (K.model i).Q Q ∧
+    (QuorumStep.heightEvents (K.model i).Q gp.δt σ).hF = j ∧
+    (QuorumStep.heightEvents (K.model i).Q gp.δt σ).F = root) ∨
+  (σ.h = j ∧ σ.Th = root ∧ ((Q = σ.target ∧ (K.model i).Q Q ∧
+    QuorumStep.justifies (K.model i).Q (QuorumStep.finalizePrune (K.model i).Q σ)) ∨
     (¬ QuorumStep.justifies (K.model i).Q (QuorumStep.finalizePrune (K.model i).Q σ) ∧
-      Q = σ.prog ∧ (K.model i).Q Q)))
+      Q = σ.prog ∧ (K.model i).Q Q ∧
+      QuorumStep.timesOut (K.model i).Q gp.δt (QuorumStep.finalizePrune (K.model i).Q σ))))
 
 def CountedAtHeight (c : List E.Block) (i : ι) (j root : Nat)
     (Q : Finset (Fin gp.n)) : Prop :=
@@ -126,10 +130,15 @@ theorem countedAtHeight_iff (c : List E.Block) (i : ι) (j root : Nat)
         E.step s B = some t ∧ E.index s = i ∧
         let σ := { (E.block B).atts.foldl ChainState.processAtt
           { E.view s with s := (E.block B).slot } with L := (E.block B).root }
-        ((j, root) ∈ σ.pending ∧ Q = σ.fin j ∧ (K.model i).Q Q) ∨
-          (σ.h = j ∧ σ.Th = root ∧ ((Q = σ.target ∧ (K.model i).Q Q) ∨
+        ((j, root) ∈ σ.pending ∧ Q = σ.fin j ∧ (K.model i).Q Q ∧
+          (QuorumStep.heightEvents (K.model i).Q gp.δt σ).hF = j ∧
+          (QuorumStep.heightEvents (K.model i).Q gp.δt σ).F = root) ∨
+          (σ.h = j ∧ σ.Th = root ∧ ((Q = σ.target ∧ (K.model i).Q Q ∧
+            QuorumStep.justifies (K.model i).Q (QuorumStep.finalizePrune (K.model i).Q σ)) ∨
             (¬ QuorumStep.justifies (K.model i).Q (QuorumStep.finalizePrune (K.model i).Q σ) ∧
-              Q = σ.prog ∧ (K.model i).Q Q))) := by rfl
+              Q = σ.prog ∧ (K.model i).Q Q ∧
+              QuorumStep.timesOut (K.model i).Q gp.δt
+                (QuorumStep.finalizePrune (K.model i).Q σ)))) := by rfl
 
 theorem CountedAtHeight.forget {c : List E.Block} {i : ι} {j root : Nat}
     {Q : Finset (Fin gp.n)} (h : CountedAtHeight E c i j root Q) : E.CountedQuorum c i Q := by
@@ -137,14 +146,14 @@ theorem CountedAtHeight.forget {c : List E.Block} {i : ι} {j root : Nat}
   obtain ⟨pre, B, suf, s, t, hc, hs, ht, hi, htest⟩ := h
   refine ⟨pre, B, suf, s, t, hc, hs, ht, hi, ?_, ?_⟩
   · apply (QuorumStep.tested_iff _ _ _).2
-    rcases htest with ⟨hp, he, hQ⟩ | ⟨hj, hroot, ht | hp⟩
+    rcases htest with ⟨hp, he, hQ, _⟩ | ⟨hj, hroot, ht | hp⟩
     · exact Or.inl ⟨(j, root), hp, he, hQ⟩
-    · exact Or.inr (Or.inl ht)
-    · exact Or.inr (Or.inr hp)
-  · rcases htest with ⟨_, _, hQ⟩ | ⟨_, _, ht | hp⟩
+    · exact Or.inr (Or.inl ⟨ht.1, ht.2.1⟩)
+    · exact Or.inr (Or.inr ⟨hp.1, hp.2.1, hp.2.2.1⟩)
+  · rcases htest with ⟨_, _, hQ, _⟩ | ⟨_, _, ht | hp⟩
     · exact hQ
-    · exact ht.2
-    · exact hp.2.2
+    · exact ht.2.1
+    · exact hp.2.2.1
 
 /-- The quorum witnesses of a chain: each height left has a quorum of height pairs on a root
 of the chain, and a finalized height `h_F ≥ 1` a quorum of finality pairs `(h_F, F)`. -/
@@ -220,6 +229,11 @@ private theorem evidence_step {c : List E.Block} {s s' : E.State}
   obtain ⟨F, hF', σ₁, rfl, hcase₁, hcase⟩ := QuorumStep.heightEvents_cases
     (K.model (E.index s)).Q gp.δt
     { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t }
+  have haccepted : (QuorumStep.heightEvents (K.model (E.index s)).Q gp.δt
+      { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t }).hF = hF' ∧
+      (QuorumStep.heightEvents (K.model (E.index s)).Q gp.δt
+      { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t }).F = F := by
+    rcases hcase with ⟨_, he⟩ | ⟨_, _, he⟩ | ⟨_, _, he⟩ <;> rw [he] <;> exact ⟨rfl, rfl⟩
   have hcross₁ : ∀ j, 1 ≤ j → j < σ.h → ∃ R ∈ gp.roots ((c ++ [b]).map E.block), ∃ i Q,
       CountedAtHeight E (c ++ [b]) i j R Q ∧ ∀ v ∈ Q,
         ∃ a ∈ gp.chainAtts ((c ++ [b]).map E.block), a.val = v ∧ a.h = j ∧ a.T = R := by
@@ -232,7 +246,7 @@ private theorem evidence_step {c : List E.Block} {s s' : E.State}
     rcases hcase₁ with ⟨rfl, rfl⟩ | ⟨hm, hq⟩
     · obtain ⟨i, Q, hQ, hv⟩ := hfinal h1
       exact ⟨i, Q, liftQ hQ, fun v h => let ⟨a, ha, h'⟩ := hv v h; ⟨a, liftA ha, h'⟩⟩
-    · exact ⟨E.index s, f hF', counted _ _ _ (Or.inl ⟨hm, rfl, hq⟩),
+    · exact ⟨E.index s, f hF', counted _ _ _ (Or.inl ⟨hm, rfl, hq, haccepted⟩),
         hfin₀ (hF', F) hm⟩
   have hfin₁ : ∀ r ∈ σ.pending.filter (fun r => hF' < r.1), ∀ v ∈ f r.1,
       ∃ a ∈ gp.chainAtts ((c ++ [b]).map E.block), a.val = v ∧ a.fin = some r :=
@@ -266,9 +280,9 @@ private theorem evidence_step {c : List E.Block} {s s' : E.State}
     dsimp only at hh
     split_ifs at hh with hj ht
     · exact hcrossed t (Or.inr ⟨rfl, rfl, Or.inl ⟨rfl,
-        by simpa only [hb.1] using ((QuorumStep.justifies_iff _ _).1 hj).1⟩⟩) hsub
+        by simpa only [hb.1] using ((QuorumStep.justifies_iff _ _).1 hj).1, hj⟩⟩) hsub
     · exact hcrossed p (Or.inr ⟨rfl, rfl, Or.inr ⟨hj, rfl,
-        by simpa only [hb.2] using ((QuorumStep.timesOut_iff _ _ _).1 ht).1⟩⟩)
+        by simpa only [hb.2] using ((QuorumStep.timesOut_iff _ _ _).1 ht).1, ht⟩⟩)
         (Finset.Subset.refl _)
     · change (QuorumStep.finalizePrune (K.model (E.index s)).Q τ).h = σ.h + 1 at hh
       rw [QuorumStep.finalizePrune_height] at hh
