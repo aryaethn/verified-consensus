@@ -22,43 +22,6 @@ namespace Consensus.EpbsGoldilocks
 
 variable (sp : Goldilocks.AC.ACParams)
 
-private theorem present_pending {x : Node} {k : Bool} (h : (AC.present x k).status = .pending) :
-    x.status = .pending ∧ k = true := by
-  unfold AC.present at h
-  dsimp only at h
-  by_cases hx : x.status = .pending
-  · refine ⟨hx, ?_⟩
-    cases k
-    · simp [hx] at h
-    · rfl
-  · rw [ite_eq_right (fun hc => hx hc.1)] at h
-    exact absurd h hx
-
-/-- Every HEAD emitted by `tryHead` names a non-PENDING status unless its target beacon
-is of the vote's own slot. -/
-theorem tryHead_status (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
-    ∀ e ∈ (AC.tryHead sp A Φ t self).2, ∀ v, e.msg = .head v →
-      (AC.beacon sp Φ v.target).slot ≠ v.slot → v.target.status ≠ .pending := by
-  classical
-  intro e he v hv hs hp
-  unfold AC.tryHead at he
-  dsimp only at he
-  split at he
-  · cases he
-  generalize AC.walk sp A Φ t false = w at he
-  obtain ⟨U, H, d⟩ := w
-  dsimp only at he
-  split at he
-  · cases he
-  split at he
-  · cases he
-  rw [List.mem_singleton] at he
-  subst he
-  simp only [Message.head.injEq] at hv
-  subst hv
-  obtain ⟨-, hk⟩ := present_pending hp
-  exact hs (beq_iff_eq.1 hk)
-
 theorem beacon_of_root {Φ : Frame sp.n} {B : Beacon sp.n} {x : Node}
     (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hB : B ∈ Φ.tree) (hx : B.root = x.root) :
     AC.beacon sp Φ x = B := by
@@ -288,15 +251,17 @@ theorem tryHead_target_pending (A : State sp.n) (Φ : Frame sp.n) (t : Time) (se
   subst he
   cases hv
   dsimp only at hs ⊢
-  have fin : ∀ x : Node, (AC.beacon sp Φ x).slot = sp.slot t → x.status = .pending →
-      (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)).status = .pending := by
-    intro x hxs hxp
+  have fin : ∀ (x : Node) (k : Bool), (AC.beacon sp Φ x).slot = sp.slot t →
+      x.status = .pending →
+      (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t || k)).status = .pending := by
+    intro x k hxs hxp
     unfold AC.present
     simp [hxp, hxs]
-  have hbx : ∀ x : Node, AC.beacon sp Φ (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)) =
-      AC.beacon sp Φ x := fun x => beacon_congr_root sp rfl
+  have hbx : ∀ (x : Node) (k : Bool),
+      AC.beacon sp Φ (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t || k)) =
+      AC.beacon sp Φ x := fun x k => beacon_congr_root sp rfl
   rw [hbx] at hs
-  refine fin _ hs ?_
+  refine fin _ _ hs ?_
   split
   · rename_i hr
     rw [ite_eq_left hr] at hs
