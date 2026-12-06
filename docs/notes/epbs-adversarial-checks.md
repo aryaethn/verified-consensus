@@ -7297,3 +7297,38 @@ z ⪯ P is in dq".
 - The producer is true iff §80e's FG run is not realisable. No route avoids that question.
 - If C-inv refutes §80e, the route is the second arm via `frozen_viable_line` with the timing binder
   as proved: deadline casts per §80b, and case (i) for early casts.
+
+**§80h: the §75g-style escape for §80f's fresh joiner.**
+
+Classifier (`outage_vote_signer_counts`, `outage_declaration_signers`) at endpoint z, for a slot-s'
+vote with z−η ≤ ts(s'):
+- R_z = readyAt c z, with Ready = honest and awake on [z−c−1, z], and c = max(cDur, η−1) = η−1
+  (η = (12k+7)Δ ≥ cDur);
+- B = (awake in [z−η, z] \ R_z) ∪ faulty.
+
+1. **Is the joiner charged to B?** Only at some endpoints. Take the joiner y with restart
+   ρ ∈ (ts(s'−2), ts(s'−1)] casting at slot s'.
+   - y ∈ R_z iff z−η ≥ ρ, i.e. z ≥ ρ+η.
+   - The lemma allows z up to ts(s')+η > ρ+η. So y is in B for z < ρ+η and **in H for
+     z ∈ [ρ+η, ts(s')+η]**.
+   - In general, R_z at a late z only says "awake since z−η", which can be as late as ts(s'). So a
+     restriction to "retained at its gate" cannot be read off H. It must be indexed by the
+     consumer's endpoint: carry RunExtends P v.target for casters in R_z of each consumer.
+   - An R_z-caster at a late z is no better off than the joiner: it has been awake since
+     ≤ ts(s'), with no lock guaranteed.
+2. **Consumers.**
+   - E's own `slowStep` (regular writer) uses endpoint d = ts(s'+1)+2Δ < ρ+η, so the joiner is in
+     B there and is not needed.
+   - I have not checked OH's head majority, B's gate cover or C-rows' Later. Each owner should state
+     its endpoint z relative to the counted slot s'. Any consumer with z ≥ ts(s'−1)+η (roughly)
+     needs the casts of signers who are awake only since about ts(s'), which is the joiner class.
+3. **Does C-inv's run still matter with the restriction?** Yes, unless every caster in R_z holds a
+   post-unlock live lock ⪰ P.
+   - Even at an early endpoint, an R_z caster is awake for about η ≈ 3k+2 slots. It holds a slow
+     z-lock ⪰ P only if its whole saved window (k−1 slots) lies after the restore and each regular
+     tally confirmed.
+   - For s' ∈ (j₁, j₁+k] the window reaches into the outage. There saved = none (or stale), so no
+     z-lock. Pre-stop locks have expired, and f and optimistic locks need absolute thresholds.
+     Such a retained caster can have anchor F, and §80e's run applies to it unchanged.
+   - So the restriction defuses only the joiner variant. The §80e question survives for retained
+     casters in the first k restored slots.
