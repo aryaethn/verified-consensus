@@ -15,9 +15,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSl
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -111,6 +114,82 @@ def HealedHeadCovers (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : 
 theorem healedHeadCovers_iff {y : V} {k : Nat} {x : Node} : HealedHeadCovers r y k x ↔
     let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
     RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k) := Iff.rfl
+
+open Family Goldilocks in
+open Classical in
+/-- Carry a stored lock above `x` across a reader's event interval, or stop when the finalized
+floor covers `x`. The witness keeps its slot, fast flag and expiry, not necessarily its target.
+The one-call retention premise is local to the erased AC frame and is needed only in events
+whose post-event floor does not cover `x`. -/
+theorem floor_or_stored_lock_of_retention (clean : CleanRun r) {y : V} {i k : Nat}
+    (hik : i ≤ k) (hk : HonestCut r y k) {x : Node} {seed : Lock}
+    (hseed : seed ∈ (Reads.atCut r y i).node.ac.locks) (hx : RunExtends r x seed.target)
+    (calls : ∀ j, i ≤ j → j < k →
+      ¬ RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ →
+      ∀ (p : Nat) (e : LogEntry (params (Reads.atCut r y j))), (eventLog r y j)[p]? = some e →
+      ∀ ℓ : ACLabel (epbsAC (params (Reads.atCut r y j))), e.cut = .ac ℓ →
+      ∀ z, {seed with target := z} ∈ e.acPre.locks → RunExtends r x z →
+        ∃ w, {seed with target := w} ∈ e.acPost.locks ∧ Extends (eraseFrame ℓ.frame) x w) :
+    RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ ∨
+      ∃ z, {seed with target := z} ∈ (Reads.atCut r y k).node.ac.locks ∧ RunExtends r x z := by
+  let retained (ls : List Lock) := ∃ z, {seed with target := z} ∈ ls ∧ RunExtends r x z
+  have carry (j : Nat) (hij : i ≤ j) (hjk : j ≤ k) :
+      RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
+        retained (Reads.atCut r y j).node.ac.locks := by
+    induction j, hij using Nat.le_induction with
+    | base => exact Or.inr ⟨seed.target, hseed, hx⟩
+    | succ j hij ih =>
+      have hj := honestCut_of_le clean.1 hjk hk
+      rcases ih (Nat.le_of_succ_le hjk) with hF | h0
+      · exact Or.inl (runExtends_trans hF
+          (finalized_pending_runExtends clean.1 clean.2 (Nat.le_succ j) hj))
+      by_cases hF : RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩
+      · exact Or.inl hF
+      refine Or.inr (eventLog_locks_forward (P := fun _ => retained) h0 ?_).1
+      intro p e he hpre
+      have hm := List.mem_of_getElem? he
+      cases hc : e.cut with
+      | fg f => rw [eventLog_fg_locks hm hc]; exact hpre
+      | ac ℓ =>
+        obtain ⟨z, hz, hxz⟩ := hpre
+        obtain ⟨w, hw, hxw⟩ := calls j hij (by omega) hF p e he ℓ hc z hz hxz
+        rw [acCall_frame_eq_replay he hc] at hxw
+        have hr := reachable_fgBeforeCall (r := r) y j p
+        let st := fgBeforeCall r y j p
+        have hsub : st.tree ⊆ HonestBlocks r := fun _ h =>
+          store_subset_honestBlocks clean.1 hj.1 hj.2 ((fgBeforeCall_tree_bounds y j p).2 h)
+        have hFr := (Store.cache_invariants _ _ _ _ hr).1
+        exact ⟨w, hw, st.F, hsub hFr, extends_of_erase (Ψ := st.toFrame) (fun _ h => hsub h.1) hxw⟩
+  exact carry k hik le_rfl
+
+open Family Goldilocks in
+/-- Turn the retention result into raw-head coverage at the same reader. In the nonfinalized
+case, the reader still needs the target rooted in its frame and the protected prefix in its
+domain at the read cut. No quorum in the read view is required. -/
+theorem healedHeadCovers_of_floor_or_stored_lock (clean : CleanRun r) {y : V} {k : Nat}
+    (hk : HonestCut r y k) {x : Node} {seed : Lock}
+    (retained : RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ ∨
+      ∃ z, { seed with target := z } ∈ (Reads.atCut r y k).node.ac.locks ∧ RunExtends r x z)
+    (live : let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      ∀ z, { seed with target := z } ∈ L.node.ac.locks → RunExtends r x z →
+        (Family.params L).slot L.time ≤ seed.expiry ∧
+          AC.domain (Family.params L) L.node.ac Φ Φ.tree x ∧ ∃ C ∈ Φ.tree, C.root = z.root) :
+    HealedHeadCovers r y k x := by
+  rw [healedHeadCovers_iff]
+  rcases retained with hF | ⟨z, hz, hxz⟩
+  · exact Or.inl hF
+  obtain ⟨hexp, hdom, hroot⟩ := live z hz hxz
+  let L := Reads.atCut r y k
+  have hr := (AC.nodeChain_iff.mp (nodeChain_atCut r y k)).1
+  have hsub : L.node.fg.tree ⊆ HonestBlocks r :=
+    fun _ h => store_subset_honestBlocks clean.1 hk.1 hk.2 h
+  have hxroot : ∃ B ∈ L.node.fg.toFrame.tree, B.root = x.root := by
+    obtain ⟨B, hB, hBr, _⟩ := hdom
+    exact ⟨B, hB.1, hBr⟩
+  have hpath := runExtends_to_frame clean.1 clean.2 (L := L) hr hsub hxroot hroot hxz
+  exact Or.inr (headReadAtCut_extends_of_stored_lock
+    ⟨hdom, hz, hexp, hroot, extends_of_erase subset_rfl hpath⟩)
 
 /-- Split the raw-head obligation at the time of the writer, not the time of the
 earlier read. A write exactly at the deadline belongs to the pre-base case. -/
