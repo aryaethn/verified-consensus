@@ -654,14 +654,14 @@ theorem warmHeldWitnessEff_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
           (RunExtends r L.target ⟨W.root, .pending⟩ ∨ W.root = L.target.root) := by
     -- A presented counted supporter need not have chosen EMPTY. Use the actual chooser.
     by_cases hChooser : ∃ y i q b aq dq, ExactTargetBallot r L y i q b ∧
-        q.walkDomain = some (aq, dq) ∧ dq L.target
-    · obtain ⟨y, i, q, b, aq, dq, hExact, hWalk, hdom⟩ := hChooser
+        q.walkDomain = some (aq, dq) ∧ (dq L.target ∨ aq = L.target)
+    · obtain ⟨y, i, q, b, -, -, hExact, -, -⟩ := hChooser
       obtain ⟨hq, hqb, hy, hbs, ht⟩ := exactTargetBallot_iff.mp hExact
       have hkey := emitted_signer_key hv hq hqb
       rw [← hkey] at hq hy
       have hemit := emittedAt_iff.mpr ⟨q, hq, hqb, hy⟩
-      obtain ⟨p, hp, W, hWi, hWV, hW⟩ := emitted_domain_cast_witness hh.1 hemit
-        (ht.symm ▸ hst) hq hqb hWalk (ht.symm ▸ hdom)
+      obtain ⟨p, hp, W, hWi, hWV, hW⟩ := emitted_resolved_cast_witness hh.1 hemit
+        (ht.symm ▸ hst) hq hqb
       exact ⟨b, i, hemit, hbs, p, hp, W, hWi, hWV, by rw [ht] at hW; exact hW.elim Or.inr Or.inl⟩
     have hterminal : L.target.status = .full ∨ ¬ ∃ y i q b, ExactTargetBallot r L y i q b := by
       by_cases hf : L.target.status = .full

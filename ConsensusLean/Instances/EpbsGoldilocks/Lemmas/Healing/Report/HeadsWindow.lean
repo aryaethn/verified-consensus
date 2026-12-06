@@ -20,6 +20,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
@@ -233,6 +234,38 @@ structure WarmDemotedInputs (r : (epbsSystem ep V).Run) (s₀ N : Nat) : Prop wh
         q.heads.participants.card + E.card < 2 * S.card
   keptDemotedLockBelow : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot →
     Q.slot + 1 ≤ N → KeptDemotedLockBelow r Q
+
+/-- **No written lock is demoted in a valid run**: every honest exact-target ballot of an EMPTY
+target has it in its walk domain or as its walk anchor (`emitted_empty_emptyOk`). -/
+theorem supportersChoseTarget_of_valid (hv : (epbsSystem ep V).Valid r) (l : Lock) :
+    SupportersChoseTarget r l := by
+  rw [supportersChoseTarget_iff]
+  intro hst
+  by_cases h : ∃ y j q a, ExactTargetBallot r l y j q a
+  · obtain ⟨y, j, q, a, he⟩ := h
+    obtain ⟨hq, hqa, -, -, ht⟩ := exactTargetBallot_iff.mp he
+    obtain ⟨aq, dq, hd, hx⟩ := emitted_empty_emptyOk hv hq hqa (ht ▸ hst)
+    exact Or.inl ⟨y, j, q, a, aq, dq, he, hd, ht ▸ hx⟩
+  · exact Or.inr h
+
+theorem effTarget_eq_of_valid (hv : (epbsSystem ep V).Valid r) (l : Lock) :
+    effTarget r l = l.target :=
+  effTarget_eq_of_chosen (supportersChoseTarget_of_valid hv l)
+
+/-- **The demoted-lock inputs hold vacuously in a valid run**: both are about locks whose
+effective target differs from the raw target, and there are none (`effTarget_eq_of_valid`). -/
+theorem warmDemotedInputs_of_valid (hv : (epbsSystem ep V).Valid r) {s₀ N : Nat} :
+    WarmDemotedInputs r s₀ N where
+  deadlineDemotedSupport := by
+    intros
+    rename_i hne _
+    exact (hne (effTarget_eq_of_valid hv _)).elim
+  keptDemotedLockBelow := by
+    intro i Q _ _ _
+    rw [keptDemotedLockBelow_iff]
+    intros
+    rename_i hne
+    exact (hne (effTarget_eq_of_valid hv _)).elim
 
 /-- **The node-floor window inputs from the demoted-lock inputs**: the proposer floor of every
 warm proposal is `proposerNodeFloorPrev_of_window` in the window `[ts s₀, ts N + 2Δ]`. -/

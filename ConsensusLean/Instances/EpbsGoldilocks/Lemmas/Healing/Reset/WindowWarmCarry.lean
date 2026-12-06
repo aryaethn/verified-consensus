@@ -623,13 +623,15 @@ theorem cast_witness_of_kept_empty {g lo hi : Time} {M : Nat} {top : Prop}
         (W.root = l.target.root ∨ RunExtends r l.target ⟨W.root, .pending⟩) := by
   have hv := hh.1.1
   have hnp : l.target.status ≠ .pending := by rw [hst]; decide
-  rcases (supportersChoseTarget_iff.mp hChosen) hst with ⟨y, j, q, c, aq, dq, he, hd, hx⟩ | hn
-  · obtain ⟨hq, hqc, hhon, hcs, _⟩ := exactTargetBallot_iff.mp he
+  rcases (supportersChoseTarget_iff.mp hChosen) hst with ⟨y, j, q, c, -, -, he, -, -⟩ | hn
+  · -- an exact-target chooser, in its walk domain or at its anchor: its resolved target has a
+    -- viable witness in its cast store
+    obtain ⟨hq, hqc, hhon, hcs, hct⟩ := exactTargetBallot_iff.mp he
     have hkey := emitted_signer_key hv hq hqc
     rw [← hkey] at hq hhon
     have hc := emittedAt_iff.mpr ⟨q, hq, hqc, hhon⟩
-    obtain ⟨p, hp, hWit⟩ := castDomain_status_witness hv hc hq hqc hd hx hnp
-    exact ⟨c, j, p, hc, hcs, hp, hWit⟩
+    obtain ⟨p, hp, W, hWt, hWV, hWit⟩ := emitted_resolved_cast_witness hh.1 hc (hct ▸ hnp) hq hqc
+    exact ⟨c, j, p, hc, hcs, hp, W, hWt, hWV, hct ▸ hWit⟩
   have hne : l.target.root ≠ a.target.root := by
     intro hr
     obtain ⟨F, _, h⟩ := runExtends_iff.mp hxa
