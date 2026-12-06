@@ -448,8 +448,9 @@ reason = "Native left-entry origin composes the shared selected row order and re
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain"]
-reason = "Native selected replay and accountability discharge the causal inputs of generic finite-domain vote induction. Exact source and target module only."
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
+reason = "Native selected replay, accountability and healthy committee participation discharge the causal and numerical inputs of generic finite-domain vote induction. Exact source and target modules only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriven"]

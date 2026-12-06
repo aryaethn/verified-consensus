@@ -121,5 +121,61 @@ theorem selected_transfer_participation_of_awake
     rw [hm, hn] at hts
     linarith [sp.toParams.hΔ]
 
+/-- Bounded native AC synchrony supplies every transfer window, whose upper
+endpoint is bounded by the actual consuming cast. -/
+theorem selected_transfer_service_of_awake
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (calendar : Compose.TickCalendar labels)
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    {g b : Time}
+    (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ b → tr.awake y t)
+    {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
+    (hcf : CommitteeFaultsUpTo (P := sp.toParams) βK cm H g b)
+    (hβ : βK ≤ 1 / 2) (hpos : 0 < sp.committeeSize)
+    (hK : Compose.Growing.CommitteeFacts tr H (dictOfTime sp cm))
+    (hsync : SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
+      (tr.HonestBlocksAt H) g b tr.projAC)
+    {j k : Nat} {y : Fin sp.n}
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hcut : Healing.cutZ sp.toParams g ≤ sp.ts j)
+    (hy : y ∈ H (tr.time k)) (hc : AC.CastAt tr.projAC y k ell e)
+    (hkb : tr.time k ≤ b) (hj : j < e.msg.slot) :
+    (∀ m, j ≤ m → m < e.msg.slot →
+      SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H (tr.HonestBlocksAt H)
+        g (sp.ts m + 2 * sp.Δ) tr.projAC) ∧
+    SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H (tr.HonestBlocksAt H)
+      (sp.ts j) (tr.time k) tr.projAC ∧
+    (∀ m, j ≤ m → m < e.msg.slot →
+      AC.FaultBoundK (dictOfTime sp cm) m tr.projAC (H (tr.time k)) (tr.time k)) ∧
+    2 * ((dictOfTime sp cm).committee e.msg.slot ∩ (H (tr.time k))ᶜ).ncard <
+      sp.committeeSize ∧
+    ∀ m, j < m → e.msg.slot = m + 1 →
+      sp.committeeSize ≤ 2 * {z | z ∈ H (tr.time k) ∧ ∃ q e', z ∈ H (tr.time q) ∧
+        AC.VoteAt tr.projAC z q e' ∧ e'.msg.slot = m}.ncard := by
+  have hr := hac.localRun.upTo (hrun.time_nonneg k)
+  have hs := (AC.castAt_specU hr.toU hy (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)).2.1
+  change e.msg.slot = sp.slot (tr.time k) at hs
+  have hts : sp.ts e.msg.slot ≤ tr.time k :=
+    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg k) _).mpr (by rw [hs])
+  have hswin : ∀ lo hi, g ≤ lo → hi ≤ b →
+      SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
+        (tr.HonestBlocksAt H) lo hi tr.projAC := by
+    intro lo hi hlo hhi
+    exact ⟨fun x i m hx hm hai hib => hsync.1 x i m hx hm (hlo.trans hai) (hib.trans hhi),
+      fun x i B hx ha hai hib => hsync.2 x i B hx ha (hlo.trans hai) (hib.trans hhi)⟩
+  refine ⟨?_, hswin _ _ ?_ hkb,
+    selected_transfer_participation_of_awake hrun calendar hac hawake hcf hβ hpos hK
+      hcut hy hc hkb hj⟩
+  · intro m _ hme
+    apply hswin _ _ le_rfl
+    have hmn : m + 1 ≤ e.msg.slot := hme
+    have hn : sp.ts (m + 1 : Nat) = sp.ts m + 4 * sp.Δ := by
+      simp only [AC.ACParams.ts]; push_cast; ring
+    have hle := (AC.ts_le_iff sp).mpr (show (m + 1 : Nat) ≤ (e.msg.slot : Int) by
+      exact_mod_cast hmn)
+    rw [hn] at hle
+    linarith [sp.toParams.hΔ]
+  · linarith [Healing.lt_cutZ sp g, AC.le_gbar g, sp.toParams.hΔ]
+
 end Consensus.Goldilocks.Generic
 end

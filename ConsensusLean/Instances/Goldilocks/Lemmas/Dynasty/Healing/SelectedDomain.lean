@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 
@@ -154,6 +155,70 @@ theorem native_high_origin_votes {V : Type} [Fintype V] [DecidableEq V]
     (native_left_entries_vote_origins S P run hn hv hcol hb g hz0 hzb law labels proposer
       dg ini ownOrigin hrun pairing events calendar acIni K hac hK c hsnap
       (fun k hkb D hD => hkb.trans (hq D hD)))
+
+/-- Healthy committee bounds and awake participation discharge the numerical
+and transfer suppliers of native strong vote induction. Origin-window
+synchrony remains an intermediate bounded-service obligation. -/
+theorem native_high_origin_votes_of_healthy_committees
+    {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V)
+    (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (g : Time) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels)
+    (_ : Compose.SelectedEventLaws tr H labels) (_ : Compose.TickCalendar labels)
+    (cm : Time → Finset (Fin sp.n)) (βK : ℚ)
+    (_ : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (_ : Compose.Growing.CommitteeFacts tr H (Generic.dictOfTime sp cm))
+    (_ : Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g run.2.horizon)
+    (_ : βK ≤ 1 / 2) (_ : 0 < sp.committeeSize)
+    (_ : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ run.2.horizon → tr.awake y t)
+    (c : Nat)
+    (_ : 0 ≤ Healing.cutZ sp.toParams g) (_ : Healing.cutZ sp.toParams g ≤ run.2.horizon)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g run.2.horizon)
+    (_ : ∀ x i j B, Healing.Growing.HighOrigin tr H g x i j B →
+      tr.time i ≤ run.2.horizon → SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
+        (tr.HonestBlocksAt H) (sp.ts j) (sp.ts (j + 1 : Nat) + sp.Δ) tr.projAC)
+    (_ : SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
+      (tr.HonestBlocksAt H) g run.2.horizon tr.projAC),
+    ∀ k, tr.time k ≤ run.2.horizon → ∀ x i j B,
+      Healing.Growing.HighOrigin tr H g x i j B → tr.time i ≤ run.2.horizon →
+      ∀ y ell e, y ∈ H (tr.time k) → AC.CastAt tr.projAC y k ell e → j < e.msg.slot →
+        AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
+    hcf hβ hpos hawake c hz0 hzb hsnap hq horiginSync hsync
+  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let sp := S.params (Model.pubOf run.1) hn
+  let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy) run.2 hn
+    (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon
+  apply native_high_origin_votes S P run hn hv hcol hb hobs g law labels proposer dg ini
+    ownOrigin hrun pairing events calendar ini (Generic.dictOfTime sp cm) hac hK hpos
+    c hz0 hzb hsnap hq
+  · intro x i j B ho hib
+    exact Generic.selected_high_origin_committee_count_geometry G src hrun hac hcf hβ hpos
+      hK.hsize ho hib hz0 hzb hsnap (hrun.time_nonneg i) hib
+  · intro x i j B ho hib
+    exact Generic.selected_high_origin_committee_count_geometry G src hrun hac hcf hβ hpos
+      hK.hsize ho hib hz0 hzb hsnap (hz0.trans hzb) le_rfl
+  · exact horiginSync
+  · intro x i j B ho hib y k ell e hy hc hkb hj
+    exact Generic.selected_transfer_service_of_awake hrun calendar hac hawake hcf hβ hpos hK
+      hsync (Generic.selected_origin_cutZ_le_label_geometry G src hrun hac hpos ho hib
+        hz0 hzb hsnap) hy hc hkb hj
+  · exact hsync
 
 end Consensus.Goldilocks.Dynasty
 
