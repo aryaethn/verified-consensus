@@ -8,6 +8,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Trivial
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
@@ -126,6 +128,93 @@ theorem proposal_extends_finalized_atWith {acini : Fin sp.n → AC.ACState sp.n}
     ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩)
   obtain ⟨hs, hh⟩ := Compose.acProposal_start_anc_head hΦ hd
   exact Anc.mono hΦU (Relation.ReflTransGen.trans (hΦ.rooted.2 _ hs) hh)
+
+/-- A successful native proposal has been joined since the previous slot boundary. -/
+theorem proposal_call_restarts_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y i ell)
+    (hcall : ell.call = .proposal)
+    {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
+    (hd : (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay)) :
+    ∀ k ≤ i, tr.projAC.RestartAt y k →
+      tr.time k ≤ sp.ts ((sp.slot (tr.time i) : Int) - 1) := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hc' := (Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩
+  have hstate : (tr.projAC.upTo (tr.time i)).state y i = tr.projAC.state y i :=
+    Trace.upTo_state tr.projAC y fun _ hk => hac.localRun.time_mono hk.le
+  have hx := hr.exec i ell hc'.2 (hc'.1 ▸ hy)
+  rw [hc'.1, hcall] at hx
+  have hpost : (tr.projAC.upTo (tr.time i)).post i =
+      (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).1 := by
+    rw [← hstate]
+    exact (congrArg Prod.fst hx).symm
+  have hj : AC.joined sp ((tr.projAC.upTo (tr.time i)).post i) (tr.time i) := by
+    rw [hpost]
+    exact (AC.acProposal_joined_post sp _ _ _).2 (AC.acProposal_joined hd)
+  intro k hk hrestart
+  exact (AC.joined_awakeU sp _ _ _ _ hr.toU y hy i ell hc' hj).2 k hk
+    (ACTrace.upTo_restartAt.mpr ⟨hac.localRun.time_mono hk, hrestart⟩)
+
+/-- Actual historical releases and guarded block service supply a proposal's held-vote premise. -/
+theorem proposal_held_of_service_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts m + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ)
+    (hg : gbar g ≤ sp.ts m)
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y i ell)
+    (hcall : ell.call = .proposal) (hti : tr.time i = sp.ts (m + 1 : Nat))
+    {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
+    (hd : (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay))
+    {v : AC.Vote sp.n} (hvs : v.slot = m)
+    {x : Fin sp.n} {k : Nat} (hx : x ∈ H (tr.time k))
+    (hmsg : tr.projAC.SendOrAdmit x k v)
+    (hlo : sp.ts m ≤ tr.time k) (hhi : tr.time k < sp.ts m + 2 * sp.Δ)
+    {B : AC.Blk sp.n (List (FG.Att sp.n))} (hBU : B ∈ tr.HonestBlocksAt H)
+    (hBr : B.root = v.head) (hFB : Anc (tr.HonestBlocksAt H) ell.frame.F B)
+    (hsource : B.root = sp.genesisRoot ∨ ∃ w q, w ∈ H (tr.time q) ∧
+      tr.projAC.AcceptAt w q B ∧ tr.time q < sp.ts m + 2 * sp.Δ) :
+    AC.HeldAtProposal (tr.projAC.state y i) ell.frame m v := by
+  have hΔ := sp.toParams.hΔ
+  have ht := AC.ts_succ m (sp := sp)
+  have hrs : ∀ q ≤ i, tr.projAC.RestartAt y q → tr.time q ≤ sp.ts m := by
+    have h := proposal_call_restarts_atWith hac hy hc hcall hd
+    have hs : sp.slot (tr.time i) = m + 1 := by
+      rw [hti]
+      simpa using (AC.slot_arithmetic sp (m + 1)).1 0 (by omega)
+    simpa only [hs, show ((m + 1 : Nat) : Int) - 1 = m by omega] using h
+  have hp := AC.Growing.sync_forward hac.localRun hsync hx hmsg
+    ((AC.le_gbar g).trans (hg.trans hlo)) hhi.le hy hc
+    (fun q hq hqr => (hrs q hq hqr).trans hlo)
+    (by change tr.time k + sp.Δ ≤ tr.time i; rw [hti, ht]; linarith)
+    (fun t ht1 ht2 => by
+      change tr.time k ≤ t at ht1
+      change t < tr.time k + sp.Δ at ht2
+      rw [AC.CompatibleSides.slot_of_lt (s := m) (hlo.trans ht1) (by linarith), hvs]
+      omega)
+  obtain ⟨hBt, hacc⟩ := relay_before_freeze_atWith hac hsync hcatch hg hy hc
+    hti.ge hrs hBU hsource hFB
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hc' := (Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩
+  have hstamp := AC.blockStamp_lt_of_acceptedBeforeU sp hr.toU hac.vstart hy hc' hBt
+    (hacc.imp_right fun ⟨q, hqi, hq, hqt⟩ =>
+      ⟨q, ACTrace.upTo_acceptAt.mpr ⟨hac.localRun.time_mono hqi, hq⟩, hqt⟩)
+    (fun q hq hqr => lt_of_le_of_lt (hrs q hq (ACTrace.upTo_restartAt.mp hqr).2)
+      (by linarith : sp.ts m < sp.ts m + 3 * sp.Δ))
+    (Or.inl (by change sp.ts m + 3 * sp.Δ ≤ tr.time i; rw [hti, ht]; linarith))
+  have hstate : (tr.projAC.upTo (tr.time i)).state y i = tr.projAC.state y i :=
+    Trace.upTo_state tr.projAC y fun _ hq => hac.localRun.time_mono hq.le
+  change ((tr.projAC.upTo (tr.time i)).state y i).blockStamp B.root < _ at hstamp
+  rw [hstate] at hstamp
+  apply AC.heldAtProposal_iff.mpr
+  rw [hvs] at hp
+  exact ⟨hp, B, hBt, hBr, hstamp.trans (WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top _))⟩
 
 /-- The stock projection instantiates native proposal ancestry above finality. -/
 theorem proposal_extends_finalized_at
