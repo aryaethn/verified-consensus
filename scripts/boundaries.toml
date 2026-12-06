@@ -551,6 +551,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
 reason = "Restored status domain membership uses the protected-line viability theorem from Outage.Arming, whose proof imports readiness and retained header identity facts."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCarrier"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Restored call domain uses the predecessor HEAD's FULL payload source and the outage replay compatibility line."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
       "ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main"]
@@ -2282,6 +2288,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCarrier",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredStatusDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
