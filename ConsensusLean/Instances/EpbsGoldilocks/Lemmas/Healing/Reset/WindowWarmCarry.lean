@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTarget
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
@@ -536,6 +537,31 @@ theorem walkDomain_status_witness {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
       ⟨B, hBt, hBr, Or.inr ⟨rfl, C, hsub hCS, rfl, hbind⟩⟩
     exact (Relation.ReflTransGen.single hstep).trans
       (extends_pending_of_anc_sub (fun _ hw => hw) hBound hCW)
+
+/-- Later honest ballots extend the fixed effective target of every written lock. -/
+abbrev X1Eff (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time) : Prop :=
+  ∀ l n, WrittenAny r σ z l n → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
+    l.slot < a.slot → RunExtends r (effTarget r l) a.target
+
+/-- The demoted case and genuine PENDING targets need only beacon ancestry. The status
+step is used only when the effective target keeps a non-PENDING raw target. -/
+theorem x1Eff_of_beacon_and_status (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {σ : Nat} {z : Time}
+    (hBeacon : ∀ l n, WrittenAny r σ z l n → ∀ a j, EmittedAt r a j →
+      r.2.cutTime (j + 1) ≤ z → l.slot < a.slot → BallotAbove r l.target.root a)
+    (hStatus : ∀ l n, WrittenAny r σ z l n → SupportersChoseTarget r l →
+      l.target.status ≠ .pending → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
+        l.slot < a.slot → RunExtends r l.target a.target) : X1Eff r σ z := by
+  classical
+  intro l n hl a j ha hjz hs
+  have hp := ballotAbove_pending hv hnc (hBeacon l n hl a j ha hjz hs)
+  by_cases hChosen : SupportersChoseTarget r l
+  · rw [effTarget_eq_of_chosen hChosen]
+    by_cases hst : l.target.status = .pending
+    · rwa [← hst] at hp
+    · exact hStatus l n hl hChosen hst a j ha hjz hs
+  · rw [effTarget_def, ite_eq_right hChosen]
+    exact hp
 
 /-- A warm served frame window supplies fast-lock carry without an early seed. -/
 theorem windowFastCarry_of_window_warm {g b : Time} {s₀ N M : Nat} {top : Prop}
