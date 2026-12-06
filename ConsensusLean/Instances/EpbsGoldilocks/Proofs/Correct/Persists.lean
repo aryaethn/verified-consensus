@@ -37,6 +37,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
@@ -1464,6 +1465,150 @@ private theorem outage_call_line_ready_of_writer {r : (epbsSystem ep V).Run}
   exact ready _ hBFrame (outage_call_extends clean hf hκ hi (hs.symm ▸
     ⟨_, ⟨A, hA, rfl⟩, hAr⟩) ⟨U.F, subU (Store.cache_invariants _ _ _ _
       (reachable_fgBeforeCall (r := r) y j p)).1, hpath⟩ (Or.inl ⟨_, hBFrame, rfl⟩))
+
+/-- A HEAD at an already covered call is rooted in that call's frame. This
+does not use a tally attached to a different index or a later FG update. -/
+private theorem outage_logged_head_of_cover {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {y : V} {j p : Nat} (hj : HonestCut r y (j + 1))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    {em : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
+    (hem : em ∈ ℓ.emits) (hm : em.msg = .head v) {a : Node}
+    (cover : RunExtends r a ⟨(fgBeforeCall r y j p).F.root, .pending⟩) :
+    RunExtends r a v.target := by
+  let st := fgBeforeCall r y j p
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have hf := acCall_frame_eq_replay he hc
+  have sub : st.tree ⊆ HonestBlocks r :=
+    fun _ h => honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j p).2 h)
+  have hbound : BoundTree st.tree := by
+    have H := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+    have hs := (fgBeforeCall_tree_bounds (r := r) y j p).2
+    exact boundTree_iff.mpr fun C hC B hB => boundTree_iff.mp H C (hs hC) B (hs hB)
+  obtain ⟨self, hstep⟩ := eventLog_ac_step r clean.1 (List.mem_of_getElem? he) hc
+  have hm' : em ∈ ((epbsAC (Family.params (Reads.atCut r y j))).step self e.acPre ℓ.frame
+      (evtTime r j) ℓ.call).2 := hstep.symm ▸ hem
+  obtain ⟨A, hs, _⟩ := AC.head_input_tallies hm' hm
+  rw [hs, hf] at hm'
+  have hroot := tryHead_target_root A _ _ self (AC.erase_F_mem hr) em hm' v hm
+  have hpath := AC.erase_anchored hbound v.target hroot
+  exact cover.trans ⟨st.F, sub (Store.cache_invariants _ _ _ _ hr).1,
+    extends_of_erase (Ψ := st.toFrame) (fun _ h => sub h.1) hpath⟩
+
+/-- Either branch of the indexed protection invariant constrains the actual HEAD. -/
+private theorem outage_logged_head_of_protection {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {j p : Nat} (hj : HonestCut r y (j + 1))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    {em : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
+    (hem : em ∈ ℓ.emits) (hm : em.msg = .head v) {a : Node} {seed : Lock}
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a) (locks : OutageLiveFastCompatible r a j)
+    (protection : RunExtends r a ⟨(fgBeforeCall r y j p).F.root, .pending⟩ ∨
+      ∃ x, RunExtends r a x ∧ {seed with target := x} ∈ e.acPre.locks)
+    (ready : ∀ l ∈ e.acPre.locks, l.slot = seed.slot →
+      FullReadyIn (eraseFrame (fgBeforeCall r y j p).toFrame) e.acPre l.target) :
+    let sp := Family.params (Reads.atCut r y j)
+    let t := evtTime r j
+    let Φ := eraseFrame ℓ.frame
+    let s := sp.slot t - 1
+    ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts s →
+    t ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon → OutageCarryCasts r b₁ a y j →
+    sp.slot t ≤ seed.expiry →
+    (t = sp.ts (sp.slot t) + sp.Δ →
+      ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+      ReadyPayload B e.acPre.holds (fun b => ∃ τ < t,
+        (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id) →
+    RunExtends r a v.target := by
+  intro sp t Φ s hw hz casts live hReady
+  rcases protection with hcov | ⟨x, hax, hx⟩
+  · exact outage_logged_head_of_cover clean hj he hc hem hm hcov
+  have hf := acCall_frame_eq_replay he hc
+  have rows : ∀ Y ∈ (fgBeforeCall r y j p).tree, ∀ row ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (j + 1)) →
+      CompatibleNodes r a ⟨row.T, .pending⟩ :=
+    fun _ hY _ hrow hh => outage_replayed_row_pending_compatible clean hj.1 locks hY hrow hh
+  rcases outage_armed_call_replay clean hout hj p e he ℓ hc x hax hx rows
+      (outage_finalized_compatible clean hout he hc hj genesis locks)
+      (fun eq hs B hB hBr => fullReadyIn_iff.mp
+        (hf.symm ▸ ready {seed with target := a} (eq.symm ▸ hx) rfl :
+          FullReadyIn (eraseFrame ℓ.frame) e.acPre a) hs B hB hBr)
+      (fun hs => outage_stopping_witness clean hout he hc hj rows hs) with
+    hcov | ⟨hFa, hLocal, hDomain, hxRoot⟩
+  · rw [hf] at hcov
+    exact outage_logged_head_of_cover clean hj he hc hem hm hcov
+  exact outage_logged_head_extends clean hout hj he hc hem hm hw hz casts hFa hLocal hDomain
+    hx live (outage_call_extends clean he hc hj hxRoot hax (Or.inr hFa)) hReady
+
+/-- From the actual writer to a later HEAD, conditional only on the two outer
+induction inputs (prior FG sources and prior supporting casts). -/
+private theorem outage_head_of_writer {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {i j p : Nat} (hj : HonestCut r y (j + 1)) (earlier : Earlier i 0 j p)
+    {a : Node} {seed : Lock} {u : Time} (hi : r.2.events[i]? = some (.tick y u))
+    (hu : u = 4 * r.1.ΔAC * (seed.slot + 1 : Nat) + 2 * r.1.ΔAC)
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
+    (window : let sp := Family.params (Reads.atCut r y (j + 1))
+      ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts seed.slot ∧
+      evtTime r j ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ∧
+      sp.slot (evtTime r j) ≤ seed.expiry)
+    (inputs : ∀ k, i ≤ k → k ≤ j → OutageLiveFastCompatible r a k ∧ OutageCarryCasts r b₁ a y k)
+    {f : LogEntry (Family.params (Reads.atCut r y i))}
+    {κ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (hf : (eventLog r y i)[0]? = some f) (hκ : f.cut = .ac κ)
+    (armed : ∃ x, RunExtends r a x ∧ {seed with target := x} ∈ f.acPost.locks)
+    (ready : ∀ l ∈ f.acPost.locks, l.slot = seed.slot →
+      FullReadyIn (eraseFrame (fgBeforeCall r y i 0).toFrame) f.acPost l.target)
+    (root : ∃ B ∈ (eraseFrame κ.frame).tree, B.root = a.root)
+    (line : ∀ B ∈ (eraseFrame κ.frame).tree, Extends (eraseFrame κ.frame) ⟨B.root, .full⟩ a →
+      ReadyPayload B f.acPre.holds (fun b => ∃ τ < evtTime r i,
+        (⟨b.slot, b.root, b.payload⟩, τ) ∈ f.acPre.observations) id)
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    {em : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
+    (hem : em ∈ ℓ.emits) (hm : em.msg = .head v) : RunExtends r a v.target := by
+  have hij : i ≤ j := by rcases earlier with h | ⟨h, _⟩ <;> omega
+  have hl := outage_writer_slot_lt clean.1 hi hu hij (by have := hj.1; omega)
+  let sp := Family.params (Reads.atCut r y j)
+  let s := sp.slot (evtTime r j) - 1
+  have hs : seed.slot ≤ s := Nat.le_sub_one_of_lt hl
+  have hw : ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts s :=
+    window.1.trans ((ProtocolBlocks.ts_le_iff sp).2 (by exact_mod_cast hs))
+  obtain ⟨locks, casts⟩ := inputs j hij le_rfl
+  have carry := outage_event_lock_carry clean hout hj window.2.2 genesis locks hw window.2.1
+    casts hi hij hu
+  have emit (h : (RunExtends r a ⟨(fgBeforeCall r y j p).F.root, .pending⟩ ∨
+        ∃ x, RunExtends r a x ∧ {seed with target := x} ∈ e.acPre.locks) ∧
+      ∀ l ∈ e.acPre.locks, l.slot = seed.slot →
+        FullReadyIn (eraseFrame (fgBeforeCall r y j p).toFrame) e.acPre l.target) :
+      RunExtends r a v.target :=
+    outage_logged_head_of_protection clean hout hj he hc hem hm genesis locks
+      h.1 h.2 hw window.2.1 casts window.2.2
+      (fun _ => outage_call_line_ready_of_writer clean earlier hj hf hκ he hc root line)
+  by_cases eq : i = j
+  · subst j
+    have h := carry (by simp only [↓reduceIte]; exact ⟨f, hf, armed, ready⟩)
+    apply emit (h.2.1 p e ?_ he)
+    rcases earlier with h | ⟨_, hp⟩
+    · omega
+    · simpa only [↓reduceIte] using Nat.succ_le_of_lt hp
+  have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1).cutTime_mono
+    j (j + 1) (Nat.le_succ j) hj.1
+  have pre := honestCut_of_le clean.1 (Nat.le_succ j) hj
+  rcases outage_lock_carry_to_cut clean hout pre (hij.lt_of_ne eq) hi hu genesis
+      ⟨window.1, htime.trans window.2.1,
+        (Family.clock_slot_mono (L := Reads.atCut r y j) htime).trans window.2.2⟩
+      (fun k hik hkj => inputs k hik hkj.le) hf armed ready with done | ⟨hold, payload⟩
+  · apply outage_logged_head_of_cover clean hj he hc hem hm
+    have sub : (fgBeforeCall r y j p).tree ⊆ HonestBlocks r :=
+      fun _ h => honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j p).2 h)
+    have hF := (fgBeforeCall_mono (r := r) y j (Nat.zero_le p)).2.mono sub
+    have hF₀ := (Store.cache_invariants _ _ _ _
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1).1
+    exact done.trans (runExtends_pending_of_anc (honestChildBinds clean.1 clean.2)
+      (honestBlocks_of_cut clean.1 pre hF₀) hF .pending)
+  have h := carry (by simp only [eq, ↓reduceIte]; exact ⟨hold, payload⟩)
+  exact emit (h.2.1 p e (by simp only [eq, ↓reduceIte]; exact Nat.zero_le _) he)
 
 private theorem confirmed_path_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     let L := Reads.atCut r v i
