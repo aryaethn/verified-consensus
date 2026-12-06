@@ -4644,3 +4644,57 @@ only from `chooseStatus`.
   walked *through* ⟨B,EMPTY⟩. Their path status was chosen or came from an anchor whose witnesses
   are in S (§49(ii)). So raw is safe.
 - E1, E1a, E1b, E2 and E4 are immediate from the definition and `Coherent`.
+
+### §55a: D1's existential `SupportersChoseTarget` (4093ce1807), keeping raw when no honest exact-target ballot exists — SOUND (argued)
+
+- The raw lock target ⟨B,EMPTY⟩ is the confirmation x itself, or ⪯ it (fast f, slow z). Its
+  single-ballot supporter set A (for x) has |A| > P/2. After GST every honest seat participates, so
+  P ≥ h > F, and A contains an honest member. For an optimistic lock, the ¾c actual set does too.
+- With no honest exact-target ballot, every honest supporter's target is *strictly* above
+  ⟨B,EMPTY⟩. So its walk took the edge from B to an EMPTY child E1 (`present` changes only the
+  last node). That step needs ⟨E1,PENDING⟩ ∈ dq, i.e. E1 ∈ viableTree S. So an EMPTY-side witness
+  in S was held at the cast (≤ ts(σ)+Δ). This holds both when B's status was chosen and when it
+  came from an anchor.
+- That witness is relayed before freeze(σ+1). So ⟨B,EMPTY⟩ is in every later honest receiver's dq
+  (`StatusDomainInput`, §46 argument). At slot σ+1, e > f gives EMPTY at every honest node (X1_eff,
+  §54 (3)).
+- A faulty-only exact-target lock with honest supporters above it through a different path is
+  impossible: "different path" would have to pass B's EMPTY edge to extend ⟨B,EMPTY⟩, which is the
+  case above.
+
+### §55b: SC2 — silent faulty seats, honest split 4/3 — (1) correct; (2) safe (no frozen read statement breaks); (3) WrittenSourceLock needs the carried form
+
+**(1) Correct.** `getConfirmation` uses `V.participants` = the held signers at ⊤. With silent
+faulty seats that is 7, and score(⟨C1,PENDING⟩) = 4 > 7/2, so x = ⟨C1,PENDING⟩ and every honest
+regular records it. Every honest node holds the same honest early support (relayed before
+ts(s)+2Δ). f is the deepest y ⪯ x with c ≤ 2·score(y): C1 gives 10 ≤ 8, false, and ⟨P,st⟩ gives
+7, true. So f = ⟨P,st⟩, which is not on C1. My §52b assumed participating faulty seats (P = 10),
+which gives x = ⟨P,st⟩. With silent faulty seats SC2's reading is the right one.
+
+**(2) Safe: the threshold is safe because the participants are a subset (§45b), not because of
+the committee bound.**
+- Every honest frozen view for slot s+1, and the slot-(s+1) proposer's ⊤ view at ts(s+1), is ⊆
+  the writer's held set at ts(s+1)+2Δ: anything held earlier is relayed within Δ.
+- So any view that saw faulty slot-s ballots makes the regular's participants ≥ that view's, and
+  then 2·4 > P fails, so C1 is *not* recorded (x = ⟨P,st⟩).
+- Conversely, if C1 is recorded (P_regular = 7), every honest view at s+1 has P ≤ 7 and C1's
+  score ≥ 4. So the gate passes for C1 only (C2: 3 < 3.5), and every honest caster and the proposer
+  go to C1.
+- Attempt: faulty C2 ballots sent only to the proposer at ts(s+1)−ε. They reach the writer by
+  ts(s+1)+Δ < ts(s+1)+2Δ, so P_regular = 10 and C1 is not recorded.
+- Reads are ⪯ the record and ⪯ the head, both on C1. No later honest opening or confirmation
+  builds on C2 while a record sits on C1. HealthyReadPoint, LocalReadPoint, the Correct laws and
+  Sleepy EventSafety are unaffected.
+
+**(3) What `WrittenSourceLock` should assert.**
+- As stated, "a reset source above w" is false at this write: f = ⟨P,st⟩ ≺ w = ⟨C1,PENDING⟩. The
+  slow z is also ⪯ x.
+- A lock ⪰ C1 appears only at the slot-(s+1) regular (all 7 honest on C1, 10 ≤ 14). That is too
+  late if z < ts(s+2)+2Δ.
+- Suggested statement: ∃ l with ResetSources l, l.target ⪯ w, and *every honest ballot of slot >
+  l.slot (here > s) extends w*. That last part is X1 for the confirmation, which holds by
+  visibility of its strict support.
+- This gives the compatibility consumers what they use: w is comparable with every later honest
+  record. The carried cover replaces "w ⪯ l.target".
+- Equivalently, treat a pre-base regular record as a source node in its own right, as `ConfRecord`
+  already does after the base.
