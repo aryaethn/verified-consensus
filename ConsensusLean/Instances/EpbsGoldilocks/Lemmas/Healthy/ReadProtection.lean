@@ -391,6 +391,59 @@ private theorem openingTally_supporters (hv : (epbsSystem ep V).Valid r)
   · exact ⟨a, hheld, rfl, hsup, rfl, uniq⟩
   · exact (hne ((uniq b hb hbk).trans (uniq c hc hck).symm)).elim
 
+open Family Classical in
+/-- **The regular tally counts a given honest majority for the opening** (as the private
+`openingTally_supporters`, for any set `H` of seats, each honest through the horizon and having
+cast for `⟨B, PENDING⟩`, in place of every horizon-honest seat casting): each member of `H` has a
+unique early supporting HEAD for `⟨B, PENDING⟩` in the tally. -/
+theorem openingTally_supporters_of_majority (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    {y : V} {i s : Nat} {q : Tally (Fintype.card V)} {B : Beacon (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y i) (hk : q.kind = .regular) (hs : q.slot = s)
+    (hy : r.2.point.HonestAt y (r.2.cutTime (i + 1)))
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hz : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z)
+    (hFB : ∀ D ∈ HonestBlocks r, D.root = B.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y (i + 1)).node.fg.F D)
+    (hshape : ∀ D ∈ HonestBlocks r, D.root = B.root → D.slot = s)
+    {H : Finset (Fin (Fintype.card V))} (hH : ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+      ∃ j, EmittedAt r ⟨k, s, ⟨B.root, .pending⟩⟩ j) :
+    let seats := r.2.sel (.c1 s)
+    seats.card = (params (Reads.atCut r y i)).committeeSize ∧
+      q.heads.participants ⊆ seats ∧
+      ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+        a.target = ⟨B.root, .pending⟩ ∧ ∀ b ∈ q.heads.held, b.signer = k → b = a := by
+  intro seats
+  obtain ⟨hi, -, -, -, A, hreg, -, hpool, -, -⟩ := regular_event hv y hq hk
+  have size := hv.selValid (.c1 s)
+  change seats.card = min ep.headSeats (Fintype.card V) at size
+  refine ⟨size.trans (min_comm _ _), ?_, ?_⟩
+  · intro k hpart
+    obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hpart
+    obtain ⟨u, hu, hbslot⟩ := (AC.regTally_iff.mp hreg).2.2.2.2.1 b hb
+    change b.signer ∈ r.2.sel (.c1 s)
+    have seated := Compat.seated_iff.mp (Compat.seated_atCut hv y (i + 1))
+    exact hbslot.trans hs ▸ seated.2 _ (hpool _ hu)
+  intro k hkH
+  obtain ⟨hhon, j, he⟩ := hH k hkH
+  let a : HeadVote (Fintype.card V) := ⟨k, s, ⟨B.root, .pending⟩⟩
+  obtain ⟨p, hp, hem, hph⟩ := emittedAt_iff.mp he
+  have hcut : r.2.cutTime (i + 1) ≤ r.2.horizon := by
+    change evtTime r i ≤ _
+    rw [evtTime_of (List.getElem?_eq_getElem hi)]
+    exact (hv.in_horizon _ (List.getElem_mem hi)).2
+  have uniq : ∀ b ∈ q.heads.held, b.signer = k → b = a := by
+    intro b hb hkey
+    obtain ⟨u, hu, hbslot⟩ := (AC.regTally_iff.mp hreg).2.2.2.2.1 b hb
+    obtain ⟨l, -, hel⟩ := pool_ballot_emitted hv (i := i + 1) hi (hpool _ hu) (by
+      rw [hkey]
+      exact fun hf => hhon (r.2.point.faultyAt_mono hcut hf))
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a l j hel he hkey (hbslot.trans hs)
+  rcases regular_read_supports_honest_cast hv hnc hnet hp hem hph rfl hg hq hk hs hy hz hFB
+    (fun D hD hr => ⟨(hshape D hD hr).le, fun _ => rfl⟩) with
+      ⟨hheld, hsup⟩ | ⟨b, hb, c, hc, hne, -, -, hbk, hck, -, -⟩
+  · exact ⟨a, hheld, rfl, hsup, rfl, uniq⟩
+  · exact (hne ((uniq b hb hbk).trans (uniq c hc hck).symm)).elim
+
 private theorem regular_confirms_of_majority {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {s : Nat} {t : Time} {b : Node} (finite : Φ.tree.Finite)
     (root : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)

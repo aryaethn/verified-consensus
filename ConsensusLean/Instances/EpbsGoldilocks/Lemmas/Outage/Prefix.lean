@@ -74,6 +74,11 @@ def OutagePrefixSupply (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] 
   ∀ (r : (epbsSystem ep V).Run) avail T b₀ b₁, CleanRun r → Admissible ep r avail →
     OutagePolicy r T b₀ b₁ → b₀ ≤ r.2.horizon → ACServiceBefore r b₀ → PrefixKernel r b₀
 
+theorem outagePrefixSupply_iff : OutagePrefixSupply ep V ↔
+    ∀ (r : (epbsSystem ep V).Run) avail T b₀ b₁, CleanRun r → Admissible ep r avail →
+      OutagePolicy r T b₀ b₁ → b₀ ≤ r.2.horizon → ACServiceBefore r b₀ → PrefixKernel r b₀ := by
+  rfl
+
 /-- Preserve the exact source read, including when its provenance runs through
 the finalized cache. Later prefix votes extend the same refined source. -/
 theorem outage_prefix_vote_line (supply : OutagePrefixSupply ep V) (clean : CleanRun r)

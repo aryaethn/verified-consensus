@@ -40,7 +40,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2700
+set_option linter.style.longFile 2800
 
 public section
 

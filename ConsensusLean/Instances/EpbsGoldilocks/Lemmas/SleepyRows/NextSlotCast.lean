@@ -44,12 +44,12 @@ namespace Consensus.EpbsGoldilocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
 /-- **The cast frame's root extends the event-start finalized block.** -/
-theorem castFrame_root_above_cut (hrun : SleepyRun r) {v : V} {j : Nat}
+theorem castFrame_root_above_cut (clean : CleanRun r) {v : V} {j : Nat}
     (hjl : j < r.2.events.length) (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) :
     RunExtends r ⟨(Reads.atCut r v j).node.fg.F.root, .pending⟩ ⟨q.frame.F.root, .pending⟩ := by
-  have hv := hrun.1.1
+  have hv := clean.1
   obtain ⟨qs, hqs, hall⟩ := Family.tallies_event_frame hv v j
   have hq' : q ∈ qs := by
     simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
@@ -69,7 +69,7 @@ theorem castFrame_root_above_cut (hrun : SleepyRun r) {v : V} {j : Nat}
       simp only [fgBeforeCall, List.take_zero, List.foldl_nil]
       exact (Goldilocks.Store.cache_invariants _ _ _ _ hR).1)
   have h := runExtends_pending_of_anc
-    (honestChildBinds_iff.mpr (honestChildBinds_of_run hv hrun.1.2)) hFj hanc .pending
+    (honestChildBinds_iff.mpr (honestChildBinds_of_run hv clean.2)) hFj hanc .pending
   rw [hfr, hfe]
   exact h
 
@@ -120,8 +120,8 @@ theorem nextSlot_cast_anchor (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.
       · exact below (runExtends_trans hl0 hlx) (hPa x hx)
     · exact below (runExtends_of_local hsub hFh hext) (hPb i i' q' x hi hq' hi' hconf)
   rcases nodesComparable_iff.mp hrun_cmp with h | h
-  · exact Or.inr (castFrame_extends_of_run hrun hjl hvh hq ha hroot hbΦ h)
-  · exact Or.inl (castFrame_extends_of_run hrun hjl hvh hq ha hbΦ hroot h)
+  · exact Or.inr (castFrame_extends_of_run hrun.1 hjl hvh hq ha hroot hbΦ h)
+  · exact Or.inl (castFrame_extends_of_run hrun.1 hjl hvh hq ha hbΦ hroot h)
 
 /-- Run ancestry between PENDING nodes of honest blocks is honest beacon ancestry. -/
 private theorem honest_anc_of_runExtends' (hv : (epbsSystem ep V).Valid r)
@@ -189,7 +189,7 @@ theorem nextSlot_cast_step (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.ho
     hFB | hBF
   · -- the proposal is above the cast frame's root
     obtain ⟨H, K, hHK, hPK, hMK, hVotes⟩ := hMaj
-    have hFj := runExtends_trans (castFrame_root_above_cut hrun hjl hvh hq ha) hFB
+    have hFj := runExtends_trans (castFrame_root_above_cut hrun.1 hjl hvh hq ha) hFB
     have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)).1
     have hcut : HonestCut r v j := ⟨hjl.le, fun hf' => hvh (r.2.point.faultyAt_mono
       (hlaws.cutTime_mono j (j + 1) (Nat.le_succ j) hjl) hf')⟩
