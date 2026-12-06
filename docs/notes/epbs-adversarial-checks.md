@@ -5267,3 +5267,65 @@ The proofs need EventSafety and AnchoredFrames in place of FG safety.
 f < n/3. Its frame premise (stock's anchored frames) plays the same role: justified and finalized
 anchors sit under agreed events. Stock has no FULL/EMPTY split. Q2's (3′)/domain step is
 ePBS-specific and is supplied by §52.
+
+### §68: lane E's outage Persists invariant — a proposed strengthening, preserved under one quantitative check on the Outage regime
+
+E's checked in-window invariant (work/epbs-m4-e c79c0b0e55, Proofs/Correct/Persists.lean) is:
+
+    Inv i := OutageHolderLine … a i ∧ ∀ k ≤ i, OutageLiveFastCompatible r a k
+
+That is: retained-ready holders' actual ballots extend a, and live fast locks are compatible with a
+at `.toFG` calls. Two pieces are open: (V) the actual-live veto comparator at the writer's first
+regular call, and (S) the status/domain carry after expiry.
+
+**Proposed Inv⁺ i** (all four parts quantify over events < i):
+- (A) E's OutageHolderLine, unchanged.
+- (B) *Live comparator at every honest AC call, not only `.toFG`:* ∀ l ∈ `AC.live sp (eraseState e.acPre)
+  (eraseFrame ℓ.frame) t`, `CompatibleNodes r a l.target`.
+  - This is downward closed along a target's line. A `live` or `unlock` clip is ⪯ the stored target,
+    and if target ⪰ a then the clip and a are both ⪯ target, so they are comparable.
+  - So it suffices to prove it for *stored* targets, which is what (B′) does.
+- (B′) *Every honest confirmation event (regular result, vetoed or not, or optimistic selection) is
+  comparable with a.* Stored targets are ⪯ such confirmations, or are carried clips of them.
+- (C) *Every honest FG row's source is comparable with a.* By SourceProvenance the source is ⪯ an
+  honest confirmation (so (B′) applies), or below F, or genesis.
+- (D) *Status side.* If a = ⟨X,st⟩ is non-pending, then in every honest store X is a viable head or
+  has a viable st-child. Heights only rise on lines comparable with a, so (C) and §43 give (D).
+
+**Preservation.**
+- (B′) at a new confirmation x:
+  - A regular x has |A| > P/2 single supporters at the writer. An optimistic x has ¾c actual signers.
+  - Outage includes `CommitteeSleepyOn θ` for every lookback δ ≤ η (Spec/Problem/Regimes.lean:295-306):
+    in every committee, the η-retained honest seats exceed the rest.
+  - With (A) (retained holders' ballots ⪰ a), A, or the ¾ set, contains a retained holder. Its single
+    ballot is held at the writer, so x and a are both ⪯ that ballot's target, hence comparable.
+  - Proviso: the retained holders' ballots must be in the writer's view. ACServiceBefore and
+    PostStopService give that before b₀ and after b₁+Δ. *During* the outage (OutageNet only) a writer
+    may lack them. See the check below.
+- (C) follows from (B′) and SourceProvenance. (D) follows from (C) and §43, given f < q.
+- (A) at a new holder cast follows from E's replay, now with (B) as the actual-live comparator at the
+  cast's anchor, and (D) for the status choice.
+  - Under (3′), when both statuses are viable, FULL needs a strict majority of votes. Retained holders
+    (⪰ a) are a majority of the committee, so they decide the side. When only a's side is viable, it
+    is taken.
+  - This closes E's "critical test" (a ⪰ ⟨B,EMPTY⟩, ⟨B,FULL⟩ becomes visible, and EMPTY loses
+    viability). EMPTY can lose viability only through heights raised off a's line, which (C) excludes.
+- (V) is then (B) at the writer's first regular call. `effTarget` is not needed: (B) is about actual
+  live clips, and it holds for them because it is downward closed.
+
+**The one check that decides it: the FG quorum during the outage.** (C) and (D) need that no FG quorum
+can form from sources incomparable with a. During [b₀, b₁] a non-retained honest node with a partial
+view (OutageNet) can make a confirmation x′ incomparable with a, from its own small participant set,
+and then sign rows sourced by x′.
+- *Safe* if non-retained honest plus faulty < q = ⌈2n/3⌉, i.e. retained-ready honest ≥ n − q + 1
+  overall (not just per committee). Then no off-line quorum exists, (C) and (D) hold, and Inv⁺ is
+  preserved.
+- *Breaking run, if the parameters allow* retained < n − q + 1: during the outage, non-retained honest
+  plus faulty (≥ q) confirm x′ off a's line in partitioned views and sign quorum rows on x′'s line.
+  Heights there pass a's line, a's status side (or X) loses viability, and after b₁ every restored walk
+  leaves a. That would falsify frozen `OutageReadPoint.protection` as well, so I expect the Outage
+  parameters to exclude it.
+- E should check `EtaSleepyOn θ` (Regimes.lean:297-299): whether θ gives retained-ready honest
+  ≥ n − q + 1 over the FG population, or only per AC committee. If only per committee, (C) needs an FG
+  analogue: either a lemma that FG rows during the outage come only from retained signers, or a
+  premise.
