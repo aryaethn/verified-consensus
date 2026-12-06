@@ -4261,3 +4261,42 @@ but it descends only through `inDomain`, which uses the restricted set S.
 - So the walk ends at a viable head (in S, or in Φ.tree). With §47 (no fallbacks), the target block
   is viable in the cast store, and H2 follows from `floor_anc_of_frameWindow`. No ΔFG bound is
   used, so §47′ is resolved.
+
+### §50: is the walk end H's beacon always a viable head? — NO: the fresh-FULL gate case. Corrects §49 (iii)
+
+**Run (argued).** Slot s, honest caster v, restricted walk (viableTree S ≠ ∅).
+- B is of slot s−1 at height M−2, so B is not viable. Its parent P0 is not viable either, so the
+  gate into B is open and B is the only child.
+- The faulty slot-s proposer equivocates: C and C′ both bind FULL at B. C carries old pre-window
+  rows that justify an older M−2 entry E ⪯ B, so h(C) = M−1 and C is viable. This needs ¬top, and
+  hj moving to M−2 keeps top false.
+- B's builder is faulty and releases the envelope only after freeze(s). So v's observation is
+  after the freeze. v admits C only after its sample, but still before ts(s)+Δ.
+- At v's deadline walk:
+  - ⟨B,FULL⟩ is in `domain`: ReadyPayload holds, and C ∈ viableTree S because C is current-slot
+    and viable. The targetStamp clause holds via the current-slot C.
+  - But `freshFullReady` fails. B.slot+1 = s, `fullBound` is false because the second receipt
+    cancels `uniqueProposal`, and the receipts came after the freeze.
+  - ⟨B,EMPTY⟩ is not in the domain: B is not a viable head, and no child binds EMPTY.
+  - So `chooseStatus` returns PENDING, the walk ends at H = ⟨B,PENDING⟩ with B not a viable head,
+    and `present` emits ⟨B,EMPTY⟩.
+- If every honest caster is in v's position, all 7 honest ballots are ⟨B,EMPTY⟩. The regular at
+  ts(s+1)+2Δ confirms ⟨B,EMPTY⟩ (a Candidate, since B.slot < s) and writes the fast lock
+  ⟨⟨B,EMPTY⟩, s, fast⟩. f needs no domain, so this is a WrittenAny lock with a non-PENDING target.
+
+**Consequences.**
+- OH's "beacon of H ∈ viableHeads" is false in this case, so §49's claim (iii) is wrong. The fresh
+  gate passes only with `fullBound` (a unique current proposal) or receipts before the freeze.
+- OW's (A) fails (B has height M−2, so no LineHeight), and so does (B): B has no EMPTY child at
+  all. So **WarmHeldWitness's terminal case is false** for L = ⟨B,EMPTY⟩ produced by presentation.
+  The only window-height block above B is C, on the FULL side.
+- H2 (strict hFB) survives. F_p ⪯ C by §48 step 2, and C is fresh, so F_p ≠ C, hence F_p ⪯ B.
+  OH's lemma should be stated as "the target's beacon is a viable head, or has a viable
+  current-slot child in S" (the gate case). D1's assembly needs only F_p ⪯ beacon.
+- *Repair options for OW.*
+  - (a) Use `live`'s view: this lock is clipped to ⟨B,PENDING⟩ at the next store, and ⟨B,PENDING⟩ ⪯
+    ⟨C,PENDING⟩ with C at window height. So state the witness for the *clipped* target, or exclude
+    targets whose status came from `present` of a PENDING head.
+  - (b) Add a premise excluding this case, such as an honest or unique proposal at the counted
+    ballot's slot.
+  - Decision for the manager and OW.
