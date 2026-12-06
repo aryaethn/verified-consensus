@@ -87,6 +87,17 @@ theorem head_majority_of_resolved_holders {r : (epbsSystem ep V).Run}
     exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) w v i i' hi hi'
       (hwq.trans hvq.symm) (hws.trans hvs'.symm)
 
+/-- **The raw head's score view is the scored slot's ⊤ view**: after the support cutoff the
+current slot's, before it the previous slot's (`AC.views … true`), at a nonzero slot. -/
+theorem head_scoreView_eq (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+    (t : Time) (hs : sp.slot t ≠ 0) :
+    (if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+      else AC.views sp A Φ t true) =
+    A.headView Φ (if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then sp.slot t else sp.slot t - 1) ⊤ := by
+  split_ifs
+  · rfl
+  · unfold AC.views; simp only [hs, ↓reduceDIte, ↓reduceIte]
+
 end Consensus.EpbsGoldilocks.Correct
 
 end
