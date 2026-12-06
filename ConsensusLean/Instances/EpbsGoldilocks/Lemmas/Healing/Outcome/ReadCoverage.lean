@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Heale
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ArmedLock
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -22,6 +23,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
@@ -387,32 +389,64 @@ reader has admitted enough of those ballots into its output view. -/
 theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR d z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (carry : CarriedOn r g z d z (fun _ _ => True)) {x q : Node}
+    (carry : CarriedOn r g z d z (fun _ _ => True)) {x q : Node} {s : Nat}
     (hx : RunExtends r x q)
-    (hq : RefinedSourceOf r (ResetSources r g z) q ∨
+    (hq : (∃ l n, ResetSources r g z l n ∧ RunExtends r q l.target ∧ l.slot < s) ∨
       ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
-        r.2.point.HonestAt v (evtTime r e)) :
-    ∃ m, ∀ c i, EmittedAt r c i → m < c.slot → r.2.cutTime (i + 1) ≤ z →
+        r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
+    ∀ c i, EmittedAt r c i → c.slot = s → r.2.cutTime (i + 1) ≤ z →
       RunExtends r x c.target := by
+  intro c i hc hs hiz
   rcases hq with hreset | hconf
-  · obtain ⟨l, n, hl, hql⟩ := refinedSourceOf_iff.mp hreset
-    refine ⟨l.slot, fun c i hc hs hiz => runExtends_trans (runExtends_trans hx hql) ?_⟩
-    exact resetSource_below_ballot hv hnc hD hAdm hl hc hiz hs
-  · obtain ⟨v, e, p, m, hw, hd, hez, hon⟩ := hconf
-    have hc := (carriedOn_iff.mp carry v e p q m hw hd hez hon trivial).2.1
-    exact ⟨m, fun c i he hs hiz => runExtends_trans hx (hc c i he hs hiz)⟩
+  · obtain ⟨l, n, hl, hql, hls⟩ := hreset
+    exact runExtends_trans (runExtends_trans hx hql)
+      (resetSource_below_ballot hv hnc hD hAdm hl hc hiz (hs ▸ hls))
+  · obtain ⟨v, e, p, m, hw, hd, hez, hon, hms⟩ := hconf
+    have hcarry := (carriedOn_iff.mp carry v e p q m hw hd hez hon trivial).2.1
+    exact runExtends_trans hx (hcarry c i hc (hs ▸ hms) hiz)
+
+open Family in
+/-- Recover the path to the actual cast walk head for a PENDING prefix. The
+no-retreat input still allows presentation to change the tip from PENDING to EMPTY.
+Consequently this does not assert that a terminal EMPTY prefix is on the raw walk. -/
+theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r)
+    {c : HeadVote (Fintype.card V)} {i : Nat} (hc : EmittedAt r c i)
+    {x : Node} (hx : x.status = .pending)
+    (path : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
+      Extends q.frame x c.target)
+    (noRetreat : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
+      let sp := params (Reads.atCut r (r.2.key c.signer) i)
+      ∀ A, WalkInput sp q false A →
+        (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head c) →
+        let H := (AC.walk sp A q.frame q.time false).2.1
+        c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time)) :
+    ∃ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c ∧
+      let sp := params (Reads.atCut r (r.2.key c.signer) i)
+      ∃ A, WalkInput sp q false A ∧ Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 := by
+  obtain ⟨q, hq, hqcast, _⟩ := emittedAt_iff.mp hc
+  obtain ⟨A, -, -, -, -, -, hA, -, -, -, -, hEmit, -⟩ := walkInput_of_head_cast r hv hq hqcast
+  exact ⟨q, hq, hqcast, A, hA,
+    extends_of_present hx (noRetreat q hq hqcast A hA hEmit ▸ path q hq hqcast)⟩
 
 open Family Goldilocks in
-/-- A completed score window after the chosen source supplies raw-head coverage.
-The floor is handled separately, since a finalized prefix need not still be in the walk. -/
-theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b z : Time} {u : Nat}
-    (drained : DrainedAt ep r g b u z) {y : V} {i k m s : Nat} {x : Node}
-    (later : m < s) (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
+/-- A completed score window after a source of the earlier read supplies raw-head
+coverage. The source must be strictly older than the score slot: same-slot and
+pre-freeze reads cannot use this argument. -/
+theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b d z : Time} {u : Nat}
+    (drained : DrainedAt ep r g b u z) {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail)
+    (carry : CarriedOn r g z d z (fun _ _ => True))
+    (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
+    {y : V} {i j k s : Nat} (hjk : j ≤ k) (hj : ReadyCut r y j) (hd : d < r.2.cutTime j)
+    (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
+    (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
     (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 3 * r.1.ΔAC)))
     (hik : i < k) (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
-    (casts : ∀ a j, EmittedAt r a j → m < a.slot → r.2.cutTime (j + 1) ≤ z →
-      RunExtends r x a.target)
-    (frame : ¬ RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ →
+    (older : ∀ q, RunExtends r (confirmedReadAtCut r y j) q → HealedQ r g d z (fun _ _ => True) q →
+      (∃ l n, ResetSources r g z l n ∧ RunExtends r q l.target ∧ l.slot < s) ∨
+        ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
+          r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
+    let x := confirmedReadAtCut r y j
+    (¬ RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ →
       let L := Reads.atCut r y k
       let sp := params L
       let Φ := Goldilocks.Node.frame L.node
@@ -423,12 +457,20 @@ theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b z : Time} {u 
         (∀ w, Extends Φ a w → Extends Φ w x → AC.domain sp L.node.ac Φ Φ.tree w) ∧
         (∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ a ⟨C.root, st⟩ →
           Extends Φ ⟨C.root, st⟩ x → C.slot < sp.slot L.time ∧
-          (sp.slot L.time = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C))) :
+          (sp.slot L.time = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C))) →
     HealedHeadCovers r y k x := by
+  intro x frame
   rw [healedHeadCovers_iff]
   by_cases hF : RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
   · exact Or.inl hF
   obtain ⟨hFx, hx, walk⟩ := frame hF
+  have : Nonempty V := ⟨y⟩
+  obtain ⟨q, hq, hxq⟩ := healedQ_of_nonfloor_read clean.1 pre hj hd
+    ((cutTime_le clean.1 hjk hk.1).trans hkz) hne
+  have source := older q hxq hq
+  have casts := healedSource_later_ballots clean.1 clean.2 drained adm carry hxq source
+  have positive : 0 < s := by
+    rcases source with ⟨l, n, hl, hpath, hs⟩ | ⟨v, e, p, m, hw, hde, hez, hon, hs⟩ <;> omega
   have hfreeze : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z :=
     (evtTime_of htick).symm.trans_le ((cutTime_le clean.1 hik hk.1).trans hkz)
   have onTime (a : HeadVote (Fintype.card V)) (j : Nat) (he : EmittedAt r a j)
@@ -440,7 +482,7 @@ theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b z : Time} {u 
   | zero => omega
   | succ s =>
     exact Or.inr (headReadAtCut_extends_of_drained_window clean drained hg htick hik hk hkz hFx hx
-      (fun a j he hs _ => casts a j he (hs ▸ later) (onTime a j he hs)) walk)
+      (fun a j he hs _ => casts a j he hs (onTime a j he hs)) walk)
 
 /-- A prefix of the raw head need not lie below the anchor. Comparability of
 the intervening writes preserves the record independently of that head path. -/
