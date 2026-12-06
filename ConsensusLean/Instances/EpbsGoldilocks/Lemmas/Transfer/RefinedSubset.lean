@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastLive
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
@@ -823,8 +824,7 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
     (hCard : p.heads.participants.card = q.heads.participants.card)
     (hCastRooted : ∀ X ∈ q.frame.tree, q.frame.Anc q.frame.F X)
     (hCastBound : BoundTree q.frame.tree)
-    (hLocks : ∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
-      (∃ B ∈ q.frame.tree, B.root = l.target.root) → Extends q.frame l.target ⟨Q.root, .pending⟩)
+    (hLocks : CastLiveBelow A q ⟨Q.root, .pending⟩)
     (hProposal : AC.uniqueProposal sp A q.frame (sp.slot q.time) Q)
     (hReady : ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
       ReadyPayload B A.holds A.sampled id)
@@ -865,7 +865,7 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
   have hViews := (walk_head_eq hA hq).1.symm
   have hFinalized := anchored_of_bound hCastRooted hCastBound
     (y := ⟨Q.root, .pending⟩) ⟨Q, hQ, rfl⟩
-  have hAnchor := walk_anchor_below hA hq hFinalized hLocks
+  have hAnchor := walk_anchor_below_live hA hq hFinalized hLocks
   have hDomain (C : Beacon sp.n) (hC : C ∈ q.frame.tree)
       {st : Status} (hCQ : Extends q.frame ⟨C.root, st⟩ ⟨Q.root, .pending⟩) : dq ⟨C.root, st⟩ :=
     cast_domain_of_proposal_line hA hq hFin hΦ.1 hFq hProposal hReady hFrozenViable _
@@ -1082,9 +1082,7 @@ abbrev DeadlineReplaySubsetFor {sp : Goldilocks.AC.ACParams} (P A : State sp.n) 
   ∃ ap aq dp dq, WalkInput sp q false A ∧
     p.walkDomain = some (ap, dp) ∧ q.walkDomain = some (aq, dq) ∧ A.ptc ⊆ post.ptc ∧
     (Q ∈ q.frame.viableHeads →
-    (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
-      (∃ B ∈ q.frame.tree, B.root = l.target.root) →
-      Extends q.frame l.target ⟨Q.root, .pending⟩) →
+    CastLiveBelow A q ⟨Q.root, .pending⟩ →
     (∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
       Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ap →
       chooseStatus q.frame aq (sp.slot q.time) B q.heads
@@ -1278,8 +1276,8 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
         ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc W C) :=
     ⟨Q, hQViable, hMem, .refl, Or.inr ⟨Q, hMem, hTime.symm, .refl⟩⟩
   have hAnchor : Extends q.frame aq ⟨Q.root, .pending⟩ :=
-    walk_anchor_below hA hQd (anchored_of_bound hFrameQ.rooted.2 hCastBound ⟨Q, hMem, rfl⟩)
-      hLocks
+    walk_anchor_below_live hA hQd (anchored_of_bound hFrameQ.rooted.2 hCastBound
+      ⟨Q, hMem, rfl⟩) hLocks
   -- the cast walk reaches the proposer anchor once it lies on the proposal's line
   have reachAp (hL : Extends q.frame ap ⟨Q.root, .pending⟩) :
       Extends q.frame ap (AC.walk sp A q.frame q.time false).2.1 := by

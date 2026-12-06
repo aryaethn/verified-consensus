@@ -8,7 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ExtraOld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerResolved
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastProposal
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastLockLines
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastLockLines
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlinePrefixWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -109,8 +109,8 @@ prefix status, child and end (`deadline_prefix_of_frameWindow`), and the recent 
 (an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it). The status inputs are
 `statusDomainInput_writtenAny` and `statusReadyInput_writtenAny`, and the proposer's ready read
 `readyRead_of_healthy` (the catch-up has elapsed by the warm margin). Named inputs: the beacon
-carry `hBeacon` and, per cast, the older-split readiness (`hrest`, item 10); both are supplied
-in `heads_target_proposal_of_frameWindow`. -/
+carry `hBeacon` and, per cast, the older-split readiness (`hrest`, item 10), both supplied in
+`heads_target_proposal_of_frameWindow`, and the kept demoted locks (`KeptDemotedLockBelow`). -/
 theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -121,7 +121,7 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     (hcastsB : HeadsTargetProposal r B) (hBs₀ : s₀ ≤ B.slot) (hBk : B.slot ≤ s₀ + ep.k)
     {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
-    (hBeacon : OlderFastBeaconCarry r Q)
+    (hBeacon : OlderFastBeaconCarry r Q) (hKept : KeptDemotedLockBelow r Q)
     (hrest : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
       q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
@@ -278,7 +278,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
           (fun B C hB hC hBC hp' hCQ hd hBs hW =>
             hOld B C (hFQ.viableHeads_subset hB) hC hBC hp' hCQ hd hBs hW)
         obtain ⟨hP1, hP2⟩ := deadline_ptc_of_castState hh hnet hQ hk hq hh' hs ht hy hz hgk hCS hPL
-        exact ⟨castLockLines hv hnc hQ hpos hHalf hq hh' hs ht hy hMem hCL hFast hSlow hcasts,
+        exact ⟨castLockLines hv hnc hQ hpos hHalf hq hh' hs ht hy hMem hA hCL
+          (fastLocksComparableEff_of_raw hv hnc hFast) hSlow hcasts hKept,
           hSt', hCh, hEnd, hFresh, hOld, hEmpty, hP1, hP2⟩⟩
   -- strong induction over cast events: each cast sees the earlier ones target `Q`
   have hall : ∀ n, ∀ a ja, EmittedAt r a ja → a.slot = Q.slot → ja < n →

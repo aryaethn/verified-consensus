@@ -721,7 +721,8 @@ theorem opening_carried (hclean : CleanRun r) {g aR z : Time} {i : Nat}
   have hb' : max g 0 + 10 * r.1.ΔAC ≤ slotStart r B.slot + 6 * r.1.ΔAC := by linarith only [hg]
   have hbu : 4 * r.1.ΔAC * B.slot ≤ slotStart r B.slot + 6 * r.1.ΔAC :=
     le_add_of_nonneg_right (by linarith only [hΔ])
-  have carried := carriedOn_confLock_drained hv hnc hD hAdm hb' hbu
+  have carried := carriedOn_confLock_drained hv hnc hD hAdm hb'
+    (hbu.trans (le_add_of_nonneg_right zero_le_one))
   have hde : slotStart r B.slot + 6 * r.1.ΔAC < evtTime r e := by
     rw [het]
     simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
@@ -758,7 +759,8 @@ theorem opening_confirmations_comparable (hclean : CleanRun r) {g aR z : Time} {
   have hb : max g 0 + 10 * r.1.ΔAC ≤ slotStart r B.slot + 6 * r.1.ΔAC := by linarith only [hg]
   have hbu : 4 * r.1.ΔAC * B.slot ≤ slotStart r B.slot + 6 * r.1.ΔAC :=
     le_add_of_nonneg_right (by linarith only [hΔ])
-  have carried := carriedOn_confLock_drained hv hnc hD hAdm hb hbu
+  have carried := carriedOn_confLock_drained hv hnc hD hAdm hb
+    (hbu.trans (le_add_of_nonneg_right zero_le_one))
   have hcarry := opening_carried hclean hB margin deadline hD hAdm unanimous
   intro v e p x m hconf hde hez hvh
   obtain ⟨⟨c, j, hc, hcs, hcj, hxc⟩, hlater, -⟩ :=
