@@ -4102,3 +4102,85 @@ rows.
   - So p's head is ⪰ z*, and the casters, anchored ⪯ z*, reach Q with p's counts (§41c).
 - No unclipped older lock can conflict, because conflict is excluded by window overlap, not by
   `unlock`. This is `firstSuccessor_olderCastLocks_comparable`'s shape. No run found.
+
+### §47: `hFB` (the proposer call floor below every honest HEAD target of the previous slot, warm slot) — TRUE (argued); the fallback-floor worry is moot
+
+**Honest HEAD targets are walk heads, never fallbacks.** `tryHead` retreats (`if ready H then H
+else deepest ready ancestor, getD ⟨Φ.F,PENDING⟩`) only when some FULL edge ⟨C,FULL⟩ ⪯ H is
+unsampled before the deadline. Every such edge in a node's frame is sampled:
+- A block binding FULL at C is admitted only with `ReadyPayload C` (`missingDependency`, as in
+  §40).
+- A terminal ⟨B,FULL⟩ is in the walk domain only with `ReadyPayload B`.
+- The tryHead `observed` set (u < deadline) equals `sampled` at the deadline tick, since
+  deliveries at that time come after ticks, and observations are durable.
+
+So `ready H` always holds at an honest cast, the target is `present H`, and R's case (F ⪯ the
+viable descendant W, but the target is a fallback floor) never arises. `present` changes only the
+status, and hFB is beacon ancestry (`Anc F D` for D with D.root = target root).
+
+**F_p ⪯ walk heads of slot Q−1.** Let F_p be the proposer's pre-call floor at ts(Q), and H the head
+of an honest caster v at ts(Q−1)+Δ, with H ⪰ F_v.
+- F-values of honest stores are on one chain. So F_p ⪯ F_v (done), or F_v ≺ F_p.
+- *No fresh justification inside the window.* FrameWindow fixes hmax = M, top and J.
+  - A new justification at height M−1 changes top or J, which is forbidden.
+  - An entry E at height ≤ M−2 is non-viable, and so are its M−2 descendants, unless some
+    descendant has height ≥ M−1. That needs rows justifying or timing out E, signed by honest
+    sources ⪰ E, which must lie in the domain (viable tree). This is circular, so the first honest
+    rows on E predate the window.
+  - Hence finalizing in the window is possible only for an already justified pair: J at top, or
+    a pre-window pending pair.
+- *The finalizing signers' sources.* `toFG`'s source is ⪯ a live fast-lock target of slot ≥
+  slot(t)−2. Fin rows for F_p signed at t₂ < ts(Q) come from ≥ q−f honest sources ⪰ F_p. So
+  honest fast locks ⪰ F_p of slot ≥ Q−3 exist, and their expiry is ≥ slot+2 ≥ Q−1.
+- By §45b/§45e, live honest locks form a chain, and every honest slot-(Q−1) ballot extends its
+  deepest element. So H ⪰ F_p when F_p was finalized by rows signed after Q−1−k. If its rows are
+  older, they are pre-window, processed by every honest node within ΔFG (`signedRow`), and so
+  F_v ⪰ F_p.
+- Assumed: honest F-chain agreement, `signedRow` and block service, and ΔFG small against the
+  2k-slot margin.
+
+**Consequence for the uses.** OlderFastStatusWindow, DeadlinePrefixWindow, WindowConfDomain and
+NextSlotWindow can keep hFB as stated. The weaker F ⪯ W is not needed. The fallback-free fact
+("honest HEAD targets are presented walk heads") is the reusable lemma.
+
+### §46: OW's `WarmHeldWitness`, terminal same-root case — TRUE for honest counted ballots (argued); false if the counted ballot may be faulty
+
+Take the counted ballot b of the receiving cast c, with target L.target = ⟨P,st⟩, st ≠ PENDING.
+b is in c's frozen view, so it has slot c.slot−1.
+
+**If b is honest,** b = present H with H = ⟨P,st⟩ (§47: no fallback). A non-pending status at a
+non-origin split is `chooseStatus`'s choice, which is in the walk domain at the voter. So either:
+- P is a viable head at the voter. Take W := P. `lineHeight_of_viable` applies, since the voter's
+  call (slot ≥ L.slot ≥ s₀+k) is in the window, and W.root = L.target.root. Or:
+- a child binding st is in the viable tree. Take W := a viable descendant through it.
+  `lineHeight_of_viable` applies again, and RunExtends ⟨P,st⟩ ⟨W,PENDING⟩.
+- Held before the freeze: the voter holds W at its cast (≤ ts(c.slot−1)+Δ). Block service relays
+  it to c's receiver before ts(c.slot−1)+2Δ < freeze(c.slot). The receiver's F ⪯ W by §47, since
+  F ⪯ the target ⪯ W.
+- W.slot ≤ c.slot−1, because W was held at the voter's cast and future-slot items are not
+  admitted.
+- This covers c.slot = L.slot+1 unchanged.
+- A presented ⟨P,EMPTY⟩ from a PENDING head occurs only at an origin split (slot ≤ P.slot), which
+  `present` keeps PENDING. So it is not a non-PENDING terminal.
+
+**If b may be faulty:** false. A faulty ballot on ⟨P,st⟩ with P of height ≤ M−2 and no viable st
+child is counted once P is held. Then no window-height W exists on the st side, and P fails
+LineHeight. Fix: OW should take b from an honest emitted ballot (`EmittedAt`), which is
+how the warm cast transport counts it (honest supporters).
+
+**I3, `StatusFinalCase` at floor s₀+k: the same argument, TRUE (argued).** Suppose the receiver's F
+is a strict descendant of P. L's honest supporters' ballots extend ⟨P,st⟩ and lie in frames ⪰
+their F, and F agrees across honest nodes or is carried by §47's finalizing locks. So F and ⟨P,st⟩
+are both ⪯ an honest ballot target. They are comparable, and F ≻ P, so F ⪰ ⟨P,st⟩: the strict
+F-descendant binds L's status.
+
+**Sanity check of X1 and X2 (artifact rev 7): both true as stated (argued, under (3′)).**
+- **X1.** At a cast of slot σ′ > l.slot ≥ s₀+k, live locks have slot ≥ σ′−k ≥ s₀+1. The pairwise
+  window-overlap slot is the earlier lock's own slot, which is ≥ s₀+1, after GST (§45e). So the
+  chain argument applies. l's support is visible at the next freeze, walkers enter and stay
+  (§45b), the (3′) status choices agree, and targets are walk heads (§47). So every honest
+  ballot is ⪰ l.target.
+- **X2.** By X1, all honest slot-(Q−1) ballots extend l.target (l.slot < Q−1). In the proposer's
+  ⊤ view, f ≥ h > P/2 on every node of that path, so its walk passes l.target, and Q, a child of
+  the head, has ⟨Q,PENDING⟩ ⪰ l.target. The margin l.slot+2 ≤ Q.slot is needed because a slot-(Q−1)
+  lock is written after the proposal.
