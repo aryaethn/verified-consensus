@@ -21,7 +21,8 @@ writer `v` at event `a` no later than `z`, a high `x` run-below `⟨C, PENDING�
 `C` of the event's slot held in the store at entry `p`, with `C`'s line voted by `z` and an
 honest ballot of `C`'s slot targeting it, the
 slot-start attestation locks comparable with `C` (`SlotStartAttestLocks`) and `x`'s block above the
-finalized block at cut `a + 1`, stays in the domain of every later call of the event. -/
+finalized block at cut `a + 1`, stays in the domain of every later call of the event. (At or after
+the HEAD deadline `WriteDomain` is vacuous; before it, the slot-start residual applies.) -/
 theorem writeDomain_of_block (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z)
@@ -38,11 +39,27 @@ theorem writeDomain_of_block (hv : (epbsSystem ep V).Valid r)
     (hS : SlotStartAttestLocks r C (a + 1))
     (hFX : ∃ X ∈ (Reads.atCut r v (a + 1)).node.fg.tree, X.root = x.root ∧
       (Reads.atCut r v (a + 1)).node.fg.Anc (Reads.atCut r v (a + 1)).node.fg.F X) :
-    WriteDomain r v a p x :=
-  writeDomain_of_lineViable hv <| writeLineViable_of_block hv hnc ha hon hxC <|
+    WriteDomain r v a p x := by
+  by_cases hdl : evtTime r a < (Family.params (Reads.atCut r v a)).ts
+      ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) +
+      (Family.params (Reads.atCut r v a)).Δ
+  swap
+  · rw [writeDomain_iff]
+    intro _ _ _ _ _ _ _ _ hlt
+    exact absurd hlt hdl
+  have hkt : r.2.cutTime (a + 1) < 4 * r.1.ΔAC * (C.slot : Int) + r.1.ΔAC := by
+    have hts : (Family.params (Reads.atCut r v a)).ts
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) =
+        4 * r.1.ΔAC * ((Family.params (Reads.atCut r v a)).slot (evtTime r a) : Int) := rfl
+    have hΔ : (Family.params (Reads.atCut r v a)).Δ = r.1.ΔAC := rfl
+    have he : r.2.cutTime (a + 1) = evtTime r a := rfl
+    rw [hts, hΔ] at hdl
+    rw [he, hCs]
+    exact hdl
+  exact writeDomain_of_lineViable hv <| writeLineViable_of_block hv hnc ha hon hxC <|
     writeBlockViable_of_lineTargets hv hnc hD ha hon hxC hCH hCs
       (writeBlock_lineTargets hv hnc hD hF hK hVoted (by omega) haz
-        (earlyAttestLocksOld_of_slotStart hv hS hCb))
+        (earlyAttestLocksOld_of_slotStart hv hS hCb (by omega) hkt))
       hCp (writeBlock_height hv hnc ha hon hH hxC hCp) hFX
 
 end Consensus.EpbsGoldilocks
