@@ -376,8 +376,9 @@ reason = "The armed outage call restricts run ancestry to the replayed call stor
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover"]
-to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
-reason = "The optimistic writer's three-quarter count at a later read uses the logged selection's quorum (Sleepy.Invariant's optimistic_quorum_at_call); reached only through Sleepy.Invariant and RunAncestry (the exception above)."
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The optimistic writer's three-quarter count at a later read uses the logged selection's quorum (Sleepy.Invariant's optimistic_quorum_at_call, through RunAncestry); the dispatcher read_full_of_pending_anchor also takes the next-batch cover from Service.ReadLaterCover (the exception below)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows"]
