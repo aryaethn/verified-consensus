@@ -1853,13 +1853,13 @@ private theorem supporter_admitted_early (hv : (epbsSystem ep V).Valid r)
 /-- A read's positive name either has an exact frozen receipt in the actual voter
 pool or is backed by a conflicting pair in its view. -/
 theorem supporter_receipt_at_nextSlot (hv : (epbsSystem ep V).Valid r)
-    (svc : ACServiceBefore r r.2.horizon) {x : V} {i j : Nat}
+    {stop : Time} (svc : ACServiceBefore r stop) {x : V} {i j : Nat}
     {Q q : Tally (Fintype.card V)} {c a : HeadVote (Fintype.card V)}
     (hQ : Q ∈ Reads.talliesAt r x i) (hi : i < r.2.events.length)
     (hx : r.2.point.HonestAt x (evtTime r i)) (hk : Q.kind = .regular ∨ Q.kind = .optimistic)
     (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j) (hqc : q.emittedHead = some c)
     (hc : r.2.point.HonestAt (r.2.key c.signer) q.time) (hs : c.slot = Q.slot + 1)
-    (ha : a ∈ Q.heads.support) :
+    (hjb : evtTime r j ≤ stop) (ha : a ∈ Q.heads.support) :
     let y := r.2.key c.signer
     let sp := Family.params (Reads.atCut r y j)
     ∃ W, q.heads = AC.views sp W q.frame q.time false ∧ a.slot = sp.slot q.time - 1 ∧
@@ -1898,9 +1898,7 @@ theorem supporter_receipt_at_nextSlot (hv : (epbsSystem ep V).Valid r)
     unfold AC.views
     simp only [hne, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
     exact (AC.merge_base _ _ _ _ _).1 hbase
-  have hjh := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
-    (j + 1) (head_cast_sends hv hq hqc).1.2.1
-  have hcounts := hret hjh a x k hkSend hkHon hk0 hkEarly hl
+  have hcounts := hret hjb a x k hkSend hkHon hk0 hkEarly hl
   refine ⟨W, hview, hprev.symm, ?_⟩
   rcases hcounts with h | ⟨b, hb, d, hd, hbd, hbs, hds, hbk, hdk⟩
   · refine Or.inl ⟨held rfl h, ?_, hblocks, hentry⟩
@@ -1912,15 +1910,15 @@ theorem supporter_receipt_at_nextSlot (hv : (epbsSystem ep V).Valid r)
 /-- A regular or optimistic positive ballot is represented in the actual next-slot
 voter view, even when the confirmation itself occurs after that view was read. -/
 theorem supporter_relay_to_nextSlot (hv : (epbsSystem ep V).Valid r)
-    (svc : ACServiceBefore r r.2.horizon) {x : V} {i j : Nat}
+    {stop : Time} (svc : ACServiceBefore r stop) {x : V} {i j : Nat}
     {Q q : Tally (Fintype.card V)} {c a : HeadVote (Fintype.card V)}
     (hQ : Q ∈ Reads.talliesAt r x i) (hi : i < r.2.events.length)
     (hx : r.2.point.HonestAt x (evtTime r i)) (hk : Q.kind = .regular ∨ Q.kind = .optimistic)
     (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j) (hqc : q.emittedHead = some c)
     (hc : r.2.point.HonestAt (r.2.key c.signer) q.time) (hs : c.slot = Q.slot + 1)
-    (ha : a ∈ Q.heads.support) : HoldsOrEquivocates q.heads a := by
+    (hjb : evtTime r j ≤ stop) (ha : a ∈ Q.heads.support) : HoldsOrEquivocates q.heads a := by
   obtain ⟨_, _, _, ⟨h, _⟩ | ⟨b, hb, d, hd, hbd, hbk, hdk, hbs, hds⟩⟩ :=
-    supporter_receipt_at_nextSlot hv svc hQ hi hx hk hq hqc hc hs ha
+    supporter_receipt_at_nextSlot hv svc hQ hi hx hk hq hqc hc hs hjb ha
   · exact holdsOrEquivocates_iff.mpr (Or.inl h)
   apply holdsOrEquivocates_iff.mpr
   by_cases h : a ∈ q.heads.held
@@ -1930,12 +1928,13 @@ theorem supporter_relay_to_nextSlot (hv : (epbsSystem ep V).Valid r)
 /-- Every name held by the successor cast is represented in the regular view of
 its predecessor slot, including names backed by two distinct pool entries. -/
 theorem nextSlot_held_relay_to_regular (hv : (epbsSystem ep V).Valid r)
-    (svc : ACServiceBefore r r.2.horizon) {x : V} {i j : Nat}
+    {stop : Time} (svc : ACServiceBefore r stop) {x : V} {i j : Nat}
     {Q q : Tally (Fintype.card V)} {c a : HeadVote (Fintype.card V)}
     (hQ : Q ∈ Reads.talliesAt r x i) (hx : r.2.point.HonestAt x (evtTime r i))
     (hk : Q.kind = .regular) (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
     (hqc : q.emittedHead = some c) (hc : r.2.point.HonestAt (r.2.key c.signer) q.time)
-    (hs : c.slot = Q.slot + 1) (ha : a ∈ q.heads.held) : HoldsOrEquivocates Q.heads a := by
+    (hs : c.slot = Q.slot + 1) (hib : evtTime r i ≤ stop)
+    (ha : a ∈ q.heads.held) : HoldsOrEquivocates Q.heads a := by
   obtain ⟨W, hview, hW, _⟩ := nextSlot_voter_pool hv svc hq hqc hc
   rw [hview] at ha
   obtain ⟨has, ha⟩ := AC.views_held_counts ha
@@ -1973,7 +1972,7 @@ theorem nextSlot_held_relay_to_regular (hv : (epbsSystem ep V).Valid r)
         (by linarith [r.1.ΔAC_pos])
     have hd : deadline r x i (evtTime r k) r.1.ΔAC ≤ evtTime r i := by linarith
     exact holdsOrEquivocates_iff.mpr (regular_relay_at_call hv svc hh ha ht0 hx he hcut
-      (hd.trans (laws.cutTime_le_horizon (i + 1) hi)) hd hQ' hk (hbs.trans has))
+      (hd.trans hib) hd hQ' hk (hbs.trans has))
   rcases ha with ha | ⟨b, hb, d, hd, hbd, hbs, hds, hbk, hdk⟩
   · exact relay rfl ha
   apply holdsOrEquivocates_iff.mpr

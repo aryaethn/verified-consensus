@@ -367,6 +367,45 @@ private theorem outage_older_origin_view (clean : CleanRun r) (hout : OutagePoli
       (by omega) hfull he hℓ hfr hjoin (tallyDelta_eq e ▸ hrow) hB hBr
     exact ⟨P, v, B, u, henv hP, hv, hbW, hBr, hbind⟩
 
+open Classical in
+/-- The successor's equivocating signers are charged to the outage opponents
+at the predecessor's (possibly truncated) regular lookahead. -/
+private theorem outage_successor_fault_budget (hv : (epbsSystem ep V).Valid r)
+    (hout : OutagePolicy r T b₀ b₁) (s : Nat)
+    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (hne : (r.2.sel (.c1 s)).Nonempty) :
+    2 * ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k)
+      (min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon)).card <
+        min (Fintype.card V) ep.headSeats := by
+  obtain ⟨_, hhalf, _⟩ := outage_counted_casts hv hout s ht hne
+  have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 s)
+  change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hsel
+  refine (Nat.mul_le_mul_left 2 (Finset.card_le_card ?_)).trans_lt
+    (hhalf.trans_eq (hsel.trans (min_comm ep.headSeats _)))
+  intro k hk
+  obtain ⟨hseat, hf⟩ := Finset.mem_filter.mp hk
+  exact Finset.mem_filter.mpr ⟨hseat, Finset.mem_union_right _ (by
+    simpa only [EnvPoint.HonestAt, not_not] using hf)⟩
+
+open Classical in
+/-- Both kinds of adjacent origin and the older-origin induction give the same
+strict cover of the actual pre-stop emitting view. -/
+private theorem outage_origin_view_cover (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    (svc : ACServiceBefore r b₀) {a : HeadVote (Fintype.card V)} {j s : Nat} {x : Node}
+    (votes : OutageVotesBefore r b₀ j) (hx : OriginBy r b₀ s x) (hs : s < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (ha : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (ht : evtTime r j ≤ b₀) (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x) :
+    ∃ S : Finset (Fin (Fintype.card V)),
+      (∀ k ∈ S, k ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun b => b.signer = k).card ∨
+          ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧ Extends q.frame x c.target)) ∧
+      (q.heads.participants.filter fun k => k ∉ S ∨
+        1 < (q.heads.held.filter fun b => b.signer = k).card).card < S.card :=
+  origin_view_cover clean svc hx hs hq ha hy ht hF
+    (fun hold => outage_older_origin_view clean hout svc votes hx hold hq ha hy ht hF)
+    (outage_successor_fault_budget clean.1 hout s)
+
 private theorem outage_compatible_of_event (clean : CleanRun r)
     (hout : OutagePolicy r T b₀ b₁) (svc : ACServiceBefore r b₀)
     {j s : Nat} {x z : Node} (hx : OriginBy r b₀ s x) (votes : OutageVotesBefore r b₀ j)
