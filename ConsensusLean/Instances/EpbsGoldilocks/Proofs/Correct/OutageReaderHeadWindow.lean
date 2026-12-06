@@ -285,12 +285,12 @@ theorem head_holder_cast_resolved {r : (epbsSystem ep V).Run} {avail : PayloadId
   sorry
 
 open Classical in
-/-- **`OutageReaderHeadInWindow` from the head domain** (its unfolded statement). The raw head
-follows the scored slot's majority: the ready holders' casts are held and resolved
-(`head_holder_cast_resolved`) and above `a` (the slot-indexed carry, the scored slot being after
-the first restored one), and outnumber the opponents (`head_cover_counts`); the anchor and domain
-conditions are `OutageReaderHeadDomain`. -/
-theorem outageReaderHeadInWindow_of_domain' (domain : OutageReaderHeadDomain ep V) :
+/-- **The outage raw head extends the source read, at any post-recovery read, from the head
+domain and the carry.** The raw head follows the scored slot's majority: the ready holders'
+casts are held and resolved (`head_holder_cast_resolved`) and above `a` (the slot-indexed carry,
+the scored slot being after the first restored one), and outnumber the opponents
+(`head_cover_counts`); the anchor and domain conditions are `OutageReaderHeadDomain`. -/
+theorem outageReaderHead_of_domain_core (domain : OutageReaderHeadDomain ep V) :
     OutagePostWindowCarry ep V →
     ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
       CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
@@ -299,10 +299,9 @@ theorem outageReaderHeadInWindow_of_domain' (domain : OutageReaderHeadDomain ep 
       let k := ((epbsSystem ep V).trace r).endCut t
       let a := confirmedRead r x T
       let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
-      let sp := Family.params (Reads.atCut r y k)
-      outageReaderHeadDeadline r y k ≤ outageWinEnd sp b₁ r.2.horizon →
       Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k) := by
-  intro carry r avail T b₀ b₁ x y t clean adm hout pre post hx ht hy k a Φ sp _ hfloor
+  intro carry r avail T b₀ b₁ x y t clean adm hout pre post hx ht hy k a Φ hfloor
+  let sp := Family.params (Reads.atCut r y k)
   have hv := clean.1
   have hnc := clean.2
   have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
@@ -352,7 +351,21 @@ theorem outageReaderHeadInWindow_of_domain' (domain : OutageReaderHeadDomain ep 
 /-- **`OutageReaderHeadInWindow` from the head domain.** -/
 theorem outageReaderHeadInWindow_of_domain (domain : OutageReaderHeadDomain ep V) :
     OutageReaderHeadInWindow ep V :=
-  outageReaderHeadInWindow_iff.mpr (outageReaderHeadInWindow_of_domain' domain)
+  outageReaderHeadInWindow_iff.mpr fun carry r _ _ _ _ _ _ _ clean adm hout pre post hx ht hy _ =>
+    outageReaderHead_of_domain_core domain carry r clean adm hout pre post hx ht hy
+
+/-- **`OutageReaderHeadLate` from the head domain**: the same majority, the scored slot being
+after the first restored one at every post-recovery read. -/
+theorem outageReaderHeadLate_of_domain (domain : OutageReaderHeadDomain ep V) :
+    OutageReaderHeadLate ep V :=
+  outageReaderHeadLate_iff.mpr fun carry r _ _ _ _ _ _ _ clean adm hout pre post hx ht hy _ =>
+    outageReaderHead_of_domain_core domain carry r clean adm hout pre post hx ht hy
+
+/-- **`OutageReaderHead` from the head domain and the slot-indexed carry.** -/
+theorem outageReaderHead_of_domain (domain : OutageReaderHeadDomain ep V)
+    (carry : OutagePostWindowCarry ep V) : OutageReaderHead ep V :=
+  outageReaderHead_of_inWindow_of_late (outageReaderHeadInWindow_of_domain domain)
+    (outageReaderHeadLate_of_domain domain) carry
 
 end Consensus.EpbsGoldilocks.Correct
 
