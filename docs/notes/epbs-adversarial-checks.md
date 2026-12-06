@@ -6368,3 +6368,64 @@ re-adds a fresh unclipped lock ⪰ x. §74b stands (argued).**
    Late PTC flips (`liveNo ∨ pair`) are possible, but no read after it consults the PTC at X.
 3. **Monotonicity is not threatened.** Before the cutoff a ready y reads ⪰ x; after it, the slot-s
    count gives FULL. y cannot read x and later read the EMPTY side.
+
+### §75: OutageReaderCover (base c8d20b1105, Proofs/Correct/OutageReadPoint.lean:50) — the delivery band does not exist; turnout is the real gap (open)
+
+*Gate geometry.* The restored slot s has b₁ ≤ ts(s)+Δ. The gate is regular(s) at ts(s)+6Δ, with
+early support cut ts(s)+2Δ (Spec/AC.lean `regular`: stamps < ts(s)+2Δ).
+
+*(ii) Delivery fits the early cut for every quantified gate.*
+- A holder's slot-s ballot is cast at τ ≤ ts(s)+Δ: `restored_gate_holder_cast`. For a deadline
+  cast, τ = ts(s)+Δ ≥ b₁.
+- PostStopService serves it at y with `ServedBy` deadline d = max(max(τ,b₁), lastRestart_y) + Δ, and
+  the processing event is strictly before d.
+- y is ready at t with look-back c = max(cDur, η−1) ≥ (12k+6)Δ, and the gate is y's latest gate, so
+  t < ts(s+1)+6Δ. Hence lastRestart_y ≤ t − c < ts(s).
+- So d ≤ ts(s)+2Δ: the ballot is held with stamp < ts(s)+2Δ and is in the early support.
+- The target block is resolved the same way: PostStopService `relay`, with deadline
+  max(ts(s), b₁) + Δ ≤ ts(s)+2Δ.
+- Early holder casts (τ < b₁) are served by b₁+Δ ≤ ts(s)+2Δ, which also fits.
+- **So no transitional band arises from service deadlines.** If B's band is something else, B should
+  state the exact failing inequality.
+
+*The real gap is turnout, not delivery.*
+- `cover`'s regular disjunct needs P < 2·score(⪰ a) in the gate's view (participants from the ⊤ view).
+- The holders' supported ballots ⪰ a count |H|.
+- Participants also include:
+  - faulty seats F;
+  - honest *non-retained* casters Z: joined (restart ≤ ts(s−1)) but not ready over the η look-back,
+    e.g. nodes that woke during the outage.
+- The η-committee clause bounds only *charged* (compromised) members against retained-ready ones.
+  It says nothing about |Z| (E's correction to §68c).
+- Z's slot-s ballots need not extend a. Their slot-(s−1) views (cut freeze(s) = ts(s)−Δ, possibly
+  before b₁+Δ) are adversarial under OutageNet, and their anchors can be old.
+- So |Z| + |F| ≥ |H| makes `cover` fail at this gate: no majority ⪰ a, and possibly no confirmation.
+- **This decomposition can fail unless a lemma bounds Z** (Z's ballots extend a, or holders > P/2).
+  I have not built the full run. It needs a concrete OutagePolicy with many wakers during
+  [b₀, b₁], which the regime explicitly allows ("validators may fall asleep during the outage").
+
+*Is frozen OutageReadPoint threatened?* Not established.
+- Since c ≥ (12k+6)Δ exceeds the outage budget, a ready y at t ≥ b₁+9Δ has been awake since before
+  b₀. Its pre-stop record is then ⪰ a (`outage_prefix_vote_line` / pre-stop prefix), and `record`
+  only deepens, so latestConfirmed ⪰ a survives without the gate.
+- The read also needs outputHead ⪰ a (the `head` clause). That holds through y's live fast locks
+  ⪰ a while they are unexpired.
+- After they expire, it needs the walk's majority for a in the read's view. That is the same Z
+  turnout question in a later slot.
+- So: the frozen statement holds iff turnout holds at the read slot. The gate's `cover` is
+  avoidable, by carrying the pre-stop record instead.
+
+*(i) E's `RunExtends (confirmedRead x T) b.target`* for an actual restored ballot b whose signer is
+retained-ready at the writer's deadline d.
+- Retention at d with look-back c ≥ (12k+6)Δ covers b's cast time, so the signer was ready and
+  honest at its cast, i.e. a holder.
+- So (i) is exactly E's HolderLine at the cast. It holds given E's Persists induction, which I
+  argued in §68 but have not checked.
+- Non-retained signers (Z) are the open part, as above.
+
+*What to establish next.*
+- From E: the exact committee/intersection lemma. Does it bound the non-retained honest participants
+  of a restored slot, or only the charged ones?
+- If only the charged ones: switch the reader route from the gate's `cover` to the pre-stop record
+  carry, and prove the head clause by live-lock anchoring, with expiry ≥ the outage length + 9Δ.
+  If expiry falls short, it is a candidate frozen issue for fradamt, pending a concrete run.
