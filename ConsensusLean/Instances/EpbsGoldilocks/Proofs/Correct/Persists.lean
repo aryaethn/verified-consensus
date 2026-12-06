@@ -232,9 +232,9 @@ theorem outage_regular_fast_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁
   exact ⟨a, ha, j, hji', hs, hR, hE, hlf.trans (runExtends_of_tally hv hi hy hq path)⟩
 
 open Classical in
-/-- An optimistic writer's actual quorum contains a holder. Unlike the
-regular writer, its supporting HEAD may have been emitted in the same event. -/
-theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ z : Time}
+/-- An optimistic writer may use a same-event HEAD, before the voting deadline. -/
+private theorem outage_optimistic_writer_cast_before_deadline {r : (epbsSystem ep V).Run}
+    {T b₀ b₁ z : Time}
     (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
     (hz : z ≤ r.2.horizon)
     {l : Lock} {n : Nat} {y : V} {i : Nat} {q : Tally (Fintype.card V)} {x : Node}
@@ -243,7 +243,7 @@ theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ z
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     let R := (r.2.point.retain z).readyAt c z
     max 0 (z - η) ≤ 4 * r.1.ΔAC * q.slot →
-    4 * r.1.ΔAC * q.slot + r.1.ΔAC ≤ z → evtTime r i ≤ z →
+    4 * r.1.ΔAC * q.slot ≤ z → evtTime r i ≤ z →
     ∃ a ∈ q.heads.support, ∃ j ≤ i, a.slot = q.slot ∧ r.2.key a.signer ∈ R ∧
       EmittedAt r a j ∧ RunExtends r l.target a.target := by
   intro η c R hstart hvote htime_le
@@ -259,8 +259,8 @@ theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ z
   change K.card = min ep.headSeats (Fintype.card V) at hcard
   have hne : K.Nonempty := Finset.card_pos.mp
     (hcard ▸ lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
-  have counts : 2 * B.card < K.card := (outage_vote_signer_counts hout q.slot z hz hne
-    ⟨hstart.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le), hvote⟩).2
+  have counts : 2 * B.card < K.card := (outage_signer_counts_in_slot hout q.slot z hz hne
+    ⟨le_rfl, lt_add_of_pos_right _ (Int.mul_pos (by decide) r.1.ΔAC_pos)⟩ ⟨hstart, hvote⟩).2
   have hquorum := Confirmation.actual_quorum_of_optimisticSelect hselect
     (.refl : Extends q.frame x x)
   have hseats : K.card = sp.committeeSize := hcard.trans (min_comm ..)
@@ -282,6 +282,24 @@ theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ z
   exact ⟨a, ha, j, Nat.le_of_lt_succ hj, (backed a ha).1, hR, hE,
     hlx.trans (runExtends_of_tally hv hi hy hq hxa)⟩
 
+open Classical in
+/-- An optimistic writer's actual quorum contains a holder, possibly emitted
+in the same event. -/
+theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ z : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    (hz : z ≤ r.2.horizon)
+    {l : Lock} {n : Nat} {y : V} {i : Nat} {q : Tally (Fintype.card V)} {x : Node}
+    (hw : WrittenBy r l n y i q x) (hk : q.kind = .optimistic) :
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    max 0 (z - η) ≤ 4 * r.1.ΔAC * q.slot →
+    4 * r.1.ΔAC * q.slot + r.1.ΔAC ≤ z → evtTime r i ≤ z →
+    ∃ a ∈ q.heads.support, ∃ j ≤ i, a.slot = q.slot ∧ r.2.key a.signer ∈ R ∧
+      EmittedAt r a j ∧ RunExtends r l.target a.target :=
+  fun start vote => outage_optimistic_writer_cast_before_deadline hv hout hz hw hk start
+    ((le_add_of_nonneg_right r.1.ΔAC_pos.le).trans vote)
+
 /-- A post-stop writer's tally cannot reach back past the lower window bound:
 even the delayed regular tally is at most six Δ after its voting slot starts. -/
 private theorem outage_post_stop_writer_window {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
@@ -291,31 +309,27 @@ private theorem outage_post_stop_writer_window {r : (epbsSystem ep V).Run} {T b�
     (hji : j ≤ i) (hi : i < r.2.events.length) (afterStop : b₀ < evtTime r j) :
     let sp := Family.params (Reads.atCut r y j)
     let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
-    evtTime r i ≤ z → sp.ts (sp.slot (evtTime r i)) + sp.Δ ≤ z →
+    evtTime r i ≤ z →
       T < sp.ts q.slot ∧ ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts q.slot ∧
-        sp.ts q.slot + sp.Δ ≤ z ∧ evtTime r j ≤ z := by
-  intro sp z htime hphase
+        sp.ts q.slot ≤ evtTime r j ∧
+        (q.kind = .regular → sp.ts q.slot + sp.Δ ≤ evtTime r j) ∧ evtTime r j ≤ z := by
+  intro sp z htime
   obtain ⟨_, hj, _, hq, _, _, hconfirm, _⟩ := writtenBy_iff.mp written
   have ht : q.time = evtTime r j := (tally_frame_retained r.2 hv y j hj q hq).1
   have hΔ : 0 < sp.Δ := r.1.ΔAC_pos
   have hjz := evtTime_mono hv hji hi
   have hnon := evtTime_nonneg hv j
-  have mono := Family.clock_slot_mono (L := Reads.atCut r y j) hjz
-  have hphase' : sp.ts q.slot + sp.Δ ≤ z := by
-    apply (add_le_add_left ((ProtocolBlocks.ts_le_iff sp).2 ?_) sp.Δ).trans hphase
+  have regularPhase (hk : q.kind = .regular) : sp.ts q.slot + sp.Δ ≤ evtTime r j := by
+    obtain ⟨_, _, _, _, _, hr, _, _, _, _⟩ := Family.regular_event hv y hq hk
+    rw [← ht, (AC.regTally_iff.mp hr).1]
+    simp only [Goldilocks.AC.ACParams.ts, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+    linarith
+  have start : sp.ts q.slot ≤ evtTime r j := by
     rcases Compat.confirms_iff.mp hconfirm with ⟨hk, _⟩ | ⟨hk, _⟩
-    · obtain ⟨_, _, _, _, _, hr, _, _, _, _⟩ := Family.regular_event hv y hq hk
-      apply Int.le_trans _ (show (sp.slot (evtTime r j) : Int) ≤ sp.slot (evtTime r i) by
-        exact_mod_cast mono)
-      apply (ProtocolBlocks.ts_le_iff_le_slot sp hnon _).mp
-      have hreg := (AC.regTally_iff.mp hr).1
-      rw [← ht, hreg]
-      have hts := (ProtocolBlocks.ts_le_iff sp).2 (show (q.slot : Int) ≤ (q.slot + 1 : Nat) by
-        exact_mod_cast Nat.le_succ q.slot)
-      exact hts.trans (le_add_of_nonneg_right (by positivity))
+    · exact (le_add_of_nonneg_right hΔ.le).trans (regularPhase hk)
     · have hslot := (AC.optTally_iff.mp (Family.optimistic_event hv y hq hk)).1
       rw [hslot, ht]
-      exact_mod_cast mono
+      exact (ProtocolBlocks.ts_le_iff_le_slot sp hnon _).2 le_rfl
   have delay : evtTime r j ≤ sp.ts q.slot + 6 * sp.Δ := by
     rw [← ht]
     rcases Compat.confirms_iff.mp hconfirm with ⟨hk, _⟩ | ⟨hk, _⟩
@@ -331,7 +345,7 @@ private theorem outage_post_stop_writer_window {r : (epbsSystem ep V).Run} {T b�
   change T + ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC ≤ b₀ at lag
   push_cast at lag
   change evtTime r j ≤ 4 * r.1.ΔAC * (q.slot : Int) + 6 * r.1.ΔAC at delay
-  refine ⟨?_, ?_, hphase', hjz.trans htime⟩
+  refine ⟨?_, ?_, start, regularPhase, hjz.trans htime⟩
   · change T < 4 * r.1.ΔAC * (q.slot : Int)
     linarith only [lag, afterStop, delay, hk]
   rw [ProtocolBlocks.outageWinStart_eq]
@@ -382,8 +396,7 @@ private theorem outage_live_fast_of_lines {r : (epbsSystem ep V).Run} {T b₀ b�
     (stop_nonneg : 0 ≤ b₀)
     (window : ∀ y i, i < cut → b₀ < evtTime r i →
       let sp := Family.params (Reads.atCut r y i)
-      let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
-      evtTime r i ≤ z ∧ sp.ts (sp.slot (evtTime r i)) + sp.Δ ≤ z)
+      evtTime r i ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon)
     (line : ∀ (v : V) (j s : Nat), j < cut → j < r.2.events.length → b₀ < evtTime r j →
       let sp := Family.params (Reads.atCut r v j)
       let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
@@ -460,20 +473,21 @@ private theorem outage_live_fast_of_lines {r : (epbsSystem ep V).Run} {T b₀ b�
       have fast : FastWriter r l y i q := fastWriter_iff.mpr fun hk hf' => by
         obtain ⟨f, x', hf', hfx, hcx', hsc, hB, hne⟩ := Compat.fastWrites_iff.mp (hfast hk hf')
         exact ⟨f, x', lift (hEq ▸ hf'), hfx, hcx', hsc, hB, hne⟩
-      obtain ⟨hzi, hphase⟩ := window y i hi afterStop
-      obtain ⟨later, hw₀, hw₁, hw₂⟩ := outage_post_stop_writer_window hout clean.1 written
-        le_rfl hil afterStop hzi hphase
+      obtain ⟨later, hw₀, start, phase, hw₂⟩ := outage_post_stop_writer_window hout clean.1 written
+        le_rfl hil afterStop (window y i hi afterStop)
       let sp := Family.params (Reads.atCut r y i)
       have hlook := (outage_window_start_le hout (Fintype.card_pos_iff.mpr ⟨y⟩)
         clean.1.horizon_nonneg).trans hw₀
       have hz := ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon
       rcases Compat.confirms_iff.mp hcx with h | h
       · obtain ⟨b, _, k, hki, hb, hR, hE, hbelow⟩ :=
-          outage_regular_fast_writer_cast clean.1 hout hz written fast h.1 hf hlook hw₁ hw₂
+          outage_regular_fast_writer_cast clean.1 hout hz written fast h.1 hf hlook
+            ((phase h.1).trans hw₂) hw₂
         exact run_extends_total clean
           (line y i q.slot hi hil afterStop later hw₀ k hki.le b hb hR hE) hbelow
       · obtain ⟨b, _, k, hki, hb, hR, hE, hbelow⟩ :=
-          outage_optimistic_writer_cast clean.1 hout hz written h.1 hlook hw₁ hw₂
+          outage_optimistic_writer_cast_before_deadline clean.1 hout hz written h.1 hlook
+            (start.trans hw₂) hw₂
         exact run_extends_total clean
           (line y i q.slot hi hil afterStop later hw₀ k hki b hb hR hE) hbelow
   have atCut (y : V) (i : Nat) (hi : stop ≤ i) (hic : i ≤ cut) (hy : HonestCut r y i) :
@@ -559,8 +573,7 @@ theorem outage_holder_and_fast_lines {r : (epbsSystem ep V).Run} {T b₀ b₁ : 
     (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a) (stop_nonneg : 0 ≤ b₀)
     (window : ∀ y i, i < cut → b₀ < evtTime r i →
       let sp := Family.params (Reads.atCut r y i)
-      let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
-      evtTime r i ≤ z ∧ sp.ts (sp.slot (evtTime r i)) + sp.Δ ≤ z)
+      evtTime r i ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon)
     (step : ∀ i < cut, b₀ < evtTime r i → OutageHolderLine (r := r) hn T b₀ b₁ a i →
       (∀ k ≤ i, OutageLiveFastCompatible r a k) →
       let sp := clock ep (Model.pubOf r.1) hn
@@ -579,7 +592,7 @@ theorem outage_holder_and_fast_lines {r : (epbsSystem ep V).Run} {T b₀ b₁ : 
         intro y i j hi hil afterStop sp z η c R later hw k hki b hb hR hem
         have ht := evtTime_mono clean.1 hki hil
         exact line k (hki.trans_lt hi) b hem hR (hb ▸ later) (hb ▸ hw)
-          (ht.trans (window y i (hi.trans_le hnc) afterStop).1))).2
+          (ht.trans (window y i (hi.trans_le hnc) afterStop)))).2
   suffices all : ∀ n ≤ cut, OutageHolderLine (r := r) hn T b₀ b₁ a n ∧
       (∀ k ≤ n, OutageLiveFastCompatible r a k) from
     ⟨(all cut le_rfl).1, (all cut le_rfl).2 cut le_rfl⟩
@@ -2699,25 +2712,8 @@ theorem outage_holder_writer_of_window {r : (epbsSystem ep V).Run}
     rw [hframe] at compare
     exact compare
   have hΔ : 0 < sp.Δ := r.1.ΔAC_pos
-  have phase : evtTime r i = sp.ts (s + 1 : Nat) + 2 * sp.Δ := by
-    rw [htime]
-    simp only [Goldilocks.AC.ACParams.ts, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
-    ring
-  have hslot : sp.slot (evtTime r i) = s + 1 := by
-    apply slot_of_mem sp (s + 1) <;> rw [phase]
-    · linarith
-    · simp only [Goldilocks.AC.ACParams.ts, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
-      linarith
   have window (_ : V) (k : Nat) (hk : k < i + 1) (_ : b₀ < evtTime r k) :
-      evtTime r k ≤ z ∧ sp.ts (sp.slot (evtTime r k)) + sp.Δ ≤ z := by
-    have hki := evtTime_mono clean.1 (Nat.le_of_lt_succ hk) hil
-    have hmono := slot_mono sp (evtTime_nonneg clean.1 k) hki
-    have hts := (ts_le_iff sp).2 (show (sp.slot (evtTime r k) : Int) ≤ sp.slot (evtTime r i) by
-      exact_mod_cast hmono)
-    refine ⟨hki.trans (hit.trans hz), (add_le_add_left hts sp.Δ).trans ?_⟩
-    rw [hslot]
-    have htimeout : sp.ts (s + 1 : Nat) + sp.Δ ≤ evtTime r i := by rw [phase]; linarith
-    exact htimeout.trans (hit.trans hz)
+      evtTime r k ≤ z := (evtTime_mono clean.1 (Nat.le_of_lt_succ hk) hil).trans (hit.trans hz)
   have stop₀ : 0 ≤ b₀ := (outage_source_deadline hout hn hb).1.trans
     ((le_max_right T w).trans ((le_add_of_nonneg_right hΔ.le).trans
       (outage_source_deadline hout hn hb).2.1))
@@ -2725,7 +2721,7 @@ theorem outage_holder_writer_of_window {r : (epbsSystem ep V).Run}
     window (by
       intro u k t hk hkl hstop sp' z' η c R later' hw' m hm b hbs hR hEm
       exact previous m (lt_of_le_of_lt (hm.trans (Nat.le_of_lt_succ hk)) hij) b hEm hR
-        (hbs ▸ later') (hbs ▸ hw') ((evtTime_mono clean.1 hm hkl).trans (window u k hk hstop).1))).1
+        (hbs ▸ later') (hbs ▸ hw') ((evtTime_mono clean.1 hm hkl).trans (window u k hk hstop)))).1
   have tick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)) := by
     change r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * ↑(s + 1) + 2 * r.1.ΔAC)) at hi
     rw [← show (4 * r.1.ΔAC * ↑(s + 1) + 2 * r.1.ΔAC : Time) =
