@@ -780,6 +780,38 @@ theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
       (Reads.atCut r v (a + 1)).node.fg.Anc X (Reads.atCut r v (a + 1)).node.fg.F :=
   (optimistic_select_held_core hv hnc he hc hva hU hsel hxc hS hD hDC hW).imp_right And.left
 
+/-- **A fast lock above a prefix `x` of the selection, when every later frame of the event holds
+`x`'s block.** -/
+theorem optimistic_select_held_prefix_of_frames (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {a p : Nat}
+    {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x c : Node}
+    {U : State (Fintype.card V)} (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hva : r.2.point.HonestAt v (evtTime r a))
+    (hU : OptimisticInput en ℓ (evtTime r a) U)
+    (hsel : Confirmation.optimisticSelect (Family.params (Reads.atCut r v a))
+      (eraseFrame ℓ.frame) (evtTime r a) (AC.joined (Family.params (Reads.atCut r v a)) U
+        (evtTime r a)) (AC.veto (Family.params (Reads.atCut r v a)) U (eraseFrame ℓ.frame)
+        (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some c)
+    (hxc : Extends (eraseFrame ℓ.frame) x c)
+    (hS : SelectionStable r v a p x) (hD : WriteDomain r v a p x)
+    (hDC : DeadlineClip r v a p x)
+    (hA : ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
+      (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+      ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+        (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) :
+    ∃ l ∈ (Reads.atCut r v (a + 1)).node.ac.locks, l.fast = true ∧
+      l.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a) ∧
+      (Family.params (Reads.atCut r v a)).slot (evtTime r a) + 2 ≤ l.expiry ∧
+      RunExtends r x l.target ∧
+      ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root := by
+  rcases optimistic_select_held_core hv hnc he hc hva hU hsel hxc hS hD hDC
+      (fun p' e' ℓ' h1 h2 h3 hn => absurd (hA p' e' ℓ' h1 h2 h3) hn) with h |
+      ⟨-, p', e', ℓ', h1, h2, h3, hn⟩
+  · exact h
+  · exact absurd (hA p' e' ℓ' h1 h2 h3) hn
+
 /-- **The selection's own fast lock, when every later frame of the event holds `x`'s block.** -/
 theorem optimistic_select_held_expiry (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {a p : Nat}
