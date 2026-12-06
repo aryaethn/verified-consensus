@@ -17,6 +17,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -110,6 +111,48 @@ def HealedHeadCovers (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : 
 theorem healedHeadCovers_iff {y : V} {k : Nat} {x : Node} : HealedHeadCovers r y k x ↔
     let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
     RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k) := Iff.rfl
+
+/-- Split the raw-head obligation at the time of the writer, not the time of the
+earlier read. A write exactly at the deadline belongs to the pre-base case. -/
+theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
+    {d : Time} {y : V} {j k : Nat} (hj : HonestCut r y j)
+    (pre : (∀ e < j, ∀ p m,
+      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m →
+        evtTime r e ≤ d) → HealedHeadCovers r y k (confirmedReadAtCut r y j))
+    (post : ∀ e < j, ∀ p m, d < evtTime r e → r.2.point.HonestAt y (evtTime r e) →
+      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m →
+      HealedHeadCovers r y k (confirmedReadAtCut r y j)) :
+    HealedHeadCovers r y k (confirmedReadAtCut r y j) := by
+  classical
+  by_cases h : ∃ e < j, ∃ p m, d < evtTime r e ∧
+      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m
+  · obtain ⟨e, hej, p, m, he, hw⟩ := h
+    have ht : evtTime r e ≤ r.2.cutTime j := cutTime_le hv (by omega) hj.1
+    exact post e hej p m he (fun hf => hj.2 (r.2.point.faultyAt_mono ht hf)) hw
+  · apply pre
+    intro e hej p m hw
+    exact le_of_not_gt fun he => h ⟨e, hej, p, m, he, hw⟩
+
+/-- Both kinds of healed source carry their exact refined prefixes to honest
+ballots strictly after the source slot. This does not claim that a particular
+reader has admitted enough of those ballots into its output view. -/
+theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR d z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (carry : CarriedOn r g z d z (fun _ _ => True)) {x q : Node}
+    (hx : RunExtends r x q)
+    (hq : RefinedSourceOf r (ResetSources r g z) q ∨
+      ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
+        r.2.point.HonestAt v (evtTime r e)) :
+    ∃ m, ∀ c i, EmittedAt r c i → m < c.slot → r.2.cutTime (i + 1) ≤ z →
+      RunExtends r x c.target := by
+  rcases hq with hreset | hconf
+  · obtain ⟨l, n, hl, hql⟩ := refinedSourceOf_iff.mp hreset
+    refine ⟨l.slot, fun c i hc hs hiz => runExtends_trans (runExtends_trans hx hql) ?_⟩
+    exact resetSource_below_ballot hv hnc hD hAdm hl hc hiz hs
+  · obtain ⟨v, e, p, m, hw, hd, hez, hon⟩ := hconf
+    have hc := (carriedOn_iff.mp carry v e p q m hw hd hez hon trivial).2.1
+    exact ⟨m, fun c i he hs hiz => runExtends_trans hx (hc c i he hs hiz)⟩
 
 /-- A prefix of the raw head need not lie below the anchor. Comparability of
 the intervening writes preserves the record independently of that head path. -/
