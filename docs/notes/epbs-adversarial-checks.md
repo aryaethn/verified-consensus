@@ -4698,3 +4698,44 @@ the committee bound.**
   record. The carried cover replaces "w ⪯ l.target".
 - Equivalently, treat a pre-base regular record as a source node in its own right, as `ConfRecord`
   already does after the base.
+
+### §56: D4's gap in §49 (ii), fresh raw regular locks — closed by eff plus unlock (argued); (b) holds in the window
+
+D4 is right: `regular` prepends the fresh f and z *raw*, and only the carried locks pass through
+`live`. Take the fresh lock L of slot σ written at ts(σ+1)+2Δ, with raw target t on B's line
+(B.slot ≤ σ−1). The first honest cast that reads it is at slot σ+2: the slot-(σ+1) casts come
+before the write. At that cast the anchor is `anchor (unlock (live …))`, where `live` clips t to
+the deepest `domain`(Φ.tree) node ⪯ t, using witnesses that may have arrived after freeze(σ+2)
+and so lie outside S.
+
+**Case eff(L) = raw (some honest exact-target chooser, or supporters strictly above; §54, §55a).**
+- A chooser's domain witness was held at its cast (≤ ts(σ)+Δ) and is relayed to every honest node
+  before freeze(σ+1). Its stamp at every receiver is < freeze(σ+2), so it is in S.
+- Viability is constant in the FrameWindow, so that witness keeps t (and every node of its path)
+  in `domain` S.
+- The anchor walk starting at ⪯ t therefore has an S-witness. The supporters' FULL steps also pass
+  the restricted gates (the targetStamp clause holds by admission; `freshFullReady` is relevant
+  only for B.slot+1 = σ+2, and then t has slot-σ supporters crossing it, so the receipts predate
+  freeze(σ+1)).
+
+**Case eff(L) demoted (raw ⟨B,EMPTY⟩ from presented ballots only, the §50 type).**
+- The danger is a late viable EMPTY child E″ of B that arrives after freeze(σ+2). Then `live` keeps
+  ⟨B,EMPTY⟩, but E″ ∉ S.
+- `unlock` at the σ+2 cast (batch σ+1 > σ) counts the slot-(σ+1) honest ballots. By X1_eff they all
+  extend ⟨B,PENDING⟩. Each passes B with a status `chooseStatus` picked: at σ+1 the split at B is
+  older, so there is no fresh gate, and B ∈ viableTree S through the slot-σ supporters' witness. So
+  each ballot is ⪰ ⟨B,FULL⟩ or ⪰ ⟨B,EMPTY⟩.
+  - If ≥ c/2 are FULL-side, then 2·conflicts ≥ c, `unlock` clips L to ⪯ ⟨B,PENDING⟩, and the walk
+    chooses at B over S, so (b) holds.
+  - Otherwise some honest slot-(σ+1) ballot is EMPTY-side (h > c/2). Its EMPTY witness was held at
+    its cast (≤ ts(σ+1)+Δ < freeze(σ+2)), so it is in S, and the anchor ⟨B,EMPTY⟩ has an S-witness.
+- So a §50-type raw EMPTY fresh lock cannot start the anchor walk at a node with no S-witness.
+  (b) holds.
+
+**Later casts.** Every later lock is a *stored* clip. A clip stored at time t (the regular at
+ts(s′−1)+2Δ, or a cast at ts(s′)+Δ) uses witnesses held at t, and the next cast's freeze is after t,
+so those witnesses are in S (§49 (ii)). Pre-cast optimistic pushes are covered by §49 (ii) as well,
+through the current-slot D.
+
+**Dependence.** The argument uses FrameWindow viability constancy. Outside the window a witness can
+lose viability between storage and cast. That is not part of (b)'s scope.
