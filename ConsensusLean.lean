@@ -442,6 +442,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.OutageSupply
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls
@@ -645,6 +646,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.RowSuppl
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionCompatibility
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionCover
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionFinalityProof
@@ -758,8 +760,13 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Geometr
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Record
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Step
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Walk
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedCandidate
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedCount
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedInduction
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedInvariant
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedPremises
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedProtection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
@@ -768,6 +775,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Window
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Premises
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SelectedEvents
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Attestations
