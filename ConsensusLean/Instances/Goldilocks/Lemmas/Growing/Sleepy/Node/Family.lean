@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.LiftFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FamilyMembers
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 
 public section
 
@@ -40,33 +42,22 @@ theorem voteExtends_of_anc {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))} {v : Vot
 /-- An origin within `b` is held while honest. -/
 theorem OriginWithin.mem {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {C : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat} {b : Time} (h : OriginWithin tr H C s b) :
-    C ∈ tr.HonestBlocksAt H := by
-  obtain ⟨x, k, CV, hx, -, hO⟩ := originWithin_iff.1 h
-  exact upTo_subset hrun (hrun.time_nonneg k)
-    (origin_mem_upTo hrun hx le_rfl hO)
+    C ∈ tr.HonestBlocksAt H :=
+  SleepyKernel.originWithin_mem hrun h
 
 /-- **Every member of the healed family is below an origin of its label within `b`**. -/
 theorem HealedOrigin.below_origin {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {g : Time} {rL rO : Nat} {C : AC.Blk sp.n (List (FG.Att sp.n))}
     {s : Nat} {b : Time} (hC : HealedOrigin tr H g rL rO C s b) :
-    ∃ O, OriginWithin tr H O s b ∧ Anc (tr.HonestBlocksAt H) C O := by
-  apply SleepyKernel.healed_below_origin hrun.antitone
-    (fun _ _ _ hx _ hc => (frameIn_at hrun hnc hx hc).2) ?_ hC
-  intro x i s C ho _
-  obtain ⟨CV, ell, D, hcall, hfl, rfl⟩ := ho.2.2.1
-  have hx := hrun.antitone (le_max_right _ _) ho.1
-  exact ⟨D, CV, hfl,
-    (AC.anc_viableAncestor ell.frame D).mono (frameIn_at hrun hnc hx hcall).2⟩
+    ∃ O, OriginWithin tr H O s b ∧ Anc (tr.HonestBlocksAt H) C O :=
+  SleepyKernel.healed_below_origin_at hrun (goldilocks_ac_projection_from hrun hnc) hC
 
 /-- A member of the healed family is held while honest. -/
 theorem HealedOrigin.mem {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
     {g : Time} {rL rO : Nat} {C : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat} {b : Time}
-    (hC : HealedOrigin tr H g rL rO C s b) : C ∈ tr.HonestBlocksAt H := by
-  obtain ⟨O, hO, hCO⟩ := hC.below_origin hrun hnc
-  by_cases h : C = O
-  · exact h ▸ hO.mem hrun
-  · exact (Anc.mem hCO h).1
+    (hC : HealedOrigin tr H g rL rO C s b) : C ∈ tr.HonestBlocksAt H :=
+  SleepyKernel.healed_mem hrun (goldilocks_ac_projection_from hrun hnc) hC
 
 /-- **Compatibility with the origins gives compatibility with the family**: a block compatible
 with every origin within `b` of label `≤ s` is compatible with every member of label `≤ s`. -/
@@ -75,10 +66,9 @@ theorem HealedOrigin.compatible_of_origins {ini}
     (hnc : NoCollRun dg tr) {g : Time} {rL rO s : Nat} {b : Time}
     {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (h : ∀ C j, OriginWithin tr H C j b → j ≤ s → Compatible (tr.HonestBlocksAt H) B C) :
-    ∀ C j, HealedOrigin tr H g rL rO C j b → j ≤ s → Compatible (tr.HonestBlocksAt H) B C := by
-  intro C j hC hj
-  obtain ⟨O, hO, hCO⟩ := hC.below_origin hrun hnc
-  exact (compatible_of_anc_left (honestBlocksAt_coherent hrun hnc) hCO (h O j hO hj).symm).symm
+    ∀ C j, HealedOrigin tr H g rL rO C j b → j ≤ s → Compatible (tr.HonestBlocksAt H) B C :=
+  SleepyKernel.healed_compatible_of_origins hrun (goldilocks_ac_projection_from hrun hnc)
+    (honestBlocksAt_coherent hrun hnc) h
 
 /-- Two blocks below two compatible blocks are compatible. -/
 theorem compatible_of_anc_both {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))} (hU : Coherent U)
@@ -96,9 +86,8 @@ theorem OnHealedChain.compatible {ini : Fin sp.n → (goldilocksNode sp).State}
     (hP : ∀ C s C' s', HealedOrigin tr H g rL rO C s b → HealedOrigin tr H g rL rO C' s' b →
       Compatible (tr.HonestBlocksAt H) C C')
     {X D : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat} (hX : OnHealedChain tr H g rL rO X b)
-    (hD : HealedOrigin tr H g rL rO D s b) : Compatible (tr.HonestBlocksAt H) X D := by
-  obtain ⟨C₀, s₀, hC₀, hXC₀⟩ := onHealedChain_iff.1 hX
-  exact compatible_of_anc_left (honestBlocksAt_coherent hrun hnc) hXC₀ (hP C₀ s₀ D s hC₀ hD)
+    (hD : HealedOrigin tr H g rL rO D s b) : Compatible (tr.HonestBlocksAt H) X D :=
+  SleepyKernel.onHealedChain_compatible (honestBlocksAt_coherent hrun hnc) hP hX hD
 
 end Consensus.Goldilocks.Compose.Growing
 
