@@ -587,6 +587,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReader
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredCastEntry
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredEarlyTimingLow
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredFirstLate
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredLockFast

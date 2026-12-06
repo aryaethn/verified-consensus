@@ -38,6 +38,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderObligat
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegular
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredCastEntry
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredNamedEntryHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredSlotScored
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkReady
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkStamps
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkTiming
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
@@ -508,24 +514,122 @@ theorem restored_cast_walk_domain_ready (clean : CleanRun r) {avail : PayloadId 
     {q : Tally (Fintype.card V)} {P : Node}
     (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
     (cast : HonestHeadAt r (r.2.key v.signer) i p v)
-    (prior : EmittedAt r u j) (earlier : j < i) (slot : v.slot = u.slot + 1)
+    (prior : EmittedAt r u j) (_earlier : j < i) (slot : v.slot = u.slot + 1)
     (restore : b₁ ≤ 4 * r.1.ΔAC * u.slot + r.1.ΔAC)
     (path : RunExtends r P u.target) (fast : OutageLiveFastCompatible r P i)
-    (above : Extends q.frame ⟨q.frame.F.root, .pending⟩ P) :
+    (above : Extends q.frame ⟨q.frame.F.root, .pending⟩ P)
+    (pre : ACServiceBefore r b₀) {σ : Nat} (origin : OriginBy r b₀ σ P)
+    (rowsAll : ∀ x n p', n ≤ i → HonestCut r x (n + 1) →
+      ∀ Y ∈ (fgBeforeCall r x n p').tree, ∀ row ∈ Y.fgPayload,
+        r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (n + 1)) →
+        CompatibleNodes r P ⟨row.T, .pending⟩)
+    (rowsRun : ∀ (row : Goldilocks.FG.Att (Fintype.card V)) (j : Nat) (t : Time)
+      (o : Wire.Object (Fintype.card V)), j < i → r.2.SendsAt (r.2.key row.val) j t →
+      o ∈ r.2.releasesAt j → o.msg = .data (.fg row) →
+      r.2.point.HonestAt (r.2.key row.val) (evtTime r j) → CompatibleNodes r P ⟨row.T, .pending⟩)
+    (carry : ∀ (w c : HeadVote (Fintype.card V)) (k m : Nat), EmittedAt r w k →
+      w.slot = u.slot + 1 → EmittedAt r c m → c.slot = u.slot →
+      let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+      let cc := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+      r.2.key c.signer ∈ (r.2.point.retain (evtTime r k)).readyAt cc (evtTime r k) →
+      RunExtends r P c.target) :
     let sp := Family.params (Reads.atCut r (r.2.key v.signer) i)
     ∀ A : State sp.n, WalkInput sp q false A →
-      (∀ B ∈ q.frame.tree, ∃ t, (B, t) ∈ A.blocks) →
-      (∃ (e : LogEntry sp) (ℓ : ACLabel (epbsAC sp)) (self : Fin sp.n) (em : AC.Em sp),
+      (∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.blocks,
+        x ∈ A.blocks ∨ (eraseBlock x.1, x.2) ∈ A.blocks) →
+      (∃ (e : LogEntry sp) (ℓ : ACLabel (epbsAC sp)),
         (eventLog r (r.2.key v.signer) i)[p]? = some e ∧ e.cut = .ac ℓ ∧ q ∈ tallyDelta e ∧
-        q.frame = eraseFrame ℓ.frame ∧ em ∈ ℓ.emits ∧ em.msg = .head v ∧
-        (epbsAC sp).step self e.acPre ℓ.frame (evtTime r i) ℓ.call =
-          AC.tryHead sp A q.frame q.time self ∧
+        q.frame = eraseFrame ℓ.frame ∧
         e.acPre.envelopes ⊆ A.envelopes ∧ e.acPre.observations ⊆ A.observations) →
       (∀ a d, q.walkDomain = some (a, d) → ∀ z, Extends q.frame z P → d z) ∧
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ P →
         ReadyPayload C A.holds (fun E => ∃ t < sp.ts (sp.slot q.time) + sp.Δ,
           (⟨E.slot, E.root, E.payload⟩, t) ∈ A.observations) id) := by
-  sorry
+  intro sp A hWI hKeep ⟨e, ℓ, he, hc, hqδ, hqf, hE, hO⟩
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨hi, hy, _⟩ := honestHeadAt_iff.mp cast
+  have hiH : HonestCut r (r.2.key v.signer) (i + 1) := ⟨Nat.succ_le_of_lt hi, hy⟩
+  have awake := cast_awakeOnClosed hv hq hqv hy
+  rw [slot, Nat.add_sub_cancel] at awake
+  have hfr := acCall_frame_eq_replay he hc
+  -- the call store's finalized block is below `P`
+  have floor : RunExtends r
+      ⟨(fgBeforeCall r (r.2.key v.signer) i p).F.root, .pending⟩ P := by
+    have h := runExtends_of_tally hv hi hy hq above
+    rw [hqf, hfr] at h
+    exact h
+  have floorℓ : RunExtends r ⟨ℓ.frame.F.root, .pending⟩ P := by rw [hfr]; exact floor
+  -- the cut's receipts in `A`
+  obtain ⟨hEnv₀, hObs₀⟩ := payload_before_entry hv (r.2.key v.signer) i p e he
+  have hEnv : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.envelopes, x ∈ A.envelopes :=
+    fun x hx => hE (hEnv₀ x hx)
+  have hObs : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.observations,
+      x ∈ A.observations := fun x hx => hO (hObs₀ x hx)
+  -- the four inputs of the frozen line
+  have early := restored_cast_origin_line_before_freeze clean hout pre post hq hqv cast slot awake
+    restore origin floor hKeep
+  have scored := restored_slot_scored clean adm hout pre post restore carry
+  have timing := restored_cast_named_line_before_freeze clean hout post hq hqv cast slot awake
+    restore fast floor hKeep (fun hearly _ hBx hBxr hBxv =>
+      restored_early_timing clean adm hout pre post hq hqv cast slot awake restore
+        (by rw [← slot]; exact hearly) rowsAll (fun w k qw _ => scored w k qw) floor hKeep
+        hBx hBxr hBxv rowsRun)
+  -- the predecessor's target block, held before the freeze
+  obtain ⟨Q, hQ, hQa, hhon⟩ := emittedAt_iff.mp prior
+  obtain ⟨send, time, _, hdeadline⟩ := head_cast_sends hv hQ hQa
+  have hx := time ▸ hhon
+  obtain ⟨B, _, hB, -, hBr, source⟩ := head_tally_target_source hv hQ hQa hx
+  have anc := restored_cast_floor_ancestry clean hiH floor path B hB hBr
+  have stamp : ∃ t < 4 * r.1.ΔAC * u.slot + 3 * r.1.ΔAC,
+      (eraseBlock B, t) ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.blocks ∧
+      ∃ c ≤ i, B ∈ (Reads.atCut r (r.2.key v.signer) c).node.fg.tree ∧
+        r.2.cutTime c < 4 * r.1.ΔAC * u.slot + 3 * r.1.ΔAC := by
+    rcases source with hg | ⟨k, _, hk, haccept, _, hkj⟩
+    · have hB0 : B ∈ (Reads.atCut r (r.2.key v.signer) 0).node.fg.tree := hg
+      exact ⟨0, by positivity, restored_cast_initial_block_stamp hv hg, 0, Nat.zero_le i, hB0,
+        by change (0 : Time) < _; positivity⟩
+    · exact restored_cast_prev_block_stamp hv post cast slot awake restore hk haccept
+        (hkj.trans hdeadline) anc
+  obtain ⟨t, ht, htB, c, hci, hcB, hctime⟩ := stamp
+  have hfreeze := (cast_times hv hq hqv (by omega)).2.1
+  rw [slot, Nat.add_sub_cancel] at hfreeze
+  have hkf : r.2.cutTime c < Goldilocks.AC.freeze sp (sp.slot q.time) := hfreeze ▸ hctime
+  -- `P` is below the predecessor's target in the cast frame
+  have htree := (fgBeforeCall_tree_bounds (r.2.key v.signer) i p).1
+    (atCut_tree_mono (r.2.key v.signer) hci hcB)
+  have hlocal := ProtocolBlocks.anc_of_anc_universe
+    (reachable_fgBeforeCall (r := r) (r.2.key v.signer) i p) (honestBlocks_coherent clean)
+    (fun _ hm => honestBlocks_of_cut hv hiH
+      ((fgBeforeCall_tree_bounds (r.2.key v.signer) i p).2 hm)) anc htree
+  have frameB : B ∈ ℓ.frame.tree := hfr.symm ▸ ⟨htree, hlocal⟩
+  have pathF : Extends q.frame P u.target := hqf ▸
+    (restored_cast_path_in_frame clean hiH he hc floorℓ path ⟨eraseBlock B, ⟨B, frameB, rfl⟩,
+      hBr⟩).2
+  -- a FULL target is stamped before the freeze
+  have fullStamp : u.target.status = .full → A.targetStamp u.target <
+      Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) := by
+    intro full
+    have eq : u.target = ⟨B.root, .full⟩ := by rw [hBr, ← full]
+    have hor := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+      (j + 1) (Nat.succ_le_of_lt (emittedAt_lt_length hv prior))
+    obtain ⟨E, k, bind, _, hHon, hSend, _, htimeE⟩ := full_source_of_head_tally hv clean.2 adm
+      hQ hQa hx le_rfl hor hB (eq ▸ .refl)
+    have joined := cast_entry_joined hv he hc hq hqδ hqv
+    have consumes : Consumes e (evtTime r i) (.envelope E) :=
+      ⟨ℓ, hc, joined, Or.inl (List.ne_nil_of_mem ((tallyDelta_eq e) ▸ hqδ)), B, frameB, bind⟩
+    obtain ⟨w, hw, hEw⟩ := restored_cast_prev_envelope_stamp hv post cast slot awake restore
+      hHon hSend (htimeE.trans hdeadline) he consumes
+    have hA : (eraseBlock B, t) ∈ A.blocks := by
+      rcases hKeep _ htB with h | h
+      · exact h
+      · rwa [Family.blocks_erased hv _ i _ htB] at h
+    rw [eq, hfreeze]
+    simp only [State.targetStamp, ↓reduceIte, max_lt_iff]
+    exact ⟨stamp_lt_of_entry hA rfl ht,
+      stamp_lt_of_entry (hE hEw) ⟨eraseBlock B, t, hA, rfl, bind⟩ hw⟩
+  exact restored_cast_walk_domain_ready_of clean adm post hq hqv cast prior slot restore path above
+    he hc hqf hWI hE hO hKeep hEnv hObs hci hcB hBr hkf pathF early timing fullStamp
 
 -- The proof (`restored_pre_tally_writer_compatible`) needs only some of these premises.
 set_option linter.unusedVariables false in
