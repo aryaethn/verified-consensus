@@ -2,12 +2,16 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkWitnessRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 
 /-! # The recorded walk start on a selected line
 
@@ -60,6 +64,73 @@ theorem dq_pending_of_selected {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
     ⟨⟨B, hB, rfl, Or.inl rfl⟩, Or.inr (Or.inl (by simp)), ?_⟩
   intro _ _ _ h
   cases congrArg Node.status h
+
+open Classical in
+/-- At an anchor immediately before the current slot, the walk either stays at that anchor
+or moves to a selected current-slot child. The initial FULL status need not be in the domain:
+if the walk stays, the viable current-slot child already witnesses the gate. -/
+theorem walk_beacon_viable_or_gate_of_fresh_anchor {sp : ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) (hΦ : FrameOK q.frame)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    (hslots : ∀ X ∈ q.frame.tree, X.slot ≤ sp.slot q.time)
+    {B W : Beacon sp.n} (hB : B ∈ q.frame.tree) (hBr : B.root = aq.root)
+    (hBslot : B.slot + 1 = sp.slot q.time) (hW : W ∈ q.frame.viableHeads)
+    (hWp : W.parent = some B.root) (hWs : W.slot = sp.slot q.time) :
+    let H := AC.beacon sp q.frame (AC.walk sp A q.frame q.time false).2.1
+    H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+      C.parent = some H.root ∧ C.slot = sp.slot q.time := by
+  dsimp only
+  rw [(walk_head_eq hA hd).2.2, beacon_of_root sp hΦ.coherent.1 hB hBr]
+  have hterm {C : Beacon sp.n} (hCs : C.slot = sp.slot q.time) (fuel : Nat) :
+      (headWalk q.frame aq (sp.slot q.time) q.heads
+        (AC.splitCount sp A q.frame (sp.slot q.time) false) q.heads dq A.holds id
+        fuel C .pending).root = C.root := by
+    cases fuel with
+    | zero => rfl
+    | succ k =>
+      rw [headWalk]
+      simp only [ite_true]
+      split
+      · rename_i h
+        have hle := hslots _ h.choose_spec.1.1
+        exact (h.choose_spec.1.2.2.1.2.1.not_ge (hle.trans_eq hCs.symm)).elim
+      · rfl
+  cases hn : q.frame.tree.ncard with
+  | zero =>
+    rw [headWalk, beacon_of_root sp hΦ.coherent.1 hB rfl]
+    exact Or.inr ⟨W, hW, hWp, hWs⟩
+  | succ k =>
+    rw [headWalk]
+    generalize (if aq.status = .pending then
+      chooseStatus q.frame aq (sp.slot q.time) B q.heads
+        (AC.splitCount sp A q.frame (sp.slot q.time) false B) dq A.holds id q.heads
+      else aq.status) = st
+    split
+    · rename_i h
+      have hC := h.choose_spec.1
+      have hCs : h.choose.slot = sp.slot q.time := by
+        have := hC.2.2.1.2.1
+        have := hslots _ hC.1
+        omega
+      have hroot := hterm hCs k
+      rw [beacon_of_root sp hΦ.coherent.1 hC.1 hroot.symm]
+      obtain ⟨D, hD, hDr, -⟩ := ((walkDomain_voter_iff hA hd _).mp hC.2.1).1
+      have hsub : voterDomainSet sp A q.frame q.time ⊆ q.frame.tree := by
+        rw [voterDomainSet_eq]
+        split
+        · exact Set.Subset.rfl
+        · exact fun _ h => (voterSet_iff.mp h).1
+      have hDt := hsub hD.1
+      have hDC := hΦ.coherent.1 hDt hC.1 hDr
+      obtain ⟨E, hES, hEv, hDE⟩ := Goldilocks.Frame.viableTree_witness hD
+      have hED : E = D := by
+        by_contra hne
+        have hlt := (Anc.slot_le hΦ.coherent hDE).2 (Ne.symm hne)
+        have hDs := (congrArg Block.slot hDC).trans hCs
+        exact hlt.not_ge ((hslots _ (hsub hES)).trans_eq hDs.symm)
+      exact Or.inl (hDC ▸ hED ▸ hEv)
+    · rw [beacon_of_root sp hΦ.coherent.1 hB rfl]
+      exact Or.inr ⟨W, hW, hWp, hWs⟩
 
 /-- **A PENDING start below a current-slot viable head is in the recorded domain**, without the
 FULL readiness of the line (a fresh FULL split below need not be ready): the beacon and the head
