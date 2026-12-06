@@ -1,23 +1,37 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReselectCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageInteriorSlow
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegular
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 public section
 
@@ -26,6 +40,437 @@ namespace Consensus.EpbsGoldilocks.Correct
 open Goldilocks ProtocolBlocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+
+section RestoredCast
+
+variable {r : (epbsSystem ep V).Run}
+
+open Classical in
+theorem restored_cast_prev_retained (hv : (epbsSystem ep V).Valid r) {b₁ : Time}
+    (post : PostStopService r b₁) {y x : V} {i p j : Nat} {v a : HeadVote (Fintype.card V)}
+    (cast : HonestHeadAt r y i p v) (slot : v.slot = a.slot + 1)
+    (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * a.slot) (evtTime r i))
+    (restore : b₁ ≤ 4 * r.1.ΔAC * a.slot + r.1.ΔAC)
+    (honest : r.2.point.HonestAt x (evtTime r j)) (sent : SendOrAdmitAt r x j (.head a))
+    (timeout : evtTime r j ≤ 4 * r.1.ΔAC * a.slot + r.1.ΔAC)
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    (he : (eventLog r y i)[p]? = some e) (huse : Consumes e (evtTime r i) (.head a)) :
+    RetainedBefore e.acPre (.head a) (4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC) := by
+  obtain ⟨use, huse', k, _, _, hki, _, _, _, keep⟩ :=
+    restored_cast_prev_served hv post cast slot awake restore honest sent timeout
+  obtain rfl := Option.some.inj (huse'.symm.trans he)
+  have hki' : k ≤ i := hki.elim Nat.le_of_lt (fun h => h.1.le)
+  obtain ⟨q, hq, hvq, _⟩ := tally_of_honestHeadAt hv cast
+  have hr := head_cast_restarts hv hq hvq
+  rw [slot, Nat.add_sub_cancel] at hr
+  have hd := Family.deadline_le (τ := max (evtTime r j) b₁) (δ := r.1.ΔAC)
+    (fun l hl hR => hr l (hl.trans hki') hR)
+  have hm : max (max (evtTime r j) b₁) (4 * r.1.ΔAC * a.slot) ≤
+      4 * r.1.ΔAC * a.slot + r.1.ΔAC :=
+    max_le (max_le timeout restore) (le_add_of_nonneg_right r.1.ΔAC_pos.le)
+  have hf : deadline r y k (max (evtTime r j) b₁) r.1.ΔAC <
+      4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by linarith [r.1.ΔAC_pos]
+  have hh := keep huse
+  change Pool.counts (use.acPre.heads.filter fun z => decide
+    (z.2 < deadline r y k (max (evtTime r j) b₁) r.1.ΔAC)) a at hh
+  change Pool.counts (use.acPre.heads.filter fun z => decide
+    (z.2 < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC)) a
+  exact AC.counts_mono hh fun z hz =>
+    let hm := List.mem_filter.mp hz
+    List.mem_filter.mpr ⟨hm.1, decide_eq_true ((of_decide_eq_true hm.2).trans hf)⟩
+
+open Classical in
+theorem restored_cast_prev_holder (hv : (epbsSystem ep V).Valid r)
+    {v : HeadVote (Fintype.card V)} {i s : Nat} (cast : EmittedAt r v i)
+    (slot : v.slot = s + 1) (hs : 1 ≤ s) {k : Fin (Fintype.card V)}
+    (hk : k ∈ r.2.sel (.c1 s)) :
+    let d := evtTime r i
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    r.2.key k ∈ (r.2.point.retain d).readyAt c d →
+    ∃ j a, j < i ∧ a.signer = k ∧ a.slot = s ∧ EmittedAt r a j ∧
+      evtTime r j ≤ 4 * r.1.ΔAC * s + r.1.ΔAC := by
+  intro d η c ready
+  let Δ := r.1.ΔAC
+  let u := 4 * Δ * s + Δ
+  obtain ⟨lo, hi⟩ := emittedAt_time hv cast
+  change 4 * Δ * v.slot ≤ d at lo
+  change d ≤ 4 * Δ * v.slot + Δ at hi
+  rw [slot] at lo hi
+  push_cast at lo hi
+  have hΔ : 0 < Δ := r.1.ΔAC_pos
+  have hud : u < d := by dsimp only [u]; linarith
+  obtain ⟨q, hq, hvq, _⟩ := emittedAt_iff.mp cast
+  have len := (head_cast_sends hv hq hvq).1.2.1
+  let laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have horizon : d ≤ r.2.horizon := laws.cutTime_le_horizon (i + 1) len
+  obtain ⟨hon, awake⟩ := (Finset.mem_filter.mp ready).2
+  have huh : r.2.point.HonestAt (r.2.key k) u :=
+    fun hf => hon (r.2.point.faultyAt_mono hud.le hf)
+  have hs' : ((s - 1 : Nat) : Time) = (s : Time) - 1 := by
+    exact_mod_cast (Int.natCast_sub hs : ((s - 1 : Nat) : Int) = (s : Int) - 1)
+  have look : max 0 (d - c - 1) ≤ 4 * Δ * (s - 1 : Nat) := by
+    have hc : η - 1 ≤ c := le_max_right _ _
+    have hep : (2 : Time) ≤ ep.k := by exact_mod_cast ep.two_le_k
+    have hη : 10 * Δ ≤ η := by
+      change 10 * Δ ≤ (12 * (ep.k : Time) + 7) * Δ
+      nlinarith [mul_nonneg (sub_nonneg.mpr hep) hΔ.le]
+    apply max_le (by positivity)
+    rw [hs']
+    linarith
+  have haw : r.2.point.AwakeOnClosed (r.2.key k) (4 * Δ * (s - 1 : Nat)) u :=
+    fun t ht htu => awake t (look.trans ht) (htu.trans hud.le)
+  obtain ⟨m, _, _, hm, -⟩ := outage_holder_timeout_logged hv hs (hud.le.trans horizon) huh haw
+  have hrestart := restart_le_of_awake_tick hv hm haw
+  rw [hs'] at hrestart
+  have hseat : r.2.ownKey (r.2.key k) ∈ r.2.sel (.c1 s) := by
+    simpa [Model.Run.ownKey] using hk
+  obtain ⟨a, j, _, hem, hak, has⟩ := seat_casts_by_deadline hv hm hseat hrestart huh
+  have hjtime : evtTime r j ≤ u := by
+    have ht := (emittedAt_time hv hem).2
+    rw [has] at ht
+    exact ht
+  have hj : j < i := by
+    by_contra! h
+    obtain ⟨Q, hQ, hQa, _⟩ := emittedAt_iff.mp hem
+    have hjlen := (head_cast_sends hv hQ hQa).1.2.1
+    exact (not_lt_of_ge ((Family.evtTime_le_evtTime hv h hjlen).trans hjtime)) hud
+  exact ⟨j, a, hj, by simpa [Model.Run.ownKey] using hak, has, hem, hjtime⟩
+
+open Classical in
+theorem restored_cast_voter_pool (hv : (epbsSystem ep V).Valid r)
+    {v : HeadVote (Fintype.card V)} {i : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
+    (honest : r.2.point.HonestAt (r.2.key v.signer) (evtTime r i)) :
+    let y := r.2.key v.signer
+    let sp := Family.params (Reads.atCut r y i)
+    ∃ (p : Nat) (e : LogEntry sp) (ℓ : ACLabel (epbsAC sp)) (W : State sp.n),
+      (eventLog r y i)[p]? = some e ∧ e.cut = .ac ℓ ∧ HonestHeadAt r y i p v ∧
+      q.frame = eraseFrame ℓ.frame ∧ AC.joined sp e.acPre (evtTime r i) ∧
+      q ∈ tallyDelta e ∧ q.slot = sp.slot q.time - 1 ∧
+      q.heads = AC.views sp W q.frame q.time false ∧
+      e.acPre.heads ⊆ W.heads ∧ W.heads ⊆ (Reads.atCut r y (i + 1)).node.ac.heads ∧
+      (Reads.atCut r y i).node.ac.blocks ⊆ W.blocks ∧ e.acPre.envelopes ⊆ W.envelopes := by
+  intro y sp
+  obtain ⟨p, e, he, hdelta⟩ := (mem_talliesAt_iff hv).mp hq
+  obtain ⟨ℓ, hc⟩ := tallyDelta_ac he hdelta
+  have hem := List.mem_of_getElem? he
+  obtain ⟨self, hr⟩ := eventLog_ac_step r hv hem hc
+  have hnr : ℓ.call ≠ .restart := by
+    intro h
+    rw [h] at hr
+    have ht : e.acPost.tallies = e.acPre.tallies := (congrArg (fun z => z.1.tallies) hr).symm
+    rw [tallyDelta_eq, ht, Nat.sub_self, List.take_zero] at hdelta
+    cases hdelta
+  obtain ⟨_, hk, _, _, _⟩ := walkInput_of_head_cast r hv hq hqv
+  obtain ⟨qs, hqs, hV⟩ := AC.voter_step e.acPre ℓ.frame (evtTime r i) self ℓ.call hnr
+  rw [congrArg Prod.fst hr] at hqs hV
+  have hq' := hdelta
+  rw [tallyDelta_eq, hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hq'
+  obtain ⟨hf, ht, W, hW, hrestart, hin, hout, henv, hblocks⟩ := hV q hq' hk
+  have hj : AC.joined sp e.acPre (evtTime r i) := by
+    have hj := (AC.voterTally_iff.mp hW).2.2
+    unfold AC.joined at hj ⊢
+    rwa [hrestart, ht] at hj
+  obtain ⟨_, xs, hxs, hcast⟩ := AC.tallies_step e.acPre ℓ.frame (evtTime r i) self ℓ.call hnr
+  rw [congrArg Prod.fst hr] at hxs
+  have hq'' := hdelta
+  rw [tallyDelta_eq, hxs, List.length_append, Nat.add_sub_cancel, List.take_left] at hq''
+  have hEmit := (hcast q hq'' v hqv).1
+  rw [hr] at hEmit
+  have hi := (head_cast_sends hv hq hqv).1.2.1
+  exact ⟨p, e, ℓ, W, he, hc, honestHeadAt_iff.mpr ⟨hi, honest, e, he, ℓ, hc, hEmit⟩,
+    hf, hj, hdelta, (AC.voterTally_iff.mp hW).2.1, (AC.voterTally_iff.mp hW).1, hin,
+    fun _ hx => entry_heads_cut hv y hem _ (hout _ hx),
+    fun _ hx => hblocks _ (blocks_before_entry hv hem hx), fun _ hx => henv _ hx⟩
+
+open Classical in
+theorem restored_cast_cover_of_supported (hv : (epbsSystem ep V).Valid r)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+    {v : HeadVote (Fintype.card V)} {i s : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
+    (slot : v.slot = s + 1) (W : State (Fintype.card V))
+    (hview : q.heads = AC.views (Family.params (Reads.atCut r (r.2.key v.signer) i))
+      W q.frame q.time false)
+    (hpool : W.heads ⊆ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.ac.heads) {P : Node} :
+    let d := evtTime r i
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let H := (r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ (r.2.point.retain d).readyAt c d)
+    (∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+      Extends q.frame P a.target ∧ (∀ b ∈ q.heads.held, b.signer = k → b = a)) →
+    ∃ S : Finset (Fin (Fintype.card V)),
+      (∀ k ∈ S, k ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun b => b.signer = k).card ∨
+          ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧ Extends q.frame P a.target)) ∧
+      (q.heads.participants.filter fun k => k ∉ S ∨
+        1 < (q.heads.held.filter fun b => b.signer = k).card).card < S.card := by
+  intro d η c H support
+  obtain ⟨send, _, lo, hi⟩ := head_cast_sends hv hq hqv
+  have hl := send.2.1
+  have hor : d ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (i + 1) hl
+  change 4 * r.1.ΔAC * v.slot ≤ d at lo
+  change d ≤ 4 * r.1.ΔAC * v.slot + r.1.ΔAC at hi
+  rw [slot] at lo hi
+  push_cast at lo hi
+  have hΔ := r.1.ΔAC_pos
+  have lower : max 0 (d - η) ≤ 4 * r.1.ΔAC * s := by
+    apply max_le (by positivity)
+    have hη : 5 * r.1.ΔAC ≤ η := by
+      dsimp only [η]
+      nlinarith [mul_nonneg (Nat.cast_nonneg (α := Time) ep.k) hΔ.le]
+    linarith
+  let K := r.2.sel (.c1 s)
+  let B := K.filter fun k => r.2.key k ∈ ((r.2.point.retain d).awakeIn (max 0 (d - η)) d \
+    (r.2.point.retain d).readyAt c d) ∪ r.2.point.faultyAt d
+  have hne : K.Nonempty := Finset.card_pos.mp (by
+    change 0 < (r.2.sel (.c1 s)).card
+    rw [show (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) from hv.selValid (.c1 s)]
+    exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨r.2.key v.signer⟩))
+  have count : B.card < H.card := (outage_vote_signer_counts hout s d hor hne
+    ⟨lower.trans (by linarith), by linarith⟩).1
+  have hs : (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time = s + 1 :=
+    (cast_times hv hq hqv (by omega)).1.trans slot
+  have backed a (ha : a ∈ q.heads.held) :
+      a.slot = s ∧ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.ac.heads.counts a := by
+    rw [hview] at ha
+    obtain ⟨haS, haP⟩ := AC.views_held_counts ha
+    rw [hs, Nat.add_sub_cancel] at haS
+    exact ⟨haS, AC.counts_mono haP hpool⟩
+  have parts : q.heads.participants ⊆ H ∪ B :=
+    (outage_declaration_signers hv (Nat.succ_le_of_lt hl) backed lower le_rfl).1
+  refine ⟨H, fun k hk => ?_, (Finset.card_le_card ?_).trans_lt count⟩
+  · obtain ⟨a, ha, hak, hsup, hP, _⟩ := support k hk
+    exact ⟨Finset.mem_image.mpr ⟨a, ha, hak⟩, Or.inr ⟨a, ha, hak, hsup, hP⟩⟩
+  · intro k hk
+    obtain ⟨hp, hb⟩ := Finset.mem_filter.mp hk
+    rcases (Finset.mem_union.mp (parts hp)) with hH | hB
+    · obtain ⟨a, _, _, _, _, unique⟩ := support k hH
+      refine (hb.elim (fun h => h hH) ?_).elim
+      intro hc
+      obtain ⟨u, hu, w, hw, hne⟩ := Finset.one_lt_card.mp hc
+      have hu' := Finset.mem_filter.mp hu
+      have hw' := Finset.mem_filter.mp hw
+      exact hne ((unique u hu'.1 hu'.2).trans (unique w hw'.1 hw'.2).symm)
+    · exact hB
+
+open Classical in
+theorem restored_cast_prev_block_stamp (hv : (epbsSystem ep V).Valid r) {b₁ : Time}
+    (post : PostStopService r b₁) {y x : V} {i p j s : Nat} {v : HeadVote (Fintype.card V)}
+    (cast : HonestHeadAt r y i p v) (slot : v.slot = s + 1)
+    (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * s) (evtTime r i))
+    (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    {B : Beacon (Fintype.card V)} (honest : r.2.point.HonestAt x (evtTime r j))
+    (sent : AcceptAt r x j B) (timeout : evtTime r j ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    (anc : Goldilocks.Anc (HonestBlocks r) (fgBeforeCall r y i p).F B) :
+    ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+      (eraseBlock B, t) ∈ (Reads.atCut r y i).node.ac.blocks ∧
+      B ∈ (Reads.atCut r y i).node.fg.tree := by
+  obtain ⟨len, hy, e, he, -⟩ := honestHeadAt_iff.mp cast
+  have hd := restored_cast_prev_deadline hv cast slot awake restore timeout
+  obtain ⟨k, l, f, hki, hf, hc, htime⟩ := post.relay _ _ _ honest sent y i p hy
+    (List.getElem?_eq_some_iff.mp he).1 hd anc
+  obtain ⟨q, hq, hvq, _⟩ := tally_of_honestHeadAt hv cast
+  have hr := head_cast_restarts hv hq hvq
+  rw [slot, Nat.add_sub_cancel] at hr
+  have hk : k ≤ i := hki.elim Nat.le_of_lt (fun h => h.1.le)
+  have hD := Family.deadline_le (τ := max (evtTime r j) b₁) (δ := r.1.ΔAC)
+    (fun l hl hR => hr l (hl.trans hk) hR)
+  have hm : max (max (evtTime r j) b₁) (4 * r.1.ΔAC * s) ≤
+      4 * r.1.ΔAC * s + r.1.ΔAC :=
+    max_le (max_le timeout restore) (le_add_of_nonneg_right r.1.ΔAC_pos.le)
+  have early : evtTime r k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC :=
+    htime.trans_le (hD.trans (by linarith [r.1.ΔAC_pos]))
+  have lo : 4 * r.1.ΔAC * v.slot ≤ evtTime r i :=
+    (emittedAt_time hv (emittedAt_of_honestHeadAt hv cast)).1
+  rw [slot] at lo
+  push_cast at lo
+  have hlt : k < i := lt_of_le_of_ne hk (fun heq => by subst k; linarith [r.1.ΔAC_pos])
+  have ha : AcceptAt r y k B :=
+    ⟨hlt.trans len, f, List.mem_of_getElem? hf, hc⟩
+  have tree := Family.accept_tree hv ha
+  obtain ⟨t, ht, hstamp⟩ := Family.stored_block_entry hv y (hlt.trans len) hlt tree
+  exact ⟨t, hstamp.trans_lt early, ht, atCut_tree_mono y hlt tree⟩
+
+open Classical in
+theorem restored_cast_prev_envelope_stamp (hv : (epbsSystem ep V).Valid r) {b₁ : Time}
+    (post : PostStopService r b₁) {y x : V} {i p j s : Nat} {v : HeadVote (Fintype.card V)}
+    (cast : HonestHeadAt r y i p v) (slot : v.slot = s + 1)
+    (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * s) (evtTime r i))
+    (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    {E : Envelope (Fintype.card V)} (honest : r.2.point.HonestAt x (evtTime r j))
+    (sent : SendOrAdmitAt r x j (.envelope E))
+    (timeout : evtTime r j ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    (he : (eventLog r y i)[p]? = some e) (huse : Consumes e (evtTime r i) (.envelope E)) :
+    ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC, (E, t) ∈ e.acPre.envelopes := by
+  obtain ⟨use, huse', k, _, _, hki, _, _, _, keep⟩ :=
+    restored_cast_prev_served hv post cast slot awake restore honest sent timeout
+  obtain rfl := Option.some.inj (huse'.symm.trans he)
+  have hk : k ≤ i := hki.elim Nat.le_of_lt (fun h => h.1.le)
+  obtain ⟨q, hq, hvq, _⟩ := tally_of_honestHeadAt hv cast
+  have hr := head_cast_restarts hv hq hvq
+  rw [slot, Nat.add_sub_cancel] at hr
+  have hd := Family.deadline_le (τ := max (evtTime r j) b₁) (δ := r.1.ΔAC)
+    (fun l hl hR => hr l (hl.trans hk) hR)
+  have hm : max (max (evtTime r j) b₁) (4 * r.1.ΔAC * s) ≤
+      4 * r.1.ΔAC * s + r.1.ΔAC :=
+    max_le (max_le timeout restore) (le_add_of_nonneg_right r.1.ΔAC_pos.le)
+  obtain ⟨t, ht, hE⟩ := keep huse
+  exact ⟨t, ht.trans_le (hd.trans (by linarith [r.1.ΔAC_pos])), hE⟩
+
+open Classical in
+theorem restored_cast_prev_support (clean : CleanRun r) {avail : PayloadId → Time → Prop}
+    (adm : Admissible ep r avail) {b₁ : Time} (post : PostStopService r b₁)
+    {v a : HeadVote (Fintype.card V)} {i j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
+    (honest : r.2.point.HonestAt (r.2.key a.signer) (evtTime r i))
+    (slot : v.slot = a.slot + 1) (restore : b₁ ≤ 4 * r.1.ΔAC * a.slot + r.1.ΔAC)
+    (prior : EmittedAt r a j) :
+    let y := r.2.key v.signer
+    let sp := Family.params (Reads.atCut r y i)
+    ∀ (p : Nat) (e : LogEntry sp) (ℓ : ACLabel (epbsAC sp)) (W : State sp.n),
+      (eventLog r y i)[p]? = some e → e.cut = .ac ℓ → HonestHeadAt r y i p v →
+      q.frame = eraseFrame ℓ.frame → AC.joined sp e.acPre (evtTime r i) →
+      q ∈ tallyDelta e → q.slot = sp.slot q.time - 1 →
+      q.heads = AC.views sp W q.frame q.time false →
+      e.acPre.heads ⊆ W.heads → W.heads ⊆ (Reads.atCut r y (i + 1)).node.ac.heads →
+      (Reads.atCut r y i).node.ac.blocks ⊆ W.blocks → e.acPre.envelopes ⊆ W.envelopes →
+      (∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (fgBeforeCall r y i p).F B) →
+      (∀ B ∈ (Reads.atCut r (r.2.key a.signer) 0).node.fg.tree, ∃ t,
+        (eraseBlock B, t) ∈ (Reads.atCut r y i).node.ac.blocks ∧ t ≤ 0) →
+      a ∈ q.heads.held ∧ a ∈ q.heads.support ∧
+        ∀ b ∈ q.heads.held, b.signer = a.signer → b = a := by
+  intro y sp p e ℓ W he hc cast hfr joined hqδ hs view pre pool blocks envelopes ancestry genesis
+  have hv := clean.1
+  obtain ⟨hi, hy, _⟩ := honestHeadAt_iff.mp cast
+  have awake := cast_awakeOnClosed hv hq hqv hy
+  rw [slot, Nat.add_sub_cancel] at awake
+  obtain ⟨Q, hQ, hQa, hhon⟩ := emittedAt_iff.mp prior
+  obtain ⟨send, time, _, hdeadline⟩ := head_cast_sends hv hQ hQa
+  have hx := time ▸ hhon
+  have hcastSlot := (cast_times hv hq hqv (by omega)).1
+  have hfreeze := (cast_times hv hq hqv (by omega)).2.1
+  rw [slot, Nat.add_sub_cancel] at hfreeze
+  have hqslot : q.slot = a.slot := by
+    change q.slot = (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time - 1 at hs
+    rwa [hcastSlot, slot, Nat.add_sub_cancel] at hs
+  have consume : Consumes e (evtTime r i) (.head a) :=
+    ⟨ℓ, hc, joined, Or.inl ⟨q, (tallyDelta_eq e) ▸ hqδ, hqslot⟩⟩
+  have retained := restored_cast_prev_retained hv post cast slot awake restore hx send hdeadline
+    he consume
+  obtain ⟨B, _, hB, hsrcFrame, hBr, source⟩ := head_tally_target_source hv hQ hQa hx
+  have anc := ancestry B hB hBr
+  have stamp : ∃ t < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC,
+      (eraseBlock B, t) ∈ (Reads.atCut r y i).node.ac.blocks ∧
+      B ∈ (fgBeforeCall r y i p).tree := by
+    rcases source with hg | ⟨k, _, hk, haccept, _, hkj⟩
+    · obtain ⟨t, ht, hnon⟩ := genesis B hg
+      have hB0 : B ∈ (Reads.atCut r y 0).node.fg.tree := hg
+      have hΔ := r.1.ΔAC_pos
+      refine ⟨t, hnon.trans_lt (by positivity), ht, (fgBeforeCall_tree_bounds y i p).1 ?_⟩
+      exact atCut_tree_mono y (Nat.zero_le i) hB0
+    · obtain ⟨t, ht, htB, htree⟩ := restored_cast_prev_block_stamp hv post cast slot awake
+        restore hk haccept (hkj.trans hdeadline) anc
+      exact ⟨t, ht, htB, (fgBeforeCall_tree_bounds y i p).1 htree⟩
+  obtain ⟨t, ht, htB, htree⟩ := stamp
+  have hlocal := ProtocolBlocks.anc_of_anc_universe (reachable_fgBeforeCall (r := r) y i p)
+    (honestBlocks_coherent clean) (fun _ hm => honestBlocks_of_cut hv ⟨Nat.succ_le_of_lt hi, hy⟩
+      ((fgBeforeCall_tree_bounds y i p).2 hm)) anc htree
+  have frameB : B ∈ ℓ.frame.tree := (acCall_frame_eq_replay he hc).symm ▸ ⟨htree, hlocal⟩
+  obtain ⟨hbs, pend⟩ := emitted_target_shape hv clean.2 prior hB hBr
+  refine nextSlot_supported_unique hv hi W view pool ⟨j, prior⟩ honest
+    (slot.symm.trans hcastSlot.symm) ?_ ⟨eraseBlock B, hfr ▸ ⟨B, frameB, rfl⟩, hBr, hbs, pend⟩
+    ⟨eraseBlock B, t, blocks htB, hBr, hfreeze.symm ▸ ht⟩ ?_
+  · rw [hfreeze]
+    exact AC.counts_mono retained fun x hx =>
+      let hm := List.mem_filter.mp hx
+      List.mem_filter.mpr ⟨pre hm.1, hm.2⟩
+  · intro full
+    have eq : a.target = ⟨B.root, .full⟩ := by
+      rw [hBr, ← full]
+    have hor := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+      (j + 1) (Nat.succ_le_of_lt (emittedAt_lt_length hv prior))
+    obtain ⟨E, k, bind, _, hHon, hSend, _, htime⟩ := full_source_of_head_tally hv clean.2 adm
+      hQ hQa hx le_rfl hor hB (eq ▸ .refl)
+    have consumes : Consumes e (evtTime r i) (.envelope E) :=
+      ⟨ℓ, hc, joined, Or.inl (List.ne_nil_of_mem ((tallyDelta_eq e) ▸ hqδ)), B, frameB, bind⟩
+    obtain ⟨u, hu, hE⟩ := restored_cast_prev_envelope_stamp hv post cast slot awake restore
+      hHon hSend (htime.trans hdeadline) he consumes
+    exact ⟨E, u, eraseBlock B, t, envelopes hE, hfreeze.symm ▸ hu, blocks htB, hBr, bind⟩
+
+open Classical in
+/-- The restored predecessor supplies domain and FULL readiness in the emitting walk,
+not just in the indexed call's pre-state. The walk must be tied to the same entry. -/
+theorem restored_cast_walk_domain_ready (clean : CleanRun r) {avail : PayloadId → Time → Prop}
+    (adm : Admissible ep r avail) {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+    (post : PostStopService r b₁) {v u : HeadVote (Fintype.card V)} {i p j : Nat}
+    {q : Tally (Fintype.card V)} {P : Node}
+    (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
+    (cast : HonestHeadAt r (r.2.key v.signer) i p v)
+    (prior : EmittedAt r u j) (earlier : j < i) (slot : v.slot = u.slot + 1)
+    (restore : b₁ ≤ 4 * r.1.ΔAC * u.slot + r.1.ΔAC)
+    (path : RunExtends r P u.target) (fast : OutageLiveFastCompatible r P i)
+    (above : Extends q.frame ⟨q.frame.F.root, .pending⟩ P) :
+    let sp := Family.params (Reads.atCut r (r.2.key v.signer) i)
+    ∀ A : State sp.n, WalkInput sp q false A →
+      (∀ B ∈ q.frame.tree, ∃ t, (B, t) ∈ A.blocks) →
+      (∃ (e : LogEntry sp) (ℓ : ACLabel (epbsAC sp)) (self : Fin sp.n) (em : AC.Em sp),
+        (eventLog r (r.2.key v.signer) i)[p]? = some e ∧ e.cut = .ac ℓ ∧ q ∈ tallyDelta e ∧
+        q.frame = eraseFrame ℓ.frame ∧ em ∈ ℓ.emits ∧ em.msg = .head v ∧
+        (epbsAC sp).step self e.acPre ℓ.frame (evtTime r i) ℓ.call =
+          AC.tryHead sp A q.frame q.time self ∧
+        e.acPre.envelopes ⊆ A.envelopes ∧ e.acPre.observations ⊆ A.observations) →
+      (∀ a d, q.walkDomain = some (a, d) → ∀ z, Extends q.frame z P → d z) ∧
+      (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ P →
+        ReadyPayload C A.holds (fun E => ∃ t < sp.ts (sp.slot q.time) + sp.Δ,
+          (⟨E.slot, E.root, E.payload⟩, t) ∈ A.observations) id) := by
+  sorry
+
+open Classical in
+/-- An indexed writer before the same event's emitting HEAD is compatible using only
+strictly earlier cast and lock lines. The current HEAD is not an induction input. -/
+theorem restored_cast_pre_tally_lock_compatible (clean : CleanRun r)
+    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+    (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (kernel : PrefixKernel r b₀) {σ : Nat} {P : Node}
+    (origin : OriginBy r b₀ σ P) (source : 4 * r.1.ΔAC * σ ≤ T)
+    (nonGenesis : P.root ≠ ep.genesisRoot)
+    {i k k' : Nat} {v : HeadVote (Fintype.card V)} {q q' : Tally (Fintype.card V)}
+    (honest : r.2.point.HonestAt (r.2.key v.signer) (evtTime r i))
+    (cast : (Reads.talliesAt r (r.2.key v.signer) i)[k]? = some q)
+    (emits : q.emittedHead = some v)
+    (writer : (Reads.talliesAt r (r.2.key v.signer) i)[k']? = some q') (before : k' < k)
+    (late : outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < v.slot)
+    (earlier : ∀ j < i, ∀ u, EmittedAt r u j →
+      (outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < u.slot ∨
+        u.slot = outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ ∧
+          r.2.point.AwakeOnClosed (r.2.key u.signer)
+            (outageWinStart (clock ep (Model.pubOf r.1) hn) b₀ r.2.horizon) (evtTime r j)) →
+      RunExtends r P u.target)
+    (holder : OutageHolderLine (r := r) hn T b₀ b₁ P i)
+    (fast : OutageLiveFastCompatible r P i)
+    (atCut : ∀ y, HonestCut r y i → ∀ l ∈ (Reads.atCut r y i).node.ac.locks,
+      CompatibleNodes r P l.target)
+    (stored : ∀ y j, j < i → HonestCut r y (j + 1) →
+      ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+        (eventLog r y j)[p]? = some e → ∀ l ∈ e.acPre.locks, CompatibleNodes r P l.target)
+    (pool : ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧
+      ((∃ t, (c, t) ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.heads) ∨
+        (∃ o x, r.2.events[i]? = some (.deliver (r.2.key v.signer) o (evtTime r i)) ∧
+          x ∈ o.parts ∧ x.msg = .data (.ac (.head c)) ∧ Wire.authentic x (.head c)) ∨
+        c.slot < v.slot))
+    {l : Lock} {x : Node} (lockSlot : q'.slot = l.slot)
+    (lockKind : q'.kind = .optimistic → l.fast = true)
+    (confirms : Compat.Confirms (Family.params (Reads.atCut r (r.2.key v.signer) i)) q' x)
+    (path : LocalExtends (Reads.atCut r (r.2.key v.signer) (i + 1)) l.target x) :
+    CompatibleNodes r P l.target := by
+  sorry
+
+end RestoredCast
 
 open Classical in
 /-- The restored cast line and the three strict-cut lines are proved together at a
