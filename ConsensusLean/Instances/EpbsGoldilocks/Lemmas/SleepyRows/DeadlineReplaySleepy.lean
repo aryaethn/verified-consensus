@@ -34,6 +34,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReaderBatch
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OptimisticCastCoverSleepy
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
@@ -536,7 +537,7 @@ open Classical in
 anchoring it (`proposer_anchor_anchored`): below a label-`< k` event or genesis, every honest
 slot-`k` HEAD carries the anchor (`headExtends`), and the honest cast view covers it
 (`deadline_cover_of_carry`); below a slot-`k` optimistic confirmation, the relayed optimistic
-quorum covers it (`hN3`, the Sleepy optimistic cast cover). -/
+quorum covers it (`optimistic_cast_cover_sleepy_of_event`). -/
 theorem deadline_anchorCover_sleepy (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
     (hfr : AnchoredFrames r) {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
     (hQk : Q.slot = k + 1)
@@ -547,20 +548,7 @@ theorem deadline_anchorCover_sleepy (hrun : SleepyRun r) (hsvc : ACServiceBefore
     (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
     (hy : r.2.point.HonestAt y q.time)
     {A : State (Fintype.card V)} (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A)
-    (hN3 : ∀ {v₀ : V} {j' p' : Nat} {x : Node} {P b : Beacon (Fintype.card V)},
-      SlottedConfirmation r v₀ j' p' k x → r.2.point.HonestAt v₀ (evtTime r j') →
-      evtTime r j' < slotStart r (k + 1) → RunExtends r ap x → P ∈ HonestBlocks r →
-      P.root = ap.root → b ∈ q.frame.tree → b.root = P.root →
-      let sp := Family.params (Reads.atCut r y j)
-      ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
-        (∀ x ∈ S, x ∈ (AC.views sp A q.frame q.time false).participants ∧
-          (1 < ((AC.views sp A q.frame q.time false).held.filter
-              fun (v : HeadVote sp.n) => v.signer = x).card ∨
-            ∃ c ∈ (AC.views sp A q.frame q.time false).held, c.signer = x ∧
-              c ∈ (AC.views sp A q.frame q.time false).support ∧ Extends q.frame ap c.target)) ∧
-        ((AC.views sp A q.frame q.time false).participants.filter fun x => x ∉ S ∨
-          1 < ((AC.views sp A q.frame q.time false).held.filter
-            fun (v : HeadVote sp.n) => v.signer = x).card).card < S.card)
+    (hCS : CastState r y j q h A)
     (hNoEarly : ∀ {v₀ : V} {j' p' : Nat} {x : Node}, SlottedConfirmation r v₀ j' p' (k + 1) x →
       r.2.point.HonestAt v₀ (evtTime r j') → j' < i → False) :
     (∃ X ∈ q.frame.tree, X.root = ap.root) →
@@ -643,8 +631,15 @@ theorem deadline_anchorCover_sleepy (hrun : SleepyRun r) (hsvc : ACServiceBefore
   have hX₀H : X₀ ∈ HonestBlocks r :=
     store_subset_honestBlocks hv hjl (hcut ▸ hy) (hhi hX₀)
   have hX₀r : X₀.root = ap.root := by rw [← hXr, ← hX₀e]; rfl
-  obtain ⟨S, -, hS, hbad⟩ := hN3 hsl hw' hstrict hapx hX₀H hX₀r hX
-    (hXr.trans hX₀r.symm)
+  have hky := emitted_signer_key hv hq hh
+  have hq' : q ∈ Reads.talliesAt r (r.2.key h.signer) j := hky ▸ hq
+  have hy' : r.2.point.HonestAt (r.2.key h.signer) q.time := hky ▸ hy
+  have hCS' : CastState r (r.2.key h.signer) j q h A := hky ▸ hCS
+  have hhE : EmittedAt r h j := emittedAt_iff.mpr ⟨q, hq', hh, hy'⟩
+  obtain ⟨S, -, hS, hbad⟩ := optimistic_cast_cover_sleepy_of_event hrun hsvc
+    (a := h) (by rw [hhs]; exact hsl) hw' (by rw [hhs]; exact hstrict) (by omega) hapx hX₀H hX₀r
+    hhE hq' hh hy' hCS' hX (hXr.trans hX₀r.symm)
+  rw [hky] at hS hbad
   -- the walk's views are the cast's heads
   obtain ⟨q', hq', hheads, -, -⟩ :=
     walk_head_fields (sp := Family.params (Reads.atCut r y j)) A q.frame q.time
