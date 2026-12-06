@@ -3,12 +3,16 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCa
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Effective
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Growing.Run
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Provenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -260,6 +264,182 @@ theorem selected_ac_state_at
   rw [RunTrace.upTo_projAC, Trace.upTo_state tr.projAC y hle,
     Trace.upTo_state tr y hle] at he
   exact he
+
+/-- A late held block has a late AC stamp under the selected execution law.
+Event pairing identifies the actual notification after its accepted FG cut. -/
+theorem selected_cut_lt_blockStamp_of_late
+    (hp : Compose.EventPairing labels)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    {z : Fin sp.n} {r : Nat} {ell : ACLabel (goldilocksNode sp)}
+    (hz : z ∈ H (tr.time r)) (hc : tr.projAC.CallAt z r ell) (htofg : ell.call = .toFG)
+    {C : AC.Blk sp.n (List (FG.Att sp.n))} (hC : C ∈ (tr.state z r).fg.tree)
+    (hg : C.root ≠ sp.genesisRoot) {c : Time}
+    (hlate : ∀ k < r, tr.time k ≤ c → C ∉ (tr.state z (k + 1)).fg.tree) :
+    AC.ETime.of c < (tr.state z r).ac.blockStamp C.root := by
+  have hd := hrun.time_nonneg r
+  have hr := hrun.upTo hd
+  have hpre : ∀ k < r, tr.time k ≤ tr.time r := fun _ hk => hrun.time_mono hk.le
+  have hCr : C ∈ ((tr.upTo (tr.time r)).state z r).fg.tree := by
+    rwa [Trace.upTo_state tr z hpre]
+  rcases Compose.tree_casesWith hr hz hCr with rfl | ⟨k, hkr, hA⟩
+  · exact absurd rfl hg
+  have hkt := hrun.time_mono hkr.le
+  have hAt : tr.AcceptAt z k C := ((Trace.upTo_callAt tr).mp hA).2
+  obtain ⟨ell', hcall, hb, ht⟩ := Compose.accept_nextWith hp hr hz hA
+  have hcallt := ((Trace.upTo_callAt tr).mp hcall).2
+  have hk1 : k + 1 < r := by
+    rcases (Nat.succ_le_of_lt hkr).lt_or_eq with h | h
+    · exact h
+    · subst r
+      have he := hc.2.symm.trans (Compose.projAC_callAt.mpr hcallt).2
+      have he' := Option.some.inj he
+      rw [he', hb] at htofg
+      cases htofg
+  have hCk : C ∈ (tr.state z (k + 1)).fg.tree := by
+    have ha := (hrun.cutLaw z k _ hAt (hrun.antitone hkt hz)).2.1
+    obtain ⟨pr, cs, _, _, _, _, _, he⟩ := law.accept_shape _ _ _ ha
+    rw [tr.state_succ_of_call hAt, he]
+    obtain ⟨atts, he'⟩ := Store.addAtts_eq
+      (Store.updateFinality
+        { (tr.state z k).fg with
+          blocks := Function.update (tr.state z k).fg.blocks C.root (some C),
+          σ := Function.update (tr.state z k).fg.σ C.root cs } cs) C.fgPayload
+    rw [he']
+    change (Store.updateFinality _ cs).blocks C.root = some C
+    rw [(Store.updateFinality_spec _ _).1]
+    simp only [Function.update_self]
+  have hck : c < tr.time k := by
+    by_contra hn
+    exact hlate k hkr (not_lt.mp hn) hCk
+  have haccept' : ACTrace.AcceptAt (tr.projAC.upTo (tr.time r)) z (k + 1) C :=
+    ⟨ell', (Trace.upTo_callAt tr.projAC).mpr
+      ⟨hrun.time_mono hk1.le, Compose.projAC_callAt.mpr hcallt⟩, hb⟩
+  have hstamp := Compose.blockStamp_ge_of_accept (hac.upTo hd) hz haccept' hg r
+    (Nat.succ_le_of_lt hk1)
+  rw [Trace.upTo_time, Trace.upTo_state tr.projAC z hpre,
+    selected_ac_state_at hrun hd hpre hz] at hstamp
+  change AC.ETime.of (tr.time (k + 1)) ≤ (tr.state z r).ac.blockStamp C.root at hstamp
+  change tr.time (k + 1) = tr.time k at ht
+  rw [ht] at hstamp
+  exact lt_of_lt_of_le (AC.etime_of_lt_of.mpr hck) hstamp
+
+/-- High selected reports cannot use the deep fallback during its quarantine.
+Snapshot exclusion and actual acceptance stamps replace stock FG reachability. -/
+theorem selected_high_toFG_fast_of_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hp : Compose.EventPairing labels)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    {g : Time} {z : Fin sp.n} {r c : Nat}
+    (hz0 : 0 ≤ Healing.cutZ sp.toParams g) (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hzz : z ∈ H (max (Healing.cutZ sp.toParams g) (tr.time r)))
+    {ell : ACLabel (goldilocksNode sp)} {C : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hrep : AC.ToFGAt tr.projAC z r ell C) (hrb : tr.time r ≤ horizon)
+    (hhC : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state z r).fg.σ C.root).h)
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time r)) :
+    C ∈ AC.toFGCandidates sp (tr.state z r).ac ell.frame (tr.time r) := by
+  have hz := hrun.antitone (le_max_right _ _) hzz
+  have hzc := hrun.antitone (le_max_left _ _) hzz
+  have hd := hrun.time_nonneg r
+  have hpre : ∀ k < r, tr.time k ≤ tr.time r := fun _ hk => hrun.time_mono hk.le
+  obtain ⟨hc, hcall, hC⟩ := hrep
+  rw [selected_ac_state_at hrun hd hpre hz] at hC
+  have hfr := S.frame z r ell hz hrb (Compose.projAC_callAt.mp hc)
+  have hok : FrameOK ell.frame := hfr ▸ G.frameOK z r (tr.time r) hd hrb hpre hz
+  obtain ⟨_, hfast | ⟨D, hD, _, hdeep⟩⟩ := AC.toFG_source hok hC
+  · exact hfast
+  exfalso
+  have hCt : C ∈ (tr.state z r).fg.tree := by
+    have hmem := hdeep.1.1
+    rw [hfr] at hmem
+    exact hmem.1
+  have hlate := selected_high_not_held_before_snapshot_geometry G hrun.time_mono
+    hz0 hzb hsnap hzc hd hrb hz hCt hhC
+  have hstamp := selected_cut_lt_blockStamp_of_late hp hrun hac hz hc hcall hCt
+    hdeep.2.2.1 (fun k _ hk => hlate k hk)
+  have hup := hdeep.2.2.2
+  have hcz := Healing.cutZ_eq (sp := sp) g
+  have htr := hq D hD
+  have hle : sp.ts ((sp.slot (tr.time r) : Int) - D) ≤ Healing.cutZ sp.toParams g := by
+    rw [hcz]
+    apply (AC.ts_le_iff sp).2
+    have h1 : tr.time r < sp.ts ((sp.slot (AC.gbar g) + 3 + D + 1 : Nat) : Int) := by
+      have he : sp.ts ((sp.slot (AC.gbar g) + 3 + D + 1 : Nat) : Int) =
+          Healing.cutZ sp.toParams g + 4 * D * sp.Δ + 4 * sp.Δ := by
+        rw [hcz]; simp only [AC.ACParams.ts]; push_cast; ring
+      have hΔ := sp.toParams.hΔ
+      linarith
+    have h2 : (sp.slot (tr.time r) : Int) < (sp.slot (AC.gbar g) + 3 + D + 1 : Nat) := by
+      by_contra hn
+      have := ((AC.ts_le_iff_le_slot sp hd) _).2 (not_lt.mp hn)
+      linarith
+    push_cast at h2 ⊢
+    omega
+  exact not_lt_of_ge hle (AC.etime_of_lt_of.mp (lt_of_lt_of_le hstamp hup))
+
+/-- A selected fast report retains the stored viable image of its earlier fast-lock write.
+The candidate is supplied separately from quarantine exclusion, and no stock FG run is used. -/
+theorem selected_fast_report_stored_origin_of_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (hU : Coherent (tr.HonestBlocksAt H))
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    {z : Fin sp.n} {r : Nat} {ell : ACLabel (goldilocksNode sp)}
+    {C : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hz : z ∈ H (tr.time r)) (hrb : tr.time r ≤ horizon)
+    (hc : tr.projAC.CallAt z r ell)
+    (hC : C ∈ AC.toFGCandidates sp (tr.state z r).ac ell.frame (tr.time r)) :
+    ∃ i < r, ∃ j O D CV, Compose.StoredFastLockAt tr z i j O CV ∧
+      AC.FastLockAt tr.projAC z i j D CV ∧
+      O ∈ (tr.state z i).fg.tree ∧ Anc (tr.HonestBlocksAt H) C O ∧
+      Anc (tr.HonestBlocksAt H) O D ∧
+      ((tr.state z r).fg.σ C.root).h ≤ ((tr.state z i).fg.σ O.root).h := by
+  have hd := hrun.time_nonneg r
+  have hr := hac.upTo hd
+  have hpre : ∀ q < r, tr.time q ≤ tr.time r := fun _ hq => hrun.time_mono hq.le
+  have hst := selected_ac_state_at hrun hd hpre hz
+  rw [← hst, ← Trace.upTo_state tr.projAC z hpre] at hC
+  obtain ⟨hCv, l, hl, hlb, hlf, _⟩ := hC
+  obtain ⟨l₀, hl₀, B₀, hB₀, hB₀r, _, rfl⟩ := hl
+  obtain ⟨i, hir, CV, ellw, D, hcw, hfl, L, hL, hLr, hLO⟩ :=
+    Healing.stored_fast_lock_provenance hr hini hz r l₀ hl₀ hlf
+  have hc' := (Trace.upTo_callAt tr.projAC).mpr ⟨le_rfl, hc⟩
+  obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt hr hz hc'
+  obtain ⟨hPhiw, hPhiwU⟩ := AC.frameIn_of_callAt hr hz hcw
+  obtain ⟨hvat, hva⟩ := AC.viableAncestor_anc hPhi hB₀
+  obtain rfl : C = ell.frame.viableAncestor B₀ :=
+    hU.1 (hPhiU hCv.1) (hPhiU hvat) hlb.symm
+  obtain rfl : L = B₀ := hU.1 hL (hPhiU hB₀) (hLr.trans hB₀r.symm)
+  have hior := hrun.time_mono hir.le
+  have hzi := hrun.antitone hior hz
+  have hcwt := ((Trace.upTo_callAt tr.projAC).mp hcw).2
+  have hflt : AC.FastLockAt tr.projAC z i l₀.slot D CV := by
+    exact ((AC.upTo_fastLockAt hrun.time_mono).mp hfl).2
+  have hw : Compose.StoredFastLockAt tr z i l₀.slot (ellw.frame.viableAncestor D) CV :=
+    ⟨ellw, D, hcwt, hflt, rfl⟩
+  have hheld := selected_stored_fast_lock_of_geometry G S (hrun.time_nonneg i)
+    (hior.trans hrb) (fun _ hq => hrun.time_mono hq.le) hzi hw
+  have hCO := (hva.mono hPhiU).trans hLO
+  have hCr : ell.frame.viableAncestor L ∈ (tr.state z r).fg.tree := by
+    have hfr := S.frame z r ell hz hrb (Compose.projAC_callAt.mp hc)
+    have hmem := hvat
+    rw [hfr] at hmem
+    simpa only [hfr] using hmem.1
+  have hDw : D ∈ ellw.frame.tree := by
+    obtain ⟨ell', hc'', hD⟩ := Healing.fastLock_mem hflt
+    obtain rfl : ellw = ell' := Option.some.inj (hcwt.2.symm.trans hc''.2)
+    exact hD
+  exact ⟨i, hir, l₀.slot, ellw.frame.viableAncestor D, D, CV, hw, hflt,
+    hheld.1, hCO, (AC.viableAncestor_anc hPhiw hDw).2.mono hPhiwU,
+    selected_height_le_of_ancestor_geometry G hd hrb hpre hz
+      (hrun.time_nonneg i) (hior.trans hrb) (fun _ hq => hrun.time_mono hq.le) hzi
+      hCr hheld.1 hCO⟩
 
 /-- An actual selected AC call preserves the FG frame and exposes its post-record. -/
 theorem selected_effective_record_after_ac_call_at
