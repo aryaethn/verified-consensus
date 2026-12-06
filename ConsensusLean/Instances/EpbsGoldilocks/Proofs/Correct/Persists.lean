@@ -1351,6 +1351,43 @@ private theorem outage_writer_saved_rows {r : (epbsSystem ep V).Run}
   exact ⟨x, hmq ▸ hrow, run_extends_in_tick_frame clean.1 clean.2
     he haj hlog hcut hpreHon targets hr ⟨B', hxHeld, hroot⟩⟩
 
+open Classical in
+/-- Veto compares the protected node with the receiver's actual live target,
+not the stored lock or an earlier raw regular result. -/
+private theorem outage_writer_not_veto_of_live {r : (epbsSystem ep V).Run}
+    (clean : CleanRun r) {y : V} {j s : Nat} {a : Node}
+    {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (hj : HonestCut r y (j + 1)) (hlog : (eventLog r y j)[0]? = some e)
+    (hcut : e.cut = .ac ℓ) :
+    let p := Family.params (Reads.atCut r y j)
+    let A := eraseState e.acPre
+    let Φ := eraseFrame ℓ.frame
+    Confirmation.Candidate Φ s a → RunExtends r ⟨ℓ.frame.F.root, .pending⟩ a →
+    (∀ l ∈ AC.live p A Φ (evtTime r j), CompatibleNodes r a l.target) →
+    ¬ AC.veto p A Φ (evtTime r j) a := by
+  intro p A Φ ha hFa live
+  obtain ⟨B, hB, _, hBr, _⟩ := ha
+  have haRoot : ∃ B ∈ Φ.tree, B.root = a.root := ⟨B, hB, hBr⟩
+  unfold AC.veto AC.anchor
+  cases h : Confirmation.deepest Φ (fun x => ∃ l ∈ AC.live p A Φ (evtTime r j), l.target = x) with
+  | none =>
+    simp only [Option.getD_none]
+    have hF : Φ.F ∈ Φ.tree := by
+      rw [show Φ = eraseFrame ℓ.frame from rfl, acCall_frame_eq_replay hlog hcut]
+      exact AC.erase_F_mem (reachable_fgBeforeCall (r := r) y j 0)
+    exact fun hv => hv.2 (outage_call_extends clean hlog hcut hj haRoot hFa
+      (Or.inl ⟨Φ.F, hF, rfl⟩))
+  | some z =>
+    simp only [Option.getD_some]
+    obtain ⟨l, hl, rfl⟩ := (Confirmation.deepest_spec h).1
+    obtain ⟨_, _, _, _, _, _, _, ⟨D, hD, hDr, _⟩, _⟩ := AC.mem_live hl
+    rcases live l hl with h | h
+    · exact fun hv => hv.1 (outage_call_extends clean hlog hcut hj ⟨D, hD.1, hDr⟩ h
+        (Or.inl haRoot))
+    · exact fun hv => hv.2 (outage_call_extends clean hlog hcut hj haRoot h
+        (Or.inl ⟨D, hD.1, hDr⟩))
+
 /-- Arming uses the saved rows and veto in the writer's pre-state. The newly
 written lock and its payload readiness come from that same call's post-state. -/
 private theorem outage_slow_writer_of_result {r : (epbsSystem ep V).Run}
