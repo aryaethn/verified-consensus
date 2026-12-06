@@ -14,7 +14,14 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.SameSlotWriterSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.WalkHeadWitness
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
@@ -221,11 +228,12 @@ theorem dq_of_domain_selected {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
 /-- A refined anchor below a current-slot viable witness either gives the walk conclusion
 directly at the fresh split or belongs to the selected starting domain. -/
 theorem walk_start_or_gate_of_current_witness {sp : ACParams} {q : Tally sp.n}
-    {A : State sp.n} (hA : WalkInput sp q false A) (hΦ : FrameOK q.frame)
+    {A R : State sp.n} (hA : WalkInput sp q false A) (hR : WalkInput sp q false R)
+    (hΦ : FrameOK q.frame)
     {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
     (hslots : ∀ X ∈ q.frame.tree, X.slot ≤ sp.slot q.time)
     (hready : ∀ B ∈ q.frame.tree, ∀ C ∈ q.frame.tree, ChildBinds B C .full →
-      ReadyPayload B A.holds A.sampled id)
+      ReadyPayload B R.holds R.sampled id)
     {B W : Beacon sp.n} (hB : B ∈ q.frame.tree) (hBr : B.root = aq.root)
     (hW : W ∈ q.frame.viableHeads) (hWs : W.slot = sp.slot q.time)
     (hpath : Extends q.frame aq ⟨W.root, .pending⟩) :
@@ -241,7 +249,7 @@ theorem walk_start_or_gate_of_current_witness {sp : ACParams} {q : Tally sp.n}
   obtain ⟨X, hX, hXr, hBX⟩ := anc_of_extends hΦ.coherent.1 hB hpath
   have hXW := hΦ.coherent.1 hX hWt hXr
   subst X
-  have hBP := dq_pending_below_current_head hA hΦ hd hW hWs hB hBX
+  have hBP := dq_pending_below_current_head hR hΦ hd hW hWs hB hBX
   by_cases hst : st = .pending
   · exact Or.inl ⟨hBP, Or.inl hst⟩
   have hn : W.root ≠ B.root := by
@@ -265,8 +273,8 @@ theorem walk_start_or_gate_of_current_witness {sp : ACParams} {q : Tally sp.n}
     exact Or.inr (walk_beacon_viable_or_gate_of_fresh_anchor hA hΦ hd hslots hB rfl hf
       hW (hEq ▸ hBC.1) hWs)
   have hSel {D : Beacon sp.n} (hD : D ∈ q.frame.tree) (hDW : q.frame.Anc D W) :=
-    viableTree_selected_of_witness (A := A) hΦ hW (Or.inr ⟨W, hWt, hWs, .refl⟩) hD hDW
-  refine Or.inl ⟨hBP, Or.inr ((walkDomain_voter_iff hA hd _).mpr ⟨
+    viableTree_selected_of_witness (A := R) hΦ hW (Or.inr ⟨W, hWt, hWs, .refl⟩) hD hDW
+  refine Or.inl ⟨hBP, Or.inr ((walkDomain_voter_iff hR hd _).mpr ⟨
     ⟨B, hSel hB hBX, rfl, Or.inr ⟨fun h => hready B hB C hC (h ▸ hBC),
       Or.inr ⟨C, hSel hC hCY, hBC⟩⟩⟩, Or.inr (Or.inr (Or.inr ⟨W, hWt, hWs, hpath⟩)), ?_⟩)⟩
   intro D hD hDs hEq
@@ -321,6 +329,89 @@ theorem walk_beacon_viable_or_gate_of_anchor {y : V} {j : Nat}
     exact walk ⟨floor_in_voter_domain hR hD hΦ (cast_viableHeads_nonempty hc hmargin hq hqa)
       (fun W hW hw => (hEarly W hW hw).1 _ hΦ.rooted.1 (hΦ.rooted.2 W hW)), Or.inl rfl⟩ havail
   · exact (hanchor aq dq hD hf).elim (fun h => walk h havail) id
+
+/-- At the deadline the recorded start either comes from an older pre-cut lock or is
+settled by an early same-slot supporter of the native confirmation. -/
+theorem deadline_walk_start_or_older {g hi : Time} {s M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hW : FrameWindow r (slotStart r s) hi M top J)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : slotStart r s ≤ evtTime r j)
+    (hjh : evtTime r j ≤ hi) (hg : g ≤ slotStart r (a.slot - 1)) (hs : 0 < a.slot)
+    (ht : evtTime r j = slotStart r a.slot + r.1.ΔAC)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    (hf : aq ≠ ⟨q.frame.F.root, .pending⟩) {A : State (Fintype.card V)}
+    (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A) :
+    let sp := Family.params (Reads.atCut r y j)
+    (∃ L ∈ (Reads.atCut r y j).node.ac.locks,
+      L.slot ≠ a.slot ∧ Extends q.frame aq L.target ∧ ∃ B ∈ q.frame.tree, B.root = aq.root) ∨
+    (dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) ∨
+      let H := AC.beacon sp q.frame (AC.walk sp A q.frame q.time false).2.1
+      H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+        C.parent = some H.root ∧ C.slot = sp.slot q.time := by
+  classical
+  intro sp
+  have hv := hh.1.1
+  have hH := hh.2.2
+  obtain ⟨-, hjt, -, -⟩ := head_cast_sends hv hq hqa
+  have hslot := (cast_times hv hq hqa hs).1
+  change sp.slot q.time = a.slot at hslot
+  have hΦ := deadline_cast_frame_ok hv hq hqa
+  have htick := deadline_cast_is_tick hv hH hq hqa hg hs ht
+  have hj := (List.getElem?_eq_some_iff.mp htick).1
+  have htime : q.time = sp.ts (sp.slot q.time) + sp.Δ := by rw [hslot, ← hjt]; exact ht
+  obtain ⟨U, hU, hlocks⟩ := deadline_walk_preCut_locks hv hH hq hqa hg hs htime
+  have hKeep := (tally_frame_retained r.2 hv y j (Nat.succ_le_of_lt hj) q hq).2
+  have hBind : BoundTree q.frame.tree := by
+    have hB := boundTree_erase
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+    exact boundTree_iff.mpr fun B hB' C hC => boundTree_iff.mp hB B (hKeep hB') C (hKeep hC)
+  obtain hFloor | ⟨-, -, -, hroot, L, hL, -, -, haL, -⟩ := voter_anchor_lock hU hd hΦ hBind
+  · exact (hf hFloor).elim
+  rw [hlocks] at hL
+  by_cases hLs : L.slot = a.slot
+  · have hΔ := r.1.ΔAC_pos
+    have hgs : g ≤ slotStart r a.slot := hg.trans
+      (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Nat.sub_le _ _)) (by positivity))
+    have hhorizon := (hv.in_horizon _ (List.mem_of_getElem? htick)).2
+    have hsh : slotStart r a.slot ≤ r.2.horizon := by
+      change slotStart r a.slot + r.1.ΔAC ≤ r.2.horizon at hhorizon
+      exact (le_add_of_nonneg_right hΔ.le).trans hhorizon
+    have : Nonempty V := ⟨y⟩
+    have hhead := committeeHonestHalf_iff.mp (committeeHonestHalf_of_healthy_gst hv hH hgs)
+      a.slot le_rfl hsh
+    obtain ⟨i, hij, p, hp, b, k, hkj, hb, hbs, hkt, hLb, hr⟩ :=
+      deadline_sameSlot_lock_support hv hq hqa (hjt ▸ hy) htick hhead hL hLs
+    obtain ⟨W, hWV, hWr, hWs⟩ := sameSlot_support_viable_of_prior_read hh hW hb hkj hbs
+      (hbs.symm ▸ hkt) hjl hjh hq hqa hy hij hp hr
+    obtain ⟨B, hB, hBr⟩ := hroot
+    have hWt := hΦ.viableHeads_subset hWV
+    have hyj : r.2.point.HonestAt y (evtTime r j) := hjt ▸ hy
+    have haR := runExtends_of_tally hv hj hyj hq haL
+    have hab := runExtends_in_cast hv hh.1.2 hq hqa (Nat.succ_le_of_lt hj) hyj
+      (runExtends_trans haR hLb) ⟨B, hB, hBr⟩ ⟨W, hWt, hWr⟩
+    have hbp : b.target.status = .pending := by
+      obtain ⟨u, hu, hub, -⟩ := emittedAt_iff.mp hb
+      have hkt' := (head_cast_sends hv hu hub).2.1
+      obtain ⟨X, hX, hXr, hXs⟩ := early_cast_target_slot hv hu hub (hkt' ▸ (hbs.symm ▸ hkt))
+      obtain ⟨D, hD, hDX⟩ := (tally_frame_retained r.2 hv _ k (hkj.trans hj) u hu).2 hX
+      exact emitted_target_pending hv hb hD ((congrArg Block.root hDX).trans hXr)
+        ((congrArg Block.slot hDX).trans hXs)
+    have heq : b.target = ⟨W.root, .pending⟩ := by
+      cases hbT : b.target
+      rw [hbT] at hWr hbp
+      simp only [Node.mk.injEq]
+      exact ⟨hWr.symm, hbp⟩
+    rw [heq] at hab
+    have hslots : ∀ X ∈ q.frame.tree, X.slot ≤ sp.slot q.time :=
+      hslot.symm ▸ cast_frame_slot_le hv hq hqa
+    obtain ⟨R, hR, -, hready, -⟩ := walkHeadReceipts hv hq hqa hs
+    rcases walk_start_or_gate_of_current_witness hA hR hΦ hd hslots hready hB hBr hWV
+        (hWs.trans hslot.symm) hab with h | h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
+  · exact Or.inl ⟨L, hL, hLs, haL, hroot⟩
 
 /-- **A viable prior-walk witness selects its line at the receiving cast.** This uses the
 receiver's receipts, without identifying its walk input with the prior call's replay state. -/
