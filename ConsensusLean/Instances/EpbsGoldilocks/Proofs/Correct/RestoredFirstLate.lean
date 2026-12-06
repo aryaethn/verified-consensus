@@ -30,6 +30,14 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Prefix
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredCastAnchor
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionStableProof
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticCastCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -851,7 +859,132 @@ theorem late_cast_absurd
         EarlyHeld r s Z))
     {m : Nat} (hmi : m < i) (hlate : LateCast r s Bx m)
     (hfirst : ∀ m' < m, ¬ LateCast r s Bx m') : False := by
-  sorry
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  have hinj := honestBlocks_root_inj clean
+  have hcoh := heldBlocks_coherent hv clean.2
+  obtain ⟨len, -, -⟩ := honestHeadAt_iff.mp cast
+  obtain ⟨w, hw, hws, L0, hL0, hL0w⟩ := lateCast_iff.mp hlate
+  obtain ⟨qw, hqw, hqww, hwh⟩ := emittedAt_iff.mp hw
+  have hml := emittedAt_lt_length hv hw
+  obtain ⟨-, hwt, hwlo, -⟩ := head_cast_sends hv hqw hqww
+  have hwm : r.2.point.HonestAt (r.2.key w.signer) (evtTime r m) := by rw [hwt]; exact hwh
+  have hmt : evtTime r m < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC :=
+    lt_of_le_of_lt (Family.evtTime_le_evtTime hv hmi.le len) early
+  -- the lowest late block below the target
+  have hex : ∃ n, ∃ X, LateBlock r s Bx X ∧ RunExtends r ⟨X.root, .pending⟩ w.target ∧
+      X.slot = n := ⟨_, L0, hL0, hL0w, rfl⟩
+  obtain ⟨C, hC, hCw, hCs⟩ := Nat.find_spec hex
+  have hmin : ∀ X, LateBlock r s Bx X → RunExtends r ⟨X.root, .pending⟩ w.target →
+      Nat.find hex ≤ X.slot := fun X h1 h2 => Nat.find_min' hex ⟨X, h1, h2, rfl⟩
+  obtain ⟨hBxC, hCBx, hCsl, -⟩ := lateBlock_iff.mp hC
+  have hCH : C ∈ HonestBlocks r := (hBxC.mem (Ne.symm hCBx)).2
+  -- the cast store and its frame
+  obtain ⟨stw, hrw, hbt, hfw, -, hhi, -, -, -⟩ := Family.castStore_in_cut hqw hqww
+  have hwc : HonestCut r (r.2.key w.signer) (m + 1) := ⟨hml, hwm⟩
+  have hstH : stw.tree ⊆ HonestBlocks r := fun _ hB => honestBlocks_of_cut hv hwc (hhi hB)
+  have hFw : stw.F ∈ stw.tree := (Goldilocks.Store.cache_invariants _ _ _ _ hrw).1
+  have toRun {x y : Node} (h : Extends qw.frame x y) : RunExtends r x y := by
+    rw [hfw] at h
+    exact runExtends_of_erase (Φ := stw.toFrame) (fun _ hB => hstH hB.1) ⟨_, hstH hFw⟩ h
+  obtain ⟨⟨T', hT', hT'r⟩, a, d, hwd⟩ := cast_target_root hv hqw hqww
+  have prov := restored_cast_anchor_provenance clean adm hout pre post hqw hqww hwh hwd
+  have hCa : ¬ RunExtends r ⟨C.root, .pending⟩ a := late_cast_anchor clean hml hmt hfirst prov hC
+  -- the anchor is above the finalized root; the recorded views are the cast's
+  obtain ⟨A, -, -, -, -, -, -, hWI, -⟩ := walkInput_of_head_cast_lower r hv hqw hqww
+  have hV : AC.views (Family.params (Reads.atCut r (r.2.key w.signer) m)) A qw.frame qw.time
+      false = qw.heads := by
+    have := congrArg (fun l : List (Tally _) => l.head?.map Tally.heads) hWI
+    simpa [AC.walk] using this
+  have hFa : Extends qw.frame ⟨qw.frame.F.root, .pending⟩ a := by
+    have hF : qw.frame.F ∈ qw.frame.tree := by rw [hfw]; exact AC.erase_F_mem hrw
+    have hroot : ∃ B ∈ qw.frame.tree, B.root = a.root := by
+      rw [walkInput_anchor hWI hwd]
+      exact AC.anchor_root hF
+    have hAnch : ∀ y : Node, (∃ B ∈ qw.frame.tree, B.root = y.root) →
+        Extends qw.frame ⟨qw.frame.F.root, .pending⟩ y := by
+      rw [hfw]; exact AC.erase_anchored hbt
+    exact hAnch a hroot
+  -- `C` is in the cast store, above its finalized block
+  rw [hfw] at hT'
+  obtain ⟨T0, ⟨hT0, hFT0⟩, rfl⟩ := hT'
+  have hCw0 := hCw
+  obtain ⟨B1, hB1, hext⟩ := hCw
+  obtain ⟨T1, hT1, hT1r, hCT1⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B1, ∅⟩) hinj hCH hext
+  have hT10 : T1 = T0 := hinj hT1 (hstH hT0) (hT1r.trans hT'r.symm)
+  subst hT10
+  have hsubH : ∀ B ∈ stw.tree, B ∈ FGProjection.RunCuts.HeldBlocks r :=
+    fun B hB => honestBlocks_subset_held (hstH hB)
+  have hCst : stw.Anc C T1 :=
+    storeAnc_of_held_anc hcoh hrw hsubH (Goldilocks.Anc.mono honestBlocks_subset_held hCT1) hT0
+  have hCmem : C ∈ stw.tree := by
+    by_cases h : C = T1
+    · exact h ▸ hT0
+    · exact (hCst.mem h).1
+  have hstcoh := (Goldilocks.Store.accepted_tree _ _ _ stw hrw).2.1
+  have hFC : stw.Anc stw.F C := by
+    rcases Goldilocks.Anc.total hstcoh hFT0 hCst with h | h
+    · exact h
+    · exfalso
+      have hCF : RunExtends r ⟨C.root, .pending⟩ ⟨stw.F.root, .pending⟩ :=
+        runExtends_pending_of_anc (honestChildBinds hv clean.2) hCH
+          (Goldilocks.Anc.mono hstH h) .pending
+      have hFr : qw.frame.F.root = stw.F.root := by rw [hfw]; rfl
+      rw [hFr] at hFa
+      exact hCa (hCF.trans (toRun hFa))
+  have hC'mem : eraseBlock C ∈ qw.frame.tree := by rw [hfw]; exact ⟨C, ⟨hCmem, hFC⟩, rfl⟩
+  have hT'mem : eraseBlock T1 ∈ qw.frame.tree := by rw [hfw]; exact ⟨T1, ⟨hT0, hFT0⟩, rfl⟩
+  have hCw' : Extends qw.frame ⟨C.root, .pending⟩ w.target :=
+    castFrame_extends_of_run clean hml hwm hqw hqww ⟨_, hC'mem, rfl⟩ ⟨_, hT'mem, hT'r⟩ hCw0
+  -- the walk crossed into `C` from its parent
+  obtain ⟨B', hB', st', hbind, hgate⟩ :=
+    cast_crosses_into hv hqw hqww hwd hC'mem (fun h => hCa (toRun h)) hCw'
+  have hB'mem := hB'
+  rw [hfw] at hB'
+  obtain ⟨B0, ⟨hB0, hFB0⟩, rfl⟩ := hB'
+  have hpar : C.parent = some B0.root := hbind.1
+  have hB0H := hstH hB0
+  have hBxB0 : Goldilocks.Anc (HonestBlocks r) Bx B0 := by
+    rcases hBxC.cases_tail with h | ⟨Z, hZ, hZC⟩
+    · exact (hCBx h).elim
+    · have hZB : Z = B0 := hinj hZC.1 hB0H (Option.some.inj (hZC.2.2.symm.trans hpar))
+      exact hZB ▸ hZ
+  have hB0C : RunExtends r ⟨B0.root, .pending⟩ ⟨C.root, .pending⟩ :=
+    toRun ((split_extends hB'mem .pending st' (fun h => (h rfl).elim)).trans
+      (.single ⟨_, hB'mem, rfl, Or.inr ⟨rfl, _, hC'mem, rfl, hbind⟩⟩))
+  have hB0late : ¬ LateBlock r s Bx B0 := fun hl => by
+    have h1 := hmin B0 hl (hB0C.trans hCw0)
+    have h2 : B0.slot < C.slot := hbind.2.1
+    omega
+  rcases hgate with hnv | hcur | hmaj
+  · apply hnv
+    have hviab := late_parent_viable clean adm hout pre post hq hqv cast slot awake restore early
+      rowsAll scored floor hBx hBxr hBxv rowsRun hjB hmid hnone hqw hqww hwh hws hmi hfirst hrw
+      hfw hhi hB0 hFB0 hCmem hpar hBxB0 hB0late hC
+    rw [hfw]
+    exact ⟨B0, ⟨hB0, hFB0, hviab⟩, rfl⟩
+  · have h1 : C.slot = w.slot := hcur
+    omega
+  · obtain ⟨H, O, hc, hHP, hPO, hHb⟩ := scored w m qw hmi.le hqw hqww hws hwm
+    refine declaration_no_majority hc hHP hPO ?_ ?_ hmaj
+    · intro x hx u hu u' hu' hus hus'
+      obtain ⟨mu, hmu, -, -⟩ := hHb u hu (hus ▸ hx)
+      obtain ⟨mu', hmu', -, -⟩ := hHb u' hu' (hus' ▸ hx)
+      have hs1 := (views_held_slot (hV ▸ hu)).1
+      have hs2 := (views_held_slot (hV ▸ hu')).1
+      exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) u u' mu mu' hmu hmu'
+        (hus.trans hus'.symm) (hs1.trans hs2.symm)
+    · intro u hu hus hpos
+      obtain ⟨mu, hmu, -, hmut⟩ := hHb u hu hus
+      have hmul : evtTime r mu < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC := by
+        push_cast; linarith
+      have hlc := late_cast_of_supporter clean hC hmu hmul (toRun hpos)
+      refine hfirst mu ?_ hlc
+      by_contra hge
+      have h3 := Family.evtTime_le_evtTime hv (Nat.le_of_not_lt hge) (emittedAt_lt_length hv hmu)
+      rw [hws] at hwlo
+      push_cast at hwlo
+      linarith
 
 end Correct
 
