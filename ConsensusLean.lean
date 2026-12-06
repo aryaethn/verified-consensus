@@ -427,6 +427,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotW
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainInput
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainProof
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadExtension
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadCoverProof
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadWindow
