@@ -259,6 +259,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFra
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedOpening
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedReadOld
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection
