@@ -5943,3 +5943,41 @@ PENDING.
 - **Verdict.** The new shape holds on A, B, and C, and I found no residual run. The residual is
   excluded *if* FG rows that raise heights on C's line force C's acceptance at y before freeze(s).
   That is a timing fact about the FG attestation schedule, still to be confirmed.
+
+**§72e: the restored field `walkHeadViable` (b), the residual.** On the WalkInput that emits the
+HEAD, the raw walk head H must have a viable beacon or a viable current-slot child.
+
+*If the residual is realizable, it refutes the field itself, not only a start condition.*
+- Residual: the anchor is aq = ⟨B,st⟩ with st ≠ PENDING (a PENDING aq is similar). B ∉ viableHeads.
+  Every viable st-child C of B lies outside viableTree S (= voterDomainSet), and B has no viable
+  current-slot child.
+- headWalk starts at B with the initial status st, so there is no chooseStatus at B. It takes a
+  child only if the child is eligible, and eligibility requires dq ⟨C,PENDING⟩, i.e.
+  C ∈ viableTree S. Since all binding st-children fail that, `here` = ⟨B,st⟩ = H.
+- H's beacon B is not viable, and no viable current-slot child exists. So the field fails.
+- Presentation does not rescue it. `tryHead` presents `present x`, where x = H if `ready H` and
+  otherwise the deepest ready node ⪯ H. The field reads the raw H (`AC.walk … .2.1`), whose beacon
+  is B either way.
+- `live` keeps aq through plain AC.domain over Φ.tree, which requires a viable st-child in
+  viableTree Φ.tree. So the residual is exactly: such a C exists in viableTree Φ.tree but not in
+  viableTree S, and viableTree S ≠ ∅.
+
+*Realizability: still open.* It needs, at the honest caster y at ts(s)+Δ in the healthy window:
+1. hmax ≥ h(B)+2. (The alternative, a justified entry at h(B) off B's line, is excluded by FG safety
+   when faulty < q.)
+2. The height above B is reached only through st-children of B.
+   - Heights rise only on lines comparable with honest confirmations (§52/§66), and y's own lock
+     ⟨B,st⟩ has ¾c support including honest seats.
+   - So the high line runs through some st-child C.
+3. Every viable head W ⪰ C was received by y after freeze(s) and has no current-slot descendant, or
+   C itself is late with the same property.
+4. viableTree S ≠ ∅.
+
+The obstruction I expect, but have not proved:
+- The justified entry J on C's line is a viable head (J ⪯ J). It is the target of honest rows, so
+  honest signers held J when they signed.
+- If those rows were signed at an FG round ≤ ts(s−1)+2Δ, the relay delivers J to y before
+  freeze(s), so J ∈ S and C ∈ viableTree S. That contradicts (3).
+- This needs the FG attestation schedule and inclusion times, which I have not pinned down.
+- So the field is **unrefuted but not yet proved** in this residual. The lemma needed is: "at a
+  window deadline cast, some viable head above every justified entry on an honest line is in S".
