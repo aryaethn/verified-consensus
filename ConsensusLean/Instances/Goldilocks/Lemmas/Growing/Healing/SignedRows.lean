@@ -28,6 +28,36 @@ variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
 
+/-- Signed-row delivery is independent of the selected FG law and preserves the
+original execution labels on the restricted trace. -/
+theorem selected_rows_delivered_upTo_at
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    {g ΔF b hold : Time}
+    (hsvc : ResetService tr H g ΔF b hold) (hhold : 0 ≤ hold) {v : Time}
+    (hv : gbar g ≤ v) {p : Fin sp.n} {kX : Nat} (hp : p ∈ H (tr.time kX))
+    (hnr : ∀ r ≤ kX, tr.RestartAt p r → tr.time r ≤ gbar g)
+    (hX : tr.IsCall p kX)
+    (hvx : v + ΔF ≤ tr.time kX) (hkb : tr.time kX ≤ b)
+    {y : Fin sp.n} {k : Nat} (hy : y ∈ H (v + hold)) {att : FG.Att sp.n}
+    (hsig : tr.SignAt y k att) (hk : tr.time k ≤ v) :
+    ∃ k' < kX, tr.ProcessAttAt p k' att ∧ tr.time k' < tr.time kX := by
+  have hg : max (tr.time k) g ≤ v := max_le hk ((AC.le_gbar g).trans hv)
+  have hyk : y ∈ H (tr.time k) := hrun.antitone (by linarith) hy
+  have hdl : ∀ j ≤ kX, tr.deadline p j (max (tr.time k) g) ΔF ≤ v + ΔF := fun j hj => by
+    exact (Compose.deadline_le_of_restarts (tr := tr) (c := j)
+      (fun r hr => hnr r (hr.trans hj)) _ ΔF).trans (add_le_add (max_le hg hv) le_rfl)
+  obtain ⟨k', hk', hproc, hlt⟩ :=
+    hsvc.signedRow y k att hyk hsig
+      (fun _ _ _ _ _ => hrun.antitone (by linarith) hy) p kX hp hX hkb
+      (by linarith [hdl kX le_rfl])
+  have htime : tr.time k' < tr.time kX := hlt.trans_le ((hdl k' hk').trans hvx)
+  exact ⟨k', lt_of_not_ge (fun h => (not_lt_of_ge (hrun.time_mono h)) htime), hproc, htime⟩
+
 /-- A row signed by `v` by a signer honest at `v + hold` (so at its signing) is processed by an
 honest proposer before a proposal at `t ≥ v + ΔF` within the horizon (no restart of the proposer
 after `ḡ`), under the signed-row service with release hold `hold ≥ 0`. -/

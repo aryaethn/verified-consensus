@@ -77,8 +77,8 @@ theorem fg_projectionWith {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {dg : Digest (List (FG.Att P.n)) A.Payload} {H : Time → Set (Fin P.n)}
     {sg : A.Msg → Fin P.n} {tr : RunTrace A} {proposer : Nat → Fin P.n}
-    {ini : Fin P.n → A.State}
-    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     (duties : ∀ d, 0 ≤ d → FGDuties law labels (H d) (tr.upTo d))
     (coherent : Coherent (tr.HonestBlocksAt H)) :
     Consensus.Goldilocks.Growing.FGLocalRunWith law A.genesisPayload H

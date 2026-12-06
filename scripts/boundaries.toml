@@ -247,6 +247,58 @@ checks every declared constant's type and proof closure, including private and a
 using HealingLeavesCut's traversal and controls. Exact source edges only"""
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts"]
+reason = "The stock selected-quorum instance uses honest-read reachability and antitone honesty."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum"]
+reason = "The stock selected-quorum instance retains actual replay-backed counting heights."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
+reason = "The dynasty instance supplies the generic selected crossing facts from native held certificates. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry"]
+reason = "The native dynasty trace supplies the shared bounded honest held-store geometry. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
+reason = "The projected replay bridge uses the generic commutation of projection with truncation (RunTrace.upTo_projFG). Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
+reason = """Native own-slot placement uses the AC-parametric full-frame proposal viability
+bridge and shared native replay through Dynasty.Healing.Compatibility. Exact leaf and
+target modules only; no stock run reachability is assumed."""
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
+reason = "The dynasty own-proposal window witness composes the selected full-frame witness with native placement. Exact source and targets only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.SelectedCrossing"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing"]
+reason = "Selected crossing reads the accepted counted crossing certificates over held store executions. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution"]
+reason = "The selected outage replay provider takes the actual held store execution. Exact source and target module only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry"]
@@ -346,6 +398,11 @@ reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint rete
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves"]
 reason = "The dynasty native report-to-vote latency instantiates the generic VoteLatencyAt. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs"]
+reason = "reuse the finite sleepy service vocabulary (SleepyServiceBefore) without stock FG execution"
 
 [[layer]]
 name = "Init"

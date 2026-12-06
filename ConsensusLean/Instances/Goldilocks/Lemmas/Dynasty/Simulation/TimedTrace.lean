@@ -292,6 +292,21 @@ theorem nativeFGTrace_post (k : Nat) :
       (((nativeTrace S P rho hn).post k).fg.toStore,
         ((nativeTrace S P rho hn).post k).record) := by rfl
 
+theorem nativeFGTrace_eq : nativeFGTrace S P rho hn = {
+    init := fun y => (((nativeTrace S P rho hn).init y).fg.toStore,
+      ((nativeTrace S P rho hn).init y).record)
+    node := (nativeTrace S P rho hn).node
+    time := (nativeTrace S P rho hn).time
+    event := (nativeTrace S P rho hn).event
+    pos := (nativeTrace S P rho hn).pos
+    label := fun k => (nativeTrace S P rho hn).label k >>= fun c => match c with
+      | .ac _ => none
+      | .fg l => some l
+    post := fun k => (((nativeTrace S P rho hn).post k).fg.toStore,
+      ((nativeTrace S P rho hn).post k).record)
+    awake := (nativeTrace S P rho hn).awake
+    observationHorizon := some rho.horizon } := by rfl
+
 theorem nativeTrace_at {i j : Nat}
     {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
     {tc : Time × Cut (goldilocksNode (S.params (pubOf E) hn))}

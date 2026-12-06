@@ -133,6 +133,36 @@ private theorem accepted_proposer_released (hv : rho.ExecutionValid)
     (ht.symm ▸ hh) hs
   exact ⟨j, t, hj, ho⟩
 
+/-- An accepted block whose proposer is still honest has an actual scheduled
+proposal source, regardless of the accepting receiver. -/
+theorem accepted_proposal_origin (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
+    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B true)))
+    (hh : rho.key B.proposer ∉ rho.faultyAt ((nativeTrace S P rho hn).time k)) :
+    ∃ i, rho.events[i]? = some (.tick (rho.key B.proposer) ((S.params (pubOf E) hn).ts B.slot)) ∧
+      rho.ownKey (rho.key B.proposer) ∈ rho.sel (.proposer B.slot) ∧
+      ∃ d p, ((goldilocksNode (S.params (pubOf E) hn)).proposal
+        ((proposalPrefix S P rho (rho.key B.proposer) i
+          ((S.params (pubOf E) hn).ts B.slot)).st.1 hn).node.ac
+        ((proposalPrefix S P rho (rho.key B.proposer) i
+          ((S.params (pubOf E) hn).ts B.slot)).st.1 hn).fg.toStore.toFrame
+        ((S.params (pubOf E) hn).ts B.slot)).2 = some (d, p) ∧ 0 < B.slot := by
+  obtain ⟨i, t, hi, ho⟩ := accepted_proposer_released S P rho hn hv hc hh
+  obtain ⟨he, hpos, htime, hfold⟩ := released_proposal_tick S P rho hn hv hi ho
+    (by rw [blockObj_eq]; rfl) (by rw [blockObj_eq]; rfl)
+  have hpos' : 0 < B.slot := hpos
+  have htime' : t = (S.params (pubOf E) hn).ts B.slot := htime
+  have ht : 0 ≤ t := by
+    rw [htime']
+    exact le_trans (Int.natCast_nonneg B.slot)
+      (Goldilocks.Simulation.le_slotTime (S.params (pubOf E) hn).toParams B.slot)
+  rw [blockObj_eq] at hfold
+  obtain ⟨hs, _, hsel, hcan⟩ := scheduled_candidate_origin S P rho hn ht hfold
+  change rho.ownKey (rho.key B.proposer) ∈ rho.sel (.proposer B.slot) at hsel
+  rw [htime'] at he hcan
+  obtain ⟨d, p, hret⟩ := scheduled_candidate_returns S P rho hn hs hsel hcan
+  exact ⟨i, he, hsel, d, p, hret, hpos'⟩
+
 private theorem accepted_own_origin (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
     (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B true)))
@@ -146,22 +176,7 @@ private theorem accepted_own_origin (hv : rho.ExecutionValid)
         ((proposalPrefix S P rho (rho.key y) i
           ((S.params (pubOf E) hn).ts B.slot)).st.1 hn).fg.toStore.toFrame
         ((S.params (pubOf E) hn).ts B.slot)).2 = some (d, p) ∧ 0 < B.slot := by
-  obtain ⟨i, t, hi, ho⟩ := accepted_proposer_released S P rho hn hv hc (hp ▸ hh)
-  rw [hp] at hi
-  obtain ⟨he, hpos, htime, hfold⟩ := released_proposal_tick S P rho hn hv hi ho
-    (by rw [blockObj_eq]; rfl) (by rw [blockObj_eq]; rfl)
-  have hpos' : 0 < B.slot := hpos
-  have htime' : t = (S.params (pubOf E) hn).ts B.slot := htime
-  have ht : 0 ≤ t := by
-    rw [htime']
-    exact le_trans (Int.natCast_nonneg B.slot)
-      (Goldilocks.Simulation.le_slotTime (S.params (pubOf E) hn).toParams B.slot)
-  rw [blockObj_eq] at hfold
-  obtain ⟨hs, _, hsel, hcan⟩ := scheduled_candidate_origin S P rho hn ht hfold
-  change rho.ownKey (rho.key y) ∈ rho.sel (.proposer B.slot) at hsel
-  rw [htime'] at he hcan
-  obtain ⟨d, p, hret⟩ := scheduled_candidate_returns S P rho hn hs hsel hcan
-  exact ⟨i, he, hsel, d, p, hret, hpos'⟩
+  simpa only [hp] using accepted_proposal_origin S P rho hn hv hc (hp ▸ hh)
 
 omit [DecidableEq V] in
 private theorem rooted_wire_eq {B C : Blk (S.params (pubOf E) hn)}
@@ -191,6 +206,52 @@ private theorem rooted_wire_eq {B C : Blk (S.params (pubOf E) hn)}
   cases C
   simp_all only [headerOf_eq]
 
+/-- An honest receiver's acceptance from a still-honest proposer identifies the
+proposer's own adjacent admission, not the receiver's admission index. -/
+theorem accepted_proposal_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
+    (hc : (projectedTrace S P rho hn).CallAt y k (.fg (.block B true)))
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time k))
+    (hh : rho.key B.proposer ∉ rho.faultyAt ((projectedTrace S P rho hn).time k)) :
+    ∃ q, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+      (projectedTrace S P rho hn) B.proposer q (q + 1) B ∧
+      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts B.slot := by
+  have hcn := (projectedTrace_callAt S P rho hn _ _ _).mp hc
+  have hslot := (nativeTrace_accept_frame_step S P rho hn hcn).2
+  let gp := (S.params (pubOf E) hn).toParams
+  have hstart : gp.slotTime (gp.slotOf ((nativeTrace S P rho hn).time k)) ≤
+      (nativeTrace S P rho hn).time k :=
+    Nat.findGreatest_spec (P := fun s => gp.slotTime s ≤ (nativeTrace S P rho hn).time k)
+      (Nat.zero_le _) (by rw [gp.slotTime_zero]; exact nativeTrace_time_nonneg S P rho hn hv k)
+  have hle : (S.params (pubOf E) hn).ts B.slot ≤ (projectedTrace S P rho hn).time k :=
+    by simpa only [gp, AC.ACParams.slotTime_eq, AC.ACParams.ts, projectedTrace_time] using
+      (gp.slotTime_strictMono.monotone hslot).trans hstart
+  have hhs : rho.key B.proposer ∉ rho.faultyAt ((S.params (pubOf E) hn).ts B.slot) :=
+    fun hf => hh (rho.faultyAt_mono hle hf)
+  rw [projectedTrace_time] at hh hy
+  obtain ⟨i, he, hsel, d, p, hret, hs⟩ := accepted_proposal_origin S P rho hn hv hcn hh
+  obtain ⟨C, q, hown, hCs, hCp, htime, _⟩ :=
+    scheduled_ownProposalAt S P rho hn hv hcol hs he hsel hhs hret
+  have hkey : rho.ownKey (rho.key B.proposer) = B.proposer := rho.key.symm_apply_apply _
+  rw [hkey] at hown hCp
+  obtain ⟨l, hq, hl, hf, hqk, hC, hqt, hfg, d', p', hr, hmk⟩ :=
+    (Compose.ownProposalAt_iff _ _ _ _ _ _).mp hown
+  have hCn := (projectedTrace_callAt S P rho hn _ _ _).mp hC
+  have hCh : rho.key C.proposer ∉ rho.faultyAt ((nativeTrace S P rho hn).time (q + 1)) := by
+    rw [hCp, ← projectedTrace_time]
+    rwa [htime]
+  obtain ⟨ib, tb, hib, hob⟩ := accepted_proposer_released S P rho hn hv hcn hh
+  obtain ⟨ic, tc, hic, hoc⟩ := accepted_proposer_released S P rho hn hv hCn hCh
+  rw [hCp] at hic
+  have hwire := released_proposal_item_unique S P rho hn hv hib hic hob hoc
+    (by rw [blockObj_eq]; rfl) (by rw [blockObj_eq]; rfl)
+    (by rw [blockObj_eq]; rfl) (by rw [blockObj_eq]; rfl) hCs.symm
+  obtain ⟨hbr, hbp, _⟩ := nativeTrace_block_observed S P rho hn hv hcn hy
+  obtain ⟨hcr, hcp, _⟩ := nativeTrace_block_observed S P rho hn hv hCn (hCp ▸ hCh)
+  have hBC := rooted_wire_eq S P rho hn hbp hcp hbr hcr hwire
+  subst C
+  exact ⟨q, hown, htime⟩
+
 /-- Every honest own acceptance at its slot time has an actual proposal witness.
 Release provenance identifies its scheduled source; freshness identifies its acceptance cut. -/
 theorem accepted_ownProposalAt_adjacent (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
@@ -207,7 +268,7 @@ theorem accepted_ownProposalAt_adjacent (hv : rho.ExecutionValid) (hcol : ¬ rho
     simpa only [projectedTrace_time] using hh
   obtain ⟨i, he, hsel, d, p, hret, hs⟩ := accepted_own_origin S P rho hn hv hcn hp hhn
   have hhs : rho.key y ∉ rho.faultyAt ((S.params (pubOf E) hn).ts B.slot) := ht ▸ hh
-  obtain ⟨C, q, hown, hslot, hprop, htime⟩ :=
+  obtain ⟨C, q, hown, hslot, hprop, htime, _⟩ :=
     scheduled_ownProposalAt S P rho hn hv hcol hs he hsel hhs hret
   have hkey : rho.ownKey (rho.key y) = y := rho.key.symm_apply_apply y
   rw [hkey] at hown hprop

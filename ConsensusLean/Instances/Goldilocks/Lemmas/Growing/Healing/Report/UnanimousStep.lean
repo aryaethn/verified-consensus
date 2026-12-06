@@ -6,6 +6,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Next
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Trivial
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.PivotBase
@@ -33,6 +36,64 @@ variable {sp : ACParams} {proposer : Nat → Fin sp.n}
 
 /-- A historical witness in the early part of the previous slot reaches the next read before
 freeze, whether the read is a cast or a proposal. -/
+theorem relay_before_freeze_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts m + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ)
+    (hm : gbar g ≤ sp.ts m) {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y i ell)
+    (hti : sp.ts (m + 1 : Nat) ≤ tr.time i)
+    (hrs : ∀ k ≤ i, tr.projAC.RestartAt y k → tr.time k ≤ sp.ts m)
+    (hPU : P ∈ tr.HonestBlocksAt H)
+    (hsource : P.root = sp.genesisRoot ∨ ∃ z q, z ∈ H (tr.time q) ∧
+      tr.projAC.AcceptAt z q P ∧ tr.time q < sp.ts m + 2 * sp.Δ)
+    (hFP : Anc (tr.HonestBlocksAt H) ell.frame.F P) :
+    P ∈ ell.frame.tree ∧ (P.root = sp.genesisRoot ∨
+      ∃ k ≤ i, tr.projAC.AcceptAt y k P ∧ tr.time k < sp.ts m + 3 * sp.Δ) := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hc' := (Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩
+  have hΔ := sp.toParams.hΔ
+  have hts := AC.ts_succ m (sp := sp)
+  rcases hsource with hg | ⟨z, q, hz, hq, hqt⟩
+  · obtain ⟨G, hG, hGr, hGp⟩ := AC.genesis_mem_of_callU sp hr.toU hy i ell hc'
+    have hPG : P = G := hac.localRun.coherent.1 hPU hG (hg.trans hGr.symm)
+    have hpar : P.parent = none := hPG ▸ hGp
+    have hFP' : ell.frame.F = P := by
+      rcases hFP.cases_tail with he | ⟨X, _, hXP⟩
+      · exact he.symm
+      · have hp := hXP.2.2
+        rw [hpar] at hp
+        cases hp
+    exact ⟨hFP' ▸ (AC.frameIn_of_callAt hr hy hc').1.rooted.1, Or.inl hg⟩
+  have hdl : ∀ k ≤ i, tr.projAC.deadline y k (tr.time q) < sp.ts m + 3 * sp.Δ := by
+    intro k hk
+    have h := Compose.ac_deadline_le_of_restarts (T := tr.projAC) (c := k)
+      (fun r hri hrr => hrs r (hri.trans hk) hrr) (tr.time q)
+    change tr.projAC.deadline y k (tr.time q) ≤ max (tr.time q) (sp.ts m) + sp.Δ at h
+    have hm' : max (tr.time q) (sp.ts m) < sp.ts m + 2 * sp.Δ := max_lt hqt (by linarith)
+    linarith
+  obtain ⟨k, hki, hk, hkt⟩ : ∃ k ≤ i, tr.projAC.AcceptAt y k P ∧
+      tr.time k < sp.ts m + 3 * sp.Δ := by
+    by_cases hqg : gbar g ≤ tr.time q
+    · obtain ⟨k, hki, hk, hkt⟩ := hsync.2 z q P hz hq
+        ((AC.le_gbar g).trans hqg) hqt.le y i ell hy hc
+        (by change tr.projAC.deadline y i (tr.time q) ≤ tr.time i
+            have := hdl i le_rfl
+            linarith) hFP
+      exact ⟨k, hki, hk, hkt.trans (hdl k hki)⟩
+    · obtain ⟨k, hki, hk, hkt⟩ := hcatch z q P hz hq
+        (lt_of_not_ge hqg) y i ell hy hc (by linarith) hFP
+      exact ⟨k, hki, hk, by linarith⟩
+  exact ⟨AC.mem_tree_of_acceptAtU sp hr.toU hy
+    (ACTrace.upTo_acceptAt.mpr ⟨hac.localRun.time_mono hki, hk⟩) hki hc' hFP,
+    Or.inr ⟨k, hki, hk, hkt⟩⟩
+
+/-- Stock service supplies the native historical witness relay. -/
 theorem relay_before_freeze_at
     (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : Compose.NoCollRun dg tr)
     (hsvc : ResetService tr H g ΔF b hold) (hcatch : CatchRun tr H g (2 * sp.Δ))
@@ -45,51 +106,94 @@ theorem relay_before_freeze_at
       tr.projAC.AcceptAt z q P ∧ tr.time q < sp.ts m + 2 * sp.Δ)
     (hFP : Anc (tr.HonestBlocksAt H) ell.frame.F P) :
     P ∈ ell.frame.tree ∧ (P.root = sp.genesisRoot ∨
-      ∃ k ≤ i, tr.projAC.AcceptAt y k P ∧ tr.time k < sp.ts m + 3 * sp.Δ) := by
-  have hΔ := sp.toParams.hΔ
-  have hts := AC.ts_succ m (sp := sp)
-  rcases hsource with hg | ⟨z, q, hz, hq, hqt⟩
-  · obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hy hc
-    have hU := Compose.Growing.honestBlocksAt_coherent hrun hnc
-    have hPF := Compose.Growing.honestAt_genesis_root_anc hrun hU hPU hg (hΦU hΦ.rooted.1)
-    exact ⟨(Anc.antisymm hU hFP hPF) ▸ hΦ.rooted.1, Or.inl hg⟩
-  have hdl : ∀ k ≤ i, tr.projAC.deadline y k (tr.time q) < sp.ts m + 3 * sp.Δ := by
-    intro k hk
-    have h := Compose.ac_deadline_le_of_restarts (T := tr.projAC) (c := k)
-      (fun r hri hrr => hrs r (hri.trans hk) hrr) (tr.time q)
-    change tr.projAC.deadline y k (tr.time q) ≤ max (tr.time q) (sp.ts m) + sp.Δ at h
-    have hm' : max (tr.time q) (sp.ts m) < sp.ts m + 2 * sp.Δ := max_lt hqt (by linarith)
-    linarith
-  have ha : ∃ k ≤ i, tr.projAC.AcceptAt y k P ∧ tr.time k < sp.ts m + 3 * sp.Δ := by
-    by_cases hqg : gbar g ≤ tr.time q
-    · obtain ⟨k, hki, hk, hkt⟩ := (KernelProof.service_syncACAt hrun hsvc
-        (lo := g) (hi := tr.time q) le_rfl).2 z q P hz hq
-        ((AC.le_gbar g).trans hqg) le_rfl y i ell hy hc
-        (by change tr.projAC.deadline y i (tr.time q) ≤ tr.time i
-            have := hdl i le_rfl
-            linarith) hFP
-      exact ⟨k, hki, hk, hkt.trans (hdl k hki)⟩
-    · obtain ⟨k, hki, hk, hkt⟩ := KernelProof.service_catch_at hrun hcatch hz hq
-        (lt_of_not_ge hqg) hy hc (by linarith) hFP
-      exact ⟨k, hki, hk, by linarith⟩
-  obtain ⟨k, hki, hk, hkt⟩ := ha
-  exact ⟨Compose.Growing.mem_tree_of_acceptAt_at hrun hnc hy hk hki hc hFP,
-    Or.inr ⟨k, hki, hk, hkt⟩⟩
+      ∃ k ≤ i, tr.projAC.AcceptAt y k P ∧ tr.time k < sp.ts m + 3 * sp.Δ) :=
+  relay_before_freeze_atWith (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    (KernelProof.service_syncACAt hrun hsvc le_rfl)
+    (fun _ _ _ hw ha ht _ _ _ hy hc hi hanc =>
+      KernelProof.service_catch_at hrun hcatch hw ha ht hy hc hi hanc)
+    hm hy hc hti hrs hPU hsource hFP
 
 /-- A successful proposal extends the finalized root of its call frame. -/
+theorem proposal_extends_finalized_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y i ell)
+    {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
+    (hd : (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay)) :
+    Anc (tr.HonestBlocksAt H) ell.frame.F d.head := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt hr hy
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩)
+  obtain ⟨hs, hh⟩ := Compose.acProposal_start_anc_head hΦ hd
+  exact Anc.mono hΦU (Relation.ReflTransGen.trans (hΦ.rooted.2 _ hs) hh)
+
+/-- The stock projection instantiates native proposal ancestry above finality. -/
 theorem proposal_extends_finalized_at
     (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : Compose.NoCollRun dg tr)
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
     {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y i ell)
     {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
     (hd : (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay)) :
-    Anc (tr.HonestBlocksAt H) ell.frame.F d.head := by
-  obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hy hc
-  obtain ⟨hs, hh⟩ := Compose.acProposal_start_anc_head hΦ hd
-  exact Anc.mono hΦU (Relation.ReflTransGen.trans (hΦ.rooted.2 _ hs) hh)
+    Anc (tr.HonestBlocksAt H) ell.frame.F d.head :=
+  proposal_extends_finalized_atWith (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    hy hc hd
 
 /-- All historically honest preceding-slot votes are carried to the next cast, provided they
 extend `P` and `P` extends the receiver's frame finality. -/
+theorem carry_votes_of_extending_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts m + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ)
+    (hext : ∀ x j e, x ∈ H (tr.time j) → AC.VoteAt tr.projAC x j e → tr.time j ≤ b →
+      e.msg.slot = m → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P)
+    (hg : gbar g ≤ sp.ts m) {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y i ell e) (hs : e.msg.slot = m + 1) (hib : tr.time i ≤ b)
+    (hFP : Anc (tr.HonestBlocksAt H) ell.frame.F P) :
+    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e m (Compose.Growing.honestVotes tr H m) := by
+  have hΔ := sp.toParams.hΔ
+  have hr₀ := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hc₀ := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+  have hslot := (AC.castAt_specU hr₀.toU hy hc₀).2.1
+  change e.msg.slot = sp.slot (tr.time i) at hslot
+  have hti : sp.ts (m + 1 : Nat) ≤ tr.time i :=
+    (AC.ts_le_iff_le_slot sp (hac.localRun.time_nonneg i) _).2
+      (by change ((m + 1 : Nat) : Int) ≤ (sp.slot (tr.time i) : Int)
+          rw [← hslot, hs])
+  have ht := AC.ts_succ (sp := sp) m
+  have hU := hac.localRun.coherent
+  apply KernelProof.carry_of_service_senders_atWith hac hsync hcatch hg hy hc hs
+  rintro v ⟨x, j, e', hx, ⟨ell', hv⟩, rfl, hj⟩
+  have hd := hac.localRun.time_nonneg j
+  have hr := (hac.upTo hd).localRun
+  have hv' := AC.upTo_castAt.mpr ⟨le_rfl, hv⟩
+  obtain ⟨⟨D, hD, hDr, -⟩, hhi⟩ := Compose.cast_head_fcRoot hr hac.vstart hx hv'
+  change tr.time j ≤ sp.ts e'.msg.slot + sp.Δ at hhi
+  rw [hj] at hhi
+  have hjs := (AC.castAt_specU hr.toU hx hv').2.1
+  change e'.msg.slot = sp.slot (tr.time j) at hjs
+  have hlo : sp.ts m ≤ tr.time j := (AC.ts_le_iff_le_slot sp hd _).2
+    (by change (m : Int) ≤ (sp.slot (tr.time j) : Int)
+        rw [← hjs, hj])
+  have hDU := (AC.frameIn_of_callAt hr hx hv'.1).2 hD
+  obtain ⟨D', hD', hD'r, hPD⟩ := hext x j e' hx ⟨ell', hv⟩ (by linarith) hj
+  have he : D = D' := hU.1 hDU hD' (hDr.trans hD'r.symm)
+  rw [← he] at hPD
+  refine ⟨hj, ⟨x, j, hx, ⟨ell', hv.1, Or.inl ⟨e', hv.2, rfl⟩⟩, hlo, by linarith⟩,
+    D, hDr, hFP.trans hPD, ?_⟩
+  exact (Compose.frame_anc_acceptedU hr.toU hx j ell' hv'.1 D hD D .refl).imp_right
+    fun ⟨k, hkj, ha⟩ =>
+      ⟨x, k, hac.localRun.antitone (hac.localRun.time_mono hkj) hx,
+        (ACTrace.upTo_acceptAt.mp ha).2,
+        lt_of_le_of_lt (hac.localRun.time_mono hkj)
+          (show tr.time j < sp.ts m + 2 * sp.Δ by linarith)⟩
+
+/-- The stock service supplies native contracts for the historically honest vote batch. -/
 theorem carry_votes_of_extending
     (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : Compose.NoCollRun dg tr)
     (hsvc : ResetService tr H g ΔF b hold) (hcatch : CatchRun tr H g (2 * sp.Δ))
@@ -99,32 +203,11 @@ theorem carry_votes_of_extending
     {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hc : AC.CastAt tr.projAC y i ell e) (hs : e.msg.slot = m + 1) (hib : tr.time i ≤ b)
     (hFP : Anc (tr.HonestBlocksAt H) ell.frame.F P) :
-    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e m (Compose.Growing.honestVotes tr H m) := by
-  have hΔ := sp.toParams.hΔ
-  have hti : sp.ts (m + 1 : Nat) ≤ tr.time i :=
-    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).2
-      (by rw [← (castAt_spec_at hrun hnc hy hc).2.1, hs])
-  have ht := AC.ts_succ (sp := sp) m
-  have hU := Compose.Growing.honest_blocks_coherent hrun hnc
-  apply KernelProof.carry_of_service_senders hrun hnc hsvc hcatch hg hy hc hs
-  rintro v ⟨x, j, e', hx, ⟨ell', hv⟩, rfl, hj⟩
-  have hd := hrun.time_nonneg j
-  have hr := (acRun_upTo hrun hnc hd).localRun
-  have hv' := AC.upTo_castAt.mpr ⟨le_rfl, hv⟩
-  obtain ⟨⟨D, hD, hDr, -⟩, hhi⟩ := cast_head_fcRoot_at hrun hnc hx hv
-  rw [hj] at hhi
-  have hlo : sp.ts m ≤ tr.time j := (AC.ts_le_iff_le_slot sp hd _).2
-    (by rw [← (castAt_spec_at hrun hnc hx hv).2.1, hj])
-  have hDU := (Compose.Growing.frameIn_at hrun hnc hx hv.1).2 hD
-  obtain ⟨D', hD', hD'r, hPD⟩ := hext x j e' hx ⟨ell', hv⟩ (by linarith) hj
-  have he : D = D' := hU.1 hDU hD' (hDr.trans hD'r.symm)
-  rw [← he] at hPD
-  refine ⟨hj, ⟨x, j, hx, ⟨ell', hv.1, Or.inl ⟨e', hv.2, rfl⟩⟩, hlo, by linarith⟩,
-    D, hDr, hFP.trans hPD, ?_⟩
-  exact (Compose.frame_anc_acceptedU hr.toU hx j ell' hv'.1 D hD D .refl).imp_right
-    fun ⟨k, hkj, ha⟩ =>
-      ⟨x, k, hrun.antitone (hrun.time_mono hkj) hx, (ACTrace.upTo_acceptAt.mp ha).2,
-        lt_of_le_of_lt (hrun.time_mono hkj) (by linarith)⟩
+    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e m (Compose.Growing.honestVotes tr H m) :=
+  carry_votes_of_extending_atWith (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    (KernelProof.service_syncACAt hrun hsvc le_rfl)
+    (fun _ _ _ hw ha ht _ _ _ hy hc hi hanc =>
+      KernelProof.service_catch_at hrun hcatch hw ha ht hy hc hi hanc) hext hg hy hc hs hib hFP
 
 /-- Exact-head unanimity is the reflexive case of carry. -/
 theorem carry_votes_of_unanimous
@@ -143,9 +226,15 @@ theorem carry_votes_of_unanimous
 
 /-- The batch transfer at a cast where the prefix is viable and above finality. Counting only
 nodes still honest at this cut is sufficient; carry itself includes historically honest votes. -/
-theorem next_vote_of_batch
-    (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : Compose.NoCollRun dg tr)
-    (hsvc : ResetService tr H g ΔF b hold) (hcatch : CatchRun tr H g (2 * sp.Δ))
+theorem next_vote_of_batch_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts m + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ)
     (hext : ∀ x j e, x ∈ H (tr.time j) → AC.VoteAt tr.projAC x j e → tr.time j ≤ b →
       e.msg.slot = m → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P)
     (hg : gbar g ≤ sp.ts m) {K : AC.CommitteeDict sp.n}
@@ -163,16 +252,21 @@ theorem next_vote_of_batch
     AC.VoteExtends (tr.HonestBlocksAt H) e.msg P := by
   have hΔ := sp.toParams.hΔ
   have ht := AC.ts_succ (sp := sp) m
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+  have hslot := (AC.castAt_specU hr.toU hy hc').2.1
+  change e.msg.slot = sp.slot (tr.time i) at hslot
   have hti : sp.ts (m + 1 : Nat) ≤ tr.time i :=
-    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).2
-      (by rw [← (castAt_spec_at hrun hnc hy hc).2.1, hs])
+    (AC.ts_le_iff_le_slot sp (hac.localRun.time_nonneg i) _).2
+      (by change ((m + 1 : Nat) : Int) ≤ (sp.slot (tr.time i) : Int)
+          rw [← hslot, hs])
   have hhalf : sp.committeeSize ≤ 2 * {x | x ∈ H (tr.time i) ∧ ∃ q e', x ∈ H (tr.time q) ∧
       AC.VoteAt tr.projAC x q e' ∧ e'.msg.slot = m}.ncard := by
     have hsub : K.committee m ∩ H (tr.time i) ⊆ {x | x ∈ H (tr.time i) ∧ ∃ q e',
         x ∈ H (tr.time q) ∧ AC.VoteAt tr.projAC x q e' ∧ e'.msg.slot = m} := by
       intro x hx
       obtain ⟨q, e', hv, hvs, hq⟩ := hvotes x hx
-      exact ⟨hx.2, q, e', hrun.antitone (by linarith) hx.2, hv, hvs⟩
+      exact ⟨hx.2, q, e', hac.localRun.antitone (by linarith) hx.2, hv, hvs⟩
     have hle := Set.ncard_le_ncard hsub
     have hready := Set.ncard_le_ncard (s := K.committee m ∩ {x | x ∈ H (tr.time i) ∧
         tr.projAC.awake x (tr.time i) ∧ AC.JoinedAt tr.projAC x (tr.time i)})
@@ -182,20 +276,48 @@ theorem next_vote_of_batch
     rw [hsize m, Set.sdiff_eq_compl_inter, Set.inter_comm (H (tr.time i))ᶜ] at hsplit
     unfold AC.FaultBoundK at hf
     omega
-  refine AC.Growing.next_transfer_from (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+  refine AC.Growing.next_transfer_from hac
     K hPK hTK hsize hy hc hs ?_ hhalf
-    (carry_votes_of_extending hrun hnc hsvc hcatch hext hg hy hc hs hib hFP) hf hf1 hV ih
+    (carry_votes_of_extending_atWith hac hsync hcatch hext hg hy hc hs hib hFP) hf hf1 hV ih
   intro x q e' hx hv hvs
   obtain ⟨ell', hc'⟩ := hv
-  have hq := (cast_head_fcRoot_at hrun hnc hx hc').2
+  have hp := hac.upTo (hac.localRun.time_nonneg q)
+  have hq := (Compose.cast_head_fcRoot hp.localRun hp.vstart hx
+    (AC.upTo_castAt.mpr ⟨le_rfl, hc'⟩)).2
+  change tr.time q ≤ sp.ts e'.msg.slot + sp.Δ at hq
   rw [hvs] at hq
   exact hext x q e' hx ⟨ell', hc'⟩ (by linarith) hvs
+
+/-- The stock service instantiates the native honest-batch transfer. -/
+theorem next_vote_of_batch
+    (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : Compose.NoCollRun dg tr)
+    (hsvc : ResetService tr H g ΔF b hold) (hcatch : CatchRun tr H g (2 * sp.Δ))
+    (hext : ∀ x j e, x ∈ H (tr.time j) → AC.VoteAt tr.projAC x j e → tr.time j ≤ b →
+      e.msg.slot = m → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P)
+    (hg : gbar g ≤ sp.ts m) {K : AC.CommitteeDict sp.n}
+    (hPK : AC.CommitteePAt K tr.projAC H) (hTK : AC.CommitteeTAt K tr.projAC H)
+    (hsize : ∀ s, (K.committee s).ncard = sp.committeeSize)
+    {y : Fin sp.n} {i : Nat} {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hy : y ∈ H (tr.time i)) (hc : AC.CastAt tr.projAC y i ell e) (hs : e.msg.slot = m + 1)
+    (hib : tr.time i ≤ b)
+    (hvotes : ∀ x ∈ K.committee m ∩ H (tr.time i), ∃ q e',
+      AC.VoteAt tr.projAC x q e' ∧ e'.msg.slot = m ∧ tr.time q ≤ sp.ts m + sp.Δ)
+    (hf : AC.FaultBoundK K m tr.projAC (H (tr.time i)) (tr.time i))
+    (hf1 : 2 * (K.committee (m + 1) ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize)
+    (hFP : Anc (tr.HonestBlocksAt H) ell.frame.F P) (hV : AC.ViableAtVote ell e (m + 1) P)
+    (ih : AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (m + 1) P) :
+    AC.VoteExtends (tr.HonestBlocksAt H) e.msg P :=
+  next_vote_of_batch_atWith (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    (KernelProof.service_syncACAt hrun hsvc le_rfl)
+    (fun _ _ _ hw ha ht _ _ _ hy hc hi hanc =>
+      KernelProof.service_catch_at hrun hcatch hw ha ht hy hc hi hanc)
+    hext hg hPK hTK hsize hy hc hs hib hvotes hf hf1 hFP hV ih
 
 /-- Propagate through the next-slot casts by cut induction. A prefix already below finality
 needs no transfer. Otherwise the caller supplies viable read-point geometry and selects the
 transfer rule for its source of support. Both may use the earlier next-slot votes. -/
-theorem next_votes_extend_of_viable
-    (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : Compose.NoCollRun dg tr)
+theorem next_votes_extend_of_viable_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
     (hviable : ∀ y i ell e, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ell e →
       e.msg.slot = m + 1 → tr.time i ≤ b →
       AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (m + 1) P →
@@ -215,12 +337,33 @@ theorem next_votes_extend_of_viable
   | h i ih =>
     rintro y e hy ⟨ell, hc⟩ hib hs
     have hearlier : AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (m + 1) P :=
-      fun x j hji hx e' hv hj => ih j hji x e' hx hv ((hrun.time_mono hji.le).trans hib) hj
+      fun x j hji hx e' hv hj => ih j hji x e' hx hv
+        ((hac.localRun.time_mono hji.le).trans hib) hj
     rcases hviable y i ell e hy hc hs hib hearlier with hPF | ⟨hFP, hV⟩
-    · obtain ⟨D, hD, hDr, hroot⟩ := (cast_head_fcRoot_at hrun hnc hy hc).1
-      obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hy hc.1
+    · have hp := hac.upTo (hac.localRun.time_nonneg i)
+      have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+      obtain ⟨D, hD, hDr, hroot⟩ := (Compose.cast_head_fcRoot hp.localRun hp.vstart hy hc').1
+      obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt hp.localRun hy hc'.1
       exact ⟨D, hΦU hD, hDr, hPF.trans (Anc.mono hΦU hroot)⟩
     · exact htransfer y i ell e hy hc hs hib hFP hV hearlier
+
+/-- The stock projection instantiates native cast induction. -/
+theorem next_votes_extend_of_viable
+    (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : Compose.NoCollRun dg tr)
+    (hviable : ∀ y i ell e, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ell e →
+      e.msg.slot = m + 1 → tr.time i ≤ b →
+      AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (m + 1) P →
+      Anc (tr.HonestBlocksAt H) P ell.frame.F ∨
+        (Anc (tr.HonestBlocksAt H) ell.frame.F P ∧ AC.ViableAtVote ell e (m + 1) P))
+    (htransfer : ∀ y i ell e, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ell e →
+      e.msg.slot = m + 1 → tr.time i ≤ b → Anc (tr.HonestBlocksAt H) ell.frame.F P →
+      AC.ViableAtVote ell e (m + 1) P →
+      AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (m + 1) P →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg P) :
+    ∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ b →
+      e.msg.slot = m + 1 → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P :=
+  next_votes_extend_of_viable_atWith (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    hviable htransfer
 
 /-- A base vote batch propagates through later slots; a proposal in the base slot itself is not
 needed. The successor callbacks can use the previous slot's votes to establish viability. -/

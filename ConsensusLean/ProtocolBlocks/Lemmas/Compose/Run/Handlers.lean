@@ -465,6 +465,15 @@ def calendarCalls (cs : List (Cut A)) : List Bool :=
       | _ => none
     | .fg _ => none
 
+/-- Read-back retaining calendar-call multiplicity and order. -/
+theorem calendarCalls_eq (cs : List (Cut A)) : calendarCalls cs =
+    cs.filterMap (fun c => match c with
+      | .ac ℓ => match ℓ.call with
+        | .tick => some false
+        | .toFG => some true
+        | _ => none
+      | .fg _ => none) := by rfl
+
 /-- Membership identifies an actual calendar-relevant AC label. -/
 theorem calendarCalls_mem (cs : List (Cut A)) (due : Bool) :
     due ∈ calendarCalls cs ↔ ∃ ℓ : ACLabel A,
@@ -487,6 +496,11 @@ Admission and recursive receipt cuts may occur elsewhere in the whole engine-eve
 def TickCalendar (labels : RunTrace.EventLabels A) : Prop :=
   ∀ y j t x due, calendarCalls (labels y j t (.tick x due)) =
     [false] ++ if due then [true] else []
+
+theorem tickCalendar_iff (labels : RunTrace.EventLabels A) : TickCalendar labels ↔
+    ∀ y j t x due, calendarCalls (labels y j t (.tick x due)) =
+      [false] ++ if due then [true] else [] := by
+  exact Iff.rfl
 
 /-- Stock tick handlers have precisely the calendar calls of their due flag. -/
 theorem stock_tickCalendar : TickCalendar (tr.stockLabels proposer dg) := by
@@ -513,7 +527,8 @@ theorem stock_tickCalendar : TickCalendar (tr.stockLabels proposer dg) := by
 
 /-- A cut of a supplied event is located by its local offset, independently of its handler. -/
 theorem call_in_groupWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H) {i : Nat} {c : Cut A} (hc : tr.CallAt y i c) :
     ∃ j e k, tr.GroupAtWith labels y j (tr.time i) e ∧ i = j + k ∧
       (labels y j (tr.time i) e)[k]? = some c := by
@@ -547,7 +562,8 @@ theorem toFG_call_of_signing_tickWith {labels : RunTrace.EventLabels A}
 
 /-- Accepted-block adjacency depends on event pairing, not on stock handler offsets. -/
 theorem accept_nextWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (hp : EventPairing labels) (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hp : EventPairing labels) (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H) {i : Nat} {B : A.Blk}
     (hc : tr.CallAt y i (.fg (.block B true))) :
     ∃ ℓ : ACLabel A, tr.CallAt y (i + 1) (.ac ℓ) ∧ ℓ.call = .block B ∧
@@ -559,7 +575,8 @@ theorem accept_nextWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventL
 
 /-- Every AC block notification has the immediately preceding accepted-block cut. -/
 theorem acBlock_prevWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
-    (hp : EventPairing labels) (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hp : EventPairing labels) (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H) {i : Nat} {ℓ : ACLabel A} {B : A.Blk}
     (hc : tr.CallAt y i (.ac ℓ)) (hb : ℓ.call = .block B) :
     ∃ i', i = i' + 1 ∧ tr.CallAt y i' (.fg (.block B true)) ∧ tr.time i' = tr.time i := by

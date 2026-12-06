@@ -46,14 +46,18 @@ theorem scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCol
     ∃ B q, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (projectedTrace S P rho hn) (rho.ownKey v) q (q + 1) B ∧ B.slot = s ∧
       B.proposer = rho.ownKey v ∧
-      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s := by
+      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (projectedTrace S P rho hn).pos (q + 1) ≠ 0 := by
   obtain ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, hslot, hprop, hpar, hin,
-      hatts, hac, hroot⟩ := scheduled_proposal_accepted_pair S P rho hn hv hcol hs he hsel hh hp
+      hatts, hac, hroot, hpos⟩ :=
+    scheduled_proposal_accepted_pair S P rho hn hv hcol hs he hsel hh hp
   have hqp := (projectedTrace_callAt S P rho hn _ _ _).mpr hq
   have hkp := (projectedTrace_callAt S P rho hn _ _ _).mpr hk
   have hstate := projectedTrace_state S P rho hn (rho.ownKey v) q
   rw [hst, project_eq] at hstate
-  refine ⟨B, q, ?_, hslot, hprop, ?_⟩
+  have hpos' : (projectedTrace S P rho hn).pos (q + 1) ≠ 0 := by
+    rwa [projectedTrace_pos]
+  refine ⟨B, q, ?_, hslot, hprop, ?_, hpos'⟩
   swap
   · rw [projectedTrace_time]; exact htk
   rw [Compose.ownProposalAt_iff]
@@ -86,7 +90,8 @@ theorem ready_scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.H
     ∃ B q, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (projectedTrace S P rho hn) (rho.ownKey v) q (q + 1) B ∧ B.slot = s ∧
       B.proposer = rho.ownKey v ∧
-      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s := by
+      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (projectedTrace S P rho hn).pos (q + 1) ≠ 0 := by
   obtain ⟨k, l, _, _, ht, hstate⟩ := scheduled_proposal_call S P rho hn hv hs he hsel
   obtain ⟨d, p, hp⟩ := ready_proposal_returns S P rho hn hv hs hc ht hw
     ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
