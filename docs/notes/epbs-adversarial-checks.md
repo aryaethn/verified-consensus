@@ -4581,3 +4581,66 @@ the regular that wrote L, and H_a each one's unpresented walk head (`present H_a
   *Slow locks:* use the supporters of the confirmation they lie below.
 - *A reader-transport lemma* is still needed for the anchor uses: a reader's live clip of raw is
   ⪰ eff or comparable with it. That follows from eff ⪯ raw and live ⪯ raw on one line.
+
+### §54: D1's `effTarget` (EffTarget.lean, ecdd1be1f3) — TRUE and sufficient for X1_eff and StatusDomainInput; it over-demotes, which matters only for coverage consumers; suggest the existential form
+
+**(2) The PENDING-stop fact holds.** In `headWalk` the status is `chooseStatus …` whenever
+`initial = .pending`, and otherwise it is the anchor's own status. So a final ⟨B,PENDING⟩ comes
+only from `chooseStatus`.
+- Older split: PENDING only in the `else if viable E … else .pending` branch, so ¬dq ⟨B,EMPTY⟩.
+- Fresh split: in the FullHeld branch the result is never PENDING. In the else branch PENDING
+  means ¬viable E.
+- Origin split (slot ≤ B.slot): PENDING, but `present` keeps it PENDING (beacon slot = s), so it
+  never yields an EMPTY target.
+- D1's encoding direction "chose EMPTY ⇒ dq ⟨B,EMPTY⟩" holds for statuses that `chooseStatus`
+  picked: older and fresh splits return EMPTY only when E is viable.
+- One extra case, harmless for soundness: a walk may *start* at a live anchor ⟨B,EMPTY⟩ (its
+  status is fixed). `live` uses `domain` over Φ.tree, and dq uses the restricted S. Then
+  H = ⟨B,EMPTY⟩ ⪰ raw while dq ⟨B,EMPTY⟩ can fail, if the only EMPTY-side witness arrived after
+  freeze(s). So "H ⪰ raw ⟺ dq raw" holds only in the ⇐ direction. D1's definition then demotes,
+  which only lowers eff.
+
+**(1) The superset quantification.**
+- *Sound for X1_eff and StatusDomainInput.* Demotion gives ⟨B,PENDING⟩.
+  - Every later honest ballot above B's beacon extends ⟨B,PENDING⟩ (beacon carry).
+  - ⟨B,PENDING⟩ ∈ d whenever B ∈ viableTree S. That holds by the relayed witness, or is the
+    carried-below-F case.
+  - So a demoted eff makes both easier.
+- *Cost: over-demotion.* An honest exact-target ⟨B,EMPTY⟩ ballot with EMPTY ∉ its dq demotes the
+  lock even when other supporters chose EMPTY. It may come from a non-supporter, or from a
+  supporter in a *mixed* case: E′ is released at freeze−ε to some honest nodes only, and the S
+  sets differ.
+  - In the mixed case the raw target is fine. The choosers held E′ at their casts, it reaches all
+    honest nodes before freeze(σ+1), and at slot σ+1 EMPTY is viable everywhere with e > f, so
+    every honest node goes EMPTY.
+  - But eff = ⟨B,PENDING⟩. A coverage consumer that needs "tip ⪯ eff" (PreBaseTipCovered /
+    BelowResetSource / WrittenLockHeld-style `RunExtends x l.target`, healedQ coverage) then loses
+    this lock as a cover for a reader tip ⟨B,EMPTY⟩. Such a tip exists for readers with E′ in
+    their domain.
+  - This is not a counterexample to a frozen statement. Later EMPTY-side locks cover the tip, but
+    possibly only after the window those consumers use.
+- *Suggested refinement:* make `SupportersChoseTarget` existential. Demote only if *no* honest
+  exact-target ballot of slot l.slot has l.target in its dq.
+  - X1_eff stays true. A chooser's EMPTY witness is held at its cast (≤ ts(σ)+Δ) and relayed
+    before freeze(σ+1). So at slot σ+1, EMPTY is viable at every honest node, and the raw
+    confirmation's majority extends ⟨B,EMPTY⟩, presented ballots included. That gives e > f, so
+    under (3′) the older split takes EMPTY, and the fresh rule (e > f) takes EMPTY. So every
+    slot-(σ+1) ballot is ⪰ ⟨B,EMPTY⟩.
+  - It keeps eff = raw in the mixed case, and still demotes in §50 and in both §54 E′ variants,
+    where no supporter held an EMPTY witness at its cast.
+- E3 (eff ⪯ H for every honest exact-or-above supporter) is true for both forms. A demoted eff is
+  ⪯ ⟨B,·⟩ ⪯ H. A raw eff ⪯ H holds when H passes through ⟨B,EMPTY⟩ or above.
+
+**(3) X1_eff is true (argued), including the §54 E′ variants.**
+- Demoted: beacon carry (R's ⟨root,PENDING⟩ ⪯ a.target).
+- Raw EMPTY with a chooser: the existential argument above.
+- Raw FULL: always a chosen status. FULL needs dq (domain plus readiness), so §45b applies
+  directly.
+- §54 E′ after freeze(σ+1) and before the write: no slot-σ supporter has E′, so eff is demoted, and
+  the slot-(σ+1) FULL ballots extend ⟨B,PENDING⟩.
+- E′ after the slot-σ casts and before freeze(σ+1): eff is demoted, the slot-(σ+1) casters have E′
+  in S, e > f, so they take EMPTY, which is ⪰ ⟨B,PENDING⟩.
+- Slow and fast targets strictly below x (no exact-target ballots, so eff = raw): x's supporters
+  walked *through* ⟨B,EMPTY⟩. Their path status was chosen or came from an anchor whose witnesses
+  are in S (§49(ii)). So raw is safe.
+- E1, E1a, E1b, E2 and E4 are immediate from the definition and `Coherent`.
