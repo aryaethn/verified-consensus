@@ -4460,3 +4460,27 @@ earlier.** Suppose every pair of honest events before the casts is compatible.
   written. `WrittenSourceLock`'s conclusion holds.
 - Fix: restate RegularMajority with "early ballots *extending* b" (`Extends Φ b a.target`) in place
   of `a.target = b`. `regularLock_of_majority` should go through, since score counts extensions.
+
+**§51/§52 addendum (OW's two points).**
+- *I3 with its `StatusPrior` premise is not refuted by the §51 run. Only the raw, unconditional
+  form is.*
+  - The floor case needs the receiver's F ⪰ C. Finalizing C needs honest rows from sources ⪰ C,
+    after slot s. So every event j where F ⪰ C comes after the honest slot-(s+1) ballots that are
+    above B and on C's FULL side.
+  - Those ballots falsify `StatusPrior r Q z j` for L = ⟨B,EMPTY⟩. So conditional I3 holds
+    vacuously at every such floor.
+  - By contrast, `StatusDomainInput` stays false (§51b). At the *first* honest slot-(s+1) emission,
+    `StatusPrior` is vacuous for L, and the domain lacks ⟨B,EMPTY⟩.
+- *Raw = live at later cuts is not needed under the `present` guard.*
+  - The consumers (SourceLock, WrittenAny, ResetSources, the X1/X2/I3 users) use extension and
+    comparability facts about raw targets, never raw = live itself.
+  - Under the guard every honest ballot target is a node in its caster's domain. Ancestors of a
+    domain node along its path are domain nodes in the same store: the path child is in the
+    viable tree, and FULL readiness follows from admission.
+  - So a regular f or z is ⪯ honest ballot targets, and §45b's visibility, persistence and window
+    overlap give X1/X2/I3 for the *raw* target directly.
+  - Expiry is harmless: persistence keeps the honest votes on the line whether or not the lock is
+    live.
+  - A missing root means F has passed the target on its line, which is the existing "target below
+    F (carried)" split.
+  - So state the exports over raw targets with the guard, rather than proving raw = live.
