@@ -136,28 +136,6 @@ theorem writeBlockViable_of_lineTargets (hv : (epbsSystem ep V).Valid r)
   exact ⟨⟨eraseBlock C, ⟨hCt, anc_erase (frame_anc hFC), eraseBlock C, hCt, hvh, .refl⟩, rfl⟩,
     eraseBlock L, ⟨L, ⟨hXst, hFXst⟩, rfl⟩, hXr⟩
 
-/-- **`WriteBlockViable` in a drained run** (`writeBlockViable_of_lineTargets`, with the honest
-targets from `C`'s line voted and kept by `z ≥` the event's time,
-`honestTargetsOnLine_of_drained`). -/
-theorem writeBlockViable_of_drained (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z)
-    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
-    {v : V} {a p : Nat} {x : Node} {C : Beacon (Fintype.card V)}
-    (ha : a < r.2.events.length) (hon : r.2.point.HonestAt v (evtTime r a))
-    (hxC : RunExtends r x ⟨C.root, .pending⟩) (hCH : C ∈ HonestBlocks r)
-    (hCs : C.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a))
-    (hVoted : LineVotedBy r C z) (hLine : LineKeptBy r C z) (haz : evtTime r a ≤ z)
-    (hCp : C ∈ (fgBeforeCall r v a p).tree)
-    (hHC : resetHeight r g + 1 ≤ ((Reads.atCut r v (a + 1)).node.fg.σ C.root).h)
-    (hFX : ∃ X ∈ (Reads.atCut r v (a + 1)).node.fg.tree, X.root = x.root ∧
-      (Reads.atCut r v (a + 1)).node.fg.Anc (Reads.atCut r v (a + 1)).node.fg.F X) :
-    WriteBlockViable r v a p x C :=
-  writeBlockViable_of_lineTargets hv hnc hD ha hon hxC hCH hCs
-    (honestTargetsOnLine_of_drained hv hnc hD hCH hF hK hVoted hLine (k := a + 1)
-      (Nat.succ_le_of_lt ha) haz) hCp hHC hFX
-
 end Consensus.EpbsGoldilocks
 
 end

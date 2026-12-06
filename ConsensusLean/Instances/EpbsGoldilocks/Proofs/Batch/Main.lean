@@ -1,2 +1,6 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Batch.SleepyBeacon
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inputs
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inclusion
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal

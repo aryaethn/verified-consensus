@@ -341,22 +341,6 @@ def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (z : Time) (Q : Lock →
         CastLineReady r P a (r.2.key a.signer) j) →
       BallotAbove r l.target.root a
 
-theorem lockCarryStep_iff {r : (epbsSystem ep V).Run} {H : Nat} {z : Time}
-    {Q : Lock → Nat → Prop} : LockCarryStep r H z Q ↔
-    ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
-      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
-        HonestTargetsOnLineBefore r H P j →
-        (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧ CountedHonest r Q₀ ∧
-          ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
-        HighAt r H P.root →
-        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
-        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
-        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
-        (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
-          CastLineReady r P a (r.2.key a.signer) j) →
-        BallotAbove r l.target.root a :=
-  Iff.rfl
-
 /-- **Named input: the AC carry step from the induction's facts alone** (the FG-free form of
 `LockCarryStep`). The same conclusion from what the joint induction itself provides at cut `j`:
 the locks of `Q` held by `j` are comparable with `P`, the earlier honest ballots of later slots
@@ -687,11 +671,6 @@ def HighLock (r : (epbsSystem ep V).Run) (σ H : Nat) (l : Lock) (n : Nat) : Pro
 
 theorem highLock_iff {σ H : Nat} {l : Lock} {n : Nat} : HighLock r σ H l n ↔
     JointLock r σ l n ∧ HighAt r H l.target.root := Iff.rfl
-
-/-- The carry step passes to a smaller lock family. -/
-theorem lockCarryStep_mono {H : Nat} {z : Time} {Q Q' : Lock → Nat → Prop}
-    (hQ : ∀ l n, Q' l n → Q l n) (h : LockCarryStep r H z Q) : LockCarryStep r H z Q' :=
-  fun l n hl => h l n (hQ l n hl)
 
 /-- **Named input: the AC carry step for the high joint locks** (`jointCarryStep_of_voterCover`),
 in the FG-free form `LockCarryCore`, under the fault bounds stock's transfers take

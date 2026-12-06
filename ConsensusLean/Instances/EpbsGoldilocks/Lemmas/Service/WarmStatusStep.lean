@@ -30,31 +30,6 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **The status step of the written locks of floor `σ`, with no seed.** -/
-theorem statusCarryStepIH_writtenAny_warm {g z : Time} {σ : Nat} (hh : HealthyRun r g)
-    (hn : NetService r g z) (hzH : z ≤ r.2.horizon) (hCH : CommitteeHonestHalf r σ)
-    (hσ1 : 1 ≤ σ) (hgσ : g ≤ slotStart r (σ - 1))
-    (hFin : StatusFinalCase r (WrittenAny r σ z) z)
-    (hD : StatusDomainInput r (WrittenAny r σ z) z)
-    (hA : StatusAnchorInputIH r (WrittenAny r σ z) z) :
-    StatusCarryStepIH r (WrittenAny r σ z) z := by
-  have hv := hh.1.1
-  have hnc := hh.1.2
-  have hC : RefinedCountedBefore r (WrittenAny r σ z) :=
-    refinedCountedBefore_iff.mpr fun l n hl => by
-      obtain ⟨hR, a, j, hj, ha, has, hla, -⟩ :=
-        writtenAny_counted hv hnc hn hzH hh.2.2 hCH hσ1 hgσ hl
-      exact ⟨hR, a, j, hj, ha, has, hla⟩
-  have hReady := statusReadyInput_writtenAny hh hn hzH hCH hσ1 hgσ
-  rw [statusCarryStepIH_iff]
-  intro L n hL hst c j hc hjz hlt hab P hP hPr hroots hprev hnode hprior
-  exact statusCarry_at_cast_of_parts hv hnc (castFrameStore_of_run hv) hC
-    (honestTargetSlot_of_run hv hnc) hFin hD hReady hL hst hc hjz hlt hab hprior
-    (statusAnchorInputIH_iff.mp hA L n hL hst c j hc hjz hlt hab P hP hPr hroots hprev hnode
-      hprior)
-    (statusCoverAt_writtenAny hv hnc hn hzH hh.2.2 hCH hσ1 hgσ hL hst hc hjz hlt hab hprev
-      hprior)
-
 /-- **The written locks of floor `σ` whose effective target is the raw target**: written by `z`
 (`WrittenAny r σ z`) and chosen by its honest supporters (`SupportersChoseTarget`). -/
 def WrittenRetained (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time) (L : Lock) (n : Nat) :

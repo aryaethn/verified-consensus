@@ -1022,20 +1022,6 @@ theorem frame_wellFormed_atCut {V : Type} [Fintype V] [DecidableEq V]
   obtain ⟨hr, hb, -, hc⟩ := AC.nodeChain_iff.mp (nodeChain_atCut r v i)
   exact ⟨AC.erase_finite hr, AC.erase_injOn hr, AC.erase_F_mem hr, AC.erase_anchored hb, hc⟩
 
-/-- **The FG source at every cut is below the pre-call anchor**: the block a node hands to
-`fg_attest` after cut `i` is the beacon of a node at or below its anchor. -/
-theorem toFG_le_anchor_atCut {V : Type} [Fintype V] [DecidableEq V]
-    (r : (epbsSystem ep V).Run) (v : V) (i : Nat) {t : Time}
-    {B : Beacon (params (Reads.atCut r v i)).n} :
-    let L := Reads.atCut r v i
-    let Φ := Goldilocks.Node.frame L.node
-    ((epbsAC (params L)).toFG L.node.ac Φ t).2 = some B →
-    ∃ x, AC.beacon (params L) (eraseFrame Φ) x = B ∧
-      Extends (eraseFrame Φ) x (AC.anchor (params L) (eraseState L.node.ac) (eraseFrame Φ) t) := by
-  intro L Φ h
-  obtain ⟨hT, hR, -, -, hc⟩ := frame_wellFormed_atCut r v i
-  exact AC.toFG_le_anchor hT hR hc h
-
 /-- **One node event under a step lift.** The step fields carry `Q` from cut `i` of `v` to cut
 `i + 1` when event `i` is not a restart of `v` and `G` holds at the time of event `i` (if it is a
 tick or delivery of `v`) and at the node's clock at cut `i`. With `Q` a relation to the state at

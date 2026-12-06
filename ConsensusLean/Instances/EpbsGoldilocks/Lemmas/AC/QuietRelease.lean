@@ -28,39 +28,6 @@ theorem State.headView_congr {n : Nat} {A B : State n} {Φ Ψ : Frame n} {s : Na
   obtain ⟨⟨w, u⟩, ⟨he, hs, -⟩, rfl⟩ := hv
   rw [hst _ he hs]
 
-/-- An entry the stamp predicate rejects does not move the stamp. -/
-theorem State.stamp_cons_of_not {α : Type} {es : List (α × Time)} {p : α → Prop} {a : α}
-    (t : Time) (ha : ¬ p a) : State.stamp ((a, t) :: es) p = State.stamp es p := by
-  classical
-  unfold State.stamp
-  simp only [List.foldl_cons, ha, ↓reduceIte]
-
-/-- **A newly held envelope leaves the stamp of a vote unchanged** when every frame beacon named
-by the envelope's root is at or after the vote's slot: the vote's FULL target on such a beacon is
-never stamped, and no other target is bound by the envelope. -/
-theorem State.headStamp_add_envelope {n : Nat} (A : State n) (Φ : Frame n) (E : Envelope n)
-    (τ : Time) (v : HeadVote n) (hslot : ∀ B ∈ Φ.tree, B.root = E.root → v.slot ≤ B.slot) :
-    ({A with envelopes := (E, τ) :: A.envelopes} : State n).headStamp Φ v = A.headStamp Φ v := by
-  classical
-  unfold State.headStamp
-  split
-  · rename_i hg
-    obtain ⟨B, hB, hr, hle, hpend⟩ := hg
-    unfold State.targetStamp
-    dsimp only
-    split
-    · rename_i hfull
-      rw [State.stamp_cons_of_not τ]
-      rintro ⟨B', t, hB't, hr', hbind⟩
-      have hlt : B.slot < v.slot := lt_of_le_of_ne hle fun he => by
-        have := hpend he
-        rw [hfull] at this
-        cases this
-      have := hslot B hB (hr.trans (hr'.symm.trans hbind.2.2.1.symm))
-      omega
-    · rfl
-  · rfl
-
 namespace AC
 
 open Goldilocks.AC (ACParams)
@@ -101,20 +68,6 @@ theorem tryHead_cases (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin 
     · rw [(optimistic_voted_joined _ _ _).1, (receive_voted_restart _ _ _).1]
     · rw [(optimistic_voted_joined _ _ _).2, (receive_voted_restart _ _ _).2]
       exact hU
-
-/-- A HEAD attempt by a node that already voted in the slot is idle. -/
-theorem tryHead_of_voted (U : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
-    (h : U.voted = (sp.slot t : Int)) : tryHead sp U Φ t self = (U, []) := by
-  unfold tryHead
-  exact ite_eq_left_of_eq_true _ _ (eq_true (Or.inr (Or.inl h)))
-
-/-- **A HEAD attempt settles its own result.** Running the attempt again on its output, at the
-same time and frame, returns that output and emits nothing. -/
-theorem tryHead_settled (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
-    tryHead sp (tryHead sp A Φ t self).1 Φ t self = ((tryHead sp A Φ t self).1, []) := by
-  rcases tryHead_cases A Φ t self with h | ⟨h, -⟩
-  · rw [h]; exact h
-  · exact tryHead_of_voted _ Φ t self h
 
 end AC
 

@@ -38,20 +38,6 @@ def HonestHeadPresented (r : (epbsSystem ep V).Run) (g : Time) : Prop :=
           (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
       a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time)
 
-theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} {g : Time} :
-    HonestHeadPresented r g ↔
-    (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
-    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
-      q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
-      g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
-      let sp := Family.params (Reads.atCut r y j)
-      ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
-        let H := (AC.walk sp A q.frame q.time false).2.1
-        (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
-          ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
-            (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-        a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := Iff.rfl
-
 /-- **Honest HEAD targets are presented walk heads at a viable head, for casts selected by `P`**
 (`P y j`: the cast of `y` in event `j` lies in a window where FG viability is fixed, adv6 §49).
 As `HonestHeadPresented`, and in addition `H`'s beacon is a viable head of the cast frame, or it
@@ -91,7 +77,6 @@ theorem honestHeadWalkHead_iff {r : (epbsSystem ep V).Run} {g : Time} {P : V →
         (AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
           ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
             C.slot = sp.slot q.time) := Iff.rfl
-
 
 namespace AC
 
@@ -135,7 +120,6 @@ theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   obtain rfl := List.mem_singleton.mp he
   have h := congrArg Ballot.target (Message.head.inj hv).symm
   rw [h, ite_eq_left hH]
-
 
 open Classical in
 /-- **`tryHead` emits once its guard passes**: joined, not yet voted in the slot, at the
@@ -199,27 +183,7 @@ theorem tryHead_readPoint {sp : Goldilocks.AC.ACParams} {A : State sp.n}
 
 end AC
 
-
 variable {r : (epbsSystem ep V).Run}
-
-/-- **A cast before its slot's deadline targets the presented walk head**: `tryHead`'s guard
-requires the walk head to be ready. -/
-theorem honestHead_presented_early (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
-    {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
-    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a) :
-    let sp := Family.params (Reads.atCut r y j)
-    q.time < sp.ts (sp.slot q.time) + sp.Δ →
-    ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
-      let H := (AC.walk sp A q.frame q.time false).2.1
-      (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
-        ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
-          (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := by
-  intro sp hlt
-  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
-    walkInput_of_head_cast_lower r hv hq hqa
-  exact ⟨A, ⟨self, em, hem, hm⟩, AC.tryHead_target_walkHead hem hm (Or.inl hlt)⟩
-
 
 /-- **The state at a tick is the state at a strictly earlier cut** when the node has no restart
 at the tick's time: every earlier event at that time is another node's (a tick of the same node
@@ -299,7 +263,6 @@ theorem tick_state_preCut (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat} {T 
         (hother (k + n) (by omega) (by omega))).1
       rw [show k + (n + 1) = k + n + 1 by omega, e]
       exact ih (by omega)
-
 
 end Consensus.EpbsGoldilocks
 

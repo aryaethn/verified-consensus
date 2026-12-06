@@ -14,7 +14,7 @@ inside a regular confirmation of the tick that is not vetoed; the selection does
 record it replaces. `RecordWrite` states this at a logged AC entry, with the exact view, frame
 and input. -/
 
-set_option linter.style.longFile 1900
+set_option linter.style.longFile 1800
 
 public section
 
@@ -328,13 +328,6 @@ theorem acSelect_iff {A : State sp.n} {Ψ : Frame sp.n} {t : Time} {c : (epbsAC 
     (∃ q ∈ A'.tallies.take (A'.tallies.length - A.tallies.length), q.kind = .regular ∧
       q.frame = eraseFrame Ψ ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some x) :=
   Iff.rfl
-
-private theorem record_good (Good : Node → Prop) (U : State sp.n) (Φ : Frame sp.n) (x : Node)
-    (hU : Good U.latestConfirmed) (hx : ¬ Extends Φ x U.latestConfirmed → Good x) :
-    Good (AC.record sp U Φ x).latestConfirmed := by
-  rcases record_lc U Φ x with h | ⟨h1, h2⟩
-  · rw [h]; exact hU
-  · rw [h1]; exact hx h2
 
 private theorem optimistic_good (Good : Node → Prop) (U : State sp.n) (Φ : Frame sp.n) (t : Time)
     (hU : Good U.latestConfirmed)
@@ -1336,53 +1329,6 @@ private theorem duties_time {t : Time} {d : Duty}
     simp only [List.append_eq, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
       or_false, Duty.receive.injEq, Duty.tick.injEq, reduceCtorEq, false_or] at hd <;> exact hd
 
-private theorem tickLog_ok (nd : EngineNode ep r.1) (y : V) (t : Time) :
-    ∀ e ∈ (tickLog r.2 nd y t).2, EntryOk t e := by
-  intro e he
-  unfold tickLog at he
-  dsimp only at he
-  split at he
-  · have hr := runDutiesLog_ok r y ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t
-      (mempool r.2.inbox y t), nd.seen⟩ ((protoOf (epbsFamily ep) r.1).duties t)
-      (fun d hd u hu => duties_time r (Or.inl hd) hu) rfl
-    rcases List.mem_append.mp he with he | he
-    · exact hr.2 e he
-    · exact releaseAllLog_ok r y none _ _ hr.1 e he
-  · cases he
-
-private theorem deliverLog_ok (hv : (epbsSystem ep V).Valid r) (nd : EngineNode ep r.1) (y : V)
-    (o : (protoOf (epbsFamily ep) r.1).Object) (t : Time) :
-    ∀ e ∈ (deliverLog r.2 nd y o t).2, EntryOk t e := by
-  have hv' : r.2.ExecutionValid := hv
-  intro e he
-  let start : EngineNode ep r.1 := ⟨(protoOf (epbsFamily ep) r.1).process nd.st o
-    (digests r.2.hash o), nd.seen ++ ([o] : List (protoOf (epbsFamily ep) r.1).Object)⟩
-  have hsel : r.2.ownKey y ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role (.receive t)) := by
-    change r.2.ownKey y ∈ r.2.sel .localDuty
-    rw [show r.2.sel .localDuty = Finset.univ from hv'.selValid .localDuty]
-    exact Finset.mem_univ _
-  have h1 := dutyStepLog_ok r y start (.receive t)
-    (fun u hu => by rcases hu with hu | hu <;> cases hu; rfl) (Or.inr ⟨hsel, t, rfl⟩)
-  have h2 := dutyStepLog_ok r y (dutyStepLog r.2 y start (.receive t)).1.1 .release
-    (fun u hu => by rcases hu with hu | hu <;> cases hu) (Or.inl h1.1)
-  unfold deliverLog at he
-  simp only [runDutiesLog, foldLog] at he
-  rcases List.mem_append.mp he with he | he
-  · rcases List.mem_append.mp he with he | he
-    · rcases List.mem_append.mp he with he | he
-      · cases he
-      · exact h1.2 e he
-    · exact h2.2 e he
-  · exact releaseAllLog_ok r y none _ _ h2.1 e he
-
-private theorem restartLog_ok (nd : EngineNode ep r.1) (y : V) (t : Time) :
-    ∀ e ∈ (restartLog r.2 nd y t).2, EntryOk t e := by
-  intro e he
-  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
-  obtain rfl := List.mem_singleton.mp hx
-  intro ℓ _
-  exact Or.inl rfl
-
 private theorem lastWrite_releaseAll (y : V) (d : Option Duty) {t : Time} :
     ∀ (cs : List (Wire.Object (Fintype.card V))) (nd : EngineNode ep r.1), nd.st.time = t →
       LastWrite t nd.st (releaseAllLog r.2 y d nd cs).1.1.st (releaseAllLog r.2 y d nd cs).2 := by
@@ -1648,33 +1594,6 @@ theorem recPres_atCut (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
     RecPres (evtTime r j) (Reads.atCut r y j) (Reads.atCut r y (j + 1)) (eventLog r y j) :=
   (lastWrite_event r hv y j).2.2.2
 
-/-- **After a tick's first entry.** At an awake, selected tick event `g` of `y`, the log starts
-with the tick call's entry `e`; the record after the event is `e`'s post-record, or the value an
-AC entry at a later position of the log writes (`RecordWrite`). -/
-theorem tick_record_after_first (y : V) {g : Nat} {t : Time}
-    (he : r.2.events[g]? = some (.tick y t)) (haw : r.1.awake y t = true)
-    (hsel : r.2.ownKey y ∈ r.2.sel .localDuty) :
-    ∃ e, (eventLog r y g)[0]? = some e ∧
-      ((Reads.atCut r y (g + 1)).node.ac.latestConfirmed = e.acPost.latestConfirmed ∨
-        ∃ p, 0 < p ∧ ∃ e', (eventLog r y g)[p]? = some e' ∧ ∃ ℓ, e'.cut = .ac ℓ ∧
-          RecordWrite e' ℓ (evtTime r g) (Reads.atCut r y (g + 1)).node.ac.latestConfirmed) := by
-  have ht : evtTime r g = t := by simp only [evtTime, Model.Run.cutTime, he, Event.time]
-  have hlog : eventLog r y g = (tickLog r.2 (r.2.stateBefore g y) y t).2 := by
-    simp only [eventLog, he, ↓reduceIte]
-  have hcut : Reads.atCut r y (g + 1) = (tickLog r.2 (r.2.stateBefore g y) y t).1.1.st := by
-    unfold Reads.atCut
-    rw [r.2.stateBefore_succ he]
-    simp only [Model.Run.step, Function.update_self]
-    rw [← tickLog_state]
-  obtain ⟨e, rest, U, hes, hU, -, hw⟩ :=
-    lastWrite_tick_first r (r.2.stateBefore g y) y t haw hsel
-  refine ⟨e, by rw [hlog, hes]; rfl, ?_⟩
-  rw [hcut, ht, hlog, hes]
-  rcases hw.1 with h | ⟨e', he', ℓ, hℓ, hw⟩
-  · exact Or.inl (h.trans hU)
-  · obtain ⟨p, hp⟩ := List.getElem?_of_mem he'
-    exact Or.inr ⟨p + 1, by omega, e', by simpa using hp, ℓ, hℓ, hw⟩
-
 /-- **The record kept after a tick's first entry** (`RecPres` for the rest of the tick). At an
 awake, selected tick event `g` of `y` with first entry `e`: a property of (store tree, record),
 monotone in the store, holding of `e`'s post-record at the cut's store holds at cut `g + 1` when
@@ -1733,39 +1652,6 @@ theorem latestConfirmed_writer (hv : (epbsSystem ep V).Valid r) (y : V) :
       · exact Or.inl h'
       · exact Or.inr ⟨j', by omega, p, e, he, ℓ, hℓ, hw⟩
     · exact Or.inr ⟨j, Nat.lt_succ_self j, p, e, he, ℓ, hℓ, hw⟩
-
-/-- **Every logged AC entry of an event leaves the record or writes it** (`RecordWrite`), at the
-event's time. -/
-theorem eventLog_recordWrite (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) {p : Nat}
-    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
-    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
-    (hℓ : e.cut = .ac ℓ) :
-    e.acPost.latestConfirmed = e.acPre.latestConfirmed ∨
-      RecordWrite e ℓ (evtTime r j) e.acPost.latestConfirmed := by
-  have hmem : e ∈ eventLog r y j := List.mem_of_getElem? he
-  suffices h : ∀ e ∈ eventLog r y j, EntryOk (evtTime r j) e from h e hmem ℓ hℓ
-  unfold eventLog evtTime
-  cases hev : r.2.events[j]? with
-  | none => intro e he; cases he
-  | some ev =>
-    have ht : r.2.cutTime (j + 1) = ev.time := by simp only [Model.Run.cutTime, hev]
-    rw [ht]
-    cases ev with
-    | tick v t =>
-      dsimp only
-      split
-      · exact tickLog_ok r _ y t
-      · intro e he; cases he
-    | deliver v o t =>
-      dsimp only
-      split
-      · exact deliverLog_ok r hv _ y o t
-      · intro e he; cases he
-    | restart v t =>
-      dsimp only
-      split
-      · exact restartLog_ok r _ y t
-      · intro e he; cases he
 
 end EngineLog
 

@@ -1074,22 +1074,6 @@ theorem seatTarget_above_F (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     exact ⟨l, n, hl, hn', hnz, by omega, X, hheld x i' hX, hXr,
       Goldilocks.Anc.mono (hheld x i') hFX⟩
 
-/-- `seatTarget_above_F` with the former lock-slot premise, now proved
-(`jointLock_slot_le_of_cutTime`). -/
-theorem seatTarget_above_F_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i s : Nat}
-    {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    (hC : Proposed ep r i C) (hs : C.slot = s + 1)
-    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
-    (_hLs : ∀ l n, n ≤ i →
-      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n → l.slot < C.slot) :
-    ∃ a j, EmittedAt r a j ∧ C.slot - 1 ≤ a.slot ∧
-      r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot ∧
-      ∃ Z ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree,
-        (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
-          (Reads.atCut r (r.2.key C.proposer) i).node.fg.F Z ∧ Z.root = a.target.root :=
-  seatTarget_above_F hv hnc hD hC hs hy hz
-
 /-- **Honest proposals extend the recent fast locks, in an admissible run drained at the
 proposal's slot, from the run alone** (`fastLocksComparable_of_drained_admissible` with `hW` from
 `seatTarget_above_F`). Remaining: the reset seed's carry and the next-slot carry. -/
@@ -1104,24 +1088,6 @@ theorem fastLocksComparable_of_drained_seed (hv : (epbsSystem ep V).Valid r) [No
     FastLocksComparable r C :=
   fastLocksComparable_of_drained_admissible hv hnc hD hAdm hC hs hij hCH hcut hy hz
     (seatTarget_above_F hv hnc hD hC hs hy hz) hseed hnext
-
-/-- **Honest proposals extend the recent fast locks, in an admissible run drained at the
-proposal's slot** (`fastLocksComparable_of_drained_admissible` with `hW` from
-`seatTarget_above_F_of_drained`). Remaining: the slot bound of the attestation-sourcing locks
-(`hLs`), the reset seed's carry and the next-slot carry. -/
-theorem fastLocksComparable_of_drained_lockSlot (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
-    {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
-    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
-    (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
-    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
-    (hLs : ∀ l n, n ≤ i →
-      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n → l.slot < C.slot)
-    (hseed : SeedCarry r (resetHeight r g) (C.slot - ep.k) C) (hnext : NextSlotFastCarry r C) :
-    FastLocksComparable r C :=
-  fastLocksComparable_of_drained_admissible hv hnc hD hAdm hC hs hij hCH hcut hy hz
-    (seatTarget_above_F_of_drained hv hnc hD hC hs hy hz hLs) hseed hnext
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The reset seed's carry at an honest proposal** (`SeedCarry` at the floor `C.slot − k`). The

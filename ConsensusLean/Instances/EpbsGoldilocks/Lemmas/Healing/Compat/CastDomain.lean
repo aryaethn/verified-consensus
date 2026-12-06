@@ -608,29 +608,6 @@ theorem early_cast_row_source_by (hv : (epbsSystem ep V).Valid r)
   rw [hEq] at hstart hcs
   exact Or.inr ⟨hEq, hstart ▸ he, c, k, hki, hc, hcs, hAbove, hct.trans hstart, hHon⟩
 
-/-- Early row provenance from run-wide attestation sourcing. -/
-theorem early_cast_row_source (hv : (epbsSystem ep V).Valid r)
-    {v : V} {j s : Nat} (hj : j < r.2.events.length)
-    (ht : evtTime r j < 4 * r.1.ΔAC * s + r.1.ΔAC)
-    {Y : Beacon (Fintype.card V)} (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree)
-    {att : Goldilocks.FG.Att (Fintype.card V)} (hatt : att ∈ Y.fgPayload)
-    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon)
-    {Q : Lock → Nat → Prop}
-    (hC : ∀ L n, Q L n → ∃ c k, k < n ∧ EmittedAt r c k ∧ c.slot = L.slot ∧
-      BallotAbove r L.target.root c ∧ r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
-    {H : Nat} (hA : AttSourcedByLock r Q H)
-    (hH : H < att.h) :
-    ∃ L i, i < j ∧ Q L (i + 1) ∧
-      (L.slot < s ∨ L.slot = s ∧
-        r.2.events[i]? = some (.tick (r.2.key att.val) (4 * r.1.ΔAC * s)) ∧
-        ∃ c k, k ≤ i ∧ EmittedAt r c k ∧ c.slot = s ∧
-          BallotAbove r L.target.root c ∧ evtTime r k = 4 * r.1.ΔAC * s ∧
-          r.2.point.HonestAt (r.2.key c.signer) r.2.horizon) ∧
-      ∃ T ∈ HeldBlocks r, T.root = att.T ∧
-        ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) T O :=
-  early_cast_row_source_by hv hj ht hY hatt hh hC
-    (fun i w t o _ => attSourcedByLock_iff.mp hA i w t o) hH
-
 /-- **Same-slot carrier at an early cast.** The receiver already has a current-slot block
 in its cast frame. When the source's line extends to the honest proposal of that slot,
 this local block is the proposal and carries the line without waiting for relay. -/
@@ -816,31 +793,6 @@ theorem deadline_tick_row_carrier_by (hv : (epbsSystem ep V).Valid r)
   have hk' : evtTime r k ≤ 4 * r.1.ΔAC * a.slot := by rw [hk, hstart, hEq]
   exact deadline_cast_carrier hv hnc hnet hq ha hvh hjz hj hg hr hlo hhi hP hFP hTO hO
     (hOr.symm ▸ hLines L (i + 1) hij hL) hc (hcL.trans hEq) hk' (hOr.symm ▸ hcO)
-
-/-- Deadline row provenance from run-wide attestation sourcing. -/
-theorem deadline_tick_row_carrier (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
-    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
-    (hvh : r.2.point.HonestAt v (evtTime r j)) (hjz : evtTime r j ≤ z)
-    (he : r.2.events[j]? = some (.tick v (4 * r.1.ΔAC * a.slot + r.1.ΔAC)))
-    (hg : g ≤ 4 * r.1.ΔAC * a.slot)
-    {st : Store (params (Reads.atCut r v j)).toParams (Header (Fintype.card V))}
-    (hr : st.Reachable (epbsAC (params (Reads.atCut r v j))).genesisPayload)
-    (hlo : (Reads.atCut r v j).node.fg.tree ⊆ st.tree)
-    (hhi : st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree)
-    {P Y : Beacon (Fintype.card V)} (hP : P ∈ st.tree) (hY : Y ∈ st.tree)
-    (hFP : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F P)
-    {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
-    (hLines : ∀ L n, n ≤ j → Q L n → RootsComparable r L.target.root P.root)
-    {att : Goldilocks.FG.Att (Fintype.card V)} (hatt : att ∈ Y.fgPayload)
-    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon) (hH : H < att.h) :
-    ∃ L n, n ≤ j ∧ Q L n ∧ L.slot ≤ a.slot ∧
-      ∃ E ∈ HeldBlocks r, E.root = att.T ∧
-        (L.slot < a.slot ∨ st.Anc E P ∨ ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc E W ∧ st.Anc P W) ∧
-        ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) E O :=
-  deadline_tick_row_carrier_by hv hnc hnet hq ha hvh hjz he hg hr hlo hhi hP hY hFP hC
-    hA.byTime hLines hatt hh hH
 
 private theorem guard_step (T : Time) (s : Nat)
     (hslot : ∀ L : Local ep (Model.pubOf r.1), (params L).slot T = s)

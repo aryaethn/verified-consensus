@@ -38,14 +38,6 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- A node of a frame block's root extends the block's PENDING node. -/
-private theorem extends_rootPending_p {n : Nat} {Φ : Frame n} {b : Beacon n} (hb : b ∈ Φ.tree)
-    {y : Node} (hy : b.root = y.root) : Extends Φ ⟨b.root, .pending⟩ y := by
-  by_cases hs : y.status = .pending
-  · have : y = ⟨b.root, .pending⟩ := by cases y; simp_all
-    rw [this]
-  · exact Relation.ReflTransGen.single ⟨b, hb, rfl, Or.inl ⟨rfl, hy.symm, hs⟩⟩
-
 /-- A confirmation pseudo-lock after the base is of a slot above the GST floor. -/
 private theorem confLock_slot_floor_p (hv : (epbsSystem ep V).Valid r) {g z b : Time}
     (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {P : Node → Nat → Prop} {l : Lock} {n : Nat}

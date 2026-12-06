@@ -133,41 +133,6 @@ def StatusFirstMajority (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) 
         ∀ k ∈ S, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
           Extends q.frame L.target a.target ∧ ∀ b ∈ q.heads.held, b.signer = k → b = a
 
-theorem statusFirstMajority_iff {Q : Lock → Nat → Prop} {z : Time} :
-    StatusFirstMajority r Q z ↔
-    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
-      r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
-      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
-        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
-        ∃ S : Finset (Fin (Fintype.card V)), q.heads.participants.card < 2 * S.card ∧
-          ∀ k ∈ S, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
-            Extends q.frame L.target a.target ∧ ∀ b ∈ q.heads.held, b.signer = k → b = a :=
-  Iff.rfl
-
-/-- **The first cover from a majority of unique supporters**: the participants serve as `K`, and
-no supporter equivocates. -/
-theorem statusFirstCover_of_majority {Q : Lock → Nat → Prop} {z : Time}
-    (h : StatusFirstMajority r Q z) : StatusFirstCover r Q z := by
-  rw [statusFirstCover_iff]
-  intro L n hL hst c j hc hjz h1 hab q hq hqe hBf
-  obtain ⟨S, hS, hSm⟩ := statusFirstMajority_iff.mp h L n hL hst c j hc hjz h1 hab q hq hqe hBf
-  refine Or.inl ⟨S, q.heads.participants, fun k hk => ?_, fun _ h => h, fun k hk => ?_, ?_⟩
-  · obtain ⟨a, ha, rfl, -⟩ := hSm k hk
-    exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
-  · obtain ⟨a, ha, hak, has, hext, -⟩ := hSm k hk
-    exact Or.inr ⟨a, ha, hak, has, hext⟩
-  · have hnone : (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card) =
-        ∅ := by
-      refine Finset.filter_eq_empty_iff.mpr fun k hk hlt => ?_
-      obtain ⟨a, -, -, -, -, huniq⟩ := hSm k hk
-      have : (q.heads.held.filter fun v => v.signer = k).card ≤ 1 :=
-        Finset.card_le_one.mpr fun b hb b' hb' =>
-          (huniq b (Finset.mem_filter.mp hb).1 (Finset.mem_filter.mp hb).2).trans
-            (huniq b' (Finset.mem_filter.mp hb').1 (Finset.mem_filter.mp hb').2).symm
-      omega
-    rw [hnone, Finset.card_empty, Nat.add_zero]
-    exact hS
-
 /-- **Named input: the first-successor cover in count form**, the form of Joint's
 `CastVoterCover` at the status target: a set of participants of the cast's view, each
 equivocating or holding a supporting ballot above `L.target` in the cast frame, outnumbering the

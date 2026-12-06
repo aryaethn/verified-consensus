@@ -45,22 +45,6 @@ theorem deadline_proposer_heads_backed_of_relayAt (hv : (epbsSystem ep V).Valid 
   obtain ⟨k, hk, ha, -⟩ := pool_head_admitted hv (proposalRead_heads_sub_next hv he _ hu)
   exact ⟨hvs, k, Nat.lt_succ_iff.mp hk, ha⟩
 
-theorem deadline_proposer_heads_backed (hv : (epbsSystem ep V).Valid r) {b g : Time}
-    (hrow : HeadRelayRow r b g) {s i j : Nat} {Q : Beacon (Fintype.card V)}
-    (hQ : HonestProposal r i Q) (hs : Q.slot = s + 1)
-    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
-    (hpk : p.kind = .proposer) {y : V} {q : Tally (Fintype.card V)}
-    (hq : q ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)}
-    (hh : q.emittedHead = some h) (hhs : h.slot = Q.slot)
-    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
-    (hb : q.time ≤ b) (hg : g ≤ slotStart r s)
-    {A : State (Fintype.card V)} (hCS : CastState r y j q h A) :
-    ∀ v ∈ p.heads.held, A.heads.counts v := by
-  obtain ⟨⟨-, -, e, he, ℓ, hℓ, -⟩, hjt, -, -⟩ := head_cast_sends hv hq hh
-  obtain ⟨idx, hidx⟩ := List.mem_iff_getElem?.mp he
-  exact deadline_proposer_heads_backed_of_relayAt hv hQ hs hp hpk hq hh hhs ht
-    (headRelayAt_of_row hrow (hjt ▸ hy) ⟨idx, e, ℓ, hidx, hℓ⟩ (hjt ▸ hb)) hg hCS
-
 end Consensus.EpbsGoldilocks
 
 end

@@ -107,15 +107,6 @@ theorem proposer_anchor_source (hv : (epbsSystem ep V).Valid r) {i : Nat}
   · exact ⟨B, hsub hB.1, hBu, Or.inl hE⟩
   · exact ⟨B, hsub hB.1, hBu, Or.inr ⟨hp, D, hsub hD.1, hDw, hbd.1, hbd.2.1, hbd.2.2⟩⟩
 
-/-- **The proposer's source lock is a `SourceLock`.** A lock held at cut `i` by a node honest there,
-of slot at least `σ`, is a source lock at `i`; when fast it is an honest fast lock. -/
-theorem sourceLock_of_held {σ : Nat} {v : V} {i : Nat} (hi : i ≤ r.2.events.length)
-    (hvi : r.2.point.HonestAt v (r.2.cutTime i)) {l : Lock}
-    (hl : l ∈ (Reads.atCut r v i).node.ac.locks) (hσ : σ ≤ l.slot) :
-    SourceLock r σ l i ∧ (l.fast = true → HonestFastLock r σ l i) :=
-  ⟨sourceLock_iff.mpr (Or.inr ⟨hi, v, hvi, hl, hσ⟩),
-    fun hf => honestFastLock_iff.mpr ⟨hi, v, hvi, hl, hf, hσ⟩⟩
-
 /-- **The anchor carry from its source lock's carry.** If `ap` is below `l₀.target` in the honest
 tree and every horizon-honest slot-`s` ballot extends `l₀.target`, every such ballot extends
 `ap`: the `hCarry` input of `cast_through_of_honest_carry` for `x = ap`. -/
@@ -126,49 +117,6 @@ theorem honestCarry_of_anchor {ap : Node} {l₀ : Lock} {s : Nat}
     ∀ c j, EmittedAt r c j → c.slot = s →
       r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → RunExtends r ap c.target :=
   fun c j hc hcs hch => runExtends_trans hap (hcarry c j hc hcs hch)
-
-/-- **Below a refined lock target, the beacon carry suffices.** If `ap` is below `l₀.target` but
-not equal to it, `ap` is below `l₀`'s beacon PENDING node: a refined node reaches only itself at
-its own root (`split_exclusive`), and a path from another root passes the split
-(`extends_pending_of_root`). So every ballot above `l₀`'s root extends `ap`. Only
-`ap = l₀.target` with a FULL or EMPTY target needs the status carry. -/
-theorem honestCarry_of_anchor_below (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {ap : Node} {l₀ : Lock} {s : Nat}
-    (hroot : ∃ R ∈ HonestBlocks r, R.root = l₀.target.root)
-    (hap : RunExtends r ap l₀.target) (hne : ap ≠ l₀.target)
-    (hBA : ∀ c j, EmittedAt r c j → c.slot = s →
-      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → BallotAbove r l₀.target.root c) :
-    ∀ c j, EmittedAt r c j → c.slot = s →
-      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → RunExtends r ap c.target := by
-  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
-    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
-  have hpend : RunExtends r ap ⟨l₀.target.root, .pending⟩ := by
-    by_cases hts : l₀.target.status = .pending
-    · have he : (⟨l₀.target.root, .pending⟩ : Node) = l₀.target := by rw [← hts]
-      rw [he]; exact hap
-    obtain ⟨F, hF, hE⟩ := hap
-    refine ⟨F, hF, ?_⟩
-    by_cases hr : ap.root = l₀.target.root
-    · by_cases hs : ap.status = .pending
-      · have : ap = ⟨l₀.target.root, .pending⟩ := by
-          calc ap = ⟨ap.root, ap.status⟩ := rfl
-            _ = _ := by rw [hr, hs]
-        rw [this]
-      · exfalso
-        obtain ⟨R, hR, hRr⟩ := hroot
-        have hE' : Extends (⟨HonestBlocks r, F, ∅⟩ : Frame _) ⟨R.root, ap.status⟩
-            ⟨R.root, l₀.target.status⟩ := by
-          have he : (⟨R.root, ap.status⟩ : Node) = ap := by rw [hRr, ← hr]
-          have he' : (⟨R.root, l₀.target.status⟩ : Node) = l₀.target := by rw [hRr]
-          rw [he, he']; exact hE
-        have heq := split_exclusive (Φ := ⟨HonestBlocks r, F, ∅⟩) hinj hR hs hE' .refl hts
-        apply hne
-        calc ap = ⟨ap.root, ap.status⟩ := rfl
-          _ = ⟨l₀.target.root, l₀.target.status⟩ := by rw [hr, heq]
-    · exact extends_pending_of_root hE hr
-  intro c j hc hcs hch
-  exact runExtends_trans hpend (runExtends_of_ballotAbove hv hnc (x := ⟨l₀.target.root, .pending⟩)
-    (hBA c j hc hcs hch) (fun h => (h rfl).elim))
 
 end Consensus.EpbsGoldilocks
 

@@ -137,48 +137,6 @@ theorem report_jointLock (hv : (epbsSystem ep V).Valid r)
   · intro X hX
     exact fgBeforeCall_honestBlocks hv hj hy (hframe ▸ hX).1
 
-/-- **The locks a report starts from have slot at most the report's slot** (the `LockSlot`
-invariant at the attest duty's pre-state, `report_acPre_tickPre`). -/
-theorem report_lock_slot_le (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
-    {Φ : Frame (Fintype.card V)} {E : Beacon (Fintype.card V)} (hrep : ReportEntry r y j p Φ E) :
-    ∃ e, (eventLog r y j)[p]? = some e ∧ ∀ l ∈ e.acPre.locks,
-      l.slot ≤ (Family.params (Reads.atCut r y j)).slot (evtTime r j) := by
-  obtain ⟨t, pre, e, hev, hw, hds, -, he, hpre⟩ := report_acPre_tickPre hrep
-  refine ⟨e, he, fun l hl => ?_⟩
-  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
-  have hjt : evtTime r j = t := by
-    change r.2.cutTime (j + 1) = t
-    simp only [Model.Run.cutTime, hev]; rfl
-  have hevj : r.2.events[j] = .tick y t :=
-    Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans hev)
-  have h0 : 0 ≤ t := by
-    have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
-    rw [hevj] at h
-    exact h.1
-  set c := (Family.params (Reads.atCut r y j)).slot (evtTime r j) with hc
-  have hd : (0 : Int) < 4 * r.1.ΔAC := Int.mul_pos (by decide) r.1.ΔAC_pos
-  have hts : t < 4 * r.1.ΔAC * (c + 1 : Nat) := by
-    have hs := ProtocolBlocks.slot_eq (Family.params (Reads.atCut r y j)) (hjt ▸ h0)
-    change (c : Int) = evtTime r j / (4 * r.1.ΔAC) at hs
-    have h1 := Int.lt_ediv_add_one_mul_self (evtTime r j) hd
-    push_cast
-    rw [hs, ← hjt]
-    linarith
-  have hT : ∀ k < j, ∀ ev, r.2.events[k]? = some ev → ev.node = y → ev.phase ≠ 0 →
-      ev.time < 4 * r.1.ΔAC * (c + 1 : Nat) := by
-    intro k hk ev hke _ _
-    have hkl : k < r.2.events.length := hk.trans hjl
-    have hsort := List.pairwise_iff_getElem.mp (show r.2.ExecutionValid from hv).sorted k j hkl
-      hjl hk
-    rw [Option.some.inj ((List.getElem?_eq_getElem hkl).symm.trans hke), hevj] at hsort
-    rcases hsort with hlt | ⟨heq, -⟩
-    · exact lt_trans hlt hts
-    · exact heq ▸ hts
-  have hLS := (Family.nodeStepOn_tickPre r (Family.lockSlot_lift _ c).toStep y hev hw hts
-    (pre := pre) (post := [.attest, .retry]) hds (Family.lockSlot_atCut r hv y hjl.le c hT)).1
-  rw [hpre] at hl
-  exact ((AC.lockSlot_iff.mp hLS).2 l (by erw [Family.tickPre_eq]; exact hl)).1
-
 /-- **The fast-lock carry in a frame window** (named input; stock
 `RegularTransfer.lean:244`, `regular_later_heads_at`, second clause). In a warm frame window,
 every honest proposal at least two slots after an honest cut holding a live fast lock of slot
@@ -1342,50 +1300,6 @@ theorem windowFastCarry_of_proposerCover {g b : Time} {s₀ N M : Nat} {top : Pr
     hh hn hc hb hW hg hNb y j p e hy he hjw hjhi l hl hf hs
     P hP hPr w k q e' ℓ hw he' hcut hcall hfr d h hd hk hkN hfloor hv'
   exact proposal_head_of_viable_prefix hh.1.1 hw he' hcut hfr hv' hd hcover
-
-/-- A logged same-slot live fast lock on `L` carries its line to any honest
-proposal at least two slots later. The witness is a pre-call live lock, not
-just a write to the stored locks or unanimity of that slot's HEADs. -/
-theorem warmLine_of_windowFastCarry {g b : Time} {s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (carry : WindowFastCarry r g b s₀ N M top J)
-    (hh : HealthyRun r g) (hn : NetService r g b) (hc : CatchRun r g (2 * r.1.ΔAC))
-    (hb : b ≤ r.2.horizon)
-    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
-    {i k : Nat} {L Q : Beacon (Fintype.card V)} (hL : L ∈ HonestBlocks r)
-    (hQ : HonestProposal r k Q) (hLwarm : s₀ + 2 * ep.k ≤ L.slot)
-    (hgap : L.slot + 2 ≤ Q.slot) (hQN : Q.slot ≤ N)
-    {y : V} {p : Nat} {e : LogEntry (Family.params (Reads.atCut r y i))}
-    (hy : r.2.point.HonestAt y (evtTime r i)) (he : (eventLog r y i)[p]? = some e)
-    (hi : slotStart r L.slot ≤ evtTime r i) (hi' : evtTime r i < slotStart r (L.slot + 1))
-    {l : Lock} (hl : l ∈ AC.live (Family.params (Reads.atCut r y i)) (eraseState e.acPre)
-      (eraseFrame (fgBeforeCall r y i p).toFrame) (evtTime r i))
-    (hlfast : l.fast) (hlslot : l.slot = L.slot) (hlroot : L.root = l.target.root) :
-    Anc (HonestBlocks r) L Q := by
-  have hpos : 0 < Q.slot := by omega
-  obtain ⟨q, e', ℓ, d, h, Pr, he', hcut, hcall, hd, hPr, hPrd, hparent, _⟩ :=
-    proposal_parent_logged hQ.1 hpos
-  have hk : evtTime r k = slotStart r Q.slot := by
-    simp [evtTime, Model.Run.cutTime, hQ.1.1, Model.Event.time, slotStart]
-  have hw : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r k) := fun hf =>
-    hQ.2 (r.2.faultyAt_mono (by rw [hk]; linarith only [r.1.ΔAC_pos]) hf)
-  have hmono : Monotone (slotStart r) := fun _ _ hab =>
-    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [r.1.ΔAC_pos])
-  have hislot : (Family.params (Reads.atCut r y i)).slot (evtTime r i) = L.slot :=
-    ProtocolBlocks.slot_of_mem _ L.slot hi hi'
-  have hiN := hi'.le.trans (hmono (show L.slot + 1 ≤ N by omega))
-  have hPrH := fgBeforeCall_honestBlocks hh.1.1
-    (isCall_of_log_index (List.getElem?_eq_some_iff.mp he').1).1 hw hPr
-  obtain ⟨D, _, hDd, hDH, hLD⟩ := carry hh hn hc hb hW hg hNb y i p e hy he
-    ((hmono hLwarm).trans hi) (by linarith only [hiN, r.1.ΔAC_pos])
-    l hl hlfast (by rw [hislot, hlslot]; omega) L hL hlroot _ k q e' ℓ hw he' hcut hcall
-    (acCall_frame_eq_replay he' hcut) d h hd (by rw [hislot, hk]; exact hmono hgap)
-    (hk.trans_le (hmono hQN))
-  have hcoh := FGProjection.RunCuts.held_coherent r hh.1.1 hh.1.2
-    (S := HonestBlocks r) fun _ ⟨z, j, _, _, _, _, _, h⟩ =>
-      FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, j, h⟩
-  have hDPr := hcoh.1 hDH hPrH (congrArg (·.root) (hDd.trans hPrd.symm))
-  exact hLD.tail ⟨hDH, honestProposal_mem_honestBlocks hh.1.1 hh.1.2 hQ hpos, hDPr ▸ hparent⟩
 
 /-- **Later proposals above an unfinalized report** (the body of D2's `FollowAboveFinality`),
 from the frame-window fast-lock carry: the report's raw source lies below the block named by

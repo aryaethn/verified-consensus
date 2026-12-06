@@ -164,30 +164,6 @@ theorem postReset_entry_lock (hv : (epbsSystem ep V).Valid r)
     L, honest_of_cut hv hk hxk hLh, hLr,
     Goldilocks.Anc.mono (fun _ h => honest_of_cut hv hk hxk h) hTLk⟩
 
-/-- **`PostResetCoherent` with the lock bounded by the store's cut** (`postReset_entry_lock`, as
-the release precedes the cut). -/
-theorem postReset_entry_lock_cut (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
-    ∀ y i, i ≤ r.2.events.length → 4 * r.1.ΔAC * ((u + 1 : Nat) : Int) ≤ r.2.cutTime i →
-      r.2.cutTime i ≤ z → r.2.point.HonestAt y (r.2.cutTime i) →
-      let st := (Reads.atCut r y i).node.fg
-      ∀ W ∈ st.tree, resetHeight r g + 2 ≤ (st.σ W.root).h →
-      ∀ X ∈ st.tree, st.Anc X W → (st.σ X.root).h + 1 = (st.σ W.root).h →
-        (st.σ X.root).Th = X.root →
-        ∃ l n, n ≤ i ∧ HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧
-          l.slot ≤ (r.2.cutTime i / (4 * r.1.ΔAC)).toNat ∧
-          ∃ Xh ∈ HonestBlocks r, Xh.root = X.root ∧
-            ∃ L ∈ HonestBlocks r, L.root = l.target.root ∧
-              Goldilocks.Anc (HonestBlocks r) Xh L := by
-  intro y i hi hu hz hy st W hW hWh X hX hXW hXh hXT
-  obtain ⟨l, n, hni, hl, hls, rest⟩ :=
-    postReset_entry_lock hv hnc hD hF y i hi hu hz hy W hW hWh X hX hXW hXh hXT
-  have hl' := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
-  have hd : (0 : Int) < 4 * r.1.ΔAC := Int.mul_pos (by decide) r.1.ΔAC_pos
-  refine ⟨l, n, hni, hl, hls.trans (Int.toNat_le_toNat (Int.ediv_le_ediv hd
-    (hl'.cutTime_mono n i hni hi))), rest⟩
-
 end Consensus.EpbsGoldilocks
 
 end

@@ -164,49 +164,6 @@ theorem extends_reflect_of_line {n : Nat} {Φ Ψ : Frame n}
   obtain rfl := hRoot hB' hB hB'r
   exact hLine Z hZ j hxZ hZB'
 
-/-- **Scores agree** when the two declarations agree as score views and every supported target
-extends the node in one frame exactly when it does in the other. -/
-theorem score_eq_of_geo {n : Nat} {Φ Ψ : Frame n} {d e : Declaration n Node}
-    (hView : ScoreViewAgree d e) {a : Node}
-    (hGeo : ∀ v ∈ d.support, Extends Φ a v.target ↔ Extends Ψ a v.target) :
-    d.score (Extends Φ a) true = e.score (Extends Ψ a) true := by
-  classical
-  unfold Declaration.score
-  congr 1
-  ext k
-  simp only [Finset.mem_filter]
-  by_cases hk : k ∈ d.participants
-  · have hk' : k ∈ e.participants := hView.1 ▸ hk
-    obtain ⟨hEquiv, hSingle⟩ := hView.2 k hk
-    by_cases hw : 1 < (d.held.filter fun b => b.signer = k).card
-    · simp [hk, hk', hw, hEquiv.mp hw]
-    · simp only [hk, hk', true_and, ite_eq_right hw, ite_eq_right (not_congr hEquiv |>.mp hw)]
-      let D := (d.held.filter fun b => b.signer = k) ∩ d.support
-      let E := (e.held.filter fun b => b.signer = k) ∩ e.support
-      have hDE : D = E := by
-        ext v
-        have hv := Finset.ext_iff.mp (hSingle (Nat.le_of_not_gt hw)) v
-        simpa only [D, E, Finset.mem_filter, Finset.mem_inter] using hv
-      have h : (∃ v, v ∈ D ∧ Extends Φ a v.target) ↔ (∃ v, v ∈ E ∧ Extends Ψ a v.target) := by
-        rw [← hDE]
-        exact exists_congr fun v => and_congr_right (fun hv => hGeo v (Finset.mem_inter.mp hv).2)
-      simpa only [D, E, Finset.mem_inter, Finset.mem_filter, and_assoc] using h
-  · simp [hk, ← hView.1]
-
-/-- **Scores of a shared block agree** when the smaller frame's supported targets are shared
-blocks and the two declarations agree as score views. -/
-theorem score_eq_of_shared_support {n k : Nat} {Φ Ψ : Frame n} (hΦ : Goldilocks.Coherent Φ.tree)
-    (hΨ : Goldilocks.Coherent Ψ.tree) (hRooted : ∀ X ∈ Φ.tree, Φ.Anc Φ.F X)
-    (hSub : ∀ X ∈ Φ.tree, X.slot ≤ k → X ∈ Ψ.tree)
-    {d e : Declaration n Node} (hView : ScoreViewAgree d e)
-    (hSupport : ∀ v ∈ d.support, ∃ B ∈ Φ.tree, B.root = v.target.root ∧ B.slot ≤ k)
-    {A : Beacon n} (hA : A ∈ Φ.tree) (hAs : A.slot ≤ k) (i : Status) :
-    d.score (Extends Φ ⟨A.root, i⟩) true = e.score (Extends Ψ ⟨A.root, i⟩) true := by
-  refine score_eq_of_geo hView fun v hv => ?_
-  obtain ⟨B, hB, hBr, hBs⟩ := hSupport v hv
-  exact ⟨extends_transport_of_sub hΦ.1 hSub hB hBr hBs,
-    extends_reflect_of_shared hΦ hΨ hRooted hSub hA hAs hB hBs hBr⟩
-
 /-- **Reflect the caster's line above a newer root.** When the two frames agree on roots, a
 caster block above a block `T` newer than the proposer's finalized block, below a proposer
 block `Y`, is a proposer block below `Y` there. -/
@@ -1114,11 +1071,6 @@ abbrev DeadlineReplaySubsetFor {sp : Goldilocks.AC.ACParams} (P A : State sp.n) 
     (∀ v t, (v, t) ∈ P.ptc → v.slot = k → A.ptc.counts v) →
     (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ ∧
     h.target = ⟨Q.root, .pending⟩)
-
-/-- The deadline replay result for some cast walk input (`DeadlineReplaySubsetFor`). -/
-abbrev DeadlineReplaySubset {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
-    (p q : Tally sp.n) (Q : Beacon sp.n) (h : HeadVote sp.n) (post : State sp.n) : Prop :=
-  ∃ A, DeadlineReplaySubsetFor P A k p q Q h post
 
 /-- **The deadline replay, the proposer's old tree included in the caster's above both finalized
 blocks.** As `deadline_walk_of_proposer_replay_of_ready_with_empty`, with tree equality

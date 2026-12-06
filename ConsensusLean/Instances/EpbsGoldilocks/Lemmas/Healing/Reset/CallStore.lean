@@ -651,38 +651,6 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
             obtain ⟨_, rfl⟩ := ha
             exact ProtocolBlocks.exists_entry_of_createAtt hr he
 
-private theorem actLog_attest_report_pair (L : Local ep p) {E : Beacon p.n}
-    (h : (Node.acToFG L.node L.time).2.2 = some E)
-    (hp : (params L).toParams.IsPublic L.time) :
-    ∃ e e' opt, (CallLog.actLog L .attest).2 = [e, e'] ∧
-      e.cut = (Node.acToFG L.node L.time).2.1 ∧ e'.cut = .fg (.attest E opt) := by
-  classical
-  unfold CallLog.actLog
-  rw [ite_eq_right (not_not_intro hp)]
-  dsimp only
-  rw [h]
-  split
-  · rename_i hn
-    cases hn
-  · rename_i E' hE
-    cases Option.some.inj hE
-    split <;> (refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try rfl)
-
-/-- When the public attest duty appears in the event log, its successful AC report
-is immediately followed by the FG attempt on the exact returned (erased) beacon.
-The option distinguishes a signature from a refusal. -/
-theorem report_pair_at_attest_duty {y i} {L : Local ep (Model.pubOf r.1)}
-    {pre post : List (LogEntry (params L))} {E : Beacon (Fintype.card V)}
-    (hlog : eventLog r y i = pre ++ (CallLog.actLog L .attest).2 ++ post)
-    (hE : (Node.acToFG L.node L.time).2.2 = some E)
-    (hp : (params L).toParams.IsPublic L.time) :
-    ∃ e e' opt, (eventLog r y i)[pre.length]? = some e ∧
-      (eventLog r y i)[pre.length + 1]? = some e' ∧
-      e.cut = (Node.acToFG L.node L.time).2.1 ∧ e'.cut = .fg (.attest E opt) := by
-  obtain ⟨e, e', opt, h, hreport, hattest⟩ := actLog_attest_report_pair L hE hp
-  refine ⟨e, e', opt, ?_, ?_, hreport, hattest⟩ <;>
-    rw [hlog, h, List.append_assoc, List.getElem?_append_right (by omega)] <;> simp
-
 open Model
 
 section Engine
@@ -1165,86 +1133,6 @@ theorem signed_release_of_held_row (hv : (epbsSystem ep V).Valid r) {y i B row}
   rcases hheld with ⟨j, hj, C, t, he, ho'⟩ | ⟨j, hj, t, hsend, hrelease⟩
   · exact findRelease hj (Or.inr he) ho'
   · exact findRelease hj (Or.inl ⟨hsend, hrelease⟩) (Model.Obj.Contains.refl o)
-
-open Goldilocks in
-/-- The actual proposal carries a valid pooled row unless the selected parent's
-chain already carries it. Pool membership here is at the proposal read, not receipt. -/
-theorem proposal_places_progress_row {y i p Pr row} {X : Beacon (Fintype.card V)}
-    (hpayload : X.fgPayload = (fgBeforeCall r y i p).proposalAttestations Pr)
-    (hpool : row ∈ (fgBeforeCall r y i p).atts)
-    (hvalid : ((fgBeforeCall r y i p).σ Pr.root).validAtt row) :
-    row ∈ X.fgPayload ∨ (fgBeforeCall r y i p).OnChain Pr row := by
-  classical
-  by_cases h : (fgBeforeCall r y i p).OnChain Pr row
-  · exact Or.inr h
-  left
-  rw [hpayload]
-  exact List.mem_filter.mpr ⟨hpool, decide_eq_true ⟨hvalid, h⟩⟩
-
-open Goldilocks in
-/-- A row processed strictly before the proposal is retained for payload selection,
-including between calls in the same engine event. -/
-theorem proposal_places_progress_row_of_earlier {y j k i p e Pr row} {X : Beacon (Fintype.card V)}
-    (hk : Earlier j k i p) (he : (eventLog r y j)[k]? = some e)
-    (hprocessed : e.cut = .fg (.attestation row) ∨ ∃ C, e.cut = .fg (.block C true) ∧
-      row ∈ C.fgPayload)
-    (hpayload : X.fgPayload = (fgBeforeCall r y i p).proposalAttestations Pr)
-    (hvalid : ((fgBeforeCall r y i p).σ Pr.root).validAtt row) :
-    row ∈ X.fgPayload ∨ (fgBeforeCall r y i p).OnChain Pr row := by
-  apply proposal_places_progress_row hpayload _ hvalid
-  apply mem_atts_fgBeforeCall_of_earlier hk
-  rcases hprocessed with h | ⟨C, hcut, hrow⟩
-  · exact mem_atts_fgBeforeCall_of_attestation he h
-  have hp := fgBeforeCall_of_accepted_block he hcut
-  obtain ⟨parent, σ, _, _, _, _, _, hpost⟩ := Store.onBlock_eq_some hp
-  rw [hpost]
-  exact Store.mem_addAtts (Or.inr hrow)
-
-open Goldilocks in
-/-- Signed-row service yields an earlier processing cut, not just receipt.
-Strictness of its deadline rules out mistaking the proposal event for the witness. -/
-theorem proposal_places_served_row {z : Time} (hnet : NetService r g z)
-    {x y j i p Pr row} {X : Beacon (Fintype.card V)}
-    (hx : r.2.point.HonestAt x (evtTime r j)) (hs : SignAt r x j row)
-    (hy : r.2.point.HonestAt y (evtTime r i)) (hi : IsCall r y i) (hiz : evtTime r i ≤ z)
-    (hd : deadline r y i (max (evtTime r j) g) r.1.ΔFG ≤ evtTime r i)
-    (hpayload : X.fgPayload = (fgBeforeCall r y i p).proposalAttestations Pr)
-    (hvalid : ((fgBeforeCall r y i p).σ Pr.root).validAtt row) :
-    row ∈ X.fgPayload ∨ (fgBeforeCall r y i p).OnChain Pr row := by
-  obtain ⟨k, hki, hproc, htime⟩ := hnet.signedRow x j row hx hs y i hy hi hiz hd
-  have hlt : k < i := lt_of_le_of_ne hki fun h => (h ▸ htime).not_ge hd
-  rcases hproc with ⟨_, e, he, hc⟩ | ⟨C, ⟨_, e, he, hc⟩, hrow⟩
-  · obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
-    exact proposal_places_progress_row_of_earlier (Or.inl hlt) hq (Or.inl hc) hpayload hvalid
-  · obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp he
-    exact proposal_places_progress_row_of_earlier (Or.inl hlt) hq
-      (Or.inr ⟨C, hc, hrow⟩) hpayload hvalid
-
-open Goldilocks in
-/-- The accepted block carries its own rows and inherits the rows on its actual
-parent chain. This is measured in the exact post-acceptance store. -/
-theorem onChain_of_accepted_block {y i p e B Pr row}
-    (he : (eventLog r y i)[p]? = some e) (hcut : e.cut = .fg (.block B true))
-    (hPr : Pr ∈ (fgBeforeCall r y i p).tree) (hparent : B.parent = some Pr.root)
-    (hrow : row ∈ B.fgPayload ∨ (fgBeforeCall r y i p).OnChain Pr row) :
-    (fgBeforeCall r y i (p+1)).OnChain B row := by
-  obtain ⟨parent, σ, hfree, _, _, _, hblocks, _, _⟩ :=
-    Store.onBlock_fields (fgBeforeCall_of_accepted_block he hcut)
-  have hB : B ∈ (fgBeforeCall r y i (p+1)).tree := by
-    change (fgBeforeCall r y i (p+1)).blocks B.root = some B
-    rw [hblocks, Function.update_self]
-  have hmono : (fgBeforeCall r y i p).tree ⊆ (fgBeforeCall r y i (p+1)).tree := by
-    intro C hC
-    change (fgBeforeCall r y i p).blocks C.root = some C at hC
-    change (fgBeforeCall r y i (p+1)).blocks C.root = some C
-    have hn : C.root ≠ B.root := by
-      intro h
-      rw [h, hfree] at hC
-      cases hC
-    rwa [hblocks, Function.update_of_ne hn]
-  rcases hrow with hrow | ⟨C, hC, hAnc, hrow⟩
-  · exact ⟨B, hB, Relation.ReflTransGen.refl, hrow⟩
-  exact ⟨C, hmono hC, Relation.ReflTransGen.tail (hAnc.mono hmono) ⟨hmono hPr, hB, hparent⟩, hrow⟩
 
 end Consensus.EpbsGoldilocks
 

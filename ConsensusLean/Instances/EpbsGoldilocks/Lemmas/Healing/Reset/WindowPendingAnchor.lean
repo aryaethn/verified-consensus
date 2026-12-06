@@ -221,12 +221,6 @@ def FirstClipFor (r : (epbsSystem ep V).Run) (z : Time) (l : Lock) : Prop :=
       Extends q.frame old.target ⟨l.target.root, .pending⟩ ∨
         Extends q.frame ⟨l.target.root, .pending⟩ old.target
 
-/-- **The slow first-successor clip for every slow written lock** (open in general): a slow
-`WrittenAny` source carries only its confirming regular read, not the saved rows of a held slow
-lock, so `firstClipFor_heldSlow` does not apply to it. -/
-def SlowFirstClip (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time) : Prop :=
-  ∀ l n, WrittenAny r σ z l n → l.fast = false → FirstClipFor r z l
-
 /-- **A held lock**: in an honest node's AC state at a cut. A held slow lock carries the saved
 regular rows of its window (`slowLock_window_atCut`). -/
 def HeldLock (r : (epbsSystem ep V).Run) (l : Lock) (n : Nat) : Prop :=
@@ -465,17 +459,6 @@ theorem confAnchorPendingNode_writtenAnyHeld {g z : Time} {s₀ : Nat}
   rw [confAnchorPendingNode_iff]
   rintro l n hl P hP hPr a j ha hjz hla - hprior - q hq hqa aq dq hd hF
   exact pendingAnchor_of_writtenAnyHeld hh hn hzH hg hl hP hPr ha hjz hla hprior hq hqa hd hF
-
-/-- **I2 for all written locks, given the slow first-successor clip** (`SlowFirstClip`, open for
-slow sources without saved rows). -/
-theorem confAnchorPendingNode_writtenAny_of_slowFirst {g z : Time} {s₀ : Nat}
-    (hh : HealthyRun r g) (hn : NetService r g z) (hzH : z ≤ r.2.horizon)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hslow : SlowFirstClip r (s₀ + ep.k) z) :
-    ConfAnchorPendingNode r z (WrittenAny r (s₀ + ep.k) z) := by
-  rw [confAnchorPendingNode_iff]
-  intro l n hl P hP hPr a j ha hjz hla _ hprior _ q hq hqa aq dq hd hF
-  exact anchor_of_firstClip hh hn hzH hg hl (hslow l n hl) hP hPr ha hjz hla hprior hq hqa hd hF
 
 end Consensus.EpbsGoldilocks
 

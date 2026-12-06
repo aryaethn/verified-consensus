@@ -586,17 +586,6 @@ theorem eventLog_fg_locks {y : V} {j : Nat} {e : LogEntry (Family.params (Reads.
     (he : e ∈ eventLog r y j) {f} (hf : e.cut = .fg f) : e.acPost.locks = e.acPre.locks :=
   congrArg Prod.fst ((lockTrace_atCut y j).fg_lists he hf)
 
-/-- An end-of-event lock traces to the start of the event or an indexed writing call. -/
-theorem eventLog_lock_writer {y : V} {j : Nat} {R : Node → Node → Prop}
-    {wrote : LogEntry (Family.params (Reads.atCut r y j)) → Node → Prop}
-    (step : ∀ e ∈ eventLog r y j, ∀ l ∈ e.acPost.locks,
-      (∃ k ∈ e.acPre.locks, R l.target k.target) ∨ ∃ x, wrote e x ∧ R l.target x)
-    (refl : ∀ x, R x x) (trans : ∀ {x y z}, R x y → R y z → R x z)
-    {l : Lock} (hl : l ∈ (Reads.atCut r y (j + 1)).node.ac.locks) :
-    (∃ k ∈ (Reads.atCut r y j).node.ac.locks, R l.target k.target) ∨
-      ∃ e ∈ eventLog r y j, ∃ x, wrote e x ∧ R l.target x :=
-  (lockTrace_atCut y j).writer step refl trans hl
-
 /-- Fold an indexed lock invariant forward through an event's call log: it holds at the
 start of the event, before every entry, and at the end of the event. -/
 theorem eventLog_locks_forward {y : V} {j : Nat} {P : Nat → List Lock → Prop}

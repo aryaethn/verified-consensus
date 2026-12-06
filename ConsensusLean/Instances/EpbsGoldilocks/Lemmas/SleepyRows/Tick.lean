@@ -26,7 +26,6 @@ theorem regularTally_kind (s : Nat) : (regularTally Φ A t s).kind = .regular :=
 theorem regularTally_slot (s : Nat) : (regularTally Φ A t s).slot = s := by rfl
 theorem regularTally_frame (s : Nat) : (regularTally Φ A t s).frame = Φ := by rfl
 theorem regularTally_heads (s : Nat) : (regularTally Φ A t s).heads = regularView A Φ s := by rfl
-theorem regularTally_emittedHead (s : Nat) : (regularTally Φ A t s).emittedHead = none := by rfl
 
 theorem regular_tallies (s : Nat) :
     (regular sp A Φ t s).tallies = regularTally Φ A t s :: A.tallies := by

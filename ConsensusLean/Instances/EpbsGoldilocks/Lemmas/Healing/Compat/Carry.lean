@@ -294,7 +294,6 @@ theorem tryHead_carry_of_anchor (hTree : Φ.tree.Finite)
       exact headWalk_cover hTree hRoot hb hbs S hS hCount hDom hB h
   exact tryHead_target_of_walk hTree hRoot hF hb hFb hH hReady self
 
-
 /-- **The carry at the cast (state level).** In the voter's frame at a cast of slot `sp.slot t`,
 let `b` be an older beacon on the finalized line, and let `S` be a cover of `b` in the voter's
 merged view of slot `sp.slot t - 1`: at least half of the committee, each an equivocator or
@@ -361,35 +360,6 @@ theorem unlock_anchor_comparable_all (hRoot : Set.InjOn (fun B : Beacon sp.n => 
       · rw [h]; exact Or.inr hFb
       · rw [hxe]; exact comparable_of_extends hRoot h₀ hxl
   exact comparable_of_extends hRoot h₁ hx₁
-
-/-- **The carry at the cast with every lock on `b`'s line (state level)**: `tryHead_carry` with
-the committee bound replaced by every unexpired, rooted lock on `b`'s line
-(`unlock_anchor_comparable_all`). -/
-theorem tryHead_carry_all (hTree : Φ.tree.Finite)
-    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
-    {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
-    (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩)
-    (S : Finset (Fin sp.n))
-    (hS : ∀ k ∈ S, k ∈ (views sp A Φ t false).participants ∧
-      (1 < ((views sp A Φ t false).held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
-        ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧ a ∈ (views sp A Φ t false).support ∧
-          Extends Φ ⟨b.root, .pending⟩ a.target))
-    (hCount : ((views sp A Φ t false).participants.filter fun k => k ∉ S ∨
-      1 < ((views sp A Φ t false).held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card <
-        S.card)
-    (hLocks : ∀ l ∈ A.locks, sp.slot t ≤ l.expiry → (∃ B ∈ Φ.tree, B.root = l.target.root) →
-      Extends Φ ⟨b.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨b.root, .pending⟩)
-    (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
-      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x)
-    (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y)
-    (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
-      ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
-        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
-    (self : Fin sp.n) :
-    ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a →
-      Extends Φ ⟨b.root, .pending⟩ a.target :=
-  tryHead_carry_of_anchor hTree hRoot hF hb hbs hFb S hS hCount
-    (unlock_anchor_comparable_all hRoot hFb hLocks) hWalk hAnch hReady self
 
 end Consensus.EpbsGoldilocks.AC
 

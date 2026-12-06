@@ -309,22 +309,6 @@ theorem retryLog_wrapNew (k : Nat) (L : Local ep p) (h : PendDs hash L) :
         rw [ingestLog_state]; exact (h₁.ingest hd).release
       exact WrapNew.trans h₂ (ih _ hp)
 
-theorem foldLog_wrapNew' {α β : Type} (st : β → Local ep p) (start : β)
-    (f : β → α → β × List (LogEntry (params (st start))))
-    (hf : ∀ u x, WrapNew hash (st u) (st (f u x).1) (f u x).2)
-    (xs : List α) : WrapNew hash (st start) (st (foldLog f start xs).1) (foldLog f start xs).2 := by
-  unfold foldLog
-  suffices ∀ acc : β × List (LogEntry (params (st start))),
-      WrapNew hash (st start) (st acc.1) acc.2 →
-      WrapNew hash (st start) (st (xs.foldl (fun r x => let u := f r.1 x; (u.1, r.2 ++ u.2)) acc).1)
-        (xs.foldl (fun r x => let u := f r.1 x; (u.1, r.2 ++ u.2)) acc).2 from
-    this (start, []) (WrapNew.refl _ [])
-  induction xs with
-  | nil => intro acc h; exact h
-  | cons x xs ih =>
-    intro acc h
-    exact ih _ (WrapNew.trans h (hf acc.1 x))
-
 theorem processLog_wrapNew (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
     (hds : ∀ x ∈ o.parts, DsFor hash x ds) (h : PendDs hash L) :
     WrapNew hash L (processLog L o ds origin).1 (processLog L o ds origin).2 := by

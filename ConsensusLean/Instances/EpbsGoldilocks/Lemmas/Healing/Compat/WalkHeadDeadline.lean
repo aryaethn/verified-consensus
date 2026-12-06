@@ -225,13 +225,6 @@ theorem honestHeadPresented_walkInput (hv : (epbsSystem ep V).Valid r) {g : Time
   · exact ⟨A, hW, ⟨self, em, hem, hm⟩, AC.tryHead_target_walkHead hem hm (Or.inl hlt)⟩
   · exact honestHead_presented_deadline hv hH hq hqa hg hs heq
 
-theorem honestHeadPresented_of_healthy (hv : (epbsSystem ep V).Valid r) {g : Time} :
-    HonestHeadPresented r g := by
-  rw [honestHeadPresented_iff]
-  intro hH y j q a hq hqa _ hg hs
-  obtain ⟨A, -, hrest⟩ := honestHeadPresented_walkInput hv hH hq hqa hg hs
-  exact ⟨A, hrest⟩
-
 end Consensus.EpbsGoldilocks
 
 end

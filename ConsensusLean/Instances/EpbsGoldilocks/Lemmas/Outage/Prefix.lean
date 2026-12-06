@@ -194,32 +194,6 @@ theorem outageLiveFastCompatible_of_stored (clean : CleanRun r) {a : Node} {cut 
   · exact run_extends_total clean ham hlm
   · exact Or.inr (hlm.trans hma)
 
-/-- Source-lock compatibility only needs the writing confirmation. A fast lock
-may be written earlier in the very event whose `toFG` call uses it. -/
-theorem outageLiveFastCompatible_of_writers (clean : CleanRun r) {a : Node} {cut : Nat}
-    (writers : ∀ y i, i < cut → r.2.point.HonestAt y (evtTime r i) →
-      ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i))),
-        (eventLog r y i)[p]? = some e → ∀ ℓ, e.cut = .ac ℓ → ℓ.call = .toFG →
-        ∀ m ∈ e.acPre.locks, m.fast →
-          (Family.params (Reads.atCut r y i)).slot (evtTime r i) ≤ m.slot + 2 →
-          ∀ v j q x, WrittenBy r m (i + 1) v j q x → CompatibleNodes r a x) :
-    OutageLiveFastCompatible r a cut := by
-  apply outageLiveFastCompatible_of_stored clean
-  intro y i hi hy e he ℓ hℓ hc
-  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
-  have hil := (isCall_of_log_index (List.getElem?_eq_some_iff.mp hp).1).1
-  have hsub := fgBeforeCall_honestBlocks clean.1 hil hy (p := p)
-  constructor
-  · rw [acCall_frame_eq_replay hp hℓ]
-    rintro _ ⟨C, hC, rfl⟩
-    exact ⟨C, hsub hC.1, rfl⟩
-  · intro l hl hf hs
-    obtain ⟨v, j, q, x, hw, _⟩ := entry_fastLock_writer clean.1 hy hp hl hf
-    obtain ⟨_, _, _, _, _, _, _, below⟩ := writtenBy_iff.mp hw
-    rcases writers y i hi hy p e hp ℓ hℓ hc l hl hf hs v j q x hw with h | h
-    · exact run_extends_total clean h below
-    · exact Or.inr (below.trans h)
-
 open Classical in
 /-- The source selected by `toFG` is below a recent live fast target. Its own
 refined status is retained here; mapping the source to a beacon in the FG call
@@ -251,29 +225,6 @@ theorem outage_toFG_source_compatible (clean : CleanRun r) {a : Node} {cut : Nat
     · exact Or.inr (hrun.trans hla)
   · rw (config := {transparency := .default}) [ite_eq_right hj] at hB
     cases hB
-
-/-- A row sourced by this actual call is comparable at PENDING once its refined
-entry ancestry is supplied. Lifting a beacon path to that ancestry requires
-the committed child bindings, not an identification of FULL and EMPTY. -/
-theorem outage_pending_compatible_of_source (clean : CleanRun r) {a : Node} {cut : Nat}
-    (locks : OutageLiveFastCompatible r a cut) {y : V} {i : Nat} (hi : i < cut)
-    (hy : r.2.point.HonestAt y (evtTime r i)) {e : LogEntry (Family.params (Reads.atCut r y i))}
-    (he : e ∈ eventLog r y i) {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
-    (hℓ : e.cut = .ac ℓ) (hc : ℓ.call = .toFG)
-    (htree : ∀ B ∈ (eraseFrame ℓ.frame).tree, ∃ C ∈ HonestBlocks r, eraseBlock C = eraseBlock B)
-    {E B : Beacon (Fintype.card V)}
-    (hB : ((epbsAC (Family.params (Reads.atCut r y i))).toFG e.acPre ℓ.frame (evtTime r i)).2 =
-      some B)
-    (entry : ∀ st, RunExtends r ⟨E.root, .pending⟩ ⟨B.root, st⟩)
-    : CompatibleNodes r a ⟨E.root, .pending⟩ := by
-  obtain ⟨_, x, hBr, source⟩ :=
-    outage_toFG_source_compatible clean locks hi hy he hℓ hc htree hB
-  have hEx : RunExtends r ⟨E.root, .pending⟩ x := by
-    rw [show x = ⟨B.root, x.status⟩ by rw [hBr]]
-    exact entry x.status
-  rcases source with hax | hxa
-  · exact run_extends_total clean hax hEx
-  · exact Or.inr (hEx.trans hxa)
 
 private theorem mem_middle_duty {α β γ : Type} (f : β → α → β × List γ)
     (start : β) (pre post : List α) (d : α) {e : γ}
@@ -487,52 +438,6 @@ theorem outage_held_row_released (hv : (epbsSystem ep V).Valid r)
     exact ⟨j', hj'.trans_lt hj, t, x, hsend, hrel, hxm⟩
 
 open Goldilocks Model in
-/-- A cache quorum contains a good row if non-good honest rows were released
-in the observation lookback and every row of a retained holder is good.
-The row predicate can use historical source provenance, not just the cache root. -/
-theorem outage_cache_has_good_row (hv : (epbsSystem ep V).Valid r)
-    (hout : OutagePolicy r T b₀ b₁) {v : V} {i : Nat} (hi : i ≤ r.2.events.length)
-    {X : Beacon (Fintype.card V)}
-    (hX : X = (Reads.atCut r v i).node.fg.J ∨ X = (Reads.atCut r v i).node.fg.F)
-    (nonGenesis : X.root ≠ ep.genesisRoot) {Good : FG.Att (Fintype.card V) → Prop} :
-    let t := r.2.cutTime i
-    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
-    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
-    (∀ Y ∈ (Reads.atCut r v i).node.fg.tree, ∀ a ∈ Y.fgPayload, a.T = X.root →
-      r.2.key a.val ∈ (r.2.point.retain t).readyAt c t → Good a) →
-    (∀ Y ∈ (Reads.atCut r v i).node.fg.tree, ∀ a ∈ Y.fgPayload, a.T = X.root →
-      ¬ Good a → r.2.point.HonestAt (r.2.key a.val) t →
-      ∀ j < i, ∀ u o, r.2.SendsAt (r.2.key a.val) j u → o ∈ r.2.releasesAt j →
-        o.msg = .data (.fg a) → max 0 (t - η) ≤ u) →
-    ∃ Y ∈ (Reads.atCut r v i).node.fg.tree, ∃ a ∈ Y.fgPayload, a.T = X.root ∧ Good a := by
-  classical
-  intro t η c holder stale
-  let R := (r.2.point.retain t).readyAt c t
-  let A := (r.2.point.retain t).awakeIn (max 0 (t - η)) t
-  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)).1
-  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
-  rcases ProtocolBlocks.cache_quorum hr X hX with hg | ⟨Q, hQ, rows⟩
-  · exact (nonGenesis hg).elim
-  by_contra! hbad
-  have charged : Q.map r.2.key.toEmbedding ⊆ R ∪ A ∪ r.2.point.faultyAt t := by
-    intro x hx
-    obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hx
-    by_cases hf : r.2.key k ∈ r.2.point.faultyAt t
-    · exact Finset.mem_union_right _ hf
-    obtain ⟨Y, hY, a, ha, rfl, hT⟩ := rows k hk
-    obtain ⟨j, hj, u, o, hs, ho, hm⟩ := outage_held_row_released hv hi hY ha hf
-    obtain ⟨_, _, _, he, haw, _⟩ := outage_attest_logged_entry hs ho hm
-    have ht : evtTime r j = u := by simp only [evtTime, Model.Run.cutTime, he, Model.Event.time]
-    have hu : u ≤ t := ht ▸ laws.cutTime_mono (j + 1) i hj hi
-    have haA : r.2.key a.val ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, u,
-      stale Y hY a ha hT (hbad Y hY a ha hT) hf j hj u o hs ho hm, hu, hf, haw⟩
-    exact Finset.mem_union_left _ (Finset.mem_union_right _ haA)
-  obtain ⟨k, hk, hR⟩ := outage_fg_quorum_holder_of_charged hout
-    (laws.cutTime_mono 0 i (Nat.zero_le i) hi) (laws.cutTime_le_horizon i hi) Q hQ charged
-  obtain ⟨Y, hY, a, ha, rfl, hT⟩ := rows k hk
-  exact hbad Y hY a ha hT (holder Y hY a ha hT hR)
-
-open Goldilocks Model in
 /-- Every held row honest at this cut names a PENDING entry comparable to the
 protected line. This applies to progress rows as well as cache quorum rows. -/
 theorem outage_held_row_pending_compatible (clean : CleanRun r) {p : Node} {v : V}
@@ -573,25 +478,6 @@ theorem outage_replayed_row_pending_compatible (clean : CleanRun r) {p : Node} {
   · exact run_extends_total clean hpx hEx
   · exact Or.inr (hEx.trans hxp)
 
-open Goldilocks Model in
-/-- A non-genesis justified or finalized root is the entry named by an honest
-attestation from before the cut, below that duty's compatible refined source. -/
-theorem outage_cache_entry_source (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
-    {p : Node} {v : V} {i : Nat} (hi : i ≤ r.2.events.length)
-    (locks : OutageLiveFastCompatible r p i) {X : Beacon (Fintype.card V)}
-    (hX : X = (Reads.atCut r v i).node.fg.J ∨ X = (Reads.atCut r v i).node.fg.F)
-    (nonGenesis : X.root ≠ ep.genesisRoot) :
-    ∃ E ∈ HonestBlocks r, E.root = X.root ∧ ∃ x, CompatibleNodes r p x ∧
-      RunExtends r ⟨E.root, .pending⟩ x := by
-  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
-  obtain ⟨Z, hZ, a, ha, hT, hon⟩ := outage_cache_honest_row hout
-    (hl.cutTime_mono 0 i (Nat.zero_le i) hi) (hl.cutTime_le_horizon i hi) hX nonGenesis
-  obtain ⟨j, hj, t, o, hs, ho, hm⟩ := outage_held_row_released clean.1 hi hZ ha hon
-  have hjh : r.2.point.HonestAt (r.2.key a.val) (evtTime r j) :=
-    fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) i hj hi) hf)
-  obtain ⟨E, hE, hET, hx⟩ := outage_attest_entry_source clean locks hj hjh hs ho hm
-  exact ⟨E, hE, hET.trans hT, hx⟩
-
 /-- Cache compatibility at PENDING follows from the historical live-lock invariant.
 It does not assert that a FULL ancestor is still viable in the current FG frame. -/
 theorem outage_cache_pending_compatible (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
@@ -603,30 +489,6 @@ theorem outage_cache_pending_compatible (clean : CleanRun r) (hout : OutagePolic
   obtain ⟨Z, hZ, a, ha, hT, hon⟩ := outage_cache_honest_row hout
     (hl.cutTime_mono 0 i (Nat.zero_le i) hi) (hl.cutTime_le_horizon i hi) hX nonGenesis
   exact hT ▸ outage_held_row_pending_compatible clean hi locks hZ ha hon
-
-/-- Restart clears the short-lived vote pools, not the matching envelope and
-positive observation used by FULL domain membership. -/
-theorem outage_readyPayload_after_restart {sp : Goldilocks.AC.ACParams} {A : State sp.n}
-    {Φ : Frame sp.n} {t : Time} {k : Fin sp.n} {B : Beacon sp.n}
-    (ready : ReadyPayload B A.holds A.sampled id) :
-    let U := ((epbsAC sp).step k A Φ t .restart).1
-    ReadyPayload B U.holds U.sampled id := ready
-
-open Classical in
-/-- Directional lock protection is stronger than OB-L. If the protected node
-is still in the domain below the stored target, the live projection cannot
-regress beneath it. For FULL, the domain premise needs both viable FG ancestry
-and a retained matching envelope and observation. -/
-theorem outage_live_fast_covers {sp : Goldilocks.AC.ACParams} {A : State sp.n}
-    {Φ : Frame sp.n} {t : Time} {a : Node} {m : Lock}
-    (finite : Φ.tree.Finite) (roots : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    (stored : m ∈ A.locks) (expiry : sp.slot t ≤ m.expiry) (fast : m.fast)
-    (recent : sp.slot t ≤ m.slot + 2) (rooted : ∃ B ∈ Φ.tree, B.root = m.target.root)
-    (domain : AC.domain sp A Φ Φ.tree a) (covers : Extends Φ a m.target) :
-    ∃ l ∈ AC.live sp A Φ t, l.fast ∧ sp.slot t ≤ l.slot + 2 ∧ Extends Φ a l.target := by
-  obtain ⟨l, hl, hslot, hfast, _, hcover⟩ :=
-    AC.exists_live finite roots stored expiry rooted domain covers
-  exact ⟨l, hl, hfast.symm ▸ fast, hslot.symm ▸ recent, hcover⟩
 
 end Consensus.EpbsGoldilocks
 

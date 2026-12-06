@@ -215,34 +215,6 @@ theorem logged_call_keeps_healed_lock (hv : (epbsSystem ep V).Valid r) {y : V} {
   exact h.imp fun _ hw => hw.symm
 
 open Family Goldilocks in
-/-- The writer's own optimistic lock seeds the protected-prefix carry at the end of the
-writing event. The regular branch needs a local lock witness of its own; a lock held by
-some other reset source cannot substitute for it. -/
-theorem healed_seed_of_writer (clean : CleanRun r) {y : V} {j p m : Nat} {x q : Node}
-    (hon : r.2.point.HonestAt y (evtTime r j)) (hx : RunExtends r x q)
-    (write : ConfirmedEventAt r y j p q m)
-    (regular : ∀ (e : LogEntry (params (Reads.atCut r y j))), (eventLog r y j)[p]? = some e →
-      ∀ ℓ : ACLabel (epbsAC (params (Reads.atCut r y j))), e.cut = .ac ℓ →
-      (∃ w ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
-        w.kind = .regular ∧ w.slot = m ∧ Confirmation.getConfirmation w.frame w.slot w.heads =
-          some q) →
-      ∃ l ∈ (Reads.atCut r y (j + 1)).node.ac.locks,
-        l.slot = m ∧ RunExtends r q l.target)
-    (stable : SelectionStable r y j p q) (domain : WriteDomain r y j p q)
-    (clip : DeadlineClip r y j p q)
-    (frames : ∀ p' (e' : LogEntry (params (Reads.atCut r y j))) ℓ', p ≤ p' →
-      (eventLog r y j)[p']? = some e' → e'.cut = .ac ℓ' →
-      ∃ X ∈ (eraseFrame ℓ'.frame).tree,
-        (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = q.root) :
-    ∃ l ∈ (Reads.atCut r y (j + 1)).node.ac.locks, l.slot = m ∧ RunExtends r x l.target := by
-  obtain ⟨e, he, ℓ, hc, hr | ⟨hm, U, hU, hsel⟩⟩ := confirmedEventAt_iff.mp write
-  · obtain ⟨l, hl, hs, hq⟩ := regular e he ℓ hc hr
-    exact ⟨l, hl, hs, runExtends_trans hx hq⟩
-  · obtain ⟨l, hl, _, hs, hq, -⟩ :=
-      optimistic_select_held clean.1 clean.2 he hc hon hU hsel stable domain clip frames
-    exact ⟨l, hl, hs.trans hm, runExtends_trans hx hq⟩
-
-open Family Goldilocks in
 open Classical in
 /-- Carry a stored lock above `x` across a reader's event interval, or stop when the finalized
 floor covers `x`. The witness keeps its slot, fast flag and expiry, not necessarily its target.
@@ -385,27 +357,6 @@ theorem healedAnchor_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
       omega)
   exact ⟨w, hw, hxa.trans haw⟩
 
-/-- Split the raw-head obligation by the writer's time relative to the confirmation
-base, not the earlier read's time. A write exactly at the base is pre-base. -/
-theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
-    {b : Time} {y : V} {j k : Nat} (hj : HonestCut r y j)
-    (pre : (∀ e < j, ∀ p m,
-      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m →
-        evtTime r e ≤ b) → HealedHeadCovers r y k (confirmedReadAtCut r y j))
-    (post : ∀ e < j, ∀ p m, b < evtTime r e → r.2.point.HonestAt y (evtTime r e) →
-      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m →
-      HealedHeadCovers r y k (confirmedReadAtCut r y j)) :
-    HealedHeadCovers r y k (confirmedReadAtCut r y j) := by
-  classical
-  by_cases h : ∃ e < j, ∃ p m, b < evtTime r e ∧
-      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m
-  · obtain ⟨e, hej, p, m, he, hw⟩ := h
-    have ht : evtTime r e ≤ r.2.cutTime j := cutTime_le hv (by omega) hj.1
-    exact post e hej p m he (fun hf => hj.2 (r.2.point.faultyAt_mono ht hf)) hw
-  · apply pre
-    intro e hej p m hw
-    exact le_of_not_gt fun he => h ⟨e, hej, p, m, he, hw⟩
-
 /-- Choose the source of a nonfloor confirmed read. For a strict post-base writer use
 its actual indexed confirmation. Otherwise the latest write is at or before the base,
 so `PreBaseTipCovered` supplies the source, without assuming the reader held its lock. -/
@@ -539,59 +490,6 @@ theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
   · obtain ⟨v, e, p, m, hw, hd, hez, hon, hms⟩ := hconf
     have hcarry := (carriedOn_iff.mp carry v e p q m hw hd hez hon trivial).2.1
     exact runExtends_trans hx (hcarry c i hc (hs ▸ hms) hiz)
-
-open Family in
-/-- Recover the path to the actual cast walk head for a PENDING prefix.
-Viability must hold for the same emitting state supplied by `presented`.
-Presentation can change the tip to EMPTY, which need not be on the raw walk. -/
-theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r) {g : Time}
-    (healthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    (presented : HonestHeadPresented r g)
-    {c : HeadVote (Fintype.card V)} {i : Nat} (hc : EmittedAt r c i)
-    (hg : g ≤ 4 * r.1.ΔAC * (c.slot - 1 : Nat)) (hs : 0 < c.slot)
-    {x : Node} (hx : x.status = .pending)
-    (path : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
-      Extends q.frame x c.target)
-    (viable : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
-      r.2.point.HonestAt (r.2.key c.signer) q.time →
-      let sp := params (Reads.atCut r (r.2.key c.signer) i)
-      ∀ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head c) →
-      let H := (AC.walk sp A q.frame q.time false).2.1
-      c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) →
-      AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
-        C.parent = some (AC.beacon sp q.frame H).root ∧ C.slot = sp.slot q.time) :
-    ∃ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c ∧
-      let sp := params (Reads.atCut r (r.2.key c.signer) i)
-      ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head c) ∧
-        Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 ∧
-        AC.domain sp A q.frame q.frame.tree x := by
-  obtain ⟨q, hq, hqcast, hon⟩ := emittedAt_iff.mp hc
-  obtain ⟨A, hA, _, htarget⟩ := honestHeadPresented_iff.mp presented
-    healthy _ i q c hq hqcast hon hg hs
-  have hViable := viable q hq hqcast hon A hA htarget
-  let sp := params (Reads.atCut r (r.2.key c.signer) i)
-  let H := (AC.walk sp A q.frame q.time false).2.1
-  let B := AC.beacon sp q.frame H
-  obtain ⟨st, hst, -, -, -, hRoot, hF, hanchored⟩ := castFrame_facts hv hq hqcast
-  have hHeads : q.frame.viableHeads ⊆ q.frame.tree := by
-    rw [hst]
-    rintro _ ⟨D, hD, rfl⟩
-    exact ⟨D, ⟨hD.1, hD.2.1⟩, rfl⟩
-  have hpath : Extends q.frame x H := extends_of_present hx (htarget ▸ path q hq hqcast)
-  have hH := walk_root_mem A q.frame q.time hF false
-  obtain ⟨hB, hBr⟩ := AC.beacon_spec (sp := sp) hH
-  obtain ⟨X, hX, hXr⟩ := root_of_extends_left hH hpath
-  obtain ⟨D, hD, hDr, hFX⟩ := anc_of_extends hRoot hF (hanchored x ⟨X, hX, hXr⟩)
-  rw [hRoot hD hX (hDr.trans hXr.symm)] at hFX
-  have hXP : Extends q.frame ⟨X.root, .pending⟩ H := by
-    rw [hXr, ← hx]
-    exact hpath
-  obtain ⟨E, hE, hEr, hXE⟩ := anc_of_extends hRoot hX hXP
-  rw [hRoot hE hB (hEr.trans hBr.symm)] at hXE
-  refine ⟨q, hq, hqcast, A, hA, hpath, X, ⟨hX, hFX, ?_⟩, hXr, Or.inl hx⟩
-  rcases hViable with hV | ⟨C, hC, hParent, _⟩
-  · exact ⟨B, hB, hV, hXE⟩
-  · exact ⟨C, hHeads hC, hC, hXE.tail ⟨hB, hHeads hC, hParent⟩⟩
 
 open Family Goldilocks in
 /-- A score window after a source of the earlier read supplies raw-head
@@ -727,54 +625,6 @@ theorem floor_coverage_mono (hclean : CleanRun r) {y : V} {j k : Nat}
       (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
   exact runExtends_trans hx (runExtends_pending_of_anc (honestChildBinds hclean.1 hclean.2)
     (hsub hF) ((Family.F_anc_le hclean.1 y hjk).mono hsub) .pending)
-
-/-- Anchor coverage at an honest cut suffices: the anchor either is the finalized floor
-or sits below a rooted stored lock, which the current record already covers. -/
-theorem source_extends_confirmed_of_anchor (hv : (epbsSystem ep V).Valid r)
-    {y : V} {k : Nat} {x : Node} (hk : HonestCut r y k) :
-    let L := Reads.atCut r y k
-    let Φ := Goldilocks.Node.frame L.node
-    (RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
-      Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) →
-    RunExtends r x (confirmedReadAtCut r y k) := by
-  intro L Φ h
-  apply source_extends_confirmed_of_honestCut hv hk
-  rcases h with h | hA
-  · exact Or.inl h
-  rcases AC.anchor_cases (sp := Family.params L) (A := L.node.ac) (Φ := Φ) (t := L.time) with
-      ha | ⟨l, hl, hla⟩
-  · rw [ha] at hA
-    have hF := store_subset_honestBlocks hv hk.1 hk.2
-      ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2)
-    have hsub : Φ.tree ⊆ HonestBlocks r := fun _ hB => store_subset_honestBlocks hv hk.1 hk.2 hB.1
-    exact Or.inl ⟨Φ.F, hF, extends_mono hsub hA⟩
-  have hxl : Extends Φ x l.target := hla ▸ hA
-  have hx := root_of_extends_left (AC.live_root hl) hxl
-  obtain ⟨m, hm, _, ⟨B, hB, hBr⟩, _, _, _, _, hlm⟩ := AC.mem_live hl
-  have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).2.1
-  refine Or.inr ⟨anchored_of_bound (Φ := Φ) (fun C hC => Goldilocks.Anc.restrict .refl hC.2)
-    (boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hb C hC.1 P hP.1) hx, ?_, hA⟩
-  exact extends_of_erase (Ψ := Φ) subset_rfl
-    (recordCovers_atCut (v := y) (k := k) m hm ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr⟩
-      (extends_erase_map (hxl.trans hlm)))
-
-/-- Only non-floor reads need a live forward transfer. In particular a
-finalized read can cross a restart without replaying its old confirmation. -/
-theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
-    (hjk : j ≤ k) (hk : HonestCut r y k)
-    (live : let L := Reads.atCut r y k
-      let Φ := Goldilocks.Node.frame L.node
-      let x := confirmedReadAtCut r y j
-      x ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
-      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
-        Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) :
-    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
-  apply source_extends_confirmed_of_anchor hclean.1 hk
-  by_cases h : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
-  · have hF := store_subset_honestBlocks hclean.1 hk.1 hk.2
-      ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2)
-    exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
-  · exact live h
 
 /-- A drain at `u` gives `max g 0 + 10Δ < ts u` (the drained slot is `2k + 8` past the GST's). -/
 private theorem gst_margin_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :

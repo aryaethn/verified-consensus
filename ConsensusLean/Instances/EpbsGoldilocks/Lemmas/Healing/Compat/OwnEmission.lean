@@ -700,13 +700,6 @@ private def OwnInv (v : V) (i : Nat) : Prop :=
     (∃ j < i, Em e.1 j) ∨ Wire.backed L.seen (.head e.1)) ∧
   ∀ j < i, ∀ τ, r.2.SendsAt v j τ → ∀ a, RelHeadIn (r.2.releasesAt j) a → ∃ j' ≤ j, Em a j'
 
-private theorem talliesAt_same {v : V} {j : Nat}
-    (h : (Reads.atCut r v (j + 1)).node.ac.tallies = (Reads.atCut r v j).node.ac.tallies) :
-    Reads.talliesAt r v j = [] := by
-  unfold Reads.talliesAt
-  dsimp only
-  rw [h, Nat.sub_self, List.take_zero, List.reverse_nil]
-
 private theorem ownInv_step {v : V} {i : Nat} {R : List (Wire.Object (Fintype.card V))}
     (ih : OwnInv r v i) (hE : EOut (Reads.atCut r v i) (Reads.atCut r v (i + 1)) R)
     (hR : ∀ τ, r.2.SendsAt v i τ → r.2.releasesAt i = R) : OwnInv r v (i + 1) := by

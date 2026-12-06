@@ -67,40 +67,6 @@ private theorem restored_gate_holder_stamped {r : (epbsSystem ep V).Run}
     huse honest hheads (consumes b hbs) (hdeadline.trans (by rw [hjd]; dsimp only [d]; linarith))
   exact ⟨b, u, hheads ▸ hu, hbs, hbk⟩
 
-open Classical in
-/-- Every retained holder of a restored slot participates in the actual regular gate.
-Turnout needs a held ballot, not a resolved target. -/
-theorem restored_gate_holder_participants {r : (epbsSystem ep V).Run}
-    (hv : (epbsSystem ep V).Valid r) {b₁ : Time} (post : PostStopService r b₁)
-    {y : V} {s j : Nat} (hs : 1 ≤ s)
-    {use : LogEntry (Family.params (Reads.atCut r y j))}
-    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
-    (he : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
-    (haw : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * s) (4 * r.1.ΔAC * s + 6 * r.1.ΔAC))
-    (hrestore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
-    (huse : (eventLog r y j)[0]? = some use)
-    (honest : r.2.point.HonestAt y (evtTime r j))
-    (consumes : ∀ b : HeadVote (Fintype.card V), b.slot = s →
-      Consumes use (evtTime r j) (.head b)) :
-    let Δ := r.1.ΔAC
-    let d := 4 * Δ * s + 6 * Δ
-    let η := (12 * (ep.k : Time) + 7) * Δ
-    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
-    let H := (r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ (r.2.point.retain d).readyAt c d)
-    H ⊆ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s ⊤).participants := by
-  intro Δ d η c H k hk
-  obtain ⟨b, u, hu, hbs, hbk⟩ := restored_gate_holder_stamped hv post hs he haw hrestore
-    huse honest consumes k hk
-  have haw' : r.1.awake y d = true := haw d (by dsimp only [d]; linarith [r.1.ΔAC_pos]) le_rfl
-  have hheads := (tick_first_payload_state hv he haw' huse).2.2.2
-  refine Finset.mem_image.mpr ⟨b, ?_, hbk⟩
-  change b ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s ⊤).held
-  unfold State.headView Pool.read
-  refine (@List.mem_dedup _ (@instDecidableEqBallot _ Node
-    (fun a b => Classical.propDecidable (a = b))) _ _).mpr ?_
-  exact List.mem_map.mpr ⟨(b, u), List.mem_filter.mpr ⟨hheads.symm ▸ hu,
-    decide_eq_true ⟨hbs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top u)⟩⟩, rfl⟩
-
 /-- A raw regular result, including one vetoed by the writer, is comparable with the
 protected read when opponents account for at most half of the actual participants and every
 resolved ballot outside the opponents extends the read. The result's own strict majority

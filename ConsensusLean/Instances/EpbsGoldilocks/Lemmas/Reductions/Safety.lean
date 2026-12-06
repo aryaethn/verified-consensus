@@ -19,66 +19,6 @@ namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-private theorem genesis_extends_of_held {r : (epbsSystem ep V).Run}
-    (hv : (epbsSystem ep V).Valid r) {v : V} {i : Nat} (hi : HonestCut r v i)
-    {x : Node} (hx : ∃ B ∈ (Reads.atCut r v i).node.fg.tree, B.root = x.root) :
-    RunExtends r ⟨ep.genesisRoot, .pending⟩ x := by
-  let L := Reads.atCut r v i
-  let G := (Family.params L).toParams.genesisBlock (epbsAC (Family.params L)).genesisPayload
-  obtain ⟨hr, hBound, _, _⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)
-  obtain ⟨_, _, hG, hAnc⟩ := Goldilocks.Store.accepted_tree _ _ _ _ hr
-  have he : Extends ⟨L.node.fg.tree, G, ∅⟩ ⟨G.root, .pending⟩ x :=
-    anchored_of_bound hAnc hBound hx
-  refine ⟨G, honestBlocks_of_cut hv hi hG, ?_⟩
-  clear hx
-  induction he with
-  | refl => exact .refl
-  | tail _ edge ih =>
-    obtain ⟨B, hB, hBr, h | ⟨hs, C, hC, hCr, hb⟩⟩ := edge
-    · exact ih.tail ⟨B, honestBlocks_of_cut hv hi hB, hBr, Or.inl h⟩
-    · exact ih.tail ⟨B, honestBlocks_of_cut hv hi hB, hBr,
-        Or.inr ⟨hs, C, honestBlocks_of_cut hv hi hC, hCr, hb⟩⟩
-
-private theorem run_extends_trans {r : (epbsSystem ep V).Run} {a b c : Node}
-    (hab : RunExtends r a b) (hbc : RunExtends r b c) : RunExtends r a c := by
-  obtain ⟨B, hB, hab⟩ := hab
-  obtain ⟨C, _, hbc⟩ := hbc
-  exact ⟨B, hB, hab.trans (show Extends ⟨HonestBlocks r, B, ∅⟩ b c from hbc)⟩
-
-/-- Compare two confirmed reads through the events anchoring them, not through the
-order of the read times. A genesis-anchored read also compares with every read. -/
-theorem sleepy_read_agreement {r : (epbsSystem ep V).Run} (sleepy : SleepyLayer1 ep V)
-    (clean : CleanRun r) (frames : AnchoredFrames r)
-    (events : ∀ i x y, i ≤ r.2.events.length →
-      EventWithin r i x → EventWithin r i y → CompatibleNodes r x y)
-    {v w : V} {j k : Nat} (hv : HonestCut r v j) (hw : HonestCut r w k) :
-    CompatibleNodes r (confirmedReadAtCut r v j) (confirmedReadAtCut r w k) := by
-  have genesis (y : V) (i : Nat) (hy : HonestCut r y i) :
-      RunExtends r ⟨ep.genesisRoot, .pending⟩ (confirmedReadAtCut r y i) :=
-    genesis_extends_of_held clean.1 hy (sleepy.OutputProvenance r clean y i hy).1
-  have anchor (y : V) (i : Nat) (hy : HonestCut r y i) :
-      confirmedReadAtCut r y i = ⟨ep.genesisRoot, .pending⟩ ∨
-      RunExtends r (confirmedReadAtCut r y i) ⟨ep.genesisRoot, .pending⟩ ∨
-      ∃ x, EventWithin r r.2.events.length x ∧ RunExtends r (confirmedReadAtCut r y i) x := by
-    have lift {x : Node} (hx : EventWithin r i x) : EventWithin r r.2.events.length x := by
-      obtain ⟨z, n, p, hn, hh, he⟩ := hx
-      exact ⟨z, n, p, hn.trans_le hy.1, hh, he⟩
-    rcases (sleepy.OutputProvenance r clean y i hy).2 with (he | ⟨x, hx, he⟩) | he
-    · exact Or.inl he
-    · exact Or.inr (Or.inr ⟨x, lift hx, he⟩)
-    · rcases (frames y i hy).1 with hF | ⟨x, hx, hF⟩
-      · exact Or.inr (Or.inl (hF ▸ he))
-      · exact Or.inr (Or.inr ⟨x, lift hx, run_extends_trans he hF⟩)
-  rcases anchor v j hv with he | he | ⟨x, hx, hxe⟩
-  · rw [he]; exact Or.inl (genesis w k hw)
-  · exact Or.inl (run_extends_trans he (genesis w k hw))
-  rcases anchor w k hw with he | he | ⟨y, hy, hye⟩
-  · rw [he]; exact Or.inr (genesis v j hv)
-  · exact Or.inr (run_extends_trans he (genesis v j hv))
-  rcases events _ x y le_rfl hx hy with h | h
-  · exact run_extends_total clean (run_extends_trans hxe h) hye
-  · exact run_extends_total clean hxe (run_extends_trans hye h)
-
 set_option backward.isDefEq.respectTransparency false in
 /-- A run-wide refined ancestor of a held tip is also an ancestor in the reader's retained
 headers. Follow the path backwards: a held child names a held parent, whose erased header
@@ -224,40 +164,7 @@ theorem confirmed_ledger_prefix (localRead : LocalReadPoint ep V) : ConfirmedLed
   exact compare_retained_ledgers r v w j k (eraseBlock_mem_retained r v j hC)
     (same.symm ▸ eraseBlock_mem_retained r w k hD) hCa (retained_parent_common clean hj hk) he
 
-theorem confirmed_ledger_prefix_at_times (localRead : LocalReadPoint ep V)
-    (r : (epbsSystem ep V).Run) (x : V) (T : Time) (y : V) (t : Time)
-    (hv : (epbsSystem ep V).Valid r) (hc : ¬ (epbsSystem ep V).Excuse r)
-    (hx : ReadyRead ep r x T) (hy : ReadyRead ep r y t)
-    (he : RunExtends r (confirmedRead r x T) (confirmedRead r y t)) :
-    ((epbsSystem ep V).trace r).readAt .confirmed x T <+:
-      ((epbsSystem ep V).trace r).readAt .confirmed y t :=
-  (confirmed_ledger_prefix localRead).prefix r hv hc x y _ _ hx.honestEndCut hy.honestEndCut he
-
 namespace Correct
-
-set_option backward.isDefEq.respectTransparency false in
-theorem sleepySafe_of_readPoint (service : RegimeService ep V) (sleepy : SleepyLayer1 ep V)
-    (localRead : LocalReadPoint ep V) : SleepySafe ep V := by
-  intro cap out hcap hout r hv hs
-  have prefix_of_extends := confirmed_ledger_prefix localRead
-  by_cases hc : (epbsSystem ep V).Excuse r
-  · exact Or.inr hc
-  left
-  have ho : out = .confirmed := by
-    rcases hcap with rfl | rfl <;> exact (Option.some.inj hout).symm
-  subst out
-  have run : SleepyRun r := ⟨⟨hv.1, hc⟩, hv.2, hs⟩
-  have frames := sleepy.frames r run
-  have sync := service.sleepy r hv.1 hc hv.2 hs
-  constructor
-  · intro v w j k hj hk hv' hw'
-    exact (sleepy_read_agreement sleepy run.1 frames (sleepy.EventSafety r run sync frames)
-      ⟨hj.1, hv'.1⟩ ⟨hk.1, hw'.1⟩).imp
-      (prefix_of_extends.prefix r hv.1 hc v w j k ⟨hj.1, hv'.1⟩ ⟨hk.1, hw'.1⟩)
-      (prefix_of_extends.prefix r hv.1 hc w v k j ⟨hk.1, hw'.1⟩ ⟨hj.1, hv'.1⟩)
-  · intro v j k hj hjk hk hv' hw'
-    exact prefix_of_extends.prefix r hv.1 hc v v j k ⟨hj.1, hv'.1⟩ ⟨hk.1, hw'.1⟩
-      (sleepy.Extension r run sync frames v j k hjk ⟨hj.1, hv'⟩ ⟨hk.1, hw'⟩)
 
 end Correct
 end Consensus.EpbsGoldilocks

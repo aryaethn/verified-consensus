@@ -1418,69 +1418,6 @@ theorem OfferedDigest.act {p : Public} {L : Family.Local ep p} (h : OfferedDiges
     simp only [Family.act]
     split <;> (try exact h); split <;> (try exact h); split <;> exact h
 
-private theorem offeredDigest_atCut (ρ : Run (epbsFamily ep) E) (v : V) (i : Nat) :
-    OfferedDigest (Reads.atCut ⟨E, ρ⟩ v i) := by
-  let Q : Family.Local ep (pubOf E) → Prop := OfferedDigest
-  induction i with
-  | zero => intro _ h; cases h
-  | succ i ih =>
-    change Q (ρ.stateBefore (i + 1) v).st
-    cases he : ρ.events[i]? with
-    | none =>
-      have hlen := List.getElem?_eq_none_iff.mp he
-      have htake : ρ.events.take (i + 1) = ρ.events.take i :=
-        (List.take_of_length_le (hlen.trans (Nat.le_succ i))).trans
-          (List.take_of_length_le hlen).symm
-      exact (congrArg (fun es => Q (es.foldl ρ.step ρ.initWorld v).st) htake).mpr ih
-    | some e =>
-      rw [ρ.stateBefore_succ he]
-      cases e with
-      | tick w t =>
-        by_cases hw : v = w
-        · subst w
-          rw [Run.step, Function.update_self]
-          exact ρ.tick_invariant Q _ _ _ (fun _ d _ h => h.act d)
-            (fun _ o ds _ h => h.recordOwn o ds) ih
-        · rw [Run.step, Function.update_of_ne hw]; exact ih
-      | deliver w o t =>
-        by_cases hw : v = w
-        · subst w
-          rw [Run.step, Function.update_self]
-          exact ρ.deliver_invariant Q _ _ _ _ (fun _ d _ h => h.act d)
-            (fun _ x ds _ h => h.recordOwn x ds) ih
-        · rw [Run.step, Function.update_of_ne hw]; exact ih
-      | restart w t =>
-        by_cases hw : v = w
-        · subst w
-          rw [Run.step, Function.update_self]; exact ih
-        · rw [Run.step, Function.update_of_ne hw]; exact ih
-
-private theorem releaseAll_samples {p : Public} {F : Protocol p Output}
-    (hash : F.Item → Nat) (k : Fin p.n) (samples : F.State → List (PayloadId × Time))
-    (b : F.Object → Option PayloadId)
-    (keep : ∀ L o, samples L ⊆ samples (F.recordOwn L o (digests hash o)))
-    (nd : Model.Node F) (cs : List F.Object)
-    (ready : ∀ U : Model.Node F, samples nd.st ⊆ samples U.st → ∀ o ∈ cs, ∀ P,
-      b o = some P → ∃ u, (P,u) ∈ samples (F.recordOwn U.st o (digests hash o))) :
-    let out := releaseAll F hash k nd cs
-    samples nd.st ⊆ samples out.1.st ∧
-      ∀ o ∈ out.2, ∀ P, b o = some P → ∃ u, (P,u) ∈ samples out.1.st := by
-  induction cs generalizing nd with
-  | nil => exact ⟨List.Subset.refl _, fun _ h => (List.not_mem_nil h).elim⟩
-  | cons c cs ih =>
-    unfold releaseAll
-    split
-    · let U : Model.Node F := ⟨F.recordOwn nd.st c (digests hash c), nd.seen ++ [c]⟩
-      have hkeep := keep nd.st c
-      have hrec := ih U (fun W hW o ho P hp =>
-        ready W (List.Subset.trans hkeep hW) o (List.mem_cons_of_mem _ ho) P hp)
-      refine ⟨List.Subset.trans hkeep hrec.1, fun o ho P hp => ?_⟩
-      rcases List.mem_cons.mp ho with rfl | ho
-      · obtain ⟨u, hu⟩ := ready nd (List.Subset.refl _) o List.mem_cons_self P hp
-        exact ⟨u, hrec.1 hu⟩
-      · exact hrec.2 o ho P hp
-    · exact ih nd (fun U hU o ho => ready U hU o (List.mem_cons_of_mem _ ho))
-
 set_option backward.isDefEq.respectTransparency false in
 theorem new_queued_envelope_binds {p : Public} (L : Family.Local ep p)
     (P : Envelope p.n) (cs : List (Wire.Object p.n))
@@ -2230,36 +2167,6 @@ theorem received_observation_sample (ρ : Run (epbsFamily ep) E) (hv : ρ.Execut
       change _ ∈ nd.st.inbox ++ [_]
       exact List.mem_append_right _ (List.mem_singleton_self _)
     exact hs.receive t b o _ hp (Obj.Contains.refl o)
-
-/-- A binding envelope in an incoming carrier gets a sample by the end of the same
-time layer. The sample and envelope can arrive at different cuts of that layer. -/
-theorem delivered_envelope_pair (base : Run (epbsFamily ep) E) (g : Time)
-    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
-    {v : V} {t : Time} {o x : Wire.Object (Fintype.card V)}
-    {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)}
-    (hd : (base.injectGST g envelopeObservations).receives v o t)
-    (hx : Obj.Contains o x) (hm : x.msg = .data (.ac (.envelope P))) (hb : P.Binds B id)
-    {i : Nat} (hi : i ≤ (base.injectGST g envelopeObservations).events.length)
-    (ht : (base.injectGST g envelopeObservations).cutTime i = t)
-    (he : (P, t) ∈ (Reads.atCut ⟨E, base.injectGST g envelopeObservations⟩ v i).node.ac.envelopes) :
-    let r := base.injectGST g envelopeObservations
-    ∃ j ≤ r.events.length, r.cutTime j = t ∧
-      (P,t) ∈ (Reads.atCut ⟨E, r⟩ v j).node.ac.envelopes ∧
-      ∃ u ≤ t, (payloadId B,u) ∈ Reads.samples (Reads.atCut ⟨E, r⟩ v j).node.ac := by
-  intro r
-  obtain ⟨k, hk⟩ := receives_observation_of_contains base g hv hd hx hm
-  change r.events[k]? = some (.deliver v (observationObject (envelopePayload P)) t) at hk
-  have hl : k + 1 ≤ r.events.length := (List.getElem?_eq_some_iff.mp hk).1
-  have hkt : r.cutTime (k + 1) = t := by simp only [Run.cutTime, hk, Event.time]
-  have hj : max i (k + 1) ≤ r.events.length := max_le hi hl
-  have hjt : r.cutTime (max i (k + 1)) = t := by
-    rcases le_total i (k + 1) with h | h
-    · rw [max_eq_right h, hkt]
-    · rw [max_eq_left h, ht]
-  obtain ⟨u, hu⟩ := received_observation_sample r hv hk
-  have hu' := samples_mono r v (le_max_right i (k + 1)) hu
-  exact ⟨_, hj, hjt, envelope_mono r hv v (le_max_left ..) hj he,
-    u, (sample_time_le_cut r hv v hj hu').trans_eq hjt, payloadId_of_binds hb ▸ hu'⟩
 
 private theorem new_envelope_act {p : Public} (L : Family.Local ep p) (d : Duty)
     (hp : PendingItems L)

@@ -401,20 +401,6 @@ theorem eventLog_tick_index {y : V} {j p : Nat} {e : LogEntry (params (Reads.atC
       rw [List.getElem?_cons_succ] at hp
       exact (notick htl (List.mem_of_getElem? hp)).elim
 
-/-- **A logged tick call is the event's native tick**: the event is a tick of `y`, the call's
-pre-state is the node's AC state at the cut with the tick's input, and its frame is the node's
-frame at the cut. -/
-theorem tick_entry_native {y : V} {i : Nat} {e : LogEntry (params (Reads.atCut r y i))}
-    (he : e ∈ eventLog r y i) {ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y i)))}
-    (hc : e.cut = .ac ℓ) (ht : ℓ.call = .tick) :
-    ∃ t, r.2.events[i]? = some (.tick y t) ∧
-      e.acPre = {(Reads.atCut r y i).node.ac with
-        input := Blocks.encodeTxs (Model.mempool r.2.inbox y t)} ∧
-      ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y i).node := by
-  have hn := native_entry he
-  rw [hc] at hn
-  exact hn ht
-
 set_option maxHeartbeats 1000000 in
 -- Specializing the logged AC step and normalizing both PTC branches exceed the default budget.
 /-- Every regular tally is the single regular tally from the event's native tick.

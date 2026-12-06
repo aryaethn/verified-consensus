@@ -51,10 +51,6 @@ theorem LocalExtends.refl {p : Model.Public} {L : Family.Local ep p} (x : Node) 
     LocalExtends L x x :=
   Relation.ReflTransGen.refl
 
-theorem LocalExtends.of_tree {p : Model.Public} {L : Family.Local ep p} {Φ : Frame p.n}
-    (h : Φ.tree ⊆ L.node.fg.tree) {x y : Node} (hx : Extends Φ x y) : LocalExtends L x y :=
-  extends_mono (Ψ := ⟨L.node.fg.tree, L.node.fg.F, ∅⟩) h hx
-
 /-- A path of a node's erased frame is a path of its store. -/
 theorem LocalExtends.of_erase {p : Model.Public} {L : Family.Local ep p} {x y : Node}
     (hx : Extends (eraseFrame (Goldilocks.Node.frame L.node)) x y) : LocalExtends L x y :=

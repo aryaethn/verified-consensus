@@ -39,7 +39,6 @@ Goldilocks' transfers supply it: the next transfer from the previous slot's hone
   supported in the cast's views (`honest_votes_in_early_view`); honest seats emit once, and every
   held ballot of an honest seat was emitted, so none equivocates; every participant is a seat. -/
 
-
 public section
 
 namespace Consensus.EpbsGoldilocks
@@ -141,38 +140,6 @@ private theorem regular_early (hv : (epbsSystem ep V).Valid r) {w : V} {i : Nat}
     (fun {e} he {ℓ} hℓ => eventLog_ac_step r hv he hℓ) hR hk
   subst hRe
   exact ⟨rfl, fun a ha => ha⟩
-
-omit [Fintype V] [DecidableEq V] in
-/-- Ancestry into a parentless block is equality. -/
-private theorem anc_parentless {n : Nat} {S : Set (Beacon n)} {B C : Beacon n}
-    (h : Goldilocks.Anc S B C) (hC : C.parent = none) : B = C := by
-  rcases Relation.ReflTransGen.cases_tail h with rfl | ⟨D, -, hDC⟩
-  · rfl
-  · obtain ⟨-, -, hp⟩ := hDC
-    rw [hC] at hp
-    cases hp
-
-/-- **A ballot above a non-genesis node of an honest read's frame is off genesis.** -/
-private theorem target_off_genesis (hv : (epbsSystem ep V).Valid r) {w : V} {i : Nat}
-    {R : Tally (Fintype.card V)} (hR : R ∈ Reads.talliesAt r w i) (hk : R.kind = .regular)
-    {f y : Node} (hfy : Extends R.frame f y) {Bf : Beacon (Fintype.card V)}
-    (hBf : Bf ∈ R.frame.tree) (hBfr : Bf.root = f.root)
-    (hfg : f.root ≠ (Family.params (Reads.atCut r w i)).genesisRoot) :
-    y.root ≠ (Family.params (Reads.atCut r w i)).genesisRoot := by
-  intro hyg
-  obtain ⟨hf, -⟩ := regular_early hv hR hk
-  have hinj := erased_frame_root_unique (Reads.atCut r w i)
-  rw [hf] at hfy hBf
-  have hfy' : Extends (eraseFrame (Goldilocks.Node.frame (Reads.atCut r w i).node))
-      ⟨Bf.root, f.status⟩ y := by rw [hBfr]; exact hfy
-  obtain ⟨C, hC, hCr, hBC⟩ := anc_of_extends (fun B hB C hC h => hinj B hB C hC h) hBf hfy'
-  obtain ⟨D, hD, rfl⟩ := hC
-  have hacc := Goldilocks.Store.accepted_tree _ _ _ _
-    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w i)).1
-  have hDg := hacc.2.1.1 hD.1 hacc.2.2.1 (show D.root = _ from hCr.trans hyg)
-  have hpar : (eraseBlock D).parent = none := by rw [hDg]; rfl
-  have := anc_parentless hBC hpar
-  exact hfg (hBfr.symm.trans (congrArg Goldilocks.Block.root this |>.trans hCr |>.trans hyg))
 
 /-- Refined extension in the honest tree, from an honest block at its start, reaches an honest
 block at its end. -/
@@ -678,7 +645,6 @@ theorem castVoterCover_holds (hv : (epbsSystem ep V).Valid r)
     · exact ⟨hp, Or.inl h⟩
     · exact ⟨hp, Or.inr ⟨c, hc, hck, hsu,
         (extends_pending_target hb (hbr.trans hPr)).trans hext⟩⟩
-
 
 /-- **The first-successor cover of a fast source** (`StatusFirstCountFast`), from each fast
 source's writing read (`WrittenBy`, `FastWriter`; `lock_writer_atCut_fast`,

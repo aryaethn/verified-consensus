@@ -47,21 +47,6 @@ private theorem read_head_frame (r : (epbsSystem ep V).Run) (y : V) (k : Nat) :
     fun _ hC _ hD he => (Family.retained_headers r y k).2 _ (held _ hC) _ (held _ hD) he,
     ⟨(blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2, .refl⟩⟩
 
-/-- A domain prefix of an unexpired stored lock is below the raw output if every live target
-is comparable with that prefix. This does not require the reader to have any votes. -/
-theorem headReadAtCut_extends_of_live_lock {y : V} {k : Nat} {x : Node} {l₀ : Lock}
-    (h : let L := Reads.atCut r y k
-      let sp := Family.params L
-      let Φ := Goldilocks.Node.frame L.node
-      AC.domain sp L.node.ac Φ Φ.tree x ∧ l₀ ∈ L.node.ac.locks ∧ sp.slot L.time ≤ l₀.expiry ∧
-        (∃ C ∈ Φ.tree, C.root = l₀.target.root) ∧ Extends Φ x l₀.target ∧
-        ∀ l ∈ AC.live sp L.node.ac Φ L.time, Extends Φ x l.target ∨ Extends Φ l.target x) :
-    Extends (Goldilocks.Node.frame (Reads.atCut r y k).node) x (headReadAtCut r y k) := by
-  obtain ⟨hTree, hRoot, hF⟩ := read_head_frame r y k
-  obtain ⟨hDom, hStored, hExpiry, hHeld, hPath, hAll⟩ := h
-  obtain ⟨l, hl, -, -, -, hxl⟩ := AC.exists_live hTree hRoot hStored hExpiry hHeld hDom hPath
-  exact (AC.extends_anchor hTree hRoot hAll hl hxl).trans (outputHead_extends_anchor hF)
-
 open Classical in
 /-- A strict majority of unique resolved votes for an exact refined prefix forces the raw
 walk along that prefix. Only splits the walk may read need domain and age evidence; a fresh
@@ -409,26 +394,6 @@ theorem headView_top_majority_of_tick (hclean : CleanRun r) {g b z : Time} {u : 
   rw [← hsplit] at hSM
   exact hsplit.symm.trans_lt (show S.card + bad < 2 * S.card by omega)
 
-open Family in
-/-- `headView_top_majority_of_tick` at the freeze tick `ts(s) + 3Δ`. -/
-theorem headView_top_majority_of_drained (hclean : CleanRun r) {g b z : Time} {u : Nat}
-    (hD : DrainedAt ep r g b u z) {y : V} {i k s : Nat} {x : Node}
-    (hs : 1 ≤ s) (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
-    (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 3 * r.1.ΔAC))) (hik : i < k)
-    (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
-    (hFx : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ x)
-    (hx : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, X.root = x.root)
-    (hcasts : ∀ a j, EmittedAt r a j → a.slot = s →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → RunExtends r x a.target) :
-    let L := Reads.atCut r y k
-    let Φ := Goldilocks.Node.frame L.node
-    let W := L.node.ac.headView Φ s ⊤
-    ∃ S : Finset (Fin (Fintype.card V)), S ⊆ W.participants ∧ W.participants.card < 2 * S.card ∧
-      ∀ v ∈ S, ∃ a ∈ W.held, a.signer = v ∧ a ∈ W.support ∧ Extends Φ x a.target ∧
-        ∀ c ∈ W.held, c.signer = v → c = a :=
-  headView_top_majority_of_tick hclean hD hs hg htick (by linarith [r.1.ΔAC_pos]) hik hk hkz
-    hFx hx hcasts
-
 private theorem score_view_window {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n)
     {t : Time} {m : Nat} (ht₀ : sp.ts ((m + 1 : Nat) : Int) + 2 * sp.Δ ≤ t)
     (ht₁ : t < sp.ts ((m + 2 : Nat) : Int) + 2 * sp.Δ) :
@@ -487,32 +452,5 @@ theorem headReadAtCut_extends_of_drained_tick (hclean : CleanRun r) {g b z : Tim
   rw [hview]
   exact headView_top_majority_of_tick hclean hD (by omega) (by rwa [Nat.add_sub_cancel])
     htick hτ hik hk hkz hFx hx hcasts
-
-
-open Family in
-/-- `headReadAtCut_extends_of_drained_tick` at the freeze tick `ts(m+1) + 3Δ`. -/
-theorem headReadAtCut_extends_of_drained_window (hclean : CleanRun r) {g b z : Time} {u : Nat}
-    (hD : DrainedAt ep r g b u z) {y : V} {i k m : Nat} {x : Node}
-    (hg : g ≤ 4 * r.1.ΔAC * m)
-    (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * (m + 1 : Nat) + 3 * r.1.ΔAC)))
-    (hik : i < k) (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
-    (hFx : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ x)
-    (hx : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, X.root = x.root)
-    (hcasts : ∀ a j, EmittedAt r a j → a.slot = m + 1 →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → RunExtends r x a.target)
-    (hwalk : let L := Reads.atCut r y k
-      let sp := params L
-      let Φ := Goldilocks.Node.frame L.node
-      let t := L.time
-      let a := AC.anchor sp L.node.ac Φ t
-      sp.ts ((m + 1 : Nat) : Int) + 2 * sp.Δ ≤ t ∧ t < sp.ts ((m + 2 : Nat) : Int) + 2 * sp.Δ ∧
-        (Extends Φ x a ∨ Extends Φ a x) ∧
-        (∀ w, Extends Φ a w → Extends Φ w x → AC.domain sp L.node.ac Φ Φ.tree w) ∧
-        (∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ a ⟨C.root, st⟩ →
-          Extends Φ ⟨C.root, st⟩ x → C.slot < sp.slot t ∧
-          (sp.slot t = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C))) :
-    Extends (Goldilocks.Node.frame (Reads.atCut r y k).node) x (headReadAtCut r y k) :=
-  headReadAtCut_extends_of_drained_tick hclean hD hg htick (by linarith [r.1.ΔAC_pos]) hik hk
-    hkz hFx hx hcasts hwalk
 
 end Consensus.EpbsGoldilocks

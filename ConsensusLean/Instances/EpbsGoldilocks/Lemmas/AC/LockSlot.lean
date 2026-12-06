@@ -272,34 +272,6 @@ theorem lockSlot_tick_start {c : Nat} {nd : Goldilocks.NodeState (epbsAC sp)} (h
   simp only [h1, h2, ↓reduceIte]
   split <;> rfl
 
-/-- **A refined anchor after unlock is below `c`.** At a node with the bound, the anchor of any
-unlock of its locks, when refined, has every frame block naming it of slot below `c`. -/
-theorem anchor_unlock_slot_lt {c : Nat} {nd : Goldilocks.NodeState (epbsAC sp)}
-    (hn : NodeChain nd) (h : LockSlot c nd) (t : Time) (V : Declaration sp.n Node) (batch : Nat)
-    {B : Beacon sp.n}
-    (hB : B ∈ (eraseFrame (Goldilocks.Node.frame nd)).tree)
-    (hr : B.root = (anchor sp (unlock sp (eraseState nd.ac) (eraseFrame (Goldilocks.Node.frame nd))
-      t V batch) (eraseFrame (Goldilocks.Node.frame nd)) t).root)
-    (hs : (anchor sp (unlock sp (eraseState nd.ac) (eraseFrame (Goldilocks.Node.frame nd))
-      t V batch) (eraseFrame (Goldilocks.Node.frame nd)) t).status ≠ .pending) :
-    B.slot < c := by
-  obtain ⟨hsub, hRT, hTc, hFt, hA⟩ := erased_setting hn h
-  obtain ⟨X, hX, hXr, hXc⟩ := anchor_refinedBelow hsub hRT hTc
-    (fun l hl => unlock_slotOk hsub hRT hTc hFt hA hl) hs
-  obtain rfl := hRT (hsub hB) hX (hr.trans hXr.symm)
-  exact hXc
-
-/-- **No lock targets a refined child of a held block of slot `c`.** -/
-theorem lockSlot_not_refined {c : Nat} {nd : Goldilocks.NodeState (epbsAC sp)} (hn : NodeChain nd)
-    (h : LockSlot c nd) {l : Lock} (hl : l ∈ nd.ac.locks) {B : Beacon sp.n} (hB : B ∈ nd.fg.tree)
-    (hBs : B.slot = c) {st : Status} (hst : st ≠ .pending) : l.target ≠ ⟨B.root, st⟩ := by
-  intro he
-  obtain ⟨hr, -, -, -⟩ := nodeChain_iff.mp hn
-  obtain ⟨X, hX, hXr, hXc⟩ := (h.2 l hl).2 (by rw [he]; exact hst)
-  rw [he] at hXr
-  obtain rfl := (Store.accepted_tree _ _ _ nd.fg hr).2.1.1 hX hB hXr
-  omega
-
 /-- **A node block call at a time of slot at most `c` keeps the node-level bound.** -/
 theorem lockSlot_onBlock {c : Nat} {nd : Goldilocks.NodeState (epbsAC sp)} (hn : NodeChain nd)
     (h : LockSlot c nd) (self : Fin sp.n) {t : Time} (hct : sp.slot t ≤ c) (B : Beacon sp.n)

@@ -57,11 +57,6 @@ theorem comparable_ancestors {a c a' c' : Node}
   · exact extends_total hRoot (ha.trans h) hc'
   · exact extends_total hRoot ha (hc'.trans h)
 
-omit hRoot in
-/-- A target with a root in the frame. -/
-private theorem rooted_of_live {l : Lock} (hl : l ∈ live sp A Φ t) :
-    ∃ B ∈ Φ.tree, B.root = l.target.root := live_root hl
-
 /-- Live targets of a chained state are pairwise comparable. -/
 theorem live_comparable_of_chain (hA : LockChain Φ A) :
     LocksComparable Φ (live sp A Φ t) := by

@@ -305,11 +305,6 @@ theorem forwards_msg_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).V
     (k : Nat) : ∀ f ∈ (Reads.atCut r v k).forwards, f.2.1 ≠ none :=
   msgFwd_iff.mp (cutOK_iff.mp (cutOK_atCut r hv v k)).2.2.2.2
 
-/-- **The release step is quiet at every event cut.** -/
-theorem quietRelease_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) (v : V)
-    (i : Nat) : QuietRelease (Reads.atCut r v i) :=
-  (cutOK_iff.mp (cutOK_atCut r hv v i)).2.1
-
 end Consensus.EpbsGoldilocks.Family
 
 end

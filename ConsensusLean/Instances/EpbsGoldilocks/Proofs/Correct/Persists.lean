@@ -545,70 +545,6 @@ theorem OutageHolderLine.cast_extends {r : (epbsSystem ep V).Run}
   line i hi b hem
 
 open Classical in
-/-- First extend the current holder cast from strictly earlier FG sources. Then use that
-cast, including one emitted in the writing event itself, to extend the FG-source invariant. -/
-theorem outage_holder_and_fast_lines {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
-    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
-    {a P : Node} {s cut : Nat} (kernel : PrefixKernel r b₀) (source : OriginBy r b₀ s P)
-    (sourceStart : 4 * r.1.ΔAC * s ≤ T) (below : RunExtends r a P)
-    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a) (stop_nonneg : 0 ≤ b₀)
-    (window : ∀ y i, i < cut → b₀ < evtTime r i →
-      let sp := Family.params (Reads.atCut r y i)
-      let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
-      evtTime r i ≤ z ∧ sp.ts (sp.slot (evtTime r i)) + sp.Δ ≤ z)
-    (step : ∀ i < cut, b₀ < evtTime r i → OutageHolderLine (r := r) hn T b₀ b₁ a i →
-      (∀ k ≤ i, OutageLiveFastCompatible r a k) →
-      let sp := clock ep (Model.pubOf r.1) hn
-      let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
-      let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
-      let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
-      let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
-      let R := (r.2.point.retain z).readyAt c z
-      ∀ b : HeadVote (Fintype.card V), EmittedAt r b i → r.2.key b.signer ∈ R →
-        T < sp.ts b.slot → w ≤ sp.ts b.slot → evtTime r i ≤ z → RunExtends r a b.target) :
-    OutageHolderLine (r := r) hn T b₀ b₁ a cut ∧ OutageLiveFastCompatible r a cut := by
-  have fast {n : Nat} (hnc : n ≤ cut) (line : OutageHolderLine (r := r) hn T b₀ b₁ a n) :
-      OutageLiveFastCompatible r a n := by
-    exact (outage_live_fast_of_lines clean hout kernel source below genesis stop_nonneg
-      (fun y i hi => window y i (hi.trans_le hnc)) (by
-        intro y i j hi hil afterStop sp z η c R later hw k hki b hb hR hem
-        have ht := evtTime_mono clean.1 hki hil
-        exact line k (hki.trans_lt hi) b hem hR (hb ▸ later) (hb ▸ hw)
-          (ht.trans (window y i (hi.trans_le hnc) afterStop).1))).2
-  suffices all : ∀ n ≤ cut, OutageHolderLine (r := r) hn T b₀ b₁ a n ∧
-      (∀ k ≤ n, OutageLiveFastCompatible r a k) from
-    ⟨(all cut le_rfl).1, (all cut le_rfl).2 cut le_rfl⟩
-  intro n
-  induction n with
-  | zero =>
-    intro h
-    have empty : OutageHolderLine (r := r) hn T b₀ b₁ a 0 := by
-      intro i hi
-      omega
-    exact ⟨empty, fun k hk => (Nat.eq_zero_of_le_zero hk).symm ▸ fast h empty⟩
-  | succ n ih =>
-    intro h
-    obtain ⟨prev, locks⟩ := ih ((Nat.le_succ n).trans h)
-    have line : OutageHolderLine (r := r) hn T b₀ b₁ a (n + 1) := by
-      intro i hi b hem hR later hw hz
-      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hi' | rfl
-      · exact prev i hi' b hem hR later hw hz
-      by_cases stop : evtTime r i ≤ b₀
-      · obtain ⟨q, hq, hqb, hh⟩ := emittedAt_iff.mp hem
-        obtain ⟨p, hp⟩ := honestHeadAt_of_recorded clean.1 hq hqb hh
-        have hs : s < b.slot := by
-          by_contra! hle
-          have hts := (ProtocolBlocks.ts_le_iff (clock ep (Model.pubOf r.1) hn)).2
-            (show (b.slot : Int) ≤ s by exact_mod_cast hle)
-          exact (not_lt_of_ge (hts.trans sourceStart)) later
-        exact below.trans (kernel.voteLine s P source _ i p b hp stop hs)
-      exact step i (hi.trans_le h) (lt_of_not_ge stop) prev locks b hem hR later hw hz
-    refine ⟨line, fun k hk => ?_⟩
-    rcases Nat.lt_or_eq_of_le hk with hkn | rfl
-    · exact locks k (Nat.le_of_lt_succ hkn)
-    · exact fast h line
-
-open Classical in
 /-- A sub-half unlock count at a real pool cut follows from compatibility of the
 resolved non-opponent casts. No non-equivocation premise on the declaration is needed. -/
 private theorem outage_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
@@ -1505,49 +1441,6 @@ private theorem outage_slow_writer_of_result {r : (epbsSystem ep V).Run}
       (Store.cache_invariants _ _ _ _ hr).1)
   exact ⟨q, ⟨ℓ.frame.F, hF, extends_of_erase hsub haq⟩, hwrite.symm ▸ hlock⟩
 
-/-- Pool growth carries a FULL target's readiness from its held beacon to the
-same root in a later honest call frame. The beacon need not be viable. -/
-private theorem outage_ready_in_call {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {y : V} {j p : Nat} (hj : HonestCut r y (j + 1))
-    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
-    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
-    {A : State (Fintype.card V)} {Ψ : Frame (Fintype.card V)} {a : Node}
-    (hready : FullReadyIn (sp := Family.params (Reads.atCut r y j)) Ψ A a)
-    (held : ∀ B ∈ Ψ.tree, ∃ C ∈ HonestBlocks r, eraseBlock C = B)
-    (root : ∃ B ∈ Ψ.tree, B.root = a.root)
-    (henv : ∀ x ∈ A.envelopes, x ∈ e.acPre.envelopes)
-    (hobs : ∀ x ∈ A.observations, x ∈ e.acPre.observations) :
-    FullReadyIn (eraseFrame ℓ.frame) e.acPre a := by
-  rw [fullReadyIn_iff]
-  intro hs _ hD hDr
-  obtain ⟨B, hB, hBr⟩ := root
-  obtain ⟨C, hC, rfl⟩ := held B hB
-  obtain ⟨D, hDt, rfl⟩ := hD
-  have hD' : D ∈ HonestBlocks r := by
-    rw [acCall_frame_eq_replay he hc] at hDt
-    exact honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j p).2 hDt.1)
-  obtain rfl : C = D := honestBlocks_root_inj clean hC hD' (hBr.trans hDr.symm)
-  exact fullReadyIn_iff.mp (hready.mono henv hobs) hs _ hB hBr
-
-/-- Readiness at the start of an event supplies the same lock in every call
-that still holds it, even when the FG frame has advanced. -/
-private theorem outage_ready_from_cut {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {y : V} {j p : Nat} (hj : HonestCut r y (j + 1))
-    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
-    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
-    {a : Node}
-    (hready : let L := Reads.atCut r y j
-      FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac a)
-    (hroot : ∃ B ∈ (Reads.atCut r y j).node.fg.toFrame.tree, B.root = a.root) :
-    FullReadyIn (eraseFrame ℓ.frame) e.acPre a := by
-  have hy := honestCut_of_le clean.1 (Nat.le_succ j) hj
-  obtain ⟨env, obs⟩ := payload_before_entry clean.1 y j p e he
-  refine outage_ready_in_call clean hj he hc hready ?_ ?_ env obs
-  · rintro _ ⟨B, hB, rfl⟩
-    exact ⟨B, honestBlocks_of_cut clean.1 hy hB.1, rfl⟩
-  · obtain ⟨B, hB, hBr⟩ := hroot
-    exact ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr⟩
-
 /-- At the next log index the lock list and both payload pools are exactly
 the preceding output, including when that index ends the event. -/
 private theorem outage_adjacent_call_state {r : (epbsSystem ep V).Run} {y : V} {j p : Nat}
@@ -2219,22 +2112,6 @@ private theorem outage_logged_head_extends {r : (epbsSystem ep V).Run} {T b₀ b
       (fun h => outage_call_extends clean he hc hj
         (root_of_extends ⟨_, hF, rfl⟩ hLocal) h (Or.inl (outage_support_root hb)))
 
-/-- Payload evidence already present at a strictly earlier cut is timely at
-the call, regardless of timestamp ties between entries of the current event. -/
-private theorem outage_call_ready_of_early_cut {r : (epbsSystem ep V).Run}
-    (hv : (epbsSystem ep V).Valid r) {y : V} {j k p : Nat}
-    (hj : j < r.2.events.length) (hkj : k ≤ j) (ht : r.2.cutTime k < evtTime r j)
-    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
-    {B : Beacon (Fintype.card V)}
-    (ready : let A := (Reads.atCut r y k).node.ac; ReadyPayload B A.holds A.sampled id) :
-    ReadyPayload B e.acPre.holds (fun b => ∃ τ < evtTime r j,
-      (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
-  obtain ⟨P, ⟨u, hu⟩, hb, τ, hτ⟩ := ready
-  obtain ⟨henv, hobs⟩ := payload_before_entry hv y j p e he
-  exact ⟨P, ⟨u, henv _ (envelope_mono r.2 hv y hkj hj.le hu)⟩, hb, τ,
-    (sample_time_le_cut r.2 hv y (hkj.trans hj.le) hτ).trans_lt ht,
-    hobs _ (samples_mono r.2 y hkj hτ)⟩
-
 /-- Unlike ordinary readiness at a cut, the writer's strict timestamp remains
 strict even if a later call has the same event time. -/
 private theorem outage_call_ready_of_writer {r : (epbsSystem ep V).Run}
@@ -2644,35 +2521,6 @@ theorem restored_gate_record_extends {r : (epbsSystem ep V).Run}
     Extends (eraseFrame ℓ.frame) a l.target → Extends (eraseFrame ℓ.frame) a e.acPre.latestConfirmed
   rw [hlocks, hrecord, hframe]
   exact recordCovers_atCut (r := r) (v := y) (k := i) (x := a)
-
-/-- A protected restored record reaches the actual read if subsequent writes
-are comparable and the reader's head covers the prefix unless finality does. -/
-private theorem outage_read_of_restored_record {r : (epbsSystem ep V).Run}
-    (clean : CleanRun r) {y : V} {g j : Nat} {t : Time}
-    (he : r.2.events[g]? = some (.tick y t)) (haw : r.1.awake y t = true)
-    {e : LogEntry (Family.params (Reads.atCut r y g))} (he0 : (eventLog r y g)[0]? = some e)
-    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y g)))} (hℓ : e.cut = .ac ℓ)
-    (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y g).node) {a : Node}
-    (ha : ∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = a.root)
-    (hseed : Extends (eraseFrame ℓ.frame) a e.acPost.latestConfirmed)
-    (hgj : g < j) (hy : HonestCut r y j)
-    (hcmp : ∀ k p x, g ≤ k → k < j → (k = g → 0 < p) →
-      ConfirmedEvent r y k p x → NodesComparable r a x)
-    (hF : NodesComparable r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
-    (hhead : let Φ := Goldilocks.Node.frame (Reads.atCut r y j).node
-      Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y j)) :
-    RunExtends r a (confirmedReadAtCut r y j) := by
-  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
-    rw [show r.2.sel .localDuty = Finset.univ from clean.1.selValid .localDuty]
-    exact Finset.mem_univ _
-  apply read_extends_of_cover clean.1 hy
-  apply readCoversAt_iff.mpr
-  rcases recordTransport_compat clean.1 clean.2 he haw hsel he0 hℓ hframe ha hseed hgj hy
-    (fun p hp x hx => hcmp g p x le_rfl hgj (fun _ => hp) hx)
-    (fun k hg hk p x hx => hcmp k p x hg.le hk (fun eq => (hg.ne eq.symm).elim) hx)
-    hF with h | ⟨hFa, hrecord⟩
-  · exact Or.inl h
-  · exact Or.inr ⟨hFa, hrecord, hhead hFa⟩
 
 private theorem honest_endCut {r : (epbsSystem ep V).Run} {v : V} {t : Time}
     (h : ReadyRead ep r v t) : HonestCut r v (((epbsSystem ep V).trace r).endCut t) := by

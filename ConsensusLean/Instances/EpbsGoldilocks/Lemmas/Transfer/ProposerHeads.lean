@@ -77,18 +77,4 @@ theorem admissionSync_of_headRelayAt {V : Type} [Fintype V] [DecidableEq V]
     exact Or.inr ⟨c, held c (hcs.trans has) hmc, d, held d (hds.trans has) hmd, hcd,
       hcs.trans has, hds.trans has, hc, hd⟩
 
-theorem admissionSync_of_headRelayRow {V : Type} [Fintype V] [DecidableEq V]
-    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {b g : Time} (hrow : HeadRelayRow r b g) {s i : Nat} {Q : Beacon (Fintype.card V)}
-    (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
-    (hy : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i))
-    (hb : evtTime r i ≤ b) (hg : g ≤ slotStart r s)
-    (hrs : ∀ l ≤ i, RestartAt r (r.2.key Q.proposer) l → evtTime r l ≤ slotStart r s)
-    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
-    (hpk : p.kind = .proposer) : AdmissionSync ep r s State.heads p.heads := by
-  obtain ⟨idx, e, he, hpe⟩ := (mem_talliesAt_iff hv).mp hp
-  obtain ⟨ℓ, hℓ⟩ := tallyDelta_ac he hpe
-  exact admissionSync_of_headRelayAt hv hQ hs (headRelayAt_of_row hrow hy ⟨idx, e, ℓ, he, hℓ⟩ hb)
-    hg hrs hp hpk
-
 end Consensus.EpbsGoldilocks

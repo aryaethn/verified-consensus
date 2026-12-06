@@ -761,16 +761,6 @@ theorem lockCarryCoreNode_iff {z : Time} {Q : Lock → Nat → Prop} :
           CastLineReady r P a (r.2.key a.signer) j) →
         BallotAbove r l.target.root a := Iff.rfl
 
-/-- **The node-level carry step from a majority cover** (`lockCarryCore_of_majorityCover_before`
-with the anchor from `ConfAnchorBeforeNode`). -/
-theorem lockCarryCoreNode_of_majorityCover_before (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop}
-    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainBefore r z Q)
-    (hAnc : ConfAnchorBeforeNode r z Q)
-    (hC : MajorityCastCover r z Q) : LockCarryCoreNode r z Q :=
-  lockCarry_of_cover_gen hv hnc _ hFG (hDom.pending hv)
-    (confAnchorPendingNode_iff.mp (hAnc.pending hv)) hC
-
 /-- **The node-level carry step from a majority cover, with the PENDING-line inputs**: the walk
 domain up to `⟨l.target.root, PENDING⟩` (`ConfWalkDomainPending`) and the anchor compared with
 that node (`ConfAnchorPendingNode`). -/
@@ -1332,7 +1322,6 @@ theorem healedReads_compatible_of_drained (hv : (epbsSystem ep V).Valid r) [None
     (sameSlotConfirmationsComparable_of_drained hv hnc hD
       (by linarith [le_max_left g 0, r.1.ΔAC_pos]) _)
     (fun _ _ _ _ _ _ _ _ _ => trivial) hPre hyj hwk hj hk hjz hkz
-
 
 end Consensus.EpbsGoldilocks
 

@@ -156,38 +156,6 @@ theorem Covered.onBlock {L : Local ep p} (h : Covered L) (B : Beacon p.n)
     · rw [Function.update_of_ne hr, or_iff_right (fun he => hr (congrArg Block.root he))]
       exact h.2 C
 
-/-- **An FG-accepted block enters the AC path log at the call time.** -/
-theorem Covered.onBlock_admits {L : Local ep p} (h : Covered L) (B : Beacon p.n)
-    (hErase : eraseBlock B = B) (hslot : ¬ (params L).toParams.slotOf L.time < B.slot)
-    {fg : Goldilocks.Store (params L).toParams (Header p.n)} (hf : L.node.fg.onBlock B = some fg) :
-    (B, L.time) ∈ (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac.blocks := by
-  classical
-  obtain ⟨hnew, -⟩ := store_onBlock_blocks hf
-  unfold Goldilocks.Node.onBlock
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hslot), hf]
-  dsimp only
-  let A := eraseState L.node.ac
-  let Φ := eraseFrame (show Frame p.n from Goldilocks.Node.frame {L.node with fg := fg})
-  let W := if ∃ C u, (C,u) ∈ A.blocks ∧ C.root = (eraseBlock B).root then A else
-    {A with blocks := (eraseBlock B,L.time) :: A.blocks}
-  have hblocks :
-      (Goldilocks.Node.acCall L.key {L.node with fg := fg} L.time (.block B)).1.ac.blocks =
-        W.blocks := by
-    change (EpbsGoldilocks.AC.tryHead (params L)
-      (EpbsGoldilocks.AC.optimistic (params L) W Φ L.time) Φ L.time L.key).1.blocks = _
-    exact (tryHead_blocks ..).trans (optimistic_blocks ..)
-  rw [hblocks]
-  have hnone : ¬ ∃ C u, (C,u) ∈ A.blocks ∧ C.root = (eraseBlock B).root := by
-    rintro ⟨C,u,hm,hr⟩
-    have hb := (h.2 C).mpr (List.mem_map_of_mem (f := Prod.fst) (h.erase ▸ hm))
-    rw [hr, hErase, hnew] at hb
-    cases hb
-  change (B, L.time) ∈ (if _ then A else {A with blocks := _}).blocks
-  rw [ite_eq_right hnone]
-  change (B, L.time) ∈ (eraseBlock B, L.time) :: A.blocks
-  rw [hErase]
-  exact List.mem_cons_self
-
 theorem Covered.ingest {L : Local ep p} (h : Covered L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Covered (Family.ingest L o ds) := by
   classical
@@ -230,64 +198,6 @@ theorem Covered.ingest {L : Local ep p} (h : Covered L) (o : Object p.n)
         split <;> exact hw
       · exact h
     · exact h
-
-private def HoldsBlock (B : Beacon p.n) (t : Time) (U : Local ep p) : Prop :=
-  (B, t) ∈ U.node.ac.blocks
-
-open Classical in
-/-- **An admitted honest item enters the AC path log at its ingest time.** The item passes the
-seen, future-slot and dependency guards and the header checks, and the FG store accepts it. -/
-theorem Covered.ingest_admits {L : Local ep p} (h : Covered L) {o : Object p.n}
-    {ds : List (Item p.n × Nat)} {i : Item p.n} {k : Fin p.n} {s dg : Nat}
-    (hm : o.msg = .item i) (ha : o.auth = .signed k (.proposer s)) (hd : ds.lookup i = some dg)
-    (hseen : o ∉ L.seen) (hfut : ¬ futureSlot L o) (hmiss : ¬ missingDependency L o)
-    (hc : (L.node.fg.blocks (i.beacon ep.genesisRoot dg k).root).isNone ∧ i.slot = s ∧
-      i.header.bid.slot = s ∧
-      (∃ P, L.node.fg.blocks (parentRoot ep.genesisRoot i.parent) = some P ∧
-        (i.header.parentPayload = none ∨ i.header.parentPayload = some P.acPayload.bid.digest)) ∧
-      (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts,
-        x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) ∧
-      (i.header.bid.builder = k ∨ backed o.parts (.bid i.header.bid)))
-    (hslot : ¬ (params L).toParams.slotOf L.time < (i.beacon ep.genesisRoot dg k).slot)
-    {fg : Goldilocks.Store (params L).toParams (Header p.n)}
-    (hf : L.node.fg.onBlock (i.beacon ep.genesisRoot dg k) = some fg) :
-    (i.beacon ep.genesisRoot dg k, L.time) ∈ (Family.ingest L o ds).node.ac.blocks := by
-  classical
-  change HoldsBlock _ _ _
-  unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _
-      (eq_false (by rintro ⟨_, h | ⟨_, h⟩⟩ <;> rw [hm] at h <;> cases h)),
-    ite_eq_right_of_eq_false _ _ (eq_false hseen), ite_eq_right_of_eq_false _ _ (eq_false hfut),
-    ite_eq_right_of_eq_false _ _ (eq_false hmiss)]
-  dsimp only
-  split
-  · rename_i h'; rw [hm] at h'; cases h'
-  · rename_i h'; rw [hm] at h'; cases h'
-  · rename_i h'; rw [hm] at h'; cases h'
-  rename_i i' hi'
-  have hii : i' = i := by rw [hm] at hi'; cases hi'; rfl
-  subst hii
-  split
-  · rename_i k' s' dg' ha' hd'
-    obtain ⟨rfl, rfl⟩ : k' = k ∧ s' = s := by
-      rw [ha] at ha'; cases ha'; exact ⟨rfl, rfl⟩
-    obtain rfl : dg' = dg := Option.some.inj (hd'.symm.trans hd)
-    split
-    · let B := i'.beacon ep.genesisRoot dg' k'
-      let held := i'.header.heads.held.filter fun v => v.slot + 1 = s'
-      let decl := Function.update L.node.ac.declarations B.root
-        (⟨held, i'.header.heads.support ∩ held⟩ : Declaration p.n Node)
-      let U : Local ep p := {L with
-        seen := o :: L.seen
-        node := {L.node with ac := {L.node.ac with declarations := decl}}}
-      have hU : Covered U := h.keep rfl (Or.inl rfl)
-      have hw := Covered.onBlock_admits (L := U) hU B rfl hslot hf
-      let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
-      change HoldsBlock B L.time (if W.node.fg.blocks B.root = some B then _ else W)
-      split <;> exact hw
-    · rename_i hn; exact (hn hc).elim
-  · rename_i hn
-    exact (hn k s dg ha hd).elim
 
 theorem Covered.release {L : Local ep p} (h : Covered L) : Covered (Family.release L) := by
   unfold Family.release

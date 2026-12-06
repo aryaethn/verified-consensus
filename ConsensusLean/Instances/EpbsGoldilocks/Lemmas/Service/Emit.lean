@@ -162,32 +162,6 @@ theorem processLog_emitQueued (L : Local ep p) (o : Object p.n) (ds) (origin : O
     have h₂ := EmitQueued.trans h h₁
     exact ⟨h₂.1, fun e he => h₂.2 e (by simpa using he)⟩
 
-theorem recordOwnLog_emitQueued (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty) :
-    EmitQueued L (recordOwnLog L o ds d).1 (recordOwnLog L o ds d).2 := by
-  classical
-  unfold recordOwnLog
-  dsimp only
-  have hA := EmitQueued.trans (EmitQueued.of_outbox (L := L) (U := noteProposals L [o] ds)
-    (List.prefix_refl _)) (ingestLog_emitQueued (noteProposals L [o] ds) o ds (.own d o true))
-  generalize ingestLog (noteProposals L [o] ds) o ds (.own d o true) = A at hA ⊢
-  generalize (if L.atTick = true then 0 else (release A.1).pending.length) = k
-  have h₀ := EmitQueued.trans (EmitQueued.trans hA (.of_outbox (release_outbox_prefix _)))
-    (retryLog_emitQueued k (release A.1))
-  have h₀' : EmitQueued L (retryLog k (release A.1)).1 (A.2 ++ (retryLog k (release A.1)).2) :=
-    ⟨h₀.1, fun e he => h₀.2 e (by simpa using he)⟩
-  generalize retryLog k (release A.1) = R at h₀' ⊢
-  split
-  · rename_i e _
-    split
-    · generalize Goldilocks.Node.onMessage R.1.key R.1.node R.1.time
-        (.observation ⟨e.slot, e.root, e.payload⟩) = r
-      generalize (if L.atTick = true then 0 else (publish R.1 none r).pending.length) = k₂
-      have h₁ : EmitQueued L (publish R.1 none r) (A.2 ++ R.2 ++ entries R.1 (.own d o false) r) :=
-        h₀'.trans (publish_emitQueued R.1 R.1 rfl _ none r)
-      exact h₁.trans (retryLog_emitQueued k₂ (publish R.1 none r))
-    · exact h₀'
-  · exact h₀'
-
 theorem foldLog_emitQueued {α : Type} (start : Local ep p)
     (f : Local ep p → α → Local ep p × List (LogEntry (params start)))
     (hf : ∀ u x, EmitQueued u (f u x).1 (f u x).2) (xs : List α) :

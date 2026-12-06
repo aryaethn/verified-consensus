@@ -283,9 +283,6 @@ ancestor (`AC.live`, the `⟨F, PENDING⟩` fallback), or the source itself. -/
 def RefinedSourceOf (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (x : Node) : Prop :=
   ∃ l n, Q l n ∧ RunExtends r x l.target
 
-theorem refinedSourceOf_iff {Q : Lock → Nat → Prop} {x : Node} :
-    RefinedSourceOf r Q x ↔ ∃ l n, Q l n ∧ RunExtends r x l.target := Iff.rfl
-
 /-- **The consumer form** (HealthyReadPoint.healed, Milestones/Statements/Healing.lean:103-109):
 two nodes below effective sources are comparable in the honest refined tree. Ancestors of two
 comparable nodes are both below the larger one. -/
@@ -310,28 +307,6 @@ theorem runExtends_total_of_sources (hv : (epbsSystem ep V).Valid r)
     with h | h
   · exact nodesComparable_of_common hv hnc (runExtends_trans haL h) hbL'
   · exact nodesComparable_of_common hv hnc haL (runExtends_trans hbL' h)
-
-/-- The common-descendant form of `runExtends_total_of_sources`. -/
-theorem exists_common_of_sources (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
-    (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
-    (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hA : AttSourcedByLock r Q (resetHeight r g)) (hCH : CountedHonest r Q)
-    (hRR : ResolvedRelay r g z)
-    (hLS : LockLineSampled r g z Q)
-    (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
-    (hK : LockCarryStep r (resetHeight r g) z Q)
-    (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
-    (hSt : StatusCarried r Q z) {a b : Node}
-    (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
-    ∃ d, RunExtends r a d ∧ RunExtends r b d := by
-  have hrefl : ∀ {x y : Node}, RunExtends r x y → RunExtends r y y :=
-    fun ⟨B, hB, _⟩ => ⟨B, hB, .refl⟩
-  rcases runExtends_total_of_sources hv hnc hD hC hS hQg hA hCH hRR hLS hQh hK hQz
-    hSt ha hb with h | h
-  · exact ⟨b, h, hrefl h⟩
-  · exact ⟨a, hrefl h, h⟩
 
 end Consensus.EpbsGoldilocks
 

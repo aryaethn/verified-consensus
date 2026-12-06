@@ -85,20 +85,6 @@ theorem domain_on_line_tree (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) �
       obtain rfl : B = bx := hRoot hB hbx.1 (hBr.trans hxb)
       exact hTop hs)
 
-/-- **The domain on the line below a node already in the domain.** If `x` itself is in
-`domain sp A Φ Φ.tree` (for instance a live lock target, or the anchor, which is one), its beacon
-is viable and a refined `x` is resolved there, so only the ready payloads of the FULL nodes on the
-line are needed for every node below `x`. -/
-theorem domain_on_line_of_endpoint (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    (hRooted : ∀ B ∈ Φ.tree, Φ.Anc Φ.F B) {x : Node} (hx : domain sp A Φ Φ.tree x)
-    (hReady : ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ x → ReadyPayload B A.holds A.sampled id) :
-    ∀ y, Extends Φ y x → domain sp A Φ Φ.tree y := by
-  obtain ⟨bx, hbx, hxb, hres⟩ := hx
-  refine domain_on_line_tree hRoot hRooted hbx hxb.symm hReady fun hs => ?_
-  rcases hres with h | ⟨-, h⟩
-  · exact absurd h hs
-  · exact h
-
 end Consensus.EpbsGoldilocks.AC
 
 end

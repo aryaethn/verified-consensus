@@ -58,23 +58,4 @@ theorem proposal_service_window (hv : (epbsSystem ep V).Valid r) {g : Time}
     rw [evtTime_of hkt]
     exact (restart_event_le_gst_of_healthy hv hh (List.mem_of_getElem? hkt)).trans (hg'.trans hw₀)
 
-/-- **A recovered drain covers the previous slot start.** This is the GST bound for
-`proposal_service_window`; the service premise is for the same `g` as the drain. -/
-theorem recoveredDrained_service_gst {s : Nat} {z : Time} (hs : 0 < s)
-    (h : RecoveredDrained ep r s z) :
-    ∃ g a, DrainedAt ep r g a s z ∧ g ≤ slotStart r (s - 1) := by
-  obtain ⟨g, a, hD, hrec⟩ := h
-  have hΔ : (0 : Time) < r.1.ΔAC := r.1.ΔAC_pos
-  have hw : 0 ≤ slotStart r (s - 1) :=
-    Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
-  have hstep : slotStart r s = slotStart r (s - 1) + 4 * r.1.ΔAC := by
-    have hs' : s = (s - 1) + 1 := by omega
-    conv_lhs => rw [hs']
-    simp [slotStart, Int.mul_add]
-  change max g 0 ≤ max 0 (slotStart r s - 19 * r.1.ΔAC - 1) at hrec
-  have hle : slotStart r s - 19 * r.1.ΔAC - 1 ≤ slotStart r (s - 1) := by
-    rw [hstep]
-    linarith only [hΔ]
-  exact ⟨g, a, hD, (le_max_left g 0).trans (hrec.trans (max_le hw hle))⟩
-
 end Consensus.EpbsGoldilocks

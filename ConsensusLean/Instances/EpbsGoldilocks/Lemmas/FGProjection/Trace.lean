@@ -109,7 +109,6 @@ theorem cuts_inv {i : Nat} {c : Nat × Nat × Label ep (pubOf E) hn}
       refine ⟨by omega, by simpa using hj, ?_, by simp⟩
       simp only [offs]; omega
 
-
 /-! ## The trace -/
 
 /-- The validator of event `e`. -/
@@ -191,9 +190,6 @@ theorem init_eq (y : Fin (Fintype.card V)) :
 end Fields
 
 /-! ## Keys -/
-
-omit [DecidableEq V] in
-theorem key_init (v : V) : (rho.initWorld v).st.key = rho.ownKey v := rfl
 
 include hn in
 /-- Every node keeps its own key. -/

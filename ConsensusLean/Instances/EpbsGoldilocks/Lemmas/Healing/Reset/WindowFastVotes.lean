@@ -56,96 +56,6 @@ private theorem extends_rootPending' {n : Nat} {Φ : Frame n} {b : Beacon n} (hb
     exact .refl
   · exact Relation.ReflTransGen.single ⟨b, hb, rfl, Or.inl ⟨rfl, hy.symm, hs⟩⟩
 
-/-- **The majority cover for the joint fast locks**, without a drain: the lock writer's
-relayed quorum at the first successor, the previous slot's honest seats at later ones. -/
-theorem majorityCastCover_jointHeld (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon)
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
-    MajorityCastCover r z (JointHeld r σ z) := by
-  refine majorityCastCover_iff.mpr ?_
-  intro l n hl _ P hP hPr a j ha hjz hlt _ hprior hRH hRR q hq hqa hqh A hA b hb hbr
-  have hσl := jointLock_slot_ge hl.1
-  rcases Nat.lt_or_ge (l.slot + 1) a.slot with hnext | hfirst
-  · obtain ⟨S, -, hS, hcount⟩ := laterSlot_voterCover_of_service hv hnc hH hzH hCH hgσ hσl hP ha
-      hjz hnext (fun b' j' hj' hb' hs' => hPr ▸ hprior b' j' hj' hb' hs') hRH hRR hq hqa hqh hA
-      hb hbr
-    exact ⟨S, hS, hcount⟩
-  · have hls : a.slot = l.slot + 1 := by omega
-    obtain ⟨v₀, j', q', x, hW, -, hFW⟩ := jointLock_writer_fast hv hl.1
-    have hlfast : l.fast = true := by
-      rcases jointLock_iff.mp hl.1 with h | ⟨_, _, _, _, _, _, _, _, _, _, _, hf, _⟩
-      · obtain ⟨-, -, -, -, hf, -⟩ := honestFastLock_iff.mp h
-        exact hf
-      · exact hf
-    have hgl : g ≤ 4 * r.1.ΔAC * l.slot :=
-      hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hσl)
-        (by have := r.1.ΔAC_pos; positivity))
-    obtain ⟨S, -, hS, hcount⟩ := first_transfer_cover_of_service hv hnc hnet hzH hCH hgσ hσl
-      hl.2.1 hl.2.2 hW hFW hlfast (restarts_le_of_healthy hv hH hgl v₀ j') hP hPr ha hjz hls
-      hq hqa hqh hA hb hbr
-    refine ⟨S, fun k hk => ?_, hcount⟩
-    obtain ⟨hkp, hk⟩ := hS k hk
-    refine ⟨hkp, hk.imp id fun ⟨c, hc, hck, hcs, hlc⟩ => ⟨c, hc, hck, hcs, ?_⟩⟩
-    exact (extends_rootPending' hb (hbr.trans hPr)).trans hlc
-
-/-- **Joint fast locks are carried by every later honest vote**, without a drain. In a healthy
-run with network service to `z ≤ horizon`, after the GST `g ≤ ts σ` with fewer than half of each
-committee from `σ` faulty, every joint fast lock of floor `σ` held by `z` is below every honest
-HEAD of a later slot emitted by `z`, given the FG fact at the cast and the walk domain and anchor
-on the lock's line (named inputs). -/
-theorem ballotAbove_jointHeld (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon)
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
-    (hFG : FGAtCast r z (JointHeld r σ z))
-    (hDom : ConfWalkDomainBefore r z (JointHeld r σ z))
-    (hAnc : ConfAnchorBefore r z (JointHeld r σ z)) :
-    ∀ l n, JointHeld r σ z l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
-      l.slot < b.slot → BallotAbove r l.target.root b := by
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hQg : ∀ l n, JointHeld r σ z l n → g ≤ 4 * r.1.ΔAC * l.slot :=
-    fun l n hl => hgσ.trans (mul_le_mul_of_nonneg_left
-      (by exact_mod_cast jointLock_slot_ge hl.1) (by linarith))
-  exact ballotAbove_of_joint_sources hv hnc (headRelay_of_netService hv hnet)
-    (countedBefore_iff.mpr fun l n hl =>
-      countedBefore_iff.mp (countedBefore_joint hv hCH) l n hl.1)
-    hQg
-    (sameSlotComparable_mono (fun l n hl => hl.1)
-      (sameSlotComparable_iff.mpr (jointLocks_sameSlot_of_netService hv hnc hnet hCH hgσ)))
-    (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
-    (lockCarryCore_of_majorityCover_before hv hnc hFG hDom hAnc
-      (majorityCastCover_jointHeld hv hnc hnet hzH hH hCH hgσ))
-
-/-- **The vote form for a proposer cover**: a joint fast lock of floor `σ` held by `z` with beacon
-`P` has every honest HEAD of a later slot emitted by `z` run-above `⟨P, PENDING⟩`
-(`ballotAbove_jointHeld` and the binding of honest children, `runExtends_pending_of_anc`). This
-is `habove` of `proposerCover_liveLocks_of_votes` and `proposerCover_committee_of_votes`, for
-all emitted ballots, not only the horizon-honest ones. -/
-theorem runExtends_votes_jointHeld (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon)
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
-    (hFG : FGAtCast r z (JointHeld r σ z))
-    (hDom : ConfWalkDomainBefore r z (JointHeld r σ z))
-    (hAnc : ConfAnchorBefore r z (JointHeld r σ z)) {l : Lock} {n : Nat}
-    (hl : JointHeld r σ z l n)
-    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root) :
-    ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
-      RunExtends r ⟨P.root, .pending⟩ b.target := by
-  intro b j hb hjz hlt
-  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp
-    (ballotAbove_jointHeld hv hnc hnet hzH hH hCH hgσ hFG hDom hAnc l n hl b j hb hjz hlt)
-  have hcoh := heldBlocks_coherent hv hnc
-  obtain rfl : R = P := hcoh.1 (honestBlocks_subset_held hR) (honestBlocks_subset_held hP)
-    (hRr.trans hPr.symm)
-  have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
-  rw [hTr] at h
-  exact h
-
 /-- **The written fast locks of floor `σ` held by `z`**: fast locks of slot at least `σ` with an
 honest writer (`WrittenBy`, `FastWriter`) before the holding cut `n`, held by `z`. The induction
 uses a lock only through its writer and the writer's counted ballot, so this family contains the
@@ -247,38 +157,6 @@ theorem writtenLock_counted (hv : (epbsSystem ep V).Valid r)
   obtain ⟨hR, hab⟩ := ballotAbove_of_runExtends' hv hnc ha hla
   exact ⟨hR, a, i, by omega, ha, has, hla, hab, hah⟩
 
-/-- **Written locks of one slot are comparable** (`sourceLocks_sameSlot` on the writers). -/
-theorem writtenLocks_sameSlot (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
-    (hgσ : g ≤ 4 * r.1.ΔAC * σ) : SameSlotComparable r (WrittenLock r σ z) z := by
-  refine sameSlotComparable_iff.mpr ?_
-  intro l₁ n₁ l₂ n₂ h₁ h₂ hs hsz
-  have hgl : g ≤ 4 * r.1.ΔAC * l₁.slot :=
-    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast h₁.2.2.1)
-      (by have := r.1.ΔAC_pos; positivity))
-  obtain ⟨⟨v₁, j₁, q₁, x₁, hw₁, -⟩, -, hσ₁, -, -⟩ := id h₁
-  obtain ⟨⟨v₂, j₂, q₂, x₂, hw₂, -⟩, -, -, -, -⟩ := id h₂
-  have hR := regularRelayed_of_netService hv hnet
-  have hO := optimisticRelayed_of_netService hv hnet
-  have kind : ∀ {l n v j q x}, WrittenBy r l n v j q x →
-      q.kind = .regular ∨ q.kind = .optimistic := by
-    intro l n v j q x hw
-    rcases Compat.confirms_iff.mp (writtenBy_iff.mp hw).2.2.2.2.2.2.1 with ⟨h, -⟩ | ⟨h, -⟩
-    · exact Or.inl h
-    · exact Or.inr h
-  have hnode : NodesComparable r l₁.target l₂.target := by
-    rcases kind hw₁ with hk₁ | hk₁ <;> rcases kind hw₂ with hk₂ | hk₂
-    · exact regular_written_comparable hv hnc hR hw₁ hw₂ hk₁ hk₂ hs hgl hsz
-    · exact nodesComparable_iff.mpr (nodesComparable_iff.mp
-        (optimistic_regular_comparable hv hnc hO hw₂ hw₁ hk₂ hk₁ hs.symm (hs ▸ hgl)
-          (hs ▸ hsz))).symm
-    · exact optimistic_regular_comparable hv hnc hO hw₁ hw₂ hk₁ hk₂ hs hgl hsz
-    · exact optimistic_optimistic_comparable hv hnc hCH (honestEmitsOnce_of_run hv) hw₁ hw₂
-        hk₁ hk₂ hs hσ₁ (by linarith only [hsz, hzH, r.1.ΔAC_pos])
-  exact rootsComparable_of_nodesComparable hv hnc (writtenLock_counted hv hnc hzH hCH h₁).1
-    (writtenLock_counted hv hnc hzH hCH h₂).1 hnode
-
 /-- **The majority cover for the written fast locks**, without a drain: the lock writer's
 relayed quorum at the first successor, the previous slot's honest seats at later ones. -/
 private theorem majorityCastCover_of_writtenLock (hv : (epbsSystem ep V).Valid r)
@@ -316,82 +194,6 @@ theorem majorityCastCover_writtenLock (hv : (epbsSystem ep V).Valid r)
     MajorityCastCover r z (WrittenLock r σ z) :=
   majorityCastCover_of_writtenLock hv hnc hnet hzH hH hCH hgσ (fun _ _ h => h)
 
-/-- **Written fast locks are carried by every later honest vote**, without a drain. In a
-healthy run with network service to `z ≤ horizon`, after the GST `g ≤ ts σ` with fewer than half
-of each committee from `σ` faulty, every written fast lock of floor `σ` held by `z` is below
-every honest HEAD of a later slot emitted by `z`, given the FG fact at the cast and the walk
-domain and anchor on the lock's line from strictly earlier events (named inputs). -/
-theorem ballotAbove_writtenLock (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon)
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
-    (hFG : FGAtCast r z (WrittenLock r σ z))
-    (hDom : ConfWalkDomainBefore r z (WrittenLock r σ z))
-    (hAnc : ConfAnchorBefore r z (WrittenLock r σ z)) :
-    ∀ l n, WrittenLock r σ z l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
-      l.slot < b.slot → BallotAbove r l.target.root b := by
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hQg : ∀ l n, WrittenLock r σ z l n → g ≤ 4 * r.1.ΔAC * l.slot :=
-    fun l n hl => hgσ.trans (mul_le_mul_of_nonneg_left
-      (by exact_mod_cast hl.2.2.1) (by linarith))
-  exact ballotAbove_of_joint_sources hv hnc (headRelay_of_netService hv hnet)
-    (countedBefore_iff.mpr fun l n hl => by
-      obtain ⟨-, a, j, hj, ha, has, -, hab, -⟩ := writtenLock_counted hv hnc hzH hCH hl
-      exact ⟨a, j, hj, ha, has, hab⟩)
-    hQg (writtenLocks_sameSlot hv hnc hnet hzH hCH hgσ)
-    (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
-    (lockCarryCore_of_majorityCover_before hv hnc hFG hDom hAnc
-      (majorityCastCover_writtenLock hv hnc hnet hzH hH hCH hgσ))
-
-/-- **The vote form for a proposer cover**: a written fast lock of floor `σ` held by `z` with
-beacon `P` has every honest HEAD of a later slot emitted by `z` run-above `⟨P, PENDING⟩`
-(`ballotAbove_writtenLock` and the binding of honest children, `runExtends_pending_of_anc`). This
-is `habove` of `proposerCover_liveLocks_of_votes` and `proposerCover_committee_of_votes`, for
-all emitted ballots, not only the horizon-honest ones. -/
-theorem runExtends_votes_writtenLock (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon)
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
-    (hFG : FGAtCast r z (WrittenLock r σ z))
-    (hDom : ConfWalkDomainBefore r z (WrittenLock r σ z))
-    (hAnc : ConfAnchorBefore r z (WrittenLock r σ z)) {l : Lock} {n : Nat}
-    (hl : WrittenLock r σ z l n)
-    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root) :
-    ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
-      RunExtends r ⟨P.root, .pending⟩ b.target := by
-  intro b j hb hjz hlt
-  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp
-    (ballotAbove_writtenLock hv hnc hnet hzH hH hCH hgσ hFG hDom hAnc l n hl b j hb hjz hlt)
-  have hcoh := heldBlocks_coherent hv hnc
-  obtain rfl : R = P := hcoh.1 (honestBlocks_subset_held hR) (honestBlocks_subset_held hP)
-    (hRr.trans hPr.symm)
-  have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
-  rw [hTr] at h
-  exact h
-
-/-- **The vote form at an honest entry's warm fast lock** (`runExtends_votes_writtenLock` with
-`writtenLock_of_entry`): for a fast lock in the pre-state of an honest logged entry at event `j`
-by `z`, of slot at least `σ`, every honest HEAD of a later slot emitted by `z` is run-above the
-PENDING node of the lock's beacon. -/
-theorem runExtends_votes_entryLock (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon)
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
-    (hFG : FGAtCast r z (WrittenLock r σ z))
-    (hDom : ConfWalkDomainBefore r z (WrittenLock r σ z))
-    (hAnc : ConfAnchorBefore r z (WrittenLock r σ z)) {y : V} {j p : Nat}
-    (hy : r.2.point.HonestAt y (evtTime r j))
-    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
-    {l : Lock} (hl : l ∈ e.acPre.locks) (hf : l.fast = true) (hσ : σ ≤ l.slot)
-    (hz : evtTime r j ≤ z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
-    (hPr : P.root = l.target.root) :
-    ∀ b i, EmittedAt r b i → r.2.cutTime (i + 1) ≤ z → l.slot < b.slot →
-      RunExtends r ⟨P.root, .pending⟩ b.target :=
-  runExtends_votes_writtenLock hv hnc hnet hzH hH hCH hgσ hFG hDom hAnc
-    (writtenLock_of_entry hv hy he hl hf hσ hz) hP hPr
 open Goldilocks in
 /-- **The FG fact at the cast for the written locks, in a frame window.** In a clean run with a
 frame window `[lo, hi]` from `ts σ` and the FG margin, every later honest cast by `z ≤ hi` of a
@@ -645,45 +447,6 @@ theorem majorityCastCover_of_writtenAny (hv : (epbsSystem ep V).Valid r)
         exact absurd h (not_lt.mpr (signer_filter_card_le_one _ k c huniq))
     · have := Finset.card_sdiff_of_subset hSsub
       omega
-
-theorem majorityCastCover_writtenAny (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon)
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
-    MajorityCastCover r z (WrittenAny r σ z) :=
-  majorityCastCover_of_writtenAny hv hnc hnet hzH hH hCH hgσ (fun _ _ h => h)
-
-/-- **Written locks of any kind are carried by every later honest vote**, without a drain
-(`ballotAbove_of_joint_sources` over `WrittenAny`). Named inputs as `ballotAbove_writtenLock`,
-over `WrittenAny`. -/
-theorem ballotAbove_writtenAny (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon)
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
-    (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat))
-    (hFG : FGAtCast r z (WrittenAny r σ z))
-    (hDom : ConfWalkDomainBefore r z (WrittenAny r σ z))
-    (hAnc : ConfAnchorBefore r z (WrittenAny r σ z)) :
-    ∀ l n, WrittenAny r σ z l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
-      l.slot < b.slot → BallotAbove r l.target.root b := by
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hgσ' : g ≤ 4 * r.1.ΔAC * σ :=
-    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ σ by omega))
-      (by linarith))
-  have hQg : ∀ l n, WrittenAny r σ z l n → g ≤ 4 * r.1.ΔAC * l.slot :=
-    fun l n hl => hgσ'.trans (mul_le_mul_of_nonneg_left
-      (by exact_mod_cast hl.2.1) (by linarith))
-  exact ballotAbove_of_joint_sources hv hnc (headRelay_of_netService hv hnet)
-    (countedBefore_iff.mpr fun l n hl => by
-      obtain ⟨-, a, j, hj, ha, has, -, hab, -⟩ :=
-        writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ hl
-      exact ⟨a, j, hj, ha, has, hab⟩)
-    hQg (writtenAny_sameSlot hv hnc hnet hzH hH hCH hσ1 hgσ)
-    (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
-    (lockCarryCore_of_majorityCover_before hv hnc hFG hDom hAnc
-      (majorityCastCover_writtenAny hv hnc hnet hzH hH hCH hgσ'))
 
 /-! ### The combined beacon and status induction -/
 

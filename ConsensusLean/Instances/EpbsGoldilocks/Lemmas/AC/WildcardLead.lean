@@ -62,24 +62,6 @@ theorem covered_child_leads (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) �
   rw [Finset.inter_eq_right.mpr hSP] at h3
   omega
 
-open Classical in
-/-- **An optimistic quorum leads.** `covered_child_leads` for a three-quarter cover of a committee
-of size `c` holding all participants, with fewer than half of `c` equivocators in the cover. -/
-theorem quorum_child_leads (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    {V : Declaration sp.n Node} {b : Node} {c : Nat} (S E : Finset (Fin sp.n))
-    (hS : ∀ k ∈ S, k ∈ V.participants ∧
-      (1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
-        ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧ Extends Φ b a.target))
-    (hE : ∀ k ∈ S, 1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card → k ∈ E)
-    (hq : 3 * c ≤ 4 * S.card) (hP : V.participants.card ≤ c) (hE2 : 2 * E.card < c)
-    {B C : Beacon sp.n} {st : Status} (hB : B ∈ Φ.tree) (hC : C ∈ Φ.tree)
-    (hBind : ChildBinds B C st) (hCb : Extends Φ ⟨C.root, .pending⟩ b) :
-    V.participants.card < 2 * V.score (Extends Φ ⟨C.root, .pending⟩) true ∧
-      ∀ D ∈ Φ.tree, ChildBinds B D st → D ≠ C →
-        V.score (Extends Φ ⟨D.root, .pending⟩) true <
-          V.score (Extends Φ ⟨C.root, .pending⟩) true :=
-  covered_child_leads hRoot S E hS hE (by omega) hB hC hBind hCb
-
 end Consensus.EpbsGoldilocks.AC
 
 end

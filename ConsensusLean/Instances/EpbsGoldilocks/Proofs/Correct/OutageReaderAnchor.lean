@@ -265,68 +265,6 @@ theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run}
     ((evtTime_mono hv hj' hi₀l).trans (le_max_left _ _)) (hDhi.trans hhor) (hbsl ▸ hlook) hR)
     hlb
 
-/-- **The gate anchor from the producer lines** (`outage_reader_gate_anchor_of_locks` with
-`hlocks` from `outage_gate_locks_compatible`; the gate's floor comparability is the anchor's own
-premise `Φ.F ⪯ a`, moved to the run). -/
-theorem outage_reader_gate_anchor_of_lines {r : (epbsSystem ep V).Run}
-    {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j σ : Nat} {P : Node}
-    {e : LogEntry (Family.params (Reads.atCut r y j))}
-    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
-    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
-    (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀)
-    (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
-    (below : RunExtends r (confirmedRead r x T) P) (hσT : 4 * r.1.ΔAC * σ ≤ T)
-    (hholder : y ∈ (r.2.point.retain
-      (outageWinEnd (clock ep (Model.pubOf r.1) hn) b₁ r.2.horizon)).readyAt
-        (max ((epbsSystem ep V).cDur (epbsContract ep) r) ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1))
-        (outageWinEnd (clock ep (Model.pubOf r.1) hn) b₁ r.2.horizon))
-    (hy : ReadyRead ep r y t) (hrestore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
-    (hjk : j < ((epbsSystem ep V).trace r).endCut t)
-    (hev : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
-    (he : (eventLog r y j)[0]? = some e)
-    (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node)
-    (hreg : ∀ (v₁ : V) (j₁ : Nat) (q : Tally (Fintype.card V)) (x' : Node),
-      j₁ < r.2.events.length → r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)) →
-      q ∈ Reads.talliesAt r v₁ j₁ → q.kind = .regular →
-      Compat.Confirms (Family.params (Reads.atCut r v₁ j₁)) q x' →
-      b₁ ≤ 4 * r.1.ΔAC * q.slot + r.1.ΔAC → CompatibleNodes r (confirmedRead r x T) x')
-    (line : OutageHolderLine (r := r) hn T b₀ b₁ (confirmedRead r x T) j)
-    (hrest : ∀ (v : HeadVote (Fintype.card V)) (i : Nat) (d : Time), EmittedAt r v i →
-      b₁ ≤ 4 * r.1.ΔAC * v.slot + r.1.ΔAC → evtTime r i ≤ d → d ≤ r.2.horizon →
-      max 0 (d - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ 4 * r.1.ΔAC * v.slot →
-      r.2.key v.signer ∈ (r.2.point.retain d).readyAt
-        (max ((epbsSystem ep V).cDur (epbsContract ep) r)
-          ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1)) d →
-      RunExtends r (confirmedRead r x T) v.target) :
-    let a := confirmedRead r x T
-    let sp := Family.params (Reads.atCut r y j)
-    let A := eraseState e.acPre
-    let Φ := eraseFrame ℓ.frame
-    Extends Φ ⟨Φ.F.root, .pending⟩ a →
-      Extends Φ a (AC.anchor sp A Φ (evtTime r j)) ∨
-        Extends Φ (AC.anchor sp A Φ (evtTime r j)) a := by
-  intro a sp A Φ hFa
-  have hv := clean.1
-  have hjl : j ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1.le
-  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
-  have hyj : r.2.point.HonestAt y (r.2.cutTime j) := fun hf => hy.2.2.1 (r.2.faultyAt_mono
-    ((hmono j _ hjk.le (Nat.findGreatest_le _)).trans (cutTime_endCut_le hv (by
-      have := hy.1; linarith [r.1.ΔAC_pos]))) hf)
-  have hsub := store_subset_honestBlocks hv hjl hyj
-  have hfloor : CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ := by
-    have hΦ : Φ = eraseFrame (Goldilocks.Node.frame (Reads.atCut r y j).node) := by
-      change eraseFrame ℓ.frame = _; rw [hframe]
-    rw [hΦ] at hFa
-    have hF : (Reads.atCut r y j).node.fg.F ∈ HonestBlocks r := hsub
-      (Goldilocks.Store.cache_invariants _ _ _ _
-        (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1).1
-    have htree : (Goldilocks.Node.frame (Reads.atCut r y j).node).tree ⊆ HonestBlocks r :=
-      fun _ h => hsub h.1
-    exact Or.inr ⟨_, hF, extends_of_erase htree hFa⟩
-  exact outage_reader_gate_anchor_of_locks clean hy hjk hev he hframe
-    (outage_gate_locks_compatible clean adm hout hn pre kernel origin below hσT hholder hy
-      hrestore hjk hev hfloor hreg line hrest) hFa
-
 end Consensus.EpbsGoldilocks.Correct
 
 end

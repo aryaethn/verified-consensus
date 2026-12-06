@@ -290,20 +290,6 @@ theorem confWalkDomainPending_of_counted {g z : Time} {σ s₀ N M : Nat} {top :
       ⟨xB, iB, hiB, hxiB, hBiB, B.slot, by omega, htB⟩ (by omega) x hFx
       (hxl.trans hRBf)
 
-/-- **The walk domain up to a written fast lock's PENDING node, in a frame window**
-(`confWalkDomainPending_of_counted` with `writtenLock_counted`). -/
-theorem confWalkDomainPending_writtenLock {g z : Time} {σ s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon) (hCH : CommitteeHonestHalf r σ)
-    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hzN : z ≤ slotStart r N + 2 * r.1.ΔAC)
-    (hseed : ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
-      B.slot ≤ σ) :
-    ConfWalkDomainPending r z (WrittenLock r σ z) :=
-  confWalkDomainPending_of_counted hh hnet hzH (fun l n hl => by
-    obtain ⟨-, c, ic, -, hc, hcs, hlc, -, hch⟩ := writtenLock_counted hh.1.1 hh.1.2 hzH hCH hl
-    exact ⟨hl.2.2.1, c, ic, hc, hcs, hlc, hch⟩) hW hg hzN hseed
-
 /-- **The walk domain up to a written lock's PENDING node, fast or slow, in a frame window**
 (`confWalkDomainPending_of_counted` with `writtenAny_counted`; the window start bounds `g` below
 `ts(σ - 1)`). -/

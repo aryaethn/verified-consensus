@@ -145,13 +145,6 @@ theorem confWalkDomainPending_of_writtenAny_warm {g z lo hi : Time} {M σ : Nat}
     hkj hWk (by omega) hWs hBlocks hEnv hObs (by rw [hfreeze]; exact hkt) aq dq hdw x hFx
     (hxP.trans hPW')
 
-theorem confWalkDomainPending_writtenAny_warm {g z lo hi : Time} {M σ : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hn : NetService r g z)
-    (hzH : z ≤ r.2.horizon) (hW : FrameWindow r lo hi M top J)
-    (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ) (hgσ : g ≤ slotStart r (σ - 1))
-    (hlo : lo ≤ slotStart r σ) (hzhi : z ≤ hi) : ConfWalkDomainPending r z (WrittenAny r σ z) :=
-  confWalkDomainPending_of_writtenAny_warm hh hn hzH hW hCH hσ1 hgσ hlo hzhi (fun _ _ h => h)
-
 /-- A live older caster lock has a label inside the held slow source's saved window.
 The warm margin places that label after GST, so the two writing reads can be compared
 using service alone. -/
@@ -350,99 +343,6 @@ theorem walk_anchor_comparable_of_clipping {sp : Goldilocks.AC.ACParams}
     obtain rfl := hk (by omega)
     obtain ⟨l₂, hl₂, he, hr, hslot, -, -, -, hpath⟩ := AC.mem_live hl₀
     exact (comparable_of_extends hRoot (hkeep l₂ hl₂ (by omega) he hr).symm hpath).symm
-
-/-- A retained label with a writer in the preceding slot is comparable with the
-PENDING source: the writer's earlier counted ballot, or same-slot writer comparison,
-supplies the comparison. Regular writers cannot have this recent a label. -/
-private theorem retained_pending_comparable_of_older_writer {g z : Time} {σ n j : Nat}
-    (hh : HealthyRun r g) (hn : NetService r g z) (hzH : z ≤ r.2.horizon)
-    (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ) (hgσ : g ≤ slotStart r (σ - 1))
-    {l old : Lock} (hl : WrittenAny r σ z l n)
-    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a j) (hjz : evtTime r j ≤ z)
-    (hla : l.slot < a.slot) (hold : old.slot + 1 = a.slot)
-    {i : Nat} {p : Tally (Fintype.card V)} {x : Node}
-    (hw : WrittenBy r old (j + 1) (r.2.key a.signer) i p x)
-    (hgap : p.kind = .regular → old.slot + 2 ≤ a.slot)
-    (hfast : p.kind = .optimistic → old.fast = true)
-    (hprior : ∀ c k, k < j → EmittedAt r c k → l.slot < c.slot → BallotAbove r l.target.root c) :
-    NodesComparable r ⟨l.target.root, .pending⟩ old.target := by
-  have hv := hh.1.1
-  have hnc := hh.1.2
-  have hnreg : p.kind ≠ .regular := fun hp => by have := hgap hp; omega
-  have hσl := hl.2.1
-  have hw' : WrittenAny r σ z old (j + 1) :=
-    ⟨⟨_, i, p, x, hw, hfast, fastWriter_iff.mpr fun hp => (hnreg hp).elim⟩,
-      by omega, emittedAt_lt_length hv ha, hjz⟩
-  have hΔ := r.1.ΔAC_pos
-  have hnonneg : (0 : Time) ≤ 4 * r.1.ΔAC := by positivity
-  rcases Nat.lt_or_eq_of_le (show l.slot ≤ old.slot by omega) with hs | hs
-  · obtain ⟨-, b, k, -, hb, hbs, hExt, -, -⟩ :=
-      writtenAny_counted hv hnc hn hzH hh.2.2 hCH hσ1 hgσ hw'
-    have hkj : k < j := by
-      by_contra! h
-      exact (emittedAt_time_lt hv hb ha (by omega)).not_ge
-        (cutTime_le hv (by omega) (emittedAt_lt_length hv hb))
-    exact nodesComparable_of_common hv hnc (ballotAbove_pending hv hnc
-      (hprior b k hkj hb (by omega))) hExt
-  · have hgσ' : g ≤ slotStart r σ := hgσ.trans
-      (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Nat.sub_le σ 1)) hnonneg)
-    have hsz : slotStart r l.slot + 3 * r.1.ΔAC ≤ z := by
-      have ht := (emittedAt_time hv ha).1
-      have ha' : (a.slot : Int) = (l.slot : Int) + 1 := by omega
-      rw [ha', mul_add, mul_one] at ht
-      change slotStart r l.slot + 4 * r.1.ΔAC ≤ evtTime r j at ht
-      linarith only [ht, hjz, hΔ]
-    obtain ⟨P, hP, hPr⟩ := (writtenAny_counted hv hnc hn hzH hh.2.2 hCH hσ1 hgσ hl).1
-    have hP' : RunExtends r ⟨l.target.root, .pending⟩ l.target := by
-      have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hP (.refl : Anc _ P P)
-        l.target.status
-      rwa [hPr] at h
-    rcases nodesComparable_iff.mp
-        (writtenAny_sameSlot_nodes hv hnc hn hzH hCH hgσ' l n old (j + 1) hl hw' hs hsz) with h | h
-    · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hP' h))
-    · exact nodesComparable_of_common hv hnc hP' h
-
-/-- Choose the actual walk input with its lock origins. Every retained label compares
-with the source's PENDING prefix, using only earlier beacon carry and same-slot reads. -/
-theorem walkInput_retained_pending_comparable {g z : Time} {σ n j : Nat}
-    (hh : HealthyRun r g) (hn : NetService r g z) (hzH : z ≤ r.2.horizon)
-    (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ) (hgσ : g ≤ slotStart r (σ - 1))
-    {l : Lock} (hl : WrittenAny r σ z l n) {a : HeadVote (Fintype.card V)}
-    (ha : EmittedAt r a j) (hjz : evtTime r j ≤ z) (hla : l.slot < a.slot)
-    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
-    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
-    (hroot : ∃ B ∈ q.frame.tree, B.root = l.target.root)
-    (hprior : ∀ c i, i < j → EmittedAt r c i → l.slot < c.slot → BallotAbove r l.target.root c) :
-    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
-    ∃ A, WalkInput sp q false A ∧ ∀ old ∈ A.locks, sp.slot q.time - 1 ≤ old.slot →
-      (∃ B ∈ q.frame.tree, B.root = old.target.root) →
-      Extends q.frame old.target ⟨l.target.root, .pending⟩ ∨
-        Extends q.frame ⟨l.target.root, .pending⟩ old.target := by
-  intro sp
-  have hv := hh.1.1
-  have hnc := hh.1.2
-  have hj := emittedAt_lt_length hv ha
-  have hHon : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := by
-    change r.2.point.HonestAt _ (evtTime r j)
-    rwa [(head_cast_sends hv hq hqa).2.1]
-  have hσl := hl.2.1
-  have hhalf := committeeHonestHalf_iff.mp hCH a.slot (by omega)
-    ((emittedAt_time hv ha).1.trans (hjz.trans hzH))
-  obtain ⟨A, hA, hOrigins⟩ := walkInput_of_head_cast_lock_origins hv hq hqa hHon hhalf
-  obtain ⟨_, hcast⟩ := castState_of_tally hv hq hqa
-  have hslot : a.slot = sp.slot q.time := (castState_iff.mp hcast).2.2.1
-  refine ⟨A, hA, fun old hold hkeep hOldRoot => ?_⟩
-  rw [← hslot] at hkeep
-  have hc : NodesComparable r ⟨l.target.root, .pending⟩ old.target := by
-    rcases hOrigins old hold with ⟨b, i, hi, hb, hbs, hExt⟩ |
-      ⟨hs, i, p, x, hw, hgap, hfast, -⟩
-    · exact nodesComparable_of_common hv hnc (ballotAbove_pending hv hnc
-        (hprior b i hi hb (by omega))) hExt
-    · exact retained_pending_comparable_of_older_writer hh hn hzH hCH hσ1 hgσ hl
-        ha hjz hla (by omega) hw hgap hfast hprior
-  rcases nodesComparable_iff.mp hc with h | h
-  · exact Or.inr (runExtends_in_cast hv hnc hq hqa hj hHon h hroot hOldRoot)
-  · exact Or.inl (runExtends_in_cast hv hnc hq hqa hj hHon h hOldRoot hroot)
 
 /-- Reuse the joint induction on sources projected to PENDING. Its earlier-event node
 hypothesis then carries only PENDING prefixes; no terminal status step is needed. -/
@@ -670,51 +570,6 @@ theorem castDomain_status_of_binding_witness {g z lo hi : Time} {M : Nat} {top :
   exact windowStatus_domain_below_seed hh.1 hW hL
     (horizon_faults_below_intersection hh.2.2.2.1.1) hq hqb hjb hjl hjh hkj hWk
     (by omega) hWs hx hWx hk aq dq hd
-
-/-- A kept EMPTY target is in a later cast's recorded domain in a served window.
-The source-slot time bounds cover the actual chooser, not just the counted supporter. -/
-theorem castDomain_of_kept_empty {g z lo hi : Time} {M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hn : NetService r g z)
-    (hW : FrameWindow r lo hi M top J) {l : Lock} (hChosen : SupportersChoseTarget r l)
-    (hst : l.target.status = .empty) {R : Beacon (Fintype.card V)} (hR : R ∈ HonestBlocks r)
-    (hRr : R.root = l.target.root) {a b : HeadVote (Fintype.card V)} {i j : Nat}
-    (ha : EmittedAt r a i) (has : a.slot = l.slot) (hxa : RunExtends r l.target a.target)
-    (hb : EmittedAt r b j) (hab : l.slot < b.slot) (hg : g ≤ slotStart r l.slot)
-    (hil : lo ≤ slotStart r l.slot) (hih : slotStart r l.slot + r.1.ΔAC ≤ hi)
-    (hjz : evtTime r j ≤ z) (hjl : lo ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
-    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key b.signer) j)
-    (hqb : q.emittedHead = some b) (hx : ∃ P ∈ q.frame.tree, P.root = l.target.root)
-    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq)) : dq l.target := by
-  have hv := hh.1.1
-  have bounds : ∀ {c k}, EmittedAt r c k → c.slot = l.slot →
-      lo ≤ evtTime r k ∧ evtTime r k ≤ hi := by
-    intro c k hc hcs
-    have ht := emittedAt_time hv hc
-    simpa only [hcs] using And.intro (hil.trans (hcs ▸ ht.1)) ((hcs ▸ ht.2).trans hih)
-  have haTime := bounds ha has
-  obtain ⟨c, k, p, hc, hcs, hp, W, hWt, hWV, hCase⟩ :=
-    cast_witness_of_kept_empty hh hW hChosen hst hR hRr ha has hxa haTime.1 haTime.2
-  have hcTime := bounds hc hcs
-  have hcb : c.slot < b.slot := hcs ▸ hab
-  rcases hCase with hr | hWx
-  · obtain ⟨hL, _, t, htj, hWt', ht⟩ := viableWitness_stored_before_cast_freeze hh hn hW hc hb
-      hcb (hcs ▸ hg) hjz hcTime.1 hcTime.2 hjl hjh hp hWt hWV
-    obtain ⟨q', hq', hqb', hhon⟩ := emittedAt_iff.mp hb
-    have hHon := (head_cast_sends hv hq' hqb').2.1 ▸ hhon
-    obtain ⟨A, hA⟩ := castState_of_tally hv hq hqb
-    obtain ⟨⟨-, hKeep, _, _⟩, -, -, -, -, -, hWalk, -⟩ := castState_iff.mp hA
-    have hs : 0 < b.slot := by omega
-    have hEq : (⟨W.root, .empty⟩ : Node) = l.target := by rw [hr, ← hst]
-    rw [← hEq]
-    refine windowStatus_domain_at_viableHead hh.1 hW hL
-      (horizon_faults_below_intersection hh.2.2.2.1.1) hq hqb hHon hjl hjh htj hWt'
-      hKeep (status := .empty) ?_ (fun h => nomatch h) aq dq ?_
-    · rw [(cast_times hv hq hqb hs).2.1]
-      exact ht
-    · unfold WalkInput at hWalk
-      rwa [hWalk]
-  · exact castDomain_status_of_binding_witness hh hn hW hc hb hcb (hcs ▸ hg) hjz
-      hcTime.1 hcTime.2 hjl hjh hp hWt hWV hq hqb hx hWx hd
 
 end Consensus.EpbsGoldilocks
 

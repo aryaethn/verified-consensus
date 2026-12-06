@@ -123,38 +123,6 @@ theorem nonfinal_proposal_window (r : (epbsSystem ep V).Run)
 
 namespace Correct
 
-set_option backward.isDefEq.respectTransparency false in
-theorem sleepyLive_of_readPoint (service : RegimeService ep V) (sleepy : SleepyLayer1 ep V)
-    (localRead : LocalReadPoint ep V) :
-    SleepyLive ep V := by
-  intro cap out hcap hout X r hv ⟨hs, hp⟩
-  by_cases hc : (epbsSystem ep V).Excuse r
-  · exact Or.inr hc
-  left
-  have ho : out = .confirmed := by
-    rcases hcap with rfl | rfl <;> exact (Option.some.inj hout).symm
-  subst out
-  have clean : CleanRun r := ⟨hv.1, hc⟩
-  have run : SleepyRun r := ⟨clean, hv.2, hs⟩
-  have frames := sleepy.frames r run
-  have sync := service.sleepy r hv.1 hc hv.2 hs
-  intro x t d hx hd hh v hv'
-  let first := max t 0 + r.1.ΔAC
-  have h0 : max (0 : Time) 0 ≤ first := by
-    rw [max_self]
-    exact add_nonneg (le_max_right t 0) r.1.ΔAC_pos.le
-  obtain ⟨i, B, hB, hpos, ht, hready, hmargin, hinput⟩ :=
-    nonfinal_proposal_window r hcap X hv.1 hp h0 hd hh
-  have hread : ReadyRead ep r v d := ⟨by linarith [r.1.ΔAC_pos, le_max_right t 0], hh, hv'⟩
-  obtain ⟨status, hm⟩ := confirmed_proposal_onChain localRead clean hB.1 hread
-    (sleepy.ProposalCoverage r run sync frames i B hB.1 hready
-      (by rw [proposed_time hB.1]; exact hB.2) v d hmargin hread)
-  have ht0 : 0 ≤ t := by obtain ⟨_, _, hτ, hτt, _⟩ := hx; exact hτ.trans hτt
-  have htp : t + r.1.ΔAC < evtTime r i := (add_le_add_left (le_max_left t 0) _).trans_lt ht
-  apply tx_mem_readAt_of_onChain hpos hm
-  rw [hinput]
-  exact tx_mem_mempool_of_ready hs.1 hx ht0 htp hready
-
 end Correct
 end Consensus.EpbsGoldilocks
 

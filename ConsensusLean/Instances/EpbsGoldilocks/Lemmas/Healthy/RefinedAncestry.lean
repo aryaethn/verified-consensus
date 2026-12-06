@@ -42,26 +42,6 @@ theorem extends_pending_of_anc_sub {n : Nat} {Φ : Frame n} {T : Set (Beacon n)}
       ⟨P, sub hp.1, rfl, Or.inl ⟨rfl, rfl, hne⟩⟩
     exact (ih.tail hsplit).tail ⟨P, sub hp.1, rfl, Or.inr ⟨rfl, Q, sub hp.2.1, rfl, hs⟩⟩
 
-/-- Lift finalized motion in the post-event store to the pending endpoints of the
-honest refined run. The native node-chain invariant supplies the child binding
-on each edge of the replayed path. -/
-theorem runExtends_of_floor_advance {V : Type} [Fintype V] [DecidableEq V]
-    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {y : V} {i : Nat} (honest : HonestCut r y (i + 1))
-    (bound : BoundTree (Reads.atCut r y (i + 1)).node.fg.tree)
-    (hf : (Reads.atCut r y (i + 1)).node.fg.F ∈ (Reads.atCut r y (i + 1)).node.fg.tree)
-    (advance : Goldilocks.Anc (Reads.atCut r y (i + 1)).node.fg.tree
-      (Reads.atCut r y i).node.fg.F (Reads.atCut r y (i + 1)).node.fg.F) :
-    RunExtends r ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩
-      ⟨(Reads.atCut r y (i + 1)).node.fg.F.root, .pending⟩ := by
-  let U := (Reads.atCut r y (i + 1)).node.fg
-  have mono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
-  have sub : U.tree ⊆ HonestBlocks r := by
-    intro B hB
-    exact ⟨y, i + 1, r.2.cutTime (i + 1), honest.1, mono 0 _ (Nat.zero_le _) honest.1,
-      fun k hk => mono (k + 1) _ hk honest.1, honest.2, hB⟩
-  exact ⟨U.F, sub hf, extends_pending_of_anc_sub sub bound advance⟩
-
 end Consensus.EpbsGoldilocks
 
 end

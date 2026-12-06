@@ -75,25 +75,6 @@ theorem report_entry_source {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
     exact ⟨x, L, rfl, hdom, hL, hfast ▸ hf, hs ▸ hage, hexp, hroot, hxl.trans hlL⟩
   · contradiction
 
-/-- A successful report is a raw prefix of its own stored fast lock, in the report frame.
-The lock can be ahead of the returned beacon because `live` clips the target. -/
-theorem report_entry_ancestor_of_lock {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
-    {E : Beacon (Fintype.card V)} (hreport : ReportEntry r y i p Φ E)
-    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) :
-    ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ l ∈ e.acPre.locks, l.fast = true ∧
-      ∃ R ∈ Φ.tree, eraseBlock R = E ∧ ∃ T ∈ Φ.tree, T.root = l.target.root ∧ Φ.Anc R T := by
-  obtain ⟨e, he, -, -, -, -, x, l, rfl, hdom, hl, hf, -, -, ⟨D, hD, hDr⟩, hxl⟩ :=
-    report_entry_source hreport
-  obtain ⟨X, hX, hXr, _⟩ := hdom
-  obtain ⟨hE, hEr⟩ := AC.beacon_spec (sp := Family.params (Reads.atCut r y i))
-    (Φ := eraseFrame Φ) ⟨X, hX.1, hXr⟩
-  obtain ⟨R, hR, hRE⟩ := hE
-  obtain ⟨T, hT, hTD⟩ := hD
-  have hRr : R.root = x.root := (congrArg Goldilocks.Block.root hRE).trans hEr
-  have hTr : T.root = l.target.root := (congrArg Goldilocks.Block.root hTD).trans hDr
-  exact ⟨e, he, l, hl, hf, R, hR, hRE, T, hT, hTr,
-    anc_of_erased_extends hroot hR hT hRr hTr hxl⟩
-
 /-- A released proposal has the slot clock at the event's post-cut. -/
 theorem proposed_evtTime {i : Nat} {B : Beacon (Fintype.card V)}
     (h : Proposed ep r i B) : evtTime r i = slotStart r B.slot := by
@@ -122,46 +103,6 @@ theorem honestBlocks_of_proposal_held (hv : (epbsSystem ep V).Valid r)
   intro k hk
   exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
     (k + 1) (i + 1) (by omega) hi
-
-/-- The unique new proposer tally identifies the parent edge of the signed child.
-The raw representative need not be the erased head returned by the walk. -/
-theorem proposed_parent_of_walk {i : Nat} {C P : Beacon (Fintype.card V)}
-    (hC : Proposed ep r i C) (q : Tally (Fintype.card V))
-    (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i) (hk : q.kind = .proposer)
-    (hhead : ∀ L : Family.Local ep (Model.pubOf r.1),
-      let w := AC.walk (Family.params L) (eraseState L.node.ac)
-        (eraseFrame (Goldilocks.Node.frame L.node)) (slotStart r C.slot) true
-      w.1.tallies = q :: (eraseState L.node.ac).tallies → P.root = w.2.2.head.root) :
-    C.parent = some P.root := by
-  obtain ⟨L, _, q', _, hw, _, huniq, hp, _⟩ := proposed_walk hC (proposed_slot_pos hC)
-  have hq' := huniq q hq hk
-  subst q'
-  exact hp.trans (congrArg some (hhead L hw).symm)
-
-/-- A transfer through an erased proposal walk proves ancestry of the raw signed
-child, without having to decide whether it binds the FULL or EMPTY status. -/
-theorem anc_proposal_of_erased_extends {Φ : Frame (Fintype.card V)}
-    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hsub : Φ.tree ⊆ HonestBlocks r)
-    {B P C : Beacon (Fintype.card V)} {a b : Node} (hB : B ∈ Φ.tree) (hP : P ∈ Φ.tree)
-    (ha : B.root = a.root) (hb : P.root = b.root) (h : Extends (eraseFrame Φ) a b)
-    (hC : C ∈ HonestBlocks r) (hedge : C.parent = some P.root) : Anc (HonestBlocks r) B C :=
-  ((anc_of_erased_extends hroot hB hP ha hb h).mono hsub).tail ⟨hsub hP, hC, hedge⟩
-
-/-- Supply the parent witness for a chosen report. If the report's line is at or
-below finality, the frame is enough. Otherwise a viable line needs a refined
-walk transfer all the way to the node at the signed parent's root. -/
-theorem proposal_parent_of_finalized_or_viable {Φ : Frame (Fintype.card V)}
-    (hsub : Φ.tree ⊆ HonestBlocks r) (hroot : Set.InjOn Goldilocks.Block.root Φ.tree)
-    {B P C : Beacon (Fintype.card V)} {tip : Node} (hP : P ∈ Φ.tree)
-    (hFP : Φ.Anc Φ.F P) (hline : Anc (HonestBlocks r) B Φ.F ∨ B ∈ Φ.viableTree Φ.tree)
-    (hwalk : B ∈ Φ.viableTree Φ.tree → Extends (eraseFrame Φ) ⟨B.root, .pending⟩ tip)
-    (htip : P.root = tip.root) (hedge : C.parent = some P.root) :
-    ∃ Q ∈ HonestBlocks r, C.parent = some Q.root ∧ Anc (HonestBlocks r) B Q := by
-  refine ⟨P, hsub hP, hedge, ?_⟩
-  rcases hline with hBF | hv
-  · exact hBF.trans (hFP.mono hsub)
-  · have hB : B ∈ Φ.tree := hv.1
-    exact (anc_of_erased_extends hroot hB hP rfl htip (hwalk hv)).mono hsub
 
 /-- Short-horizon parent transfer for a drained honest proposal. The earlier
 anchor's close must fit, including at a gap of exactly two slots. The later

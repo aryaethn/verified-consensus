@@ -113,22 +113,6 @@ private theorem preDrain_below_opening (hclean : CleanRun r) {g aR z : Time} {i 
       (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))).2.2.1 K hK
     exact hat ▸ runExtends_trans (low (runExtends_trans hKw hwc) ⟨X, hX, hXr⟩ hhigh) hLa
 
-/-- A low pre-drain confirmation with a slot recent enough to leave a live lock is below the
-opening. Its honest supporter extends both the confirmation and the high reset seed. -/
-theorem preDrain_low (hclean : CleanRun r) {g aR z : Time} {i : Nat}
-    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
-    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
-    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
-    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
-    ∀ v j p m w, r.2.point.HonestAt v (evtTime r j) → resetCut r g < evtTime r j →
-      evtTime r j ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
-      SlottedConfirmation r v j p m w → ¬ HighAt r (resetHeight r g) w.root →
-      CompatibleNodes r ⟨B.root, .pending⟩ w := by
-  intro v j p m w hon hcut hpre hexp hm hw hlow
-  exact Or.inr (preDrain_below_opening hclean hB margin deadline hD hAdm unanimous
-    v j p m w hon hcut hpre hexp hm hw w (Or.inl ⟨rfl, hlow⟩))
-
 /-- The target of a pre-drain lock is below the opening if the writer's end cut holds a lock
 of its slot above it and below the logged result. A high written target is a reset source; a low
 target is below the seed. The possibly vetoed suffix of the raw result is not carried. -/

@@ -46,33 +46,6 @@ theorem finalized_pending_runExtends (hv : (epbsSystem ep V).Valid r)
     (store_subset_honestBlocks hv hk.1 hk.2 hFk)
     ((Family.F_anc_le hv y hkm).mono fun _ h => store_subset_honestBlocks hv hm.1 hm.2 h) .pending
 
-/-- **The run-level cover across later cuts.** From a cut `k₀` at which `a` is below `y`'s record
-or below its finalized block's PENDING node, to an honest cut `j ≥ k₀` of `y`: if every record
-written by `y` in an event `k` with `k₀ ≤ k < j` extends `a`, or the finalized block after that
-event covers `a`, then `a` is below the record or below the finalized block's PENDING node at
-`j`. -/
-theorem recordCover_run (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {y : V} {a : Node} {k₀ j : Nat} (hk : k₀ ≤ j) (hy : HonestCut r y j)
-    (h0 : RunExtends r a ⟨(Reads.atCut r y k₀).node.fg.F.root, .pending⟩ ∨
-      RunExtends r a (Reads.atCut r y k₀).node.ac.latestConfirmed)
-    (hW : ∀ k, k₀ ≤ k → k < j → ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y k)))
-      (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y k)))) (x : Node),
-      (eventLog r y k)[p]? = some e → e.cut = .ac ℓ → RecordWrite e ℓ (evtTime r k) x →
-      RunExtends r a x ∨
-        RunExtends r a ⟨(Reads.atCut r y (k + 1)).node.fg.F.root, .pending⟩) :
-    RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
-      RunExtends r a (Reads.atCut r y j).node.ac.latestConfirmed := by
-  induction j, hk using Nat.le_induction with
-  | base => exact h0
-  | succ m hm ih =>
-    have hy' := honestCut_of_le hv (Nat.le_succ m) hy
-    have hF := finalized_pending_runExtends hv hnc (Nat.le_succ m) hy
-    rcases ih hy' (fun k h1 h2 => hW k h1 (by omega)) with h | h
-    · exact Or.inl (runExtends_trans h hF)
-    rcases lastWrite_atCut r hv y m with he | ⟨p, e, hep, ℓ, hℓ, hw⟩
-    · exact Or.inr (he ▸ h)
-    · exact (hW m hm (Nat.lt_succ_self m) p e ℓ _ hep hℓ hw).symm
-
 /-- **Run ancestry into an honest cut's store**: a run path ending at a node whose block the store
 holds is a path in the store's whole tree (the store holds every parent, and honest blocks of one
 root are equal). -/
@@ -152,77 +125,6 @@ theorem recordCover_frame (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
     exact ⟨hC, hFC⟩
   refine ⟨extends_transport_between (fun Z hZ i h1 _ => above Z hZ i h1) hP1,
     extends_transport_between (fun Z hZ i h1 _ => above Z hZ i (hP1.trans h1)) hP2⟩
-
-/-- **The seed event.** At an awake, selected tick event `g` of `y` whose first entry `e` (the
-tick call, at the cut's frame) leaves a record above `a` in its erased frame: if every record
-written at a later position of the event's log extends `a`, or the finalized block after the
-event covers `a`, then `a` is below the record or the finalized block's PENDING node at `g + 1`.
-The rest of the tick after `e` is ordered by `tick_record_after_first`. -/
-theorem recordCover_seed (hv : (epbsSystem ep V).Valid r) {y : V} {g : Nat} {t : Time}
-    (he : r.2.events[g]? = some (.tick y t))
-    (haw : r.1.awake y t = true) (hsel : r.2.ownKey y ∈ r.2.sel .localDuty)
-    (hy : HonestCut r y (g + 1)) {e : LogEntry (Family.params (Reads.atCut r y g))}
-    (he0 : (eventLog r y g)[0]? = some e)
-    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y g)))} (hℓ : e.cut = .ac ℓ)
-    (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y g).node) {a : Node}
-    (hseed : Extends (eraseFrame ℓ.frame) a e.acPost.latestConfirmed)
-    (hW0 : ∀ (p : Nat) (e' : LogEntry (Family.params (Reads.atCut r y g)))
-      (ℓ' : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y g)))) (x : Node), 0 < p →
-      (eventLog r y g)[p]? = some e' → e'.cut = .ac ℓ' → RecordWrite e' ℓ' (evtTime r g) x →
-      RunExtends r a x ∨
-        RunExtends r a ⟨(Reads.atCut r y (g + 1)).node.fg.F.root, .pending⟩) :
-    RunExtends r a ⟨(Reads.atCut r y (g + 1)).node.fg.F.root, .pending⟩ ∨
-      RunExtends r a (Reads.atCut r y (g + 1)).node.ac.latestConfirmed := by
-  have hg := honestCut_of_le hv (Nat.le_succ g) hy
-  obtain ⟨e₀, he₀, hcase⟩ := tick_record_after_first r y he haw hsel
-  obtain rfl : e₀ = e := Option.some.inj (he₀.symm.trans he0)
-  rcases hcase with h | ⟨p, hp, e', he', ℓ', hℓ', hw⟩
-  · right
-    rw [h]
-    have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y g)).1
-    have hF := (Goldilocks.Store.cache_invariants _ _ _ _ hR).1
-    have hsub : (Reads.atCut r y g).node.fg.tree ⊆ HonestBlocks r :=
-      fun _ h => store_subset_honestBlocks hv hg.1 hg.2 h
-    refine ⟨_, hsub hF, extends_of_sub_erase (T := (Reads.atCut r y g).node.fg.tree) ?_ hsub
-      hseed⟩
-    rw [hframe]
-    rintro _ ⟨B, hB, rfl⟩
-    exact ⟨B, hB.1, rfl⟩
-  · exact (hW0 p e' ℓ' _ hp he' hℓ' hw).symm
-
-/-- **The protected node at the reader's cut** (`recordCover_seed`, `recordCover_run`,
-`recordCover_frame`). From the seed tick `g` of `y` to an honest cut `j > g` of `y`: with the
-directional writes after the seed entry, `a` comparable with the finalized block's PENDING node
-at `j`, and the record's block held at `j`, `a` is below that node, or the cut's frame holds the
-path from it through `a` to the record. -/
-theorem recordTransport (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {y : V} {g : Nat} {t : Time} (he : r.2.events[g]? = some (.tick y t))
-    (haw : r.1.awake y t = true) (hsel : r.2.ownKey y ∈ r.2.sel .localDuty)
-    {e : LogEntry (Family.params (Reads.atCut r y g))} (he0 : (eventLog r y g)[0]? = some e)
-    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y g)))} (hℓ : e.cut = .ac ℓ)
-    (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y g).node) {a : Node}
-    (hseed : Extends (eraseFrame ℓ.frame) a e.acPost.latestConfirmed)
-    {j : Nat} (hgj : g < j) (hy : HonestCut r y j)
-    (hW0 : ∀ (p : Nat) (e' : LogEntry (Family.params (Reads.atCut r y g)))
-      (ℓ' : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y g)))) (x : Node), 0 < p →
-      (eventLog r y g)[p]? = some e' → e'.cut = .ac ℓ' → RecordWrite e' ℓ' (evtTime r g) x →
-      RunExtends r a x ∨
-        RunExtends r a ⟨(Reads.atCut r y (g + 1)).node.fg.F.root, .pending⟩)
-    (hW : ∀ k, g < k → k < j → ∀ (p : Nat) (e' : LogEntry (Family.params (Reads.atCut r y k)))
-      (ℓ' : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y k)))) (x : Node),
-      (eventLog r y k)[p]? = some e' → e'.cut = .ac ℓ' → RecordWrite e' ℓ' (evtTime r k) x →
-      RunExtends r a x ∨
-        RunExtends r a ⟨(Reads.atCut r y (k + 1)).node.fg.F.root, .pending⟩)
-    (hFj : NodesComparable r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
-    (hHeld : ∃ B ∈ (Reads.atCut r y j).node.fg.tree,
-      B.root = (Reads.atCut r y j).node.ac.latestConfirmed.root) :
-    let Φ := Goldilocks.Node.frame (Reads.atCut r y j).node
-    RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
-      (Extends Φ ⟨Φ.F.root, .pending⟩ a ∧
-        Extends Φ a (Reads.atCut r y j).node.ac.latestConfirmed) :=
-  recordCover_frame hv hnc hy (recordCover_run hv hnc hgj hy
-    (recordCover_seed hv he haw hsel (honestCut_of_le hv hgj hy) he0 hℓ hframe hseed hW0)
-    (fun k hk hkj => hW k hk hkj)) hFj hHeld
 
 /-! ### Compatible writes
 

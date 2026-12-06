@@ -399,29 +399,6 @@ theorem eventLog_ac_step (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
 
 end Engine
 
-/-- The successful optimistic selection in the pre-cast replay names the actual
-tally at the head of the new state, with the input view rather than the view
-after inserting the emitted HEAD. -/
-theorem optimistic_select_tally {sp : Goldilocks.AC.ACParams} {S : State sp.n}
-    {Φ : Frame sp.n} {t : Time} {x : Node}
-    (hselect : Confirmation.optimisticSelect sp Φ t (AC.joined sp S t)
-      (AC.veto sp S Φ t) (S.headView Φ (sp.slot t) ⊤) = some x) :
-    let q : Tally sp.n := ⟨.optimistic, Φ, t, sp.slot t, S.headView Φ (sp.slot t) ⊤,
-      none, none, none⟩
-    (AC.optimistic sp S Φ t).tallies = q :: S.tallies := by
-  classical
-  intro q
-  have hc : AC.joined sp S t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ := by
-    unfold Confirmation.optimisticSelect at hselect
-    dsimp only at hselect
-    split at hselect
-    · assumption
-    · cases hselect
-  unfold AC.optimistic AC.record
-  dsimp only
-  rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-  split <;> (try split_ifs) <;> rfl
-
 /-- Receipt and admission can introduce a current-slot optimistic lock before the
 HEAD attempt. Every other lock in that input is inherited, possibly clipped. -/
 private theorem optimistic_locks_before_head {sp : Goldilocks.AC.ACParams} {A : State sp.n}

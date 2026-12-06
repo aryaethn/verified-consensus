@@ -237,10 +237,6 @@ theorem transition_outbox (L : Local ep p)
     (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
     L.outbox ⊆ (transition L r).outbox := fun _ h => List.mem_append_left _ h
 
-theorem publish_outbox_sub (L : Local ep p) (origin : Option (Object p.n))
-    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
-    L.outbox ⊆ (publish L origin r).outbox := fun _ h => List.mem_append_left _ h
-
 theorem publish_outbox' {L L0 : Local ep p} (h : L.outbox = L0.outbox)
     (origin : Option (Object p.n))
     (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
@@ -322,13 +318,6 @@ theorem retry_grows (k : Nat) (L : Local ep p) : Grows L (retry k L) := by
       have h0 : Grows L {L with pending := L.pending.erase e} :=
         ⟨List.Subset.refl _, List.Subset.refl _, rfl, by rw [roles_eq, roles_eq]⟩
       exact h0.trans (((ingest_grows _ _ _).trans (release_grows _)).trans (ih _))
-
-theorem process_grows (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
-    Grows L (process L o ds) := by
-  unfold process
-  refine List.foldlRecOn (motive := fun U => Grows L U) _ _ (noteProposals_grows L _ ds) ?_
-  intro U hU x _
-  exact hU.trans (((ingest_grows _ _ _).trans (release_grows _)).trans (retry_grows _ _))
 
 theorem recordOwn_grows (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     Grows L (recordOwn L o ds) := by

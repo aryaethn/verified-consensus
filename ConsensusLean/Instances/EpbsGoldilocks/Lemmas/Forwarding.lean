@@ -18,8 +18,6 @@ variable {ep : EpbsParams} {p : Model.Public} (L : Local ep p) (o : Option (Wire
 
 theorem publish_node : (publish L o r).node = (transition L r).node := rfl
 theorem publish_outbox : (publish L o r).outbox = (transition L r).outbox := rfl
-theorem publish_key : (publish L o r).key = L.key := rfl
-theorem publish_time : (publish L o r).time = L.time := rfl
 theorem publish_pending : (publish L o r).pending = L.pending := rfl
 theorem publish_seen : (publish L o r).seen = L.seen := rfl
 
@@ -160,12 +158,6 @@ theorem mem_outbox_of_mem_drain {os : List (Candidate n)} {fs : List (Forward n)
     (h : (Model.Msg.data (.ac m), cs) ∈ os ++ fs.map forwardCandidate) :
     (Model.Msg.data (.ac m), cs) ∈ os :=
   (List.mem_append.mp h).resolve_right not_mem_forwards_ac
-
-/-- An item among a duty's drained candidates comes from its outbox. -/
-theorem mem_outbox_of_mem_drain_item {os : List (Candidate n)} {fs : List (Forward n)}
-    {i : Wire.Item n} {cs : List (Wire.Object n)}
-    (h : (Model.Msg.item i, cs) ∈ os ++ fs.map forwardCandidate) : (Model.Msg.item i, cs) ∈ os :=
-  (List.mem_append.mp h).resolve_right not_mem_forwards_item
 
 end Consensus.EpbsGoldilocks.Family
 

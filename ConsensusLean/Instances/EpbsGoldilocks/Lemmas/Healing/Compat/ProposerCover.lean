@@ -815,43 +815,6 @@ theorem nextSlotFastCarry_of_frameDomain (hv : (epbsSystem ep V).Valid r)
     hE hHalf hCH hn hwn hnt hl hlf (committeeHonestHalf_of_healthy_gst hv hH hgH) le_rfl
     (by omega) hFl hD hF
 
-open Classical in
-/-- **`NextSlotFastCarry` from the proposer-walk cover** with the domain of every lock target
-(`nextSlotFastCarry_of_frameDomain`). -/
-theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
-    (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
-    (hC : Proposed ep r i C) (hs : C.slot = s + 1)
-    (hy : r.2.point.HonestAt (r.2.key C.proposer) (slotStart r C.slot + r.1.ΔAC))
-    (hz : evtTime r i ≤ z)
-    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ 4 * r.1.ΔAC * s)
-    (hg : g ≤ 4 * r.1.ΔAC * s) (hE : HonestEmitsOnce r)
-    (hHalf : 2 * ((r.2.sel (.c1 s)).filter fun k =>
-      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
-    {gH : Time}
-    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) gH r)
-    (hgH : gH ≤ 4 * r.1.ΔAC * s)
-    (hF : ∀ (q : Tally (Fintype.card V)) (v₁ : V) (j₁ : Nat), q ∈ Reads.talliesAt r v₁ j₁ →
-      q.slot = s → ∀ a ∈ q.heads.support, (∀ D ∈ HonestBlocks r, D.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) ∨
-        RunExtends r a.target ⟨(Reads.atCut r (r.2.key C.proposer) i).node.fg.F.root, .pending⟩)
-    (hlock : ∀ (w : V) (n : Nat) (l : Lock), n ≤ r.2.events.length →
-      r.2.point.HonestAt w (r.2.cutTime n) → r.2.cutTime n < slotStart r C.slot →
-      l ∈ (Reads.atCut r w n).node.ac.locks → l.slot + 1 = C.slot →
-      let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
-      let sp := Family.params L
-      let A := eraseState L.node.ac
-      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-      ((∀ D ∈ HonestBlocks r, D.root = l.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) ∨
-        RunExtends r l.target ⟨(Reads.atCut r (r.2.key C.proposer) i).node.fg.F.root, .pending⟩) ∧
-      ∀ x, Extends Φ x l.target → AC.domain sp A Φ Φ.tree x) :
-    NextSlotFastCarry r C :=
-  nextSlotFastCarry_of_frameDomain hv hnc hnet hC hs hy hz hrs hg hE hHalf hH hgH hF
-    fun w n l hn hwn hnt hl hls =>
-      let ⟨hFl, hD⟩ := hlock w n l hn hwn hnt hl hls
-      ⟨hFl, fun _ => hD⟩
-
 end Consensus.EpbsGoldilocks
 
 end

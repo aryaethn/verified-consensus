@@ -226,30 +226,6 @@ theorem final_opening_before_anchor (reset : ResetHealBudgetSupply ep V) {X : �
   · exact hdr _ z (hQu ▸ hmin) (by rw [hQu]; linarith only [huz, hΔ]) hz
   · exact hdr _ z (hmin.trans hus) (by linarith only [hsz, hΔ]) hz
 
-/-- Seed the actual first anchor of the selected final window and retain its
-drained reset for the later height-advance steps. -/
-theorem final_anchor_seed_of_heal (reset : ResetHealBudgetSupply ep V) {X : ℕ+} {g z : Time} {i B}
-    (htimeout : 3 * ep.fgSlots ≤ ep.timeout) (run : HealthyRun r g)
-    (hp : let S := epbsSystem ep V; let K := epbsContract ep
-      S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r)
-    (hs : (epbsSystem ep V).heal (epbsContract ep) .final X g r < slotStart r B.slot)
-    (hlast : slotStart r (B.slot + 3 * ep.fgSlots) + r.1.ΔAC ≤ z) (hz : z ≤ r.2.horizon)
-    (seed : ∀ a, FinalAnchorSeed r g a z)
-    (hB : HonestProposal r i B) (haccept : AcceptAt r (r.2.key B.proposer) i B) :
-    ∃ a, DrainedAt ep r g a B.slot z ∧
-      resetHeight r g + 2 ≤ ((Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.σ B.root).h := by
-  obtain ⟨a, j, Q, hQ, hpos, hready, hgap, hQdr, hBdr⟩ :=
-    final_opening_before_anchor r reset htimeout run hp hs hlast hz
-  have hle : slotStart r (B.slot + 2) ≤ slotStart r (B.slot + 3 * ep.fgSlots) :=
-    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by have := ep.two_le_fgSlots; omega))
-      (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
-  have hBz : slotStart r B.slot + 6 * r.1.ΔAC ≤ z := by
-    unfold slotStart at hle hlast ⊢
-    push_cast at hle hlast
-    linarith only [hle, hlast, r.1.ΔAC_pos]
-  exact ⟨a, hBdr, (finalAnchorSeed_iff r g a z).mp (seed a)
-    j Q i B run hQdr hQ hpos hready hB hgap hBz haccept⟩
-
 /-- A post-drain report above `h` crosses the actual parent of the later
 proposal. Height transfers to every honest holder of that parent. -/
 def FinalCrossedParent (g a z : Time) : Prop :=

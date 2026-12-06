@@ -78,26 +78,6 @@ private theorem restartTime_le_atCut {bound : Time} (v : V) (i : Nat)
       · cases e <;> simp only [Event.node] at hw <;>
         rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact hprev
 
-/-- A selected honest proposer has a real tick at the opening. Its restart
-time is already old enough to satisfy the preceding-slot join check. -/
-theorem exists_opening_tick {g : Time} {s : Nat} {k : Fin (Fintype.card V)}
-    (hv : (epbsSystem ep V).Valid r)
-    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s) (hz : slotStart r s ≤ r.2.horizon)
-    (hk : r.2.point.HonestAt (r.2.key k) (slotStart r s)) :
-    ∃ i, r.2.events[i]? = some (.tick (r.2.key k) (slotStart r s)) ∧
-      (r.2.stateBefore i (r.2.key k)).st.node.ac.restartTime ≤
-        (slotStart r s - 4 * r.1.ΔAC : Time) := by
-  have hΔ := r.1.ΔAC_pos
-  have hg₀ := le_max_right g 0
-  have hgt : max g 0 ≤ slotStart r s := by linarith only [hg, hΔ]
-  have hz₀ : 0 ≤ slotStart r s := hg₀.trans hgt
-  have hawake := hh.2.1.2 (r.2.key k) (slotStart r s) hgt hz hk
-  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp (hv.tick_total _ _ hz₀ hz hk hawake)
-  refine ⟨i, hi, restartTime_le_atCut _ i (fun j _ u hj => ?_)⟩
-  have hu := restart_event_le_gst_of_healthy hv hh (List.mem_iff_getElem?.mpr ⟨j, hj⟩)
-  linarith only [hg, hu]
-
 omit [DecidableEq V] in
 private theorem proposal_candidate {p : Model.Public} (L : Family.Local ep p) (s : Nat)
     (hj : AC.joined (Family.params L) (eraseState L.node.ac) L.time) :

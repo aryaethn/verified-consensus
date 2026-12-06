@@ -539,11 +539,6 @@ theorem OwnBlocks.append {K : Fin (pubOf E).n} {t : Time} {ℓs ℓs' : List (La
     (h : OwnBlocks hn K t ℓs) (h' : OwnBlocks hn K t ℓs') : OwnBlocks hn K t (ℓs ++ ℓs') :=
   fun ℓ hℓ => (List.mem_append.mp hℓ).elim (h ℓ) (h' ℓ)
 
-theorem OwnBlocks.noAttest {K : Fin (pubOf E).n} {t : Time} {ℓs : List (Label ep (pubOf E) hn)}
-    (h : OwnBlocks hn K t ℓs) : NoAttest ℓs := noAttest_iff.mpr fun src signed hm => by
-  obtain ⟨B, acc, hB, -⟩ := h _ hm
-  cases hB
-
 theorem releaseAll_ownBlocks {t : Time} (v : V) (cs : List (Pr ep E).Object)
     (hcs : ∀ c ∈ cs, (∀ a, c.msg ≠ .data (.fg a)) ∧
       (∀ k r, c.auth = .signed k r → k = rho.ownKey v) ∧
@@ -737,7 +732,6 @@ theorem tickCalls_split (nd : Model.Node (Pr ep E)) (v : V) (t : Time) (hO : Out
   · exact ⟨[], [], [], rfl, OwnBlocks.nil hn, by simp, NoAttest.nil⟩
 
 end TickOrder
-
 
 /-! ## No second admission of a seen own proposal, along engine steps -/
 

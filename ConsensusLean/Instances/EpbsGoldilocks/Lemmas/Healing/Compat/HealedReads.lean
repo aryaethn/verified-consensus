@@ -18,18 +18,6 @@ private theorem fgAtCast_low {g z b : Time}
     (h : FGAtCast r z (ConfLock r b z fun _ _ => True)) : FGAtCastLow r g z b :=
   fgAtCastLow_iff.mpr fun l n hl _ => fgAtCast_iff.mp h l n hl
 
-/-- **`CarriedOn` from the base `b` in a drained run**, for a base after the drain slot. -/
-theorem carriedOn_confLock_healed (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
-    (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
-    (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True)) :
-    CarriedOn r g z b z fun _ _ => True :=
-  carriedOn_confLock_of_drained hv hnc hD hAdm hb
-    (fgAtCast_low (fgAtCast_confLock hv hnc hD hAdm hb hbu)) hDom hAnc
-    (statusFinalCase_confLock hv hnc hD hAdm hb hbu)
-
 /-- **The healed readers agree in a drained run** (the first conjunct of the healed read point),
 for a base `b ≤ d ≤ z` after the drain slot with `max g 0 + 10Δ ≤ b`. -/
 theorem healedReads_compatible (hv : (epbsSystem ep V).Valid r) [Nonempty V]

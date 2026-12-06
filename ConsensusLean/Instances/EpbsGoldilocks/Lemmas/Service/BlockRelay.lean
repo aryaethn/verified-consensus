@@ -179,9 +179,6 @@ theorem msgRow_iff (r : (epbsSystem ep V).Run) (g z : Time) : MsgRow r g z ↔
           (Reads.atCut r y k).node.ac m) ∧
           evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := Iff.rfl
 
-theorem NetService.msgRow {r : (epbsSystem ep V).Run} {g z : Time} (h : NetService r g z) :
-    MsgRow r g z := h.message
-
 open Family Model in
 /-- `envelope_held_before_of_max` (F2, Lemmas/Healing/HeadRelay) from the message row alone. -/
 theorem envelope_held_before_msg {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
@@ -321,7 +318,6 @@ theorem reader_sample_before_msg {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
       hHon hAwake
   rw [hpt] at hlt
   exact ⟨P, hb, i', hi', hlt, ⟨e₀, henv⟩, receipt, hrec, hs⟩
-
 
 end Consensus.EpbsGoldilocks
 

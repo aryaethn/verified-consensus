@@ -171,23 +171,6 @@ theorem outage_reader_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.p
   change t < sp.ts s + 10 * r.1.ΔAC at hs₃
   exact max_le (hs₀.trans hsu) (by linarith)
 
-/-- The two arming gates are both within the horizon of any eligible
-post-recovery read, including the cover gate that lies after the outage start. -/
-theorem outage_arming_gate_bound (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
-    {t : Time} (ht : b₁ + 9 * r.1.ΔAC ≤ t) (horizon : t ≤ r.2.horizon) :
-    let sp := clock ep (Model.pubOf r.1) hn
-    ∀ s : Nat, s ≤ coverLabel sp b₀ → sp.ts s + 6 * sp.Δ ≤ r.2.horizon := by
-  let sp := clock ep (Model.pubOf r.1) hn
-  change ∀ s : Nat, s ≤ coverLabel sp b₀ → sp.ts s + 6 * sp.Δ ≤ r.2.horizon
-  intro s hs
-  obtain ⟨j, hrestore, hj, _⟩ := outage_latest_confirmation_gate h hn ht
-  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
-  have hmin := (outageRestoredLabel_spec (sp := sp) hT hlag hstop hbud).2
-  have hcover := (outage_restored_window h hn).2.1
-  have hsj : s ≤ j := hs.trans (hcover.le.trans (hmin _ hrestore))
-  have hsle : sp.ts s ≤ sp.ts j := (ts_le_iff sp).2 (by exact_mod_cast hsj)
-  exact (add_le_add_left hsle (6 * sp.Δ)).trans (hj.trans horizon)
-
 /-- Up to the cover lock's expiry, a post-stop cast uses the previous regular
 gate if that lock is still live, and the cover gate otherwise. The selected
 gate is strictly before the cast, even when the cast is at its slot start. -/
@@ -397,16 +380,6 @@ theorem outage_writer_slot_lt (hv : (epbsSystem ep V).Valid r)
   rw [hslot] at ht
   exact (Nat.lt_succ_self s).trans_le ht
 
-/-- Shortening the pre-service interval restricts the recipient deadlines, not
-the times of the later consuming calls. -/
-theorem preService_mono {c b : Time} (h : ACServiceBefore r b) (hc : c ≤ b) :
-    ACServiceBefore r c where
-  deltaF := h.deltaF
-  message x i m hx hm hi y j q e ℓ hy he hℓ hb hj :=
-    h.message x i m hx hm hi y j q e ℓ hy he hℓ (hb.trans hc) hj
-  relay x i B hx hB hi y j q hy hq hb hj ha :=
-    h.relay x i B hx hB hi y j q hy hq (hb.trans hc) hj ha
-
 /-- At the voting phase, the current slot's participation committee is C1 for that slot. -/
 theorem outage_selected_at_vote (s : Nat) :
     let t : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
@@ -528,59 +501,6 @@ theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z 
     (Finset.filter_subset (fun k => r.2.key k ∈ O) K))
   rw [Finset.card_union_of_disjoint hdis] at hcard
   change 2 * B.card < K.card
-  omega
-
-open Classical in
-/-- An FG quorum whose signers are all charged in one outage lookback contains
-a retained-ready signer. The charge must be supplied for the actual rows, not
-inferred from their inclusion in a later block. -/
-theorem outage_fg_quorum_holder_of_charged (h : OutagePolicy r T b₀ b₁) {t : Time}
-    (ht : 0 ≤ t) (horizon : t ≤ r.2.horizon) (Q : Finset (Fin (Fintype.card V)))
-    (hQ : (2 * Fintype.card V + 2) / 3 ≤ Q.card) :
-    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
-    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
-    let R := (r.2.point.retain t).readyAt c t
-    let A := (r.2.point.retain t).awakeIn (max 0 (t - η)) t
-    Q.map r.2.key.toEmbedding ⊆ R ∪ A ∪ r.2.point.faultyAt t →
-    ∃ k ∈ Q, r.2.key k ∈ R := by
-  intro η c R A hcharged
-  let p := r.2.point
-  let d := p.lookAhead (5 * r.1.ΔAC) t
-  have hΔ := r.1.ΔAC_pos
-  have hη : 0 < η := by dsimp [η]; positivity
-  have hη_eq : ((epbsContract ep).params.η : Time) * r.1.ΔAC = η := by
-    change ((12 * ep.k + 7 : Nat) : Time) * r.1.ΔAC = η
-    push_cast
-    rfl
-  have hcount := h.2.2.1 t ht horizon
-  change (p.retain d).EtaReadyAbove (1 / 2) (((epbsContract ep).params.η : Time) * r.1.ΔAC)
-    (max ((epbsSystem ep V).cDur (epbsContract ep) r)
-      (((epbsContract ep).params.η : Time) * r.1.ΔAC - 1)) t at hcount
-  rw [hη_eq, EnvPoint.EtaReadyAbove, ite_eq_right hη.not_ge] at hcount
-  have htd : t ≤ d := le_min (le_add_of_nonneg_right (by have := r.1.ΔAC_pos; positivity)) horizon
-  let O := (A \ R) ∪ p.faultyAt t
-  have hlt : O.card < R.card := by
-    simpa only [Finset.inter_univ, EnvPoint.retain, O, A, R, p] using
-      (EnvPoint.opponents_inter_lt_of_retain (p := p) (η := η) (c := c) (t := t) Finset.univ htd
-        (by simpa only [Finset.inter_univ] using hcount))
-  have hdis : Disjoint R O := Finset.disjoint_left.mpr fun k hk ho => by
-    rcases Finset.mem_union.mp ho with ho | hf
-    · exact (Finset.mem_sdiff.mp ho).2 hk
-    · exact (Finset.mem_filter.mp hk).2.1 (by simpa only [EnvPoint.retain] using hf)
-  have hsum : R.card + O.card ≤ Fintype.card V := by
-    rw [← Finset.card_union_of_disjoint hdis]
-    exact Finset.card_le_univ _
-  by_contra! hnone
-  have hsub : Q.map r.2.key.toEmbedding ⊆ O := by
-    intro k hk
-    obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp hk
-    rcases Finset.mem_union.mp (hcharged hk) with ha | hf
-    · rcases Finset.mem_union.mp ha with hr | ha
-      · exact (hnone v hv hr).elim
-      · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨ha, hnone v hv⟩)
-    · exact Finset.mem_union_right _ hf
-  have hle := Finset.card_le_card hsub
-  rw [Finset.card_map] at hle
   omega
 
 /-- Outage population readiness bounds faulty validators below the FG quorum,
@@ -738,21 +658,6 @@ open Model
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run}
-
-/-- The saved row is unchanged at an actual logged call, unless it can write
-that exact label's regular confirmation. -/
-theorem logged_call_keeps_saved (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
-    {e : LogEntry (Family.params (Reads.atCut r y i))}
-    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
-    (he : e ∈ eventLog r y i) (hcut : e.cut = .ac ℓ) (s : Int)
-    (other : let sp := Family.params (Reads.atCut r y i)
-      let t := evtTime r i
-      ℓ.call = .tick → AC.joined sp (eraseState e.acPre) t →
-        t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
-    e.acPost.saved s = e.acPre.saved s := by
-  obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
-  have h := AC.step_keeps_saved e.acPre ℓ.frame (evtTime r i) self ℓ.call s other
-  rwa [hs] at h
 
 section SavedRow
 

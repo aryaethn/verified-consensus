@@ -126,10 +126,6 @@ def DownStep (Φ : Frame sp.n) (A U : State sp.n) : Prop :=
     ∃ l ∈ A.locks, l.fast = l'.fast ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target ∧
       l.expiry = l'.expiry
 
-theorem DownStep.toWrite {A U : State sp.n} (h : DownStep Φ A U) : WriteStep Φ A U := by
-  obtain ⟨hh, ⟨q, hq⟩, hl⟩ := h
-  exact ⟨hh ▸ fun _ h => h, [q], hq, fun l h' => Or.inl (hl l h')⟩
-
 /-- A head view's resolved support is held. -/
 private theorem headView_support_held (A : State sp.n) (Φ : Frame sp.n) (s : Nat)
     (cut : Goldilocks.AC.ETime) {b : HeadVote sp.n} (hb : b ∈ (A.headView Φ s cut).support) :

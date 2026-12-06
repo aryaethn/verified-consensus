@@ -244,20 +244,6 @@ theorem statusFinal_at_cast (hv : (epbsSystem ep V).Valid r)
       RunExtends r L.target ⟨q.frame.F.root, .pending⟩ :=
   statusFinal_at_cast_by hv hnc hf hA.byTime hQh hL hc le_rfl hab hcmp hq hqe
 
-/-- **`StatusFinalCase` for high sources with pairwise comparable sources**
-(`statusFinal_at_cast`). -/
-theorem statusFinalCase_of_sources (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r)
-    (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
-    {Q : Lock → Nat → Prop} {z : Time} (hA : AttSourcedByLock r Q H)
-    (hQh : ∀ l n, Q l n → HighAt r H l.target.root)
-    (hcmp : ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target) :
-    StatusFinalCase r Q z := by
-  rw [statusFinalCase_iff]
-  intro L n hL _ c j hc _ _ hab _ q hq hqe
-  exact statusFinal_at_cast hv hnc hf hA hQh hL hc hab (fun L' n' hL' _ => hcmp L n L' n' hL hL')
-    hq hqe
-
 end Consensus.EpbsGoldilocks
 
 end

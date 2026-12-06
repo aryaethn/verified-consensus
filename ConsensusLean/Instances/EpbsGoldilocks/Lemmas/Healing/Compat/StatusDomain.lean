@@ -246,42 +246,6 @@ theorem statusDomainInput_of_drained_by (hv : (epbsSystem ep V).Valid r)
   · rw [hfr, ← hPB]; exact hBind
   · rw [hWI]; exact hd
 
-/-- The recorded domain with attestation provenance over the entire run. -/
-theorem statusDomainInput_of_drained (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q) (hCH : CountedHonest r Q)
-    (hS : RefinedSameSlot r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
-    (hQh : ∀ L n, Q L n → HighAt r H L.target.root)
-    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
-    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
-    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
-      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b) :
-    StatusDomainInput r Q z :=
-  statusDomainInput_of_drained_by hv hnc hD hAdm hC hCH hS hA.byTime hQh hQg hQz hBA
-
-/-- **Status domain for the bounded high-lock family.** The drained committee bound supplies
-the horizon-honest counted ballot without adding a premise to the status-carry assembly. -/
-theorem statusDomainInput_of_drained_high (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    {σ H : Nat} (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
-    let Q := fun L n => HighLock r σ H L n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z
-    RefinedCountedBefore r Q → RefinedSameSlot r Q → AttSourcedByLock r Q H →
-    (∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
-      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b) →
-    StatusDomainInput r Q z := by
-  intro Q hC hS hA hBA
-  have hF := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hgσ
-  have hCH : CountedHonest r Q := countedHonest_iff.mpr fun L n hL =>
-    countedHonest_iff.mp (countedHonest_high hv hF) L n hL.1
-  have hΔ := r.1.ΔAC_pos
-  refine statusDomainInput_of_drained hv hnc hD hAdm hC hCH hS hA
-    (fun L n hL => (highLock_iff.mp hL.1).2) ?_ (fun _ _ hL => hL.2.2) hBA
-  intro L n hL
-  exact hgσ.trans (mul_le_mul_of_nonneg_left
-    (by exact_mod_cast jointLock_slot_ge (highLock_iff.mp hL.1).1) (by positivity))
-
 end Consensus.EpbsGoldilocks
 
 end

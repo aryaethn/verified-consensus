@@ -58,10 +58,6 @@ theorem transition_onBlock_roles (L : Local ep p) (B) :
 theorem roles_publish (L : Local ep p) (o) (r) :
     roles (publish L o r) = roles (transition L r) := by rfl
 
-private theorem ite_roles {c : Prop} [Decidable c] {a b : Local ep p} {X}
-    (ha : roles a = X) (hb : roles b = X) : roles (if c then a else b) = X := by
-  split <;> assumption
-
 theorem ingest_roles (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     roles (ingest L o ds) = roles L := by
   classical

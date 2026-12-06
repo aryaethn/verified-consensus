@@ -133,9 +133,6 @@ theorem onMessage_observations (L : Local ep p) (m : Message p.n) :
   change (AC.tryHead sp (AC.optimistic sp A Φ L.time) Φ L.time L.key).1.observations = _
   rw [obs_tryHead, obs_optimistic]
 
-theorem onMessage_fg (L : Local ep p) (m : Message p.n) :
-    (Goldilocks.Node.onMessage L.key L.node L.time m).1.fg = L.node.fg := rfl
-
 /-- The sample identity of an envelope. -/
 def envObs {n : Nat} (e : Envelope n) : SampleObs := ⟨e.slot, e.root, e.payload⟩
 
@@ -716,7 +713,6 @@ theorem SlotBound.act {L : Local ep p} (h : SlotBound L) (d : Duty)
       exact h
 
 /-! ## One handler at a time -/
-
 
 /-- **An own record at a tick keeps `PendingOK`**, for a non-item, non-sample object whose
 envelope, if any, is of the clock's slot. -/

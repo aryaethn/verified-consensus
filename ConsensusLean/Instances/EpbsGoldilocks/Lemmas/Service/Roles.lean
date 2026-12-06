@@ -41,9 +41,6 @@ theorem record_roles (A : State sp.n) (Φ : Frame sp.n) (x : Node) :
   unfold record
   split <;> exact ⟨rfl, rfl⟩
 
-theorem unlock_roles (A : State sp.n) (Φ : Frame sp.n) (t : Time) (V) (b) :
-    SameRoles A (unlock sp A Φ t V b) := ⟨rfl, rfl⟩
-
 theorem optimistic_roles (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
     SameRoles A (optimistic sp A Φ t) := by
   unfold optimistic
@@ -51,9 +48,6 @@ theorem optimistic_roles (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
   split <;> split <;> first
     | exact ⟨rfl, rfl⟩
     | exact record_roles sp _ Φ _
-
-theorem walk_roles (A : State sp.n) (Φ : Frame sp.n) (t : Time) (proposer atPtc : Bool) :
-    SameRoles A (walk sp A Φ t proposer atPtc).1 := ⟨rfl, rfl⟩
 
 theorem regular_roles (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s : Nat) :
     SameRoles A (regular sp A Φ t s) := by

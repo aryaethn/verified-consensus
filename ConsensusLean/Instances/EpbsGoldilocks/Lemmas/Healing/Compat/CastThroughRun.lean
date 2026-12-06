@@ -183,32 +183,6 @@ theorem cast_through_refined_run (hv : (epbsSystem ep V).Valid r)
     linarith [r.1.ΔAC_pos]
   exact hBAQ L n hL (hQz L n hL) c j hc hjz (hcs ▸ hLs)
 
-/-- **The honest ballot carry of a non-high fast lock** (the refined case included), from
-Refined's `fastLock_runExtends_of_seed`: for the slot-`b.slot` proposal `b` and a fast lock of
-slot at least `b.slot - k`, not high, held at an honest cut before `ts(b.slot)`, every
-horizon-honest ballot of slot `b.slot - 1` extends the lock's target. -/
-theorem honestCarry_of_fast_nonhigh (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {H : Nat} {b : Beacon (Fintype.card V)}
-    (hF : CommitteeHonestHalf r (b.slot - ep.k)) (hseed : SeedCarry r H (b.slot - ep.k) b)
-    {v : V} {n : Nat} (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
-    (hts : r.2.cutTime n < slotStart r b.slot)
-    {l : Lock} (hl : l ∈ (Reads.atCut r v n).node.ac.locks) (hf : l.fast = true)
-    (hk : b.slot - ep.k ≤ l.slot) (hlow : ¬ HighAt r H l.target.root) (hkpos : 0 < ep.k)
-    (hb : 0 < b.slot) :
-    ∀ c j, EmittedAt r c j → c.slot = b.slot - 1 →
-      r.2.point.HonestAt (r.2.key c.signer) r.2.horizon → RunExtends r l.target c.target := by
-  intro c j hc hcs hch
-  refine (fastLock_runExtends_of_seed hv hnc hF hseed hn hvn hts hl hf hk hlow).2 c j hc hch
-    (emittedAt_seated hv hc) (by omega) ?_
-  have h := (emittedAt_time hv hc).2
-  have hΔ := r.1.ΔAC_pos
-  rw [hcs] at h
-  change r.2.cutTime (j + 1) < 4 * r.1.ΔAC * (b.slot : Int)
-  have : ((b.slot - 1 : Nat) : Int) = (b.slot : Int) - 1 := by omega
-  rw [this] at h
-  nlinarith
-
-
 /-- **The honest ballot carry of a slow source lock in a drained run.** SC's `ballotAbove_of_slow`
 gives the beacon carry and, for a FULL or EMPTY target not high at the reset height,
 `slowStatus_of_not_high` the status; a high refined target takes the status carry of a high family

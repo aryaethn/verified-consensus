@@ -344,23 +344,6 @@ theorem targetStamp_lt_top_mono {n : Nat} {A B : State n} {x : Node}
     obtain ⟨e, hm, hp⟩ := (stamp_lt_top_iff _ _).mp h
     exact (stamp_lt_top_iff _ _).mpr ⟨e, hb e hm, hp⟩
 
-/-- **The slot's supported ballots grow** with the pool, the receipts and the frame. -/
-theorem headView_support_mono {n : Nat} {A B : State n} {Φ Ψ : Frame n} {s : Nat}
-    (hh : ∀ e ∈ A.heads, e ∈ B.heads) (hb : ∀ e ∈ A.blocks, e ∈ B.blocks)
-    (he : ∀ e ∈ A.envelopes, e ∈ B.envelopes) (ht : Φ.tree ⊆ Ψ.tree) :
-    (A.headView Φ s ⊤).support ⊆ (B.headView Ψ s ⊤).support := by
-  classical
-  intro a ha
-  obtain ⟨⟨u, hu, hs⟩, hst⟩ := mem_headView_top_support.mp ha
-  refine mem_headView_top_support.mpr ⟨⟨u, hh _ hu, hs⟩, ?_⟩
-  unfold State.headStamp at hst ⊢
-  split at hst
-  · rename_i hc
-    obtain ⟨C, hC, hrest⟩ := hc
-    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨C, ht hC, hrest⟩)]
-    exact targetStamp_lt_top_mono hb he hst
-  · exact absurd hst (lt_irrefl _)
-
 /-- **Actual signers grow** with the support and the frame, and pass to an ancestor. -/
 theorem actual_mono {n : Nat} {Φ Ψ : Frame n} {V W : Declaration n Node} {x x' : Node}
     (hs : V.support ⊆ W.support) (ht : Φ.tree ⊆ Ψ.tree) (hx : Extends Ψ x' x) :

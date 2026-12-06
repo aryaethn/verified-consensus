@@ -686,18 +686,6 @@ theorem windowLockLineEff_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
             ChildBinds (eraseBlock R) C (effTarget r l).status) :=
   Iff.rfl
 
-/-- **The raw line gives the effective one**: a FULL or EMPTY effective target is the raw
-target. -/
-theorem windowLockLineEff_of_raw {i : Nat} {Q : Beacon (Fintype.card V)}
-    (h : WindowLockLine r i Q) : WindowLockLineEff r i Q := by
-  rw [windowLockLineEff_iff]
-  intro w n l hn hwn hnt hl hlf hls R hR hRr hFR
-  obtain ⟨h1, h2⟩ := windowLockLine_iff.mp h w n l hn hwn hnt hl hlf hls R hR hRr hFR
-  refine ⟨h1, fun hst => ?_⟩
-  have he := effTarget_eq_of_status_ne_pending hst
-  rw [he] at hst ⊢
-  exact h2 hst
-
 open Classical in
 set_option backward.isDefEq.respectTransparency false in
 /-- **`NextSlotFastCarryEff` at a warm honest proposal in a frame window, without a seed**

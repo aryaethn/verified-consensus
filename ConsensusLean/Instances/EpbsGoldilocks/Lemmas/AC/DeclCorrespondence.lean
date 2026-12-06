@@ -29,8 +29,6 @@ theorem declOf_eq {n : Nat} (B : Beacon n) : declOf B =
       B.acPayload.heads.support ∩ B.acPayload.heads.held.filter fun v => v.slot + 1 = B.slot⟩ := by
   rfl
 
-theorem declOf_erase {n : Nat} (B : Beacon n) : declOf (eraseBlock B) = declOf B := by rfl
-
 section AC
 
 variable {sp : ACParams}

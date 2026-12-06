@@ -35,19 +35,6 @@ theorem dutyStep_final (r : (epbsSystem ep V).Run) (v : V) {s : Nat}
   obtain ⟨m, cs, hmc, -, -, rfl⟩ := r.2.mem_signedCandidate.mp ho
   exact (hc (m, cs) hmc).finalCand
 
-/-- **Gossip records keep a final node final.** -/
-theorem gossip_final (r : (epbsSystem ep V).Run) (v : V) {s : Nat}
-    (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (t : Time) (hF : FinalOK s nd.st) :
-    FinalOK s (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
-      (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).1.st := by
-  refine final_releaseAll r v s _ _ hF fun o ho => ?_
-  obtain ⟨mc, hmc, rfl⟩ := mem_gossipCandidates.mp ho
-  change mc ∈ (if nd.st.relay.isEmpty then [] else [(.data .forwarded, nd.st.relay)]) at hmc
-  split at hmc
-  · cases hmc
-  · rw [List.mem_singleton.mp hmc]
-    exact finalCand_iff.mpr (Or.inr (Or.inr (Or.inl rfl)))
-
 /-- **A selected draining duty** whose act empties the forwards and leaves a final node with
 safe candidates leaves, after its records, a final node whose forwards all name messages. -/
 theorem dutyStep_final_msg (r : (epbsSystem ep V).Run) (v : V) {s : Nat}

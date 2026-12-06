@@ -38,7 +38,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
-set_option linter.style.longFile 2200
+set_option linter.style.longFile 2100
 
 /-! # The source of a logged healing report
 
@@ -981,66 +981,6 @@ theorem proposal_head_of_report_below_floor (hv : (epbsSystem ep V).Valid r)
   exact ⟨D, hD, hDe, hs hD, hB.trans (Anc.mono hs hFD)⟩
 
 open Goldilocks in
-/-- When a held report source is below the anchor after the proposer's unlock,
-the actual proposal preserves it, regardless of the scored walk's endpoint. -/
-theorem proposal_head_of_report_below_unlocked_anchor (hv : (epbsSystem ep V).Valid r)
-    (hy : r.2.point.HonestAt y (evtTime r i))
-    {e : LogEntry (Family.params (Reads.atCut r y i))}
-    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
-    (he : (eventLog r y i)[p]? = some e)
-    (hf : ℓ.frame = (fgBeforeCall r y i p).toFrame)
-    (hB : B ∈ ℓ.frame.tree) {d h}
-    (hd : ((epbsAC (Family.params (Reads.atCut r y i))).proposal
-        e.acPre ℓ.frame (evtTime r i)).2 = some (d, h))
-    (hAnchor :
-      let sp := Family.params (Reads.atCut r y i)
-      let Φ := eraseFrame ℓ.frame
-      let A := eraseState e.acPre
-      let t := evtTime r i
-      let U := AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1)
-      Extends Φ ⟨B.root, .pending⟩ (AC.anchor sp U Φ t)) :
-    ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧ Anc (HonestBlocks r) B D := by
-  classical
-  let sp := Family.params (Reads.atCut r y i)
-  let Φ := eraseFrame ℓ.frame
-  let A := eraseState e.acPre
-  let t := evtTime r i
-  let U := AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1)
-  let a := AC.anchor sp U Φ t
-  let x := (AC.walk sp A Φ t true).2.1
-  have hr := reachable_fgBeforeCall (r := r) y i p
-  have hF : Φ.F ∈ Φ.tree := by
-    change (eraseFrame ℓ.frame).F ∈ (eraseFrame ℓ.frame).tree
-    rw [hf]
-    exact AC.erase_F_mem hr
-  obtain ⟨ha, har⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) (AC.anchor_root (A := U) (t := t) hF)
-  have hw : Extends Φ a x := by
-    rw [← show (⟨(AC.beacon sp Φ a).root, a.status⟩ : Node) = a by rw [har]]
-    exact headWalk_extends a (sp.slot t) (AC.views sp A Φ t true) (AC.views sp A Φ t true)
-      (AC.splitCount sp A Φ (sp.slot t) true) _ A.holds Φ.tree.ncard (AC.beacon sp Φ a) a.status ha
-  have hinj : Set.InjOn (fun C : Beacon sp.n => C.root) Φ.tree := by
-    change Set.InjOn (fun C : Beacon sp.n => C.root) (eraseFrame ℓ.frame).tree
-    rw [hf]
-    exact AC.erase_injOn hr
-  obtain ⟨E, hE, hEx, hBE⟩ := anc_of_extends hinj (B := eraseBlock B) ⟨B, hB, rfl⟩
-    (hAnchor.trans hw)
-  have hhead : d.head = AC.beacon sp Φ x := by
-    change (AC.proposal sp A Φ t).2 = _ at hd
-    unfold AC.proposal at hd
-    split at hd
-    · simp at hd
-    · exact (congrArg (fun u => u.1.head) (Option.some.inj hd)).symm
-  have hraw : Set.InjOn (fun C : Beacon sp.n => C.root) ℓ.frame.tree := by
-    rw [hf]
-    exact (Store.accepted_tree _ _ _ _ hr).2.1.1.mono fun _ h => h.1
-  obtain ⟨D, hD, hDE, hBD⟩ := anc_of_anc_erase hraw hB hBE
-  obtain ⟨hEd, hrEd⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) ⟨E, hE, hEx⟩
-  have hs : ℓ.frame.tree ⊆ HonestBlocks r := fun C hC => reportStore_honestBlocks hv
-    (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1 hy (hf ▸ hC).1
-  exact ⟨D, hD, hDE.trans ((hinj hEd hE (hrEd.trans hEx.symm)).symm.trans hhead.symm), hs hD,
-    Anc.mono hs hBD⟩
-
-open Goldilocks in
 /-- The part of `report_follow` not discharged by finality: a later proposer
 must preserve the midpoint report while its finalized floor does not cover it. -/
 structure FollowAboveFinality (r : (epbsSystem ep V).Run) (g b : Time) (s₀ N : Nat)
@@ -1419,55 +1359,6 @@ theorem close_carried_release_before_attest
       o.msg = .data (.fg row) := by
   have hn : 0 < (pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
   exact held_att_released_before hv hn ((fgBeforeCall_tree_bounds y i p).2 hC) hrow hh
-
-open Goldilocks Model Family FGProjection.Calls FGProjection.RunCuts in
-/-- Even after the closing tick's retry, an honest row in a seen carrier item
-was released earlier: the midpoint tick could not release that item. -/
-theorem close_release_before_tick_of_carrier {s : Nat}
-    (hv : (epbsSystem ep V).Valid r)
-    (he : r.2.events[i]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
-    {O o : Wire.Object (Fintype.card V)} {it : Wire.Item (Fintype.card V)}
-    {k₀ : Fin (Fintype.card V)} {s₀ : Nat} {row : FG.Att (Fintype.card V)}
-    (hO : O ∈ (r.2.stateBefore (i + 1) y).st.seen) (hm : O.msg = .item it)
-    (ha : O.auth = .signed k₀ (.proposer s₀)) (ho : o ∈ O.parts)
-    (hoa : o.auth = .signed row.val .fg) (hom : o.msg = .data (.fg row))
-    (hh : r.2.point.HonestAt (r.2.key row.val) r.2.horizon) :
-    ∃ k < i, ∃ t o, r.2.SendsAt (r.2.key row.val) k t ∧ o ∈ r.2.releasesAt k ∧
-      o.msg = .data (.fg row) := by
-  have findRelease {j t O'} (hj : j < i)
-      (hc : (r.2.SendsAt y j t ∧ O' ∈ r.2.releasesAt j) ∨
-        r.2.events[j]? = some (.deliver y O' t)) (hp : o ∈ O'.parts) :
-      ∃ k < i, ∃ t o, r.2.SendsAt (r.2.key row.val) k t ∧ o ∈ r.2.releasesAt k ∧
-        o.msg = .data (.fg row) := by
-    have ht : evTime r.2 j = t := hc.elim (fun h => sendsAt_time _ h.1) evTime_of
-    have hlim := ht ▸ evTime_le_horizon r.2 hv j
-    obtain ⟨k, hk, t', hs', ho'⟩ := signed_part_released r.2 hv hc hp hoa
-      (fun hf => hh (r.2.faultyAt_mono hlim hf))
-    exact ⟨k, hk.trans_lt hj, t', o, hs', ho', hom⟩
-  have hsrc := ((held_iff.mp (held_stateBefore r.2 (i + 1) y)).1 O hO).self
-  rw [src_iff] at hsrc
-  rcases hsrc with ⟨j, hj, O', t, hd, hp⟩ | ⟨j, hj, t, hs, hr⟩
-  · have hji : j < i := by
-      by_contra! hji
-      obtain rfl : j = i := by omega
-      rw [he] at hd
-      cases hd
-    exact findRelease hji (Or.inr hd) (Model.Obj.Contains.trans hp ho)
-  · have hji : j < i := by
-      by_contra! hji
-      have hji' : j = i := by omega
-      rw [hji'] at hs hr
-      obtain ⟨_, ht, _⟩ := released_proposer_item_tick (r := r) ⟨i, hs, hr⟩ hm ha
-      have htime := (sendsAt_time r.2 hs).symm.trans (evTime_of he)
-      have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-      have hne : 2 * r.1.ΔAC ≠ 0 := by positivity
-      have hmod := congrArg (· % (4 * r.1.ΔAC)) (htime.symm.trans ht)
-      change (4 * r.1.ΔAC * ((s + 1 : Nat) : Int) + 2 * r.1.ΔAC) % (4 * r.1.ΔAC) =
-        (4 * r.1.ΔAC * (s₀ : Int)) % (4 * r.1.ΔAC) at hmod
-      rw [Int.add_emod, Int.mul_emod_right, Int.mul_emod_right, zero_add, Int.emod_emod,
-        Int.emod_eq_of_lt (by positivity) (by linarith only [hΔ])] at hmod
-      exact hne hmod
-    exact findRelease hji (Or.inl ⟨hs, hr⟩) ho
 
 open Goldilocks FGProjection.RunCuts in
 /-- The high-frame fallback uses the row at successor height, not an arbitrary

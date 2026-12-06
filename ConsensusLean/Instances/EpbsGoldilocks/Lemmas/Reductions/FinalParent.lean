@@ -66,26 +66,6 @@ structure FinalGapTwoParent (g a z : Time) : Prop where
     ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Goldilocks.Anc (HonestBlocks r) C P ∧
       P ∈ (fgBeforeCall r (r.2.key D.proposer) j p).tree
 
-open Goldilocks in
-/-- Directional predecessor ballots suffice once the earlier anchor is viable at
-the proposal read or is covered by the accepting floor. -/
-theorem finalGapTwoParent_of_nextBallots {g a z : Time}
-    (supply : ∀ u i j (C D : Beacon (Fintype.card V)),
-      HealthyRun r g → DrainedAt ep r g a u z → HonestProposal r i C → HonestProposal r j D →
-      u ≤ C.slot → D.slot = C.slot + 2 →
-      slotStart r C.slot + 6 * r.1.ΔAC ≤ z → slotStart r D.slot ≤ z →
-      ∀ p e, (eventLog r (r.2.key D.proposer) j)[p]? = some e → e.cut = .fg (.block D true) →
-      (∀ b i, EmittedAt r b i → r.2.point.HonestAt (r.2.key b.signer) r.2.horizon →
-        b.signer ∈ r.2.sel (.c1 (C.slot + 1)) → b.slot = C.slot + 1 →
-        RunExtends r ⟨C.root, .pending⟩ b.target) ∧
-        (Anc (HonestBlocks r) C (fgBeforeCall r (r.2.key D.proposer) j p).F ∨
-          let raw := Node.frame (proposalRead ep r j (r.2.key D.proposer) (slotStart r D.slot)).node
-          C ∈ raw.viableTree raw.tree)) : FinalGapTwoParent r g a z := by
-  constructor
-  intro u i j C D run dr hC hD hu htwo hclose hz p e he hcut
-  obtain ⟨next, source⟩ := supply u i j C D run dr hC hD hu htwo hclose hz p e he hcut
-  exact final_gap_two_parent_of_next_ballots run dr hD hu htwo hz next he hcut source
-
 /-- Use the exact parent at gap two and the proposal line at longer gaps. -/
 theorem finalParentTransfer_of_gapTwoParent {g a z : Time} (two : FinalGapTwoParent r g a z)
     (line : FinalParentLine r g a z) : ShortHorizonParentTransfer r g a z := by

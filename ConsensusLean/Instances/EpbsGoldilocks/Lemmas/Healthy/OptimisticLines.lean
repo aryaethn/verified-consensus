@@ -260,38 +260,6 @@ theorem window_finalized (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem 
       change Y ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut u)).node.fg.tree
       rw [hj]; exact hY)).trans (Nat.le_succ _))
 
-/-- **The line facts of every read of the window** (`optimisticBeacon_of_parts`'s `hline`), from
-Joint's fault bound and carry step for every drain to `t + 2Δ` at slot `s`, `PromptHeads` with a
-seat honest at `t + 2Δ`, and a reader ready at `t + 2Δ` and awake over the window. -/
-theorem window_hline (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {b : Beacon (Fintype.card V)} (hb : b ∈ HonestBlocks r)
-    (hFK : ∀ g a, DrainedAt ep r g a b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
-      CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3) ∧
-        JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
-    {full : Option (Beacon (Fintype.card V))}
-    (hPH : PromptHeads ep r b.slot ⟨b.root, .pending⟩ full)
-    {v : V} (hRR : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
-    (hAJ : Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
-    {k₀ : Fin (Fintype.card V)} (hk₀ : k₀ ∈ r.2.sel (.c1 b.slot))
-    (hk₀H : r.2.point.HonestAt (r.2.key k₀) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)) :
-    ∀ g a, DrainedAt ep r g a b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
-      ∀ u, 4 * r.1.ΔAC * b.slot ≤ u → u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC →
-      HonestTargetsOnLineBefore r (resetHeight r g) b (((epbsSystem ep V).trace r).endCut u) ∧
-      (b ∈ (localAt ep r v u).node.fg.tree →
-        resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h) ∧
-      (b ∈ (localAt ep r v u).node.fg.tree →
-        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b) := by
-  intro g a hD u hu₀ hu₁
-  have hΔ := r.1.ΔAC_pos
-  obtain ⟨hF, hK⟩ := hFK g a hD
-  have hz : 4 * r.1.ΔAC * b.slot + r.1.ΔAC ≤ 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC := by linarith
-  exact ⟨window_targetsOnLine hv hnc hD hF hK hb hPH hRR.2.1 hk₀ hk₀H hz
-      (window_events_before hv hu₁) (Nat.findGreatest_le _)
-      (fun jc hjc => (evtTime_le_of_lt_endCut'' hv hjc).trans hu₁.le),
-    fun hbt => window_height hv hnc hD hF hK hb le_rfl hPH hRR hk₀ hk₀H hz hbt,
-    fun hbt => window_finalized hv hnc hD hF hK hb le_rfl hPH hRR hAJ hk₀ hk₀H hz hu₀ hu₁ hu₁.le
-      hbt⟩
-
 end Consensus.EpbsGoldilocks
 
 end

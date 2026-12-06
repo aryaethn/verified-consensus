@@ -63,7 +63,6 @@ theorem domain_of_viable_above (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root
 
 end Consensus.EpbsGoldilocks.AC
 
-
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
@@ -127,7 +126,6 @@ theorem writeDomain_of_lineViable (hv : (epbsSystem ep V).Valid r) {v : V} {a p 
   have hready := armed_call_ready_below hv he hc hxC hne B hB (hxe ▸ .refl)
   exact readyPayload_mono hready (AC.growsPayload_iff.mp hA').1 (AC.growsPayload_iff.mp hA').2
 
-
 /-- **Named input (P2, viability): the early-voted block stays viable at the write's node.** In
 `v`'s event `a`, from the AC entry `p` on, every entry whose node may not HEAD in the slot,
 joined, strictly before the HEAD deadline and before its vote, has a block of root `C.root` in
@@ -158,29 +156,6 @@ theorem writeBlockViable_iff {v : V} {a p : Nat} {x : Node} {C : Beacon (Fintype
       (∃ D ∈ (eraseFrame ℓ'.frame).viableTree (eraseFrame ℓ'.frame).tree, D.root = C.root) ∧
         ∃ X ∈ (eraseFrame ℓ'.frame).tree, X.root = x.root :=
   Iff.rfl
-
-/-- **`WriteLineViable` from the early-voted block.** If `x` is run-below the PENDING node of a
-block `C` (`hxC`, from an honest early ballot of the slot), and at each such entry `C` is viable
-and `x`'s block is held (`WriteBlockViable`), the run path lies in the call frame
-(`frame_extends_of_runExtends`), so `x` is below a viable block there. -/
-theorem writeLineViable_of_block (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {a p : Nat} {x : Node}
-    (ha : a < r.2.events.length) (hon : r.2.point.HonestAt v (evtTime r a))
-    {C : Beacon (Fintype.card V)} (hxC : RunExtends r x ⟨C.root, .pending⟩)
-    (hB : WriteBlockViable r v a p x C) : WriteLineViable r v a p x := by
-  rw [writeLineViable_iff]
-  intro p' e' ℓ' hpp he hc _ hm hj hlt hvot
-  obtain ⟨⟨D, hD, hDr⟩, hX⟩ := hB p' e' ℓ' hpp he hc hm hj hlt hvot
-  have hr := reachable_fgBeforeCall (r := r) v a p'
-  have hf : ℓ'.frame = (fgBeforeCall r v a p').toFrame := acCall_frame_eq_replay he hc
-  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
-    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
-  refine ⟨D, hD, ?_⟩
-  have hDr' : (⟨D.root, .pending⟩ : Node) = ⟨C.root, .pending⟩ := by rw [hDr]
-  rw [hDr']
-  rw [hf] at hX hD ⊢
-  exact frame_extends_of_runExtends hinj hr (fgBeforeCall_honestBlocks hv ha hon) hX
-    ⟨D, hD.1, hDr⟩ hxC
 
 end Consensus.EpbsGoldilocks
 

@@ -339,12 +339,6 @@ theorem windowProposerCoverSupply_of_window {g b : Time} {s₀ N M : Nat} {top :
       (statusDomainInput_of_servedWindow hh hn hb hW hg hNb))
     hh hn hc hb hW hg hNb
 
-/-- An early seed suffices for fast carry under the frame window's premises. -/
-theorem windowFastCarry_of_window {g b : Time} {s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hseed : EarlySeed r s₀) :
-    WindowFastCarry r g b s₀ N M top J :=
-  windowFastCarry_of_proposerCover (windowProposerCoverSupply_of_window hseed)
-
 /-- Supply fast carry when the early seed is derived from the same window premises. -/
 theorem windowFastCarry_of_seed {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)}
@@ -357,16 +351,5 @@ theorem windowFastCarry_of_seed {g b : Time} {s₀ N M : Nat} {top : Prop}
   intro hh hn hc hb hW hg hNb
   exact windowProposerCoverSupply_iff.mp
     (windowProposerCoverSupply_of_window (seed hh hn hc hb hW hg hNb)) hh hn hc hb hW hg hNb
-
-/-- The served frame window also supplies the status domain for older fast beacon carry. -/
-theorem olderFastBeaconCarry_of_window {g b : Time} {s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hn : NetService r g b)
-    (hb : b ≤ r.2.horizon)
-    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
-    (hseed : EarlySeed r s₀) {k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r k Q)
-    (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot ≤ N) : OlderFastBeaconCarry r Q :=
-  olderFastBeaconCarry_of_earlySeed hh hn hb hW hg hNb hseed
-    (statusDomainInput_of_servedWindow hh hn hb hW hg hNb) hQ hwarm hQN
 
 end Consensus.EpbsGoldilocks

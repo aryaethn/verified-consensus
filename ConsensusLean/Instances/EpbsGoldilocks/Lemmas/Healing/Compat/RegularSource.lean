@@ -91,36 +91,6 @@ theorem regularCounted_of_majority (hv : (epbsSystem ep V).Valid r)
   obtain rfl := (huniq w hw hwk).symm
   exact ⟨a, j, hj, hws, hem, has, hwx⟩
 
-/-- **Every source lock has counted refined provenance**: the joint locks by the committee fault
-bound, the slow ones by `RegularCounted` at their writing read. -/
-theorem refinedCountedBefore_sourceLock (hv : (epbsSystem ep V).Valid r) {σ : Nat}
-    (hF : CommitteeHonestHalf r σ) {g z : Time} (hRC : RegularCounted r g z)
-    (hg : ∀ l n, SourceLock r σ l n → 1 ≤ l.slot ∧ g ≤ 4 * r.1.ΔAC * (l.slot - 1 : Nat))
-    (hz : ∀ l n, SourceLock r σ l n → 4 * r.1.ΔAC * l.slot + 3 * r.1.ΔAC ≤ z)
-    (hFB : ∀ l n, SourceLock r σ l n → ∀ w j, r.2.point.HonestAt w (r.2.cutTime (j + 1)) →
-      ∀ a j', EmittedAt r a j' → a.slot = l.slot → ∀ B ∈ HonestBlocks r,
-        B.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r w (j + 1)).node.fg.F B) :
-    RefinedCountedBefore r (SourceLock r σ) := by
-  rw [refinedCountedBefore_iff]
-  intro l n h
-  by_cases hf : l.fast = true
-  · exact refinedCountedBefore_iff.mp (refinedCountedBefore_of_run hv hF) l n (h.joint_of_fast hf)
-  rcases sourceLock_iff.mp h with hj | ⟨hn, v, hvn, hl, -⟩
-  · exact refinedCountedBefore_iff.mp (refinedCountedBefore_of_run hv hF) l n hj
-  have hsub := store_subset_honestBlocks hv hn hvn
-  obtain ⟨R, hR, hRr⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v n)).2.2.1 l hl
-  obtain ⟨w, j, q, x, hW, hko⟩ := lock_writer_atCut hv hn hvn hl
-  obtain ⟨hjn, hj, hwj, hq, hqs, -, hc, hx⟩ := writtenBy_iff.mp hW
-  have hreg : RegularRead r w j q l.slot x := by
-    rcases Compat.confirms_iff.mp hc with ⟨hk, hconf⟩ | ⟨hk, -⟩
-    · exact regularRead_iff.mpr ⟨hj, hwj, hq, hk, hqs, hqs ▸ hconf⟩
-    · exact (hf (hko hk)).elim
-  obtain ⟨a, j', hj'j, -, ha, has, hxa⟩ := hRC w j q l.slot x hreg (hg l n h).1 (hg l n h).2
-    (hz l n h) (hFB l n h w j hwj)
-  exact ⟨⟨R, hsub hR, hRr⟩, a, j', by omega, ha, has,
-    runExtends_trans hx (runExtends_of_tally hv hj hwj hq hxa)⟩
-
 /-- **The high source family**: source locks whose target names a block above height `H` in
 some store, as `HighLock` restricts the joint locks. The status carry (`StatusCarried`) is stated
 over it: finality may skip a low FULL or EMPTY source (withheld finality), but not a high one,
@@ -136,32 +106,6 @@ theorem highSourceLock_iff {σ H : Nat} {l : Lock} {n : Nat} : HighSourceLock r 
 theorem HighLock.highSource {σ H : Nat} {l : Lock} {n : Nat} (h : HighLock r σ H l n) :
     HighSourceLock r σ H l n :=
   highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inl (highLock_iff.mp h).1), (highLock_iff.mp h).2⟩
-
-/-- **Every high source lock has counted refined provenance** (`refinedCountedBefore_sourceLock`,
-restricted). -/
-theorem refinedCountedBefore_highSourceLock (hv : (epbsSystem ep V).Valid r) {σ H : Nat}
-    (hF : CommitteeHonestHalf r σ) {g z : Time} (hRC : RegularCounted r g z)
-    (hg : ∀ l n, SourceLock r σ l n → 1 ≤ l.slot ∧ g ≤ 4 * r.1.ΔAC * (l.slot - 1 : Nat))
-    (hz : ∀ l n, SourceLock r σ l n → 4 * r.1.ΔAC * l.slot + 3 * r.1.ΔAC ≤ z)
-    (hFB : ∀ l n, SourceLock r σ l n → ∀ w j, r.2.point.HonestAt w (r.2.cutTime (j + 1)) →
-      ∀ a j', EmittedAt r a j' → a.slot = l.slot → ∀ B ∈ HonestBlocks r,
-        B.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r w (j + 1)).node.fg.F B) :
-    RefinedCountedBefore r (HighSourceLock r σ H) :=
-  refinedCountedBefore_iff.mpr fun l n h => refinedCountedBefore_iff.mp
-    (refinedCountedBefore_sourceLock hv hF hRC hg hz hFB) l n (highSourceLock_iff.mp h).1
-
-/-- **High source locks of one slot are comparable at the refined level**
-(`sourceLocks_sameSlot`, restricted). -/
-theorem highSourceLocks_sameSlot (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ H : Nat} (hR : RegularRelayed r g z)
-    (hO : OptimisticRelayed r g z) (hF : CommitteeHonestHalf r σ) (hE : HonestEmitsOnce r)
-    (hg : g ≤ 4 * r.1.ΔAC * σ) :
-    ∀ l₁ n₁ l₂ n₂, HighSourceLock r σ H l₁ n₁ → HighSourceLock r σ H l₂ n₂ →
-      l₁.slot = l₂.slot → 4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z →
-      NodesComparable r l₁.target l₂.target :=
-  fun l₁ n₁ l₂ n₂ h₁ h₂ => sourceLocks_sameSlot hv hnc hR hO hF hE hg l₁ n₁ l₂ n₂
-    (highSourceLock_iff.mp h₁).1 (highSourceLock_iff.mp h₂).1
 
 end Consensus.EpbsGoldilocks
 

@@ -27,20 +27,6 @@ def OutageReaderFloors (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] 
     OutageLiveFastCompatible r a k → ∀ i ≤ k,
       CompatibleNodes r a ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩
 
-/-- Later writes, including later entries of the gate event. The restored
-regular comparator and temporal dispatch of historical/optimistic writes are
-not replaced by a comparator for arbitrary historical raw results. -/
-def OutageReaderLater (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
-  ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t} {s j : Nat},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
-    ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
-    b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
-    b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC →
-    r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)) →
-    let k := ((epbsSystem ep V).trace r).endCut t
-    j < k → ∀ i p u, j ≤ i → i < k → (i = j → 0 < p) → ConfirmedEvent r y i p u →
-      NodesComparable r (confirmedRead r x T) u
-
 /-- The raw reader head, not its stored confirmation record. The consumer
 already has this frame-local floor premise when it still needs head coverage. -/
 def OutageReaderHead (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=

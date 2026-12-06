@@ -81,30 +81,6 @@ def DeadlineCastInputs (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (Fintyp
 
 variable {r : (epbsSystem ep V).Run}
 
-/-- **A deadline HEAD of an honest proposal's slot targets its PENDING node, and the proposal
-is a block the caster holds after the cast**, given the replay inputs. -/
-theorem deadline_cast_target (hv : (epbsSystem ep V).Valid r) {i : Nat}
-    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hin : DeadlineCastInputs r i B)
-    {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
-    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = B.slot)
-    (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time) :
-    h.target = ⟨B.root, .pending⟩ ∧
-      ∃ T ∈ (Reads.atCut r y (j + 1)).node.fg.tree, T.root = B.root ∧ T.slot = B.slot := by
-  obtain ⟨hMem, hReady, k, p, hBs, hp, hpk, hFP, hFQ, hTree, hViable, hView,
-    ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩ := hin y j q h hq hh hs ht hy
-  obtain ⟨A, hA, hEmit, hSlot, hUnique, hPtc, -, hRd⟩ :=
-    cast_full_line_ready_of_accepted_of_ready hv hB hq hh hs ht hy hMem hReady
-  obtain ⟨A', ap, aq, dp, dq, hA', hPd, hQd, -, hRes⟩ :=
-    deadline_walk_of_proposer_replay_of_ready hv hB hBs hp hpk hq hh hs ht hMem
-      ⟨A, hA, hEmit, hSlot, hUnique, hPtc, hRd⟩ hFP hFQ hTree hViable hView hR hBind hResolved
-  obtain ⟨h2, h3, h4, h5, h6, h7, h8, h9⟩ := hImp A' ap aq dp dq hA' hPd hQd
-  refine ⟨(hRes hBV h2 h3 h4 h5 h6 h7 h8 h9).2, ?_⟩
-  obtain ⟨e0, he0, -⟩ := cast_event r hv hq hh
-  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
-  obtain ⟨D, hD, hDB⟩ := (tally_frame_retained r.2 hv y j hjl q hq).2 hMem
-  subst hDB
-  exact ⟨D, hD, rfl, rfl⟩
-
 end Consensus.EpbsGoldilocks
 
 end

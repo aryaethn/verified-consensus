@@ -71,49 +71,6 @@ theorem outage_fg_viable_at_call (clean : CleanRun r) {T b₀ b₁ : Time}
   exact ⟨⟨W, ⟨hW, hFW⟩, rfl⟩, anc_erase hFW', eraseBlock D,
     ⟨D, ⟨hD.1, hD.2.1⟩, rfl⟩, ⟨D, hD, rfl⟩, anc_erase hWD⟩
 
-/-- In the actual pre-call AC state, a top node on the protected line gives a
-domain down to each of its refined ancestors. A PENDING top needs no stopping
-witness; a refined top must be a viable head or have a binding child on the
-protected line. Readiness is checked in the call's own AC state. -/
-theorem outage_domain_on_line_at_call (clean : CleanRun r) {T b₀ b₁ : Time}
-    (hout : OutagePolicy r T b₀ b₁) {y : V} {i q : Nat}
-    {e : LogEntry (params (Reads.atCut r y i))}
-    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y i)))}
-    (he : (eventLog r y i)[q]? = some e) (hc : e.cut = .ac ℓ)
-    (hi : HonestCut r y (i + 1)) {a x : Node} {P W : Beacon (Fintype.card V)} :
-    let st := fgBeforeCall r y i q
-    let A := eraseState e.acPre
-    let Φ := eraseFrame ℓ.frame
-    P ∈ st.tree → P.root = a.root → W ∈ st.tree → W.root = x.root → st.Anc st.F W → st.Anc W P →
-    (∀ Y ∈ st.tree, ∀ row ∈ Y.fgPayload,
-      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) →
-      CompatibleNodes r a ⟨row.T, .pending⟩) →
-    (∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ x → ReadyPayload B A.holds A.sampled id) →
-    (x.status ≠ .pending → W ∈ st.toFrame.viableHeads ∨
-      ∃ C ∈ st.tree, ChildBinds (eraseBlock W) (eraseBlock C) x.status ∧ st.Anc C P) →
-    ∀ b, Extends Φ b x → AC.domain (params (Reads.atCut r y i)) A Φ Φ.tree b := by
-  intro st A Φ hP hPr hW hWr hFW hWP hRows hReady hTop
-  have hr := reachable_fgBeforeCall (r := r) y i q
-  have hFrame : Φ = eraseFrame st.toFrame := congrArg eraseFrame (acCall_frame_eq_replay he hc)
-  have hRoot := hFrame.symm ▸ AC.erase_injOn hr
-  have hRooted : ∀ B ∈ Φ.tree, Φ.Anc Φ.F B := by
-    rw [hFrame]
-    rintro _ ⟨B, hB, rfl⟩
-    have hFB := hB.2
-    clear hB
-    apply anc_erase (Φ := st.toFrame)
-    induction hFB with
-    | refl => exact .refl
-    | tail hFY hYC ih => exact ih.tail ⟨⟨hYC.1, hFY⟩, ⟨hYC.2.1, hFY.tail hYC⟩, hYC.2.2⟩
-  have viable {B : Beacon (Fintype.card V)} (hB : B ∈ st.tree) (hFB : st.Anc st.F B)
-      (hBP : st.Anc B P) : eraseBlock B ∈ Φ.viableTree Φ.tree :=
-    outage_fg_viable_at_call clean hout he hc hi hP hPr hB hFB hBP hRows
-  refine AC.domain_on_line_tree hRoot hRooted (viable hW hFW hWP) hWr.symm hReady ?_
-  intro hs
-  rcases hTop hs with hHead | ⟨C, hC, hBind, hCP⟩
-  · exact Or.inl (hFrame.symm ▸ ⟨W, hHead, rfl⟩)
-  · exact Or.inr ⟨eraseBlock C, viable hC (hFW.tail ⟨hW, hC, hBind.1⟩) hCP, hBind⟩
-
 end Consensus.EpbsGoldilocks
 
 end

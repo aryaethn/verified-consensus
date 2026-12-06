@@ -169,36 +169,6 @@ theorem regularRead_holds_of_successor_counts {V : Type} [Fintype V] [DecidableE
   · exact ⟨d, hd, e, he, hde, fun he => h (he ▸ hd), fun eq => h (eq ▸ he), hdk.trans hbk,
       hek.trans hbk, hds.trans hbs, hes.trans hbs⟩
 
-open Family Model in
-/-- Reverse relay for the first successor in a drained run. Only the pool-backing fact
-for the cast view is needed, not the stronger claim that its held names were frozen. -/
-theorem regularRead_holds_of_successor {V : Type} [Fintype V] [DecidableEq V]
-    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z)
-    {v : V} {i j : Nat} {q : Tally (Fintype.card V)} {a b : HeadVote (Fintype.card V)} {x : Node}
-    (hR : RegularRead r v j q a.slot x) (hjz : evtTime r j ≤ z)
-    (hg : g ≤ 4 * r.1.ΔAC * a.slot) (hb : EmittedAt r b i) (hbs : b.slot = a.slot + 1)
-    (ha : (Reads.atCut r (r.2.key b.signer) (i + 1)).node.ac.heads.counts a) :
-    HoldsOrEquivocates q.heads a := by
-  obtain ⟨qb, hqb, heb, hhon⟩ := emittedAt_iff.mp hb
-  obtain ⟨-, htime, -, -⟩ := head_cast_sends hv hqb heb
-  have hi : r.2.point.HonestAt (r.2.key b.signer) (evtTime r i) := htime.symm ▸ hhon
-  have hjl := (regularRead_iff.mp hR).1
-  have hΔ := r.1.ΔAC_pos
-  have ht := (emittedAt_time hv hb).2
-  change evtTime r i ≤ _ at ht
-  rw [hbs] at ht
-  push_cast at ht
-  apply regularRead_holds_of_successor_counts hv hD.2.2.2.1.1 hR hjz hg _
-    (emittedAt_lt_length hv hb) hi (by linarith) ha
-  intro k hkj hk
-  have hle := evtTime_le_evtTime hv hkj hjl
-  have hh : r.2.point.HonestAt v (evtTime r k) :=
-    fun hf => (regularRead_iff.mp hR).2.1 (r.2.point.faultyAt_mono hle hf)
-  obtain ⟨-, -, -, -, -, hrestart⟩ := hD.2.2.2.1
-  have hr := hrestart v k hh hk (hle.trans hjz)
-  exact hr.trans (max_le hg (by positivity))
-
 open Family in
 /-- Reverse relay for the actual merged view of a first-successor cast, from network service
 and the regular reader's restart bound. -/

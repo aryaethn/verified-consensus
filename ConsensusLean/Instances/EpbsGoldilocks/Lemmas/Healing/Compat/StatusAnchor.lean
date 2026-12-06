@@ -87,21 +87,6 @@ theorem statusAnchorGood_iff {Q : Lock → Nat → Prop} {z : Time} : StatusAnch
           ¬ Extends q.frame ⟨L.target.root, .pending⟩ a ∨ a = ⟨L.target.root, .pending⟩ ∨
             Extends q.frame L.target a := Iff.rfl
 
-/-- `StatusAnchorInput` gives the consumed form. -/
-theorem statusAnchorGood_of_input (hv : (epbsSystem ep V).Valid r) {Q : Lock → Nat → Prop}
-    {z : Time} (hA : StatusAnchorInput r Q z) : StatusAnchorGood r Q z := by
-  rw [statusAnchorGood_iff]
-  intro L n hL hst c j hc hjz hlt hab _ q hq hqe hBf a d had
-  obtain ⟨B, hB, hBr⟩ := hBf
-  obtain ⟨-, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast r hv hq hqe
-  obtain ⟨y, hay, hy⟩ :=
-    statusAnchorInput_iff.mp hA L n hL hst c j hc hjz hlt hab q hq hqe ⟨B, hB, hBr⟩ a d had
-  generalize L.target = T at hBr hy ⊢
-  obtain ⟨ρ, st⟩ := T
-  simp only at hBr
-  subst hBr
-  exact anchor_good_of_below hinj hB hay hy
-
 /-- **The walk part from the consumed anchor form and the domain.** -/
 theorem statusWalkInput_of_good {Q : Lock → Nat → Prop}
     {z : Time} (hG : StatusAnchorGood r Q z) (hD : StatusDomainInput r Q z) :

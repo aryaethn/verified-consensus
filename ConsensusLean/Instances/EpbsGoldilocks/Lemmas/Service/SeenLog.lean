@@ -45,8 +45,6 @@ theorem SeenLogged.mono {L U : Local ep p} {l l' : List (LogEntry (params L))}
   obtain ⟨e, he, ℓ, hc, hl'⟩ := h o ho hn m hm ha
   exact ⟨e, hl he, ℓ, hc, hl'⟩
 
-theorem transition_seen (L : Local ep p) (r) : (transition L r).seen = L.seen := rfl
-
 theorem release_seen (L : Local ep p) : (release L).seen = L.seen := by
   unfold release
   dsimp only

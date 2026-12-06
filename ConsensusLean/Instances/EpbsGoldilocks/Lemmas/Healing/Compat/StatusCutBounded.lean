@@ -117,28 +117,6 @@ theorem boundedHighSource_of_sibling_at_cast (hv : (epbsSystem ep V).Valid r)
   exact ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hj.le, _, hvj, hl₀, hσ⟩),
     highAt_of_runExtends hv hnc hH hl₀B hj.le hvj ⟨B, hB, hBr⟩⟩, hj.le, hle.trans hjz⟩
 
-/-- Only a below-floor sibling lock needs independent carry. Since `L` clears the floor,
-that lock is older than `L`, and only its carry to `L`'s slot is needed. -/
-theorem statusCutSourceBy_bounded_highSource (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {σ H : Nat} {z : Time}
-    (hEarly : ∀ L n, HighSourceLock r σ H L n → n ≤ r.2.events.length → r.2.cutTime n ≤ z →
-      L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
-      L.slot < c.slot → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
-      ∀ l₀ ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.locks,
-        c.slot ≤ l₀.slot + (Family.params (Reads.atCut r (r.2.key c.signer) j)).k →
-        l₀.slot < σ → RunExtends r ⟨L.target.root, st'⟩ l₀.target →
-        ∀ a i, i < j → EmittedAt r a i → a.slot = L.slot → RunExtends r l₀.target a.target) :
-    StatusCutSourceBy r
-      (fun L n => HighSourceLock r σ H L n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) z := by
-  intro L n hL hst c j hc hjz hlt st' hst' hne l₀ hl₀ hLive hLine
-  obtain ⟨hSrc, hn, hnz⟩ := hL
-  by_cases hσ : σ ≤ l₀.slot
-  · exact Or.inl (boundedHighSource_of_sibling_at_cast hv hnc (highSourceLock_iff.mp hSrc).2
-      hc hjz hl₀ hσ hLine)
-  · have hLσ := (highSourceLock_iff.mp hSrc).1.slot_ge
-    exact Or.inr ⟨by omega,
-      hEarly L n hSrc hn hnz hst c j hc hjz hlt st' hst' hne l₀ hl₀ hLive (by omega) hLine⟩
-
 /-- At the reset floor, no boundary carry is needed. A later cast is at or after reset,
 so its honest caster was honest at reset. Every sibling-line lock in its store then clears
 the same absolute floor, even if it is older than the source. -/
@@ -308,19 +286,6 @@ theorem statusLockNoSplit_of_sources_by_comp (hv : (epbsSystem ep V).Valid r)
         rwa [hRr, hTr, ← hp] at h
       · exact statusPrior_iff.mp hprior l₀ j hQ₀ hp aL jL hjL haL hjLz (by omega) hab₀
     exact key aL.target hLaL hl₀a
-
-/-- With beacon carry for every older source, comparison can use the earlier counted ballot. -/
-theorem statusLockNoSplit_of_sources_by (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
-    (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q) (hQc : StatusCutSourceBy r Q z)
-    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
-    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
-      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
-    (hX : StatusConfirmNoSplit r Q z) : StatusLockNoSplit r Q z := by
-  refine statusLockNoSplit_of_sources_by_comp hv hnc hC hS hQc hQz hBA ?_ hX
-  intro L n _ c j hc hjz _ l₀ hQ₀ _ _ hlt a i hi ha has
-  exact Or.inr (hBA l₀ j hQ₀ (hQz l₀ j hQ₀) a i ha
-    ((cutTime_le hv (Nat.succ_le_succ hi.le) (emittedAt_lt_length hv hc)).trans hjz) (has ▸ hlt))
 
 end Consensus.EpbsGoldilocks
 

@@ -55,19 +55,6 @@ theorem mem_envelopeObservations {n : Nat} {o d : Wire.Object n}
   next P hm => exact ⟨P, hm, List.mem_singleton.mp h⟩
   all_goals exact (List.not_mem_nil h).elim
 
-/-- Neither an envelope in the due pool nor its injected observation is filtered
-by the receiver's future-slot check, independently of the receiver's clock. -/
-theorem envelope_and_observation_not_future {p : Public} (L : Family.Local ep p)
-    {o : Wire.Object p.n} {P : Envelope p.n} (h : o.msg = .data (.ac (.envelope P))) :
-    ¬ Family.futureSlot L o ∧ ¬ Family.futureSlot L (observationObject (envelopePayload P)) := by
-  refine ⟨Family.not_futureSlot_of_msg L ?_ ?_ ?_, Family.not_futureSlot_of_msg L ?_ ?_ ?_⟩
-  · intro _ h'; rw [h] at h'; cases h'
-  · intro _ h'; rw [h] at h'; cases h'
-  · intro _ h'; rw [h] at h'; cases h'
-  · intro _ h'; cases h'
-  · intro _ h'; cases h'
-  · intro _ h'; cases h'
-
 private theorem observations_unsigned {n : Nat} (o d : Wire.Object n)
     (h : d ∈ envelopeObservations o) (c : Wire.Object n) (hc : Obj.Contains d c) :
     c.auth = .none := by
@@ -96,19 +83,6 @@ theorem ReleasedPayload.intro_release {r : (epbsSystem ep V).Run} {v o P b t u}
     (hr : r.2.releases v o t) (hm : o.msg = .data (.ac (.envelope P)))
     (hb : envelopePayload P = b) (ht : t ≤ u) : ReleasedPayload r b u :=
   ⟨v, o, P, t, hr, hm, hb, ht⟩
-
-/-- An observed envelope in the covering schedule is paired with an observation at the same
-receipt time. -/
-theorem receives_observation (base : Run (epbsFamily ep) E) (g : Time)
-    {v : V} {t : Time} {o : Wire.Object (Fintype.card V)} {P : Envelope (Fintype.card V)}
-    (hr : (base.injectGST g envelopeObservations).receives v o t)
-    (hm : o.msg = .data (.ac (.envelope P))) :
-    (base.injectGST g envelopeObservations).receives v
-      (observationObject (envelopePayload P)) t := by
-  refine base.injectGST_receives_extra g envelopeObservations hr (observation_mem_of_envelope hm) ?_
-  intro a ha
-  obtain ⟨Q, _, rfl⟩ := mem_envelopeObservations ha
-  cases hm
 
 private theorem injected_released_root (base : Run (epbsFamily ep) E) (g : Time)
     (p : Wire.Object (Fintype.card V) → Prop)
@@ -142,15 +116,6 @@ theorem injected_released_envelope (base : Run (epbsFamily ep) E) (g : Time) (i 
     (hm : d.msg = .data (.ac (.envelope P))) :
     ∃ j ≤ i, d ∈ (base.injectGST g envelopeObservations).releasesAt j :=
   injected_released_root base g (fun x => x.msg = .data (.ac (.envelope P)))
-    (fun _ h => by cases h) i ho hd hm
-
-/-- Injected observations cannot introduce a HEAD vote, including through carried parts. -/
-theorem injected_released_head (base : Run (epbsFamily ep) E) (g : Time) (i : Nat)
-    {o d : Wire.Object (Fintype.card V)} {a : HeadVote (Fintype.card V)}
-    (ho : o ∈ (base.injectGST g envelopeObservations).releasesAt i) (hd : Obj.Contains o d)
-    (hm : d.msg = .data (.ac (.head a))) :
-    ∃ j ≤ i, d ∈ (base.injectGST g envelopeObservations).releasesAt j :=
-  injected_released_root base g (fun x => x.msg = .data (.ac (.head a)))
     (fun _ h => by cases h) i ho hd hm
 
 private theorem injected_root_of_disclosure (base : Run (epbsFamily ep) E) (g : Time)
@@ -194,17 +159,6 @@ private theorem injected_root_of_disclosure (base : Run (epbsFamily ep) E) (g : 
       rcases hd.cases with rfl | ⟨_, hn, _⟩
       · exact (hexcl _ hm).elim
       · exact (List.not_mem_nil hn).elim
-
-/-- A disclosed HEAD in this schedule has a root release no later than its disclosure. -/
-theorem injected_head_release_of_disclosure (base : Run (epbsFamily ep) E) (g : Time)
-    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
-    {v : V} {t : Time} {o d : Wire.Object (Fintype.card V)} {a : HeadVote (Fintype.card V)}
-    (h : let r := base.injectGST g envelopeObservations; r.releases v o t ∨ r.receives v o t)
-    (hd : Obj.Contains o d) (hm : d.msg = .data (.ac (.head a))) :
-    let r := base.injectGST g envelopeObservations
-    ∃ w u, u ≤ t ∧ r.releases w d u :=
-  injected_root_of_disclosure base g hv (fun x => x.msg = .data (.ac (.head a)))
-    (fun _ h => by cases h) h hd hm
 
 /-- A disclosed proposal item in this schedule was emitted by an engine duty. -/
 theorem injected_item_release_of_disclosure (base : Run (epbsFamily ep) E) (g : Time)

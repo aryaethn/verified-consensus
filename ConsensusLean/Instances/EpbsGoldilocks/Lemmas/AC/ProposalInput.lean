@@ -60,12 +60,6 @@ theorem optimistic_of_select_none
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hc), hsel]
     exact ⟨A.tallies, rfl⟩
 
-/-- A HEAD ballot the pool already settles leaves the state unchanged on receipt. -/
-theorem receive_head_settled {v : HeadVote sp.n}
-    (h : A.heads.receive sp t (fun _ => True) v = A.heads) :
-    receive sp A t (.head v) = A := by
-  simp only [receive, h]
-
 theorem eraseState_idem (A : State sp.n) : eraseState (eraseState A) = eraseState A := by
   unfold eraseState
   simp only [List.map_map]
@@ -74,24 +68,6 @@ theorem eraseState_idem (A : State sp.n) : eraseState (eraseState A) = eraseStat
     funext x
     simp [Prod.map, eraseBlock_idem]
   rw [h]
-
-/-- An own settled HEAD received without a current-slot beacon or selection only adds a tally
-to the erased state and emits nothing. -/
-theorem onMessage_head_idle (self : Fin sp.n) (A : State sp.n)
-    (Φ : Frame sp.n) (t : Time) {v : HeadVote sp.n}
-    (hset : A.heads.receive sp t (fun _ => True) v = A.heads)
-    (hsel : Confirmation.optimisticSelect sp (eraseFrame Φ) t (joined sp (eraseState A) t)
-      (veto sp (eraseState A) (eraseFrame Φ) t)
-      ((eraseState A).headView (eraseFrame Φ) (sp.slot t) ⊤) = none)
-    (hF : (eraseFrame Φ).F ∈ (eraseFrame Φ).tree) (ht : t < sp.ts (sp.slot t) + sp.Δ)
-    (hno : ∀ B ∈ (eraseFrame Φ).tree, B.slot ≠ sp.slot t) :
-    ∃ T, (epbsAC sp).onMessage self A Φ t (.head v) = ({eraseState A with tallies := T}, []) := by
-  change ∃ T, tryHead sp (optimistic sp (receive sp (eraseState A) t (.head v)) (eraseFrame Φ) t)
-    (eraseFrame Φ) t self = _
-  rw [receive_head_settled sp (eraseState A) t hset]
-  obtain ⟨T, hT⟩ := optimistic_of_select_none sp (eraseState A) (eraseFrame Φ) t hsel
-  rw [hT, tryHead_idle sp _ _ t self hF ht hno]
-  exact ⟨T, rfl⟩
 
 end AC
 
@@ -132,44 +108,6 @@ def HeadIdle (L : Local ep p) (v : HeadVote p.n) : Prop :=
       B.slot = sp.slot L.time ∧ B.parent.isSome)) ∧
     ∀ e ∈ L.pending, missingDependency L e.1
 
-/-- Ingesting an own HEAD that is already settled is walk-neutral. -/
-theorem ingest_head_same {L : Local ep p} {o : Object p.n} {v : HeadVote p.n}
-    (ho : o.msg = .data (.ac (.head v))) (h : HeadIdle L v) (ds : List (Item p.n × Nat)) :
-    WalkSame L (ingest L o ds) := by
-  classical
-  obtain ⟨hset, hsel, hF, ht, hno, -, -⟩ := h
-  unfold ingest
-  split
-  · exact .refl L
-  split
-  · exact .refl L
-  split
-  · exact .refl L
-  split
-  · rename_i hm
-    obtain ⟨i, hi, -⟩ := hm
-    rw [ho] at hi
-    cases hi
-  dsimp only
-  simp only [ho]
-  split
-  · obtain ⟨T, hT⟩ := AC.onMessage_head_idle (params L) L.key L.node.ac
-      (Goldilocks.Node.frame L.node) L.time hset hsel hF ht hno
-    have h2 : ((epbsAC (params L)).onMessage L.key L.node.ac (Goldilocks.Node.frame L.node)
-        L.time (.head v)).2 = [] := by rw [hT]
-    refine ⟨rfl, rfl, rfl, ?_, rfl, rfl, T, ?_⟩
-    · change L.outbox ++ _ = L.outbox
-      simp only [Goldilocks.Node.onMessage, Goldilocks.Node.acCall,
-        Goldilocks.ACInterface.step, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-      change L.outbox ++ List.map _ ((epbsAC (params L)).onMessage L.key L.node.ac
-        (Goldilocks.Node.frame L.node) L.time (.head v)).2 = L.outbox
-      rw [h2, List.map_nil, List.append_nil]
-    · change eraseState ((epbsAC (params L)).onMessage L.key L.node.ac
-        (Goldilocks.Node.frame L.node) L.time (.head v)).1 = _
-      rw [hT]
-      exact congrArg (fun A => {A with tallies := T}) (AC.eraseState_idem _ _)
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, _, rfl⟩
-
 theorem WalkSame.envelopes {L U : Local ep p} (h : WalkSame L U) :
     U.node.ac.envelopes = L.node.ac.envelopes := by
   obtain ⟨-, -, -, -, -, -, T, hT⟩ := h
@@ -187,89 +125,6 @@ theorem WalkSame.blocks {L U : Local ep p} (h : WalkSame L U) :
   obtain ⟨-, -, -, -, -, -, T, hT⟩ := h
   have h' := congrArg State.blocks hT
   exact h'
-
-theorem missingDependency_of_same {L U : Local ep p} (h : WalkSame L U) (o : Object p.n) :
-    missingDependency U o ↔ missingDependency L o := by
-  unfold missingDependency
-  rw [h.2.2.2.2.1]
-  have he : U.node.ac.holds = L.node.ac.holds := by
-    funext x
-    simp only [State.holds, h.envelopes]
-  have hs : U.node.ac.sampled = L.node.ac.sampled := by
-    funext x
-    simp only [State.sampled, h.observations]
-  rw [he, hs]
-  constructor <;> rintro ⟨i, hi, hm⟩ <;> refine ⟨i, hi, ?_⟩ <;> revert hm <;>
-    cases L.node.fg.blocks (parentRoot ep.genesisRoot i.parent) <;> exact id
-
-/-- Without an own build of the current slot, a release only records an empty check list. -/
-theorem release_same {L : Local ep p}
-    (hb : ∀ B ∈ (eraseState L.node.ac).blocks.map Prod.fst, ¬ (B.acPayload.bid.builder = L.key ∧
-      B.slot = (params L).slot L.time ∧ B.parent.isSome)) :
-    WalkSame L (release L) := by
-  classical
-  have hc : (L.node.ac.blocks.map Prod.fst).filter (fun B =>
-      B.acPayload.bid.builder == L.key && B.slot == (params L).slot L.time && B.parent.isSome) =
-      [] := by
-    rw [List.filter_eq_nil_iff]
-    intro B hB hc
-    have hB' : eraseBlock B ∈ (eraseState L.node.ac).blocks.map Prod.fst := by
-      obtain ⟨⟨B', u⟩, hm, rfl⟩ := List.mem_map.mp hB
-      exact List.mem_map.mpr ⟨(eraseBlock B', u), List.mem_map.mpr ⟨(B', u), hm, rfl⟩, rfl⟩
-    refine hb _ hB' ?_
-    simp only [Bool.and_eq_true] at hc
-    exact ⟨(beq_iff_eq (α := Fin p.n)).mp hc.1.1, (beq_iff_eq (α := Nat)).mp hc.1.2, hc.2⟩
-  unfold release
-  dsimp only
-  simp only [hc, List.map_nil, List.reverse_nil, List.nil_append]
-  split
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, _, rfl⟩
-  · rename_i h
-    split at h
-    · cases h
-    · rw [List.find?_nil] at h
-      cases h
-
-theorem retry_of_missing {L : Local ep p} (h : ∀ e ∈ L.pending, missingDependency L e.1)
-    (k : Nat) : retry k L = L := by
-  classical
-  cases k with
-  | zero => rfl
-  | succ k =>
-    rw [retry]
-    have hn : L.pending.find? (fun (o, _) => decide (¬ missingDependency L o)) = none := by
-      rw [List.find?_eq_none]
-      intro e he
-      simpa using h e he
-    rw [hn]
-
-theorem noteProposals_head {L : Local ep p} {o : Object p.n} {v : HeadVote p.n}
-    (ho : o.msg = .data (.ac (.head v))) (ds : List (Item p.n × Nat)) :
-    noteProposals L [o] ds = L := by
-  unfold noteProposals
-  simp only [List.foldl_cons, List.foldl_nil]
-  split <;> first | rfl | simp_all
-
-/-- **Recording an own settled HEAD is walk-neutral** without a current-slot beacon, ballot
-selection, own build or ready queued item. -/
-theorem recordOwn_head_same {L : Local ep p} {o : Object p.n} {v : HeadVote p.n}
-    (ho : o.msg = .data (.ac (.head v))) (h : HeadIdle L v) (ds : List (Item p.n × Nat)) :
-    WalkSame L (recordOwn L o ds) := by
-  have hI := ingest_head_same ho h ds
-  have hR : WalkSame L (release (ingest L o ds)) := by
-    refine hI.trans (release_same ?_)
-    rw [hI.blocks, hI.2.1, hI.1]
-    exact h.2.2.2.2.2.1
-  have hP : ∀ e ∈ (release (ingest L o ds)).pending,
-      missingDependency (release (ingest L o ds)) e.1 := by
-    intro e he
-    rw [hR.2.2.1] at he
-    exact (missingDependency_of_same hR _).mpr (h.2.2.2.2.2.2 e he)
-  unfold recordOwn
-  dsimp only
-  rw [noteProposals_head ho, retry_of_missing hP]
-  simp only [ho]
-  exact hR
 
 end Family
 

@@ -488,22 +488,6 @@ theorem step_keeps_ready_target_of_tick (self : Fin sp.n) (c : (epbsAC sp).Call)
       · exact toOut hU.1 hU.2 h
     · exact toOut (hpA.1.trans hU.1) (hpA.2.trans hU.2) h
 
-/-- **An AC step keeps a FULL lock target's payload ready** for the locks of a slot `σ` that the
-step cannot write afresh (`σ` is neither the step's slot nor the one before):
-`step_keeps_ready_target_of_tick` without the tick condition. -/
-theorem step_keeps_ready_target (self : Fin sp.n) (c : (epbsAC sp).Call) {pre : State sp.n}
-    {Ψ : Frame sp.n} {t : Time} {σ : Nat} :
-    let Φ := eraseFrame Ψ
-    let out := (epbsAC sp).step self pre Ψ t c
-    Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree →
-    (∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ChildBinds B C .full →
-      ReadyPayload B pre.holds pre.sampled id) →
-    σ ≠ sp.slot t → σ + 1 ≠ sp.slot t →
-    (∀ l ∈ pre.locks, l.slot = σ → FullReadyIn Φ pre l.target) →
-    ∀ l ∈ out.1.locks, l.slot = σ → FullReadyIn Φ out.1 l.target :=
-  fun hR hFP hσ hσ1 => step_keeps_ready_target_of_tick self c hR hFP hσ
-    (fun h => absurd h hσ1)
-
 end ReadyTarget
 
 /-- **A logged AC call keeps a FULL lock target's payload ready** for the locks of a slot `σ`
@@ -539,19 +523,6 @@ theorem entry_keeps_ready_target_of_tick (hv : (epbsSystem ep V).Valid r) {y : V
     self ℓ.call hR hFP hσ hreg hpre
   rw [hstep] at h
   exact h
-
-/-- **A logged AC call keeps a FULL lock target's payload ready** for the locks of a slot `σ`
-that the call cannot write afresh: `entry_keeps_ready_target_of_tick` with `σ` not the slot
-before the call's. -/
-theorem entry_keeps_ready_target (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
-    {e : LogEntry (params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
-    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ) {σ : Nat}
-    (hσ : σ ≠ (params (Reads.atCut r y j)).slot (evtTime r j))
-    (hσ1 : σ + 1 ≠ (params (Reads.atCut r y j)).slot (evtTime r j))
-    (hpre : ∀ l ∈ e.acPre.locks, l.slot = σ → FullReadyIn (eraseFrame ℓ.frame) e.acPre l.target) :
-    ∀ l ∈ e.acPost.locks, l.slot = σ → FullReadyIn (eraseFrame ℓ.frame) e.acPost l.target :=
-  entry_keeps_ready_target_of_tick hv he hc hσ (fun h => absurd h hσ1) hpre
-
 
 end Consensus.EpbsGoldilocks
 

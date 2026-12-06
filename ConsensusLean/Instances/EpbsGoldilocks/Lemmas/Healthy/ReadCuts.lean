@@ -158,21 +158,6 @@ theorem tick_call_at (hv : (epbsSystem ep V).Valid r) {y : V} {t : Time}
   rw [hh]
   rfl
 
-/-- A ready read supplies a real component call at its deadline, even when the
-deadline is the horizon. -/
-theorem ReadyRead.exists_call_at (hv : (epbsSystem ep V).Valid r)
-    {y : V} {t : Time} (h : ReadyRead ep r y t) :
-    ∃ j, IsCall r y j ∧ evtTime r j = t := by
-  have hc : 0 ≤ (epbsSystem ep V).cDur (epbsContract ep) r :=
-    mul_nonneg (Int.natCast_nonneg _) r.1.ΔAC_pos.le
-  have hawake := h.2.2.2 t (max_le h.1
-    ((sub_le_self _ zero_le_one).trans (sub_le_self _ hc))) le_rfl
-  obtain ⟨j, e, _, ht, _, he, hlog, _⟩ := tick_call_at hv h.1 h.2.1 h.2.2.1 hawake
-  refine ⟨j, ⟨(List.getElem?_eq_some_iff.mp he).1, ?_⟩, ht⟩
-  intro hempty
-  rw [hempty] at hlog
-  cases hlog
-
 /-- Exact post-call locks and record for the logged regular tick, before any
 later component calls. The frame and pre-state used by regular are erased. -/
 theorem regularCall_read_fields {y : V} {j s : Nat}

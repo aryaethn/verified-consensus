@@ -104,19 +104,6 @@ private theorem foldLog_cons' {α β γ : Type} (f : β → α → β × List γ
   simpa only [CallLog.foldLog, List.foldl_cons, List.nil_append, List.append_nil] using
     aux (f b x).1 (f b x).2 []
 
-private theorem onChain_of_erase (L : Local ep p) {Pr row}
-    (hPr : Pr ∈ L.node.fg.tree) (hrow : L.node.fg.OnChain (eraseBlock Pr) row) :
-    L.node.fg.OnChain Pr row := by
-  obtain ⟨X, hX, hanc, ha⟩ := hrow
-  by_cases he : X = eraseBlock Pr
-  · subst X
-    exact ⟨Pr, hPr, .refl, ha⟩
-  · have hh := (Anc.mem hanc he).2
-    change L.node.fg.blocks Pr.root = some (eraseBlock Pr) at hh
-    change L.node.fg.blocks Pr.root = some Pr at hPr
-    rw [hPr] at hh
-    exact ⟨X, hX, (Option.some.inj hh) ▸ hanc, ha⟩
-
 private theorem runDutiesLog_cons {W : Type} [Fintype W] {E : Env W}
     (ρ : Model.Run (epbsFamily ep) E) (y : W) (nd : CallLog.EngineNode ep E) (d : Duty)
     (ds : List Duty) :
@@ -142,7 +129,6 @@ private theorem runDutiesLog_cons {W : Type} [Fintype W] {E : Env W}
   simpa only [List.nil_append, List.append_nil] using
     congrArg (fun z => (z.1, (CallLog.dutyStepLog ρ y nd d).2 ++ z.2))
       (h (CallLog.dutyStepLog ρ y nd d).1.1 (CallLog.dutyStepLog ρ y nd d).1.2 [])
-
 
 open Goldilocks in
 /-- The tick that releases a proposal logs its tick duty first; the FG store after that

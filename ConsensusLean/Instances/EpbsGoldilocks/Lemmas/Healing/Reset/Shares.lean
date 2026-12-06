@@ -666,18 +666,6 @@ theorem reset_seed_at_signature {a : Time} (hr : IsReset r g a) :
   obtain ⟨B, hB, hroot, hheight⟩ := signAt_entry_post hs
   exact ⟨y, i, att, B, hy, hs, ht, hh, hB, hroot, hheight⟩
 
-open Goldilocks in
-/-- The reset seed precedes the protected slot, without claiming it is on the
-opening proposal's line. -/
-theorem reset_seed_before_opening {a : Time} {u : Nat} (hr : IsReset r g a)
-    (ht : a < slotStart r u) :
-    ∃ y i att B, r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)) ∧
-      SignAt r y i att ∧ evtTime r i < slotStart r u ∧ att.h = resetHeight r g + 1 ∧
-      B ∈ (Reads.atCut r y (i+1)).node.fg.tree ∧ B.root = att.T ∧
-      ((Reads.atCut r y (i+1)).node.fg.σ B.root).h = att.h := by
-  obtain ⟨y, i, att, B, hy, hs, hi, hh, hB, hroot, hheight⟩ := reset_seed_at_signature hr
-  exact ⟨y, i, att, B, hy, hs, hi.symm ▸ ht, hh, hB, hroot, hheight⟩
-
 open Goldilocks FGProjection.RunCuts in
 /-- A carried high row backed by a horizon-honest signer has an actual signing
 event at or after the reset, even when its carrier arrives much later. -/
@@ -699,67 +687,6 @@ theorem high_carried_row_signed_after_reset {a : Time} (hr : IsReset r g a)
   refine ⟨k, hk, hs, ?_⟩
   by_contra! hka
   exact (not_le_of_gt hhigh) (signed_height_le_before_reset hr hv hfault hcut hhonest hs hka)
-
-open Goldilocks in
-/-- A chain crossing a height above the snapshot has a horizon-honest signed
-carrier row. Classify by the signing time, not the carrier's slot or delivery time. -/
-theorem high_crossing_signed_after_reset {a : Time} (hr : IsReset r g a)
-    (hv : (epbsSystem ep V).Valid r)
-    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
-    (hcut : resetCut r g ≤ r.2.horizon) {y i p X h} (hi : i < r.2.events.length)
-    (hX : X ∈ (fgBeforeCall r y i p).tree)
-    (hhigh : resetHeight r g < h) (hcross : h < ((fgBeforeCall r y i p).σ X.root).h) :
-    ∃ B, (fgBeforeCall r y i p).Anc B X ∧ ∃ row ∈ B.fgPayload,
-      row.h = h ∧ r.2.point.HonestAt (r.2.key row.val) r.2.horizon ∧
-      ∃ k ≤ i, SignAt r (r.2.key row.val) k row ∧ a ≤ evtTime r k := by
-  let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) r.2.horizon}
-  have hncard : Hᶜ.ncard = r.2.point.faultCount r.2.horizon := by
-    have he : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
-      ext k
-      simp [H, EnvPoint.HonestAt]
-    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
-    · rfl
-    · rw [r.2.key.surjective.range_eq]
-      exact Set.subset_univ _
-  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r y i)).toParams.fg.q := by
-    have hb : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
-      exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
-        linarith only [hfault])
-    change Hᶜ.ncard < (2 * Fintype.card V + 2) / 3
-    omega
-  obtain ⟨B, hBX, row, hrow, hH, rfl⟩ := ProtocolBlocks.exists_honest_att_of_lt
-    (reachable_fgBeforeCall y i p) hq hX h (by omega) hcross
-  have hB : B ∈ (fgBeforeCall r y i p).tree := by
-    by_cases h : B = X
-    · exact h.symm ▸ hX
-    · exact (Anc.mem hBX h).1
-  exact ⟨B, hBX, row, hrow, rfl, hH,
-    high_carried_row_signed_after_reset hr hv hfault hcut hi
-      ((fgBeforeCall_tree_bounds y i p).2 hB) hrow hH hhigh⟩
-
-open Goldilocks FGProjection.RunCuts in
-/-- Low justification puts the reader's finalized block below an independently
-held high witness, before any relay of that witness to the reader. -/
-theorem reset_low_finality_at_call (hclean : CleanRun r)
-    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
-    {x y i j p q W} (hi : i < r.2.events.length) (hj : j < r.2.events.length)
-    (hx : r.2.point.HonestAt x (evtTime r i)) (hy : r.2.point.HonestAt y (evtTime r j))
-    (hW : W ∈ (fgBeforeCall r x i p).tree)
-    (hhigh : resetHeight r g < ((fgBeforeCall r x i p).σ W.root).h)
-    (hlow : (fgBeforeCall r y j q).hj ≤ resetHeight r g) :
-    Anc (HonestBlocks r) (fgBeforeCall r y j q).F W := by
-  obtain ⟨hv, hnc⟩ := hclean
-  have hcoh := held_coherent r hv hnc honestBlocks_subset_heldBlocks
-  have hq := horizon_faults_below_intersection hfault
-  have hxs := fgBeforeCall_honestBlocks (p := p) hv hi hx
-  have hys := fgBeforeCall_honestBlocks (p := q) hv hj hy
-  have ha := ProtocolBlocks.F_anc_of_hj_lt_of_safe
-    (reachable_fgBeforeCall y j q) (reachable_fgBeforeCall x i p) hcoh hys hxs hq
-    (fun a b ⟨B, hB, ha⟩ ⟨C, hC, hb⟩ h =>
-      held_atts_not_slashable r hv honestBlocks_subset_heldBlocks
-        ⟨B, hys hB, ha⟩ ⟨C, hxs hC, hb⟩ h)
-    hW (hlow.trans_lt hhigh)
-  exact ha.mono hxs
 
 end Consensus.EpbsGoldilocks
 

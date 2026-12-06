@@ -40,15 +40,6 @@ theorem castFrame_anchored (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
     exact boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hN C (hsub hC) P (hsub hP)
   exact AC.erase_anchored hb x hx
 
-/-- **L1a: the current proposal is above the cast frame's finalized root**, once its beacon is
-in the frame of the emitting cast tally. -/
-theorem proposal_above_castRoot (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
-    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i)
-    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) {Q : Beacon (Fintype.card V)}
-    (hQ : ∃ B ∈ q.frame.tree, B.root = Q.root) :
-    Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨Q.root, .pending⟩ :=
-  castFrame_anchored hv hq hh hQ
-
 /-- The finalized block of an emitting tally's frame is in the frame. -/
 theorem castFrame_F_mem (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i)

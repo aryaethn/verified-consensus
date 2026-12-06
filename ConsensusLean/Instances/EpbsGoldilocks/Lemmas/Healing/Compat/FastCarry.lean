@@ -195,43 +195,6 @@ theorem ballotAbove_of_high_fast_of_drained (hv : (epbsSystem ep V).Valid r)
     (by omega)
     L n (highLock_iff.mpr ⟨hS.joint_of_fast hf, hH⟩) hn hnz b j hb hbz hlt
 
-/-- **A high joint lock is comparable with `P`, from ballots of the slots after `P`'s only**
-(`rootsComparable_high` without the ballots of `P`'s own slot). A lock of a slot after `P`'s is
-above its counted ballot, of the lock's slot, which is kept on `P`'s line (`hkept`); a lock of
-`P`'s slot or earlier is carried by a later ballot above `P` (`hVoted`, of a slot after `P`'s;
-`highCarry_of_drained`), so it shares that ballot with `P`. For G4(b) conjunct 4, where the
-honest ballots of `P`'s slot need not name `P`. -/
-theorem rootsComparable_high_next (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
-    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
-    (hVoted : ∃ a j, EmittedAt r a j ∧ r.2.cutTime (j + 1) ≤ z ∧ P.slot + 1 ≤ a.slot ∧
-      BallotAbove r P.root a)
-    {l : Lock} {n : Nat}
-    (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
-    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z)
-    (hkept : ∀ c jc, EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
-      jc < n → P.slot + 1 ≤ c.slot →
-      ∀ T ∈ HonestBlocks r, T.root = c.target.root →
-        Goldilocks.Anc (HonestBlocks r) T P ∨ Goldilocks.Anc (HonestBlocks r) P T) :
-    RootsComparable r l.target.root P.root := by
-  have hcoh := heldBlocks_coherent hv hnc
-  have hsub := honestBlocks_subset_held (r := r)
-  obtain ⟨c, jc, hjc, hc, hcs, hcl, hcH⟩ := countedBallot_joint hv hF (highLock_iff.mp hl).1
-  by_cases hs : P.slot + 1 ≤ l.slot
-  · obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hcl
-    have hcmp := comparable_of_anc_comparable (hcoh.1.mono hsub) hRT
-      (hkept c jc hc hcH hjc (hcs ▸ hs) T hT hTr)
-    rw [rootsComparable_iff]
-    intro X hX hXr Y hY hYr
-    obtain rfl : R = X := hcoh.1 (hsub hR) hX (hRr.trans hXr.symm)
-    obtain rfl : P = Y := hcoh.1 (hsub hP) hY hYr.symm
-    exact hcmp.imp (fun h => h.mono hsub) (fun h => h.mono hsub)
-  · obtain ⟨a, ja, ha, haz, haP, haA⟩ := hVoted
-    exact rootsComparable_of_common_ballot hcoh
-      (highCarry_of_drained hv hnc hD hF hK l n hl hn hnz a ja ha haz (by omega)) haA
-
 end Consensus.EpbsGoldilocks
 
 end

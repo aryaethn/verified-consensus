@@ -320,28 +320,6 @@ theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (clean :
   rw [hid]
   exact hObs _ (samples_mono r.2 v hkj hτ)
 
-/-- The retained pre-freeze sample is in time for the later HEAD deadline. -/
-theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
-    (svc : ACServiceBefore r r.2.horizon) {v : V} {j i : Nat} {q : Tally (Fintype.card V)}
-    {a c : HeadVote (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
-    (ha : q.emittedHead = some a) (hvHon : r.2.point.HonestAt v (evtTime r j))
-    (hc : EmittedAt r c i) (hcs : c.slot < a.slot)
-    (_hcHon : r.2.point.HonestAt (r.2.key c.signer) (evtTime r j))
-    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
-    (hBc : RunExtends r ⟨B.root, .full⟩ c.target) {A : State (Fintype.card V)}
-    (hEnv : ∀ e ∈ (Reads.atCut r v j).node.ac.envelopes, e ∈ A.envelopes)
-    (hObs : ∀ e ∈ (Reads.atCut r v j).node.ac.observations, e ∈ A.observations) :
-    let sp := Family.params (Reads.atCut r v j)
-    ReadyPayload B A.holds (fun P => ∃ τ < sp.ts (sp.slot q.time) + sp.Δ,
-      (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations) id := by
-  obtain ⟨avail, -, -, hS, hSS⟩ := sleepy.2.1
-  have hv := sleepy.1.1
-  have hjb := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
-    (j + 1) (head_cast_sends hv hq ha).1.2.1
-  obtain ⟨P, hbind, ⟨u, _, hu⟩, τ, hτ, hobs⟩ :=
-    earlier_full_receipts_before_freeze sleepy.1 hS hSS svc hq ha hvHon hjb hc hcs hB hBc hEnv hObs
-  exact ⟨P, ⟨u, hu⟩, hbind, τ, hτ.trans ((cast_times sleepy.1.1 hq ha (by omega)).2.2), hobs⟩
-
 end Consensus.EpbsGoldilocks
 
 end

@@ -44,20 +44,6 @@ theorem restored_cast_prev_deadline (hv : (epbsSystem ep V).Valid r) {b₁ sent 
     max_le (max_le send restore) (le_add_of_nonneg_right hΔ.le)
   exact hr.trans (by linarith)
 
-/-- Post-stop service at the indexed HEAD entry, for any predecessor-batch message
-sent or admitted by the timeout. This is a receipt guarantee, not a resolution claim. -/
-theorem restored_cast_prev_served (hv : (epbsSystem ep V).Valid r) {b₁ : Time}
-    (post : PostStopService r b₁) {y x : V} {i p s j : Nat} {v : HeadVote (Fintype.card V)}
-    {m : Message (Fintype.card V)} (cast : HonestHeadAt r y i p v) (slot : v.slot = s + 1)
-    (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * s) (evtTime r i))
-    (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
-    (honest : r.2.point.HonestAt x (evtTime r j)) (sent : SendOrAdmitAt r x j m)
-    (timeout : evtTime r j ≤ 4 * r.1.ΔAC * s + r.1.ΔAC) :
-    ServedBy r y i p (evtTime r j) (max (evtTime r j) b₁) m := by
-  obtain ⟨-, hy, e, he, -⟩ := honestHeadAt_iff.mp cast
-  exact post.message x j m honest sent y i p hy (List.getElem?_eq_some_iff.mp he).1
-    (restored_cast_prev_deadline hv cast slot awake restore timeout)
-
 end Consensus.EpbsGoldilocks
 
 end

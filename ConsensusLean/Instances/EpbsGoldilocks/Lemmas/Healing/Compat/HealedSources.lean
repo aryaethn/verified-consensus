@@ -277,21 +277,6 @@ theorem resetSources_compatible (hv : (epbsSystem ep V).Valid r) [Nonempty V]
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc (runExtends_trans haL h) hbL')
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc haL (runExtends_trans hbL' h))
 
-/-- **Named input: reset sources are comparable with the actual confirmation events after `d`.**
-Every confirmation output `x` (`ConfirmedEvent`: a successful optimistic selection, or any regular
-selection, vetoed or not) of a node honest at its event in `(d, z]` is refined-comparable with
-every reset source's target. A comparability statement only; it does not place `x` below a
-source. -/
-def SourceEventComparable (r : (epbsSystem ep V).Run) (g z d : Time) : Prop :=
-  ∀ v e p x, d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
-    ConfirmedEvent r v e p x → ∀ l n, ResetSources r g z l n →
-      NodesComparable r (effTarget r l) x
-
-theorem sourceEventComparable_iff {g z d : Time} : SourceEventComparable r g z d ↔
-    ∀ v e p x, d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
-      ConfirmedEvent r v e p x → ∀ l n, ResetSources r g z l n →
-        NodesComparable r (effTarget r l) x := Iff.rfl
-
 /-- `ConfirmedEvent` with the slot `m` of the confirmation exposed: the regular tally's slot for a
 regular result (vetoed or not), the call's slot for a successful optimistic selection. -/
 def ConfirmedEventAt (r : (epbsSystem ep V).Run) (y : V) (i p : Nat) (x : Node) (m : Nat) :
@@ -406,35 +391,6 @@ theorem ConfirmationCarried.regular {g z d : Time} {P : Node → Nat → Prop}
     (h : ConfirmationCarried r g z d P) : RegularConfirmationCarried r d z P :=
   fun v e p en ℓ he hc q hq hk x hx hd hz hon hP =>
     (h v e p x q.slot ⟨en, he, ℓ, hc, Or.inl ⟨q, hq, hk, rfl, hx⟩⟩ hd hz hon hP).2.1
-
-set_option backward.isDefEq.respectTransparency false in
-/-- **`SourceEventComparable` from `ConfirmationCarried`**, given its premise `P` at every
-confirmation of a reader honest at its event in `(d, z]` (`hP`). A reset source of slot at most
-the confirmation's slot by the comparison clause; a later one through its counted honest ballot
-(`boundedHighSource_counted`), above both the source's target and, by the carry clause, the
-confirmation's output. -/
-theorem sourceEventComparable_of_carried (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {P : Node → Nat → Prop} (hCC : ConfirmationCarried r g z d P)
-    (hP : ∀ v e p x m, ConfirmedEventAt r v e p x m → d < evtTime r e → evtTime r e ≤ z →
-      r.2.point.HonestAt v (evtTime r e) → P x m) :
-    SourceEventComparable r g z d := by
-  have hΔ := r.1.ΔAC_pos
-  have hgσ : g ≤ 4 * r.1.ΔAC * ((g / (4 * r.1.ΔAC)).toNat + 2 : Nat) :=
-    (g_lt_slot_start g _ (by positivity)).le.trans
-      (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.le_succ _) (by positivity))
-  have hF₂ := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hgσ
-  intro v e p x hd hz hon hx l n hl
-  obtain ⟨m, hxm⟩ := hx.at
-  obtain ⟨-, hcarry, hcmp⟩ := hCC v e p x m hxm hd hz hon (hP v e p x m hxm hd hz hon)
-  by_cases hlm : l.slot ≤ m
-  · exact hcmp l n hl hlm
-  obtain ⟨-, c, j, hjn, hc, hcs, hlc, -⟩ :=
-    boundedHighSource_counted hv hnc hD hF₂ hl.1 hl.2.1 hl.2.2
-  have hjz : r.2.cutTime (j + 1) ≤ z := (cutTime_le hv (by omega) hl.2.1).trans hl.2.2
-  obtain ⟨R, hR, hRr⟩ := hl.root hv
-  exact nodesComparable_of_common hv hnc (runExtends_trans (effTarget_runExtends hR hRr) hlc)
-    (hcarry c j hc (by omega) hjz)
 
 /-! ### The widened source family: reset sources and post-base confirmation outputs -/
 
