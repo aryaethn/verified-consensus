@@ -2,6 +2,11 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkStable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 
 /-! # Pieces of the first-late-event induction
 
@@ -138,23 +143,128 @@ theorem headWalk_crosses (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree
 
 end Walk
 
+section TryHead
+
+open AC
+
+variable {sp : Goldilocks.AC.ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
+
+/-- A PENDING beacon node below a presented node is below the node itself. -/
+theorem pending_below_present {C : Beacon sp.n} (hC : C ∈ Φ.tree) {x : Node} {keep : Bool}
+    (h : Extends Φ ⟨C.root, .pending⟩ (present x keep)) : Extends Φ ⟨C.root, .pending⟩ x := by
+  obtain ⟨Bt, hBt, hBtr⟩ := root_of_extends ⟨C, hC, rfl⟩ h
+  unfold present at h hBtr
+  dsimp only at hBtr
+  rw [← hBtr] at h
+  have h1 := pending_below_root hBt x.status h
+  rw [hBtr] at h1
+  exact h1
+
+open Classical in
+/-- **An emitted HEAD above a beacon its walk's anchor is not above crossed into it eligibly**
+(state level). The emitted target is the presented walk head, a ready node below it, or the
+finalized root's PENDING node, which is below the anchor. -/
+theorem tryHead_crosses (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree)
+    (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y)
+    {C : Beacon sp.n} (hC : C ∈ Φ.tree)
+    (hCa : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      ¬ Extends Φ ⟨C.root, .pending⟩ a)
+    (self : Fin sp.n) :
+    ∀ e ∈ (tryHead sp A Φ t self).2, ∀ w, e.msg = .head w →
+      Extends Φ ⟨C.root, .pending⟩ w.target →
+      ∃ B ∈ Φ.tree, ∃ st, ChildBinds B C st ∧ (B ∉ Φ.viableHeads ∨ C.slot = sp.slot t ∨
+        (views sp A Φ t false).participants.card <
+          2 * (views sp A Φ t false).score (Extends Φ ⟨C.root, .pending⟩) true) := by
+  have hwalk : ¬ Extends Φ ⟨C.root, .pending⟩ ⟨Φ.F.root, .pending⟩ ∧
+      (Extends Φ ⟨C.root, .pending⟩ (walk sp A Φ t false).2.1 →
+      ∃ B ∈ Φ.tree, ∃ st, ChildBinds B C st ∧ (B ∉ Φ.viableHeads ∨ C.slot = sp.slot t ∨
+        (views sp A Φ t false).participants.card <
+          2 * (views sp A Φ t false).score (Extends Φ ⟨C.root, .pending⟩) true)) := by
+    unfold walk at hCa ⊢
+    dsimp only at hCa ⊢
+    have hna := hCa _ _ rfl
+    generalize unlock sp A Φ t _ _ = U at hna ⊢
+    have hroot := anchor_root (sp := sp) (A := U) (t := t) hF
+    refine ⟨fun h => hna (h.trans (hAnch _ hroot)), fun h => ?_⟩
+    have hbr : (beacon sp Φ (anchor sp U Φ t)).root = (anchor sp U Φ t).root := by
+      unfold beacon
+      split
+      · rename_i h; exact h.choose_spec.2
+      · rename_i h; exact (h hroot).elim
+    refine headWalk_crosses hRoot hC _ _ _ (beacon_mem_of_F hF _) h ?_
+    rw [hbr]
+    exact hna
+  obtain ⟨hnF, hwalk⟩ := hwalk
+  unfold tryHead
+  dsimp only
+  split
+  · intro e he; exact (List.not_mem_nil he).elim
+  generalize walk sp A Φ t false = w at hwalk ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hwalk ⊢
+  split
+  · intro e he; exact (List.not_mem_nil he).elim
+  split
+  · intro e he; exact (List.not_mem_nil he).elim
+  intro e he a ha hT
+  obtain rfl := List.mem_singleton.mp he
+  cases ha
+  dsimp only at hT
+  have hT' := pending_below_present hC hT
+  split at hT'
+  · exact hwalk hT'
+  · cases hd : Confirmation.deepest Φ _ with
+    | none =>
+      rw [hd] at hT'
+      exact (hnF hT').elim
+    | some m =>
+      rw [hd] at hT'
+      exact hwalk (hT'.trans (Confirmation.deepest_spec hd).1.2.1)
+
+end TryHead
+
 open Classical in
 /-- **A cast above a block its anchor is not above crossed into it eligibly.** The head walk
-moves from the anchor's beacon to an eligible child at each step, and the cast's target is the
-head or a ready node below it; so the walk stepped from `C`'s parent `B` to `C`, which needs `B`
-not a viable head, `C` of the walk's slot, or a strict majority for `C`. -/
+descends from the anchor to eligible children only, and the cast's target is the presented head,
+a ready node below it, or the finalized root; so the walk stepped into `C` from a parent `B`
+with `B` not a viable head, `C` of the cast's slot, or a strict majority for `C` in the recorded
+views. -/
 theorem cast_crosses_into {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {w : HeadVote (Fintype.card V)} {k : Nat} {qw : Tally (Fintype.card V)}
-    (hq : qw ∈ Reads.talliesAt r (r.2.key w.signer) k) (hqw : qw.emittedHead = some w)
+    {w : HeadVote (Fintype.card V)} {v : V} {k : Nat} {qw : Tally (Fintype.card V)}
+    (hq : qw ∈ Reads.talliesAt r v k) (hqw : qw.emittedHead = some w)
     {a : Node} {d : Node → Prop} (hwd : qw.walkDomain = some (a, d))
-    {B C : Beacon (Fintype.card V)} (hC : C ∈ qw.frame.tree) (hpar : C.parent = some B.root)
+    {C : Beacon (Fintype.card V)} (hC : C ∈ qw.frame.tree)
     (hCa : ¬ Extends qw.frame ⟨C.root, .pending⟩ a)
     (hCw : Extends qw.frame ⟨C.root, .pending⟩ w.target) :
-    B ∈ qw.frame.tree ∧ (B ∉ qw.frame.viableHeads ∨ C.slot = w.slot ∨
+    ∃ B ∈ qw.frame.tree, ∃ st, ChildBinds B C st ∧ (B ∉ qw.frame.viableHeads ∨ C.slot = w.slot ∨
       qw.heads.participants.card <
         2 * qw.heads.score (Extends qw.frame ⟨C.root, .pending⟩) true) := by
-  sorry
+  obtain ⟨st, hr, hbt, hf, -⟩ := Family.castStore_in_cut hq hqw
+  obtain ⟨A, -, -, hslot, -, -, -, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -⟩ :=
+    walkInput_of_head_cast_lower r hv hq hqw
+  have hV : AC.views (Family.params (Reads.atCut r v k)) A qw.frame qw.time false = qw.heads := by
+    have := congrArg (fun l : List (Tally _) => l.head?.map Tally.heads) hWI
+    simpa [AC.walk] using this
+  have hwd' : (AC.walk (Family.params (Reads.atCut r v k)) A qw.frame qw.time
+      false).1.tallies.head?.bind Tally.walkDomain = qw.walkDomain := by rw [hWI]; rfl
+  have hR : Set.InjOn (fun B : Beacon _ => B.root) qw.frame.tree := by
+    rw [hf]; exact AC.erase_injOn hr
+  have hF : qw.frame.F ∈ qw.frame.tree := by rw [hf]; exact AC.erase_F_mem hr
+  have hAnch : ∀ y : Node, (∃ B ∈ qw.frame.tree, B.root = y.root) →
+      Extends qw.frame ⟨qw.frame.F.root, .pending⟩ y := by
+    rw [hf]; exact AC.erase_anchored hbt
+  have hCa' : ∀ a' d', (AC.walk (Family.params (Reads.atCut r v k)) A qw.frame qw.time
+      false).1.tallies.head?.bind Tally.walkDomain = some (a', d') →
+      ¬ Extends qw.frame ⟨C.root, .pending⟩ a' := by
+    intro a' d' h
+    rw [hwd', hwd] at h
+    cases h
+    exact hCa
+  have := tryHead_crosses hR hF hAnch hC hCa' self e he w hem hCw
+  rw [hV, ← hslot] at this
+  exact this
 
 end Consensus.EpbsGoldilocks
 
