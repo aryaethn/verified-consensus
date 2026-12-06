@@ -208,9 +208,10 @@ private theorem runExtends_floor_of_resetSource (hv : (epbsSystem ep V).Valid r)
     exact runExtends_floor_of_comparable hv hnc hR hRr hRF hT hTr hFT
       (nodesComparable_iff.mpr (Or.inl hLd))
 
-/-- The regular read may confirm the preceding slot, so the drain bound is on `slot + 1`. -/
+/-- The regular read may confirm the preceding slot, so the drain bound is on `slot + 1` (for a
+base `b ≥ 4Δu - 1`). -/
 theorem confLock_drain_slot_le (hv : (epbsSystem ep V).Valid r) {z b : Time} {u : Nat}
-    (hbu : 4 * r.1.ΔAC * u ≤ b) {L : Lock} {n : Nat}
+    (hbu : 4 * r.1.ΔAC * u ≤ b + 1) {L : Lock} {n : Nat}
     (hL : ConfLock r b z (fun _ _ => True) L n) : u ≤ L.slot + 1 := by
   have hΔ := r.1.ΔAC_pos
   obtain ⟨v, e, p, -, hx, hbe, -⟩ := confLock_iff.mp hL
@@ -220,6 +221,7 @@ theorem confLock_drain_slot_le (hv : (epbsSystem ep V).Valid r) {z b : Time} {u 
   by_contra! hlt
   have hle : (L.slot : Int) + 2 ≤ u := by exact_mod_cast hlt
   have htime := mul_le_mul_of_nonneg_left hle (show 0 ≤ 4 * r.1.ΔAC by positivity)
+  have h1 : (1 : Time) ≤ r.1.ΔAC := hΔ
   rcases Compat.confirms_iff.mp hconf with ⟨hk, -⟩ | ⟨hk, -⟩
   · linarith [(ht.1 hk).1]
   · linarith [(ht.2 hk).2]
@@ -230,7 +232,7 @@ the lock behind the cast store's justification. -/
 theorem statusFinalCase_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) :
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) :
     StatusFinalCase r (ConfLock r b z fun _ _ => True) z := by
   refine statusFinalCase_iff.mpr fun L n hL hst c j hc hjz _ hab hprior q hq hqe => ?_
   by_cases hin : ∃ B ∈ q.frame.tree, B.root = L.target.root
@@ -248,7 +250,7 @@ theorem statusFinalCase_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
 theorem fgAtCast_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) :
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) :
     FGAtCast r z (ConfLock r b z fun _ _ => True) := by
   refine fgAtCast_iff.mpr fun L n hL P hP hPr a j ha hjz _ _ hprior q hq hqa hqh => ?_
   have hj := emittedAt_lt_length hv ha
