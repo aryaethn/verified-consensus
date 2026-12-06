@@ -4878,3 +4878,108 @@ gate passes for C1 only (§55b (2)).
 - *If it holds, the fix direction* is to make lock holding uniform across honest writers: for
   example, the regular's participant set cut at the same point as the support. That is a Spec change
   for fradamt. The alternative is a proof that non-holders' counts always follow the holders.
+
+### §61: the holder/non-holder run, built — EXISTS (argued), under (3′), warm or drained. A frozen statement fails: `HealthyReadPoint.proposal`. Fix: the §52 `present` guard (the participant cut does not suffice)
+
+**Parameters.**
+- n = c = 10, and every committee is all seats. Honest H = {h1,h2,h3} (the holders, including the
+  slot-(σ+2) proposer p) and N = {h4,…,h7}. Faulty f1–f3. Δ = 10, k = fgSlots = 3 (timeout ≥ 9).
+- FG: hmax = M from an old branch, ¬top, J fixed. B (slot σ−1) is at height M−2 and not viable, as
+  is its parent P0, so the gate into B is open.
+- The faulty slot-σ proposer equivocates with three contents:
+  - C: binds FULL at B and carries old pre-window rows (justifying an M−2 entry ⪯ B), so h(C) = M−1
+    and C is viable;
+  - C′: non-viable, used only as a second receipt;
+  - E′: binds EMPTY at B, carries the same rows, so h(E′) = M−1 and E′ is viable.
+- B's builder is faulty. The envelope is released after freeze(σ) = ts(σ−1)+3Δ and before
+  ts(σ)+Δ, and every honest node samples it before ts(σ)+Δ.
+- The window holds: hmax, top and J are constant, and σ ≥ s₀+2k−2 so that Q.slot = σ+2 ≥ s₀+2k.
+  DrainedAt at Q.slot is compatible with this (an earlier reset, long healthy).
+
+**Slot σ (deadline ts(σ)+Δ).**
+- Everyone holds C before the deadline: it is admitted after the sample, and it is in S as a
+  current-slot block. C′ reaches only H, at ts(σ)+Δ−2ε. H's relay arrives after the N ticks at
+  ts(σ)+Δ (deliveries follow ticks).
+- **N**: `uniqueProposal` C holds, so `fullBound` and `freshFullReady` hold, FULL ∈ dq, and N votes
+  ⟨C,PENDING⟩ (FULL side).
+- **H**: not unique, and the receipts came after freeze(σ), so `freshFullReady` fails. EMPTY ∉ dq,
+  because B is not a viable head and no EMPTY child is in S (E′ has not been released). So the status
+  is PENDING and H casts the *presented* ⟨B,EMPTY⟩ (§50).
+- **Faulty**: each sends one ⟨B,EMPTY⟩ ballot early to everyone, relayed in time. Later, at
+  ts(σ+1)+2Δ−ε, each sends a second (FULL-side) ballot to N only. N's relay reaches H after H's
+  regular.
+
+**Regular for slot σ at ts(σ+1)+2Δ.**
+- **H**: participants 10, early single EMPTY-side supporters 3+3 = 6 > 5, so x = ⟨B,EMPTY⟩ (a
+  Candidate, B.slot < σ, not vetoed). f = ⟨B,EMPTY⟩ (10 ≤ 12), so the raw lock L = ⟨⟨B,EMPTY⟩, σ,
+  fast⟩. Expiry: min(σ+k, σ+c) = σ+3.
+- **N**: f1–f3 are equivocators and drop out of the non-wildcard score. EMPTY gets 3, FULL 4, of
+  P = 10, so x = ⟨B,PENDING⟩ (7) and N locks ⟨B,PENDING⟩.
+
+**Slot σ+1 (the start, by freeze-boundary steering).**
+- E′ is released to H at freeze(σ+1)−ε = ts(σ)+3Δ−ε. H's relay reaches N after freeze(σ+1). So E′ ∈ S
+  at H but ∉ S at N.
+- The faulty second ballots arrive after freeze(σ+1), so every frozen view has e = 6, f = 4, P = 10.
+  The split at B is older (σ+1 = B.slot+2).
+- **H**: both statuses viable; FULL needs 10 < 8, which fails, so EMPTY. H votes on E′'s line.
+- **N**: EMPTY ∉ dq, so the sole FULL is taken (3′). N votes on C's line.
+- The faulty seats are silent from slot σ+1 on. L is written only at ts(σ+1)+2Δ, after these casts.
+
+**Slot σ+2 = Q.slot (steady state).** E′ is now in every S (stamp < freeze(σ+2)), so both statuses
+are viable everywhere. The slot-(σ+1) counts are f = 4, e = 3, P = 7.
+- **The proposer p ∈ H**: its walk applies `unlock` with batch σ+1. L has 4 conflicts and 2·4 < 10,
+  so L is kept. `live` keeps ⟨B,EMPTY⟩ through E′. So the anchor is ⟨B,EMPTY⟩, p's head is on E′'s
+  line, and Q is built there.
+- **H casters**: the same anchor. The walk reaches Q (a current-slot child), and they vote
+  ⟨Q,PENDING⟩.
+- **N casters**: the anchor is ⟨B,PENDING⟩. The merged view equals p's declared view (7, 4, 3).
+  Under (3′) FULL is eligible (7 < 8) and e ≤ f, so they go to C's line and **do not target Q**.
+- At slot σ+3 the same holds: L is live until σ+3, H keeps it (4 conflicts), and N goes FULL.
+
+**(1) The run exists** under Healthy, FrameWindow, max g 0 + 4Δ ≤ ts s₀, s₀+2k ≤ Q.slot and (3′),
+drained or not (argued, not mechanised). Every honest send and relay is within Δ after g. The
+faulty seats are 3 < 10/3, and the faulty timing is legal.
+
+**(2) What fails.**
+- **Warm `HeadsTargetProposal r Q`** (the Lemmas target): false.
+- **FROZEN `HealthyReadPoint.proposal`** (Milestones/Statements/Healing.lean:115, work/epbs-m4-base)
+  is FALSE under DrainedAt at Q.slot with a ready proposer.
+  - At t = ts(Q)+6Δ = ts(σ+3)+2Δ, an N reader's head uses `latest` = the slot-(σ+3) ⊤ ballots:
+    4 FULL against 3, P = 7, so FULL at B. Its record is on C's line (N's slot-(σ+1) regular
+    confirms C's line, 4 > 3.5, not vetoed at N).
+  - So `confirmedRead` ⋡ ⟨Q,PENDING⟩.
+- **FROZEN `ACHealing.heal_after_reset`** (Healing.lean:97): likely FALSE. The next honest proposal by
+  an N proposer at σ+3 builds on C's line, so Q ⋠ it and HealedFrom fails.
+- **`ACHealing.report_follow`** (Healing.lean:81): likely FALSE, by the same divergence of honest
+  proposals.
+- **`HealedSafe`, ledger-level** (Correct.lean:90): survives. H's confirmed read is ⟨B,EMPTY⟩
+  (records on C's line are vetoed at H, and H's own line gets 3 < 3.5), and EMPTY contributes only
+  B's input to the ledger. So H's ledger is a prefix of N's, and node-level divergence never shows
+  up as conflicting ledgers.
+- **HealthyReadPoint.healed** is vacuous here (its HealedFrom premise fails). **Agree** is
+  unaffected.
+
+**(3)** Since a frozen statement fails, a weaker Lemmas target cannot rescue the route.
+
+**(4) Cheapest Spec fix: the §52 `present` guard.**
+- *Why it closes the run.* L needs ≥ 2 honest EMPTY-named singles. Under the guard H casts
+  ⟨B,PENDING⟩ at σ, so H's EMPTY score is 3 faulty < 5, and there is no L. In general, every honest
+  EMPTY-named ballot then carries a domain witness relayed before freeze(σ+1). So at σ+1, EMPTY is
+  viable at every honest node, N's counts give e ≥ hE+3 > f, and everyone takes EMPTY. Persistence
+  follows (§45b).
+- *The participant cut alone does not close it.* Cutting `regular`'s held set at ts(s)+2Δ still
+  leaves single-versus-equivocator asymmetry: faulty second ballots delivered to N just before the
+  cut are relayed to H after it.
+- Exact change, EpbsGoldilocks/Spec/AC.lean:296 (origin/main), inside `tryHead`:
+
+```
+-  let x := present x ((beacon sp Φ x).slot == s)
++  let emptyOk : Prop := ∃ a d, U.tallies.head?.bind Tally.walkDomain = some (a, d) ∧
++    d ⟨x.root, .empty⟩
++  let x := present x ((beacon sp Φ x).slot == s || !decide emptyOk)
+```
+
+  - `tryHead` is already `open Classical in`. U's head tally is the walk's tally, with
+    `walkDomain = some (a, inDomain)` (AC.lean:221).
+  - An older PENDING head whose EMPTY is not in the walk domain is cast as ⟨B,PENDING⟩.
+- For A3's review: the liveness and "never cross an edge" assessment is in §52.
