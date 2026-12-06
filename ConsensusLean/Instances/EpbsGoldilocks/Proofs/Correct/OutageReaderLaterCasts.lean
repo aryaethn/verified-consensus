@@ -20,6 +20,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderAnchor
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Safe
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.ProtocolBlocks.Lemmas.Outage.CoverLabel
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The outage reader: later confirmations
@@ -154,7 +158,7 @@ first-slot bridge (`OutageFirstRestoredCast`), whose arming lookback holds becau
 the first restored gate (`first_restored_cast_arming_lookback`); at a later slot through the
 post-window carry (`OutagePostWindowCarry`). -/
 private theorem outage_restored_cast_dispatch {r : (epbsSystem ep V).Run}
-    {T b₀ b₁ : Time} {x : V} {cut : Nat} (hv : (epbsSystem ep V).Valid r)
+    {T b₀ b₁ : Time} {x : V} (hv : (epbsSystem ep V).Valid r)
     (hout : OutagePolicy r T b₀ b₁)
     (hn : 0 < (Model.pubOf r.1).n)
     (first : ∀ (v : HeadVote (Fintype.card V)) (i : Nat) (d : Time), EmittedAt r v i →
@@ -165,8 +169,6 @@ private theorem outage_restored_cast_dispatch {r : (epbsSystem ep V).Run}
       r.2.key v.signer ∈ (r.2.point.retain d).readyAt
         (max ((epbsSystem ep V).cDur (epbsContract ep) r)
           ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1)) d →
-      OutageHolderLine (r := r) hn T b₀ b₁ (confirmedRead r x T) i →
-      OutageLiveFastCompatible r (confirmedRead r x T) i →
       RunExtends r (confirmedRead r x T) v.target)
     (carry : ∀ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i →
       (outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < v.slot ∨
@@ -174,8 +176,6 @@ private theorem outage_restored_cast_dispatch {r : (epbsSystem ep V).Run}
           r.2.point.AwakeOnClosed (r.2.key v.signer)
             (outageWinStart (clock ep (Model.pubOf r.1) hn) b₀ r.2.horizon) (evtTime r i)) →
       RunExtends r (confirmedRead r x T) v.target)
-    (line : ∀ n ≤ cut, OutageHolderLine (r := r) hn T b₀ b₁ (confirmedRead r x T) n)
-    (live : ∀ n ≤ cut, OutageLiveFastCompatible r (confirmedRead r x T) n)
     {v : HeadVote (Fintype.card V)} {i : Nat} {d : Time} (hem : EmittedAt r v i)
     (hrestored : b₁ ≤ 4 * r.1.ΔAC * v.slot + r.1.ΔAC) (hid : evtTime r i ≤ d)
     (hd : d ≤ r.2.horizon)
@@ -184,7 +184,7 @@ private theorem outage_restored_cast_dispatch {r : (epbsSystem ep V).Run}
       (max ((epbsSystem ep V).cDur (epbsContract ep) r)
         ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1)) d)
     (hfirst : v.slot = outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ →
-      d ≤ 4 * r.1.ΔAC * v.slot + 6 * r.1.ΔAC ∧ i ≤ cut) :
+      d ≤ 4 * r.1.ΔAC * v.slot + 6 * r.1.ΔAC) :
     RunExtends r (confirmedRead r x T) v.target := by
   let sp := clock ep (Model.pubOf r.1) hn
   have hk := ep.two_le_k
@@ -195,7 +195,7 @@ private theorem outage_restored_cast_dispatch {r : (epbsSystem ep V).Run}
   have hmin := (ProtocolBlocks.outageRestoredLabel_spec (sp := sp) hT hlag hstop hbud).2
   have hj₁ : outageRestoredLabel sp b₁ ≤ v.slot := hmin v.slot hrestored
   rcases Nat.eq_or_lt_of_le hj₁ with heq | hlt
-  · obtain ⟨hdg, hic⟩ := hfirst heq.symm
+  · have hdg := hfirst heq.symm
     have horizon : (0 : Time) ≤ r.2.horizon := by
       have h0 : (0 : Time) ≤ 4 * r.1.ΔAC * v.slot :=
         mul_nonneg (by linarith [r.1.ΔAC_pos]) (Int.natCast_nonneg _)
@@ -204,7 +204,7 @@ private theorem outage_restored_cast_dispatch {r : (epbsSystem ep V).Run}
       linarith
     have harm := first_restored_cast_arming_lookback (d := d) hout hn horizon
       (by rw [← heq] at hdg; exact hdg) hd
-    exact first v i d hem heq.symm hid hd harm hlook hR (line i hic) (live i hic)
+    exact first v i d hem heq.symm hid hd harm hlook hR
   · exact carry v i hem (Or.inl hlt)
 
 open Classical in
@@ -229,17 +229,13 @@ theorem outage_reader_later_of_dispatch {r : (epbsSystem ep V).Run}
       r.2.key v.signer ∈ (r.2.point.retain d).readyAt
         (max ((epbsSystem ep V).cDur (epbsContract ep) r)
           ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1)) d →
-      OutageHolderLine (r := r) hn T b₀ b₁ (confirmedRead r x T) i →
-      OutageLiveFastCompatible r (confirmedRead r x T) i →
       RunExtends r (confirmedRead r x T) v.target)
     (carry : ∀ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i →
       (outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < v.slot ∨
         v.slot = outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ ∧
           r.2.point.AwakeOnClosed (r.2.key v.signer)
             (outageWinStart (clock ep (Model.pubOf r.1) hn) b₀ r.2.horizon) (evtTime r i)) →
-      RunExtends r (confirmedRead r x T) v.target)
-    (line : ∀ n ≤ j, OutageHolderLine (r := r) hn T b₀ b₁ (confirmedRead r x T) n)
-    (live : ∀ n ≤ j, OutageLiveFastCompatible r (confirmedRead r x T) n) :
+      RunExtends r (confirmedRead r x T) v.target) :
     let k := ((epbsSystem ep V).trace r).endCut t
     ∀ i p u, j ≤ i → i < k → ConfirmedEvent r y i p u →
       NodesComparable r (confirmedRead r x T) u := by
@@ -263,28 +259,17 @@ theorem outage_reader_later_of_dispatch {r : (epbsSystem ep V).Run}
       (cutTime_endCut_le hv hy.1)) hf)
   have hhor : evtTime r i ≤ r.2.horizon :=
     ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (i + 1) hi
-  -- the first restored label is at most the gate slot, so a first-slot cast precedes the gate
-  have hj₁s : outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ ≤ s :=
-    (ProtocolBlocks.outageRestoredLabel_spec (sp := clock ep (Model.pubOf r.1) hn)
-      hT0 hlag hstop hbud).2 s hrestore
   have hcast : ∀ (b : HeadVote (Fintype.card V)) (i' : Nat) (d : Time), EmittedAt r b i' →
-      s ≤ b.slot → b₁ ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC → evtTime r i' ≤ d →
+      b₁ ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC → evtTime r i' ≤ d →
       d ≤ r.2.horizon → d ≤ 4 * r.1.ΔAC * b.slot + 6 * r.1.ΔAC →
       max 0 (d - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ 4 * r.1.ΔAC * b.slot →
       r.2.key b.signer ∈ (r.2.point.retain d).readyAt
         (max ((epbsSystem ep V).cDur (epbsContract ep) r)
           ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1)) d →
       RunExtends r (confirmedRead r x T) b.target := by
-    intro b i' d hem hsb hres hid hd hdg hlook hR
-    refine outage_restored_cast_dispatch hv hout hn first carry line live hem hres hid hd hlook hR
-      fun heq => ⟨hdg, ?_⟩
-    have hbs : b.slot = s := le_antisymm (heq ▸ hj₁s) hsb
-    have hit := (emittedAt_time hv hem).2
-    change evtTime r i' ≤ _ at hit
-    rw [hbs] at hit
-    by_contra! hlt
-    have := evtTime_mono hv hlt.le (emittedAt_lt_length hv hem)
-    linarith
+    intro b i' d hem hres hid hd hdg hlook hR
+    exact outage_restored_cast_dispatch hv hout hn first carry hem hres hid hd hlook hR
+      fun _ => hdg
   obtain ⟨e, he, ℓ, hℓ, hreg | hopt⟩ := hc
   · -- a raw regular result: its tally's slot is at least `s`
     obtain ⟨q, hq, hk, hx'⟩ := hreg
@@ -311,7 +296,7 @@ theorem outage_reader_later_of_dispatch {r : (epbsSystem ep V).Run}
       · exact h0
     have hcmp := restored_regular_writer_of_casts (a := confirmedRead r x T) clean hout post
       hs1 hyi hqT hk hcq hqrest (fun b i' hem hbs hle hR => hcast b i' (evtTime r i) hem
-        (hbs ▸ hsq) (hbs ▸ hqrest) hle hhor (by rw [hbs]; linarith)
+        (hbs ▸ hqrest) hle hhor (by rw [hbs]; linarith)
         (max_le (by positivity) (by rw [hbs]; nlinarith)) hR)
     exact nodesComparable_iff.mpr hcmp
   -- a successful optimistic selection: a retained ready supporter in its actual quorum
@@ -364,11 +349,258 @@ theorem outage_reader_later_of_dispatch {r : (epbsSystem ep V).Run}
     ((Finset.mem_union.mp (parts (Finset.mem_image_of_mem _ ha'))).resolve_right hkB)).2)
   obtain ⟨j', hj', hE⟩ := emits a' ha' hkB
   have has := (backed a' ha').1
-  have hsrc := hcast a' j' z hE (has ▸ hsq) (has ▸ hqrest)
+  have hsrc := hcast a' j' z hE (has ▸ hqrest)
     (evtTime_mono hv (Nat.le_of_lt_succ hj') hi) hhor (by rw [has]; dsimp only [z]; linarith)
     (has ▸ hlook) hR
   exact nodesComparable_iff.mpr
     (run_extends_total clean hsrc (runExtends_of_tally hv hi hyi hqT hxa))
+
+/-- The first restored label is within `k` slots of the cover label: by minimality of the label,
+`b₁ ≤ b₀ + (4k − 5)Δ < ts(coverLabel(b₀) + k) + Δ`. -/
+private theorem restoredLabel_le_cover {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    outageRestoredLabel sp b₁ ≤ coverLabel sp b₀ + ep.k := by
+  intro sp
+  have hΔ := r.1.ΔAC_pos
+  have hk := ep.two_le_k
+  obtain ⟨hT, hlag, hstop, hbud⟩ := hout.1
+  change T + ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC ≤ b₀ at hlag
+  change b₁ ≤ b₀ + ((4 * ep.k - 5 : Nat) : Time) * r.1.ΔAC at hbud
+  push_cast [Nat.cast_sub (show 5 ≤ 4 * ep.k by omega)] at hlag hbud
+  have hkpos : (0 : Time) ≤ (ep.k : Time) * r.1.ΔAC := by positivity
+  have h0 : (0 : Time) ≤ b₀ - 2 * sp.Δ := by
+    change (0 : Time) ≤ b₀ - 2 * r.1.ΔAC; nlinarith
+  have hnot := mt (ProtocolBlocks.ts_le_iff_le_slot sp h0 ((coverLabel sp b₀ : Int) + 1)).mp
+    (by rw [coverLabel_eq]; omega)
+  change ¬ 4 * r.1.ΔAC * ((coverLabel sp b₀ : Int) + 1) ≤ b₀ - 2 * r.1.ΔAC at hnot
+  refine (ProtocolBlocks.outageRestoredLabel_spec (sp := sp) hT hlag hstop hbud).2 _ ?_
+  change b₁ ≤ 4 * r.1.ΔAC * ((coverLabel sp b₀ + ep.k : Nat) : Int) + r.1.ΔAC
+  push_cast
+  nlinarith
+
+open Classical in
+/-- **The holder step at a non-genesis-rooted origin.** A post-stop holder cast emitted by
+`ts(j₁) + Δ` (so of a slot at most `j₁ ≤ coverLabel(b₀) + k`), by a caster ready at the window
+end (so awake from the window start and honest throughout), extends the origin `P`, given the
+origin's holder and live-fast lines at its cut: `outage_holder_cast_of_writer` with the writer
+of `outage_holder_writer_of_window`. -/
+private theorem outage_origin_holder_step {r : (epbsSystem ep V).Run}
+    {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time} {σ : Nat} {P : Node}
+    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀) (kernel : PrefixKernel r b₀)
+    (source : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ P) (nonGenesis : P.root ≠ ep.genesisRoot)
+    {i : Nat} (hit : evtTime r i ≤
+      4 * r.1.ΔAC * outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ + r.1.ΔAC)
+    (afterStop : b₀ < evtTime r i) (previous : OutageHolderLine (r := r) hn T b₀ b₁ P i)
+    (locks : ∀ k ≤ i, OutageLiveFastCompatible r P k) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
+    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    ∀ b : HeadVote (Fintype.card V), EmittedAt r b i → r.2.key b.signer ∈ R →
+      T < sp.ts b.slot → w ≤ sp.ts b.slot → evtTime r i ≤ z → RunExtends r P b.target := by
+  intro sp w z η c R b hemb hR _ _ hiz
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  have below : RunExtends r P P := by
+    obtain ⟨B, hB, _⟩ := genesis
+    exact ⟨B, hB, .refl⟩
+  have hbslot : b.slot ≤ coverLabel sp b₀ + ep.k := by
+    have h := (emittedAt_time hv hemb).1
+    change 4 * r.1.ΔAC * b.slot ≤ evtTime r i at h
+    have : b.slot ≤ outageRestoredLabel sp b₁ := by
+      by_contra! hlt
+      have : ((outageRestoredLabel sp b₁ : Nat) : Int) + 1 ≤ b.slot := by exact_mod_cast hlt
+      nlinarith
+    exact this.trans (restoredLabel_le_cover hout hn)
+  have hready := (Finset.mem_filter.mp hR).2
+  have hhor : (0 : Time) ≤ r.2.horizon :=
+    (evtTime_nonneg hv i).trans (hiz.trans (outageWinEnd_le_horizon sp b₁ r.2.horizon))
+  have awake : r.2.point.AwakeOnClosed (r.2.key b.signer) w (evtTime r i) := by
+    intro u hu1 hu2
+    have hwin := outage_window_start_le hout hn hhor
+    refine hready.2 u ?_ (hu2.trans hiz)
+    refine le_trans ?_ (hwin.trans hu1)
+    exact max_le_max_left 0 (by
+      have : η - 1 ≤ c := le_max_right _ _
+      dsimp only [η] at this ⊢
+      linarith)
+  have honest : ∀ u ≤ evtTime r i, r.2.point.HonestAt (r.2.key b.signer) u :=
+    fun u hu hf => hready.1 (r.2.point.faultyAt_mono (hu.trans hiz) hf)
+  exact outage_holder_cast_of_writer clean hout hn kernel source below sourceStart genesis
+    previous locks hemb hiz
+    (outage_holder_writer_of_window clean adm hout hn pre kernel source below sourceStart
+      genesis nonGenesis previous locks hemb afterStop hbslot hiz awake honest)
+
+open Classical in
+/-- **The holder and live-fast lines up to the first restored casts.** For a node `a` below a
+non-genesis-rooted origin `P`, at any cut whose earlier events all lie by `ts(j₁) + Δ` (such as
+the cut of a cast of the first restored slot `j₁`): `outage_holder_and_fast_lines` for `a`, whose
+holder step is the origin's step (`outage_origin_holder_step`, with the origin's own lines at the
+earlier cuts) followed by `a ⪯ P`. Both window inequalities hold since the earlier events are by
+`ts(j₁) + Δ` and the first restored gate is within the window end and the horizon. -/
+private theorem outage_first_cast_lines {r : (epbsSystem ep V).Run}
+    {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time} {σ : Nat} {a P : Node}
+    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀) (kernel : PrefixKernel r b₀)
+    (source : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T) (below : RunExtends r a P)
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a) (nonGenesis : P.root ≠ ep.genesisRoot)
+    (gateHorizon : 4 * r.1.ΔAC * outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ +
+      2 * r.1.ΔAC ≤ r.2.horizon) :
+    ∀ i, (∀ i' < i, evtTime r i' ≤
+      4 * r.1.ΔAC * outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ + r.1.ΔAC) →
+      OutageHolderLine (r := r) hn T b₀ b₁ a i ∧ OutageLiveFastCompatible r a i := by
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  have hk := ep.two_le_k
+  let sp := clock ep (Model.pubOf r.1) hn
+  let j₁ := outageRestoredLabel sp b₁
+  have hgate : 4 * r.1.ΔAC * j₁ + 6 * r.1.ΔAC ≤ b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC :=
+    outage_restored_gate_le_winEnd hout hn
+  obtain ⟨hT, hlag, -, -⟩ := hout.1
+  change T + ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC ≤ b₀ at hlag
+  push_cast at hlag
+  have hkpos : (0 : Time) ≤ (ep.k : Time) * r.1.ΔAC := by positivity
+  have hb0 : 0 ≤ b₀ := by nlinarith
+  have hzeq : ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon =
+      min (b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC) r.2.horizon := by
+    rw [ProtocolBlocks.outageWinEnd_eq]; rfl
+  have hgz : 4 * r.1.ΔAC * j₁ + 2 * r.1.ΔAC ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon :=
+    hzeq ▸ le_min (by linarith) gateHorizon
+  have genesisP : RunExtends r ⟨ep.genesisRoot, .pending⟩ P := genesis.trans below
+  have belowP : RunExtends r P P := by
+    obtain ⟨B, hB, _⟩ := genesisP
+    exact ⟨B, hB, .refl⟩
+  have window (i : Nat) (hcut : ∀ i' < i, evtTime r i' ≤ 4 * r.1.ΔAC * j₁ + r.1.ΔAC) :
+      ∀ (y : V) i', i' < i → b₀ < evtTime r i' →
+        let sp := Family.params (Reads.atCut r y i')
+        let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+        evtTime r i' ≤ z ∧ sp.ts (sp.slot (evtTime r i')) + sp.Δ ≤ z := by
+    intro y i' hi' _
+    have hi't := hcut i' hi'
+    have hts := (ProtocolBlocks.ts_le_iff_le_slot sp (evtTime_nonneg hv i')
+      (sp.slot (evtTime r i'))).mpr le_rfl
+    change evtTime r i' ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ∧
+      sp.ts (sp.slot (evtTime r i')) + r.1.ΔAC ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    exact ⟨by linarith, by linarith⟩
+  have linesP (i : Nat) (hcut : ∀ i' < i, evtTime r i' ≤ 4 * r.1.ΔAC * j₁ + r.1.ΔAC) :
+      OutageHolderLine (r := r) hn T b₀ b₁ P i ∧ OutageLiveFastCompatible r P i :=
+    outage_holder_and_fast_lines clean hout hn kernel source sourceStart belowP genesisP hb0
+      (window i hcut) (fun i' hi' afterStop previous locks =>
+        outage_origin_holder_step clean adm hout hn pre kernel source sourceStart genesisP
+          nonGenesis (hcut i' hi') afterStop previous locks)
+  intro i hcut
+  refine outage_holder_and_fast_lines clean hout hn kernel source sourceStart below genesis hb0
+    (window i hcut) fun i' hi' afterStop _ _ b hemb hR hTs hws hiz => ?_
+  have hcut' (m : Nat) (hm : m ≤ i') : ∀ i'' < m, evtTime r i'' ≤ 4 * r.1.ΔAC * j₁ + r.1.ΔAC :=
+    fun i'' h => hcut i'' (by omega)
+  exact below.trans (outage_origin_holder_step clean adm hout hn pre kernel source sourceStart
+    genesisP nonGenesis (hcut i' hi') afterStop (linesP i' (hcut' i' le_rfl)).1
+    (fun m hm => (linesP m (hcut' m hm)).2) b hemb hR hTs hws hiz)
+
+/-- An honest cast's target extends the genesis node. -/
+private theorem genesis_le_emitted_target {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {v : HeadVote (Fintype.card V)} {i : Nat}
+    (hem : EmittedAt r v i) : RunExtends r ⟨ep.genesisRoot, .pending⟩ v.target := by
+  obtain ⟨q, hq, ha, hon⟩ := emittedAt_iff.mp hem
+  obtain ⟨B, hB, _⟩ := emitted_target_held hv hq ha
+  have ht : evtTime r i = q.time := (head_cast_sends hv hq ha).2.1
+  have hj : HonestCut r (r.2.key v.signer) (i + 1) :=
+    ⟨Nat.succ_le_of_lt (emittedAt_lt_length hv hem),
+      (congrArg (r.2.point.HonestAt (r.2.key v.signer)) ht).mpr hon⟩
+  exact genesis_le_of_emitted_target hv hem ⟨_, honestBlocks_of_cut hv hj hB, .refl⟩
+
+/-- **The residual genesis-rooted origin case** of the outage source, kept as an explicit premise
+until it is settled: a source read other than genesis-pending has no slotted origin of the
+genesis root below the outage stop. -/
+def OutageOriginNonGenesis (r : (epbsSystem ep V).Run) (T b₀ : Time) (a : Node) : Prop :=
+  a ≠ ⟨ep.genesisRoot, .pending⟩ → ∀ σ P, OriginBy r b₀ σ P → 4 * r.1.ΔAC * σ ≤ T →
+    RunExtends r a P → P.root ≠ ep.genesisRoot
+
+theorem outageOriginNonGenesis_iff {r : (epbsSystem ep V).Run} {T b₀ : Time} {a : Node} :
+    OutageOriginNonGenesis r T b₀ a ↔ (a ≠ ⟨ep.genesisRoot, .pending⟩ → ∀ σ P,
+      OriginBy r b₀ σ P → 4 * r.1.ΔAC * σ ≤ T → RunExtends r a P → P.root ≠ ep.genesisRoot) :=
+  Iff.rfl
+
+open Classical in
+/-- **Later confirmations of a post-recovery reader, from the two restored-cast contracts.**
+The conclusion of `OutageReaderLater`, with one more premise, the residual genesis-rooted origin
+case (`OutageOriginNonGenesis`). A source at or below genesis-pending is below every honest cast.
+Otherwise the source is below a slotted origin `P` (`outage_reader_source`, which also supplies the
+prefix kernel), of non-genesis root; a first restored cast then has the source's holder and
+live-fast lines at its own cut (`outage_first_cast_lines`), never at the reader's gate. -/
+theorem outage_reader_later_of_contracts (first : OutageFirstRestoredCast ep V)
+    (carry : OutagePostWindowCarry ep V) :
+    ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t} {s j : Nat},
+    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+    b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
+    OutageOriginNonGenesis r T b₀ (confirmedRead r x T) →
+    b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC →
+    r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)) →
+    let k := ((epbsSystem ep V).trace r).endCut t
+    j < k → ∀ i p u, j ≤ i → i < k → (i = j → 0 < p) → ConfirmedEvent r y i p u →
+      NodesComparable r (confirmedRead r x T) u := by
+  intro r avail T b₀ b₁ x y t s j clean adm hout pre post hx ht hy residual hrestore hev k _
+    i p u hji hik _ hc
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
+  let sp := clock ep (Model.pubOf r.1) hn
+  obtain ⟨hT, hlag, hstop, hbud⟩ := hout.1
+  change T + ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC ≤ b₀ at hlag
+  change b₁ ≤ b₀ + ((4 * ep.k - 5 : Nat) : Time) * r.1.ΔAC at hbud
+  have hk := ep.two_le_k
+  push_cast [Nat.cast_sub (show 5 ≤ 4 * ep.k by omega)] at hlag hbud
+  have hb : b₀ ≤ r.2.horizon := by have := hy.2.1; linarith
+  obtain ⟨kernel, src⟩ := outage_reader_source clean adm hout hb pre hx
+  have carryAt := outagePostWindowCarry_iff.mp carry r clean adm hout pre post hx
+  have firstAt := outageFirstRestoredCast_iff.mp first r hn clean adm hout pre post kernel hx
+  -- the reader's gate is in the horizon, past the first restored gate
+  have hjhor : 4 * r.1.ΔAC * s + 6 * r.1.ΔAC ≤ r.2.horizon :=
+    (hv.in_horizon _ (List.mem_of_getElem? hev)).2
+  have hj₁s : outageRestoredLabel sp b₁ ≤ s :=
+    (ProtocolBlocks.outageRestoredLabel_spec (sp := sp) hT hlag hstop hbud).2 s hrestore
+  have gateHorizon : 4 * r.1.ΔAC * outageRestoredLabel sp b₁ + 2 * r.1.ΔAC ≤ r.2.horizon := by
+    have : ((outageRestoredLabel sp b₁ : Nat) : Int) ≤ s := by exact_mod_cast hj₁s
+    nlinarith
+  have genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ (confirmedRead r x T) := by
+    refine genesis_le_confirmed hv ⟨Nat.findGreatest_le _, fun hf => hx.2.2.1 ?_⟩
+    exact r.2.faultyAt_mono (cutTime_endCut_le hv hx.1) hf
+  have hfirst : ∀ (v : HeadVote (Fintype.card V)) (i : Nat) (d : Time), EmittedAt r v i →
+      v.slot = outageRestoredLabel sp b₁ → evtTime r i ≤ d →
+      d ≤ r.2.horizon → max 0 (d - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤
+        outageWinStart sp b₀ r.2.horizon →
+      max 0 (d - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ 4 * r.1.ΔAC * v.slot →
+      r.2.key v.signer ∈ (r.2.point.retain d).readyAt
+        (max ((epbsSystem ep V).cDur (epbsContract ep) r)
+          ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1)) d →
+      RunExtends r (confirmedRead r x T) v.target := by
+    intro v i' d hem hs hid hd harm hlook hR
+    by_cases hgen : confirmedRead r x T = ⟨ep.genesisRoot, .pending⟩
+    · have h := genesis_le_emitted_target hv hem
+      rw [← hgen] at h
+      exact h
+    rcases src with he | hg | ⟨σ, P, source, sourceStart, below⟩
+    · exact absurd he hgen
+    · exact hg.trans (genesis_le_emitted_target hv hem)
+    have hil := emittedAt_lt_length hv hem
+    have hcut : ∀ i'' < i', evtTime r i'' ≤ 4 * r.1.ΔAC * outageRestoredLabel sp b₁ + r.1.ΔAC := by
+      intro i'' h
+      have h1 := evtTime_mono hv h.le hil
+      have h2 := (emittedAt_time hv hem).2
+      change evtTime r i' ≤ _ at h2
+      rw [hs] at h2
+      linarith
+    obtain ⟨hline, hlive⟩ := outage_first_cast_lines clean adm hout hn pre kernel source
+      sourceStart below genesis (residual hgen σ P source sourceStart below) gateHorizon i' hcut
+    exact firstAt v i' d hem hs hid hd harm hlook hR hline hlive
+  exact outage_reader_later_of_dispatch clean hout post hy hrestore hev hn hfirst
+    (fun v i' hem h => carryAt v i' hem h) i p u hji hik hc
 
 end Consensus.EpbsGoldilocks.Correct
 
