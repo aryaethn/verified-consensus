@@ -6429,3 +6429,44 @@ retained-ready at the writer's deadline d.
 - If only the charged ones: switch the reader route from the gate's `cover` to the pre-stop record
   carry, and prove the head clause by live-lock anchoring, with expiry ≥ the outage length + 9Δ.
   If expiry falls short, it is a candidate frozen issue for fradamt, pending a concrete run.
+
+**§75b: the expiry comparison, and B's input.**
+
+*Expiry versus budget + 9Δ, from the Spec.*
+- `fastExpiry s = min (s + k) (…)`, so a slot-s fast lock is live while slot(t) ≤ s + k. That is at
+  most 4kΔ past ts(s), and its end is ts(s+k+1) at most.
+- OutageTimes gives b₁ ≤ b₀ + (4k−5)Δ, so the earliest protected read t = b₁ + 9Δ ≤ b₀ + (4k+4)Δ.
+- A fast lock written in the last pre-stop slot s_b (ts(s_b) ≤ b₀) is live through slot s_b + k,
+  which ends at ts(s_b + k + 1) ≤ b₀ + (4k+4)Δ.
+- In the worst case the read slot is past s_b + k. **So expiry is shorter: pre-stop fast locks may
+  be dead at the first protected read.**
+
+*No run follows. The first restored gate falls before b₁ + 9Δ.*
+- The first restored slot s has ts(s)+Δ ≥ b₁ > ts(s)−3Δ, so its gate ts(s)+6Δ < b₁ + 9Δ. This is
+  why recovery = 9.
+- At that gate, post-stop delivery fits the early cut (§75).
+- B points to `outage_declaration_signers`: actual held participants lie in H ∪ B, where
+  B = selected ∩ ((awake in [d−η, d] \ ready) ∪ faulty at d). It also points to
+  `outage_vote_signer_counts`: |B| < |H|. So the non-retained casters Z ⊆ B are bounded, which
+  **withdraws my §75 turnout concern**.
+- With HolderLine (H's ballots ⪰ a) and H's actual turnout, the regular result is ⪰ a, so the
+  record is ⪰ a.
+- The head at t needs no lock. The read's latest-view participants are ⊆ H ∪ B with |B| < |H| and
+  H ⪰ a (HolderLine in later restored slots), so each step toward a has a majority and a strict
+  lead. The lead holds because a sibling gets at most |B| plus wildcard B seats.
+- **Frozen OutageReadPoint is not threatened by lock expiry** (argued, conditional on HolderLine and
+  H turnout).
+
+*B's hreg for historical writers (gates inside the outage, the joint-miss window).* hreg as "the
+regular result extends a" is **false in general**.
+- The confirmation threshold is relative to the writer's own participants (`getConfirmation`:
+  P < 2·score).
+- Under OutageNet, a writer w can see only some B voters, whose ballots go against a, and no H
+  ballots. It then confirms x′ ⋡ a.
+- Example: B's joint-miss timing (k=3, ts(s)=20, b₀=21, b₁=26), with w seeing 2 B ballots against a
+  and 0 H ballots. The ballot-level construction is easy; I have not written out the full run.
+- What saves the downstream: for holders, the veto. A live pre-stop fast lock ⪰ a vetoes x′, so
+  `record` is unchanged (`R := if veto … then U`). Fast locks also cannot form against a, since
+  |B| < c/2.
+- So restate hreg either as "result ⪰ a, or the result is vetoed by a live lock comparable with a",
+  or restrict it to restored gates.
