@@ -49,7 +49,7 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSyst
 
 /-- **Honest HEADs of a post-drain honest proposal's slot target it.** Supplied here, per honest
 deadline cast: membership, the cast witness, inclusion, the extra old blocks late, root
-injectivity, viable ancestors, the proposer tip's resolution, the cast floors below the proposal,
+injectivity, the proposer tip's resolution, the cast floors below the proposal,
 payload readiness for the cast witness, the proposal viable at the caster, caster-to-proposer
 viability on old blocks (5a, `sharedViable_of_cast`), the proposal's parent viable at the caster
 (5b, `parentViable_of_cast_drained`), the score views (item 7, `deadline_heads_agree_of_net`),
@@ -57,8 +57,8 @@ the cast witness's lock lines (`castLockLines`, the older slow carry from
 `slowLock_runExtends_proposal_of_drained`), the fresh FULL and EMPTY splits
 (`deadline_split_callbacks`) and the PTC inputs (`deadline_ptc_of_castState`); the earlier
 same-slot casts by strong induction over cast events. Named inputs, per honest deadline cast
-(`hrest`): the older-split condition and item 10's older FULL readiness. Item 10's prefix status,
-child and end are `deadline_prefix_of_drained`. -/
+(`hrest`): item 10's older FULL readiness. Item 10's prefix status, child and end are
+`deadline_prefix_of_drained`. -/
 theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
@@ -70,12 +70,6 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
       let sp := Family.params (Reads.atCut r y j)
       ∀ (k : Nat) (p : Tally (Fintype.card V)), Q.slot = k + 1 →
         p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
-        (∀ C ∈ q.frame.tree, C.slot < k → q.frame.Anc C Q →
-          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F C) →
-          ForkChoice.parentViable p.frame C → ForkChoice.parentViable q.frame C ∨
-            q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨C.root, .full⟩) true ∨
-            q.heads.score (Extends q.frame ⟨C.root, .full⟩) true <
-              q.heads.score (Extends q.frame ⟨C.root, .empty⟩) true) ∧
         let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
         ∀ A ap aq dp dq, WalkInput sp q false A →
@@ -186,7 +180,7 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
     have h5b := parentViable_of_cast_drained hh hD hu hAdm (hi₀ ▸ hQ) hs1 hQH (hi₀ ▸ hcut)
       (hi₀ ▸ hpy) hzQ hcasts hq hh' hs ht hy hMem
     have hBV := proposal_mem_viableHeads_of_drained hv hnc hD hAdm hQ hu hq hh' ht hy hz hEarlier
-    obtain ⟨hOld, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+    have hImp := hrest y j q h hq hh' hs ht hy k p hk hp hpk
     have hgk : g ≤ slotStart r k := (gst_le_of_drained hD).trans (mul_le_mul_of_nonneg_left
       (by exact_mod_cast (show u - ep.k ≤ k by omega)) hL.le)
     obtain ⟨hCard, hScore⟩ := deadline_heads_agree_of_net hh hnet hQ hk hgk hgQ hready hp hpk hq
@@ -196,8 +190,7 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
     have hRoot := fun (_ : q.frame.F ∈ p.frame.tree) =>
       deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy
     have hViable := sharedViable_of_cast hh hQ hk hgQ hp hpk hq hh' ht hy
-    exact ⟨hSub, hExtra, hRoot, hViable, h5b,
-      viableAncestor_mem hh hQ hk hgQ hp hpk hq hh' ht hy, hOld, hCard, hScore,
+    exact ⟨hSub, hExtra, hRoot, hViable, h5b, hCard, hScore,
       deadline_proposer_resolved_or_empty hh hQ hk hp hpk (y := y) (j := j), hBV,
       fun A ap aq dp dq hA hCS hPL hCL hKeep hPd hQd => by
         have hptc := deadline_ptc_of_castState hh hnet hQ hk hq hh' hs ht hy hz hgk hCS hPL
