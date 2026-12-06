@@ -7,8 +7,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PostCarrierD
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierStamp
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutyOrder
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
 import ConsensusLean.Lemmas.Model.Credentials
@@ -547,6 +549,252 @@ private theorem nodeTick_emission_pending
     exact List.mem_filterMap.mpr ⟨em, hem, by rw [hz]; rfl⟩
   · cases hl
 
+omit [DecidableEq V] in
+/-- Later native duties retain an own canonical vote unless they actually
+publish it. Poll-role selection and vote-role selection remain separate. -/
+private theorem dutyStep_vote_pending_or_released (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) d
+    (hsel : rho.ownKey v ∈ rho.sel .poll)
+    (m : AC.Vote (Fintype.card V)) (z : Nat)
+    (hm : m.val = rho.ownKey v) (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot))
+    (hb : Body.vote (encodeVote m) z ∈ (nd.st.1 hn).envelope.outbox) :
+    Body.vote (encodeVote m) z ∈ ((rho.dutyStep v nd d).1.st.1 hn).envelope.outbox ∨
+      voteObj m z ∈ (rho.dutyStep v nd d).2 := by
+  cases d with
+  | poll n =>
+    have hp := pollPrepared_vote_retained (S.release (pubOf E)) (nd.st.1 hn) m z hb
+    cases he : (pollPrepared (S.release (pubOf E)) (nd.st.1 hn)).envelope.outbox with
+    | nil => rw [he] at hp; cases hp
+    | cons b bs =>
+      rw [he] at hp
+      rcases List.mem_cons.mp hp with heq | hp
+      · exact Or.inr (poll_own_vote_released S P rho hn v nd n hsel m z hm hmem
+          (by rw [he, ← heq]; rfl))
+      · left
+        rw [dutyStep_poll_outbox S P rho hn _ _ _ hsel, pollBatch_outbox, he]
+        exact hp
+  | act s k =>
+    left
+    rw (config := { transparency := .default }) [rho.dutyStep_eq]
+    split
+    · apply Model.releaseAll_invariant
+        (fun st => Body.vote (encodeVote m) z ∈ (st.1 hn).envelope.outbox)
+        rho.hash (rho.ownKey v)
+      · intro st o hd _ hp
+        exact recordOwn_mem_outbox (st.1 hn) o hd hp
+      · exact hb
+    · exact hb
+  | pollPropose n =>
+    left
+    rw [dutyStep_pollPropose_state S P rho hn _ _ _ hsel]
+    unfold NodeAsChainShape.nodeTick
+    split
+    · exact apply_mem_outbox _ none _ hb
+    · exact hb
+  | propose s hs =>
+    left
+    rw (config := { transparency := .default }) [rho.dutyStep_eq]
+    split
+    · apply Model.releaseAll_invariant
+        (fun st => Body.vote (encodeVote m) z ∈ (st.1 hn).envelope.outbox)
+        rho.hash (rho.ownKey v)
+      · intro st o hd _ hp
+        exact recordOwn_mem_outbox (st.1 hn) o hd hp
+      · dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+          Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+        rw [dite_eq_left hn]
+        dsimp only [AsChainShape.nodeOps]
+        unfold NodeAsChainShape.propose
+        dsimp only
+        split <;> exact hb
+    · exact hb
+
+omit [DecidableEq V] in
+/-- The native duty fold cannot silently drop a pending own vote. -/
+private theorem runDuties_vote_pending_or_released (v : V)
+    (hsel : rho.ownKey v ∈ rho.sel .poll)
+    (m : AC.Vote (Fintype.card V)) (z : Nat)
+    (hm : m.val = rho.ownKey v) (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot)) :
+    ∀ ds (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)),
+      Body.vote (encodeVote m) z ∈ (nd.st.1 hn).envelope.outbox →
+      Body.vote (encodeVote m) z ∈ ((rho.runDuties v nd ds).1.st.1 hn).envelope.outbox ∨
+        voteObj m z ∈ (rho.runDuties v nd ds).2 := by
+  intro ds
+  induction ds with
+  | nil => intro nd hb; exact Or.inl hb
+  | cons d ds ih =>
+    intro nd hb
+    rw [rho.runDuties_cons]
+    rcases dutyStep_vote_pending_or_released S P rho hn v nd d hsel m z hm hmem hb
+      with hp | hr
+    · rcases ih _ hp with hp | hr
+      · exact Or.inl hp
+      · exact Or.inr (List.mem_append_right _ hr)
+    · exact Or.inr (List.mem_append_left _ hr)
+
+/-- A vote pending at any actual tick-duty prefix is published in that same
+event: the remaining duties cannot drop it, and the full tick queue is empty. -/
+private theorem tick_prefix_vote_released (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t : Time}
+    (he : rho.events[i]? = some (.tick v t))
+    (pre post : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (hschedule : (protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t = pre ++ post)
+    (m : AC.Vote (Fintype.card V)) (z : Nat)
+    (hm : m.val = rho.ownKey v) (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot))
+    (hb : let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩
+      Body.vote (encodeVote m) z ∈ ((rho.runDuties v clk pre).1.st.1 hn).envelope.outbox) :
+    voteObj m z ∈ rho.releasesAt i := by
+  let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+    ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+      (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+      (rho.stateBefore i v).seen⟩
+  have hsel := engine_poll_selected S P rho hv v
+  have ht := (hv.in_horizon _ (List.mem_of_getElem? he)).1
+  have hbound : (clk.st.1 hn).envelope.outbox.length ≤ 1 := by
+    change (stateAt S P rho hn v i).envelope.outbox.length ≤ 1
+    rw [engine_outbox_empty S P rho hn hv]
+    decide
+  have hempty := tickDuties_outbox_empty S P rho hn v clk t ht rfl hsel hbound
+  rcases runDuties_vote_pending_or_released S P rho hn v hsel m z hm hmem post
+      (rho.runDuties v clk pre).1 hb with hp | hr
+  · rw [hschedule, rho.runDuties_append_fst] at hempty
+    rw [hempty] at hp
+    cases hp
+  · simp only [Model.Run.releasesAt, he]
+    rw (config := { transparency := .default })
+      [rho.tick_of_awake _ v t (hv.tick_awake v t (List.mem_of_getElem? he))]
+    change _ ∈ (rho.runDuties v clk _).2 ++ _
+    apply List.mem_append_left
+    rw [hschedule, rho.runDuties_append]
+    exact List.mem_append_right _ hr
+
+omit [DecidableEq V] in
+/-- The native private tick's own emission is pending after its duty,
+including after the duty records its publication candidates. -/
+private theorem dutyStep_tick_emission_pending (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (n : Nat)
+    (hsel : rho.ownKey v ∈ rho.sel .poll)
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hl : Cut.ac l ∈ tickCuts (nd.st.1 hn))
+    {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hem : em ∈ l.emits) {z : Nat}
+    (hz : ownToken (nd.st.1 hn).envelope.voteIO em.msg = some z) :
+    Body.vote (encodeVote em.msg) z ∈
+      ((rho.dutyStep v nd (.pollPropose n)).1.st.1 hn).envelope.outbox := by
+  rw [dutyStep_pollPropose_state S P rho hn _ _ _ hsel]
+  exact nodeTick_emission_pending (nd.st.1 hn) (S.sign (pubOf E)) (S.release (pubOf E))
+    l hl em hem z hz
+
+/-- An actual private-tick emission is published in that engine event.
+The remaining queue drain is derived, rather than supplied as a service law. -/
+private theorem tick_duty_emission_released (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t : Time}
+    (he : rho.events[i]? = some (.tick v t)) (n : Nat)
+    (pre post : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (hschedule : (protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t =
+      pre ++ .pollPropose n :: post)
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hl : let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩
+      Cut.ac l ∈ tickCuts ((rho.runDuties v clk pre).1.st.1 hn))
+    {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hem : em ∈ l.emits) {z : Nat}
+    (hm : em.msg.val = rho.ownKey v)
+    (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole em.msg.slot))
+    (hz : let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩
+      ownToken ((rho.runDuties v clk pre).1.st.1 hn).envelope.voteIO em.msg = some z) :
+    voteObj em.msg z ∈ rho.releasesAt i := by
+  apply tick_prefix_vote_released S P rho hn hv he (pre ++ [.pollPropose n]) post
+    (by rw [List.append_assoc]; exact hschedule)
+    em.msg z hm hmem
+  dsimp only
+  rw (config := { transparency := .default }) [rho.runDuties_append_fst,
+    rho.runDuties_cons, rho.runDuties_nil]
+  exact dutyStep_tick_emission_pending S P rho hn v _ n
+    (engine_poll_selected S P rho hv v) hl hem hz
+
+omit [DecidableEq V] in
+/-- A tick call in a native duty fold comes from the actual private-tick
+duty, with its exact engine prefix. Other duty kinds cannot supply it. -/
+private theorem dutiesCuts_tick_origin (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) ds
+    (hsel : rho.ownKey v ∈ rho.sel .poll)
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hl : Cut.ac l ∈ dutiesCuts S P rho hn v nd ds) (ht : l.call = .tick) :
+    ∃ pre post n, ds = pre ++ .pollPropose n :: post ∧
+      Cut.ac l ∈ tickCuts ((rho.runDuties v nd pre).1.st.1 hn) := by
+  obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp hl
+  obtain ⟨p, d, r, hp, hr, _⟩ := dutiesCuts_origin S P rho hn v nd ds hq
+  have hc := List.mem_of_getElem? hr
+  have hcal : false ∈ calendarCalls (dutyCuts S P rho hn v
+      (rho.runDuties v nd (ds.take p)).1 d) :=
+    (calendarCalls_mem _ false).mpr ⟨l, hc, by simp only [ht, Bool.false_eq_true, ↓reduceIte]⟩
+  have hds : ds = ds.take p ++ d :: ds.drop (p + 1) := by
+    have h := List.take_append_drop p ds
+    rw [List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp hp).1,
+      (List.getElem?_eq_some_iff.mp hp).2] at h
+    exact h.symm
+  cases d with
+  | propose s hs => rw [calendarCalls_dutyCuts_propose] at hcal; cases hcal
+  | act s k => rw [calendarCalls_dutyCuts_act] at hcal; cases hcal
+  | poll n =>
+    rw [calendarCalls_dutyCuts_poll S P rho hn _ _ _ hsel] at hcal
+    split at hcal <;> simp at hcal
+  | pollPropose n =>
+    refine ⟨ds.take p, ds.drop (p + 1), n, hds, ?_⟩
+    rw (config := { transparency := .default }) [dutyCuts_eq] at hc
+    split at hc
+    · rcases List.mem_append.mp hc with hc | hc
+      · rwa [actCuts_pollPropose] at hc
+      · exact (releaseCuts_nonproposal_no_ac S P rho hn _ _ _
+          (by intro s hs h; cases h) l hc).elim
+    · cases hc
+
+/-- Tick emissions are drained by their actual engine event, including
+emissions after preceding duties. The prefix retains the installed signer. -/
+private theorem engineTick_emission_released (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t : Time}
+    (he : rho.events[i]? = some (.tick v t))
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : Cut.ac l ∈ engineTickCuts S P rho hn v t (rho.stateBefore i v))
+    (ht : l.call = .tick)
+    {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hem : em ∈ l.emits) {z : Nat}
+    (hm : em.msg.val = rho.ownKey v)
+    (hmem : rho.ownKey v ∈ rho.sel (S.vote.voteRole em.msg.slot))
+    (hz : ownToken (sp := S.params (pubOf E) hn) (binding := S.vote)
+      (rho.voteIO v) em.msg = some z) :
+    voteObj em.msg z ∈ rho.releasesAt i := by
+  rw [engineTickCuts_eq] at hc
+  split at hc
+  · rw [dutiesGossipCuts_eq] at hc
+    rcases List.mem_append.mp hc with hc | hc
+    · obtain ⟨pre, post, n, hd, hl⟩ := dutiesCuts_tick_origin S P rho hn v _ _
+        (engine_poll_selected S P rho hv v) hc ht
+      apply tick_duty_emission_released S P rho hn hv he n pre post hd hl hem hm hmem
+      have hio := rho.runDuties_invariant
+        (fun st => (st.1 hn).envelope.voteIO = rho.voteIO v) v pre
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩
+        (fun st d _ h => (act_voteIO S P hn st d).trans h)
+        (fun st o hs _ h => (recordOwn_voteIO (st.1 hn) o hs).trans h)
+        (show (stateAt S P rho hn v i).envelope.voteIO = rho.voteIO v from
+          stateAt_voteIO S P rho hn v i)
+      dsimp only
+      rw [hio]
+      exact hz
+    · exact (releaseCuts_gossip_no_ac S P rho hn _ _ _ _ l hc).elim
+  · cases hc
+
 /-- Recursive receipt service covers forwarded votes as well as direct votes.
 The actual receipt clock preserves the source lower bound and strict deadline. -/
 theorem received_message_cut_before_reader (hv : rho.ExecutionValid)
@@ -775,6 +1023,50 @@ theorem nativeACTrace_emission_token (hv : rho.ExecutionValid)
   change (rho.voteIO (rho.key x)).own (S.vote.voteRole e.msg.slot) (encodeVote e.msg) =
     some (rho.issue (x, S.vote.voteRole e.msg.slot, encodeVote e.msg))
   simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using ht
+
+/-- A native tick emission has an actual same-event publication, not just
+an installed signing token. -/
+private theorem nativeACTrace_tick_emission_released (hv : rho.ExecutionValid)
+    {x : Fin (Fintype.card V)} {k : Nat}
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : (nativeACTrace S P rho hn).CallAt x k l)
+    (htick : l.call = .tick) (hem : em ∈ l.emits) :
+    ∃ i t z, rho.events[i]? = some (.tick (rho.key x) t) ∧
+      (nativeACTrace S P rho hn).time k = t ∧
+      ownToken (sp := S.params (pubOf E) hn) (binding := S.vote)
+        (rho.voteIO (rho.key x)) em.msg = some z ∧
+      voteObj em.msg z ∈ rho.releasesAt i := by
+  obtain ⟨hm, hmem, z, hz⟩ := nativeACTrace_emission_token S P rho hn hv hc hem
+  have hcn := (nativeACTrace_callAt S P rho hn x k l).mp hc
+  obtain ⟨i, j, e, he, hg, _, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
+  have hcal : false ∈ calendarCalls ((timedCutsAt S P rho hn e.node i).map Prod.snd) :=
+    (calendarCalls_mem _ false).mpr
+      ⟨l, List.mem_map.mpr ⟨_, List.mem_of_getElem? hg, rfl⟩,
+        by simp only [htick, Bool.false_eq_true, ↓reduceIte]⟩
+  rw [calendarCalls_timedCutsAt S P rho hn hv he] at hcal
+  have hkey : e.node = rho.key x := by
+    rw [← hcn.1, hnode]
+    exact (rho.key.apply_symm_apply e.node).symm
+  cases e with
+  | deliver v o t => simp at hcal
+  | restart v t => simp at hcal
+  | tick v t =>
+    have hvx : v = rho.key x := hkey
+    subst v
+    have htime := timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
+    refine ⟨i, t, z, he, ?_, hz, ?_⟩
+    · rw [nativeACTrace_time_eq]
+      exact htime
+    · have hlabel := List.mem_of_getElem? hg
+      dsimp only [Model.Event.node] at hlabel
+      rw [timedCutsAt_tick S P rho hn _ _ _ he] at hlabel
+      obtain ⟨c, hcm, hce⟩ := List.mem_map.mp hlabel
+      have hce' := (Prod.mk.inj hce).2
+      rw [hce'] at hcm
+      exact engineTick_emission_released S P rho hn hv he hcm htick hem
+        (by simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using hm)
+        (by simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using hmem) hz
 
 /-- Own native emissions carry evidence accepted by every recipient's actual
 verifier. The credential binding, not signer honesty, supplies this transfer. -/
