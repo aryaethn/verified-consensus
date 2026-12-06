@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOriginSupport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Compare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CommitteeFaults
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Selected ordinary sources of one label
@@ -59,6 +60,36 @@ theorem selected_sources_same_label_compatible
         svc hgs hy hx hD hC hqb).symm
     · exact Compose.Growing.SleepyKernel.optimistic_sources_compatible_at hac hK.hP hK.hsize
         hx hy hf hC hD
+
+/-- Bounded committee faults discharge the only count used by ordinary same-label
+comparison. No selected tick or awake premise is needed for result restart bounds. -/
+theorem selected_sources_same_label_of_healthy
+    {acIni : Fin sp.n → AC.ACState sp.n} {proposer : Nat → Fin sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acIni)
+    {cm : Time → Finset (Fin sp.n)} {βK : ℚ} {g horizon : Time}
+    (hK : Compose.Growing.CommitteeFacts tr H (dictOfTime sp cm))
+    (hcf : CommitteeFaultsUpTo (P := sp.toParams) βK cm H g horizon)
+    (hβ : βK ≤ 1 / 2) (hpos : 0 < sp.committeeSize)
+    (hs : SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
+      (tr.HonestBlocksAt H) g horizon tr.projAC)
+    {x y : Fin sp.n} {r q s : Nat} (hx : x ∈ H (tr.time r)) (hy : y ∈ H (tr.time q))
+    (hrb : tr.time r ≤ horizon) (hqb : tr.time q ≤ horizon)
+    (hcut : Healing.cutZ sp.toParams g ≤ sp.ts s)
+    {C D : AC.Blk sp.n (List (FG.Att sp.n))} {CV DV : Set (AC.Vote sp.n)}
+    (hC : AC.ResultAt tr.projAC x r s C CV ∨ AC.OptimisticLockAt tr.projAC x r s C CV)
+    (hD : AC.ResultAt tr.projAC y q s D DV ∨ AC.OptimisticLockAt tr.projAC y q s D DV) :
+    Compatible (tr.HonestBlocksAt H) C D := by
+  have hgs : AC.gbar g ≤ sp.ts s := Healing.gbar_le_of_cutZ_le sp hcut
+  have hstart : sp.ts s ≤ tr.time r := by
+    rcases hC with ⟨ell, hu, _⟩ | ⟨ell, A, _, hslot, _⟩
+    · have ht : tr.time r = sp.ts s + 6 * sp.Δ := hu.2.2.1
+      linarith [sp.toParams.hΔ]
+    · exact (AC.ts_le_iff_le_slot sp (hac.localRun.time_nonneg r) (s : Int)).mpr
+        (by rw [hslot])
+  exact selected_sources_same_label_compatible hac hK hs hx hy hrb hqb
+    ((AC.le_gbar g).trans hgs)
+    (hcf.committee_cs2_at hβ hpos (hK.hsize s) hgs (hstart.trans hrb)
+      ((hac.localRun.time_nonneg r).trans (le_max_left _ _)) (max_le hrb hqb)) hC hD
 
 end Consensus.Goldilocks.Generic
 end
