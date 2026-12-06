@@ -29,11 +29,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOldTreeS
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastMemSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplayCompareSleepy
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NoEarlyOptimistic
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LocalReadPoint.Main
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.AnchoredFrames
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposalCoverageSleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealedReadCovers
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads
@@ -148,7 +148,7 @@ private theorem healthyService_of_regime (service : RegimeService ep V)
     exact restart_event_le_gst_of_healthy hv hh (List.mem_of_getElem? ht)
 
 /-- **The Sleepy deadline-cast inputs**, from OH's `deadlineEventsCompatible_sleepy` and the family
-suppliers, and C-inv's `no_early_optimistic` for the replay family. -/
+suppliers. -/
 private theorem sleepyDeadlineCast :
     ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r →
@@ -161,8 +161,7 @@ private theorem sleepyDeadlineCast :
   deadlineCast_of_sleepy mem (deadlineCastWitness_sleepy mem) (deadlineOldTree_sleepy mem)
     (deadlineViable_sleepy mem (deadlineEventsCompatible_cast hP))
     (deadlineScoreAgree_sleepy mem (deadlineOldTree_sleepy mem))
-    (deadlineReplayCompare_sleepy hP fun _ hrun _ _ hQ hpos _ _ _ _ hx hv hj =>
-      no_early_optimistic hrun hQ hpos hx hv hj)
+    (deadlineReplayCompare_sleepy hP)
 
 section ReadPoints
 
@@ -252,19 +251,15 @@ variable (service : RegimeService ep V)
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
       WarmWindowInputs r g s₀ N M top J)
-    (covers : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r →
-      (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
-      max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
-      HealedReadCovers r B z)
 
-include service reader warm covers
+include service reader warm
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
 (`acHealing_report_follow_of_window_warm`, its window fast-lock carry lane R's
 `windowFastCarry_of_window_warm`), the heal after a reset from Joint's `heal_after_reset_of_drained`
-(no named input), the healed read point's `healed` field from `healthyReadPoint_healed` (named input
-`covers`, D3's read covers), its `proposal` field from `healthyReadPoint_proposal_of_drained` (no
+(no named input), the healed read point's `healed` field from `healthyReadPoint_healed` (D3's
+`healedReadCovers_of_drained`), its `proposal` field from `healthyReadPoint_proposal_of_drained` (no
 named input), its `finalized` field from the anchor steps
 (`healthyReadPoint_finalized_of_anchor_steps`), and source HEAD unanimity for both parent-transfer
 gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity from
@@ -314,7 +309,7 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z)
       finalCrossedParent_of_run (unan r g a z) (line r g a z)
   have healthy : HealthyReadPoint ep V :=
-    ⟨healthyReadPoint_healed covers, healthyReadPoint_proposal_of_drained,
+    ⟨healthyReadPoint_healed healedReadCovers_of_drained, healthyReadPoint_proposal_of_drained,
       healthyReadPoint_finalized_of_anchor_steps reset anchorSeed transfer finalProposalRows rows⟩
   exact correct_of_rows nonFraming finalMonotone finalAccountable
     (healthyLive_of_anchor_steps htimeout reset healthy localReadPoint anchorSeed transfer
