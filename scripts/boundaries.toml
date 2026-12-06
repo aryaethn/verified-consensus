@@ -480,6 +480,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming); SleepyRows.SameSlotFullCoverProof composes the Sleepy invariant with CastCarry. SleepyRows.NextSlotCarry uses CastCarry's predecessor receipts for the next-slot view majority; SleepyRows.DeadlineViableSleepy takes event safety from CastCarry."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposerLocks"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "Comparing a proposal lock's writer with a confirmation uses sleepy_eventSafety from CastCarry."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
