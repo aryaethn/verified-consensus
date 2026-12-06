@@ -381,8 +381,7 @@ private theorem outage_live_fast_of_lines {r : (epbsSystem ep V).Run} {T b₀ b�
     (kernel : PrefixKernel r b₀) {s : Nat} {P : Node}
     (source : OriginBy r b₀ s P) (below : RunExtends r a P)
     (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
-    (pre : ∀ l y i q x, l.fast = true → WrittenBy r l cut y i q x →
-      evtTime r i ≤ b₀ → CompatibleNodes r a l.target)
+    (stop_nonneg : 0 ≤ b₀)
     (window : ∀ y i, i < cut → b₀ < evtTime r i →
       let sp := Family.params (Reads.atCut r y i)
       let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
@@ -397,6 +396,95 @@ private theorem outage_live_fast_of_lines {r : (epbsSystem ep V).Run} {T b₀ b�
       ∀ k ≤ j, ∀ b : HeadVote (Fintype.card V), b.slot = s → r.2.key b.signer ∈ R →
         EmittedAt r b k → RunExtends r a b.target) :
     OutageLiveFastCompatible r a cut := by
+  let stop := ((epbsSystem ep V).trace r).endCut b₀
+  have hstop := cutTime_endCut_le clean.1 stop_nonneg
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+  have ltStop {i : Nat} (hi : i < r.2.events.length) (ht : evtTime r i ≤ b₀) : i < stop :=
+    lt_of_lt_of_le (Nat.lt_succ_self i) (Nat.le_findGreatest (Nat.succ_le_of_lt hi) ht)
+  have down {x y : Node} (h : RunExtends r x y) :
+      CompatibleNodes r a y → CompatibleNodes r a x := by
+    rintro (ha | ha)
+    · exact run_extends_total clean ha h
+    · exact Or.inr (h.trans ha)
+  have event (y : V) (i : Nat) (hi : i < cut) (hy : HonestCut r y (i + 1))
+      (afterStop : b₀ < evtTime r i)
+      (h0 : ∀ l ∈ (Reads.atCut r y i).node.ac.locks, l.fast = true →
+        CompatibleNodes r a l.target) :
+      (∀ l ∈ (Reads.atCut r y (i + 1)).node.ac.locks, l.fast = true →
+        CompatibleNodes r a l.target) ∧
+      ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i))),
+        (eventLog r y i)[p]? = some e → ∀ l ∈ e.acPre.locks, l.fast = true →
+        CompatibleNodes r a l.target := by
+    let Good (ls : List Lock) := ∀ l ∈ ls, l.fast = true → CompatibleNodes r a l.target
+    apply eventLog_locks_forward (P := fun _ => Good) h0
+    intro p e he ih
+    have hmem := List.mem_of_getElem? he
+    cases hc : e.cut with
+    | fg f => rw [eventLog_fg_locks hmem hc]; exact ih
+    | ac ℓ =>
+      obtain ⟨self, hr⟩ := eventLog_ac_step r clean.1 hmem hc
+      by_cases hres : ℓ.call = .restart
+      · rw [hres] at hr
+        rw [← congrArg (fun z => z.1.locks) hr]
+        exact ih
+      have hfr := acCall_frame_eq_replay he hc
+      let st := fgBeforeCall r y i p
+      have hb : BoundTree st.tree := by
+        have hN := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (i + 1))).2.1
+        have hsub := (fgBeforeCall_tree_bounds (r := r) y i p).2
+        exact boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hN C (hsub hC) P (hsub hP)
+      have hil : i < r.2.events.length := hy.1
+      have lift {x z : Node} (hx : Extends (eraseFrame ℓ.frame) x z) : RunExtends r x z := by
+        have hsub := fgBeforeCall_honestBlocks clean.1 hil hy.2 (p := p)
+        have hF := (Store.cache_invariants _ _ _ _ (reachable_fgBeforeCall (r := r) y i p)).1
+        exact ⟨st.F, hsub hF, extends_of_erase (Ψ := st.toFrame) (fun _ h => hsub h.1)
+          (hfr ▸ hx)⟩
+      have hwrite := Compat.writeStep_step (t := evtTime r i) (AC.erase_anchored hb)
+        (congrArg eraseFrame hfr.symm) e.acPre self ℓ.call hres
+      rw [hr] at hwrite
+      obtain ⟨_, qs, hqs, hw⟩ := Compat.writeStep_iff.mp hwrite
+      intro l hl hf
+      rcases hw l hl with ⟨k, hk, hfk, _, hx, -⟩ | ⟨q, hq, hqf, hqa, _, hw', hfast, hpool⟩
+      · exact down (lift (hfr.symm ▸ hx)) (ih k hk (hfk.trans hf))
+      have hq' : q ∈ Reads.talliesAt r y i := (mem_talliesAt_iff clean.1).mpr ⟨p, e, he, by
+        rw [tallyDelta_eq, hqs, List.length_append, Nat.add_sub_cancel, List.take_left]
+        exact hq⟩
+      obtain ⟨x, hx, hcx⟩ := Compat.writes_iff.mp hw'
+      have hpooled : ReadPooled r y i q := readPooled_iff.mpr fun b hb => by
+        obtain ⟨hs, u, hu⟩ := hpool b hb
+        exact ⟨hs, u, entry_heads_cut clean.1 y hmem _ hu⟩
+      have hEq : q.frame = eraseFrame ℓ.frame := hqf.trans (congrArg eraseFrame hfr.symm)
+      have written : WrittenBy r l cut y i q x := writtenBy_iff.mpr
+        ⟨hi, hil, hy.2, hq', hqa, hpooled, hcx, lift (hEq ▸ hx)⟩
+      have fast : FastWriter r l y i q := fastWriter_iff.mpr fun hk hf' => by
+        obtain ⟨f, x', hf', hfx, hcx', hsc, hB, hne⟩ := Compat.fastWrites_iff.mp (hfast hk hf')
+        exact ⟨f, x', lift (hEq ▸ hf'), hfx, hcx', hsc, hB, hne⟩
+      obtain ⟨hzi, hphase⟩ := window y i hi afterStop
+      obtain ⟨hw₀, hw₁, hw₂⟩ := outage_post_stop_writer_window clean.1 (b₁ := b₁) written
+        le_rfl hil afterStop hzi hphase
+      rcases Compat.confirms_iff.mp hcx with h | h
+      · obtain ⟨b, _, k, hki, hb, hR, hE, hbelow⟩ :=
+          outage_regular_fast_writer_cast clean.1 hout written fast h.1 hf hw₀ hw₁ hw₂
+        exact run_extends_total clean (line y i q.slot hi hw₀ k hki.le b hb hR hE) hbelow
+      · obtain ⟨b, _, k, hki, hb, hR, hE, hbelow⟩ :=
+          outage_optimistic_writer_cast clean.1 hout written h.1 hw₀ hw₁ hw₂
+        exact run_extends_total clean (line y i q.slot hi hw₀ k hki b hb hR hE) hbelow
+  have atCut (y : V) (i : Nat) (hi : stop ≤ i) (hic : i ≤ cut) (hy : HonestCut r y i) :
+      ∀ l ∈ (Reads.atCut r y i).node.ac.locks, l.fast = true → CompatibleNodes r a l.target := by
+    induction i, hi using Nat.le_induction with
+    | base =>
+      intro l hl _
+      obtain ⟨j, hj, p, w, hw, _, _, _, hlL, hLw⟩ :=
+        lockOrigin_slotted_held_atCut clean.1 stop hy l hl
+      have hyj := honestCut_of_le clean.1 (Nat.succ_le_of_lt hj) hy
+      have htime := (laws.cutTime_mono (j + 1) stop (Nat.succ_le_of_lt hj) hy.1).trans hstop
+      exact kernel.compatible_below_origins clean source
+        (originBy_iff.mpr ⟨y, j, p, hyj.1, htime, hyj.2, hw⟩) below (hlL.trans hLw)
+    | succ i hi ih =>
+      have hil : i < r.2.events.length := hy.1
+      have ht : b₀ < evtTime r i := lt_of_not_ge fun h => (ltStop hil h).not_ge hi
+      exact (event y i (by omega) hy ht (ih (by omega)
+        (honestCut_of_le clean.1 (Nat.le_succ i) hy))).1
   apply outageLiveFastCompatible_of_stored clean
   intro y i hi hy e he ℓ hℓ _
   obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
@@ -410,31 +498,13 @@ private theorem outage_live_fast_of_lines {r : (epbsSystem ep V).Run} {T b₀ b�
     by_cases hstop : evtTime r i ≤ b₀
     · exact outage_pre_stop_entry_lock_compatible clean kernel source below genesis
         ⟨hil, hy⟩ hstop hp hl
-    obtain ⟨v, j, q, x, hw, hfast⟩ := entry_fastLock_writer clean.1 hy hp hl hf
-    have hj := (writtenBy_iff.mp hw).1
-    have hjc : j < cut := by omega
-    by_cases hpre : evtTime r j ≤ b₀
-    · have hwrite := writtenBy_iff.mp hw
-      exact pre l v j q x hf (writtenBy_iff.mpr ⟨hjc, hwrite.2⟩) hpre
-    obtain ⟨hzi, hphase⟩ := window v i hi (lt_of_not_ge hstop)
-    obtain ⟨hw₀, hw₁, hw₂⟩ := outage_post_stop_writer_window clean.1 (b₁ := b₁) hw
-      (Nat.le_of_lt_succ hj) hil (lt_of_not_ge hpre) hzi hphase
-    let z := ProtocolBlocks.outageWinEnd (Family.params (Reads.atCut r v j)) b₁ r.2.horizon
-    have support : ∃ b : HeadVote (Fintype.card V), ∃ k ≤ j,
-        b.slot = q.slot ∧
-          r.2.key b.signer ∈ (r.2.point.retain z).readyAt
-              (max ((epbsSystem ep V).cDur (epbsContract ep) r)
-                ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1)) z ∧
-          EmittedAt r b k ∧ RunExtends r l.target b.target := by
-      rcases Compat.confirms_iff.mp (writtenBy_iff.mp hw).2.2.2.2.2.2.1 with h | h
-      · obtain ⟨b, _, k, hkj, hb⟩ :=
-          outage_regular_fast_writer_cast clean.1 hout hw hfast h.1 hf hw₀ hw₁ hw₂
-        exact ⟨b, k, hkj.le, hb⟩
-      · obtain ⟨b, _, k, hkj, hb⟩ :=
-          outage_optimistic_writer_cast clean.1 hout hw h.1 hw₀ hw₁ hw₂
-        exact ⟨b, k, hkj, hb⟩
-    obtain ⟨b, k, hkj, hb, hR, hE, hbelow⟩ := support
-    exact run_extends_total clean (line v j q.slot hjc hw₀ k hkj b hb hR hE) hbelow
+    have hy' : HonestCut r y (i + 1) := ⟨hil, hy⟩
+    have hcut : stop ≤ i := by
+      by_contra! h
+      exact hstop ((laws.cutTime_mono (i + 1) stop h (Nat.findGreatest_le _)).trans
+        (cutTime_endCut_le clean.1 stop_nonneg))
+    exact (event y i hi hy' (lt_of_not_ge hstop)
+      (atCut y i hcut hi.le (honestCut_of_le clean.1 (Nat.le_succ i) hy'))).2 p e hp l hl hf
 
 open Classical in
 /-- A sub-half unlock count at a real pool cut follows from compatibility of the
