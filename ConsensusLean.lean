@@ -236,6 +236,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.HeldRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.FrameFrozen
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Participants
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordWrites
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Served
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.ServedBase
@@ -461,6 +462,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CacheProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Client
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
@@ -914,6 +916,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Li
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.LiftFrame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.RecordLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SelectedFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockFacts
