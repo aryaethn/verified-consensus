@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTimin
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockInput
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EngineQueue
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PublicationInventory
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
 import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Model.DutyFold
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventorySchedule
@@ -340,6 +341,52 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+/-- A delivery cannot sign: the engine boundary cleared the FG duty and
+recursive receipt processing does not rearm it. -/
+theorem delivery_no_sign (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t τ : Time} {o : Wire (Fintype.card V) S.vote}
+    (he : rho.events[i]? = some (.deliver v o t))
+    (B : Blk (S.params (pubOf E) hn)) (a : FG.Att (Fintype.card V)) :
+    (τ, Cut.fg (.attest B (some a))) ∉ timedCutsAt S P rho hn v i := by
+  intro hc
+  obtain ⟨_, hpoll⟩ := delivery_signed_poll_origin S P rho hn hv he hc
+  have hdue := (pollCuts_signed_origin _ _ hpoll).1
+  rw [afterFlush_eq] at hdue
+  split at hdue <;>
+    change (AsChainShape.process (stateAt S P rho hn v i) o
+      (Model.digests rho.hash o)).envelope.fgDue = true at hdue <;>
+    rw (config := { transparency := .default })
+      [process_due, (engine_outbox_due S P rho hn hv v i).2] at hdue <;>
+    cases hdue
+
+/-- Every successful signing cut in the flattened native run belongs to
+an actual tick, at that tick's exact clock and with the same engine key. -/
+theorem nativeTrace_sign_tick (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat}
+    {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
+    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.attest B (some a)))) :
+    ∃ i t, rho.events[i]? = some (.tick (rho.key y) t) ∧
+      (nativeTrace S P rho hn).time k = t ∧
+      (t, .fg (.attest B (some a))) ∈ timedCutsAt S P rho hn (rho.key y) i := by
+  obtain ⟨i, q, e, he, hg, _, hnode⟩ := nativeTrace_origin S P rho hn hc.2
+  have hm := List.mem_of_getElem? hg
+  have hkey : rho.key y = e.node := by
+    rw [← hc.1, hnode]
+    exact rho.key.apply_symm_apply _
+  have hclock := timedCutsAt_clock S P rho hn hv he rfl hm
+  cases e <;> simp only [Model.Event.node, Model.Event.time] at hm hkey hclock
+  case tick v t =>
+    refine ⟨i, t, ?_, hclock, ?_⟩
+    · simpa only [hkey] using he
+    · simpa only [hkey, hclock] using hm
+  case deliver v o t => exact (delivery_no_sign S P rho hn hv he B a hm).elim
+  case restart v t =>
+    rw [timedCutsAt_restart S P rho hn v i t he] at hm
+    obtain ⟨c, hm, heq⟩ := List.mem_map.mp hm
+    cases (Prod.mk.inj heq).2
+    rw [restartCuts_eq] at hm
+    simp [Node.restart, Node.acCall] at hm
 
 /-- Source release is ordered before the observation cut, including its
 clock. An arbitrary signed object can be a proposal, vote or signed row. -/

@@ -287,6 +287,11 @@ noncomputable def nativeFGTrace :
   awake := (nativeTrace S P rho hn).awake
   observationHorizon := some rho.horizon
 
+theorem nativeFGTrace_post (k : Nat) :
+    (nativeFGTrace S P rho hn).post k =
+      (((nativeTrace S P rho hn).post k).fg.toStore,
+        ((nativeTrace S P rho hn).post k).record) := by rfl
+
 theorem nativeTrace_at {i j : Nat}
     {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
     {tc : Time × Cut (goldilocksNode (S.params (pubOf E) hn))}

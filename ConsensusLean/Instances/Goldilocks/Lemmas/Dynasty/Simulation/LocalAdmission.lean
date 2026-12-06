@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttestationReceipt
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
 import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.GenericPremises
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
@@ -21,6 +22,29 @@ open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
 variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
+
+/-- Pool growth through the selected FG law is a real row-processing call:
+either direct attestation processing or accepted payload membership. -/
+theorem fgStep_new_attestation_origin {p : Params} {ACP : Type}
+    {law : OnBlockLaw p ACP} {self : Fin p.n} {st next : FGState p ACP}
+    {l : FGLabel p ACP} {a : FG.Att p.n}
+    (hs : FGLabel.StepWith law self st l next)
+    (hpre : a ∉ st.1.atts) (hpost : a ∈ next.1.atts) :
+    l = .attestation a ∨ ∃ B, l = .block B true ∧ a ∈ B.fgPayload := by
+  cases l with
+  | attestation b =>
+    rw [hs] at hpost
+    rcases (Goldilocks.Store.onAttestation_fields st.1 b).2.2 a hpost with ha | ha
+    · exact (hpre ha).elim
+    · subst b; exact Or.inl rfl
+  | attest B signed => exact (hpre (hs.1 ▸ hpost)).elim
+  | block B accepted =>
+    rcases hs with ⟨rfl, hb, _⟩ | ⟨rfl, _, rfl⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, ha⟩ := Goldilocks.Store.onBlock_fieldsWith hb
+      rcases ha a hpost with ha | ha
+      · exact (hpre ha).elim
+      · exact Or.inr ⟨B, rfl, ha⟩
+    · exact (hpre hpost).elim
 
 /-- A released fresh signature is locally admitted by the same update. -/
 theorem updateAdmissions_signed (release : Fin sp.n → Time → Bool)
@@ -133,6 +157,67 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+/-- An arbitrary projected signing witness identifies the actual engine
+tick and the precise scheduled poll prefix which produced the signature. -/
+theorem projectedTrace_sign_poll_origin (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).SignAt y k a) :
+    ∃ i t pre post n B,
+      rho.events[i]? = some (.tick (rho.key y) t) ∧
+      (projectedTrace S P rho hn).time k = t ∧
+      (protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t =
+        pre ++ .poll n :: post ∧
+      y ∈ rho.sel .poll ∧
+      .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E))
+        ((rho.runDuties (rho.key y)
+          ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+            (rho.stateBefore i (rho.key y)).st t (Model.mempool rho.inbox (rho.key y) t),
+            (rho.stateBefore i (rho.key y)).seen⟩ pre).1.st.1 hn) := by
+  obtain ⟨B, hc⟩ := hc
+  obtain ⟨i, t, he, ht, hm⟩ := nativeTrace_sign_tick S P rho hn hv
+    ((projectedTrace_callAt S P rho hn _ _ _).mp hc)
+  obtain ⟨pre, post, n, hds, hsel, hpoll⟩ := tick_signed_poll_origin S P rho hn he hm
+  refine ⟨i, t, pre, post, n, B, he, ?_, hds, ?_, hpoll⟩
+  · rw [projectedTrace_time]; exact ht
+  · change rho.key.symm (rho.key y) ∈ rho.sel .poll at hsel
+    simpa only [rho.key.symm_apply_apply] using hsel
+
+/-- Pool growth at an arbitrary actual projected FG cut has the same
+processing provenance as explicit receipt or accepted payload processing. -/
+theorem projectedTrace_admission_processAt
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    {l : FGLabel (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))}
+    (hc : (projectedTrace S P rho hn).CallAt y k (.fg l))
+    (hpre : a ∉ ((projectedTrace S P rho hn).state y k).fg.atts)
+    (hpost : a ∈ ((projectedTrace S P rho hn).post k).fg.atts) :
+    (projectedTrace S P rho hn).ProcessAttAt y k a := by
+  have hcall := (nativeFGTrace_callAt S P rho hn y k l).mpr
+    ((projectedTrace_callAt S P rho hn _ _ _).mp hc)
+  have hs := nativeFGTrace_exec S P rho hn hcall.2
+  rw [hcall.1] at hs
+  have hpre' : a ∉ ((nativeFGTrace S P rho hn).state y k).1.atts := by
+    rw [nativeFGTrace_state]
+    rw [projectedTrace_state, project_eq] at hpre
+    exact hpre
+  have hpost' : a ∈ ((nativeFGTrace S P rho hn).post k).1.atts := by
+    rw [nativeFGTrace_post]
+    rw [projectedTrace_post, project_eq] at hpost
+    exact hpost
+  rcases fgStep_new_attestation_origin hs hpre' hpost' with rfl | ⟨B, rfl, ha⟩
+  · exact Or.inl hc
+  · exact Or.inr ⟨B, hc, ha⟩
+
+/-- The arbitrary send-or-admit predicate has no extra pool-growth cases:
+it is actual signing or actual attestation processing at the same cut. -/
+theorem projectedTrace_sendOrAdmitAtt_origin
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).SendOrAdmitAttAt y k a) :
+    (projectedTrace S P rho hn).SignAt y k a ∨
+      (projectedTrace S P rho hn).ProcessAttAt y k a := by
+  rcases hc with hsign | ⟨l, hcall, hpre, hpost⟩
+  · exact Or.inl hsign
+  · exact Or.inr (projectedTrace_admission_processAt S P rho hn hcall hpre hpost)
 
 /-- Local admission supplies the same indexed processing contract as receipt.
 It does not replace a self-release by a fictitious network delivery. -/
