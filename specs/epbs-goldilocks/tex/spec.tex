@@ -106,7 +106,12 @@ votes. If both are in the domain, take FULL only if its score in the selected
 HEAD batch is strictly more than half the participants and at least EMPTY's
 score; otherwise take EMPTY. If neither is in the domain, stop at raw PENDING.
 The proposal header and external head present PENDING as EMPTY; the emitted HEAD
-ballot does likewise except at its own origin slot. Confirmation uses the raw tip.
+ballot does likewise except at its own origin slot. The ballot keeps an EMPTY
+target, whether its walk or deadline retreat chose it or presentation produced it,
+only if that EMPTY node is in the walk's recorded domain or is the walk's anchor;
+otherwise it names the PENDING node of that beacon. In particular, a PENDING tip of
+an older slot is published as EMPTY only when its EMPTY node is in the domain or is
+the anchor, and stays PENDING otherwise. Confirmation uses the raw tip.
 Presentation does not traverse a synthetic EMPTY edge.
 Beacon descent retains the ordinary eligibility rule,
 maximum score, then minimum root. Either status can be a childless head.
