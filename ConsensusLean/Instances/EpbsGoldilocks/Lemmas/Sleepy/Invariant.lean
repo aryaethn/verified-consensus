@@ -3228,13 +3228,16 @@ private theorem lock_origin_in_event (hv : (epbsSystem ep V).Valid r) {y : V} {j
   · exact Or.inl ⟨k, hk, h⟩
   · exact Or.inr ⟨p, x, confirmedEvent_iff_exists_slot.mpr ⟨_, hx⟩, h⟩
 
-/-- **Every lock held at an honest cut has a writing confirmation of its own slot**: following
-the lock back through the events that carried it (slot preserved), it is below the output of a
-confirmation, regular or optimistic, by the same node at an earlier event, whose slot is the
-lock's. -/
-theorem lockOrigin_slotted_atCut (hv : (epbsSystem ep V).Valid r) {y : V} :
+/-- **Every lock held at an honest cut has a writing confirmation of its own slot, and a lock of
+that slot held at the end of the writing event**: following the lock back through the events that
+carried it (slot preserved), it is below a lock `L` of its slot held at the cut after the event
+`i'` where it was written, and `L` is below the output of a confirmation, regular or optimistic,
+by the same node at `i'`, whose slot is the lock's. -/
+theorem lockOrigin_slotted_held_atCut (hv : (epbsSystem ep V).Valid r) {y : V} :
     ∀ i, HonestCut r y i → ∀ l ∈ (Reads.atCut r y i).node.ac.locks,
-      ∃ i' < i, ∃ p w, SlottedConfirmation r y i' p l.slot w ∧ RunExtends r l.target w := by
+      ∃ i' < i, ∃ p w, SlottedConfirmation r y i' p l.slot w ∧
+        ∃ L ∈ (Reads.atCut r y (i' + 1)).node.ac.locks, L.slot = l.slot ∧
+          RunExtends r l.target L.target ∧ RunExtends r L.target w := by
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   intro i
   induction i with
@@ -3247,10 +3250,21 @@ theorem lockOrigin_slotted_atCut (hv : (epbsSystem ep V).Valid r) {y : V} :
     rcases (lock_origins_in_event hv hh).1 l hl with ⟨k, hk, hks, hdown⟩ | ⟨p, _, x, hx, hdown⟩
     · have hlen : j ≤ r.2.events.length := (Nat.le_succ j).trans hh.1
       have ht := laws.cutTime_mono j (j + 1) (Nat.le_succ j) hh.1
-      obtain ⟨i', hi', p, w, hw, hpath⟩ :=
+      obtain ⟨i', hi', p, w, hw, L, hL, hLs, hkL, hLw⟩ :=
         ih ⟨hlen, fun hf => hh.2 (r.2.point.faultyAt_mono ht hf)⟩ k hk
-      exact ⟨i', hi'.trans (Nat.lt_succ_self j), p, w, hks ▸ hw, hdown.trans hpath⟩
-    · exact ⟨j, Nat.lt_succ_self j, p, x, hx, hdown⟩
+      exact ⟨i', hi'.trans (Nat.lt_succ_self j), p, w, hks ▸ hw, L, hL, hLs.trans hks,
+        hdown.trans hkL, hLw⟩
+    · have ⟨F, hF, _⟩ := hdown
+      exact ⟨j, Nat.lt_succ_self j, p, x, hx, l, hl, rfl, ⟨F, hF, .refl⟩, hdown⟩
+
+/-- **Every lock held at an honest cut has a writing confirmation of its own slot**
+(`lockOrigin_slotted_held_atCut` without the held lock). -/
+theorem lockOrigin_slotted_atCut (hv : (epbsSystem ep V).Valid r) {y : V} :
+    ∀ i, HonestCut r y i → ∀ l ∈ (Reads.atCut r y i).node.ac.locks,
+      ∃ i' < i, ∃ p w, SlottedConfirmation r y i' p l.slot w ∧ RunExtends r l.target w :=
+  fun i hi l hl =>
+    let ⟨i', hi', p, w, hw, _, _, _, hlL, hLw⟩ := lockOrigin_slotted_held_atCut hv i hi l hl
+    ⟨i', hi', p, w, hw, hlL.trans hLw⟩
 
 /-- Every stored lock at an honest cut lies below an earlier confirmation, or is genesis.
 The target retains its refined status. -/
