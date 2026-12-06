@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal
 
@@ -74,6 +75,58 @@ theorem final_proposal_window_height (Q : FinalQueryAt S A V cfg M)
     ho hz ht hlo hhi hfull
   exact (Healing.Growing.proposal_window_witness_of_placement hm win place
     (Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid)).1
+
+open Consensus.Goldilocks.Dynasty.Simulation in
+private theorem held_tree_mono (Q : FinalQueryAt S A V cfg M)
+    (y : Fin (Fintype.card V)) {a b : Nat} (hab : a ≤ b) :
+    (Q.trace.state y a).fg.tree ⊆ (Q.trace.state y b).fg.tree := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  suffices hs : ∀ k, ((nativeTrace S policy Q.run.2 Q.hn).state y k).fg.tree ⊆
+      ((nativeTrace S policy Q.run.2 Q.hn).state y (k + 1)).fg.tree by
+    have hm : ((nativeTrace S policy Q.run.2 Q.hn).state y a).fg.tree ⊆
+        ((nativeTrace S policy Q.run.2 Q.hn).state y b).fg.tree := by
+      induction hab with
+      | refl => exact Set.Subset.rfl
+      | @step b hab ih => exact Set.Subset.trans ih (hs b)
+    rw [projectedTrace_state, projectedTrace_state, project_eq, project_eq]
+    exact hm
+  intro k
+  by_cases hc : ∃ c, (nativeTrace S policy Q.run.2 Q.hn).CallAt y k c
+  · obtain ⟨c, hc⟩ := hc
+    obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S policy Q.run.2 Q.hn hc.2
+    have ht := nativeTrace_at S policy Q.run.2 Q.hn he hg
+    rw [Trace.state, ite_eq_left ⟨hc.1, by rw [hc.2]; simp⟩,
+      ← hc.1, hnode, hk, nativeTrace_state_at S policy Q.run.2 Q.hn he
+        (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hg).1), ht.2.2.2.2.2]
+    exact timedMicroState_tree_mono S policy Q.run.2 Q.hn e.node i (Nat.le_succ j)
+  · have hs : ¬ ((nativeTrace S policy Q.run.2 Q.hn).node k = y ∧
+        (nativeTrace S policy Q.run.2 Q.hn).label k ≠ none) := by
+      rintro ⟨hy, hl⟩
+      obtain ⟨c, hc'⟩ := Option.ne_none_iff_exists'.mp hl
+      exact hc ⟨c, hy, hc'⟩
+    rw [Trace.state, ite_eq_right hs]
+
+/-- Held proposal entries survive later cuts unchanged, even if those cuts refuse blocks. -/
+theorem final_held_height_carry (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {a b : Nat} {B : Blk Q.params}
+    (hab : a ≤ b) (hB : B ∈ (Q.trace.state y a).fg.tree)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time b)) :
+    B ∈ (Q.trace.state y b).fg.tree ∧
+      ((Q.trace.state y a).fg.σ B.root).h = ((Q.trace.state y b).fg.σ B.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hBb := held_tree_mono Q y hab hB
+  have ha : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time a) := by
+    intro hf
+    exact hy (Q.run.2.faultyAt_mono
+      (Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid hab) hf)
+  have hs := native_stores_shared_sigma S policy Q.run.2 Q.hn Q.valid Q.noCollision y y a b
+    (by simpa only [← projectedTrace_time] using ha)
+    (by simpa only [← projectedTrace_time] using hy)
+    (by rw [projectedTrace_state, Simulation.project_eq] at hB; exact hB)
+    (by rw [projectedTrace_state, Simulation.project_eq] at hBb; exact hBb)
+  refine ⟨hBb, ?_⟩
+  rw [projectedTrace_state, projectedTrace_state, Simulation.project_eq, Simulation.project_eq]
+  exact congrArg FG.ChainState.h hs
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
