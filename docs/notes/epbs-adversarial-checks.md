@@ -6762,3 +6762,74 @@ not the conclusion.
 - Candidate protocol fixes, for fradamt:
   - drop `y.root ≠ genesisRoot` from `regular`'s lock path, so genesis status nodes can be locked; or
   - treat genesis as status-free, i.e. never present or confirm ⟨G,FULL⟩ or ⟨G,EMPTY⟩.
+
+### §76b: concrete run refuting frozen `OutageReadPoint.protection` (hand run; no Lean witness yet)
+
+*The three checks.*
+1. **Genesis viability and present().** With genesis as the only block, genesis is a viable head
+   (IsViable's first disjunct), so ⟨G,EMPTY⟩ ∈ domain.
+   - At slot 1, chooseStatus at genesis is the fresh split. With no genesis envelope, F is not
+     viable, so EMPTY wins.
+   - At slot s ≥ 2 it is `olderStatus`. FULL needs ⟨G,FULL⟩ in dq: ReadyPayload genesis, an
+     envelope signed by seat 0 (the genesis bid's builder `⟨0,_⟩`, Spec/AC.lean `genesisPayload`),
+     and a strict majority f > P/2 with e ≤ f.
+   - H is a non-PENDING node, so present() keeps it. headStamp resolves ⟨G,st⟩, because
+     genesis.slot = 0 < v.slot.
+2. **x's read can be ⟨G,EMPTY⟩ with no envelope.** The run below uses ⟨G,EMPTY⟩, so whether the
+   read can be ⟨G,FULL⟩ is not needed.
+3. **No ¾ optimistic genesis lock is forced.** Committee of 5 with 3 honest and 2 faulty; the faulty
+   seats abstain pre-stop. Then actual(⟨G,EMPTY⟩) = 3 < ¾·5, so no optimistic lock forms.
+   `regular`'s f and z exclude genesis roots (AC.lean:255), so the honest nodes hold **no lock**.
+
+*The run.* k = 2, ΔAC = 2 (ts s = 8s); lag 28, budget 6, recovery 18. Five validators: seats 0
+and 1 faulty, seats 2–4 honest, always awake and ready. Every slot's committee is all 5 seats. All
+proposers are seats 0 or 1, and they never propose, so genesis stays the only block.
+1. **Slots 1–5.** Honest HEADs at ts(s)+Δ are ⟨G,EMPTY⟩: fresh split at slot 1, older split with no
+   envelope at slots ≥ 2. Delivery is synchronous.
+   - The regular call at ts(2)+2Δ = 20 confirms ⟨G,EMPTY⟩ (P = 3, score = 3).
+   - **T = 20.** x is honest, and its read is refinedTip = ⟨G,EMPTY⟩ =: a.
+2. **t = 40.** Seat 0 signs a genesis envelope and sends it to every honest node. The genesis
+   payload is available from 40 (Admissible avail). Honest nodes sample it by 42. From now on
+   ⟨G,FULL⟩ is in the domain.
+   - Pre-stop views still have e = 3 > f, so EMPTY persists through slot 6.
+3. **b₀ = 51, b₁ = 53.** These satisfy T+28 ≤ b₀ and b₁ − b₀ = 2 ≤ 6.
+   - The honest slot-6 HEADs, cast at 50, have pre-stop deadline 52 > b₀, so they are not owed.
+     Their post-stop deadline is max(50,53)+2 = 55 > freeze(7) = 54. The adversary holds them back.
+   - At 51, seats 0 and 1 send slot-6 HEADs ⟨G,FULL⟩ to all honest nodes.
+4. **Slot 7 casts at 58.** Each honest slot-6 view (stamps < 54) holds its own ⟨G,EMPTY⟩ plus two
+   ⟨G,FULL⟩, so P = 3, f = 2 > 1.5 and e = 1 ≤ f.
+   - FULL is in dq: ReadyPayload holds, the FULL stamp of 40 is before the freeze, and freshFull is
+     not applicable.
+   - There are no locks, so the anchor is ⟨G,PENDING⟩ and olderStatus picks FULL. **Every honest
+     node votes ⟨G,FULL⟩.**
+5. **Post-stop.** All slot-7 ballots are ⟨G,FULL⟩, delivered by 60.
+   - The regular call at ts(8)+2Δ = 68 confirms ⟨G,FULL⟩, and `record` sets latestConfirmed to it,
+     since it is not ⪯ ⟨G,EMPTY⟩.
+   - Later slots stay FULL.
+6. **The read.** An honest y is ReadyRead at t = 71 ≥ b₁+18. Its read is ⟨G,FULL⟩, and
+   RunExtends ⟨G,EMPTY⟩ ⟨G,FULL⟩ is false. **Protection fails.**
+
+Premise check:
+- Valid, no Excuse.
+- OutageTimes holds (0 ≤ T, T+lag ≤ b₀ ≤ b₁ ≤ b₀+budget).
+- OutageNet: delays are within bounds.
+- EtaSleepyOn and the committee clauses hold: 3 retained honest > 2 charged in every committee and
+  window.
+- ACServiceBefore b₀ and PostStopService b₁ hold: every owed delivery meets its deadline.
+- No proposer liveness is required.
+
+The run needs a faulty seat 0, i.e. the key of genesis's bid builder.
+
+*Smaller fix (Spec/AC.lean:255, in `regular`):*
+
+    old: let path := fun y => Confirmation.Candidate Φ s y ∧ y.root ≠ sp.genesisRoot ∧
+    new: let path := fun y => Confirmation.Candidate Φ s y ∧
+
+With the fix, the pre-stop regular calls arm a fast lock on ⟨G,EMPTY⟩: c = 5 ≤ 2·3. The slot-5
+lock (expiry ≥ 7) anchors the slot-7 walk at EMPTY, so no chooseStatus runs at genesis, and the
+flip is blocked. The general argument is the same as for non-genesis a: lock expiry k slots
+exceeds the budget.
+
+I do not know why the conjunct exists. Proofs may rely on locks being non-genesis-rooted, e.g. E's
+bridge or `nonGenesis` hypotheses, and the Astra read-back should check that. The alternative,
+making genesis status-free, touches presentation and confirmation and is larger.
