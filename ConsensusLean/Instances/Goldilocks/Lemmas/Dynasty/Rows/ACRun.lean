@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvena
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.GrowingPremises
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTraceInput
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockInput
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 
 public section
@@ -23,9 +24,6 @@ theorem projectedTrace_acRun (hv : rho.ExecutionValid)
     {proposer : Nat → Fin (Fintype.card V)}
     (hH : H = fun t => {y | rho.key y ∉ rho.faultyAt t})
     (hcol : ¬ rho.HashCollision)
-    (hvalid : ∀ y k l, y ∈ H ((Simulation.nativeACTrace S P rho hn).time k) →
-      (Simulation.nativeACTrace S P rho hn).CallAt y k l →
-      ∀ b, l.call = .block b → (goldilocksNode (S.params (Model.pubOf E) hn)).validPayload b)
     (hprop : ∀ B, AC.HonestFrameBlockAt (Simulation.nativeACTrace S P rho hn) H B →
       B.root ≠ (S.params (Model.pubOf E) hn).genesisRoot → B.proposer = proposer B.slot)
     (hone : ∀ y i l B y' i' l' B',
@@ -54,7 +52,8 @@ theorem projectedTrace_acRun (hv : rho.ExecutionValid)
   have hr := Simulation.nativeACTrace_localRun_honestBlocksAt S P rho hn hv
     (projectedTrace S P rho hn) (funext (projectedTrace_time S P rho hn))
     (fun y k => by rw [projectedTrace_state, Simulation.project_eq])
-    H ha hco (fun y t hy => hhon t y hy) hvalid
+    H ha hco (fun y t hy => hhon t y hy)
+    (fun _ _ _ _ hc b hb => Simulation.nativeACTrace_block_payload_valid S P rho hn hv hc b hb)
   have hmsg : ∀ y i l v, y ∈ H ((Simulation.nativeACTrace S P rho hn).time i) →
       (Simulation.nativeACTrace S P rho hn).CallAt y i l → l.call = .message v →
       v.val ∈ H ((Simulation.nativeACTrace S P rho hn).time i) →
