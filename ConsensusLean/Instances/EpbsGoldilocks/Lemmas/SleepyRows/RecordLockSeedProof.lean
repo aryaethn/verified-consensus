@@ -83,7 +83,7 @@ open Classical in
 /-- **Sleepy's committee clause at any time of a slot**: fewer than half of the slot's committee
 is compromised by the clause's look-ahead `min (t + 5Δ) horizon`, for `t` in the slot and within
 the horizon (`committee_bound_capped` at an arbitrary time of the slot). -/
-private theorem committee_half_at (hrun : SleepyRun r) (y : V) {m : Nat} {t : Time} (ht0 : 0 ≤ t)
+theorem committee_half_at (hrun : SleepyRun r) (y : V) {m : Nat} {t : Time} (ht0 : 0 ≤ t)
     (hlo : 4 * r.1.ΔAC * m ≤ t) (hhi : t < 4 * r.1.ΔAC * (m + 1 : Nat)) (hth : t ≤ r.2.horizon) :
     2 * ((r.2.sel (.c1 m)).filter fun k =>
       ¬ r.2.point.HonestAt (r.2.key k) (min (t + 5 * r.1.ΔAC) r.2.horizon)).card <
