@@ -315,6 +315,86 @@ theorem native_finalized_cache_compatible {V : Type} [Fintype V] [DecidableEq V]
   exact native_finalized_pair_compatible S P run hn hv hcol hb y z i k t u
     ht hi hy hu hk hz hB hX hD hF hXF he.symm
 
+/-- An actually admitted covering carrier reaches a later honest reader cache.
+Only the acceptance provenance is supplied; replay agreement, compatibility,
+adoption and native cache monotonicity are derived on the selected execution. -/
+theorem native_reader_cache_covers {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (x y : Fin (Fintype.card V)) (i j : Nat) (t : Time)
+    (ht : 0 ≤ t)
+    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hx : run.2.key x ∉ run.2.faultyAt t)
+    (hj : ∀ q < j, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    {A B X : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
+    (hB : B ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state x i).fg.tree)
+    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state x i).fg.tree)
+    (hXF : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state x i).fg.σ B.root).F)
+    (hAX : Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {v | run.2.key v ∉ run.2.faultyAt t})) A X)
+    (hacc : Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {v | run.2.key v ∉ run.2.faultyAt t}))
+      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+        run.2 hn).state y j).fg.F B →
+      ∃ k < j, (Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+        run.2 hn).CallAt y k (.fg (.block B true))) :
+    Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {v | run.2.key v ∉ run.2.faultyAt t})) A
+      ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+        run.2 hn).state y j).fg.F := by
+  let policy := fun n => (P n).toFGPolicy
+  let tr := Simulation.nativeTrace S policy run.2 hn
+  let U := (projectedTrace S policy run.2 hn).HonestBlocksAt
+    (fun t => {v | run.2.key v ∉ run.2.faultyAt t})
+  have hr := Simulation.nativeTrace_store_reachable S policy run.2 hn x i
+  have coh := Simulation.projectedTrace_honest_blocks_coherent S policy run.2 hn hv hcol
+  have subX : (tr.state x i).fg.toStore.tree ⊆ U := by
+    intro C hC
+    refine ⟨x, i, t, ht, hi, hx, ?_⟩
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hC
+  have subY : ∀ l ≤ j, (tr.state y l).fg.toStore.tree ⊆ U := by
+    intro l hl C hC
+    refine ⟨y, l, t, ht, fun q hq => hj q (lt_of_lt_of_le hq hl), hy, ?_⟩
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hC
+  have hXB : Anc U X B := by
+    obtain ⟨X', hX', he, ha⟩ := (Store.checkpoint_anc hr hB).2.2
+    have eq := (Store.tree_coherent hr).2.1.1 hX' hX (he.trans hXF.symm)
+    exact (eq ▸ ha).mono subX
+  rcases native_finalized_cache_compatible S P run hn hv hcol hb x y i j t t
+      ht hi hx ht hj hy hB hX hXF with hXF' | hFX
+  · exact hAX.trans hXF'
+  obtain ⟨k, hkj, hc⟩ := hacc (hFX.trans hXB)
+  have hkp : k + 1 ≤ j := hkj
+  have post := Simulation.nativeTrace_store_reachable S policy run.2 hn y (k + 1)
+  have hBp := Simulation.nativeTrace_accept_mem S policy run.2 hn hc
+  have hXBp := store_lift_ancestry post (subY _ hkp) coh.1 hXB hBp
+  have hXp : X ∈ (tr.state y (k + 1)).fg.toStore.tree := by
+    by_cases he : X = B
+    · exact he ▸ hBp
+    · exact (Anc.mem hXBp he).1
+  have eq := congrArg (fun s : ChainState _ _ => s.toChainState)
+    (stores_shared_state hr post
+      (coh.1.mono (Set.union_subset subX (subY _ hkp))) hB hBp)
+  simp only [Store.chainState] at eq
+  have root : X.root = ((tr.state y (k + 1)).fg.σ B.root).F :=
+    hXF.trans (congrArg (·.F) eq)
+  have grow : ∀ l ≤ j, Anc U (tr.state y l).fg.F (tr.state y j).fg.F := by
+    intro l hl
+    exact (nativeTrace_finalized_mono S policy run.2 hn y hl).mono (subY j le_rfl)
+  have pre : (tr.state y (k + 1)).fg.toStore.Anc (tr.state y k).fg.F X :=
+    store_lift_ancestry post (subY _ hkp) coh.1 ((grow k hkj.le).trans hFX) hXp
+  have adopted := native_accepted_finality_cached S P run hn hv hcol hb ht
+    (fun q hq => hj q (lt_of_lt_of_le hq hkp)) hy hc hXp root pre
+  exact hAX.trans ((adopted.mono (subY _ hkp)).trans (grow _ hkp))
+
 end Consensus.Goldilocks.Dynasty
 
 end
