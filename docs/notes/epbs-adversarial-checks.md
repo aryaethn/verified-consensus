@@ -6506,3 +6506,21 @@ restored-gate step.
 
 E's scope limit: it does not generalise to arbitrary assigned seats, or to retention at another
 endpoint. That matches §75c: the reader needs only the restored gate.
+
+**§75e: the slow-lock window always contains a pre-stop-served slot.** This confirms §75c's z step.
+
+- `regular` for slot σ (called at ts(σ+1)+2Δ) writes z only if `saved j = some w ⪰ y` for every j
+  with σ−k < j < σ. The first such j is σ−k+1.
+- An outage-interior writer has ts(σ)+Δ < b₁, i.e. it is not restored. With b₁ ≤ b₀ + (4k−5)Δ:
+  - ts(σ) < b₀ + (4k−6)Δ;
+  - ts(σ−k+1) = ts(σ) − (4k−4)Δ < b₀ − 2Δ;
+  - so slot σ−k+1's early support cut ts(σ−k+1)+2Δ is **strictly before b₀**.
+- So every holder's slot-(σ−k+1) cast at ts(σ−k+1)+Δ is served under ACServiceBefore before that
+  cut, provided the writer has joined (restart ≤ ts(σ−k)).
+- Lower end: the writer is outage-interior, so ts(σ)+2Δ > b₀, and T + lag ≤ b₀ with lag = 4k+6.
+  Hence ts(σ−k+1) > b₀ − (4k−2)Δ ≥ T + 8Δ, at least two slots after T, so the pre-stop prefix line
+  applies.
+- `saved (σ−k+1)` is therefore comparable with a, which gives z ⪯ saved ⇒ z comparable with a, as in
+  §75c.
+- The margin is 2Δ, and it comes from the budget being 4k−5 rather than 4k. Nothing replaces the
+  pre-stop row, because one is always there.
