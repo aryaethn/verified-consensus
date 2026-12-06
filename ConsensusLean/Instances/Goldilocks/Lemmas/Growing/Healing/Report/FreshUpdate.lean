@@ -221,6 +221,51 @@ theorem honest_vote_early_pool_before_at
     (fun k hkj hk => hnr y k (hrun.antitone (hrun.time_mono hkj) hy)
       (Compose.projAC_restartAt.mp hk)) hx hv hes hit
 
+/-- Guarded native block service gives an early block stamp from historical acceptance.
+Only the receiver's restart history through its call is used. -/
+theorem blockStamp_early_of_historical_acceptance_atWith
+    {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {g : Time} {u : Nat}
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts u) tr.projAC)
+    (hgu : gbar g ≤ sp.ts u)
+    {x y : Fin sp.n} {i j : Nat} {P : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hx : x ∈ H (tr.time i)) (ha : tr.projAC.AcceptAt x i P)
+    (hti : tr.time i = sp.ts u)
+    (hy : y ∈ H (tr.time j)) {ell : ACLabel (goldilocksNode sp)}
+    (hc : tr.projAC.CallAt y j ell) (ht : sp.ts u + 2 * sp.Δ ≤ tr.time j)
+    (hnr : ∀ k ≤ j, tr.projAC.RestartAt y k → tr.time k ≤ gbar g)
+    (hPt : P ∈ ell.frame.tree) :
+    (tr.projAC.state y j).blockStamp P.root < AC.ETime.of (sp.ts u + 2 * sp.Δ) := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg j)).localRun
+  have hc' := (Trace.upTo_callAt tr.projAC).mpr ⟨le_rfl, hc⟩
+  have hPhi := AC.frameIn_of_callAt hr hy hc'
+  have hbound (k : Nat) (hkj : k ≤ j) :
+      tr.projAC.deadline y k (tr.time i) ≤ sp.ts u + sp.Δ := by
+    have h := Compose.ac_deadline_le_of_restarts (T := tr.projAC) (c := k)
+      (fun r hr hrs => hnr r (hr.trans hkj) hrs) (tr.time i)
+    change _ ≤ max (tr.time i) (gbar g) + sp.Δ at h
+    simpa only [hti, max_eq_left hgu] using h
+  obtain ⟨q, hqj, haq, hqt⟩ := hsync.2 x i P hx ha
+    (hti ▸ (AC.le_gbar g).trans hgu) hti.le y j ell hy hc
+    ((hbound j le_rfl).trans (by
+      change sp.ts u + sp.Δ ≤ tr.time j
+      linarith [sp.toParams.hΔ]))
+    ((hPhi.1.rooted.2 P hPt).mono hPhi.2)
+  have haq' := ACTrace.upTo_acceptAt.mpr ⟨hac.localRun.time_mono hqj, haq⟩
+  have hqe : tr.time q < sp.ts u + 2 * sp.Δ := by
+    have hq : tr.time q < sp.ts u + sp.Δ := hqt.trans_le (hbound q hqj)
+    linarith [sp.toParams.hΔ]
+  have hp := AC.blockStamp_lt_of_acceptedBeforeU sp hr.toU hac.vstart hy hc' hPt
+    (Or.inr ⟨q, haq', hqe⟩)
+    (fun k hkj hrs => by
+      have hb := hnr k hkj (ACTrace.upTo_restartAt.mp hrs).2
+      change tr.time k < _
+      linarith [sp.toParams.hΔ]) (Or.inl ht)
+  simpa only [Trace.upTo_state tr.projAC y (d := tr.projAC.time j) (i := j)
+    (fun q hq => hac.localRun.time_mono hq.le)] using hp
+
 /-- A historically honest acceptance supplies the receiver's strict block stamp,
 without retaining sender honesty until the receiving call, from any vote-permitted start. -/
 theorem blockStamp_early_of_historical_acceptance_at
@@ -236,30 +281,11 @@ theorem blockStamp_early_of_historical_acceptance_at
     (hc : tr.projAC.CallAt y j ell) (ht : sp.ts u + 2 * sp.Δ ≤ tr.time j)
     (hPt : P ∈ ell.frame.tree) :
     (tr.projAC.state y j).blockStamp P.root < AC.ETime.of (sp.ts u + 2 * sp.Δ) := by
-  have hr := (Compose.Growing.acRun_upTo hrun hnc (hrun.time_nonneg j)).localRun
-  have hc' : (tr.projAC.upTo (tr.time j)).CallAt y j ell :=
-    (Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩
-  have hPhi := AC.frameIn_of_callAt hr hy hc'
-  have hsub := RunTrace.honestBlocks_upTo_subset (H := H) hrun.time_mono
-    (hrun.time_nonneg j)
-  obtain ⟨q, hqj, haq, hqt⟩ := accepted_relay_before_at hrun hsvc hnr hx ha
-    (hti ▸ hgu) hy hc (by rw [hti]; linarith [sp.toParams.hΔ])
-    ((hPhi.1.rooted.2 P hPt).mono (fun Q hQ => hsub (hPhi.2 hQ)))
-  have haq' : ACTrace.AcceptAt (tr.projAC.upTo (tr.time j)) y q P := by
-    obtain ⟨ellq, hcq, heq⟩ := haq
-    exact ⟨ellq, (Trace.upTo_callAt _).mpr ⟨hrun.time_mono hqj, hcq⟩, heq⟩
-  have hp := AC.blockStamp_lt_of_acceptedBeforeU sp hr.toU hrun.vstart hy hc' hPt
-    (Or.inr ⟨q, haq', by change tr.time q < _; rw [hti] at hqt; linarith [sp.toParams.hΔ]⟩)
-    (fun k _ hrs => by
-      have hck := hrs.choose_spec.1
-      have hrt := ((Trace.upTo_callAt _).mp hck).1
-      have hb := hnr y k (hrun.antitone hrt hy)
-        (Compose.projAC_restartAt.mp
-          ⟨hrs.choose, ((Trace.upTo_callAt _).mp hck).2, hrs.choose_spec.2⟩)
-      change tr.time k < _
-      linarith [sp.toParams.hΔ]) (Or.inl ht)
-  simpa only [Trace.upTo_state tr.projAC y (i := j)
-    (fun q hq => hrun.time_mono hq.le)] using hp
+  exact blockStamp_early_of_historical_acceptance_atWith
+    (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    (hsvc.toAC.syncACAt hrun le_rfl) hgu hx ha hti hy hc ht
+    (fun k hkj hk => hnr y k (hrun.antitone (hrun.time_mono hkj) hy)
+      (Compose.projAC_restartAt.mp hk)) hPt
 
 /-- A retained healthy AC prefix assembles the unique unanimous early pool.
 Only the proposal's block stamp is supplied separately from vote service. -/
@@ -613,6 +639,38 @@ theorem unanimous_update_selection_of_blockStamp_atWith
     exact AC.state_pool_slotU sp hr.toU hS.run.vstart hy k u v (hs.symm ▸ hv)
   · exact hpool
 
+/-- Native service turns historical acceptance and unanimous votes into update selection.
+The early block stamp and non-genesis fact are derived, not supplied. -/
+theorem unanimous_update_selection_of_acceptance_atWith
+    {K : AC.CommitteeDict sp.n} {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {g : Time} {u : Nat} {y : Fin sp.n} {k : Nat}
+    (hS : AC.HealthyBaseUpTo K (tr.projAC.upTo (tr.time k)) (H (tr.time k))
+      ((tr.upTo (tr.time k)).HonestBlocks (H (tr.time k))) proposer g (tr.time k))
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H) g (sp.ts u) tr.projAC)
+    (hmargin : gbar g + 2 * sp.Δ ≤ sp.ts u)
+    {P : AC.Blk sp.n (List (FG.Att sp.n))} (hPs : P.slot = u)
+    (hun : ∀ x i e, x ∈ H (tr.time i) → AC.VoteAt tr.projAC x i e →
+      e.msg.slot = u → e.msg.head = P.root)
+    {x : Fin sp.n} {i : Nat} (hx : x ∈ H (tr.time i))
+    (ha : tr.projAC.AcceptAt x i P) (hti : tr.time i = sp.ts u)
+    (hy : y ∈ H (tr.time k))
+    {ell : ACLabel (goldilocksNode sp)} (hu : AC.UpdateAt tr.projAC y k u ell)
+    (hnr : ∀ j ≤ k, tr.projAC.RestartAt y j → tr.time j ≤ gbar g)
+    (hPt : P ∈ ell.frame.tree)
+    (hvotes : ∀ x, x ∈ H (tr.time k) → x ∈ K.committee u → ∃ i e,
+      AC.VoteAt tr.projAC x i e ∧ e.msg.slot = u ∧ tr.time i ≤ tr.time k) :
+    AC.getConfirmation sp (tr.projAC.state y k) ell.frame u = some P ∧
+      AC.fastSelect sp (tr.projAC.state y k) ell.frame u P = some P := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hPg := AC.accept_ne_genesisU sp hr.toU hx
+    (ACTrace.upTo_acceptAt.mpr ⟨le_rfl, ha⟩)
+  have hkt : tr.time k = sp.ts u + 6 * sp.Δ := hu.2.2.1
+  have hlate : sp.ts u + 2 * sp.Δ ≤ tr.time k := by linarith [sp.toParams.hΔ]
+  exact unanimous_update_selection_of_blockStamp_atWith hac hS hmargin hPs hPg hun hy hu
+    hnr hPt (blockStamp_early_of_historical_acceptance_atWith hac hsync
+      (by linarith [sp.toParams.hΔ]) hx ha hti hy hu.1 hlate hnr hPt) hvotes
+
 /-- At an actual update the warm unanimous pool forces confirmation and fast
 selection, at the slot committees `K` of a run from `K`'s committee start. No
 lock-compatibility premise is used to select the raw result. -/
@@ -671,17 +729,11 @@ theorem unanimous_update_selection_at
   have hSv := hK.healthy_base_before_at hrun hnc hsvc hawake hf hcatch
     (show 0 ≤ sp.ts u + sp.Δ by linarith [AC.gbar_nonneg g]) (hshort.trans hkb)
   have hvotes := honest_votes_of_joined_before_at hSv hgu hjoin
-  have hPg : P.root ≠ sp.genesisRoot := by
-    have hra := (Compose.Growing.acRun_upTo hrun hnc (hrun.time_nonneg (kP + 1))).localRun
-    apply AC.accept_ne_genesisU sp hra.toU hza
-    obtain ⟨ella, hca, hea⟩ := ha
-    exact ⟨ella, (Trace.upTo_callAt _).mpr ⟨le_rfl, hca⟩, hea⟩
-  obtain ⟨hconf, hfast⟩ := unanimous_update_selection_of_blockStamp_atWith
-    (Compose.Growing.goldilocks_ac_projection_from hrun hnc) hS hmargin hPs hPg hun hy hu
+  obtain ⟨hconf, hfast⟩ := unanimous_update_selection_of_acceptance_atWith
+    (Compose.Growing.goldilocks_ac_projection_from hrun hnc) hS
+    (hsvc.toAC.syncACAt hrun le_rfl) hmargin hPs hun hza ha hta hy hu
     (fun j hj hrestart => hnr y j (hrun.antitone (hrun.time_mono hj) hy)
       (Compose.projAC_restartAt.mp hrestart)) hvi.1
-    (blockStamp_early_of_historical_acceptance_at hrun hnc hsvc hnr hgu hza ha hta
-      hy hu.1 hlate hvi.1)
     (fun x hx hxK => by
       obtain ⟨i, e, hv, hes, hit⟩ := hvotes x (hrun.antitone hshort hx) hxK
       exact ⟨i, e, hv, hes, hit.trans hshort⟩)
