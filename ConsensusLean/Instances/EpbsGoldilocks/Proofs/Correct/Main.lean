@@ -13,6 +13,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepySafe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.EarlySeed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
@@ -37,8 +38,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CrossedParent
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FinalOpening
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
@@ -131,37 +132,27 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1 ep V)
     (sleepyRead : SleepyReadInputs ep V)
     (healthy : HealthyReadPoint ep V) (outage : OutageReadPoint ep V)
-    (reportFollow : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+    (seed : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
-      ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
-      ∀ y, r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
-      ∃ j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
-        R ∈ HonestBlocks r ∧ slotStart r B.slot ≤ evtTime r j ∧
-        evtTime r j ≤ slotStart r (B.slot + 1) + 2 * r.1.ΔAC ∧
-        Goldilocks.Anc (HonestBlocks r) B R ∧
-        ∀ w k, r.2.point.HonestAt w (evtTime r k) → ∀ e ∈ eventLog r w k, ∀ ℓ, e.cut = .ac ℓ →
-        ℓ.call = .proposal → ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
-          e.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
-        slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
-        ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
-          Goldilocks.Anc (HonestBlocks r) R D)
+      EarlySeed r s₀)
     (healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z,
       CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
 
 include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead healthy outage
-  reportFollow healAfterReset unan
+  seed healAfterReset unan
 
 private theorem correct_of_readPoints_transfer
     (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z) :
     EpbsGoldilocksCorrect (V := V) ep := by
   intro hfg htimeout
-  have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height reportFollow
+  have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height
+    (acHealing_report_follow_of_earlySeed seed)
     (healthyService_of_regime service)
   have line (r : (epbsSystem ep V).Run) g a z := finalOpeningLine_of_heads (unan r g a z)
-  have seed (r : (epbsSystem ep V).Run) g a z : FinalAnchorSeed r g a z := by
+  have anchorSeed (r : (epbsSystem ep V).Run) g a z : FinalAnchorSeed r g a z := by
     rw [finalAnchorSeed_iff]
     intro j Q i B run
     have hs := finalAnchorSeed_of_suppliers
@@ -170,7 +161,7 @@ private theorem correct_of_readPoints_transfer
       (fun u dr => healAfterReset r g a u z run.1 run.2.1 dr) (line r g a z).supply
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
   exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_anchor_steps htimeout reset healthy localRead seed transfer
+    (healthyLive_of_anchor_steps htimeout reset healthy localRead anchorSeed transfer
       finalProposalRows (fun r g a z =>
         finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z)
           finalCrossedParent_of_run
@@ -188,7 +179,7 @@ theorem correct_of_readPoints
       slotStart r C.slot + 6 * r.1.ΔAC ≤ z → HeadsTargetProposal r C) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    sleepyRead healthy outage reportFollow healAfterReset unan
+    sleepyRead healthy outage seed healAfterReset unan
     (fun r g a z => finalParentTransfer_of_line r
       (finalGapTwoInputs_of_heads (heads r g a z)) (finalParentLine_of_heads (heads r g a z)))
 
@@ -198,7 +189,7 @@ theorem correct_of_readPoints_gapTwoParent
     (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    sleepyRead healthy outage reportFollow healAfterReset unan
+    sleepyRead healthy outage seed healAfterReset unan
     (fun r g a z => finalParentTransfer_of_gapTwoParent r (gapTwo r g a z) (parentLine r g a z))
 
 end ReadPoints
