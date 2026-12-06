@@ -51,6 +51,52 @@ theorem proposalPrefix_held_slot_lt (hv : rho.ExecutionValid) {v : V} {i s : Nat
       lt_of_le_of_lt ((gp.slotTime_strictMono.monotone hslot).trans hstart) ht
     exact gp.slotTime_strictMono.lt_iff_lt.mp hlt
 
+/-- An observed proposal in this slot cannot collide with an earlier held
+block at its honest proposal prefix unless the run observes a hash collision. -/
+theorem proposalPrefix_fresh (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {v : V} {i s : Nat} (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (hh : v ∉ rho.faultyAt ((S.params (pubOf E) hn).ts s))
+    {B : Blk (S.params (pubOf E) hn)}
+    (hB : blockObj (S.params (pubOf E) hn) B ∈ rho.Observed)
+    (hroot : B.root = taggedRoot S.genesisRoot
+      (rho.hash (headerOf (S.params (pubOf E) hn) B))) (hslot : B.slot = s) :
+    ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.blocks
+      B.root = none := by
+  classical
+  let pre := ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn)
+  change pre.fg.blocks B.root = none
+  cases hc : pre.fg.blocks B.root with
+  | none => rfl
+  | some C =>
+    have reach : Store.Reachable AsChainShape.encodeAC
+        (goldilocksNode (S.params (pubOf E) hn)).genesisPayload pre.fg := by
+      rw [proposalPrefix_fg S P rho hn hv]
+      exact engine_reachable S P rho hn v i
+    have cr : C.root = B.root := Store.root_eq_key reach hc
+    have cm : C ∈ pre.fg.tree := by change pre.fg.blocks C.root = some C; rwa [cr]
+    have cs := proposalPrefix_held_slot_lt S P rho hn hv hs he cm
+    obtain ⟨k, l, _, _, time, state, _⟩ :=
+      scheduled_proposal_native_call S P rho hn hv hs he hsel
+    have cm' : C ∈ ((nativeTrace S P rho hn).state (rho.ownKey v) k).fg.tree := by
+      rw [state]; exact cm
+    have cg : C.root ≠ (S.params (pubOf E) hn).genesisRoot := by
+      rw [cr, hroot]
+      exact Goldilocks.Simulation.taggedRoot_ne _ _
+    obtain ⟨auth, _, obs⟩ := nativeTrace_held_authenticated S P rho hn hv _ k _
+      (fun j hj => (nativeTrace_time_mono S P rho hn hv hj.le).trans_eq time)
+      (by simpa only [Model.Run.ownKey, Equiv.apply_symm_apply] using hh) cm' cg
+    have eqhash := congrArg (rawRoot S.genesisRoot) (auth.symm.trans (cr.trans hroot))
+    simp only [Goldilocks.Simulation.rawRoot_taggedRoot] at eqhash
+    have eqheader : headerOf (S.params (pubOf E) hn) C =
+        headerOf (S.params (pubOf E) hn) B := by
+      by_contra ne
+      exact hcol ⟨_, _, ne, ⟨_, obs, rfl⟩, ⟨_, hB, rfl⟩, eqhash⟩
+    have eqslot := congrArg Blocks.Header.pos eqheader
+    change C.slot = B.slot at eqslot
+    omega
+
 end Consensus.Goldilocks.Dynasty.Simulation
 
 end
