@@ -7117,3 +7117,32 @@ FALSE, and it stays false after the AC.lean:255 fix.**
   premise.
 - Current state: the base still has the old AC.lean:255 line, and Main assumes a false input. That
   is consistent, since the input is a hypothesis, but it is not dischargeable.
+
+**§80c: C-inv's early-cast case against §80b's σ = s+1 arm.**
+
+1. **Valid against the binder as formalised.** §80b assumed the cast is at the deadline tick, so
+   that every row counted was signed by ts(s+1) and C reaches y first.
+   - y's early cast on Y needs Y current-slot, `ready H`, and a walk to Y. It happens before
+     C's relay arrives.
+   - x's row, signed at the public time ts(s+1), is carried by Y. So y's store holds a row naming
+     E, with E stamped after freeze and no current-slot block of y's store above it.
+   - Note: the row sits in Y's payload, but E is not on Y's chain. So it raises no height on any
+     chain y holds, except via E's own block. The binder over "rows in the call store" is
+     strictly stronger than what heights use.
+2. **What the early cast actually needs. A different route, with no timing.**
+   - tryHead's early branch casts only if H's beacon Y has slot s+1 and `ready H`. The walk reached
+     Y only through eligible steps: each step requires dq ⟨C,PENDING⟩, so C ∈ viableTree S.
+   - Y is current-slot, so Y ∈ S and its ancestors are in S. Y ∈ viableTree S, and having no
+     descendants, Y is a viable head in S. Hence **every block ⪯ Y above F is in viableTree S**.
+   - FULL edges on the path were checked by inDomain (`freshFullReady` and readiness) when the walk
+     crossed them.
+   - So P's line is in dq as soon as Y ⪰ P. That holds when the walk does not deviate from P's line.
+     A deviation at a split below P would need P's child to be ineligible while a rival line reaches
+     the viable current-slot Y. The strict majority (all honest ⪰ P) excludes a rival lead, and (H1)
+     bounds rival heights.
+   - I have not closed "Y ⪰ P" fully. It is the same majority/eligibility step as at the deadline,
+     but with the walk's own eligibility in place of the timing binder.
+3. **Recommendation: (a).** Restrict the named-line timing binder to deadline casts (§80b holds
+   there). Treat early casts by the walk-head route above: a current-slot viable H gives its whole
+   line in voterSet, and no timing is needed. Optionally, narrow the binder to rows counted toward
+   heights, i.e. included on a chain through the named entry.
