@@ -402,6 +402,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDeliveryGroups
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDriven
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEngine
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEngineSigns
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGActions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGDelivery
@@ -427,6 +428,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestartOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRetention
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRunInit
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRunPhase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSelectedEvents
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
