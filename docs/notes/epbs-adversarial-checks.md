@@ -5384,3 +5384,152 @@ on work/epbs-m4-base).
   the seed ⇒ ancestor candidate") rather than §66's explicit hmax/J case split. Its seed plays the
   role §66 gives to h(X) > resetHeight.
 - An ePBS port of that frame lemma would serve b1 directly.
+
+### §68c addendum (from E)
+
+- **E's correction.** CommitteeSleepyOn bounds the *charged opponents* below the holders. It does
+  not say holders exceed half of all assigned seats. The counting step of §68c should therefore
+  read: every counted writer supporter is charged through its pool/seat proof, and opponents are
+  fewer than half the assigned seats. E's intersection lemma already proves this.
+- **E's state.** At 25548503c4 E proves `outage_fg_quorum_holder_of_charged` and
+  `outage_cache_has_good_row`. Still open there:
+  - good `toFG` provenance for the rows of retained holders;
+  - a lower bound on the release time of bad honest rows;
+  - for terminal EMPTY: the beacon is a viable head, or it has a viable child that binds EMPTY.
+
+### §69: Sleepy `DeadlineReplayCompare` and the two open `DeadlineViable` conjuncts (OH 6c62e58ded, in base 8ebe0f25b9) — every conjunct TRUE by a Sleepy route (argued); no failing run. One healthy supplier *premise* (`hHalf`) is false under Sleepy.
+
+**Setting.** The family's premises are SleepyRun (PSync 0, SleepyOn, and CommitteeSleepyOn with
+θ = ½), ACServiceBefore at the horizon, and AnchoredFrames. The proposal Q has Q.slot = k+1, is
+ready and held at ts(k+1), and the caster y is honest at ts(k+1)+Δ.
+
+Three timing facts hold throughout:
+- **The caster has joined.** It casts, so `AC.joined` holds: restartTime ≤ ts(k) (Spec/AC.lean:118,
+  283). So every ACServiceBefore deadline toward y is at most max(t, ts(k)) + Δ.
+- **The proposer has been awake since ts(k).** It is ready at ts(k+1) with catchUp = 19
+  (Proofs/Correct/Laws.lean:23), so it is awake on [ts(k), ts(k+1)]. Its restarts come before that
+  (`ready_restart_le`).
+- **With g = 0, healthy timing carries over.** NetService's deadline `max(t, g) + Δ` and
+  ACServiceBefore's `deadline r y j t Δ` agree. Every healthy timing argument below therefore ports;
+  only the shape of the conclusion (ServedBy) and the awake/restart premises change. This is how OH
+  ported score agreement (`headRelayRow_of_service`, `envelopeRelayAt_of_service`).
+
+Shared new ingredients:
+- **N1, honest majority of the caster's slot-k view.** In q.heads (cut freeze(k+1) = ts(k)+3Δ),
+  the participants who stay honest through d outnumber the others, and each holds one ballot.
+  - Every member ready at ts(k)+Δ casts (`ready_seat_casts`).
+  - Its ballot reaches y before ts(k)+2Δ < freeze (y has joined).
+  - `committee_bound_capped` (ReadMajority.lean:53) supplies the count.
+  - So this is `read_majority`'s argument at the caster instead of at a ready reader. Readiness of y
+    is not needed, only that it has joined.
+- **N2, the proposal extends earlier honest confirmations (§67 Q2).** Every honest confirmation x
+  with batch slot ≤ k−1, and every honest optimistic confirmation of slot k, satisfies:
+  - every honest slot-k HEAD extends x (`SleepyReadInputs.headExtends` when batch < k; N3's quorum
+    when x is optimistic at slot k);
+  - the proposer's walk passes x, by N1-style majority in its ⊤ view;
+  - so ⟨Q,PENDING⟩ ⪰ x, and the proposer's walk tip ⪰ x.
+  - **Caveat.** headExtends is a sibling field of `deadlineCast` in SleepyReadInputs. If headExtends'
+    supplier uses deadlineCast, the two must be proved in one strong induction over slots, as
+    `deadlineCast_of_sleepy` already does over cast events.
+- **N3, the relayed ¾ quorum.**
+  - Let x be an honest optimistic selection of slot k, made at writer w at t < ts(k)+2Δ
+    (Spec/AC.lean:236).
+  - Its ¾c singleton supporters were admitted by w before t. ACServiceBefore delivers them to y
+    before t+Δ < freeze(k+1).
+  - At y, each supporter seat either still holds one ballot ⪰ x, or equivocates. The walk's score
+    is wildcard (`score … true`, Spec/ForkChoice.lean headWalk), so an equivocator still counts for
+    every node.
+  - So at y, score(⪯ x) ≥ ¾c, a rival sibling scores ≤ c − ¾c + f_eq, and f < c/2 under
+    CommitteeSleepyOn. That gives both a strict lead and a strict majority of participants (≤ c).
+  - **Breaking attempt that fails.** Try to make x's quorum seats equivocate at y so that x loses
+    its majority there (c = 100, 40 faulty, honest 35 on D and 25 on E). Wildcard credit keeps
+    score(D) = 75 > 50 and score(E) = 65 < 75.
+
+**DeadlineReplayCompare, conjunct by conjunct** (numbering as in DeadlineCastSleepy.lean:213).
+
+- **R1 `CastLiveBelow` — (a).** Use `castLockLines`' decomposition (CastLockLines.lean:561), with two
+  supplier changes.
+  - *`hHalf` is FALSE under Sleepy as a premise.* It charges at the horizon. Run: committee of slot
+    Q.slot with c = 10, 6 honest and ready, 4 faulty. Long after the slot, 2 more members are
+    compromised; Sleepy allows this, with other validators keeping the global clause. Then 2·6 ≥ 10.
+  - *The same-slot lines don't need it.* A slot-Q.slot lock of the witness comes from a ¾c
+    optimistic quorum. Faulty seats *at the cast time* number < c/2 by the committee clause, so the
+    quorum contains an honest earlier same-slot cast, which targets ⟨Q,PENDING⟩ (hcasts). Fix: give
+    `sameSlotCastLock_below` the look-ahead charge of `committee_bound_capped`.
+  - *Older lines.* A stored older lock target ⪯ an honest confirmation (stored-lock provenance), and
+    by N2 that confirmation is ⪯ ⟨Q,PENDING⟩. This gives *raw* `FastLocksComparable` and the slow
+    analog with no window carry.
+    - By `keptDemotedLockBelow_of_raw` it would also give KeptDemotedLockBelow. I only note this;
+      that input is left to fradamt.
+    - Under Sleepy §52 also makes raw = effective before any first violation.
+- **R2/R3/R4 (prefix: status along the path, child lead, status at the anchor) — (a).** Use
+  `deadline_prefix_of_cover` (Transfer/DeadlinePrefix.lean:57).
+  - Here ap is the proposer's *anchor* (Spec/AC.lean:203, `some (a, inDomain)`), not its walk head.
+    It is ⟨F_p,PENDING⟩ or a post-unlock live clip, so it is ⪯ a stored target ⪯ a confirmation x.
+  - *Batch(x) ≤ k−1.* The cover is N1, and hCarry (every horizon-honest slot-k HEAD ⪰ ap) comes from
+    headExtends on x. This ports `deadline_prefix_honest_cover_of_service`
+    (`castViewMajority_above_of_service` → N1).
+  - *x optimistic at slot k* (the healthy route's named `hSame`). The cover is N3 (the relayed-quorum
+    branch).
+  - *ap = F_p.* AnchoredFrames puts ⟨F_p,PENDING⟩ ⪯ some event x, then one of the two cases above.
+  - Status domain: §52 (the status of x is in every honest domain under Sleepy).
+  - FULL readiness on the line: `DeadlineCastWitness` (`cast_fullLine_ready` shape).
+  - **Breaking attempt that fails.** Honest slot-k HEADs split by an equivocating slot-k proposer
+    (D early to everyone, E late to G2). This produces a tie *at the proposer's walk*, but R3 only
+    covers the segment aq → ap below the anchor, where N1/N3 give strict leads.
+- **R5 (fresh FULL, slot k, direct PTC majority ⇒ dp FULL) and R7 (dq EMPTY ⇒ dp EMPTY) — (a).**
+  Port `deadline_splits_of_castState` (Transfer/FullParentReady.lean:396).
+  - R7's readiness is network-free (`proposalRead_childReady`).
+  - R5 needs `freshFull_proposalReady` / `proposalRead_ready_sharp` with ACServiceBefore in place of
+    NetService. Its premises become: g := 0, hrs from `ready_restart_le`, and hAwake from catchUp
+    19 ≥ 4.
+  - Structural premises (hShare, hViable, hRawS) come from the OldTree / Viable(5a) / ScoreAgree
+    families, as OH's `deadlineScoreAgree_of_oldTree` takes Mem and OldTree.
+- **R6 (older split, OlderFullWins ⇒ ReadyPayload at P) — (a).** Port `olderReady_of_warm`
+  (Healing/Report/HeadsSupply.lean:42).
+  - `CommitteeHonestHalf` is unavailable. Replace it with N1: the gate's f counts wildcard, and
+    f > |P|/2 > |others|, so some honest-through-d participant holds a single ballot ⪰ ⟨C,FULL⟩.
+  - That honest slot-k ballot had FULL-line readiness at its cast
+    (`payloadSample_of_emittedFull_honestCut`).
+  - The envelope is relayed to the proposer by ts(k)+2Δ, and ServiceR samples by ts(k)+3Δ < ts(k+1).
+    This is `earlier_full_ready_for_cast`'s argument (Sleepy/EarlierFullReady.lean:324) at the
+    proposal read instead of at a cast.
+- **R8/R9 (PTC both ways) — (a).** Port `deadline_ptc_of_tick` (Transfer/Refined.lean:2916):
+  `frozenPtc_premise` and `livePtc_premise` with ACServiceBefore.message. Admits are relayed
+  (SendOrAdmitAt).
+  - hrj: y has joined, so restartTime ≤ ts(k).
+  - hri: `ready_restart_le`.
+  - Timing (frozen direction): a PTC vote stamped at y before freeze(k+1) is served at the proposer's
+    PTC-consuming entry before ts(k+1), and the proposer is joined there.
+  - Live direction: P's slot-k pool is served at y before ts(k+1)+Δ.
+  - The healthy-only step `deadline_cast_is_tick` needs a Sleepy version: a joined caster that is
+    honest at ts(k+1)+Δ casts at its duty tick. A restart after ts(k) would contradict joining.
+
+**DeadlineViable, the two open conjuncts.**
+- **Parent viable at the caster — (a), F2's route with two checks.** Use
+  `parent_mem_viableHeads_of_line` (Service/SharedViable.lean:138) with Hs = horizon-honest seats
+  and H = 0.
+  - hq: SleepyOn at the horizon gives faulty < ready-honest, hence < n/2 < q = ⌈2n/3⌉.
+  - hT: every honest FG attestation's target is the attester's toFG output, which is ⪯ an honest
+    confirmation (OutputProvenance). By N2 that target is ⪯ ⟨Q,PENDING⟩, hence comparable with Q.
+  - hslot: nothing of slot > k+1 exists at the cast, and Q is unique at slot k+1.
+  - hF: F_y is anchored ⪯ an event ⪯ Q (N2), and F_y ≠ Q.
+  - **Check:** `hh : 1 ≤ h(R)` fails when R is at FG height 0 (genesis-height parent, early slots).
+    That case needs a separate argument, e.g. hmax ≤ 1 directly.
+- **Proposer walk tip resolved, or EMPTY-viable — (a).**
+  - The tip is ⟨R,PENDING⟩ only if ⟨R,EMPTY⟩ ∉ domain, i.e. R ∉ viableHeads and R has no viable EMPTY
+    child.
+  - By N2 every honest confirmation is ⪯ the tip, so every honest row source is ⪯ R
+    (SourceProvenance).
+  - §52's height argument then gives hmax ≤ h(R)+1 (descendants of R are single steps) and J ⪯ R.
+    So R ∈ viableHeads and the second disjunct holds.
+  - **Lemma needed:** a "line tip is a viable head" variant of `parent_mem_viableHeads_of_line` that
+    allows single-step descendants of R (§52). The healthy `deadline_proposer_resolved_or_empty` does
+    not port.
+
+**Summary for F2.**
+- No conjunct fails. The FrameWindow and network suppliers are replaced by N1 (caster-view honest
+  majority), N2 (§67 Q2 plus headExtends), N3 (relayed ¾ quorum with wildcard credit), and
+  ACServiceBefore ports with joined/ready timing.
+- Do not reuse `castLockLines`' `hHalf` or `olderReady_of_warm`'s `CommitteeHonestHalf`: both charge
+  at the horizon, which Sleepy does not bound.
