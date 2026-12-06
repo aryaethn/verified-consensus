@@ -84,7 +84,7 @@ def FastWriter (r : (epbsSystem ep V).Run) (l : Lock) (v : V) (j : Nat)
     Compat.Confirms (Family.params (Reads.atCut r v j)) q x' ∧
     (Family.params (Reads.atCut r v j)).committeeSize ≤ 2 * q.heads.score (Extends q.frame f) ∧
     (∃ B ∈ q.frame.tree, B.root = f.root) ∧
-    f.root ≠ (Family.params (Reads.atCut r v j)).genesisRoot
+    f ≠ ⟨(Family.params (Reads.atCut r v j)).genesisRoot, .pending⟩
 
 theorem fastWriter_iff {l : Lock} {v : V} {j : Nat} {q : Tally (Fintype.card V)} :
     FastWriter r l v j q ↔ (q.kind = .regular → l.fast = true → ∃ f x',
@@ -93,7 +93,7 @@ theorem fastWriter_iff {l : Lock} {v : V} {j : Nat} {q : Tally (Fintype.card V)}
       (Family.params (Reads.atCut r v j)).committeeSize ≤
         2 * q.heads.score (Extends q.frame f) ∧
       (∃ B ∈ q.frame.tree, B.root = f.root) ∧
-      f.root ≠ (Family.params (Reads.atCut r v j)).genesisRoot) := Iff.rfl
+      f ≠ ⟨(Family.params (Reads.atCut r v j)).genesisRoot, .pending⟩) := Iff.rfl
 
 /-- `lock_writer_atCut` with the fast threshold of a regular writer (`FastWriter`). -/
 theorem lock_writer_atCut_fast (hv : (epbsSystem ep V).Valid r) {l : Lock} {n : Nat} {v : V}

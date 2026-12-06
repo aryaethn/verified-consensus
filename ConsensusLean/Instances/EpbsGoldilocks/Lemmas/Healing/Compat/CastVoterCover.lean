@@ -404,7 +404,7 @@ theorem first_transfer_cover_of_service (hv : (epbsSystem ep V).Valid r)
   obtain ⟨hj'n, hj'l, hv₀, hq', hq's, hRP, hconf, hlx⟩ := writtenBy_iff.mp hW
   rcases Compat.confirms_iff.mp hconf with ⟨hkreg, -⟩ | ⟨hkopt, -⟩
   · -- a regular writer: its score set at the fast node `f`
-    obtain ⟨f, x', hlf, hfx, hc', hCf, ⟨Bf, hBf, hBfr⟩, hfg⟩ := fastWriter_iff.mp hFW hkreg hlfast
+    obtain ⟨f, x', hlf, hfx, hc', hCf, -, -⟩ := fastWriter_iff.mp hFW hkreg hlfast
     have hgc : Confirmation.getConfirmation q'.frame q'.slot q'.heads = some x' := by
       rcases Compat.confirms_iff.mp hc' with ⟨-, h⟩ | ⟨h, -⟩
       · exact h
@@ -421,8 +421,8 @@ theorem first_transfer_cover_of_service (hv : (epbsSystem ep V).Valid r)
         ∀ k ∈ S, ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
           c ∈ (AC.views sp A Φ t false).support ∧ Extends Φ l.target c.target ∧
           ∀ d ∈ (AC.views sp A Φ t false).held, d.signer = k → d = c :=
-      regular_score_cover_at hv hnc hnet hRR hj'z hg' hrs hfx
-        ⟨Bf, hBf, hBfr⟩ hfg hlf hP hPr ha hjz hls hq hqa hqh hA hb hbr
+      regular_score_cover_at_any hv hnc hnet hRR hj'z hg' hrs hfx hlf hP hPr ha hjz hls hq hqa hqh
+        hA hb hbr
     have hCf' : min (Fintype.card V) ep.headSeats ≤
         2 * q'.heads.score (Extends q'.frame f) := hCf
     have hSsub : S ⊆ (AC.views sp A Φ t false).participants := fun k hk =>
