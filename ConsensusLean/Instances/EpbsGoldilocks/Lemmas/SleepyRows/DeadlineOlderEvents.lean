@@ -74,6 +74,21 @@ theorem proposerFloor_below_prevSlot_sleepy (hrun : SleepyRun r)
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F B := by
   sorry
 
+/-- **Every event before a deadline cast of a held proposal's slot is compatible with it**, when
+the earlier honest casts of the slot target `⟨C, PENDING⟩`: by induction on the first violation,
+labels below `C`'s slot through `proposerStatusCover_of_sleepy`, labels of `C`'s slot through
+their supporters. -/
+theorem deadline_events_compatible (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C)
+    (hready : ReadyRead ep r (r.2.key C.proposer) (evtTime r i))
+    (hhold : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC))
+    {j : Nat} (hj : evtTime r j ≤ 4 * r.1.ΔAC * C.slot + r.1.ΔAC)
+    (hc : ∀ a ja, EmittedAt r a ja → a.slot = C.slot → ja < j →
+      a.target = ⟨C.root, .pending⟩) :
+    ∀ x, EventWithin r j x → CompatibleNodes r x ⟨C.root, .pending⟩ := by
+  sorry
+
 end Consensus.EpbsGoldilocks
 
 end
