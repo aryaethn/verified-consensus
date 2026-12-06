@@ -215,6 +215,48 @@ theorem visitListCuts_acceptance_pending (io : VoteAuth sp.n binding) hs
       exact ⟨p, by simpa only [ht] using hp⟩
 end
 
+/-- Own publication uses the same successful block handler as receipt. The
+publication's block cut therefore queues its exact acceptance-clock carrier. -/
+theorem recordBlockCuts_acceptance_pending (st : AsChainShape.State sp R binding)
+    (k : Fin sp.n) (h : Blocks.Header Info) (hs : List (Blocks.Header Info × Nat))
+    (B : Blk sp) (hcover : WrappersCover st)
+    (hc : .fg (.block B true) ∈ recordBlockCuts st k h hs) :
+    ∃ p : Option (Wire sp.n binding),
+      (st.envelope.now, p.toList ++ [blockObj sp B]) ∈
+        (NodeAsChainShape.recordBlock (wireCodec sp binding st.envelope.voteIO)
+          (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) st k h hs
+          ).envelope.forwards := by
+  classical
+  rw [recordBlockCuts_eq] at hc
+  unfold NodeAsChainShape.recordBlock
+  split at hc
+  · rename_i atts payload root hdecode hroot
+    rw [hdecode, hroot]
+    dsimp only
+    have hB := onBlock_accepted_eq st.node _ _ _ B hc
+    subst B
+    obtain ⟨_, p, _, _, _, hq⟩ := onBlock_queues_acceptance_parent st _ hcover hc
+    refine ⟨p, ?_⟩
+    change (st.envelope.now, p.toList ++ [blockObj sp _]) ∈
+      (AsChainShape.apply st none (Node.onBlock AsChainShape.encodeAC
+        st.envelope.self st.node st.envelope.now _)).envelope.forwards
+    rw [hq]
+    exact List.mem_append_right _ (List.mem_singleton_self _)
+  · cases hc
+
+theorem recordOwnCuts_acceptance_pending (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (hs : List (Blocks.Header Info × Nat)) (B : Blk sp)
+    (hcover : WrappersCover st)
+    (hc : .fg (.block B true) ∈ recordOwnCuts st o hs) :
+    ∃ p : Option (Wire sp.n binding),
+      (st.envelope.now, p.toList ++ [blockObj sp B]) ∈
+        (AsChainShape.recordOwn st o hs).envelope.forwards := by
+  classical
+  rw [recordOwnCuts_eq] at hc
+  split at hc
+  · exact recordBlockCuts_acceptance_pending st _ _ hs B hcover hc
+  · cases hc
+
 end Consensus.Goldilocks.Dynasty.Simulation
 
 end
