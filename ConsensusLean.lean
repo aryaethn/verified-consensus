@@ -759,6 +759,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedP
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedProtection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReaderGate
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedRecord
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedRegimes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedSources
