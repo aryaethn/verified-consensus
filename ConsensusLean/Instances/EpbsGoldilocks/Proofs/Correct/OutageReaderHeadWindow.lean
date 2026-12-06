@@ -1,5 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderObligations
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 
 /-! # The in-window outage reader head
 
@@ -44,6 +47,45 @@ def OutageReaderHeadDomain (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq
       (∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ an ⟨C.root, st⟩ →
         Extends Φ ⟨C.root, st⟩ a → C.slot < s ∧
           (s = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C))
+
+open Classical in
+/-- **A strict unique resolved majority above `a` from the holders' votes.** In a slot-`σ` ⊤
+view of a reader's pool at cut `k`, when the participants are holders `H` (honest at the cut) or
+opponents `O`, fewer opponents than holders, and every holder has a resolved vote above `a`,
+the holders are a strict majority, each with a unique held ballot, resolved and above `a`. -/
+theorem head_majority_of_resolved_holders {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {y : V} {k σ : Nat} (hk : k ≤ r.2.events.length)
+    {Φ : Frame (Fintype.card V)} {a : Node} {H O : Finset (Fin (Fintype.card V))}
+    (hcount : O.card < H.card)
+    (honest : ∀ q ∈ H, r.2.point.HonestAt (r.2.key q) (r.2.cutTime k))
+    (hcover : ((Reads.atCut r y k).node.ac.headView Φ σ ⊤).participants ⊆ H ∪ O)
+    (votes : ∀ q ∈ H, ∃ v ∈ ((Reads.atCut r y k).node.ac.headView Φ σ ⊤).support,
+      v.signer = q ∧ Extends Φ a v.target) :
+    let W := (Reads.atCut r y k).node.ac.headView Φ σ ⊤
+    ∃ S : Finset (Fin (Fintype.card V)), S ⊆ W.participants ∧
+      W.participants.card < 2 * S.card ∧
+      ∀ q ∈ S, ∃ c ∈ W.held, c.signer = q ∧ c ∈ W.support ∧ Extends Φ a c.target ∧
+        ∀ d ∈ W.held, d.signer = q → d = c := by
+  intro W
+  have supp_held : ∀ v ∈ W.support, v ∈ W.held := by
+    intro v hv'
+    exact Finset.mem_of_mem_filter v hv'
+  have hsub : H ⊆ W.participants := by
+    intro q hq
+    obtain ⟨v, hvs, hvq, -⟩ := votes q hq
+    exact Finset.mem_image.mpr ⟨v, supp_held v hvs, hvq⟩
+  refine ⟨H, hsub, ?_, fun q hq => ?_⟩
+  · have h1 : W.participants.card ≤ (H ∪ O).card := Finset.card_le_card hcover
+    have h2 := Finset.card_union_le H O
+    omega
+  · obtain ⟨v, hvs, hvq, hva⟩ := votes q hq
+    refine ⟨v, supp_held v hvs, hvq, hvs, hva, fun w hw hwq => ?_⟩
+    obtain ⟨u, hu, hws⟩ := AC.mem_headView_held hw
+    obtain ⟨u', hu', hvs'⟩ := AC.mem_headView_held (supp_held v hvs)
+    obtain ⟨i, -, hi⟩ := pool_ballot_emitted hv hk hu (hwq.symm ▸ honest q hq)
+    obtain ⟨i', -, hi'⟩ := pool_ballot_emitted hv hk hu' (hvq.symm ▸ honest q hq)
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) w v i i' hi hi'
+      (hwq.trans hvq.symm) (hws.trans hvs'.symm)
 
 end Consensus.EpbsGoldilocks.Correct
 
