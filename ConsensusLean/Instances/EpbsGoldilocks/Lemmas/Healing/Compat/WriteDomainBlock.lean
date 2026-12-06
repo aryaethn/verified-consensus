@@ -52,7 +52,7 @@ theorem writeDomain_of_block (hv : (epbsSystem ep V).Valid r)
       (Family.params (Reads.atCut r v a)).Δ
   swap
   · rw [writeDomain_iff]
-    intro _ _ _ _ _ _ _ _ hlt
+    intro _ _ _ _ _ _ _ _ _ hlt
     exact absurd hlt hdl
   have hkt : r.2.cutTime (a + 1) < 4 * r.1.ΔAC * (C.slot : Int) + r.1.ΔAC := by
     have hts : (Family.params (Reads.atCut r v a)).ts
@@ -106,7 +106,7 @@ theorem writeDomain_of_select (hv : (epbsSystem ep V).Valid r)
       (Family.params (Reads.atCut r v a)).Δ
   swap
   · rw [writeDomain_iff]
-    intro _ _ _ _ _ _ _ _ hlt
+    intro _ _ _ _ _ _ _ _ _ hlt
     exact absurd hlt hdl
   have hσ : (g / (4 * r.1.ΔAC)).toNat + 3 ≤
       (Family.params (Reads.atCut r v a)).slot (evtTime r a) := by
