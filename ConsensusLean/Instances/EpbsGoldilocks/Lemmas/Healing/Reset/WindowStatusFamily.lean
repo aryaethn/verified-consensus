@@ -273,6 +273,31 @@ theorem runExtends_of_counted_strict_anc (hh : CleanRun r) {x y : Node}
       ((hPT'.slot_le hcoh).2 hPT) T hT hTr .refl⟩
   exact runExtends_trans hpend (runExtends_pending_of_anc (honestChildBinds hh.1 hh.2) hT hTW _)
 
+open Goldilocks Family in
+/-- When the counted target is itself a viable head, select its block in the emitting store.
+At the same root this is the source block; on a strict edge its binding comes from the ballot. -/
+private theorem castWitness_of_viable_target (hh : CleanRun r) {x : Node}
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = x.root)
+    {a : HeadVote (Fintype.card V)} {i : Nat} (ha : EmittedAt r a i)
+    (hxa : RunExtends r x a.target)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) i)
+    (hqe : q.emittedHead = some a) {D : Beacon (Fintype.card V)}
+    (hD : D ∈ q.frame.viableHeads) (hDr : D.root = a.target.root) :
+    ∃ p < (eventLog r (r.2.key a.signer) i).length,
+      ∃ W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree,
+        (fgBeforeCall r (r.2.key a.signer) i p).IsViable W ∧
+        (W = P ∨ RunExtends r x ⟨W.root, .pending⟩) := by
+  obtain ⟨p, _, _, hp, _, _, hfr⟩ := cast_call_store hh.1 hq hqe
+  rw [hfr] at hD
+  obtain ⟨W, ⟨hW, -, hV⟩, rfl⟩ := hD
+  refine ⟨p, (List.getElem?_eq_some_iff.mp hp).1, W, hW, hV, ?_⟩
+  by_cases he : W = P
+  · exact Or.inl he
+  · obtain ⟨q', hq', hqe', hhon⟩ := emittedAt_iff.mp ha
+    have hy := (head_cast_sends hh.1 hq' hqe').2.1 ▸ hhon
+    have hWH := fgBeforeCall_honestBlocks hh.1 (emittedAt_lt_length hh.1 ha) hy hW
+    exact Or.inr (runExtends_of_counted_strict_anc hh hP hWH hPr hDr (Ne.symm he) hxa .refl)
+
 open Goldilocks in
 /-- The counted ballot supplies a particular viable line to relay. Beacon ancestry of an
 arbitrary held window-height block does not specify which status its line binds. -/
@@ -288,6 +313,48 @@ def RefinedHeldWitness (r : (epbsSystem ep V).Run) (s₀ N M : Nat) (top : Prop)
         (∃ k ≤ j, W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
           r.2.cutTime k < 4 * r.1.ΔAC * (c.slot - 1 : Nat) + 3 * r.1.ΔAC) ∧
         (W = P ∨ RunExtends r L.target ⟨W.root, .pending⟩)
+
+open Goldilocks Family in
+/-- Relay the specific viable block selected in the counted cast, not an arbitrary
+window-height descendant. The relay premise is independent of the status of the edge. -/
+theorem refinedHeldWitness_of_castWitness {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hg : g ≤ slotStart r s₀)
+    (hRelay :
+      ∀ (a c : HeadVote (Fintype.card V)) (i j p : Nat) (W : Beacon (Fintype.card V)),
+        EmittedAt r a i → EmittedAt r c j → a.slot < c.slot →
+        g ≤ slotStart r a.slot → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
+        slotStart r s₀ ≤ evtTime r i → evtTime r i ≤ slotStart r N + 2 * r.1.ΔAC →
+        slotStart r s₀ ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
+        p < (eventLog r (r.2.key a.signer) i).length →
+        W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree →
+        (fgBeforeCall r (r.2.key a.signer) i p).IsViable W →
+        LineHeight r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J W ∧ W.slot < c.slot ∧
+        ∃ k ≤ j, W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
+          r.2.cutTime k < 4 * r.1.ΔAC * (c.slot - 1 : Nat) + 3 * r.1.ΔAC)
+    (hSelect : ∀ (x : Node) (P : Beacon (Fintype.card V)) (a : HeadVote (Fintype.card V)) i,
+      x.status ≠ .pending → P ∈ HonestBlocks r → P.root = x.root → EmittedAt r a i →
+      RunExtends r x a.target →
+      ∃ p < (eventLog r (r.2.key a.signer) i).length,
+        ∃ W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree,
+          (fgBeforeCall r (r.2.key a.signer) i p).IsViable W ∧
+          (W = P ∨ RunExtends r x ⟨W.root, .pending⟩)) :
+    RefinedHeldWitness r s₀ N M top J := by
+  intro L n hL hst P hP hPr a i hi ha has hLa c j hc hjz hlt
+  have hv := hh.1.1
+  have hmono : Monotone (slotStart r) := fun _ _ h =>
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h) (by linarith only [r.1.ΔAC_pos])
+  have hsa : s₀ ≤ a.slot := by have := hL.2.1; omega
+  have hsc : s₀ ≤ c.slot := by omega
+  have hltac : a.slot < c.slot := by omega
+  have hia := (hmono hsa).trans (emittedAt_time hv ha).1
+  have hih : evtTime r i ≤ slotStart r N + 2 * r.1.ΔAC :=
+    (cutTime_le hv (by omega) hL.2.2.1).trans hL.2.2.2
+  have hjc := (hmono hsc).trans (emittedAt_time hv hc).1
+  obtain ⟨p, hp, W, hW, hWV, hline⟩ := hSelect L.target P a i hst hP hPr ha hLa
+  obtain ⟨hHeight, hWs, hhold⟩ :=
+    hRelay a c i j p W ha hc hltac (hg.trans (hmono hsa)) hjz hia hih hjc hjz hp hW hWV
+  exact ⟨W, hHeight, hWs, hhold, hline⟩
 
 /-- The receiving cast holds an older window-height witness before freeze for each rooted
 resolved source. The witness either binds the source's status along its line or is the source
