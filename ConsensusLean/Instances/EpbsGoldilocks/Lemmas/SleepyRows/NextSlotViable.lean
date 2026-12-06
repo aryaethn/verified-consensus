@@ -226,13 +226,13 @@ theorem cast_proposal_viable (hrun : SleepyRun r) {v : V} {j : Nat}
 /-- **Run ancestry between nodes of a cast frame is cast-frame ancestry**: the cast store is
 root-keyed and parent-closed (`extends_of_run_in_store`), and a store path from a block above the
 frame root stays above it. -/
-theorem castFrame_extends_of_run (hrun : SleepyRun r) {v : V} {j : Nat}
+theorem castFrame_extends_of_run (clean : CleanRun r) {v : V} {j : Nat}
     (hjl : j < r.2.events.length) (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {x y : Node}
     (hx : ∃ X ∈ q.frame.tree, X.root = x.root) (hy : ∃ Y ∈ q.frame.tree, Y.root = y.root)
     (h : RunExtends r x y) : Extends q.frame x y := by
-  have hv := hrun.1.1
+  have hv := clean.1
   obtain ⟨st, hr, -, hf, -, hhi, -, -, -⟩ := Family.castStore_in_cut hq ha
   have hsub : st.tree ⊆ HonestBlocks r := fun _ hB =>
     honestBlocks_of_cut hv ⟨hjl, hvh⟩ (hhi hB)
@@ -247,7 +247,7 @@ theorem castFrame_extends_of_run (hrun : SleepyRun r) {v : V} {j : Nat}
   rw [hf] at hx hy ⊢
   obtain ⟨-, ⟨X, hX, rfl⟩, hXr⟩ := hx
   obtain ⟨-, ⟨Y, hY, rfl⟩, hYr⟩ := hy
-  have hst := extends_of_run_in_store hv hrun.1.2 hok hsub h ⟨Y, hY.1, hYr⟩
+  have hst := extends_of_run_in_store hv clean.2 hok hsub h ⟨Y, hY.1, hYr⟩
   refine extends_erase (extends_transport (Ψ := st.toFrame) ?_ ?_ ⟨X, hX, hXr⟩ hst).1
   · intro B hB C hC he
     exact hacc.2.1.1 hB hC.1 he
