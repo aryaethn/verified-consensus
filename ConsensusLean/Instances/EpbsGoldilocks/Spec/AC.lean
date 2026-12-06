@@ -296,6 +296,7 @@ noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
   let emptyOk : Prop := ∃ a d, U.tallies.head?.bind Tally.walkDomain = some (a, d) ∧
     d ⟨x.root, .empty⟩
   let x := present x ((beacon sp Φ x).slot == s || !decide emptyOk)
+  let x : Node := if x.status = .empty ∧ ¬emptyOk then ⟨x.root, .pending⟩ else x
   let ballot : HeadVote sp.n := ⟨self,s,x⟩
   let U := {U with tallies := U.tallies.modifyHead fun q =>
     {q with emittedHead := some ballot}}
