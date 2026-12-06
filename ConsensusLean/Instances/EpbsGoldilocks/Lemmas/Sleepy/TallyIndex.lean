@@ -518,6 +518,69 @@ private theorem LockTrace.forward {sp : Goldilocks.AC.ACParams} {P : Nat → Lis
     | zero => cases he'; exact hpre
     | succ p => rw [← hq]; exact hall p e' he'
 
+/-- Fold an indexed block-log invariant forward along a trace, starting at index `q`. -/
+private theorem LockTrace.forwardBlocks {sp : Goldilocks.AC.ACParams}
+    {P : Nat → List (Beacon sp.n × Time) → Prop}
+    {a b} {es : List (LogEntry sp)} (h : LockTrace sp a es b) (q : Nat) (h0 : P q a.2.2)
+    (step : ∀ p e, es[p]? = some e → P (q + p) e.acPre.blocks → P (q + p + 1) e.acPost.blocks) :
+    P (q + es.length) b.2.2 ∧ ∀ p e, es[p]? = some e → P (q + p) e.acPre.blocks := by
+  induction h generalizing q with
+  | nil => exact ⟨h0, fun _ _ he => nomatch he⟩
+  | @cons a e es ls hae _ _ ih =>
+    have hpre : P q e.acPre.blocks := by subst hae; exact h0
+    have hq : ∀ p, q + 1 + p = q + (p + 1) := fun p => by omega
+    obtain ⟨hend, hall⟩ := ih (q + 1) (step 0 e rfl hpre) fun p e' he' hp => by
+      rw [hq p] at hp ⊢
+      exact step (p + 1) e' he' hp
+    refine ⟨by rw [List.length_cons, ← hq]; exact hend, fun p e' he' => ?_⟩
+    cases p with
+    | zero => cases he'; exact hpre
+    | succ p => rw [← hq]; exact hall p e' he'
+
+/-- Fold an indexed AC block-log invariant forward through an event's call log: it holds at
+the start of the event, before every entry, and at the end of the event. -/
+theorem eventLog_blocks_forward {y : V} {j : Nat}
+    {P : Nat → List (Beacon (Fintype.card V) × Time) → Prop}
+    (h0 : P 0 (Reads.atCut r y j).node.ac.blocks)
+    (step : ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.blocks →
+      P (p + 1) e.acPost.blocks) :
+    P (eventLog r y j).length (Reads.atCut r y (j + 1)).node.ac.blocks ∧
+      ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.blocks := by
+  obtain ⟨hend, hall⟩ := (lockTrace_atCut y j).forwardBlocks (P := P) 0 h0
+    fun p e he hp => by rw [Nat.zero_add] at hp ⊢; exact step p e he hp
+  exact ⟨by rw [Nat.zero_add] at hend; exact hend,
+    fun p e he => by have := hall p e he; rwa [Nat.zero_add] at this⟩
+
+/-- **An entry's pre-state block receipts are the event start's, or stamped at the event.** -/
+theorem entry_blocks_old (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e) :
+    ∀ x ∈ e.acPre.blocks, x ∈ (Reads.atCut r y j).node.ac.blocks ∨ x.2 = evtTime r j := by
+  refine ((eventLog_blocks_forward (r := r) (y := y) (j := j)
+    (P := fun _ bs => (∀ x ∈ bs, eraseBlock x.1 = x.1) ∧
+      ∀ x ∈ bs, x ∈ (Reads.atCut r y j).node.ac.blocks ∨ x.2 = evtTime r j)
+    ⟨Family.blocks_erased hv y j, fun x hx => Or.inl hx⟩ fun p f hf ⟨hE, hO⟩ => ?_).2 p e he).2
+  have hfm := List.mem_of_getElem? hf
+  cases hc : f.cut with
+  | fg g =>
+    have hb : f.acPost.blocks = f.acPre.blocks :=
+      congrArg (fun z => z.2.2) ((lockTrace_atCut y j).fg_lists hfm hc)
+    rw [hb]
+    exact ⟨hE, hO⟩
+  | ac ℓ =>
+    obtain ⟨self, hr⟩ := eventLog_ac_step r hv hfm hc
+    by_cases hnr : ℓ.call ≠ .restart
+    · obtain ⟨_, -, hpost⟩ := AC.ob_step f.acPre ℓ.frame (evtTime r j) self ℓ.call hnr hE
+      rw [hr] at hpost
+      refine ⟨fun x hx => (hpost x hx).1, fun x hx => ?_⟩
+      rcases (hpost x hx).2 with h | h
+      · exact hO x h
+      · exact Or.inr h
+    · rw [not_ne_iff.mp hnr] at hr
+      have hb : f.acPost.blocks = (eraseState f.acPre).blocks :=
+        (congrArg (fun z => z.1.blocks) hr).symm
+      rw [hb, AC.eraseState_blocks hE]
+      exact ⟨hE, hO⟩
+
 /-- FG entries preserve the AC lock list. -/
 theorem eventLog_fg_locks {y : V} {j : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
     (he : e ∈ eventLog r y j) {f} (hf : e.cut = .fg f) : e.acPost.locks = e.acPre.locks :=
