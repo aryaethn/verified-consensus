@@ -5,6 +5,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WriteDomainSleep
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainProof
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionStableProof
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
@@ -24,8 +27,9 @@ slot, so the slot condition rules it out). While the floor after the selection's
 cover the earlier read `x`, every AC frame of the event from the selection on holds `x`'s block
 above its finalized tip and keeps `x` in its walk domain (`readDomainAlong_of_sleepy_le`), so
 the write domain (`writeDomain_of_sleepy`) and the held-frames premise hold; the deadline clip is
-`deadlineClip_of_write`. The selection stability of `x` is the named input
-`RecordSelectionStable`.
+`deadlineClip_of_write`; the selection stability of `x` is `selectionStable_of_select`, with
+fewer than half of the slot's committee compromised by the committee clause's look-ahead
+(`committee_half_at`).
 -/
 
 public section
@@ -33,28 +37,6 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
-
-/-- **Named input: the earlier read is stable under the record's optimistic selection**
-(`SelectionStable` at the selection's entry), in the setting of `RecordLockSeed`. -/
-def RecordSelectionStable (r : (epbsSystem ep V).Run) : Prop :=
-  ∀ y i, ReadyCut r y i → ∀ j₀ q s, j₀ < i →
-    SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
-    s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) →
-    let x := confirmedReadAtCut r y i
-    let c := (Reads.atCut r y i).node.ac.latestConfirmed
-    RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
-    ¬ RunExtends r x ⟨(Reads.atCut r y (j₀ + 1)).node.fg.F.root, .pending⟩ →
-    SelectionStable r y j₀ q x
-
-theorem recordSelectionStable_iff {r : (epbsSystem ep V).Run} : RecordSelectionStable r ↔
-    ∀ y i, ReadyCut r y i → ∀ j₀ q s, j₀ < i →
-      SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
-      s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) →
-      let x := confirmedReadAtCut r y i
-      let c := (Reads.atCut r y i).node.ac.latestConfirmed
-      RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
-      ¬ RunExtends r x ⟨(Reads.atCut r y (j₀ + 1)).node.fg.F.root, .pending⟩ →
-      SelectionStable r y j₀ q x := Iff.rfl
 
 variable {r : (epbsSystem ep V).Run}
 
@@ -97,11 +79,90 @@ private theorem regular_time_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {i
     rw [hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
     exact (hs q hq hk).2
 
-/-- **`RecordLockSeed` on the Sleepy path**, from the selection stability of the earlier read. -/
+open Classical in
+/-- **Sleepy's committee clause at any time of a slot**: fewer than half of the slot's committee
+is compromised by the clause's look-ahead `min (t + 5Δ) horizon`, for `t` in the slot and within
+the horizon (`committee_bound_capped` at an arbitrary time of the slot). -/
+private theorem committee_half_at (hrun : SleepyRun r) (y : V) {m : Nat} {t : Time} (ht0 : 0 ≤ t)
+    (hlo : 4 * r.1.ΔAC * m ≤ t) (hhi : t < 4 * r.1.ΔAC * (m + 1 : Nat)) (hth : t ≤ r.2.horizon) :
+    2 * ((r.2.sel (.c1 m)).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) (min (t + 5 * r.1.ΔAC) r.2.horizon)).card <
+      min (Fintype.card V) ep.headSeats := by
+  have hΔ := r.1.ΔAC_pos
+  let K := (r.2.sel (.c1 m)).map r.2.key.toEmbedding
+  let d := min (t + 5 * r.1.ΔAC) r.2.horizon
+  have hslot : (t / (4 * r.1.ΔAC)).toNat = m := by
+    have h1 : (m : Int) ≤ t / (4 * r.1.ΔAC) := (Int.le_ediv_iff_mul_le (by positivity)).mpr
+      (by linarith)
+    have h2 : t / (4 * r.1.ΔAC) < ((m + 1 : Nat) : Int) :=
+      (Int.ediv_lt_iff_lt_mul (by positivity)).mpr (by push_cast at hhi ⊢; linarith)
+    push_cast at h2
+    have heq : t / (4 * r.1.ΔAC) = m := le_antisymm (Int.lt_add_one_iff.mp h2) h1
+    rw [heq]
+    simp
+  have hrole : (Model.protoOf (epbsFamily ep) r.1).participationRole t = some (.c1 m) := by
+    change some (Role.c1 (t / (4 * r.1.ΔAC)).toNat) = _
+    rw [hslot]
+    rfl
+  have hK : (epbsProgress ep V).selected ((epbsSystem ep V).pt r).env ((epbsProgress ep V).ext r) t
+      = K := by
+    dsimp only [epbsProgress, Model.sysExternal]
+    rw [show (Model.protoOf (epbsFamily ep) ((epbsSystem ep V).pt r).env).participationRole t =
+      some (.c1 m) from hrole]
+  have hcard := hrun.1.1.selValid (Role.c1 m)
+  change (r.2.sel (.c1 m)).card = min ep.headSeats (Fintype.card V) at hcard
+  have hne : K.Nonempty := by
+    rw [Finset.map_nonempty, ← Finset.card_pos, hcard]
+    exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩)
+  have hc := hrun.2.2.2.2 t ht0 hth (hK.symm ▸ hne)
+  simp only [le_refl, ↓reduceIte] at hc
+  rw [hK] at hc
+  have hla : ((epbsSystem ep V).pt r).lookAhead ((epbsSystem ep V).committeeAheadDur
+      (epbsContract ep) r) t = d := by
+    change min (t + ((5 : Nat) : Time) * r.1.ΔAC) r.2.horizon = _
+    push_cast; rfl
+  rw [hla] at hc
+  have hR : (((epbsSystem ep V).pt r).retain d).readyAt
+      ((epbsSystem ep V).cDur (epbsContract ep) r) t ∩ K ⊆
+      K.filter fun v => r.2.point.HonestAt v d := by
+    intro v hv
+    rw [Finset.mem_inter] at hv
+    refine Finset.mem_filter.mpr ⟨hv.2, ?_⟩
+    have hmem : ∀ (q : EnvPoint V) c t, v ∈ q.readyAt c t ↔ q.Ready c v t := by
+      intro q c t
+      unfold EnvPoint.readyAt
+      simp
+    exact ((hmem _ _ _).mp hv.1).1
+  have hF : (((epbsSystem ep V).pt r).retain d).faultyAt t ∩ K =
+      K.filter fun v => ¬ r.2.point.HonestAt v d := by
+    ext v
+    simp only [Finset.mem_inter, Finset.mem_filter, EnvPoint.retain, EnvPoint.HonestAt, not_not]
+    exact and_comm
+  rw [hF] at hc
+  have hθ : (epbsContract ep).params.θ = 1 / 2 := rfl
+  rw [hθ] at hc
+  push_cast at hc
+  have hle := Finset.card_le_card hR
+  have hsplit := Finset.card_filter_add_card_filter_not (s := K)
+    (p := fun v => r.2.point.HonestAt v d)
+  have hlt : ((K.filter fun v => ¬ r.2.point.HonestAt v d).card : ℚ) <
+      (K.filter fun v => r.2.point.HonestAt v d).card := by
+    have := (Nat.cast_le (α := ℚ)).mpr hle
+    linarith
+  have hmap : (K.filter fun v => ¬ r.2.point.HonestAt v d).card =
+      ((r.2.sel (.c1 m)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) d).card := by
+    rw [Finset.filter_map, Finset.card_map]
+    rfl
+  have hKc : K.card = (r.2.sel (.c1 m)).card := Finset.card_map _
+  have hlt' := (Nat.cast_lt (α := ℚ)).mp hlt
+  rw [← hmap, min_comm, ← hcard, ← hKc]
+  omega
+
+/-- **`RecordLockSeed` on the Sleepy path.** -/
 theorem recordLockSeed_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
       CompatibleNodes r x y)
-    (hstab : RecordSelectionStable r) : RecordLockSeed r := by
+ : RecordLockSeed r := by
   rw [recordLockSeed_iff]
   intro y i hi j₀ q s hj₀ hS hopt x c hxc hres hnf
   have hv := hrun.1.1
@@ -152,8 +213,24 @@ theorem recordLockSeed_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     exact frame_extends_of_runExtends hinj hr hsub ⟨X, by
       rw [acCall_frame_eq_replay he hℓ] at hX; exact hX, hXr⟩ hcΦ hxc
   have hD := writeDomain_of_sleepy hrun hfr hsafe hi hj₀ hS hxc hres hnf
+  -- the selection is stable: fewer than half of the committee is compromised by the look-ahead
+  have hjl : j₀ < r.2.events.length := lt_of_lt_of_le hj₀ hi.1
+  have hth : evtTime r j₀ ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (j₀ + 1) hjl
+  have h0 : (0 : Time) ≤ evtTime r j₀ := evtTime_nonneg hv j₀
+  let sp := Family.params (Reads.atCut r y j₀)
+  have hlo : 4 * r.1.ΔAC * ((sp.slot (evtTime r j₀) : Nat) : Int) ≤ evtTime r j₀ :=
+    (ProtocolBlocks.ts_le_iff_le_slot sp h0 _).mpr le_rfl
+  have hhi : evtTime r j₀ < 4 * r.1.ΔAC * ((sp.slot (evtTime r j₀) + 1 : Nat) : Int) := by
+    by_contra hn
+    have := (ProtocolBlocks.ts_le_iff_le_slot sp h0 ((sp.slot (evtTime r j₀) + 1 : Nat) : Int)).mp
+      (by change 4 * r.1.ΔAC * _ ≤ _; exact not_lt.mp hn)
+    omega
+  have hHalf := committee_half_at hrun y h0 hlo hhi hth
+  have hd : evtTime r j₀ ≤ min (evtTime r j₀ + 5 * r.1.ΔAC) r.2.horizon :=
+    le_min (by linarith [r.1.ΔAC_pos]) hth
   obtain ⟨l, hl, hf, hls, hle, hxl, -⟩ := optimistic_select_held_prefix_of_frames hv hnc he hℓ hva
-    hU hsel hxcΦ (recordSelectionStable_iff.mp hstab y i hi j₀ q s hj₀ hS hopt hxc hres hnf) hD
+    hU hsel hxcΦ (selectionStable_of_select hv hnc he hℓ hva hU hsel hxcΦ hd hHalf) hD
     (deadlineClip_of_write hv he hℓ hva hU x) hA
   exact ⟨l, hl, hf, hls.trans hs.symm, hs ▸ hle, hxl⟩
 
