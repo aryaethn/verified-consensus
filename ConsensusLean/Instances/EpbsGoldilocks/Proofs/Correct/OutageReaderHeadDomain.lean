@@ -7,16 +7,20 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadFrameProof
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
@@ -159,6 +163,21 @@ theorem outage_reader_full_ready_of_child {y : V} {k : Nat} {a : Node}
   have hst : .full = st := hs.resolve_left (by decide)
   exact (run_fullParentsReady r.2 k y).ready_of_binding hB.1 hC.1 (hst.symm ▸ hbind)
 
+/-- A protected node held above the floor is viable in the raw read frame.
+The live-fast line is needed through the read cut, not only through its gate. -/
+theorem outage_reader_viable_of_live_fast {T b₀ b₁ t : Time} {y : V} {p : Node}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hy : ReadyRead ep r y t) :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+    OutageLiveFastCompatible r p k → ∀ P ∈ Φ.tree, P.root = p.root →
+      P ∈ Φ.viableTree Φ.tree := by
+  intro k Φ live P hP hp
+  have hi := honestCut_endCut clean.1 hy.1 hy.2.2.1
+  obtain ⟨_, _, W, _, hW, hPW⟩ := outage_fg_viable_of_live_fast clean hout hi live
+    hP.1 hp hP.1 hP.2 .refl
+  exact ⟨hP, Goldilocks.Anc.restrict .refl hP.2, W, ⟨hW.1, hW.2.1⟩, hW,
+    Goldilocks.Anc.restrict hP.2 (Goldilocks.Anc.mono (fun _ h => h.1) hPW)⟩
+
 /-- A strict protected continuation in the raw read frame supplies both the
 terminal support and the payload readiness of every FULL node below the source. -/
 theorem outage_reader_domain_of_viable_continuation {T t : Time} {x y : V} {p : Node} :
@@ -183,7 +202,8 @@ theorem outage_reader_domain_of_viable_continuation {T t : Time} {x y : V} {p : 
         Relation.ReflTransGen.single ⟨B, hB, rfl, Or.inl ⟨rfl, hBr.symm, hs⟩⟩
       exact hsplit.trans hap
   have hready (C : Beacon (Fintype.card V)) (hC : C ∈ Φ.tree)
-      (hCa : Extends Φ ⟨C.root, .full⟩ a) : ReadyPayload C L.node.ac.holds L.node.ac.sampled id := by
+      (hCa : Extends Φ ⟨C.root, .full⟩ a) :
+      ReadyPayload C L.node.ac.holds L.node.ac.sampled id := by
     by_cases h : a.root = C.root
     · exact outage_reader_full_ready_of_child hC (hCa.trans hap) (fun he => hne (h.trans he.symm))
     · exact outage_reader_full_ready_of_child hC hCa h
@@ -193,12 +213,38 @@ theorem outage_reader_domain_of_viable_continuation {T t : Time} {x y : V} {p : 
     (fun h => hne (hBr.symm.trans h.symm))
   exact Or.inr ⟨C, hline C hC hCp, (hst.resolve_left hs).symm ▸ hbind⟩
 
+/-- At the source root, the live-fast line supplies viability. A refined terminal
+status still needs a stopping head or a matching child; a terminal FULL with no
+such child needs its own payload evidence. Interior FULL nodes use admission. -/
+theorem outage_reader_domain_of_terminal {T b₀ b₁ t : Time} {x y : V}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hy : ReadyRead ep r y t) :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let a := confirmedRead r x T
+    OutageLiveFastCompatible r a k → ∀ B ∈ Φ.tree, B.root = a.root →
+      (a.status ≠ .pending → B ∈ Φ.viableHeads ∨
+        ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds B C a.status) →
+      (a.status = .full → ReadyPayload B L.node.ac.holds L.node.ac.sampled id) →
+      ∀ u, Extends Φ u a → AC.domain (Family.params L) L.node.ac Φ Φ.tree u := by
+  intro k L Φ a live B hB hBr htop hfull
+  have hV := outage_reader_viable_of_live_fast clean hout hy live B hB hBr
+  obtain ⟨_, hR, _, _⟩ := rawFrame_wellFormed r y k
+  refine outage_reader_domain_of_read_line B hV hBr.symm htop fun C hC hCa => ?_
+  by_cases hr : a.root = C.root
+  · have he : C = B := hR hC hB (hr.symm.trans hBr.symm)
+    subst C
+    have ha : a = ⟨B.root, a.status⟩ := congrArg (fun root => Node.mk root a.status) hBr.symm
+    exact hfull (status_eq_of_extends_same hR hB (by decide) (ha ▸ hCa)).symm
+  · exact outage_reader_full_ready_of_child hC hCa hr
+
 /-- Readiness established by service before the read survives to the end cut:
 neither the envelope receipt nor the payload observation is lost. -/
 theorem outage_reader_full_ready_of_cut (hv : (epbsSystem ep V).Valid r)
     {t : Time} {y : V} {i : Nat} {B : Beacon (Fintype.card V)}
     (hi : i ≤ r.2.events.length) (hit : r.2.cutTime i ≤ t)
-    (ready : ReadyPayload B (Reads.atCut r y i).node.ac.holds (Reads.atCut r y i).node.ac.sampled id) :
+    (ready : ReadyPayload B (Reads.atCut r y i).node.ac.holds
+      (Reads.atCut r y i).node.ac.sampled id) :
     let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut t)
     ReadyPayload B L.node.ac.holds L.node.ac.sampled id := by
   intro L
@@ -207,6 +253,107 @@ theorem outage_reader_full_ready_of_cut (hv : (epbsSystem ep V).Valid r)
   obtain ⟨P, ⟨e, he⟩, hb, u, hu⟩ := ready
   exact ⟨P, ⟨e, envelope_mono r.2 hv y hik (Nat.findGreatest_le _) he⟩,
     hb, u, samples_mono r.2 y hik hu⟩
+
+/-- At the original read, a terminal FULL source has a ready payload even if
+the read stops at that beacon. This can supply the old envelope for relay. -/
+theorem outage_source_full_ready {T : Time} {x : V} {B : Beacon (Fintype.card V)} :
+    let k := ((epbsSystem ep V).trace r).endCut T
+    let L := Reads.atCut r x k
+    B ∈ (Goldilocks.Node.frame L.node).tree → confirmedRead r x T = ⟨B.root, .full⟩ →
+      ReadyPayload B L.node.ac.holds L.node.ac.sampled id := by
+  intro k L hB htip
+  let Φ := Goldilocks.Node.frame L.node
+  let H := AC.outputHead (Family.params L) L.node.ac Φ L.time
+  classical
+  have hext : Extends Φ ⟨B.root, .full⟩ H := by
+    change AC.refinedTip (Family.params L) L.node.ac Φ L.time = _ at htip
+    simp only [AC.refinedTip, Confirmation.deepest] at htip
+    split at htip
+    · rename_i hex
+      exact htip ▸ hex.choose_spec.1.2.2
+    · exact (Status.noConfusion (congrArg Node.status htip))
+  obtain ⟨_, hR, _, _⟩ := rawFrame_wellFormed r x k
+  rcases hext.cases_head with he | ⟨_, ⟨D, hD, hr, hsplit | ⟨_, C, hC, _, hbind⟩⟩, _⟩
+  · have hs : H.status = .full := (congrArg Node.status he).symm
+    obtain ⟨D, hD, hr, hdom⟩ := outputHead_full_in_domain _ _ _ _ hs
+    have heq : D = B := hR hD.1 hB (hr.trans (congrArg Node.root he).symm)
+    subst D
+    exact ((hdom.resolve_left (by rw [hs]; decide)).1 hs)
+  · cases hsplit.1
+  · have heq : D = B := hR hD hB hr
+    subst D
+    exact (run_fullParentsReady r.2 k x).ready_of_binding hB.1 hC.1 hbind
+
+/-- A FULL source read supplies an honest envelope admission by the source
+time and payload availability at that time, even without an event at `T`. -/
+theorem outage_source_full_envelope {avail : PayloadId → Time → Prop} {T : Time} {x : V}
+    (hv : (epbsSystem ep V).Valid r) (adm : Admissible ep r avail) (hx : ReadyRead ep r x T)
+    {B : Beacon (Fintype.card V)}
+    (hB : B ∈ (Goldilocks.Node.frame (localAt ep r x T).node).tree)
+    (hfull : confirmedRead r x T = ⟨B.root, .full⟩) :
+    ∃ P j, P.Binds B id ∧ avail (payloadId B) T ∧ r.2.point.HonestAt x (evtTime r j) ∧
+      SendOrAdmitAt r x j (.envelope P) ∧ 0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  let k := ((epbsSystem ep V).trace r).endCut T
+  obtain ⟨P, held, binds, u, sample⟩ := outage_source_full_ready hB hfull
+  obtain ⟨j, hj, hsend⟩ := Family.envelope_admitted hv x held
+  have hk := honestCut_endCut hv hx.1 hx.2.2.1
+  have hjk : j < k := hj
+  have hjn := hjk.trans_le hk.1
+  have htrace := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hjT := (htrace.cutTime_mono (j + 1) k hjk hk.1).trans (cutTime_endCut_le hv hx.1)
+  have hj₀ := (hv.in_horizon _ (List.mem_of_getElem? (List.getElem?_eq_getElem hjn))).1
+  rw [← Family.evtTime_of (List.getElem?_eq_getElem hjn)] at hj₀
+  have hs : (payloadId B, u) ∈ (localAt ep r x T).node.ac.observations := by
+    rw [payloadId_of_binds binds, envelopePayload_eq]
+    exact sample
+  have hc : 0 ≤ (epbsSystem ep V).cDur (epbsContract ep) r :=
+    mul_nonneg (Int.natCast_nonneg _) r.1.ΔAC_pos.le
+  have hr : HonestRead r x T := ⟨hx.1, hx.2.1, hx.2.2.1,
+    fun τ hτ hτ' => hx.2.2.2 τ ((max_le hx.1 (by linarith)).trans hτ) hτ'⟩
+  exact ⟨P, j, binds, read_sample_available hv adm hr hs,
+    fun hf => hx.2.2.1 (r.2.faultyAt_mono hjT hf), hsend, hj₀, hjT⟩
+
+/-- Read-cut domain assembly. A held strict continuation uses the live-fast line
+for that continuation; otherwise the source's own line gives viability and the
+terminal status needs explicit support. The shared `OutageReaderHeadDomain`
+statement is unchanged. -/
+theorem outage_reader_head_domain_of_read_cut {T b₀ b₁ t : Time} {x y : V}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hx : ReadyRead ep r x T)
+    (ht : b₁ + 9 * r.1.ΔAC ≤ t) (hy : ReadyRead ep r y t) :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let a := confirmedRead r x T
+    let sp := Family.params L
+    let s := sp.slot L.time
+    let an := AC.anchor sp L.node.ac Φ L.time
+    OutageReaderStoredLocks r y t a →
+    Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    ((∃ p P, P ∈ Φ.tree ∧ P.root = p.root ∧ Extends Φ a p ∧ a.root ≠ p.root ∧
+        OutageLiveFastCompatible r p k) ∨
+      (OutageLiveFastCompatible r a k ∧
+        ∀ B ∈ Φ.tree, B.root = a.root →
+          (a.status ≠ .pending → B ∈ Φ.viableHeads ∨
+            ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds B C a.status) ∧
+          (a.status = .full → ReadyPayload B L.node.ac.holds L.node.ac.sampled id))) →
+    (Extends Φ a an ∨ Extends Φ an a) ∧
+      (∀ u, Extends Φ an u → Extends Φ u a → AC.domain sp L.node.ac Φ Φ.tree u) ∧
+      (∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ an ⟨C.root, st⟩ →
+        Extends Φ ⟨C.root, st⟩ a → C.slot < s ∧
+          (s = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C)) := by
+  intro k L Φ a sp s an locks hFa evidence
+  refine ⟨outage_reader_anchor_of_read_locks clean hy hFa locks, ?_, ?_⟩
+  · intro u _ hua
+    obtain ⟨_, _, hF, _⟩ := rawFrame_wellFormed r y k
+    obtain ⟨B, hB, hBr⟩ := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
+    rcases evidence with ⟨p, P, hP, hPr, hap, hne, live⟩ | ⟨live, terminal⟩
+    · have hV := outage_reader_viable_of_live_fast clean hout hy live P hP hPr
+      exact outage_reader_domain_of_viable_continuation B hB hBr ⟨P, hV, hPr⟩ hap hne u hua
+    · obtain ⟨htop, hfull⟩ := terminal B hB hBr
+      exact outage_reader_domain_of_terminal clean hout hy live B hB hBr htop hfull u hua
+  · intro C hC st _ _ hCa
+    have hgap : C.slot + 2 ≤ s := outage_reader_split_not_fresh clean hout hx ht hy C hC st hCa
+    exact ⟨by omega, fun he _ => False.elim (by omega)⟩
 
 end Consensus.EpbsGoldilocks.Correct
 
