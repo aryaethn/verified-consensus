@@ -3,11 +3,13 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedOwnOrder
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal
 
 public section
@@ -127,6 +129,46 @@ theorem final_held_height_carry (Q : FinalQueryAt S A V cfg M)
   refine ⟨hBb, ?_⟩
   rw [projectedTrace_state, projectedTrace_state, Simulation.project_eq, Simulation.project_eq]
   exact congrArg FG.ChainState.h hs
+
+/-- Every honest proposal observation inherits the plateau floor from its
+actual accepted own source, including observations that refuse the block. -/
+theorem final_honest_proposal_window_height (Q : FinalQueryAt S A V cfg M)
+    {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
+    {u : Nat} {z : Fin (Fintype.card V)} {k : Nat} {B : Blk Q.params}
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B)
+    (hlo : af ≤ Q.params.toParams.slotTime u)
+    (hhi : Q.params.toParams.slotTime u ≤ bf) :
+    m - 1 ≤ ((Q.trace.state z (k + 1)).fg.σ B.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts B.slot) := by
+    intro hf
+    apply hp.honest
+    apply Q.run.2.faultyAt_mono (show Q.params.ts B.slot ≤
+      Q.params.toParams.slotTime u + Q.params.Δ by
+        rw [hp.slot]; exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
+  obtain ⟨q, hqk, ho, ht⟩ := Simulation.projectedTrace_proposes_ownProposalAt_before
+    S policy Q.run.2 Q.hn Q.valid Q.noCollision hp.proposes hz
+  have hfloor := final_proposal_window_height Q win ho (ht ▸ hz) ht
+    (by rw [ht, hp.slot]; exact hlo)
+    (by rw [ht, hp.slot]; exact hhi)
+  have held := ownProposalAt_placement S policy Q.run.2 Q.hn Q.valid Q.noCollision
+    ho (ht ▸ hz)
+  obtain ⟨_, _, _, _, _, _, _, _, _, hB, _⟩ := held
+  have hb := held_tree_mono Q z (Nat.succ_le_succ hqk) hB
+  have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
+  have ht' : Q.trace.time k = Q.params.ts B.slot := hp.proposes.2.2
+  have hnon := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid k
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn (Q.params.ts B.slot)
+    Q.valid Q.noCollision
+  have same := G.shared_state z (q + 1 + 1) (Q.params.ts B.slot) z (k + 1)
+    (Q.params.ts B.slot) (ht' ▸ hnon) le_rfl
+    (fun r hr => (hm (show r ≤ k by omega)).trans_eq ht') hz
+    (ht' ▸ hnon) le_rfl (fun r hr => (hm (by omega)).trans_eq ht') hz B hB hb
+  exact (congrArg FG.ChainState.h same) ▸ hfloor
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
