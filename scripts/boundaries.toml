@@ -247,6 +247,26 @@ checks every declared constant's type and proof closure, including private and a
 using HealingLeavesCut's traversal and controls. Exact source edges only"""
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts"]
+reason = "The stock selected-quorum instance uses honest-read reachability and antitone honesty."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum"]
+reason = "The stock selected-quorum instance retains actual replay-backed counting heights."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.SelectedCrossing"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing"]
+reason = "Selected crossing reads the accepted counted crossing certificates over held store executions. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution"]
+reason = "The selected outage replay provider takes the actual held store execution. Exact source and target module only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry"]
@@ -341,6 +361,11 @@ reason = "hP intermediate-pool membership reuses stock ACLocalRun.upTo retention
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint retention; exec-only, no duplication."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs"]
+reason = "reuse the finite sleepy service vocabulary (SleepyServiceBefore) without stock FG execution"
 
 [[layer]]
 name = "Init"

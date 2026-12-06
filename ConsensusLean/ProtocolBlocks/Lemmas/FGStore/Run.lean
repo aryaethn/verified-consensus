@@ -210,7 +210,11 @@ theorem entry_input {st : Store P ACP} (h : st.Reachable acp₀) (r : Nat) :
 
 /-- `signed_run` with the record: the record of an honest validator before cut `i` is that of
 the run. -/
-private theorem signed_run_record (hr : FGExec acp₀ H tr) {v : Fin P.n} (hv : v ∈ H)
+theorem signed_run_recordWith {law : OnBlockLaw P ACP} (hr : FGExecWith law acp₀ H tr)
+    (hinput : ∀ v ∈ H, ∀ j src a, tr.CallAt v j (.attest src (some a)) →
+      let σ := (tr.store v j).σ ((tr.store v j).σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {v : Fin P.n} (hv : v ∈ H)
     (i : Nat) : ∃ inputs : List (FG.ChainState P.n), FG.EntryInputs P.fg inputs ∧
       (tr.state v i).2 = (FG.Record.run v FG.Record.empty inputs).1 ∧
       ∀ j < i, ∀ a, tr.SignAt v j a → a ∈ (FG.Record.run v FG.Record.empty inputs).2 := by
@@ -242,14 +246,16 @@ private theorem signed_run_record (hr : FGExec acp₀ H tr) {v : Fin P.n} (hv : 
         set σe := (tr.state v i).1.σ ((tr.state v i).1.σ src.root).Th
         rw [show (tr.state v i).1.attest (tr.state v i).2 v src =
           (tr.state v i).2.createAtt v σe from rfl] at hs
+        rcases hc : (tr.state v i).2.createAtt v σe with _ | ⟨a, Λ'⟩ <;> rw [hc] at hs
+        · exact ⟨inputs, hin, hs.2.trans hrec,
+            sign_of fun a src' _ h => by simp [hℓ, hs.1] at h⟩
         refine ⟨inputs ++ [σe], fun σ hσ => ?_, ?_⟩
         · rcases List.mem_append.1 hσ with h | h
           · exact hin σ h
           · rw [List.mem_singleton.1 h]
-            exact entry_input (store_reachable_of_exec hr hv i) _
+            exact hinput v hv i src a ⟨hnode.1, by simpa [hs.1] using hℓ⟩
         rw [run_append, ← hrec]
-        rcases hc : (tr.state v i).2.createAtt v σe with _ | ⟨a, Λ'⟩ <;> rw [hc] at hs
-        · exact ⟨hs.2.trans hrec, sign_of fun a src' _ h => by simp [hℓ, hs.1] at h⟩
+        rw [hc]
         refine ⟨hs.2, fun j hj b h => (Nat.lt_succ_iff_lt_or_eq.1 hj).elim
           (fun hj => List.mem_append_left _ (hsign j hj b h)) fun e => ?_⟩
         obtain ⟨src', -, h⟩ := h
@@ -260,11 +266,32 @@ private theorem signed_run_record (hr : FGExec acp₀ H tr) {v : Fin P.n} (hv : 
 
 /-- The attestations that an honest validator signs before cut `i` are among the output of one
 client run from the empty record over entry states of chains (from its execution alone). -/
+theorem signed_run_of_execWith {law : OnBlockLaw P ACP} (hr : FGExecWith law acp₀ H tr)
+    (hinput : ∀ v ∈ H, ∀ j src a, tr.CallAt v j (.attest src (some a)) →
+      let σ := (tr.store v j).σ ((tr.store v j).σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {v : Fin P.n} (hv : v ∈ H) (i : Nat) :
+    ∃ inputs, FG.EntryInputs P.fg inputs ∧
+      ∀ j < i, ∀ a, tr.SignAt v j a → a ∈ (FG.Record.run v FG.Record.empty inputs).2 :=
+  let ⟨inputs, h₁, _, h₂⟩ := signed_run_recordWith hr hinput hv i
+  ⟨inputs, h₁, h₂⟩
+
+/-- Stock execution supplies valid client inputs from stock store reachability. -/
 theorem signed_run_of_exec (hr : FGExec acp₀ H tr) {v : Fin P.n} (hv : v ∈ H) (i : Nat) :
     ∃ inputs, FG.EntryInputs P.fg inputs ∧
       ∀ j < i, ∀ a, tr.SignAt v j a → a ∈ (FG.Record.run v FG.Record.empty inputs).2 :=
-  let ⟨inputs, h₁, _, h₂⟩ := signed_run_record hr hv i
-  ⟨inputs, h₁, h₂⟩
+  signed_run_of_execWith hr (fun _ hv j _ _ _ =>
+    entry_input (store_reachable_of_exec hr hv j) _) hv i
+
+/-- Selected-law execution with actual signing-input evidence reconstructs a single client. -/
+theorem signed_runWith {law : OnBlockLaw P ACP} (hr : FGLocalRunWith law acp₀ H U tr)
+    (hinput : ∀ v ∈ H, ∀ j src a, tr.CallAt v j (.attest src (some a)) →
+      let σ := (tr.store v j).σ ((tr.store v j).σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {v : Fin P.n} (hv : v ∈ H) (i : Nat) :
+    ∃ inputs, FG.EntryInputs P.fg inputs ∧
+      ∀ j < i, ∀ a, tr.SignAt v j a → a ∈ (FG.Record.run v FG.Record.empty inputs).2 :=
+  signed_run_of_execWith hr.toExec hinput hv i
 
 /-- The attestations that an honest validator signs before cut `i` are among the output of one
 client run from the empty record over entry states of chains. -/

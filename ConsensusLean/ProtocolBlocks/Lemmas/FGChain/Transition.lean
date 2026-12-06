@@ -230,6 +230,22 @@ def heightEvents (δt : Nat) (σ : ChainState n) : ChainState n :=
   else if timesOut Q δt σ₁ then ChainState.advance σ₁
   else σ₁
 
+/-- Characterisation of the finality, justification and timeout event branches. -/
+theorem heightEvents_eq (δt : Nat) (σ : ChainState n) :
+    heightEvents Q δt σ =
+      let σ₁ := finalizePrune Q σ
+      if justifies Q σ₁ then
+        let ps := σ₁.pending ++ [(σ₁.h, σ₁.Th)]
+        ChainState.advance
+          { σ₁ with J := σ₁.Th, hj := σ₁.h, pending := ps.drop (ps.length - 1),
+                    fin := Function.update σ₁.fin σ₁.h ∅ }
+      else if timesOut Q δt σ₁ then ChainState.advance σ₁
+      else σ₁ := by rfl
+
+theorem finalizePrune_height (σ : ChainState n) : (finalizePrune Q σ).h = σ.h := by
+  unfold finalizePrune
+  split <;> rfl
+
 omit [DecidablePred Q] in
 theorem heightEvents_decidable (d e : DecidablePred Q) (δt : Nat) (σ : ChainState n) :
     @heightEvents n Q d δt σ = @heightEvents n Q e δt σ := by
