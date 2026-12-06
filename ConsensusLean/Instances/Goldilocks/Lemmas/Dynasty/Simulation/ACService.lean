@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
+import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 
@@ -141,6 +143,33 @@ theorem nativeACTrace_acceptance_released (hv : rho.ExecutionValid)
     rw [hk, hka, Nat.add_assoc]
     exact (nativeTrace_at S P rho hn he hg).2.1.trans htime.symm
   simpa only [heq] using nativeTrace_acceptance_released S P rho hn hv ha
+
+/-- Every actual native emission selects its own signer in the effective
+vote role, so the engine issuer supplies its canonical vote token. -/
+theorem nativeACTrace_emission_token (hv : rho.ExecutionValid)
+    {x : Fin (Fintype.card V)} {k : Nat}
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : (nativeACTrace S P rho hn).CallAt x k l) (he : e ∈ l.emits) :
+    e.msg.val = x ∧ x ∈ rho.sel (S.vote.voteRole e.msg.slot) ∧
+      ∃ z, ownToken (sp := S.params (pubOf E) hn) (binding := S.vote)
+        (rho.voteIO (rho.key x)) e.msg = some z := by
+  have hstep := nativeACTrace_exec S P rho hn hc.2
+  rw [hc.1] at hstep
+  have hval : e.msg.val = x := Goldilocks.Simulation.emits_val x
+    ((nativeACTrace S P rho hn).state x k) l.frame
+    ((nativeACTrace S P rho hn).time k) l.call e (by rw [hstep]; exact he)
+  have hmem := Dynasty.nativeACTrace_vote_member S P rho hn hv hc he
+  have hsel : x ∈ rho.sel (S.vote.voteRole e.msg.slot) := by
+    rwa [((Dynasty.voteK S P rho).bindsSel_iff rho S.vote.voteRole).mp
+      (Dynasty.voteK_bindsSel S P rho) e.msg.slot x] at hmem
+  refine ⟨hval, hsel, rho.issue (x, S.vote.voteRole e.msg.slot, encodeVote e.msg), ?_⟩
+  have ht := rho.voteIO_own_isSome (v := rho.key x) (r := S.vote.voteRole e.msg.slot)
+    (by simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using hsel)
+    (encodeVote e.msg)
+  change (rho.voteIO (rho.key x)).own (S.vote.voteRole e.msg.slot) (encodeVote e.msg) =
+    some (rho.issue (x, S.vote.voteRole e.msg.slot, encodeVote e.msg))
+  simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using ht
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
