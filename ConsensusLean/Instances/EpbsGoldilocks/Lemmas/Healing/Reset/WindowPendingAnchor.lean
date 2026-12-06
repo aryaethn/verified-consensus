@@ -321,8 +321,10 @@ theorem firstClipFor_heldSlow {g z : Time} {s₀ : Nat} (hh : HealthyRun r g)
   · rw [hx]; exact (comparable_of_extends hRoot hc0 hx0).symm
 
 open Classical in
-/-- The anchor comparison for one written source, given its first-successor clip when slow. -/
-private theorem anchor_of_firstClip {g z : Time} {s₀ : Nat}
+/-- **The anchor comparison for one written source**, given its first-successor clip when slow:
+an honest cast above the source records a walk anchor comparable with the source's PENDING
+projection. Needs neither earlier-node carry nor earlier source lines. -/
+theorem anchor_of_firstClip {g z : Time} {s₀ : Nat}
     (hh : HealthyRun r g) (hn : NetService r g z) (hzH : z ≤ r.2.horizon)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) {l : Lock} {n : Nat}
     (hl : WrittenAny r (s₀ + ep.k) z l n) (hslowCase : l.fast = false → FirstClipFor r z l)
@@ -417,6 +419,28 @@ private theorem anchor_of_firstClip {g z : Time} {s₀ : Nat}
     · exact Or.inr (runExtends_in_cast hv hnc hq hqa hj hHon h ⟨B, hB, hBr⟩ hOldRoot)
     · exact Or.inl (runExtends_in_cast hv hnc hq hqa hj hHon h hOldRoot ⟨B, hB, hBr⟩)
 
+/-- **The PENDING cast anchor of one written source with a held slow member**, with no
+earlier-node or earlier-line premise (the content of `confAnchorPendingNode_writtenAnyHeld`). -/
+theorem pendingAnchor_of_writtenAnyHeld {g z : Time} {s₀ : Nat}
+    (hh : HealthyRun r g) (hn : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) {l : Lock} {n : Nat}
+    (hl : WrittenAnyHeld r (s₀ + ep.k) z l n)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hla : l.slot < a.slot)
+    (hprior : ∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) {aq : Node} {dq : Node → Prop}
+    (hd : q.walkDomain = some (aq, dq))
+    (hF : Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩) :
+    Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
+      Extends q.frame ⟨l.target.root, .pending⟩ aq := by
+  have hg0 : g ≤ slotStart r s₀ := by
+    have := le_max_left g 0; have := r.1.ΔAC_pos; linarith
+  exact anchor_of_firstClip hh hn hzH hg hl.1
+    (fun hf => firstClipFor_heldSlow hh hn hg0 (hl.2 hf) hf hl.1.2.1)
+    hP hPr ha hjz hla hprior hq hqa hd hF
+
 /-- **I2 for the written locks with held slow sources**: an honest cast above a written lock of
 floor `s₀ + k`, slow only if held, records a walk anchor comparable with the lock's PENDING
 projection. No further premise. -/
@@ -425,12 +449,8 @@ theorem confAnchorPendingNode_writtenAnyHeld {g z : Time} {s₀ : Nat}
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) :
     ConfAnchorPendingNode r z (WrittenAnyHeld r (s₀ + ep.k) z) := by
   rw [confAnchorPendingNode_iff]
-  rintro l n ⟨hl, hheld⟩ P hP hPr a j ha hjz hla - hprior - q hq hqa aq dq hd hF
-  have hg0 : g ≤ slotStart r s₀ := by
-    have := le_max_left g 0; have := r.1.ΔAC_pos; linarith
-  exact anchor_of_firstClip hh hn hzH hg hl
-    (fun hf => firstClipFor_heldSlow hh hn hg0 (hheld hf) hf hl.2.1)
-    hP hPr ha hjz hla hprior hq hqa hd hF
+  rintro l n hl P hP hPr a j ha hjz hla - hprior - q hq hqa aq dq hd hF
+  exact pendingAnchor_of_writtenAnyHeld hh hn hzH hg hl hP hPr ha hjz hla hprior hq hqa hd hF
 
 /-- **I2 for all written locks, given the slow first-successor clip** (`SlowFirstClip`, open for
 slow sources without saved rows). -/
