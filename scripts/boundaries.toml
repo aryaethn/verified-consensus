@@ -360,7 +360,8 @@ reason = "frameKey_lag_obs_from adapter uses jMax lemmas directly"
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrameBounds"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrameBounds"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrameBounds",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCallTiming"]
 reason = "Native selected frame bounds instantiate the shared relay and frame comparison kernels."
 
 [[exception]]

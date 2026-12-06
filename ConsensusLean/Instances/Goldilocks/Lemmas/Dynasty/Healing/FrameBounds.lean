@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrameBounds
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCallTiming
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -191,6 +193,64 @@ theorem native_frameKey_lag :
     rw [projectedTrace_state, projectedTrace_state, Simulation.project_eq,
       Simulation.project_eq]
     exact hc
+
+set_option backward.isDefEq.respectTransparency false in
+include hv hcol hb in
+/-- Wakefulness pays the native relay call by the exact two-delay lag. -/
+theorem native_frameKey_lag_of_awake :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (g ΔF b κ hold lo : Time)
+    (_ : Generic.Service tr H g ΔF b hold) (_ : Healing.Growing.CatchRun tr H g κ)
+    (_ : Coherent (tr.HonestBlocksAt H))
+    (_ : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ b → tr.awake y t)
+    (_ : Healing.cutZ (S.params (Model.pubOf run.1) hn).toParams g ≤ lo)
+    (x z : Fin (Fintype.card V)) (i m : Nat)
+    (_ : x ∈ H (tr.time i)) (_ : z ∈ H (tr.time m))
+    (_ : lo ≤ tr.time i)
+    (_ : tr.time i + 2 * (S.params (Model.pubOf run.1) hn).Δ ≤ tr.time m)
+    (_ : tr.time m ≤ b) (_ : tr.time m ≤ run.2.horizon)
+    (_ : AC.gbar g + κ ≤ tr.time m),
+    Generic.frameKey (goldilocksNode (S.params (Model.pubOf run.1) hn)) (tr.state x i).fg ≤
+      Generic.frameKey (goldilocksNode (S.params (Model.pubOf run.1) hn)) (tr.state z m).fg := by
+  intro tr H law labels proposer dg ini ownOrigin hrun g ΔF b κ hold lo
+    svc hcatch coh awake hlo x z i m hx hz hi him hmb hmh hcm
+  exact native_frameKey_lag S P run hn hv hcol hb law labels proposer dg ini ownOrigin
+    hrun g ΔF b κ hold svc hcatch coh x z i m hx hz
+    (by linarith [(S.params (Model.pubOf run.1) hn).toParams.hΔ]) hmh
+    (Generic.selected_callLag_of_awake hrun awake hlo hz hi him hmb) hcm
+
+set_option backward.isDefEq.respectTransparency false in
+include hv hcol hb in
+/-- Wakefulness supplies both the snapshot cut and its paid relay deadline. -/
+theorem native_HZ_le_hmax_of_awake :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (g ΔF b κ hold : Time)
+    (_ : Generic.Service tr H g ΔF b hold) (_ : Healing.Growing.CatchRun tr H g κ)
+    (_ : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ b → tr.awake y t)
+    (_ : 0 ≤ Healing.cutZ (S.params (Model.pubOf run.1) hn).toParams g)
+    (z : Fin (Fintype.card V)) (m : Nat) (_ : z ∈ H (tr.time m))
+    (_ : Healing.cutZ (S.params (Model.pubOf run.1) hn).toParams g +
+      (S.params (Model.pubOf run.1) hn).Δ + 1 ≤ tr.time m)
+    (_ : tr.time m ≤ b) (_ : tr.time m ≤ run.2.horizon)
+    (_ : AC.gbar g + κ ≤ tr.time m),
+    Healing.Growing.HZ tr H g ≤ (tr.state z m).fg.hmax ∧
+      (tr.state z m).fg.hj < (tr.state z m).fg.hmax := by
+  intro tr H law labels proposer dg ini ownOrigin hrun g ΔF b κ hold svc hcatch
+    awake hcz z m hz hfit hmb hmh hcm
+  have hczm : Healing.cutZ (S.params (Model.pubOf run.1) hn).toParams g ≤ tr.time m := by
+    linarith [(S.params (Model.pubOf run.1) hn).toParams.hΔ]
+  obtain ⟨⟨j, hj⟩, hcall⟩ := Generic.selected_snapshotCall_of_awake hrun awake hz hfit hmb
+  exact native_HZ_le_hmax S P run hn hv hcol hb law labels proposer dg ini ownOrigin
+    hrun g ΔF b κ hold svc hcatch ⟨z, hrun.antitone hczm hz⟩ hcz (hczm.trans hmh)
+    j hj z m hz hmh hcall hcm
 
 end Consensus.Goldilocks.Dynasty
 end

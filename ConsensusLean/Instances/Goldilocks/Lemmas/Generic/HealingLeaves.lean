@@ -1194,8 +1194,7 @@ open AC (gbar)
 open Healing (FirstCutAfter cutZ)
 
 /-- Public ticks supply the snapshot and the snapshot relay call before an honest receiver's
-cut at or after `c_z + Δ + 1`: the static `Healing.snapshot_of_awake` and
-`Healing.snapshotCall_of_awake` on the receiver's prefix. -/
+cut at or after `c_z + Δ + 1`, through the shared selected-law timing kernel. -/
 theorem snapshotCall_of_awake_at_from
     (hrun : Consensus.Goldilocks.Growing.LocalRun proposer dg H sg tr ini) {g b : Time}
     (hawake : ∀ y t, y ∈ H t → gbar g ≤ t → t ≤ b → tr.awake y t)
@@ -1203,19 +1202,7 @@ theorem snapshotCall_of_awake_at_from
     (hfit : cutZ P g + P.Δ + 1 ≤ tr.time m) (hmb : tr.time m ≤ b) :
     (∃ j, FirstCutAfter tr j (cutZ P g)) ∧
       ∃ j < m, tr.IsCall z j ∧ tr.deadline z j (max (cutZ P g) g) P.Δ ≤ tr.time j := by
-  have hr := hrun.upTo (hrun.time_nonneg m)
-  have ha : ∀ y ∈ H (tr.time m), ∀ t, gbar g ≤ t → t ≤ tr.time m →
-      (tr.upTo (tr.time m)).awake y t := fun y hy t ht htm =>
-    ⟨hawake y t (hrun.antitone htm hy) ht (htm.trans hmb), htm⟩
-  obtain ⟨j, hj, -⟩ := Healing.snapshot_of_awake hr ha ⟨z, hz⟩
-    (show cutZ P g + P.Δ ≤ tr.time m by linarith)
-  refine ⟨⟨j, hj⟩, ?_⟩
-  obtain ⟨j, hjm, hc, hd⟩ := Healing.snapshotCall_of_awake hr ha hfit
-    (T := tr.time m + 1) le_rfl z hz m le_rfl
-    (show tr.time m < tr.time m + 1 by linarith)
-  have hjt := ((RunTrace.upTo_isCall tr).mp hc).1
-  refine ⟨j, hjm, ((RunTrace.upTo_isCall tr).mp hc).2, ?_⟩
-  rwa [RunTrace.upTo_deadline hrun.time_mono hjt] at hd
+  exact selected_snapshotCall_of_awake hrun hawake hz hfit hmb
 
 /-- Wakefulness supplies a relay call before an independently honest receiver cut,
 through the shared selected-law two-delay timing kernel. -/

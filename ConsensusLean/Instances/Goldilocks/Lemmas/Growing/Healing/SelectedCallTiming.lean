@@ -103,5 +103,31 @@ theorem selected_callLag_of_awake {g b lo : Time}
     (hlo.trans hi) (dvd_mul_right _ _)
     (by linarith [Int.add_one_le_iff.mpr h₂]) (by linarith) (by linarith)
 
+include hrun in
+/-- A public call after the snapshot both witnesses its first later cut and
+pays the snapshot relay deadline, for any selected execution law. -/
+theorem selected_snapshotCall_of_awake {g b : Time}
+    (hawake : ∀ y t, y ∈ H t → gbar g ≤ t → t ≤ b → tr.awake y t)
+    {z : Fin P.n} {m : Nat} (hz : z ∈ H (tr.time m))
+    (hfit : cutZ P g + P.Δ + 1 ≤ tr.time m) (hmb : tr.time m ≤ b) :
+    (∃ j, FirstCutAfter tr j (cutZ P g)) ∧
+      ∃ j < m, tr.IsCall z j ∧
+        tr.deadline z j (max (cutZ P g) g) P.Δ ≤ tr.time j := by
+  classical
+  have hΔ := P.hΔ
+  obtain ⟨hg, hr⟩ := selected_gbar_cutZ (P := P) g
+  have hgcz : g ≤ cutZ P g := (le_max_left g 0).trans (hg.le.trans hr)
+  have hc := selected_call_before_public hrun hawake hz (τ := cutZ P g)
+    (q := cutZ P g + P.Δ) le_rfl
+    (dvd_add (P.slotTime_public _) (dvd_refl _)) le_rfl (by linarith) (by linarith)
+  obtain ⟨j, hjm, hj, hd⟩ := hc
+  have ht : cutZ P g < tr.time j := by
+    have := (tr.self_add_le_deadline z j (cutZ P g) P.Δ).trans hd
+    linarith
+  have hex : ∃ k, cutZ P g < tr.time k := ⟨j, ht⟩
+  refine ⟨⟨Nat.find hex, ?_⟩, j, hjm, hj, ?_⟩
+  · exact ⟨fun k hk => not_lt.1 (Nat.find_min hex hk), Nat.find_spec hex⟩
+  · simpa only [max_eq_left hgcz] using hd
+
 end Consensus.Goldilocks.Generic
 end
