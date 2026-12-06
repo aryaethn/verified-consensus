@@ -169,10 +169,10 @@ domain at the read cut. No quorum in the read view is required. -/
 theorem healedHeadCovers_of_floor_or_stored_lock (clean : CleanRun r) {y : V} {k : Nat}
     (hk : HonestCut r y k) {x : Node} {seed : Lock}
     (retained : RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ ∨
-      ∃ z, {seed with target := z} ∈ (Reads.atCut r y k).node.ac.locks ∧ RunExtends r x z)
+      ∃ z, { seed with target := z } ∈ (Reads.atCut r y k).node.ac.locks ∧ RunExtends r x z)
     (live : let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
-      ∀ z, {seed with target := z} ∈ L.node.ac.locks → RunExtends r x z →
+      ∀ z, { seed with target := z } ∈ L.node.ac.locks → RunExtends r x z →
         (Family.params L).slot L.time ≤ seed.expiry ∧
           AC.domain (Family.params L) L.node.ac Φ Φ.tree x ∧ ∃ C ∈ Φ.tree, C.root = z.root) :
     HealedHeadCovers r y k x := by
