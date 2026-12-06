@@ -6031,3 +6031,27 @@ dq ⟨C,FULL⟩, C.slot < k and `OlderFullWins q.frame q.heads C`, it requires
 If it is valid, it refutes only the floor lemma (`DeadlineFloorBelowHeads`, Lemmas-level). It does
 not refute `SleepyReadInputs.deadlineCast`, whose conjuncts R2–R4 and R6 hold without the floor, and
 nothing frozen is affected.
+
+**§73b (Joint's certificate, DeadlineOlderReadySleepy.lean:228–247).** R6 holds in both open cases.
+The certificate's `hstamps` premise (every honest slot-k target is in the cast frame) is unnecessary.
+The count needs honest ballots to be *held*, not *supported*.
+- `Pool.read` builds `held` from the pool by slot and stamp < cut, with no frame or resolution
+  condition. `participants = held.image signer`, and the merge only adds to it.
+- So every ready honest committee member is in participants: it casts at ts(k)+Δ, and its ballot is
+  received before freeze(k+1).
+- Let Hs be the participants honest through d, and O the rest. Then |O| ≤ #compromised by d
+  < #ready-honest ≤ |Hs| (`committee_bound_capped`), with no frame premise.
+- f counts O's seats (wildcard, or supported singleton) plus Hs seats with a *supported* singleton
+  ballot ⪰ ⟨C,FULL⟩. Honest ballots outside the frame are held but unsupported: they enlarge |P|
+  and add 0 to f.
+- OlderFullWins gives 2f > |Hs| + |O|, so f > |O|. Hence some honest-through-d seat has a supported
+  ballot ⪰ ⟨C,FULL⟩, and it is its emission (`pool_ballot_emitted`).
+- Readiness then follows as in §73.
+- Case (1), ap ≺ F_q, and case (2), a label-k anchor with honest votes outside the frame, do not
+  enter the argument.
+- Joint's 3/8 bound comes from counting only supported honest ballots against |P|. Counting held
+  ones removes it: f < c/2 suffices.
+- No run exists with OlderFullWins passing and the payload not ready. DeadlineReplayCompare's R6 is
+  not threatened, and nothing frozen is.
+- Fix: the certificate should be (held honest set H ⊆ participants with |participants \ H| < |H|)
+  plus "supported ⇒ emitted". Drop hstamps and DeadlineFloorBelowHeads from R6.
