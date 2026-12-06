@@ -223,6 +223,10 @@ def HeldLock (r : (epbsSystem ep V).Run) (l : Lock) (n : Nat) : Prop :=
   ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
     l ∈ (Reads.atCut r v n).node.ac.locks
 
+theorem heldLock_iff {l : Lock} {n : Nat} : HeldLock r l n ↔
+    ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
+      l ∈ (Reads.atCut r v n).node.ac.locks := Iff.rfl
+
 /-- **The written locks with saved-row provenance for slow sources**: written locks of floor `σ`
 held by `z` whose slow members are held locks. Every slow written lock the window callers build
 comes from a held lock (`lock_writer_atCut_fast`, `slowLock_regular_writer`). -/
