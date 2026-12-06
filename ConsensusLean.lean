@@ -278,6 +278,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposa
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Quorum
