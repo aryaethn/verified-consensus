@@ -495,6 +495,59 @@ theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z 
   change 2 * B.card < K.card
   omega
 
+open Classical in
+/-- An FG quorum whose signers are all charged in one outage lookback contains
+a retained-ready signer. The charge must be supplied for the actual rows, not
+inferred from their inclusion in a later block. -/
+theorem outage_fg_quorum_holder_of_charged (h : OutagePolicy r T b₀ b₁) {t : Time}
+    (ht : 0 ≤ t) (horizon : t ≤ r.2.horizon) (Q : Finset (Fin (Fintype.card V)))
+    (hQ : (2 * Fintype.card V + 2) / 3 ≤ Q.card) :
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain t).readyAt c t
+    let A := (r.2.point.retain t).awakeIn (max 0 (t - η)) t
+    Q.map r.2.key.toEmbedding ⊆ R ∪ A ∪ r.2.point.faultyAt t →
+    ∃ k ∈ Q, r.2.key k ∈ R := by
+  intro η c R A hcharged
+  let p := r.2.point
+  let d := p.lookAhead (5 * r.1.ΔAC) t
+  have hΔ := r.1.ΔAC_pos
+  have hη : 0 < η := by dsimp [η]; positivity
+  have hη_eq : ((epbsContract ep).params.η : Time) * r.1.ΔAC = η := by
+    change ((12 * ep.k + 7 : Nat) : Time) * r.1.ΔAC = η
+    push_cast
+    rfl
+  have hcount := h.2.2.1 t ht horizon
+  change (p.retain d).EtaReadyAbove (1 / 2) (((epbsContract ep).params.η : Time) * r.1.ΔAC)
+    (max ((epbsSystem ep V).cDur (epbsContract ep) r)
+      (((epbsContract ep).params.η : Time) * r.1.ΔAC - 1)) t at hcount
+  rw [hη_eq, EnvPoint.EtaReadyAbove, ite_eq_right hη.not_ge] at hcount
+  have htd : t ≤ d := le_min (le_add_of_nonneg_right (by have := r.1.ΔAC_pos; positivity)) horizon
+  let O := (A \ R) ∪ p.faultyAt t
+  have hlt : O.card < R.card := by
+    simpa only [Finset.inter_univ, EnvPoint.retain, O, A, R, p] using
+      (EnvPoint.opponents_inter_lt_of_retain (p := p) (η := η) (c := c) (t := t) Finset.univ htd
+        (by simpa only [Finset.inter_univ] using hcount))
+  have hdis : Disjoint R O := Finset.disjoint_left.mpr fun k hk ho => by
+    rcases Finset.mem_union.mp ho with ho | hf
+    · exact (Finset.mem_sdiff.mp ho).2 hk
+    · exact (Finset.mem_filter.mp hk).2.1 (by simpa only [EnvPoint.retain] using hf)
+  have hsum : R.card + O.card ≤ Fintype.card V := by
+    rw [← Finset.card_union_of_disjoint hdis]
+    exact Finset.card_le_univ _
+  by_contra! hnone
+  have hsub : Q.map r.2.key.toEmbedding ⊆ O := by
+    intro k hk
+    obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp hk
+    rcases Finset.mem_union.mp (hcharged hk) with ha | hf
+    · rcases Finset.mem_union.mp ha with hr | ha
+      · exact (hnone v hv hr).elim
+      · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨ha, hnone v hv⟩)
+    · exact Finset.mem_union_right _ hf
+  have hle := Finset.card_le_card hsub
+  rw [Finset.card_map] at hle
+  omega
+
 /-- Outage population readiness bounds faulty validators below the FG quorum,
 including at cuts without a C1 committee bound for the attesting signers. -/
 theorem outage_fg_faults_lt (h : OutagePolicy r T b₀ b₁) {t : Time}

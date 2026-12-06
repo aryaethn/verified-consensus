@@ -605,6 +605,20 @@ def WarmHeldWitnessEff (r : (epbsSystem ep V).Run) (s₀ N M : Nat) (top : Prop)
           r.2.cutTime k < 4 * r.1.ΔAC * (c.slot - 1 : Nat) + 3 * r.1.ΔAC) ∧
         (RunExtends r (effTarget r L) ⟨W.root, .pending⟩ ∨ W.root = (effTarget r L).root)
 
+theorem warmHeldWitnessEff_iff {s₀ N M : Nat} {top : Prop} {J : Beacon (Fintype.card V)} :
+    WarmHeldWitnessEff r s₀ N M top J ↔
+      ∀ L n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) L n →
+        (effTarget r L).status ≠ .pending →
+        ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
+          L.slot < c.slot →
+          ∃ W : Beacon (Fintype.card V),
+            LineHeight r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J W ∧
+            W.slot < c.slot ∧
+            (∃ k ≤ j, W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
+              r.2.cutTime k < 4 * r.1.ΔAC * (c.slot - 1 : Nat) + 3 * r.1.ΔAC) ∧
+            (RunExtends r (effTarget r L) ⟨W.root, .pending⟩ ∨ W.root = (effTarget r L).root) :=
+  Iff.rfl
+
 open Goldilocks Family in
 /-- Relay an actual FULL witness, an in-domain exact EMPTY witness, or the viable line
 of a strictly extending counted ballot. -/

@@ -64,21 +64,19 @@ def WrittenRetained (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time) (L : Lock)
 theorem writtenRetained_iff {σ : Nat} {z : Time} {L : Lock} {n : Nat} :
     WrittenRetained r σ z L n ↔ WrittenAny r σ z L n ∧ SupportersChoseTarget r L := Iff.rfl
 
-/-- **The status step of the retained written locks at a warm floor of a frame window.** For the
-written locks of floor `s₀ + k` by `z = ts(N) + 2Δ` whose effective target is the raw target, the
-status step (`StatusCarryStepIH`) from the anchor input with the induction hypothesis over the
-same family (`StatusAnchorInputIH`); the finalized case and the walk domain come from the window
-(`statusFinalCase_warmFloor_eff`, `statusDomainInput_warmFloor_eff`). -/
-theorem statusCarryStepIH_writtenRetained_warm {g : Time} {s₀ N M : Nat} {top : Prop}
+/-- **The status step of a family of retained written locks at a warm floor of a frame window**
+(`statusCarryStepIH_writtenRetained_warm` for any family `Q` inside `WrittenRetained`, such as
+the retained locks with held provenance for slow members). -/
+theorem statusCarryStepIH_of_writtenRetained_warm {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hA : StatusAnchorInputIH r (WrittenRetained r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC)) :
-    StatusCarryStepIH r (WrittenRetained r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) := by
+    {Q : Lock → Nat → Prop}
+    (hQ : ∀ l n, Q l n → WrittenRetained r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n)
+    (hA : StatusAnchorInputIH r Q (slotStart r N + 2 * r.1.ΔAC)) :
+    StatusCarryStepIH r Q (slotStart r N + 2 * r.1.ΔAC) := by
   have hv := hh.1.1
   have hnc := hh.1.2
   have hΔ := r.1.ΔAC_pos
@@ -94,31 +92,35 @@ theorem statusCarryStepIH_writtenRetained_warm {g : Time} {s₀ N M : Nat} {top 
     change g ≤ slotStart r (σ - 1)
     linarith
   rw [statusCarryStepIH_iff]
-  intro L n hL hst c j hc hjz hlt hab P hP hPr hroots hprev hnode hprior
+  intro L n hLQ hst c j hc hjz hlt hab P hP hPr hroots hprev hnode hprior
+  have hL := hQ L n hLQ
   have : Nonempty V := ⟨r.2.key c.signer⟩
   have hCH : CommitteeHonestHalf r σ := committeeHonestHalf_of_healthy_gst hv hh.2.2
     (hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ σ by omega))
       (by linarith only [hΔ])))
-  have hC : RefinedCountedBefore r (WrittenRetained r σ z) :=
+  have hC : RefinedCountedBefore r Q :=
     refinedCountedBefore_iff.mpr fun l n hl => by
+      replace hl := hQ l n hl
       obtain ⟨hR, a, j, hj, ha, has, hla, -⟩ :=
         writtenAny_counted hv hnc hnet hb hh.2.2 hCH hσ1 hgσ hl.1
       exact ⟨hR, a, j, hj, ha, has, hla⟩
-  have hReady : StatusReadyInput r (WrittenRetained r σ z) z := by
+  have hReady : StatusReadyInput r Q z := by
     have h := statusReadyInput_writtenAny hh hnet hb hCH hσ1 hgσ
     rw [statusReadyInput_iff] at h ⊢
-    exact fun L n hL => h L n hL.1
+    exact fun L n hL => h L n (hQ L n hL).1
   -- the finalized case and the walk domain of a retained target, from the window
-  have hFin : StatusFinalCase r (WrittenRetained r σ z) z := by
+  have hFin : StatusFinalCase r Q z := by
     rw [statusFinalCase_iff]
     intro L n hL hst c j hc hjz hlt hab _ q hq hqe
+    replace hL := hQ L n hL
     have he := effTarget_eq_of_chosen hL.2
     have h := statusFinalCase_warmFloor_eff hh hnet hb hW hg hL.1 (by rw [he]; exact hst) hc hjz
       hlt (by rw [he]; exact hab) hq hqe
     rwa [he] at h
-  have hD : StatusDomainInput r (WrittenRetained r σ z) z := by
+  have hD : StatusDomainInput r Q z := by
     rw [statusDomainInput_iff]
     intro L n hL hst c j hc hjz hlt _ _ q hq hqe hroot a d hd
+    replace hL := hQ L n hL
     have he := effTarget_eq_of_chosen hL.2
     have h := statusDomainInput_warmFloor_eff hh hnet hb hW hg hL.1 (by rw [he]; exact hst) hc
       hjz hlt hq hqe (by rw [he]; exact hroot) hd
@@ -139,12 +141,29 @@ theorem statusCarryStepIH_writtenRetained_warm {g : Time} {s₀ N M : Nat} {top 
     · have hgL : g ≤ 4 * r.1.ΔAC * L.slot :=
         hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ L.slot by
           have := hL.1.2.1; omega)) (by linarith only [hΔ]))
-      exact statusCoverLater_of_prior hv hnc hh.2.2 hnet hb hL hgL hst hc hjz (by omega) hprev
+      exact statusCoverLater_of_prior hv hnc hh.2.2 hnet hb hLQ hgL hst hc hjz (by omega) hprev
         hprior
   exact statusCarry_at_cast_of_parts hv hnc (castFrameStore_of_run hv) hC
-    (honestTargetSlot_of_run hv hnc) hFin hD hReady hL hst hc hjz hlt hab hprior
-    (statusAnchorInputIH_iff.mp hA L n hL hst c j hc hjz hlt hab P hP hPr hroots hprev hnode
+    (honestTargetSlot_of_run hv hnc) hFin hD hReady hLQ hst hc hjz hlt hab hprior
+    (statusAnchorInputIH_iff.mp hA L n hLQ hst c j hc hjz hlt hab P hP hPr hroots hprev hnode
       hprior) hCover
+
+/-- **The status step of the retained written locks at a warm floor of a frame window.** For the
+written locks of floor `s₀ + k` by `z = ts(N) + 2Δ` whose effective target is the raw target, the
+status step (`StatusCarryStepIH`) from the anchor input with the induction hypothesis over the
+same family (`StatusAnchorInputIH`); the finalized case and the walk domain come from the window
+(`statusFinalCase_warmFloor_eff`, `statusDomainInput_warmFloor_eff`). -/
+theorem statusCarryStepIH_writtenRetained_warm {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    (hA : StatusAnchorInputIH r (WrittenRetained r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC)) :
+    StatusCarryStepIH r (WrittenRetained r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC) :=
+  statusCarryStepIH_of_writtenRetained_warm hh hnet hb hW hg (fun _ _ h => h) hA
 
 end Consensus.EpbsGoldilocks
 
