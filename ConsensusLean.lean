@@ -497,6 +497,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ServicePrefix
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.SlowStoredLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Source
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.TargetCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Transfer
