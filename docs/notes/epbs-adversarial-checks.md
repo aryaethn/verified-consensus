@@ -5703,3 +5703,15 @@ requires two things:
 
 The healedHeadCovers_of_recent_lock consumer (ReadCoverage.lean:346) needs to be checked against the
 weakened clause. I have not read its proof.
+
+**§71 addendum (after reading the consumer).**
+- `healedHeadCovers_of_recent_lock` (ReadCoverage.lean:346) feeds `calls` into
+  `logged_call_keeps_healed_lock`, which keeps the lock above x and needs `AC.domain x`. So
+  weakening the clause also means generalising that step to some x′ with x ⪯ x′ ⪯ z.
+- In D3's instantiation x is the read value `confirmedReadAtCut r y j`, so the failure needs that
+  read value to be a FULL strict prefix of the selection.
+- The cases where the clause holds:
+  - x = q (PENDING): the domain needs only viability (§66).
+  - x = q = ⟨X,FULL⟩: y is ready before t_opt, by the timing above.
+- So the decomposition is safe if x is pinned to the selected record's own node, rather than any
+  high prefix. Otherwise use the weakened clause.
