@@ -525,6 +525,38 @@ theorem outage_reader_head_domain_of_read_cut {avail : PayloadId → Time → Pr
     have hgap : C.slot + 2 ≤ s := outage_reader_split_not_fresh clean hout hx ht hy C hC st hCa
     exact ⟨by omega, fun he _ => False.elim (by omega)⟩
 
+/-- The per-cut result of `outage_post_window_carry_and_lines` supplies both the
+domain input and the stored-lock comparison at the honest reader's end cut. -/
+theorem outage_reader_head_domain_of_post_window_lines {avail : PayloadId → Time → Prop}
+    {T b₀ b₁ t : Time} {x y : V} (clean : CleanRun r) (adm : Admissible ep r avail)
+    (hout : OutagePolicy r T b₀ b₁) (post : PostStopService r b₁) (hx : ReadyRead ep r x T)
+    (ht : b₁ + 9 * r.1.ΔAC ≤ t) (hy : ReadyRead ep r y t) :
+    let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
+    let a := confirmedRead r x T
+    (∀ n ≤ r.2.events.length,
+      OutageHolderLine (r := r) hn T b₀ b₁ a n ∧ OutageLiveFastCompatible r a n ∧
+      (∀ y, HonestCut r y n →
+        let L := Reads.atCut r y n
+        let Φ := Goldilocks.Node.frame L.node
+        ∀ l ∈ L.node.ac.locks, (Family.params L).slot L.time ≤ l.expiry →
+          (∃ B ∈ Φ.tree, B.root = l.target.root) → CompatibleNodes r a l.target)) →
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let sp := Family.params L
+    let s := sp.slot L.time
+    let an := AC.anchor sp L.node.ac Φ L.time
+    Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    (Extends Φ a an ∨ Extends Φ an a) ∧
+      (∀ u, Extends Φ an u → Extends Φ u a → AC.domain sp L.node.ac Φ Φ.tree u) ∧
+      (∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ an ⟨C.root, st⟩ →
+        Extends Φ ⟨C.root, st⟩ a → C.slot < s ∧
+          (s = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C)) := by
+  intro hn a lines k L Φ sp s an hFa
+  have hk : HonestCut r y k := honestCut_endCut clean.1 hy.1 hy.2.2.1
+  exact outage_reader_head_domain_of_read_cut clean adm hout post hx ht hy
+    (fun n hn' => ⟨(lines n hn').1, (lines n hn').2.1⟩) ((lines k hk.1).2.2 y hk) hFa
+
 end Consensus.EpbsGoldilocks.Correct
 
 end
