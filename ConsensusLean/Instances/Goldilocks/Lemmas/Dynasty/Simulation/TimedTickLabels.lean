@@ -28,6 +28,13 @@ def NativeTickQuery (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
     j = nativeCutMap S P rho hn i ∧
     (S.params (pubOf E) hn).toParams.IsPublic t ∧ due = S.sign (pubOf E) y t
 
+theorem nativeTickQuery_iff (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
+    (due : Bool) (i : Nat) : NativeTickQuery S P rho hn y j t due i ↔
+    rho.events[i]? = some (.tick (rho.key y) t) ∧
+      j = nativeCutMap S P rho hn i ∧
+      (S.params (pubOf E) hn).toParams.IsPublic t ∧ due = S.sign (pubOf E) y t := by
+  exact Iff.rfl
+
 theorem nativeTickQuery_unique {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
     {due : Bool} {i i' : Nat}
     (hv : rho.ExecutionValid)

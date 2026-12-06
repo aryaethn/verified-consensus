@@ -30,6 +30,17 @@ def NativeEventQuery (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
         deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag
     | _ => False
 
+theorem nativeEventQuery_iff (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
+    (tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))) (i : Nat) :
+    NativeEventQuery S P rho hn y j t tag i ↔
+      j = nativeCutMap S P rho hn i ∧
+        match rho.events[i]? with
+        | some (.restart v u) => v = rho.key y ∧ u = t ∧ tag = .restart
+        | some (.deliver v _ u) => v = rho.key y ∧ u = t ∧
+            deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag
+        | _ => False := by
+  exact Iff.rfl
+
 open Classical in
 /-- Non-ticks have labels only at matching native engine-event queries. -/
 noncomputable def nativeNonTickLabels (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
@@ -55,6 +66,19 @@ noncomputable def nativeEventLabels
   fun y j t tag => match tag with
     | .tick x due => nativeTickLabels S P rho hn tr proposer dg y j t x due
     | _ => nativeNonTickLabels S P rho hn y j t tag
+
+theorem nativeEventLabels_nonTick
+    (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
+    (proposer : Nat → Fin (Fintype.card V))
+    (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
+    (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
+    (tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn)))
+    (hnt : ∀ x due, tag ≠ .tick x due) :
+    nativeEventLabels S P rho hn tr proposer dg y j t tag =
+      nativeNonTickLabels S P rho hn y j t tag := by
+  cases tag with
+  | tick x due => exact (hnt x due rfl).elim
+  | _ => rfl
 
 theorem nativeEventLabels_tick
     (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
