@@ -20,6 +20,107 @@ open Goldilocks.AsChainShape
 
 variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
 
+/-- Native handler application preserves the installed vote authenticator. -/
+theorem apply_voteIO (st : AsChainShape.State sp R binding) origin r :
+    (AsChainShape.apply st origin r).envelope.voteIO = st.envelope.voteIO := by rfl
+
+private theorem processOne_voteIO (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) o :
+    (NodeAsChainShape.processOne (wireCodec sp binding io)
+      (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o).envelope.voteIO =
+      st.envelope.voteIO := by
+  classical
+  have relay (e : Goldilocks.AsChainShape.State sp binding) (c : Prop) [Decidable c] :
+      (relayIf e c o).voteIO = e.voteIO := by
+    unfold relayIf
+    split <;> rfl
+  unfold NodeAsChainShape.processOne
+  split
+  · dsimp only [AsChainShape.adapter]
+    rw (config := { transparency := .default }) [relay]
+    rfl
+  · rfl
+  · dsimp only [AsChainShape.adapter]
+    rw (config := { transparency := .default }) [relay]
+  · rfl
+
+mutual
+theorem visit_voteIO (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) (o : Wire sp.n binding) :
+    (NodeAsChainShape.visit (wireCodec sp binding io)
+      (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o).envelope.voteIO =
+      st.envelope.voteIO := by
+  classical
+  cases o with
+  | mk a m cs =>
+    rw [NodeAsChainShape.visit]
+    split
+    · exact processOne_voteIO io hs st _
+    · exact (visitList_voteIO io hs _ cs).trans (processOne_voteIO io hs st _)
+
+theorem visitList_voteIO (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) (os : List (Wire sp.n binding)) :
+    (NodeAsChainShape.visitList (wireCodec sp binding io)
+      (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st os).envelope.voteIO =
+      st.envelope.voteIO := by
+  cases os with
+  | nil => rfl
+  | cons o os =>
+    rw [NodeAsChainShape.visitList]
+    exact (visitList_voteIO io hs _ os).trans (visit_voteIO io hs st o)
+end
+
+/-- Recursive receipt dispatch retains the same authenticator even across
+registry-dependent block acceptances and refusals. -/
+theorem process_voteIO (st : AsChainShape.State sp R binding) o hs :
+    (AsChainShape.process st o hs).envelope.voteIO = st.envelope.voteIO :=
+  visit_voteIO st.envelope.voteIO hs st o
+
+theorem recordOwn_voteIO (st : AsChainShape.State sp R binding) o hs :
+    (AsChainShape.recordOwn st o hs).envelope.voteIO = st.envelope.voteIO := by
+  unfold AsChainShape.recordOwn
+  split
+  · rfl
+  · unfold NodeAsChainShape.recordBlock
+    split <;> rfl
+  · rfl
+
+theorem nodeTick_voteIO (st : AsChainShape.State sp R binding) sign release :
+    (NodeAsChainShape.nodeTick (AsChainShape.adapter sign release) st).envelope.voteIO =
+      st.envelope.voteIO := by
+  classical
+  unfold NodeAsChainShape.nodeTick
+  split <;> rfl
+
+theorem propose_voteIO (st : AsChainShape.State sp R binding) sign release s :
+    (NodeAsChainShape.propose (wireCodec sp binding st.envelope.voteIO)
+      (AsChainShape.adapter sign release) st s).1.envelope.voteIO = st.envelope.voteIO := by
+  unfold NodeAsChainShape.propose
+  dsimp only
+  split <;> rfl
+
+theorem fgUpdate_voteIO (st : AsChainShape.State sp R binding) sign release :
+    (NodeAsChainShape.fgUpdate (AsChainShape.adapter sign release) st).envelope.voteIO =
+      st.envelope.voteIO := by
+  unfold NodeAsChainShape.fgUpdate
+  dsimp only
+  split
+  · rfl
+  · split
+    · rfl
+    · dsimp only [AsChainShape.adapter]
+      split <;> rfl
+
+theorem pollBatch_voteIO (st : AsChainShape.State sp R binding) release t :
+    (AsChainShape.pollBatch release st t).1.envelope.voteIO = st.envelope.voteIO := by
+  unfold AsChainShape.pollBatch
+  dsimp only
+  split <;> split
+  · exact (fgUpdate_voteIO _ _ _).trans rfl
+  · rfl
+  · exact fgUpdate_voteIO _ _ _
+  · rfl
+
 /-- A native handler's authenticated fresh insertion queues the exact carried
 object at its source clock. This is queue completeness, not engine release. -/
 theorem apply_voteForward_of_admission (st : AsChainShape.State sp R binding) origin
