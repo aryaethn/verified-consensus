@@ -24,6 +24,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Settle
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Ancestry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameKey
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Healing
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameWindowCore
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.StoreCache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
@@ -36,6 +37,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameLag
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
+
+set_option linter.style.longFile 2100
 
 /-! # Generic healing leaves
 
@@ -107,6 +110,497 @@ truncation; and under the stated bounds `H_z` and the reset by `b` agree with th
 -/
 
 namespace Consensus.Goldilocks.Generic
+
+/-- Held-row signing provenance depends on the selected admission law, not on
+the quorum predicate or the top-level event's particular cut grouping. -/
+theorem held_att_signed_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
+    (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {a : FG.Att P.n}
+    (ha : ∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) (hav : a.val ∈ H t) :
+    ∃ k < i, tr.SignAt a.val k a := by
+  obtain ⟨X, hX, haX⟩ := ha
+  have hXt : X ∈ ((tr.upTo t).state y i).fg.tree := by
+    rw [Trace.upTo_state tr y hle]
+    exact hX
+  rcases Compose.tree_casesWith (h.upTo ht) hy hXt with rfl | ⟨k, hk, hacc⟩
+  · cases haX
+  · obtain ⟨k', hk', hs⟩ := h.att_unforgeable y k a
+      (h.antitone (hle k hk) hy)
+      (Or.inr ⟨X, ⟨true, ((Trace.upTo_callAt tr).mp hacc).2⟩, haX⟩)
+      (h.antitone (hle k hk) hav)
+    exact ⟨k', hk'.trans hk, hs⟩
+
+private theorem record_step_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} (i : Nat) (hy : y ∈ H (tr.time i)) :
+    (tr.state y (i + 1)).record = (tr.state y i).record ∨
+      ∃ att, tr.SignAt y i att ∧
+        (tr.state y (i + 1)).record = (tr.state y i).record.recordAtt att := by
+  by_cases hc : ∃ c, tr.CallAt y i c
+  · obtain ⟨c, hc⟩ := hc
+    have hlaw := hrun.cutLaw y i c hc hy
+    have hsucc := tr.state_succ_of_call hc
+    cases c with
+    | ac ℓ => exact Or.inl (by rw [hsucc]; exact hlaw.2.2.2)
+    | fg ℓ =>
+      rcases ℓ with ⟨B, _ | _⟩ | a' | ⟨C, _ | a'⟩
+      · exact Or.inl (by rw [hsucc, hlaw.2])
+      · exact Or.inl (by rw [hsucc]; exact hlaw.2.2.2)
+      · exact Or.inl (by rw [hsucc]; exact hlaw.2.2)
+      · exact Or.inl (by rw [hsucc, hlaw.2])
+      · exact Or.inr ⟨a', ⟨C, hc⟩,
+          hsucc ▸ (FG.Record.createAtt_some hlaw.1).2.1⟩
+  · exact Or.inl (by rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩])
+
+/-- Selected admission does not change client-record provenance: each recorded
+target, timeout or lock comes from an actual earlier signing in this run. -/
+theorem client_record_origin_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} {t : Time} (ht : 0 ≤ t) (hy : y ∈ H t) (h r : Nat)
+    (i : Nat) (hle : ∀ q < i, tr.time q ≤ t) :
+    ((tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h →
+      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.h = h ∧ att.T = r) ∧
+    ((tr.state y i).record.lock h = some r →
+      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) := by
+  induction i with
+  | zero =>
+    rw [Trace.state, hrun.init y (hrun.antitone ht hy)]
+    refine ⟨fun hx => ?_, fun hx => ?_⟩ <;>
+      simp [Node.initWith, FG.Record.empty] at hx
+  | succ i ih =>
+    obtain ⟨ih₁, ih₂⟩ := ih (fun q hq => hle q (by omega))
+    rcases record_step_with hrun i (hrun.antitone (hle i (by omega)) hy) with
+      he | ⟨a', hs, he⟩ <;> rw [he]
+    · exact ⟨fun hx => let ⟨k, hk, att, h'⟩ := ih₁ hx; ⟨k, by omega, att, h'⟩,
+        fun hx => let ⟨k, hk, att, h'⟩ := ih₂ hx; ⟨k, by omega, att, h'⟩⟩
+    · refine ⟨fun hx => ?_, fun hx => ?_⟩
+      · have key : (tr.state y i).record.target h = some r ∨
+            r ∈ (tr.state y i).record.timeout h ∨ (a'.h = h ∧ a'.T = r) := by
+          rcases hx with hx | hx
+          · dsimp only [FG.Record.recordAtt] at hx
+            split_ifs at hx
+            · rw [Function.update_apply] at hx
+              split_ifs at hx with hh
+              · exact Or.inr (Or.inr ⟨hh.symm, Option.some.inj hx⟩)
+              · exact Or.inl hx
+            · exact Or.inl hx
+          · dsimp only [FG.Record.recordAtt] at hx
+            split_ifs at hx
+            · rw [Function.update_apply] at hx
+              split_ifs at hx with hh
+              · rcases Finset.mem_insert.1 hx with rfl | hx
+                · exact Or.inr (Or.inr ⟨hh.symm, rfl⟩)
+                · exact Or.inr (Or.inl (by rw [hh]; exact hx))
+              · exact Or.inr (Or.inl hx)
+            · exact Or.inr (Or.inl hx)
+        rcases key with hx | hx | ⟨h₁, h₂⟩
+        · obtain ⟨k, hk, att, h'⟩ := ih₁ (Or.inl hx)
+          exact ⟨k, by omega, att, h'⟩
+        · obtain ⟨k, hk, att, h'⟩ := ih₁ (Or.inr hx)
+          exact ⟨k, by omega, att, h'⟩
+        · exact ⟨i, by omega, a', hs, h₁, h₂⟩
+      · dsimp only [FG.Record.recordAtt] at hx
+        rcases hf : a'.fin with _ | ⟨p₁, p₂⟩
+        · rw [hf] at hx
+          dsimp only at hx
+          obtain ⟨k, hk, att, h'⟩ := ih₂ hx
+          exact ⟨k, by omega, att, h'⟩
+        · rw [hf] at hx
+          dsimp only at hx
+          rw [Function.update_apply] at hx
+          split_ifs at hx with hh
+          · cases Option.some.inj hx
+            exact ⟨i, by omega, a', hs, by rw [hf, hh]⟩
+          · obtain ⟨k, hk, att, h'⟩ := ih₂ hx
+            exact ⟨k, by omega, att, h'⟩
+
+/-- Selected-law store invariants are available at any honest observation
+horizon; concrete replay and cache invariants remain separate suppliers. -/
+theorem reachable_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
+    (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) :
+    law.reachable A.genesisPayload (tr.state y i).fg := by
+  have hr := Compose.fg_reachableWith (h.upTo ht) hy i
+  rwa [Trace.upTo_state tr y hle] at hr
+
+/-- Selected-law client execution needs only validity of the actual entry
+states. Replay suppliers establish this premise without identifying the law
+with the stock admission relation. -/
+private theorem signed_run_record_with {P : Params} {ACP : Type}
+    {law : OnBlockLaw P ACP} {acp₀ : ACP} {V : Set (Fin P.n)} {tr : FGTrace P ACP}
+    (hr : Store.FGExecWith law acp₀ V tr)
+    (hinput : ∀ v ∈ V, ∀ i r, 1 ≤ ((tr.state v i).1.σ r).h ∧
+      ((tr.state v i).1.σ r).hj < ((tr.state v i).1.σ r).h ∧
+      ∀ p ∈ ((tr.state v i).1.σ r).pending, p.1 < ((tr.state v i).1.σ r).h)
+    {v : Fin P.n} (hv : v ∈ V) (i : Nat) :
+    ∃ inputs : List (FG.ChainState P.n), FG.EntryInputs P.fg inputs ∧
+      (tr.state v i).2 = (FG.Record.run v FG.Record.empty inputs).1 ∧
+      ∀ j < i, ∀ a, tr.SignAt v j a → a ∈ (FG.Record.run v FG.Record.empty inputs).2 := by
+  induction i with
+  | zero =>
+    refine ⟨[], fun _ h => absurd h List.not_mem_nil, ?_, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    change (tr.init v).2 = _
+    rw [hr.init v hv]
+    rfl
+  | succ i ih =>
+    obtain ⟨inputs, hin, hrec, hsign⟩ := ih
+    have sign_of (h₀ : ∀ a src, tr.node i = v → tr.label i ≠ some (.attest src (some a))) :
+        ∀ j < i + 1, ∀ a, tr.SignAt v j a → a ∈ (FG.Record.run v FG.Record.empty inputs).2 :=
+      fun j hj a h => (Nat.lt_succ_iff_lt_or_eq.1 hj).elim (hsign j · a h) fun e => by
+        obtain ⟨src, hn, h⟩ := h
+        subst e
+        exact absurd h (h₀ a src hn)
+    rw [Trace.state]
+    split_ifs with hnode
+    · obtain ⟨ℓ, hℓ⟩ := Option.ne_none_iff_exists'.1 hnode.2
+      have hs := hr.exec i ℓ hℓ (hnode.1 ▸ hv)
+      rw [hnode.1] at hs
+      cases ℓ with
+      | block B acc =>
+        refine ⟨inputs, hin, ?_, sign_of fun a src _ h => by rw [hℓ] at h; cases h⟩
+        rcases hs with ⟨-, -, h⟩ | ⟨-, -, h⟩ <;> rw [h, hrec]
+      | attestation a =>
+        exact ⟨inputs, hin, hs ▸ hrec, sign_of fun a src _ h => by rw [hℓ] at h; cases h⟩
+      | attest src signed =>
+        obtain ⟨-, hs⟩ := hs
+        set σe := (tr.state v i).1.σ ((tr.state v i).1.σ src.root).Th
+        rw [show (tr.state v i).1.attest (tr.state v i).2 v src =
+          (tr.state v i).2.createAtt v σe from rfl] at hs
+        refine ⟨inputs ++ [σe], fun σ hσ => ?_, ?_⟩
+        · rcases List.mem_append.1 hσ with h | h
+          · exact hin σ h
+          · rw [List.mem_singleton.1 h]
+            exact hinput v hv i _
+        rw [Store.run_append, ← hrec]
+        rcases hc : (tr.state v i).2.createAtt v σe with _ | ⟨a, Λ'⟩ <;> rw [hc] at hs
+        · exact ⟨hs.2.trans hrec, sign_of fun a src' _ h => by simp [hℓ, hs.1] at h⟩
+        refine ⟨hs.2, fun j hj b h => (Nat.lt_succ_iff_lt_or_eq.1 hj).elim
+          (fun hj => List.mem_append_left _ (hsign j hj b h)) fun e => ?_⟩
+        obtain ⟨src', -, h⟩ := h
+        subst e
+        obtain ⟨-, rfl⟩ : src = src' ∧ a = b := by simpa [hℓ, hs.1] using h
+        exact List.mem_append_right _ (List.mem_singleton_self _)
+    · exact ⟨inputs, hin, hrec, sign_of fun a src hn h => hnode ⟨hn, by simp [h]⟩⟩
+
+/-- Independently observed held rows of an honest signer are safe for any
+selected block law whose actual client entry states are valid. -/
+theorem held_atts_safe_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {y x : Fin P.n} {m i : Nat} {u t d : Time}
+    (hinput : ∀ v ∈ H d, ∀ k r,
+      1 ≤ ((((tr.upTo d).projFG).state v k).1.σ r).h ∧
+      ((((tr.upTo d).projFG).state v k).1.σ r).hj <
+        ((((tr.upTo d).projFG).state v k).1.σ r).h ∧
+      ∀ p ∈ ((((tr.upTo d).projFG).state v k).1.σ r).pending,
+        p.1 < ((((tr.upTo d).projFG).state v k).1.σ r).h)
+    (hu : 0 ≤ u) (hm : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
+    (ht : 0 ≤ t) (hi : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (hud : u ≤ d) (htd : t ≤ d)
+    (a b : FG.Att P.n) (ha : ∃ Y ∈ (tr.state y m).fg.tree, a ∈ Y.fgPayload)
+    (hb : ∃ Y ∈ (tr.state x i).fg.tree, b ∈ Y.fgPayload) (hav : a.val ∈ H d) :
+    ¬ FG.slashable a b := by
+  intro hab
+  obtain ⟨k, hk, hka⟩ := held_att_signed_at_with h hu hm hy ha (h.antitone hud hav)
+  obtain ⟨l, hl, hlb⟩ := held_att_signed_at_with h ht hi hx hb
+    (hab.1 ▸ h.antitone htd hav)
+  rw [← hab.1] at hlb
+  have hka' : (tr.upTo d).SignAt a.val k a :=
+    (RunTrace.upTo_signAt tr).mpr ⟨(hm k hk).trans hud, hka⟩
+  have hlb' : (tr.upTo d).SignAt a.val l b :=
+    (RunTrace.upTo_signAt tr).mpr ⟨(hi l hl).trans htd, hlb⟩
+  obtain ⟨inputs, hin, _, hs⟩ := signed_run_record_with
+    (Compose.fg_execWith (h.upTo (hu.trans hud))) hinput hav (max k l + 1)
+  exact FG.client_safety P.fg a.val inputs hin
+    a (hs k (by omega) a ⟨_, Compose.projFG_callAt.mpr hka'.choose_spec⟩)
+    b (hs l (by omega) b ⟨_, Compose.projFG_callAt.mpr hlb'.choose_spec⟩) hab
+
+/-- Honest supply raises a mature accepted step once the supplied signer rows
+have set its progress bits. No compatibility or pairwise intersection is used. -/
+theorem selected_cross_of_progress {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+    (facts : SelectedQuorumFacts K tr H) (E : FGExecution P.fg K)
+    {s t : E.State} {B : E.Block} (hstep : E.step s B = some t) {u : Time}
+    (hbudget : facts.LiveBudget (E.index s) u)
+    (hrows : ∀ v ∈ H u, v ∈ ((E.block B).atts.foldl FG.ChainState.processAtt
+      { E.view s with s := (E.block B).slot }).prog)
+    (hage : (E.view s).ThSlot + P.fg.δt ≤ (E.block B).slot) :
+    (E.view t).h = (E.view s).h + 1 := by
+  classical
+  apply E.cross_of_progress hstep ?_ hage
+  exact (K.model (E.index s)).mono
+    (fun v hv => hrows v (Finset.mem_filter.1 hv).2)
+    (facts.honest_supply _ _ hbudget)
+
+section SelectedCrossing
+
+variable {P : Params} {A : NodeAC P} {ι : Type} {K : QuorumFamily ι P.n}
+  {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+  (facts : SelectedQuorumFacts K tr H) (crossing : SelectedCrossingFacts facts)
+  {y z : Fin P.n} {i k : Nat} {t u d : Time}
+  (ht : 0 ≤ t) (hi : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t)
+  (hu : 0 ≤ u) (hk : ∀ q < k, tr.time q ≤ u) (hz : z ∈ H u)
+  (hb₁ : ∀ cfg Q root j, facts.Counted y i cfg Q root j → facts.LiveBudget cfg d)
+  (hb₂ : ∀ cfg Q root j, facts.Counted z k cfg Q root j → facts.LiveBudget cfg d)
+  (hsafe : ∀ a b : FG.Att P.n,
+    (∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) →
+    (∃ Y ∈ (tr.state z k).fg.tree, b ∈ Y.fgPayload) →
+    a.val ∈ H d → ¬ FG.slashable a b)
+
+include crossing ht hi hy hu hk hz hb₁ hb₂ hsafe
+
+/-- A chain past a finalized height contains its finalized root. The selected
+certificates come from the crossing supplier; only their live budgets and
+same-height compatibility are used to find the honest intersection signer. -/
+theorem finalized_root_on_chain_with {X F W : A.Blk}
+    (hX : X ∈ (tr.state y i).fg.tree)
+    (hF : F.root = ((tr.state y i).fg.σ X.root).F)
+    (hW : W ∈ (tr.state z k).fg.tree)
+    (hlt : ((tr.state y i).fg.σ X.root).hF < ((tr.state z k).fg.σ W.root).h) :
+    ∃ Y ∈ (tr.state z k).fg.tree, (tr.state z k).fg.Anc Y W ∧ Y.root = F.root := by
+  classical
+  by_contra hn
+  have hoff : ∀ Y ∈ (tr.state z k).fg.tree,
+      (tr.state z k).fg.Anc Y W → Y.root ≠ F.root := by
+    intro Y hY hYW he
+    exact hn ⟨Y, hY, hYW, he⟩
+  obtain ⟨R, cfg, cfg', Q, Q', hQ, hQ', hrows⟩ :=
+    crossing.finalized y i t z k u ht hi hy hu hk hz X F W hX hF hW hlt hoff
+  have hb := hb₁ _ _ _ _ hQ
+  have hb' := hb₂ _ _ _ _ hQ'
+  obtain ⟨v, hv, hvH⟩ := facts.share cfg cfg' d Q Q'
+    (facts.compat y i cfg Q _ _ z k cfg' Q' _ d hQ hQ' hb hb') hb hb'
+    (facts.counted_quorum _ _ _ _ _ _ hQ) (facts.counted_quorum _ _ _ _ _ _ hQ')
+  obtain ⟨a, ⟨Y, hY, _, ha⟩, b, ⟨Z, hZ, _, hb⟩, hav, hab⟩ := hrows v hv
+  exact hsafe a b ⟨Y, hY, ha⟩ ⟨Z, hZ, hb⟩ (hav ▸ hvH) hab
+
+/-- Equal-height held justifications agree under the selected live budgets.
+No cardinality quorum margin or replay implementation enters the kernel. -/
+theorem justified_root_eq_with {B B' : A.Blk}
+    (hB : B ∈ (tr.state y i).fg.tree) (hB' : B' ∈ (tr.state z k).fg.tree)
+    (he : ((tr.state y i).fg.σ B.root).hj = ((tr.state z k).fg.σ B'.root).hj) :
+    ((tr.state y i).fg.σ B.root).J = ((tr.state z k).fg.σ B'.root).J := by
+  by_contra hn
+  obtain ⟨cfg, cfg', Q, Q', hQ, hQ', hrows⟩ :=
+    crossing.justified y i t z k u ht hi hy hu hk hz B B' hB hB' he hn
+  have hb := hb₁ _ _ _ _ hQ
+  have hb' := hb₂ _ _ _ _ hQ'
+  obtain ⟨v, hv, hvH⟩ := facts.share cfg cfg' d Q Q'
+    (facts.compat y i cfg Q _ _ z k cfg' Q' _ d hQ hQ' hb hb') hb hb'
+    (facts.counted_quorum _ _ _ _ _ _ hQ) (facts.counted_quorum _ _ _ _ _ _ hQ')
+  obtain ⟨a, ⟨Y, hY, _, ha⟩, b, ⟨Z, hZ, _, hb⟩, hav, hab⟩ := hrows v hv
+  exact hsafe a b ⟨Y, hY, ha⟩ ⟨Z, hZ, hb⟩ (hav ▸ hvH) hab
+
+/-- Cache agreement needs cache provenance, not stock reachability. Native
+suppliers identify the held state installing each cache's root and height. -/
+theorem cache_J_eq_with
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hJ₁ : (tr.state y i).fg.J ∈ (tr.state y i).fg.tree)
+    (hJ₂ : (tr.state z k).fg.J ∈ (tr.state z k).fg.tree)
+    (hc₁ : ∃ B ∈ (tr.state y i).fg.tree,
+      ((tr.state y i).fg.σ B.root).J = (tr.state y i).fg.J.root ∧
+      ((tr.state y i).fg.σ B.root).hj = (tr.state y i).fg.hj)
+    (hc₂ : ∃ B ∈ (tr.state z k).fg.tree,
+      ((tr.state z k).fg.σ B.root).J = (tr.state z k).fg.J.root ∧
+      ((tr.state z k).fg.σ B.root).hj = (tr.state z k).fg.hj)
+    (he : (tr.state y i).fg.hj = (tr.state z k).fg.hj) :
+    (tr.state y i).fg.J = (tr.state z k).fg.J := by
+  obtain ⟨B, hB, hBJ, hBh⟩ := hc₁
+  obtain ⟨B', hB', hB'J, hB'h⟩ := hc₂
+  have hr := justified_root_eq_with facts crossing ht hi hy hu hk hz hb₁ hb₂ hsafe hB hB'
+    (hBh.trans (he.trans hB'h.symm))
+  exact hcoh.1 ⟨y, i, t, ht, hi, hy, hJ₁⟩ ⟨z, k, u, hu, hk, hz, hJ₂⟩
+    (hBJ.symm.trans (hr.trans hB'J))
+
+/-- Coherence identifies the root found by crossing with the actual finalized
+block, giving ancestry in the receiving store without a stock replay premise. -/
+theorem finalized_anc_with {X F W : A.Blk}
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hX : X ∈ (tr.state y i).fg.tree) (hFm : F ∈ (tr.state y i).fg.tree)
+    (hF : F.root = ((tr.state y i).fg.σ X.root).F)
+    (hW : W ∈ (tr.state z k).fg.tree)
+    (hlt : ((tr.state y i).fg.σ X.root).hF < ((tr.state z k).fg.σ W.root).h) :
+    (tr.state z k).fg.Anc F W := by
+  obtain ⟨Y, hY, hYW, hYr⟩ :=
+    finalized_root_on_chain_with facts crossing ht hi hy hu hk hz hb₁ hb₂ hsafe hX hF hW hlt
+  have he : Y = F := hcoh.1 ⟨z, k, u, hu, hk, hz, hY⟩ ⟨y, i, t, ht, hi, hy, hFm⟩ hYr
+  exact he ▸ hYW
+
+/-- A cached finality carrier whose finalized height is at most the cached
+justified height puts the final cache below every higher receiving chain. -/
+theorem cache_F_anc_with
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hFm : (tr.state y i).fg.F ∈ (tr.state y i).fg.tree)
+    (hcarrier : ∃ X ∈ (tr.state y i).fg.tree,
+      ((tr.state y i).fg.σ X.root).F = (tr.state y i).fg.F.root ∧
+      ((tr.state y i).fg.σ X.root).hF ≤ (tr.state y i).fg.hj)
+    {W : A.Blk} (hW : W ∈ (tr.state z k).fg.tree)
+    (hlt : (tr.state y i).fg.hj < ((tr.state z k).fg.σ W.root).h) :
+    (tr.state z k).fg.Anc (tr.state y i).fg.F W := by
+  obtain ⟨X, hX, hXF, hXh⟩ := hcarrier
+  exact finalized_anc_with facts crossing ht hi hy hu hk hz hb₁ hb₂ hsafe hcoh hX hFm
+    hXF.symm hW (hXh.trans_lt hlt)
+
+end SelectedCrossing
+
+/-- A selected client's finality lock at the frontier is empty until an honest
+signer advances. Well-formedness is supplied at the actual signing cut. -/
+theorem lock_none_of_noAdvance_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    {c T t : Time} {h : Nat}
+    (hna : ∀ v k att, v ∈ H (max c (tr.time k)) → tr.SignAt v k att →
+      tr.time k < T → att.h ≤ h)
+    {y : Fin P.n} {i : Nat} (ht : 0 ≤ t) (hle : ∀ k < i, tr.time k ≤ t)
+    (hyc : y ∈ H (max c t)) (htT : t < T) : (tr.state y i).record.lock h = none := by
+  have hy := hrun.antitone (le_max_right _ _) hyc
+  rcases hl : (tr.state y i).record.lock h with _ | r
+  · rfl
+  obtain ⟨k, hk, att, hs, hfin⟩ :=
+    (client_record_origin_with hrun ht hy h r i hle).2 hl
+  have hw := hwf y k att (hrun.antitone (hle k hk) hy) hs
+  have hbound := hna y k att (hrun.antitone (max_le_max le_rfl (hle k hk)) hyc) hs
+    ((hle k hk).trans_lt htT)
+  have := hw.2 (h, r) (by simp [hfin])
+  omega
+
+/-- Once a selected source's entry and lock are known, an honest attest call
+signs its row now or has already signed it. No stock store invariant is used. -/
+theorem client_progress_of_lock_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} {k : Nat} {C : A.Blk} {signed : Option (FG.Att P.n)}
+    (hy : y ∈ H (tr.time k)) (hc : tr.CallAt y k (.fg (.attest C signed)))
+    {E : A.Blk} {h : Nat}
+    (hTh : ((tr.state y k).fg.σ C.root).Th = E.root)
+    (hEh : ((tr.state y k).fg.σ E.root).h = h)
+    (hETh : ((tr.state y k).fg.σ E.root).Th = E.root)
+    (hlock : (tr.state y k).record.lock h = none ∨
+      (tr.state y k).record.lock h = some E.root) :
+    (∃ att, signed = some att ∧ att.h = h ∧ att.T = E.root) ∨
+      ∃ k' < k, ∃ att, tr.SignAt y k' att ∧ att.h = h ∧ att.T = E.root := by
+  cases signed with
+  | some a =>
+    have hcl := (hrun.cutLaw y k _ hc hy).1
+    change (tr.state y k).record.createAtt y ((tr.state y k).fg.σ
+      ((tr.state y k).fg.σ C.root).Th) = some (a, _) at hcl
+    rw [hTh] at hcl
+    obtain ⟨-, -, hah, haT, -⟩ := FG.Record.createAtt_some hcl
+    exact Or.inl ⟨a, rfl, hah.trans hEh, haT.trans hETh⟩
+  | none =>
+    have hcl := (hrun.cutLaw y k _ hc hy).1
+    change (tr.state y k).record.createAtt y ((tr.state y k).fg.σ
+      ((tr.state y k).fg.σ C.root).Th) = none at hcl
+    rw [hTh] at hcl
+    rcases FG.Record.createAtt_eq_none.1 hcl with ⟨h1, h2⟩ | hb
+    · simp only [hEh, hETh] at h1 h2
+      rcases hlock with hl | hl
+      · exact absurd hl h1
+      · exact absurd hl h2
+    rw [hEh, hETh] at hb
+    exact Or.inr ((client_record_origin_with hrun (hrun.time_nonneg k) hy h E.root k
+      (fun q hq => hrun.time_mono hq.le)).1 hb)
+
+/-- Native entry geometry and a compatible client lock give the timed
+row-or-high alternative at an actual selected-law attest call. -/
+theorem row_or_high_of_attest_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} {k : Nat} {C B : A.Blk} {signed : Option (FG.Att P.n)}
+    (hy : y ∈ H (tr.time k)) (hc : tr.CallAt y k (.fg (.attest C signed)))
+    (hBm : B ∈ (tr.state y k).fg.tree) (hCm : C ∈ (tr.state y k).fg.tree)
+    (hheight : ((tr.state y k).fg.σ B.root).h ≤ ((tr.state y k).fg.σ C.root).h)
+    (hentry : ((tr.state y k).fg.σ B.root).h = ((tr.state y k).fg.σ C.root).h →
+      ∃ E : A.Blk,
+        ((tr.state y k).fg.σ C.root).Th = E.root ∧
+        ((tr.state y k).fg.σ E.root).h = ((tr.state y k).fg.σ B.root).h ∧
+        ((tr.state y k).fg.σ E.root).Th = E.root ∧
+        E.root = ((tr.state y k).fg.σ B.root).Th ∧
+        ((tr.state y k).record.lock ((tr.state y k).fg.σ B.root).h = none ∨
+          (tr.state y k).record.lock ((tr.state y k).fg.σ B.root).h = some E.root)) :
+    B ∈ (tr.state y k).fg.tree ∧ C ∈ (tr.state y k).fg.tree ∧
+      ((∃ j att, y ∈ H (tr.time j) ∧ tr.SignAt y j att ∧ tr.time j ≤ tr.time k ∧
+        att.h = ((tr.state y k).fg.σ B.root).h ∧
+        att.T = ((tr.state y k).fg.σ B.root).Th) ∨
+        ((tr.state y k).fg.σ B.root).h < ((tr.state y k).fg.σ C.root).h) := by
+  refine ⟨hBm, hCm, ?_⟩
+  rcases hheight.lt_or_eq with hlt | he
+  · exact Or.inr hlt
+  obtain ⟨E, hTh, hEh, hETh, hEB, hlock⟩ := hentry he
+  left
+  rcases client_progress_of_lock_at_with hrun hy hc hTh hEh hETh hlock with
+    ⟨att, hs, hah, haT⟩ | ⟨j, hj, att, hs, hah, haT⟩
+  · subst signed
+    exact ⟨k, att, hy, ⟨C, hc⟩, le_rfl, hah, haT.trans hEB⟩
+  · exact ⟨j, att, hrun.antitone (hrun.time_mono hj.le) hy, hs,
+      hrun.time_mono hj.le, hah, haT.trans hEB⟩
+
+/-- Selected-law relay retention. The native supplier provides membership
+after acceptance and final-cache ancestry at the receiver's earlier cuts;
+service and snapshot catch-up then locate an acceptance before the read. -/
+theorem held_of_relay_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (h : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {g ΔF b κ τ hold : Time}
+    (hsvc : Service tr H g ΔF b hold) (hcatch : Healing.Growing.CatchRun tr H g κ)
+    {x z : Fin P.n} {i m : Nat} {B : A.Blk}
+    (hτ0 : 0 ≤ τ) (hx : x ∈ H τ) (hz : z ∈ H (tr.time m))
+    (hB : B ∈ (tr.state x i).fg.tree) (hτ : ∀ k < i, tr.time k ≤ τ)
+    (hgen : P.genesisBlock A.genesisPayload ∈ (tr.state z m).fg.tree)
+    (haccept : ∀ k < m, tr.AcceptAt z k B → B ∈ (tr.state z m).fg.tree)
+    (hF : ∀ j ≤ m, Anc (tr.HonestBlocksAt H) (tr.state z j).fg.F B)
+    (hcall : ∃ j < m, tr.IsCall z j ∧ tr.deadline z j (max τ g) P.Δ ≤ tr.time j)
+    (hcm : AC.gbar g + κ ≤ tr.time m) : B ∈ (tr.state z m).fg.tree := by
+  have hB' : B ∈ ((tr.upTo τ).state x i).fg.tree := by
+    rwa [Trace.upTo_state tr x hτ]
+  rcases Compose.tree_casesWith (h.upTo hτ0) hx hB' with he | ⟨k, hk, ha⟩
+  · exact he ▸ hgen
+  have ha := ((RunTrace.upTo_acceptAt tr).mp ha).2
+  have hxk := h.antitone (hτ k hk) hx
+  by_cases hg : g ≤ tr.time k
+  · obtain ⟨j, hjm, hcj, hdl⟩ := hcall
+    have hdl' := (tr.deadline_mono z j (max_le_max (hτ k hk) le_rfl) P.Δ).trans hdl
+    obtain ⟨k', hk'j, ha', _⟩ := hsvc.relay x k B hxk ha hg z j
+      (h.antitone (h.time_mono hjm.le) hz) hcj hdl' (hF j hjm.le)
+    exact haccept k' (by omega) ha'
+  · obtain ⟨k', hk', ha', _⟩ := Healing.accept_before_snapshot hcm (fun q hq hfirst =>
+      hcatch x k B hxk ha (lt_of_lt_of_le (not_le.mp hg) (le_max_left _ _)) z q
+        (h.antitone hcm hz) hfirst (hF q hq))
+    exact haccept k' hk' ha'
 
 /-- **Slot alignment** on the four-delay grid: `s₀ = ⌈a_f / 4Δ⌉` has `a_f ≤ t_{s₀}` and
 `4Δ·s₀ < a_f + 4Δ`, for any schedule whose slot `s` starts at `s · 4Δ`. -/
@@ -386,6 +880,107 @@ theorem reset_of_height_advance_at_from {P : Params} {A : NodeAC P}
   exact ⟨_, hR, (hR.2 z j att hz hs hh).trans hjk⟩
 
 /-! ## Leaf 6c -/
+
+/-- A selected high signing forces a reset once native replay supplies the
+held frontier row below a higher entry. Signing provenance and earliest-reset
+selection use only the selected run, not stock quorum arithmetic. -/
+theorem reset_of_height_advance_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {g : Time} {y : Fin P.n} {k : Nat} {att : FG.Att P.n}
+    (hyz : y ∈ H (max (Healing.cutZ P g) (tr.time k)))
+    (hs : tr.SignAt y k att)
+    (hh : Healing.Growing.HZ tr H g + 1 ≤ att.h)
+    (hrow : Healing.Growing.HZ tr H g + 1 < att.h →
+      ∃ Y ∈ (tr.state y k).fg.tree, ∃ a ∈ Y.fgPayload,
+        a.val ∈ H (max (Healing.cutZ P g) (tr.time k)) ∧
+        a.h = Healing.Growing.HZ tr H g + 1) :
+    ∃ a, Healing.Growing.IsReset tr H g a ∧ a ≤ tr.time k := by
+  classical
+  have hy := hrun.antitone (le_max_right _ _) hyz
+  have hex₀ : ∃ j z a, z ∈ H (max (Healing.cutZ P g) (tr.time j)) ∧
+      tr.SignAt z j a ∧ a.h = Healing.Growing.HZ tr H g + 1 ∧ tr.time j ≤ tr.time k := by
+    rcases hh.lt_or_eq with hlt | heq
+    · obtain ⟨Y, hY, a, ha, haH, hah⟩ := hrow hlt
+      obtain ⟨j, hj, hjS⟩ := held_att_signed_at_with hrun (hrun.time_nonneg k)
+        (fun q hq => hrun.time_mono hq.le) hy ⟨Y, hY, ha⟩
+        (hrun.antitone (le_max_right _ _) haH)
+      have hjt := hrun.time_mono hj.le
+      exact ⟨j, a.val, a, hrun.antitone (max_le_max le_rfl hjt) haH, hjS, hah, hjt⟩
+    · exact ⟨k, y, att, hyz, hs, heq.symm, le_rfl⟩
+  obtain ⟨j, z, a, hz, hs, hah, hjk⟩ := hex₀
+  have hex : ∃ j z a, z ∈ H (max (Healing.cutZ P g) (tr.time j)) ∧
+      tr.SignAt z j a ∧ a.h = Healing.Growing.HZ tr H g + 1 :=
+    ⟨j, z, a, hz, hs, hah⟩
+  obtain ⟨v, c, hv, hc, hch⟩ := Nat.find_spec hex
+  have hR : Healing.Growing.IsReset tr H g (tr.time (Nat.find hex)) :=
+    ⟨⟨v, Nat.find hex, c, hv, hc, hch, rfl⟩, by
+      intro v i c hv hc hch
+      exact hrun.time_mono (Nat.find_min' hex ⟨v, c, hv, hc, hch⟩)⟩
+  exact ⟨_, hR, (hR.2 z j a hz hs hah).trans hjk⟩
+
+/-- A selected high source forces a timed reset. Native suppliers provide
+entry height, signing well-formedness and the held frontier row below every
+strictly higher signing; client provenance rules out suppressed signing. -/
+theorem reset_of_high_source_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    {g : Time}
+    (hrows : ∀ y k att, y ∈ H (max (Healing.cutZ P g) (tr.time k)) →
+      tr.SignAt y k att → Healing.Growing.HZ tr H g + 1 < att.h →
+      ∃ Y ∈ (tr.state y k).fg.tree, ∃ a ∈ Y.fgPayload,
+        a.val ∈ H (max (Healing.cutZ P g) (tr.time k)) ∧
+        a.h = Healing.Growing.HZ tr H g + 1)
+    {y : Fin P.n} {k : Nat} {C : A.Blk} {s : Option (FG.Att P.n)}
+    (hyz : y ∈ H (max (Healing.cutZ P g) (tr.time k)))
+    (hc : tr.CallAt y k (.fg (.attest C s)))
+    (he : ((tr.state y k).fg.σ ((tr.state y k).fg.σ C.root).Th).h =
+      ((tr.state y k).fg.σ C.root).h)
+    (hh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y k).fg.σ C.root).h) :
+    ∃ a, Healing.Growing.IsReset tr H g a ∧ a ≤ tr.time k := by
+  have hy := hrun.antitone (le_max_right _ _) hyz
+  by_cases hprev : ∃ j < k, ∃ att, tr.SignAt y j att ∧
+      Healing.Growing.HZ tr H g + 1 ≤ att.h
+  · obtain ⟨j, hj, att, hs, hh⟩ := hprev
+    have hjt := hrun.time_mono hj.le
+    have hjz := hrun.antitone (max_le_max le_rfl hjt) hyz
+    obtain ⟨a, ha, haj⟩ := reset_of_height_advance_at_with hrun hjz hs hh
+      (hrows y j att hjz hs)
+    exact ⟨a, ha, haj.trans hjt⟩
+  have hlock : (tr.state y k).record.lock ((tr.state y k).fg.σ C.root).h = none := by
+    by_contra hn
+    obtain ⟨r, hr⟩ := Option.ne_none_iff_exists'.1 hn
+    obtain ⟨j, hj, att, hs, hfin⟩ := (client_record_origin_with hrun
+      (hrun.time_nonneg k) hy _ r k (fun q hq => hrun.time_mono hq.le)).2 hr
+    have hw := (hwf y j att (hrun.antitone (hrun.time_mono hj.le) hy) hs).2
+      (((tr.state y k).fg.σ C.root).h, r) (by simp [hfin])
+    exact hprev ⟨j, hj, att, hs, by omega⟩
+  cases s with
+  | some att =>
+    have hcl := (hrun.cutLaw y k _ hc hy).1
+    apply reset_of_height_advance_at_with hrun hyz ⟨C, hc⟩ ?_
+      (hrows y k att hyz ⟨C, hc⟩)
+    rw [(Healing.Store.createAtt_eq hcl).1, he]
+    exact hh
+  | none =>
+    have hcl := (hrun.cutLaw y k _ hc hy).1
+    exfalso
+    change (tr.state y k).record.createAtt y ((tr.state y k).fg.σ
+      ((tr.state y k).fg.σ C.root).Th) = none at hcl
+    have hc' := FG.Record.createAtt_eq_none.1 hcl
+    rw [he] at hc'
+    rcases hc' with hl | hb
+    · exact hl.1 hlock
+    · obtain ⟨j, hj, att, hs, hah, -⟩ := (client_record_origin_with hrun
+        (hrun.time_nonneg k) hy _ _ k (fun q hq => hrun.time_mono hq.le)).1 hb
+      exact hprev ⟨j, hj, att, hs, hah.symm ▸ hh⟩
 
 /-- **Leaf 6c**: a high FG source of a node honest at it and at `c_z` forces a reset no later. -/
 theorem reset_of_high_source_at_from {P : Params} {A : NodeAC P}
