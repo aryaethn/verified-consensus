@@ -38,7 +38,8 @@ theorem stock_selectedEventLaws (hrun : Goldilocks.Growing.GoldilocksRun propose
     subst tag
     refine ⟨j, x, true, ⟨hg, hjd, hdj⟩, ?_, ?_⟩
     · intro q hjq hqd ℓ hq m hm
-      have hlen : q - j < (tr.stockLabels proposer dg y j (tr.time d) (.tick x true)).length := by omega
+      have hlen : q - j <
+          (tr.stockLabels proposer dg y j (tr.time d) (.tick x true)).length := by omega
       have h := (hg.2.1 (q - j) hlen).2.2.2.2
       rw [Nat.add_sub_cancel' hjq, (projAC_callAt.mp hq).2] at h
       have hmem : Cut.ac ℓ ∈
@@ -60,7 +61,8 @@ theorem stock_selectedEventLaws (hrun : Goldilocks.Growing.GoldilocksRun propose
     obtain ⟨rfl, _⟩ | ⟨x, due, rfl, _, hp, _⟩ :=
       exec_block (A := goldilocksNode sp) proposer dg y (tr.state y j) t tag hcut
     · exact Or.inl rfl
-    · exact Or.inr (by simpa only [ACParams.slotTime_eq, ACParams.ts, Int.cast_natCast] using hp.2.1)
+    · exact Or.inr (by
+        simpa only [ACParams.slotTime_eq, ACParams.ts, Int.cast_natCast] using hp.2.1)
   restart y j t tag off ℓ _ _ hcut hr := by
     have h := event_of_mem_exec (A := goldilocksNode sp) proposer dg y (tr.state y j) t tag
       (List.mem_of_getElem? hcut)
