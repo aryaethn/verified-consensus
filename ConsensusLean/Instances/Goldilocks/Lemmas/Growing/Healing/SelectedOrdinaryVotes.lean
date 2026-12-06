@@ -583,5 +583,75 @@ theorem selected_result_stored_locks_of_source_votes
     exact selected_sources_same_label_of_healthy hac hK hcf hβ hpos hs hx hyq hrb hqb
       hcut (Or.inl hres) hO
 
+/-- Earlier source votes discharge the result-prefix induction's stored-lock
+input. The remaining vote-domain inputs come from held geometry and replay. -/
+theorem selected_result_prefix_votes_of_source_votes
+    {horizon : Time} (G : HeldStoreGeometry horizon tr H)
+    (S : SelectedSourceCalls tr H horizon)
+    {law : OnBlockLaw sp.toParams (AC.Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {proposer : Nat → Fin sp.n}
+    {dg : Digest (List (FG.Att sp.n)) (AC.Payload sp.n)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    {ownOrigin : Fin sp.n → Nat → AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (calendar : Compose.TickCalendar labels)
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    {cm : Time → Finset (Fin sp.n)} {βK : ℚ} {g : Time}
+    (hK : Compose.Growing.CommitteeFacts tr H (dictOfTime sp cm))
+    (hcf : CommitteeFaultsUpTo (P := sp.toParams) βK cm H g horizon)
+    (hβ : βK ≤ 1 / 2) (hpos : 0 < sp.committeeSize)
+    (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ horizon → tr.awake y t)
+    (hs : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H) g horizon tr.projAC)
+    (hcatch : ∀ x q D, x ∈ H (tr.time q) → tr.projAC.AcceptAt x q D →
+      tr.time q < AC.gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → AC.gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F D →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k D ∧ tr.time k < AC.gbar g + 2 * sp.Δ)
+    {ι : Type} {weights : ι → Weight (Fin sp.n)}
+    {shared : Fin sp.n → Nat → Fin sp.n → Nat →
+      (goldilocksNode sp).Blk → (goldilocksNode sp).Blk → ι → Prop}
+    (facts : Healing.Growing.ChainAccountabilityFacts tr H horizon weights shared)
+    {c : Nat} (hz0 : 0 ≤ Healing.cutZ sp.toParams g)
+    (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hhigh : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O →
+      tr.time r ≤ horizon → ∀ z q e, z ∈ H (tr.time q) → tr.time q ≤ horizon →
+      AC.VoteAt tr.projAC z q e → m < e.msg.slot →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg O)
+    (hleft : ∀ y i ell e, y ∈ H (tr.time i) → tr.time i ≤ horizon →
+      AC.CastAt tr.projAC y i ell e → ∀ E D, E ∈ (tr.state y i).fg.tree →
+      ((tr.state y i).fg.σ E.root).Th = E.root →
+      Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y i).fg.σ E.root).h →
+      (tr.state y i).fg.Anc E D →
+      ((tr.state y i).fg.σ E.root).h < ((tr.state y i).fg.σ D.root).h →
+      ∃ v q n W, Healing.Growing.HighOrigin tr H g v q n W ∧ q < i ∧
+        n < e.msg.slot ∧ Anc (tr.HonestBlocksAt H) E W)
+    {B C : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat}
+    {w : Fin sp.n} {q : Nat} {CV : Set (AC.Vote sp.n)}
+    (hw : w ∈ H (tr.time q)) (hqb : tr.time q ≤ horizon)
+    (hres : AC.ResultAt tr.projAC w q s C CV)
+    (hBC : Anc (tr.HonestBlocksAt H) B C)
+    (hcut : Healing.cutZ sp.toParams g ≤ sp.ts s)
+    {x : Fin sp.n} {r m : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))}
+    (ho : Healing.Growing.HighOrigin tr H g x r m O) (hrb : tr.time r ≤ horizon)
+    (hrt : tr.time r < sp.ts (s + 1 : Nat)) (hm : m < s)
+    (hsource : ∀ n, s + 1 ≤ n + sp.k → n < s →
+      ∀ y q D, y ∈ H (tr.time q) → tr.time q ≤ horizon →
+      ((∃ CV, AC.FastLockAt tr.projAC y q n D CV) ∨ AC.SlowLockAt tr.projAC y q n D) →
+      ∀ z j e, z ∈ H (tr.time j) → tr.time j ≤ horizon → AC.VoteAt tr.projAC z j e →
+      e.msg.slot = s → AC.VoteExtends (tr.HonestBlocksAt H) e.msg D) :
+    ∀ i, tr.time i ≤ horizon → ∀ y ell e, y ∈ H (tr.time i) →
+      AC.CastAt tr.projAC y i ell e → s < e.msg.slot →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
+  apply selected_result_prefix_votes_of_healthy G S hrun calendar hac hK hcf hβ hpos
+    hawake hs hcatch facts hz0 hzb hsnap hhigh hleft hw hqb hres hBC hcut ho hrb hrt hm
+  intro y i ell e hy hib hc hes _
+  have hslot := (AC.castAt_specU (hac.localRun.upTo (hrun.time_nonneg i)).toU hy
+    (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)).2.1
+  change e.msg.slot = sp.slot (tr.time i) at hslot
+  exact selected_result_stored_locks_of_source_votes hrun calendar hac hK hcf hβ hpos
+    hawake hs hw hy hres hBC hqb hib (by omega) hcut
+    (fun n hn hns q D hyq hqb hD => hsource n hn hns y q D hyq hqb hD)
+
 end Consensus.Goldilocks.Generic
 end
