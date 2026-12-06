@@ -22,12 +22,22 @@ variable {P : Params} {ACP : Type} {acp₀ : ACP} {H : Set (Fin P.n)} {U : Set (
 /-- The part of the FG trace contract that one honest node's execution uses: each honest node
 starts from the initial state and the empty record, and executes its calls (`FGLocalRun.init`,
 `FGLocalRun.exec`, without the coherence of the blocks, which needs `NoColl` over a run). -/
-structure FGExec (acp₀ : ACP) (H : Set (Fin P.n)) (tr : FGTrace P ACP) : Prop where
+structure FGExecWith (law : OnBlockLaw P ACP) (acp₀ : ACP) (H : Set (Fin P.n))
+    (tr : FGTrace P ACP) : Prop where
   /-- Each honest node starts from the initial FG state and the empty record. -/
   init : ∀ y ∈ H, tr.init y = (Store.init acp₀, FG.Record.empty)
   /-- Each call of an honest node executes the FG on its pre-state. -/
   exec : ∀ i ℓ, tr.label i = some ℓ → tr.node i ∈ H →
-    FGLabel.Step (tr.node i) (tr.state (tr.node i) i) ℓ (tr.post i)
+    FGLabel.StepWith law (tr.node i) (tr.state (tr.node i) i) ℓ (tr.post i)
+
+/-- Stock execution specializes the selected block law. -/
+noncomputable abbrev FGExec (acp₀ : ACP) (H : Set (Fin P.n)) (tr : FGTrace P ACP) : Prop :=
+  FGExecWith (OnBlockLaw.stock P ACP) acp₀ H tr
+
+/-- A selected-law FG trace executes the same selected law. -/
+theorem _root_.Consensus.Goldilocks.FGLocalRunWith.toExec {law : OnBlockLaw P ACP}
+    (hr : FGLocalRunWith law acp₀ H U tr) : FGExecWith law acp₀ H tr :=
+  ⟨hr.init, hr.exec⟩
 
 /-- An FG trace with its contract executes the FG at its honest nodes. -/
 theorem _root_.Consensus.Goldilocks.FGLocalRun.toExec (hr : FGLocalRun acp₀ H U tr) :
@@ -35,22 +45,24 @@ theorem _root_.Consensus.Goldilocks.FGLocalRun.toExec (hr : FGLocalRun acp₀ H 
   ⟨hr.init, hr.exec⟩
 
 /-- A labelled cut of an honest node executes its call. -/
-private theorem call_step (hr : FGExec acp₀ H tr) {y : Fin P.n} (hy : y ∈ H) {i : Nat}
+private theorem call_step {law : OnBlockLaw P ACP} (hr : FGExecWith law acp₀ H tr)
+    {y : Fin P.n} (hy : y ∈ H) {i : Nat}
     (hn : tr.node i = y ∧ tr.label i ≠ none) :
-    ∃ ℓ, tr.label i = some ℓ ∧ FGLabel.Step y (tr.state y i) ℓ (tr.post i) := by
+    ∃ ℓ, tr.label i = some ℓ ∧ FGLabel.StepWith law y (tr.state y i) ℓ (tr.post i) := by
   obtain ⟨ℓ, hℓ⟩ := Option.ne_none_iff_exists'.1 hn.2
   refine ⟨ℓ, hℓ, ?_⟩
   rw [← hn.1]
   exact hr.exec i ℓ hℓ (hn.1 ▸ hy)
 
 /-- The store of an honest node before every cut is reachable (from its execution alone). -/
-theorem store_reachable_of_exec (hr : FGExec acp₀ H tr) {y : Fin P.n} (hy : y ∈ H) (i : Nat) :
-    (tr.store y i).Reachable acp₀ := by
+theorem store_reachable_of_execWith {law : OnBlockLaw P ACP} (hr : FGExecWith law acp₀ H tr)
+    {y : Fin P.n} (hy : y ∈ H) (i : Nat) :
+    law.reachable acp₀ (tr.store y i) := by
   induction i with
   | zero =>
-    change (tr.init y).1.Reachable acp₀
+    change law.reachable acp₀ (tr.init y).1
     rw [hr.init y hy]
-    exact .refl
+    exact law.initial _
   | succ i ih =>
     rw [FGTrace.store, Trace.state]
     split_ifs with hnode
@@ -58,14 +70,19 @@ theorem store_reachable_of_exec (hr : FGExec acp₀ H tr) {y : Fin P.n} (hy : y 
       cases ℓ with
       | block B acc =>
         rcases hs with ⟨-, h, -⟩ | ⟨-, -, he⟩
-        exacts [ih.tail (Or.inl ⟨B, h⟩), he ▸ ih]
+        exacts [law.accept_reachable _ _ B _ ih h, he ▸ ih]
       | attestation a =>
         rw [hs]
-        exact ih.tail (Or.inr ⟨a, rfl⟩)
+        exact law.attestation_reachable _ _ a ih
       | attest src signed =>
         rw [hs.1]
         exact ih
     · exact ih
+
+/-- Stock execution specializes the selected-law store invariant. -/
+theorem store_reachable_of_exec (hr : FGExec acp₀ H tr) {y : Fin P.n} (hy : y ∈ H) (i : Nat) :
+    (tr.store y i).Reachable acp₀ :=
+  store_reachable_of_execWith hr hy i
 
 /-- The store of an honest node before every cut is reachable. -/
 theorem store_reachable (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) (i : Nat) :

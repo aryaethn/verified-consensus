@@ -123,6 +123,7 @@ private theorem warm_proposal_store_bounds_at {ini}
   obtain ⟨fg', hfg'⟩ := hacc'.1 rfl
   have hpost : (tu.state z (j + 2 + 1)).fg = fg' := by
     have hcl := (h.cutLaw z hzk _ _ hacc).2.1
+    change (tu.state z (j + 2)).fg.onBlock P = some _ at hcl
     rw [tu.state_succ_of_call hacc]
     rw [hst2, hfg'] at hcl
     exact (Option.some.inj hcl).symm

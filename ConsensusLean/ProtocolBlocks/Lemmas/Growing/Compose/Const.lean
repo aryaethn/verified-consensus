@@ -16,11 +16,12 @@ namespace Growing
 
 variable {A : NodeAC P} {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {H : Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A} {ini : Fin P.n → A.State}
+  {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
 
 /-- The run model with a constant honest set is `Node.LocalRun`. Kept for a downstream consumer. -/
-theorem LocalRun.const_iff :
-    Growing.LocalRun proposer dg (fun _ => H) sg tr ini ↔
-      Node.LocalRun proposer dg H sg tr ini := by
+theorem LocalRunWith.const_iff :
+    Growing.LocalRunWith law labels proposer dg (fun _ => H) sg tr ini ↔
+      Node.LocalRunWith law labels proposer dg H sg tr ini := by
   constructor
   · intro h
     exact
@@ -67,6 +68,12 @@ theorem LocalRun.const_iff :
         block_unforgeable := fun y i B hy hB hp => h.block_unforgeable y hy i B hB hp
         att_unforgeable := fun y i a hy ha hv => h.att_unforgeable y hy i a ha hv
         msg_unforgeable := fun y i m hy hm hs => h.msg_unforgeable y hy i m hm hs }
+
+/-- Constant honesty specializes to the static stock run. -/
+theorem LocalRun.const_iff :
+    Growing.LocalRun proposer dg (fun _ => H) sg tr ini ↔
+      Node.LocalRun proposer dg H sg tr ini :=
+  LocalRunWith.const_iff
 
 end Growing
 

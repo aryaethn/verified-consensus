@@ -215,7 +215,8 @@ theorem record_entry_eq_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     exact har.symm.trans (hXr.symm.trans (source_entry_eq_at hp hchainX ho
       .refl hEB (hrun.time_nonneg k) (leC k) hyk hu hlez hz hX hE
       (hXh.trans (hah.trans hEh.symm)) hXT hET))
-  have horig := hrun.toLocalRun.client_record_origin ht0 hle hy h r
+  have horig := Consensus.Goldilocks.Growing.LocalRun.client_record_origin
+    hrun.toLocalRun ht0 hle hy h r
   rcases or_assoc.symm.mp hr with htarget | hl
   · obtain ⟨k, hki, att, hs, hah, har⟩ := horig.1 htarget
     exact target k hki att hs hah har
@@ -224,7 +225,8 @@ theorem record_entry_eq_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     have hyk : y ∈ H (tr.time k) := hrun.antitone hkt hy
     have hk0 := hrun.time_nonneg k
     obtain ⟨J, hJ, X, hX, hXr, hJX, hJr, hJh, hJT⟩ := signed_fin_pair_entry_at hrun hyk hs hfin
-    obtain ⟨X', _, hX'r, hX'h⟩ := hrun.toLocalRun.signAt_entry hyk hs
+    obtain ⟨X', _, hX'r, hX'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+      hrun.toLocalRun hyk hs
     have hle' := Healing.h_le_of_store_anc (fg_reachable_at hrun hk0 (leC k) hyk) hJX
     rw [hXr, ← hX'r, hX'h] at hle'
     obtain ⟨X'', hX'', hchainX, hX''r, _, _⟩ := signed_sourceChain_at hp
@@ -436,7 +438,9 @@ theorem sign_of_report_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
       have := hp.record_entry_eq_at h0 leR1 hzz hrb hhT (Or.inr (Or.inr hr'))
         ho hB hTB ht hle hy hT rfl hTe
       exact absurd (by rw [hr', this, hTe]) hl'
-    · obtain ⟨k, hk, att, hsk, hah, -⟩ := (hrun.toLocalRun.client_record_origin h0 leR1 hz _ _).1 hb
+    · obtain ⟨k, hk, att, hsk, hah, -⟩ :=
+        (Consensus.Goldilocks.Growing.LocalRun.client_record_origin
+          hrun.toLocalRun h0 leR1 hz _ _).1 hb
       exact ⟨k, att, hsk, (hrun.time_mono hk.le).trans hts'.le, hah⟩
 
 /-- A bounded same-height report of a node honest at the report and at `c_z` supplies the exact

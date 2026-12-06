@@ -26,8 +26,34 @@ variable {P : Params} {A : NodeAC P} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {proposer : Nat → Fin P.n} {H : Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
   {ini : Fin P.n → A.State}
 
+private theorem accept_tree {law : OnBlockLaw P A.Payload} {st st' : Store P A.Payload}
+    {B : A.Blk} (h : law.accept st B st') : st'.tree = insert B st.tree := by
+  obtain ⟨pr, σ', -, hn, -, -, -, rfl⟩ := law.accept_shape _ _ _ h
+  obtain ⟨atts, he⟩ := Store.addAtts_eq
+    (Store.updateFinality
+      { st with blocks := Function.update st.blocks B.root (some B),
+                σ := Function.update st.σ B.root σ' } σ') B.fgPayload
+  rw [he]
+  have hb := (Store.updateFinality_spec
+    { st with blocks := Function.update st.blocks B.root (some B),
+              σ := Function.update st.σ B.root σ' } σ').1
+  ext X
+  change (Store.updateFinality _ σ').blocks X.root = some X ↔
+    X = B ∨ st.blocks X.root = some X
+  rw [hb]
+  dsimp only
+  rw [Function.update_apply]
+  split_ifs with hx
+  · refine ⟨fun e => Or.inl (Option.some.inj e).symm, ?_⟩
+    rintro (rfl | e)
+    · rfl
+    · rw [hx, hn] at e
+      cases e
+  · exact ⟨Or.inr, fun h => h.elim (fun e => (hx (congrArg Block.root e)).elim) id⟩
+
 /-- **The tree of an honest node only grows.** -/
-theorem tree_mono (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+theorem tree_monoWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
     {k i : Nat} (hki : k ≤ i) : (tr.state y k).fg.tree ⊆ (tr.state y i).fg.tree := by
   induction i, hki using Nat.le_induction with
   | base => exact subset_rfl
@@ -36,11 +62,33 @@ theorem tree_mono (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy 
     by_cases hc : ∃ c, tr.CallAt y i c
     · obtain ⟨c, hc⟩ := hc
       rw [tr.state_succ_of_call hc]
-      exact (chain_fg y (.cons (h.cutLaw y hy i c hc) (.nil _)) (fg_reachable h hy i)).2.1
+      have hs := h.cutLaw y hy i c hc
+      cases c with
+      | ac ℓ => rw [hs.2.2.1]
+      | fg ℓ =>
+        cases ℓ with
+        | block B accepted =>
+          cases accepted
+          · rw [hs.2]
+          · rw [accept_tree hs.2.1]; exact Set.subset_insert _ _
+        | attestation a =>
+          rw [hs.1]
+          obtain ⟨atts, he⟩ := Store.onAttestation_eq (tr.state y i).fg a
+          rw [he]; exact subset_rfl
+        | attest C signed =>
+          cases signed
+          · rw [hs.2]
+          · rw [hs.2.1]
     · rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩]
 
+/-- Stock tree growth specializes the selected-law tree writes. -/
+theorem tree_mono (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+    {k i : Nat} (hki : k ≤ i) : (tr.state y k).fg.tree ⊆ (tr.state y i).fg.tree :=
+  tree_monoWith h hy hki
+
 /-- **A block of an honest tree is genesis or was accepted by that node before.** -/
-theorem tree_cases (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+theorem tree_casesWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
     {i : Nat} {X : A.Blk} (hX : X ∈ (tr.state y i).fg.tree) :
     X = P.genesisBlock A.genesisPayload ∨ ∃ k < i, tr.AcceptAt y k X := by
   induction i with
@@ -59,7 +107,6 @@ theorem tree_cases (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy
     by_cases hc : ∃ c, tr.CallAt y i c
     · obtain ⟨c, hc⟩ := hc
       have hlaw := h.cutLaw y hy i c hc
-      have hr := fg_reachable h hy i
       rw [tr.state_succ_of_call hc] at hX
       cases c with
       | ac ℓ => exact old (hlaw.2.2.1 ▸ hX)
@@ -68,12 +115,14 @@ theorem tree_cases (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy
         | block B acc =>
           cases acc with
           | true =>
-            rw [(Store.tree_grows P _ _ _ hr).1 B _ hlaw.2.1] at hX
+            rw [accept_tree hlaw.2.1] at hX
             rcases hX with rfl | hX
             exacts [Or.inr ⟨i, by omega, hc⟩, old hX]
           | false => exact old (hlaw.2 ▸ hX)
         | attestation a =>
-          rw [hlaw.1, (Store.tree_grows P _ _ _ hr).2 a] at hX
+          rw [hlaw.1] at hX
+          obtain ⟨atts, he⟩ := Store.onAttestation_eq (tr.state y i).fg a
+          rw [he] at hX
           exact old hX
         | attest C s =>
           cases s with
@@ -81,6 +130,12 @@ theorem tree_cases (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy
           | some a => exact old (hlaw.2.1 ▸ hX)
     · rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩] at hX
       exact old hX
+
+/-- Stock tree membership specializes the selected-law admission history. -/
+theorem tree_cases (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+    {i : Nat} {X : A.Blk} (hX : X ∈ (tr.state y i).fg.tree) :
+    X = P.genesisBlock A.genesisPayload ∨ ∃ k < i, tr.AcceptAt y k X :=
+  tree_casesWith h hy hX
 
 /-- **An accepted block has its digest as root, its slot's proposer, and a root not held
 before** (so not the genesis root). -/

@@ -96,7 +96,7 @@ theorem acBlock_prev_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
     {B : (goldilocksNode sp).Blk} (hc : tr.CallAt y i (.ac ℓ)) (hb : ℓ.call = .block B) :
     ∃ i', i = i' + 1 ∧ tr.CallAt y i' (.fg (.block B true)) ∧ tr.time i' = tr.time i :=
-  hrun.toLocalRun.acBlock_prev hy hc hb
+  Consensus.Goldilocks.Growing.LocalRun.acBlock_prev hrun.toLocalRun hy hc hb
 
 /-- An FG acceptance of a node honest at it is followed at once by the AC block call. -/
 theorem accept_next_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
@@ -105,7 +105,7 @@ theorem accept_next_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hc : tr.CallAt y i (.fg (.block B true))) :
     ∃ ℓ : ACLabel (goldilocksNode sp), tr.CallAt y (i + 1) (.ac ℓ) ∧ ℓ.call = .block B ∧
       tr.time (i + 1) = tr.time i :=
-  hrun.toLocalRun.accept_next hy hc
+  Consensus.Goldilocks.Growing.LocalRun.accept_next hrun.toLocalRun hy hc
 
 /-- **The finite Sleepy service under growing faults** from AC message service and node
 acceptance relay (senders honest at the send, recipients at the reading call); the AC acceptance
@@ -125,7 +125,8 @@ theorem sleepyServiceBefore_of_message_relay_at
     Compose.Growing.SleepyServiceBefore tr H sp.Δ b := by
   refine ⟨sp.toParams.hΔ, message, ?_, relay⟩
   intro x i B hx hacc hai y j ℓ hy hc hdb hdl hanc
-  exact hrun.toLocalRun.acRelayBefore relay hx hacc hai hy hc hdb hdl hanc
+  exact Consensus.Goldilocks.Growing.LocalRun.acRelayBefore
+    hrun.toLocalRun relay hx hacc hai hy hc hdb hdl hanc
 
 end Consensus.Goldilocks.Obligations.Growing
 

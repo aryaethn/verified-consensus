@@ -231,6 +231,7 @@ private theorem simTraceWith_signCalendar (H : Time → Set (Fin (Fintype.card V
     (simTraceWith e rho due).SignCalendarAt (runProposer rho hn) (digestOf e rho) H due := by
   intro y j t x b _ hg
   obtain ⟨hne, hcuts, hrange⟩ := hg
+  dsimp only [RunTrace.stockLabels] at hne hcuts hrange
   obtain ⟨⟨ℓ, hℓ, cs₀, hcs⟩, hiff⟩ := tick_cuts (runProposer rho hn) (digestOf e rho) y
     ((simTraceWith e rho due).state y j) t x b
   -- the first cut of the group is the engine tick `i` of `y` at `t`

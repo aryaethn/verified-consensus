@@ -42,10 +42,11 @@ theorem ResetPremisesUpTo.not_genesis_above_at {cm : Time → Finset (Fin sp.n)}
   have hi0 := hrun.time_nonneg i
   have hle : ∀ q < i, tr.time q ≤ tr.time i := fun _ hq => hm hq.le
   have hx := hrun.antitone (le_max_right _ _) ho.1
-  have hreach := hrun.toLocalRun.reachable_at hi0 hle hx
+  have hreach := Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun hi0 hle hx
   have hgm := Store.genesis_mem hreach
   have heq : G = sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload :=
-    (hrun.toLocalRun.coherent hp.noColl).1 hGU ⟨x, i, tr.time i, hi0, hle, hx, hgm⟩ hg
+    (Consensus.Goldilocks.Growing.LocalRun.coherent hrun.toLocalRun hp.noColl).1
+      hGU ⟨x, i, tr.time i, hi0, hle, hx, hgm⟩ hg
   have hGx : G ∈ (tr.state x i).fg.tree := heq ▸ hgm
   have hh := hp.high_of_anc_at ho hi0 hle hx hGx hBG
   rw [heq, show (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload).root =
@@ -55,7 +56,7 @@ theorem ResetPremisesUpTo.not_genesis_above_at {cm : Time → Finset (Fin sp.n)}
   have hxZ := hrun.antitone (le_max_left _ _) ho.1
   have hZ0 : 0 ≤ cutZ sp.toParams g := by
     linarith [lt_cutZ sp g, AC.gbar_nonneg g, sp.toParams.hΔ]
-  have hreachZ := hrun.toLocalRun.reachable_at hZ0 hkZ.1 hxZ
+  have hreachZ := Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun hZ0 hkZ.1 hxZ
   have hGZ := Store.genesis_mem hreachZ
   have hbnd := (Store.cache_invariants _ _ _ _ hreachZ).2.2.2.2.1 _ hGZ
   rw [show (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload).root =

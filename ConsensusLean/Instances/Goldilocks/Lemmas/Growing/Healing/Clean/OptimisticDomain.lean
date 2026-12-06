@@ -49,7 +49,8 @@ private theorem catch_ac {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
         Anc (tr.HonestBlocksAt H) ell.frame.F B →
         ∃ k ≤ j, tr.projAC.AcceptAt y k B ∧ tr.time k < AC.gbar g + 2 * sp.Δ := by
   intro x q D hqH hq hg p i ell hpH hci hti _ hFD
-  exact hp.run.toLocalRun.acCatchAt hp.catchUp hqH hq hg hpH hci hti hFD
+  exact Consensus.Goldilocks.Growing.LocalRun.acCatchAt hp.run.toLocalRun
+    hp.catchUp hqH hq hg hpH hci hti hFD
 
 /-- **A clean optimistic source has the vote domain** of every later vote of a node honest at it
 through the horizon, given the earlier votes of nodes honest at them, inside the deep quarantine

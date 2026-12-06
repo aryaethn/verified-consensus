@@ -40,17 +40,27 @@ variable {sp}
 /-- **A run of the Goldilocks protocol** (claims §"Runs"): a run of the node with the AC, the
 vote's validator as the signer of a message, and the genesis block's root the digest of its
 content. -/
-structure GoldilocksRun (proposer : Nat → Fin sp.n)
+structure GoldilocksRunWith (law : OnBlockLaw sp.toParams (Payload sp.n))
+    (labels : RunTrace.EventLabels (goldilocksNode sp)) (proposer : Nat → Fin sp.n)
     (dg : Digest (List (FG.Att sp.n)) (Payload sp.n)) (H : Set (Fin sp.n))
     (tr : GoldilocksTrace sp)
     (ini : Fin sp.n → (goldilocksNode sp).State := fun _ => (goldilocksNode sp).initial) :
     Prop
-    extends Node.LocalRun proposer dg H (fun v : Vote sp.n => v.val) tr ini where
+    extends toLocalRun :
+      Node.LocalRunWith law labels proposer dg H (fun v : Vote sp.n => v.val) tr ini where
   /-- The genesis block's root is the digest of its content: the premise `FGProjection` and
   C0.3 take over any AC (the Lean genesis root is a parameter). -/
   genesis_root_ok : (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload).RootOk dg
   /-- The AC starts are starts up to the vote permission. -/
   vstart : ∀ y, AC.VoteStart sp.genesisRoot (ini y)
+
+/-- The stock Goldilocks run uses the stock block handler and event supplier. -/
+noncomputable abbrev GoldilocksRun (proposer : Nat → Fin sp.n)
+    (dg : Digest (List (FG.Att sp.n)) (Payload sp.n)) (H : Set (Fin sp.n))
+    (tr : GoldilocksTrace sp)
+    (ini : Fin sp.n → (goldilocksNode sp).State := fun _ => (goldilocksNode sp).initial) : Prop :=
+  GoldilocksRunWith (OnBlockLaw.stock sp.toParams (Payload sp.n))
+    (tr.stockLabels proposer dg) proposer dg H tr ini
 
 end Consensus.Goldilocks
 

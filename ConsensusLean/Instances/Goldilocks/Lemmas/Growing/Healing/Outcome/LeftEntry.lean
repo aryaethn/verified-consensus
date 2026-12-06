@@ -48,14 +48,16 @@ theorem left_entry_origin_at
       ∃ d < k, tr.SignAt v d att ∧ att.T = E.root ∧
         ∃ r < d, ∃ l O, HighOrigin tr H g v r l O ∧
           Anc (tr.HonestBlocksAt H) E O := by
-  have hU := hrun.toLocalRun.coherent hnc
+  have hU := Consensus.Goldilocks.Growing.LocalRun.coherent hrun.toLocalRun hnc
   obtain ⟨W, hW, att, ha, haT, haHz⟩ := Healing.honest_att_of_left
     (Compose.Growing.reachable_at hrun ht hy hle) hq hET hEC hlt
   have haH := hrun.antitone (le_max_right _ _) haHz
-  obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+  obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+    hrun.toLocalRun ht hle hy hW ha haH
   have hdk := hd.trans hi
   have hv := hrun.antitone (hle d hdk) haH
-  obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
+  obtain ⟨E', hE', hE'r, hE'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+    hrun.toLocalRun hv hs
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun _ h => ⟨y, k, t, ht, hle, hy, h⟩
   have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
@@ -223,11 +225,12 @@ theorem signed_row_lock_member_before_at
     obtain ⟨X, hX, row, hrow, rfl, hrowF⟩ := hQv w hwQ
     have hwj := hrun.antitone (le_max_right _ _) hwH
     obtain ⟨m, hmj, _, k, hkm, hsign⟩ :=
-      hrun.toLocalRun.held_att_signed hj0 hlej hvj hX hrow hwj
+      Consensus.Goldilocks.Growing.LocalRun.held_att_signed hrun.toLocalRun hj0 hlej hvj hX hrow hwj
     have hkj := hkm.trans hmj
     have hkd : k < d := hkj.trans hjd
     have hvk := hrun.antitone (hrun.time_mono hkj.le) hwj
-    obtain ⟨E', hE', hEr', hEh'⟩ := hrun.toLocalRun.signAt_entry hvk hsign
+    obtain ⟨E', hE', hEr', hEh'⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+      hrun.toLocalRun hvk hsign
     have hU := Compose.Growing.honest_blocks_coherent hrun hnc
     have hE'U : E' ∈ tr.HonestBlocksAt H :=
       ⟨row.val, k, tr.time k, hrun.time_nonneg k, fun _ hq => hrun.time_mono hq.le, hvk, hE'⟩
@@ -236,7 +239,8 @@ theorem signed_row_lock_member_before_at
     have hd0 := hrun.time_nonneg d
     have hled : ∀ q < d, tr.time q ≤ tr.time d := fun _ hq => hrun.time_mono hq.le
     obtain ⟨E, hE, hEr, hEC, _, _, _, hFh⟩ := Healing.Store.entry_of_createAtt
-      (hrun.toLocalRun.reachable_at hd0 hled hv) hsrc (hrun.cutLaw v d _ hcall hv).1
+      (Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun hd0 hled hv)
+      hsrc (hrun.cutLaw v d _ hcall hv).1
     have hFj : src ∈ (tr.state v j).fg.tree := hsrcF ▸ hFm
     have hσ := σ_eq_honest_at hrun hnc hj0 hlej hvj hd0 hled hv hFj hsrc
     have hE'j : E' ∈ (tr.state v j).fg.tree := he ▸ hFm
@@ -259,7 +263,8 @@ theorem signed_row_lock_member_before_at
   have hd := hrun.time_nonneg d
   have hle : ∀ q < d, tr.time q ≤ tr.time d := fun _ hq => hrun.time_mono hq.le
   obtain ⟨E, hE, hEr, hEC, -⟩ := Healing.Store.entry_of_createAtt
-    (hrun.toLocalRun.reachable_at hd hle hv) hsrc (hrun.cutLaw v d _ hcall hv).1
+    (Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun hd hle hv)
+    hsrc (hrun.cutLaw v d _ hcall hv).1
   exact ⟨E, ⟨v, d, _, hd, hle, hv, hE⟩, hEr, r, hrd, s, D, D,
     healedMemberBefore_iff.2
       (Or.inr (Or.inl ⟨hfloor, v, r, hrd, hvr, (hrun.time_mono hrd.le).trans hdb, hlock⟩)),
@@ -319,14 +324,16 @@ theorem left_entry_covered_before_at
       (H (max (cutZ sp.toParams g) u))ᶜ.ncard < sp.toParams.fg.q) :
     ∃ W ∈ (tr.state y k).fg.tree, ∃ att ∈ W.fgPayload, ∃ v ∈ H (max (cutZ sp.toParams g) t),
       ∃ d < k, tr.SignAt v d att ∧ att.T = E.root ∧ CoveredBefore tr H g a b (sp.slot t) k E := by
-  have hU := hrun.toLocalRun.coherent hnc
+  have hU := Consensus.Goldilocks.Growing.LocalRun.coherent hrun.toLocalRun hnc
   obtain ⟨W, hW, att, ha, haT, haHz⟩ := Healing.honest_att_of_left
     (Compose.Growing.reachable_at hrun ht hy hle) hq hET hEC hlt
   have haH := hrun.antitone (le_max_right _ _) haHz
-  obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+  obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+    hrun.toLocalRun ht hle hy hW ha haH
   have hdk := hd.trans hi
   have hv := hrun.antitone (hle d hdk) haH
-  obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
+  obtain ⟨E', hE', hE'r, hE'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+    hrun.toLocalRun hv hs
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun _ h => ⟨y, k, t, ht, hle, hy, h⟩
   have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
