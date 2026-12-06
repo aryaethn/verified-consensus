@@ -6524,3 +6524,29 @@ endpoint. That matches §75c: the reader needs only the restored gate.
   §75c.
 - The margin is 2Δ, and it comes from the budget being 4k−5 rather than 4k. Nothing replaces the
   pre-stop row, because one is always there.
+
+**§74d (C-inv's correction of §74c). The wording in §74c was wrong; its conclusion stands.**
+
+1. **C-inv is right about the deadline call.** `tryHead` (Spec/AC.lean:283) returns A unchanged only
+   if `¬joined ∨ voted = s ∨ deadline < t`.
+   - At t = deadline = ts(s)+Δ, a joined node that has not voted runs `walk`. The walk applies
+     `unlock` to the `live` locks, and the resulting U (with `voted := s`) is stored, even when
+     `¬mayHead s` and nothing is emitted.
+   - So "tryHead after the deadline returns A unchanged" holds only for t > deadline. The deadline
+     tick itself rewrites locks.
+2. **The run cannot place that rewrite after e.** x = q = ⟨X,FULL⟩ is a terminal FULL selection with
+   ≥ ¾c actual signers.
+   - Faulty seats are fewer than ¾c, since the drained/healthy committee has an honest majority, so
+     some honest ballots ⪰ ⟨X,FULL⟩ are counted.
+   - Honest early casts target the current-slot block, PENDING (`early_cast_target_slot`). An
+     honest ballot ⪰ ⟨X,FULL⟩ that is not ⪰ a slot-m block is therefore a deadline cast, emitted at
+     ts(m)+Δ.
+   - At equal clock y's tick precedes deliveries (`deadline_cast_is_tick`, §72i). So y's own
+     deadline tryHead runs before it can hold those ballots, i.e. before e.
+   - After e, the only lock-writing calls before ts(m)+2Δ are `optimistic` ones (tryHead with
+     t > deadline is a no-op). Each of them re-adds the fresh selection ⪰ x.
+   - If y voted early, its deadline call is a no-op anyway.
+   - **So there is no valid run in which a ready pre-cutoff read sees no stored lock ⪰ x.**
+3. **HealthyReadPoint.healed is not threatened.** §74b/§74c stand. If the honest support could
+   include an early cast, x would be below a current-slot ⟨B,PENDING⟩, and the selection would be
+   that deeper node. That is §71/§74's strict case, which A closed via `precall_full_ready`.
