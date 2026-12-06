@@ -1,10 +1,10 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PreBaseTip
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReadFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PreDrainLow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
@@ -248,42 +248,21 @@ private theorem compatible_of_below (hv : (epbsSystem ep V).Valid r)
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hxb hab)
   · exact Or.inr (hab.trans hbx)
 
-/-- **Named input: the reader's pre-drain lock origins are comparable with the opening.** For an
-honest confirmation `w` of slot `m` with `B.slot + 1 ≤ m + k` and `m < B.slot`, made after the
-reset cut and by the reset's drain time, every lock `L` of slot `m` held at the end of that event
-with `L.target ⪯ w` has a target comparable with `⟨B, PENDING⟩`. (Vacuous when the opening is `k`
-slots past the drain time; otherwise these are the post-reset writes of older slots before the
-drain that can leave a lock still live at `ts(B.slot) + 6Δ`.) -/
-def PreDrainOrigins (r : (epbsSystem ep V).Run) (g aR : Time) (B : Beacon (Fintype.card V)) :
-    Prop :=
-  ∀ v i p m w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
-    evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
-    SlottedConfirmation r v i p m w →
-    ∀ L ∈ (Reads.atCut r v (i + 1)).node.ac.locks, L.slot = m → RunExtends r L.target w →
-      CompatibleNodes r ⟨B.root, .pending⟩ L.target
-
-theorem preDrainOrigins_iff {g aR : Time} {B : Beacon (Fintype.card V)} :
-    PreDrainOrigins r g aR B ↔
-    ∀ v i p m w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
-      evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
-      SlottedConfirmation r v i p m w →
-      ∀ L ∈ (Reads.atCut r v (i + 1)).node.ac.locks, L.slot = m → RunExtends r L.target w →
-        CompatibleNodes r ⟨B.root, .pending⟩ L.target := Iff.rfl
-
 /-- **`LiveLockOrigins` in a drained run.** Each live lock's origin is its own slotted writer
 (`lockOrigin_slotted_atCut`), of a slot `m ≥ B.slot + 1 − k` (`lockExpiry_atCut`). For
 `m ≥ B.slot` it has an honest supporter of slot `m` (`confirmation_honestSupporter`), which targets
 the opening for `m = B.slot` (unanimity) and extends it for `m = B.slot + 1` (`opening_heads_next`).
 For `m < B.slot`, after the drain time the confirmation carry (`carriedOn_confLock_drained`,
-clause 2) puts it below the honest opening casts; before the drain time it is `PreDrainOrigins`. -/
+clause 2) puts it below the honest opening casts; before the drain time the lock of its slot held
+at the end of the writing event is below the opening (`preDrain_lock_below_opening`). -/
 theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
-    {y : V} (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC))
-    (pre : PreDrainOrigins r g aR B) : LiveLockOrigins r B y := by
+    {y : V} (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC)) :
+    LiveLockOrigins r B y := by
   have hv := hclean.1
   have hnc := hclean.2
   have : Nonempty V := ⟨y⟩
@@ -358,7 +337,9 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
             exact_mod_cast (show (max g 0 / (4 * r.1.ΔAC)).toNat + 3 < l.slot by omega)
           nlinarith
         linarith
-      exact pre y i' p l.slot w hon hrc hpre hlo hlt hsc L hL hLs hLw
+      exact Or.inr (preDrain_lock_below_opening hclean hB margin deadline hD hAdm unanimous
+        (l := L) hon hrc hpre (hLs ▸ hlo) (hLs ▸ hlt) (hLs ▸ hsc) rfl hL
+        (by obtain ⟨F, hF, -⟩ := hLw; exact ⟨F, hF, .refl⟩) hLw)
     · -- after the drain time: the confirmation carry, below the honest opening casts
       have hC := (carriedOn_iff.mp carried) y i' p w l.slot hconf hpost hiz hon trivial
       have hkz : r.2.cutTime (j₀ + 1) ≤ z := by
@@ -385,49 +366,6 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
       exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc
         (opening_heads_next hclean hB margin deadline hD hAdm unanimous c jc hc hcsB hcz)
         (hLw.trans hwc))
-
-/-- **`PreDrainOrigins` from its two halves.** A high unvetoed pre-drain origin is below a reset
-source of slot at most its own (`writtenSourceLockAt_of_parts`, given SC2's named inputs
-`RegularResultMajority` and `OptimisticSelectionInputs` to the drain time), and the source is below
-the honest opening cast (`resetSource_below_ballot`); the vetoed or low origins are `low`. -/
-theorem preDrainOrigins_of_parts (hclean : CleanRun r) {g aR z : Time} {i : Nat}
-    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
-    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
-    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
-    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) [Nonempty V]
-    (hR : RegularResultMajority r g (slotStart r (drainTime ep r aR)))
-    (hO : OptimisticSelectionInputs r g (slotStart r (drainTime ep r aR)))
-    (low : ∀ v i p m w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
-      evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
-      SlottedConfirmation r v i p m w →
-      ¬ (UnvetoedEventAt r v i p w m ∧ HighAt r (resetHeight r g) w.root) →
-      ∀ L ∈ (Reads.atCut r v (i + 1)).node.ac.locks, L.slot = m → RunExtends r L.target w →
-        CompatibleNodes r ⟨B.root, .pending⟩ L.target) :
-    PreDrainOrigins r g aR B := by
-  have hv := hclean.1
-  have hnc := hclean.2
-  have hΔ := r.1.ΔAC_pos
-  have htime := proposed_evtTime hB.1
-  have margin' : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := htime ▸ margin
-  have deadline' : slotStart r B.slot + 6 * r.1.ΔAC ≤ z := htime ▸ deadline
-  obtain ⟨a₀, j₀, ha₀, ha₀s, ha₀t, ha₀z⟩ :=
-    opening_cast_of_drained hclean hB margin' deadline' hD unanimous
-  have hdz : slotStart r (drainTime ep r aR) ≤ z := by
-    have h : slotStart r (drainTime ep r aR) ≤ slotStart r B.slot :=
-      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hD.2.2.2.2.1) (by linarith only [hΔ])
-    linarith
-  intro v i' p m w hon hrc hpre hlo hlt hsc L hL hLs hLw
-  by_cases hhigh : UnvetoedEventAt r v i' p w m ∧ HighAt r (resetHeight r g) w.root
-  · obtain ⟨l, n, hl, hwl, hlm⟩ :=
-      writtenSourceLockAt_of_parts hv hnc hdz hR hO hon hrc hpre hhigh.1 hhigh.2
-    have hkz : r.2.cutTime (j₀ + 1) ≤ z := by
-      change r.2.cutTime (j₀ + 1) ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC at ha₀z
-      change 4 * r.1.ΔAC * B.slot + 6 * r.1.ΔAC ≤ z at deadline'
-      linarith
-    have hlB := resetSource_below_ballot hv hnc hD hAdm hl ha₀ hkz (by omega)
-    exact Or.inr (hLw.trans (ha₀t ▸ hwl.trans hlB))
-  · exact low v i' p m w hon hrc hpre hlo hlt hsc hhigh L hL hLs hLw
 
 /-- **The opening batch's evidence in a drained run.** For a ready reader at the opening's regular
 deadline, the consumer-form batch evidence holds, given the opening's HEAD unanimity and the
