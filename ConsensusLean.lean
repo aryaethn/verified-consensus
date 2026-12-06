@@ -281,6 +281,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accounta
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
