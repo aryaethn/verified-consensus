@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotViable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Safe
@@ -447,7 +448,9 @@ record at the call.** At each AC call `(j, p)` from the selection `(j₀, q)` of
 its finalized tip is below `x` (the post-event tip is anchored and not above `x`); honest rows
 name blocks comparable with `c`, so blocks on `c`'s line are viable; FULL payloads strictly below
 `c` are ready in the call's pre-state (`armed_call_ready_below`), and a FULL read equal to the
-record is ready by the premise `hready` (its sample can arrive after the selection). The read
+record is ready by the premise `hready` (its sample can arrive after the selection). The
+domain is stated for any state `A'` whose payload pools contain the call's pre-state's, such as
+the call's state after receiving its message. The read
 must lie below the record (`hxc`; a read at the finalized floor above an older record can be
 absent from earlier stores). -/
 theorem readDomainAlong_of_sleepy_ready (hrun : SleepyRun r) (hfr : AnchoredFrames r)
@@ -464,14 +467,15 @@ theorem readDomainAlong_of_sleepy_ready (hrun : SleepyRun r) (hfr : AnchoredFram
         ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
           (eventLog r y j)[p]? = some e → (j = j₀ → q ≤ p) →
         ∀ ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j))), e.cut = .ac ℓ →
+        ∀ A' : State (Fintype.card V), AC.GrowsPayload (eraseState e.acPre) A' →
           (x = c → x.status = .full → ∀ B ∈ (eraseFrame ℓ.frame).tree, B.root = x.root →
-            ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id) →
+            ReadyPayload B A'.holds A'.sampled id) →
           let Φ := eraseFrame ℓ.frame
           Extends Φ ⟨Φ.F.root, .pending⟩ x ∧
-            AC.domain (Family.params (Reads.atCut r y j)) (eraseState e.acPre) Φ Φ.tree x := by
+            AC.domain (Family.params (Reads.atCut r y j)) A' Φ Φ.tree x := by
   have hv := hrun.1.1
   have hnc := hrun.1.2
-  intro y i k hik hiR hkR j₀ q s hj₀ hsel x c hxc j hj₀j hjk hnf p e he hqp ℓ hℓ hready Φ
+  intro y i k hik hiR hkR j₀ q s hj₀ hsel x c hxc j hj₀j hjk hnf p e he hqp ℓ hℓ A' hA' hready Φ
   have hi : HonestCut r y i := ⟨hiR.1, hiR.2.1⟩
   have hk : HonestCut r y k := ⟨hkR.1, hkR.2.1⟩
   have hj1 : HonestCut r y (j + 1) := honestCut_of_le hv (by omega) hk
@@ -590,7 +594,8 @@ theorem readDomainAlong_of_sleepy_ready (hrun : SleepyRun r) (hfr : AnchoredFram
     · exact hready hne hfull (eraseBlock X) (by rw [hframe]; exact memΦ hX hFX)
         ((eraseBlock_root' X).trans hXr)
     have hbelow := armed_call_ready_below hv he hℓ (by rw [hframe]; exact hxcΦ) hne
-    refine hbelow (eraseBlock X) (by rw [hframe]; exact memΦ hX hFX) ?_
+    refine readyPayload_mono (hbelow (eraseBlock X) (by rw [hframe]; exact memΦ hX hFX) ?_)
+      (AC.growsPayload_iff.mp hA').1 (AC.growsPayload_iff.mp hA').2
     change Extends _ ⟨X.root, .full⟩ x
     rw [hXr, ← hfull]
   by_cases hxeq : x = c
@@ -653,7 +658,7 @@ theorem readDomainAlong_of_sleepy_le (hrun : SleepyRun r) (hfr : AnchoredFrames 
             AC.domain (Family.params (Reads.atCut r y j)) (eraseState e.acPre) Φ Φ.tree x := by
   intro y i k hik hiR hkR j₀ q s hj₀ hsel x c hxc hres j hj₀j hjk hnf p e he hqp ℓ hℓ
   exact readDomainAlong_of_sleepy_ready hrun hfr hsafe y i k hik hiR hkR j₀ q s hj₀ hsel hxc j
-    hj₀j hjk hnf p e he hqp ℓ hℓ fun hxc' hfull => by
+    hj₀j hjk hnf p e he hqp ℓ hℓ _ (AC.GrowsPayload.refl _) fun hxc' hfull => by
       rcases hres with h | h
       · exact absurd hxc' h
       · exact absurd hfull h
