@@ -7285,3 +7285,15 @@ block) whose whole line is in `voterDomainSet`.
    whether the FG part of §80e is realisable: a timeout to hmax through late old-slot blocks while a
    pre-freeze rival V at hmax−1 stays viable. FG attestation times are multiples of Δ (§80b), so rows
    signed at ts(s+1) can reach y's early call.
+
+**§80g: the (β) producer.** Claim: "at a restored late cast, the post-unlock anchor is ⪰ P, or every
+z ⪯ P is in dq".
+- This is exactly the negation of §80f §3. For a fresh joiner the anchor is F (no live locks), and
+  in §80e's run dq misses Bx's line.
+- In that run every honest row is comparable with P. dq misses Bx's line because of *stamps* (the
+  restricted voterSet holds the pre-freeze viable V and no viable block ⪰ Bx), not because of a
+  lock or row on the competing branch. So the suggested route "no lock ⪰ P ⇒ anchor ≤ P ⇒ rows
+  comparable with P suffice" fails at its last step.
+- The producer is true iff §80e's FG run is not realisable. No route avoids that question.
+- If C-inv refutes §80e, the route is the second arm via `frozen_viable_line` with the timing binder
+  as proved: deadline casts per §80b, and case (i) for early casts.
