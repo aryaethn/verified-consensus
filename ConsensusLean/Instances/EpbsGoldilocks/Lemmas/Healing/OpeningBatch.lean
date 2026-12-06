@@ -275,7 +275,8 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
   have hgk := gstSlot_add_le_of_drained hD
   have hDdt := drainedAt_drainTime hD
   have hdt : drainTime ep r aR ≤ B.slot := hD.2.2.2.2.1
-  have carried := carriedOn_confLock_drained hv hnc hDdt hAdm (gst_margin_of_drained hDdt).le le_rfl
+  have carried := carriedOn_confLock_drained hv hnc hDdt hAdm (gst_margin_of_drained hDdt).le
+    (le_add_of_nonneg_right zero_le_one)
   obtain ⟨a₀, j₀, ha₀, ha₀s, ha₀t, ha₀z⟩ :=
     opening_cast_of_drained hclean hB margin' deadline' hD unanimous
   have hmono {u w : Nat} (huw : u ≤ w) : slotStart r u ≤ slotStart r w :=
@@ -404,7 +405,7 @@ theorem openingBatchInputHeads_of_drained (hclean : CleanRun r) {g aR z : Time} 
     change max g 0 + 10 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (B.slot : Time)
     have hkt : (2 : Time) ≤ ep.k := by exact_mod_cast hk
     nlinarith
-  have carried := carriedOn_confLock_drained hv hnc hD hAdm hb le_rfl
+  have carried := carriedOn_confLock_drained hv hnc hD hAdm hb (le_add_of_nonneg_right zero_le_one)
   refine Or.inr fun j e ℓ hev _ _ hj _ _ _ => ⟨fun l hl hexp => ?_, ?_⟩
   · rcases origins j hev l hl hexp with ⟨v, i', p, m, w, hij, hon, hconf, hLw, halt⟩ | hcmp
     swap

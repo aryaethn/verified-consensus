@@ -407,7 +407,7 @@ theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     (carry : CarriedOn r g z d z (fun _ _ => True)) {x q : Node} {s : Nat}
     (hx : RunExtends r x q)
-    (hq : (∃ l n, ResetSources r g z l n ∧ RunExtends r q l.target ∧ l.slot < s) ∨
+    (hq : (∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
       ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
         r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
     ∀ c i, EmittedAt r c i → c.slot = s → r.2.cutTime (i + 1) ≤ z →
@@ -415,8 +415,9 @@ theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
   intro c i hc hs hiz
   rcases hq with hreset | hconf
   · obtain ⟨l, n, hl, hql, hls⟩ := hreset
-    exact runExtends_trans (runExtends_trans hx hql)
-      (resetSource_below_ballot hv hnc hD hAdm hl hc hiz (hs ▸ hls))
+    obtain ⟨R, hR, hRr⟩ := hl.root hv
+    exact runExtends_trans (runExtends_trans (runExtends_trans hx hql)
+      (effTarget_runExtends hR hRr)) (resetSource_below_ballot hv hnc hD hAdm hl hc hiz (hs ▸ hls))
   · obtain ⟨v, e, p, m, hw, hd, hez, hon, hms⟩ := hconf
     have hcarry := (carriedOn_iff.mp carry v e p q m hw hd hez hon trivial).2.1
     exact runExtends_trans hx (hcarry c i hc (hs ▸ hms) hiz)
@@ -483,8 +484,9 @@ theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b d z : Time} {
     (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
     (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 3 * r.1.ΔAC)))
     (hik : i < k) (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
-    (older : ∀ q, RunExtends r (confirmedReadAtCut r y j) q → HealedQ r g d z (fun _ _ => True) q →
-      (∃ l n, ResetSources r g z l n ∧ RunExtends r q l.target ∧ l.slot < s) ∨
+    (older : ∀ q, RunExtends r (confirmedReadAtCut r y j) q →
+      HealedQ r g d z (fun _ _ => True) q →
+      (∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
         ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
           r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
     let x := confirmedReadAtCut r y j
@@ -655,8 +657,27 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
     exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
   · exact live h
 
-/-- The three conclusions of `HealthyReadPoint.healed`, using the opening's regular deadline
-`d` as the base of the confirmation family. A record written at or before `d` uses the
+/-- A drain at `u` gives `max g 0 + 10Δ < ts u` (the drained slot is `2k + 8` past the GST's). -/
+private theorem gst_margin_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :
+    max g 0 + 10 * r.1.ΔAC < slotStart r u := by
+  have hΔ := r.1.ΔAC_pos
+  have hgk := gstSlot_add_le_of_drained hD
+  have hk := ep.two_le_k
+  have hq0 : 0 ≤ max g 0 / (4 * r.1.ΔAC) := Int.ediv_nonneg (le_max_right g 0) (by linarith)
+  have hmod := Int.emod_lt_of_pos (max g 0) (show (0 : Time) < 4 * r.1.ΔAC by linarith)
+  have hdiv := Int.emod_add_mul_ediv (max g 0) (4 * r.1.ΔAC)
+  have hslot : (((max g 0 / (4 * r.1.ΔAC)).toNat : Nat) : Time) + 2 * ep.k + 8 ≤ u := by
+    exact_mod_cast hgk
+  have hto : (((max g 0 / (4 * r.1.ΔAC)).toNat : Nat) : Time) = max g 0 / (4 * r.1.ΔAC) :=
+    Int.toNat_of_nonneg hq0
+  have hmod0 := Int.emod_nonneg (max g 0) (show (4 * r.1.ΔAC : Time) ≠ 0 by linarith)
+  change max g 0 + 10 * r.1.ΔAC < 4 * r.1.ΔAC * (u : Time)
+  have hkt : (2 : Time) ≤ ep.k := by exact_mod_cast hk
+  nlinarith
+
+/-- The three conclusions of `HealthyReadPoint.healed`, using `ts(B.slot) − 1` as the base of
+the confirmation family (after `max g 0 + 10Δ` by the drain), so that every record above the
+opening is a post-base confirmation output; a record written at or before the base uses the
 pre-base input. The same raw-head coverage condition serves both forward reads and
 the opening prefix; opening confirmation transport is supplied separately. -/
 theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
@@ -666,7 +687,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
-    PreBaseTipCovered r g d z d (fun _ _ => True) →
+    PreBaseTipCovered r g (slotStart r B.slot - 1) z d (fun _ _ => True) →
     ((∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
       confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
@@ -690,18 +711,20 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
   have htime := proposed_evtTime hB.1
   have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
     simpa only [htime] using margin
-  have hb : max g 0 + 10 * r.1.ΔAC ≤ d := by
+  have hb : max g 0 + 10 * r.1.ΔAC ≤ slotStart r B.slot - 1 :=
+    Int.le_sub_one_of_lt (gst_margin_of_drained hD)
+  have hbu : 4 * r.1.ΔAC * B.slot ≤ slotStart r B.slot - 1 + 1 := by
+    rw [sub_add_cancel]; rfl
+  have hbd : slotStart r B.slot - 1 ≤ d := by
     dsimp only [d]
-    linarith only [hslotMargin]
-  have hbu : 4 * r.1.ΔAC * B.slot ≤ d :=
-    le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)
+    linarith only [r.1.ΔAC_pos]
   have hdz : d ≤ z := by simpa only [htime] using deadline
-  have hmargin : g + 6 * r.1.ΔAC ≤ d := by
+  have hmargin : g + 6 * r.1.ΔAC ≤ slotStart r B.slot - 1 := by
     linarith only [le_max_left g 0, r.1.ΔAC_pos, hb]
   refine ⟨?_, ?_, ?_⟩
   · intro y w j k hj hk hjz hkz hy hw
     rw [htime] at hj hk
-    exact healedReads_compatible_drained hclean.1 hclean.2 hD hAdm hb hbu le_rfl hdz pre
+    exact healedReads_compatible_drained hclean.1 hclean.2 hD hAdm hb hbu hbd hdz pre
       hy hw hj hk hjz hkz
   · intro y j k hjk hj hkz hy hk
     rw [htime] at hj
@@ -714,9 +737,10 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin
       (fun _ _ => True)
     exact confirmed_forward_of_comparable_writes hclean hjk hon
-      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
-        (confirmationCarried_iff.mpr carried) (carried.mono le_rfl hdz) same
-        (fun _ _ _ _ _ _ _ _ _ => trivial) pre le_rfl hjk hy hk hj hkz)
+      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD
+        (effStatusCarried_of_drained hclean.1 hclean.2 hD hAdm)
+        (confirmationCarried_iff.mpr (carried.mono hbd le_rfl)) (carried.mono le_rfl hdz) same
+        (fun _ _ _ _ _ _ _ _ _ => trivial) pre hbd hjk hy hk hj hkz)
       (head.1 y j k hjk hj hkz hy hk hf)
   · intro y t ht hz hy
     have hdt : d ≤ t := by simpa only [htime] using ht
