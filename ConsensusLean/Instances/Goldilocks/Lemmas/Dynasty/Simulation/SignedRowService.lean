@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldTick
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -25,6 +27,83 @@ theorem released_attestation_processed (hv : rho.ExecutionValid)
   rcases hs with he | ⟨o, he⟩
   · exact tick_released_attestation_admitted S P rho hn hv he ha
   · exact delivery_released_attestation_admitted S P rho hn hv he ha
+
+/-- A held row has a real processing cut strictly before a later reader.
+The original processing clock is bounded by the holding time, including self releases. -/
+theorem held_attestation_processed_before_reader (hv : rho.ExecutionValid)
+    {w : V} {j : Nat} {a : FG.Att (Fintype.card V)}
+    (hwf : a.WellFormed) {d : Time}
+    (hh : rho.log.Held rho.point w (attObj (binding := S.vote) a) d)
+    {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hreader : (projectedTrace S P rho hn).CallAt (rho.ownKey w) j c)
+    (hread : d < (projectedTrace S P rho hn).time j) :
+    ∃ k < j, (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey w) k a ∧
+      (projectedTrace S P rho hn).time k ≤ d := by
+  have hr := (projectedTrace_callAt S P rho hn _ _ _).mp hreader
+  obtain ⟨r, q, e, he, hj, hjt, _, _⟩ := nativeTrace_time_event S P rho hn hv hr.2
+  have hd : d < e.time := by
+    simpa only [projectedTrace_time, hjt] using hread
+  obtain ⟨i, hir, u, hud, hs | hrecv⟩ := held_before_origin S P rho hv he hh hd
+  · obtain ⟨k, _, hk, hp, ht⟩ := released_attestation_processed S P rho hn hv hs.1 hs.2
+    refine ⟨k, hk.trans_le ((nativeCutMap_mono S P rho hn hir).trans ?_), hp, ?_⟩
+    · rw [hj]; exact Nat.le_add_right _ _
+    · exact ht ▸ hud
+  · obtain ⟨k, _, hk, hp, ht⟩ := received_attestation_processAt S P rho hn hrecv hwf
+    refine ⟨k, hk.trans_le ((nativeCutMap_mono S P rho hn hir).trans ?_), hp, ?_⟩
+    · rw [hj]; exact Nat.le_add_right _ _
+    · rw [ht]
+      exact (now_le_event S P rho hn hv w hrecv).trans hud
+
+/-- PSync's half-open delivery interval preserves a non-strict reader deadline.
+Its integer holding bound is one earlier, so processing is strictly before the reader cut. -/
+theorem publication_attestation_processed_before_reader_psync (hv : rho.ExecutionValid)
+    {g : Time} (hnet : rho.log.PSync rho.point g)
+    {v w : V} {a : FG.Att (Fintype.card V)} {s b : Time}
+    (hrel : rho.releases v (attObj (binding := S.vote) a) s)
+    (hs : rho.point.HonestAt v s)
+    (hrow : rho.log.fgAtt (attObj (binding := S.vote) a)) (hwf : a.WellFormed)
+    (hsb : s ≤ b)
+    (hhor : max b g + E.ΔFG - 1 ≤ rho.point.horizon)
+    (hh : rho.point.HonestAt w (max b g + E.ΔFG - 1))
+    (hawake : rho.point.AwakeOnClosed w b (max b g + E.ΔFG - 1))
+    {j : Nat} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hreader : (projectedTrace S P rho hn).CallAt (rho.ownKey w) j c)
+    (hread : max b g + E.ΔFG ≤ (projectedTrace S P rho hn).time j) :
+    ∃ k < j, (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey w) k a ∧
+      (projectedTrace S P rho hn).time k < max b g + E.ΔFG := by
+  have hheld := hnet.fgAtts v _ s hrel hs hrow w b hsb hhor hhor hh hawake
+  have hheld' : rho.log.Held rho.point w (attObj (binding := S.vote) a)
+      (max b g + E.ΔFG - 1) := hheld
+  obtain ⟨k, hk, hp, ht⟩ := held_attestation_processed_before_reader S P rho hn hv
+    hwf hheld' hreader (by linarith)
+  exact ⟨k, hk, hp, by linarith⟩
+
+/-- Actual signing, a permitted release opportunity and the healthy interval
+produce processing before an actual reader, with a non-strict network budget. -/
+theorem signed_attestation_processed_before_reader_psync (hv : rho.ExecutionValid)
+    {g : Time} (hnet : rho.log.PSync rho.point g)
+    {y : Fin (Fintype.card V)} {i : Nat} {a : FG.Att (Fintype.card V)}
+    (hsign : (projectedTrace S P rho hn).SignAt y i a)
+    (hwf : a.WellFormed) (hrow : rho.log.fgAtt (attObj (binding := S.vote) a))
+    {b : Time} (hb : b ≤ rho.horizon)
+    (hsource : rho.point.HonestAt (rho.key y) b)
+    (hsourceAwake : ∀ t, (projectedTrace S P rho hn).time i ≤ t → t ≤ b →
+      E.awake (rho.key y) t = true)
+    (hgap : ∃ t, (projectedTrace S P rho hn).time i ≤ t ∧ t ≤ b ∧
+      S.release (pubOf E) y t = true)
+    {w : V} (hhor : max b g + E.ΔFG - 1 ≤ rho.point.horizon)
+    (hh : rho.point.HonestAt w (max b g + E.ΔFG - 1))
+    (hawake : rho.point.AwakeOnClosed w b (max b g + E.ΔFG - 1))
+    {j : Nat} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hreader : (projectedTrace S P rho hn).CallAt (rho.ownKey w) j c)
+    (hread : max b g + E.ΔFG ≤ (projectedTrace S P rho hn).time j) :
+    ∃ k < j, (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey w) k a ∧
+      (projectedTrace S P rho hn).time k < max b g + E.ΔFG := by
+  obtain ⟨u, hub, hrelease⟩ := projectedTrace_sign_released_by_bound S P rho hn hv
+    hsign hb hsource hsourceAwake hgap
+  exact publication_attestation_processed_before_reader_psync S P rho hn hv hnet
+    hrelease (fun hf => hsource (rho.faultyAt_mono hub hf)) hrow hwf hub
+    hhor hh hawake hreader hread
 
 /-- Network holding supplies service without an extra self-admission premise:
 own releases and receipts both have real native processing witnesses. -/

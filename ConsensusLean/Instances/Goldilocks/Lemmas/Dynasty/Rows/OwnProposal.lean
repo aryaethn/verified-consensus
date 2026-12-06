@@ -467,6 +467,11 @@ theorem engine_pool_wellFormed (v : V) (i : Nat) :
     ∀ a ∈ (Simulation.stateAt S P rho hn v i).fg.atts, a.WellFormed :=
   (forms_engine S P rho hn v i).pool
 
+/-- Durable native rows retain the same well-formedness as the active pool. -/
+theorem engine_held_wellFormed (v : V) (i : Nat) :
+    ∀ a ∈ (Simulation.stateAt S P rho hn v i).envelope.held, a.WellFormed :=
+  (forms_engine S P rho hn v i).held
+
 /-- The two polls and proposer preparation before the selected duty preserve the
 native pool invariant, including attestations flushed at the slot boundary. -/
 theorem proposalPrefix_pool_wellFormed (v : V) (i : Nat) (t : Time) :

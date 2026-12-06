@@ -278,17 +278,14 @@ theorem engine_forwardInventory (v : V) (i : Nat) :
             List.foldl_cons, List.foldl_nil, self_eq_ownKey S P rho hn v i] using ih
         · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
 
-/-- Successful recursive receipt admission is forwarded by the same delivery
-event, with the exact native acceptance clock. -/
-theorem receipt_acceptance_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
+/-- Every pending carrier after receipt processing is released by the same
+delivery event, including carriers retained through later refused children. -/
+theorem receipt_pending_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (o : Wire (Fintype.card V) S.vote) (t : Time)
     (he : rho.events[i]? = some (.deliver v o t))
-    (B : Blk (S.params (pubOf E) hn))
-    (hc : .fg (.block B true) ∈ visitCuts (stateAt S P rho hn v i).envelope.voteIO
-      (Model.digests rho.hash o) (stateAt S P rho hn v i) o) :
-    ∃ p : Option (Wire (Fintype.card V) S.vote),
-      forwardObj (S.params (pubOf E) hn) (rho.ownKey v)
-        (stateAt S P rho hn v i).envelope.now p B ∈ rho.releasesAt i := by
+    (c : Wire (Fintype.card V) S.vote)
+    (hc : c ∈ pendingWrappers (AsChainShape.process (stateAt S P rho hn v i) o
+      (Model.digests rho.hash o)).envelope) : c ∈ rho.releasesAt i := by
   let nd := rho.stateBefore i v
   let processed : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
     ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process nd.st o
@@ -314,16 +311,9 @@ theorem receipt_acceptance_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
         ⟨o, List.mem_append_right _ (List.mem_singleton_self _), hc⟩
   have hshape := process_forwardQueueCanonical (nd.st.1 hn) o (Model.digests rho.hash o)
     (stateAt_forwardQueueCanonical S P rho hn v i)
-  obtain ⟨p, hq⟩ := visitCuts_acceptance_pending _ _ _ o B
-    (stateAt_wrappersCover S P rho hn v i) hc
   have hkey : (processed.st.1 hn).envelope.self = rho.ownKey v :=
     (congrArg Prod.fst (process_identity (nd.st.1 hn) o _)).trans
       (self_eq_ownKey S P rho hn v i)
-  have hmem : forwardObj (S.params (pubOf E) hn) (rho.ownKey v)
-      (stateAt S P rho hn v i).envelope.now p B ∈
-        pendingWrappers (processed.st.1 hn).envelope := by
-    rw [pendingWrappers_eq, hkey]
-    exact List.mem_map.mpr ⟨_, hq, rfl⟩
   have hrel := dutyStep_poll_pending S P rho hn v processed t.toNat
     (engine_poll_selected S P rho hv v) hkey
     ((forwardInventory_iff S P hn processed).mp hp).2
@@ -331,8 +321,7 @@ theorem receipt_acceptance_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
       have hs : ForwardQueueCanonical (processed.st.1 hn).envelope := hshape
       have hp := pending_forwardQueueCanonical (processed.st.1 hn).envelope hs
       rw [hkey] at hp
-      exact hp) _ hmem
-  refine ⟨p, ?_⟩
+      exact hp) c hc
   rw [Model.Run.releasesAt, he]
   dsimp only
   unfold Model.Run.deliver
@@ -345,6 +334,28 @@ theorem receipt_acceptance_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
   rw (config := { transparency := .default })
     [rho.runDuties_cons, rho.runDuties_nil, List.append_nil]
   exact hrel
+
+/-- Successful recursive receipt admission is forwarded by the same delivery
+event, with the exact native acceptance clock. -/
+theorem receipt_acceptance_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
+    (o : Wire (Fintype.card V) S.vote) (t : Time)
+    (he : rho.events[i]? = some (.deliver v o t))
+    (B : Blk (S.params (pubOf E) hn))
+    (hc : .fg (.block B true) ∈ visitCuts (stateAt S P rho hn v i).envelope.voteIO
+      (Model.digests rho.hash o) (stateAt S P rho hn v i) o) :
+    ∃ p : Option (Wire (Fintype.card V) S.vote),
+      forwardObj (S.params (pubOf E) hn) (rho.ownKey v)
+        (stateAt S P rho hn v i).envelope.now p B ∈ rho.releasesAt i := by
+  obtain ⟨p, hp⟩ := visitCuts_acceptance_pending _ _ _ o B
+    (stateAt_wrappersCover S P rho hn v i) hc
+  refine ⟨p, receipt_pending_released S P rho hn hv v i o t he _ ?_⟩
+  rw [pendingWrappers_eq]
+  have hkey := (congrArg Prod.fst
+    (process_identity (stateAt S P rho hn v i) o (Model.digests rho.hash o))).trans
+      (self_eq_ownKey S P rho hn v i)
+  dsimp only [Prod.fst] at hkey
+  rw [hkey]
+  exact List.mem_map.mpr ⟨_, hp, rfl⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
