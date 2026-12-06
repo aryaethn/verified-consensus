@@ -87,7 +87,8 @@ fast lock is below a holder of its half-committee score, an earlier cast
 three-quarter quorum, emitted no later than the writer. An optimistic lock written earlier in
 the casting event is below a strictly earlier cast, since the caster's own ballot is not in
 that tally's support (`optimistic_supporter_before_cast`). Carried locks only move down.
-Regular slow locks are an input (`slow`). -/
+Slow locks of honest cuts are an input (`slowCut`); a regular tally never shares an event
+with a HEAD cast. -/
 
 public section
 
@@ -258,17 +259,13 @@ private theorem tally_index_lt {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep 
 
 open Classical in
 /-- **Every honest lock, and every lock before an honest cast, is below an earlier honest
-HEAD**, given the same for freshly written regular slow locks. -/
+HEAD**, given the same for the slow locks of honest cuts (`slowCut`). -/
 theorem restored_lock_supporters {r : (epbsSystem ep V).Run} (clean : CleanRun r)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
-    (slow : ∀ (y : V) (i p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i)))
-      (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i))))
-      (q : Tally (Fintype.card V)) (l : Lock),
-      HonestCut r y (i + 1) → (eventLog r y i)[p]? = some e → e.cut = .ac ℓ →
-      q ∈ tallyDelta e → q.kind = .regular →
-      Compat.Writes (Family.params (Reads.atCut r y i)) q l.target →
-      l ∈ e.acPost.locks → l.fast = false →
-      ∃ b m, m < i ∧ EmittedAt r b m ∧ RunExtends r l.target b.target) :
+    (slowCut : ∀ (y : V) (i : Nat), HonestCut r y i →
+      ∀ l ∈ (Reads.atCut r y i).node.ac.locks, l.fast = false →
+      ∃ (b : HeadVote (Fintype.card V)) (m : Nat), m < i ∧ EmittedAt r b m ∧
+        RunExtends r l.target b.target) :
     (∀ y i, HonestCut r y i → ∀ l ∈ (Reads.atCut r y i).node.ac.locks,
       ∃ b m, m < i ∧ EmittedAt r b m ∧ RunExtends r l.target b.target) ∧
     ∀ (y : V) (i p : Nat) (v : HeadVote (Fintype.card V)), HonestHeadAt r y i p v →
@@ -286,21 +283,29 @@ theorem restored_lock_supporters {r : (epbsSystem ep V).Run} (clean : CleanRun r
           (x : Node), (eventLog r y i)[p']? = some e' ∧ q ∈ tallyDelta e' ∧
           q.kind = .optimistic ∧ Compat.Confirms (Family.params (Reads.atCut r y i)) q x ∧
           RunExtends r l.target x
-      (∀ l ∈ (Reads.atCut r y (i + 1)).node.ac.locks,
-        Old l ∨ (Weak l ∧ New (eventLog r y i).length l)) ∧
+      let Reg := fun p : Nat => ∃ p' < p,
+        ∃ (e' : LogEntry (Family.params (Reads.atCut r y i))) (q : Tally (Fintype.card V)),
+          (eventLog r y i)[p']? = some e' ∧ q ∈ tallyDelta e' ∧ q.kind = .regular
+      let Good := fun (p : Nat) (l : Lock) =>
+        Old l ∨ (Weak l ∧ New p l) ∨ (l.fast = false ∧ Reg p)
+      (∀ l ∈ (Reads.atCut r y (i + 1)).node.ac.locks, Good (eventLog r y i).length l) ∧
       ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i))),
-        (eventLog r y i)[p]? = some e → ∀ l ∈ e.acPre.locks, Old l ∨ (Weak l ∧ New p l) := by
-    intro Old Weak New
-    have mono {p : Nat} {l : Lock} (h : Old l ∨ (Weak l ∧ New p l)) :
-        Old l ∨ (Weak l ∧ New (p + 1) l) :=
-      h.imp_right fun ⟨hw, p', hp', rest⟩ => ⟨hw, p', Nat.lt_succ_of_lt hp', rest⟩
+        (eventLog r y i)[p]? = some e → ∀ l ∈ e.acPre.locks, Good p l := by
+    intro Old Weak New Reg Good
+    have mono {p : Nat} {l : Lock} (h : Good p l) : Good (p + 1) l := by
+      rcases h with h | ⟨hw, p', hp', rest⟩ | ⟨hf, p', hp', rest⟩
+      · exact Or.inl h
+      · exact Or.inr (Or.inl ⟨hw, p', Nat.lt_succ_of_lt hp', rest⟩)
+      · exact Or.inr (Or.inr ⟨hf, p', Nat.lt_succ_of_lt hp', rest⟩)
     have down {p : Nat} {l l' : Lock} (h : RunExtends r l'.target l.target)
-        (hl : Old l ∨ (Weak l ∧ New p l)) : Old l' ∨ (Weak l' ∧ New p l') := by
+        (hfl : l.fast = l'.fast) (hl : Good p l) : Good p l' := by
       rcases hl with ⟨b, m, hm, hb, hp⟩ | ⟨⟨b, m, hm, hb, hp⟩, p', hp', e', q, x, he', hq, hk, hx,
-        hpx⟩
+        hpx⟩ | ⟨hf, hreg⟩
       · exact Or.inl ⟨b, m, hm, hb, h.trans hp⟩
-      · exact Or.inr ⟨⟨b, m, hm, hb, h.trans hp⟩, p', hp', e', q, x, he', hq, hk, hx, h.trans hpx⟩
-    apply eventLog_locks_forward (P := fun p ls => ∀ l ∈ ls, Old l ∨ (Weak l ∧ New p l))
+      · exact Or.inr (Or.inl ⟨⟨b, m, hm, hb, h.trans hp⟩, p', hp', e', q, x, he', hq, hk, hx,
+          h.trans hpx⟩)
+      · exact Or.inr (Or.inr ⟨hfl ▸ hf, hreg⟩)
+    apply eventLog_locks_forward (P := fun p ls => ∀ l ∈ ls, Good p l)
       (fun l hl => Or.inl (h0 l hl))
     intro p e he ih
     have hmem := List.mem_of_getElem? he
@@ -329,8 +334,8 @@ theorem restored_lock_supporters {r : (epbsSystem ep V).Run} (clean : CleanRun r
       rw [hr] at hwrite
       obtain ⟨_, qs, hqs, hw⟩ := Compat.writeStep_iff.mp hwrite
       intro l hl
-      rcases hw l hl with ⟨k, hk, -, -, hx, -⟩ | ⟨q, hq, hqf, hqa, hopt, hw', hfast, hpool⟩
-      · exact down (lift (hfr.symm ▸ hx)) (mono (ih k hk))
+      rcases hw l hl with ⟨k, hk, hfk, -, hx, -⟩ | ⟨q, hq, hqf, hqa, hopt, hw', hfast, hpool⟩
+      · exact down (lift (hfr.symm ▸ hx)) hfk (mono (ih k hk))
       have hdelta : q ∈ tallyDelta e := by
         rw [tallyDelta_eq, hqs, List.length_append, Nat.add_sub_cancel, List.take_left]
         exact hq
@@ -347,14 +352,14 @@ theorem restored_lock_supporters {r : (epbsSystem ep V).Run} (clean : CleanRun r
         exact ⟨f, x', lift (hEq ▸ hf'), hfx, hcx', hsc, hB, hne⟩
       rcases Compat.confirms_iff.mp hcx with ⟨hk, -⟩ | ⟨hk, -⟩
       · cases hf : l.fast
-        · exact Or.inl (slow y i p e ℓ q l hy he hc hdelta hk hw' hl hf)
+        · exact Or.inr (Or.inr ⟨hf, p, Nat.lt_succ_self p, e, q, he, hdelta, hk⟩)
         · obtain ⟨b, m, -, hm, hb, hpath⟩ := written_fast_supporter hv hout written fast
             (fun _ => hf)
           exact Or.inl ⟨b, m, hm hk, hb, hpath⟩
       · obtain ⟨b, m, hm, -, hb, hpath⟩ := written_fast_supporter hv hout written fast
           (fun h => by rw [hk] at h; cases h)
-        exact Or.inr ⟨⟨b, m, hm, hb, hpath⟩, p, Nat.lt_succ_self p, e, q, x, he, hdelta, hk, hcx,
-          lift (hEq ▸ hx)⟩
+        exact Or.inr (Or.inl ⟨⟨b, m, hm, hb, hpath⟩, p, Nat.lt_succ_self p, e, q, x, he, hdelta,
+          hk, hcx, lift (hEq ▸ hx)⟩)
   have atCut : ∀ i y, HonestCut r y i → ∀ l ∈ (Reads.atCut r y i).node.ac.locks,
       ∃ b m, m < i ∧ EmittedAt r b m ∧ RunExtends r l.target b.target := by
     intro i
@@ -365,25 +370,44 @@ theorem restored_lock_supporters {r : (epbsSystem ep V).Run} (clean : CleanRun r
       omega
     | succ i ih =>
       intro y hy l hl
+      cases hf : l.fast
+      · exact slowCut y (i + 1) hy l hl hf
       rcases (event y i hy (ih y (honestCut_of_le hv (Nat.le_succ i) hy))).1 l hl with
-        ⟨b, m, hm, hb, hp⟩ | ⟨⟨b, m, hm, hb, hp⟩, -⟩
+        ⟨b, m, hm, hb, hp⟩ | ⟨⟨b, m, hm, hb, hp⟩, -⟩ | ⟨hf', -⟩
       · exact ⟨b, m, by omega, hb, hp⟩
       · exact ⟨b, m, by omega, hb, hp⟩
+      · rw [hf] at hf'; cases hf'
   refine ⟨fun y i hy => atCut i y hy, ?_⟩
   intro y i p v cast e he l hl
   obtain ⟨hi, honest, -⟩ := honestHeadAt_iff.mp cast
   have hy : HonestCut r y (i + 1) := ⟨Nat.succ_le_of_lt hi, honest⟩
-  rcases (event y i hy (atCut i y (honestCut_of_le hv (Nat.le_succ i) hy))).2 p e he l hl with
-    hold | ⟨-, p', hp', e', q, x, he', hq, hk, hcx, hpath⟩
-  · exact hold
   obtain ⟨Q, hQ, hQv⟩ := head_tally_delta' hv cast he
-  obtain ⟨a, c, hac, hqa, hQc⟩ := tally_index_lt hv he' he hp' hq hQ
-  have hqm : q ∈ Reads.talliesAt r y i := (mem_talliesAt_iff hv).mpr ⟨p', e', he', hq⟩
-  obtain ⟨b, m, hm, hb, -, hxb⟩ := optimistic_supporter_before_cast hv
-    (outage_optimistic_committee_budget hv hout) hqm hk honest hcx
-    (emittedAt_of_honestHeadAt hv cast) le_rfl
-    (fun _ => own_head_absent_of_tally_lt hv honest hQc hQv hqa hac hk)
-  exact ⟨b, m, hm, hb, hpath.trans hxb⟩
+  rcases (event y i hy (atCut i y (honestCut_of_le hv (Nat.le_succ i) hy))).2 p e he l hl with
+    hold | ⟨-, p', hp', e', q, x, he', hq, hk, hcx, hpath⟩ | ⟨-, p', -, e', q, he', hq, hk⟩
+  · exact hold
+  · obtain ⟨a, c, hac, hqa, hQc⟩ := tally_index_lt hv he' he hp' hq hQ
+    have hqm : q ∈ Reads.talliesAt r y i := (mem_talliesAt_iff hv).mpr ⟨p', e', he', hq⟩
+    obtain ⟨b, m, hm, hb, -, hxb⟩ := optimistic_supporter_before_cast hv
+      (outage_optimistic_committee_budget hv hout) hqm hk honest hcx
+      (emittedAt_of_honestHeadAt hv cast) le_rfl
+      (fun _ => own_head_absent_of_tally_lt hv honest hQc hQv hqa hac hk)
+    exact ⟨b, m, hm, hb, hpath.trans hxb⟩
+  · -- a regular tally runs at `+2Δ` of a slot, a HEAD cast in its slot's first `Δ`
+    exfalso
+    obtain ⟨ℓ', hℓ'⟩ := tallyDelta_ac he' hq
+    have hreg := logged_regular_time hv he' hℓ' ((tallyDelta_eq e').symm ▸ hq) hk
+    have hQm : Q ∈ Reads.talliesAt r y i := (mem_talliesAt_iff hv).mpr ⟨p, e, he, hQ⟩
+    obtain ⟨_, _, lo, hi'⟩ := head_cast_sends hv hQm hQv
+    change 4 * r.1.ΔAC * v.slot ≤ evtTime r i at lo
+    change evtTime r i ≤ 4 * r.1.ΔAC * v.slot + r.1.ΔAC at hi'
+    rw [hreg] at lo hi'
+    have hΔ := r.1.ΔAC_pos
+    push_cast at lo hi'
+    rcases Nat.lt_or_ge (q.slot + 1) v.slot with h | h
+    · have h' : ((q.slot : Time) + 1) + 1 ≤ v.slot := by exact_mod_cast h
+      nlinarith
+    · have h' : (v.slot : Time) ≤ (q.slot : Time) + 1 := by exact_mod_cast h
+      nlinarith
 
 end Consensus.EpbsGoldilocks.Correct
 
