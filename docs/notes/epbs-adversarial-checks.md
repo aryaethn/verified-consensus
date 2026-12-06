@@ -7146,3 +7146,48 @@ FALSE, and it stays false after the AC.lean:255 fix.**
    there). Treat early casts by the walk-head route above: a current-slot viable H gives its whole
    line in voterSet, and no timing is needed. Optionally, narrow the binder to rows counted toward
    heights, i.e. included on a chain through the named entry.
+
+**§80d: the early-cast `timing` gap (F2, C-inv), checked against the FG transition. Supersedes
+§80c (1)–(2).**
+
+Setting: `frozen_viable_line` and `restored_cast_walk_domain_ready_of` at 25ea206f4f. The
+voterSet at slot s+1 has freeze ts(s)+3Δ. The conclusion needed is: some viable W ⪰ Bx (P's
+block) whose whole line is in `voterDomainSet`.
+
+1. **The scenario as stated is invalid.** `stateTransition` asserts `validAtt` of every row
+   against the parent's state σ(Z):
+   - either a.h = σ(Z).h and a.T = σ(Z).Th, where Th is a block on Z's chain;
+   - or an older vote with a pending finality pair and a.h < σ(Z).h.
+
+   An honest row naming E has a.h = σ(E).h, because the voter's head chain contains its
+   Th = E. With Z = parent(Y) = E's parent D:
+   - the first form needs Th(D) = E, but E is not on D's chain;
+   - the second needs σ(D).h > σ(E).h ≥ σ(D).h.
+
+   So Y is refused. In general, the carrier Y of an honest row naming E either:
+   - (i) has parent ⪰ E. Then Y's slot > s, so Y is the current slot s+1, since the cast is before
+     ts(s+2). So E lies below a current-slot block, which is the right disjunct of `timing`; or
+   - (ii) carries the row in older-vote form, with σ(parent Y).h ≥ σ(E).h + 1 = hmax.
+
+   Honest rows naming E are signed after E's release. E is stamped by y after the freeze, so it
+   reached no honest node before ts(s)+2Δ (post-restore relay within Δ). So such rows are slot-(s+1)
+   votes, and Y is current-slot in case (ii) too.
+2. **Residual case (ii): `timing` can fail as stated, but the conclusion survives.**
+   - Y is current-slot, so Y and its whole line are in voterSet.
+   - Heights are monotone along a chain, so σ(Y).h ≥ hmax and Y is viable.
+   - **Y ⪰ Bx.** Let Z' = parent Y at height hmax. Its entry E_Z at hmax−1 is honestly named
+     (`entry_att_of_lt`: a q-quorum > faulty), so E_Z is comparable with Bx (`hTargets`).
+     - If Bx ⪯ E_Z, then Bx ⪯ Y.
+     - If E_Z ≺ Bx, then h(Bx) ≥ hmax−1. Bx is not viable, so h(Bx) = hmax−1, hj = hmax−1 and J ⋠ Bx.
+       J is honestly named (`J_entry_hj`), so Bx ≺ J. But Th(J) = J at hmax−1 forces
+       h(parent J) = hmax−2 < h(Bx) with Bx ⪯ parent J, which contradicts monotonicity.
+
+   So W := Y witnesses `frozen_viable_line`, and every z ⪯ P is in dq. Nothing here uses the cast
+   time, so early and deadline casts are alike.
+3. **Fix.** `restored_cast_walk_domain_ready_of` is not false. Its `timing` premise is stronger
+   than the proof needs and cannot be discharged in case (ii). Replace `timing`'s conclusion by
+   the disjunction "E's line is stamped before the freeze or below a current-slot block,
+   **or** some current-slot block in the store is viable and ⪰ Bx". In `frozen_viable_line`, the
+   new arm gives W directly. Discharge: case (i) gives the old right disjunct; case (ii) gives the
+   new arm by the argument in point 2. No early/deadline split is needed. §80c's
+   "walk-head route" is unnecessary and withdrawn.
