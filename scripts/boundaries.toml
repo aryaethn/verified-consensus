@@ -424,6 +424,11 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEv
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws"]
 reason = "The native dynasty event history supplies shared selected event provenance without stock FG replay."
 
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriven"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
+reason = "Native driving on a retained read prefix reuses AC event and joined-state truncation lemmas without stock FG replay. Exact source and target module only."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]

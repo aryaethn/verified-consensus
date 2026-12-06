@@ -1,9 +1,13 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.LocalAdmission
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalPrefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EngineQueue
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EnvelopeInventory
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineState
 import ConsensusLean.Lemmas.Model.DutyFold
 
@@ -152,6 +156,188 @@ theorem tick_held_released (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time
       rfl
     · exact hh
   · exact List.mem_append_left _ hr'
+
+omit [DecidableEq V] in
+/-- A deferred successful signing poll retains its new row after the engine
+records that poll's actual publications. -/
+theorem dutyStep_signed_held (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) n
+    (hsel : rho.ownKey v ∈ rho.sel .poll)
+    {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
+    (hc : .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E)) (nd.st.1 hn))
+    (hr : S.release (pubOf E) (nd.st.1 hn).envelope.self
+      (nd.st.1 hn).envelope.now = false) :
+    a ∈ ((rho.dutyStep v nd (.poll n)).1.st.1 hn).envelope.held := by
+  rw (config := { transparency := .default }) [rho.dutyStep_eq]
+  rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
+    ((protoOf (compiled (AsChainShape.goldilocks S P)) E).role (.poll n)) from hsel),
+    releaseAll_held S P rho hn]
+  dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+  rw [dite_eq_left hn]
+  exact pollCuts_signed_held _ _ (n : Time) hc hr
+
+omit [DecidableEq V] in
+/-- A deferred signature at an arbitrary scheduled poll survives the rest
+of the duties unless those duties actually publish it. -/
+theorem runDuties_signed_held_or_released (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) pre post n
+    (hsel : rho.ownKey v ∈ rho.sel .poll)
+    {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
+    (hkey : a.val = rho.ownKey v)
+    (hc : .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E))
+      ((rho.runDuties v nd pre).1.st.1 hn))
+    (hr : S.release (pubOf E) ((rho.runDuties v nd pre).1.st.1 hn).envelope.self
+      ((rho.runDuties v nd pre).1.st.1 hn).envelope.now = false) :
+    a ∈ ((rho.runDuties v nd (pre ++ .poll n :: post)).1.st.1 hn).envelope.held ∨
+      attObj (binding := S.vote) a ∈ (rho.runDuties v nd (pre ++ .poll n :: post)).2 := by
+  have hh := dutyStep_signed_held S P rho hn v (rho.runDuties v nd pre).1 n hsel hc hr
+  rcases runDuties_held_or_released S P rho hn v hsel hkey post _ hh with hh | hp
+  · left
+    rw (config := { transparency := .default })
+      [rho.runDuties_append_fst, rho.runDuties_cons]
+    exact hh
+  · right
+    rw [rho.runDuties_append]
+    apply List.mem_append_right
+    rw (config := { transparency := .default }) [rho.runDuties_cons]
+    exact List.mem_append_right _ hp
+
+/-- Deferred signing at any actual projected cut leaves the new row held
+after that engine event, unless the same event has already published it. -/
+theorem projectedTrace_sign_held_or_released (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).SignAt y k a)
+    (hr : S.release (pubOf E) y ((projectedTrace S P rho hn).time k) = false) :
+    ∃ i t, rho.events[i]? = some (.tick (rho.key y) t) ∧
+      (projectedTrace S P rho hn).time k = t ∧
+      (a ∈ (stateAt S P rho hn (rho.key y) (i + 1)).envelope.held ∨
+        attObj (binding := S.vote) a ∈ rho.releasesAt i) := by
+  obtain ⟨i, t, pre, post, n, B, he, ht, hds, hsel, hpoll⟩ :=
+    projectedTrace_sign_poll_origin S P rho hn hv hc
+  let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+    ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+      (rho.stateBefore i (rho.key y)).st t (Model.mempool rho.inbox (rho.key y) t),
+      (rho.stateBefore i (rho.key y)).seen⟩
+  have hi := runDuties_identity S P rho hn (rho.key y) clk pre
+  have hs : ((rho.runDuties (rho.key y) clk pre).1.st.1 hn).envelope.self = y := by
+    have hs := congrArg Prod.fst hi
+    dsimp only at hs
+    exact hs.trans ((self_eq_ownKey S P rho hn (rho.key y) i).trans
+      (rho.key.symm_apply_apply y))
+  have htime : ((rho.runDuties (rho.key y) clk pre).1.st.1 hn).envelope.now = t :=
+    congrArg Prod.snd hi
+  have hkey : a.val = y := (pollCuts_signed_val _ _ hpoll).trans hs
+  have hown : a.val = rho.ownKey (rho.key y) := by
+    simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hkey
+  have hselected : rho.ownKey (rho.key y) ∈ rho.sel .poll := by
+    simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hsel
+  have h := runDuties_signed_held_or_released S P rho hn (rho.key y) clk pre post n
+    hselected hown hpoll (by rw [hs, htime, ← ht]; exact hr)
+  rw [← hds] at h
+  refine ⟨i, t, he, ht, ?_⟩
+  rcases h with hh | hp
+  · left
+    rw [show stateAt S P rho hn (rho.key y) (i + 1) =
+      (rho.step (rho.stateBefore i) (.tick (rho.key y) t) (rho.key y)).st.1 hn from
+      congrArg (fun w => (w (rho.key y)).st.1 hn) (rho.stateBefore_succ he)]
+    simp only [Model.Run.step, Function.update_self]
+    rw [rho.tick_of_awake _ _ _ (hv.tick_awake _ _ (List.mem_of_getElem? he)),
+      releaseAll_held S P rho hn]
+    exact hh
+  · right
+    simp only [Model.Run.releasesAt, he]
+    rw [rho.tick_of_awake _ _ _ (hv.tick_awake _ _ (List.mem_of_getElem? he))]
+    exact List.mem_append_left _ hp
+
+/-- A delayed own row is published no later than any later enabled tick.
+Intervening receipts and restarts cannot postpone service beyond that tick. -/
+theorem held_released_by_tick (hv : rho.ExecutionValid) {v : V} {i j : Nat}
+    {t : Time} (he : rho.events[j]? = some (.tick v t)) (hij : i ≤ j)
+    {a : FG.Att (Fintype.card V)}
+    (ha : a ∈ (stateAt S P rho hn v i).envelope.held)
+    (hkey : a.val = rho.ownKey v)
+    (hr : S.release (pubOf E) (rho.ownKey v) t = true) :
+    ∃ k u, i ≤ k ∧ k ≤ j ∧ u ≤ t ∧ rho.SendsAt v k u ∧
+      attObj (binding := S.vote) a ∈ rho.releasesAt k := by
+  rcases held_until_released S P rho hn hv v ha hkey j hij with hh | ⟨k, u, hik, hkj, hs, hp⟩
+  · exact ⟨j, t, hij, le_rfl, le_rfl, Or.inl he,
+      tick_held_released S P rho hn hv he hh hkey hr⟩
+  · have hut : u ≤ t := by
+      rcases hs with hs | ⟨o, hs⟩
+      · have ho := Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv hs he hkj
+        exact ho.elim le_of_lt (fun h => h.1.le)
+      · have ho := Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv hs he hkj
+        exact ho.elim le_of_lt (fun h => h.1.le)
+    exact ⟨k, u, hik, hkj.le, hut, hs, hp⟩
+
+/-- A deferred signature is actually published by any later awake time at
+which release is permitted. Tick totality supplies the service event. -/
+theorem projectedTrace_deferred_released_by_awake (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).SignAt y k a)
+    (hr : S.release (pubOf E) y ((projectedTrace S P rho hn).time k) = false)
+    {T : Time} (hT : (projectedTrace S P rho hn).time k < T)
+    (hzero : 0 ≤ T) (hhor : T ≤ rho.horizon)
+    (hhonest : rho.point.HonestAt (rho.key y) T)
+    (hawake : E.awake (rho.key y) T = true)
+    (hrelease : S.release (pubOf E) y T = true) :
+    ∃ u ≤ T, rho.releases (rho.key y) (attObj (binding := S.vote) a) u := by
+  obtain ⟨i, t, he, ht, hh | hp⟩ :=
+    projectedTrace_sign_held_or_released S P rho hn hv hc hr
+  · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp
+      (hv.tick_total (rho.key y) T hzero hhor hhonest hawake)
+    have hij := event_before_of_time_lt S P rho hv he hj (by
+      simpa only [Model.Event.time, ← ht] using hT)
+    have hkey := ((ownAttQueue_iff _).mp
+      (engine_ownAttQueue S P rho hn (rho.key y) (i + 1))).2 a hh
+    rw [self_eq_ownKey] at hkey
+    obtain ⟨r, u, _, _, hu, hs, hp⟩ := held_released_by_tick S P rho hn hv hj hij
+      hh hkey (by simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hrelease)
+    exact ⟨u, hu, r, hs, hp⟩
+  · exact ⟨t, (ht ▸ hT).le, i, Or.inl he, hp⟩
+
+/-- Every native signature is published by any later permitted awake time,
+whether its signing poll released immediately or deferred the row. -/
+theorem projectedTrace_sign_released_by_awake (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).SignAt y k a)
+    {T : Time} (hT : (projectedTrace S P rho hn).time k < T)
+    (hzero : 0 ≤ T) (hhor : T ≤ rho.horizon)
+    (hhonest : rho.point.HonestAt (rho.key y) T)
+    (hawake : E.awake (rho.key y) T = true)
+    (hrelease : S.release (pubOf E) y T = true) :
+    ∃ u ≤ T, rho.releases (rho.key y) (attObj (binding := S.vote) a) u := by
+  cases hr : S.release (pubOf E) y ((projectedTrace S P rho hn).time k) with
+  | false =>
+    exact projectedTrace_deferred_released_by_awake S P rho hn hv hc hr
+      hT hzero hhor hhonest hawake hrelease
+  | true => exact ⟨_, hT.le, projectedTrace_sign_released S P rho hn hv hc hr⟩
+
+/-- A release opportunity in a bounded healthy interval publishes the actual
+signed row by the interval bound. An opportunity at the signing clock uses
+the signing poll itself, rather than a fictitious later tick. -/
+theorem projectedTrace_sign_released_by_bound (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).SignAt y k a)
+    {b : Time} (hb : b ≤ rho.horizon)
+    (hhonest : rho.point.HonestAt (rho.key y) b)
+    (hawake : ∀ t, (projectedTrace S P rho hn).time k ≤ t → t ≤ b →
+      E.awake (rho.key y) t = true)
+    (hgap : ∃ t, (projectedTrace S P rho hn).time k ≤ t ∧ t ≤ b ∧
+      S.release (pubOf E) y t = true) :
+    ∃ u ≤ b, rho.releases (rho.key y) (attObj (binding := S.vote) a) u := by
+  obtain ⟨t, hkt, htb, hrelease⟩ := hgap
+  rcases hkt.eq_or_lt with heq | hlt
+  · exact ⟨_, hkt.trans htb,
+      projectedTrace_sign_released S P rho hn hv hc (heq ▸ hrelease)⟩
+  · obtain ⟨i, s, pre, post, n, B, he, ht, _⟩ :=
+      projectedTrace_sign_poll_origin S P rho hn hv hc
+    have hzero : 0 ≤ t := (ht ▸ (hv.in_horizon _ (List.mem_of_getElem? he)).1).trans hkt
+    obtain ⟨u, hut, hu⟩ := projectedTrace_sign_released_by_awake S P rho hn hv hc hlt
+      hzero (htb.trans hb) (fun hf => hhonest (rho.faultyAt_mono htb hf))
+      (hawake t hkt htb) hrelease
+    exact ⟨u, hut.trans htb, hu⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
