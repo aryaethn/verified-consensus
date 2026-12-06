@@ -90,7 +90,7 @@ theorem native_left_entries_vote_origins {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 /-- Native replay and shared accountability discharge the causal domain inputs
 of strong vote induction; no source-cover or domain conclusion is assumed. -/
-theorem native_high_origin_votes {V : Type} [Fintype V] [DecidableEq V]
+private theorem native_high_origin_votes {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V)
@@ -159,7 +159,7 @@ theorem native_high_origin_votes {V : Type} [Fintype V] [DecidableEq V]
 /-- Healthy committee bounds and awake participation discharge the numerical
 and transfer suppliers of native strong vote induction. Origin-window
 synchrony remains an intermediate bounded-service obligation. -/
-theorem native_high_origin_votes_of_healthy_committees
+private theorem native_high_origin_votes_of_healthy_committees
     {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
@@ -219,6 +219,94 @@ theorem native_high_origin_votes_of_healthy_committees
       hsync (Generic.selected_origin_cutZ_le_label_geometry G src hrun hac hpos ho hib
         hz0 hzb hsnap) hy hc hkb hj
   · exact hsync
+
+private theorem projectedTrace_call_time_le_horizon {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    {E : Env V} (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {c}
+    (hc : (projectedTrace S P rho hn).CallAt y k c) :
+    (projectedTrace S P rho hn).time k ≤ rho.horizon := by
+  have ha := Simulation.nativeTrace_awake_of_call S P rho hn hv
+    ((projectedTrace_callAt S P rho hn y k c).mp hc)
+  rw [Simulation.nativeTrace_awake_iff] at ha
+  rw [projectedTrace_time]
+  exact ha.2.2
+
+/-- Bounded native service covers any later window: every actual emission
+or acceptance belongs to a native call within the run horizon. -/
+theorem projectedTrace_syncACAt_window {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    {E : Env V} (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
+    (H : Time → Set (Fin (Fintype.card V))) {g lo hi : Time}
+    (hsync : SyncACAt (goldilocksNode (S.params (Model.pubOf E) hn)) H
+      ((projectedTrace S P rho hn).HonestBlocksAt H) g rho.horizon
+      (projectedTrace S P rho hn).projAC)
+    (hlo : g ≤ lo) :
+    SyncACAt (goldilocksNode (S.params (Model.pubOf E) hn)) H
+      ((projectedTrace S P rho hn).HonestBlocksAt H) lo hi
+      (projectedTrace S P rho hn).projAC := by
+  refine ⟨?_, ?_⟩
+  · intro x i m hx hm hai _
+    obtain ⟨ell, hc, _⟩ := hm
+    exact hsync.1 x i m hx ⟨ell, hc, by assumption⟩ (hlo.trans hai)
+      (projectedTrace_call_time_le_horizon S P rho hn hv (Compose.projAC_callAt.mp hc))
+  · intro x i B hx ha hai _
+    obtain ⟨ell, hc, _⟩ := ha
+    exact hsync.2 x i B hx ⟨ell, hc, by assumption⟩ (hlo.trans hai)
+      (projectedTrace_call_time_le_horizon S P rho hn hv (Compose.projAC_callAt.mp hc))
+
+/-- Native bounded service supplies origin-window synchrony, so the high-origin
+vote induction needs neither origin service nor numerical transfer conclusions
+as separate premises. -/
+theorem native_high_origin_votes_of_bounded_service
+    {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V)
+    (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (g : Time) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels)
+    (_ : Compose.SelectedEventLaws tr H labels) (_ : Compose.TickCalendar labels)
+    (cm : Time → Finset (Fin sp.n)) (βK : ℚ)
+    (_ : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (_ : Compose.Growing.CommitteeFacts tr H (Generic.dictOfTime sp cm))
+    (_ : Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g run.2.horizon)
+    (_ : βK ≤ 1 / 2) (_ : 0 < sp.committeeSize)
+    (_ : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ run.2.horizon → tr.awake y t)
+    (c : Nat)
+    (_ : 0 ≤ Healing.cutZ sp.toParams g) (_ : Healing.cutZ sp.toParams g ≤ run.2.horizon)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g run.2.horizon)
+    (_ : SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
+      (tr.HonestBlocksAt H) g run.2.horizon tr.projAC),
+    ∀ k, tr.time k ≤ run.2.horizon → ∀ x i j B,
+      Healing.Growing.HighOrigin tr H g x i j B → tr.time i ≤ run.2.horizon →
+      ∀ y ell e, y ∈ H (tr.time k) → AC.CastAt tr.projAC y k ell e → j < e.msg.slot →
+        AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
+    hcf hβ hpos hawake c hz0 hzb hsnap hq hsync
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy) run.2 hn
+    (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon
+  apply native_high_origin_votes_of_healthy_committees S P run hn hv hcol hb hobs g
+    law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
+    hcf hβ hpos hawake c hz0 hzb hsnap hq ?_ hsync
+  intro x i j B ho hib
+  apply projectedTrace_syncACAt_window S (fun n => (P n).toFGPolicy) run.2 hn hv _ hsync
+  exact (AC.le_gbar g).trans (Healing.gbar_le_of_cutZ_le _
+    (Generic.selected_origin_cutZ_le_label_geometry G src hrun hac hpos ho hib
+      hz0 hzb hsnap))
 
 end Consensus.Goldilocks.Dynasty
 
