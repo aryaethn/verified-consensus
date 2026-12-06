@@ -1,0 +1,332 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionOverlap
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StateTrace
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LiveStable
+
+/-! # Later selections of an optimistic write's event extend it
+
+Proof of `SelectionStable`. From the write's AC entry on, every lock the node holds is
+comparable with `x` in the honest tree, and the HEAD pool keeps the ballots that gave the write
+its three-quarter support. A later selection meets that support in a signer good at the bound
+time, whose only ballot of the slot extends `x`; so it extends `x`, and when the gate is open
+one exists. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks.AC
+
+open Goldilocks.AC (ACParams)
+
+variable {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
+
+/-! ### Pool and receipts carried inside a call -/
+
+/-- `W` keeps `U`'s HEAD pool and every finite target stamp. -/
+def Covers {n : Nat} (U W : State n) : Prop :=
+  (∀ e ∈ U.heads, e ∈ W.heads) ∧ ∀ z, U.targetStamp z < ⊤ → W.targetStamp z < ⊤
+
+theorem covers_iff {n : Nat} {U W : State n} : Covers U W ↔
+    (∀ e ∈ U.heads, e ∈ W.heads) ∧ ∀ z, U.targetStamp z < ⊤ → W.targetStamp z < ⊤ := Iff.rfl
+
+theorem Covers.refl {n : Nat} (U : State n) : Covers U U := ⟨fun _ h => h, fun _ h => h⟩
+
+theorem Covers.trans {n : Nat} {U W X : State n} (h₁ : Covers U W) (h₂ : Covers W X) :
+    Covers U X :=
+  ⟨fun e he => h₂.1 e (h₁.1 e he), fun z hz => h₂.2 z (h₁.2 z hz)⟩
+
+theorem covers_of_fields {n : Nat} {U W : State n} (hh : ∀ e ∈ U.heads, e ∈ W.heads)
+    (hb : ∀ e ∈ U.blocks, e ∈ W.blocks) (he : ∀ e ∈ U.envelopes, e ∈ W.envelopes) :
+    Covers U W :=
+  ⟨hh, fun _ hz => targetStamp_lt_top_mono hb he hz⟩
+
+theorem covers_eraseState {n : Nat} (U : State n) :
+    Covers U (eraseState U) ∧ Covers (eraseState U) U :=
+  ⟨⟨fun _ h => h, fun z hz => by rwa [targetStamp_eraseState]⟩,
+    ⟨fun _ h => h, fun z hz => by rwa [targetStamp_eraseState] at hz⟩⟩
+
+theorem covers_optimistic (U : State sp.n) :
+    Covers U (optimistic sp U Φ t) ∧ Covers (optimistic sp U Φ t) U := by
+  classical
+  have hb : (optimistic sp U Φ t).blocks = U.blocks ∧
+      (optimistic sp U Φ t).envelopes = U.envelopes := by
+    unfold optimistic record
+    dsimp only
+    split <;> split_ifs <;> exact ⟨rfl, rfl⟩
+  have hh := optimistic_pool (sp := sp) (A := U) (Φ := Φ) (t := t)
+  refine ⟨covers_of_fields (fun e he => hh ▸ he) (fun e he => hb.1 ▸ he)
+    (fun e he => hb.2 ▸ he), covers_of_fields (fun e he => hh ▸ he) (fun e he => hb.1 ▸ he)
+    (fun e he => hb.2 ▸ he)⟩
+
+theorem covers_receive (U : State sp.n) (m : Message sp.n) : Covers U (receive sp U t m) := by
+  classical
+  refine covers_of_fields ?_ (fun e he => (Family.receive_blocks sp U t m).symm ▸ he) ?_
+  · intro e he
+    cases m with
+    | head v =>
+      change e ∈ U.heads.receive sp t (fun _ => True) v
+      unfold Pool.receive
+      dsimp only
+      split
+      · exact List.mem_cons_of_mem _ he
+      · exact he
+    | _ => simp only [receive]; (try split_ifs) <;> exact he
+  · intro e he
+    cases m with
+    | envelope p =>
+      simp only [receive]
+      split_ifs
+      · exact he
+      · exact List.mem_cons_of_mem _ he
+    | _ => simp only [receive]; (try split_ifs) <;> exact he
+
+open Classical in
+theorem covers_addBlock (U : State sp.n) (C : Beacon sp.n) :
+    Covers U (if ∃ D u, (D, u) ∈ U.blocks ∧ D.root = C.root then U else
+      {U with blocks := (C, t) :: U.blocks}) := by
+  split
+  · exact Covers.refl U
+  · exact covers_of_fields (fun _ h => h) (fun _ h => List.mem_cons_of_mem _ h) (fun _ h => h)
+
+/-- **What a HEAD attempt's emission reads.** The emission is the only one; its received state
+is joined, carries the attempt's pool and receipts, and holds the walk's unlocked locks. -/
+theorem tryHead_emit_facts (self : Fin sp.n) {e : Em sp} (he : e ∈ (tryHead sp A Φ t self).2) :
+    (tryHead sp A Φ t self).2 = [e] ∧ (∃ b, e.msg = .head b) ∧
+      joined sp (receive sp e.readPoint t e.msg) t ∧
+      Covers A (receive sp e.readPoint t e.msg) ∧
+      (receive sp e.readPoint t e.msg).locks =
+        (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)).locks := by
+  have hl := tryHead_readPoint_locks (A := A) (Φ := Φ) (t := t) self e he
+  revert he
+  unfold tryHead
+  dsimp only
+  split
+  · intro he; cases he
+  rename_i hpre
+  have hjo : joined sp A t := by
+    by_contra h; exact hpre (Or.inl h)
+  have hwf : (walk sp A Φ t false).1.heads = A.heads ∧ (walk sp A Φ t false).1.blocks = A.blocks ∧
+      (walk sp A Φ t false).1.envelopes = A.envelopes ∧
+      (walk sp A Φ t false).1.restartTime = A.restartTime := ⟨rfl, rfl, rfl, rfl⟩
+  generalize walk sp A Φ t false = w at hwf
+  obtain ⟨U, H, d⟩ := w
+  obtain ⟨hh, hb, hev, hrt⟩ := hwf
+  dsimp only
+  split
+  · intro he; cases he
+  split
+  · intro he; cases he
+  intro he
+  obtain rfl := List.mem_singleton.mp he
+  refine ⟨rfl, ⟨_, rfl⟩, ?_, ?_, (receive_locks _).1.trans hl⟩
+  · unfold joined at hjo ⊢
+    rw [receive_restartTime]
+    exact hrt ▸ hjo
+  · refine (covers_of_fields (fun x hx => ?_) (fun x hx => ?_) (fun x hx => ?_)).trans
+      (covers_receive _ _)
+    · exact hh ▸ hx
+    · exact hb ▸ hx
+    · exact hev ▸ hx
+
+theorem covers_tryHead (self : Fin sp.n) (U : State sp.n) :
+    Covers U (tryHead sp U Φ t self).1 := by
+  by_cases hem : ∃ e, e ∈ (tryHead sp U Φ t self).2
+  · obtain ⟨e, he⟩ := hem
+    rw [tryHead_emit self e he]
+    exact (tryHead_emit_facts self he).2.2.2.1.trans (covers_optimistic _).1
+  revert hem
+  unfold tryHead
+  dsimp only
+  split
+  · exact fun _ => Covers.refl U
+  have hwf : (walk sp U Φ t false).1.heads = U.heads ∧ (walk sp U Φ t false).1.blocks = U.blocks ∧
+      (walk sp U Φ t false).1.envelopes = U.envelopes := ⟨rfl, rfl, rfl⟩
+  generalize walk sp U Φ t false = w at hwf
+  obtain ⟨W, H, d⟩ := w
+  obtain ⟨hh, hb, hev⟩ := hwf
+  dsimp only
+  split
+  · exact fun _ => Covers.refl U
+  split
+  · exact fun _ => covers_of_fields (fun x hx => hh ▸ hx) (fun x hx => hb ▸ hx)
+      (fun x hx => hev ▸ hx)
+  · exact fun h => (h ⟨_, List.mem_singleton_self _⟩).elim
+
+open Classical in
+/-- The optimistic inputs of an inbound call: the received state. -/
+def InboundInput (A : State sp.n) (t : Time) (c : (epbsAC sp).Call) (U : State sp.n) : Prop :=
+  (∃ m, c = .message m ∧ U = receive sp (eraseState A) t m) ∨
+    ∃ B, c = .block B ∧
+      U = (if ∃ D u, (D, u) ∈ (eraseState A).blocks ∧ D.root = (eraseBlock B).root then
+        eraseState A else
+        { eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks })
+
+open Classical in
+/-- **The pool and receipts through one AC call before the regular phase**: the inbound input
+and every emission's received state lie between the call's pre-state and post-state; an
+emission is the call's only one, joined, and a HEAD. -/
+theorem step_covers {Ψ : Frame sp.n} (self : Fin sp.n) (ht : t < sp.ts (sp.slot t) + 2 * sp.Δ)
+    (c : (epbsAC sp).Call) (hc : c ≠ .restart) :
+    Covers A ((epbsAC sp).step self A Ψ t c).1 ∧
+      (∀ U, InboundInput A t c U → Covers A U ∧ Covers U ((epbsAC sp).step self A Ψ t c).1) ∧
+      ∀ h ∈ ((epbsAC sp).step self A Ψ t c).2,
+        ((epbsAC sp).step self A Ψ t c).2 = [h] ∧ (∃ b, h.msg = .head b) ∧
+        joined sp (receive sp h.readPoint t h.msg) t ∧
+        Covers A (receive sp h.readPoint t h.msg) ∧
+        Covers (receive sp h.readPoint t h.msg) ((epbsAC sp).step self A Ψ t c).1 := by
+  have hne : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ := ne_of_lt ht
+  have hE := (covers_eraseState A).1
+  have noInput {c' : (epbsAC sp).Call} (hc : ∀ m, c' ≠ .message m) (hb : ∀ B, c' ≠ .block B)
+      {U : State sp.n} (hU : InboundInput A t c' U) : False := by
+    rcases hU with ⟨m, hm, -⟩ | ⟨B, hB, -⟩
+    · exact hc m hm
+    · exact hb B hB
+  have hemit : ∀ (A₁ : State sp.n), Covers A A₁ →
+      ∀ h ∈ (tryHead sp A₁ (eraseFrame Ψ) t self).2,
+        (tryHead sp A₁ (eraseFrame Ψ) t self).2 = [h] ∧ (∃ b, h.msg = .head b) ∧
+        joined sp (receive sp h.readPoint t h.msg) t ∧
+        Covers A (receive sp h.readPoint t h.msg) ∧
+        Covers (receive sp h.readPoint t h.msg) (tryHead sp A₁ (eraseFrame Ψ) t self).1 := by
+    intro A₁ h₁ h hh
+    obtain ⟨hs, hb, hj, hc, -⟩ := tryHead_emit_facts self hh
+    refine ⟨hs, hb, hj, h₁.trans hc, ?_⟩
+    rw [tryHead_emit self h hh]
+    exact (covers_optimistic _).1
+  have hin : ∀ U₁ : State sp.n, Covers A U₁ →
+      Covers A (tryHead sp (optimistic sp U₁ (eraseFrame Ψ) t) (eraseFrame Ψ) t self).1 ∧
+      Covers U₁ (tryHead sp (optimistic sp U₁ (eraseFrame Ψ) t) (eraseFrame Ψ) t self).1 :=
+    fun U₁ h₁ => ⟨h₁.trans ((covers_optimistic U₁).1.trans (covers_tryHead self _)),
+      (covers_optimistic U₁).1.trans (covers_tryHead self _)⟩
+  cases c with
+  | tick =>
+    have key : (epbsAC sp).step self A Ψ t .tick = tick sp (eraseState A) (eraseFrame Ψ) t self :=
+      rfl
+    rw [key]
+    refine ⟨?_, fun U hU => (noInput (fun _ h => by cases h) (fun _ h => by cases h) hU).elim, ?_⟩
+    all_goals
+      by_cases hj : joined sp (eraseState A) t
+      · by_cases hh : t = sp.ts (sp.slot t) + sp.Δ
+        · rw [tick_eq_tryHead self hj hh]
+          first
+            | exact hE.trans (covers_tryHead self _)
+            | exact hemit _ hE
+        · rw [tick_eq_self self (Or.inr ⟨hh, hne⟩)]
+          first | exact hE | exact fun h hh => by cases hh
+      · rw [tick_eq_self self (Or.inl hj)]
+        first | exact hE | exact fun h hh => by cases hh
+  | proposal =>
+    refine ⟨?_, fun U hU => (noInput (fun _ h => by cases h) (fun _ h => by cases h) hU).elim,
+      fun h hh => by cases hh⟩
+    change Covers A (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1
+    refine hE.trans ?_
+    unfold AC.proposal
+    dsimp only
+    split
+    · exact Covers.refl _
+    · exact covers_of_fields (fun _ h => h) (fun _ h => h) (fun _ h => h)
+  | toFG =>
+    exact ⟨hE, fun U hU => (noInput (fun _ h => by cases h) (fun _ h => by cases h) hU).elim,
+      fun h hh => by cases hh⟩
+  | message m =>
+    have h₁ : Covers A (receive sp (eraseState A) t m) := hE.trans (covers_receive _ _)
+    refine ⟨(hin _ h₁).1, ?_, hemit _ (h₁.trans (covers_optimistic _).1)⟩
+    rintro U (⟨m', hm', rfl⟩ | ⟨B, hB, -⟩)
+    · cases hm'
+      exact ⟨h₁, (hin _ h₁).2⟩
+    · cases hB
+  | block B =>
+    have h₁ : Covers A (if ∃ D u, (D, u) ∈ (eraseState A).blocks ∧
+        D.root = (eraseBlock B).root then eraseState A else
+        { eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks }) :=
+      hE.trans (covers_addBlock _ _)
+    refine ⟨(hin _ h₁).1, ?_, hemit _ (h₁.trans (covers_optimistic _).1)⟩
+    rintro U (⟨m, hm, -⟩ | ⟨B', hB', rfl⟩)
+    · cases hm
+    · cases hB'
+      exact ⟨h₁, (hin _ h₁).2⟩
+  | restart => exact absurd rfl hc
+
+/-! ### Locks after the write -/
+
+section Chain
+
+variable {Ψ : Frame sp.n} (hTree : (eraseFrame Ψ).tree.Finite)
+  (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) (eraseFrame Ψ).tree)
+  (hAnch : ∀ y : Node, (∃ B ∈ (eraseFrame Ψ).tree, B.root = y.root) →
+    Extends (eraseFrame Ψ) ⟨(eraseFrame Ψ).F.root, .pending⟩ y)
+include hRoot
+
+include hTree hAnch in
+open Classical in
+/-- **The inputs of a chained call are chained**: the inbound input and every emission's
+received state. -/
+theorem step_inputs_chain (hA : LockChain (eraseFrame Ψ) A) (self : Fin sp.n)
+    (ht : t < sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call) :
+    (∀ U, InboundInput A t c U → LockChain (eraseFrame Ψ) U) ∧
+      ∀ h ∈ ((epbsAC sp).step self A Ψ t c).2,
+        LockChain (eraseFrame Ψ) (receive sp h.readPoint t h.msg) := by
+  have hE : LockChain (eraseFrame Ψ) (eraseState A) := lockChain_of_locks_eq (A := A) rfl hA
+  have emit (A₁ : State sp.n) (h₁ : LockChain (eraseFrame Ψ) A₁) :
+      ∀ h ∈ (tryHead sp A₁ (eraseFrame Ψ) t self).2,
+        LockChain (eraseFrame Ψ) (receive sp h.readPoint t h.msg) := fun h hh =>
+    lockChain_of_locks_eq (tryHead_emit_facts self hh).2.2.2.2
+      (lockChain_unlock hRoot hAnch h₁ _ _)
+  have hin : ∀ U, InboundInput A t c U → LockChain (eraseFrame Ψ) U := by
+    rintro U (⟨m, -, rfl⟩ | ⟨B, -, rfl⟩)
+    · exact lockChain_receive hE m
+    · split
+      · exact hE
+      · exact lockChain_of_locks_eq (A := eraseState A) rfl hE
+  refine ⟨hin, ?_⟩
+  cases c with
+  | tick =>
+    change ∀ h ∈ (tick sp (eraseState A) (eraseFrame Ψ) t self).2, _
+    by_cases hj : joined sp (eraseState A) t
+    · by_cases hh : t = sp.ts (sp.slot t) + sp.Δ
+      · rw [tick_eq_tryHead self hj hh]
+        exact emit _ hE
+      · rw [tick_eq_self self (Or.inr ⟨hh, ne_of_lt ht⟩)]
+        intro h hh; cases hh
+    · rw [tick_eq_self self (Or.inl hj)]
+      intro h hh; cases hh
+  | proposal => intro h hh; cases hh
+  | toFG => intro h hh; cases hh
+  | message m =>
+    exact emit _ (lockChain_optimistic hTree hRoot (hin _ (Or.inl ⟨m, rfl, rfl⟩)))
+  | block B =>
+    exact emit _ (lockChain_optimistic hTree hRoot (hin _ (Or.inr ⟨B, rfl, rfl⟩)))
+  | restart => intro h hh; cases hh
+
+include hTree in
+/-- **The write's own optimistic step puts every lock on `x`'s line**: the selection `c` is
+above `x`, and every live lock of a chained state is comparable with the unvetoed `c`. -/
+theorem locksOn_optimistic_select {U : State sp.n} (hU : LockChain (eraseFrame Ψ) U) {c x : Node}
+    (hc : Confirmation.optimisticSelect sp (eraseFrame Ψ) t (joined sp U t)
+      (veto sp U (eraseFrame Ψ) t) (U.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some c)
+    (hxc : Extends (eraseFrame Ψ) x c) :
+    LocksOn (eraseFrame Ψ) (optimistic sp U (eraseFrame Ψ) t) x := by
+  have hnv : ¬ veto sp U (eraseFrame Ψ) t c := by
+    unfold Confirmation.optimisticSelect at hc
+    dsimp only at hc
+    split at hc
+    · exact (Confirmation.deepest_spec hc).1.2.1
+    · contradiction
+  refine locksOn_iff.mpr fun l hl _ => ?_
+  rw [optimistic_locks_eq, hc] at hl
+  rcases List.mem_cons.mp hl with rfl | hl
+  · exact Or.inl hxc
+  · have h := comparable_live_of_anchor hTree hRoot (live_comparable_of_chain hRoot hU)
+      (comparable_of_not_veto hnv) hl
+    exact (comparable_of_extends hRoot h.symm hxc).symm
+
+end Chain
+
+end Consensus.EpbsGoldilocks.AC
+
+end
