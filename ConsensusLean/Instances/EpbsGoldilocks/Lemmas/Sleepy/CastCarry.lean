@@ -291,10 +291,11 @@ theorem castT₀_of_supporter (clean : CleanRun r) {b₀ : Time} (hsvc : ACServi
 /-- A predecessor HEAD need not target a predecessor-slot block. If the cast root is below
 its target, that target is nevertheless in the cast frame and has a pre-freeze block entry
 at the cut before the emitting event. -/
-theorem cast_predecessor_target_stamp (sleepy : SleepyRun r)
-    (svc : ACServiceBefore r r.2.horizon) {a c : HeadVote (Fintype.card V)} {j i : Nat}
+theorem cast_predecessor_target_stamp (clean : CleanRun r)
+    {b : Time} (svc : ACServiceBefore r b) {a c : HeadVote (Fintype.card V)} {j i : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
     (ha : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (hjb : evtTime r j ≤ b)
     (hc : EmittedAt r c i) (hs : c.slot + 1 = a.slot)
     (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ c.target)
     (hFj : RunExtends r ⟨(Reads.atCut r (r.2.key a.signer) j).node.fg.F.root, .pending⟩
@@ -306,8 +307,8 @@ theorem cast_predecessor_target_stamp (sleepy : SleepyRun r)
       ∃ u < Goldilocks.AC.freeze sp (sp.slot q.time),
         (B, u) ∈ (Reads.atCut r y j).node.ac.blocks := by
   intro y sp
-  have hv := sleepy.1.1
-  have hnc := sleepy.1.2
+  have hv := clean.1
+  have hnc := clean.2
   have hΔ := r.1.ΔAC_pos
   have hj := (head_cast_sends hv hq ha).1.2.1
   have hi := emittedAt_lt_length hv hc
@@ -328,16 +329,14 @@ theorem cast_predecessor_target_stamp (sleepy : SleepyRun r)
     obtain ⟨C, hC, hCr, hFC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hinj hFh he
     obtain rfl : C = T := hinj hC hTh (hCr.trans hTr.symm)
     exact hFC
-  have hbudget : 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC ≤ r.2.horizon := by
+  have hbudget : 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC ≤ b := by
     have ht := (head_cast_sends hv hq ha).2.2.1
-    have hJ := laws.cutTime_le_horizon (j + 1) hj
-    change evtTime r j ≤ r.2.horizon at hJ
     have he : a.slot - 1 = c.slot := by omega
     rw [he]
     rw [← hs, Nat.cast_add, Nat.cast_one, mul_add, mul_one] at ht
     linarith
   obtain ⟨k, hkj, hTk, hkf⟩ :=
-    castT₀_of_supporter sleepy.1 svc hy hq ha hbudget hc (by omega) hTh hTr hFb
+    castT₀_of_supporter clean svc hy hq ha hbudget hc (by omega) hTh hTr hFb
   obtain ⟨st, hr, _, hfr, hlo, hhi, _, hanc, _⟩ := Family.castStore_in_cut hq ha
   have hTst := hlo (Family.fg_blocks_mono hv y hkj hTk)
   have hFs := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
@@ -358,10 +357,11 @@ theorem cast_predecessor_target_stamp (sleepy : SleepyRun r)
 
 /-- A FULL predecessor ballot supplies a binding envelope to the actual successor call once
 its target is in that call's frame. The consuming service row gives the receipt's stamp. -/
-theorem cast_predecessor_envelope_stamp (sleepy : SleepyRun r)
-    (svc : ACServiceBefore r r.2.horizon) {a c : HeadVote (Fintype.card V)} {j i p : Nat}
+theorem cast_predecessor_envelope_stamp (clean : CleanRun r)
+    {b : Time} (svc : ACServiceBefore r b) {a c : HeadVote (Fintype.card V)} {j i p : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
     (hqa : q.emittedHead = some a) (ha : EmittedAt r a j)
+    (hjb : evtTime r j ≤ b)
     (hc : EmittedAt r c i) (hs : a.slot = c.slot + 1) (hf : c.target.status = .full)
     {e : LogEntry (Family.params (Reads.atCut r (r.2.key a.signer) j))}
     (he : (eventLog r (r.2.key a.signer) j)[p]? = some e)
@@ -373,7 +373,7 @@ theorem cast_predecessor_envelope_stamp (sleepy : SleepyRun r)
     ∃ P u, (P, u) ∈ e.acPre.envelopes ∧
       u < Goldilocks.AC.freeze (Family.params (Reads.atCut r (r.2.key a.signer) j))
         ((Family.params (Reads.atCut r (r.2.key a.signer) j)).slot q.time) ∧ P.Binds B id := by
-  have hv := sleepy.1.1
+  have hv := clean.1
   obtain ⟨Q, hQ, hQc, hch⟩ := emittedAt_iff.mp hc
   have hci := emittedAt_lt_length hv hc
   have haj := emittedAt_lt_length hv ha
@@ -396,14 +396,15 @@ theorem cast_predecessor_envelope_stamp (sleepy : SleepyRun r)
     rwa [(head_cast_sends hv hR hRa).2.1]
   have hBh : eraseBlock B₀ ∈ HonestBlocks r := hBeq ▸ (store_honest_erased hv hcutA hB₁).1
   have hEq : eraseBlock D₀ = eraseBlock B₀ :=
-    (heldBlocks_coherent hv sleepy.1.2).1.mono honestBlocks_subset_held
+    (heldBlocks_coherent hv clean.2).1.mono honestBlocks_subset_held
       (store_honest_erased hv hcutC hD₀).1 hBh (hDr.trans hBr.symm)
   rw [hEq] at hbind
   have hbind₀ : P.Binds B₀ id := hbind
   have huse : Consumes e (evtTime r j) (.envelope P) :=
     ⟨ℓ, hℓ, hjoin, Or.inl (List.ne_nil_of_mem hrow), B₀, hB₀, hbind₀⟩
   obtain ⟨m, hm, had⟩ := Family.envelope_admitted hv _ hP
-  obtain ⟨u, hu, hum⟩ := nextSlot_envelope_relay_at_call hv svc hc ha hs (by omega) had he hℓ huse
+  obtain ⟨u, hu, hum⟩ :=
+    nextSlot_envelope_relay_at_call hv svc hc ha hs (by omega) hjb had he hℓ huse
   obtain ⟨_, hfreeze, _⟩ := cast_times hv hq hqa (by omega)
   rw [hs, Nat.add_sub_cancel] at hfreeze
   exact ⟨P, u, hum, hfreeze.symm ▸ hu, hbind⟩
@@ -467,7 +468,8 @@ theorem nextSlot_envelope_receipt_of_early_pool (hv : (epbsSystem ep V).Valid r)
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hmt : evtTime r m ≤ r.2.cutTime i := laws.cutTime_mono (m + 1) i hm hi
   have hm0 : 0 ≤ evtTime r m := laws.cutTime_mono 0 (m + 1) (by omega) (hm.trans_le hi)
-  exact nextSlot_early_envelope_relay_at_call hv svc ha hs
+  have hjh := laws.cutTime_le_horizon (j + 1) (emittedAt_lt_length hv ha)
+  exact nextSlot_early_envelope_relay_at_call hv svc ha hs hjh
     (fun hf => hw (r.2.faultyAt_mono hmt hf)) hm0 (ht.trans_lt hu) had he hℓ huse
 
 /-- A prior-slot emission extends the origin by the strict-event induction whenever
@@ -489,13 +491,13 @@ theorem predecessor_extends_of_votesBefore (hv : (epbsSystem ep V).Valid r)
   obtain ⟨p, hp⟩ := honestHeadAt_of_recorded hv hC hCc hCh
   exact votes.extends hx hij hp hs
 
-private theorem castFrame_mem_between (sleepy : SleepyRun r) {v : V} {j : Nat}
+theorem castFrame_mem_between (clean : CleanRun r) {v : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (hqa : q.emittedHead = some a)
     (hy : r.2.point.HonestAt v (evtTime r j)) {x b : Node}
     (hFx : RunExtends r ⟨q.frame.F.root, .pending⟩ x) (hxb : RunExtends r x b)
     (hb : ∃ B ∈ q.frame.tree, B.root = b.root) : ∃ X ∈ q.frame.tree, X.root = x.root := by
-  have hv := sleepy.1.1
+  have hv := clean.1
   have hj := (head_cast_sends hv hq hqa).1.2.1
   obtain ⟨st, hr, _, hfr, _, hhi, _, _, _⟩ := Family.castStore_in_cut hq hqa
   rw [hfr] at hFx hb ⊢
@@ -503,7 +505,7 @@ private theorem castFrame_mem_between (sleepy : SleepyRun r) {v : V} {j : Nat}
   have hsub : st.tree ⊆ HonestBlocks r :=
     fun _ h => honestBlocks_of_cut hv ⟨hj, hy⟩ (hhi h)
   have hF := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
-  have hinj := (heldBlocks_coherent hv sleepy.1.2).1.mono honestBlocks_subset_held
+  have hinj := (heldBlocks_coherent hv clean.2).1.mono honestBlocks_subset_held
   obtain ⟨G, _, hFx⟩ := runExtends_iff.mp hFx
   obtain ⟨X, hX, hXr, hFX⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hinj (hsub hF) hFx
   obtain ⟨G', _, hxb⟩ := runExtends_iff.mp hxb
@@ -547,7 +549,7 @@ private theorem emitted_line_early_cut (sleepy : SleepyRun r) (svc : ACServiceBe
   have hinj := (heldBlocks_coherent hv sleepy.1.2).1.mono honestBlocks_subset_held
   have hjRoot := (Goldilocks.Store.cache_invariants _ _ _ _
     (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1).1
-  have hFj := castFrame_root_above_cut sleepy hj hy hq hqa
+  have hFj := castFrame_root_above_cut sleepy.1 hj hy hq hqa
   have hFC := runExtends_trans hF hxc
   obtain ⟨G, _, hpath⟩ := runExtends_iff.mp (runExtends_trans hFj hFC)
   obtain ⟨D, hD, hDr, hFD⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hinj
@@ -576,7 +578,8 @@ private theorem emitted_line_early_cut (sleepy : SleepyRun r) (svc : ACServiceBe
   have hBq : eraseBlock B ∈ q.frame.tree := hfr ▸ ⟨B, ⟨hBst, hFB⟩, rfl⟩
   have hCq : ∃ C ∈ q.frame.tree, C.root = c.target.root := ⟨eraseBlock B, hBq, hBr⟩
   exact ⟨k, hkj, hkf, B, hBk, hBr, hBs, hBq,
-    castFrame_extends_of_run sleepy hj hy hq hqa (castFrame_mem_between sleepy hq hqa hy hF hxc hCq)
+    castFrame_extends_of_run sleepy.1 hj hy hq hqa
+      (castFrame_mem_between sleepy.1 hq hqa hy hF hxc hCq)
       hCq hxc⟩
 
 /-- The origin's honest supporting cast supplies a beacon in the destination's pre-freeze store. -/
@@ -737,10 +740,10 @@ theorem early_sameSlot_row_carrier (sleepy : SleepyRun r) {v : V} {j k : Nat}
   have hCr : C.root = b.target.root :=
     (congrArg (fun D : Beacon (Fintype.card V) => D.root) hBC).trans hBr
   have hCq : ∃ C ∈ q.frame.tree, C.root = b.target.root := ⟨C, hC, hCr⟩
-  have hx := castFrame_mem_between sleepy hq ha hy hFx hxb hCq
+  have hx := castFrame_mem_between sleepy.1 hq ha hy hFx hxb hCq
   have hEq : (⟨C.root, b.target.status⟩ : Node) = b.target := by rw [hCr]
   refine ⟨C, hC, hCs, ?_, ?_⟩ <;> rw [hEq]
-  · exact castFrame_extends_of_run sleepy hj hy hq ha hx hCq hxb
+  · exact castFrame_extends_of_run sleepy.1 hj hy hq ha hx hCq hxb
   · exact hzb
 
 /-- Sleepy service transports a slot-start carrier strictly before a deadline cast. -/
@@ -929,7 +932,7 @@ theorem deadline_sameSlot_row_carrier (sleepy : SleepyRun r) (svc : ACServiceBef
     (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)).1).1
   have hy₀ : r.2.point.HonestAt v (r.2.cutTime j) := fun hf =>
     hy (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) hf)
-  have hPre := (castFrame_root_above_cut sleepy hj hy hq ha).trans (hFx.trans hxb)
+  have hPre := (castFrame_root_above_cut sleepy.1 hj hy hq ha).trans (hFx.trans hxb)
   obtain ⟨G, _, hpath⟩ := runExtends_iff.mp hPre
   obtain ⟨D, hD, hDroot, hFD⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hinj
     (store_subset_honestBlocks hv hj.le hy₀ hFcut) hpath
@@ -947,10 +950,10 @@ theorem deadline_sameSlot_row_carrier (sleepy : SleepyRun r) (svc : ACServiceBef
   have hFB := reachable_anc_of_honest_anc hinj hr hsub (hinj hE hBh (hEr.trans hDr.symm) ▸ hFE) hBs
   have hBq : eraseBlock B ∈ q.frame.tree := hf ▸ ⟨B, ⟨hBs, hFB⟩, rfl⟩
   have hBqr : ∃ C ∈ q.frame.tree, C.root = b.target.root := ⟨eraseBlock B, hBq, hDr⟩
-  have hx := castFrame_mem_between sleepy hq ha hy hFx hxb hBqr
+  have hx := castFrame_mem_between sleepy.1 hq ha hy hFx hxb hBqr
   have hEq : (⟨(eraseBlock B).root, b.target.status⟩ : Node) = b.target := by rw [hDr]
   exact ⟨eraseBlock B, hBq, hDs.trans hbs,
-    hEq.symm ▸ castFrame_extends_of_run sleepy hj hy hq ha hx hBqr hxb,
+    hEq.symm ▸ castFrame_extends_of_run sleepy.1 hj hy hq ha hx hBqr hxb,
     hEq.symm ▸ hzb⟩
 
 /-- An older cast above the row and origin gives an actual pre-freeze common carrier. -/
@@ -1334,7 +1337,7 @@ theorem older_origin_view_certificate (sleepy : SleepyRun r) (svc : ACServiceBef
   have hv := sleepy.1.1
   obtain ⟨hsend, htime, _, _⟩ := head_cast_sends hv hq hqa
   have ha := emittedAt_iff.mpr ⟨q, hq, hqa, htime.symm ▸ hy⟩
-  have hFj := castFrame_root_above_cut sleepy hsend.2.1 hy hq hqa
+  have hFj := castFrame_root_above_cut sleepy.1 hsend.2.1 hy hq hqa
   have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 (a.slot - 1))
   change (r.2.sel (.c1 (a.slot - 1))).card = min ep.headSeats (Fintype.card V) at hsel
   have hne : (r.2.sel (.c1 (a.slot - 1))).Nonempty := Finset.card_pos.mp (by
@@ -1343,21 +1346,30 @@ theorem older_origin_view_certificate (sleepy : SleepyRun r) (svc : ACServiceBef
   have onLine {c i} (hc : EmittedAt r c i) (hcs : c.slot = a.slot - 1) :
       RunExtends r x c.target :=
     predecessor_extends_of_votesBefore hv votes hx ha hc (by omega) (by omega)
+  have hjh : evtTime r j ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+      (j + 1) hsend.2.1
   have target {c i} (hc : EmittedAt r c i) (hcs : c.slot = a.slot - 1) :=
-    cast_predecessor_target_stamp sleepy svc hq hqa hy hc (by omega)
+    cast_predecessor_target_stamp sleepy.1 svc hq hqa hy hjh hc (by omega)
       (runExtends_trans hF (onLine hc hcs)) hFj
-  apply nextSlot_view_certificate sleepy svc (show a.slot = (a.slot - 1) + 1 by omega)
-    hq hqa (htime.symm ▸ hy) hne
+  have hslot : a.slot = (a.slot - 1) + 1 := by omega
+  obtain ⟨_, _, hlo, _⟩ := head_cast_sends hv hq hqa
+  have hsH : 4 * r.1.ΔAC * (a.slot - 1 : Nat) + r.1.ΔAC ≤ r.2.horizon := by
+    rw [hslot] at hlo
+    push_cast at hlo
+    linarith [r.1.ΔAC_pos]
+  apply nextSlot_view_certificate hv svc hslot hq hqa (htime.symm ▸ hy) hjh
+    (fun hseats hheld _ => nextSlot_participant_margin sleepy hsH hne hseats hheld)
   · intro c i hc hcs _
     obtain ⟨B, hB, hBr, _⟩ := target hc hcs
     have hb : ∃ B ∈ q.frame.tree, B.root = c.target.root := ⟨B, hB, hBr⟩
-    have hxΦ := castFrame_mem_between sleepy hq hqa hy hF (onLine hc hcs) hb
-    exact castFrame_extends_of_run sleepy hsend.2.1 hy hq hqa hxΦ hb (onLine hc hcs)
+    have hxΦ := castFrame_mem_between sleepy.1 hq hqa hy hF (onLine hc hcs) hb
+    exact castFrame_extends_of_run sleepy.1 hsend.2.1 hy hq hqa hxΦ hb (onLine hc hcs)
   · intro _ _ W hblocks p e ℓ he hℓ hfr hjoin hrow henv c i hc hcs _
     obtain ⟨B, hB, hBr, hBs, hpending, u, hu, hb⟩ := target hc hcs
     have hbW := hblocks hb
     refine ⟨⟨B, hB, hBr, hBs, hpending⟩, ⟨B, u, hbW, hBr, hu⟩, fun hfull => ?_⟩
-    obtain ⟨P, v, hP, hv, hbind⟩ := cast_predecessor_envelope_stamp sleepy svc hq hqa ha hc
+    obtain ⟨P, v, hP, hv, hbind⟩ := cast_predecessor_envelope_stamp sleepy.1 svc hq hqa ha hjh hc
       (by omega) hfull he hℓ hfr hjoin (tallyDelta_eq e ▸ hrow) hB hBr
     exact ⟨P, v, B, u, henv hP, hv, hbW, hBr, hbind⟩
 
@@ -1498,10 +1510,10 @@ private theorem nextSlot_resolve_support (sleepy : SleepyRun r)
     exact ⟨hBst, reachable_anc_of_honest_anc hinj (v := y) (j := j + 1) hr hsub hFB hBst⟩
   have hCast : eraseBlock B ∈ q.frame.tree := hfr ▸ ⟨B, hNative, rfl⟩
   have htarget : ∃ C ∈ q.frame.tree, C.root = c.target.root := ⟨eraseBlock B, hCast, hBr⟩
-  have hxCast := castFrame_mem_between sleepy hq hqa hy hF hxc' htarget
+  have hxCast := castFrame_mem_between sleepy.1 hq hqa hy hF hxc' htarget
   refine ⟨nextSlot_support_of_receipts hv svc hQ hi hw hk hq hqa hyq hs
     hc uniq ⟨eraseBlock B, hCast, hBr, hBs, hPending⟩ ?_,
-    castFrame_extends_of_run sleepy hj hy hq hqa hxCast htarget hxc'⟩
+    castFrame_extends_of_run sleepy.1 hj hy hq hqa hxCast htarget hxc'⟩
   dsimp only
   intro p' e' ℓ' he' hℓ' hfr' hjoin hrow
   obtain ⟨t, htk, hBt⟩ := block_entry_of_early_cut hv hj hkj hBk
@@ -1845,8 +1857,8 @@ theorem cast_above_origin_of_domain (sleepy : SleepyRun r) (svc : ACServiceBefor
   have hFx : Extends q.frame ⟨q.frame.F.root, .pending⟩ x :=
     hf ▸ AC.erase_anchored hbt _ (hf ▸ hxroot)
   have hcmp := walk_anchor_comparable hA hqd hRoot hFx fun l hm _ hL =>
-    (hl l hm).imp (castFrame_extends_of_run sleepy hj hy hq hqa hxroot hL)
-      (castFrame_extends_of_run sleepy hj hy hq hqa hL hxroot)
+    (hl l hm).imp (castFrame_extends_of_run sleepy.1 hj hy hq hqa hxroot hL)
+      (castFrame_extends_of_run sleepy.1 hj hy hq hqa hL hxroot)
   have old {D : Beacon (Fintype.card V)} (hD : D ∈ q.frame.tree) {z : Node}
       (hDr : D.root = z.root) (hz : z.status ≠ .pending) (hzx : Extends q.frame z x) :
       D.slot + 2 ≤ a.slot := by
