@@ -318,7 +318,9 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it); ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun; WarmLine only through the proposer-cover lemmas; WindowProposerSupply through ProposerSeats, OlderFastStatus and StatusReadinessRun, not through FollowSource."
 
@@ -1989,6 +1991,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NextSlotLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter",
@@ -2073,6 +2077,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FinalOpening",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallFloorWindow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross",

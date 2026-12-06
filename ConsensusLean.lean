@@ -273,6 +273,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Regul
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WarmLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WindowStatusCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallFloorWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastProposal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
@@ -397,6 +398,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsistent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Assembly
