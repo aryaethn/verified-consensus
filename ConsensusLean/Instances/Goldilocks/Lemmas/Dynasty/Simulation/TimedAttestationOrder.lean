@@ -77,7 +77,7 @@ private theorem dutyCuts_attestation_origin (v : V)
 
 omit [DecidableEq V] in
 /-- The complete duty fold retains the admitting poll and its exact offset. -/
-private theorem dutiesGossipCuts_attestation_origin (v : V) (t : Time)
+theorem dutiesGossipCuts_attestation_origin (v : V) (t : Time)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) ds
     {q : Nat} {a : FG.Att (Fintype.card V)}
     (hq : (dutiesGossipCuts S P rho hn v t nd ds)[q]? = some (.fg (.attestation a))) :
