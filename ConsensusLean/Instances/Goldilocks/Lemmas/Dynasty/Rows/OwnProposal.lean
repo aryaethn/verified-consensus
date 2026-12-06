@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
 import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Replay
 import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Reach
@@ -445,6 +446,37 @@ theorem proposalPrefix_pool_wellFormed (v : V) (i : Nat) (t : Time) :
     · have h := forms_engine S P rho hn v i
       exact ⟨h.reach, h.pool, h.held⟩
   exact hf.pool
+
+section ProposalCut
+
+open Consensus.Model (pubOf)
+
+variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+  (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+  (hn : 1 ≤ Fintype.card V)
+
+/-- The projected proposal cut retains the complete native prefix, including
+the actual FG frame after the leading duties. -/
+theorem scheduled_proposal_projected_call (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+    (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) :
+    ∃ k l, (projectedTrace S P rho hn).CallAt (rho.ownKey v) k (.ac l) ∧
+      l.call = .proposal ∧
+      (projectedTrace S P rho hn).time k = (S.params (pubOf E) hn).ts s ∧
+      (projectedTrace S P rho hn).state (rho.ownKey v) k =
+        Simulation.project ((Simulation.proposalPrefix S P rho v i
+          ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
+      l.frame = ((Simulation.proposalPrefix S P rho v i
+        ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame := by
+  obtain ⟨k, l, hc, hl, ht, hstate, hframe⟩ :=
+    scheduled_proposal_native_call S P rho hn hv hs he hsel
+  refine ⟨k, l, (projectedTrace_callAt S P rho hn _ _ _).mpr hc, hl, ?_, ?_, hframe⟩
+  · rw [projectedTrace_time]; exact ht
+  · rw [projectedTrace_state, hstate]
+
+end ProposalCut
 
 end Consensus.Goldilocks.Dynasty
 end
