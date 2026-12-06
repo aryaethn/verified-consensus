@@ -7521,3 +7521,40 @@ s+1, and |O| < |H| at slot s.
    - Choose the witness by the split: W′ in (A), Z in (B).
    - In the regime h(Bx) ≤ hmax−3 nothing changes: W′ ⪰ Bx by (H1), and the binding comes from its
      h(W′)−1 entry, which lies strictly above Bx.
+
+**§80n: slow-lock provenance in `restored_lock_provenance` (F2's plan).**
+
+A slow lock z written at slot s's regular tally satisfies z ⪯ x (the slot-s result) and z ⪯ w_j for
+every j ∈ (s−k, s) with saved j = some w_j. So it suffices that **one** of these k results w has an
+honest supporter: a positive score from a ballot whose target is ⪰ w.
+
+1. **Honest support of a regular result.**
+   - `getConfirmation` takes |participants| < 2·score. The score has no wildcard. Participants are
+     all held slot-j ballots at the tally; support is the early ballots (stamp < ts(j)+2Δ).
+   - If H ⊆ participants and |B| < |H|, then score > (|H|+|B|)/2 > |B|. So some non-B positive
+     exists, and it is an honest, resolved, early ballot with target ⪰ w.
+   - H ⊆ participants holds when the honest slot-j ballots reach the tallier by ts(j)+2Δ:
+     - **post-restore**, for j ≥ j₁: cast at ts(j)+Δ ≥ b₁, then post-stop service;
+     - **pre-stop**, for ts(j)+2Δ ≤ b₀: ACServiceBefore.
+2. **Counting.** A bad slot has ts(j) ∈ (b₀−2Δ, b₁−Δ), or [b₀−2Δ, b₁−Δ) if pre-stop needs strict
+   delivery. The length is b₁−b₀+Δ ≤ (4k−4)Δ (budget b₁ ≤ b₀+(4k−5)Δ). So at most **k−1** slot
+   starts are bad, while the window {s−k+1, …, s} has k slots. Hence at least one slot is pre-stop
+   or ≥ j₁. The window is tight but correct.
+3. **Trap: slot j₁−1 is not a good slot.** Its honest ballots are cast at ts(j₁−1)+Δ < b₁.
+   Outage-time messages need not arrive by the early cut ts(j₁−1)+2Δ, or at all before the tally.
+   - If none is held, participants can be faulty-only, and w_{j₁−1} has no honest supporter.
+   - (If they arrive late, they are participants without early support, so w = none and there is no
+     lock: harmless.)
+   - So "pre-stop or ≥ j₁−1" is the wrong disjunction, unless the margin lemma proves delivery
+     by ts(j₁−1)+2Δ, which the policy does not give.
+   - It is also unnecessary: the count in 2 already works with "≥ j₁".
+   - If F2's pre-stop notion is stricter (e.g. tally before b₀), the count must be redone; a stricter
+     notion can push the number of bad slots to k.
+4. **No stale saved rows.** saved j is written only at slot j's own tally (`Function.update`), and
+   restart keeps it. A row from an outage tally is just a bad slot. The good slot's tally was run by
+   the same y, which was awake since it ran it. So H ⊆ participants in y's view follows from service
+   at y.
+5. **Margin lemma, as needed:** for slot j with j ≥ j₁ or ts(j)+2Δ ≤ b₀, every honest tallier's
+   regular result at slot j, if some, is ⪯ an honest early HEAD of slot j. It uses
+   `outage_vote_signer_counts` at z = ts(j+1)+2Δ (u = ts(j)+Δ is inside the window) together with
+   the delivery fact.
