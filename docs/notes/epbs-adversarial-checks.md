@@ -6853,3 +6853,26 @@ The conditions all hold:
 So clause (i) fails. The frozen statement already fails in this trace (§76b). With the AC.lean:255
 fix, the slot-7 honest HEADs stay ⟨G,EMPTY⟩, anchored by the slot-5 fast lock, so the ¾ FULL support
 and this lock never arise. One fix covers both.
+
+**§76d: agreement with A3 on the fix and the timing.**
+
+*Timing.* I agree with A3's repair. SyncUntil's delivery deadline is inclusive, so b₀ = 50 rather
+than 51. The other honest slot-6 HEADs are delivered at 54, which is not < freeze(7) = 54, and this is
+within PostStopService (< 55). The faulty FULL singles arrive at 51, so each view is 1 EMPTY + 2 FULL.
+OutageTimes still holds: 20 + 28 ≤ 50, and 53 − 50 ≤ 6.
+
+*Narrower fix.* `y ≠ ⟨sp.genesisRoot, .pending⟩` on the whole path closes both runs.
+- §76b: the slot-5 regular (early support cut 44 ≤ b₀) gets f = ⟨G,EMPTY⟩, since 5 ≤ 2·3. Unlock at
+  batch 6 keeps it: 2 conflicting, and 4 < 5. The slot-7 walk is anchored at EMPTY.
+- R's optimistic extension: the honest slot-7 HEADs stay EMPTY, so there is no ¾ FULL support. Even
+  so, `veto` excludes ⟨G,FULL⟩ against the live ⟨G,EMPTY⟩ anchor, since the two are incomparable.
+- Batch/Beacon: `onChain_of_regular` assumes b.root ≠ genesis for b PENDING, which is the same as
+  b ≠ ⟨G,PENDING⟩. `onChain_of_regular_above`'s `x.root ≠ genesisRoot` implies the new conjunct.
+  Both remain valid lemmas.
+- Batch/Locks.lean:497–506 inlines the old predicate and must be edited (A3).
+
+*fastExpiry.* c = ep.fgSlots ≥ 2 (Spec/Family.lean:45, `clock`).
+- With a live older fast lock of expiry (s−1)+k, fastExpiry(s) = min(s+k, (s−1)+k+c) = s+k, because
+  c ≥ 1.
+- Inductively from slot 1 (min(1+k, 1+c) = 1+k, since c ≥ k = 2): fastExpiry(5) = 7. The lock is
+  live at the slot-7 cast (slot(58) = 7 ≤ 7).
