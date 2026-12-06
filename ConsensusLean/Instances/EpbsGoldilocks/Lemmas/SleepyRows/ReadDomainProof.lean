@@ -22,6 +22,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 
 /-! # The earlier read in the reader's walk domain
 
@@ -346,6 +352,277 @@ theorem readDomainAt_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     refine ⟨fun hfull => ?_, Or.inr ⟨C, hline C hCk hFC hCXc, hbind⟩⟩
     exact regular_full_line_ready hv hk.1 C X ⟨hXk, hFX⟩ (Relation.ReflTransGen.single
       ⟨X, ⟨hXk, hFX⟩, rfl, Or.inr ⟨rfl, C, ⟨hCk, hFC⟩, rfl, hfull ▸ hbind⟩⟩)
+
+/-- The AC call store is root-keyed and parent-closed. -/
+private theorem callStore_ok (y : V) (j p : Nat) : Compat.StoreOk (fgBeforeCall r y j p) := by
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hr
+  refine Compat.storeOk_iff.mpr ⟨fun ρ X hX => Goldilocks.Store.Reachable.blocks_root hr hX,
+    fun C hC pr hp => ?_⟩
+  rcases (hacc.2.2.2 C hC).cases_tail with hg | ⟨P, _, hP⟩
+  · subst hg
+    simp [Goldilocks.Params.genesisBlock] at hp
+  · exact ⟨P, hP.1, Option.some.inj (hP.2.2.symm.trans hp)⟩
+
+/-- Run ancestry between blocks of an AC call store is store ancestry. -/
+private theorem callAnc_of_run (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j p : Nat}
+    (hsub : (fgBeforeCall r y j p).tree ⊆ HonestBlocks r)
+    {E B : Beacon (Fintype.card V)} (hE : E ∈ (fgBeforeCall r y j p).tree)
+    (hB : B ∈ (fgBeforeCall r y j p).tree) {s₁ s₂ : Status}
+    (h : RunExtends r ⟨E.root, s₁⟩ ⟨B.root, s₂⟩) : (fgBeforeCall r y j p).Anc E B := by
+  have hinj :=
+    (Goldilocks.Store.accepted_tree _ _ _ _ (reachable_fgBeforeCall (r := r) y j p)).2.1.1
+  obtain ⟨C, hC, hCr, hEC⟩ := anc_of_extends hinj hE
+    (extends_of_run_in_store (y := y) (k := j) hv hnc (callStore_ok y j p) hsub h ⟨B, hB, rfl⟩)
+  obtain rfl : C = B := hinj hC hB hCr
+  exact hEC
+
+/-- A block run-above a refined node `⟨X, s⟩` of an AC call store is above a status-`s` child
+of `X`. -/
+private theorem callChild_of_run (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j p : Nat}
+    (hsub : (fgBeforeCall r y j p).tree ⊆ HonestBlocks r)
+    {X E : Beacon (Fintype.card V)} (hX : X ∈ (fgBeforeCall r y j p).tree)
+    (hE : E ∈ (fgBeforeCall r y j p).tree) {s : Status} (hs : s ≠ .pending)
+    (h : RunExtends r ⟨X.root, s⟩ ⟨E.root, .pending⟩) :
+    ∃ C ∈ (fgBeforeCall r y j p).tree, ChildBinds X C s ∧ (fgBeforeCall r y j p).Anc C E := by
+  have hinj :=
+    (Goldilocks.Store.accepted_tree _ _ _ _ (reachable_fgBeforeCall (r := r) y j p)).2.1.1
+  have he := extends_of_run_in_store (y := y) (k := j) hv hnc (callStore_ok y j p) hsub h
+    ⟨E, hE, rfl⟩
+  rcases Relation.ReflTransGen.cases_head he with heq | ⟨w, edge, hrest⟩
+  · exact absurd (congrArg Node.status heq) hs
+  obtain ⟨B', hB', hB'r, e1 | ⟨hw, C, hC, hCr, hbind⟩⟩ := edge
+  · exact absurd e1.1 hs
+  obtain rfl : B' = X := hinj hB' hX hB'r
+  obtain ⟨wr, ws⟩ := w
+  simp only at hw hCr
+  subst hw
+  rw [← hCr] at hrest
+  obtain ⟨D, hD, hDr, hCD⟩ := anc_of_extends hinj hC hrest
+  obtain rfl : D = E := hinj hD hE hDr
+  exact ⟨C, hC, hbind, hCD⟩
+
+private theorem eraseBlock_root' {n : Nat} (B : Beacon n) : (eraseBlock B).root = B.root := by
+  cases B; rfl
+
+/-- A slotted confirmation's output is named by a block of its call store above the store's
+finalized tip (the confirmation's candidate lies in the call's erased frame). -/
+private theorem slotted_root_in_store (hv : (epbsSystem ep V).Valid r) {y : V} {j p s : Nat}
+    {c : Node} (h : SlottedConfirmation r y j p s c) :
+    ∃ X ∈ (fgBeforeCall r y j p).tree, (fgBeforeCall r y j p).Anc (fgBeforeCall r y j p).F X ∧
+      X.root = c.root := by
+  classical
+  obtain ⟨e, he, ℓ, hℓ, h⟩ := slottedConfirmation_iff.mp h
+  have hframe := acCall_frame_eq_replay he hℓ
+  have cand : ∃ s', Confirmation.Candidate (eraseFrame ℓ.frame) s' c := by
+    rcases h with ⟨q, hq, hk, -, hsel⟩ | ⟨-, U, -, hsel⟩
+    · obtain ⟨self, hr⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hℓ
+      have hnr : ℓ.call ≠ .restart := by
+        intro hcall
+        rw [hcall] at hr
+        have ht : e.acPost.tallies = e.acPre.tallies := (congrArg (fun z => z.1.tallies) hr).symm
+        rw [ht, Nat.sub_self, List.take_zero] at hq
+        cases hq
+      obtain ⟨qs, hqs, hreg⟩ := AC.regular_step_with_frame e.acPre ℓ.frame (evtTime r j) self
+        ℓ.call hnr
+      have hqs' : e.acPost.tallies = qs ++ e.acPre.tallies :=
+        (congrArg (fun z => z.1.tallies) hr).symm.trans hqs
+      rw [hqs', List.length_append, Nat.add_sub_cancel, List.take_left] at hq
+      obtain ⟨-, -, -, hqf⟩ := hreg q hq hk
+      exact ⟨q.slot, hqf ▸ (Confirmation.deepest_spec hsel).1.1⟩
+    · simp only [Confirmation.optimisticSelect] at hsel
+      split at hsel
+      · exact ⟨_, (Confirmation.deepest_spec hsel).1.1⟩
+      · contradiction
+  obtain ⟨s', B, hB, -, hBr, -⟩ := cand
+  rw [hframe] at hB
+  obtain ⟨X, ⟨hX, hFX⟩, rfl⟩ := hB
+  exact ⟨X, hX, hFX, (eraseBlock_root' X).symm.trans hBr⟩
+
+/-- **`ReadDomainAlong` in a sleepy run, for reads below their record that are not a FULL
+record.** At each AC call `(j, p)` from the selection `(j₀, q)` of the record `c` to `k`, the call
+store holds `c`'s beacon (the selection's candidate, kept by the store), hence `x`'s; its finalized
+tip is below `x` (the post-event tip is anchored and not above `x`); honest rows name blocks
+comparable with `c`, so blocks on `c`'s line are viable; and FULL payloads strictly below `c` are
+ready in the call's pre-state (`armed_call_ready_below`). The read must lie below the record
+(`hxc`; a read at the finalized floor above an older record can be absent from earlier stores),
+and must not be a FULL record (its sample can arrive after the selection). -/
+theorem readDomainAlong_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
+    (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
+      CompatibleNodes r x y) :
+    ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
+      ∀ j₀ q s, j₀ < i →
+        SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
+      let x := confirmedReadAtCut r y i
+      let c := (Reads.atCut r y i).node.ac.latestConfirmed
+      RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
+      ∀ j, j₀ ≤ j → j < k →
+        ¬ RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ →
+        ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+          (eventLog r y j)[p]? = some e → (j = j₀ → q < p) →
+        ∀ ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j))), e.cut = .ac ℓ →
+          let Φ := eraseFrame ℓ.frame
+          Extends Φ ⟨Φ.F.root, .pending⟩ x ∧
+            AC.domain (Family.params (Reads.atCut r y j)) (eraseState e.acPre) Φ Φ.tree x := by
+  have hv := hrun.1.1
+  have hnc := hrun.1.2
+  intro y i k hik hiR hkR j₀ q s hj₀ hsel x c hxc hres j hj₀j hjk hnf p e he hqp ℓ hℓ Φ
+  have hi : HonestCut r y i := ⟨hiR.1, hiR.2.1⟩
+  have hk : HonestCut r y k := ⟨hkR.1, hkR.2.1⟩
+  have hj1 : HonestCut r y (j + 1) := honestCut_of_le hv (by omega) hk
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  -- the record is an honest event before the call's event ends
+  have hcE : EventWithin r (j + 1) c := by
+    have ht : evtTime r j₀ ≤ r.2.cutTime i := laws.cutTime_mono (j₀ + 1) i hj₀ hi.1
+    exact ⟨y, j₀, q, by omega, fun hf => hi.2 (r.2.point.faultyAt_mono ht hf),
+      confirmedEvent_iff_exists_slot.mpr ⟨s, hsel⟩⟩
+  have hP : ∀ z, EventWithin r (j + 1) z → CompatibleNodes r z c :=
+    fun z hz => hsafe (j + 1) z c hj1.1 hz hcE
+  -- the call store
+  set st := fgBeforeCall r y j p with hst
+  have hframe : ℓ.frame = st.toFrame := acCall_frame_eq_replay he hℓ
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have hinj := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1.1
+  have hcoh := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1
+  have hsub : st.tree ⊆ HonestBlocks r := fun _ h =>
+    store_subset_honestBlocks hv hj1.1 hj1.2 ((fgBeforeCall_tree_bounds y j p).2 h)
+  have hFst := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  -- the record's beacon is in the call store
+  obtain ⟨Xc, hXc, hXcr⟩ : ∃ Xc ∈ st.tree, Xc.root = c.root := by
+    obtain ⟨X₀, hX₀, -, hX₀r⟩ := slotted_root_in_store hv hsel
+    refine ⟨X₀, ?_, hX₀r⟩
+    rcases Nat.lt_or_ge j₀ j with hlt | hge
+    · have h1 := (fgBeforeCall_F_anc (r := r) y q hlt).1 hX₀
+      exact (fgBeforeCall_tree_bounds y j p).1 h1
+    · obtain rfl : j₀ = j := by omega
+      exact (fgBeforeCall_mono (r := r) y j₀ (hqp rfl).le).1 hX₀
+  have hcx : c = ⟨Xc.root, c.status⟩ := by rw [hXcr]
+  -- `x`'s beacon is in the call store, below `Xc`
+  have hxst := extends_of_run_in_store (y := y) (k := j) hv hnc (callStore_ok y j p) hsub hxc
+    ⟨Xc, hXc, hXcr⟩
+  obtain ⟨X, hX, hXr⟩ := root_of_extends_left ⟨Xc, hXc, hXcr⟩ hxst
+  have hx : x = ⟨X.root, x.status⟩ := by rw [hXr]
+  have hXXc : st.Anc X Xc := callAnc_of_run hv hnc hsub hX hXc (by rw [← hx, ← hcx]; exact hxc)
+  -- the call store's finalized tip is below `X`
+  have hFX : st.Anc st.F X := by
+    have hFj1 := (Goldilocks.Store.cache_invariants _ _ _ _
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).1).1
+    have hFx : RunExtends r ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ x := by
+      rcases (hfr y (j + 1) hj1).1 with hg | ⟨a, ha, hFa⟩
+      · rw [hg, hx]
+        exact (genesis_le_store hv hj1 ((fgBeforeCall_tree_bounds y j p).2 hX)).trans
+          (runExtends_pending_of_anc (honestChildBinds hv hnc) (hsub hX) .refl x.status)
+      · have hcmp : NodesComparable r ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ x := by
+          rcases hsafe (j + 1) a c hj1.1 ha hcE with hac | hca
+          · exact nodesComparable_of_common hv hnc (hFa.trans hac) hxc
+          · exact nodesComparable_of_common hv hnc hFa (hxc.trans hca)
+        rcases nodesComparable_iff.mp hcmp with h | h
+        · exact h
+        · exact absurd h hnf
+    have hstF : RunExtends r ⟨st.F.root, .pending⟩
+        ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ :=
+      runExtends_pending_of_anc (honestChildBinds hv hnc) (hsub hFst)
+        ((fgBeforeCall_F_anc (r := r) y p (Nat.lt_succ_self j)).2.mono
+          fun _ h => store_subset_honestBlocks hv hj1.1 hj1.2 h) .pending
+    exact callAnc_of_run hv hnc hsub hFst hX (by rw [← hx]; exact hstF.trans hFx)
+  -- the erased call frame
+  have hΦ : Φ = eraseFrame st.toFrame := congrArg eraseFrame hframe
+  have hinjH : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have memΦ {B : Beacon (Fintype.card V)} (hB : B ∈ st.tree) (hFB : st.Anc st.F B) :
+      eraseBlock B ∈ (eraseFrame st.toFrame).tree := ⟨B, ⟨hB, hFB⟩, rfl⟩
+  have erasedViable {B W : Beacon (Fintype.card V)} (hB : B ∈ st.tree) (hFB : st.Anc st.F B)
+      (hW : W ∈ st.tree) (hBW : st.Anc B W) (hvW : st.IsViable W) :
+      eraseBlock B ∈ (eraseFrame st.toFrame).viableTree (eraseFrame st.toFrame).tree :=
+    ⟨memΦ hB hFB, anc_erase (frameAnc_of_storeAnc .refl hFB), eraseBlock W,
+      memΦ hW (hFB.trans hBW), ⟨W, ⟨hW, hFB.trans hBW, hvW⟩, rfl⟩,
+      anc_erase (frameAnc_of_storeAnc hFB hBW)⟩
+  have hFxR : RunExtends r ⟨st.F.root, .pending⟩ x := by
+    rw [hx]
+    exact runExtends_pending_of_anc (honestChildBinds hv hnc) (hsub hFst)
+      (hFX.mono fun _ h => hsub h) x.status
+  have hFXc : st.Anc st.F Xc := hFX.trans hXXc
+  have hxcΦ : Extends (eraseFrame st.toFrame) x c :=
+    frame_extends_of_runExtends hinjH hr hsub ⟨eraseBlock X, memΦ hX hFX, (eraseBlock_root' X).trans
+      hXr⟩ ⟨eraseBlock Xc, memΦ hXc hFXc, (eraseBlock_root' Xc).trans hXcr⟩ hxc
+  refine ⟨?_, ?_⟩
+  · rw [hΦ]
+    change Extends (eraseFrame st.toFrame) ⟨st.F.root, .pending⟩ x
+    exact frame_extends_of_runExtends hinjH hr hsub
+      ⟨eraseBlock st.F, memΦ hFst .refl, eraseBlock_root' st.F⟩
+      ⟨eraseBlock X, memΦ hX hFX, (eraseBlock_root' X).trans hXr⟩ hFxR
+  -- viability of blocks on `c`'s line in the call store
+  have hq := sleepy_quorum hrun (y := y) (k := j) (by have := hk.1; omega)
+  have hrow : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload,
+      a.val ∈ {x : Fin (Fintype.card V) | r.2.point.HonestAt (r.2.key x) r.2.horizon} →
+      ∀ E ∈ st.tree, E.root = a.T → NodesComparable r ⟨E.root, .pending⟩ c := by
+    intro Y hY a ha haH E _ hEr
+    obtain ⟨j', hj', t, o, hs, ho, hom⟩ := held_att_released_before hv
+      (Fintype.card_pos_iff.mpr ⟨y⟩) ((fgBeforeCall_tree_bounds y j p).2 hY) ha haH
+    exact released_row_comparable hrun hP (hcx ▸ (genesis_le_store hv hj1
+      ((fgBeforeCall_tree_bounds y j p).2 hXc)).trans
+        (runExtends_pending_of_anc (honestChildBinds hv hnc) (hsub hXc) .refl c.status))
+      (attest_locks_anchored hv) hs ho hom (by omega) haH hEr
+  have hline : ∀ Pb ∈ st.tree, st.Anc st.F Pb → st.Anc Pb Xc →
+      ∃ W ∈ st.tree, st.Anc Pb W ∧ st.IsViable W := by
+    intro Pb hPb hFPb hPXc
+    obtain ⟨-, -, W, hW, hWv, hPW⟩ := ProtocolBlocks.mem_viableTree_of_line hr hq 0 (Pb := Pb)
+      (fun Y hY a ha haH _ E hE hEr => by
+        rcases nodesComparable_iff.mp (hrow Y hY a ha haH E hE hEr) with h | h
+        · exact Anc.total hcoh (callAnc_of_run hv hnc hsub hE hXc (by rw [← hcx]; exact h))
+            hPXc
+        · exact Or.inr (hPXc.trans (callAnc_of_run hv hnc hsub hXc hE (by rw [← hcx]; exact h))))
+      hPb hFPb .refl (by have := ProtocolBlocks.hj_lt_h hr hPb; omega)
+    exact ⟨W, hW, Goldilocks.Anc.mono (fun _ h => h.1) hPW, hWv.2.2⟩
+  obtain ⟨W, hW, hXW, hvW⟩ := hline X hX hFX hXXc
+  rw [hΦ]
+  refine ⟨eraseBlock X, erasedViable hX hFX hW hXW hvW, (eraseBlock_root' X).trans hXr, ?_⟩
+  by_cases hpend : x.status = .pending
+  · exact Or.inl hpend
+  refine Or.inr ⟨fun hfull => ?_, ?_⟩
+  · -- FULL: strictly below the record, ready in the call's pre-state
+    have hne : x ≠ c := by
+      rcases hres with h | h
+      · exact h
+      · exact absurd hfull h
+    have hready := armed_call_ready_below hv he hℓ (by rw [hframe]; exact hxcΦ) hne
+    refine hready (eraseBlock X) (by rw [hframe]; exact memΦ hX hFX) ?_
+    change Extends _ ⟨X.root, .full⟩ x
+    rw [hXr, ← hfull]
+  by_cases hxeq : x = c
+  · -- the record itself (EMPTY): a viable tip or a viable child of its status
+    have hXXc' : X = Xc := hinj hX hXc (hXr.trans ((congrArg Node.root hxeq).trans hXcr.symm))
+    subst hXXc'
+    rcases tipChild_viable hr hq hX hFX (s := x.status)
+      (fun Y hY a ha haH _ E hE hEr => by
+        rcases nodesComparable_iff.mp (hrow Y hY a ha haH E hE hEr) with h | h
+        · exact Or.inl (callAnc_of_run hv hnc hsub hE hX (by rw [← hcx]; exact h))
+        · rw [hcx, ← hxeq] at h
+          exact Or.inr (callChild_of_run hv hnc hsub hX hE hpend h)) with
+      hvX | ⟨C, hC, hb, W', hW', hCW, hvW'⟩
+    · exact Or.inl ⟨X, ⟨hX, hFX, hvX⟩, rfl⟩
+    · have hFC : st.Anc st.F C := hFX.tail ⟨hX, hC, hb.1⟩
+      exact Or.inr ⟨eraseBlock C, erasedViable hC hFC hW' hCW hvW', hb⟩
+  · -- strictly below the record: a child on the record's line
+    have hxs := hxst
+    rw [hx] at hxs
+    rcases Relation.ReflTransGen.cases_head hxs with heq | ⟨w, edge, hrest⟩
+    · exact absurd (hx.trans heq) hxeq
+    obtain ⟨B', hB', hB'r, e1 | ⟨hw, C, hC, hCr, hbind⟩⟩ := edge
+    · exact absurd e1.1 hpend
+    obtain rfl : X = B' := (hinj hB' hX hB'r).symm
+    obtain ⟨wr, ws⟩ := w
+    simp only at hw hCr
+    subst hw
+    rw [← hCr] at hrest
+    obtain ⟨D, hD, hDr, hCD⟩ := anc_of_extends hinj hC hrest
+    have hDXc : D = Xc := hinj hD hXc (hDr.trans hXcr.symm)
+    rw [hDXc] at hCD
+    have hFC : st.Anc st.F C := hFX.tail ⟨hX, hC, hbind.1⟩
+    obtain ⟨W', hW', hCW, hvW'⟩ := hline C hC hFC hCD
+    exact Or.inr ⟨eraseBlock C, erasedViable hC hFC hW' hCW hvW', hbind⟩
 
 end Run
 
