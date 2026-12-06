@@ -95,6 +95,232 @@ open Goldilocks.Store
 
 variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
+private theorem concrete_genesis {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hg : P.genesisBlock acp₀ ∈ st.tree) :
+    C.stateAt P.genesisRoot = E.initial := by
+  have hr := C.replay _ hg
+  change E.replay ((C.chains P.genesisRoot).map C.embed) = some (C.stateAt P.genesisRoot) at hr
+  have he : C.chains P.genesisRoot = [] := by
+    rcases C.terminal _ hg with ⟨he, _⟩ | he
+    · exact he
+    · obtain ⟨c, hc⟩ := List.getLast?_eq_some_iff.mp he
+      change C.chains P.genesisRoot = c ++ [P.genesisBlock acp₀] at hc
+      rw [hc, List.map_append, List.map_singleton, E.replay_append,
+        Option.bind_eq_some_iff] at hr
+      obtain ⟨s, _, ht⟩ := hr
+      have h := (E.step_sound _ _ _ ht).1
+      rw [C.block_view] at h
+      change (E.view s).s < 0 at h
+      omega
+  rw [he, List.map_nil, E.replay_nil] at hr
+  exact (Option.some.inj hr).symm
+
+private theorem concrete_entry {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hg : P.genesisBlock acp₀ ∈ st.tree)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {B : NodeBlock P ACP} (hB : B ∈ st.tree) :
+    ∃ T ∈ st.tree, T.root = (st.σ B.root).Th ∧ st.Anc T B ∧
+      (st.σ T.root).h = (st.σ B.root).h ∧ (st.σ T.root).Th = T.root := by
+  have hb := ((C.held_chain hg hB).1 _ List.mem_cons_self).2
+  induction hb with
+  | refl =>
+    have he := E.initial_view
+    rw [← concrete_genesis C hg, C.view_stateAt] at he
+    refine ⟨_, hg, ?_, .refl, rfl, ?_⟩
+    · change P.genesisRoot = (st.σ P.genesisRoot).Th
+      rw [he]; rfl
+    · change (st.σ P.genesisRoot).Th = P.genesisRoot
+      rw [he]; rfl
+  | tail _ hp ih =>
+    have ht := E.step_ThSlot (hstep _ _ hp.1 hp.2.1 hp.2.2)
+    rw [C.view_stateAt, C.view_stateAt, C.block_view] at ht
+    rcases ht with ⟨hh, _, hT⟩ | ⟨_, _, hT⟩
+    · obtain ⟨T, hm, hr, ha, he, hs⟩ := ih hp.1
+      exact ⟨T, hm, hr.trans hT.symm, ha.tail hp, he.trans hh.symm, hs⟩
+    · exact ⟨_, hp.2.1, hT.symm, .refl, rfl, hT⟩
+
+private theorem concrete_step {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    {Y Z : NodeBlock P ACP} (hY : Y ∈ st.tree)
+    (ht : E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root)) :
+    (st.σ Y.root).hF ≤ (st.σ Z.root).hF ∧
+      ((st.σ Z.root).h = (st.σ Y.root).h → (st.σ Z.root).hj = (st.σ Y.root).hj) := by
+  classical
+  have hi := E.invariant (C.replay Y hY)
+  have he := (E.step_sound _ _ _ ht).2.2
+  rw [C.view_stateAt] at hi
+  rw [C.view_stateAt, C.view_stateAt, C.block_view] at he
+  obtain ⟨s, _, hF, hh, _, _, hj, _, _, hc⟩ :=
+    FG.QuorumStep.step_cases P.fg _ hi he.symm
+  rcases hc with ⟨_, he'⟩ | ⟨_, _, he'⟩ | ⟨_, _, he'⟩ <;> rw [he'] <;>
+    simp only [FG.ChainState.advance] at *
+  · exact ⟨hF, fun h => by omega⟩
+  · exact ⟨hF, fun h => by omega⟩
+  · exact ⟨hF, fun _ => hj⟩
+
+private theorem concrete_plateau {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {A B : NodeBlock P ACP} (hAB : st.Anc A B)
+    (hh : (st.σ B.root).h = (st.σ A.root).h) :
+    (st.σ B.root).hj = (st.σ A.root).hj := by
+  induction hAB with
+  | refl => rfl
+  | tail hAY hp ih =>
+    have h1 := (C.entry_eq_of_anc hstep hAY).1
+    have h2 := (C.entry_eq_of_anc hstep (.single hp)).1
+    exact ((concrete_step C hp.1 (hstep _ _ hp.1 hp.2.1 hp.2.2)).2
+      (by omega)).trans (ih (by omega))
+
+private theorem concrete_crossing {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {A B : NodeBlock P ACP} (hAB : st.Anc A B)
+    (hh : (st.σ A.root).h < (st.σ B.root).h) :
+    ∃ Z ∈ st.tree, ∃ D ∈ st.tree, D.parent = some Z.root ∧ st.Anc A Z ∧ st.Anc D B ∧
+      (st.σ Z.root).h = (st.σ A.root).h ∧ (st.σ D.root).h = (st.σ A.root).h + 1 := by
+  induction hAB with
+  | refl => omega
+  | @tail Y Z hAY hp ih =>
+    by_cases hlt : (st.σ A.root).h < (st.σ Y.root).h
+    · obtain ⟨V, hV, D, hD, hpar, hAV, hDY, hv, hd⟩ := ih hlt
+      exact ⟨V, hV, D, hD, hpar, hAV, hDY.tail hp, hv, hd⟩
+    · have hle := (C.entry_eq_of_anc hstep hAY).1
+      have ht := E.step_ThSlot (hstep _ _ hp.1 hp.2.1 hp.2.2)
+      rw [C.view_stateAt, C.view_stateAt, C.block_view] at ht
+      rcases ht with ⟨he, _, _⟩ | ⟨he, _, _⟩
+      · omega
+      · exact ⟨Y, hp.1, Z, hp.2.1, hp.2.2, hAY, .refl, by omega, by omega⟩
+
+private theorem concrete_final_entry {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hg : P.genesisBlock acp₀ ∈ st.tree)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {B : NodeBlock P ACP} (hB : B ∈ st.tree) :
+    (∃ F ∈ st.tree, F.root = (st.σ B.root).F ∧ st.Anc F B ∧
+      (st.σ F.root).h = (st.σ B.root).hF ∧ (st.σ F.root).Th = F.root) ∨
+    (st.σ B.root).hF = 0 := by
+  classical
+  have hgen : st.σ P.genesisRoot = FG.ChainState.init P.fg := by
+    rw [← C.view_stateAt, concrete_genesis C hg, E.initial_view]
+  have hb := ((C.held_chain hg hB).1 _ List.mem_cons_self).2
+  induction hb with
+  | refl => exact Or.inr (by change (st.σ P.genesisRoot).hF = 0; rw [hgen]; rfl)
+  | @tail Y Z hGY hp ih =>
+    have he := (E.step_sound _ _ _ (hstep _ _ hp.1 hp.2.1 hp.2.2)).2.2
+    rw [C.view_stateAt, C.view_stateAt, C.block_view] at he
+    obtain ⟨f, p, t, hf⟩ := FG.ChainState.foldl_processAtt_eq
+      { st.σ Y.root with s := Z.slot } Z.fgPayload
+    change st.σ Z.root = @FG.QuorumStep.heightEvents P.n _ (Classical.decPred _) P.fg.δt
+      { Z.fgPayload.foldl FG.ChainState.processAtt { st.σ Y.root with s := Z.slot }
+        with L := Z.root } at he
+    rw [hf] at he
+    have hfin := (@FG.QuorumStep.step_fin P.n (K.model (E.index (C.stateAt Y.root))).Q
+      (Classical.decPred _) P.fg.δt
+      { st.σ Y.root with s := Z.slot, L := Z.root, fin := f, prog := p, target := t }).1
+    rw [← he] at hfin
+    rcases hfin with ⟨hF, hhF⟩ | hm
+    · rcases ih hp.1 with ⟨F, hF', hr, ha, hh, ht⟩ | hh
+      · exact Or.inl ⟨F, hF', hr.trans hF.symm, ha.tail hp, hh.trans hhF.symm, ht⟩
+      · exact Or.inr (hhF.trans hh)
+    · obtain ⟨F, hF, hFY, hr, hh, ht⟩ :=
+        (C.chain_pairs_entry hgen hstep (fun _ => concrete_entry C hg hstep) hGY).2 _ hm
+      exact Or.inl ⟨F, hF, hr, hFY.tail hp, hh, ht⟩
+
+private theorem concrete_justify {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    {Y Z : NodeBlock P ACP}
+    (ht : E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    (hh : (st.σ Z.root).h = (st.σ Y.root).h + 1)
+    (hs : Z.slot < (st.σ Y.root).ThSlot + P.fg.δt ∨
+      (st.σ Z.root).hj = (st.σ Y.root).h) :
+    (st.σ Z.root).hj = (st.σ Y.root).h ∧
+      ((st.σ Y.root).previousHeightJustified → (st.σ Z.root).hF = (st.σ Y.root).hj) := by
+  classical
+  rcases hs with hs | hj
+  · simpa only [C.view_stateAt, C.block_view, Block.fgView,
+      FG.ChainState.previousHeightJustified] using
+      E.early_cross_justifies ht (by simpa only [C.view_stateAt] using hh)
+        (by simpa only [C.view_stateAt, C.block_view, Block.fgView] using hs)
+  · refine ⟨hj, fun hb => ?_⟩
+    have he := (E.step_sound _ _ _ ht).2.2
+    rw [C.view_stateAt, C.view_stateAt, C.block_view] at he
+    obtain ⟨f, p, t, hf⟩ := FG.ChainState.foldl_processAtt_eq
+      { st.σ Y.root with s := Z.slot } Z.fgPayload
+    change st.σ Z.root = @FG.QuorumStep.heightEvents P.n _ (Classical.decPred _) P.fg.δt
+      { Z.fgPayload.foldl FG.ChainState.processAtt { st.σ Y.root with s := Z.slot }
+        with L := Z.root } at he
+    rw [hf] at he
+    rw [he]
+    exact @FG.QuorumStep.previousHeightJustified_justify_finalizes P.n
+      (K.model (E.index (C.stateAt Y.root))).Q (Classical.decPred _) _ _ hb
+      (by rw [← he]; exact hj)
+
+/-- Actual selected-quorum window crossings finalize a block covering the entry.
+Only held genesis, coherent roots and the actual parent-step trajectory are required. -/
+theorem FGStoreExecution.finalized_covers_of_window'' {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    (hcoh : Coherent st.tree) (hg : P.genesisBlock acp₀ ∈ st.tree)
+    {B₀ B₃ X W : NodeBlock P ACP}
+    (hX : X ∈ st.tree) (hB₃ : B₃ ∈ st.tree) (hXW : st.Anc X W) (hWB : st.Anc W B₃)
+    (hh : (st.σ X.root).h + 1 < (st.σ W.root).h)
+    (hs : ∀ D ∈ st.tree, ∀ Z ∈ st.tree, D.parent = some Z.root → st.Anc X Z → st.Anc D W →
+      ((st.σ Z.root).h = (st.σ X.root).h ∨ (st.σ Z.root).h = (st.σ X.root).h + 1) →
+      (st.σ D.root).h = (st.σ Z.root).h + 1 →
+      D.slot < (st.σ Z.root).ThSlot + P.fg.δt ∨ (st.σ D.root).hj = (st.σ Z.root).h)
+    (hB₀ : ∀ T ∈ st.tree, T.root = (st.σ X.root).Th → st.Anc B₀ T) :
+    ∃ F, st.blocks (st.σ B₃.root).F = some F ∧ st.Anc B₀ F := by
+  obtain ⟨Z₁, hZ₁, D₁, hD₁, hp₁, hXZ₁, hD₁W, hZ₁h, hD₁h⟩ :=
+    concrete_crossing C hstep hXW (by omega)
+  have hD₁step : (st.σ D₁.root).h = (st.σ Z₁.root).h + 1 := by omega
+  have hj₁ := (concrete_justify C (hstep _ _ hZ₁ hD₁ hp₁) hD₁step
+    (hs _ hD₁ _ hZ₁ hp₁ hXZ₁ hD₁W (Or.inl hZ₁h) hD₁step)).1
+  obtain ⟨Z₂, hZ₂, D₂, hD₂, hp₂, hD₁Z₂, hD₂W, hZ₂h, hD₂h⟩ :=
+    concrete_crossing C hstep hD₁W (by omega)
+  have hD₂step : (st.σ D₂.root).h = (st.σ Z₂.root).h + 1 := by omega
+  have hXZ₂ : st.Anc X Z₂ :=
+    (hXZ₁.tail ⟨hZ₁, hD₁, hp₁⟩).trans hD₁Z₂
+  have hj₂ := concrete_justify C (hstep _ _ hZ₂ hD₂ hp₂) hD₂step
+    (hs _ hD₂ _ hZ₂ hp₂ hXZ₂ hD₂W (Or.inr (by omega)) hD₂step)
+  have hjZ₂ := concrete_plateau C hstep hD₁Z₂ hZ₂h
+  have hi := E.invariant (C.replay X hX)
+  rw [C.view_stateAt] at hi
+  have hone := hi.one_le_h
+  have hF₂ : (st.σ D₂.root).hF = (st.σ X.root).h := by
+    have hb : (st.σ Z₂.root).previousHeightJustified := by
+      simp only [FG.ChainState.previousHeightJustified]
+      constructor <;> omega
+    have he := hj₂.2 hb
+    omega
+  have hFmono : (st.σ D₂.root).hF ≤ (st.σ B₃.root).hF := by
+    have key : ∀ {A B : NodeBlock P ACP}, st.Anc A B →
+        (st.σ A.root).hF ≤ (st.σ B.root).hF := by
+      intro A B ha
+      induction ha with
+      | refl => exact le_rfl
+      | tail _ hp ih =>
+        exact ih.trans (concrete_step C hp.1 (hstep _ _ hp.1 hp.2.1 hp.2.2)).1
+    exact key (hD₂W.trans hWB)
+  obtain ⟨T, hT, hTr, hTX, hTh, hTT⟩ := concrete_entry C hg hstep hX
+  rcases concrete_final_entry C hg hstep hB₃ with ⟨F, hF, hFr, hFB, hFh, hFT⟩ | hzero
+  · refine ⟨F, ?_, (hB₀ T hT hTr).trans ?_⟩
+    · rw [← hFr]; exact hF
+    · rcases Anc.total hcoh (hTX.trans (hXW.trans hWB)) hFB with hTF | hFT'
+      · exact hTF
+      · have hle := (C.entry_eq_of_anc hstep hFT').1
+        have he := (C.entry_eq_of_anc hstep hFT').2 (by omega)
+        obtain rfl : F = T := hcoh.1 hF hT (hFT.symm.trans (he.symm.trans hTT))
+        exact .refl
+  · omega
+
 
 /-- **The store bridge with parent links.** `chain_states_of_anc`, and for every block `B` of
 `d` (with `d = d₁ ++ B :: d₂`), every block of `d₁` is an ancestor of `B`, and the parent `Z` of

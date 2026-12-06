@@ -88,7 +88,7 @@ theorem projected_driven_proposal (hv : rho.ExecutionValid) (hcol : ¬ rho.HashC
     rw [projectedTrace_projAC, nativeACTrace_state, projectedTrace_state, project_eq]
   change (AC.acProposal _ _ _ ((projectedTrace S P rho hn).time k)).2 = _ at hr
   rw [hac, hstate, project_eq, hf, ht] at hr
-  obtain ⟨B, q, ho, hb, hprop, htime⟩ :=
+  obtain ⟨B, q, ho, hb, hprop, htime, _⟩ :=
     scheduled_ownProposalAt S P rho hn hv hcol hs he hsel hh hr
   rw [hkey] at ho
   have htB : (projectedTrace S P rho hn).time (q + 1) =
