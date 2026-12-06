@@ -320,6 +320,41 @@ theorem outage_later_tick_not_writer_phase (hv : (epbsSystem ep V).Valid r)
   have hsame : r.2.events[i] = r.2.events[j] := hie.trans hje.symm
   exact hij.ne ((hv.nodup.getElem_inj_iff).mp hsame)
 
+/-- The cover is the first regular gate after the stop. In the same validator's
+earlier event, a regular gate cannot have the selected writer's label. -/
+theorem outage_earlier_regular_pre_stop (h : OutagePolicy r T b₀ b₁)
+    (hv : (epbsSystem ep V).Valid r) (hn : 0 < (Model.pubOf r.1).n)
+    {y : V} {i j q s : Nat} (hij : i < j)
+    (hi : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * (q + 1 : Nat) + 2 * r.1.ΔAC)))
+    (hj : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)))
+    (hs : s ≤ coverLabel (clock ep (Model.pubOf r.1) hn) b₀) : evtTime r i ≤ b₀ := by
+  let sp := clock ep (Model.pubOf r.1) hn
+  have hΔ := r.1.ΔAC_pos
+  have ⟨hT, hlag, _, _⟩ := outage_times h
+  have hlag₀ : 0 ≤ (4 * (ep.k : Time)) * r.1.ΔAC := by positivity
+  have hstop : 2 * sp.Δ ≤ b₀ := by
+    change 2 * r.1.ΔAC ≤ b₀
+    linarith only [hΔ, hT, hlag, hlag₀]
+  have hit : evtTime r i = 4 * r.1.ΔAC * (q + 1 : Nat) + 2 * r.1.ΔAC := by
+    simp only [evtTime, Model.Run.cutTime, hi, Model.Event.time]
+  have hjt : evtTime r j = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC := by
+    simp only [evtTime, Model.Run.cutTime, hj, Model.Event.time]
+  have htime := evtTime_mono hv hij.le (List.getElem?_eq_some_iff.mp hj).1
+  rw [hit, hjt] at htime
+  have hle : q + 1 ≤ s + 1 := by
+    exact_mod_cast (ts_le_iff sp).mp (show sp.ts (q + 1 : Nat) ≤ sp.ts (s + 1 : Nat) from
+      le_of_add_le_add_right htime)
+  have hne : q ≠ s := by
+    intro heq
+    subst q
+    exact outage_later_tick_not_writer_phase hv hij hi hj rfl rfl
+  change s ≤ coverLabel sp b₀ at hs
+  have hq : q + 1 ≤ coverLabel sp b₀ := by omega
+  have hts : sp.ts (q + 1 : Nat) ≤ sp.ts (coverLabel sp b₀) :=
+    (ts_le_iff sp).mpr (by exact_mod_cast hq)
+  rw [hit]
+  exact (add_le_add_left hts (2 * sp.Δ)).trans (coverLabel_gates (sp := sp) hstop).1
+
 /-- Exclude a second regular write after an indexed writer. In the writer's
 own event the native tick is at index zero; in a later event the tick is unique. -/
 theorem outage_after_writer_not_regular_tick (hv : (epbsSystem ep V).Valid r)
