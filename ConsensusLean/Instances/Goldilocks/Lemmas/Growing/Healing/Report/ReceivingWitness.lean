@@ -686,4 +686,104 @@ theorem Growing.regular_later_heads_of_early_call_atWith
   have hstep := AC.ts_succ m (sp := sp)
   linarith [sp.toParams.hΔ]
 
+/-- An actual result supplies an honest earlier vote whose head is classified
+from the window. Scheduled calls supply the pre-freeze witness, not viability. -/
+theorem PU.regular_result_classification_of_window_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    {acini : Fin sp.n → AC.ACState sp.n} {CK : AC.CommitteeDict sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {s₀ s : Nat} {hi g : Time} {M : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H (sp.ts s₀) hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi tr H)
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H (tr.time j) → sp.ts s₀ ≤ tr.time j → tr.time j ≤ hi →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts s + sp.Δ) tr.projAC)
+    (hm : AC.gbar g + 4 * sp.Δ ≤ sp.ts ((s - 1 : Nat) : Int))
+    (hwarm : s₀ + sp.k ≤ s) (hpos : 0 < s) (hs₀ : s₀ ≤ s - 1)
+    (hticks : ∀ y t, y ∈ H t → 0 ≤ t → sp.toParams.IsPublic t → tr.awake y t →
+      ∃ a ell, tr.projAC.CallAt y a ell ∧ tr.time a = t)
+    (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi → tr.awake y t)
+    (hnr : ∀ y j, y ∈ H (tr.time j) → tr.projAC.RestartAt y j →
+      tr.time j < AC.gbar g)
+    {x : Fin sp.n} {c : Nat} (hx : x ∈ H (tr.time c))
+    {C : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (AC.Vote sp.n)}
+    (hres : AC.ResultAt tr.projAC x c s C CV) (hchi : tr.time c ≤ hi)
+    (hbatch : ∀ y ∈ CK.committee s ∩ H (tr.time c), ∃ q e,
+      AC.VoteAt tr.projAC y q e ∧ e.msg.slot = s ∧ tr.time q ≤ sp.ts s + sp.Δ)
+    (hpool : ∀ v ∈ (tr.projAC.state x c).pool s, v.val ∈ CK.committee s)
+    (hf : 2 * (CK.committee s ∩ (H (tr.time c))ᶜ).ncard < (CK.committee s).ncard) :
+    ∃ z q ell e Hd, z ∈ H (tr.time q) ∧ q < c ∧
+      AC.CastAt tr.projAC z q ell e ∧ e.msg ∈ CV ∧ e.msg.slot = s ∧
+      Hd ∈ ell.frame.tree ∧ Hd.root = e.msg.head ∧
+      Anc (tr.HonestBlocksAt H) C Hd ∧
+      ((Hd ∈ AC.voteDomain sp e.readPoint ell.frame s ∧ Hd ∈ ell.frame.viableHeads) ∨
+      (Hd = AC.getAnchor sp e.readPoint ell.frame (tr.time q) ∧
+        ∃ l ∈ e.readPoint.locks, l.slot = s ∧
+        ∃ a ≤ q, ∃ D CV', z ∈ H (tr.time a) ∧
+          AC.OptimisticLockAt tr.projAC z a s D CV' ∧ sp.ts s ≤ tr.time a ∧
+          ∃ L ∈ tr.HonestBlocksAt H, L.root = l.block ∧
+            ell.frame.Anc Hd L ∧ Anc (tr.HonestBlocksAt H) L D)) := by
+  have hΔ := sp.toParams.hΔ
+  have hp : ((s - 1 : Nat) : Int) = (s : Int) - 1 := by omega
+  have hstep : sp.ts ((s - 1 : Nat) : Int) = sp.ts s - 4 * sp.Δ := by
+    rw [hp, AC.ts_sub_one]
+  have hg : g ≤ sp.ts s := by linarith [AC.le_gbar g]
+  obtain ⟨z, q, hz, hqc, e, ⟨ell, hc, he⟩, hmem, hes, Q, hQ, hQr, hCQ⟩ :=
+    Growing.KernelProof.result_honest_supporter_before_atWith hac hsync hg hx hres
+      hbatch hpool hf
+  have hcast : AC.CastAt tr.projAC z q ell e := ⟨hc, he⟩
+  have hqhi := (hrun.time_mono hqc.le).trans hchi
+  have hspec := AC.castAt_specU (hac.upTo (hrun.time_nonneg q)).localRun.toU hz
+    (AC.upTo_castAt.mpr ⟨le_rfl, hcast⟩)
+  have hslot : sp.slot (tr.time q) = s := hspec.2.1.symm.trans hes
+  have hqt : sp.ts s ≤ tr.time q :=
+    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg q) _).mpr (by rw [hslot])
+  have hpre : sp.ts ((s - 1 : Nat) : Int) + sp.Δ ≤ tr.time q := by linarith
+  have hpre0 : 0 ≤ sp.ts ((s - 1 : Nat) : Int) + sp.Δ := by
+    linarith [AC.gbar_nonneg g]
+  have hpreG : AC.gbar g ≤ sp.ts ((s - 1 : Nat) : Int) + sp.Δ := by linarith
+  obtain ⟨a, ell₀, ha, hat⟩ := hticks z _ (hrun.antitone hpre hz) hpre0
+    ⟨4 * ((s - 1 : Nat) : Int) + 1, by simp only [AC.ACParams.ts]; ring⟩
+    (hawake z _ (hrun.antitone hpre hz) hpreG (hpre.trans hqhi))
+  have haq : a ≤ q := by
+    by_contra hn
+    have ht := hrun.time_mono (show q ≤ a by omega)
+    linarith
+  have halo : sp.ts s₀ ≤ tr.time a := by
+    have ht := (AC.ts_le_iff sp).mpr (show (s₀ : Int) ≤ ((s - 1 : Nat) : Int) by
+      exact_mod_cast hs₀)
+    linarith
+  have hfreeze : tr.time a < AC.freeze sp e.msg.slot := by
+    rw [hes]; unfold AC.freeze; rw [← hp]; linarith
+  obtain ⟨Hd, hHd, hHdr, hclass⟩ := PU.vote_head_classification_of_window_atWith facts crossing
+    hrun hac hinput hac.localRun.coherent hframe geometry hhorizon
+    (fun y j hy hlo hhi cfg Q root k hcount =>
+      facts.live_mono cfg hi (tr.time j) (hbudget y j hy hlo hhi cfg Q root k hcount) hhi)
+    hz haq halo hqhi ha hcast hfreeze
+    (fun j hj hrs => by
+      have ht := hnr z j (hrun.antitone (hrun.time_mono hj) hz) hrs
+      rw [hes]; unfold AC.freeze; rw [← hp]; linarith)
+    (hes ▸ hwarm) (hes ▸ hpos)
+  have hframeQ := AC.frameIn_of_callAt (hac.upTo (hrun.time_nonneg q)).localRun hz
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩)
+  have heq : Hd = Q := hac.localRun.coherent.1 (hframeQ.2 hHd) hQ
+    (hHdr.trans hQr.symm)
+  refine ⟨z, q, ell, e, Hd, hz, hqc, hcast, hmem, hes, hHd, hHdr, ?_, ?_⟩
+  · exact heq.symm ▸ hCQ
+  · simpa only [hes] using hclass
+
 end Consensus.Goldilocks.Healing
