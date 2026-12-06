@@ -18,6 +18,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsT
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
@@ -239,17 +240,17 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
         ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
         ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status)
-    (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
 
 include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead outage
-  windowFastCarry warm covers healthyProposal healthyFinalized unan
+  windowFastCarry warm covers healthyProposal healthyFinalized
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
 (`acHealing_report_follow_of_window_warm`), the heal after a reset from Joint's
 `heal_after_reset_of_drained` (no named input), the healed read point's `healed`
 field from `healthyReadPoint_healed` (named input `covers`), and source HEAD unanimity for both
-parent-transfer gaps from `heads_target_proposal_of_drained` (no named input). -/
+parent-transfer gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity from
+`finalOpeningHeads_of_drained` (no named inputs). -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
       (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
@@ -264,6 +265,8 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     obtain ⟨avail, hAdm⟩ := hh.2.1
     exact heads_target_proposal_of_drained hh.1.1 hh.1.2 hD hAdm hC hu
       (by linarith only [hz, r.1.ΔAC_pos])
+  have unan (r : (epbsSystem ep V).Run) g a z : FinalOpeningHeads r g a z :=
+    finalOpeningHeads_of_drained (r := r) g a z
   intro hfg htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height
     (acHealing_report_follow_of_window_warm windowFastCarry warm)
