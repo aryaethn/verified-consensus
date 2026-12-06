@@ -533,7 +533,8 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
 reason = "Walk viability uses the emitting cast's receipt readiness; both adequacy modules are reached through WalkHeadReceipts (the deadline and run-ancestry proofs)."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmCastLine"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "The window's walk-head viability is walk_beacon_viable_or_gate_of_receipts at each cast; both adequacy modules are reached only through Compat.WalkHeadViable and its exception."
@@ -2133,6 +2134,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmLockLines",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmCastLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyProvenance",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedCallDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadNextFull",

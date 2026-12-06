@@ -439,6 +439,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsistent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmCastLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmLockLines
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead
@@ -569,6 +570,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegular
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegularGate
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
