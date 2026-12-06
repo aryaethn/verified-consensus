@@ -201,6 +201,41 @@ theorem safetyAt (gp : FGParams) : ∀ j, SafetyAt gp j := by
     exact ⟨j, hj, le_rfl,
       badAt_of_shared_snapshot gp countC countD nc nd us ut pc pd ne sf sp⟩
 
+/-- Any two counted arms share a captured counting snapshot when the second
+configuration is no later and no lower accountability evidence exists. -/
+theorem common_snapshot_of_countedAt (gp : FGParams) {j : Nat}
+    {c d : List (FGBlock gp.n)} {sc td : ChainState gp.n gp.registry.App}
+    {a b : Cfg gp.n gp.registry.App} {qa qb : Finset (Fin gp.n)} {cc cd}
+    (hc : replay gp c = some sc) (hd : replay gp d = some td)
+    (ha : OuterAuthenticated gp c d)
+    (countC : CountedAt gp c j a qa cc) (countD : CountedAt gp d j b qb cd)
+    (htip : j < td.h)
+    (no : ¬ ∃ i, 1 ≤ i ∧ i < j ∧ BadAt gp c d i)
+    (hle : b.dynasty ≤ a.dynasty) :
+    ∃ p, Uses a p ∧ Uses b p ∧ Captured gp c p ∧ Captured gp d p := by
+  obtain ⟨pre, B, suf, s, u, he, _, hp, _, rfl, _, arm⟩ := countC
+  obtain ⟨other, C, tail, t, v, he', _, hp', _, rfl, _, arm'⟩ := countD
+  have hs : s.hF < j ∧ j ≤ s.h := by
+    rcases arm with ⟨p, hb, hj, _⟩ | ⟨rfl, _⟩
+    · have hm := (bestFinal_mem s.cfg (countingState s B) hb).1
+      rw [(countingState_fields s B).2.2.2.2] at hm
+      have ho := replay_ordered gp hp
+      have hb := ho.pending p hm
+      exact ⟨hj ▸ hb.1, hj ▸ hb.2.trans ho.hj_lt_h.le⟩
+    · have ho := replay_ordered gp hp
+      exact ⟨ho.hF_le_hj.trans_lt ho.hj_lt_h, le_rfl⟩
+  have ht : t.hF < j ∧ j ≤ t.h := by
+    rcases arm' with ⟨p, hb, hj, _⟩ | ⟨rfl, _⟩
+    · have hm := (bestFinal_mem t.cfg (countingState t C) hb).1
+      rw [(countingState_fields t C).2.2.2.2] at hm
+      have ho := replay_ordered gp hp'
+      have hb := ho.pending p hm
+      exact ⟨hj ▸ hb.1, hj ▸ hb.2.trans ho.hj_lt_h.le⟩
+    · have ho := replay_ordered gp hp'
+      exact ⟨ho.hF_le_hj.trans_lt ho.hj_lt_h, le_rfl⟩
+  exact common_snapshot_le gp j (fun i _ => safetyAt gp i) hc hd ha
+    he hp he' hp' hs.1 htip ht.2 no hle
+
 theorem chainAccountability (gp : FGParams) : ChainAccountability gp := by
   intro c d s t hc hd ha conflict
   have hs := replay_ordered gp hc
