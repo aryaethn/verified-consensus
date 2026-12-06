@@ -20,9 +20,10 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The opening batch's evidence on the healed path
 
-`OpeningBatchInputHeads` is the `input` of `protectedPrefixAt_batch_targets` (Healthy/ReadProtection)
-for one ready reader: at the reader's regular call at `d = ts(B.slot) + 6Δ`, each pre-call lock live
-at the call has an indexed origin satisfying `BatchOriginRulesHeads`, and the opening's line is
+`OpeningBatchInputHeads` is the `input` of `protectedPrefixAt_batch_targets`
+(Healthy/ReadProtection) for one ready reader: at the reader's regular call at
+`d = ts(B.slot) + 6Δ`, each pre-call lock live at the call has an indexed origin satisfying
+`BatchOriginRulesHeads` or a target comparable with the opening, and the opening's line is
 viable in the end-cut frame. `openingBatchInputHeads_of_drained` supplies it in a run drained at
 the opening's slot:
 
@@ -30,8 +31,8 @@ the opening's slot:
 * `older` for an origin confirmed after `ts(B.slot)` at an older slot is the confirmation carry
   (`carriedOn_confLock_drained`, clause 2);
 * the line's viability is `readFrame_line`, with the opening's HEAD unanimity and next-slot carry;
-* the origins themselves, and the comparability of the origins confirmed at or before `ts(B.slot)`,
-  are the named input `LiveLockOrigins`. -/
+* the origins themselves are `LiveLockOrigins`, which `liveLockOrigins_of_drained` proves from
+  the slotted lock tracer, the confirmation carry and `preDrain_lock_below_opening`. -/
 
 public section
 
