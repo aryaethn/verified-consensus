@@ -346,37 +346,30 @@ theorem restored_cast_walk_domain (clean : CleanRun r) {y : V} {i : Nat}
 
 open Classical FGProjection.RunCuts in
 /-- **A frozen viable line above a protected node.** At a call `(y, i, p)` of an honest reader,
-let every honest FG row of the call store be comparable with `X`, and the blocks below `X`'s
-block `Bx` be stamped in `A` before the freeze. Then the call frame has a viable head `W` above
-`Bx` whose whole line is in the voter walk's domain set; for a non-PENDING `X`, `W` is `X`'s
-block or above `X` with `X`'s binding. `W` is `Bx` when viable; otherwise it is the viable
-height entry at the height below the top that an honest row names, above `Bx`
-(`viable_or_named_above`), and only then are the blocks below it needed in the domain set
-(`timing`: stamped before the freeze or below a current-slot block). -/
-theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+let the blocks below `X`'s block `Bx` be stamped in `A` before the freeze. Then the call frame has
+a viable head `W` above `Bx` whose whole line is in the voter walk's domain set; for a
+non-PENDING `X`, `W` is `X`'s block or above `X` with `X`'s binding. `W` is `Bx` when viable;
+otherwise `timing` supplies a viable block above `Bx` (with `X` below it when `X` is not
+PENDING) whose line is stamped before the freeze or below a current-slot block. -/
+theorem frozen_viable_line (clean : CleanRun r)
     {y : V} {i p : Nat} (hi : HonestCut r y (i + 1)) {X : Node} {Bx : Beacon (Fintype.card V)}
     (hBx : Bx ∈ (fgBeforeCall r y i p).tree) (hBxr : Bx.root = X.root)
     (hFBx : (fgBeforeCall r y i p).Anc (fgBeforeCall r y i p).F Bx)
-    (rows : ∀ Y ∈ (fgBeforeCall r y i p).tree, ∀ row ∈ Y.fgPayload,
-      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) →
-      CompatibleNodes r X ⟨row.T, .pending⟩)
     {A : State (Fintype.card V)} {t : Time}
     (early : ∀ B ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc B Bx →
       A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
         (Family.params (Reads.atCut r y i)) ((Family.params (Reads.atCut r y i)).slot t)))
     (timing : ¬ (fgBeforeCall r y i p).IsViable Bx →
-      ∀ E ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc Bx E →
-      (fgBeforeCall r y i p).IsViable E →
-      ((fgBeforeCall r y i p).σ E.root).h + 1 = (fgBeforeCall r y i p).hmax →
-      ((fgBeforeCall r y i p).σ E.root).Th = E.root →
-      (∃ Y ∈ (fgBeforeCall r y i p).tree, ∃ row ∈ Y.fgPayload,
-        r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) ∧ row.T = E.root) →
-      ∀ B ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc B E →
-      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
-        (Family.params (Reads.atCut r y i)) ((Family.params (Reads.atCut r y i)).slot t)) ∨
-      ∃ C ∈ (fgBeforeCall r y i p).tree,
-        (fgBeforeCall r y i p).Anc (fgBeforeCall r y i p).F C ∧
-        C.slot = (Family.params (Reads.atCut r y i)).slot t ∧ (fgBeforeCall r y i p).Anc B C) :
+      ∃ W ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc (fgBeforeCall r y i p).F W ∧
+        (fgBeforeCall r y i p).IsViable W ∧ (fgBeforeCall r y i p).Anc Bx W ∧
+        (X.status ≠ .pending → RunExtends r X ⟨W.root, .pending⟩) ∧
+        ∀ B ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc B W →
+          A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+            (Family.params (Reads.atCut r y i)) ((Family.params (Reads.atCut r y i)).slot t)) ∨
+          ∃ C ∈ (fgBeforeCall r y i p).tree,
+            (fgBeforeCall r y i p).Anc (fgBeforeCall r y i p).F C ∧
+            C.slot = (Family.params (Reads.atCut r y i)).slot t ∧
+            (fgBeforeCall r y i p).Anc B C) :
     let st := fgBeforeCall r y i p
     let Φ := eraseFrame st.toFrame
     ∃ W ∈ Φ.tree, W ∈ Φ.viableHeads ∧ Φ.Anc (eraseBlock Bx) W ∧
@@ -386,35 +379,13 @@ theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : Out
   intro st Φ
   let sp := Family.params (Reads.atCut r y i)
   have hr := reachable_fgBeforeCall (r := r) y i p
-  have hcoh := heldBlocks_coherent clean.1 clean.2
   have hHon : st.tree ⊆ HonestBlocks r :=
     fun _ h => store_subset_honestBlocks clean.1 hi.1 hi.2 ((fgBeforeCall_tree_bounds y i p).2 h)
-  have hHeld : st.tree ⊆ HeldBlocks r := fun _ h => honestBlocks_subset_held (hHon h)
   have hstcoh := (Goldilocks.Store.accepted_tree _ _ _ st hr).2.1
   have hinjst : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) st.tree := hstcoh.1
   have hinjF : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) st.toFrame.tree :=
     fun _ h _ h' e => hinjst h.1 h'.1 e
-  let tc := r.2.cutTime (i + 1)
-  let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) tc}
-  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r y i)).toParams.fg.q := by
-    have hEq : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt tc) : Set V) := by
-      ext k
-      simp [H, EnvPoint.HonestAt]
-    rw [hEq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
-    · have htrace := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
-      exact outage_fg_faults_lt hout (htrace.cutTime_mono 0 (i + 1) (Nat.zero_le _) hi.1)
-        (htrace.cutTime_le_horizon (i + 1) hi.1)
-    · rw [r.2.key.surjective.range_eq]
-      exact Set.subset_univ _
-  have hTargets : ∀ Y ∈ st.tree, ∀ row ∈ Y.fgPayload, row.val ∈ H → 0 < row.h →
-      ∀ E ∈ st.tree, E.root = row.T → st.Anc E Bx ∨ st.Anc Bx E := by
-    intro Y hY row hrow hrowH _ E hE hEr
-    have hcmp := rootsComparable_of_nodesComparable clean.1 clean.2 ⟨Bx, hHon hBx, hBxr⟩
-      ⟨E, hHon hE, hEr⟩ (nodesComparable_iff.mpr (rows Y hY row hrow hrowH))
-    rcases rootsComparable_iff.mp hcmp Bx (hHeld hBx) hBxr E (hHeld hE) hEr with h | h
-    · exact Or.inr (storeAnc_of_held_anc hcoh hr hHeld h hE)
-    · exact Or.inl (storeAnc_of_held_anc hcoh hr hHeld h hBx)
-  -- membership of the domain set from a pre-freeze stamp
+  -- membership of the domain set from a pre-freeze stamp or a current-slot block above
   have inS : ∀ B ∈ st.tree, st.Anc st.F B →
       (A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of
         (Goldilocks.AC.freeze sp (sp.slot t)) ∨
@@ -442,7 +413,6 @@ theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : Out
     intro Z hZ hFZ hst B hB hBZ
     obtain ⟨B₀, hB₀, rfl⟩ := hB
     have hZF : Z ∈ st.toFrame.tree := ⟨hZ, hFZ⟩
-    -- reverse the ancestry through the erasure
     have hrev : st.toFrame.Anc B₀ Z := by
       obtain ⟨Z₀, hZ₀, hZe, hBZ₀⟩ := anc_of_anc_erase hinjF hB₀ hBZ
       obtain rfl : Z₀ = Z := hinjF hZ₀ hZF (root_of_erase hZe)
@@ -452,54 +422,33 @@ theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : Out
   by_cases hv : st.IsViable Bx
   · exact ⟨eraseBlock Bx, ⟨Bx, hBxF, rfl⟩, ⟨Bx, ⟨hBx, hFBx, hv⟩, rfl⟩, .refl,
       lineBelow hBx hFBx (fun B hB h => Or.inl (early B hB h)), fun _ => Or.inl hBxr⟩
-  rcases viable_or_named_above hr hq hBx hTargets with
-    hv' | ⟨E, hE, hBxE, hEv, hEh, hET, Y, hY, a, ha, haH, haT⟩
-  · exact (hv hv').elim
-  have hFE := hFBx.trans hBxE
-  have hEF : E ∈ st.toFrame.tree := ⟨hE, hFE⟩
-  refine ⟨eraseBlock E, ⟨E, hEF, rfl⟩, ⟨E, ⟨hE, hFE, hEv⟩, rfl⟩,
-    anc_erase (Φ := st.toFrame) (Goldilocks.Anc.restrict hFBx hBxE),
-    lineBelow hE hFE (timing hv E hE hBxE hEv hEh hET ⟨Y, hY, a, ha, haH, haT⟩), fun _ => ?_⟩
-  have hsub : st.tree ⊆ HonestBlocks r := hHon
-  have hxE : ∃ Z ∈ Φ.tree, Z.root = X.root := ⟨eraseBlock Bx, ⟨Bx, hBxF, rfl⟩, hBxr⟩
-  have hyE : ∃ Z ∈ Φ.tree, Z.root = (⟨(eraseBlock E).root, .pending⟩ : Node).root :=
-    ⟨eraseBlock E, ⟨E, hEF, rfl⟩, rfl⟩
-  have hcmp := rows Y hY a ha haH
-  rw [haT] at hcmp
-  rcases hcmp with h | h
-  · exact Or.inr (frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hsub hxE hyE h)
-  · have hf := frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hsub hyE hxE h
-    obtain ⟨D, hD, hDr, hED⟩ := anc_of_extends (AC.erase_injOn hr) ⟨E, hEF, rfl⟩ hf
-    obtain ⟨D₀, hD₀, hD₀e⟩ := hD
-    subst hD₀e
-    have hD₀x : D₀ = Bx := hinjF hD₀ hBxF (hDr.trans hBxr.symm)
-    subst hD₀x
-    obtain ⟨B₀, hB₀, hBe, hEB⟩ := anc_of_anc_erase hinjF hEF hED
-    have hB₀x : B₀ = D₀ := hinjF hB₀ hD₀ (root_of_erase hBe)
-    subst hB₀x
-    have := Goldilocks.Anc.antisymm hstcoh (Goldilocks.Anc.mono (fun _ h => h.1) hEB) hBxE
-    subst this
-    exact Or.inl hBxr
+  obtain ⟨W, hW, hFW, hWv, hBxW, hbind, hline⟩ := timing hv
+  have hWF : W ∈ st.toFrame.tree := ⟨hW, hFW⟩
+  refine ⟨eraseBlock W, ⟨W, hWF, rfl⟩, ⟨W, ⟨hW, hFW, hWv⟩, rfl⟩,
+    anc_erase (Φ := st.toFrame) (Goldilocks.Anc.restrict hFBx hBxW),
+    lineBelow hW hFW hline, fun hs => Or.inr ?_⟩
+  exact frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hHon
+    ⟨eraseBlock Bx, ⟨Bx, hBxF, rfl⟩, hBxr⟩ ⟨eraseBlock W, ⟨W, hWF, rfl⟩, rfl⟩ (hbind hs)
 
 open Classical in
 /-- **Domain and FULL readiness of the restored cast walk** (the two conjuncts of
-`restored_cast_walk_domain_ready`). The rows of the call store are comparable with the fixed
-origin `P` through the live fast locks (`outage_replayed_row_pending_compatible`), so a frozen
-viable line rises above `P`'s block (`frozen_viable_line`) and the recorded domain holds every
-node below `P` (`restored_cast_walk_domain`); FULL readiness is `restored_cast_walk_full_ready`.
-Inputs beyond the cast: the cast cut's pools in `A`; the predecessor's refined path from `P` and
-its target's block in the store before the freeze; the pre-freeze stamps below `P`'s block (`early`)
-and, when that block is not viable, below the viable honestly named height entry above it at the
-height below the top (`timing`); and a FULL target's stamp. -/
+`restored_cast_walk_domain_ready`) for the fixed origin `P`. A frozen viable line rises above
+`P`'s block (`frozen_viable_line`) and the recorded domain holds every node below `P`
+(`restored_cast_walk_domain`); FULL readiness is `restored_cast_walk_full_ready`. Inputs beyond
+the cast: the cast cut's pools in `A`; the predecessor's refined path from `P` and its target's
+block in the store before the freeze; the pre-freeze stamps below `P`'s block (`early`); when
+that block is not viable, a viable block above it (with `P`'s binding when `P` is not PENDING)
+whose line is stamped before the freeze or below a current-slot block (`timing`); and a FULL
+target's stamp. -/
 theorem restored_cast_walk_domain_ready_of (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
-    (hout : OutagePolicy r T b₀ b₁) (post : PostStopService r b₁)
+    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {b₁ : Time}
+    (post : PostStopService r b₁)
     {v u : HeadVote (Fintype.card V)} {i p j : Nat} {q : Tally (Fintype.card V)} {P : Node}
     (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
     (cast : HonestHeadAt r (r.2.key v.signer) i p v)
     (prior : EmittedAt r u j) (slot : v.slot = u.slot + 1)
     (restore : b₁ ≤ 4 * r.1.ΔAC * u.slot + r.1.ΔAC)
-    (path : RunExtends r P u.target) (fast : OutageLiveFastCompatible r P i)
+    (path : RunExtends r P u.target)
     (above : Extends q.frame ⟨q.frame.F.root, .pending⟩ P)
     {e : LogEntry (Family.params (Reads.atCut r (r.2.key v.signer) i))}
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r (r.2.key v.signer) i)))}
@@ -526,23 +475,21 @@ theorem restored_cast_walk_domain_ready_of (clean : CleanRun r)
         ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time)))
     (timing : ∀ Bx ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree, Bx.root = P.root →
       ¬ (fgBeforeCall r (r.2.key v.signer) i p).IsViable Bx →
-      ∀ E ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
-      (fgBeforeCall r (r.2.key v.signer) i p).Anc Bx E →
-      (fgBeforeCall r (r.2.key v.signer) i p).IsViable E →
-      ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).h + 1 =
-        (fgBeforeCall r (r.2.key v.signer) i p).hmax →
-      ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).Th = E.root →
-      (∃ Y ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree, ∃ row ∈ Y.fgPayload,
-        r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) ∧ row.T = E.root) →
-      ∀ B ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
-      (fgBeforeCall r (r.2.key v.signer) i p).Anc B E →
-      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
-        (Family.params (Reads.atCut r (r.2.key v.signer) i))
-        ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time)) ∨
-      ∃ C ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
-        (fgBeforeCall r (r.2.key v.signer) i p).Anc (fgBeforeCall r (r.2.key v.signer) i p).F C ∧
-        C.slot = (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time ∧
-        (fgBeforeCall r (r.2.key v.signer) i p).Anc B C)
+      ∃ W ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
+        (fgBeforeCall r (r.2.key v.signer) i p).Anc (fgBeforeCall r (r.2.key v.signer) i p).F W ∧
+        (fgBeforeCall r (r.2.key v.signer) i p).IsViable W ∧
+        (fgBeforeCall r (r.2.key v.signer) i p).Anc Bx W ∧
+        (P.status ≠ .pending → RunExtends r P ⟨W.root, .pending⟩) ∧
+        ∀ B ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
+          (fgBeforeCall r (r.2.key v.signer) i p).Anc B W →
+          A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+            (Family.params (Reads.atCut r (r.2.key v.signer) i))
+            ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time)) ∨
+          ∃ C ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
+            (fgBeforeCall r (r.2.key v.signer) i p).Anc
+              (fgBeforeCall r (r.2.key v.signer) i p).F C ∧
+            C.slot = (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time ∧
+            (fgBeforeCall r (r.2.key v.signer) i p).Anc B C)
     (fullStamp : u.target.status = .full →
       A.targetStamp u.target < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
         (Family.params (Reads.atCut r (r.2.key v.signer) i))
@@ -570,12 +517,8 @@ theorem restored_cast_walk_domain_ready_of (clean : CleanRun r)
   obtain ⟨Bq, hBq, hBqr⟩ := root_of_extends hF above
   rw [hframe] at hBq
   obtain ⟨Bx, ⟨hBx, hFBx⟩, rfl⟩ := hBq
-  have rows : ∀ Y ∈ (fgBeforeCall r y i p).tree, ∀ row ∈ Y.fgPayload,
-      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) →
-      CompatibleNodes r P ⟨row.T, .pending⟩ :=
-    fun Y hY row hrow hon => outage_replayed_row_pending_compatible clean hi'.1 fast hY hrow hon
-  obtain ⟨W, hW, hWv, hBW, frozen, hTopW⟩ := frozen_viable_line (t := q.time) clean hout hi' hBx
-    hBqr hFBx rows (early Bx hBx hBqr) (timing Bx hBx hBqr)
+  obtain ⟨W, hW, hWv, hBW, frozen, hTopW⟩ := frozen_viable_line (t := q.time) clean hi' hBx
+    hBqr hFBx (early Bx hBx hBqr) (timing Bx hBx hBqr)
   rw [← hframe] at hW hWv hBW frozen hTopW
   refine restored_cast_walk_domain clean hq hqv hy prior slot hWI hKeep hEnv hObs hqd hki hB₀
     hB₀r hkf pathF hW hWv (hframe ▸ ⟨Bx, ⟨hBx, hFBx⟩, rfl⟩) hBqr hBW frozen hTopW ?_
