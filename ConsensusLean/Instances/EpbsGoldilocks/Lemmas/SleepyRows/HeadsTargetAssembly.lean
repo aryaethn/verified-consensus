@@ -91,37 +91,101 @@ theorem emitted_target_of_deadline_at (hv : (epbsSystem ep V).Valid r) {i : Nat}
     rw [ht, hst, ← hTr, hroot]
   · exact hdl q a hq hqa has hah (by rw [heq, hsQ, hdead])
 
+/-- **The deadline prefix callbacks at a proposal**: at every deadline cast of `Q`'s slot, the
+prefix status, child and end conditions of the replay, in the shape of the conclusion of
+`deadline_prefix_of_frameWindow` (seeded) and `deadline_prefix_of_frameWindow_warm` (seedless). -/
+def DeadlinePrefixCallbacks (r : (epbsSystem ep V).Run) (i : Nat) (Q : Beacon (Fintype.card V)) :
+    Prop :=
+  ∀ (k : Nat), Q.slot = k + 1 →
+  ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+  q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+  r.2.point.HonestAt y q.time →
+  ∀ p : Tally (Fintype.card V), p ∈ Reads.talliesAt r (r.2.key Q.proposer) i →
+  p.kind = .proposer →
+  ∀ (A : State (Fintype.card V)) (ap aq : Node) (dp dq : Node → Prop),
+  WalkInput (Family.params (Reads.atCut r y j)) q false A → CastState r y j q h A →
+  p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
+  Goldilocks.FrameOK q.frame → BoundTree q.frame.tree →
+  AC.uniqueProposal (Family.params (Reads.atCut r y j)) A q.frame
+    ((Family.params (Reads.atCut r y j)).slot q.time) Q →
+  Q ∈ q.frame.viableHeads →
+  (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+    ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+      (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) →
+  let sp := Family.params (Reads.atCut r y j)
+  (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
+    Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
+    chooseStatus q.frame aq (sp.slot q.time) C q.heads
+      (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = st) ∧
+  (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
+    Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
+    let score (E : Beacon sp.n) := q.heads.score (Extends q.frame ⟨E.root, .pending⟩) true
+    (C ∉ q.frame.viableHeads ∨ D.slot = sp.slot q.time ∨
+      q.heads.participants.card < 2 * score D) ∧
+    ∀ E ∈ q.frame.tree, ChildBinds C E st → E ≠ D → score E < score D) ∧
+  (∀ C ∈ q.frame.tree, ap.root = C.root → ap.status ≠ .pending →
+    chooseStatus q.frame aq (sp.slot q.time) C q.heads
+      (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = ap.status)
+
+theorem deadlinePrefixCallbacks_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
+    DeadlinePrefixCallbacks r i Q ↔
+    ∀ (k : Nat), Q.slot = k + 1 →
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+    q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+    r.2.point.HonestAt y q.time →
+    ∀ p : Tally (Fintype.card V), p ∈ Reads.talliesAt r (r.2.key Q.proposer) i →
+    p.kind = .proposer →
+    ∀ (A : State (Fintype.card V)) (ap aq : Node) (dp dq : Node → Prop),
+    WalkInput (Family.params (Reads.atCut r y j)) q false A → CastState r y j q h A →
+    p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
+    Goldilocks.FrameOK q.frame → BoundTree q.frame.tree →
+    AC.uniqueProposal (Family.params (Reads.atCut r y j)) A q.frame
+      ((Family.params (Reads.atCut r y j)).slot q.time) Q →
+    Q ∈ q.frame.viableHeads →
+    (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+      ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) →
+    let sp := Family.params (Reads.atCut r y j)
+    (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
+      Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
+      chooseStatus q.frame aq (sp.slot q.time) C q.heads
+        (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = st) ∧
+    (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
+      Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
+      let score (E : Beacon sp.n) := q.heads.score (Extends q.frame ⟨E.root, .pending⟩) true
+      (C ∉ q.frame.viableHeads ∨ D.slot = sp.slot q.time ∨
+        q.heads.participants.card < 2 * score D) ∧
+      ∀ E ∈ q.frame.tree, ChildBinds C E st → E ≠ D → score E < score D) ∧
+    (∀ C ∈ q.frame.tree, ap.root = C.root → ap.status ≠ .pending →
+      chooseStatus q.frame aq (sp.slot q.time) C q.heads
+        (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = ap.status) :=
+  Iff.rfl
+
 open Classical in
-/-- **Honest HEADs of a warm proposal's slot target it** inside a frame window. Supplied here:
-membership, the cast witness, inclusion, the extra old blocks late, root injectivity, viable
-ancestors, the older-split condition, the proposer tip's resolution, the cast floors below the
-proposal (`cast_floor_below_proposal`), payload readiness for the cast witness
-(`cast_fullLine_ready`), the proposal viable at the caster (`proposal_cast_viableHead`) and the
-cast witness's lock lines (`castLockLines`, from the recent fast locks, the older slow carry and the
-earlier same-slot casts, by strong induction over cast events), the score views
-(`deadline_heads_agree`), the fresh and EMPTY splits (`deadline_split_callbacks`) and the PTC
-pair (`deadline_ptc_of_castState`), shared viability (5a, `sharedViable_of_cast`), the
-proposal's parent viable at the caster (5b, `parentViable_of_cast_frameWindow_slot`) and the
-prefix status, child and end (`deadline_prefix_of_frameWindow`), and the recent fast locks
-(`fastLocksComparable_of_carry` from `olderFastStatusCarry_of_window`,
-`nextSlotFastCarry_of_window` and `hBeacon`). The window is report_follow's
-(`slotStart s₀` to `slotStart N + 2Δ`, warm margin `s₀ + 2k ≤ Q.slot`), with the early seed `B`
-(an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it). The status inputs are
-`statusDomainInput_writtenAny` and `statusReadyInput_writtenAny`, and the proposer's ready read
-`readyRead_of_healthy` (the catch-up has elapsed by the warm margin). Named inputs: the beacon
-carry `hBeacon` and, per cast, the older-split readiness (`hrest`, item 10); both are supplied
-in `heads_target_proposal_of_frameWindow`. -/
-theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
+/-- **Honest HEADs of a warm proposal's slot target it** inside a frame window, given the three
+lock and prefix facts the seed used to supply: the older slow carry `hSlow`, the recent fast locks
+`hFast` and the deadline prefix callbacks `hPrefix`. Supplied here: membership, the cast witness,
+inclusion, the extra old blocks late, root injectivity, viable ancestors, the older-split
+condition, the proposer tip's resolution, the cast floors below the proposal
+(`cast_floor_below_proposal`), payload readiness for the cast witness (`cast_fullLine_ready`), the
+proposal viable at the caster (`proposal_cast_viableHead`) and the cast witness's lock lines
+(`castLockLines`, from `hFast`, `hSlow` and the earlier same-slot casts, by strong induction over
+cast events), the score views (`deadline_heads_agree`), the fresh and EMPTY splits
+(`deadline_split_callbacks`) and the PTC pair (`deadline_ptc_of_castState`), shared viability (5a,
+`sharedViable_of_cast`) and the proposal's parent viable at the caster (5b,
+`parentViable_of_cast_frameWindow_slot`). The window is report_follow's (`slotStart s₀` to
+`slotStart N + 2Δ`, warm margin `s₀ + 2k ≤ Q.slot`), and the proposer's ready read is
+`readyRead_of_healthy` (the catch-up has elapsed by the warm margin). Per cast, the older-split
+readiness is the named input `hrest` (item 10). -/
+theorem heads_target_proposal_of_carries {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
-    (hbH : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hwindow : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B)
-    (hcastsB : HeadsTargetProposal r B) (hBs₀ : s₀ ≤ B.slot) (hBk : B.slot ≤ s₀ + ep.k)
     {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
-    (hBeacon : OlderFastBeaconCarry r Q)
+    (hSlow : OlderSlowCarry r Q) (hFast : FastLocksComparable r Q)
+    (hPrefix : DeadlinePrefixCallbacks r i Q)
     (hrest : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
       q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
@@ -152,20 +216,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     linarith only [hmono (show Q.slot ≤ N by omega), hΔ]
   have hzQ := hhi
   have hgQ : max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot := hg.trans hlo
-  have hBQ : B.slot + ep.k ≤ Q.slot := by omega
   have hg0 : max g 0 ≤ slotStart r Q.slot := by linarith only [hgQ, hΔ]
-  have hmargin := horizon_faults_below_intersection hh.2.2.2.1.1
-  have : Nonempty V := ⟨r.2.key Q.proposer⟩
-  have hSlow := olderSlowCarry_iff.mp (olderSlowCarry_of_window_status hh hnet hbH hwindow hg
-    hmargin hB hBs₀ hcastsB hQ (by omega) hBQ)
-  have hSD := statusDomainInput_writtenAny hh hnet hbH hwindow hg i' B hB hcastsB hBs₀ hBk
-  obtain ⟨hσ1, hgσ, -, hCHB⟩ := seedFloor_of_window hh hg hBs₀
-  have hSR := statusReadyInput_writtenAny hh hnet hbH hCHB hσ1 hgσ
-  have hFast : FastLocksComparable r Q := fastLocksComparable_of_carry hv hnc hBeacon
-    (olderFastStatusCarry_of_window hh hnet hbH hwindow hg hB hBs₀ hcastsB hSD hSR hQ (by omega)
-      hBQ)
-    (nextSlotFastCarry_of_window hh hnet hbH hwindow hg le_rfl hQ hmarg hQN
-      ⟨i', B, hB, hcastsB, hBs₀, hBQ⟩)
+  have hSlow := olderSlowCarry_iff.mp hSlow
   -- the proposer's read is ready: the catch-up (19 delays) has elapsed since GST by ts(Q.slot)
   have hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i) := by
     have hti : evtTime r i = slotStart r Q.slot := Proposed.evtTime_eq_slotStart hQ.1
@@ -265,9 +317,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
           rw [← hslA, hs]
           exact uniqueProposal_of_castReceipts (j := j + 1) hv hQ hjc1 (hcut1.symm ▸ hy)
             (hcut1.trans ht).le hRecA hMem
-        obtain ⟨hSt', hCh, hEnd⟩ := deadline_prefix_of_frameWindow hh hnet hbH hwindow hg hB hBs₀
-          hcastsB hSD hSR hQ hk (by omega) hBQ hq hh' hs hy hp hpk hA hCS hPd hQd hFQ hBound hQuA
-          hBV
+        obtain ⟨hSt', hCh, hEnd⟩ := deadlinePrefixCallbacks_iff.mp hPrefix k hk y j q h hq hh' hs
+          hy p hp hpk A ap aq dp dq hA hCS hPd hQd hFQ hBound hQuA hBV
           (cast_fullLine_ready hwindow hh hnet hQ hpos hg0 hlo hhi hzQ y j q h hq hh' hs ht hy A
             hLower.2.2.1 hLower.2.2.2)
         obtain ⟨hFresh, hEmpty⟩ := deadline_split_callbacks hv hAdm.2.2.1 hAdm.2.2.2 hnet hQ hk hks
@@ -294,6 +345,67 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
           fun q h hq hh' hs hy ht => (deadline_cast_target_of_at hv hQ hq hh' hs ht
             (parts _ _ q h hq hh' hs ht hy ih)).1
   exact headsTargetProposal_iff.mpr fun a j hE has => hall (j + 1) a j hE has (Nat.lt_succ_self j)
+
+
+open Classical in
+/-- **Honest HEADs of a warm proposal's slot target it** inside a frame window, from the early seed
+`B` (an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it):
+`heads_target_proposal_of_carries` with the older slow carry `olderSlowCarry_of_window_status`,
+the recent fast locks `fastLocksComparable_of_carry` (from `hBeacon`,
+`olderFastStatusCarry_of_window` and `nextSlotFastCarry_of_window`) and the prefix callbacks
+`deadline_prefix_of_frameWindow`. The status inputs are `statusDomainInput_writtenAny` and
+`statusReadyInput_writtenAny` at the seed. Named inputs: the beacon carry `hBeacon` and, per cast,
+the older-split readiness (`hrest`); both are supplied in `heads_target_proposal_of_frameWindow`. -/
+theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hbH : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hwindow : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B)
+    (hcastsB : HeadsTargetProposal r B) (hBs₀ : s₀ ≤ B.slot) (hBk : B.slot ≤ s₀ + ep.k)
+    {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
+    (hBeacon : OlderFastBeaconCarry r Q)
+    (hrest : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+      q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
+      let sp := Family.params (Reads.atCut r y j)
+      ∀ (k : Nat) (p : Tally (Fintype.card V)), Q.slot = k + 1 →
+        p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
+        let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
+          (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
+        ∀ A ap aq dp dq, WalkInput sp q false A →
+          CastState r y j q h A →
+          (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc → CastLocks r y j h A →
+          p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
+          (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
+            Extends p.frame ap ⟨C.root, .empty⟩ →
+            Extends q.frame ⟨D.root, .pending⟩ ⟨Q.root, .pending⟩ →
+            dq ⟨C.root, .full⟩ → C.slot < k → OlderFullWins q.frame q.heads C →
+            ReadyPayload C P.holds P.sampled id)) :
+    HeadsTargetProposal r Q := by
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have hk2 := ep.two_le_k
+  have hBQ : B.slot + ep.k ≤ Q.slot := by omega
+  have : Nonempty V := ⟨r.2.key Q.proposer⟩
+  have hSD := statusDomainInput_writtenAny hh hnet hbH hwindow hg i' B hB hcastsB hBs₀ hBk
+  obtain ⟨hσ1, hgσ, -, hCHB⟩ := seedFloor_of_window hh hg hBs₀
+  have hSR := statusReadyInput_writtenAny hh hnet hbH hCHB hσ1 hgσ
+  exact heads_target_proposal_of_carries hh hnet hwindow hg hQ hmarg hQN
+    (olderSlowCarry_of_window_status hh hnet hbH hwindow hg
+      (horizon_faults_below_intersection hh.2.2.2.1.1) hB hBs₀ hcastsB hQ (by omega) hBQ)
+    (fastLocksComparable_of_carry hv hnc hBeacon
+      (olderFastStatusCarry_of_window hh hnet hbH hwindow hg hB hBs₀ hcastsB hSD hSR hQ (by omega)
+        hBQ)
+      (nextSlotFastCarry_of_window hh hnet hbH hwindow hg le_rfl hQ hmarg hQN
+        ⟨i', B, hB, hcastsB, hBs₀, hBQ⟩))
+    (deadlinePrefixCallbacks_iff.mpr fun k hk y j q h hq hqh hhs hy p hp hpk A ap aq dp dq hA hCS
+      hpd hqd hFrame hBound hQu hQV hReady =>
+      deadline_prefix_of_frameWindow hh hnet hbH hwindow hg hB hBs₀ hcastsB hSD hSR hQ hk
+        (by omega) hBQ hq hqh hhs hy hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hReady)
+    hrest
 
 end Consensus.EpbsGoldilocks
 
