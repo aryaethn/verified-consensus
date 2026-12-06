@@ -300,6 +300,25 @@ private theorem signed_run_record_with {P : Params} {ACP : Type}
         exact List.mem_append_right _ (List.mem_singleton_self _)
     · exact ⟨inputs, hin, hrec, sign_of fun a src hn h => hnode ⟨hn, by simp [h]⟩⟩
 
+/-- Successful selected replays supply the client-input bounds at projected
+observations; the native bridge supplies only the replay and its view. -/
+theorem projected_inputs_of_replay {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} (E : FGExecution P.fg K)
+    {tr : RunTrace A} {H : Time → Set (Fin P.n)} {d : Time}
+    (hentry : ∀ v ∈ H d, ∀ k r, ∃ c s, E.replay c = some s ∧
+      ((((tr.upTo d).projFG).state v k).1.σ r) = E.view s) :
+    ∀ v ∈ H d, ∀ k r,
+      1 ≤ ((((tr.upTo d).projFG).state v k).1.σ r).h ∧
+      ((((tr.upTo d).projFG).state v k).1.σ r).hj <
+        ((((tr.upTo d).projFG).state v k).1.σ r).h ∧
+      ∀ p ∈ ((((tr.upTo d).projFG).state v k).1.σ r).pending,
+        p.1 < ((((tr.upTo d).projFG).state v k).1.σ r).h := by
+  intro v hv k r
+  obtain ⟨c, s, hr, he⟩ := hentry v hv k r
+  rw [he]
+  have hi := E.invariant hr
+  exact ⟨hi.one_le_h, hi.hj_lt_h, fun p hp => (hi.mem_pending p hp).2.trans_lt hi.hj_lt_h⟩
+
 /-- Independently observed held rows of an honest signer are safe for any
 selected block law whose actual client entry states are valid. -/
 theorem held_atts_safe_at_with {P : Params} {A : NodeAC P}
