@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Heal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorFast
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ConfirmedBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
@@ -742,35 +743,21 @@ theorem toFG_candidate_pre_within_primed_at' {K : AC.CommitteeDict sp.n}
   rw [Compose.Growing.frame_of_projAC_at hrun hzpa ((Trace.upTo_callAt _).mp hca').2,
     Node.frame_eq, Store.toFrame_tree] at hPpa
   have hwit := Healing.windowWitness_of_frameWindow hrun hnc hframe hzpa hPpa.1 hpbound
-  set σ := sp.slot (tr.time i)
-  have hσlo : sp.ts σ ≤ tr.time i :=
-    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).2 le_rfl
-  have huσ : u + 1 ≤ σ := by
-    by_contra hn
-    have hσhi : tr.time i < sp.ts (σ + 1 : Nat) := by
-      by_contra hn'
-      have := (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) ((σ + 1 : Nat) : Int)).1
-        (not_lt.1 hn')
-      omega
-    have := hts (show σ + 1 ≤ u + 1 by omega)
-    linarith
-  obtain ⟨r, hur, hupd, hσr⟩ : ∃ r, u ≤ r ∧ sp.ts r + 6 * sp.Δ < tr.time i ∧ σ ≤ r + 2 := by
-    by_cases hlate : sp.ts σ + 2 * sp.Δ < tr.time i
-    · refine ⟨σ - 1, by omega, ?_, by omega⟩
-      have h := hstep (σ - 1)
-      rw [show σ - 1 + 1 = σ by omega] at h
-      linarith
-    · have hu2 : u + 2 ≤ σ := by
-        by_contra hn
-        have he : σ = u + 1 := by omega
-        rw [he] at hlate
-        exact hlate hlo
-      refine ⟨σ - 2, by omega, ?_, by omega⟩
-      have h1 := hstep (σ - 2)
-      have h2 := hstep (σ - 1)
-      rw [show σ - 2 + 1 = σ - 1 by omega] at h1
-      rw [show σ - 1 + 1 = σ by omega] at h2
-      linarith
+  let Viable := fun r j (_ : AC.Blk sp.n (List (FG.Att sp.n))) =>
+    (∀ x k e, x ∈ H (tr.time k) → AC.VoteAt tr.projAC x k e → e.msg.slot = r + 1 →
+      tr.time k ≤ tr.time i → AC.VoteExtends (tr.HonestBlocksAt H) e.msg P) ∧
+    ∀ k, j ≤ k → k ≤ i → P ∈ (Node.frame (tr.state y k)).tree ∧
+      (Node.frame (tr.state y k)).Anc (Node.frame (tr.state y k)).F P ∧
+      P ∈ (Node.frame (tr.state y k)).viableHeads
+  suffices hsupply : ∀ r, u ≤ r → sp.ts r + 6 * sp.Δ < tr.time i →
+      ∃ j D CV, AC.FastUpdateAt tr.projAC y j r D CV ∧
+        Anc (tr.HonestBlocksAt H) P D ∧ Viable r j D by
+    apply candidate_of_renewal_suppliers hrun.time_mono (hrun.time_nonneg i) hlo Viable hsupply
+    intro r j D CV hur hji hfu hPD hv hslot
+    exact toFG_candidate_of_viable_head_at hrun hnc hK
+      (by have := hts (show u ≤ r + 1 by omega); linarith) hfu hPD hy hc hji
+      hv.1 hv.2 hib hslot
+  intro r hur hupd
   have hext : ∀ m, u + 1 ≤ m → m ≤ r + 1 → ∀ x k e, x ∈ H (tr.time k) →
       AC.VoteAt tr.projAC x k e → e.msg.slot = m →
       AC.VoteExtends (tr.HonestBlocksAt H) e.msg P := by
@@ -865,9 +852,8 @@ theorem toFG_candidate_pre_within_primed_at' {K : AC.CommitteeDict sp.n}
       hΦ hsubtree hΦ.rooted.1 _ hPt
     rw [Node.frame_eq, Store.toFrame_F]
     exact hFP
-  exact toFG_candidate_of_viable_head_at hrun hnc hK
-    (by have := hts (show u ≤ r + 1 by omega); linarith) hfu hPD hy hc hji
-    (fun x k e hx hv hs _ => hext (r + 1) (by omega) le_rfl x k e hx hv hs) hPk hib hσr
+  exact ⟨j, D, CV, hfu, hPD,
+    (fun x k e hx hv hs _ => hext (r + 1) (by omega) le_rfl x k e hx hv hs), hPk⟩
 
 end Consensus.Goldilocks.Healing.Growing
 
