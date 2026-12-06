@@ -425,6 +425,22 @@ def engineEventClock (v : V)
   | .tick u t | .restart u t => if u = v then t else ((w v).st.1 hn).envelope.now
   | .deliver _ _ _ => ((w v).st.1 hn).envelope.now
 
+theorem engineEventClock_tick (v u : V) (t : Time)
+    (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
+    engineEventClock S P hn v w (.tick u t) =
+      if u = v then t else ((w v).st.1 hn).envelope.now := by rfl
+
+theorem engineEventClock_deliver (v u : V) (t : Time)
+    (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) :
+    engineEventClock S P hn v w (.deliver u o t) =
+      ((w v).st.1 hn).envelope.now := by rfl
+
+theorem engineEventClock_restart (v u : V) (t : Time)
+    (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
+    engineEventClock S P hn v w (.restart u t) =
+      if u = v then t else ((w v).st.1 hn).envelope.now := by rfl
+
 theorem foldl_engineEventCuts (v : V)
     (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
@@ -468,6 +484,14 @@ noncomputable def timedCutsAt (v : V) (i : Nat) :
   | none => []
   | some e => (engineEventCuts S P rho hn v (rho.stateBefore i) e).map
       fun c => (engineEventClock S P hn v (rho.stateBefore i) e, c)
+
+theorem timedCutsAt_eq (v : V) {i : Nat}
+    {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some e) :
+    timedCutsAt S P rho hn v i =
+      (engineEventCuts S P rho hn v (rho.stateBefore i) e).map
+        (fun c => (engineEventClock S P hn v (rho.stateBefore i) e, c)) := by
+  simp only [timedCutsAt, he]
 
 theorem timedCutsAt_tick (v : V) (i : Nat) (t : Time)
     (he : rho.events[i]? = some (.tick v t)) :
