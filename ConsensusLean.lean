@@ -915,6 +915,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Co
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Facts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FamilyMembers
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FrameWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.LiftFrame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.LockWrite
