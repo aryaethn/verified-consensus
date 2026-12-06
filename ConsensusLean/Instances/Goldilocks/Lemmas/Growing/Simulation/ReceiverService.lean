@@ -48,7 +48,8 @@ theorem receiverServiceAfterAt_of_postStop {ini}
     rcases hp with ⟨ℓ', hc', hm'⟩ | ⟨ℓ', hc', hm'⟩
     · exact ⟨ℓ', Compose.projAC_callAt.mpr hc', Or.inl hm'⟩
     · exact ⟨ℓ', Compose.projAC_callAt.mpr hc', Or.inr hm'⟩
-  · apply h.toLocalRun.acRelayAt (σ := max (tr.time i) g) hx hacc hy hc hanc
+  · apply Consensus.Goldilocks.Growing.LocalRun.acRelayAt h.toLocalRun
+      (σ := max (tr.time i) g) hx hacc hy hc hanc
     intro k hki hx' hk hj hF
     rw [← hki]
     exact hs.relay x k B hx' hk y j hy hj

@@ -16,6 +16,7 @@ open Node
 variable {P : Params} {A : NodeAC P}
 variable {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload} {H : Set (Fin P.n)}
   {sg : A.Msg → Fin P.n} {tr : RunTrace A} {ini : Fin P.n → A.State}
+variable {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
 
 /-- A call of the AC projection is an AC cut of the run. -/
 theorem projAC_callAt {y : Fin P.n} {i : Nat} {ℓ : ACLabel A} :
@@ -37,7 +38,8 @@ theorem projFG_callAt {y : Fin P.n} {i : Nat} {ℓ : FGLabel P A.Payload} :
 
 
 /-- **The AC projection's state is the AC part of the run's state** (honest node). -/
-theorem projAC_state (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+theorem projAC_stateWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} (hy : y ∈ H)
     (i : Nat) :
     tr.projAC.state y i = (tr.state y i).ac := by
   induction i with
@@ -71,9 +73,15 @@ theorem projAC_state (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (
     · rw [tr.state_succ_of_not fun ℓ hc => hn hc.1, ← ih]
       simp [Trace.state, RunTrace.projAC, hn]
 
+/-- The stock AC projection specializes the selected-law state identity. -/
+theorem projAC_state (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+    (i : Nat) : tr.projAC.state y i = (tr.state y i).ac :=
+  projAC_stateWith h hy i
+
 /-- **The FG projection's state is the FG part and the record of the run's state** (honest
 node). -/
-theorem projFG_state (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+theorem projFG_stateWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} (hy : y ∈ H)
     (i : Nat) : tr.projFG.state y i = ((tr.state y i).fg, (tr.state y i).record) := by
   induction i with
   | zero => simp [Trace.state, RunTrace.projFG, h.init y hy]
@@ -95,19 +103,43 @@ theorem projFG_state (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (
     · rw [tr.state_succ_of_not fun ℓ hc => hn hc.1, ← ih]
       simp [Trace.state, RunTrace.projFG, hn]
 
-/-- **Every honest FG state of a run is reachable.** -/
-theorem fg_reachable (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+/-- The stock FG projection specializes the selected-law state identity. -/
+theorem projFG_state (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+    (i : Nat) : tr.projFG.state y i = ((tr.state y i).fg, (tr.state y i).record) :=
+  projFG_stateWith h hy i
+
+/-- **Every honest FG state of a run is reachable under its selected law.** -/
+theorem fg_reachableWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} (hy : y ∈ H)
     (i : Nat) :
-    (tr.state y i).fg.Reachable A.genesisPayload := by
+    law.reachable A.genesisPayload (tr.state y i).fg := by
   induction i with
-  | zero => rw [Trace.state, h.init y hy]; exact .refl
+  | zero => rw [Trace.state, h.init y hy]; exact law.initial _
   | succ i ih =>
     by_cases hc : ∃ c, tr.CallAt y i c
     · obtain ⟨c, hc⟩ := hc
       rw [tr.state_succ_of_call hc]
-      exact (chain_fg y (.cons (h.cutLaw y hy i c hc) (.nil _)) ih).1
+      have hs := h.cutLaw y hy i c hc
+      cases c with
+      | ac ℓ => rwa [hs.2.2.1]
+      | fg ℓ =>
+        cases ℓ with
+        | block B accepted =>
+          cases accepted
+          · rwa [hs.2]
+          · exact law.accept_reachable _ _ B _ ih hs.2.1
+        | attestation a => rw [hs.1]; exact law.attestation_reachable _ _ a ih
+        | attest C signed =>
+          cases signed
+          · rwa [hs.2]
+          · rwa [hs.2.1]
     · rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩]
       exact ih
+
+/-- Every stock FG state is reachable under the stock handler. -/
+theorem fg_reachable (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (hy : y ∈ H)
+    (i : Nat) : (tr.state y i).fg.Reachable A.genesisPayload :=
+  fg_reachableWith h hy i
 
 end Consensus.Goldilocks.Compose
 

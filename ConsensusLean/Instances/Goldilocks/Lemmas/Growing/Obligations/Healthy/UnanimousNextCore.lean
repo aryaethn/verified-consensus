@@ -140,7 +140,8 @@ theorem unanimous_head_accepted_core_at
     have := hdl k' hk'j
     rw [max_eq_left hkg] at this
     exact ⟨k', hk'j, ha', by linarith⟩
-  · obtain ⟨k', hk'j, ha', hlt⟩ := hrun.toLocalRun.acCatchAt hc hwk ha (not_le.mp hkg) hy
+  · obtain ⟨k', hk'j, ha', hlt⟩ := Consensus.Goldilocks.Growing.LocalRun.acCatchAt
+      hrun.toLocalRun hc hwk ha (not_le.mp hkg) hy
       hcall (by linarith) hanc
     exact ⟨k', hk'j, ha', by linarith⟩
 

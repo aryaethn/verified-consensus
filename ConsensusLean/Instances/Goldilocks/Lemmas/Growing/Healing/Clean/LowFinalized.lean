@@ -177,7 +177,7 @@ theorem low_finalized_below_origin_at {cm : Time → Finset (Fin sp.n)} {βK : �
   -- G1.2 at strict height, the faults counted at the later observation
   have hfg : Consensus.Goldilocks.Growing.FGLocalRun (goldilocksNode sp).genesisPayload H
       (tr.HonestBlocksAt H) tr.projFG :=
-    Compose.Growing.fg_projection _ _ dg H _ tr proposer
+    Compose.Growing.fg_projection sp.toParams (goldilocksNode sp) dg H (fun v => v.val) tr proposer
       (fun y => Compose.requirements_from sp (hrun.vstart y))
       hrun.genesis_root_ok hrun.toLocalRun hnc
   have hH : (H (max t (tr.time i)))ᶜ.ncard < 2 * sp.toParams.fg.q - sp.toParams.n := by

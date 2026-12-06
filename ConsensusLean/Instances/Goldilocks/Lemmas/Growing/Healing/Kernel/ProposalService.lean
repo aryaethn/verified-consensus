@@ -50,7 +50,8 @@ theorem ACResetService.ac_service_at (hs : ACResetService tr H g ΔF)
       change tr.time k < tr.deadline y k (tr.time i) sp.Δ
       simpa only [he] using hlt
   · intro x i B hx hacc hai y j ell hy hc _ hdl hanc
-    apply hrun.toLocalRun.acRelayAt (σ := tr.time i) hx hacc hy hc hanc
+    apply Consensus.Goldilocks.Growing.LocalRun.acRelayAt hrun.toLocalRun
+      (σ := tr.time i) hx hacc hy hc hanc
     intro k hki hx' hk hj hF
     have hgi : g ≤ tr.time k := hki ▸ hg.trans hai
     have he : max (tr.time k) g = tr.time i := (max_eq_left hgi).trans hki

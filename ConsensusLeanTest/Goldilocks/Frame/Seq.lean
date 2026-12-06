@@ -86,6 +86,7 @@ theorem tickRun_frameSeqIn :
 theorem runFrame_step_34 : FrameStep (runFrame 34) (blk 1) (runFrame 35) := by
   have hc : (tickRun N1 dg1).CallAt v0 34 (.fg (.block (blk 1) true)) := ⟨rfl, blk_label 0⟩
   have hB := (tickRun_goldilocksRun.toLocalRun.cutLaw v0 (Set.mem_univ _) 34 _ hc).2.1
+  change ((tickRun N1 dg1).state v0 34).fg.onBlock (blk 1) = some _ at hB
   rw [← Trace.state_succ_of_call _ hc] at hB
   exact (Store.accept_is_frame_step _ _ _ _ (state_fg_reachable 34)).1 _ _ hB
 

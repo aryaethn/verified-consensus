@@ -206,7 +206,8 @@ theorem healthy_current_mature_or_anchor_at (D : RepairSchedule tr H proposer dg
           hsc hqb hu hjb hRnext with hRF | ⟨B, DV, hres, hRB⟩
       · left
         apply hfinal
-        exact hRF.trans (hrun.toLocalRun.finalized_mono_on_prefix ht0 hy hjn.le hnt)
+        exact hRF.trans (Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix
+          hrun.toLocalRun ht0 hy hjn.le hnt)
       · right
         exact hraw y j (s + 1) B DV (hkeys (hnt j hjn)) hres hRB (hjt ▸ hnext.le)
           (hs.trans (Nat.le_succ s))

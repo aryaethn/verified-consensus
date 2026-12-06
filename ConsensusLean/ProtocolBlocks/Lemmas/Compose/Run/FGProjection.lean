@@ -72,15 +72,16 @@ private theorem own_accept {V : HeadViability P.n (List (FG.Att P.n)) A.Payload 
 
 /-- **The FG projection executes the FG** at the honest nodes (no `NoColl`): the initial state
 and every FG call's step. -/
-theorem fg_exec (h : Node.LocalRun proposer dg H sg tr ini) :
-    Store.FGExec A.genesisPayload H tr.projFG := by
+theorem fg_execWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini) :
+    Store.FGExecWith law A.genesisPayload H tr.projFG := by
   refine ⟨fun y hy => by simp [RunTrace.projFG, h.init y hy, Node.initWith], fun i ℓ hl hH => ?_⟩
   have hH : tr.node i ∈ H := hH
   have hc : tr.CallAt (tr.node i) i (.fg ℓ) := projFG_callAt.1 ⟨rfl, hl⟩
   have hlaw := h.cutLaw _ hH i _ hc
-  change FGLabel.Step (tr.node i) (tr.projFG.state (tr.node i) i) ℓ
+  change FGLabel.StepWith law (tr.node i) (tr.projFG.state (tr.node i) i) ℓ
     ((tr.post i).fg, (tr.post i).record)
-  rw [projFG_state h hH]
+  rw [projFG_stateWith h hH]
   cases ℓ with
   | block B acc =>
     cases acc with
@@ -95,6 +96,120 @@ theorem fg_exec (h : Node.LocalRun proposer dg H sg tr ini) :
       exact ⟨trivial, by rw [hlaw.2]⟩
     | some a =>
       exact ⟨hlaw.2.1, by simp [hlaw.1]⟩
+
+/-- Stock execution specializes the selected-law FG projection. -/
+theorem fg_exec (h : Node.LocalRun proposer dg H sg tr ini) :
+    Store.FGExec A.genesisPayload H tr.projFG :=
+  fg_execWith h
+
+/-- The duty facts needed by the FG projection but not implied by an arbitrary block law.
+They concern actual cuts, so a supplier may use native phase and proposal-prefix invariants. -/
+def OwnProposalAt (dg : Digest (List (FG.Att P.n)) A.Payload) (tr : RunTrace A)
+    (y : Fin P.n) (q k : Nat) (B : A.Blk) : Prop :=
+  ∃ ℓ : ACLabel A, tr.CallAt y q (.ac ℓ) ∧ ℓ.call = .proposal ∧
+    ℓ.frame = Node.frame (tr.state y q) ∧ q < k ∧
+    tr.CallAt y k (.fg (.block B true)) ∧ tr.time q = tr.time k ∧
+    (tr.state y k).fg = (tr.state y q).fg ∧
+    ∃ d p, (A.proposal (tr.state y q).ac ℓ.frame (tr.time q)).2 = some (d, p) ∧
+      B = Node.mkBlock dg y (tr.state y q).fg (tr.time q) B.input d.head p
+
+/-- Read-back of the actual proposal and acceptance cuts, with no group-start offset. -/
+theorem ownProposalAt_iff (dg : Digest (List (FG.Att P.n)) A.Payload) (tr : RunTrace A)
+    (y : Fin P.n) (q k : Nat) (B : A.Blk) : OwnProposalAt dg tr y q k B ↔
+    ∃ ℓ : ACLabel A, tr.CallAt y q (.ac ℓ) ∧ ℓ.call = .proposal ∧
+      ℓ.frame = Node.frame (tr.state y q) ∧ q < k ∧
+      tr.CallAt y k (.fg (.block B true)) ∧ tr.time q = tr.time k ∧
+      (tr.state y k).fg = (tr.state y q).fg ∧
+      ∃ d p, (A.proposal (tr.state y q).ac ℓ.frame (tr.time q)).2 = some (d, p) ∧
+        B = Node.mkBlock dg y (tr.state y q).fg (tr.time q) B.input d.head p := by rfl
+
+/-- Proposal payload provenance uses the actual proposal prestate, not the event start. -/
+theorem OwnProposalAt.payload {q k : Nat} {y : Fin P.n} {B : A.Blk}
+    (h : OwnProposalAt dg tr y q k B) {a : FG.Att P.n} (ha : a ∈ B.fgPayload) :
+    a ∈ (tr.state y k).fg.atts := by
+  obtain ⟨ℓ, -, -, -, -, -, -, hfg, d, p, -, hb⟩ :=
+    (ownProposalAt_iff dg tr y q k B).mp h
+  rw [hfg]
+  have hp : B.fgPayload = (tr.state y q).fg.proposalAttestations d.head := by
+    rw [hb]
+    rfl
+  rw [hp] at ha
+  exact (List.mem_filter.mp ha).1
+
+/-- Own proposal admission is supplied with its actual proposal and acceptance cuts.
+The native instance establishes this from its scheduled duty and admission indexing. -/
+def OwnProposalAdmission (dg : Digest (List (FG.Att P.n)) A.Payload)
+    (H : Set (Fin P.n)) (tr : RunTrace A) : Prop :=
+  ∀ y ∈ H, ∀ k B, tr.CallAt y k (.fg (.block B true)) → B.proposer = y →
+    P.slotTime B.slot = tr.time k → ∃ q, OwnProposalAt dg tr y q k B
+
+/-- Actual-cut read-back of the own-admission supplier. -/
+theorem ownProposalAdmission_iff : OwnProposalAdmission dg H tr ↔
+    ∀ y ∈ H, ∀ k B, tr.CallAt y k (.fg (.block B true)) → B.proposer = y →
+      P.slotTime B.slot = tr.time k → ∃ q, OwnProposalAt dg tr y q k B := by rfl
+
+/-- Located own admission supplies the payload duty at the acceptance prestate. -/
+theorem OwnProposalAdmission.payload
+    (h : OwnProposalAdmission dg H tr) {y : Fin P.n} (hy : y ∈ H) {k : Nat} {B : A.Blk}
+    (hc : tr.CallAt y k (.fg (.block B true))) (hp : B.proposer = y)
+    (ht : P.slotTime B.slot = tr.time k) {a : FG.Att P.n} (ha : a ∈ B.fgPayload) :
+    a ∈ (tr.state y k).fg.atts := by
+  obtain ⟨q, hq⟩ := h y hy k B hc hp ht
+  exact hq.payload ha
+
+/-- Actual-cut duties are supplied separately from the abstract execution relation. -/
+structure FGDuties (law : OnBlockLaw P A.Payload) (labels : RunTrace.EventLabels A)
+    (H : Set (Fin P.n)) (tr : RunTrace A) : Prop where
+  attest_tick : ∀ y ∈ H, ∀ i src signed, tr.CallAt y i (.fg (.attest src signed)) →
+    ∃ j, tr.TickAtWith labels y j (tr.time i)
+  own_first : ∀ y ∈ H, ∀ i B, tr.CallAt y i (.fg (.block B true)) → B.proposer = y →
+    P.slotTime B.slot = tr.time i → ∀ k < i, ∀ ℓ,
+      tr.CallAt y k (.fg ℓ) → tr.time k < tr.time i
+  attest_order : ∀ y ∈ H, ∀ j src signed, tr.CallAt y j (.fg (.attest src signed)) →
+    ∀ i ℓ, i < j → tr.CallAt y i (.fg ℓ) → tr.time i = tr.time j →
+      law.preAttest y (tr.time j) ℓ
+  own_payload : ∀ y ∈ H, ∀ i B, tr.CallAt y i (.fg (.block B true)) → B.proposer = y →
+    P.slotTime B.slot = tr.time i → ∀ a ∈ B.fgPayload, a ∈ (tr.state y i).fg.atts
+
+/-- The selected-law FG projection separates execution from native duty and coherence proofs. -/
+theorem fg_projectionWith {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+    (hd : FGDuties law labels H tr) (hcoh : Coherent (tr.HonestBlocks H)) :
+    FGLocalRunWith law A.genesisPayload H (tr.HonestBlocks H) tr.projFG := by
+  refine
+    { coherent := hcoh
+      init := (fg_execWith h).init
+      exec := (fg_execWith h).exec
+      tree_subset := fun y hy i X hX => ⟨y, hy, i, ?_⟩
+      time_nonneg := h.time_nonneg
+      time_mono := h.time_mono
+      attest_public := fun y hy i src signed hc => ?_
+      own_first := fun y hy i B hc hp ht k hk ℓ hck =>
+        hd.own_first y hy i B (projFG_callAt.mp hc) hp ht k hk ℓ (projFG_callAt.mp hck)
+      attest_order := fun y hy j src signed hc i ℓ hij hci ht =>
+        hd.attest_order y hy j src signed (projFG_callAt.mp hc) i ℓ hij
+          (projFG_callAt.mp hci) ht
+      own_payload := fun y hy i B hc hp ht a ha => ?_
+      unforgeable := fun y hy i a ⟨ℓ, hc, ha⟩ hv => ?_ }
+  · rwa [FGTrace.store, projFG_stateWith h hy] at hX
+  · obtain ⟨j, hj⟩ := hd.attest_tick y hy i src signed (projFG_callAt.mp hc)
+    exact h.tick_public y hy j _ hj
+  · rw [FGTrace.store, projFG_stateWith h hy]
+    exact hd.own_payload y hy i B (projFG_callAt.mp hc) hp ht a ha
+  · have hc := projFG_callAt.mp hc
+    have hp : tr.AttCallAt y i a ∨ ∃ B, tr.BlockCallAt y i B ∧ a ∈ B.fgPayload := by
+      cases ℓ with
+      | block B accepted =>
+        cases accepted
+        · cases ha
+        · exact Or.inr ⟨B, ⟨true, hc⟩, ha⟩
+      | attestation b =>
+        rw [FGLabel.processed, List.mem_singleton] at ha
+        subst ha
+        exact Or.inl hc
+      | attest src signed => cases ha
+    obtain ⟨j, hj, src, hs⟩ := h.att_unforgeable y hy i a hp hv
+    exact ⟨j, hj, src, projFG_callAt.mpr hs⟩
 
 /-- **C0.5 (c), the FG projection**, from any starts `ini` at which the AC meets the
 requirements. Acceptance uses the head contract's unconditional proposal-parent ancestry,
@@ -152,6 +267,27 @@ theorem fg_projection_from_viability
       | attest C s => cases ha
     obtain ⟨j, hj, src, hs⟩ := h.att_unforgeable y hy i a hpr hv
     exact ⟨j, hj, src, projFG_callAt.2 hs⟩
+
+/-- Stock execution proves the duty supplier without adding premises to stock runs. -/
+theorem stock_fgDuties
+    {V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg}
+    (hq : ∀ y ∈ H, ({ A with initial := ini y } : NodeAC P).Requirements V)
+    (hg : (P.genesisBlock A.genesisPayload).RootOk dg)
+    (h : Node.LocalRun proposer dg H sg tr ini) (hnc : NoCollRun dg tr) :
+    FGDuties (OnBlockLaw.stock P A.Payload) (tr.stockLabels proposer dg) H tr := by
+  have hf := fg_projection_from_viability hq hg h hnc
+  refine
+    { attest_tick := fun y hy i src signed hc => ?_
+      own_first := fun y hy i B hc hp ht k hk ℓ hck =>
+        hf.own_first y hy i B (projFG_callAt.mpr hc) hp ht k hk ℓ (projFG_callAt.mpr hck)
+      attest_order := fun y hy j src signed hc i ℓ hij hci ht =>
+        hf.attest_order y hy j src signed (projFG_callAt.mpr hc) i ℓ hij
+          (projFG_callAt.mpr hci) ht
+      own_payload := fun y hy i B hc hp ht a ha => ?_ }
+  · obtain ⟨j, -, hj⟩ := attestCall_tick h hy hc
+    exact ⟨j, hj⟩
+  · have hp := hf.own_payload y hy i B (projFG_callAt.mpr hc) hp ht a ha
+    simpa only [FGTrace.store, projFG_state h hy] using hp
 
 end Consensus.Goldilocks.Compose
 
