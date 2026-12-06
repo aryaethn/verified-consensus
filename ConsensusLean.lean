@@ -366,6 +366,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCredentials
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDelivery
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDeliveryCoverage
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDeliveryGroups
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDriven
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEngine
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
@@ -375,6 +377,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFrames
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedGroupQueries
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedGrouped
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedGroups
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedInventory
@@ -383,10 +386,13 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPayload
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPhase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPool
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPrivateCoverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestartOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTickInput
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTickLabels
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTraceFrames
@@ -422,9 +428,11 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.EngineEdges
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.OutageSupply
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyTransport
@@ -733,6 +741,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Geometr
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Record
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Step
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Walk
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedInvariant
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedPremises
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Window

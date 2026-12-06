@@ -83,7 +83,7 @@ execution state and its configuration are retained throughout induction. -/
 theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily ι P.n}
     (E : FGExecution P.fg K) (V : Set (Fin P.n))
     {c : List E.Block} {s : E.State} (hr : E.replay c = some s)
-    (hhonest : ∀ d s, d <+: c → E.replay d = some s →
+    (hhonest : ∀ d B s, d ++ [B] <+: c → E.replay d = some s →
       ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V)
     {h : Nat} (h1 : 1 ≤ h) (hh : h < (E.view s).h) :
     ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h := by
@@ -93,7 +93,7 @@ theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily 
       (∀ h, 1 ≤ h → h < (E.view s).h →
         ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h) from key.2 h h1 hh
   apply E.replay_induction (P := fun c s =>
-    (∀ d s, d <+: c → E.replay d = some s →
+    (∀ d B s, d ++ [B] <+: c → E.replay d = some s →
       ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V) →
     (∀ v ∈ (E.view s).prog ∪ (E.view s).target,
       ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) ∧
@@ -107,7 +107,7 @@ theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily 
       simp only [FG.ChainState.init] at hh
       omega
   intro c s B t hc ih ht hhonest
-  have ih := ih (fun d s hd hs => hhonest d s
+  have ih := ih (fun d X s hd hs => hhonest d X s
     (hd.trans (List.prefix_append c [B])) hs)
   have old : ∀ v, v ∈ (E.view s).prog ∪ (E.view s).target ∨
       (∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) →
@@ -125,12 +125,149 @@ theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily 
     rcases Nat.lt_succ_iff_lt_or_eq.1 (he ▸ hh) with hh | rfl
     · obtain ⟨W, hW, a, ha, hav, hah⟩ := ih.2 h h1 hh
       exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah⟩
-    · obtain ⟨v, hv, hvV⟩ := hhonest c s (List.prefix_append c [B]) hc Q hQ
+    · obtain ⟨v, hv, hvV⟩ := hhonest c B s ⟨[], by simp⟩ hc Q hQ
       obtain ⟨W, hW, a, ha, hav, hah⟩ := old v (hbits v hv)
       exact ⟨W, hW, a, ha, hav ▸ hvV, hah⟩
 
+private theorem fold_progress_rows {n : Nat} (σ : FG.ChainState n) (atts : List (FG.Att n)) :
+    ∀ v ∈ (atts.foldl FG.ChainState.processAtt σ).prog,
+      v ∈ σ.prog ∨ ∃ a ∈ atts, a.val = v ∧ a.h = σ.h ∧ a.T = σ.Th := by
+  induction atts generalizing σ with
+  | nil => exact fun _ h => Or.inl h
+  | cons a as ih =>
+    obtain ⟨f, p, q, he⟩ := FG.ChainState.foldl_processAtt_eq σ [a]
+    have hh : (σ.processAtt a).h = σ.h := by simpa using congrArg FG.ChainState.h he
+    have hT : (σ.processAtt a).Th = σ.Th := by simpa using congrArg FG.ChainState.Th he
+    intro v hv
+    rcases ih (σ.processAtt a) v hv with hv | ⟨b, hb, hbv, hbh, hbT⟩
+    · have hbit : v ∈ σ.prog ∨ (a.val = v ∧ a.h = σ.h ∧ a.T = σ.Th) := by
+        unfold FG.ChainState.processAtt at hv
+        dsimp only at hv
+        repeat' split at hv
+        all_goals simp_all
+        all_goals aesop
+      exact hbit.imp_right fun h => ⟨a, List.mem_cons_self, h⟩
+    · exact Or.inr ⟨b, List.mem_cons_of_mem _ hb, hbv, hbh.trans hh, hbT.trans hT⟩
+
+private theorem selected_progress_rows {gp : FG.FGParams} {ι : Type} {K : QuorumFamily ι gp.n}
+    (E : FGExecution gp K) {c : List E.Block} {s : E.State}
+    (hr : E.replay c = some s) :
+    ∀ v ∈ (E.view s).prog, ∃ W ∈ c, ∃ a ∈ (E.block W).atts,
+      a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th := by
+  apply E.replay_induction (P := fun c s =>
+    ∀ v ∈ (E.view s).prog, ∃ W ∈ c, ∃ a ∈ (E.block W).atts,
+      a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th) ?_ ?_ hr
+  · rw [E.initial_view]
+    simp [FG.ChainState.init]
+  intro c s B t hc ih ht v hv
+  classical
+  have hbits := fold_progress_rows
+    { E.view s with s := (E.block B).slot } (E.block B).atts
+  rw [(E.step_sound _ _ _ ht).2.2] at hv ⊢
+  obtain ⟨f, p, q, he⟩ := FG.ChainState.foldl_processAtt_eq
+    { E.view s with s := (E.block B).slot } (E.block B).atts
+  rw [he] at hv ⊢
+  dsimp only at hv ⊢
+  obtain ⟨F, hF, σ, rfl, -, hcase⟩ := @FG.QuorumStep.heightEvents_cases gp.n
+    (K.model (E.index s)).Q (Classical.decPred _) gp.δt
+    { E.view s with s := (E.block B).slot, L := (E.block B).root, fin := f, prog := p, target := q }
+  rcases hcase with ⟨_, he'⟩ | ⟨_, _, he'⟩ | ⟨_, _, he'⟩ <;> rw [he'] at hv ⊢
+  · simp [FG.ChainState.advance] at hv
+  · simp [FG.ChainState.advance] at hv
+  have hvp : v ∈ ((E.block B).atts.foldl FG.ChainState.processAtt
+      { E.view s with s := (E.block B).slot }).prog := by simpa [he] using hv
+  rcases hbits v hvp with hv | ⟨a, ha, hav, hah, haT⟩
+  · obtain ⟨W, hW, a, ha, hav, hah, haT⟩ := ih v hv
+    exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah, haT⟩
+  · exact ⟨B, by simp, a, ha, hav, hah, haT⟩
+
+private theorem selected_cross_rows {gp : FG.FGParams} {ι : Type} {K : QuorumFamily ι gp.n}
+    (E : FGExecution gp K) {c : List E.Block} {s t : E.State} {B : E.Block}
+    (hr : E.replay c = some s) (ht : E.step s B = some t)
+    (hh : (E.view s).h < (E.view t).h) :
+    ∃ Q, (K.model (E.index s)).Q Q ∧ ∀ v ∈ Q,
+      ∃ W ∈ c ++ [B], ∃ a ∈ (E.block W).atts,
+        a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th := by
+  classical
+  have hbits := fold_progress_rows
+    { E.view s with s := (E.block B).slot } (E.block B).atts
+  have hsub := FG.ChainState.foldl_processAtt_target_subset
+    { E.view s with s := (E.block B).slot } (E.block B).atts (E.invariant hr).target_subset
+  rw [(E.step_sound _ _ _ ht).2.2] at hh
+  obtain ⟨f, p, q, he⟩ := FG.ChainState.foldl_processAtt_eq
+    { E.view s with s := (E.block B).slot } (E.block B).atts
+  rw [he] at hh hbits hsub
+  dsimp only at hh hbits hsub
+  have rows : ∀ v ∈ p, ∃ W ∈ c ++ [B], ∃ a ∈ (E.block W).atts,
+      a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th := by
+    intro v hv
+    rcases hbits v hv with hv | ⟨a, ha, hav, hah, haT⟩
+    · obtain ⟨W, hW, a, ha, hav, hah, haT⟩ := selected_progress_rows E hr v hv
+      exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah, haT⟩
+    · exact ⟨B, by simp, a, ha, hav, hah, haT⟩
+  obtain ⟨F, hF, σ, rfl, -, hc⟩ := @FG.QuorumStep.heightEvents_cases gp.n
+    (K.model (E.index s)).Q (Classical.decPred _) gp.δt
+    { E.view s with s := (E.block B).slot, L := (E.block B).root, fin := f, prog := p, target := q }
+  rcases hc with ⟨hj, he'⟩ | ⟨_, hp, he'⟩ | ⟨_, _, he'⟩
+  · exact ⟨q, ((FG.QuorumStep.justifies_iff _ _).1 hj).1, fun v hv => rows v (hsub hv)⟩
+  · exact ⟨p, ((FG.QuorumStep.timesOut_iff _ _ _).1 hp).1, rows⟩
+  · rw [he'] at hh
+    exact (Nat.lt_irrefl _ hh).elim
+
+/-- Crossing above a replayed entry height retains an honest row naming that entry's root.
+Only quorums tested before actual accepted steps need an honest signer. -/
+theorem honest_row_of_left_replay_with {P : Params} {ι : Type} {K : QuorumFamily ι P.n}
+    (E : FGExecution P.fg K) (V : Set (Fin P.n))
+    {c d : List E.Block} {s entry : E.State}
+    (hr : E.replay c = some s) (hd : d <+: c) (he : E.replay d = some entry)
+    (hhonest : ∀ p B pre, p ++ [B] <+: c → E.replay p = some pre →
+      ∀ Q, (K.model (E.index pre)).Q Q → ∃ v ∈ Q, v ∈ V)
+    (hlt : (E.view entry).h < (E.view s).h) :
+    ∃ W ∈ c, ∃ att ∈ (E.block W).atts,
+      att.val ∈ V ∧ att.h = (E.view entry).h ∧ att.T = (E.view entry).Th := by
+  suffices key : (E.view entry).h ≤ (E.view s).h ∧
+      ((E.view entry).h = (E.view s).h → (E.view entry).Th = (E.view s).Th) ∧
+      ((E.view entry).h < (E.view s).h → ∃ W ∈ c, ∃ att ∈ (E.block W).atts,
+        att.val ∈ V ∧ att.h = (E.view entry).h ∧ att.T = (E.view entry).Th) from key.2.2 hlt
+  clear hlt
+  induction c using List.reverseRecOn generalizing s with
+  | nil =>
+    have hd' := List.prefix_nil.mp hd
+    subst d
+    have hs : s = entry := Option.some.inj (hr.symm.trans he)
+    subst s
+    exact ⟨le_rfl, fun _ => rfl, fun h => (Nat.lt_irrefl _ h).elim⟩
+  | append_singleton c B ih =>
+    by_cases hdc : d.length ≤ c.length
+    · have hdp : d <+: c := List.prefix_of_prefix_length_le hd (List.prefix_append c [B]) hdc
+      rw [E.replay_append, Option.bind_eq_some_iff] at hr
+      obtain ⟨pre, hp, ht⟩ := hr
+      obtain ⟨hle, hTh, hrows⟩ := ih hp hdp
+        (fun p X st hpre hs => hhonest p X st (hpre.trans (List.prefix_append c [B])) hs)
+      rcases E.step_ThSlot ht with ⟨hh, _, hT⟩ | ⟨hh, _, _⟩
+      · refine ⟨by omega, fun h => (hTh (by omega)).trans hT.symm, fun h => ?_⟩
+        obtain ⟨W, hW, a, ha, hav, hah, haT⟩ := hrows (by omega)
+        exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah, haT⟩
+      · refine ⟨by omega, fun h => by omega, fun h => ?_⟩
+        by_cases hbefore : (E.view entry).h < (E.view pre).h
+        · obtain ⟨W, hW, a, ha, hav, hah, haT⟩ := hrows hbefore
+          exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah, haT⟩
+        · have heq : (E.view entry).h = (E.view pre).h := by omega
+          obtain ⟨Q, hQ, hQrows⟩ := selected_cross_rows E hp ht (by omega)
+          obtain ⟨v, hv, hvV⟩ := hhonest c B pre (List.prefix_refl _) hp Q hQ
+          obtain ⟨W, hW, a, ha, hav, hah, haT⟩ := hQrows v hv
+          exact ⟨W, hW, a, ha, hav ▸ hvV, hah.trans heq.symm, haT.trans (hTh heq).symm⟩
+    · have hlen := hd.length_le
+      have hdeq : d = c ++ [B] := hd.eq_of_length (by
+        simp only [List.length_append, List.length_singleton] at hlen ⊢
+        omega)
+      subst d
+      have hs : s = entry := Option.some.inj (hr.symm.trans he)
+      subst s
+      exact ⟨le_rfl, fun _ => rfl, fun h => (Nat.lt_irrefl _ h).elim⟩
+
 /-- Extract the frontier row from an actual held chain replay. Only prefixes
-of this chain need the honest-quorum premise, not arbitrary execution states. -/
+feeding an actual step need honest quorums, not the terminal installed configuration. -/
 theorem held_row_below_replay_with {P : Params} {ACP : Type} {ι : Type}
     {K : QuorumFamily ι P.n} (E : FGExecution P.fg K) (st : Store P ACP)
     (embed : NodeBlock P ACP → E.Block)
@@ -138,7 +275,7 @@ theorem held_row_below_replay_with {P : Params} {ACP : Type} {ι : Type}
     {c : List (NodeBlock P ACP)} {s : E.State}
     (hr : E.replay (c.map embed) = some s)
     (hheld : ∀ B ∈ c, B ∈ st.tree) (V : Set (Fin P.n))
-    (hhonest : ∀ d s, d <+: c.map embed → E.replay d = some s →
+    (hhonest : ∀ d B s, d ++ [B] <+: c.map embed → E.replay d = some s →
       ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V)
     {h : Nat} (h1 : 1 ≤ h) (hh : h < (E.view s).h) :
     ∃ B ∈ st.tree, ∃ a ∈ B.fgPayload, a.val ∈ V ∧ a.h = h := by
