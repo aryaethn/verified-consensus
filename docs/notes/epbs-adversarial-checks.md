@@ -7441,3 +7441,42 @@ honest node before ts(s)+2Δ; and |B| < |H| among slot-s participants.
      needs the hmax−1 entry, and with y's hmax = hmax, W' at hmax has an honestly named hmax−1 entry
      ⪰ Bx, so it is fine.
    - Sub-case still to settle: W' at hmax−1 branching below Bx (by (H1)) while y's hmax = hmax.
+
+**§80l: C-inv's closure of the §80k sub-case is confirmed, with four precisions.**
+
+The sub-case is h(Bx) = hmax−2, y's hmax = hmax, and y's early head W viable at hmax−1 branching
+below Bx.
+
+1. **Step 1 holds.** A justified J_y at hmax−1 is honestly named, and its height exceeds h(Bx), so
+   J_y ⪰ Bx. Then J_y ⋠ W. So hj_y+1 < hmax, and every block of y's store at hmax−1 is viable. An
+   early hmax−1 entry ⪰ Bx, together with its line, is in S. That answers §80k's R1 objection.
+2. **Step 2 holds.** The four precisions:
+   - **(a) Boundary.** Define *early* as "held by an honest node strictly before ts(s)+2Δ". This
+     is what relay needs for stamp < freeze. It is what the events supply: slot-s votes are cast at
+     ≤ ts(s)+Δ, optimistic locks before ts(s)+2Δ, and a regular tick at ts(s)+2Δ sees only blocks
+     received earlier, because the tick precedes deliveries at equal clock.
+   - **(b) Event class.** It must include toFG sources and walk anchors. Anchors are clipped live
+     lock targets, and `unlock` only moves them down, so they target earlier events. Rows name
+     Th(src) with src ⪰ Z. So "the first late event" is well-founded.
+   - **(c) Slot-s events cannot hold a late block at all**, since all of them happen before
+     ts(s)+2Δ. Only slot-(s+1) events before y's cast matter, and they score slot-s ballots.
+     - **Walks.** `Declaration.score` gives wildcard credit only to signers with more than one held
+       ballot, that is to faulty signers. So score(C) ≤ |O ∩ participants|. Given premise (i),
+       H ⊆ participants, the majority fails: 2·|O| < |O| + |H| ≤ |participants|.
+     - **Optimistic locks.** These need ¾ of the committee and fail the same way.
+     - **Regular slot-(s+1) locks.** These come at ts(s+2)+2Δ, after y's cast.
+   - **(d) Path heights.** Take C to be the *lowest* late block on the path above Bx. A block
+     strictly between Bx and C at hmax−1 would make its hmax−1 entry early, which the case
+     excludes. So that block sits at hmax−2 with Th = T' and is viable for the node.
+3. **Step 3 holds.** E (⪰ Bx, honestly named in y's store) is early, so it is in S and viable by
+   step 1, or current-slot. The FULL binding holds because E is an honestly named hmax−1 entry
+   strictly above Bx.
+
+**Verdict.** The existential arm "∃ viable W ⪰ Bx in S" is provable in the h(Bx) = hmax−2 regime.
+The full early-cast binder is the existential with witnesses:
+- E or an early hmax−1 entry, when h(Bx) = hmax−2;
+- y's current-slot head line, when h(Bx) ≤ hmax−3 (by (H1));
+- and, for deadline casts, F2's two-arm lemma.
+
+Premises to add: H's slot-s ballots are held, before the freeze cut, in every honest view at slot
+s+1, and |O| < |H| at slot s.
