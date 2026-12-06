@@ -1355,6 +1355,31 @@ theorem exists_HZ_holder_at_from {g : Time} (hH : (H (cutZ P g)).Nonempty) {j : 
   obtain rfl := hj'.unique hj
   exact ⟨x, hx, he⟩
 
+/-- Snapshot-height transfer needs only an attained maximum, held-block
+relay and agreement on the replay state of the transferred carrier. -/
+theorem HZ_le_hmax_of_relay {g : Time}
+    (hH : (H (cutZ P g)).Nonempty) {j : Nat}
+    (hj : FirstCutAfter tr j (cutZ P g)) {z : Fin P.n} {m : Nat}
+    (carrier : ∀ x ∈ H (cutZ P g),
+      ∃ B ∈ (tr.state x j).fg.tree,
+        ((tr.state x j).fg.σ B.root).h = (tr.state x j).fg.hmax)
+    (relay : ∀ x ∈ H (cutZ P g), ∀ B ∈ (tr.state x j).fg.tree,
+      (tr.state z m).fg.hmax ≤ ((tr.state x j).fg.σ B.root).h →
+        B ∈ (tr.state z m).fg.tree)
+    (shared : ∀ x ∈ H (cutZ P g), ∀ B ∈ (tr.state x j).fg.tree,
+      B ∈ (tr.state z m).fg.tree →
+        (tr.state x j).fg.σ B.root = (tr.state z m).fg.σ B.root)
+    (upper : ∀ B ∈ (tr.state z m).fg.tree,
+      ((tr.state z m).fg.σ B.root).h ≤ (tr.state z m).fg.hmax) :
+    HZ tr H g ≤ (tr.state z m).fg.hmax := by
+  obtain ⟨x, hx, hxe⟩ := exists_HZ_holder_at_from hH hj
+  obtain ⟨B, hB, hBh⟩ := carrier x hx
+  by_contra hn
+  have hBz := relay x hx B hB (by omega)
+  have hh := upper B hBz
+  rw [← shared x hx B hB hBz] at hh
+  omega
+
 /-- **Leaf 2, lower bound.** After its relay obligation is paid, a receiver honest at its cut
 has at least the snapshot height, for any node run under growing faults from any starts `ini`. -/
 theorem HZ_le_hmax_at_from (h : Consensus.Goldilocks.Growing.LocalRun proposer dg H sg tr ini)
@@ -1366,22 +1391,18 @@ theorem HZ_le_hmax_at_from (h : Consensus.Goldilocks.Growing.LocalRun proposer d
     (hcall : ∃ j < m, tr.IsCall z j ∧ tr.deadline z j (max (cutZ P g) g) P.Δ ≤ tr.time j)
     (hcm : gbar g + κ ≤ tr.time m) : HZ tr H g ≤ (tr.state z m).fg.hmax := by
   obtain ⟨j, hj⟩ := hsnap
-  obtain ⟨x, hx, hxe⟩ := exists_HZ_holder_at_from hH hj
   have hc0 : 0 ≤ cutZ P g := by
     have := P.slotTime_strictMono.monotone (Nat.zero_le (P.slotOf (gbar g) + 3))
     rwa [P.slotTime_zero] at this
-  have hRx := h.reachable_at hc0 hj.1 hx
   have hm : ∀ k < m, tr.time k ≤ tr.time m := fun k hk => h.time_mono hk.le
   have hRz := h.reachable_at (h.time_nonneg m) hm hz
-  obtain ⟨-, -, -, -, -, ⟨B, hB, hBh⟩, -⟩ := Store.cache_invariants _ _ _ _ hRx
-  by_cases hle : HZ tr H g ≤ (tr.state z m).fg.hmax
-  · exact hle
-  have hBz := held_of_relay_le_at_from h hnc hsvc hcatch hc0 hx hz hf hB
-    (by omega) hj.1 hcall hcm
-  have he := σ_eq_honest_at_from h hnc hc0 hj.1 hx (h.time_nonneg m) hm hz hB hBz
-  have hh := (Store.cache_invariants _ _ _ _ hRz).2.2.2.2.1 B hBz
-  rw [← he] at hh
-  omega
+  apply HZ_le_hmax_of_relay hH hj
+    (fun x hx => (Store.cache_invariants _ _ _ _ (h.reachable_at hc0 hj.1 hx)).2.2.2.2.2.1)
+    (fun x hx B hB hh => held_of_relay_le_at_from h hnc hsvc hcatch hc0 hx hz hf hB
+      hh hj.1 hcall hcm)
+    (fun x hx B hB hBz =>
+      σ_eq_honest_at_from h hnc hc0 hj.1 hx (h.time_nonneg m) hm hz hB hBz)
+    (Store.cache_invariants _ _ _ _ hRz).2.2.2.2.1
 
 end HZLowerBound
 
