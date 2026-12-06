@@ -4240,3 +4240,24 @@ whatever the sourcing lock's slot. Case A, Case B and the lock route are all unn
   (`Statements/Protocol.lean:24`; `Spec/Problem/Regimes.lean:88`, `System.Healthy`). That bounds
   ΔFG by fgSlots slots, not by k. Nothing relates it to k, so "ΔFG ≤ 2k slots" is not derivable as
   such. The route above does not need it.
+
+### §49: an honest voter's deadline HEAD target block is viable in its own cast store — YES (argued); a caveat for OH's lemma
+
+§48 step 3 needs one more case, the **anchor**. `walk` starts at `anchor U` with its status fixed,
+but it descends only through `inDomain`, which uses the restricted set S.
+- If the anchor's st-side viable descendants were all admitted after freeze(s) and are not
+  ancestors of a current-slot block, the walk would stop at a non-viable ⟨B,st⟩.
+- This cannot happen at an honest cast:
+  - (i) Viability is constant inside the FrameWindow. With hmax, top and J fixed, `IsViable`
+    reduces to h ≥ M−1 (¬top), or to h ≥ M ∨ (h = M−1 ∧ J ⪯ W) (top).
+  - (ii) Every lock at the cast either was stored clipped by `live` at the previous regular
+    (ts(s−1)+2Δ < freeze(s)), with its domain witnessed by blocks already held then, which are in
+    S; or was pushed by a slot-s optimistic selection before the cast. A selection before the cast
+    needs ≥ ¾c actual, so it has honest early ballots, which target a current-slot block D that is
+    a viable head in S.
+  - (iii) FULL steps pass the restricted conditions. The child binding FULL was admitted with
+    `ReadyPayload` before the freeze, so `targetStamp ⟨B,FULL⟩ < freeze` and `freshFullReady` hold.
+  - If `viableTree S = ∅` the walk is unrestricted.
+- So the walk ends at a viable head (in S, or in Φ.tree). With §47 (no fallbacks), the target block
+  is viable in the cast store, and H2 follows from `floor_anc_of_frameWindow`. No ΔFG bound is
+  used, so §47′ is resolved.
