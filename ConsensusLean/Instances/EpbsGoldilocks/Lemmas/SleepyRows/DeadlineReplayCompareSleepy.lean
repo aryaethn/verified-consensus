@@ -18,6 +18,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NoEarlyOptimistic
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The Sleepy supplier of the deadline replay comparisons
@@ -27,9 +28,8 @@ proposal (`deadline_castLiveBelow_sleepy`), the prefix callbacks from the cover 
 anchor (`deadline_prefix_of_anchorCover` with `deadline_anchorCover_sleepy`), the FULL and EMPTY
 split comparisons (`deadlineSplits_sleepy`), the older split readiness
 (`deadlineOlderReady_sleepy`) and the PTC comparisons (`deadlinePtc_sleepy`). The inputs are the
-compatibility of the events before a deadline cast with the proposal (`DeadlineEventsCompatible`)
-and the absence of an honest optimistic confirmation of a proposal's slot before the proposal
-(`hNoEarly`). -/
+compatibility of the events before a deadline cast with the proposal (`DeadlineEventsCompatible`);
+no confirmation of a proposal's slot precedes the proposal (`no_early_optimistic`). -/
 
 public section
 
@@ -61,11 +61,7 @@ theorem deadlineEventsCompatible_cast (hP : DeadlineEventsCompatible ep V) :
 
 open Goldilocks in
 /-- **The Sleepy supplier of `DeadlineReplayCompare`.** -/
-theorem deadlineReplayCompare_sleepy (hP : DeadlineEventsCompatible ep V)
-    (hNoEarly : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ∀ {i : Nat} {Q : Beacon (Fintype.card V)}, HonestProposal r i Q → 0 < Q.slot →
-      ∀ {v : V} {j' p : Nat} {x : Node}, SlottedConfirmation r v j' p Q.slot x →
-        r.2.point.HonestAt v (evtTime r j') → j' < i → False) :
+theorem deadlineReplayCompare_sleepy (hP : DeadlineEventsCompatible ep V) :
     SleepyDeadlineFamily ep V DeadlineReplayCompare := by
   have mem := deadlineCastMem_sleepy_of_compatible hP
   have oldTree := deadlineOldTree_sleepy mem
@@ -112,7 +108,7 @@ theorem deadlineReplayCompare_sleepy (hP : DeadlineEventsCompatible ep V)
   obtain ⟨hR2, hR3, hR4⟩ := deadline_prefix_of_anchorCover hv hnc hQ hk hq hh hs hy hp hpk hA
     hPd hQd hFrame hBound hQu hQV hReady
     (deadline_anchorCover_sleepy hrun hsvc hfr hQ hk hp hpk hPd hq hh hs hy hA hCS
-      fun hx hv' hj' => hNoEarly r hrun hQ hpos (hk ▸ hx) hv' hj')
+      fun hx hv' hj' => no_early_optimistic hrun hQ hpos (hk ▸ hx) hv' hj')
   -- the splits, the older split and the PTC
   obtain ⟨hR5, hR7⟩ := deadlineSplits_sleepy mem oldTree viable score r hrun hsvc hfr hB hready
     hhold y j q h hq hh hs ht hy hcasts k p hk hp hpk A ap aq dp dq hA hCS hPL hCL hKeep hPd hQd
