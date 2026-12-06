@@ -307,44 +307,44 @@ private theorem released_item_selected {v : V} {o : Wire.Object (Fintype.card V)
   simp only [Model.Run.releasesAt, he] at ho
   exact r.2.tick_selected _ _ _ ho ha
 
-/-- **A held block of the slot of an honest proposal is that proposal.** -/
-private theorem held_eq_proposal (hv : (epbsSystem ep V).Valid r) {s i e : Nat}
-    {C : Beacon (Fintype.card V)} (hCs : C.slot = s + 1) (hC : Proposed ep r i C) {v : V}
+/-- A positive-slot block held at a cut is the honest proposal of that slot, already released. -/
+theorem held_eq_proposal (hv : (epbsSystem ep V).Valid r) {i e : Nat}
+    {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) {v : V}
     {E : Beacon (Fintype.card V)} {u : Time}
-    (hE : (E, u) ∈ (Reads.atCut r v e).node.ac.blocks) (hEs : E.slot = s + 1)
-    (hhon : ∀ j < e, ∀ τ, (∃ O, r.2.events[j]? = some (Model.Event.deliver v O τ)) →
-      r.2.key C.proposer ∉ r.2.faultyAt τ) : E = C := by
+    (hE : (E, u) ∈ (Reads.atCut r v e).node.ac.blocks) (hEs : E.slot = C.slot)
+    (hpos : 0 < C.slot)
+    (hhon : ∀ j < e, ∀ O τ, r.2.events[j]? = some (.deliver v O τ) →
+      r.2.key C.proposer ∉ r.2.faultyAt τ) : E = C ∧ i < e := by
   obtain ⟨htick, oC, hoC, it, hmC, haC, hCit⟩ := hC
   have hrC : r.2.releases (r.2.key C.proposer) oC (4 * r.1.ΔAC * C.slot) := ⟨i, Or.inl htick, hoC⟩
   have hselC := released_item_selected r hrC hmC haC
-  obtain ⟨o, i', hm, ha, hEi, hsrc⟩ := held_block_item r v e hE (by omega)
-  -- The signer is the slot's unique selected proposer.
-  have hkC : E.proposer = C.proposer := by
-    rw [hEs, ← hCs] at ha
-    apply proposer_sel_unique r hv _ hselC
+  obtain ⟨o, it', hm, ha, hEi, hsrc⟩ := held_block_item r v e hE (hEs.symm ▸ hpos)
+  rw [hEs] at ha
+  obtain ⟨k, hk, t, hs, ho, hkey⟩ : ∃ k < e, ∃ t,
+      r.2.SendsAt (r.2.key C.proposer) k t ∧ o ∈ r.2.releasesAt k ∧ E.proposer = C.proposer := by
     rcases (FGProjection.RunCuts.src_iff r.2).mp hsrc with
-      ⟨j, -, O, τ, hev, hoO⟩ | ⟨j, -, τ, hsend, hrel⟩
-    · exact hv.credentials.2 j v O τ hev o hoO _ _ ha
+      ⟨j, hj, O, τ, he, hpart⟩ | ⟨j, hj, τ, hsend, hrel⟩
+    · have hsel := hv.credentials.2 j v O τ he o hpart _ _ ha
         (fun b hb => by have := hm.symm.trans hb; cases this)
-    · exact released_item_selected r ⟨j, hsend, hrel⟩ hm ha
-  -- So the honest proposer released the item.
-  have hrel : ∃ τ, r.2.releases (r.2.key C.proposer) o τ := by
-    rcases (FGProjection.RunCuts.src_iff r.2).mp hsrc with
-      ⟨j, hj, O, τ, hev, hoO⟩ | ⟨j, -, τ, hsend, hrel⟩
-    · rw [hkC] at ha
-      obtain ⟨j', -, τ', hs', hr'⟩ := FGProjection.RunCuts.signed_part_released r.2 hv
-        (Or.inr hev) hoO ha (hhon j hj τ ⟨O, hev⟩)
-      exact ⟨τ', j', hs', hr'⟩
-    · have hk := FGProjection.RunCuts.releasesAt_signed r.2 hsend hrel ha
-      rw [hkC] at hk
-      exact ⟨τ, j, hk ▸ hsend, hrel⟩
-  obtain ⟨τ, hr⟩ := hrel
-  rw [hkC, hEs, ← hCs] at ha
-  have hoo := released_proposer_item_unique hv.nodup hr hrC hm hmC ha haC
+      have hkey := proposer_sel_unique r hv hsel hselC
+      rw [hkey] at ha
+      obtain ⟨k, hk, t, hs, ho⟩ := FGProjection.RunCuts.signed_part_released r.2 hv
+        (Or.inr he) hpart ha (hhon j hj O τ he)
+      exact ⟨k, hk.trans_lt hj, t, hs, ho, hkey⟩
+    · have hsel := released_item_selected r ⟨j, hsend, hrel⟩ hm ha
+      have hkey := proposer_sel_unique r hv hsel hselC
+      rw [hkey] at ha
+      have hv' := FGProjection.RunCuts.releasesAt_signed r.2 hsend hrel ha
+      exact ⟨j, hj, τ, hv' ▸ hsend, hrel, hkey⟩
+  rw [hkey] at ha
+  have hoo := released_proposer_item_unique hv.nodup ⟨k, hs, ho⟩ hrC hm hmC ha haC
+  obtain ⟨_, rfl, he⟩ := released_proposer_item_tick_at hs ho hm ha
+  have hki := (hv.nodup.getElem?_inj (List.getElem?_eq_some_iff.mp he).1).mp (he.trans htick.symm)
+  refine ⟨?_, hki ▸ hk⟩
   subst hoo
-  have hii : i' = it := by rw [hm] at hmC; cases hmC; rfl
+  have hii : it' = it := by rw [hm] at hmC; cases hmC; rfl
   subst hii
-  rw [hEi, hCit, hkC]
+  rw [hEi, hCit, hkey]
 
 /-- **No second proposal of the slot at a cast.** Every block of slot `s + 1` in the frame of
 a voter's cast is, up to erased payment evidence, the honest proposal `C` of that slot. -/
@@ -356,9 +356,9 @@ theorem slot_succ_tree_unique (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
     ∀ D ∈ qy.frame.tree, D.slot = s + 1 → eraseBlock D = C := by
   intro D hD hDs
   obtain ⟨ev, hev, hevt⟩ := cast_event r hv hyq hh
-  have hhon : ∀ j' < j + 1, ∀ τ, (∃ O, r.2.events[j']? = some (Model.Event.deliver y O τ)) →
+  have hhon : ∀ j' < j + 1, ∀ O τ, r.2.events[j']? = some (Model.Event.deliver y O τ) →
       r.2.key C.proposer ∉ r.2.faultyAt τ := by
-    rintro j' hj' τ ⟨O, hO⟩ hf
+    intro j' hj' O τ hO hf
     have hle := FGProjection.RunCuts.evTime_mono r.2 hv (Nat.le_of_lt_succ hj')
     rw [FGProjection.RunCuts.evTime_of hO, FGProjection.RunCuts.evTime_of hev, hevt] at hle
     exact hp (r.2.faultyAt_mono hle hf)
@@ -366,8 +366,8 @@ theorem slot_succ_tree_unique (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
     obtain ⟨-, -, -, it, -, -, hCit⟩ := hC
     rw [hCit]; rfl
   obtain ⟨u, hu | hu⟩ := cast_frame_blocks r hv hyq hh D hD
-  · rw [held_eq_proposal r hv hCs hC hu hDs hhon, hCe]
-  · exact held_eq_proposal r hv hCs hC hu (by rw [← hDs]; rfl) hhon
+  · rw [(held_eq_proposal r hv hC hu (hDs.trans hCs.symm) (by omega) hhon).1, hCe]
+  · exact (held_eq_proposal r hv hC hu (hDs.trans hCs.symm) (by omega) hhon).1
 
 omit [DecidableEq V] in
 /-- With its EMPTY child in the domain, the status chosen at the parent split is never

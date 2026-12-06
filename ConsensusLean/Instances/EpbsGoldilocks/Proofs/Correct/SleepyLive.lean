@@ -136,7 +136,8 @@ theorem sleepyLive_of (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V) :
   obtain ⟨j, B, hB, hBk, hBs, hBin⟩ := ready_proposer_proposes hv hpos hk hrd
   have hte : evtTime r j = 4 * r.1.ΔAC * s := by rw [hB.evtTime_eq, hBs]
   have hvu : ReadyRead ep r v u := ⟨by linarith, huh, hready⟩
-  have hinc := heldProposalCoverage h hr r hrun hsvc hfr hB (by rw [hte, hBk]; exact hrd)
+  have hinc := heldProposalCoverage h.EventSafety hr r hrun hsvc hfr hB
+    (by rw [hte, hBk]; exact hrd)
     (by rw [hte, hBk]; exact hhold) (by rw [hte]; exact hdl) hvu
   obtain ⟨status, hon⟩ := onChain_of_runExtends ⟨hv, hexc⟩ hB hvu hinc
   exact mem_readAt_of_onChain (hBs ▸ hpos) hon (by rw [hBin, Blocks.decode_encodeTxs]; exact hmem)

@@ -120,24 +120,26 @@ theorem callFloor_below_head_of_held {g lo hi : Time} {M : Nat} {top : Prop}
   · exact close_floor_anc_of_low_justification hh hq hx hD hk hw hlt
   · exact close_floor_anc_of_low_finalized hh hq hx hD hk hw hX hXF hlt
 
-/-- **H2: an honest call's finalized block is below every honest HEAD's target block** in a
-frame window, given `HonestHeadTargetViable`, when the call's finalized block is of a slot below
-the HEAD's. A viable target is above the floor (`callFloor_below_head_of_held`); otherwise its
-viable child of the HEAD's slot is, and the floor, of an older slot, is not that child. -/
-theorem callFloor_below_head_of_viable {g lo hi : Time} {M : Nat} {top : Prop}
+/-- **H2: an honest call's finalized block is below every honest HEAD's target block** in a frame
+window, given `HonestHeadTargetViable` on a later part `[lo', hi]` of the window that holds the
+HEAD's event, when the call's finalized block is of a slot below the HEAD's. A viable target is
+above the floor (`callFloor_below_head_of_held`); otherwise its viable child of the HEAD's slot is,
+and the floor, of an older slot, is not that child. -/
+theorem callFloor_below_head_of_viable {g lo lo' hi : Time} {M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hh : HealthyRun r g)
-    (hvia : HonestHeadTargetViable r lo hi)
+    (hvia : HonestHeadTargetViable r lo' hi) (hlo : lo ≤ lo')
     {w : V} {k p : Nat} (hp : p < (eventLog r w k).length)
     (hw : r.2.point.HonestAt w (evtTime r k)) (hkl : lo ≤ evtTime r k) (hkh : evtTime r k ≤ hi)
     {a : HeadVote (Fintype.card V)} {i : Nat} (ha : EmittedAt r a i)
     (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r i))
-    (hil : lo ≤ evtTime r i) (hih : evtTime r i ≤ hi)
+    (hil : lo' ≤ evtTime r i) (hih : evtTime r i ≤ hi)
     (hFs : (fgBeforeCall r w k p).F.slot < a.slot)
     {D : Beacon (Fintype.card V)} (hD : D ∈ HonestBlocks r) (hDr : D.root = a.target.root) :
     Anc (HonestBlocks r) (fgBeforeCall r w k p).F D := by
+  have hil₀ := hlo.trans hil
   obtain ⟨q, hq, hDs, hV | ⟨C, hC, hCD, hCs, hCV⟩⟩ := hvia a i ha hy hil hih D hD hDr
-  · exact callFloor_below_head_of_held hW hh hp hw hkl hkh hq hy hil hih hDs (Or.inl hV)
-  have hFC := callFloor_below_head_of_held hW hh hp hw hkl hkh hq hy hil hih hC (Or.inl hCV)
+  · exact callFloor_below_head_of_held hW hh hp hw hkl hkh hq hy hil₀ hih hDs (Or.inl hV)
+  have hFC := callFloor_below_head_of_held hW hh hp hw hkl hkh hq hy hil₀ hih hC (Or.inl hCV)
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     (heldBlocks_coherent hh.1.1 hh.1.2).1.mono honestBlocks_subset_held
   rcases hFC.cases_tail with he | ⟨P, hFP, hPC⟩
