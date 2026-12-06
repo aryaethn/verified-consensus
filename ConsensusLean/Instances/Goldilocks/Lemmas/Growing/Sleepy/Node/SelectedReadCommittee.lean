@@ -18,7 +18,8 @@ namespace Consensus.Goldilocks.Generic
 
 open AC (ACParams Payload)
 
-private theorem joined_prestate {sp : ACParams} {FGP : Type}
+/-- Joinedness at a time bounds every preceding honest AC prestate's restart time. -/
+theorem selected_joined_prestate {sp : ACParams} {FGP : Type}
     {T : AC.GTrace sp FGP} {H : Set (Fin sp.n)} {U : Set (AC.Blk sp.n FGP)}
     {proposer : Nat → Fin sp.n} {ini} (hrun : AC.ACRun proposer T H U ini)
     {y : Fin sp.n} (hy : y ∈ H) {t : Time} (hj : AC.JoinedAt T y t)
@@ -107,7 +108,7 @@ theorem selected_vote_of_awake_joined
     exact hmay k hb
   have hjp : AC.JoinedAt (tr.projAC.upTo (sp.ts s + sp.Δ)) y (sp.ts s + sp.Δ) :=
     fun r hr hrt => hj r (ACTrace.upTo_restartAt.mp hr).2 hrt
-  have hjo := joined_prestate hr hy hjp k ht.le
+  have hjo := selected_joined_prestate hr hy hjp k ht.le
   have hex := hr.localRun.exec k ell hcp.2 (hcp.1 ▸ hy)
   rw [hcp.1, he] at hex
   have hem := congrArg Prod.snd hex
