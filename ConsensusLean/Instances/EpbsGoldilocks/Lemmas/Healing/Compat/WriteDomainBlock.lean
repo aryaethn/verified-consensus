@@ -3,6 +3,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Optim
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteEarlyBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
+import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 
 /-! # `WriteDomain` from the slot's honest early-voted block
 
@@ -68,7 +71,7 @@ theorem writeDomain_of_block (hv : (epbsSystem ep V).Valid r)
 `v`'s AC entry `p` of event `a`, by a node honest then, in a drained run with `a` no later than
 `z`, stays in the domain of every later call of the event, given the slot-start attestation locks
 (`SlotStartAttestLocks`, for every block of the slot), `x`'s block above the finalized block at
-cut `a + 1`, and the committee bound from a slot `σ` at most the event's. Before the HEAD
+cut `a + 1`, after the reset cut. Before the HEAD
 deadline the selection has an honest early ballot of the slot on `⟨C, PENDING⟩`
 (`write_early_ballot`), which votes `C`'s line; at or after it `WriteDomain` is vacuous. -/
 theorem writeDomain_of_select (hv : (epbsSystem ep V).Valid r)
@@ -87,8 +90,7 @@ theorem writeDomain_of_select (hv : (epbsSystem ep V).Valid r)
         (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
         ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some x)
     (haz : evtTime r a ≤ z) (hH : HighAt r (resetHeight r g) x.root)
-    (hσ : (g / (4 * r.1.ΔAC)).toNat + 3 ≤
-      (Family.params (Reads.atCut r v a)).slot (evtTime r a))
+    (hcut : resetCut r g < evtTime r a)
     (hS : ∀ C : Beacon (Fintype.card V), SlotStartAttestLocks r C (a + 1))
     (hFX : ∃ X ∈ (Reads.atCut r v (a + 1)).node.fg.tree, X.root = x.root ∧
       (Reads.atCut r v (a + 1)).node.fg.Anc (Reads.atCut r v (a + 1)).node.fg.F X) :
@@ -104,6 +106,18 @@ theorem writeDomain_of_select (hv : (epbsSystem ep V).Valid r)
   · rw [writeDomain_iff]
     intro _ _ _ _ _ _ _ _ hlt
     exact absurd hlt hdl
+  have hσ : (g / (4 * r.1.ΔAC)).toNat + 3 ≤
+      (Family.params (Reads.atCut r v a)).slot (evtTime r a) := by
+    have h0 : (0 : Time) ≤ evtTime r a := by
+      have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+      exact hl.cutTime_zero ▸ hl.cutTime_mono 0 (a + 1) (Nat.zero_le _) ha
+    have hts : (Family.params (Reads.atCut r v a)).ts
+        (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int) ≤ evtTime r a := by
+      have h : (Family.params (Reads.atCut r v a)).ts
+          (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int) = resetCut r g := by
+        rw [resetCut_eq]; rfl
+      rw [h]; exact hcut.le
+    exact_mod_cast (ProtocolBlocks.ts_le_iff_le_slot _ h0 _).mp hts
   obtain ⟨C, b, jb, hE, hjb, hbC, hbH, htgt, hCH, hCs, hxC, hCp⟩ :=
     write_early_ballot ⟨hv, hnc⟩ (earlyCastSlot_of_valid hv) (currentSlotPending_of_valid hv) hF
       he hc hon hU hsel hσ hdl
