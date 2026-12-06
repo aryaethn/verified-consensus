@@ -241,6 +241,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Succe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TestedAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WarmCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs
@@ -509,6 +510,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepyLive
