@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.SourcePro
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.RecordLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
@@ -233,6 +234,29 @@ theorem signed_source_entry (facts : Facts law labels b proposer dg H tr ini)
       obtain ⟨z, q, CV, hqj, hz, ho⟩ := originBefore_iff.1 hC'
       exact Or.inr ⟨C, s, originBefore_iff.2 ⟨z, q, CV, by omega, hz, ho⟩,
         hDC.mono (RunTrace.honestBlocks_upTo_subset facts.run.time_mono ht)⟩
+
+/-- Every actual honest held row retains the signer's source store, target
+and an origin preceding the reader's cut. -/
+theorem held_row_source (facts : Facts law labels b proposer dg H tr ini)
+    {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
+    (hi : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t)
+    {X : (goldilocksNode sp).Blk} (hX : X ∈ (tr.state y i).fg.tree)
+    {a : FG.Att sp.n} (ha : a ∈ X.fgPayload) (hav : a.val ∈ H t) :
+    ∃ k < i, ∃ D E, D ∈ (tr.state a.val k).fg.tree ∧ E ∈ (tr.state a.val k).fg.tree ∧
+      E.root = a.T ∧ (tr.state a.val k).fg.Anc E D ∧
+      ((tr.state a.val k).fg.σ E.root).h = ((tr.state a.val k).fg.σ D.root).h ∧
+      ((tr.state a.val k).fg.σ E.root).Th = E.root ∧
+      ((tr.state a.val k).fg.σ D.root).Th = a.T ∧
+      (D.root = sp.genesisRoot ∨
+        ∃ C s, OriginBefore tr H C s i ∧ Anc (tr.HonestBlocksAt H) D C) := by
+  obtain ⟨k, hki, hs⟩ := Generic.held_att_signed_at_with facts.run.toLocalRun ht hi hy
+    ⟨X, hX, ha⟩ hav
+  obtain ⟨D, E, hD, hE, hr, hED, hh, hT, hDT, ho⟩ :=
+    signed_source_entry facts ht htb (hi k hki) hav hs
+  refine ⟨k, hki, D, E, hD, hE, hr, hED, hh, hT, hDT, ho.imp_right ?_⟩
+  rintro ⟨C, s, hC, hDC⟩
+  obtain ⟨z, q, CV, hqk, hz, hO⟩ := originBefore_iff.1 hC
+  exact ⟨C, s, originBefore_iff.2 ⟨z, q, CV, hqk.trans hki, hz, hO⟩, hDC⟩
 
 end Consensus.Goldilocks.Compose.Growing.SleepyKernel
 end

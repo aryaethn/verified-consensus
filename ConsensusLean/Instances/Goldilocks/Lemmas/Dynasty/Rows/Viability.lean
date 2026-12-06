@@ -93,5 +93,76 @@ theorem native_sleepy_invariant_of_frontier {V : Type} [Fintype V] [DecidableEq 
       ht htb hi hy (fun C' s' hC' => hcomp C s C' s' hC
         (hC'.within fun k hk => (hi k hk).trans htb)) hCt
 
+section Sources
+
+variable {V : Type} [Fintype V] [DecidableEq V]
+  (S : Setup) (P : ∀ n, PolicyConfig n)
+  (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+  (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
+  (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+  (law) (labels) (proposer) (dg) (ini)
+  (facts : Compose.Growing.SleepyKernel.Facts law labels run.2.horizon proposer dg
+    (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
+    (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) ini)
+
+include hv hb facts
+
+/-- A native crossing row supplies its actual source, held by its signer
+before the reader's cut, with the original historical origin provenance. -/
+theorem native_crossing_source
+    {y : Fin (Fintype.card V)} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ run.2.horizon)
+    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    {E W : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
+    (hW : W ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.tree)
+    (hEW : ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.Anc E W)
+    (hlt : (((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.σ E.root).h <
+      (((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.σ W.root).h) :
+    ∃ (a : FG.Att (Fintype.card V)), ∃ k D, run.2.key a.val ∉ run.2.faultyAt t ∧ k < i ∧
+      D ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state a.val k).fg.tree ∧
+      (((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state a.val k).fg.σ D.root).Th =
+        (((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.σ E.root).Th ∧
+      (D.root = (S.params (Model.pubOf run.1) hn).genesisRoot ∨
+        ∃ C s, Compose.Growing.OriginBefore
+          (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+          (fun u => {v | run.2.key v ∉ run.2.faultyAt u}) C s i ∧
+          Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+            (fun u => {v | run.2.key v ∉ run.2.faultyAt u})) D C) := by
+  obtain ⟨Z, hZ, a, ha, hav, _, haT⟩ :=
+    native_left_honest_row S P run hn hv hb y i t ht
+      (fun q hq => by simpa only [projectedTrace_time] using hi q hq) hy hW hEW hlt
+  have havt : run.2.key a.val ∉ run.2.faultyAt t := fun hf => hav (run.2.faultyAt_mono htb hf)
+  obtain ⟨k, hki, D, E', hD, _, _, _, _, _, hDT, ho⟩ :=
+    Compose.Growing.SleepyKernel.held_row_source facts ht htb hi hy hZ ha havt
+  exact ⟨a, k, D, havt, hki, hD, hDT.trans haT, ho⟩
+
+omit hv hb in
+/-- Justification is genesis or has a row source retained in a bounded
+signer store, using the existing cache witness at the held observation. -/
+theorem native_justified_source
+    {y : Fin (Fintype.card V)} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ run.2.horizon)
+    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t) :
+    ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.J.root =
+      (S.params (Model.pubOf run.1) hn).genesisRoot ∨
+    ∃ (a : FG.Att (Fintype.card V)), ∃ k D, run.2.key a.val ∉ run.2.faultyAt t ∧ k < i ∧
+      D ∈ ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state a.val k).fg.tree ∧
+      (((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state a.val k).fg.σ D.root).Th =
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.J.root ∧
+      (D.root = (S.params (Model.pubOf run.1) hn).genesisRoot ∨
+        ∃ C s, Compose.Growing.OriginBefore
+          (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+          (fun u => {v | run.2.key v ∉ run.2.faultyAt u}) C s i ∧
+          Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+            (fun u => {v | run.2.key v ∉ run.2.faultyAt u})) D C) := by
+  rcases facts.cacheHonest y i t t ht hi hy le_rfl htb _ (Or.inl rfl) with
+      hg | ⟨v, hv, Z, hZ, a, ha, hav, haT⟩
+  · exact Or.inl hg
+  · obtain ⟨k, hki, D, E, hD, _, _, _, _, _, hDT, ho⟩ :=
+      Compose.Growing.SleepyKernel.held_row_source facts ht htb hi hy hZ ha (hav ▸ hv)
+    exact Or.inr ⟨a, k, D, hav ▸ hv, hki, hD, hDT.trans haT, ho⟩
+
+end Sources
+
 end Consensus.Goldilocks.Dynasty
 end
