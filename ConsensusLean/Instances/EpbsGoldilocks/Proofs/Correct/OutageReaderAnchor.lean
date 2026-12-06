@@ -20,6 +20,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegular
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderHistoricalSlow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply
 
@@ -34,7 +35,8 @@ are the reader's locks at cut `j`, and run-level comparability moves into the ca
 is the reader's honest store at `j` (`outage_reader_gate_anchor_of_locks`). The run-level
 comparability of the gate's unexpired stored locks with `a` (`hlocks`) follows from the producer
 lines (`outage_gate_locks_compatible`): a lock of a slot before the restored label is a
-historical: fast through the holder line, slow by a reader-facing obligation; a restored lock
+historical, comparable through the reader's pre-stop row (slow) or the holder line (fast),
+needing only the reader's honesty; a restored lock
 uses the restored regular-result comparability for a regular writer, and for an optimistic writer
 a retained ready supporter (`outage_optimistic_writer_cast`) under the restored cast line. -/
 
@@ -191,29 +193,26 @@ open Classical in
 /-- **The gate's stored locks are comparable with the source read, from the producer lines.**
 Every lock the reader stores at its gate cut `j` and that is unexpired at the gate has slot
 `σ ≥ s + 1 − k`. A lock of a slot before the restored label (`ts σ + Δ < b₁`) is historical:
-a fast one is comparable with `a` through retained casts and the holder line
-(`outage_historical_fast_target_compatible`, which needs only the reader's honesty); a slow one
-is the reader-facing obligation `hslow` (a reader that restarted after the stop is not a holder,
-so the holder's pre-stop saved row is not available to it). A lock of a restored slot has an
-honest writer read `q` confirming `x'` above the lock's target (`lock_writer_atCut`): a regular
-`q` is comparable with `a` by the restored regular-result comparability (`hreg`); an optimistic
-`q` has a retained ready supporter (`outage_optimistic_writer_cast`) under the restored cast
-line (`hrest`). -/
+a slow one through the reader's joined pre-stop row
+(`outage_historical_slow_target_compatible_of_honest`), a fast one through retained casts and
+the holder line (`outage_historical_fast_target_compatible`); both need only the reader's
+honesty, not holder readiness (a reader that restarted after the stop is not a holder). A lock
+of a restored slot has an honest writer read `q` confirming `x'` above the lock's target
+(`lock_writer_atCut`): a regular `q` is comparable with `a` by the restored regular-result
+comparability (`hreg`); an optimistic `q` has a retained ready supporter
+(`outage_optimistic_writer_cast`) under the restored cast line (`hrest`). -/
 theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run}
-    {T b₀ b₁ t : Time} {x y : V} {s j : Nat}
-    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j σ : Nat} {P : Node}
+    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀)
+    (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
+    (below : RunExtends r (confirmedRead r x T) P) (hσT : 4 * r.1.ΔAC * σ ≤ T)
     (hy : ReadyRead ep r y t)
     (hrestore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (hjk : j < ((epbsSystem ep V).trace r).endCut t)
     (hev : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
     (hfloor : CompatibleNodes r (confirmedRead r x T)
       ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
-    (hslow : CompatibleNodes r (confirmedRead r x T)
-        ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
-      ∀ l ∈ (Reads.atCut r y j).node.ac.locks,
-      (Family.params (Reads.atCut r y j)).slot (evtTime r j) ≤ l.expiry → l.fast = false →
-      T < 4 * r.1.ΔAC * l.slot → 4 * r.1.ΔAC * l.slot + r.1.ΔAC < b₁ →
-      CompatibleNodes r (confirmedRead r x T) l.target)
     (hreg : ∀ (v₁ : V) (j₁ : Nat) (q : Tally (Fintype.card V)) (x' : Node),
       j₁ < r.2.events.length → r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)) →
       q ∈ Reads.talliesAt r v₁ j₁ → q.kind = .regular →
@@ -275,9 +274,7 @@ theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run}
     rw [ProtocolBlocks.outageWinStart_eq]; rfl
   have hkpos : (0 : Time) ≤ (ep.k : Time) * r.1.ΔAC := by positivity
   by_cases hhist : 4 * r.1.ΔAC * l.slot + r.1.ΔAC < b₁
-  · -- a historical lock: fast through the holder line, slow by the reader obligation
-    cases hf : l.fast
-    · exact hslow hfloor l hl hexp hf hband hhist
+  · -- a historical lock: slow through the reader's pre-stop row, fast through the holder line
     have hbhor : b₁ ≤ r.2.horizon := by linarith
     have hzle : ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ≤
         b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC := hzeq ▸ min_le_left _ _
@@ -288,6 +285,9 @@ theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run}
       nlinarith
     have hjz : r.2.cutTime j ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon :=
       hcj.trans (hjt ▸ hzge _ hgate hhor)
+    cases hf : l.fast
+    · exact outage_historical_slow_target_compatible_of_honest clean adm hout hn pre kernel origin
+        below hσT j l ⟨hjl.le, hyj⟩ hjz hl hf hband hhist hfloor
     exact outage_historical_fast_target_compatible clean hout hn ⟨hjl.le, hyj⟩ l hjz hl hf hband
       (by
         change ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ 4 * r.1.ΔAC * l.slot
@@ -336,24 +336,21 @@ theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run}
 
 /-- **The gate anchor from the producer lines** (`outage_reader_gate_anchor_of_locks` with
 `hlocks` from `outage_gate_locks_compatible`; the gate's floor comparability is the anchor's own
-premise `Φ.F ⪯ a`, moved to the run, and is handed to the historical slow obligation `hslow`).
-The reader `y` need not be a holder: it is only `ReadyRead` at `t`. -/
+premise `Φ.F ⪯ a`, moved to the run). The reader `y` need not be a holder: it is only
+`ReadyRead` at `t`. -/
 theorem outage_reader_gate_anchor_of_lines {r : (epbsSystem ep V).Run}
-    {T b₀ b₁ t : Time} {x y : V} {s j : Nat}
+    {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j σ : Nat} {P : Node}
     {e : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
-    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀)
+    (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
+    (below : RunExtends r (confirmedRead r x T) P) (hσT : 4 * r.1.ΔAC * σ ≤ T)
     (hy : ReadyRead ep r y t) (hrestore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (hjk : j < ((epbsSystem ep V).trace r).endCut t)
     (hev : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
     (he : (eventLog r y j)[0]? = some e)
     (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node)
-    (hslow : CompatibleNodes r (confirmedRead r x T)
-        ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
-      ∀ l ∈ (Reads.atCut r y j).node.ac.locks,
-      (Family.params (Reads.atCut r y j)).slot (evtTime r j) ≤ l.expiry → l.fast = false →
-      T < 4 * r.1.ΔAC * l.slot → 4 * r.1.ΔAC * l.slot + r.1.ΔAC < b₁ →
-      CompatibleNodes r (confirmedRead r x T) l.target)
     (hreg : ∀ (v₁ : V) (j₁ : Nat) (q : Tally (Fintype.card V)) (x' : Node),
       j₁ < r.2.events.length → r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)) →
       q ∈ Reads.talliesAt r v₁ j₁ → q.kind = .regular →
@@ -393,8 +390,8 @@ theorem outage_reader_gate_anchor_of_lines {r : (epbsSystem ep V).Run}
       fun _ h => hsub h.1
     exact Or.inr ⟨_, hF, extends_of_erase htree hFa⟩
   exact outage_reader_gate_anchor_of_locks clean hy hjk hev he hframe
-    (outage_gate_locks_compatible clean hout hn hy hrestore hjk hev hfloor hslow hreg line
-      hrest) hFa
+    (outage_gate_locks_compatible clean adm hout hn pre kernel origin below hσT hy hrestore hjk
+      hev hfloor hreg line hrest) hFa
 
 end Consensus.EpbsGoldilocks.Correct
 
