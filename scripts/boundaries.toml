@@ -395,10 +395,23 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "The heads assembler consumes deadline_heads_agree; Adequate.Head is reached only through Transfer.DeadlineHeads -> ProposerSeats (the exception above)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteEarlyBallot",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteDomainBlock"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The write's early ballot uses the optimistic quorum at the call (Sleepy.Invariant.optimistic_quorum_at_call) and the early-cast lemmas (SleepyRows.HeadsTargetSupply); Retained is reached only through Sleepy.Invariant or SleepyRows.Ledger -> RunAncestry."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "The opening batch's lock origins use the slotted lock tracer (Sleepy.Invariant.lockOrigin_slotted_atCut); Retained is reached only through Sleepy.Invariant -> RunAncestry; the opening read consumes them (liveLockOrigins_of_drained)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteDomainBlock"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The deadline clip reads the tick event's first logged call (Outage.Arming.eventLog_tick_first); Adequate.Head and Retained are reached only through Outage.Arming (Transfer.OlderHeadRun, RunAncestry)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun"]
@@ -2148,6 +2161,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockViable",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteDomainBlock",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteEarlyBallot",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlotStartAttest",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCalls",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal",
