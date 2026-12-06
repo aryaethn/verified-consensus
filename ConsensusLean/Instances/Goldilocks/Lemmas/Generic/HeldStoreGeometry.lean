@@ -37,7 +37,7 @@ structure HeldStoreGeometry {P : Params} {A : NodeAC P}
       (∃ B ∈ st.tree, (st.σ B.root).J = st.J.root ∧ (st.σ B.root).hj = st.hj) ∧
       (∀ B ∈ st.tree, (st.σ B.root).h ≤ st.hmax) ∧
       (∃ B ∈ st.tree, (st.σ B.root).h = st.hmax) ∧
-      ∃ B ∈ st.tree, (st.σ B.root).F = st.F.root
+      ∃ B ∈ st.tree, (st.σ B.root).F = st.F.root ∧ (st.σ B.root).hF ≤ st.hj
   hj_lt_hmax : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
     (tr.state y i).fg.hj < (tr.state y i).fg.hmax
   J_self_entry : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
