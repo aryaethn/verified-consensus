@@ -22,6 +22,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 
 /-! # Later selections of an optimistic write's event extend it
 
@@ -505,6 +512,181 @@ theorem pooled_ballot_eq (hv : (epbsSystem ep V).Valid r) {v : V} {a : Nat}
   obtain ⟨j, -, hj⟩ := pool_ballot_emitted hv ha hb hk
   obtain ⟨j', -, hj'⟩ := pool_ballot_emitted hv ha hb' (hs ▸ hk)
   exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b b' j j' hj hj' hs hsl
+
+/-- Refined ancestry in an erased frame of honest blocks is honest refined ancestry. -/
+theorem runExtends_of_erase {Φ : Frame (Fintype.card V)} (hsub : Φ.tree ⊆ HonestBlocks r)
+    (hne : (HonestBlocks r).Nonempty) {a b : Node} (h : Extends (eraseFrame Φ) a b) :
+    RunExtends r a b := by
+  obtain ⟨F, hF⟩ := hne
+  refine ⟨F, hF, Relation.ReflTransGen.mono ?_ a b h⟩
+  rintro u w ⟨_, ⟨B, hB, rfl⟩, hBu, he | ⟨hp, _, ⟨C, hC, rfl⟩, hCw, hb⟩⟩
+  · exact ⟨B, hsub hB, hBu, Or.inl he⟩
+  · exact ⟨B, hsub hB, hBu, Or.inr ⟨hp, C, hsub hC, hCw, hb.1, hb.2.1, hb.2.2⟩⟩
+
+open Classical in
+/-- **The selection core.** Let `U₀` be the received state of the write's entry `p`, whose
+slot-`s` view gives `x` a three-quarter actual set in the frame of `p`, and let fewer than half of
+the slot's seats be faulty at a time `d` after the event. At an AC entry `q ≥ p` whose frame holds
+`x`'s beacon above its finalized block, a state `W` that keeps `U₀`'s pool and receipts, pools
+only ballots of the end of the event, and holds every lock on `x`'s line selects only above `x`,
+and selects when the gate is open. -/
+theorem select_core (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {v : V} {a p q : Nat} (hal : a < r.2.events.length)
+    (hva : r.2.point.HonestAt v (evtTime r a)) (hpq : p ≤ q)
+    {x : Node} {U₀ W : State (Family.params (Reads.atCut r v a)).n}
+    (hq₀ : 3 * (Family.params (Reads.atCut r v a)).committeeSize ≤
+      4 * (Confirmation.actual (eraseFrame (fgBeforeCall r v a p).toFrame)
+        { U₀.headView (eraseFrame (fgBeforeCall r v a p).toFrame)
+            ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤ with
+          held := (U₀.headView (eraseFrame (fgBeforeCall r v a p).toFrame)
+            ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤).support } x).card)
+    (hxp : ∃ X ∈ (eraseFrame (fgBeforeCall r v a p).toFrame).tree, X.root = x.root)
+    (hU₀ : ∀ e ∈ U₀.heads, e ∈ (Reads.atCut r v (a + 1)).node.ac.heads)
+    {d : Time} (hd : evtTime r a ≤ d)
+    (hHalf : 2 * ((r.2.sel (.c1 ((Family.params (Reads.atCut r v a)).slot (evtTime r a)))).filter
+      fun k => ¬ r.2.point.HonestAt (r.2.key k) d).card < min (Fintype.card V) ep.headSeats)
+    (hcov : AC.Covers U₀ W) (hW : ∀ e ∈ W.heads, e ∈ (Reads.atCut r v (a + 1)).node.ac.heads)
+    (hL : AC.LocksOn (eraseFrame (fgBeforeCall r v a q).toFrame) W x)
+    (hG : ∃ X ∈ (eraseFrame (fgBeforeCall r v a q).toFrame).tree,
+      (eraseFrame (fgBeforeCall r v a q).toFrame).Anc
+        (eraseFrame (fgBeforeCall r v a q).toFrame).F X ∧ X.root = x.root) :
+    let sp := Family.params (Reads.atCut r v a)
+    let t := evtTime r a
+    let Φ := eraseFrame (fgBeforeCall r v a q).toFrame
+    (∀ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp W t) (AC.veto sp W Φ t)
+      (W.headView Φ (sp.slot t) ⊤) = some y → Extends Φ x y) ∧
+    (AC.joined sp W t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ →
+      ∃ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp W t) (AC.veto sp W Φ t)
+        (W.headView Φ (sp.slot t) ⊤) = some y ∧ Extends Φ x y) := by
+  intro sp t Φ
+  set s := sp.slot t with hs
+  set Φp := eraseFrame (fgBeforeCall r v a p).toFrame with hΦp
+  set V₀ := U₀.headView Φp s ⊤ with hV₀
+  set A₀ := Confirmation.actual Φp { V₀ with held := V₀.support } x with hA₀def
+  set seats := r.2.sel (.c1 s) with hseatsdef
+  let Bad : Finset (Fin (Fintype.card V)) :=
+    Finset.univ.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) d
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have hrp := reachable_fgBeforeCall (r := r) v a p
+  have hrq := reachable_fgBeforeCall (r := r) v a q
+  have hsubp : (fgBeforeCall r v a p).tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv hal hva
+  have hsubq : (fgBeforeCall r v a q).tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv hal hva
+  have hpqt : (fgBeforeCall r v a p).tree ⊆ (fgBeforeCall r v a q).tree :=
+    (fgBeforeCall_mono (r := r) v a hpq).1
+  have hsubp' : (fgBeforeCall r v a p).toFrame.tree ⊆ HonestBlocks r := fun _ h => hsubp h.1
+  have hne : (HonestBlocks r).Nonempty :=
+    ⟨_, hsubq (Goldilocks.Store.cache_invariants _ _ _ _ hrq).1⟩
+  obtain ⟨-, hb, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (a + 1))
+  have hbq : BoundTree (fgBeforeCall r v a q).tree :=
+    boundTree_iff.mpr fun C hC P hP hp => boundTree_iff.mp hb C
+      ((fgBeforeCall_tree_bounds v a q).2 hC) P ((fgBeforeCall_tree_bounds v a q).2 hP) hp
+  have hTree : Φ.tree.Finite := AC.erase_finite hrq
+  have hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree := AC.erase_injOn hrq
+  have hRootp : Set.InjOn (fun B : Beacon sp.n => B.root) Φp.tree := AC.erase_injOn hrp
+  obtain ⟨X, hX, hFX, hXr⟩ := hG
+  have hxq : ∃ X ∈ Φ.tree, X.root = x.root := ⟨X, hX, hXr⟩
+  have hFx : Extends Φ ⟨Φ.F.root, .pending⟩ x := AC.erase_anchored hbq x hxq
+  have hseats : seats.card = sp.committeeSize := sel_c1_card hv s (Reads.atCut r v a)
+  have hseats' : seats.card = min ep.headSeats (Fintype.card V) :=
+    (show r.2.ExecutionValid from hv).selValid (.c1 s)
+  have hBad : 2 * (seats ∩ Bad).card < seats.card := by
+    have : seats ∩ Bad = seats.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) d := by
+      ext k; simp [Bad]
+    rw [this, hseats', min_comm]
+    exact hHalf
+  -- the slot's pooled ballots are seated
+  have seated {e : HeadVote (Fintype.card V) × Time}
+      (he : e ∈ (Reads.atCut r v (a + 1)).node.ac.heads) : e.1.signer ∈ r.2.sel (.c1 e.1.slot) :=
+    (Compat.seated_iff.mp (Compat.seated_atCut hv v (a + 1))).2 e he
+  -- what a reference signer contributes
+  have ref : ∀ k ∈ A₀, ∃ b : HeadVote (Fintype.card V), ∃ u, (b, u) ∈ U₀.heads ∧ b.slot = s ∧
+      b.signer = k ∧ U₀.targetStamp b.target < ⊤ ∧ RunExtends r x b.target ∧
+      Extends Φp x b.target ∧ ∃ B ∈ Φp.tree, B.root = b.target.root ∧ B.slot ≤ s ∧
+        (B.slot = s → b.target.status = .pending) := by
+    intro k hk
+    obtain ⟨b, hbs, rfl, hxb, -⟩ := Compat.mem_actual hk
+    obtain ⟨⟨u, hu, hbsl⟩, hst⟩ := mem_headView_top_support.mp hbs
+    unfold State.headStamp at hst
+    split at hst
+    · rename_i hc
+      obtain ⟨B, hB, hBr, hBs, hBp⟩ := hc
+      exact ⟨b, u, hu, hbsl, rfl, hst, runExtends_of_erase hsubp' hne hxb, hxb, B, hB, hBr,
+        hbsl ▸ hBs, fun h => hBp (h.trans hbsl.symm)⟩
+    · exact absurd hst (lt_irrefl _)
+  have hA₀ : A₀ ⊆ seats := by
+    intro k hk
+    obtain ⟨b, u, hu, hbs, rfl, -⟩ := ref k hk
+    have := seated (hU₀ _ hu)
+    rwa [hbs] at this
+  -- reference support carried to `W`
+  have hsupp : A₀ ⊆ Confirmation.actual Φ { W.headView Φ s ⊤ with
+      held := (W.headView Φ s ⊤).support } x := by
+    intro k hk
+    obtain ⟨b, u, hu, hbs, rfl, hts, hrun, -, B, hB, hBr, hBs, hBp⟩ := ref k hk
+    obtain ⟨B₀, ⟨hB₀, -⟩, rfl⟩ := hB
+    have hBq : eraseBlock B₀ ∈ Φ.tree :=
+      frame_mem_of_runExtends hinj hrq hsubq (hpqt hB₀) hxq hBr.symm hrun
+    have hmem : b ∈ (W.headView Φ s ⊤).support := by
+      refine mem_headView_top_support.mpr ⟨⟨u, hcov.1 _ hu, hbs⟩, ?_⟩
+      unfold State.headStamp
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨_, hBq, hBr, by rw [hbs]; exact hBs,
+        fun h => hBp (h.trans hbs)⟩)]
+      exact hcov.2 _ hts
+    have hxb : Extends Φ x b.target :=
+      frame_extends_of_runExtends hinj hrq hsubq hxq ⟨_, hBq, hBr⟩ hrun
+    exact Finset.mem_image.mpr ⟨b, Finset.mem_filter.mpr ⟨hmem, hxb, _, hBq, hBr⟩, rfl⟩
+  have hquorum : 3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ { W.headView Φ s ⊤ with
+      held := (W.headView Φ s ⊤).support } x).card :=
+    hq₀.trans (Nat.mul_le_mul_left 4 (Finset.card_le_card hsupp))
+  -- `x` is a candidate of the slot
+  have hcand : Confirmation.Candidate Φ s x := by
+    refine ⟨X, hX, hFX, hXr, ?_⟩
+    by_cases hpend : x.status = .pending
+    · exact Or.inl hpend
+    right
+    have hcs : 0 < sp.committeeSize := hseats ▸ lt_of_le_of_lt (Nat.zero_le _) hBad
+    have h4 : 0 < 4 * A₀.card := lt_of_lt_of_le (Nat.mul_pos (by norm_num) hcs) hq₀
+    obtain ⟨k, hk⟩ : A₀.Nonempty := Finset.card_pos.mp (by omega)
+    obtain ⟨b, -, -, -, -, -, -, hxb, B, hB, hBr, hBs, hBp⟩ := ref k hk
+    obtain ⟨X', hX', hX'r⟩ := hxp
+    obtain ⟨B', hB', hB'r, hlt⟩ := AC.slot_lt_of_extends_refined hRootp hxb hpend hX' hX'r
+    obtain rfl : B' = B := hRootp hB' hB (hB'r.trans hBr.symm)
+    obtain ⟨X₀, ⟨hX₀, -⟩, rfl⟩ := hX
+    obtain ⟨X₀', ⟨hX₀', -⟩, rfl⟩ := hX'
+    obtain rfl : X₀ = X₀' := hinj (hsubq hX₀) (hsubp hX₀') (hXr.trans hX'r.symm)
+    change X₀.slot < s
+    change X₀.slot < B'.slot ∨ (X₀.slot ≤ B'.slot ∧ _) at hlt
+    rcases hlt with h | ⟨h, hn⟩
+    · omega
+    · have : B'.slot ≠ s := fun h' => hn (hBp h')
+      omega
+  have hnv : ¬ AC.veto sp W Φ t x := AC.not_veto_of_locksOn hRoot hFx hL
+  have hAssigned : ∀ a ∈ (W.headView Φ s ⊤).support, a.signer ∈ seats := by
+    intro b hb
+    obtain ⟨⟨u, hu, hbs⟩, -⟩ := mem_headView_top_support.mp hb
+    have := seated (hW _ hu)
+    rwa [hbs] at this
+  have hGood : ∀ b ∈ (W.headView Φ s ⊤).support, b.signer ∈ A₀ → b.signer ∉ Bad →
+      Extends Φ x b.target := by
+    intro b hb hk hgood
+    obtain ⟨⟨u, hu, hbs⟩, hst⟩ := mem_headView_top_support.mp hb
+    obtain ⟨b₀, u₀, hu₀, hb₀s, hb₀k, -, hrun, -⟩ := ref _ hk
+    have hk' : r.2.point.HonestAt (r.2.key b.signer) (evtTime r a) := by
+      refine honestAt_of_le hd ?_
+      by_contra hn
+      exact hgood (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hn⟩)
+    obtain rfl : b = b₀ := pooled_ballot_eq hv hal (hW _ hu) (hU₀ _ hu₀) hb₀k.symm
+      (hbs.trans hb₀s.symm) hk'
+    unfold State.headStamp at hst
+    split at hst
+    · rename_i hc
+      obtain ⟨B, hB, hBr, -⟩ := hc
+      exact frame_extends_of_runExtends hinj hrq hsubq hxq ⟨B, hB, hBr⟩ hrun
+    · exact absurd hst (lt_irrefl _)
+  refine ⟨fun y hy => AC.select_above hTree hRoot hy ⟨hcand, hnv, hquorum⟩ seats Bad A₀ hseats
+    hBad hA₀ hq₀ hAssigned hGood, fun hgate => AC.select_exists_above hTree hRoot hgate
+    ⟨hcand, hnv, hquorum⟩ seats Bad A₀ hseats hBad hA₀ hq₀ hAssigned hGood⟩
 
 end Consensus.EpbsGoldilocks
 
