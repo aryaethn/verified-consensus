@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredLockFast
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredLockSlow
 
 /-! # Lock-target provenance up to a restored cast
 
@@ -21,17 +23,18 @@ open Goldilocks ProtocolBlocks
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 
 open Classical in
-/-- **A lock of an honest call before `ts (s + 1) + Δ` is below an earlier honest HEAD target.** -/
+/-- **A lock before an honest HEAD cast is below an earlier honest HEAD target.** -/
 theorem restored_lock_provenance {r : (epbsSystem ep V).Run} (clean : CleanRun r)
     {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
-    (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
-    {s : Nat} (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC) :
-    ∀ (x : V) (k p : Nat) (e : LogEntry (Family.params (Reads.atCut r x k))),
-      HonestCut r x (k + 1) → evtTime r k < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC →
+    (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁) :
+    ∀ (x : V) (k p : Nat) (e : LogEntry (Family.params (Reads.atCut r x k)))
+      (v : HeadVote (Fintype.card V)), HonestHeadAt r x k p v →
       (eventLog r x k)[p]? = some e → ∀ l ∈ e.acPre.locks,
         ∃ (b : HeadVote (Fintype.card V)) (m : Nat), m < k ∧ EmittedAt r b m ∧
-          RunExtends r l.target b.target := by
-  sorry
+          RunExtends r l.target b.target :=
+  fun x k p e v cast he =>
+    (restored_lock_supporters clean hout
+      (restored_slow_lock_supporter clean adm hout pre post)).2 x k p v cast e he
 
 end Consensus.EpbsGoldilocks.Correct
 
