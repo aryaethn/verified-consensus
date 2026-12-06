@@ -12,6 +12,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 
 /-! # The raw walk at a healed read
 
@@ -202,6 +206,54 @@ theorem opening_anchor_comparable (hclean : CleanRun r) {g aR z : Time} {i : Nat
   exact anchor_comparable_of_locks hclean hjc hBΦ _ fun l hl hexp _ =>
     locks_comparable_opening hclean hB margin deadline hD hAdm unanimous hjc hjz hl
       (hσ.trans hexp)
+
+/-- **The raw walk's domain and splits on the line to a viable beacon.** At a cut whose frame holds
+`b` in its viable tree, with every frame block of a slot at most the cut clock's: every node
+between any `a` and `⟨b, PENDING⟩` is in the domain (`AC.domain_of_line`, FULL nodes by
+`regular_full_line_ready`), and every resolved node strictly between them is of an older slot,
+held in payload when FULL and one slot old (the `hdom` and `hsplit` premises of
+`headReadAtCut_extends_of_majority`). -/
+theorem walk_line_of_viable (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat}
+    (hk : k ≤ r.2.events.length) {b : Beacon (Fintype.card V)}
+    (hb : b ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree)
+    (hbv : b ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).viableTree
+      (Goldilocks.Node.frame (Reads.atCut r y k).node).tree)
+    (hslot : ∀ D ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree,
+      D.slot ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time)
+    (a : Node) :
+    let L := Reads.atCut r y k
+    let sp := Family.params L
+    let Φ := Goldilocks.Node.frame L.node
+    (∀ u, Extends Φ a u → Extends Φ u ⟨b.root, .pending⟩ → AC.domain sp L.node.ac Φ Φ.tree u) ∧
+      ∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ a ⟨C.root, st⟩ →
+        Extends Φ ⟨C.root, st⟩ ⟨b.root, .pending⟩ → C.slot < sp.slot L.time ∧
+          (sp.slot L.time = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C) := by
+  intro L sp Φ
+  obtain ⟨hTree, hRoot, hF, hanch⟩ := rawFrame_wellFormed r y k
+  obtain ⟨-, -, W, hW, hWv, hbW⟩ := hbv
+  have hLine : ∀ B ∈ Φ.tree, Φ.Anc Φ.F B → Φ.Anc B b → B ∈ Φ.viableTree Φ.tree :=
+    fun B hB hFB hBb => ⟨hB, hFB, W, hW, hWv, hBb.trans hbW⟩
+  have hFull := regular_full_line_ready hv hk (v := y) b
+  refine ⟨fun u _ hub => ?_, fun C hC st hst _ hCb => ?_⟩
+  · have hu : ∃ B ∈ Φ.tree, B.root = u.root := by
+      rcases hub.cases_head with h | ⟨w, ⟨A, hA, hAr, -⟩, -⟩
+      · exact ⟨b, hb, by rw [h]⟩
+      · exact ⟨A, hA, hAr⟩
+    exact AC.domain_of_line hTree hRoot hF hb hLine hFull (hanch u hu) hub
+  · have hne : (⟨b.root, Status.pending⟩ : Node).root ≠ C.root := by
+      intro he
+      have hback : Extends Φ ⟨C.root, .pending⟩ ⟨C.root, st⟩ :=
+        split_extends hC .pending st (fun h => (h rfl).elim)
+      rw [← he] at hCb hback
+      have := extends_antisymm hTree hRoot hCb hback
+      simp only [Node.mk.injEq] at this
+      exact hst this.2
+    obtain ⟨st', D, hD, hbind, hist, -⟩ := extends_child hRoot hC hCb hne
+    have hCD : C.slot < D.slot := hbind.2.1
+    refine ⟨lt_of_lt_of_le hCD (hslot D hD), fun _ hfull => ?_⟩
+    subst hfull
+    obtain ⟨P, hP, hPb, -⟩ := hFull C hC hCb
+    exact ⟨P, hP, hPb⟩
 
 end Consensus.EpbsGoldilocks
 
