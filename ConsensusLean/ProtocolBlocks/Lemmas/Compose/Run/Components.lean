@@ -17,6 +17,7 @@ variable {P : Params} {A : NodeAC P}
 variable {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload} {H : Set (Fin P.n)}
   {sg : A.Msg → Fin P.n} {tr : RunTrace A} {ini : Fin P.n → A.State}
 variable {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+  {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
 
 /-- A call of the AC projection is an AC cut of the run. -/
 theorem projAC_callAt {y : Fin P.n} {i : Nat} {ℓ : ACLabel A} :
@@ -38,7 +39,7 @@ theorem projFG_callAt {y : Fin P.n} {i : Nat} {ℓ : FGLabel P A.Payload} :
 
 
 /-- **The AC projection's state is the AC part of the run's state** (honest node). -/
-theorem projAC_stateWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+theorem projAC_stateWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H)
     (i : Nat) :
     tr.projAC.state y i = (tr.state y i).ac := by
@@ -80,7 +81,7 @@ theorem projAC_state (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (
 
 /-- **The FG projection's state is the FG part and the record of the run's state** (honest
 node). -/
-theorem projFG_stateWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+theorem projFG_stateWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H)
     (i : Nat) : tr.projFG.state y i = ((tr.state y i).fg, (tr.state y i).record) := by
   induction i with
@@ -109,7 +110,7 @@ theorem projFG_state (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} (
   projFG_stateWith h hy i
 
 /-- **Every honest FG state of a run is reachable under its selected law.** -/
-theorem fg_reachableWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini)
+theorem fg_reachableWith (h : Node.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {y : Fin P.n} (hy : y ∈ H)
     (i : Nat) :
     law.reachable A.genesisPayload (tr.state y i).fg := by

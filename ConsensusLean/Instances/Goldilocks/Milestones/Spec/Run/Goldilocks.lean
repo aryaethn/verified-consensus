@@ -44,10 +44,11 @@ structure GoldilocksRunWith (law : OnBlockLaw sp.toParams (Payload sp.n))
     (labels : RunTrace.EventLabels (goldilocksNode sp)) (proposer : Nat → Fin sp.n)
     (dg : Digest (List (FG.Att sp.n)) (Payload sp.n)) (H : Set (Fin sp.n))
     (tr : GoldilocksTrace sp)
-    (ini : Fin sp.n → (goldilocksNode sp).State := fun _ => (goldilocksNode sp).initial) :
+    (ini : Fin sp.n → (goldilocksNode sp).State := fun _ => (goldilocksNode sp).initial)
+    (ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop := tr.OwnBlockAt) :
     Prop
     extends toLocalRun :
-      Node.LocalRunWith law labels proposer dg H (fun v : Vote sp.n => v.val) tr ini where
+      Node.LocalRunWith law labels proposer dg H (fun v : Vote sp.n => v.val) tr ini ownOrigin where
   /-- The genesis block's root is the digest of its content: the premise `FGProjection` and
   C0.3 take over any AC (the Lean genesis root is a parameter). -/
   genesis_root_ok : (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload).RootOk dg
