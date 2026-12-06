@@ -203,6 +203,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceG
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Holding
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Order
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ProcessingCut
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
