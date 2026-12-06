@@ -32,6 +32,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineR
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NoEarlyOptimistic
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LocalReadPoint.Main
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.AnchoredFrames
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposalCoverageSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads
@@ -254,13 +255,6 @@ variable (service : RegimeService ep V)
       ∃ R ∈ Φ.tree, eraseBlock R = B ∧ (R.root = ep.genesisRoot ∨ Φ.Anc R Φ.F ∨
         ∃ j q x, Earlier j q i p ∧ r.2.point.HonestAt y (evtTime r j) ∧ ConfirmedEvent r y j q x ∧
           RunExtends r ⟨R.root, .pending⟩ x))
-    (proposalCoverage : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ i B, Proposed ep r i B →
-      let t := evtTime r i
-      ReadyRead ep r (r.2.key B.proposer) t →
-      r.2.point.HonestAt (r.2.key B.proposer) (t + r.1.ΔAC) →
-      ∀ y u, t + 6 * r.1.ΔAC ≤ u →
-      ReadyRead ep r y u → RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y u))
     (reader : OutageReaderCover ep V)
     (warm : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
@@ -272,7 +266,7 @@ variable (service : RegimeService ep V)
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
       HealedReadCovers r B z)
 
-include service outputProvenance sourceProvenance proposalCoverage reader warm covers
+include service outputProvenance sourceProvenance reader warm covers
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
@@ -301,8 +295,10 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
       (by linarith only [hz, r.1.ΔAC_pos])
   have unan (r : (epbsSystem ep V).Run) g a z : FinalOpeningHeads r g a z :=
     finalOpeningHeads_of_drained (r := r) g a z
-  have sleepy : SleepyLayer1Rest ep V :=
-    ⟨fun _ h => anchoredFrames_of_sleepy h, outputProvenance, sourceProvenance, proposalCoverage⟩
+  have hr : SleepyReadInputs ep V :=
+    sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy sleepyDeadlineCast
+  have sleepy : SleepyLayer1Rest ep V := ⟨fun _ h => anchoredFrames_of_sleepy h, outputProvenance,
+    sourceProvenance, proposalCoverage_of_sleepy hr⟩
   intro hfg htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height
     (acHealing_report_follow_of_window_warm
@@ -330,9 +326,7 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     (healthyLive_of_anchor_steps htimeout reset healthy localReadPoint anchorSeed transfer
       finalProposalRows rows)
     (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
-    (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service)
-      (sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy
-        sleepyDeadlineCast))
+    (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service) hr)
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localReadPoint)
     (persists_of_outageReadPoint service (outageReadPoint_of_reader reader))
     hfg htimeout
