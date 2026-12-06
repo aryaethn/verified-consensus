@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
@@ -853,7 +854,7 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
       have localAnc := ProtocolBlocks.anc_of_anc_universe
         (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y c)).1 coherent subEarly isAnc tree
       exact pendingStamp D (anc_mem_left localAnc tree)
-    have fullStamp (entries : e.acPre.envelopes ⊆ A.envelopes) (full : u.target.status = .full) :
+    have fullStamp (full : u.target.status = .full) :
         A.targetStamp u.target < Goldilocks.AC.ETime.of
           (Goldilocks.AC.freeze params (params.slot q.time)) := by
       obtain ⟨t, htc, hB⟩ := block_entry_of_early_cut hv (emittedAt_lt_length hv he) hcn tree
@@ -863,12 +864,23 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
         · change (eraseBlock (eraseBlock B), t) ∈ A.blocks at h
           rwa [eraseBlock_idem] at h
       obtain ⟨E, w, hwE, hw, binds⟩ := fullReceipt full
+      have hwCast : w < evtTime r n := by
+        have hStart : 4 * r.1.ΔAC * (v.slot : Time) ≤ evtTime r n := (emittedAt_time hv he).1
+        rw [succession] at hStart
+        push_cast at hStart
+        linarith only [hStart, hw, r.1.ΔAC_pos]
+      have hm := List.mem_of_getElem? log
+      have hpost := entry_envelopes_cut hv y hm _ ((entry_payload_step hv y hm).1 _ hwE)
+      have hEA : (E, w) ∈ A.envelopes := by
+        rcases (envelope_step r.2 hv y n (emittedAt_lt_length hv he)).2 _ hpost with h | h
+        · exact hEnv _ h
+        · exact (hwCast.ne h).elim
       unfold State.targetStamp
       simp only [full, ↓reduceIte, max_lt_iff]
       exact ⟨stamp_lt_iff_entry.mpr ⟨_, hB', root, by
           simpa only [Goldilocks.AC.ETime.of, WithBot.coe_lt_coe, WithTop.coe_lt_coe] using
             htc.trans_lt heldEarly⟩,
-        stamp_lt_iff_entry.mpr ⟨_, entries hwE, ⟨_, t, hB', root, binds⟩,
+        stamp_lt_iff_entry.mpr ⟨_, hEA, ⟨_, t, hB', root, binds⟩,
           by simpa only [Goldilocks.AC.ETime.of, WithBot.coe_lt_coe, WithTop.coe_lt_coe] using
             (show w < Goldilocks.AC.freeze params (params.slot q.time) from freeze.symm ▸ hw)⟩⟩
     have locks : ∀ l ∈ A.locks, CompatibleNodes r P l.target := by
