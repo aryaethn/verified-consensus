@@ -300,6 +300,7 @@ theorem tick_state_preCut (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat} {T 
       rw [show k + (n + 1) = k + n + 1 by omega, e]
       exact ih (by omega)
 
+
 end Consensus.EpbsGoldilocks
 
 end
