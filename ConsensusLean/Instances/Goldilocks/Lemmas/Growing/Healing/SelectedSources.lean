@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Effective
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Growing.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
@@ -914,6 +915,85 @@ theorem selected_high_signed_entry_origin_of_geometry
     (hrun.time_nonneg r) hrb hpre hvr E hEi hE
   exact ⟨i, hir.trans hrd, j, O, ho, E, hEi, hEr, hEO,
     (congrArg FG.ChainState.h heq).trans hEh⟩
+
+/-- Equal endpoint heights rule out the higher-source alternative and retain an actual signer. -/
+theorem selected_raw_row_of_equal_parent
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (hwf : ∀ v j att, v ∈ H (tr.time j) → tr.SignAt v j att → att.WellFormed)
+    {v p : Fin sp.n} {i k : Nat} {t : Time}
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < k, tr.time q ≤ t) (hp : p ∈ H t)
+    (hvi : v ∈ H (tr.time i)) (hib : tr.time i ≤ horizon)
+    {B R P : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hB : B ∈ (tr.state v i).fg.tree) (hBk : B ∈ (tr.state p k).fg.tree)
+    (hRk : R ∈ (tr.state p k).fg.tree) (hRP : (tr.state p k).fg.Anc R P)
+    (hBP : (tr.state p k).fg.Anc B P)
+    (heq : ((tr.state p k).fg.σ B.root).h = ((tr.state p k).fg.σ P.root).h)
+    (hrow : (∃ j att, v ∈ H (tr.time j) ∧ tr.SignAt v j att ∧ tr.time j ≤ tr.time i ∧
+        att.h = ((tr.state v i).fg.σ B.root).h ∧
+        att.T = ((tr.state v i).fg.σ B.root).Th) ∨
+      ((tr.state v i).fg.σ B.root).h < ((tr.state v i).fg.σ R.root).h)
+    (hR : R ∈ (tr.state v i).fg.tree) :
+    ∃ att j, tr.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
+      att.h = ((tr.state p k).fg.σ P.root).h ∧
+      att.T = ((tr.state p k).fg.σ P.root).Th ∧ tr.time j ≤ tr.time i := by
+  have hpre : ∀ q < i, tr.time q ≤ tr.time i := fun _ hq => hrun.time_mono hq.le
+  have hshared := G.shared_state v i (tr.time i) p k t
+    (hrun.time_nonneg i) hib hpre hvi ht htb hle hp
+  have hBs := hshared B hB hBk
+  rcases hrow with ⟨j, att, hvj, hs, hji, hah, haT⟩ | hhigh
+  · obtain ⟨C, hc⟩ := hs
+    refine ⟨att, j, ⟨C, hc⟩, hwf v j att hvj ⟨C, hc⟩,
+      (FG.Record.createAtt_some (hrun.cutLaw v j _ hc hvj).1).1, ?_, ?_, hji⟩
+    · rw [hah, hBs, heq]
+    · rw [haT, hBs]
+      exact ((G.height p k t ht htb hle hp B P hBP).2 heq.symm).symm
+  · have hRs := hshared R hR hRk
+    have hheight := (G.height p k t ht htb hle hp R P hRP).1
+    rw [hBs, hRs, heq] at hhigh
+    omega
+
+/-- A real attest call supplies the raw row; no row-existence premise is required. -/
+theorem selected_raw_row_of_attest_equal_parent
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    (facts : SelectedQuorumFacts K tr H) (crossing : SelectedCrossingFacts facts)
+    {c T d : Time} {hfront : Nat}
+    (hna : ∀ v j att, v ∈ H (max c (tr.time j)) → tr.SignAt v j att →
+      tr.time j < T → att.h ≤ hfront)
+    {v p : Fin sp.n} {i k : Nat} {t : Time}
+    {B C P : AC.Blk sp.n (List (FG.Att sp.n))} {signed : Option (FG.Att sp.n)}
+    (hvc : v ∈ H (max c (tr.time i))) (hib : tr.time i ≤ horizon)
+    (hid : tr.time i ≤ d)
+    (hih : ∀ bound ∈ tr.observationHorizon, tr.time i ≤ bound)
+    (hbudget : ∀ cfg Q root j, facts.Counted v i cfg Q root j → facts.LiveBudget cfg d)
+    (hc : tr.CallAt v i (.fg (.attest C signed))) (hiT : tr.time i < T)
+    (hC : C ∈ (tr.state v i).fg.tree) (hBC : Anc (tr.HonestBlocksAt H) B C)
+    (hkind : ((tr.state v i).fg.σ C.root).h = ((tr.state v i).fg.σ B.root).h →
+      ((tr.state v i).fg.σ B.root).h = hfront ∨
+      (tr.state v i).fg.hj < ((tr.state v i).fg.σ B.root).h ∨
+      ((tr.state v i).fg.hj = ((tr.state v i).fg.σ B.root).h ∧
+        (tr.state v i).fg.Anc (tr.state v i).fg.J C))
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < k, tr.time q ≤ t) (hp : p ∈ H t)
+    (hBk : B ∈ (tr.state p k).fg.tree) (hCk : C ∈ (tr.state p k).fg.tree)
+    (hCP : (tr.state p k).fg.Anc C P) (hBP : (tr.state p k).fg.Anc B P)
+    (heq : ((tr.state p k).fg.σ B.root).h = ((tr.state p k).fg.σ P.root).h) :
+    ∃ att j, tr.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
+      att.h = ((tr.state p k).fg.σ P.root).h ∧
+      att.T = ((tr.state p k).fg.σ P.root).Th ∧ tr.time j ≤ tr.time i := by
+  obtain ⟨hB, _, hrow⟩ := selected_row_or_high_of_attest_safe G hrun hcoh hsource hwf
+    hinput facts crossing hna hvc hib hid hih hbudget hc hiT hC hBC hkind
+  exact selected_raw_row_of_equal_parent G hrun hwf ht htb hle hp
+    (hrun.antitone (le_max_right _ _) hvc) hib hB hBk hCk hCP hBP heq hrow hC
 
 end Consensus.Goldilocks.Generic
 
