@@ -10,7 +10,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowHeldCar
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowSlowCarryEff
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowEffectiveCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmLockLines
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
@@ -113,28 +112,30 @@ theorem acHealing_report_follow_of_earlySeed
 /-- **The seedless window inputs** of report_follow's HEAD targets, each field named after the
 export that will supply it. `z := slotStart N + 2Δ`, floor `s₀ + k`, warm proposals
 `s₀ + 2k ≤ Q.slot`. The proposer floor `hFB` (`ProposerFloorPrev`) of lane A's exports is not a
-field: it is `proposerFloorPrev_of_walkHead` from `walkHeadLines` and `proposalRead_F_slot`.
-- `walkHeadLines`: D4's lock lines at every window cast (`hLines` of lane A's
-  `walkHeadViable_of_lines`, which gives part (b) of OH's walk-head input).
+field: it is `proposerFloorPrev_of_walkHead` from `walkHeadViable` and `proposalRead_F_slot`.
+- `walkHeadViable`: part (b) of OH's walk-head input for the window's casts (lane D4): for a walk
+  input state that emits the ballot and presents its walk head, the walk head's beacon, or a
+  current-slot child of it, is viable in the cast frame. Part (a) is OH's
+  `honestHeadPresented_walkInput`; `honestHeadWalkHead_of_viable` combines them.
 - `deadlineDemotedSupport`: lane A's remaining input of its prefix, the per-cast support of a
   demoted lock of the proposer (the `hDemoted` premise of `deadline_prefix_of_frameWindow_warm`).
 - `keptDemotedLockBelow`: F2's kept demoted locks below `⟨Q, PENDING⟩` (`KeptDemotedLockBelow`,
   lane A). -/
 structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Nat) (top : Prop)
     (J : Beacon (Fintype.card V)) : Prop where
-  walkHeadLines : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
-    slotStart r s₀ ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
-    q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
-    g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
-    let sp := Family.params (Reads.atCut r y j)
-    ∃ U, WalkInput sp q false U ∧ ∀ aq dq, q.walkDomain = some (aq, dq) →
-      ∀ L ∈ U.locks, sp.slot q.time ≤ L.expiry → Extends q.frame aq L.target →
-        (∀ x, Extends q.frame x L.target → dq x) ∨
-          ∃ B ∈ q.frame.tree, L.target = ⟨B.root, .empty⟩ ∧ L.slot < sp.slot q.time - 1 ∧
-            (∃ H : Finset (Fin sp.n), sp.committeeSize ≤ 2 * H.card ∧
-              ∀ k ∈ H, ∃ v ∈ q.heads.support, v ∈ q.heads.held ∧ v.signer = k ∧
-                Extends q.frame ⟨B.root, .full⟩ v.target) ∧
-            (∀ x, Extends q.frame x ⟨B.root, .pending⟩ → dq x)
+  walkHeadViable : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+      slotStart r s₀ ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
+      g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
+      let sp := Family.params (Reads.atCut r y j)
+      ∀ A, WalkInput sp q false A →
+        (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) →
+        let H := (AC.walk sp A q.frame q.time false).2.1
+        a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) →
+        AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
+          ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
+            C.slot = sp.slot q.time
   deadlineDemotedSupport : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot → Q.slot ≤ N →
     ∀ (k : Nat), Q.slot = k + 1 →
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
@@ -165,8 +166,7 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
     Q.slot + 1 ≤ N → KeptDemotedLockBelow r Q
 
 /-- **OH's walk-head input from part (b)**: part (a) is `honestHeadPresented_walkInput` (on a walk
-input state), and the viability of the presented walk head is lane A's `walkHeadViable_of_lines`
-from `walkHeadLines`. -/
+input state), and the viability of the presented walk head is `walkHeadViable`. -/
 theorem honestHeadWalkHead_of_viable (hc : CleanRun r) {g : Time} {s₀ N M : Nat}
     {top : Prop} {J : Beacon (Fintype.card V)} (hin : WarmWindowInputs r g s₀ N M top J) :
     HonestHeadWalkHead r g
@@ -174,8 +174,8 @@ theorem honestHeadWalkHead_of_viable (hc : CleanRun r) {g : Time} {s₀ N M : Na
   rw [honestHeadWalkHead_iff]
   intro hH y j q a hP hq hqa hy hg hs
   obtain ⟨A, hA, hem, hready, htgt⟩ := honestHeadPresented_walkInput hc.1 hH hq hqa hg hs
-  exact ⟨A, hem, hready, htgt, walkHeadViable_of_lines hc hin.walkHeadLines hH y j q a hP.1 hP.2
-    hq hqa hy hg hs A hA hem htgt⟩
+  exact ⟨A, hem, hready, htgt,
+    hin.walkHeadViable hH y j q a hP.1 hP.2 hq hqa hy hg hs A hA hem htgt⟩
 
 /-- **The proposer's read finalizes a block at least two slots below the proposal**: the read is
 the store of the proposal's call, whose finalized block is below the store's after the event
