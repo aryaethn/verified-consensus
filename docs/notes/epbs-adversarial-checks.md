@@ -5782,3 +5782,38 @@ is trivial there. The gap is ePBS-specific: `freshFullReady` and `ReadyPayload` 
   dq holds below ⟨P,PENDING⟩.
 - In both, the early-b route (`voter_domain_below_current_head`) needs, on *a's* state, that the
   current block is the unique proposal and that the FULL line is ready. Neither follows from b.
+
+**§72b (D4's correction, base c8d20b1105).**
+
+*The unsampled-P step of §72 is invalid.*
+- `walkHeadReceipts` (Compat/WalkHeadReceipts.lean:257) gives ReadyPayload B on the emitting state
+  for every FULL-binding edge B → C of the cast frame. Underneath, a block binding its parent FULL is
+  admitted only once the node is ready for the parent's payload (`run_fullParentsReady`).
+- C ∈ a's frame, and C FULL-binds P, so a has sampled P before admitting C. a's HEAD does **not**
+  retreat to ⟨P,EMPTY⟩. Steps 5–6 of §72 are withdrawn as stated.
+
+*The variant is a valid run, and hLines still fails.*
+- The run is the same, except: P's envelope reaches a by relay at τ ∈ (freeze(s), ts(s)+Δ). a
+  samples P and only then admits C; G1 delivers C to a after that. Nothing forces the envelope
+  before freeze(s), since the builder is faulty.
+- At a's deadline cast:
+  - The anchor is aq = ⟨C,PENDING⟩. This is lock L, and `live`'s plain `AC.domain` keeps it, since
+    C ∈ viableTree.
+  - dq aq holds: the node is PENDING, C is a current-slot block so C ∈ S, and `freshFullReady` only
+    constrains FULL nodes.
+  - dq ⟨P,FULL⟩ fails at the `freshFullReady` conjunct of `inDomain`. a is not `fullBound`, because
+    it holds C′ and so `uniqueProposal` fails. Its envelope receipt is after the freeze.
+  - So the first disjunct of the hLines clause (∀ x ⪯ L.target, dq x) is false. The second disjunct
+    (an EMPTY target) does not apply. **hLines fails in a valid run.**
+- The walk itself is fine.
+  - headWalk starts at the anchor beacon C. `chooseStatus` gives PENDING (slot ≤ C.slot), and C has
+    no children, so H = ⟨C,PENDING⟩.
+  - tryHead's `ready H` holds: P was sampled with observation u < deadline.
+  - a presents ⟨C,PENDING⟩ (keepPending, since the beacon slot is s). That node is viable and in dq.
+  - So `walkHeadViable`'s conclusion holds. D4 is right that raw H = C is viable and presented, and
+    the only problem is that hLines asks for more than the walk uses: it requires dq at strict
+    ancestors of the anchor, which neither the walk nor its head need.
+
+*D4's narrower statement.* Anchor membership only, i.e. dq aq, plus whatever walkHeadViable consumes.
+That is consistent with both §72 runs: dq aq holds in the valid variant, and the withdrawn version
+is not a run. I will check D4's exact statement when it arrives.
