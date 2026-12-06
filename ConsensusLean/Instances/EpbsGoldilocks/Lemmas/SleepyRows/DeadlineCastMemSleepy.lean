@@ -52,17 +52,16 @@ private theorem honest_anc_of_runExtends'' (hv : (epbsSystem ep V).Valid r)
   obtain rfl : C = Z := hinj hC hZ hCr
   exact hYC
 
-/-- **The proposal is in an honest deadline cast frame of its slot**, in a Sleepy run, when the
-earlier honest casts of the slot target it. -/
+/-- **The proposal is in an honest deadline cast frame of its slot**, in a Sleepy run, when every
+event before the cast is compatible with it. -/
 theorem deadline_cast_mem_sleepy (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
-    (hfr : AnchoredFrames r) {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
     (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
     (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC))
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r y j) (hh' : q.emittedHead = some h) (hsl : h.slot = B.slot)
     (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
-    (hc : ∀ a ja, EmittedAt r a ja → a.slot = B.slot → ja < j →
-      a.target = ⟨B.root, .pending⟩) :
+    (hP : ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B.root, .pending⟩) :
     B ∈ q.frame.tree := by
   have hv := hrun.1.1
   have hnc := hrun.1.2
@@ -92,7 +91,6 @@ theorem deadline_cast_mem_sleepy (hrun : SleepyRun r) (hsvc : ACServiceBefore r 
   have hvh : r.2.point.HonestAt y (r.2.cutTime (j + 1)) := hjy
   have hjB : evtTime r j = 4 * r.1.ΔAC * B.slot + r.1.ΔAC := by rw [hjt, ht]; rfl
   -- the cast frame's finalized block is below the proposal
-  have hP := deadline_events_compatible hrun hsvc hfr hB hready hhold hjB.le hc
   have hcmp := castRoot_comparable hrun hjl hvh hq hh' hBh hP hgb
   set st := fgBeforeCall r y j p with hst
   have hsubH := fgBeforeCall_honestBlocks hv (p := p) (isCall_of_log_index hp).1 hjy
@@ -165,11 +163,43 @@ theorem deadline_cast_mem_sleepy (hrun : SleepyRun r) (hsvc : ACServiceBefore r 
   rw [hf]
   exact ⟨B, ⟨hBst, hBF⟩, hErase⟩
 
-/-- **The Sleepy supplier of `DeadlineCastMem`.** -/
-theorem deadlineCastMem_sleepy : SleepyDeadlineFamily ep V DeadlineCastMem := by
+variable (ep V) in
+/-- **The events before a deadline cast of a held proposal's slot are compatible with it**, when
+the earlier honest casts of the slot target it (`deadline_events_compatible`'s statement). -/
+def DeadlineEventsCompatible : Prop :=
+  ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon → AnchoredFrames r →
+    ∀ {i : Nat} {C : Beacon (Fintype.card V)}, Proposed ep r i C →
+    ReadyRead ep r (r.2.key C.proposer) (evtTime r i) →
+    r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC) →
+    ∀ {j : Nat}, evtTime r j ≤ 4 * r.1.ΔAC * C.slot + r.1.ΔAC →
+    (∀ a ja, EmittedAt r a ja → a.slot = C.slot → ja < j → a.target = ⟨C.root, .pending⟩) →
+    ∀ x, EventWithin r j x → CompatibleNodes r x ⟨C.root, .pending⟩
+
+theorem deadlineEventsCompatible_iff : DeadlineEventsCompatible ep V ↔
+  ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon → AnchoredFrames r →
+    ∀ {i : Nat} {C : Beacon (Fintype.card V)}, Proposed ep r i C →
+    ReadyRead ep r (r.2.key C.proposer) (evtTime r i) →
+    r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC) →
+    ∀ {j : Nat}, evtTime r j ≤ 4 * r.1.ΔAC * C.slot + r.1.ΔAC →
+    (∀ a ja, EmittedAt r a ja → a.slot = C.slot → ja < j → a.target = ⟨C.root, .pending⟩) →
+    ∀ x, EventWithin r j x → CompatibleNodes r x ⟨C.root, .pending⟩ := Iff.rfl
+
+/-- **The Sleepy supplier of `DeadlineCastMem`, from the earlier events' compatibility.** -/
+theorem deadlineCastMem_sleepy_of_compatible (hP : DeadlineEventsCompatible ep V) :
+    SleepyDeadlineFamily ep V DeadlineCastMem := by
   refine sleepyDeadlineFamily_iff.mpr fun r hrun hsvc hfr i B hB hready hhold => ?_
-  exact deadlineCastMem_iff.mpr fun y j q h hq hh hsl ht hy hc =>
-    deadline_cast_mem_sleepy hrun hsvc hfr hB hready hhold hq hh hsl ht hy hc
+  refine deadlineCastMem_iff.mpr fun y j q h hq hh hsl ht hy hc => ?_
+  have hv := hrun.1.1
+  obtain ⟨ev, hev, het⟩ := cast_event r hv hq hh
+  have hjB : evtTime r j ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC := by
+    rw [(Family.evtTime_of hev).trans het, ht]; rfl
+  exact deadline_cast_mem_sleepy hrun hsvc hB hready hhold hq hh hsl ht hy
+    (deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold hjB hc)
+
+/-- **The Sleepy supplier of `DeadlineCastMem`.** -/
+theorem deadlineCastMem_sleepy : SleepyDeadlineFamily ep V DeadlineCastMem :=
+  deadlineCastMem_sleepy_of_compatible fun _ hrun hsvc hfr _ _ hB hready hhold _ hj hc =>
+    deadline_events_compatible hrun hsvc hfr hB hready hhold hj hc
 
 end Consensus.EpbsGoldilocks
 
