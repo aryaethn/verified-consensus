@@ -321,5 +321,227 @@ theorem projected_proposal_before_message (hv : rho.ExecutionValid)
   change nativeCutMap S P rho hn (b + 1) ≤ nativeCutMap S P rho hn a at hmono
   omega
 
+omit [DecidableEq V] in
+private theorem duties_append (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (xs ys : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    dutiesCuts S P rho hn v nd (xs ++ ys) = dutiesCuts S P rho hn v nd xs ++
+      dutiesCuts S P rho hn v (rho.runDuties v nd xs).1 ys := by
+  induction xs generalizing nd with
+  | nil => rw [List.nil_append, dutiesCuts_nil, rho.runDuties_nil, List.nil_append]
+  | cons x xs ih =>
+    rw [List.cons_append, dutiesCuts_cons, dutiesCuts_cons, ih,
+      rho.runDuties_cons, List.append_assoc]
+
+private theorem tick_proposal_split (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+    (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) :
+    ∃ xs ys lp, engineTickCuts S P rho hn v ((S.params (pubOf E) hn).ts s)
+        (rho.stateBefore i v) = xs ++ .ac lp :: ys ∧
+      lp.call = .proposal ∧ NoProposal xs ∧ NoProposal ys ∧
+      (∀ l, .ac l ∈ xs → ∀ B, l.call ≠ .block B) := by
+  let t := (S.params (pubOf E) hn).ts s
+  let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+    ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+      (rho.stateBefore i v).st t (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩
+  let pre := proposalPrefix S P rho v i t
+  let xs := dutiesCuts S P rho hn v clk [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]
+  have ht : 0 ≤ t := le_trans (Int.natCast_nonneg s)
+    (Goldilocks.Simulation.le_slotTime (S.params (pubOf E) hn).toParams s)
+  have hslot : (skeleton (pubOf E) S.vote).grid.slotAt? 0 t = some s :=
+    (Goldilocks.Simulation.slotAt?_zero_iff _ _ _).mpr
+      ((S.params (pubOf E) hn).slotTime_eq s |>.symm |>.trans
+        (Goldilocks.Simulation.slotTime_eq S hn s))
+  have hd : (protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t =
+      [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat,
+        .propose s hs, .poll t.toNat, .poll t.toNat] := by
+    have hd := Goldilocks.Simulation.duties_eq (E := E) S t ht
+    change (skeleton (pubOf E) S.vote).duties t = _ at hd ⊢
+    rw [hd]
+    dsimp only [Goldilocks.Simulation.dutiesInit]
+    simp only [Skeleton.proposeAt, hslot, hs, dite_true]
+    rfl
+  have split : ∃ ys, engineTickCuts S P rho hn v t (rho.stateBefore i v) =
+      xs ++ .ac ⟨.proposal, (pre.st.1 hn).fg.toStore.toFrame, []⟩ :: ys ∧ NoProposal ys := by
+    rw [engineTickCuts_eq, hv.tick_awake _ _ (List.mem_of_getElem? he),
+      ite_eq_left rfl, dutiesGossipCuts_eq, hd]
+    dsimp only
+    change ∃ ys, dutiesCuts S P rho hn v clk
+      ([.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] ++
+        [.propose s hs, .poll t.toNat, .poll t.toNat]) ++ _ = xs ++ _ :: ys ∧ NoProposal ys
+    rw (config := { transparency := .default })
+      [duties_append, ← proposalPrefix_eq,
+      dutiesCuts_cons S P rho hn v pre (.propose s hs),
+      dutyCuts_eq S P rho hn v pre (.propose s hs),
+      ite_eq_left hsel, actCuts_propose, proposalCuts_eq]
+    simp only [List.append_assoc, List.cons_append, List.nil_append]
+    refine ⟨_, rfl, ?_⟩
+    apply np_append (np_release S P rho hn _ _ _)
+      (np_append
+        (np_duties S P rho hn _ _ _ (by
+          intro r hr hm
+          change ShapeDuty.propose r hr ∈ [ShapeDuty.poll t.toNat, .poll t.toNat] at hm
+          simp at hm)) (np_release S P rho hn _ _ _))
+  obtain ⟨ys, heq, hys⟩ := split
+  refine ⟨xs, ys, _, heq, rfl, ?_, hys, ?_⟩
+  · exact np_duties S P rho hn _ _ _ (by
+      intro r hr hm
+      change ShapeDuty.propose r hr ∈
+        [ShapeDuty.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] at hm
+      simp at hm)
+  · intro l hl B hb
+    have hx : xs = tickCuts
+        ((rho.dutyStep v (rho.dutyStep v clk (.poll t.toNat)).1 (.poll t.toNat)).1.st.1 hn) :=
+      leading_dutiesCuts S P rho hn v clk t.toNat (engine_poll_selected S P rho hv v)
+        rfl (engine_outbox_due S P rho hn hv v i).2
+    rw [hx, tickCuts_eq] at hl
+    split at hl
+    · cases List.mem_singleton.mp hl
+      cases hb
+    · cases hl
+
+private theorem split_proposal_before_block {sp : AC.ACParams}
+    {xs ys : List (Cut (goldilocksNode sp))} {lp l l' : ACLabel (goldilocksNode sp)}
+    {i j : Nat} {B : (goldilocksNode sp).Blk}
+    (hp : lp.call = .proposal) (hx : NoProposal xs) (hy : NoProposal ys)
+    (hxb : ∀ l, .ac l ∈ xs → ∀ B, l.call ≠ .block B)
+    (hi : (xs ++ .ac lp :: ys)[i]? = some (.ac l))
+    (hj : (xs ++ .ac lp :: ys)[j]? = some (.ac l'))
+    (hb : l.call = .block B) (hp' : l'.call = .proposal) : j < i := by
+  have hjx : j = xs.length := by
+    rcases lt_trichotomy j xs.length with h | h | h
+    · rw [List.getElem?_append_left h] at hj
+      exact (hx l' (List.mem_of_getElem? hj) hp').elim
+    · exact h
+    · rw [List.getElem?_append_right (by omega)] at hj
+      have hsub : j - xs.length = (j - xs.length - 1) + 1 := by omega
+      rw [hsub, List.getElem?_cons_succ] at hj
+      exact (hy l' (List.mem_of_getElem? hj) hp').elim
+  rw [hjx]
+  rcases lt_trichotomy i xs.length with h | h | h
+  · rw [List.getElem?_append_left h] at hi
+    exact (hxb l (List.mem_of_getElem? hi) B hb).elim
+  · rw [h, List.getElem?_append_right (by omega), Nat.sub_self,
+      List.getElem?_cons_zero, Option.some.injEq] at hi
+    cases hi
+    rw [hp] at hb
+    cases hb
+  · exact h
+
+/-- A same-time native block handler follows the node's scheduled proposal call. -/
+theorem projected_proposal_before_block (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {i j : Nat}
+    {l l' : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hi : (projectedTrace S P rho hn).projAC.CallAt y i l)
+    (hj : (projectedTrace S P rho hn).projAC.CallAt y j l')
+    (hp : l'.call = .proposal)
+    (ht : (projectedTrace S P rho hn).projAC.time i =
+      (projectedTrace S P rho hn).projAC.time j)
+    (hb : ∃ B, l.call = .block B) : j < i := by
+  rw [projectedTrace_projAC] at hi hj ht
+  obtain ⟨B, hb⟩ := hb
+  have hin := (nativeACTrace_callAt S P rho hn y i l).mp hi
+  have hjn := (nativeACTrace_callAt S P rho hn y j l').mp hj
+  obtain ⟨a, p, e, ha, hia, hta, hna, hga⟩ := nativeTrace_time_event S P rho hn hv hin.2
+  obtain ⟨b, q, f, hf, hjb, htb, hnb, hgb⟩ := nativeTrace_time_event S P rho hn hv hjn.2
+  obtain ⟨c, s, hs, hc, hsel, hts⟩ := nativeACTrace_proposal_scheduled S P rho hn hv hj hp
+  simp only [nativeACTrace_time_eq] at ht hts
+  have hfc : f = .tick (rho.key y) ((S.params (pubOf E) hn).ts s) := by
+    have hnode : f.node = rho.key y := by
+      apply rho.key.symm.injective
+      simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hnb.symm.trans hjn.1
+    have htime : f.time = (S.params (pubOf E) hn).ts s := htb.symm.trans hts
+    cases f with
+    | tick v t => simp only [Model.Event.node, Model.Event.time] at hnode htime; subst v t; rfl
+    | deliver v o t =>
+      obtain ⟨d, u, hd, hlo, hhi, _⟩ := nativeACTrace_proposal_tick_origin S P rho hn hv hj hp
+      have hlen := (List.getElem?_eq_some_iff.mp hgb).1
+      have hlast : j < nativeCutMap S P rho hn (b + 1) := by
+        rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn hf]; omega
+      have hbd : b = d := by
+        rcases lt_trichotomy b d with h | h | h
+        · have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+          change nativeCutMap S P rho hn (b + 1) ≤ nativeCutMap S P rho hn d at hm
+          omega
+        · exact h
+        · have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+          change nativeCutMap S P rho hn (d + 1) ≤ nativeCutMap S P rho hn b at hm
+          omega
+      rw [hbd, hd] at hf; cases hf
+    | restart v t =>
+      dsimp only [Model.Event.node, Model.Event.time] at hgb
+      rw [timedCutsAt_restart S P rho hn v b t hf, restartCuts_eq] at hgb
+      have hm := List.mem_of_getElem? hgb
+      simp only [Node.restart, Node.acCall, List.mem_map, List.mem_singleton] at hm
+      obtain ⟨c, rfl, heq⟩ := hm
+      have h := congrArg (fun z => match z.2 with | .ac l => l.call | _ => .restart) heq
+      change ACInterface.Call.restart = l'.call at h
+      rw [hp] at h; cases h
+  subst f
+  have htime : e.time = (S.params (pubOf E) hn).ts s := by
+    exact hta.symm.trans (ht.trans hts)
+  have hnode : e.node = rho.key y := by
+    apply rho.key.symm.injective
+    simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hna.symm.trans hin.1
+  rcases lt_trichotomy b a with h | h | h
+  · have hlen := (List.getElem?_eq_some_iff.mp hgb).1
+    have hlast : j < nativeCutMap S P rho hn (b + 1) := by
+      rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn hf]; omega
+    have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+    change nativeCutMap S P rho hn (b + 1) ≤ nativeCutMap S P rho hn a at hm
+    omega
+  · subst a
+    cases ha.symm.trans hf
+    dsimp only [Model.Event.node, Model.Event.time] at hga hgb
+    rw [timedCutsAt_tick S P rho hn _ _ _ hf, List.getElem?_map] at hga hgb
+    obtain ⟨ca, hca, heqa⟩ := Option.map_eq_some_iff.mp hga
+    obtain ⟨cb, hcb, heqb⟩ := Option.map_eq_some_iff.mp hgb
+    have hca' : ca = .ac l := (Prod.mk.inj heqa).2
+    have hcb' : cb = .ac l' := (Prod.mk.inj heqb).2
+    rw [hca'] at hca
+    rw [hcb'] at hcb
+    obtain ⟨xs, ys, lp, heq, hlp, hx, hy, hxb⟩ := tick_proposal_split S P rho hn hv hs hf
+      (by simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hsel)
+    rw [heq] at hca hcb
+    have := split_proposal_before_block hlp hx hy hxb hca hcb hb hp
+    omega
+  · have ho := NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv ha hf h
+    cases e with
+    | deliver v o t =>
+      simp only [Model.Event.keyLe, Model.Event.time, Model.Event.phase] at ho
+      change t = _ at htime
+      simp [htime] at ho
+    | restart v t =>
+      dsimp only [Model.Event.node, Model.Event.time] at hga
+      rw [timedCutsAt_restart S P rho hn v a t ha, restartCuts_eq] at hga
+      have hm := List.mem_of_getElem? hga
+      simp only [Node.restart, Node.acCall, List.mem_map, List.mem_singleton] at hm
+      obtain ⟨c, rfl, heq⟩ := hm
+      have he := congrArg (fun z => match z.2 with | .ac l => l.call | _ => .restart) heq
+      change ACInterface.Call.restart = l.call at he
+      rw [hb] at he; cases he
+    | tick v t =>
+      change v = rho.key y at hnode
+      change t = _ at htime
+      subst v t
+      obtain ⟨_, ha'⟩ := List.getElem?_eq_some_iff.mp ha
+      obtain ⟨_, hf'⟩ := List.getElem?_eq_some_iff.mp hf
+      have := hv.nodup.getElem_inj_iff.mp (ha'.trans hf'.symm)
+      omega
+
+/-- The native projection supplies the complete proposal-first field, with no window guard. -/
+theorem projected_driven_proposal_first (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {i j : Nat}
+    {l l' : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hi : (projectedTrace S P rho hn).projAC.CallAt y i l)
+    (hj : (projectedTrace S P rho hn).projAC.CallAt y j l')
+    (hp : l'.call = .proposal)
+    (ht : (projectedTrace S P rho hn).projAC.time i =
+      (projectedTrace S P rho hn).projAC.time j)
+    (hc : (∃ m, l.call = .message m) ∨ ∃ B, l.call = .block B) : j < i := by
+  exact hc.elim (projected_proposal_before_message S P rho hn hv hi hj hp ht)
+    (projected_proposal_before_block S P rho hn hv hi hj hp ht)
+
 end Consensus.Goldilocks.Dynasty
 end
