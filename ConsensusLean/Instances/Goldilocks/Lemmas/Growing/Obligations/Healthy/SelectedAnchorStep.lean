@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.FinalWindowDefs
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
 
 public section
@@ -60,6 +61,93 @@ theorem anchorStep_of_or_crossed_atWith {ι : Type}
   intro v hv
   obtain ⟨a, hav, ha, hah, haT, hat, haf⟩ := hrow v hv
   exact ⟨a, hav, hah, haT, hat, haf, hplaced a ha hah haT⟩
+
+/-- Three actual anchor steps retain their heights at a common bounded holder. -/
+theorem anchor_window_advance_atWith {horizon : Time}
+    (geo : Generic.HeldStoreGeometry horizon tr H)
+    (htime : Monotone tr.time) (hzero : ∀ i, 0 ≤ tr.time i)
+    (hbound : ∀ i, tr.time i ≤ horizon)
+    {y : Fin sp.n} {k : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ q < k, tr.time q ≤ t) (hy : y ∈ H t)
+    {P : Fin 4 → AC.Blk sp.n (List (FG.Att sp.n))}
+    (hmem : ∀ i, P i ∈ (tr.state y k).fg.tree)
+    (hstep : ∀ i : Fin 3, AnchorStepAt tr H (P i.castSucc) (P i.succ)) :
+    ((tr.state y k).fg.σ (P 0).root).h + 3 ≤ ((tr.state y k).fg.σ (P 3).root).h := by
+  have key : ∀ i : Fin 3, ((tr.state y k).fg.σ (P i.castSucc).root).h + 1 ≤
+      ((tr.state y k).fg.σ (P i.succ).root).h := by
+    intro i
+    obtain ⟨z, j, j', hz, hz', hA, hX, hl⟩ := anchorStepAt_iff.mp (hstep i)
+    rw [geo.shared_state y k t z j (tr.time j) ht htb hle hy (hzero j) (hbound j)
+        (fun q hq => htime hq.le) hz _ (hmem _) hA,
+      geo.shared_state y k t z j' (tr.time j') ht htb hle hy (hzero j') (hbound j')
+        (fun q hq => htime hq.le) hz' _ (hmem _) hX]
+    exact hl
+  have h0 : ((tr.state y k).fg.σ (P 0).root).h + 1 ≤
+      ((tr.state y k).fg.σ (P 1).root).h := key 0
+  have h1 : ((tr.state y k).fg.σ (P 1).root).h + 1 ≤
+      ((tr.state y k).fg.σ (P 2).root).h := key 1
+  have h2 : ((tr.state y k).fg.σ (P 2).root).h + 1 ≤
+      ((tr.state y k).fg.σ (P 3).root).h := key 2
+  omega
+
+/-- A selected held execution turns three transported anchor steps into coverage.
+All observations used for replay-state agreement are bounded by the horizon. -/
+theorem cacheCoverage_of_anchor_window_upTo_atWith {horizon : Time} {ι : Type}
+    {K : QuorumFamily ι sp.n} {E : FGExecution sp.toParams.fg K}
+    (geo : Generic.HeldStoreGeometry horizon tr H)
+    (htime : Monotone tr.time) (hzero : ∀ i, 0 ≤ tr.time i)
+    (hbound : ∀ i, tr.time i ≤ horizon)
+    {y : Fin sp.n} {k : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ q < k, tr.time q ≤ t) (hy : y ∈ H t)
+    (C : ProtocolBlocks.FGStoreExecution E (goldilocksNode sp).genesisPayload
+      (tr.state y k).fg)
+    (hstep : ∀ Y Z, Y ∈ (tr.state y k).fg.tree → Z ∈ (tr.state y k).fg.tree →
+      Z.parent = some Y.root → E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {P : Fin 4 → AC.Blk sp.n (List (FG.Att sp.n))}
+    (hch : ∀ i, Anc (tr.HonestBlocksAt H) (P i) (P 3))
+    (hsteps : ∀ i : Fin 3, AnchorStepAt tr H (P i.castSucc) (P i.succ))
+    (hsl : (P 3).slot ≤ (P 0).slot + sp.toParams.fg.δt)
+    (hB : P 3 ∈ (tr.state y k).fg.tree) :
+    ∃ F, (tr.state y k).fg.blocks ((tr.state y k).fg.σ (P 3).root).F = some F ∧
+      Anc (tr.HonestBlocksAt H) (P 0) F := by
+  have sub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ h => ⟨y, k, t, ht, hle, hy, h⟩
+  have hanc := fun i => geo.lift_anc y k t ht htb hle hy _ _ (hch i) hB
+  have hmem : ∀ i, P i ∈ (tr.state y k).fg.tree := by
+    intro i
+    by_cases he : P i = P 3
+    · exact he ▸ hB
+    · exact (Anc.mem (hanc i) he).1
+  obtain ⟨F, hF, ha⟩ := C.coverage_of_anchor_window hstep (hcoh.mono sub)
+    (geo.genesis y k t ht htb hle hy).1 hB (hanc 0)
+    (anchor_window_advance_atWith geo htime hzero hbound ht htb hle hy hmem hsteps) hsl
+  exact ⟨F, hF, ha.mono sub⟩
+
+/-- A selected compatible finalization reaches the reader cache after acceptance.
+The admission supplier is local to the accepted block; cache growth is taken
+from bounded held-store geometry rather than a stock handler run. -/
+theorem reader_cache_covers_atWith {horizon : Time}
+    (geo : Generic.HeldStoreGeometry horizon tr H)
+    {A B X : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hAX : Anc (tr.HonestBlocksAt H) A X)
+    (hXB : Anc (tr.HonestBlocksAt H) X B)
+    {y : Fin sp.n} {j : Nat} {t : Time}
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < j, tr.time q ≤ t) (hy : y ∈ H t)
+    (hsafe : Anc (tr.HonestBlocksAt H) X (tr.state y j).fg.F ∨
+      Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F X)
+    (hacc : Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F B →
+      ∃ k < j, tr.AcceptAt y k B)
+    (hadopt : ∀ k < j, tr.AcceptAt y k B →
+      Anc (tr.HonestBlocksAt H) (tr.state y k).fg.F X →
+      Anc (tr.HonestBlocksAt H) X (tr.state y (k + 1)).fg.F) :
+    Anc (tr.HonestBlocksAt H) A (tr.state y j).fg.F := by
+  rcases hsafe with hXF | hFX
+  · exact hAX.trans hXF
+  obtain ⟨k, hkj, hk⟩ := hacc (hFX.trans hXB)
+  have hgrow := geo.F_mono y j t ht htb hle hy
+  have hcache := hadopt k hkj hk ((hgrow k hkj.le).trans hFX)
+  exact hAX.trans (hcache.trans (hgrow (k + 1) (by omega)))
 
 end Consensus.Goldilocks.Obligations.Growing
 
