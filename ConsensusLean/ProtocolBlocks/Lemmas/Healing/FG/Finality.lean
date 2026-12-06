@@ -22,15 +22,18 @@ variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 /-- Along one block, the finalized pair and the pending pairs of the new state are old ones
 (pending, or the old finalized pair) or the old height's entry pair. -/
-private theorem step_pairs {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n} {B : FG.FGBlock gp.n}
-    (h : gp.stateTransition σ B = some σ') (Q : Nat × Nat → Prop)
+private theorem step_pairs {n : Nat} (test : Finset (Fin n) → Prop) [DecidablePred test]
+    (δt : Nat) {σ σ' : FG.ChainState n} {B : FG.FGBlock n}
+    (h : σ' = FG.QuorumStep.heightEvents test δt
+      { B.atts.foldl FG.ChainState.processAtt { σ with s := B.slot } with L := B.root })
+    (Q : Nat × Nat → Prop)
     (hp : ∀ p ∈ σ.pending, Q p) (hF : Q (σ.hF, σ.F)) (hE : Q (σ.h, σ.Th)) :
     (∀ p ∈ σ'.pending, Q p) ∧ Q (σ'.hF, σ'.F) := by
-  obtain ⟨-, rfl⟩ := gp.stateTransition_eq_some.1 h
+  rw [h]
   obtain ⟨f, p, t, he⟩ := FG.ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [he]
   dsimp only
-  obtain ⟨F, hF', σ₁, rfl, hFc, hcase⟩ := gp.heightEvents_cases
+  obtain ⟨F, hF', σ₁, rfl, hFc, hcase⟩ := FG.QuorumStep.heightEvents_cases test δt
     { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t }
   have hpend : ∀ r ∈ σ.pending.filter (fun p => hF' < p.1), Q r :=
     fun r hr => hp r (List.mem_of_mem_filter hr)
@@ -49,9 +52,17 @@ private theorem step_pairs {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n} {B :
   · exact ⟨hpend, hF₁⟩
   · exact ⟨hpend, hF₁⟩
 
-/-- The finalized pair is the initial pair or has a held self-entry witness. -/
-theorem fin_pair_self_entry (hr : st.Reachable acp₀) {X : NodeBlock P ACP}
-    (hX : X ∈ st.tree) :
+/-- Finalized pairs retain actual held self-entry witnesses for a coherent concrete
+parent-step trajectory. No stock transition or quorum-size assumption is needed. -/
+theorem FGStoreExecution.fin_pair_self_entry {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hgen : st.σ P.genesisRoot = FG.ChainState.init P.fg)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    (hentry : ∀ Y ∈ st.tree, ∃ A ∈ st.tree,
+      A.root = (st.σ Y.root).Th ∧ st.Anc A Y ∧
+      (st.σ A.root).h = (st.σ Y.root).h ∧ (st.σ A.root).Th = A.root)
+    {X : NodeBlock P ACP} (hX : st.Anc (P.genesisBlock acp₀) X) :
     ((st.σ X.root).F = P.genesisRoot ∧ (st.σ X.root).hF = 0) ∨ ∃ W ∈ st.tree,
       W.root = (st.σ X.root).F ∧ (st.σ W.root).h = (st.σ X.root).hF ∧
       (st.σ W.root).Th = W.root := by
@@ -60,17 +71,41 @@ theorem fin_pair_self_entry (hr : st.Reachable acp₀) {X : NodeBlock P ACP}
       W.root = p.2 ∧ (st.σ W.root).h = p.1 ∧ (st.σ W.root).Th = W.root
   suffices key : (∀ p ∈ (st.σ X.root).pending, Q p) ∧ Q ((st.σ X.root).hF, (st.σ X.root).F) from
     key.2
-  have hA := (Goldilocks.Store.accepted_tree P ACP acp₀ _ hr).2.2.2 X hX
-  clear hX
-  induction hA with
+  classical
+  induction hX with
   | refl =>
-    rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl, σ_genesis hr]
+    rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl, hgen]
     exact ⟨fun p hp => by simp [FG.ChainState.init] at hp, Or.inl ⟨rfl, rfl⟩⟩
   | tail _ hYW ih =>
-    obtain ⟨_, _, _, ht⟩ := step_σ hr hYW.2.1 hYW.2.2
-    obtain ⟨⟨E, hE, hEr, _, hEh, hET⟩, _⟩ :=
-      Goldilocks.Store.entry_state_of_source P ACP acp₀ _ hr _ hYW.1
-    exact step_pairs ht Q ih.1 ih.2 (Or.inr ⟨E, hE, hEr, hEh, hET.trans hEr.symm⟩)
+    have ht := (E.step_sound _ _ _ (hstep _ _ hYW.1 hYW.2.1 hYW.2.2)).2.2
+    rw [C.view_stateAt, C.view_stateAt, C.block_view] at ht
+    obtain ⟨A, hA, hAr, _, hAh, hAT⟩ := hentry _ hYW.1
+    exact @step_pairs P.n _ (Classical.decPred _) _ _ _ _ ht Q ih.1 ih.2
+      (Or.inr ⟨A, hA, hAr, hAh, hAT⟩)
+
+/-- The stock finalized pair is the initial pair or has a held self-entry witness. -/
+theorem fin_pair_self_entry (hr : st.Reachable acp₀) {X : NodeBlock P ACP}
+    (hX : X ∈ st.tree) :
+    ((st.σ X.root).F = P.genesisRoot ∧ (st.σ X.root).hF = 0) ∨ ∃ W ∈ st.tree,
+      W.root = (st.σ X.root).F ∧ (st.σ W.root).h = (st.σ X.root).hF ∧
+      (st.σ W.root).Th = W.root := by
+  let C := FGStoreExecution.stock hr
+  have hs : ∀ r, C.stateAt r = st.σ r := C.view_stateAt
+  have hb : ∀ B, C.embed B = B.fgView := C.block_view
+  refine C.fin_pair_self_entry (σ_genesis hr) ?_ ?_
+    ((Goldilocks.Store.accepted_tree P ACP acp₀ _ hr).2.2.2 X hX)
+  · intro Y Z hY hZ hp
+    rw [hs, hs, hb]
+    obtain ⟨Y', hY', hYr, ht⟩ := hr.step_σ hZ hp
+    have he : Y' = Y := Option.some.inj
+      ((hY' : st.blocks Y'.root = some Y').symm.trans
+        (hYr ▸ (hY : st.blocks Y.root = some Y)))
+    subst Y'
+    exact ht
+  · intro Y hY
+    obtain ⟨⟨A, hA, hAr, hAY, hAh, hAT⟩, _⟩ :=
+      Goldilocks.Store.entry_state_of_source P ACP acp₀ _ hr _ hY
+    exact ⟨A, hA, hAr, hAY, hAh, hAT.trans hAr.symm⟩
 
 end
 
