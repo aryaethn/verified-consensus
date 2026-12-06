@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OlderFastStatusWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlinePrefixWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallFloorWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlinePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineSameSlotCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
@@ -54,9 +55,10 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 in the seeded `olderFastStatusCarry_of_window`, the seed's floor `B.slot` replaced by `s₀ + k`: a
 fast lock live at `Q` has slot at least `Q.slot − k ≥ s₀ + k`. The written-lock induction's inputs
 at that floor are named (`hI1`–`hI4`, `hSD`), as are the proposer-specific facts the seed gave:
-its call's finalized block below the previous slot's honest HEAD targets (`ProposerFloorPrev`),
-comparable with an older live fast lock's target (`ProposerLockComparable`), and that lock's line
-in the proposer's viable frame (`OlderWindowLockLine`). The deadline prefix callbacks
+its call's finalized block below the previous slot's honest HEAD targets (`ProposerFloorPrev`), and
+an older live fast lock's line in the proposer's viable frame (`OlderWindowLockLine`). The
+finalized block's comparability with such a lock's target is seedless
+(`callFloor_head_comparable_of_window` at the lock's counted ballot). The deadline prefix callbacks
 (`deadline_prefix_of_frameWindow_warm`) follow the same pattern. -/
 
 public section
@@ -66,27 +68,6 @@ namespace Consensus.EpbsGoldilocks
 open Family
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
-
-/-- **Named input: an older live fast lock's target is comparable with the proposer's finalized
-block.** For a fast lock of slot in `[Q.slot − k, Q.slot − 2]` held at an honest cut before
-`ts(Q)`, the block of its target and the proposer's finalized block are comparable. -/
-def ProposerLockComparable (r : (epbsSystem ep V).Run) (i : Nat) (Q : Beacon (Fintype.card V)) :
-    Prop :=
-  ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
-    r.2.cutTime n < slotStart r Q.slot →
-    ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true → Q.slot - ep.k ≤ l.slot →
-      l.slot + 2 ≤ Q.slot → ∀ R ∈ HonestBlocks r, R.root = l.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F R ∨
-          Goldilocks.Anc (HonestBlocks r) R (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F
-
-theorem proposerLockComparable_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
-    ProposerLockComparable r i Q ↔ ∀ v n, n ≤ r.2.events.length →
-      r.2.point.HonestAt v (r.2.cutTime n) → r.2.cutTime n < slotStart r Q.slot →
-      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true → Q.slot - ep.k ≤ l.slot →
-        l.slot + 2 ≤ Q.slot → ∀ R ∈ HonestBlocks r, R.root = l.target.root →
-          Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F R ∨
-            Goldilocks.Anc (HonestBlocks r) R (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F :=
-  Iff.rfl
 
 /-- **Named input: an older live fast lock's line is in the proposer's viable frame** (the
 older-slot form of `WindowLockLine`). For such a lock, every block `R` of its target's root held
@@ -144,7 +125,7 @@ theorem olderFastStatusCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : P
       (slotStart r N + 2 * r.1.ΔAC))
     {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQN : Q.slot ≤ N)
     (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hFB : ProposerFloorPrev r i Q)
-    (hCmp : ProposerLockComparable r i Q) (hLine : OlderWindowLockLine r i Q) :
+    (hLine : OlderWindowLockLine r i Q) :
     OlderFastStatusCarry r Q := by
   rw [olderFastStatusCarry_iff]
   intro v n hn hvn hts l hl hf hk h2 hst
@@ -245,7 +226,41 @@ theorem olderFastStatusCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : P
   have hsplit : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r w i).node.fg.F R ∨
       (Goldilocks.Anc (HonestBlocks r) R (Reads.atCut r w i).node.fg.F ∧
         R ≠ (Reads.atCut r w i).node.fg.F) := by
-    rcases proposerLockComparable_iff.mp hCmp v n hn hvn hts l hl hf hk h2 R hR hRr with h | h
+    -- the counted ballot's target block `T` is above `R` and comparable with `F` (D1's H1)
+    obtain ⟨B0, -, hE⟩ := runExtends_iff.mp hlc
+    have hxe : l.target = ⟨R.root, l.target.status⟩ := by
+      cases hlt : l.target; rw [hlt] at hRr; simp only [Node.mk.injEq, and_true]; exact hRr.symm
+    rw [hxe] at hE
+    obtain ⟨T, hT, hTr, hRT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hR hE
+    have hct := (emittedAt_time hv hc).1
+    have hct' := (emittedAt_time hv hc).2
+    have hcH : r.2.point.HonestAt (r.2.key c.signer) (evtTime r ic) := fun hf =>
+      hch (r.2.point.faultyAt_mono (by
+        have := (show r.2.ExecutionValid from hv).in_horizon _
+          (List.getElem_mem (emittedAt_lt_length hv hc))
+        change r.2.cutTime (ic + 1) ≤ _
+        simp only [Model.Run.cutTime, List.getElem?_eq_getElem (emittedAt_lt_length hv hc)]
+        exact this.2) hf)
+    have hclo : slotStart r s₀ ≤ evtTime r ic := by
+      change slotStart r s₀ ≤ r.2.cutTime (ic + 1)
+      have := hmono (show s₀ ≤ c.slot by omega)
+      exact this.trans hct
+    have hchi : evtTime r ic ≤ slotStart r N + 2 * r.1.ΔAC := by
+      change r.2.cutTime (ic + 1) ≤ _
+      have := hmono (show c.slot ≤ N by omega)
+      change 4 * r.1.ΔAC * (c.slot : Time) ≤ 4 * r.1.ΔAC * (N : Time) at this
+      change r.2.cutTime (ic + 1) ≤ 4 * r.1.ΔAC * (N : Time) + 2 * r.1.ΔAC
+      linarith only [hct', this, hΔ]
+    have hFT := callFloor_head_comparable_of_window hW hh.1 hmargin h0 hyi hilo hihi hc hcH hclo
+      hchi hT hTr
+    have hFT' : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r w i).node.fg.F T ∨
+        Goldilocks.Anc (HonestBlocks r) T (Reads.atCut r w i).node.fg.F := hFT
+    have hRF0 : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r w i).node.fg.F R ∨
+        Goldilocks.Anc (HonestBlocks r) R (Reads.atCut r w i).node.fg.F := by
+      rcases hFT' with h | h
+      · exact Goldilocks.Anc.total (honestBlocks_coherent hh.1) h hRT
+      · exact Or.inr (hRT.trans h)
+    rcases hRF0 with h | h
     · exact Or.inl h
     · by_cases hne : R = (Reads.atCut r w i).node.fg.F
       · exact Or.inl (hne ▸ .refl)
