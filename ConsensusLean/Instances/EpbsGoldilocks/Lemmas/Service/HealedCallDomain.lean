@@ -162,15 +162,10 @@ private theorem beacon_of_nodesComparable (clean : CleanRun r) {x y : Node}
     obtain rfl : E = C := hinj hE hC hEr
     exact ⟨D, hD, hbind, hDE⟩
 
-/-- **The call witness of a recent healed write.** In a clean drained admissible run, let honest
-`y` hold at cut `e + 1` a lock `seed` of slot `m ≥ slot(g) + 2` with `x ⪯ seed.target`, `x` high,
-and `y` honest at a cut `k` no later than `z`. At every AC call of an event `j` of `y` with
-`e < j < k` whose pre-state holds `seed` retargeted to some `w ⪰ x`, and whose frame holds `x`'s
-block above its finalized block, `x` itself is in the call's domain, so the witness is `a = x`.
-A FULL `x` strictly below `w` has its payload ready from the FULL edge toward `w`
-(`armed_call_ready_below`); only a terminal FULL `x = w` needs readiness as a premise, which
-eventual sampling does not supply: the call may come before the writer's sample arrives. -/
-theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
+/-- **The call domain of a recent healed write.** The seed supplies the high line;
+the current target `w ⪰ x` need only be rooted in the call frame. A strict FULL prefix has
+its payload ready from the edge toward `w`; a terminal FULL prefix needs readiness as input. -/
+theorem recentHealedCall_domain_of_rooted (clean : CleanRun r) {g aR z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
     (hHigh : HighAt r (resetHeight r g) x.root)
@@ -180,14 +175,13 @@ theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
     {j p : Nat} (hej : e + 1 ≤ j) (hjk : j < k)
     {en : LogEntry (params (Reads.atCut r y j))} {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))}
     (he : (eventLog r y j)[p]? = some en) (hc : en.cut = .ac ℓ)
-    {w : Node} (hw : { seed with target := w } ∈ en.acPre.locks) (hxw : RunExtends r x w)
+    {w : Node} (hw : ∃ W ∈ (eraseFrame ℓ.frame).tree, W.root = w.root) (hxw : RunExtends r x w)
     (hroot : ∃ X ∈ (eraseFrame ℓ.frame).tree,
       (eraseFrame ℓ.frame).Anc (eraseFrame ℓ.frame).F X ∧ X.root = x.root)
     (hready : x.status = .full → w = x → ∀ B ∈ (eraseFrame ℓ.frame).tree, B.root = x.root →
       ReadyPayload B en.acPre.holds en.acPre.sampled id) :
     let Φ := eraseFrame ℓ.frame
-    ∃ a, Extends Φ x a ∧ Extends Φ a w ∧
-      AC.domain (params (Reads.atCut r y j)) en.acPre Φ Φ.tree a := by
+    Extends Φ x w ∧ AC.domain (params (Reads.atCut r y j)) en.acPre Φ Φ.tree x := by
   intro Φ
   have : Nonempty V := ⟨y⟩
   have hv := clean.1
@@ -218,10 +212,10 @@ theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
   have hsub : st.tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv hjl hyj
   have hheld : ∀ B ∈ st.tree, B ∈ HeldBlocks r := fun B h => honestBlocks_subset_held (hsub h)
   have hΦ : ℓ.frame = st.toFrame := acCall_frame_eq_replay he hc
-  change ∃ a, Extends (eraseFrame ℓ.frame) x a ∧ Extends (eraseFrame ℓ.frame) a w ∧
+  change Extends (eraseFrame ℓ.frame) x w ∧
     AC.domain (params (Reads.atCut r y j)) en.acPre (eraseFrame ℓ.frame)
-      (eraseFrame ℓ.frame).tree a
-  rw [hΦ] at hroot ⊢
+      (eraseFrame ℓ.frame).tree x
+  rw [hΦ] at hroot hw ⊢
   obtain ⟨_, ⟨X, ⟨hX, hFX⟩, rfl⟩, -, hXr⟩ := hroot
   change X.root = x.root at hXr
   have hXH := hsub hX
@@ -229,12 +223,8 @@ theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
     cast_high_of_highAt hv hnc hr hhi hX (hXr ▸ hHigh)
   -- `w`'s block is in the call frame, so `x ⪯ w` there
   have hxw' : Extends (eraseFrame st.toFrame) x w := by
-    obtain ⟨Xw, hXw, hXwr⟩ := (entry_lockChain hv y j p en he).1 _ hw
-    have hx' : ∃ X' ∈ (eraseFrame st.toFrame).tree, X'.root = x.root :=
-      ⟨_, ⟨X, ⟨hX, hFX⟩, rfl⟩, hXr⟩
-    exact frame_extends_of_runExtends hinj hr hsub hx'
-      ⟨_, frame_mem_of_runExtends hinj hr hsub hXw hx' hXwr.symm hxw, hXwr⟩ hxw
-  refine ⟨x, .refl, hxw', ?_⟩
+    exact frame_extends_of_runExtends hinj hr hsub ⟨_, ⟨X, ⟨hX, hFX⟩, rfl⟩, hXr⟩ hw hxw
+  refine ⟨hxw', ?_⟩
   have frame_anc : ∀ {B W : Beacon (Fintype.card V)}, st.Anc st.F B → st.Anc B W →
       st.toFrame.Anc B W := by
     intro B W hFB hBW
@@ -316,6 +306,40 @@ theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
         have hxwℓ : Extends (eraseFrame ℓ.frame) x w := by rw [hΦ]; exact hxw'
         exact armed_call_ready_below hv he hc hxwℓ (Ne.symm hwx) _ hXℓ (hxe ▸ .refl)
     exact ⟨eraseBlock X, hbV, hXr, Or.inr ⟨hR, hTop⟩⟩
+
+/-- **The call witness of a recent healed write.** A retargeted seed in the pre-state
+supplies the rooted target; the domain witness is exactly `x`. -/
+theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
+    (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (adm : Admissible ep r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
+    (hHigh : HighAt r (resetHeight r g) x.root)
+    (hseed : seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks) (hslot : seed.slot = m)
+    (hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ m) (hxs : RunExtends r x seed.target)
+    (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
+    {j p : Nat} (hej : e + 1 ≤ j) (hjk : j < k)
+    {en : LogEntry (params (Reads.atCut r y j))} {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))}
+    (he : (eventLog r y j)[p]? = some en) (hc : en.cut = .ac ℓ)
+    {w : Node} (hw : { seed with target := w } ∈ en.acPre.locks) (hxw : RunExtends r x w)
+    (hroot : ∃ X ∈ (eraseFrame ℓ.frame).tree,
+      (eraseFrame ℓ.frame).Anc (eraseFrame ℓ.frame).F X ∧ X.root = x.root)
+    (hready : x.status = .full → w = x → ∀ B ∈ (eraseFrame ℓ.frame).tree, B.root = x.root →
+      ReadyPayload B en.acPre.holds en.acPre.sampled id) :
+    let Φ := eraseFrame ℓ.frame
+    ∃ a, Extends Φ x a ∧ Extends Φ a w ∧
+      AC.domain (params (Reads.atCut r y j)) en.acPre Φ Φ.tree a := by
+  have hrw : ∃ W ∈ (eraseFrame ℓ.frame).tree, W.root = w.root := by
+    rw [acCall_frame_eq_replay he hc]
+    obtain ⟨W, hW, hWr⟩ := (entry_lockChain clean.1 y j p en he).1 _ hw
+    have hr := reachable_fgBeforeCall (r := r) y j p
+    have hsub := fgBeforeCall_honestBlocks clean.1 (hjk.trans_le hk.1)
+      (honestCut_of_le clean.1 hjk hk).2 (p := p)
+    have hinj := (heldBlocks_coherent clean.1 clean.2).1.mono (honestBlocks_subset_held (r := r))
+    have hx := (acCall_frame_eq_replay he hc) ▸ hroot
+    obtain ⟨X, hX, _, hXr⟩ := hx
+    exact ⟨eraseBlock W, frame_mem_of_runExtends hinj hr hsub hW ⟨X, hX, hXr⟩ hWr.symm hxw, hWr⟩
+  obtain ⟨hpath, hdom⟩ := recentHealedCall_domain_of_rooted clean drained adm hHigh hseed hslot
+    hσ hxs hk hkz hej hjk he hc hrw hxw hroot hready
+  exact ⟨x, .refl, hpath, hdom⟩
 
 /-- **The call witness for the PENDING prefix of a recent healed write** (`recentHealedCall_domain`
 at `⟨x.root, PENDING⟩`): no payload readiness is needed, so this covers a terminal FULL `x` held as

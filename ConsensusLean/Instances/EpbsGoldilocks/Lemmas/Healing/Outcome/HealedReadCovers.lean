@@ -30,11 +30,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedCallDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedReselect
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
@@ -42,6 +44,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WriteDomainSleepy
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -100,6 +103,37 @@ private theorem rooted_at_call_of_later_floor (clean : CleanRun r) {y : V} {j p 
     (reachable_fgBeforeCall (r := r) y j p) (fun _ hx => hheld (hsub hx))
     (Goldilocks.Anc.mono hheld (hFF.trans hFX)) hX
   exact ⟨⟨X, ⟨hX, h⟩, rfl⟩, anc_erase (frame_floor_anc h)⟩
+
+/-- A PENDING descendant held at the writer supplies readiness for its strict FULL prefix
+at every later call whose floor is still below the prefix. -/
+private theorem clip_full_ready_of_held_descendant (clean : CleanRun r)
+    {y : V} {e p j p' k : Nat} (hej : e < j) (hjk : j < k) (hk : HonestCut r y k)
+    {C X : Beacon (Fintype.card V)} (hC : C ∈ (fgBeforeCall r y e p).tree)
+    (hX : X ∈ (fgBeforeCall r y e p).tree)
+    (hFX : (Reads.atCut r y k).node.fg.Anc (Reads.atCut r y k).node.fg.F X)
+    (hxC : RunExtends r ⟨X.root, .full⟩ ⟨C.root, .pending⟩)
+    {en : LogEntry (params (Reads.atCut r y j))} {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))}
+    (he : (eventLog r y j)[p']? = some en) (hc : en.cut = .ac ℓ) :
+    ∀ B ∈ (eraseFrame ℓ.frame).tree, B.root = X.root →
+      ReadyPayload B en.acPre.holds en.acPre.sampled id := by
+  have hinj := (heldBlocks_coherent clean.1 clean.2).1.mono (honestBlocks_subset_held (r := r))
+  have hsub := store_subset_honestBlocks clean.1 hk.1 hk.2
+  have hi := (fgBeforeCall_tree_bounds (r := r) y j p').1
+  have he' := (fgBeforeCall_F_anc (r := r) y p hej).1
+  have hX' := rooted_at_call_of_later_floor clean hjk hk he hc (hi (he' hX)) hFX
+  have hpath : Extends (eraseFrame ℓ.frame) ⟨X.root, .full⟩ ⟨C.root, .pending⟩ := by
+    rw [acCall_frame_eq_replay he hc] at hX' ⊢
+    have hr := reachable_fgBeforeCall (r := r) y j p'
+    have hsub' := (fgBeforeCall_F_anc (r := r) y p' hjk).1.trans hsub
+    have hx : ∃ T ∈ (eraseFrame (fgBeforeCall r y j p').toFrame).tree,
+        T.root = X.root := ⟨eraseBlock X, hX'.1, rfl⟩
+    have hc' := frame_mem_of_runExtends (v := y) (j := j) hinj hr hsub'
+      (hi (he' hC)) (x := ⟨X.root, .full⟩) (y := ⟨C.root, .pending⟩) hx rfl hxC
+    exact frame_extends_of_runExtends (v := y) (j := j) hinj hr hsub' hx
+      ⟨eraseBlock C, hc', rfl⟩ hxC
+  intro B hB hBr
+  exact armed_call_ready_below clean.1 he hc hpath
+    (fun h => Status.noConfusion (congrArg Node.status h)) B hB (by rw [hBr])
 
 private theorem writer_prefix_held (clean : CleanRun r) {y : V} {e p k : Nat}
     (hek : e < k) (hk : HonestCut r y k) {x q : Node}
@@ -303,29 +337,7 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (drained : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (adm : Admissible ep r avail)
-    (recentPreCutoff : ∀ {y : V} {e p k : Nat} {x q : Node}, e < k →
-      HonestCut r y k → r.2.cutTime k ≤ z →
-      ∀ {en : LogEntry (params (Reads.atCut r y e))}
-        {ℓ : ACLabel (epbsAC (params (Reads.atCut r y e)))} {U : State (Fintype.card V)},
-      (eventLog r y e)[p]? = some en → en.cut = .ac ℓ → resetCut r g < evtTime r e →
-      let sp := params (Reads.atCut r y e)
-      let t := evtTime r e
-      let m := sp.slot t
-      OptimisticInput en ℓ t U →
-      Confirmation.optimisticSelect sp (eraseFrame ℓ.frame) t (AC.joined sp U t)
-        (AC.veto sp U (eraseFrame ℓ.frame) t) (U.headView (eraseFrame ℓ.frame) m ⊤) = some q →
-      RunExtends r x q → HighAt r (resetHeight r g) x.root →
-      let L := Reads.atCut r y k
-      ∀ {X : Beacon (Fintype.card V)}, X ∈ (fgBeforeCall r y e p).tree →
-      X.root = x.root → Goldilocks.Anc (HonestBlocks r) L.node.fg.F X →
-      X ∈ L.node.fg.tree →
-      (∃ seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks, seed.slot = m ∧ m + 2 ≤ seed.expiry ∧
-        RunExtends r x seed.target) →
-      (∀ j, e < j → j < k → r.2.events[j]?.map (·.node) = some y →
-        evtTime r j < 4 * r.1.ΔAC * m + 2 * r.1.ΔAC) →
-      ∃ l ∈ L.node.ac.locks, l.slot = m ∧ m ≤ l.expiry ∧ RunExtends r x l.target) :
-    HealedReadCovers r B z := by
+    (adm : Admissible ep r avail) : HealedReadCovers r B z := by
   refine healedReadCovers_iff.mpr fun y j k hjk hd hkz hj hk hne => ?_
   have : Nonempty V := ⟨y⟩
   have hhonj : HonestCut r y j := ⟨hj.1, hj.2.1⟩
@@ -513,8 +525,66 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
           change L.time < 4 * r.1.ΔAC * (m : Int) + 2 * r.1.ΔAC at hearly
           push_cast at hNext
           linarith
-        obtain ⟨l, hl, _, hle, hx⟩ := recentPreCutoff hek hhonk hkz he hc hreset hU hsel hxq hhigh
+        obtain ⟨l, hl, _, hle, hx⟩ := recentHealedLock_of_pre_cutoff clean drained adm
+          hek hhonk hkz he hc hreset hU hsel hxq hhigh
           hX'p hXr (hFX.mono hsub) hX ⟨seed, hs, hslot.symm ▸ hslt, hslot.symm ▸ hExpiry, hxseed⟩
+          (by
+            dsimp only
+            intro f hef hfk p' en' ℓ' he' hc' _ hjoin hdl hvoted A' hg hw
+            let sf := params (Reads.atCut r y f)
+            have hfl := hfk.trans_le hk.1
+            have htime := evtTime_le_evtTime clean.1 hef.le hfl
+            change evtTime r f ≤ sf.ts (sp.slot (evtTime r e)) + sf.Δ at hdl
+            have hfs : sf.slot (evtTime r f) = sp.slot (evtTime r e) := by
+              apply le_antisymm _ (params_slot_mono (Reads.atCut r y f) htime)
+              by_contra! hgt
+              have hnext := (ProtocolBlocks.ts_le_iff_le_slot sf (evtTime_nonneg clean.1 f)
+                ((sp.slot (evtTime r e) + 1 : Nat) : Int)).mpr (by exact_mod_cast hgt)
+              change 4 * r.1.ΔAC * ((sp.slot (evtTime r e) + 1 : Nat) : Int) ≤ _ at hnext
+              change _ ≤ 4 * r.1.ΔAC * (sp.slot (evtTime r e) : Int) + r.1.ΔAC at hdl
+              push_cast at hnext
+              linarith only [hdl, hnext, hΔ]
+            by_cases hde : evtTime r e < sp.ts (sp.slot (evtTime r e)) + sp.Δ
+            · have hF := committeeHonestHalf_of_healthy_gst clean.1 drained.2.2.1
+                (g_le_floor g _ (Int.mul_pos (by decide) hΔ))
+              have hσ' : (g / (4 * r.1.ΔAC)).toNat + 3 ≤ sp.slot (evtTime r e) := by
+                have h := (ProtocolBlocks.ts_le_iff_le_slot sp (evtTime_nonneg clean.1 e)
+                  (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int)).mp (by
+                    rw [resetCut_eq] at hreset
+                    exact hreset.le)
+                exact_mod_cast h
+              obtain ⟨C, _, _, _, _, _, _, _, _, _, hqC, hCp⟩ :=
+                write_early_ballot clean (earlyCastSlot_of_valid clean.1)
+                  (currentSlotPending_of_valid clean.1) hF he hc hehon hU hsel hσ' hde
+              have hxfull : x = ⟨X.root, .full⟩ := (Node.mk.injEq ..).mpr ⟨hXr.symm, hf⟩
+              have hready' := clip_full_ready_of_held_descendant clean hef hfk hhonk hCp hX'p hFX
+                (hxfull ▸ runExtends_trans hxq hqC) he' hc'
+              have hroot := rooted_at_call_of_later_floor clean hfk hhonk he' hc'
+                ((fgBeforeCall_tree_bounds (r := r) y f p').1
+                  ((fgBeforeCall_F_anc (r := r) y p hef).1 hX'p)) hFX
+              obtain ⟨w, hw, hws, hwe, hxw, hwr⟩ := hw
+              obtain ⟨hpath, hdom⟩ := recentHealedCall_domain_of_rooted clean drained adm hhigh
+                hs hslt hσ hxseed hhonk hkz (Nat.succ_le_of_lt hef) hfk he' hc'
+                hwr hxw ⟨eraseBlock X, hroot.1, hroot.2, hXr⟩
+                (fun _ _ T hT hTr => hready' T hT (hTr.trans hXr.symm))
+              have hfr := acCall_frame_eq_replay he' hc'
+              have hr := reachable_fgBeforeCall (r := r) y f p'
+              have hg' : AC.GrowsPayload en'.acPre A' :=
+                AC.growsPayload_iff.mpr ((AC.growsPayload_iff (A := eraseState en'.acPre)).mp hg)
+              obtain ⟨v, hvl, hvs, _, hve, hxv⟩ := AC.exists_live
+                (hfr ▸ AC.erase_finite hr) (hfr ▸ AC.erase_injOn hr) hw (hfs.symm ▸ hwe) hwr
+                (domain_of_growsPayload hdom hg') hpath
+              have hsub' := (fgBeforeCall_F_anc (r := r) y p' hfk).1.trans hsub
+              rw [hfr] at hxv
+              exact ⟨v, hvl, hvs.trans hws, hve.symm ▸ hwe,
+                runExtends_of_erase (Φ := (fgBeforeCall r y f p').toFrame)
+                  (fun _ hT => hsub' hT.1) ⟨X, hsub hX⟩ hxv⟩
+            · have hlate : sp.ts (sp.slot (evtTime r e)) + sp.Δ ≤ evtTime r e := le_of_not_gt hde
+              have htj : evtTime r f = evtTime r e := le_antisymm hdl (hlate.trans htime)
+                |>.trans (le_antisymm hlate (htime.trans hdl))
+              have hdl' := le_antisymm (htime.trans hdl) hlate
+              exact False.elim ((deadlineGuard_of_later_eq_write clean.1 hef hfl he hc hehon hU
+                hdl' htj he').elim (fun h => h hjoin) (fun h => hvoted (h.trans (congrArg _ hfs)))))
           (fun f _ hfk hfy => by
             obtain ⟨ev, hev, hnode⟩ := Option.map_eq_some_iff.mp hfy
             rw [hslot]
@@ -613,6 +683,15 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
     · have hxx : RunExtends r x x := ⟨X, hsub hX, .refl⟩
       exact healedHeadCovers_iff.mpr ((replay rfl hf hxx hread).imp id
         (fun h => h.trans (outputHead_extends_anchor hFΦ)))
+
+/-- The healed coverage input to the correctness assembly, from the drained opening. -/
+theorem healedReadCovers_of_drained (r : (epbsSystem ep V).Run) (g a : Time) (i : Nat)
+    (B : Beacon (Fintype.card V)) (z : Time) (clean : CleanRun r)
+    (hadm : ∃ avail, Admissible ep r avail) (hB : HonestProposal r i B)
+    (drained : DrainedAt ep r g a B.slot z) (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z) : HealedReadCovers r B z := by
+  obtain ⟨_, adm⟩ := hadm
+  exact healedReadCovers_of_window_inputs clean hB margin deadline drained adm
 
 end Consensus.EpbsGoldilocks
 
