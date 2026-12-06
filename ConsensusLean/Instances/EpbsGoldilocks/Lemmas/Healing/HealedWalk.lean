@@ -16,6 +16,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
 
 /-! # The raw walk at a healed read
 
@@ -208,7 +209,7 @@ theorem opening_anchor_comparable (hclean : CleanRun r) {g aR z : Time} {i : Nat
       (hσ.trans hexp)
 
 /-- **The raw walk's domain and splits on the line to a viable beacon.** At a cut whose frame holds
-`b` in its viable tree, with every frame block of a slot at most the cut clock's: every node
+`b` in its viable tree, `b` of a slot at most the cut clock's: every node
 between any `a` and `⟨b, PENDING⟩` is in the domain (`AC.domain_of_line`, FULL nodes by
 `regular_full_line_ready`), and every resolved node strictly between them is of an older slot,
 held in payload when FULL and one slot old (the `hdom` and `hsplit` premises of
@@ -218,8 +219,7 @@ theorem walk_line_of_viable (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat}
     (hb : b ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree)
     (hbv : b ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).viableTree
       (Goldilocks.Node.frame (Reads.atCut r y k).node).tree)
-    (hslot : ∀ D ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree,
-      D.slot ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time)
+    (hbs : b.slot ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time)
     (a : Node) :
     let L := Reads.atCut r y k
     let sp := Family.params L
@@ -248,9 +248,17 @@ theorem walk_line_of_viable (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat}
       have := extends_antisymm hTree hRoot hCb hback
       simp only [Node.mk.injEq] at this
       exact hst this.2
-    obtain ⟨st', D, hD, hbind, hist, -⟩ := extends_child hRoot hC hCb hne
+    obtain ⟨st', D, hD, hbind, hist, hDb⟩ := extends_child hRoot hC hCb hne
     have hCD : C.slot < D.slot := hbind.2.1
-    refine ⟨lt_of_lt_of_le hCD (hslot D hD), fun _ hfull => ?_⟩
+    obtain ⟨E, hE, hEr, hDE⟩ := anc_of_extends hRoot hD hDb
+    obtain rfl : E = b := hRoot hE hb hEr
+    have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).1
+    have hgeo : ∀ {P Q : Beacon (Fintype.card V)}, Goldilocks.ParentIn Φ.tree P Q →
+        P.slot < Q.slot := by
+      intro P Q ⟨hP, hQ, hpar⟩
+      exact (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1.2 P hP.1 Q hQ.1 hpar
+    have hDs : D.slot ≤ E.slot := slot_le_of_frame_anc hgeo hDE
+    refine ⟨lt_of_lt_of_le hCD (hDs.trans hbs), fun _ hfull => ?_⟩
     subst hfull
     obtain ⟨P, hP, hPb, -⟩ := hFull C hC hCb
     exact ⟨P, hP, hPb⟩
