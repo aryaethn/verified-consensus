@@ -590,6 +590,16 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReader
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredEarlyTimingLow
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredLockFast
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredLockProvenance
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredLockSlow
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredNamedEntryHeld
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredSlotScored
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkHighArm
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkReady
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkStamps
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepyLive
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepyRead
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepySafe
