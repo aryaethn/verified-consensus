@@ -1,6 +1,9 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
@@ -76,7 +79,86 @@ theorem restored_named_line_of_older_supporter {r : (epbsSystem ep V).Run} (clea
     ∀ B ∈ st.tree, st.Anc B E →
       A.targetStamp ⟨B.root, .pending⟩ <
         Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) := by
-  sorry
+  intro y st sp B hB hBE
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨len, hy, e₀, he₀, -⟩ := honestHeadAt_iff.mp cast
+  -- the freeze is `ts s + 3Δ`
+  have hf : Goldilocks.AC.freeze sp (sp.slot q.time) = 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+    rw [(cast_times hv hq hqv (by omega)).2.1, slot, Nat.add_sub_cancel]
+  -- `b`'s caster and its target block `D`
+  let w := r.2.key b.signer
+  obtain ⟨q₁, hq₁, ha₁, hw₁⟩ := emittedAt_iff.mp hb
+  obtain ⟨-, hkt, -, hkhi⟩ := head_cast_sends hv hq₁ ha₁
+  have hkl : k < r.2.events.length := emittedAt_lt_length hv hb
+  have hw : r.2.point.HonestAt w (evtTime r k) := hkt ▸ hw₁
+  obtain ⟨A₁, -, -, -, -, -, -, -, -, -, -, ⟨self, e₁, he₁, hm⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq₁ ha₁
+  obtain ⟨B₀, hB₀, hB₀r⟩ := tryHead_target_root A₁ q₁.frame q₁.time self
+    (cast_frame_F_mem r hv hq₁ ha₁) e₁ he₁ b hm
+  obtain ⟨D, hD, rfl⟩ := (tally_frame_retained r.2 hv w k hkl q₁ hq₁).2 hB₀
+  have hDr : D.root = b.target.root := hB₀r
+  have hDh : D ∈ HonestBlocks r := honestBlocks_of_cut hv ⟨hkl, hw⟩ hD
+  -- the call store is honest
+  have hst : st.tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv len hy
+  have hinj := honestBlocks_root_inj clean
+  -- `D` is above `E`, hence above the call store's finalized block
+  have hED : Goldilocks.Anc (HonestBlocks r) E D := by
+    obtain ⟨B1, -, hext⟩ := hEb
+    obtain ⟨C, hC, hCr, hXC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B1, ∅⟩) hinj (hst hE) hext
+    obtain rfl : C = D := hinj hC hDh (hCr.trans hDr.symm)
+    exact hXC
+  have hFD : Goldilocks.Anc (HonestBlocks r) st.F D := hFE.trans hED
+  -- `D` is in `y`'s store at a cut before the freeze
+  have early : ∃ k ≤ i, D ∈ (Reads.atCut r y k).node.fg.tree ∧
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+    rcases Family.tree_first w hD with h0 | ⟨i₁, hi₁, hn, hP1⟩
+    · refine ⟨0, Nat.zero_le _, h0, ?_⟩
+      change (0 : Time) < _
+      have : (0 : Time) ≤ 4 * r.1.ΔAC * s := by positivity
+      linarith
+    obtain ⟨hacc, -⟩ := Family.new_block hv w hn hP1
+    have hi₁k : i₁ ≤ k := by omega
+    have hwi₁ : r.2.point.HonestAt w (evtTime r i₁) := fun hf =>
+      hw (r.2.faultyAt_mono (Family.evtTime_le_evtTime hv hi₁k hkl) hf)
+    have hbs' : 4 * r.1.ΔAC * (b.slot : Int) ≤ 4 * r.1.ΔAC * s := by
+      have : (b.slot : Int) ≤ s := by exact_mod_cast hbs
+      nlinarith
+    have timeout : evtTime r i₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC :=
+      (Family.evtTime_le_evtTime hv hi₁k hkl).trans (by linarith)
+    have hd := restored_cast_prev_deadline hv cast slot awake restore timeout
+    obtain ⟨k₂, l, f, hki, hfk, hc, htime⟩ := post.relay _ _ _ hwi₁ hacc y i p hy
+      (List.getElem?_eq_some_iff.mp he₀).1 hd hFD
+    obtain ⟨q₂, hq₂, hvq₂, _⟩ := tally_of_honestHeadAt hv cast
+    have hr := head_cast_restarts hv hq₂ hvq₂
+    rw [slot, Nat.add_sub_cancel] at hr
+    have hk : k₂ ≤ i := hki.elim Nat.le_of_lt (fun h => h.1.le)
+    have hD' := Family.deadline_le (τ := max (evtTime r i₁) b₁) (δ := r.1.ΔAC)
+      (fun l hl hR => hr l (hl.trans hk) hR)
+    have hm : max (max (evtTime r i₁) b₁) (4 * r.1.ΔAC * s) ≤
+        4 * r.1.ΔAC * s + r.1.ΔAC :=
+      max_le (max_le timeout restore) (le_add_of_nonneg_right r.1.ΔAC_pos.le)
+    have hearly : evtTime r k₂ < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC :=
+      htime.trans_le (hD'.trans (by linarith))
+    have lo : 4 * r.1.ΔAC * v.slot ≤ evtTime r i :=
+      (emittedAt_time hv (emittedAt_of_honestHeadAt hv cast)).1
+    rw [slot] at lo
+    push_cast at lo
+    have hlt : k₂ < i := lt_of_le_of_ne hk (fun heq => by subst k₂; linarith)
+    have hacc' : AcceptAt r y k₂ D := ⟨hlt.trans len, f, List.mem_of_getElem? hfk, hc⟩
+    exact ⟨k₂ + 1, hlt, Family.accept_tree hv hacc', hearly⟩
+  obtain ⟨k', hki, hDk, hkf⟩ := early
+  -- `B` is below `D` in that store
+  have hBD : Goldilocks.Anc (HonestBlocks r) B D :=
+    (Goldilocks.Anc.mono hst hBE).trans hED
+  have hcoh := heldBlocks_coherent hv clean.2
+  have hstk := store_anc_of_held_anc hcoh (Goldilocks.Anc.mono honestBlocks_subset_held hBD) hDk
+  have hBk : B ∈ (Reads.atCut r y k').node.fg.tree := by
+    by_cases h : B = D
+    · exact h ▸ hDk
+    · exact (hstk.mem h).1
+  rw [hf]
+  exact cast_pending_stamp_of_early_cut hv len hki hBk hkf hKeep
 
 open Classical in
 /-- **An entry below a current-slot honest HEAD is below a current-slot block of the call
