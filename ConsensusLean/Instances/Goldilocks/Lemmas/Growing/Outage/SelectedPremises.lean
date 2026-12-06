@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.GrowingPremises
 
@@ -87,6 +88,8 @@ structure OutageLockPremisesWith (law : OnBlockLaw sp.toParams (Payload sp.n))
   geometry : Generic.HeldStoreGeometry horizon tr H
   acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini
   pairing : Compose.EventPairing labels
+  calendar : Compose.TickCalendar labels
+  eventLaws : Compose.SelectedEventLaws tr H labels
   signingSources : ∀ d, 0 ≤ d → Compose.AttestSources (H d) (tr.upTo d)
   factsFG : Generic.SelectedQuorumFacts Kfg tr H
   cacheBudget : ∀ y i t d cfg Q root j,

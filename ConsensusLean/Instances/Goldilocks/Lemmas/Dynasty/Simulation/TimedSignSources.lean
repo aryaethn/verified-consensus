@@ -493,8 +493,8 @@ theorem timedMicroState_sign_source (v : V) (i k : Nat) (t : Time)
 
 theorem nativeTrace_sign_source (y : Fin (Fintype.card V)) (k : Nat)
     (C : (goldilocksNode (S.params (pubOf E) hn)).Blk)
-    (a : FG.Att (Fintype.card V))
-    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.attest C (some a)))) :
+    (signed : Option (FG.Att (Fintype.card V)))
+    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.attest C signed))) :
     ∃ j, k = j + 1 ∧ ∃ l : ACLabel (goldilocksNode (S.params (pubOf E) hn)),
       (nativeTrace S P rho hn).CallAt y j (.ac l) ∧ l.call = .toFG ∧
       (nativeTrace S P rho hn).time j = (nativeTrace S P rho hn).time k ∧
@@ -506,7 +506,7 @@ theorem nativeTrace_sign_source (y : Fin (Fintype.card V)) (k : Nat)
   obtain ⟨i, q, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc.2
   have ht := nativeTrace_at S P rho hn he hg
   obtain ⟨j, hj, l, hl, hcall, htarget, hfg⟩ :=
-    timedMicroState_sign_source S P rho hn e.node i q _ C (some a) hg
+    timedMicroState_sign_source S P rho hn e.node i q _ C signed hg
   have hp := nativeTrace_at S P rho hn he hl
   have hy : y = rho.ownKey e.node := hc.1.symm.trans hnode
   have hq := (List.getElem?_eq_some_iff.mp hg).1
@@ -530,7 +530,7 @@ theorem nativeTrace_attestSources
   rw [Compose.attestSources_iff]
   intro y _ k C a hcall
   obtain ⟨j, hj, l, hl, hcall, htime, htarget, hfg⟩ :=
-    nativeTrace_sign_source S P rho hn y k C a ((hc y k _).mp hcall)
+    nativeTrace_sign_source S P rho hn y k C (some a) ((hc y k _).mp hcall)
   refine ⟨j, hj, l, (hc y j _).mpr hl, hcall, ?_, ?_, ?_⟩
   · rw [ht, ht]; exact htime
   · rw [hs, project_eq, ht]; exact htarget
