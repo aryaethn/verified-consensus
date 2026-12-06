@@ -351,8 +351,10 @@ block `Bx` be stamped in `A` before the freeze. Then the call frame has a viable
 `Bx` whose whole line is in the voter walk's domain set; for a non-PENDING `X`, `W` is `X`'s
 block or above `X` with `X`'s binding. `W` is `Bx` when viable; otherwise it is the viable
 height entry at the height below the top that an honest row names, above `Bx`
-(`viable_or_named_above`), and only then are the blocks below it needed in the domain set
-(`timing`: stamped before the freeze or below a current-slot block). -/
+(`viable_or_named_above`), and only then is `timing` needed: either the blocks below that entry
+are in the domain set (stamped before the freeze or below a current-slot block), or a viable
+current-slot block above `Bx` (with `X` below it when `X` is not PENDING) heads the line
+instead. -/
 theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
     {y : V} {i p : Nat} (hi : HonestCut r y (i + 1)) {X : Node} {Bx : Beacon (Fintype.card V)}
     (hBx : Bx ∈ (fgBeforeCall r y i p).tree) (hBxr : Bx.root = X.root)
@@ -371,12 +373,17 @@ theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : Out
       ((fgBeforeCall r y i p).σ E.root).Th = E.root →
       (∃ Y ∈ (fgBeforeCall r y i p).tree, ∃ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) ∧ row.T = E.root) →
-      ∀ B ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc B E →
-      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
-        (Family.params (Reads.atCut r y i)) ((Family.params (Reads.atCut r y i)).slot t)) ∨
+      (∀ B ∈ (fgBeforeCall r y i p).tree, (fgBeforeCall r y i p).Anc B E →
+        A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+          (Family.params (Reads.atCut r y i)) ((Family.params (Reads.atCut r y i)).slot t)) ∨
+        ∃ C ∈ (fgBeforeCall r y i p).tree,
+          (fgBeforeCall r y i p).Anc (fgBeforeCall r y i p).F C ∧
+          C.slot = (Family.params (Reads.atCut r y i)).slot t ∧ (fgBeforeCall r y i p).Anc B C) ∨
       ∃ C ∈ (fgBeforeCall r y i p).tree,
         (fgBeforeCall r y i p).Anc (fgBeforeCall r y i p).F C ∧
-        C.slot = (Family.params (Reads.atCut r y i)).slot t ∧ (fgBeforeCall r y i p).Anc B C) :
+        C.slot = (Family.params (Reads.atCut r y i)).slot t ∧
+        (fgBeforeCall r y i p).IsViable C ∧ (fgBeforeCall r y i p).Anc Bx C ∧
+        (X.status ≠ .pending → RunExtends r X ⟨C.root, .pending⟩)) :
     let st := fgBeforeCall r y i p
     let Φ := eraseFrame st.toFrame
     ∃ W ∈ Φ.tree, W ∈ Φ.viableHeads ∧ Φ.Anc (eraseBlock Bx) W ∧
@@ -455,13 +462,23 @@ theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : Out
   rcases viable_or_named_above hr hq hBx hTargets with
     hv' | ⟨E, hE, hBxE, hEv, hEh, hET, Y, hY, a, ha, haH, haT⟩
   · exact (hv hv').elim
+  have hsub : st.tree ⊆ HonestBlocks r := hHon
+  have hxE : ∃ Z ∈ Φ.tree, Z.root = X.root := ⟨eraseBlock Bx, ⟨Bx, hBxF, rfl⟩, hBxr⟩
+  rcases timing hv E hE hBxE hEv hEh hET ⟨Y, hY, a, ha, haH, haT⟩ with
+    hline | ⟨C, hC, hFC, hCs, hCv, hBxC, hrun⟩
+  swap
+  · -- a viable current-slot block above `Bx` heads the line
+    have hCF : C ∈ st.toFrame.tree := ⟨hC, hFC⟩
+    refine ⟨eraseBlock C, ⟨C, hCF, rfl⟩, ⟨C, ⟨hC, hFC, hCv⟩, rfl⟩,
+      anc_erase (Φ := st.toFrame) (Goldilocks.Anc.restrict hFBx hBxC),
+      lineBelow hC hFC (fun B _ hBC => Or.inr ⟨C, hC, hFC, hCs, hBC⟩), fun hs => Or.inr ?_⟩
+    exact frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hsub hxE
+      ⟨eraseBlock C, ⟨C, hCF, rfl⟩, rfl⟩ (hrun hs)
   have hFE := hFBx.trans hBxE
   have hEF : E ∈ st.toFrame.tree := ⟨hE, hFE⟩
   refine ⟨eraseBlock E, ⟨E, hEF, rfl⟩, ⟨E, ⟨hE, hFE, hEv⟩, rfl⟩,
     anc_erase (Φ := st.toFrame) (Goldilocks.Anc.restrict hFBx hBxE),
-    lineBelow hE hFE (timing hv E hE hBxE hEv hEh hET ⟨Y, hY, a, ha, haH, haT⟩), fun _ => ?_⟩
-  have hsub : st.tree ⊆ HonestBlocks r := hHon
-  have hxE : ∃ Z ∈ Φ.tree, Z.root = X.root := ⟨eraseBlock Bx, ⟨Bx, hBxF, rfl⟩, hBxr⟩
+    lineBelow hE hFE hline, fun _ => ?_⟩
   have hyE : ∃ Z ∈ Φ.tree, Z.root = (⟨(eraseBlock E).root, .pending⟩ : Node).root :=
     ⟨eraseBlock E, ⟨E, hEF, rfl⟩, rfl⟩
   have hcmp := rows Y hY a ha haH
@@ -534,15 +551,22 @@ theorem restored_cast_walk_domain_ready_of (clean : CleanRun r)
       ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).Th = E.root →
       (∃ Y ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree, ∃ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) ∧ row.T = E.root) →
-      ∀ B ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
-      (fgBeforeCall r (r.2.key v.signer) i p).Anc B E →
-      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
-        (Family.params (Reads.atCut r (r.2.key v.signer) i))
-        ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time)) ∨
+      (∀ B ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
+        (fgBeforeCall r (r.2.key v.signer) i p).Anc B E →
+        A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+          (Family.params (Reads.atCut r (r.2.key v.signer) i))
+          ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time)) ∨
+        ∃ C ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
+          (fgBeforeCall r (r.2.key v.signer) i p).Anc
+            (fgBeforeCall r (r.2.key v.signer) i p).F C ∧
+          C.slot = (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time ∧
+          (fgBeforeCall r (r.2.key v.signer) i p).Anc B C) ∨
       ∃ C ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
         (fgBeforeCall r (r.2.key v.signer) i p).Anc (fgBeforeCall r (r.2.key v.signer) i p).F C ∧
         C.slot = (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time ∧
-        (fgBeforeCall r (r.2.key v.signer) i p).Anc B C)
+        (fgBeforeCall r (r.2.key v.signer) i p).IsViable C ∧
+        (fgBeforeCall r (r.2.key v.signer) i p).Anc Bx C ∧
+        (P.status ≠ .pending → RunExtends r P ⟨C.root, .pending⟩))
     (fullStamp : u.target.status = .full →
       A.targetStamp u.target < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
         (Family.params (Reads.atCut r (r.2.key v.signer) i))
