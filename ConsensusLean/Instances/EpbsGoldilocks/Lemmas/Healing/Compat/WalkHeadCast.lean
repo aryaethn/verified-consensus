@@ -9,7 +9,8 @@ floor). `HonestHeadPresented` states that the fallback never fires: for every ho
 there is a state `A` on which `tryHead` emits the ballot, whose walk head `H` is ready in that
 sense, and the ballot targets `present H`. `HonestHeadWalkHead` adds, for casts in a
 fixed-viability window, that `H`'s beacon is a viable head of the cast frame or has a viable
-current-slot child. Both are named inputs here. -/
+current-slot child. Both assume a run healthy from `g`, with `g` before the cast's previous slot
+(the deadline cast is then the tick's, `deadline_cast_is_tick`). Both are named inputs here. -/
 
 public section
 
@@ -21,9 +22,11 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 emitted a HEAD ballot `a`, some state `A` on which `tryHead` emits `a` in the cast frame has every
 FULL edge below its walk head `H` sampled before the deadline (so `tryHead` does not fall back),
 and `a.target = present H`. -/
-def HonestHeadPresented (r : (epbsSystem ep V).Run) : Prop :=
+def HonestHeadPresented (r : (epbsSystem ep V).Run) (g : Time) : Prop :=
+  (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
   ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
     q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
+    g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
     let sp := Family.params (Reads.atCut r y j)
     ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
       let H := (AC.walk sp A q.frame q.time false).2.1
@@ -32,9 +35,12 @@ def HonestHeadPresented (r : (epbsSystem ep V).Run) : Prop :=
           (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
       a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time)
 
-theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} : HonestHeadPresented r ↔
+theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} {g : Time} :
+    HonestHeadPresented r g ↔
+    (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
+      g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
       let sp := Family.params (Reads.atCut r y j)
       ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
         let H := (AC.walk sp A q.frame q.time false).2.1
@@ -48,10 +54,12 @@ theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} : HonestHeadPresente
 As `HonestHeadPresented`, and in addition `H`'s beacon is a viable head of the cast frame, or it
 has a current-slot child that is (the fresh-FULL gate case: a FULL child whose envelope came
 after the freeze stops the walk at its PENDING parent, adv6 §50). -/
-def HonestHeadWalkHead (r : (epbsSystem ep V).Run) (P : V → Nat → Prop) : Prop :=
+def HonestHeadWalkHead (r : (epbsSystem ep V).Run) (g : Time) (P : V → Nat → Prop) : Prop :=
+  (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
   ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
     P y j → q ∈ Reads.talliesAt r y j → q.emittedHead = some a →
     r.2.point.HonestAt y q.time →
+    g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
     let sp := Family.params (Reads.atCut r y j)
     ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
       let H := (AC.walk sp A q.frame q.time false).2.1
@@ -63,11 +71,13 @@ def HonestHeadWalkHead (r : (epbsSystem ep V).Run) (P : V → Nat → Prop) : Pr
         ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
           C.slot = sp.slot q.time)
 
-theorem honestHeadWalkHead_iff {r : (epbsSystem ep V).Run} {P : V → Nat → Prop} :
-    HonestHeadWalkHead r P ↔
+theorem honestHeadWalkHead_iff {r : (epbsSystem ep V).Run} {g : Time} {P : V → Nat → Prop} :
+    HonestHeadWalkHead r g P ↔
+    (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       P y j → q ∈ Reads.talliesAt r y j → q.emittedHead = some a →
       r.2.point.HonestAt y q.time →
+      g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
       let sp := Family.params (Reads.atCut r y j)
       ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
         let H := (AC.walk sp A q.frame q.time false).2.1
