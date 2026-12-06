@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransp
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
@@ -28,7 +29,8 @@ carried by the other's counted ballot at the refined level (`StatusCarried`), an
 same slot is comparable with the seed (`boundedSource_sameSlot`). So every high honest target is at
 or below `x`'s block or at or above a child binding `x`'s status, which puts `x`'s block on a
 viable line of the call store (`viable_line_substore`; for PENDING `x`, the beacon line of
-`ProtocolBlocks.mem_viableTree_of_line`). A FULL `x` also needs its payload ready at the call. -/
+`ProtocolBlocks.mem_viableTree_of_line`). A FULL `x` also needs its payload ready at the call;
+below the lock target that is the call store's FULL edge. -/
 
 public section
 
@@ -164,8 +166,10 @@ private theorem beacon_of_nodesComparable (clean : CleanRun r) {x y : Node}
 `y` hold at cut `e + 1` a lock `seed` of slot `m ≥ slot(g) + 2` with `x ⪯ seed.target`, `x` high,
 and `y` honest at a cut `k` no later than `z`. At every AC call of an event `j` of `y` with
 `e < j < k` whose pre-state holds `seed` retargeted to some `w ⪰ x`, and whose frame holds `x`'s
-block above its finalized block, `x` itself is in the call's domain (with its payload ready at the
-call when `x` is FULL), so the witness is `a = x`. -/
+block above its finalized block, `x` itself is in the call's domain, so the witness is `a = x`.
+A FULL `x` strictly below `w` has its payload ready from the FULL edge toward `w`
+(`armed_call_ready_below`); only a terminal FULL `x = w` needs readiness as a premise, which
+eventual sampling does not supply: the call may come before the writer's sample arrives. -/
 theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
     (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
@@ -179,7 +183,7 @@ theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
     {w : Node} (hw : { seed with target := w } ∈ en.acPre.locks) (hxw : RunExtends r x w)
     (hroot : ∃ X ∈ (eraseFrame ℓ.frame).tree,
       (eraseFrame ℓ.frame).Anc (eraseFrame ℓ.frame).F X ∧ X.root = x.root)
-    (hready : x.status = .full → ∀ B ∈ (eraseFrame ℓ.frame).tree, B.root = x.root →
+    (hready : x.status = .full → w = x → ∀ B ∈ (eraseFrame ℓ.frame).tree, B.root = x.root →
       ReadyPayload B en.acPre.holds en.acPre.sampled id) :
     let Φ := eraseFrame ℓ.frame
     ∃ a, Extends Φ x a ∧ Extends Φ a w ∧
@@ -217,7 +221,7 @@ theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
   change ∃ a, Extends (eraseFrame ℓ.frame) x a ∧ Extends (eraseFrame ℓ.frame) a w ∧
     AC.domain (params (Reads.atCut r y j)) en.acPre (eraseFrame ℓ.frame)
       (eraseFrame ℓ.frame).tree a
-  rw [hΦ] at hroot hready ⊢
+  rw [hΦ] at hroot ⊢
   obtain ⟨_, ⟨X, ⟨hX, hFX⟩, rfl⟩, -, hXr⟩ := hroot
   change X.root = x.root at hXr
   have hXH := hsub hX
@@ -296,7 +300,22 @@ theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
     obtain ⟨hbV, hTop⟩ := viable_line_substore hv drained (k := j + 1) (by omega) hCst st hr hTk hX
       hFX hh (S := (eraseFrame st.toFrame).tree) (fun _ => ⟨X, ⟨hX, hFX⟩, rfl⟩)
       (fun _ _ _ _ _ _ _ _ B hB hXB _ => ⟨B, ⟨hB, hFX.trans hXB⟩, rfl⟩)
-    exact ⟨eraseBlock X, hbV, hXr, Or.inr ⟨fun hf => hready hf _ ⟨X, ⟨hX, hFX⟩, rfl⟩ hXr, hTop⟩⟩
+    -- readiness: a FULL edge of the call store toward `w`, or the premise when `w = x`
+    have hXℓ : eraseBlock X ∈ (eraseFrame ℓ.frame).tree := by
+      rw [hΦ]; exact ⟨X, ⟨hX, hFX⟩, rfl⟩
+    have hR : x.status = .full →
+        ReadyPayload (eraseBlock X) en.acPre.holds en.acPre.sampled id := by
+      intro hf
+      by_cases hwx : w = x
+      · exact hready hf hwx _ hXℓ hXr
+      · have hxe : x = ⟨(eraseBlock X).root, .full⟩ := by
+          obtain ⟨xr, xs⟩ := x
+          change xs = .full at hf
+          change X.root = xr at hXr
+          rw [hf, ← hXr]; rfl
+        have hxwℓ : Extends (eraseFrame ℓ.frame) x w := by rw [hΦ]; exact hxw'
+        exact armed_call_ready_below hv he hc hxwℓ (Ne.symm hwx) _ hXℓ (hxe ▸ .refl)
+    exact ⟨eraseBlock X, hbV, hXr, Or.inr ⟨hR, hTop⟩⟩
 
 end Consensus.EpbsGoldilocks
 
