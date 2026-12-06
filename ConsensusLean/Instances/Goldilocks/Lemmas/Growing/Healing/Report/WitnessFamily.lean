@@ -2,6 +2,7 @@ module
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ServiceCarry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.StoreCache
@@ -20,6 +21,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularS
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 
 public section
@@ -42,6 +44,22 @@ variable {sp : ACParams}
   {ini : Fin sp.n → (goldilocksNode sp).State} {hold : Time}
 
 /-- An early frame block is genesis or comes from an AC acceptance before the relay cutoff. -/
+theorem early_frame_source_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {w : Fin sp.n} {a : Nat} (hw : w ∈ H (tr.time a))
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt w a ell)
+    {t : Time} (ha : tr.time a < t) {Q : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hQ : Q ∈ ell.frame.tree) :
+    Q.root = sp.genesisRoot ∨ ∃ z q, z ∈ H (tr.time q) ∧
+      tr.projAC.AcceptAt z q Q ∧ tr.time q < t := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg a)).localRun
+  rcases AC.frame_acceptedU hr.toU hw a
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩) Q hQ with hg | ⟨k, hka, hk⟩
+  · exact Or.inl hg
+  exact Or.inr ⟨w, k, hac.localRun.antitone (hac.localRun.time_mono hka) hw,
+    (ACTrace.upTo_acceptAt.mp hk).2, (hac.localRun.time_mono hka).trans_lt ha⟩
+
+/-- Stock frame-block provenance does not require a no-collision hypothesis. -/
 theorem early_frame_source_at
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     {w : Fin sp.n} {a : Nat} (hw : w ∈ H (tr.time a))
@@ -59,10 +77,18 @@ theorem early_frame_source_at
   exact Or.inr ⟨w, k + 1, htk.symm ▸ hwk, (ACTrace.upTo_acceptAt.mp hacc).2,
     htk.symm ▸ (hrun.time_mono hka.le).trans_lt ha⟩
 
-private theorem witness_stamp_at
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) {g ΔF b : Time} (hsvc : ResetService tr H g ΔF b hold)
-    (hcatch : CatchRun tr H g (2 * sp.Δ)) {s : Nat} (hm : gbar g ≤ sp.ts s)
+/-- Native service retains an early frame witness with a pre-freeze read-point stamp. -/
+theorem witness_stamp_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {g : Time} {s : Nat}
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts s + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ)
+    (hm : gbar g ≤ sp.ts s)
     {w y : Fin sp.n} {a i : Nat} (hw : w ∈ H (tr.time a)) (hy : y ∈ H (tr.time i))
     {ellw ell : ACLabel (goldilocksNode sp)} (hcw : tr.projAC.CallAt w a ellw)
     (hat : tr.time a < sp.ts s + 2 * sp.Δ)
@@ -70,8 +96,10 @@ private theorem witness_stamp_at
     {e : AC.Em sp (List (FG.Att sp.n))} (hc : AC.CastAt tr.projAC y i ell e)
     (hs : e.msg.slot = s + 1) (hFQ : Anc (tr.HonestBlocksAt H) ell.frame.F Q) :
     Q ∈ ell.frame.tree ∧ e.readPoint.blockStamp Q.root < AC.ETime.of (AC.freeze sp (s + 1)) := by
-  have ht0 := hrun.time_nonneg i
-  have hr := (Compose.Growing.acRun_upTo hrun hnc ht0).localRun
+  have ht0 := hac.localRun.time_nonneg i
+  change 0 ≤ tr.time i at ht0
+  have hr := (hac.upTo ht0).localRun
+  change ACLocalRun _ (H (tr.time i)) _ (tr.projAC.upTo (tr.time i)) _ at hr
   have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
   have hslot : sp.slot (tr.time i) = s + 1 := (AC.castAt_specU hr.toU hy hc').2.1.symm.trans hs
   have hti : sp.ts (s + 1 : Nat) ≤ tr.time i :=
@@ -88,17 +116,19 @@ private theorem witness_stamp_at
       exact hjoined
     intro k hk hrestart
     have h := (AC.joined_awakeU sp _ (H (tr.time i)) _ _ hr.toU y hy i ell hc'.1 hj).2 k hk
-      (ACTrace.upTo_restartAt.mpr ⟨hrun.time_mono hk, hrestart⟩)
+      (ACTrace.upTo_restartAt.mpr ⟨hac.localRun.time_mono hk, hrestart⟩)
     change tr.time k ≤ sp.ts ((sp.slot (tr.time i) : Int) - 1) at h
     simpa only [hslot, show ((s + 1 : Nat) : Int) - 1 = s by omega] using h
-  obtain ⟨hQt, ha⟩ := UnanimousStep.relay_before_freeze_at hrun hnc hsvc hcatch hm hy hc.1 hti hrs
-    ((Compose.Growing.frameIn_at hrun hnc hw hcw).2 hQw)
-    (early_frame_source_at hrun hw hcw hat hQw) hFQ
+  have hwa := (hac.upTo (hac.localRun.time_nonneg a)).localRun
+  have hcwa := (Trace.upTo_callAt _).mpr ⟨le_rfl, hcw⟩
+  obtain ⟨hQt, ha⟩ := UnanimousStep.relay_before_freeze_atWith hac hsync hcatch hm hy hc.1 hti hrs
+    ((AC.frameIn_of_callAt hwa hw hcwa).2 hQw)
+    (early_frame_source_atWith hac hw hcw hat hQw) hFQ
   have hacc : AC.AcceptedBefore (tr.projAC.upTo (tr.time i)) y Q (AC.freeze sp (s + 1)) := by
     rw [hfz]
     exact ha.imp_right fun ⟨k, hki, hk, ht⟩ =>
-      ⟨k, ACTrace.upTo_acceptAt.mpr ⟨hrun.time_mono hki, hk⟩, ht⟩
-  have hstamp := AC.readPoint_blockStamp_lt_of_acceptedBefore hr hrun.vstart hy hc' hQt
+      ⟨k, ACTrace.upTo_acceptAt.mpr ⟨hac.localRun.time_mono hki, hk⟩, ht⟩
+  have hstamp := AC.readPoint_blockStamp_lt_of_acceptedBefore hr hac.vstart hy hc' hQt
     (by simpa only [hs] using hacc)
     (fun k hk hrk => by
       have h := hrs k hk (ACTrace.upTo_restartAt.mp hrk).2
@@ -108,6 +138,23 @@ private theorem witness_stamp_at
     (by change AC.freeze sp e.msg.slot ≤ tr.time i; rw [hs, hfz];
         linarith only [hti, hts, hΔ])
   exact ⟨hQt, by simpa only [hs] using hstamp⟩
+
+private theorem witness_stamp_at
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : Compose.NoCollRun dg tr) {g ΔF b : Time} (hsvc : ResetService tr H g ΔF b hold)
+    (hcatch : CatchRun tr H g (2 * sp.Δ)) {s : Nat} (hm : gbar g ≤ sp.ts s)
+    {w y : Fin sp.n} {a i : Nat} (hw : w ∈ H (tr.time a)) (hy : y ∈ H (tr.time i))
+    {ellw ell : ACLabel (goldilocksNode sp)} (hcw : tr.projAC.CallAt w a ellw)
+    (hat : tr.time a < sp.ts s + 2 * sp.Δ)
+    {Q : AC.Blk sp.n (List (FG.Att sp.n))} (hQw : Q ∈ ellw.frame.tree)
+    {e : AC.Em sp (List (FG.Att sp.n))} (hc : AC.CastAt tr.projAC y i ell e)
+    (hs : e.msg.slot = s + 1) (hFQ : Anc (tr.HonestBlocksAt H) ell.frame.F Q) :
+    Q ∈ ell.frame.tree ∧ e.readPoint.blockStamp Q.root < AC.ETime.of (AC.freeze sp (s + 1)) :=
+  witness_stamp_atWith (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    (KernelProof.service_syncACAt hrun hsvc le_rfl)
+    (fun _ _ _ hw ha ht _ _ _ hy hc hi hanc =>
+      KernelProof.service_catch_at hrun hcatch hw ha ht hy hc hi hanc)
+    hm hw hy hcw hat hQw hc hs hFQ
 
 theorem witness_voterBlockTree_at
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
@@ -300,6 +347,34 @@ theorem _root_.Consensus.Goldilocks.Generic.FrameWindow.finalized_below_descenda
 /-- **The frame geometry of a held witness at a reader's cut**: for a reader honest at its call
 holding a descendant `Q` of `X` with `F ⪯ Q` and `Q` P-U viable in its store, either `X` is below
 its finalized tip, or `X` and `Q` are in its frame above `F` with `Q` a P-U viable head. -/
+theorem witness_frame_of_held_atWith {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) {ell : ACLabel (goldilocksNode sp)}
+    (hc : tr.projAC.CallAt y i ell)
+    {X Q : AC.Blk sp.n (List (FG.Att sp.n))} (hQt : Q ∈ ell.frame.tree)
+    (hvQ : Q ∈ ell.frame.viableHeads)
+    (hFQ : Anc (tr.HonestBlocksAt H) ell.frame.F Q)
+    (hXQ : Anc (tr.HonestBlocksAt H) X Q) :
+    Anc (tr.HonestBlocksAt H) X ell.frame.F ∨
+      (Anc (tr.HonestBlocksAt H) ell.frame.F X ∧ X ∈ ell.frame.tree ∧
+        ell.frame.Anc ell.frame.F X ∧ Q ∈ ell.frame.tree ∧ Q ∈ ell.frame.viableHeads ∧
+        ell.frame.Anc X Q) := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hc' := (Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩
+  have hΦ := (AC.frameIn_of_callAt hr hy hc').1
+  have hsub := (AC.frameIn_of_callAt hr hy hc').2
+  have hU := hac.localRun.coherent
+  rcases AC.anc_total hU hFQ hXQ with hFX | hXF
+  swap
+  · exact Or.inl hXF
+  have hXt := AC.frame_mem_of_between sp hU hΦ hsub hQt hXQ hFX
+  have hXQf := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hsub hXt hXQ hQt
+  have hFt : ell.frame.F ∈ ell.frame.tree := hΦ.rooted.1
+  refine Or.inr ⟨hFX, hXt, ?_, hQt, hvQ, hXQf⟩
+  apply ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hsub hFt _ hXt
+  exact hFX
+
+/-- The stock call frame instantiates native held-witness geometry. -/
 theorem witness_frame_of_held
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : Compose.NoCollRun dg tr)
@@ -315,32 +390,16 @@ theorem witness_frame_of_held
         ell.frame.Anc X Q) := by
   have ht := hrun.time_nonneg i
   have hb : ∀ q < i, tr.time q ≤ tr.time i := fun _ hq => hrun.time_mono hq.le
-  have hU := Compose.Growing.honestBlocksAt_coherent hrun hnc
-  rw [Compose.Growing.frame_of_projAC_at hrun hy hc]
-  rcases AC.anc_total hU hFQ hXQ with hFX | hXF
-  swap
-  · exact Or.inl (by rwa [Node.frame_eq, Store.toFrame_F])
-  have hΦ := Compose.Growing.frameOK_at hrun ht hy hb
-  have hsub : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocksAt H := by
-    rw [Node.frame_eq, Store.toFrame_tree]
-    exact fun _ h => ⟨y, i, tr.time i, ht, hb, hy, h.1⟩
-  have hXy := Growing.mem_of_honest_anc_at hrun hnc ht hb hy hXQ hQy
-  have hFXs := Growing.store_anc_of_honest_anc_at hrun hnc ht hb hy hFX hXy
-  have hFQs := Growing.store_anc_of_honest_anc_at hrun hnc ht hb hy (hFX.trans hXQ) hQy
-  have hXt : X ∈ (Node.frame (tr.state y i)).tree := by
-    rw [Node.frame_eq, Store.toFrame_tree]; exact ⟨hXy, hFXs⟩
-  have hQt : Q ∈ (Node.frame (tr.state y i)).tree := by
-    rw [Node.frame_eq, Store.toFrame_tree]; exact ⟨hQy, hFQs⟩
-  have hvQ : Q ∈ (Node.frame (tr.state y i)).viableHeads := by
-    rw [Node.frame_eq, Store.toFrame_viableHeads]
-    exact ⟨hQy, hFQs, hv⟩
-  have hXQf := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hsub hXt hXQ hQt
-  have hFt : (Node.frame (tr.state y i)).F ∈ (Node.frame (tr.state y i)).tree :=
-    hΦ.rooted.1
-  refine Or.inr ⟨by rwa [Node.frame_eq, Store.toFrame_F], hXt, ?_, hQt, hvQ, hXQf⟩
-  apply ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hsub hFt _ hXt
-  rw [Node.frame_eq, Store.toFrame_F]
-  exact hFX
+  have hFs := Growing.store_anc_of_honest_anc_at hrun hnc ht hb hy hFQ hQy
+  have hframe := Compose.Growing.frame_of_projAC_at hrun hy hc
+  apply witness_frame_of_held_atWith (Compose.Growing.goldilocks_ac_projection_from hrun hnc)
+    hy hc (Q := Q)
+  · rw [hframe, Node.frame_eq, Store.toFrame_tree]
+    exact ⟨hQy, hFs⟩
+  · rw [hframe, Node.frame_eq, Store.toFrame_viableHeads]
+    exact ⟨hQy, hFs, hv⟩
+  · simpa only [hframe, Node.frame_eq, Store.toFrame_F] using hFQ
+  · exact hXQ
 
 /-- In a `Generic.FrameWindow`, a held block carrying the P-U witness clause at the reader is P-U
 viable in the reader's store. -/
