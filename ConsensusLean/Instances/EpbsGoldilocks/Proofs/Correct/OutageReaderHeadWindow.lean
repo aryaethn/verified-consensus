@@ -7,6 +7,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import Mathlib.Tactic.Ring
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -276,6 +283,71 @@ theorem head_holder_cast_resolved {r : (epbsSystem ep V).Run} {avail : PayloadId
     ∀ q ∈ H, ∃ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i ∧ v.signer = q ∧
       v.slot = σ ∧ v ∈ (L.node.ac.headView Φ σ ⊤).support := by
   sorry
+
+open Classical in
+/-- **`OutageReaderHeadInWindow` from the head domain** (its unfolded statement). The raw head
+follows the scored slot's majority: the ready holders' casts are held and resolved
+(`head_holder_cast_resolved`) and above `a` (the slot-indexed carry, the scored slot being after
+the first restored one), and outnumber the opponents (`head_cover_counts`); the anchor and domain
+conditions are `OutageReaderHeadDomain`. -/
+theorem outageReaderHeadInWindow_of_domain' (domain : OutageReaderHeadDomain ep V) :
+    OutagePostWindowCarry ep V →
+    ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
+      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+      b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
+      let k := ((epbsSystem ep V).trace r).endCut t
+      let a := confirmedRead r x T
+      let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+      let sp := Family.params (Reads.atCut r y k)
+      outageReaderHeadDeadline r y k ≤ outageWinEnd sp b₁ r.2.horizon →
+      Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k) := by
+  intro carry r avail T b₀ b₁ x y t clean adm hout pre post hx ht hy k a Φ sp _ hfloor
+  have hv := clean.1
+  have hnc := clean.2
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
+  obtain ⟨d1, d2, d3⟩ := domain r clean adm hout pre post hx ht hy hfloor
+  obtain ⟨hgt, -, -⟩ := head_scoredSlot_gt_restored hv hout hy ht hn
+  obtain ⟨hcover, hcount, honest⟩ := head_cover_counts hv hout hy ht Φ
+  have deliver := head_holder_cast_resolved clean adm hout pre post hy ht
+  have hcarry := outagePostWindowCarry_iff.mp carry r clean adm hout pre post hx
+  have hk : k ≤ r.2.events.length :=
+    Nat.findGreatest_le (P := fun n => r.2.cutTime n ≤ t) r.2.events.length
+  have hkt : r.2.cutTime k ≤ t := cutTime_endCut_le hv hy.1
+  have hyk : r.2.point.HonestAt y (r.2.cutTime k) := fun hf =>
+    hy.2.2.1 (r.2.point.faultyAt_mono hkt hf)
+  let L := Reads.atCut r y k
+  have hFΦ : Φ.F ∈ Φ.tree :=
+    ⟨(blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2, .refl⟩
+  have haΦ : ∃ B ∈ Φ.tree, B.root = a.root := root_of_extends ⟨Φ.F, hFΦ, rfl⟩ hfloor
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).1
+  have hsub := store_subset_honestBlocks hv hk hyk
+  -- the scored slot is nonzero
+  have hgt' : outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ <
+      (if sp.ts (sp.slot L.time) + 2 * sp.Δ ≤ L.time then sp.slot L.time
+        else sp.slot L.time - 1) := hgt
+  have hs0 : sp.slot L.time ≠ 0 := by
+    intro h0
+    rw [h0] at hgt'
+    split_ifs at hgt' <;> omega
+  refine headReadAtCut_extends_of_majority ⟨d1, d2, d3, ?_⟩
+  rw [head_scoreView_eq sp L.node.ac Φ L.time hs0]
+  refine head_majority_of_resolved_holders hv hk hcount honest hcover fun q hq => ?_
+  obtain ⟨v, i, hE, hvq, hvs, hsupp⟩ := deliver q hq
+  refine ⟨v, hsupp, hvq, ?_⟩
+  have hta : RunExtends r a v.target := hcarry v i hE (Or.inl (by rw [hvs]; exact hgt))
+  have hvΦ : ∃ B ∈ Φ.tree, B.root = v.target.root := by
+    have h' := hsupp
+    simp only [State.headView, Pool.read] at h'
+    change v ∈ List.filter _ _ at h'
+    have h := of_decide_eq_true (List.mem_filter.mp h').2
+    beta_reduce at h
+    unfold State.headStamp at h
+    split_ifs at h with hc
+    · obtain ⟨B, hB, hBr, -⟩ := hc
+      exact ⟨B, hB, hBr⟩
+    · exact absurd h (lt_irrefl _)
+  exact extends_raw_of_erase (runExtends_to_frame hv hnc hr hsub haΦ hvΦ hta)
 
 end Consensus.EpbsGoldilocks.Correct
 
