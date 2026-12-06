@@ -4983,3 +4983,8 @@ faulty seats are 3 < 10/3, and the faulty timing is legal.
     `walkDomain = some (a, inDomain)` (AC.lean:221).
   - An older PENDING head whose EMPTY is not in the walk domain is cast as ⟨B,PENDING⟩.
 - For A3's review: the liveness and "never cross an edge" assessment is in §52.
+
+**§53 corrected by §61.** §53's "no frozen statement fails without the guard" is wrong. §53 checked the
+single-presentation run of §50. The holder/non-holder run of §61 combines presentation with a
+faulty-induced split in lock holding, and it falsifies `HealthyReadPoint.proposal` (and likely
+`heal_after_reset` and `report_follow`). So the guard is a correctness fix, not proof economy.
