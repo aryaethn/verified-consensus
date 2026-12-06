@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 
 /-! # An honest call's finalized block and the honest HEADs of a frame window, without a seed
 
@@ -63,24 +65,32 @@ theorem callFloor_head_comparable_of_window {lo hi : Time} {M : Nat} {top : Prop
       Anc (HonestBlocks r) D (fgBeforeCall r w k p).F := by
   obtain ⟨W, -, hFW, hDW⟩ :=
     callFloor_head_common_of_window hW hclean hmargin hp hw hkl hkh ha hy hil hih hD hDr
-  exact Anc.total (honestBlocks_coherent hclean) hFW hDW
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
+    fun _ ⟨z, l, _, _, _, _, _, hz⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, l, hz⟩
+  exact Goldilocks.Anc.total hcoh hFW hDW
 
-/-- **Named input: an honest HEAD's target block is viable in its cast store.** For every HEAD
-emitted at event `i` in `[lo, hi]` by a node honest then, its target block is held and viable in
-one of the event's call stores. -/
+/-- **Named input: an honest HEAD's target block is viable in its cast store, or has a viable
+child of the HEAD's slot there.** For every HEAD emitted at event `i` in `[lo, hi]` by a node
+honest then, its target block is held in one of the event's call stores and is viable there, or
+some held child of it of the HEAD's own slot is viable there (an equivocating proposer's current
+child may be viable while the target is not). -/
 def HonestHeadTargetViable (r : (epbsSystem ep V).Run) (lo hi : Time) : Prop :=
   ∀ a i, EmittedAt r a i → r.2.point.HonestAt (r.2.key a.signer) (evtTime r i) →
     lo ≤ evtTime r i → evtTime r i ≤ hi → ∀ D ∈ HonestBlocks r, D.root = a.target.root →
       ∃ q, q < (eventLog r (r.2.key a.signer) i).length ∧
         D ∈ (fgBeforeCall r (r.2.key a.signer) i q).tree ∧
-        (fgBeforeCall r (r.2.key a.signer) i q).IsViable D
+        ((fgBeforeCall r (r.2.key a.signer) i q).IsViable D ∨
+          ∃ C ∈ (fgBeforeCall r (r.2.key a.signer) i q).tree, C.parent = some D.root ∧
+            C.slot = a.slot ∧ (fgBeforeCall r (r.2.key a.signer) i q).IsViable C)
 
 theorem honestHeadTargetViable_iff {lo hi : Time} : HonestHeadTargetViable r lo hi ↔
     ∀ a i, EmittedAt r a i → r.2.point.HonestAt (r.2.key a.signer) (evtTime r i) →
       lo ≤ evtTime r i → evtTime r i ≤ hi → ∀ D ∈ HonestBlocks r, D.root = a.target.root →
         ∃ q, q < (eventLog r (r.2.key a.signer) i).length ∧
           D ∈ (fgBeforeCall r (r.2.key a.signer) i q).tree ∧
-          (fgBeforeCall r (r.2.key a.signer) i q).IsViable D := Iff.rfl
+          ((fgBeforeCall r (r.2.key a.signer) i q).IsViable D ∨
+            ∃ C ∈ (fgBeforeCall r (r.2.key a.signer) i q).tree, C.parent = some D.root ∧
+              C.slot = a.slot ∧ (fgBeforeCall r (r.2.key a.signer) i q).IsViable C) := Iff.rfl
 
 /-- **An honest call's finalized block is below a HEAD target block held in the voter's cast
 store** that is viable there, or above the call's justified height, or above the height its
@@ -106,7 +116,9 @@ theorem callFloor_below_head_of_held {g lo hi : Time} {M : Nat} {top : Prop}
   · exact close_floor_anc_of_low_finalized hh hq hx hD hk hw hX hXF hlt
 
 /-- **H2: an honest call's finalized block is below every honest HEAD's target block** in a
-frame window, given `HonestHeadTargetViable` (`callFloor_below_head_of_held`). -/
+frame window, given `HonestHeadTargetViable`, when the call's finalized block is of a slot below
+the HEAD's. A viable target is above the floor (`callFloor_below_head_of_held`); otherwise its
+viable child of the HEAD's slot is, and the floor, of an older slot, is not that child. -/
 theorem callFloor_below_head_of_viable {g lo hi : Time} {M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hh : HealthyRun r g)
     (hvia : HonestHeadTargetViable r lo hi)
@@ -115,10 +127,19 @@ theorem callFloor_below_head_of_viable {g lo hi : Time} {M : Nat} {top : Prop}
     {a : HeadVote (Fintype.card V)} {i : Nat} (ha : EmittedAt r a i)
     (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r i))
     (hil : lo ≤ evtTime r i) (hih : evtTime r i ≤ hi)
+    (hFs : (fgBeforeCall r w k p).F.slot < a.slot)
     {D : Beacon (Fintype.card V)} (hD : D ∈ HonestBlocks r) (hDr : D.root = a.target.root) :
     Anc (HonestBlocks r) (fgBeforeCall r w k p).F D := by
-  obtain ⟨q, hq, hDs, hV⟩ := hvia a i ha hy hil hih D hD hDr
-  exact callFloor_below_head_of_held hW hh hp hw hkl hkh hq hy hil hih hDs (Or.inl hV)
+  obtain ⟨q, hq, hDs, hV | ⟨C, hC, hCD, hCs, hCV⟩⟩ := hvia a i ha hy hil hih D hD hDr
+  · exact callFloor_below_head_of_held hW hh hp hw hkl hkh hq hy hil hih hDs (Or.inl hV)
+  have hFC := callFloor_below_head_of_held hW hh hp hw hkl hkh hq hy hil hih hC (Or.inl hCV)
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hh.1.1 hh.1.2).1.mono honestBlocks_subset_held
+  rcases hFC.cases_tail with he | ⟨P, hFP, hPC⟩
+  · rw [← he] at hFs; omega
+  · obtain ⟨hP, -, hpar⟩ := hPC
+    obtain rfl : P = D := hinj hP hD (Option.some.inj (hpar.symm.trans hCD))
+    exact hFP
 
 end Consensus.EpbsGoldilocks
 
