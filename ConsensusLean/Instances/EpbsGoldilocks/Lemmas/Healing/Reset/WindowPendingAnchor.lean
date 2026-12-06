@@ -54,6 +54,16 @@ def CastLockOrigins (r : (epbsSystem ep V).Run) (v : V) (j : Nat) (a : HeadVote 
         l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
         i = j))
 
+theorem castLockOrigins_iff {v : V} {j : Nat} {a : HeadVote (Fintype.card V)}
+    {A : State (Fintype.card V)} : CastLockOrigins r v j a A ↔
+    ∀ l ∈ A.locks,
+      (∃ b k, k < j ∧ EmittedAt r b k ∧ b.slot = a.slot ∧ RunExtends r l.target b.target) ∨
+      (l.slot < a.slot ∧ ∃ i p x, WrittenBy r l (j + 1) v i p x ∧
+        (p.kind = .regular → l.slot + 2 ≤ a.slot) ∧ (p.kind = .optimistic → l.fast = true) ∧
+        ((∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+          l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+          i = j)) := Iff.rfl
+
 open Classical in
 /-- **Cast state with lock origins.** One state is both the cast state of an emitted HEAD and a
 walk input whose locks are each below an earlier ballot of the cast slot or below a recorded
@@ -222,6 +232,10 @@ regular rows of its window (`slowLock_window_atCut`). -/
 def HeldLock (r : (epbsSystem ep V).Run) (l : Lock) (n : Nat) : Prop :=
   ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
     l ∈ (Reads.atCut r v n).node.ac.locks
+
+theorem heldLock_iff {l : Lock} {n : Nat} : HeldLock r l n ↔
+    ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
+      l ∈ (Reads.atCut r v n).node.ac.locks := Iff.rfl
 
 /-- **The written locks with saved-row provenance for slow sources**: written locks of floor `σ`
 held by `z` whose slow members are held locks. Every slow written lock the window callers build
