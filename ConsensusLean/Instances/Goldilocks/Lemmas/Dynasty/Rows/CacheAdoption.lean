@@ -156,6 +156,64 @@ theorem native_finalized_cover {V : Type} [Fintype V] [DecidableEq V]
     lt'
   exact store_lift_ancestry hb' (subB.trans endB) coh.1 (cover.mono endB) hW
 
+private theorem native_accept_update {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) {y : Fin (Fintype.card V)} {k : Nat}
+    {B : AsChainShape.Blk (S.params (Model.pubOf E) hn)}
+    (hc : (Simulation.nativeTrace S P rho hn).CallAt y k (.fg (.block B true))) :
+    ((Simulation.nativeTrace S P rho hn).state y k).fg.onBlock AsChainShape.encodeAC B =
+      some ((Simulation.nativeTrace S P rho hn).state y (k + 1)).fg := by
+  classical
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := Simulation.nativeTrace_origin S P rho hn hc.2
+  obtain ⟨next, ha, _, _⟩ := Simulation.timedMicroState_accept_next S P rho hn e.node i j _ B hg
+  have ht := Simulation.nativeTrace_at S P rho hn he hg
+  have hs : (Simulation.nativeTrace S P rho hn).state y k =
+      Simulation.timedMicroState S P rho hn e.node i j := by
+    rw [← hc.1, hnode, hk]
+    exact Simulation.nativeTrace_state_at S P rho hn he (List.getElem?_eq_some_iff.mp hg).1.le
+  rw [hs]
+  conv_rhs => rw [Trace.state,
+    ite_eq_left ⟨hc.1, by rw [hc.2]; simp⟩, hk, ht.2.2.2.2.2,
+    Simulation.timedMicroState_succ S P rho hn e.node i j hg, Node.cutPost_fg_store]
+  simp only [ha, Option.getD_some]
+
+/-- Actual selected admission caches its replay finalization. Strict-height
+coverage is derived at the same native post-cut, not supplied by the caller. -/
+theorem native_accepted_finality_cached {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    {y : Fin (Fintype.card V)} {k : Nat} {t : Time}
+    (ht : 0 ≤ t)
+    (hi : ∀ q < k + 1,
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    {B X : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
+    (hc : (Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).CallAt y k (.fg (.block B true)))
+    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y (k + 1)).fg.tree)
+    (hroot : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y (k + 1)).fg.σ B.root).F)
+    (hFX : ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y (k + 1)).fg.toStore.Anc
+        ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+          run.2 hn).state y k).fg.F X) :
+    ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y (k + 1)).fg.toStore.Anc X
+        ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+          run.2 hn).state y (k + 1)).fg.F := by
+  let policy := fun n => (P n).toFGPolicy
+  apply accepted_finality_cached
+    (Simulation.nativeTrace_store_reachable S policy run.2 hn y k)
+    (native_accept_update S policy run.2 hn hc) hX hroot hFX
+  intro W hW hlt
+  exact native_finalized_cover S P run hn hv hcol hb y y (k + 1) (k + 1) t t
+    ht hi hy ht hi hy (Simulation.nativeTrace_accept_mem S policy run.2 hn hc)
+    hX hW hroot hlt
+
 end Consensus.Goldilocks.Dynasty
 
 end
