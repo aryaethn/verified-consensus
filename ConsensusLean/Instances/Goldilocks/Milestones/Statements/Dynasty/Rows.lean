@@ -41,7 +41,7 @@ def FinalMonotone : Prop :=
 def Accountable : Prop :=
   let F := AsChainShape.dynamicAdapter S cfg C
   let base := K.toCapabilityContract.base
-  ∀ M ∈ C.supports,
+  K.toCapabilityContract.advertisement V = some C → ∀ M ∈ C.supports,
     ∀ g, schema.output .final = some g → (Sys (F.shape M) V).Holds (fun _ => True)
       (fun r => Valset.AccountablySafe _ M (F.interface M) r base.params.α g)
 
