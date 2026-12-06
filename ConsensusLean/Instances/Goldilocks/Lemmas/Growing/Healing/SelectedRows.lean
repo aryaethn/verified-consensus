@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 
 public section
 
@@ -84,6 +85,141 @@ theorem selected_row_signers_of_reports (facts : Generic.SelectedQuorumFacts K t
   intro z hz
   have hzH := (Finset.mem_filter.mp hz).2
   exact ⟨hzH, hreports z (facts.H_antitone hde hzH)⟩
+
+/-- Report rows retain their original signing bound while honest supply is charged
+at the later quarantine/consumption horizon. -/
+theorem selected_exact_report_rows (facts : Generic.SelectedQuorumFacts K tr H)
+    {cfg : ι} {cutZ d e : Time} (hde : d ≤ e)
+    (hbudget : facts.LiveBudget cfg (max cutZ e))
+    (σ : FG.ChainState P.n) (root : Nat)
+    (hreports : ∀ z ∈ H (max cutZ d), ∃ k a, tr.SignAt z k a ∧ a.val = z ∧
+      tr.time k ≤ d ∧ a.h = σ.h ∧ a.T = root ∧ a.timeout = false ∧
+      (σ.previousHeightJustified → a.fin = some (σ.hj, σ.J))) :
+    ∃ ids : Finset (Fin P.n), (K.model cfg).Q ids ∧
+      ∀ z ∈ ids, z ∈ H (max cutZ e) ∧ ∃ k a, tr.SignAt z k a ∧ a.val = z ∧
+        tr.time k ≤ d ∧ a.h = σ.h ∧ a.T = root ∧ a.timeout = false ∧
+        (σ.previousHeightJustified → a.fin = some (σ.hj, σ.J)) := by
+  classical
+  refine ⟨Finset.univ.filter (· ∈ H (max cutZ e)),
+    facts.honest_supply cfg (max cutZ e) hbudget, ?_⟩
+  intro z hz
+  have hh := (Finset.mem_filter.mp hz).2
+  exact ⟨hh, hreports z (facts.H_antitone (max_le_max le_rfl hde) hh)⟩
+
+/-- Finalized ancestry between independently honest observations. Crossing exposes
+certificates at the same finalized height; both live budgets use the later cut. -/
+theorem selected_finalized_anc_obs (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {y x : Fin P.n} {m i : Nat} {u t : Time}
+    (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
+    (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsafe : ∀ Z ∈ (tr.state y m).fg.tree, ∀ a ∈ Z.fgPayload,
+      ∀ V ∈ (tr.state x i).fg.tree, ∀ b ∈ V.fgPayload,
+        a.val ∈ H (max u t) → ¬ FG.slashable a b)
+    {X F W : A.Blk} (hX : X ∈ (tr.state y m).fg.tree)
+    (hF : F ∈ (tr.state y m).fg.tree) (hFr : F.root = ((tr.state y m).fg.σ X.root).F)
+    (hW : W ∈ (tr.state x i).fg.tree)
+    (hlt : ((tr.state y m).fg.σ X.root).hF < ((tr.state x i).fg.σ W.root).h) :
+    Anc (tr.HonestBlocksAt H) F W := by
+  by_contra hn
+  have hsub : (tr.state x i).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ h => ⟨x, i, t, ht, hxtime, hx, h⟩
+  have hoff : ∀ Y ∈ (tr.state x i).fg.tree, (tr.state x i).fg.Anc Y W → Y.root ≠ F.root := by
+    intro Y hY hYW he
+    have hFY : F = Y := hcoh.1 ⟨y, m, u, hu, hytime, hy, hF⟩ (hsub hY) he.symm
+    exact hn (hFY ▸ hYW.mono hsub)
+  obtain ⟨R, cfg, cfg', Q, Q', hc, hc', hrows⟩ :=
+    crossing.finalized y m u x i t hu hytime hy ht hxtime hx X F W hX hFr hW hlt hoff
+  have hb := hby cfg _ _ _ hc
+  have hb' := hbx cfg' _ _ _ hc'
+  obtain ⟨v, hv, hh⟩ := facts.share cfg cfg' (max u t) Q Q'
+    (facts.compat y m cfg Q _ _ x i cfg' Q' R (max u t) hc hc' hb hb') hb hb'
+    (facts.counted_quorum y m cfg Q _ _ hc) (facts.counted_quorum x i cfg' Q' R _ hc')
+  obtain ⟨a, ⟨Z, hZ, _, ha⟩, b, ⟨V, hV, _, hb⟩, hav, hab⟩ := hrows v hv
+  exact hsafe Z hZ a ha V hV b hb (hav ▸ hh) hab
+
+/-- Equal justified heights at independent observations name the same root.
+No compatibility between certificates at different heights is presumed. -/
+theorem selected_justified_roots_eq_obs (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {y x : Fin P.n} {m i : Nat} {u t : Time}
+    (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
+    (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hsafe : ∀ Z ∈ (tr.state y m).fg.tree, ∀ a ∈ Z.fgPayload,
+      ∀ V ∈ (tr.state x i).fg.tree, ∀ b ∈ V.fgPayload,
+        a.val ∈ H (max u t) → ¬ FG.slashable a b)
+    {B B' : A.Blk} (hB : B ∈ (tr.state y m).fg.tree) (hB' : B' ∈ (tr.state x i).fg.tree)
+    (he : ((tr.state y m).fg.σ B.root).hj = ((tr.state x i).fg.σ B'.root).hj) :
+    ((tr.state y m).fg.σ B.root).J = ((tr.state x i).fg.σ B'.root).J := by
+  by_contra hn
+  obtain ⟨cfg, cfg', Q, Q', hc, hc', hrows⟩ :=
+    crossing.justified y m u x i t hu hytime hy ht hxtime hx B B' hB hB' he hn
+  have hb := hby cfg _ _ _ hc
+  have hb' := hbx cfg' _ _ _ hc'
+  obtain ⟨v, hv, hh⟩ := facts.share cfg cfg' (max u t) Q Q'
+    (facts.compat y m cfg Q _ _ x i cfg' Q' _ (max u t) hc hc' hb hb') hb hb'
+    (facts.counted_quorum y m cfg Q _ _ hc) (facts.counted_quorum x i cfg' Q' _ _ hc')
+  obtain ⟨a, ⟨Z, hZ, _, ha⟩, b, ⟨V, hV, _, hb⟩, hav, hab⟩ := hrows v hv
+  exact hsafe Z hZ a ha V hV b hb (hav ▸ hh) hab
+
+/-- Cached finality is below every higher held entry. The cache supplier retains
+the actual finalizing carrier and its height bound, not an ancestry conclusion. -/
+theorem selected_finalized_below_of_hj_lt_at (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {y x : Fin P.n} {m i : Nat} {u t : Time}
+    (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
+    (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsafe : ∀ Z ∈ (tr.state y m).fg.tree, ∀ a ∈ Z.fgPayload,
+      ∀ V ∈ (tr.state x i).fg.tree, ∀ b ∈ V.fgPayload,
+        a.val ∈ H (max u t) → ¬ FG.slashable a b)
+    (hF : (tr.state y m).fg.F ∈ (tr.state y m).fg.tree)
+    (hcache : ∃ X ∈ (tr.state y m).fg.tree,
+      (tr.state y m).fg.F.root = ((tr.state y m).fg.σ X.root).F ∧
+        ((tr.state y m).fg.σ X.root).hF ≤ (tr.state y m).fg.hj)
+    {W : A.Blk} (hW : W ∈ (tr.state x i).fg.tree)
+    (hgt : (tr.state y m).fg.hj < ((tr.state x i).fg.σ W.root).h) :
+    Anc (tr.HonestBlocksAt H) (tr.state y m).fg.F W := by
+  obtain ⟨X, hX, hFr, hbound⟩ := hcache
+  exact selected_finalized_anc_obs facts crossing hu hytime hy ht hxtime hx hby hbx
+    hcoh hsafe hX hF hFr hW (hbound.trans_lt hgt)
+
+/-- Equal cached justified heights identify the held cache blocks, using the
+actual justification carriers supplied by each store. -/
+theorem selected_cache_justified_eq_obs (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {y x : Fin P.n} {m i : Nat} {u t : Time}
+    (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
+    (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsafe : ∀ Z ∈ (tr.state y m).fg.tree, ∀ a ∈ Z.fgPayload,
+      ∀ V ∈ (tr.state x i).fg.tree, ∀ b ∈ V.fgPayload,
+        a.val ∈ H (max u t) → ¬ FG.slashable a b)
+    (hJy : (tr.state y m).fg.J ∈ (tr.state y m).fg.tree)
+    (hJx : (tr.state x i).fg.J ∈ (tr.state x i).fg.tree)
+    (hcy : ∃ B ∈ (tr.state y m).fg.tree,
+      ((tr.state y m).fg.σ B.root).J = (tr.state y m).fg.J.root ∧
+        ((tr.state y m).fg.σ B.root).hj = (tr.state y m).fg.hj)
+    (hcx : ∃ B ∈ (tr.state x i).fg.tree,
+      ((tr.state x i).fg.σ B.root).J = (tr.state x i).fg.J.root ∧
+        ((tr.state x i).fg.σ B.root).hj = (tr.state x i).fg.hj)
+    (he : (tr.state y m).fg.hj = (tr.state x i).fg.hj) :
+    (tr.state y m).fg.J = (tr.state x i).fg.J := by
+  obtain ⟨B, hB, hBr, hBh⟩ := hcy
+  obtain ⟨B', hB', hB'r, hB'h⟩ := hcx
+  have hr := selected_justified_roots_eq_obs facts crossing hu hytime hy ht hxtime hx
+    hby hbx hsafe hB hB' (hBh.trans (he.trans hB'h.symm))
+  exact hcoh.1 ⟨y, m, u, hu, hytime, hy, hJy⟩ ⟨x, i, t, ht, hxtime, hx, hJx⟩
+    (hBr.symm.trans (hr.trans hB'r))
 
 end Consensus.Goldilocks.Healing.Growing
 end
