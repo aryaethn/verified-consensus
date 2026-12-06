@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReleaseGap
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedWire
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldTick
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.DeadlineWake
@@ -48,14 +49,13 @@ private theorem row_service_at_processing_cut (hv : rho.ExecutionValid)
 /-- Native signed-row service uses the processing cut's own restart deadline.
 Only a nonzero release hold requires source honesty and global wakefulness
 after GST; immediate release uses the actual signing poll.
-The intermediate `hwf` input needs native attestation forms at the signing
-call; engine-cut pool membership instead uses `Rows.engine_pool_wellFormed`. -/
+Well-formedness follows from the actual native signing call. -/
 theorem signed_row_service_psync (hv : rho.ExecutionValid) {R : Nat}
     (hgap : ReleaseGapAt (S.params (pubOf E) hn).toParams (S.release (pubOf E)) R 0)
     {g : Time} (hnet : rho.log.PSync rho.point g)
     {x : Fin (Fintype.card V)} {i : Nat} {a : FG.Att (Fintype.card V)}
     (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
-    (hs : (projectedTrace S P rho hn).SignAt x i a) (hwf : a.WellFormed)
+    (hs : (projectedTrace S P rho hn).SignAt x i a)
     (hsource : R ≠ 0 → rho.key x ∉ rho.faultyAt
       (max ((projectedTrace S P rho hn).time i) g + (R : Time) * E.ΔAC))
     {y : Fin (Fintype.card V)} {j : Nat}
@@ -70,6 +70,7 @@ theorem signed_row_service_psync (hv : rho.ExecutionValid) {R : Nat}
     ∃ k ≤ j, (projectedTrace S P rho hn).ProcessAttAt y k a ∧
       (projectedTrace S P rho hn).time k < (projectedTrace S P rho hn).deadline y k
         (max ((projectedTrace S P rho hn).time i) g) (E.ΔFG + (R : Time) * E.ΔAC) := by
+  have hwf := projectedTrace_sign_wellFormed S P rho hn hs
   let tr := projectedTrace S P rho hn
   let τ := max (tr.time i) g
   let hold : Time := (R : Time) * E.ΔAC
