@@ -357,13 +357,13 @@ theorem belowResetSource_iff {g : Time} {B : Beacon (Fintype.card V)} {d z : Tim
 
 /-- **Named input: a record extending the opening at the base is a source or a pre-base
 output.** At an honest cut by `z` whose events are all at or before `d`, a record extending
-`⟨B, PENDING⟩` is below a reset-family source or is a confirmation output in `(b', d]` extending
-`⟨B, PENDING⟩` (`ConfRecord`). -/
+`⟨B, PENDING⟩` is below an effective reset-family source or is a confirmation output in
+`(b', d]` extending `⟨B, PENDING⟩` (`ConfRecord`). -/
 def PreRecordCovered (r : (epbsSystem ep V).Run) (g : Time) (B : Beacon (Fintype.card V))
     (b' d z : Time) : Prop :=
   ∀ v N, HonestCut r v N → r.2.cutTime N ≤ z → (∀ k < N, evtTime r k ≤ d) →
     RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v N).node.ac.latestConfirmed →
-    RefinedSourceOf r (ResetSources r g z) (Reads.atCut r v N).node.ac.latestConfirmed ∨
+    EffSourceOf r (ResetSources r g z) (Reads.atCut r v N).node.ac.latestConfirmed ∨
       ConfRecord r b' d (fun x _ => RunExtends r ⟨B.root, .pending⟩ x)
         (Reads.atCut r v N).node.ac.latestConfirmed
 
@@ -371,7 +371,7 @@ theorem preRecordCovered_iff {g : Time} {B : Beacon (Fintype.card V)} {b' d z : 
     PreRecordCovered r g B b' d z ↔
     ∀ v N, HonestCut r v N → r.2.cutTime N ≤ z → (∀ k < N, evtTime r k ≤ d) →
       RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v N).node.ac.latestConfirmed →
-      RefinedSourceOf r (ResetSources r g z) (Reads.atCut r v N).node.ac.latestConfirmed ∨
+      EffSourceOf r (ResetSources r g z) (Reads.atCut r v N).node.ac.latestConfirmed ∨
         ConfRecord r b' d (fun x _ => RunExtends r ⟨B.root, .pending⟩ x)
           (Reads.atCut r v N).node.ac.latestConfirmed :=
   Iff.rfl
@@ -882,18 +882,6 @@ theorem writtenSourceLockAt_of_parts (hv : (epbsSystem ep V).Valid r)
       ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hil, v, hva, hl, by omega⟩),
         hHl⟩, hil, hd.trans hdz⟩, hxl, hs.trans_le hm.le⟩
 
-/-- **The opening is compatible with every honest unvetoed confirmation of a high node after the
-reset**, given `WrittenSourceLock` and a reset source above the opening (`resetSources_compatible`).
--/
-theorem compatible_of_writtenSourceLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hW : WrittenSourceLock r g d z) {x : Node} (hx : RefinedSourceOf r (ResetSources r g z) x)
-    {v : V} {i p : Nat} {w : Node} (hva : r.2.point.HonestAt v (evtTime r i))
-    (hres : resetCut r g < evtTime r i) (hd : evtTime r i ≤ d) (hU : UnvetoedEvent r v i p w)
-    (hH : HighAt r (resetHeight r g) w.root) : CompatibleNodes r x w :=
-  resetSources_compatible hv hnc hD hAdm hx (hW v i p w hva hres hd hU hH)
-
 /-- A time in a slot at or after a drained slot is after the reset snapshot. -/
 private theorem after_resetCut_of_drained {g aR z t : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {L : Family.Local ep (Model.pubOf r.1)} (ht : 0 ≤ t)
@@ -968,14 +956,14 @@ theorem preRecordCovered_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V
   rcases Compat.latestConfirmed_writer r hv v N with hg | ⟨a, haN, p, en, he, ℓ, hc, hw⟩
   · left
     have hF := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v N)).2.2.2
-    obtain ⟨l, n, hl, hFl⟩ := refinedSourceOf_iff.mp (floor_refinedSource hv hnc hD hN.1 hN.2 hNz)
+    obtain ⟨l, n, hl, hFl⟩ := effSourceOf_iff.mp (floor_refinedSource hv hnc hD hN.1 hN.2 hNz)
     have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v N)).1
     have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hr
     have hsub := store_subset_honestBlocks hv hN.1 hN.2
     have hgF := runExtends_pending_of_anc (honestChildBinds hv hnc) (hsub hacc.2.2.1)
       ((hacc.2.2.2 _ hF).mono hsub) .pending
     rw [hg]
-    exact refinedSourceOf_iff.mpr ⟨l, n, hl, runExtends_trans hgF hFl⟩
+    exact effSourceOf_iff.mpr ⟨l, n, hl, runExtends_trans hgF hFl⟩
   · right
     obtain ⟨G0, -, hext⟩ := id hBx
     obtain ⟨T, hT, hTr, hBT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G0, ∅⟩) hinj hBH hext

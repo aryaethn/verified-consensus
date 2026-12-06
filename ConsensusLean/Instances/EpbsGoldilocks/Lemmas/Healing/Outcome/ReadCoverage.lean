@@ -220,14 +220,16 @@ theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     (carry : CarriedOn r g z d z (fun _ _ => True)) {x q : Node}
     (hx : RunExtends r x q)
-    (hq : RefinedSourceOf r (ResetSources r g z) q ∨
+    (hq : EffSourceOf r (ResetSources r g z) q ∨
       ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
         r.2.point.HonestAt v (evtTime r e)) :
     ∃ m, ∀ c i, EmittedAt r c i → m < c.slot → r.2.cutTime (i + 1) ≤ z →
       RunExtends r x c.target := by
   rcases hq with hreset | hconf
-  · obtain ⟨l, n, hl, hql⟩ := refinedSourceOf_iff.mp hreset
-    refine ⟨l.slot, fun c i hc hs hiz => runExtends_trans (runExtends_trans hx hql) ?_⟩
+  · obtain ⟨l, n, hl, hql⟩ := effSourceOf_iff.mp hreset
+    obtain ⟨R, hR, hRr⟩ := hl.root hv
+    refine ⟨l.slot, fun c i hc hs hiz => runExtends_trans (runExtends_trans
+      (runExtends_trans hx hql) (effTarget_runExtends hR hRr)) ?_⟩
     exact resetSource_below_ballot hv hnc hD hAdm hl hc hiz hs
   · obtain ⟨v, e, p, m, hw, hd, hez, hon⟩ := hconf
     have hc := (carriedOn_iff.mp carry v e p q m hw hd hez hon trivial).2.1
@@ -423,7 +425,8 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin
       (fun _ _ => True)
     exact confirmed_forward_of_comparable_writes hclean hjk hon
-      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
+      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD
+        (effStatusCarried_of_drained hclean.1 hclean.2 hD hAdm)
         (confirmationCarried_iff.mpr carried) (carried.mono le_rfl hdz) same
         hb'd le_rfl hdz hE' hS' (fun _ _ _ _ _ _ _ _ _ => trivial) pre hjk hy hk hj hkz)
       (head.1 y j k hjk hj hkz hy hk hf)
