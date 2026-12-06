@@ -32,6 +32,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedCallDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
@@ -318,29 +319,34 @@ private theorem opening_slot_le_of_confirmed_descendant (clean : CleanRun r)
 
 /-- Below the opening, reuse its coverage at the same update. Above it, the older
 writer supplies the score ballots and the opening supplies height for the healed walk.
-Only the domain witness at intervening calls remains an input; the seed and exact final
-read domain are derived from the run. -/
+Only FULL payload readiness at intervening calls remains an input. -/
 theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (drained : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail)
-    (recent : ∀ {y : V} {e k m : Nat} {x : Node} {seed : Lock},
-      HighAt r (resetHeight r g) x.root →
-      seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks → seed.slot = m → m + 2 ≤ seed.expiry →
-      RunExtends r x seed.target → HonestCut r y k → r.2.cutTime k ≤ z →
-      ∀ {j p : Nat}, e + 1 ≤ j → j < k →
-      ¬ RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ →
-      ∀ {en : LogEntry (params (Reads.atCut r y j))}
-        {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))},
-      (eventLog r y j)[p]? = some en → en.cut = .ac ℓ →
-      ∀ {w : Node}, { seed with target := w } ∈ en.acPre.locks → RunExtends r x w →
-      (∃ X ∈ (eraseFrame ℓ.frame).tree, (eraseFrame ℓ.frame).Anc (eraseFrame ℓ.frame).F X ∧
-        X.root = x.root) →
-      let Φ := eraseFrame ℓ.frame
-      ∃ a, Extends Φ x a ∧ Extends Φ a w ∧
-        AC.domain (params (Reads.atCut r y j)) en.acPre Φ Φ.tree a) :
+    (recentReady : ∀ {y : V} {e p j k : Nat}, j ≤ k → e < j →
+      slotStart r B.slot + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r y k →
+      let x := confirmedReadAtCut r y j
+      let q := (Reads.atCut r y j).node.ac.latestConfirmed
+      resetCut r g < evtTime r e → RunExtends r x q →
+      ∀ {en : LogEntry (params (Reads.atCut r y e))}
+        {ℓ : ACLabel (epbsAC (params (Reads.atCut r y e)))} {U : State (Fintype.card V)},
+      (eventLog r y e)[p]? = some en → en.cut = .ac ℓ →
+      let sp := params (Reads.atCut r y e)
+      let t := evtTime r e
+      OptimisticInput en ℓ t U →
+      Confirmation.optimisticSelect sp (eraseFrame ℓ.frame) t (AC.joined sp U t)
+        (AC.veto sp U (eraseFrame ℓ.frame) t)
+        (U.headView (eraseFrame ℓ.frame) (sp.slot t) ⊤) = some q →
+      ∀ {l p' : Nat}, e + 1 ≤ l → l < k →
+      ∀ {en' : LogEntry (params (Reads.atCut r y l))}
+        {ℓ' : ACLabel (epbsAC (params (Reads.atCut r y l)))},
+      (eventLog r y l)[p']? = some en' → en'.cut = .ac ℓ' →
+      x.status = .full → ∀ C ∈ (eraseFrame ℓ'.frame).tree, C.root = x.root →
+        ReadyPayload C en'.acPre.holds en'.acPre.sampled id) :
     HealedReadCovers r B z := by
   refine healedReadCovers_iff.mpr fun y j k hjk hd hkz hj hk hne => ?_
   have : Nonempty V := ⟨y⟩
@@ -488,15 +494,24 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
       exact ⟨eraseBlock X, h.1, h.2, hXr⟩
     obtain ⟨seed, hs, hslt, hExpiry, hxseed⟩ := recentHealedSeed_of_drained clean drained
       he hc hehon' hreset hez hU hsel hxq hhigh writerFrames
+    have hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ m := by
+      have h := (ProtocolBlocks.ts_le_iff_le_slot (params (Reads.atCut r y e))
+        (evtTime_nonneg clean.1 e) (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int)).mp (by
+          change 4 * r.1.ΔAC * _ ≤ evtTime r e
+          rw [resetCut_eq] at hreset
+          exact hreset.le)
+      rw [hslot] at h
+      omega
     rw [hslot] at hslt hExpiry
     refine healedHeadCovers_of_recent_domain clean hek hhonk hbatch
       ⟨seed, hs, hslt, by omega, hxseed, ?_, fun _ _ _ => hread⟩
-    intro l hel hlk hnf p' en' he' ℓ' hc' w hw hxw
+    intro l hel hlk _ p' en' he' ℓ' hc' w hw hxw
     have hlX := (fgBeforeCall_F_anc (r := r) y p (show e < l by omega)).1 hX'p
     have h := rooted_at_call_of_later_floor clean hlk hhonk he' hc'
       ((fgBeforeCall_tree_bounds (r := r) y l p').1 hlX) hFX
-    exact recent hhigh hs hslt hExpiry hxseed hhonk hkz hel hlk hnf he' hc' hw hxw
-      ⟨eraseBlock X, h.1, h.2, hXr⟩
+    exact recentHealedCall_domain clean drained adm hhigh hs hslt hσ hxseed hhonk hkz hel hlk
+      he' hc' hw hxw ⟨eraseBlock X, h.1, h.2, hXr⟩
+      (recentReady hjk hej hd hkz hj hk hreset hxq he hc hU hsel hel hlk he' hc')
 
 end Consensus.EpbsGoldilocks
 
