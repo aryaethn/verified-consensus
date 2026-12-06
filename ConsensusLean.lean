@@ -674,6 +674,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.O
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.OptimisticPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.OptimisticWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ProposalStartPrefix
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ReceivingWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularSupport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularTransfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ReportFollow
