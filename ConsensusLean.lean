@@ -301,6 +301,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Opera
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Projection
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publication
