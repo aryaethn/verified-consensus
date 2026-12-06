@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedOpening
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PreBaseTip
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
@@ -12,9 +13,9 @@ honest opening `B`, from `healed_read_of_healedQ` with its inputs supplied: the 
 unanimity (`openingHeadUnanimous_of_drained`, from `finalOpeningHeads_of_drained`), the batch
 protection at `d = ts(B.slot) + 6Δ` (`healed_opening_batch_heads`), the pre-base tip coverage at
 the base `ts(B.slot) - 1` (`preBaseTipCovered_of_drained`) and the opening read
-(`healed_opening_read_heads`). The remaining named inputs are the two raw-head coverage
-families: `HealedReadCovers` (an earlier confirmed read at a later ready cut) and
-`HealedOpeningCovers` (the opening at a ready read). -/
+(`healed_opening_read_heads`), with the opening covered at every ready read
+(`healedOpeningCovers_of_drained`). The remaining named input is the raw-head coverage family
+`HealedReadCovers` (an earlier confirmed read at a later ready cut). -/
 
 public section
 
@@ -54,28 +55,14 @@ theorem healedReadCovers_iff {B : Beacon (Fintype.card V)} {z : Time} :
       HealedHeadCovers r y k (confirmedReadAtCut r y j) :=
   Iff.rfl
 
-/-- **Named input: the opening is covered at every ready read.** For a drained honest opening
-`B` with `d = ts(B.slot) + 6Δ`: a reader ready at `t ∈ [d, z]` has its raw head at the end cut of
-`t` covering `⟨B, PENDING⟩` (`HealedHeadCovers`). -/
-def HealedOpeningCovers (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) (z : Time) :
-    Prop :=
-  ∀ y t, slotStart r B.slot + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
-    HealedHeadCovers r y (((epbsSystem ep V).trace r).endCut t) ⟨B.root, .pending⟩
-
-theorem healedOpeningCovers_iff {B : Beacon (Fintype.card V)} {z : Time} :
-    HealedOpeningCovers r B z ↔
-    ∀ y t, slotStart r B.slot + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
-      HealedHeadCovers r y (((epbsSystem ep V).trace r).endCut t) ⟨B.root, .pending⟩ :=
-  Iff.rfl
-
 /-- **The `healed` conclusions of the healed read point**, in the shape of
-`HealthyReadPoint.healed`, given the two raw-head coverage families for every drained honest
-opening (`HealedReadCovers`, `HealedOpeningCovers`). -/
+`HealthyReadPoint.healed`, given the raw-head coverage family `HealedReadCovers` for every
+drained honest opening (the opening's own coverage is `healedOpeningCovers_of_drained`). -/
 theorem healthyReadPoint_healed
     (covers : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r →
       (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
-      HealedReadCovers r B z ∧ HealedOpeningCovers r B z) :
+      HealedReadCovers r B z) :
     ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r → (∃ avail, Admissible ep r avail) →
       HonestProposal r i B → DrainedAt ep r g a B.slot z → HealedFrom r B.slot z →
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
@@ -98,7 +85,8 @@ theorem healthyReadPoint_healed
     openingBatchInputHeads_of_drained hclean hB margin deadline hD hAdm unanimous ready
       (liveLockOrigins_of_drained hclean hB margin deadline hD hAdm unanimous ready)
   have pre := preBaseTipCovered_of_drained hclean hD hBH batch (readyAtOpening_of_drained hD)
-  obtain ⟨hRead, hOpen⟩ := covers r g a i B z hclean ⟨avail, hAdm⟩ hB hD margin deadline
+  have hRead := covers r g a i B z hclean ⟨avail, hAdm⟩ hB hD margin deadline
+  have hOpen := healedOpeningCovers_of_drained hclean hB margin deadline hD hAdm unanimous
   exact healed_read_of_healedQ hclean hB margin deadline hD hAdm pre
     ⟨healedReadCovers_iff.mp hRead, healedOpeningCovers_iff.mp hOpen⟩
     fun y t hdt htz hy _ => healed_opening_read_heads hclean hB margin deadline hD hAdm unanimous
