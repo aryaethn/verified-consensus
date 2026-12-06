@@ -615,9 +615,11 @@ theorem selected_high_origin_votes_of_domain
       exact selected_origins_compatible_before_geometry G S hrun hac hK hcount hcountEnd
         horiginSync prior hO ((hrun.time_mono hdk.le).trans hkb) (Or.inl hdk)
         hO' ((hrun.time_mono hdk'.le).trans hkb) hdk'
-    obtain ⟨hsync, hfirst, hfault, hcount', hhalf⟩ := htransfer x i j B ho hib y k ell e hy hc hkb hj
+    obtain ⟨hsync, hfirst, hfault, hcount', hhalf⟩ :=
+      htransfer x i j B ho hib y k ell e hy hc hkb hj
     exact selected_high_vote_extends_of_domain G S hrun hac hK hpos ho hib hkb hz0 hzb hsnap
-      hsync hfirst hfault hcount' hhalf hy hc hj (hdomain x i j B ho hib y k ell e hy hc hkb hj compare pair)
+      hsync hfirst hfault hcount' hhalf hy hc hj
+      (hdomain x i j B ho hib y k ell e hy hc hkb hj compare pair)
       (fun z d e' hdk hz hv hj' => prior x i j B ho hib z d e' hdk hz
         ((hrun.time_mono hdk.le).trans hkb) hv hj')
 
