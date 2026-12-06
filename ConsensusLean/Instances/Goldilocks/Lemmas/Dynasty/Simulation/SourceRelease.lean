@@ -24,6 +24,318 @@ namespace Consensus.Goldilocks.Dynasty.Simulation
 open Shape Goldilocks.AsChainShape
 open Consensus.Model (pubOf protoOf)
 
+variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
+
+/-- A successful signing cut in the source update identifies the exact
+target and the successful store signature, not just an earlier AC source. -/
+theorem updateCuts_signed_origin (st : AsChainShape.State sp R binding)
+    {B : Blk sp} {a : FG.Att sp.n}
+    (hc : .fg (.attest B (some a)) ∈ updateCuts st) :
+    ((goldilocksNode sp).toFG st.node.ac st.node.fg.toStore.toFrame
+      st.envelope.now).2 = some B ∧
+      ∃ record, st.node.fg.toStore.attest st.node.record st.envelope.self B =
+        some (a, record) := by
+  rw [updateCuts_eq] at hc
+  dsimp only at hc
+  simp only [List.mem_append, List.mem_singleton, reduceCtorEq, false_or] at hc
+  split at hc
+  · cases hc
+  · rename_i C htarget
+    unfold Node.attest at hc
+    split at hc
+    · simp at hc
+    · rename_i b record hsign
+      have he : C = B ∧ b = a := by
+        simpa only [List.mem_singleton, Cut.fg.injEq, FGLabel.attest.injEq,
+          Option.some.injEq] using (List.mem_singleton.mp hc).symm
+      obtain ⟨rfl, rfl⟩ := he
+      exact ⟨htarget, record, hsign⟩
+
+/-- Every successful signing cut of a poll belongs to its one due source
+update after the held flush. Held admissions themselves never sign. -/
+theorem pollCuts_signed_origin (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) {B : Blk sp} {a : FG.Att sp.n}
+    (hc : .fg (.attest B (some a)) ∈ pollCuts release st) :
+    (afterFlush release st).envelope.fgDue = true ∧
+      .fg (.attest B (some a)) ∈ updateCuts (afterFlush release st) := by
+  have hno (as : List (FG.Att sp.n)) :
+      Cut.fg (A := goldilocksNode sp) (.attest B (some a)) ∉ admissionCuts as := by
+    induction as with
+    | nil => rw [admissionCuts_nil]; simp
+    | cons b bs ih => rw [admissionCuts_cons]; simp only [List.mem_cons, Cut.fg.injEq,
+        reduceCtorEq, false_or]; exact ih
+  rw [pollCuts_eq] at hc
+  rcases List.mem_append.mp hc with hc | hc
+  · split at hc
+    · exact (hno _ hc).elim
+    · cases hc
+  · dsimp only at hc
+    split at hc
+    · rename_i hd
+      refine ⟨hd, ?_⟩
+      rcases List.mem_append.mp hc with hc | hc
+      · exact hc
+      · rw [updateAdmissions_eq] at hc
+        dsimp only at hc
+        split at hc
+        · cases hc
+        · split at hc
+          · cases hc
+          · split at hc <;> simp at hc
+    · cases hc
+
+/-- A released successful signature appends exactly its own wire body. -/
+theorem fgUpdate_signed_outbox (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) {B : Blk sp} {a : FG.Att sp.n}
+    {record : FG.Record}
+    (htarget : ((goldilocksNode sp).toFG st.node.ac st.node.fg.toStore.toFrame
+      st.envelope.now).2 = some B)
+    (hsign : st.node.fg.toStore.attest st.node.record st.envelope.self B =
+      some (a, record))
+    (hrelease : release st.envelope.self st.envelope.now = true) :
+    (NodeAsChainShape.fgUpdate (AsChainShape.adapter (fun _ _ => true) release)
+      st).envelope.outbox = st.envelope.outbox ++ [.att (encodeAtt a)] := by
+  unfold NodeAsChainShape.fgUpdate
+  dsimp only [AsChainShape.adapter]
+  change (AC.acToFG sp st.node.ac st.node.fg.toStore.toFrame st.envelope.now).2 =
+    some B at htarget
+  simp only [htarget, hsign]
+  dsimp only [AsChainShape.State.setNode]
+  rw (config := { transparency := .default }) [ite_eq_left hrelease]
+
+/-- A signature whose release is postponed is retained in the held queue.
+It is not falsely treated as a publication or as a local pool admission. -/
+theorem fgUpdate_signed_held (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) {B : Blk sp} {a : FG.Att sp.n}
+    {record : FG.Record}
+    (htarget : ((goldilocksNode sp).toFG st.node.ac st.node.fg.toStore.toFrame
+      st.envelope.now).2 = some B)
+    (hsign : st.node.fg.toStore.attest st.node.record st.envelope.self B =
+      some (a, record))
+    (hrelease : release st.envelope.self st.envelope.now = false) :
+    (NodeAsChainShape.fgUpdate (AsChainShape.adapter (fun _ _ => true) release)
+      st).envelope.held = st.envelope.held ++ [a] := by
+  unfold NodeAsChainShape.fgUpdate
+  dsimp only [AsChainShape.adapter]
+  change (AC.acToFG sp st.node.ac st.node.fg.toStore.toFrame st.envelope.now).2 =
+    some B at htarget
+  simp only [htarget, hsign]
+  dsimp only [AsChainShape.State.setNode]
+  rw (config := { transparency := .default })
+    [ite_eq_right (show ¬ release st.envelope.self st.envelope.now = true by
+      rw [hrelease]; decide)]
+
+/-- A newly queued attestation body comes from the successful released
+signature, not an unrelated source update or an older pending body. -/
+theorem fgUpdate_att_outbox_origin (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) {a : FG.Att sp.n}
+    (hnew : .att (encodeAtt a) ∉ st.envelope.outbox)
+    (ha : .att (encodeAtt a) ∈
+      (NodeAsChainShape.fgUpdate (AsChainShape.adapter (fun _ _ => true) release)
+        st).envelope.outbox) :
+    ∃ B record,
+      ((goldilocksNode sp).toFG st.node.ac st.node.fg.toStore.toFrame
+        st.envelope.now).2 = some B ∧
+      st.node.fg.toStore.attest st.node.record st.envelope.self B = some (a, record) ∧
+      release st.envelope.self st.envelope.now = true := by
+  unfold NodeAsChainShape.fgUpdate at ha
+  dsimp only at ha
+  split at ha
+  · exact (hnew ha).elim
+  · rename_i B htarget
+    split at ha
+    · exact (hnew ha).elim
+    · rename_i b record hsign
+      dsimp only [AsChainShape.adapter] at ha
+      split at ha
+      · rename_i hrelease
+        have hm : .att (encodeAtt a) ∈ st.envelope.outbox ++ [.att (encodeAtt b)] := ha
+        rcases List.mem_append.mp hm with hm | hm
+        · exact (hnew hm).elim
+        · have hab : a = b := by
+            have he := congrArg (decodeAtt sp.n) (Body.att.inj (List.mem_singleton.mp hm))
+            simpa only [Goldilocks.Simulation.decodeAtt_encodeAtt, Option.some.injEq] using he
+          subst b
+          exact ⟨B, record, htarget, hsign, hrelease⟩
+      · exact (hnew ha).elim
+
+/-- With no old ordinary publication, a fresh released signature is emitted
+by the signing poll itself, not merely queued for an unspecified later poll. -/
+theorem pollBatch_signed_emitted (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t : Time)
+    (hdue : st.envelope.fgDue = true) (hqueue : st.envelope.outbox = [])
+    {B : Blk sp} {a : FG.Att sp.n} {record : FG.Record}
+    (htarget : ((goldilocksNode sp).toFG (pollAdmitted release st).node.ac
+      (pollAdmitted release st).node.fg.toStore.toFrame
+      (pollAdmitted release st).envelope.now).2 = some B)
+    (hsign : (pollAdmitted release st).node.fg.toStore.attest
+      (pollAdmitted release st).node.record (pollAdmitted release st).envelope.self B =
+      some (a, record))
+    (hrelease : release (pollAdmitted release st).envelope.self
+      (pollAdmitted release st).envelope.now = true) :
+    (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2 := by
+  apply pollBatch_att_of_head
+  rw [pollPrepared_eq]
+  dsimp only
+  rw [pollAdmitted_due, hdue]
+  simp only [↓reduceIte]
+  rw [fgUpdate_signed_outbox release _ htarget hsign hrelease,
+    pollAdmitted_outbox, hqueue]
+  rfl
+
+/-- A row in the prepared queue is emitted within two polls when that queue
+has at most two bodies. The second poll cannot run another source update. -/
+theorem pollBatch_att_within_two (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t t' : Time) (a : FG.Att sp.n)
+    (hlen : (pollPrepared release st).envelope.outbox.length ≤ 2)
+    (ha : .att (encodeAtt a) ∈ (pollPrepared release st).envelope.outbox) :
+    (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2 ∨
+      (.att (encodeAtt a), []) ∈
+        (AsChainShape.pollBatch release (AsChainShape.pollBatch release st t).1 t').2 := by
+  cases hq : (pollPrepared release st).envelope.outbox with
+  | nil => simp only [hq, List.not_mem_nil] at ha
+  | cons b bs =>
+    rw [hq, List.mem_cons] at ha
+    rcases ha with h | ha
+    · apply Or.inl
+      apply pollBatch_att_of_head
+      rw [hq, h]
+      rfl
+    · cases bs with
+      | nil => cases ha
+      | cons c cs =>
+        have hcs : cs = [] := by
+          rw [hq] at hlen
+          simp only [List.length_cons] at hlen
+          cases cs with
+          | nil => rfl
+          | cons d ds => simp only [List.length_cons] at hlen; omega
+        subst cs
+        have hc := List.mem_singleton.mp ha
+        apply Or.inr
+        apply pollBatch_att_of_head
+        rw [pollPrepared_outbox_of_not_due _ _ (pollBatch_due _ _ _),
+          pollBatch_outbox, hq]
+        simp only [List.drop_succ_cons, List.drop_zero, hc]
+        rfl
+
+/-- A released fresh signature is emitted within the two-poll prefix even
+when one older ordinary publication occupies the head of the queue. -/
+theorem pollBatch_signed_within_two (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t t' : Time)
+    (hdue : st.envelope.fgDue = true) (hqueue : st.envelope.outbox.length ≤ 1)
+    {B : Blk sp} {a : FG.Att sp.n} {record : FG.Record}
+    (htarget : ((goldilocksNode sp).toFG (pollAdmitted release st).node.ac
+      (pollAdmitted release st).node.fg.toStore.toFrame
+      (pollAdmitted release st).envelope.now).2 = some B)
+    (hsign : (pollAdmitted release st).node.fg.toStore.attest
+      (pollAdmitted release st).node.record (pollAdmitted release st).envelope.self B =
+      some (a, record))
+    (hrelease : release (pollAdmitted release st).envelope.self
+      (pollAdmitted release st).envelope.now = true) :
+    (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2 ∨
+      (.att (encodeAtt a), []) ∈
+        (AsChainShape.pollBatch release (AsChainShape.pollBatch release st t).1 t').2 := by
+  have hprepared : (pollPrepared release st).envelope.outbox =
+      st.envelope.outbox ++ [.att (encodeAtt a)] := by
+    rw [pollPrepared_eq]
+    dsimp only
+    rw [pollAdmitted_due, hdue]
+    simp only [↓reduceIte]
+    rw [fgUpdate_signed_outbox release _ htarget hsign hrelease, pollAdmitted_outbox]
+  apply pollBatch_att_within_two
+  · rw [hprepared, List.length_append]
+    simp only [List.length_cons, List.length_nil]
+    omega
+  · rw [hprepared]
+    exact List.mem_append_right _ List.mem_cons_self
+
+/-- An arbitrary successful signing cut in a poll is published within its
+two-poll prefix when release is enabled. No target/signature premises remain. -/
+theorem pollCuts_signed_emitted_within_two (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t t' : Time)
+    (hqueue : st.envelope.outbox.length ≤ 1) {B : Blk sp} {a : FG.Att sp.n}
+    (hc : .fg (.attest B (some a)) ∈ pollCuts release st)
+    (hrelease : release st.envelope.self st.envelope.now = true) :
+    (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2 ∨
+      (.att (encodeAtt a), []) ∈
+        (AsChainShape.pollBatch release (AsChainShape.pollBatch release st t).1 t').2 := by
+  obtain ⟨hdue, hsign⟩ := pollCuts_signed_origin release st hc
+  obtain ⟨htarget, record, hsig⟩ := updateCuts_signed_origin _ hsign
+  have heq : afterFlush release st = pollAdmitted release st := by
+    rw [afterFlush_eq, pollAdmitted_eq]
+  rw [heq] at hdue htarget hsig
+  apply pollBatch_signed_within_two release st t t' (by rwa [pollAdmitted_due] at hdue)
+    hqueue htarget hsig
+  have hid := afterFlush_identity release st
+  rw [heq] at hid
+  have hself := congrArg Prod.fst hid
+  have hnow := congrArg Prod.snd hid
+  dsimp only at hself hnow
+  rw [hself, hnow]
+  exact hrelease
+
+/-- When release is disabled, an arbitrary successful poll signature is
+retained for a later flush instead of being assigned a fictitious send. -/
+theorem pollCuts_signed_held (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t : Time)
+    {B : Blk sp} {a : FG.Att sp.n}
+    (hc : .fg (.attest B (some a)) ∈ pollCuts release st)
+    (hrelease : release st.envelope.self st.envelope.now = false) :
+    a ∈ (AsChainShape.pollBatch release st t).1.envelope.held := by
+  obtain ⟨hdue, hsign⟩ := pollCuts_signed_origin release st hc
+  obtain ⟨htarget, record, hsig⟩ := updateCuts_signed_origin _ hsign
+  have heq : afterFlush release st = pollAdmitted release st := by
+    rw [afterFlush_eq, pollAdmitted_eq]
+  rw [heq] at hdue htarget hsig
+  have hid := afterFlush_identity release st
+  rw [heq] at hid
+  have hself := congrArg Prod.fst hid
+  have hnow := congrArg Prod.snd hid
+  dsimp only at hself hnow
+  have hr : release (pollAdmitted release st).envelope.self
+      (pollAdmitted release st).envelope.now = false := by rw [hself, hnow]; exact hrelease
+  rw [show (AsChainShape.pollBatch release st t).1.envelope.held =
+    (pollPrepared release st).envelope.held by rw [pollPrepared_eq, pollAdmitted_eq]; rfl]
+  rw [pollPrepared_eq]
+  dsimp only
+  rw [ite_eq_left hdue, fgUpdate_signed_held release _ htarget hsig hr]
+  exact List.mem_append_right _ List.mem_cons_self
+
+/-- A poll emits an attestation only from its ordinary head or its held
+flush; forwarding carriers cannot masquerade as a signed-row emission. -/
+theorem pollBatch_att_origin (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t : Time) (a : FG.Att sp.n)
+    (ha : (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2) :
+    (pollPrepared release st).envelope.outbox.head? = some (.att (encodeAtt a)) ∨
+      ((release st.envelope.self st.envelope.now && st.envelope.ticked) = true ∧
+        a ∈ st.envelope.held) := by
+  have heq : (AsChainShape.pollBatch release st t).2 =
+      ((pollPrepared release st).envelope.outbox.head?.map (fun b => (b, []))).toList ++
+      (st.envelope.forwards.map fun p => (.forward p.1, p.2)) ++
+      (st.envelope.voteForwards.map fun p => (.voteForward p.1 (encodeVote p.2.1), [p.2.2])) ++
+      (if release st.envelope.self st.envelope.now && st.envelope.ticked then
+        st.envelope.held.map fun a => (.att (encodeAtt a), []) else []) := by
+    rw [pollPrepared_eq, pollAdmitted_eq]
+    rfl
+  rw [heq] at ha
+  simp only [List.mem_append] at ha
+  rcases ha with ((ha | ha) | ha) | ha
+  · obtain ⟨b, hb, he⟩ := Option.mem_map.mp (Option.mem_toList.mp ha)
+    exact Or.inl (Prod.mk.inj he |>.1 ▸ hb)
+  · obtain ⟨b, _, he⟩ := List.mem_map.mp ha
+    cases he
+  · obtain ⟨b, _, he⟩ := List.mem_map.mp ha
+    cases he
+  · split at ha
+    · rename_i hflush
+      obtain ⟨b, hb, he⟩ := List.mem_map.mp ha
+      have hab : b = a := by
+        have he := congrArg (decodeAtt sp.n) (Body.att.inj (Prod.mk.inj he).1)
+        simpa only [Goldilocks.Simulation.decodeAtt_encodeAtt, Option.some.injEq] using he
+      exact Or.inr ⟨hflush, hab ▸ hb⟩
+    · cases ha
+
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)

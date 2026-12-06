@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttestationReceipt
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
 import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.GenericPremises
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
@@ -56,6 +57,77 @@ theorem pollCuts_held_attestation (release : Fin sp.n → Time → Bool)
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (ih ha)
   exact mem_admission _ ha
+
+/-- An attestation in the prepared queue is either an older pending row or
+is locally admitted by this poll's source update. -/
+theorem pollPrepared_attestation_origin (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (a : FG.Att sp.n)
+    (hm : .att (encodeAtt a) ∈ (pollPrepared release st).envelope.outbox) :
+    .att (encodeAtt a) ∈ st.envelope.outbox ∨
+      .fg (.attestation a) ∈ pollCuts release st := by
+  by_cases hold : .att (encodeAtt a) ∈ st.envelope.outbox
+  · exact Or.inl hold
+  · apply Or.inr
+    rw [pollPrepared_eq] at hm
+    dsimp only at hm
+    by_cases hd : (pollAdmitted release st).envelope.fgDue = true
+    · rw [ite_eq_left hd] at hm
+      obtain ⟨B, record, htarget, hsign, hrelease⟩ :=
+        fgUpdate_att_outbox_origin release _ (by rwa [pollAdmitted_outbox]) hm
+      have heq : afterFlush release st = pollAdmitted release st := by
+        rw [afterFlush_eq, pollAdmitted_eq]
+      rw [pollCuts_eq]
+      apply List.mem_append_right
+      rw [heq, ite_eq_left hd]
+      exact List.mem_append_right _ (updateAdmissions_signed release _ htarget hsign hrelease)
+    · rw [ite_eq_right hd, pollAdmitted_outbox] at hm
+      exact (hold hm).elim
+
+/-- A poll's emitted row is either an older pending row or is locally
+admitted now. An older publication is not falsely assigned a new admission. -/
+theorem pollBatch_attestation_admission_origin (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t : Time) (a : FG.Att sp.n)
+    (hemit : (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2) :
+    .att (encodeAtt a) ∈ st.envelope.outbox ∨
+      .fg (.attestation a) ∈ pollCuts release st := by
+  rcases pollBatch_att_origin release st t a hemit with hhead | ⟨hflush, hheld⟩
+  · exact pollPrepared_attestation_origin release st a (List.mem_of_head? hhead)
+  · have h : release st.envelope.self st.envelope.now = true ∧
+        st.envelope.ticked = true := by simpa only [Bool.and_eq_true] using hflush
+    exact Or.inr (pollCuts_held_attestation release st hheld h.1 h.2)
+
+/-- With an empty incoming ordinary queue, every emitted row is admitted
+by that poll: either it is flushed from held or freshly signed there. -/
+theorem pollCuts_of_emitted_attestation (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t : Time) (a : FG.Att sp.n)
+    (hqueue : st.envelope.outbox = [])
+    (hemit : (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2) :
+    .fg (.attestation a) ∈ pollCuts release st := by
+  rcases pollBatch_attestation_admission_origin release st t a hemit with hold | hadmit
+  · rw [hqueue] at hold
+    cases hold
+  · exact hadmit
+
+/-- An attestation emitted by either poll of the native two-poll prefix
+has a real admission in that prefix when no older row was pending. -/
+theorem two_polls_attestation_admitted (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t t' : Time) (a : FG.Att sp.n)
+    (hqueue : st.envelope.outbox = [])
+    (hemit : (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2 ∨
+      (.att (encodeAtt a), []) ∈
+        (AsChainShape.pollBatch release (AsChainShape.pollBatch release st t).1 t').2) :
+    .fg (.attestation a) ∈ pollCuts release st ∨
+      .fg (.attestation a) ∈ pollCuts release (AsChainShape.pollBatch release st t).1 := by
+  rcases hemit with hfirst | hsecond
+  · exact Or.inl (pollCuts_of_emitted_attestation release st t a hqueue hfirst)
+  · rcases pollBatch_attestation_admission_origin release _ t' a hsecond with hold | hadmit
+    · rw [pollBatch_outbox] at hold
+      rcases pollPrepared_attestation_origin release st a (List.mem_of_mem_drop hold) with
+        hold | hadmit
+      · rw [hqueue] at hold
+        cases hold
+      · exact Or.inl hadmit
+    · exact Or.inr hadmit
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
