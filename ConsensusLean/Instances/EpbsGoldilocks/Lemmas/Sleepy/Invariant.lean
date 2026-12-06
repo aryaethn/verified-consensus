@@ -1342,6 +1342,17 @@ private theorem optimisticSlotStart (hv : (epbsSystem ep V).Valid r) {y : V} {i 
   subst s
   exact (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y i)) ht _).mpr le_rfl
 
+/-- A logged regular tally occurs at the regular tally time of its label slot. -/
+theorem logged_regular_time (hv : (epbsSystem ep V).Valid r) {y : V} {i p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y i))} (he : (eventLog r y i)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))} (hℓ : e.cut = .ac ℓ)
+    {q : Tally (Fintype.card V)}
+    (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
+    (hk : q.kind = .regular) :
+    evtTime r i = 4 * r.1.ΔAC * (q.slot + 1 : Nat) + 2 * r.1.ΔAC := by
+  obtain ⟨_, hcallTime, hreg⟩ := regular_tally_at_call hv he hℓ hq hk
+  exact hcallTime.symm.trans (AC.regTally_iff.mp hreg).1
+
 /-- A regular selection happens in the next slot at `+2Δ`; an optimistic selection
 is strictly before its own slot's `+2Δ` boundary. -/
 theorem slottedConfirmation_time (hv : (epbsSystem ep V).Valid r)
@@ -1351,9 +1362,7 @@ theorem slottedConfirmation_time (hv : (epbsSystem ep V).Valid r)
         evtTime r i = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC) := by
   obtain ⟨e, he, ℓ, hℓ, h | h⟩ := slottedConfirmation_iff.mp hx
   · obtain ⟨q, hq, hk, rfl, _⟩ := h
-    obtain ⟨_, hcallTime, hreg⟩ := regular_tally_at_call hv he hℓ hq hk
-    have ht := hcallTime.symm.trans (AC.regTally_iff.mp hreg).1
-    change evtTime r i = 4 * r.1.ΔAC * (q.slot + 1 : Nat) + 2 * r.1.ΔAC at ht
+    have ht := logged_regular_time hv he hℓ hq hk
     refine ⟨?_, Or.inr ht⟩
     rw [ht]
     push_cast
