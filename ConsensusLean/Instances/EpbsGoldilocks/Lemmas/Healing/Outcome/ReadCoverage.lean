@@ -172,7 +172,7 @@ theorem healed_seed_of_writer (clean : CleanRun r) {y : V} {j p m : Nat} {x q : 
         l.slot = m ∧ RunExtends r q l.target)
     (stable : SelectionStable r y j p q) (domain : WriteDomain r y j p q)
     (clip : DeadlineClip r y j p q)
-    (frames : ∀ p' (e' : LogEntry (params (Reads.atCut r y j))) ℓ', p ≤ p' →
+    (held : ∀ p' (e' : LogEntry (params (Reads.atCut r y j))) ℓ', p ≤ p' →
       (eventLog r y j)[p']? = some e' → e'.cut = .ac ℓ' →
       ∃ X ∈ (eraseFrame ℓ'.frame).tree,
         (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = q.root) :
@@ -181,7 +181,7 @@ theorem healed_seed_of_writer (clean : CleanRun r) {y : V} {j p m : Nat} {x q : 
   · obtain ⟨l, hl, hs, hq⟩ := regular e he ℓ hc hr
     exact ⟨l, hl, hs, runExtends_trans hx hq⟩
   · obtain ⟨l, hl, _, hs, hq, -⟩ :=
-      optimistic_select_held clean.1 clean.2 he hc hon hU hsel stable domain clip frames
+      optimistic_select_held clean.1 clean.2 he hc hon hU hsel stable domain clip held
     exact ⟨l, hl, hs.trans hm, runExtends_trans hx hq⟩
 
 open Family Goldilocks in
@@ -376,10 +376,12 @@ theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
 its actual indexed confirmation. Otherwise the latest write is at or before the base,
 so `PreBaseTipCovered` supplies the source, without assuming the reader held its lock. -/
 theorem healedQ_of_nonfloor_read (hv : (epbsSystem ep V).Valid r)
-    {g d z : Time} {y : V} {j : Nat} (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
+    {g d z : Time} {y : V} {j : Nat} {b' : Time} {P' : Node → Nat → Prop}
+    (pre : PreBaseTipCovered r g d z d (fun _ _ => True) b' P')
     (ready : ReadyCut r y j) (hd : d < r.2.cutTime j) (hjz : r.2.cutTime j ≤ z)
     (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
-    ∃ q, HealedQ r g d z (fun _ _ => True) q ∧ RunExtends r (confirmedReadAtCut r y j) q := by
+    ∃ q, HealedQ r g d z (fun _ _ => True) b' P' q ∧
+      RunExtends r (confirmedReadAtCut r y j) q := by
   have hj : HonestCut r y j := ⟨ready.1, ready.2.1⟩
   have pre' := preBaseTipCovered_iff.mp pre y j ready hd hjz hne
   rcases Compat.latestConfirmed_writer r hv y j with hgen | ⟨a, ha, p, e, he, ℓ, hc, hw⟩
@@ -395,8 +397,8 @@ theorem healedQ_of_nonfloor_read (hv : (epbsSystem ep V).Valid r)
     have hon : r.2.point.HonestAt y (evtTime r a) :=
       fun hf => hj.2 (r.2.point.faultyAt_mono ht hf)
     have hpath := (confirmedReadAtCut_record_or_floor r y j).2.resolve_left hne
-    exact ⟨_, healedQ_iff.mpr (Or.inr (confRecord_iff.mpr
-      ⟨y, a, p, m, hm, hda, ht.trans hjz, hon, trivial⟩)), runExtends_of_honestCut hv hj hpath⟩
+    exact ⟨_, healedQ_iff.mpr (Or.inr (Or.inl (confRecord_iff.mpr
+      ⟨y, a, p, m, hm, hda, ht.trans hjz, hon, trivial⟩))), runExtends_of_honestCut hv hj hpath⟩
   · exact pre' (Or.inr ⟨a, ha, le_of_not_gt hda, p, e, he, ℓ, hc, hw⟩)
 
 /-- Both kinds of healed source carry their exact refined prefixes to honest
@@ -407,7 +409,7 @@ theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     (carry : CarriedOn r g z d z (fun _ _ => True)) {x q : Node} {s : Nat}
     (hx : RunExtends r x q)
-    (hq : (∃ l n, ResetSources r g z l n ∧ RunExtends r q l.target ∧ l.slot < s) ∨
+    (hq : (∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
       ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
         r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
     ∀ c i, EmittedAt r c i → c.slot = s → r.2.cutTime (i + 1) ≤ z →
@@ -415,8 +417,9 @@ theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
   intro c i hc hs hiz
   rcases hq with hreset | hconf
   · obtain ⟨l, n, hl, hql, hls⟩ := hreset
-    exact runExtends_trans (runExtends_trans hx hql)
-      (resetSource_below_ballot hv hnc hD hAdm hl hc hiz (hs ▸ hls))
+    obtain ⟨R, hR, hRr⟩ := hl.root hv
+    exact runExtends_trans (runExtends_trans (runExtends_trans hx hql)
+      (effTarget_runExtends hR hRr)) (resetSource_below_ballot hv hnc hD hAdm hl hc hiz (hs ▸ hls))
   · obtain ⟨v, e, p, m, hw, hd, hez, hon, hms⟩ := hconf
     have hcarry := (carriedOn_iff.mp carry v e p q m hw hd hez hon trivial).2.1
     exact runExtends_trans hx (hcarry c i hc (hs ▸ hms) hiz)
@@ -477,14 +480,16 @@ theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b d z : Time} {
     (drained : DrainedAt ep r g b u z) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail)
     (carry : CarriedOn r g z d z (fun _ _ => True))
-    (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
+    {b' : Time} {P' : Node → Nat → Prop}
+    (pre : PreBaseTipCovered r g d z d (fun _ _ => True) b' P')
     {y : V} {i j k s : Nat} (hjk : j ≤ k) (hj : ReadyCut r y j) (hd : d < r.2.cutTime j)
     (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
     (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
     (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 3 * r.1.ΔAC)))
     (hik : i < k) (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
-    (older : ∀ q, RunExtends r (confirmedReadAtCut r y j) q → HealedQ r g d z (fun _ _ => True) q →
-      (∃ l n, ResetSources r g z l n ∧ RunExtends r q l.target ∧ l.slot < s) ∨
+    (older : ∀ q, RunExtends r (confirmedReadAtCut r y j) q →
+      HealedQ r g d z (fun _ _ => True) b' P' q →
+      (∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
         ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
           r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
     let x := confirmedReadAtCut r y j
@@ -716,7 +721,8 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin
       (fun _ _ => True)
     exact confirmed_forward_of_comparable_writes hclean hjk hon
-      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
+      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD
+        (effStatusCarried_of_drained hclean.1 hclean.2 hD hAdm)
         (confirmationCarried_iff.mpr carried) (carried.mono le_rfl hdz) same
         hb'd le_rfl hdz hE' hS' (fun _ _ _ _ _ _ _ _ _ => trivial) pre hjk hy hk hj hkz)
       (head.1 y j k hjk hj hkz hy hk hf)

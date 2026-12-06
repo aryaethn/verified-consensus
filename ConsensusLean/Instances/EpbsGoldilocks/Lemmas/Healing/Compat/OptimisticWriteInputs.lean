@@ -75,6 +75,8 @@ frame's viable tree. -/
 def WriteLineViable (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Prop :=
   ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
     (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+    (∃ X ∈ (eraseFrame ℓ'.frame).tree,
+      (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) →
     ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
     AC.joined (Family.params (Reads.atCut r v a)) (eraseState e'.acPre) (evtTime r a) →
     evtTime r a < (Family.params (Reads.atCut r v a)).ts
@@ -87,6 +89,8 @@ def WriteLineViable (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) :
 theorem writeLineViable_iff {v : V} {a p : Nat} {x : Node} : WriteLineViable r v a p x ↔
     ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
       (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+      (∃ X ∈ (eraseFrame ℓ'.frame).tree,
+        (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) →
       ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
       AC.joined (Family.params (Reads.atCut r v a)) (eraseState e'.acPre) (evtTime r a) →
       evtTime r a < (Family.params (Reads.atCut r v a)).ts
@@ -104,8 +108,8 @@ in the call's pre-state (`armed_call_ready_below`), and in every payload-grown s
 theorem writeDomain_of_lineViable (hv : (epbsSystem ep V).Valid r) {v : V} {a p : Nat}
     {x : Node} (hL : WriteLineViable r v a p x) : WriteDomain r v a p x := by
   rw [writeDomain_iff]
-  intro p' e' ℓ' hpp he hc _ hm hj hlt hvot A' hA'
-  obtain ⟨C, hC, hxC⟩ := hL p' e' ℓ' hpp he hc hm hj hlt hvot
+  intro p' e' ℓ' hpp he hc hX hm hj hlt hvot A' hA'
+  obtain ⟨C, hC, hxC⟩ := hL p' e' ℓ' hpp he hc hX hm hj hlt hvot
   have hr := reachable_fgBeforeCall (r := r) v a p'
   have hf : ℓ'.frame = (fgBeforeCall r v a p').toFrame := acCall_frame_eq_replay he hc
   have hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root)
@@ -165,7 +169,7 @@ theorem writeLineViable_of_block (hv : (epbsSystem ep V).Valid r)
     {C : Beacon (Fintype.card V)} (hxC : RunExtends r x ⟨C.root, .pending⟩)
     (hB : WriteBlockViable r v a p x C) : WriteLineViable r v a p x := by
   rw [writeLineViable_iff]
-  intro p' e' ℓ' hpp he hc hm hj hlt hvot
+  intro p' e' ℓ' hpp he hc _ hm hj hlt hvot
   obtain ⟨⟨D, hD, hDr⟩, hX⟩ := hB p' e' ℓ' hpp he hc hm hj hlt hvot
   have hr := reachable_fgBeforeCall (r := r) v a p'
   have hf : ℓ'.frame = (fgBeforeCall r v a p').toFrame := acCall_frame_eq_replay he hc

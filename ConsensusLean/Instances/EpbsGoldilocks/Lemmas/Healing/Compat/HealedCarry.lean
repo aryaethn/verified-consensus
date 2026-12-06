@@ -184,7 +184,8 @@ theorem carriedOn_of_laterCarry (hv : (epbsSystem ep V).Valid r) [Nonempty V]
   carriedOn_iff.mpr fun v e p x m hx hbe hez hon hP =>
     ⟨let ⟨c, j, _, h⟩ := confirmation_honestSupporter hv hD hb hx hbe hez hon; ⟨c, j, h⟩,
       hL v e p x m hx hbe hez hon hP,
-      fun _ _ hl hlm => confirmation_resetSource_comparable hv hnc hD hAdm hb hx hbe hez hon hl hlm⟩
+      fun _ _ hl hlm => nodesComparable_effTarget hv hnc (hl.root hv)
+        (confirmation_resetSource_comparable hv hnc hD hAdm hb hx hbe hez hon hl hlm)⟩
 
 /-! ### Clause 1 through the joint induction
 
@@ -1327,7 +1328,7 @@ theorem healedReads_compatible_of_drained (hv : (epbsSystem ep V).Valid r) [None
     (hk : d < r.2.cutTime k) (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
   have hCO := carriedOn_confLock_of_drained hv hnc hD hAdm hb hFGLow hDom hAnc hFin
-  exact confirmedReads_compatible_of_healedQ hv hnc hD hAdm
+  exact confirmedReads_compatible_of_healedQ hv hnc hD (effStatusCarried_of_drained hv hnc hD hAdm)
     (confirmationCarried_iff.mpr (hCO.mono hbd le_rfl))
     (hCO.mono le_rfl hdz)
     (sameSlotConfirmationsComparable_of_drained hv hnc hD

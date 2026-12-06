@@ -257,7 +257,7 @@ theorem healedReads_compatible_drained (hv : (epbsSystem ep V).Valid r) [Nonempt
     (hk : d < r.2.cutTime k) (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
   have hCO := carriedOn_confLock_drained hv hnc hD hAdm hb hbu
-  exact confirmedReads_compatible_of_healedQ hv hnc hD hAdm
+  exact confirmedReads_compatible_of_healedQ hv hnc hD (effStatusCarried_of_drained hv hnc hD hAdm)
     (confirmationCarried_iff.mpr (hCO.mono hbd le_rfl))
     (hCO.mono le_rfl hdz)
     (sameSlotConfirmationsComparable_of_drained hv hnc hD
