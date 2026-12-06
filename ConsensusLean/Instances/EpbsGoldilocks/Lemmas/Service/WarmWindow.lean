@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OlderFastStatusWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlinePrefixWindow
@@ -47,23 +48,6 @@ namespace Consensus.EpbsGoldilocks
 open Family
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
-
-/-- **Named input (`hFB`): the proposer's finalized block is below the previous slot's honest HEAD
-targets.** At the proposal `Q` (event `i`), the finalized block of the proposer's store at the cut
-before the event is below the block of every horizon-honest HEAD target of slot `Q.slot − 1`. -/
-def ProposerFloorPrev (r : (epbsSystem ep V).Run) (i : Nat) (Q : Beacon (Fintype.card V)) :
-    Prop :=
-  ∀ a j, EmittedAt r a j → a.slot + 1 = Q.slot →
-    r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
-    ∀ D ∈ HonestBlocks r, D.root = a.target.root →
-      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D
-
-theorem proposerFloorPrev_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
-    ProposerFloorPrev r i Q ↔ ∀ a j, EmittedAt r a j → a.slot + 1 = Q.slot →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
-      ∀ D ∈ HonestBlocks r, D.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D :=
-  Iff.rfl
 
 /-- **Named input: an older live fast lock's target is comparable with the proposer's finalized
 block.** For a fast lock of slot in `[Q.slot − k, Q.slot − 2]` held at an honest cut before
