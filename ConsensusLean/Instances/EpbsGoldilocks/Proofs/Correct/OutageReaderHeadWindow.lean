@@ -5,6 +5,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+import Mathlib.Tactic.Ring
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -113,9 +116,10 @@ theorem head_scoredSlot_gt_restored {r : (epbsSystem ep V).Run}
     let L := Reads.atCut r y k
     let sp := Family.params L
     let s := sp.slot L.time
-    outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ <
-      (if sp.ts s + 2 * sp.Δ ≤ L.time then s else s - 1) := by
-  intro k L sp s
+    let σ := if sp.ts s + 2 * sp.Δ ≤ L.time then s else s - 1
+    outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < σ ∧
+      t - 6 * r.1.ΔAC < 4 * r.1.ΔAC * (σ : Int) ∧ 4 * r.1.ΔAC * (σ : Int) + r.1.ΔAC ≤ t := by
+  intro k L sp s σ
   have hΔ := r.1.ΔAC_pos
   obtain ⟨hT, hlag, hstop, -⟩ := hout.1
   have hb₁ : 0 ≤ b₁ := by
@@ -163,16 +167,91 @@ theorem head_scoredSlot_gt_restored {r : (epbsSystem ep V).Run}
         (clock ep (Model.pubOf r.1) hn).Δ := ⟨m, hbm⟩
     simp only [outageRestoredLabel_eq, hex, ↓reduceDIte]
     exact Nat.find_min' hex hbm
-  split_ifs with hcut
-  · omega
-  · have hs2 : m + 2 ≤ s := by
-      by_contra hc
-      have hseq : s = m + 1 := by omega
-      apply hcut
-      rw [hseq]
-      change 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC ≤ L.time
-      push_cast; linarith
-    omega
+  have hLt : L.time ≤ t := by
+    have aux : ∀ k', k' ≤ r.2.events.length → (Reads.atCut r y k').time ≤ r.2.cutTime k' := by
+      intro k' hk'
+      obtain ⟨-, -, htk, -, -⟩ := Family.key_time_queuedHeads r hv y hk'
+      cases k' <;> exact htk
+    exact (aux k (Nat.findGreatest_le (P := fun n => r.2.cutTime n ≤ t) r.2.events.length)).trans
+      (cutTime_endCut_le hv (by linarith))
+  have hsL : 4 * r.1.ΔAC * (s : Int) ≤ L.time :=
+    (ProtocolBlocks.ts_le_iff_le_slot sp hL0 (s : Int)).mpr le_rfl
+  have hσm : m + 1 ≤ σ ∧ 4 * r.1.ΔAC * (σ : Int) + r.1.ΔAC ≤ L.time := by
+    simp only [σ]
+    split_ifs with hcut
+    · refine ⟨hsm, ?_⟩
+      change 4 * r.1.ΔAC * (s : Int) + 2 * r.1.ΔAC ≤ L.time at hcut
+      linarith
+    · have hs2 : m + 2 ≤ s := by
+        by_contra hc
+        have hseq : s = m + 1 := by omega
+        apply hcut
+        rw [hseq]
+        change 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC ≤ L.time
+        push_cast; linarith
+      refine ⟨by omega, ?_⟩
+      have h1 : ((s - 1 : Nat) : Int) + 1 = (s : Int) := by
+        have : s - 1 + 1 = s := by omega
+        exact_mod_cast this
+      have h2 : 4 * r.1.ΔAC * ((s - 1 : Nat) : Int) + 4 * r.1.ΔAC = 4 * r.1.ΔAC * (s : Int) := by
+        rw [← h1]; ring
+      linarith
+  refine ⟨by omega, ?_, by linarith [hσm.2]⟩
+  have : ((m + 1 : Nat) : Int) ≤ (σ : Int) := by exact_mod_cast hσm.1
+  push_cast at this
+  nlinarith
+
+open Classical in
+/-- **The raw head's participants and counts at a post-recovery read.** In the scored slot's
+⊤ view of the read cut, the participants are ready holders `H` (ready at the read time) or
+outage opponents `B`, there are fewer opponents than holders, and every holder is honest at the
+read cut. -/
+theorem head_cover_counts {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) {y : V} {t : Time}
+    (hy : ReadyRead ep r y t) (ht : b₁ + 9 * r.1.ΔAC ≤ t) (Φ : Frame (Fintype.card V)) :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let L := Reads.atCut r y k
+    let sp := Family.params L
+    let s := sp.slot L.time
+    let σ := if sp.ts s + 2 * sp.Δ ≤ L.time then s else s - 1
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain t).readyAt c t
+    let O := ((r.2.point.retain t).awakeIn (max 0 (t - η)) t \ R) ∪ r.2.point.faultyAt t
+    let K := r.2.sel (.c1 σ)
+    let H := K.filter fun q => r.2.key q ∈ R
+    let B := K.filter fun q => r.2.key q ∈ O
+    (L.node.ac.headView Φ σ ⊤).participants ⊆ H ∪ B ∧ B.card < H.card ∧
+      ∀ q ∈ H, r.2.point.HonestAt (r.2.key q) (r.2.cutTime k) := by
+  intro k L sp s σ η c R O K H B
+  have hΔ := r.1.ΔAC_pos
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+  obtain ⟨-, hlow, hup⟩ := head_scoredSlot_gt_restored hv hout hy ht hn
+  have hk : k ≤ r.2.events.length :=
+    Nat.findGreatest_le (P := fun n => r.2.cutTime n ≤ t) r.2.events.length
+  have ht0 : 0 ≤ t := hy.1
+  have hkt : r.2.cutTime k ≤ t := cutTime_endCut_le hv ht0
+  have hη : 7 * r.1.ΔAC ≤ η := by
+    have : (0 : Time) ≤ 12 * (ep.k : Time) * r.1.ΔAC := by positivity
+    change 7 * r.1.ΔAC ≤ (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    nlinarith
+  have hσ0 : (0 : Time) ≤ 4 * r.1.ΔAC * (σ : Int) := by positivity
+  have hws : max 0 (t - η) ≤ 4 * r.1.ΔAC * (σ : Int) := max_le hσ0 (by linarith)
+  obtain ⟨hpart, -⟩ := outage_declaration_signers (z := t) hv hk
+    (D := L.node.ac.headView Φ σ ⊤) (fun a ha => by
+      obtain ⟨u, hu, hs⟩ := AC.mem_headView_held ha
+      exact ⟨hs, Or.inl (List.mem_map.mpr ⟨(a, u), hu, rfl⟩)⟩) hws hkt
+  have hne : (r.2.sel (.c1 σ)).Nonempty := by
+    have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 σ)
+    change (r.2.sel (.c1 σ)).card = min ep.headSeats (Fintype.card V) at hsel
+    exact Finset.card_pos.mp (by
+      rw [hsel]; exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
+  obtain ⟨hcount, -⟩ := outage_vote_signer_counts hout σ t hy.2.1 hne
+    ⟨max_le (by linarith) (by linarith), hup⟩
+  refine ⟨hpart, hcount, fun q hq hf => ?_⟩
+  have hR : (r.2.point.retain t).Ready c (r.2.key q) t := (Finset.mem_filter.mp
+    (Finset.mem_filter.mp hq).2).2
+  exact hR.1 (r.2.point.faultyAt_mono hkt hf)
 
 end Consensus.EpbsGoldilocks.Correct
 
