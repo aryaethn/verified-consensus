@@ -4774,3 +4774,34 @@ needs eff ⪯ H_a for *every* supporter:
   - A supporter h′ of W's write targets C2, and ⟨C1,PENDING⟩ ⋠ C2.
 - So Joint should state the extension against the written node x₂, or against a supporter in the
   shared honest set, not against an arbitrary supporter's ballot target.
+
+### §58: F2's item 10, second conjunct over the pre-cast `A.locks` — FALSE (run); true over the post-unlock live set (argued)
+
+**Run.** This is §50 in the warm window, with Q the honest slot-(σ+2) proposal.
+- B has slot σ−1. At slot σ every honest ballot is the presented ⟨B,EMPTY⟩, and at ts(σ+1)+2Δ every
+  honest regular writes the raw fast lock L = ⟨⟨B,EMPTY⟩, σ, fast⟩ (demoted eff).
+- At σ+1 there is no EMPTY witness, so all 7 honest ballots are on C's FULL side.
+- The proposer p at ts(σ+2) has no EMPTY-side block. `live` clips L to ⟨B,PENDING⟩, p takes the
+  sole FULL, and Q is on the FULL side.
+- A faulty, viable EMPTY child E″ of B (with rows and window height, which is allowed under ¬top)
+  reaches the honest casters after ts(σ+2) and before their deadline. It is in Φ.tree but not in S.
+- At a caster's deadline cast, `A.locks` still holds the raw L, since nothing has been stored since
+  the write. `AC.domain … Φ.tree ⟨B,EMPTY⟩` holds through E″, and Q ⋡ ⟨B,EMPTY⟩. So the second
+  conjunct fails.
+- The cast itself is fine. `unlock` (batch σ+1 > σ) counts 7 FULL-side conflicts, 2·7 ≥ c, and clips
+  L to ⟨B,PENDING⟩ *before* the anchor. The caster then walks FULL over S and reaches Q.
+
+**True form: over U = `unlock (live A)`, the lock set that the anchor actually reads.**
+- Claim: every unexpired U-lock whose target is in `domain` Φ.tree is ⪯ ⟨Q,PENDING⟩.
+- p and the casters hold the same lock family. Their `unlock` counts agree: the merged deadline
+  view is p's declared view (§41c).
+- Case unlock clips at both. Then the targets are ⪯ ⟨B,PENDING⟩ ⪯ Q, by the beacon carry.
+- Case unlock keeps L at both (conflicts < c/2). By §56, some honest slot-(Q−1) ballot is EMPTY-side,
+  and its witness was held before ts(Q) and relayed to p. So ⟨B,EMPTY⟩ ∈ p's domain, p's `live` also
+  keeps ⟨B,EMPTY⟩, p's anchor is ⪰ ⟨B,EMPTY⟩, and Q lies on the EMPTY side.
+  - Every honest slot-(Q−1) walk passes B with a chosen status: the split is older and B is in
+    viableTree S.
+  - So "no EMPTY witness at p" forces all honest ballots to the FULL side, and then the lock is
+    clipped.
+- Recommendation: state item 10 over U (equivalently `live` after `unlock` at the cast's batch), or
+  add the hypothesis "not clipped by `unlock` at this cast".
