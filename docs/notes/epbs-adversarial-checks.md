@@ -6470,3 +6470,28 @@ regular result extends a" is **false in general**.
   |B| < c/2.
 - So restate hreg either as "result ⪰ a, or the result is vetoed by a live lock comparable with a",
   or restrict it to restored gates.
+
+**§75c: does OutageReaderCover need hreg at the historical outage-interior writers? No: the reader
+can avoid it (argued).**
+- The five clauses (cover, anchor, later, finalized, head) concern y at its *latest restored* gate
+  j and the cuts after it. An outage-interior result x′ of y reaches them only through y's stored
+  locks (`anchor`) and through `latestConfirmed`.
+- **Locks.** `regular` writes f and z only along a non-vetoed path (`path y := … ∧ ¬veto y`).
+  - f needs committeeSize ≤ 2·score. Supporters of a node ⋡ a are not in H (HolderLine), so they
+    lie in B, and |B| < |H| gives |B| < c/2. So no fast lock ⋡ a forms.
+  - z must lie below every saved confirmation of the last k slots. The outage budget (4k−5)Δ is
+    under k slots, so that window includes a pre-stop saved w_pre, which is comparable with a by
+    the pre-stop prefix. z ⪯ w_pre then makes z comparable with a: either both are below w_pre, or
+    z ⪯ w_pre ⪯ a.
+  - Clips and demotions only shorten targets.
+  - So every stored lock is comparable with a, and `anchor` follows without hreg.
+- **Record.** An unvetoed x′ ⋡ a can become latestConfirmed. The restored gate's result ⪰ a (the
+  `cover` clause, supplied at the restored gate by H ∪ B with |B| < |H| plus HolderLine) then
+  replaces it: `record` sets latestConfirmed unless the new result is ⪯ the old one.
+  - For a holder y, x′ is vetoed anyway, since its live pre-stop fast lock ⪰ a puts the anchor
+    ⪰ a, and x′ is incomparable with that.
+- **`later`.** It concerns confirmations after the restored gate, which are restored too.
+- **Verdict.**
+  - hreg is false at such writers (§75b).
+  - The reader needs only the restored-gate cover and lock comparability, as above.
+  - B can drop hreg for historical writers, or restate it as "result ⪰ a or vetoed".
