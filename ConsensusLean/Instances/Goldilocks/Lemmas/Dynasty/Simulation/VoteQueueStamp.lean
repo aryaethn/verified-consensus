@@ -346,11 +346,9 @@ private theorem apply_vote_pool (st : AsChainShape.State sp R binding) origin r
     (h : ∀ q ∈ st.envelope.voteForwards, q.2.1 ∈ st.node.ac.pool q.2.1.slot)
     (hg : ∀ s, st.node.ac.pool s ⊆ r.1.ac.pool s) :
     ∀ q ∈ (AsChainShape.apply st origin r).envelope.voteForwards,
-      q.2.1 ∈ (AsChainShape.apply st origin r).node.ac.pool q.2.1.slot := by
-  intro q hq
-  by_cases hold : q ∈ st.envelope.voteForwards
-  · exact hg _ (h q hold)
-  · exact (apply_voteForward_fresh st origin r q.1 q.2.1 q.2.2 hq hold).2.2
+      q.2.1 ∈ (AsChainShape.apply st origin r).node.ac.pool q.2.1.slot :=
+  Goldilocks.Simulation.votePool_apply st.envelope origin
+    (⟨r.1.fg.toStore, r.1.ac, r.1.record⟩, r.2) h hg
 
 private theorem onBlock_pool_mono (st : AsChainShape.State sp R binding) b s :
     st.node.ac.pool s ⊆ (Node.onBlock AsChainShape.encodeAC st.envelope.self

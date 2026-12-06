@@ -44,4 +44,16 @@ theorem voteStamped_apply (t : Time) (st : State sp binding) origin r
   · exact Or.inl hold
   · exact Or.inr (apply_voteForward_fresh st origin r q.1 q.2.1 q.2.2 hq hold).1
 
+/-- Shared envelope application retains queue backing when its handler retains
+the pool. Newly queued entries already belong to the result pool. -/
+theorem votePool_apply (st : State sp binding) origin r
+    (h : ∀ q ∈ st.voteForwards, q.2.1 ∈ st.node.ac.pool q.2.1.slot)
+    (hg : ∀ s, st.node.ac.pool s ⊆ r.1.ac.pool s) :
+    ∀ q ∈ (apply st origin r).voteForwards,
+      q.2.1 ∈ (apply st origin r).node.ac.pool q.2.1.slot := by
+  intro q hq
+  by_cases hold : q ∈ st.voteForwards
+  · exact hg _ (h q hold)
+  · exact (apply_voteForward_fresh st origin r q.1 q.2.1 q.2.2 hq hold).2.2
+
 end Consensus.Goldilocks.Simulation
