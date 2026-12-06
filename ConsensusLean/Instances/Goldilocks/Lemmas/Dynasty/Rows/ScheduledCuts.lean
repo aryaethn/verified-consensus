@@ -190,7 +190,8 @@ theorem scheduled_proposal_accept_index (hv : rho.ExecutionValid) {v : V} {i s :
       l.frame = ((proposalPrefix S P rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame ∧
       (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
-      (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s := by
+      (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 := by
   let t := (S.params (pubOf E) hn).ts s
   let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
     ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
@@ -241,7 +242,12 @@ theorem scheduled_proposal_accept_index (hv : rho.ExecutionValid) {v : V} {i s :
   · constructor
     · simpa only [Nat.add_assoc, Model.Event.node] using ak.1
     · simpa only [Nat.add_assoc] using ak.2.2.2.2.1
-  · simpa only [Nat.add_assoc] using ak.2.1
+  · refine ⟨?_, ?_⟩
+    · simpa only [Nat.add_assoc] using ak.2.1
+    · have hpos := ak.2.2.2.1
+      rw [Nat.add_assoc]
+      rw [hpos]
+      omega
 
 /-- A release at this scheduled duty is observed at the next event boundary. -/
 theorem scheduled_candidate_observed (hv : rho.ExecutionValid) {v : V} {i s : Nat}
@@ -318,7 +324,8 @@ theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rh
       B.fgPayload = ((proposalPrefix S P rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.proposalAttestations d.head ∧
       B.acPayload = p ∧ B.root = taggedRoot S.genesisRoot
-        (rho.hash (headerOf (S.params (pubOf E) hn) B)) := by
+        (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
+      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 := by
   let sp := S.params (pubOf E) hn
   let pre := proposalPrefix S P rho v i (sp.ts s)
   let st := pre.st.1 hn
@@ -364,9 +371,10 @@ theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rh
     rw [own_proposal_duty_cuts S P rho hn v pre s hs hsel B hcand hg' hparent hroot,
       proposalCuts_eq]
     rfl
-  obtain ⟨q, l, hq, hl, ht, hst, hf, hk, htk⟩ :=
+  obtain ⟨q, l, hq, hl, ht, hst, hf, hk, htk, hpos⟩ :=
     scheduled_proposal_accept_index S P rho hn hv hs he B hc0 hc1
-  exact ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    hpos⟩
 
 end Consensus.Goldilocks.Dynasty
 
