@@ -61,8 +61,10 @@ gave: its call's finalized block below the previous slot's honest HEAD targets
 (`ProposerFloorPrev`), and an older live fast lock's line in the proposer's viable frame
 (`OlderWindowLockLine`). The finalized block's comparability with such a lock's target is seedless
 (`callFloor_head_comparable_of_window` at the lock's counted ballot). The deadline prefix callbacks
-(`deadline_prefix_of_frameWindow_warm`) follow the same pattern over raw targets, with the
-written-lock induction's inputs (`hI1`–`hI4`, `hSD`) named. -/
+(`deadline_prefix_of_frameWindow_warm`) follow the same pattern: an older stored lock whose
+effective target is the raw one is carried by `hX1`, and the cover of the proposer's anchor below
+a demoted older lock is a named input (`hDemoted`): the proposal is below the anchor's line by the
+proposer's walk, so what remains is the casters' agreement. -/
 
 public section
 
@@ -339,22 +341,17 @@ private theorem root_of_extends_right_warm {n : Nat} {Φ : Frame n} {a b : Node}
 open Goldilocks Classical in
 /-- **The deadline walk follows the proposer's prefix at a warm proposal, without a seed**
 (`deadline_prefix_of_window` with floor `s₀ + k`): the status, child and end callbacks of an honest
-deadline cast of `Q`, given the eligibility inputs of the cast, the written-lock induction's walk
-domain and anchor (`hI1`, `hI2`) and status step (`hSt`) at that floor, the proposer's finalized
-block below the previous slot's honest HEAD targets (`hFB`), and the cover from a slot-`k` proposer
-lock (`hSame`). -/
-theorem deadline_prefix_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+deadline cast of `Q`, given the eligibility inputs of the cast, the effective carry of the written
+locks of that floor (`hX1`), the proposer's finalized block below the previous slot's honest HEAD
+targets (`hFB`), the cover from a slot-`k` proposer lock (`hSame`), and the cover of an anchor
+below an older proposer lock whose target `effTarget` demotes (`hDemoted`). -/
+theorem deadline_prefix_of_window_warm {g : Time} {s₀ N : Nat} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
-    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hI1 : ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
-    (hI2 : ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
-    (hSt : StatusCarryStepIH r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
+    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n → ∀ a j,
+      EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
+      RunExtends r (effTarget r l) a.target)
     {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
     (hQN : Q.slot ≤ N) (hwarm : s₀ + 2 * ep.k ≤ Q.slot)
     (hFB : ProposerFloorPrev r i Q)
@@ -378,6 +375,15 @@ theorem deadline_prefix_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
         (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
     (hSame : ∀ L ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks, L.slot = k →
       RunExtends r ap L.target →
+      ∃ S E : Finset (Fin (Fintype.card V)),
+        (∀ x ∈ S, x ∈ q.heads.participants ∧
+          (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
+            ∃ a ∈ q.heads.held, a.signer = x ∧ a ∈ q.heads.support ∧
+              Extends q.frame ap a.target)) ∧
+        (∀ x ∈ S, 1 < (q.heads.held.filter fun a => a.signer = x).card → x ∈ E) ∧
+        q.heads.participants.card + E.card < 2 * S.card)
+    (hDemoted : ∀ L ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks, L.slot < k →
+      effTarget r L ≠ L.target → RunExtends r ap L.target →
       ∃ S E : Finset (Fin (Fintype.card V)),
         (∀ x ∈ S, x ∈ q.heads.participants ∧
           (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
@@ -423,10 +429,6 @@ theorem deadline_prefix_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
   have hCH := committeeHonestHalf_of_healthy_gst hv hh.2.2 hgσ'
   have hzH : z ≤ r.2.horizon := hb
   have hmargin := horizon_faults_below_intersection hh.2.2.2.1.1
-  -- the combined carry over the written locks of floor `s₀ + k`
-  have hFG := fgAtCast_writtenAny hv hnc hW hh.1 hmargin hnet hzH hh.2.2 hCH hσ1 hgσ
-    (hmono (show s₀ ≤ s₀ + ep.k by omega)) le_rfl
-  have hcarry := runExtends_writtenAnyIH hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hFG hI1 hI2 hSt
   -- timing at slot `k`
   have hBk : s₀ + ep.k + 1 ≤ k := by omega
   have hGST : g ≤ slotStart r (k - 1) :=
@@ -549,6 +551,10 @@ theorem deadline_prefix_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
       obtain ⟨v₀, k₀, q₀, x₀, hW₀, hko₀, hfw₀⟩ := lock_writer_atCut_fast hv hil.le hwc hL0
       have hLW : WrittenAny r (s₀ + ep.k) z L i := ⟨⟨v₀, k₀, q₀, x₀, hW₀, hko₀, hfw₀⟩, by omega,
         hil.le, (hmono' i (i + 1) (Nat.le_succ i) hil).trans (hihi.trans le_rfl)⟩
+      by_cases hdem : effTarget r L = L.target
+      swap
+      · -- a demoted target: the named cover
+        exact hDemoted L hL0 hlt hdem (by rw [hap, ← hl'e]; exact hapLr)
       refine coverOfCarry fun a e ha has _ => ?_
       rw [hap, ← hl'e]
       refine runExtends_trans hapLr ?_
@@ -557,7 +563,8 @@ theorem deadline_prefix_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
         rw [has] at h1
         have hzk' : 4 * r.1.ΔAC * (k : Time) + 3 * r.1.ΔAC ≤ z := hzk
         linarith only [h1, hzk', hΔ]
-      exact (hcarry L i hLW a e ha hez (by omega)).2
+      rw [← hdem]
+      exact hX1 L i hLW a e ha hez (by omega)
     · -- a lock of slot `k`: the named cover
       exact hSame L hL0 (by omega) (by rw [hap, ← hl'e]; exact hapLr)
   obtain ⟨S, E, hS, hE, hCount⟩ := hcover
@@ -573,18 +580,13 @@ proposer's anchor `ap` is rooted in the cast frame, it is below the proposer's w
 (`headWalk_extends`), whose beacon `Q` binds (`proposed_read_walk`), so below `⟨Q, PENDING⟩` in
 the run and then in the cast frame (`runExtends_in_cast`);
 otherwise the three callbacks are vacuous. -/
-theorem deadline_prefix_of_window_warm' {g : Time} {s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+theorem deadline_prefix_of_window_warm' {g : Time} {s₀ N : Nat} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
-    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hI1 : ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
-    (hI2 : ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
-    (hSt : StatusCarryStepIH r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
+    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n → ∀ a j,
+      EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
+      RunExtends r (effTarget r l) a.target)
     {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
     (hQN : Q.slot ≤ N) (hwarm : s₀ + 2 * ep.k ≤ Q.slot)
     (hFB : ProposerFloorPrev r i Q)
@@ -606,6 +608,15 @@ theorem deadline_prefix_of_window_warm' {g : Time} {s₀ N M : Nat} {top : Prop}
         (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
     (hSame : ∀ L ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks, L.slot = k →
       RunExtends r ap L.target →
+      ∃ S E : Finset (Fin (Fintype.card V)),
+        (∀ x ∈ S, x ∈ q.heads.participants ∧
+          (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
+            ∃ a ∈ q.heads.held, a.signer = x ∧ a ∈ q.heads.support ∧
+              Extends q.frame ap a.target)) ∧
+        (∀ x ∈ S, 1 < (q.heads.held.filter fun a => a.signer = x).card → x ∈ E) ∧
+        q.heads.participants.card + E.card < 2 * S.card)
+    (hDemoted : ∀ L ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks, L.slot < k →
+      effTarget r L ≠ L.target → RunExtends r ap L.target →
       ∃ S E : Finset (Fin (Fintype.card V)),
         (∀ x ∈ S, x ∈ q.heads.participants ∧
           (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
@@ -746,32 +757,22 @@ theorem deadline_prefix_of_window_warm' {g : Time} {s₀ N M : Nat} {top : Prop}
   have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Model.Run.cutTime, hevj] using hevt
   have hLine : Extends q.frame ap ⟨Q.root, .pending⟩ :=
     runExtends_in_cast hv hnc hq hqh hj1 (hcut ▸ hy) hRun hapq ⟨Q, hQu.1, rfl⟩
-  exact deadline_prefix_of_window_warm hh hnet hb hW hg hI1 hI2 hSt hQ hQk hQN hwarm hFB hq hqh hhs
-    hy
-    hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hapq hLine hReady hSame
+  exact deadline_prefix_of_window_warm hh hnet hb hg hX1 hQ hQk hQN hwarm hFB hq hqh hhs hy
+    hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hapq hLine hReady hSame hDemoted
 
 open Goldilocks Classical in
 /-- **The deadline walk follows the proposer's prefix at a warm proposal, without a seed**
 (`deadline_prefix_of_frameWindow` with floor `s₀ + k`: `deadline_prefix_of_window_warm'` with the
-cover from a slot-`k` proposer lock, `deadline_prefix_same_slot_cover`, and the status step
-`statusCarryStepIH_writtenAny_warm`). Named inputs: the written-lock induction's at floor `s₀ + k`
-(`hI1`–`hI4`, `hSD`) and the proposer's floor `hFB`. -/
-theorem deadline_prefix_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+cover from a slot-`k` proposer lock, `deadline_prefix_same_slot_cover`). Named inputs: the
+effective carry of the written locks of floor `s₀ + k` (`hX1`), the proposer's floor `hFB`, and
+the cover of an anchor below a demoted older proposer lock (`hDemoted`). -/
+theorem deadline_prefix_of_frameWindow_warm {g : Time} {s₀ N : Nat} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
-    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hI1 : ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
-    (hI2 : ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
-    (hI3 : StatusFinalCase r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
-    (hI4 : StatusAnchorInputIH r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
-    (hSD : StatusDomainInput r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
+    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n → ∀ a j,
+      EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
+      RunExtends r (effTarget r l) a.target)
     {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
     (hQN : Q.slot ≤ N) (hwarm : s₀ + 2 * ep.k ≤ Q.slot)
     (hFB : ProposerFloorPrev r i Q)
@@ -790,7 +791,16 @@ theorem deadline_prefix_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {top : P
     (hQV : Q ∈ q.frame.viableHeads)
     (hReady : ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
       ReadyPayload C A.holds (fun E => ∃ τ < q.time,
-        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) :
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
+    (hDemoted : ∀ L ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks, L.slot < k →
+      effTarget r L ≠ L.target → RunExtends r ap L.target →
+      ∃ S E : Finset (Fin (Fintype.card V)),
+        (∀ x ∈ S, x ∈ q.heads.participants ∧
+          (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
+            ∃ a ∈ q.heads.held, a.signer = x ∧ a ∈ q.heads.support ∧
+              Extends q.frame ap a.target)) ∧
+        (∀ x ∈ S, 1 < (q.heads.held.filter fun a => a.signer = x).card → x ∈ E) ∧
+        q.heads.participants.card + E.card < 2 * S.card) :
     let sp := Family.params (Reads.atCut r y j)
     (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
       Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
@@ -842,11 +852,8 @@ theorem deadline_prefix_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {top : P
     have h1 := hmono (show s₀ ≤ s₀ + ep.k - 1 by omega)
     have := le_max_left g 0
     linarith only [h1, hg, this, hΔ]
-  have hCHσ := committeeHonestHalf_of_healthy_gst hv hh.2.2 (σ := s₀ + ep.k)
-    (hgσ.trans (hmono (show s₀ + ep.k - 1 ≤ s₀ + ep.k by omega)))
-  have hSt := statusCarryStepIH_writtenAny_warm hh hnet hb hCHσ hσ1 hgσ hI3 hSD hI4
-  refine deadline_prefix_of_window_warm' hh hnet hb hW hg hI1 hI2 hSt hQ hQk hQN hwarm hFB hq hqh
-    hhs hy hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hReady fun L hL hLk hRun => ?_
+  refine deadline_prefix_of_window_warm' hh hnet hb hg hX1 hQ hQk hQN hwarm hFB hq hqh
+    hhs hy hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hReady (fun L hL hLk hRun => ?_) hDemoted
   have hLP : L ∈ (eraseState
       (proposalRead ep r i (r.2.key Q.proposer) (slotStart r Q.slot)).node.ac).locks := by
     change L ∈ (proposalRead ep r i (r.2.key Q.proposer) (slotStart r Q.slot)).node.ac.locks
