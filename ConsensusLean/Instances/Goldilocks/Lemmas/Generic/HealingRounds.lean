@@ -83,7 +83,7 @@ execution state and its configuration are retained throughout induction. -/
 theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily ι P.n}
     (E : FGExecution P.fg K) (V : Set (Fin P.n))
     {c : List E.Block} {s : E.State} (hr : E.replay c = some s)
-    (hhonest : ∀ d s, d <+: c → E.replay d = some s →
+    (hhonest : ∀ d B s, d ++ [B] <+: c → E.replay d = some s →
       ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V)
     {h : Nat} (h1 : 1 ≤ h) (hh : h < (E.view s).h) :
     ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h := by
@@ -93,7 +93,7 @@ theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily 
       (∀ h, 1 ≤ h → h < (E.view s).h →
         ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h) from key.2 h h1 hh
   apply E.replay_induction (P := fun c s =>
-    (∀ d s, d <+: c → E.replay d = some s →
+    (∀ d B s, d ++ [B] <+: c → E.replay d = some s →
       ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V) →
     (∀ v ∈ (E.view s).prog ∪ (E.view s).target,
       ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) ∧
@@ -107,7 +107,7 @@ theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily 
       simp only [FG.ChainState.init] at hh
       omega
   intro c s B t hc ih ht hhonest
-  have ih := ih (fun d s hd hs => hhonest d s
+  have ih := ih (fun d X s hd hs => hhonest d X s
     (hd.trans (List.prefix_append c [B])) hs)
   have old : ∀ v, v ∈ (E.view s).prog ∪ (E.view s).target ∨
       (∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) →
@@ -125,12 +125,12 @@ theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily 
     rcases Nat.lt_succ_iff_lt_or_eq.1 (he ▸ hh) with hh | rfl
     · obtain ⟨W, hW, a, ha, hav, hah⟩ := ih.2 h h1 hh
       exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah⟩
-    · obtain ⟨v, hv, hvV⟩ := hhonest c s (List.prefix_append c [B]) hc Q hQ
+    · obtain ⟨v, hv, hvV⟩ := hhonest c B s ⟨[], by simp⟩ hc Q hQ
       obtain ⟨W, hW, a, ha, hav, hah⟩ := old v (hbits v hv)
       exact ⟨W, hW, a, ha, hav ▸ hvV, hah⟩
 
 /-- Extract the frontier row from an actual held chain replay. Only prefixes
-of this chain need the honest-quorum premise, not arbitrary execution states. -/
+feeding an actual step need honest quorums, not the terminal installed configuration. -/
 theorem held_row_below_replay_with {P : Params} {ACP : Type} {ι : Type}
     {K : QuorumFamily ι P.n} (E : FGExecution P.fg K) (st : Store P ACP)
     (embed : NodeBlock P ACP → E.Block)
@@ -138,7 +138,7 @@ theorem held_row_below_replay_with {P : Params} {ACP : Type} {ι : Type}
     {c : List (NodeBlock P ACP)} {s : E.State}
     (hr : E.replay (c.map embed) = some s)
     (hheld : ∀ B ∈ c, B ∈ st.tree) (V : Set (Fin P.n))
-    (hhonest : ∀ d s, d <+: c.map embed → E.replay d = some s →
+    (hhonest : ∀ d B s, d ++ [B] <+: c.map embed → E.replay d = some s →
       ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V)
     {h : Nat} (h1 : 1 ≤ h) (hh : h < (E.view s).h) :
     ∃ B ∈ st.tree, ∃ a ∈ B.fgPayload, a.val ∈ V ∧ a.h = h := by

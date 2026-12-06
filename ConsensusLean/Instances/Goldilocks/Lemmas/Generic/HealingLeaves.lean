@@ -300,6 +300,25 @@ private theorem signed_run_record_with {P : Params} {ACP : Type}
         exact List.mem_append_right _ (List.mem_singleton_self _)
     · exact ⟨inputs, hin, hrec, sign_of fun a src hn h => hnode ⟨hn, by simp [h]⟩⟩
 
+/-- Successful selected replays supply the client-input bounds at projected
+observations; the native bridge supplies only the replay and its view. -/
+theorem projected_inputs_of_replay {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} (E : FGExecution P.fg K)
+    {tr : RunTrace A} {H : Time → Set (Fin P.n)} {d : Time}
+    (hentry : ∀ v ∈ H d, ∀ k r, ∃ c s, E.replay c = some s ∧
+      ((((tr.upTo d).projFG).state v k).1.σ r) = E.view s) :
+    ∀ v ∈ H d, ∀ k r,
+      1 ≤ ((((tr.upTo d).projFG).state v k).1.σ r).h ∧
+      ((((tr.upTo d).projFG).state v k).1.σ r).hj <
+        ((((tr.upTo d).projFG).state v k).1.σ r).h ∧
+      ∀ p ∈ ((((tr.upTo d).projFG).state v k).1.σ r).pending,
+        p.1 < ((((tr.upTo d).projFG).state v k).1.σ r).h := by
+  intro v hv k r
+  obtain ⟨c, s, hr, he⟩ := hentry v hv k r
+  rw [he]
+  have hi := E.invariant hr
+  exact ⟨hi.one_le_h, hi.hj_lt_h, fun p hp => (hi.mem_pending p hp).2.trans_lt hi.hj_lt_h⟩
+
 /-- Independently observed held rows of an honest signer are safe for any
 selected block law whose actual client entry states are valid. -/
 theorem held_atts_safe_at_with {P : Params} {A : NodeAC P}
@@ -361,6 +380,8 @@ variable {P : Params} {A : NodeAC P} {ι : Type} {K : QuorumFamily ι P.n}
   {y z : Fin P.n} {i k : Nat} {t u d : Time}
   (ht : 0 ≤ t) (hi : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t)
   (hu : 0 ≤ u) (hk : ∀ q < k, tr.time q ≤ u) (hz : z ∈ H u)
+  (hth : ∀ horizon ∈ tr.observationHorizon, t ≤ horizon)
+  (huh : ∀ horizon ∈ tr.observationHorizon, u ≤ horizon)
   (hb₁ : ∀ cfg Q root j, facts.Counted y i cfg Q root j → facts.LiveBudget cfg d)
   (hb₂ : ∀ cfg Q root j, facts.Counted z k cfg Q root j → facts.LiveBudget cfg d)
   (hsafe : ∀ a b : FG.Att P.n,
@@ -368,7 +389,7 @@ variable {P : Params} {A : NodeAC P} {ι : Type} {K : QuorumFamily ι P.n}
     (∃ Y ∈ (tr.state z k).fg.tree, b ∈ Y.fgPayload) →
     a.val ∈ H d → ¬ FG.slashable a b)
 
-include crossing ht hi hy hu hk hz hb₁ hb₂ hsafe
+include crossing ht hi hy hu hk hz hth huh hb₁ hb₂ hsafe
 
 /-- A chain past a finalized height contains its finalized root. The selected
 certificates come from the crossing supplier; only their live budgets and
@@ -390,7 +411,8 @@ theorem finalized_root_on_chain_with {X F W : A.Blk}
   have hb := hb₁ _ _ _ _ hQ
   have hb' := hb₂ _ _ _ _ hQ'
   obtain ⟨v, hv, hvH⟩ := facts.share cfg cfg' d Q Q'
-    (facts.compat y i cfg Q _ _ z k cfg' Q' _ d hQ hQ' hb hb') hb hb'
+    (facts.compat y i t z k u cfg Q _ _ cfg' Q' _ d
+      ht hi hy hth hu hk hz huh hQ hQ' hb hb') hb hb'
     (facts.counted_quorum _ _ _ _ _ _ hQ) (facts.counted_quorum _ _ _ _ _ _ hQ')
   obtain ⟨a, ⟨Y, hY, _, ha⟩, b, ⟨Z, hZ, _, hb⟩, hav, hab⟩ := hrows v hv
   exact hsafe a b ⟨Y, hY, ha⟩ ⟨Z, hZ, hb⟩ (hav ▸ hvH) hab
@@ -407,7 +429,8 @@ theorem justified_root_eq_with {B B' : A.Blk}
   have hb := hb₁ _ _ _ _ hQ
   have hb' := hb₂ _ _ _ _ hQ'
   obtain ⟨v, hv, hvH⟩ := facts.share cfg cfg' d Q Q'
-    (facts.compat y i cfg Q _ _ z k cfg' Q' _ d hQ hQ' hb hb') hb hb'
+    (facts.compat y i t z k u cfg Q _ _ cfg' Q' _ d
+      ht hi hy hth hu hk hz huh hQ hQ' hb hb') hb hb'
     (facts.counted_quorum _ _ _ _ _ _ hQ) (facts.counted_quorum _ _ _ _ _ _ hQ')
   obtain ⟨a, ⟨Y, hY, _, ha⟩, b, ⟨Z, hZ, _, hb⟩, hav, hab⟩ := hrows v hv
   exact hsafe a b ⟨Y, hY, ha⟩ ⟨Z, hZ, hb⟩ (hav ▸ hvH) hab
@@ -428,7 +451,7 @@ theorem cache_J_eq_with
     (tr.state y i).fg.J = (tr.state z k).fg.J := by
   obtain ⟨B, hB, hBJ, hBh⟩ := hc₁
   obtain ⟨B', hB', hB'J, hB'h⟩ := hc₂
-  have hr := justified_root_eq_with facts crossing ht hi hy hu hk hz hb₁ hb₂ hsafe hB hB'
+  have hr := justified_root_eq_with facts crossing ht hi hy hu hk hz hth huh hb₁ hb₂ hsafe hB hB'
     (hBh.trans (he.trans hB'h.symm))
   exact hcoh.1 ⟨y, i, t, ht, hi, hy, hJ₁⟩ ⟨z, k, u, hu, hk, hz, hJ₂⟩
     (hBJ.symm.trans (hr.trans hB'J))
@@ -443,7 +466,7 @@ theorem finalized_anc_with {X F W : A.Blk}
     (hlt : ((tr.state y i).fg.σ X.root).hF < ((tr.state z k).fg.σ W.root).h) :
     (tr.state z k).fg.Anc F W := by
   obtain ⟨Y, hY, hYW, hYr⟩ :=
-    finalized_root_on_chain_with facts crossing ht hi hy hu hk hz hb₁ hb₂ hsafe hX hF hW hlt
+    finalized_root_on_chain_with facts crossing ht hi hy hu hk hz hth huh hb₁ hb₂ hsafe hX hF hW hlt
   have he : Y = F := hcoh.1 ⟨z, k, u, hu, hk, hz, hY⟩ ⟨y, i, t, ht, hi, hy, hFm⟩ hYr
   exact he ▸ hYW
 
@@ -459,7 +482,7 @@ theorem cache_F_anc_with
     (hlt : (tr.state y i).fg.hj < ((tr.state z k).fg.σ W.root).h) :
     (tr.state z k).fg.Anc (tr.state y i).fg.F W := by
   obtain ⟨X, hX, hXF, hXh⟩ := hcarrier
-  exact finalized_anc_with facts crossing ht hi hy hu hk hz hb₁ hb₂ hsafe hcoh hX hFm
+  exact finalized_anc_with facts crossing ht hi hy hu hk hz hth huh hb₁ hb₂ hsafe hcoh hX hFm
     hXF.symm hW (hXh.trans_lt hlt)
 
 end SelectedCrossing
