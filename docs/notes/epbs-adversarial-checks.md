@@ -6642,3 +6642,46 @@ For k=2 this construction is impossible. I have not checked whether k=2 is true.
 - The manager chose fix (a): an explicit premise `max 0 (d−η) ≤ outageWinStart` on
   OutageFirstRestoredCast. It subsumes pinning d to the writer gate z, via `outage_window_start_le`.
 - B audits the anchor and late-head endpoints next; I check B's list when it arrives.
+
+**§75h: (1) C-inv's k=2 run is valid against the original stub; fix (a) excludes it. (2) The late
+HEAD carry is true when stated by cast slot, with no readiness endpoint (argued).**
+
+*(1) The k=2 run* (Δ=2, ts s = 8s, j₁=10, b₁=77, b₀=71, joiner restart R=70).
+- The joiner is joined (R ≤ ts 9 = 72).
+- Pre-stop service owes it nothing: every deadline is max(τ, R)+Δ ≥ 72 > b₀.
+- Post-stop service owes the honest slot-9 HEADs by max(74, 77, 70)+Δ = 79 > freeze(10) = 78.
+- So its slot-9 view, cut at freeze(10), can hold a single faulty HEAD toward the faulty proposer's
+  slot-10 block C′.
+- *The unconfirmed point, settled.* The joiner's store holds genesis plus C′'s chain only. So J is
+  genesis, which is ⪯ everything, and hmax ≤ h(C′). So C′ is viable by IsViable's first or second
+  disjunct.
+  - C′ is current-slot, so it is in S. Its ancestors are in S as ancestors of a current-slot block,
+    so C′ ∈ viableTree S.
+  - On the path, non-current children need a majority of a view with one participant, which the
+    single faulty HEAD provides. C′ itself is current-slot, so it is eligible without a majority.
+- So the target is C′ ⋡ a, and **the original stub is false for k ≥ 2**.
+- Fix (a), awake since outageWinStart, excludes this joiner.
+
+*(2) Late carry for OutageReaderHead, "honest HEADs cast after z_win extend a".* Index it by the cast
+slot s, not by the reader time.
+- **For s ≥ j₁+1, any joined honest caster works, with no readiness at an arbitrary d.**
+  - Joined means R ≤ ts(s−1). ts(s−1) ≥ ts(j₁) ≥ b₁ − Δ, so b₁ ≤ ts(s−1)+Δ.
+  - The honest slot-(s−1) HEADs (at ts(s−1)+Δ) are owed by max(ts(s−1)+Δ, b₁, R)+Δ ≤ ts(s−1)+2Δ,
+    which is before freeze(s) = ts(s−1)+3Δ. Their blocks are relayed by the same bound.
+  - So the caster's view contains every honest slot-(s−1) ballot.
+  - Induction over slots: all honest slot-(s−1) participants are ⪰ a. H by HolderLine; joined
+    non-holders by the induction hypothesis at s−1 ≥ j₁+1, or by fix (a) at j₁.
+  - Faulty participants ⊆ B with |B| < |H|, so the honest seats (all ⪰ a) are a strict majority of
+    participants. The walk's beacon and status choices then follow a, with wildcard credit as in
+    §70.
+  - Stale locks of a late joiner are comparable with a (§75c/e, which do not use holder status).
+  - FULL readiness on a's line comes by relay from honest FULL voters.
+- **For s = j₁, it needs fix (a)'s premise**, by part (1).
+- **Endpoint premise:** "the cast slot s ≥ j₁+1, or s = j₁ with the caster awake since
+  outageWinStart". Do not quantify over readiness at a later reader time t. That is the arbitrary-d
+  defect again, since the caster's state at its own cast is what matters.
+- **The long-run inductive step needs**, per slot s−1 ≥ j₁, the committee count |B_s−1| < |H_s−1|,
+  where B and H are measured at that slot's own gate endpoint (`outage_vote_signer_counts`
+  applies per gate), plus HolderLine for the H part.
+  - After η, nobody is awake since outageWinStart, so H must be the per-gate retained set. Its
+    ballots are ⪰ a by the same induction.
