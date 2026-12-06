@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.GrowingPremises
 import ConsensusLean.Lemmas.Model.Credentials
 
 public section
@@ -26,6 +27,57 @@ private theorem projected_held_auth (hv : rho.ExecutionValid)
   rw [projectedTrace_state, project_eq] at hb
   exact nativeTrace_held_authenticated S P rho hn hv y k t
     (fun j hj => by simpa only [projectedTrace_time] using ht j hj) hh hb hg
+
+/-- Acceptance at an honest native label carries the slot's proposer credential. -/
+theorem nativeTrace_block_proposer_credential (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
+    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B true)))
+    (hh : rho.key y ∉ rho.faultyAt ((nativeTrace S P rho hn).time k)) :
+    B.proposer ∈ rho.sel (.proposer B.slot) := by
+  have ho := (nativeTrace_block_observed S P rho hn hv hc hh).2.2
+  apply rho.selected_of_observed hv ho (Model.Obj.Contains.refl _) rfl
+  intro b hb
+  cases hb
+
+/-- Held non-genesis proposals at honest micro-prefixes retain their credentials. -/
+theorem projectedTrace_held_proposer_credential (hv : rho.ExecutionValid)
+    {B : Blk (S.params (pubOf E) hn)}
+    (hb : B ∈ (projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}))
+    (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
+    B.proposer ∈ rho.sel (.proposer B.slot) := by
+  have ho := (projected_held_auth S P rho hn hv hb hg).2.2
+  apply rho.selected_of_observed hv ho (Model.Obj.Contains.refl _) rfl
+  intro b hb
+  cases hb
+
+/-- An AC frame is the native store's frame at that very micro cut. -/
+theorem nativeACTrace_frame_eq {y : Fin (Fintype.card V)} {k : Nat}
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : (nativeACTrace S P rho hn).CallAt y k l) :
+    l.frame = ((nativeTrace S P rho hn).state y k).fg.toStore.toFrame := by
+  have hnativ := (nativeACTrace_callAt S P rho hn y k l).mp hc
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hnativ.2
+  rw [← hnativ.1, hnode, hk, nativeTrace_state_at S P rho hn he
+    (List.getElem?_eq_some_iff.mp hg).1.le]
+  exact (timedMicroState_ac_law S P rho hn e.node i j _ l hg).1
+
+/-- Frame membership at an honest call supplies the same native proposer credential. -/
+theorem nativeACTrace_frame_proposer_credential (hv : rho.ExecutionValid)
+    {B : Blk (S.params (pubOf E) hn)}
+    (hb : AC.HonestFrameBlockAt (nativeACTrace S P rho hn)
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}) B)
+    (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot) :
+    B.proposer ∈ rho.sel (.proposer B.slot) := by
+  obtain ⟨y, k, l, hh, hc, hb⟩ := hb
+  rw [nativeACTrace_frame_eq S P rho hn hc] at hb
+  have ho := (nativeTrace_held_authenticated S P rho hn hv y k
+    ((nativeTrace S P rho hn).time k)
+    (fun j hj => nativeTrace_time_mono S P rho hn hv hj.le)
+    (by simpa only [Set.mem_ofPred_eq, nativeACTrace_time_eq] using hh) hb.1 hg).2.2
+  apply rho.selected_of_observed hv ho (Model.Obj.Contains.refl _) rfl
+  intro b hb
+  cases hb
 
 /-- Root identity is global across honest projected micro-readers, including
 genesis and prefixes inside an engine event. -/
