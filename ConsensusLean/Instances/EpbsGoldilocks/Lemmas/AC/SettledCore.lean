@@ -343,8 +343,9 @@ theorem tryHead_facts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin 
     (∃ l, r.1.heads = l ++ A.heads) ∧ r.1.blocks = A.blocks ∧
       ∀ e ∈ r.2, ∃ v : HeadVote sp.n, e.msg = .head v ∧ r.1.voted = sp.slot t ∧ HeadHeld r.1 v := by
   classical
-  unfold tryHead
   dsimp only
+  unfold tryHead
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.heads = A.heads ∧ U.blocks = A.blocks := by
@@ -352,7 +353,8 @@ theorem tryHead_facts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin 
       ⟨rfl, rfl⟩
     rw [hw] at h1
     exact h1
-  dsimp only
+  dsimp -zeta only
+  extract_lets
   split
   · exact ⟨⟨[], rfl⟩, rfl, fun _ h => by cases h⟩
   split
@@ -374,7 +376,7 @@ theorem tryHead_quiet_fields (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self
   classical
   revert h
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.heads = A.heads ∧ U.blocks = A.blocks ∧ U.envelopes = A.envelopes ∧
@@ -384,7 +386,8 @@ theorem tryHead_quiet_fields (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self
         (walk sp A Φ t false).1.observations = A.observations := ⟨rfl, rfl, rfl, rfl⟩
     rw [hw] at h1
     exact h1
-  dsimp only
+  dsimp -zeta only
+  extract_lets
   split
   · exact fun _ => ⟨rfl, rfl, rfl, rfl⟩
   split

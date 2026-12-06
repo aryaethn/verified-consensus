@@ -201,7 +201,7 @@ theorem honestHead_presented_deadline (hv : (epbsSystem ep V).Valid r) {g : Time
     · rw [hΦ] at hC hpath heq
       exact erase C (armed_call_ready_below hv huse hcut hpath heq C hC .refl)
   exact ⟨A, hW, ⟨self, em, hem, hm⟩,
-    AC.tryHead_target_walkHead hem hm (Or.inr hready)⟩
+    AC.tryHead_target_walkHead (cast_frame_F_mem r hv hq hqa) hem hm (Or.inr hready)⟩
 
 /-- **Honest HEAD targets are presented walk heads in a healthy run, on a state recorded by the
 cast's `WalkInput`**: a cast before its slot's deadline by `tryHead`'s guard, a cast at the
@@ -222,7 +222,8 @@ theorem honestHeadPresented_walkInput (hv : (epbsSystem ep V).Valid r) {g : Time
   obtain ⟨A, -, -, -, htimeout, -, -, hW, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
     walkInput_of_head_cast_lower r hv hq hqa
   rcases lt_or_eq_of_le htimeout with hlt | heq
-  · exact ⟨A, hW, ⟨self, em, hem, hm⟩, AC.tryHead_target_walkHead hem hm (Or.inl hlt)⟩
+  · exact ⟨A, hW, ⟨self, em, hem, hm⟩,
+      AC.tryHead_target_walkHead (cast_frame_F_mem r hv hq hqa) hem hm (Or.inl hlt)⟩
   · exact honestHead_presented_deadline hv hH hq hqa hg hs heq
 
 theorem honestHeadPresented_of_healthy (hv : (epbsSystem ep V).Valid r) {g : Time} :

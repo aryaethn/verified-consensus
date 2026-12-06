@@ -68,11 +68,12 @@ private theorem tryHead_ptc (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : F
     (tryHead sp A Φ t i).1.ptc = A.ptc := by
   classical
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.ptc = A.ptc := by
     rw [← show (walk sp A Φ t false).1.ptc = A.ptc from rfl, hw]
+  extract_lets
   split
   · rfl
   split

@@ -1429,17 +1429,18 @@ private theorem tryHead_optimistic_tally {sp : Goldilocks.AC.ACParams} (A : Stat
         q = ⟨.optimistic, Φ, t, sp.slot t,
           (AC.receive sp em.readPoint t em.msg).headView Φ (sp.slot t) ⊤, none, none, none⟩ := by
   classical
-  unfold AC.tryHead
   dsimp only
-  split
-  · simp
+  unfold AC.tryHead
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
   have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.kind = .voter := by
     rw [← hT]; exact ⟨_, rfl, rfl⟩
   obtain ⟨q₀, hUt, hk⟩ := hshape
-  dsimp only
+  extract_lets s deadline B observed sampled ready U₁ x₀ emptyOk x₁ x b U₂ v
+  split
+  · simp
   split
   · simp
   split
@@ -1450,7 +1451,7 @@ private theorem tryHead_optimistic_tally {sp : Goldilocks.AC.ACParams} (A : Stat
     have ht (B : State sp.n) (a : HeadVote sp.n) :
         (AC.receive sp B t (.head a)).tallies = B.tallies := rfl
     rw [ht] at hq
-    dsimp only at hq
+    dsimp only [U₂, U₁] at hq
     have hm (f : Tally sp.n → Tally sp.n) :
         U.tallies.modifyHead f = [f q₀] ++ A.tallies := by rw [hUt]; rfl
     rw [hm, ← List.append_assoc, List.length_append, Nat.add_sub_cancel, List.take_left] at hq

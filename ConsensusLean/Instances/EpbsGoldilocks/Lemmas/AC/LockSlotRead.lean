@@ -84,13 +84,14 @@ theorem tryHead_heads_voted (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : F
         (tryHead sp A Φ t i).1.voted = (sp.slot t : Int)) := by
   classical
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.heads = A.heads ∧ U.voted = A.voted := by
     constructor
     · rw [← show (walk sp A Φ t false).1.heads = A.heads from rfl, hw]
     · rw [← show (walk sp A Φ t false).1.voted = A.voted from rfl, hw]
+  extract_lets s deadline B observed sampled ready U₁ x₀ emptyOk x₁ x b U₂ v
   split
   · exact ⟨fun _ he => Or.inl he, Or.inl rfl⟩
   split
@@ -99,7 +100,7 @@ theorem tryHead_heads_voted (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : F
   · exact ⟨fun _ he => Or.inl (hU.1 ▸ he), Or.inr rfl⟩
   refine ⟨fun e he => ?_, ?_⟩
   · rw [(optimistic_heads' _ _ _).1] at he
-    simp only [receive] at he
+    simp only [receive, v] at he
     rcases mem_pool_receive he with rfl | he
     · exact Or.inr rfl
     · exact Or.inl (hU.1 ▸ he)

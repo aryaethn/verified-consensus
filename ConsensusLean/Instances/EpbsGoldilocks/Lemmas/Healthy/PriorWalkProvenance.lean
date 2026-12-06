@@ -166,28 +166,26 @@ private theorem lock_origin_in_tryHead {sp : Goldilocks.AC.ACParams} {A : State 
   simp only [Bool.false_eq_true, ↓reduceIte] at hw
   revert hvoted hl
   unfold AC.tryHead
-  dsimp only
-  split
-  · exact fun hvoted _ => (hvoted rfl).elim
+  dsimp -zeta only
   generalize AC.walk sp A Φ t false = w at hw ht ⊢
   obtain ⟨U, H, d⟩ := w
-  dsimp only at hw ht ⊢
+  dsimp only at hw ht
+  extract_lets s deadline B observed sampled ready U₁ x₀ emptyOk x₁ x b U₂ v
   split
   · exact fun hvoted _ => (hvoted rfl).elim
   split
-  · exact fun _ hl => Or.inr ⟨l, hw ▸ hl, rfl, rfl, .refl⟩
-  generalize (⟨self, sp.slot t, _⟩ : HeadVote sp.n) = b
+  · exact fun hvoted _ => (hvoted rfl).elim
+  split
+  · exact fun _ hl => Or.inr ⟨l, hw ▸ (hl : l ∈ U.locks), rfl, rfl, .refl⟩
   intro _ hl
-  let R := {U with voted := sp.slot t, tallies := U.tallies.modifyHead fun q =>
-    {q with emittedHead := some b}}
-  change l ∈ (AC.optimistic sp (AC.receive sp R t (.head b)) Φ t).locks at hl
+  change l ∈ (AC.optimistic sp (AC.receive sp U₂ t (.head b)) Φ t).locks at hl
   obtain ⟨-, qs, hqs, hs⟩ := Compat.writeStep_iff.mp
-    (Compat.writeStep_optimistic (Φ := Φ) (t := t) (AC.receive sp R t (.head b)))
+    (Compat.writeStep_optimistic (Φ := Φ) (t := t) (AC.receive sp U₂ t (.head b)))
   rcases hs l hl with ⟨k, hk, hf, hslot, hx, -⟩ | ⟨q, hq, hΦ, hslot, hfast, hw', -, hh⟩
-  · rw [(AC.receive_locks (sp := sp) (A := R) (t := t) (.head b)).1] at hk
-    exact Or.inr ⟨k, hw ▸ hk, hslot, hf, hx⟩
+  · rw [(AC.receive_locks (sp := sp) (A := U₂) (t := t) (.head b)).1] at hk
+    exact Or.inr ⟨k, hw ▸ (hk : k ∈ U.locks), hslot, hf, hx⟩
   · obtain ⟨p, hp⟩ := ht
-    have hR : (AC.receive sp R t (.head b)).tallies =
+    have hR : (AC.receive sp U₂ t (.head b)).tallies =
         {p with emittedHead := some b} :: A.tallies := by
       change U.tallies.modifyHead _ = _
       rw [hp]

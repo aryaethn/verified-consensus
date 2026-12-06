@@ -119,12 +119,12 @@ theorem emitStep_tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : F
     EmitStep A (AC.tryHead sp A Φ t self).1 (AC.tryHead sp A Φ t self).2 none := by
   classical
   unfold AC.tryHead
-  dsimp only
-  split
-  · exact .of_eq rfl rfl
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
-  dsimp only
+  extract_lets
+  split
+  · exact .of_eq rfl rfl
   have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
   have hH := congrArg (fun w : State sp.n × Node × _ => w.1.heads) hw
   dsimp only at hT hH

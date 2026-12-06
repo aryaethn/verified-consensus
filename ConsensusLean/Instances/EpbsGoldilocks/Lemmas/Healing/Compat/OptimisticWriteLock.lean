@@ -44,8 +44,13 @@ theorem tryHead_lock_cases (self : Fin sp.n) :
           (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)).locks) ∨
       ∃ h ∈ (tryHead sp A Φ t self).2, ∃ b, h.msg = .head b ∧
         (tryHead sp A Φ t self).1 = optimistic sp (receive sp h.readPoint t h.msg) Φ t := by
+  have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  simp only [Bool.false_eq_true, ↓reduceIte] at hw
+  extract_lets
   split
   · exact Or.inl rfl
   rename_i hpre
@@ -54,11 +59,6 @@ theorem tryHead_lock_cases (self : Fin sp.n) :
   have hvo : A.voted ≠ sp.slot t := fun h => hpre (Or.inr (Or.inl h))
   have hjo : joined sp A t := by
     by_contra h; exact hpre (Or.inl h)
-  have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
-  generalize walk sp A Φ t false = w at hw
-  obtain ⟨U, H, d⟩ := w
-  simp only [Bool.false_eq_true, ↓reduceIte] at hw
-  dsimp only
   split
   · exact Or.inl rfl
   split

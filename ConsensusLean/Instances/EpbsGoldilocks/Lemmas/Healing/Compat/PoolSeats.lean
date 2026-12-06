@@ -37,11 +37,12 @@ theorem optimistic_mayHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
 theorem tryHead_mayHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     (AC.tryHead sp A Φ t k).1.mayHead = A.mayHead := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.mayHead = A.mayHead := by
     rw [← show (AC.walk sp A Φ t false).1.mayHead = A.mayHead from rfl, hw]
+  extract_lets
   split
   · rfl
   split

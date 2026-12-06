@@ -619,7 +619,7 @@ private theorem emitted_target_viable {sp : Goldilocks.AC.ACParams} (A : State s
   have presentRoot (x : Node) (b : Bool) : (AC.present x b).root = x.root := by
     cases x
     rfl
-  rw [presentRoot]
+  rw [relabel_root, presentRoot]
   obtain ⟨W, hWr, hW⟩ := htip
   have hWT : W ∈ Φ.tree := hW.elim (fun h => h ▸ hF) fun h => h.1
   split
@@ -670,13 +670,25 @@ private theorem emitted_resolved_viable_line {sp : Goldilocks.AC.ACParams} (A : 
   have hwd : ∀ a' d', (AC.walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain =
       some (a', d') → ∃ S ⊆ Φ.tree, ∀ y, d' y → AC.domain sp A Φ S y :=
     fun _ _ h => walk_tally_domain A Φ t h
+  have hanc : ∀ a' d', (AC.walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain =
+      some (a', d') → a'.status ≠ .pending → CastViableLine Φ a' := by
+    intro a' d' h hst
+    unfold AC.walk at h
+    simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    generalize AC.unlock sp A Φ t _ _ = U at hst ⊢
+    rcases AC.anchor_cases (sp := sp) (A := U) (Φ := Φ) (t := t) with he | ⟨l, hl, he⟩
+    · rw [he] at hst ⊢; exact (hst rfl).elim
+    · obtain ⟨_, _, _, _, _, _, _, hdom, -⟩ := AC.mem_live hl
+      rw [← he] at hst ⊢
+      exact castViableLine_of_resolved_domain hBound Set.Subset.rfl hst hdom
   unfold AC.tryHead at hem
   dsimp only at hem
   split at hem
   · cases hem
-  generalize hw : AC.walk sp A Φ t false = w at hem htip hwd
+  generalize hw : AC.walk sp A Φ t false = w at hem htip hwd hanc
   obtain ⟨U, H, d⟩ := w
-  dsimp only at hem htip hwd
+  dsimp only at hem htip hwd hanc
   split at hem
   · cases hem
   split at hem
@@ -689,15 +701,20 @@ private theorem emitted_resolved_viable_line {sp : Goldilocks.AC.ACParams} (A : 
         (b = false ∧ AC.present x b = ⟨x.root, .empty⟩) := by
     cases x with
     | mk r st => cases st <;> cases b <;> simp [AC.present] at h ⊢
+  dsimp only at hf ⊢
+  have hnP := relabel_not_of_ne hf
+  have hR := relabel_eq_of_ne hf
+  rw [hR] at hf ⊢
   rcases present_cases _ _ hf with ⟨hx, hv⟩ | ⟨hb, hv⟩
   swap
-  · -- a PENDING tip presented EMPTY: the guard put its EMPTY node in the walk's domain
+  · -- a PENDING tip presented EMPTY: the guard put its EMPTY node in the walk's domain or
+    -- made it the walk's anchor
     rw [hv]
-    simp only [Bool.or_eq_false_iff, Bool.not_eq_eq_eq_not, Bool.not_false,
-      decide_eq_true_eq] at hb
-    obtain ⟨a', d', hU, hd⟩ := hb.2
-    obtain ⟨S, hS, hdom⟩ := hwd a' d' hU
-    exact castViableLine_of_resolved_domain hBound hS (by simp) (hdom _ hd)
+    rw [hv] at hnP
+    obtain ⟨a', d', hU, hd | hd⟩ := Classical.not_not.mp fun h => hnP ⟨rfl, h⟩
+    · obtain ⟨S, hS, hdom⟩ := hwd a' d' hU
+      exact castViableLine_of_resolved_domain hBound hS (by simp) (hdom _ hd)
+    · exact hd ▸ hanc a' d' hU (by rw [hd]; simp)
   rw [hv]
   split <;> rename_i hready
   · exact htip.2 (by simpa only [ite_eq_left hready] using hx)

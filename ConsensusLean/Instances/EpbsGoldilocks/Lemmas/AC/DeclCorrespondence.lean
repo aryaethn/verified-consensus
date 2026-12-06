@@ -49,11 +49,12 @@ theorem optimistic_declarations (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
 private theorem tryHead_decl (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     (AC.tryHead sp A Φ t k).1.declarations = A.declarations := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.declarations = A.declarations := by
     rw [← show (AC.walk sp A Φ t false).1.declarations = A.declarations from rfl, hw]
+  extract_lets
   split
   · rfl
   split

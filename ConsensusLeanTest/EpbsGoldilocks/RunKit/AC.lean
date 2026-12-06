@@ -291,16 +291,24 @@ private theorem present_not_full {x : Node} {keep : Bool} (h : x ≠ ⟨g, .full
     AC.present x keep ≠ ⟨g, .full⟩ := by
   obtain ⟨r,s⟩ := x; cases s <;> cases keep <;> simp_all [AC.present]
 
+private theorem relabel_not_full {x : Node} {keep : Bool} {P : Prop} [Decidable P]
+    (h : x ≠ ⟨g, .full⟩) :
+    (if P then ⟨(AC.present x keep).root, .pending⟩ else AC.present x keep) ≠ ⟨g, .full⟩ := by
+  split
+  · simp
+  · exact present_not_full h
+
 theorem Clean.tryHead {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t : Time}
     (hΦ : FOK Φ t) (hG : ∃ C ∈ Φ.tree, C.root = g) {self : Fin sp.n} :
     Clean g FOK (AC.tryHead sp A Φ t self).1 ∧
       ∀ e ∈ (AC.tryHead sp A Φ t self).2, GoodEmit g e.msg := by
   classical
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   have hw := h.walk (Φ := Φ) (t := t) (p := false) (a := false) hΦ
   generalize AC.walk sp A Φ t false = w at hw
   obtain ⟨U, H, d⟩ := w
+  extract_lets
   split
   · exact ⟨h, by simp⟩
   split
@@ -308,11 +316,9 @@ theorem Clean.tryHead {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t 
   split
   · exact ⟨hw.congr rfl rfl rfl rfl (fun _ hq => Or.inl hq), by simp⟩
   refine ⟨Clean.optimistic (Clean.receive hw.modifyHead ?_) hΦ, ?_⟩
-  · apply present_not_full
-    exact choice_good h.env hG (fun _ hx => hx.2.2)
+  · exact relabel_not_full (choice_good h.env hG (fun _ hx => hx.2.2))
   · simp only [List.mem_singleton, forall_eq]
-    apply present_not_full
-    exact choice_good h.env hG (fun _ hx => hx.2.2)
+    exact relabel_not_full (choice_good h.env hG (fun _ hx => hx.2.2))
 
 theorem ballot_good {A : State sp.n} (henv : ∀ e ∈ A.envelopes, e.1.root ≠ g) {i : Fin sp.n}
     {s : Nat} {B : Beacon sp.n} {obs : Envelope sp.n → Prop} :
@@ -991,18 +997,19 @@ theorem heads_tryHead {A : State sp.n} {Φ : Frame sp.n} {t : Time} {self : Fin 
       ∃ em ∈ (AC.tryHead sp A Φ t self).2, em.msg = .head e.1) ∧
     ∀ em ∈ (AC.tryHead sp A Φ t self).2, ∀ v, em.msg = .head v → v.slot = sp.slot t := by
   classical
-  unfold AC.tryHead; dsimp only
+  unfold AC.tryHead; dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.heads = A.heads := by
     have : (AC.walk sp A Φ t false false).1.heads = A.heads := rfl
     rw [hw] at this; exact this
+  extract_lets
   split
   · simp
   split
   · simp
   split
-  · simp [hU]
+  · exact ⟨fun e he => Or.inl (hU ▸ he), by simp⟩
   refine ⟨fun e he => ?_, ?_⟩
   · rw [heads_optimistic] at he
     rcases heads_receive he with he | he

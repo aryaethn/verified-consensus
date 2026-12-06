@@ -44,16 +44,16 @@ theorem tryHead_cast (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin s
         WalkInput sp q false A ∧ ∃ e ∈ (AC.tryHead sp A Φ t self).2, e.msg = .head h := by
   classical
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
+  generalize hw : AC.walk sp A Φ t false = w
+  obtain ⟨U, H, d⟩ := w
+  have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
+  extract_lets s deadline B observed sampled ready U₁ x₀ emptyOk x₁ x b U₂ v
   split
   · exact ⟨[],rfl,by simp⟩
   rename_i hgate
   have hjoined : AC.joined sp A t := Classical.not_not.mp (not_or.mp hgate).1
   have htime := le_of_not_gt (not_or.mp (not_or.mp hgate).2).2
-  generalize hw : AC.walk sp A Φ t false = w
-  obtain ⟨U, H, d⟩ := w
-  dsimp only
-  have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
   split
   · exact ⟨[],rfl,by simp⟩
   have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.kind = .voter ∧ q.frame = Φ ∧
@@ -67,19 +67,10 @@ theorem tryHead_cast (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin s
     obtain rfl := List.mem_singleton.mp hq
     rw [hno] at hh
     cases hh
-  let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root,.full⟩ x →
-    ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
-      (⟨p.slot,p.root,p.payload⟩,u) ∈ A.observations) id
-  let x := if ready H then H else (Confirmation.deepest Φ fun x =>
-    Extends Φ ⟨Φ.F.root,.pending⟩ x ∧ Extends Φ x H ∧ ready x).getD ⟨Φ.F.root,.pending⟩
-  let b : HeadVote sp.n := ⟨self,sp.slot t,AC.present x ((AC.beacon sp Φ x).slot == sp.slot t ||
-    !decide (∃ a d, U.tallies.head?.bind Tally.walkDomain = some (a, d) ∧ d ⟨x.root, .empty⟩))⟩
-  let R := AC.receive sp {U with
-    voted := sp.slot t
-    tallies := U.tallies.modifyHead fun q => {q with emittedHead := some b}} t (.head b)
-  obtain ⟨qs,hqs,hall⟩ := optimistic_tallies sp R Φ t
+  obtain ⟨qs,hqs,hall⟩ := optimistic_tallies sp (AC.receive sp U₂ t v) Φ t
   refine ⟨qs ++ [{q₀ with emittedHead := some b}], ?_, ?_⟩
-  · rw [hqs, List.append_assoc]
+  · change (AC.optimistic sp (AC.receive sp U₂ t v) Φ t).tallies = _
+    rw [hqs, List.append_assoc]
     change qs ++ List.modifyHead (fun q => {q with emittedHead := some b}) U.tallies = _
     rw [hU]
     rfl
@@ -268,11 +259,12 @@ private theorem receive_blocks (A : State sp.n) (t : Time) (m : Message sp.n) :
 private theorem tryHead_blocks (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     (AC.tryHead sp A Φ t k).1.blocks = A.blocks := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.blocks = A.blocks := by
     rw [← show (AC.walk sp A Φ t false).1.blocks = A.blocks from rfl, hw]
+  extract_lets
   split
   · rfl
   split
@@ -650,11 +642,12 @@ private theorem receive_restartTime (A : State sp.n) (t : Time) (m : Message sp.
 private theorem tryHead_restartTime (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (k : Fin sp.n) : (AC.tryHead sp A Φ t k).1.restartTime = A.restartTime := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hr : U.restartTime = A.restartTime := by
     rw [← show (AC.walk sp A Φ t false).1.restartTime = A.restartTime from rfl, hw]
+  extract_lets
   split
   · rfl
   split
@@ -834,7 +827,8 @@ private theorem tryHead_envelopes (A : State sp.n) (Φ : Frame sp.n) (t : Time) 
     (AC.tryHead sp A Φ t k).1.envelopes = A.envelopes := by
   classical
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
+  extract_lets
   split
   · rfl
   split

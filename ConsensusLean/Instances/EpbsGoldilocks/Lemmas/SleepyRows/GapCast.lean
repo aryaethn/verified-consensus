@@ -204,7 +204,9 @@ theorem gap_cast_above_status (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
     obtain ⟨-, -, P, u, τ, hP, hu, -, hτ, hτle⟩ :=
       full_line_observations hv hjl hkj hq hT₀k hEnv hObs hC (hp.trans hxT)
     exact ⟨P, ⟨u, hu⟩, hP, τ, hτle.trans_lt (hkf.trans hdl), hτ⟩
-  exact AC.tryHead_target_of_walk_le hTree hinj hF hFx hH hReady self e he a hem
+  refine AC.tryHead_target_of_walk_le hTree hinj hF hFx hH hReady ?_ self e he a hem
+  intro hxs
+  exact ⟨aq, dq, by rw [hWI]; exact hqd, (hHere (by rw [hxs]; simp)).1⟩
 
 
 end Consensus.EpbsGoldilocks

@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCutBounded
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
@@ -559,7 +560,8 @@ theorem early_cast_target_slot (hv : (epbsSystem ep V).Valid r)
   rw [List.mem_singleton] at he
   subst e
   cases hm
-  exact ⟨B, hB, by simpa [AC.present] using hBr, (hd.trans hb) ▸ Classical.not_not.mp hwins.1⟩
+  exact ⟨B, hB, by rw [relabel_root]; simpa [AC.present] using hBr,
+    (hd.trans hb) ▸ Classical.not_not.mp hwins.1⟩
 
 /-- At an early HEAD cast, a held honest row comes from an earlier slot or from a
 slot-start attest tick. In the latter case its counted HEAD precedes or is in that tick. -/

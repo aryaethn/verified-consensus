@@ -512,11 +512,12 @@ private theorem receive_blocks (A : State sp.n) (t : Time) (m : Message sp.n) :
 private theorem tryHead_blocks (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     (AC.tryHead sp A Φ t k).1.blocks = A.blocks := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.blocks = A.blocks := by
     rw [← show (AC.walk sp A Φ t false).1.blocks = A.blocks from rfl, hw]
+  extract_lets
   split
   · rfl
   split
@@ -732,12 +733,12 @@ private theorem tryHead_optReceipts (A : State sp.n) (Φ : Frame sp.n) (t : Time
       ∀ q ∈ qs, OptReceipts sp (AC.tryHead sp A Φ t k).1 q := by
   classical
   unfold AC.tryHead
-  dsimp only
-  split
-  · exact ⟨[], rfl, by simp⟩
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
-  dsimp only
+  extract_lets
+  split
+  · exact ⟨[], rfl, by simp⟩
   have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
   have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.kind = .voter := by
     rw [← hT]
@@ -801,12 +802,12 @@ private theorem tryHead_order (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k :
       ∀ q ∈ qs, Settled sp (AC.tryHead sp A Φ t k).1 t q := by
   classical
   unfold AC.tryHead
-  dsimp only
-  split
-  · exact ⟨[], rfl, by simp, by simp⟩
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
-  dsimp only
+  extract_lets
+  split
+  · exact ⟨[], rfl, by simp, by simp⟩
   have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
   have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.kind = .voter ∧ q.emittedHead = none := by
     rw [← hT]

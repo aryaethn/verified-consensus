@@ -1230,7 +1230,9 @@ private theorem recordOwn_input (L : Family.Local ep (pubOf E)) (o : Wire.Object
   have head (U : Family.Local ep (pubOf E)) (A : State (Fintype.card V))
       (Φ : Frame (Fintype.card V)) :
       (AC.tryHead (Family.params U) A Φ U.time U.key).1.input = A.input := by
-    simp only [AC.tryHead]
+    unfold AC.tryHead
+    dsimp -zeta only
+    extract_lets
     split
     · rfl
     split

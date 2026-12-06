@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
@@ -251,17 +252,17 @@ theorem tryHead_target_pending (A : State sp.n) (Φ : Frame sp.n) (t : Time) (se
   subst he
   cases hv
   dsimp only at hs ⊢
-  have fin : ∀ (x : Node) (k : Bool), (AC.beacon sp Φ x).slot = sp.slot t →
+  have fin : ∀ (x : Node), (AC.beacon sp Φ x).slot = sp.slot t →
       x.status = .pending →
-      (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t || k)).status = .pending := by
-    intro x k hxs hxp
+      (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)).status = .pending := by
+    intro x hxs hxp
     unfold AC.present
     simp [hxp, hxs]
-  have hbx : ∀ (x : Node) (k : Bool),
-      AC.beacon sp Φ (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t || k)) =
-      AC.beacon sp Φ x := fun x k => beacon_congr_root sp rfl
-  rw [hbx] at hs
-  refine fin _ _ hs ?_
+  have hbx : ∀ (x : Node),
+      AC.beacon sp Φ (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)) =
+      AC.beacon sp Φ x := fun x => beacon_congr_root sp rfl
+  rw [beacon_congr_root sp relabel_root, hbx] at hs
+  refine relabel_pending (fin _ hs ?_)
   split
   · rename_i hr
     rw [ite_eq_left hr] at hs

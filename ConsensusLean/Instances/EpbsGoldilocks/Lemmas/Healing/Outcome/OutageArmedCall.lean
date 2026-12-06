@@ -319,12 +319,13 @@ private theorem tryHead_pools (A : State sp.n) (Φ : Frame sp.n) (t : Time) (sel
       (AC.tryHead sp A Φ t self).1.observations = A.observations := by
   classical
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   have hwe : (AC.walk sp A Φ t false).1.envelopes = A.envelopes := rfl
   have hwo : (AC.walk sp A Φ t false).1.observations = A.observations := rfl
   generalize AC.walk sp A Φ t false = w at hwe hwo
   obtain ⟨U, H, d⟩ := w
   dsimp only at hwe hwo
+  extract_lets
   split
   · exact ⟨rfl, rfl⟩
   split

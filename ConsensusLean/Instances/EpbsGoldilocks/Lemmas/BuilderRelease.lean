@@ -87,11 +87,12 @@ private theorem tryHead_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
     (AC.tryHead sp A Φ t i).1.blocks = A.blocks := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.blocks = A.blocks := by
     rw [← show (AC.walk sp A Φ t false).1.blocks = A.blocks from rfl, hw]
+  extract_lets
   split
   · rfl
   split
@@ -615,9 +616,10 @@ private theorem tryHead_no_envelope (sp : Goldilocks.AC.ACParams) (A : State sp.
     (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) (P : Envelope sp.n) :
     ∀ e ∈ (AC.tryHead sp A Φ t i).2, e.msg ≠ .envelope P := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
+  extract_lets
   split
   · simp
   split
@@ -1520,11 +1522,12 @@ private theorem tryHead_head_source (sp : Goldilocks.AC.ACParams) (A : State sp.
       (e.1.signer = i ∧ e.1.slot = sp.slot t ∧ e.2 = t ∧ A.voted ≠ sp.slot t) := by
   classical
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.heads = A.heads := by
     rw [← show (AC.walk sp A Φ t false).1.heads = A.heads from rfl, hw]
+  extract_lets
   split
   · exact fun _ he => Or.inl he
   rename_i hgate
@@ -1688,11 +1691,12 @@ private theorem tryHead_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
     (AC.tryHead sp A Φ t i).1.envelopes = A.envelopes := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.envelopes = A.envelopes := by
     rw [← show (AC.walk sp A Φ t false).1.envelopes = A.envelopes from rfl, hw]
+  extract_lets
   split
   · rfl
   split

@@ -241,7 +241,8 @@ theorem tryHead_target_of_walk (hTree : Φ.tree.Finite)
   have hx := retreat_extends hTree hRoot hF (ready := fun x => ∀ C ∈ Φ.tree,
     Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) hFb hH hReady
-  exact hx.trans (extends_present (root_of_extends ⟨b, hb, rfl⟩ hx) _)
+  exact extends_relabel hRoot ⟨b, hb, rfl⟩ (fun _ _ => by simp)
+    (hx.trans (extends_present (root_of_extends ⟨b, hb, rfl⟩ hx) _)) fun h => h.1
 
 /-- **The carry at the cast from the anchor (state level).** In the voter's frame at a cast of
 slot `sp.slot t`, with the anchor after the unlock on the line of an older beacon `b` of the

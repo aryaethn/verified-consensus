@@ -64,10 +64,11 @@ private theorem tryHead_restartTime' (A : State sp.n) (Φ : Frame sp.n) (t : Tim
     (k : Fin sp.n) : (tryHead sp A Φ t k).1.restartTime = A.restartTime := by
   classical
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   have hr : (walk sp A Φ t false).1.restartTime = A.restartTime := rfl
   generalize walk sp A Φ t false = w at hr
   obtain ⟨U, H, d⟩ := w
+  extract_lets
   split
   · rfl
   split

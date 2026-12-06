@@ -22,6 +22,13 @@ private theorem present_full {x : Node} {k : Bool} (h : (AC.present x k).status 
   unfold AC.present at h ⊢
   cases s <;> cases k <;> first | rfl | cases h
 
+private theorem cast_full {x y : Node} {k : Bool}
+    (hy : y = AC.present x k ∨ y = ⟨(AC.present x k).root, .pending⟩)
+    (h : y.status = .full) : y = x := by
+  rcases hy with rfl | rfl
+  · exact present_full h
+  · cases h
+
 /-- A HEAD naming a FULL tip requires a verified envelope and a sample,
 including when the walk retreats to an eligible ancestor. For a reflexive FULL vote
 the wire presentation must also have preserved the chosen status. -/
@@ -49,10 +56,9 @@ theorem tryHead_full_ready (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
     Extends Φ x H ∧ ready x
   let x := if ready H then H else pick.getD ⟨Φ.F.root,.pending⟩
   have hm := congrArg (fun z : AC.Em sp => z.msg) (List.mem_singleton.mp he)
-  have htarget : AC.present x _ = ⟨B.root,.full⟩ :=
-    (congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))).trans ht
+  have htarget := (congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))).trans ht
   have hx : x = ⟨B.root,.full⟩ :=
-    (present_full (congrArg Node.status htarget)).symm.trans htarget
+    (cast_full (ite_eq_or_eq _ _ _).symm (congrArg Node.status htarget)).symm.trans htarget
   have hr : ready x := by
     by_cases h : ready H
     · simpa only [x, ite_eq_left h] using h
@@ -180,9 +186,9 @@ theorem tryHead_full_source (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ :
     Extends Φ x H ∧ ready x
   let x := if ready H then H else pick.getD ⟨Φ.F.root,.pending⟩
   have hm := congrArg (fun z : AC.Em sp => z.msg) (List.mem_singleton.mp he')
-  have ht : AC.present x _ = a.target :=
-    congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))
-  have hx : x = a.target := (present_full (ht ▸ hf)).symm.trans ht
+  have ht := congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))
+  have hx : x = a.target :=
+    (cast_full (ite_eq_or_eq _ _ _).symm ((congrArg Node.status ht).trans hf)).symm.trans ht
   have hfull : x.status = .full := hx.symm ▸ hf
   have hblock : ∃ B ∈ Φ.tree, B.root = x.root := by
     by_cases hr : ready H

@@ -67,11 +67,12 @@ private theorem optimistic_rt (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
 private theorem tryHead_rt (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     (AC.tryHead sp A Φ t k).1.restartTime = A.restartTime := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.restartTime = A.restartTime := by
     rw [← show (AC.walk sp A Φ t false).1.restartTime = A.restartTime from rfl, hw]
+  extract_lets
   split
   · rfl
   split

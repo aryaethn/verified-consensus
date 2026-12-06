@@ -200,6 +200,87 @@ theorem child_unique (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {B
   · exact key hC hD hBC hBD h
   · exact (key hD hC hBD hBC h).symm
 
+/-- Relabelling a presented EMPTY node to its own PENDING split stays above every ancestor that
+is not an EMPTY node: from another beacon a path into the EMPTY node passes its PENDING split. -/
+theorem extends_relabel (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {u y : Node}
+    (hu : ∃ B ∈ Φ.tree, B.root = u.root) {P : Prop} [Decidable P]
+    (hue : P → u.root = y.root → u.status ≠ .empty) (h : Extends Φ u y)
+    (hP : P → y.status = .empty) :
+    Extends Φ u (if P then ⟨y.root, .pending⟩ else y) := by
+  split
+  · rename_i hp
+    have hy : y = ⟨y.root, .empty⟩ := by rw [← hP hp]
+    by_cases hr : u.root = y.root
+    · obtain ⟨ur, us⟩ := u
+      obtain ⟨B, hB, hBr⟩ := hu
+      have hue' := hue hp hr
+      simp only at hr hue' hBr
+      subst hr
+      by_cases hup : us = .pending
+      · subst hup; exact .refl
+      have hy' : Extends Φ ⟨B.root, us⟩ ⟨B.root, .empty⟩ := by rw [hBr, ← hy]; exact h
+      exact (hue' (split_exclusive hRoot hB hup hy' .refl (by simp))).elim
+    rcases h.cases_tail with he | ⟨z, hyz, hzx⟩
+    · exact (hr (by rw [he])).elim
+    obtain ⟨B, -, hBz, hsplit | ⟨hxp, -⟩⟩ := id hzx
+    · obtain ⟨hzp, hxr, -⟩ := hsplit
+      have hz : z = ⟨y.root, .pending⟩ := by
+        obtain ⟨zr, zs⟩ := z
+        simp only [Node.mk.injEq]
+        exact ⟨hBz.symm.trans hxr.symm, hzp⟩
+      exact hz ▸ hyz
+    · rw [hP hp] at hxp; cases hxp
+  · exact h
+
+/-- A relabelled node that is FULL is the node itself. -/
+theorem relabel_full {y : Node} {P : Prop} [Decidable P]
+    (h : (if P then ⟨y.root, .pending⟩ else y).status = .full) :
+    (if P then ⟨y.root, .pending⟩ else y) = y := by
+  by_cases hP : P
+  · rw [ite_eq_left hP] at h; cases h
+  · exact ite_eq_right hP
+
+theorem relabel_root {y : Node} {P : Prop} [Decidable P] :
+    (if P then ⟨y.root, .pending⟩ else y).root = y.root := by
+  split <;> rfl
+
+theorem relabel_pending {y : Node} {P : Prop} [Decidable P] (h : y.status = .pending) :
+    (if P then ⟨y.root, .pending⟩ else y).status = .pending := by
+  split
+  · rfl
+  · exact h
+
+/-- An ancestor of a relabelled EMPTY node is an ancestor of the node. -/
+theorem extends_of_relabel {u y : Node} (hy : ∃ B ∈ Φ.tree, B.root = y.root) {P : Prop}
+    [Decidable P] (hP : P → y.status = .empty)
+    (h : Extends Φ u (if P then ⟨y.root, .pending⟩ else y)) :
+    Extends Φ u y := by
+  by_cases hp : P
+  · rw [ite_eq_left hp] at h
+    obtain ⟨B, hB, hBr⟩ := hy
+    exact h.tail ⟨B, hB, hBr, Or.inl ⟨rfl, hBr.symm, by rw [hP hp]; simp⟩⟩
+  · rwa [ite_eq_right hp] at h
+
+theorem relabel_eq_of_ne {y : Node} {P : Prop} [Decidable P]
+    (h : (if P then ⟨y.root, .pending⟩ else y).status ≠ .pending) :
+    (if P then ⟨y.root, .pending⟩ else y) = y := by
+  by_cases hP : P
+  · rw [ite_eq_left hP] at h; exact (h rfl).elim
+  · exact ite_eq_right hP
+
+theorem relabel_not_of_ne {y : Node} {P : Prop} [Decidable P]
+    (h : (if P then ⟨y.root, .pending⟩ else y).status ≠ .pending) : ¬P := by
+  intro hP
+  rw [ite_eq_left hP] at h
+  exact h rfl
+
+theorem extends_relabel_of {u y : Node} {P : Prop} [Decidable P] (h₁ : Extends Φ u y)
+    (h₂ : P → Extends Φ u ⟨y.root, .pending⟩) :
+    Extends Φ u (if P then ⟨y.root, .pending⟩ else y) := by
+  by_cases hP : P
+  · rw [ite_eq_left hP]; exact h₂ hP
+  · rw [ite_eq_right hP]; exact h₁
+
 namespace AC
 
 variable {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.n}

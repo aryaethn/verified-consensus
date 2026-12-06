@@ -296,6 +296,13 @@ def PendingAt {n : Nat} (Φ : Frame n) (s : Nat) (y : Node) : Prop :=
 theorem pendingAt_iff {n : Nat} {Φ : Frame n} {s : Nat} {y : Node} : PendingAt Φ s y ↔
     ∀ X ∈ Φ.tree, X.root = y.root → X.slot = s → y.status = .pending := Iff.rfl
 
+/-- Relabelling a node to its own PENDING split keeps it PENDING at its slot. -/
+theorem pendingAt_relabel {n : Nat} {Φ : Frame n} {s : Nat} {y : Node} {P : Prop} [Decidable P]
+    (h : PendingAt Φ s y) : PendingAt Φ s (if P then ⟨y.root, .pending⟩ else y) := by
+  split
+  · exact fun _ _ _ _ => rfl
+  · exact h
+
 namespace AC
 
 open Goldilocks.AC (ACParams)
@@ -373,8 +380,8 @@ variable {Φ : Frame sp.n} {t : Time}
 
 /-- A node presented at a HEAD is PENDING on a block of the slot when it is good. -/
 theorem present_pendingAt (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    {x : Node} (hx : GoodTarget Φ (sp.slot t) x) {k : Bool} :
-    PendingAt Φ (sp.slot t) (present x ((beacon sp Φ x).slot == sp.slot t || k)) := by
+    {x : Node} (hx : GoodTarget Φ (sp.slot t) x) :
+    PendingAt Φ (sp.slot t) (present x ((beacon sp Φ x).slot == sp.slot t)) := by
   classical
   intro X hX hXr hXs
   have hrt : ∃ B ∈ Φ.tree, B.root = x.root := ⟨X, hX, hXr⟩
@@ -384,7 +391,7 @@ theorem present_pendingAt (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.
     exact hRoot hrt.choose_spec.1 hX (hrt.choose_spec.2.trans hXr.symm)
   have hk : ((beacon sp Φ x).slot == sp.slot t) = true := by rw [hb, hXs]; exact beq_self_eq_true _
   unfold present
-  rw [hk, Bool.true_or]
+  rw [hk]
   simp only [Bool.not_true, Bool.false_eq_true, and_false, ↓reduceIte]
   by_contra hne
   exact absurd hXs (hx hne X hX hXr).ne
@@ -501,7 +508,7 @@ theorem tallyStep_tryHead {A : State sp.n}
     subst ha
     change PendingAt q₀.frame (sp.slot q₀.time) _
     rw [hqf, hqt]
-    refine present_pendingAt hRoot (ite_good hH ?_)
+    refine pendingAt_relabel (present_pendingAt hRoot (ite_good hH ?_))
     cases hd : Confirmation.deepest Φ _ with
     | none => exact fun h => absurd rfl h
     | some y => exact goodTarget_down hRoot hS (Confirmation.deepest_spec hd).1.2.1 hH

@@ -86,11 +86,12 @@ theorem tryHead_cases (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin 
         (tryHead sp A Φ t self).1.restartTime = A.restartTime) := by
   classical
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.restartTime = A.restartTime := by
     rw [← show (walk sp A Φ t false).1.restartTime = A.restartTime from rfl, hw]
+  extract_lets
   split
   · exact Or.inl rfl
   split

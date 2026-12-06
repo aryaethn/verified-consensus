@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
@@ -148,13 +149,15 @@ theorem tryHead_target_status (hTree : Φ.tree.Finite)
   have hHr := walk_root_mem A Φ t hF false
   have hBst : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨B.root, if full then .full else .empty⟩ :=
     hAnch _ ⟨B, hB, rfl⟩
+  have hdom : ∃ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) ∧
+      d ⟨B.root, if full then .full else .empty⟩ := ⟨_, _, rfl, (hWalk _ _ rfl).2⟩
   unfold tryHead
   dsimp only
   split
   · intro e he; exact (List.not_mem_nil he).elim
-  generalize walk sp A Φ t false = w at hstep hHr ⊢
+  generalize walk sp A Φ t false = w at hstep hHr hdom ⊢
   obtain ⟨U, H, d⟩ := w
-  dsimp only at hstep hHr ⊢
+  dsimp only at hstep hHr hdom ⊢
   split
   · intro e he; exact (List.not_mem_nil he).elim
   split
@@ -176,9 +179,20 @@ theorem tryHead_target_status (hTree : Φ.tree.Finite)
           Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x H ∧ ready x) with _ | m
       · exact hAnch H hHr
       · exact (Confirmation.deepest_spec hm).1.2.1
-  have hH := hstep ((extends_of_present (x := x) rfl hab).trans hxH)
+  have hyroot : ∃ C ∈ Φ.tree,
+      C.root = (present x ((beacon sp Φ x).slot == sp.slot t)).root := by
+    obtain ⟨C, hC, hCr⟩ := root_of_extends ⟨B, hB, rfl⟩ hab
+    exact ⟨C, hC, hCr.trans relabel_root⟩
+  have hab' := extends_of_relabel hyroot (fun h => h.1) hab
+  have hH := hstep ((extends_of_present (x := x) rfl hab').trans hxH)
   have hx := retreat_extends hTree hRoot hF (ready := ready) hBst hH hReady
-  exact hx.trans (extends_present (root_of_extends ⟨B, hB, rfl⟩ hx) _)
+  refine extends_relabel hRoot ⟨B, hB, rfl⟩ ?_
+    (hx.trans (extends_present (root_of_extends ⟨B, hB, rfl⟩ hx) _)) fun h => h.1
+  intro hp hr
+  cases full
+  · obtain ⟨a', d', hq, hd⟩ := hdom
+    exact (hp.2 ⟨a', d', hq, Or.inl (hr ▸ hd)⟩).elim
+  · simp
 
 end Consensus.EpbsGoldilocks
 

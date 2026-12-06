@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 
@@ -102,7 +104,7 @@ emits `v`, and the cast is before the deadline or every FULL edge below the walk
 sampled before the deadline, then `H` is so sampled and `v.target = present H`. -/
 theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {e : Em sp} {v : HeadVote sp.n}
-    (he : e ∈ (tryHead sp A Φ t self).2) (hv : e.msg = .head v)
+    (hF : Φ.F ∈ Φ.tree) (he : e ∈ (tryHead sp A Φ t self).2) (hv : e.msg = .head v)
     (readyOrEarly : t < sp.ts (sp.slot t) + sp.Δ ∨
       ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ (walk sp A Φ t false).2.1 →
         ReadyPayload B A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
@@ -112,13 +114,14 @@ theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
           (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) ∧
       ∃ k, v.target = present (walk sp A Φ t false).2.1
         ((beacon sp Φ (walk sp A Φ t false).2.1).slot == sp.slot t || k) := by
+  have hE : (walk sp A Φ t false).2.1.status = .empty → _ := walk_head_emptyOk hF
   unfold tryHead at he
   dsimp only at he
   split at he
   · simp at he
-  generalize hw : walk sp A Φ t false = w at he readyOrEarly ⊢
+  generalize hw : walk sp A Φ t false = w at he readyOrEarly hE ⊢
   obtain ⟨U, H, d⟩ := w
-  dsimp only at he readyOrEarly ⊢
+  dsimp only at he readyOrEarly hE ⊢
   split at he
   · simp at he
   rename_i hgate
@@ -135,8 +138,47 @@ theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   refine ⟨hH, ?_⟩
   obtain rfl := List.mem_singleton.mp he
   have h := congrArg Ballot.target (Message.head.inj hv).symm
-  exact ⟨_, by rw [h, ite_eq_left hH]⟩
+  rw [h, ite_eq_left hH]
+  split
+  · rename_i hc
+    obtain ⟨hr, st⟩ := H
+    cases st with
+    | pending => exact ⟨true, by simp [present]⟩
+    | empty => exact (hc.2 (hE rfl)).elim
+    | full => simp [present] at hc
+  · exact ⟨false, by simp⟩
 
+
+open Classical in
+/-- **An emitted EMPTY HEAD is in its walk's recorded domain or is the walk's anchor**: the
+presentation guard relabels every other EMPTY cast to its PENDING node. -/
+theorem tryHead_empty_emptyOk {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {e : Em sp} {v : HeadVote sp.n}
+    (he : e ∈ (tryHead sp A Φ t self).2) (hv : e.msg = .head v)
+    (hs : v.target.status = .empty) :
+    ∃ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) ∧
+      (d v.target ∨ a = v.target) := by
+  unfold tryHead at he
+  dsimp only at he
+  split at he
+  · simp at he
+  generalize walk sp A Φ t false = w at he ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at he ⊢
+  split at he
+  · simp at he
+  split at he
+  · simp at he
+  obtain rfl := List.mem_singleton.mp he
+  rw [← congrArg Ballot.target (Message.head.inj hv)] at hs ⊢
+  dsimp only at hs ⊢
+  have hnP := relabel_not_of_ne (ne_of_eq_of_ne hs (by decide))
+  have hR := relabel_eq_of_ne (ne_of_eq_of_ne hs (by decide))
+  rw [hR] at hs ⊢
+  obtain ⟨a', d', hq, hd⟩ := Classical.not_not.mp fun h => hnP ⟨hs, h⟩
+  refine ⟨a', d', hq, ?_⟩
+  rw [present_eq_of_empty hs]
+  exact hd
 
 open Classical in
 /-- **`tryHead` emits once its guard passes**: joined, not yet voted in the slot, at the
@@ -203,6 +245,19 @@ end AC
 
 variable {r : (epbsSystem ep V).Run}
 
+/-- **An honest EMPTY HEAD ballot is in its cast tally's recorded domain or is the tally's walk
+anchor** (the presentation guard, run level). -/
+theorem emitted_empty_emptyOk (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hs : a.target.status = .empty) :
+    ∃ aq dq, q.walkDomain = some (aq, dq) ∧ (dq a.target ∨ aq = a.target) := by
+  obtain ⟨A, -, -, -, -, -, -, hW, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
+    walkInput_of_head_cast_lower r hv hq hqa
+  obtain ⟨aq, dq, hb, hd⟩ := AC.tryHead_empty_emptyOk hem hm hs
+  rw [hW] at hb
+  exact ⟨aq, dq, by simpa using hb, hd⟩
+
 /-- **A cast before its slot's deadline targets the presented walk head**: `tryHead`'s guard
 requires the walk head to be ready. -/
 theorem honestHead_presented_early (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
@@ -219,7 +274,8 @@ theorem honestHead_presented_early (hv : (epbsSystem ep V).Valid r) {y : V} {j :
   intro sp hlt
   obtain ⟨A, -, -, -, -, -, -, -, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
     walkInput_of_head_cast_lower r hv hq hqa
-  exact ⟨A, ⟨self, em, hem, hm⟩, AC.tryHead_target_walkHead hem hm (Or.inl hlt)⟩
+  exact ⟨A, ⟨self, em, hem, hm⟩,
+    AC.tryHead_target_walkHead (cast_frame_F_mem r hv hq hqa) hem hm (Or.inl hlt)⟩
 
 
 /-- **The state at a tick is the state at a strictly earlier cut** when the node has no restart

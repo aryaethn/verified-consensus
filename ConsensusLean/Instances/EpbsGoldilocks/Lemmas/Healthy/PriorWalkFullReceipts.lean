@@ -55,11 +55,12 @@ private theorem tryHead_pools {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ
       (AC.tryHead sp A Φ t self).1.observations = A.observations := by
   refine ⟨tryHead_envelopes sp A Φ t self, ?_⟩
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.observations = A.observations := by
     rw [← show (AC.walk sp A Φ t false).1.observations = A.observations from rfl, hw]
+  extract_lets
   split
   · rfl
   split

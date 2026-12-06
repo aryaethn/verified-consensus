@@ -1962,7 +1962,8 @@ theorem cast_above_origin_of_domain (clean : CleanRun r)
       exact hw
   obtain ⟨self, e, he, hea⟩ := hem
   exact runExtends_of_tally hv hj hy hq (AC.tryHead_target_of_walk_le ht hRoot hFm
-    hFx hH hReady self e he a hea)
+    hFx hH hReady (fun _ => ⟨aq, dq, by rw [hA]; exact hqd, hDom aq dq hqd _ .refl⟩)
+    self e he a hea)
 
 /-- Isolate the unfinished branch of the causal cast step: the exact origin is above the
 cast root, and the walk's locks are already compatible with it. -/

@@ -39,12 +39,13 @@ theorem optimistic_sameMay (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
 theorem tryHead_sameMay (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     SameMay A (AC.tryHead sp A Φ t k).1 := by
   unfold AC.tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : AC.walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : SameMay A U := by
     rw [← show (AC.walk sp A Φ t false).1 = U by rw [hw]]
     exact ⟨rfl, rfl⟩
+  extract_lets
   split
   · exact SameMay.refl A
   split

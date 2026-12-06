@@ -57,11 +57,12 @@ private theorem optimistic_observations (A : State sp.n) (Φ : Frame sp.n) (t : 
 private theorem tryHead_observations (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (i : Fin sp.n) : (tryHead sp A Φ t i).1.observations = A.observations := by
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.observations = A.observations := by
     rw [← show (walk sp A Φ t false).1.observations = A.observations from rfl, hw]
+  extract_lets
   split
   · rfl
   split

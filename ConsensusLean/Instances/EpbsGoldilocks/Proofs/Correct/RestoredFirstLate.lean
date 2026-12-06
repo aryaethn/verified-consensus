@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkStable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
@@ -244,7 +245,9 @@ theorem tryHead_crosses (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tr
   obtain rfl := List.mem_singleton.mp he
   cases ha
   dsimp only at hT
-  have hT' := pending_below_present hC hT
+  obtain ⟨B, hB, hBr⟩ := root_of_extends ⟨C, hC, rfl⟩ hT
+  have hT' := pending_below_present hC
+    (extends_of_relabel ⟨B, hB, hBr.trans relabel_root⟩ (fun h => h.1) hT)
   split at hT'
   · exact hwalk hT'
   · cases hd : Confirmation.deepest Φ _ with

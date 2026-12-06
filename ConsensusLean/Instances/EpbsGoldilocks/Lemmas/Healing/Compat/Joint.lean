@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
@@ -602,6 +603,7 @@ theorem tryHead_target_root (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self 
   rw [List.mem_singleton] at he
   subst he
   cases hm
+  rw [relabel_root]
   split_ifs
   · obtain ⟨B, hB, hr⟩ := hW
     exact ⟨B, hB, hr⟩

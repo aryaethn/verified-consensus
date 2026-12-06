@@ -16,6 +16,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -322,13 +324,14 @@ theorem tryHead_extends_of_full_prefix_ready {sp : Goldilocks.AC.ACParams} {A : 
       ReadyPayload B A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
         (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
     (he : e ∈ (tryHead sp A Φ t self).2) (hv : e.msg = .head v) : Extends Φ a v.target := by
+  have hE : (walk sp A Φ t false).2.1.status = .empty → _ := walk_head_emptyOk hF
   unfold tryHead at he
   dsimp only at he
   split at he
   · simp at he
-  generalize hw : walk sp A Φ t false = w at he hwalk
+  generalize hw : walk sp A Φ t false = w at he hwalk hE
   obtain ⟨U, H, d⟩ := w
-  dsimp only at he hwalk
+  dsimp only at he hwalk hE
   split at he
   · simp at he
   rename_i hgate
@@ -350,17 +353,48 @@ theorem tryHead_extends_of_full_prefix_ready {sp : Goldilocks.AC.ACParams} {A : 
     have ham := extends_total hRoot hwalk (Confirmation.deepest_spec hm).1.2.1
     simpa only [x, ite_eq_right h, hm, Option.getD_some] using
       Confirmation.extends_deepest hTree hRoot hm ha ham
-  have hvx : ∃ k, v.target = present x k := by
-    obtain rfl := List.mem_singleton.mp he
-    exact ⟨_, congrArg Ballot.target (Message.head.inj hv).symm⟩
-  obtain ⟨k, hvx⟩ := hvx
-  rw [hvx]
-  unfold present
-  split
-  · rename_i h
-    obtain ⟨B, hB, hBx⟩ := root_of_extends ⟨Φ.F, hF, rfl⟩ (hFa.trans hax)
-    exact hax.tail ⟨B, hB, hBx, Or.inl ⟨h.1, hBx.symm, Status.noConfusion⟩⟩
-  · exact hax.trans (by cases x; exact .refl)
+  have hpres (k : Bool) : Extends Φ a (present x k) := by
+    unfold present
+    split
+    · rename_i h
+      obtain ⟨B, hB, hBx⟩ := root_of_extends ⟨Φ.F, hF, rfl⟩ (hFa.trans hax)
+      exact hax.tail ⟨B, hB, hBx, Or.inl ⟨h.1, hBx.symm, Status.noConfusion⟩⟩
+    · exact hax.trans (by cases x; exact .refl)
+  -- an EMPTY cast node is the walk head (a deepest ready retreat is never EMPTY), which the
+  -- walk may cast as EMPTY
+  have hxe : x.status = .empty → ∃ a' d', U.tallies.head?.bind Tally.walkDomain = some (a', d') ∧
+      (d' ⟨x.root, .empty⟩ ∨ a' = ⟨x.root, .empty⟩) := by
+    intro hxs
+    by_cases h : ready H
+    · have hx : x = H := ite_eq_left h
+      rw [hx] at hxs ⊢
+      exact hE hxs
+    · cases hm : Confirmation.deepest Φ p with
+      | none =>
+        have hx : x = ⟨Φ.F.root, .pending⟩ := by
+          simp only [x, ite_eq_right h, hm, Option.getD_none]
+        rw [hx] at hxs
+        cases hxs
+      | some m =>
+        have hx : x = m := by simp only [x, ite_eq_right h, hm, Option.getD_some]
+        rw [hx] at hxs
+        have hmH := deepest_ready_not_empty hTree hRoot hm hxs
+        exact (h (hmH ▸ (Confirmation.deepest_spec hm).1.2.2)).elim
+  obtain rfl := List.mem_singleton.mp he
+  rw [← congrArg Ballot.target (Message.head.inj hv)]
+  refine extends_relabel_of (hpres _) fun hP => ?_
+  cases hxs : x.status with
+  | pending =>
+    have hx : (⟨(present x ((beacon sp Φ x).slot == sp.slot t)).root, .pending⟩ : Node) =
+        ⟨x.root, x.status⟩ := by rw [hxs]; rfl
+    rw [hx]
+    exact hax
+  | empty => exact (hP.2 (hxe hxs)).elim
+  | full =>
+    have h1 := hP.1
+    unfold present at h1
+    rw [hxs] at h1
+    simp at h1
 
 open Classical in
 /-- The emitted HEAD uses the armed lock from before the call. Inbound calls
@@ -1868,7 +1902,7 @@ private theorem head_target_in_frame {sp : Goldilocks.AC.ACParams} {A : State sp
   have present_root (a : Node) (b : Bool) : (AC.present a b).root = a.root := by
     unfold AC.present
     split <;> rfl
-  rw [present_root]
+  rw [relabel_root, present_root]
   split
   · exact hw
   · cases h : Confirmation.deepest Φ _ with

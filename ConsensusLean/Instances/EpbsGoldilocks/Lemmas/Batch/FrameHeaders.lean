@@ -51,11 +51,12 @@ open EpbsGoldilocks.AC in
 theorem tryHead_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n) : (tryHead sp A Φ t k).1.blocks = A.blocks := by
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, x, d⟩ := w
   have hU : U.blocks = A.blocks := by
     rw [← show (walk sp A Φ t false).1.blocks = A.blocks from rfl, hw]
+  extract_lets
   split
   · rfl
   split

@@ -404,7 +404,8 @@ theorem tryHead_target_extends_full (hTree : Φ.tree.Finite)
   have hx := retreat_extends hTree hRoot hF (ready := fun x => ∀ C ∈ Φ.tree,
     Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) hFb hH hReady
-  refine hx.trans (extends_present (root_of_extends ⟨b, hb, rfl⟩ hx) _)
+  exact extends_relabel hRoot ⟨b, hb, rfl⟩ (fun _ _ => by simp)
+    (hx.trans (extends_present (root_of_extends ⟨b, hb, rfl⟩ hx) _)) fun h => h.1
 
 end AC
 

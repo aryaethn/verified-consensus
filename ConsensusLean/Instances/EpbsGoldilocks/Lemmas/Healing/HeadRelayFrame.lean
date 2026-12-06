@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
@@ -177,11 +178,12 @@ theorem headStep_tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin 
           (tryHead sp A Φ t i).1.heads = (receive sp U t (.head v)).heads := by
   classical
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : U.heads = A.heads := by
     rw [← show (walk sp A Φ t false).1.heads = A.heads from rfl, hw]
+  extract_lets
   split
   · exact ⟨HeadStep.of_eq rfl, fun _ he => by cases he⟩
   split
@@ -523,6 +525,8 @@ theorem tryHead_full_ready (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self :
       cases x; simp only at hx hr; subst hx; rw [hr]
     obtain ⟨p, hp, hb, -⟩ := hready B hB (hxe ▸ .refl)
     exact ⟨B, hB, hr, p, hp, hb⟩
+  have hR := relabel_full hfull
+  rw [hR] at hfull ⊢
   obtain ⟨hxs, hxr⟩ := hpres _ _ hfull
   rw [hxr]
   split_ifs at hxs ⊢ with hready
@@ -618,11 +622,12 @@ private theorem tryHead_castLog (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k
 private theorem tryHead_restart (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     (tryHead sp A Φ t k).1.restartTime = A.restartTime := by
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hr : U.restartTime = A.restartTime := by
     rw [← show (walk sp A Φ t false).1.restartTime = A.restartTime from rfl, hw]
+  extract_lets
   split
   · rfl
   split
@@ -1069,12 +1074,13 @@ private theorem regular_ob (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s : Na
 private theorem tryHead_ob (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
     OB A (tryHead sp A Φ t i).1 := by
   unfold tryHead
-  dsimp only
+  dsimp -zeta only
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   have hU : OB A U := by
     have h := OB.of_eq (A := A) (U := (walk sp A Φ t false).1) rfl rfl
     rwa [hw] at h
+  extract_lets
   split
   · exact OB.of_eq rfl rfl
   split

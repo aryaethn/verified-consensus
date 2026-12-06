@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.MajorityThrough
@@ -38,15 +39,17 @@ theorem tryHead_target_of_walk_le (hTree : Φ.tree.Finite)
     (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x →
       ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
         (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+    (hxe : x.status = .empty → ∃ a d,
+      (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) ∧ d x)
     (self : Fin sp.n) :
     ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a → Extends Φ x a.target := by
   unfold tryHead
   dsimp only
   split
   · intro e he; exact (List.not_mem_nil he).elim
-  generalize walk sp A Φ t false = w at hH ⊢
+  generalize walk sp A Φ t false = w at hH hxe ⊢
   obtain ⟨U, H, d⟩ := w
-  dsimp only at hH ⊢
+  dsimp only at hH hxe ⊢
   split
   · intro e he; exact (List.not_mem_nil he).elim
   split
@@ -58,7 +61,15 @@ theorem tryHead_target_of_walk_le (hTree : Φ.tree.Finite)
   have hx := retreat_extends hTree hRoot hF (ready := fun x => ∀ C ∈ Φ.tree,
     Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) hFx hH hReady
-  exact hx.trans (extends_present (root_of_extends (root_of_extends ⟨Φ.F, hF, rfl⟩ hFx) hx) _)
+  have hxr := root_of_extends ⟨Φ.F, hF, rfl⟩ hFx
+  refine extends_relabel hRoot hxr ?_ (hx.trans (extends_present (root_of_extends hxr hx) _))
+    fun h => h.1
+  intro hP hr hxs
+  obtain ⟨a', d', hq, hd⟩ := hxe hxs
+  refine hP.2 ⟨a', d', hq, Or.inl ?_⟩
+  have hxeq : x = ⟨x.root, .empty⟩ := by rw [← hxs]
+  rw [hxeq, hr] at hd
+  exact hd
 
 end Consensus.EpbsGoldilocks.AC
 

@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 import ConsensusLean.Lemmas.Model.Candidates
@@ -103,7 +104,7 @@ theorem tryHead_early_slot {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : 
   rw [List.mem_singleton] at he
   subst he
   cases hv
-  have hHr : B.root = H.root := hBr
+  have hHr : B.root = H.root := by rw [hBr, relabel_root]; rfl
   have hbe : AC.beacon sp Φ H = B := by
     unfold AC.beacon
     split
