@@ -28,7 +28,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
@@ -674,7 +676,8 @@ theorem outage_prefix_holder_cast (hv : (epbsSystem ep V).Valid r) {b : Time}
     (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * (s - 1 : Nat))
       (4 * r.1.ΔAC * s + r.1.ΔAC)) (seat : r.2.ownKey y ∈ r.2.sel (.c1 s)) :
     ∃ (j : Nat) (v : HeadVote (Fintype.card V)) (q : Tally (Fintype.card V)),
-      v.signer = r.2.ownKey y ∧ v.slot = s ∧ q ∈ Reads.talliesAt r y j ∧ q.emittedHead = some v ∧
+      v.signer = r.2.ownKey y ∧ v.slot = s ∧ EmittedAt r v j ∧
+      q ∈ Reads.talliesAt r y j ∧ q.emittedHead = some v ∧
       r.2.point.HonestAt y (evtTime r j) ∧ evtTime r j ≤ 4 * r.1.ΔAC * s + r.1.ΔAC ∧
       RunExtends r a v.target := by
   obtain ⟨k, _, _, hk, _, _, _, _⟩ := outage_holder_timeout_logged hv hs horizon honest awake
@@ -693,8 +696,52 @@ theorem outage_prefix_holder_cast (hv : (epbsSystem ep V).Valid r) {b : Time}
   obtain ⟨_, hev, _⟩ := cast_event r hv hq hvq
   have hhead := honestHeadAt_iff.mpr ⟨(List.getElem?_eq_some_iff.mp hev).1, hjh, e, hp, ℓ, hc,
     em, hem, hm⟩
-  exact ⟨j, v, q, hvk, hvs, hq, hvq, hjh, hd,
+  exact ⟨j, v, q, hvk, hvs, hvj, hq, hvq, hjh, hd,
     below.trans (kernel.voteLine σ P origin y j p v hhead (hd.trans preStop) (hvs ▸ later))⟩
+
+open Classical ProtocolBlocks in
+/-- The counted seats at either arming label give real pre-stop votes on the
+protected line. In particular, cover-gate votes need no post-stop relay. -/
+theorem outage_writer_holder_cast (hv : (epbsSystem ep V).Valid r)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (kernel : PrefixKernel r b₀) {σ s : Nat} {P a : Node} (origin : OriginBy r b₀ σ P)
+    (below : RunExtends r a P) (later : σ < s) {k : Fin (Fintype.card V)}
+    (seat : k ∈ r.2.sel (.c1 s)) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let j₀ := coverLabel sp b₀
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    j₀ - 1 ≤ s → s ≤ j₀ → sp.ts s + sp.Δ ≤ z →
+    r.2.key k ∈ (r.2.point.retain z).readyAt c z →
+    ∃ (i : Nat) (v : HeadVote (Fintype.card V)) (q : Tally (Fintype.card V)),
+      v.signer = k ∧ v.slot = s ∧ q ∈ Reads.talliesAt r (r.2.key v.signer) i ∧
+      q.emittedHead = some v ∧ r.2.point.HonestAt (r.2.key v.signer) (evtTime r i) ∧
+      evtTime r i ≤ sp.ts s + sp.Δ ∧ RunExtends r a v.target ∧
+      (∃ B ∈ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.fg.tree,
+        B.root = v.target.root ∧ B.slot ≤ v.slot) ∧
+      (∀ B ∈ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.fg.tree,
+        B.root = v.target.root → B.slot = v.slot → v.target.status = .pending) := by
+  intro sp j₀ z η c hs₀ hs₁ hz holder
+  obtain ⟨hs, hw, hstop⟩ := outage_writer_vote_window hout hn hs₀ hs₁
+  obtain ⟨awake, honest⟩ := outage_holder_window hout hn hv.horizon_nonneg holder
+  have hseat : r.2.ownKey (r.2.key k) ∈ r.2.sel (.c1 s) := by
+    change r.2.key.symm (r.2.key k) ∈ _
+    rwa [Equiv.symm_apply_apply]
+  have hd : sp.ts s + sp.Δ ≤ b₀ := by
+    have := r.1.ΔAC_pos
+    change sp.ts s + 2 * r.1.ΔAC ≤ b₀ at hstop
+    change sp.ts s + r.1.ΔAC ≤ b₀
+    linarith
+  obtain ⟨i, v, q, hvk, hvs, hem, hq, hvq, hh, ht, ha⟩ :=
+    outage_prefix_holder_cast hv kernel origin below later hs
+      (hz.trans (outageWinEnd_le_horizon sp b₁ r.2.horizon)) hd (honest _ hz)
+      (fun u hu ht => awake u (hw.trans hu) (ht.trans hz)) hseat
+  have hk : v.signer = k := hvk.trans (Equiv.symm_apply_apply r.2.key k)
+  refine ⟨i, v, q, hk, hvs, ?_, hvq, ?_, ht, ha, emitted_target_slot_le hv hem,
+    fun B => emitted_target_pending hv hem (T := B)⟩
+  · rwa [hk]
+  · rwa [hk]
 
 open Classical in
 /-- A gate within the horizon is an actual first AC call, not just a time. Its
@@ -768,6 +815,63 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
     exact ⟨_, rfl, hjoin, Or.inl ⟨q, hq, hqs.trans hvslot.symm⟩⟩
   · intro B hB P hP
     exact ⟨_, rfl, hjoin, Or.inl (List.ne_nil_of_mem hq), B, hB, hP⟩
+
+open Classical Goldilocks ProtocolBlocks in
+/-- A holder cast through the cover lock's expiry has an actual earlier joined
+regular call at the selected writer gate. The cast's position within its event
+does not matter: the writer's event is strictly earlier. -/
+theorem outage_holder_writer_logged (hv : (epbsSystem ep V).Valid r)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    {j : Nat} {v : HeadVote (Fintype.card V)} (hem : EmittedAt r v j)
+    (stop : b₀ < evtTime r j) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let j₀ := coverLabel sp b₀
+    let w := outageWinStart sp b₀ r.2.horizon
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let y := r.2.key v.signer
+    y ∈ (r.2.point.retain z).readyAt c z → evtTime r j ≤ z → v.slot ≤ j₀ + ep.k →
+    let s := if v.slot ≤ j₀ - 1 + ep.k then j₀ - 1 else j₀
+    T < sp.ts s ∧ w ≤ sp.ts s ∧ sp.slot (evtTime r j) ≤ s + ep.k ∧
+      ∃ (i : Nat) (e : LogEntry (Family.params (Reads.atCut r y i)))
+        (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))),
+        i < j ∧ evtTime r i = sp.ts s + 6 * sp.Δ ∧
+        r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)) ∧
+        (eventLog r y i)[0]? = some e ∧ e.cut = .ac ℓ ∧ ℓ.call = .tick ∧
+        let p := Family.params (Reads.atCut r y i)
+        AC.joined p (eraseState e.acPre) (evtTime r i) ∧
+          e.acPost.locks = (AC.regular p (eraseState e.acPre) (eraseFrame ℓ.frame)
+            (evtTime r i) s).locks ∧
+          (∀ b : HeadVote (Fintype.card V), b.slot = s → Consumes e (evtTime r i) (.head b)) ∧
+          (∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
+            Consumes e (evtTime r i) (.envelope P)) := by
+  intro sp j₀ w z η c y holder hz hexp s
+  obtain ⟨q, hq, hvq, _⟩ := emittedAt_iff.mp hem
+  obtain ⟨_, _, hstart, hend⟩ := head_cast_sends hv hq hvq
+  obtain ⟨_, live, later, hw, hgate⟩ := outage_holder_writer_slot hout hn stop hstart hend hexp
+  obtain ⟨awake, honest⟩ := outage_holder_window hout hn hv.horizon_nonneg holder
+  have hslot : sp.slot (evtTime r j) = v.slot := by
+    apply slot_of_mem sp v.slot hstart
+    apply hend.trans_lt
+    simp only [Goldilocks.AC.ACParams.ts, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+    have := r.1.ΔAC_pos
+    change 4 * r.1.ΔAC * (v.slot : Nat) + r.1.ΔAC <
+      4 * r.1.ΔAC * (v.slot : Nat) + 4 * r.1.ΔAC
+    linarith
+  have hgz := hgate.le.trans hz
+  obtain ⟨i, e, ℓ, _, ht, he, hl, hc, hk, hj, _, hlocks, _, hhead, henv, _, _, _, _⟩ :=
+    regular_gate_logged hv s le_rfl (hgz.trans (outageWinEnd_le_horizon sp b₁ r.2.horizon))
+      (honest _ hgz) (fun u hu hg => awake u (hw.trans hu) (hg.trans hgz))
+  have hij := lt_of_evtTime_lt hv (List.getElem?_eq_some_iff.mp he).1 (ht.trans_lt hgate)
+  have hphase : sp.ts s + 6 * sp.Δ = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC := by
+    change 4 * r.1.ΔAC * s + 6 * r.1.ΔAC = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC
+    push_cast
+    ring
+  refine ⟨later, hw, by simpa only [hslot] using live, i, e, ℓ, hij, ht, hphase ▸ he,
+    hl, hc, hk, ?_⟩
+  rw [ht]
+  exact ⟨hj, hlocks, hhead, henv⟩
 
 /-- Pre-stop service supplies retained ballots in the gate's actual input.
 The gate itself can occur after the stop; the delivery deadline cannot. -/
