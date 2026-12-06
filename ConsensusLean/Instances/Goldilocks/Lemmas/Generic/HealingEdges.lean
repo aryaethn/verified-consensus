@@ -697,13 +697,14 @@ variable {P : Params} {A : NodeAC P} {ι : Type} {K : QuorumFamily ι P.n}
   {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
   {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {sg : A.Msg → Fin P.n} {ini : Fin P.n → A.State}
+  {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
 
 /-- A selected-law run reaches a reset within the sequential four-frame budget.
 The native protocol supplies replay geometry, delivery, safety and accepted-step
 placement. A constant frame window is derived, not assumed. The start is nonnegative
 so that its derived frame admits a natural-number slot alignment. -/
 theorem selectedTimedReset :
-  Growing.LocalRunWith law labels proposer dg H sg tr ini →
+  Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin →
   ∀ (facts : SelectedQuorumFacts K tr H) (_crossing : SelectedCrossingFacts facts)
     (E : FGExecution P.fg K) (g r b D reportDelay : Time) (Gp L W : Nat),
   let ρ := P.δt + Gp - 1
