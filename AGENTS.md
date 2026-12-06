@@ -18,8 +18,8 @@ status) and `docs/decisions.md` (the design rationale). Checks and CI tiers: `do
   `scripts/check-changed.sh` for that. Concurrent Lake invocations sharing one output directory are not
   established safe; do not do that.
 - **Generated roots:** `ConsensusLean.lean` and `ConsensusLeanTest.lean` import every module of
-  their library. Regenerate with `lake exe mk_all --lib ConsensusLean --module` and
-  `lake exe mk_all --lib ConsensusLeanTest --module`; `check-boundaries.py` fails on an unlisted file.
+  their library. Regenerate with `scripts/mk-roots.sh`, which exempts these import-only files from
+  the length linter; `check-boundaries.py` fails on an unlisted file.
 - **Import boundaries:** the layer matrix in `scripts/boundaries.toml` (`docs/layout.md`); check it in about
   2 s, no build: `python3 -I scripts/check-boundaries.py`. A needed deviation is a reviewed `[[exception]]`.
 - **Before committing:** `RUN_DIR="$(mktemp -d)" scripts/check-changed.sh [<base>]`. It builds the downstream
