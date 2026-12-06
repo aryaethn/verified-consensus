@@ -306,7 +306,7 @@ private theorem gossipCuts_not_block (v : V) (t : Time)
   cases hh
 
 omit [DecidableEq V] in
-private theorem dutiesGossipCuts_block_source (v : V) (t : Time)
+theorem dutiesGossipCuts_block_source (v : V) (t : Time)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
     (B : Blk (S.params (pubOf E) hn))
