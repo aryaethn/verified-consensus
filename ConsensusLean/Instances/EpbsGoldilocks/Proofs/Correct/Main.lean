@@ -15,6 +15,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalPare
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.EarlySeed
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Layer1
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastLockLines
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
@@ -134,7 +135,7 @@ section ReadPoints
 
 variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
-    (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1 ep V)
+    (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1Rest ep V)
     (sleepyRead : SleepyReadInputs ep V)
     (healthy : HealthyReadPoint ep V) (outage : OutageReadPoint ep V)
     (seed : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
@@ -177,8 +178,8 @@ private theorem correct_of_readPoints_transfer
         finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z)
           finalCrossedParent_of_run
           (unan r g a z) (line r g a z)))
-    (sleepySafe_of (SleepyRowInputs.of_layer1 sleepy service))
-    (sleepyLive_of (SleepyRowInputs.of_layer1 sleepy service) sleepyRead)
+    (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
+    (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service) sleepyRead)
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
     hfg htimeout
@@ -209,7 +210,7 @@ section ReadPointsWarm
 
 variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
-    (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1 ep V)
+    (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1Rest ep V)
     (sleepyRead : SleepyReadInputs ep V) (outage : OutageReadPoint ep V)
     (windowFastCarry : ∀ (r : (epbsSystem ep V).Run) g b s₀ N M top J,
       WindowFastCarry r g b s₀ N M top J)
@@ -289,8 +290,8 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
         finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z)
           finalCrossedParent_of_run
           (unan r g a z) (line r g a z)))
-    (sleepySafe_of (SleepyRowInputs.of_layer1 sleepy service))
-    (sleepyLive_of (SleepyRowInputs.of_layer1 sleepy service) sleepyRead)
+    (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
+    (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service) sleepyRead)
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
     (persists_of_outageReadPoint service outage)
     hfg htimeout
