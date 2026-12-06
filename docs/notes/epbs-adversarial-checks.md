@@ -4184,3 +4184,21 @@ F-descendant binds L's status.
   ⊤ view, f ≥ h > P/2 on every node of that path, so its walk passes l.target, and Q, a child of
   the head, has ⟨Q,PENDING⟩ ⪰ l.target. The margin l.slot+2 ≤ Q.slot is needed because a slot-(Q−1)
   lock is written after the proposal.
+
+**§46, OW's precise form: false for an arbitrary X3 witness, true for the refined witness, and
+StatusPrior is not the issue.** Claim: for any W with LineHeight, held before the freeze, W.slot <
+c.slot and Anc P W, either W = P or RunExtends L.target ⟨W,PENDING⟩.
+- *Breaking run (a sibling).* P is honest, with h(P) ≥ M−1 (if top and h = M−1, then J ⪯ P),
+  L = ⟨P,FULL⟩, and the honest counted ballot a = ⟨P,FULL⟩.
+  - A faulty proposer of slot P.slot+1 releases E, binding EMPTY at P and carrying no rows. So
+    h(E) = h(P), and E is delivered to every honest node before freeze(c.slot).
+  - Heights agree across stores, so LineHeight E ⟺ LineHeight P, which holds.
+  - E.slot ≤ c.slot−1, Anc P E, and E ≠ P. But ⟨P,FULL⟩ ⋠ ⟨E,PENDING⟩.
+  - Nothing in the hypotheses (BallotAbove, the emitted tally) refers to W's status edge, so
+    StatusPrior-type premises about the receiver's status would not exclude E either.
+- *What is true.* The existential with the witness chosen from a's own walk domain (§46 above),
+  with no StatusPrior: a = present H with H = ⟨P,st⟩ in the voter's domain. So W := P (P a viable
+  head) or W := a viable descendant through the st-binding child. Both satisfy LineHeight, the
+  hold and the slot bound, and W = P ∨ ⟨P,st⟩ ⪯ ⟨W,PENDING⟩.
+- *Fix.* R's X3 should return that refined W (it has the counted honest ballot, so the domain
+  witness is available), rather than OW deriving the refinement from an arbitrary W.
