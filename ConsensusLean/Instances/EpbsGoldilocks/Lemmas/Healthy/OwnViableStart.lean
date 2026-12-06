@@ -142,23 +142,22 @@ theorem voter_anchor_conflicts {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
 
 open Classical in
 open Goldilocks.AC (ACParams) in
-/-- **Case (B): an anchor from an older lock under a half-committee of non-equivocating supported
-ballots.** Let `H` cover half the committee, each seat with one held ballot, which is supported.
-Unless the anchor comes from a lock of the batch slot or later, unlock's bound
-(`voter_anchor_conflicts`) leaves a seat of `H` whose ballot is comparable with the anchor: at
-or above it (`above` settles the start) or strictly below it (excluded by `below`). -/
+/-- **Case (B): an anchor from an older lock under a half-committee of supported ballots.** Let
+the signers of the held ballots satisfying `P` (each supported) cover half the committee. Unless
+the anchor comes from a lock of the batch slot or later, unlock's bound
+(`voter_anchor_conflicts`) leaves such a signer that neither equivocates nor holds a supported
+ballot incomparable with the anchor; its `P`-ballot is at or above the anchor (`above` settles
+the start) or strictly below it (excluded by `below`). -/
 theorem walkStart_of_supported_half {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
     (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
     (hq : q.walkDomain = some (aq, dq))
     (hΦ : FrameOK q.frame) (hBound : BoundTree q.frame.tree)
-    (hne : aq ≠ ⟨q.frame.F.root, .pending⟩)
-    (H : Finset (Fin sp.n)) (hPart : sp.committeeSize ≤ 2 * H.card)
-    (hH : ∀ k ∈ H, ∃ v ∈ q.heads.held, v ∈ q.heads.support ∧ v.signer = k ∧
-      ∀ v' ∈ q.heads.held, v'.signer = k → v' = v)
-    (above : ∀ v ∈ q.heads.support, v.signer ∈ H → Extends q.frame aq v.target →
+    (hne : aq ≠ ⟨q.frame.F.root, .pending⟩) (P : HeadVote sp.n → Prop)
+    (hPsup : ∀ v ∈ q.heads.held, P v → v ∈ q.heads.support)
+    (hPart : sp.committeeSize ≤ 2 * ((q.heads.held.filter P).image Ballot.signer).card)
+    (above : ∀ v ∈ q.heads.held, P v → Extends q.frame aq v.target →
       dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq))
-    (below : ∀ v ∈ q.heads.support, v.signer ∈ H → Extends q.frame v.target aq →
-      v.target ≠ aq → False) :
+    (below : ∀ v ∈ q.heads.held, P v → Extends q.frame v.target aq → v.target ≠ aq → False) :
     (dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) ∨
       ∃ L ∈ A.locks, sp.slot q.time ≤ L.expiry ∧ Extends q.frame aq L.target ∧
         sp.slot q.time - 1 ≤ L.slot := by
@@ -169,22 +168,55 @@ theorem walkStart_of_supported_half {sp : ACParams} {q : Tally sp.n} {A : State 
   have hb := hbound hLs
   left
   by_contra hno
-  have hsub : H ⊆ q.heads.participants.filter fun i =>
-      1 < (q.heads.held.filter fun (v : HeadVote sp.n) => v.signer = i).card ∨
-        ∃ v ∈ q.heads.support, v.signer = i ∧
-          ¬Extends q.frame aq v.target ∧ ¬Extends q.frame v.target aq := by
+  have hsub : (q.heads.held.filter P).image Ballot.signer ⊆
+      q.heads.participants.filter fun i =>
+        1 < (q.heads.held.filter fun (v : HeadVote sp.n) => v.signer = i).card ∨
+          ∃ v ∈ q.heads.support, v.signer = i ∧
+            ¬Extends q.frame aq v.target ∧ ¬Extends q.frame v.target aq := by
     intro k hk
-    obtain ⟨v, hvh, hvs, hvk, huniq⟩ := hH k hk
+    obtain ⟨v, hv, hvk⟩ := Finset.mem_image.mp hk
+    obtain ⟨hvh, hvP⟩ := Finset.mem_filter.mp hv
     have hkp : k ∈ q.heads.participants := by
       unfold Declaration.participants
       exact Finset.mem_image.mpr ⟨v, hvh, hvk⟩
-    refine Finset.mem_filter.mpr ⟨hkp, Or.inr ⟨v, hvs, hvk, fun h => ?_, fun h => ?_⟩⟩
-    · exact hno (above v hvs (hvk ▸ hk) h)
+    refine Finset.mem_filter.mpr ⟨hkp, Or.inr ⟨v, hPsup v hvh hvP, hvk, fun h => ?_, fun h => ?_⟩⟩
+    · exact hno (above v hvh hvP h)
     · by_cases hva : v.target = aq
-      · exact hno (above v hvs (hvk ▸ hk) (hva ▸ .refl))
-      · exact below v hvs (hvk ▸ hk) h hva
+      · exact hno (above v hvh hvP (hva ▸ .refl))
+      · exact below v hvh hvP h hva
   have := Finset.card_le_card hsub
   omega
+
+open Classical in
+open Goldilocks.AC (ACParams) in
+/-- **The first recipient of a later regular writer** (`a.slot = s + 1`, the writer's batch two
+slots back): with `hPart`, the honest supported slot-`s` held ballots covering half the
+committee, the recorded start holds unless the anchor's lock is of slot `s` or later (`newer`),
+given that an honest supported slot-`s` ballot at or above the anchor settles the start
+(`above`, the counted-supporter route) and none is strictly below it (`below`, case (b)). -/
+theorem deadline_walk_start_of_later_regular_first {sp : ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq))
+    (hΦ : FrameOK q.frame) (hBound : BoundTree q.frame.tree)
+    (hne : aq ≠ ⟨q.frame.F.root, .pending⟩) {s : Nat} (hslot : sp.slot q.time = s + 1)
+    (honest : Fin sp.n → Prop)
+    (hPart : sp.committeeSize ≤ 2 * ((q.heads.held.filter fun v =>
+      v ∈ q.heads.support ∧ honest v.signer ∧ v.slot = s).image Ballot.signer).card)
+    (above : ∀ v ∈ q.heads.held, v ∈ q.heads.support → honest v.signer → v.slot = s →
+      Extends q.frame aq v.target → dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq))
+    (below : ∀ v ∈ q.heads.held, v ∈ q.heads.support → honest v.signer → v.slot = s →
+      Extends q.frame v.target aq → v.target ≠ aq → False)
+    (newer : ∀ L ∈ A.locks, sp.slot q.time ≤ L.expiry → Extends q.frame aq L.target →
+      s ≤ L.slot → dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) :
+    dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq) := by
+  rcases walkStart_of_supported_half hA hq hΦ hBound hne
+      (fun v => v ∈ q.heads.support ∧ honest v.signer ∧ v.slot = s) (fun _ _ h => h.1)
+      (by convert hPart)
+      (fun v hv h => above v hv h.1 h.2.1 h.2.2) (fun v hv h => below v hv h.1 h.2.1 h.2.2) with
+    h | ⟨L, hL, he, haL, hLs⟩
+  · exact h
+  · rw [hslot, Nat.add_sub_cancel] at hLs
+    exact newer L hL he haL hLs
 
 end Consensus.EpbsGoldilocks
 
