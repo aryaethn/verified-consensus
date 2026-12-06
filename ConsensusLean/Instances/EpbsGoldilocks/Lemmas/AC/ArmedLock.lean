@@ -37,35 +37,34 @@ theorem unlock_count_lt_of_holders {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.
   · exact (support_compatible i hpart hn v hv hvi).elim hleft hright
 
 open Classical in
-/-- A live lock stays above the protected node across unlock if the batch does not
-have half a committee counted against that node. The same lock label and expiry
-survive even when the target is moved to a shallower ancestor. -/
+/-- A live lock stays above the protected node across unlock. Only locks older than the batch
+need a bound on the votes counted against that node. The same lock label and expiry survive
+even when the target is moved to a shallower ancestor. -/
 theorem unlock_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {batch : Nat} {D : Declaration sp.n Node} {a : Node} {l : Lock}
     (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     (hl : l ∈ live sp A Φ t) (hF : Φ.F ∈ Φ.tree) (hFp : Extends Φ ⟨Φ.F.root, .pending⟩ a)
     (hap : Extends Φ a l.target)
-    (hcount : 2 * (D.participants.filter fun i =>
+    (hcount : l.slot < batch → 2 * (D.participants.filter fun i =>
       1 < (D.held.filter fun v => v.signer = i).card ∨ ∃ v ∈ D.support, v.signer = i ∧
         ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize) :
     ∃ y, Extends Φ a y ∧ {l with target := y} ∈ (unlock sp A Φ t D batch).locks := by
+  by_cases hbatch : l.slot < batch
+  swap
+  · exact ⟨l.target, hap, List.mem_map.mpr ⟨l, hl, ite_eq_right hbatch⟩⟩
   let allowed := fun y => Extends Φ ⟨Φ.F.root,.pending⟩ y ∧ Extends Φ y l.target ∧
     2 * (D.participants.filter fun i =>
       1 < (D.held.filter fun v => v.signer = i).card ∨ ∃ v ∈ D.support, v.signer = i ∧
         ¬ Extends Φ y v.target ∧ ¬ Extends Φ v.target y).card < sp.committeeSize
-  have ha : allowed a := ⟨hFp, hap, hcount⟩
+  have ha : allowed a := ⟨hFp, hap, hcount hbatch⟩
   obtain ⟨y, hy⟩ := Confirmation.deepest_exists hTree ha (fun _ hy =>
     root_of_extends ⟨Φ.F, hF, rfl⟩ hy.1)
   have hyl := (Confirmation.deepest_spec hy).1.2.1
-  unfold unlock
-  dsimp only
-  by_cases hbatch : l.slot < batch
-  · refine ⟨y, Confirmation.extends_deepest hTree hRoot hy ha (extends_total hRoot hap hyl),
-      List.mem_map.mpr ⟨l, hl, ?_⟩⟩
-    rw [ite_eq_left hbatch]
-    change {l with target := (Confirmation.deepest Φ allowed).getD ⟨Φ.F.root, .pending⟩} = _
-    rw [hy, Option.getD_some]
-  · exact ⟨l.target, hap, List.mem_map.mpr ⟨l, hl, ite_eq_right hbatch⟩⟩
+  refine ⟨y, Confirmation.extends_deepest hTree hRoot hy ha (extends_total hRoot hap hyl),
+    List.mem_map.mpr ⟨l, hl, ?_⟩⟩
+  rw [ite_eq_left hbatch]
+  change {l with target := (Confirmation.deepest Φ allowed).getD ⟨Φ.F.root, .pending⟩} = _
+  rw [hy, Option.getD_some]
 
 open Classical in
 /-- A new optimistic lock cannot evict the projection of an unexpired lock
@@ -96,7 +95,7 @@ theorem tryHead_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
     (hDomain : domain sp A Φ Φ.tree a)
     (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target)
-    (hcount : 2 * ((views sp A Φ t false).participants.filter fun i =>
+    (hcount : l.slot < sp.slot t - 1 → 2 * ((views sp A Φ t false).participants.filter fun i =>
       1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
         ∃ v ∈ (views sp A Φ t false).support, v.signer = i ∧
         ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize)
@@ -106,7 +105,7 @@ theorem tryHead_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   obtain ⟨m, hm, hs, hf, he, ham⟩ :=
     exists_live hTree hRoot hl hExpiry (root_of_extends ha hal) hDomain hal
   obtain ⟨x, hax, hx⟩ := unlock_keeps_armed_lock (batch := sp.slot t - 1)
-    hTree hRoot hm hF hFa ham hcount
+    hTree hRoot hm hF hFa ham (fun hb => hcount (hs ▸ hb))
   have hmx : {m with target := x} = {l with target := x} := by
     cases m; cases l; exact Lock.mk.injEq .. |>.mpr ⟨rfl, hs, hf, he⟩
   rw [hmx] at hx
@@ -154,7 +153,7 @@ theorem tick_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
     (hDomain : domain sp A Φ Φ.tree a)
     (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target)
-    (hcount : t = sp.ts (sp.slot t) + sp.Δ →
+    (hcount : t = sp.ts (sp.slot t) + sp.Δ → l.slot < sp.slot t - 1 →
       2 * ((views sp A Φ t false).participants.filter fun i =>
         1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
           ∃ v ∈ (views sp A Φ t false).support, v.signer = i ∧
@@ -194,7 +193,7 @@ theorem step_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
     Φ.F ∈ Φ.tree → Extends Φ ⟨Φ.F.root, .pending⟩ a → domain sp A Φ Φ.tree a →
     l ∈ pre.locks → sp.slot t ≤ l.expiry → Extends Φ a l.target →
     (∀ U, ((U = A ∧ c = .tick ∧ t = sp.ts (sp.slot t) + sp.Δ) ∨
-        AC.tryHead sp U Φ t self = out) →
+        AC.tryHead sp U Φ t self = out) → l.slot < sp.slot t - 1 →
       let D := views sp U Φ t false
       2 * (D.participants.filter fun i => 1 < (D.held.filter fun v => v.signer = i).card ∨
         ∃ v ∈ D.support, v.signer = i ∧ ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card <
