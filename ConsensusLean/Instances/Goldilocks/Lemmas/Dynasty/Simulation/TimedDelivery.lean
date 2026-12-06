@@ -59,7 +59,7 @@ theorem processOneCuts_none (io : VoteAuth sp.n binding)
 
 theorem processOneCuts_tick (io : VoteAuth sp.n binding)
     (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
-    (o : Wire sp.n binding) (x : Fin sp.n) (due : Bool)
+    (o : Wire sp.n binding) (x : Nat) (due : Bool)
     (he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o =
       some (.tick x due)) :
     processOneCuts io hs st o = [] := by

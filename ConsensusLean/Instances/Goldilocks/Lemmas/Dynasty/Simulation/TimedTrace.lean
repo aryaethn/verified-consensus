@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFrames
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Growing
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventorySchedule
 
 public section
 namespace Consensus.Goldilocks.Dynasty.Simulation
@@ -20,6 +21,13 @@ noncomputable def nativeEventAddresses (i : Nat) : List (Nat × Nat) :=
   match rho.events[i]? with
   | none => []
   | some e => (List.range (timedCutsAt S P rho hn e.node i).length).map (i, ·)
+
+theorem nativeEventAddresses_length {i : Nat}
+    {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some e) :
+    (nativeEventAddresses S P rho hn i).length =
+      (timedCutsAt S P rho hn e.node i).length := by
+  simp only [nativeEventAddresses, he, List.length_map, List.length_range]
 
 noncomputable def nativeAddresses (n : Nat) : List (Nat × Nat) :=
   (List.range n).flatMap (nativeEventAddresses S P rho hn)
@@ -536,6 +544,74 @@ theorem nativeTrace_time_nonneg (hv : rho.ExecutionValid) (k : Nat) :
   | some c =>
     obtain ⟨i, j, e, he, hg, _, _⟩ := nativeTrace_origin S P rho hn hc
     exact (timedCutsAt_time_bounds S P rho hn hv (List.mem_of_getElem? hg)).1
+
+/-- Native micro-cut order preserves the engine's time order. -/
+theorem nativeTrace_time_mono (hv : rho.ExecutionValid) :
+    Monotone (nativeTrace S P rho hn).time := by
+  intro k l hkl
+  cases hl : (nativeTrace S P rho hn).label l with
+  | none =>
+    rw [nativeTrace_time_none S P rho hn hl]
+    cases hk : (nativeTrace S P rho hn).label k with
+    | none => rw [nativeTrace_time_none S P rho hn hk]
+    | some c =>
+      obtain ⟨i, j, e, he, hg, _, _⟩ := nativeTrace_origin S P rho hn hk
+      exact (timedCutsAt_time_bounds S P rho hn hv (List.mem_of_getElem? hg)).2.trans
+        (le_add_of_nonneg_right (by decide))
+  | some d =>
+    obtain ⟨j, q, f, hf, hfl, hlidx, _⟩ := nativeTrace_origin S P rho hn hl
+    have hlen : l < (nativeAddresses S P rho hn rho.events.length).length := by
+      rw [hlidx]
+      exact (List.getElem?_eq_some_iff.mp
+        (nativeAddress_at S P rho hn hf (List.getElem?_eq_some_iff.mp hfl).1)).1
+    have hex : ∃ a, (nativeAddresses S P rho hn rho.events.length)[k]? = some a :=
+      ⟨_, List.getElem?_eq_getElem (hkl.trans_lt hlen)⟩
+    obtain ⟨⟨i, p⟩, ha⟩ := hex
+    obtain ⟨e, he, _, hki, hp⟩ := nativeAddress_origin S P rho hn ha
+    have hg : (timedCutsAt S P rho hn e.node i)[p]? =
+        some (timedCutsAt S P rho hn e.node i)[p] :=
+      List.getElem?_eq_some_iff.mpr ⟨hp, rfl⟩
+    have ht := nativeTrace_at S P rho hn he hg
+    have hij : i ≤ j := by
+      by_contra! hji
+      have hq : q < (nativeEventAddresses S P rho hn j).length := by
+        simpa only [nativeEventAddresses, hf, List.length_map, List.length_range] using
+          (List.getElem?_eq_some_iff.mp hfl).1
+      have hlt := nativeIndex_lt S P rho hn (l := p) hji hq
+      omega
+    have hkt : (nativeTrace S P rho hn).time k = e.time := by
+      rw [hki, ht.2.1]
+      exact timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
+    have hlt : (nativeTrace S P rho hn).time l = f.time :=
+      timedCutsAt_clock S P rho hn hv hf rfl (List.mem_of_getElem? hfl)
+    rw [hkt, hlt]
+    rcases hij.lt_or_eq with hij | rfl
+    · exact (Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv he hf hij).elim
+        le_of_lt (fun h => h.1.le)
+    · cases he.symm.trans hf
+      exact le_rfl
+
+/-- Each projected call satisfies the native dynasty FG execution law. -/
+theorem nativeFGTrace_exec {k : Nat}
+    {l : FGLabel (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))}
+    (hc : (nativeFGTrace S P rho hn).label k = some l) :
+    FGLabel.StepWith (OnBlockLaw.dynasty (policyRegistry (P (Fintype.card V)))
+      (AsChainShape.encodeAC (sp := S.params (pubOf E) hn))) ((nativeFGTrace S P rho hn).node k)
+      ((nativeFGTrace S P rho hn).state ((nativeFGTrace S P rho hn).node k) k) l
+      ((nativeFGTrace S P rho hn).post k) := by
+  have hcall := (nativeFGTrace_callAt S P rho hn _ k l).mp ⟨rfl, hc⟩
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcall.2
+  have ht := nativeTrace_at S P rho hn he hg
+  have hl := timedMicroState_fg_law S P rho hn e.node i j _ l hg
+  change FGLabel.StepWith _ _ _ l
+    (((nativeTrace S P rho hn).post k).fg.toStore, ((nativeTrace S P rho hn).post k).record)
+  rw [nativeFGTrace_state]
+  change FGLabel.StepWith _ ((nativeTrace S P rho hn).node k)
+    ((((nativeTrace S P rho hn).state ((nativeTrace S P rho hn).node k) k).fg.toStore,
+      ((nativeTrace S P rho hn).state ((nativeTrace S P rho hn).node k) k).record)) l _
+  rw [hnode, hk, nativeTrace_state_at S P rho hn he
+    (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hg).1), ht.2.2.2.2.2]
+  exact hl
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
