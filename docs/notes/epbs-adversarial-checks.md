@@ -3846,3 +3846,34 @@ same slot.**
 `outputHead_extends_anchor` and `walkSpan_domain`. Suggested input: replace `ReadDomainAt` and
 `ReadDomainAlong` for non-pending reads with the lemma "X's st child is in the viable tree when
 X is not a viable head", proved by (A)/(B) from honest-row provenance.
+
+### §44: SC2's `SlotStartAttestLocks` (c8f32f4230, Compat/WriteBlockInputs) — TRUE at t = ts(s); the definition has no upper bound on t
+
+Let s = C.slot.
+
+**At the tick at ts(s): true, with a sharper bound than SC2's.**
+- Attestations need a public time (`Family.act .attest`, `IsPublic`), so before the HEAD deadline
+  the only releasing tick at t ≥ ts(s) is t = ts(s) itself.
+- `pre` = [tick, propose s (if w proposes), receive ts, release]. `AC.tick` at ts does nothing
+  (neither +Δ nor +2Δ). `receive ts` processes an empty inbox: every earlier delivery already ran
+  its own `receive`, and deliveries at ts follow all ticks (`Event.phase`).
+- w's pool holds **no** slot-s ballot from anyone else, faulty ones included. Before ts,
+  `futureSlot` drops slot-s ballots on receipt without queuing them (it is checked before
+  `missingDependency`), and `Pool.receive` also needs v.slot ≤ slot t. A restart at ts clears
+  `heads`. So the bound is 1, not f+1.
+- The only call that can cast or select at the tick is w's own proposal: `recordOwn` → `onBlock`
+  → `optimistic` then `tryHead`. `tryHead` can emit w's own ⟨C_w,PENDING⟩ (C_w is current-slot and
+  ready), and the next `optimistic` sees one actual signer.
+- An optimistic slot-s lock needs 3c ≤ 4·1, so c = 1. With c = 1 the seat is w, the ballot is w's
+  own (`honestEmitsOnce`), and the lock target is ⪯ that ballot's target, which is C. Older locks
+  have slot < s (`tickPre_lock_slot'`).
+
+**What breaks: the bound lives only in the doc comment.** `SlotStartAttestLocks` quantifies over
+every releasing tick j < k with t ≥ ts(s), and `writeBlock_lineTargets` only bounds k by
+`cutTime k ≤ z`.
+- For a k past ts(s)+Δ, the ticks at ts(s+1), ts(s+2), … are included.
+- There, slot-s optimistic or regular fast locks exist, and SC2's argument says nothing about them.
+- Their comparability with C needs every honest slot-s ballot on C's line (a HeadsTargetProposal-
+  type premise). That is false without one (§41, pre-(3′)).
+- Fix: add `t < 4Δ·s + Δ` (equivalently t = ts(s)) to the definition, or prove at the call site
+  that `cutTime k ≤ ts(s)`. Then SC2's argument, with the bound above, proves it.
