@@ -7716,3 +7716,44 @@ casts from ts(s₀+1).
      withheld block unsticks the next slot. I have not proved that no chain of such releases works.
 
    The alternative is the seed premise in the field, which needs Main's caller to supply it.
+
+**§80r: consolidated verdict on walkHeadViable (§80q and F2's present-EMPTY run).**
+
+1. **Consumers.**
+   - `WarmWindowInputs.walkHeadViable` is used only through `honestHeadWalkHead_of_viable`.
+   - That feeds `proposerFloorPrev_of_walkHead` (via `honestHeadTargetViable_of_walkHead` and H2
+     `callFloor_below_head_of_viable`), which feeds `heads_target_proposal_of_frameWindow_warm`.
+   - The HEADs used there have a.slot + 1 = Q.slot with s₀+2k ≤ Q.slot, so a.slot ≥ s₀+2k−1 ≥
+     s₀+3. A cast range starting at s₀+2k−1 is therefore free.
+2. **Chained §80q.** Inside the window hmax = M is constant. Suppose a lock target was voted
+   in-window and is non-viable at the next cast. Then the voters' own heads were non-viable, which
+   is an earlier walkHeadViable failure. §80q's mechanism (hmax jumping between the lock's vote and
+   the cast) exists only at the window start. Any chain must be seeded by another mechanism, so the
+   shift kills §80q but not F2's run.
+3. **F2's run, corrected.**
+   - "W through J" is impossible. X ≺ J with h(X) = M−1 = hj contradicts J entering M−1. And
+     X ⋡ J ⋡ X rules out a W above both.
+   - The correct form: W ⪰ ⟨X,FULL⟩ reaches M by **timeout** on (M−1, Th(X)). Justification would
+     need two target quorums at M−1, which honest e2 forbids. Honest timeout rows for Th(X) are not
+     e2-slashable against target (M−1, J).
+   - **No honest split is needed.** X's payload (envelope or samples) is withheld from every honest
+     node. Then ⟨X,FULL⟩ ∉ dq (ReadyPayload) and ⟨X,EMPTY⟩ ∉ dq (X is not a viable head and has no
+     viable EMPTY child). chooseStatus gives PENDING. ChildBinds … .pending = False, so the walk
+     stops at ⟨X,PENDING⟩; it is ready, and present gives ⟨X,EMPTY⟩. With the slot-a proposer
+     silent, both disjuncts fail.
+   - Honest proposers would end it. An honest proposer heads ⟨X,PENDING⟩, proposes an EMPTY child
+     of X with the timeout rows, and that child reaches M and is viable. So the run needs faulty
+     proposers over the relevant slots. F2 says selection allows that; I have not checked it.
+   - Unverified: the pre-window FG history, and whether honest Records sign timeout rows
+     (M−1, Th(X)) after target (M−1, J).
+   - Verdict: genuine, under those two caveats. It works at any a.slot.
+4. **The guard.** It turns ⟨X,PENDING⟩ into the published target, because ⟨X,EMPTY⟩ ∉ dq. The field
+   compares against the unguarded `present`, so it becomes vacuous on these casts, but that is only a
+   technicality: restated for the guard, the beacon X is still non-viable. The consumer's
+   `HonestHeadTargetViable` (target block viable, or a viable same-slot child) fails as well. The
+   guard does not kill either run.
+5. **What the consumer really needs.** ProposerFloorPrev: F_proposer ⪯ D for every honest HEAD target
+   block D of slot Q.slot−1. In F2's run X is in honest frames, so X ⪰ their F. Whether the
+   *proposer's* F ⪯ X needs a finality-consistency argument; F is not fixed by FrameWindow. A
+   weaker H2 premise, "target block in the cast frame with a viable descendant there", is the natural
+   replacement, but it is not proved.
