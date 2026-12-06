@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.F
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLock
 
 public section
 
@@ -113,6 +114,67 @@ theorem toFG_fast_candidate_origin_at
           l.block = a.root → l.fast = false) :=
   toFG_fast_candidate_origin_atWith
     (Compose.Growing.goldilocks_ac_projection_from hrun hnc) hy hto
+
+/-- An actual report is below finality or has an honest historical fast or slow
+write. The slow origin keeps its raw block and slot, without a later-head premise. -/
+theorem toFG_write_or_finalized_origin_atWith
+    {sp : ACParams} {proposer : Nat → Fin sp.n}
+    {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
+    {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} {R : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hto : AC.ToFGAt tr.projAC y i ell R) :
+    (∃ a < i, ∃ j ellw D CV, y ∈ H (tr.time a) ∧
+      tr.projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
+      AC.FastLockAt tr.projAC y a j D CV ∧
+      Anc (tr.HonestBlocksAt H) R (ellw.frame.viableAncestor D)) ∨
+    Anc (tr.HonestBlocksAt H) R ell.frame.F ∨
+    (∃ a < i, ∃ j D, y ∈ H (tr.time a) ∧
+      AC.SlowLockAt tr.projAC y a j D ∧
+      sp.slot (tr.time i) ≤ j + sp.k ∧ Anc (tr.HonestBlocksAt H) R D) := by
+  rcases toFG_fast_candidate_origin_atWith hac hy hto with hfast | ⟨hfb, hslow⟩
+  · exact Or.inl hfast
+  right
+  obtain ⟨Dd, _, _, hRdeep⟩ := hfb
+  have hr := hac.upTo (hac.localRun.time_nonneg i)
+  have hc := (Trace.upTo_callAt tr.projAC).mpr ⟨le_rfl, hto.1⟩
+  obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt hr.localRun hy hc
+  cases hanc : AC.highestLiveLock sp (tr.projAC.state y i).locks ell.frame (tr.time i) with
+  | none =>
+    left
+    have h := hRdeep.2.1
+    simp only [AC.getAnchor, hanc, Option.getD_none] at h
+    exact h.mono hPhiU
+  | some A =>
+    right
+    simp only [AC.getAnchor, hanc, Option.getD_some] at hRdeep
+    obtain ⟨_, hRA, _, _⟩ := hRdeep
+    obtain ⟨hAt, l, hl, hlA⟩ := (AC.deepest_mem hanc).1
+    have hlf := hslow A hanc l hl hlA
+    have hs := Trace.upTo_state tr.projAC y (d := tr.projAC.time i) (i := i)
+      (fun k hk => hac.localRun.time_mono hk.le)
+    have hwf : AC.LocksWF sp (tr.projAC.state y i).locks := by
+      have h := AC.locksWF_state hr.localRun hac.vstart hy i
+      rwa [hs] at h
+    have hslot := hwf.slot_le_of_live hl
+    obtain ⟨l₀, hl₀, B₀, hB₀, hB₀r, _, rfl⟩ := hl
+    change sp.slot (tr.time i) ≤ l₀.slot + sp.k at hslot
+    change l₀.fast = false at hlf
+    obtain ⟨a, hai, D, ⟨ellu, C, hu, hC, hD⟩, L, hL, hLr, hLD⟩ :=
+      AC.slow_lock_provenance hr.localRun hac.vstart hy i l₀ (hs.symm ▸ hl₀) hlf
+    obtain ⟨hat, hu⟩ := (AC.upTo_updateAt hac.localRun.time_mono).mp hu
+    have hsa := Trace.upTo_state tr.projAC y (d := tr.projAC.time i) (i := a)
+      (fun k hk => (hac.localRun.time_mono hk.le).trans hat)
+    rw [hsa] at hC hD
+    rw [Trace.upTo_time] at hD
+    obtain rfl : A = ell.frame.viableAncestor B₀ :=
+      hPhi.coherent.1 hAt (AC.viableAncestor_anc hPhi hB₀).1 hlA.symm
+    obtain rfl : B₀ = L := hac.localRun.coherent.1 (hPhiU hB₀) hL
+      (hB₀r.trans hLr.symm)
+    exact ⟨a, hai, l₀.slot, D, hac.localRun.antitone hat hy,
+      ⟨ellu, C, hu, hC, hD⟩, hslot,
+      (Anc.mono hPhiU (hRA.trans (AC.viableAncestor_anc hPhi hB₀).2)).trans hLD⟩
 
 end Consensus.Goldilocks.Healing.Growing
 
