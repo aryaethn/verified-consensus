@@ -230,7 +230,7 @@ theorem accepted_proposal_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho
     fun hf => hh (rho.faultyAt_mono hle hf)
   rw [projectedTrace_time] at hh hy
   obtain ⟨i, he, hsel, d, p, hret, hs⟩ := accepted_proposal_origin S P rho hn hv hcn hh
-  obtain ⟨C, q, hown, hCs, hCp, htime⟩ :=
+  obtain ⟨C, q, hown, hCs, hCp, htime, _⟩ :=
     scheduled_ownProposalAt S P rho hn hv hcol hs he hsel hhs hret
   have hkey : rho.ownKey (rho.key B.proposer) = B.proposer := rho.key.symm_apply_apply _
   rw [hkey] at hown hCp
