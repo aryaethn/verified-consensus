@@ -6495,3 +6495,14 @@ can avoid it (argued).**
   - hreg is false at such writers (§75b).
   - The reader needs only the restored-gate cover and lock comparability, as above.
   - B can drop hreg for historical writers, or restate it as "result ⪰ a or vetoed".
+
+**§75d (E's confirmation).** At the genuine restored first regular gate z = ts(s)+6Δ:
+- pool-backed honest non-retained signers land in the charged set (`outage_declaration_signers`);
+- `restored_gate_holder_participants` gives H ⊆ participants, under its logged consumption
+  hypotheses.
+
+So |participants \ H| ≤ |B| < |H|, and every strict supporter majority meets H. This is the §75b/c
+restored-gate step.
+
+E's scope limit: it does not generalise to arbitrary assigned seats, or to retention at another
+endpoint. That matches §75c: the reader needs only the restored gate.
