@@ -7245,3 +7245,43 @@ block) whose whole line is in `voterDomainSet`.
        the walk, even though dq lacks Bx.
 
    I recommend checking (β) first. The anchor argument does not depend on stamps.
+
+**§80f: rescue (β) for E's stepLate. The interface is sufficient; its first arm is not available.**
+
+1. **Lemma form (E agrees).** At y's casting call (WalkInput sp q false A, q.walkDomain = some (aq, dq)):
+   `Extends q.frame P aq ∨ (∀ z, Extends q.frame z P → dq z)`, plus the existing deadline readiness of the
+   FULL ancestors below P. The emitted target then extends P:
+   - the first arm by `headWalk_extends` (the walk starts at the anchor beacon) and
+     `tryHead_target_of_walk_le`, with no veto needed;
+   - the second arm by strict cover.
+2. **The first arm, anchor ⪰ P, does not follow from E's premises.**
+   - `atCut`, `stored` and `fast` (OutageLiveFastCompatible) give *comparability* of existing locks
+     with P. They say nothing about whether any lock exists.
+   - The anchor is the deepest clipped live target after `unlock`, defaulting to ⟨F, PENDING⟩.
+   - **Fresh joiner.** `restart` keeps the locks (AC.lean:410), but a sleeper's locks expire
+     (expiry ≤ slot + k). Take y with restartTime ∈ (ts(s−1), ts(s)]. Then y is `joined` for slot s+1
+     but not for slot s, so it ran no tryHead, optimistic or regular tick at slot s and has no live
+     lock. Its anchor is F, and F may lie ⪯ T' in §80e's configuration.
+   - **Awake y.** A live lock ⪰ P needs one of:
+     - an f-lock, which needs an absolute majority (committeeSize ≤ 2·score, §41);
+     - a z-lock, which needs a full saved window of k−1 slots;
+     - an optimistic lock, which needs ¾ of the committee.
+
+     None of these is guaranteed under sleepy participation.
+3. **Combined with §80e (conditional on C-inv validating that run).** Take a fresh joiner y and a
+   faulty slot-(s+1) proposer that shows y only a current-slot block V'' on V's side. V'' is viable
+   via hj+1 < hmax.
+   - The walk starts at F and reaches T'.
+   - T' is at height hmax−2, so it is not a viable head. `headWalk` then makes every domain child
+     eligible with no vote test.
+   - Bx's child is not in dq, and V's child is. So the walk descends to V''. V'' is current-slot and
+     ready, so y early-casts on it.
+   - The target is incomparable with P, so **stepLate's conclusion fails**.
+
+   It is then a statement-level failure of the restored carry for early casts, not a proof gap.
+   Honest slot-s votes (all ⪰ P) do not help: below a non-viable beacon the walk ignores weights.
+4. **Status.** (β) as an interface is right. Producing its first arm needs a lock-existence fact the
+   present induction lacks, and §3 says that fact is false for fresh joiners. Everything now turns on
+   whether the FG part of §80e is realisable: a timeout to hmax through late old-slot blocks while a
+   pre-freeze rival V at hmax−1 stays viable. FG attestation times are multiples of Δ (§80b), so rows
+   signed at ts(s+1) can reach y's early call.
