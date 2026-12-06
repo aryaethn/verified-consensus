@@ -191,6 +191,14 @@ def InboundInput (A : State sp.n) (t : Time) (c : (epbsAC sp).Call) (U : State s
         eraseState A else
         { eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks })
 
+open Classical in
+theorem inboundInput_iff {c : (epbsAC sp).Call} {U : State sp.n} : InboundInput A t c U ↔
+    ((∃ m, c = .message m ∧ U = receive sp (eraseState A) t m) ∨
+      ∃ B, c = .block B ∧
+        U = (if ∃ D u, (D, u) ∈ (eraseState A).blocks ∧ D.root = (eraseBlock B).root then
+          eraseState A else
+          { eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks })) := Iff.rfl
+
 theorem inboundInput_locks {c : (epbsAC sp).Call} {U : State sp.n} (h : InboundInput A t c U) :
     U.locks = A.locks := by
   rcases h with ⟨m, -, rfl⟩ | ⟨B, -, rfl⟩
@@ -591,35 +599,41 @@ theorem targetStamp_congr {n : Nat} {A B : State n} (hb : A.blocks = B.blocks)
   rw [hb, he]
 
 open Classical in
-/-- **The selection core.** Let `U₀` be the received state of the write's entry `p`, whose
-slot-`s` view gives `x` a three-quarter actual set in the frame of `p`, and let fewer than half of
-the slot's seats be faulty at a time `d` after the event. At an AC entry `q ≥ p` whose frame holds
-`x`'s beacon above its finalized block, a state `W` that keeps `U₀`'s pool and receipts, pools
-only ballots of the end of the event, and holds every lock on `x`'s line selects only above `x`,
-and selects when the gate is open. -/
-theorem select_core (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {v : V} {a p q : Nat} (hal : a < r.2.events.length)
-    (hva : r.2.point.HonestAt v (evtTime r a)) (hpq : p ≤ q)
+/-- **The selection core, for any two honest stores.** Let `U₀`'s slot-`s` view give `x` a
+three-quarter actual set in the frame of a store `st₀`, with `U₀`'s pool among the ballots at the
+end of `v`'s event `a`, and let fewer than half of the slot's seats be faulty at a time `d` after
+the event. In the frame of a larger honest store `st` holding `x`'s beacon above its finalized
+block, a state `W` of event `a` that keeps `U₀`'s pool and receipts, pools only ballots of the end
+of the event, and holds every lock on `x`'s line selects only above `x`, and selects when the gate
+is open. -/
+theorem select_core_store (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {v : V} {a : Nat} (hal : a < r.2.events.length)
+    {st₀ st : Goldilocks.Store (Family.params (Reads.atCut r v a)).toParams
+      (Header (Fintype.card V))}
+    (hrp : st₀.Reachable (epbsAC (Family.params (Reads.atCut r v a))).genesisPayload)
+    (hrq : st.Reachable (epbsAC (Family.params (Reads.atCut r v a))).genesisPayload)
+    (hsubp : st₀.tree ⊆ HonestBlocks r) (hsubq : st.tree ⊆ HonestBlocks r)
+    (hpqt : st₀.tree ⊆ st.tree) (hbq : BoundTree st.tree)
     {x : Node} {U₀ W : State (Family.params (Reads.atCut r v a)).n}
     (hq₀ : 3 * (Family.params (Reads.atCut r v a)).committeeSize ≤
-      4 * (Confirmation.actual (eraseFrame (fgBeforeCall r v a p).toFrame)
-        { U₀.headView (eraseFrame (fgBeforeCall r v a p).toFrame)
+      4 * (Confirmation.actual (eraseFrame st₀.toFrame)
+        { U₀.headView (eraseFrame st₀.toFrame)
             ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤ with
-          held := (U₀.headView (eraseFrame (fgBeforeCall r v a p).toFrame)
+          held := (U₀.headView (eraseFrame st₀.toFrame)
             ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤).support } x).card)
-    (hxp : ∃ X ∈ (eraseFrame (fgBeforeCall r v a p).toFrame).tree, X.root = x.root)
+    (hxp : ∃ X ∈ (eraseFrame st₀.toFrame).tree, X.root = x.root)
     (hU₀ : ∀ e ∈ U₀.heads, e ∈ (Reads.atCut r v (a + 1)).node.ac.heads)
     {d : Time} (hd : evtTime r a ≤ d)
     (hHalf : 2 * ((r.2.sel (.c1 ((Family.params (Reads.atCut r v a)).slot (evtTime r a)))).filter
       fun k => ¬ r.2.point.HonestAt (r.2.key k) d).card < min (Fintype.card V) ep.headSeats)
     (hcov : AC.Covers U₀ W) (hW : ∀ e ∈ W.heads, e ∈ (Reads.atCut r v (a + 1)).node.ac.heads)
-    (hL : AC.LocksOn (eraseFrame (fgBeforeCall r v a q).toFrame) W x)
-    (hG : ∃ X ∈ (eraseFrame (fgBeforeCall r v a q).toFrame).tree,
-      (eraseFrame (fgBeforeCall r v a q).toFrame).Anc
-        (eraseFrame (fgBeforeCall r v a q).toFrame).F X ∧ X.root = x.root) :
+    (hL : AC.LocksOn (eraseFrame st.toFrame) W x)
+    (hG : ∃ X ∈ (eraseFrame st.toFrame).tree,
+      (eraseFrame st.toFrame).Anc
+        (eraseFrame st.toFrame).F X ∧ X.root = x.root) :
     let sp := Family.params (Reads.atCut r v a)
     let t := evtTime r a
-    let Φ := eraseFrame (fgBeforeCall r v a q).toFrame
+    let Φ := eraseFrame st.toFrame
     (∀ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp W t) (AC.veto sp W Φ t)
       (W.headView Φ (sp.slot t) ⊤) = some y → Extends Φ x y) ∧
     (AC.joined sp W t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ →
@@ -627,7 +641,7 @@ theorem select_core (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V)
         (W.headView Φ (sp.slot t) ⊤) = some y ∧ Extends Φ x y) := by
   intro sp t Φ
   set s := sp.slot t with hs
-  set Φp := eraseFrame (fgBeforeCall r v a p).toFrame with hΦp
+  set Φp := eraseFrame st₀.toFrame with hΦp
   set V₀ := U₀.headView Φp s ⊤ with hV₀
   set A₀ := Confirmation.actual Φp { V₀ with held := V₀.support } x with hA₀def
   set seats := r.2.sel (.c1 s) with hseatsdef
@@ -635,19 +649,9 @@ theorem select_core (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V)
     Finset.univ.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) d
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
-  have hrp := reachable_fgBeforeCall (r := r) v a p
-  have hrq := reachable_fgBeforeCall (r := r) v a q
-  have hsubp : (fgBeforeCall r v a p).tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv hal hva
-  have hsubq : (fgBeforeCall r v a q).tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv hal hva
-  have hpqt : (fgBeforeCall r v a p).tree ⊆ (fgBeforeCall r v a q).tree :=
-    (fgBeforeCall_mono (r := r) v a hpq).1
-  have hsubp' : (fgBeforeCall r v a p).toFrame.tree ⊆ HonestBlocks r := fun _ h => hsubp h.1
+  have hsubp' : st₀.toFrame.tree ⊆ HonestBlocks r := fun _ h => hsubp h.1
   have hne : (HonestBlocks r).Nonempty :=
     ⟨_, hsubq (Goldilocks.Store.cache_invariants _ _ _ _ hrq).1⟩
-  obtain ⟨-, hb, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (a + 1))
-  have hbq : BoundTree (fgBeforeCall r v a q).tree :=
-    boundTree_iff.mpr fun C hC P hP hp => boundTree_iff.mp hb C
-      ((fgBeforeCall_tree_bounds v a q).2 hC) P ((fgBeforeCall_tree_bounds v a q).2 hP) hp
   have hTree : Φ.tree.Finite := AC.erase_finite hrq
   have hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree := AC.erase_injOn hrq
   have hRootp : Set.InjOn (fun B : Beacon sp.n => B.root) Φp.tree := AC.erase_injOn hrp
@@ -756,6 +760,49 @@ theorem select_core (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V)
   refine ⟨fun y hy => AC.select_above hTree hRoot hy ⟨hcand, hnv, hquorum⟩ seats Bad A₀ hseats
     hBad hA₀ hq₀ hAssigned hGood, fun hgate => AC.select_exists_above hTree hRoot hgate
     ⟨hcand, hnv, hquorum⟩ seats Bad A₀ hseats hBad hA₀ hq₀ hAssigned hGood⟩
+
+open Classical in
+/-- **The selection core.** Let `U₀` be the received state of the write's entry `p`, whose
+slot-`s` view gives `x` a three-quarter actual set in the frame of `p`, and let fewer than half of
+the slot's seats be faulty at a time `d` after the event. At an AC entry `q ≥ p` whose frame holds
+`x`'s beacon above its finalized block, a state `W` that keeps `U₀`'s pool and receipts, pools
+only ballots of the end of the event, and holds every lock on `x`'s line selects only above `x`,
+and selects when the gate is open. -/
+theorem select_core (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {v : V} {a p q : Nat} (hal : a < r.2.events.length)
+    (hva : r.2.point.HonestAt v (evtTime r a)) (hpq : p ≤ q)
+    {x : Node} {U₀ W : State (Family.params (Reads.atCut r v a)).n}
+    (hq₀ : 3 * (Family.params (Reads.atCut r v a)).committeeSize ≤
+      4 * (Confirmation.actual (eraseFrame (fgBeforeCall r v a p).toFrame)
+        { U₀.headView (eraseFrame (fgBeforeCall r v a p).toFrame)
+            ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤ with
+          held := (U₀.headView (eraseFrame (fgBeforeCall r v a p).toFrame)
+            ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤).support } x).card)
+    (hxp : ∃ X ∈ (eraseFrame (fgBeforeCall r v a p).toFrame).tree, X.root = x.root)
+    (hU₀ : ∀ e ∈ U₀.heads, e ∈ (Reads.atCut r v (a + 1)).node.ac.heads)
+    {d : Time} (hd : evtTime r a ≤ d)
+    (hHalf : 2 * ((r.2.sel (.c1 ((Family.params (Reads.atCut r v a)).slot (evtTime r a)))).filter
+      fun k => ¬ r.2.point.HonestAt (r.2.key k) d).card < min (Fintype.card V) ep.headSeats)
+    (hcov : AC.Covers U₀ W) (hW : ∀ e ∈ W.heads, e ∈ (Reads.atCut r v (a + 1)).node.ac.heads)
+    (hL : AC.LocksOn (eraseFrame (fgBeforeCall r v a q).toFrame) W x)
+    (hG : ∃ X ∈ (eraseFrame (fgBeforeCall r v a q).toFrame).tree,
+      (eraseFrame (fgBeforeCall r v a q).toFrame).Anc
+        (eraseFrame (fgBeforeCall r v a q).toFrame).F X ∧ X.root = x.root) :
+    let sp := Family.params (Reads.atCut r v a)
+    let t := evtTime r a
+    let Φ := eraseFrame (fgBeforeCall r v a q).toFrame
+    (∀ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp W t) (AC.veto sp W Φ t)
+      (W.headView Φ (sp.slot t) ⊤) = some y → Extends Φ x y) ∧
+    (AC.joined sp W t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ →
+      ∃ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp W t) (AC.veto sp W Φ t)
+        (W.headView Φ (sp.slot t) ⊤) = some y ∧ Extends Φ x y) := by
+  obtain ⟨-, hb, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (a + 1))
+  exact select_core_store hv hnc hal (reachable_fgBeforeCall v a p)
+    (reachable_fgBeforeCall v a q) (fgBeforeCall_honestBlocks hv hal hva)
+    (fgBeforeCall_honestBlocks hv hal hva) (fgBeforeCall_mono (r := r) v a hpq).1
+    (boundTree_iff.mpr fun C hC P hP hp => boundTree_iff.mp hb C
+      ((fgBeforeCall_tree_bounds v a q).2 hC) P ((fgBeforeCall_tree_bounds v a q).2 hP) hp)
+    hq₀ hxp hU₀ hd hHalf hcov hW hL hG
 
 open Classical in
 /-- **`SelectionStable`, from the write's selection.** In `v`'s event `a`, honest at the event,
@@ -997,7 +1044,7 @@ theorem selectionStable_of_select (hv : (epbsSystem ep V).Valid r)
     · obtain ⟨hcov, hL⟩ := hpre hlt'
       cases hc' : e.cut with
       | fg f =>
-        obtain ⟨hl, hh, hb', hen⟩ := eventLog_fg_fields (List.mem_of_getElem? he') hc'
+        obtain ⟨hl, hh, hb', hen, -⟩ := eventLog_fg_fields (List.mem_of_getElem? he') hc'
         refine ⟨⟨fun z hz => hh ▸ hcov.1 z hz, fun z hz => ?_⟩, fun hG' => transport he'
           ((hL (hGback hlt'.le hG')).of_locks hl) hG'⟩
         rw [targetStamp_congr hb' hen z]
