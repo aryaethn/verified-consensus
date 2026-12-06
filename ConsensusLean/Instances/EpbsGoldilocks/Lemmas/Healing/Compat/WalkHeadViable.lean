@@ -467,6 +467,33 @@ theorem voter_domain_below_early_head {V : Type} [Fintype V] [DecidableEq V]
     exact (hFull B hB hx).2.2 B hB hb rfl
 
 open Goldilocks.AC (ACParams) in
+/-- A selected viable beacon needs no binding child to witness its terminal EMPTY node. -/
+theorem voter_domain_below_viable_empty {sp : ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) (hΦ : FrameOK q.frame)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    {W : Beacon sp.n} (hW : W ∈ q.frame.viableHeads)
+    (hPending : ∀ x, Extends q.frame x ⟨W.root, .pending⟩ → dq x) :
+    ∀ x, Extends q.frame x ⟨W.root, .empty⟩ → dq x := by
+  intro x hx
+  rcases extends_split_cases (by decide : Status.empty ≠ .pending) hx with rfl | hx
+  · have hP := (walkDomain_voter_iff hA hd ⟨W.root, .pending⟩).mp (hPending _ .refl)
+    obtain ⟨B, hB, hBr, _⟩ := hP.1
+    have hBt : B ∈ q.frame.tree := by
+      have h := hB.1
+      rw [voterDomainSet_eq] at h
+      split at h
+      · exact h
+      · exact (voterSet_iff.mp h).1
+    have hBW := hΦ.coherent.1 hBt (hΦ.viableHeads_subset hW) hBr
+    subst B
+    have hne : Status.empty ≠ .full := by decide
+    refine (walkDomain_voter_iff hA hd _).mpr ⟨⟨W, hB, rfl,
+      Or.inr ⟨fun h => (hne h).elim, Or.inl hW⟩⟩, Or.inr (Or.inl hne), ?_⟩
+    intro _ _ _ h
+    cases congrArg Node.status h
+  · exact hPending _ hx
+
+open Goldilocks.AC (ACParams) in
 /-- A viable block of the cast slot selects its line without pre-freeze block admission.
 The FULL receipts are still required at a fresh split. -/
 theorem voter_domain_below_current_head {sp : ACParams} {q : Tally sp.n}
