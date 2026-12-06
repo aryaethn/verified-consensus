@@ -113,4 +113,41 @@ theorem carrier_service_reader_accepts_before (hv : rho.ExecutionValid)
       (receipt_source_clock S P rho hn hv hdelivery (ha i u hdelivery)) hg hreader
       (carrier_source_stores S P rho hn hv v a ho hsrc) hFB
 
+/-- Carrier service reaches an actual native AC call. Its enclosing event and
+cut-map bound are recovered from that call, including calls inside duty prefixes. -/
+theorem carrier_service_before_call (hv : rho.ExecutionValid)
+    (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {d t D : Time}
+    {ea : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (hea : rho.events[a]? = some ea) (hsourceTime : ea.time < D)
+    {o : Wire (Fintype.card V) S.vote}
+    (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
+    {B : Blk (S.params (pubOf E) hn)} {p : Option (Wire (Fintype.card V) S.vote)}
+    (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
+      some (rho.ownKey v, t, p, B))
+    (hs : 0 < B.slot) (hh : rho.log.Held rho.point (rho.key y) o d) (hdD : d < D)
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hcall : (nativeACTrace S P rho hn).CallAt y j l)
+    (hread : D ≤ (nativeACTrace S P rho hn).time j)
+    (ha : ∀ (i : Nat) (u : Time),
+      rho.events[i]? = some (.deliver (rho.key y) o u) → t ≤ u)
+    {U : Set (Blk (S.params (pubOf E) hn))} (hU : Goldilocks.Coherent U)
+    (hsrc : (stateAt S P rho hn v a).fg.tree ⊆ U)
+    (hreader : ((nativeTrace S P rho hn).state y j).fg.tree ⊆ U)
+    (hFB : Goldilocks.Anc U ((nativeTrace S P rho hn).state y j).fg.F B) :
+    ∃ k < j, (nativeACTrace S P rho hn).AcceptAt y k B ∧
+      (nativeACTrace S P rho hn).time k < D := by
+  have hc := (nativeACTrace_callAt S P rho hn _ _ _).mp hcall
+  obtain ⟨r, q, e, he, hj, ht, _, _⟩ := nativeTrace_time_event S P rho hn hv hc.2
+  have hDe : D ≤ e.time := by
+    rwa [nativeACTrace_time_eq, ht] at hread
+  have har : a ≤ r := by
+    by_contra hnle
+    have horder := Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt
+      rho hv he hea (Nat.lt_of_not_ge hnle)
+    have hle : e.time ≤ ea.time :=
+      horder.elim le_of_lt (fun h => h.1.le)
+    exact (not_lt_of_ge (hDe.trans hle) hsourceTime).elim
+  exact carrier_service_reader_accepts_before S P rho hn hv v a he hea hsourceTime
+    ho hd hs hh hdD hDe ha har (hj ▸ Nat.le_add_right _ _) hU hsrc hreader hFB
+
 end Consensus.Goldilocks.Dynasty.Simulation
