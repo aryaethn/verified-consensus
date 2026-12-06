@@ -13,6 +13,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockVa
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDutyOrder
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedMessageOrigin
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestartOrigin
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.VoteQueueStamp
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
@@ -299,6 +302,91 @@ private theorem nativeACTrace_sendOrAdmit_cases
       exact Or.inr ⟨l, hc, hm, hold, hnew⟩
     · exact Or.inl ⟨l', hc', he⟩
 
+private theorem native_pool_mono {y : Fin (Fintype.card V)} {a b : Nat}
+    (hab : a ≤ b)
+    (hnr : ∀ k, a ≤ k → k < b → ¬ (nativeACTrace S P rho hn).RestartAt y k)
+    (s : Nat) :
+    ((nativeACTrace S P rho hn).state y a).pool s ⊆
+      ((nativeACTrace S P rho hn).state y b).pool s := by
+  induction b, hab using Nat.le_induction with
+  | base => exact List.Subset.refl _
+  | succ b hab ih =>
+    intro m hm
+    have hp := ih (fun k hk hkb => hnr k hk (hkb.trans (Nat.lt_succ_self b))) hm
+    by_cases hc : ∃ l, (nativeACTrace S P rho hn).CallAt y b l
+    · obtain ⟨l, hc⟩ := hc
+      rw [Trace.state_succ_of_call _ hc]
+      have he := nativeACTrace_exec S P rho hn hc.2
+      rw [hc.1] at he
+      have hg := AC.step_pool_subset (sp := S.params (pubOf E) hn) y
+        ((nativeACTrace S P rho hn).state y b) l.frame
+        ((nativeACTrace S P rho hn).time b) l.call
+        (fun hr => hnr b hab (Nat.lt_succ_self b) ⟨l, hc, hr⟩) s hp
+      rw [he] at hg
+      exact hg
+    · rw [Trace.state_succ_of_not _ (fun l h => hc ⟨l, h⟩)]
+      exact hp
+
+private theorem native_pool_same_time (hv : rho.ExecutionValid)
+    {v : V} {a b k l : Nat} {t : Time}
+    (ha : rho.SendsAt v a t) (hb : rho.SendsAt v b t)
+    (hak : nativeCutMap S P rho hn a ≤ k) (hkl : k ≤ l)
+    (hlb : l ≤ nativeCutMap S P rho hn (b + 1)) (s : Nat) :
+    ((nativeACTrace S P rho hn).state (rho.ownKey v) k).pool s ⊆
+      ((nativeACTrace S P rho hn).state (rho.ownKey v) l).pool s := by
+  apply native_pool_mono S P rho hn hkl
+  intro q hkq hql hr
+  obtain ⟨i, u, he, hq, _⟩ := nativeACTrace_restart_origin S P rho hn hr
+  have hai : a ≤ i := by
+    by_contra h
+    have hbound := nativeCutMap_mono S P rho hn (show i + 1 ≤ a by omega)
+    have hlen : nativeCutMap S P rho hn i < nativeCutMap S P rho hn (i + 1) := by
+      rw [nativeCutMap_succ]
+      have hpos := nativeEventAddresses_length S P rho hn he
+      rw [hpos]
+      dsimp only [Model.Event.node]
+      rw [timedCutsAt_restart S P rho hn _ _ _ he, restartCuts_eq]
+      simp [Node.restart, Node.acCall]
+    omega
+  have hib : i ≤ b := by
+    by_contra h
+    have hbound := nativeCutMap_mono S P rho hn (show b + 1 ≤ i by omega)
+    omega
+  have he' : rho.events[i]? = some (.restart v u) := by
+    simpa only [Model.Run.ownKey, rho.key.apply_symm_apply] using he
+  rcases hib.lt_or_eq with hib | rfl
+  · exact Goldilocks.NodeAsChainShape.CanonicalTrace.noRestart_between_same_time_sends
+      rho hv ha hb hai hib v u he'
+  · rcases hb with hb | ⟨o, hb⟩ <;> rw [he'] at hb <;> cases hb
+
+/-- Pool absence at a source cut rules out every earlier identical wrapper,
+including earlier sends at the same clock time. -/
+private theorem native_admission_first (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {i k : Nat} {t : Time} {m : AC.Vote (Fintype.card V)}
+    (hs : rho.SendsAt (rho.key y) i t)
+    (hlo : nativeCutMap S P rho hn i ≤ k)
+    (hhi : k < nativeCutMap S P rho hn (i + 1))
+    (hf : m ∉ ((nativeACTrace S P rho hn).state y k).pool m.slot) :
+    ∀ z, ∀ j < i, Model.Obj.mk (.signed y .poll)
+      (.data (.voteForward t (encodeVote m))) [voteObj m z] ∉ rho.releasesAt j := by
+  intro z j hji hj
+  obtain ⟨u, hsend⟩ := rho.signed_release_sender hj rfl
+  have hkey : rho.ownKey (rho.key y) = y := rho.key.symm_apply_apply y
+  have ht := released_voteForward_stamp S P rho hn hv hsend m
+    (by simpa only [hkey] using hj)
+  subst u
+  have hm := released_voteForward_pool S P rho hn hv hsend m
+    (by simpa only [hkey] using hj)
+  have hb : (stateAt S P rho hn (rho.key y) (j + 1)).node.ac =
+      (nativeACTrace S P rho hn).state y (nativeCutMap S P rho hn (j + 1)) := by
+    rw [nativeACTrace_state, nativeTrace_state_boundary]
+  rw [hb] at hm
+  have hp := native_pool_same_time S P rho hn hv hsend hs
+    (nativeCutMap_mono S P rho hn (Nat.le_succ j))
+    ((nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt hji)).trans hlo) hhi.le m.slot
+  rw [hkey] at hp
+  exact hf (hp hm)
+
 private theorem nativeACTrace_message_insertion_released (hv : rho.ExecutionValid)
     {x : Fin (Fintype.card V)} {k : Nat} {m : AC.Vote (Fintype.card V)}
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
@@ -308,7 +396,9 @@ private theorem nativeACTrace_message_insertion_released (hv : rho.ExecutionVali
     ∃ i t z, rho.SendsAt (rho.key x) i t ∧
       (nativeACTrace S P rho hn).time k = t ∧
       Model.Obj.mk (.signed x .poll) (.data (.voteForward t (encodeVote m)))
-        [voteObj m z] ∈ rho.releasesAt i := by
+        [voteObj m z] ∈ rho.releasesAt i ∧
+      ∀ j < i, Model.Obj.mk (.signed x .poll) (.data (.voteForward t (encodeVote m)))
+        [voteObj m z] ∉ rho.releasesAt j := by
   have hcn := (nativeACTrace_callAt S P rho hn x k l).mp hc
   obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
   obtain ⟨o, t, hd, _⟩ :=
@@ -318,6 +408,13 @@ private theorem nativeACTrace_message_insertion_released (hv : rho.ExecutionVali
     exact (rho.key.apply_symm_apply e.node).symm
   rw [hkey] at hd
   subst e
+  have hfirst := native_admission_first S P rho hn hv (Or.inr ⟨o, he⟩)
+    (show nativeCutMap S P rho hn i ≤ k by omega)
+    (show k < nativeCutMap S P rho hn (i + 1) by
+      rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn he]
+      have hlen := (List.getElem?_eq_some_iff.mp hg).1
+      dsimp only [Model.Event.node] at hlen ⊢
+      omega) hold
   have ht := timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
   have hj : j < (visitCuts (stateAt S P rho hn (rho.key x) i).envelope.voteIO
       (Model.digests rho.hash o) (stateAt S P rho hn (rho.key x) i) o).length := by
@@ -340,7 +437,7 @@ private theorem nativeACTrace_message_insertion_released (hv : rho.ExecutionVali
     (by simpa only [hown] using hold)
     (by simpa only [hown, Nat.add_assoc] using hnew')
   rw [receipt_clock_eq S P rho hn hv he, hown] at hz
-  exact ⟨i, t, z, Or.inr ⟨o, he⟩, by rwa [nativeACTrace_time_eq], hz⟩
+  exact ⟨i, t, z, Or.inr ⟨o, he⟩, by rwa [nativeACTrace_time_eq], hz, hfirst z⟩
 
 /-- A source already processes its own send or fresh admission at the source
 cut. No network delivery or later release is needed for this recipient. -/
@@ -705,7 +802,7 @@ private theorem nativeACTrace_sendOrAdmit_released (hv : rho.ExecutionValid)
   · obtain ⟨i, t, z, hi, ht, _, hz⟩ :=
       nativeACTrace_emission_released S P rho hn hv hc hem
     exact ⟨i, t, z, hi, ht, Or.inl hz⟩
-  · obtain ⟨i, t, z, hi, ht, hz⟩ :=
+  · obtain ⟨i, t, z, hi, ht, hz, _⟩ :=
       nativeACTrace_message_insertion_released S P rho hn hv hc hm hold hnew
     exact ⟨i, t, z, hi, ht, Or.inr hz⟩
 
