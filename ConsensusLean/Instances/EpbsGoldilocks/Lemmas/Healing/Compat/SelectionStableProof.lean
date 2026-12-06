@@ -16,6 +16,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 
 /-! # Later selections of an optimistic write's event extend it
 
@@ -424,6 +430,81 @@ theorem entry_lockChain (hv : (epbsSystem ep V).Valid r) (v : V) (a : Nat) :
         (AC.erase_anchored (hbq q)) hc self ℓ.call)
       exact AC.step_targets (R := fun r₀ => ∃ X ∈ (fgBeforeCall r v a q).tree, X.root = r₀)
         (fun _ ⟨X, hX, he⟩ => ⟨X, hX.1, he ▸ rfl⟩) (AC.erase_F_mem hrq) hh self ℓ.call
+
+/-- **An event with a non-restart AC call has no restart call**: only a restart event logs a
+restart call, and it logs nothing else. -/
+theorem eventLog_nores {v : V} {a p : Nat} {e : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))}
+    (hv : (epbsSystem ep V).Valid r)
+    (he : (eventLog r v a)[p]? = some e) (hc : e.cut = .ac ℓ) (hcall : ℓ.call ≠ .restart) :
+    ∀ e' ∈ eventLog r v a, ∀ ℓ', e'.cut = .ac ℓ' → ℓ'.call ≠ .restart := by
+  have hem := List.mem_of_getElem? he
+  have other : (∀ ev, r.2.events[a]? = some ev → ev.node ≠ v) → False := fun h => by
+    obtain ⟨-, h2⟩ := Family.atCut_succ_other (r := r) v (i := a) h
+    rw [h2] at hem
+    cases hem
+  cases hev : r.2.events[a]? with
+  | none => exact (other fun ev h => by simp [hev] at h).elim
+  | some ev =>
+    have hal : a < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+    have ht0 : 0 ≤ ev.time := by
+      have := (hv.in_horizon _ (List.getElem_mem hal)).1
+      rwa [(List.getElem?_eq_some_iff.mp hev).2] at this
+    by_cases hn : ev.node = v
+    · cases ev with
+      | tick w t =>
+        have hn' : w = v := hn
+        subst hn'
+        exact (Family.HeadFrame.event w ht0 (Or.inl hev)).nores
+      | deliver w o t =>
+        have hn' : w = v := hn
+        subst hn'
+        exact (Family.HeadFrame.event w ht0 (Or.inr ⟨o, hev⟩)).nores
+      | restart w t =>
+        have hn' : w = v := hn
+        subst hn'
+        have hlog : eventLog r w a =
+            (CallLog.restartLog r.2 (r.2.stateBefore a w) w t).2 := by
+          simp [eventLog, hev]
+        rw [hlog] at hem
+        simp only [CallLog.restartLog, CallLog.entries, Goldilocks.Node.restart, List.map_cons,
+          List.map_nil, List.mem_singleton] at hem
+        subst hem
+        cases hc
+        exact (hcall rfl).elim
+    · exact (other fun ev' h => by rw [hev] at h; cases h; exact hn).elim
+
+/-- **Honest refined ancestry from a rooted node keeps a store block in the frame**: a block of
+the store named by a descendant of a node rooted in the store's frame is in that frame. -/
+theorem frame_mem_of_runExtends
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r)) {v : V}
+    {j : Nat}
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload)
+    (hsub : st.tree ⊆ HonestBlocks r) {B : Beacon (Fintype.card V)} (hB : B ∈ st.tree)
+    {x y : Node} (hx : ∃ X ∈ (eraseFrame st.toFrame).tree, X.root = x.root)
+    (hy : y.root = B.root) (h : RunExtends r x y) :
+    eraseBlock B ∈ (eraseFrame st.toFrame).tree := by
+  obtain ⟨_, ⟨X, ⟨hX, hFX⟩, rfl⟩, hXr⟩ := hx
+  obtain ⟨F0, -, hE⟩ := runExtends_iff.mp h
+  obtain ⟨xr, xs⟩ := x
+  change X.root = xr at hXr
+  subst hXr
+  obtain ⟨C, hC, hCr, hXC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F0, ∅⟩) hinj (hsub hX) hE
+  obtain rfl : C = B := hinj hC (hsub hB) (hCr.trans hy)
+  exact ⟨C, ⟨hB, hFX.trans (reachable_anc_of_honest_anc hinj hr hsub hXC hB)⟩, rfl⟩
+
+/-- **Two pooled ballots of one signer and slot are one** when the signer is honest at the end
+of the event. -/
+theorem pooled_ballot_eq (hv : (epbsSystem ep V).Valid r) {v : V} {a : Nat}
+    (ha : a < r.2.events.length) {b b' : HeadVote (Fintype.card V)} {u u' : Time}
+    (hb : (b, u) ∈ (Reads.atCut r v (a + 1)).node.ac.heads)
+    (hb' : (b', u') ∈ (Reads.atCut r v (a + 1)).node.ac.heads)
+    (hs : b.signer = b'.signer) (hsl : b.slot = b'.slot)
+    (hk : r.2.point.HonestAt (r.2.key b.signer) (evtTime r a)) : b = b' := by
+  obtain ⟨j, -, hj⟩ := pool_ballot_emitted hv ha hb hk
+  obtain ⟨j', -, hj'⟩ := pool_ballot_emitted hv ha hb' (hs ▸ hk)
+  exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b b' j j' hj hj' hs hsl
 
 end Consensus.EpbsGoldilocks
 
