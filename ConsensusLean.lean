@@ -362,6 +362,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OwnViableStart
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkCastInputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkFullReceipts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkProvenance
