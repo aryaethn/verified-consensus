@@ -4533,3 +4533,51 @@ Sleepy, Batch, Correct, Agree, Economics, Service}.lean.
 - In total about 6–8 named inputs across 5 lanes, plus one shared eff lemma. With the guard, none
   of these change, because raw targets are domain nodes and their path ancestors are too (§52
   addendum).
+
+### §54 (pre-check): writer-indexed or receiver-indexed `effTarget`? — neither clip is enough; use a supporter-indexed demotion
+
+**Writer-indexed fails (a variant of §50).**
+- A viable EMPTY child E′ of B arrives after freeze(σ+1) but before the write at ts(σ+1)+2Δ.
+- At the write, ⟨B,EMPTY⟩ ∈ the writer's domain, so the writer's clip gives eff = raw = ⟨B,EMPTY⟩.
+- But the honest slot-(σ+1) casts (≤ ts(σ+1)+Δ) saw no E′. Their domains lack ⟨B,EMPTY⟩, so they
+  vote on C's FULL side.
+- `StatusDomainInput` and X1 quantify over every cast with L.slot < c.slot, including these.
+  Both fail for writer-eff. The window does not help: E′ is a held block, and viability is
+  constant.
+
+**Receiver-indexed fails too.**
+- At a slot-(σ+2) cast after E′, the receiver's clip of raw is ⟨B,EMPTY⟩, since it is in that
+  domain.
+- But `unlock` clips the lock (all honest slot-(σ+1) ballots conflict, 2·7 ≥ c), and the cast
+  walks FULL, so X1 for receiver-eff fails there.
+- Neither clip tracks what the honest later ballots actually extend. They follow the
+  *supporters*: §45b visibility of the slot-σ support set, and §46 relay of the supporters'
+  domain witnesses before freeze(σ+1).
+
+**What works: supporter-indexed demotion.** Let A_h be the honest early single-ballot supporters of
+the regular that wrote L, and H_a each one's unpresented walk head (`present H_a = a.target`).
+- Define eff(L) := raw if every H_a ⪰ raw, else ⟨raw.root, PENDING⟩.
+  - `present` changes only a final PENDING to EMPTY at the same root, so these are the only two
+    cases.
+  - A_h is nonempty, since |A| > f.
+- Properties:
+  - eff ⪯ raw.
+  - eff = raw whenever raw is PENDING, or is a status actually chosen by every honest supporter
+    (in particular under the guard).
+  - eff ⪯ ⟨H_a⟩ for every honest supporter. Each H_a is a domain node at its caster, with a
+    window-height witness held by ts(σ)+Δ and relayed to every honest node before freeze(σ+1).
+  - It is fixed at slot σ, independent of any later frame and of the writer's clock.
+- Consumers:
+  - **OW, `StatusDomainInput` over eff:** the relayed witness puts eff in every later receiver's
+    restricted domain (§46 argument, FULL readiness by admission). The only case left is
+    "eff's root is below the receiver's F", which is the existing carried split.
+  - **A, `FastLocksComparable`, carries, StatusPrior/AnchorInput:** comparability and X1 over eff
+    follow from §45b. These are statements about honest ballots, which extend every H_a.
+  - **SC2/Joint, `ResetSources`, `healedQ_compatible`:** sources over eff are ⪯ honest heads, so
+    the same comparability holds.
+  - When F later finalizes past eff's root, no reader re-clip is needed: RunExtends eff
+    ⟨F,PENDING⟩ lands in the "carried below F" case that the consumers already split on.
+- *Optimistic locks:* the ¾ actual set. Define eff the same way over its honest members' heads.
+  *Slow locks:* use the supporters of the confirmation they lie below.
+- *A reader-transport lemma* is still needed for the anchor uses: a reader's live clip of raw is
+  ⪰ eff or comparable with it. That follows from eff ⪯ raw and live ⪯ raw on one line.
