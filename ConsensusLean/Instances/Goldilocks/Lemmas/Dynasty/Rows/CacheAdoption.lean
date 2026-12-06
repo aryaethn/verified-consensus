@@ -5,6 +5,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Coherence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 
 public section
 
@@ -213,6 +214,106 @@ theorem native_accepted_finality_cached {V : Type} [Fintype V] [DecidableEq V]
   exact native_finalized_cover S P run hn hv hcol hb y y (k + 1) (k + 1) t t
     ht hi hy ht hi hy (Simulation.nativeTrace_accept_mem S policy run.2 hn hc)
     hX hW hroot hlt
+
+/-- Selected replay finalizations at two actual micro-readers are comparable
+in the honest universe, including when their finalized heights are equal. -/
+theorem native_finalized_pair_compatible {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
+    (ht : 0 ≤ t)
+    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    (hu : 0 ≤ u)
+    (hk : ∀ q < k, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ u)
+    (hz : run.2.key z ∉ run.2.faultyAt u)
+    {B X D Y : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
+    (hB : B ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y i).fg.tree)
+    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y i).fg.tree)
+    (hD : D ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state z k).fg.tree)
+    (hY : Y ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state z k).fg.tree)
+    (hXF : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y i).fg.σ B.root).F)
+    (hYF : Y.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state z k).fg.σ D.root).F) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let H := fun t => {v | run.2.key v ∉ run.2.faultyAt t}
+    Anc (tr.HonestBlocksAt H) X Y ∨ Anc (tr.HonestBlocksAt H) Y X := by
+  let policy := fun n => (P n).toFGPolicy
+  let a := ((Simulation.nativeTrace S policy run.2 hn).state y i).fg
+  let b := ((Simulation.nativeTrace S policy run.2 hn).state z k).fg
+  let U := (projectedTrace S policy run.2 hn).HonestBlocksAt
+    (fun t => {v | run.2.key v ∉ run.2.faultyAt t})
+  have ha := Simulation.nativeTrace_store_reachable S policy run.2 hn y i
+  have hb' := Simulation.nativeTrace_store_reachable S policy run.2 hn z k
+  have subA : a.toStore.tree ⊆ U := by
+    intro C hC
+    refine ⟨y, i, t, ht, hi, hy, ?_⟩
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hC
+  have subB : b.toStore.tree ⊆ U := by
+    intro C hC
+    refine ⟨z, k, u, hu, hk, hz, ?_⟩
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hC
+  have coh := Simulation.projectedTrace_honest_blocks_coherent S policy run.2 hn hv hcol
+  have ax : a.toStore.Anc X B := by
+    obtain ⟨X', hX', he, hh⟩ := (Store.checkpoint_anc ha hB).2.2
+    exact (Store.tree_coherent ha).2.1.1 hX' hX (he.trans hXF.symm) ▸ hh
+  have by' : b.toStore.Anc Y D := by
+    obtain ⟨Y', hY', he, hh⟩ := (Store.checkpoint_anc hb' hD).2.2
+    exact (Store.tree_coherent hb').2.1.1 hY' hY (he.trans hYF.symm) ▸ hh
+  have bOrder := store_chain_invariant ha B.root
+  have dOrder := store_chain_invariant hb' D.root
+  by_cases le : (a.σ B.root).hF ≤ (b.σ D.root).hF
+  · have height : (a.σ B.root).hF < (b.σ D.root).h :=
+      lt_of_le_of_lt (le.trans dOrder.hF_le_hj) dOrder.hj_lt_h
+    have cover := native_finalized_cover S P run hn hv hcol hb y z i k t u
+      ht hi hy hu hk hz hB hX hD hXF height
+    exact (cover.mono subB).total coh (by'.mono subB)
+  · have height : (b.σ D.root).hF < (a.σ B.root).h :=
+      lt_of_le_of_lt ((Nat.le_of_not_ge le).trans bOrder.hF_le_hj) bOrder.hj_lt_h
+    have cover := native_finalized_cover S P run hn hv hcol hb z y k i u t
+      hu hk hz ht hi hy hD hY hB hYF height
+    exact ((cover.mono subA).total coh (ax.mono subA)).symm
+
+/-- A replay finalization is comparable with an actual native reader cache.
+The cache's replay carrier is recovered from reachability, not assumed. -/
+theorem native_finalized_cache_compatible {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (y z : Fin (Fintype.card V)) (i k : Nat) (t u : Time)
+    (ht : 0 ≤ t)
+    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    (hu : 0 ≤ u)
+    (hk : ∀ q < k, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ u)
+    (hz : run.2.key z ∉ run.2.faultyAt u)
+    {B X : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
+    (hB : B ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y i).fg.tree)
+    (hX : X ∈ ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y i).fg.tree)
+    (hXF : X.root = (((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state y i).fg.σ B.root).F) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let H := fun t => {v | run.2.key v ∉ run.2.faultyAt t}
+    let F := ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy)
+      run.2 hn).state z k).fg.F
+    Anc (tr.HonestBlocksAt H) X F ∨ Anc (tr.HonestBlocksAt H) F X := by
+  have hr := Simulation.nativeTrace_store_reachable S
+    (fun n => (P n).toFGPolicy) run.2 hn z k
+  obtain ⟨hF, _, _, _, _, _, D, hD, he⟩ := Store.cache_invariants hr
+  exact native_finalized_pair_compatible S P run hn hv hcol hb y z i k t u
+    ht hi hy hu hk hz hB hX hD hF hXF he.symm
 
 end Consensus.Goldilocks.Dynasty
 
