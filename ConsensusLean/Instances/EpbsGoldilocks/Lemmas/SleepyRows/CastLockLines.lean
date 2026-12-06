@@ -3,6 +3,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Write
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSubset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastLive
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotRoots
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
@@ -111,30 +116,27 @@ theorem locks_carried_since (hv : (epbsSystem ep V).Valid r) (v : V) {n₀ c : N
       have := read_slot_ge hv hnl ((mem_talliesAt_of_append hqs).mpr hq) hk hlo hhi
       omega
 
-/-- **A cast-witness lock of an earlier slot lies below the proposal.** At a deadline
-cast of `Q`'s slot, a lock of the witness of slot below `Q.slot`, unexpired at `Q.slot`, is a lock
-of the cut before the cast (no read in the cast's event writes one, `read_slot_ge`), hence one
-held at the last cut before `ts(Q.slot)` moved down (`locks_carried_since`). There a fast lock is
-comparable with `⟨Q, PENDING⟩` (`FastLocksComparable`); a slow lock of slot `Q.slot - 1` is not yet
-written (`no_prevSlot_slowLock`), and an older one lies below `⟨Q, PENDING⟩` (`hSlow`, the shape
-of `OlderSlowCarry`). Its slot is at least `Q.slot - k` since it expires at most `k` slots after
-it (`lockExpiry_atCut`). It is not above `⟨Q, PENDING⟩`: the carried lock's target is named by a
-block held before `ts(Q.slot)`, of slot below `Q.slot` (`lockSlot_atCut`). -/
-theorem olderCastLock_below (hv : (epbsSystem ep V).Valid r)
+/-- **The carried older lock.** At a deadline cast of `Q`'s slot, a lock of the witness of slot
+below `Q.slot`, unexpired at `Q.slot`, is a lock of the cut before the cast (no read in the cast's
+event writes one, `read_slot_ge`), hence one held at the last cut before `ts(Q.slot)` moved down
+(`locks_carried_since`), of the same kind and slot, at least `Q.slot - k` (it expires at most `k`
+slots after it, `lockExpiry_atCut`). No node at that lock's target root is above `⟨Q, PENDING⟩`:
+the root is named by a block held before `ts(Q.slot)`, of slot below `Q.slot`
+(`lockSlot_atCut`). -/
+private theorem older_cast_lock_carried (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Beacon (Fintype.card V)} (hpos : 0 < Q.slot)
     (hQH : Q ∈ HonestBlocks r)
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
     {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
     (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
     {A : State (Fintype.card V)} (hCL : CastLocks r y j h A)
-    (hFast : FastLocksComparable r Q)
-    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
-      r.2.cutTime n < slotStart r Q.slot →
-      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
-        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
-        RunExtends r l.target ⟨Q.root, .pending⟩)
     {l : Lock} (hl : l ∈ A.locks) (hexp : Q.slot ≤ l.expiry) (hls : l.slot < Q.slot) :
-    RunExtends r l.target ⟨Q.root, .pending⟩ := by
+    ∃ n₀ l₁, n₀ ≤ r.2.events.length ∧ r.2.point.HonestAt y (r.2.cutTime n₀) ∧
+      r.2.cutTime n₀ < slotStart r Q.slot ∧ l₁ ∈ (Reads.atCut r y n₀).node.ac.locks ∧
+      l₁.fast = l.fast ∧ l₁.slot = l.slot ∧
+      Q.slot - (Family.params (Reads.atCut r y n₀)).k ≤ l₁.slot ∧
+      RunExtends r l.target l₁.target ∧
+      ∀ z : Node, z.root = l₁.target.root → ¬ RunExtends r ⟨Q.root, .pending⟩ z := by
   classical
   have hΔ := r.1.ΔAC_pos
   obtain ⟨e, he, het⟩ := cast_event r hv hq hh
@@ -204,22 +206,9 @@ theorem olderCastLock_below (hv : (epbsSystem ep V).Valid r)
       (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).1).1) hxz
   have hll₁ : RunExtends r l.target l₁.target :=
     runExtends_trans (toRun (j + 1) hjl hyj1 hx₀) (toRun j hjl.le hyj hx₁)
-  have hcmp : NodesComparable r ⟨Q.root, .pending⟩ l₁.target := by
-    cases hfl : l.fast with
-    | true =>
-      exact fastLocksComparable_iff.mp hFast y n₀ hn₀l hyn₀ hcut₀ l₁ hl₁
-        (hf₁.trans (hf₀.trans hfl)) hK
-    | false =>
-      have hf : l₁.fast = false := hf₁.trans (hf₀.trans hfl)
-      by_cases h1 : l₁.slot + 1 = Q.slot
-      · exact (no_prevSlot_slowLock hv hn₀l (by linarith) hl₁ hf h1).elim
-      · exact nodesComparable_iff.mpr (Or.inr
-          (hSlow y n₀ hn₀l hyn₀ hcut₀ l₁ hl₁ hf hK (by omega)))
-  rcases nodesComparable_iff.mp hcmp with h' | h'
-  swap
-  · exact runExtends_trans hll₁ h'
-  -- `⟨Q, PENDING⟩` is not below `l₁.target`, named by a block of slot below `Q.slot`
-  exfalso
+  refine ⟨n₀, l₁, hn₀l, hyn₀, hcut₀, hl₁, hf₁.trans hf₀, hs₁.trans hs₀, hK, hll₁, ?_⟩
+  -- `⟨Q, PENDING⟩` is not below a node at `l₁.target`'s root, a block of slot below `Q.slot`
+  intro z hz h'
   have hcoh := heldBlocks_coherent hv hnc
   have hHsub : HonestBlocks r ⊆ HeldBlocks r := by
     rintro E ⟨v, l, _, _, _, _, _, hE⟩
@@ -239,9 +228,91 @@ theorem olderCastLock_below (hv : (epbsSystem ep V).Valid r)
   obtain ⟨F0, -, hext⟩ := runExtends_iff.mp h'
   obtain ⟨C, hC, hCr, hQC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F0, ∅⟩) hinjH hQH hext
   have hXH := store_subset_honestBlocks hv hn₀l hyn₀ hX
-  obtain rfl : C = X := hinjH hC hXH (hCr.trans hXr.symm)
+  obtain rfl : C = X := hinjH hC hXH (hCr.trans (hz.trans hXr.symm))
   have hle := (Goldilocks.Anc.slot_le hcoh (Goldilocks.Anc.mono hHsub hQC)).1
   omega
+
+
+/-- **A cast-witness lock of an earlier slot lies below the proposal.** At a deadline
+cast of `Q`'s slot, a lock of the witness of slot below `Q.slot`, unexpired at `Q.slot`, is a lock
+of the cut before the cast (no read in the cast's event writes one, `read_slot_ge`), hence one
+held at the last cut before `ts(Q.slot)` moved down (`locks_carried_since`). There a fast lock is
+comparable with `⟨Q, PENDING⟩` (`FastLocksComparable`); a slow lock of slot `Q.slot - 1` is not yet
+written (`no_prevSlot_slowLock`), and an older one lies below `⟨Q, PENDING⟩` (`hSlow`, the shape
+of `OlderSlowCarry`). Its slot is at least `Q.slot - k` since it expires at most `k` slots after
+it (`lockExpiry_atCut`). It is not above `⟨Q, PENDING⟩`: the carried lock's target is named by a
+block held before `ts(Q.slot)`, of slot below `Q.slot` (`lockSlot_atCut`). -/
+theorem olderCastLock_below (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Beacon (Fintype.card V)} (hpos : 0 < Q.slot)
+    (hQH : Q ∈ HonestBlocks r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
+    {A : State (Fintype.card V)} (hCL : CastLocks r y j h A)
+    (hFast : FastLocksComparable r Q)
+    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r Q.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
+        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
+        RunExtends r l.target ⟨Q.root, .pending⟩)
+    {l : Lock} (hl : l ∈ A.locks) (hexp : Q.slot ≤ l.expiry) (hls : l.slot < Q.slot) :
+    RunExtends r l.target ⟨Q.root, .pending⟩ := by
+  obtain ⟨n₀, l₁, hn₀l, hyn₀, hcut₀, hl₁, hf, hs, hK, hll₁, hnot⟩ :=
+    older_cast_lock_carried hv hnc hpos hQH hq hh ht hy hCL hl hexp hls
+  have hcmp : NodesComparable r ⟨Q.root, .pending⟩ l₁.target := by
+    cases hfl : l.fast with
+    | true =>
+      exact fastLocksComparable_iff.mp hFast y n₀ hn₀l hyn₀ hcut₀ l₁ hl₁ (hf.trans hfl) hK
+    | false =>
+      by_cases h1 : l₁.slot + 1 = Q.slot
+      · exact (no_prevSlot_slowLock hv hn₀l (by linarith [r.1.ΔAC_pos]) hl₁ (hf.trans hfl)
+          h1).elim
+      · exact nodesComparable_iff.mpr (Or.inr
+          (hSlow y n₀ hn₀l hyn₀ hcut₀ l₁ hl₁ (hf.trans hfl) hK (by omega)))
+  rcases nodesComparable_iff.mp hcmp with h' | h'
+  · exact (hnot _ rfl h').elim
+  · exact runExtends_trans hll₁ h'
+
+/-- **A cast-witness lock of an earlier slot lies below the proposal in effect**: its effective
+target is below `⟨Q, PENDING⟩`. As `olderCastLock_below`, from the effective fast-lock
+comparability (`FastLocksComparableEff`); the carried lock's effective target is below its raw
+target, and the effective target moves down with the raw one (`effTarget_extends_of_below`). -/
+theorem olderCastLock_below_eff (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Beacon (Fintype.card V)} (hpos : 0 < Q.slot)
+    (hQH : Q ∈ HonestBlocks r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
+    {A : State (Fintype.card V)} (hCL : CastLocks r y j h A)
+    (hFast : FastLocksComparableEff r Q)
+    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r Q.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
+        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
+        RunExtends r l.target ⟨Q.root, .pending⟩)
+    {l : Lock} (hl : l ∈ A.locks) (hexp : Q.slot ≤ l.expiry) (hls : l.slot < Q.slot) :
+    RunExtends r (effTarget r l) ⟨Q.root, .pending⟩ := by
+  obtain ⟨n₀, l₁, hn₀l, hyn₀, hcut₀, hl₁, hf, hs, hK, hll₁, hnot⟩ :=
+    older_cast_lock_carried hv hnc hpos hQH hq hh ht hy hCL hl hexp hls
+  have hle₁ := effTarget_runExtends_of_held hv hn₀l hyn₀ hl₁
+  have hcmp : NodesComparable r ⟨Q.root, .pending⟩ (effTarget r l₁) := by
+    cases hfl : l.fast with
+    | true =>
+      exact fastLocksComparableEff_iff.mp hFast y n₀ hn₀l hyn₀ hcut₀ l₁ hl₁ (hf.trans hfl) hK
+    | false =>
+      by_cases h1 : l₁.slot + 1 = Q.slot
+      · exact (no_prevSlot_slowLock hv hn₀l (by linarith [r.1.ΔAC_pos]) hl₁ (hf.trans hfl)
+          h1).elim
+      · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans hle₁
+          (hSlow y n₀ hn₀l hyn₀ hcut₀ l₁ hl₁ (hf.trans hfl) hK (by omega))))
+  rcases nodesComparable_iff.mp hcmp with h' | h'
+  · exact (hnot _ effTarget_root h').elim
+  obtain ⟨X, hX, hXr⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y n₀)).2.2.1 l₁ hl₁
+  obtain ⟨F0, hF0, hext⟩ := runExtends_iff.mp hll₁
+  obtain ⟨F1, hF1, hext₁⟩ := runExtends_iff.mp h'
+  have hXH := store_subset_honestBlocks hv hn₀l hyn₀ hX
+  exact runExtends_iff.mpr ⟨F0, hF0, effTarget_extends_of_below hs.symm hext ⟨X, hXH, hXr⟩
+    hext₁⟩
 
 open Classical in
 /-- **An optimistic confirmation in a read before the deadline cast is below the proposal**,
@@ -360,37 +431,68 @@ theorem sameSlotCastLock_below (hv : (epbsSystem ep V).Valid r) {Q : Beacon (Fin
     exact runExtends_trans (toRun (j + 1) hjl hyj1 hlx)
       (optimistic_confirm_below hv hHalf le_rfl hjl hyj1 hq' hk (hqs'.trans hls) hc hcasts hown)
 
-open Classical in
-/-- **Item 10's lock lines** (`DeadlineCastInputsSubset`): at an honest deadline cast of the
-honest proposal `Q`'s slot, every lock of the recorded witness unexpired at the cast's slot and
-rooted in the cast frame lies below `⟨Q, PENDING⟩` in the cast frame. Locks of earlier slots by
-`olderCastLock_below` (from `FastLocksComparable` and the older slow carry `hSlow`), locks of
-`Q`'s slot by `sameSlotCastLock_below` (from the earlier same-slot casts `hcasts`); no lock has a
-later slot. The run-level ancestry moves into the cast frame, an erased store of honest blocks
-holding both ends (`frame_extends_of_runExtends`). -/
-theorem castLockLines (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
-    (hHalf : 2 * ((r.2.sel (.c1 Q.slot)).filter fun k =>
-      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
+/-- **Named input: a kept demoted lock lies below the proposal.** At an honest deadline cast of
+the honest proposal `Q`'s slot, a lock of the post-unlock live set the cast anchor reads, of a
+slot before `Q`'s, whose target is not its own effective target (an EMPTY target demoted by
+`effTarget`), lies below `⟨Q, PENDING⟩` in the cast frame. Over the pre-cast stored locks the
+corresponding claim is false (a late EMPTY child can make the raw EMPTY target domain-valid at
+the cast); over the post-unlock set, a kept lock has fewer than half the committee in FULL
+conflicts, so `Q` is on its EMPTY side. -/
+def KeptDemotedLockBelow (r : (epbsSystem ep V).Run) (Q : Beacon (Fintype.card V)) : Prop :=
+  ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V))
+    (A : State (Fintype.card V)),
+    q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+    q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time → Q ∈ q.frame.tree →
+    let sp := Family.params (Reads.atCut r y j)
+    WalkInput sp q false A → CastLocks r y j h A →
+    ∀ k ∈ AC.live sp (AC.unlock sp A q.frame q.time (AC.views sp A q.frame q.time false)
+      (sp.slot q.time - 1)) q.frame q.time, k.slot < Q.slot → effTarget r k ≠ k.target →
+      Extends q.frame k.target ⟨Q.root, .pending⟩
+
+theorem keptDemotedLockBelow_iff {Q : Beacon (Fintype.card V)} : KeptDemotedLockBelow r Q ↔
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V))
+      (A : State (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+      q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time → Q ∈ q.frame.tree →
+      let sp := Family.params (Reads.atCut r y j)
+      WalkInput sp q false A → CastLocks r y j h A →
+      ∀ k ∈ AC.live sp (AC.unlock sp A q.frame q.time (AC.views sp A q.frame q.time false)
+        (sp.slot q.time - 1)) q.frame q.time, k.slot < Q.slot → effTarget r k ≠ k.target →
+        Extends q.frame k.target ⟨Q.root, .pending⟩ := Iff.rfl
+
+/-- A post-unlock live lock comes from an unexpired stored lock rooted in the frame, of the same
+slot, with its target below that lock's target or below the finalized root's PENDING node. -/
+private theorem castLive_source {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {D : Declaration sp.n Node} {batch : Nat} {k : Lock}
+    (hk : k ∈ AC.live sp (AC.unlock sp A Φ t D batch) Φ t) :
+    ∃ l ∈ A.locks, sp.slot t ≤ l.expiry ∧ (∃ B ∈ Φ.tree, B.root = l.target.root) ∧
+      k.slot = l.slot ∧
+      (Extends Φ k.target l.target ∨ Extends Φ k.target ⟨Φ.F.root, .pending⟩) := by
+  obtain ⟨k₀, hk₀, -, -, hs₀, -, -, -, hkk₀⟩ := AC.mem_live hk
+  obtain ⟨k₁, hk₁, hs₁, -, -, hsame, hmove⟩ := AC.unlock_locks hk₀
+  obtain ⟨l, hl, he, hr, hs₂, -, -, -, hk₁l⟩ := AC.mem_live hk₁
+  refine ⟨l, hl, he, hr, hs₀.trans (hs₁.trans hs₂), ?_⟩
+  by_cases hb : batch ≤ k₁.slot
+  · rw [hsame hb] at hkk₀; exact Or.inl (hkk₀.trans hk₁l)
+  · rcases hmove (by omega) with h | ⟨x, hx, -, hxk, -⟩
+    · rw [h] at hkk₀; exact Or.inr hkk₀
+    · rw [hx] at hkk₀; exact Or.inl (hkk₀.trans (hxk.trans hk₁l))
+
+/-- The cast frame facts the lock lines use: the slot of the cast, run ancestry moved into the
+cast frame (an erased store of honest blocks), the finalized root's PENDING node below the
+proposal, and no lock of the witness of a later slot. -/
+private theorem cast_frame_facts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Beacon (Fintype.card V)}
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
     {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
     (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
-    (hMem : Q ∈ q.frame.tree) {A : State (Fintype.card V)} (hCL : CastLocks r y j h A)
-    (hFast : FastLocksComparable r Q)
-    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
-      r.2.cutTime n < slotStart r Q.slot →
-      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
-        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
-        RunExtends r l.target ⟨Q.root, .pending⟩)
-    (hcasts : ∀ a ja, EmittedAt r a ja → a.slot = Q.slot → ja < j →
-      a.target = ⟨Q.root, .pending⟩) :
-    let sp := Family.params (Reads.atCut r y j)
-    ∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
-      (∃ C ∈ q.frame.tree, C.root = l.target.root) →
-      Extends q.frame l.target ⟨Q.root, .pending⟩ := by
-  intro sp l hl hexp hroot
+    (hMem : Q ∈ q.frame.tree) {A : State (Fintype.card V)} (hCL : CastLocks r y j h A) :
+    (Family.params (Reads.atCut r y j)).slot q.time = Q.slot ∧
+      (∀ a : Node, (∃ C ∈ q.frame.tree, C.root = a.root) → RunExtends r a ⟨Q.root, .pending⟩ →
+        Extends q.frame a ⟨Q.root, .pending⟩) ∧
+      Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨Q.root, .pending⟩ ∧
+      ∀ l ∈ A.locks, l.slot ≤ Q.slot := by
   have hΔ := r.1.ΔAC_pos
-  have hQH := honestProposal_mem_honestBlocks hv hnc hQ hpos
   obtain ⟨e, he, het⟩ := cast_event r hv hq hh
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
   have hcut : evtTime r j = q.time := by
@@ -398,11 +500,33 @@ theorem castLockLines (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep 
     simpa only [Model.Run.cutTime, he] using het
   have hyj1 : r.2.point.HonestAt y (r.2.cutTime (j + 1)) := by
     change r.2.point.HonestAt y (evtTime r j); rw [hcut]; exact hy
-  have hspQ : sp.slot q.time = Q.slot := by
+  have hspQ : (Family.params (Reads.atCut r y j)).slot q.time = Q.slot := by
     obtain ⟨-, -, -, hsl, -⟩ := walkInput_of_head_cast_locks r hv hq hh
     exact hsl.symm.trans hs
-  -- no lock has a slot after the cast's
-  have hle : l.slot ≤ Q.slot := by
+  refine ⟨hspQ, ?_, ?_, ?_⟩
+  · intro a ha hrun
+    obtain ⟨-, -, -, hfa⟩ := Family.mem_talliesAt hv hq hh
+    obtain ⟨st, hst, hT, -, -, hreach⟩ := Family.frameAbove_iff.mp hfa
+    have hsubH := store_subset_honestBlocks hv hjl hyj1
+    have hcoh := heldBlocks_coherent hv hnc
+    have hHsub : HonestBlocks r ⊆ HeldBlocks r := by
+      rintro E ⟨v, l, _, _, _, _, _, hE⟩
+      exact FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, l, hE⟩
+    have hinjH : Set.InjOn Goldilocks.Block.root (HonestBlocks r) :=
+      fun X hX Y hY h => hcoh.1 (hHsub hX) (hHsub hY) h
+    have hMem' := hMem
+    rw [hst] at ha hMem' ⊢
+    exact frame_extends_of_runExtends hinjH
+      (hreach _ (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1)
+      (fun X hX => hsubH (hT X hX)) ha ⟨Q, hMem', rfl⟩ hrun
+  · have hFQ := deadline_cast_frame_ok hv hq hh
+    have hCastBound : BoundTree q.frame.tree := by
+      have hKeep := (tally_frame_retained r.2 hv y j hjl q hq).2
+      have hBound := boundTree_erase
+        (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+      exact boundTree_iff.mpr fun C hC D hD => boundTree_iff.mp hBound C (hKeep hC) D (hKeep hD)
+    exact anchored_of_bound hFQ.rooted.2 hCastBound ⟨Q, hMem, rfl⟩
+  · intro l hl
     have hLS := Family.lockSlot_atCut r hv y hjl.le Q.slot fun m hm e' he' _ _ => by
       have h1 := Family.evtTime_le_evtTime hv hm.le hjl
       rw [evtTime_of_getElem he', hcut, ht] at h1
@@ -428,25 +552,74 @@ theorem castLockLines (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep 
         push_cast at this hqt
         linarith
       · exact hqs' ▸ (optimistic_slot_le_cast hv hq hh hq' hk).trans hspQ.le
-  have hrun : RunExtends r l.target ⟨Q.root, .pending⟩ := by
-    rcases hle.lt_or_eq with hlt | heq
-    · exact olderCastLock_below hv hnc hpos hQH hq hh ht hy hCL hFast hSlow hl
-        (hspQ ▸ hexp) hlt
-    · exact sameSlotCastLock_below hv hHalf hq hh hs ht hy hCL hcasts hl heq
-  -- into the cast frame
-  obtain ⟨-, -, -, hfa⟩ := Family.mem_talliesAt hv hq hh
-  obtain ⟨st, hst, hT, -, -, hreach⟩ := Family.frameAbove_iff.mp hfa
-  have hsubH := store_subset_honestBlocks hv hjl hyj1
-  have hcoh := heldBlocks_coherent hv hnc
-  have hHsub : HonestBlocks r ⊆ HeldBlocks r := by
-    rintro E ⟨v, l, _, _, _, _, _, hE⟩
-    exact FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, l, hE⟩
-  have hinjH : Set.InjOn Goldilocks.Block.root (HonestBlocks r) :=
-    fun X hX Y hY h => hcoh.1 (hHsub hX) (hHsub hY) h
-  rw [hst] at hroot hMem ⊢
-  exact frame_extends_of_runExtends hinjH
-    (hreach _ (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1)
-    (fun X hX => hsubH (hT X hX)) hroot ⟨Q, hMem, rfl⟩ hrun
+
+open Classical in
+/-- **Item 10's lock lines** (`DeadlineCastInputsSubset`): at an honest deadline cast of the
+honest proposal `Q`'s slot, every lock of the post-unlock live set the cast anchor reads lies
+below `⟨Q, PENDING⟩` in the cast frame (`CastLiveBelow`). Each comes from an unexpired stored
+lock `l` of the same slot, with its target below `l`'s or below the finalized root. For `l` of
+`Q`'s slot, `l`'s target is below the proposal (`sameSlotCastLock_below`); for an earlier slot,
+`l`'s effective target is (`olderCastLock_below_eff`), hence the live lock's effective target
+(`effTarget_extends_of_below`), which is its target unless it is a demoted EMPTY target, kept
+below the proposal by the named input `KeptDemotedLockBelow`. -/
+theorem castLockLines (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    (hHalf : 2 * ((r.2.sel (.c1 Q.slot)).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
+    (hMem : Q ∈ q.frame.tree) {A : State (Fintype.card V)}
+    (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A) (hCL : CastLocks r y j h A)
+    (hFast : FastLocksComparableEff r Q)
+    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r Q.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
+        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
+        RunExtends r l.target ⟨Q.root, .pending⟩)
+    (hcasts : ∀ a ja, EmittedAt r a ja → a.slot = Q.slot → ja < j →
+      a.target = ⟨Q.root, .pending⟩)
+    (hKept : KeptDemotedLockBelow r Q) :
+    CastLiveBelow (sp := Family.params (Reads.atCut r y j)) A q ⟨Q.root, .pending⟩ := by
+  refine castLiveBelow_iff.mpr fun k hk => ?_
+  have hQH := honestProposal_mem_honestBlocks hv hnc hQ hpos
+  obtain ⟨hspQ, toFrame, hFQ, hle⟩ := cast_frame_facts hv hnc hq hh hs ht hy hMem hCL
+  obtain ⟨l, hl, hexp, hroot, hkl, hline | hF⟩ := castLive_source hk
+  swap
+  · exact hF.trans hFQ
+  rcases (hle l hl).lt_or_eq with hlt | heq
+  · have heff := olderCastLock_below_eff hv hnc hpos hQH hq hh ht hy hCL hFast hSlow hl
+      (hspQ ▸ hexp) hlt
+    have hroot' : ∃ C ∈ q.frame.tree, C.root = (effTarget r l).root := by
+      rw [effTarget_root]; exact hroot
+    have hk' := effTarget_extends_of_below hkl hline hroot (toFrame _ hroot' heff)
+    by_cases he : effTarget r k = k.target
+    · rw [he] at hk'; exact hk'
+    · exact keptDemotedLockBelow_iff.mp hKept y j q h A hq hh hs ht hy hMem hA hCL k hk
+        (hkl ▸ hlt) he
+  · exact hline.trans (toFrame _ hroot
+      (sameSlotCastLock_below hv hHalf hq hh hs ht hy hCL hcasts hl heq))
+
+/-- **`KeptDemotedLockBelow` from raw fast-lock comparability**: with `FastLocksComparable` an
+earlier-slot stored lock's raw target is below the proposal (`olderCastLock_below`), and so is
+every live lock below it. -/
+theorem keptDemotedLockBelow_of_raw (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot) (hFast : FastLocksComparable r Q)
+    (hSlow : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r Q.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
+        Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
+        RunExtends r l.target ⟨Q.root, .pending⟩) :
+    KeptDemotedLockBelow r Q := by
+  rw [keptDemotedLockBelow_iff]
+  intro y j q h A hq hh hs ht hy hMem _ _ hCL k hk hks _
+  have hQH := honestProposal_mem_honestBlocks hv hnc hQ hpos
+  obtain ⟨hspQ, toFrame, hFQ, -⟩ := cast_frame_facts hv hnc hq hh hs ht hy hMem hCL
+  obtain ⟨l, hl, hexp, hroot, hkl, hline | hF⟩ := castLive_source hk
+  · exact hline.trans (toFrame _ hroot (olderCastLock_below hv hnc hpos hQH hq hh ht hy hCL
+      hFast hSlow hl (hspQ ▸ hexp) (hkl ▸ hks)))
+  · exact hF.trans hFQ
 
 end Consensus.EpbsGoldilocks
 
