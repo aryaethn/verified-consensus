@@ -360,14 +360,10 @@ reason = "Refined ancestry uses FG genesis and retained header identity without 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads"]
-to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
-reason = "Adjacent, the drained heads assembly and the opening's HEAD unanimity (OpeningHeads, through HeadsAssembly) consume honest_heads_target_proposal_of_inputs; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads"]
-
-[[exception]]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
-reason = "Adjacent, the drained heads assembly and RegularResultHeads (which applies it) consume honest_heads_target_proposal_of_inputs; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
+reason = "Adjacent, the drained heads assembly, the opening's HEAD unanimity (OpeningHeads, through HeadsAssembly) and RegularResultHeads (which applies it) consume honest_heads_target_proposal_of_inputs; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsWindow"]
