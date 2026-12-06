@@ -355,6 +355,23 @@ theorem belowResetSource_iff {g : Time} {B : Beacon (Fintype.card V)} {d z : Tim
       RefinedSourceOf r (ResetSources r g z) (Reads.atCut r v N).node.ac.latestConfirmed :=
   Iff.rfl
 
+/-- **Named input: a record extending the opening at the base is in the healed family.** At an
+honest cut by `z` whose events are all at or before `d`, a record extending `⟨B, PENDING⟩` is
+below an effective reset-family source or is a confirmation output after the base `b`
+(`HealedQ`). -/
+def PreRecordCovered (r : (epbsSystem ep V).Run) (g : Time) (B : Beacon (Fintype.card V))
+    (b d z : Time) : Prop :=
+  ∀ v N, HonestCut r v N → r.2.cutTime N ≤ z → (∀ k < N, evtTime r k ≤ d) →
+    RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v N).node.ac.latestConfirmed →
+    HealedQ r g b z (fun _ _ => True) (Reads.atCut r v N).node.ac.latestConfirmed
+
+theorem preRecordCovered_iff {g : Time} {B : Beacon (Fintype.card V)} {b d z : Time} :
+    PreRecordCovered r g B b d z ↔
+    ∀ v N, HonestCut r v N → r.2.cutTime N ≤ z → (∀ k < N, evtTime r k ≤ d) →
+      RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v N).node.ac.latestConfirmed →
+      HealedQ r g b z (fun _ _ => True) (Reads.atCut r v N).node.ac.latestConfirmed :=
+  Iff.rfl
+
 /-- A record write is a confirmation event of its writer. -/
 private theorem confirmedEventAt_of_write {v : V} {a p : Nat}
     {en : LogEntry (Family.params (Reads.atCut r v a))} {ℓ} (he : (eventLog r v a)[p]? = some en)
@@ -411,7 +428,7 @@ private theorem evtTime_le_of_lt_endCut (hv : (epbsSystem ep V).Valid r) {u : Ti
 set_option backward.isDefEq.respectTransparency false in
 /-- **`PreBaseTipCovered` at the opening's regular read** from the opening protection at the end
 cut of `d` (`ProtectedPrefixAt`, D3's opening-protection input), `ReadyAtOpening` and
-`BelowResetSource`. After the end cut `N` of `d` the record is unchanged or a post-base
+`PreRecordCovered`. After the end cut `N` of `d` the record is unchanged or a post-base
 confirmation output (`lastWrite_atCut`). An unchanged record is above the tip, which is above the
 reader's floor (`confirmedReadAtCut_record_or_floor`); protection puts `⟨B, PENDING⟩` below the
 floor at `N` (hence below the floor now) or below the record at `N`. -/
@@ -419,8 +436,8 @@ theorem preBaseTipCovered_of_parts (hclean : CleanRun r) {g d z : Time}
     {B : Beacon (Fintype.card V)}
     (hkeep : ∀ y, ReadyRead ep r y d →
       ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩)
-    (hready : ReadyAtOpening r d z) (hS : BelowResetSource r g B d z) :
-    PreBaseTipCovered r g d z d (fun _ _ => True) := by
+    (hready : ReadyAtOpening r d z) {b : Time} (hbd : b ≤ d) (hS : PreRecordCovered r g B b d z) :
+    PreBaseTipCovered r g b z d (fun _ _ => True) := by
   have hv := hclean.1
   refine preBaseTipCovered_iff.mpr ?_
   intro v i hvi hd hiz hne _
@@ -445,10 +462,10 @@ theorem preBaseTipCovered_of_parts (hclean : CleanRun r) {g d z : Time}
         exact runExtends_trans (runExtends_trans (floor_mono hclean hNi hcut hfloor)
           (runExtends_of_honestCut hv hcut hfl)) hx
       · exact runExtends_of_honestCut hv hNcut hBr
-    refine ⟨_, healedQ_iff.mpr (Or.inl (hS v N hNcut hbefore hBN)), ?_⟩
-    rw [← heq]
-    exact hx
-  · exact ⟨_, healedQ_iff.mpr (Or.inr hconf), hx⟩
+    exact ⟨_, hS v N hNcut (hNle.trans hiz) hbefore hBN, heq ▸ hx⟩
+  · obtain ⟨w, e, p, m, hm, hde, hez, hon, -⟩ := confRecord_iff.mp hconf
+    exact ⟨_, healedQ_iff.mpr (Or.inr (confRecord_iff.mpr
+      ⟨w, e, p, m, hm, lt_of_le_of_lt hbd hde, hez, hon, trivial⟩)), hx⟩
 
 /-- **Named input (G4): the last record write at or before `d` above the opening leaves a source
 lock on it.** A confirmation write of a record `x` extending `⟨B, PENDING⟩`, by a node honest
@@ -859,18 +876,6 @@ theorem writtenSourceLockAt_of_parts (hv : (epbsSystem ep V).Valid r)
       ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hil, v, hva, hl, by omega⟩),
         hHl⟩, hil, hd.trans hdz⟩, hxl, hs.trans_le hm.le⟩
 
-/-- **The opening is compatible with every honest unvetoed confirmation of a high node after the
-reset**, given `WrittenSourceLock` and a reset source above the opening (`resetSources_compatible`).
--/
-theorem compatible_of_writtenSourceLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hW : WrittenSourceLock r g d z) {x : Node} (hx : RefinedSourceOf r (ResetSources r g z) x)
-    {v : V} {i p : Nat} {w : Node} (hva : r.2.point.HonestAt v (evtTime r i))
-    (hres : resetCut r g < evtTime r i) (hd : evtTime r i ≤ d) (hU : UnvetoedEvent r v i p w)
-    (hH : HighAt r (resetHeight r g) w.root) : CompatibleNodes r x w :=
-  resetSources_compatible hv hnc hD hAdm hx (hW v i p w hva hres hd hU hH)
-
 /-- A time in a slot at or after a drained slot is after the reset snapshot. -/
 private theorem after_resetCut_of_drained {g aR z t : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {L : Family.Local ep (Model.pubOf r.1)} (ht : 0 ≤ t)
@@ -929,6 +934,101 @@ private theorem write_after_resetCut (hv : (epbsSystem ep V).Valid r)
   have h0 : 0 ≤ evtTime r a := (hv.in_horizon _ (List.getElem_mem hal)).1.trans_eq
     (Family.evtTime_of (List.getElem?_eq_getElem hal)).symm
   exact after_resetCut_of_drained (L := Reads.atCut r v (a + 1)) hD h0 (by omega)
+
+/-- **A confirmation of a node above the opening is at or after the opening's slot start**: its
+candidate block is in the call's store, hence of a slot at most the event's, and it descends from
+the opening. -/
+private theorem write_after_opening (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {B T : Beacon (Fintype.card V)}
+    (hT : T ∈ HonestBlocks r) (hBT : Goldilocks.Anc (HonestBlocks r) B T) {v : V} {a p : Nat}
+    {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {s : Nat} {x : Node}
+    (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hva : r.2.point.HonestAt v (evtTime r a)) (hTr : T.root = x.root)
+    (hcand : Confirmation.Candidate (eraseFrame ℓ.frame) s x) :
+    slotStart r B.slot ≤ evtTime r a := by
+  have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+  have hgeo {P Q : Beacon (Fintype.card V)} (h : Goldilocks.ParentIn (HonestBlocks r) P Q) :
+      P.slot < Q.slot := by
+    rcases honestChildBinds_iff.mp (honestChildBinds hv hnc) P h.1 Q h.2.1 h.2.2 with h | h <;>
+      exact h.2.1
+  have hal := lt_length_of_log he
+  obtain ⟨C, hC, -, hCr, -⟩ := hcand
+  obtain ⟨C0, hC0, rfl⟩ := hC
+  rw [acCall_frame_eq_replay he hc] at hC0
+  have hC0s := (fgBeforeCall_tree_bounds (r := r) v a p).2 hC0.1
+  have hC0H := store_subset_honestBlocks hv (k := a + 1) hal hva hC0s
+  have hCT : C0 = T := hinj hC0H hT (hCr.trans hTr.symm)
+  have hslot := store_slot_le hv v (m := a) hal le_rfl (hCT ▸ hC0s)
+  have hBTs := slot_le_of_frame_anc (Φ := ⟨HonestBlocks r, B, ∅⟩) hgeo hBT
+  have h0 : 0 ≤ evtTime r a := (hv.in_horizon _ (List.getElem_mem hal)).1.trans_eq
+    (Family.evtTime_of (List.getElem?_eq_getElem hal)).symm
+  exact (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r v (a + 1))) h0 _).mpr
+    (by exact_mod_cast (show B.slot ≤ _ by omega))
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **`PreRecordCovered` in a drained run, from the base `ts(B.slot) - 1`**: the genesis record is
+below the reader's floor, hence below a reset source (`floor_refinedSource`); a written record
+extending `⟨B, PENDING⟩` is a confirmation output of its writer at or after the opening's slot
+start (`write_after_opening`), by the cut. -/
+theorem preRecordCovered_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {B : Beacon (Fintype.card V)}
+    (hBH : B ∈ HonestBlocks r) : PreRecordCovered r g B (slotStart r B.slot - 1) d z := by
+  intro v N hN hNz hbefore hBx
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  refine healedQ_iff.mpr ?_
+  rcases Compat.latestConfirmed_writer r hv v N with hg | ⟨a, haN, p, en, he, ℓ, hc, hw⟩
+  · left
+    have hF := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v N)).2.2.2
+    obtain ⟨l, n, hl, hFl⟩ := effSourceOf_iff.mp (floor_refinedSource hv hnc hD hN.1 hN.2 hNz)
+    have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v N)).1
+    have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hr
+    have hsub := store_subset_honestBlocks hv hN.1 hN.2
+    have hgF := runExtends_pending_of_anc (honestChildBinds hv hnc) (hsub hacc.2.2.1)
+      ((hacc.2.2.2 _ hF).mono hsub) .pending
+    rw [hg]
+    exact effSourceOf_iff.mpr ⟨l, n, hl, runExtends_trans hgF hFl⟩
+  · right
+    obtain ⟨G0, -, hext⟩ := id hBx
+    obtain ⟨T, hT, hTr, hBT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G0, ∅⟩) hinj hBH hext
+    have hat : evtTime r a ≤ r.2.cutTime N := cutTime_le hv (by omega) hN.1
+    have hva : r.2.point.HonestAt v (evtTime r a) :=
+      fun hf => hN.2 (r.2.point.faultyAt_mono hat hf)
+    obtain ⟨m, hm⟩ := confirmedEventAt_of_write he hc hw
+    have hcand : ∃ s, Confirmation.Candidate (eraseFrame ℓ.frame) s
+        (Reads.atCut r v N).node.ac.latestConfirmed := by
+      obtain ⟨-, hopt | hreg⟩ := Compat.recordWrite_iff.mp hw
+      · obtain ⟨U, hUi, hsel, -⟩ := hopt
+        refine ⟨(Family.params (Reads.atCut r v a)).slot (evtTime r a), ?_⟩
+        have h := hsel
+        unfold Confirmation.optimisticSelect at h
+        dsimp only at h
+        split at h
+        · exact (Confirmation.deepest_spec h).1.1
+        · cases h
+      · obtain ⟨q, hq, hk', hqf, hconf, hveto, -⟩ := hreg
+        refine ⟨q.slot, ?_⟩
+        have h := (Confirmation.deepest_spec hconf).1.1
+        rwa [hqf] at h
+    obtain ⟨s, hcand⟩ := hcand
+    have hge := write_after_opening hv hnc hT hBT he hc hva hTr hcand
+    exact confRecord_iff.mpr ⟨v, a, p, m, hm, by linarith, hat.trans hNz, hva, trivial⟩
+
+/-- **`PreBaseTipCovered` in a drained run at the base `ts(B.slot) - 1`**
+(`preBaseTipCovered_of_parts`, `preRecordCovered_of_drained`). -/
+theorem preBaseTipCovered_of_drained [Nonempty V] (hclean : CleanRun r) {g aR z : Time}
+    {u : Nat} (hD : DrainedAt ep r g aR u z) {B : Beacon (Fintype.card V)}
+    (hBH : B ∈ HonestBlocks r)
+    (hkeep : ∀ y, ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC) →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut
+        (slotStart r B.slot + 6 * r.1.ΔAC)) ⟨B.root, .pending⟩)
+    (hready : ReadyAtOpening r (slotStart r B.slot + 6 * r.1.ΔAC) z) :
+    PreBaseTipCovered r g (slotStart r B.slot - 1) z (slotStart r B.slot + 6 * r.1.ΔAC)
+      (fun _ _ => True) :=
+  preBaseTipCovered_of_parts hclean hkeep hready (by linarith only [r.1.ΔAC_pos])
+    (preRecordCovered_of_drained hclean.1 hclean.2 hD hBH)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **`WrittenLockHeld` from `WrittenSourceLock`** in a run drained at `u ≤ B.slot`: a record write
