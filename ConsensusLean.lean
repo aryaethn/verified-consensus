@@ -319,6 +319,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Carri
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierAncestry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierBlockDecode
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierClockDecode
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierDeadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierDecode
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierDecoderInvariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierEngineDecode
