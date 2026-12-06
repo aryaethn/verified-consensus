@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ArmedLock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastLive
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DeclCorrespondence
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
@@ -145,8 +146,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Cover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CoverThroughRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DrainedCovers
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTarget
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastTrim

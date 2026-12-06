@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.RefinedSubset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastLive
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
@@ -131,9 +132,7 @@ def DeadlineCastInputsAt (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (Fint
         (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
           (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
         p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
-        (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
-          (∃ C ∈ q.frame.tree, C.root = l.target.root) →
-          Extends q.frame l.target ⟨B.root, .pending⟩) ∧
+        CastLiveBelow (sp := sp) A q ⟨B.root, .pending⟩ ∧
         (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
           Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
           chooseStatus q.frame aq (sp.slot q.time) C q.heads
@@ -347,9 +346,7 @@ theorem deadlineCastInputsAt_of_parts (hv : (epbsSystem ep V).Valid r) {i : Nat}
           (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
             (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
           p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
-          (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
-            (∃ C ∈ q.frame.tree, C.root = l.target.root) →
-            Extends q.frame l.target ⟨B.root, .pending⟩) ∧
+          CastLiveBelow (sp := sp) A q ⟨B.root, .pending⟩ ∧
           (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
             Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
             chooseStatus q.frame aq (sp.slot q.time) C q.heads
@@ -482,9 +479,7 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
           (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
             (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
           p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
-          (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
-            (∃ C ∈ q.frame.tree, C.root = l.target.root) →
-            Extends q.frame l.target ⟨B.root, .pending⟩) ∧
+          CastLiveBelow (sp := sp) A q ⟨B.root, .pending⟩ ∧
           (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
             Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
             chooseStatus q.frame aq (sp.slot q.time) C q.heads
