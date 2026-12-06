@@ -54,7 +54,7 @@ noncomputable def stock {proposer : Nat → Fin P.n}
     cache_quorum := ?_
     cache_honest := ?_
     honest_supply := ?_
-    compat := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    compat := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
       (QuorumFamily.stock_compatible _ _ _ _).mpr trivial
     share := ?_ }
   · intro y i t ht hi hy X hX

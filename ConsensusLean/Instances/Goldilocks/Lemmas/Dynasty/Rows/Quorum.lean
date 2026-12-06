@@ -57,6 +57,17 @@ theorem tested_transitionTests (gp : FGParams)
       exact List.mem_singleton_self _
     · simpa only [hbits.2] using decide_eq_true hQ
 
+/-- Every admitted step consumes its pre-state pair even when its target test fails. -/
+theorem transitionTests_pre_pair (gp : FGParams)
+    {s t : ChainState gp.n gp.registry.App} {B : FGBlock gp.n}
+    (ht : stateTransition gp s B = some t) :
+    ∃ e ∈ transitionTests gp s B,
+      e.previous = s.cfg.previous ∧ e.current = s.cfg.current := by
+  have hadmit := ((stateTransition_eq_some gp).mp ht).1
+  simp only [transitionTests, ite_eq_left hadmit]
+  exact ⟨_, List.mem_append_left _
+    (List.mem_append_right _ (List.mem_singleton_self _)), rfl, rfl⟩
+
 /-- Actual held ancestry and replay instantiate the quorum-family execution interface. -/
 noncomputable def store_execution (hr : Store.Reachable encode acp₀ st) :
     FGStoreExecution (FGExecution.dynasty { P.fg with registry := R }) acp₀ st.toStore := by
@@ -79,6 +90,9 @@ theorem store_execution_chains (hr : Store.Reachable encode acp₀ st) :
 
 theorem store_execution_embed (hr : Store.Reachable encode acp₀ st) :
     (store_execution hr).embed = Store.blockView encode := by rfl
+
+theorem store_execution_stateAt (hr : Store.Reachable encode acp₀ st) :
+    (store_execution hr).stateAt = st.chainState := by rfl
 
 /-- Full replay states at adjacent held blocks execute the actual dynasty step. -/
 theorem store_execution_step (hr : Store.Reachable encode acp₀ st)
@@ -196,6 +210,58 @@ namespace Consensus.Goldilocks.Dynasty.Simulation
 open Shape
 open Goldilocks.AsChainShape
 open Model (pubOf)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Every actual step prefix on a held chain has a consumed receipt for its
+pre-state pair. Success of the recorded quorum test is not required. -/
+theorem step_prefix_consumed {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
+    {chain pre : List (FGBlock (Fintype.card V))} {b : FGBlock (Fintype.card V)}
+    {s t : ChainState (Fintype.card V) (policyRegistry (P _)).App}
+    (hr : replay { (S.params (pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P _) } pre = some s)
+    (ht : stateTransition { (S.params (pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P _) } s b = some t)
+    (hprefix : pre ++ [b] <+: chain)
+    (hl : ParentLinked S.genesisRoot chain)
+    (held : ∀ b ∈ chain, ∃ B ∈ (stateAt S P rho hn v i).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = b) :
+    ∃ k, k < i ∧ ∃ r ∈ (stateAt S P rho hn v (k + 1)).consumed.drop
+      (stateAt S P rho hn v k).consumed.length,
+      r.test.previous = s.cfg.previous ∧ r.test.current = s.cfg.current := by
+  have hs := engine_reachable S P rho hn v i
+  obtain ⟨B, hB, hview⟩ := held b (hprefix.subset (by simp))
+  have hlpre : ParentLinked S.genesisRoot (pre ++ [b]) := by
+    obtain ⟨suf, he⟩ := hprefix
+    exact ((parentLinked_append _ _ _).mp (he ▸ hl)).1
+  have htReplay : replay { (S.params (pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P _) } (pre ++ [b]) = some t := by
+    rw [replay_append, hr, Option.bind_some, ht]
+  have hchain := AsChainShape.held_replay_ancestry hs htReplay hlpre
+    (fun x hx => held x (hprefix.subset hx))
+  have hlast : t.L = B.root := (stateTransition_latest _ ht).1.trans
+    (by rw [← hview]; rfl)
+  rw [hlast] at hchain
+  rcases Store.block_origin hs hB with ⟨hg, _⟩ | ⟨pr, _, _, hc, htests⟩
+  · have hroot : B.root = (S.params (pubOf E) hn).toParams.genesisRoot :=
+      congrArg (·.root) hg
+    rw [hroot, (Store.genesis_tables hs).1, List.map_nil] at hchain
+    exact (List.append_ne_nil_of_right_ne_nil pre (by simp) hchain).elim
+  · rw [hc, List.map_append, List.map_singleton] at hchain
+    obtain ⟨hpre, hblock⟩ := List.append_inj' hchain rfl
+    have hstate : s = (stateAt S P rho hn v i).fg.chainState pr := by
+      rw [hpre] at hr
+      exact Option.some.inj (hr.symm.trans (Store.chains_replay hs pr))
+    obtain ⟨test, htest, hp, hcur⟩ := transitionTests_pre_pair _ ht
+    have he : test ∈ (stateAt S P rho hn v i).fg.tests B.root := by
+      rw [htests, ← hstate, ← List.singleton_inj.mp hblock]
+      exact htest
+    obtain ⟨r, hrmem, _, hre⟩ := (AsChainShape.heldReceipts_iff _).mp
+      (engine_heldReceipts S P rho hn v i) B.root test he
+    obtain ⟨k, hk, hkr⟩ := consumed_at_transition S P rho hn v i r hrmem
+    exact ⟨k, hk, r, hkr, hre ▸ hp, hre ▸ hcur⟩
 
 /-- A successful generic test at a held parent step has an actual earlier consumed
 receipt, preserving the pre-rotation snapshots and exactly the tested signer set. -/
@@ -447,6 +513,63 @@ theorem countedQuorum_pair_budget {V : Type} [Fintype V] [DecidableEq V]
   refine ⟨k, hk, ?_⟩
   simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
     AsChainShape.reindexSource, AsChainShape.source, hp, hc] using hbound
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Actual step inputs inherit both horizon budgets from consumed tests,
+including failed tests, without charging an unused terminal configuration. -/
+theorem step_prefix_observation_budget {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
+    (hi : i ≤ run.2.events.length) (hv : run.2.ExecutionValid)
+    (hh : run.2.point.HonestAt v (run.2.cutTime i))
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    {chain pre : List (FGBlock (Fintype.card V))} {b : FGBlock (Fintype.card V)}
+    {s : ChainState (Fintype.card V) (policyRegistry (P _).toFGPolicy).App}
+    (hchain : (replay { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } chain).isSome)
+    (hr : replay { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } pre = some s)
+    (hprefix : pre ++ [b] <+: chain)
+    (hl : ParentLinked S.genesisRoot chain)
+    (held : ∀ b ∈ chain, ∃ B ∈
+      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = b) :
+    ((QuorumFamily.installed (Fintype.card V)).model
+      (s.cfg.previous, s.cfg.current)).Ok
+        ((run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding) := by
+  obtain ⟨last, hlast⟩ := Option.isSome_iff_exists.mp hchain
+  obtain ⟨t, ht⟩ := replay_prefix_success _ hlast hprefix
+  rw [replay_append, hr, Option.bind_some] at ht
+  obtain ⟨k, hk, r, hreceipt, hp, hcur⟩ := step_prefix_consumed S
+    (fun n => (P n).toFGPolicy) run.2 hn v i hr ht hprefix hl held
+  have he := receipt_engine_event S (fun n => (P n).toFGPolicy) run hn v k r hreceipt
+  have hpair :
+      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _).toFGPolicy r)).previous,
+        (AsChainShape.reindexEvent run.2.key
+          (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
+      (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
+  have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
+    (honest_before S (fun n => (P n).toFGPolicy) run hv v i hi hh (k + 1) (by omega))
+    _ _ hpair
+  change Valset.Below _ (run.2.faultyAt run.2.horizon) (1 / 3) ∧
+    Valset.Below _ (run.2.faultyAt run.2.horizon) (1 / 3) at hbound
+  have bounds :
+      Valset.Below (s.cfg.previous.reindex run.2.key.symm).weights
+        (run.2.faultyAt run.2.horizon) (1 / 3) ∧
+      Valset.Below (s.cfg.current.reindex run.2.key.symm).weights
+        (run.2.faultyAt run.2.horizon) (1 / 3) := by
+    simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
+      AsChainShape.reindexSource, AsChainShape.source, hp, hcur] using hbound
+  rw [QuorumFamily.installed_budget]
+  have transport (p : Snapshot (Fin (Fintype.card V)))
+      (hp : Valset.Below (p.reindex run.2.key.symm).weights
+        (run.2.faultyAt run.2.horizon) (1 / 3)) :
+      Valset.Below p.weights
+        ((run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding) (1 / 3) := by
+    change Valset.Below (Valset.pull run.2.key p.weights) _ (1 / 3) at hp
+    simpa only [Valset.Below, Valset.mass_pull, Valset.total_pull] using hp
+  exact ⟨transport s.cfg.previous bounds.1, transport s.cfg.current bounds.2⟩
 
 /-- A native counted certificate inherits the observation budget at its exact
 consumption cut, reindexed to the native quorum-family key slots. -/
