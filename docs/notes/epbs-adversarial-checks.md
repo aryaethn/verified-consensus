@@ -7404,3 +7404,40 @@ honest node before ts(s)+2Δ; and |B| < |H| among slot-s participants.
      is a consequence, by point 3, not an extra premise.
 
    With that change `frozen_viable_line` needs nothing new. Deadline casts keep two arms throughout.
+
+**§80k: C-inv's J line for the h(Bx) = hmax−2 regime.**
+
+1. **Points 1–3 are confirmed.**
+   - An entry at hmax−2 has its parent at hmax−3, so it cannot be strictly ⪰ Bx; it equals T'.
+   - A justification at hmax−2 is honestly named (f < q), so it equals T'.
+   - hj = hmax−2 gives J = T' ⪯ D_u. hj ≤ hmax−3 gives hj+1 < hmax_c. Either way D_u is viable.
+   - Point 2 applies `outage_replayed_row_pending_compatible` at the caster's own honest cut, which is
+     legitimate: the lemma is stated per honest cut, not only for y.
+2. **Point 4 stays open, and rephrasing the arm does not close it.**
+   - The rephrased arm, "∃ viable W ⪰ Bx stamped before the freeze or current-slot", is the right form:
+     it is exactly what `frozen_viable_line` consumes. But it must still be produced.
+   - **Branch R1 (E' held by ts(s)+2Δ).** E' is in y's store before the freeze and ⪰ Bx. It is
+     viable in y's view only if hj_y+1 < hmax or J_y ⪯ E'.
+     - If J_y is a different entry at hmax−1, then J_y is ⪰ Bx (it is honestly named, so it is
+       comparable with Bx, and its height exceeds h(Bx)). J_y is viable, but its stamp at y is the
+       same question again.
+     - X ⪰ E' at height hmax is always viable, but it need not have been held early.
+   - **Late branch.** The induction does not close by the walk argument. When the signer's
+     hmax_c = hmax, which an earlier, early-held E'' at hmax−1 can supply, the P-line region at
+     hmax−2 is not viable for that signer. At the fork between E'''s line and a late old-slot line L,
+     both children carry only faulty or zero slot-s score. The tie is broken by root, so an honest
+     signer can be steered onto L. So "earliest late-named entry" cannot be excluded by the walk alone.
+   - In both branches, the candidate witnesses for y are an early-held E'' or E' at hmax−1, or a
+     block at height hmax. What is missing is a viability or stamp fact about them. No contradiction
+     is available.
+3. **The FULL binding is fine whenever the witness is ⪰ an honestly named entry at hmax−1 that is
+   ⪰ Bx.** h = hmax−1 > h(Bx), so the entry is strictly above Bx and `rows` gives the binding. That
+   covers E', E'' and J_y.
+4. **Remaining obligation**, regime h(Bx) = hmax−2, only when some block of height ≥ hmax exists
+   before ts(s+1): exhibit a viable W ⪰ Bx in y's store whose line is pre-freeze or below a
+   current-slot block. W ⪰ Bx plus an honestly named hmax−1 entry gives the binding by 3. I have
+   neither a proof nor a counterexample.
+   - Candidate route: y's own early-cast head W' (current-slot, viable). If W' ⪰ Bx, its binding
+     needs the hmax−1 entry, and with y's hmax = hmax, W' at hmax has an honestly named hmax−1 entry
+     ⪰ Bx, so it is fine.
+   - Sub-case still to settle: W' at hmax−1 branching below Bx (by (H1)) while y's hmax = hmax.
