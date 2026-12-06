@@ -40,7 +40,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2600
+set_option linter.style.longFile 2700
 
 public section
 
@@ -2048,6 +2048,43 @@ private theorem run_extends_in_tick_frame (hv : (epbsSystem ep V).Valid r)
         Or.inr ⟨hp, E', honestBlocks_of_cut hv hy hE', hEr, hbind⟩⟩
   exact ⟨B, mem_tick_frame_of_ancestor hv clean he haw huse hcut hB (targets B st hBH hpath), rfl⟩
 
+/-- A resolved ballot above the prefix witnesses its candidacy at the gate.
+The strict slot bound matters only when the prefix carries a status. -/
+private theorem candidate_of_gate_ballot {y : V} {j s : Nat} {a z : Node}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (hFrame : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node)
+    (hRoot : Set.InjOn (fun B => B.root) (eraseFrame ℓ.frame).tree)
+    (haz : Extends (eraseFrame ℓ.frame) a z) {B : Beacon (Fintype.card V)}
+    (hB : B ∈ ℓ.frame.tree) (hBr : B.root = z.root) (hBs : B.slot ≤ s)
+    (hpend : B.slot = s → z.status = .pending) :
+    Confirmation.Candidate (eraseFrame ℓ.frame) s a := by
+  obtain ⟨C, hC, hCr⟩ := root_of_extends_left (Φ := eraseFrame ℓ.frame)
+    ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr⟩ haz
+  obtain ⟨D, hD, rfl⟩ := hC
+  have slotBound {u : Node} (path : Extends (eraseFrame ℓ.frame) a u)
+      {Y : Beacon (Fintype.card V)} (hY : Y ∈ (eraseFrame ℓ.frame).tree) (hYr : Y.root = u.root)
+      (hYs : Y.slot ≤ s) (hYp : Y.slot = s → u.status = .pending) :
+      a.status = .pending ∨ D.slot < s := by
+    induction path generalizing Y with
+    | refl =>
+      have hDe : eraseBlock D ∈ (eraseFrame ℓ.frame).tree := ⟨D, hD, rfl⟩
+      have hDY := hRoot hDe hY (hCr.trans hYr.symm)
+      subst Y
+      rcases lt_or_eq_of_le hYs with hlt | heq
+      · exact Or.inr hlt
+      · exact Or.inl (hYp heq)
+    | tail _ edge ih =>
+      obtain ⟨P, hP, hPr, split | ⟨_, X, hX, hXr, bind⟩⟩ := edge
+      · obtain rfl := hRoot hY hP (hYr.trans split.2.1)
+        exact ih hP hPr hYs (fun _ => split.1)
+      · obtain rfl := hRoot hY hX (hYr.trans hXr.symm)
+        have hlt := bind.2.1.trans_le hYs
+        exact ih hP hPr hlt.le (fun eq => (hlt.ne eq).elim)
+  have hDslot := slotBound haz (Y := eraseBlock B) ⟨B, hB, rfl⟩ hBr hBs hpend
+  rw [hFrame] at hD ⊢
+  exact ⟨eraseBlock D, ⟨D, hD, rfl⟩,
+    anc_erase (Goldilocks.Anc.restrict .refl hD.2), hCr, hDslot⟩
+
 open Goldilocks.AC (ETime) in
 open Classical in
 /-- Count only actual resolved ballots in the gate's early view, against all
@@ -2119,8 +2156,7 @@ theorem regular_gate_cover_or_result_of_holder_casts {avail : PayloadId → Time
     (compare : CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
     (hTree : (eraseFrame ℓ.frame).tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (eraseFrame ℓ.frame).tree)
-    (candidate : RunExtends r ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ a →
-      Confirmation.Candidate (eraseFrame ℓ.frame) s a)
+    (hFrame : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node)
     (hcount : O.card < H.card)
     (holders : ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) (r.2.cutTime j))
     (participants : ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s ⊤).participants ⊆ H ∪ O)
@@ -2136,7 +2172,8 @@ theorem regular_gate_cover_or_result_of_holder_casts {avail : PayloadId → Time
       (∀ B ∈ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.fg.tree,
         B.root = v.target.root → B.slot = v.slot → v.target.status = .pending)) :
     RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
-      ∃ x, Confirmation.getConfirmation (eraseFrame ℓ.frame) s
+      ∃ x, Confirmation.Candidate (eraseFrame ℓ.frame) s a ∧
+        Confirmation.getConfirmation (eraseFrame ℓ.frame) s
         { (eraseState use.acPre).headView (eraseFrame ℓ.frame) s ⊤ with
           support := ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s (ETime.of c)).support }
           = some x ∧ Extends (eraseFrame ℓ.frame) a x ∧
@@ -2145,24 +2182,43 @@ theorem regular_gate_cover_or_result_of_holder_casts {avail : PayloadId → Time
   · exact Or.inl hf
   rcases finalized_cover_or_target_ancestor hv clean hy (Or.inr hFa) with hf | htargets
   · exact Or.inl hf
-  have votes : ∀ k ∈ H, ∃ v, v.signer = k ∧
+  have resolved : ∀ k ∈ H, ∃ v, v.signer = k ∧
       v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s (ETime.of c)).support ∧
-        Extends (eraseFrame ℓ.frame) a v.target := by
+        Extends (eraseFrame ℓ.frame) a v.target ∧
+        ∃ B ∈ ℓ.frame.tree, B.root = v.target.root ∧ B.slot ≤ s ∧
+          (B.slot = s → v.target.status = .pending) := by
     intro k hk
     obtain ⟨i, v, q, hvk, hvs, hq, hvq, hx, hiT, hav, hslot, hpend⟩ := casts k hk
     obtain ⟨hb, hsup⟩ := head_tally_in_early_view_of_outage_service hv clean adm pre
       hq hvq hx hiT hT he haw huse hcut honest restart hw stop early call
       (fun B hB _ hr => htargets B v.target.status hB (hr.symm ▸ hav)) hslot hpend
       (hvk.symm ▸ holders k hk) (headCall v hvs) consume
+    obtain ⟨B, hB, hBr⟩ := hb
+    have hBH := honestBlocks_of_cut hv hy hB
+    have hBf := mem_tick_frame_of_ancestor hv clean he haw huse hcut hB
+      (htargets B v.target.status hBH (hBr.symm ▸ hav))
+    obtain ⟨D, hD, hDr, hDs⟩ := hslot
+    obtain ⟨ev, hev, _⟩ := cast_event r hv hq hvq
+    have hDH := honestBlocks_of_cut hv ⟨(List.getElem?_eq_some_iff.mp hev).1, hx⟩ hD
+    have hBD := honestBlocks_same_header hv clean hBH hDH (hBr.trans hDr.symm)
+    have hslots : B.slot = D.slot := congrArg (·.slot) hBD
     exact ⟨v, hvk, hvs ▸ hsup,
-      run_extends_in_tick_frame hv clean he haw huse hcut hy htargets hav hb⟩
+      run_extends_in_tick_frame hv clean he haw huse hcut hy htargets hav ⟨B, hB, hBr⟩,
+      B, hBf, hBr, hvs ▸ hslots.symm ▸ hDs, fun h => hpend D hD hDr (hslots ▸ (hvs.symm ▸ h))⟩
+  have hne : H.Nonempty := Finset.card_pos.mp (Nat.zero_le O.card |>.trans_lt hcount)
+  obtain ⟨k, hk⟩ := hne
+  obtain ⟨v, _, _, hav, B, hB, hBr, hBs, hpend⟩ := resolved k hk
+  have candidate := candidate_of_gate_ballot hFrame hRoot hav hB hBr hBs hpend
   obtain ⟨x, hx, hax, v, i, hvH, hvs, hEm, hxv⟩ := regular_gate_result_of_resolved_holders hv he
-    haw huse hTree hRoot (candidate hFa) hcount holders participants votes
+    haw huse hTree hRoot candidate hcount holders participants fun k hk => by
+      obtain ⟨v, hsign, hsup, hline, _⟩ := resolved k hk
+      exact ⟨v, hsign, hsup, hline⟩
   obtain ⟨i', v', q, hv'k, hv's, hq, hqv, ho, hiT, _, _, _⟩ := casts v.signer hvH
   obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqv
   have hv' := emittedAt_iff.mpr ⟨q, hq, hqv, (Family.evtTime_of hev).trans het ▸ ho⟩
-  exact Or.inr ⟨x, hx, hax, v', i', hv', hiT, (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)
-    v v' i i' hEm hv' hv'k.symm (hvs.trans hv's.symm)) ▸ hxv⟩
+  have hsame := honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)
+    v v' i i' hEm hv' hv'k.symm (hvs.trans hv's.symm)
+  exact Or.inr ⟨x, candidate, hx, hax, v', i', hv', hiT, hsame ▸ hxv⟩
 
 open Goldilocks.AC (ETime) in
 open Classical in
@@ -2234,34 +2290,7 @@ theorem restored_gate_cover_or_result_of_holder_casts {avail : PayloadId → Tim
     have hne : H.Nonempty := Finset.card_pos.mp (Nat.zero_le O.card |>.trans_lt hcount)
     obtain ⟨k, hk⟩ := hne
     obtain ⟨v, _, _, hav, B, hB, hBr, hBs, hpend⟩ := resolved k hk
-    obtain ⟨C, hC, hCr⟩ := root_of_extends_left (Φ := eraseFrame ℓ.frame)
-      ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr⟩ hav
-    obtain ⟨D, hD, rfl⟩ := hC
-    have slotBound {z : Node} (path : Extends (eraseFrame ℓ.frame) a z)
-        {Y : Beacon (Fintype.card V)} (hY : Y ∈ (eraseFrame ℓ.frame).tree) (hYr : Y.root = z.root)
-        (hYs : Y.slot ≤ s) (hYp : Y.slot = s → z.status = .pending) :
-        a.status = .pending ∨ D.slot < s := by
-      induction path generalizing Y with
-      | refl =>
-        have hDe : eraseBlock D ∈ (eraseFrame ℓ.frame).tree := ⟨D, hD, rfl⟩
-        have hDY := hRoot hDe hY (hCr.trans hYr.symm)
-        subst Y
-        rcases lt_or_eq_of_le hYs with hlt | heq
-        · exact Or.inr hlt
-        · exact Or.inl (hYp heq)
-      | tail _ edge ih =>
-        obtain ⟨P, hP, hPr, split | ⟨_, X, hX, hXr, bind⟩⟩ := edge
-        · obtain rfl := hRoot hY hP (hYr.trans split.2.1)
-          exact ih hP hPr hYs (fun _ => split.1)
-        · obtain rfl := hRoot hY hX (hYr.trans hXr.symm)
-          have hlt := bind.2.1.trans_le hYs
-          exact ih hP hPr hlt.le (fun eq => (hlt.ne eq).elim)
-    have hDslot := slotBound hav (Y := eraseBlock B) ⟨B, hB, rfl⟩ hBr hBs hpend
-    rw [hFrame] at hD
-    have candidate : Confirmation.Candidate (eraseFrame ℓ.frame) s a := by
-      rw [hFrame]
-      exact ⟨eraseBlock D, ⟨D, hD, rfl⟩,
-        anc_erase (Goldilocks.Anc.restrict .refl hD.2), hCr, hDslot⟩
+    have candidate := candidate_of_gate_ballot hFrame hRoot hav hB hBr hBs hpend
     obtain ⟨x, hx, hax, _⟩ := regular_gate_result_of_resolved_holders hv he haw' huse hTree hRoot
       candidate hcount holders participants fun k hk => by
         obtain ⟨v, hv, hs, ha, _⟩ := resolved k hk
