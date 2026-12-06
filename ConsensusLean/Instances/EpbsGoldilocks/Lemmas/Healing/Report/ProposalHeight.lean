@@ -394,12 +394,14 @@ private theorem proposer_headWalk_viable {sp : Goldilocks.AC.ACParams} {A : Stat
 
 open Family in
 /-- The successful proposal's erased head denotes a viable raw parent in the
-proposer's own store. Both live and default anchors start in the viable tree. -/
-theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
-    {r : (epbsSystem ep V).Run} (hc : CleanRun r)
+proposer's own store, given that the finalized tip of the proposer's frame is in its viable tree.
+Both live and default anchors start in the viable tree. -/
+theorem proposal_read_walk_parent_viable_of_F {ep : EpbsParams} {V : Type} [Fintype V]
+    [DecidableEq V] {r : (epbsSystem ep V).Run} (hc : CleanRun r)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot)
-    (hfault : (r.2.point.faultyAt (evtTime r i)).card <
-      2 * (params (Reads.atCut r (r.2.key B.proposer) i)).toParams.fg.q - Fintype.card V) :
+    (hFv : let L := proposalRead ep r i (r.2.key B.proposer) (slotStart r B.slot)
+      let Φ := eraseFrame L.node.fg.toFrame
+      Φ.F ∈ Φ.viableTree Φ.tree) :
     let L := proposalRead ep r i (r.2.key B.proposer) (slotStart r B.slot)
     let Φ := eraseFrame L.node.fg.toFrame
     (AC.walk (params L) (eraseState L.node.ac) Φ (slotStart r B.slot) true).2.2.head ∈
@@ -432,7 +434,7 @@ theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V
     omega
   have hin : P ∈ Φ.viableTree Φ.tree ∧ (a.status = .pending ∨ AC.domain sp A Φ Φ.tree a) := by
     rcases AC.anchor_cases (sp := sp) (A := AC.unlock sp A Φ t Vw) (Φ := Φ) (t := t) with ha | h
-    · have hF := proposal_read_finalized_viable_tree hc hB hs hfault
+    · have hF := hFv
       change a = ⟨Φ.F.root, .pending⟩ at ha
       have hP : P = Φ.F := beacon_of_root sp hco.1 hF.1 (congrArg Node.root ha).symm
       exact ⟨hP.symm ▸ hF, Or.inl (congrArg Node.status ha)⟩
@@ -475,6 +477,21 @@ theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V
     obtain ⟨X, hX, rfl⟩ := hW
     exact ⟨X, ⟨hX.1, hX.2.1⟩, rfl⟩) he.symm]
   exact hW
+
+open Family in
+/-- The successful proposal's erased head denotes a viable raw parent in the
+proposer's own store. Both live and default anchors start in the viable tree. -/
+theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} (hc : CleanRun r)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot)
+    (hfault : (r.2.point.faultyAt (evtTime r i)).card <
+      2 * (params (Reads.atCut r (r.2.key B.proposer) i)).toParams.fg.q - Fintype.card V) :
+    let L := proposalRead ep r i (r.2.key B.proposer) (slotStart r B.slot)
+    let Φ := eraseFrame L.node.fg.toFrame
+    (AC.walk (params L) (eraseState L.node.ac) Φ (slotStart r B.slot) true).2.2.head ∈
+      Φ.viableHeads :=
+  proposal_read_walk_parent_viable_of_F hc hB hs
+    (proposal_read_finalized_viable_tree hc hB hs hfault)
 
 open Family Wire in
 /-- A successful item ingest writes the FG block and then makes its AC block call. -/
