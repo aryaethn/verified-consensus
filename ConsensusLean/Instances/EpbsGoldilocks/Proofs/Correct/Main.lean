@@ -221,7 +221,7 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (covers : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r →
       (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
-      HealedReadCovers r B z ∧ HealedOpeningCovers r B z)
+      HealedReadCovers r B z)
     (healthyProposal : ∀ (r : (epbsSystem ep V).Run) g a i B z,
       CleanRun r → (∃ avail, Admissible ep r avail) →
       HonestProposal r i B → ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
@@ -248,10 +248,10 @@ include nonFraming finalMonotone finalAccountable service localRead sleepy sleep
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
 (`acHealing_report_follow_of_window_warm`), the heal after a reset from Joint's
-`heal_after_reset_of_drained` (no named input), the healed read point's `healed`
-field from `healthyReadPoint_healed` (named input `covers`), and source HEAD unanimity for both
-parent-transfer gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity from
-`finalOpeningHeads_of_drained` (no named inputs). -/
+`heal_after_reset_of_drained` (no named input), the healed read point's `healed` field from
+`healthyReadPoint_healed` (named input `covers`, D3's read covers), and source HEAD unanimity for
+both parent-transfer gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity
+from `finalOpeningHeads_of_drained` (no named inputs). -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
       (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
