@@ -9,6 +9,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Statu
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
@@ -31,8 +32,9 @@ namespace Consensus.EpbsGoldilocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
 /-- **Honest HEADs of a warm proposal's slot target it** in report_follow's frame window, from the
-early seed (`EarlySeed`), with no other input: the status domain input at the seed is
-`statusDomainInput_writtenAny` and the beacon carry `olderFastBeaconCarry_of_earlySeed`. -/
+early seed (`EarlySeed`) and the kept demoted locks (`KeptDemotedLockBelow`): the status domain
+input at the seed is `statusDomainInput_writtenAny` and the beacon carry
+`olderFastBeaconCarry_of_earlySeed`. -/
 theorem heads_target_proposal_of_frameWindow {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -40,13 +42,14 @@ theorem heads_target_proposal_of_frameWindow {g : Time} {s₀ N M : Nat} {top : 
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hseed : EarlySeed r s₀)
     {i : Nat} {Q : Beacon (Fintype.card V)}
-    (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N) :
+    (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
+    (hKept : KeptDemotedLockBelow r Q) :
     HeadsTargetProposal r Q := by
   have hSD := statusDomainInput_writtenAny hh hnet hbH hW hg
   obtain ⟨i', B, hB, hcastsB, hBs₀, hBk⟩ := earlySeed_iff.mp hseed
   exact heads_target_proposal_of_window hh hnet hbH hW hg hB hcastsB hBs₀ hBk hQ hmarg hQN
     (olderFastBeaconCarry_of_earlySeed hh hnet hbH hW hg le_rfl hseed hSD hQ hmarg (by omega))
-    (olderSplitReady_of_window hh hnet hbH hg hQ hmarg hQN)
+    hKept (olderSplitReady_of_window hh hnet hbH hg hQ hmarg hQN)
 
 /-- `NetService` up to `z` gives it up to any earlier `z'`. -/
 private theorem netService_mono {g z z' : Time} (h : NetService r g z) (hz : z' ≤ z) :
@@ -57,14 +60,21 @@ private theorem netService_mono {g z z' : Time} (h : NetService r g z) (hz : z' 
 
 /-- **Main's healing report input from the early seed and the later fast-lock carry**
 (`acHealing_report_follow` with its HEAD targets from `heads_target_proposal_of_frameWindow`).
-The window fast-lock carry comes from the same seed (`windowFastCarry_of_seed`); the only
-named input is the early seed of each window (`seed`). -/
+The window fast-lock carry comes from the same seed (`windowFastCarry_of_seed`); the named
+inputs are the early seed of each window (`seed`) and the kept demoted locks at each warm
+proposal (`kept`, `KeptDemotedLockBelow`). -/
 theorem acHealing_report_follow_of_earlySeed
     (seed : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
-      EarlySeed r s₀) :
+      EarlySeed r s₀)
+    (kept : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot → Q.slot + 1 ≤ N →
+      KeptDemotedLockBelow r Q) :
     ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
@@ -81,9 +91,10 @@ theorem acHealing_report_follow_of_earlySeed
         slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
         ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
           Goldilocks.Anc (HonestBlocks r) R D :=
-  acHealing_report_follow (fun r g b hh hnet hcatch hb s₀ N M top J hW hg hNb _ _ hB hwarm hBN =>
+  acHealing_report_follow (fun r g b hh hnet hcatch hb s₀ N M top J hW hg hNb i Q hB hwarm hBN =>
     heads_target_proposal_of_frameWindow hh (netService_mono hnet hNb) (hNb.trans hb) hW hg
-      (seed r g b hh hnet hcatch hb s₀ N M top J hW hg hNb) hB hwarm hBN)
+      (seed r g b hh hnet hcatch hb s₀ N M top J hW hg hNb) hB hwarm hBN
+      (kept r g b hh hnet hcatch hb s₀ N M top J hW hg hNb i Q hB hwarm hBN))
     (fun r g b s₀ N M top J => windowFastCarry_of_seed
       (fun hh hnet hcatch hb hW hg hNb => seed r g b hh hnet hcatch hb s₀ N M top J hW hg hNb))
 
@@ -106,9 +117,12 @@ export that will supply it. `z := slotStart N + 2Δ`, floor `s₀ + k`, warm pro
   (H2's premise in the viable-child case; open).
 - `olderSlowHeldWitness`: the held witness of the slow carry (open).
 - `olderSlowCarry_of_window_warm`: the older slow carry from X1 and the held witness (lane D4).
-- `olderFastStatusCarry_of_window_warm`, `nextSlotFastCarry_of_window_warm`,
-  `deadline_prefix_of_frameWindow_warm`: lane A's carries and prefix callbacks, from I1–I4, the
-  status domain and the proposer floor (lane A's own line inputs are inside these fields). -/
+- `olderFastStatusCarryEff_of_window_warm`, `nextSlotFastCarryEff_of_window_warm`,
+  `deadline_prefix_of_frameWindow_warm`: lane A's carries (over effective lock targets) and prefix
+  callbacks, from I1–I4, the status domain and the proposer floor (lane A's own line inputs,
+  `OlderWindowLockLine` and `WindowLockLineEff`, are inside these fields).
+- `keptDemotedLockBelow`: F2's kept demoted locks below `⟨Q, PENDING⟩` (`KeptDemotedLockBelow`,
+  supplier to be agreed between F2 and lane A). -/
 structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Nat) (top : Prop)
     (J : Beacon (Fintype.card V)) : Prop where
   x1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
@@ -154,7 +168,7 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
           r.2.cutTime k < slotStart r (c.slot - 1) + 3 * r.1.ΔAC) ∧
         (W = P ∨ RunExtends r l.target ⟨W.root, .pending⟩)) →
     OlderSlowCarry r C
-  olderFastStatusCarry_of_window_warm : ∀ i Q, HonestProposal r i Q → Q.slot ≤ N →
+  olderFastStatusCarryEff_of_window_warm : ∀ i Q, HonestProposal r i Q → Q.slot ≤ N →
     s₀ + 2 * ep.k ≤ Q.slot →
     ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
       (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) →
@@ -170,14 +184,14 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
       r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
       ∀ D ∈ HonestBlocks r, D.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D) →
-    OlderFastStatusCarry r Q
-  nextSlotFastCarry_of_window_warm : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot →
+    OlderFastStatusCarryEff r Q
+  nextSlotFastCarryEff_of_window_warm : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot →
     Q.slot + 1 ≤ N →
     (∀ a j, EmittedAt r a j → a.slot + 1 = Q.slot →
       r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
       ∀ D ∈ HonestBlocks r, D.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D) →
-    NextSlotFastCarry r Q
+    NextSlotFastCarryEff r Q
   deadline_prefix_of_frameWindow_warm : ∀ i Q, HonestProposal r i Q → Q.slot ≤ N →
     s₀ + 2 * ep.k ≤ Q.slot →
     ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
@@ -195,6 +209,8 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
       ∀ D ∈ HonestBlocks r, D.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F D) →
     DeadlinePrefixCallbacks r i Q
+  keptDemotedLockBelow : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot → Q.slot + 1 ≤ N →
+    KeptDemotedLockBelow r Q
 
 /-- **The proposer's finalized block is below every previous-slot honest HEAD target** (lane A's
 `hFB`, `ProposerFloorPrev`), without a seed: H2 (`callFloor_below_head_of_viable`) at the
@@ -259,9 +275,9 @@ theorem proposerFloorPrev_of_walkHead {g : Time} {s₀ N M : Nat} {top : Prop}
 
 /-- **Honest HEADs of a warm proposal's slot target it**, without a seed:
 `heads_target_proposal_of_carries` with the older slow carry, the recent fast locks
-(`fastLocksComparable_of_carry`) and the prefix callbacks from the window's `WarmWindowInputs`, the
-proposer floor from `proposerFloorPrev_of_walkHead`, and the per-cast older-split readiness from
-`olderSplitReady_of_window`. -/
+(`fastLocksComparableEff_of_carry`), the kept demoted locks and the prefix callbacks from the
+window's `WarmWindowInputs`, the proposer floor from `proposerFloorPrev_of_walkHead`, and the
+per-cast older-split readiness from `olderSplitReady_of_window`. -/
 theorem heads_target_proposal_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -281,18 +297,19 @@ theorem heads_target_proposal_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {t
   have hSD := hin.statusDomainInput_warmFloor
   exact heads_target_proposal_of_carries hh hnet hW hg hQ hwarm hQN
     (hin.olderSlowCarry_of_window_warm i Q hQ hwarm hQN' hin.x1 hin.olderSlowHeldWitness)
-    (fastLocksComparable_of_carry hh.1.1 hh.1.2
+    (fastLocksComparableEff_of_carry hh.1.1 hh.1.2
       (hin.olderFastBeaconCarry_of_window_warm i Q hQ hwarm hQN')
-      (hin.olderFastStatusCarry_of_window_warm i Q hQ hQN' hwarm I1 I2 I3 I4 hSD hFB)
-      (hin.nextSlotFastCarry_of_window_warm i Q hQ hwarm hQN hFB))
+      (hin.olderFastStatusCarryEff_of_window_warm i Q hQ hQN' hwarm I1 I2 I3 I4 hSD hFB)
+      (hin.nextSlotFastCarryEff_of_window_warm i Q hQ hwarm hQN hFB))
     (hin.deadline_prefix_of_frameWindow_warm i Q hQ hQN' hwarm I1 I2 I3 I4 hSD hFB)
+    (hin.keptDemotedLockBelow i Q hQ hwarm hQN)
     (olderSplitReady_of_window hh hnet hbH hg hQ hwarm hQN)
 
 /-- **Main's healing report input without the early seed**: `acHealing_report_follow` with its HEAD
 targets from `heads_target_proposal_of_frameWindow_warm` and its window fast-lock carry from
 lane R's `windowFastCarry_of_window_warm`. Named inputs: that carry, and the seedless window inputs
-of every report_follow window (`warm`). Replacing `acHealing_report_follow_of_earlySeed seed` in
-`Main` by this theorem removes `seed`. -/
+of every report_follow window (`warm`). Replacing `acHealing_report_follow_of_earlySeed seed kept`
+in `Main` by this theorem removes `seed` and `kept`. -/
 theorem acHealing_report_follow_of_window_warm
     (windowFastCarry_of_window_warm : ∀ (r : (epbsSystem ep V).Run) g b s₀ N M top J,
       WindowFastCarry r g b s₀ N M top J)
