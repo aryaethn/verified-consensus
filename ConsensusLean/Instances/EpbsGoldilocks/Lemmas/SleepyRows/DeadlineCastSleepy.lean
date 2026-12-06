@@ -367,6 +367,15 @@ def SleepyDeadlineFamily
     ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
     r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) → F r i B
 
+theorem sleepyDeadlineFamily_iff
+    {F : (r : (epbsSystem ep V).Run) → Nat → Beacon (Fintype.card V) → Prop} :
+    SleepyDeadlineFamily ep V F ↔
+  ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r →
+    ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
+    ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
+    r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) → F r i B := Iff.rfl
+
 /-- **`SleepyReadInputs.deadlineCast` from the six family suppliers.** -/
 theorem deadlineCast_of_sleepy
     (mem : SleepyDeadlineFamily ep V DeadlineCastMem)
