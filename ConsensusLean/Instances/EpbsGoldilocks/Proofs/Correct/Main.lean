@@ -141,26 +141,6 @@ private theorem healthyService_of_regime (service : RegimeService ep V)
     rw [evtTime_of_getElem ht]
     exact restart_event_le_gst_of_healthy hv hh (List.mem_of_getElem? ht)
 
-/-- The viable supplier's events premise, at a deadline cast, from `DeadlineEventsCompatible`: the
-cast's event is at its time, the deadline of its slot. -/
-private theorem viableEvents_of_compatible (hP : DeadlineEventsCompatible ep V) :
-    ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → AnchoredFrames r →
-      ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
-      ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
-      r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
-      ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-        q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
-        q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
-        (∀ a ja, EmittedAt r a ja → a.slot = B.slot → ja < j →
-          a.target = ⟨B.root, .pending⟩) →
-        ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B.root, .pending⟩ := by
-  intro r hrun hsvc hfr i B hB hready hhold y j q h hq hqh _ ht _ hcasts
-  obtain ⟨e, he, het⟩ := cast_event r hrun.1.1 hq hqh
-  have hj : evtTime r j ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC := by
-    rw [evtTime_of_getElem he, het, ht]; exact le_rfl
-  exact deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold hj hcasts
-
 section ReadPoints
 
 variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
@@ -220,7 +200,7 @@ private theorem correct_of_readPoints_transfer
           (deadlineCastWitness_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible))
           (deadlineOldTree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible))
           (deadlineViable_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
-            (viableEvents_of_compatible eventsCompatible))
+            (deadlineEventsCompatible_cast eventsCompatible))
           (deadlineScoreAgree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
             (deadlineOldTree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)))
           (deadlineReplayCompare_sleepy eventsCompatible noEarly))))
@@ -333,7 +313,7 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
           (deadlineCastWitness_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible))
           (deadlineOldTree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible))
           (deadlineViable_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
-            (viableEvents_of_compatible eventsCompatible))
+            (deadlineEventsCompatible_cast eventsCompatible))
           (deadlineScoreAgree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)
             (deadlineOldTree_sleepy (deadlineCastMem_sleepy_of_compatible eventsCompatible)))
           (deadlineReplayCompare_sleepy eventsCompatible noEarly))))
