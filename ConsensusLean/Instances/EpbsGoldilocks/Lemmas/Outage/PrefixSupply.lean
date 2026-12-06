@@ -13,6 +13,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Problem.Facts.Regimes
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -119,6 +122,156 @@ theorem outage_regular_committee_budget (hout : OutagePolicy r T b₀ b₁) (s :
   dsimp only [t, d]
   linarith
 
+open Classical in
+/-- Use the outage holders at the tally lookahead, including a terminal partial slot.
+Each holder was already ready at the previous HEAD duty and has an actual cast. -/
+private theorem outage_counted_casts (hv : (epbsSystem ep V).Valid r)
+    (hout : OutagePolicy r T b₀ b₁) (s : Nat)
+    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (hne : (r.2.sel (.c1 s)).Nonempty) :
+    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let K := r.2.sel (.c1 s)
+    let H := K.filter fun k => r.2.key k ∈ (r.2.point.retain d).readyAt c d
+    let O := K.filter fun k => r.2.key k ∈
+      ((r.2.point.retain d).awakeIn (max 0 (d - η)) d \
+        (r.2.point.retain d).readyAt c d) ∪ r.2.point.faultyAt d
+    O.card < H.card ∧ 2 * O.card < K.card ∧
+      ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) d ∧
+        ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s := by
+  intro d η c K H O
+  let t := 4 * r.1.ΔAC * s + r.1.ΔAC
+  have hΔ := r.1.ΔAC_pos
+  have hk : (2 : Time) ≤ ep.k := by exact_mod_cast ep.two_le_k
+  have hη : 24 * r.1.ΔAC + 1 ≤ η := by
+    dsimp only [η]
+    nlinarith [mul_nonneg (sub_nonneg.mpr hk) hΔ.le, Int.add_one_le_iff.mpr hΔ]
+  have htd : t ≤ d := le_min (by dsimp only [t]; linarith) ht
+  have hdt : d ≤ t + 5 * r.1.ΔAC := (min_le_left _ _).trans_eq (by dsimp only [t]; ring)
+  have hwin : max 0 (d - η) ≤ t := max_le (by dsimp only [t]; positivity) (by linarith)
+  have hc : η - 1 ≤ c := le_max_right _ _
+  obtain ⟨hlt, hhalf⟩ := outage_vote_signer_counts hout s d (min_le_right _ _) hne ⟨hwin, htd⟩
+  refine ⟨hlt, hhalf, fun k hkH => ?_⟩
+  obtain ⟨hkK, hr⟩ := Finset.mem_filter.mp hkH
+  have hrd := (Finset.mem_filter.mp hr).2
+  refine ⟨hrd.1, ready_seat_casts r hv hkK ?_ ht⟩
+  refine ⟨fun hf => hrd.1 (r.2.point.faultyAt_mono htd hf), fun u hu hut => ?_⟩
+  change max 0 (t - 19 * r.1.ΔAC - 1) ≤ u at hu
+  exact hrd.2 u ((max_le_max_left 0 (by linarith)).trans hu) (hut.trans htd)
+
+private theorem outage_emitted_awake (hv : (epbsSystem ep V).Valid r)
+    {a : HeadVote (Fintype.card V)} {i : Nat} (ha : EmittedAt r a i) :
+    r.1.awake (r.2.key a.signer) (evtTime r i) = true := by
+  obtain ⟨q, hq, hqa, _⟩ := emittedAt_iff.mp ha
+  obtain ⟨e, he, _⟩ := cast_event r hv hq hqa
+  obtain ⟨_, _, c, hc, _⟩ := (head_cast_sends hv hq hqa).1
+  have hl : eventLog r (r.2.key a.signer) i ≠ [] := fun h => by rw [h] at hc; cases hc
+  change r.1.awake (r.2.key a.signer) (r.2.cutTime (i + 1)) = true
+  cases e with
+  | tick v t =>
+    have hvk : r.2.key a.signer = v := by
+      by_contra hn
+      exact hl (by simp [eventLog, he, hn])
+    simp only [Model.Run.cutTime, he, hvk]
+    exact hv.tick_awake v t (List.mem_of_getElem? he)
+  | deliver v o t =>
+    have hvk : r.2.key a.signer = v := by
+      by_contra hn
+      exact hl (by simp [eventLog, he, hn])
+    simp only [Model.Run.cutTime, he, hvk]
+    exact hv.deliver_awake v o t (List.mem_of_getElem? he)
+  | restart v t =>
+    have hvk : r.2.key a.signer = v := by
+      by_contra hn
+      exact hl (by simp [eventLog, he, hn])
+    simp only [Model.Run.cutTime, he, hvk]
+    exact (hv.restart_at_wake v t (List.mem_of_getElem? he)).2.1
+
+open Classical in
+/-- Count actual participants: an honest non-holder who appears in the view
+must have voted awake in the lookback window and so counts as an opponent. -/
+private theorem outage_participant_margin (hv : (epbsSystem ep V).Valid r)
+    (hout : OutagePolicy r T b₀ b₁) (s : Nat)
+    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (hne : (r.2.sel (.c1 s)).Nonempty) {D : Declaration (Fintype.card V) Node}
+    (hseats : D.participants ⊆ r.2.sel (.c1 s)) :
+    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    (∀ a i, EmittedAt r a i → a.slot = s → r.2.point.HonestAt (r.2.key a.signer) d →
+      a ∈ D.held) →
+    (∀ k ∈ D.participants, r.2.point.HonestAt (r.2.key k) d →
+      ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s) →
+    D.participants.card < 2 * (D.participants.filter fun k =>
+      r.2.point.HonestAt (r.2.key k) d).card := by
+  intro d hheld hemit
+  let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+  let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+  let K := r.2.sel (.c1 s)
+  let R := (r.2.point.retain d).readyAt c d
+  let H := K.filter fun k => r.2.key k ∈ R
+  let B := K.filter fun k => r.2.key k ∈
+    ((r.2.point.retain d).awakeIn (max 0 (d - η)) d \ R) ∪ r.2.point.faultyAt d
+  let P := D.participants.filter fun k => r.2.point.HonestAt (r.2.key k) d
+  obtain ⟨hBH, _, hcast⟩ := outage_counted_casts hv hout s ht hne
+  have hHP : H ⊆ P := by
+    intro k hk
+    obtain ⟨hh, a, i, ha, hak, has⟩ := hcast k hk
+    exact Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨a, hheld a i ha has (hak ▸ hh), hak⟩, hh⟩
+  have hbad : D.participants \ H ⊆ B := by
+    intro k hk
+    obtain ⟨hp, hn⟩ := Finset.mem_sdiff.mp hk
+    refine Finset.mem_filter.mpr ⟨hseats hp, ?_⟩
+    by_cases hh : r.2.point.HonestAt (r.2.key k) d
+    · apply Finset.mem_union.mpr; left
+      refine Finset.mem_sdiff.mpr ⟨?_, fun hr => hn (Finset.mem_filter.mpr ⟨hseats hp, hr⟩)⟩
+      obtain ⟨a, i, ha, hak, has⟩ := hemit k hp hh
+      obtain ⟨Q, hQ, hQa, _⟩ := emittedAt_iff.mp ha
+      obtain ⟨_, _, hlo, hhi⟩ := head_cast_sends hv hQ hQa
+      rw [has] at hlo hhi
+      have hΔ := r.1.ΔAC_pos
+      have hη : 6 * r.1.ΔAC ≤ η := by
+        dsimp only [η]
+        nlinarith [mul_nonneg (Int.natCast_nonneg ep.k) hΔ.le]
+      have hd : d ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC := min_le_left _ _
+      have hi0 : 0 ≤ evtTime r i := (by positivity : 0 ≤ 4 * r.1.ΔAC * (s : Time)).trans hlo
+      have hid : evtTime r i ≤ d := hhi.trans (le_min (by linarith) ht)
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, evtTime r i,
+        max_le hi0 (by linarith), hid, hh, hak ▸ outage_emitted_awake hv ha⟩
+    · exact Finset.mem_union.mpr (Or.inr (by simpa only [EnvPoint.HonestAt, not_not] using hh))
+  have hsub : H ⊆ D.participants := hHP.trans (Finset.filter_subset ..)
+  have hsum := Finset.card_sdiff_add_card_eq_card hsub
+  have hlt : (D.participants \ H).card < H.card := (Finset.card_le_card hbad).trans_lt hBH
+  have hle := Finset.card_le_card hHP
+  change D.participants.card < 2 * P.card
+  omega
+
+open Classical in
+private theorem outage_successor_margin (hv : (epbsSystem ep V).Valid r)
+    (hout : OutagePolicy r T b₀ b₁) {a : HeadVote (Fintype.card V)} {j s : Nat}
+    (hs : a.slot = s + 1) {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j) (hqa : q.emittedHead = some a) :
+    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    q.heads.participants ⊆ r.2.sel (.c1 s) →
+    (∀ a i, EmittedAt r a i → a.slot = s → r.2.point.HonestAt (r.2.key a.signer) d →
+      a ∈ q.heads.held) →
+    (∀ k ∈ q.heads.participants, r.2.point.HonestAt (r.2.key k) d →
+      ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s) →
+    q.heads.participants.card < 2 * (q.heads.participants.filter fun k =>
+      r.2.point.HonestAt (r.2.key k) d).card := by
+  obtain ⟨hSend, _, hlo, _⟩ := head_cast_sends hv hq hqa
+  have hjh : evtTime r j ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+      (j + 1) hSend.2.1
+  have ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon := by
+    rw [hs] at hlo
+    push_cast at hlo
+    linarith [r.1.ΔAC_pos]
+  have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 s)
+  change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hsel
+  have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (hsel ▸
+    lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨r.2.key a.signer⟩))
+  exact outage_participant_margin hv hout s ht hne
+
 /-- Same-slot agreement through the stop uses only service through that stop. -/
 theorem outage_origins_same_slot (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
     (svc : ACServiceBefore r b₀) {s : Nat} {x z : Node}
@@ -169,6 +322,50 @@ private theorem outage_supporter_before_cast (hv : (epbsSystem ep V).Valid r)
 private def OutageVotesBefore (r : (epbsSystem ep V).Run) (b : Time) (j : Nat) : Prop :=
   ∀ s x, OriginBy r b s x → ∀ y i p a, i < j → evtTime r i ≤ b →
     HonestHeadAt r y i p a → s < a.slot → RunExtends r x a.target
+
+/-- When the origin is strictly older than the preceding slot, strict induction
+already puts every honest predecessor on its refined line. Replay those ballots
+and their receipts in the actual successor view. -/
+private theorem outage_older_origin_view (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    (svc : ACServiceBefore r b₀) {a : HeadVote (Fintype.card V)} {j s : Nat} {x : Node}
+    (votes : OutageVotesBefore r b₀ j) (hx : OriginBy r b₀ s x) (hs : s < a.slot - 1)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (ht : evtTime r j ≤ b₀) (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x) :
+    ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+      ∀ k ∈ H, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
+        Extends q.frame x c.target ∧ ∀ b ∈ q.heads.held, b.signer = k → b = c := by
+  have hv := clean.1
+  obtain ⟨hSend, htime, _, _⟩ := head_cast_sends hv hq hqa
+  have ha := emittedAt_iff.mpr ⟨q, hq, hqa, htime.symm ▸ hy⟩
+  have hFj := castFrame_root_above_cut clean hSend.2.1 hy hq hqa
+  have onLine {c i} (hc : EmittedAt r c i) (hcs : c.slot = a.slot - 1) :
+      RunExtends r x c.target := by
+    have hlt := emittedAt_time_lt hv hc ha (by omega : c.slot < a.slot)
+    have hij : i < j := by
+      by_contra! hji
+      exact hlt.not_ge (Family.evtTime_le_evtTime hv hji (emittedAt_lt_length hv hc))
+    obtain ⟨C, hC, hCc, hh⟩ := emittedAt_iff.mp hc
+    obtain ⟨p, hp⟩ := honestHeadAt_of_recorded hv hC hCc hh
+    exact votes s x hx _ i p c hij (hlt.le.trans ht) hp (hcs ▸ hs)
+  have target {c i} (hc : EmittedAt r c i) (hcs : c.slot = a.slot - 1) :=
+    cast_predecessor_target_stamp clean svc hq hqa hy ht hc (by omega)
+      (hF.trans (onLine hc hcs)) hFj
+  have hslot : a.slot = (a.slot - 1) + 1 := by omega
+  apply nextSlot_view_certificate hv svc hslot hq hqa (htime.symm ▸ hy) ht
+    (outage_successor_margin hv hout hslot hq hqa)
+  · intro c i hc hcs _
+    obtain ⟨B, hB, hBr, _⟩ := target hc hcs
+    have hb : ∃ B ∈ q.frame.tree, B.root = c.target.root := ⟨B, hB, hBr⟩
+    have hxΦ := castFrame_mem_between clean hq hqa hy hF (onLine hc hcs) hb
+    exact castFrame_extends_of_run clean hSend.2.1 hy hq hqa hxΦ hb (onLine hc hcs)
+  · intro _ _ W hblocks p e ℓ he hℓ hfr hjoin hrow henv c i hc hcs _
+    obtain ⟨B, hB, hBr, hBs, hpending, u, hu, hb⟩ := target hc hcs
+    have hbW := hblocks hb
+    refine ⟨⟨B, hB, hBr, hBs, hpending⟩, ⟨B, u, hbW, hBr, hu⟩, fun hfull => ?_⟩
+    obtain ⟨P, v, hP, hv, hbind⟩ := cast_predecessor_envelope_stamp clean svc hq hqa ha ht hc
+      (by omega) hfull he hℓ hfr hjoin (tallyDelta_eq e ▸ hrow) hB hBr
+    exact ⟨P, v, B, u, henv hP, hv, hbW, hBr, hbind⟩
 
 private theorem outage_compatible_of_event (clean : CleanRun r)
     (hout : OutagePolicy r T b₀ b₁) (svc : ACServiceBefore r b₀)
