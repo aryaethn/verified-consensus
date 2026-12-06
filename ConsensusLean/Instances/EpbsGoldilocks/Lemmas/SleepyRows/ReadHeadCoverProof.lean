@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadExten
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWildcardCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainProof
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
@@ -29,10 +31,10 @@ selection has `s ≤ m`.
 * `s ≤ m`: every slot-`(m+1)` honest ballot is above `c` (`headExtends`, a premise), so the
   majority replay covers `x` (`headRead_extends_of_update_window`).
 * `s ∈ {m+1, m+2}` (same-slot optimistic records): the record's own lock covers `x`
-  (`headRead_extends_of_lock`), or, once the lock was clipped, a strict majority of the
+  (`headRead_extends_of_lock`), or, once the lock was clipped, a wildcard cover of the
   score view (`SameSlotCoverAt`).
-Named inputs: the walk domain at `k` (`ReadDomainAt`), the read's block in the read frame with
-slot at most `s` (`ReadFrameAt`), the lock or the score-view majority at `k`
+Named inputs: the walk domain at `k` (`ReadDomainAt`), the read's root in the read frame with
+older resolved splits (`ReadFrameAt`), the lock or the score-view wildcard cover at `k`
 (`SameSlotCoverAt`), and reads before the slot-1 update (`EarlyReadCover`). -/
 
 public section
@@ -41,8 +43,8 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 
-/-- **Named input: the earlier read is a block of the read frame of slot at most its record's
-selection slot.** -/
+/-- **Named input: the earlier read is rooted in the read frame, and every resolved split at or
+below it is older than the read clock's slot.** -/
 def ReadFrameAt (r : (epbsSystem ep V).Run) : Prop :=
   ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
     ∀ j₀ q s, j₀ < i →
@@ -51,8 +53,8 @@ def ReadFrameAt (r : (epbsSystem ep V).Run) : Prop :=
     let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
     ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
       (∃ X ∈ Φ.tree, X.root = x.root) ∧
-        (∀ X ∈ Φ.tree, X.root = x.root → X.slot ≤ s ∧ (x.status ≠ .pending → X.slot < s)) ∧
-        s ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time
+        ∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ ⟨C.root, st⟩ x →
+          C.slot < (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time
 
 theorem readFrameAt_iff {r : (epbsSystem ep V).Run} : ReadFrameAt r ↔
     ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
@@ -62,64 +64,41 @@ theorem readFrameAt_iff {r : (epbsSystem ep V).Run} : ReadFrameAt r ↔
       let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
       ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
         (∃ X ∈ Φ.tree, X.root = x.root) ∧
-          (∀ X ∈ Φ.tree, X.root = x.root → X.slot ≤ s ∧ (x.status ≠ .pending → X.slot < s)) ∧
-          s ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time :=
+          ∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ ⟨C.root, st⟩ x →
+            C.slot < (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time :=
   Iff.rfl
 
-/-- The score view of the raw head walk at a read and a strict majority of unique resolved
-votes in it for exact extensions of `x` (the vote premise of `headReadAtCut_extends_of_majority`).
--/
-def ScoreMajority (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : Prop :=
-  let L := Reads.atCut r y k
-  let sp := Family.params L
-  let Φ := Goldilocks.Node.frame L.node
-  let s := sp.slot L.time
-  let W := if sp.ts s + 2 * sp.Δ ≤ L.time then L.node.ac.headView Φ s ⊤
-    else AC.views sp L.node.ac Φ L.time true
-  ∃ S : Finset (Fin sp.n), S ⊆ W.participants ∧ W.participants.card < 2 * S.card ∧
-    ∀ v ∈ S, ∃ c ∈ W.held, c.signer = v ∧ c ∈ W.support ∧ Extends Φ x c.target ∧
-      ∀ d ∈ W.held, d.signer = v → d = c
-
-theorem scoreMajority_iff {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {x : Node} :
-    ScoreMajority r y k x ↔
-    let L := Reads.atCut r y k
-    let sp := Family.params L
-    let Φ := Goldilocks.Node.frame L.node
-    let s := sp.slot L.time
-    let W := if sp.ts s + 2 * sp.Δ ≤ L.time then L.node.ac.headView Φ s ⊤
-      else AC.views sp L.node.ac Φ L.time true
-    ∃ S : Finset (Fin sp.n), S ⊆ W.participants ∧ W.participants.card < 2 * S.card ∧
-      ∀ v ∈ S, ∃ c ∈ W.held, c.signer = v ∧ c ∈ W.support ∧ Extends Φ x c.target ∧
-        ∀ d ∈ W.held, d.signer = v → d = c := Iff.rfl
-
 /-- **Named input: a same-slot record is covered at the read cut by its own lock, or by the
-score view.** The record's lock is still held unexpired above `x` (the lock route,
+score view's wildcard cover.** For an optimistic selection (`s` is the selection's slot). The
+record's lock is still held unexpired above `x` (the lock route,
 `written_lock_retained` with `ReadDomainAlong`), or, after the lock was clipped (a selection
-before the reader's own payload sample), the read's score view has a strict majority above `x`
-(the status-vote route). -/
+before the reader's own payload sample), the read's score view has a wildcard cover above `x`
+(`ReadWildcardCover`, the status-vote route). -/
 def SameSlotCoverAt (r : (epbsSystem ep V).Run) : Prop :=
   ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
     ∀ j₀ q s, j₀ < i →
       SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
+      s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) →
     let x := confirmedReadAtCut r y i
     let L := Reads.atCut r y k
     let Φ := Goldilocks.Node.frame L.node
     (Family.params L).slot L.time ≤ s + 1 → ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
       (∃ l₀ : Lock, l₀ ∈ L.node.ac.locks ∧ (Family.params L).slot L.time ≤ l₀.expiry ∧
         (∃ C ∈ Φ.tree, C.root = l₀.target.root) ∧ Extends Φ x l₀.target) ∨
-      ScoreMajority r y k x
+      ReadWildcardCover r y k x
 
 theorem sameSlotCoverAt_iff {r : (epbsSystem ep V).Run} : SameSlotCoverAt r ↔
     ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
       ∀ j₀ q s, j₀ < i →
         SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
+        s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) →
       let x := confirmedReadAtCut r y i
       let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
       (Family.params L).slot L.time ≤ s + 1 → ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
         (∃ l₀ : Lock, l₀ ∈ L.node.ac.locks ∧ (Family.params L).slot L.time ≤ l₀.expiry ∧
           (∃ C ∈ Φ.tree, C.root = l₀.target.root) ∧ Extends Φ x l₀.target) ∨
-        ScoreMajority r y k x := Iff.rfl
+        ReadWildcardCover r y k x := Iff.rfl
 
 /-- **Named input: `ReadHeadCover` for read cuts before the slot-1 update `t_2 + 2Δ`.** -/
 def EarlyReadCover (r : (epbsSystem ep V).Run) : Prop :=
@@ -137,7 +116,7 @@ theorem earlyReadCover_iff {r : (epbsSystem ep V).Run} : EarlyReadCover r ↔
       RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k) := Iff.rfl
 
 /-- A logged entry belongs to an event of its node. -/
-private theorem eventLog_node {r : (epbsSystem ep V).Run} {y : V} {j p : Nat}
+theorem eventLog_node {r : (epbsSystem ep V).Run} {y : V} {j p : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y j))} (h : (eventLog r y j)[p]? = some e) :
     ∃ ev, r.2.events[j]? = some ev ∧ ev.node = y := by
   unfold eventLog at h
@@ -236,9 +215,9 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
       (honestCut_of_le hv (Nat.succ_le_of_lt hj₀) hci).2
     have hcE : EventWithin r k (Reads.atCut r y i).node.ac.latestConfirmed :=
       ⟨y, j₀, q, by omega, hy0, confirmedEvent_iff_exists_slot.mpr ⟨s, hS⟩⟩
-    obtain ⟨m, g, hg, hgk, hRead, hum, hmu, hjoin, ht1, ht2, -⟩ :=
+    obtain ⟨m, g, hg, hgk, hRead, hum, hmu, hjoin, ht1, ht2, hbef⟩ :=
       readWindow_of_readyCut hv hk (not_lt.mp hE)
-    obtain ⟨hxΦ, hxs, hsk⟩ := readFrameAt_iff.mp hFrame y i k hik hi hk j₀ q s hj₀ hS hF
+    obtain ⟨hxΦ, hsplit⟩ := readFrameAt_iff.mp hFrame y i k hik hi hk j₀ q s hj₀ hS hF
     have hterm := readDomainAt_iff.mp hAt y i k hik hi hk hF
     by_cases hsm : s ≤ m
     · -- the majority route
@@ -246,7 +225,7 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
       have hFg := runExtends_trans (finalized_pending_runExtends hv hclean.2 hgk.le hck)
         (runExtends_of_honestCut hv hck (hanch _ hxΦ))
       refine headRead_extends_of_update_window hrun hsvc hfr hsafe hg hRead hum hmu hjoin hgk
-        hk.1 le_rfl hcE hxcR hFg hxΦ (fun X hX hXr => (hxs X hX hXr).1.trans hsm) ?_ ⟨ht1, ht2⟩
+        hk.1 le_rfl hcE hxcR hFg hxΦ hsplit ?_ ⟨ht1, ht2⟩
         hterm
       intro a j ha has
       obtain ⟨q', hq', hqa, hqh⟩ := emittedAt_iff.mp ha
@@ -266,44 +245,48 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
         unfold updateTime at ht2
         push_cast at hts
         linarith
-      rcases sameSlotCoverAt_iff.mp hSame y i k hik hi hk j₀ q s hj₀ hS hsl hF with
+      -- the record is an optimistic selection of its own slot: a regular one of slot `s ≥ m+1`
+      -- happens at `updateTime s`, after every event of the reader before `k`
+      have hopt : s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) := by
+        obtain ⟨hs0, hs1 | hs1⟩ := slottedConfirmation_time hv hS
+        · have h0 : (0 : Time) ≤ evtTime r j₀ := le_trans (by positivity) hs0
+          have hge := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j₀)) h0
+            (s : Int)).mp hs0
+          have hlt : ¬ ((s : Int) + 1 ≤ (Family.params (Reads.atCut r y j₀)).slot
+              (evtTime r j₀)) := fun h => by
+            have := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j₀)) h0
+              ((s : Int) + 1)).mpr h
+            change 4 * r.1.ΔAC * ((s : Int) + 1) ≤ _ at this
+            linarith
+          omega
+        · exfalso
+          obtain ⟨ev, hev, hn⟩ := eventLog_node he
+          have := hbef j₀ (by omega) ev hev hn
+          rw [← Family.evtTime_of hev, hs1] at this
+          unfold updateTime at this
+          push_cast at this
+          have : (s : Int) < m + 1 := by nlinarith
+          omega
+      rcases sameSlotCoverAt_iff.mp hSame y i k hik hi hk j₀ q s hj₀ hS hopt hsl hF with
         ⟨l₀, hl₀, hexp, hroot, hxl⟩ | hmaj
       · exact headRead_extends_of_lock hrun hsvc hfr hsafe hck hcE hxcR hxΦ
           ⟨hl₀, hexp, hroot, hxl⟩ hterm
-      -- the status-vote route: the exact replay on the score view's majority
+      -- the status-vote route: the exact replay on the score view's wildcard cover
       obtain ⟨-, hR, -, -⟩ := rawFrame_wellFormed r y k
       have hdom := walkSpan_domain hrun hfr hsafe hck hcE hxcR
         (AC.anchor (Family.params (Reads.atCut r y k)) (Reads.atCut r y k).node.ac
           (Goldilocks.Node.frame (Reads.atCut r y k).node) (Reads.atCut r y k).time) hterm
-      refine headReadAtCut_extends_of_majority ⟨anchor_comparable_atCut_raw r hrun hsvc hfr
+      refine headReadAtCut_extends_of_wildcardCover ⟨anchor_comparable_atCut_raw r hrun hsvc hfr
         hsafe hck le_rfl hk.1 hxΦ hcE hxcR (Reads.atCut r y k).time, hdom,
-        fun C hC st hst hac hcx => ?_, scoreMajority_iff.mp hmaj⟩
-      refine ⟨?_, fun _ hfull => ?_⟩
-      · rcases Relation.ReflTransGen.cases_head hcx with hcx' | ⟨w, hw, hwx⟩
-        · obtain ⟨X, hX, hXr⟩ := hxΦ
-          have hXC : X = C := hR hX hC (hXr.trans (congrArg Node.root hcx'.symm))
-          have hst' : (confirmedReadAtCut r y i).status ≠ .pending := by
-            rw [← hcx']; exact hst
-          have := (hxs X hX hXr).2 hst'
-          rw [hXC] at this
-          omega
-        · obtain ⟨B, hB, hBr, ⟨hp, -, -⟩ | ⟨hwp, D, hD, hDr, hbind⟩⟩ := hw
-          · exact absurd hp hst
-          obtain rfl : B = C := hR hB hC hBr
-          obtain ⟨wr, ws⟩ := w
-          simp only at hwp hDr
-          subst hwp hDr
-          obtain ⟨X, hX, hXr, hle⟩ := slot_le_of_extends hR hwx hD rfl
-          have h1 := (hxs X hX hXr).1
-          have h2 := hbind.2.1
-          omega
-      · subst hfull
-        obtain ⟨B, hB, hBr, hcase⟩ := hdom _ hac hcx
-        rcases hcase with hp | ⟨hready, -⟩
-        · simp at hp
-        obtain ⟨P, hP, hPB, -⟩ := hready rfl
-        obtain rfl : B = C := hR (Goldilocks.Frame.viableTree_subset hB) hC hBr
-        exact ⟨P, hP, hPB⟩
+        fun C hC st hst hac hcx => ?_, hmaj⟩
+      refine ⟨hsplit C hC st hst hcx, fun _ hfull => ?_⟩
+      subst hfull
+      obtain ⟨B, hB, hBr, hcase⟩ := hdom _ hac hcx
+      rcases hcase with hp | ⟨hready, -⟩
+      · simp at hp
+      obtain ⟨P, hP, hPB, -⟩ := hready rfl
+      obtain rfl : B = C := hR (Goldilocks.Frame.viableTree_subset hB) hC hBr
+      exact ⟨P, hP, hPB⟩
   rcases (Compat.recordWrite_iff.mp hw).2 with ⟨U, hU, hsel, -⟩ | ⟨q', hq', hkind, -, hsel, -⟩
   · exact main _ (slottedConfirmation_iff.mpr ⟨e, he, ℓ, hcut, Or.inr ⟨rfl, U, hU, hsel⟩⟩)
   · exact main _ (SlottedConfirmation.of_regular he hcut hq' hkind rfl hsel)
@@ -327,6 +310,25 @@ theorem sleepy_read_extension_of_inputs {r : (epbsSystem ep V).Run} (hrun : Slee
       RunExtends r (confirmedReadAtCut r y i) (confirmedReadAtCut r y j) :=
   read_extension_of_headCover hrun.1 hsafe
     (readHeadCover_of_inputs hrun hsvc hfr hsafe hext hAt hFrame hSame hEarly)
+
+/-- **Directional read extension on the Sleepy path, with the walk domain discharged**
+(`readDomainAt_of_sleepy`). The remaining named inputs are `ReadFrameAt`, `SameSlotCoverAt`
+and `EarlyReadCover`. -/
+theorem sleepy_read_extension {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
+    (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
+      CompatibleNodes r x y)
+    (hext : ∀ y i p s x, r.2.point.HonestAt y (evtTime r i) → SlottedConfirmation r y i p s x →
+      ∀ w (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j))))
+        (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
+        (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
+        s < a.slot → RunExtends r x a.target)
+    (hFrame : ReadFrameAt r) (hSame : SameSlotCoverAt r) (hEarly : EarlyReadCover r) :
+    ∀ y i j, i ≤ j → ReadyCut r y i → ReadyCut r y j →
+      RunExtends r (confirmedReadAtCut r y i) (confirmedReadAtCut r y j) :=
+  sleepy_read_extension_of_inputs hrun hsvc hfr hsafe hext
+    (readDomainAt_of_sleepy hrun hfr hsafe) hFrame hSame hEarly
 
 end Consensus.EpbsGoldilocks
 
