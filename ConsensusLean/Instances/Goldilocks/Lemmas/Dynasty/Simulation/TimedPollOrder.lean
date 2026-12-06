@@ -26,7 +26,7 @@ private theorem admissionCuts_att_mem (as : List (FG.Att sp.n)) {a : FG.Att sp.n
     · cases hm; exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (ih hm)
 
-theorem updateCuts_attestation_source (release : Fin sp.n → Time → Bool)
+private theorem updateCuts_attestation_source (release : Fin sp.n → Time → Bool)
     (st : AsChainShape.State sp R binding) {p : Nat} {a : FG.Att sp.n}
     (hp : (updateCuts st ++ updateAdmissions release st)[p]? =
       some (.fg (.attestation a))) :
