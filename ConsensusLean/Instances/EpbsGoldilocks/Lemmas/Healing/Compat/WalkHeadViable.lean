@@ -6,8 +6,11 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
@@ -347,6 +350,48 @@ theorem older_binding_in_voter_domain {sp : ACParams} {q : Tally sp.n}
   | pending => exact hs.2.2.elim
   | full => exact Or.inl hsDomain
   | empty => exact Or.inr hsDomain
+
+/-- **Cast viability from the non-floor anchor case.** The logged receipt state supplies
+availability and the finalized-floor case as facts about the recorded domain. The walk itself
+may be replayed on the presentation state, without identifying its receipt pools with the
+logged state's. -/
+theorem walk_beacon_viable_or_gate_of_receipts {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a) (hs : 0 < a.slot)
+    (hV : q.frame.viableHeads.Nonempty)
+    (hLock : ∀ aq dq, q.walkDomain = some (aq, dq) → aq ≠ ⟨q.frame.F.root, .pending⟩ →
+      dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∀ A, WalkInput sp q false A →
+      let H := AC.beacon sp q.frame (AC.walk sp A q.frame q.time false).2.1
+      H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+        C.parent = some H.root ∧ C.slot = sp.slot q.time := by
+  intro sp A hA
+  have hD : ∃ aq dq, (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
+      some (aq, dq) := ⟨_, _, rfl⟩
+  rw [hA] at hD
+  obtain ⟨aq, dq, hD⟩ : ∃ aq dq, q.walkDomain = some (aq, dq) := hD
+  obtain ⟨R, hR, -, hready, hEarly⟩ := walkHeadReceipts hv hq hqa hs
+  have hΦ := deadline_cast_frame_ok hv hq hqa
+  obtain ⟨-, -, hslot, -, _⟩ := walkInput_of_head_cast r hv hq hqa
+  have hslots : ∀ B ∈ q.frame.tree, B.slot ≤ sp.slot q.time :=
+    hslot ▸ cast_frame_slot_le hv hq hqa
+  obtain ⟨e, he, -⟩ := cast_event r hv hq hqa
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  have hKeep := (tally_frame_retained r.2 hv y j hj q hq).2
+  have hBind : BoundTree q.frame.tree := by
+    have hB := boundTree_erase
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+    exact boundTree_iff.mpr fun B hB' C hC => boundTree_iff.mp hB B (hKeep hB') C (hKeep hC)
+  apply walk_beacon_viable_or_gate hA hD hΦ.finite hΦ.coherent hslots
+  · by_cases hf : aq = ⟨q.frame.F.root, .pending⟩
+    · subst aq
+      exact ⟨floor_in_voter_domain hR hD hΦ hV
+        (fun W hW hw => (hEarly W hW hw).1 _ hΦ.rooted.1 (hΦ.rooted.2 W hW)), Or.inl rfl⟩
+    · exact hLock aq dq hD hf
+  · exact fun _ hB hd hnv hold =>
+      older_binding_in_voter_domain hR hD hΦ.coherent hBind hready hEarly hB hd hnv hold
 
 end Consensus.EpbsGoldilocks
 

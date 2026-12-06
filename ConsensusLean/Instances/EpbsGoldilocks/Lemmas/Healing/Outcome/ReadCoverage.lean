@@ -352,19 +352,19 @@ theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
       omega)
   exact hExpiry
 
-/-- Split the raw-head obligation at the time of the writer, not the time of the
-earlier read. A write exactly at the deadline belongs to the pre-base case. -/
+/-- Split the raw-head obligation by the writer's time relative to the confirmation
+base, not the earlier read's time. A write exactly at the base is pre-base. -/
 theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
-    {d : Time} {y : V} {j k : Nat} (hj : HonestCut r y j)
+    {b : Time} {y : V} {j k : Nat} (hj : HonestCut r y j)
     (pre : (∀ e < j, ∀ p m,
       ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m →
-        evtTime r e ≤ d) → HealedHeadCovers r y k (confirmedReadAtCut r y j))
-    (post : ∀ e < j, ∀ p m, d < evtTime r e → r.2.point.HonestAt y (evtTime r e) →
+        evtTime r e ≤ b) → HealedHeadCovers r y k (confirmedReadAtCut r y j))
+    (post : ∀ e < j, ∀ p m, b < evtTime r e → r.2.point.HonestAt y (evtTime r e) →
       ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m →
       HealedHeadCovers r y k (confirmedReadAtCut r y j)) :
     HealedHeadCovers r y k (confirmedReadAtCut r y j) := by
   classical
-  by_cases h : ∃ e < j, ∃ p m, d < evtTime r e ∧
+  by_cases h : ∃ e < j, ∃ p m, b < evtTime r e ∧
       ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m
   · obtain ⟨e, hej, p, m, he, hw⟩ := h
     have ht : evtTime r e ≤ r.2.cutTime j := cutTime_le hv (by omega) hj.1
@@ -377,15 +377,15 @@ theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
 its actual indexed confirmation. Otherwise the latest write is at or before the base,
 so `PreBaseTipCovered` supplies the source, without assuming the reader held its lock. -/
 theorem healedQ_of_nonfloor_read (hv : (epbsSystem ep V).Valid r)
-    {g d z : Time} {y : V} {j : Nat} (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
+    {g b d z : Time} {y : V} {j : Nat} (pre : PreBaseTipCovered r g b z d (fun _ _ => True))
     (ready : ReadyCut r y j) (hd : d < r.2.cutTime j) (hjz : r.2.cutTime j ≤ z)
     (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
-    ∃ q, HealedQ r g d z (fun _ _ => True) q ∧ RunExtends r (confirmedReadAtCut r y j) q := by
+    ∃ q, HealedQ r g b z (fun _ _ => True) q ∧ RunExtends r (confirmedReadAtCut r y j) q := by
   have hj : HonestCut r y j := ⟨ready.1, ready.2.1⟩
   have pre' := preBaseTipCovered_iff.mp pre y j ready hd hjz hne
   rcases Compat.latestConfirmed_writer r hv y j with hgen | ⟨a, ha, p, e, he, ℓ, hc, hw⟩
   · exact pre' (Or.inl hgen)
-  by_cases hda : d < evtTime r a
+  by_cases hda : b < evtTime r a
   · have hw' : ConfirmedEvent r y a p (Reads.atCut r y j).node.ac.latestConfirmed := by
       refine ⟨e, he, ℓ, hc, ?_⟩
       rcases (Compat.recordWrite_iff.mp hw).2 with ⟨U, hU, hsel, -⟩ | ⟨w, hw, hk, -, hsel, -, -⟩
@@ -399,6 +399,36 @@ theorem healedQ_of_nonfloor_read (hv : (epbsSystem ep V).Valid r)
     exact ⟨_, healedQ_iff.mpr (Or.inr (confRecord_iff.mpr
       ⟨y, a, p, m, hm, hda, ht.trans hjz, hon, trivial⟩)), runExtends_of_honestCut hv hj hpath⟩
   · exact pre' (Or.inr ⟨a, ha, le_of_not_gt hda, p, e, he, ℓ, hc, hw⟩)
+
+/-- Compare the earlier nonfloor tip with a reader lock by following it back to its writer.
+Only locks written at or before the confirmation base need a separate comparison. -/
+theorem readTip_comparable_of_lock_origin (clean : CleanRun r) {g aR b d z : Time} {u : Nat}
+    (drained : DrainedAt ep r g aR u z) (status : EffStatusCarried r (ResetSources r g z) z)
+    (carry : CarriedOn r g z b z (fun _ _ => True))
+    (same : SameSlotConfirmationsComparable r b z (fun _ _ => True))
+    (pre : PreBaseTipCovered r g b z d (fun _ _ => True))
+    {y : V} {j k : Nat} (hjk : j ≤ k) (hj : ReadyCut r y j) (hk : HonestCut r y k)
+    (hd : d < r.2.cutTime j) (hkz : r.2.cutTime k ≤ z)
+    (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
+    {l : Lock} {i p : Nat} {w : Node} (hik : i < k)
+    (write : ConfirmedEventAt r y i p w l.slot) (hlw : RunExtends r l.target w)
+    (old : evtTime r i ≤ b → CompatibleNodes r (confirmedReadAtCut r y j) l.target) :
+    CompatibleNodes r (confirmedReadAtCut r y j) l.target := by
+  have : Nonempty V := ⟨y⟩
+  by_cases hb : b < evtTime r i
+  swap
+  · exact old (le_of_not_gt hb)
+  have ht := cutTime_le clean.1 (Nat.succ_le_of_lt hik) hk.1
+  have hon : r.2.point.HonestAt y (evtTime r i) :=
+    fun hf => hk.2 (r.2.point.faultyAt_mono ht hf)
+  obtain ⟨q, hq, hxq⟩ := healedQ_of_nonfloor_read clean.1 pre hj hd
+    ((cutTime_le clean.1 hjk hk.1).trans hkz) hne
+  have hwq : HealedQ r g b z (fun _ _ => True) w := healedQ_iff.mpr (Or.inr
+    (confRecord_iff.mpr ⟨y, i, p, l.slot, write, hb, ht.trans hkz, hon, trivial⟩))
+  apply nodesComparable_iff.mp
+  rcases healedQ_compatible clean.1 clean.2 drained status carry same hq hwq with hqw | hwq
+  · exact nodesComparable_of_common clean.1 clean.2 (runExtends_trans hxq hqw) hlw
+  · exact nodesComparable_of_common clean.1 clean.2 hxq (runExtends_trans hlw hwq)
 
 /-- Both kinds of healed source carry their exact refined prefixes to honest
 ballots strictly after the source slot. This does not claim that a particular
@@ -480,20 +510,20 @@ open Family Goldilocks in
 /-- A completed score window after a source of the earlier read supplies raw-head
 coverage. The source must be strictly older than the score slot: same-slot and
 pre-freeze reads cannot use this argument. -/
-theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b d z : Time} {u : Nat}
-    (drained : DrainedAt ep r g b u z) {avail : PayloadId → Time → Prop}
+theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g aR b d z : Time} {u : Nat}
+    (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail)
-    (carry : CarriedOn r g z d z (fun _ _ => True))
-    (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
+    (carry : CarriedOn r g z b z (fun _ _ => True))
+    (pre : PreBaseTipCovered r g b z d (fun _ _ => True))
     {y : V} {i j k s : Nat} (hjk : j ≤ k) (hj : ReadyCut r y j) (hd : d < r.2.cutTime j)
     (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
     (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
     (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 3 * r.1.ΔAC)))
     (hik : i < k) (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
     (older : ∀ q, RunExtends r (confirmedReadAtCut r y j) q →
-      HealedQ r g d z (fun _ _ => True) q →
+      HealedQ r g b z (fun _ _ => True) q →
       (∃ l n, ResetSources r g z l n ∧ RunExtends r q (effTarget r l) ∧ l.slot < s) ∨
-        ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
+        ∃ v e p m, ConfirmedEventAt r v e p q m ∧ b < evtTime r e ∧ evtTime r e ≤ z ∧
           r.2.point.HonestAt v (evtTime r e) ∧ m < s) :
     let x := confirmedReadAtCut r y j
     (¬ RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ →
