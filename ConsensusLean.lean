@@ -286,6 +286,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envel
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EnvelopeInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Evidence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.History
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Network
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Operations
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
