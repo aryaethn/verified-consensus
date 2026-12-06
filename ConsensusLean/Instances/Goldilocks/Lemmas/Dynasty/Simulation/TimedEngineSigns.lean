@@ -13,7 +13,7 @@ open Consensus.Model (pubOf protoOf)
 
 variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
 
-private theorem pollCuts_of_signature (release : Fin sp.n → Time → Bool)
+theorem pollCuts_of_signature (release : Fin sp.n → Time → Bool)
     (st : AsChainShape.State sp R binding) {a : FG.Att sp.n}
     (hd : (pollAdmitted release st).envelope.fgDue = true)
     {C : Blk sp} {record : FG.Record}
