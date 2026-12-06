@@ -120,6 +120,59 @@ theorem confirmed_read_writer (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
   obtain ⟨m, hm⟩ := hevent.at
   exact ⟨a, ha, p, m, hon, hm, runExtends_of_honestCut hv hj hrec⟩
 
+open Family Goldilocks in
+/-- In the score window of `s`, a local confirmation is either from an older slot or
+an optimistic selection no more than one batch behind the later cut's slot. At the
+right boundary only the reader's own events are required to precede the next update. -/
+theorem healed_writer_in_score_window (hv : (epbsSystem ep V).Valid r)
+    {y : V} {e p k s m : Nat} {q : Node} (hek : e < k)
+    (write : ConfirmedEventAt r y e p q m)
+    (hcut : r.2.cutTime k ≤ 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)
+    (h0 : 0 ≤ r.2.cutTime k)
+    (before : ∀ i < k, ∀ ev, r.2.events[i]? = some ev → ev.node = y →
+      ev.time < 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC) :
+    m < s ∨
+      (let sp := params (Reads.atCut r y e)
+      let t := evtTime r e
+      (params (Reads.atCut r y k)).slot (r.2.cutTime k) ≤ m + 1 ∧
+        ∃ (en : LogEntry sp) (ℓ : ACLabel (epbsAC sp)), ∃ U,
+          (eventLog r y e)[p]? = some en ∧ en.cut = .ac ℓ ∧
+          sp.slot t = m ∧ OptimisticInput en ℓ t U ∧
+          Confirmation.optimisticSelect sp (eraseFrame ℓ.frame) t (AC.joined sp U t)
+            (AC.veto sp U (eraseFrame ℓ.frame) t)
+            (U.headView (eraseFrame ℓ.frame) (sp.slot t) ⊤) = some q) := by
+  by_cases hm : m < s
+  · exact Or.inl hm
+  obtain ⟨en, hen, ℓ, hc, casesWrite⟩ := confirmedEventAt_iff.mp write
+  have hms : (s : Int) ≤ m := by exact_mod_cast not_lt.mp hm
+  have hΔms := mul_nonneg (le_of_lt r.1.ΔAC_pos) (sub_nonneg.mpr hms)
+  refine Or.inr ⟨?_, ?_⟩
+  · by_contra! h
+    have ht := (ProtocolBlocks.ts_le_iff_le_slot (params (Reads.atCut r y k)) h0
+      ((m + 2 : Nat) : Int)).mpr (by omega)
+    change 4 * r.1.ΔAC * ((m + 2 : Nat) : Int) ≤ _ at ht
+    push_cast at ht hcut
+    nlinarith only [ht, hcut, r.1.ΔAC_pos, hΔms]
+  · rcases casesWrite with hr | ⟨hslot, U, hU, hsel⟩
+    · obtain ⟨ev, hev, hnode⟩ : ∃ ev, r.2.events[e]? = some ev ∧ ev.node = y := by
+        unfold eventLog at hen
+        cases h : r.2.events[e]? with
+        | none => simp [h] at hen
+        | some ev =>
+          refine ⟨ev, rfl, ?_⟩
+          cases ev <;> simp only [h] at hen <;> split_ifs at hen with hy
+          all_goals first | exact hy.symm | simp at hen
+      have hbefore := before e hek ev hev hnode
+      rw [← evtTime_of hev] at hbefore
+      obtain ⟨w, hw, hkind, hslot, _⟩ := hr
+      have hw' : w ∈ Reads.talliesAt r y e :=
+        (mem_talliesAt_iff hv).mpr ⟨p, en, hen, by rwa [tallyDelta_eq]⟩
+      have ht := ((tallyRead_timing hv (List.getElem?_eq_some_iff.mp hev).1 hw').1 hkind).1
+      rw [hslot] at ht
+      push_cast at hbefore
+      nlinarith only [ht, hbefore, hΔms]
+    · exact ⟨en, ℓ, U, hen, hc, hslot, hU, hsel⟩
+
 /-- A prefix is covered at the read cut if it is already finalized or the raw
 head extends it in the current frame. The first case also allows pruning. -/
 def HealedHeadCovers (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : Prop :=
@@ -287,13 +340,12 @@ theorem healedHeadCovers_of_floor_or_stored_lock (clean : CleanRun r) {y : V} {k
     ⟨hdom, hz, hexp, hroot, extends_of_erase subset_rfl hpath⟩)
 
 open Family Goldilocks in
-/-- From a prefix of a live writer lock, a read before the first unlock batch strictly after
+/-- From a prefix of a stored writer lock, a read before the first unlock batch strictly after
 that lock's slot does not need ballot opposition evidence. Domain is still required at each
 call and at the read: later projections can shorten the lock even without unlock. -/
 theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
     (hik : i ≤ k) (hk : HonestCut r y k) {x : Node} {seed : Lock}
-    (hseed : let L := Reads.atCut r y i
-      seed ∈ AC.live (params L) L.node.ac (Goldilocks.Node.frame L.node) L.time)
+    (hseed : seed ∈ (Reads.atCut r y i).node.ac.locks)
     (hx : RunExtends r x seed.target)
     (expiry : (params (Reads.atCut r y k)).slot (r.2.cutTime k) ≤ seed.expiry)
     (batch : (params (Reads.atCut r y k)).slot (r.2.cutTime k) ≤ seed.slot + 1)
@@ -310,20 +362,12 @@ theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
       ∀ z, { seed with target := z } ∈ L.node.ac.locks → RunExtends r x z →
         AC.domain (params L) L.node.ac Φ Φ.tree x) :
     HealedHeadCovers r y k x := by
-  obtain ⟨stored, hstored, _, _, hslot, hfast, hexpiry, _, hclip⟩ := AC.mem_live hseed
-  have hi := honestCut_of_le clean.1 hik hk
-  have hxs := runExtends_trans hx (runExtends_of_honestCut clean.1 hi hclip)
-  have hExpiry := hexpiry ▸ expiry
-  have hmeta (z : Node) : { seed with target := z } = { stored with target := z } := by
-    cases seed
-    cases stored
-    simp_all
   refine healedHeadCovers_of_floor_or_stored_lock clean hk
-    (floor_or_stored_lock_of_retention clean hik hk hstored hxs ?_)
+    (floor_or_stored_lock_of_retention clean hik hk hseed hx ?_)
     (fun z hz hxz => ⟨(params_slot_mono (Reads.atCut r y k)
-      (key_time_queuedHeads r clean.1 y hk.1).2.2.1).trans hExpiry, live z (hmeta z ▸ hz) hxz⟩)
+      (key_time_queuedHeads r clean.1 y hk.1).2.2.1).trans expiry, live z hz hxz⟩)
   intro j hij hjk hnf p e he ℓ hc z hz hxz
-  have hd := calls j hij hjk hnf p e he ℓ hc z (hmeta z ▸ hz) hxz
+  have hd := calls j hij hjk hnf p e he ℓ hc z hz hxz
   let st := fgBeforeCall r y j p
   have hr := reachable_fgBeforeCall (r := r) y j p
   have hFrame : ℓ.frame = st.toFrame := acCall_frame_eq_replay he hc
@@ -348,13 +392,11 @@ theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
     rw [hFrame] at hxroot ⊢
     exact runExtends_to_frame clean.1 clean.2 (L := Reads.atCut r y j) hr hsub hxroot hroot hxz
   have hσ := params_slot_mono (Reads.atCut r y j) (cutTime_le clean.1 (Nat.succ_le_of_lt hjk) hk.1)
-  have hb : (params (Reads.atCut r y j)).slot (evtTime r j) ≤ stored.slot + 1 :=
-    hslot ▸ hσ.trans batch
-  refine logged_call_keeps_healed_lock (l := { stored with target := z }) clean.1 he hc hfloor hd
-    hz (hσ.trans ?_) hpath (fun _ _ h => by
-      change stored.slot < (params (Reads.atCut r y j)).slot (evtTime r j) - 1 at h
+  have hb : (params (Reads.atCut r y j)).slot (evtTime r j) ≤ seed.slot + 1 := hσ.trans batch
+  refine logged_call_keeps_healed_lock (l := { seed with target := z }) clean.1 he hc hfloor hd
+    hz (hσ.trans expiry) hpath (fun _ _ h => by
+      change seed.slot < (params (Reads.atCut r y j)).slot (evtTime r j) - 1 at h
       omega)
-  exact hExpiry
 
 /-- Split the raw-head obligation by the writer's time relative to the confirmation
 base, not the earlier read's time. A write exactly at the base is pre-base. -/
