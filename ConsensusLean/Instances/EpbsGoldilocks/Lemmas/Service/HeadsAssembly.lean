@@ -57,8 +57,9 @@ the cast witness's lock lines (`castLockLines`, the older slow carry from
 `slowLock_runExtends_proposal_of_drained`), the fresh FULL and EMPTY splits
 (`deadline_split_callbacks`) and the PTC inputs (`deadline_ptc_of_castState`); the earlier
 same-slot casts by strong induction over cast events. Named inputs, per honest deadline cast
-(`hrest`): item 10's prefix status, child, end and older FULL readiness conjuncts. An older
-split reads no viable heads, so the proposer's and the caster's need not agree there. -/
+(`hrest`): item 10's older FULL readiness. Item 10's prefix status, child and end are
+`deadline_prefix_of_drained`. An older split reads no viable heads, so the proposer's and the
+caster's need not agree there. -/
 theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
@@ -76,19 +77,6 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
           CastState r y j q h A →
           (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc → CastLocks r y j h A →
           p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
-          (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
-            Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
-            chooseStatus q.frame aq (sp.slot q.time) C q.heads
-              (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = st) ∧
-          (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
-            Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
-            let score (E : Beacon sp.n) := q.heads.score (Extends q.frame ⟨E.root, .pending⟩) true
-            (C ∉ q.frame.viableHeads ∨ D.slot = sp.slot q.time ∨
-              q.heads.participants.card < 2 * score D) ∧
-            ∀ E ∈ q.frame.tree, ChildBinds C E st → E ≠ D → score E < score D) ∧
-          (∀ C ∈ q.frame.tree, ap.root = C.root → ap.status ≠ .pending →
-            chooseStatus q.frame aq (sp.slot q.time) C q.heads
-              (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = ap.status) ∧
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
             Extends p.frame ap ⟨C.root, .empty⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨Q.root, .pending⟩ →
@@ -207,7 +195,16 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
       deadline_proposer_resolved_or_empty hh hQ hk hp hpk (y := y) (j := j), hBV,
       fun A ap aq dp dq hA hCS hPL hCL hKeep hPd hQd => by
         have hptc := deadline_ptc_of_castState hh hnet hQ hk hq hh' hs ht hy hz hgk hCS hPL
-        obtain ⟨i2, i3, i4, iOld⟩ := hImp A ap aq dp dq hA hCS hPL hCL hPd hQd
+        have iOld := hImp A ap aq dp dq hA hCS hPL hCL hPd hQd
+        have hKeepS := castState_keeps hCS
+        have hReadyA : ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+            ReadyPayload C A.holds A.sampled id := fun C hC hpath => by
+          obtain ⟨P, hP1, hP2, τ, -, hP3⟩ :=
+            cast_fullLine_ready_of_floor_at hh hnet hQ hpos hg0 hzQ hq hh' hs ht hy
+              (fun p _ => floor p) A hKeepS.2.2.1 hKeepS.2.2.2 C hC hpath
+          exact ⟨P, hP1, hP2, τ, hP3⟩
+        obtain ⟨i2, i3, i4⟩ := deadline_prefix_of_drained hv hnc hD hAdm hQ hk hu hq hh' hs ht hy hz
+          hp hpk hA hCS hPd hQd hBV hReadyA
         have hrs : ∀ l ≤ i, RestartAt r (r.2.key Q.proposer) l →
             evtTime r l ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC := fun l hl hR => by
           have := restarts_le_of_healthy hv hh.2.2 (s := k) hgk (r.2.key Q.proposer) i l hl hR

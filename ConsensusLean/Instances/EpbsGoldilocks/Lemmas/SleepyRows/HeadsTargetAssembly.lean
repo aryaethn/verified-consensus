@@ -106,12 +106,11 @@ prefix status, child and end (`deadline_prefix_of_frameWindow`), and the recent 
 (`fastLocksComparable_of_carry` from `olderFastStatusCarry_of_window`,
 `nextSlotFastCarry_of_window` and `hBeacon`). The window is report_follow's
 (`slotStart s₀` to `slotStart N + 2Δ`, warm margin `s₀ + 2k ≤ Q.slot`), with the early seed `B`
-(an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it). Named inputs: the beacon
-carry `hBeacon`,
-the status domain input `hSD` (the older slow carry `olderSlowCarry_of_window_status` and the
-prefix's status step use it, with the status readiness from `statusReadyInput_writtenAny`; the
-proposer's ready read is `readyRead_of_healthy`, the catch-up having elapsed by the warm
-margin), and per cast the older-split readiness (`hrest`, item 10). -/
+(an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it). The status inputs are
+`statusDomainInput_writtenAny` and `statusReadyInput_writtenAny`, and the proposer's ready read
+`readyRead_of_healthy` (the catch-up has elapsed by the warm margin). Named inputs: the beacon
+carry `hBeacon` and, per cast, the older-split readiness (`hrest`, item 10); both are supplied
+in `heads_target_proposal_of_frameWindow`. -/
 theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -120,8 +119,6 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
     {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B)
     (hcastsB : HeadsTargetProposal r B) (hBs₀ : s₀ ≤ B.slot) (hBk : B.slot ≤ s₀ + ep.k)
-    (hSD : StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
     {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
     (hBeacon : OlderFastBeaconCarry r Q)
@@ -160,7 +157,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
   have hmargin := horizon_faults_below_intersection hh.2.2.2.1.1
   have : Nonempty V := ⟨r.2.key Q.proposer⟩
   have hSlow := olderSlowCarry_iff.mp (olderSlowCarry_of_window_status hh hnet hbH hwindow hg
-    hmargin hB hBs₀ hcastsB hSD hQ (by omega) hBQ)
+    hmargin hB hBs₀ hcastsB hQ (by omega) hBQ)
+  have hSD := statusDomainInput_writtenAny hh hnet hbH hwindow hg i' B hB hcastsB hBs₀ hBk
   obtain ⟨hσ1, hgσ, -, hCHB⟩ := seedFloor_of_window hh hg hBs₀
   have hSR := statusReadyInput_writtenAny hh hnet hbH hCHB hσ1 hgσ
   have hFast : FastLocksComparable r Q := fastLocksComparable_of_carry hv hnc hBeacon

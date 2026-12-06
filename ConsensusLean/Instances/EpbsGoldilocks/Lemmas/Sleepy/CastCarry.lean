@@ -20,6 +20,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
@@ -34,14 +35,18 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SlotStartOwn
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 
 /-! # The Sleepy directed carry at one cast
@@ -57,6 +62,8 @@ The honest majority of the cast view voting at or above `x` (`hVotes`) is a hypo
 `nextSlot_view_certificate` supplies it at the assembly. So are the strict-cut event safety
 (`hEv`, `hP`), the same-event writers (`hSame`) and the cast frame's root below `T₀` (`hFB₀`,
 PSP's `castRoot_comparable`). -/
+
+set_option linter.style.longFile 1700
 
 public section
 
@@ -646,6 +653,264 @@ theorem row_cast_before_deadline (hv : (epbsSystem ep V).Valid r)
   rw [hEq] at hlo
   have hts := fg_release_time_eq_slot_start hs ho hm (hlo.trans hkt) ht
   exact Or.inr ⟨hEq, le_antisymm (hkt.trans_eq hts) hlo⟩
+
+/-- A start-of-slot supporting cast before the row's attest tick targets its own proposal. -/
+theorem row_slotStart_proposal (hv : (epbsSystem ep V).Valid r)
+    {i k : Nat} {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b k) (hki : k ≤ i)
+    (hs : 0 < b.slot) (ht : evtTime r k = 4 * r.1.ΔAC * b.slot)
+    {v : V} (hi : r.2.events[i]? = some (.tick v (4 * r.1.ΔAC * b.slot))) :
+    ∃ B ∈ (Reads.atCut r (r.2.key b.signer) (k + 1)).node.fg.tree,
+      B.root = b.target.root ∧ B.slot = b.slot ∧ Proposed ep r k B ∧ B.proposer = b.signer := by
+  have hTick := head_at_slot_start_before_attest_tick hv hb ht hki hi
+  obtain ⟨q, hq, hqb, _⟩ := emittedAt_iff.mp hb
+  obtain ⟨C, hC, hCr, hCs⟩ := early_cast_target_slot hv hq hqb (by
+    rw [← (head_cast_sends hv hq hqb).2.1, ht]
+    exact lt_add_of_pos_right _ r.1.ΔAC_pos)
+  obtain ⟨st, _, _, hf, _, hhi, _, _, _⟩ := Family.castStore_in_cut hq hqb
+  rw [hf] at hC
+  obtain ⟨B, hB, rfl⟩ := hC
+  obtain ⟨hPr, hBp⟩ := slotStart_block_own hv hs hTick (hhi hB.1) hCs
+  exact ⟨B, hhi hB.1, hCr, hCs, hPr, hBp.trans (r.2.key.symm_apply_apply _)⟩
+
+/-- An early destination cast contains the honest same-slot proposal named by the
+row's supporting HEAD. The current-slot carrier therefore needs no early stamp. -/
+theorem early_sameSlot_row_carrier (sleepy : SleepyRun r) {v : V} {j k : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a b : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt v (evtTime r j))
+    (ht : q.time < 4 * r.1.ΔAC * a.slot + r.1.ΔAC) (hs : 0 < a.slot)
+    {B : Beacon (Fintype.card V)} (hB : Proposed ep r k B)
+    (hBr : B.root = b.target.root) (hBs : B.slot = a.slot)
+    (hBh : r.2.point.HonestAt (r.2.key B.proposer) q.time)
+    {x z : Node} (hFx : RunExtends r ⟨q.frame.F.root, .pending⟩ x)
+    (hxb : RunExtends r x b.target) (hzb : RunExtends r z b.target)
+    (hz : ∃ Z ∈ q.frame.tree, Z.root = z.root) :
+    ∃ C ∈ q.frame.tree, C.slot = a.slot ∧ Extends q.frame x ⟨C.root, b.target.status⟩ ∧
+      Extends q.frame z ⟨C.root, b.target.status⟩ := by
+  have hv := sleepy.1.1
+  have hj := (head_cast_sends hv hq ha).1.2.1
+  obtain ⟨C, hC, _, hCs⟩ := early_cast_target_slot hv hq ha ht
+  have heq : a.slot = (a.slot - 1) + 1 := by omega
+  have hBC := slot_succ_tree_unique r hv (hBs.trans heq) hB hq ha hBh C hC (hCs.trans heq)
+  have hCr : C.root = b.target.root :=
+    (congrArg (fun D : Beacon (Fintype.card V) => D.root) hBC).trans hBr
+  have hCq : ∃ C ∈ q.frame.tree, C.root = b.target.root := ⟨C, hC, hCr⟩
+  have hx := castFrame_mem_between sleepy hq ha hy hFx hxb hCq
+  have hEq : (⟨C.root, b.target.status⟩ : Node) = b.target := by rw [hCr]
+  refine ⟨C, hC, hCs, ?_, ?_⟩ <;> rw [hEq]
+  · exact castFrame_extends_of_run sleepy hj hy hq ha hx hCq hxb
+  · exact castFrame_extends_of_run sleepy hj hy hq ha hz hCq hzb
+
+/-- Sleepy service transports a slot-start carrier strictly before a deadline cast. -/
+theorem slotStart_carrier_before_deadline (hv : (epbsSystem ep V).Valid r)
+    (svc : ACServiceBefore r r.2.horizon) {v w : V} {j i : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt v (evtTime r j))
+    (ht : evtTime r j = 4 * r.1.ΔAC * a.slot + r.1.ΔAC)
+    (hi : i ≤ r.2.events.length) (hw : r.2.point.HonestAt w (r.2.cutTime i))
+    {B : Beacon (Fintype.card V)} (hB : B ∈ (Reads.atCut r w i).node.fg.tree)
+    (hBi : r.2.cutTime i ≤ 4 * r.1.ΔAC * a.slot)
+    (hF : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F B) :
+    B ∈ (Reads.atCut r v j).node.fg.tree := by
+  obtain ⟨⟨-, hj, e, he, -⟩, -⟩ := head_cast_sends hv hq ha
+  have hpl := List.length_pos_of_mem he
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  rcases Family.tree_first w hB with h0 | ⟨k, hk, hnew, hheld⟩
+  · exact Family.fg_blocks_mono hv v (Nat.zero_le _) h0
+  obtain ⟨haccept, -⟩ := Family.new_block hv w hnew hheld
+  have hkh := hk.trans_le hi
+  have hki := cutTime_le hv (Nat.succ_le_of_lt hk) hi
+  have hk0 : 0 ≤ evtTime r k := cutTime_le hv (Nat.zero_le _) hkh
+  have hkw : r.2.point.HonestAt w (evtTime r k) := fun hf => hw (r.2.point.faultyAt_mono hki hf)
+  have hprev : (4 * r.1.ΔAC * (a.slot - 1 : Nat) : Time) ≤ 4 * r.1.ΔAC * a.slot :=
+    mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le a.slot 1)
+      (by linarith [r.1.ΔAC_pos])
+  have hd (m) (hm : m ≤ j) : deadline r v m (evtTime r k) r.1.ΔAC ≤ evtTime r j := by
+    rw [ht]
+    have hkT : evtTime r k ≤ 4 * r.1.ΔAC * a.slot := hki.trans hBi
+    exact (Family.deadline_le (fun l hl hR => (head_cast_restarts hv hq ha l
+      (hl.trans hm) hR).trans hprev)).trans (add_le_add_left (max_le hkT le_rfl) _)
+  obtain ⟨m, p', e', hm, he', hc, htm⟩ := svc.relay w k B hkw haccept hk0 v j 0 hy hpl
+    ((hd j le_rfl).trans (laws.cutTime_le_horizon (j + 1) hj)) (hd j le_rfl) hF
+  have hmj : m ≤ j := by rcases hm with h | ⟨h, -⟩ <;> omega
+  have hlt : m < j := lt_of_le_of_ne hmj (by rintro rfl; exact (htm.trans_le (hd m le_rfl)).false)
+  exact Family.fg_blocks_mono hv v (Nat.succ_le_of_lt hlt)
+    (Family.accept_tree hv ⟨hlt.trans hj, e', List.mem_of_getElem? he', hc⟩)
+
+open Family FGProjection.RunCuts in
+/-- The deadline cast is the tick even without a Healthy hypothesis: the emitting
+cast already bounds its own preceding restarts. -/
+theorem sleepy_deadline_cast_is_tick (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hs : 0 < a.slot)
+    (hj : evtTime r j = 4 * r.1.ΔAC * a.slot + r.1.ΔAC) :
+    r.2.events[j]? = some (.tick v (4 * r.1.ΔAC * a.slot + r.1.ΔAC)) := by
+  let T : Time := 4 * r.1.ΔAC * a.slot + r.1.ΔAC
+  have hslot (L : Family.Local ep (Model.pubOf r.1)) : (params L).slot T = a.slot := by
+    refine ProtocolBlocks.slot_of_mem _ a.slot ?_ ?_
+    · change 4 * r.1.ΔAC * (a.slot : Int) ≤ T
+      dsimp [T]; linarith [r.1.ΔAC_pos]
+    · change T < 4 * r.1.ΔAC * ((a.slot + 1 : Nat) : Int)
+      dsimp [T]; linarith [r.1.ΔAC_pos]
+  obtain ⟨⟨e, he, l, hl, em, hem, hm⟩, -⟩ := mem_talliesAt hv hq ha
+  obtain ⟨t, htick | ⟨o, hdel⟩⟩ := sends_iff.mp (sends_of_entry he (fun h => h.head a
+    (headEntry_iff.mpr ⟨l, hl, Or.inr ⟨em, hem, hm⟩⟩)))
+  · have ht : evtTime r j = t := by simp only [evtTime, Model.Run.cutTime, htick, Model.Event.time]
+    rwa [ht.symm.trans hj] at htick
+  have ht : evtTime r j = t := by simp only [evtTime, Model.Run.cutTime, hdel, Model.Event.time]
+  subst t
+  rw [hj] at hdel
+  have hmem := List.mem_of_getElem? hdel
+  have hT := hv.in_horizon _ hmem
+  obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp
+    (hv.tick_total v T hT.1 hT.2 (hv.honest_only _ hmem) (hv.deliver_awake _ _ _ hmem))
+  have keyLe {i l : Nat} {A B} (hi : r.2.events[i]? = some A) (hl : r.2.events[l]? = some B)
+      (hil : i < l) : Model.Event.keyLe A B := by
+    have h1 := (List.getElem?_eq_some_iff.mp hi).1
+    have h2 := (List.getElem?_eq_some_iff.mp hl).1
+    rw [← (List.getElem?_eq_some_iff.mp hi).2, ← (List.getElem?_eq_some_iff.mp hl).2]
+    exact List.pairwise_iff_getElem.mp hv.sorted i l h1 h2 hil
+  have hkj : k < j := by
+    rcases lt_trichotomy k j with h | rfl | h
+    · exact h
+    · rw [hk] at hdel; cases hdel
+    · rcases keyLe hdel hk h with h | ⟨-, h⟩
+      · exact (lt_irrefl _ h).elim
+      · exact (by decide : ¬ (2 : Nat) ≤ 1) h |>.elim
+  have hGuard := voted_at_deadline hv hk (by
+    rw [show (a.slot : Int) - 1 = ((a.slot - 1 : Nat) : Int) by omega]
+    rcases restartTime_atCut (r := r) v k with h | ⟨i, hik, t, hi, h⟩
+    · rw [h]; exact bot_le
+    · rw [h]; apply WithBot.coe_le_coe.mpr
+      have hti : evtTime r i = t := by simp only [evtTime, Model.Run.cutTime, hi, Model.Event.time]
+      exact hti.symm.trans_le
+        (head_cast_restarts hv hq ha i (by omega) (atCut_succ_restart v hi).2.1))
+  let Q : Family.Local ep (Model.pubOf r.1) → Prop := fun L => (a.slot : Int) ≤ L.node.ac.voted
+  have qStep (ok : Wire.Object (Fintype.card V) → Prop) : NodeStepOn ok (fun τ => τ = T) Q := by
+    have acStep (L : Family.Local ep (Model.pubOf r.1))
+        (nd : Goldilocks.NodeState (epbsAC (params L)))
+        (c : (epbsAC (params L)).Call) (hc : c ≠ .restart) (h : (a.slot : Int) ≤ nd.ac.voted) :
+        (a.slot : Int) ≤ (Goldilocks.Node.acCall L.key nd T c).1.ac.voted := by
+      change (a.slot : Int) ≤ ((epbsAC (params L)).step L.key nd.ac _ T c).1.voted
+      rcases Compat.step_voted (sp := params L) nd.ac (Goldilocks.Node.frame nd) T L.key c hc
+        with he | he <;> rw [he]
+      · exact h
+      · rw [hslot L]
+    refine ⟨fun L U _ _ h _ he => ?_, fun L U _ _ h _ _ hac => ?_,
+      fun L m _ _ h ht _ => ?_, fun L B _ _ h ht _ => ?_, fun _ _ _ _ h _ => h,
+      fun L t _ _ h ht => ?_⟩
+    all_goals dsimp only [Q] at h ⊢
+    · rw [he]; exact h
+    · obtain ⟨_, _, _, _, _, ha⟩ := hac
+      rw [ha]; exact h
+    · rw [ht]; exact acStep L L.node (.message m) nofun h
+    · rw [ht]
+      rcases Compat.onBlock_ac L.key L.node T B with he | ⟨fg, he⟩
+      · rw [he]; exact h
+      · rw [he]; exact acStep L {L.node with fg := fg} (.block B) nofun h
+    · rw [ht]; exact acStep L L.node .tick nofun h
+  have hpres : ∀ i, k + 1 ≤ i → i ≤ j → Q (Reads.atCut r v i) := by
+    intro i
+    induction i with
+    | zero => omega
+    | succ i ih =>
+      intro hki hij
+      by_cases heq : i = k
+      · subst i; exact hGuard.ge
+      have hki' : k < i := by omega
+      refine Family.nodeStepOn_succ_exact r hv (qStep _) v i ?_ ?_
+        (ih (by omega) (by omega))
+      · intro ev hev _
+        exact le_antisymm ((keyLe hev hdel (by omega)).elim le_of_lt (fun h => h.1.le))
+          ((keyLe hk hev hki').elim le_of_lt (fun h => h.1.le))
+      · intro w hw
+        have hwt : w = T := le_antisymm ((keyLe hw hdel (by omega)).elim le_of_lt (fun h => h.1.le))
+          ((keyLe hk hw hki').elim le_of_lt (fun h => h.1.le))
+        rcases keyLe hk hw hki' with h | ⟨-, h⟩
+        · exact (not_lt_of_ge hwt.le) h
+        · exact (by decide : ¬ (1 : Nat) ≤ 0) h
+  obtain ⟨A, hCast, hlo, hhi, -⟩ := walkInput_of_head_cast_fresh r hv hq ha
+  obtain ⟨-, -, hsl, -, -, -, -, -, -, -, -, -, -, -, -, -, hne, -, -⟩ := hCast
+  rw [← hsl] at hhi hne
+  exact (hne (le_antisymm hhi ((hpres j (by omega) le_rfl).trans hlo))).elim
+
+/-- A row in the emitting frame was released strictly before the HEAD deadline,
+including when the emitting event itself is at that deadline. -/
+theorem cast_row_released_before_deadline (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) (hs : 0 < a.slot)
+    {Y : Beacon (Fintype.card V)} (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree)
+    {att : Goldilocks.FG.Att (Fintype.card V)} (hatt : att ∈ Y.fgPayload)
+    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon) :
+    ∃ i < j, ∃ t o, t < 4 * r.1.ΔAC * a.slot + r.1.ΔAC ∧
+      r.2.SendsAt (r.2.key att.val) i t ∧ o ∈ r.2.releasesAt i ∧ o.msg = .data (.fg att) := by
+  obtain ⟨⟨-, hj, -⟩, -, -, hd⟩ := head_cast_sends hv hq ha
+  rcases hd.lt_or_eq with he | he
+  · obtain ⟨i, hij, t, o, hsend, ho, hm⟩ := held_att_released_before hv
+      (Fintype.card_pos_iff.mpr ⟨v⟩) hY hatt hh
+    obtain ⟨hi, -, -, -, _⟩ := FGProjection.RunCuts.released_fg_attest r.2 hsend ho hm
+    have ht : evtTime r i = t := by simp only [evtTime, Model.Run.cutTime, hi, Model.Event.time]
+    exact ⟨i, hij, t, o, (ht.symm.trans_le (Family.evtTime_le_evtTime hv hij.le hj)).trans_lt he,
+      hsend, ho, hm⟩
+  · exact held_row_released_before_deadline_tick hv (sleepy_deadline_cast_is_tick hv hq ha hs he)
+      hY hatt hh
+
+/-- At a deadline cast, the supporting HEAD's slot-start target is a common
+current-slot carrier of the origin and the row entry. -/
+theorem deadline_sameSlot_row_carrier (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {v : V} {j k : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a b : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt v (evtTime r j))
+    (ht : evtTime r j = 4 * r.1.ΔAC * a.slot + r.1.ΔAC)
+    (hb : EmittedAt r b k) (hbs : b.slot = a.slot) (hkt : evtTime r k = 4 * r.1.ΔAC * a.slot)
+    {x z : Node} (hFx : RunExtends r ⟨q.frame.F.root, .pending⟩ x)
+    (hxb : RunExtends r x b.target) (hzb : RunExtends r z b.target)
+    (hz : ∃ Z ∈ q.frame.tree, Z.root = z.root) :
+    ∃ C ∈ q.frame.tree, C.slot = a.slot ∧ Extends q.frame x ⟨C.root, b.target.status⟩ ∧
+      Extends q.frame z ⟨C.root, b.target.status⟩ := by
+  have hv := sleepy.1.1
+  have hj := (head_cast_sends hv hq ha).1.2.1
+  have hk := emittedAt_lt_length hv hb
+  obtain ⟨p, hp, hpb, hHon⟩ := emittedAt_iff.mp hb
+  have hHon' := (head_cast_sends hv hp hpb).2.1.symm ▸ hHon
+  obtain ⟨D, hD, hDr, hDs⟩ := early_cast_target_slot hv hp hpb (by
+    rw [← (head_cast_sends hv hp hpb).2.1, hbs, hkt]
+    exact lt_add_of_pos_right _ r.1.ΔAC_pos)
+  obtain ⟨st', _, _, hf', _, hhi', _, _, _⟩ := Family.castStore_in_cut hp hpb
+  rw [hf'] at hD
+  obtain ⟨B, hB, rfl⟩ := hD
+  have hHeld := hhi' hB.1
+  have hBh := honestBlocks_of_cut hv ⟨hk, hHon'⟩ hHeld
+  have hinj := (heldBlocks_coherent hv sleepy.1.2).1.mono honestBlocks_subset_held
+  have hFcut := (Goldilocks.Store.cache_invariants _ _ _ _
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)).1).1
+  have hy₀ : r.2.point.HonestAt v (r.2.cutTime j) := fun hf =>
+    hy (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) hf)
+  have hPre := (castFrame_root_above_cut sleepy hj hy hq ha).trans (hFx.trans hxb)
+  obtain ⟨G, _, hpath⟩ := runExtends_iff.mp hPre
+  obtain ⟨D, hD, hDroot, hFD⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hinj
+    (store_subset_honestBlocks hv hj.le hy₀ hFcut) hpath
+  have hAnc : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F B :=
+    hinj hD hBh (hDroot.trans hDr.symm) ▸ hFD
+  obtain ⟨st, hr, _, hf, hlo, hhi, _, _, _⟩ := Family.castStore_in_cut hq ha
+  have hBs := hlo (slotStart_carrier_before_deadline hv svc hq ha hy ht
+    (Nat.succ_le_of_lt hk) hHon' hHeld hkt.le hAnc)
+  have hsub := hhi.trans (store_subset_honestBlocks hv (Nat.succ_le_of_lt hj) hy)
+  have hFst := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hF := hFx.trans hxb
+  rw [hf] at hF
+  obtain ⟨G', _, hpath'⟩ := runExtends_iff.mp hF
+  obtain ⟨E, hE, hEr, hFE⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G', ∅⟩) hinj (hsub hFst) hpath'
+  have hFB := reachable_anc_of_honest_anc hinj hr hsub (hinj hE hBh (hEr.trans hDr.symm) ▸ hFE) hBs
+  have hBq : eraseBlock B ∈ q.frame.tree := hf ▸ ⟨B, ⟨hBs, hFB⟩, rfl⟩
+  have hBqr : ∃ C ∈ q.frame.tree, C.root = b.target.root := ⟨eraseBlock B, hBq, hDr⟩
+  have hx := castFrame_mem_between sleepy hq ha hy hFx hxb hBqr
+  have hEq : (⟨(eraseBlock B).root, b.target.status⟩ : Node) = b.target := by rw [hDr]
+  exact ⟨eraseBlock B, hBq, hDs.trans hbs,
+    hEq.symm ▸ castFrame_extends_of_run sleepy hj hy hq ha hx hBqr hxb,
+    hEq.symm ▸ castFrame_extends_of_run sleepy hj hy hq ha hz hBqr hzb⟩
 
 /-- An older cast above the row and origin gives an actual pre-freeze common carrier. -/
 theorem older_row_carrier (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
