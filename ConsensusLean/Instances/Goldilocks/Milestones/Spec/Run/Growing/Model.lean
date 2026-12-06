@@ -79,7 +79,8 @@ structure LocalRunWith {A : NodeAC P} (law : OnBlockLaw P A.Payload)
     (labels : RunTrace.EventLabels A) (proposer : Nat → Fin P.n)
     (dg : Digest (List (FG.Att P.n)) A.Payload)
     (H : Time → Set (Fin P.n)) (sg : A.Msg → Fin P.n) (tr : RunTrace A)
-    (ini : Fin P.n → A.State := fun _ => A.initial) : Prop where
+    (ini : Fin P.n → A.State := fun _ => A.initial)
+    (ownOrigin : Fin P.n → Nat → A.Blk → Prop := tr.OwnBlockAt) : Prop where
   /-- Compromise is permanent: a validator honest at a time was honest at every earlier time. -/
   antitone : Antitone H
   /-- Each node `y` honest at time `0` starts from the initial node state with its given AC start
@@ -135,7 +136,7 @@ structure LocalRunWith {A : NodeAC P} (law : OnBlockLaw P A.Payload)
   /-- A block whose proposer is honest at the processing time, processed by a node honest then,
   is that proposer's own block, processed by the proposer at or before. -/
   block_unforgeable : ∀ y i B, y ∈ H (tr.time i) → tr.BlockCallAt y i B →
-    B.proposer ∈ H (tr.time i) → ∃ j ≤ i, tr.OwnBlockAt B.proposer j B
+    B.proposer ∈ H (tr.time i) → ∃ j ≤ i, ownOrigin B.proposer j B
   /-- An attestation whose signer is honest at the processing time, processed by a node honest
   then (as such or carried by a processed block), was signed by that signer at an earlier cut. -/
   att_unforgeable : ∀ y i a, y ∈ H (tr.time i) →
