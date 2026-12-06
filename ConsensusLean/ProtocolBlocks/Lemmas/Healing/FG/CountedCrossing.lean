@@ -21,10 +21,16 @@ def SelectedCountedQuorum {ι : Type} {gp : FG.FGParams} {K : QuorumFamily ι gp
     E.step s B = some t ∧ E.index s = cfg ∧
     let σ := { (E.block B).atts.foldl FG.ChainState.processAtt
       { E.view s with s := (E.block B).slot } with L := (E.block B).root }
-    ((j, root) ∈ σ.pending ∧ Q = σ.fin j ∧ (K.model cfg).Q Q) ∨
-      (σ.h = j ∧ σ.Th = root ∧ ((Q = σ.target ∧ (K.model cfg).Q Q) ∨
+    ((j, root) ∈ σ.pending ∧ Q = σ.fin j ∧ (K.model cfg).Q Q ∧
+      (FG.QuorumStep.heightEvents (K.model cfg).Q gp.δt σ).hF = j ∧
+      (FG.QuorumStep.heightEvents (K.model cfg).Q gp.δt σ).F = root) ∨
+      (σ.h = j ∧ σ.Th = root ∧ ((Q = σ.target ∧ (K.model cfg).Q Q ∧
+        FG.QuorumStep.justifies (K.model cfg).Q
+          (FG.QuorumStep.finalizePrune (K.model cfg).Q σ)) ∨
         (¬ FG.QuorumStep.justifies (K.model cfg).Q (FG.QuorumStep.finalizePrune (K.model cfg).Q σ) ∧
-          Q = σ.prog ∧ (K.model cfg).Q Q)))
+          Q = σ.prog ∧ (K.model cfg).Q Q ∧
+          FG.QuorumStep.timesOut (K.model cfg).Q gp.δt
+            (FG.QuorumStep.finalizePrune (K.model cfg).Q σ))))
 
 theorem selectedCountedQuorum_iff {ι : Type} {gp : FG.FGParams}
     {K : QuorumFamily ι gp.n} (E : FGExecution gp K) (c : List E.Block)
@@ -93,17 +99,30 @@ theorem SelectedJustificationQuorum.counted {ι : Type} {gp : FG.FGParams}
     {cfg : ι} {Q : Finset (Fin gp.n)} {root j : Nat}
     (h : SelectedJustificationQuorum E c cfg Q root j) :
     SelectedCountedQuorum E c cfg j root Q := by
-  obtain ⟨pre, B, suf, s, t, hc, hs, ht, hi, hj, hroot, _, hQ, hset⟩ :=
+  classical
+  obtain ⟨pre, B, suf, s, t, hc, hs, ht, hi, hj, hroot, hjt, hQ, hset⟩ :=
     (selectedJustificationQuorum_iff _ _ _ _ _ _).1 h
   apply (selectedCountedQuorum_iff _ _ _ _ _ _).2
   apply (E.countedAtHeight_iff _ _ _ _ _).2
   obtain ⟨f, p, target, he⟩ := FG.ChainState.foldl_processAtt_eq
     { E.view s with s := (E.block B).slot } (E.block B).atts
-  refine ⟨pre, B, suf, s, t, hc, hs, ht, hi, Or.inr ⟨?_, ?_, Or.inl ⟨hset, hQ⟩⟩⟩
+  refine ⟨pre, B, suf, s, t, hc, hs, ht, hi, Or.inr ⟨?_, ?_, Or.inl ⟨hset, hQ, ?_⟩⟩⟩
   · rw [he]
     exact hj
   · rw [he]
     exact hroot
+  · have hinv := (E.invariant hs).hj_lt_h
+    rw [(E.step_sound s B t ht).2.2, hi, he, FG.QuorumStep.heightEvents_eq] at hjt
+    rw [he]
+    dsimp only at hjt ⊢
+    by_contra hn
+    simp only [hn, ↓reduceIte] at hjt
+    obtain ⟨F, hF, hprune, _⟩ := FG.QuorumStep.finalizePrune_eq (K.model cfg).Q
+      { E.view s with s := (E.block B).slot, L := (E.block B).root, fin := f,
+                      prog := p, target := target }
+    rw [hprune] at hjt
+    split_ifs at hjt <;>
+      simp only [FG.ChainState.advance] at hjt <;> omega
 
 variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
