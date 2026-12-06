@@ -91,6 +91,19 @@ def OutagePostWindowCarry (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq 
         (outageWinStart sp b₀ r.2.horizon) (evtTime r i)) →
       RunExtends r (confirmedRead r x T) v.target
 
+theorem outagePostWindowCarry_iff : OutagePostWindowCarry ep V ↔
+    ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x},
+      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+      let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
+      let sp := clock ep (Model.pubOf r.1) hn
+      let j₁ := outageRestoredLabel sp b₁
+      ∀ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i →
+        (j₁ < v.slot ∨ v.slot = j₁ ∧ r.2.point.AwakeOnClosed (r.2.key v.signer)
+          (outageWinStart sp b₀ r.2.horizon) (evtTime r i)) →
+        RunExtends r (confirmedRead r x T) v.target := by
+  rfl
+
 /-- The in-window raw-head consumer uses the declaration's deadline, not the
 read time, to select the case. That deadline can still score a successor of
 the first restored slot, so this consumer also needs the slot-indexed carry. -/
@@ -147,6 +160,22 @@ def OutageFirstRestoredCast (ep : EpbsParams) (V : Type) [Fintype V] [DecidableE
       max 0 (d - η) ≤ sp.ts v.slot → r.2.key v.signer ∈ (r.2.point.retain d).readyAt c d →
       OutageHolderLine (r := r) hn T b₀ b₁ a i → OutageLiveFastCompatible r a i →
       RunExtends r a v.target
+
+theorem outageFirstRestoredCast_iff : OutageFirstRestoredCast ep V ↔
+    ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x} (hn : 0 < (Model.pubOf r.1).n),
+      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      ACServiceBefore r b₀ → PostStopService r b₁ → PrefixKernel r b₀ → ReadyRead ep r x T →
+      let sp := clock ep (Model.pubOf r.1) hn
+      let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+      let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+      let a := confirmedRead r x T
+      ∀ (v : HeadVote (Fintype.card V)) (i : Nat) (d : Time), EmittedAt r v i →
+        v.slot = outageRestoredLabel sp b₁ → evtTime r i ≤ d → d ≤ r.2.horizon →
+        max 0 (d - η) ≤ outageWinStart sp b₀ r.2.horizon →
+        max 0 (d - η) ≤ sp.ts v.slot → r.2.key v.signer ∈ (r.2.point.retain d).readyAt c d →
+        OutageHolderLine (r := r) hn T b₀ b₁ a i → OutageLiveFastCompatible r a i →
+        RunExtends r a v.target := by
+  rfl
 
 /-- Counts at or before the first restored regular gate still look back to
 the start of the arming window. The gate must be in the run's horizon. -/
