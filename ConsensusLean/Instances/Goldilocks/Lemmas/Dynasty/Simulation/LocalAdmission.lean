@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
 import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.GenericPremises
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Lemmas.Model.DutyFold
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
 
 public section
 
@@ -61,6 +62,39 @@ theorem updateAdmissions_signed (release : Fin sp.n → Time → Bool)
   change (AC.acToFG sp st.node.ac st.node.fg.toStore.toFrame st.envelope.now).2 =
     some B at htarget
   simp only [htarget, hsign, hrelease, ↓reduceIte, List.mem_singleton]
+
+/-- When release is enabled, every successful signing poll also admits its
+row locally. This is independent of when the ordinary queue emits it. -/
+theorem pollCuts_signed_admitted (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) {B : Blk sp} {a : FG.Att sp.n}
+    (hc : .fg (.attest B (some a)) ∈ pollCuts release st)
+    (hr : release st.envelope.self st.envelope.now = true) :
+    .fg (.attestation a) ∈ pollCuts release st := by
+  obtain ⟨hdue, hsign⟩ := pollCuts_signed_origin release st hc
+  obtain ⟨htarget, record, hsig⟩ := updateCuts_signed_origin _ hsign
+  rw [pollCuts_eq]
+  apply List.mem_append_right
+  rw [ite_eq_left hdue]
+  apply List.mem_append_right
+  apply updateAdmissions_signed release _ htarget hsig
+  have hi := afterFlush_identity release st
+  have hs := congrArg Prod.fst hi
+  have ht := congrArg Prod.snd hi
+  dsimp only at hs ht
+  rw [hs, ht]
+  exact hr
+
+/-- Successful poll signatures belong to the poll state's own key. -/
+theorem pollCuts_signed_val (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) {B : Blk sp} {a : FG.Att sp.n}
+    (hc : .fg (.attest B (some a)) ∈ pollCuts release st) :
+    a.val = st.envelope.self := by
+  obtain ⟨_, hsign⟩ := pollCuts_signed_origin release st hc
+  obtain ⟨_, record, hsig⟩ := updateCuts_signed_origin _ hsign
+  have hv := (FG.Record.createAtt_some (by
+    simpa only [Goldilocks.Store.attest] using hsig)).1
+  have hi := congrArg Prod.fst (afterFlush_identity release st)
+  exact hv.trans hi
 
 /-- Delayed rows are admitted when a ticked poll flushes the held queue. -/
 theorem pollCuts_held_attestation (release : Fin sp.n → Time → Bool)
@@ -157,6 +191,38 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+omit [DecidableEq V] in
+/-- Every scheduled duty prefix retains the exact signer and handler clock. -/
+theorem runDuties_identity (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) ds :
+    let post := (rho.runDuties v nd ds).1.st.1 hn
+    (post.envelope.self, post.envelope.now) =
+      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now) := by
+  apply rho.runDuties_invariant (fun st =>
+    ((st.1 hn).envelope.self, (st.1 hn).envelope.now) =
+      ((nd.st.1 hn).envelope.self, (nd.st.1 hn).envelope.now))
+  · intro st d _ hi
+    cases d with
+    | act s k => exact hi
+    | propose s hs =>
+      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+      rw [dite_eq_left hn]
+      exact (propose_identity _ _ _ s).trans hi
+    | pollPropose n =>
+      dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+      rw [dite_eq_left hn]
+      exact (nodeTick_identity _ _ _).trans hi
+    | poll n =>
+      dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+        Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+      rw [dite_eq_left hn]
+      exact (pollBatch_identity _ _ (n : Time)).trans hi
+  · intro st o hd _ hi
+    exact (recordOwn_identity (st.1 hn) o hd).trans hi
+  · rfl
 
 /-- An arbitrary projected signing witness identifies the actual engine
 tick and the precise scheduled poll prefix which produced the signature. -/
@@ -305,6 +371,37 @@ theorem tick_poll_attestation_processAt (hvalid : rho.ExecutionValid)
   apply List.mem_append_left
   rw [actCuts_poll]
   exact hadmit
+
+/-- An arbitrary successful native signature with enabled release has a real
+local processing cut at the very same engine time. No receipt is invented. -/
+theorem projectedTrace_sign_admitted (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).SignAt y k a)
+    (hr : S.release (pubOf E) y ((projectedTrace S P rho hn).time k) = true) :
+    ∃ j, (projectedTrace S P rho hn).ProcessAttAt y j a ∧
+      (projectedTrace S P rho hn).time j = (projectedTrace S P rho hn).time k := by
+  obtain ⟨i, t, pre, post, n, B, he, ht, hds, hsel, hpoll⟩ :=
+    projectedTrace_sign_poll_origin S P rho hn hv hc
+  let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+    ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+      (rho.stateBefore i (rho.key y)).st t (Model.mempool rho.inbox (rho.key y) t),
+      (rho.stateBefore i (rho.key y)).seen⟩
+  have hi := runDuties_identity S P rho hn (rho.key y) clk pre
+  have hs : ((rho.runDuties (rho.key y) clk pre).1.st.1 hn).envelope.self = y := by
+    have hs := congrArg Prod.fst hi
+    dsimp only at hs
+    exact hs.trans ((self_eq_ownKey S P rho hn (rho.key y) i).trans
+      (rho.key.symm_apply_apply y))
+  have htime : ((rho.runDuties (rho.key y) clk pre).1.st.1 hn).envelope.now = t := by
+    exact congrArg Prod.snd hi
+  have hadmit := pollCuts_signed_admitted (S.release (pubOf E)) _ hpoll (by
+    rw [hs, htime, ← ht]
+    exact hr)
+  obtain ⟨j, _, _, hp, hjt⟩ := tick_poll_attestation_processAt S P rho hn hv he n
+    pre post hds (by simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hsel)
+    hadmit
+  refine ⟨j, ?_, hjt.trans ht.symm⟩
+  simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hp
 
 /-- Delivery's trailing poll admits its own rows at the real receipt clock,
 independently of whether the received object itself was an attestation. -/
