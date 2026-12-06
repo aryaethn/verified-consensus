@@ -159,7 +159,6 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Heale
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HonestCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
@@ -237,6 +236,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Statu
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TestedAnchor
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WarmCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockViable
