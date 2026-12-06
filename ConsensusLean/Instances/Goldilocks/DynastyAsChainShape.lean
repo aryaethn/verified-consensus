@@ -400,12 +400,17 @@ noncomputable def onReadPath (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (s : Valset.Source V) : Prop :=
   if hn : 1 ≤ Fintype.card V then
     let sp := S.params (pubOf r.1) hn
-    ∃ chain, resolveChain S P r hn (readChain S P r g v i) = some chain ∧
-      ∃ p, s = reindexSource r.2.key (source sp.toParams.fg (P _) chain p) ∧
-        (p = (initial { sp.toParams.fg with registry := policyRegistry (P _) }).cfg.previous ∨
-          ∃ j c votes candidate,
-            CountedAt { sp.toParams.fg with registry := policyRegistry (P _) }
-              chain j c votes candidate ∧ Uses c p)
+    let node := (r.2.stateBefore i v).st.1 hn
+    let tip := match g with
+      | .finalized => node.fg.F
+      | .confirmed => (goldilocksNode sp).confirmed
+          node.envelope.node.ac node.fg.toStore.toFrame node.envelope.now
+    let chain := (node.fg.chains tip.root).map (Dynasty.Store.blockView encodeAC)
+    ∃ p, s = reindexSource r.2.key (source sp.toParams.fg (P _) chain p) ∧
+      (p = (initial { sp.toParams.fg with registry := policyRegistry (P _) }).cfg.previous ∨
+        ∃ j c votes candidate,
+          CountedAt { sp.toParams.fg with registry := policyRegistry (P _) }
+            chain j c votes candidate ∧ Uses c p)
   else False
 
 /-- Source authenticity checks a node's own stored chain or exact receipt candidate,
