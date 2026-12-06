@@ -250,7 +250,7 @@ theorem released_row_supporter {r : (epbsSystem ep V).Run} (clean : CleanRun r)
   -- the lock is recent at the signing time
   have hrecent : evtTime r j < 4 * r.1.ΔAC * (m.slot : Int) + 12 * r.1.ΔAC := by
     have h1 := (ProtocolBlocks.ts_le_iff_le_slot sp hjt (sp.slot (evtTime r j) + 1)).not.mpr
-      (by push_cast; omega)
+      (by omega)
     change ¬ 4 * r.1.ΔAC * ((sp.slot (evtTime r j) + 1 : Nat) : Int) ≤ evtTime r j at h1
     have h2 : (sp.slot (evtTime r j) : Int) ≤ m.slot + 2 := by
       have := hls; rw [hslot] at this; exact_mod_cast this
