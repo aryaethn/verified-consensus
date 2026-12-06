@@ -39,9 +39,10 @@ has a ready payload in the emitting walk's input state `A`, sampled before `ts (
 
 The frame is the erasure of the store before the call, so a FULL frame node below `P` is the
 erasure of an honest stored block whose FULL node is below `u.target` in the run. The
-predecessor's FULL sources reach the call's pre-state in time (`restored_full_ready_at_call`),
-with a sample before the cast's event, which is at most `ts (s + 1) + Δ`; the walk's input state
-`A` keeps the pre-state's envelopes and observations (`restored_cast_walk_full_ready`). -/
+predecessor's FULL sources reach the cast event's starting cut in time
+(`restored_full_ready_at_cut`), with a sample before the cast's event, which is at most
+`ts (s + 1) + Δ`; the walk's input state `A` keeps the cut's envelopes and observations
+(`restored_cast_walk_full_ready`). -/
 
 public section
 
@@ -144,7 +145,9 @@ theorem restored_cast_walk_full_ready (clean : CleanRun r) {avail : PayloadId �
     (he : (eventLog r (r.2.key v.signer) i)[p]? = some e) (hc : e.cut = .ac ℓ)
     (hqf : q.frame = eraseFrame ℓ.frame)
     {A : State (Family.params (Reads.atCut r (r.2.key v.signer) i)).n}
-    (hE : e.acPre.envelopes ⊆ A.envelopes) (hO : e.acPre.observations ⊆ A.observations) :
+    (hEnv : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.envelopes, x ∈ A.envelopes)
+    (hObs : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.observations,
+      x ∈ A.observations) :
     let sp := Family.params (Reads.atCut r (r.2.key v.signer) i)
     ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ P →
       ReadyPayload C A.holds (fun E => ∃ t < sp.ts (sp.slot q.time) + sp.Δ,
@@ -166,7 +169,7 @@ theorem restored_cast_walk_full_ready (clean : CleanRun r) {avail : PayloadId �
     RunExtends.trans ⟨D, hDh, extends_of_erase (Ψ := (fgBeforeCall r y i p).toFrame)
       (Φ := ⟨HonestBlocks r, D, ∅⟩) (fun _ h => sub h.1) hCP⟩ path
   obtain ⟨E, ⟨t, ht⟩, bind, τ, hτ, hobs⟩ :=
-    restored_full_ready_at_call clean adm post cast prior slot restore awake he hDh hrun
+    restored_full_ready_at_cut clean adm post cast prior slot restore awake hDh hrun
   -- the cast's event is at most the cast slot's vote deadline
   obtain ⟨-, hjt, hlo, hhi⟩ := head_cast_sends hv hq hqv
   have hΔ := r.1.ΔAC_pos
@@ -176,7 +179,7 @@ theorem restored_cast_walk_full_ready (clean : CleanRun r) {avail : PayloadId �
       rw [← hjt]; exact hlo
     · change q.time < 4 * r.1.ΔAC * ((v.slot + 1 : Nat) : Int)
       rw [← hjt]; push_cast; linarith
-  refine ⟨E, ⟨t, hE ht⟩, bind, τ, ?_, hO hobs⟩
+  refine ⟨E, ⟨t, hEnv _ ht⟩, bind, τ, ?_, hObs _ hobs⟩
   rw [hslot]
   change τ < 4 * r.1.ΔAC * (v.slot : Int) + r.1.ΔAC
   exact hτ.trans_le hhi
@@ -455,7 +458,6 @@ theorem restored_cast_walk_domain_ready_of (clean : CleanRun r)
     (he : (eventLog r (r.2.key v.signer) i)[p]? = some e) (hc : e.cut = .ac ℓ)
     (hqf : q.frame = eraseFrame ℓ.frame) {A : State (Fintype.card V)}
     (hWI : WalkInput (Family.params (Reads.atCut r (r.2.key v.signer) i)) q false A)
-    (hE : e.acPre.envelopes ⊆ A.envelopes) (hO : e.acPre.observations ⊆ A.observations)
     (hKeep : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.blocks,
       x ∈ A.blocks ∨ (eraseBlock x.1, x.2) ∈ A.blocks)
     (hEnv : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.envelopes, x ∈ A.envelopes)
@@ -503,7 +505,7 @@ theorem restored_cast_walk_domain_ready_of (clean : CleanRun r)
   have hv := clean.1
   set y := r.2.key v.signer
   have ready := restored_cast_walk_full_ready clean adm post hq hqv cast prior slot restore path
-    he hc hqf hE hO
+    he hc hqf hEnv hObs
   refine ⟨fun aq dq hqd => ?_, ready⟩
   obtain ⟨hi, hy, _⟩ := honestHeadAt_iff.mp cast
   have hi' : HonestCut r y (i + 1) := ⟨Nat.succ_le_of_lt hi, hy⟩

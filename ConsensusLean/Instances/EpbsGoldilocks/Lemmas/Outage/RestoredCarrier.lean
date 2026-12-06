@@ -39,21 +39,20 @@ open Goldilocks Family
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run}
 
-/-- The predecessor's FULL sources reach the consuming call in time to sample, with a
-strict stamp even when the consuming HEAD is a timeout. -/
-theorem restored_full_ready_at_call (clean : CleanRun r) {avail : PayloadId → Time → Prop}
+/-- The predecessor's FULL sources reach the consuming event's starting cut in time to sample,
+with a strict stamp even when the consuming HEAD is a timeout. -/
+theorem restored_full_ready_at_cut (clean : CleanRun r) {avail : PayloadId → Time → Prop}
     (adm : Admissible ep r avail) {b₁ : Time} (post : PostStopService r b₁) {y : V}
     {i p j : Nat} {u v : HeadVote (Fintype.card V)} (cast : HonestHeadAt r y i p v)
     (prior : EmittedAt r u j) (slot : v.slot = u.slot + 1)
     (restore : b₁ ≤ 4 * r.1.ΔAC * u.slot + r.1.ΔAC)
     (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * u.slot) (evtTime r i))
-    {e : LogEntry (params (Reads.atCut r y i))} (he : (eventLog r y i)[p]? = some e)
     {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
     (path : RunExtends r ⟨B.root, .full⟩ u.target) :
-    ReadyPayload B e.acPre.holds (fun P => ∃ τ < evtTime r i,
-      (⟨P.slot, P.root, P.payload⟩, τ) ∈ e.acPre.observations) id := by
+    ReadyPayload B (Reads.atCut r y i).node.ac.holds (fun P => ∃ τ < evtTime r i,
+      (⟨P.slot, P.root, P.payload⟩, τ) ∈ (Reads.atCut r y i).node.ac.observations) id := by
   have hv := clean.1
-  obtain ⟨hi, hy, _⟩ := honestHeadAt_iff.mp cast
+  obtain ⟨hi, hy, e, he, -⟩ := honestHeadAt_iff.mp cast
   obtain ⟨q, hq, hu, hhon⟩ := emittedAt_iff.mp prior
   obtain ⟨_, ht, _, htime⟩ := head_cast_sends hv hq hu
   have htrace := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
@@ -137,10 +136,26 @@ theorem restored_full_ready_at_call (clean : CleanRun r) {avail : PayloadId → 
   have hci : c ≤ i := by
     by_contra! h
     exact (not_lt_of_ge (htrace.cutTime_mono (i + 1) c h hc)) (hct.trans_le hcall)
-  have hp := payload_before_entry hv y i p e he
-  refine ⟨Q, ⟨z, hp.1 _ (envelope_mono r.2 hv y hci hi.le hz)⟩, hbind, τ, ?_,
-    hp.2 _ (samples_mono r.2 y hci hτ)⟩
+  refine ⟨Q, ⟨z, envelope_mono r.2 hv y hci hi.le hz⟩, hbind, τ, ?_, samples_mono r.2 y hci hτ⟩
   exact (sample_time_le_cut r.2 hv y hc hτ).trans_lt (hct.trans_le hcall)
+
+/-- The predecessor's FULL sources reach the consuming call in time to sample
+(`restored_full_ready_at_cut`, kept up to the call's pre-state). -/
+theorem restored_full_ready_at_call (clean : CleanRun r) {avail : PayloadId → Time → Prop}
+    (adm : Admissible ep r avail) {b₁ : Time} (post : PostStopService r b₁) {y : V}
+    {i p j : Nat} {u v : HeadVote (Fintype.card V)} (cast : HonestHeadAt r y i p v)
+    (prior : EmittedAt r u j) (slot : v.slot = u.slot + 1)
+    (restore : b₁ ≤ 4 * r.1.ΔAC * u.slot + r.1.ΔAC)
+    (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * u.slot) (evtTime r i))
+    {e : LogEntry (params (Reads.atCut r y i))} (he : (eventLog r y i)[p]? = some e)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (path : RunExtends r ⟨B.root, .full⟩ u.target) :
+    ReadyPayload B e.acPre.holds (fun P => ∃ τ < evtTime r i,
+      (⟨P.slot, P.root, P.payload⟩, τ) ∈ e.acPre.observations) id := by
+  obtain ⟨Q, ⟨z, hz⟩, hbind, τ, hτt, hτ⟩ :=
+    restored_full_ready_at_cut clean adm post cast prior slot restore awake hB path
+  have hp := payload_before_entry clean.1 y i p e he
+  exact ⟨Q, ⟨z, hp.1 _ hz⟩, hbind, τ, hτt, hp.2 _ hτ⟩
 
 /-- If the protected beacon is not itself viable, an honest row at the highest
 transition or at the tied justification supplies a strict descendant of its
