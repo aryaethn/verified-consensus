@@ -269,6 +269,35 @@ theorem finalizePrune_eq (σ : ChainState n) :
     obtain ⟨h1, h2, -⟩ := bestFinal_eq_some Q hb
     exact ⟨r.2, r.1, rfl, Or.inr ⟨h1, h2⟩⟩
 
+/-- A finality quorum at the greatest pending height finalizes that height. -/
+private theorem finalizePrune_top (σ : ChainState n) (hp : (σ.hj, σ.J) ∈ σ.pending)
+    (hmax : ∀ p ∈ σ.pending, p.1 ≤ σ.hj) (hq : Q (σ.fin σ.hj)) :
+    (finalizePrune Q σ).hF = σ.hj := by
+  cases hbf : bestFinal Q σ with
+  | none => exact (bestFinal_eq_none Q hbf _ hp hq).elim
+  | some r =>
+    obtain ⟨hr, -, hm⟩ := bestFinal_eq_some Q hbf
+    have he : r.1 = σ.hj := le_antisymm (hmax r hr) (hm _ hp hq)
+    unfold finalizePrune
+    rw [hbf]
+    exact he
+
+/-- A target quorum and a finality quorum for the top pending predecessor justify. -/
+theorem justify_of_target_pending (δt : Nat) (σ : ChainState n)
+    (hp : (σ.hj, σ.J) ∈ σ.pending) (hmax : ∀ p ∈ σ.pending, p.1 ≤ σ.hj)
+    (hq : Q σ.target) (hf : Q (σ.fin σ.hj)) :
+    (heightEvents Q δt σ).hj = σ.h ∧ (heightEvents Q δt σ).J = σ.Th ∧
+      (heightEvents Q δt σ).hF = σ.hj := by
+  have ht := finalizePrune_top Q σ hp hmax hf
+  obtain ⟨F, hF, he, -⟩ := finalizePrune_eq Q σ
+  rw [he] at ht
+  dsimp only at ht
+  rw [heightEvents, he]
+  dsimp only
+  split_ifs with hj
+  · simp [ChainState.advance, ht]
+  all_goals exact absurd ⟨hq, Or.inr ht⟩ hj
+
 /-- The height events: the finality step and the prune give `σ₁`, which then justifies
 (append the entry, keep the newest `K_W` pairs, advance), times out (advance) or stays. -/
 theorem heightEvents_cases (δt : Nat) (σ : ChainState n) :
@@ -290,6 +319,56 @@ theorem heightEvents_cases (δt : Nat) (σ : ChainState n) :
   · exact Or.inl ⟨h₁, rfl⟩
   · exact Or.inr (Or.inl ⟨h₁, h₂, rfl⟩)
   · exact Or.inr (Or.inr ⟨h₁, h₂, rfl⟩)
+
+/-- A successful test with its exact branch and signer set. Progress is evaluated only
+after the loose-BJ guard fails; a target quorum cannot stand in for a progress test. -/
+def Tested (σ : ChainState n) (votes : Finset (Fin n)) : Prop :=
+  (∃ p ∈ σ.pending, votes = σ.fin p.1 ∧ Q votes) ∨
+  (votes = σ.target ∧ Q votes) ∨
+  (¬ justifies Q (finalizePrune Q σ) ∧ votes = σ.prog ∧ Q votes)
+
+theorem tested_iff (σ : ChainState n) (votes : Finset (Fin n)) :
+    Tested Q σ votes ↔
+      (∃ p ∈ σ.pending, votes = σ.fin p.1 ∧ Q votes) ∨
+      (votes = σ.target ∧ Q votes) ∨
+      (¬ justifies Q (finalizePrune Q σ) ∧ votes = σ.prog ∧ Q votes) := by rfl
+
+theorem Tested.quorum {σ : ChainState n} {votes : Finset (Fin n)}
+    (h : Tested Q σ votes) : Q votes := by
+  rcases h with ⟨_, _, _, hq⟩ | ⟨_, hq⟩ | ⟨_, _, hq⟩ <;> exact hq
+
+omit [DecidablePred Q] in
+/-- Successful test provenance is independent of the chosen quorum decision procedure. -/
+theorem tested_decidable_iff (D₁ D₂ : DecidablePred Q) (σ : ChainState n)
+    (votes : Finset (Fin n)) :
+    @Tested n Q D₁ σ votes ↔ @Tested n Q D₂ σ votes := by
+  have he : D₁ = D₂ := Subsingleton.elim _ _
+  cases he
+  rfl
+
+/-- The finalization/pruning phase preserves the target and progress signer sets. -/
+theorem finalizePrune_bits (σ : ChainState n) :
+    (finalizePrune Q σ).target = σ.target ∧
+      (finalizePrune Q σ).prog = σ.prog := by
+  unfold finalizePrune
+  split <;> exact ⟨rfl, rfl⟩
+
+/-- Every height advance selects a genuinely evaluated successful target or progress test. -/
+theorem crossing_test (δt : Nat) (σ : ChainState n)
+    (hsub : σ.target ⊆ σ.prog)
+    (hc : (heightEvents Q δt σ).h = σ.h + 1) :
+    ∃ votes, Tested Q σ votes ∧ votes ⊆ σ.prog := by
+  have hb := finalizePrune_bits Q σ
+  have hh : (finalizePrune Q σ).h = σ.h := by
+    unfold finalizePrune
+    split <;> rfl
+  rw [heightEvents] at hc
+  split_ifs at hc with hj ht
+  · exact ⟨σ.target, Or.inr (Or.inl ⟨rfl,
+      hb.1 ▸ ((justifies_iff Q _).1 hj).1⟩), hsub⟩
+  · exact ⟨σ.prog, Or.inr (Or.inr ⟨hj, rfl,
+      hb.2 ▸ ((timesOut_iff Q _ _).1 ht).1⟩), Finset.Subset.refl _⟩
+  · omega
 
 end QuorumStep
 
@@ -345,6 +424,29 @@ theorem heightEvents_cases (σ : ChainState gp.n) :
     QuorumStep.heightEvents_cases (fun S => gp.q ≤ S.card) gp.δt σ
 
 end FGParams
+
+/-- Native dynasty receipts use exactly the generic finalization/pruning phase,
+regardless of the quorum decision procedure carried by the execution certificate. -/
+theorem Dynasty_finalizedCountingState_quorumStep {n : Nat} {App : Type}
+    (c : Dynasty.Cfg n App) (σ : ChainState n)
+    (D : DecidablePred (Dynasty.dualQuorum c)) :
+    @QuorumStep.finalizePrune n (Dynasty.dualQuorum c) D σ =
+      Dynasty.finalizedCountingState c σ := by
+  have hb : @QuorumStep.bestFinal n (Dynasty.dualQuorum c) D σ =
+      Dynasty.bestFinal c σ := by
+    unfold QuorumStep.bestFinal Dynasty.bestFinal
+    congr 1
+    funext acc p
+    unfold QuorumStep.pick
+    by_cases h : Dynasty.dualQuorum c (σ.fin p.1)
+    · simp only [h, ite_eq_left]
+      cases acc with
+      | none => rfl
+      | some r => by_cases hr : r.1 < p.1 <;> simp [hr]
+    · simp [h]
+  unfold QuorumStep.finalizePrune Dynasty.finalizedCountingState
+  rw [hb]
+  cases Dynasty.bestFinal c σ <;> rfl
 
 theorem Dynasty_heightEvents_quorumStep {n : Nat} {App : Type} (gp : FGParams)
     (c : Dynasty.Cfg n App) (σ : ChainState n) :

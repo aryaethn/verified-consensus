@@ -83,15 +83,24 @@ open FG
 
 variable {ι : Type} {gp : FGParams} {K : QuorumFamily ι gp.n} (E : FGExecution gp K)
 
-/-- A quorum tested at an actual accepted pre-step index on this chain. -/
+/-- A successful evaluated test at an actual accepted pre-step index on this chain.
+The exact signer set belongs to a pending finality, target, or guarded progress test. -/
 def CountedQuorum (c : List E.Block) (i : ι) (Q : Finset (Fin gp.n)) : Prop :=
   ∃ pre B suf s t, c = pre ++ B :: suf ∧ E.replay pre = some s ∧
-    E.step s B = some t ∧ E.index s = i ∧ (K.model i).Q Q
+    E.step s B = some t ∧ E.index s = i ∧
+    @QuorumStep.Tested gp.n (K.model i).Q (Classical.decPred _)
+      { (E.block B).atts.foldl ChainState.processAtt
+        { E.view s with s := (E.block B).slot } with L := (E.block B).root } Q ∧
+    (K.model i).Q Q
 
 theorem countedQuorum_iff (c : List E.Block) (i : ι) (Q : Finset (Fin gp.n)) :
     E.CountedQuorum c i Q ↔
       ∃ pre B suf s t, c = pre ++ B :: suf ∧ E.replay pre = some s ∧
-        E.step s B = some t ∧ E.index s = i ∧ (K.model i).Q Q := by rfl
+        E.step s B = some t ∧ E.index s = i ∧
+        @QuorumStep.Tested gp.n (K.model i).Q (Classical.decPred _)
+          { (E.block B).atts.foldl ChainState.processAtt
+            { E.view s with s := (E.block B).slot } with L := (E.block B).root } Q ∧
+        (K.model i).Q Q := by rfl
 
 /-- The quorum witnesses of a chain: each height left has a quorum of height pairs on a root
 of the chain, and a finalized height `h_F ≥ 1` a quorum of finality pairs `(h_F, F)`. -/
@@ -136,10 +145,12 @@ private theorem evidence_step {c : List E.Block} {s s' : E.State}
   have liftB : ∀ {a}, a ∈ B.atts → a ∈ gp.chainAtts ((c ++ [b]).map E.block) := fun h => by
     rw [atts_append]; exact List.mem_append_right _ h
   have liftQ : ∀ {i Q}, E.CountedQuorum c i Q → E.CountedQuorum (c ++ [b]) i Q := by
-    rintro i Q ⟨pre, B, suf, s, t, he, hs, ht, hi, hQ⟩
-    exact ⟨pre, B, suf ++ [b], s, t, by simp [he], hs, ht, hi, hQ⟩
-  have counted : ∀ Q, (K.model (E.index s)).Q Q → E.CountedQuorum (c ++ [b]) (E.index s) Q :=
-    fun Q hQ => ⟨c, b, [], s, s', by simp, hc, h, rfl, hQ⟩
+    rintro i Q ⟨pre, B, suf, s, t, he, hs, ht, hi, htest, hQ⟩
+    exact ⟨pre, B, suf ++ [b], s, t, by simp [he], hs, ht, hi, htest, hQ⟩
+  have counted : ∀ Q, QuorumStep.Tested (K.model (E.index s)).Q
+      { B.atts.foldl ChainState.processAtt { σ with s := B.slot } with L := B.root } Q →
+      (K.model (E.index s)).Q Q → E.CountedQuorum (c ++ [b]) (E.index s) Q :=
+    fun Q htest hQ => ⟨c, b, [], s, s', by simp, hc, h, rfl, htest, hQ⟩
   obtain ⟨⟨hcross, hfinal⟩, hTh, hprog, hfin⟩ := hE
   rw [(E.step_sound s b s' h).2.2]
   have hsub := ChainState.foldl_processAtt_target_subset { σ with s := B.slot } B.atts hts
@@ -147,6 +158,7 @@ private theorem evidence_step {c : List E.Block} {s s' : E.State}
   have hF := fun v j => @ChainState.mem_foldl_processAtt_fin _ { σ with s := B.slot } B.atts v j
   obtain ⟨f, p, t, he⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [he] at hsub hP hF ⊢
+  rw [he] at counted
   dsimp only at hsub hP hF
   have hprog₀ : ∀ v ∈ p, ∃ a ∈ gp.chainAtts ((c ++ [b]).map E.block),
       a.val = v ∧ a.h = σ.h ∧ a.T = σ.Th := by
@@ -175,25 +187,39 @@ private theorem evidence_step {c : List E.Block} {s s' : E.State}
     rcases hcase₁ with ⟨rfl, rfl⟩ | ⟨hm, hq⟩
     · obtain ⟨i, Q, hQ, hv⟩ := hfinal h1
       exact ⟨i, Q, liftQ hQ, fun v h => let ⟨a, ha, h'⟩ := hv v h; ⟨a, liftA ha, h'⟩⟩
-    · exact ⟨E.index s, f hF', counted _ hq, hfin₀ (hF', F) hm⟩
+    · exact ⟨E.index s, f hF', counted _ ((QuorumStep.tested_iff _ _ _).2
+        (Or.inl ⟨(hF', F), hm, rfl, hq⟩)) hq,
+        hfin₀ (hF', F) hm⟩
   have hfin₁ : ∀ r ∈ σ.pending.filter (fun r => hF' < r.1), ∀ v ∈ f r.1,
       ∃ a ∈ gp.chainAtts ((c ++ [b]).map E.block), a.val = v ∧ a.fin = some r :=
     fun r hr => hfin₀ r (List.mem_of_mem_filter hr)
   -- the entry crossed by an advance: a progress quorum on `(σ.h, σ.Th)`
-  have hcrossed : (K.model (E.index s)).Q p → ∀ j, 1 ≤ j → j < σ.h + 1 →
+  have hcrossed : ∀ votes, QuorumStep.Tested (K.model (E.index s)).Q
+      { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t } votes →
+      (K.model (E.index s)).Q votes → votes ⊆ p → ∀ j, 1 ≤ j → j < σ.h + 1 →
       ∃ R ∈ gp.roots ((c ++ [b]).map E.block),
       ∃ i Q, E.CountedQuorum (c ++ [b]) i Q ∧
         ∀ v ∈ Q, ∃ a ∈ gp.chainAtts ((c ++ [b]).map E.block), a.val = v ∧ a.h = j ∧ a.T = R := by
-    intro hq j h1 h2
+    intro votes htest hq hvp j h1 h2
     rcases Nat.lt_succ_iff_lt_or_eq.1 h2 with h2 | rfl
     · exact hcross₁ j h1 h2
-    · exact ⟨σ.Th, liftR hTh, E.index s, p, counted _ hq, hprog₀⟩
+    · exact ⟨σ.Th, liftR hTh, E.index s, votes, counted _ htest hq,
+        fun v hv => hprog₀ v (hvp hv)⟩
   have hBroot : B.root ∈ gp.roots ((c ++ [b]).map E.block) := by
     rw [roots_append]
     exact List.mem_append_right _ List.mem_cons_self
-  simp only [QuorumStep.justifies_iff, QuorumStep.timesOut_iff] at hcase
-  rcases hcase with ⟨⟨hq, -⟩, he⟩ | ⟨-, ⟨hq, -⟩, he⟩ | ⟨-, -, he⟩ <;> rw [he]
-  · refine ⟨⟨hcrossed ((K.model (E.index s)).mono hsub hq), hfinal₁⟩, hBroot,
+  have crossed : (QuorumStep.heightEvents (K.model (E.index s)).Q gp.δt
+      { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t }).h = σ.h + 1 →
+      ∀ j, 1 ≤ j → j < σ.h + 1 → ∃ R ∈ gp.roots ((c ++ [b]).map E.block),
+        ∃ i Q, E.CountedQuorum (c ++ [b]) i Q ∧ ∀ v ∈ Q,
+          ∃ a ∈ gp.chainAtts ((c ++ [b]).map E.block),
+            a.val = v ∧ a.h = j ∧ a.T = R := by
+    intro hh
+    obtain ⟨votes, htest, hsub'⟩ := QuorumStep.crossing_test (K.model (E.index s)).Q gp.δt
+      { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t } hsub hh
+    exact hcrossed votes htest (htest.quorum _) hsub'
+  rcases hcase with ⟨_, he⟩ | ⟨_, _, he⟩ | ⟨-, -, he⟩ <;> rw [he]
+  · refine ⟨⟨crossed (by rw [he]; rfl), hfinal₁⟩, hBroot,
     by simp [ChainState.advance], ?_⟩
     intro r hr v hv
     rcases List.mem_append.1 (List.mem_of_mem_drop hr) with hr | hr
@@ -204,7 +230,8 @@ private theorem evidence_step {c : List E.Block} {s s' : E.State}
     · simp only [List.mem_singleton] at hr
       subst hr
       simp [ChainState.advance] at hv
-  · exact ⟨⟨hcrossed hq, hfinal₁⟩, hBroot, by simp [ChainState.advance], hfin₁⟩
+  · exact ⟨⟨crossed (by rw [he]; rfl), hfinal₁⟩, hBroot,
+      by simp [ChainState.advance], hfin₁⟩
   · exact ⟨⟨hcross₁, hfinal₁⟩, liftR hTh, hprog₀, hfin₁⟩
 
 private theorem evidence {c : List E.Block} {s : E.State}
@@ -257,7 +284,7 @@ theorem finalized_quorum {c : List (FGBlock gp.n)} {σ : ChainState gp.n}
       ∃ a ∈ gp.chainAtts c, a.val = v ∧ a.fin = some (σ.hF, σ.F) := by
   obtain ⟨i, Q, hQ, hv⟩ := (FGExecution.stock gp).finalized_quorum
     ((FGExecution.stock_replay gp c).trans h) hF
-  obtain ⟨pre, B, suf, s, t, he, hs, ht, hi, hq⟩ := hQ
+  obtain ⟨pre, B, suf, s, t, he, hs, ht, hi, _, hq⟩ := hQ
   rw [QuorumFamily.stock_model, QuorumModel.stock_quorum] at hq
   exact ⟨Q, hq, by simpa using hv⟩
 
@@ -273,8 +300,8 @@ theorem finalization_meets_crossing {c₁ c₂ : List (FGBlock gp.n)}
     (FGExecution.stock gp).finalization_meets_crossing
       ((FGExecution.stock_replay gp c₁).trans h₁)
       ((FGExecution.stock_replay gp c₂).trans h₂) hF hlt (by simpa using hnot)
-  obtain ⟨_, _, _, _, _, _, _, _, _, hq₁⟩ := hQ₁
-  obtain ⟨_, _, _, _, _, _, _, _, _, hq₂⟩ := hQ₂
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hq₁⟩ := hQ₁
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hq₂⟩ := hQ₂
   rw [QuorumFamily.stock_model, QuorumModel.stock_quorum] at hq₁ hq₂
   exact ⟨Q₁ ∩ Q₂, (quorum_intersection gp Q₁ Q₂ hq₁ hq₂).1, by simpa using hv⟩
 

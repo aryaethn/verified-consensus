@@ -195,9 +195,11 @@ theorem faulty_localRun : FGLocalRun () H₄ {P₄.genesisBlock ()} trF where
   init _ _ := rfl
   exec i ℓ h _ := by
     rcases i with _ | _ | i <;> simp only [trF, Option.some.injEq, reduceCtorEq] at h <;> subst h
-    · change FGLabel.Step v₀ (trF.state v₀ 0) _ (st₁, FG.Record.empty)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀
+        (trF.state v₀ 0) _ (st₁, FG.Record.empty)
       rw [trF_state.1]; rfl
-    · change FGLabel.Step v₀ (trF.state v₀ 1) _ (st₂, FG.Record.empty)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀
+        (trF.state v₀ 1) _ (st₂, FG.Record.empty)
       rw [trF_state.2.1]; rfl
   tree_subset y _ i := by
     intro B hB

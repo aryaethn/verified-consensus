@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Bind
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Epochs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Finality
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ReadCoverage
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ClientHistory
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -114,7 +115,8 @@ theorem valset_bindings : ValsetBindings := by
     · exact Or.inl (Binding.path_binding_clean S (cfg.policies M) r hv hc)
 
 theorem guard_idle : GuardIdle := by
-  sorry
+  intro S V _ _ cfg C F M _ W _ _ r hv
+  exact Guard.engine_guardIdle S _ r.2 hv
 
 end Consensus.Goldilocks.Dynasty
 end

@@ -15,7 +15,8 @@ namespace Consensus.Goldilocks.Growing
 variable {P : Params} {ACP : Type}
 
 /-- **The FG trace contract under growing faults** (claims C0.5 (c), C0.4). -/
-structure FGLocalRun (acp₀ : ACP) (H : Time → Set (Fin P.n)) (U : Set (NodeBlock P ACP))
+structure FGLocalRunWith (law : OnBlockLaw P ACP)
+    (acp₀ : ACP) (H : Time → Set (Fin P.n)) (U : Set (NodeBlock P ACP))
     (tr : FGTrace P ACP) : Prop where
   /-- Compromise is permanent. -/
   antitone : Antitone H
@@ -25,7 +26,7 @@ structure FGLocalRun (acp₀ : ACP) (H : Time → Set (Fin P.n)) (U : Set (NodeB
   init : ∀ y ∈ H 0, tr.init y = (Store.init acp₀, FG.Record.empty)
   /-- Each call of a node honest at its time executes the FG on its pre-state. -/
   exec : ∀ i ℓ, tr.label i = some ℓ → tr.node i ∈ H (tr.time i) →
-    FGLabel.Step (tr.node i) (tr.state (tr.node i) i) ℓ (tr.post i)
+    FGLabel.StepWith law (tr.node i) (tr.state (tr.node i) i) ℓ (tr.post i)
   /-- Every block of the tree that a node holds while honest (at a time `t ≥ 0`) lies in `U`. -/
   tree_subset : ∀ y i t, 0 ≤ t → (∀ k < i, tr.time k ≤ t) → y ∈ H t → (tr.store y i).tree ⊆ U
   /-- Cuts are at times from `0` on. -/
@@ -49,6 +50,9 @@ structure FGLocalRun (acp₀ : ACP) (H : Time → Set (Fin P.n)) (U : Set (NodeB
   a node honest then, was signed by that validator at an earlier cut. -/
   unforgeable : ∀ y i a, y ∈ H (tr.time i) → tr.ProcessAt y i a → a.val ∈ H (tr.time i) →
     ∃ j < i, tr.SignAt a.val j a
+
+/-- The stock growing-fault contract specializes only its block execution law. -/
+noncomputable abbrev FGLocalRun := @FGLocalRunWith P ACP (OnBlockLaw.stock P ACP)
 
 end Consensus.Goldilocks.Growing
 

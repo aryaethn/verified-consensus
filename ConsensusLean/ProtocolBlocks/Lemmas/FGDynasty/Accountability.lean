@@ -13,6 +13,15 @@ def BadAt (gp : FGParams) (c d : List (FGBlock gp.n)) (j : Nat) : Prop :=
     E ⊆ qa ∩ qb ∧ (∀ x ∈ E, EvidenceAt c d j x) ∧
     2 * ((2 * total pa.weights + 2) / 3) - total pa.weights ≤ mass pa.weights E
 
+theorem badAt_iff (gp : FGParams) (c d : List (FGBlock gp.n)) (j : Nat) :
+    BadAt gp c d j ↔
+      ∃ a b pa pb qa qb E candidateC candidateD,
+        CountedAt gp c j a qa candidateC ∧ CountedAt gp d j b qb candidateD ∧
+        ¬ candidateC.IsPrefix d ∧ ¬ candidateD.IsPrefix c ∧ Uses a pa ∧ Uses b pb ∧
+        Captured gp c pa ∧ Captured gp d pb ∧ pa = pb ∧ 0 < total pa.weights ∧
+        E ⊆ qa ∩ qb ∧ (∀ x ∈ E, EvidenceAt c d j x) ∧
+        2 * ((2 * total pa.weights + 2) / 3) - total pa.weights ≤ mass pa.weights E := by rfl
+
 theorem badAt_symm (gp : FGParams) {c d : List (FGBlock gp.n)} {j : Nat}
     (h : BadAt gp c d j) : BadAt gp d c j := by
   obtain ⟨a, b, pa, pb, qa, qb, E, cc, cd, hc, hd, nc, nd, ua, ub,
@@ -27,6 +36,12 @@ def SafetyAt (gp : FGParams) (j : Nat) : Prop :=
     OuterAuthenticated gp c d → Finality gp c j root →
     (∃ B ∈ c, B.root = root) → (∀ B ∈ d, B.root ≠ root) → j < td.h →
     ∃ i, 1 ≤ i ∧ i ≤ j ∧ BadAt gp c d i
+
+theorem safetyAt_iff (gp : FGParams) (j : Nat) : SafetyAt gp j ↔
+    ∀ c d sc td root, replay gp c = some sc → replay gp d = some td →
+      OuterAuthenticated gp c d → Finality gp c j root →
+      (∃ B ∈ c, B.root = root) → (∀ B ∈ d, B.root ≠ root) → j < td.h →
+      ∃ i, 1 ≤ i ∧ i ≤ j ∧ BadAt gp c d i := by rfl
 
 theorem outerAuthenticated_symm (gp : FGParams) {c d : List (FGBlock gp.n)}
     (ha : OuterAuthenticated gp c d) : OuterAuthenticated gp d c := by

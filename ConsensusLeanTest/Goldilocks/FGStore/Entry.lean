@@ -304,22 +304,23 @@ theorem trJ_localRun : FGLocalRun () {w₀} {g₁, Bs, Bf} trJ where
     obtain ⟨h0, h1, h2, h3, h4, h5, -⟩ := trJ_state w₀
     rcases trJ_label i ℓ h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
       ⟨rfl, rfl⟩
-    · change FGLabel.Step w₀ (trJ.state w₀ 0) _ (Store.init (), Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀
+        (trJ.state w₀ 0) _ (Store.init (), Λ₀)
       rw [h0]
       exact ⟨rfl, by rw [attest_init]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step w₀ (trJ.state w₀ 1) _ (stA, Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀ (trJ.state w₀ 1) _ (stA, Λ₀)
       rw [h1]
       rfl
-    · change FGLabel.Step w₀ (trJ.state w₀ 2) _ (stBs, Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀ (trJ.state w₀ 2) _ (stBs, Λ₀)
       rw [h2]
       exact Or.inl ⟨rfl, onBlock_stA_Bs, rfl⟩
-    · change FGLabel.Step w₀ (trJ.state w₀ 3) _ (stBs, Λ₁)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀ (trJ.state w₀ 3) _ (stBs, Λ₁)
       rw [h3]
       exact ⟨rfl, by rw [attest_stBs]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step w₀ (trJ.state w₀ 4) _ (stBa, Λ₁)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀ (trJ.state w₀ 4) _ (stBa, Λ₁)
       rw [h4]
       rfl
-    · change FGLabel.Step w₀ (trJ.state w₀ 5) _ (stBf, Λ₁)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀ (trJ.state w₀ 5) _ (stBf, Λ₁)
       rw [h5]
       exact Or.inl ⟨rfl, onBlock_stBa_Bf, rfl⟩
   tree_subset y _ i := by
