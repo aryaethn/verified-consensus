@@ -5,9 +5,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReselectCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
@@ -342,7 +344,8 @@ theorem restored_cast_prev_support (clean : CleanRun r) {avail : PayloadId → T
       (∀ B ∈ (Reads.atCut r (r.2.key a.signer) 0).node.fg.tree, ∃ t,
         (eraseBlock B, t) ∈ (Reads.atCut r y i).node.ac.blocks ∧ t ≤ 0) →
       a ∈ q.heads.held ∧ a ∈ q.heads.support ∧
-        ∀ b ∈ q.heads.held, b.signer = a.signer → b = a := by
+        (∀ b ∈ q.heads.held, b.signer = a.signer → b = a) ∧
+        ∃ B ∈ q.frame.tree, B.root = a.target.root := by
   intro y sp p e ℓ W he hc cast hfr joined hqδ hs view pre pool blocks envelopes ancestry genesis
   have hv := clean.1
   obtain ⟨hi, hy, _⟩ := honestHeadAt_iff.mp cast
@@ -381,6 +384,9 @@ theorem restored_cast_prev_support (clean : CleanRun r) {avail : PayloadId → T
       ((fgBeforeCall_tree_bounds y i p).2 hm)) anc htree
   have frameB : B ∈ ℓ.frame.tree := (acCall_frame_eq_replay he hc).symm ▸ ⟨htree, hlocal⟩
   obtain ⟨hbs, pend⟩ := emitted_target_shape hv clean.2 prior hB hBr
+  suffices h : a ∈ q.heads.held ∧ a ∈ q.heads.support ∧
+      (∀ b ∈ q.heads.held, b.signer = a.signer → b = a) by
+    exact ⟨h.1, h.2.1, h.2.2, eraseBlock B, hfr ▸ ⟨B, frameB, rfl⟩, hBr⟩
   refine nextSlot_supported_unique hv hi W view pool ⟨j, prior⟩ honest
     (slot.symm.trans hcastSlot.symm) ?_ ⟨eraseBlock B, hfr ▸ ⟨B, frameB, rfl⟩, hBr, hbs, pend⟩
     ⟨eraseBlock B, t, blocks htB, hBr, hfreeze.symm ▸ ht⟩ ?_
@@ -400,6 +406,77 @@ theorem restored_cast_prev_support (clean : CleanRun r) {avail : PayloadId → T
     obtain ⟨u, hu, hE⟩ := restored_cast_prev_envelope_stamp hv post cast slot awake restore
       hHon hSend (htime.trans hdeadline) he consumes
     exact ⟨E, u, eraseBlock B, t, envelopes hE, hfreeze.symm ▸ hu, blocks htB, hBr, bind⟩
+
+/-- Composing the strict-cut path with the replayed floor gives ordinary honest-block ancestry. -/
+private theorem restored_cast_floor_ancestry (clean : CleanRun r) {y : V} {i p : Nat}
+    (honest : HonestCut r y (i + 1)) {P a : Node}
+    (floor : RunExtends r ⟨(fgBeforeCall r y i p).F.root, .pending⟩ P)
+    (path : RunExtends r P a) :
+    ∀ B ∈ HonestBlocks r, B.root = a.root →
+      Goldilocks.Anc (HonestBlocks r) (fgBeforeCall r y i p).F B := by
+  intro B hB hBr
+  obtain ⟨K, _, hpath⟩ := runExtends_iff.mp (runExtends_trans floor path)
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hF := (Store.cache_invariants _ _ _ _ hr).1
+  have hFH := honestBlocks_of_cut clean.1 honest ((fgBeforeCall_tree_bounds y i p).2 hF)
+  change Extends _ _ ⟨a.root, a.status⟩ at hpath
+  rw [← hBr] at hpath
+  obtain ⟨A, hA, hAr, hAB⟩ := anc_of_extends_to (Φ := ⟨HonestBlocks r, K, ∅⟩)
+    (honestBlocks_coherent clean).1 hB hpath
+  rwa [(honestBlocks_coherent clean).1 hA hFH hAr] at hAB
+
+/-- A retained predecessor's parent chain recovers the origin in the exact emitting frame. -/
+private theorem restored_cast_path_in_frame (clean : CleanRun r) {y : V} {i p : Nat}
+    (honest : HonestCut r y (i + 1)) {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) {P a : Node}
+    (floor : RunExtends r ⟨ℓ.frame.F.root, .pending⟩ P) (path : RunExtends r P a)
+    (target : ∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = a.root) :
+    Extends (eraseFrame ℓ.frame) ⟨ℓ.frame.F.root, .pending⟩ P ∧
+      Extends (eraseFrame ℓ.frame) P a := by
+  rw [acCall_frame_eq_replay he hc] at floor target ⊢
+  let st := fgBeforeCall r y i p
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have sub : st.tree ⊆ HonestBlocks r := fun _ h =>
+    honestBlocks_of_cut clean.1 honest ((fgBeforeCall_tree_bounds y i p).2 h)
+  have hF := (Store.cache_invariants _ _ _ _ hr).1
+  obtain ⟨_, ⟨B, ⟨hB, hFB⟩, rfl⟩, hBr⟩ := target
+  obtain ⟨K, _, hpath⟩ := runExtends_iff.mp path
+  change B.root = a.root at hBr
+  change Extends _ _ ⟨a.root, a.status⟩ at hpath
+  rw [← hBr] at hpath
+  obtain ⟨C, hC, hCr, hCB⟩ := anc_of_extends_to (Φ := ⟨HonestBlocks r, K, ∅⟩)
+    (honestBlocks_coherent clean).1 (sub hB) hpath
+  have hCst := anc_mem_left (anc_of_anc_universe hr (honestBlocks_coherent clean) sub hCB hB) hB
+  have hFC := restored_cast_floor_ancestry clean honest floor
+    (show RunExtends r P P from ⟨C, hC, .refl⟩) C hC hCr
+  have hCframe : C ∈ st.toFrame.tree := ⟨hCst,
+    anc_of_anc_universe hr (honestBlocks_coherent clean) sub hFC hCst⟩
+  exact ⟨runExtends_to_frame clean.1 clean.2 hr sub ⟨st.F, ⟨hF, .refl⟩, rfl⟩
+    ⟨C, hCframe, hCr⟩ floor,
+    runExtends_to_frame clean.1 clean.2 hr sub ⟨C, hCframe, hCr⟩ ⟨B, ⟨hB, hFB⟩, hBr⟩ path⟩
+
+private theorem restored_cast_initial_block_stamp (hv : (epbsSystem ep V).Valid r)
+    {x y : V} {j : Nat} {B : Beacon (Fintype.card V)}
+    (hg : B ∈ (Reads.atCut r x 0).node.fg.tree) :
+    (eraseBlock B, 0) ∈ (Reads.atCut r y j).node.ac.blocks := by
+  have hy : B ∈ (Reads.atCut r y 0).node.fg.tree := hg
+  obtain ⟨u, hu⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y 0)).1 B hy
+  change (eraseBlock B, u) ∈ [((Family.params (Reads.atCut r y 0)).toParams.genesisBlock
+    (epbsAC (Family.params (Reads.atCut r y 0))).genesisPayload, (0 : Time))] at hu
+  obtain rfl : u = 0 := (Prod.mk.inj (List.mem_singleton.mp hu)).2
+  exact Family.blocks_persist hv y (Nat.zero_le j) hu
+
+private theorem restored_cast_prev_slot {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) {s : Nat}
+    (hs : outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ ≤ s) :
+    1 ≤ s ∧ b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC := by
+  let sp := clock ep (Model.pubOf r.1) hn
+  obtain ⟨_, hlt, _, hb⟩ := outage_restored_window hout hn
+  change outageRestoredLabel sp b₁ ≤ s at hs
+  change coverLabel sp b₀ < outageRestoredLabel sp b₁ at hlt
+  have hts := (ts_le_iff sp).2 (show (outageRestoredLabel sp b₁ : Int) ≤ s by exact_mod_cast hs)
+  exact ⟨by omega, hb.trans (add_le_add_left hts _)⟩
 
 open Classical in
 /-- The restored predecessor supplies domain and FULL readiness in the emitting walk,
