@@ -386,8 +386,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 
 /-- **Named input: later selections of the write's event extend `x`.** In `v`'s event `a`, from
 the AC entry `p` on: every optimistic selection of a later entry extends `x` in the call's frame,
-and every emitted HEAD's selection exists and extends `x`, unless the call's frame no longer holds
-`x`'s block (its finalized block moved past it or off its line). -/
+and every emitted HEAD's selection exists and extends `x`, each unless the call's frame no longer
+holds `x`'s block (its finalized block moved past it or off its line). -/
 def SelectionStable (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Prop :=
   ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
     (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
@@ -396,7 +396,7 @@ def SelectionStable (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) :
     let Φ := eraseFrame ℓ'.frame
     (p < p' → ∀ U, OptimisticInput e' ℓ' t U → ∀ y, Confirmation.optimisticSelect sp Φ t
       (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some y →
-      Extends Φ x y) ∧
+      Extends Φ x y ∨ ¬ ∃ X ∈ Φ.tree, Φ.Anc Φ.F X ∧ X.root = x.root) ∧
     ∀ h ∈ ℓ'.emits, ∀ b, h.msg = .head b →
       let U := AC.receive sp h.readPoint t h.msg
       (∃ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
@@ -411,7 +411,7 @@ theorem selectionStable_iff {v : V} {a p : Nat} {x : Node} : SelectionStable r v
       let Φ := eraseFrame ℓ'.frame
       (p < p' → ∀ U, OptimisticInput e' ℓ' t U → ∀ y, Confirmation.optimisticSelect sp Φ t
         (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some y →
-        Extends Φ x y) ∧
+        Extends Φ x y ∨ ¬ ∃ X ∈ Φ.tree, Φ.Anc Φ.F X ∧ X.root = x.root) ∧
       ∀ h ∈ ℓ'.emits, ∀ b, h.msg = .head b →
         let U := AC.receive sp h.readPoint t h.msg
         (∃ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
@@ -684,10 +684,10 @@ private theorem optimistic_select_held_core (hv : (epbsSystem ep V).Valid r)
           obtain ⟨hS1, hS2⟩ := hS q e ℓ' hpq.le he' hce
           have hpost := AC.lockP_step (A := e.acPre) (Ψ := ℓ'.frame) (t := t) (P := Inv q)
             self ht ℓ'.call ⟨l0, hl0, hI0⟩
-            (fun U' hU' y hy => push he' hce hy (hS1 hpq U' (by
+            (fun U' hU' y hy => push he' hce hy ((hS1 hpq U' (by
               rcases hU' with ⟨m, hm, rfl⟩ | ⟨B, hB, rfl⟩
               · exact Or.inr (Or.inl ⟨m, hm, rfl⟩)
-              · exact Or.inr (Or.inr ⟨B, hB, rfl⟩)) y hy))
+              · exact Or.inr (Or.inr ⟨B, hB, rfl⟩)) y hy).resolve_right (not_not.mpr hA)))
             (by
               rw [hstep]
               intro h hh b hb
