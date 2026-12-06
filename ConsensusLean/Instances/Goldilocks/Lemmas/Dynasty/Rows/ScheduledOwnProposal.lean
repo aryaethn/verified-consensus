@@ -44,14 +44,18 @@ theorem scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCol
       ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
       ((S.params (pubOf E) hn).ts s)).2 = some (d, p)) :
     ∃ B q, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
-      (projectedTrace S P rho hn) (rho.ownKey v) q (q + 1) B ∧ B.slot = s := by
+      (projectedTrace S P rho hn) (rho.ownKey v) q (q + 1) B ∧ B.slot = s ∧
+      B.proposer = rho.ownKey v ∧
+      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s := by
   obtain ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, hslot, hprop, hpar, hin,
       hatts, hac, hroot⟩ := scheduled_proposal_accepted_pair S P rho hn hv hcol hs he hsel hh hp
   have hqp := (projectedTrace_callAt S P rho hn _ _ _).mpr hq
   have hkp := (projectedTrace_callAt S P rho hn _ _ _).mpr hk
   have hstate := projectedTrace_state S P rho hn (rho.ownKey v) q
   rw [hst, project_eq] at hstate
-  refine ⟨B, q, ?_, hslot⟩
+  refine ⟨B, q, ?_, hslot, hprop, ?_⟩
+  swap
+  · rw [projectedTrace_time]; exact htk
   rw [Compose.ownProposalAt_iff]
   refine ⟨l, hqp, hl, ?_, Nat.lt_succ_self _, hkp, ?_,
     projected_ac_fg_stutter S P rho hn hqp, d, p, ?_, ?_⟩
@@ -68,6 +72,26 @@ theorem scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCol
         Goldilocks.Simulation.slotOf_slotTime]
     rw [hroot, headerOf_eq, hpar, hslot, hprop, hatts, hac]
     rfl
+
+/-- A ready selected honest duty constructs a proposed and accepted block at its slot time. -/
+theorem ready_scheduled_ownProposalAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {v : V} {i s : Nat} {c : Time} (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (hh : v ∉ rho.faultyAt ((S.params (pubOf E) hn).ts s))
+    (hc : 4 * (S.params (pubOf E) hn).Δ ≤ c + 1)
+    (hw : ∀ u, max 0 ((S.params (pubOf E) hn).ts s - c - 1) ≤ u →
+      u ≤ (S.params (pubOf E) hn).ts s →
+        (nativeACTrace S P rho hn).awake (rho.ownKey v) u) :
+    ∃ B q, Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+      (projectedTrace S P rho hn) (rho.ownKey v) q (q + 1) B ∧ B.slot = s ∧
+      B.proposer = rho.ownKey v ∧
+      (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s := by
+  obtain ⟨k, l, _, _, ht, hstate⟩ := scheduled_proposal_call S P rho hn hv hs he hsel
+  obtain ⟨d, p, hp⟩ := ready_proposal_returns S P rho hn hv hs hc ht hw
+    ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+  rw [hstate] at hp
+  exact scheduled_ownProposalAt S P rho hn hv hcol hs he hsel hh hp
 
 end Consensus.Goldilocks.Dynasty
 
