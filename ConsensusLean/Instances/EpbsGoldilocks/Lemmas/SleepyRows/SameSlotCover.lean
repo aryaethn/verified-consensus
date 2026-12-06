@@ -23,9 +23,10 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 /-! # The lock half of `SameSlotCoverAt`
 
 A same-slot optimistic record `c` of the reader, selected at `(j₀, q)`, leaves a fast lock above
-`c` at the cut after its event, of the selection's slot `s` and expiring no earlier than `s + 2`
-(`RecordLockSeed`, the shape of `optimistic_select_held_expiry`). Each later AC call of the reader
-up to the read cut keeps a lock of the same label above the earlier read `x` (`armed_lock_call`):
+the earlier read `x ⪯ c` at the cut after its event, of the selection's slot `s` and expiring no
+earlier than `s + 2` (`RecordLockSeed`, the prefix form of `optimistic_select_held_expiry`). Each
+later AC call of the reader up to the read cut keeps a lock of the same label above `x`
+(`armed_lock_call`):
 `x` is in the call's walk domain above its floor (`readDomainAlong_of_sleepy`, when `x ≠ c` or `x`
 is not FULL), the lock target is held by the call's store (`entry_lock_held`), and the call's slot
 is at most `s + 1` (the reader's clock, `clock_ge_of_event`). D3's fold carries it to the read cut,
@@ -38,21 +39,31 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 
-/-- **Named input: an optimistic record leaves an armed fast lock** at the cut after its
-selection's event (the conclusion of `optimistic_select_held_expiry`). -/
+/-- **Named input: an optimistic record leaves an armed fast lock above the earlier read** at
+the cut after its selection's event: for a reader ready at `i`, whose record `c` at `i` was
+selected optimistically at `(j₀, q)` in slot `s`, and whose earlier read `x` is below `c` and is
+not `c` itself at FULL, a fast lock of slot `s`, expiring no earlier than `s + 2`, above `x`.
+The prefix form of `optimistic_select_held_expiry` (a lock above `c` itself can be clipped when
+`c` is FULL and the reader has not yet sampled its payload). -/
 def RecordLockSeed (r : (epbsSystem ep V).Run) : Prop :=
-  ∀ y j₀ q s c, r.2.point.HonestAt y (evtTime r j₀) → SlottedConfirmation r y j₀ q s c →
+  ∀ y i, ReadyCut r y i → ∀ j₀ q s, j₀ < i →
+    SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
     s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) →
+    let x := confirmedReadAtCut r y i
+    let c := (Reads.atCut r y i).node.ac.latestConfirmed
+    RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
     ∃ l ∈ (Reads.atCut r y (j₀ + 1)).node.ac.locks, l.fast = true ∧ l.slot = s ∧
-      s + 2 ≤ l.expiry ∧ RunExtends r c l.target ∧
-      ∃ Y ∈ (Reads.atCut r y (j₀ + 1)).node.fg.tree, Y.root = l.target.root
+      s + 2 ≤ l.expiry ∧ RunExtends r x l.target
 
 theorem recordLockSeed_iff {r : (epbsSystem ep V).Run} : RecordLockSeed r ↔
-    ∀ y j₀ q s c, r.2.point.HonestAt y (evtTime r j₀) → SlottedConfirmation r y j₀ q s c →
+    ∀ y i, ReadyCut r y i → ∀ j₀ q s, j₀ < i →
+      SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
       s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) →
+      let x := confirmedReadAtCut r y i
+      let c := (Reads.atCut r y i).node.ac.latestConfirmed
+      RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
       ∃ l ∈ (Reads.atCut r y (j₀ + 1)).node.ac.locks, l.fast = true ∧ l.slot = s ∧
-        s + 2 ≤ l.expiry ∧ RunExtends r c l.target ∧
-        ∃ Y ∈ (Reads.atCut r y (j₀ + 1)).node.fg.tree, Y.root = l.target.root := Iff.rfl
+        s + 2 ≤ l.expiry ∧ RunExtends r x l.target := Iff.rfl
 
 /-- **Named input: a same-slot FULL record that is itself the earlier read is covered** by its
 lock or by the score view's wildcard cover (adv6 §43a; the reader may select it before its own
@@ -152,9 +163,8 @@ theorem sameSlotCoverAt_of_seed {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
   have hxcR : RunExtends r x (Reads.atCut r y i).node.ac.latestConfirmed :=
     runExtends_of_honestCut hv hci hxc
   -- the seed lock
-  have hy0 : r.2.point.HonestAt y (evtTime r j₀) :=
-    (honestCut_of_le hv (Nat.succ_le_of_lt hj₀) hci).2
-  obtain ⟨l, hl, -, hls, hle, hcl, -⟩ := recordLockSeed_iff.mp hseed y j₀ q s _ hy0 hS hopt
+  obtain ⟨l, hl, -, hls, hle, hxl⟩ :=
+    recordLockSeed_iff.mp hseed y i hi j₀ q s hj₀ hS hopt hxcR hres
   have hdom := readDomainAlong_of_sleepy hrun hfr hsafe y i k hik hi hk j₀ q s hj₀ hS hxcR hres
   -- the reader's call slots are at most `s + 1`
   have hcallSlot : ∀ (j p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))), j < k →
@@ -168,7 +178,7 @@ theorem sameSlotCoverAt_of_seed {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
     exact (ProtocolBlocks.slot_mono (Family.params (Reads.atCut r y j)) h0 hle').trans hsl
   -- carry the lock to the read cut
   rcases floor_or_stored_lock_of_retention hclean
-      (Nat.succ_le_of_lt (lt_of_lt_of_le hj₀ hik)) hck hl (runExtends_trans hxcR hcl)
+      (Nat.succ_le_of_lt (lt_of_lt_of_le hj₀ hik)) hck hl hxl
       (fun j hj hjk hnf p e he ℓ hc z hz hxz => by
         have hj1 : HonestCut r y (j + 1) := honestCut_of_le hv (by omega) hck
         obtain ⟨self, hstep⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hc
