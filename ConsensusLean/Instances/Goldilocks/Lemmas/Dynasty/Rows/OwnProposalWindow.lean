@@ -74,8 +74,20 @@ theorem ownProposalAt_window_witness
   obtain ⟨_, _, _, _, _, _, htime, _⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hhon : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time q) := htime ▸ hh
+  have hcall := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.1
+  have hawake := hrun.toLocalRun.awake_of_call y q hhon ⟨_, hcall⟩
+  rw [projectedTrace_awake, nativeTrace_awake_iff] at hawake
+  have hqh : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon,
+      (projectedTrace S P rho hn).time q ≤ horizon := by
+    intro horizon hhorizon
+    have hproj := congrArg (fun t => t.observationHorizon) (projectedTrace_projAC S P rho hn)
+    change (projectedTrace S P rho hn).observationHorizon = _ at hproj
+    rw [hproj, nativeACTrace_observationHorizon_eq] at hhorizon
+    have he : rho.horizon = horizon := Option.some.inj (Option.mem_def.mp hhorizon)
+    subst horizon
+    exact hawake.2.2
   have hfull := Healing.Growing.full_frame_viable_witness_atWith facts crossing hrun
-    hinput hac.localRun.coherent hhon hbudget hF hcarrier hj hmax
+    hinput hac.localRun.coherent hhon hqh hbudget hF hcarrier hj hmax
   exact Healing.Growing.proposal_window_witness_of_placement hrun.time_mono hwin
     (ownProposalAt_window_placement S P rho hn hv hcol hac ho hh hslot hlo hhi hfull)
     hrun.time_nonneg

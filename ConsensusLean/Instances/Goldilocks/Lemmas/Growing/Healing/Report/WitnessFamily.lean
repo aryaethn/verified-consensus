@@ -23,6 +23,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 
 public section
 
@@ -246,6 +247,47 @@ private theorem floor_le_of_honest_ancestor_at
     (fun q hq => hrun.time_mono hq.le) hz hti hbi hx hX hXt] at hle
   exact hh.trans hle
 
+/-- Selected certificates put the cached finalization below a higher held
+entry. The carrier is an actual replay entry; its finalized height is bounded
+by the source cache's justified height, not a population-count margin. -/
+theorem finalized_below_of_hj_lt_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {y z : Fin sp.n} {i m : Nat}
+    (hy : y ∈ H (tr.time i)) (hz : z ∈ H (tr.time m))
+    (hih : ∀ horizon ∈ tr.observationHorizon, tr.time i ≤ horizon)
+    (hmh : ∀ horizon ∈ tr.observationHorizon, tr.time m ≤ horizon)
+    (hb₁ : ∀ cfg Q root j, facts.Counted y i cfg Q root j →
+      facts.LiveBudget cfg (max (tr.time i) (tr.time m)))
+    (hb₂ : ∀ cfg Q root j, facts.Counted z m cfg Q root j →
+      facts.LiveBudget cfg (max (tr.time i) (tr.time m)))
+    (hF : (tr.state y i).fg.F ∈ (tr.state y i).fg.tree)
+    (hcarrier : ∃ X ∈ (tr.state y i).fg.tree,
+      ((tr.state y i).fg.σ X.root).F = (tr.state y i).fg.F.root ∧
+      ((tr.state y i).fg.σ X.root).hF ≤ (tr.state y i).fg.hj)
+    {W : AC.Blk sp.n (List (FG.Att sp.n))} (hW : W ∈ (tr.state z m).fg.tree)
+    (hgt : (tr.state y i).fg.hj < ((tr.state z m).fg.σ W.root).h) :
+    Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F W := by
+  have hi : ∀ q < i, tr.time q ≤ tr.time i := fun _ hq => hrun.time_mono hq.le
+  have hm : ∀ q < m, tr.time q ≤ tr.time m := fun _ hq => hrun.time_mono hq.le
+  have hanc := Generic.cache_F_anc_with facts crossing (hrun.time_nonneg i) hi hy
+    (hrun.time_nonneg m) hm hz hih hmh hb₁ hb₂
+    (Generic.held_atts_safe_at_fromWith hrun.toLocalRun hinput
+      (hrun.time_nonneg i) hi hy (hrun.time_nonneg m) hm hz
+      (le_max_left _ _) (le_max_right _ _)) hcoh hF hcarrier hW hgt
+  exact hanc.mono fun B hB => ⟨z, m, tr.time m, hrun.time_nonneg m, hm, hz, hB⟩
+
 /-- **The finalized tip of an honest observation is below every held block strictly above its
 justified height** (the quorum branch of `finalized_below_floor_held_at`, read off the justified
 height instead of the stock head-height floor). -/
@@ -344,6 +386,116 @@ theorem _root_.Consensus.Goldilocks.Generic.FrameWindow.finalized_below_descenda
       have := hwit.1
       omega
 
+private theorem store_anc_of_rooted_replay
+    {x : Fin sp.n} {i : Nat} {X W : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsub : (tr.state x i).fg.tree ⊆ tr.HonestBlocksAt H)
+    (hroot : ∀ B ∈ (tr.state x i).fg.tree,
+      (tr.state x i).fg.Anc (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) B)
+    (hW : W ∈ (tr.state x i).fg.tree) (hXW : Anc (tr.HonestBlocksAt H) X W) :
+    (tr.state x i).fg.Anc X W := by
+  induction hXW with
+  | refl => exact .refl
+  | @tail B C _ edge ih =>
+    rcases Relation.ReflTransGen.cases_tail (hroot C hW) with he | ⟨D, _, hd⟩
+    · rw [he] at edge
+      cases edge.2.2
+    · obtain rfl : D = B := hcoh.1 (hsub hd.1) edge.1
+        (Option.some.inj (hd.2.2.symm.trans edge.2.2))
+      exact (ih hd.1).tail hd
+
+/-- Native replay transports a witness floor across readers. Only shared-entry
+agreement and height monotonicity of the receiving replay are used. -/
+private theorem floor_le_of_shared_replay
+    {x z : Fin sp.n} {i c : Nat} {X W : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsub : (tr.state x i).fg.tree ⊆ tr.HonestBlocksAt H)
+    (hroot : ∀ B ∈ (tr.state x i).fg.tree,
+      (tr.state x i).fg.Anc (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) B)
+    (hheight : ∀ B C, (tr.state x i).fg.Anc B C →
+      ((tr.state x i).fg.σ B.root).h ≤ ((tr.state x i).fg.σ C.root).h)
+    (hshared : X ∈ (tr.state x i).fg.tree →
+      (tr.state z c).fg.σ X.root = (tr.state x i).fg.σ X.root)
+    (hW : W ∈ (tr.state x i).fg.tree) (hXW : Anc (tr.HonestBlocksAt H) X W) :
+    ((tr.state z c).fg.σ X.root).h ≤ ((tr.state x i).fg.σ W.root).h := by
+  have localAnc := store_anc_of_rooted_replay hcoh hsub hroot hW hXW
+  have hX : X ∈ (tr.state x i).fg.tree := by
+    by_cases he : X = W
+    · exact he ▸ hW
+    · exact (Anc.mem localAnc he).1
+  rw [hshared hX]
+  exact hheight X W localAnc
+
+/-- Selected certificates and shared native replay transport the frame-window
+witness to an independently held descendant. The top case uses cached F–J
+ancestry; only the strict-height case needs certificate intersection. -/
+theorem _root_.Consensus.Goldilocks.Generic.FrameWindow.finalized_below_descendant_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {lo hi : Time} {M : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+    {y x z : Fin sp.n} {j i c : Nat}
+    (hy : y ∈ H (tr.time j)) (hx : x ∈ H (tr.time i))
+    (hjh : ∀ horizon ∈ tr.observationHorizon, tr.time j ≤ horizon)
+    (hih : ∀ horizon ∈ tr.observationHorizon, tr.time i ≤ horizon)
+    (hb₁ : ∀ cfg Q root k, facts.Counted y j cfg Q root k →
+      facts.LiveBudget cfg (max (tr.time j) (tr.time i)))
+    (hb₂ : ∀ cfg Q root k, facts.Counted x i cfg Q root k →
+      facts.LiveBudget cfg (max (tr.time j) (tr.time i)))
+    (hjlo : lo ≤ tr.time j) (hjhi : tr.time j ≤ hi)
+    (hF : (tr.state y j).fg.F ∈ (tr.state y j).fg.tree)
+    (hFJ : (tr.state y j).fg.Anc (tr.state y j).fg.F (tr.state y j).fg.J)
+    (hj : (tr.state y j).fg.hj < (tr.state y j).fg.hmax)
+    (hcarrier : ∃ B ∈ (tr.state y j).fg.tree,
+      ((tr.state y j).fg.σ B.root).F = (tr.state y j).fg.F.root ∧
+      ((tr.state y j).fg.σ B.root).hF ≤ (tr.state y j).fg.hj)
+    (hroot : ∀ B ∈ (tr.state x i).fg.tree,
+      (tr.state x i).fg.Anc (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) B)
+    (hheight : ∀ B C, (tr.state x i).fg.Anc B C →
+      ((tr.state x i).fg.σ B.root).h ≤ ((tr.state x i).fg.σ C.root).h)
+    {X W : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hshared : X ∈ (tr.state x i).fg.tree →
+      (tr.state z c).fg.σ X.root = (tr.state x i).fg.σ X.root)
+    (hwit : M - 1 ≤ ((tr.state z c).fg.σ X.root).h ∧
+      (isTop → ((tr.state z c).fg.σ X.root).h = M - 1 → Anc (tr.HonestBlocksAt H) J X))
+    (hW : W ∈ (tr.state x i).fg.tree) (hXW : Anc (tr.HonestBlocksAt H) X W) :
+    Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F W := by
+  have hM := hframe.M_eq y j hy hjlo hjhi
+  have htop := hframe.top_iff y j hy hjlo hjhi
+  have hsub : (tr.state y j).fg.tree ⊆ tr.HonestBlocksAt H := fun B hB =>
+    ⟨y, j, tr.time j, hrun.time_nonneg j, fun k hk => hrun.time_mono hk.le, hy, hB⟩
+  by_cases hcase : isTop ∧ ((tr.state z c).fg.σ X.root).h = M - 1
+  · rw [hframe.root_eq y j hy hjlo hjhi hcase.1] at hFJ
+    exact (hFJ.mono hsub).trans
+      ((hwit.2 hcase.1 hcase.2).trans hXW)
+  · have hWh := floor_le_of_shared_replay hcoh
+      (fun B hB => ⟨x, i, tr.time i, hrun.time_nonneg i,
+        fun k hk => hrun.time_mono hk.le, hx, hB⟩) hroot hheight hshared hW hXW
+    apply Growing.finalized_below_of_hj_lt_atWith facts crossing hrun hinput hcoh hy hx
+      hjh hih hb₁ hb₂ hF hcarrier hW
+    by_cases ht : isTop
+    · have hX' : M ≤ ((tr.state z c).fg.σ X.root).h := by
+        have := hwit.1
+        by_contra hlt
+        exact hcase ⟨ht, by omega⟩
+      have := htop.2 ht
+      omega
+    · have := mt htop.1 ht
+      have := hwit.1
+      omega
+
 /-- **The frame geometry of a held witness at a reader's cut**: for a reader honest at its call
 holding a descendant `Q` of `X` with `F ⪯ Q` and `Q` P-U viable in its store, either `X` is below
 its finalized tip, or `X` and `Q` are in its frame above `F` with `Q` a P-U viable head. -/
@@ -431,6 +583,96 @@ private theorem isViable_of_frameWindow
       have := mt htop.1 ht'
       omega
   · exact Or.inl hge
+
+/-- Native replay geometry gives viability from the frame-window witness,
+without imposing the stock transition on the projected store. -/
+private theorem isViable_of_frameWindowWith
+    (htime : Monotone tr.time) (hzero : ∀ i, 0 ≤ tr.time i)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {lo hi : Time} {M : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))} (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    (hlo : lo ≤ tr.time i) (hhi : tr.time i ≤ hi)
+    (hj : (tr.state y i).fg.hj < (tr.state y i).fg.hmax)
+    (hroot : ∀ B ∈ (tr.state y i).fg.tree,
+      (tr.state y i).fg.Anc (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) B)
+    {Q : AC.Blk sp.n (List (FG.Att sp.n))} (hQ : Q ∈ (tr.state y i).fg.tree)
+    (hwit : M - 1 ≤ ((tr.state y i).fg.σ Q.root).h ∧
+      (isTop → ((tr.state y i).fg.σ Q.root).h = M - 1 → Anc (tr.HonestBlocksAt H) J Q)) :
+    (tr.state y i).fg.IsViable Q := by
+  rw [Store.isViable_iff, hframe.M_eq y i hy hlo hhi]
+  have hM := hframe.M_eq y i hy hlo hhi
+  have htop := hframe.top_iff y i hy hlo hhi
+  rcases Nat.lt_or_ge ((tr.state y i).fg.σ Q.root).h M with hlt | hge
+  · have he : ((tr.state y i).fg.σ Q.root).h = M - 1 := by have := hwit.1; omega
+    refine Or.inr ⟨by omega, ?_⟩
+    by_cases ht : isTop
+    · right
+      rw [hframe.root_eq y i hy hlo hhi ht]
+      apply store_anc_of_rooted_replay hcoh
+        (fun B hB => ⟨y, i, tr.time i, hzero i, fun k hk => htime hk.le, hy, hB⟩)
+        hroot hQ (hwit.2 ht he)
+    · left
+      have := mt htop.1 ht
+      omega
+  · exact Or.inl hge
+
+/-- A selected-budget window witness. Budgets cover only certificates counted
+by the actual reader. The conclusion has no population-count margin. -/
+theorem windowWitness_of_frameWindowWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {lo hi : Time} {M : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H (tr.time j) → lo ≤ tr.time j → tr.time j ≤ hi →
+      ∀ cfg S root k, facts.Counted y j cfg S root k → facts.LiveBudget cfg (tr.time j))
+    (hcache : ∀ y j, y ∈ H (tr.time j) → lo ≤ tr.time j → tr.time j ≤ hi →
+      (tr.state y j).fg.F ∈ (tr.state y j).fg.tree ∧
+      (tr.state y j).fg.Anc (tr.state y j).fg.F (tr.state y j).fg.J ∧
+      (tr.state y j).fg.hj < (tr.state y j).fg.hmax ∧
+      ∃ B ∈ (tr.state y j).fg.tree,
+        ((tr.state y j).fg.σ B.root).F = (tr.state y j).fg.F.root ∧
+        ((tr.state y j).fg.σ B.root).hF ≤ (tr.state y j).fg.hj)
+    (hroot : ∀ y j, y ∈ H (tr.time j) → ∀ B ∈ (tr.state y j).fg.tree,
+      (tr.state y j).fg.Anc (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) B)
+    (hheight : ∀ y j, y ∈ H (tr.time j) → ∀ B C, (tr.state y j).fg.Anc B C →
+      ((tr.state y j).fg.σ B.root).h ≤ ((tr.state y j).fg.σ C.root).h)
+    {z : Fin sp.n} {c : Nat} {Q : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hshared : ∀ y j, y ∈ H (tr.time j) → Q ∈ (tr.state y j).fg.tree →
+      (tr.state z c).fg.σ Q.root = (tr.state y j).fg.σ Q.root)
+    (hwit : M - 1 ≤ ((tr.state z c).fg.σ Q.root).h ∧
+      (isTop → ((tr.state z c).fg.σ Q.root).h = M - 1 → Anc (tr.HonestBlocksAt H) J Q)) :
+    ∀ y j, y ∈ H (tr.time j) → lo ≤ tr.time j → tr.time j ≤ hi →
+      Q ∈ (tr.state y j).fg.tree →
+      Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F Q ∧ (tr.state y j).fg.IsViable Q := by
+  intro y j hy hlo hhi hQ
+  have hwy : M - 1 ≤ ((tr.state y j).fg.σ Q.root).h ∧
+      (isTop → ((tr.state y j).fg.σ Q.root).h = M - 1 → Anc (tr.HonestBlocksAt H) J Q) := by
+    rwa [← hshared y j hy hQ]
+  obtain ⟨hF, hFJ, hj, hcarrier⟩ := hcache y j hy hlo hhi
+  have hb : ∀ cfg S root k, facts.Counted y j cfg S root k →
+      facts.LiveBudget cfg (max (tr.time j) (tr.time j)) := by
+    simpa only [max_self] using hbudget y j hy hlo hhi
+  refine ⟨?_, isViable_of_frameWindowWith hrun.time_mono hrun.time_nonneg hcoh
+    hframe hy hlo hhi hj (hroot y j hy) hQ hwy⟩
+  have hjh : ∀ horizon ∈ tr.observationHorizon, tr.time j ≤ horizon :=
+    fun _ hh => hhi.trans (hhorizon _ hh)
+  exact hframe.finalized_below_descendant_atWith facts crossing hrun hinput hcoh hy hy hjh hjh hb hb
+    hlo hhi hF hFJ hj hcarrier (hroot y j hy) (hheight y j hy)
+    (fun _ => rfl) hwy hQ .refl
 
 /-- **A witness of a window**: every honest reader of the window holding `Q`, with the fault
 margin at its cut, has `F ⪯ Q` and `Q` P-U viable in its store. Supplied by the P-U window and
