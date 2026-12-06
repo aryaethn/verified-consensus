@@ -6833,3 +6833,23 @@ exceeds the budget.
 I do not know why the conjunct exists. Proofs may rely on locks being non-genesis-rooted, e.g. E's
 bridge or `nonGenesis` hypotheses, and the Astra read-back should check that. The alternative,
 making genesis status-free, touches presentation and confirmation and is larger.
+
+**§76c: R's extension of the §76b trace to OutageReaderHeadDomain(i). Valid, but it is the same root
+cause, not a new issue.**
+
+The conditions all hold:
+- `optimistic` at t = 59 < ts(7)+2Δ = 60, and y has joined.
+- The ⊤ view holds 3 honest and 1 faulty ⟨G,FULL⟩ slot-7 HEAD. They are resolved, since the FULL
+  stamp includes the envelope at 40. Then 3·5 ≤ 4·4.
+- Candidate: genesis.slot 0 < 7.
+- No veto: with no lock, the anchor is ⟨G,PENDING⟩.
+- `deepest` prefers the status node (rank + 1).
+- The lock is ⟨⟨G,FULL⟩, 7, fast, fastExpiry = min(7+k, 7+c) = 9⟩ for k = 2, with no older fast
+  lock.
+- The `regular` call at 68 rewrites `f ++ z ++ live`. f and z exclude genesis, and the live clip
+  keeps ⟨G,FULL⟩, because ReadyPayload holds and genesis is the only, viable, head.
+- At t = 71, slot(71) = 8 ≤ 9, so the anchor is ⟨G,FULL⟩, which is incomparable with a = ⟨G,EMPTY⟩.
+
+So clause (i) fails. The frozen statement already fails in this trace (§76b). With the AC.lean:255
+fix, the slot-7 honest HEADs stay ⟨G,EMPTY⟩, anchored by the slot-5 fast lock, so the ¾ FULL support
+and this lock never arise. One fix covers both.
