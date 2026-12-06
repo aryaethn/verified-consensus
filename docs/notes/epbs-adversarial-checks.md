@@ -5087,3 +5087,73 @@ follows:
   same counts, and target Q.
 - So under the guard the split lasts at most one slot, never meets an honest proposal on the wrong
   side, and writes no lock.
+
+### §65: the full window prefix for §61 (A3's three gaps) — constructed (argued) on top of §39/§39b's no-seed regime
+
+**Base (§39b, already reviewed by A3).** n = c = 10, honest h1–h7, faulty f1–f3, q = 7, Δ = 10,
+k = fgSlots = 3, timeout > (N+1 − window start). The regime holds before GST and through the window
+[ts s₀, ts N + 2Δ]:
+- *FG state* (rows R1, R1′ and R3, Z, and E_Z, as in §39b).
+  - Branch Z enters M by timeout, so hmax = M. The meet Φ₀ is at height M−2, with its M−2 entry
+    E_m ⪯ Φ₀ justified, so hj = M−2, J = E_m, and top is false (hmax ≠ hj+1).
+  - No fin quorum ever forms, so F = genesis in every honest frame.
+  - The honest M−1 targets are spent (on E_Z), so no new honest quorum forms in the window.
+  - hmax, top and F therefore stay constant (J is irrelevant since top is false). This is
+    FrameWindow (Healing.lean:19-26).
+- *Branches.* K1, K2 and K3 are EMPTY-binding children lines of Φ₀. Each carries R1 (the M−2
+  justification rows on E_m), so each is at M−1 and viable (¬top: hj+1 = M−1 < M). Φ₀ is not
+  viable, so the gate at Φ₀ is open.
+- *Locks.* Only regular locks on ⟨Φ₀,EMPTY⟩ (score ≥ 7, while each K_i has ≤ 4). No K_i reaches ¾.
+- *Steering.* §29c(c) boundary-timed faulty ballots keep the honest votes split 3/2/2 over K1, K2
+  and K3 every slot.
+- *No seed.* Every proposer in [s₀, σ+1] is faulty. Healthy says nothing about proposer honesty.
+  There is no honest proposal in [s₀, s₀+k], so HeadsWindow:21-34's unanimous-seed exclusion does not
+  apply. Main's section (Main.lean:135-158) has no prog premise.
+
+**Gap (1): rows making C and E′ viable.**
+- P0 is a faulty EMPTY child of Φ₀ and B (slot σ−1) is a faulty child of P0. Neither carries rows,
+  so both stay at height M−2 (entry E_m) and are not viable.
+- The faulty slot-σ proposer releases C (binding FULL at B), C′ (a bare second receipt) and E′
+  (binding EMPTY at B). C and E′ each carry R1, the *same common old rows* the K_i used.
+- Processing R1 on C's chain re-justifies E_m (q target rows, ¬previousHeightJustified, as for the
+  K_i). So C enters M−1, and E′ likewise.
+- So h(C) = h(E′) = M−1 and both are viable. Nothing changes the global hmax, hj, J or top.
+
+**Gap (2): the honest walks reach B at σ, not the old viable branches.**
+- At σ−1, B's line is not in any viable tree, so the honest votes stay 3/2/2 on K1, K2 and K3. The
+  faulty seats vote one single ⟨B,PENDING⟩ each, delivered early and relayed, so every frozen view
+  at σ is uniform.
+- At the σ casts, every honest anchor is ⟨Φ₀,EMPTY⟩. The eligible children of Φ₀ are K1, K2, K3 and
+  P0. P0 is now in viableTree S through B and C, since C is a current-slot block and viable.
+- Scores: P0 3 (the faulty ballots extend ⟨P0,PENDING⟩), K1 3, K2 2, K3 2. Φ₀ is not a viable head,
+  so the gate is open and the tie P0/K1 is broken by root. The faulty P0's content is ground so that
+  P0.root < K1.root.
+- So every walk goes to P0 and then to B (the only child, gate open, B ∈ viableTree S via C), and the
+  fresh split at B proceeds exactly as in §61 slot σ (H presented ⟨B,EMPTY⟩, N on ⟨C,PENDING⟩).
+- An honest walk can never stop at a non-viable node except at a PENDING origin (§48). That is why
+  B can only be reached through the scores at the open gate. The faulty tie-break supplies this.
+
+**Gap (3): cache stability through Q+1's 2Δ call.**
+- No honest quorum is possible. H's and N's FG sources are ⪯ their live fast-lock targets
+  (⟨B,EMPTY⟩, ⟨B,PENDING⟩, ⟨Φ₀,EMPTY⟩), all at height ≤ M−2. Their rows are at M−2 on E_m (already
+  justified) or are M−1 timeouts on spent targets.
+- With f = 3 < q, faulty rows alone do nothing. ep.timeout exceeds the window, so no timeout fires.
+- So hmax = M, top false and F = genesis hold at every honest call through ts(Q+1)+2Δ = ts(σ+3)+2Δ.
+- Viability is constant, so C and E′ stay viable and B stays non-viable.
+
+**Slots σ to σ+3** are as in §61. At σ+1 E′ is in S at H only (released at freeze(σ+1)−ε). From σ+2,
+H keeps L and votes EMPTY, and N votes FULL by counts (f = 4, e = 3, P = 7). Q = slot σ+2 is
+proposed by a holder.
+
+**report_follow (A3's argument, confirmed).**
+- At Q only H's 3 ballots extend Q: below the 5 needed for a regular fast lock and the 8 for
+  optimism. At Q+1 the 7 honest seats cannot reach ¾ with the faulty silent.
+- N's ⟨B,PENDING⟩ lock (slot σ) is outside `toFG`'s `slot t ≤ l.slot+2` at σ+3. Slow locks do not
+  source reports.
+- So no N node has a timely report R ⪰ Q, and frozen `ACHealing.report_follow` (Healing.lean:81)
+  fails in this run, which satisfies HealthyRun, NetService, CatchRun, FrameWindow,
+  max g 0 + 4Δ ≤ ts s₀ and s₀+2k ≤ Q.slot.
+- CatchRun: X-style withheld blocks are not needed. All honest-accepted blocks are relayed within Δ
+  after GST.
+- Status: argued, not mechanised. The FG base is §39b's construction, accepted earlier by A3. The
+  new parts are the P0/B/C/E′ insertion and the root tie-break at Φ₀.
