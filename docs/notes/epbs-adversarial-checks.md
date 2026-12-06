@@ -4390,3 +4390,73 @@ has no `domain` conjunct. So the writer stores ⟨⟨B,EMPTY⟩, s, fast⟩ raw 
   - Raw-reading consumers (`SourceLock`, `ResetSources`, `EventWithin`) need the same treatment, or
     the Spec fix of §51 (`present` keeps PENDING when EMPTY is not in the domain), which makes raw
     = effective and also removes the EventSafety candidate.
+
+### §52: the EventSafety candidate (§51) under Sleepy — NOT a counterexample (argued); the §50 mechanism needs B non-viable, which Sleepy excludes before any first violation
+
+**What §50 needs.** At the slot-s deadline casts, ⟨B,EMPTY⟩ is not in the caster's domain. That
+requires B ∉ viableHeads, with no EMPTY child, while C ⪰ ⟨B,FULL⟩ (slot s) is viable. Let h = h(B).
+
+**Under Sleepy, B is a viable head at the slot-s casts, unless EventSafety has already failed
+earlier.** Suppose every pair of honest events before the casts is compatible.
+- *Honest rows lie on B's line.*
+  - An honest FG row's source is genesis, below the signer's F, or ⪯ an earlier honest
+    confirmation (`SourceProvenance`, a Layer1 field proved for CleanRun). F is anchored
+    (AnchoredFrames).
+  - Before slot s, B has no descendants, so every source is ⪯ B or comparable with an event ⪰ B.
+  - Quorums need q = ⌈2n/3⌉ > f signers, so every justification or timeout quorum contains an
+    honest row on B's line.
+- *So hmax ≤ h+1.* Take a block M off B's line, forking at a block of height ≤ h.
+  - Entering height h′+1 needs rows on M's chain entry at height h′.
+  - Entries beyond the fork have no honest rows, so M's height is at most (shared entry
+    height)+1 ≤ h+1.
+  - B's own descendants have slot ≥ s and are single steps above B (C carries one advance), so
+    their height is ≤ h+1.
+- *B is viable.*
+  - If hmax ≤ h, B is viable.
+  - If hmax = h+1 and hj+1 < hmax, B is viable.
+  - If hj = h, then J is an entry at height h, and J's pending node is anchored ⪯ an event
+    (AnchoredFrames). That event is comparable with B, so J ⪯ B: J cannot be a strict descendant
+    of B at B's own height. So B is viable.
+- So ⟨B,EMPTY⟩ ∈ domain: B ∈ viableTree S (B is in S and is its own viable head) and B ∈
+  viableHeads. Presentation never emits a non-domain EMPTY, and §50 cannot be the first violation.
+
+**Concrete parameters.**
+- n = c = 10, faulty f1–f3, Δ = 10, ts(s−1) = 0, freeze(s) = 30, envelope at 31, C and C′ at 40.
+- No choice of these works: B's non-viability needs a K-justification (J off B's line,
+  contradicting J's anchoring) or a branch at h+2 (which needs honest rows beyond the fork).
+- In the healing setting (§50) it does work: rows from before GST carry no event constraint
+  (§39b).
+
+**The proposed `present` fix.** The change: an older PENDING head is exposed as EMPTY only when
+⟨B,EMPTY⟩ ∈ the walk domain d, and otherwise cast as ⟨B,PENDING⟩.
+- *It closes the gap.* No honest ballot names a non-domain status, so confirmations and raw locks
+  equal their effective targets. That fixes X1, X2 and I3 (raw), `StatusDomainInput`, the raw
+  consumers (`SourceLock`, `ResetSources`, `EventWithin`) and §50's healing-setting EventSafety
+  instance.
+- *"Never cross an edge" is preserved.* ⟨B,PENDING⟩ crosses no edge, and `headStamp` admits a
+  PENDING target of an older slot.
+- *Liveness is unaffected.*
+  - The fix changes behaviour only when EMPTY is not viable at B.
+  - There, the old ⟨B,EMPTY⟩ vote could never be followed: no viable EMPTY side.
+  - Under (3′), a sole viable FULL is taken without votes, so a PENDING vote costs nothing at the
+    next older split.
+  - Honest-proposal slots (G3) cast current-slot origin votes, which are unchanged.
+  - The only difference: such a vote supports neither status in `score`, but it is a participant.
+    In a later split where EMPTY becomes viable, FULL needs 2f > P with this voter abstaining.
+    That is no worse than the old vote, which counted for an EMPTY that was not viable.
+- It is a trusted-surface Spec change, so it is fradamt's decision.
+
+### §52b: SC2 — an equivocating slot-s proposer splits the honest early HEADs — RegularResultMajority is FALSE as stated; the lock survives
+
+- *Run.* The faulty slot-s proposer releases C1 and C2, both children of P, binding the same
+  status st. C1 reaches h1–h4 at ts(s) and C2 reaches h5–h7 at ts(s). Each honest node casts early
+  on receipt, before the other proposal arrives, because a current-slot head is eligible at once.
+  This holds post-GST and under DrainedAt.
+- At the slot-s regular, the early supports are C1 = 4 and C2 = 3, and all 7 extend ⟨P,st⟩
+  (⟨P,PENDING⟩ if the statuses differ). `getConfirmation` = ⟨P,st⟩, since 7 > P/2.
+- `RegularMajority` requires early HEADs with `a.target = b` exactly. No honest ballot targets
+  ⟨P,st⟩, so `RegularResultMajority` is false.
+- The f test needs only `score(Extends Φ ⟨P,st⟩) ≥ c/2`, which is 7, so the fast lock ⟨P,st⟩ is still
+  written. `WrittenSourceLock`'s conclusion holds.
+- Fix: restate RegularMajority with "early ballots *extending* b" (`Extends Φ b a.target`) in place
+  of `a.target = b`. `regularLock_of_majority` should go through, since score counts extensions.
