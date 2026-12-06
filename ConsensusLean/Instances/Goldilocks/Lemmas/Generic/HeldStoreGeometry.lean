@@ -40,6 +40,10 @@ structure HeldStoreGeometry {P : Params} {A : NodeAC P}
       ∃ B ∈ st.tree, (st.σ B.root).F = st.F.root
   hj_lt_hmax : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
     (tr.state y i).fg.hj < (tr.state y i).fg.hmax
+  J_self_entry : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+    let st := (tr.state y i).fg
+    (st.J = P.genesisBlock A.genesisPayload ∧ st.hj = 0) ∨
+      ((st.σ st.J.root).h = st.hj ∧ (st.σ st.J.root).Th = st.J.root)
   entry : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
     let st := (tr.state y i).fg
     ∀ B ∈ st.tree,
