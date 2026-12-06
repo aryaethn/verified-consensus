@@ -1,12 +1,15 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.RestartBound
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
 /-! # Inputs of the prior walk at a window cast
 
@@ -43,6 +46,15 @@ theorem restartTime_le_prev_of_gst {g : Time} (hv : (epbsSystem ep V).Valid r)
       ((4 * r.1.ΔAC * ((s : Int) - 1) : Time) : WithBot Time) :=
   (restartTime_le_gst hv hH y k).trans (WithBot.coe_le_coe.mpr hg)
 
+private theorem slot_le_cast_slot {s j a : Nat} (hlo : slotStart r s ≤ evtTime r j)
+    (hhi : evtTime r j ≤ 4 * r.1.ΔAC * a + r.1.ΔAC) : s ≤ a := by
+  by_contra! h
+  have h' : (a : Int) + 1 ≤ (s : Int) := by exact_mod_cast h
+  have hΔ := r.1.ΔAC_pos
+  have hm := mul_le_mul_of_nonneg_left h' (show 0 ≤ 4 * r.1.ΔAC by linarith)
+  unfold slotStart at hlo
+  linarith
+
 /-- **Joined at the preceding deadline, for a cast of the fixed window.** The cast's slot is at
 least `s₀ + 1`, so its preceding deadline's previous slot starts at or after `ts s₀ − 4Δ`, which
 the window's slack puts at or after GST. -/
@@ -56,17 +68,66 @@ theorem restartTime_le_prev_of_window {g : Time} {s₀ : Nat} (hv : (epbsSystem 
       ((4 * r.1.ΔAC * (((a.slot - 1 : Nat) : Int) - 1) : Time) : WithBot Time) := by
   have hΔ := r.1.ΔAC_pos
   obtain ⟨-, -, -, hhi⟩ := head_cast_sends hv hq hqa
-  unfold slotStart at hlo hg
-  have hs : s₀ + 1 ≤ a.slot := by
-    by_contra! h
-    have h' : (a.slot : Int) + 1 ≤ ((s₀ + 1 : Nat) : Int) := by exact_mod_cast h
-    have hm := mul_le_mul_of_nonneg_left h' (show 0 ≤ 4 * r.1.ΔAC by linarith)
-    linarith
+  have hs := slot_le_cast_slot hlo hhi
+  unfold slotStart at hg
   apply restartTime_le_prev_of_gst hv hH _ y k
   have hc : (((a.slot - 1 : Nat) : Int) - 1) = (a.slot : Int) - 2 := by omega
   rw [hc]
   have h' : ((s₀ : Nat) : Int) + 1 ≤ a.slot := by exact_mod_cast hs
   nlinarith
+
+/-- **The prior native HEAD write is inside the frame window.** Find it through the reader's
+joined tick at the previous deadline, whether or not its native call sent a ballot. -/
+theorem priorWalk_transition_of_window {g : Time} {s₀ : Nat}
+    (hv : (epbsSystem ep V).Valid r)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hlo : slotStart r (s₀ + 1) ≤ evtTime r j) :
+    ∃ i < j, ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i)))
+        (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))),
+      (eventLog r y i)[p]? = some e ∧ e.cut = .ac ℓ ∧ e.acPost.voted ≠ e.acPre.voted ∧
+      (Family.params (Reads.atCut r y i)).slot (evtTime r i) = a.slot - 1 ∧
+      slotStart r s₀ ≤ evtTime r i ∧ evtTime r i ≤ slotStart r (a.slot - 1) + r.1.ΔAC := by
+  obtain ⟨-, hjt, hjs, hjd⟩ := head_cast_sends hv hq hqa
+  obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqa
+  have hΔ := r.1.ΔAC_pos
+  have hs := slot_le_cast_slot hlo hjd
+  let s := a.slot - 1
+  let T := slotStart r s + r.1.ΔAC
+  have hstart : slotStart r s₀ ≤ slotStart r s :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by dsimp [s]; omega)) (by linarith)
+  have hnext : (s : Int) + 1 = a.slot := by dsimp [s]; omega
+  have hTj : T < evtTime r j := by
+    dsimp [T, slotStart]
+    rw [← hnext, mul_add, mul_one] at hjs
+    linarith
+  have hgT : max g 0 ≤ T := by dsimp [T]; linarith
+  have hTH : T ≤ r.2.horizon := by
+    rw [Family.evtTime_of hev] at hTj
+    exact hTj.le.trans (hv.in_horizon _ (List.mem_of_getElem? hev)).2
+  have hyT : r.2.point.HonestAt y T := fun hf =>
+    (hjt ▸ hy) (r.2.point.faultyAt_mono hTj.le hf)
+  obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp (hv.tick_total y T
+    ((le_max_right g 0).trans hgT) hTH hyT (hH.2.1.2 y T hgT hTH hyT))
+  have hkl := (List.getElem?_eq_some_iff.mp hk).1
+  have hkj : k < j := by
+    by_contra! hjk
+    have ht := Family.evtTime_le_evtTime hv hjk hkl
+    rw [Family.evtTime_of hk] at ht
+    exact hTj.not_ge ht
+  obtain ⟨i, hik, p, e, ℓ, he, hc, hV, hslot⟩ := priorWalk_transition_of_deadline hv hk
+    (restartTime_le_prev_of_window hv hH hg hq hqa hlo k)
+  have hil : i < r.2.events.length := by omega
+  have hi0 : 0 ≤ evtTime r i := by
+    rw [Family.evtTime_of (List.getElem?_eq_getElem hil)]
+    exact (hv.in_horizon _ (List.getElem_mem hil)).1
+  have histart : slotStart r s ≤ evtTime r i :=
+    (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y i)) hi0 s).2
+      (hslot ▸ le_rfl)
+  exact ⟨i, by omega, p, e, ℓ, he, hc, hV, hslot, hstart.trans histart,
+    priorWalk_clock_of_voted_change hv he hc hV hslot⟩
 
 /-- **A viable beacon of a prior window call is above the cast's pre-cut floor.** The pre-cut
 store of the cast event `j` is the store before its first call, and both calls are in the

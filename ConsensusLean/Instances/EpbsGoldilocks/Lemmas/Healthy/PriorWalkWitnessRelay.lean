@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkCastInputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -48,6 +49,26 @@ theorem priorWalkWitness_stored_before_freeze (hv : (epbsSystem ep V).Valid r)
   refine ⟨k, hkj, hW, ?_⟩
   rw [← hslot, hfreeze]
   exact hkt
+
+/-- **A viable prior-walk witness is stored before freeze.** In the fixed frame window, its
+viability supplies the finalized ancestry required by the pre-freeze relay. -/
+theorem priorWalkWitness_stored_before_freeze_of_frameWindow {g lo hi : Time} {M : Nat} {top : Prop}
+    {J W : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g hi)
+    (hW : FrameWindow r lo hi M top J)
+    {y : V} {i j p : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : lo ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    (hg : g ≤ slotStart r (a.slot - 1)) (hs : 0 < a.slot)
+    (hij : i < j) (hp : p < (eventLog r y i).length) (hil : lo ≤ evtTime r i)
+    (hclock : evtTime r i ≤ slotStart r (a.slot - 1) + r.1.ΔAC)
+    (hWt : W ∈ (fgBeforeCall r y i p).tree) (hWV : (fgBeforeCall r y i p).IsViable W) :
+    ∃ k ≤ j, W ∈ (Reads.atCut r y k).node.fg.tree ∧
+      r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r y j)) a.slot := by
+  obtain ⟨hSend, hjt, -, -⟩ := head_cast_sends hh.1.1 hq hqa
+  have hih := (Family.evtTime_le_evtTime hh.1.1 hij.le hSend.2.1).trans hjh
+  have hF := priorWalk_floor_anc hh hW hq hqa hy hjl hjh hij hp hil hih hWt hWV
+  exact priorWalkWitness_stored_before_freeze hh.1.1 hnet (hjt ▸ hy) hjh hq hqa hg hF hs hij
+    hclock hWt
 
 end Consensus.EpbsGoldilocks
 

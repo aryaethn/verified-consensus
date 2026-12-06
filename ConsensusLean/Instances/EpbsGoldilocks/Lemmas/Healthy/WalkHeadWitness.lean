@@ -14,6 +14,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
@@ -74,6 +75,32 @@ theorem early_emitted_target_viable {g lo hi : Time} {M : Nat} {top : Prop}
   subst W
   exact ⟨p, hp, B, hWt, hBr, hBs, hWV⟩
 
+/-- **A held viable witness transfers into the cast frame.** Find the cast's actual indexed
+call; the same honest-tree root identifies the witness already rooted in that frame. -/
+theorem viable_witness_in_window_cast {g lo hi : Time} {M : Nat} {top : Prop}
+    {J W : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hW : FrameWindow r lo hi M top J)
+    {x y : V} {i j p : Nat} (hp : p < (eventLog r x i).length)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hil : lo ≤ evtTime r i) (hih : evtTime r i ≤ hi)
+    (hWt : W ∈ (fgBeforeCall r x i p).tree) (hWV : (fgBeforeCall r x i p).IsViable W)
+    {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : lo ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    (hroot : ∃ B ∈ q.frame.tree, B.root = W.root) : eraseBlock W ∈ q.frame.viableHeads := by
+  have hv := hh.1.1
+  obtain ⟨hSend, hjt, -, -⟩ := head_cast_sends hv hq hqa
+  have hy' : r.2.point.HonestAt y (evtTime r j) := hjt ▸ hy
+  obtain ⟨e, he, ℓ, hc, -, hframe⟩ := Family.mem_talliesAt_frame hv hq hqa
+  obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp he
+  have hkl := (List.getElem?_eq_some_iff.mp hk).1
+  rw [acCall_frame_eq_replay hk hc] at hframe
+  rw [hframe] at hroot ⊢
+  obtain ⟨_, ⟨B, ⟨hBt, hFB⟩, rfl⟩, hB⟩ := hroot
+  obtain rfl : B = W := (honestBlocks_coherent hh.1).1
+    (fgBeforeCall_honestBlocks hv hSend.2.1 hy' hBt)
+    (fgBeforeCall_honestBlocks hv (isCall_of_log_index hp).1 hx hWt) hB
+  exact ⟨B, ⟨hBt, hFB, isViable_transfer_of_frameWindow hW hh.1 hp hkl hx hy' hil hih hjl hjh
+    hWt hBt hWV⟩, rfl⟩
+
 /-- A same-slot earlier supporter lies in the same slot-aligned frame window as the cast. -/
 theorem sameSlot_support_in_frameWindow (hv : (epbsSystem ep V).Valid r)
     {a b : HeadVote (Fintype.card V)} {i j s : Nat} {hi : Time}
@@ -97,6 +124,25 @@ theorem sameSlot_support_in_frameWindow (hv : (epbsSystem ep V).Valid r)
     linarith only [hm, hlo, ha', hΔ]
   exact (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hsa)
     (show 0 ≤ 4 * r.1.ΔAC by positivity)).trans hb'
+
+/-- **A rooted early same-slot support target is a current viable head of the cast.** -/
+theorem sameSlot_support_viable_in_cast {g hi : Time} {s M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hW : FrameWindow r (slotStart r s) hi M top J)
+    {j i : Nat} {a b : HeadVote (Fintype.card V)} (ha : EmittedAt r a j) (hb : EmittedAt r b i)
+    (hij : i < j) (hs : b.slot = a.slot) (he : evtTime r i < slotStart r b.slot + r.1.ΔAC)
+    (hjl : slotStart r s ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    (hr : ∃ W ∈ q.frame.tree, W.root = b.target.root) :
+    ∃ W ∈ q.frame.viableHeads, W.root = b.target.root ∧ W.slot = a.slot := by
+  have hv := hh.1.1
+  obtain ⟨hil, hih⟩ := sameSlot_support_in_frameWindow hv ha hb hij hs hjl hjh
+  obtain ⟨p, hp, W, hWt, hWr, hWs, hWV⟩ := early_emitted_target_viable hh hW hb hil hih he
+  obtain ⟨q', hq', hqb, hx⟩ := emittedAt_iff.mp hb
+  have hix := (head_cast_sends hv hq' hqb).2.1
+  exact ⟨eraseBlock W, viable_witness_in_window_cast hh hW hp (hix ▸ hx) hil hih hWt hWV
+    hq hqa hy hjl hjh (hWr.symm ▸ hr), hWr, hWs.trans hs⟩
 
 open FGProjection.RunCuts in
 /-- A foreign honest HEAD held before a tick was emitted strictly before the tick's time.
