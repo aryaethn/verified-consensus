@@ -7655,3 +7655,64 @@ The claim is: dq ⟨aq⟩, or the walk head H is viable, or H has a viable child
      around mass retreat, and §80o's version is withdrawn.
 4. **Main's walkHeadViable is not shown false.** §80o's run does not survive Healthy, so the
    question goes to fradamt only if (ii) fails.
+
+**§80q: no seed in scope. A full-participation run against the seedless `warm` supplier.**
+
+D4 reports that a readiness retreat is excluded (`honestHead_presented_deadline`) and that the
+supplier has no seed. Main's seedless route (Main.lean `warm`) asks for `WarmWindowInputs` for
+**every** s₀ with FrameWindow [ts(s₀), …] and max g 0 + 4Δ ≤ ts(s₀). Its `walkHeadViable` covers
+casts from ts(s₀+1).
+
+1. **Mechanism: `live` and the walk disagree on time.** `live` projects locks by domain over the
+   whole tree Φ.tree; the walk uses S (stamped before the freeze, or below a current-slot block).
+   A viable block released inside (freeze_k, cast_k) = (ts(k−1)+3Δ, ts(k)+Δ) keeps a lock target
+   live but stays outside S. A walk anchored there with no timely viable descendant stops at a
+   non-viable head. Honest walks stop only at viable heads or at their start, given ≥ 1 step.
+2. **Run sketch.** s = s₀. Full participation; more than half of every committee honest. Faulty
+   proposers at slots s and s+1. All tie-breaks and the pre-g history are adversarial.
+   - **Before g:** Z collects honest rows (M−1, Ez1) under asynchrony. These rows go into no
+     honest Z block.
+   - **After g:** Z is publicly at M−1 and the B-side at M−2. Both are viable (¬top), and honest
+     votes pick the B-side. The honest slot-(s−1) proposal is B1, child of P0 by an EMPTY
+     binding, at M−2. Honest votes target B1, and the regular tally at ts(s)+2Δ writes the fast
+     lock f = B1 (> half the committee early).
+   - **ts(s)−Δ:** a faulty withheld Z′, built from the pre-g rows, reaches M by timeout. It reaches
+     all honest nodes before ts(s). From then on hmax = M everywhere, so FrameWindow holds from
+     ts(s). The window stays ¬top.
+   - **After ts(s−1), honest FG rows (M−2, E2 = Th(P0)) complete a quorum.**
+     - Faulty old-slot T1 (child of P0, sibling of B1) carries it, reaches M−1 (viable), and is
+       released in (ts(s−1)+3Δ, ts(s)+Δ).
+     - Faulty old-slot T_W ⪰ B1 carries the same rows, reaches M−1, and is released in
+       (ts(s)+3Δ, ts(s+1)+Δ).
+   - **Slot s (honest voters at ts(s)+Δ).**
+     - Anchor: their B1 lock (optimistic or older) projects to P0, because B1 has no viable
+       descendant yet and P0 has T1.
+     - S: T1 is late, and Z is viable and timely.
+     - Walk: it stops at P0, so the target is ⟨P0, EMPTY⟩ ⪯ ⟨B1, PENDING⟩. This is comparable,
+       so it does not count as conflicting.
+   - **Slot s+1 (y, deadline cast).**
+     - Unlock: the slot-s votes are all comparable with B1, so L = B1 stays.
+     - Anchor: `live` keeps B1 through T_W.
+     - S: T1 and Z are viable, T_W is late, and there is no slot-(s+1) child.
+     - Walk: H = B1 is not viable and has no viable current-slot child. **walkHeadViable fails at a
+       cast of slot s₀+1.** D4's first-recipient lemma fails too.
+3. **Status.**
+   - Unverified: the timeout, ThSlot and justification details of Z′ and T1, and that pre-g
+     asynchrony really lets Z's M−1 quorum stay out of every honest Z block.
+   - The pending stop is used, but harmlessly: ⟨P0, EMPTY⟩ is *below* aq, because B1 binds P0
+     EMPTY. A's §33 exclusion concerns the FULL-subtree configuration, which this run avoids.
+   - With A's seed (an honest proposal at a slot ≥ s₀ whose deadline casts target it), the run
+     dies: slot s₀'s honest casts target ⟨P0, EMPTY⟩, not an honest proposal of slot ≥ s₀.
+4. **Suggested fix (Lemmas/Proofs only, ours).** Start `walkHeadViable`'s cast range one slot
+   later, so that the lock behind a cast was voted inside the window:
+   - `WarmWindowInputs.walkHeadViable`:
+     `slotStart r (s₀ + 1) ≤ evtTime r j` → `slotStart r (s₀ + 2) ≤ evtTime r j`;
+   - D4's lemma: `hWindow : FrameWindow r (slotStart r s) …` →
+     `hWindow : FrameWindow r (slotStart r (s - 1)) …`.
+
+   Before adopting it, check:
+   - that consumers only need casts ≥ s₀+2 (warm proposals are at s₀+2k ≥ s₀+4);
+   - that §2's trick cannot repeat at s₀+2. A late block for slot k is timely for k+1, so a single
+     withheld block unsticks the next slot. I have not proved that no chain of such releases works.
+
+   The alternative is the seed premise in the field, which needs Main's caller to supply it.
