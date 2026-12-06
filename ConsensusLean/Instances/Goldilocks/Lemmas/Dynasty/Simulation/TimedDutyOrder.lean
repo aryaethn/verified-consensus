@@ -20,7 +20,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
-theorem dutiesCuts_append (v : V)
+private theorem dutiesCuts_append (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (xs ys : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
     dutiesCuts S P rho hn v nd (xs ++ ys) = dutiesCuts S P rho hn v nd xs ++
@@ -32,7 +32,7 @@ theorem dutiesCuts_append (v : V)
       rho.runDuties_cons, List.append_assoc]
 
 omit [DecidableEq V] in
-theorem dutiesCuts_getElem?_duty (v : V)
+private theorem dutiesCuts_getElem?_duty (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
     {p : Nat} {d} (hp : ds[p]? = some d)
@@ -81,7 +81,7 @@ theorem dutiesCuts_origin (v : V)
         omega
 
 omit [DecidableEq V] in
-theorem dutiesCuts_prefix_length_mono (v : V)
+private theorem dutiesCuts_prefix_length_mono (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
     {p q : Nat} (hpq : p ≤ q) :
@@ -94,7 +94,7 @@ theorem dutiesCuts_prefix_length_mono (v : V)
   omega
 
 omit [DecidableEq V] in
-theorem dutiesCuts_member_before_next (v : V)
+private theorem dutiesCuts_member_before_next (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
     {p : Nat} {d} (hp : ds[p]? = some d)

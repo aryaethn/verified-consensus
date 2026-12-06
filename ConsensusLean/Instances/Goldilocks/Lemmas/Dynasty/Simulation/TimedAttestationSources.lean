@@ -76,7 +76,7 @@ private theorem processOneCuts_att_object (io : VoteAuth sp.n binding)
       exact Model.Obj.Contains.step (List.mem_map.mpr ⟨a, ham, rfl⟩) (.refl _)
 
 mutual
-theorem visitCuts_att_object (io : VoteAuth sp.n binding)
+private theorem visitCuts_att_object (io : VoteAuth sp.n binding)
     (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
     (o : Wire sp.n binding) (a : FG.Att sp.n) (c : Cut (goldilocksNode sp))
     (hc : c ∈ visitCuts io hs st o)
@@ -95,7 +95,7 @@ theorem visitCuts_att_object (io : VoteAuth sp.n binding)
           (visitListCuts_att_object io hs _ cs a c hc ha)
         exact Model.Obj.Contains.step ho hm
 
-theorem visitListCuts_att_object (io : VoteAuth sp.n binding)
+private theorem visitListCuts_att_object (io : VoteAuth sp.n binding)
     (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
     (os : List (Wire sp.n binding)) (a : FG.Att sp.n) (c : Cut (goldilocksNode sp))
     (hc : c ∈ visitListCuts io hs st os)
@@ -118,7 +118,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 
 /-- A released row has an actual native signing cut before the end of its
 release event, including when its signing happened in an earlier event. -/
-theorem released_att_nativeSignAt {v : V} {i : Nat} {t : Time}
+private theorem released_att_nativeSignAt {v : V} {i : Nat} {t : Time}
     (hs : rho.SendsAt v i t) {a : FG.Att (Fintype.card V)}
     (hr : attObj a ∈ rho.releasesAt i) :
     ∃ k < nativeCutMap S P rho hn (i + 1),
@@ -130,7 +130,7 @@ theorem released_att_nativeSignAt {v : V} {i : Nat} {t : Time}
 /-- A standalone or carried row in an actual delivery traversal was signed
 strictly before that delivery's first cut while its signer remains honest.
 The block need not have been accepted. -/
-theorem delivery_att_nativeSignAt (hv : rho.ExecutionValid)
+private theorem delivery_att_nativeSignAt (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time} {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t))
     {a : FG.Att (Fintype.card V)} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
