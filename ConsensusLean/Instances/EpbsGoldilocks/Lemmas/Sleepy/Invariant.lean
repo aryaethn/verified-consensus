@@ -51,7 +51,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep read agreement and frame provenance alongside their consumers.
-set_option linter.style.longFile 3800
+set_option linter.style.longFile 3700
 
 public section
 
