@@ -7,11 +7,17 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -113,6 +119,28 @@ theorem PrefixKernel.compatible_below_origins {b : Time} (kernel : PrefixKernel 
   · exact run_extends_total clean (ha.trans hPQ) hu
   · exact run_extends_total clean ha (hu.trans hQP)
 
+/-- A holder already covered by finality at event start needs no lock to cast
+above the protected node. Replay may advance the cast's finalized root further. -/
+theorem outage_cast_of_finalized_at_cut (clean : CleanRun r) {i : Nat}
+    {v : HeadVote (Fintype.card V)} (hem : EmittedAt r v i) {a : Node}
+    (cover : RunExtends r a ⟨(Reads.atCut r (r.2.key v.signer) i).node.fg.F.root, .pending⟩) :
+    RunExtends r a v.target := by
+  obtain ⟨q, hq, hv, hh⟩ := emittedAt_iff.mp hem
+  have hi := emittedAt_lt_length clean.1 hem
+  have hy : r.2.point.HonestAt (r.2.key v.signer) (evtTime r i) :=
+    (head_cast_sends clean.1 hq hv).2.1.symm ▸ hh
+  obtain ⟨e, he, ℓ, hc, _, hf⟩ := Family.mem_talliesAt_frame clean.1 hq hv
+  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+  have hanc := finalized_anc_fgBeforeCall (List.getElem?_eq_some_iff.mp hp).1.le
+    (fun k _ => fgBeforeCall_honestBlocks clean.1 hi hy (p := k))
+  have hr := reachable_fgBeforeCall (r := r) (r.2.key v.signer) i 0
+  have hF := fgBeforeCall_honestBlocks clean.1 hi hy (p := 0)
+    (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hpath := runExtends_pending_of_anc (honestChildBinds clean.1 clean.2) hF hanc .pending
+  apply cast_extends_below_root clean.1 hi hy hq hv
+  rw [hf, acCall_frame_eq_replay hp hc]
+  exact cover.trans hpath
+
 /-- OB-L at the actual FG-source call: a recent live fast target is comparable
 with the protected refined node. This is about the domain projection of a lock,
 not just its stored beacon or its stored target. -/
@@ -160,6 +188,32 @@ theorem outageLiveFastCompatible_of_stored (clean : CleanRun r) {a : Node} {cut 
   rcases hstored m hm (hfast ▸ hf) (hslot ▸ hs) with ham | hma
   · exact run_extends_total clean ham hlm
   · exact Or.inr (hlm.trans hma)
+
+/-- Source-lock compatibility only needs the writing confirmation. A fast lock
+may be written earlier in the very event whose `toFG` call uses it. -/
+theorem outageLiveFastCompatible_of_writers (clean : CleanRun r) {a : Node} {cut : Nat}
+    (writers : ∀ y i, i < cut → r.2.point.HonestAt y (evtTime r i) →
+      ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i))),
+        (eventLog r y i)[p]? = some e → ∀ ℓ, e.cut = .ac ℓ → ℓ.call = .toFG →
+        ∀ m ∈ e.acPre.locks, m.fast →
+          (Family.params (Reads.atCut r y i)).slot (evtTime r i) ≤ m.slot + 2 →
+          ∀ v j q x, WrittenBy r m (i + 1) v j q x → CompatibleNodes r a x) :
+    OutageLiveFastCompatible r a cut := by
+  apply outageLiveFastCompatible_of_stored clean
+  intro y i hi hy e he ℓ hℓ hc
+  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+  have hil := (isCall_of_log_index (List.getElem?_eq_some_iff.mp hp).1).1
+  have hsub := fgBeforeCall_honestBlocks clean.1 hil hy (p := p)
+  constructor
+  · rw [acCall_frame_eq_replay hp hℓ]
+    rintro _ ⟨C, hC, rfl⟩
+    exact ⟨C, hsub hC.1, rfl⟩
+  · intro l hl hf hs
+    obtain ⟨v, j, q, x, hw, _⟩ := entry_fastLock_writer clean.1 hy hp hl hf
+    obtain ⟨_, _, _, _, _, _, _, below⟩ := writtenBy_iff.mp hw
+    rcases writers y i hi hy p e hp ℓ hℓ hc l hl hf hs v j q x hw with h | h
+    · exact run_extends_total clean h below
+    · exact Or.inr (below.trans h)
 
 open Classical in
 /-- The source selected by `toFG` is below a recent live fast target. Its own
