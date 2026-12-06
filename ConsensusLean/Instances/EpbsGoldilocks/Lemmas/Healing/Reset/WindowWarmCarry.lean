@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Follow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
@@ -495,6 +496,46 @@ theorem ballotAbove_writtenAny_of_pendingAnchor (hv : (epbsSystem ep V).Valid r)
     (resolvedRelay_of_netService hv hnc hn) (lockLineSampled_of_netService hv hn Q)
     (lockCarryCoreNode_of_majorityCover_pending hv hnc fg dom anc cover) hSt
     (pending l) n ⟨l, hl, rfl⟩ b j hb hjz hs).1
+
+/-- A chosen status in the recorded cast domain has a restricted viable witness.
+It is either the source's own viable head or a viable head past its binding child. -/
+theorem walkDomain_status_witness {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) (hBound : BoundTree q.frame.tree)
+    {aq x : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    (hx : dq x) (hst : x.status ≠ .pending) :
+    ∃ W ∈ q.frame.tree, W ∈ q.frame.viableHeads ∧
+      (W.root = x.root ∨ Extends q.frame x ⟨W.root, .pending⟩) := by
+  classical
+  have h := congrArg (fun l : List (Tally sp.n) => l.head?.bind Tally.walkDomain) hA
+  change (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
+    q.walkDomain at h
+  rw [hd] at h
+  unfold AC.walk at h
+  simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨-, rfl⟩ := h
+  obtain ⟨⟨B, hB, hBr, hStatus⟩, -, -⟩ := hx
+  let early := {B ∈ q.frame.tree | A.targetStamp ⟨B.root, .pending⟩ <
+    Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
+    ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc B C}
+  let S :=
+    if false = true ∨ false = true ∨ q.frame.viableTree early = ∅ then q.frame.tree else early
+  have hsub : S ⊆ q.frame.tree := by
+    intro C hC
+    dsimp only [S] at hC
+    split at hC
+    · exact hC
+    · exact hC.1
+  have hB' : B ∈ q.frame.viableTree S := hB
+  have hBt := hsub hB'.1
+  rcases (hStatus.resolve_left hst).2 with hV | ⟨C, hC, hbind⟩
+  · exact ⟨B, hBt, hV, Or.inl hBr⟩
+  · have hC' : C ∈ q.frame.viableTree S := hC
+    obtain ⟨hCS, -, W, hWS, hWV, hCW⟩ := hC'
+    refine ⟨W, hsub hWS, hWV, Or.inr ?_⟩
+    have hstep : RefinedEdge q.frame x ⟨C.root, .pending⟩ :=
+      ⟨B, hBt, hBr, Or.inr ⟨rfl, C, hsub hCS, rfl, hbind⟩⟩
+    exact (Relation.ReflTransGen.single hstep).trans
+      (extends_pending_of_anc_sub (fun _ hw => hw) hBound hCW)
 
 /-- A warm served frame window supplies fast-lock carry without an early seed. -/
 theorem windowFastCarry_of_window_warm {g b : Time} {s₀ N M : Nat} {top : Prop}
