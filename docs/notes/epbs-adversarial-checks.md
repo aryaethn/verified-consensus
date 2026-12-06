@@ -7615,3 +7615,43 @@ The claim is: dq ⟨aq⟩, or the walk head H is viable, or H has a viable child
    - Suggested fix, to route: add the premise
      `committeeSize ≤ 2·|{honest slot-s ballots held in q.heads}|`, or weaken the consumer of
      walkHeadViable to accept "H = beacon aq with a late viable descendant".
+
+**§80p: participation under Healthy. The §80o run dies.**
+
+1. **Definitions.**
+   - `Healthy` (Spec/Problem/Regimes.lean:279): "full participation: every validator honest at a
+     time of [max g 0, horizon] is awake then", plus `CommitteeHealthyOn … βK (max g 0) horizon`,
+     with βK = 1/2 (CommitteeHalf.lean: "fewer than half of its seats faulty by the horizon").
+   - So every honest seat of slot s's HEAD committee is awake, and those seats are more than half
+     the committee.
+   - D4's route gives the held half-committee: `honest_seat_casts` → `head_held_before_freeze_of_max`
+     → `views_held_of_frozen` → `committeeHonestHalf_of_healthy_gst`.
+   - Support also follows. Unlock's conflicting count needs the ballot in `V.support`, which means
+     resolved: headStamp < cut. Each honest voter held its target block (and its envelope, if FULL)
+     at its cast at ts(s)+Δ, so relay gives y both by ts(s)+2Δ < freeze.
+   - So (a) is suppliable from the supplier's own context. It is our interface change, not an
+     assumption change.
+2. **The §80o run dies even with retreats aside.** The trick needed T_W ⪰ B1 to be late, so it is
+   not in S, yet visible to `live`, so that y's lock projects to B1 and not below the fork.
+   - Honest slot-s voters cast at ts(s)+Δ. If they held T_W by then, relay puts it in y's S, so
+     B1 ∈ viableTree(S) and dq ⟨aq⟩ holds.
+   - If they did not, their whole tree has no viable head on B's side, so `live` projects their
+     B-side locks to the fork region or below. Their walks then reach Z, viable and timely.
+   - Their ballots, more than half the committee, then support a line ⋈ B1. y's unlock at slot s+1
+     moves L below the fork, and y's walk from there reaches Z.
+   - The anchor mismatch is the key: `live` uses domain over Φ.tree, the walk uses S. It cannot
+     be exploited across the relay delay with an absolute honest majority.
+3. **What remains is C-inv's (ii), in this form.** An honest deadline voter that reaches Z but
+   presents an ancestor below the fork.
+   - At the tick, every FULL edge the walk crosses is ready (§80o.1). So a retreat needs an
+     unready FULL node at or below the voter's *projected* anchor, i.e. at or below the fork,
+     possibly below F.
+   - Enough such voters would keep conflicting < committeeSize/2.
+   - The case to exclude: a FULL ancestor of an honest frame that a validator awake since g has not
+     sampled before ts(s)+Δ. For example, a pre-g payload missed while asleep.
+   - D4 should check whether CatchRun or Admissible gives this, i.e. whether honest nodes awake
+     since g hold observations for every FULL node in their frame by the window start.
+   - If yes, the first-recipient case closes: (a) plus no retreat. If no, the run must be rebuilt
+     around mass retreat, and §80o's version is withdrawn.
+4. **Main's walkHeadViable is not shown false.** §80o's run does not survive Healthy, so the
+   question goes to fradamt only if (ii) fails.
