@@ -3765,3 +3765,84 @@ k after i at which the lock is still live, so for any k before slot e+1, not onl
 **Suggestion for F2.** For the optimistic-record case, prove `ReadHeadCover` by steps 1–4. Keep
 `headRead_extends_of_update_window` for the regular-record case. There a regular record has a
 committee majority, not ¾ of one view; §41 shows the same caveat for `hheads`.
+
+### §43: ReadHeadCover for a non-pending record c = ⟨X,st⟩ (OH, F2) — TRUE (argued); §43a and §43b
+
+Context: work/epbs-m4-h-readext b31493bfa4, `SleepyRows/ReadDomainInput.lean` (`ReadDomainAt`,
+`ReadDomainAlong`). Setting: SleepyRun, `ACServiceBefore`, AnchoredFrames, event safety. y's read
+at i is x = c = ⟨X,st⟩ with st ∈ {FULL, EMPTY}, and k > i. Write h = h(X) for X's FG height in
+y's store at k.
+
+**Honest FG rows stay on c's line.** c's line is X's ancestors together with the st-side
+descendants of X.
+- An honest row's source R is the reader's AC report. By `SourceProvenance` it is genesis, below
+  the signer's F, or ⪯ an earlier honest confirmation x′.
+- By event safety x′ is comparable with c. By AnchoredFrames, F is anchored, so ⪯ an event and
+  hence on c's line.
+- So R is on c's line, and each row's entry (target or timeout) is an entry of R's chain, also on
+  c's line.
+- A justification or timeout quorum has q = ⌈2n/3⌉ > f signers, so at least one honest row
+  (assumption: f < q; Sleepy bounds faults below the honest awake count).
+- So a chain K enters height h′+1 only if K's entry at h′ lies on c's line.
+
+**§43b / OH's case: ⟨X,st⟩ stays in y's domain at k — TRUE.** The domain needs X ∈ viableTree,
+X ∈ viableHeads or a viable-tree child binding st, and for FULL `ReadyPayload X`.
+- `ReadyPayload X`: it holds at i, because the head at i passes ⟨X,FULL⟩ and the domain checks
+  it. Envelopes and observations are durable and survive restarts (`AC.lean:53`, `restart` keeps
+  them). So it holds at k.
+- X ∈ viableTree: AnchoredFrames with event safety, since ⟨X,PENDING⟩ ⪯ c is compatible with
+  every event.
+- Suppose X ∉ viableHeads at k (`IsViable`, `FG/Store/View.lean:19`). There are two cases.
+  - (A) hmax = h+1, hj = h and J ⋠ X. The store's J is anchored (AnchoredFrames): ⟨J,PENDING⟩ ⪯ x′
+    with x′ comparable with c. So J ⪯ X, which is excluded, or J is a strict descendant of X on
+    the st side. Then J itself is viable (h(J) = hj = h, h+1 = hmax, J ⪯ J), so the st child
+    above it is in the viable tree.
+  - (B) hmax ≥ h+2. Take M with h(M) = hmax. M's chain enters heights above h+1, so its entry at
+    some height ≥ h+1 is on c's line. Entries at heights ≥ h+1 are not ⪯ X (X has height h), so
+    that entry is on the st side. So M ⪰ ⟨X,st⟩, M is a viable head, and X's st child is in the
+    viable tree.
+- In both cases ⟨X,st⟩ ∈ domain. The other-status-only situation would need an other-side block
+  at height ≥ h+2, or a J on the other side. The first needs honest rows whose sources conflict
+  with c; the second contradicts J's anchoring.
+- With the domain kept, §42's lock route covers k wherever the lock is live. The anchor, via
+  `anchor_comparable_atCut_raw` and `extends_anchor_of_comparable`, then `outputHead_extends_anchor`,
+  gives c ⪯ head(k).
+
+**§43a: selection before the sample, with the lock clipped before the sample arrives — TRUE in the
+same slot.**
+- *Sample before ts(m+1)+2Δ.* The sample is received by `onMessage (.observation)`, which runs
+  `optimistic` at t < ts+2Δ. The ¾ actual set has only grown, and c is not vetoed (the clipped
+  anchor ⟨X,PENDING⟩ is comparable with c). So the selection returns y′ ⪰ c: two ¾ sets share an
+  honest signer. It pushes an unclipped lock. The pre-deadline `tryHead` clip goes to the deepest
+  domain node ⪯ y′, which is ⪰ c because c is now in the domain. So the lock carries c, as in §42.
+- *Sample at or after ts(m+1)+2Δ.* No later optimistic call happens in the slot, and the lock
+  stays at ⟨X,PENDING⟩. Here i ≥ sample time ≥ ts+2Δ, so i and k both read with
+  `latest = headView (m+1) ⊤`. This is the beacon and status vote set: `headWalk` passes
+  `beaconVotes` to `chooseStatus` as `votes`.
+  - Every honest slot-(m+1) ballot is held by ts+2Δ (service). Later ballots are faulty: new
+    signers or equivocators, and an equivocator gets wildcard credit on both sides.
+  - With committee c₀, f ≥ ¾c₀ (the actual set at selection) and e ≤ c₀/4 + F, where F is the
+    faulty seats. Sleepy's committee clause (`committee_bound_capped`) gives F < c₀/2, so e < f
+    at every cut ≥ ts+2Δ.
+  - So the status at X is FULL at k: a fresh split with e < f, or an older split with 2f >
+    participants and e ≤ f.
+  - At each ancestor, the child toward X has score ≥ ¾c₀ > ½, so it passes the gate. Any rival
+    child has score ≤ c₀/4 + F < ¾c₀.
+  - The anchor is comparable with c and, being a lock target, never on the other side. So the walk
+    from the anchor reaches ⟨X,FULL⟩, given the domain on the path (§43b and `walkSpan_domain`).
+  - So c ⪯ head(k).
+- Honest late-sample voters showing ⟨X,EMPTY⟩ do not matter. They are counted in e, and the bound
+  above already includes them.
+- *Later slots:* if the lock was clipped and never re-pushed (the case above), slot m+2 has new
+  ballots. That is the cross-slot ReadHeadCover, outside this question. The regular of slot m+1
+  at ts(m+2)+2Δ installs a fast lock on c only if 2·score ≥ c₀, which the ¾ set gives (all honest
+  slot-(m+1) ballots held, f ≥ ¾c₀). Before that, slot-(m+2) walks read slot-(m+1) views, where
+  the same counting applies.
+
+**Effect on frozen statements.** Neither §43a nor §43b breaks the `Extension` field of
+`SleepyLayer1`. Both are argued, not mechanised. The lemmas used are `SourceProvenance` and
+`EventSafety` (Layer1 fields, used as lemmas), AnchoredFrames (F and J anchoring, the viable tree),
+`committee_bound_capped`, `anchor_comparable_atCut_raw`, `extends_anchor_of_comparable`,
+`outputHead_extends_anchor` and `walkSpan_domain`. Suggested input: replace `ReadDomainAt` and
+`ReadDomainAlong` for non-pending reads with the lemma "X's st child is in the viable tree when
+X is not a viable head", proved by (A)/(B) from honest-row provenance.
