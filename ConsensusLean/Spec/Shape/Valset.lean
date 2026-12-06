@@ -179,11 +179,11 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
       (Shape.shapeProgress (F.shape M) V).toExternal K.base gst r ∧
       FGObservationBudget _ (F.interface M) r)
     (FaithfulStamps _ (F.interface M) K.service)
-  binding : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).HoldsAlways
+  binding : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds (fun _ => True)
     (Bind _ M (F.interface M))
-  reads : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).HoldsAlways
+  reads : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds (fun _ => True)
     (ReadBinding _ (F.interface M))
-  paths : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).HoldsAlways
+  paths : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds (fun _ => True)
     (PathBinding _ (F.interface M))
   handoff : ∀ M ∈ C.supports, HandoffLive _ (F.interface M)
     (Shape.shapeProgress (F.shape M) V) K.base K.service
