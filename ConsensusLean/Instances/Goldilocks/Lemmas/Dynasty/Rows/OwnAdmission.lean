@@ -207,7 +207,7 @@ theorem accepted_ownProposalAt_adjacent (hv : rho.ExecutionValid) (hcol : ¬ rho
     simpa only [projectedTrace_time] using hh
   obtain ⟨i, he, hsel, d, p, hret, hs⟩ := accepted_own_origin S P rho hn hv hcn hp hhn
   have hhs : rho.key y ∉ rho.faultyAt ((S.params (pubOf E) hn).ts B.slot) := ht ▸ hh
-  obtain ⟨C, q, hown, hslot, hprop, htime⟩ :=
+  obtain ⟨C, q, hown, hslot, hprop, htime, _⟩ :=
     scheduled_ownProposalAt S P rho hn hv hcol hs he hsel hhs hret
   have hkey : rho.ownKey (rho.key y) = y := rho.key.symm_apply_apply y
   rw [hkey] at hown hprop

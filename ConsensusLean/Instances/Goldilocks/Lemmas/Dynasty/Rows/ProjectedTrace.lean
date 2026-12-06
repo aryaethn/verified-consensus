@@ -357,6 +357,9 @@ theorem projectedTrace_projFG :
 theorem projectedTrace_node (k : Nat) :
     (projectedTrace S P rho hn).node k = (Simulation.nativeTrace S P rho hn).node k := by rfl
 
+theorem projectedTrace_pos (k : Nat) :
+    (projectedTrace S P rho hn).pos k = (Simulation.nativeTrace S P rho hn).pos k := by rfl
+
 theorem projectedTrace_label (k : Nat) :
     (projectedTrace S P rho hn).label k = (Simulation.nativeTrace S P rho hn).label k := by rfl
 
