@@ -1,6 +1,10 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RecordedDomainTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkWitnessRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.WalkHeadWitness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadViable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
@@ -85,6 +89,56 @@ theorem walkStart_of_own_viable {g lo hi : Time} {M : Nat} {top : Prop}
   obtain ⟨-, -, -, -, -, -, hInput, -⟩ := castState_iff.mp hA
   exact walkStart_of_selected_line (W := eraseBlock W) hInput hΦ hd haq hline
     (hpath.imp id fun h => ⟨hvh, h⟩)
+
+open Classical in
+open Goldilocks.AC (ACParams) in
+/-- **The recorded anchor inherits unlock's conflict bound.** A non-floor recorded anchor is below
+the target of an unexpired stored lock `L`; when `L` predates the batch, fewer than half the
+committee's participants equivocate or hold a supported ballot incomparable with the anchor
+(unlock's own bound at the moved target, which only shrinks going down). -/
+theorem voter_anchor_conflicts {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
+    (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq))
+    (hΦ : FrameOK q.frame) (hBound : BoundTree q.frame.tree)
+    (hne : aq ≠ ⟨q.frame.F.root, .pending⟩) :
+    ∃ L ∈ A.locks, sp.slot q.time ≤ L.expiry ∧ Extends q.frame aq L.target ∧
+      (L.slot < sp.slot q.time - 1 →
+        2 * (q.heads.participants.filter fun i =>
+          1 < (q.heads.held.filter fun (v : HeadVote sp.n) => v.signer = i).card ∨
+            ∃ v ∈ q.heads.support, v.signer = i ∧
+              ¬Extends q.frame aq v.target ∧ ¬Extends q.frame v.target aq).card <
+          sp.committeeSize) := by
+  have ha := walk_head_eq hA hq
+  set U := AC.unlock sp A q.frame q.time q.heads (sp.slot q.time - 1) with hU
+  have ha' : aq = AC.anchor sp U q.frame q.time := by rw [hU, ha.2.1, ← ha.1]
+  rcases AC.anchor_cases (A := U) (sp := sp) (Φ := q.frame) (t := q.time) with hf | ⟨m, hm, hma⟩
+  · exact (hne (ha'.trans hf)).elim
+  have hRoot := hΦ.coherent.1
+  have hr : ∃ B ∈ q.frame.tree, B.root = aq.root := (hma.trans ha'.symm) ▸ AC.live_root hm
+  obtain ⟨l, hl, -, -, -, -, -, -, hml⟩ := AC.mem_live hm
+  obtain ⟨k, hk, hlk, -, -, hkeep, hmove⟩ := AC.unlock_locks hl
+  obtain ⟨L, hL, he, -, hkL, -, -, -, hkT⟩ := AC.mem_live hk
+  have hal : Extends q.frame aq l.target := (hma.trans ha'.symm) ▸ hml
+  have hanc := anchored_of_bound hΦ.rooted.2 hBound hr
+  refine ⟨L, hL, he, ?_, fun hLs => ?_⟩
+  · rcases lt_or_ge k.slot (sp.slot q.time - 1) with hb | hb
+    · rcases hmove hb with hf | ⟨_, rfl, _, h, _⟩
+      · exact (hne (extends_antisymm hΦ.finite hRoot (hf ▸ hal) hanc)).elim
+      · exact hal.trans (h.trans hkT)
+    · exact hal.trans (hkeep hb ▸ hkT)
+  have hb : k.slot < sp.slot q.time - 1 := hkL ▸ hLs
+  rcases hmove hb with hf | ⟨x, hx, -, -, hbound⟩
+  · exact (hne (extends_antisymm hΦ.finite hRoot (hf ▸ hal) hanc)).elim
+  rw [hx] at hal
+  refine lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Finset.card_le_card ?_)) hbound
+  intro i hi
+  obtain ⟨hip, hi⟩ := Finset.mem_filter.mp hi
+  refine Finset.mem_filter.mpr ⟨hip, hi.imp id fun ⟨v, hv, hvs, h1, h2⟩ => ⟨v, hv, hvs, ?_, ?_⟩⟩
+  · exact fun hxv => h1 (hal.trans hxv)
+  · intro hvx
+    rcases extends_total hRoot hvx hal with h | h
+    · exact h2 h
+    · exact h1 h
 
 end Consensus.EpbsGoldilocks
 
