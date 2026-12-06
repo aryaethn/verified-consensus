@@ -353,32 +353,43 @@ theorem head_holder_cast_resolved {r : (epbsSystem ep V).Run} {avail : PayloadId
   exact ⟨v, i, hE, hsg, hm ▸ hvm, hm ▸ hsupp⟩
 
 open Classical in
-/-- **The outage raw head extends the source read, at any post-recovery read, from the head
-domain and the carry.** The raw head follows the scored slot's majority: the ready holders'
-casts are held and resolved (`head_holder_cast_resolved`) and above `a` (the slot-indexed carry,
-the scored slot being after the first restored one), and outnumber the opponents
-(`head_cover_counts`); the anchor and domain conditions are `OutageReaderHeadDomain`. -/
-theorem outageReaderHead_of_domain_core (domain : OutageReaderHeadDomain ep V) :
-    OutagePostWindowCarry ep V →
-    ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
-      ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
-      b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
-      let k := ((epbsSystem ep V).trace r).endCut t
-      let a := confirmedRead r x T
-      let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
-      Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k) := by
-  intro carry r avail T b₀ b₁ x y t clean adm hout pre post hx ht hy k a Φ hfloor
-  let sp := Family.params (Reads.atCut r y k)
+/-- **The outage raw head extends the source read at one post-recovery read** (run-local). The
+raw head follows the scored slot's majority: the ready holders' casts are held and resolved
+(`head_holder_cast_resolved`) and above `a` (the successor carry, the scored slot being after the
+first restored one), and outnumber the opponents (`head_cover_counts`); the anchor and domain
+conditions at this read are the triple `domain`. -/
+theorem outageReaderHead_at_read {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
+    {T b₀ b₁ : Time} {x y : V} {t : Time}
+    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
+    (ht : b₁ + 9 * r.1.ΔAC ≤ t) (hy : ReadyRead ep r y t) :
+    let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+    let j₁ := outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let a := confirmedRead r x T
+    let L := Reads.atCut r y k
+    let sp := Family.params L
+    let Φ := Goldilocks.Node.frame L.node
+    let s := sp.slot L.time
+    let an := AC.anchor sp L.node.ac Φ L.time
+    (∀ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i → j₁ < v.slot →
+      RunExtends r a v.target) →
+    (Extends Φ ⟨Φ.F.root, .pending⟩ a →
+      (Extends Φ a an ∨ Extends Φ an a) ∧
+      (∀ u, Extends Φ an u → Extends Φ u a → AC.domain sp L.node.ac Φ Φ.tree u) ∧
+      (∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ an ⟨C.root, st⟩ →
+        Extends Φ ⟨C.root, st⟩ a → C.slot < s ∧
+          (s = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C))) →
+    Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k) := by
+  intro hn' j₁ k a L sp Φ s an hcarry domain hfloor
   have hv := clean.1
   have hnc := clean.2
-  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
-  obtain ⟨d1, d2, d3⟩ := domain r clean adm hout pre post hx ht hy hfloor
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+  obtain ⟨d1, d2, d3⟩ := domain hfloor
   obtain ⟨hgt, -, -⟩ := head_scoredSlot_gt_restored hv hout hy ht hn
   obtain ⟨hcover, hcount, honest⟩ := head_cover_counts hv hout hy ht Φ
-  have hcarry := outagePostWindowCarry_iff.mp carry r clean adm hout pre post hx
   have deliver := head_holder_cast_resolved clean adm hout pre post hy ht (a := a) hfloor
-    (fun _ _ v i hE _ hvs => hcarry v i hE (Or.inl (by rw [hvs]; exact hgt)))
+    (fun _ _ v i hE _ hvs => hcarry v i hE (by rw [hvs]; exact hgt))
   have hk : k ≤ r.2.events.length :=
     Nat.findGreatest_le (P := fun n => r.2.cutTime n ≤ t) r.2.events.length
   have hkt : r.2.cutTime k ≤ t := cutTime_endCut_le hv hy.1
@@ -403,7 +414,7 @@ theorem outageReaderHead_of_domain_core (domain : OutageReaderHeadDomain ep V) :
   refine head_majority_of_resolved_holders hv hk hcount honest hcover fun q hq => ?_
   obtain ⟨v, i, hE, hvq, hvs, hsupp⟩ := deliver q hq
   refine ⟨v, hsupp, hvq, ?_⟩
-  have hta : RunExtends r a v.target := hcarry v i hE (Or.inl (by rw [hvs]; exact hgt))
+  have hta : RunExtends r a v.target := hcarry v i hE (by rw [hvs]; exact hgt)
   have hvΦ : ∃ B ∈ Φ.tree, B.root = v.target.root := by
     have h' := hsupp
     simp only [State.headView, Pool.read] at h'
@@ -416,6 +427,24 @@ theorem outageReaderHead_of_domain_core (domain : OutageReaderHeadDomain ep V) :
       exact ⟨B, hB, hBr⟩
     · exact absurd h (lt_irrefl _)
   exact extends_raw_of_erase (runExtends_to_frame hv hnc hr hsub haΦ hvΦ hta)
+
+/-- **The outage raw head extends the source read, at any post-recovery read, from the head
+domain and the carry** (the global inputs specialised to the read). -/
+theorem outageReaderHead_of_domain_core (domain : OutageReaderHeadDomain ep V) :
+    OutagePostWindowCarry ep V →
+    ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
+      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+      b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
+      let k := ((epbsSystem ep V).trace r).endCut t
+      let a := confirmedRead r x T
+      let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+      Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k) :=
+  fun carry r _ _ _ _ x _ _ clean adm hout pre post hx ht hy =>
+    outageReaderHead_at_read (x := x) clean adm hout pre post ht hy
+      (fun v i hE h => outagePostWindowCarry_iff.mp carry r clean adm hout pre post hx v i hE
+        (Or.inl h))
+      (domain r clean adm hout pre post hx ht hy)
 
 /-- **`OutageReaderHeadInWindow` from the head domain.** -/
 theorem outageReaderHeadInWindow_of_domain (domain : OutageReaderHeadDomain ep V) :
