@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockW
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
@@ -72,6 +73,30 @@ theorem early_emitted_target_viable {g lo hi : Time} {M : Nat} {top : Prop}
     omega
   subst W
   exact ⟨p, hp, B, hWt, hBr, hBs, hWV⟩
+
+/-- A same-slot earlier supporter lies in the same slot-aligned frame window as the cast. -/
+theorem sameSlot_support_in_frameWindow (hv : (epbsSystem ep V).Valid r)
+    {a b : HeadVote (Fintype.card V)} {i j s : Nat} {hi : Time}
+    (ha : EmittedAt r a j) (hb : EmittedAt r b i) (hij : i < j) (hs : b.slot = a.slot)
+    (hlo : slotStart r s ≤ evtTime r j) (hhi : evtTime r j ≤ hi) :
+    slotStart r s ≤ evtTime r i ∧ evtTime r i ≤ hi := by
+  have hj := emittedAt_lt_length hv ha
+  refine ⟨?_, (Family.evtTime_le_evtTime hv hij.le hj).trans hhi⟩
+  have ha' := (emittedAt_time hv ha).2
+  have hb' := (emittedAt_time hv hb).1
+  change evtTime r j ≤ _ at ha'
+  change _ ≤ evtTime r i at hb'
+  rw [hs] at hb'
+  have hΔ := r.1.ΔAC_pos
+  have hsa : s ≤ a.slot := by
+    by_contra! h
+    have h' : (a.slot : Int) + 1 ≤ s := by exact_mod_cast h
+    have hm := mul_le_mul_of_nonneg_left h' (show 0 ≤ 4 * r.1.ΔAC by positivity)
+    rw [mul_add, mul_one] at hm
+    unfold slotStart at hlo
+    linarith only [hm, hlo, ha', hΔ]
+  exact (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hsa)
+    (show 0 ≤ 4 * r.1.ΔAC by positivity)).trans hb'
 
 open FGProjection.RunCuts in
 /-- A foreign honest HEAD held before a tick was emitted strictly before the tick's time.
