@@ -125,7 +125,7 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
     (J : Beacon (Fintype.card V)) : Prop where
   walkHeadViable : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
     ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
-      slotStart r (s₀ + 1) ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
+      slotStart r (s₀ + 2 * ep.k - 1) ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
       q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
       g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
       let sp := Family.params (Reads.atCut r y j)
@@ -170,7 +170,7 @@ input state), and the viability of the presented walk head is `walkHeadViable`. 
 theorem honestHeadWalkHead_of_viable (hc : CleanRun r) {g : Time} {s₀ N M : Nat}
     {top : Prop} {J : Beacon (Fintype.card V)} (hin : WarmWindowInputs r g s₀ N M top J) :
     HonestHeadWalkHead r g
-      (fun _ j => slotStart r (s₀ + 1) ≤ evtTime r j ∧
+      (fun _ j => slotStart r (s₀ + 2 * ep.k - 1) ≤ evtTime r j ∧
         evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC) := by
   rw [honestHeadWalkHead_iff]
   intro hH y j q a hP hq hqa hy hg hs
@@ -238,7 +238,8 @@ theorem proposerFloorPrev_of_walkHead {g : Time} {s₀ N M : Nat} {top : Prop}
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
     (hwh : HonestHeadWalkHead r g
-      (fun _ j => slotStart r (s₀ + 1) ≤ evtTime r j ∧ evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC))
+      (fun _ j => slotStart r (s₀ + 2 * ep.k - 1) ≤ evtTime r j ∧
+        evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC))
     {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
     (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot ≤ N)
     (hFs : (proposalRead ep r i (r.2.key Q.proposer) (slotStart r Q.slot)).node.fg.F.slot + 2 ≤
@@ -254,7 +255,8 @@ theorem proposerFloorPrev_of_walkHead {g : Time} {s₀ N M : Nat} {top : Prop}
   have hpos : 0 < Q.slot := by omega
   have hmono {u v : Nat} (huv : u ≤ v) : slotStart r u ≤ slotStart r v :=
     mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huv) (by linarith only [hΔ])
-  have hg1 : max g 0 + 4 * r.1.ΔAC ≤ slotStart r (s₀ + 1) := hg.trans (hmono (Nat.le_succ s₀))
+  have hlo : slotStart r s₀ ≤ slotStart r (s₀ + 2 * ep.k - 1) := hmono (by omega)
+  have hg1 := hg.trans hlo
   have hvia := honestHeadTargetViable_of_walkHead hv hh.1.2 hh.2.2 hg1 hwh
   obtain ⟨pp, e, he, -, -, hfg⟩ := proposal_call_logged hQ.1 hpos
   have hp := (List.getElem?_eq_some_iff.mp he).1
@@ -277,15 +279,15 @@ theorem proposerFloorPrev_of_walkHead {g : Time} {s₀ N M : Nat} {top : Prop}
   have hjQ : evtTime r j < slotStart r Q.slot := by linarith only [hat2, hQa, hΔ]
   have hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := fun hf =>
     hya (r.2.point.faultyAt_mono (by linarith only [hjQ, hti, htH]) hf)
-  have hil : slotStart r (s₀ + 1) ≤ evtTime r j := by
-    have h := hmono (show s₀ + 1 ≤ a.slot by omega)
-    change slotStart r (s₀ + 1) ≤ 4 * r.1.ΔAC * a.slot at h
+  have hil : slotStart r (s₀ + 2 * ep.k - 1) ≤ evtTime r j := by
+    have h := hmono (show s₀ + 2 * ep.k - 1 ≤ a.slot by omega)
+    change slotStart r (s₀ + 2 * ep.k - 1) ≤ 4 * r.1.ΔAC * a.slot at h
     linarith only [h, hat1]
   have hih : evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC := by
     linarith only [hjQ, hmono hQN, hΔ]
   have hFs' : (fgBeforeCall r (r.2.key Q.proposer) i pp).F.slot < a.slot := by
     rw [hfg]; omega
-  have hFD := callFloor_below_head_of_viable hW hh hvia (hmono (Nat.le_succ s₀)) hp hw hkl hkh ha hy
+  have hFD := callFloor_below_head_of_viable hW hh hvia hlo hp hw hkl hkh ha hy
     hil hih hFs' hD hDr
   obtain ⟨-, hF0⟩ := fgBeforeCall_mono (r := r) (r.2.key Q.proposer) i (Nat.zero_le pp)
   exact (Goldilocks.Anc.mono (fgBeforeCall_honestBlocks hv (p := pp) hil' hw) hF0).trans hFD
