@@ -965,6 +965,67 @@ private theorem outage_finalized_compatible {r : (epbsSystem ep V).Run} {T b₀ 
       exact Or.inr (runExtends_trans hpath ha)
 
 open Classical in
+private def OutageCarryCasts (r : (epbsSystem ep V).Run) (b₁ : Time) (a : Node) (y : V)
+    (j : Nat) : Prop :=
+  let sp := Family.params (Reads.atCut r y j)
+  let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+  let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+  let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+  let R := (r.2.point.retain z).readyAt c z
+  let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+  let s := sp.slot (evtTime r j) - 1
+  let B := (r.2.sel (.c1 s)).filter fun k => r.2.key k ∈ O
+  ∀ i < j, ∀ v, v.slot = s → v.signer ∉ B → EmittedAt r v i → CompatibleNodes r a v.target
+
+open Classical in
+/-- The unlock count needs no assumption on casts by opponents. Before the stop,
+the prefix vote line suffices; afterwards only actual holder emissions matter. -/
+private theorem outage_carry_casts_of_lines {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    {a : Node} {y : V} {j : Nat} (hj : j < r.2.events.length) {σ : Nat}
+    (pre : ∀ w i p v, HonestHeadAt r w i p v → evtTime r i ≤ b₀ → σ < v.slot →
+      RunExtends r a v.target)
+    (window : let sp := Family.params (Reads.atCut r y j)
+      let s := sp.slot (evtTime r j) - 1
+      σ < s ∧ ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts s ∧
+      evtTime r j ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon)
+    (holder : let sp := Family.params (Reads.atCut r y j)
+      let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+      let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+      let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+      let R := (r.2.point.retain z).readyAt c z
+      ∀ i < j, ∀ v, v.slot = sp.slot (evtTime r j) - 1 → b₀ < evtTime r i →
+        r.2.key v.signer ∈ R → EmittedAt r v i → RunExtends r a v.target) :
+    OutageCarryCasts r b₁ a y j := by
+  unfold OutageCarryCasts
+  intro sp z η c R O s B i hij v hs hB hem
+  obtain ⟨hσ, hw, hz⟩ := window
+  obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp hem
+  obtain ⟨p, hp⟩ := honestHeadAt_of_recorded hv hq hqa hhon
+  by_cases hb : evtTime r i ≤ b₀
+  · exact Or.inl (pre _ i p v hp hb (hs.symm ▸ hσ))
+  · obtain ⟨_, _, e, he, ℓ, hcut, hemit⟩ := honestHeadAt_iff.mp hp
+    have hsend := Family.sends_of_entry (List.mem_of_getElem? he) fun h =>
+      Family.Silent.head h v (Family.headEntry_iff.mpr ⟨ℓ, hcut, Or.inr hemit⟩)
+    have haw : r.1.awake (r.2.key v.signer) (evtTime r i) = true := by
+      obtain ⟨u, h | ⟨o, h⟩⟩ := Family.sends_iff.mp hsend
+      · rw [Family.evtTime_of h]
+        exact hv.tick_awake _ _ (List.mem_of_getElem? h)
+      · rw [Family.evtTime_of h]
+        exact hv.deliver_awake _ _ _ (List.mem_of_getElem? h)
+    have htimez := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (i + 1) (j + 1) (by omega) (by omega : j + 1 ≤ r.2.events.length)
+    have htime : sp.ts s ≤ evtTime r i := by
+      rw [← hs]
+      exact (head_cast_sends hv hq hqa).2.2.1
+    have classified : r.2.key v.signer ∈ R ∪ O :=
+      outage_caster_classified hout (Fintype.card_pos_iff.mpr ⟨y⟩) hv.horizon_nonneg
+        (hw.trans htime) (htimez.trans hz) haw
+    have hR := (Finset.mem_union.mp classified).resolve_right fun hO =>
+      hB (Finset.mem_filter.mpr ⟨hs ▸ emittedAt_seated hv hem, hO⟩)
+    exact Or.inl (holder i hij v hs (lt_of_not_ge hb) hR hem)
+
+open Classical in
 /-- Carry an armed lock and its slot's FULL readiness from the writer output
 or the start of a later event. Finality covering the prefix replaces the lock. -/
 private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
@@ -978,16 +1039,7 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
       ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts s)
     (hz : let sp := Family.params (Reads.atCut r y j)
       evtTime r j ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon)
-    (casts :
-      let sp := Family.params (Reads.atCut r y j)
-      let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
-      let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
-      let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
-      let R := (r.2.point.retain z).readyAt c z
-      let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
-      let s := sp.slot (evtTime r j) - 1
-      let B := (r.2.sel (.c1 s)).filter fun k => r.2.key k ∈ O
-      ∀ i < j, ∀ v, v.slot = s → v.signer ∉ B → EmittedAt r v i → CompatibleNodes r a v.target)
+    (casts : OutageCarryCasts r b₁ a y j)
     {i : Nat} {u : Time} (hi : r.2.events[i]? = some (.tick y u)) (hij : i ≤ j)
     (hu : u = 4 * r.1.ΔAC * (seed.slot + 1 : Nat) + 2 * r.1.ΔAC) :
     let armed := fun ls => RunExtends r a ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ ∨
@@ -1096,6 +1148,66 @@ private theorem outage_event_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁
       simpa only [start, h, ↓reduceIte] using Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp he).1
     · simp [start, h]
   exact ⟨last hlen, fun p e hp he => each p e he hp, endReady⟩
+
+/-- Carry one writer's protection across honest cuts. Retain the slot payload
+invariant only while a lock is needed; finality cover is monotone by itself. -/
+private theorem outage_lock_carry_to_cut {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) {y : V} {i m : Nat}
+    (hy : HonestCut r y m) (him : i < m) {a : Node} {seed : Lock} {u : Time}
+    (hi : r.2.events[i]? = some (.tick y u))
+    (hu : u = 4 * r.1.ΔAC * (seed.slot + 1 : Nat) + 2 * r.1.ΔAC)
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
+    (window : let sp := Family.params (Reads.atCut r y m)
+      ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts seed.slot ∧
+      r.2.cutTime m ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ∧
+      sp.slot (r.2.cutTime m) ≤ seed.expiry)
+    (inputs : ∀ j, i ≤ j → j < m → OutageLiveFastCompatible r a j ∧ OutageCarryCasts r b₁ a y j)
+    {e : LogEntry (Family.params (Reads.atCut r y i))} (he : (eventLog r y i)[0]? = some e)
+    (armed : ∃ x, RunExtends r a x ∧ { seed with target := x } ∈ e.acPost.locks)
+    (ready : ∀ l ∈ e.acPost.locks, l.slot = seed.slot →
+      FullReadyIn (eraseFrame (fgBeforeCall r y i 0).toFrame) e.acPost l.target) :
+    let L := Reads.atCut r y m
+    RunExtends r a ⟨L.node.fg.F.root, .pending⟩ ∨
+      (∃ x, RunExtends r a x ∧ {seed with target := x} ∈ L.node.ac.locks) ∧
+      ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
+        FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target := by
+  let protectedAt := fun k =>
+    let L := Reads.atCut r y k
+    RunExtends r a ⟨L.node.fg.F.root, .pending⟩ ∨
+      (∃ x, RunExtends r a x ∧ {seed with target := x} ∈ L.node.ac.locks) ∧
+      ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
+        FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target
+  have carry (j : Nat) (hij : i ≤ j) (hjm : j < m) := by
+    let sp := Family.params (Reads.atCut r y j)
+    let s := sp.slot (evtTime r j) - 1
+    have ht : evtTime r j ≤ r.2.cutTime m :=
+      ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1).cutTime_mono
+        (j + 1) m (by omega) hy.1
+    have live : sp.slot (evtTime r j) ≤ seed.expiry :=
+      (Family.clock_slot_mono (L := Reads.atCut r y j) ht).trans window.2.2
+    have hw' : ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts s := by
+      have h := outage_writer_slot_lt clean.1 hi hu hij (hjm.trans_le hy.1)
+      have hs : seed.slot ≤ s := Nat.le_sub_one_of_lt h
+      exact window.1.trans ((ProtocolBlocks.ts_le_iff sp).2 (by exact_mod_cast hs))
+    obtain ⟨locks, casts⟩ := inputs j hij hjm
+    exact outage_event_lock_carry clean hout (honestCut_of_le clean.1 (by omega) hy)
+      (seed := seed) live genesis locks hw' (ht.trans window.2.1) casts hi hij hu
+  suffices hall : ∀ k, i < k → k ≤ m → protectedAt k from hall m him le_rfl
+  intro k
+  induction k with
+  | zero => omega
+  | succ j ih =>
+    intro hij hjm
+    have hc := carry j (by omega) (by omega)
+    by_cases h : i = j
+    · subst j
+      have hinit := hc (by simp only [↓reduceIte]; exact ⟨e, he, Or.inr armed, ready⟩)
+      exact hinit.1.imp_right fun h => ⟨h, hinit.2.2⟩
+    · rcases ih (by omega) (by omega) with done | ⟨hold, payload⟩
+      · exact Or.inl (done.trans (finalized_pending_runExtends clean.1 clean.2 (Nat.le_succ j)
+          (honestCut_of_le clean.1 hjm hy)))
+      have hinit := hc (by simp only [h, ↓reduceIte]; exact ⟨Or.inr hold, payload⟩)
+      exact hinit.1.imp_right fun h => ⟨h, hinit.2.2⟩
 
 private theorem confirmed_path_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     let L := Reads.atCut r v i
