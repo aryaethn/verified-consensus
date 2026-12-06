@@ -45,6 +45,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Inclusion
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.M1.FrameLag
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.Deadline
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Restarts
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.SideCount
 
 public section
 
@@ -58,6 +62,83 @@ variable {sp : ACParams}
   {proposer : Nat → Fin sp.n} {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
 variable {hold : Time}
+
+/-- Native committee vote batches and service give a result an earlier honest supporter.
+The committee budget and the writer's pool are read at the actual update cut. -/
+theorem result_honest_supporter_before_atWith
+    {K : AC.CommitteeDict sp.n} {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    {g : Time} {s : Nat}
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts s + sp.Δ) tr.projAC)
+    (hg : g ≤ sp.ts s)
+    {x : Fin sp.n} {c : Nat} (hx : x ∈ H (tr.time c))
+    {C : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (AC.Vote sp.n)}
+    (hres : AC.ResultAt tr.projAC x c s C CV)
+    (hbatch : ∀ y ∈ K.committee s ∩ H (tr.time c), ∃ q e,
+      AC.VoteAt tr.projAC y q e ∧ e.msg.slot = s ∧ tr.time q ≤ sp.ts s + sp.Δ)
+    (hpool : ∀ v ∈ (tr.projAC.state x c).pool s, v.val ∈ K.committee s)
+    (hf : 2 * (K.committee s ∩ (H (tr.time c))ᶜ).ncard < (K.committee s).ncard) :
+    ∃ z q, z ∈ H (tr.time q) ∧ q < c ∧ ∃ e, AC.VoteAt tr.projAC z q e ∧ e.msg ∈ CV ∧
+      e.msg.slot = s ∧ AC.VoteExtends (tr.HonestBlocksAt H) e.msg C := by
+  have hr := hac.upTo (hac.localRun.time_nonneg c)
+  have hres' := (AC.upTo_resultAt hac.localRun.time_mono).mpr ⟨le_rfl, hres⟩
+  have hstate : (tr.projAC.upTo (tr.projAC.time c)).state x c = tr.projAC.state x c :=
+    Trace.upTo_state tr.projAC x fun _ hk => hac.localRun.time_mono hk.le
+  obtain ⟨ell, hu, _, _⟩ := hres
+  have hpart : K.committee s ∩ H (tr.time c) ⊆
+      AC.voters {v | v ∈ (tr.projAC.state x c).pool s} := by
+    intro y hy
+    obtain ⟨q, e, hv, hs, hqt⟩ := hbatch y hy
+    have hΔ := sp.toParams.hΔ
+    have ht : tr.time c = sp.ts s + 6 * sp.Δ := hu.2.2.1
+    have hqc : tr.time q ≤ tr.time c := by linarith
+    have hyq := hac.localRun.antitone hqc hy.2
+    obtain ⟨ellq, hcq, heq⟩ := hv
+    have hcast := (AC.castAt_specU
+      (hac.upTo (hac.localRun.time_nonneg q)).localRun.toU hyq
+      (AC.upTo_castAt.mpr ⟨le_rfl, hcq, heq⟩))
+    have hslotq : e.msg.slot = sp.slot (tr.time q) := hcast.2.1
+    have hlo : sp.ts s ≤ tr.time q :=
+      (AC.ts_le_iff_le_slot sp (hac.localRun.time_nonneg q) _).mpr
+        (by change (s : Int) ≤ sp.slot (tr.time q); rw [← hslotq, hs])
+    have hp := AC.Growing.sync_forward hac.localRun hsync hyq
+      (show tr.projAC.SendOrAdmit y q e.msg from ⟨ellq, hcq, Or.inl ⟨e, heq, rfl⟩⟩)
+      (hg.trans hlo) hqt hx hu.1
+      (fun k hk hrestart =>
+        (Compose.update_restarts hr.localRun hx
+          ((AC.upTo_updateAt hac.localRun.time_mono).mpr ⟨le_rfl, hu⟩) k hk
+          (ACTrace.upTo_restartAt.mpr ⟨hac.localRun.time_mono hk, hrestart⟩)).trans hlo)
+      (by change tr.time q + sp.Δ ≤ tr.time c; linarith)
+      (fun t htlo hthi => by
+        change tr.time q ≤ t at htlo
+        change t < tr.time q + sp.Δ at hthi
+        have hslot : sp.slot t = s := AC.CompatibleSides.slot_of_lt
+          (hlo.trans htlo) (by linarith)
+        rw [hslot, hs]; omega)
+    rw [hs] at hp
+    exact hcast.1 ▸ AC.voter_of_backed hp
+  set V := AC.voters {v | v ∈ (tr.projAC.state x c).pool s}
+  have hVK : V ⊆ K.committee s := by
+    rintro y ⟨v, hv, rfl⟩
+    exact hpool v hv
+  have hcount := Set.ncard_le_ncard
+    (show K.committee s ∩ H (tr.time c) ⊆ V ∩ H (tr.time c) from
+      fun y hy => ⟨hpart hy, hy.2⟩)
+  have hcountF := Set.ncard_le_ncard
+    (show (H (tr.time c))ᶜ ∩ V ⊆ K.committee s ∩ (H (tr.time c))ᶜ from
+      fun y hy => ⟨hVK hy.2, hy.1⟩)
+  have hsplitK := Set.ncard_inter_add_ncard_sdiff_eq_ncard
+    (K.committee s) (H (tr.time c)) (Set.toFinite _)
+  have hsplitV := Set.ncard_inter_add_ncard_sdiff_eq_ncard V (H (tr.time c)) (Set.toFinite _)
+  rw [Set.sdiff_eq_compl_inter] at hsplitK hsplitV
+  rw [Set.inter_comm (H (tr.time c))ᶜ] at hsplitK
+  have hparticipants : 2 * ((H (tr.time c))ᶜ ∩ V).ncard ≤ V.ncard := by omega
+  obtain ⟨z, hz, q, hqc, e, he, hmem, hes, hC⟩ :=
+    AC.result_honest_supporter_of_participants sp hr hx hres' (B := C) .refl
+      (by rw [hstate]; exact hparticipants)
+  obtain ⟨hqt, he⟩ := AC.upTo_voteAt.mp he
+  exact ⟨z, q, hac.localRun.antitone hqt hz, hqc, e, he, hmem, hes, hC⟩
 
 /-- A result has an earlier counted vote signed while its validator was honest, at the slot
 committees `K` of a run from `K`'s committee start. The writer pool and participation bound
