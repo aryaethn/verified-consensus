@@ -687,8 +687,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Geometr
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Record
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Step
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Walk
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedCandidate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedInvariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedPremises
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedProtection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
