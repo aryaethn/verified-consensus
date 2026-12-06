@@ -5533,3 +5533,13 @@ Shared new ingredients:
   ACServiceBefore ports with joined/ready timing.
 - Do not reuse `castLockLines`' `hHalf` or `olderReady_of_warm`'s `CommitteeHonestHalf`: both charge
   at the horizon, which Sleepy does not bound.
+
+**§69 correction (after F2's Q1 mechanisation at work/epbs-m4-h-readext f5d57f1692).**
+- The cast frame is the mid-event call store, which AnchoredFrames does not anchor.
+- So the steps above that put the caster's F or J under an event "by AnchoredFrames" (the hF
+  premise of the parent-viable route; the ap = F_p case of R2–R4 is the proposer's own read and is
+  unaffected) must go the way F2 did Q1. A justified or finalized entry at height ≥ 1 is named by a
+  horizon-honest attestation (`J_honest_att`). That target is ⪯ its attest-time lock's anchored
+  event, and N2 / EventSafety finish the step.
+- At height 0 (genesis) the step is trivial.
+- Generic tool: `ProtocolBlocks.isViable_of_relay_targets` (ProtocolBlocks/Lemmas/Healing/FG/RelayViable.lean).
