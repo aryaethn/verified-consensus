@@ -362,6 +362,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; reached only through Sleepy.Invariant and RunAncestry (the exception above)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Healing after the reset assembles the drained HEAD targets (Service.HeadsAssembly) and the gap-two parent transfer (Service.ParentHighRun); Head and Retained are reached only through those modules (their exceptions)."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads",
@@ -440,10 +446,17 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming)."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "The deadline HEAD cast reuses Outage.Arming's tick-entry readiness facts (timeout_tick_head_input, full_parent_ready_pre_tick); the Adequate modules are reached only through Outage.Arming and its exceptions."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadViable"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Walk viability uses the emitting cast's receipt readiness; both adequacy modules are reached through WalkHeadReceipts (the deadline and run-ancestry proofs)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
@@ -2045,6 +2058,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastTrim",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticCastCover",
@@ -2147,6 +2161,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WarmCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLine",
@@ -2181,6 +2196,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedAnchor",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PreBaseTip",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionOverlap",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StateTrace",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionStableProof",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteInputs",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockViable",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs",
