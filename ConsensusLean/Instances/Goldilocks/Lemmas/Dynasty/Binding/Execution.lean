@@ -53,11 +53,17 @@ theorem parent_slot_clean (S : Setup) (cfg : AsChainShape.AdapterConfig V)
   exact (Store.tree_coherent hs).2.1.2 X xm B mem (by rw [hxr]; exact hp)
 
 set_option backward.isDefEq.respectTransparency false in
-theorem authentic_root_exact (S : Setup) (P : ∀ n, PolicyConfig n)
+private theorem authentic_source_of_captured (S : Setup) (P : ∀ n, PolicyConfig n)
     (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
-    (s : Valset.Source V) (ha : (AsChainShape.interface S P).authentic r s) :
-    s.ledger <+: s.chain ∧
-      s.snapshot.captureRoot = s.ledger.getLastD S.genesisRoot := by
+    (s : Valset.Source V) (ha : (AsChainShape.interface S P).authentic r s)
+    (property : Valset.Source V → Prop)
+    (prove : ∀ (hn : 1 ≤ Fintype.card V) chain p,
+      Captured { (S.params (Model.pubOf r.1) hn).toParams.fg with
+        registry := policyRegistry (P _).toFGPolicy } chain p →
+      (∀ B ∈ chain, B.root ≠ S.genesisRoot) → (chain.map (·.root)).Nodup →
+      property (AsChainShape.reindexSource r.2.key
+        (AsChainShape.source (S.params (Model.pubOf r.1) hn).toParams.fg
+          (P _).toFGPolicy chain p))) : property s := by
   classical
   change AsChainShape.authentic S _ r s at ha
   unfold AsChainShape.authentic at ha
@@ -103,10 +109,36 @@ theorem authentic_root_exact (S : Setup) (P : ∀ n, PolicyConfig n)
       have advance := (Store.stateTransition_slot ht).2.2
       rw [eq] at bound
       omega
-    have result := captured_source_ledger (S.params (Model.pubOf r.1) hn).toParams.fg
-      (P _).toFGPolicy captured ng nodup
-    exact ⟨result.2, result.1⟩
+    exact prove hn chain p captured ng nodup
   · cases ha
+
+theorem authentic_root_exact (S : Setup) (P : ∀ n, PolicyConfig n)
+    (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (s : Valset.Source V) (ha : (AsChainShape.interface S P).authentic r s) :
+    s.ledger <+: s.chain ∧
+      s.snapshot.captureRoot = s.ledger.getLastD S.genesisRoot := by
+  apply authentic_source_of_captured S P r s ha
+  intro hn chain p captured ng nodup
+  have result := captured_source_ledger (S.params (Model.pubOf r.1) hn).toParams.fg
+    (P _).toFGPolicy captured ng nodup
+  exact ⟨result.2, result.1⟩
+
+theorem authentic_provenance (S : Setup) (P : ∀ n, PolicyConfig n)
+    (Q : (P (Fintype.card V)).policy.Serves) {Idx : Type} (D : Valset.Service Idx)
+    (binding : Valset.ServiceBinding (P _).policy Q D)
+    (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (s : Valset.Source V) (ha : (AsChainShape.interface S P).authentic r s) :
+    (s.snapshot.index = 0 ∧ s.ledger = [] ∧ s.log = [] ∧
+      s.snapshot.weights = Valset.pull r.2.key ((P _).policy.captured (P _).policy.init)) ∨
+    (s.snapshot.index = ((P (Fintype.card V)).policy.snapshot s.log).1 ∧
+      s.snapshot.weights = Valset.pull r.2.key ((P _).policy.snapshot s.log).2) := by
+  apply authentic_source_of_captured S P r s ha
+  intro hn chain p captured ng nodup
+  have result := captured_source_policy (S.params (Model.pubOf r.1) hn).toParams.fg
+    (P _).toFGPolicy Q D binding captured ng nodup
+  rcases result with ⟨hi, hl, he, hw⟩ | ⟨hi, hw⟩
+  · exact Or.inl ⟨hi, he, hl, congrArg (Valset.pull r.2.key) hw⟩
+  · exact Or.inr ⟨hi, congrArg (Valset.pull r.2.key) hw⟩
 
 end Consensus.Goldilocks.Dynasty.Binding
 end
