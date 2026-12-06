@@ -6637,3 +6637,8 @@ For k=2 this construction is impossible. I have not checked whether k=2 is true.
 - tie the caster's readiness to the *writer's gate* d = z, as `outage_declaration_signers` does; or
 - require the caster to be awake from outageWinStart or the arming gate; or
 - count such joiners as non-supporters, i.e. in B.
+
+**§75g resolution.**
+- The manager chose fix (a): an explicit premise `max 0 (d−η) ≤ outageWinStart` on
+  OutageFirstRestoredCast. It subsumes pinning d to the writer gate z, via `outage_window_start_le`.
+- B audits the anchor and late-head endpoints next; I check B's list when it arrives.
