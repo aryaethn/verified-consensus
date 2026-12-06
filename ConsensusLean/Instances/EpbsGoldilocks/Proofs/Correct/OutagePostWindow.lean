@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReselectCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
@@ -22,7 +23,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
@@ -204,7 +207,7 @@ theorem restored_cast_cover_of_supported (hv : (epbsSystem ep V).Valid r)
     let H := (r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ (r.2.point.retain d).readyAt c d)
     (∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
       Extends q.frame P a.target ∧ (∀ b ∈ q.heads.held, b.signer = k → b = a)) →
-    ∃ S : Finset (Fin (Fintype.card V)),
+    H.Nonempty ∧ ∃ S : Finset (Fin (Fintype.card V)),
       (∀ k ∈ S, k ∈ q.heads.participants ∧
         (1 < (q.heads.held.filter fun b => b.signer = k).card ∨
           ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧ Extends q.frame P a.target)) ∧
@@ -245,7 +248,8 @@ theorem restored_cast_cover_of_supported (hv : (epbsSystem ep V).Valid r)
     exact ⟨haS, AC.counts_mono haP hpool⟩
   have parts : q.heads.participants ⊆ H ∪ B :=
     (outage_declaration_signers hv (Nat.succ_le_of_lt hl) backed lower le_rfl).1
-  refine ⟨H, fun k hk => ?_, (Finset.card_le_card ?_).trans_lt count⟩
+  refine ⟨Finset.card_pos.mp ((Nat.zero_le _).trans_lt count), H,
+    fun k hk => ?_, (Finset.card_le_card ?_).trans_lt count⟩
   · obtain ⟨a, ha, hak, hsup, hP, _⟩ := support k hk
     exact ⟨Finset.mem_image.mpr ⟨a, ha, hak⟩, Or.inr ⟨a, ha, hak, hsup, hP⟩⟩
   · intro k hk
@@ -353,7 +357,9 @@ theorem restored_cast_prev_support (clean : CleanRun r) {avail : PayloadId → T
         (∀ b ∈ q.heads.held, b.signer = a.signer → b = a) ∧
         ∃ B : Beacon (Fintype.card V), eraseBlock B ∈ q.frame.tree ∧
           B.root = a.target.root ∧ ∃ c ≤ i, B ∈ (Reads.atCut r y c).node.fg.tree ∧
-            r.2.cutTime c < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by
+            r.2.cutTime c < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ∧
+            (a.target.status = .full → ∃ E t, (E, t) ∈ e.acPre.envelopes ∧
+              t < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ∧ E.Binds (eraseBlock B) id) := by
   intro y sp p e ℓ W he hc cast hfr joined hqδ hs view pre pool blocks envelopes ancestry genesis
   have hv := clean.1
   obtain ⟨hi, hy, _⟩ := honestHeadAt_iff.mp cast
@@ -394,17 +400,9 @@ theorem restored_cast_prev_support (clean : CleanRun r) {avail : PayloadId → T
       ((fgBeforeCall_tree_bounds y i p).2 hm)) anc htree
   have frameB : B ∈ ℓ.frame.tree := (acCall_frame_eq_replay he hc).symm ▸ ⟨htree, hlocal⟩
   obtain ⟨hbs, pend⟩ := emitted_target_shape hv clean.2 prior hB hBr
-  suffices h : a ∈ q.heads.held ∧ a ∈ q.heads.support ∧
-      (∀ b ∈ q.heads.held, b.signer = a.signer → b = a) by
-    exact ⟨h.1, h.2.1, h.2.2, B, hfr ▸ ⟨B, frameB, rfl⟩, hBr, c, hci, hcB, hctime⟩
-  refine nextSlot_supported_unique hv hi W view pool ⟨j, prior⟩ honest
-    (slot.symm.trans hcastSlot.symm) ?_ ⟨eraseBlock B, hfr ▸ ⟨B, frameB, rfl⟩, hBr, hbs, pend⟩
-    ⟨eraseBlock B, t, blocks htB, hBr, hfreeze.symm ▸ ht⟩ ?_
-  · rw [hfreeze]
-    exact AC.counts_mono retained fun x hx =>
-      let hm := List.mem_filter.mp hx
-      List.mem_filter.mpr ⟨pre hm.1, hm.2⟩
-  · intro full
+  have fullReceipt : a.target.status = .full → ∃ E u, (E, u) ∈ e.acPre.envelopes ∧
+      u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ∧ E.Binds (eraseBlock B) id := by
+    intro full
     have eq : a.target = ⟨B.root, .full⟩ := by
       rw [hBr, ← full]
     have hor := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
@@ -415,7 +413,19 @@ theorem restored_cast_prev_support (clean : CleanRun r) {avail : PayloadId → T
       ⟨ℓ, hc, joined, Or.inl (List.ne_nil_of_mem ((tallyDelta_eq e) ▸ hqδ)), B, frameB, bind⟩
     obtain ⟨u, hu, hE⟩ := restored_cast_prev_envelope_stamp hv post cast slot awake restore
       hHon hSend (htime.trans hdeadline) he consumes
-    exact ⟨E, u, eraseBlock B, t, envelopes hE, hfreeze.symm ▸ hu, blocks htB, hBr, bind⟩
+    exact ⟨E, u, hE, hu, bind⟩
+  have hFrame : eraseBlock B ∈ q.frame.tree := hfr ▸ ⟨B, frameB, rfl⟩
+  have votes := nextSlot_supported_unique hv hi W view pool ⟨j, prior⟩ honest
+    (slot.symm.trans hcastSlot.symm) (by
+      rw [hfreeze]
+      exact AC.counts_mono retained fun x hx =>
+        let hm := List.mem_filter.mp hx
+        List.mem_filter.mpr ⟨pre hm.1, hm.2⟩)
+    ⟨eraseBlock B, hFrame, hBr, hbs, pend⟩ ⟨eraseBlock B, t, blocks htB, hBr, hfreeze.symm ▸ ht⟩
+    (fun full => by
+      obtain ⟨E, u, hE, hu, bind⟩ := fullReceipt full
+      exact ⟨E, u, eraseBlock B, t, envelopes hE, hfreeze.symm ▸ hu, blocks htB, hBr, bind⟩)
+  exact ⟨votes.1, votes.2.1, votes.2.2, B, hFrame, hBr, c, hci, hcB, hctime, fullReceipt⟩
 
 /-- Composing the strict-cut path with the replayed floor gives ordinary honest-block ancestry. -/
 private theorem restored_cast_floor_ancestry (clean : CleanRun r) {y : V} {i p : Nat}
@@ -625,7 +635,9 @@ theorem restored_cast_supported_paths (clean : CleanRun r) {avail : PayloadId �
         (∀ b ∈ q.heads.held, b.signer = k → b = a) ∧
         ∃ (B : Beacon (Fintype.card V)) (c : Nat), c ≤ i ∧
           B ∈ (Reads.atCut r y c).node.fg.tree ∧ B.root = a.target.root ∧
-          r.2.cutTime c < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+          r.2.cutTime c < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧
+          (a.target.status = .full → ∃ E t, (E, t) ∈ e.acPre.envelopes ∧
+            t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ E.Binds (eraseBlock B) id) := by
   intro y sp d η c H p e ℓ W log cut cast hf joined delta qs views pre pool blocks env floor k hk
   obtain ⟨hpos, hrestore⟩ := restored_cast_prev_slot hout hn (s := s) (by omega)
   obtain ⟨hseat, hready⟩ := Finset.mem_filter.mp hk
@@ -637,7 +649,7 @@ theorem restored_cast_supported_paths (clean : CleanRun r) {avail : PayloadId �
     (restored_cast_prev_good clean.1 hout hn he ji succession late ready)
   have ha : r.2.point.HonestAt (r.2.key a.signer) d := (Finset.mem_filter.mp ready).2.1
   have floor' := (acCall_frame_eq_replay log cut) ▸ floor
-  obtain ⟨held, sup, unique, B, frameB, root, t, ti, tree, time⟩ :=
+  obtain ⟨held, sup, unique, B, frameB, root, t, ti, tree, time, fullReceipt⟩ :=
     restored_cast_prev_support clean adm post hq hqv ha succession
       (label.symm ▸ hrestore) emitted p e ℓ W log cut cast hf joined delta qs views pre pool blocks
       env (restored_cast_floor_ancestry clean honest floor' path)
@@ -645,7 +657,8 @@ theorem restored_cast_supported_paths (clean : CleanRun r) {avail : PayloadId �
   obtain ⟨hF, hPa⟩ := restored_cast_path_in_frame clean honest log cut floor path
     (hf ▸ ⟨eraseBlock B, frameB, root⟩)
   exact ⟨j, a, ji, signer, label, emitted, path, hf.symm ▸ hF, held, sup, hf.symm ▸ hPa,
-    fun b hb hbk => unique b hb (hbk.trans signer.symm), B, t, ti, tree, root, label ▸ time⟩
+    fun b hb hbk => unique b hb (hbk.trans signer.symm), B, t, ti, tree, root, label ▸ time,
+    label ▸ fullReceipt⟩
 
 end RestoredCast
 
@@ -737,10 +750,70 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
     have succession : v.slot = s + 1 := by dsimp [s]; omega
     have support := restored_cast_supported_paths clean adm hout post hn he hq hqv honest succession
       slot prev p e ℓ W log cut cast frame joined delta qs views preH pool blocks env floor
-    have cover := restored_cast_cover_of_supported hv hout hq hqv succession W views pool
-      (P := P) (fun k hk => by
+    obtain ⟨readySeat, cover⟩ := restored_cast_cover_of_supported hv hout hq hqv succession W views
+      pool (P := P) (fun k hk => by
         obtain ⟨_, u, _, huk, _, _, _, _, held, sup, path, unique, _⟩ := support k hk
         exact ⟨u, held, huk, sup, path, unique⟩)
+    obtain ⟨k, hk⟩ := readySeat
+    obtain ⟨j, u, hj, _, uslot, prior, path, above, _, _, pathF, _, B, c, hcn, tree, root, early,
+      fullReceipt⟩ := support k hk
+    have usucc := succession.trans (congrArg (· + 1) uslot).symm
+    have restored : j₁ ≤ s := by omega
+    have restore := uslot.symm ▸ (restored_cast_prev_slot hout hn restored).2
+    let y := r.2.key v.signer
+    let params := Family.params (Reads.atCut r y n)
+    obtain ⟨A, idx, hidx, walk, emits, lockWriters, _, _, _, guard, provenance, keep, hEnv, hObs⟩ :=
+      walkInput_of_head_cast_emit_order_retained r hv hq hqv
+    have hsub := store_subset_honestBlocks hv honest.1 honest.2
+    have hf := hsub (Store.cache_invariants _ _ _ _
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (n + 1))).1).1
+    have castSlot := (cast_times hv hq hqv (by omega)).1
+    have freeze := (cast_times hv hq hqv (by omega)).2.1
+    rw [succession, Nat.add_sub_cancel] at freeze
+    have heldEarly : r.2.cutTime c < Goldilocks.AC.freeze params (params.slot q.time) :=
+      freeze.symm ▸ early
+    have fullStamp (entries : e.acPre.envelopes ⊆ A.envelopes) (full : u.target.status = .full) :
+        A.targetStamp u.target < Goldilocks.AC.ETime.of
+          (Goldilocks.AC.freeze params (params.slot q.time)) := by
+      obtain ⟨t, htc, hB⟩ := block_entry_of_early_cut hv (emittedAt_lt_length hv he) hcn tree
+      have hB' : (eraseBlock B, t) ∈ A.blocks := by
+        rcases keep _ hB with h | h
+        · exact h
+        · change (eraseBlock (eraseBlock B), t) ∈ A.blocks at h
+          rwa [eraseBlock_idem] at h
+      obtain ⟨E, w, hwE, hw, binds⟩ := fullReceipt full
+      unfold State.targetStamp
+      simp only [full, ↓reduceIte, max_lt_iff]
+      exact ⟨stamp_lt_iff_entry.mpr ⟨_, hB', root, by
+          simpa only [Goldilocks.AC.ETime.of, WithBot.coe_lt_coe, WithTop.coe_lt_coe] using
+            htc.trans_lt heldEarly⟩,
+        stamp_lt_iff_entry.mpr ⟨_, entries hwE, ⟨_, t, hB', root, binds⟩,
+          by simpa only [Goldilocks.AC.ETime.of, WithBot.coe_lt_coe, WithTop.coe_lt_coe] using
+            (show w < Goldilocks.AC.freeze params (params.slot q.time) from freeze.symm ▸ hw)⟩⟩
+    have locks : ∀ l ∈ A.locks, CompatibleNodes r P l.target := by
+      intro l hl
+      rcases lockWriters l hl with ⟨k, hk, _, _, _, path⟩ |
+        ⟨idx', q', hq', before, lockSlot, lockKind, ⟨u, confirms, path⟩, _, ballotPool⟩
+      · exact CompatibleNodes.below clean (atCut y (honestCut_of_le hv (by omega) honest) k hk)
+          (runExtends_of_local hsub hf path)
+      · refine restored_cast_pre_tally_lock_compatible clean adm hout pre post hn kernel origin
+          sourceStart nonGenesis honest.2 hidx hqv hq' before slot prev line fast atCut stored
+          (fun b hb => ?_) lockSlot lockKind confirms path
+        obtain ⟨hbs, t, ht⟩ := ballotPool b hb
+        refine ⟨hbs, ?_⟩
+        rcases provenance (b, t) ht with h | h | h
+        · exact Or.inl ⟨t, h⟩
+        · exact Or.inr (Or.inl (htime.symm ▸ h))
+        · change (b.slot : Int) ≤ A.voted at h
+          change A.voted < (params.slot q.time : Int) at guard
+          rw [castSlot] at guard
+          exact Or.inr (Or.inr (by omega))
+    suffices h : (∀ a d, q.walkDomain = some (a, d) → ∀ z, Extends q.frame z P → d z) ∧
+        (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ P →
+          ReadyPayload C A.holds (fun E => ∃ t < params.ts (params.slot q.time) + params.Δ,
+            (⟨E.slot, E.root, E.payload⟩, t) ∈ A.observations) id) by
+      exact cast_above_origin_of_domain clean hq hqv honest.2 cover walk emits locks h.1 h.2
+    -- The proof must transport the indexed call's receipts to this emitting state.
     sorry
   let writers (n : Nat) : Prop :=
     ∀ {y i l q u}, b₀ < evtTime r i → WrittenBy r l n y i q u → FastWriter r l y i q →
