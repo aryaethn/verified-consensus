@@ -278,6 +278,37 @@ theorem later_unlock_comparable {g z : Time} {σ m j : Nat}
     (hprior c i hip hci (by omega)).2 ⟨B, hB, hBr.trans hPr⟩ hroot
   exact ⟨Finset.mem_image.mpr ⟨c, hheld, hck⟩, Or.inr ⟨c, hsup, hck, hcx⟩⟩
 
+/-- Beacon ancestry supplies PENDING carry to the ballot, regardless of its target status. -/
+theorem ballotAbove_pending (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {root : Nat} {b : HeadVote (Fintype.card V)}
+    (hb : BallotAbove r root b) : RunExtends r ⟨root, .pending⟩ b.target := by
+  obtain ⟨R, hR, hRr, T, _, hTr, hRT⟩ := ballotAbove_iff.mp hb
+  have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
+  rwa [hRr, hTr] at h
+
+/-- After the first successor, earlier beacon carry suffices to clip older labels
+for the PENDING anchor. -/
+theorem later_unlock_comparable_pending {g z : Time} {σ m j : Nat}
+    (hh : HealthyRun r g) (hn : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hCH : CommitteeHonestHalf r σ) (hg : g ≤ slotStart r σ) (hm : σ ≤ m)
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hs : m + 1 < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ q.frame.tree) (hBr : B.root = P.root)
+    (hF : Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨P.root, .pending⟩)
+    (hprior : ∀ c i, i < j → EmittedAt r c i → m < c.slot → BallotAbove r P.root c) :
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    ∀ old ∈ (AC.unlock sp A q.frame q.time (AC.views sp A q.frame q.time false)
+        (sp.slot q.time - 1)).locks, old.slot < sp.slot q.time - 1 →
+      Extends q.frame old.target ⟨P.root, .pending⟩ ∨
+        Extends q.frame ⟨P.root, .pending⟩ old.target :=
+  later_unlock_comparable hh hn hzH hCH hg hm ha hjz hs hq hqa hqh hA hP rfl hB hBr hF
+    (fun c i hi hc hcs => ⟨hprior c i hi hc hcs, ballotAbove_pending hh.1.1 hh.1.2
+      (hprior c i hi hc hcs)⟩)
+
 /-- Compare the recorded anchor using clipping below the batch and provenance at
 or above it. For the latter labels the unlock retains the live target. -/
 theorem walk_anchor_comparable_of_clipping {sp : Goldilocks.AC.ACParams}
@@ -303,6 +334,73 @@ theorem walk_anchor_comparable_of_clipping {sp : Goldilocks.AC.ACParams}
     obtain rfl := hk (by omega)
     obtain ⟨l₂, hl₂, he, hr, hslot, -, -, -, hpath⟩ := AC.mem_live hl₀
     exact (comparable_of_extends hRoot (hkeep l₂ hl₂ (by omega) he hr).symm hpath).symm
+
+/-- Reuse the joint induction on sources projected to PENDING. Its earlier-event node
+hypothesis then carries only PENDING prefixes; no terminal status step is needed. -/
+theorem ballotAbove_writtenAny_of_pendingAnchor (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hn : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
+    (hgσ : g ≤ slotStart r (σ - 1))
+    (hFG : FGAtCast r z (WrittenAny r σ z))
+    (hDom : ConfWalkDomainPending r z (WrittenAny r σ z))
+    (hAnc : ∀ l n, WrittenAny r σ z l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → WrittenAny r σ z l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → WrittenAny r σ z l' n' → ∀ b j', j' < j → EmittedAt r b j' →
+        l'.slot < b.slot → RunExtends r ⟨l'.target.root, .pending⟩ b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
+            Extends q.frame ⟨l.target.root, .pending⟩ aq) :
+    ∀ l n, WrittenAny r σ z l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
+      l.slot < b.slot → BallotAbove r l.target.root b := by
+  let pending (l : Lock) : Lock := { l with target := ⟨l.target.root, .pending⟩ }
+  let Q : Lock → Nat → Prop := fun l n => ∃ L, WrittenAny r σ z L n ∧ pending L = l
+  have hgσ' : g ≤ slotStart r σ := hgσ.trans
+    (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Nat.sub_le σ 1))
+      (by have := r.1.ΔAC_pos; positivity))
+  have hQg : ∀ l n, Q l n → g ≤ slotStart r l.slot := by
+    rintro _ n ⟨L, hL, rfl⟩
+    exact hgσ'.trans (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hL.2.1)
+      (by have := r.1.ΔAC_pos; positivity))
+  have hC : CountedBefore r Q := countedBefore_iff.mpr (by
+    rintro _ n ⟨L, hL, rfl⟩
+    obtain ⟨-, a, j, hj, ha, hs, -, hab, -⟩ := writtenAny_counted hv hnc hn hzH hH hCH hσ1 hgσ hL
+    exact ⟨a, j, hj, ha, hs, hab⟩)
+  have hS : SameSlotComparable r Q z := sameSlotComparable_iff.mpr (by
+    rintro _ n₁ _ n₂ ⟨L₁, h₁, rfl⟩ ⟨L₂, h₂, rfl⟩ hs hz
+    exact sameSlotComparable_iff.mp (writtenAny_sameSlot hv hnc hn hzH hH hCH hσ1 hgσ)
+      L₁ n₁ L₂ n₂ h₁ h₂ hs hz)
+  have fg : FGAtCast r z Q := fgAtCast_iff.mpr (by
+    rintro _ n ⟨L, hL, rfl⟩ P hP hPr a j ha hjz hs hlines hprior
+    exact fgAtCast_iff.mp hFG L n hL P hP hPr a j ha hjz hs
+      (fun l i hi hl => hlines (pending l) i hi ⟨l, hl, rfl⟩) hprior)
+  have dom : ConfWalkDomainPending r z Q := confWalkDomainPending_iff.mpr (by
+    rintro _ n ⟨L, hL, rfl⟩ P hP hPr a j ha hjz hs hlines hprior
+    exact confWalkDomainPending_iff.mp hDom L n hL P hP hPr a j ha hjz hs
+      (fun l i hi hl => hlines (pending l) i hi ⟨l, hl, rfl⟩) hprior)
+  have anc : ConfAnchorPendingNode r z Q := confAnchorPendingNode_iff.mpr (by
+    rintro _ n ⟨L, hL, rfl⟩ P hP hPr a j ha hjz hs hlines hprior hnode
+    exact hAnc L n hL P hP hPr a j ha hjz hs
+      (fun l i hi hl => hlines (pending l) i hi ⟨l, hl, rfl⟩) hprior
+      (fun l i hi hl => hnode (pending l) i hi ⟨l, hl, rfl⟩))
+  have cover : MajorityCastCover r z Q := majorityCastCover_iff.mpr (by
+    rintro _ n ⟨L, hL, rfl⟩ hg₀ P hP hPr a j ha hjz hs hlines hprior
+    exact majorityCastCover_iff.mp (majorityCastCover_writtenAny hv hnc hn hzH hH hCH hgσ')
+      L n hL hg₀ P hP hPr a j ha hjz hs (fun l i hi hl => hlines (pending l) i hi ⟨l, hl, rfl⟩)
+      hprior)
+  have hSt : StatusCarryStepIH r Q z := statusCarryStepIH_iff.mpr (by
+    rintro _ n ⟨L, hL, rfl⟩ hst
+    exact (hst rfl).elim)
+  intro l n hl b j hb hjz hs
+  exact (runExtends_of_joint_sourcesIH hv hnc (headRelay_of_netService hv hn) hC hQg hS
+    (resolvedRelay_of_netService hv hnc hn) (lockLineSampled_of_netService hv hn Q)
+    (lockCarryCoreNode_of_majorityCover_pending hv hnc fg dom anc cover) hSt
+    (pending l) n ⟨l, hl, rfl⟩ b j hb hjz hs).1
 
 /-- A warm served frame window supplies fast-lock carry without an early seed. -/
 theorem windowFastCarry_of_window_warm {g b : Time} {s₀ N M : Nat} {top : Prop}
