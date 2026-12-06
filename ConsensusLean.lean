@@ -345,6 +345,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentL
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.HealedTipTerminal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.LockComparable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
@@ -429,6 +430,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsiste
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmLockLines
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
