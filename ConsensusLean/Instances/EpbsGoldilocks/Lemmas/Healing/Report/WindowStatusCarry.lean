@@ -300,15 +300,16 @@ theorem windowStatus_domain_at_viableHead {lo hi : Time} {M : Nat} {top : Prop}
     {v : V} {j k : Nat} {q : Tally (Fintype.card V)} {c : HeadVote (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r v j) (hqe : q.emittedHead = some c)
     (hHon : r.2.point.HonestAt v (evtTime r j)) (hlo : lo ≤ evtTime r j) (hhi : evtTime r j ≤ hi)
-    (hkj : k ≤ j) (hPk : P ∈ (Reads.atCut r v k).node.fg.tree) (hs : 0 < c.slot)
-    (hPs : P.slot + 1 < c.slot) {A : State (Fintype.card V)}
+    (hkj : k ≤ j) (hPk : P ∈ (Reads.atCut r v k).node.fg.tree)
+    {A : State (Fintype.card V)}
     (hKeep : ∀ e ∈ (Reads.atCut r v j).node.ac.blocks,
       e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) {status : Status} :
     let sp := Family.params (Reads.atCut r v j)
     let f := freeze sp (sp.slot q.time)
     r.2.cutTime k < f →
     (status = .full → ReadyPayload (eraseBlock P) A.holds A.sampled id ∧
-      A.targetStamp ⟨P.root, .full⟩ < ETime.of f) →
+      A.targetStamp ⟨P.root, .full⟩ < ETime.of f ∧
+      AC.freshFullReady sp A q.frame (sp.slot q.time) ⟨P.root, .full⟩) →
     ∀ a d, (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
       some (a, d) → d ⟨P.root, status⟩ := by
   intro sp f hk hFull a d hd
@@ -338,13 +339,12 @@ theorem windowStatus_domain_at_viableHead {lo hi : Time} {M : Nat} {top : Prop}
         Or.inr ⟨fun h => (hFull h).1, Or.inl hPh⟩⟩
   · by_cases hf : status = .full
     · subst status
-      exact Or.inr (Or.inr (Or.inl (hFull rfl).2))
+      exact Or.inr (Or.inr (Or.inl (hFull rfl).2.1))
     · exact Or.inr (Or.inl hf)
   · intro C hC hCs hEq
-    obtain ⟨-, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast r hh.1 hq hqe
-    have hCP : C = eraseBlock P := hinj hC hPt (congrArg Node.root hEq).symm
-    rw [hCP, (cast_times hh.1 hq hqe hs).1] at hCs
-    exact (hPs.ne hCs).elim
+    have hf : status = .full := (Node.mk.inj hEq).2
+    subst status
+    exact (hFull rfl).2.2 C hC hCs hEq
 
 /-- Below a frozen seed, the source already has a viable status-binding continuation. The
 line's acceptance supplies the FULL checks, so no separate FULL relay is needed here. -/
@@ -509,7 +509,7 @@ theorem windowStatusDomain_of_seed {g b z : Time} {s₀ N M : Nat} {top : Prop}
     have hkt' := hkt.trans_eq hfreeze.symm
     rw [hLtarget]
     refine windowStatus_domain_at_viableHead hh.1 hW hheightP hmargin hq hqe hjh hjlo hjhi
-      hkj hPk' hs (by omega) hKeep hkt' ?_ a d ?_
+      hkj hPk' hKeep hkt' ?_ a d ?_
     · intro hf
       obtain ⟨E, hEb, ⟨t, htf, ht⟩, ρ, -, hρ⟩ :=
         hFull L n hL hf c j hc hjz hlt q hq hqe _ hPt hPr
@@ -519,10 +519,16 @@ theorem windowStatusDomain_of_seed {g b z : Time} {s₀ N M : Nat} {top : Prop}
         · exact h
         · rwa [blocks_erased hv _ j _ hwB] at h
       have htA := hEnv _ ht
-      refine ⟨⟨E, ⟨t, htA⟩, hEb, ρ, hObs _ hρ⟩, ?_⟩
-      simp only [State.targetStamp, ↓reduceIte, max_lt_iff]
-      exact ⟨stamp_lt_of_entry hwA rfl (hw.trans_lt hkt'),
-        stamp_lt_of_entry htA ⟨_, w, hwA, rfl, hEb⟩ (htf.trans_eq hfreeze.symm)⟩
+      refine ⟨⟨E, ⟨t, htA⟩, hEb, ρ, hObs _ hρ⟩, ?_, ?_⟩
+      · simp only [State.targetStamp, ↓reduceIte, max_lt_iff]
+        exact ⟨stamp_lt_of_entry hwA rfl (hw.trans_lt hkt'),
+          stamp_lt_of_entry htA ⟨_, w, hwA, rfl, hEb⟩ (htf.trans_eq hfreeze.symm)⟩
+      · intro C hC hCs hEq
+        obtain ⟨-, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast r hv hq hqe
+        have hCP : C = eraseBlock P := hinj hC hPt (congrArg Node.root hEq).symm
+        rw [hCP, (cast_times hv hq hqe hs).1] at hCs
+        change P.slot + 1 = c.slot at hCs
+        omega
     · unfold WalkInput at hWalk
       rw [hWalk]; exact hd
 
