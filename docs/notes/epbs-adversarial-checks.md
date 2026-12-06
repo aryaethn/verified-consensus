@@ -4029,3 +4029,19 @@ the confirmation's own strict condition `P < 2·score(x)` at the same regular ca
 Both are facts of the logged regular tally (`getConfirmation q.frame q.slot q.heads = some x`; the
 f path). With that, §45b's assembly is unchanged. Verdict: the warm form holds under (3′) (argued),
 and (3′) is now on main.
+
+**§45c withdrawn.** R corrected its objection: `regular_score_cover_at_any` gives the strict majority at
+f, so §45b's numeric step stands.
+
+**§45d: can a pre-window anchor compete at a warm cast (Q.slot ≥ s₀+2k)? No, not directly.**
+- `anchor` is the deepest `live` lock target, or ⟨F,PENDING⟩. `live` requires `slot t ≤ expiry`.
+- Fast expiry ≤ slot + k (`fastExpiry` is a min with s+k, renewals included). Slow expiry is
+  slot + k. Locks survive restarts but do not extend.
+- So a lock of slot ≤ s₀+k−1 is dead at Q's casts. A pre-window lock (slot < s₀) has been dead
+  since slot s₀+k−1 at the latest.
+- The only non-lock anchor is ⟨F,PENDING⟩, which is below every frame node.
+- A pre-window anchor can act only indirectly, through the honest ballots it steered while live,
+  up to slot s₀+k−1. Those ballots feed in-window locks only via supporter sets A. By §45b, A is
+  visible to every honest node, so it forces convergence rather than a competing anchor.
+- What remains is R's geometry and domain point: viability and domain agreement under
+  FrameWindow, which §45b assumes as stock does.
