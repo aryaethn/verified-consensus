@@ -529,10 +529,11 @@ reason = "The deadline HEAD cast reuses Outage.Arming's tick-entry readiness fac
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadViable",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RecordedDomainTransport",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkFullReceipts"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkFullReceipts",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.LaterRegularSupport"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
-reason = "Walk viability uses the emitting cast's receipt readiness; both adequacy modules are reached through WalkHeadReceipts (the deadline and run-ancestry proofs); RecordedDomainTransport only through WalkHeadViable; PriorWalkFullReceipts only through RecordedDomainTransport (freshFullReady_of_prior_domain)."
+reason = "Walk viability uses the emitting cast's receipt readiness; both adequacy modules are reached through WalkHeadReceipts (the deadline and run-ancestry proofs); RecordedDomainTransport only through WalkHeadViable; PriorWalkFullReceipts only through RecordedDomainTransport (freshFullReady_of_prior_domain); LaterRegularSupport only through RecordedDomainTransport (freshFullReady_of_early_ready, walkStart_of_selected_line)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead",
@@ -2051,6 +2052,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.SameSlotWriterSupport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkWitnessRelay",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.InheritedLockLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.LaterRegularSupport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks",
