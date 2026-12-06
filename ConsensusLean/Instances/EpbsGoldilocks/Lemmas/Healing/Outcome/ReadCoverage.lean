@@ -4,7 +4,6 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Heale
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ArmedLock
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -18,6 +17,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
@@ -415,25 +415,51 @@ theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r)
     (path : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
       Extends q.frame x c.target)
     (noRetreat : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
+      r.2.point.HonestAt (r.2.key c.signer) q.time →
       let sp := params (Reads.atCut r (r.2.key c.signer) i)
-      ∀ A, WalkInput sp q false A →
-        (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head c) →
+      ∃ A, CastState r (r.2.key c.signer) i q c A ∧
         let H := (AC.walk sp A q.frame q.time false).2.1
-        c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time)) :
+        c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) ∧
+        (AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+          C.parent = some (AC.beacon sp q.frame H).root ∧ C.slot = sp.slot q.time)) :
     ∃ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c ∧
       let sp := params (Reads.atCut r (r.2.key c.signer) i)
-      ∃ A, WalkInput sp q false A ∧ Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 := by
-  obtain ⟨q, hq, hqcast, _⟩ := emittedAt_iff.mp hc
-  obtain ⟨A, -, -, -, -, -, hA, -, -, -, -, hEmit, -⟩ := walkInput_of_head_cast r hv hq hqcast
-  exact ⟨q, hq, hqcast, A, hA,
-    extends_of_present hx (noRetreat q hq hqcast A hA hEmit ▸ path q hq hqcast)⟩
+      ∃ A, WalkInput sp q false A ∧ Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 ∧
+        AC.domain sp A q.frame q.frame.tree x := by
+  obtain ⟨q, hq, hqcast, hon⟩ := emittedAt_iff.mp hc
+  obtain ⟨A, hA, htarget, hViable⟩ := noRetreat q hq hqcast hon
+  obtain ⟨-, -, -, -, -, hRoot, hWalk, -⟩ := castState_iff.mp hA
+  let sp := params (Reads.atCut r (r.2.key c.signer) i)
+  let H := (AC.walk sp A q.frame q.time false).2.1
+  let B := AC.beacon sp q.frame H
+  obtain ⟨st, hst, -, -, -, -, hF, hanchored⟩ := castFrame_facts hv hq hqcast
+  have hHeads : q.frame.viableHeads ⊆ q.frame.tree := by
+    rw [hst]
+    rintro _ ⟨D, hD, rfl⟩
+    exact ⟨D, ⟨hD.1, hD.2.1⟩, rfl⟩
+  have hpath : Extends q.frame x H := extends_of_present hx (htarget ▸ path q hq hqcast)
+  have hH := walk_root_mem A q.frame q.time hF false
+  obtain ⟨hB, hBr⟩ := AC.beacon_spec (sp := sp) hH
+  obtain ⟨X, hX, hXr⟩ := root_of_extends_left hH hpath
+  obtain ⟨D, hD, hDr, hFX⟩ := anc_of_extends hRoot hF (hanchored x ⟨X, hX, hXr⟩)
+  rw [hRoot hD hX (hDr.trans hXr.symm)] at hFX
+  have hXP : Extends q.frame ⟨X.root, .pending⟩ H := by
+    rw [hXr, ← hx]
+    exact hpath
+  obtain ⟨E, hE, hEr, hXE⟩ := anc_of_extends hRoot hX hXP
+  rw [hRoot hE hB (hEr.trans hBr.symm)] at hXE
+  refine ⟨q, hq, hqcast, A, hWalk, hpath, X, ⟨hX, hFX, ?_⟩, hXr, Or.inl hx⟩
+  rcases hViable with hV | ⟨C, hC, hParent, _⟩
+  · exact ⟨B, hB, hV, hXE⟩
+  · exact ⟨C, hHeads hC, hC, hXE.tail ⟨hB, hHeads hC, hParent⟩⟩
 
 open Family Goldilocks in
 /-- A completed score window after a source of the earlier read supplies raw-head
 coverage. The source must be strictly older than the score slot: same-slot and
 pre-freeze reads cannot use this argument. -/
 theorem healedHeadCovers_of_later_window (clean : CleanRun r) {g b d z : Time} {u : Nat}
-    (drained : DrainedAt ep r g b u z) {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail)
+    (drained : DrainedAt ep r g b u z) {avail : PayloadId → Time → Prop}
+    (adm : Admissible ep r avail)
     (carry : CarriedOn r g z d z (fun _ _ => True))
     (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
     {y : V} {i j k s : Nat} (hjk : j ≤ k) (hj : ReadyCut r y j) (hd : d < r.2.cutTime j)
