@@ -101,13 +101,10 @@ for a previous-slot status edge actually crossed between its anchor and its retu
 including an edge above a current-slot child. It records no tally unless the block, envelope
 and own sample pass the freeze test (current readiness suffices under the unique FULL binding).
 The recorded participants and YES count apply only to that exact target.
-From $s+2$ on, EMPTY is guaranteed and FULL is a possibility, scored in the
-selected HEAD batch. EMPTY is eligible whenever it is in the domain. FULL must be
-in the domain and score strictly more than half the participants, unless the
-beacon parent of the splitting beacon is absent from the viable heads, which
-waives only the majority test. If both are eligible, take FULL when its score is
-at least EMPTY's, otherwise EMPTY. Stop at raw PENDING without descending only when
-EMPTY is outside the domain and FULL is not eligible.
+From $s+2$ on, if only one status is in the walk domain, take it even with zero
+votes. If both are in the domain, take FULL only if its score in the selected
+HEAD batch is strictly more than half the participants and at least EMPTY's
+score; otherwise take EMPTY. If neither is in the domain, stop at raw PENDING.
 The proposal header and external head present PENDING as EMPTY; the emitted HEAD
 ballot does likewise except at its own origin slot. Confirmation uses the raw tip.
 Presentation does not traverse a synthetic EMPTY edge.

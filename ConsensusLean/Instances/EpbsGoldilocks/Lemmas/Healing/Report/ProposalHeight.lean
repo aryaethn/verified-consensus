@@ -263,50 +263,25 @@ private theorem proposal_read_finalized_viable_tree {ep : EpbsParams} {V : Type}
   exact ⟨⟨st.F, ⟨hF, .refl⟩, rfl⟩, .refl, eraseBlock W, ⟨W, ⟨hW, hFW⟩, rfl⟩,
     ⟨W, ⟨hW, hFW, hv⟩, rfl⟩, anc_erase (Φ := st.toFrame) (Goldilocks.Anc.restrict .refl hFW)⟩
 
-/-- FG viability is preserved along an accepted line: either the height reaches the
-maximum or the predecessor-height witness still holds at the descendant. -/
-private theorem viable_of_store_anc {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
-    {st : Store P ACP} (hr : st.Reachable acp₀) {A B : NodeBlock P ACP}
-    (hab : st.Anc A B) (ha : st.IsViable A) : st.IsViable B := by
-  have hle := Healing.h_le_of_store_anc hr hab
-  rw [Store.isViable_iff] at ha ⊢
-  by_cases hb : st.hmax ≤ (st.σ B.root).h
-  · exact Or.inl hb
-  · rcases ha with ha | ⟨ha, hg | hj⟩
-    · omega
-    · exact Or.inr ⟨by omega, Or.inl hg⟩
-    · exact Or.inr ⟨by omega, Or.inr (hj.trans hab)⟩
-
-/-- In the actual FG frame, a nonviable beacon cannot have a viable parent. Thus
-the older FULL split's parent-based waiver applies at every nonviable beacon. -/
-theorem not_parentViable_of_not_viable {P : Goldilocks.Params} {acp₀ : Header P.n}
-    {st : Store P (Header P.n)} (hr : st.Reachable acp₀) {B : NodeBlock P (Header P.n)}
-    (hB : B ∈ (eraseFrame st.toFrame).tree) (hn : B ∉ (eraseFrame st.toFrame).viableHeads) :
-    ¬ ForkChoice.parentViable (eraseFrame st.toFrame) B := by
-  obtain ⟨D, hD, rfl⟩ := hB
-  rintro ⟨_, ⟨A, ⟨hAt, _, hAv⟩, rfl⟩, hp⟩
-  exact hn ⟨D, ⟨hD.1, hD.2, viable_of_store_anc hr (.single ⟨hAt, hD.1, hp⟩) hAv⟩, rfl⟩
-
-/-- At an older nonviable beacon, a usable status cannot lose the split to PENDING.
-The winning status can differ from the one witnessed by the caller. -/
+/-- At an older split, a usable status cannot lose the split to PENDING: the sole usable
+child wins without votes. The winning status can differ from the one witnessed by the caller. -/
 private theorem olderStatus_available {n : Nat} {Φ : Frame n} {B : Beacon n}
     {votes : Declaration n Node} {dom : Node → Prop}
-    (hparent : ¬ ForkChoice.parentViable Φ B)
     (havail : dom ⟨B.root, .full⟩ ∨ dom ⟨B.root, .empty⟩) :
     let status := ForkChoice.olderStatus Φ votes B dom
     status ≠ .pending ∧ dom ⟨B.root, status⟩ := by
   classical
   unfold ForkChoice.olderStatus
-  simp only [hparent, not_false_eq_true, true_or, and_true]
+  dsimp only
   split
   · rename_i h
-    exact ⟨by decide, h.1⟩
+    exact ⟨by decide, h.1.1⟩
   · rename_i h
     split
     · rename_i he
       exact ⟨by decide, he⟩
     · rename_i he
-      exact (h ⟨havail.resolve_right he, Or.inl he⟩).elim
+      exact (h ⟨⟨havail.resolve_right he, Or.inl he⟩, Or.inl he⟩).elim
 
 /-- A PENDING arrival at a nonviable beacon cannot stop in the proposer's full
 domain, provided admitted FULL edges still have their ready payloads. -/
@@ -314,7 +289,6 @@ theorem pending_has_binding_child {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {B : Beacon sp.n} {slot : Nat} {anchor : Node}
     {heads votes : Declaration sp.n Node} {ptc : PtcCount sp.n}
     (hB : B ∈ Φ.viableTree Φ.tree) (hn : B ∉ Φ.viableHeads)
-    (hparent : ¬ ForkChoice.parentViable Φ B)
     (hco : Coherent Φ.tree)
     (hslots : ∀ X ∈ Φ.tree, X.slot < slot)
     (hbind : ∀ C ∈ Φ.tree, C.parent = some B.root →
@@ -341,7 +315,8 @@ theorem pending_has_binding_child {sp : Goldilocks.AC.ACParams} {A : State sp.n}
       exact Or.inl ⟨B, hB, rfl, Or.inr ⟨fun _ => hready C hC.1 hbc, Or.inr ⟨C, hC, hbc⟩⟩⟩
   simp only [chooseStatus, ite_eq_right (show ¬ slot ≤ B.slot by omega),
     ite_eq_right (show slot ≠ B.slot + 1 by omega)]
-  obtain ⟨hs, D, hD, hr, hp | ⟨_, hv | hc⟩⟩ := olderStatus_available hparent (votes := votes) havail
+  obtain ⟨hs, D, hD, hr, hp | ⟨_, hv | hc⟩⟩ :=
+    olderStatus_available (Φ := Φ) (votes := votes) havail
   · exact (hs hp).elim
   · exact (hn (hco.1 hD.1 hBt hr ▸ hv)).elim
   · exact hco.1 hD.1 hBt hr ▸ hc
@@ -353,7 +328,6 @@ private theorem proposer_headWalk_viable {sp : Goldilocks.AC.ACParams} {A : Stat
     {Φ : Frame sp.n} {slot : Nat} {anchor : Node} {heads : Declaration sp.n Node}
     {ptc : Beacon sp.n → PtcCount sp.n} (hTree : Φ.tree.Finite) (hco : Coherent Φ.tree)
     (hslots : ∀ X ∈ Φ.tree, X.slot < slot)
-    (hnp : ∀ X ∈ Φ.tree, X ∉ Φ.viableHeads → ¬ ForkChoice.parentViable Φ X)
     (hbind : ∀ X ∈ Φ.tree, ∀ C ∈ Φ.tree, C.parent = some X.root →
       C.acPayload.parentPayload = none ∨ C.acPayload.parentPayload = some X.acPayload.bid.digest)
     (hready : ∀ X ∈ Φ.tree, ∀ C ∈ Φ.tree,
@@ -405,7 +379,7 @@ private theorem proposer_headWalk_viable {sp : Goldilocks.AC.ACParams} {A : Stat
       have hc : ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds B C st := by
         by_cases hp : initial = .pending
         · simpa only [st, hp, ite_true] using pending_has_binding_child (A := A) (anchor := anchor)
-            (heads := heads) (votes := heads) (ptc := ptc B) hB hv (hnp B hB.1 hv) hco hslots
+            (heads := heads) (votes := heads) (ptc := ptc B) hB hv hco hslots
             (fun C hC => hbind B hB.1 C hC) (fun C hC => hready B hB.1 C hC)
         · obtain ⟨D, hD, hDr, hd⟩ := hinit.resolve_left hp
           obtain rfl : D = B := hco.1 hD.1 hB.1 hDr
@@ -479,7 +453,6 @@ theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V
     rw [har]
     exact hin.2
   obtain ⟨W, hW, hWr⟩ := proposer_headWalk_viable (A := A) (heads := Vw) hf hco hsl
-    (fun X hX hnv => not_parentViable_of_not_viable hr hX hnv)
     (by
       rintro X ⟨X₀, hX, rfl⟩ C ⟨C₀, hC, rfl⟩ hp
       obtain ⟨st, h⟩ := (boundTree_iff.mp hb) C₀ hC.1 X₀ hX.1 hp
