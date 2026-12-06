@@ -5634,3 +5634,72 @@ ballot without being counted as an equivocator.*
 - So the confirmation is more than 2Δ before ts(s+1), more than the 1Δ the argument needs.
 - The confirmer is honest at its event, and hence at its earlier admits, by `faultyAt_mono`.
 - There is no late-confirmation run. `deadlineCast` and the frozen statements are unaffected.
+
+### §71: `RecentHealedLockDomain` (D3 349a1bd885, Healing/Outcome/HealedReadCovers.lean:74) — the read clause and the EMPTY case hold; the **call clause is FALSE for a FULL step of x**; the cover itself survives, so only the decomposition is affected
+
+**Statement.** There is a seed lock of slot m at y's cut e+1 with x ⪯ seed.target. The clause then
+requires two things:
+- *(calls)* At every AC call j ∈ [e+1, k) whose cut finality does not cover x, if some
+  `{seed with target := w}` with x ⪯ w is in the call's pre-locks, then `AC.domain … x` holds.
+- *(read)* At the ready read k, `AC.domain … x` holds.
+
+`AC.domain x` (Spec/AC.lean:131) requires B ∈ viableTree with B.root = x.root, and:
+- if x is FULL: `ReadyPayload B A.holds A.sampled`;
+- if x is FULL or EMPTY: B ∈ viableHeads, or a viable child binding x.status.
+
+**Run (FULL step, drained, after the reset cut).**
+1. X has slot m−1. The faulty builder releases X's envelope at ts(m)−δ only to the slot-m proposer
+   and the committee. The payload is available from ts(m)−δ (SampleSound/ServiceR). δ exceeds the
+   sampling latency.
+2. The honest slot-m proposer samples X by ts(m) and proposes B_m, binding X FULL. B_m is the
+   unique proposal, so it is `fullBound` and `freshFullReady` is waived.
+3. Honest voters sample X, then cast early at ts(m)+ε (tryHead, Spec/AC.lean:283–290: early when
+   B.slot = s and `ready H`).
+4. The adversary delivers those casts to y within ε, and delays the relays of X's envelope to y by
+   the full Δ. y holds no envelope of X before ≈ ts(m)−δ+Δ, so it samples after that.
+5. At ts(m)+2ε (event e), y's `optimisticSelect` selects q = ⟨B_m,PENDING⟩ on ¾c actual signers.
+   Its threshold has no payload or domain condition (Spec/Confirmation.lean:37). The lock
+   ⟨q, m, fast⟩ is stored.
+6. y's next AC call j = e+1 is another HEAD message at ts(m)+3ε < its sample of X.
+   - The pre-locks contain the seed with w = q ⪰ x := ⟨X,FULL⟩.
+   - F is older, so the finality guard does not hold.
+   - `AC.domain x` needs ReadyPayload X at y, which is false. **The call clause fails.**
+
+**Why the cover survives anyway, so HealthyReadPoint.healed is not threatened by this run.**
+- Each call rewrites the stored locks through `live`: the deepest domain node ⪯ the stored target.
+- The stored target is q = ⟨B_m,PENDING⟩. A PENDING node needs only B_m ∈ viableTree; no payload is
+  needed. Its viability at later drained calls is §66's row provenance (healedLine_viable /
+  HealedOpening).
+- So the live clip stays q ⪰ x, and the seed keeps covering x.
+- At the read k (later than ts(m)+6Δ), y holds X's envelope and sample:
+  - the relayed envelope arrives by ts(m)−δ+Δ and the sample follows within Δ;
+  - there are no restarts after GST in the drained/healthy regime, and envelopes and observations
+    only grow.
+  - So the read clause holds for FULL x.
+- Even a FULL q (q = ⟨X,FULL⟩ selected with no slot-m block) gives no break.
+  - Honest slot-m ballots ⪰ ⟨X,FULL⟩ are cast at the deadline (B.slot ≠ s, so no early cast).
+  - FULL at a fresh split needs receipts before freeze(m) = ts(m−1)+3Δ, so y samples by
+    ts(m)+Δ ≤ t_opt.
+  - An older split chooses FULL either by majority, which with CommitteeHonestHalf means an honest
+    FULL voter of slot m−1 who was ready a slot earlier, or as the sole viable child. In the second
+    case honest rows on C's line put ⟨X,FULL⟩ in an honest confirmed ledger earlier.
+  - Either way y is ready before t_opt.
+
+**EMPTY x.**
+- `AC.domain ⟨X,EMPTY⟩` needs X ∈ viableHeads, or a viable EMPTY child (B_m, if it binds EMPTY).
+- In the drained regime honest row sources are ⪯ honest post-reset confirmations or reset sources,
+  all compatible with x (§66, §52 heights). So heights rise only on x's line:
+  - X stays a viable head (hmax ≤ h(X)+1, J ⪯ X); or
+  - the EMPTY-side child on x's line is in viableTree.
+- A faulty FULL child of X cannot gain a justification, because faulty < q.
+- The same holds in D3's "same-root finalized PENDING" case (F.root = X.root, x FULL or EMPTY):
+  the clause applies, and the same arguments give the domain.
+
+**Fix.** Weaken the call clause to what `live` actually needs: "∃ x′ with x ⪯ x′ ⪯ w and
+`AC.domain … x′`".
+- `deepest` then returns a node ⪰ x′ ⪰ x, because domain nodes ⪯ w lie on w's chain.
+- Supply x′ as the PENDING node of the stored target's beacon (q itself), via §66 viability.
+- Keep the read clause for x itself. It holds by readiness by the read time plus the EMPTY argument.
+
+The healedHeadCovers_of_recent_lock consumer (ReadCoverage.lean:346) needs to be checked against the
+weakened clause. I have not read its proof.
