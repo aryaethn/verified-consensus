@@ -3996,3 +3996,36 @@ FrameWindow's role in stock (extra old blocks, §11; Q a viable head). It is ass
 
 **Decision for the manager.** The stock form holds only once (3′) lands. On the current main it is
 refuted by §39.
+
+### §45c: R's objection to §45b's visible-majority lemma — the strict half sits at the confirmation x, and f ⪯ x; repaired
+
+**The direction.** In `regular` (origin/main 34b894c1f, `Spec/AC.lean`), the fast target is
+`f := deepest y, path y ∧ c ≤ 2·score(Extends Φ y)`, where `path y` includes `Extends Φ y x`. Here
+`Extends Φ ancestor tip` (`ForkChoice.lean:27`), so y ⪯ x. The fast and slow targets are
+**ancestors** of the confirmation x = `getConfirmation`, never descendants. R's example (f strictly
+below a descendant of x, with 2 of 4) cannot occur. Ancestors only gain score (every ballot
+extending x extends y), so score(f) ≥ score(x).
+
+**Repaired lemma.** For a regular lock (fast f or slow z) written by n from slot-σ ballots, take two
+early single-ballot supporter sets at n:
+- A_x, for x, with P_n < 2|A_x|. This is strict, from `getConfirmation`.
+- A_f ⊇ A_x, for f, with c ≤ 2|A_f|. This is non-strict, from the f test, and fast only.
+
+At an honest node o's frozen view for slot σ+1, P_o ⊆ P_n, every A_x- and A_f-ballot is held and
+resolved, and none of their signers equivocates (§45b). So:
+- **Gate and status, from x:** score_o(y) ≥ |A_x| > P_n/2 ≥ P_o/2 for every y ⪯ x, f included. The
+  walk passes the majority gate along the whole path to x, and the (3′) status choices on it agree
+  (f_o ≥ |A_x| > P_o/2, e_o ≤ P_o − |A_x| < f_o). Walkers enter x's line, hence pass the lock target
+  f ⪯ x. The non-strict 4 ≤ 4 at f is never used for convergence.
+- **Clipping, from f:** an older lock y″ conflicting with f is conflicted by every A_f-ballot, and
+  equivocators count as conflicts. So 2·conflicts_o ≥ 2|A_f| ≥ c and `unlock` drops it below the
+  fork. This needs only the non-strict half, which is what the f test gives.
+- **Optimistic locks:** ¾c actual gives 2·(¾c) > c ≥ P, which is strict by itself. **Slow locks:**
+  z ⪯ x, so the strict half at x covers them. When no fast lock is written they need no clipping
+  (§45b persistence).
+
+**What R needs to transport.** Besides `c ≤ 2·score(f)` (`first_transfer_cover_of_service`), also
+the confirmation's own strict condition `P < 2·score(x)` at the same regular call, with `f ⪯ x`.
+Both are facts of the logged regular tally (`getConfirmation q.frame q.slot q.heads = some x`; the
+f path). With that, §45b's assembly is unchanged. Verdict: the warm form holds under (3′) (argued),
+and (3′) is now on main.
