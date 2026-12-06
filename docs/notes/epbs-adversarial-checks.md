@@ -5543,3 +5543,63 @@ Shared new ingredients:
   event, and N2 / EventSafety finish the step.
 - At height 0 (genesis) the step is trivial.
 - Generic tool: `ProtocolBlocks.isViable_of_relay_targets` (ProtocolBlocks/Lemmas/Healing/FG/RelayViable.lean).
+
+### §70: an optimistic slot-s confirmation x and the next honest proposal C — C ⪰ x HOLDS (argued); C-inv's 8-seat split is not a counterexample
+
+**The threshold is absolute** (Spec/Confirmation.lean:37):
+`3·committeeSize ≤ 4·|actual Φ {V with held := V.support} x|`, with committeeSize = min(n, headSeats)
+(Spec/Family.lean:47).
+- `actual` counts the distinct signers of resolved held ballots extending x.
+- So OH's worry does not apply: no small view reaches ¾. Let A be the actual set, |A| ≥ ¾c, held
+  at the honest confirmer w at t_opt < ts(s)+2Δ (Spec/AC.lean:236).
+
+C-inv's observation is right that honest ballots alone need not extend x. Take c = 8 with 5
+honest and 3 faulty, and A = 3 honest + 3 faulty. Then 2 honest seats vote elsewhere, and
+"every honest slot-s HEAD ⪰ x" is false. The proposer's walk passes x regardless. The chain:
+
+1. **Every A ballot reaches the proposer p.**
+   - w is honest and admitted each A ballot, which is a `SendOrAdmitAt` (Statements/NetService.lean:48).
+   - `ACServiceBefore.message` serves it at p's PTC/HEAD-consuming entry at ts(s+1). The deadline is
+     max(t_adm, lastRestart_p) + Δ ≤ ts(s)+3Δ, since p is ready with catchUp 19, so it has no recent
+     restart.
+   - The served form is `RetainedBefore … = Pool.counts` (Statements/Service.lean): p holds that
+     ballot, or a pair of distinct slot-s ballots from the same seat.
+   - `Pool.receive` keeps up to 2 ballots per (slot, seat) (Spec/Ballots.lean:46). If the relayed
+     ballot is dropped, it is because two others are held, which is again a pair.
+2. **A faulty A seat cannot vote against x toward p.** A different ballot shown to p makes a pair
+   with the relayed x ballot.
+   - The walk's scores are wildcard: headWalk uses `score … true`, and chooseStatus/olderStatus
+     use `votes.score … true` (Spec/ForkChoice.lean). `Declaration.score` credits a seat with two
+     held ballots for every node.
+   - So **every seat of A counts for every node ⪯ x in p's ⊤ view**. That needs x's line to be
+     resolved at p: the blocks come through `ACServiceBefore.relay` from w, which held them because
+     `actual` requires the target to be in Φ.tree.
+3. **Participants ≤ c.** `participants_seats` (SleepyRows/ReaderBatch.lean:562) and
+   `Compat.seated_atCut` give that.
+4. **Strict leads.** Let E_A be the seats of A that equivocate at p. They are faulty by ts(s+1).
+   - committeeAhead = 5 (Statements/Protocol.lean:25), so the committee clause at the duty
+     ts(s)+Δ charges compromise through ts(s)+6Δ ≥ ts(s+1). By `committee_bound_capped`
+     (ReadMajority.lean:53), faulty < ready-honest, hence E_A ≤ faulty < c/2.
+   - *Child step toward x:* score ≥ |A| ≥ ¾c > c/2 ≥ P/2, which is the majority gate of
+     headWalk. A rival sibling scores ≤ (P − |A|) + E_A < |A|, because 2|A| ≥ 1.5c > c + E_A.
+   - *Status splits on x's line:* the side of x scores ≥ |A| and the other side ≤ P − |A| + E_A < |A|.
+     - Fresh split: e < f, or f < e, decides it.
+     - Older split: FULL needs e ≤ f, which is impossible when x is via EMPTY. When x is via FULL,
+       2f ≥ 2|A| > P and e < f.
+   - The domain/viability of x's line at p comes from §52 / the DeadlineViable route (§69).
+   - In C-inv's numbers: score_x ≥ 6 > 4, rival ≤ 2 + 3 = 5 < 6, and 12 > 8 + 3.
+5. **The proposer's anchor is comparable with x.** ap ⪯ an honest event y (AnchoredFrames or a lock
+   provenance), and `sleepy_eventSafety` (Sleepy/CastCarry.lean:2061) makes y and x compatible,
+   hence ap and x comparable.
+   - If ap ⪰ x, done.
+   - Otherwise the walk from ap passes x by step 4, so C ⪰ x.
+
+**Consistency with `sleepy_eventSafety`.** There is no tension. The run "x confirmed, C ⋡ x" is
+excluded by the count above. EventSafety concerns confirmation events, not HEADs, so it would not by
+itself rule out a conflicting HEAD; the count does the work.
+
+**Consequences.**
+- Neither `SleepyReadInputs.deadlineCast` nor any frozen statement is threatened.
+- The induction in OH's `deadline_events_compatible` should use the count in step 4: |A| relayed
+  with wildcard credit, against P ≤ c and E_A < c/2. It should not use an honest-only count of
+  extenders, which is what C-inv's run defeats.
