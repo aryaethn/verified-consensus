@@ -791,6 +791,20 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
     have usucc := succession.trans (congrArg (· + 1) uslot).symm
     have restored : j₁ ≤ s := by omega
     have restore := uslot.symm ▸ (restored_cast_prev_slot hout hn restored).2
+    have rowsAll : ∀ x k p', k ≤ n → HonestCut r x (k + 1) →
+        ∀ Y ∈ (fgBeforeCall r x k p').tree, ∀ row ∈ Y.fgPayload,
+          r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (k + 1)) →
+          CompatibleNodes r P ⟨row.T, .pending⟩ :=
+      fun _ _ _ hk hx _ hY _ hrow hhon =>
+        outage_replayed_row_pending_compatible clean hx.1 (fast.mono hk) hY hrow hhon
+    have rowsRun : ∀ (row : Goldilocks.FG.Att (Fintype.card V)) (k : Nat) (t : Time)
+        (o : Wire.Object (Fintype.card V)), k < n → r.2.SendsAt (r.2.key row.val) k t →
+        o ∈ r.2.releasesAt k → o.msg = .data (.fg row) →
+        r.2.point.HonestAt (r.2.key row.val) (evtTime r k) →
+        CompatibleNodes r P ⟨row.T, .pending⟩ :=
+      fun _ _ _ _ hk hs ho hm hhon =>
+        outage_released_row_pending_compatible clean fast hk hs ho hm hhon
+    have carry := restored_slot_holder_carry hv hout hn he succession slot prev
     let y := r.2.key v.signer
     let params := Family.params (Reads.atCut r y n)
     obtain ⟨A, idx, hidx, walk, emits, lockWriters, _, _, _, guard, provenance, keep, hEnv, hObs⟩ :=
@@ -803,6 +817,42 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
     rw [succession, Nat.add_sub_cancel] at freeze
     have heldEarly : r.2.cutTime c < Goldilocks.AC.freeze params (params.slot q.time) :=
       freeze.symm ▸ early
+    have pendingStamp (D : Beacon (Fintype.card V))
+        (held : D ∈ (Reads.atCut r y c).node.fg.tree) :
+        A.targetStamp ⟨D.root, .pending⟩ <
+          Goldilocks.AC.ETime.of (Goldilocks.AC.freeze params (params.slot q.time)) := by
+      obtain ⟨t, htc, hD⟩ := block_entry_of_early_cut hv (emittedAt_lt_length hv he) hcn held
+      have hD' : (eraseBlock D, t) ∈ A.blocks := by
+        rcases keep _ hD with h | h
+        · exact h
+        · change (eraseBlock (eraseBlock D), t) ∈ A.blocks at h
+          rwa [eraseBlock_idem] at h
+      unfold State.targetStamp
+      simp only [reduceCtorEq, ↓reduceIte]
+      apply stamp_lt_iff_entry.mpr
+      exact ⟨_, hD', rfl, by
+        simpa only [Goldilocks.AC.ETime.of, WithBot.coe_lt_coe, WithTop.coe_lt_coe] using
+          htc.trans_lt heldEarly⟩
+    have earlyAncestors : ∀ Bx ∈ (fgBeforeCall r y n p).tree, Bx.root = P.root →
+        ∀ D ∈ (fgBeforeCall r y n p).tree, (fgBeforeCall r y n p).Anc D Bx →
+          A.targetStamp ⟨D.root, .pending⟩ <
+            Goldilocks.AC.ETime.of (Goldilocks.AC.freeze params (params.slot q.time)) := by
+      intro Bx hBx hx D _ hDBx
+      have subCall : (fgBeforeCall r y n p).tree ⊆ HonestBlocks r :=
+        fun _ h => hsub ((fgBeforeCall_tree_bounds y n p).2 h)
+      have subEarly : (Reads.atCut r y c).node.fg.tree ⊆ HonestBlocks r :=
+        fun _ h => honestBlocks_of_cut hv (honestCut_of_le hv (hcn.trans (Nat.le_succ n)) honest) h
+      have coherent := honestBlocks_coherent clean
+      obtain ⟨K, _, hpath⟩ := runExtends_iff.mp path
+      change Extends _ _ ⟨u.target.root, u.target.status⟩ at hpath
+      rw [← root] at hpath
+      obtain ⟨X, hX, hrX, hXB⟩ := anc_of_extends_to (Φ := ⟨HonestBlocks r, K, ∅⟩)
+        coherent.1 (subEarly tree) hpath
+      have eq := coherent.1 hX (subCall hBx) (hrX.trans hx.symm)
+      have isAnc := (Goldilocks.Anc.mono subCall hDBx).trans (eq ▸ hXB)
+      have localAnc := ProtocolBlocks.anc_of_anc_universe
+        (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y c)).1 coherent subEarly isAnc tree
+      exact pendingStamp D (anc_mem_left localAnc tree)
     have fullStamp (entries : e.acPre.envelopes ⊆ A.envelopes) (full : u.target.status = .full) :
         A.targetStamp u.target < Goldilocks.AC.ETime.of
           (Goldilocks.AC.freeze params (params.slot q.time)) := by
