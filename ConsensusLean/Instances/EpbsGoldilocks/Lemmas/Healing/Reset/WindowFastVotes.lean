@@ -920,6 +920,39 @@ theorem fgAtCast_writtenAny (hv : (epbsSystem ep V).Valid r)
     (hlo : lo ≤ 4 * r.1.ΔAC * σ) (hzhi : z ≤ hi) : FGAtCast r z (WrittenAny r σ z) :=
   fgAtCast_of_writtenAny hv hnc hW hclean hmargin hnet hzH hH hCH hσ1 hgσ hlo hzhi (fun _ _ h => h)
 
+/-- **Combined carry for a subfamily of the written locks**, with FG and status inputs
+only for that subfamily. The earlier-event induction also ranges only over that subfamily. -/
+theorem runExtends_of_writtenAnyIH (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat))
+    {Q : Lock → Nat → Prop} (hQ : ∀ l n, Q l n → WrittenAny r σ z l n)
+    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainPending r z Q)
+    (hAnc : ConfAnchorPendingNode r z Q) (hSt : StatusCarryStepIH r Q z) :
+    ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
+      l.slot < b.slot → BallotAbove r l.target.root b ∧ RunExtends r l.target b.target := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hgσ' : g ≤ 4 * r.1.ΔAC * σ :=
+    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ σ by omega))
+      (by linarith))
+  have hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot :=
+    fun l n hl => hgσ'.trans (mul_le_mul_of_nonneg_left
+      (by exact_mod_cast (hQ l n hl).2.1) (by linarith))
+  exact runExtends_of_joint_sourcesIH hv hnc (headRelay_of_netService hv hnet)
+    (countedBefore_iff.mpr fun l n hl => by
+      obtain ⟨-, a, j, hj, ha, has, -, hab, -⟩ :=
+        writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ (hQ l n hl)
+      exact ⟨a, j, hj, ha, has, hab⟩)
+    hQg (sameSlotComparable_iff.mpr fun l n l' n' hl hl' hs hz =>
+      sameSlotComparable_iff.mp (writtenAny_sameSlot hv hnc hnet hzH hH hCH hσ1 hgσ)
+        l n l' n' (hQ l n hl) (hQ l' n' hl') hs hz)
+    (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
+    (lockCarryCoreNode_of_majorityCover_pending hv hnc hFG hDom hAnc
+      (majorityCastCover_of_writtenAny hv hnc hnet hzH hH hCH hgσ' hQ))
+    hSt
+
 /-- **`runExtends_writtenAny` with the status step under the earlier-event facts**
 (`StatusCarryStepIH`). -/
 theorem runExtends_writtenAnyIH (hv : (epbsSystem ep V).Valid r)
@@ -933,24 +966,8 @@ theorem runExtends_writtenAnyIH (hv : (epbsSystem ep V).Valid r)
     (hAnc : ConfAnchorPendingNode r z (WrittenAny r σ z))
     (hSt : StatusCarryStepIH r (WrittenAny r σ z) z) :
     ∀ l n, WrittenAny r σ z l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
-      l.slot < b.slot → BallotAbove r l.target.root b ∧ RunExtends r l.target b.target := by
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hgσ' : g ≤ 4 * r.1.ΔAC * σ :=
-    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ σ by omega))
-      (by linarith))
-  have hQg : ∀ l n, WrittenAny r σ z l n → g ≤ 4 * r.1.ΔAC * l.slot :=
-    fun l n hl => hgσ'.trans (mul_le_mul_of_nonneg_left
-      (by exact_mod_cast hl.2.1) (by linarith))
-  exact runExtends_of_joint_sourcesIH hv hnc (headRelay_of_netService hv hnet)
-    (countedBefore_iff.mpr fun l n hl => by
-      obtain ⟨-, a, j, hj, ha, has, -, hab, -⟩ :=
-        writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ hl
-      exact ⟨a, j, hj, ha, has, hab⟩)
-    hQg (writtenAny_sameSlot hv hnc hnet hzH hH hCH hσ1 hgσ)
-    (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
-    (lockCarryCoreNode_of_majorityCover_pending hv hnc hFG hDom hAnc
-      (majorityCastCover_writtenAny hv hnc hnet hzH hH hCH hgσ'))
-    hSt
+      l.slot < b.slot → BallotAbove r l.target.root b ∧ RunExtends r l.target b.target :=
+  runExtends_of_writtenAnyIH hv hnc hnet hzH hH hCH hσ1 hgσ (fun _ _ h => h) hFG hDom hAnc hSt
 
 /-- **Written locks of any kind are run-below every later honest vote**, without a drain: the
 combined induction (`runExtends_of_joint_sources`) over `WrittenAny`, with the carry step from
