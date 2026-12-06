@@ -278,12 +278,14 @@ theorem healedHeadCovers_of_floor_or_stored_lock (clean : CleanRun r) {y : V} {k
     ⟨hdom, hz, hexp, hroot, extends_of_erase subset_rfl hpath⟩)
 
 open Family Goldilocks in
-/-- From a local writer lock, a read before the first unlock batch strictly after that lock's
-slot does not need ballot opposition evidence. The call-frame paths, domain and expiry are
-still required: the live projection can shorten a lock even when unlock does not move it. -/
+/-- From a prefix of a live writer lock, a read before the first unlock batch strictly after
+that lock's slot does not need ballot opposition evidence. Domain is still required at each
+call and at the read: later projections can shorten the lock even without unlock. -/
 theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
     (hik : i ≤ k) (hk : HonestCut r y k) {x : Node} {seed : Lock}
-    (hseed : seed ∈ (Reads.atCut r y i).node.ac.locks) (hx : RunExtends r x seed.target)
+    (hseed : let L := Reads.atCut r y i
+      seed ∈ AC.live (params L) L.node.ac (Goldilocks.Node.frame L.node) L.time)
+    (hx : RunExtends r x seed.target)
     (expiry : (params (Reads.atCut r y k)).slot (r.2.cutTime k) ≤ seed.expiry)
     (batch : (params (Reads.atCut r y k)).slot (r.2.cutTime k) ≤ seed.slot + 1)
     (calls : ∀ j, i ≤ j → j < k →
@@ -299,12 +301,20 @@ theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
       ∀ z, { seed with target := z } ∈ L.node.ac.locks → RunExtends r x z →
         AC.domain (params L) L.node.ac Φ Φ.tree x) :
     HealedHeadCovers r y k x := by
+  obtain ⟨stored, hstored, _, _, hslot, hfast, hexpiry, _, hclip⟩ := AC.mem_live hseed
+  have hi := honestCut_of_le clean.1 hik hk
+  have hxs := runExtends_trans hx (runExtends_of_honestCut clean.1 hi hclip)
+  have hExpiry := hexpiry ▸ expiry
+  have hmeta (z : Node) : { seed with target := z } = { stored with target := z } := by
+    cases seed
+    cases stored
+    simp_all
   refine healedHeadCovers_of_floor_or_stored_lock clean hk
-    (floor_or_stored_lock_of_retention clean hik hk hseed hx ?_)
+    (floor_or_stored_lock_of_retention clean hik hk hstored hxs ?_)
     (fun z hz hxz => ⟨(params_slot_mono (Reads.atCut r y k)
-      (key_time_queuedHeads r clean.1 y hk.1).2.2.1).trans expiry, live z hz hxz⟩)
+      (key_time_queuedHeads r clean.1 y hk.1).2.2.1).trans hExpiry, live z (hmeta z ▸ hz) hxz⟩)
   intro j hij hjk hnf p e he ℓ hc z hz hxz
-  have hd := calls j hij hjk hnf p e he ℓ hc z hz hxz
+  have hd := calls j hij hjk hnf p e he ℓ hc z (hmeta z ▸ hz) hxz
   let st := fgBeforeCall r y j p
   have hr := reachable_fgBeforeCall (r := r) y j p
   have hFrame : ℓ.frame = st.toFrame := acCall_frame_eq_replay he hc
@@ -329,11 +339,13 @@ theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
     rw [hFrame] at hxroot ⊢
     exact runExtends_to_frame clean.1 clean.2 (L := Reads.atCut r y j) hr hsub hxroot hroot hxz
   have hσ := params_slot_mono (Reads.atCut r y j) (cutTime_le clean.1 (Nat.succ_le_of_lt hjk) hk.1)
-  have hb : (params (Reads.atCut r y j)).slot (evtTime r j) ≤ seed.slot + 1 := hσ.trans batch
-  exact logged_call_keeps_healed_lock (l := { seed with target := z }) clean.1 he hc hfloor hd
-    hz (hσ.trans expiry) hpath (fun _ _ h => by
-      change seed.slot < (params (Reads.atCut r y j)).slot (evtTime r j) - 1 at h
+  have hb : (params (Reads.atCut r y j)).slot (evtTime r j) ≤ stored.slot + 1 :=
+    hslot ▸ hσ.trans batch
+  refine logged_call_keeps_healed_lock (l := { stored with target := z }) clean.1 he hc hfloor hd
+    hz (hσ.trans ?_) hpath (fun _ _ h => by
+      change stored.slot < (params (Reads.atCut r y j)).slot (evtTime r j) - 1 at h
       omega)
+  exact hExpiry
 
 /-- Split the raw-head obligation at the time of the writer, not the time of the
 earlier read. A write exactly at the deadline belongs to the pre-base case. -/
@@ -417,22 +429,22 @@ theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r)
     (noRetreat : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
       r.2.point.HonestAt (r.2.key c.signer) q.time →
       let sp := params (Reads.atCut r (r.2.key c.signer) i)
-      ∃ A, CastState r (r.2.key c.signer) i q c A ∧
+      ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head c) ∧
         let H := (AC.walk sp A q.frame q.time false).2.1
         c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) ∧
         (AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
           C.parent = some (AC.beacon sp q.frame H).root ∧ C.slot = sp.slot q.time)) :
     ∃ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c ∧
       let sp := params (Reads.atCut r (r.2.key c.signer) i)
-      ∃ A, WalkInput sp q false A ∧ Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 ∧
+      ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head c) ∧
+        Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 ∧
         AC.domain sp A q.frame q.frame.tree x := by
   obtain ⟨q, hq, hqcast, hon⟩ := emittedAt_iff.mp hc
   obtain ⟨A, hA, htarget, hViable⟩ := noRetreat q hq hqcast hon
-  obtain ⟨-, -, -, -, -, hRoot, hWalk, -⟩ := castState_iff.mp hA
   let sp := params (Reads.atCut r (r.2.key c.signer) i)
   let H := (AC.walk sp A q.frame q.time false).2.1
   let B := AC.beacon sp q.frame H
-  obtain ⟨st, hst, -, -, -, -, hF, hanchored⟩ := castFrame_facts hv hq hqcast
+  obtain ⟨st, hst, -, -, -, hRoot, hF, hanchored⟩ := castFrame_facts hv hq hqcast
   have hHeads : q.frame.viableHeads ⊆ q.frame.tree := by
     rw [hst]
     rintro _ ⟨D, hD, rfl⟩
@@ -448,7 +460,7 @@ theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r)
     exact hpath
   obtain ⟨E, hE, hEr, hXE⟩ := anc_of_extends hRoot hX hXP
   rw [hRoot hE hB (hEr.trans hBr.symm)] at hXE
-  refine ⟨q, hq, hqcast, A, hWalk, hpath, X, ⟨hX, hFX, ?_⟩, hXr, Or.inl hx⟩
+  refine ⟨q, hq, hqcast, A, hA, hpath, X, ⟨hX, hFX, ?_⟩, hXr, Or.inl hx⟩
   rcases hViable with hV | ⟨C, hC, hParent, _⟩
   · exact ⟨B, hB, hV, hXE⟩
   · exact ⟨C, hHeads hC, hC, hXE.tail ⟨hB, hHeads hC, hParent⟩⟩
