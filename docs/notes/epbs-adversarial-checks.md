@@ -6994,3 +6994,27 @@ is neither sufficient, since it does not address side-branch heights, nor necess
   scores are.
 - Recommendation: restate conjunct (a) as "every z ⪯ a is in dq" (or ⪯ max(floor, a)). Drop P from
   it. P stays only in the IH bookkeeping.
+
+**§79b: correction. P is E's fixed pre-stop origin.**
+
+1. In §79, "a" meant the confirmed read. My counterexample took P to be u's current target, which
+   misread E's P.
+2. **For the fixed origin P, "every z ⪯ P is in dq" is TRUE** (argued). The equivocation sketch does
+   not reach it.
+   - *Rows.* Before b₀, honest confirmations are pairwise comparable (prefix kernel), and row
+     sources and targets are ⪯ honest confirmations. So pre-stop rows are comparable with P. In and
+     after the window, E's live-fast line for P plus toFG provenance (§68c) make honest rows
+     comparable with P.
+   - *Heights.* Heights then rise only on lines comparable with P. Withheld lines gain at most one
+     step (§78).
+   - *Viable heads.* Every viable head above a node of P's line is either ⪰ P, or on P's line. An
+     equivocating slot-s pair B/B′ sits above P, so whichever sibling is higher is a viable head
+     ⪰ P, and P's line stays in viableTree.
+   - *Stamps.* P's blocks were accepted by honest nodes before b₀. They reach y by
+     max(τ, b₁, R)+Δ ≤ b₁+Δ < freeze(s+1) = ts(s)+3Δ, since s ≥ j₁ gives ts(s) ≥ b₁ − Δ. The higher
+     line is current-slot, so it is in S, or §78 bounds it.
+   - *FULL status nodes on P's line.* Their envelopes are pre-stop, relayed by the same bound, and
+     `precall_full_ready` applies.
+3. **Bridge.** Domain for P comes from §66-style row provenance, relative to P. No rebasing of the
+   induction on a is needed. The cast then extends P by the strict majority (all honest ⪰ P by E's
+   P-line), so the P-conclusion stepLate needs survives.
