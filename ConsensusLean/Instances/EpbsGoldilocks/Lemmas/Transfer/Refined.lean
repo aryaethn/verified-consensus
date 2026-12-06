@@ -1815,25 +1815,6 @@ theorem call_viableHead_iff_of_window {V : Type} [Fintype V] [DecidableEq V]
   exact ⟨fun h => ProtocolBlocks.anc_of_anc_universe hrY hcoh hsubY (h.mono hsubX) hBy.1,
     fun h => ProtocolBlocks.anc_of_anc_universe hrX hcoh hsubX (h.mono hsubY) hBx.1⟩
 
-/-- The older FULL/EMPTY split looks up the parent of the beacon being split.
-That parent is in the common earlier prefix whenever it is viable in either frame. -/
-theorem parentViable_iff_of_earlier {n s : Nat} {Φ Ψ : Frame n} {B : Beacon n}
-    (hΦ : Goldilocks.Coherent Φ.tree) (hΨ : Goldilocks.Coherent Ψ.tree)
-    (hBΦ : B ∈ Φ.tree) (hBΨ : B ∈ Ψ.tree) (hs : B.slot ≤ s)
-    (hTree : {C ∈ Φ.tree | C.slot ≤ s} = {C ∈ Ψ.tree | C.slot ≤ s})
-    (hHeads : ∀ C ∈ Φ.tree, C.slot ≤ s → (C ∈ Φ.viableHeads ↔ C ∈ Ψ.viableHeads))
-    (hVΦ : Φ.viableHeads ⊆ Φ.tree) (hVΨ : Ψ.viableHeads ⊆ Ψ.tree) :
-    ForkChoice.parentViable Φ B ↔ ForkChoice.parentViable Ψ B := by
-  constructor
-  · rintro ⟨C, hC, hpar⟩
-    have hCΦ := hVΦ hC
-    exact ⟨C, (hHeads C hCΦ ((hΦ.2 C hCΦ B hBΦ hpar).le.trans hs)).mp hC, hpar⟩
-  · rintro ⟨C, hC, hpar⟩
-    have hCΨ := hVΨ hC
-    have hCs := (hΨ.2 C hCΨ B hBΨ hpar).le.trans hs
-    have hCΦ := (hTree.ge (show C ∈ {C ∈ Ψ.tree | C.slot ≤ s} from ⟨hCΨ, hCs⟩)).1
-    exact ⟨C, (hHeads C hCΦ hCs).mpr hC, hpar⟩
-
 /-- Unlike FULL and EMPTY, a PENDING competitor on a viable branch needs no
 payload or binding witness to enter the unrestricted proposer domain. -/
 theorem proposer_pending_domain_of_viableTree {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
@@ -2297,7 +2278,6 @@ theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     (hTie : B.slot = k → J.score (Extends Ψ ⟨B.root, .full⟩) true =
       J.score (Extends Ψ ⟨B.root, .empty⟩) true)
     (hSeats : H.participants.card = J.participants.card)
-    (hParent : B.slot < k → (ForkChoice.parentViable Φ B ↔ ForkChoice.parentViable Ψ B))
     (hLive : B.slot = k → st = .full → directMajority B p → directMajority B q)
     (hFrozen : B.slot = k → st = .empty → directMajority B q → directMajority B p) :
     chooseStatus Ψ b (k + 1) B J q dq A.holds id = st := by
@@ -2316,17 +2296,17 @@ theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
   · have hlt' := lt_of_le_of_ne hs h
     have heq : k + 1 ≠ B.slot + 1 := by omega
     simp only [chooseStatus, hlt, heq, ite_false, ForkChoice.olderStatus, hScore,
-      hSeats, hParent hlt'] at hChosen ⊢
+      hSeats] at hChosen ⊢
     cases st with
     | pending => exact (hne rfl).elim
     | full => split_ifs at hChosen ⊢ <;> grind
     | empty =>
+      -- the caster's EMPTY is in its domain, so a caster FULL win is a strict majority
       have hF (hd : dq ⟨B.root, .full⟩)
-          (hg : ¬ ForkChoice.parentViable Ψ B ∨
-            J.participants.card < 2 * J.score (Extends Ψ ⟨B.root, .full⟩) true)
+          (hg : J.participants.card < 2 * J.score (Extends Ψ ⟨B.root, .full⟩) true)
           (he : J.score (Extends Ψ ⟨B.root, .empty⟩) true ≤
             J.score (Extends Ψ ⟨B.root, .full⟩) true) :=
-        hRivalF rfl hd (.inr ⟨hlt', show OlderFullWins Ψ J B from ⟨hg, he⟩⟩)
+        hRivalF rfl hd (.inr ⟨hlt', show OlderFullWins Ψ J B from ⟨.inr hg, he⟩⟩)
       split_ifs at hChosen ⊢ <;> grind
 
 /-- The recorded raw cast walk has already traversed the prefix before the proposer anchor.
@@ -2342,7 +2322,6 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
     (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
-    (hVq : q.frame.viableHeads ⊆ q.frame.tree) (hVp : p.frame.viableHeads ⊆ p.frame.tree)
     (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (hView : ScoreViewAgree p.heads q.heads)
@@ -2478,8 +2457,6 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     have hChosen := hChosen he
     have hPath := (Relation.ReflTransGen.single (show RefinedEdge q.frame ⟨B.root, st⟩
       ⟨C.root, .pending⟩ from ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hBind⟩⟩)).trans hCQ
-    have hParent := parentViable_iff_of_earlier hΦ hΨ hB (earlier B hB hBs) hBs'
-      hTree.symm hViable hVq hVp
     have hPHeld (hd : dp ⟨B.root, .full⟩) : FullHeld P.holds id B := by
       have hP' : (AC.walk sp P p.frame p.time true).1.tallies =
           {p with emittedHead := none} :: P.tallies := hP
@@ -2493,7 +2470,7 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
       (fun he => hSplitF B C hB hC (he ▸ hBind) (he ▸ hProposer) hCQ)
       (fun he => hSplitE B C hB hC (he ▸ hBind) (he ▸ hProposer) hCQ)
       (fun he => ?_) hPHeld (fun s => score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport _)
-      ?_ (congrArg Finset.card hView.1) (fun _ => hParent.symm) ?_ ?_
+      ?_ (congrArg Finset.card hView.1) ?_ ?_
     · obtain ⟨E, hHeld, hBinds, -⟩ := hReady B hB (he ▸ hPath)
       exact ⟨E, hHeld, hBinds⟩
     · intro hFresh
@@ -2787,8 +2764,7 @@ private theorem deadline_replay_at_input {V : Type} [Fintype V] [DecidableEq V]
       hSplitF hSplitE hFrozenPtc hLivePtc => ?_⟩
   have hWalk := walk_eq_pending_of_proposer_comparisons hP hA hPd hQd hMem hQs hpSlot
     (hTime.trans hQs) hFrameQ.coherent hFrameQ.finite hFrameQ.rooted.1 hFrameP.rooted.1
-    hFrameP.coherent hFrameP.finite hFrameP.rooted.2 hTree hViable hFrameQ.viableHeads_subset
-    hFrameP.viableHeads_subset
+    hFrameP.coherent hFrameP.finite hFrameP.rooted.2 hTree hViable
     (fun B hB => (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs))
     hUnique hView hFrameQ.rooted.2 hCastBound hLocks (hTime.symm ▸ hProposal)
     (fun B hB hp => by

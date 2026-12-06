@@ -34,10 +34,8 @@ in report_follow's frame window, from the deadline replay with the proposer's ol
 in the caster's (`DeadlineCastInputsSubset`). The conjuncts with a supplier are discharged
 here: the proposal in the cast frame (`proposal_mem_cast_frame`), the cast witness
 (`castWitness_of_ready`), the guarded inclusion (`deadline_sub_cast_of_served`), root
-injectivity (`deadline_frames_root_inj`), the caster's extra old blocks late (`extraOld_late`), the
-proposer tree's viable ancestors
-(`viableAncestor_mem`), and the older-split condition (`deadline_older_of_frameWindow`). The rest
-are named inputs, in the exact shape of the replay's conjuncts. -/
+injectivity (`deadline_frames_root_inj`) and the caster's extra old blocks late (`extraOld_late`).
+The rest are named inputs, in the exact shape of the replay's conjuncts. -/
 
 public section
 
@@ -259,10 +257,7 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
       exact hh.2.2.2.1.2 _ τ (by linarith only [hgQ, hτ, hkQ, hkk])
         (le_trans hτd (hkQ ▸ hQh))
         (fun hf => hQ.2 (r.2.point.faultyAt_mono (by linarith only [hτd, hkQ, hΔ]) hf))
-    exact ⟨hSub, hExtra, hRoot, h5a, h5b,
-      viableAncestor_mem hh hQ hk hgQ hp hpk hq hh' ht hy,
-      fun C hC _ _ _ hpv => Or.inl (deadline_older_of_frameWindow hh.1 hwindow hmargin hQ hk hp
-        hpk hq hh' ht hy hlo hhi C hC hpv), hCard, hScore,
+    exact ⟨hSub, hExtra, hRoot, h5a, h5b, hCard, hScore,
       deadline_proposer_resolved_or_empty hh hQ hk hp hpk (y := y) (j := j), hBV,
       fun A ap aq dp dq hA hCS hPL hCL hKeep hPd hQd => by
         have hOld := hImp A ap aq dp dq hA hCS hPL hCL hPd hQd
