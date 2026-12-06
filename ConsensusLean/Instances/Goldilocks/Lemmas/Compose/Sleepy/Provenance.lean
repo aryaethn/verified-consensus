@@ -17,6 +17,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CacheProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.SourceProvenance
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -233,77 +234,36 @@ private theorem provenance_at {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     (∀ y ∈ H, ∀ ℓ C, AC.ToFGAt tr.projAC y i ℓ C → Before (tr := tr) (H := H) i C) ∧
     (∀ x ∈ H, ∀ a, tr.SignAt x i a →
       ∃ E ∈ tr.HonestBlocks H, E.root = a.T ∧ Before (tr := tr) (H := H) i E) := by
-  induction i using Nat.strong_induction_on with
-  | h i ih =>
-    have hcaches : ∀ y ∈ H, Before (tr := tr) (H := H) i (tr.state y i).fg.F ∧
-        Before (tr := tr) (H := H) i (tr.state y i).fg.J := by
-      intro y hy
-      have hfg := fg_projection_from
-        (fun y _ => requirements_from sp (hrun.vstart y)) hrun.genesis_root_ok hrun.toLocalRun hnc
-      have hst : tr.projFG.store y i = (tr.state y i).fg := by
-        simp only [FGTrace.store, projFG_state hrun.toLocalRun hy i]
-      have hsub : (tr.state y i).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨y, hy, i, hX⟩
-      have hX : ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} :
-          Set (AC.Blk sp.n (List (FG.Att sp.n)))), X ∈ (tr.state y i).fg.tree →
-          Before (tr := tr) (H := H) i X := by
-        intro X hXJF hXt
-        rcases cache_quorum (fg_reachable hrun.toLocalRun hy i) X hXJF with hg | ⟨Q, hQ, hQv⟩
-        · exact Or.inl hg
-        have hv : ∃ v ∈ Q, v ∈ H := by
-          by_contra hno
-          simp only [not_exists, not_and] at hno
-          have hHc : (Q : Set (Fin sp.n)).ncard ≤ Hᶜ.ncard :=
-            Set.ncard_le_ncard (fun v hv => hno v hv) (Set.toFinite _)
-          rw [Set.ncard_coe_finset] at hHc
-          have hq : sp.toParams.fg.q = (2 * sp.n + 2) / 3 := rfl
-          omega
-        obtain ⟨v, hvQ, hvH⟩ := hv
-        obtain ⟨Z, hZ, a, ha, rfl, haT⟩ := hQv v hvQ
-        rcases Store.tree_accepted hfg hy (hst ▸ hZ) with rfl | ⟨k, hki, hk⟩
-        · simp [Params.genesisBlock] at ha
-        obtain ⟨j, hjk, hsign⟩ := hrun.att_unforgeable y hy k a
-          (Or.inr ⟨Z, ⟨true, projFG_callAt.1 hk⟩, ha⟩) hvH
-        obtain ⟨E, hE, hEr, hEc⟩ := (ih j (by omega)).2.2 a.val hvH a hsign
-        obtain rfl : X = E := (honest_coherent hrun hnc).1 (hsub hXt) hE
-          (haT.symm.trans hEr.symm)
-        exact before_mono (by omega) hEc
-      obtain ⟨hFt, hJt, -⟩ := Store.cache_invariants _ _ _ _ (fg_reachable hrun.toLocalRun hy i)
-      exact ⟨hX _ (Or.inr rfl) hFt, hX _ (Or.inl rfl) hJt⟩
-    refine ⟨hcaches, ?_, ?_⟩
-    · intro y hy ℓ C h
-      obtain ⟨hpc, -, hC⟩ := h
-      obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt (ac_run hrun hnc) hy hpc
-      rw [projAC_state hrun.toLocalRun hy i] at hC
-      obtain ⟨hCv, hs⟩ := AC.toFG_source_below_lock_or_finalized hΦ hC
-      rcases hs with ⟨a, ha, hCa⟩ | ⟨-, D, -, hdeep⟩
-      · obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
-        have hva := (AC.viableAncestor_anc hΦ hB).2
-        obtain ⟨L, hL, hLr, C', hC', hLC'⟩ := lock_origin hrun hnc hy i l₀ hl₀
-        obtain rfl : B = L := (honest_coherent hrun hnc).1 (hΦU hB) ⟨y, hy, i, hL⟩
-          (hBr.trans hLr.symm)
-        exact Or.inr ⟨C', _, hC', ((hCa.mono hΦU).trans (hva.mono hΦU)).trans hLC'⟩
-      · obtain rfl : C = ℓ.frame.F := Anc.antisymm hΦ.coherent hdeep.2.1 hCv.2.1
-        rw [(hrun.cutLaw y hy i _ (projAC_callAt.mp hpc)).1]
-        exact (hcaches y hy).1
-    · intro x hx a h
-      obtain ⟨src, hc⟩ := h
-      obtain ⟨j, rfl, ℓ, hcj, hcall, -, hsrc, hfg⟩ := attest_source hrun.toLocalRun hx hc
-      have hpc : tr.projAC.CallAt x j ℓ := projAC_callAt.2 hcj
-      have hch := (ih j (by omega)).2.1 x hx ℓ src
-        ⟨hpc, hcall, by rw [projAC_state hrun.toLocalRun hx j]; exact hsrc⟩
-      have hsrcT : src ∈ (tr.state x (j + 1)).fg.tree := by
-        have hΦ := (AC.frameIn_of_callAt (ac_run hrun hnc) hx hpc).1
-        have h' := (AC.toFG_source hΦ hsrc).1.1
-        rw [(hrun.cutLaw x hx j _ hcj).1] at h'
-        rw [hfg]
-        exact h'.1
-      obtain ⟨⟨E, hE, hEr, hEsrc, -, hETh⟩, -, -⟩ :=
-        Store.entry_state_of_source _ _ _ _ (fg_reachable hrun.toLocalRun hx (j + 1)) src hsrcT
-      have haT : a.T = E.root := by
-        rw [createAtt_T (hrun.cutLaw x hx (j + 1) _ hc).1, ← hEr, hETh, hEr]
-      have hsub : (tr.state x (j + 1)).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨x, hx, j + 1, hX⟩
-      exact ⟨E, hsub hE, haT.symm,
-        before_mono (Nat.le_succ j) (before_anc hrun hnc (hsub hE) (hEsrc.mono hsub) hch)⟩
+  have h := SourceProvenance.provenance_at hrun (honest_coherent hrun hnc)
+    (stock_attestSources hrun.toLocalRun) (bound := i)
+    (fun y hy k _ => Store.frame_realization _ _ _ _ (fg_reachable hrun.toLocalRun hy k))
+    (fun y hy => (Store.accepted_tree _ _ _ _ (fg_reachable hrun.toLocalRun hy 0)).2.2.1)
+    (fun y hy k _ => by
+      have h := Store.cache_invariants _ _ _ _ (fg_reachable hrun.toLocalRun hy k)
+      exact ⟨h.1, h.2.1⟩)
+    (fun y hy k _ X hX => by
+      rcases cache_quorum (fg_reachable hrun.toLocalRun hy k) X hX with hg | ⟨Q, hQ, hv⟩
+      · exact Or.inl hg
+      have honest : ∃ v ∈ Q, v ∈ H := by
+        by_contra hn
+        have hsub : (Q : Set (Fin sp.n)) ⊆ Hᶜ := fun v hv hh => hn ⟨v, hv, hh⟩
+        have hc := Set.ncard_le_ncard hsub (Set.toFinite _)
+        rw [Set.ncard_coe_finset] at hc
+        have hq : sp.toParams.fg.q = (2 * sp.n + 2) / 3 := rfl
+        omega
+      obtain ⟨v, hvQ, hvH⟩ := honest
+      obtain ⟨Z, hZ, a, ha, hav, haT⟩ := hv v hvQ
+      exact Or.inr ⟨v, hvH, Z, hZ, a, ha, hav, haT⟩)
+    (fun y hy k _ B hB => by
+      obtain ⟨⟨E, hE, hr, hEB, _, hT⟩, _, _⟩ :=
+        Store.entry_state_of_source _ _ _ _ (fg_reachable hrun.toLocalRun hy k) B hB
+      exact ⟨E, hE, hr, hEB, hT⟩) le_rfl
+  have adapt {j B} (h : SourceProvenance.Before (tr := tr) (H := H) j B) :
+      Before (tr := tr) (H := H) j B := SourceProvenance.before_iff.1 h
+  exact ⟨fun y hy => ⟨adapt (h.1 y hy).1, adapt (h.1 y hy).2⟩,
+    (fun y hy ℓ C hc => adapt (h.2.1 y hy ℓ C hc)), fun x hx a ha => by
+      obtain ⟨E, hE, hr, hB⟩ := h.2.2 x hx a ha
+      exact ⟨E, hE, hr, adapt hB⟩⟩
 
 private theorem before_within {i : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (h : Before (tr := tr) (H := H) i B) {b : Time} (hi : ∀ k < i, tr.time k ≤ b) :
