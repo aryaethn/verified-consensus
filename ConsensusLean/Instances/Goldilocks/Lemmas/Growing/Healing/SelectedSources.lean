@@ -2,9 +2,12 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Effective
+public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Growing.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 
 public section
@@ -120,6 +123,133 @@ theorem selected_observed_row_entry_of_geometry
       (hqt.trans (htd.trans hdb)) (fun _ hk => hrun.time_mono hk.le) hv
       ht (htd.trans hdb) hle hy B hX hB)⟩
 
+/-- A stored fast lock retains its raw head and viable image at the actual write cut. -/
+theorem selected_stored_fast_lock_of_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    {x : Fin sp.n} {i j : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
+    {CV : Set (AC.Vote sp.n)} (ht : 0 ≤ tr.time i) (htb : tr.time i ≤ horizon)
+    (hle : ∀ q < i, tr.time q ≤ tr.time i) (hx : x ∈ H (tr.time i))
+    (hw : Compose.StoredFastLockAt tr x i j B CV) :
+    B ∈ (tr.state x i).fg.tree ∧ ∃ D,
+      AC.FastLockAt tr.projAC x i j D CV ∧ D ∈ (tr.state x i).fg.tree ∧
+      Anc (tr.HonestBlocksAt H) B D := by
+  obtain ⟨ell, D, hc, hf, rfl⟩ := hw
+  obtain ⟨ell', hc', hD⟩ := Healing.fastLock_mem hf
+  obtain rfl : ell = ell' := Option.some.inj (hc.2.symm.trans hc'.2)
+  have hfr := S.frame x i ell hx htb (Compose.projAC_callAt.mp hc)
+  have hok : FrameOK ell.frame := hfr ▸ G.frameOK x i (tr.time i) ht htb hle hx
+  obtain ⟨hB, hBD⟩ := AC.viableAncestor_anc hok hD
+  have hsub : ell.frame.tree ⊆ (tr.state x i).fg.tree := by
+    rw [hfr]
+    exact fun _ h => h.1
+  exact ⟨hsub hB, D, hf, hsub hD,
+    hBD.mono (fun W hW => ⟨x, i, tr.time i, ht, hle, hx, hsub hW⟩)⟩
+
+/-- Historical height comparison bounds both separately honest observations. -/
+theorem selected_height_le_of_ancestor_geometry
+    (G : HeldStoreGeometry horizon tr H)
+    {x y : Fin sp.n} {i j : Nat} {t u : Time}
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < i, tr.time q ≤ t) (hx : x ∈ H t)
+    (hu : 0 ≤ u) (hub : u ≤ horizon) (hle' : ∀ q < j, tr.time q ≤ u) (hy : y ∈ H u)
+    {B C : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hB : B ∈ (tr.state x i).fg.tree) (hC : C ∈ (tr.state y j).fg.tree)
+    (hBC : Anc (tr.HonestBlocksAt H) B C) :
+    ((tr.state x i).fg.σ B.root).h ≤ ((tr.state y j).fg.σ C.root).h := by
+  have hBC' := G.lift_anc y j u hu hub hle' hy B C hBC hC
+  have hBy : B ∈ (tr.state y j).fg.tree := by
+    by_cases he : B = C
+    · exact he ▸ hC
+    · exact (Anc.mem hBC' he).1
+  rw [G.shared_state x i t y j u ht htb hle hx hu hub hle' hy B hB hBy]
+  exact (G.height y j u hu hub hle' hy B C hBC').1
+
+/-- A bounded high origin supplies heldness at its own honest write, not stock reachability. -/
+theorem selected_high_origin_mem_of_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {g : Time} {x : Fin sp.n} {i j : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
+    (ho : Healing.Growing.HighOrigin tr H g x i j B) (hib : tr.time i ≤ horizon) :
+    B ∈ (tr.state x i).fg.tree := by
+  obtain ⟨CV, hw⟩ := ho.2.2.1
+  exact (selected_stored_fast_lock_of_geometry G S (hrun.time_nonneg i) hib
+    (fun _ hk => hrun.time_mono hk.le) (hrun.antitone (le_max_right _ _) ho.1) hw).1
+
+/-- Descendants of bounded high origins keep their height across honest observations. -/
+theorem selected_high_of_ancestor_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {g : Time} {x y : Fin sp.n} {i j k : Nat} {t : Time}
+    {B C : AC.Blk sp.n (List (FG.Att sp.n))}
+    (ho : Healing.Growing.HighOrigin tr H g x i j B) (hib : tr.time i ≤ horizon)
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < k, tr.time q ≤ t) (hy : y ∈ H t)
+    (hC : C ∈ (tr.state y k).fg.tree) (hBC : Anc (tr.HonestBlocksAt H) B C) :
+    Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y k).fg.σ C.root).h := by
+  exact ho.2.2.2.trans (selected_height_le_of_ancestor_geometry G
+    (hrun.time_nonneg i) hib (fun _ hk => hrun.time_mono hk.le)
+    (hrun.antitone (le_max_right _ _) ho.1) ht htb hle hy
+    (selected_high_origin_mem_of_geometry G S hrun ho hib) hC hBC)
+
+/-- A high held block cannot precede the actual snapshot, including equal-time cuts. -/
+theorem selected_snapshot_lt_of_high_geometry
+    (G : HeldStoreGeometry horizon tr H)
+    {g : Time} {z : Fin sp.n} {k c : Nat}
+    (hm : Monotone tr.time) (hz0 : 0 ≤ Healing.cutZ sp.toParams g)
+    (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hz : z ∈ H (Healing.cutZ sp.toParams g))
+    {W : AC.Blk sp.n (List (FG.Att sp.n))} (hW : W ∈ (tr.state z k).fg.tree)
+    (hh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state z k).fg.σ W.root).h) :
+    Healing.cutZ sp.toParams g < tr.time k := by
+  by_contra hn
+  have hkz : tr.time k ≤ Healing.cutZ sp.toParams g := not_lt.mp hn
+  have hkc : k ≤ c := by
+    by_contra h
+    exact (not_lt_of_ge hkz) (hsnap.2.trans_le (hm (by omega)))
+  have hle : ∀ q < k, tr.time q ≤ Healing.cutZ sp.toParams g :=
+    fun _ hq => (hm hq.le).trans hkz
+  have hWc := G.tree_mono z c (Healing.cutZ sp.toParams g) hz0 hzb hsnap.1 hz k hkc hW
+  have he := G.shared_state z k (Healing.cutZ sp.toParams g)
+    z c (Healing.cutZ sp.toParams g) hz0 hzb hle hz hz0 hzb hsnap.1 hz W hW hWc
+  have hb := (G.cache z c (Healing.cutZ sp.toParams g) hz0 hzb hsnap.1 hz).2.2.2.2.1 W hWc
+  have hmax : (tr.state z c).fg.hmax ≤ Healing.Growing.HZ tr H g := by
+    refine le_csSup (((Set.finite_range fun v => (tr.state v c).fg.hmax).subset ?_).bddAbove)
+      ⟨z, hz, c, hsnap, rfl⟩
+    rintro _ ⟨v, _, c', hc', rfl⟩
+    obtain rfl := hc'.unique hsnap
+    exact ⟨v, rfl⟩
+  rw [he] at hh
+  omega
+
+/-- A completed event at the snapshot cannot already hold a subsequently high block. -/
+theorem selected_high_not_held_before_snapshot_geometry
+    (G : HeldStoreGeometry horizon tr H)
+    {g : Time} {z : Fin sp.n} {r c : Nat}
+    (hm : Monotone tr.time) (hz0 : 0 ≤ Healing.cutZ sp.toParams g)
+    (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hz : z ∈ H (Healing.cutZ sp.toParams g))
+    (hr0 : 0 ≤ tr.time r) (hrb : tr.time r ≤ horizon) (hzr : z ∈ H (tr.time r))
+    {W : AC.Blk sp.n (List (FG.Att sp.n))} (hW : W ∈ (tr.state z r).fg.tree)
+    (hh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state z r).fg.σ W.root).h) :
+    ∀ k, tr.time k ≤ Healing.cutZ sp.toParams g → W ∉ (tr.state z (k + 1)).fg.tree := by
+  intro k hk hWk
+  have hkc : k + 1 ≤ c := by
+    by_contra hn
+    exact (not_lt_of_ge hk) (hsnap.2.trans_le (hm (by omega)))
+  have hWc := G.tree_mono z c (Healing.cutZ sp.toParams g) hz0 hzb hsnap.1 hz
+    (k + 1) hkc hWk
+  have he := G.shared_state z r (tr.time r) z c (Healing.cutZ sp.toParams g)
+    hr0 hrb (fun _ hq => hm hq.le) hzr hz0 hzb hsnap.1 hz W hW hWc
+  have hb := (G.cache z c (Healing.cutZ sp.toParams g) hz0 hzb hsnap.1 hz).2.2.2.2.1 W hWc
+  have hmax : (tr.state z c).fg.hmax ≤ Healing.Growing.HZ tr H g := by
+    refine le_csSup (((Set.finite_range fun v => (tr.state v c).fg.hmax).subset ?_).bddAbove)
+      ⟨z, hz, c, hsnap, rfl⟩
+    rintro _ ⟨v, _, c', hc', rfl⟩
+    obtain rfl := hc'.unique hsnap
+    exact ⟨v, rfl⟩
+  rw [he] at hh
+  omega
+
 /-- AC projection state equality uses only the selected run's honest cut law. -/
 theorem selected_ac_state_at
     (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
@@ -157,6 +287,47 @@ theorem selected_effective_record_after_ac_call_at
       (tr.state y (j + 1)).ac.latestConfirmed).getD (Node.frame (tr.state y (j + 1))).F)
   rw [hframe, ← hstate]
   exact hO
+
+/-- Actual selected AC calls supply guarded record writes over a bounded interval.
+Only the AC local run is used; its native supplier need not supply FG reachability. -/
+theorem selected_effective_record_interval_of_candidates_at
+    (S : SelectedSourceCalls tr H horizon)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    {y : Fin sp.n} {i j : Nat} {t : Time}
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < j, tr.time q ≤ t) (hy : y ∈ H t)
+    {O : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hcandidates : ∀ q, i ≤ q → q < j → ∀ D s CV,
+      AC.ResultAt tr.projAC y q s D CV ∨ AC.OptimisticLockAt tr.projAC y q s D CV →
+      Compatible (tr.HonestBlocksAt H) O D)
+    (hframes : ∀ q, i ≤ q → q < j →
+      Compatible (tr.HonestBlocksAt H) (tr.state y (q + 1)).fg.F O) :
+    Obligations.Growing.EffectiveRecordIntervalAt tr H y i j O := by
+  refine ⟨fun q hiq hqj => Or.inl ?_⟩
+  have hpre : ∀ k < q, tr.time k ≤ t := fun k hk => hle k (by omega)
+  have hpost : ∀ k < q + 1, tr.time k ≤ t := fun k hk => hle k (by omega)
+  have hq := hle q hqj
+  have hyq := hrun.antitone hq hy
+  refine ⟨(fun D => ∃ s CV, AC.ResultAt tr.projAC y q s D CV ∨
+    AC.OptimisticLockAt tr.projAC y q s D CV), ?_,
+    fun D ⟨s, CV, hD⟩ => hcandidates q hiq hqj D s CV hD, hframes q hiq hqj⟩
+  have hst := selected_ac_state_at hrun ht hpre hy
+  have hst' := selected_ac_state_at hrun ht hpost hy
+  by_cases hcall : ∃ ell, tr.projAC.CallAt y q ell
+  · obtain ⟨ell, hc⟩ := hcall
+    have hc' : (tr.projAC.upTo t).CallAt y q ell :=
+      (Trace.upTo_callAt _).mpr ⟨hq, hc⟩
+    have hw := Compose.call_writes (hac.upTo ht) hy hc'
+    rw [← (tr.projAC.upTo t).state_succ_of_call hc',
+      Trace.upTo_state tr.projAC y hpre, Trace.upTo_state tr.projAC y hpost,
+      hst, hst', S.frame y q ell hyq (hq.trans htb) (Compose.projAC_callAt.mp hc)] at hw
+    refine hw.mono ?_
+    rintro D ⟨s, CV, hD | hD⟩
+    · exact ⟨s, CV, Or.inl ((AC.upTo_resultAt hrun.time_mono).mp hD).2⟩
+    · exact ⟨s, CV, Or.inr ((AC.upTo_optimisticLockAt hrun.time_mono).mp hD).2⟩
+  · apply Compose.Writes.of_eq
+    rw [← hst, ← hst', tr.projAC.state_succ_of_not (fun ell hc => hcall ⟨ell, hc⟩)]
 
 /-- Guarded writes and retained shared-store frames preserve an earlier effective record.
 Only candidate and floor compatibility are required; no read or record conclusion is supplied. -/
