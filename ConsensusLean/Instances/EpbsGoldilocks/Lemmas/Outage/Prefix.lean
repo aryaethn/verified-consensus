@@ -157,6 +157,10 @@ def OutageLiveFastCompatible (r : (epbsSystem ep V).Run) (a : Node) (cut : Nat) 
     ∀ l ∈ AC.live sp (eraseState e.acPre) (eraseFrame ℓ.frame) t,
       l.fast → sp.slot t ≤ l.slot + 2 → CompatibleNodes r a l.target
 
+theorem OutageLiveFastCompatible.mono {a : Node} {cut cut' : Nat}
+    (h : OutageLiveFastCompatible r a cut) (hle : cut' ≤ cut) : OutageLiveFastCompatible r a cut' :=
+  fun y i hi => h y i (hi.trans_le hle)
+
 private theorem run_extends_of_frame_subset {Φ : Frame (Fintype.card V)}
     (htree : ∀ B ∈ Φ.tree, ∃ C ∈ HonestBlocks r, eraseBlock C = eraseBlock B)
     {D : Beacon (Fintype.card V)} (hD : D ∈ Φ.tree)
