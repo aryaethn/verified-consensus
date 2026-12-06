@@ -5370,3 +5370,17 @@ They do not need a general non-holder confirmation theorem:
   confirmations never source rows.
 - One proviso: the meeting holder must satisfy OutageHolderLine at that slot, i.e. be retained-ready
   at the committee's endpoint. That is the same qualifying-endpoint condition E uses.
+
+**§66 stock cross-check (done; consistent, nothing to report).** Stock closes read coverage through
+`healthy_current_record_viable_at` (Goldilocks Lemmas/Growing/Obligations/Healthy/CurrentChecks.lean:156,
+on work/epbs-m4-base).
+- A looked-up record that is not below F is put in the viable tree by
+  `guarded_seed_ancestor_candidate_at_state_covered_at`. Its inputs are the record's compatibility
+  with every high origin before b (`clean_source_compatible_high_origin_at`, these origins being the
+  sources of honest high attestations) and the held reset seed (`reset_seed_held_at_read_at`).
+- So the mechanism matches §66: attestation/row provenance plus compatibility gives viability.
+  Stock does not use ballot control.
+- Stock packages the height argument as one frame lemma ("compatible with all high origins and above
+  the seed ⇒ ancestor candidate") rather than §66's explicit hmax/J case split. Its seed plays the
+  role §66 gives to h(X) > resetHeight.
+- An ePBS port of that frame lemma would serve b1 directly.
