@@ -772,6 +772,8 @@ theorem restored_cast_supported_paths (clean : CleanRun r) {avail : PayloadId �
 
 end RestoredCast
 
+-- The public read-side contract retains `hx`; the supplied origin and path suffice for the proof.
+set_option linter.unusedVariables false in
 open Classical in
 /-- The restored cast line and the three strict-cut lines are proved together at a
 non-genesis origin, and then restricted to the source read below that origin. -/
@@ -865,7 +867,7 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
         obtain ⟨_, u, _, huk, _, _, _, _, held, sup, path, unique, _⟩ := support k hk
         exact ⟨u, held, huk, sup, path, unique⟩)
     obtain ⟨k, hk⟩ := readySeat
-    obtain ⟨j, u, hj, _, uslot, prior, path, above, _, _, pathF, _, B, c, hcn, tree, root, early,
+    obtain ⟨j, u, hj, _, uslot, prior, path, above, _, _, _, _, B, c, hcn, tree, root, early,
       fullReceipt⟩ := support k hk
     have usucc := succession.trans (congrArg (· + 1) uslot).symm
     have restored : j₁ ≤ s := by omega
@@ -896,42 +898,6 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
     rw [succession, Nat.add_sub_cancel] at freeze
     have heldEarly : r.2.cutTime c < Goldilocks.AC.freeze params (params.slot q.time) :=
       freeze.symm ▸ early
-    have pendingStamp (D : Beacon (Fintype.card V))
-        (held : D ∈ (Reads.atCut r y c).node.fg.tree) :
-        A.targetStamp ⟨D.root, .pending⟩ <
-          Goldilocks.AC.ETime.of (Goldilocks.AC.freeze params (params.slot q.time)) := by
-      obtain ⟨t, htc, hD⟩ := block_entry_of_early_cut hv (emittedAt_lt_length hv he) hcn held
-      have hD' : (eraseBlock D, t) ∈ A.blocks := by
-        rcases keep _ hD with h | h
-        · exact h
-        · change (eraseBlock (eraseBlock D), t) ∈ A.blocks at h
-          rwa [eraseBlock_idem] at h
-      unfold State.targetStamp
-      simp only [reduceCtorEq, ↓reduceIte]
-      apply stamp_lt_iff_entry.mpr
-      exact ⟨_, hD', rfl, by
-        simpa only [Goldilocks.AC.ETime.of, WithBot.coe_lt_coe, WithTop.coe_lt_coe] using
-          htc.trans_lt heldEarly⟩
-    have earlyAncestors : ∀ Bx ∈ (fgBeforeCall r y n p).tree, Bx.root = P.root →
-        ∀ D ∈ (fgBeforeCall r y n p).tree, (fgBeforeCall r y n p).Anc D Bx →
-          A.targetStamp ⟨D.root, .pending⟩ <
-            Goldilocks.AC.ETime.of (Goldilocks.AC.freeze params (params.slot q.time)) := by
-      intro Bx hBx hx D _ hDBx
-      have subCall : (fgBeforeCall r y n p).tree ⊆ HonestBlocks r :=
-        fun _ h => hsub ((fgBeforeCall_tree_bounds y n p).2 h)
-      have subEarly : (Reads.atCut r y c).node.fg.tree ⊆ HonestBlocks r :=
-        fun _ h => honestBlocks_of_cut hv (honestCut_of_le hv (hcn.trans (Nat.le_succ n)) honest) h
-      have coherent := honestBlocks_coherent clean
-      obtain ⟨K, _, hpath⟩ := runExtends_iff.mp path
-      change Extends _ _ ⟨u.target.root, u.target.status⟩ at hpath
-      rw [← root] at hpath
-      obtain ⟨X, hX, hrX, hXB⟩ := anc_of_extends_to (Φ := ⟨HonestBlocks r, K, ∅⟩)
-        coherent.1 (subEarly tree) hpath
-      have eq := coherent.1 hX (subCall hBx) (hrX.trans hx.symm)
-      have isAnc := (Goldilocks.Anc.mono subCall hDBx).trans (eq ▸ hXB)
-      have localAnc := ProtocolBlocks.anc_of_anc_universe
-        (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y c)).1 coherent subEarly isAnc tree
-      exact pendingStamp D (anc_mem_left localAnc tree)
     have fullStamp (full : u.target.status = .full) :
         A.targetStamp u.target < Goldilocks.AC.ETime.of
           (Goldilocks.AC.freeze params (params.slot q.time)) := by
@@ -949,6 +915,7 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
         linarith only [hStart, hw, r.1.ΔAC_pos]
       have hm := List.mem_of_getElem? log
       have hpost := entry_envelopes_cut hv y hm _ ((entry_payload_step hv y hm).1 _ hwE)
+      -- A receipt older than the emitting event was already present at its starting cut.
       have hEA : (E, w) ∈ A.envelopes := by
         rcases (envelope_step r.2 hv y n (emittedAt_lt_length hv he)).2 _ hpost with h | h
         · exact hEnv _ h
@@ -979,13 +946,10 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
           change A.voted < (params.slot q.time : Int) at guard
           rw [castSlot] at guard
           exact Or.inr (Or.inr (by omega))
-    suffices h : (∀ a d, q.walkDomain = some (a, d) → ∀ z, Extends q.frame z P → d z) ∧
-        (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ P →
-          ReadyPayload C A.holds (fun E => ∃ t < params.ts (params.slot q.time) + params.Δ,
-            (⟨E.slot, E.root, E.payload⟩, t) ∈ A.observations) id) by
-      exact cast_above_origin_of_domain clean hq hqv honest.2 cover walk emits locks h.1 h.2
-    -- The proof must transport the indexed call's receipts to this emitting state.
-    sorry
+    obtain ⟨domain, ready⟩ := restored_cast_walk_domain_ready clean adm hout post hq hqv cast prior
+      hj usucc restore path fast above pre origin rowsAll rowsRun (uslot.symm ▸ carry)
+      A walk keep hEnv hObs fullStamp ⟨e, ℓ, log, cut, delta, frame⟩
+    exact cast_above_origin_of_domain clean hq hqv honest.2 cover walk emits locks domain ready
   let writers (n : Nat) : Prop :=
     ∀ {y i l q u}, b₀ < evtTime r i → WrittenBy r l n y i q u → FastWriter r l y i q →
       (q.kind = .optimistic → l.fast = true) → True →
