@@ -284,7 +284,7 @@ theorem outage_walk_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {A : Sta
   have hr := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
   obtain ⟨k, hk, _, _, hke, hak⟩ :=
     exists_live hTree hRoot hl hExpiry (root_of_extends hr hal) hDomain hal
-  obtain ⟨y, hay, hy⟩ := unlock_keeps_armed_lock hTree hRoot hk hF hFa hak hcount
+  obtain ⟨y, hay, hy⟩ := unlock_keeps_armed_lock hTree hRoot hk hF hFa hak (fun _ => hcount)
   have hD : domain sp U Φ Φ.tree a := hDomain
   obtain ⟨m, hm, _, _, _, ham⟩ :=
     exists_live hTree hRoot (A := U) hy (hke.symm ▸ hExpiry) (root_of_extends hr hay) hD hay

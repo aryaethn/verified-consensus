@@ -327,7 +327,7 @@ private theorem outage_logged_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b�
     hTree hRoot hF hFa hDomain hl hExpiry hal ?_
   · rw [hr] at h
     exact h
-  · intro U hU
+  · intro U hU _
     have hinput : (U = eraseState e.acPre ∧ ℓ.call ≠ .restart) ∨ ∃ k,
         AC.tryHead sp U Φ t k = (e.acPost, ℓ.emits) := by
       rcases hU with ⟨hA, ht, _⟩ | heq
