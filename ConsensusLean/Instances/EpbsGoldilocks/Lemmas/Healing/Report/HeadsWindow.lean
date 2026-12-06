@@ -7,6 +7,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallFl
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowPendingAnchor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowHeldCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowSlowCarryEff
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotWindow
@@ -116,8 +117,6 @@ field: it is `proposerFloorPrev_of_walkHead` from `walkHeadViable` and `proposal
   input state that emits the ballot and presents its walk head, the walk head's beacon, or a
   current-slot child of it, is viable in the cast frame. Part (a) is OH's
   `honestHeadPresented_walkInput`; `honestHeadWalkHead_of_viable` combines them.
-- `olderSlowCarryEff_of_window_warm`: the older slow carry over effective lock targets, from
-  X1_eff (lane OW, `Healing.Reset.WindowSlowCarryEff`; the held witness is internal).
 - `olderFastStatusCarryEff_of_window_warm`, `nextSlotFastCarryEff_of_window_warm`,
   `deadline_prefix_of_frameWindow_warm`: lane A's carries and prefix callbacks over effective
   lock targets, from X1_eff and the proposer floor (lane A's own inputs, `OlderWindowLockLine`,
@@ -143,12 +142,6 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
         AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
           ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
             C.slot = sp.slot q.time
-  olderSlowCarryEff_of_window_warm : ∀ i C, HonestProposal r i C → s₀ + 2 * ep.k ≤ C.slot →
-    C.slot ≤ N →
-    (∀ l n, WrittenAnyHeld r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
-      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
-        l.slot < a.slot → RunExtends r (effTarget r l) a.target) →
-    OlderSlowCarryEff r C
   olderFastStatusCarryEff_of_window_warm : ∀ i Q, HonestProposal r i Q → Q.slot ≤ N →
     s₀ + 2 * ep.k ≤ Q.slot →
     (∀ l n, WrittenAnyHeld r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
@@ -307,7 +300,7 @@ theorem heads_target_proposal_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {t
     hwarm hQN' (proposalRead_F_slot hh.1.1 hQ (by have := ep.two_le_k; omega))
   have hFB' : ProposerFloorPrev r i Q := proposerFloorPrev_iff.mpr hFB
   exact heads_target_proposal_of_carries hh hnet hW hg hQ hwarm hQN
-    (hin.olderSlowCarryEff_of_window_warm i Q hQ hwarm hQN' hin.x1Eff)
+    (olderSlowCarryEff_of_window_warm hh hnet hbH hW hg hQ hwarm hQN' hin.x1Eff)
     (fastLocksComparableEff_of_carry hh.1.1 hh.1.2
       (olderFastBeaconCarry_of_window_warm hh hnet hbH hW hg le_rfl hQ hwarm hQN')
       (hin.olderFastStatusCarryEff_of_window_warm i Q hQ hQN' hwarm hin.x1Eff hFB')
