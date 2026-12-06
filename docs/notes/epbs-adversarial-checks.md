@@ -7558,3 +7558,60 @@ honest supporter: a positive score from a ballot whose target is ⪰ w.
    regular result at slot j, if some, is ⪯ an honest early HEAD of slot j. It uses
    `outage_vote_signer_counts` at z = ts(j+1)+2Δ (u = ts(j)+Δ is inside the window) together with
    the delivery fact.
+
+**§80o: D4's `deadline_walk_start_or_gate_of_later_regular` (eb4dfb310d), first recipient.**
+
+Setting: a.slot = s+1, L.slot = s−1, and L is y's slow lock from the regular tally at ts(s)+2Δ.
+The claim is: dq ⟨aq⟩, or the walk head H is viable, or H has a viable child of slot s+1.
+
+0. **Two facts that shape the case.**
+   - `FrameWindow` fixes hmax = M, the top flag, and (if top) J at every honest pre-call store in
+     [ts(s), hi]. That includes y's cast store, so a late block never raises hmax.
+   - If aq ∉ dq, no child of Baq is in dq, because the domain is closed downward. So H = Baq and
+     the claim reduces to "Baq viable, or a viable slot-(s+1) child of Baq".
+1. **(ii) holds at the deadline tick, but it is not the gap.** A tick precedes deliveries at equal
+   clock, so A.sampled at the tick holds only observations stamped before the deadline. These are
+   the same observations `ready` uses. Every FULL edge the walk crosses is therefore ready.
+   - A retreat can come only from an unready FULL node at or below the voter's *own anchor*,
+     including below F. For example, a voter awake only since ts(s) that missed an old payload's
+     sample.
+   - So the "deadline-instant sampling" mechanism does not exist. Retreats of the second kind are
+     not excluded by HealthyRun, but they are not needed below.
+2. **The gap: unlock is absolute.**
+   - `unlock` moves a lock only when 2·|conflicting participants| ≥ committeeSize
+     (`voter_anchor_lock` needs a set of at least half the *committee* supporting the line).
+   - In a sleepy run with honest slot-s participation below committeeSize/2, all honest slot-s
+     walks can go into Z without any retreat, and y's L stays at Baq. C-inv's (B) step "unlock
+     moves L below the fork" fails here, independently of (i) and (ii).
+3. **(i) is true but gives no timely witness.** Candidate run, with the FG history in (a) not yet
+   built step by step:
+   - (a) **Before the window.** Z ⋈ B-branch. Z holds height M−1 publicly. A faulty block Z′ on Z
+     (old honest rows) reaches height M at ts(s)−Δ. That makes the window ¬top at hmax M; Z′
+     reaches M by timeout, or J stays ≤ M−3. At slot s−1, hmax was M−1 and B1 (the honest
+     slot-(s−1) proposal, = Baq) sat at M−2. B1 was viable then, honest slot-(s−1) votes went to
+     B1, and the low-participation regular tally gives y the slow lock L = ⟨B1, s−1⟩ (the k-window
+     results all lie on B1's ancestry).
+   - (b) **Rows.** After ts(s−1), honest B-branch FG attesters sign (M−2, Th(B1)), completing a
+     q-quorum. No honest block carries them: at ts(s) the honest slot-s proposer sees B1 as
+     non-viable (M−2 < M−1) and builds on Z. Rows naming Th(B1) are invalid on Z.
+   - (c) **The late block.** A faulty slot-s proposer builds T_W ⪰ B1 with that quorum. T_W
+     reaches M−1, which is viable since the window is ¬top. T_W is released after ts(s)+3Δ and
+     reaches y before ts(s+1)+Δ. It is late and not current-slot, so it is not in S.
+   - (d) **The slot-(s+1) proposer is faulty** and sends y no current-slot block ⪰ B1. An honest
+     one anchored at B1 would build on T_W, and that would put B1 below a current-slot viable block.
+   - (e) **Honest slot-s participation is below committeeSize/2,** so L survives unlock. live
+     projects L.target onto ⟨B1, PENDING⟩, because B1 ∈ viableTree(whole tree) via T_W. The anchor
+     is aq = ⟨B1, PENDING⟩.
+   - **Result for y.** S's viable part is Z's, so it is nonempty. B1 ∉ viableTree(S), H = B1 is not
+     viable, and no slot-(s+1) child exists, so all three disjuncts fail. (i) holds, since T_W's line
+     carries honest rows naming Th(B1), but those rows name an entry below Baq that is non-viable,
+     so they produce no timely viable head.
+4. **Verdict.**
+   - The lemma looks false under HealthyRun without an absolute participation premise.
+   - The obstruction to C-inv's route is the half-committee threshold of `unlock`, not retreat.
+   - Still to check: whether `Healthy` bounds committee participation from below, and whether
+     step (a)'s height history is realisable. Note that honest sources on Z are needed at some
+     earlier time, because Z's M−1 entry must be honestly named.
+   - Suggested fix, to route: add the premise
+     `committeeSize ≤ 2·|{honest slot-s ballots held in q.heads}|`, or weaken the consumer of
+     walkHeadViable to accept "H = beacon aq with a late viable descendant".
