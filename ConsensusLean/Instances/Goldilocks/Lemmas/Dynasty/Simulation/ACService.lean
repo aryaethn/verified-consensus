@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSourceRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
@@ -24,6 +25,102 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+omit [DecidableEq V] in
+private theorem act_voteIO
+    (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    (((protoOf (compiled (AsChainShape.goldilocks S P)) E).act st d).1.1 hn).envelope.voteIO =
+      (st.1 hn).envelope.voteIO := by
+  cases d with
+  | propose s hs =>
+    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+    rw [dite_eq_left hn]
+    exact propose_voteIO _ _ _ _
+  | act s k => rfl
+  | pollPropose t =>
+    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+    rw [dite_eq_left hn]
+    exact nodeTick_voteIO _ _ _
+  | poll t =>
+    dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+      Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+    rw [dite_eq_left hn]
+    exact pollBatch_voteIO _ _ (t : Time)
+
+omit [DecidableEq V] in
+private theorem tick_voteIO
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (v : V) (t : Time) :
+    ((rho.tick nd v t).1.st.1 hn).envelope.voteIO = (nd.st.1 hn).envelope.voteIO := by
+  apply rho.tick_invariant
+    (fun st => (st.1 hn).envelope.voteIO = (nd.st.1 hn).envelope.voteIO) nd v t
+  · intro st d _ h
+    exact (act_voteIO S P hn st d).trans h
+  · intro st o hs _ h
+    exact (recordOwn_voteIO (st.1 hn) o hs).trans h
+  · rfl
+
+omit [DecidableEq V] in
+private theorem deliver_voteIO
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (v : V) (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) (t : Time) :
+    ((rho.deliver nd v o t).1.st.1 hn).envelope.voteIO = (nd.st.1 hn).envelope.voteIO := by
+  apply rho.deliver_invariant
+    (fun st => (st.1 hn).envelope.voteIO = (nd.st.1 hn).envelope.voteIO) nd v o t
+  · intro st d _ h
+    exact (act_voteIO S P hn st d).trans h
+  · intro st o hs _ h
+    exact (recordOwn_voteIO (st.1 hn) o hs).trans h
+  · exact process_voteIO (nd.st.1 hn) o (Model.digests rho.hash o)
+
+/-- Every native engine cut retains the authenticator installed for that key. -/
+theorem stateAt_voteIO (v : V) (i : Nat) :
+    (stateAt S P rho hn v i).envelope.voteIO = rho.voteIO v := by
+  have step : ∀ w, (∀ v, ((w v).st.1 hn).envelope.voteIO = rho.voteIO v) →
+      ∀ e v, (((rho.step w e v).st).1 hn).envelope.voteIO = rho.voteIO v := by
+    intro w hw e v
+    cases e with
+    | tick u t =>
+      by_cases he : u = v
+      · subst v
+        simpa only [Model.Run.step, Function.update_self] using
+          (tick_voteIO S P rho hn (w u) u t).trans (hw u)
+      · simp only [Model.Run.step, Function.update_of_ne (Ne.symm he)]
+        exact hw v
+    | deliver u o t =>
+      by_cases he : u = v
+      · subst v
+        simpa only [Model.Run.step, Function.update_self] using
+          (deliver_voteIO S P rho hn (w u) u o t).trans (hw u)
+      · simp only [Model.Run.step, Function.update_of_ne (Ne.symm he)]
+        exact hw v
+    | restart u t =>
+      by_cases he : u = v
+      · subst v
+        simp only [Model.Run.step, Function.update_self]
+        dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+          Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+        change (AsChainShape.apply _ none
+          (Node.restart (rho.ownKey u) ((w u).st.1 hn).node t)).envelope.voteIO = _
+        exact (apply_voteIO _ _ _).trans (hw u)
+      · simp only [Model.Run.step, Function.update_of_ne (Ne.symm he)]
+        exact hw v
+  have init : ∀ v, (((rho.initWorld v).st).1 hn).envelope.voteIO = rho.voteIO v := by
+    intro v
+    rfl
+  have fold : ∀ (es : List (Model.Event V
+      (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object))
+      (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)),
+      (∀ v, ((w v).st.1 hn).envelope.voteIO = rho.voteIO v) →
+      ∀ v, (((es.foldl rho.step w) v).st.1 hn).envelope.voteIO = rho.voteIO v := by
+    intro es
+    induction es with
+    | nil => exact fun _ h => h
+    | cons e es ih => exact fun w h => ih _ (step w h e)
+  exact fold (rho.events.take i) rho.initWorld init v
 
 /-- Recursive receipt service covers forwarded votes as well as direct votes.
 The actual receipt clock preserves the source lower bound and strict deadline. -/
