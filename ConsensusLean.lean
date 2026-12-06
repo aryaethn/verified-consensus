@@ -279,6 +279,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.SourceP
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AcceptanceUnique
@@ -390,6 +391,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestartOrigin
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRetention
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTickInput

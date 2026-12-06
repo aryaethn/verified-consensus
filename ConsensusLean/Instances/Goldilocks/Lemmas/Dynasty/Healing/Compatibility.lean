@@ -3,6 +3,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Accountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
@@ -449,6 +450,119 @@ theorem native_stores_shared_sigma {V : Type} [Fintype V] [DecidableEq V] {E : E
     (Simulation.nativeTrace_store_reachable S P rho hn w k)
     (inj.mono (Set.union_subset (held v i hv') (held w k hw))) hBv hBw
   exact congrArg ChainState.toChainState state
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Held parent and child entries at every native micro-cut execute the
+registry-aware transition, retaining the complete pre- and post-state. -/
+theorem native_store_step {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (v : Fin (Fintype.card V)) (i : Nat)
+    {Y Z : AsChainShape.Blk (S.params (Model.pubOf E) hn)}
+    (hY : Y ∈ ((Simulation.nativeTrace S P rho hn).state v i).fg.tree)
+    (hZ : Z ∈ ((Simulation.nativeTrace S P rho hn).state v i).fg.tree)
+    (hp : Z.parent = some Y.root) :
+    (FGExecution.dynasty { (S.params (Model.pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P (Fintype.card V)) }).step
+      (((Simulation.nativeTrace S P rho hn).state v i).fg.chainState Y.root)
+      (Store.blockView AsChainShape.encodeAC Z) =
+        some (((Simulation.nativeTrace S P rho hn).state v i).fg.chainState Z.root) := by
+  simpa only [store_execution_stateAt, store_execution_embed] using
+    store_execution_step (Simulation.nativeTrace_store_reachable S P rho hn v i) hY hZ hp
+
+/-- A bounded micro-prefix is held at an engine cut no later than its bound.
+Only containment is asserted; the intermediate and event-end states may differ. -/
+theorem projectedTrace_tree_subset_engine_before {V : Type} [Fintype V] [DecidableEq V]
+    {E : Env V} (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
+    (y : Fin (Fintype.card V)) (k : Nat) (t : Time) (ht : 0 ≤ t)
+    (hk : ∀ q < k, (Simulation.nativeTrace S P rho hn).time q ≤ t) :
+    ∃ i, i ≤ rho.events.length ∧ rho.cutTime i ≤ t ∧
+      ((projectedTrace S P rho hn).state y k).fg.tree ⊆
+        (Simulation.stateAt S P rho hn (rho.key y) i).fg.tree := by
+  classical
+  induction k with
+  | zero =>
+    refine ⟨0, Nat.zero_le _, ht, ?_⟩
+    rw [projectedTrace_state, Simulation.project_eq, Trace.state,
+      Simulation.nativeTrace_init_eq]
+    exact Set.Subset.refl _
+  | succ k ih =>
+    have old := ih (fun q hq => hk q (Nat.lt_succ_of_lt hq))
+    rw [projectedTrace_state, Simulation.project_eq, Trace.state]
+    split
+    · rename_i h
+      obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp h.2
+      obtain ⟨i, j, e, he, hj, hki, hnode⟩ :=
+        Simulation.nativeTrace_origin S P rho hn hc
+      have hkey : e.node = rho.key y :=
+        (rho.key.apply_symm_apply e.node).symm.trans
+          (congrArg rho.key (hnode.symm.trans h.1))
+      have htime : (Simulation.nativeTrace S P rho hn).time k = e.time := by
+        have hat := Simulation.nativeTrace_at S P rho hn he hj
+        rw [hki, hat.2.1]
+        exact Simulation.timedCutsAt_clock S P rho hn hv he rfl
+          (List.mem_of_getElem? hj)
+      refine ⟨i + 1, Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp he).1, ?_, ?_⟩
+      · simpa only [Model.Run.cutTime, he, ← htime] using hk k (Nat.lt_succ_self _)
+      · have hend := Simulation.timedMicroState_tree_mono S P rho hn e.node i
+          (Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp hj).1)
+        rw [Simulation.timedMicroState_end] at hend
+        rw [Simulation.nativeTrace_post_eq]
+        have ha := Simulation.nativeAddress_at S P rho hn he
+          (List.getElem?_eq_some_iff.mp hj).1
+        rw [← hki] at ha
+        simp only [ha, he]
+        rw [hkey] at hend ⊢
+        exact hend
+    · obtain ⟨i, hi, hit, held⟩ := old
+      rw [projectedTrace_state, Simulation.project_eq] at held
+      exact ⟨i, hi, hit, held⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Every actual step pre-index on a bounded honest-held chain has an honest
+quorum member. The member stays honest through the run horizon. -/
+theorem native_step_prefix_honest {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (y : Fin (Fintype.card V)) (k : Nat) (t : Time) (ht : 0 ≤ t)
+    (hk : ∀ q < k, (Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    {chain pre : List (FGBlock (Fintype.card V))} {b : FGBlock (Fintype.card V)}
+    {s : ChainState (Fintype.card V) (policyRegistry (P _).toFGPolicy).App}
+    (hchain : (replay { (S.params (Model.pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } chain).isSome)
+    (hr : replay { (S.params (Model.pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } pre = some s)
+    (hp : pre ++ [b] <+: chain) (hl : ParentLinked S.genesisRoot chain)
+    (held : ∀ b ∈ chain, ∃ B ∈
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y k).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = b)
+    (Q : Finset (Fin (Fintype.card V)))
+    (hQ : ((QuorumFamily.installed (Fintype.card V)).model
+      (s.cfg.previous, s.cfg.current)).Q Q) :
+    ∃ v ∈ Q, run.2.key v ∉ run.2.faultyAt run.2.horizon := by
+  classical
+  obtain ⟨i, hi, hit, subset⟩ := projectedTrace_tree_subset_engine_before S
+    (fun n => (P n).toFGPolicy) run.2 hn hv y k t ht hk
+  have honest : run.2.point.HonestAt (run.2.key y) (run.2.cutTime i) :=
+    fun hf => hy (run.2.faultyAt_mono hit hf)
+  have budget := Simulation.step_prefix_observation_budget S P run hn (run.2.key y)
+    i hi hv honest hb hchain hr hp hl (by
+      intro b hm
+      obtain ⟨B, hB, he⟩ := held b hm
+      exact ⟨B, subset hB, he⟩)
+  let F := (run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding
+  let model := (QuorumFamily.installed (Fintype.card V)).model
+    (s.cfg.previous, s.cfg.current)
+  obtain ⟨v, hvm, hvF⟩ := model.share F Q (Finset.univ \ F) budget hQ
+    (model.honest F budget)
+  refine ⟨v, (Finset.mem_inter.mp hvm).1, ?_⟩
+  intro hf
+  exact hvF (Finset.mem_map.mpr ⟨run.2.key v, hf, by simp⟩)
 
 end Consensus.Goldilocks.Dynasty
 end
