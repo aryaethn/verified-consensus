@@ -48,6 +48,26 @@ theorem selected_cache_signed_row (facts : Generic.SelectedQuorumFacts K tr H)
   exact ⟨k, hki, a, hs, hi k hki, haH,
     facts.H_antitone ((hi k hki).trans htd) haH, haT⟩
 
+/-- Cache compatibility needs one honest naming row, not quorum intersection.
+The row source is compared with the held target in the coherent block universe. -/
+theorem selected_cache_compatible (facts : Generic.SelectedQuorumFacts K tr H)
+    {y : Fin P.n} {i : Nat} {t : Time}
+    (ht : 0 ≤ t) (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
+    (hbudget : ∀ cfg Q root j, facts.Counted y i cfg Q root j → facts.CacheBudget cfg t)
+    {U : Set A.Blk} (hcoh : Coherent U) (hsub : (tr.state y i).fg.tree ⊆ U)
+    {X B : A.Blk} (hX : X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} : Set A.Blk))
+    (hheld : X ∈ (tr.state y i).fg.tree)
+    (hgenesis : X.root = P.genesisRoot → Compatible U X B)
+    (hrows : ∀ Z ∈ (tr.state y i).fg.tree, ∀ a ∈ Z.fgPayload, a.val ∈ H t →
+      ∃ E ∈ U, E.root = a.T ∧ Compatible U E B) : Compatible U X B := by
+  by_cases hg : X.root = P.genesisRoot
+  · exact hgenesis hg
+  obtain ⟨Z, hZ, a, ha, haH, haT⟩ :=
+    selected_cache_honest_row facts ht hi hy hbudget hX hg
+  obtain ⟨E, hE, hEr, hEB⟩ := hrows Z hZ a ha haH
+  obtain rfl : X = E := hcoh.1 (hsub hheld) hE (haT.symm.trans hEr.symm)
+  exact hEB
+
 /-- Exact rows supplied for all validators honest at the consumption horizon form a
 quorum in the proposal parent's selected configuration. The row contract may include
 target, timeout and historical finality fields without reintroducing count arithmetic. -/
