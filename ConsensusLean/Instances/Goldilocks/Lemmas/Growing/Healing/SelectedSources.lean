@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometr
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Effective
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Growing.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ResetCoefficients
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Provenance
@@ -32,6 +33,54 @@ variable {sp : AC.ACParams} {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.
   {dg : Digest (List (FG.Att sp.n)) (AC.Payload sp.n)}
   {ini : Fin sp.n → (goldilocksNode sp).State}
   {ownOrigin : Fin sp.n → Nat → AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
+
+/-- A bounded reset fits its drain inside the numerical deep-source reserve. -/
+theorem selected_drain_le_of_reset_bound
+    {g a : Time} {C D : Nat}
+    (ha0 : 0 ≤ a) (ha : a ≤ AC.gbar g + (C : Time) * sp.Δ)
+    (hdepth : C + 8 * sp.k + 24 ≤ 4 * D) :
+    Healing.drainTime sp a + 4 * sp.Δ ≤
+      Healing.cutZ sp.toParams g + 4 * D * sp.Δ := by
+  have hslot : sp.ts (sp.slot a : Int) ≤ a :=
+    (AC.ts_le_iff_le_slot sp ha0 _).mpr le_rfl
+  have hdrain : Healing.drainTime sp a =
+      sp.ts (sp.slot a : Int) + (8 * (sp.k : Time) + 20) * sp.Δ := by
+    rw [Healing.drainTime_eq]
+    simp only [AC.ACParams.ts]
+    push_cast
+    ring
+  have hdepth' : (C : Time) + 8 * (sp.k : Time) + 24 ≤ 4 * (D : Time) := by
+    exact_mod_cast hdepth
+  have hreserve := mul_le_mul_of_nonneg_right hdepth' sp.toParams.hΔ.le
+  have hz := Healing.lt_cutZ sp g
+  have hΔ : (0 : Time) < sp.Δ := sp.toParams.hΔ
+  rw [hdrain]
+  change (↑C + 8 * (sp.k : Time) + 24) * sp.Δ ≤ 4 * (D : Time) * sp.Δ at hreserve
+  ring_nf at hreserve ⊢
+  linarith
+
+/-- Contract admissibility pays the drain after the explicit nonfinal reset bound.
+The reset witness and its bound remain separate production obligations. -/
+theorem selected_drain_le_of_admitted_reset
+    {S : AsChainShape.Setup} (A : ContractAssumptions S) {X : ℕ+}
+    (hk : sp.k = S.k) (hδ : 6 ≤ S.δt) (hadmit : DeepAdmits S A X)
+    {g a : Time} (hΔ : 1 ≤ sp.Δ) (ha0 : 0 ≤ a)
+    (ha : a ≤ AC.gbar g + 19 * sp.Δ + 1 +
+      (Obligations.healthyResetCoeff S X : Time) * sp.Δ +
+      4 * (A.signGap : Time) * sp.Δ) :
+    ∀ D, S.deepDepth = some D → Healing.drainTime sp a + 4 * sp.Δ ≤
+      Healing.cutZ sp.toParams g + 4 * D * sp.Δ := by
+  intro D hD
+  apply selected_drain_le_of_reset_bound (C := 20 + Obligations.healthyResetCoeff S X +
+    4 * A.signGap) ha0
+  · push_cast
+    linarith
+  · have hb := hadmit D hD
+    rw [Obligations.healthyResetCoeff_val, hk]
+    change 11 + (16 * healthyDrainLen S X + 8 * S.k + 28 * S.δt +
+      28 * (X : Nat) + 56 + 5 * A.signGap) ≤ 4 * D at hb
+    have hx := X.pos
+    omega
 
 /-- A successful selected attestation names its actual held self-entry. -/
 theorem selected_signed_entry_of_geometry
