@@ -8,6 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEventLaws
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection
 
 public section
@@ -24,19 +25,7 @@ theorem native_sleepy_facts {V : Type} [Fintype V] [DecidableEq V]
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
     (hcol : ¬ run.2.HashCollision)
-    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
-    (projectedTrace_goldilocksRun : Growing.GoldilocksRunWith
-      (OnBlockLaw.dynasty (policyRegistry ((P (Fintype.card V)).toFGPolicy))
-        (AsChainShape.encodeAC (sp := S.params (Model.pubOf run.1) hn)))
-      (Simulation.nativeEventLabels S (fun n => (P n).toFGPolicy) run.2 hn
-        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-        (NodeAsChainShape.CanonicalTrace.runProposer run.2 hn)
-        (Goldilocks.Simulation.dgOf run.2.hash S.genesisRoot))
-      (NodeAsChainShape.CanonicalTrace.runProposer run.2 hn)
-      (Goldilocks.Simulation.dgOf run.2.hash S.genesisRoot)
-      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
-      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-      (Simulation.nativeACTrace S (fun n => (P n).toFGPolicy) run.2 hn).init) :
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run) :
     Compose.Growing.SleepyKernel.Facts
       (OnBlockLaw.dynasty (policyRegistry ((P (Fintype.card V)).toFGPolicy))
         (AsChainShape.encodeAC (sp := S.params (Model.pubOf run.1) hn)))
@@ -54,6 +43,8 @@ theorem native_sleepy_facts {V : Type} [Fintype V] [DecidableEq V]
   let proposer := NodeAsChainShape.CanonicalTrace.runProposer run.2 hn
   let dg := Goldilocks.Simulation.dgOf (n := Fintype.card V) run.2.hash S.genesisRoot
   let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+  have projectedTrace_goldilocksRun :=
+    Simulation.projectedTrace_goldilocksRun S policy run.2 hn hv hcol
   apply Compose.Growing.SleepyKernel.selected_facts projectedTrace_goldilocksRun
     (Simulation.nativeEventLabels_eventPairing S policy run.2 hn tr proposer dg)
     (Simulation.nativeEventLabels_tickCalendar S policy run.2 hn hv tr proposer dg)
