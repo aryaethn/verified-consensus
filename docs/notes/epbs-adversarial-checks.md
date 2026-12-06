@@ -6154,3 +6154,45 @@ on that line.
   window call has an honestly-attested crossing seen by an honest node before
   ts(its slot+1)+2Δ".
 - **Verdict:** the field is not refuted, and not proved for (i-b) and (ii).
+
+**§72h: a source-independent pre-freeze witness for every lock y held at its slot-(s−1) casting call.
+This closes D4's gaps (same-root FULL, unlock-demoted EMPTY, lock sources before the window) for
+s ≥ s₀+1.**
+
+*Stored targets only decrease.*
+- Every lock-rewriting call clips: `live` keeps the deepest AC.domain node ⪯ the target, and
+  `unlock` keeps dest ⪯ the target. Both `walk` (via tryHead's stored U) and `optimistic`/`regular`
+  (`… ++ live`) write the clipped list back.
+- So if the cast's anchor aq = ⟨B,st⟩ comes from a lock L present at an earlier lock-rewriting call
+  c₁ of y, then the clip k₁ that `live` produced for L at c₁ satisfies k₁ ⪰ (stored target at the
+  cast) ⪰ aq.
+
+*The call c₁.* It is y's slot-(s−1) casting call: the `tryHead` that runs `walk`, early or at
+ts(s−1)+Δ.
+- y is honest, awake and joined after GST, so this call exists. Its walk result U is stored, even
+  when `mayHead` is false.
+- evtTime(c₁) ≤ ts(s−1)+Δ < freeze(s) = ts(s−1)+3Δ.
+- c₁ is a window call when s−1 ≥ s₀.
+
+*The witness.* k₁ ∈ AC.domain at c₁ and k₁ ⪰ ⟨B,st⟩.
+- If k₁ = ⟨B,st⟩: AC.domain gives B ∈ viableHeads at c₁, or a viable st-child.
+  - The first is impossible. By FrameWindow uniformity (§72g), B would also be viable at the cast.
+  - So there is a viable head W′ ⪰ C′ for an st-child C′ of B.
+- If k₁ ≻ ⟨B,st⟩: k₁'s beacon X ⪰ C′ for the st-child C′ on k₁'s line, and X ∈ viableTree. That
+  gives a viable head W′ ⪰ X.
+- In both cases y held W′ and C′ at c₁, so both are stamped before freeze(s) and both are in S.
+  W′ is viable at the cast by uniformity, and F ⪯ aq ≺ C′ ⪯ W′.
+- So C′ ∈ viableTree S, i.e. dq ⟨C′,PENDING⟩. ChildBinds B C′ st holds and B ∉ viableHeads, so C′
+  is eligible.
+- The walk descends past B. **The residual is impossible.**
+
+*What is not covered.* Locks first written after c₁ and before the cast:
+- `regular` at ts(s−1)+2Δ. Its targets f and z are written unclipped, and their slot is s−2.
+- Same-slot `optimistic` at slot s.
+
+For both, use D4's strict-supporter route (`cast_binding_witness_of_strict_support`). An f lock has
+c ≤ 2·score of slot-(s−2) support, so it has an honest strict supporter in a healthy committee. A z
+lock is ⪯ saved regular confirmations. Same-slot locks are case (ii).
+
+*Maturity.* s ≥ s₀+1 makes c₁ a window call. Main's warm consumer uses a.slot ≥ s₀+3, so this is
+satisfied.
