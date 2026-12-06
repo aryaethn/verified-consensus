@@ -27,31 +27,38 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **The window floor facts from the seed**: `1 ≤ B.slot`, the GST before `ts(B.slot − 1)` and
-`ts(B.slot)`, and the committee bound from `B.slot`. -/
-theorem seedFloor_of_window {g : Time} {s₀ : Nat} (hh : HealthyRun r g)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) {B : Beacon (Fintype.card V)}
-    (hBs₀ : s₀ ≤ B.slot) [Nonempty V] :
-    1 ≤ B.slot ∧ g ≤ 4 * r.1.ΔAC * (B.slot - 1 : Nat) ∧ g ≤ 4 * r.1.ΔAC * B.slot ∧
-      CommitteeHonestHalf r B.slot := by
+/-- **The window floor facts at a slot `σ ≥ s₀`**: `1 ≤ σ`, the GST before `ts(σ − 1)` and
+`ts(σ)`, and the committee bound from `σ`. -/
+theorem windowFloor_at {g : Time} {s₀ σ : Nat} (hh : HealthyRun r g)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hσ : s₀ ≤ σ) [Nonempty V] :
+    1 ≤ σ ∧ g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat) ∧ g ≤ 4 * r.1.ΔAC * σ ∧
+      CommitteeHonestHalf r σ := by
   have hΔ := r.1.ΔAC_pos
-  have hmono {u w : Nat} (huw : u ≤ w) : slotStart r u ≤ slotStart r w :=
-    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huw) (by linarith only [hΔ])
   have hg' : max g 0 + 4 * r.1.ΔAC ≤ 4 * r.1.ΔAC * s₀ := hg
   have h0 := le_max_right g 0
   have hgm := le_max_left g 0
-  have hσ1 : 1 ≤ B.slot := by
+  have hσ1 : 1 ≤ σ := by
     by_contra h
     have hs : s₀ = 0 := by omega
     rw [hs] at hg'
     simp only [Nat.cast_zero, mul_zero] at hg'
     linarith
-  have h1 : 4 * r.1.ΔAC * (s₀ : Int) ≤ 4 * r.1.ΔAC * (B.slot : Int) := hmono hBs₀
-  have hsub : ((B.slot - 1 : Nat) : Int) = (B.slot : Int) - 1 := by omega
-  have hgσ : g ≤ 4 * r.1.ΔAC * (B.slot - 1 : Nat) := by
+  have h1 : 4 * r.1.ΔAC * (s₀ : Int) ≤ 4 * r.1.ΔAC * (σ : Int) :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hσ) (by linarith only [hΔ])
+  have hsub : ((σ - 1 : Nat) : Int) = (σ : Int) - 1 := by omega
+  have hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat) := by
     rw [hsub]; linarith
-  have hgσ' : g ≤ 4 * r.1.ΔAC * B.slot := by linarith
+  have hgσ' : g ≤ 4 * r.1.ΔAC * σ := by linarith
   exact ⟨hσ1, hgσ, hgσ', committeeHonestHalf_of_healthy_gst hh.1.1 hh.2.2 hgσ'⟩
+
+/-- **The window floor facts from the seed**: `1 ≤ B.slot`, the GST before `ts(B.slot − 1)` and
+`ts(B.slot)`, and the committee bound from `B.slot` (`windowFloor_at`). -/
+theorem seedFloor_of_window {g : Time} {s₀ : Nat} (hh : HealthyRun r g)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) {B : Beacon (Fintype.card V)}
+    (hBs₀ : s₀ ≤ B.slot) [Nonempty V] :
+    1 ≤ B.slot ∧ g ≤ 4 * r.1.ΔAC * (B.slot - 1 : Nat) ∧ g ≤ 4 * r.1.ΔAC * B.slot ∧
+      CommitteeHonestHalf r B.slot :=
+  windowFloor_at hh hg hBs₀
 
 private theorem writtenAny_counted_in_window {g : Time} {N : Nat} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -208,6 +215,16 @@ private theorem statusDomainInput_of_windowSeed {g : Time} {s₀ N M : Nat} {top
     (fun _ _ hL hf _ _ hc hjz hlt _ hq hqe _ hP hPr =>
       full_source_sampled_before_freeze_of_service hv hnc hh.2.2 hnet hb hAdm hC hQg
         hL hf hc hjz hlt hq hqe hP hPr)
+
+/-- **Readiness of the written locks at the warm floor `s₀ + k`** (`StatusReadyInput` over
+`WrittenAny r (s₀ + k) z`), with no seed: `statusReadyInput_writtenAny` at the floor facts of
+`windowFloor_at`. -/
+theorem statusReadyInput_warmFloor {g z : Time} {s₀ : Nat} (hh : HealthyRun r g)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) [Nonempty V] :
+    StatusReadyInput r (WrittenAny r (s₀ + ep.k) z) z := by
+  obtain ⟨hσ1, hgσ, -, hCH⟩ := windowFloor_at (σ := s₀ + ep.k) hh hg (Nat.le_add_right _ _)
+  exact statusReadyInput_writtenAny hh hnet hzH hCH hσ1 hgσ
 
 /-- **The status domain for the written locks from an early seed**: the window counted
 ballot and strict pre-freeze FULL receipts discharge the status domain. -/
