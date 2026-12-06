@@ -3942,3 +3942,57 @@ in the FrameWindow, with s₀ + 2k ≤ Q.slot (stock `honest_vote_heads_eq_at`).
 run there has s₀ + 2k = b with every proposer in [s₀, b) faulty, and it refutes the old Spec only
 through the parent waiver. §39a shows (3′) removes that mechanism. A recheck of §39b's
 3/2/2-steered no-seed regime under (3′), against Q at s₀ + 2k, is the natural next attack.
+
+### §45b: warm-margin seedless `HeadsTargetProposal` (FrameWindow(ts s₀, ts Q+Δ), max g 0 + 4Δ ≤ ts s₀, s₀+2k ≤ Q.slot) — FALSE on main's Spec (§39); TRUE under (3′) (argued)
+
+**On origin/main (b0e2ee7ec4, parent waiver still in `olderStatus`): false.**
+- The §39/§39b run has exactly these premises: b = s₀+2k, every proposer in [s₀, b) faulty, and
+  the FrameWindow through ts(b+3)+2Δ.
+- Under it, every honest slot-b caster except B's proposer targets ⟨X,FULL⟩, not ⟨B,PENDING⟩.
+- The ePBS FULL/EMPTY split D1 asked about is exactly the mechanism: a readiness lag plus the
+  waiver at a non-viable parent.
+
+**Under (3′) sole-FULL (3d489fb1ec): true, argued.**
+
+*Lemma (visible majority).* Let a post-GST honest lock y have support set A:
+- a regular fast lock: A is the early single-ballot supporters at the writer n, with c ≤ 2|A|;
+- an optimistic lock: A is the ¾c actual set;
+- a slow lock: y ⪯ the confirmation x, and A is x's supporters, with |A| > P_n/2.
+
+Then at every honest node o's frozen view for the next slot:
+- P_o ⊆ P_n. Anything o holds before freeze is relayed to n before n's regular.
+- Every A-ballot is held and resolved at o, by relay of the ballot, block and envelope before
+  freeze. So score_o(y) ≥ |A|, with wildcard credit.
+- No A-signer equivocates at o, since n would then hold both ballots.
+
+So P_o < 2·score_o:
+- the majority gate passes at y's line;
+- y's child beats every sibling (≤ P_o − |A| < |A|);
+- the status choice agrees under (3′), since f_o ≥ |A| > P_o/2 and e_o ≤ P_o − |A| < f_o. In the
+  tie case f = e = c/2 there is no confirmation, so there is no FULL lock;
+- FULL readiness holds: A contains an honest voter (|A| > F), so ServiceR gives o the sample
+  before ts(σ)+3Δ.
+
+*Clipping.* A conflicting older lock y″ at o, of slot < s−1, is clipped by `unlock` when
+2·conflicts ≥ c. A-ballots and equivocators conflict with y″, and c ≤ 2|A| for fast locks. So o's
+walk anchors below the fork and enters y's line.
+
+*Persistence.* Once every honest walker votes on y's line, the next frozen view has ≥ h > P/2 on
+it, so they stay.
+
+*Assembly at Q.* Every lock live at Q's casts has slot ≥ Q.slot − k ≥ s₀+k (fast expiry ≤ slot+k,
+slow = slot+k). The last manipulable slot is s₀−2, so every pre-GST lock is dead before s₀+k.
+- Two live post-GST locks are comparable, because an honest A-voter of the later one already
+  votes on the earlier one's line.
+- p's ⊤ view of slot Q−1 has every honest ballot on the deepest lock line, so p's head extends
+  every honest live lock.
+- Casters have the same counts as p at the deadline (§41c, item 1). Their anchors are ⪯ p's line,
+  so the walk reaches Q, the current-slot child.
+- Slow locks with |A| < c/2 (faulty seats abstaining) are not clipped. They need no clipping: by
+  persistence, their line is a prefix of every honest vote.
+
+**Not checked.** Viability and domain agreement between p and the casters. This is
+FrameWindow's role in stock (extra old blocks, §11; Q a viable head). It is assumed as in stock.
+
+**Decision for the manager.** The stock form holds only once (3′) lands. On the current main it is
+refuted by §39.
