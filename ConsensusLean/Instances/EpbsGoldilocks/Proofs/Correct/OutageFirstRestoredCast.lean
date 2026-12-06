@@ -15,7 +15,7 @@ the window start through its cast. A cast by the stop is on the pre-stop vote li
 source's origin; a later cast is carried by its own armed predecessor or cover writer
 (`outage_holder_cast_of_writer`), since `j₁ ≤ j₀ + k` keeps that writer's lock live.
 The slow writer never protects a genesis-rooted node, so a genesis-rooted source read
-above genesis PENDING is left open. -/
+with a FULL or EMPTY status is left open. -/
 
 public section
 
@@ -84,7 +84,10 @@ theorem outage_first_restored_cast (r : (epbsSystem ep V).Run) {avail : PayloadI
   by_cases stop : evtTime r i ≤ b₀
   · exact below.trans (kernel.voteLine σ P source _ i p v hp stop hσv)
   by_cases nonGenesis : a.root = ep.genesisRoot
-  · sorry
+  · by_cases hpend : a.status = .pending
+    · have he : a = ⟨ep.genesisRoot, .pending⟩ := by rw [← nonGenesis, ← hpend]
+      exact he ▸ hgv
+    sorry
   -- The caster is honest and awake from the window start through its cast.
   have hc : η - 1 ≤ c := le_max_right _ _
   obtain ⟨hhon, hawake⟩ := (Finset.mem_filter.mp hready).2
