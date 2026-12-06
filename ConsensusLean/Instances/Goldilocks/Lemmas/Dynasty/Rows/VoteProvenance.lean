@@ -328,12 +328,287 @@ private theorem pollBatch_voteIO (release : Fin sp.n → Time → Bool)
   · exact update _
   · rfl
 
+/-- Receipt bookkeeping queues only votes emitted by its actual native cuts;
+relaying an object does not manufacture an own-vote publication. -/
+private theorem processOne_outbox_vote (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈
+      (NodeAsChainShape.processOne (wireCodec sp binding io)
+        (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o).envelope.outbox) :
+    Body.vote data token ∈ st.envelope.outbox ∨
+      Body.vote data token ∈ emitted st.envelope.voteIO
+        (Simulation.processOneCuts io hs st o) := by
+  classical
+  have relay (st : Goldilocks.AsChainShape.State sp binding) (c : Prop) [Decidable c] :
+      (Goldilocks.AsChainShape.relayIf st c o).outbox = st.outbox := by
+    unfold Goldilocks.AsChainShape.relayIf
+    split <;> rfl
+  unfold NodeAsChainShape.processOne at hm
+  cases he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o with
+  | none => exact Or.inl (by simpa only [he] using hm)
+  | some e =>
+    simp only [he] at hm
+    cases e with
+    | tick x due => exact Or.inl hm
+    | restart => exact Or.inl hm
+    | block b =>
+      rw [Simulation.processOneCuts_block io hs st o b he]
+      dsimp only [AsChainShape.adapter, AsChainShape.apply] at hm
+      rw (config := { transparency := .default }) [relay] at hm
+      exact List.mem_append.mp hm
+    | message m =>
+      rw [Simulation.processOneCuts_message io hs st o m he]
+      exact List.mem_append.mp hm
+    | attestation a =>
+      rw [Simulation.processOneCuts_attestation io hs st o a he]
+      dsimp only [AsChainShape.adapter, AsChainShape.apply] at hm
+      rw (config := { transparency := .default }) [relay] at hm
+      exact List.mem_append.mp hm
+
+mutual
+private theorem visit_outbox_vote (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈
+      (NodeAsChainShape.visit (wireCodec sp binding io)
+        (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o).envelope.outbox) :
+    Body.vote data token ∈ st.envelope.outbox ∨
+      Body.vote data token ∈ emitted st.envelope.voteIO
+        (Simulation.visitCuts io hs st o) := by
+  classical
+  cases o with
+  | mk a m cs =>
+    rw [NodeAsChainShape.visit] at hm
+    rw [Simulation.visitCuts_mk]
+    dsimp only
+    split at hm
+    · rename_i h
+      rw [ite_eq_left h]
+      exact processOne_outbox_vote io hs st _ data token hm
+    · rename_i h
+      rw [ite_eq_right h]
+      rcases visitList_outbox_vote io hs _ cs data token hm with hm | hm
+      · rcases processOne_outbox_vote io hs st _ data token hm with hm | hm
+        · exact Or.inl hm
+        · exact Or.inr (by
+            simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+      · rw [processOne_voteIO] at hm
+        exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inr hm)
+
+private theorem visitList_outbox_vote (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (os : List (Wire sp.n binding)) (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈
+      (NodeAsChainShape.visitList (wireCodec sp binding io)
+        (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st os).envelope.outbox) :
+    Body.vote data token ∈ st.envelope.outbox ∨
+      Body.vote data token ∈ emitted st.envelope.voteIO
+        (Simulation.visitListCuts io hs st os) := by
+  cases os with
+  | nil => exact Or.inl hm
+  | cons o os =>
+    rw [NodeAsChainShape.visitList] at hm
+    rw [Simulation.visitListCuts_cons]
+    rcases visitList_outbox_vote io hs _ os data token hm with hm | hm
+    · rcases visit_outbox_vote io hs st o data token hm with hm | hm
+      · exact Or.inl hm
+      · exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+    · rw [visit_voteIO] at hm
+      exact Or.inr (by
+        simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inr hm)
+end
+
+private theorem tick_outbox_vote (sign release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈
+      (NodeAsChainShape.nodeTick (AsChainShape.adapter sign release) st).envelope.outbox) :
+    Body.vote data token ∈ st.envelope.outbox ∨
+      Body.vote data token ∈ emitted st.envelope.voteIO (Simulation.tickCuts st) := by
+  classical
+  unfold NodeAsChainShape.nodeTick at hm
+  rw [Simulation.tickCuts_eq]
+  dsimp only [AsChainShape.adapter] at hm
+  by_cases h : sp.toParams.IsPublic st.envelope.now
+  · rw (config := { transparency := .default }) [ite_eq_left h] at hm ⊢
+    exact List.mem_append.mp hm
+  · rw (config := { transparency := .default }) [ite_eq_right h] at hm
+    exact Or.inl hm
+
+private theorem propose_outbox (io : VoteAuth sp.n binding)
+    (sign release : Fin sp.n → Time → Bool) (st : AsChainShape.State sp R binding)
+    (slot : Blocks.Slot) :
+    (NodeAsChainShape.propose (wireCodec sp binding io)
+      (AsChainShape.adapter sign release) st slot).1.envelope.outbox = st.envelope.outbox := by
+  unfold NodeAsChainShape.propose
+  dsimp only
+  split <;> rfl
+
+private theorem update_outbox_vote (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈
+      (NodeAsChainShape.fgUpdate (AsChainShape.adapter (fun _ _ => true) release)
+        st).envelope.outbox) : Body.vote data token ∈ st.envelope.outbox := by
+  classical
+  unfold NodeAsChainShape.fgUpdate at hm
+  dsimp only at hm
+  split at hm
+  · exact hm
+  · split at hm
+    · exact hm
+    · dsimp only [AsChainShape.adapter] at hm
+      split at hm
+      · rcases List.mem_append.mp hm with hm | hm
+        · exact hm
+        · simp only [List.mem_singleton, reduceCtorEq] at hm
+      · exact hm
+
+private theorem pollBatch_outbox_vote (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) (t : Time) (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈ (AsChainShape.pollBatch release st t).1.envelope.outbox) :
+    Body.vote data token ∈ st.envelope.outbox := by
+  classical
+  unfold AsChainShape.pollBatch at hm
+  dsimp only at hm
+  split at hm <;> split at hm
+  · have h := update_outbox_vote release _ data token (List.mem_of_mem_drop hm)
+    exact h
+  · exact List.mem_of_mem_drop hm
+  · have h := update_outbox_vote release _ data token (List.mem_of_mem_drop hm)
+    exact h
+  · exact List.mem_of_mem_drop hm
+
+private theorem recordBlock_outbox_vote
+    (st : AsChainShape.State sp R binding) (k : Fin sp.n) (h : Blocks.Header Info)
+    (hs : List (Blocks.Header Info × Nat)) (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈
+      (NodeAsChainShape.recordBlock (wireCodec sp binding st.envelope.voteIO)
+        (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) st k h hs).envelope.outbox) :
+    Body.vote data token ∈ st.envelope.outbox ∨
+      Body.vote data token ∈ emitted st.envelope.voteIO
+        (Simulation.recordBlockCuts st k h hs) := by
+  unfold NodeAsChainShape.recordBlock at hm
+  rw [Simulation.recordBlockCuts_eq]
+  dsimp only at hm
+  cases he : (wireCodec sp binding st.envelope.voteIO).decode h.info with
+  | none => exact Or.inl (by simpa only [he] using hm)
+  | some ap =>
+    rcases ap with ⟨atts, p⟩
+    cases hd : Goldilocks.NodeAsChainShape.rootOf hs h with
+    | none => exact Or.inl (by simpa only [he, hd] using hm)
+    | some d =>
+      simp only [he, hd] at hm ⊢
+      exact List.mem_append.mp hm
+
+private theorem recordOwn_outbox_vote (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (hs : List (Blocks.Header Info × Nat))
+    (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈ (AsChainShape.recordOwn st o hs).envelope.outbox) :
+    Body.vote data token ∈ st.envelope.outbox ∨
+      Body.vote data token ∈ emitted st.envelope.voteIO (Simulation.recordOwnCuts st o hs) := by
+  unfold AsChainShape.recordOwn at hm
+  rw [Simulation.recordOwnCuts_eq]
+  split at hm
+  · exact Or.inl hm
+  · exact recordBlock_outbox_vote st _ _ hs data token hm
+  · exact Or.inl hm
+
 end Receipt
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+private theorem vote_of_timed_cut {i : Nat}
+    {ev : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some ev) {t : Time}
+    {l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn))}
+    (hl : (t, Cut.ac l) ∈ Simulation.timedCutsAt S P rho hn ev.node i)
+    {em} (hem : em ∈ l.emits) :
+    ∃ k < Simulation.nativeCutMap S P rho hn (i + 1),
+      AC.VoteAt (Simulation.nativeACTrace S P rho hn) (rho.ownKey ev.node) k em := by
+  obtain ⟨j, hj, hjl⟩ := List.getElem_of_mem hl
+  have hg : (Simulation.timedCutsAt S P rho hn ev.node i)[j]? = some (t, .ac l) := by
+    rw [List.getElem?_eq_getElem hj, hjl]
+  have ha := Simulation.nativeTrace_at S P rho hn he hg
+  refine ⟨Simulation.nativeCutMap S P rho hn i + j, ?_, l, ?_, hem⟩
+  · rw [Simulation.nativeCutMap_succ, Simulation.nativeEventAddresses_length S P rho hn he]
+    omega
+  · rw [Simulation.nativeACTrace_callAt]
+    exact ⟨ha.1, ha.2.2.2.2.1⟩
+
+omit [DecidableEq V] in
+private theorem act_outbox_vote
+    (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈
+      ((((protoOf (compiled (AsChainShape.goldilocks S P)) E).act st d).1).1 hn).envelope.outbox) :
+    Body.vote data token ∈ (st.1 hn).envelope.outbox ∨
+      Body.vote data token ∈ emitted (st.1 hn).envelope.voteIO
+        (Simulation.actCuts S P hn st d) := by
+  cases d with
+  | act s k => exact Or.inl hm
+  | propose s hs =>
+    dsimp only [protoOf, compiled, compile, withMempool,
+      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Goldilocks.NodeAsChainShape.familyOps] at hm
+    rw [dite_eq_left hn] at hm
+    dsimp only [AsChainShape.nodeOps] at hm
+    rw [propose_outbox] at hm
+    exact Or.inl hm
+  | pollPropose t =>
+    dsimp only [protoOf, compiled, compile, withMempool,
+      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Goldilocks.NodeAsChainShape.familyOps] at hm
+    rw [dite_eq_left hn] at hm
+    rw [Simulation.actCuts_pollPropose]
+    exact tick_outbox_vote _ _ _ data token hm
+  | poll t =>
+    dsimp only [protoOf, compiled, compile,
+      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Goldilocks.NodeAsChainShape.familyOps] at hm
+    rw [dite_eq_left hn] at hm
+    exact Or.inl (pollBatch_outbox_vote _ _ (t : Time) data token hm)
+
+omit [DecidableEq V] in
+private theorem releaseAll_outbox_vote (k : Model.Key (Model.pubOf E))
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (cs : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈
+      ((Model.releaseAll (protoOf (compiled (AsChainShape.goldilocks S P)) E)
+        rho.hash k nd cs).1.st.1 hn).envelope.outbox) :
+    Body.vote data token ∈ (nd.st.1 hn).envelope.outbox ∨
+      Body.vote data token ∈ emitted (nd.st.1 hn).envelope.voteIO
+        (Simulation.releaseCuts S P rho hn k nd cs) := by
+  induction cs generalizing nd with
+  | nil => exact Or.inl hm
+  | cons c cs ih =>
+    rw [Model.releaseAll] at hm
+    rw [Simulation.releaseCuts_cons]
+    split at hm
+    · rename_i h
+      rw [ite_eq_left h]
+      rcases ih _ hm with hm | hm
+      · rcases recordOwn_outbox_vote (nd.st.1 hn) c (Model.digests rho.hash c)
+          data token hm with hm | hm
+        · exact Or.inl hm
+        · exact Or.inr (by
+            simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+      · have hv := recordOwn_voteIO (nd.st.1 hn) c (Model.digests rho.hash c)
+        change Body.vote data token ∈ emitted
+          (AsChainShape.recordOwn (nd.st.1 hn) c (Model.digests rho.hash c)).envelope.voteIO
+          _ at hm
+        rw [hv] at hm
+        exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inr hm)
+    · rename_i h
+      rw [ite_eq_right h]
+      exact ih nd hm
 
 omit [DecidableEq V] in
 private theorem act_voteIO
@@ -366,6 +641,76 @@ private theorem act_voteIO
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact pollBatch_voteIO _ _ (t : Time)
+
+omit [DecidableEq V] in
+private theorem dutyStep_outbox_vote (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈ ((rho.dutyStep v nd d).1.st.1 hn).envelope.outbox) :
+    Body.vote data token ∈ (nd.st.1 hn).envelope.outbox ∨
+      Body.vote data token ∈ emitted (nd.st.1 hn).envelope.voteIO
+        (Simulation.dutyCuts S P rho hn v nd d) := by
+  unfold Model.Run.dutyStep at hm
+  rw [Simulation.dutyCuts_eq]
+  split at hm
+  · rename_i h
+    rw [ite_eq_left h]
+    rcases releaseAll_outbox_vote S P rho hn _ _ _ data token hm with hm | hm
+    · rcases act_outbox_vote S P hn nd.st d data token hm with hm | hm
+      · exact Or.inl hm
+      · exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+    · rw [act_voteIO] at hm
+      exact Or.inr (by
+        simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inr hm)
+  · exact Or.inl hm
+
+omit [DecidableEq V] in
+private theorem releaseAll_voteIO (k : Model.Key (Model.pubOf E))
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (cs : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) :
+    ((Model.releaseAll (protoOf (compiled (AsChainShape.goldilocks S P)) E)
+      rho.hash k nd cs).1.st.1 hn).envelope.voteIO = (nd.st.1 hn).envelope.voteIO := by
+  apply Model.releaseAll_invariant (fun st :
+    (protoOf (compiled (AsChainShape.goldilocks S P)) E).State =>
+    (st.1 hn).envelope.voteIO = (nd.st.1 hn).envelope.voteIO) rho.hash k nd cs
+  · intro st o hs _ h
+    exact (recordOwn_voteIO (st.1 hn) o hs).trans h
+  · rfl
+
+omit [DecidableEq V] in
+private theorem dutyStep_voteIO (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    ((rho.dutyStep v nd d).1.st.1 hn).envelope.voteIO = (nd.st.1 hn).envelope.voteIO := by
+  unfold Model.Run.dutyStep
+  split
+  · exact (releaseAll_voteIO S P rho hn _ _ _).trans (act_voteIO S P hn nd.st d)
+  · rfl
+
+omit [DecidableEq V] in
+private theorem runDuties_outbox_vote (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (data : WireVote) (token : Nat)
+    (hm : Body.vote data token ∈ ((rho.runDuties v nd ds).1.st.1 hn).envelope.outbox) :
+    Body.vote data token ∈ (nd.st.1 hn).envelope.outbox ∨
+      Body.vote data token ∈ emitted (nd.st.1 hn).envelope.voteIO
+        (Simulation.dutiesCuts S P rho hn v nd ds) := by
+  induction ds generalizing nd with
+  | nil => exact Or.inl hm
+  | cons d ds ih =>
+    rw [rho.runDuties_cons] at hm
+    rw [Simulation.dutiesCuts_cons]
+    rcases ih _ hm with hm | hm
+    · rcases dutyStep_outbox_vote S P rho hn v nd d data token hm with hm | hm
+      · exact Or.inl hm
+      · exact Or.inr (by
+          simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inl hm)
+    · rw [dutyStep_voteIO] at hm
+      exact Or.inr (by
+        simpa only [emitted, List.flatMap_append, List.mem_append] using Or.inr hm)
 
 /-- Actual receipt credentials are the receiver's installed engine credentials,
 through restarts, recursive receipts and late publication. -/
