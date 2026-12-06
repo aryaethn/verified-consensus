@@ -346,8 +346,9 @@ theorem recentHealedCall_domain_pending (clean : CleanRun r) {g aR z : Time} {u 
     | pending => exact .refl
     | full => exact .single ⟨X, hXH, hXr, Or.inl ⟨rfl, hXr.symm, by simp⟩⟩
     | empty => exact .single ⟨X, hXH, hXr, Or.inl ⟨rfl, hXr.symm, by simp⟩⟩
-  exact recentHealedCall_domain (x := ⟨x.root, .pending⟩) clean drained adm hHigh hseed hslot hσ (runExtends_trans hpx hxs)
-    hk hkz hej hjk he hc hw (runExtends_trans hpx hxw) hroot (fun h => Status.noConfusion h)
+  exact recentHealedCall_domain (x := ⟨x.root, .pending⟩) clean drained adm hHigh hseed hslot hσ
+    (runExtends_trans hpx hxs) hk hkz hej hjk he hc hw (runExtends_trans hpx hxw) hroot
+    (fun h => Status.noConfusion h)
 
 end Consensus.EpbsGoldilocks
 
