@@ -246,16 +246,12 @@ end ReadPoints
 section ReadPointsWarm
 
 variable (service : RegimeService ep V)
-    (nonGenesis : ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x},
-      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
-      ACServiceBefore r b₀ → ReadyRead ep r x T →
-      OutageOriginNonGenesis r T b₀ (confirmedRead r x T))
     (produce : ∀ {r : (epbsSystem ep V).Run} {avail T b₀ b₁ x},
       CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
       ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
       PrefixKernel r b₀ → ∀ {σ : Nat} {P : Node},
       OriginBy r b₀ σ P → 4 * r.1.ΔAC * σ ≤ T →
-      RunExtends r (confirmedRead r x T) P → P.root ≠ ep.genesisRoot →
+      RunExtends r (confirmedRead r x T) P →
       let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
       let sp := clock ep (Model.pubOf r.1) hn
       let j₁ := ProtocolBlocks.outageRestoredLabel sp b₁
@@ -277,7 +273,7 @@ variable (service : RegimeService ep V)
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
       WarmWindowInputs r g s₀ N M top J)
 
-include service nonGenesis produce warm
+include service produce warm
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
@@ -292,7 +288,7 @@ gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity fr
 rows are the proved `nonFraming`, `finalMonotone`, `finalAccountable` and `localReadPoint`; the
 Sleepy deadline casts are `sleepyDeadlineCast`; the Sleepy layer is `anchoredFrames_of_sleepy`,
 `outputProvenance`, `sourceProvenance` and `proposalCoverage_of_sleepy`; outage persistence goes
-through B's `outageReadPoint_of_joint` (named inputs `nonGenesis` and `produce`, E's post-window
+through B's `outageReadPoint_of_joint` (named input `produce`, E's post-window
 producer). -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
@@ -343,7 +339,7 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service) hr)
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localReadPoint)
-    (persists_of_outageReadPoint service (outageReadPoint_of_joint nonGenesis produce))
+    (persists_of_outageReadPoint service (outageReadPoint_of_joint produce))
     hfg htimeout
 
 end ReadPointsWarm
