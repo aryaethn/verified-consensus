@@ -299,7 +299,8 @@ private theorem slot_start_row_exclusion
     hvote ⟨ell, hcast⟩ hes).1
   omega
 
-private theorem accepted_row_origin_not_current
+/-- An accepted signed row excludes an earlier same-slot optimistic lock. -/
+theorem selected_accepted_row_origin_not_current
     (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
     {acIni : Fin sp.n → AC.ACState sp.n}
     (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acIni)
@@ -384,8 +385,86 @@ theorem selected_held_row_origin_label_lt
   · subst W
     cases ha
   · have hA' : tr.AcceptAt y i W := ((Trace.upTo_callAt tr).mp hA).2
-    exact accepted_row_origin_not_current hrun hac hK calendar events hv hy hc hA'
+    exact selected_accepted_row_origin_not_current hrun hac hK calendar events hv hy hc hA'
       hik ha hs hdk hrd hg hnomsg hpre hopt
+
+/-- A high self-naming left entry retains the actual honest signing and its origin. -/
+theorem selected_left_entry_origin_of_rows_geometry
+    {horizon : Time} (G : HeldStoreGeometry horizon tr H)
+    (S : SelectedSourceCalls tr H horizon) (hp : Compose.EventPairing labels)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (hU : Coherent (tr.HonestBlocksAt H))
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    {g t : Time} {y : Fin sp.n} {k c : Nat}
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < k, tr.time q ≤ t) (hy : y ∈ H t)
+    (hz0 : 0 ≤ Healing.cutZ sp.toParams g) (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g t)
+    {E : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hE : E ∈ (tr.state y k).fg.tree)
+    (hET : ((tr.state y k).fg.σ E.root).Th = E.root)
+    (hEh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y k).fg.σ E.root).h)
+    (hrow : ∃ W ∈ (tr.state y k).fg.tree, ∃ att ∈ W.fgPayload,
+      att.val ∈ H (max (Healing.cutZ sp.toParams g) t) ∧
+      att.h = ((tr.state y k).fg.σ E.root).h ∧
+      att.T = ((tr.state y k).fg.σ E.root).Th) :
+    ∃ W ∈ (tr.state y k).fg.tree, ∃ att ∈ W.fgPayload, ∃ d < k,
+      tr.SignAt att.val d att ∧ att.val ∈ H t ∧ att.T = E.root ∧
+      ∃ r < d, ∃ l O, Healing.Growing.HighOrigin tr H g att.val r l O ∧
+        Anc (tr.HonestBlocksAt H) E O := by
+  obtain ⟨W, hW, att, ha, hav, hah, haT⟩ := hrow
+  have haE := haT.trans hET
+  obtain ⟨d, hdk, hs, hvd, _, _, _⟩ := selected_observed_row_entry_of_geometry G S hU hrun
+    ht le_rfl htb hle hy hE hW ha haE (hrun.antitone (le_max_right _ _) hav)
+  have hdt := hle d hdk
+  have hv := hrun.antitone (max_le_max le_rfl hdt) hav
+  obtain ⟨r, hrd, l, O, ho, E', hE', hEr, hEO, _⟩ :=
+    selected_high_signed_entry_origin_of_geometry G S hp hrun hac hini hz0 hzb hsnap
+      hv hs (hdt.trans htb) (hah ▸ hEh) (fun D hD => hdt.trans (hq D hD))
+  have hvr := hrun.antitone (hrun.time_mono hrd.le) hvd
+  have hr0 := hrun.time_nonneg r
+  have hpre : ∀ q < r, tr.time q ≤ tr.time r := fun _ hqr => hrun.time_mono hqr.le
+  have he : E' = E := hU.1 ⟨att.val, r, tr.time r, hr0, hpre, hvr, hE'⟩
+    ⟨y, k, t, ht, hle, hy, hE⟩ (hEr.trans haE)
+  exact ⟨W, hW, att, ha, d, hdk, hs, hrun.antitone (le_max_right _ _) hav,
+    haE, r, hrd, l, O, ho, he ▸ hEO⟩
+
+/-- The retained left-entry origin has a strictly older label than the actual vote. -/
+theorem selected_left_entry_vote_origin_of_rows_geometry
+    {horizon : Time} (G : HeldStoreGeometry horizon tr H)
+    (S : SelectedSourceCalls tr H horizon) (hp : Compose.EventPairing labels)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (hU : Coherent (tr.HonestBlocksAt H))
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acIni)
+    {K : AC.CommitteeDict sp.n} (hK : Compose.Growing.CommitteeFacts tr H K)
+    (events : Compose.SelectedEventLaws tr H labels) (calendar : Compose.TickCalendar labels)
+    {g : Time} {y : Fin sp.n} {k c : Nat}
+    (hy : y ∈ H (tr.time k)) (hkb : tr.time k ≤ horizon)
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y k ell e)
+    (hz0 : 0 ≤ Healing.cutZ sp.toParams g) (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time k))
+    {E : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hE : E ∈ (tr.state y k).fg.tree)
+    (hET : ((tr.state y k).fg.σ E.root).Th = E.root)
+    (hEh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y k).fg.σ E.root).h)
+    (hrow : ∃ W ∈ (tr.state y k).fg.tree, ∃ att ∈ W.fgPayload,
+      att.val ∈ H (max (Healing.cutZ sp.toParams g) (tr.time k)) ∧
+      att.h = ((tr.state y k).fg.σ E.root).h ∧
+      att.T = ((tr.state y k).fg.σ E.root).Th) :
+    ∃ v r l O, Healing.Growing.HighOrigin tr H g v r l O ∧ r < k ∧
+      l < e.msg.slot ∧ Anc (tr.HonestBlocksAt H) E O := by
+  obtain ⟨W, hW, att, ha, d, hdk, hs, hv, _, r, hrd, l, O, ho, hEO⟩ :=
+    selected_left_entry_origin_of_rows_geometry G S hp hrun hU hac.localRun hac.vstart
+      (hrun.time_nonneg k) hkb (fun q hq => hrun.time_mono hq.le) hy
+      hz0 hzb hsnap hq hE hET hEh hrow
+  have hl := selected_held_row_origin_label_lt hrun hac hK calendar events hv hy hc
+    hW ha hs hdk.le hrd ho
+  exact ⟨att.val, r, l, O, ho, hrd.trans hdk, hl, hEO⟩
 
 end Consensus.Goldilocks.Generic
 end
