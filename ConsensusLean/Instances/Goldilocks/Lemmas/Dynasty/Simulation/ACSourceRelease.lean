@@ -174,7 +174,7 @@ theorem acCall_pool_insertion_queued (st : AsChainShape.State sp R binding) orig
 
 /-- Fresh native admissions have a carried object when each actual emission
 has its own token. Received admissions retain their actual receipt object. -/
-theorem apply_voteForward_exists (st : AsChainShape.State sp R binding) origin
+private theorem apply_voteForward_exists (st : AsChainShape.State sp R binding) origin
     (r : NodeState (goldilocksNode sp) R × List (Cut (goldilocksNode sp)))
     (m : AC.Vote sp.n) (l : ACLabel (goldilocksNode sp)) (hl : .ac l ∈ r.2)
     (hsource : l.call = .message m ∨ ∃ e ∈ l.emits, e.msg = m)
@@ -204,7 +204,7 @@ theorem apply_voteForward_exists (st : AsChainShape.State sp R binding) origin
 
 /-- A non-restart native AC call needs no separate successful wire lookup:
 its emitted tokens or its received object supply every fresh queued vote. -/
-theorem acCall_pool_insertion_exists (st : AsChainShape.State sp R binding) origin
+private theorem acCall_pool_insertion_exists (st : AsChainShape.State sp R binding) origin
     (c : (goldilocksNode sp).Call) (hc : c ≠ .restart) (m : AC.Vote sp.n)
     (hold : m ∉ st.node.ac.pool m.slot)
     (hnew : m ∈ (Node.acCall st.envelope.self st.node st.envelope.now c).1.ac.pool m.slot)
@@ -228,7 +228,7 @@ theorem acCall_pool_insertion_exists (st : AsChainShape.State sp R binding) orig
 
 /-- A successful dynasty block handler queues every fresh vote under the
 same own-token gate as the unchanged AC handler. -/
-theorem onBlock_pool_insertion_queued (st : AsChainShape.State sp R binding)
+private theorem onBlock_pool_insertion_queued (st : AsChainShape.State sp R binding)
     (hg : ∀ m : AC.Vote sp.n, st.node.ac.mayVote m.slot = true →
       ∃ z, ownToken st.envelope.voteIO m = some z)
     (B : Blk sp) (m : AC.Vote sp.n) (hold : m ∉ st.node.ac.pool m.slot)
@@ -263,7 +263,7 @@ theorem onBlock_pool_insertion_queued (st : AsChainShape.State sp R binding)
         · exact Or.inl h
 
 /-- A received AC message uses its real wire origin for any fresh admission. -/
-theorem onMessage_pool_insertion_queued (st : AsChainShape.State sp R binding)
+private theorem onMessage_pool_insertion_queued (st : AsChainShape.State sp R binding)
     (hg : ∀ m : AC.Vote sp.n, st.node.ac.mayVote m.slot = true →
       ∃ z, ownToken st.envelope.voteIO m = some z)
     (o : Wire sp.n binding) (v m : AC.Vote sp.n) (hold : m ∉ st.node.ac.pool m.slot)
@@ -277,7 +277,7 @@ theorem onMessage_pool_insertion_queued (st : AsChainShape.State sp R binding)
     exact ⟨o, rfl⟩
 
 /-- Public ticks retain every fresh native AC vote in the forwarding queue. -/
-theorem nodeTick_pool_insertion_queued (st : AsChainShape.State sp R binding) sign release
+private theorem nodeTick_pool_insertion_queued (st : AsChainShape.State sp R binding) sign release
     (hg : ∀ m : AC.Vote sp.n, st.node.ac.mayVote m.slot = true →
       ∃ z, ownToken st.envelope.voteIO m = some z)
     (m : AC.Vote sp.n) (hold : m ∉ st.node.ac.pool m.slot)
@@ -408,7 +408,7 @@ end
 mutual
 /-- Recursive native receipt dispatch retains a forwarding entry for every
 fresh pool insertion, including admissions in carried descendants. -/
-theorem visit_pool_insertion_queued (io : VoteAuth sp.n binding) hs
+private theorem visit_pool_insertion_queued (io : VoteAuth sp.n binding) hs
     (st : AsChainShape.State sp R binding)
     (hg : ∀ m : AC.Vote sp.n, st.node.ac.mayVote m.slot = true →
       ∃ z, ownToken st.envelope.voteIO m = some z)
@@ -441,7 +441,7 @@ theorem visit_pool_insertion_queued (io : VoteAuth sp.n binding) hs
         rw [htime] at hw
         exact ⟨w, hw⟩
 
-theorem visitList_pool_insertion_queued (io : VoteAuth sp.n binding) hs
+private theorem visitList_pool_insertion_queued (io : VoteAuth sp.n binding) hs
     (st : AsChainShape.State sp R binding)
     (hg : ∀ m : AC.Vote sp.n, st.node.ac.mayVote m.slot = true →
       ∃ z, ownToken st.envelope.voteIO m = some z)
@@ -483,7 +483,7 @@ theorem process_pool_insertion_queued (st : AsChainShape.State sp R binding) o h
   visit_pool_insertion_queued _ hs st hg o m hold hnew
 
 /-- Recording the engine's own block also retains any newly admitted vote. -/
-theorem recordOwn_pool_insertion_queued (st : AsChainShape.State sp R binding) o hs
+private theorem recordOwn_pool_insertion_queued (st : AsChainShape.State sp R binding) o hs
     (hg : ∀ m : AC.Vote sp.n, st.node.ac.mayVote m.slot = true →
       ∃ z, ownToken st.envelope.voteIO m = some z)
     (m : AC.Vote sp.n) (hold : m ∉ st.node.ac.pool m.slot)
@@ -501,7 +501,7 @@ theorem recordOwn_pool_insertion_queued (st : AsChainShape.State sp R binding) o
 
 /-- Native application retains the canonical carried vote and its actual
 origin, or the same-token ordinary body that it queues for publication. -/
-theorem apply_voteForward_obj (st : AsChainShape.State sp R binding) origin r
+private theorem apply_voteForward_obj (st : AsChainShape.State sp R binding) origin r
     (t : Time) (m : AC.Vote sp.n) (w : Wire sp.n binding)
     (h : (t, m, w) ∈ (AsChainShape.apply st origin r).envelope.voteForwards) :
     (t, m, w) ∈ st.envelope.voteForwards ∨
@@ -598,7 +598,7 @@ private theorem processOne_voteForward_obj (io : VoteAuth sp.n binding) hs
 mutual
 /-- Every carried vote queued during native recursive processing is either
 already accounted for, an own pending body, or an object of this receipt. -/
-theorem visit_voteForward_obj (io : VoteAuth sp.n binding) hs
+private theorem visit_voteForward_obj (io : VoteAuth sp.n binding) hs
     (L : Set (Wire sp.n binding)) (st : AsChainShape.State sp R binding)
     (o : Wire sp.n binding) (ho : ∀ w, Model.Obj.Contains o w → w ∈ L)
     (hbase : ∀ q ∈ st.envelope.voteForwards, ∃ z, q.2.2 = voteObj q.2.1 z ∧
@@ -632,7 +632,7 @@ theorem visit_voteForward_obj (io : VoteAuth sp.n binding) hs
       intro c hc w hw
       exact ho w (Model.Obj.Contains.step hc hw)
 
-theorem visitList_voteForward_obj (io : VoteAuth sp.n binding) hs
+private theorem visitList_voteForward_obj (io : VoteAuth sp.n binding) hs
     (L : Set (Wire sp.n binding)) (st : AsChainShape.State sp R binding)
     (os : List (Wire sp.n binding))
     (hos : ∀ o ∈ os, ∀ w, Model.Obj.Contains o w → w ∈ L)
@@ -684,7 +684,7 @@ private theorem processOneCuts_not_restart (io : VoteAuth sp.n binding) hs
 mutual
 /-- Receipt traversal contains no restart cuts; pool retention can therefore
 be used on either side of any internal admission. -/
-theorem visitCuts_not_restart (io : VoteAuth sp.n binding) hs
+private theorem visitCuts_not_restart (io : VoteAuth sp.n binding) hs
     (st : AsChainShape.State sp R binding) (o : Wire sp.n binding) l
     (hl : Cut.ac l ∈ visitCuts io hs st o) : l.call ≠ .restart := by
   classical
@@ -698,7 +698,7 @@ theorem visitCuts_not_restart (io : VoteAuth sp.n binding) hs
       · exact processOneCuts_not_restart io hs st _ l hl
       · exact visitListCuts_not_restart io hs _ cs l hl
 
-theorem visitListCuts_not_restart (io : VoteAuth sp.n binding) hs
+private theorem visitListCuts_not_restart (io : VoteAuth sp.n binding) hs
     (st : AsChainShape.State sp R binding) (os : List (Wire sp.n binding)) l
     (hl : Cut.ac l ∈ visitListCuts io hs st os) : l.call ≠ .restart := by
   cases os with
@@ -711,7 +711,7 @@ theorem visitListCuts_not_restart (io : VoteAuth sp.n binding) hs
 end
 
 /-- Every prefix of native non-restart cuts retains the initial AC pool. -/
-theorem cutFold_pool_mono (self : Fin sp.n) (t : Time)
+private theorem cutFold_pool_mono (self : Fin sp.n) (t : Time)
     (st : NodeState (goldilocksNode sp) R) (cs : List (Cut (goldilocksNode sp)))
     (hnr : ∀ l, Cut.ac l ∈ cs → l.call ≠ .restart) (s : Nat) :
     st.ac.pool s ⊆ (cs.foldl (Node.cutPost AsChainShape.encodeAC self t) st).ac.pool s := by
@@ -807,7 +807,7 @@ theorem visit_outbox (io : VoteAuth sp.n binding) hs
     · rw [visitList_outbox, processOne_outbox, processOne_voteIO, emitted_append,
         List.append_assoc]
 
-theorem visitList_outbox (io : VoteAuth sp.n binding) hs
+private theorem visitList_outbox (io : VoteAuth sp.n binding) hs
     (st : AsChainShape.State sp R binding) (os : List (Wire sp.n binding)) :
     (NodeAsChainShape.visitList (wireCodec sp binding io)
       (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st os).envelope.outbox =
@@ -912,7 +912,7 @@ theorem visit_ownVote (io : VoteAuth sp.n binding) hs
           (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st (.mk a m cs)) cs (by
         simpa only [hself, hio] using processOne_ownVote io hs st (.mk a m cs) hbase)
 
-theorem visitList_ownVote (io : VoteAuth sp.n binding) hs
+private theorem visitList_ownVote (io : VoteAuth sp.n binding) hs
     (st : AsChainShape.State sp R binding) (os : List (Wire sp.n binding))
     (hbase : ∀ m : AC.Vote sp.n, ∀ z, Body.vote (encodeVote m) z ∈ st.envelope.outbox →
       m.val = st.envelope.self ∧ ownToken st.envelope.voteIO m = some z) :
@@ -935,7 +935,7 @@ end
 
 /-- A whole native receipt preserves the seen-or-pending canonical vote
 inventory, including when a refused block stops descent into its children. -/
-theorem process_voteForward_obj (st : AsChainShape.State sp R binding) o hs
+private theorem process_voteForward_obj (st : AsChainShape.State sp R binding) o hs
     (seen : List (Wire sp.n binding))
     (hbase : ∀ q ∈ st.envelope.voteForwards, ∃ z, q.2.2 = voteObj q.2.1 z ∧
       (Body.vote (encodeVote q.2.1) z ∈ st.envelope.outbox ∨
@@ -1012,7 +1012,7 @@ private theorem recordOwn_data_voteForwards
 
 /-- A selected poll empties the forwarding queue, independently of release
 success. Its data candidates cannot add a fresh own-block admission. -/
-theorem dutyStep_poll_voteForwards (v : V)
+private theorem dutyStep_poll_voteForwards (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) t
     (hsel : rho.ownKey v ∈ rho.sel .poll) :
     ((rho.dutyStep v nd (.poll t)).1.st.1 hn).envelope.voteForwards = [] := by
@@ -1284,7 +1284,7 @@ variable [DecidableEq V]
 
 /-- Native engine boundaries contain no pending vote-forward entries.
 This is a queue fact only: successful publication is proved separately. -/
-theorem stateAt_voteForwards_empty (hv : rho.ExecutionValid) (v : V) (i : Nat) :
+private theorem stateAt_voteForwards_empty (hv : rho.ExecutionValid) (v : V) (i : Nat) :
     (stateAt S P rho hn v i).envelope.voteForwards = [] := by
   induction i with
   | zero => rfl

@@ -131,7 +131,7 @@ theorem stateAt_voteIO (v : V) (i : Nat) :
 
 /-- Every actual native engine boundary supplies own tokens for all slots
 permitted by the installed AC gate, not only for an already observed emission. -/
-theorem stateAt_voteGate (hv : rho.ExecutionValid) (v : V) (i : Nat)
+private theorem stateAt_voteGate (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (m : AC.Vote (Fintype.card V))
     (hm : (stateAt S P rho hn v i).node.ac.mayVote m.slot = true) :
     ∃ z, ownToken (stateAt S P rho hn v i).envelope.voteIO m = some z := by
@@ -153,7 +153,7 @@ theorem stateAt_voteGate (hv : rho.ExecutionValid) (v : V) (i : Nat)
 
 /-- Every fresh admission during an actual native receipt has a forwarding
 entry; the execution's installed participation discharges the token gate. -/
-theorem stateAt_process_pool_insertion_queued (hv : rho.ExecutionValid) (v : V) (i : Nat)
+private theorem stateAt_process_pool_insertion_queued (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (o : Wire (Fintype.card V) S.vote) hs (m : AC.Vote (Fintype.card V))
     (hold : m ∉ (stateAt S P rho hn v i).node.ac.pool m.slot)
     (hnew : m ∈ (AsChainShape.process (stateAt S P rho hn v i) o hs).node.ac.pool m.slot) :
@@ -164,7 +164,7 @@ theorem stateAt_process_pool_insertion_queued (hv : rho.ExecutionValid) (v : V) 
 
 /-- A fresh native receipt admission publishes its forwarding envelope in the
 same delivery event. The installed issuer discharges the pending own-vote gate. -/
-theorem delivery_pool_insertion_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
+private theorem delivery_pool_insertion_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (o : Wire (Fintype.card V) S.vote) (t : Time)
     (he : rho.events[i]? = some (.deliver v o t)) (m : AC.Vote (Fintype.card V))
     (hold : m ∉ (stateAt S P rho hn v i).node.ac.pool m.slot)
@@ -196,7 +196,7 @@ theorem delivery_pool_insertion_released (hv : rho.ExecutionValid) (v : V) (i : 
 
 /-- An internal native receipt insertion is published in the same event,
 not only insertions visible when comparing the whole receipt's endpoints. -/
-theorem delivery_cut_insertion_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
+private theorem delivery_cut_insertion_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (o : Wire (Fintype.card V) S.vote) (t : Time)
     (he : rho.events[i]? = some (.deliver v o t)) (k : Nat) (m : AC.Vote (Fintype.card V))
     (hold : m ∉ (((visitCuts (stateAt S P rho hn v i).envelope.voteIO
@@ -217,7 +217,7 @@ theorem delivery_cut_insertion_released (hv : rho.ExecutionValid) (v : V) (i : N
 /-- A native flattened fresh insertion inside recursive receipt dispatch
 publishes in that same delivery. The cut index is the real receipt prefix,
 not an independently supplied endpoint state. -/
-theorem native_receipt_insertion_released (hv : rho.ExecutionValid)
+private theorem native_receipt_insertion_released (hv : rho.ExecutionValid)
     {v : V} {i j : Nat} {o : Wire (Fintype.card V) S.vote} {t : Time}
     (he : rho.events[i]? = some (.deliver v o t))
     (hj : j < (visitCuts (stateAt S P rho hn v i).envelope.voteIO
@@ -251,7 +251,7 @@ theorem native_receipt_insertion_released (hv : rho.ExecutionValid)
 
 /-- Every actual emission in a native receipt is released by that receipt's
 trailing poll; it need not also qualify as a fresh final-pool insertion. -/
-theorem delivery_emission_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
+private theorem delivery_emission_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (o : Wire (Fintype.card V) S.vote) (t : Time)
     (he : rho.events[i]? = some (.deliver v o t))
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
@@ -317,7 +317,7 @@ theorem delivery_emission_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
 /-- A canonical own vote at a scheduled poll head is published in that tick.
 The role and dependency guards are discharged at the actual duty, not assumed
 as an engine-level publication contract. -/
-theorem tick_own_vote_released (hv : rho.ExecutionValid)
+private theorem tick_own_vote_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (n : Nat)
     (pre post : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
@@ -352,7 +352,7 @@ theorem tick_own_vote_released (hv : rho.ExecutionValid)
 /-- Two consecutive scheduled polls publish a queued canonical vote even when
 an attestation occupies the first head. Selection is checked in the effective
 vote role, independently of the poll role. -/
-theorem tick_own_vote_within_two_released (hv : rho.ExecutionValid)
+private theorem tick_own_vote_within_two_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (n n' : Nat)
     (pre post : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
@@ -418,7 +418,7 @@ theorem tick_own_vote_within_two_released (hv : rho.ExecutionValid)
 
 /-- A queued vote survives the preparation of a poll: held admissions do not
 change ordinary bodies, and an FG update can only append an attestation. -/
-theorem pollPrepared_vote_retained
+private theorem pollPrepared_vote_retained
     {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
     (release : Fin sp.n → Time → Bool) (st : AsChainShape.State sp R binding)
     (m : AC.Vote sp.n) (z : Nat)
@@ -436,7 +436,7 @@ theorem pollPrepared_vote_retained
 
 /-- A one-body queue needs at most two polls even when the first poll runs a
 due FG update. This bound is derived from the native preparation operation. -/
-theorem pollPrepared_length_le_two
+private theorem pollPrepared_length_le_two
     {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
     (release : Fin sp.n → Time → Bool) (st : AsChainShape.State sp R binding)
     (hb : st.envelope.outbox.length ≤ 1) :
@@ -455,7 +455,7 @@ theorem pollPrepared_length_le_two
 /-- The native leading duties and optional proposal leave at most one body
 before the two trailing polls. This is derived from the engine boundary,
 not assumed as a publication-service premise. -/
-theorem tick_trailing_outbox_bound (hv : rho.ExecutionValid) (v : V) (i : Nat)
+private theorem tick_trailing_outbox_bound (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (t : Time) (ht : 0 ≤ t) :
     let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
       ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
@@ -488,7 +488,7 @@ theorem tick_trailing_outbox_bound (hv : rho.ExecutionValid) (v : V) (i : Nat)
 /-- A canonical own vote present after the real leading duties and optional
 proposal is published by the tick's two trailing polls. No queue-size or
 schedule premise is left to the caller. -/
-theorem tick_trailing_vote_released (hv : rho.ExecutionValid)
+private theorem tick_trailing_vote_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time}
     (he : rho.events[i]? = some (.tick v t))
     (m : AC.Vote (Fintype.card V)) (z : Nat)
@@ -520,7 +520,7 @@ theorem tick_trailing_vote_released (hv : rho.ExecutionValid)
 
 /-- A real AC emission in the native tick is appended to the ordinary queue
 using exactly the token supplied by that state's authenticator. -/
-theorem nodeTick_emission_pending
+private theorem nodeTick_emission_pending
     {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
     (st : AsChainShape.State sp R binding) sign release
     (l : ACLabel (goldilocksNode sp)) (hl : Cut.ac l ∈ tickCuts st)
@@ -645,7 +645,7 @@ theorem received_voteForward_before_reader (hv : rho.ExecutionValid)
 /-- A first-release vote carrier cannot be received before its source stamp
 while its wrapper signer is honest at that stamp. This uses actual publication
 causality, not a premise that all receipts have valid clocks. -/
-theorem received_voteForward_stamp_le (hv : rho.ExecutionValid)
+private theorem received_voteForward_stamp_le (hv : rho.ExecutionValid)
     {source i : Nat} {x : Fin (Fintype.card V)} {v : V} {τ u : Time}
     {m : AC.Vote (Fintype.card V)} {z : Nat}
     (hx : rho.key x ∉ rho.faultyAt τ) (hs : rho.SendsAt (rho.key x) source τ)
@@ -672,7 +672,7 @@ theorem received_voteForward_stamp_le (hv : rho.ExecutionValid)
 /-- Holding a first-release vote carrier either identifies the source itself
 or supplies a genuine native processing call between its stamp and holding
 time, including after a receiver wakes and the network re-services the vote. -/
-theorem held_voteForward_source_or_process (hv : rho.ExecutionValid)
+private theorem held_voteForward_source_or_process (hv : rho.ExecutionValid)
     {source : Nat} {x y : Fin (Fintype.card V)} {τ d : Time}
     {m : AC.Vote (Fintype.card V)} {z : Nat}
     (hcheck : rho.verify (m.val, S.vote.voteRole m.slot, encodeVote m) z = true)
@@ -711,7 +711,7 @@ theorem held_voteForward_source_or_process (hv : rho.ExecutionValid)
 /-- Native message authentication transfers to every recipient's installed
 verifier. The shared run verifier checks the canonical encoded vote, including
 when its signer is faulty; no signer-honesty premise is needed. -/
-theorem nativeACTrace_message_verifies
+private theorem nativeACTrace_message_verifies
     {x : Fin (Fintype.card V)} {k : Nat}
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {m : AC.Vote (Fintype.card V)}
@@ -775,7 +775,7 @@ theorem nativeACTrace_emission_token (hv : rho.ExecutionValid)
 
 /-- Own native emissions carry evidence accepted by every recipient's actual
 verifier. The credential binding, not signer honesty, supplies this transfer. -/
-theorem nativeACTrace_emission_verifies (hv : rho.ExecutionValid)
+private theorem nativeACTrace_emission_verifies (hv : rho.ExecutionValid)
     {x : Fin (Fintype.card V)} {k : Nat}
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
@@ -800,7 +800,7 @@ theorem nativeACTrace_emission_verifies (hv : rho.ExecutionValid)
 /-- Every native send or fresh admission has canonical evidence accepted at
 every recipient. Received votes use their checked evidence; own emissions use
 the installed issuer and the execution's credential binding. -/
-theorem nativeACTrace_sendOrAdmit_verifies (hv : rho.ExecutionValid)
+private theorem nativeACTrace_sendOrAdmit_verifies (hv : rho.ExecutionValid)
     {x : Fin (Fintype.card V)} {k : Nat} {m : AC.Vote (Fintype.card V)}
     (hs : (nativeACTrace S P rho hn).SendOrAdmit x k m) :
     ∃ z, ∀ v i, (stateAt S P rho hn v i).envelope.voteIO.check m.val
@@ -813,7 +813,7 @@ theorem nativeACTrace_sendOrAdmit_verifies (hv : rho.ExecutionValid)
 /-- Move native service back to its processing cut when a later restart has
 enlarged the reader's deadline. This uses only native cut-time monotonicity
 and growing honesty, not a stock local-run replay. -/
-theorem native_service_at_processing_cut (hv : rho.ExecutionValid)
+private theorem native_service_at_processing_cut (hv : rho.ExecutionValid)
     {H : Time → Set (Fin (Fintype.card V))} (hH : Antitone H)
     {y : Fin (Fintype.card V)} {τ : Time} {inScope processed : Nat → Prop}
     (earlier : ∀ {k j}, k ≤ j → y ∈ H ((nativeACTrace S P rho hn).time j) →
@@ -845,7 +845,7 @@ theorem native_service_at_processing_cut (hv : rho.ExecutionValid)
 
 /-- A native reader is continuously awake from its effective source/restart
 start. The interval follows from actual restart cuts, not an outage field. -/
-theorem projected_deadline_awake_interval (hv : rho.ExecutionValid)
+private theorem projected_deadline_awake_interval (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {j : Nat} {τ Δ : Time}
     (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
     (hj : (projectedTrace S P rho hn).IsCall y j) (hτ : 0 ≤ τ) :
