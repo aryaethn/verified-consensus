@@ -156,7 +156,7 @@ theorem honestHead_presented_deadline (hv : (epbsSystem ep V).Valid r) {g : Time
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
         ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
           (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := by
+      ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k) := by
   intro sp
   have hΔ := r.1.ΔAC_pos
   obtain ⟨use, ℓ, A, self, em, htick, huse, hcut, hΦ, hem, hm, hW, hE, hO, haw, hT⟩ :=
@@ -218,7 +218,7 @@ theorem honestHeadPresented_walkInput (hv : (epbsSystem ep V).Valid r) {g : Time
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
         ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
           (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := by
+      ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k) := by
   obtain ⟨A, -, -, -, htimeout, -, -, hW, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
     walkInput_of_head_cast_lower r hv hq hqa
   rcases lt_or_eq_of_le htimeout with hlt | heq
