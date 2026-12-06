@@ -991,7 +991,8 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
       (slotStart_le_of_held hv hm hA') ((same hA') ▸ higher) hB
       (by linarith only [relay, ht, hmt]) hbz he hcut).2
   rcases (finalAnchorReportCover_iff r g a z).mp cover i A run hA hpos hne hAH dr hready
-    (heads.supply i A run dr hA hready (by linarith only [ht, htz, hΔ])) x l q f ℓ hl hlt (hlt ▸ htz) hxl hf ho hc hcall with
+    (heads.supply i A run dr hA hready (by linarith only [ht, htz, hΔ])) x l q f ℓ hl hlt
+      (hlt ▸ htz) hxl hf ho hc hcall with
       horig | hear
   · obtain ⟨-, -, E, R, rep, hR, hRE, hAR⟩ := horig
     have hR' : R ∈ (fgBeforeCall r x l q).tree := by
