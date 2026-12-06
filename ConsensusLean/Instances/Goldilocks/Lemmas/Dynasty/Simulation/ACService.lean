@@ -282,6 +282,66 @@ theorem nativeACTrace_sendOrAdmit_source {x : Fin (Fintype.card V)} {i : Nat}
     rw [step] at source
     exact source
 
+private theorem nativeACTrace_sendOrAdmit_cases
+    {x : Fin (Fintype.card V)} {i : Nat} {m : AC.Vote (Fintype.card V)}
+    (hs : (nativeACTrace S P rho hn).SendOrAdmit x i m) :
+    (∃ l, (nativeACTrace S P rho hn).CallAt x i l ∧ ∃ e ∈ l.emits, e.msg = m) ∨
+    (∃ l, (nativeACTrace S P rho hn).CallAt x i l ∧ l.call = .message m ∧
+      m ∉ ((nativeACTrace S P rho hn).state x i).pool m.slot ∧
+      m ∈ ((nativeACTrace S P rho hn).post i).pool m.slot) := by
+  obtain ⟨l, hc, he | ⟨hne, hold, hnew⟩⟩ := hs
+  · exact Or.inl ⟨l, hc, he⟩
+  · have hs : (nativeACTrace S P rho hn).SendOrAdmit x i m :=
+      ⟨l, hc, Or.inr ⟨hne, hold, hnew⟩⟩
+    obtain ⟨l', hc', hm | he⟩ := nativeACTrace_sendOrAdmit_source S P rho hn hs
+    · have heq : l' = l := Option.some.inj (hc'.2.symm.trans hc.2)
+      subst l'
+      exact Or.inr ⟨l, hc, hm, hold, hnew⟩
+    · exact Or.inl ⟨l', hc', he⟩
+
+private theorem nativeACTrace_message_insertion_released (hv : rho.ExecutionValid)
+    {x : Fin (Fintype.card V)} {k : Nat} {m : AC.Vote (Fintype.card V)}
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : (nativeACTrace S P rho hn).CallAt x k l) (hm : l.call = .message m)
+    (hold : m ∉ ((nativeACTrace S P rho hn).state x k).pool m.slot)
+    (hnew : m ∈ ((nativeACTrace S P rho hn).post k).pool m.slot) :
+    ∃ i t z, rho.SendsAt (rho.key x) i t ∧
+      (nativeACTrace S P rho hn).time k = t ∧
+      Model.Obj.mk (.signed x .poll) (.data (.voteForward t (encodeVote m)))
+        [voteObj m z] ∈ rho.releasesAt i := by
+  have hcn := (nativeACTrace_callAt S P rho hn x k l).mp hc
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
+  obtain ⟨o, t, hd, _⟩ :=
+    Dynasty.timedCutsAt_message_verified S P rho hn i j e he _ l m hg hm
+  have hkey : e.node = rho.key x := by
+    rw [← hcn.1, hnode]
+    exact (rho.key.apply_symm_apply e.node).symm
+  rw [hkey] at hd
+  subst e
+  have ht := timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
+  have hj : j < (visitCuts (stateAt S P rho hn (rho.key x) i).envelope.voteIO
+      (Model.digests rho.hash o) (stateAt S P rho hn (rho.key x) i) o).length := by
+    by_contra h
+    have hlabel := hg
+    dsimp only [Model.Event.node] at hlabel
+    rw [timedCutsAt_deliver S P rho hn _ _ _ _ he, List.getElem?_map,
+      List.getElem?_append_right (Nat.le_of_not_gt h)] at hlabel
+    obtain ⟨c, hc, heq⟩ := Option.map_eq_some_iff.mp hlabel
+    have hce := (Prod.mk.inj heq).2
+    have hmem := List.mem_of_getElem? hc
+    rw [hce] at hmem
+    exact Dynasty.dutiesGossipCuts_not_message S P rho hn _ _ _ _ l m hmem hm
+  have hnew' : m ∈ ((nativeACTrace S P rho hn).state x (k + 1)).pool m.slot := by
+    rw [Trace.state_succ_of_call _ hc]
+    exact hnew
+  rw [hk] at hold hnew'
+  have hown : rho.ownKey (rho.key x) = x := rho.key.symm_apply_apply x
+  obtain ⟨z, hz⟩ := native_receipt_insertion_released S P rho hn hv he hj m
+    (by simpa only [hown] using hold)
+    (by simpa only [hown, Nat.add_assoc] using hnew')
+  rw [receipt_clock_eq S P rho hn hv he, hown] at hz
+  exact ⟨i, t, z, Or.inr ⟨o, he⟩, by rwa [nativeACTrace_time_eq], hz⟩
+
 /-- A source already processes its own send or fresh admission at the source
 cut. No network delivery or later release is needed for this recipient. -/
 theorem nativeACTrace_sendOrAdmit_self {x : Fin (Fintype.card V)} {i j : Nat}
@@ -629,6 +689,25 @@ private theorem nativeACTrace_emission_released (hv : rho.ExecutionValid)
       exact hem
     rw [← hcall] at hemit
     simp [ACInterface.step, AC.acRestart_emissions_eq] at hemit
+
+/-- Every native source cut publishes either the emitted vote itself or the
+canonical forwarding envelope for its fresh receipt admission. -/
+private theorem nativeACTrace_sendOrAdmit_released (hv : rho.ExecutionValid)
+    {x : Fin (Fintype.card V)} {k : Nat} {m : AC.Vote (Fintype.card V)}
+    (hs : (nativeACTrace S P rho hn).SendOrAdmit x k m) :
+    ∃ i t z, rho.SendsAt (rho.key x) i t ∧
+      (nativeACTrace S P rho hn).time k = t ∧
+      (voteObj m z ∈ rho.releasesAt i ∨
+        Model.Obj.mk (.signed x .poll) (.data (.voteForward t (encodeVote m)))
+          [voteObj m z] ∈ rho.releasesAt i) := by
+  rcases nativeACTrace_sendOrAdmit_cases S P rho hn hs with
+      ⟨l, hc, em, hem, rfl⟩ | ⟨l, hc, hm, hold, hnew⟩
+  · obtain ⟨i, t, z, hi, ht, _, hz⟩ :=
+      nativeACTrace_emission_released S P rho hn hv hc hem
+    exact ⟨i, t, z, hi, ht, Or.inl hz⟩
+  · obtain ⟨i, t, z, hi, ht, hz⟩ :=
+      nativeACTrace_message_insertion_released S P rho hn hv hc hm hold hnew
+    exact ⟨i, t, z, hi, ht, Or.inr hz⟩
 
 /-- A native tick emission has an actual same-event publication, not just
 an installed signing token. -/
