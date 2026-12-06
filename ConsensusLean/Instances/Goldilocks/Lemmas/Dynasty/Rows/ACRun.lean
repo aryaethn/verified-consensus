@@ -2,9 +2,11 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.GrowingPremises
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
+public import ConsensusLean.Instances.Goldilocks.Results.Spec.NodeCanonicalTrace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTraceInput
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockInput
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroProposer
 
 public section
 
@@ -21,20 +23,10 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 Pool provenance is derived, not a second honest-object assumption. -/
 theorem projectedTrace_acRun (hv : rho.ExecutionValid)
     {H : Time → Set (Fin (Fintype.card V))}
-    {proposer : Nat → Fin (Fintype.card V)}
     (hH : H = fun t => {y | rho.key y ∉ rho.faultyAt t})
-    (hcol : ¬ rho.HashCollision)
-    (hprop : ∀ B, AC.HonestFrameBlockAt (Simulation.nativeACTrace S P rho hn) H B →
-      B.root ≠ (S.params (Model.pubOf E) hn).genesisRoot → B.proposer = proposer B.slot)
-    (hone : ∀ y i l B y' i' l' B',
-      y ∈ H ((Simulation.nativeACTrace S P rho hn).time i) →
-      (Simulation.nativeACTrace S P rho hn).CallAt y i l → B ∈ l.frame.tree →
-      y' ∈ H ((Simulation.nativeACTrace S P rho hn).time i') →
-      (Simulation.nativeACTrace S P rho hn).CallAt y' i' l' → B' ∈ l'.frame.tree →
-      B.proposer ∈ H (max ((Simulation.nativeACTrace S P rho hn).time i)
-        ((Simulation.nativeACTrace S P rho hn).time i')) →
-      B.proposer = B'.proposer → B.slot = B'.slot → B = B') :
-    AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
+    (hcol : ¬ rho.HashCollision) :
+    AC.Growing.ACRun (NodeAsChainShape.CanonicalTrace.runProposer rho hn)
+      (projectedTrace S P rho hn).projAC H
       (RunTrace.HonestBlocksAt (projectedTrace S P rho hn) H)
       (Simulation.nativeACTrace S P rho hn).init := by
   rw [projectedTrace_projAC]
@@ -60,8 +52,24 @@ theorem projectedTrace_acRun (hv : rho.ExecutionValid)
       ∃ j < i, ∃ e, AC.VoteAt (Simulation.nativeACTrace S P rho hn) v.val j e ∧ e.msg = v := by
     intro y i l v _ hc hm hh
     exact nativeACTrace_message_vote S P rho hn hv y i l v hc hm (hhon _ _ hh)
-  exact ⟨hr, ⟨nativeACTrace_pool_vote S P rho hn hv hr.antitone hr.time_mono hmsg,
-    hmsg, hprop, hone⟩, nativeACTrace_voteStart S P rho hn⟩
+  have hprop : ∀ B, AC.HonestFrameBlockAt (Simulation.nativeACTrace S P rho hn) H B →
+      B.root ≠ (S.params (Model.pubOf E) hn).genesisRoot →
+      B.proposer = NodeAsChainShape.CanonicalTrace.runProposer rho hn B.slot := by
+    intro B hb hg
+    rw [hH] at hb
+    have hm := Simulation.nativeACTrace_frame_proposer_credential S P rho hn hv hb hg
+    have hcard := hv.selValid (.proposer B.slot)
+    change (rho.sel (.proposer B.slot)).card = min 1 (Fintype.card V) at hcard
+    rw [min_eq_left hn] at hcard
+    obtain ⟨p, hp⟩ := Finset.card_eq_one.mp hcard
+    rw [hp, Finset.mem_singleton] at hm
+    rw [NodeAsChainShape.CanonicalTrace.runProposer_eq, hp]
+    simpa using hm
+  refine ⟨hr, ⟨nativeACTrace_pool_vote S P rho hn hv hr.antitone hr.time_mono hmsg,
+    hmsg, hprop, ?_⟩, nativeACTrace_voteStart S P rho hn⟩
+  intro y i l B y' i' l' B' hy hc hb hy' hc' hb' hh hp hs
+  exact Simulation.nativeACTrace_frame_one_block S P rho hn hv hcol
+    (hhon _ _ hy) hc hb (hhon _ _ hy') hc' hb' (hhon _ _ hh) hp hs
 
 end Consensus.Goldilocks.Dynasty
 end
