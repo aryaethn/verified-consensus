@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 
 /-! # Honest HEAD targets are presented walk heads
 
@@ -217,6 +219,86 @@ theorem honestHead_presented_early (hv : (epbsSystem ep V).Valid r) {y : V} {j :
   obtain ⟨A, -, -, -, -, -, -, -, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
     walkInput_of_head_cast_lower r hv hq hqa
   exact ⟨A, ⟨self, em, hem, hm⟩, AC.tryHead_target_walkHead hem hm (Or.inl hlt)⟩
+
+
+/-- **The state at a tick is the state at a strictly earlier cut** when the node has no restart
+at the tick's time: every earlier event at that time is another node's (a tick of the same node
+at the same time is the event itself, a delivery comes after the tick). -/
+theorem tick_state_preCut (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat} {T : Time}
+    (he : r.2.events[j]? = some (.tick y T))
+    (hnr : ∀ k : Nat, r.2.events[k]? ≠ some (.restart y T)) (hT : 0 < T) :
+    ∃ k ≤ j, r.2.cutTime k < T ∧ Reads.atCut r y k = Reads.atCut r y j := by
+  classical
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have keyLe {i l : Nat} {A B} (hi : r.2.events[i]? = some A) (hl : r.2.events[l]? = some B)
+      (hil : i < l) : Model.Event.keyLe A B := by
+    have h1 := (List.getElem?_eq_some_iff.mp hi).1
+    have h2 := (List.getElem?_eq_some_iff.mp hl).1
+    rw [← (List.getElem?_eq_some_iff.mp hi).2, ← (List.getElem?_eq_some_iff.mp hl).2]
+    exact List.pairwise_iff_getElem.mp hv.sorted i l h1 h2 hil
+  -- the first index from which every event before `j` is at time `T`
+  have hex : ∃ k, k ≤ j ∧ ∀ i, k ≤ i → i < j → ∀ ev, r.2.events[i]? = some ev → ev.time = T :=
+    ⟨j, le_rfl, fun i h1 h2 => absurd h2 (by omega)⟩
+  let k := Nat.find hex
+  have hk : k ≤ j ∧ ∀ i, k ≤ i → i < j → ∀ ev, r.2.events[i]? = some ev → ev.time = T :=
+    Nat.find_spec hex
+  refine ⟨k, hk.1, ?_, ?_⟩
+  · -- the event before `k` is strictly earlier
+    rcases Nat.eq_zero_or_pos k with h0 | hpos
+    · rw [h0]; exact hT
+    obtain ⟨m, hm⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
+    have hmin := Nat.find_min hex (show m < k by omega)
+    have hml : m < r.2.events.length := by omega
+    obtain ⟨ev, hev⟩ : ∃ ev, r.2.events[m]? = some ev := ⟨_, List.getElem?_eq_getElem hml⟩
+    rw [hm]
+    simp only [Model.Run.cutTime, hev]
+    have hle : ev.time ≤ T := by
+      rcases keyLe hev he (by omega) with h | ⟨h, -⟩
+      · exact h.le
+      · exact h.le
+    rcases lt_or_eq_of_le hle with h | h
+    · exact h
+    · exfalso
+      apply hmin
+      refine ⟨by omega, fun i hi1 hi2 ev' hev' => ?_⟩
+      rcases Nat.eq_or_lt_of_le hi1 with rfl | hlt
+      · rw [hev] at hev'; cases hev'; exact h
+      · exact hk.2 i (by omega) hi2 ev' hev'
+  · -- no event of `y` lies in `[k, j)`
+    have hother : ∀ i, k ≤ i → i < j → ∀ ev, r.2.events[i]? = some ev → ev.node ≠ y := by
+      intro i hi1 hi2 ev hev hnode
+      have htime := hk.2 i hi1 hi2 ev hev
+      rcases keyLe hev he hi2 with h | ⟨-, hph⟩
+      · rw [htime] at h; exact lt_irrefl _ h
+      cases ev with
+      | restart w t =>
+        change w = y at hnode; change t = T at htime
+        subst hnode htime
+        exact hnr i hev
+      | tick w t =>
+        change w = y at hnode; change t = T at htime
+        subst hnode htime
+        have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+        have heq : r.2.events[i] = r.2.events[j] := Option.some.inj
+          ((List.getElem?_eq_getElem hil).symm.trans
+            (hev.trans ((List.getElem?_eq_getElem hjl).symm.trans he).symm))
+        have := (List.Nodup.getElem_inj_iff hv.nodup).mp heq
+        omega
+      | deliver w o t =>
+        simp [Model.Event.phase] at hph
+    suffices ∀ n, k + n ≤ j → Reads.atCut r y (k + n) = Reads.atCut r y k by
+      have h := this (j - k) (by omega)
+      rw [show k + (j - k) = j by omega] at h
+      exact h.symm
+    intro n
+    induction n with
+    | zero => intro _; rfl
+    | succ n ih =>
+      intro hn
+      have e := (Family.atCut_succ_other (r := r) y (i := k + n)
+        (hother (k + n) (by omega) (by omega))).1
+      rw [show k + (n + 1) = k + n + 1 by omega, e]
+      exact ih (by omega)
 
 end Consensus.EpbsGoldilocks
 
