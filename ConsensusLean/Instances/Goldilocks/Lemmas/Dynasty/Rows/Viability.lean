@@ -46,5 +46,52 @@ theorem native_held_origin_viable_read {V : Type} [Fintype V] [DecidableEq V]
       (fun q hq => by simpa only [projectedTrace_time] using hi q hq) hy hW hEW hlt
   exact ⟨Z, hZ, a, ha, (fun hf => hav (run.2.faultyAt_mono htb hf)), haT⟩
 
+/-- Native store and source suppliers fill the five non-frontier arms of
+the unchanged sleepy invariant. Frontier compatibility and vote extension
+remain the two induction outputs, not primitive execution assumptions. -/
+theorem native_sleepy_invariant_of_frontier {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (law) (labels) (proposer) (dg) (ini)
+    (facts : Compose.Growing.SleepyKernel.Facts law labels run.2.horizon proposer dg
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) ini)
+    (hcomp : ∀ C s C' s', Compose.Growing.OriginWithin
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) C s run.2.horizon →
+      Compose.Growing.OriginWithin
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) C' s' run.2.horizon →
+      Compatible ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) C C')
+    (hvote : ∀ C s, Compose.Growing.OriginWithin
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) C s run.2.horizon →
+      ∀ y i e, Compose.Growing.HVoteAt
+        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) y i e →
+        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon →
+        s < e.msg.slot → AC.VoteExtends
+          ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+            (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) e.msg C) :
+    Compose.Growing.SleepyInvariantUpTo
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon := by
+  refine ⟨hcomp, hvote, ?_, ?_, ?_, ?_, ?_⟩
+  · intro y i t ht hi htb hy
+    exact Compose.Growing.SleepyKernel.held_record_origin facts ht htb hi hy
+  · intro y i t ht hi htb hy
+    exact Compose.Growing.SleepyKernel.held_caches_on_chain facts ht htb hi hy
+  · intro y i t ht hi htb hy l hl
+    exact Compose.Growing.SleepyKernel.held_locks_on_chain facts ht htb hi hy hl
+  · intro y i hy hi ℓ C hC
+    exact Compose.Growing.SleepyKernel.source_on_chain facts hv.horizon_nonneg hy hi hC
+  · intro y i t ht hi htb hy C s hC hCt
+    exact native_held_origin_viable_read S P run hn hv hb law labels proposer dg ini facts
+      ht htb hi hy (fun C' s' hC' => hcomp C s C' s' hC
+        (hC'.within fun k hk => (hi k hk).trans htb)) hCt
+
 end Consensus.Goldilocks.Dynasty
 end
