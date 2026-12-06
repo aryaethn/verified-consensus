@@ -386,7 +386,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 
 /-- **Named input: later selections of the write's event extend `x`.** In `v`'s event `a`, from
 the AC entry `p` on: every optimistic selection of a later entry extends `x` in the call's frame,
-and every emitted HEAD's selection exists and extends `x`. -/
+and every emitted HEAD's selection exists and extends `x`, unless the call's frame no longer holds
+`x`'s block (its finalized block moved past it or off its line). -/
 def SelectionStable (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Prop :=
   ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
     (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
@@ -398,8 +399,9 @@ def SelectionStable (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) :
       Extends Φ x y) ∧
     ∀ h ∈ ℓ'.emits, ∀ b, h.msg = .head b →
       let U := AC.receive sp h.readPoint t h.msg
-      ∃ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
-        (U.headView Φ (sp.slot t) ⊤) = some y ∧ Extends Φ x y
+      (∃ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+        (U.headView Φ (sp.slot t) ⊤) = some y ∧ Extends Φ x y) ∨
+      ¬ ∃ X ∈ Φ.tree, Φ.Anc Φ.F X ∧ X.root = x.root
 
 theorem selectionStable_iff {v : V} {a p : Nat} {x : Node} : SelectionStable r v a p x ↔
     ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
@@ -412,17 +414,20 @@ theorem selectionStable_iff {v : V} {a p : Nat} {x : Node} : SelectionStable r v
         Extends Φ x y) ∧
       ∀ h ∈ ℓ'.emits, ∀ b, h.msg = .head b →
         let U := AC.receive sp h.readPoint t h.msg
-        ∃ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
-          (U.headView Φ (sp.slot t) ⊤) = some y ∧ Extends Φ x y :=
+        (∃ y, Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+          (U.headView Φ (sp.slot t) ⊤) = some y ∧ Extends Φ x y) ∨
+        ¬ ∃ X ∈ Φ.tree, Φ.Anc Φ.F X ∧ X.root = x.root :=
   Iff.rfl
 
 /-- **Named input (P2): the write's node outside the slot's committee keeps `x` in its domain.**
-In `v`'s event `a`, from the AC entry `p` on, an entry strictly before the slot's HEAD deadline,
-whose node may not HEAD in the slot and has not voted in it, has `x` in the domain of its frame
-for every state growing its payload. -/
+In `v`'s event `a`, from the AC entry `p` on, an entry whose frame still holds `x`'s block,
+strictly before the slot's HEAD deadline, whose node may not HEAD in the slot and has not voted in
+it, has `x` in the domain of its frame for every state growing its payload. -/
 def WriteDomain (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Prop :=
   ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
     (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+    (∃ X ∈ (eraseFrame ℓ'.frame).tree,
+      (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) →
     ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
     AC.joined (Family.params (Reads.atCut r v a)) (eraseState e'.acPre) (evtTime r a) →
     evtTime r a < (Family.params (Reads.atCut r v a)).ts
@@ -436,6 +441,8 @@ def WriteDomain (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Pro
 theorem writeDomain_iff {v : V} {a p : Nat} {x : Node} : WriteDomain r v a p x ↔
     ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
       (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+      (∃ X ∈ (eraseFrame ℓ'.frame).tree,
+        (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) →
       ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
       AC.joined (Family.params (Reads.atCut r v a)) (eraseState e'.acPre) (evtTime r a) →
       evtTime r a < (Family.params (Reads.atCut r v a)).ts
@@ -445,6 +452,27 @@ theorem writeDomain_iff {v : V} {a p : Nat} {x : Node} : WriteDomain r v a p x �
       ∀ A', AC.GrowsPayload (eraseState e'.acPre) A' →
         AC.domain (Family.params (Reads.atCut r v a)) A' (eraseFrame ℓ'.frame)
           (eraseFrame ℓ'.frame).tree x :=
+  Iff.rfl
+
+/-- **Named input: `x`'s block leaves the write's frames only below the finalized block.** In
+`v`'s event `a`, at each AC entry from `p` on whose call frame no longer holds `x`'s block, that
+block is at or below the finalized block of the call's store (finality moved past `x` on its
+line, not off it). -/
+def WriteFinalLine (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Prop :=
+  ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
+    (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+    (¬ ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+      (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) →
+    ∃ X ∈ (fgBeforeCall r v a p').tree, X.root = x.root ∧
+      (fgBeforeCall r v a p').Anc X (fgBeforeCall r v a p').F
+
+theorem writeFinalLine_iff {v : V} {a p : Nat} {x : Node} : WriteFinalLine r v a p x ↔
+    ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
+      (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+      (¬ ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+        (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) →
+      ∃ X ∈ (fgBeforeCall r v a p').tree, X.root = x.root ∧
+        (fgBeforeCall r v a p').Anc X (fgBeforeCall r v a p').F :=
   Iff.rfl
 
 /-- **Named residual: the write's node outside the slot's committee at the HEAD deadline instant
@@ -505,13 +533,15 @@ private theorem select_rooted {sp : Goldilocks.AC.ACParams}
   · cases h
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **An optimistic selection of `c` leaves a fast lock above any prefix `x` of `c` at the end of
-its event.** An optimistic selection of `c` on an input of `v`'s AC entry `p` of event `a`
-(`OptimisticInput`), by a node honest then, with `x` below `c` in the call's frame, leaves among
-`v`'s locks at cut `a + 1` a fast lock of the event's slot, expiring at least two slots later,
-whose target extends `x` and is rooted in `v`'s store, given `SelectionStable`, `WriteDomain` and
-`DeadlineClip` at `x` from `p` on. -/
-theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
+/-- **An optimistic selection of `c` leaves a fast lock above a prefix `x` of `c`, or a frame of
+the event leaves `x`'s block.** An optimistic selection of `c` on an input of `v`'s AC entry `p`
+of event `a` (`OptimisticInput`), by a node honest then, with `x` below `c` in the call's frame,
+given `SelectionStable`, `WriteDomain`, `DeadlineClip` and `WriteFinalLine` at `x` from `p` on:
+either `v`'s locks at cut `a + 1` hold a fast lock of the event's slot, expiring at least two
+slots later, whose target extends `x` and is rooted in `v`'s store; or some AC entry from `p` on
+has a frame without `x`'s block, and `x`'s block is at or below `v`'s finalized block at cut
+`a + 1`. -/
+private theorem optimistic_select_held_core (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {a p : Nat}
     {en : LogEntry (Family.params (Reads.atCut r v a))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x c : Node}
@@ -525,12 +555,18 @@ theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
         ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some c)
     (hxc : Extends (eraseFrame ℓ.frame) x c)
     (hS : SelectionStable r v a p x) (hD : WriteDomain r v a p x)
-    (hDC : DeadlineClip r v a p x) :
-    ∃ l ∈ (Reads.atCut r v (a + 1)).node.ac.locks, l.fast = true ∧
+    (hDC : DeadlineClip r v a p x) (hW : WriteFinalLine r v a p x) :
+    (∃ l ∈ (Reads.atCut r v (a + 1)).node.ac.locks, l.fast = true ∧
       l.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a) ∧
       (Family.params (Reads.atCut r v a)).slot (evtTime r a) + 2 ≤ l.expiry ∧
       RunExtends r x l.target ∧
-      ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root := by
+      ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root) ∨
+    ((∃ X ∈ (Reads.atCut r v (a + 1)).node.fg.tree, X.root = x.root ∧
+      (Reads.atCut r v (a + 1)).node.fg.Anc X (Reads.atCut r v (a + 1)).node.fg.F) ∧
+      ∃ p', ∃ e' : LogEntry (Family.params (Reads.atCut r v a)), ∃ ℓ', p ≤ p' ∧
+        (eventLog r v a)[p']? = some e' ∧ e'.cut = .ac ℓ' ∧
+        ¬ ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+          (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) := by
   classical
   let sp := Family.params (Reads.atCut r v a)
   let t := evtTime r a
@@ -558,6 +594,25 @@ theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
   have mono {q q' : Nat} (hq : q ≤ q') {l : Lock} (h : Inv q l) : Inv q' l := by
     obtain ⟨h1, h2, h3, h4, Y, hY, hYr⟩ := h
     exact ⟨h1, h2, h3, h4, Y, (fgBeforeCall_mono (r := r) v a hq).1 hY, hYr⟩
+  -- `x`'s block at or below the store's finalized block, after an entry whose frame left it
+  let Above (ℓ' : Goldilocks.ACLabel (epbsAC sp)) : Prop := ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+    (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root
+  let Below (q : Nat) : Prop := ∃ X ∈ (fgBeforeCall r v a q).tree, X.root = x.root ∧
+    (fgBeforeCall r v a q).Anc X (fgBeforeCall r v a q).F
+  let Left (q : Nat) : Prop := ∃ p', ∃ e' : LogEntry sp, ∃ ℓ', p ≤ p' ∧ p' < q ∧
+    (eventLog r v a)[p']? = some e' ∧ e'.cut = .ac ℓ' ∧ ¬ Above ℓ'
+  have belowMono {q q' : Nat} (hq : q ≤ q') (h : Below q) : Below q' := by
+    obtain ⟨X, hX, hXr, hXF⟩ := h
+    have hm := fgBeforeCall_mono (r := r) v a hq
+    exact ⟨X, hm.1 hX, hXr, (Goldilocks.Anc.mono hm.1 hXF).trans hm.2⟩
+  have leftMono {q q' : Nat} (hq : q ≤ q') (h : Left q) : Left q' := by
+    obtain ⟨p', e', ℓ', h1, h2, h3, h4, h5⟩ := h
+    exact ⟨p', e', ℓ', h1, by omega, h3, h4, h5⟩
+  have leave {q : Nat} {e : LogEntry sp} {ℓ' : Goldilocks.ACLabel (epbsAC sp)} (hpq : p ≤ q)
+      (he' : (eventLog r v a)[q]? = some e) (hc' : e.cut = .ac ℓ') (hA : ¬ Above ℓ') :
+      Below (q + 1) ∧ Left (q + 1) :=
+    ⟨belowMono (Nat.le_succ q) (hW q e ℓ' hpq he' hc' hA), q, e, ℓ', hpq, Nat.lt_succ_self q,
+      he', hc', hA⟩
   -- a selection extending `x` in a call's frame pushes a lock with the property
   have push {q : Nat} {e : LogEntry sp} {ℓ' : Goldilocks.ACLabel (epbsAC sp)}
       (he' : (eventLog r v a)[q]? = some e) (hc' : e.cut = .ac ℓ') {U' : State sp.n} {y : Node}
@@ -609,16 +664,22 @@ theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
     refine ⟨l', hl', ⟨hlf.trans hf, hls.trans hs, hle ▸ hex,
       runExtends_of_store (hsub q) ⟨_, hYH⟩ hxl'', B0, hB0.1, hB0r⟩, hls.trans hs⟩
   obtain ⟨hend, -⟩ := eventLog_locks_forward (r := r) (y := v) (j := a)
-    (P := fun q L => p < q → ∃ l ∈ L, Inv q l) (fun h => absurd h (Nat.not_lt_zero _))
+    (P := fun q L => p < q → (∃ l ∈ L, Inv q l) ∨ (Below q ∧ Left q))
+    (fun h => absurd h (Nat.not_lt_zero _))
     (fun q e he' hP hq => by
       have hmem := List.mem_of_getElem? he'
       rcases Nat.lt_or_ge p q with hpq | hqp
-      · obtain ⟨l0, hl0, hI0⟩ := hP hpq
+      · rcases hP hpq with ⟨l0, hl0, hI0⟩ | ⟨hB, hL⟩
+        swap
+        · exact Or.inr ⟨belowMono (Nat.le_succ q) hB, leftMono (Nat.le_succ q) hL⟩
         cases hce : e.cut with
         | fg f =>
           rw [eventLog_fg_locks hmem hce]
-          exact ⟨l0, hl0, mono (Nat.le_succ q) hI0⟩
+          exact Or.inl ⟨l0, hl0, mono (Nat.le_succ q) hI0⟩
         | ac ℓ' =>
+          by_cases hA : Above ℓ'
+          swap
+          · exact Or.inr (leave hpq.le he' hce hA)
           obtain ⟨self, hstep⟩ := eventLog_ac_step r hv hmem hce
           obtain ⟨hS1, hS2⟩ := hS q e ℓ' hpq.le he' hce
           have hpost := AC.lockP_step (A := e.acPre) (Ψ := ℓ'.frame) (t := t) (P := Inv q)
@@ -630,18 +691,22 @@ theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
             (by
               rw [hstep]
               intro h hh b hb
-              obtain ⟨y, hy, hxy⟩ := hS2 h hh b hb
+              obtain ⟨y, hy, hxy⟩ := (hS2 h hh b hb).resolve_right (not_not.mpr hA)
               exact ⟨y, hy, push he' hce hy hxy⟩)
             (fun hm hjo hdl hvo => clip he' hce fun A' hg =>
               (lt_or_eq_of_le hdl).elim
-                (fun hlt => hD q e ℓ' hpq.le he' hce hm hjo hlt hvo A' hg)
+                (fun hlt => hD q e ℓ' hpq.le he' hce hA hm hjo hlt hvo A' hg)
                 (fun heq => hDC q e ℓ' hpq.le he' hce hm hjo heq hvo A' hg))
           rw [hstep] at hpost
           obtain ⟨l, hl, hI⟩ := hpost
-          exact ⟨l, hl, mono (Nat.le_succ q) hI⟩
+          exact Or.inl ⟨l, hl, mono (Nat.le_succ q) hI⟩
       · have hqp' : q = p := by omega
         subst q
         obtain rfl : e = en := Option.some.inj (he'.symm.trans he)
+        by_cases hA : Above ℓ
+        swap
+        · exact Or.inr (leave le_rfl he hc hA)
+        refine Or.inl ?_
         obtain ⟨self, hstep⟩ := eventLog_ac_step r hv hmem hc
         obtain ⟨-, hS2⟩ := hS p e ℓ le_rfl he hc
         have hsel2 : ∀ h ∈ ((epbsAC sp).step self e.acPre ℓ.frame t ℓ.call).2, ∀ b,
@@ -652,7 +717,7 @@ theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
                 some y ∧ ∀ ex, σ + 2 ≤ ex → Inv p ⟨y, σ, true, ex⟩ := by
           rw [hstep]
           intro h hh b hb
-          obtain ⟨y, hy, hxy⟩ := hS2 h hh b hb
+          obtain ⟨y, hy, hxy⟩ := (hS2 h hh b hb).resolve_right (not_not.mpr hA)
           exact ⟨y, hy, push he hc hy hxy⟩
         have hclip : ¬ e.acPre.mayHead (sp.slot t) → AC.joined sp (eraseState e.acPre) t →
             t ≤ sp.ts (sp.slot t) + sp.Δ →
@@ -660,7 +725,7 @@ theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
               AC.GrowsPayload (eraseState e.acPre) A' → (∃ l ∈ A'.locks, Inv p l) →
               ∃ l ∈ AC.live sp A' (eraseFrame ℓ.frame) t, Inv p l ∧ l.slot = sp.slot t :=
           fun hm hjo hdl hvo => clip he hc fun A' hg =>
-            (lt_or_eq_of_le hdl).elim (fun hlt => hD p e ℓ le_rfl he hc hm hjo hlt hvo A' hg)
+            (lt_or_eq_of_le hdl).elim (fun hlt => hD p e ℓ le_rfl he hc hA hm hjo hlt hvo A' hg)
               (fun heq => hDC p e ℓ le_rfl he hc hm hjo heq hvo A' hg)
         rcases hU with ⟨h, hh, b, hb, rfl⟩ | ⟨m, hm, rfl⟩ | ⟨B, hB, rfl⟩
         · have hfin := AC.step_head_emit (A := e.acPre) (Ψ := ℓ.frame) self ht ℓ.call h
@@ -679,10 +744,43 @@ theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
           rw [hstep] at hpost
           obtain ⟨l, hl, hI⟩ := hpost
           exact ⟨l, hl, mono (Nat.le_succ p) hI⟩)
-  obtain ⟨l, hl, hf, hs, hex, hxl, Y, hY, hYr⟩ := hend hp
-  exact ⟨l, hl, hf, hs, hex, hxl, Y, (fgBeforeCall_tree_bounds (r := r) v a _).2 hY, hYr⟩
+  rcases hend hp with ⟨l, hl, hf, hs, hex, hxl, Y, hY, hYr⟩ | ⟨⟨X, hX, hXr, hXF⟩, hL⟩
+  · exact Or.inl ⟨l, hl, hf, hs, hex, hxl, Y, (fgBeforeCall_tree_bounds (r := r) v a _).2 hY, hYr⟩
+  · have hm := fgBeforeCall_F_anc (r := r) v (eventLog r v a).length (Nat.lt_succ_self a)
+    obtain ⟨p', e', ℓ', h1, -, h3, h4, h5⟩ := hL
+    exact Or.inr ⟨⟨X, hm.1 hX, hXr, (Goldilocks.Anc.mono hm.1 hXF).trans hm.2⟩,
+      p', e', ℓ', h1, h3, h4, h5⟩
 
-/-- **`optimistic_select_held_prefix` at the selected node itself.** -/
+/-- **An optimistic selection of `c` leaves a fast lock above a prefix `x`, or finality passes
+`x` on its line.** Given `SelectionStable`, `WriteDomain`, `DeadlineClip` and `WriteFinalLine` at
+`x` below the selection `c`: either a fast lock of the event's slot, expiring at least two slots
+later, extends `x` and is rooted in `v`'s store at cut `a + 1`, or `x`'s block is at or below
+`v`'s finalized block there. -/
+theorem optimistic_select_held_prefix (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {a p : Nat}
+    {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x c : Node}
+    {U : State (Fintype.card V)} (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hva : r.2.point.HonestAt v (evtTime r a))
+    (hU : OptimisticInput en ℓ (evtTime r a) U)
+    (hsel : Confirmation.optimisticSelect (Family.params (Reads.atCut r v a))
+      (eraseFrame ℓ.frame) (evtTime r a) (AC.joined (Family.params (Reads.atCut r v a)) U
+        (evtTime r a)) (AC.veto (Family.params (Reads.atCut r v a)) U (eraseFrame ℓ.frame)
+        (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some c)
+    (hxc : Extends (eraseFrame ℓ.frame) x c)
+    (hS : SelectionStable r v a p x) (hD : WriteDomain r v a p x)
+    (hDC : DeadlineClip r v a p x) (hW : WriteFinalLine r v a p x) :
+    (∃ l ∈ (Reads.atCut r v (a + 1)).node.ac.locks, l.fast = true ∧
+      l.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a) ∧
+      (Family.params (Reads.atCut r v a)).slot (evtTime r a) + 2 ≤ l.expiry ∧
+      RunExtends r x l.target ∧
+      ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root) ∨
+    ∃ X ∈ (Reads.atCut r v (a + 1)).node.fg.tree, X.root = x.root ∧
+      (Reads.atCut r v (a + 1)).node.fg.Anc X (Reads.atCut r v (a + 1)).node.fg.F :=
+  (optimistic_select_held_core hv hnc he hc hva hU hsel hxc hS hD hDC hW).imp_right And.left
+
+/-- **The selection's own fast lock, when every later frame of the event holds `x`'s block.** -/
 theorem optimistic_select_held_expiry (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {a p : Nat}
     {en : LogEntry (Family.params (Reads.atCut r v a))}
@@ -696,13 +794,21 @@ theorem optimistic_select_held_expiry (hv : (epbsSystem ep V).Valid r)
         (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
         ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some x)
     (hS : SelectionStable r v a p x) (hD : WriteDomain r v a p x)
-    (hDC : DeadlineClip r v a p x) :
+    (hDC : DeadlineClip r v a p x)
+    (hA : ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
+      (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+      ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+        (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) :
     ∃ l ∈ (Reads.atCut r v (a + 1)).node.ac.locks, l.fast = true ∧
       l.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a) ∧
       (Family.params (Reads.atCut r v a)).slot (evtTime r a) + 2 ≤ l.expiry ∧
       RunExtends r x l.target ∧
-      ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root :=
-  optimistic_select_held_prefix hv hnc he hc hva hU hsel .refl hS hD hDC
+      ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root := by
+  rcases optimistic_select_held_core hv hnc he hc hva hU hsel .refl hS hD hDC
+      (fun p' e' ℓ' h1 h2 h3 hn => absurd (hA p' e' ℓ' h1 h2 h3) hn) with h |
+      ⟨-, p', e', ℓ', h1, h2, h3, hn⟩
+  · exact h
+  · exact absurd (hA p' e' ℓ' h1 h2 h3) hn
 
 /-- **`optimistic_select_held_expiry` without the expiry.** -/
 theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
@@ -718,13 +824,17 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
         (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
         ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some x)
     (hS : SelectionStable r v a p x) (hD : WriteDomain r v a p x)
-    (hDC : DeadlineClip r v a p x) :
+    (hDC : DeadlineClip r v a p x)
+    (hA : ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
+      (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
+      ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+        (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = x.root) :
     ∃ l ∈ (Reads.atCut r v (a + 1)).node.ac.locks, l.fast = true ∧
       l.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a) ∧
       RunExtends r x l.target ∧
       ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root := by
   obtain ⟨l, hl, hf, hs, -, hxl, hY⟩ :=
-    optimistic_select_held_expiry hv hnc he hc hva hU hsel hS hD hDC
+    optimistic_select_held_expiry hv hnc he hc hva hU hsel hS hD hDC hA
   exact ⟨l, hl, hf, hs, hxl, hY⟩
 
 end Consensus.EpbsGoldilocks
