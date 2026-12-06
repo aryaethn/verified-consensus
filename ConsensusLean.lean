@@ -1504,3 +1504,5 @@ public import ConsensusLean.Spec.Shape.Shape
 public import ConsensusLean.Spec.Shape.Valset
 public import ConsensusLean.Statements.Review
 public import ConsensusLean.Statements.Valset
+
+set_option linter.style.longFile 0  -- generated import-only root: length grows with the library
