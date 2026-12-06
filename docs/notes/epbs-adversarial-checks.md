@@ -6607,3 +6607,33 @@ HealthyReadPoint.healed is not threatened.
 - Replace the named premise "y η-ready at z" with "ReadyRead y t, the latest restored gate
   z ≤ t < z + 4Δ, and y joined at z". (1) derives the last two from ReadyRead.
 - Frozen OutageReadPoint is not threatened, conditional on HolderLine and B's turnout lemmas.
+
+**§75g: C-inv's OutageFirstRestoredCast counterexample (d3701b1d3d) checked. It is valid for k ≥ 3,
+and only the decomposition is affected.**
+
+*The run* (k=3, Δ=2, ts s = 8s, η=86, c=85, T=32, b₀=68, b₁=82, j₁=10; y asleep until R=72).
+- y is joined at slot 10: R = 72 ≤ ts 9.
+- Nothing is owed to y before its cast at 82:
+  - pre-stop deadlines toward y are ≥ R+Δ = 74 > b₀;
+  - post-stop deadlines are ≥ b₁+Δ = 84 > 82.
+- So y's walk starts from genesis, and it votes ⟨y,10,genesis⟩ ⋡ a.
+- The premise "ready at d" with d = R+η = 158 holds, but it says nothing about [b₀, R].
+
+*Why k ≥ 3.* The construction needs, at the same time:
+- R > b₀ − Δ, to miss pre-stop service;
+- R ≤ ts(j₁−1), to be joined;
+- b₁ > ts(j₁), so nothing is post-stop-owed before the cast at ts(j₁)+Δ.
+
+With b₁ ≤ b₀ + (4k−5)Δ < R + (4k−4)Δ ≤ ts(j₁) + (4k−8)Δ, this needs 4k − 8 > 0, i.e. k ≥ 3.
+For k=2 this construction is impossible. I have not checked whether k=2 is true.
+
+*Frozen.* Not affected.
+- At the restored gate z = ts(10)+6Δ = 92, y is awake in [z−η, z] but not ready over c, so y ∈ B
+  (charged). The gate's |B| < |H| count and cover are unchanged.
+- This matches E's caveat that the bound does not transfer to retention at a different endpoint,
+  and §75f.
+
+*Fix* (the manager's or E's call). Either:
+- tie the caster's readiness to the *writer's gate* d = z, as `outage_declaration_signers` does; or
+- require the caster to be awake from outageWinStart or the arming gate; or
+- count such joiners as non-supporters, i.e. in B.
