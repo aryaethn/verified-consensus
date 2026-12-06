@@ -4805,3 +4805,33 @@ needs eff ⪯ H_a for *every* supporter:
     clipped.
 - Recommendation: state item 10 over U (equivalently `live` after `unlock` at the cast's batch), or
   add the hypothesis "not clipped by `unlock` at this cast".
+
+### §59: reusing `carriedOn_confLock_drained` (base b ≥ max g 0 + 10Δ) before the base — no real-time use of 10Δ; simplest route is b := ts(B.slot)
+
+**The 10Δ margin is never used as distance from GST in the carry; only slot-level facts are.**
+- Regular confirmation at ts(m+1)+2Δ > b ≥ g+10Δ. That gives g < ts(m−1), which is what
+  `slowCarry_regularSupporter` needs for slot-m supporters (g ≤ ts(m−1)).
+- Optimistic confirmation at t ∈ [ts(m), ts(m)+2Δ). That gives g ≤ ts(m), for
+  `committeeHonestHalf_of_healthy_gst` and `optimistic_supporter_emitted`.
+- `confLock_slot_floor_p` and `confLock_gst_le` give the slot floor slot(g)+1 and g ≤ ts(l.slot).
+- `sameSlotConfirmationsComparable_of_drained` uses b ≥ g+6Δ, again to get g ≤ ts(m) for the relay
+  of honest slot-m ballots before the early cut.
+- Delivery facts use `NetService` deadlines max(t, g)+Δ. With g ≤ ts(m) they land before the same
+  cuts as post-base, so there are no pre-GST message or ΔFG catch-up uses.
+- The strict-vs-≤ edge at ts(B.slot) = g+4Δ does not arise, because records above the opening have
+  m ≥ B.slot ≥ u, and the drain gives far more (next item).
+
+**Simplest: instantiate the existing lemma with b := ts(B.slot).**
+- `gst_margin_of_drained` (OpeningBatch.lean:162) gives max g 0 + 10Δ < ts(u) ≤ ts(B.slot)
+  (u ≤ B.slot, since the drained slot is 2k+8 past GST's). And 4Δu ≤ ts(B.slot) holds.
+- A record extending ⟨B,PENDING⟩ is written strictly after ts(B.slot). It needs slot-B.slot (or
+  later) ballots, and the early ones exist only after B is received.
+- So every pre-base record that SC2 needs lies in (ts(B.slot), d] and is a post-base confirmation
+  for this b. No new lemma is needed.
+- Records in (resetCut, ts(B.slot)] cannot be above the opening.
+
+**Clause 2 for these records, including §55b's C1/P: holds.** With b = ts(B.slot) these are ordinary
+post-base confirmations, covered by `confirmation_honestSupporter` plus `LaterCarry`. For §55b
+specifically, the record ⟨C1,PENDING⟩ (4 of 7 participants) is extended by every honest slot-(m+1)
+ballot. Every honest frozen and proposer view at m+1 is ⊆ the writer's participants (7), so the
+gate passes for C1 only (§55b (2)).
