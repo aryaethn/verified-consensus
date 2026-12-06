@@ -375,6 +375,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "The armed outage call restricts run ancestry to the replayed call store with SleepyRows.Ledger's pullback; reached only through Ledger and RunAncestry (the exceptions above)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The optimistic writer's three-quarter count at a later read uses the logged selection's quorum (Sleepy.Invariant's optimistic_quorum_at_call, through RunAncestry); the dispatcher read_full_of_pending_anchor also takes the next-batch cover from Service.ReadLaterCover (the exception below)."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; reached only through Sleepy.Invariant and RunAncestry (the exception above)."
@@ -384,6 +390,12 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrain
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Healing after the reset assembles the drained HEAD targets (Service.HeadsAssembly) and the gap-two parent transfer (Service.ParentHighRun); Head and Retained are reached only through those modules (their exceptions)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadLaterCover"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The next-batch cover at a read uses the confirmation carry (HEAD adequacy through OpeningBatch and HealedCarry) and the read's update tick (retained-block adequacy through SleepyRows.ReadWindow), as HealedReadCovers does."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealedReadCovers"]
@@ -2088,6 +2100,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmLockLines",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedCallDomain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadNextFull",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadLaterCover",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NextSlotLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter",
@@ -2222,6 +2236,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullAnchor",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLineRun",
