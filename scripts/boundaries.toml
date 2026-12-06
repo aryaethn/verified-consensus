@@ -262,6 +262,11 @@ to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing"]
 reason = "Selected crossing reads the accepted counted crossing certificates over held store executions. Exact source and target module only."
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution"]
+reason = "The selected outage replay provider takes the actual held store execution. Exact source and target module only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry"]
