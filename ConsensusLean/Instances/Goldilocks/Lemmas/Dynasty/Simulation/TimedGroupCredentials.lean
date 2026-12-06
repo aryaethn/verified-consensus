@@ -37,7 +37,7 @@ private theorem block_tag_call
     rw [admissionTag_eq] at ht
     cases hl : l.call <;> simp [hl] at ht
 
-private theorem block_group_call
+theorem block_group_call
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
