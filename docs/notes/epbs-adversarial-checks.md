@@ -3877,3 +3877,61 @@ every releasing tick j < k with t ≥ ts(s), and `writeBlock_lineTargets` only b
   type premise). That is false without one (§41, pre-(3′)).
 - Fix: add `t < 4Δ·s + Δ` (equivalently t = ts(s)) to the definition, or prove at the call site
   that `cutTime k ≤ ts(s)`. Then SC2's argument, with the bound above, proves it.
+
+### §45: D1's seedless, drainless bootstrap of `HeadsTargetProposal` for the first honest proposal — FALSE (argued run); fixed by a k-slot margin after GST (conjectured)
+
+Setting: HealthyRun after g, NetService, CatchRun, FrameWindow from ts s₀ with
+max g 0 + 4Δ ≤ ts s₀ (so g ≤ ts(s₀−1)), and prog. Q is the first honest proposal in the window.
+
+**`seed` is false without prog (confirmed).** HealthyRun bounds faults and delays, not proposer
+honesty. `SelValid` fixes only the committee shape. So all proposers of [s₀, s₀+k] can be faulty
+and silent, and no honest L with s₀ ≤ L.slot ≤ B.slot − k exists.
+
+**The run: a pre-GST minority fast lock that is still live at Q's slot.** n = c = 10, all seats on
+every committee, honest h1–h7, faulty f1–f3, g = ts(s₀−1), Q.slot = s₀. Z is an old block. Y is a
+faulty slot-(s₀−2) child of Z that carries no new FG rows, so h(Y) = h(Z) = hmax, and Z and Y are
+both viable heads. This holds through the window (FrameWindow pins hmax and J).
+1. **Slot s₀−2 (early cut ts(s₀−2)+2Δ before g).** h1, h2, h3 vote ⟨Y,·⟩. Delivery before GST is
+   arbitrary, so they see Y and the others do not in time. f1–f3 send single ballots on Y. The
+   adversary delivers these 6 ballots to h1–h3 before the early cut and to h4–h7 only after it.
+2. **Regular of slot s₀−2 at ts(s₀−1)+2Δ ≥ g.** All 10 slot-(s₀−2) ballots are held by then
+   (relay by g+Δ), so participants = 10. At h1–h3 the early score of Y is 6 and 10 < 12, so they
+   record Y. 10 ≤ 2·6, so they install the fast lock ⟨Y, s₀−2, fast, e⟩. With no older fast lock,
+   e = min(s₀−2+k, s₀−2+c_FG) ≥ s₀, since k ≥ 2 and fgSlots ≥ 2 (`fastExpiry`, `AC.lean:225-227`).
+   At h4–h7 the early score of Y is ≤ 3. They record and lock Z-line nodes only, which is
+   comparable.
+3. **Slot s₀−1 (faulty proposer, silent).** h4–h7: the anchor is on Z, Z is a viable head, Y's
+   score is below a majority, so the gate blocks the descent. They vote on Z, comparable with Y.
+   h1–h3 vote Y (anchor Y). f1–f3 vote Y once each. No slot-(s₀−1) ballot conflicts with Y.
+4. **Slot s₀, honest proposer p ∈ {h4..h7}.** p's walk is anchored at Z with ⊤ slot-(s₀−1)
+   votes: Y has 6 of 10, which passes the gate (10 < 12), so p descends to Y. **Adjust the votes**
+   so that p does not descend: f1–f3 vote Z in slot s₀−1, Y's score is 3, the gate blocks, and
+   p's head is Z. Q is a child of Z, a sibling of Y.
+5. **h1–h3 at Q's slot.** Their live lock is still ⟨Y,…⟩: expiry ≥ s₀, and Y is a viable head, so
+   it is in the domain. `unlock` (batch s₀−1, lock slot s₀−2 < s₀−1) counts slot-(s₀−1)
+   participants conflicting with Y. That is 0 (Z ⪯ Y; no equivocators), so the lock is kept. The
+   anchor is Y, the walk cannot reach Q (Q ⋡ Y), and the deadline HEAD targets the Y line.
+   **Three honest slot-s₀ HEADs do not target ⟨Q,PENDING⟩.**
+
+The risk D1 named is real, and fast-quorum intersection does not save it. The lock's quorum is 6
+of 10 by *early* support before GST. That intersects no honest view after GST, because the
+support cut predates GST.
+
+**Why it cannot last (bounds the attack).**
+- The last slot whose early support can be manipulated is s₀−2: from s₀−1 on, the early cut is ≥
+  g+2Δ.
+- So the pre-window fast and slow locks have slot ≤ s₀−2 and expiry ≤ s₀−2+k.
+- Renewing a minority branch after GST needs a regular score ≥ 6 = c/2+1 on it. Every early
+  supporter is relayed to every honest node before `freeze` of the next slot, so the neutral
+  walkers then pass the majority gate and join it. So no minority lock is renewed without
+  convergence.
+
+**Smallest fix (premise).** Q.slot ≥ s₀ + k − 1, so every lock of slot ≤ s₀−2 has expired at Q's
+casts (expiry ≤ s₀−2+k < Q.slot). Equivalently, start the window k slots later after GST:
+max g 0 + 4Δ(k+1) ≤ ts s₀.
+- Not proved: that all in-window honest locks are then on the line of p's anchor.
+  - Same-slot regular fast locks after GST cannot conflict: H₁ + H₂ ≤ h < c.
+  - Cross-slot agreement without honest proposals is plausible by the renewal argument above, but
+    unchecked.
+- The alternative premise is the existing warm seed (an honest L with HeadsTargetProposal, k
+  slots earlier), which prog supplies only if the window is ≥ k + X slots.
