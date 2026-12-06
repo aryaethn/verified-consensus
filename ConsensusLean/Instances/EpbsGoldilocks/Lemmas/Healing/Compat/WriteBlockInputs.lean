@@ -46,28 +46,35 @@ theorem writeBlock_height (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
     (hheld v (a + 1)) hY hCK] at hYh
   exact hYh
 
-/-- **Named input: the fast locks at an early attest tick are older than slot `s`.** At every
-attest tick before cut `k` of a node honest through the horizon, every fast lock of its state
-when it attests (after the duties before `attest`) is of a slot below `s`. Before the slot's HEAD
-deadline an attest tick is at a public time `t ≤ ts s`, where no ballot of slot `s` has been
-pooled. -/
-def EarlyAttestLocksOld (r : (epbsSystem ep V).Run) (s k : Nat) : Prop :=
-  ∀ j < k, ∀ w t pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
-    r.2.events[j]? = some (.tick w t) → r.1.awake w t = true →
+/-- **Named input: the fast locks at an early attest tick are older than `C`.** At every tick
+before cut `k` that releases an FG attestation of a node honest through the horizon, every fast
+lock of its state when it attests (after the duties before `attest`) is of a slot below `C`'s, or
+has a target comparable with `C`. Before `C`'s slot's HEAD deadline such a tick is at a public
+time `t ≤ ts(C.slot)` (`Δ ∣ t`), where no fast lock of `C`'s slot exists unless the committee has
+one seat and its member's own ballot is `C`'s. -/
+def EarlyAttestLocksOld (r : (epbsSystem ep V).Run) (C : Beacon (Fintype.card V)) (k : Nat) :
+    Prop :=
+  ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+    ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) →
     r.2.point.HonestAt w r.2.horizon →
-    ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true → l.slot < s
+    ∀ pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
+    ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true →
+      l.slot < C.slot ∨ RootsComparable r l.target.root C.root
 
-theorem earlyAttestLocksOld_iff {s k : Nat} : EarlyAttestLocksOld r s k ↔
-    ∀ j < k, ∀ w t pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
-      r.2.events[j]? = some (.tick w t) → r.1.awake w t = true →
+theorem earlyAttestLocksOld_iff {C : Beacon (Fintype.card V)} {k : Nat} :
+    EarlyAttestLocksOld r C k ↔
+    ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) →
       r.2.point.HonestAt w r.2.horizon →
-      ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true → l.slot < s :=
+      ∀ pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
+      ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true →
+        l.slot < C.slot ∨ RootsComparable r l.target.root C.root :=
   Iff.rfl
 
 /-- **`hTL`: honest attestations before the write's cut name blocks on `C`'s line.** Each honest
 attestation above the reset height released before cut `k` is sourced by the attester's high fast
-lock (`highLock_of_release`), older than `C` (`EarlyAttestLocksOld`), hence carried by `C`'s
-honest ballot (`highCarry_of_drained`) and comparable with `C`. -/
+lock (`highLock_of_release`), older than `C` or comparable with it (`EarlyAttestLocksOld`); an older
+lock is carried by `C`'s honest ballot (`highCarry_of_drained`), hence comparable with `C`. -/
 theorem writeBlock_lineTargets (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z)
@@ -75,7 +82,7 @@ theorem writeBlock_lineTargets (hv : (epbsSystem ep V).Valid r)
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     {C : Beacon (Fintype.card V)} (hVoted : LineVotedBy r C z) {k : Nat}
     (hk : k ≤ r.2.events.length) (hkz : r.2.cutTime k ≤ z)
-    (hOld : EarlyAttestLocksOld r C.slot k) :
+    (hOld : EarlyAttestLocksOld r C k) :
     HonestTargetsOnLineBefore r (resetHeight r g) C k := by
   have hcoh := heldBlocks_coherent hv hnc
   have hRC := resetCut_le_horizon hD
@@ -96,13 +103,14 @@ theorem writeBlock_lineTargets (hv : (epbsSystem ep V).Valid r)
       exact hf
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hf, _⟩ := h
       exact hf
-  have hls : l.slot < C.slot := hOld j hj w t pre post hds he haw hwH l hlm hfast
-  obtain ⟨b, jb, hb, hbz, hCb, hbA⟩ := lineVotedBy_iff.mp hVoted
-  have hn : j + 1 ≤ r.2.events.length := hj.trans_le hk
-  have hcmp : RootsComparable r l.target.root C.root :=
-    rootsComparable_of_common_ballot hcoh
-      (highCarry_of_drained hv hnc hD hF hK l (j + 1) hl hn
-        ((cutTime_le hv hj hk).trans hkz) b jb hb hbz (by omega)) hbA
+  have hcmp : RootsComparable r l.target.root C.root := by
+    rcases hOld j hj w t o hs ho a hm hwH pre post hds l hlm hfast with hls | hcmp
+    · obtain ⟨b, jb, hb, hbz, hCb, hbA⟩ := lineVotedBy_iff.mp hVoted
+      have hn : j + 1 ≤ r.2.events.length := hj.trans_le hk
+      exact rootsComparable_of_common_ballot hcoh
+        (highCarry_of_drained hv hnc hD hF hK l (j + 1) hl hn
+          ((cutTime_le hv hj hk).trans hkz) b jb hb hbz (by omega)) hbA
+    · exact hcmp
   have hXh : X ∈ FGProjection.RunCuts.HeldBlocks r :=
     FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z', i, hX⟩
   have hYh : Y ∈ FGProjection.RunCuts.HeldBlocks r :=
