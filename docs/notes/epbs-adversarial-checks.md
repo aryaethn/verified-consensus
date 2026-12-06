@@ -6960,3 +6960,37 @@ plus Persists).
 *Minimal premise, if that is not to be proved here.* A's first candidate: "a viable head in
 voterDomainSet above P's block". The second candidate (no late block of slot ≤ s above P's block)
 is neither sufficient, since it does not address side-branch heights, nor necessary.
+
+### §79: `restored_cast_walk_domain_ready` (a), "the line below P is in dq" — not derivable from E's AC facts; true and sufficient with a in place of P (argued)
+
+*(1) Not from exactly those facts.*
+- Membership in dq needs viableTree S, and viability is FG-height based. E's facts are all AC-side:
+  predecessor u, the path P → u.target, the frame and stamp of u's target, the envelope, a strict
+  majority, and retention. None of them constrains heights.
+- Counterexample shape, at the top of the line:
+  - The slot-s proposer equivocates, B versus B′. Honest u gets only B′, so u.target = ⟨B′,PENDING⟩,
+    and ⟨B,PENDING⟩ gets a ¾ optimistic selection (C-inv's split). Take P = u.target.
+  - The holders of the B lock produce toFG rows naming B. If the FG round raises B's line by one
+    height at y before v's cast, then IsViable(B′) can fail: h(B′)+1 = hmax, and hj, J are not ⪯ B′.
+    Then ⟨B′,PENDING⟩ ∉ dq.
+  - The failure is confined to the part of P's line above its fork with the higher line. I have not
+    pinned the FG round timing that makes this concrete.
+
+*(2) The weakest true form E can derive: replace P by a.*
+- E has OutageLiveFastCompatible: live fast locks are comparable with a. With §68c (toFG reads only
+  live fast locks), every honest FG row's source and target is comparable with a.
+- By the §43/§66 height argument, heights rise only on lines comparable with a. So a's line is
+  viable at every frame. Withheld lines gain at most one step (§78).
+- a's blocks are honest-held well before any restored freeze, so they are in S.
+- So "every z ⪯ a is in dq" is derivable. Status nodes on a's line are domain-ready by
+  `precall_full_ready` and the envelope facts E has.
+
+*(3) Carrying the cast with a instead of P.*
+- The induction target is RunExtends a v.target. It needs only that the walk passes a.
+- From the replay floor (⪯ a), each step toward a is eligible, because it is in dq by (2). The
+  strict majority, all honest participants being ⪰ a by the §75h induction (charged B < H), gives
+  the lead. So the walk reaches a, and anything after a extends a.
+- The strict majority alone cannot replace (a): eligibility requires dq ⟨C,PENDING⟩ whatever the
+  scores are.
+- Recommendation: restate conjunct (a) as "every z ⪯ a is in dq" (or ⪯ max(floor, a)). Drop P from
+  it. P stays only in the IH bookkeeping.
