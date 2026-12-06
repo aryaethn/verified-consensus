@@ -362,11 +362,13 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkCastInputs
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkWitnessRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.SameSlotWriterSupport
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.WalkHeadWitness
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
