@@ -591,6 +591,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredEarl
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredFirstLate
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredLockProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredNamedEntryHeld
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredRelayStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredSlotScored
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkHighArm
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredWalkReady
