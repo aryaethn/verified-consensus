@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTarget
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
 
 /-! # Honest proposals extend older slow locks (frame-window form)
 
@@ -31,6 +33,27 @@ theorem olderSlowCarry_iff {b : Beacon (Fintype.card V)} : OlderSlowCarry r b �
       ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
         b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
         RunExtends r l.target ⟨b.root, .pending⟩ := Iff.rfl
+
+/-- The older slow-lock carry after filtering the written target's status. -/
+def OlderSlowCarryEff (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) : Prop :=
+  ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+    r.2.cutTime n < slotStart r b.slot →
+    ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
+      b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+      RunExtends r (effTarget r l) ⟨b.root, .pending⟩
+
+theorem olderSlowCarryEff_iff {b : Beacon (Fintype.card V)} : OlderSlowCarryEff r b ↔
+    ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        RunExtends r (effTarget r l) ⟨b.root, .pending⟩ := Iff.rfl
+
+theorem olderSlowCarryEff_of_raw (hv : (epbsSystem ep V).Valid r) {b : Beacon (Fintype.card V)}
+    (h : OlderSlowCarry r b) : OlderSlowCarryEff r b := by
+  refine olderSlowCarryEff_iff.mpr fun v n hn hh ht l hl hs hlo hhi => ?_
+  exact runExtends_trans (effTarget_runExtends_of_held hv hn hh hl)
+    (olderSlowCarry_iff.mp h v n hn hh ht l hl hs hlo hhi)
 
 /-- **A held slow lock is below a regular confirmation of its slot** (step A of the slow carry,
 stock `lock_selection_candidate_provenance`): an honest writer, honest after its event `j`
