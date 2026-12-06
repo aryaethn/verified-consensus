@@ -7332,3 +7332,33 @@ vote with z−η ≤ ts(s'):
      Such a retained caster can have anchor F, and §80e's run applies to it unchanged.
    - So the restriction defuses only the joiner variant. The §80e question survives for retained
      casters in the first k restored slots.
+
+**§80i: C-inv refutes §80e(3), and I agree. §80e(3), §80f §3 and §80h (3) are withdrawn.**
+
+The failing step is "honest early casters at ts(s+1) name E_X".
+- E_X is stamped at y after the freeze, so no honest node held it before ts(s)+2Δ, by post-stop
+  relay. Hence no honest slot-s target, lock or anchor is ⪰ E_X.
+- Any honest node holding E_X's line by ts(s+1) holds V's justification of T', so J = T'. Its
+  hmax' is hmax−1, since there is no X yet. So the P-line blocks at height hmax−2 that extend J are
+  viable heads.
+- At a viable beacon, `headWalk` enters only a current-slot child or a child with a majority of
+  participants. The child toward E_X is old-slot (its slot ≤ E_X.slot ≤ s) and has faulty-only
+  slot-s score, which loses to the honest participants (|B| < |H|).
+- So no honest head, lock or toFG source is on E_X's line before ts(s+1)+Δ. Hence no honest row
+  names E_X, X cannot time out (f < q), and Bx stays viable at y.
+
+Rows signed at ts(s+1)+Δ do not reach a deadline call, because the tick comes first
+(`deadline_cast_is_tick`).
+
+**Consequence: the residual FG timing fact.** Any honestly named entry E ⪰ Bx at hmax−1 in y's
+call store was either held by an honest node by ts(s)+2Δ or is current-slot. In the first case
+relay puts E and its line in y's store before the freeze. In the second, E lies below a
+current-slot block (itself). This is exactly the **original two-arm `timing`**, for early and
+deadline casts alike. So:
+- (β)'s producer holds through its second arm (`frozen_viable_line`);
+- A's third arm and the §75g endpoint restriction are unnecessary;
+- stepLate is not threatened.
+
+**Still to mechanise.** C-inv's sketch must be generalised from the §80e shape to an arbitrary
+old-slot E. Its premises are: the honest slot-s votes are all ⪰ P, and they are delivered to every
+honest node before ts(s)+2Δ; and |B| < |H| among slot-s participants.
