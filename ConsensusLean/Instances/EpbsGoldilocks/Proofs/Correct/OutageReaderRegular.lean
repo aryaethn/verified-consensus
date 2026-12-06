@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegularGate
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -207,13 +208,7 @@ theorem restored_regular_writer_of_casts {r : (epbsSystem ep V).Run} {T b₀ b�
     (hs : 1 ≤ q.slot) (hh : r.2.point.HonestAt y (evtTime r j))
     (hq : q ∈ Reads.talliesAt r y j) (hk : q.kind = .regular)
     (hc : Compat.Confirms (Family.params (Reads.atCut r y j)) q x)
-    {use : LogEntry (Family.params (Reads.atCut r y j))}
-    (he : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * q.slot + 6 * r.1.ΔAC)))
-    (haw : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * q.slot) (4 * r.1.ΔAC * q.slot + 6 * r.1.ΔAC))
-    (hrestore : b₁ ≤ 4 * r.1.ΔAC * q.slot + r.1.ΔAC)
-    (huse : (eventLog r y j)[0]? = some use)
-    (consumes : ∀ b : HeadVote (Fintype.card V), b.slot = q.slot →
-      Consumes use (evtTime r j) (.head b)) :
+    (hrestore : b₁ ≤ 4 * r.1.ΔAC * q.slot + r.1.ΔAC) :
     let d := evtTime r j
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
@@ -224,6 +219,7 @@ theorem restored_regular_writer_of_casts {r : (epbsSystem ep V).Run} {T b₀ b�
   apply outage_regular_writer_of_turnout clean hout hh hq hk hc _ cast
   intro k hkH
   have hv := clean.1
+  obtain ⟨he, haw, use, huse, consumes⟩ := restored_regular_tally_gate hv hh hq hk
   obtain ⟨_, _, _, _, _, reg, pre, _, _, _⟩ := Family.regular_event hv y hq hk
   rw [Family.evtTime_of he] at hkH
   obtain ⟨b, u, hu, hb, hbk⟩ := restored_gate_holder_stamped hv post hs he haw hrestore
