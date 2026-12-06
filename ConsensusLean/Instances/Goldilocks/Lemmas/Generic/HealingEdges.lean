@@ -164,6 +164,90 @@ theorem frameData_of_frameKey_eq {α : Type*} (mem : α → Nat → Prop)
 
 end FrameWindowKey
 
+/-- A constant selected key gives a frame window. Native cache witnesses and
+client safety feed the same-height crossing kernel; no stock run or fixed
+quorum margin is required. -/
+theorem frameWindow_of_frameKey_eq_obs_with {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+    (facts : SelectedQuorumFacts K tr H) (crossing : SelectedCrossingFacts facts)
+    {lo hi d : Time}
+    (htime : Monotone tr.time) (hnonneg : ∀ i, 0 ≤ tr.time i)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hcache : ∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i ≤ hi →
+      (tr.state y i).fg.J ∈ (tr.state y i).fg.tree ∧
+      ∃ B ∈ (tr.state y i).fg.tree,
+        ((tr.state y i).fg.σ B.root).J = (tr.state y i).fg.J.root ∧
+        ((tr.state y i).fg.σ B.root).hj = (tr.state y i).fg.hj)
+    (hbudget : ∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i ≤ hi →
+      ∀ cfg Q root j, facts.Counted y i cfg Q root j → facts.LiveBudget cfg d)
+    (hsafe : ∀ y z i k, y ∈ H (tr.time i) → z ∈ H (tr.time k) →
+      lo ≤ tr.time i → tr.time i ≤ hi → lo ≤ tr.time k → tr.time k ≤ hi →
+      ∀ a b : FG.Att P.n,
+        (∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) →
+        (∃ Y ∈ (tr.state z k).fg.tree, b ∈ Y.fgPayload) →
+        a.val ∈ H d → ¬ FG.slashable a b)
+    (hK : ∀ y z i k, y ∈ H (tr.time i) → z ∈ H (tr.time k) →
+      lo ≤ tr.time i → tr.time i ≤ hi → lo ≤ tr.time k → tr.time k ≤ hi →
+      frameKey A (tr.state y i).fg = frameKey A (tr.state z k).fg) :
+    ∃ M isTop J, FrameWindow tr H lo hi M isTop J := by
+  obtain ⟨M, isTop, J, hM, htop, hJ⟩ := frameData_of_frameKey_eq
+    (fun y i => y ∈ H (tr.time i)) tr.time (fun y i => (tr.state y i).fg)
+    (P.genesisBlock A.genesisPayload) hK (fun y z i k hy hz hil hih hkl hkh he => by
+      obtain ⟨hJy, hcy⟩ := hcache y i hy hil hih
+      obtain ⟨hJz, hcz⟩ := hcache z k hz hkl hkh
+      exact cache_J_eq_with facts crossing (hnonneg i) (fun q hq => htime hq.le) hy
+        (hnonneg k) (fun q hq => htime hq.le) hz
+        (hbudget y i hy hil hih) (hbudget z k hz hkl hkh)
+        (hsafe y z i k hy hz hil hih hkl hkh) hcoh hJy hJz hcy hcz he)
+  exact ⟨M, isTop, J, ⟨hM, htop, hJ⟩⟩
+
+/-- Selected-law relay geometry for the frame key. The only safety input is
+final-cache ancestry, supplied by `cache_F_anc_with`; all remaining premises
+are native cache, ancestry, replay-agreement and relay facts. -/
+theorem frameKey_lag_with {P : Params} {A : NodeAC P}
+    {sx sz : Store P A.Payload}
+    (hmax : ∃ B ∈ sx.tree, (sx.σ B.root).h = sx.hmax)
+    (hjust : sx.J ∈ sx.tree ∧ ∃ B ∈ sx.tree,
+      (sx.σ B.root).J = sx.J.root ∧ (sx.σ B.root).hj = sx.hj ∧
+      sx.hj < (sx.σ B.root).h ∧ sx.Anc sx.J B)
+    (hentry : sx.J.root = P.genesisRoot ∧ sx.hj = 0 ∨ (sx.σ sx.J.root).h = sx.hj)
+    (hgez : ∀ B ∈ sz.tree, (sz.σ B.root).h ≤ sz.hmax)
+    (hjz : sz.hj < sz.hmax)
+    (hσ : ∀ B, B ∈ sz.tree → B ∈ sx.tree → sz.σ B.root = sx.σ B.root)
+    (hclosed : ∀ B C, sx.Anc B C → C ∈ sz.tree → sz.Anc B C)
+    (hheld : ∀ B ∈ sx.tree, sz.hmax ≤ (sx.σ B.root).h → B ∈ sz.tree)
+    (hF : sz.hj < (sx.σ sx.J.root).h → sx.Anc sz.F sx.J)
+    (hJMax : ∀ B ∈ sz.tree, ∀ X ∈ sz.tree, X.root = (sz.σ B.root).J →
+      sz.Anc sz.F X → (sz.σ B.root).hj ≤ sz.hj) :
+    frameKey A sx ≤ frameKey A sz := by
+  classical
+  rw [frameKey_eq, frameKey_eq]
+  by_cases hlt : sx.hmax < sz.hmax
+  · split_ifs <;> omega
+  obtain ⟨Bh, hBh, hBhh⟩ := hmax
+  obtain ⟨hJx, Bj, hBj, hBjJ, hBjhj, hBjh, hJB⟩ := hjust
+  have hBhz := hheld Bh hBh (by omega)
+  have heq : sz.hmax = sx.hmax := by
+    have hh := hgez Bh hBhz
+    rw [hσ Bh hBhz hBh, hBhh] at hh
+    omega
+  have htop : sx.hmax = sx.hj + 1 → sz.hmax = sz.hj + 1 := by
+    intro htx
+    have hBjz := hheld Bj hBj (by omega)
+    have hJz : sx.J ∈ sz.tree := by
+      by_cases he : sx.J = Bj
+      · exact he ▸ hBjz
+      · exact (Anc.mem (hclosed _ _ hJB hBjz) he).1
+    by_contra hn
+    have hJh : sz.hj < (sx.σ sx.J.root).h := by
+      rcases hentry with ⟨_, hh⟩ | hh <;> omega
+    have hFJ := hclosed _ _ (hF hJh) hJz
+    have hσj := hσ Bj hBjz hBj
+    have hh := hJMax Bj hBjz sx.J hJz (by rw [hσj, hBjJ]) hFJ
+    rw [hσj, hBjhj] at hh
+    omega
+  split_ifs <;> omega
+
 /-! ## Four-delay grid timing -/
 
 private theorem grid_span {P : Params} (hgrid : ∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ))
@@ -188,6 +272,30 @@ theorem timeout_grid_equation {P : Params} (ΔF : Time)
 theorem slotLen_of_grid {P : Params} (hgrid : ∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ)) :
     ∀ s, P.slotTime s + 4 * P.Δ ≤ P.slotTime (s + 1) := fun s => by
   simp only [grid_span hgrid s 1, Nat.cast_one, mul_one, le_refl]
+
+/-- Selected-law reset dichotomy from native frontier-row extraction. No
+stock cardinality budget or stock run is introduced by this assembly edge. -/
+theorem reset_or_noAdvance_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    {g T : Time}
+    (hrows : ∀ y k att, y ∈ H (max (cutZ P g) (tr.time k)) → tr.SignAt y k att →
+      tr.time k < T → HZ tr H g + 1 < att.h →
+      ∃ Y ∈ (tr.state y k).fg.tree, ∃ a ∈ Y.fgPayload,
+        a.val ∈ H (max (cutZ P g) (tr.time k)) ∧ a.h = HZ tr H g + 1) :
+    (∃ a, IsReset tr H g a ∧ a ≤ T) ∨ NoAdvance tr H g T := by
+  by_cases hadv : ∃ v k att, v ∈ H (max (cutZ P g) (tr.time k)) ∧ tr.SignAt v k att ∧
+      tr.time k < T ∧ HZ tr H g + 1 ≤ att.h
+  · obtain ⟨v, k, att, hv, hs, hk, hh⟩ := hadv
+    obtain ⟨a, ha, hak⟩ := reset_of_height_advance_at_with hrun hv hs hh
+      (hrows v k att hv hs hk)
+    exact Or.inl ⟨a, ha, hak.trans hk.le⟩
+  · refine Or.inr fun v k att hv hs hk => ?_
+    by_contra h
+    exact hadv ⟨v, k, att, hv, hs, hk, by omega⟩
 
 section Edges
 

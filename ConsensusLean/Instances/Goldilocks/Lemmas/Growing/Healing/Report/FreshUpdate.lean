@@ -15,6 +15,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SignedTick
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.HealthyEffective
 
 public section
@@ -430,6 +431,39 @@ theorem update_toFG_calls_of_awake_at
 
 /-- Once selection and no-veto are known, local execution inserts the fresh fast lock.
 The conclusion keeps its two-slot lifetime independently of the service proof. From any start. -/
+theorem fresh_fast_lock_of_selection_atWith
+    {ini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    {y : Fin sp.n} {k u : Nat} (hy : y ∈ H (tr.time k))
+    {ell : ACLabel (goldilocksNode sp)}
+    {P : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hu : AC.UpdateAt tr.projAC y k u ell) (hPt : P ∈ ell.frame.tree)
+    (hconf : AC.getConfirmation sp (tr.projAC.state y k) ell.frame u = some P)
+    (hnv : ¬ AC.conflictsWithLock sp (tr.projAC.state y k).locks ell.frame (tr.time k) P)
+    (hfast : AC.fastSelect sp (tr.projAC.state y k) ell.frame u P = some P)
+    (hva : ell.frame.viableAncestor P = P) :
+    ∃ e, u + 2 ≤ e ∧
+      (⟨P.root, u, true, e⟩ : AC.Lock) ∈ (tr.projAC.post k).locks := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg k)).localRun
+  have hs := Trace.upTo_state tr.projAC y (i := k)
+    (fun q hq => hac.localRun.time_mono hq.le)
+  have hpost := Obligations.post_of_update hr hy
+    ((AC.upTo_updateAt hac.localRun.time_mono).2 ⟨le_rfl, hu⟩)
+  rw [Trace.upTo_post, hs, Trace.upTo_time] at hpost
+  have hkt : tr.time k = sp.ts u + 6 * sp.Δ := hu.2.2.1
+  have hslot : sp.slot (tr.projAC.time k) = u + 1 := by
+    change sp.slot (tr.time k) = u + 1
+    rw [hkt]
+    apply AC.slot_of_mem sp (u + 1)
+    all_goals simp only [ACParams.ts]; push_cast; linarith [sp.toParams.hΔ]
+  rw [hpost]
+  have hwf := AC.locksWF_state hr hac.vstart hy k
+  rw [hs] at hwf
+  exact AC.fastLock_mem_updateConfirmation_floor hPt hva hconf hnv hfast
+    (by rw [hslot]; have := sp.two_le_k; omega)
+    (fun l hl => hwf.cap hl) (by omega)
+
+/-- The stock run supplies the AC contract for fresh fast-lock insertion. -/
 theorem fresh_fast_lock_of_selection_at
     {ini : Fin sp.n → (goldilocksNode sp).State}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
@@ -443,25 +477,9 @@ theorem fresh_fast_lock_of_selection_at
     (hfast : AC.fastSelect sp (tr.projAC.state y k) ell.frame u P = some P)
     (hva : ell.frame.viableAncestor P = P) :
     ∃ e, u + 2 ≤ e ∧
-      (⟨P.root, u, true, e⟩ : AC.Lock) ∈ (tr.projAC.post k).locks := by
-  have hr := (Compose.Growing.acRun_upTo hrun hnc (hrun.time_nonneg k)).localRun
-  have hs := Trace.upTo_state tr.projAC y (i := k)
-    (fun q hq => hrun.time_mono hq.le)
-  have hpost := Obligations.post_of_update hr hy
-    ((AC.upTo_updateAt hrun.time_mono).2 ⟨le_rfl, hu⟩)
-  rw [Trace.upTo_post, hs, Trace.upTo_time] at hpost
-  have hkt : tr.time k = sp.ts u + 6 * sp.Δ := hu.2.2.1
-  have hslot : sp.slot (tr.projAC.time k) = u + 1 := by
-    change sp.slot (tr.time k) = u + 1
-    rw [hkt]
-    apply AC.slot_of_mem sp (u + 1)
-    all_goals simp only [ACParams.ts]; push_cast; linarith [sp.toParams.hΔ]
-  rw [hpost]
-  have hwf := AC.locksWF_state hr hrun.vstart hy k
-  rw [hs] at hwf
-  exact AC.fastLock_mem_updateConfirmation_floor hPt hva hconf hnv hfast
-    (by rw [hslot]; have := sp.two_le_k; omega)
-    (fun l hl => hwf.cap hl) (by omega)
+      (⟨P.root, u, true, e⟩ : AC.Lock) ∈ (tr.projAC.post k).locks :=
+  fresh_fast_lock_of_selection_atWith
+    (Compose.Growing.goldilocks_ac_projection_from hrun hnc) hy hu hPt hconf hnv hfast hva
 
 end
 
