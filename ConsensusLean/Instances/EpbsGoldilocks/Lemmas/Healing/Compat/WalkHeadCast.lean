@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 
 /-! # Honest HEAD targets are presented walk heads
 
@@ -134,6 +135,27 @@ theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   rw [h, ite_eq_left hH]
 
 end AC
+
+
+variable {r : (epbsSystem ep V).Run}
+
+/-- **A cast before its slot's deadline targets the presented walk head**: `tryHead`'s guard
+requires the walk head to be ready. -/
+theorem honestHead_presented_early (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a) :
+    let sp := Family.params (Reads.atCut r y j)
+    q.time < sp.ts (sp.slot q.time) + sp.Δ →
+    ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
+      let H := (AC.walk sp A q.frame q.time false).2.1
+      (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
+        ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+          (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
+      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := by
+  intro sp hlt
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
+    walkInput_of_head_cast_lower r hv hq hqa
+  exact ⟨A, ⟨self, em, hem, hm⟩, AC.tryHead_target_walkHead hem hm (Or.inl hlt)⟩
 
 end Consensus.EpbsGoldilocks
 
