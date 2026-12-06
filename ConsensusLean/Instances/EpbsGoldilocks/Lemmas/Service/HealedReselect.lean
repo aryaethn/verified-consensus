@@ -9,8 +9,12 @@ An honest reader `y` writes, at its AC call `p` of event `e` in slot `m`, the op
 later call of `y` before the optimistic cutoff `ts(m) + 2Δ` runs optimistic selection first and
 writes `⟨sel, m, fast⟩` in front of the live locks; `x` keeps at least three quarters of the
 committee in the growing slot-`m` view, there is no veto, and no node incomparable with `x` has
-three quarters, so each re-selection is above `x` (`select_core_store`, `AC.select_above`). So at
-every later cut up to `k` a slot-`m` lock above `x` is stored (`recentHealedLock_of_pre_cutoff`). -/
+three quarters, so each re-selection is above `x` (`reselect_of_select`). The deadline HEAD
+attempt, which passes the locks through `live` without selecting, has already run before the
+write (`hvoted`:
+`voted` is set to the slot before the committee check, and every later attempt of the slot is a
+no-op). So at every later cut up to `k` a slot-`m` lock above `x` is stored
+(`recentHealedLock_of_pre_cutoff`). -/
 
 public section
 
@@ -43,6 +47,7 @@ theorem recentHealedLock_of_pre_cutoff (clean : CleanRun r) {g aR z : Time} {u :
     (hseed : let m := (params (Reads.atCut r y e)).slot (evtTime r e)
       ∃ seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks, seed.slot = m ∧ m + 2 ≤ seed.expiry ∧
         RunExtends r x seed.target)
+    (hvoted : en.acPre.voted = (params (Reads.atCut r y e)).slot (evtTime r e))
     (hpre : ∀ j, e < j → j < k → r.2.events[j]?.map (·.node) = some y →
       evtTime r j < 4 * r.1.ΔAC * ((params (Reads.atCut r y e)).slot (evtTime r e) : Nat) +
         2 * r.1.ΔAC) :
