@@ -285,6 +285,7 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadCoverProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyReadExtension",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotCover",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadFrameProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.EarlyReadCover",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedAnchor",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal",

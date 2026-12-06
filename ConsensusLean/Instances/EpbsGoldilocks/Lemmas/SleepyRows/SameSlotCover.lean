@@ -87,7 +87,7 @@ theorem sameSlotFullCover_iff {r : (epbsSystem ep V).Run} : SameSlotFullCover r 
 
 /-- `runExtends_to_frame` with the target only held by the store: the path from a frame node
 stays above the frame's root. -/
-private theorem runExtends_to_frame_of_held {r : (epbsSystem ep V).Run}
+theorem runExtends_to_frame_of_held {r : (epbsSystem ep V).Run}
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {L : Family.Local ep (Model.pubOf r.1)}
     {st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V))}
