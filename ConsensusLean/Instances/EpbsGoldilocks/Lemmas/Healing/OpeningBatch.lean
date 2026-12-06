@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfir
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReadFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PreDrainLow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
@@ -19,9 +20,10 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The opening batch's evidence on the healed path
 
-`OpeningBatchInputHeads` is the `input` of `protectedPrefixAt_batch_heads` (Healthy/ReadProtection)
-for one ready reader: at the reader's regular call at `d = ts(B.slot) + 6Δ`, each pre-call lock live
-at the call has an indexed origin satisfying `BatchOriginRulesHeads`, and the opening's line is
+`OpeningBatchInputHeads` is the `input` of `protectedPrefixAt_batch_targets`
+(Healthy/ReadProtection) for one ready reader: at the reader's regular call at
+`d = ts(B.slot) + 6Δ`, each pre-call lock live at the call has an indexed origin satisfying
+`BatchOriginRulesHeads` or a target comparable with the opening, and the opening's line is
 viable in the end-cut frame. `openingBatchInputHeads_of_drained` supplies it in a run drained at
 the opening's slot:
 
@@ -29,8 +31,8 @@ the opening's slot:
 * `older` for an origin confirmed after `ts(B.slot)` at an older slot is the confirmation carry
   (`carriedOn_confLock_drained`, clause 2);
 * the line's viability is `readFrame_line`, with the opening's HEAD unanimity and next-slot carry;
-* the origins themselves, and the comparability of the origins confirmed at or before `ts(B.slot)`,
-  are the named input `LiveLockOrigins`. -/
+* the origins themselves are `LiveLockOrigins`, which `liveLockOrigins_of_drained` proves from
+  the slotted lock tracer, the confirmation carry and `preDrain_lock_below_opening`. -/
 
 public section
 
@@ -43,16 +45,18 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 /-- **Named input: indexed origins of the reader's live locks at the opening's regular call.**
 At the reader's tick at `d = ts(B.slot) + 6Δ`, every pre-call lock live at the call is below a
 confirmation `w` made by a node honest at its event, before the call, which was either made after
-`ts(B.slot)` at a slot older than the opening's, or is comparable with the opening. -/
+`ts(B.slot)` at a slot older than the opening's, or is comparable with the opening; or the lock's
+target is itself comparable with the opening. -/
 def LiveLockOrigins (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) (y : V) : Prop :=
   let t := slotStart r B.slot + 6 * r.1.ΔAC
   ∀ j, r.2.events[j]? = some (.tick y t) →
     ∀ l ∈ (Reads.atCut r y j).node.ac.locks,
       (Family.params (Reads.atCut r y j)).slot t ≤ l.expiry →
-      ∃ v i p m w, i < j ∧ r.2.point.HonestAt v (evtTime r i) ∧ ConfirmedEventAt r v i p w m ∧
+      (∃ v i p m w, i < j ∧ r.2.point.HonestAt v (evtTime r i) ∧ ConfirmedEventAt r v i p w m ∧
         RunExtends r l.target w ∧
         ((slotStart r B.slot < evtTime r i ∧ m < B.slot) ∨
-          CompatibleNodes r ⟨B.root, .pending⟩ w)
+          CompatibleNodes r ⟨B.root, .pending⟩ w)) ∨
+      CompatibleNodes r ⟨B.root, .pending⟩ l.target
 
 theorem liveLockOrigins_iff {B : Beacon (Fintype.card V)} {y : V} :
     LiveLockOrigins r B y ↔
@@ -60,13 +64,14 @@ theorem liveLockOrigins_iff {B : Beacon (Fintype.card V)} {y : V} :
     ∀ j, r.2.events[j]? = some (.tick y t) →
       ∀ l ∈ (Reads.atCut r y j).node.ac.locks,
         (Family.params (Reads.atCut r y j)).slot t ≤ l.expiry →
-        ∃ v i p m w, i < j ∧ r.2.point.HonestAt v (evtTime r i) ∧ ConfirmedEventAt r v i p w m ∧
-          RunExtends r l.target w ∧
+        (∃ v i p m w, i < j ∧ r.2.point.HonestAt v (evtTime r i) ∧
+          ConfirmedEventAt r v i p w m ∧ RunExtends r l.target w ∧
           ((slotStart r B.slot < evtTime r i ∧ m < B.slot) ∨
-            CompatibleNodes r ⟨B.root, .pending⟩ w) := Iff.rfl
+            CompatibleNodes r ⟨B.root, .pending⟩ w)) ∨
+        CompatibleNodes r ⟨B.root, .pending⟩ l.target := Iff.rfl
 
 /-- **The opening batch call's evidence, consumer form** (the `input` of
-`protectedPrefixAt_batch_heads` for reader `y`): the floor at the deadline's end cut covers the
+`protectedPrefixAt_batch_targets` for reader `y`): the floor at the deadline's end cut covers the
 opening, or at the reader's regular call each live pre-call lock has an indexed origin satisfying
 `BatchOriginRulesHeads`, and the opening's line is viable in the end-cut frame. -/
 def OpeningBatchInputHeads (r : (epbsSystem ep V).Run) (g z : Time)
@@ -86,8 +91,8 @@ def OpeningBatchInputHeads (r : (epbsSystem ep V).Run) (g z : Time)
     e.cut = .ac ℓ → ℓ.call = .tick →
     (∀ l ∈ (Reads.atCut r y j).node.ac.locks,
       (Family.params (Reads.atCut r y j)).slot t ≤ l.expiry →
-      ∃ w, EventWithin r j w ∧ RunExtends r l.target w ∧
-        BatchOriginRulesHeads r g z j s x w) ∧
+      (∃ w, EventWithin r j w ∧ RunExtends r l.target w ∧
+        BatchOriginRulesHeads r g z j s x w) ∨ CompatibleNodes r x l.target) ∧
     (B ∈ Ψ.tree ∧ ∀ C ∈ L.node.fg.tree, Ψ.Anc Ψ.F C → Ψ.Anc C B →
       C ∈ Ψ.viableTree L.node.fg.tree))
 
@@ -108,13 +113,13 @@ theorem openingBatchInputHeads_iff {g z : Time} {B : Beacon (Fintype.card V)} {y
       e.cut = .ac ℓ → ℓ.call = .tick →
       (∀ l ∈ (Reads.atCut r y j).node.ac.locks,
         (Family.params (Reads.atCut r y j)).slot t ≤ l.expiry →
-        ∃ w, EventWithin r j w ∧ RunExtends r l.target w ∧
-          BatchOriginRulesHeads r g z j s x w) ∧
+        (∃ w, EventWithin r j w ∧ RunExtends r l.target w ∧
+          BatchOriginRulesHeads r g z j s x w) ∨ CompatibleNodes r x l.target) ∧
       (B ∈ Ψ.tree ∧ ∀ C ∈ L.node.fg.tree, Ψ.Anc Ψ.F C → Ψ.Anc C B →
         C ∈ Ψ.viableTree L.node.fg.tree)) := Iff.rfl
 
 /-- **The batch half of opening protection, consumer form** (`healed_opening_batch` with
-`protectedPrefixAt_batch_heads`). -/
+`protectedPrefixAt_batch_targets`). -/
 theorem healed_opening_batch_heads (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
@@ -133,7 +138,7 @@ theorem healed_opening_batch_heads (hclean : CleanRun r) {g aR z : Time} {i : Na
   have hdz : slotStart r B.slot + 6 * r.1.ΔAC ≤ z := by simpa only [htime] using deadline
   have hP : B ∈ HonestBlocks r :=
     honestProposal_mem_honestBlocks hclean.1 hclean.2 hB (proposed_slot_pos hB.1)
-  exact protectedPrefixAt_batch_heads hclean.1 hclean.2 hD.2.2.1 hg ready
+  exact protectedPrefixAt_batch_targets hclean.1 hclean.2 hD.2.2.1 hg ready
     (openingBatchInputHeads_iff.mp (input y ready)) hD.2.2.2.1.1 hdz hD.2.2.2.2.2 hB.1 hP
     ((openingHeadUnanimous_iff r B z).mp unanimous)
 
@@ -236,37 +241,29 @@ private theorem opening_cast_of_drained (hclean : CleanRun r) {g aR z : Time} {i
     ((openingHeadUnanimous_iff r B z).mp unanimous) k₀ hk₀ hk₀h
   exact ⟨_, j₀, ha₀, rfl, rfl, (emittedAt_time hv ha₀).2⟩
 
-/-- **Named input: the reader's pre-drain lock origins are comparable with the opening.** An
-honest confirmation of slot `m` with `B.slot + 1 ≤ m + k` and `m < B.slot`, made after the reset
-cut and by the reset's drain time, has an output comparable with `⟨B, PENDING⟩`. (Vacuous when the
-opening is `k` slots past the drain time; otherwise these are the post-reset confirmations of
-older slots before the drain that can write a lock still live at `ts(B.slot) + 6Δ`.) -/
-def PreDrainOrigins (r : (epbsSystem ep V).Run) (g aR : Time) (B : Beacon (Fintype.card V)) :
-    Prop :=
-  ∀ v i p m w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
-    evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
-    SlottedConfirmation r v i p m w → CompatibleNodes r ⟨B.root, .pending⟩ w
-
-theorem preDrainOrigins_iff {g aR : Time} {B : Beacon (Fintype.card V)} :
-    PreDrainOrigins r g aR B ↔
-    ∀ v i p m w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
-      evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
-      SlottedConfirmation r v i p m w → CompatibleNodes r ⟨B.root, .pending⟩ w := Iff.rfl
+/-- A target below a node comparable with `x` is comparable with `x`. -/
+private theorem compatible_of_below (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {x a b : Node} (h : CompatibleNodes r x b)
+    (hab : RunExtends r a b) : CompatibleNodes r x a := by
+  rcases h with hxb | hbx
+  · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hxb hab)
+  · exact Or.inr (hab.trans hbx)
 
 /-- **`LiveLockOrigins` in a drained run.** Each live lock's origin is its own slotted writer
 (`lockOrigin_slotted_atCut`), of a slot `m ≥ B.slot + 1 − k` (`lockExpiry_atCut`). For
 `m ≥ B.slot` it has an honest supporter of slot `m` (`confirmation_honestSupporter`), which targets
 the opening for `m = B.slot` (unanimity) and extends it for `m = B.slot + 1` (`opening_heads_next`).
 For `m < B.slot`, after the drain time the confirmation carry (`carriedOn_confLock_drained`,
-clause 2) puts it below the honest opening casts; before the drain time it is `PreDrainOrigins`. -/
+clause 2) puts it below the honest opening casts; before the drain time the lock of its slot held
+at the end of the writing event is below the opening (`preDrain_lock_below_opening`). -/
 theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
-    {y : V} (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC))
-    (pre : PreDrainOrigins r g aR B) : LiveLockOrigins r B y := by
+    {y : V} (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC)) :
+    LiveLockOrigins r B y := by
   have hv := hclean.1
   have hnc := hclean.2
   have : Nonempty V := ⟨y⟩
@@ -293,7 +290,7 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
     simpa only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hjl] using h
   have hjc : HonestCut r y j :=
     ⟨hjl.le, fun hf => hyt (r.2.point.faultyAt_mono (hjt ▸ hcj) hf)⟩
-  obtain ⟨i', hi', p, w, hsc, hpath⟩ := lockOrigin_slotted_atCut hv j hjc l hl
+  obtain ⟨i', hi', p, w, hsc, L, hL, hLs, hlL, hLw⟩ := lockOrigin_slotted_held_atCut hv j hjc l hl
   have hil : i' < r.2.events.length := hi'.trans hjl
   have hij : evtTime r i' ≤ evtTime r j := Family.evtTime_le_evtTime hv hi'.le hjl
   have hon : r.2.point.HonestAt y (evtTime r i') :=
@@ -304,7 +301,7 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
     rcases h with ⟨q, hq, hk, hs, hx⟩ | ⟨hm, U, hU, hx⟩
     · exact Or.inl ⟨q, hq, hk, hs, hx⟩
     · exact Or.inr ⟨hm.symm, U, hU, hx⟩
-  refine ⟨y, i', p, l.slot, w, hi', hon, hconf, hpath, Or.inr ?_⟩
+  refine Or.inr (compatible_of_below hv hnc ?_ hlL)
   -- the lock's slot
   have hsl : l.slot < B.slot + 2 := by
     refine lock_slot_lt_of_cut hv hjl.le ?_ hl
@@ -341,14 +338,16 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
             exact_mod_cast (show (max g 0 / (4 * r.1.ΔAC)).toNat + 3 < l.slot by omega)
           nlinarith
         linarith
-      exact pre y i' p l.slot w hon hrc hpre hlo hlt hsc
+      exact Or.inr (preDrain_lock_below_opening hclean hB margin deadline hD hAdm unanimous
+        (l := L) hon hrc hpre (hLs ▸ hlo) (hLs ▸ hlt) (hLs ▸ hsc) rfl hL
+        (by obtain ⟨F, hF, -⟩ := hLw; exact ⟨F, hF, .refl⟩) hLw)
     · -- after the drain time: the confirmation carry, below the honest opening casts
       have hC := (carriedOn_iff.mp carried) y i' p w l.slot hconf hpost hiz hon trivial
       have hkz : r.2.cutTime (j₀ + 1) ≤ z := by
         change r.2.cutTime (j₀ + 1) ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC at ha₀z
         change 4 * r.1.ΔAC * B.slot + 6 * r.1.ΔAC ≤ z at deadline'
         linarith
-      exact Or.inr (ha₀t ▸ hC.2.1 a₀ j₀ ha₀ (ha₀s ▸ hlt) hkz)
+      exact Or.inr (hLw.trans (ha₀t ▸ hC.2.1 a₀ j₀ ha₀ (ha₀s ▸ hlt) hkz))
   · -- the honest supporter of slot `l.slot ≥ B.slot`
     have hbe : max g 0 + 10 * r.1.ΔAC < evtTime r i' :=
       (gst_margin_of_drained hD).trans_le ((hmono hge).trans hts)
@@ -363,10 +362,11 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
           simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hcl]
         rw [← this]; exact hcz
       rw [emitted_opening_target hv unanimous hc hcsB hct] at hwc
-      exact Or.inr hwc
+      exact Or.inr (hLw.trans hwc)
     · have hcsB : c.slot = B.slot + 1 := by omega
       exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc
-        (opening_heads_next hclean hB margin deadline hD hAdm unanimous c jc hc hcsB hcz) hwc)
+        (opening_heads_next hclean hB margin deadline hD hAdm unanimous c jc hc hcsB hcz)
+        (hLw.trans hwc))
 
 /-- **The opening batch's evidence in a drained run.** For a ready reader at the opening's regular
 deadline, the consumer-form batch evidence holds, given the opening's HEAD unanimity and the
@@ -406,8 +406,10 @@ theorem openingBatchInputHeads_of_drained (hclean : CleanRun r) {g aR z : Time} 
     nlinarith
   have carried := carriedOn_confLock_drained hv hnc hD hAdm hb le_rfl
   refine Or.inr fun j e ℓ hev _ _ hj _ _ _ => ⟨fun l hl hexp => ?_, ?_⟩
-  · obtain ⟨v, i', p, m, w, hij, hon, hconf, hLw, halt⟩ := origins j hev l hl hexp
-    refine ⟨w, ⟨v, i', p, hij, hon, hconf.event⟩, hLw, ⟨?_, ?_⟩⟩
+  · rcases origins j hev l hl hexp with ⟨v, i', p, m, w, hij, hon, hconf, hLw, halt⟩ | hcmp
+    swap
+    · exact Or.inr hcmp
+    refine Or.inl ⟨w, ⟨v, i', p, hij, hon, hconf.event⟩, hLw, ⟨?_, ?_⟩⟩
     · intro _ _ _ _ _ _ _ _ k a cast slot time target
       rcases halt with ⟨hbase, hm⟩ | hcmp
       · have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
