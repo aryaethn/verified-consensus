@@ -303,6 +303,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Carri
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierReceipt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierRuntimeDecode
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierTraversal
