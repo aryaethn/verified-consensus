@@ -10,6 +10,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.WriterCompatible
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
 
 public section
 
@@ -39,35 +40,6 @@ open AC (ACParams Vote Payload)
 variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {ΔF : Time} {proposer : Nat → Fin sp.n}
-
-/-- **An optimistic selection's seats**, at the check of a node honest then: three quarters of the
-committee size are optimistic voters of the selection, all members of the slot-`s` committee
-(P), released by the checker while honest; an optimistic voter honest at the check has its one
-slot-`s` vote there. -/
-private theorem optimistic_side_at
-    {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr) {K : AC.CommitteeDict sp.n} (hP : AC.CommitteePAt K tr.projAC H)
-    {X : Fin sp.n} {k s : Nat} (hX : X ∈ H (tr.time k))
-    {D : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (Vote sp.n)}
-    (hfl : AC.OptimisticLockAt tr.projAC X k s D CV) :
-    ∃ (ℓ : ACLabel (goldilocksNode sp)) (A : AC.ACState sp.n),
-      ℓ.frame.tree ⊆ tr.HonestBlocksAt H ∧
-      3 * sp.committeeSize ≤ 4 * (AC.optimisticVoters sp A ℓ.frame s D).ncard ∧
-      AC.optimisticVoters sp A ℓ.frame s D ⊆ K.committee s ∧
-      AC.optimisticVoters sp A ℓ.frame s D ⊆
-        AC.Growing.Relayed tr.projAC H (tr.HonestBlocksAt H) X s D ∧
-      ∀ v ∈ A.pool s, v.val ∈ H (tr.time k) →
-        v.slot = s ∧ ∃ j ≤ k, ∃ e, HVoteAt tr H v.val j e ∧ e.msg = v := by
-  have hac := goldilocks_ac_projection_from hrun hnc
-  obtain ⟨ℓ, A, hpt, hU, h34, hfwd⟩ := AC.Growing.optimistic_seats hac hX hfl
-  have hp := (AC.upTo_optimisticPoint hrun.time_mono).2 ⟨le_rfl, hpt⟩
-  have hPk := AC.CommitteePAt.upTo hrun.time_mono hrun.antitone hP (tr.time k)
-  refine ⟨ℓ, A, hU, h34, fun _ ⟨v, hv, hvu, _⟩ => hvu ▸ hPk.2 X hX k ℓ A hp s v hv,
-    hfwd, fun v hv hvH => ?_⟩
-  obtain ⟨hvs, j, hj, e, hve, rfl⟩ :=
-    AC.optimisticPoint_pool_voteU (hac.upTo (hrun.time_nonneg k)).toU hX hp hv hvH
-  obtain ⟨hjd, hve⟩ := AC.upTo_voteAt.mp hve
-  exact ⟨hvs, j, hj, e, hVoteAt_iff.2 ⟨hrun.antitone hjd hvH, hve⟩, rfl⟩
 
 /-- **A result and an optimistic selection of one label are compatible** (relay only), the writer
 honest at its update within `b`, the checker honest at its check. -/
@@ -123,34 +95,14 @@ theorem same_label_compatible_at
   · exact result_optimistic_compatible_at hrun hnc hKB hsync ha hX hi hX' hR hO'
   · exact Or.symm (result_optimistic_compatible_at hrun hnc hKB hsync ha hX' hi' hX hR' hO)
   · -- OO: a validator honest at the later check is in both voter sets, with one slot-`s` vote
-    by_contra hncp
     set d := max (tr.time i) (tr.time i')
     obtain ⟨ht0, ht2⟩ := optimistic_time_at hrun hO
     obtain ⟨-, ht2'⟩ := optimistic_time_at hrun hO'
     have hf := hBK.twoK s d hs₀ (ht0.trans (le_max_left _ _)) (max_le hi hi')
       (max_le ht2.le ht2'.le)
     rw [hKB.hsize s] at hf
-    obtain ⟨ℓ, A, hΦU, h34, hOK, -, hpool⟩ := optimistic_side_at hrun hnc hKB.hP hX hO
-    obtain ⟨ℓ', A', hΦU', h34', hOK', -, hpool'⟩ := optimistic_side_at hrun hnc hKB.hP hX' hO'
-    have hI := Set.ncard_inter_add_ncard_union (AC.optimisticVoters sp A ℓ.frame s C)
-      (AC.optimisticVoters sp A' ℓ'.frame s C')
-    have := Set.ncard_le_ncard (Set.union_subset hOK hOK')
-    rw [hKB.hsize s] at this
-    obtain ⟨u, ⟨hu, hu'⟩, huH⟩ :=
-      Set.exists_mem_notMem_of_ncard_lt_ncard (s := K.committee s ∩ (H d)ᶜ)
-        (t := AC.optimisticVoters sp A ℓ.frame s C ∩ AC.optimisticVoters sp A' ℓ'.frame s C')
-        (by omega)
-    have huH : u ∈ H d := by_contra fun h => huH ⟨hOK hu, h⟩
-    obtain ⟨v, hv, rfl, R, hR, hRr, hBR⟩ := hu
-    obtain ⟨v', hv', hv'u, R', hR', hR'r, hBR'⟩ := hu'
-    obtain ⟨hvs, j₁, -, e₁, he₁, rfl⟩ :=
-      hpool v hv (hrun.antitone (le_max_left _ _) huH)
-    obtain ⟨hv's, j₂, -, e₂, he₂, rfl⟩ :=
-      hpool' v' hv' (hv'u ▸ hrun.antitone (le_max_right _ _) huH)
-    rw [hv'u] at he₂
-    obtain ⟨-, rfl⟩ := one_vote_per_slot_at hrun hnc he₁ he₂ (hvs.trans hv's.symm)
-    obtain rfl : R = R' := hU.1 (hΦU hR) (hΦU' hR') (hRr.trans hR'r.symm)
-    exact hncp (Anc.total hU (Anc.mono hΦU hBR) (Anc.mono hΦU' hBR'))
+    exact SleepyKernel.optimistic_sources_compatible_at
+      (goldilocks_ac_projection_from hrun hnc) hKB.hP hKB.hsize hX hX' hf hO hO'
 
 /-- Two blocks below the head of one vote are compatible. -/
 private theorem compatible_of_voteExtends (hU : Coherent (tr.HonestBlocksAt H)) {v : Vote sp.n}

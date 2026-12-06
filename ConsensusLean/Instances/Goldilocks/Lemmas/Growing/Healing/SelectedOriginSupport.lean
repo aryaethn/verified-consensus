@@ -5,6 +5,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.SideCount
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Restarts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ResultAnc
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Selected origin support
@@ -53,41 +55,19 @@ theorem selected_high_origins_compatible_geometry
     (fun x i j B ho hib z c e _ hz hcb hve hs => hvote x i j B ho hib z c e hz hcb hve hs)
     ho hib (Or.inl (show i < max i r + 1 by omega)) hO hrb (by omega)
 
-private theorem selected_lock_below_origin_geometry
-    (S : SelectedSourceCalls tr H horizon)
-    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
-    {x : Fin sp.n} {i s : Nat} (hx : x ∈ H (tr.time i)) (hib : tr.time i ≤ horizon)
-    {C : AC.Blk sp.n (List (FG.Att sp.n))}
-    (h : (∃ CV, AC.FastLockAt tr.projAC x i s C CV) ∨ AC.SlowLockAt tr.projAC x i s C) :
-    ∃ O OV, (AC.ResultAt tr.projAC x i s O OV ∨ AC.OptimisticLockAt tr.projAC x i s O OV) ∧
-      Anc (tr.HonestBlocksAt H) C O := by
-  have frame : ∀ ell, tr.projAC.CallAt x i ell → ell.frame.tree ⊆ tr.HonestBlocksAt H := by
-    intro ell hc W hW
-    rw [S.frame x i ell hx hib (Compose.projAC_callAt.mp hc)] at hW
-    exact ⟨x, i, tr.time i, hrun.time_nonneg i, fun _ hq => hrun.time_mono hq.le, hx, hW.1⟩
-  rcases h with ⟨CV, ⟨ell, O, hu, hconf, hdeep, _⟩ | hop⟩ | ⟨ell, O, hu, hconf, hdeep⟩
-  · exact ⟨O, _, Or.inl ⟨ell, hu, hconf, rfl⟩,
-      ((AC.deepest_mem hdeep).1.1.2.2).mono (frame ell hu.1)⟩
-  · exact ⟨C, CV, Or.inr hop, .refl⟩
-  · exact ⟨O, _, Or.inl ⟨ell, hu, hconf, rfl⟩,
-      ((AC.deepest_mem hdeep).1.1.2.2).mono (frame ell hu.1)⟩
-
 theorem selected_healed_member_below_origin_geometry
     (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
     (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
     {g : Time} {rL rO : Nat} {C : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat}
     (hC : Compose.Growing.HealedOrigin tr H g rL rO C s horizon) :
     ∃ O, Compose.Growing.OriginWithin tr H O s horizon ∧ Anc (tr.HonestBlocksAt H) C O := by
-  rcases Compose.Growing.healedOrigin_iff.mp hC with ⟨_, h⟩ | ⟨_, h⟩ | ⟨x, i, hib, ho⟩
-  · exact ⟨C, h, .refl⟩
-  · obtain ⟨x, i, hx, hib, h⟩ := Compose.Growing.lockWithin_iff.mp h
-    obtain ⟨O, OV, hO, hCO⟩ := selected_lock_below_origin_geometry S hrun hx hib h
-    exact ⟨O, Compose.Growing.originWithin_iff.mpr ⟨x, i, OV, hx, hib, hO⟩, hCO⟩
-  · have hx := hrun.antitone (le_max_right _ _) ho.1
-    obtain ⟨ell, D, CV, _, hfl, hCD⟩ := selected_highOrigin_raw_head_at G S hrun ho hib
-    obtain ⟨O, OV, hO, hDO⟩ := selected_lock_below_origin_geometry S hrun hx hib
-      (Or.inl ⟨CV, hfl⟩)
-    exact ⟨O, Compose.Growing.originWithin_iff.mpr ⟨x, i, OV, hx, hib, hO⟩, hCD.trans hDO⟩
+  apply Compose.Growing.SleepyKernel.healed_below_origin hrun.antitone ?_ ?_ hC
+  · intro x i ell hx hib hc W hW
+    rw [S.frame x i ell hx hib (Compose.projAC_callAt.mp hc)] at hW
+    exact ⟨x, i, tr.time i, hrun.time_nonneg i, fun _ hq => hrun.time_mono hq.le, hx, hW.1⟩
+  · intro x i s C ho hib
+    obtain ⟨_, D, CV, _, hfl, hCD⟩ := selected_highOrigin_raw_head_at G S hrun ho hib
+    exact ⟨D, CV, hfl, hCD⟩
 
 theorem selected_optimistic_supporter_geometry
     (S : SelectedSourceCalls tr H horizon)
@@ -102,30 +82,9 @@ theorem selected_optimistic_supporter_geometry
     (hop : AC.OptimisticLockAt tr.projAC x r s B CV) :
     ∃ z q e, z ∈ H (tr.time q) ∧ tr.time q ≤ horizon ∧ AC.VoteAt tr.projAC z q e ∧
       e.msg.slot = s ∧ AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
-  have hr := hac.upTo (hrun.time_nonneg r)
-  have hop' := (AC.upTo_optimisticLockAt hrun.time_mono).mpr ⟨le_rfl, hop⟩
-  obtain ⟨ell, A, hpt, hsl, hsel, _⟩ := hop'
-  have h34 := AC.optimisticSelect_pass hsel
-  rw [hsl] at h34
-  have hOK : AC.optimisticVoters sp A ell.frame s B ⊆ K.committee s :=
-    fun _ ⟨v, hv, hvu, _⟩ => hvu ▸
-      (AC.CommitteePAt.upTo hrun.time_mono hrun.antitone hK.hP (tr.time r)).2
-        x hx r ell A hpt s v hv
-  obtain ⟨z, hzO, hz⟩ := Set.exists_mem_notMem_of_ncard_lt_ncard
-    (s := K.committee s ∩ (H (tr.time r))ᶜ)
-    (t := AC.optimisticVoters sp A ell.frame s B) (by omega)
-  have hzH : z ∈ H (tr.time r) := by_contra fun h => hz ⟨hOK hzO, h⟩
-  rw [← hsl] at hzO
-  obtain ⟨v, hv, rfl, R, hR, hRr, hBR⟩ := hzO
-  obtain ⟨hvs, q, hqr, e, he, rfl⟩ := AC.optimisticPoint_pool_voteU hr.toU hx hpt hv hzH
-  have hq := (hrun.time_mono hqr).trans hrb
-  have hframe : ell.frame.tree ⊆ tr.HonestBlocksAt H := by
-    intro W hW
-    have hc := (Trace.upTo_callAt _).mp hpt.1
-    rw [S.frame x r ell hx hrb (Compose.projAC_callAt.mp hc.2)] at hW
-    exact ⟨x, r, tr.time r, hrun.time_nonneg r, fun _ h => hrun.time_mono h.le, hx, hW.1⟩
-  exact ⟨_, q, e, hrun.antitone (hrun.time_mono hqr) hzH, hq,
-    (AC.upTo_voteAt.mp he).2, hvs.trans hsl, R, hframe hR, hRr, hBR.mono hframe⟩
+  have _ := S
+  have _ := hrun
+  exact Compose.Growing.SleepyKernel.optimistic_supporter_at hac hK.hP hpos hx hrb hf hop
 
 theorem selected_optimistic_sources_compatible_geometry
     (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
@@ -138,44 +97,9 @@ theorem selected_optimistic_sources_compatible_geometry
     (hC : AC.OptimisticLockAt tr.projAC x r s C CV)
     (hD : AC.OptimisticLockAt tr.projAC y q s D DV) :
     Compatible (tr.HonestBlocksAt H) C D := by
-  have hr := hac.upTo (hrun.time_nonneg r)
-  have hq := hac.upTo (hrun.time_nonneg q)
-  have hd := hac.upTo ((hrun.time_nonneg r).trans (le_max_left _ (tr.time q)))
-  have hC' := (AC.upTo_optimisticLockAt hrun.time_mono).mpr ⟨le_rfl, hC⟩
-  have hD' := (AC.upTo_optimisticLockAt hrun.time_mono).mpr ⟨le_rfl, hD⟩
-  obtain ⟨ell, A, hpt, hsl, hsel, _⟩ := hC'
-  obtain ⟨ell', A', hpt', hsl', hsel', _⟩ := hD'
-  have hU := (AC.frameIn_of_callAt hr.localRun hx hpt.1).2
-  have hU' := (AC.frameIn_of_callAt hq.localRun hy hpt'.1).2
-  have h34 := AC.optimisticSelect_pass hsel
-  have h34' := AC.optimisticSelect_pass hsel'
-  rw [hsl] at h34
-  rw [hsl'] at h34'
-  have hPK := fun t => AC.CommitteePAt.upTo hrun.time_mono hrun.antitone hK.hP t
-  have hOK : AC.optimisticVoters sp A ell.frame s C ⊆ K.committee s :=
-    fun _ ⟨v, hv, hvu, _⟩ => hvu ▸ (hPK (tr.time r)).2 x hx r ell A hpt s v hv
-  have hOK' : AC.optimisticVoters sp A' ell'.frame s D ⊆ K.committee s :=
-    fun _ ⟨v, hv, hvu, _⟩ => hvu ▸ (hPK (tr.time q)).2 y hy q ell' A' hpt' s v hv
-  rw [← hK.hsize s] at hf
-  obtain ⟨z, ⟨⟨v, hv, rfl, R, hR, hRr, hCR⟩,
-      ⟨v', hv', hvz, R', hR', hRr', hDR⟩⟩, hz⟩ :=
-    AC.quorums_meet _ (hK.hsize s) hOK hOK' h34 h34' hf
-  have hz := not_not.mp hz
-  have hzr := hrun.antitone (le_max_left _ _) hz
-  have hzq := hrun.antitone (le_max_right _ _) (hvz ▸ hz)
-  obtain ⟨hvs, i, _, e, he, rfl⟩ := AC.optimisticPoint_pool_voteU hr.toU hx hpt hv hzr
-  obtain ⟨hvs', i', _, e', he', rfl⟩ := AC.optimisticPoint_pool_voteU hq.toU hy hpt' hv' hzq
-  rw [hvz] at he'
-  obtain ⟨hit, he₀⟩ := AC.upTo_voteAt.mp he
-  obtain ⟨hit', he₀'⟩ := AC.upTo_voteAt.mp he'
-  have heD := (AC.upTo_voteAt (d := max (tr.time r) (tr.time q))).mpr
-    ⟨hit.trans (le_max_left _ _), he₀⟩
-  have heD' := (AC.upTo_voteAt (d := max (tr.time r) (tr.time q))).mpr
-    ⟨hit'.trans (le_max_right _ _), he₀'⟩
-  obtain ⟨_, rfl⟩ := AC.one_vote_per_slotU sp _ _ _ _ hd.localRun.toU _ hz i i' e e' heD
-    heD' (hvs.trans hvs'.symm)
-  obtain rfl : R = R' := hac.localRun.coherent.1 (hU hR) (hU' hR') (hRr.trans hRr'.symm)
-  exact AC.anc_total hac.localRun.coherent (hCR.mono hU) (hDR.mono hU')
+  have _ := hrun
+  exact Compose.Growing.SleepyKernel.optimistic_sources_compatible_at hac hK.hP hK.hsize
+    hx hy hf hC hD
 
 private theorem selected_sync_upTo
     {a b d : Time}
