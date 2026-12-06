@@ -18,7 +18,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 
 /-- **`WriteDomain` from an honest early-voted block of the slot.** In a drained run, for an honest
 writer `v` at event `a` no later than `z`, a high `x` run-below `⟨C, PENDING⟩` for an honest block
-`C` of the event's slot held in the store at entry `p`, with `C`'s line voted by `z`, the
+`C` of the event's slot held in the store at entry `p`, with `C`'s line voted by `z` and an
+honest ballot of `C`'s slot targeting it, the
 slot-start attestation locks comparable with `C` (`SlotStartAttestLocks`) and `x`'s block above the
 finalized block at cut `a + 1`, stays in the domain of every later call of the event. -/
 theorem writeDomain_of_block (hv : (epbsSystem ep V).Valid r)
@@ -32,6 +33,8 @@ theorem writeDomain_of_block (hv : (epbsSystem ep V).Valid r)
     (hxC : RunExtends r x ⟨C.root, .pending⟩) (hCH : C ∈ HonestBlocks r)
     (hCs : C.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a))
     (hCp : C ∈ (fgBeforeCall r v a p).tree) (hVoted : LineVotedBy r C z)
+    (hCb : ∃ b jb, EmittedAt r b jb ∧ b.slot = C.slot ∧
+      r.2.point.HonestAt (r.2.key b.signer) r.2.horizon ∧ b.target.root = C.root)
     (hS : SlotStartAttestLocks r C (a + 1))
     (hFX : ∃ X ∈ (Reads.atCut r v (a + 1)).node.fg.tree, X.root = x.root ∧
       (Reads.atCut r v (a + 1)).node.fg.Anc (Reads.atCut r v (a + 1)).node.fg.F X) :
@@ -39,7 +42,7 @@ theorem writeDomain_of_block (hv : (epbsSystem ep V).Valid r)
   writeDomain_of_lineViable hv <| writeLineViable_of_block hv hnc ha hon hxC <|
     writeBlockViable_of_lineTargets hv hnc hD ha hon hxC hCH hCs
       (writeBlock_lineTargets hv hnc hD hF hK hVoted (by omega) haz
-        (earlyAttestLocksOld_of_slotStart hv hS))
+        (earlyAttestLocksOld_of_slotStart hv hS hCb))
       hCp (writeBlock_height hv hnc ha hon hH hxC hCp) hFX
 
 end Consensus.EpbsGoldilocks
