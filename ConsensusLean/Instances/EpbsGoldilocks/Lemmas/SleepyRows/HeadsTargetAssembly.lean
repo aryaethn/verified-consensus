@@ -331,7 +331,7 @@ theorem heads_target_proposal_of_carries {g : Time} {s₀ N M : Nat} {top : Prop
             hOld B C (hFQ.viableHeads_subset hB) hC hBC hp' hCQ hd hBs hW)
         obtain ⟨hP1, hP2⟩ := deadline_ptc_of_castState hh hnet hQ hk hq hh' hs ht hy hz hgk hCS hPL
         exact ⟨castLockLines hv hnc hQ hpos hHalf hq hh' hs ht hy hMem hA hCL
-          hFast hSlow hcasts hKept,
+          hFast (olderSlowCarryEff_of_raw hv (olderSlowCarry_iff.mpr hSlow)) hcasts hKept,
           hSt', hCh, hEnd, hFresh, hOld, hEmpty, hP1, hP2⟩⟩
   -- strong induction over cast events: each cast sees the earlier ones target `Q`
   have hall : ∀ n, ∀ a ja, EmittedAt r a ja → a.slot = Q.slot → ja < n →
