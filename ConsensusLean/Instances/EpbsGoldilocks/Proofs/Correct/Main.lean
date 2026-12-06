@@ -7,6 +7,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Laws
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepyLive
@@ -245,14 +246,38 @@ end ReadPoints
 section ReadPointsWarm
 
 variable (service : RegimeService ep V)
-    (reader : OutageReaderCover ep V)
+    (nonGenesis : ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x},
+      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      ACServiceBefore r b₀ → ReadyRead ep r x T →
+      OutageOriginNonGenesis r T b₀ (confirmedRead r x T))
+    (produce : ∀ {r : (epbsSystem ep V).Run} {avail T b₀ b₁ x},
+      CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+      ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+      PrefixKernel r b₀ → ∀ {σ : Nat} {P : Node},
+      OriginBy r b₀ σ P → 4 * r.1.ΔAC * σ ≤ T →
+      RunExtends r (confirmedRead r x T) P → P.root ≠ ep.genesisRoot →
+      let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
+      let sp := clock ep (Model.pubOf r.1) hn
+      let j₁ := ProtocolBlocks.outageRestoredLabel sp b₁
+      let a := confirmedRead r x T
+      (∀ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i →
+        (j₁ < v.slot ∨ v.slot = j₁ ∧ r.2.point.AwakeOnClosed (r.2.key v.signer)
+          (ProtocolBlocks.outageWinStart sp b₀ r.2.horizon) (evtTime r i)) →
+          RunExtends r a v.target) ∧
+      (∀ n ≤ r.2.events.length,
+        OutageHolderLine (r := r) hn T b₀ b₁ a n ∧ OutageLiveFastCompatible r a n ∧
+        (∀ y, HonestCut r y n →
+          let L := Reads.atCut r y n
+          let Φ := Goldilocks.Node.frame L.node
+          ∀ l ∈ L.node.ac.locks, (Family.params L).slot L.time ≤ l.expiry →
+            (∃ B ∈ Φ.tree, B.root = l.target.root) → CompatibleNodes r a l.target)))
     (warm : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
       WarmWindowInputs r g s₀ N M top J)
 
-include service reader warm
+include service nonGenesis produce warm
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
@@ -267,7 +292,8 @@ gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity fr
 rows are the proved `nonFraming`, `finalMonotone`, `finalAccountable` and `localReadPoint`; the
 Sleepy deadline casts are `sleepyDeadlineCast`; the Sleepy layer is `anchoredFrames_of_sleepy`,
 `outputProvenance`, `sourceProvenance` and `proposalCoverage_of_sleepy`; outage persistence goes
-through `outageReadPoint_of_reader` (named input `reader`). -/
+through B's `outageReadPoint_of_joint` (named inputs `nonGenesis` and `produce`, E's post-window
+producer). -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
       (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
@@ -317,7 +343,7 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service) hr)
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localReadPoint)
-    (persists_of_outageReadPoint service (outageReadPoint_of_reader reader))
+    (persists_of_outageReadPoint service (outageReadPoint_of_joint nonGenesis produce))
     hfg htimeout
 
 end ReadPointsWarm
