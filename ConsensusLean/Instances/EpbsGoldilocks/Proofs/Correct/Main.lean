@@ -29,7 +29,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOldTreeS
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastMemSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplayCompareSleepy
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NoEarlyOptimistic
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LocalReadPoint.Main
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.AnchoredFrames
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposalCoverageSleepy
@@ -148,7 +147,7 @@ private theorem healthyService_of_regime (service : RegimeService ep V)
     exact restart_event_le_gst_of_healthy hv hh (List.mem_of_getElem? ht)
 
 /-- **The Sleepy deadline-cast inputs**, from OH's `deadlineEventsCompatible_sleepy` and the family
-suppliers, and C-inv's `no_early_optimistic` for the replay family. -/
+suppliers. -/
 private theorem sleepyDeadlineCast :
     ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r →
@@ -161,8 +160,7 @@ private theorem sleepyDeadlineCast :
   deadlineCast_of_sleepy mem (deadlineCastWitness_sleepy mem) (deadlineOldTree_sleepy mem)
     (deadlineViable_sleepy mem (deadlineEventsCompatible_cast hP))
     (deadlineScoreAgree_sleepy mem (deadlineOldTree_sleepy mem))
-    (deadlineReplayCompare_sleepy hP fun _ hrun _ _ hQ hpos _ _ _ _ hx hv hj =>
-      no_early_optimistic hrun hQ hpos hx hv hj)
+    (deadlineReplayCompare_sleepy hP)
 
 section ReadPoints
 
