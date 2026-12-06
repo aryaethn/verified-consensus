@@ -5213,3 +5213,57 @@ by AC locks (stock's attestation-provenance lemma, mirrored here as `AttSourcedB
 together with "heights only rise on the honest lock line" gives the viable descendant. Stock has no
 FULL/EMPTY split, so its step 4 needs only beacon ancestry. Here step 4 is also beacon-level, so the
 status split does not enter.
+
+### §67: Sleepy deadlineCast families (OH 5e371921c1, DeadlineCastSleepy.lean) — Q1 and Q2 both TRUE (argued); no FG safety needed
+
+Premises: SleepyRun, ACServiceBefore at the horizon, AnchoredFrames, and the frozen Layer1 fields
+EventSafety and SourceProvenance (used as lemmas). There is no f < n/3.
+
+**Q1, cast-viable ⇒ proposer-viable for old heads X (slot ≤ k) of the proposer's tree.**
+- *Store inclusion.* Every block the proposer holds at ts(k+1) is relayed to the caster before
+  ts(k+1)+Δ (ACServiceBefore). Heights are a function of the chain. So hmax_c ≥ hmax_p and
+  hj_c ≥ hj_p.
+- *Case analysis on IsViable at the caster.*
+  - h(X) ≥ hmax_c ≥ hmax_p: X is viable at the proposer.
+  - h(X) = hmax_c − 1 and hmax_c > hmax_p: then h(X) ≥ hmax_p, so X is viable at the proposer.
+  - hmax_c = hmax_p = h+1 and hj_c + 1 < hmax: then hj_p ≤ hj_c, so X is viable at the proposer.
+  - hmax = h+1, hj_c = h and J_c ⪯ X. If hj_p < h, X is viable. Otherwise hj_p = h, and this is
+    where stock uses FG safety (unique justified entry per height). Here instead:
+    - AnchoredFrames anchors ⟨J_p,PENDING⟩ and ⟨J_c,PENDING⟩ below honest events x₁ and x₂ (or at
+      genesis).
+    - EventSafety makes x₁ and x₂ comparable, so J_p and J_c lie on one chain.
+    - Two *entries* of the same height on one chain coincide, so J_p = J_c ⪯ X.
+- *Breaking attempt that fails.* With f ≥ n/3 the faulty seats can double-sign and justify
+  conflicting E1 and E2 at height h, with the proposer's J = E2 and the caster's J = E1. That makes
+  E1 and E2 anchored below incompatible events, which EventSafety excludes. So a counterexample to Q1
+  would first need an EventSafety violation.
+
+**Q2, B viable at the caster, and no earlier-labelled event incompatible with B before the first
+cast.** The argument is by induction on the first incompatible event.
+- *Events of slot ≤ k−1 (regular at ≤ ts(k)+2Δ, or optimistic).*
+  - The writer's supporter set A is visible at the slot-k freeze (§45b), and every honest frozen
+    view's participants ⊆ the writer's held set (relay before the writer's regular).
+  - So every awake honest slot-k cast enters x's line.
+  - The (3′) status choice agrees: §52 shows x's status is in every honest domain under Sleepy
+    before a first violation, so no presented-EMPTY gap arises.
+- *Optimistic events of slot k:* ¾ actual, the same visibility.
+- *The proposer at ts(k+1)* reads the slot-k ⊤ view. The honest slot-k ballots extend x, and Sleepy's
+  committee clause (`committee_bound_capped`: ready honest > compromised in the committee) gives
+  them > P_p/2 even with every faulty ballot counted.
+  - So the proposer's walk passes x (the gate and status as above), and B ⪰ x.
+- *B viable at the caster.*
+  - By proposal_height (pre.hmax − 1 ≤ h(B), pre.hj < h(B)) B is viable at the proposer.
+  - At the caster, hmax can rise only through rows of chains whose honest sources are ⪯ honest
+    confirmations (SourceProvenance), all compatible with B by the above. So, by §43's row-provenance
+    argument, any block at height ≥ h(B)+2 is ⪰ B, and a justified entry at h(B) is ⪯ B.
+  - So B is still a viable head (or has a viable descendant). For B ∈ q.frame.viableHeads exactly:
+    a descendant of B before the cast would be a current-slot block, and none other than B exists,
+    because the proposer is honest and unique. So B itself is viable.
+
+**Effect on statements.** No counterexample, so `SleepyReadInputs.deadlineCast` is not threatened.
+The proofs need EventSafety and AnchoredFrames in place of FG safety.
+
+**Stock comparison (from my reading, not re-verified).** Stock's Sleepy read path also has no
+f < n/3. Its frame premise (stock's anchored frames) plays the same role: justified and finalized
+anchors sit under agreed events. Stock has no FULL/EMPTY split. Q2's (3′)/domain step is
+ePBS-specific and is supplied by §52.
