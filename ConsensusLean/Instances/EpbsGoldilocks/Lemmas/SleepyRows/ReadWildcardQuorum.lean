@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWildcardCover
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -10,12 +11,91 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadMajority
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 
 /-! # The score margin for a same-slot FULL read -/
 
 public section
 
 namespace Consensus.EpbsGoldilocks
+
+open Classical in
+/-- A resolved supporter at the optimistic selection is still held and resolved above
+the selection at a later honest cut, if the reader did not restart and the selection is
+rooted in the later frame. The block and envelope receipts need not be served again. -/
+theorem optimistic_supporter_atCut {ep : EpbsParams} {V : Type}
+    [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {y : V} {j k : Nat} (hjk : j + 1 ≤ k) (hk : HonestCut r y k)
+    (hno : ∀ i, j + 1 ≤ i → i < k → ∀ w, r.2.events[i]? ≠ some (.restart y w))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j) (hkind : q.kind = .optimistic)
+    {x : Node} {a : HeadVote (Fintype.card V)} (ha : a ∈ q.heads.support)
+    (he : Extends q.frame x a.target) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    (∃ X ∈ Φ.tree, X.root = x.root) →
+    let W := L.node.ac.headView Φ q.slot ⊤
+    a ∈ W.held ∧ a ∈ W.support ∧ Extends Φ x a.target := by
+  intro L Φ hx W
+  have hj : j < r.2.events.length := by have := hk.1; omega
+  obtain ⟨-, -, hpool⟩ := AC.optTally_iff.mp (Family.optimistic_event hv y hq hkind)
+  obtain ⟨u, hu, hs⟩ := hpool a ha
+  have huk := Family.heads_persist hv y hjk hno _ hu
+  have hpost := (honestCut_of_le hv hjk hk).2
+  have hxe := runExtends_of_tally hv hj hpost hq he
+  obtain ⟨⟨B, hB, hBr, hBs, hBp⟩, ⟨C, w, hC, hCr⟩, hfull⟩ :=
+    (optReceipts_iff _ _ _).mp (optimistic_tally_receipts r hv hq) hkind a ha
+  obtain ⟨Y, hY, rfl⟩ := (tally_frame_retained r.2 hv y j hj q hq).2 hB
+  have htree : (Reads.atCut r y (j + 1)).node.fg.tree ⊆ L.node.fg.tree := by
+    change (Reads.atCut r y (j + 1)).node.fg.tree ⊆ (Reads.atCut r y k).node.fg.tree
+    have hkl := hk.1
+    clear hk hx W huk hno
+    induction k, hjk using Nat.le_induction with
+    | base => exact fun _ h => h
+    | succ i hi ih => exact fun _ h => store_tree_mono_atCut r y (by omega) (ih (by omega) h)
+  have hYL := htree hY
+  obtain ⟨X, ⟨hX, hFX⟩, hXr⟩ := hx
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).1
+  have hinj := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1.1
+  have heL := extends_store_of_run_valid hv hnc hk hxe ⟨Y, hYL, hBr⟩
+  have heX : Extends ⟨L.node.fg.tree, L.node.fg.F, ∅⟩ ⟨X.root, x.status⟩ a.target := by
+    rw [hXr]
+    exact heL
+  obtain ⟨Z, hZ, hZr, hXZ⟩ := anc_of_extends hinj hX heX
+  have hZY : Z = Y := hinj hZ hYL (hZr.trans hBr.symm)
+  rw [hZY] at hXZ
+  have hYΦ : Y ∈ Φ.tree := ⟨hYL, hFX.trans hXZ⟩
+  refine ⟨mem_headView_top_held huk hs, ?_, ?_⟩
+  · refine mem_headView_top_support.mpr ⟨⟨u, huk, hs⟩, ?_⟩
+    unfold State.headStamp
+    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨Y, hYΦ, hBr, hBs, hBp⟩)]
+    have hblocks {E t} (h : (E, t) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) :
+        (E, t) ∈ L.node.ac.blocks := Family.blocks_persist hv y hjk h
+    have next (t : Time) : t < t + 1 := lt_add_of_pos_right _ zero_lt_one
+    have hblock : State.stamp L.node.ac.blocks (fun B => B.root = a.target.root) < ⊤ := by
+      rcases hC with h | h <;>
+        exact (stamp_lt_of_entry (d := w + 1) (hblocks h) hCr (next w)).trans_le le_top
+    unfold State.targetStamp
+    split
+    · rename_i hf
+      obtain ⟨E, t, hE, D, z, hD, hDr, hED⟩ := hfull hf
+      refine max_lt hblock ((stamp_lt_of_entry (d := t + 1)
+        (envelope_mono r.2 hv y hjk hk.1 hE) ?_ (next t)).trans_le le_top)
+      rcases hD with h | h
+      · exact ⟨D, z, hblocks h, hDr, hED⟩
+      · exact ⟨eraseBlock D, z, hblocks h, hDr, hED⟩
+    · exact hblock
+  · exact extends_raw_of_erase (runExtends_to_frame (L := L) hv hnc hr
+      (store_subset_honestBlocks hv hk.1 hk.2) ⟨X, ⟨hX, hFX⟩, hXr⟩ ⟨Y, hYΦ, hBr⟩ hxe)
 
 open Classical in
 /-- A carried optimistic quorum gives the wildcard cover when the read scores that batch.
@@ -145,6 +225,38 @@ theorem readWildcardCover_of_sleepy_quorum {ep : EpbsParams} {V : Type}
   refine readWildcardCover_of_top_batch hv hk S hOpt hFault hw ?_
   rw [hw]
   exact hCarry
+
+open Classical in
+/-- The original optimistic tally gives wildcard cover at a later honest cut that
+still scores its batch, provided the reader has not restarted and the selected node
+is rooted in the later frame. -/
+theorem readWildcardCover_of_optimistic_atCut {ep : EpbsParams} {V : Type}
+    [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
+    {y : V} {j k m : Nat} (hjk : j + 1 ≤ k) (hk : HonestCut r y k)
+    (hno : ∀ i, j + 1 ≤ i → i < k → ∀ w, r.2.events[i]? ≠ some (.restart y w))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j) (hkind : q.kind = .optimistic)
+    (hslot : q.slot = m + 1) {x : Node}
+    (hc : Compat.Confirms (Family.params (Reads.atCut r y j)) q x)
+    (hlo : 4 * r.1.ΔAC * (m + 1 : Nat) + 2 * r.1.ΔAC ≤ (Reads.atCut r y k).time)
+    (hhi : r.2.cutTime k < 4 * r.1.ΔAC * (m + 1 : Nat) + 6 * r.1.ΔAC)
+    (hx : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, X.root = x.root) :
+    ReadWildcardCover r y k x := by
+  have hv := sleepy.1.1
+  have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 (m + 1))
+  change (r.2.sel (.c1 (m + 1))).card = min ep.headSeats (Fintype.card V) at hsel
+  have hne : (r.2.sel (.c1 (m + 1))).Nonempty := Finset.card_pos.mp (by
+    rw [hsel]
+    exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
+  obtain ⟨hQ, hS⟩ := optimistic_quorum (r := r) hkind hc
+  refine readWildcardCover_of_sleepy_quorum sleepy hk.1 hne hlo hhi
+    ((optimisticSupporters q x).image Ballot.signer) (by rwa [hsel, min_comm]) ?_
+  dsimp only
+  intro v hvS
+  obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hvS
+  obtain ⟨hh, hs, he⟩ := optimistic_supporter_atCut hv sleepy.1.2 hjk hk hno hq hkind
+    (hS a ha).1 (hS a ha).2 hx
+  rw [hslot] at hh hs
+  exact ⟨a, hh, rfl, hs, he⟩
 
 end Consensus.EpbsGoldilocks
 
