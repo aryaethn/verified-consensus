@@ -3,6 +3,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReader
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The in-window outage reader head
 
@@ -97,6 +101,78 @@ theorem head_scoreView_eq (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : F
   split_ifs
   · rfl
   · unfold AC.views; simp only [hs, ↓reduceDIte, ↓reduceIte]
+
+/-- **The raw head of a post-recovery read scores a slot after the first restored one.** The
+read time is past the first restored slot's update, so the reader's update tick before the read
+is in the cut and its clock is past the next slot's support cutoff. -/
+theorem head_scoredSlot_gt_restored {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {t : Time} (hy : ReadyRead ep r y t) (ht : b₁ + 9 * r.1.ΔAC ≤ t)
+    (hn : 0 < (Model.pubOf r.1).n) :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let L := Reads.atCut r y k
+    let sp := Family.params L
+    let s := sp.slot L.time
+    outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ <
+      (if sp.ts s + 2 * sp.Δ ≤ L.time then s else s - 1) := by
+  intro k L sp s
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨hT, hlag, hstop, -⟩ := hout.1
+  have hb₁ : 0 ≤ b₁ := by
+    have : (0 : Time) ≤ ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC := by positivity
+    change T + ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC ≤ b₀ at hlag
+    linarith
+  -- the update before the read
+  have h6 : 0 ≤ t - 6 * r.1.ΔAC := by linarith
+  let m := sp.slot (t - 6 * r.1.ΔAC)
+  have hm₁ : 4 * r.1.ΔAC * (m : Int) ≤ t - 6 * r.1.ΔAC :=
+    (ProtocolBlocks.ts_le_iff_le_slot sp h6 (m : Int)).mpr le_rfl
+  have hm₂ : t - 6 * r.1.ΔAC < 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) := by
+    by_contra hc
+    have h := (ProtocolBlocks.ts_le_iff_le_slot sp h6 ((m + 1 : Nat) : Int)).mp (not_lt.mp hc)
+    change ((m + 1 : Nat) : Int) ≤ (m : Int) at h
+    omega
+  push_cast at hm₂
+  have hdu : updateTime r m ≤ t := by unfold updateTime; linarith
+  have hud : t ≤ updateTime r m + 4 * r.1.ΔAC := by unfold updateTime; linarith
+  obtain ⟨k', hk', -⟩ := update_tick hv hy hdu hud
+  have hk'l : k' < r.2.events.length := (List.getElem?_eq_some_iff.mp hk').1
+  have hk'k : k' < k := by
+    refine Nat.lt_of_succ_le (Nat.le_findGreatest (m := k' + 1) hk'l ?_)
+    change r.2.cutTime (k' + 1) ≤ t
+    simp only [Model.Run.cutTime, hk']
+    exact hdu
+  have hclock : updateTime r m ≤ L.time := clock_ge_of_event hv hk' rfl hk'k
+  unfold updateTime at hclock
+  have hL0 : 0 ≤ L.time := by
+    have : (0 : Time) ≤ 4 * r.1.ΔAC * (m : Int) := by positivity
+    linarith
+  -- the current slot is past `m`
+  have hsm : m + 1 ≤ s := by
+    have h := (ProtocolBlocks.ts_le_iff_le_slot sp hL0 ((m + 1 : Nat) : Int)).mp (by
+      change 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) ≤ L.time
+      push_cast; linarith)
+    exact_mod_cast h
+  -- the first restored slot is at most `m`
+  have hj : outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ ≤ m := by
+    have hbm : b₁ ≤ (clock ep (Model.pubOf r.1) hn).ts m + (clock ep (Model.pubOf r.1) hn).Δ := by
+      change b₁ ≤ 4 * r.1.ΔAC * (m : Int) + r.1.ΔAC
+      linarith
+    classical
+    have hex : ∃ s : Nat, b₁ ≤ (clock ep (Model.pubOf r.1) hn).ts s +
+        (clock ep (Model.pubOf r.1) hn).Δ := ⟨m, hbm⟩
+    simp only [outageRestoredLabel_eq, hex, ↓reduceDIte]
+    exact Nat.find_min' hex hbm
+  split_ifs with hcut
+  · omega
+  · have hs2 : m + 2 ≤ s := by
+      by_contra hc
+      have hseq : s = m + 1 := by omega
+      apply hcut
+      rw [hseq]
+      change 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC ≤ L.time
+      push_cast; linarith
+    omega
 
 end Consensus.EpbsGoldilocks.Correct
 
