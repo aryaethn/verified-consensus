@@ -5329,3 +5329,29 @@ and then sign rows sourced by x′.
   ≥ n − q + 1 over the FG population, or only per AC committee. If only per committee, (C) needs an FG
   analogue: either a lemma that FG rows during the outage come only from retained signers, or a
   premise.
+
+**§68b (E's reply).** E's two objections are accepted:
+- θ = 1/2 compares the retained-ready set H with the charged union only, so it does not give
+  H ≥ n − q + 1.
+- (B′) at arbitrary transitional regular calls fails, because the denominator is the actual
+  participants, which selective delivery or a restart can strip of holders.
+
+So the target is the weaker invariant: (C) source provenance plus (D) viability, together with the
+exclusion of the one conflicting live branch at the arming writer, via the fast half-committee and
+¾ actual-holder witnesses.
+
+**Stale-row quorum test: excluded by the contract numbers, with one check left.**
+- `epbsContract` is `Params.standard 19 (4k+6) (4k−5) …` (Protocol.lean:20; Regimes.lean:111
+  ordering: catchUp, lag, budget), with η = 12k+7.
+- `OutageTimes` gives b₁ ≤ b₀ + budget·Δ = b₀ + (4k−5)Δ < b₀ + ηΔ.
+- An FG quorum *off a's line* has no honest row signed before b₀: those rows have sources ⪯ events
+  by b₀, which are compatible with a (PrefixKernel.origins and readOrigin, plus SourceProvenance).
+  It has none signed after b₁+Δ either: service plus holder lines.
+- So its honest off-line rows were all signed in [b₀, b₁+Δ], within one η-lookback of any endpoint
+  in [b₁+Δ, b₀+ηΔ]. All those signers are charged at that endpoint. E's route (charged non-holders
+  O < H and H + O ≤ n, so O < n/2 < q) then meets H.
+- The remaining check is the faulty signers. A faulty validator could pre-sign rows and then not be
+  "lookback-awake" at the endpoint. If faulty validators are charged at every endpoint (as faulty
+  rather than as awake), the bound holds. If the charge only covers retained-faulty ones, stale
+  faulty rows plus charged honest non-holders could reach q. E should read the charged-union
+  definition (Basic.lean:191-194) for the faulty case.
