@@ -940,42 +940,42 @@ private theorem projected_deadline_awake_interval (hv : rho.ExecutionValid)
 /-- Raw network re-service uses the reader's actual wake start. The sender
 need only have been honest at publication, not at the later deadline. -/
 private theorem publication_held_before_reader (hv : rho.ExecutionValid)
-    {g τ : Time} (hnet : rho.log.PSync rho.point g)
+    {g τ σ : Time} (hnet : rho.log.PSync rho.point g)
     {v : V} {y : Fin (Fintype.card V)} {j : Nat}
     {o : Wire (Fintype.card V) S.vote}
     (hrel : rho.releases v o τ) (hs : rho.point.HonestAt v τ)
-    (hrow : ¬ rho.log.fgAtt o) (hg : g ≤ τ) (hτ : 0 ≤ τ)
+    (hrow : ¬ rho.log.fgAtt o) (hg : g ≤ σ) (hτ : 0 ≤ σ) (hτσ : τ ≤ σ)
     (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time j))
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     (hc : (nativeACTrace S P rho hn).CallAt y j l)
-    (hd : (nativeACTrace S P rho hn).deadline y j τ ≤
+    (hd : (nativeACTrace S P rho hn).deadline y j σ ≤
       (nativeACTrace S P rho hn).time j) :
     rho.log.Held rho.point (rho.key y) o
-      ((nativeACTrace S P rho hn).deadline y j τ - 1) := by
+      ((nativeACTrace S P rho hn).deadline y j σ - 1) := by
   have hcall := (Dynasty.projectedTrace_projAC_callAt S P rho hn y j l).mpr hc
   have htime : (projectedTrace S P rho hn).time j =
       (nativeACTrace S P rho hn).time j := by
     rw [projectedTrace_time, nativeACTrace_time_eq]
-  have hdeadline : (projectedTrace S P rho hn).deadline y j τ E.ΔAC =
-      (nativeACTrace S P rho hn).deadline y j τ := by
+  have hdeadline : (projectedTrace S P rho hn).deadline y j σ E.ΔAC =
+      (nativeACTrace S P rho hn).deadline y j σ := by
     rw [← Dynasty.projectedTrace_projAC S P rho hn, Compose.projAC_deadline]
   obtain ⟨a, hτa, ha, haw⟩ := projected_deadline_awake_interval S P rho hn hv
     (htime ▸ hy) ⟨.ac l, Compose.projAC_callAt.mp hcall⟩ hτ (Δ := E.ΔAC)
   rw [hdeadline] at ha
   have hga : max a g = a := max_eq_left (hg.trans hτa)
   have he : max a g + E.ΔAC - 1 =
-      (nativeACTrace S P rho hn).deadline y j τ - 1 := by rw [hga, ha]
-  have hbound : (nativeACTrace S P rho hn).deadline y j τ - 1 ≤
+      (nativeACTrace S P rho hn).deadline y j σ - 1 := by rw [hga, ha]
+  have hbound : (nativeACTrace S P rho hn).deadline y j σ - 1 ≤
       (nativeACTrace S P rho hn).time j := (sub_le_self _ zero_le_one).trans hd
   have hhw : rho.point.HonestAt (rho.key y)
-      ((nativeACTrace S P rho hn).deadline y j τ - 1) :=
+      ((nativeACTrace S P rho hn).deadline y j σ - 1) :=
     fun hf => hy (rho.faultyAt_mono hbound hf)
   have hhor : (nativeACTrace S P rho hn).time j ≤ rho.horizon := by
     rw [nativeACTrace_time_eq]
     exact ((nativeTrace_awake_iff S P rho hn y _).mp
       (nativeTrace_awake_of_call S P rho hn hv
         ((nativeACTrace_callAt S P rho hn y j l).mp hc))).2.2
-  have h := hnet.msgs v o τ hrel hs hrow (rho.key y) a hτa
+  have h := hnet.msgs v o τ hrel hs hrow (rho.key y) a (hτσ.trans hτa)
     (he.symm ▸ hbound.trans hhor) (he.symm ▸ hbound.trans hhor)
     (he.symm ▸ hhw) (he.symm ▸ fun u hau hub => haw u hau (htime ▸ hub.trans hbound))
   change rho.log.Held rho.point (rho.key y) o (max a g + E.ΔAC - 1) at h
@@ -1014,7 +1014,7 @@ private theorem voteForward_service_before_reader (hv : rho.ExecutionValid)
     simp only [isFGAtt, IsAttObj, not_false_eq_true]
   have hh := publication_held_before_reader S P rho hn hv hnet
     (show rho.releases (rho.key x) _ τ from ⟨source, hs, hrel⟩)
-    hx hrow hg hτ hy hc hd
+    hx hrow hg hτ le_rfl hy hc hd
   have hmono : Monotone (nativeACTrace S P rho hn).time := by
     intro a b hab
     simp only [nativeACTrace_time_eq]
@@ -1117,7 +1117,7 @@ private theorem acceptance_service_before_reader (hv : rho.ExecutionValid)
     change ¬ isFGAtt (forwardObj (S.params (pubOf E) hn) x e.time p B)
     simp only [forwardObj, isFGAtt, IsAttObj, not_false_eq_true]
   have hh := publication_held_before_reader S P rho hn hv hnet hrel (ht.symm ▸ hx)
-    hrow (ht.symm ▸ hg) (ht.symm ▸ hτ) hy hc (ht.symm ▸ hd)
+    hrow (ht.symm ▸ hg) (ht.symm ▸ hτ) le_rfl hy hc (ht.symm ▸ hd)
   have hsourceTime : e.time < (nativeACTrace S P rho hn).deadline y j e.time := by
     apply (lt_add_of_pos_right e.time (S.params (pubOf E) hn).toParams.hΔ).trans_le
     unfold ACTrace.deadline
