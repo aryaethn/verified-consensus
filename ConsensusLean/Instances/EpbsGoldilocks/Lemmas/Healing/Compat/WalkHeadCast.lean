@@ -79,6 +79,52 @@ theorem honestHeadWalkHead_iff {r : (epbsSystem ep V).Run} {P : V → Nat → Pr
           ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
             C.slot = sp.slot q.time) := Iff.rfl
 
+
+namespace AC
+
+open Classical in
+/-- **A `tryHead` ballot targets the presented walk head when the head is ready.** If `tryHead`
+emits `v`, and the cast is before the deadline or every FULL edge below the walk head `H` is
+sampled before the deadline, then `H` is so sampled and `v.target = present H`. -/
+theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {e : Em sp} {v : HeadVote sp.n}
+    (he : e ∈ (tryHead sp A Φ t self).2) (hv : e.msg = .head v)
+    (readyOrEarly : t < sp.ts (sp.slot t) + sp.Δ ∨
+      ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ (walk sp A Φ t false).2.1 →
+        ReadyPayload B A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+          (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) :
+    (∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ (walk sp A Φ t false).2.1 →
+        ReadyPayload B A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+          (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) ∧
+      v.target = present (walk sp A Φ t false).2.1
+        ((beacon sp Φ (walk sp A Φ t false).2.1).slot == sp.slot t) := by
+  unfold tryHead at he
+  dsimp only at he
+  split at he
+  · simp at he
+  generalize hw : walk sp A Φ t false = w at he readyOrEarly ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at he readyOrEarly ⊢
+  split at he
+  · simp at he
+  rename_i hgate
+  split at he
+  · simp at he
+  let ready := fun x => ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ x →
+    ReadyPayload B A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+      (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id
+  have hH : ready H := by
+    rcases readyOrEarly with hearly | h
+    · by_contra hn
+      exact hgate ⟨hearly, Or.inr (Or.inr hn)⟩
+    · exact h
+  refine ⟨hH, ?_⟩
+  obtain rfl := List.mem_singleton.mp he
+  have h := congrArg Ballot.target (Message.head.inj hv).symm
+  rw [h, ite_eq_left hH]
+
+end AC
+
 end Consensus.EpbsGoldilocks
 
 end
