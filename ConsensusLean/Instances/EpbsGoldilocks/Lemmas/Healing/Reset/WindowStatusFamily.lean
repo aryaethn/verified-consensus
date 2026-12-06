@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Windo
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusParts
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTarget
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
@@ -27,6 +28,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastViewCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -398,35 +400,26 @@ theorem warmHeldWitness_of_refined {g : Time} {s₀ N M : Nat} {top : Prop}
   exact ⟨W, hH, hWs, hhold, hline.elim (fun h => Or.inr (h ▸ hPr)) Or.inl⟩
 
 open Goldilocks Family in
-/-- A refined held witness discharges the finalized case of status carry at the warm floor.
-If the source root is missing, it lies strictly below the cast floor. The relayed witness
-lies above the floor, so its status-bearing path passes the floor's PENDING node. -/
-theorem statusFinalCase_warmFloor {g : Time} {s₀ N M : Nat} {top : Prop}
+private theorem statusFinalAt_warmFloor_of_held {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
-    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
-    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hWitness : RefinedHeldWitness r s₀ N M top J) :
-    StatusFinalCase r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) := by
-  refine statusFinalCase_iff.mpr fun L n hL hst c j hc hjz hlt hab _ q hq hqe => ?_
-  by_cases hmem : ∃ P ∈ q.frame.tree, P.root = L.target.root
-  · exact Or.inl hmem
-  right
+    {x : Node} {P W : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = x.root)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC) (hs : s₀ ≤ c.slot)
+    (hab : BallotAbove r x.root c)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqe : q.emittedHead = some c) (hmem : ¬ ∃ B ∈ q.frame.tree, B.root = x.root)
+    (hHeight : LineHeight r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J W)
+    {k : Nat} (hkj : k ≤ j) (hWk : W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree)
+    (hline : W.root = x.root ∨ RunExtends r x ⟨W.root, .pending⟩) :
+    RunExtends r x ⟨q.frame.F.root, .pending⟩ := by
   have hv := hh.1.1
   have hcoh := honestBlocks_coherent hh.1
   have hj := emittedAt_lt_length hv hc
-  have : Nonempty V := ⟨r.2.key c.signer⟩
-  obtain ⟨hσ1, hgσ, -, hCH⟩ := windowFloor_at hh hg (Nat.le_add_right s₀ ep.k)
-  obtain ⟨⟨P, hP, hPr⟩, a, i, hi, ha, has, hLa, -, -⟩ :=
-    writtenAny_counted hv hh.1.2 hnet hb hh.2.2 hCH hσ1 hgσ hL
-  obtain ⟨W, hHeight, -, ⟨k, hkj, hWk, -⟩, hline⟩ :=
-    hWitness L n hL hst P hP hPr a i hi ha has hLa c j hc hjz hlt
   obtain ⟨qc, hqc, hqce, hch⟩ := emittedAt_iff.mp hc
   have hy := (head_cast_sends hv hqc hqce).2.1 ▸ hch
   have hlo : slotStart r s₀ ≤ evtTime r j :=
-    (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (show s₀ ≤ c.slot by have := hL.2.1; omega))
+    (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hs)
       (by linarith only [r.1.ΔAC_pos])).trans (head_cast_sends hv hq hqe).2.2.1
   obtain ⟨p, -, hfr, hV⟩ := fgAtCast_of_frameWindow hv hW hh.1 hHeight
     (horizon_faults_below_intersection hh.2.2.2.1.1) hq hqe hy hlo hjz
@@ -455,12 +448,37 @@ theorem statusFinalCase_warmFloor {g : Time} {s₀ N M : Nat} {top : Prop}
     hnotFP
   have hltPF : P.slot < st.F.slot := (hPF.mono hsub).slot_le hcoh |>.2
     (fun he => hnotFP (he ▸ .refl))
-  rcases hline with rfl | hline
-  · exact (hltPF.not_ge (hFW.slot_le hcoh).1).elim
+  rcases hline with hWr | hline
+  · have hWP := hcoh.1 (hsub hWs) hP (hWr.trans hPr.symm)
+    exact (hltPF.not_ge (hWP ▸ (hFW.slot_le hcoh).1)).elim
   rw [hfr]
-  change RunExtends r L.target ⟨st.F.root, .pending⟩
+  change RunExtends r x ⟨st.F.root, .pending⟩
   exact olderFast_statusThroughFloor hh.1 hP hPr (hsub hWs) hltPF hFW
     (nodesComparable_iff.mpr (Or.inl hline))
+
+open Goldilocks Family in
+/-- A refined held witness discharges the finalized case of status carry at the warm floor. -/
+theorem statusFinalCase_warmFloor {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    (hWitness : RefinedHeldWitness r s₀ N M top J) :
+    StatusFinalCase r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC) := by
+  refine statusFinalCase_iff.mpr fun L n hL hst c j hc hjz hlt hab _ q hq hqe => ?_
+  by_cases hmem : ∃ P ∈ q.frame.tree, P.root = L.target.root
+  · exact Or.inl hmem
+  have : Nonempty V := ⟨r.2.key c.signer⟩
+  obtain ⟨hσ1, hgσ, -, hCH⟩ := windowFloor_at hh hg (Nat.le_add_right s₀ ep.k)
+  obtain ⟨⟨P, hP, hPr⟩, a, i, hi, ha, has, hLa, -, -⟩ :=
+    writtenAny_counted hh.1.1 hh.1.2 hnet hb hh.2.2 hCH hσ1 hgσ hL
+  obtain ⟨W, hHeight, -, ⟨k, hkj, hWk, -⟩, hline⟩ :=
+    hWitness L n hL hst P hP hPr a i hi ha has hLa c j hc hjz hlt
+  exact Or.inr (statusFinalAt_warmFloor_of_held hh hW hP hPr hc hjz
+    (by have := hL.2.1; omega) hab hq hqe hmem hHeight hkj hWk
+      (hline.imp (fun h : W = P => h ▸ hPr) id))
 
 open Goldilocks Goldilocks.AC Family in
 private theorem statusDomainAt_warmFloor_of_held {g : Time} {s₀ N M : Nat} {top : Prop}
@@ -574,55 +592,101 @@ theorem statusDomainInput_warmFloor {g : Time} {s₀ N M : Nat} {top : Prop}
     hheight hWs hkj hWk hkt hrel a d hd
 
 open Goldilocks Family in
-/-- FULL written sources need no external warm witness: transport a strict counted
-ballot's viable line, or select the viable witness of its terminal FULL vote. -/
-theorem statusDomainInput_warmFloor_full {g : Time} {s₀ N M : Nat} {top : Prop}
+/-- A resolved effective target has a window-height witness at its root or above its status,
+held by the receiver before the first applicable freeze. Demoted EMPTY targets are PENDING
+and use the pending-domain carry instead. -/
+def WarmHeldWitnessEff (r : (epbsSystem ep V).Run) (s₀ N M : Nat) (top : Prop)
+    (J : Beacon (Fintype.card V)) : Prop :=
+  let z := slotStart r N + 2 * r.1.ΔAC
+  ∀ L n, WrittenAny r (s₀ + ep.k) z L n → (effTarget r L).status ≠ .pending →
+    ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
+      ∃ W : Beacon (Fintype.card V), LineHeight r (slotStart r s₀) z M top J W ∧ W.slot < c.slot ∧
+        (∃ k ≤ j, W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
+          r.2.cutTime k < 4 * r.1.ΔAC * (c.slot - 1 : Nat) + 3 * r.1.ΔAC) ∧
+        (RunExtends r (effTarget r L) ⟨W.root, .pending⟩ ∨ W.root = (effTarget r L).root)
+
+open Goldilocks Family in
+/-- Relay an actual FULL witness, an in-domain exact EMPTY witness, or the viable line
+of a strictly extending counted ballot. -/
+theorem warmHeldWitnessEff_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) :
-    StatusDomainInput r (fun L n =>
-      WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) L n ∧ L.target.status = .full)
-      (slotStart r N + 2 * r.1.ΔAC) := by
-  refine statusDomainInput_iff.mpr fun L n ⟨hL, hf⟩ _ c j hc hjz hlt _ _ q hq hqe hroot a d hd => ?_
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) : WarmHeldWitnessEff r s₀ N M top J := by
+  intro L n hL hst c j hc hjz hlt
+  classical
+  have hChosen : SupportersChoseTarget r L := by
+    by_contra hn
+    exact hst (by rw [effTarget_def, ite_eq_right hn])
+  have heff := effTarget_eq_of_chosen hChosen
+  rw [heff]
+  rw [heff] at hst
   have hv := hh.1.1
   have : Nonempty V := ⟨r.2.key c.signer⟩
   obtain ⟨hσ1, hgσ, hgσ', hCH⟩ := windowFloor_at hh hg (Nat.le_add_right s₀ ep.k)
-  obtain ⟨⟨P, hP, hPr⟩, b, i, hi, hbi, hbs, hLb, -, -⟩ :=
+  obtain ⟨⟨P, hP, hPr⟩, b₀, i₀, hi₀, hb₀, hbs₀, hLb, -, -⟩ :=
     writtenAny_counted hv hh.1.2 hnet hb hh.2.2 hCH hσ1 hgσ hL
+  have hmargin := horizon_faults_below_intersection hh.2.2.2.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hmono : Monotone (slotStart r) := fun _ _ h =>
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h) (by positivity)
+  have hσL : s₀ + ep.k ≤ L.slot := hL.2.1
+  have hs₀L : s₀ ≤ L.slot := by omega
+  obtain ⟨b, i, hbi, hbs, p, hp, W, hWi, hWV, hrel⟩ : ∃ b i,
+      EmittedAt r b i ∧ b.slot = L.slot ∧ ∃ p < (eventLog r (r.2.key b.signer) i).length,
+        ∃ W ∈ (fgBeforeCall r (r.2.key b.signer) i p).tree,
+          (fgBeforeCall r (r.2.key b.signer) i p).IsViable W ∧
+          (RunExtends r L.target ⟨W.root, .pending⟩ ∨ W.root = L.target.root) := by
+    -- A presented counted supporter need not have chosen EMPTY. Use the actual chooser.
+    by_cases hChooser : ∃ y i q b aq dq, ExactTargetBallot r L y i q b ∧
+        q.walkDomain = some (aq, dq) ∧ dq L.target
+    · obtain ⟨y, i, q, b, aq, dq, hExact, hWalk, hdom⟩ := hChooser
+      obtain ⟨hq, hqb, hy, hbs, ht⟩ := exactTargetBallot_iff.mp hExact
+      have hkey := emitted_signer_key hv hq hqb
+      rw [← hkey] at hq hy
+      have hemit := emittedAt_iff.mpr ⟨q, hq, hqb, hy⟩
+      obtain ⟨p, hp, W, hWi, hWV, hW⟩ := emitted_domain_cast_witness hh.1 hemit
+        (ht.symm ▸ hst) hq hqb hWalk (ht.symm ▸ hdom)
+      exact ⟨b, i, hemit, hbs, p, hp, W, hWi, hWV, by rw [ht] at hW; exact hW.elim Or.inr Or.inl⟩
+    have hterminal : L.target.status = .full ∨ ¬ ∃ y i q b, ExactTargetBallot r L y i q b := by
+      by_cases hf : L.target.status = .full
+      · exact Or.inl hf
+      have hemt : L.target.status = .empty := by
+        cases h : L.target.status <;> simp_all
+      exact Or.inr ((supportersChoseTarget_iff.mp hChosen hemt).resolve_left hChooser)
+    obtain ⟨F, -, hpath⟩ := runExtends_iff.mp hLb
+    have hcoh := honestBlocks_coherent hh.1
+    rcases root_or_slot_lt (Φ := ⟨HonestBlocks r, F, ∅⟩) hcoh.1 hpath hP hPr with
+      ⟨-, hpend | he⟩ | ⟨T, hT, hTr, hPT⟩
+    · exact (hst hpend).elim
+    · by_cases hf : L.target.status = .full
+      · obtain ⟨qb, hqb, hqbe, -⟩ := emittedAt_iff.mp hb₀
+        obtain ⟨p, hp, W, hWi, hWV, hW⟩ := emitted_full_cast_witness hh.1 hb₀ (he ▸ hf) hqb hqbe
+        exact ⟨b₀, i₀, hb₀, hbs₀, p, hp, W, hWi, hWV, by rw [he]; exact hW.elim Or.inr Or.inl⟩
+      obtain ⟨qb, hqb, hqbe, hy⟩ := emittedAt_iff.mp hb₀
+      exact ((hterminal.resolve_left hf) ⟨_, i₀, qb, b₀,
+        exactTargetBallot_iff.mpr ⟨hqb, hqbe, hy, hbs₀, he.symm⟩⟩).elim
+    · obtain ⟨qb, hqb, hqbe, hbon⟩ := emittedAt_iff.mp hb₀
+      have hiHon := (head_cast_sends hv hqb hqbe).2.1 ▸ hbon
+      have hil := (hmono (hbs₀ ▸ hs₀L)).trans (emittedAt_time hv hb₀).1
+      have hih : evtTime r i₀ ≤ slotStart r N + 2 * r.1.ΔAC :=
+        (cutTime_le hv (Nat.succ_le_of_lt hi₀) hL.2.2.1).trans hL.2.2.2
+      obtain ⟨p, hp, W, hWi, hWV, hTW⟩ :=
+        emitted_target_viable_descendant hW hh.1 hb₀ hiHon hil hih hmargin hT hTr
+      exact ⟨b₀, i₀, hb₀, hbs₀, p, hp, W, hWi, hWV, Or.inl (runExtends_of_counted_strict_anc
+        hh.1 hP hT hPr hTr (fun h => hPT.ne (congrArg (fun B : Beacon _ => B.slot) h)) hLb hTW)⟩
   obtain ⟨qb, hqb, hqbe, hbon⟩ := emittedAt_iff.mp hbi
   have hia := (head_cast_sends hv hqb hqbe).2.1 ▸ hbon
   obtain ⟨qc, hqc, hqce, hcon⟩ := emittedAt_iff.mp hc
   have hjh := (head_cast_sends hv hqc hqce).2.1 ▸ hcon
   have hcastSlot : b.slot < c.slot := hbs.trans_lt hlt
-  have hΔ := r.1.ΔAC_pos
-  have hmono : Monotone (slotStart r) := fun _ _ h =>
-    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h) (by positivity)
-  have hs₀b : s₀ ≤ b.slot := by have := hL.2.1; omega
+  have hs₀b : s₀ ≤ b.slot := hbs ▸ hs₀L
   have hil := (hmono hs₀b).trans (emittedAt_time hv hbi).1
   have hih : evtTime r i ≤ slotStart r N + 2 * r.1.ΔAC :=
-    (cutTime_le hv (Nat.succ_le_of_lt hi) hL.2.2.1).trans hL.2.2.2
+    (emittedAt_time_lt hv hbi hc hcastSlot).le.trans hjz
   have hjl := (hmono (hs₀b.trans hcastSlot.le)).trans (emittedAt_time hv hc).1
-  have hmargin := horizon_faults_below_intersection hh.2.2.2.1.1
-  obtain ⟨F, -, hpath⟩ := runExtends_iff.mp hLb
-  have hcoh := honestBlocks_coherent hh.1
-  obtain ⟨p, hp, W, hWi, hWV, hrel⟩ : ∃ p < (eventLog r (r.2.key b.signer) i).length,
-      ∃ W ∈ (fgBeforeCall r (r.2.key b.signer) i p).tree,
-        (fgBeforeCall r (r.2.key b.signer) i p).IsViable W ∧
-        (RunExtends r L.target ⟨W.root, .pending⟩ ∨ W.root = L.target.root) := by
-    rcases root_or_slot_lt (Φ := ⟨HonestBlocks r, F, ∅⟩) hcoh.1 hpath hP hPr with
-      ⟨-, hpend | he⟩ | ⟨T, hT, hTr, hPT⟩
-    · simp [hf] at hpend
-    · obtain ⟨p, hp, W, hWi, hWV, hW⟩ := emitted_full_cast_witness hh.1 hbi (he ▸ hf) hqb hqbe
-      refine ⟨p, hp, W, hWi, hWV, ?_⟩
-      rw [he]
-      exact hW.elim Or.inr Or.inl
-    · obtain ⟨p, hp, W, hWi, hWV, hTW⟩ :=
-        emitted_target_viable_descendant hW hh.1 hbi hia hil hih hmargin hT hTr
-      exact ⟨p, hp, W, hWi, hWV, Or.inl (runExtends_of_counted_strict_anc hh.1 hP hT hPr hTr
-        (fun h => hPT.ne (congrArg (fun B : Beacon (Fintype.card V) => B.slot) h)) hLb hTW)⟩
-  obtain ⟨p', _, _, hp', _, _, _⟩ := cast_call_store hv hq hqe
+  obtain ⟨p', _, _, hp', _, _, _⟩ := cast_call_store hv hqc hqce
   have hpq : 0 < (eventLog r (r.2.key c.signer) j).length :=
     Nat.zero_lt_of_lt (List.getElem?_eq_some_iff.mp hp').1
   have hF := floor_anc_of_frameWindow hW hh.1 hp hpq hia hjh hil hih hjl hjz hWi hWV hmargin
@@ -637,11 +701,79 @@ theorem statusDomainInput_warmFloor_full {g : Time} {s₀ N M : Nat} {top : Prop
     linarith only [hWs₀, hm, htime, hΔ]
   have hgc : g ≤ 4 * r.1.ΔAC * (c.slot - 1 : Nat) :=
     hgσ'.trans (hmono (show s₀ + ep.k ≤ c.slot - 1 by have := hL.2.1; omega))
-  obtain ⟨k, hkj, hWk, hkt⟩ := line_stored_before_cast_freeze hv hnet hjh hjz hq hqe hgc hcastSlot
+  refine ⟨W, lineHeight_of_viable hW hh.1 hp hia hil hih hWi hWV, hWs, ?_, hrel⟩
+  exact line_stored_before_cast_freeze hv hnet hjh hjz hqc hqce hgc hcastSlot
     ⟨_, i + 1, emittedAt_lt_length hv hbi, hia, (fgBeforeCall_tree_bounds _ i p).2 hWi, htime⟩
     (by simpa [fgBeforeCall] using hF)
-  exact statusDomainAt_warmFloor_of_held hh hnet hb hW hg hL hc hjz hlt hq hqe hroot
-    (lineHeight_of_viable hW hh.1 hp hia hil hih hWi hWV) hWs hkj hWk hkt hrel a d hd
+
+open Goldilocks Goldilocks.AC Family in
+/-- A resolved effective target whose root is still in the frame belongs to the cast's
+recorded domain. The held witness is independent of the prior-carry induction. -/
+theorem statusDomainInput_warmFloor_eff {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {L : Lock} {n : Nat} (hL : WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) L n)
+    (hst : (effTarget r L).status ≠ .pending)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC) (hlt : L.slot < c.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqe : q.emittedHead = some c) (hroot : ∃ B ∈ q.frame.tree, B.root = (effTarget r L).root)
+    {a : Node} {d : Node → Prop} (hd : q.walkDomain = some (a, d)) : d (effTarget r L) := by
+  obtain ⟨W, hH, hWs, ⟨k, hkj, hWk, hkt⟩, hrel⟩ :=
+    warmHeldWitnessEff_of_window hh hnet hb hW hg L n hL hst c j hc hjz hlt
+  rcases effTarget_cases (r := r) (l := L) with heff | ⟨heff, -⟩
+  · rw [heff] at hroot hrel ⊢
+    exact statusDomainAt_warmFloor_of_held hh hnet hb hW hg hL hc hjz hlt hq hqe hroot
+      hH hWs hkj hWk hkt hrel a d hd
+  · exact (hst (by rw [heff])).elim
+
+open Goldilocks Family in
+/-- I3 for a resolved effective target: its root is still present or the finalized floor
+lies above the effective target. -/
+theorem statusFinalCase_warmFloor_eff {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {L : Lock} {n : Nat} (hL : WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) L n)
+    (hst : (effTarget r L).status ≠ .pending)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC) (hlt : L.slot < c.slot)
+    (hab : BallotAbove r (effTarget r L).root c)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqe : q.emittedHead = some c) :
+    (∃ B ∈ q.frame.tree, B.root = (effTarget r L).root) ∨
+      RunExtends r (effTarget r L) ⟨q.frame.F.root, .pending⟩ := by
+  classical
+  by_cases hmem : ∃ P ∈ q.frame.tree, P.root = (effTarget r L).root
+  · exact Or.inl hmem
+  obtain ⟨P, hP, hPr, -⟩ := ballotAbove_iff.mp hab
+  obtain ⟨W, hH, -, ⟨k, hkj, hWk, -⟩, hrel⟩ :=
+    warmHeldWitnessEff_of_window hh hnet hb hW hg L n hL hst c j hc hjz hlt
+  exact Or.inr (statusFinalAt_warmFloor_of_held hh hW hP hPr hc hjz
+    (by have := hL.2.1; omega) hab hq hqe hmem hH hkj hWk hrel.symm)
+
+open Goldilocks Family in
+/-- FULL is unchanged by the effective-target filter. -/
+theorem statusDomainInput_warmFloor_full {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) :
+    StatusDomainInput r (fun L n =>
+      WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) L n ∧ L.target.status = .full)
+      (slotStart r N + 2 * r.1.ΔAC) := by
+  apply statusDomainInput_iff.mpr
+  intro L n ⟨hL, hf⟩ hst c j hc hjz hlt _ _ q hq hqe hroot a d hd
+  have heff := effTarget_eq_of_status (r := r) (l := L) (by rw [hf]; decide)
+  rw [← heff]
+  exact statusDomainInput_warmFloor_eff hh hnet hb hW hg hL (heff.symm ▸ hst) hc hjz hlt hq hqe
+    (heff.symm ▸ hroot) hd
 
 /-- **The status step for the written locks in a frame window** (`StatusCarryStepIH` over
 `WrittenAny r B.slot z`, `z = ts N + 2Δ`, with the seed `B`), assembled per cast

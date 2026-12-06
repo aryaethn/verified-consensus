@@ -151,13 +151,19 @@ frame block (`walk_root_mem`, so `beacon H` is it), and the cast frame is the er
 (`cast_call_store`): a viable `beacon H`, or a viable current-slot child of it, is a viable block
 of that store, and the target block is `beacon H`'s unerased block. -/
 theorem honestHeadTargetViable_of_walkHead (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {lo hi : Time}
-    (hwh : HonestHeadWalkHead r (fun _ j => lo ≤ evtTime r j ∧ evtTime r j ≤ hi)) :
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g lo hi : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (htime : ∀ (a : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r a i →
+      lo ≤ evtTime r i → evtTime r i ≤ hi →
+      g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) ∧ 0 < a.slot)
+    (hwh : HonestHeadWalkHead r g (fun _ j => lo ≤ evtTime r j ∧ evtTime r j ≤ hi)) :
     HonestHeadTargetViable r lo hi := by
   intro a i ha hy hil hih D hD hDr
   obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
-  obtain ⟨A, hCS, -, htgt, hvb⟩ := honestHeadWalkHead_iff.mp hwh _ i q a ⟨hil, hih⟩ hq hqa hqh
-  obtain ⟨-, -, hsl, -⟩ := castState_iff.mp hCS
+  obtain ⟨hg, hs⟩ := htime a i ha hil hih
+  obtain ⟨A, -, -, htgt, hvb⟩ :=
+    honestHeadWalkHead_iff.mp hwh hH _ i q a ⟨hil, hih⟩ hq hqa hqh hg hs
+  obtain ⟨-, -, -, hsl, -⟩ := walkInput_of_head_cast_lower r hv hq hqa
   obtain ⟨p, e, ℓ, he, -, -, hfr⟩ := cast_call_store hv hq hqa
   have hil' := emittedAt_lt_length hv ha
   have hsub := fgBeforeCall_honestBlocks hv (p := p) hil' hy
