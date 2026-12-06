@@ -30,7 +30,8 @@ private theorem early_regular_genesis (hv : (epbsSystem ep V).Valid r)
     (he : (eventLog r y j)[p]? = some e)
     {q : Tally (Fintype.card V)}
     (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
-    (hk : q.kind = .regular) {x : Node} (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x)
+    (hk : q.kind = .regular) {x : Node}
+    (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x)
     (ht : evtTime r j < 10 * r.1.ΔAC) : x = ⟨ep.genesisRoot, .pending⟩ := by
   have hqr : q ∈ Reads.talliesAt r y j := (mem_talliesAt_iff hv).mpr
     ⟨p, e, he, by simpa only [tallyDelta_eq] using hq⟩
@@ -39,7 +40,8 @@ private theorem early_regular_genesis (hv : (epbsSystem ep V).Valid r)
       (fun {e} he {ℓ} hℓ => eventLog_ac_step r hv he hℓ) hqr hk
   have hs0 : s = 0 := by
     have hΔ := r.1.ΔAC_pos
-    change t = 4 * r.1.ΔAC * ((Family.params (Reads.atCut r y j)).slot t : Int) + 2 * r.1.ΔAC at htime
+    change t = 4 * r.1.ΔAC * ((Family.params (Reads.atCut r y j)).slot t : Int) +
+      2 * r.1.ΔAC at htime
     rw [hst] at htime
     have ht' : evtTime r j = t := Family.evtTime_of htick
     rw [ht'] at ht
