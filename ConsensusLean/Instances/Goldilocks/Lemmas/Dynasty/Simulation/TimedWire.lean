@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRetenti
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPayload
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierBlockDecode
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedAttestationOrder
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedGroupCredentials
 
 public section
 
@@ -223,6 +224,85 @@ theorem projectedTrace_blockCall_wire (hv : rho.ExecutionValid) (hcol : ¬ rho.H
           simp only [Model.Run.releasesAt, he, Model.Run.deliver]
           exact List.mem_append_left _ hr
         exact released_block_checks S P rho hn hv hcol hcn (Or.inr ⟨o, he⟩) hr' htime hy'
+
+omit [DecidableEq V] in
+private theorem att_tag_call
+    {cs : List (Cut (goldilocksNode (S.params (pubOf E) hn)))}
+    {a : FG.Att (Fintype.card V)}
+    (ht : deliveryTag cs = some (.attestation a)) :
+    .fg (.attestation a) ∈ cs := by
+  obtain ⟨c, hc, ht⟩ := deliveryTag_source cs (.attestation a) ht
+  cases c with
+  | fg l =>
+    cases l <;> simp only [admissionTag_eq, Option.some.injEq,
+      Goldilocks.Node.Event.attestation.injEq, reduceCtorEq] at ht
+    subst a
+    exact hc
+  | ac l =>
+    rw [admissionTag_eq] at ht
+    cases hl : l.call <;> simp [hl] at ht
+
+private theorem att_group_call
+    (proposer : Nat → Fin (Fintype.card V))
+    (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
+    {y : Fin (Fintype.card V)} {j : Nat} {t : Time} {a : FG.Att (Fintype.card V)}
+    (hg : (projectedTrace S P rho hn).GroupAtWith
+      (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
+      y j t (.attestation a)) :
+    ∃ k, (projectedTrace S P rho hn).AttCallAt y k a := by
+  classical
+  have hmem : .fg (.attestation a) ∈
+      nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg
+        y j t (.attestation a) := by
+    rw [nativeEventLabels_nonTick S P rho hn _ proposer dg y j t _
+      (fun _ _ h => by cases h), nativeNonTickLabels_eq]
+    split
+    · rename_i h
+      have hq := (nativeEventQuery_iff S P rho hn y j t (.attestation a) _).mp
+        h.choose_spec
+      cases he : rho.events[h.choose]? with
+      | none => simp [he] at hq
+      | some e =>
+        cases e with
+        | restart v u => simp [he] at hq
+        | tick v u =>
+          simp only [he] at hq
+          rw [← hq.2.1]
+          exact att_tag_call S hn hq.2.2.2.2
+        | deliver v o u =>
+          simp only [he] at hq
+          rw [← hq.2.1]
+          exact att_tag_call S hn hq.2.2.2
+    · have hne := hg.1
+      rw [nativeEventLabels_nonTick S P rho hn _ proposer dg y j t _
+        (fun _ _ h => by cases h), nativeNonTickLabels_eq, dite_eq_right ‹_›] at hne
+      exact (hne rfl).elim
+  obtain ⟨off, hoff⟩ := List.mem_iff_getElem?.mp hmem
+  have hb := hg.2.1 off (List.getElem?_eq_some_iff.mp hoff).1
+  refine ⟨j + off, hb.1, ?_⟩
+  exact hb.2.2.2.2.trans (congrArg some (List.getElem_of_getElem? hoff).choose_spec)
+
+/-- Whole native event groups satisfy the wire contract, including private
+held-row flushes and blocks refused by registry-sensitive admission. -/
+theorem projectedTrace_wire (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    (proposer : Nat → Fin (Fintype.card V))
+    {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
+    {e : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
+    (hy : rho.key y ∉ rho.faultyAt t)
+    (hg : (projectedTrace S P rho hn).GroupAtWith
+      (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer
+        (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)) y j t e) :
+    Goldilocks.Node.WireOK (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) e := by
+  cases e with
+  | tick x due => trivial
+  | restart => trivial
+  | message m => trivial
+  | block B =>
+    obtain ⟨k, hc, ht⟩ := block_group_call S P rho hn proposer _ hg
+    exact projectedTrace_blockCall_wire S P rho hn hv hcol hc (ht ▸ hy)
+  | attestation a =>
+    obtain ⟨k, hc⟩ := att_group_call S P rho hn proposer _ hg
+    exact projectedTrace_attCall_wellFormed S P rho hn hc
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
