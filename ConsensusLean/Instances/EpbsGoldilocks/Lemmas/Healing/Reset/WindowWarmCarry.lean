@@ -614,21 +614,16 @@ theorem cast_witness_of_kept_empty {g lo hi : Time} {M : Nat} {top : Prop}
       p < (eventLog r (r.2.key c.signer) j).length ∧
       let st := fgBeforeCall r (r.2.key c.signer) j p
       ∃ W ∈ st.tree, st.IsViable W ∧
-        ((W.root = l.target.root ∧ W.slot < l.slot) ∨ RunExtends r l.target ⟨W.root, .pending⟩) := by
+        (W.root = l.target.root ∨ RunExtends r l.target ⟨W.root, .pending⟩) := by
   have hv := hh.1.1
   have hnp : l.target.status ≠ .pending := by rw [hst]; decide
   rcases (supportersChoseTarget_iff.mp hChosen) hst with ⟨y, j, q, c, aq, dq, he, hd, hx⟩ | hn
-  · obtain ⟨hq, hqc, hhon, hcs, hct⟩ := exactTargetBallot_iff.mp he
+  · obtain ⟨hq, hqc, hhon, hcs, _⟩ := exactTargetBallot_iff.mp he
     have hkey := emitted_signer_key hv hq hqc
     rw [← hkey] at hq hhon
     have hc := emittedAt_iff.mpr ⟨q, hq, hqc, hhon⟩
-    obtain ⟨p, hp, W, hWt, hWV, hr | hb⟩ := castDomain_status_witness hv hc hq hqc hd hx hnp
-    · have hy := (head_cast_sends hv hq hqc).2.1 ▸ hhon
-      have hWH := fgBeforeCall_honestBlocks hv (emittedAt_lt_length hv hc) hy hWt
-      have hShape := emitted_target_shape hv hh.1.2 hc hWH (hr.trans (congrArg Node.root hct).symm)
-      have hWs := lt_of_le_of_ne hShape.1 fun heq => hnp (hct ▸ hShape.2 heq)
-      exact ⟨c, j, p, hc, hcs, hp, W, hWt, hWV, Or.inl ⟨hr, hcs ▸ hWs⟩⟩
-    · exact ⟨c, j, p, hc, hcs, hp, W, hWt, hWV, Or.inr hb⟩
+    obtain ⟨p, hp, hWit⟩ := castDomain_status_witness hv hc hq hqc hd hx hnp
+    exact ⟨c, j, p, hc, hcs, hp, hWit⟩
   have hne : l.target.root ≠ a.target.root := by
     intro hr
     obtain ⟨F, _, h⟩ := runExtends_iff.mp hxa
@@ -642,7 +637,8 @@ theorem cast_witness_of_kept_empty {g lo hi : Time} {M : Nat} {top : Prop}
       rw [← hA, ← hL, hstatus]
     obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp ha
     exact hn ⟨_, i, q, a, exactTargetBallot_iff.mpr ⟨hq, hqa, hhon, has, ht⟩⟩
-  obtain ⟨p, hp, W, hWt, hWV, hWx⟩ := cast_binding_witness_of_strict_support hh hW ha hil hih hxa hne
+  obtain ⟨p, hp, W, hWt, hWV, hWx⟩ :=
+    cast_binding_witness_of_strict_support hh hW ha hil hih hxa hne
   exact ⟨a, i, p, ha, has, hp, W, hWt, hWV, Or.inr hWx⟩
 
 /-- A binding witness in a served window transports its status into a later cast's
@@ -684,7 +680,8 @@ theorem castDomain_of_kept_empty {g z lo hi : Time} {M : Nat} {top : Prop}
     (hqb : q.emittedHead = some b) (hx : ∃ P ∈ q.frame.tree, P.root = l.target.root)
     {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq)) : dq l.target := by
   have hv := hh.1.1
-  have bounds : ∀ {c k}, EmittedAt r c k → c.slot = l.slot → lo ≤ evtTime r k ∧ evtTime r k ≤ hi := by
+  have bounds : ∀ {c k}, EmittedAt r c k → c.slot = l.slot →
+      lo ≤ evtTime r k ∧ evtTime r k ≤ hi := by
     intro c k hc hcs
     have ht := emittedAt_time hv hc
     simpa only [hcs] using And.intro (hil.trans (hcs ▸ ht.1)) ((hcs ▸ ht.2).trans hih)
@@ -693,7 +690,7 @@ theorem castDomain_of_kept_empty {g z lo hi : Time} {M : Nat} {top : Prop}
     cast_witness_of_kept_empty hh hW hChosen hst hR hRr ha has hxa haTime.1 haTime.2
   have hcTime := bounds hc hcs
   have hcb : c.slot < b.slot := hcs ▸ hab
-  rcases hCase with ⟨hr, hWs⟩ | hWx
+  rcases hCase with hr | hWx
   · obtain ⟨hL, _, t, htj, hWt', ht⟩ := viableWitness_stored_before_cast_freeze hh hn hW hc hb
       hcb (hcs ▸ hg) hjz hcTime.1 hcTime.2 hjl hjh hp hWt hWV
     obtain ⟨q', hq', hqb', hhon⟩ := emittedAt_iff.mp hb
@@ -705,7 +702,7 @@ theorem castDomain_of_kept_empty {g z lo hi : Time} {M : Nat} {top : Prop}
     rw [← hEq]
     refine windowStatus_domain_at_viableHead hh.1 hW hL
       (horizon_faults_below_intersection hh.2.2.2.1.1) hq hqb hHon hjl hjh htj hWt'
-      hs (by omega) hKeep (status := .empty) ?_ (fun h => nomatch h) aq dq ?_
+      hKeep (status := .empty) ?_ (fun h => nomatch h) aq dq ?_
     · rw [(cast_times hv hq hqb hs).2.1]
       exact ht
     · unfold WalkInput at hWalk
