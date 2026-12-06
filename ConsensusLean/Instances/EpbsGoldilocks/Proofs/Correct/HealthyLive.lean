@@ -357,16 +357,27 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     rw [hinput]
     exact tx_mem_mempool_of_ready hs.1 hx' hgh ht hready
 
-/-- Assemble healthy liveness without assuming the finalized reader field.
-Only the nonfinal proposal field of `healthy` is used. -/
-theorem healthyLive_of_anchor_steps (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
-    (reset : ResetHealBudgetSupply ep V)
-    (healthy : HealthyReadPoint ep V) (localRead : LocalReadPoint ep V)
+/-- **The `finalized` field of the healed read point from the anchor steps**: the post-heal
+four-anchor window's first proposal reaches every ready finalized read
+(`finalized_of_anchor_steps`), from the reset budget and the final anchor rows. -/
+theorem healthyReadPoint_finalized_of_anchor_steps (reset : ResetHealBudgetSupply ep V)
     (seed : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorSeed r g a z)
     (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z)
     (proposal : ∀ (r : (epbsSystem ep V).Run), FinalProposalRows r)
-    (rows : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCloseRows r g a z) : HealthyLive ep V := by
-  refine healthyLive_of_readPoint htimeout reset { healthy with finalized := ?_ } localRead
+    (rows : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCloseRows r g a z) :
+    ∀ (r : (epbsSystem ep V).Run) g (X : ℕ+), 3 * ep.fgSlots ≤ ep.timeout →
+      HealthyRun r g →
+      let S := epbsSystem ep V
+      let K := epbsContract ep
+      S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r →
+      ∀ s, 0 < s → S.heal K .final X g r < slotStart r s →
+      (∀ j ∈ [0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots],
+        Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
+          (s + j) (S.cDur K r) (slotStart r (s + j)) r.1.ΔAC) →
+      ∀ T, slotStart r (s + 3 * ep.fgSlots) + r.1.ΔAC ≤ T → T ≤ r.2.horizon →
+      ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
+        ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
+        ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status := by
   intro r g X htimeout' run
   dsimp only
   intro hp s hs hpost duties T hT hhor
@@ -380,6 +391,20 @@ theorem healthyLive_of_anchor_steps (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
   exact finalized_of_anchor_steps reset htimeout' run hp hs hpost hstart duties hT hhor
     (fun a => seed r g a T) (fun a => transfer r g a T)
     (proposal r) (fun a => rows r g a T)
+
+
+/-- Assemble healthy liveness without assuming the finalized reader field.
+Only the nonfinal proposal field of `healthy` is used. -/
+theorem healthyLive_of_anchor_steps (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
+    (reset : ResetHealBudgetSupply ep V)
+    (healthy : HealthyReadPoint ep V) (localRead : LocalReadPoint ep V)
+    (seed : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorSeed r g a z)
+    (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z)
+    (proposal : ∀ (r : (epbsSystem ep V).Run), FinalProposalRows r)
+    (rows : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCloseRows r g a z) : HealthyLive ep V :=
+  healthyLive_of_readPoint htimeout reset
+    ⟨healthy.healed, healthy.proposal,
+      healthyReadPoint_finalized_of_anchor_steps reset seed transfer proposal rows⟩ localRead
 
 end Correct
 end Consensus.EpbsGoldilocks
