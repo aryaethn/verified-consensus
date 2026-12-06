@@ -528,6 +528,11 @@ def OutageHolderLine {r : (epbsSystem ep V).Run} (hn : 0 < (Model.pubOf r.1).n)
   ∀ i < cut, ∀ b : HeadVote (Fintype.card V), EmittedAt r b i → r.2.key b.signer ∈ R →
     T < sp.ts b.slot → w ≤ sp.ts b.slot → evtTime r i ≤ z → RunExtends r a b.target
 
+theorem OutageHolderLine.mono {r : (epbsSystem ep V).Run} {hn : 0 < (Model.pubOf r.1).n}
+    {T b₀ b₁ : Time} {a : Node} {cut cut' : Nat} (h : OutageHolderLine (r := r) hn T b₀ b₁ a cut)
+    (hle : cut' ≤ cut) : OutageHolderLine (r := r) hn T b₀ b₁ a cut' :=
+  fun i hi => h i (hi.trans_le hle)
+
 open Classical in
 /-- The strict cut excludes the current event but includes every previous
 actual holder ballot in the arming band, including transitional slots. -/
