@@ -4068,3 +4068,37 @@ exists at all. FrameWindow and (3′) do not change this.
   with s₀+2k ≤ Q.slot. The split above is harmless there: the merged view at Q's casts equals the
   proposer's declared view (§41c), and stale locks are dead (§45d). Recommendation: delete the seed
   and state the warm form, rather than replacing the seed with WarmAnchor.
+
+**§45e addendum: R's clipping gap; convergence survives by window overlap, with no clipping
+needed (argued).** R is right that `unlock` need not clip an older lock against a slow
+or confirmation-only majority with 2|A| < c, for example c = 5, P = 3, |A| = 2. R also confirms
+the silent-proposer obstruction to WarmAnchor. The warm form still holds by R's route, the saved
+rows.
+- *Same-slot confirmations of honest nodes are comparable after GST.* Take writers o and w of slot
+  σ with single supporter sets A_o and A_w. Every early ballot is relayed before the other's
+  regular, so P_o and P_w both contain A_o ∪ A_w. Then |A_o| > P_o/2 and |A_w| > P_w/2 cannot both
+  hold for disjoint (conflicting) sets.
+  - An optimistic ¾ set meets a strict regular set in a signer that is single at the writer (¾c +
+    P/2 > c, since P > c/2). That signer's ballot is the one the selector held, so the two are
+    comparable.
+- *Every lock carries a confirmation of each slot in a k-window.*
+  - Fast and slow regular targets are ⪯ the confirmation of their own slot σ.
+  - A slow target is also ⪯ the saved confirmations of slots (σ−k, σ).
+  - An optimistic lock is ⪯ its ¾ selection of slot σ.
+- *Two honest locks live at the same slot s are comparable.* Both have slot in [s−k, s−1]. Each
+  lock comes with a confirmation (a node it lies below) of some common slot in [s−k, s−1]:
+  - for a slow lock, any slot in its window (σ−k, σ];
+  - for a fast or optimistic lock, its own slot.
+  When at least one of the two is slow, its window contains the other's slot. Two fast or
+  optimistic locks of different slots need the support-visibility step of §45b instead: the
+  later writer's supporters are on the earlier line.
+  So the two locks lie below comparable nodes, and they are comparable.
+  - For locks live at Q (slot ≥ Q−k ≥ s₀+k), the windows lie in slots ≥ s₀+1. The early cuts there
+    are after g+2Δ, so the visibility facts apply.
+- *Assembly.* The live locks at Q form a chain, with deepest element z* ⪯ x* (slot σ* ∈ [Q−k, Q−1],
+  strict majority).
+  - Every honest anchor is ⪯ z* on the chain. At slot σ*+1 every walker passes the gates to x*.
+  - By persistence (h > P/2), every honest slot-(Q−1) ballot extends z*.
+  - So p's head is ⪰ z*, and the casters, anchored ⪯ z*, reach Q with p's counts (§41c).
+- No unclipped older lock can conflict, because conflict is excluded by window overlap, not by
+  `unlock`. This is `firstSuccessor_olderCastLocks_comparable`'s shape. No run found.
