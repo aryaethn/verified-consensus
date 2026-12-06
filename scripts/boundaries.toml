@@ -395,9 +395,10 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
 reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
-reason = "hP intermediate-pool membership reuses stock ACLocalRun.upTo retention; exec-only, no duplication."
+reason = "Reuse stock ACLocalRun.upTo retention for intermediate-pool membership and native joined-state transport; exec-only, no duplication."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
