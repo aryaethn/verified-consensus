@@ -33,13 +33,15 @@ variable {sp : ACParams} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp}
 
-/-- Restriction preserves the selected execution law and original native event supplier. -/
+/-- Restriction preserves the selected law and original event/origin suppliers.
+Origin cuts preceding a retained call coincide with the original trace's cuts. -/
 theorem GoldilocksRunWith.upTo {law : OnBlockLaw sp.toParams (Payload sp.n)}
     {labels : RunTrace.EventLabels (goldilocksNode sp)}
     {ini : Fin sp.n → (goldilocksNode sp).State}
-    (h : Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (h : Growing.GoldilocksRunWith law labels proposer dg H tr ini ownOrigin)
     {d : Time} (hd : 0 ≤ d) :
-    Consensus.Goldilocks.GoldilocksRunWith law labels proposer dg (H d) (tr.upTo d) ini :=
+    Consensus.Goldilocks.GoldilocksRunWith law labels proposer dg (H d) (tr.upTo d) ini ownOrigin :=
   { toLocalRun := h.toLocalRun.upTo hd
     genesis_root_ok := h.genesis_root_ok
     vstart := h.vstart }
@@ -49,7 +51,8 @@ theorem _root_.Consensus.Goldilocks.Healing.Growing.fg_reachable_atWith
     {law : OnBlockLaw sp.toParams (Payload sp.n)}
     {labels : RunTrace.EventLabels (goldilocksNode sp)}
     {ini : Fin sp.n → (goldilocksNode sp).State}
-    (hrun : Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (hrun : Growing.GoldilocksRunWith law labels proposer dg H tr ini ownOrigin)
     {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
     (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) :
     law.reachable (goldilocksNode sp).genesisPayload (tr.state y i).fg := by
