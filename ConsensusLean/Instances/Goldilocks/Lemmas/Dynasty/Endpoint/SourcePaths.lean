@@ -118,8 +118,13 @@ theorem counted_source_onReadPath (S : Goldilocks.AsChainShape.Setup)
     (run : (Shape.Sys (AsChainShape.goldilocks S P) V).Run)
     (hn : 1 ≤ Fintype.card V) (g : Goldilocks.AsChainShape.Out) (v : V) (i : Nat)
     (chain : List (FGBlock (Fintype.card V)))
-    (resolved : AsChainShape.resolveChain S P run hn
-      (AsChainShape.readChain S P run g v i) = some chain)
+    (resolved : chain =
+      let node := (run.2.stateBefore i v).st.1 hn
+      let tip := match g with
+        | .finalized => node.fg.F
+        | .confirmed => (goldilocksNode (S.params (Model.pubOf run.1) hn)).confirmed
+            node.envelope.node.ac node.fg.toStore.toFrame node.envelope.now
+      (node.fg.chains tip.root).map (Store.blockView AsChainShape.encodeAC))
     {j : Nat} {c : Cfg (Fintype.card V) (policyRegistry (P _)).App}
     {votes : Finset (Fin (Fintype.card V))} {candidate}
     (hc : CountedAt { (S.params (Model.pubOf run.1) hn).toParams.fg with
@@ -130,7 +135,8 @@ theorem counted_source_onReadPath (S : Goldilocks.AsChainShape.Setup)
         (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
           (P _) chain p)) := by
   rw [AsChainShape.onReadPath, dite_eq_left hn]
-  exact ⟨chain, resolved, p, rfl, Or.inr ⟨j, c, votes, candidate, hc, hp⟩⟩
+  subst chain
+  exact ⟨p, rfl, Or.inr ⟨j, c, votes, candidate, hc, hp⟩⟩
 
 /-- A source used by an actual consumed receipt inherits the operational event
 binding. This does not assume the receipt passed or accepted the current read. -/

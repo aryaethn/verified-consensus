@@ -222,6 +222,22 @@ private theorem released_item_tick (hv : rho.ExecutionValid) {v : V} {i : Nat} {
       · cases hduty
     · exact (gossip_not_signed S P _ t (Model.releaseAll_subset _ _ _ _ _ ho) ha).elim
 
+/-- A signed proposal release comes from its scheduled tick and actual duty fold. -/
+theorem released_proposal_tick (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time}
+    (hs : rho.SendsAt v i t)
+    {o : Wire (Fintype.card V) S.vote} {hd : Blocks.Header Info}
+    (ho : o ∈ rho.releasesAt i) (hm : o.msg = .item hd)
+    {k s} (ha : o.auth = .signed k (.proposer s)) :
+    rho.events[i]? = some (.tick v t) ∧
+      0 < hd.pos ∧ t = (S.params (pubOf E) hn).ts hd.pos ∧
+      o ∈ (rho.runDuties v
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩
+        ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)).2 := by
+  obtain ⟨he, hp, ht⟩ := released_item_tick S P rho hn hv hs ho hm ha
+  exact ⟨he, hp, ht, (tick_item S P rho hn hv he ho hm ha).1⟩
+
 set_option backward.isDefEq.respectTransparency false in
 /-- A node releases at most one signed proposal item of a given slot. The
 native duty fold, not an engine-end FG store, supplies this uniqueness. -/

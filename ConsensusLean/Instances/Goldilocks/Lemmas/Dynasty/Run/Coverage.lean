@@ -103,13 +103,9 @@ theorem read_bounds_clean (S : Setup) (A : ContractAssumptions S)
     Valset.Bound M (AsChainShape.interface S (cfg.policies M)) r s := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   let P := fun n => (cfg.policies M n).toFGPolicy
-  obtain ⟨B, _, _, read⟩ := Binding.read_stored S P r hn g v i
-  have resolved := Binding.resolve_stored S (cfg.policies M) r hn hv hcol v i hi hh B.root
   simp only [AsChainShape.interface, AsChainShape.onReadPath, dite_eq_left hn] at hs
-  obtain ⟨chain, hc, p, rfl, hp⟩ := hs
-  rw [read, resolved] at hc
-  cases Option.some.inj hc
-  apply stored_source_bound S cfg C A K hC M hM r hn hv hcol v i hi hh B.root p
+  obtain ⟨p, rfl, hp⟩ := hs
+  apply stored_source_bound S cfg C A K hC M hM r hn hv hcol v i hi hh _ p
   rcases hp with seed | ⟨j, c, votes, candidate, counted, uses⟩
   · exact Or.inl (Or.inl seed)
   · have captures := countedAt_snapshots _ counted
