@@ -2,6 +2,8 @@ module
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Accountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -205,6 +207,37 @@ theorem heldCounted_cache_quorum {P : Params} {ACP : Type} {R : Registry P.n}
     obtain ⟨Z, hZ, hz⟩ := held eb heb
     rw [← hz] at ha
     exact ⟨Z, hZ, a, ha, hav, haT⟩
+
+/-- The two crossing suppliers use the native stores at the very observation
+cuts of the selected facts. No engine-boundary replacement or independent
+choice of held ancestry is made. -/
+theorem selectedCrossingFacts {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (H : Time → Set (Fin (Fintype.card V)))
+    (facts : Generic.SelectedQuorumFacts (QuorumFamily.installed (Fintype.card V))
+      (projectedTrace S P rho hn) H)
+    (counted : facts.Counted = fun y i pair Q root j =>
+      HeldCounted AsChainShape.encodeAC
+        ((Simulation.nativeTrace S P rho hn).state y i).fg pair Q root j) :
+    Generic.SelectedCrossingFacts facts := by
+  have state (y : Fin (Fintype.card V)) (i : Nat) :
+      Trace.state (projectedTrace S P rho hn) y i =
+        Simulation.project ((Simulation.nativeTrace S P rho hn).state y i) :=
+    projectedTrace_state S P rho hn y i
+  refine ⟨?_, ?_⟩
+  · intro y i t z k u _ht _hi _hy _hu _hk _hz X F W hX hFr hW hlt hoff
+    simp only [state, Simulation.project_eq] at hX hFr hW hlt hoff ⊢
+    rw [counted]
+    exact heldCounted_finalized_crossing
+      (Simulation.nativeTrace_store_reachable S P rho hn y i)
+      (Simulation.nativeTrace_store_reachable S P rho hn z k) hX hFr hW hlt hoff
+  · intro y i t z k u _ht _hi _hy _hu _hk _hz B B' hB hB' he hne
+    simp only [state, Simulation.project_eq] at hB hB' he hne ⊢
+    rw [counted]
+    exact heldCounted_justified_crossing
+      (Simulation.nativeTrace_store_reachable S P rho hn y i)
+      (Simulation.nativeTrace_store_reachable S P rho hn z k) hB hB' he hne
 
 /-- Conflicting non-timeout target votes at one height are stock E2 evidence.
 No finality vote or stronger timeout slashing rule is used. -/
