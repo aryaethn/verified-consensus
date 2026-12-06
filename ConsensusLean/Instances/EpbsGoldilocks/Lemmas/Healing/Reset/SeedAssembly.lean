@@ -117,7 +117,7 @@ report cover, the crossed-parent transfer, the opening's HEAD unanimity and old 
 theorem finalAnchorSeed_of_suppliers {g a z : Time}
     (cover : FinalAnchorReportCover r g a z) (cross : FinalCrossedParent r g a z)
     (unan : ∀ i Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r i Q →
-      max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot ≤ z →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + 2 * r.1.ΔAC ≤ z →
       ∀ x k e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
         e ∈ eventLog r x k → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
         v.slot = Q.slot → evtTime r k ≤ z → v.target = ⟨Q.root, .pending⟩)
@@ -192,8 +192,7 @@ theorem finalAnchorSeed_of_suppliers {g a z : Time}
     · exact hQZ.1
   have hQHB := hsubHB hQst
   -- the old reset origin bounds the opening's height in every honest store holding it
-  have hQz : slotStart r Q.slot ≤ z := by linarith only [hQ2, hstep2, hBz', hΔ]
-  have hU := unan j Q run hQdr hQ hready hQz
+  have hU := unan j Q run hQdr hQ hready (by linarith only [hQ2, hstep2, hBz', hΔ])
   obtain ⟨x0, k0, att0, O, hx0, hs0, hk0, hatt0, hO, hOr, hOh⟩ := reset_seed_at_signature hreset
   have hk0l : k0 < r.2.events.length := by obtain ⟨_, hk, _⟩ := hs0; exact hk
   have haQ : a < slotStart r Q.slot :=
