@@ -56,7 +56,8 @@ theorem recentHealedLock_of_pre_cutoff (clean : CleanRun r) {g aR z : Time} {u :
         evtTime r j ≤ (params (Reads.atCut r y j)).ts m + (params (Reads.atCut r y j)).Δ →
         en'.acPre.voted ≠ m →
         ∀ A' : State (params (Reads.atCut r y j)).n, AC.GrowsPayload (eraseState en'.acPre) A' →
-          (∃ l ∈ A'.locks, l.slot = m ∧ m ≤ l.expiry ∧ RunExtends r x l.target) →
+          (∃ l ∈ A'.locks, l.slot = m ∧ m ≤ l.expiry ∧ RunExtends r x l.target ∧
+            ∃ B ∈ (eraseFrame ℓ'.frame).tree, B.root = l.target.root) →
           ∃ l ∈ AC.live (params (Reads.atCut r y j)) A' (eraseFrame ℓ'.frame) (evtTime r j),
             l.slot = m ∧ m ≤ l.expiry ∧ RunExtends r x l.target)
     (hpre : ∀ j, e < j → j < k → r.2.events[j]?.map (·.node) = some y →
