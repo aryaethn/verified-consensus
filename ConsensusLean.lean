@@ -419,6 +419,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PendingRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PostReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RestartSince
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RoleRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Roles
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
@@ -547,9 +548,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderAnchor
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderFloors
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderHeadDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderHeadWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderHistoricalSlow
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderLaterCasts
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderObligations
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegular
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegularGate
