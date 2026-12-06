@@ -309,23 +309,19 @@ private theorem healed_lock_root_in_frame (clean : CleanRun r) {L : Local ep (Mo
   exact ⟨Z, ⟨hZ, hFX.trans (Store.anc_of_honest hcoh reach honest (hWZ ▸ hXW) hZ)⟩, hZr⟩
 
 open Family Goldilocks in
-/-- Turn the retention result into raw-head coverage at the same reader. For an unexpired
-lock the store invariant and the prefix's domain put the target in the current frame.
-No quorum in the read view is required. -/
-theorem healedHeadCovers_of_floor_or_stored_lock (clean : CleanRun r) {y : V} {k : Nat}
-    (hk : HonestCut r y k) {x : Node} {seed : Lock}
-    (retained : RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ ∨
-      ∃ z, { seed with target := z } ∈ (Reads.atCut r y k).node.ac.locks ∧ RunExtends r x z)
-    (live : let L := Reads.atCut r y k
+/-- An unexpired stored lock anchors a prefix in the read domain. The store invariant
+and the prefix's domain put the lock target in the current frame. No quorum in the
+read view is required. -/
+theorem healedAnchor_of_stored_lock (clean : CleanRun r) {y : V} {k : Nat}
+    (hk : HonestCut r y k) {x : Node} {l : Lock}
+    (hl : l ∈ (Reads.atCut r y k).node.ac.locks) (hx : RunExtends r x l.target)
+    (hexp : (params (Reads.atCut r y k)).slot (Reads.atCut r y k).time ≤ l.expiry)
+    (hdom : let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
-      ∀ z, { seed with target := z } ∈ L.node.ac.locks → RunExtends r x z →
-        (Family.params L).slot L.time ≤ seed.expiry ∧
-          AC.domain (Family.params L) L.node.ac Φ Φ.tree x) :
-    HealedHeadCovers r y k x := by
-  rw [healedHeadCovers_iff]
-  rcases retained with hF | ⟨z, hz, hxz⟩
-  · exact Or.inl hF
-  obtain ⟨hexp, hdom⟩ := live z hz hxz
+      AC.domain (params L) L.node.ac Φ Φ.tree x) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    Extends Φ x (AC.anchor (params L) L.node.ac Φ L.time) := by
   let L := Reads.atCut r y k
   have hchain := AC.nodeChain_iff.mp (nodeChain_atCut r y k)
   have hr := hchain.1
@@ -334,16 +330,15 @@ theorem healedHeadCovers_of_floor_or_stored_lock (clean : CleanRun r) {y : V} {k
   have hxroot : ∃ B ∈ L.node.fg.toFrame.tree, B.root = x.root := by
     obtain ⟨B, hB, hBr, _⟩ := hdom
     exact ⟨B, hB.1, hBr⟩
-  have hroot := healed_lock_root_in_frame clean (L := L) hr hsub hxz hxroot (hchain.2.2.1 _ hz)
-  have hpath := runExtends_to_frame clean.1 clean.2 (L := L) hr hsub hxroot hroot hxz
-  exact Or.inr (headReadAtCut_extends_of_stored_lock
-    ⟨hdom, hz, hexp, hroot, extends_of_erase subset_rfl hpath⟩)
+  have hroot := healed_lock_root_in_frame clean (L := L) hr hsub hx hxroot (hchain.2.2.1 _ hl)
+  have hpath := runExtends_to_frame clean.1 clean.2 (L := L) hr hsub hxroot hroot hx
+  exact readAnchor_extends_of_stored_lock ⟨hdom, hl, hexp, hroot, extends_of_erase subset_rfl hpath⟩
 
 open Family Goldilocks in
-/-- From a prefix of a stored writer lock, a read before the first unlock batch strictly after
-that lock's slot does not need ballot opposition evidence. Each call only needs a domain
-point between the prefix and the stored target; the read still needs the prefix itself. -/
-theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
+/-- Replay through the first batch after the writer's slot requires no ballot opposition
+evidence. Each call only needs a domain point between the carried prefix and the lock;
+the read uses the carried prefix itself to reach its anchor. -/
+theorem healedAnchor_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
     (hik : i ≤ k) (hk : HonestCut r y k) {x : Node} {seed : Lock}
     (hseed : seed ∈ (Reads.atCut r y i).node.ac.locks)
     (hx : RunExtends r x seed.target)
@@ -361,11 +356,17 @@ theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
       let Φ := Goldilocks.Node.frame L.node
       ∀ z, { seed with target := z } ∈ L.node.ac.locks → RunExtends r x z →
         AC.domain (params L) L.node.ac Φ Φ.tree x) :
-    HealedHeadCovers r y k x := by
-  refine healedHeadCovers_of_floor_or_stored_lock clean hk
-    (floor_or_stored_lock_of_retention clean hik hk hseed hx ?_)
-    (fun z hz hxz => ⟨(params_slot_mono (Reads.atCut r y k)
-      (key_time_queuedHeads r clean.1 y hk.1).2.2.1).trans expiry, live z hz hxz⟩)
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+      Extends Φ x (AC.anchor (params L) L.node.ac Φ L.time) := by
+  have retained := floor_or_stored_lock_of_retention clean hik hk hseed hx
+  suffices h : _ by
+    rcases retained h with hF | ⟨z, hz, hxz⟩
+    · exact Or.inl hF
+    exact Or.inr (healedAnchor_of_stored_lock clean hk hz hxz
+      ((params_slot_mono (Reads.atCut r y k)
+        (key_time_queuedHeads r clean.1 y hk.1).2.2.1).trans expiry) (live z hz hxz))
   intro j hij hjk hnf p e he ℓ hc z hz hxz
   obtain ⟨a, hxa, haz, hd⟩ := calls j hij hjk hnf p e he ℓ hc z hz hxz
   have hFrame := acCall_frame_eq_replay he hc

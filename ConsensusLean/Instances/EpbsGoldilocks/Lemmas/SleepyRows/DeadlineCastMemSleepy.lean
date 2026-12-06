@@ -171,7 +171,7 @@ def DeadlineEventsCompatible : Prop :=
     ∀ {i : Nat} {C : Beacon (Fintype.card V)}, Proposed ep r i C →
     ReadyRead ep r (r.2.key C.proposer) (evtTime r i) →
     r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC) →
-    ∀ {j : Nat}, evtTime r j ≤ 4 * r.1.ΔAC * C.slot + r.1.ΔAC →
+    ∀ {j : Nat}, j < r.2.events.length → evtTime r j ≤ 4 * r.1.ΔAC * C.slot + r.1.ΔAC →
     (∀ a ja, EmittedAt r a ja → a.slot = C.slot → ja < j → a.target = ⟨C.root, .pending⟩) →
     ∀ x, EventWithin r j x → CompatibleNodes r x ⟨C.root, .pending⟩
 
@@ -180,7 +180,7 @@ theorem deadlineEventsCompatible_iff : DeadlineEventsCompatible ep V ↔
     ∀ {i : Nat} {C : Beacon (Fintype.card V)}, Proposed ep r i C →
     ReadyRead ep r (r.2.key C.proposer) (evtTime r i) →
     r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC) →
-    ∀ {j : Nat}, evtTime r j ≤ 4 * r.1.ΔAC * C.slot + r.1.ΔAC →
+    ∀ {j : Nat}, j < r.2.events.length → evtTime r j ≤ 4 * r.1.ΔAC * C.slot + r.1.ΔAC →
     (∀ a ja, EmittedAt r a ja → a.slot = C.slot → ja < j → a.target = ⟨C.root, .pending⟩) →
     ∀ x, EventWithin r j x → CompatibleNodes r x ⟨C.root, .pending⟩ := Iff.rfl
 
@@ -194,12 +194,18 @@ theorem deadlineCastMem_sleepy_of_compatible (hP : DeadlineEventsCompatible ep V
   have hjB : evtTime r j ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC := by
     rw [(Family.evtTime_of hev).trans het, ht]; rfl
   exact deadline_cast_mem_sleepy hrun hsvc hB hready hhold hq hh hsl ht hy
-    (deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold hjB hc)
+    (deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold
+      (List.getElem?_eq_some_iff.mp hev).1 hjB hc)
+
+/-- **The earlier events of every Sleepy deadline cast are compatible with its proposal**
+(`deadline_events_compatible`). -/
+theorem deadlineEventsCompatible_sleepy : DeadlineEventsCompatible ep V :=
+  fun _ hrun hsvc hfr _ _ hB hready hhold _ hjl hj hc =>
+    deadline_events_compatible hrun hsvc hfr hB hready hhold hjl hj hc
 
 /-- **The Sleepy supplier of `DeadlineCastMem`.** -/
 theorem deadlineCastMem_sleepy : SleepyDeadlineFamily ep V DeadlineCastMem :=
-  deadlineCastMem_sleepy_of_compatible fun _ hrun hsvc hfr _ _ hB hready hhold _ hj hc =>
-    deadline_events_compatible hrun hsvc hfr hB hready hhold hj hc
+  deadlineCastMem_sleepy_of_compatible deadlineEventsCompatible_sleepy
 
 end Consensus.EpbsGoldilocks
 

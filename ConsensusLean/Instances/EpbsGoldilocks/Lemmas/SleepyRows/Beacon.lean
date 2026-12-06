@@ -28,7 +28,7 @@ theorem beaconAtSix_of_hold (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep
   have hrun : SleepyRun r := ⟨⟨hv, hexc⟩, ⟨avail, hadm⟩, hsl⟩
   have hte := hb.evtTime_eq
   intro v hvr
-  have hinc := heldProposalCoverage h hr r hrun (h.service r hv hexc ⟨avail, hadm⟩ hsl)
+  have hinc := heldProposalCoverage h.EventSafety hr r hrun (h.service r hv hexc ⟨avail, hadm⟩ hsl)
     (h.frames r hrun) hb (by rw [hte]; exact hready) (by rw [hte]; exact hhold)
     (by rw [hte]) hvr
   exact onChain_of_runExtends ⟨hv, hexc⟩ hb hvr hinc

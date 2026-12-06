@@ -811,12 +811,10 @@ theorem outage_saved_row_logged (hv : (epbsSystem ep V).Valid r)
     {y : V} {j σ s q : Nat}
     (he : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC))) :
     let sp := clock ep (Model.pubOf r.1) hn
-    let z := outageWinEnd sp b₁ r.2.horizon
-    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
-    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     b₀ ≤ r.2.horizon → sp.ts σ ≤ T → coverLabel sp b₀ - 1 ≤ s → s ≤ coverLabel sp b₀ →
-    (s : Int) - ep.k < q → q < s → evtTime r j ≤ z →
-    y ∈ (r.2.point.retain z).readyAt c z →
+    (s : Int) - ep.k < q → q < s →
+    r.2.point.AwakeOnClosed y (outageWinStart sp b₀ r.2.horizon) (evtTime r j) →
+    r.2.point.HonestAt y (evtTime r j) →
     let g : Time := 4 * r.1.ΔAC * q + 6 * r.1.ΔAC
     σ < q ∧ 0 < q ∧ g ≤ b₀ ∧ ∃ i < j, ∃ e ℓ,
       r.2.events[i]? = some (.tick y g) ∧ (eventLog r y i)[0]? = some e ∧
@@ -829,17 +827,16 @@ theorem outage_saved_row_logged (hv : (epbsSystem ep V).Valid r)
         (eraseFrame ℓ.frame) g q).locks ∧
       e.acPost.saved = (AC.regular (Family.params (Reads.atCut r y i)) (eraseState e.acPre)
         (eraseFrame ℓ.frame) g q).saved := by
-  intro sp z η c hhor hσ hs₀ hs₁ hq₀ hq₁ hjz hy g
+  intro sp hhor hσ hs₀ hs₁ hq₀ hq₁ awake honest g
   obtain ⟨hσq, hq, hw, hpre, hbefore⟩ := outage_saved_row_window hout hn hhor hσ hs₀ hs₁ hq₀ hq₁
   have hg : g < evtTime r j := (Family.evtTime_of he).symm ▸ hbefore
-  have hgz := hg.le.trans hjz
-  obtain ⟨awake, honest⟩ := outage_holder_window hout hn hv.horizon_nonneg hy
   have hwg : sp.ts q ≤ g := le_add_of_nonneg_right (by have := r.1.ΔAC_pos; positivity)
   obtain ⟨i, e, ℓ, _, ht, hi, hl, hc, _, _, _, hlocks, hsaved, hhead, henv, _, _, _, hframe⟩ :=
-    regular_gate_logged hv q le_rfl (hpre.trans hhor) (honest _ hgz)
-      (fun u hu hg' => awake u (hw.trans hu) (hg'.trans hgz))
+    regular_gate_logged hv q le_rfl (hpre.trans hhor)
+      (fun hf => honest (r.2.point.faultyAt_mono hg.le hf))
+      (fun u hu hg' => awake u (hw.trans hu) (hg'.trans hg.le))
   exact ⟨hσq, hq, hpre, i, lt_of_evtTime_lt hv (List.getElem?_eq_some_iff.mp hi).1
-    (ht.trans_lt hg), e, ℓ, hi, hl, hc, awake _ (hw.trans hwg) hgz,
+    (ht.trans_lt hg), e, ℓ, hi, hl, hc, awake _ (hw.trans hwg) hg.le,
     hframe, hhead, henv, hlocks, hsaved⟩
 
 open Classical Goldilocks ProtocolBlocks in
@@ -853,11 +850,9 @@ theorem outage_holder_writer_logged (hv : (epbsSystem ep V).Valid r)
     let sp := clock ep (Model.pubOf r.1) hn
     let j₀ := coverLabel sp b₀
     let w := outageWinStart sp b₀ r.2.horizon
-    let z := outageWinEnd sp b₁ r.2.horizon
-    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
-    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     let y := r.2.key v.signer
-    y ∈ (r.2.point.retain z).readyAt c z → evtTime r j ≤ z → v.slot ≤ j₀ + ep.k →
+    r.2.point.AwakeOnClosed y w (evtTime r j) →
+    (∀ u ≤ evtTime r j, r.2.point.HonestAt y u) → v.slot ≤ j₀ + ep.k →
     let s := if v.slot ≤ j₀ - 1 + ep.k then j₀ - 1 else j₀
     T < sp.ts s ∧ w ≤ sp.ts s ∧ sp.slot (evtTime r j) ≤ s + ep.k ∧
       ∃ (i : Nat) (e : LogEntry (Family.params (Reads.atCut r y i)))
@@ -871,12 +866,13 @@ theorem outage_holder_writer_logged (hv : (epbsSystem ep V).Valid r)
             (evtTime r i) s).locks ∧
           (∀ b : HeadVote (Fintype.card V), b.slot = s → Consumes e (evtTime r i) (.head b)) ∧
           (∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
-            Consumes e (evtTime r i) (.envelope P)) := by
-  intro sp j₀ w z η c y holder hz hexp s
+            Consumes e (evtTime r i) (.envelope P)) ∧
+          e.acPre.locks = (Reads.atCut r y i).node.ac.locks ∧
+          ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y i).node := by
+  intro sp j₀ w y awake honest hexp s
   obtain ⟨q, hq, hvq, _⟩ := emittedAt_iff.mp hem
   obtain ⟨_, _, hstart, hend⟩ := head_cast_sends hv hq hvq
   obtain ⟨_, live, later, hw, hgate⟩ := outage_holder_writer_slot hout hn stop hstart hend hexp
-  obtain ⟨awake, honest⟩ := outage_holder_window hout hn hv.horizon_nonneg holder
   have hslot : sp.slot (evtTime r j) = v.slot := by
     apply slot_of_mem sp v.slot hstart
     apply hend.trans_lt
@@ -885,10 +881,12 @@ theorem outage_holder_writer_logged (hv : (epbsSystem ep V).Valid r)
     change 4 * r.1.ΔAC * (v.slot : Nat) + r.1.ΔAC <
       4 * r.1.ΔAC * (v.slot : Nat) + 4 * r.1.ΔAC
     linarith
-  have hgz := hgate.le.trans hz
-  obtain ⟨i, e, ℓ, _, ht, he, hl, hc, hk, hj, _, hlocks, _, hhead, henv, _, _, _, _⟩ :=
-    regular_gate_logged hv s le_rfl (hgz.trans (outageWinEnd_le_horizon sp b₁ r.2.horizon))
-      (honest _ hgz) (fun u hu hg => awake u (hw.trans hu) (hg.trans hgz))
+  have hg := hgate.le
+  have horizon := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (j + 1) (emittedAt_lt_length hv hem)
+  obtain ⟨i, e, ℓ, _, ht, he, hl, hc, hk, hj, _, hlocks, _, hhead, henv, _, hpre, _, hframe⟩ :=
+    regular_gate_logged hv s le_rfl (hgate.le.trans horizon)
+      (honest _ hg) (fun u hu hgu => awake u (hw.trans hu) (hgu.trans hg))
   have hij := lt_of_evtTime_lt hv (List.getElem?_eq_some_iff.mp he).1 (ht.trans_lt hgate)
   have hphase : sp.ts s + 6 * sp.Δ = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC := by
     change 4 * r.1.ΔAC * s + 6 * r.1.ΔAC = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC
@@ -897,7 +895,7 @@ theorem outage_holder_writer_logged (hv : (epbsSystem ep V).Valid r)
   refine ⟨later, hw, by simpa only [hslot] using live, i, e, ℓ, hij, ht, hphase ▸ he,
     hl, hc, hk, ?_⟩
   rw [ht]
-  exact ⟨hj, hlocks, hhead, henv⟩
+  exact ⟨hj, hlocks, hhead, henv, hpre, hframe⟩
 
 /-- Pre-stop service supplies retained ballots in the gate's actual input.
 The gate itself can occur after the stop; the delivery deadline cannot. -/

@@ -5,6 +5,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderFloors
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCarrier
 
 /-! Standalone proof targets for the remaining outage reader work. These are
 propositions, not assumed facts, and are not inputs to the frozen theorem. -/
@@ -237,6 +238,13 @@ def OutageRestoredCallDomain (ep : EpbsParams) (V : Type) [Fintype V] [Decidable
       let Φ := eraseFrame ℓ.frame
       Extends Φ ⟨Φ.F.root, .pending⟩ a →
       AC.domain (Family.params (Reads.atCut r y i)) (eraseState e.acPre) Φ Φ.tree a
+
+/-- Discharge the exact-call domain obligation using the replayed frame and
+the preceding restored HEAD. -/
+theorem outageRestoredCallDomain : OutageRestoredCallDomain ep V := by
+  intro r avail T b₀ b₁ y i p j a u v clean adm hout post cast prior _ slot restore awake path
+    locks e ℓ he hc
+  exact restored_domain_at_call clean adm hout post cast prior slot restore awake path locks he hc
 
 /-- Assemble the reader facts from the lines at the actual cuts. The gate uses
 the strict prefix at `j`; the finalized-floor proof also needs the line at the
