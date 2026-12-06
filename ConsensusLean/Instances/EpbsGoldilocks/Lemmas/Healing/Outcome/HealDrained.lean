@@ -215,6 +215,29 @@ theorem heal_after_reset_of_drained (r : (epbsSystem ep V).Run) (g a : Time) (u 
     (fun i B hB hu hz => heads u i B run hd hB hu hz)
     (adjacentViews_of_drained hclean hadm hd)
 
+/-- **`HealthyReadPoint.proposal` from `HealthyReadPoint.healed`.** A drained honest proposal
+`B` heals from its own slot (`heal_after_reset_of_drained`), and the proposal's `6Δ` margin above
+`max g 0` covers the healed field's `4Δ`; the healed field's last conjunct is then the proposal
+field. The proposer's ready read is not needed. -/
+theorem healthyReadPoint_proposal_of_healed
+    (healed : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r →
+      (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
+      HealedFrom r B.slot z → max g 0 + 4 * r.1.ΔAC ≤ evtTime r i →
+      evtTime r i + 6 * r.1.ΔAC ≤ z →
+      ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+        RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t)) :
+    ∀ (r : (epbsSystem ep V).Run) g a i B z,
+      CleanRun r → (∃ avail, Admissible ep r avail) →
+      HonestProposal r i B → ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
+      DrainedAt ep r g a B.slot z → max g 0 + 6 * r.1.ΔAC ≤ evtTime r i →
+      ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+        RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  intro r g a i B z hclean hadm hB _ hd margin y t ht htz hy
+  have hΔ := r.1.ΔAC_pos
+  exact healed r g a i B z hclean hadm hB hd
+    (heal_after_reset_of_drained r g a B.slot z hclean hadm hd)
+    (by linarith) (by linarith) y t ht htz hy
+
 end Consensus.EpbsGoldilocks
 
 end
