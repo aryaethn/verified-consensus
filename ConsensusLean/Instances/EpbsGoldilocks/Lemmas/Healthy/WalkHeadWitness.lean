@@ -1,8 +1,14 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
@@ -144,6 +150,102 @@ theorem tick_cast_pool_head_before_deadline (hv : (epbsSystem ep V).Valid r)
   · rw [htick] at he
     cases he
   · exact (hbs ▸ hguard).not_gt hlt |>.elim
+
+/-- A tally already recorded by the tick's reader came from a strictly earlier clock.
+Restarts record no tallies, the tick is unique, and same-clock deliveries follow ticks. -/
+theorem prior_reader_tally_before_tick (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i j : Nat} {t : Time} (hij : i < j)
+    (htick : r.2.events[j]? = some (.tick y t))
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r y i) : evtTime r i < t := by
+  have hj := (List.getElem?_eq_some_iff.mp htick).1
+  have hi := hij.trans hj
+  have he := List.getElem?_eq_getElem hi
+  have hn := talliesAt_node hp _ he
+  have ho := List.pairwise_iff_getElem.mp hv.sorted i j hi hj hij
+  rw [(List.getElem?_eq_some_iff.mp htick).2] at ho
+  rw [Family.evtTime_of he]
+  cases hw : r.2.events[i] with
+  | tick v w =>
+    rw [hw] at hn ho
+    change v = y at hn
+    subst v
+    rcases ho with h | ⟨h, -⟩
+    · exact h
+    · change w = t at h
+      subst w
+      have heq := hw.trans (List.getElem?_eq_some_iff.mp htick).2.symm
+      exact (hij.ne ((List.Nodup.getElem_inj_iff hv.nodup).mp heq)).elim
+  | deliver v o w =>
+    rw [hw] at ho
+    exact ho.resolve_right (by simp [Model.Event.phase])
+  | restart v w =>
+    rw [hw] at hn
+    change v = y at hn
+    subst v
+    have h := Family.atCut_succ_restart_tallies y (he.trans (congrArg some hw))
+    unfold Reads.talliesAt at hp
+    dsimp only at hp
+    rw [h, Nat.sub_self, List.take_zero, List.reverse_nil] at hp
+    exact (List.not_mem_nil hp).elim
+
+open Classical in
+/-- A prior optimistic writer supplies an honest HEAD at a resolved root before the cast tick.
+Only the writer's event must precede the cast tick; its supporter may be emitted at that event. -/
+theorem prior_optimistic_support_before_tick (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i j : Nat} {t : Time} (hij : i < j)
+    (htick : r.2.events[j]? = some (.tick y t))
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r y i) (hk : p.kind = .optimistic)
+    (hy : r.2.point.HonestAt y (r.2.cutTime (i + 1)))
+    (hF : 2 * ((r.2.sel (.c1 p.slot)).filter
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
+      min (Fintype.card V) ep.headSeats)
+    {x : Node} (hx : Compat.Confirms (Family.params (Reads.atCut r y i)) p x) :
+    ∃ b m, m ≤ i ∧ EmittedAt r b m ∧ b.slot = p.slot ∧ evtTime r m < t ∧
+      RunExtends r x b.target ∧ ∃ B ∈ p.frame.tree, B.root = b.target.root := by
+  have hi := hij.trans (List.getElem?_eq_some_iff.mp htick).1
+  have he := List.getElem?_eq_getElem hi
+  have hih : r.2.cutTime (i + 1) ≤ r.2.horizon := by
+    rw [show r.2.cutTime (i + 1) = evtTime r i from rfl, Family.evtTime_of he]
+    exact (hv.in_horizon _ (List.mem_of_getElem? he)).2
+  obtain ⟨hQ, hS⟩ := optimistic_quorum hk hx
+  obtain ⟨-, -, hpool⟩ := AC.optTally_iff.mp (Family.optimistic_event hv y hp hk)
+  let S := (optimisticSupporters p x).image Ballot.signer
+  let F := (r.2.sel (.c1 p.slot)).filter
+    (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)
+  have hseat : S ⊆ r.2.sel (.c1 p.slot) := by
+    intro k hk'
+    obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hk'
+    obtain ⟨u, hu, hs⟩ := hpool b (hS b hb).1
+    exact hs ▸ (Compat.seated_iff.mp (Compat.seated_atCut hv y (i + 1))).2 _ hu
+  have hF' : 2 * (r.2.sel (.c1 p.slot) ∩ F).card < min (Fintype.card V) ep.headSeats := by
+    rw [Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
+    exact hF
+  obtain ⟨k, hk', hkF⟩ := Compat.half_quorum_honest hseat (by
+    change 3 * min (Fintype.card V) ep.headSeats ≤ 4 * S.card at hQ
+    omega) hF'
+  have hhon : r.2.point.HonestAt (r.2.key k) (r.2.cutTime (i + 1)) := fun hf =>
+    hkF (Finset.mem_filter.mpr ⟨hseat hk', fun h => h (r.2.point.faultyAt_mono hih hf)⟩)
+  obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hk'
+  obtain ⟨u, hu, hs⟩ := hpool b (hS b hb).1
+  obtain ⟨m, hm, hbe⟩ := pool_ballot_emitted hv (Nat.succ_le_of_lt hi) hu hhon
+  exact ⟨b, m, by omega, hbe, hs,
+    (Family.evtTime_le_evtTime hv (by omega) hi).trans_lt
+      (prior_reader_tally_before_tick hv hij htick hp),
+    runExtends_of_tally hv hi hy hp (hS b hb).2, (mem_optimisticSupporters.mp hb).2.2⟩
+
+open Goldilocks.AC (ACParams) in
+/-- A retained unlocked lock is below its whole-frame domain clip, unless it fell to the floor. -/
+theorem unlocked_lock_domain_clip {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
+    {V : Declaration sp.n Node} {batch : Nat} {l : Lock}
+    (hl : l ∈ (AC.unlock sp A Φ t V batch).locks) :
+    l.target = ⟨Φ.F.root, .pending⟩ ∨ ∃ x, AC.domain sp A Φ Φ.tree x ∧ Extends Φ l.target x := by
+  obtain ⟨k, hk, -, -, -, hkeep, hmove⟩ := AC.unlock_locks hl
+  obtain ⟨-, -, -, -, -, -, -, hx, -⟩ := AC.mem_live hk
+  rcases lt_or_ge k.slot batch with h | h
+  · rcases hmove h with hf | ⟨x, rfl, -, hpath, -⟩
+    · exact Or.inl hf
+    · exact Or.inr ⟨k.target, hx, hpath⟩
+  · exact Or.inr ⟨k.target, hx, hkeep h ▸ .refl⟩
 
 end Consensus.EpbsGoldilocks
 
