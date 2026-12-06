@@ -31,6 +31,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReaderBatch
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
@@ -504,6 +507,155 @@ theorem deadline_cover_of_carry (hrun : SleepyRun r) (hsvc : ACServiceBefore r r
         (huniq b (Finset.mem_filter.mp hb).1 (Finset.mem_filter.mp hb).2).trans
           (huniq c (Finset.mem_filter.mp hc).1 (Finset.mem_filter.mp hc).2).symm
     omega
+
+/-- A strict-majority count with equivocators as bad members gives the equivocator-charged
+cover count: if fewer participants are outside `S` or equivocating than `S` has members, then
+`|P| + |E| < 2|S|` for `E` the equivocating members of `S ⊆ P`. -/
+private theorem cover_count {α : Type} [DecidableEq α] (P S : Finset α) (bad : α → Prop)
+    [DecidablePred bad] (hSP : S ⊆ P)
+    (h : (P.filter fun x => x ∉ S ∨ bad x).card < S.card) :
+    P.card + (S.filter bad).card < 2 * S.card := by
+  have hsub : (P \ S) ∪ S.filter bad ⊆ P.filter fun x => x ∉ S ∨ bad x := by
+    intro x hx
+    rcases Finset.mem_union.mp hx with hx | hx
+    · obtain ⟨hp, hn⟩ := Finset.mem_sdiff.mp hx
+      exact Finset.mem_filter.mpr ⟨hp, Or.inl hn⟩
+    · obtain ⟨hs, hb⟩ := Finset.mem_filter.mp hx
+      exact Finset.mem_filter.mpr ⟨hSP hs, Or.inr hb⟩
+  have hdis : Disjoint (P \ S) (S.filter bad) := by
+    rw [Finset.disjoint_left]
+    intro x hx hx'
+    exact (Finset.mem_sdiff.mp hx).2 (Finset.mem_filter.mp hx').1
+  have h1 := Finset.card_le_card hsub
+  rw [Finset.card_union_of_disjoint hdis] at h1
+  have h2 := Finset.card_sdiff_add_card_eq_card hSP
+  omega
+
+open Classical in
+/-- **The cover of the proposer's anchor at a Sleepy deadline cast**, by the label of the event
+anchoring it (`proposer_anchor_anchored`): below a label-`< k` event or genesis, every honest
+slot-`k` HEAD carries the anchor (`headExtends`), and the honest cast view covers it
+(`deadline_cover_of_carry`); below a slot-`k` optimistic confirmation, the relayed optimistic
+quorum covers it (`hN3`, the Sleepy optimistic cast cover). -/
+theorem deadline_anchorCover_sleepy (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
+    (hfr : AnchoredFrames r) {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    (hQk : Q.slot = k + 1)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hpk : p.kind = .proposer) {ap : Node} {dp : Node → Prop}
+    (hpd : p.walkDomain = some (ap, dp))
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
+    (hy : r.2.point.HonestAt y q.time)
+    {A : State (Fintype.card V)} (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A)
+    (hN3 : ∀ {v₀ : V} {j' p' : Nat} {x : Node} {P b : Beacon (Fintype.card V)},
+      SlottedConfirmation r v₀ j' p' k x → r.2.point.HonestAt v₀ (evtTime r j') →
+      evtTime r j' < slotStart r (k + 1) → RunExtends r ap x → P ∈ HonestBlocks r →
+      P.root = ap.root → b ∈ q.frame.tree → b.root = P.root →
+      let sp := Family.params (Reads.atCut r y j)
+      ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+        (∀ x ∈ S, x ∈ (AC.views sp A q.frame q.time false).participants ∧
+          (1 < ((AC.views sp A q.frame q.time false).held.filter
+              fun (v : HeadVote sp.n) => v.signer = x).card ∨
+            ∃ c ∈ (AC.views sp A q.frame q.time false).held, c.signer = x ∧
+              c ∈ (AC.views sp A q.frame q.time false).support ∧ Extends q.frame ap c.target)) ∧
+        ((AC.views sp A q.frame q.time false).participants.filter fun x => x ∉ S ∨
+          1 < ((AC.views sp A q.frame q.time false).held.filter
+            fun (v : HeadVote sp.n) => v.signer = x).card).card < S.card)
+    (hNoEarly : ∀ {v₀ : V} {j' p' : Nat} {x : Node}, SlottedConfirmation r v₀ j' p' (k + 1) x →
+      r.2.point.HonestAt v₀ (evtTime r j') → j' < i → False) :
+    (∃ X ∈ q.frame.tree, X.root = ap.root) →
+    ∃ S E : Finset (Fin (Fintype.card V)),
+      (∀ x ∈ S, x ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
+          ∃ a ∈ q.heads.held, a.signer = x ∧ a ∈ q.heads.support ∧
+            Extends q.frame ap a.target)) ∧
+      (∀ x ∈ S, 1 < (q.heads.held.filter fun a => a.signer = x).card → x ∈ E) ∧
+      q.heads.participants.card + E.card < 2 * S.card := by
+  intro hapq
+  have hv := hrun.1.1
+  have hnc := hrun.1.2
+  have hΔ := r.1.ΔAC_pos
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hQ.1.1).1
+  have hit : evtTime r i = slotStart r Q.slot := Proposed.evtTime_eq_slotStart hQ.1
+  have hhs : h.slot = k + 1 := hs.trans hQk
+  -- every honest slot-`k` HEAD target is above genesis
+  have hgen : ∀ a e, EmittedAt r a e →
+      RunExtends r ⟨ep.genesisRoot, .pending⟩ a.target := by
+    intro a e ha
+    obtain ⟨qa, hqa, hqae, hqah⟩ := emittedAt_iff.mp ha
+    have hxa : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (e + 1)) := by
+      change r.2.point.HonestAt _ (evtTime r e)
+      rw [(head_cast_sends hv hqa hqae).2.1]; exact hqah
+    have hel : e + 1 ≤ r.2.events.length := by have := emittedAt_lt_length hv ha; omega
+    have hsuba := store_subset_honestBlocks hv hel hxa
+    obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hqa hqae
+    have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key a.signer) (e + 1))).1
+    have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hR
+    have hGT := Goldilocks.Anc.mono hsuba (hacc.2.2.2 T hT)
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) (hsuba hacc.2.2.1) hGT
+      a.target.status
+    rw [hTr] at h
+    exact h
+  -- the honest-carry cover
+  have ofCarry : (∀ a e, EmittedAt r a e → a.slot = k → RunExtends r ap a.target) → _ :=
+    fun hC => deadline_cover_of_carry hrun hsvc hq hh hhs hy hapq hC
+  obtain ⟨x, hx, hapx⟩ := proposer_anchor_anchored hrun hfr hQ hQk hp hpk hpd
+  rcases hx with rfl | ⟨w', k', p', hk', hw', hc⟩
+  · exact ofCarry fun a e ha _ => runExtends_trans hapx (hgen a e ha)
+  obtain ⟨s, hsl⟩ := confirmedEvent_iff_exists_slot.mp hc
+  obtain ⟨hlab, htime⟩ := slottedConfirmation_time hv hsl
+  have hk'i : evtTime r k' ≤ evtTime r i := Family.evtTime_le_evtTime hv hk'.le hil
+  rw [hit, hQk] at hk'i
+  change evtTime r k' ≤ 4 * r.1.ΔAC * ((k + 1 : Nat) : Int) at hk'i
+  have hsk : s ≤ k := by
+    by_contra hc'
+    have hs1 : s = k + 1 := by
+      by_contra hne
+      have : ((k + 2 : Nat) : Int) ≤ (s : Int) := by exact_mod_cast (by omega)
+      push_cast at this hk'i
+      nlinarith
+    exact hNoEarly (hs1 ▸ hsl) hw' hk'
+  rcases Nat.lt_or_ge s k with hlt | hge
+  · -- an earlier-label event: every honest slot-`k` HEAD carries it
+    refine ofCarry fun a e ha has => runExtends_trans hapx ?_
+    obtain ⟨w₀, j₀, q₀, e₀, ℓ₀, hw₀, he₀, hc₀, hem₀⟩ :=
+      honestLogHead_iff.mp (honestLogHead_of_emitted hv ha)
+    exact headExtends r hrun hsvc hfr w' k' p' s x hw' hsl w₀ j₀ q₀ e₀ ℓ₀ a hw₀ he₀ hc₀ hem₀
+      (has ▸ hlt)
+  -- a slot-`k` optimistic confirmation: the relayed quorum
+  have hsk' : s = k := le_antisymm hsk hge
+  subst hsk'
+  have hstrict : evtTime r k' < slotStart r (s + 1) := by
+    change evtTime r k' < 4 * r.1.ΔAC * ((s + 1 : Nat) : Int)
+    rcases htime with h1 | h1
+    · push_cast; linarith
+    · exfalso
+      push_cast at h1 hk'i
+      linarith
+  obtain ⟨X, hX, hXr⟩ := hapq
+  obtain ⟨st, -, -, hf, -, hhi, -, -, -⟩ := Family.castStore_in_cut hq hh
+  obtain ⟨ev, hev, het⟩ := cast_event r hv hq hh
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+  have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Model.Run.cutTime, hev] using het
+  have hX' := hX
+  rw [hf] at hX'
+  obtain ⟨X₀, ⟨hX₀, -⟩, hX₀e⟩ := hX'
+  have hX₀H : X₀ ∈ HonestBlocks r :=
+    store_subset_honestBlocks hv hjl (hcut ▸ hy) (hhi hX₀)
+  have hX₀r : X₀.root = ap.root := by rw [← hXr, ← hX₀e]; rfl
+  obtain ⟨S, -, hS, hbad⟩ := hN3 hsl hw' hstrict hapx hX₀H hX₀r hX
+    (hXr.trans hX₀r.symm)
+  -- the walk's views are the cast's heads
+  obtain ⟨q', hq', hheads, -, -⟩ :=
+    walk_head_fields (sp := Family.params (Reads.atCut r y j)) A q.frame q.time
+  rw [hA] at hq'
+  have hqh : q.heads = AC.views (Family.params (Reads.atCut r y j)) A q.frame q.time false := by
+    have he := congrArg Tally.heads (Option.some.inj hq')
+    exact he.trans hheads
+  rw [← hqh] at hS hbad
+  refine ⟨S, S.filter fun x => 1 < (q.heads.held.filter fun a => a.signer = x).card, hS,
+    fun x hx hlt => Finset.mem_filter.mpr ⟨hx, hlt⟩, ?_⟩
+  exact cover_count _ S _ (fun x hx => (hS x hx).1) hbad
 
 end Consensus.EpbsGoldilocks
 
