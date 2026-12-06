@@ -4300,3 +4300,46 @@ but it descends only through `inDomain`, which uses the restricted set S.
   - (b) Add a premise excluding this case, such as an honest or unique proposal at the counted
     ballot's slot.
   - Decision for the manager and OW.
+
+### §51: what the §50 run breaks upstream, and whether repair (a) suffices
+
+The §50 run: slot s, every honest caster votes the presented ⟨B,EMPTY⟩, and the slot-s regular
+confirms ⟨B,EMPTY⟩ and writes the fast lock on it. At slot s+1 the split at B is older (B.slot =
+s−1). FULL is in every honest domain through the viable C, and the fresh gate no longer applies.
+EMPTY is still not in the domain. So every honest slot-(s+1) ballot is ⪰ ⟨B,FULL⟩, on C's line,
+and the slot-(s+1) regular confirms a node ⪰ ⟨B,FULL⟩.
+
+**(1) Upstream.**
+- **HeadsTargetProposal (warm form): not affected.** The raw lock ⟨B,EMPTY⟩ is clipped by `live` to
+  ⟨B,PENDING⟩ at every read, so anchors stay ⪯ ⟨B,PENDING⟩. The proposer and all casters walk FULL
+  at B, onto C's line, and casters reach Q.
+- **X1 (raw target): false.** The slot-(s+1) honest ballots are on C's FULL side, and
+  ⟨B,EMPTY⟩ ⋠ them.
+- **X2 (raw target): false.** Every later honest Q extends ⟨B,FULL⟩, not ⟨B,EMPTY⟩.
+- **I3 (raw target): false.** A later floor F ⪰ C has a FULL edge at B, not EMPTY. My §46 I3
+  argument assumed the supporters' targets were in their domains, which presentation breaks.
+- Every honest proposal extends the *clipped* target ⟨B,PENDING⟩, and X1, X2 and I3 hold for
+  clipped targets.
+- **Candidate: frozen `SleepyLayer1.EventSafety` is false.** It needs a separate check in the
+  Sleepy setting, but nothing in the run needs FrameWindow or healing. `ConfirmedEvent` counts every
+  regular result, so ⟨B,EMPTY⟩ (slot s) and the slot-(s+1) result ⪰ ⟨B,FULL⟩ are two honest
+  confirmed events that are not `CompatibleNodes`. The run needs a non-viable B, a viable FULL
+  child carrying rows, an equivocating proposer and a late envelope; Sleepy does not exclude any
+  of these.
+  - Ledger outputs are not affected: `refinedTip` at the writer is ⪯ the record ⟨B,EMPTY⟩ and ⪯
+    the head on C's line, so it is ⟨B,PENDING⟩.
+
+**(2) Is (a) enough?**
+- (a), the live-clipped target ⟨B,PENDING⟩ ⪯ ⟨C,PENDING⟩, is sound for consumers that read locks
+  through `live`: anchor, `toFG` source, walk start.
+- It is not enough for raw consumers. `SourceLock`, `WrittenAny` and `ResetSources` read raw
+  `node.ac.locks`, and the regular stores the raw f = ⟨B,EMPTY⟩ until the next store. `EventWithin`
+  and `ConfirmedEvent` read the raw regular result. Each of these must be restated over effective
+  (clipped) targets, or the case excluded.
+- **Cleaner: a Spec fix at the source.** For example, `present` maps an older PENDING head to EMPTY
+  only when ⟨B,EMPTY⟩ is in the walk domain, and otherwise casts ⟨B,PENDING⟩. Equivalently, the
+  regular confirms only domain nodes. Then no honest ballot, confirmation or lock names a
+  non-domain status, and the raw and clipped targets coincide.
+  - This touches the trusted surface (Spec), so it is a decision for fradamt.
+  - It also removes the EventSafety candidate. Check it against `present`'s rationale ("never
+    cross an edge") before adopting it.
