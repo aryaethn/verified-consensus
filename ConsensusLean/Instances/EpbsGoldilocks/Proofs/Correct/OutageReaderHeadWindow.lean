@@ -253,6 +253,30 @@ theorem head_cover_counts {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Va
     (Finset.mem_filter.mp hq).2).2
   exact hR.1 (r.2.point.faultyAt_mono hkt hf)
 
+open Classical in
+/-- **Every ready holder's scored-slot cast is held and resolved at a post-recovery read cut.**
+Each holder of `head_cover_counts` (ready at the read time) cast a HEAD of the scored slot by its
+deadline; post-stop service delivers it, its target block and, for a FULL target, the binding
+envelope to the reader strictly before the support cutoff, so it is in the support of the
+reader's scored-slot ⊤ view at the cut. -/
+theorem head_holder_cast_resolved {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
+    (clean : CleanRun r) (adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
+    {y : V} {t : Time} (hy : ReadyRead ep r y t) (ht : b₁ + 9 * r.1.ΔAC ≤ t) :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let L := Reads.atCut r y k
+    let sp := Family.params L
+    let s := sp.slot L.time
+    let σ := if sp.ts s + 2 * sp.Δ ≤ L.time then s else s - 1
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain t).readyAt c t
+    let H := (r.2.sel (.c1 σ)).filter fun q => r.2.key q ∈ R
+    let Φ := Goldilocks.Node.frame L.node
+    ∀ q ∈ H, ∃ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i ∧ v.signer = q ∧
+      v.slot = σ ∧ v ∈ (L.node.ac.headView Φ σ ⊤).support := by
+  sorry
+
 end Consensus.EpbsGoldilocks.Correct
 
 end
