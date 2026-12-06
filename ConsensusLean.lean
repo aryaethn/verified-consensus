@@ -426,6 +426,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadLaterCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadNextFull
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RestartSince
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RoleRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Roles
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
