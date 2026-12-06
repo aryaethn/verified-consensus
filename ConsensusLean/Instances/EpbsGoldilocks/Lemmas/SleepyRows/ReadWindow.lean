@@ -29,7 +29,9 @@ theorem readWindow_of_readyCut (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat
       AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
         (updateTime r m) ∧
       updateTime r m ≤ (Reads.atCut r y k).time ∧
-      (Reads.atCut r y k).time < updateTime r m + 4 * r.1.ΔAC := by
+      (Reads.atCut r y k).time < updateTime r m + 4 * r.1.ΔAC ∧
+      ∀ j < k, ∀ e, r.2.events[j]? = some e → e.node = y →
+        e.time < updateTime r m + 4 * r.1.ΔAC := by
   have hev : r.2.ExecutionValid := hv
   have hΔ := r.1.ΔAC_pos
   have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
@@ -81,7 +83,8 @@ theorem readWindow_of_readyCut (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat
   by_cases hgk : g < k
   · obtain ⟨h1, h2⟩ := readClock_at hv hg hgk hum
       (fun j _ hj e he _ => hbefore j hj e he)
-    exact ⟨m, g, hg, hgk, hRead, hum, hmu.le, hjoin, h1, h2.trans_lt hmu⟩
+    exact ⟨m, g, hg, hgk, hRead, hum, hmu.le, hjoin, h1, h2.trans_lt hmu,
+      fun j hj e he _ => (hbefore j hj e he).trans_lt hmu⟩
   -- the cut ends at the update time, before the reader's tick there
   have hgT : updateTime r m = T := by
     rcases lt_or_eq_of_le hum with h | h
@@ -137,7 +140,17 @@ theorem readWindow_of_readyCut (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat
       rw [h2] at hsl
       exact Bool.noConfusion hsl
   obtain ⟨h1, h2⟩ := readClock_at hv hg' hg'k (by linarith) hno
-  exact ⟨m - 1, g', hg', hg'k, hRead, by linarith, hprev.ge, hjoin', h1, by linarith⟩
+  refine ⟨m - 1, g', hg', hg'k, hRead, by linarith, hprev.ge, hjoin', h1, by linarith,
+    fun j hj e he hn => ?_⟩
+  rw [hprev]
+  rcases Nat.lt_or_ge g' j with hgj | hjg
+  · have := hno j hgj hj e he hn; linarith
+  · have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+    have hg'l : g' < r.2.events.length := (List.getElem?_eq_some_iff.mp hg').1
+    have := Family.evtTime_le_evtTime hv hjg hg'l
+    rw [Family.evtTime_of he, Family.evtTime_of hg'] at this
+    change e.time ≤ updateTime r (m - 1) at this
+    linarith
 
 end Consensus.EpbsGoldilocks
 
