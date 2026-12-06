@@ -6715,3 +6715,50 @@ headView(s) ⊤ for t ≥ ts(s)+2Δ, where s = slot(t). chooseStatus scores with
 *The switch.* Neither side of ts(s)+2Δ has a gap: the slot-(s−1) view is already complete, and the
 slot-s view is complete at the switch instant. Near the cutoff the counts change scored slot but
 not the conclusion.
+
+### §76: genesis-rooted source reads a = ⟨genesis, st≠PENDING⟩ — candidate frozen issue when the origin is itself genesis-rooted (argued, no full run yet)
+
+*Why genesis is special.*
+- `regular`'s lock path excludes genesis-rooted nodes (`path y := … ∧ y.root ≠ sp.genesisRoot`), for
+  both fast f and slow z.
+- `optimistic` has no such exclusion, but it needs ¾c actual signers.
+- Without an unexpired lock, nothing vetoes or anchors a node against an adversarial view during the
+  outage.
+- For a non-genesis a, holders hold a fast or slow lock at or above a from the pre-stop gates
+  (E's bridge). For a genesis-rooted a they may hold none.
+
+*Case split on the origin P* (a ⪯ P, P an honest pre-stop confirmation).
+- **P non-genesis.** This is the case "record line and head line split right after genesis": x's
+  latestConfirmed = C₁ ⪰ ⟨G,st⟩ is non-genesis. E's bridge at P gives HolderLine for P, so holders'
+  ballots are ⪰ P ⪰ a. **Route (a) works**: index the holder/fast lines by P and get a by
+  transitivity.
+- **P genesis-rooted** (x's record is itself ⟨G,st⟩). This is reachable.
+  - `getConfirmation`'s Candidate admits a genesis root with a non-PENDING status when
+    genesis.slot = 0 < s.
+  - It occurs if no non-genesis block on a's line gets a pre-stop majority, e.g. the pre-stop
+    proposers are faulty or silent. OutagePolicy has no proposer requirement.
+  - Then holders hold no lock ⪰ a: f and z exclude genesis, and ¾c optimistic support is not
+    guaranteed, since the committee clause gives only > ½ retained.
+  - **Status flip during the outage.** At every later slot genesis is an older split
+    (`olderStatus`). Under OutageNet the adversary chooses the holders' views.
+    - ⟨G,FULL⟩ → EMPTY: EMPTY is always in the domain when genesis is a viable head. With f = 0
+      in the shown view, FULL is not eligible, so the holders vote ⟨G,EMPTY⟩ ⋡ a.
+    - ⟨G,EMPTY⟩ → FULL: this needs a genesis envelope signed by the genesis bid's builder key 0,
+      plus an available payload. That requires key 0 to be faulty, but it is not excluded.
+  - After recovery the honest ballots carry the flipped status, so reads at t ≥ b₁+9Δ are
+    ⋡ a = confirmedRead x T. **This would falsify frozen OutageReadPoint.**
+- Still to verify before this goes to fradamt:
+  - the exact genesis viability and present() behaviour (whether a stopped genesis presents
+    EMPTY);
+  - whether x's ready read at T can be ⟨G,FULL⟩, which needs a genesis envelope;
+  - that the committee and θ conditions admit no ¾ optimistic genesis lock.
+
+*Routes.*
+- (a) is the cheapest when P is non-genesis.
+- (b) "confirmedRead in the origin case is never genesis-rooted except PENDING" is **false**.
+  Genesis-rooted non-PENDING records are admissible, as above.
+- (c) A premise "a non-genesis or genesis-PENDING" cannot be supplied by the frozen consumer, which
+  quantifies over every T. It would need a Spec change.
+- Candidate protocol fixes, for fradamt:
+  - drop `y.root ≠ genesisRoot` from `regular`'s lock path, so genesis status nodes can be locked; or
+  - treat genesis as status-free, i.e. never present or confirm ⟨G,FULL⟩ or ⟨G,EMPTY⟩.
