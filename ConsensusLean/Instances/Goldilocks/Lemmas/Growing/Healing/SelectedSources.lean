@@ -1,9 +1,11 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Effective
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Growing.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ResetCoefficients
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Provenance
@@ -11,6 +13,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -30,6 +34,54 @@ variable {sp : AC.ACParams} {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.
   {dg : Digest (List (FG.Att sp.n)) (AC.Payload sp.n)}
   {ini : Fin sp.n → (goldilocksNode sp).State}
   {ownOrigin : Fin sp.n → Nat → AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
+
+/-- A bounded reset fits its drain inside the numerical deep-source reserve. -/
+theorem selected_drain_le_of_reset_bound
+    {g a : Time} {C D : Nat}
+    (ha0 : 0 ≤ a) (ha : a ≤ AC.gbar g + (C : Time) * sp.Δ)
+    (hdepth : C + 8 * sp.k + 24 ≤ 4 * D) :
+    Healing.drainTime sp a + 4 * sp.Δ ≤
+      Healing.cutZ sp.toParams g + 4 * D * sp.Δ := by
+  have hslot : sp.ts (sp.slot a : Int) ≤ a :=
+    (AC.ts_le_iff_le_slot sp ha0 _).mpr le_rfl
+  have hdrain : Healing.drainTime sp a =
+      sp.ts (sp.slot a : Int) + (8 * (sp.k : Time) + 20) * sp.Δ := by
+    rw [Healing.drainTime_eq]
+    simp only [AC.ACParams.ts]
+    push_cast
+    ring
+  have hdepth' : (C : Time) + 8 * (sp.k : Time) + 24 ≤ 4 * (D : Time) := by
+    exact_mod_cast hdepth
+  have hreserve := mul_le_mul_of_nonneg_right hdepth' sp.toParams.hΔ.le
+  have hz := Healing.lt_cutZ sp g
+  have hΔ : (0 : Time) < sp.Δ := sp.toParams.hΔ
+  rw [hdrain]
+  change (↑C + 8 * (sp.k : Time) + 24) * sp.Δ ≤ 4 * (D : Time) * sp.Δ at hreserve
+  ring_nf at hreserve ⊢
+  linarith
+
+/-- Contract admissibility pays the drain after the explicit nonfinal reset bound.
+The reset witness and its bound remain separate production obligations. -/
+theorem selected_drain_le_of_admitted_reset
+    {S : AsChainShape.Setup} (A : ContractAssumptions S) {X : ℕ+}
+    (hk : sp.k = S.k) (hδ : 6 ≤ S.δt) (hadmit : DeepAdmits S A X)
+    {g a : Time} (hΔ : 1 ≤ sp.Δ) (ha0 : 0 ≤ a)
+    (ha : a ≤ AC.gbar g + 19 * sp.Δ + 1 +
+      (Obligations.healthyResetCoeff S X : Time) * sp.Δ +
+      4 * (A.signGap : Time) * sp.Δ) :
+    ∀ D, S.deepDepth = some D → Healing.drainTime sp a + 4 * sp.Δ ≤
+      Healing.cutZ sp.toParams g + 4 * D * sp.Δ := by
+  intro D hD
+  apply selected_drain_le_of_reset_bound (C := 20 + Obligations.healthyResetCoeff S X +
+    4 * A.signGap) ha0
+  · push_cast
+    linarith
+  · have hb := hadmit D hD
+    rw [Obligations.healthyResetCoeff_val, hk]
+    change 11 + (16 * healthyDrainLen S X + 8 * S.k + 28 * S.δt +
+      28 * (X : Nat) + 56 + 5 * A.signGap) ≤ 4 * D at hb
+    have hx := X.pos
+    omega
 
 /-- A successful selected attestation names its actual held self-entry. -/
 theorem selected_signed_entry_of_geometry
@@ -547,6 +599,401 @@ theorem selected_effective_record_of_interval_at
         exact ⟨hC', G.lift_anc y (q + 1) t ht htb hpost hy _ C hFC hC'⟩
       · exact hreset
   exact step j hij le_rfl
+
+/-- A viable held descendant places a target in the actual frozen vote domain.
+Only native AC ancestor closure is used, not a stock FG projection. -/
+theorem selected_vote_viable_of_descendant_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    {y : Fin sp.n} {i : Nat} {ell : ACLabel (goldilocksNode sp)}
+    {e : AC.Em sp (List (FG.Att sp.n))} (hy : y ∈ H (tr.time i))
+    (hib : tr.time i ≤ horizon) (hc : AC.CastAt tr.projAC y i ell e)
+    {B D : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hFB : Anc (tr.HonestBlocksAt H) ell.frame.F B)
+    (hD : D ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot)
+    (hBD : Anc (tr.HonestBlocksAt H) B D) (hvD : (tr.state y i).fg.IsViable D) :
+    B ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot) := by
+  have ht := hrun.time_nonneg i
+  have hpre : ∀ q < i, tr.time q ≤ tr.time i := fun _ hq => hrun.time_mono hq.le
+  have hr := hac.upTo ht
+  have hc' := AC.upTo_castAt.mpr (And.intro le_rfl hc)
+  have hfr := S.frame y i ell hy hib (Compose.projAC_callAt.mp hc.1)
+  have hPhi : FrameOK ell.frame := hfr ▸ G.frameOK y i (tr.time i) ht hib hpre hy
+  have hPhiU : ell.frame.tree ⊆ tr.HonestBlocksAt H := by
+    intro W hW
+    rw [hfr] at hW
+    exact ⟨y, i, tr.time i, ht, hpre, hy, hW.1⟩
+  have hDt : D ∈ ell.frame.tree := hD.1
+  have hBt := AC.frame_mem_of_between sp hr.coherent hPhi hPhiU hDt hBD hFB
+  have hBD' := ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi hPhiU hBt hBD hDt
+  have hFB' := ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi hPhiU
+    hPhi.rooted.1 hFB hBt
+  refine Frame.mem_viableTree_iff.mpr
+    ⟨AC.voterBlockTree_ancU hr.toU hini hy hc' D hD B hBD', hFB', D, hD, ?_, hBD'⟩
+  rw [hfr] at hDt ⊢
+  exact ⟨hDt.1, hDt.2, hvD⟩
+
+/-- The finite height split for a held target at a selected vote.
+Left-entry origins, their causal comparison and frozen receipt remain independent inputs;
+this kernel derives domain membership rather than requesting it from a native supplier. -/
+theorem selected_held_target_vote_domain_of_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    {y : Fin sp.n} {i : Nat} {ell : ACLabel (goldilocksNode sp)}
+    {e : AC.Em sp (List (FG.Att sp.n))} (hy : y ∈ H (tr.time i))
+    (hib : tr.time i ≤ horizon) (hc : AC.CastAt tr.projAC y i ell e)
+    {g : Time} {B : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hheld : Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      B ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot)
+    (hleft : ∀ E C, E ∈ (tr.state y i).fg.tree →
+      ((tr.state y i).fg.σ E.root).Th = E.root →
+      Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y i).fg.σ E.root).h →
+      (tr.state y i).fg.Anc E C →
+      ((tr.state y i).fg.σ E.root).h < ((tr.state y i).fg.σ C.root).h →
+      ∃ v q m O, Healing.Growing.HighOrigin tr H g v q m O ∧ q < i ∧
+        m < e.msg.slot ∧ Anc (tr.HonestBlocksAt H) E O)
+    (hcompare : ∀ v q m O, Healing.Growing.HighOrigin tr H g v q m O → q < i →
+      Compatible (tr.HonestBlocksAt H) B O)
+    (hfrozen : ∀ v q m O, Healing.Growing.HighOrigin tr H g v q m O →
+      tr.time q ≤ horizon → m < e.msg.slot →
+      Anc (tr.HonestBlocksAt H) ell.frame.F O →
+      ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot,
+        Anc (tr.HonestBlocksAt H) O W)
+    {v : Fin sp.n} {q m : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))}
+    (ho : Healing.Growing.HighOrigin tr H g v q m O) (hqb : tr.time q ≤ horizon)
+    (hm : m < e.msg.slot) (hBO : Compatible (tr.HonestBlocksAt H) B O)
+    (hlow : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g →
+      Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F O) :
+    Anc (tr.HonestBlocksAt H) B ell.frame.F ∨
+      B ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot) := by
+  have ht := hrun.time_nonneg i
+  have hpre : ∀ k < i, tr.time k ≤ tr.time i := fun _ hk => hrun.time_mono hk.le
+  have hU := hac.coherent
+  have hsub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ h => ⟨y, i, tr.time i, ht, hpre, hy, h⟩
+  have hanc := G.lift_anc y i (tr.time i) ht hib hpre hy
+  have hheight := G.height y i (tr.time i) ht hib hpre hy
+  have hfr := S.frame y i ell hy hib (Compose.projAC_callAt.mp hc.1)
+  have hFe : ell.frame.F = (tr.state y i).fg.F := by rw [hfr]; rfl
+  have hvt : ∀ W, W ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot →
+      W ∈ (tr.state y i).fg.tree := by
+    intro W hW
+    have hW' := hW.1
+    rw [hfr] at hW'
+    exact hW'.1
+  have hjm := G.hj_lt_hmax y i (tr.time i) ht hib hpre hy
+  have cache := G.cache y i (tr.time i) ht hib hpre hy
+  have frozen : ∀ v q m O, Healing.Growing.HighOrigin tr H g v q m O → q < i →
+      m < e.msg.slot → Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F O →
+      ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot,
+        Anc (tr.HonestBlocksAt H) O W := by
+    intro v q m O ho hqi hm hFO
+    exact hfrozen v q m O ho ((hrun.time_mono hqi.le).trans hib) hm (hFe ▸ hFO)
+  have gap : (tr.state y i).fg.hj + 1 < (tr.state y i).fg.hmax →
+      Healing.Growing.HZ tr H g + 1 ≤ (tr.state y i).fg.hmax - 1 →
+      B ∈ (tr.state y i).fg.tree → Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F B →
+      ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot,
+        Anc (tr.HonestBlocksAt H) B W ∧ (tr.state y i).fg.IsViable W := by
+    intro hgap hHZ hB hFB
+    have viable : ∀ W, (tr.state y i).fg.hmax - 1 ≤ ((tr.state y i).fg.σ W.root).h →
+        (tr.state y i).fg.IsViable W := by
+      intro W hW
+      change _ ∨ (_ ∧ _)
+      by_cases hh : (tr.state y i).fg.hmax ≤ ((tr.state y i).fg.σ W.root).h
+      · exact Or.inl hh
+      · exact Or.inr ⟨by omega, Or.inl hgap⟩
+    by_cases hBh : (tr.state y i).fg.hmax - 1 ≤ ((tr.state y i).fg.σ B.root).h
+    · exact ⟨B, hheld (hFe ▸ hFB), .refl, viable B hBh⟩
+    obtain ⟨C, hC, hCh⟩ := cache.2.2.2.2.2.1
+    obtain ⟨E, hE, hEC, hEh, hET⟩ := G.entry_at_height y i (tr.time i) ht hib hpre hy
+      C hC ((tr.state y i).fg.hmax - 1) (by omega) (by omega)
+    obtain ⟨v', q', m', O', ho', hqi, hms, hEO⟩ := hleft E C hE hET (by omega) hEC (by omega)
+    have hBO' : Anc (tr.HonestBlocksAt H) B O' := by
+      rcases hcompare v' q' m' O' ho' hqi with h | h
+      · exact h
+      · have hh := (hheight E B (hanc E B (hEO.trans h) hB)).1
+        omega
+    obtain ⟨W, hW, hOW⟩ := frozen v' q' m' O' ho' hqi hms (hFB.trans hBO')
+    have hh := (hheight E W (hanc E W (hEO.trans hOW) (hvt W hW))).1
+    exact ⟨W, hW, hBO'.trans hOW, viable W (by omega)⟩
+  have key : Anc (tr.HonestBlocksAt H) B (tr.state y i).fg.F ∨
+      (Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F B ∧
+        ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot,
+          Anc (tr.HonestBlocksAt H) B W ∧ (tr.state y i).fg.IsViable W) := by
+    by_cases hhigh : Healing.Growing.HZ tr H g + 1 ≤ (tr.state y i).fg.hj
+    · obtain ⟨Bj, hBj, hBjJ, hBjhj⟩ := cache.2.2.2.1
+      obtain ⟨EJ, hEJ, hEJr, hEJB, hcase⟩ := G.J_entry y i (tr.time i) ht hib hpre hy Bj hBj
+      obtain rfl : EJ = (tr.state y i).fg.J :=
+        hU.1 (hsub hEJ) (hsub cache.2.1) (hEJr.trans hBjJ)
+      rcases hcase with ⟨_, hzero⟩ | ⟨hJh, hJT⟩
+      · omega
+      have hJlt := (G.chain y i (tr.time i) ht hib hpre hy Bj hBj).2.1
+      obtain ⟨v', q', m', O', ho', hqi, hms, hJO⟩ :=
+        hleft _ Bj cache.2.1 hJT (by omega) hEJB (by omega)
+      have hJB : Compatible (tr.HonestBlocksAt H) (tr.state y i).fg.J B := by
+        rcases hcompare v' q' m' O' ho' hqi with h | h
+        · exact Anc.total hU hJO h
+        · exact Or.inl (hJO.trans h)
+      have hFJ := cache.2.2.1.mono hsub
+      have hFB : Compatible (tr.HonestBlocksAt H) (tr.state y i).fg.F B := by
+        rcases hJB with h | h
+        · exact Or.inl (hFJ.trans h)
+        · exact Anc.total hU hFJ h
+      rcases hFB with hFB | hBF
+      swap
+      · exact Or.inl hBF
+      refine Or.inr ⟨hFB, ?_⟩
+      have hBv := hheld (hFe ▸ hFB)
+      have hBt := hvt B hBv
+      by_cases hgap : (tr.state y i).fg.hj + 1 < (tr.state y i).fg.hmax
+      · exact gap hgap (by omega) hBt hFB
+      have viableJ : ∀ W, W ∈ (tr.state y i).fg.tree →
+          Anc (tr.HonestBlocksAt H) (tr.state y i).fg.J W → (tr.state y i).fg.IsViable W := by
+        intro W hW hJW
+        have hJW' := hanc _ W hJW hW
+        have hh := (hheight _ W hJW').1
+        change _ ∨ (_ ∧ _)
+        by_cases hm' : (tr.state y i).fg.hmax ≤ ((tr.state y i).fg.σ W.root).h
+        · exact Or.inl hm'
+        · exact Or.inr ⟨by omega, Or.inr hJW'⟩
+      rcases hJB with hJB | hBJ
+      · exact ⟨B, hBv, .refl, viableJ B hBt hJB⟩
+      · obtain ⟨W, hW, hOW⟩ := frozen v' q' m' O' ho' hqi hms (hFJ.trans hJO)
+        exact ⟨W, hW, hBJ.trans (hJO.trans hOW), viableJ W (hvt W hW) (hJO.trans hOW)⟩
+    · have hFO := hlow (by omega)
+      have hFB : Compatible (tr.HonestBlocksAt H) (tr.state y i).fg.F B := by
+        rcases hBO with h | h
+        · exact Anc.total hU hFO h
+        · exact Or.inl (hFO.trans h)
+      rcases hFB with hFB | hBF
+      swap
+      · exact Or.inl hBF
+      refine Or.inr ⟨hFB, ?_⟩
+      have hBv := hheld (hFe ▸ hFB)
+      have hBt := hvt B hBv
+      obtain ⟨W, hW, hBW, hWh⟩ : ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot,
+          Anc (tr.HonestBlocksAt H) B W ∧
+          Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y i).fg.σ W.root).h := by
+        rcases hBO with hBO | hOB
+        · obtain ⟨W, hW, hOW⟩ := hfrozen v q m O ho hqb hm (hFe ▸ (hFB.trans hBO))
+          exact ⟨W, hW, hBO.trans hOW, selected_high_of_ancestor_geometry G S hrun ho hqb
+            ht hib hpre hy (hvt W hW) hOW⟩
+        · exact ⟨B, hBv, .refl, selected_high_of_ancestor_geometry G S hrun ho hqb
+            ht hib hpre hy hBt hOB⟩
+      by_cases hHm : (tr.state y i).fg.hmax ≤ Healing.Growing.HZ tr H g + 1
+      · exact ⟨W, hW, hBW, Or.inl (by omega)⟩
+      · exact gap (by omega) (by omega) hBt hFB
+  rcases key with h | ⟨hFB, W, hW, hBW, hvW⟩
+  · exact Or.inl (hFe ▸ h)
+  · exact Or.inr (selected_vote_viable_of_descendant_geometry G S hrun hac hini hy hib hc
+      (hFe ▸ hFB) hW hBW hvW)
+
+/-- Native fast-lock writes satisfy run-level joinedness, including later equal-time cuts.
+The AC wake law rules out an unprocessed restart at or before the write's time. -/
+theorem selected_joinedAt_of_fastLockAt
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    {y : Fin sp.n} {i s : Nat} {D : AC.Blk sp.n (List (FG.Att sp.n))}
+    {CV : Set (AC.Vote sp.n)} (hy : y ∈ H (tr.time i))
+    (hf : AC.FastLockAt tr.projAC y i s D CV) : tr.JoinedAt y (tr.time i) := by
+  have hd := hrun.time_nonneg i
+  have hr := hac.upTo hd
+  have hf' := (AC.upTo_fastLockAt hrun.time_mono).mpr ⟨le_rfl, hf⟩
+  obtain ⟨hj, ell, hc, hnr⟩ := Healing.joined_of_fastLockAt hr hy hf'
+  have he := hr.exec i ell hc.2 (hc.1 ▸ hy)
+  rw [hc.1] at he
+  have he' := congrArg Prod.fst he
+  simp only at he'
+  have hpost : AC.joined sp ((tr.projAC.upTo (tr.time i)).post i) (tr.time i) := by
+    unfold AC.joined at hj ⊢
+    rw [← he', AC.step_restartTime y _ _ _ _ hnr]
+    exact hj
+  have hbounds := (AC.joined_awakeU sp (List (FG.Att sp.n)) _ _ _ hr.toU
+    y hy i ell hc hpost).2
+  apply (Compose.projAC_joinedAt_iff hrun.time_nonneg y (tr.time i)).mpr
+  intro k hk hkt
+  have hk' : ACTrace.RestartAt (tr.projAC.upTo (tr.time i)) y k := by
+    obtain ⟨ell', hck, hres⟩ := hk
+    exact ⟨ell', (Trace.upTo_callAt tr.projAC).mpr ⟨hkt, hck⟩, hres⟩
+  by_cases hki : k ≤ i
+  · exact hbounds k hki hk'
+  obtain ⟨ell', hck, hres⟩ := hk'
+  obtain ⟨u, _, huk, _, hbefore⟩ := hr.sleep_of_restart y hy k ell' hck hres
+  have hlt := hbefore i (by omega) ell hc
+  change (tr.projAC.upTo (tr.time i)).time k ≤ tr.time i at hkt
+  exact False.elim ((not_lt_of_ge hkt) (hlt.trans huk))
+
+/-- A high selected report inside quarantine has an actual earlier joined high origin. -/
+theorem selected_high_report_origin_of_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hp : Compose.EventPairing labels)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    {g : Time} {z : Fin sp.n} {r c : Nat}
+    (hz0 : 0 ≤ Healing.cutZ sp.toParams g) (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hzz : z ∈ H (max (Healing.cutZ sp.toParams g) (tr.time r)))
+    {ell : ACLabel (goldilocksNode sp)} {C : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hrep : AC.ToFGAt tr.projAC z r ell C) (hrb : tr.time r ≤ horizon)
+    (hhC : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state z r).fg.σ C.root).h)
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time r)) :
+    ∃ i < r, ∃ j O D CV, Healing.Growing.HighOrigin tr H g z i j O ∧
+      AC.FastLockAt tr.projAC z i j D CV ∧
+      Anc (tr.HonestBlocksAt H) C O ∧ Anc (tr.HonestBlocksAt H) O D := by
+  have hz := hrun.antitone (le_max_right _ _) hzz
+  have hfast := selected_high_toFG_fast_of_geometry G S hp hrun hac hz0 hzb hsnap
+    hzz hrep hrb hhC hq
+  obtain ⟨i, hir, j, O, D, CV, hw, hf, _, hCO, hOD, hh⟩ :=
+    selected_fast_report_stored_origin_of_geometry G S hrun hac.coherent hac hini
+      hz hrb hrep.1 hfast
+  have hit := hrun.time_mono hir.le
+  exact ⟨i, hir, j, O, D, CV,
+    ⟨hrun.antitone (max_le_max le_rfl hit) hzz,
+      selected_joinedAt_of_fastLockAt hrun hac (hrun.antitone hit hz) hf,
+      ⟨CV, hw⟩, hhC.trans hh⟩, hf, hCO, hOD⟩
+
+/-- A high signed entry traces through its actual report to an earlier high origin. -/
+theorem selected_high_signed_entry_origin_of_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hp : Compose.EventPairing labels)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    {g : Time} {v : Fin sp.n} {d c : Nat} {att : FG.Att sp.n}
+    (hz0 : 0 ≤ Healing.cutZ sp.toParams g) (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hv : v ∈ H (max (Healing.cutZ sp.toParams g) (tr.time d)))
+    (hs : tr.SignAt v d att) (hdb : tr.time d ≤ horizon)
+    (hh : Healing.Growing.HZ tr H g + 1 ≤ att.h)
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time d)) :
+    ∃ i < d, ∃ j O, Healing.Growing.HighOrigin tr H g v i j O ∧
+      ∃ E ∈ (tr.state v i).fg.tree, E.root = att.T ∧
+        Anc (tr.HonestBlocksAt H) E O ∧ ((tr.state v i).fg.σ E.root).h = att.h := by
+  obtain ⟨C, hc⟩ := hs
+  have hvd := hrun.antitone (le_max_right _ _) hv
+  obtain ⟨r, hrd, hR, htime, E, hE, hEr, hEC, hEh, _⟩ :=
+    selected_sign_from_report_of_geometry G S hrun hvd hdb hc
+  have hvr := hrun.antitone (hrun.time_mono hrd.le) hvd
+  have hrb := (hrun.time_mono hrd.le).trans hdb
+  have hpre : ∀ q < r, tr.time q ≤ tr.time r := fun _ hqr => hrun.time_mono hqr.le
+  have hhC : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state v r).fg.σ C.root).h := by
+    have he := (G.height v r (tr.time r) (hrun.time_nonneg r) hrb hpre hvr E C hEC).1
+    omega
+  obtain ⟨ell, hcall, hto, hresult⟩ := hR
+  have hrep : AC.ToFGAt tr.projAC v r ell C := by
+    refine ⟨Compose.projAC_callAt.mpr hcall, hto, ?_⟩
+    rw [selected_ac_state_at hrun (hrun.time_nonneg r) hpre hvr]
+    exact hresult
+  obtain ⟨i, hir, j, O, _, _, ho, _, hCO, _⟩ :=
+    selected_high_report_origin_of_geometry G S hp hrun hac hini hz0 hzb hsnap
+      (hrun.antitone (max_le_max le_rfl (hrun.time_mono hrd.le)) hv) hrep hrb hhC
+      (fun D hD => (hrun.time_mono hrd.le).trans (hq D hD))
+  have hsub : (tr.state v r).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ h => ⟨v, r, tr.time r, hrun.time_nonneg r, hpre, hvr, h⟩
+  have hEO := (hEC.mono hsub).trans hCO
+  have hit := hrun.time_mono hir.le
+  have hvi := hrun.antitone hit hvr
+  have hO := selected_high_origin_mem_of_geometry G S hrun ho (hit.trans hrb)
+  have hEO' := G.lift_anc v i (tr.time i) (hrun.time_nonneg i) (hit.trans hrb)
+    (fun _ hqi => hrun.time_mono hqi.le) hvi E O hEO hO
+  have hEi : E ∈ (tr.state v i).fg.tree := by
+    by_cases he : E = O
+    · exact he ▸ hO
+    · exact (Anc.mem hEO' he).1
+  have heq := G.shared_state v i (tr.time i) v r (tr.time r)
+    (hrun.time_nonneg i) (hit.trans hrb) (fun _ hqi => hrun.time_mono hqi.le) hvi
+    (hrun.time_nonneg r) hrb hpre hvr E hEi hE
+  exact ⟨i, hir.trans hrd, j, O, ho, E, hEi, hEr, hEO,
+    (congrArg FG.ChainState.h heq).trans hEh⟩
+
+/-- Equal endpoint heights rule out the higher-source alternative and retain an actual signer. -/
+theorem selected_raw_row_of_equal_parent
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (hwf : ∀ v j att, v ∈ H (tr.time j) → tr.SignAt v j att → att.WellFormed)
+    {v p : Fin sp.n} {i k : Nat} {t : Time}
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < k, tr.time q ≤ t) (hp : p ∈ H t)
+    (hvi : v ∈ H (tr.time i)) (hib : tr.time i ≤ horizon)
+    {B R P : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hB : B ∈ (tr.state v i).fg.tree) (hBk : B ∈ (tr.state p k).fg.tree)
+    (hRk : R ∈ (tr.state p k).fg.tree) (hRP : (tr.state p k).fg.Anc R P)
+    (hBP : (tr.state p k).fg.Anc B P)
+    (heq : ((tr.state p k).fg.σ B.root).h = ((tr.state p k).fg.σ P.root).h)
+    (hrow : (∃ j att, v ∈ H (tr.time j) ∧ tr.SignAt v j att ∧ tr.time j ≤ tr.time i ∧
+        att.h = ((tr.state v i).fg.σ B.root).h ∧
+        att.T = ((tr.state v i).fg.σ B.root).Th) ∨
+      ((tr.state v i).fg.σ B.root).h < ((tr.state v i).fg.σ R.root).h)
+    (hR : R ∈ (tr.state v i).fg.tree) :
+    ∃ att j, tr.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
+      att.h = ((tr.state p k).fg.σ P.root).h ∧
+      att.T = ((tr.state p k).fg.σ P.root).Th ∧ tr.time j ≤ tr.time i := by
+  have hpre : ∀ q < i, tr.time q ≤ tr.time i := fun _ hq => hrun.time_mono hq.le
+  have hshared := G.shared_state v i (tr.time i) p k t
+    (hrun.time_nonneg i) hib hpre hvi ht htb hle hp
+  have hBs := hshared B hB hBk
+  rcases hrow with ⟨j, att, hvj, hs, hji, hah, haT⟩ | hhigh
+  · obtain ⟨C, hc⟩ := hs
+    refine ⟨att, j, ⟨C, hc⟩, hwf v j att hvj ⟨C, hc⟩,
+      (FG.Record.createAtt_some (hrun.cutLaw v j _ hc hvj).1).1, ?_, ?_, hji⟩
+    · rw [hah, hBs, heq]
+    · rw [haT, hBs]
+      exact ((G.height p k t ht htb hle hp B P hBP).2 heq.symm).symm
+  · have hRs := hshared R hR hRk
+    have hheight := (G.height p k t ht htb hle hp R P hRP).1
+    rw [hBs, hRs, heq] at hhigh
+    omega
+
+/-- A real attest call supplies the raw row; no row-existence premise is required. -/
+theorem selected_raw_row_of_attest_equal_parent
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    (facts : SelectedQuorumFacts K tr H) (crossing : SelectedCrossingFacts facts)
+    {c T d : Time} {hfront : Nat}
+    (hna : ∀ v j att, v ∈ H (max c (tr.time j)) → tr.SignAt v j att →
+      tr.time j < T → att.h ≤ hfront)
+    {v p : Fin sp.n} {i k : Nat} {t : Time}
+    {B C P : AC.Blk sp.n (List (FG.Att sp.n))} {signed : Option (FG.Att sp.n)}
+    (hvc : v ∈ H (max c (tr.time i))) (hib : tr.time i ≤ horizon)
+    (hid : tr.time i ≤ d)
+    (hih : ∀ bound ∈ tr.observationHorizon, tr.time i ≤ bound)
+    (hbudget : ∀ cfg Q root j, facts.Counted v i cfg Q root j → facts.LiveBudget cfg d)
+    (hc : tr.CallAt v i (.fg (.attest C signed))) (hiT : tr.time i < T)
+    (hC : C ∈ (tr.state v i).fg.tree) (hBC : Anc (tr.HonestBlocksAt H) B C)
+    (hkind : ((tr.state v i).fg.σ C.root).h = ((tr.state v i).fg.σ B.root).h →
+      ((tr.state v i).fg.σ B.root).h = hfront ∨
+      (tr.state v i).fg.hj < ((tr.state v i).fg.σ B.root).h ∨
+      ((tr.state v i).fg.hj = ((tr.state v i).fg.σ B.root).h ∧
+        (tr.state v i).fg.Anc (tr.state v i).fg.J C))
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hle : ∀ q < k, tr.time q ≤ t) (hp : p ∈ H t)
+    (hBk : B ∈ (tr.state p k).fg.tree) (hCk : C ∈ (tr.state p k).fg.tree)
+    (hCP : (tr.state p k).fg.Anc C P) (hBP : (tr.state p k).fg.Anc B P)
+    (heq : ((tr.state p k).fg.σ B.root).h = ((tr.state p k).fg.σ P.root).h) :
+    ∃ att j, tr.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
+      att.h = ((tr.state p k).fg.σ P.root).h ∧
+      att.T = ((tr.state p k).fg.σ P.root).Th ∧ tr.time j ≤ tr.time i := by
+  obtain ⟨hB, _, hrow⟩ := selected_row_or_high_of_attest_safe G hrun hcoh hsource hwf
+    hinput facts crossing hna hvc hib hid hih hbudget hc hiT hC hBC hkind
+  exact selected_raw_row_of_equal_parent G hrun hwf ht htb hle hp
+    (hrun.antitone (le_max_right _ _) hvc) hib hB hBk hCk hCP hBP heq hrow hC
 
 end Consensus.Goldilocks.Generic
 
