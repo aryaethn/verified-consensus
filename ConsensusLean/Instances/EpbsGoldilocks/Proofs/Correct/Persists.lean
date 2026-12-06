@@ -268,7 +268,8 @@ private theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b�
     (ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon) hne
     ⟨(outage_window_start_le hout hn hv.horizon_nonneg).trans
       (hstart.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le)), hvote⟩).2
-  have hquorum := Confirmation.actual_quorum_of_optimisticSelect hselect (.refl : Extends q.frame x x)
+  have hquorum := Confirmation.actual_quorum_of_optimisticSelect hselect
+    (.refl : Extends q.frame x x)
   have hseats : K.card = sp.committeeSize := hcard.trans (min_comm ..)
   change 3 * sp.committeeSize ≤ 4 * (Confirmation.actual q.frame D x).card at hquorum
   have outside : ∃ k ∈ Confirmation.actual q.frame D x, k ∉ B := by
@@ -334,13 +335,12 @@ private theorem outage_live_fast_of_lines {r : (epbsSystem ep V).Run} {T b₀ b�
       exact pre l v j q x hf (writtenBy_iff.mpr ⟨hjc, hwrite.2⟩) hpre
     obtain ⟨hw₀, hw₁, hw₂⟩ := window y i hi hy p e hp ℓ hℓ hc l hl hf hs v j q x hw
       (lt_of_not_ge hpre)
+    let z := ProtocolBlocks.outageWinEnd (Family.params (Reads.atCut r v j)) b₁ r.2.horizon
     have support : ∃ b : HeadVote (Fintype.card V), ∃ k ≤ j,
         b.slot = q.slot ∧
-          r.2.key b.signer ∈ (r.2.point.retain
-            (ProtocolBlocks.outageWinEnd (Family.params (Reads.atCut r v j)) b₁ r.2.horizon)).readyAt
+          r.2.key b.signer ∈ (r.2.point.retain z).readyAt
               (max ((epbsSystem ep V).cDur (epbsContract ep) r)
-                ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1))
-              (ProtocolBlocks.outageWinEnd (Family.params (Reads.atCut r v j)) b₁ r.2.horizon) ∧
+                ((12 * (ep.k : Time) + 7) * r.1.ΔAC - 1)) z ∧
           EmittedAt r b k ∧ RunExtends r l.target b.target := by
       rcases Compat.confirms_iff.mp (writtenBy_iff.mp hw).2.2.2.2.2.2.1 with h | h
       · obtain ⟨b, _, k, hkj, hb⟩ :=
