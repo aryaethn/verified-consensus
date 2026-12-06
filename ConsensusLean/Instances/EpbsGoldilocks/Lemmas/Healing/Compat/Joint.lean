@@ -279,6 +279,17 @@ def LockLineSampled (r : (epbsSystem ep V).Run) (g z : Time) (Q : Lock → Nat �
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
       CastLineReady r P a (r.2.key a.signer) j
 
+theorem lockLineSampled_iff {r : (epbsSystem ep V).Run} {g z : Time} {Q : Lock → Nat → Prop} :
+    LockLineSampled r g z Q ↔
+    ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → l.slot < a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
+        r.2.cutTime (j + 1) ≤ z →
+        (∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+          P ∈ (Reads.atCut r x i).node.fg.tree ∧
+          r.2.cutTime i ≤ 4 * r.1.ΔAC * l.slot + r.1.ΔAC) →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+        CastLineReady r P a (r.2.key a.signer) j := Iff.rfl
+
 /-- **Head relay** (the head half of the relay timing). At the cut of an honest ballot's
 emission, its signer's node holds the honest ballots of the previous slot as `RelayedHeads`
 says, for ballots of a slot after `0` whose previous slot starts after `g` and that are emitted

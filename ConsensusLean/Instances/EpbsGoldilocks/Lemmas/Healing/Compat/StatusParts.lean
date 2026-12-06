@@ -202,6 +202,46 @@ theorem statusWalkInput_of_parts (hv : (epbsSystem ep V).Valid r) {Q : Lock → 
   rw [hLt] at hy ⊢
   exact anchor_good_of_below hinj hB hay hy
 
+/-- Assemble the status carry at one cast. The anchor and cover can use the combined induction's
+earlier-event facts, in scope once the source and event are fixed. -/
+theorem statusCarry_at_cast_of_parts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hFS : CastFrameStore r) (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r)
+    (hFin : StatusFinalCase r Q z) (hD : StatusDomainInput r Q z)
+    (hReady : StatusReadyInput r Q z)
+    {L : Lock} {n : Nat} (hL : Q L n) (hst : L.target.status ≠ .pending)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < c.slot) (hab : BallotAbove r L.target.root c)
+    (hprior : StatusPrior r Q z j)
+    (hA : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+      ∀ a d, q.walkDomain = some (a, d) → ∃ y, Extends q.frame a y ∧
+        (Extends q.frame y L.target ∨ Extends q.frame L.target y))
+    (hCover : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+      (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+        (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+            Extends q.frame L.target v.target) ∧
+        K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+          2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩) :
+    RunExtends r L.target c.target := by
+  refine statusCarry_at_cast hv hnc hFS hC hTS hFin hL hst hc hjz hlt hab hprior ?_
+  intro q hq hqe hBf
+  obtain ⟨B, hB, hBr⟩ := hBf
+  refine statusCastAt_iff.mpr ⟨B, hB, hBr, ?_,
+    hCover q hq hqe ⟨B, hB, hBr⟩,
+    statusReadyInput_iff.mp hReady L n hL hst c j hc hjz hlt hab q hq hqe ⟨B, hB, hBr⟩⟩
+  intro a d had
+  refine ⟨?_, statusDomainInput_iff.mp hD L n hL hst c j hc hjz hlt hab hprior
+    q hq hqe ⟨B, hB, hBr⟩ a d had⟩
+  obtain ⟨y, hay, hy⟩ := hA q hq hqe ⟨B, hB, hBr⟩ a d had
+  obtain ⟨-, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast r hv hq hqe
+  have hLt : L.target = ⟨B.root, L.target.status⟩ := by
+    cases hT : L.target; rw [hT] at hBr; simp only [Node.mk.injEq, and_true]; exact hBr.symm
+  rw [hLt] at hy ⊢
+  exact anchor_good_of_below hinj hB hay hy
+
 end Consensus.EpbsGoldilocks
 
 end

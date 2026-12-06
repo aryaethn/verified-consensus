@@ -72,14 +72,12 @@ theorem proposerSeatSupport_iff {i : Nat} {C : Beacon (Fintype.card V)} {x : Nod
           a ∈ (AC.views sp A Φ t true).support ∧ Extends Φ x a.target :=
   Iff.rfl
 
-/-- **The proposal's read pool is kept by the proposal event.** -/
-theorem proposalRead_heads_after (hv : (epbsSystem ep V).Valid r) {i : Nat}
-    {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) :
-    ∀ e ∈ (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac.heads,
-      e ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.heads := by
-  set v := r.2.key C.proposer
-  set t : Time := 4 * r.1.ΔAC * C.slot
-  have he : r.2.events[i]? = some (.tick v t) := hC.1
+/-- **The read pool of a tick is kept by the tick event**: the `.tick` duty runs first, so the
+duty read state at `t` (`proposalRead`) has a HEAD pool kept by the rest of the event. -/
+theorem proposalRead_heads_after_of_tick (hv : (epbsSystem ep V).Valid r) {i : Nat} {v : V}
+    {t : Time} (he : r.2.events[i]? = some (.tick v t)) :
+    ∀ e ∈ (proposalRead ep r i v t).node.ac.heads,
+      e ∈ (Reads.atCut r v (i + 1)).node.ac.heads := by
   have hw := hv.tick_awake v t (List.mem_of_getElem? he)
   obtain ⟨post, hd⟩ : ∃ post, (Model.protoOf (epbsFamily ep) r.1).duties t = [.tick t] ++ post :=
     ⟨_, rfl⟩
@@ -92,6 +90,13 @@ theorem proposalRead_heads_after (hv : (epbsSystem ep V).Valid r) {i : Nat}
     hd (Compat.grows_refl _)
   rw [hL] at hg
   exact (Compat.grows_iff.mp hg).1
+
+/-- **The proposal's read pool is kept by the proposal event.** -/
+theorem proposalRead_heads_after (hv : (epbsSystem ep V).Valid r) {i : Nat}
+    {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) :
+    ∀ e ∈ (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac.heads,
+      e ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.heads :=
+  proposalRead_heads_after_of_tick hv hC.1
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The proposer walk's cover from the committee's honest seats** (run level). At the read of
@@ -221,6 +226,116 @@ theorem proposerStatusCover_of_seatSupport (hv : (epbsSystem ep V).Valid r) {i :
 
 open Family in
 set_option backward.isDefEq.respectTransparency false in
+/-- **The views of a slot-start tick hold and support an honest cast of the previous slot**:
+`proposer_view_supports_honest_cast` for the tick of `y` at `ts(c)`, without the release of a
+proposal. -/
+theorem proposer_view_supports_honest_cast_of_tick (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z) {i s : Nat}
+    {y : V} {c : Nat} (hC : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * c))) (hs : c = s + 1)
+    (hy : r.2.point.HonestAt y (evtTime r i))
+    (hcall : IsCall r y i) (hz : evtTime r i ≤ z)
+    (hrs : ∀ k ≤ i, RestartAt r y k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    (hg : g ≤ 4 * r.1.ΔAC * s) {a : HeadVote (Fintype.card V)} {j : Nat}
+    (haE : EmittedAt r a j) (haH : r.2.point.HonestAt (r.2.key a.signer) r.2.horizon)
+    (has : a.slot = s)
+    (hFB : ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y i).node.fg.F B)
+    (hShape : ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+      B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) :
+    let L := proposalRead ep r i y (4 * r.1.ΔAC * c)
+    let sp := Family.params L
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    let t : Time := 4 * r.1.ΔAC * c
+    a ∈ (AC.views sp A Φ t true).held ∧ a ∈ (AC.views sp A Φ t true).support ∧
+      ∃ X ∈ Φ.tree, X.root = a.target.root := by
+  intro L sp A Φ t
+  classical
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  obtain ⟨q₁, hq₁, ha, hax⟩ := emittedAt_iff.mp haE
+  obtain ⟨hsa, hta, -, hra⟩ := head_cast_sends hv hq₁ ha
+  rw [has] at hra
+  have hx : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := hta ▸ hax
+  have hil : i < r.2.events.length := hcall.1
+  have hti : evtTime r i = 4 * r.1.ΔAC * c := by
+    simp only [evtTime, Model.Run.cutTime, hC, Model.Event.time]
+  have hCs : (4 * r.1.ΔAC * c : Time) = 4 * r.1.ΔAC * s + 4 * r.1.ΔAC := by
+    rw [hs]; push_cast; ring
+  have ht0 : (0 : Time) ≤ 4 * r.1.ΔAC * c := by positivity
+  have hcutH : r.2.cutTime (i + 1) ≤ r.2.horizon := by
+    change evtTime r i ≤ _
+    rw [evtTime_of (List.getElem?_eq_getElem hil)]
+    exact (hv.in_horizon _ (List.getElem_mem hil)).2
+  -- the cast in the proposal's read pool
+  have emitted : ∀ c : HeadVote (Fintype.card V), c.signer = a.signer → c.slot = a.slot →
+      ∀ u, (c, u) ∈ L.node.ac.heads → c = a := by
+    intro c hcs hcl u hu
+    obtain ⟨j', -, he'⟩ := pool_ballot_emitted hv (Nat.succ_le_of_lt hil)
+      (proposalRead_heads_after_of_tick hv hC _ hu) (by
+        rw [hcs]; exact fun hf => haH (r.2.point.faultyAt_mono hcutH hf))
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) c a j' j he' haE hcs hcl
+  obtain ⟨u, hu, hm⟩ : ∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a, u) ∈ L.node.ac.heads := by
+    rcases proposalRead_head_held_of_tick hv hnet hti hy hcall hz (a := a) (by omega)
+        (fun k hk hR => has ▸ hrs k hk hR) hx hsa
+        (max_lt (by rw [has]; linarith) (by rw [has]; linarith)) with
+      h | ⟨a₁, a₂, h12, -, -, hs1, hs2, hl1, hl2, ⟨u₁, -, hm₁⟩, u₂, -, hm₂⟩
+    · exact h
+    · exact absurd ((emitted a₁ hs1 hl1 u₁ hm₁).trans (emitted a₂ hs2 hl2 u₂ hm₂).symm) h12
+  rw [has] at hu
+  -- the target, relayed to the proposer before `ts(s) + 2Δ`
+  have hjl : j < r.2.events.length := hsa.2.1
+  have hcut1 : r.2.cutTime (j + 1) = q₁.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq₁ ha
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hxH := store_subset_honestBlocks hv (z := r.2.key a.signer) (k := j + 1) hjl
+    (hcut1 ▸ hax)
+  obtain ⟨D, hD, hDr, hDk, ⟨ub, hub, hbk⟩, henvk⟩ := cast_target_relayed_early hv hnet hq₁ ha
+    hax has hg hy hcall hz (by rw [hti, hCs]; linarith) hrs
+    (fun D hD hDr => hFB D (hxH hD) hDr)
+  have hrec := Family.dutyStep_tick_receipts r.2 ht0 y
+    ⟨(Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore i y).st
+      (4 * r.1.ΔAC * c) (Model.mempool r.2.inbox y (4 * r.1.ΔAC * c)),
+      (r.2.stateBefore i y).seen⟩ (blocks_erased hv y i)
+  have hrecB : ∀ e ∈ (Reads.atCut r y i).node.ac.blocks, e ∈ L.node.ac.blocks := hrec.1
+  have hrecE : ∀ e ∈ (Reads.atCut r y i).node.ac.envelopes, e ∈ L.node.ac.envelopes := hrec.2
+  have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i s
+    rw [show slotStart r (s + 1) = 4 * r.1.ΔAC * c by rw [hs]; rfl] at h
+    exact h
+  have hFD : (Reads.atCut r y i).node.fg.Anc (Reads.atCut r y i).node.fg.F D :=
+    store_anc_of_held_anc (heldBlocks_coherent hv hnc)
+      ((hFB D (hxH hD) hDr).mono honestBlocks_subset_held) hDk
+  have hDL : D ∈ L.node.fg.tree := hfg ▸ hDk
+  have hFDL : L.node.fg.Anc L.node.fg.F D := by rw [hfg]; exact hFD
+  -- the stamp is finite
+  have hsup := honest_votes_in_early_view (A := A) (Φ := Φ) (s := s)
+    (c := 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) has ⟨u, hu, hm⟩
+    ⟨eraseBlock D, ⟨D, ⟨hDL, hFDL⟩, rfl⟩, hDr, (hShape D (hxH hD) hDr).1,
+      (hShape D (hxH hD) hDr).2⟩
+    ⟨eraseBlock (eraseBlock D), ub, List.mem_map.mpr ⟨_, hrecB _ hbk, rfl⟩, hDr, by linarith⟩
+    (fun hfull => by
+      obtain ⟨E, w, hw, hEm, hb⟩ := henvk hfull
+      exact ⟨E, w, eraseBlock (eraseBlock D), ub, hrecE _ hEm, by linarith,
+        List.mem_map.mpr ⟨_, hrecB _ hbk, rfl⟩, hDr, by rw [eraseBlock_idem]; exact hb⟩)
+  have hstamp : A.headStamp Φ a < ⊤ := by
+    unfold State.headView Pool.read at hsup
+    exact lt_of_lt_of_le (Finset.mem_filter.mp hsup).2 le_top
+  have hslot : sp.slot t = c := by
+    have ht : t = 4 * r.1.ΔAC * ((s + 1 : Nat) : Int) := by
+      change 4 * r.1.ΔAC * (c : Int) = _; rw [hs]
+    rw [ht, hs]; exact Family.slot_slotStart L s
+  have hs0 : sp.slot t ≠ 0 := by omega
+  have hV : AC.views sp A Φ t true = A.headView Φ s ⊤ := by
+    unfold AC.views; simp only [hs0, ↓reduceDIte, ↓reduceIte]
+    rw [hslot, hs]; rfl
+  have htop := mem_headView_top_support (A := A) (Φ := Φ) (s := s) |>.mpr ⟨⟨u, hm, has⟩, hstamp⟩
+  rw [hV]
+  refine ⟨?_, htop, eraseBlock D, ⟨D, ⟨hDL, hFDL⟩, rfl⟩, hDr⟩
+  unfold State.headView Pool.read at htop ⊢
+  exact (Finset.mem_filter.mp htop).1
+
+open Family in
+set_option backward.isDefEq.respectTransparency false in
 /-- **An honest proposal's views hold and support an honest cast of the previous slot.** Let an
 honest `x` cast a HEAD `a` of slot `s` at event `j`, its signer honest at the horizon, with the
 GST `g` by `ts(s)`, and let `C` be proposed at event `i` with `C.slot = s + 1`, its proposer
@@ -252,91 +367,9 @@ theorem proposer_view_supports_honest_cast (hv : (epbsSystem ep V).Valid r)
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
     let t : Time := 4 * r.1.ΔAC * C.slot
     a ∈ (AC.views sp A Φ t true).held ∧ a ∈ (AC.views sp A Φ t true).support ∧
-      ∃ X ∈ Φ.tree, X.root = a.target.root := by
-  intro L sp A Φ t
-  classical
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  set y := r.2.key C.proposer with hydef
-  obtain ⟨q₁, hq₁, ha, hax⟩ := emittedAt_iff.mp haE
-  obtain ⟨hsa, hta, -, hra⟩ := head_cast_sends hv hq₁ ha
-  rw [has] at hra
-  have hx : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := hta ▸ hax
-  have hil : i < r.2.events.length := hcall.1
-  have hti : evtTime r i = 4 * r.1.ΔAC * C.slot := Proposed.evtTime_eq_slotStart hC
-  have hCs : (4 * r.1.ΔAC * C.slot : Time) = 4 * r.1.ΔAC * s + 4 * r.1.ΔAC := by
-    rw [hs]; push_cast; ring
-  have ht0 : (0 : Time) ≤ 4 * r.1.ΔAC * C.slot := by positivity
-  have hcutH : r.2.cutTime (i + 1) ≤ r.2.horizon := by
-    change evtTime r i ≤ _
-    rw [evtTime_of (List.getElem?_eq_getElem hil)]
-    exact (hv.in_horizon _ (List.getElem_mem hil)).2
-  -- the cast in the proposal's read pool
-  have emitted : ∀ c : HeadVote (Fintype.card V), c.signer = a.signer → c.slot = a.slot →
-      ∀ u, (c, u) ∈ L.node.ac.heads → c = a := by
-    intro c hcs hcl u hu
-    obtain ⟨j', -, he'⟩ := pool_ballot_emitted hv (Nat.succ_le_of_lt hil)
-      (proposalRead_heads_after hv hC _ hu) (by
-        rw [hcs]; exact fun hf => haH (r.2.point.faultyAt_mono hcutH hf))
-    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) c a j' j he' haE hcs hcl
-  obtain ⟨u, hu, hm⟩ : ∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a, u) ∈ L.node.ac.heads := by
-    rcases proposalRead_head_held hv hnet hC hy hcall hz (a := a) (by omega)
-        (fun k hk hR => has ▸ hrs k hk hR) hx hsa
-        (max_lt (by rw [has]; linarith) (by rw [has]; linarith)) with
-      h | ⟨a₁, a₂, h12, -, -, hs1, hs2, hl1, hl2, ⟨u₁, -, hm₁⟩, u₂, -, hm₂⟩
-    · exact h
-    · exact absurd ((emitted a₁ hs1 hl1 u₁ hm₁).trans (emitted a₂ hs2 hl2 u₂ hm₂).symm) h12
-  rw [has] at hu
-  -- the target, relayed to the proposer before `ts(s) + 2Δ`
-  have hjl : j < r.2.events.length := hsa.2.1
-  have hcut1 : r.2.cutTime (j + 1) = q₁.time := by
-    obtain ⟨ev, hev, het⟩ := cast_event r hv hq₁ ha
-    simp only [Model.Run.cutTime, hev]; exact het
-  have hxH := store_subset_honestBlocks hv (z := r.2.key a.signer) (k := j + 1) hjl
-    (hcut1 ▸ hax)
-  obtain ⟨D, hD, hDr, hDk, ⟨ub, hub, hbk⟩, henvk⟩ := cast_target_relayed_early hv hnet hq₁ ha
-    hax has hg hy hcall hz (by rw [hti, hCs]; linarith) hrs
-    (fun D hD hDr => hFB D (hxH hD) hDr)
-  have hrec := Family.dutyStep_tick_receipts r.2 ht0 y
-    ⟨(Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore i y).st
-      (4 * r.1.ΔAC * C.slot) (Model.mempool r.2.inbox y (4 * r.1.ΔAC * C.slot)),
-      (r.2.stateBefore i y).seen⟩ (blocks_erased hv y i)
-  have hrecB : ∀ e ∈ (Reads.atCut r y i).node.ac.blocks, e ∈ L.node.ac.blocks := hrec.1
-  have hrecE : ∀ e ∈ (Reads.atCut r y i).node.ac.envelopes, e ∈ L.node.ac.envelopes := hrec.2
-  have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
-    have h := proposalRead_fg_eq_atCut r y i s
-    rw [show slotStart r (s + 1) = 4 * r.1.ΔAC * C.slot by rw [hs]; rfl] at h
-    exact h
-  have hFD : (Reads.atCut r y i).node.fg.Anc (Reads.atCut r y i).node.fg.F D :=
-    store_anc_of_held_anc (heldBlocks_coherent hv hnc)
-      ((hFB D (hxH hD) hDr).mono honestBlocks_subset_held) hDk
-  have hDL : D ∈ L.node.fg.tree := hfg ▸ hDk
-  have hFDL : L.node.fg.Anc L.node.fg.F D := by rw [hfg]; exact hFD
-  -- the stamp is finite
-  have hsup := honest_votes_in_early_view (A := A) (Φ := Φ) (s := s)
-    (c := 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) has ⟨u, hu, hm⟩
-    ⟨eraseBlock D, ⟨D, ⟨hDL, hFDL⟩, rfl⟩, hDr, (hShape D (hxH hD) hDr).1,
-      (hShape D (hxH hD) hDr).2⟩
-    ⟨eraseBlock (eraseBlock D), ub, List.mem_map.mpr ⟨_, hrecB _ hbk, rfl⟩, hDr, by linarith⟩
-    (fun hfull => by
-      obtain ⟨E, w, hw, hEm, hb⟩ := henvk hfull
-      exact ⟨E, w, eraseBlock (eraseBlock D), ub, hrecE _ hEm, by linarith,
-        List.mem_map.mpr ⟨_, hrecB _ hbk, rfl⟩, hDr, by rw [eraseBlock_idem]; exact hb⟩)
-  have hstamp : A.headStamp Φ a < ⊤ := by
-    unfold State.headView Pool.read at hsup
-    exact lt_of_lt_of_le (Finset.mem_filter.mp hsup).2 le_top
-  have hslot : sp.slot t = C.slot := by
-    have ht : t = 4 * r.1.ΔAC * ((s + 1 : Nat) : Int) := by
-      change 4 * r.1.ΔAC * (C.slot : Int) = _; rw [hs]
-    rw [ht, hs]; exact Family.slot_slotStart L s
-  have hs0 : sp.slot t ≠ 0 := by omega
-  have hV : AC.views sp A Φ t true = A.headView Φ s ⊤ := by
-    unfold AC.views; simp only [hs0, ↓reduceDIte, ↓reduceIte]
-    rw [hslot, hs]; rfl
-  have htop := mem_headView_top_support (A := A) (Φ := Φ) (s := s) |>.mpr ⟨⟨u, hm, has⟩, hstamp⟩
-  rw [hV]
-  refine ⟨?_, htop, eraseBlock D, ⟨D, ⟨hDL, hFDL⟩, rfl⟩, hDr⟩
-  unfold State.headView Pool.read at htop ⊢
-  exact (Finset.mem_filter.mp htop).1
+      ∃ X ∈ Φ.tree, X.root = a.target.root :=
+  proposer_view_supports_honest_cast_of_tick hv hnc hnet hC.1 hs hy hcall hz hrs hg haE haH has
+    hFB hShape
 
 /-- **`ProposerSeatSupport` from the honest seats' casts.** At the proposal `C` of slot `s + 1`
 (its proposer honest and calling at the proposal event within the service horizon, its restarts

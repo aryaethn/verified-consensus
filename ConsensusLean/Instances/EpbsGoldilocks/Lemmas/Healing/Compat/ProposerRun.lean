@@ -122,6 +122,41 @@ theorem proposalRead_heads (v : V) (i : Nat) {t : Time} (ht : 0 ≤ t) :
       (Model.mempool r.2.inbox v t), (r.2.stateBefore i v).seen⟩ x hx
 
 open Family in
+/-- **A previous-slot HEAD ballot reaches the read pool of a slot-start tick**: the form of
+`proposalRead_head_held` for the tick of `y` at `ts(c)`, without the release of a proposal. -/
+theorem proposalRead_head_held_of_tick (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {i : Nat} {y : V} {c : Nat}
+    (hti : evtTime r i = 4 * r.1.ΔAC * c)
+    (hy : r.2.point.HonestAt y (evtTime r i))
+    (hcall : IsCall r y i) (hz : evtTime r i ≤ z)
+    {x : V} {j : Nat} {a : HeadVote (Fintype.card V)} (has : a.slot + 1 = c)
+    (hrs : ∀ k ≤ i, RestartAt r y k → evtTime r k ≤ 4 * r.1.ΔAC * a.slot)
+    (hx : r.2.point.HonestAt x (evtTime r j)) (hs : SendOrAdmitAt r x j (.head a))
+    (hτ : max (evtTime r j) g < 4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC) :
+    let H := (proposalRead ep r i y (4 * r.1.ΔAC * c)).node.ac.heads
+    (∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a, u) ∈ H) ∨
+      ∃ a₁ a₂ : HeadVote (Fintype.card V), a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧
+        a₁.signer = a.signer ∧ a₂.signer = a.signer ∧ a₁.slot = a.slot ∧ a₂.slot = a.slot ∧
+        (∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a₁, u) ∈ H) ∧
+        ∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a₂, u) ∈ H := by
+  intro H
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hCs : (4 * r.1.ΔAC * c : Time) = 4 * r.1.ΔAC * a.slot + 4 * r.1.ΔAC := by
+    rw [← has]; push_cast; ring
+  have ht0 : (0 : Time) ≤ 4 * r.1.ΔAC * c := by positivity
+  have hd := deadline_le (r := r) (y := y) (k := i)
+    (τ := max (evtTime r j) g) (δ := r.1.ΔAC) hrs
+  have hm : max (max (evtTime r j) g) (4 * r.1.ΔAC * a.slot) ≤
+      4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC := max_le hτ.le (by linarith)
+  have key := head_held_before_freeze_of_max hv hnet hx hs hτ hy hcall hz (by linarith)
+    (by rw [hti, hCs]; linarith) hrs
+  have hsub := proposalRead_heads (r := r) y i ht0
+  rcases key with ⟨u, hu, ha⟩ | ⟨a₁, a₂, h1, h2, h3, h4, h5, h6, h7, ⟨u₁, hu₁, ha₁⟩, u₂, hu₂, ha₂⟩
+  · exact Or.inl ⟨u, hu, hsub _ ha⟩
+  · exact Or.inr ⟨a₁, a₂, h1, h2, h3, h4, h5, h6, h7, ⟨u₁, hu₁, hsub _ ha₁⟩, u₂, hu₂, hsub _ ha₂⟩
+
+
+open Family in
 /-- **A previous-slot HEAD ballot reaches the proposal's read pool.** Let an honest `x` send or
 admit a HEAD ballot `a` of slot `C.slot - 1` at an event before `ts(a.slot) + 2Δ`, later than the
 GST `g` or not (`max`). At the proposal `C` (event `i`, a call of its proposer, honest then and
@@ -142,23 +177,9 @@ theorem proposalRead_head_held (hv : (epbsSystem ep V).Valid r) {g z : Time}
       ∃ a₁ a₂ : HeadVote (Fintype.card V), a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧
         a₁.signer = a.signer ∧ a₂.signer = a.signer ∧ a₁.slot = a.slot ∧ a₂.slot = a.slot ∧
         (∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a₁, u) ∈ H) ∧
-        ∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a₂, u) ∈ H := by
-  intro H
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hti : evtTime r i = 4 * r.1.ΔAC * C.slot := Proposed.evtTime_eq_slotStart hC
-  have hCs : (4 * r.1.ΔAC * C.slot : Time) = 4 * r.1.ΔAC * a.slot + 4 * r.1.ΔAC := by
-    rw [← has]; push_cast; ring
-  have ht0 : (0 : Time) ≤ 4 * r.1.ΔAC * C.slot := by positivity
-  have hd := deadline_le (r := r) (y := r.2.key C.proposer) (k := i)
-    (τ := max (evtTime r j) g) (δ := r.1.ΔAC) hrs
-  have hm : max (max (evtTime r j) g) (4 * r.1.ΔAC * a.slot) ≤
-      4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC := max_le hτ.le (by linarith)
-  have key := head_held_before_freeze_of_max hv hnet hx hs hτ hy hcall hz (by linarith)
-    (by rw [hti, hCs]; linarith) hrs
-  have hsub := proposalRead_heads (r := r) (r.2.key C.proposer) i ht0
-  rcases key with ⟨u, hu, ha⟩ | ⟨a₁, a₂, h1, h2, h3, h4, h5, h6, h7, ⟨u₁, hu₁, ha₁⟩, u₂, hu₂, ha₂⟩
-  · exact Or.inl ⟨u, hu, hsub _ ha⟩
-  · exact Or.inr ⟨a₁, a₂, h1, h2, h3, h4, h5, h6, h7, ⟨u₁, hu₁, hsub _ ha₁⟩, u₂, hu₂, hsub _ ha₂⟩
+        ∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC, (a₂, u) ∈ H :=
+  proposalRead_head_held_of_tick hv hnet (Proposed.evtTime_eq_slotStart hC) hy hcall hz has hrs
+    hx hs hτ
 
 end Consensus.EpbsGoldilocks
 
