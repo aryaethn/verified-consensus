@@ -1558,7 +1558,7 @@ private theorem outage_slow_writer_of_result {r : (epbsSystem ep V).Run}
     let A := eraseState e.acPre
     let Φ := eraseFrame ℓ.frame
     e.acPost.locks = (AC.regular p A Φ (evtTime r j) s).locks →
-    Confirmation.Candidate Φ s a → a.root ≠ ep.genesisRoot →
+    Confirmation.Candidate Φ s a → a ≠ ⟨ep.genesisRoot, .pending⟩ →
     Confirmation.getConfirmation Φ s
       { A.headView Φ s ⊤ with support := (A.headView Φ s (.of (p.ts s + 2 * p.Δ))).support } =
       some x → Extends Φ a x → ¬ AC.veto p A Φ (evtTime r j) a →
@@ -1588,7 +1588,7 @@ private theorem outage_arm_selected_writer {r : (epbsSystem ep V).Run}
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
-    (below : RunExtends r a P) (hsT : 4 * r.1.ΔAC * σ ≤ T) (hgen : a.root ≠ ep.genesisRoot)
+    (below : RunExtends r a P) (hsT : 4 * r.1.ΔAC * σ ≤ T) (hgen : a ≠ ⟨ep.genesisRoot, .pending⟩)
     {e : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
     (hlog : (eventLog r y j)[0]? = some e) (hcut : e.cut = .ac ℓ)
@@ -2669,7 +2669,8 @@ theorem outage_holder_writer_of_window {r : (epbsSystem ep V).Run}
     (pre : ACServiceBefore r b₀) {a P : Node} {σ j : Nat}
     (kernel : PrefixKernel r b₀) (source : OriginBy r b₀ σ P)
     (below : RunExtends r a P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)
-    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a) (nonGenesis : a.root ≠ ep.genesisRoot)
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
+    (nonGenesis : a ≠ ⟨ep.genesisRoot, .pending⟩)
     (previous : OutageHolderLine (r := r) hn T b₀ b₁ a j)
     (locks : ∀ k ≤ j, OutageLiveFastCompatible r a k)
     {v : HeadVote (Fintype.card V)} (hem : EmittedAt r v j) (stop : b₀ < evtTime r j) :

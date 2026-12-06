@@ -390,7 +390,8 @@ private theorem outage_origin_holder_step {r : (epbsSystem ep V).Run}
     (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
     (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀) (kernel : PrefixKernel r b₀)
     (source : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)
-    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ P) (nonGenesis : P.root ≠ ep.genesisRoot)
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ P)
+    (nonGenesis : P ≠ ⟨ep.genesisRoot, .pending⟩)
     {i : Nat} (hit : evtTime r i ≤
       4 * r.1.ΔAC * outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ + r.1.ΔAC)
     (afterStop : b₀ < evtTime r i) (previous : OutageHolderLine (r := r) hn T b₀ b₁ P i)
@@ -448,7 +449,8 @@ private theorem outage_first_cast_lines {r : (epbsSystem ep V).Run}
     (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
     (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀) (kernel : PrefixKernel r b₀)
     (source : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T) (below : RunExtends r a P)
-    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a) (nonGenesis : P.root ≠ ep.genesisRoot)
+    (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
+    (nonGenesis : P ≠ ⟨ep.genesisRoot, .pending⟩)
     (gateHorizon : 4 * r.1.ΔAC * outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ +
       2 * r.1.ΔAC ≤ r.2.horizon) :
     ∀ i, (∀ i' < i, evtTime r i' ≤
@@ -515,38 +517,25 @@ private theorem genesis_le_emitted_target {r : (epbsSystem ep V).Run}
       (congrArg (r.2.point.HonestAt (r.2.key v.signer)) ht).mpr hon⟩
   exact genesis_le_of_emitted_target hv hem ⟨_, honestBlocks_of_cut hv hj hB, .refl⟩
 
-/-- **The residual genesis-rooted origin case** of the outage source, kept as an explicit premise
-until it is settled: a source read other than genesis-pending has no slotted origin of the
-genesis root below the outage stop. -/
-def OutageOriginNonGenesis (r : (epbsSystem ep V).Run) (T b₀ : Time) (a : Node) : Prop :=
-  a ≠ ⟨ep.genesisRoot, .pending⟩ → ∀ σ P, OriginBy r b₀ σ P → 4 * r.1.ΔAC * σ ≤ T →
-    RunExtends r a P → P.root ≠ ep.genesisRoot
-
-theorem outageOriginNonGenesis_iff {r : (epbsSystem ep V).Run} {T b₀ : Time} {a : Node} :
-    OutageOriginNonGenesis r T b₀ a ↔ (a ≠ ⟨ep.genesisRoot, .pending⟩ → ∀ σ P,
-      OriginBy r b₀ σ P → 4 * r.1.ΔAC * σ ≤ T → RunExtends r a P → P.root ≠ ep.genesisRoot) :=
-  Iff.rfl
-
 open Classical in
 /-- **Later confirmations of a post-recovery reader, from the two restored-cast contracts.**
-The conclusion of `OutageReaderLater`, with one more premise, the residual genesis-rooted origin
-case (`OutageOriginNonGenesis`). A source at or below genesis-pending is below every honest cast.
-Otherwise the source is below a slotted origin `P` (`outage_reader_source`, which also supplies the
-prefix kernel), of non-genesis root; a first restored cast then has the source's holder and
-live-fast lines at its own cut (`outage_first_cast_lines`), never at the reader's gate. -/
+The conclusion of `OutageReaderLater`. A source at or below genesis-pending is below every
+honest cast. Otherwise the source is below a slotted origin `P` (`outage_reader_source`, which also
+supplies the prefix kernel); if `P` is genesis-pending every cast extends it, and otherwise a first
+restored cast has the source's holder and live-fast lines at its own cut
+(`outage_first_cast_lines`), never at the reader's gate. -/
 theorem outage_reader_later_of_contracts (first : OutageFirstRestoredCast ep V)
     (carry : OutagePostWindowCarry ep V) :
     ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t} {s j : Nat},
     CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
     ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
     b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
-    OutageOriginNonGenesis r T b₀ (confirmedRead r x T) →
     b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC →
     r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)) →
     let k := ((epbsSystem ep V).trace r).endCut t
     j < k → ∀ i p u, j ≤ i → i < k → (i = j → 0 < p) → ConfirmedEvent r y i p u →
       NodesComparable r (confirmedRead r x T) u := by
-  intro r avail T b₀ b₁ x y t s j clean adm hout pre post hx ht hy residual hrestore hev k _
+  intro r avail T b₀ b₁ x y t s j clean adm hout pre post hx ht hy hrestore hev k _
     i p u hji hik _ hc
   have hv := clean.1
   have hΔ := r.1.ΔAC_pos
@@ -597,8 +586,12 @@ theorem outage_reader_later_of_contracts (first : OutageFirstRestoredCast ep V)
       change evtTime r i' ≤ _ at h2
       rw [hs] at h2
       linarith
+    by_cases hP : P = ⟨ep.genesisRoot, .pending⟩
+    · have h := genesis_le_emitted_target hv hem
+      rw [← hP] at h
+      exact below.trans h
     obtain ⟨hline, hlive⟩ := outage_first_cast_lines clean adm hout hn pre kernel source
-      sourceStart below genesis (residual hgen σ P source sourceStart below) gateHorizon i' hcut
+      sourceStart below genesis hP gateHorizon i' hcut
     exact firstAt v i' d hem hs hid hd harm hlook hR hline hlive
   exact outage_reader_later_of_dispatch clean hout post hy hrestore hev hn hfirst
     (fun v i' hem h => carryAt v i' hem h) i p u hji hik hc

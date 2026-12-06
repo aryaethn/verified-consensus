@@ -125,14 +125,14 @@ theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     (hresult : Confirmation.getConfirmation Φ s
       { A.headView Φ s ⊤ with
         support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support } = some x)
-    (hcan : Confirmation.Candidate Φ s a) (hgen : a.root ≠ sp.genesisRoot)
+    (hcan : Confirmation.Candidate Φ s a) (hgen : a ≠ ⟨sp.genesisRoot, .pending⟩)
     (hax : Extends Φ a x) (hVeto : ¬ veto sp A Φ t a)
     (hSaved : ∀ j : Int, (s : Int) - sp.k < j → j < s →
       ∃ w, A.saved j = some w ∧ Extends Φ a w) :
     ∃ y, Extends Φ a y ∧ Extends Φ y x ∧
       (⟨y, s, false, s + sp.k⟩ : Lock) ∈ (regular sp A Φ t s).locks := by
   classical
-  let slow := fun y => (Confirmation.Candidate Φ s y ∧ y.root ≠ sp.genesisRoot ∧
+  let slow := fun y => (Confirmation.Candidate Φ s y ∧ y ≠ ⟨sp.genesisRoot, .pending⟩ ∧
     Extends Φ y x ∧ ¬ veto sp A Φ t y) ∧ ∀ j : Int, (s : Int) - sp.k < j → j < s →
       ∃ w, Function.update A.saved (s : Int) (some x) j = some w ∧ Extends Φ y w
   have ha : slow a := by
@@ -988,7 +988,7 @@ theorem regular_gate_arms (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) (a 
       let Φ := eraseFrame ℓ.frame
       RunExtends r a ⟨Φ.F.root, .pending⟩ ∨
         (Φ.tree.Finite ∧ Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree ∧
-          Confirmation.Candidate Φ s a ∧ a.root ≠ sp.genesisRoot ∧
+          Confirmation.Candidate Φ s a ∧ a ≠ ⟨sp.genesisRoot, .pending⟩ ∧
           ¬ AC.veto sp A Φ (evtTime r i) a ∧
           (∃ x, Confirmation.getConfirmation Φ s
             { A.headView Φ s ⊤ with
