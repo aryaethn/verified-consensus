@@ -443,6 +443,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
 reason = "The deadline HEAD cast reuses Outage.Arming's tick-entry readiness facts (timeout_tick_head_input, full_parent_ready_pre_tick); the Adequate modules are reached only through Outage.Arming and its exceptions."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadViable"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Walk viability uses the emitting cast's receipt readiness; both adequacy modules are reached through WalkHeadReceipts (the deadline and run-ancestry proofs)."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "Outage sampling uses the FULL-vote and FULL-parent readiness and envelope admission facts."
