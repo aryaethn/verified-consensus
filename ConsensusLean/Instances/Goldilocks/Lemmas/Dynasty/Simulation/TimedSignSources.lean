@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineState
 
 public section
 
@@ -535,6 +536,125 @@ theorem nativeTrace_attestSources
   · rw [hs, project_eq, ht]; exact htarget
   · rw [hs, hs, project_eq, project_eq]
     exact congrArg (fun fg => fg.toStore) hfg
+
+omit [DecidableEq V] in
+/-- A successful signature in an actual duty can only come from its poll
+action, never from recording one of the duty's released candidates. -/
+theorem dutyCuts_signed_poll_origin (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
+    (hc : .fg (.attest B (some a)) ∈ dutyCuts S P rho hn v nd d) :
+    ∃ n, d = .poll n ∧ rho.ownKey v ∈ rho.sel .poll ∧
+      .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E)) (nd.st.1 hn) := by
+  rw [dutyCuts_eq] at hc
+  split at hc
+  · rename_i hsel
+    rcases List.mem_append.mp hc with hc | hc
+    · cases d with
+      | poll n => rw [actCuts_poll] at hc; exact ⟨n, rfl, hsel, hc⟩
+      | act s k => rw [actCuts_act] at hc; cases hc
+      | propose s hs => rw [actCuts_propose, proposalCuts_eq] at hc; simp at hc
+      | pollPropose t =>
+        rw [actCuts_pollPropose, tickCuts_eq] at hc
+        split at hc <;> simp [Node.acCall] at hc
+    · exact (noSign_releaseCuts S P rho hn _ _ _ B (some a) hc).elim
+  · cases hc
+
+omit [DecidableEq V] in
+/-- Duty-fold provenance retains the exact prefix state that performed the
+successful signing poll; an arbitrary position in the fold is covered. -/
+theorem dutiesCuts_signed_poll_origin (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
+    (hc : .fg (.attest B (some a)) ∈ dutiesCuts S P rho hn v nd ds) :
+    ∃ pre post n, ds = pre ++ .poll n :: post ∧
+      rho.ownKey v ∈ rho.sel .poll ∧
+      .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E))
+        ((rho.runDuties v nd pre).1.st.1 hn) := by
+  induction ds generalizing nd with
+  | nil => rw [dutiesCuts_nil] at hc; cases hc
+  | cons d ds ih =>
+    rw [dutiesCuts_cons] at hc
+    rcases List.mem_append.mp hc with hc | hc
+    · obtain ⟨n, rfl, hsel, hpoll⟩ := dutyCuts_signed_poll_origin S P rho hn v nd d hc
+      exact ⟨[], ds, n, rfl, hsel, hpoll⟩
+    · obtain ⟨pre, post, n, he, hsel, hpoll⟩ := ih _ hc
+      refine ⟨d :: pre, post, n, by rw [he]; rfl, hsel, ?_⟩
+      simpa only [rho.runDuties_cons] using hpoll
+
+omit [DecidableEq V] in
+/-- Final gossip cannot create a signature, so the exact signing prefix
+also survives the complete duty-and-gossip fold. -/
+theorem dutiesGossipCuts_signed_poll_origin (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
+    (hc : .fg (.attest B (some a)) ∈ dutiesGossipCuts S P rho hn v t nd ds) :
+    ∃ pre post n, ds = pre ++ .poll n :: post ∧
+      rho.ownKey v ∈ rho.sel .poll ∧
+      .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E))
+        ((rho.runDuties v nd pre).1.st.1 hn) := by
+  rw [dutiesGossipCuts_eq] at hc
+  rcases List.mem_append.mp hc with hc | hc
+  · exact dutiesCuts_signed_poll_origin S P rho hn v nd ds hc
+  · exact (noSign_releaseCuts S P rho hn _ _ _ B (some a) hc).elim
+
+/-- Any signing cut of an actual tick identifies its scheduled polling
+duty and the exact clocked engine state at that duty's prefix. -/
+theorem tick_signed_poll_origin {v : V} {i : Nat} {t τ : Time}
+    (he : rho.events[i]? = some (.tick v t))
+    {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
+    (hc : (τ, .fg (.attest B (some a))) ∈ timedCutsAt S P rho hn v i) :
+    ∃ pre post n,
+      (protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t =
+        pre ++ .poll n :: post ∧
+      rho.ownKey v ∈ rho.sel .poll ∧
+      .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E))
+        ((rho.runDuties v
+          ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+            (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+            (rho.stateBefore i v).seen⟩ pre).1.st.1 hn) := by
+  rw [timedCutsAt_tick S P rho hn v i t he] at hc
+  obtain ⟨c, hc, heq⟩ := List.mem_map.mp hc
+  cases (Prod.mk.inj heq).2
+  rw [engineTickCuts_eq] at hc
+  split at hc
+  · exact dutiesGossipCuts_signed_poll_origin S P rho hn v t _ _ hc
+  · cases hc
+
+/-- Delivery traversal never signs. Any signing cut in a delivery event
+comes from the scheduled poll after the exact recursive receipt state. -/
+theorem delivery_signed_poll_origin (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t τ : Time} {o : Wire (Fintype.card V) S.vote}
+    (he : rho.events[i]? = some (.deliver v o t))
+    {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
+    (hc : (τ, .fg (.attest B (some a))) ∈ timedCutsAt S P rho hn v i) :
+    rho.ownKey v ∈ rho.sel .poll ∧
+      .fg (.attest B (some a)) ∈ pollCuts (S.release (pubOf E))
+        (((protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+          (rho.stateBefore i v).st o (Model.digests rho.hash o)).1 hn) := by
+  rw [timedCutsAt_deliver S P rho hn v i t o he] at hc
+  obtain ⟨c, hc, heq⟩ := List.mem_map.mp hc
+  cases (Prod.mk.inj heq).2
+  rcases List.mem_append.mp hc with hc | hc
+  · exact (noSign_visitCuts _ _ _ _ B (some a) hc).elim
+  · obtain ⟨pre, post, n, hds, hsel, hpoll⟩ :=
+      dutiesGossipCuts_signed_poll_origin S P rho hn v t _ _ hc
+    rw [show (protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t =
+      [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
+        (hv.in_horizon _ (List.mem_of_getElem? he)).1] at hds
+    cases pre with
+    | nil => exact ⟨hsel, hpoll⟩
+    | cons d pre =>
+      have hlen := congrArg List.length hds
+      change 1 = (d :: pre ++ .poll n :: post).length at hlen
+      have hlong : 2 ≤ (d :: pre ++ .poll n :: post).length := by
+        rw (config := { transparency := .default })
+          [List.length_append, List.length_cons, List.length_cons]
+        omega
+      omega
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

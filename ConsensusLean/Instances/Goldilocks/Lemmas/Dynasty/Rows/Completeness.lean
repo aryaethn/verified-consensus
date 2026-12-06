@@ -200,7 +200,9 @@ private theorem processed_native_pool {y : Fin (Fintype.card V)} {i k : Nat}
     simp only [haccept, Option.getD_some]
     exact (onBlock_pool_mono haccept).2 a ha
 
-private theorem own_proposal_rows {y : Fin (Fintype.card V)} {q k : Nat}
+/-- Every previously processed matching row is carried by the actual own
+proposal or already occurs on its parent's chain, independently of timeout age. -/
+theorem own_proposal_placement {y : Fin (Fintype.card V)} {q k : Nat}
     {B : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (projectedTrace S P rho hn) y q k B) :
@@ -209,7 +211,7 @@ private theorem own_proposal_rows {y : Fin (Fintype.card V)} {q k : Nat}
         a.h = (((nativeTrace S P rho hn).state y k).fg.σ H.root).h →
         a.T = (((nativeTrace S P rho hn).state y k).fg.σ H.root).Th →
         a ∈ B.fgPayload ∨
-          a.val ∈ (((nativeTrace S P rho hn).state y k).fg.σ H.root).prog := by
+          ((nativeTrace S P rho hn).state y k).fg.toStore.OnChain H a := by
   classical
   obtain ⟨l, _, _, _, _, _, _, hfg, d, p, _, hb⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
@@ -224,7 +226,7 @@ private theorem own_proposal_rows {y : Fin (Fintype.card V)} {q k : Nat}
   obtain ⟨i, hik, hi⟩ := hi
   have hpool := processed_native_pool S P rho hn hik hi
   by_cases hon : ((nativeTrace S P rho hn).state y k).fg.toStore.OnChain d.head a
-  · exact Or.inr (onChain_prog (nativeTrace_store_reachable S P rho hn y k) hon hah)
+  · exact Or.inr hon
   · left
     rw [hpayload]
     exact List.mem_filter.mpr ⟨hpool, decide_eq_true ⟨Or.inl ⟨hah, haT⟩, hon⟩⟩
@@ -261,14 +263,17 @@ theorem own_proposal_complete {y : Fin (Fintype.card V)} {q k : Nat}
       ∀ a, (∃ i < k, (projectedTrace S P rho hn).ProcessAttAt y i a) →
         a.h = (st.chainState pr).h → a.T = (st.chainState pr).Th →
         a ∈ B.fgPayload ∨ a.val ∈ (st.chainState pr).prog := by
-  obtain ⟨H, hp, hrows⟩ := own_proposal_rows S P rho hn ho
+  obtain ⟨H, hp, hrows⟩ := own_proposal_placement S P rho hn ho
   have hcall := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.2.2.2.2.1
   obtain ⟨next, hnxt⟩ := native_accept_step S P rho hn hcall
   obtain ⟨pr, t, hpar, _, _, _, hstep, _⟩ := Store.onBlock_eq_some hnxt
   have he := Option.some.inj (hpar.symm.trans hp)
   subst pr
-  exact ⟨H.root, t, hp, Store.chains_replay (nativeTrace_store_reachable S P rho hn y k) _,
-    hstep, hrows⟩
+  refine ⟨H.root, t, hp, Store.chains_replay
+    (nativeTrace_store_reachable S P rho hn y k) _, hstep, ?_⟩
+  intro a hi hah haT
+  exact (hrows a hi hah haT).imp_right fun hon =>
+    onChain_prog (nativeTrace_store_reachable S P rho hn y k) hon hah
 
 end Consensus.Goldilocks.Dynasty
 

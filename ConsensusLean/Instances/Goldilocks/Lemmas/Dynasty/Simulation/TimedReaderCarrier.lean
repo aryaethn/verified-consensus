@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierReceipt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroProposer
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRetention
 
 public section
 
@@ -13,23 +14,6 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
-
-/-- Every native prefix retains its held blocks, including across restarts. -/
-theorem nativeTrace_tree_mono (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ j) :
-    ((nativeTrace S P rho hn).state y i).fg.tree ⊆
-      ((nativeTrace S P rho hn).state y j).fg.tree := by
-  induction j, hij using Nat.le_induction with
-  | base => exact Set.Subset.refl _
-  | succ j hij ih =>
-    intro B hB
-    rw [Trace.state]
-    split
-    · rename_i h
-      obtain ⟨hy, hl⟩ := h
-      obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp hl
-      rw [nativeTrace_post_cut S P rho hn hc, hy]
-      exact cutPost_tree_mono _ _ _ c (ih hB)
-    · exact ih hB
 
 /-- The native finalized tip advances along ancestry at every cut. -/
 theorem nativeTrace_finalized_anc (y : Fin (Fintype.card V)) {i j : Nat} (hij : i ≤ j) :

@@ -30,6 +30,39 @@ open Goldilocks.Store
 
 variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
+/-- A selected target quorum advances an anchor even before timeout maturity.
+Only an equal-height parent needs rows; an already higher parent suffices directly. -/
+theorem FGStoreExecution.anchor_height_step_or_crossed {ι : Type}
+    {K : QuorumFamily ι P.n} {E : FGExecution P.fg K}
+    (C : FGStoreExecution E acp₀ st)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {A X Pr : NodeBlock P ACP} (hPr : Pr ∈ st.tree) (hX : X ∈ st.tree)
+    (hpar : X.parent = some Pr.root) (hAPr : st.Anc A Pr)
+    (hgenPr : st.Anc (P.genesisBlock acp₀) Pr)
+    (hrows : (st.σ Pr.root).h = (st.σ A.root).h →
+      ∃ S : Finset (Fin P.n), (K.model (E.index (C.stateAt Pr.root))).Q S ∧
+        ∀ v ∈ S, ∃ a : FG.Att P.n, a.val = v ∧ a.h = (st.σ Pr.root).h ∧
+          a.T = (st.σ Pr.root).Th ∧ a.timeout = false ∧
+          ((st.σ Pr.root).previousHeightJustified →
+            ((st.σ Pr.root).hj, (st.σ Pr.root).J) ∈ (st.σ Pr.root).pending →
+            a.fin = some ((st.σ Pr.root).hj, (st.σ Pr.root).J)) ∧
+          (a ∈ X.fgPayload ∨ st.OnChain Pr a)) :
+    (st.σ A.root).h + 1 ≤ (st.σ X.root).h := by
+  have ht := hstep Pr X hPr hX hpar
+  have hle := (C.entry_eq_of_anc hstep hAPr).1
+  by_cases hh : (st.σ Pr.root).h = (st.σ A.root).h
+  · obtain ⟨S, hS, hrow⟩ := hrows hh
+    have hj := (C.justify_step hPr ht S hS hrow (fun a ha hah haT =>
+      (C.onChain_credit hstep hgenPr ha hah haT).2)).1
+    have hi := E.invariant (C.replay X hX)
+    rw [C.view_stateAt] at hi
+    have hlt := hi.hj_lt_h
+    omega
+  · have hhX := E.step_ThSlot ht
+    rw [C.view_stateAt, C.view_stateAt] at hhX
+    rcases hhX with ⟨he, _, _⟩ | ⟨he, _, _⟩ <;> omega
+
 /-- Slots grow along a store ancestry. -/
 theorem slot_le_of_anc (hr : st.Reachable acp₀) {A Z : NodeBlock P ACP} (h : st.Anc A Z) :
     A.slot ≤ Z.slot := by
@@ -87,6 +120,52 @@ theorem coverage_of_anchor_window (hr : st.Reachable acp₀) {A B₃ : NodeBlock
   obtain ⟨X, hX, hAX, hXB, hXh, hXT⟩ := first_crossing_of_anc hr hAB (by omega)
   exact finalized_covers_of_window'' hr hX hB₃ hXB Relation.ReflTransGen.refl (by omega)
     (anchor_window_hs hr hAX hXh hsl) (entry_anc_of_self hr hX hXT hAX)
+
+private theorem coherent_slot_le (hc : Coherent st.tree) {A B : NodeBlock P ACP}
+    (hAB : st.Anc A B) : A.slot ≤ B.slot := by
+  induction hAB with
+  | refl => exact le_rfl
+  | tail _ hp ih => exact ih.trans (hc.2 _ hp.1 _ hp.2.1 hp.2.2).le
+
+private theorem selected_slot_lt_ThSlot {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    (hc : Coherent st.tree) {A Z : NodeBlock P ACP} (hAZ : st.Anc A Z)
+    (hh : (st.σ A.root).h < (st.σ Z.root).h) : A.slot < (st.σ Z.root).ThSlot := by
+  induction hAZ with
+  | refl => omega
+  | @tail Y Z hAY hp ih =>
+    have ht := E.step_ThSlot (hstep _ _ hp.1 hp.2.1 hp.2.2)
+    rw [C.view_stateAt, C.view_stateAt, C.block_view] at ht
+    rcases ht with ⟨he, hslot, _⟩ | ⟨_, hslot, _⟩
+    · rw [hslot]
+      exact ih (by omega)
+    · rw [hslot]
+      have hAs := coherent_slot_le hc hAY
+      have hYs := hc.2 _ hp.1 _ hp.2.1 hp.2.2
+      change A.slot < Z.slot
+      omega
+
+/-- Three selected height steps within the timeout window cover the first anchor.
+Only concrete parent-step agreement, coherent held blocks and held genesis are used. -/
+theorem FGStoreExecution.coverage_of_anchor_window {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    (hc : Coherent st.tree) (hg : P.genesisBlock acp₀ ∈ st.tree)
+    {A B₃ : NodeBlock P ACP} (hB₃ : B₃ ∈ st.tree) (hAB : st.Anc A B₃)
+    (hadv : (st.σ A.root).h + 3 ≤ (st.σ B₃.root).h)
+    (hsl : B₃.slot ≤ A.slot + P.fg.δt) :
+    ∃ F, st.blocks (st.σ B₃.root).F = some F ∧ st.Anc A F := by
+  obtain ⟨X, hX, hAX, hXB, hXh, hXT⟩ := C.first_crossing_of_anc hstep hAB (by omega)
+  apply C.finalized_covers_of_window'' hstep hc hg hX hB₃ hXB .refl (by omega) ?_
+    (C.entry_anc_of_self hc hX hXT hAX)
+  intro D _ Z _ _ hXZ hDB _ _
+  have hle := (C.entry_eq_of_anc hstep hXZ).1
+  have hlt := selected_slot_lt_ThSlot C hstep hc (hAX.trans hXZ) (by omega)
+  have hD := coherent_slot_le hc hDB
+  exact Or.inl (by omega)
 
 end
 
