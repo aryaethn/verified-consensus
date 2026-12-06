@@ -67,14 +67,10 @@ open Classical in
 /-- A declaration backed by the actual pool counts only holders or opponents in the
 outage band. For a non-opponent, every held name is its honest cast: the alternative
 pair backing would contradict uniqueness of honest emissions. -/
-private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
-    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
-    (hn : 0 < (Model.pubOf r.1).n) {y : V} {i s : Nat}
+private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {z : Time}
+    (hv : (epbsSystem ep V).Valid r) {y : V} {i s : Nat}
     (hi : i ≤ r.2.events.length) {D : Declaration (Fintype.card V) Node}
     (backed : ∀ a ∈ D.held, a.slot = s ∧ (Reads.atCut r y i).node.ac.heads.counts a) :
-    let sp := clock ep (Model.pubOf r.1) hn
-    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
-    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     let R := (r.2.point.retain z).readyAt c z
@@ -82,9 +78,9 @@ private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {T b₀ b
     let K := r.2.sel (.c1 s)
     let H := K.filter fun k => r.2.key k ∈ R
     let B := K.filter fun k => r.2.key k ∈ O
-    w ≤ sp.ts s → r.2.cutTime i ≤ z →
+    max 0 (z - η) ≤ 4 * r.1.ΔAC * s → r.2.cutTime i ≤ z →
     D.participants ⊆ H ∪ B ∧ ∀ a ∈ D.held, a.signer ∉ B → ∃ j < i, EmittedAt r a j := by
-  intro sp w z η c R O K H B hws hiz
+  intro η c R O K H B hws hiz
   let pool := (Reads.atCut r y i).node.ac.heads
   have emit {a : HeadVote (Fintype.card V)} {u : Time} (ha : (a, u) ∈ pool)
       (honest : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime i)) :
@@ -118,11 +114,11 @@ private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {T b₀ b
         exact hv.deliver_awake _ _ _ (List.mem_of_getElem? h)
     have hm := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
     have hjz : evtTime r j ≤ z := (hm.cutTime_mono (j + 1) i (by omega) hi).trans hiz
-    have hwj : w ≤ evtTime r j := hws.trans (hs ▸ ht)
-    have hcls := outage_caster_classified hout hn hv.horizon_nonneg hwj hjz haw
-    rcases Finset.mem_union.mp hcls with hh | hb
-    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hseat, hh⟩)
-    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hseat, hb⟩)
+    by_cases hr : r.2.key a.signer ∈ R
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hseat, hr⟩)
+    exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hseat, Finset.mem_union_left _
+      (Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, evtTime r j, hws.trans (hs ▸ ht), hjz, hf, haw⟩, hr⟩)⟩)
   have witness {a : HeadVote (Fintype.card V)} (ha : a ∈ pool.map Prod.fst) :
       ∃ u, (a, u) ∈ pool := by
     obtain ⟨⟨_, u⟩, hu, rfl⟩ := List.mem_map.mp ha
@@ -138,8 +134,10 @@ private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {T b₀ b
       exact hvk ▸ classify hu (hvs.trans hs)
   refine ⟨parts, fun a ha hB => ?_⟩
   have hin := (Finset.mem_union.mp (parts (Finset.mem_image_of_mem _ ha))).resolve_right hB
-  have hwake := outage_holder_window hout hn hv.horizon_nonneg (Finset.mem_filter.mp hin).2
-  have honest := hwake.2 _ hiz
+  have hr : (r.2.point.retain z).Ready c (r.2.key a.signer) z :=
+    (Finset.mem_filter.mp (Finset.mem_filter.mp hin).2).2
+  have honest : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime i) :=
+    fun hf => hr.1 (r.2.point.faultyAt_mono hiz hf)
   rcases (backed a ha).2 with h | ⟨v, hb, v', hb', hne, hvs, hvs', hvk, hvk'⟩
   · obtain ⟨_, hu⟩ := witness h
     exact emit hu honest
@@ -173,7 +171,8 @@ private theorem outage_half_score_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ 
   let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
   let H := K.filter fun k => r.2.key k ∈ R
   let B := K.filter fun k => r.2.key k ∈ O
-  obtain ⟨parts, emitted⟩ := outage_declaration_signers hv hout hn hi backed hws hiz
+  obtain ⟨parts, emitted⟩ := outage_declaration_signers hv hi backed
+    ((outage_window_start_le hout hn hv.horizon_nonneg).trans hws) hiz
   have counts : 2 * B.card < K.card := (outage_vote_signer_counts hout s z
     (ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon) hne
     ⟨(outage_window_start_le hout hn hv.horizon_nonneg).trans
@@ -284,7 +283,8 @@ private theorem outage_optimistic_writer_cast {r : (epbsSystem ep V).Run} {T b�
       b.slot = q.slot ∧ (Reads.atCut r y (i + 1)).node.ac.heads.counts b := by
     obtain ⟨hs, u, hu⟩ := readPooled_iff.mp pool b (Finset.mem_union_right _ hb)
     exact ⟨hs, Or.inl (List.mem_map.mpr ⟨(b, u), hu, rfl⟩)⟩
-  obtain ⟨parts, emits⟩ := outage_declaration_signers hv hout hn hi backed hstart hz
+  obtain ⟨parts, emits⟩ := outage_declaration_signers hv hi backed
+    ((outage_window_start_le hout hn hv.horizon_nonneg).trans hstart) hz
   have hR := ((Finset.mem_filter.mp
     ((Finset.mem_union.mp (parts (Finset.mem_image_of_mem _ ha))).resolve_right hkB)).2)
   obtain ⟨j, hj, hE⟩ := emits a ha hkB
@@ -628,7 +628,7 @@ private theorem outage_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b₁ : T
     (hl.trans hws).trans (le_add_of_nonneg_right hΔ)
   have hc := (outage_vote_signer_counts hout s z
     (ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon) hne ⟨hvw, hvz⟩).2
-  have emit := (outage_declaration_signers hv hout hn hi backed hws hiz).2
+  have emit := (outage_declaration_signers hv hi backed (hl.trans hws) hiz).2
   refine AC.unlock_count_lt_of_holders (sp := sp) (opponents := B) ?_ ?_ ?_
   · change 2 * B.card < min (Fintype.card V) ep.headSeats
     rw [min_comm, ← hcard]
@@ -1127,13 +1127,13 @@ private theorem outage_writer_cover_or_ready {r : (epbsSystem ep V).Run}
     exact Or.inr ⟨x, hcan, hx, hax, locks, fun D hD hDa => ready D hD (hDa.trans hax)⟩
 
 open Classical ProtocolBlocks in
-/-- Use the actual deadline and committee at either logged arming writer.
-Only FG comparability is needed to obtain the candidate and ready result;
-veto avoidance and the saved rows are needed to turn that result into a slow lock. -/
-private theorem outage_arming_gate_result {r : (epbsSystem ep V).Run}
+/-- Use the pre-stop ballot deadline and a count retained through the call.
+The caller's wake interval and the counted seats' look-back may start at
+different times, as happens at the earliest saved-row gate. -/
+private theorem outage_prefix_gate_result {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
     {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
-    (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V}
+    (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V} {d : Time}
     (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
     (below : RunExtends r a P) (later : σ < s)
     {e : LogEntry (Family.params (Reads.atCut r y j))}
@@ -1146,10 +1146,12 @@ private theorem outage_arming_gate_result {r : (epbsSystem ep V).Run}
     (consume : ∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
       Consumes e (evtTime r j) (.envelope P)) :
     let sp := clock ep (Model.pubOf r.1) hn
+    let w := outageWinStart sp b₀ r.2.horizon
     let z := outageWinEnd sp b₁ r.2.horizon
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
-    coverLabel sp b₀ - 1 ≤ s → s ≤ coverLabel sp b₀ → evtTime r j ≤ z →
+    w ≤ sp.ts s → sp.ts s + 2 * sp.Δ ≤ b₀ → evtTime r j ≤ d → d ≤ z →
+    max 0 (d - η) ≤ sp.ts (s - 1 : Nat) →
     y ∈ (r.2.point.retain z).readyAt c z →
     let p := Family.params (Reads.atCut r y j)
     let A := eraseState e.acPre
@@ -1162,10 +1164,9 @@ private theorem outage_arming_gate_result {r : (epbsSystem ep V).Run}
         ∀ D ∈ Φ.tree, Extends Φ ⟨D.root, .full⟩ a →
           ReadyPayload D e.acPre.holds (fun b => ∃ τ < evtTime r j,
             (⟨b.slot, b.root, b.payload⟩, τ) ∈ e.acPre.observations) id := by
-  intro sp z η c hs₀ hs₁ hjz hy p A Φ hwrite
-  let w := outageWinStart sp b₀ r.2.horizon
-  let R := (r.2.point.retain z).readyAt c z
-  let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+  intro sp w z η c hw hd hjd hdz hprev hy p A Φ hwrite
+  let R := (r.2.point.retain d).readyAt c d
+  let O := ((r.2.point.retain d).awakeIn (max 0 (d - η)) d \ R) ∪ r.2.point.faultyAt d
   let K := r.2.sel (.c1 s)
   let H := K.filter fun k => r.2.key k ∈ R
   let B := K.filter fun k => r.2.key k ∈ O
@@ -1177,9 +1178,10 @@ private theorem outage_arming_gate_result {r : (epbsSystem ep V).Run}
     rw [ht]
     change 4 * r.1.ΔAC * s + r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC
     linarith
-  have huz := huj.trans hjz
-  obtain ⟨_, hwprev, hd⟩ := outage_writer_vote_window hout hn hs₀ hs₁
-  have hw : w ≤ sp.ts s := hwprev.trans ((ts_le_iff sp).2 (by exact_mod_cast Nat.sub_le s 1))
+  have hud := huj.trans hjd
+  have hjz := hjd.trans hdz
+  have hprevs : max 0 (d - η) ≤ sp.ts s :=
+    hprev.trans ((ts_le_iff sp).2 (by exact_mod_cast Nat.sub_le s 1))
   have hwu : w ≤ u := hw.trans (le_add_of_nonneg_right hΔ.le)
   have hw₀ : 0 ≤ w := by
     change 0 ≤ outageWinStart sp b₀ r.2.horizon
@@ -1211,8 +1213,9 @@ private theorem outage_arming_gate_result {r : (epbsSystem ep V).Run}
     change K.card = min ep.headSeats (Fintype.card V) at hc
     exact Finset.card_pos.mp (hc ▸ lt_min ep.headSeats_pos hn)
   have hz := outageWinEnd_le_horizon sp b₁ r.2.horizon
-  have hcount : B.card < H.card := (outage_vote_signer_counts hout s z hz hne
-    ⟨(outage_window_start_le hout hn clean.1.horizon_nonneg).trans hwu, huz⟩).1
+  have hdh := hdz.trans hz
+  have hcount : B.card < H.card := (outage_vote_signer_counts hout s d hdh hne
+    ⟨hprevs.trans (le_add_of_nonneg_right hΔ.le), hud⟩).1
   have hparts : (A.headView Φ s ⊤).participants ⊆ H ∪ B := by
     have backed : ∀ v ∈ (A.headView Φ s ⊤).held,
         v.slot = s ∧ (Reads.atCut r y j).node.ac.heads.counts v := by
@@ -1220,7 +1223,7 @@ private theorem outage_arming_gate_result {r : (epbsSystem ep V).Run}
       obtain ⟨t, hvt, hvs⟩ := AC.mem_headView_held (A := A) (Φ := Φ) (cut := ⊤) hv
       have hh := (tick_first_payload_state clean.1 he haw hlog).2.2.2
       exact ⟨hvs, Or.inl (List.mem_map.mpr ⟨(v, t), hh ▸ hvt, rfl⟩)⟩
-    exact (outage_declaration_signers clean.1 hout hn hj.le backed hw (hc.trans hjz)).1
+    exact (outage_declaration_signers clean.1 hj.le backed hprevs (hc.trans hjd)).1
   have hcall : p.ts s + 2 * p.Δ ≤ evtTime r j := by
     rw [ht]
     change 4 * r.1.ΔAC * s + 2 * r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC
@@ -1229,14 +1232,124 @@ private theorem outage_arming_gate_result {r : (epbsSystem ep V).Run}
     rw [max_eq_left hwu]
     change 4 * r.1.ΔAC * s + r.1.ΔAC + r.1.ΔAC ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC
     linarith
+  have hready (k) (hk : k ∈ H) : (r.2.point.retain d).Ready c (r.2.key k) d :=
+    (Finset.mem_filter.mp (Finset.mem_filter.mp hk).2).2
+  have hh (k) (hk : k ∈ H) (t : Time) (ht : t ≤ d) : r.2.point.HonestAt (r.2.key k) t :=
+    fun hf => (hready k hk).1 (r.2.point.faultyAt_mono ht hf)
+  have hcastWake : max 0 (d - c - 1) ≤ sp.ts (s - 1 : Nat) := by
+    refine (max_le_max_left 0 ?_).trans hprev
+    have hη : η - 1 ≤ c := le_max_right _ _
+    linarith
+  have huStop : u ≤ b₀ := by
+    change sp.ts s + sp.Δ ≤ b₀
+    have hΔ' := sp.toParams.hΔ
+    linarith
   exact outage_writer_cover_or_ready clean adm pre he haw hlog hcut
-    ⟨hj.le, honest _ (hc.trans hjz)⟩ (honest _ hjz) hrestart hw₀ (huz.trans hz)
+    ⟨hj.le, honest _ (hc.trans hjz)⟩ (honest _ hjz) hrestart hw₀ (hud.trans hdh)
     (hearly.trans hd) (fun t hwt htj => awake t hwt (htj.trans hjz)) compare hframe hcount
-    (fun k hk => (outage_holder_window hout hn clean.1.horizon_nonneg
-      (Finset.mem_filter.mp hk).2).2 _ (hc.trans hjz)) hparts headCall consume
-    (fun k hk => outage_writer_holder_cast clean.1 hout hn kernel origin below later
-      (Finset.mem_filter.mp hk).1 hs₀ hs₁ huz (Finset.mem_filter.mp hk).2)
+    (fun k hk => hh k hk _ (hc.trans hjd)) hparts headCall consume
+    (fun k hk => outage_prefix_seat_cast clean.1 kernel origin below later
+      (Finset.mem_filter.mp hk).1 (by omega) (hud.trans hdh) huStop (hh k hk _ hud)
+      (fun t ht htu => (hready k hk).2 t (hcastWake.trans ht) (htu.trans hud)))
     hearly hcall hwrite
+
+open Classical ProtocolBlocks in
+/-- Below the writer's finalized tip there is nothing to arm. Otherwise each
+required row is the result of an earlier pre-stop call, retained through the
+writer and still on the line in its current frame. -/
+private theorem outage_writer_saved_rows {r : (epbsSystem ep V).Run}
+    {avail : PayloadId → Time → Prop} (clean : CleanRun r) (adm : Admissible ep r avail)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (pre : ACServiceBefore r b₀) {σ s j : Nat} {a P : Node} {y : V}
+    (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P) (below : RunExtends r a P)
+    {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (hlog : (eventLog r y j)[0]? = some e) (hcut : e.cut = .ac ℓ)
+    (he : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
+    (compare : CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    b₀ ≤ r.2.horizon → sp.ts σ ≤ T → coverLabel sp b₀ - 1 ≤ s → s ≤ coverLabel sp b₀ →
+    evtTime r j ≤ z → y ∈ (r.2.point.retain z).readyAt c z →
+    RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
+      ∀ m : Int, (s : Int) - ep.k < m → m < s → ∃ x,
+        (eraseState e.acPre).saved m = some x ∧ Extends (eraseFrame ℓ.frame) a x := by
+  intro sp z η c horizon hσ hs₀ hs₁ hjz hy
+  obtain ⟨awake, honest⟩ := outage_holder_window hout hn clean.1.horizon_nonneg hy
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  have hHon : HonestCut r y (j + 1) := ⟨hj, honest _ hjz⟩
+  have hpreHon := honestCut_of_le clean.1 (Nat.le_succ j) hHon
+  by_cases hcover : RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+  · exact Or.inl hcover
+  have hFa := compare.resolve_left hcover
+  have targets :=
+    (finalized_cover_or_target_ancestor clean.1 clean.2 hpreHon compare).resolve_left hcover
+  right
+  intro m hm₀ hm₁
+  have hm : 0 ≤ m := by
+    have hks : ep.k ≤ coverLabel sp b₀ - 1 := by
+      obtain ⟨hT, hlag, _, _⟩ := hout.1
+      change T + ((4 * ep.k + 6 : Nat) : Time) * sp.Δ ≤ b₀ at hlag
+      push_cast at hlag
+      have hk : ep.k < coverLabel sp b₀ :=
+        (armed_label_lt (sp := sp) (σ := σ) hT hlag hσ).2
+      omega
+    omega
+  let q := m.toNat
+  have hmq : (q : Int) = m := Int.toNat_of_nonneg hm
+  have hq₀ : (s : Int) - ep.k < q := hmq.symm ▸ hm₀
+  have hq₁ : q < s := by omega
+  obtain ⟨hσq, hq, hgStop, i, hij, f, ℓ', hi, hli, hci, hai, hframe, hhead, henv, hlocks, hsv⟩ :=
+    outage_saved_row_logged clean.1 hout hn he horizon hσ hs₀ hs₁ hq₀ hq₁ hjz hy
+  obtain ⟨_, _, hw, _, _⟩ := outage_saved_row_window hout hn horizon hσ hs₀ hs₁ hq₀ hq₁
+  let g : Time := 4 * r.1.ΔAC * q + 6 * r.1.ΔAC
+  have hti : evtTime r i = g := Family.evtTime_of hi
+  have hgz : g ≤ z := hti ▸ (evtTime_mono clean.1 hij.le hj).trans hjz
+  have hΔ := r.1.ΔAC_pos
+  have hd : sp.ts q + 2 * sp.Δ ≤ b₀ := by
+    change 4 * r.1.ΔAC * q + 2 * r.1.ΔAC ≤ b₀
+    change g ≤ b₀ at hgStop
+    dsimp only [g] at hgStop
+    linarith
+  have hprev : max 0 (g - η) ≤ sp.ts (q - 1 : Nat) := by
+    have hcast : ((q - 1 : Nat) : Time) = (q : Time) - 1 := by
+      exact_mod_cast (show ((q - 1 : Nat) : Int) = (q : Int) - 1 by omega)
+    apply max_le (by change 0 ≤ 4 * r.1.ΔAC * ↑(q - 1); positivity)
+    change g - η ≤ 4 * r.1.ΔAC * ↑(q - 1)
+    rw [hcast]
+    have hk : (2 : Time) ≤ ep.k := by exact_mod_cast ep.two_le_k
+    dsimp only [g, η]
+    nlinarith [mul_nonneg (sub_nonneg.mpr hk) hΔ.le]
+  have hFi := finalized_pending_runExtends clean.1 clean.2 (Nat.le_of_lt hij) hpreHon
+  rcases outage_prefix_gate_result clean adm hout hn pre kernel origin below hσq hli hci hframe hi
+      (Or.inr (hFi.trans hFa)) (hti.symm ▸ hhead) (hti.symm ▸ henv) hw hd hti.le hgz hprev hy
+      (hti.symm ▸ hlocks) with hf | ⟨x, _, hresult, hax, _, _⟩
+  · exact (hcover (hf.trans hFi)).elim
+  have hiHon := honestCut_of_le clean.1 hij.le hpreHon
+  have htree : ℓ'.frame.tree ⊆ HonestBlocks r := by
+    rw [hframe]
+    exact fun _ h => honestBlocks_of_cut clean.1 hiHon h.1
+  have hfloor : ℓ'.frame.F ∈ HonestBlocks r := by
+    rw [hframe]
+    exact honestBlocks_of_cut clean.1 hiHon (Store.cache_invariants _ _ _ _
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1).1
+  have hr : RunExtends r a x := ⟨ℓ'.frame.F, hfloor, extends_of_erase htree hax⟩
+  obtain ⟨B, ⟨B', hB', rfl⟩, _, hroot, _⟩ := (Confirmation.deepest_spec hresult).1.1
+  have hheld : B' ∈ (Reads.atCut r y i).node.fg.tree := by
+    rw [hframe] at hB'
+    exact hB'.1
+  have hxHeld := store_tree_mono_le (r := r) (v := y) hij.le hj.le hheld
+  have htime := Family.evtTime_of he
+  have hws := hw.trans ((ts_le_iff sp).2 (show (q : Int) ≤ s by exact_mod_cast hq₁.le))
+  have hgs : sp.ts s ≤ evtTime r j := by
+    rw [htime]
+    exact le_add_of_nonneg_right (by positivity)
+  have haj := htime ▸ awake _ (hws.trans hgs) hjz
+  have hrow := regular_result_at_later_gate clean.1 hq hij hj.le hi hai he haj hli hlog hsv hresult
+  exact ⟨x, hmq ▸ hrow, run_extends_in_tick_frame clean.1 clean.2
+    he haj hlog hcut hpreHon targets hr ⟨B', hxHeld, hroot⟩⟩
 
 /-- Arming uses the saved rows and veto in the writer's pre-state. The newly
 written lock and its payload readiness come from that same call's post-state. -/

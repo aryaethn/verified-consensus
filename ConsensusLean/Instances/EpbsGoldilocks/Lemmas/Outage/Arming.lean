@@ -700,43 +700,30 @@ theorem outage_prefix_holder_cast (hv : (epbsSystem ep V).Valid r) {b : Time}
     below.trans (kernel.voteLine σ P origin y j p v hhead (hd.trans preStop) (hvs ▸ later))⟩
 
 open Classical ProtocolBlocks in
-/-- The counted seats at either arming label give real pre-stop votes on the
-protected line. In particular, cover-gate votes need no post-stop relay. -/
-theorem outage_writer_holder_cast (hv : (epbsSystem ep V).Valid r)
-    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+/-- A pre-stop seat supplies a real vote on the protected line, together with
+the target shape required for resolving its ballot in a regular gate. -/
+theorem outage_prefix_seat_cast (hv : (epbsSystem ep V).Valid r)
+    {b₀ : Time}
     (kernel : PrefixKernel r b₀) {σ s : Nat} {P a : Node} (origin : OriginBy r b₀ σ P)
     (below : RunExtends r a P) (later : σ < s) {k : Fin (Fintype.card V)}
     (seat : k ∈ r.2.sel (.c1 s)) :
-    let sp := clock ep (Model.pubOf r.1) hn
-    let j₀ := coverLabel sp b₀
-    let z := outageWinEnd sp b₁ r.2.horizon
-    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
-    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
-    j₀ - 1 ≤ s → s ≤ j₀ → sp.ts s + sp.Δ ≤ z →
-    r.2.key k ∈ (r.2.point.retain z).readyAt c z →
+    let u : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+    1 ≤ s → u ≤ r.2.horizon → u ≤ b₀ → r.2.point.HonestAt (r.2.key k) u →
+    r.2.point.AwakeOnClosed (r.2.key k) (4 * r.1.ΔAC * (s - 1 : Nat)) u →
     ∃ (i : Nat) (v : HeadVote (Fintype.card V)) (q : Tally (Fintype.card V)),
       v.signer = k ∧ v.slot = s ∧ q ∈ Reads.talliesAt r (r.2.key v.signer) i ∧
       q.emittedHead = some v ∧ r.2.point.HonestAt (r.2.key v.signer) (evtTime r i) ∧
-      evtTime r i ≤ sp.ts s + sp.Δ ∧ RunExtends r a v.target ∧
+      evtTime r i ≤ u ∧ RunExtends r a v.target ∧
       (∃ B ∈ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.fg.tree,
         B.root = v.target.root ∧ B.slot ≤ v.slot) ∧
       (∀ B ∈ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.fg.tree,
         B.root = v.target.root → B.slot = v.slot → v.target.status = .pending) := by
-  intro sp j₀ z η c hs₀ hs₁ hz holder
-  obtain ⟨hs, hw, hstop⟩ := outage_writer_vote_window hout hn hs₀ hs₁
-  obtain ⟨awake, honest⟩ := outage_holder_window hout hn hv.horizon_nonneg holder
+  intro u hs horizon stop honest awake
   have hseat : r.2.ownKey (r.2.key k) ∈ r.2.sel (.c1 s) := by
     change r.2.key.symm (r.2.key k) ∈ _
     rwa [Equiv.symm_apply_apply]
-  have hd : sp.ts s + sp.Δ ≤ b₀ := by
-    have := r.1.ΔAC_pos
-    change sp.ts s + 2 * r.1.ΔAC ≤ b₀ at hstop
-    change sp.ts s + r.1.ΔAC ≤ b₀
-    linarith
   obtain ⟨i, v, q, hvk, hvs, hem, hq, hvq, hh, ht, ha⟩ :=
-    outage_prefix_holder_cast hv kernel origin below later hs
-      (hz.trans (outageWinEnd_le_horizon sp b₁ r.2.horizon)) hd (honest _ hz)
-      (fun u hu ht => awake u (hw.trans hu) (ht.trans hz)) hseat
+    outage_prefix_holder_cast hv kernel origin below later hs horizon stop honest awake hseat
   have hk : v.signer = k := hvk.trans (Equiv.symm_apply_apply r.2.key k)
   refine ⟨i, v, q, hk, hvs, ?_, hvq, ?_, ht, ha, emitted_target_slot_le hv hem,
     fun B => emitted_target_pending hv hem (T := B)⟩
@@ -815,6 +802,45 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
     exact ⟨_, rfl, hjoin, Or.inl ⟨q, hq, hqs.trans hvslot.symm⟩⟩
   · intro B hB P hP
     exact ⟨_, rfl, hjoin, Or.inl (List.ne_nil_of_mem hq), B, hB, hP⟩
+
+open Classical ProtocolBlocks in
+/-- Each row used by a slow writer has its own earlier joined pre-stop call.
+The holder's wake interval need only reach the start of the row's slot. -/
+theorem outage_saved_row_logged (hv : (epbsSystem ep V).Valid r)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    {y : V} {j σ s q : Nat}
+    (he : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC))) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    b₀ ≤ r.2.horizon → sp.ts σ ≤ T → coverLabel sp b₀ - 1 ≤ s → s ≤ coverLabel sp b₀ →
+    (s : Int) - ep.k < q → q < s → evtTime r j ≤ z →
+    y ∈ (r.2.point.retain z).readyAt c z →
+    let g : Time := 4 * r.1.ΔAC * q + 6 * r.1.ΔAC
+    σ < q ∧ 0 < q ∧ g ≤ b₀ ∧ ∃ i < j, ∃ e ℓ,
+      r.2.events[i]? = some (.tick y g) ∧ (eventLog r y i)[0]? = some e ∧
+      e.cut = .ac ℓ ∧ r.1.awake y g = true ∧
+      ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y i).node ∧
+      (∀ v : HeadVote (Fintype.card V), v.slot = q → Consumes e g (.head v)) ∧
+      (∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
+        Consumes e g (.envelope P)) ∧
+      e.acPost.locks = (AC.regular (Family.params (Reads.atCut r y i)) (eraseState e.acPre)
+        (eraseFrame ℓ.frame) g q).locks ∧
+      e.acPost.saved = (AC.regular (Family.params (Reads.atCut r y i)) (eraseState e.acPre)
+        (eraseFrame ℓ.frame) g q).saved := by
+  intro sp z η c hhor hσ hs₀ hs₁ hq₀ hq₁ hjz hy g
+  obtain ⟨hσq, hq, hw, hpre, hbefore⟩ := outage_saved_row_window hout hn hhor hσ hs₀ hs₁ hq₀ hq₁
+  have hg : g < evtTime r j := (Family.evtTime_of he).symm ▸ hbefore
+  have hgz := hg.le.trans hjz
+  obtain ⟨awake, honest⟩ := outage_holder_window hout hn hv.horizon_nonneg hy
+  have hwg : sp.ts q ≤ g := le_add_of_nonneg_right (by have := r.1.ΔAC_pos; positivity)
+  obtain ⟨i, e, ℓ, _, ht, hi, hl, hc, _, _, _, hlocks, hsaved, hhead, henv, _, _, _, hframe⟩ :=
+    regular_gate_logged hv q le_rfl (hpre.trans hhor) (honest _ hgz)
+      (fun u hu hg' => awake u (hw.trans hu) (hg'.trans hgz))
+  exact ⟨hσq, hq, hpre, i, lt_of_evtTime_lt hv (List.getElem?_eq_some_iff.mp hi).1
+    (ht.trans_lt hg), e, ℓ, hi, hl, hc, awake _ (hw.trans hwg) hgz,
+    hframe, hhead, henv, hlocks, hsaved⟩
 
 open Classical Goldilocks ProtocolBlocks in
 /-- A holder cast through the cover lock's expiry has an actual earlier joined
@@ -2025,7 +2051,8 @@ theorem finalized_cover_or_target_ancestor (hv : (epbsSystem ep V).Valid r)
   obtain ⟨C, hC, hCr, hFC⟩ := reach hpath
   exact inj hC hB hCr ▸ hFC
 
-private theorem run_extends_in_tick_frame (hv : (epbsSystem ep V).Valid r)
+/-- Transport a held descendant of the protected line into the first tick frame. -/
+theorem run_extends_in_tick_frame (hv : (epbsSystem ep V).Valid r)
     (clean : ¬ (epbsSystem ep V).Excuse r) {y : V} {j : Nat} {t : Time} {a z : Node}
     {use : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
