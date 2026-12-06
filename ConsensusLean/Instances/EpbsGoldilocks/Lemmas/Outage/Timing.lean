@@ -416,33 +416,41 @@ theorem preService_mono {c b : Time} (h : ACServiceBefore r b) (hc : c ≤ b) :
   relay x i B hx hB hi y j q hy hq hb hj ha :=
     h.relay x i B hx hB hi y j q hy hq (hb.trans hc) hj ha
 
-/-- At the voting phase, the current slot's participation committee is C1 for that slot. -/
-theorem outage_selected_at_vote (s : Nat) :
-    let t : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+theorem outage_selected_in_slot (s : Nat) {t : Time}
+    (ht : 4 * r.1.ΔAC * s ≤ t ∧ t < 4 * r.1.ΔAC * s + 4 * r.1.ΔAC) :
     (epbsProgress ep V).toExternal.selected r.1 (r.2.key, r.2.sel) t =
       (r.2.sel (.c1 s)).map r.2.key.toEmbedding := by
-  dsimp only
   let Δ := r.1.ΔAC
-  have hΔ : 0 < Δ := r.1.ΔAC_pos
-  have hlt : Δ < 4 * Δ := by linarith
-  have hn : 4 * Δ ≠ 0 := (Int.mul_pos (by decide) hΔ).ne'
-  have hd : (4 * Δ * s + Δ) / (4 * Δ) = s := by
-    rw [Int.mul_add_ediv_left _ _ hn, Int.ediv_eq_zero_of_lt hΔ.le hlt, add_zero]
+  have hn : 4 * Δ ≠ 0 := (Int.mul_pos (by decide) r.1.ΔAC_pos).ne'
+  have hd : t / (4 * Δ) = s := by
+    calc
+      _ = (4 * Δ * s + (t - 4 * Δ * s)) / (4 * Δ) := by rw [add_sub_cancel]
+      _ = _ := by
+        rw [Int.mul_add_ediv_left _ _ hn, Int.ediv_eq_zero_of_lt (by linarith [ht.1])
+          (by linarith [ht.2]), add_zero]
   change (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) _ = _
   simp only [Model.sysExternal]
-  have hrole : (Model.protoOf (epbsFamily ep) r.1).participationRole (4 * r.1.ΔAC * s + r.1.ΔAC) =
+  have hrole : (Model.protoOf (epbsFamily ep) r.1).participationRole t =
       some (.c1 s) := by
-    change some (Role.c1 ((4 * Δ * s + Δ) / (4 * Δ)).toNat) = _
+    change some (Role.c1 (t / (4 * Δ)).toNat) = _
     simp only [hd, Int.toNat_natCast]
     rfl
   rw [hrole]
 
+/-- At the voting phase, the current slot's participation committee is C1 for that slot. -/
+theorem outage_selected_at_vote (s : Nat) :
+    let t : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+    (epbsProgress ep V).toExternal.selected r.1 (r.2.key, r.2.sel) t =
+      (r.2.sel (.c1 s)).map r.2.key.toEmbedding :=
+  outage_selected_in_slot s ⟨by linarith [r.1.ΔAC_pos], by linarith [r.1.ΔAC_pos]⟩
+
 /-- Observe at the window end but count the actual C1 seats at their earlier vote time.
 Opponents include both faults through the window end and awake honest non-holders. -/
-theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z : Time)
+private theorem outage_opponents_lt_at (h : OutagePolicy r T b₀ b₁) (s : Nat) (z u : Time)
     (hz : z ≤ r.2.horizon) (hne : (r.2.sel (.c1 s)).Nonempty)
-    (hvote : let u : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
-      max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ u ∧ u ≤ z) :
+    (selected : (epbsProgress ep V).toExternal.selected r.1 (r.2.key, r.2.sel) u =
+      (r.2.sel (.c1 s)).map r.2.key.toEmbedding)
+    (hvote : max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ u ∧ u ≤ z) :
     let p := r.2.point
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
@@ -455,7 +463,6 @@ theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z :
   let Δ := r.1.ΔAC
   let η := (12 * (ep.k : Time) + 7) * Δ
   let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
-  let u : Time := 4 * Δ * s + Δ
   have hΔ : 0 < Δ := r.1.ΔAC_pos
   have hη : 0 < η := by dsimp only [η]; positivity
   have hu : 0 ≤ u := (le_max_left _ _).trans hvote.1
@@ -474,11 +481,11 @@ theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z :
     change ((epbsProgress ep V).toExternal.selected r.1 (r.2.key, r.2.sel)
       (max 0 (z - (z - u)))).Nonempty
     rw [hsel]
-    exact (outage_selected_at_vote (r := r) s).symm ▸ hne')
+    exact selected.symm ▸ hne')
   change (if η ≤ 0 then _ else _) at hcount'
   dsimp only at hcount'
   have hK : (epbsProgress ep V).toExternal.selected ((epbsSystem ep V).pt r).env
-      ((epbsProgress ep V).toExternal.ext r) u = _ := outage_selected_at_vote (r := r) s
+      ((epbsProgress ep V).toExternal.ext r) u = _ := selected
   rw [ite_eq_right hη.not_ge, hsel, hK] at hcount'
   change ((epbsContract ep).params.θ * _ < _) at hcount'
   have hη_eq' : ((epbsContract ep).params.η : Time) * ((epbsSystem ep V).pt r).env.ΔAC = η := hη_eq
@@ -486,14 +493,28 @@ theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z :
   exact EnvPoint.opponents_inter_lt_of_retain _ (show z ≤ r.2.point.lookAhead (5 * Δ) z from
     le_min (le_add_of_nonneg_right (by positivity)) hz) hcount'
 
+/-- Observe at the window end but count the actual C1 seats at their earlier vote time. -/
+theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z : Time)
+    (hz : z ≤ r.2.horizon) (hne : (r.2.sel (.c1 s)).Nonempty)
+    (hvote : let u : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+      max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ u ∧ u ≤ z) :
+    let p := r.2.point
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let K := (r.2.sel (.c1 s)).map r.2.key.toEmbedding
+    let R := (p.retain z).readyAt c z
+    let O := ((p.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ p.faultyAt z
+    (O ∩ K).card < (R ∩ K).card :=
+  outage_opponents_lt_at h s z _ hz hne (outage_selected_at_vote s) hvote
+
 open Classical in
 /-- Count holders and opponents in the signer-index space of the declaration,
 by pulling the outage populations back along the run's key bijection. The
 unlock threshold is measured against all assigned seats, not only participants. -/
-theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z : Time)
+theorem outage_signer_counts_in_slot (h : OutagePolicy r T b₀ b₁) (s : Nat) (z : Time)
     (hz : z ≤ r.2.horizon) (hne : (r.2.sel (.c1 s)).Nonempty)
-    (hvote : let u : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
-      max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ u ∧ u ≤ z) :
+    {u : Time} (hslot : 4 * r.1.ΔAC * s ≤ u ∧ u < 4 * r.1.ΔAC * s + 4 * r.1.ΔAC)
+    (hu : max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ u ∧ u ≤ z) :
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     let R := (r.2.point.retain z).readyAt c z
@@ -523,7 +544,7 @@ theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z 
   have hlt : B.card < H.card := by
     change (K.filter (fun k => r.2.key k ∈ O)).card < (K.filter (fun k => r.2.key k ∈ R)).card
     rw [cards O, cards R]
-    exact outage_vote_opponents_lt h s z hz hne hvote
+    exact outage_opponents_lt_at h s z u hz hne (outage_selected_in_slot s hslot) hu
   refine ⟨hlt, ?_⟩
   have hdis : Disjoint H B := by
     refine Finset.disjoint_left.mpr fun k hk hb => ?_
@@ -538,6 +559,22 @@ theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z 
   rw [Finset.card_union_of_disjoint hdis] at hcard
   change 2 * B.card < K.card
   omega
+
+open Classical in
+theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z : Time)
+    (hz : z ≤ r.2.horizon) (hne : (r.2.sel (.c1 s)).Nonempty)
+    (hvote : let u : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+      max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ u ∧ u ≤ z) :
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    let K := r.2.sel (.c1 s)
+    let H := K.filter fun k => r.2.key k ∈ R
+    let B := K.filter fun k => r.2.key k ∈ O
+    B.card < H.card ∧ 2 * B.card < K.card :=
+  outage_signer_counts_in_slot h s z hz hne
+    ⟨by linarith [r.1.ΔAC_pos], by linarith [r.1.ΔAC_pos]⟩ hvote
 
 open Classical in
 /-- An FG quorum whose signers are all charged in one outage lookback contains
