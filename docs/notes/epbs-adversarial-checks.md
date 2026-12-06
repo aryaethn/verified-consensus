@@ -5355,3 +5355,18 @@ exclusion of the one conflicting live branch at the arming writer, via the fast 
   rather than as awake), the bound holds. If the charge only covers retained-faulty ones, stale
   faulty rows plus charged honest non-holders could reach q. E should read the charged-union
   definition (Basic.lean:191-194) for the faulty case.
+
+**§68c.** E confirms that faulty signers are charged at every endpoint (Basic.lean:153-154: `retain d`
+fixes `faultyAt` to `p.faultyAt d`). E's remaining worry is post-service rows from honest non-holders.
+They do not need a general non-holder confirmation theorem:
+- An honest FG row's source comes from `toFG`, which reads only *live fast* locks:
+  `∃ l ∈ AC.live …, l.fast ∧ slot t ≤ l.slot+2 ∧ Extends x l.target` (Spec/AC.lean, `toFG`).
+- A fast lock is either a regular f with c ≤ 2·score(f), or an optimistic ¾c selection.
+- Either support set has ≥ c/2 seats. `CommitteeSleepyOn` gives > c/2 retained holders in the
+  committee, so the two sets meet by counting alone, with no turnout assumption. The supporter's
+  ballot is held at the writer by the definition of score or actual.
+- So every honest row source, after b₁ as well as during the outage, is ⪯ a fast-lock target that is
+  comparable with a. That is exactly the fast-witness case E already has, and regular non-fast
+  confirmations never source rows.
+- One proviso: the meeting holder must satisfy OutageHolderLine at that slot, i.e. be retained-ready
+  at the committee's endpoint. That is the same qualifying-endpoint condition E uses.
