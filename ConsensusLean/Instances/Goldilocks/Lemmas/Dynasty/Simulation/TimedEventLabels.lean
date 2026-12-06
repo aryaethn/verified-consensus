@@ -6,8 +6,8 @@ public section
 
 /-! # Whole native event labels
 
-Ticks retain the unconditional calendar. Restart and delivery queries select
-whole native engine events, with a delivery tagged by its first admission.
+Public ticks retain the unconditional calendar. Restart and admission queries
+select whole native engine events, including private ticks that flush held votes.
 -/
 
 namespace Consensus.Goldilocks.Dynasty.Simulation
@@ -28,6 +28,9 @@ def NativeEventQuery (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
     | some (.restart v u) => v = rho.key y ∧ u = t ∧ tag = .restart
     | some (.deliver v _ u) => v = rho.key y ∧ u = t ∧
         deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag
+    | some (.tick v u) => v = rho.key y ∧ u = t ∧
+        ¬ (S.params (pubOf E) hn).toParams.IsPublic u ∧
+        deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag
     | _ => False
 
 theorem nativeEventQuery_iff (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
@@ -37,6 +40,9 @@ theorem nativeEventQuery_iff (y : Fin (Fintype.card V)) (j : Nat) (t : Time)
         match rho.events[i]? with
         | some (.restart v u) => v = rho.key y ∧ u = t ∧ tag = .restart
         | some (.deliver v _ u) => v = rho.key y ∧ u = t ∧
+            deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag
+        | some (.tick v u) => v = rho.key y ∧ u = t ∧
+            ¬ (S.params (pubOf E) hn).toParams.IsPublic u ∧
             deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag
         | _ => False := by
   exact Iff.rfl
@@ -107,6 +113,7 @@ theorem nativeEventQuery_origin {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
   | none => simp only [he] at h
   | some e =>
     cases e <;> simp only [he] at h
+    · exact ⟨_, rfl, h.1⟩
     · exact ⟨_, rfl, h.1⟩
     · exact ⟨_, rfl, h.1⟩
 

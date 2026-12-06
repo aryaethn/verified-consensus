@@ -46,5 +46,31 @@ theorem nativeTrace_delivery_groupAt (hv : rho.ExecutionValid)
   exact ⟨rfl, by simpa only [he, Model.Run.ownKey, rho.key.apply_symm_apply] using
     (show v = v ∧ t = t ∧ deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag
       from ⟨rfl, rfl, htag⟩)⟩
+
+theorem nativeTrace_private_tick_groupAt (hv : rho.ExecutionValid)
+    (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
+    (hnodes : ∀ k, tr.node k = (nativeTrace S P rho hn).node k)
+    (htimes : ∀ k, tr.time k = (nativeTrace S P rho hn).time k)
+    (hevents : ∀ k, tr.event k = (nativeTrace S P rho hn).event k)
+    (hpositions : ∀ k, tr.pos k = (nativeTrace S P rho hn).pos k)
+    (hlabels : ∀ k, tr.label k = (nativeTrace S P rho hn).label k)
+    (proposer : Nat → Fin (Fintype.card V))
+    (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
+    {v : V} {i : Nat} {t : Time}
+    (he : rho.events[i]? = some (.tick v t))
+    (hp : ¬ (S.params (pubOf E) hn).toParams.IsPublic t)
+    {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
+    (htag : deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag) :
+    tr.GroupAtWith (nativeEventLabels S P rho hn tr proposer dg)
+      (rho.ownKey v) (nativeCutMap S P rho hn i) t tag := by
+  apply nativeTrace_nonTick_groupAt S P rho hn hv tr hnodes htimes hevents
+    hpositions hlabels proposer dg (i := i)
+  · rw [nativeEventQuery_iff]
+    refine ⟨rfl, ?_⟩
+    simpa only [he, Model.Run.ownKey, rho.key.apply_symm_apply] using
+      (show v = v ∧ t = t ∧ ¬ (S.params (pubOf E) hn).toParams.IsPublic t ∧
+        deliveryTag ((timedCutsAt S P rho hn v i).map Prod.snd) = some tag from
+          ⟨rfl, rfl, hp, htag⟩)
+  · exact deliveryTag_not_tick S hn htag
 end Consensus.Goldilocks.Dynasty.Simulation
 end
