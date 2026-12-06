@@ -786,6 +786,67 @@ theorem deadlineClip_of_write (hv : (epbsSystem ep V).Valid r) {v : V} {a p : Na
       (by rintro ⟨o1, t1, h1⟩; rw [hev] at h1; cases h1)
     exact norestart ℓ rfl (hrs ℓ hc).1 (hrs ℓ hc).2
 
+open AC in
+/-- A later call at the optimistic writer's HEAD deadline cannot clip a lock: the
+reader's deadline tick already set the guard, which persists across calls at that time. -/
+theorem deadlineGuard_of_later_eq_write (hv : (epbsSystem ep V).Valid r)
+    {v : V} {a p j p' : Nat} (haj : a < j) (hjl : j < r.2.events.length)
+    {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))}
+    {U : State (Fintype.card V)}
+    (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hon : r.2.point.HonestAt v (evtTime r a)) (hU : OptimisticInput en ℓ (evtTime r a) U)
+    (hdl : let sp := Family.params (Reads.atCut r v a)
+      evtTime r a = sp.ts (sp.slot (evtTime r a)) + sp.Δ)
+    (htj : evtTime r j = evtTime r a)
+    {en' : LogEntry (Family.params (Reads.atCut r v j))}
+    (he' : (eventLog r v j)[p']? = some en') :
+    ¬ joined (Family.params (Reads.atCut r v j)) (eraseState en'.acPre) (evtTime r j) ∨
+      en'.acPre.voted = (Family.params (Reads.atCut r v j)).slot (evtTime r j) := by
+  have hal := haj.trans hjl
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hts : (Family.params (Reads.atCut r v a)).ts
+      ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ≤ evtTime r a :=
+    (ProtocolBlocks.ts_le_iff_le_slot _
+      (hl.cutTime_zero ▸ hl.cutTime_mono 0 (a + 1) (Nat.zero_le _) hal) _).mpr le_rfl
+  obtain ⟨b, hba, hb⟩ : ∃ b ≤ a, r.2.events[b]? = some (.tick v (evtTime r a)) := by
+    rcases entry_event (List.mem_of_getElem? he) with ⟨t, hev⟩ | ⟨o, t, hev⟩ | ⟨⟨t, hev⟩, hrs⟩
+    · have ht : evtTime r a = t := by simp [evtTime, Model.Run.cutTime, hev]; rfl
+      exact ⟨a, le_rfl, ht.symm ▸ hev⟩
+    · have ht : evtTime r a = t := by simp [evtTime, Model.Run.cutTime, hev]; rfl
+      have hin := hv.in_horizon _ (List.mem_of_getElem? hev)
+      have haw := hv.deliver_awake v o t (List.mem_of_getElem? hev)
+      obtain ⟨b, hb⟩ := List.getElem?_of_mem (hv.tick_total v t hin.1 hin.2 (ht ▸ hon) haw)
+      refine ⟨b, le_of_not_gt fun hab => ?_, ht.symm ▸ hb⟩
+      have hbl := (List.getElem?_eq_some_iff.mp hb).1
+      have h := List.pairwise_iff_getElem.mp hv.sorted a b hal hbl hab
+      rw [(List.getElem?_eq_some_iff.mp hev).2, (List.getElem?_eq_some_iff.mp hb).2] at h
+      rcases h with h | ⟨-, h⟩
+      · exact lt_irrefl _ h
+      · exact absurd h (by simp [Model.Event.phase])
+    · obtain ⟨hcall, hem⟩ := hrs ℓ hc
+      rcases hU with ⟨h, hh, -⟩ | ⟨m, hm, -⟩ | ⟨B, hB, -⟩
+      · rw [hem] at hh; cases hh
+      · rw [hcall] at hm; cases hm
+      · rw [hcall] at hB; cases hB
+  have hbt : evtTime r b = evtTime r a := by
+    unfold evtTime at *
+    simp only [Model.Run.cutTime, hb]
+    rfl
+  have hg := (tick_event_guard hv hb (hv.tick_awake _ _ (List.mem_of_getElem? hb))
+    (by rw [hbt]; exact hts) (by rw [hbt]; exact hdl)).1
+  rw [hbt] at hg
+  have hmid := guard_between hv v (show b + 1 ≤ j by omega) (t := evtTime r a)
+    (fun f hbf hfj => le_antisymm
+      ((hl.cutTime_mono (f + 1) (j + 1) (by omega) hjl).trans_eq htj)
+      (hbt ▸ hl.cutTime_mono (b + 1) (f + 1) (by omega) (hfj.trans hjl))) hts hg
+  have hjts : (Family.params (Reads.atCut r v j)).ts
+      ((Family.params (Reads.atCut r v j)).slot (evtTime r j)) ≤ evtTime r j := htj.symm ▸ hts
+  have hjg := (eventLog_vForward (r := r) v j
+    (P := fun _ q => DeadlineGuard (Family.params (Reads.atCut r v j)) (evtTime r j) q)
+    (htj.symm ▸ hmid) fun _ _ he hg => entry_guard hv he hjts hg).2 p' en' he'
+  exact hjg
+
 end Consensus.EpbsGoldilocks
 
 end
