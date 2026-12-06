@@ -269,7 +269,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "C
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFrameBounds",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry"]
 reason = "The native dynasty trace supplies the shared bounded honest held-store geometry, including the full-frame witness used for plateau proposal heights. Exact source and target modules only."
 
@@ -295,7 +296,8 @@ reason = "The native dynasty run supplies shared-snapshot chain accountability f
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
       "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
@@ -305,9 +307,15 @@ Dynasty.Healing.Compatibility. Exact leaf and
 target modules only; no stock run reachability is assumed."""
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations"]
-reason = "The plateau proposal-height leaf uses FrameWindow as public statement vocabulary. Exact source and target module only."
+reason = "The native plateau and candidate-report leaves use FrameWindow and ReportAt as public statement vocabulary. Exact source and target modules only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport"]
+reason = "The native candidate-report leaf uses the AC-parametric report extension theorem without stock FG execution. Exact source and target module only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedFinalTiming"]
@@ -481,7 +489,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourc
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadRecord",
          "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin",
          "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain",
-         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs"]
+         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs",
+         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls"]
 reason = "The native dynasty cut history supplies the AC-generic selected source-call record without stock FG replay."
 
