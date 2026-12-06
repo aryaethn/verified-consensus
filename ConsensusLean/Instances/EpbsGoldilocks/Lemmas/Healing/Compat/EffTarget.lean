@@ -58,16 +58,16 @@ noncomputable def effTarget (r : (epbsSystem ep V).Run) (l : Lock) : Node :=
   if SupportersChoseTarget r l then l.target else ⟨l.target.root, .pending⟩
 
 open Classical in
-theorem effTarget_eq {r : (epbsSystem ep V).Run} {l : Lock} :
-    effTarget r l = if SupportersChoseTarget r l then l.target else ⟨l.target.root, .pending⟩ :=
-  rfl
+theorem effTarget_def {r : (epbsSystem ep V).Run} {l : Lock} :
+    effTarget r l = if SupportersChoseTarget r l then l.target else ⟨l.target.root, .pending⟩ := by
+  unfold effTarget; rfl
 
 variable {r : (epbsSystem ep V).Run} {l : Lock}
 
 /-- **E2: the effective target is the raw target when some such ballot chose it.** -/
 theorem effTarget_eq_of_chosen (h : SupportersChoseTarget r l) : effTarget r l = l.target := by
   classical
-  rw [effTarget_eq, if_pos h]
+  rw [effTarget_def, ite_eq_left_iff.mpr (fun hn => (hn h).elim)]
 
 /-- A raw target that is not EMPTY is its own effective target. -/
 theorem effTarget_eq_of_status (h : l.target.status ≠ .empty) : effTarget r l = l.target :=
@@ -79,7 +79,7 @@ theorem effTarget_cases : effTarget r l = l.target ∨
   classical
   by_cases h : SupportersChoseTarget r l
   · exact Or.inl (effTarget_eq_of_chosen h)
-  · refine Or.inr ⟨by rw [effTarget_eq, if_neg h], ?_⟩
+  · refine Or.inr ⟨by rw [effTarget_def, ite_eq_right_iff.mpr (fun hp => (h hp).elim)], ?_⟩
     by_contra hs
     exact h fun he => (hs he).elim
 
