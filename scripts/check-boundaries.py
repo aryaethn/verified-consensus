@@ -14,7 +14,8 @@ Libraries: every lakefile target is a configured lib, a fixture lib or a tool (`
   the libs with `default = true`, `testDriver` the lib with `test_driver = true`. No project module, file
   or directory takes a top-level name of `base`. A lib's root module is its name. With `root_lists_all`
   the lib is the root plus every file under its directory (lakefile globs exactly `[<name>.*]`) and the
-  root (generated: `lake exe mk_all`) imports exactly every other module of the lib. A `separate` lib (built
+  root (generated: `scripts/mk-roots.sh` for the default and test libraries) imports exactly every other
+  module of the lib. A `separate` lib (built
   and audited only by its own runner, never by scripts/check.sh) is neither default nor the test driver nor in
   `[checks].extra_build_targets`; no module of another lib may import it (FAIL[separate]); its modules get
   every source-level check here but are left out of `--inventory-out` and `--graph-out`, the lists of what
@@ -511,7 +512,9 @@ def check(tree, cfg_path, lakefile, parse=deps_json, inventory_out=None, graph_o
     for n in sorted(roots):  # the generated root imports exactly the other modules of its lib
         want = {m for m, _ in inv[n]} - {n}
         for m in sorted(want - set(direct[n])):
-            fails.append(f"FAIL[root] {m} is not imported by the root {n} (regenerate: lake exe mk_all --lib {n} --module)")
+            regen = ("scripts/mk-roots.sh" if n in ("ConsensusLean", "ConsensusLeanTest")
+                     else f"lake exe mk_all --lib {n} --module")
+            fails.append(f"FAIL[root] {m} is not imported by the root {n} (regenerate: {regen})")
         for i in sorted(set(direct[n]) - want):
             fails.append(f"FAIL[root] the root {n} imports {i}, not a module of {n}")
     forbidden = set(cfg.get("forbidden_imports", []))
