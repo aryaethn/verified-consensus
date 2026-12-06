@@ -71,21 +71,7 @@ theorem outageReaderHeadDeadline_eq (r : (epbsSystem ep V).Run) (y : V) (k : Nat
       let scoreSlot : Nat := if sp.ts s + 2 * sp.Δ ≤ L.time then s else s - 1
       sp.ts scoreSlot + sp.Δ) := by rfl
 
-/-- The in-window raw-head consumer uses the declaration's deadline, not the
-read time, to select the case. -/
-def OutageReaderHeadInWindow (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
-  ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
-    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
-    ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
-    b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
-    let k := ((epbsSystem ep V).trace r).endCut t
-    let a := confirmedRead r x T
-    let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
-    let sp := Family.params (Reads.atCut r y k)
-    outageReaderHeadDeadline r y k ≤ outageWinEnd sp b₁ r.2.horizon →
-    Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k)
-
-/-- Slot-indexed ancestry used after the arming window. An actual `EmittedAt`
+/-- Slot-indexed ancestry for restored slots. An actual `EmittedAt`
 supplies joinedness at the emitting walk (`walkInput_of_head_cast`). The first
 slot instead needs arming-window awake coverage through its own cast. -/
 def OutagePostWindowCarry (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
@@ -99,6 +85,22 @@ def OutagePostWindowCarry (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq 
       (j₁ < v.slot ∨ v.slot = j₁ ∧ r.2.point.AwakeOnClosed (r.2.key v.signer)
         (outageWinStart sp b₀ r.2.horizon) (evtTime r i)) →
       RunExtends r (confirmedRead r x T) v.target
+
+/-- The in-window raw-head consumer uses the declaration's deadline, not the
+read time, to select the case. That deadline can still score a successor of
+the first restored slot, so this consumer also needs the slot-indexed carry. -/
+def OutageReaderHeadInWindow (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
+  OutagePostWindowCarry ep V →
+  ∀ (r : (epbsSystem ep V).Run) {avail T b₀ b₁ x y t},
+    CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
+    ACServiceBefore r b₀ → PostStopService r b₁ → ReadyRead ep r x T →
+    b₁ + 9 * r.1.ΔAC ≤ t → ReadyRead ep r y t →
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let a := confirmedRead r x T
+    let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+    let sp := Family.params (Reads.atCut r y k)
+    outageReaderHeadDeadline r y k ≤ outageWinEnd sp b₁ r.2.horizon →
+    Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y k)
 
 /-- The late raw-head consumer takes the post-window carry as an input. -/
 def OutageReaderHeadLate (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
@@ -120,7 +122,7 @@ theorem outageReaderHead_of_inWindow_of_late (early : OutageReaderHeadInWindow e
   intro r avail T b₀ b₁ x y t clean adm hout pre post hx ht hy k a Φ hfloor
   let sp := Family.params (Reads.atCut r y k)
   rcases le_or_gt (outageReaderHeadDeadline r y k) (outageWinEnd sp b₁ r.2.horizon) with h | h
-  · exact early r clean adm hout pre post hx ht hy h hfloor
+  · exact early carry r clean adm hout pre post hx ht hy h hfloor
   · exact late carry r clean adm hout pre post hx ht hy h hfloor
 
 /-- The first restored vote window is the exceptional predecessor case: its
