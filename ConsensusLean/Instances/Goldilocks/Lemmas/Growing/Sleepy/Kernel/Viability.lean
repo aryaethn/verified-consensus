@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Ancestry
 
@@ -110,6 +112,50 @@ theorem held_viable_of_entry_origins
   rcases hBc C s hC with hBC | hCB
   · exact Anc.total coherent hEC hBC
   · exact Or.inl (hEC.trans hCB)
+
+/-- Full-read viability from the selected execution's actual crossing rows.
+The row supplier records only held payload membership, signer honesty at the
+held observation and the entry target; provenance comes from the shared cut
+induction, not an invariant or an arming premise. -/
+theorem held_origin_viable_read
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {proposer : Nat → Fin sp.n}
+    {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    (facts : Facts law labels b proposer dg H tr ini)
+    {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
+    (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
+    (rows : ∀ E ∈ (tr.state y i).fg.tree, ∀ W ∈ (tr.state y i).fg.tree,
+      (tr.state y i).fg.Anc E W →
+      ((tr.state y i).fg.σ E.root).h < ((tr.state y i).fg.σ W.root).h →
+      ∃ Z ∈ (tr.state y i).fg.tree, ∃ a ∈ Z.fgPayload,
+        a.val ∈ H t ∧ a.T = ((tr.state y i).fg.σ E.root).Th)
+    {B : (goldilocksNode sp).Blk}
+    (hBc : ∀ C s, OriginBefore tr H C s i → Compatible (tr.HonestBlocksAt H) B C)
+    (hBt : B ∈ (Node.frame (tr.state y i)).tree) :
+    (Node.frame (tr.state y i)).Anc B (Node.frame (tr.state y i)).F ∨
+      B ∈ (Node.frame (tr.state y i)).viableTree (Node.frame (tr.state y i)).tree := by
+  have sub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ h => ⟨y, i, t, ht, hi, hy, h⟩
+  apply held_viable_of_left_entries facts.coherent facts.store ht htb hi hy ?_ hBt
+  intro E hE W hW hEW hET hlt
+  obtain ⟨Z, hZ, a, ha, hav, haT⟩ := rows E hE W hW hEW hlt
+  obtain ⟨k, hki, hs⟩ := Generic.held_att_signed_at_with facts.run.toLocalRun ht hi hy
+    ⟨Z, hZ, ha⟩ hav
+  obtain ⟨E', hE', hr, hbefore⟩ := signed_row_before facts ht htb (hi k hki) hav hs
+  have heq : E' = E := facts.coherent.1 hE' (sub hE) (hr.trans (haT.trans hET))
+  rw [heq] at hbefore
+  rcases hbefore with hg | ⟨C, s, hC, hEC⟩
+  · have heq : E = sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload :=
+      facts.coherent.1 (sub hE) (sub (facts.store.genesis y i t ht htb hi hy).1) hg
+    rw [heq]
+    exact Or.inl (((facts.store.genesis y i t ht htb hi hy).2.2.2.2 B hBt.1).mono sub)
+  · have hC' : OriginBefore tr H C s i := by
+      obtain ⟨x, j, CV, hj, hx, ho⟩ := originBefore_iff.1 hC
+      exact originBefore_iff.2 ⟨x, j, CV, hj.trans hki, hx, ho⟩
+    rcases hBc C s hC' with hBC | hCB
+    · exact Anc.total facts.coherent hEC hBC
+    · exact Or.inl (hEC.trans hCB)
 
 end Consensus.Goldilocks.Compose.Growing.SleepyKernel
 end

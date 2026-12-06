@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Facts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.SourceProvenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 
 public section
@@ -61,6 +63,25 @@ theorem held_provenance_prefix (facts : Facts law labels b proposer dg H tr ini)
         facts.store.entry y k t ht htb (times k hk) hy B hB
       exact ⟨E, hE, hr, hEB, hT⟩) le_rfl
   simpa only [state _ le_rfl] using h
+
+/-- A signed row before a bounded observation names genesis or an ancestor
+of an actual growing-run origin before the signing cut. -/
+theorem signed_row_before (facts : Facts law labels b proposer dg H tr ini)
+    {x : Fin sp.n} {k : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
+    (hk : tr.time k ≤ t) (hx : x ∈ H t) {a : FG.Att sp.n} (ha : tr.SignAt x k a) :
+    ∃ E ∈ tr.HonestBlocksAt H, E.root = a.T ∧
+      (E.root = sp.genesisRoot ∨
+        ∃ C s, OriginBefore tr H C s k ∧ Anc (tr.HonestBlocksAt H) E C) := by
+  have hsub : (tr.upTo t).HonestBlocks (H t) ⊆ tr.HonestBlocksAt H :=
+    RunTrace.honestBlocks_upTo_subset facts.run.time_mono ht
+  obtain ⟨E, hE, hr, hB⟩ :=
+    (held_provenance_prefix facts ht htb
+      (fun q hq => (facts.run.time_mono hq.le).trans hk)).2.2 x hx a
+        ((RunTrace.upTo_signAt tr).2 ⟨hk, ha⟩)
+  refine ⟨E, hsub hE, hr, ?_⟩
+  rcases SourceProvenance.before_iff.1 hB with hg | ⟨C, s, hC, hEC⟩
+  · exact Or.inl hg
+  · exact Or.inr ⟨C, s, originBefore_of_upTo facts.run hC, hEC.mono hsub⟩
 
 end Consensus.Goldilocks.Compose.Growing.SleepyKernel
 end
