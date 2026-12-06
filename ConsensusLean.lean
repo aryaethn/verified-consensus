@@ -354,6 +354,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFrames
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedGroupQueries
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedGrouped
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedGroups
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedInventory
@@ -362,6 +363,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPayload
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPhase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPool
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPrivateCoverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestartOrigin
