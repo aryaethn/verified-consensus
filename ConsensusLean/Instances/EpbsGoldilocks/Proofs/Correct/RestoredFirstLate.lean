@@ -18,6 +18,18 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.RestoredRelayStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Prefix
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -427,6 +439,38 @@ theorem late_cast_anchor
     ¬ RunExtends r ⟨L.root, .pending⟩ a := by
   sorry
 
+/-- A tree ancestor of a tree block is in the tree. -/
+private theorem anc_mem_left {n : Nat} {T : Set (Beacon n)} {X Y : Beacon n}
+    (h : Goldilocks.Anc T X Y) (hY : Y ∈ T) : X ∈ T := by
+  rcases h.cases_head with rfl | ⟨Z, hXZ, -⟩
+  · exact hY
+  · exact hXZ.1
+
+/-- Honest run ancestry into a block of a reachable honest store is ancestry in it. -/
+private theorem run_anc_in_store {r : (epbsSystem ep V).Run} (clean : CleanRun r) {z : V}
+    {k : Nat}
+    {st : Goldilocks.Store (Family.params (Reads.atCut r z k)).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (Family.params (Reads.atCut r z k))).genesisPayload)
+    (hsub : st.tree ⊆ HonestBlocks r) {X Y : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r)
+    (hY : Y ∈ st.tree) {s₁ s₂ : Status} (h : RunExtends r ⟨X.root, s₁⟩ ⟨Y.root, s₂⟩) :
+    st.Anc X Y := by
+  have hinj := honestBlocks_root_inj clean
+  obtain ⟨F0, -, h⟩ := runExtends_iff.mp h
+  obtain ⟨Y', hY', hY'r, hXY'⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F0, ∅⟩) hinj hX h
+  obtain rfl : Y' = Y := hinj hY' (hsub hY) hY'r
+  exact reachable_anc_of_honest_anc hinj hr hsub hXY' hY
+
+/-- Honest run ancestry gives honest ancestry. -/
+private theorem run_anc_honest {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {X Y : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r) (hY : Y ∈ HonestBlocks r)
+    {s₁ s₂ : Status} (h : RunExtends r ⟨X.root, s₁⟩ ⟨Y.root, s₂⟩) :
+    Goldilocks.Anc (HonestBlocks r) X Y := by
+  have hinj := honestBlocks_root_inj clean
+  obtain ⟨F0, -, h⟩ := runExtends_iff.mp h
+  obtain ⟨Y', hY', hY'r, hXY'⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F0, ∅⟩) hinj hX h
+  obtain rfl : Y' = Y := hinj hY' hY hY'r
+  exact hXY'
+
 open Classical in
 /-- **Step 4: the parent of the first late block is viable in the first late cast's store.**
 `w`'s cast store `stw` has `hmax_w ≤ hmax − 1` (a block at `hmax` would need an honestly named
@@ -435,13 +479,13 @@ by minimality); `h(B) ≥ hmax − 2`; and `stw.J` is below `B` when `stw.hj = h
 `hmax` is `y`'s call store's. -/
 theorem late_parent_viable
     {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
-    (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
+    {avail : PayloadId → Time → Prop} (_adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) (_pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     {v : HeadVote (Fintype.card V)} {i p s : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
     (hqv : q.emittedHead = some v) (cast : HonestHeadAt r (r.2.key v.signer) i p v)
     (slot : v.slot = s + 1)
-    (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
+    (_awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
     (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (early : evtTime r i < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) {P : Node}
     (rowsAll : ∀ x n p', n ≤ i → HonestCut r x (n + 1) →
@@ -482,14 +526,181 @@ theorem late_parent_viable
       (Header (Fintype.card V))}
     (hrw : stw.Reachable
       (epbsAC (Family.params (Reads.atCut r (r.2.key w.signer) (m + 1)))).genesisPayload)
-    (hfw : qw.frame = eraseFrame stw.toFrame)
+    (_hfw : qw.frame = eraseFrame stw.toFrame)
     (hsubw : stw.tree ⊆ (Reads.atCut r (r.2.key w.signer) (m + 1)).node.fg.tree)
-    {B C : Beacon (Fintype.card V)} (hB : B ∈ stw.tree) (hFB : stw.Anc stw.F B)
-    (hC : C ∈ stw.tree) (hpar : C.parent = some B.root)
+    {B C : Beacon (Fintype.card V)} (hB : B ∈ stw.tree) (_hFB : stw.Anc stw.F B)
+    (_hC : C ∈ stw.tree) (_hpar : C.parent = some B.root)
     (hBxB : Goldilocks.Anc (HonestBlocks r) Bx B) (hBlate : ¬ LateBlock r s Bx B)
     (hClate : LateBlock r s Bx C) :
     stw.IsViable B := by
-  sorry
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  obtain ⟨hil, hyi, -⟩ := honestHeadAt_iff.mp cast
+  have hinjH := honestBlocks_root_inj clean
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨r.2.key v.signer⟩
+  have hstH : (fgBeforeCall r (r.2.key v.signer) i p).tree ⊆ HonestBlocks r :=
+    fgBeforeCall_honestBlocks hv hil hyi
+  have hr := reachable_fgBeforeCall (r := r) (r.2.key v.signer) i p
+  -- the cast event of `w`
+  obtain ⟨ew, hew, hewt⟩ := cast_event r hv hqw hqww
+  have hml : m < r.2.events.length := (List.getElem?_eq_some_iff.mp hew).1
+  have hcm : r.2.cutTime (m + 1) = qw.time := by
+    simp only [Model.Run.cutTime, hew]; exact hewt
+  have hwc : r.2.point.HonestAt (r.2.key w.signer) (r.2.cutTime (m + 1)) := hcm ▸ hwh
+  have hwH : stw.tree ⊆ HonestBlocks r :=
+    fun _ h => store_subset_honestBlocks hv (Nat.succ_le_of_lt hml) hwc (hsubw h)
+  have hcut (j : Nat) (hj : j < r.2.events.length) : r.2.cutTime (j + 1) = evtTime r j := by
+    simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hj]
+  have hmit : evtTime r m ≤ evtTime r i := Family.evtTime_le_evtTime hv hmi.le hil
+  -- heights of `Bx`
+  have hBxh : ((fgBeforeCall r (r.2.key v.signer) i p).σ Bx.root).h + 2 =
+      (fgBeforeCall r (r.2.key v.signer) i p).hmax := by
+    by_contra hne
+    apply hBxv
+    rcases Nat.lt_or_ge ((fgBeforeCall r (r.2.key v.signer) i p).σ Bx.root).h
+      (fgBeforeCall r (r.2.key v.signer) i p).hmax with h1 | h1
+    · exact Or.inr ⟨by omega, Or.inl hjB⟩
+    · exact Or.inl h1
+  have hBx1 := ProtocolBlocks.hj_lt_h hr hBx
+  have hBxBw : stw.Anc Bx B := reachable_anc_of_honest_anc hinjH hrw hwH hBxB hB
+  have hBxw : Bx ∈ stw.tree := anc_mem_left hBxBw hB
+  have hσ : ∀ X, X ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree → X ∈ stw.tree →
+      (fgBeforeCall r (r.2.key v.signer) i p).σ X.root = stw.σ X.root := fun X h₁ h₂ =>
+    ProtocolBlocks.σ_eq_of_mem hr hrw hinjH hstH hwH h₁ h₂
+  have hBxσ := congrArg FG.ChainState.h (hσ Bx hBx hBxw)
+  have hbw : BoundTree stw.tree := by
+    have hN := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key w.signer) (m + 1))).2.1
+    exact boundTree_iff.mpr fun X hX Y hY => boundTree_iff.mp hN X (hsubw hX) Y (hsubw hY)
+  -- fewer than `q` validators faulty at `w`'s cut
+  let Hs : Set (Fin (Fintype.card V)) :=
+    {k | r.2.point.HonestAt (r.2.key k) (r.2.cutTime (m + 1))}
+  have hqw' : Hsᶜ.ncard <
+      (Family.params (Reads.atCut r (r.2.key w.signer) (m + 1))).toParams.fg.q := by
+    have hEq : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt (r.2.cutTime (m + 1))) : Set V) := by
+      ext k
+      simp [Hs, EnvPoint.HonestAt]
+    rw [hEq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · exact outage_fg_faults_lt hout (hl.cutTime_mono 0 (m + 1) (Nat.zero_le _)
+        (Nat.succ_le_of_lt hml)) (hl.cutTime_le_horizon (m + 1) (Nat.succ_le_of_lt hml))
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  -- an honest row of `w`'s store was released before `m` and is comparable with `P`
+  have rowsW : ∀ Y ∈ stw.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs →
+      CompatibleNodes r P ⟨a.T, .pending⟩ ∧ ∃ j < m, ∃ t o, r.2.SendsAt (r.2.key a.val) j t ∧
+        o ∈ r.2.releasesAt j ∧ o.msg = .data (.fg a) ∧
+        r.2.point.HonestAt (r.2.key a.val) (evtTime r j) := by
+    intro Y hY a ha haH
+    obtain ⟨j, hjm, t, o, hs, ho, hmsg⟩ :=
+      held_att_released_before_of_cut hv hn (Nat.succ_le_of_lt hml) (hsubw hY) ha haH
+    have hjE : r.2.point.HonestAt (r.2.key a.val) (evtTime r j) := fun hf => haH
+      (r.2.point.faultyAt_mono ((hcut j (by omega)).symm ▸
+        hl.cutTime_mono (j + 1) (m + 1) (by omega) (Nat.succ_le_of_lt hml)) hf)
+    exact ⟨rowsRun a j t o (hjm.trans hmi) hs ho hmsg hjE, j, hjm, t, o, hs, ho, hmsg, hjE⟩
+  obtain ⟨pr, ps⟩ := P
+  change Bx.root = pr at hBxr
+  subst hBxr
+  -- `hmax_w ≤ hmax − 1`
+  have hmaxw : stw.hmax + 1 ≤ (fgBeforeCall r (r.2.key v.signer) i p).hmax := by
+    by_contra hcon
+    obtain ⟨W₀, hW₀, hW₀h⟩ := (Goldilocks.Store.cache_invariants _ _ _ _ hrw).2.2.2.2.2.1
+    obtain ⟨Z, -, hZW, hZh, Y, hY, a, ha, haH, -, haT⟩ := entry_att_of_lt hrw hqw' hW₀
+      ((fgBeforeCall r (r.2.key v.signer) i p).hmax - 1) (by omega) (by omega)
+    obtain ⟨E, hE, hEW, hEh, hET⟩ := Goldilocks.Store.entry_at_height _ _ hrw hW₀
+      (h := (fgBeforeCall r (r.2.key v.signer) i p).hmax - 1) (by omega) (by omega)
+    have hstcoh := (Goldilocks.Store.accepted_tree _ _ _ stw hrw).2.1
+    have hZT : (stw.σ Z.root).Th = E.root := by
+      rcases Anc.total hstcoh hZW hEW with h | h
+      · exact (Healing.Th_eq_of_anc hrw h (by omega)).symm.trans hET
+      · exact (Healing.Th_eq_of_anc hrw h (by omega)).trans hET
+    obtain ⟨hcmp, j, hjm, t, o, hs, ho, hmsg, hjE⟩ := rowsW Y hY a ha haH
+    rw [haT, hZT] at hcmp
+    rcases hcmp with hPE | hEP
+    swap
+    · have := Healing.h_le_of_store_anc hrw (run_anc_in_store clean hrw hwH (hwH hE) hBxw hEP)
+      omega
+    have hBxE : stw.Anc Bx E := run_anc_in_store clean hrw hwH (hwH hBxw) hE hPE
+    have hEs : E.slot ≤ w.slot := castCut_slot_le hv hqw hqww E (hsubw hE)
+    rcases Nat.lt_or_ge s E.slot with hEcur | hEold
+    · -- a current-slot entry is the top block itself
+      rcases AC.slot_lt_of_store_anc hbw hEW with rfl | hlt
+      · omega
+      · have := castCut_slot_le hv hqw hqww W₀ (hsubw hW₀)
+        omega
+    by_cases hEe : EarlyHeld r s E
+    · -- an early entry reaches `y`'s call store, against `hnone`
+      have hFBx : Goldilocks.Anc (HonestBlocks r) (fgBeforeCall r (r.2.key v.signer) i p).F Bx :=
+        run_anc_honest clean (hstH (Goldilocks.Store.cache_invariants _ _ _ _ hr).1) (hstH hBx)
+          floor
+      obtain ⟨x, k, hk, hx, hDk, hkt⟩ := earlyHeld_iff.mp hEe
+      have hEst := relay_into_store clean post hq hqv cast slot restore hk hx hDk hkt
+        (hFBx.trans (Goldilocks.Anc.mono hwH hBxE))
+      refine hnone ⟨E, hEst, reachable_anc_of_honest_anc hinjH hr hstH
+        (Goldilocks.Anc.mono hwH hBxE) hEst, ?_, hPE, Or.inr hEe⟩
+      have := congrArg FG.ChainState.h (hσ E hEst hE)
+      omega
+    -- a late entry seeds an earlier late cast, against minimality
+    have hlate : LateBlock r s Bx E := lateBlock_iff.mpr
+      ⟨Goldilocks.Anc.mono hwH hBxE, fun h => by subst h; omega, hEold, hEe⟩
+    obtain ⟨b, k, hb, hkj, hbT⟩ := released_row_supporter clean hout hs ho hmsg hjE
+    rw [haT, hZT] at hbT
+    have hbt := emittedAt_time hv hb
+    have hkl : k < r.2.events.length := by omega
+    have hkt : r.2.cutTime (k + 1) ≤ evtTime r i := (hcut k hkl).symm ▸
+      Family.evtTime_le_evtTime hv (by omega) hil
+    rcases lt_trichotomy b.slot (s + 1) with hbs | hbs | hbs
+    · -- an older-slot supporter held `E` by `ts s + Δ`
+      apply hEe
+      obtain ⟨qb, hqb, hqbb, hbh⟩ := emittedAt_iff.mp hb
+      obtain ⟨Tb, hTb, hTbr⟩ := emitted_target_held hv hqb hqbb
+      obtain ⟨eb, heb, hebt⟩ := cast_event r hv hqb hqbb
+      have hkc : r.2.cutTime (k + 1) = qb.time := by
+        simp only [Model.Run.cutTime, heb]; exact hebt
+      have hbc : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime (k + 1)) := hkc ▸ hbh
+      have hsubb := store_subset_honestBlocks hv (Nat.succ_le_of_lt hkl) hbc
+      have hrb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key b.signer) (k + 1))).1
+      have hbT' : RunExtends r ⟨E.root, .pending⟩ ⟨Tb.root, b.target.status⟩ := by
+        rw [hTbr]; exact hbT
+      have hETb := run_anc_in_store clean hrb hsubb (hwH hE) hTb hbT'
+      refine earlyHeld_iff.mpr ⟨r.2.key b.signer, k + 1, Nat.succ_le_of_lt hkl, hbc,
+        anc_mem_left hETb hTb, ?_⟩
+      have h1 : (b.slot : Time) ≤ s := by exact_mod_cast (show b.slot ≤ s by omega)
+      have h2 := mul_le_mul_of_nonneg_left h1 (show (0 : Time) ≤ 4 * r.1.ΔAC by linarith)
+      linarith [hbt.2]
+    · exact hfirst k (by omega) (lateCast_iff.mpr ⟨b, hb, hbs, E, hlate, hbT⟩)
+    · have h1 : ((s + 2 : Nat) : Time) ≤ b.slot := by exact_mod_cast hbs
+      have h2 := mul_le_mul_of_nonneg_left h1 (show (0 : Time) ≤ 4 * r.1.ΔAC by linarith)
+      push_cast at early h2
+      nlinarith
+  -- `h(B) ≥ hmax − 2`
+  have hBh : (fgBeforeCall r (r.2.key v.signer) i p).hmax ≤ (stw.σ B.root).h + 2 := by
+    have := Healing.h_le_of_store_anc hrw hBxBw
+    omega
+  by_cases hge : stw.hmax ≤ (stw.σ B.root).h
+  · exact Or.inl hge
+  have hhb := (Goldilocks.Store.cache_invariants _ _ _ _ hrw).2.2.2.2.1 B hB
+  refine Or.inr ⟨by omega, ?_⟩
+  have hjw := ProtocolBlocks.hj_lt_hmax_of_reachable hrw
+  by_cases hjlt : stw.hj + 1 < stw.hmax
+  · exact Or.inl hjlt
+  right
+  -- `stw.hj = hmax − 2`: the justification is honestly attested, so `J_w ⪯ Bx`
+  rcases ProtocolBlocks.J_self_entry hrw with ⟨-, h0⟩ | ⟨hJh, hJT⟩
+  · omega
+  have hJw := (Goldilocks.Store.cache_invariants _ _ _ _ hrw).2.1
+  obtain ⟨Yj, hYj, aj, haj, hajH, -, hajT⟩ := ProtocolBlocks.J_honest_att hrw hqw'
+    (H := stw.hj - 1) (by omega)
+  obtain ⟨hcmp, -⟩ := rowsW Yj hYj aj haj hajH
+  rw [hajT] at hcmp
+  rcases hcmp with hPJ | hJP
+  · have hBxJ : stw.Anc Bx stw.J := run_anc_in_store clean hrw hwH (hwH hBxw) hJw hPJ
+    have hTh := Healing.Th_eq_of_anc hrw hBxJ (by omega)
+    obtain ⟨⟨E, hE, hEr, hEBx, -⟩, -⟩ :=
+      Goldilocks.Store.entry_state_of_source _ _ _ stw hrw Bx hBxw
+    obtain rfl : E = stw.J := (Goldilocks.Store.accepted_tree _ _ _ stw hrw).2.1.1 hE hJw
+      (hEr.trans (hTh.symm.trans hJT))
+    exact hEBx.trans hBxBw
+  · exact (run_anc_in_store clean hrw hwH (hwH hJw) hBxw hJP).trans hBxBw
 
 open Classical in
 /-- **Step 3: there is no first late cast.** At the first late cast `w`, the lowest late block
