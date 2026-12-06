@@ -21,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WindowStatusCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -537,6 +538,61 @@ theorem walkDomain_status_witness {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
       ⟨B, hBt, hBr, Or.inr ⟨rfl, C, hsub hCS, rfl, hbind⟩⟩
     exact (Relation.ReflTransGen.single hstep).trans
       (extends_pending_of_anc_sub (fun _ hw => hw) hBound hCW)
+
+/-- Lift a status witness from a recorded walk domain to the logged store of that cast. -/
+theorem castDomain_status_witness (hv : (epbsSystem ep V).Valid r)
+    {a : HeadVote (Fintype.card V)} {i : Nat} (ha : EmittedAt r a i)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) i)
+    (hqa : q.emittedHead = some a) {aq x : Node} {dq : Node → Prop}
+    (hd : q.walkDomain = some (aq, dq)) (hx : dq x) (hst : x.status ≠ .pending) :
+    ∃ p, p < (eventLog r (r.2.key a.signer) i).length ∧
+      let st := fgBeforeCall r (r.2.key a.signer) i p
+      ∃ W ∈ st.tree, st.IsViable W ∧
+        (W.root = x.root ∨ RunExtends r x ⟨W.root, .pending⟩) := by
+  obtain ⟨p, e, _, he, _, _, hfr⟩ := cast_call_store hv hq hqa
+  obtain ⟨st, hstFrame, hsub, _, _, _, _, _⟩ := castFrame_facts hv hq hqa
+  have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key a.signer) (i + 1))).2.1
+  have hBound : BoundTree q.frame.tree := by
+    rw [hstFrame]
+    exact boundTree_erase (boundTree_iff.mpr fun C hC P hP =>
+      boundTree_iff.mp hb C (hsub hC.1) P (hsub hP.1))
+  obtain ⟨A, _, _, _, _, _, hWalk, _⟩ := walkInput_of_head_cast r hv hq hqa
+  obtain ⟨W, _, hWV, hWx⟩ := walkDomain_status_witness (A := A) hWalk hBound hd hx hst
+  rw [hfr] at hWV
+  obtain ⟨W₀, hW₀, rfl⟩ := hWV
+  refine ⟨p, (List.getElem?_eq_some_iff.mp he).1, W₀, hW₀.1, hW₀.2.2, ?_⟩
+  rcases hWx with h | h
+  · exact Or.inl h
+  have hi := emittedAt_lt_length hv ha
+  obtain ⟨q', hq', hqa', hhon⟩ := emittedAt_iff.mp ha
+  obtain ⟨e', he', ht⟩ := cast_event r hv hq' hqa'
+  have hCut : r.2.cutTime (i + 1) = q'.time := by
+    simpa only [Model.Run.cutTime, he'] using ht
+  exact Or.inr (runExtends_of_tally hv hi (hCut ▸ hhon) hq h)
+
+/-- A binding witness in a served window transports its status into a later cast's
+recorded domain, including the immediate successor cast. -/
+theorem castDomain_status_of_binding_witness {g z lo hi : Time} {M : Nat} {top : Prop}
+    {J W : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hn : NetService r g z)
+    (hW : FrameWindow r lo hi M top J)
+    {a b : HeadVote (Fintype.card V)} {i j p : Nat} (ha : EmittedAt r a i) (hb : EmittedAt r b j)
+    (hab : a.slot < b.slot) (hg : g ≤ slotStart r a.slot) (hjz : evtTime r j ≤ z)
+    (hil : lo ≤ evtTime r i) (hih : evtTime r i ≤ hi)
+    (hjl : lo ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    (hp : p < (eventLog r (r.2.key a.signer) i).length)
+    (hWi : W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree)
+    (hV : (fgBeforeCall r (r.2.key a.signer) i p).IsViable W)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key b.signer) j)
+    (hqb : q.emittedHead = some b) {x : Node} (hx : ∃ P ∈ q.frame.tree, P.root = x.root)
+    (hWx : RunExtends r x ⟨W.root, .pending⟩) {aq : Node} {dq : Node → Prop}
+    (hd : q.walkDomain = some (aq, dq)) : dq x := by
+  obtain ⟨hL, hWs, k, hkj, hWk, hk⟩ :=
+    viableWitness_stored_before_cast_freeze hh hn hW ha hb hab hg hjz hil hih hjl hjh hp hWi hV
+  obtain ⟨q', hq', hqb', hhon⟩ := emittedAt_iff.mp hb
+  have hjb := (head_cast_sends hh.1.1 hq' hqb').2.1 ▸ hhon
+  exact windowStatus_domain_below_seed hh.1 hW hL
+    (horizon_faults_below_intersection hh.2.2.2.1.1) hq hqb hjb hjl hjh hkj hWk
+    (by omega) hWs hx hWx hk aq dq hd
 
 /-- Later honest ballots extend the fixed effective target of every written lock. -/
 abbrev X1Eff (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time) : Prop :=
