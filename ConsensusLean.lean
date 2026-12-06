@@ -358,6 +358,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
