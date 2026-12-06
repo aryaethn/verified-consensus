@@ -4,6 +4,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFram
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularSupport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.OptimisticWitness
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularTransfer
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -276,5 +278,74 @@ theorem PU.vote_head_classification_of_window_atWith
   · intro l hl hold L hL hLr hstrict
     exact live_old_lock_witness_of_window_atWith facts crossing hrun hac hinput hcoh
       hframe geometry hhorizon hbudget hy hc hihi hrs hwarm hpos hl hold hL hLr hstrict
+
+/-- An actual regular write and early viable call supply the first vote transfer.
+Synchrony is needed only through the finite receiving horizon. -/
+theorem Growing.regular_next_votes_of_early_call_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    {acini : Fin sp.n → AC.ACState sp.n} {CK : AC.CommitteeDict sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK tr.projAC H) (hTK : AC.CommitteeTAt CK tr.projAC H)
+    (hsize : ∀ s, (CK.committee s).ncard = sp.committeeSize)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {lo hi g : Time} {M s : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi tr H)
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H (tr.time j) → lo ≤ tr.time j → tr.time j ≤ hi →
+      ∀ cfg S root k, facts.Counted y j cfg S root k → facts.LiveBudget cfg hi)
+    (hsync : ∀ a b, g ≤ a → b ≤ hi →
+      SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H) a b tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < AC.gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → AC.gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < AC.gbar g + 2 * sp.Δ)
+    (hg : AC.gbar g ≤ sp.ts s)
+    (hslow : AC.gbar g ≤ sp.ts ((s : Int) - sp.k + 1))
+    (hlo : lo ≤ sp.ts (s + 1 : Nat))
+    {D Q : AC.Blk sp.n (List (FG.Att sp.n))}
+    {x : Fin sp.n} {c : Nat} (hx : x ∈ H (tr.time c))
+    (horigin : (∃ CV, AC.FastUpdateAt tr.projAC x c s D CV) ∨
+      AC.SlowLockAt tr.projAC x c s D)
+    (hchi : tr.time c ≤ hi) (hDQ : Anc (tr.HonestBlocksAt H) D Q)
+    {w : Fin sp.n} {a : Nat} (hw : w ∈ H (tr.time a))
+    (halo : lo ≤ tr.time a) (hahi : tr.time a ≤ hi)
+    {ellw : ACLabel (goldilocksNode sp)} (ha : tr.projAC.CallAt w a ellw)
+    (hat : tr.time a < sp.ts s + 2 * sp.Δ) (hv : Q ∈ ellw.frame.viableHeads)
+    (hf : ∀ y i ell e, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ell e →
+      e.msg.slot = s + 1 → tr.time i ≤ hi →
+      AC.FaultBoundK CK s tr.projAC (H (tr.time i)) (tr.time i) ∧
+        2 * (CK.committee (s + 1) ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize) :
+    ∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ hi →
+      e.msg.slot = s + 1 → AC.VoteExtends (tr.HonestBlocksAt H) e.msg D := by
+  have hwriter : tr.time c = sp.ts s + 6 * sp.Δ := by
+    rcases horigin with ⟨CV, ell, C, hu, _⟩ | ⟨ell, C, hu, _⟩
+    · exact hu.2.2.1
+    · exact hu.2.2.1
+  have hsync0 := hsync g (sp.ts s + 2 * sp.Δ) le_rfl (by
+    linarith [sp.toParams.hΔ])
+  apply PU.regular_next_votes_of_windowWitness_atWith hac hPK hTK hsize
+    hsync hcatch hg hslow hx horigin hchi hDQ ?_ hf
+  intro y i ell e hy hc hs hib
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hslot := (AC.castAt_specU hr.toU hy (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)).2.1
+  change e.msg.slot = sp.slot (tr.time i) at hslot
+  have hti : sp.ts (s + 1 : Nat) ≤ tr.time i :=
+    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).mpr (by rw [← hslot, hs])
+  exact viableHead_receives_atWith facts crossing hrun hac hinput hcoh hframe geometry
+    hhorizon hbudget hsync0 hcatch hg hw hy halo hahi (hlo.trans hti) hib ha hat hv hc hs
 
 end Consensus.Goldilocks.Healing
