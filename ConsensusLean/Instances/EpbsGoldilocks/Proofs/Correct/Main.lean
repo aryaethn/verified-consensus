@@ -216,8 +216,6 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
       WarmWindowInputs r g s₀ N M top J)
-    (adjacentViews : ∀ (r : (epbsSystem ep V).Run) g a u z,
-      CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → AdjacentViews r u z)
     (covers : ∀ (r : (epbsSystem ep V).Run) g a i B z, CleanRun r →
       (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
@@ -225,38 +223,37 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (healthyProposal : ∀ (r : (epbsSystem ep V).Run) g a i B z,
       CleanRun r → (∃ avail, Admissible ep r avail) →
       HonestProposal r i B → ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
-      DrainedAt ep r g a B.slot z → max g 0 + 6*r.1.ΔAC ≤ evtTime r i →
-      ∀ y t, evtTime r i + 6*r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
-        RunExtends r ⟨B.root,.pending⟩ (confirmedRead r y t))
-    (healthyFinalized : ∀ (r : (epbsSystem ep V).Run) g (X : ℕ+), 3*ep.fgSlots ≤ ep.timeout →
+      DrainedAt ep r g a B.slot z → max g 0 + 6 * r.1.ΔAC ≤ evtTime r i →
+      ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+        RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t))
+    (healthyFinalized : ∀ (r : (epbsSystem ep V).Run) g (X : ℕ+), 3 * ep.fgSlots ≤ ep.timeout →
       HealthyRun r g →
       let S := epbsSystem ep V
       let K := epbsContract ep
       S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r →
       ∀ s, 0 < s → S.heal K .final X g r < slotStart r s →
-      (∀ j ∈ [0, ep.fgSlots, 2*ep.fgSlots, 3*ep.fgSlots],
+      (∀ j ∈ [0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots],
         Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
-          (s+j) (S.cDur K r) (slotStart r (s+j)) r.1.ΔAC) →
-      ∀ T, slotStart r (s+3*ep.fgSlots) + r.1.ΔAC ≤ T → T ≤ r.2.horizon →
+          (s + j) (S.cDur K r) (slotStart r (s + j)) r.1.ΔAC) →
+      ∀ T, slotStart r (s + 3 * ep.fgSlots) + r.1.ΔAC ≤ T → T ≤ r.2.horizon →
       ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
         ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
         ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
 
 include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead outage
-  windowFastCarry warm adjacentViews covers healthyProposal healthyFinalized unan
+  windowFastCarry warm covers healthyProposal healthyFinalized unan
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
 (`acHealing_report_follow_of_window_warm`), the heal after a reset from Joint's
-`heal_after_reset_of_drained` (named input `adjacentViews`), the healed read point's `healed`
+`heal_after_reset_of_drained` (no named input), the healed read point's `healed`
 field from `healthyReadPoint_healed` (named input `covers`), and source HEAD unanimity for both
 parent-transfer gaps from `heads_target_proposal_of_drained` (no named input). -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
       (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
     fun r g a u z hc ha hd => heal_after_reset_of_drained r g a u z hc ha hd
-      (adjacentViews r g a u z hc ha hd)
   have healthy : HealthyReadPoint ep V :=
     ⟨healthyReadPoint_healed covers, healthyProposal, healthyFinalized⟩
   have heads : ∀ (r : (epbsSystem ep V).Run) g a z u i (C : Beacon (Fintype.card V)),
