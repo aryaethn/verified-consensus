@@ -82,15 +82,15 @@ def RunCoverage : Prop :=
 def ValsetBindings : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
     (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A), K.toCapabilityContract.advertisement V = some C →
+    (K : DynamicContract S A), DynamicPremises S A V cfg C K →
     let F := AsChainShape.dynamicAdapter S cfg C
     Valset.DynamicExtractionFaithful C F ∧ ∀ M ∈ C.supports,
       let sys := Sys (F.shape M) V
       (∃ B : Valset.ExecutionBinding sys M (F.interface M),
         B.toExecutionData = F.execution M) ∧
-      sys.HoldsAlways (Valset.Bind sys M (F.interface M)) ∧
-      sys.HoldsAlways (Valset.ReadBinding sys (F.interface M)) ∧
-      sys.HoldsAlways (Valset.PathBinding sys (F.interface M)) ∧
+      sys.Holds (fun _ => True) (Valset.Bind sys M (F.interface M)) ∧
+      sys.Holds (fun _ => True) (Valset.ReadBinding sys (F.interface M)) ∧
+      sys.Holds (fun _ => True) (Valset.PathBinding sys (F.interface M)) ∧
       Valset.Adequate sys (shapeProgress (F.shape M) V) (F.interface M)
 
 /-- Idle guards are a concrete engine obligation, independent of service timing. -/

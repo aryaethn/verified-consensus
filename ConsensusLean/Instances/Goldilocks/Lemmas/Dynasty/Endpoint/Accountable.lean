@@ -289,14 +289,8 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
   change right = preB ++ BB :: sufB at eqB
   change ¬ (preA ++ [BA]).IsPrefix right at missingA
   change ¬ (preB ++ [BB]).IsPrefix left at missingB
-  have pathA := counted_source_onReadPath S P run hn .finalized u i left (by
-    change AsChainShape.resolveChain S P run hn (I.readChain run .finalized u i) = _
-    rw [rootsA]
-    exact resolve_held_chain S P run hn valid collision u i hi hu left heldA) countA p useA
-  have pathB := counted_source_onReadPath S P run hn .finalized v k right (by
-    change AsChainShape.resolveChain S P run hn (I.readChain run .finalized v k) = _
-    rw [rootsB]
-    exact resolve_held_chain S P run hn valid collision v k hk hv right heldB) countB p useB
+  have pathA := counted_source_onReadPath S P run hn .finalized u i left rfl countA p useA
+  have pathB := counted_source_onReadPath S P run hn .finalized v k right rfl countB p useB
   refine ⟨srcA, srcB, stored_source_bound S cfg C A K hC M hM run hn valid collision
     u i hi hu a.F.root p capA, stored_source_bound S cfg C A K hC M hM run hn valid collision
     v k hk hv b.F.root p capB, rfl, ledgerEq.1, rootsA.symm, rootsB.symm, pathA, pathB, ?_, ?_, ?_⟩
