@@ -269,6 +269,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Regul
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WarmLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WindowStatusCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallFloorWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastProposal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
