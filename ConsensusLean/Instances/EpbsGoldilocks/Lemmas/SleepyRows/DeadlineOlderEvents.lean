@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposerCoverSleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OlderEventCover
 
 /-! # Earlier events are compatible with a held Sleepy proposal
 
@@ -22,39 +23,6 @@ namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
-open Classical in
-/-- **An earlier confirmation is in the proposer's frame and covered in its slot-`s` view**: a set
-of the view's participants, each an equivocator, a supported local extender, or honest at the
-proposal with every held ballot above `x`, outnumbers the participants outside it or equivocating.
-A confirmation at or below the proposer's finalized block (`hxF` fails) is below the proposal
-directly. -/
-theorem olderEvent_cover_of_sleepy (hrun : SleepyRun r)
-    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
-    {i s : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hs : C.slot = s + 1)
-    (hready : ReadyRead ep r (r.2.key C.proposer) (evtTime r i))
-    (hhold : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC))
-    {y : V} {j p t : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
-    (hx : SlottedConfirmation r y j p t x) (ht : t ≤ s)
-    (hj : evtTime r j ≤ 4 * r.1.ΔAC * C.slot)
-    (hfirst : ∀ z, EventWithin r j z → CompatibleNodes r z ⟨C.root, .pending⟩)
-    (hxF : ¬ RunExtends r x ⟨(Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
-      (4 * r.1.ΔAC * C.slot)).node).F.root, .pending⟩) :
-    (∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
-        (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = x.root ∧ B.slot < C.slot ∧
-      (x.status ≠ .pending → B.slot + 1 < C.slot)) ∧
-    let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
-    let sp := Family.params L
-    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-    let W := AC.views sp (eraseState L.node.ac) Φ (4 * r.1.ΔAC * C.slot) true
-    ∃ S : Finset (Fin sp.n), (∀ k ∈ S, k ∈ W.participants ∧
-        (1 < (W.held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
-          (∃ a ∈ W.held, a.signer = k ∧ a ∈ W.support ∧ Extends Φ x a.target) ∨
-          (r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * C.slot) ∧
-            ∀ a ∈ W.held, a.signer = k → RunExtends r x a.target))) ∧
-      (W.participants.filter fun k => k ∉ S ∨
-        1 < (W.held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := by
-  sorry
-
 /-- **The proposer's walk domain contains the line above an earlier confirmation.** -/
 theorem olderEvent_domain_of_sleepy (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
@@ -73,6 +41,28 @@ theorem olderEvent_domain_of_sleepy (hrun : SleepyRun r)
           (4 * r.1.ΔAC * C.slot)).node))
         (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
           (4 * r.1.ΔAC * C.slot)).node)).tree w := by
+  sorry
+
+/-- **The proposer's unexpired locks are comparable with an earlier confirmation** in its read
+frame (the `hLocks` premise of `proposerStatusCover_of_sleepy`): each lock target is anchored below
+an event (`locksAnchored`), and events are pairwise compatible (`sleepy_eventSafety`). -/
+theorem proposerLocks_comparable_of_sleepy (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C)
+    (hready : ReadyRead ep r (r.2.key C.proposer) (evtTime r i))
+    (hhold : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i + r.1.ΔAC))
+    {y : V} {j p t : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
+    (hx : SlottedConfirmation r y j p t x) (hj : evtTime r j ≤ 4 * r.1.ΔAC * C.slot)
+    (hxΦ : ∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+      (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = x.root) :
+    ∀ l ∈ (eraseState (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node.ac).locks, C.slot ≤ l.expiry →
+      (∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = l.target.root) →
+      Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)) x l.target ∨
+      Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)) l.target x := by
   sorry
 
 /-- **Every event before a deadline cast of a held proposal's slot is compatible with it**, when
