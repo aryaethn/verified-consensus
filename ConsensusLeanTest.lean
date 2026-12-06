@@ -185,3 +185,5 @@ public import ConsensusLeanTest.Shape.Leaks
 public import ConsensusLeanTest.Shape.Realizable
 public import ConsensusLeanTest.Shape.Vacuity
 public import ConsensusLeanTest.Tactic.LinarithFrontEnd
+
+set_option linter.style.longFile 0  -- generated import-only root: length grows with the library

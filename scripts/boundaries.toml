@@ -40,7 +40,8 @@ forbidden_imports = ["Mathlib", "Mathlib.Tactic"]
 # The checked libraries. A lib's root module is its name, and its name is its check-decls scope (step 3).
 # `default`: exactly the lakefile defaultTargets. `test_driver`: the lakefile testDriver.
 # `root_lists_all`: the lib is the root plus every file under its directory, and the root (generated:
-# `lake exe mk_all --lib <name> --module`) imports every other module; otherwise the lib is one module.
+# `scripts/mk-roots.sh` for the default and test libraries) imports every other module;
+# otherwise the lib is one module.
 [[lib]]
 name = "ConsensusLean"
 default = true
