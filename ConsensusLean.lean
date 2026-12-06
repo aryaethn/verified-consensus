@@ -363,6 +363,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtecti
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.SameSlotWriterSupport
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.WalkHeadWitness
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
