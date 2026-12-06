@@ -282,6 +282,12 @@ to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution"]
 reason = "The selected outage replay provider takes the actual held store execution. Exact source and target module only."
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedAnchorStep"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution"]
+reason = "Healthy strict-height step uses the store-level anchor adapter. The selected anchor step exposes its actual held-store execution witness. Exact source and target modules only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry"]
