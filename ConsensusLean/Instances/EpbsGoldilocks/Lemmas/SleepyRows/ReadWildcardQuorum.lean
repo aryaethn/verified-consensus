@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWildcardCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -21,6 +22,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainProof
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 
 /-! # The score margin for a same-slot FULL read -/
 
@@ -257,6 +262,93 @@ theorem readWildcardCover_of_optimistic_atCut {ep : EpbsParams} {V : Type}
     (hS a ha).1 (hS a ha).2 hx
   rw [hslot] at hh hs
   exact ⟨a, hh, rfl, hs, he⟩
+
+open Classical in
+/-- From the selection's cutoff to the next cutoff, a ready reader scores the
+original optimistic tally. Its awake window excludes a restart since selection. -/
+theorem readWildcardCover_of_sameSlot_confirmation {ep : EpbsParams} {V : Type}
+    [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
+    {y : V} {j p k s : Nat} (hjk : j < k) (hk : ReadyCut r y k) {x : Node}
+    (hc : SlottedConfirmation r y j p s x)
+    (hslot : s = (Family.params (Reads.atCut r y j)).slot (evtTime r j))
+    (hlo : 4 * r.1.ΔAC * s + 2 * r.1.ΔAC ≤ (Reads.atCut r y k).time)
+    (hhi : r.2.cutTime k < 4 * r.1.ΔAC * s + 6 * r.1.ΔAC)
+    (hx : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, X.root = x.root) :
+    ReadWildcardCover r y k x := by
+  have hv := sleepy.1.1
+  obtain ⟨e, he, ℓ, hℓ, hc'⟩ := slottedConfirmation_iff.mp hc
+  rcases hc' with ⟨t, ht, htk, rfl, -⟩ | ⟨-, U, hU, hselect⟩
+  · have htq := (mem_talliesAt_iff hv).mpr ⟨p, e, he, tallyDelta_eq e ▸ ht⟩
+    obtain ⟨-, -, -, -, A, hreg, -⟩ := Family.regular_event hv y htq htk
+    have hcallTime := (tally_frame_retained r.2 hv y j hc.event_lt_length t htq).1
+    have ht' : evtTime r j = _ := hcallTime.symm.trans (AC.regTally_iff.mp hreg).1
+    let sp := Family.params (Reads.atCut r y j)
+    have law := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    have ht0 : 0 ≤ evtTime r j :=
+      law.cutTime_zero ▸ law.cutTime_mono 0 (j + 1) (Nat.zero_le _) hc.event_lt_length
+    have hn : (t.slot + 1 : Nat) ≤ sp.slot (evtTime r j) := by
+      apply Int.ofNat_le.mp
+      apply (ProtocolBlocks.ts_le_iff_le_slot sp ht0 _).mp
+      rw [ht']
+      exact le_add_of_nonneg_right (mul_nonneg (by decide : (0 : Int) ≤ 2) r.1.ΔAC_pos.le)
+    change (t.slot + 1 : Nat) ≤ (Family.params (Reads.atCut r y j)).slot (evtTime r j) at hn
+    omega
+  have hpos : 0 < s := by
+    have h := hselect
+    simp only [Confirmation.optimisticSelect] at h
+    split at h
+    · rename_i hgate
+      exact hslot ▸ hgate.2.1
+    · contradiction
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hpos)
+  have hno : ∀ i, j + 1 ≤ i → i < k → ∀ w, r.2.events[i]? ≠ some (.restart y w) := by
+    intro i hji hik w hi
+    have law := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    have ht : evtTime r i = w := Family.evtTime_of hi
+    have hw : w ≤ r.2.cutTime k := by
+      rw [← ht]
+      exact law.cutTime_mono (i + 1) k (by omega) hk.1
+    have hready : ReadyRead ep r y (r.2.cutTime k) :=
+      ⟨law.cutTime_zero ▸ law.cutTime_mono 0 k (Nat.zero_le _) hk.1,
+        law.cutTime_le_horizon k hk.1, hk.2⟩
+    have hrew := ready_restart_event_le hv hready hi hw
+    have hlow := (slottedConfirmation_time hv hc).1.trans
+      (Family.evtTime_le_evtTime hv (show j ≤ i by omega) (List.getElem?_eq_some_iff.mp hi).1)
+    rw [ht] at hlow
+    have hΔ := r.1.ΔAC_pos
+    have hstart : 0 < 4 * r.1.ΔAC * (m + 1 : Nat) := by positivity
+    exact (not_lt_of_ge hrew) (max_lt hstart (by linarith) |>.trans_le hlow)
+  obtain ⟨q, hq, -, hkind, hframe, htime, hqs, hheads, -, -⟩ :=
+    optimistic_quorum_at_call hv he hℓ hU hselect
+  have hconf : Compat.Confirms (Family.params (Reads.atCut r y j)) q x := by
+    let sp := Family.params (Reads.atCut r y j)
+    refine Compat.confirms_iff.mpr (Or.inr ⟨hkind, AC.joined sp U (evtTime r j),
+      AC.veto sp U (eraseFrame ℓ.frame) (evtTime r j), ?_⟩)
+    rw [hheads, hframe, htime, hqs]
+    exact hselect
+  exact readWildcardCover_of_optimistic_atCut sleepy (by omega) ⟨hk.1, hk.2.1⟩ hno
+    hq hkind (hqs.trans hslot.symm) hconf hlo hhi hx
+
+/-- The wildcard branch of the same-slot FULL case for reads whose clock and cut
+are still in the selection's scoring interval. -/
+theorem sameSlotRead_wildcard_between_cutoffs {ep : EpbsParams} {V : Type}
+    [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
+    (hfr : AnchoredFrames r)
+    (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
+      CompatibleNodes r x y)
+    {y : V} {j p i k s : Nat} (hji : j < i) (hik : i ≤ k)
+    (hi : ReadyCut r y i) (hk : ReadyCut r y k)
+    (hc : SlottedConfirmation r y j p s (confirmedReadAtCut r y i))
+    (hslot : s = (Family.params (Reads.atCut r y j)).slot (evtTime r j))
+    (hlo : 4 * r.1.ΔAC * s + 2 * r.1.ΔAC ≤ (Reads.atCut r y k).time)
+    (hhi : r.2.cutTime k < 4 * r.1.ΔAC * s + 6 * r.1.ΔAC)
+    (hfloor : ¬ RunExtends r (confirmedReadAtCut r y i)
+      ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩) :
+    ReadWildcardCover r y k (confirmedReadAtCut r y i) := by
+  obtain ⟨B, hB, hBr, -⟩ :=
+    readDomainAt_iff.mp (readDomainAt_of_sleepy sleepy hfr hsafe) y i k hik hi hk hfloor
+  exact readWildcardCover_of_sameSlot_confirmation sleepy (hji.trans_le hik) hk hc hslot hlo hhi
+    ⟨B, Goldilocks.Frame.viableTree_subset hB, hBr⟩
 
 end Consensus.EpbsGoldilocks
 
