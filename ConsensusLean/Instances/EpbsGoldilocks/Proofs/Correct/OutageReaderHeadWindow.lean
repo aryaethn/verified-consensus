@@ -14,6 +14,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageHolderCastResolved
 import Mathlib.Tactic.Ring
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -267,8 +268,8 @@ deadline; post-stop service delivers it, its target block and, for a FULL target
 envelope to the reader strictly before the support cutoff, so it is in the support of the
 reader's scored-slot ⊤ view at the cut. -/
 theorem head_holder_cast_resolved {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
-    (clean : CleanRun r) (adm : Admissible ep r avail) {T b₀ b₁ : Time}
-    (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
+    (clean : CleanRun r) (_adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) (_pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     {y : V} {t : Time} (hy : ReadyRead ep r y t) (ht : b₁ + 9 * r.1.ΔAC ≤ t) :
     let k := ((epbsSystem ep V).trace r).endCut t
     let L := Reads.atCut r y k
@@ -280,9 +281,76 @@ theorem head_holder_cast_resolved {r : (epbsSystem ep V).Run} {avail : PayloadId
     let R := (r.2.point.retain t).readyAt c t
     let H := (r.2.sel (.c1 σ)).filter fun q => r.2.key q ∈ R
     let Φ := Goldilocks.Node.frame L.node
+    ∀ {a : Node}, Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    (∀ q ∈ H, ∀ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i → v.signer = q →
+      v.slot = σ → RunExtends r a v.target) →
     ∀ q ∈ H, ∃ (v : HeadVote (Fintype.card V)) (i : Nat), EmittedAt r v i ∧ v.signer = q ∧
       v.slot = σ ∧ v ∈ (L.node.ac.headView Φ σ ⊤).support := by
-  sorry
+  intro k L sp s σ η c R H Φ a hFa carry q hq
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+  have hfacts : outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < σ ∧
+      t - 6 * r.1.ΔAC < 4 * r.1.ΔAC * (σ : Int) ∧ 4 * r.1.ΔAC * (σ : Int) + r.1.ΔAC ≤ t :=
+    head_scoredSlot_gt_restored hv hout hy ht hn
+  obtain ⟨hj, hlow, hup⟩ := hfacts
+  obtain ⟨m, hm⟩ : ∃ m, σ = m + 1 := ⟨σ - 1, by omega⟩
+  -- the read clock is past the scored slot's support cutoff, and not after the read
+  have hkl : k ≤ r.2.events.length :=
+    Nat.findGreatest_le (P := fun n => r.2.cutTime n ≤ t) r.2.events.length
+  have hLt : L.time ≤ t := by
+    have aux : ∀ k', k' ≤ r.2.events.length → (Reads.atCut r y k').time ≤ r.2.cutTime k' := by
+      intro k' hk'
+      obtain ⟨-, -, htk, -, -⟩ := Family.key_time_queuedHeads r hv y hk'
+      cases k' <;> exact htk
+    exact (aux k hkl).trans (cutTime_endCut_le hv hy.1)
+  have hL0 : 0 ≤ L.time := by
+    obtain ⟨-, h0, -, -, -⟩ := Family.key_time_queuedHeads r hv y hkl
+    exact h0
+  have hσd : σ = if sp.ts s + 2 * sp.Δ ≤ L.time then s else s - 1 := rfl
+  have hupd : 4 * r.1.ΔAC * (σ : Int) + 2 * r.1.ΔAC ≤ t := by
+    refine le_trans ?_ hLt
+    have hsL : 4 * r.1.ΔAC * (s : Int) ≤ L.time :=
+      (ProtocolBlocks.ts_le_iff_le_slot sp hL0 (s : Int)).mpr le_rfl
+    by_cases hcut : sp.ts s + 2 * sp.Δ ≤ L.time
+    · simp only [hcut, ↓reduceIte] at hσd
+      rw [hσd]; exact hcut
+    · simp only [hcut, ↓reduceIte] at hσd
+      have hs1 : 1 ≤ s := by omega
+      have h1 : ((s - 1 : Nat) : Int) = (s : Int) - 1 := by omega
+      rw [hσd, h1]
+      change 4 * r.1.ΔAC * ((s : Int) - 1) + 2 * r.1.ΔAC ≤ L.time
+      linarith
+  have hσc : (σ : Int) = (m : Int) + 1 := by rw [hm]; push_cast; ring
+  have hdu : updateTime r m ≤ t := by
+    unfold updateTime; rw [hσc] at hupd; linarith
+  have hud : t ≤ updateTime r m + 4 * r.1.ΔAC := by
+    unfold updateTime; rw [hσc] at hlow; linarith
+  have hb : b₁ ≤ 4 * r.1.ΔAC * m + r.1.ΔAC := by
+    rw [hσc] at hlow; linarith
+  obtain ⟨hseat, hqR⟩ := Finset.mem_filter.mp hq
+  have hready : (r.2.point.retain t).Ready c (r.2.key q) t := (Finset.mem_filter.mp hqR).2
+  have hhon (u : Time) (hu : u ≤ t) : r.2.point.HonestAt (r.2.key q) u :=
+    fun hf => hready.1 (r.2.point.faultyAt_mono hu hf)
+  have hη : 31 * r.1.ΔAC ≤ η := by
+    have hk : (2 : Time) ≤ ep.k := by exact_mod_cast ep.two_le_k
+    change 31 * r.1.ΔAC ≤ (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    nlinarith
+  have hc : η - 1 ≤ c := le_max_right _ _
+  have hσ' : 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) = 4 * r.1.ΔAC * (σ : Int) := by rw [hm]
+  have hrd : r.2.point.Ready ((epbsSystem ep V).cDur (epbsContract ep) r) (r.2.key q)
+      (4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + r.1.ΔAC) := by
+    rw [hσ']
+    refine ⟨hhon _ hup, fun u hu hu' => hready.2 u ?_ (hu'.trans hup)⟩
+    have hcd : (epbsSystem ep V).cDur (epbsContract ep) r = 19 * r.1.ΔAC := rfl
+    rw [hcd] at hu
+    refine le_trans (max_le_max_left 0 ?_) hu
+    have h1 : (1 : Time) ≤ r.1.ΔAC := hΔ
+    linarith
+  obtain ⟨v, i, hE, hsg, hvm, hsupp⟩ := holder_cast_resolved_at_read clean post hb hy hdu hud
+    (a := a) hFa (hm ▸ hseat) hrd (hhon _ hdu)
+    (fun v i hE hsg hvm => carry q hq v i hE hsg (hm ▸ hvm))
+  exact ⟨v, i, hE, hsg, hm ▸ hvm, hm ▸ hsupp⟩
 
 open Classical in
 /-- **`OutageReaderHeadInWindow` from the head domain** (its unfolded statement). The raw head
@@ -309,8 +377,9 @@ theorem outageReaderHeadInWindow_of_domain' (domain : OutageReaderHeadDomain ep 
   obtain ⟨d1, d2, d3⟩ := domain r clean adm hout pre post hx ht hy hfloor
   obtain ⟨hgt, -, -⟩ := head_scoredSlot_gt_restored hv hout hy ht hn
   obtain ⟨hcover, hcount, honest⟩ := head_cover_counts hv hout hy ht Φ
-  have deliver := head_holder_cast_resolved clean adm hout pre post hy ht
   have hcarry := outagePostWindowCarry_iff.mp carry r clean adm hout pre post hx
+  have deliver := head_holder_cast_resolved clean adm hout pre post hy ht (a := a) hfloor
+    (fun _ _ v i hE _ hvs => hcarry v i hE (Or.inl (by rw [hvs]; exact hgt)))
   have hk : k ≤ r.2.events.length :=
     Nat.findGreatest_le (P := fun n => r.2.cutTime n ≤ t) r.2.events.length
   have hkt : r.2.cutTime k ≤ t := cutTime_endCut_le hv hy.1
