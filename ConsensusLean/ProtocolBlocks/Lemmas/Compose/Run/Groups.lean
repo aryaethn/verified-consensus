@@ -332,6 +332,7 @@ private theorem gInv_exists (h : Node.LocalRun proposer dg H sg tr ini)
   by_cases hc : tr.IsCall y i
   · obtain ⟨c, hc⟩ := hc
     obtain ⟨j', e, hg, hj'i, hij'⟩ := h.grouped y hy i c hc
+    change i < j' + (exec proposer dg y (tr.state y j') (tr.time i) e).2.length at hij'
     obtain ⟨cfg, hcfg⟩ := ih j' (by omega) fun j'' t e hg'' hlt => by
       by_contra
       exact absurd (group_start hg'' hg hlt.le (by omega)) hlt.ne'

@@ -58,7 +58,8 @@ theorem reset_accept_frame_at
       hy hcall hdl hF
     exact AC.mem_tree_of_acceptAtU sp hR.toU hy
       ((ACTrace.upTo_acceptAt).mpr ⟨hm hkj, hak⟩) hkj hcall' hF
-  · obtain ⟨k, hkj, hak, _⟩ := hp.run.toLocalRun.acCatchAt hp.catchUp hx ha (not_le.mp hnew)
+  · obtain ⟨k, hkj, hak, _⟩ := Consensus.Goldilocks.Growing.LocalRun.acCatchAt
+      hp.run.toLocalRun hp.catchUp hx ha (not_le.mp hnew)
       hy hcall hg hF
     exact AC.mem_tree_of_acceptAtU sp hR.toU hy
       ((ACTrace.upTo_acceptAt).mpr ⟨hm hkj, hak⟩) hkj hcall' hF

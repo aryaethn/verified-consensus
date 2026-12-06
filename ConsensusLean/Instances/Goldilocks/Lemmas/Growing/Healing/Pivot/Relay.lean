@@ -35,7 +35,8 @@ theorem ResetPremisesUpTo.frame_relay_at
     (hFB : Anc (tr.HonestBlocksAt H) ell.frame.F B) :
     ∃ k ≤ j, tr.projAC.AcceptAt y k B ∧
       tr.time k < tr.projAC.deadline y k (tr.time i) := by
-  apply hp.run.toLocalRun.acRelayAt (σ := tr.time i) hx hacc hy hc hFB
+  apply Consensus.Goldilocks.Growing.LocalRun.acRelayAt hp.run.toLocalRun
+    (σ := tr.time i) hx hacc hy hc hFB
   intro q hqt hx' hq hj hF
   have hgq : g ≤ tr.time q := hqt ▸ hgi
   have he : max (tr.time q) g = tr.time i := (max_eq_left hgq).trans hqt

@@ -106,7 +106,8 @@ theorem row_lock_label_lt_at
         have hvd := hp.run.antitone (hp.run.time_mono hdk.le) hv
         have hval : att.val = v := (FG.Record.createAtt_some (hp.run.cutLaw v d _ hcall hvd).1).1
         have hav : att.val ∈ H (tr.time k) := hval ▸ hv
-        obtain ⟨m, hmk, hA', d₀, hd₀, hs₀⟩ := hp.run.toLocalRun.held_att_signed
+        obtain ⟨m, hmk, hA', d₀, hd₀, hs₀⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+          hp.run.toLocalRun
           (hp.run.time_nonneg k) (fun _ hq => hp.run.time_mono hq.le) hy hW ha hav
         rw [hval] at hs₀
         have hd₀d : d₀ = d := by
@@ -156,7 +157,8 @@ theorem row_entry_member_before_cast_at
   have hle : ∀ q < k, tr.time q ≤ tr.time k := fun _ hq => hp.run.time_mono hq.le
   have hvd := hp.run.antitone ((hp.run.time_mono hdk.le).trans (le_max_right _ _)) hvz
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
-  obtain ⟨E', hE', hEr, hEh⟩ := hp.run.toLocalRun.signAt_entry hvd hs
+  obtain ⟨E', hE', hEr, hEh⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+    hp.run.toLocalRun hvd hs
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>
     ⟨y, k, tr.time k, ht, hle, hy, h⟩
   have hsub' : (tr.state v d).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>

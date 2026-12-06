@@ -157,7 +157,8 @@ private theorem receipt_held_or_ancestry_at
   have hF := (Store.cache_invariants sp.toParams (AC.Payload sp.n) _ _
     (reachable_upTo hrun hd hbr hy)).1
   refine receipt_ancestry (Compose.Growing.honest_blocks_coherent hrun hnc) hF hAB
-    ((hrun.toLocalRun.finalized_mono_on_prefix hd hy hrj hbj).trans hFB) hparent hP
+    ((Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix hrun.toLocalRun
+      hd hy hrj hbj).trans hFB) hparent hP
     (fun h hY => ?_)
   rw [← projFG_store_upTo hrun hd hy hbr] at hY ⊢
   exact Store.anc_of_U (fgRun_upTo hrun hnc hd) hy h hY

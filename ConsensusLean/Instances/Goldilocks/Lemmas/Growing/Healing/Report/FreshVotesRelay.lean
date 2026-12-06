@@ -65,7 +65,8 @@ theorem accepted_relay_before_at
         (Compose.projAC_restartAt.mp hrs)) (tr.time i)
     change _ ≤ max (tr.time i) (gbar g) + sp.Δ at h
     rwa [max_eq_left hgi] at h
-  obtain ⟨k, hkj, hak, hkt⟩ := rc.toLocalRun.acRelayAt (σ := tr.time i) hx ha hy hc hFB
+  obtain ⟨k, hkj, hak, hkt⟩ := Consensus.Goldilocks.Growing.LocalRun.acRelayAt
+    rc.toLocalRun (σ := tr.time i) hx ha hy hc hFB
     fun q hqi hx' hq hj hF => by
       have hgq : g ≤ tr.time q := hqi ▸ (AC.le_gbar g).trans hgi
       have he : max (tr.time q) g = tr.time i := (max_eq_left hgq).trans hqi

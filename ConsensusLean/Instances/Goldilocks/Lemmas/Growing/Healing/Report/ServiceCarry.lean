@@ -46,7 +46,8 @@ theorem service_catch_at
     (hcy : tr.projAC.CallAt y i ell) (hi : gbar g + 2 * sp.Δ ≤ tr.time i)
     (hanc : Anc (tr.HonestBlocksAt H) ell.frame.F B) :
     ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ := by
-  exact hrun.toLocalRun.acCatchAt hcatch hw ha hkw hy hcy hi hanc
+  exact Consensus.Goldilocks.Growing.LocalRun.acCatchAt hrun.toLocalRun
+    hcatch hw ha hkw hy hcy hi hanc
 
 /-- Historical sends after `ḡ` and historical accepted heads reach the next-slot cast. -/
 theorem carry_of_service_senders

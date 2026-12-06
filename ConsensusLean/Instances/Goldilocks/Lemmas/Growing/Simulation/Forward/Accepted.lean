@@ -139,7 +139,8 @@ theorem received_forward_accepted_before_of_released_at (hv : rho.ExecutionValid
     fun k hk => hbj k (by omega)
   have hFB' : Anc ((simTraceAt S rho hn).HonestBlocksAt (honestKeysAt S rho))
       ((simTraceAt S rho hn).state (rho.ownKey v) (cutMap S rho hn (i + 1))).fg.F B := by
-    exact (hrun.toLocalRun.finalized_mono_on_prefix hD hyD hij hbj).trans hFB
+    exact (Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix hrun.toLocalRun
+      hD hyD hij hbj).trans hFB
   -- Split the delivery at the received envelope.
   have hseq := simTraceAt_deliver S rho hn hv he
   set σ := stateAt S rho hn v i

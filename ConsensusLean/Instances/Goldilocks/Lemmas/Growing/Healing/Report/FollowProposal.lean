@@ -87,7 +87,7 @@ theorem proposal_frame_unique_at
     have hc' := (Trace.upTo_callAt tr.projAC).mpr ⟨le_rfl, hc⟩
     have hU := hac.localRun.coherent
     have hG := Healing.Store.genesis_mem
-      (hrun.toLocalRun.reachable_at (hrun.time_nonneg j)
+      (Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun (hrun.time_nonneg j)
         (fun q hq => hrun.time_mono hq.le) hy)
     have hΦ := AC.frameIn_of_callAt hry.localRun hy hc'
     obtain rfl := hU.1 (hΦ.2 hQ)

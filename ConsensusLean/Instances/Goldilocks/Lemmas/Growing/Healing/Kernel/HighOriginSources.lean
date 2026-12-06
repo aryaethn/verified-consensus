@@ -89,10 +89,11 @@ theorem cutZ_lt_of_anc_at
   have hkc : k ≤ c := by
     by_contra hn
     exact (not_lt_of_ge hkZ) (hc.2.trans_le (hrun.time_mono (by omega)))
-  have hWc := hrun.toLocalRun.tree_mono_at hZ0 hc.1 hzZ hkc hW
+  have hWc := Consensus.Goldilocks.Growing.LocalRun.tree_mono_at hrun.toLocalRun hZ0 hc.1 hzZ hkc hW
   have hs := σ_eq_honest_at hrun hp.noColl hZ0 hle hzZ hZ0 hc.1 hzZ hW hWc
   have hbnd := (Store.cache_invariants _ _ _ _
-    (hrun.toLocalRun.reachable_at hZ0 hc.1 hzZ)).2.2.2.2.1 W hWc
+    (Consensus.Goldilocks.Growing.LocalRun.reachable_at
+      hrun.toLocalRun hZ0 hc.1 hzZ)).2.2.2.2.1 W hWc
   have hmax : (tr.state z c).fg.hmax ≤ HZ tr H g := by
     refine le_csSup (((Set.finite_range fun v => (tr.state v c).fg.hmax).subset ?_).bddAbove)
       ⟨z, hzZ, c, hc, rfl⟩
