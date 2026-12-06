@@ -36,7 +36,7 @@ def HonestHeadPresented (r : (epbsSystem ep V).Run) (g : Time) : Prop :=
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
         ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
           (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time)
+      ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k)
 
 theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} {g : Time} :
     HonestHeadPresented r g ↔
@@ -50,7 +50,7 @@ theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} {g : Time} :
         (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
           ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
             (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-        a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := Iff.rfl
+        ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k) := Iff.rfl
 
 /-- **Honest HEAD targets are presented walk heads at a viable head, for casts selected by `P`**
 (`P y j`: the cast of `y` in event `j` lies in a window where FG viability is fixed, adv6 §49).
@@ -69,7 +69,7 @@ def HonestHeadWalkHead (r : (epbsSystem ep V).Run) (g : Time) (P : V → Nat →
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
         ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
           (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) ∧
+      ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k) ∧
       (AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
         ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
           C.slot = sp.slot q.time)
@@ -87,7 +87,7 @@ theorem honestHeadWalkHead_iff {r : (epbsSystem ep V).Run} {g : Time} {P : V →
         (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
           ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
             (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-        a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) ∧
+        ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k) ∧
         (AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
           ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
             C.slot = sp.slot q.time) := Iff.rfl
@@ -109,8 +109,8 @@ theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     (∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ (walk sp A Φ t false).2.1 →
         ReadyPayload B A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
           (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) ∧
-      v.target = present (walk sp A Φ t false).2.1
-        ((beacon sp Φ (walk sp A Φ t false).2.1).slot == sp.slot t) := by
+      ∃ k, v.target = present (walk sp A Φ t false).2.1
+        ((beacon sp Φ (walk sp A Φ t false).2.1).slot == sp.slot t || k) := by
   unfold tryHead at he
   dsimp only at he
   split at he
@@ -134,7 +134,7 @@ theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   refine ⟨hH, ?_⟩
   obtain rfl := List.mem_singleton.mp he
   have h := congrArg Ballot.target (Message.head.inj hv).symm
-  rw [h, ite_eq_left hH]
+  exact ⟨_, by rw [h, ite_eq_left hH]⟩
 
 
 open Classical in
@@ -214,7 +214,7 @@ theorem honestHead_presented_early (hv : (epbsSystem ep V).Valid r) {y : V} {j :
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
         ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
           (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
-      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := by
+      ∃ k, a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k) := by
   intro sp hlt
   obtain ⟨A, -, -, -, -, -, -, -, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
     walkInput_of_head_cast_lower r hv hq hqa

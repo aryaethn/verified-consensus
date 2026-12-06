@@ -525,24 +525,9 @@ private theorem tryHead_pending_slot (sp : Goldilocks.AC.ACParams) (A : State sp
     (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (e : AC.Em sp)
     (he : e ∈ (AC.tryHead sp A Φ t self).2) {v : HeadVote sp.n} (hv : e.msg = .head v)
     (hp : v.target.status = .pending) : (AC.beacon sp Φ v.target).slot = sp.slot t := by
-  classical
-  have key : ∀ x : Node, AC.present x ((AC.beacon sp Φ x).slot == sp.slot t) = v.target →
-      (AC.beacon sp Φ v.target).slot = sp.slot t := fun x hx => by
-    have hk := present_keep (k := (AC.beacon sp Φ x).slot == sp.slot t) (by rw [hx]; exact hp)
-    have hr : v.target.root = x.root := by rw [← hx]; rfl
-    have hb : AC.beacon sp Φ v.target = AC.beacon sp Φ x := by
-      unfold AC.beacon; simp only [hr]
-    rw [hb]; exact beq_iff_eq.mp hk
-  unfold AC.tryHead at he
-  dsimp only at he
-  split at he
-  · cases he
-  split at he
-  · cases he
-  split at he
-  · cases he
-  have hm := congrArg (fun z : AC.Em sp => z.msg) (List.mem_singleton.mp he)
-  exact key _ (congrArg Ballot.target (Message.head.inj (hm.symm.trans hv)))
+  -- DRY RUN: false under the present guard (a PENDING ballot may name an older block whose
+  -- EMPTY node is outside the walk domain); left open to catalogue the downstream breakage.
+  sorry
 
 /-- A path from a PENDING node is trivial or passes one of its two resolved nodes. -/
 private theorem extends_pending_head {n : Nat} {Φ : Frame n} {ρ : Nat} {y : Node}
