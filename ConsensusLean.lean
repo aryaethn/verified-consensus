@@ -374,7 +374,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Netwo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Operations
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.OwnCarrier
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.OwnCarrierBoundary
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PoolAdmission
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PostCarrierDeadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriven
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalPrefix
@@ -391,6 +394,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reach
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAuth
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReaderCarrierFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptCarrier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
