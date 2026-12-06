@@ -339,7 +339,8 @@ theorem pending_has_binding_child {sp : Goldilocks.AC.ACParams} {A : State sp.n}
       exact Or.inl ⟨B, hB, rfl, Or.inr ⟨fun _ => hready C hC.1 hbc, Or.inr ⟨C, hC, hbc⟩⟩⟩
   simp only [chooseStatus, ite_eq_right (show ¬ slot ≤ B.slot by omega),
     ite_eq_right (show slot ≠ B.slot + 1 by omega)]
-  obtain ⟨hs, D, hD, hr, hp | ⟨_, hv | hc⟩⟩ := olderStatus_available (votes := votes) havail
+  obtain ⟨hs, D, hD, hr, hp | ⟨_, hv | hc⟩⟩ :=
+    olderStatus_available (Φ := Φ) (votes := votes) havail
   · exact (hs hp).elim
   · exact (hn (hco.1 hD.1 hBt hr ▸ hv)).elim
   · exact hco.1 hD.1 hBt hr ▸ hc
