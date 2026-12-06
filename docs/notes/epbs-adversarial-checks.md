@@ -5715,3 +5715,11 @@ weakened clause. I have not read its proof.
   - x = q = ⟨X,FULL⟩: y is ready before t_opt, by the timing above.
 - So the decomposition is safe if x is pinned to the selected record's own node, rather than any
   high prefix. Otherwise use the weakened clause.
+
+**§71 resolution.**
+- D3 took fix (b). Each call supplies an in-frame domain point a with x ⪯ a ⪯ the stored target.
+  Replay at a, followed by transitivity, keeps x covered.
+- The final read still requires the domain at x itself. That case holds, by readiness at the read.
+- D3 reports that its focused check passes and its fast gate is running.
+- Still open: does the §71 trace produce a FULL strict prefix at a later ready cut? `AC.refinedTip`
+  bounds by both latestConfirmed and outputHead. This no longer matters for soundness.
