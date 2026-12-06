@@ -18,7 +18,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
@@ -27,7 +27,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageArmedCall
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageArmedCall
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageCallDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
@@ -36,7 +36,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
@@ -44,6 +44,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
@@ -53,7 +54,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
-import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
+public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 
 public section
 
@@ -517,7 +518,7 @@ private theorem outage_live_fast_of_lines {r : (epbsSystem ep V).Run} {T b₀ b�
 
 open Classical in
 /-- The holder casts needed by the lock replay, through a strict event cut. -/
-private def OutageHolderLine {r : (epbsSystem ep V).Run} (hn : 0 < (Model.pubOf r.1).n)
+def OutageHolderLine {r : (epbsSystem ep V).Run} (hn : 0 < (Model.pubOf r.1).n)
     (T b₀ b₁ : Time) (a : Node) (cut : Nat) : Prop :=
   let sp := clock ep (Model.pubOf r.1) hn
   let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
@@ -529,9 +530,25 @@ private def OutageHolderLine {r : (epbsSystem ep V).Run} (hn : 0 < (Model.pubOf 
     T < sp.ts b.slot → w ≤ sp.ts b.slot → evtTime r i ≤ z → RunExtends r a b.target
 
 open Classical in
+/-- The strict cut excludes the current event but includes every previous
+actual holder ballot in the arming band, including transitional slots. -/
+theorem OutageHolderLine.cast_extends {r : (epbsSystem ep V).Run}
+    {hn : 0 < (Model.pubOf r.1).n} {T b₀ b₁ : Time} {a : Node} {cut : Nat}
+    (line : OutageHolderLine (r := r) hn T b₀ b₁ a cut)
+    {i : Nat} {b : HeadVote (Fintype.card V)} (hi : i < cut) (hem : EmittedAt r b i) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
+    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    r.2.key b.signer ∈ (r.2.point.retain z).readyAt c z →
+      T < sp.ts b.slot → w ≤ sp.ts b.slot → evtTime r i ≤ z → RunExtends r a b.target :=
+  line i hi b hem
+
+open Classical in
 /-- First extend the current holder cast from strictly earlier FG sources. Then use that
 cast, including one emitted in the writing event itself, to extend the FG-source invariant. -/
-private theorem outage_holder_and_fast_lines {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+theorem outage_holder_and_fast_lines {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
     (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     {a P : Node} {s cut : Nat} (kernel : PrefixKernel r b₀) (source : OriginBy r b₀ s P)
     (sourceStart : 4 * r.1.ΔAC * s ≤ T) (below : RunExtends r a P)
@@ -2393,7 +2410,7 @@ private theorem outage_head_of_writer {r : (epbsSystem ep V).Run} {T b₀ b₁ :
 open Classical in
 /-- Use the actual emitting call to consume the holder's writer. An earlier finalized
 cover needs no lock; otherwise the prior holder line supplies the carry across the logs. -/
-private theorem outage_holder_cast_of_writer {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+theorem outage_holder_cast_of_writer {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
     (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
     {a P : Node} {σ j : Nat} (kernel : PrefixKernel r b₀) (source : OriginBy r b₀ σ P)
     (below : RunExtends r a P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)
