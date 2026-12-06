@@ -5157,3 +5157,59 @@ proposed by a holder.
   after GST.
 - Status: argued, not mechanised. The FG base is §39b's construction, accepted earlier by A3. The
   new parts are the P0/B/C/E′ insertion and the root tie-break at Φ₀.
+
+### §66: viability of an earlier read's line at a later healed cut (blocks b1, HealedReadCovers) — TRUE by row provenance (argued route (a)); no ballot control in [b.slot, m] is needed
+
+**Setting.** Drained and healed (DrainedAt, Admissible). x is z's earlier ready read after d, with
+¬ x ⪯ F_k. The question is whether x's beacon X has a viable descendant in z's frame at the later
+ready cut k.
+
+**Route: prove viability directly from FG row provenance**, the drained analogue of §43 and §52,
+the same shape as `castWalkDomain` inside `statusDomainInput_of_drained_by`
+(Compat/StatusDomain.lean:79). Do not go through ballots.
+1. *A source above x.* `healedQ_of_nonfloor_read` (Outcome/ReadCoverage.lean:383) gives x ⪯ x′,
+   where x′ is an effective reset source or a post-base confirmation of slot m.
+2. *Every honest row above the reset height is sourced by a family lock.*
+   `attSourcedByLockBy_resetHigh` (Compat/StatusCutBounded.lean:226) gives a bounded high-source
+   lock K whose target is ⪰ the row's source block.
+3. *Those sources are comparable with x.* `healedQ_compatible` (Compat/HealedSources.lean:513), via
+   `resetSources_compatible` and `source_record_comparable` with `carriedOn_confLock_drained`, makes
+   K.target comparable with x′.
+   - If K.target ⪰ x′ ⪰ x, it is comparable with x.
+   - If K.target ⪯ x′, then K.target and x both lie below x′, so they are comparable.
+4. *Heights off x's line stay low.* Let h = h(X) in z's store at k. A chain enters height h′+1 only
+   through a quorum on its entry at height h′. Each quorum has an honest row (f < q), whose source is
+   comparable with x by step 3.
+   - An entry at height h′ > h cannot be ⪯ X, since X is at height h.
+   - So an entry above h on any chain is ⪰ x, which means it is on x's line beyond X.
+   - So every block of height ≥ h+2, and every *entry* at height h+1, lies on x's line.
+5. *X has a viable descendant.*
+   - If hmax ≤ h, X itself is viable.
+   - If hmax ≥ h+2, the block at hmax is ⪰ x by step 4 and is a viable head.
+   - If hmax = h+1 and hj+1 < hmax, X is viable.
+   - If hmax = h+1 and hj = h, then J is a justified entry at height h. Its justifying quorum's honest
+     source is comparable with x, so J ⪯ X, since an entry at X's own height cannot be strictly above
+     X. Hence J ⪯ X and X is viable.
+   - That descendant extends F_k: F_k and x are comparable by G1.2 (`finalized_anc_of_safe`), and
+     ¬ x ⪯ F_k, so F_k ⪯ X.
+- So the witness for b1 is X, or the hmax block on x's line. The ballot conditions ("every
+  horizon-honest ballot of slot ≥ b.slot comparable with b") are not needed. Viability is the
+  conclusion, and it comes from rows, not ballots. If SC2's `laterWalk_of_line` requires the ballot
+  form, its consumer should be restated to take viability (`HasViableDescendant` at k) instead.
+- **Run invariant used:** honest-row provenance after the reset (`AttSourcedByLockBy` for the
+  bounded high family), plus pairwise compatibility of that family with post-base records. Both are
+  proved on the drained route. The rows z's store uses at k are honest rows signed by cutTime k ≤ z,
+  which falls in the AttSourcedByLockBy range.
+- **One check for the formalizer:** rows below the reset height. A low entry (≤ resetHeight) can
+  only matter if h ≤ resetHeight. But x ⪰ ⟨B,PENDING⟩, B is above the reset seed
+  (`height_lt_of_highAnchor`), so h > resetHeight, and every entry above h is above the reset height.
+
+**(b) No breaking run found.** Frozen `HealthyReadPoint.healed` is not threatened by this gap. The
+gap is one of proof route: ballot control in [b.slot, m] is missing, but viability does not need it.
+
+**Stock comparison (from my reading; not re-verified line by line).** Stock Goldilocks closes read
+coverage in the healed regime the same way: the FG/AC interface makes honest attestations sourced
+by AC locks (stock's attestation-provenance lemma, mirrored here as `AttSourcedByLock`), and G1.2
+together with "heights only rise on the honest lock line" gives the viable descendant. Stock has no
+FULL/EMPTY split, so its step 4 needs only beacon ancestry. Here step 4 is also beacon-level, so the
+status split does not enter.
