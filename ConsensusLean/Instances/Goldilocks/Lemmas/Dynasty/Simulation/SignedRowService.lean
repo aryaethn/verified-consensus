@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldTick
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -76,6 +77,33 @@ theorem publication_attestation_processed_before_reader_psync (hv : rho.Executio
   obtain ⟨k, hk, hp, ht⟩ := held_attestation_processed_before_reader S P rho hn hv
     hwf hheld' hreader (by linarith)
   exact ⟨k, hk, hp, by linarith⟩
+
+/-- Actual signing, a permitted release opportunity and the healthy interval
+produce processing before an actual reader, with a non-strict network budget. -/
+theorem signed_attestation_processed_before_reader_psync (hv : rho.ExecutionValid)
+    {g : Time} (hnet : rho.log.PSync rho.point g)
+    {y : Fin (Fintype.card V)} {i : Nat} {a : FG.Att (Fintype.card V)}
+    (hsign : (projectedTrace S P rho hn).SignAt y i a)
+    (hwf : a.WellFormed) (hrow : rho.log.fgAtt (attObj (binding := S.vote) a))
+    {b : Time} (hb : b ≤ rho.horizon)
+    (hsource : rho.point.HonestAt (rho.key y) b)
+    (hsourceAwake : ∀ t, (projectedTrace S P rho hn).time i ≤ t → t ≤ b →
+      E.awake (rho.key y) t = true)
+    (hgap : ∃ t, (projectedTrace S P rho hn).time i ≤ t ∧ t ≤ b ∧
+      S.release (pubOf E) y t = true)
+    {w : V} (hhor : max b g + E.ΔFG - 1 ≤ rho.point.horizon)
+    (hh : rho.point.HonestAt w (max b g + E.ΔFG - 1))
+    (hawake : rho.point.AwakeOnClosed w b (max b g + E.ΔFG - 1))
+    {j : Nat} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hreader : (projectedTrace S P rho hn).CallAt (rho.ownKey w) j c)
+    (hread : max b g + E.ΔFG ≤ (projectedTrace S P rho hn).time j) :
+    ∃ k < j, (projectedTrace S P rho hn).ProcessAttAt (rho.ownKey w) k a ∧
+      (projectedTrace S P rho hn).time k < max b g + E.ΔFG := by
+  obtain ⟨u, hub, hrelease⟩ := projectedTrace_sign_released_by_bound S P rho hn hv
+    hsign hb hsource hsourceAwake hgap
+  exact publication_attestation_processed_before_reader_psync S P rho hn hv hnet
+    hrelease (fun hf => hsource (rho.faultyAt_mono hub hf)) hrow hwf hub
+    hhor hh hawake hreader hread
 
 /-- Network holding supplies service without an extra self-admission premise:
 own releases and receipts both have real native processing witnesses. -/
