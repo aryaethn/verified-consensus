@@ -53,27 +53,17 @@ theorem seedFloor_of_window {g : Time} {s₀ : Nat} (hh : HealthyRun r g)
   have hgσ' : g ≤ 4 * r.1.ΔAC * B.slot := by linarith
   exact ⟨hσ1, hgσ, hgσ', committeeHonestHalf_of_healthy_gst hh.1.1 hh.2.2 hgσ'⟩
 
-/-- **The finalized case of the status step for the written locks** (`StatusFinalCase` over
-`WrittenAny r B.slot z`, `z = ts N + 2Δ`): `olderFast_statusFinalCase_of_seed` with the counted
-ballot of `writtenAny_counted`, of the lock's slot, at least `B.slot`, emitted by `z` hence of slot
-at most `N`. -/
-theorem statusFinalCase_writtenAny {g : Time} {s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+private theorem writtenAny_counted_in_window {g : Time} {N : Nat} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
-    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
-    (hcasts : HeadsTargetProposal r B) :
-    StatusFinalCase r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC) := by
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat)) {L : Lock} {n : Nat}
+    (hL : WrittenAny r σ (slotStart r N + 2 * r.1.ΔAC) L n) :
+    ∃ a j, EmittedAt r a j ∧ a.slot = L.slot ∧ σ ≤ a.slot ∧ a.slot ≤ N ∧
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon ∧ RunExtends r L.target a.target := by
   have hv := hh.1.1
   have hnc := hh.1.2
   have hΔ := r.1.ΔAC_pos
-  have : Nonempty V := ⟨r.2.key B.proposer⟩
-  obtain ⟨hσ1, hgσ, -, hCH⟩ := seedFloor_of_window hh hg hBs₀
-  refine olderFast_statusFinalCase_of_seed hh hnet hb hW hg le_rfl hB (by omega) hBs₀ hcasts
-    le_rfl fun L n hL => ?_
   obtain ⟨-, a, j, hjn, ha, has, hla, -, hah⟩ :=
     writtenAny_counted hv hnc hnet hb hh.2.2 hCH hσ1 hgσ hL
   refine ⟨a, j, ha, has, has ▸ hL.2.1, ?_, hah, hla⟩
@@ -86,6 +76,23 @@ theorem statusFinalCase_writtenAny {g : Time} {s₀ N M : Nat} {top : Prop}
   have := mul_le_mul_of_nonneg_left hN (show (0 : Int) ≤ 4 * r.1.ΔAC by linarith)
   change r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * (N : Int) + 2 * r.1.ΔAC at hjz
   linarith
+
+/-- **The finalized case of the status step for the written locks**, from the seed and
+the counted ballot's window bounds. -/
+theorem statusFinalCase_writtenAny {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
+    (hcasts : HeadsTargetProposal r B) :
+    StatusFinalCase r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC) := by
+  have : Nonempty V := ⟨r.2.key B.proposer⟩
+  obtain ⟨hσ1, hgσ, -, hCH⟩ := seedFloor_of_window hh hg hBs₀
+  exact olderFast_statusFinalCase_of_seed hh hnet hb hW hg le_rfl hB (by omega) hBs₀ hcasts
+    le_rfl fun _ _ hL => writtenAny_counted_in_window hh hnet hb hCH hσ1 hgσ hL
 
 /-- **The older slow-lock carry in a frame window** (`olderSlowCarry_of_window`) with the slow
 targets in the proposer's frame from the seed (`slowTargetInProposerFrame_of_window`). -/
@@ -171,6 +178,50 @@ theorem statusReadyInput_writtenAny {g z : Time} (hh : HealthyRun r g)
     (statusLineSampled_of_service hv hnc hh.2.2 hnet hzH hC hQg)
     (statusFullRetained_of_service hv hnc hh.2.2 hnet hzH hAdm hC hQg)
 
+private theorem statusDomainInput_of_windowSeed {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (hcasts : HeadsTargetProposal r B) (hBs₀ : s₀ ≤ B.slot) :
+    StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC) := by
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have hΔ := r.1.ΔAC_pos
+  have : Nonempty V := ⟨r.2.key B.proposer⟩
+  obtain ⟨hσ1, hgσ, -, hCH⟩ := seedFloor_of_window hh hg hBs₀
+  obtain ⟨avail, hAdm⟩ := hh.2.1
+  have hC : RefinedCountedBefore r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)) :=
+    refinedCountedBefore_iff.mpr fun l n hl => by
+      obtain ⟨hR, a, j, hj, ha, has, hla, -⟩ :=
+        writtenAny_counted hv hnc hnet hb hh.2.2 hCH hσ1 hgσ hl
+      exact ⟨hR, a, j, hj, ha, has, hla⟩
+  have hQg : ∀ l n, WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC) l n →
+      g ≤ 4 * r.1.ΔAC * l.slot :=
+    fun l n hl => hgσ.trans (mul_le_mul_of_nonneg_left
+      (by exact_mod_cast (show B.slot - 1 ≤ l.slot by have := hl.2.1; omega)) (by linarith))
+  exact windowStatusDomain_of_seed hh hnet hb hW hg le_rfl le_rfl hB hσ1 hBs₀ hcasts
+    (fun _ _ hL => writtenAny_counted_in_window hh hnet hb hCH hσ1 hgσ hL)
+    (fun _ _ hL hf _ _ hc hjz hlt _ hq hqe _ hP hPr =>
+      full_source_sampled_before_freeze_of_service hv hnc hh.2.2 hnet hb hAdm hC hQg
+        hL hf hc hjz hlt hq hqe hP hPr)
+
+/-- **The status domain for the written locks from an early seed**: the window counted
+ballot and strict pre-freeze FULL receipts discharge the status domain. -/
+theorem statusDomainInput_writtenAny {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) :
+    ∀ i B, HonestProposal r i B → HeadsTargetProposal r B → s₀ ≤ B.slot → B.slot ≤ s₀ + ep.k →
+      StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+        (slotStart r N + 2 * r.1.ΔAC) :=
+  fun _ _ hB hcasts hBs₀ _ => statusDomainInput_of_windowSeed hh hnet hb hW hg hB hcasts hBs₀
+
 /-- **The status step for the written locks in a frame window** (`StatusCarryStepIH` over
 `WrittenAny r B.slot z`, `z = ts N + 2Δ`, with the seed `B`), assembled per cast
 (`statusCarry_at_cast_of_parts`): the counted ballot (`writtenAny_counted`), the finalized case
@@ -217,7 +268,7 @@ theorem statusCarryStepIH_writtenAny {g : Time} {s₀ N M : Nat} {top : Prop}
 with the combined induction's inputs discharged: the walk domain
 (`confWalkDomainPending_writtenAny`), the anchor (`confAnchorPendingNode_writtenAny` from
 `preFloorCasterLocks_of_frameWindow`) and the status step (`statusCarryStepIH_writtenAny` with
-`statusReadyInput_writtenAny`). The status step's generic walk domain remains a named input. -/
+the seeded status domain and `statusReadyInput_writtenAny`). -/
 theorem olderSlowCarry_of_window_status {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -229,8 +280,6 @@ theorem olderSlowCarry_of_window_status {g : Time} {s₀ N M : Nat} {top : Prop}
         2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
     {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
     (hcasts : HeadsTargetProposal r B)
-    (hD : StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
     {i : Nat} {C : Beacon (Fintype.card V)} (hC : HonestProposal r i C) (hCN : C.slot ≤ N)
     (hBC : B.slot + ep.k ≤ C.slot) :
     OlderSlowCarry r C := by
@@ -241,7 +290,8 @@ theorem olderSlowCarry_of_window_status {g : Time} {s₀ N M : Nat} {top : Prop}
       ⟨i', B, hB, hcasts, hBs₀, le_rfl⟩)
     (confAnchorPendingNode_writtenAny hh hnet hb hCH hσ1 hgσ
       (preFloorCasterLocks_of_frameWindow hh hnet hb le_rfl hW hg le_rfl hB hBs₀ hcasts))
-    (statusCarryStepIH_writtenAny hh hnet hb hW hg hB hBs₀ hcasts hD
+    (statusCarryStepIH_writtenAny hh hnet hb hW hg hB hBs₀ hcasts
+      (statusDomainInput_of_windowSeed hh hnet hb hW hg hB hcasts hBs₀)
       (statusReadyInput_writtenAny hh hnet hb hCH hσ1 hgσ)) hC hCN hBC
 
 end Consensus.EpbsGoldilocks

@@ -14,19 +14,17 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- A previous-slot lock already in the proposal read was written optimistically. Its relayed
-supporters supply a strict cover of any ancestor rooted in the next cast frame, even when the
-lock's own target is absent from that frame. -/
-theorem deadline_prefix_same_slot_cover {g z : Time} (hHealthy : HealthyRun r g)
-    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {i k σ : Nat}
-    (hCH : CommitteeHonestHalf r σ) (hσ : σ ≤ k) (hg : g ≤ slotStart r k)
-    {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
-    {l : Lock} (hls : l.slot = k)
-    (hl : l ∈ (eraseState
-      (proposalRead ep r i (r.2.key Q.proposer) (slotStart r Q.slot)).node.ac).locks)
+/-- A previous-slot writer before the regular deadline supplies a strict cover of any ancestor
+rooted in the next cast frame, even when the lock's target is absent from that frame. -/
+theorem deadline_prefix_early_writer_cover {g z : Time} (hHealthy : HealthyRun r g)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {σ : Nat}
+    (hCH : CommitteeHonestHalf r σ) {l : Lock} (hσ : σ ≤ l.slot) (hg : g ≤ slotStart r l.slot)
+    {n e : Nat} {w : V} {p : Tally (Fintype.card V)} {a : Node}
+    (hW : WrittenBy r l n w e p a)
+    (hEarly : r.2.cutTime (e + 1) < 4 * r.1.ΔAC * (l.slot + 1 : Nat) + 2 * r.1.ΔAC)
     {x : Node} (hxl : RunExtends r x l.target)
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
-    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = l.slot + 1)
     (hy : r.2.point.HonestAt y q.time) (hz : q.time ≤ z)
     {A : State (Fintype.card V)} (hCS : CastState r y j q h A)
     (hx : ∃ B ∈ q.frame.tree, B.root = x.root) :
@@ -37,26 +35,7 @@ theorem deadline_prefix_same_slot_cover {g z : Time} (hHealthy : HealthyRun r g)
       (∀ a ∈ S, 1 < (q.heads.held.filter fun c => c.signer = a).card → a ∈ E) ∧
       q.heads.participants.card + E.card < 2 * S.card := by
   obtain ⟨hv, hnc⟩ := hHealthy.1
-  have hΔ := r.1.ΔAC_pos
-  have he : r.2.events[i]? = some (Model.Event.tick (r.2.key Q.proposer) (slotStart r Q.slot)) :=
-    hQ.1.1
-  have hi := (List.getElem?_eq_some_iff.mp he).1
-  have ht : r.2.cutTime (i + 1) = slotStart r Q.slot := Family.evtTime_of he
-  have hti : r.2.cutTime i ≤ r.2.cutTime (i + 1) := cutTime_le hv (Nat.le_succ i) hi
-  have hProposer : r.2.point.HonestAt (r.2.key Q.proposer) (r.2.cutTime i) :=
-    fun hf => hQ.2 (r.2.point.faultyAt_mono
-      (hti.trans (ht ▸ Int.le_add_of_nonneg_right hΔ.le)) hf)
-  have hStart : slotStart r Q.slot = 4 * r.1.ΔAC * (k + 1 : Nat) := by
-    rw [hQs]; rfl
-  have hlCut : l ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks := by
-    rw [← Family.locks_proposalRead r hv hStart he]
-    exact hl
-  obtain ⟨w, e, p, a, hW, -⟩ := lock_writer_atCut hv hi.le hProposer hlCut
-  have hOpt := writtenBy_optimistic_of_early hv hW (by
-    have hle := cutTime_le hv (Nat.succ_le_of_lt (writtenBy_iff.mp hW).1) hi.le
-    rw [hls]
-    rw [ht, hStart] at hti
-    linarith)
+  have hOpt := writtenBy_optimistic_of_early hv hW hEarly
   have hKey := emitted_signer_key hv hq hh
   subst y
   have hEmit : EmittedAt r h j := emittedAt_iff.mpr ⟨q, hq, hh, hy⟩
@@ -70,10 +49,10 @@ theorem deadline_prefix_same_slot_cover {g z : Time} (hHealthy : HealthyRun r g)
   have hBC : B.root = C.root := by
     change B.root = (eraseBlock C).root
     rw [hCB]
-  have hCH' : CommitteeHonestHalf r k :=
+  have hCH' : CommitteeHonestHalf r l.slot :=
     committeeHonestHalf_iff.mpr fun s hs ht => committeeHonestHalf_iff.mp hCH s (hσ.trans hs) ht
-  obtain ⟨S₀, -, hS, hBad⟩ := optimistic_cast_cover hv hnc hnet hzH hCH' hg (by omega)
-    hW hOpt hxl (hSub hC.1) (hBC.symm.trans hBr) hEmit (hc ▸ hz) (by omega) hq hh hy hCS hB hBC
+  obtain ⟨S₀, -, hS, hBad⟩ := optimistic_cast_cover hv hnc hnet hzH hCH' hg le_rfl
+    hW hOpt hxl (hSub hC.1) (hBC.symm.trans hBr) hEmit (hc ▸ hz) hs hq hh hy hCS hB hBC
   obtain ⟨-, -, -, -, -, -, hWI, -⟩ := castState_iff.mp hCS
   obtain ⟨q', hq', hHeads, -, -⟩ := walk_head_fields
     (sp := Family.params (Reads.atCut r (r.2.key h.signer) j)) A q.frame q.time
@@ -111,6 +90,45 @@ theorem deadline_prefix_same_slot_cover {g z : Time} (hHealthy : HealthyRun r g)
   have hCard := Finset.card_sdiff_add_card_eq_card hSP
   exact ⟨S, E, hS, fun a ha hEq => Finset.mem_filter.mpr ⟨ha, hEq⟩, by omega⟩
 
-end Consensus.EpbsGoldilocks
+/-- A previous-slot lock in the proposal read has a writer before the regular deadline. -/
+theorem deadline_prefix_same_slot_cover {g z : Time} (hHealthy : HealthyRun r g)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {i k σ : Nat}
+    (hCH : CommitteeHonestHalf r σ) (hσ : σ ≤ k) (hg : g ≤ slotStart r k)
+    {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
+    {l : Lock} (hls : l.slot = k)
+    (hl : l ∈ (eraseState
+      (proposalRead ep r i (r.2.key Q.proposer) (slotStart r Q.slot)).node.ac).locks)
+    {x : Node} (hxl : RunExtends r x l.target)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
+    (hy : r.2.point.HonestAt y q.time) (hz : q.time ≤ z)
+    {A : State (Fintype.card V)} (hCS : CastState r y j q h A)
+    (hx : ∃ B ∈ q.frame.tree, B.root = x.root) :
+    ∃ S E : Finset (Fin (Fintype.card V)),
+      (∀ a ∈ S, a ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun c => c.signer = a).card ∨
+          ∃ c ∈ q.heads.held, c.signer = a ∧ c ∈ q.heads.support ∧ Extends q.frame x c.target)) ∧
+      (∀ a ∈ S, 1 < (q.heads.held.filter fun c => c.signer = a).card → a ∈ E) ∧
+      q.heads.participants.card + E.card < 2 * S.card := by
+  have hv := hHealthy.1.1
+  have hΔ := r.1.ΔAC_pos
+  have he : r.2.events[i]? = some (Model.Event.tick (r.2.key Q.proposer) (slotStart r Q.slot)) :=
+    hQ.1.1
+  have hi := (List.getElem?_eq_some_iff.mp he).1
+  have ht : r.2.cutTime (i + 1) = slotStart r Q.slot := Family.evtTime_of he
+  have hti := (cutTime_le hv (Nat.le_succ i) hi).trans_eq ht
+  have hProposer : r.2.point.HonestAt (r.2.key Q.proposer) (r.2.cutTime i) :=
+    fun hf => hQ.2 (r.2.point.faultyAt_mono
+      (hti.trans (Int.le_add_of_nonneg_right hΔ.le)) hf)
+  have hStart : slotStart r Q.slot = 4 * r.1.ΔAC * (k + 1 : Nat) := by rw [hQs]; rfl
+  have hlCut := (Family.locks_proposalRead r hv hStart he) ▸ hl
+  obtain ⟨w, e, p, a, hW, -⟩ := lock_writer_atCut hv hi.le hProposer hlCut
+  refine deadline_prefix_early_writer_cover hHealthy hnet hzH hCH (hls ▸ hσ) (hls ▸ hg)
+    hW ?_ hxl hq hh (by omega) hy hz hCS hx
+  have hle := cutTime_le hv (Nat.succ_le_of_lt (writtenBy_iff.mp hW).1) hi.le
+  rw [hStart] at hti
+  rw [hls]
+  linarith
 
+end Consensus.EpbsGoldilocks
 end
