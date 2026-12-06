@@ -22,6 +22,13 @@ noncomputable def nativeEventAddresses (i : Nat) : List (Nat × Nat) :=
   | none => []
   | some e => (List.range (timedCutsAt S P rho hn e.node i).length).map (i, ·)
 
+theorem nativeEventAddresses_length {i : Nat}
+    {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some e) :
+    (nativeEventAddresses S P rho hn i).length =
+      (timedCutsAt S P rho hn e.node i).length := by
+  simp only [nativeEventAddresses, he, List.length_map, List.length_range]
+
 noncomputable def nativeAddresses (n : Nat) : List (Nat × Nat) :=
   (List.range n).flatMap (nativeEventAddresses S P rho hn)
 
