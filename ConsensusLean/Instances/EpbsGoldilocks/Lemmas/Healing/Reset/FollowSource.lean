@@ -34,6 +34,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescend
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
@@ -460,9 +461,9 @@ private def CastViableLine {n : Nat} (Φ : Frame n) (x : Node) : Prop :=
   ∃ W ∈ Φ.tree, W ∈ Φ.viableHeads ∧
     (W.root = x.root ∨ Extends Φ x ⟨W.root, .pending⟩)
 
-private theorem castViableLine_of_full_domain {sp : Goldilocks.AC.ACParams}
+private theorem castViableLine_of_resolved_domain {sp : Goldilocks.AC.ACParams}
     {A : State sp.n} {Φ : Frame sp.n} (hBound : BoundTree Φ.tree)
-    {S : Set (Beacon sp.n)} (hS : S ⊆ Φ.tree) {x : Node} (hx : x.status = .full)
+    {S : Set (Beacon sp.n)} (hS : S ⊆ Φ.tree) {x : Node} (hx : x.status ≠ .pending)
     (hd : AC.domain sp A Φ S x) : CastViableLine Φ x := by
   obtain ⟨B, hB, hBr, hp | ⟨_, hV | ⟨C, hC, hbind⟩⟩⟩ := hd
   · simp [hx] at hp
@@ -517,7 +518,8 @@ private theorem voter_tip_viable {sp : Goldilocks.AC.ACParams} (A : State sp.n)
       change l.target = a at he
       rw [← he, beacon_of_root sp hroot hB.1 hr]
       refine ⟨Or.inr hB, fun hf => ?_⟩
-      have h := castViableLine_of_full_domain hBound Set.Subset.rfl hf hdom
+      have h := castViableLine_of_resolved_domain hBound Set.Subset.rfl
+        (by simp [hf]) hdom
       rwa [show l.target = ⟨B.root, .full⟩ from (Node.mk.injEq ..).mpr ⟨hr.symm, hf⟩] at h
   have walk (S : Set (Beacon sp.n)) (hS : S ⊆ Φ.tree) (dom : Node → Prop)
       (hdom : ∀ x, dom x → AC.domain sp A Φ S x) (fuel : Nat) (B : Beacon sp.n)
@@ -533,7 +535,8 @@ private theorem voter_tip_viable {sp : Goldilocks.AC.ACParams} (A : State sp.n)
         (AC.views sp A Φ t false) (AC.splitCount sp A Φ (sp.slot t) false B) dom A.holds id
         (AC.views sp A Φ t false) else st) = .full) : CastViableLine Φ ⟨B.root, .full⟩ := by
       split at e
-      · exact castViableLine_of_full_domain hBound hS rfl (hdom _ (chooseStatus_full_domain e))
+      · exact castViableLine_of_resolved_domain hBound hS (by simp)
+          (hdom _ (chooseStatus_full_domain e))
       · exact hf e
     induction fuel generalizing B st with
     | zero =>
@@ -731,12 +734,12 @@ theorem emitted_target_floor_or_viable (hclean : CleanRun r) {i : Nat}
     subst Y
     exact Or.inr ⟨X, hX.1, hX.2.2, hQY.mono (fun _ h => hsub h.1)⟩
 
-/-- An emitted FULL vote has a viable witness in its cast store, at its own
-root or on a refined path that binds its FULL status. -/
-theorem emitted_full_cast_witness (hh : CleanRun r) {i : Nat}
-    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a i) (hf : a.target.status = .full)
+private theorem emitted_cast_witness (hh : CleanRun r) {i : Nat}
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a i)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) i)
-    (hqa : q.emittedHead = some a) :
+    (hqa : q.emittedHead = some a)
+    (hStatus : a.target.status = .full ∨ a.target.status ≠ .pending ∧
+      ∃ aq dq, q.walkDomain = some (aq, dq) ∧ dq a.target) :
     ∃ p < (eventLog r (r.2.key a.signer) i).length,
       ∃ W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree,
         (fgBeforeCall r (r.2.key a.signer) i p).IsViable W ∧
@@ -754,18 +757,49 @@ theorem emitted_full_cast_witness (hh : CleanRun r) {i : Nat}
   obtain ⟨A, _, _, _, _, _, _, _, _, _, _, ⟨self, em, hem, hm⟩, _⟩ :=
     walkInput_of_head_cast r hv hq hqa
   obtain ⟨-, -, -, -, -, hInj, hF, -⟩ := castFrame_facts hv hq hqa
-  have hcoh : Coherent q.frame.tree := by
-    refine ⟨hInj, ?_⟩
-    intro B hB C hC hpar
-    obtain ⟨X, hX, rfl⟩ := hKeep hB
-    obtain ⟨Y, hY, rfl⟩ := hKeep hC
-    exact (honestBlocks_coherent hh).2 X (hsub hX) Y (hsub hY) hpar
-  obtain ⟨W, _, hWV, hW⟩ := emitted_full_viable_line A q.frame q.time hcoh hF
-    (boundTree_iff.mpr fun B hB C hC => boundTree_iff.mp hBound B (hKeep hB) C (hKeep hC)) hem hm hf
+  have hBound' := boundTree_iff.mpr fun B hB C hC =>
+    boundTree_iff.mp hBound B (hKeep hB) C (hKeep hC)
+  have hLine : CastViableLine q.frame a.target := by
+    rcases hStatus with hf | ⟨hst, aq, dq, hWalk, hdom⟩
+    · have hcoh : Coherent q.frame.tree := by
+        refine ⟨hInj, ?_⟩
+        intro B hB C hC hpar
+        obtain ⟨X, hX, rfl⟩ := hKeep hB
+        obtain ⟨Y, hY, rfl⟩ := hKeep hC
+        exact (honestBlocks_coherent hh).2 X (hsub hX) Y (hsub hY) hpar
+      exact emitted_full_viable_line A q.frame q.time hcoh hF hBound' hem hm hf
+    · obtain ⟨A', hA'⟩ := castState_of_tally hv hq hqa
+      obtain ⟨S, hS, hdom'⟩ := domain_of_walkInput (castState_iff.mp hA').2.2.2.2.2.2.1
+        hWalk hdom
+      exact castViableLine_of_resolved_domain hBound' hS hst hdom'
+  obtain ⟨W, _, hWV, hW⟩ := hLine
   rw [hfr] at hWV
   obtain ⟨X, ⟨hX, -, hXV⟩, rfl⟩ := hWV
   exact ⟨p, (List.getElem?_eq_some_iff.mp hp).1, X, hX, hXV,
     hW.elim Or.inl (fun h => Or.inr (runExtends_of_tally hv hi hHon' hq h))⟩
+
+/-- An emitted FULL vote has a viable witness at its own root or on its FULL line. -/
+theorem emitted_full_cast_witness (hh : CleanRun r) {i : Nat}
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a i) (hf : a.target.status = .full)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) i)
+    (hqa : q.emittedHead = some a) :
+    ∃ p < (eventLog r (r.2.key a.signer) i).length,
+      ∃ W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree,
+        (fgBeforeCall r (r.2.key a.signer) i p).IsViable W ∧
+        (W.root = a.target.root ∨ RunExtends r a.target ⟨W.root, .pending⟩) :=
+  emitted_cast_witness hh ha hq hqa (Or.inl hf)
+
+/-- An emitted resolved vote in its recorded domain has a viable witness for that status. -/
+theorem emitted_domain_cast_witness (hh : CleanRun r) {i : Nat}
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a i) (hst : a.target.status ≠ .pending)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) i)
+    (hqa : q.emittedHead = some a) {aq : Node} {dq : Node → Prop}
+    (hWalk : q.walkDomain = some (aq, dq)) (hd : dq a.target) :
+    ∃ p < (eventLog r (r.2.key a.signer) i).length,
+      ∃ W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree,
+        (fgBeforeCall r (r.2.key a.signer) i p).IsViable W ∧
+        (W.root = a.target.root ∨ RunExtends r a.target ⟨W.root, .pending⟩) :=
+  emitted_cast_witness hh ha hq hqa (Or.inr ⟨hst, aq, dq, hWalk, hd⟩)
 
 /-- A non-genesis witness in a logged store has an honest acceptance no later than
 that event, including acceptance at an earlier call of the same event. -/
