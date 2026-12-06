@@ -9,8 +9,15 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastViewCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -294,9 +301,10 @@ theorem olderSlowCarry_of_window_status {g : Time} {s₀ N M : Nat} {top : Prop}
       (statusDomainInput_of_windowSeed hh hnet hb hW hg hB hcasts hBs₀)
       (statusReadyInput_writtenAny hh hnet hb hCH hσ1 hgσ)) hC hCN hBC
 
-/-- **The older slow-lock carry in a warm frame window**, from the written-lock ballot carry
-and the target's refined frame-or-floor alternative. The warm proposal bound puts every
-eligible lock at or above `s₀ + k`. -/
+open Goldilocks Family in
+/-- The older slow-lock carry in a warm frame window, from the later-ballot carry and the
+refined witness delivered to a later caster. PENDING targets use their original counted
+ballot's viable witness; only resolved targets use the refined witness cut. -/
 theorem olderSlowCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -308,22 +316,55 @@ theorem olderSlowCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
     (hCarry : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
       ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
         l.slot < a.slot → BallotAbove r l.target.root a ∧ RunExtends r l.target a.target)
-    (hGeometry : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
-      r.2.cutTime n < slotStart r C.slot → l.slot + 2 ≤ C.slot →
-      let S := (Reads.atCut r (r.2.key C.proposer) i).node.fg
-      let Φ := eraseFrame (Goldilocks.Node.frame
-        (proposalRead ep r i (r.2.key C.proposer) (slotStart r C.slot)).node)
-      RunExtends r l.target ⟨S.F.root, .pending⟩ ∨
-        ∃ D ∈ Φ.viableTree Φ.tree, D.root = l.target.root ∧ D.slot < C.slot ∧
-          (l.target.status ≠ .pending → D.slot + 1 < C.slot) ∧
-          (l.target.status ≠ .pending → D ∈ Φ.viableHeads ∨
-            ∃ E ∈ Φ.viableTree Φ.tree, ChildBinds D E l.target.status)) :
+    (hOW : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+      l.target.status ≠ .pending → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a ja, ja < n → EmittedAt r a ja → a.slot = l.slot → RunExtends r l.target a.target →
+      ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
+      l.slot < c.slot → ∃ W, LineHeight r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC)
+        M top J W ∧ W.slot < c.slot ∧
+        (∃ k ≤ j, W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
+          r.2.cutTime k < slotStart r (c.slot - 1) + 3 * r.1.ΔAC) ∧
+        (W = P ∨ RunExtends r l.target ⟨W.root, .pending⟩)) :
     OlderSlowCarry r C := by
+  let z := slotStart r N + 2 * r.1.ΔAC
+  let s := C.slot - 1
+  let y := r.2.key C.proposer
+  let _ : Nonempty V := ⟨y⟩
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have hΔ := r.1.ΔAC_pos
+  have hk2 := ep.two_le_k
+  have mono : Monotone (slotStart r) := fun _ _ h =>
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h) (by linarith only [hΔ])
   have hCz : slotStart r C.slot ≤ slotStart r N + 2 * r.1.ΔAC := by
-    have hΔ := r.1.ΔAC_pos
-    have hle : slotStart r C.slot ≤ slotStart r N :=
-      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hCN) (by linarith only [hΔ])
-    linarith only [hle, hΔ]
+    linarith only [mono hCN, hΔ]
+  have hpos : 0 < C.slot := by omega
+  have htime : evtTime r i = slotStart r C.slot := by
+    simp only [evtTime, Model.Run.cutTime, hC.1.1]; rfl
+  have hy : r.2.point.HonestAt y (evtTime r i) := fun hf =>
+    hC.2 (r.2.point.faultyAt_mono (htime.trans_le (le_add_of_nonneg_right hΔ.le)) hf)
+  obtain ⟨p, _, he, -⟩ := proposal_call_logged hC.1 hpos
+  have hi := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
+  have hcut : HonestCut r y i := ⟨hi.le, fun hf =>
+    hy (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ i) hi) hf)⟩
+  have hgσ : g ≤ slotStart r (s₀ + ep.k - 1) := by
+    linarith only [hg, le_max_left g 0, mono (show s₀ ≤ s₀ + ep.k - 1 by omega), hΔ]
+  have hCH := committeeHonestHalf_of_healthy_gst hv hh.2.2
+    (hgσ.trans (mono (Nat.sub_le (s₀ + ep.k) 1)))
+  have hstep : slotStart r C.slot = slotStart r s + 4 * r.1.ΔAC := by
+    conv_lhs => rw [show C.slot = s + 1 by dsimp [s]; omega]
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hsz : slotStart r s + 3 * r.1.ΔAC ≤ z := by linarith only [hstep, hCz, hΔ]
+  have hsh : slotStart r s ≤ r.2.horizon := by linarith only [hsz, hb, hΔ]
+  obtain ⟨k, hk, hkh⟩ := exists_honest_seat hv hCH (show s₀ + ep.k ≤ s by dsimp [s]; omega)
+    hsh Fintype.card_pos
+  obtain ⟨c, jc, hc, -, hcs⟩ := honest_seat_casts hv hb hh.2.2.2.1.2 s
+    (by dsimp [s]; omega) (hgσ.trans (mono (by dsimp [s]; omega))) hsz k hk hkh
+  have hcz : r.2.cutTime (jc + 1) ≤ z := by
+    have ht := (emittedAt_time hv hc).2
+    rw [hcs] at ht
+    change r.2.cutTime (jc + 1) ≤ slotStart r s + r.1.ΔAC at ht
+    linarith only [ht, hsz, hΔ]
   refine olderSlowCarry_iff.mpr ?_
   intro v n hn hvn hnt l hl hslow hkl hl2
   change C.slot - ep.k ≤ l.slot at hkl
@@ -332,9 +373,59 @@ theorem olderSlowCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
     ⟨⟨w, j, q, x, hw, fun h => absurd (hk.symm.trans h) (by decide),
       fastWriter_iff.mpr fun _ hf => absurd hf (by simp [hslow])⟩,
       by omega, hn, hnt.le.trans hCz⟩
+  obtain ⟨⟨P, hP, hPr⟩, a, ja, hja, ha, has, hla, habove, -⟩ :=
+    writtenAny_counted hv hnc hnet hb hh.2.2 hCH (by omega) hgσ hWritten
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp habove
+  have hcoh := honestBlocks_coherent hh.1
+  have hRP : R = P := hcoh.1 hR hP (hRr.trans hPr.symm)
+  subst R
+  have hAge : P.slot + 1 < C.slot := by
+    have ht := (honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) a ja ha T hT hTr).1
+    have slotLe {X Y : Beacon (Fintype.card V)} (h : Anc (HonestBlocks r) X Y) :
+        X.slot ≤ Y.slot := by
+      induction h with
+      | refl => exact le_rfl
+      | tail _ h ih => exact ih.trans (hcoh.2 _ h.1 _ h.2.1 h.2.2).le
+    have hle := slotLe hRT
+    omega
+  have hwitness : ∃ W, W ∈ (fgBeforeCall r y i 0).toFrame.viableHeads ∧
+      Anc (HonestBlocks r) P W ∧
+      (l.target.status ≠ .pending → W = P ∨ RunExtends r l.target ⟨W.root, .pending⟩) := by
+    by_cases hst : l.target.status = .pending
+    · have hja' : evtTime r ja ≤ slotStart r C.slot :=
+        (cutTime_le hv (Nat.succ_le_of_lt hja) hn).trans hnt.le
+      have hAz := hja'.trans hCz
+      obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp ha
+      have hay := (head_cast_sends hv hq hqa).2.1 ▸ hhon
+      have hAl := (mono (show s₀ ≤ a.slot by have := hWritten.2.1; omega)).trans
+        (emittedAt_time hv ha).1
+      have hm := horizon_faults_below_intersection hh.2.2.2.1.1
+      obtain ⟨p', hp', W, hW', hWV, hTW⟩ :=
+        emitted_target_viable_descendant hW hh.1 ha hay hAl hAz hm hT hTr
+      have hLine := lineHeight_of_viable hW hh.1 hp' hay hAl hAz hW' hWV
+      exact ⟨W, proposal_holds_cast_witness hh hnet hW hg hC hCN ha (by omega)
+        (by have := hWritten.2.1; omega) hLine hp' hW', hRT.trans hTW, fun h => (h hst).elim⟩
+    obtain ⟨W, hLine, -, ⟨k', hkj, hHeld, -⟩, href⟩ :=
+      hOW l n hWritten hst P hP hPr a ja hja ha has hla c jc hc hcz (by dsimp [s] at hcs; omega)
+    obtain ⟨q, hq, hqc, _⟩ := emittedAt_iff.mp hc
+    obtain ⟨u, _, _, hu, -, -, -⟩ := cast_call_store hv hq hqc
+    have hu0 := (Nat.zero_le u).trans_lt (List.getElem?_eq_some_iff.mp hu).1
+    have hV := proposal_holds_cast_witness hh hnet hW hg hC hCN hc
+      (by dsimp [s] at hcs; omega) (by dsimp [s] at hcs; omega) hLine hu0
+      (held_atCut_mono _ hkj hHeld)
+    refine ⟨W, hV, ?_, fun _ => href⟩
+    rcases href with rfl | hpath
+    · exact .refl
+    have hWh := store_subset_honestBlocks hv hcut.1 hcut.2 hV.1
+    obtain ⟨G, -, hE⟩ := runExtends_iff.mp hpath
+    have hx : l.target = ⟨P.root, l.target.status⟩ := by rw [hPr]
+    rw [hx] at hE
+    obtain ⟨W', hW', hWr, hPW'⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hcoh.1 hP hE
+    exact hcoh.1 hW' hWh hWr ▸ hPW'
+  obtain ⟨W, hV, hPW, hRef⟩ := hwitness
   exact proposal_above_of_prevSlot_votes_warm hh hnet hb hW hg hC hwarm hCN
     (fun a j ha hs hj => (hCarry l n hWritten a j ha (hj.trans hCz) (by omega)).2)
-    (hGeometry l n hWritten hnt hl2)
+    (proposal_frame_or_floor_of_viable_witness hh.1 hpos hcut hP hPr hAge hPW hRef hV)
 
 end Consensus.EpbsGoldilocks
 
