@@ -9,9 +9,9 @@ honest slot-`(s + 1)` HEAD cast's recorded scored declaration splits its partici
 (the slot-`s` seats ready at the cast's time) and fewer others, with `H` among the participants,
 and each `H`-signed held ballot an honest slot-`s` emission by `ts s + Δ` above `P`. The holders
 cast by `ts s + Δ` (`restored_cast_prev_holder`), post-stop service relays the ballots to the
-joined caster before the freeze, and the outage counts give `|O| < |H|`; `carry` is needed only for those holders, ready at
-the recipient cast's time
-(`outage_vote_signer_counts`, at the cast's time). Every honest slot-`(s + 1)` cast is covered,
+joined caster before the freeze, and the outage counts give `|O| < |H|`
+(`outage_vote_signer_counts`, at the cast's time); `carry` is needed only for those holders, ready
+at the recipient cast's time. Every honest slot-`(s + 1)` cast is covered,
 emitting or not before `y`'s; only emitting casts are needed, since locks, toFG sources and
 anchors above a block descend from honest HEAD targets. -/
 
