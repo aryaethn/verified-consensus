@@ -19,7 +19,8 @@ theorem LocalRunWith.signTickAt_of_calendar {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State} (h : LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {sign : Fin P.n → Time → Bool} (hcal : tr.SignCalendarAtWith labels H sign)
     {y : Fin P.n} {t : Time} (hy : y ∈ H t) (ht : 0 ≤ t) (hp : P.IsPublic t)
     (ha : tr.awake y t) (hs : sign y t = true) :
@@ -29,15 +30,17 @@ theorem LocalRunWith.signTickAt_of_calendar {P : Params} {A : NodeAC P}
   subst hd
   exact ⟨j, x, hg⟩
 
-/-- Restriction of an abstract execution retains the original auxiliary event supplier. -/
+/-- Restriction retains the original event and own-origin suppliers. Origin cuts
+`j ≤ i` precede a retained call, so they coincide with the original trace's cuts. -/
 theorem LocalRunWith.upTo_of_subset {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State} (h : LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {d : Time} (hd : 0 ≤ d) {H' : Time → Set (Fin P.n)} (hanti : Antitone H')
     (hsub : ∀ t ≤ d, H' t ⊆ H t) :
-    LocalRunWith law labels proposer dg H' sg (tr.upTo d) ini := by
+    LocalRunWith law labels proposer dg H' sg (tr.upTo d) ini ownOrigin := by
   have hm := h.time_mono
   refine
     { antitone := hanti
@@ -102,7 +105,8 @@ theorem LocalRunWith.upTo_of_subset {P : Params} {A : NodeAC P}
       hb j hj ((RunTrace.upTo_isCall _).mp hcj).2⟩
   · obtain ⟨hid, hB⟩ := (RunTrace.upTo_blockCallAt _).mp hB
     obtain ⟨j, hji, hj⟩ := h.block_unforgeable y i B (hsub _ hid hy) hB (hsub _ hid hp)
-    exact ⟨j, hji, (RunTrace.upTo_ownBlockAt _).mpr ⟨(hm hji).trans hid, hj⟩⟩
+    -- `time j ≤ time i ≤ d`: the frozen origin refers to the same retained cuts.
+    exact ⟨j, hji, hj⟩
   · have hid : tr.time i ≤ d := by
       rcases ha with ha | ⟨B, hB, _⟩
       exacts [((RunTrace.upTo_attCallAt _).mp ha).1, ((RunTrace.upTo_blockCallAt _).mp hB).1]
@@ -121,9 +125,10 @@ theorem LocalRunWith.upTo {P : Params} {A : NodeAC P}
     {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
     {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
     {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
-    {ini : Fin P.n → A.State} (h : LocalRunWith law labels proposer dg H sg tr ini)
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (h : LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
     {d : Time} (hd : 0 ≤ d) :
-    Node.LocalRunWith law labels proposer dg (H d) sg (tr.upTo d) ini :=
+    Node.LocalRunWith law labels proposer dg (H d) sg (tr.upTo d) ini ownOrigin :=
   LocalRunWith.const_iff.1 (h.upTo_of_subset hd antitone_const fun _ ht => h.antitone ht)
 
 /-- **Retention of a growing-fault run at a smaller growing honest set.** -/

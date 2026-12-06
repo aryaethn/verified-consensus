@@ -68,6 +68,35 @@ theorem proposal_window_witness_of_placement
     fun _ h => ⟨z, ip, tr.time ip, hzero ip, (fun q hq => htime hq.le), hz, h⟩
   exact (hJD.mono hsub').trans (.single ⟨hsub hD, hsub hB, hpar⟩)
 
+/-- Native AC execution turns a full-frame viable witness into viability of the
+successful proposal's head. The witness is established by selected cache geometry. -/
+theorem proposal_parent_viable_full_frame_atWith
+    {sp : ACParams} {proposer : Nat → Fin sp.n}
+    {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
+    {ini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    {y : Fin sp.n} {i s : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y i ell)
+    (hframe : ell.frame = Node.frame (tr.state y i))
+    (hcall : ell.call = .proposal) (hti : tr.time i = sp.toParams.slotTime s)
+    {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
+    (hp : (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 =
+      some (d, pay))
+    (hfull : ∃ Q ∈ (Node.frame (tr.state y i)).tree,
+      Q ∈ (Node.frame (tr.state y i)).viableHeads ∧
+      (Node.frame (tr.state y i)).Anc (Node.frame (tr.state y i)).F Q) :
+    d.head ∈ ell.frame.viableHeads := by
+  have hr := hac.upTo (hac.localRun.time_nonneg i)
+  have hc' := (Trace.upTo_callAt tr.projAC).mpr ⟨le_rfl, hc⟩
+  have hs := Trace.upTo_state tr.projAC y (d := tr.projAC.time i) (i := i)
+    (fun k hk => hac.localRun.time_mono hk.le)
+  obtain ⟨Q, hQ, hv, hroot⟩ := hfull
+  rw [← hframe] at hQ hv hroot
+  apply Healing.proposal_head_viable hr.localRun hac.vstart hy hc' hcall hti
+    (by rw [hs]; exact hp)
+  exact Frame.mem_viableTree_iff.mpr ⟨(AC.frameIn_of_callAt hr.localRun hy hc').1.rooted.1,
+    Relation.ReflTransGen.refl, Q, hQ, hv, hroot⟩
+
 /-- Full-frame parent viability is local to the proposer's honest observation. -/
 theorem proposal_parent_viable_full_frame_at
     {sp : ACParams}
