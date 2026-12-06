@@ -1,6 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
-public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderObligations
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
@@ -148,6 +147,10 @@ theorem outage_first_restored_cast (r : (epbsSystem ep V).Run) {avail : PayloadI
       (hslot ▸ hj₁k) hz
       (fun u hu hui => hawake u (hleft.trans hu) (hui.trans hid))
       (fun u hu hf => hhon (r.2.point.faultyAt_mono (hu.trans hid) hf)))
+
+theorem outageFirstRestoredCast : OutageFirstRestoredCast ep V :=
+  outageFirstRestoredCast_iff.mpr fun r _ _ _ _ _ hn clean adm hout pre post kernel hx =>
+    outage_first_restored_cast r hn clean adm hout pre post kernel hx
 
 end Consensus.EpbsGoldilocks.Correct
 
