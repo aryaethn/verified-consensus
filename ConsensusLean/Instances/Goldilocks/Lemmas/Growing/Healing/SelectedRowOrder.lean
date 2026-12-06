@@ -262,7 +262,8 @@ private theorem cast_committee
   exact (hK.hGate (tr.time i) (hrun.time_nonneg i) y hy i
     (fun q hq => hrun.time_mono hq.le) _).mp hm
 
-private theorem slot_start_row_exclusion
+/-- A slot-start signing window excludes an earlier same-slot optimistic lock. -/
+theorem selected_slot_start_row_exclusion
     (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
     {acIni : Fin sp.n → AC.ACState sp.n}
     (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acIni)
@@ -349,7 +350,7 @@ theorem selected_accepted_row_origin_not_current
   have hcases : c = 4 * (e.msg.slot : Int) ∨ c = 4 * (e.msg.slot : Int) + 1 := by omega
   rcases hcases with hzero | hone
   · have hdt : tr.time d = sp.ts e.msg.slot := by rw [hpublic, hzero, hts]
-    exact slot_start_row_exclusion hrun hac hK hvd hy hc (hdi.trans hik)
+    exact selected_slot_start_row_exclusion hrun hac hK hvd hy hc (hdi.trans hik)
       hdt hrd hnomsg (fun q hq ell hc ht => hpre q hq ell hc (ht.trans hdt.symm)) hopt
   · have hdt : tr.time d = sp.ts e.msg.slot + sp.Δ := by
       rw [hpublic, hone, hts]; ring
