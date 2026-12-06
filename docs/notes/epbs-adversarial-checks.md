@@ -6109,3 +6109,48 @@ is the `entry_at_height` output. FG safety needs the honest-signer set to satisf
   removed.
 - `DeadlineFloorBelowHeads` is deleted, so whether Joint's floor run is valid no longer matters for
   the proof.
+
+**§72g: D4's objections to §72f are correct. Revised status: closed for older anchors with an
+honest extending ballot; open for two sub-cases.**
+
+*Corrections.*
+- IsViable (Goldilocks/Spec/FG/Store/View.lean:19) is
+  `hmax ≤ h(B) ∨ (h(B)+1 = hmax ∧ (hj+1 < hmax ∨ J ⪯ B))`.
+- In the tight case, W at height M is viable without J ⪯ W, so §72f step 2 misses it.
+- `entry_at_height` gives σ.h / Th self-entries, not hj / J. Heights also advance on timeout
+  quorums, so two lines can both reach M−1 through distinct entries without any FG-safety violation.
+  §72f step 3 (E = E₀) is **withdrawn**.
+
+*What survives: viability is uniform across honest window calls.*
+- FrameWindow fixes hmax = M and top at every honest window call, and J = J* when top. IsViable X
+  then depends only on h(X), which is a property of X's chain, and on J* ⪯ X.
+- So a block X held at two honest window calls is viable at one iff it is viable at the other.
+
+*Revised route (residual: anchor ⟨B,st⟩, B ∉ viableHeads).* Split by the anchor's lock.
+- **(i) Older lock, slot < s−1 batch.** `unlock` moves the target to the deepest x with fewer than c/2
+  conflicting participants in the slot-(s−1) view. A healthy committee has more than c/2 honest
+  participants, all resolved. So if ⟨B,st⟩ survives, some honest slot-(s−1) ballot b is comparable
+  with ⟨B,st⟩.
+  - (i-a) If b ⪰ ⟨B,st⟩: the field at slot s−1 (induction over casts) gives b's beacon, or a
+    current-slot child of it, viable at b's frame. That block is ⪰ an st-child C″ of B. It was held
+    by b's voter before ts(s−1)+Δ, relayed to y by ts(s−1)+2Δ < freeze(s), so it is in S. It is
+    viable at y by the uniformity above. So C″ ∈ viableTree S, C″ is eligible, and **the residual is
+    impossible**.
+  - (i-b) If every honest comparable ballot is a strict ancestor of ⟨B,st⟩: **open.**
+- **(ii) Same-slot lock** (an optimistic slot-s selection, kept by `unlock`): **open.**
+  - The honest supporters' witnesses above C reach y by ts(s)+2Δ, which may be after freeze(s).
+  - Their own eligibility only says the witness was in *their* S before freeze(s). Relay to y can
+    then land after y's freeze.
+
+*What a counterexample to (i-b) or (ii) needs.* An "un-crossed" line through C: blocks of height
+≥ M−1 (or M when tight) above C, all reaching y after freeze(s), with no current-slot descendant.
+Heights there would come from timeout quorums or crossings that the honest window calls never saw
+on that line.
+- For (i-b), the honest slot-(s−1) voters must also stop at ancestors of B, while a pre-window lock
+  ⟨B,st⟩ survives.
+- I have not checked whether honest timeout attestations can be included on an arbitrary faulty line
+  to pump its height. If they can, this line is constructible.
+- A run-level lemma that would close both cases: "every block of height ≥ M−1 held at an honest
+  window call has an honestly-attested crossing seen by an honest node before
+  ts(its slot+1)+2Δ".
+- **Verdict:** the field is not refuted, and not proved for (i-b) and (ii).
