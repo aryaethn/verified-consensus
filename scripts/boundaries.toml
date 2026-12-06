@@ -279,8 +279,8 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PreDrainLow",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PreDrainLow",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadExtension",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedAnchor",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal",
@@ -386,7 +386,7 @@ reason = "The heads assembler consumes deadline_heads_agree; Adequate.Head is re
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
-reason = "The opening batch's origins use the slotted lock tracer in Sleepy.Invariant, which reaches Retained through RunAncestry; the opening read consumes those origins."
+reason = "The opening batch's lock origins use the slotted lock tracer (Sleepy.Invariant.lockOrigin_slotted_atCut); Retained is reached only through Sleepy.Invariant -> RunAncestry; the opening read consumes them (liveLockOrigins_of_drained)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun"]
@@ -2114,9 +2114,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PreDrainLow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine",
