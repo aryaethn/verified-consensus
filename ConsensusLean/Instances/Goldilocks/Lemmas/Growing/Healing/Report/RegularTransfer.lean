@@ -193,14 +193,15 @@ private theorem slow_live_locks_service_atWith
     (hPK : AC.CommitteePAt K tr.projAC H)
     (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize)
     {g b : Time}
-    (hservice : ∀ d, AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) g d tr.projAC)
+    (hservice : AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) g b tr.projAC)
     {x : Fin sp.n} {c s : Nat} (hx : x ∈ H (tr.time c))
     {D : AC.Blk sp.n (List (FG.Att sp.n))} (hsl : AC.SlowLockAt tr.projAC x c s D)
+    (hcb : tr.time c ≤ b)
     (hm : gbar g ≤ sp.ts ((s : Int) - sp.k + 1))
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
     {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hc : AC.CastAt tr.projAC y i ell e) (hs : e.msg.slot = s + 1)
-    (_hib : tr.time i ≤ b)
+    (hib : tr.time i ≤ b)
     (hE : ∀ z k ev, k < i → z ∈ H (tr.time k) → AC.VoteAt tr.projAC z k ev →
       ev.msg.slot = s + 1 → AC.VoteExtends (tr.HonestBlocksAt H) ev.msg D)
     (hhalf : 2 * (K.committee (s + 1) ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize) :
@@ -247,23 +248,16 @@ private theorem slow_live_locks_service_atWith
     have hcomp : Compatible (tr.HonestBlocksAt H) O R := by
       rcases ho with ho | ho
       · obtain ⟨hkt, ho⟩ := (AC.upTo_resultAt hac.localRun.time_mono).mp ho
-        have hto : tr.time k = sp.ts l.slot + 6 * sp.Δ := by
-          obtain ⟨ell, hu, -, -⟩ := ho
-          exact hu.2.2.1
-        have htr : tr.time kx = sp.ts l.slot + 6 * sp.Δ := by
-          obtain ⟨ell, hu, -, -⟩ := hR
-          exact hu.2.2.1
         exact AC.Growing.result_result_compatible_window_before_at hac
-          (hservice (sp.ts l.slot + 6 * sp.Δ)) hj
-          (hac.localRun.antitone hkt hy) hxk ho hR hto.le
-          htr.le (hreset (hac.localRun.antitone hkt hy) ho) (hreset hxk hR)
+          hservice hj (hac.localRun.antitone hkt hy) hxk ho hR
+          (hkt.trans hib) (hkxc.trans hcb)
+          (hreset (hac.localRun.antitone hkt hy) ho) (hreset hxk hR)
       · obtain ⟨hkt, ho⟩ := (AC.upTo_optimisticLockAt hac.localRun.time_mono).mp ho
         obtain ⟨ellR, huR, hcR, hCVR⟩ := hR
         have hR : AC.ResultAt tr.projAC x kx l.slot R CVx := ⟨ellR, huR, hcR, hCVR⟩
         exact (AC.Growing.result_optimistic_compatible_window_before_at hac
-          (b := max (tr.time kx) (tr.time k))
-          (hservice _) hj hxk (hac.localRun.antitone hkt hy) hR ho
-          (le_max_left _ _) (le_max_right _ _) (hreset hxk hR)
+          hservice hj hxk (hac.localRun.antitone hkt hy) hR ho
+          (hkxc.trans hcb) (hkt.trans hib) (hreset hxk hR)
           (fun v hv => hPK.1 _ x hxk kx
             (fun _ hk => hac.localRun.time_mono hk.le) l.slot v hv) (hsize l.slot)).symm
     rcases hcomp with hcomp | hcomp
@@ -299,7 +293,8 @@ private theorem slow_live_locks_service_at
   have hsb : sp.ts (s + 1 : Nat) ≤ b :=
     ((AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).2 (by rw [hslot])).trans hib
   apply slow_live_locks_service_atWith hac hK.facts.hP hK.facts.hsize
-    (fun d => ?_) hx hsl hm hy hc hs hib hE
+    (b := max b (tr.time c)) ?_ hx hsl (le_max_right _ _) hm hy hc hs
+    (hib.trans (le_max_left _ _)) hE
     (hK.cs2 (s + 1) hgs hsb _ (hrun.time_nonneg i) hib)
   constructor
   · intro x k v hx hv hk y j ell hy hj _ hdl
@@ -318,7 +313,7 @@ theorem regular_next_votes_of_windowWitness_atWith
     (hPK : AC.CommitteePAt K tr.projAC H) (hTK : AC.CommitteeTAt K tr.projAC H)
     (hsize : ∀ s, (K.committee s).ncard = sp.committeeSize)
     {g b : Time} {s : Nat}
-    (hsync : ∀ lo hi, g ≤ lo →
+    (hsync : ∀ lo hi, g ≤ lo → hi ≤ b →
       SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H) lo hi tr.projAC)
     (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
       tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
@@ -331,6 +326,7 @@ theorem regular_next_votes_of_windowWitness_atWith
     {x : Fin sp.n} {c : Nat} (hx : x ∈ H (tr.time c))
     (horigin : (∃ CV, AC.FastUpdateAt tr.projAC x c s D CV) ∨
       AC.SlowLockAt tr.projAC x c s D)
+    (hcb : tr.time c ≤ b)
     (hDQ : Anc (tr.HonestBlocksAt H) D Q)
     (hheld : ∀ y i ell e, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ell e →
       e.msg.slot = s + 1 → tr.time i ≤ b →
@@ -351,29 +347,44 @@ theorem regular_next_votes_of_windowWitness_atWith
     obtain ⟨hf0, hf1⟩ := hf y i ell e hy hc hs hib
     rcases horigin with ⟨CV, hfast⟩ | hsl
     · exact KernelProof.first_transfer_service_atWith hac hPK hTK hsize
-        (hsync g _ le_rfl) hcatch hg hx hy (Or.inl hfast) .refl hc hs
-        (hsync _ _ ((AC.le_gbar g).trans hg)) hFD hf0 hf1 hv ih
+        (hsync g _ le_rfl (by
+          obtain ⟨ellx, C, hu, -, -, -⟩ := hfast
+          have ht : tr.time c = sp.ts s + 6 * sp.Δ := hu.2.2.1
+          linarith [sp.toParams.hΔ])) hcatch hg hx hy (Or.inl hfast) .refl hc hs
+        (hsync _ _ ((AC.le_gbar g).trans hg) hib) hFD hf0 hf1 hv ih
     · obtain ⟨ellx, C, hu, hconf, hsel⟩ := hsl
       have hres : AC.ResultAt tr.projAC x c s C _ := ⟨ellx, hu, hconf, rfl⟩
       have hPhi := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg c)).localRun
         hx ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
       have hDC := ((AC.deepest_mem hsel).1.1.2.2).mono hPhi.2
-      have hservice (d : Time) :
-          AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) g d tr.projAC := by
+      have hdeadline (y : Fin sp.n) (j : Nat) (t : Time) :
+          t ≤ tr.projAC.deadline y j t := by
+        unfold ACTrace.deadline
+        cases tr.projAC.lastWake y j with
+        | bot => change t ≤ t + sp.Δ; linarith [sp.toParams.hΔ]
+        | coe w =>
+          change t ≤ max t w + sp.Δ
+          linarith [le_max_left t w, sp.toParams.hΔ]
+      have hservice :
+          AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) g b tr.projAC := by
         constructor
-        · intro z k v hz hv hk y j ell hy hj _ hdl
+        · intro z k v hz hv hk y j ell hy hj hdb hdl
           exact (AC.messageServedBefore_iff _ _ _ _).mpr
-            (Or.inl ((hsync g (tr.time k) le_rfl).1 z k v hz hv hk le_rfl y j ell hy hj hdl))
-        · intro z k B hz hB hk y j ell hy hj _ hdl hanc
-          exact (hsync g (tr.time k) le_rfl).2 z k B hz hB hk le_rfl y j ell hy hj hdl hanc
+            (Or.inl ((hsync g (tr.time k) le_rfl ((hdeadline y j _).trans hdb)).1
+              z k v hz hv hk le_rfl y j ell hy hj hdl))
+        · intro z k B hz hB hk y j ell hy hj hdb hdl hanc
+          exact (hsync g (tr.time k) le_rfl ((hdeadline y j _).trans hdb)).2
+            z k B hz hB hk le_rfl y j ell hy hj hdl hanc
       exact AC.Growing.result_transfer_anc hac hx hres hDC hy hc hs
-        (KernelProof.writer_carry_service_atWith hac (hsync g _ le_rfl) hcatch hg
+        (KernelProof.writer_carry_service_atWith hac (hsync g _ le_rfl (by
+          have ht : tr.time c = sp.ts s + 6 * sp.Δ := hu.2.2.1
+          linarith [sp.toParams.hΔ])) hcatch hg
           hx hy (Or.inl hres) hc hs (hFD.trans hDC)) hv
         (slow_live_locks_service_atWith hac hPK hsize hservice hx
-          ⟨ellx, C, hu, hconf, hsel⟩ hslow hy hc hs hib
+          ⟨ellx, C, hu, hconf, hsel⟩ hcb hslow hy hc hs hib
           (fun z k ev hki hz hv hs => ih z k hki hz ev hv hs) hf1)
         (AC.Growing.writer_merged hac hx hu hy hc hs
-          (hsync _ _ ((AC.le_gbar g).trans hg)))
+          (hsync _ _ ((AC.le_gbar g).trans hg) hib))
   apply Healing.Growing.UnanimousStep.next_votes_extend_of_viable_atWith hac
   · intro y i ell e hy hc hs hib _
     obtain ⟨hvQ, hFQ, hstamp⟩ := hheld y i ell e hy hc hs hib
