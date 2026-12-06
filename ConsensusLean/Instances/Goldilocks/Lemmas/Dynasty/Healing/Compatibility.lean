@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accounta
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -313,6 +314,65 @@ theorem compat_of_budget {V : Type} [Fintype V] [DecidableEq V]
       (outerAuthenticated_symm _ ha) countD countC tipC
       (by rintro ⟨l, _, _, bad⟩; exact no l (badAt_symm _ bad)) (by omega)
     exact ⟨p, ua, ub⟩
+
+/-- Every entry of a reachable store, including an unused key, is the view
+of its successful native replay. No held-root or signing premise is needed. -/
+theorem store_entry_replay {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hs : Store.Reachable encode acp₀ st) (r : Nat) :
+    let exe := FGExecution.dynasty { P.fg with registry := R }
+    ∃ c s, exe.replay c = some s ∧ st.σ r = exe.view s := by
+  exact ⟨_, _, (FGExecution.dynasty_replay _ _).trans
+    (Store.chains_replay hs r), rfl⟩
+
+/-- The cached justification has an actual held replay witness above its
+justified height, and that witness descends from the cached block. -/
+theorem store_justification_witness {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hs : Store.Reachable encode acp₀ st) :
+    st.J ∈ st.toStore.tree ∧ ∃ B ∈ st.toStore.tree,
+      (st.σ B.root).J = st.J.root ∧ (st.σ B.root).hj = st.hj ∧
+      st.hj < (st.σ B.root).h ∧ st.toStore.Anc st.J B := by
+  have cache := Store.cache_invariants hs
+  obtain ⟨B, hb, hj, hheight⟩ := cache.2.2.2.1
+  obtain ⟨X, hx, hr, ha⟩ := (Store.checkpoint_anc hs hb).2.1
+  have he : X = st.J := (Store.tree_coherent hs).2.1.1 hx cache.2.1
+    (hr.trans hj)
+  have ordered := replay_ordered _ (Store.chains_replay hs B.root)
+  refine ⟨cache.2.1, B, hb, hj, hheight, ?_, he ▸ ha⟩
+  exact hheight ▸ ordered.hj_lt_h
+
+/-- All live native store entries admit replay, so in particular the target
+entry read by any honest successful attest call does. -/
+theorem native_store_entry_replay {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (v : Fin (Fintype.card V)) (k r : Nat) :
+    let exe := FGExecution.dynasty { (S.params (Model.pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P _) }
+    ∃ c s, exe.replay c = some s ∧
+      ((Simulation.nativeTrace S P rho hn).state v k).fg.σ r = exe.view s := by
+  exact store_entry_replay (Simulation.nativeTrace_store_reachable S P rho hn v k) r
+
+/-- Every key of the truncated projected FG table, including an unused key,
+is the view of a successful native replay. Truncation selects an actual earlier
+cut; it does not invent a stock transition. -/
+theorem projectedFG_upTo_replay {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
+    (d : Time) (v : Fin (Fintype.card V)) (k r : Nat) :
+    let exe := FGExecution.dynasty { (S.params (Model.pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P _) }
+    ∃ c s, exe.replay c = some s ∧
+      (((projectedTrace S P rho hn).upTo d).projFG.state v k).1.σ r = exe.view s := by
+  intro exe
+  rw [RunTrace.upTo_projFG, projectedTrace_projFG]
+  obtain ⟨i, _, _, hs⟩ := Trace.upTo_state_exists (Simulation.nativeFGTrace S P rho hn)
+    (by simpa only [Simulation.nativeFGTrace_eq] using
+      Simulation.nativeTrace_time_mono S P rho hn hv) v k (d := d)
+  rw [hs, Simulation.nativeFGTrace_state]
+  exact native_store_entry_replay S P rho hn v i r
 
 end Consensus.Goldilocks.Dynasty
 end
