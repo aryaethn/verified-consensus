@@ -113,9 +113,10 @@ export that will supply it. `z := slotStart N + 2Δ`, floor `s₀ + k`, warm pro
   (lane R, open).
 - `statusFinalCase_warmFloor`: I3 (lane OW).
 - `statusDomainInput_warmFloor`: the status domain at floor `s₀ + k` (lane OW).
-- `walkHeadViable`: D4's part (b) of OH's walk-head input for the window's casts: a presented
-  walk head's beacon, or a current-slot child of it, is viable in the cast frame. Part (a) is
-  OH's `honestHeadPresented_of_healthy`; `honestHeadWalkHead_of_viable` combines them.
+- `walkHeadViable`: D4's part (b) of OH's walk-head input for the window's casts: for a walk
+  input state that emits the ballot and presents its walk head, the walk head's beacon, or a
+  current-slot child of it, is viable in the cast frame. Part (a) is OH's
+  `honestHeadPresented_walkInput`; `honestHeadWalkHead_of_viable` combines them.
 - `proposerReadFloor_slot`: the proposer read's finalized block is older than the previous slot
   (H2's premise in the viable-child case; open).
 - `olderSlowHeldWitness`: the held witness of the slow carry (open).
@@ -149,7 +150,8 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
       q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
       g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) → 0 < a.slot →
       let sp := Family.params (Reads.atCut r y j)
-      ∀ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) →
+      ∀ A, WalkInput sp q false A →
+        (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) →
         let H := (AC.walk sp A q.frame q.time false).2.1
         a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) →
         AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
@@ -225,17 +227,17 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
   keptDemotedLockBelow : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot → Q.slot + 1 ≤ N →
     KeptDemotedLockBelow r Q
 
-/-- **OH's walk-head input from part (b)**: part (a) is `honestHeadPresented_of_healthy`, and the
-viability of the presented walk head is `walkHeadViable`. -/
+/-- **OH's walk-head input from part (b)**: part (a) is `honestHeadPresented_walkInput` (on a walk
+input state), and the viability of the presented walk head is `walkHeadViable`. -/
 theorem honestHeadWalkHead_of_viable (hv : (epbsSystem ep V).Valid r) {g : Time} {s₀ N M : Nat}
     {top : Prop} {J : Beacon (Fintype.card V)} (hin : WarmWindowInputs r g s₀ N M top J) :
     HonestHeadWalkHead r g
       (fun _ j => slotStart r s₀ ≤ evtTime r j ∧ evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC) := by
   rw [honestHeadWalkHead_iff]
   intro hH y j q a hP hq hqa hy hg hs
-  obtain ⟨A, hem, hready, htgt⟩ :=
-    honestHeadPresented_iff.mp (honestHeadPresented_of_healthy hv) hH y j q a hq hqa hy hg hs
-  exact ⟨A, hem, hready, htgt, hin.walkHeadViable hH y j q a hP.1 hP.2 hq hqa hy hg hs A hem htgt⟩
+  obtain ⟨A, hA, hem, hready, htgt⟩ := honestHeadPresented_walkInput hv hH hq hqa hg hs
+  exact ⟨A, hem, hready, htgt,
+    hin.walkHeadViable hH y j q a hP.1 hP.2 hq hqa hy hg hs A hA hem htgt⟩
 
 /-- **The proposer's finalized block is below every previous-slot honest HEAD target** (lane A's
 `hFB`, `ProposerFloorPrev`), without a seed: H2 (`callFloor_below_head_of_viable`) at the
