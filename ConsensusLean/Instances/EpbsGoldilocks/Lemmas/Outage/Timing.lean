@@ -93,6 +93,22 @@ theorem outage_window_start_le (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model
   obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
   exact (outage_window_numbers hT hlag hstop hbud horizon).2.2
 
+/-- The retained holder's actual counting endpoint supplies its wake history.
+It need not remain awake or honest until the end of the fixed arming window. -/
+theorem outage_holder_awake_at_endpoint (hn : 0 < (Model.pubOf r.1).n) {y : V} {d : Time} :
+    let w := outageWinStart (clock ep (Model.pubOf r.1) hn) b₀ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    max 0 (d - η) ≤ w → y ∈ (r.2.point.retain d).readyAt c d →
+    r.2.point.AwakeOnClosed y w d ∧ ∀ u ≤ d, r.2.point.HonestAt y u := by
+  classical
+  intro w η c hw hy
+  have hready : (r.2.point.retain d).Ready c y d := (Finset.mem_filter.mp hy).2
+  have hc : η - 1 ≤ c := le_max_right _ _
+  have hleft : max 0 (d - c - 1) ≤ w := (max_le_max le_rfl (by linarith)).trans hw
+  exact ⟨fun u hwu hud => hready.2 u (hleft.trans hwu) hud,
+    fun u hud hbad => hready.1 (r.2.point.faultyAt_mono hud hbad)⟩
+
 /-- A holder counted at the end of the arming window was honest and awake
 throughout that window, with the same widened catch-up used in the count. -/
 theorem outage_holder_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
@@ -103,15 +119,8 @@ theorem outage_holder_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.p
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
     y ∈ (r.2.point.retain z).readyAt c z →
-    r.2.point.AwakeOnClosed y w z ∧ ∀ u ≤ z, r.2.point.HonestAt y u := by
-  classical
-  intro sp w z η c hy
-  have hw : max 0 (z - η) ≤ w := outage_window_start_le h hn horizon
-  have hready : (r.2.point.retain z).Ready c y z := (Finset.mem_filter.mp hy).2
-  have hc : η - 1 ≤ c := le_max_right _ _
-  have hleft : max 0 (z - c - 1) ≤ w := (max_le_max le_rfl (by linarith)).trans hw
-  exact ⟨fun u hwu huz => hready.2 u (hleft.trans hwu) huz,
-    fun u huz hbad => hready.1 (r.2.point.faultyAt_mono huz hbad)⟩
+    r.2.point.AwakeOnClosed y w z ∧ ∀ u ≤ z, r.2.point.HonestAt y u :=
+  outage_holder_awake_at_endpoint hn (outage_window_start_le h hn horizon)
 
 /-- A caster awake in the arming window is charged either to the holder set or
 to the opponents, even if compromised only after its cast. -/

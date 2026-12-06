@@ -19,6 +19,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegular
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderHistoricalSlow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply
 
 /-! # The outage reader: the gate anchor
 
@@ -30,9 +34,11 @@ comparable with the source read `a`, every live clip is, and so is the anchor
 are the reader's locks at cut `j`, and run-level comparability moves into the call frame, which
 is the reader's honest store at `j` (`outage_reader_gate_anchor_of_locks`). The run-level
 comparability of the gate's unexpired stored locks with `a` (`hlocks`) follows from the producer
-lines (`outage_gate_locks_compatible`): the regular-result comparability for a regular writer,
-and for an optimistic writer a retained ready supporter (`outage_optimistic_writer_cast`) under
-the restored cast line or the in-window holder line (`OutageHolderLine`). -/
+lines (`outage_gate_locks_compatible`): a lock of a slot before the restored label is a
+historical, comparable through the reader's pre-stop row (slow) or the holder line (fast),
+needing only the reader's honesty; a restored lock
+uses the restored regular-result comparability for a regular writer, and for an optimistic writer
+a retained ready supporter (`outage_optimistic_writer_cast`) under the restored cast line. -/
 
 public section
 
@@ -116,26 +122,102 @@ theorem outage_reader_gate_anchor_of_locks {r : (epbsSystem ep V).Run} {T t : Ti
   · exact Or.inl (frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hsub haΦ hroot h)
   · exact Or.inr (frame_extends_of_runExtends (honestBlocks_root_inj clean) hr hsub hroot haΦ h)
 
+/-- **The source read's kernel and provenance.** The restricted prefix kernel through the stop
+(`outagePrefixSupply`) and the case split of `PrefixKernel.readOrigin` for the source read
+`a = confirmedRead x T`: `a` is at or below genesis, or it lies below a slotted origin by `T` of
+a slot starting by `T` (directly, or through the finalized floor of the read). The origin is
+moved to `b₀`, where the kernel compares it. -/
+theorem outage_reader_source {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
+    {T b₀ b₁ : Time} (clean : CleanRun r) (adm : Admissible ep r avail)
+    (hout : OutagePolicy r T b₀ b₁) (hb : b₀ ≤ r.2.horizon) (pre : ACServiceBefore r b₀) {x : V}
+    (hx : ReadyRead ep r x T) :
+    PrefixKernel r b₀ ∧ (confirmedRead r x T = ⟨ep.genesisRoot, .pending⟩ ∨
+      RunExtends r (confirmedRead r x T) ⟨ep.genesisRoot, .pending⟩ ∨
+      ∃ σ P, OriginBy r b₀ σ P ∧ 4 * r.1.ΔAC * σ ≤ T ∧
+        RunExtends r (confirmedRead r x T) P) := by
+  obtain ⟨_, hlag, -, -⟩ := hout.1
+  change T + ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC ≤ b₀ at hlag
+  have hTb : T ≤ b₀ := (le_add_of_nonneg_right (by positivity [r.1.ΔAC_pos])).trans hlag
+  have kernel :=
+    outagePrefixSupply_iff.mp outagePrefixSupply r avail T b₀ b₁ clean adm hout hb pre
+  refine ⟨kernel, ?_⟩
+  rcases kernel.readOrigin x T hTb hx with he | ⟨σ, P, ho, hs, ha⟩ |
+      ⟨hf, he | ⟨σ, P, ho, hs, ha⟩⟩
+  · exact Or.inl he
+  · exact Or.inr (Or.inr ⟨σ, P, ho.mono hTb, hs, ha⟩)
+  · exact Or.inr (Or.inl (he ▸ hf))
+  · exact Or.inr (Or.inr ⟨σ, P, ho.mono hTb, hs, hf.trans ha⟩)
+
+open Classical ProtocolBlocks in
+/-- **A historical fast lock of an honest reader is comparable with the source read.** The fast
+branch of `outage_historical_target_compatible` with the holder's readiness at `z` replaced by
+honesty at the cut: the lock's writer and its retained ready supporter carry the comparison, so
+the reader need not be a holder (a reader that restarted after the stop is not). -/
+theorem outage_historical_fast_target_compatible {r : (epbsSystem ep V).Run}
+    (clean : CleanRun r) {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) {a : Node} {y : V} {n : Nat} (hhon : HonestCut r y n) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := outageWinStart sp b₀ r.2.horizon
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    ∀ l : Lock, r.2.cutTime n ≤ z → l ∈ (Reads.atCut r y n).node.ac.locks → l.fast = true →
+      T < sp.ts l.slot → w ≤ sp.ts l.slot →
+      max 0 (z - η) ≤ sp.ts l.slot → sp.ts l.slot + sp.Δ ≤ z →
+      OutageHolderLine (r := r) hn T b₀ b₁ a n →
+      CompatibleNodes r a l.target := by
+  intro sp w z η l hcut hl hf hT hw hlook hvote line
+  have hv := clean.1
+  obtain ⟨v, i, q, x, written, _, fast⟩ := lock_writer_atCut_fast hv hhon.1 hhon.2 hl
+  obtain ⟨hin, hi, _, _, hslot, _, hconf, _⟩ := writtenBy_iff.mp written
+  have hz : z ≤ r.2.horizon := outageWinEnd_le_horizon sp b₁ r.2.horizon
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have ht : evtTime r i ≤ z :=
+    (laws.cutTime_mono (i + 1) n (Nat.succ_le_of_lt hin) hhon.1).trans hcut
+  have hstart : max 0 (z - η) ≤ 4 * r.1.ΔAC * q.slot := hslot.symm ▸ hlook
+  have hv' : 4 * r.1.ΔAC * q.slot + r.1.ΔAC ≤ z := hslot.symm ▸ hvote
+  have cast {j : Nat} {b : HeadVote (Fintype.card V)} (hj : j ≤ i) (he : EmittedAt r b j)
+      (hs : b.slot = q.slot) (hr : r.2.key b.signer ∈ (r.2.point.retain z).readyAt
+        (max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)) z) :
+      RunExtends r a b.target :=
+    line.cast_extends (hj.trans_lt hin) he hr ((hs.trans hslot).symm ▸ hT)
+      ((hs.trans hslot).symm ▸ hw) ((laws.cutTime_mono (j + 1) (i + 1)
+        (Nat.succ_le_succ hj) (Nat.succ_le_of_lt hi)).trans ht)
+  rcases Compat.confirms_iff.mp hconf with ⟨hk, _⟩ | ⟨hk, _⟩
+  · exact outage_regular_fast_lock_compatible clean hout hz written fast hk hf hstart hv' ht
+      (fun _ _ hj he hs hr => cast hj.le he hs hr)
+  · obtain ⟨b, _, j, hj, hs, hr, he, hbelow⟩ :=
+      outage_optimistic_writer_cast clean.1 hout hz written hk hstart hv' ht
+    exact run_extends_total clean (cast hj he hs hr) hbelow
+
 open Classical in
 /-- **The gate's stored locks are comparable with the source read, from the producer lines.**
 Every lock the reader stores at its gate cut `j` and that is unexpired at the gate has slot
-`σ ≥ s + 1 − k` and an honest writer read `q` confirming `x'` above the lock's target
-(`lock_writer_atCut`). A regular `q`: `x'` is comparable with `a` (`hreg`, the regular-result
-comparability). An optimistic `q`: a retained ready supporter of `q` extends the lock's target
-(`outage_optimistic_writer_cast`), and `a` is below that ballot's target: through the restored
-cast line (`hrest`) at the deadline `max (writer time) (ts σ + Δ)` when `b₁ ≤ ts σ + Δ`, else
-through the in-window holder line (`line`) at the window end. -/
-theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run} {T b₀ b₁ t : Time} {x y : V}
-    {s j : Nat} (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
-    (hn : 0 < (Model.pubOf r.1).n) (hy : ReadyRead ep r y t)
+`σ ≥ s + 1 − k`. A lock of a slot before the restored label (`ts σ + Δ < b₁`) is historical:
+a slow one through the reader's joined pre-stop row
+(`outage_historical_slow_target_compatible_of_honest`), a fast one through retained casts and
+the holder line (`outage_historical_fast_target_compatible`); both need only the reader's
+honesty, not holder readiness (a reader that restarted after the stop is not a holder). A lock
+of a restored slot has an honest writer read `q` confirming `x'` above the lock's target
+(`lock_writer_atCut`): a regular `q` is comparable with `a` by the restored regular-result
+comparability (`hreg`); an optimistic `q` has a retained ready supporter
+(`outage_optimistic_writer_cast`) under the restored cast line (`hrest`). -/
+theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run}
+    {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j σ : Nat} {P : Node}
+    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀)
+    (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
+    (below : RunExtends r (confirmedRead r x T) P) (hσT : 4 * r.1.ΔAC * σ ≤ T)
+    (hy : ReadyRead ep r y t)
     (hrestore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (hjk : j < ((epbsSystem ep V).trace r).endCut t)
     (hev : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
+    (hfloor : CompatibleNodes r (confirmedRead r x T)
+      ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
     (hreg : ∀ (v₁ : V) (j₁ : Nat) (q : Tally (Fintype.card V)) (x' : Node),
       j₁ < r.2.events.length → r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)) →
       q ∈ Reads.talliesAt r v₁ j₁ → q.kind = .regular →
       Compat.Confirms (Family.params (Reads.atCut r v₁ j₁)) q x' →
-      T < 4 * r.1.ΔAC * q.slot → CompatibleNodes r (confirmedRead r x T) x')
+      b₁ ≤ 4 * r.1.ΔAC * q.slot + r.1.ΔAC → CompatibleNodes r (confirmedRead r x T) x')
     (line : OutageHolderLine (r := r) hn T b₀ b₁ (confirmedRead r x T) j)
     (hrest : ∀ (v : HeadVote (Fintype.card V)) (i : Nat) (d : Time), EmittedAt r v i →
       b₁ ≤ 4 * r.1.ΔAC * v.slot + r.1.ΔAC → evtTime r i ≤ d → d ≤ r.2.horizon →
@@ -151,9 +233,10 @@ theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run} {T b₀ b₁ t 
   have hv := clean.1
   have hΔ := r.1.ΔAC_pos
   have hk2 := ep.two_le_k
-  obtain ⟨-, hlag, hstop, -⟩ := hout.1
+  obtain ⟨-, hlag, hstop, hbudget⟩ := hout.1
   change T + ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC ≤ b₀ at hlag
-  push_cast at hlag
+  change b₁ ≤ b₀ + ((4 * ep.k - 5 : Nat) : Time) * r.1.ΔAC at hbudget
+  push_cast [Nat.cast_sub (show 5 ≤ 4 * ep.k by omega)] at hlag hbudget
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
   have hjt : evtTime r j = 4 * r.1.ΔAC * s + 6 * r.1.ΔAC := by
     simp only [evtTime, Model.Run.cutTime, hev, Model.Event.time]
@@ -176,20 +259,56 @@ theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run} {T b₀ b₁ t 
     have h1 := Family.lockExpiry_atCut r y j l hl
     have h2 : (Family.params (Reads.atCut r y j)).k = ep.k := rfl
     rw [hslot] at hexp; omega
-  have hσs : l.slot < s + 2 := lock_slot_lt_of_cut hv hjl.le (by
-    change r.2.cutTime j < 4 * r.1.ΔAC * ((s + 2 : Nat) : Int)
-    push_cast; linarith) hl
   have hσlo : 4 * r.1.ΔAC * (s : Int) + 4 * r.1.ΔAC ≤
       4 * r.1.ΔAC * (l.slot : Int) + 4 * r.1.ΔAC * (ep.k : Int) := by
     have : ((s + 1 : Nat) : Int) ≤ ((l.slot + ep.k : Nat) : Int) := by exact_mod_cast hσk
     push_cast at this; nlinarith
+  have hσ0 : (0 : Time) ≤ 4 * r.1.ΔAC * l.slot := by positivity
+  have hband : T < 4 * r.1.ΔAC * l.slot := by nlinarith
+  let sp := clock ep (Model.pubOf r.1) hn
+  have hzeq : ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon =
+      min (b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC) r.2.horizon := by
+    rw [ProtocolBlocks.outageWinEnd_eq]; rfl
+  have hweq : ProtocolBlocks.outageWinStart sp b₀ r.2.horizon =
+      min (max 0 (b₀ - (4 * (ep.k : Time) + 6) * r.1.ΔAC)) r.2.horizon := by
+    rw [ProtocolBlocks.outageWinStart_eq]; rfl
+  have hkpos : (0 : Time) ≤ (ep.k : Time) * r.1.ΔAC := by positivity
+  by_cases hhist : 4 * r.1.ΔAC * l.slot + r.1.ΔAC < b₁
+  · -- a historical lock: slow through the reader's pre-stop row, fast through the holder line
+    have hbhor : b₁ ≤ r.2.horizon := by linarith
+    have hzle : ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ≤
+        b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC := hzeq ▸ min_le_left _ _
+    have hzge : ∀ u, u ≤ b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC → u ≤ r.2.horizon →
+        u ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon := fun u h1 h2 => hzeq ▸ le_min h1 h2
+    have hsl : (s : Int) + 1 ≤ l.slot + ep.k := by exact_mod_cast hσk
+    have hgate : 4 * r.1.ΔAC * s + 6 * r.1.ΔAC ≤ b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC := by
+      nlinarith
+    have hjz : r.2.cutTime j ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon :=
+      hcj.trans (hjt ▸ hzge _ hgate hhor)
+    cases hf : l.fast
+    · exact outage_historical_slow_target_compatible_of_honest clean adm hout hn pre kernel origin
+        below hσT j l ⟨hjl.le, hyj⟩ hjz hl hf hband hhist hfloor
+    exact outage_historical_fast_target_compatible clean hout hn ⟨hjl.le, hyj⟩ l hjz hl hf hband
+      (by
+        change ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ 4 * r.1.ΔAC * l.slot
+        rw [hweq]
+        exact (min_le_left _ _).trans (max_le hσ0 (by nlinarith)))
+      (max_le hσ0 (by
+        change ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon -
+          (12 * (ep.k : Time) + 7) * r.1.ΔAC ≤ 4 * r.1.ΔAC * l.slot
+        nlinarith))
+      (hzge _ (by change 4 * r.1.ΔAC * (l.slot : Int) + r.1.ΔAC ≤ _; nlinarith)
+        (by change 4 * r.1.ΔAC * (l.slot : Int) + r.1.ΔAC ≤ _; linarith))
+      line
+  push Not at hhist
+  -- a restored lock: the writer
+  have hσs : l.slot < s + 2 := lock_slot_lt_of_cut hv hjl.le (by
+    change r.2.cutTime j < 4 * r.1.ΔAC * ((s + 2 : Nat) : Int)
+    push_cast; linarith) hl
   have hσhi : 4 * r.1.ΔAC * (l.slot : Int) ≤ 4 * r.1.ΔAC * (s : Int) + 4 * r.1.ΔAC := by
     have : ((l.slot : Nat) : Int) ≤ ((s + 1 : Nat) : Int) := by
       exact_mod_cast (by omega : l.slot ≤ s + 1)
     push_cast at this; nlinarith
-  have hσ0 : (0 : Time) ≤ 4 * r.1.ΔAC * l.slot := by positivity
-  have hband : T < 4 * r.1.ΔAC * l.slot := by nlinarith
-  -- the writer
   obtain ⟨v₁, i₀, q, x', hW, -⟩ := lock_writer_atCut hv hjl.le hyj hl
   obtain ⟨hi₀j, hi₀l, hh₁, hq, hqs, -, hc, hlx⟩ := writtenBy_iff.mp hW
   have hcomb : CompatibleNodes r (confirmedRead r x T) x' →
@@ -200,70 +319,33 @@ theorem outage_gate_locks_compatible {r : (epbsSystem ep V).Run} {T b₀ b₁ t 
   have hi₀t : evtTime r i₀ ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC :=
     hjt ▸ evtTime_mono hv hi₀j.le hjl
   rcases Compat.confirms_iff.mp hc with ⟨hk, -⟩ | ⟨hk, -⟩
-  · exact hcomb (hreg v₁ i₀ q x' hi₀l hh₁ hq hk hc (hqs ▸ hband))
+  · exact hcomb (hreg v₁ i₀ q x' hi₀l hh₁ hq hk hc (hqs ▸ hhist))
   -- an optimistic writer: a retained ready supporter above the lock's target
-  have hab : ∀ (b : HeadVote (Fintype.card V)), b.slot = q.slot →
-      RunExtends r l.target b.target → RunExtends r (confirmedRead r x T) b.target →
-      CompatibleNodes r (confirmedRead r x T) l.target :=
-    fun b _ hlb hab => run_extends_total clean hab hlb
-  by_cases hcase : b₁ ≤ 4 * r.1.ΔAC * l.slot + r.1.ΔAC
-  · -- restored slot: the restored cast line at the writer's deadline
-    set D := max (evtTime r i₀) (4 * r.1.ΔAC * l.slot + r.1.ΔAC) with hD
-    have hDhi : D ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC := max_le hi₀t (by linarith)
-    have hlook : max 0 (D - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ 4 * r.1.ΔAC * l.slot := by
-      refine max_le hσ0 ?_
-      have : (0 : Time) ≤ (ep.k : Time) * r.1.ΔAC := by positivity
-      nlinarith
-    obtain ⟨b, -, j', hj', hbs, hR, hem, hlb⟩ :=
-      outage_optimistic_writer_cast hv hout (hDhi.trans hhor) hW hk (hqs ▸ hlook)
-        (hqs ▸ le_max_right _ _) (le_max_left _ _)
-    have hbsl : b.slot = l.slot := hbs.trans hqs
-    exact hab b hbs hlb (hrest b j' D hem (hbsl ▸ hcase)
-      ((evtTime_mono hv hj' hi₀l).trans (le_max_left _ _)) (hDhi.trans hhor) (hbsl ▸ hlook) hR)
-  · -- a slot before the restored label: the in-window holder line at the window end
-    push Not at hcase
-    let sp := clock ep (Model.pubOf r.1) hn
-    have hzeq : ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon =
-        min (b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC) r.2.horizon := by
-      rw [ProtocolBlocks.outageWinEnd_eq]; rfl
-    have hweq : ProtocolBlocks.outageWinStart sp b₀ r.2.horizon =
-        min (max 0 (b₀ - (4 * (ep.k : Time) + 6) * r.1.ΔAC)) r.2.horizon := by
-      rw [ProtocolBlocks.outageWinStart_eq]; rfl
-    have hzle : ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ≤
-        b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC := hzeq ▸ min_le_left _ _
-    have hzhor : ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ≤ r.2.horizon :=
-      ProtocolBlocks.outageWinEnd_le_horizon _ _ _
-    have hbhor : b₁ ≤ r.2.horizon := by linarith
-    have hzge : ∀ u, u ≤ b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC → u ≤ r.2.horizon →
-        u ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon := fun u h1 h2 => hzeq ▸ le_min h1 h2
-    have hkpos : (0 : Time) ≤ (ep.k : Time) * r.1.ΔAC := by positivity
-    have hi₀z : evtTime r i₀ ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon :=
-      hzge _ (by nlinarith) (hi₀t.trans hhor)
-    have hlook : max 0 (ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon -
-        (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ 4 * r.1.ΔAC * l.slot :=
-      max_le hσ0 (by nlinarith)
-    have hσz : 4 * r.1.ΔAC * l.slot + r.1.ΔAC ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon :=
-      hzge _ (by nlinarith) (by linarith)
-    obtain ⟨b, -, j', hj', hbs, hR, hem, hlb⟩ :=
-      outage_optimistic_writer_cast hv hout hzhor hW hk (hqs ▸ hlook) (hqs ▸ hσz) hi₀z
-    have hbsl : b.slot = l.slot := hbs.trans hqs
-    have hw : ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts b.slot := by
-      rw [hweq]
-      refine (min_le_left _ _).trans (max_le ?_ ?_)
-      · change (0 : Time) ≤ 4 * r.1.ΔAC * b.slot; rw [hbsl]; exact hσ0
-      · change b₀ - (4 * (ep.k : Time) + 6) * r.1.ΔAC ≤ 4 * r.1.ΔAC * b.slot
-        rw [hbsl]; nlinarith
-    exact hab b hbs hlb (line.cast_extends (by omega) hem hR
-      (by change T < 4 * r.1.ΔAC * b.slot; rw [hbsl]; exact hband) hw
-      ((evtTime_mono hv hj' hi₀l).trans hi₀z))
+  set D := max (evtTime r i₀) (4 * r.1.ΔAC * l.slot + r.1.ΔAC) with hD
+  have hDhi : D ≤ 4 * r.1.ΔAC * s + 6 * r.1.ΔAC := max_le hi₀t (by linarith)
+  have hlook : max 0 (D - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ 4 * r.1.ΔAC * l.slot := by
+    refine max_le hσ0 ?_
+    nlinarith
+  obtain ⟨b, -, j', hj', hbs, hR, hem, hlb⟩ :=
+    outage_optimistic_writer_cast hv hout (hDhi.trans hhor) hW hk (hqs ▸ hlook)
+      (hqs ▸ le_max_right _ _) (le_max_left _ _)
+  have hbsl : b.slot = l.slot := hbs.trans hqs
+  exact run_extends_total clean (hrest b j' D hem (hbsl ▸ hhist)
+    ((evtTime_mono hv hj' hi₀l).trans (le_max_left _ _)) (hDhi.trans hhor) (hbsl ▸ hlook) hR)
+    hlb
 
 /-- **The gate anchor from the producer lines** (`outage_reader_gate_anchor_of_locks` with
-`hlocks` from `outage_gate_locks_compatible`): the regular-result comparability `hreg`, the
-in-window holder line through the gate cut `line`, and the restored cast line `hrest`. -/
-theorem outage_reader_gate_anchor_of_lines {r : (epbsSystem ep V).Run} {T b₀ b₁ t : Time}
-    {x y : V} {s j : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+`hlocks` from `outage_gate_locks_compatible`; the gate's floor comparability is the anchor's own
+premise `Φ.F ⪯ a`, moved to the run). The reader `y` need not be a holder: it is only
+`ReadyRead` at `t`. -/
+theorem outage_reader_gate_anchor_of_lines {r : (epbsSystem ep V).Run}
+    {avail : PayloadId → Time → Prop} {T b₀ b₁ t : Time} {x y : V} {s j σ : Nat} {P : Node}
+    {e : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
-    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀)
+    (kernel : PrefixKernel r b₀) (origin : OriginBy r b₀ σ P)
+    (below : RunExtends r (confirmedRead r x T) P) (hσT : 4 * r.1.ΔAC * σ ≤ T)
     (hy : ReadyRead ep r y t) (hrestore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (hjk : j < ((epbsSystem ep V).trace r).endCut t)
     (hev : r.2.events[j]? = some (.tick y (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)))
@@ -273,7 +355,7 @@ theorem outage_reader_gate_anchor_of_lines {r : (epbsSystem ep V).Run} {T b₀ b
       j₁ < r.2.events.length → r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)) →
       q ∈ Reads.talliesAt r v₁ j₁ → q.kind = .regular →
       Compat.Confirms (Family.params (Reads.atCut r v₁ j₁)) q x' →
-      T < 4 * r.1.ΔAC * q.slot → CompatibleNodes r (confirmedRead r x T) x')
+      b₁ ≤ 4 * r.1.ΔAC * q.slot + r.1.ΔAC → CompatibleNodes r (confirmedRead r x T) x')
     (line : OutageHolderLine (r := r) hn T b₀ b₁ (confirmedRead r x T) j)
     (hrest : ∀ (v : HeadVote (Fintype.card V)) (i : Nat) (d : Time), EmittedAt r v i →
       b₁ ≤ 4 * r.1.ΔAC * v.slot + r.1.ΔAC → evtTime r i ≤ d → d ≤ r.2.horizon →
@@ -288,9 +370,28 @@ theorem outage_reader_gate_anchor_of_lines {r : (epbsSystem ep V).Run} {T b₀ b
     let Φ := eraseFrame ℓ.frame
     Extends Φ ⟨Φ.F.root, .pending⟩ a →
       Extends Φ a (AC.anchor sp A Φ (evtTime r j)) ∨
-        Extends Φ (AC.anchor sp A Φ (evtTime r j)) a :=
-  outage_reader_gate_anchor_of_locks clean hy hjk hev he hframe
-    (outage_gate_locks_compatible clean hout hn hy hrestore hjk hev hreg line hrest)
+        Extends Φ (AC.anchor sp A Φ (evtTime r j)) a := by
+  intro a sp A Φ hFa
+  have hv := clean.1
+  have hjl : j ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1.le
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hyj : r.2.point.HonestAt y (r.2.cutTime j) := fun hf => hy.2.2.1 (r.2.faultyAt_mono
+    ((hmono j _ hjk.le (Nat.findGreatest_le _)).trans (cutTime_endCut_le hv (by
+      have := hy.1; linarith [r.1.ΔAC_pos]))) hf)
+  have hsub := store_subset_honestBlocks hv hjl hyj
+  have hfloor : CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ := by
+    have hΦ : Φ = eraseFrame (Goldilocks.Node.frame (Reads.atCut r y j).node) := by
+      change eraseFrame ℓ.frame = _; rw [hframe]
+    rw [hΦ] at hFa
+    have hF : (Reads.atCut r y j).node.fg.F ∈ HonestBlocks r := hsub
+      (Goldilocks.Store.cache_invariants _ _ _ _
+        (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1).1
+    have htree : (Goldilocks.Node.frame (Reads.atCut r y j).node).tree ⊆ HonestBlocks r :=
+      fun _ h => hsub h.1
+    exact Or.inr ⟨_, hF, extends_of_erase htree hFa⟩
+  exact outage_reader_gate_anchor_of_locks clean hy hjk hev he hframe
+    (outage_gate_locks_compatible clean adm hout hn pre kernel origin below hσT hy hrestore hjk
+      hev hfloor hreg line hrest) hFa
 
 end Consensus.EpbsGoldilocks.Correct
 
