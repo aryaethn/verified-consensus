@@ -196,6 +196,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Regimes.Outputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.DeadlineWake
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameCandidate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry
@@ -995,7 +996,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.WeakBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.AnchorStepsGap
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.CoefficientAdapters
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ContractDefs
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.DeadlineWake
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.DrainedAnchorSlot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.FinPair
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.FinalHealHorizon
