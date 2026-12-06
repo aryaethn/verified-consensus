@@ -415,6 +415,26 @@ theorem tick_entry_native {y : V} {i : Nat} {e : LogEntry (params (Reads.atCut r
   rw [hc] at hn
   exact hn ht
 
+/-- An awake selected tick starts with its native AC tick entry. -/
+theorem eventLog_starts_with_tick {y : V} {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (hsel : r.2.ownKey y ∈ r.2.sel .localDuty) :
+    ∃ e ℓ, (eventLog r y j)[0]? = some e ∧ e.cut = .ac ℓ ∧ ℓ.call = .tick := by
+  classical
+  let nd := r.2.stateBefore j y
+  let P := Model.protoOf (epbsFamily ep) r.1
+  let start : EngineNode ep r.1 := ⟨P.clock nd.st t (Model.mempool r.2.inbox y t), nd.seen⟩
+  unfold eventLog
+  rw [he]
+  simp only [eq_self, ite_true, tickLog, ite_eq_left haw]
+  change ∃ e ℓ, ((runDutiesLog r.2 y start (.tick t :: (P.duties t).tail)).2 ++ _)[0]? =
+    some e ∧ e.cut = .ac ℓ ∧ ℓ.call = .tick
+  have h := duties_cons (r := r) y start (.tick t) (P.duties t).tail
+  rw (config := {transparency := .default}) [h]
+  unfold dutyStepLog
+  rw [ite_eq_left (show r.2.ownKey y ∈ r.2.sel (P.role (.tick t)) from hsel)]
+  exact ⟨_, _, rfl, rfl, rfl⟩
+
 set_option maxHeartbeats 1000000 in
 -- Specializing the logged AC step and normalizing both PTC branches exceed the default budget.
 /-- Every regular tally is the single regular tally from the event's native tick.
