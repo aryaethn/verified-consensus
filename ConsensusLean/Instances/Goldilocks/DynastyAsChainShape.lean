@@ -298,16 +298,23 @@ noncomputable def readChain (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (node.fg.chains tip.root).map (·.root)
   else []
 
-/-- A root lookup is drawn only from blocks held while their holder is honest.
-Collision-free execution makes the choice unique; no root is fabricated when absent. -/
+/-- Honest holders are scanned by cut index, then by the run's fixed key slot.
+The first witness remains the first witness on every event prefix containing it. -/
+noncomputable def firstHolder (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (r : (Shape.Sys (goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
+    (root : Nat) : Option (Nat × Fin (Fintype.card V)) := by
+  classical
+  exact ((List.range (r.2.events.length + 1)).flatMap fun i =>
+    (List.finRange (Fintype.card V)).map (i, ·)).find? fun ik =>
+      decide (r.2.point.HonestAt (r.2.key ik.2) (r.2.cutTime ik.1)) &&
+        (((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.blocks root).isSome
+
+/-- Root lookup uses the earliest honest holder, with key-slot tie breaking. -/
 noncomputable def heldBlock (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (r : (Shape.Sys (goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
-    (root : Nat) : Option (Blk (S.params (pubOf r.1) hn)) := by
-  classical
-  let held := fun B : Blk (S.params (pubOf r.1) hn) =>
-    ∃ v i, i ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime i) ∧
-      ((r.2.stateBefore i v).st.1 hn).fg.blocks root = some B
-  exact if h : ∃ B, held B then some h.choose else none
+    (root : Nat) : Option (Blk (S.params (pubOf r.1) hn)) :=
+  (firstHolder S P r hn root).bind fun ik =>
+    ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg.blocks root
 
 open Classical in
 /-- Root-indexed block metadata, extracted from accepted blocks. Replaying the
@@ -323,14 +330,8 @@ noncomputable def decoder (S : Setup) (P : ∀ n, PolicyConfig n)
   epochOf := (P (Fintype.card V)).epochOf
   marker root := if hn : 1 ≤ Fintype.card V then
     let sp := S.params (pubOf r.1) hn
-    (heldBlock S _ r hn root).bind fun B =>
-      let held := fun v : V => ∃ i, i ≤ r.2.events.length ∧
-        r.2.point.HonestAt v (r.2.cutTime i) ∧
-        ((r.2.stateBefore i v).st.1 hn).fg.blocks root = some B
-      if h : ∃ v, held v then
-        let v := h.choose
-        let i := (h.choose_spec).choose
-        let st := ((r.2.stateBefore i v).st.1 hn).fg
+    (firstHolder S (fun n => (P n).toFGPolicy) r hn root).bind fun ik =>
+        let st := ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg
         let chain := (st.chains root).map (Dynasty.Store.blockView encodeAC)
         let gp : FGParams := { sp.toParams.fg with registry := policyRegistry (P _).toFGPolicy }
         match replay gp chain.dropLast, replay gp chain with
@@ -339,7 +340,6 @@ noncomputable def decoder (S : Setup) (P : ∀ n, PolicyConfig n)
               some (post.cfg.app.epoch, post.cfg.app.finalizedEpoch)
             else none
         | _, _ => none
-      else none
     else none
   decode := (P (Fintype.card V)).decode
   approved := (P (Fintype.card V)).decode_approved
@@ -357,19 +357,14 @@ noncomputable def finalizedPrefix (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (r : (Shape.Sys (goldilocks S P) V).Run) (root : Nat) : Ledger := by
   classical
   exact if hn : 1 ≤ Fintype.card V then
-    let held := fun v : V => ∃ i, i ≤ r.2.events.length ∧
-      r.2.point.HonestAt v (r.2.cutTime i) ∧
-      (((r.2.stateBefore i v).st.1 hn).fg.blocks root).isSome
-    if h : ∃ v, held v then
-      let v := h.choose
-      let i := h.choose_spec.choose
-      let st := ((r.2.stateBefore i v).st.1 hn).fg
+    match firstHolder S P r hn root with
+    | some ik =>
+      let st := ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg
       let chain := (st.chains root).map (Dynasty.Store.blockView encodeAC)
-      match replay { (S.params (pubOf r.1) hn).toParams.fg with
-          registry := policyRegistry (P _) } chain with
-      | some state => (prefixThrough S.genesisRoot state.F chain).map (·.root)
-      | none => []
-    else []
+      ((replay { (S.params (pubOf r.1) hn).toParams.fg with
+          registry := policyRegistry (P _) } chain).map fun state =>
+        (prefixThrough S.genesisRoot state.F chain).map (·.root)).getD []
+    | none => []
   else []
 
 /-- Block inclusion time is its public slot time; root lookup is run-fixed. -/
