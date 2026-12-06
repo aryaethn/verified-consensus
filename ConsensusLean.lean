@@ -278,8 +278,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Receipt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.SourcePaths
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
@@ -312,6 +314,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Coverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACService
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSourceRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttestationReceipt
