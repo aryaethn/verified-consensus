@@ -6685,3 +6685,33 @@ slot s, not by the reader time.
   applies per gate), plus HolderLine for the H part.
   - After η, nobody is awake since outageWinStart, so H must be the per-gate retained set. Its
     ballots are ⪰ a by the same induction.
+
+**§75i: OutageReaderHead's support majority near the cutoff — TRUE (argued). No counterexample.**
+
+*Which view is scored.* `outputHead`'s `latest` is headView(s−1) ⊤ for t ∈ [ts(s), ts(s)+2Δ) and
+headView(s) ⊤ for t ≥ ts(s)+2Δ, where s = slot(t). chooseStatus scores with `latest`.
+- t ≥ b₁+9Δ gives ts(s) ≥ t − 4Δ ≥ b₁+5Δ. So both s and s−1 are post-stop slots
+  (ts(s−1)+Δ ≥ b₁+2Δ).
+- ReadyRead gives the reader's restart ≤ t − 20Δ, before every relevant cast.
+- Honest slot-σ ballots are cast at or before ts(σ)+Δ: tryHead casts nothing after its deadline.
+  PostStopService serves each one, and its block, strictly before ts(σ)+2Δ (`ServedBy`:
+  evtTime < d).
+- So at any read cut in either regime, every honest ballot of the scored slot is **held and
+  resolved**:
+  - σ = s−1 for t < ts(s)+2Δ;
+  - σ = s for t ≥ ts(s)+2Δ, including t = ts(s)+2Δ exactly, because the cut contains the events
+    strictly before it.
+
+*The count, at endpoint d = t.*
+- Every actual signer of the scored slot cast in [t − η, t] (ts(σ) ≥ t − 8Δ), so
+  participants ⊆ H_t ∪ B_t, with B_t = selected ∩ ((awake in [t−η, t] \ readyAt c t) ∪ faulty t).
+- The committee clause holds for committees selected at t − δ with δ ≤ η, so |B_t| < |H_t|
+  (`outage_declaration_signers`, `outage_vote_signer_counts` at d = t).
+- Holders' single ballots are emitted (they are awake at the cast), held, resolved and unique. All
+  honest participants are ⪰ a, by HolderLine and the §75h slot induction.
+- So the supporters ⪰ a outnumber P \ supporters ⊆ faulty ⊆ B_t. That gives a strict majority, and
+  each sibling and status split gets at most |B_t| (wildcards included), which is < |H_t|.
+
+*The switch.* Neither side of ts(s)+2Δ has a gap: the slot-(s−1) view is already complete, and the
+slot-s view is complete at the switch instant. Near the cutoff the counts change scored slot but
+not the conclusion.
