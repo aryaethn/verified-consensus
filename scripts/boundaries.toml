@@ -342,6 +342,11 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint retention; exec-only, no duplication."
 
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs"]
+reason = "reuse the finite sleepy service vocabulary (SleepyServiceBefore) without stock FG execution"
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
