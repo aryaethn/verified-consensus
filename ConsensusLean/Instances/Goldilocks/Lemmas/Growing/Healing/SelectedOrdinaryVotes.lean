@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSourceCompare
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CommitteeFaults
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.RawWriterTree
@@ -12,6 +13,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Transfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Writer
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.SlowStoredLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultStoredLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ServiceCarry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLocks
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -532,6 +534,54 @@ theorem selected_slow_source_votes_of_healthy
   change e.msg.slot = sp.slot (tr.time i) at hslot
   exact selected_slow_stored_locks_of_healthy hac hK hcf hβ hpos hs hw hy
     ⟨ell, C, hu, hconf, hdeep⟩ hqb hib (by omega) htiming
+
+/-- Earlier source votes and a result's actual honest supporter derive its
+older stored-lock comparisons; equal labels reuse shared source comparison. -/
+theorem selected_result_stored_locks_of_source_votes
+    {horizon : Time}
+    {law : OnBlockLaw sp.toParams (AC.Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {proposer : Nat → Fin sp.n}
+    {dg : Digest (List (FG.Att sp.n)) (AC.Payload sp.n)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    {ownOrigin : Fin sp.n → Nat → AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (calendar : Compose.TickCalendar labels)
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    {cm : Time → Finset (Fin sp.n)} {βK : ℚ} {g : Time}
+    (hK : Compose.Growing.CommitteeFacts tr H (dictOfTime sp cm))
+    (hcf : CommitteeFaultsUpTo (P := sp.toParams) βK cm H g horizon)
+    (hβ : βK ≤ 1 / 2) (hpos : 0 < sp.committeeSize)
+    (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ horizon → tr.awake y t)
+    (hs : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H) g horizon tr.projAC)
+    {x y : Fin sp.n} {r s i : Nat} {B C : AC.Blk sp.n (List (FG.Att sp.n))}
+    {CV : Set (AC.Vote sp.n)} (hx : x ∈ H (tr.time r)) (hy : y ∈ H (tr.time i))
+    (hres : AC.ResultAt tr.projAC x r s C CV) (hBC : Anc (tr.HonestBlocksAt H) B C)
+    (hrb : tr.time r ≤ horizon) (hib : tr.time i ≤ horizon)
+    (hi : s + 1 ≤ sp.slot (tr.time i)) (hcut : Healing.cutZ sp.toParams g ≤ sp.ts s)
+    (hsource : ∀ n, s + 1 ≤ n + sp.k → n < s →
+      ∀ q D, y ∈ H (tr.time q) → tr.time q ≤ horizon →
+      ((∃ CV, AC.FastLockAt tr.projAC y q n D CV) ∨ AC.SlowLockAt tr.projAC y q n D) →
+      ∀ z j e, z ∈ H (tr.time j) → tr.time j ≤ horizon → AC.VoteAt tr.projAC z j e →
+      e.msg.slot = s → AC.VoteExtends (tr.HonestBlocksAt H) e.msg D) :
+    ∀ l ∈ (tr.projAC.state y i).locks, sp.slot (tr.time i) ≤ l.slot + sp.k → l.slot ≤ s →
+      ∀ Y ∈ tr.HonestBlocksAt H, Y.root = l.block → Compatible (tr.HonestBlocksAt H) Y B := by
+  apply AC.Growing.result_prefix_stored_locks_of_sources hac hy hib hBC hi
+  · intro n hn hns q D hyq hqb hD
+    have hstart : sp.ts s ≤ tr.time r := by
+      obtain ⟨ell, hu, _⟩ := hres
+      have ht : tr.time r = sp.ts s + 6 * sp.Δ := hu.2.2.1
+      linarith [sp.toParams.hΔ]
+    have hf := hcf.committee_cs2_at hβ hpos (hK.hsize s)
+      (Healing.gbar_le_of_cutZ_le sp hcut) (hstart.trans hrb) (hrun.time_nonneg r) hrb
+    obtain ⟨z, j, e, hz, hjb, hv, hes, hCe⟩ :=
+      selected_result_supporter hrun calendar hac hawake hs hK hcut hx hrb hf hres .refl
+    obtain ⟨V, hV, hVr, hCV⟩ := hCe
+    obtain ⟨W, hW, hWr, hDW⟩ := hsource n hn hns q D hyq hqb hD z j e hz hjb hv hes
+    obtain rfl : W = V := hac.localRun.coherent.1 hW hV (hWr.trans hVr.symm)
+    exact AC.anc_total hac.localRun.coherent hCV hDW
+  · intro q O CV' hyq hqb hO
+    exact selected_sources_same_label_of_healthy hac hK hcf hβ hpos hs hx hyq hrb hqb
+      hcut (Or.inl hres) hO
 
 end Consensus.Goldilocks.Generic
 end
