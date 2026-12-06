@@ -2,15 +2,19 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StateTrace
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
 public section
 
@@ -392,6 +396,77 @@ theorem priorWalk_retained_at_cast (hv : (epbsSystem ep V).Valid r)
   refine Or.inr ⟨A, self, hframe ▸ hW, hchange, hframe, ?_, h⟩
   change evtTime r i ≤ 4 * r.1.ΔAC * ((a.slot : Int) - 1) + 3 * r.1.ΔAC
   linarith
+
+private theorem voted_transition_atCut (hv : (epbsSystem ep V).Valid r) (y : V) {s n : Nat}
+    (hn : n ≤ r.2.events.length) (hV : (Reads.atCut r y n).node.ac.voted = (s : Int)) :
+    ∃ i < n, (Reads.atCut r y i).node.ac.voted ≠ (s : Int) ∧
+      (Reads.atCut r y (i + 1)).node.ac.voted = (s : Int) ∧
+      (Family.params (Reads.atCut r y i)).slot (evtTime r i) ≥ s := by
+  induction n with
+  | zero =>
+    change (-1 : Int) = (s : Int) at hV
+    omega
+  | succ n ih =>
+    by_cases hpre : (Reads.atCut r y n).node.ac.voted = (s : Int)
+    · obtain ⟨i, hin, hne, hpost, hslot⟩ := ih (by omega) hpre
+      exact ⟨i, by omega, hne, hpost, hslot⟩
+    · have hslot := (Compat.emitOnce_iff.mp (emitOnce_atCut hv y (n + 1) hn)).1
+      rw [hV] at hslot
+      exact ⟨n, Nat.lt_succ_self n, hpre, hV, by exact_mod_cast hslot⟩
+
+private theorem voted_transition_in_event {y : V} {i : Nat}
+    (hV : (Reads.atCut r y (i + 1)).node.ac.voted ≠ (Reads.atCut r y i).node.ac.voted) :
+    ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i)))
+        (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))),
+      (eventLog r y i)[p]? = some e ∧ e.cut = .ac ℓ ∧ e.acPost.voted ≠ e.acPre.voted := by
+  classical
+  by_contra! hnone
+  apply hV
+  exact (eventLog_voted_forward (P := fun _ v => v = (Reads.atCut r y i).node.ac.voted)
+    rfl fun p e he hpre => by
+      cases hc : e.cut with
+      | fg f => exact (eventLog_fg_voted (List.mem_of_getElem? he) hc).trans hpre
+      | ac ℓ => exact (hnone p e ℓ he hc).trans hpre).1
+
+/-- A joined deadline tick ensures a logged HEAD write in that slot, without a seat premise.
+If the deadline tick finds `voted` already set, trace the preceding change instead. -/
+theorem priorWalk_transition_of_deadline (hv : (epbsSystem ep V).Valid r)
+    {y : V} {s k : Nat}
+    (he : r.2.events[k]? = some (.tick y (4 * r.1.ΔAC * s + r.1.ΔAC)))
+    (hjoin : (Reads.atCut r y k).node.ac.restartTime ≤
+      ((4 * r.1.ΔAC * ((s : Int) - 1) : Time) : WithBot Time)) :
+    ∃ i ≤ k, ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i)))
+        (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))),
+      (eventLog r y i)[p]? = some e ∧ e.cut = .ac ℓ ∧
+      e.acPost.voted ≠ e.acPre.voted ∧
+      (Family.params (Reads.atCut r y i)).slot (evtTime r i) = s := by
+  have hk : k + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨i, hik, hpre, hpost, hlow⟩ :=
+    voted_transition_atCut hv y hk (voted_at_deadline hv he hjoin)
+  have hchange : (Reads.atCut r y (i + 1)).node.ac.voted ≠ (Reads.atCut r y i).node.ac.voted :=
+    fun h => hpre (h.symm.trans hpost)
+  obtain ⟨p, e, ℓ, hp, hc, hV⟩ := voted_transition_in_event hchange
+  let sp := Family.params (Reads.atCut r y i)
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hslot : sp.slot (4 * r.1.ΔAC * s + r.1.ΔAC) = s := by
+    apply ProtocolBlocks.slot_of_mem sp s
+    · change 4 * r.1.ΔAC * (s : Int) ≤ 4 * r.1.ΔAC * s + r.1.ΔAC
+      linarith
+    · change 4 * r.1.ΔAC * (s : Int) + r.1.ΔAC < 4 * r.1.ΔAC * ((s + 1 : Nat) : Int)
+      rw [Int.natCast_succ, mul_add, mul_one]
+      linarith
+  have ht := cutTime_le hv (a := i + 1) (b := k + 1) (by omega) hk
+  change evtTime r i ≤ evtTime r k at ht
+  rw [Family.evtTime_of he] at ht
+  change evtTime r i ≤ 4 * r.1.ΔAC * s + r.1.ΔAC at ht
+  have hil : i < r.2.events.length := by omega
+  have hev := List.getElem?_eq_getElem hil
+  have hnonneg : 0 ≤ evtTime r i := by
+    rw [Family.evtTime_of hev]
+    exact (hv.in_horizon _ (List.getElem_mem hil)).1
+  have hhi := ProtocolBlocks.slot_mono sp hnonneg ht
+  rw [hslot] at hhi
+  exact ⟨i, by omega, p, e, ℓ, hp, hc, hV, le_antisymm hhi hlow⟩
 
 end Consensus.EpbsGoldilocks
 

@@ -8,9 +8,9 @@ import ConsensusLean.Lemmas.Model.Objects
 /-! # AC state fields along an event's call log
 
 The chronological call log links each AC entry's pre-state to the previous entry's post-state on
-the locks, tallies, blocks, HEAD pool, envelopes and restart time: unlogged node changes do not
-touch these fields. An invariant of those fields folds forward through the log
-(`eventLog_ac_forward`). This is the trace of `Sleepy/TallyIndex` with more fields. -/
+the locks, tallies, blocks, HEAD pool, envelopes, restart time and voted guard. Unlogged node
+changes do not touch these fields. Invariants of these fields fold forward through the log. This
+is the trace of `Sleepy/TallyIndex` with more fields. -/
 
 public section
 
@@ -20,15 +20,15 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run}
 
 private def logLists {n : Nat} (a : State n) :=
-  (a.locks, a.tallies, a.blocks, a.heads, a.envelopes, a.restartTime)
+  (a.locks, a.tallies, a.blocks, a.heads, a.envelopes, a.restartTime, a.voted)
 
-/-- A chronological log fragment tracks locks, tallies, blocks, the HEAD pool, envelopes and the
-restart time: unlogged changes to other AC fields do not break a link. -/
+/-- A chronological log fragment tracks the selected durable fields: unlogged changes to other
+AC fields do not break a link. -/
 private inductive ACTrace (sp : Goldilocks.AC.ACParams) :
     (List Lock × List (Tally sp.n) × List (Beacon sp.n × Time) × Pool sp.n Node ×
-      List (Envelope sp.n × Time) × WithBot Time) → List (LogEntry sp) →
+      List (Envelope sp.n × Time) × WithBot Time × Int) → List (LogEntry sp) →
     (List Lock × List (Tally sp.n) × List (Beacon sp.n × Time) × Pool sp.n Node ×
-      List (Envelope sp.n × Time) × WithBot Time) → Prop
+      List (Envelope sp.n × Time) × WithBot Time × Int) → Prop
   | nil (ls) : ACTrace sp ls [] ls
   | cons {a e es ls} : a = logLists e.acPre →
       (∀ f, e.cut = .fg f → logLists e.acPost = logLists e.acPre) →
@@ -390,7 +390,7 @@ theorem eventLog_fg_fields {y : V} {j : Nat} {e : LogEntry (Family.params (Reads
       e.acPost.restartTime = e.acPre.restartTime := by
   have h := (acTrace_atCut (r := r) y j).fg_lists he hf
   simp only [logLists, Prod.mk.injEq] at h
-  exact ⟨h.1, h.2.2.2.1, h.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2⟩
+  exact ⟨h.1, h.2.2.2.1, h.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1⟩
 
 /-- **Fold an invariant of the tracked AC fields forward through an event's call log**: it holds
 before every entry when it holds at the start of the event and each entry carries it from its
@@ -408,9 +408,29 @@ theorem eventLog_ac_forward {y : V} {j : Nat}
       logLists A = logLists B → P q A → P q B := by
     intro q A B h
     simp only [logLists, Prod.mk.injEq] at h
-    exact hP q A B h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2
+    exact hP q A B h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2.1
   obtain ⟨hend, hall⟩ := (acTrace_atCut (r := r) y j).forward hP' 0 rfl h0
     fun p e he hp => by rw [Nat.zero_add] at hp ⊢; exact step p e he hp
+  exact ⟨by rw [Nat.zero_add] at hend; exact hend _ rfl,
+    fun p e he => by have := hall p e he; rwa [Nat.zero_add] at this⟩
+
+/-- An FG entry does not change the HEAD vote guard. -/
+theorem eventLog_fg_voted {y : V} {j : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : e ∈ eventLog r y j) {f} (hf : e.cut = .fg f) : e.acPost.voted = e.acPre.voted :=
+  congrArg (fun z => z.2.2.2.2.2.2) ((acTrace_atCut (r := r) y j).fg_lists he hf)
+
+/-- Fold an indexed invariant of the HEAD vote guard through an event's chronological log. -/
+theorem eventLog_voted_forward {y : V} {j : Nat} {P : Nat → Int → Prop}
+    (h0 : P 0 (Reads.atCut r y j).node.ac.voted)
+    (step : ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.voted → P (p + 1) e.acPost.voted) :
+    P (eventLog r y j).length (Reads.atCut r y (j + 1)).node.ac.voted ∧
+      ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.voted := by
+  obtain ⟨hend, hall⟩ := (acTrace_atCut (r := r) y j).forward
+    (P := fun q A => P q A.voted)
+    (fun _ A B h hp => by
+      have hv : A.voted = B.voted := congrArg (fun z => z.2.2.2.2.2.2) h
+      exact hv ▸ hp) 0 rfl h0
+    (fun p e he hp => by simp only [Nat.zero_add] at hp ⊢; exact step p e he hp)
   exact ⟨by rw [Nat.zero_add] at hend; exact hend _ rfl,
     fun p e he => by have := hall p e he; rwa [Nat.zero_add] at this⟩
 
