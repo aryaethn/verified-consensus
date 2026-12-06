@@ -791,6 +791,67 @@ theorem root_witness_of_earlier_viable_call_atWith
   exact AC.readPoint_blockStamp_lt_of_earlier_frame hr hac.vstart hy ha' hc' hQt hQi hat
     (fun r hr hrestart => hrs r hr (ACTrace.upTo_restartAt.mp hrestart).2)
 
+/-- Native store geometry and selected crossing discharge old-lock receiving witnesses.
+The AC prefix is retained at the actual receiving vote. -/
+theorem live_old_lock_witness_of_window_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {s₀ : Nat} {hi : Time} {M : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H (sp.ts s₀) hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi tr H)
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H (tr.time j) → sp.ts s₀ ≤ tr.time j → tr.time j ≤ hi →
+      ∀ cfg S root k, facts.Counted y j cfg S root k → facts.LiveBudget cfg (tr.time j))
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y i ell e) (hihi : tr.time i ≤ hi)
+    (hrs : ∀ r ≤ i, tr.projAC.RestartAt y r → tr.time r < AC.freeze sp e.msg.slot)
+    (hwarm : s₀ + sp.k ≤ e.msg.slot) (hpos : 0 < e.msg.slot)
+    {l : AC.Lock} (hl : l ∈ AC.liveLocks sp e.readPoint.locks ell.frame (tr.time i))
+    (hold : l.slot < e.msg.slot)
+    {L : AC.Blk sp.n (List (FG.Att sp.n))} (hL : L ∈ ell.frame.tree)
+    (hLr : L.root = l.block) (hstrict : ¬ Anc (tr.HonestBlocksAt H) L ell.frame.F) :
+    ∃ Q ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot,
+      Q ∈ ell.frame.viableHeads ∧ ell.frame.Anc L Q := by
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+  rw [← RunTrace.upTo_projAC] at hr hc'
+  have hfr := (hrun.cutLaw y i _ (Compose.projAC_callAt.mp hc.1) hy).1
+  refine PU.live_old_lock_witness_withPersistence hr hac.vstart hy hc' ?_ ?_ ?_
+    hwarm hpos hl hold hL hLr hstrict
+  · intro a hai ell₀ ha
+    rw [RunTrace.upTo_projAC] at ha
+    have ha' := (Trace.upTo_callAt _).mp ha
+    have hya := hrun.antitone (hrun.time_mono hai) hy
+    have hfa := (hrun.cutLaw y a _ (Compose.projAC_callAt.mp ha'.2) hya).1
+    rw [hfa, hfr, Node.frame_eq, Node.frame_eq, Store.toFrame_F, Store.toFrame_F]
+    exact geometry.F_mono y i (tr.time i) (hrun.time_nonneg i) hihi
+      (fun k hk => hrun.time_mono hk.le) hy a hai
+  · intro a hai ell₀ ha halo Q hv
+    rw [RunTrace.upTo_projAC] at ha
+    obtain ⟨hQt, -, hvQ⟩ := viableHead_persists_of_window_atWith facts crossing hrun hinput
+      hcoh hframe geometry hhorizon hbudget hy hai halo hihi
+      ((Trace.upTo_callAt _).mp ha).2 hv
+    rw [← hfr] at hQt hvQ
+    exact ⟨hQt, hvQ⟩
+  · intro r hri hrestart
+    rw [RunTrace.upTo_projAC] at hrestart
+    exact hrs r hri (ACTrace.upTo_restartAt.mp hrestart).2
+
 /-- **A witness of a window**: every honest reader of the window holding `Q`, with the fault
 margin at its cut, has `F ⪯ Q` and `Q` P-U viable in its store. Supplied by the P-U window and
 witness (`windowWitness_of_frameWindow'`) and by the stock window and witness

@@ -4,12 +4,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Heal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HalfCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.OriginLabel
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.TargetCompare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Compatible.Later
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.High
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -42,7 +39,6 @@ theorem target_compatible_later_origin_before_at
   have hac := Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl
   have hm := hp.run.time_mono
   have ht := hp.run.time_nonneg r
-  have hr := hac.upTo ht
   have hcut := hp.cutZ_le_ts_of_highOrigin_at ho
   obtain ⟨hxz, _, ⟨CV, ell, D, hcall, hfl, rfl⟩, _⟩ := ho
   -- the lock of label `m` is written at or after `t_m`, so its committee is bounded at `t_r`
@@ -61,16 +57,9 @@ theorem target_compatible_later_origin_before_at
   have hsub : ell.frame.tree ⊆ tr.HonestBlocksAt H := fun _ h =>
     ⟨x, r, tr.time r, ht, fun _ hq => hm hq.le, hx, htree h⟩
   have hOD := (AC.anc_viableAncestor ell.frame D).mono hsub
-  have hcomp := AC.fastLock_compatible_of_votes hr _
-    (AC.CommitteePAt.upTo hm hp.run.antitone hp.committeeFacts.hP (tr.time r)) hx hri
-    ((AC.upTo_fastLockAt hm).mpr ⟨le_rfl, hfl⟩) hf (B := B) (by
-      intro z hz q hq e hv hs
-      obtain ⟨hqt, hv⟩ := AC.upTo_voteAt.mp hv
-      exact hsupport z q e hq
-        (Compose.Growing.hVoteAt_iff.mpr ⟨hp.run.antitone hqt hz, hv⟩) (by omega))
-  rcases hcomp with hDB | hBD
-  · exact Or.inr (hOD.trans hDB)
-  · exact AC.anc_total hac.localRun.coherent hBD hOD
+  exact AC.Growing.target_compatible_fast_lock hac hp.committeeFacts.hP hx hfl hOD hri hlm hf
+    (fun z q e hq hz hv hs =>
+      hsupport z q e hq (Compose.Growing.hVoteAt_iff.mpr ⟨hz, hv⟩) hs)
 
 end Consensus.Goldilocks.Healing.Growing.KernelProof
 

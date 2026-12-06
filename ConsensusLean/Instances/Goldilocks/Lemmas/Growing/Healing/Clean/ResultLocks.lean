@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.Sl
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.FastVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.FoundationSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultStoredLocks
 
 public section
 
@@ -35,70 +36,31 @@ theorem result_prefix_stored_locks_at
       ∀ Y ∈ tr.HonestBlocksAt H, Y.root = l.block → Compatible (tr.HonestBlocksAt H) Y B := by
   have hm := hp.run.time_mono
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
-  have hac := Compose.goldilocks_ac_projection_from (hp.run.upTo (hp.run.time_nonneg i))
-    (hp.noColl.upTo _)
-  rw [RunTrace.upTo_projAC] at hac
-  have sub := RunTrace.honestBlocks_upTo_subset hm (H := H) (hp.run.time_nonneg i)
   have hclean : cleanLabel sp a + sp.k + 2 ≤ s := by
     have := sp.two_le_k
     omega
   have hts := hp.clean_window_timing_at hclean s (by
     have := sp.two_le_k
     omega)
-  have down : ∀ {L D}, Anc (tr.HonestBlocksAt H) L D →
-      Compatible (tr.HonestBlocksAt H) C D → Compatible (tr.HonestBlocksAt H) L B := by
-    intro L D hLD hCD
-    rcases hCD with h | h
-    · exact AC.anc_total hU hLD (hBC.trans h)
-    · exact AC.anc_total hU (hLD.trans h) hBC
-  intro l hl hlive hle Y hY hYr
-  rw [← Trace.upTo_state tr.projAC y (d := tr.time i) fun _ hq => hm hq.le] at hl
-  rcases hle.lt_or_eq with hls | hls
-  · have hclean : cleanLabel sp a + sp.k + 2 ≤ l.slot := by omega
-    have compare : ∀ {q D}, y ∈ H (tr.time q) → tr.time q ≤ b →
-        ((∃ CV, AC.FastLockAt tr.projAC y q l.slot D CV) ∨
-          AC.SlowLockAt tr.projAC y q l.slot D) → Compatible (tr.HonestBlocksAt H) C D := by
-      intro q D hyq hqb hsource
-      obtain ⟨z, hz, j, hjr, e, ⟨ell, hcast⟩, _, hes, Hd, hHd, he, hCH⟩ :=
-        ProposalImpl.result_supporter_at hp hx hres .refl hrb hts
-      have hzj := hp.run.antitone (hm hjr.le) hz
-      have hjb := (hm hjr.le).trans hrb
-      have hv : AC.VoteExtends (tr.HonestBlocksAt H) e.msg D := by
-        rcases hsource with ⟨CV', hfast⟩ | hslow
-        · exact hp.fast_source_votes_before_at hyq hfast hclean hqb j hjb z hzj ell e
-            hcast (by omega)
-        · exact hp.slow_source_votes_before_at hyq hslow hclean hqb j hjb z hzj ell e
-            hcast (by omega)
-      obtain ⟨Hd', hHd', he', hDH⟩ := hv
-      obtain rfl : Hd' = Hd := hU.1 hHd' hHd (he'.trans he.symm)
-      exact AC.anc_total hU hCH hDH
-    cases hf : l.fast
-    · obtain ⟨q, hqi, D, hsl, L, hL, hLr, hLD⟩ :=
-        AC.slow_lock_provenance hac.localRun hp.run.vstart hy i l hl hf
-      obtain rfl : Y = L := hU.1 hY (sub hL) (hYr.trans hLr.symm)
-      obtain ⟨ell, R, hu, hconf, hdeep⟩ := hsl
-      obtain ⟨hqd, hu⟩ := (AC.upTo_updateAt hm).mp hu
-      have hstate := Trace.upTo_state tr.projAC y (d := tr.time i)
-        (i := q) fun _ hk => (hm hk.le).trans hqd
-      have hsl' : AC.SlowLockAt tr.projAC y q l.slot D := by
-        refine ⟨ell, R, hu, ?_, ?_⟩
-        · rwa [hstate] at hconf
-        · simpa only [hstate, Trace.upTo_time] using hdeep
-      exact down (hLD.mono sub) (compare (hp.run.antitone (hm hqi.le) hy)
-        ((hm hqi.le).trans hib) (Or.inr hsl'))
-    · obtain ⟨q, hqi, D, CV', hfl, L, hL, hLr, hLD⟩ :=
-        AC.fast_lock_provenance hac.localRun hp.run.vstart hy i l hl hf
-      obtain rfl : Y = L := hU.1 hY (sub hL) (hYr.trans hLr.symm)
-      exact down (hLD.mono sub) (compare (hp.run.antitone (hm hqi.le) hy)
-        ((hm hqi.le).trans hib) (Or.inl ⟨CV', ((AC.upTo_fastLockAt hm).mp hfl).2⟩))
-  · obtain ⟨L, hL, hLr, D, hLD, q, hqi, CV', hD⟩ :=
-      AC.lock_below_origin hac.localRun hp.run.vstart hy i l hl
-    obtain rfl : Y = L := hU.1 hY (sub hL) (hYr.trans hLr.symm)
-    rw [hls] at hD
-    have hD' := hD.imp (fun h => ((AC.upTo_resultAt hm).mp h).2)
-      (fun h => ((AC.upTo_optimisticLockAt hm).mp h).2)
-    exact down (hLD.mono sub) (hp.result_source_compatible_at hx
-      (hp.run.antitone (hm hqi.le) hy) hres hD' hrb ((hm hqi.le).trans hib) hts)
+  apply AC.Growing.result_prefix_stored_locks_of_sources
+    (Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl) hy hib hBC hi
+  · intro n hn hns q D hyq hqb hsource
+    have hclean : cleanLabel sp a + sp.k + 2 ≤ n := by omega
+    obtain ⟨z, hz, j, hjr, e, ⟨ell, hcast⟩, _, hes, Hd, hHd, he, hCH⟩ :=
+      ProposalImpl.result_supporter_at hp hx hres .refl hrb hts
+    have hzj := hp.run.antitone (hm hjr.le) hz
+    have hjb := (hm hjr.le).trans hrb
+    have hv : AC.VoteExtends (tr.HonestBlocksAt H) e.msg D := by
+      rcases hsource with ⟨CV', hfast⟩ | hslow
+      · exact hp.fast_source_votes_before_at hyq hfast hclean hqb j hjb z hzj ell e
+          hcast (by omega)
+      · exact hp.slow_source_votes_before_at hyq hslow hclean hqb j hjb z hzj ell e
+          hcast (by omega)
+    obtain ⟨Hd', hHd', he', hDH⟩ := hv
+    obtain rfl : Hd' = Hd := hU.1 hHd' hHd (he'.trans he.symm)
+    exact AC.anc_total hU hCH hDH
+  · intro q O CV' hyq hqb hO
+    exact hp.result_source_compatible_at hx hyq hres hO hrb hqb hts
 
 end Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo
 

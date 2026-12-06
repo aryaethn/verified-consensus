@@ -414,6 +414,73 @@ variable {sp : ACParams}
   {H : Set (Fin sp.n)} {tr : GoldilocksTrace sp}
   {ini : Fin sp.n → (goldilocksNode sp).State} {g : Time}
 
+/-- Stored-lock provenance needs only AC execution, monotone finalized roots and
+persistence of viable write-frame heads through the receiving window. -/
+theorem old_lock_witness_withPersistence
+    {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))}
+    {acini : Fin sp.n → AC.ACState sp.n} {s₀ : Nat}
+    (hr : ACLocalRun (AC.goldilocksAC sp (List (FG.Att sp.n))) H U tr.projAC acini)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (acini y))
+    {y : Fin sp.n} (hy : y ∈ H) {i : Nat}
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y i ell e)
+    (hroots : ∀ a ≤ i, ∀ ell₀, tr.projAC.CallAt y a ell₀ →
+      Anc U ell₀.frame.F ell.frame.F)
+    (hpersist : ∀ a ≤ i, ∀ ell₀, tr.projAC.CallAt y a ell₀ →
+      sp.ts s₀ ≤ tr.time a → ∀ Q ∈ ell₀.frame.viableHeads,
+      Q ∈ ell.frame.tree ∧ Q ∈ ell.frame.viableHeads)
+    (hrs : ∀ r ≤ i, tr.projAC.RestartAt y r → tr.time r < AC.freeze sp e.msg.slot)
+    {l : AC.Lock} (hl : l ∈ (tr.projAC.state y i).locks)
+    (hlabel : s₀ ≤ l.slot) (hold : l.slot < e.msg.slot)
+    {L : AC.Blk sp.n (List (FG.Att sp.n))} (hL : L ∈ ell.frame.tree)
+    (hLr : L.root = l.block) (hstrict : ¬ Anc U L ell.frame.F) :
+    ∃ a < i, ∃ ell₀ D Q,
+      tr.projAC.CallAt y a ell₀ ∧ sp.ts s₀ ≤ tr.time a ∧
+      tr.time a < AC.freeze sp e.msg.slot ∧
+      ((∃ CV, AC.OptimisticLockAt tr.projAC y a l.slot D CV) ∨
+        ∃ ell', AC.UpdateAt tr.projAC y a l.slot ell') ∧
+      Q ∈ ell₀.frame.viableHeads ∧ Anc U L Q ∧ Q ∈ ell.frame.viableHeads ∧
+      Q ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot := by
+  have htvote := AC.vote_time_leU hr.toU hy ⟨ell, hc⟩
+  change tr.time i ≤ sp.ts (sp.slot (tr.time i)) + sp.Δ at htvote
+  have hslot : e.msg.slot = sp.slot (tr.time i) := (AC.castAt_specU hr.toU hy hc).2.1
+  rw [← hslot] at htvote
+  obtain ⟨a, hai, ell₀, D, A, ha, hD, hAeq, ho, ⟨B, hB, hBr, hBA⟩, hcase⟩ :=
+    AC.lock_write_witness hr hini hy hl
+  have hPhiU := (AC.frameIn_of_callAt hr hy hc.1).2
+  have hPhi₀ := AC.frameIn_of_callAt hr hy ha
+  obtain rfl : B = L := hr.coherent.1 hB (hPhiU hL) (hBr.trans hLr.symm)
+  have htime : sp.ts s₀ ≤ tr.time a ∧ tr.time a < AC.freeze sp e.msg.slot := by
+    rcases ho with ⟨CV, ell', B, hp, hs, hsel, -⟩ | ⟨ell', hu⟩
+    · have hlo := (AC.ts_le_iff_le_slot sp (hr.time_nonneg a) (s₀ : Int)).mpr
+        (by rw [hs]; exact_mod_cast hlabel)
+      have hlt : tr.time a < sp.ts l.slot + 2 * sp.Δ :=
+        hs ▸ AC.optimisticSelect_time_lt hsel
+      have hts := (AC.ts_le_iff sp).mpr (show (l.slot : Int) ≤ (e.msg.slot : Int) - 1 by omega)
+      refine ⟨hlo, ?_⟩
+      unfold AC.freeze
+      exact hlt.trans_le
+        (add_le_add hts (mul_le_mul_of_nonneg_right (by norm_num) sp.toParams.hΔ.le))
+    · have ht := hu.2.2.1
+      change tr.time a = _ at ht
+      have hts₀ := (AC.ts_le_iff sp).mpr (show (s₀ : Int) ≤ l.slot by exact_mod_cast hlabel)
+      have hlabel' : l.slot + 2 ≤ e.msg.slot :=
+        Compose.ts_add_two_le ((ht.symm.trans_le (hr.time_mono hai.le)).trans htvote)
+      refine ⟨hts₀.trans ((le_add_of_nonneg_right
+        (mul_nonneg (by norm_num) sp.toParams.hΔ.le)).trans_eq ht.symm), ?_⟩
+      have hts := (AC.ts_le_iff sp).mpr
+        (show (l.slot : Int) + 1 ≤ (e.msg.slot : Int) - 1 by omega)
+      unfold AC.freeze
+      simp only [ACParams.ts] at ht hts ⊢
+      linarith [sp.toParams.hΔ]
+  rcases hcase with hbelow | ⟨Q, hQ, hv, hAQ⟩
+  · exact False.elim (hstrict (hBA.trans
+      ((hbelow.mono hPhi₀.2).trans (hroots a hai.le ell₀ ha))))
+  · obtain ⟨hQt, hvQ⟩ := hpersist a hai.le ell₀ ha htime.1 Q hv
+    refine ⟨a, hai, ell₀, D, Q, ha, htime.1, htime.2, ho, hv,
+      hBA.trans (hAQ.mono hPhi₀.2), hvQ, hQt, Or.inl ?_⟩
+    exact AC.readPoint_blockStamp_lt_of_earlier_frame hr hini hy ha hc hQ hQt htime.2 hrs
+
 /-- The old stored-lock argument uses only F-root monotonicity and persistence of a
 write-frame viable witness; its AC write provenance is unchanged. -/
 private theorem old_lock_witness {s₀ M : Nat} {hi : Time}
@@ -439,54 +506,69 @@ private theorem old_lock_witness {s₀ M : Nat} {hi : Time}
       Q ∈ ell.frame.viableHeads ∧
       Q ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot := by
   have hr := (Compose.goldilocks_ac_projection_from hrun hnc).localRun
-  have htvote := AC.vote_time_leU hr.toU hy ⟨ell, hc⟩
-  change tr.time i ≤ sp.ts (sp.slot (tr.time i)) + sp.Δ at htvote
-  have hslot : e.msg.slot = sp.slot (tr.time i) := (AC.castAt_specU hr.toU hy hc).2.1
-  rw [← hslot] at htvote
-  obtain ⟨a, hai, ell₀, D, A, ha, hD, hAeq, ho, ⟨B, hB, hBr, hBA⟩, hcase⟩ :=
-    AC.lock_write_witness hr hrun.vstart hy hl
-  have hPhiU := (AC.frameIn_of_callAt hr hy hc.1).2
-  have hPhi₀ := AC.frameIn_of_callAt hr hy ha
-  obtain rfl : B = L := hr.coherent.1 hB (hPhiU hL) (hBr.trans hLr.symm)
-  have htime : sp.ts s₀ ≤ tr.time a ∧ tr.time a < AC.freeze sp e.msg.slot := by
-    rcases ho with ⟨CV, ell', B, hp, hs, hsel, -⟩ | ⟨ell', hu⟩
-    · have hlo := (AC.ts_le_iff_le_slot sp (hr.time_nonneg a) (s₀ : Int)).mpr
-        (by rw [hs]; exact_mod_cast hlabel)
-      have hlt : tr.time a < sp.ts l.slot + 2 * sp.Δ := by
-        exact hs ▸ AC.optimisticSelect_time_lt hsel
-      have hts := (AC.ts_le_iff sp).mpr (show (l.slot : Int) ≤ (e.msg.slot : Int) - 1 by omega)
-      refine ⟨hlo, ?_⟩
-      unfold AC.freeze
-      exact hlt.trans_le
-        (add_le_add hts (mul_le_mul_of_nonneg_right (by norm_num) sp.toParams.hΔ.le))
-    · have ht := hu.2.2.1
-      change tr.time a = _ at ht
-      have hts₀ := (AC.ts_le_iff sp).mpr (show (s₀ : Int) ≤ l.slot by exact_mod_cast hlabel)
-      have hlabel' : l.slot + 2 ≤ e.msg.slot :=
-        Compose.ts_add_two_le ((ht.symm.trans_le (hrun.time_mono hai.le)).trans htvote)
-      refine ⟨hts₀.trans ((le_add_of_nonneg_right
-        (mul_nonneg (by norm_num) sp.toParams.hΔ.le)).trans_eq ht.symm), ?_⟩
-      have hts := (AC.ts_le_iff sp).mpr
-        (show (l.slot : Int) + 1 ≤ (e.msg.slot : Int) - 1 by omega)
-      unfold AC.freeze
-      simp only [ACParams.ts] at ht hts ⊢
-      linarith [sp.toParams.hΔ]
-  rcases hcase with hbelow | ⟨Q, hQ, hv, hAQ⟩
-  · exfalso
-    apply hstrict
-    have hroot : Anc (tr.HonestBlocks H) ell₀.frame.F ell.frame.F := by
-      rw [Compose.frame_of_projAC hrun hy ha, Compose.frame_of_projAC hrun hy hc.1,
-        Node.frame_eq, Node.frame_eq, Store.toFrame_F, Store.toFrame_F]
-      exact run_F_mono hrun.toLocalRun hy hai.le
-    exact hBA.trans ((hbelow.mono hPhi₀.2).trans hroot)
-  · obtain ⟨hQt, -, hvQ⟩ :=
-      Healing.viableHead_persists_of_window hframe hrun hnc hf hy hai.le htime.1 hihi ha hv
+  refine old_lock_witness_withPersistence hr hrun.vstart hy hc ?_ ?_ ?_
+    hl hlabel hold hL hLr hstrict
+  · intro a hai ell₀ ha
+    rw [Compose.frame_of_projAC hrun hy ha, Compose.frame_of_projAC hrun hy hc.1,
+      Node.frame_eq, Node.frame_eq, Store.toFrame_F, Store.toFrame_F]
+    exact run_F_mono hrun.toLocalRun hy hai
+  · intro a hai ell₀ ha halo Q hv
+    obtain ⟨hQt, -, hvQ⟩ :=
+      Healing.viableHead_persists_of_window hframe hrun hnc hf hy hai halo hihi ha hv
     rw [← Compose.frame_of_projAC hrun hy hc.1] at hQt hvQ
-    refine ⟨a, hai, ell₀, D, Q, ha, htime.1, htime.2, ho, hv,
-      hBA.trans (hAQ.mono hPhi₀.2), hvQ, hQt, Or.inl ?_⟩
-    apply AC.readPoint_blockStamp_lt_of_earlier_frame hr hrun.vstart hy ha hc hQ hQt htime.2
-    intro r _ hrs
+    exact ⟨hQt, hvQ⟩
+  · intro r _ hrs
     exact (hnr y hy r (Compose.projAC_restartAt.mp hrs)).trans_lt hgf
+
+/-- A live read-point lock inherits its stored origin's persistent viable witness. -/
+theorem live_old_lock_witness_withPersistence
+    {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))}
+    {acini : Fin sp.n → AC.ACState sp.n} {s₀ : Nat}
+    (hr : ACLocalRun (AC.goldilocksAC sp (List (FG.Att sp.n))) H U tr.projAC acini)
+    (hini : ∀ y, AC.VoteStart sp.genesisRoot (acini y))
+    {y : Fin sp.n} (hy : y ∈ H) {i : Nat}
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y i ell e)
+    (hroots : ∀ a ≤ i, ∀ ell₀, tr.projAC.CallAt y a ell₀ →
+      Anc U ell₀.frame.F ell.frame.F)
+    (hpersist : ∀ a ≤ i, ∀ ell₀, tr.projAC.CallAt y a ell₀ →
+      sp.ts s₀ ≤ tr.time a → ∀ Q ∈ ell₀.frame.viableHeads,
+      Q ∈ ell.frame.tree ∧ Q ∈ ell.frame.viableHeads)
+    (hrs : ∀ r ≤ i, tr.projAC.RestartAt y r → tr.time r < AC.freeze sp e.msg.slot)
+    (hwarm : s₀ + sp.k ≤ e.msg.slot) (hpos : 0 < e.msg.slot)
+    {l : AC.Lock} (hl : l ∈ AC.liveLocks sp e.readPoint.locks ell.frame (tr.time i))
+    (hold : l.slot < e.msg.slot)
+    {L : AC.Blk sp.n (List (FG.Att sp.n))} (hL : L ∈ ell.frame.tree)
+    (hLr : L.root = l.block) (hstrict : ¬ Anc U L ell.frame.F) :
+    ∃ Q ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot,
+      Q ∈ ell.frame.viableHeads ∧ ell.frame.Anc L Q := by
+  have hs := (AC.castAt_specU hr.toU hy hc).2.1
+  change e.msg.slot = sp.slot (tr.time i) at hs
+  obtain ⟨l₀, hl₀, B, hB, hBr, hlive, heq⟩ := hl
+  have hrecent : sp.slot (tr.time i) ≤ l₀.slot + sp.k :=
+    hlive.trans ((AC.castAt_readPoint_locksWF hr hini hy hc).cap hl₀)
+  have hsl : l.slot = l₀.slot := by simpa only using congrArg AC.Lock.slot heq
+  have hne : l₀.slot ≠ sp.slot (tr.time i) := by rw [← hs]; omega
+  obtain ⟨l₁, hl₁, hs₁, C, hC, hCr, B', hB', hB'r, hBC⟩ :=
+    AC.readPoint_locks_below_stored hr hy hc
+      (by change 0 < sp.slot (tr.time i); rwa [← hs]) l₀ hl₀ hne
+  have hPhi := AC.frameIn_of_callAt hr hy hc.1
+  have hBB : B' = B := hPhi.1.coherent.1 hB' hB (hB'r.trans hBr.symm)
+  rw [hBB] at hBC
+  have hLB : ell.frame.Anc L B := by
+    have he : L = ell.frame.viableAncestor B := hPhi.1.coherent.1 hL
+      (AC.viableAncestor_anc hPhi.1 hB).1 (hLr.trans (congrArg AC.Lock.block heq))
+    rw [he]
+    exact (AC.viableAncestor_anc hPhi.1 hB).2
+  have hlabel : s₀ ≤ l₁.slot := by rw [← hs₁, ← hsl]; rw [← hs] at hrecent; omega
+  have hstrictC : ¬ Anc U C ell.frame.F := by
+    intro h
+    exact hstrict ((Anc.mono hPhi.2 (hLB.trans hBC)).trans h)
+  obtain ⟨a, hai, ell₀, D, Q, -, -, -, -, -, hCQ, hvQ, hQv⟩ :=
+    old_lock_witness_withPersistence hr hini hy hc hroots hpersist hrs hl₁ hlabel
+      (by rw [← hs₁, ← hsl]; exact hold) hC hCr hstrictC
+  exact ⟨Q, hQv, hvQ, hLB.trans (hBC.trans
+    (ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi.1 hPhi.2 hC hCQ hQv.1))⟩
 
 /-- A live old read-point lock inherits the frozen viable witness of its stored origin. -/
 private theorem live_old_lock_witness {s₀ M : Nat} {hi : Time}

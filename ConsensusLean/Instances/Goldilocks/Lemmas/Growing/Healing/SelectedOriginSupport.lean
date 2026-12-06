@@ -4,9 +4,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.SideCount
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Restarts
-import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ResultAnc
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Participants
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Selected origin support
@@ -101,29 +102,39 @@ theorem selected_optimistic_sources_compatible_geometry
   exact Compose.Growing.SleepyKernel.optimistic_sources_compatible_at hac hK.hP hK.hsize
     hx hy hf hC hD
 
-private theorem selected_sync_upTo
+private theorem selected_service_upTo
     {a b d : Time}
     (hac : Growing.ACLocalRun (AC.goldilocksAC sp (List (FG.Att sp.n))) H
       (tr.HonestBlocksAt H) tr.projAC ini)
     (hsync : SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
       (tr.HonestBlocksAt H) a b tr.projAC) :
-    SyncAC (AC.goldilocksAC sp (List (FG.Att sp.n))) (H d) (tr.HonestBlocksAt H)
+    AC.ServiceWindowBefore (H d) (tr.HonestBlocksAt H)
       a b (tr.projAC.upTo d) := by
+  have bound (y : Fin sp.n) (j : Nat) (t : Time) : t ≤ tr.projAC.deadline y j t := by
+    unfold ACTrace.deadline
+    rcases tr.projAC.lastWake y j with _ | w
+    · change t ≤ t + sp.Δ
+      linarith [sp.toParams.hΔ]
+    · change t ≤ max t w + sp.Δ
+      linarith [le_max_left t w, sp.toParams.hΔ]
   refine ⟨?_, ?_⟩
-  · intro x hx k v hsend ha hb y hy c ell hcc hdl
+  · intro x hx k v hsend ha y hy c ell hcc hb hdl
     obtain ⟨hkd, hsend⟩ := (ACTrace.upTo_sendOrAdmit hac.time_mono).mp hsend
     obtain ⟨hcd, hcc⟩ := (Trace.upTo_callAt tr.projAC).mp hcc
-    rw [ACTrace.upTo_deadline hac.time_mono hcd] at hdl
-    obtain ⟨r, hrc, hkr, hproc, ht⟩ := hsync.1 x k v (hac.antitone hkd hx) hsend ha hb
+    rw [ACTrace.upTo_deadline hac.time_mono hcd] at hb hdl
+    obtain ⟨r, hrc, hkr, hproc, ht⟩ := hsync.1 x k v (hac.antitone hkd hx) hsend ha
+      ((bound y c _).trans hb)
       y c ell (hac.antitone hcd hy) hcc hdl
     have hrd := (hac.time_mono hrc).trans hcd
-    exact ⟨r, hrc, hkr, (ACTrace.upTo_processAt (A := AC.goldilocksAC sp _)).mpr ⟨hrd, hproc⟩,
-      by rwa [ACTrace.upTo_deadline hac.time_mono hrd]⟩
-  · intro x hx k B hacc ha hb y hy c ell hcc hdl hanc
+    exact (AC.messageServedBefore_iff _ _ _ _).mpr (Or.inl
+      ⟨r, hrc, hkr, (ACTrace.upTo_processAt (A := AC.goldilocksAC sp _)).mpr ⟨hrd, hproc⟩,
+        by rwa [ACTrace.upTo_deadline hac.time_mono hrd]⟩)
+  · intro x hx k B hacc ha y hy c ell hcc hb hdl hanc
     obtain ⟨hkd, hacc⟩ := (ACTrace.upTo_acceptAt (A := AC.goldilocksAC sp _)).mp hacc
     obtain ⟨hcd, hcc⟩ := (Trace.upTo_callAt tr.projAC).mp hcc
-    rw [ACTrace.upTo_deadline hac.time_mono hcd] at hdl
-    obtain ⟨r, hrc, hacc, ht⟩ := hsync.2 x k B (hac.antitone hkd hx) hacc ha hb
+    rw [ACTrace.upTo_deadline hac.time_mono hcd] at hb hdl
+    obtain ⟨r, hrc, hacc, ht⟩ := hsync.2 x k B (hac.antitone hkd hx) hacc ha
+      ((bound y c _).trans hb)
       y c ell (hac.antitone hcd hy) hcc hdl hanc
     have hrd := (hac.time_mono hrc).trans hcd
     exact ⟨r, hrc, (ACTrace.upTo_acceptAt (A := AC.goldilocksAC sp _)).mpr ⟨hrd, hacc⟩,
@@ -151,33 +162,13 @@ private theorem selected_update_participant
   have hsr : sp.ts s + sp.Δ ≤ tr.time r := by linarith
   obtain ⟨k, e, _, hv, hes, hk⟩ := selected_vote_of_awake_joined hrun calendar hac
     (hrun.antitone hsr hy) hmay hw hj
-  obtain ⟨ell, hc, he⟩ := hv
   have hkr : tr.time k ≤ tr.time r := hk.trans hsr
   have hr := hac.upTo (hrun.time_nonneg r)
-  have hcast := (AC.upTo_castAt).mpr ⟨hkr, hc, he⟩
-  have hyk := hrun.antitone hkr hy
-  obtain ⟨hval, hslot, _, _⟩ := AC.castAt_specU hr.localRun.toU hy hcast
-  change e.msg.slot = sp.slot (tr.time k) at hslot
-  have hsk : sp.ts s ≤ tr.time k :=
-    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg k) s).mpr (by rw [← hes, hslot])
-  have hsync' := selected_sync_upTo hac.localRun hsync (d := tr.time r)
+  have hsync' := selected_service_upTo hac.localRun hsync (d := tr.time r)
   have hu' := (AC.upTo_updateAt hrun.time_mono).mpr ⟨le_rfl, hu⟩
-  have hback := AC.sync_forwardU hr.localRun.toU hsync' hy
-    ⟨ell, hcast.1, Or.inl ⟨e, hcast.2, rfl⟩⟩ (hgs.trans hsk) (hkr.trans hrb)
-    hX hu'.1
-    (fun q hqr hrest => (Compose.update_restarts hr.localRun hX hu' q hqr hrest).trans hsk)
-    (by change tr.time k + sp.Δ ≤ tr.time r; linarith)
-    (by
-      intro t h1 h2
-      change t < tr.time k + sp.Δ at h2
-      have hts : sp.slot t = s := AC.slot_of_mem sp s (hsk.trans h1) (by
-        rw [AC.ts_succ]; linarith)
-      rw [hes, hts]
-      omega)
-  rw [hes] at hback
-  rw [Trace.upTo_state tr.projAC X (fun _ h => hrun.time_mono h.le)] at hback
-  rw [← hval]
-  exact AC.voter_of_backed hback
+  have hpart := Compose.Growing.SleepyKernel.participant_of_vote hr.localRun hsync'
+    hgs hX hu' hrb hy (AC.upTo_voteAt.mpr ⟨hkr, hv⟩) hes hk
+  rwa [Trace.upTo_state tr.projAC X (fun _ h => hrun.time_mono h.le)] at hpart
 
 theorem selected_update_participants
     (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
@@ -258,13 +249,8 @@ theorem selected_result_supporter
       e.msg.slot = s ∧ AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
   obtain ⟨ell, hu, hconf, hCV⟩ := hres
   have hparts := selected_update_participants hrun calendar hac hawake hsync hK hcut hx hu hrb hf
-  have hres' := (AC.upTo_resultAt hrun.time_mono).mpr ⟨le_rfl, ell, hu, hconf, hCV⟩
-  obtain ⟨z, hz, q, hqr, e, hv, _, hes, hVB⟩ := AC.result_honest_supporter_of_participants
-    sp (hac.upTo (hrun.time_nonneg r)) hx hres' hBC (by
-      rw [Trace.upTo_state tr.projAC x (fun _ h => hrun.time_mono h.le)]
-      exact hparts.le)
-  exact ⟨z, q, e, hrun.antitone (hrun.time_mono hqr.le) hz,
-    (hrun.time_mono hqr.le).trans hrb, (AC.upTo_voteAt.mp hv).2, hes, hVB⟩
+  exact Compose.Growing.SleepyKernel.result_supporter_at hac hx hrb
+    ⟨ell, hu, hconf, hCV⟩ hBC hparts.le
 
 end Consensus.Goldilocks.Generic
 end

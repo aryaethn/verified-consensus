@@ -9,6 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Hig
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.SlowStoredLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -38,17 +39,6 @@ variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n} {g ΔF a b : Time}
 variable {hold : Time}
-
-/-- A slow write is a slow write of the prefix through its cut. -/
-private theorem slowLockAt_upTo (hm : Monotone tr.time) {x : Fin sp.n} {r s : Nat}
-    {D : AC.Blk sp.n (List (FG.Att sp.n))} (h : AC.SlowLockAt tr.projAC x r s D) :
-    AC.SlowLockAt (tr.projAC.upTo (tr.time r)) x r s D := by
-  obtain ⟨ell, C, hu, hconf, hdeep⟩ := h
-  have hst : (tr.projAC.upTo (tr.time r)).state x r = tr.projAC.state x r :=
-    Trace.upTo_state tr.projAC x fun _ hq => hm hq.le
-  refine ⟨ell, C, (AC.upTo_updateAt hm).mpr ⟨le_rfl, hu⟩, ?_, ?_⟩
-  · rw [hst]; exact hconf
-  · simpa only [hst, Trace.upTo_time] using hdeep
 
 /-- **A result and a result or optimistic source of one label are compatible**, for writers
 honest at their writes by `b`, past `c_z`. -/
@@ -111,35 +101,11 @@ theorem slow_stored_locks_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hi : s + 1 ≤ sp.slot (tr.time i)) :
     ∀ l ∈ (tr.projAC.state y i).locks, sp.slot (tr.time i) ≤ l.slot + sp.k → l.slot ≤ s →
       ∀ Y ∈ tr.HonestBlocksAt H, Y.root = l.block → Compatible (tr.HonestBlocksAt H) Y D := by
-  have hm := hp.run.time_mono
-  have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
-  have hr0 := hp.run.time_nonneg r
-  have hi0 := hp.run.time_nonneg i
-  have hrr := (Compose.Growing.acRun_upTo hp.run hp.noColl hr0).localRun
-  have hri := (Compose.Growing.acRun_upTo hp.run hp.noColl hi0).localRun
-  have subr := RunTrace.honestBlocks_upTo_subset hm (H := H) hr0
-  have subi := RunTrace.honestBlocks_upTo_subset hm (H := H) hi0
-  intro l hl hlive hle Y hY hYr
-  rw [← Trace.upTo_state tr.projAC y (d := tr.time i) fun _ hq => hm hq.le] at hl
-  obtain ⟨L, hL, hLr, O, hLO, k, hki, CV, hO⟩ := AC.lock_below_origin hri
-    (Compose.Growing.acRun_upTo hp.run hp.noColl hi0).vstart hy i l hl
-  obtain rfl : Y = L := hU.1 hY (subi hL) (hYr.trans hLr.symm)
-  have hsl' := slowLockAt_upTo hm hsl
-  obtain ⟨q, R, RV, hR, hDR⟩ := AC.slow_window_resultsU (hr := hrr.toU)
-    (Compose.Growing.acRun_upTo hp.run hp.noColl hr0).vstart hx hsl' l.slot (by omega) hle
-  obtain ⟨hqr, hR⟩ := (AC.upTo_resultAt hm).mp hR
-  have hO' : AC.ResultAt tr.projAC y k l.slot O CV ∨ AC.OptimisticLockAt tr.projAC y k l.slot O CV
-    := hO.imp (fun h => ((AC.upTo_resultAt hm).mp h).2)
-      (fun h => ((AC.upTo_optimisticLockAt hm).mp h).2)
-  have hkb : tr.time k ≤ b := (hm hki.le).trans hib
-  have hcomp := hp.result_source_compatible_at (hp.run.antitone hqr hx)
-    (hp.run.antitone (hm hki.le) hy) hR hO' (hqr.trans hrb) hkb
-    (hp.clean_window_timing_at hs l.slot (by omega))
-  have hDR' := hDR.mono subr
-  have hLO' := hLO.mono subi
-  rcases hcomp with h | h
-  · exact AC.anc_total hU hLO' (hDR'.trans h)
-  · exact AC.anc_total hU (hLO'.trans h) hDR'
+  apply AC.Growing.slow_stored_locks_of_same_label
+    (Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl) hx hy hsl hrb hib hi
+  intro n hn hns q R RV hxq hqb hR k O CV hyk hkb hO
+  exact hp.result_source_compatible_at hxq hyk hR hO hqb hkb
+    (hp.clean_window_timing_at hs n (by omega))
 
 /-- **A clean slow source is extended by every later vote** of a node honest at it, through the
 horizon: the latest-result induction on the source's result. -/

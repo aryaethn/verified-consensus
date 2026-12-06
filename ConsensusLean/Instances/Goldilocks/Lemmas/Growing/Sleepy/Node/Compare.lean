@@ -11,6 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.WriterCompatible
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Compare
 
 public section
 
@@ -53,19 +54,9 @@ theorem result_optimistic_compatible_at
     {CV CV' : Set (Vote sp.n)} (hR : AC.ResultAt tr.projAC X i s C CV)
     (hO : AC.OptimisticLockAt tr.projAC x i' s C' CV') :
     Compatible (tr.HonestBlocksAt H) C C' := by
-  by_contra hncp
-  have hac := goldilocks_ac_projection_from hrun hnc
-  obtain ⟨ℓ, S, hc, ht, hrs, hmaj, -, hS⟩ := AC.Growing.result_side hac hX hR
-  obtain ⟨ℓo, Ao, -, -, h34, hT⟩ := AC.Growing.optimistic_seats hac hx hO
-  have hsvc : AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) a b tr.projAC :=
-    ⟨hsync.message, hsync.acRelay⟩
-  have := AC.Growing.relayed_against_window hac.localRun hsvc ha hX hc ht hib hrs hS hT
-    fun h => hncp (Or.symm h)
-  have := Set.ncard_le_ncard (s := AC.voters {v | v ∈ (tr.projAC.state X i).pool s})
-    (t := K.committee s) fun _ ⟨v, hv, hvu⟩ => hvu ▸
-      hKB.hP.1 _ X hX i (fun k hk => hrun.time_mono hk.le) s v hv
-  rw [hKB.hsize s] at this
-  omega
+  exact SleepyKernel.result_optimistic_compatible_at
+    (goldilocks_ac_projection_from hrun hnc) hKB.hP hKB.hsize
+    ⟨hsync.message, hsync.acRelay⟩ ha hX hx hR hO hib
 
 /-- **Two origins within `b` of one label `s ≥ σ₀` are compatible** (RR, RO, OO), each read at its
 own cut; the shared validator of two optimistic selections is honest at the later check. -/
@@ -81,17 +72,9 @@ theorem same_label_compatible_at
   obtain ⟨X, i, CV, hX, hi, hR | hO⟩ := originWithin_iff.1 hC <;>
     obtain ⟨X', i', CV', hX', hi', hR' | hO'⟩ := originWithin_iff.1 hC'
   · -- RR: each side's counted validators reach the other writer, where none supports it
-    by_contra hncp
-    have hac := goldilocks_ac_projection_from hrun hnc
-    obtain ⟨ℓ, S, hc, ht, hrs, hmaj, hSF, hS⟩ := AC.Growing.result_side hac hX hR
-    obtain ⟨ℓ', S', hc', ht', hrs', hmaj', hSF', hS'⟩ := AC.Growing.result_side hac hX' hR'
-    have hsvc : AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) a b tr.projAC :=
-      ⟨hsync.message, hsync.acRelay⟩
-    have h1 := AC.Growing.relayed_against_window hac.localRun hsvc ha hX hc ht hi hrs hS hSF'
-      fun h => hncp (Or.symm h)
-    have h2 := AC.Growing.relayed_against_window hac.localRun hsvc ha hX' hc' ht' hi' hrs'
-      hS' hSF hncp
-    omega
+    exact SleepyKernel.result_result_compatible_at
+      (goldilocks_ac_projection_from hrun hnc) ⟨hsync.message, hsync.acRelay⟩
+      ha hX hX' hR hR' hi hi'
   · exact result_optimistic_compatible_at hrun hnc hKB hsync ha hX hi hX' hR hO'
   · exact Or.symm (result_optimistic_compatible_at hrun hnc hKB hsync ha hX' hi' hX hR' hO)
   · -- OO: a validator honest at the later check is in both voter sets, with one slot-`s` vote
