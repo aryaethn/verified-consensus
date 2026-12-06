@@ -4202,3 +4202,41 @@ c.slot and Anc P W, either W = P or RunExtends L.target ⟨W,PENDING⟩.
   hold and the slot bound, and W = P ∨ ⟨P,st⟩ ⪯ ⟨W,PENDING⟩.
 - *Fix.* R's X3 should return that refined W (it has the counted honest ballot, so the domain
   witness is available), rather than OW deriving the refinement from an arbitrary W.
+
+### §48: D1's H2 (strict hFB), Case B — yes, the sourcing lock can have slot Q−1; a lock-free route closes every case (argued)
+
+**The gap is real.** `toFG`'s source is ⪯ a live fast lock of slot ≥ slot(t)−2. For fin rows signed
+in slot Q−1 (t ∈ [ts(Q−1), ts Q)), that lock can be an *optimistic* slot-(Q−1) lock (selected
+before ts(Q−1)+2Δ). `actual` counts equivocators, so 5 honest plus 3 equivocating faulty signers
+reach ¾ of 10 at the honest J-side voters, while the faulty withhold their J-ballots from the
+others. X1 then needs l.slot < Q−1, which fails. So §47's "live locks of slot ≥ Q−3, hence X1"
+step is wrong for the slot-(Q−1) lock.
+
+**Lock-free route.** Let F_p be finalized at the proposer, with finalized height h_F.
+1. *G1.2 at the stores* (`finalized_anc_of_safe`, `ProtocolBlocks/Lemmas/Healing/FG/HeldSafety.lean:53`):
+   F_p is a store ancestor of every held W, in any honest store, whose height exceeds h_F. Its
+   premises are honest non-slashability (CleanRun, ¬Excuse) and faults < 2q−n.
+2. *Every viable head at an honest window store is ⪰ F_p.* `IsViable` with hmax = M (FrameWindow)
+   gives h(W) ≥ M−1.
+   - If h(W) > h_F, use 1.
+   - Otherwise h_F ≥ M−1. F_p is finalized, so it was justified, so hj ≥ M−1, so top holds,
+     F_p = J, and a viable W at height M−1 has J ⪯ W.
+3. *Honest walks end at viable heads.* `headWalk` stops only where no child is eligible. At a
+   non-head node of the viable tree, some status is in the domain, and through that status a child
+   in the viable tree binds. With the gate open (B ∉ viableHeads), that child is eligible.
+   - A current-slot block in the viable tree has no descendants, so it is itself viable.
+   - The restricted walk set S changes nothing: `viableTree S` still ends in viable heads.
+4. *Honest HEAD targets are presented walk heads* (§47). `present` keeps the root, and hFB is
+   beacon ancestry.
+
+So F_p ⪯ D for every honest slot-(Q−1) target D, whether the finalization is recent or old and
+whatever the sourcing lock's slot. Case A, Case B and the lock route are all unnecessary.
+
+**D1's assumptions.**
+- *Honest F-chain agreement:* derivable from the same G1.2 lemma (`finalized_anc_of_safe`,
+  `F_anc_of_hmax_le_of_safe` at line 73, and `F_anc_of_hj_lt_of_safe` in `StoreCache.lean:35`). The
+  route above does not need it.
+- *ΔFG bound:* Healthy assumes ΔFG ≤ fgDelay·ΔAC with fgDelay = 4·fgSlots − 6
+  (`Statements/Protocol.lean:24`; `Spec/Problem/Regimes.lean:88`, `System.Healthy`). That bounds
+  ΔFG by fgSlots slots, not by k. Nothing relates it to k, so "ΔFG ≤ 2k slots" is not derivable as
+  such. The route above does not need it.
