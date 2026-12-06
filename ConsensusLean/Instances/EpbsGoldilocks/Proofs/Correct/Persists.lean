@@ -13,6 +13,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -143,6 +144,93 @@ private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {T b₀ b
     obtain ⟨j', _, hj'⟩ := emit hu' (hvk'.symm ▸ honest)
     exact (hne ((honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) v v' j j' hj hj'
       (hvk.trans hvk'.symm) (hvs.trans hvs'.symm))).elim
+
+open Classical in
+/-- A half-committee score cannot consist only of opponents. The chosen
+supporter is an actual earlier cast, not the name of an equivocation pair. -/
+private theorem outage_half_score_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) {y : V} {i s : Nat} (hi : i ≤ r.2.events.length)
+    {D : Declaration (Fintype.card V) Node} {P : Node → Prop}
+    (backed : ∀ a ∈ D.held, a.slot = s ∧ (Reads.atCut r y i).node.ac.heads.counts a) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
+    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let K := r.2.sel (.c1 s)
+    w ≤ sp.ts s → sp.ts s + sp.Δ ≤ z → r.2.cutTime i ≤ z →
+    K.Nonempty → K.card ≤ 2 * D.score P →
+    ∃ a ∈ D.support, ∃ j < i, a.slot = s ∧ P a.target ∧
+      r.2.key a.signer ∈ R ∧ EmittedAt r a j := by
+  intro sp w z η c R K hws hvote hiz hne hscore
+  let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+  let H := K.filter fun k => r.2.key k ∈ R
+  let B := K.filter fun k => r.2.key k ∈ O
+  obtain ⟨parts, emitted⟩ := outage_declaration_signers hv hout hn hi backed hws hiz
+  have counts : 2 * B.card < K.card := (outage_vote_signer_counts hout s z
+    (ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon) hne
+    ⟨(outage_window_start_le hout hn hv.horizon_nonneg).trans
+      (hws.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le)), hvote⟩).2
+  obtain ⟨S, hS, hpart, hballot⟩ := Compat.exists_score_set (D := D) (P := P)
+  have outside : ∃ k ∈ S, k ∉ B := by
+    by_contra! h
+    have hs := Finset.card_le_card h
+    omega
+  obtain ⟨k, hk, hkB⟩ := outside
+  obtain ⟨a, ha, rfl, hs, hp, _⟩ := hballot k hk
+  have haR := (Finset.mem_union.mp (parts (hpart hk))).resolve_right hkB
+  obtain ⟨j, hj, hjE⟩ := emitted a ha hkB
+  exact ⟨a, hs, j, hj, (backed a ha).1, hp, (Finset.mem_filter.mp (show _ ∈ H from haR)).2, hjE⟩
+
+open Classical in
+/-- The fast target of a regular writer is below a holder's supporting cast.
+It is the half-committee fast score, not the regular result's majority, that
+provides a holder even when only a few seats participate. -/
+private theorem outage_regular_fast_writer_cast {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    {l : Lock} {n : Nat} {y : V} {i : Nat} {q : Tally (Fintype.card V)} {x : Node}
+    (hw : WrittenBy r l n y i q x) (hfast : FastWriter r l y i q)
+    (hk : q.kind = .regular) (hf : l.fast = true) :
+    let sp := Family.params (Reads.atCut r y i)
+    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts q.slot →
+    sp.ts q.slot + sp.Δ ≤ z → evtTime r i ≤ z →
+    ∃ a ∈ q.heads.support, ∃ j < i, a.slot = q.slot ∧ r.2.key a.signer ∈ R ∧
+      EmittedAt r a j ∧ RunExtends r l.target a.target := by
+  intro sp z η c R hstart hvote hz
+  obtain ⟨_, hi, hy, hq, _, pool, _, _⟩ := writtenBy_iff.mp hw
+  obtain ⟨f, _, hlf, _, _, hscore, _, _⟩ := fastWriter_iff.mp hfast hk hf
+  have hcard := hv.selValid (.c1 q.slot)
+  change (r.2.sel (.c1 q.slot)).card = min ep.headSeats (Fintype.card V) at hcard
+  have hne : (r.2.sel (.c1 q.slot)).Nonempty := Finset.card_pos.mp
+    (hcard ▸ lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
+  have backed a (ha : a ∈ q.heads.held) :
+      a.slot = q.slot ∧ (Reads.atCut r y (i + 1)).node.ac.heads.counts a := by
+    obtain ⟨hs, u, hu⟩ := readPooled_iff.mp pool a (Finset.mem_union_left _ ha)
+    exact ⟨hs, Or.inl (List.mem_map.mpr ⟨(a, u), hu, rfl⟩)⟩
+  have hseats : (r.2.sel (.c1 q.slot)).card = sp.committeeSize := hcard.trans (min_comm ..)
+  obtain ⟨a, ha, j, hji, hs, path, hR, hE⟩ := outage_half_score_cast hv hout
+    (Fintype.card_pos_iff.mpr ⟨y⟩) hi backed (P := Extends q.frame f)
+    hstart hvote hz hne (hseats ▸ hscore)
+  have hji' : j < i := by
+    refine (Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hji)).resolve_right fun eq => ?_
+    subst j
+    obtain ⟨_, _, _, htime, _, hr, _, _, _⟩ := Family.regular_event hv y hq hk
+    have ht := (AC.regTally_iff.mp hr).1
+    have hvote := (emittedAt_time hv hE).2
+    rw [hs] at hvote
+    change evtTime r i ≤ 4 * r.1.ΔAC * (q.slot : Time) + r.1.ΔAC at hvote
+    change q.time = 4 * r.1.ΔAC * (q.slot + 1 : Nat) + 2 * r.1.ΔAC at ht
+    have hΔ := r.1.ΔAC_pos
+    push_cast at ht
+    rw [mul_add, mul_one] at ht
+    linarith only [htime, hvote, ht, hΔ]
+  exact ⟨a, ha, j, hji', hs, hR, hE, hlf.trans (runExtends_of_tally hv hi hy hq path)⟩
 
 open Classical in
 /-- A sub-half unlock count at a real pool cut follows from compatibility of the
