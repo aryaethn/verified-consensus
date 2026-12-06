@@ -706,6 +706,37 @@ theorem warmHeldWitnessEff_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     ⟨_, i + 1, emittedAt_lt_length hv hbi, hia, (fgBeforeCall_tree_bounds _ i p).2 hWi, htime⟩
     (by simpa [fgBeforeCall] using hF)
 
+open Goldilocks Family in
+/-- The held witness for an older slow lock with a resolved effective target. A witness
+at the target root is the caller's honest block `P`; otherwise it extends the target
+in the refined tree. No choice of counted ballot by the caller is needed. -/
+theorem olderSlowHeldWitness_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {l : Lock} {n : Nat} (hl : WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n)
+    (hst : (effTarget r l).status ≠ .pending)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = (effTarget r l).root)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC) (hlt : l.slot < c.slot) :
+    ∃ W, LineHeight r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J W ∧ W.slot < c.slot ∧
+      (∃ k ≤ j, W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
+        r.2.cutTime k < slotStart r (c.slot - 1) + 3 * r.1.ΔAC) ∧
+      (W = P ∨ RunExtends r (effTarget r l) ⟨W.root, .pending⟩) := by
+  obtain ⟨W, hH, hWs, ⟨k, hkj, hWk, hkt⟩, hrel⟩ :=
+    warmHeldWitnessEff_of_window hh hnet hb hW hg l n hl hst c j hc hjz hlt
+  refine ⟨W, hH, hWs, ⟨k, hkj, hWk, hkt⟩, hrel.elim Or.inr fun hr => Or.inl ?_⟩
+  have hv := hh.1.1
+  have hj := emittedAt_lt_length hv hc
+  obtain ⟨q, hq, hqe, hhon⟩ := emittedAt_iff.mp hc
+  have hjh := (head_cast_sends hv hq hqe).2.1 ▸ hhon
+  have hkh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime k) := fun hf =>
+    hjh (r.2.point.faultyAt_mono (cutTime_le hv (by omega) (Nat.succ_le_of_lt hj)) hf)
+  have hWB := store_subset_honestBlocks hv (hkj.trans hj.le) hkh hWk
+  exact (honestBlocks_coherent hh.1).1 hWB hP (hr.trans hPr.symm)
+
 open Goldilocks Goldilocks.AC Family in
 /-- A resolved effective target whose root is still in the frame belongs to the cast's
 recorded domain. The held witness is independent of the prior-carry induction. -/
