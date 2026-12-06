@@ -6925,3 +6925,38 @@ OutageTimes still holds: 20 + 28 ≤ 50, and 53 − 50 ≤ 6.
    is already among R's inputs.
 
 No counterexample under (1)–(3). The only gap I found is the endpoint mismatch in (2).
+
+### §78: `restored_cast_walk_domain_ready`, first conjunct (E bb4ce9bd96, OutagePostWindow.lean ≈407) — A's withheld-line case is excluded by FG height accounting (argued)
+
+*A's case.* u.target = ⟨Bu,PENDING⟩, with Bu.slot ≤ s−2. The withheld blocks W1 → W2 above Bu
+reach only y, stamped after freeze(s+1). The case needs hmax > h(Bu)+1 in y's frame.
+
+*Why the withheld line gains at most one height step.*
+- An FG attestation names a height pair `(h, T)`, timeout or not (Goldilocks/Spec/FG/State.lean
+  `Att`). A step h → h+1 on a chain counts rows naming that chain's height-h entry root (σ.Th).
+- A quorum has q > faulty signers, so every step has an honest row naming that entry. Its honest
+  signer held the entry when signing.
+- Step h(Bu) → h(Bu)+1: the height-h(Bu) entry is ⪯ Bu and honest-held. Honest (timeout) rows naming
+  it can be included in W1/W2, so this step is possible.
+- Step h(Bu)+1 → h(Bu)+2 on the withheld line: the height-(h(Bu)+1) entry is W1 or W2. Only y holds
+  them, and y is not a quorum, so no honest row names them in time. **Impossible.**
+- So the withheld line gives hmax ≤ h(Bu)+1.
+
+*Bu is viable.* With hmax ≤ h(Bu)+1 (heights elsewhere are discussed below), IsViable holds for Bu:
+- either hmax ≤ h(Bu);
+- or hmax = h(Bu)+1 with hj+1 < hmax;
+- or hj = h(Bu). Then FG safety (faulty < q, unique justified entry per height) makes J the height-h(Bu)
+  entry of Bu's line, so J ⪯ Bu.
+
+*Bu is in S.* u is cast at ts(s)+Δ in a restored slot. Its target block is relayed to y (post-stop,
+y joined) by ts(s)+2Δ < freeze(s+1). So Bu ∈ S, and ⟨Bu,PENDING⟩ ∈ dq. The same holds for every
+z ⪯ P ⪯ u.target, because those blocks are ancestors stamped earlier.
+
+*What remains: heights on side branches.* hmax could exceed h(Bu)+1 through a branch off below Bu
+that carries honest rows. Excluding that needs row provenance: honest rows' sources and targets are
+⪯ honest confirmations, which are comparable with u.target's line after recovery (the §66 argument,
+plus Persists).
+
+*Minimal premise, if that is not to be proved here.* A's first candidate: "a viable head in
+voterDomainSet above P's block". The second candidate (no late block of slot ≤ s above P's block)
+is neither sufficient, since it does not address side-branch heights, nor necessary.
