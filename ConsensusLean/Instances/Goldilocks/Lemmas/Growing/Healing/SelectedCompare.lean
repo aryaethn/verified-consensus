@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOriginSupport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.TargetCompare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Compare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CommitteeFaults
@@ -90,6 +91,33 @@ theorem selected_sources_same_label_of_healthy
     ((AC.le_gbar g).trans hgs)
     (hcf.committee_cs2_at hβ hpos (hK.hsize s) hgs (hstart.trans hrb)
       ((hac.localRun.time_nonneg r).trans (le_max_left _ _)) (max_le hrb hqb)) hC hD
+
+/-- Selected held geometry supplies the fast lock and ancestry; the native AC
+kernel supplies the comparison without a stock FG run. -/
+theorem selected_target_compatible_later_origin
+    {horizon : Time} (G : HeldStoreGeometry horizon tr H)
+    (S : SelectedSourceCalls tr H horizon)
+    {law : OnBlockLaw sp.toParams (AC.Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {proposer : Nat → Fin sp.n}
+    {dg : Digest (List (FG.Att sp.n)) (AC.Payload sp.n)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    {ownOrigin : Fin sp.n → Nat → AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {acIni : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acIni)
+    {K : AC.CommitteeDict sp.n} (hK : Compose.Growing.CommitteeFacts tr H K)
+    {g : Time} {x : Fin sp.n} {r m i l : Nat}
+    {B O : AC.Blk sp.n (List (FG.Att sp.n))}
+    (ho : Healing.Growing.HighOrigin tr H g x r m O) (hrb : tr.time r ≤ horizon)
+    (hri : r < i) (hlm : l < m)
+    (hf : 2 * (K.committee m ∩ (H (tr.time r))ᶜ).ncard < sp.committeeSize)
+    (hsupport : ∀ z q e, q < i → z ∈ H (tr.time q) →
+      AC.VoteAt tr.projAC z q e → l < e.msg.slot →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg B) :
+    Compatible (tr.HonestBlocksAt H) B O := by
+  obtain ⟨_, D, CV, _, hfl, hOD⟩ := selected_highOrigin_raw_head_at G S hrun ho hrb
+  exact AC.Growing.target_compatible_fast_lock hac hK.hP
+    (hrun.antitone (le_max_right _ _) ho.1) hfl hOD hri hlm hf hsupport
 
 end Consensus.Goldilocks.Generic
 end

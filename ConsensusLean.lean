@@ -496,6 +496,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Source
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.TargetCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Transfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Update
