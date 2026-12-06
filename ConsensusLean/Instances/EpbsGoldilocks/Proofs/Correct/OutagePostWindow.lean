@@ -518,7 +518,6 @@ theorem restored_cast_pre_tally_lock_compatible (clean : CleanRun r)
     (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
     (hn : 0 < (Model.pubOf r.1).n) (kernel : PrefixKernel r b₀) {σ : Nat} {P : Node}
     (origin : OriginBy r b₀ σ P) (source : 4 * r.1.ΔAC * σ ≤ T)
-    (nonGenesis : P.root ≠ ep.genesisRoot)
     {i k k' : Nat} {v : HeadVote (Fintype.card V)} {q q' : Tally (Fintype.card V)}
     (honest : r.2.point.HonestAt (r.2.key v.signer) (evtTime r i))
     (cast : (Reads.talliesAt r (r.2.key v.signer) i)[k]? = some q)
@@ -555,14 +554,14 @@ theorem restored_cast_pre_tally_lock_compatible (clean : CleanRun r)
 end RestoredCast
 
 open Classical in
-/-- The restored cast line and the three strict-cut lines are proved together at a
-non-genesis origin, and then restricted to the source read below that origin. -/
+/-- The restored cast line and the three strict-cut lines are proved together at the
+origin, and then restricted to the source read below that origin. -/
 theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T b₀ b₁ x}
     (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
     (pre : ACServiceBefore r b₀) (post : PostStopService r b₁) (hx : ReadyRead ep r x T)
     (kernel : PrefixKernel r b₀) {σ : Nat} {P : Node}
     (origin : OriginBy r b₀ σ P) (sourceStart : 4 * r.1.ΔAC * σ ≤ T)
-    (below : RunExtends r (confirmedRead r x T) P) (nonGenesis : P.root ≠ ep.genesisRoot) :
+    (below : RunExtends r (confirmedRead r x T) P) :
     let hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨x⟩
     let sp := clock ep (Model.pubOf r.1) hn
     let j₁ := outageRestoredLabel sp b₁
@@ -612,11 +611,21 @@ theorem outage_post_window_carry_and_lines {r : (epbsSystem ep V).Run} {avail T 
       (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) w (evtTime r i))
       (honest : ∀ u ≤ evtTime r i, r.2.point.HonestAt (r.2.key v.signer) u)
       (line : OutageHolderLine (r := r) hn T b₀ b₁ P i)
-      (fast : OutageLiveFastCompatible r P i) : RunExtends r P v.target :=
-    outage_holder_cast_of_writer clean hout hn kernel origin self sourceStart genesis line
+      (fast : OutageLiveFastCompatible r P i) : RunExtends r P v.target := by
+    by_cases hP : P = ⟨ep.genesisRoot, .pending⟩
+    · -- genesis PENDING is below every honest cast target
+      obtain ⟨q, hq, ha, hon⟩ := emittedAt_iff.mp hem
+      obtain ⟨B, hB, _⟩ := emitted_target_held hv hq ha
+      have ht : evtTime r i = q.time := (head_cast_sends hv hq ha).2.1
+      have hj : HonestCut r (r.2.key v.signer) (i + 1) :=
+        ⟨Nat.succ_le_of_lt (emittedAt_lt_length hv hem),
+          (congrArg (r.2.point.HonestAt (r.2.key v.signer)) ht).mpr hon⟩
+      rw [hP]
+      exact genesis_le_of_emitted_target hv hem ⟨_, honestBlocks_of_cut hv hj hB, .refl⟩
+    exact outage_holder_cast_of_writer clean hout hn kernel origin self sourceStart genesis line
       (fun _ hk => fast.mono hk) hem hz
       (outage_holder_writer_of_window clean adm hout hn pre kernel origin self sourceStart genesis
-        nonGenesis line (fun _ hk => fast.mono hk) hem stop (hs.trans expires) hz awake honest)
+        hP line (fun _ hk => fast.mono hk) hem stop (hs.trans expires) hz awake honest)
   have stepLate (n : Nat)
       (prev : ∀ i < n, ∀ v, EmittedAt r v i → good v i → RunExtends r P v.target)
       (line : OutageHolderLine (r := r) hn T b₀ b₁ P n) (fast : OutageLiveFastCompatible r P n)
