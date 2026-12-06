@@ -271,6 +271,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Authentication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierIndex
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierPublication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ChainAuth
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Clock
