@@ -41,6 +41,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 /-! # Named entries at a restored cast: stamped or below a current-slot block
 
 The `timing` input of `restored_cast_walk_domain_ready_of`, in the voter-set form of the
@@ -190,31 +193,22 @@ private theorem outage_optimistic_writer_cast_before_deadline' {r : (epbsSystem 
     hlx.trans (runExtends_of_tally hv hi hy hq hxa)⟩
 
 open Classical in
-/-- **The supporter behind an honest row of a call store.** An honest row of `y`'s call store
-was released by its signer at an event `j ≤ i`; its entry `E` is below the target of an
-honest HEAD `b` (a supporter of the live fast lock above the row's toFG source), emitted at an
-event `k ≤ j`. -/
-theorem restored_row_entry_supporter {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) {y : V} {i p : Nat}
-    (hi : HonestCut r y (i + 1)) {Y : Beacon (Fintype.card V)}
-    (hY : Y ∈ (fgBeforeCall r y i p).tree) {row : Goldilocks.FG.Att (Fintype.card V)}
-    (hrow : row ∈ Y.fgPayload) (hon : r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)))
-    {E : Beacon (Fintype.card V)} (_hE : E ∈ (fgBeforeCall r y i p).tree) (hEr : E.root = row.T) :
-    ∃ j t o b k, j ≤ i ∧ r.2.SendsAt (r.2.key row.val) j t ∧ o ∈ r.2.releasesAt j ∧
-      o.msg = .data (.fg row) ∧ EmittedAt r b k ∧ k ≤ j ∧
-      RunExtends r ⟨E.root, .pending⟩ b.target := by
+/-- **The supporter behind an honestly released row.** The row's toFG source at its signing
+duty is below a live fast lock of the signer; the lock's writer has an honest supporting HEAD
+`b`, emitted no later than the release, whose target is above the row's entry. -/
+theorem released_row_supporter {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) {row : Goldilocks.FG.Att (Fintype.card V)}
+    {j : Nat} {t : Time} {o : Wire.Object (Fintype.card V)}
+    (hs : r.2.SendsAt (r.2.key row.val) j t) (ho : o ∈ r.2.releasesAt j)
+    (hm : o.msg = .data (.fg row)) (hwj : r.2.point.HonestAt (r.2.key row.val) (evtTime r j)) :
+    ∃ b k, EmittedAt r b k ∧ k ≤ j ∧ RunExtends r ⟨row.T, .pending⟩ b.target := by
   have hv := clean.1
-  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
   have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hΔ := r.1.ΔAC_pos
-  -- the row's release
-  obtain ⟨j, hj, t, o, hs, ho, hm⟩ := held_att_released_before_of_cut hv hn hi.1
-    ((fgBeforeCall_tree_bounds y i p).2 hY) hrow hon
-  have hji : j ≤ i := by omega
-  have hjl : j < r.2.events.length := by have := hi.1; omega
   set w := r.2.key row.val
-  have hwj : r.2.point.HonestAt w (evtTime r j) :=
-    fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) (i + 1) (by omega) hi.1) hf)
+  have hjl : j < r.2.events.length := by
+    obtain ⟨he, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
+    exact (List.getElem?_eq_some_iff.mp he).1
   -- the signing duty's toFG source and its live fast lock
   obtain ⟨pre, post, hsplit, he, haw, B, Λ, hsign, e, hlog, ℓ, hcut, hcall, hframe, -, hB⟩ :=
     outage_attest_logged_entry hs ho hm
@@ -317,10 +311,34 @@ theorem restored_row_entry_supporter {r : (epbsSystem ep V).Run} (clean : CleanR
     refine ⟨E', hheld hE', ?_⟩
     rw [show x = ⟨C.root, x.status⟩ by rw [hCr]]
     exact path.trans (split_extends (hheld hC.1) .pending x.status (fun h => (h rfl).elim))
-  have hEE : E.root = E'.root := hEr.trans hE'r.symm
-  refine ⟨j, t, o, b, jb, hji, hs, ho, hm, hbE, hjb.trans hk'j, ?_⟩
-  rw [hEE]
+  refine ⟨b, jb, hbE, hjb.trans hk'j, ?_⟩
+  rw [← hE'r]
   exact hEx.trans (hxlv.trans (hlvm.trans hmb))
+
+
+open Classical in
+/-- **The supporter behind an honest row of a call store.** An honest row of `y`'s call store
+was released by its signer at an event `j ≤ i`; its entry `E` is below the target of an
+honest HEAD `b` (a supporter of the live fast lock above the row's toFG source), emitted at an
+event `k ≤ j`. -/
+theorem restored_row_entry_supporter {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) {y : V} {i p : Nat}
+    (hi : HonestCut r y (i + 1)) {Y : Beacon (Fintype.card V)}
+    (hY : Y ∈ (fgBeforeCall r y i p).tree) {row : Goldilocks.FG.Att (Fintype.card V)}
+    (hrow : row ∈ Y.fgPayload) (hon : r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)))
+    {E : Beacon (Fintype.card V)} (_hE : E ∈ (fgBeforeCall r y i p).tree) (hEr : E.root = row.T) :
+    ∃ j t o b k, j ≤ i ∧ r.2.SendsAt (r.2.key row.val) j t ∧ o ∈ r.2.releasesAt j ∧
+      o.msg = .data (.fg row) ∧ EmittedAt r b k ∧ k ≤ j ∧
+      RunExtends r ⟨E.root, .pending⟩ b.target := by
+  have hv := clean.1
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  obtain ⟨j, hj, t, o, hs, ho, hm⟩ := held_att_released_before_of_cut hv hn hi.1
+    ((fgBeforeCall_tree_bounds y i p).2 hY) hrow hon
+  have hwj : r.2.point.HonestAt (r.2.key row.val) (evtTime r j) :=
+    fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) (i + 1) (by omega) hi.1) hf)
+  obtain ⟨b, k, hb, hkj, hext⟩ := released_row_supporter clean hout hs ho hm hwj
+  exact ⟨j, t, o, b, k, by omega, hs, ho, hm, hb, hkj, hEr ▸ hext⟩
 
 open Classical in
 /-- **An entry below an older honest HEAD is stamped before the freeze** (`b.slot ≤ s`). The
@@ -459,6 +477,118 @@ theorem restored_named_line_of_current_supporter {r : (epbsSystem ep V).Run} (cl
         Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
       ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C := by
   sorry
+
+open Classical in
+/-- **At a deadline cast, a named entry is stamped or below a current-slot block.** For a cast
+at its slot's deadline `ts (s + 1) + Δ` (the caster's tick), the honest row naming `E` in the
+call store was released strictly before the deadline (`cast_row_released_before_deadline`), so its
+supporter is older (stamped, `restored_named_line_of_older_supporter`) or cast at `ts (s + 1)`
+(`row_cast_before_deadline`). That early cast targets a current-slot block `D ⪰ E`
+(`early_cast_target_slot`), held by its caster by `ts (s + 1)`, which post-stop service relays into
+the call store strictly before the deadline. -/
+theorem restored_named_line_at_deadline_cast {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {T b₀ b₁ : Time} (hout : OutagePolicy r T b₀ b₁) (post : PostStopService r b₁)
+    {v : HeadVote (Fintype.card V)} {i p s : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
+    (hqv : q.emittedHead = some v) (cast : HonestHeadAt r (r.2.key v.signer) i p v)
+    (slot : v.slot = s + 1)
+    (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
+    (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    (atDeadline : evtTime r i = 4 * r.1.ΔAC * v.slot + r.1.ΔAC) {E : Beacon (Fintype.card V)}
+    (hE : E ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree)
+    (hFE : Goldilocks.Anc (HonestBlocks r) (fgBeforeCall r (r.2.key v.signer) i p).F E)
+    {Y : Beacon (Fintype.card V)} (hY : Y ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree)
+    {row : Goldilocks.FG.Att (Fintype.card V)} (hrow : row ∈ Y.fgPayload)
+    (hon : r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1))) (hEr : E.root = row.T)
+    {A : State (Fintype.card V)}
+    (hKeep : ∀ e ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.blocks,
+      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) :
+    let y := r.2.key v.signer
+    let st := fgBeforeCall r y i p
+    let sp := Family.params (Reads.atCut r y i)
+    ∀ B ∈ st.tree, st.Anc B E →
+      A.targetStamp ⟨B.root, .pending⟩ <
+        Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
+      ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C := by
+  intro y st sp B hB hBE
+  have hv := clean.1
+  have hΔ := r.1.ΔAC_pos
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  obtain ⟨len, hy, e₀, he₀, -⟩ := honestHeadAt_iff.mp cast
+  have hs0 : 0 < v.slot := by omega
+  -- the row was released strictly before the deadline
+  obtain ⟨i', hi', t', o, ht', hsend, ho, hm⟩ := cast_row_released_before_deadline hv hq hqv hs0
+    le_rfl ((fgBeforeCall_tree_bounds y i p).2 hY) hrow hon
+  have hwi' : r.2.point.HonestAt (r.2.key row.val) (evtTime r i') :=
+    fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (i' + 1) (i + 1) (by omega) len) hf)
+  obtain ⟨b, k, hb, hki', hEb⟩ := released_row_supporter clean hout hsend ho hm hwi'
+  rw [← hEr] at hEb
+  rcases row_cast_before_deadline hv hb hki' hsend ho hm ht' with hlt | ⟨hbs, hkt⟩
+  · exact Or.inl (restored_named_line_of_older_supporter clean post hq hqv cast slot awake
+      restore hE hFE hb (by omega) hEb hKeep B hB hBE)
+  right
+  -- the supporter's early cast targets a current-slot block held by its caster
+  obtain ⟨P', hP', hP'b, hHon⟩ := emittedAt_iff.mp hb
+  have hk := emittedAt_lt_length hv hb
+  have hHon' := (head_cast_sends hv hP' hP'b).2.1.symm ▸ hHon
+  obtain ⟨Bq, hBq, hBqr, hBqs⟩ := early_cast_target_slot hv hP' hP'b (by
+    rw [← (head_cast_sends hv hP' hP'b).2.1, hbs, hkt]
+    exact lt_add_of_pos_right _ hΔ)
+  obtain ⟨st', _, _, hf', _, hhi', _, _⟩ := Family.castStore_in_cut hP' hP'b
+  rw [hf'] at hBq
+  obtain ⟨D, hD, rfl⟩ := hBq
+  have hDk := hhi' hD.1
+  have hDh := honestBlocks_of_cut hv ⟨hk, hHon'⟩ hDk
+  have hinj := honestBlocks_root_inj clean
+  -- `E ⪯ D`
+  have hED : Goldilocks.Anc (HonestBlocks r) E D := by
+    obtain ⟨G, -, hext⟩ := hEb
+    have hst : st.tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv len hy
+    obtain ⟨C, hC, hCr, hEC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hinj (hst hE) hext
+    obtain rfl : C = D := hinj hC hDh (hCr.trans hBqr.symm)
+    exact hEC
+  have hFD := hFE.trans hED
+  -- post-stop relay brings `D` into `y`'s store before the deadline
+  have hDy : D ∈ (Reads.atCut r y i).node.fg.tree := by
+    rcases Family.tree_first (r.2.key b.signer) hDk with h0 | ⟨k₁, hk₁, hnew, hheld⟩
+    · exact Family.fg_blocks_mono hv y (Nat.zero_le _) h0
+    obtain ⟨hacc, -⟩ := Family.new_block hv (r.2.key b.signer) hnew hheld
+    have hk₁k : k₁ ≤ k := by omega
+    have hk₁t : evtTime r k₁ ≤ 4 * r.1.ΔAC * (s + 1 : Nat) := by
+      have h := Family.evtTime_le_evtTime hv hk₁k hk
+      rw [hkt, slot] at h
+      exact h
+    have hw₁ : r.2.point.HonestAt (r.2.key b.signer) (evtTime r k₁) :=
+      fun hf => hHon' (r.2.faultyAt_mono (Family.evtTime_le_evtTime hv hk₁k hk) hf)
+    have hr := head_cast_restarts hv hq hqv
+    rw [slot, Nat.add_sub_cancel] at hr
+    have hdl (m : Nat) (hm : m ≤ i) :
+        deadline r y m (max (evtTime r k₁) b₁) r.1.ΔAC ≤ evtTime r i := by
+      have h1 := Family.deadline_le (r := r) (y := y) (k := m) (τ := max (evtTime r k₁) b₁)
+        (δ := r.1.ΔAC) (fun l hl hR => hr l (hl.trans hm) hR)
+      rw [atDeadline, slot]
+      push_cast at hk₁t ⊢
+      have h2 : max (max (evtTime r k₁) b₁) (4 * r.1.ΔAC * s) ≤ 4 * r.1.ΔAC * (s + 1) :=
+        max_le (max_le hk₁t (by linarith)) (by linarith)
+      linarith
+    obtain ⟨m, p', e', hm, he', hc', htm⟩ := post.relay _ _ _ hw₁ hacc y i p hy
+      (List.getElem?_eq_some_iff.mp he₀).1 (hdl i le_rfl) hFD
+    have hmi : m ≤ i := by rcases hm with h | ⟨h, -⟩ <;> omega
+    have hlt : m < i := lt_of_le_of_ne hmi (fun h => by
+      rw [h] at htm; exact (htm.trans_le (hdl i le_rfl)).false)
+    exact Family.fg_blocks_mono hv y (Nat.succ_le_of_lt hlt)
+      (Family.accept_tree hv ⟨hlt.trans len, e', List.mem_of_getElem? he', hc'⟩)
+  have hDst : D ∈ st.tree := (fgBeforeCall_tree_bounds y i p).1 hDy
+  have hcoh := heldBlocks_coherent hv clean.2
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hsubH : ∀ X ∈ st.tree, X ∈ FGProjection.RunCuts.HeldBlocks r := fun _ h =>
+    honestBlocks_subset_held (fgBeforeCall_honestBlocks hv len hy h)
+  refine ⟨D, hDst, storeAnc_of_held_anc hcoh hr hsubH
+    (Goldilocks.Anc.mono honestBlocks_subset_held hFD) hDst, ?_, storeAnc_of_held_anc hcoh hr
+    hsubH (Goldilocks.Anc.mono honestBlocks_subset_held
+      ((Goldilocks.Anc.mono (fgBeforeCall_honestBlocks hv len hy) hBE).trans hED)) hDst⟩
+  rw [(cast_times hv hq hqv hs0).1]
+  exact hBqs.trans hbs
 
 open Classical in
 /-- **The named line at a restored cast** (the `timing` input of
