@@ -394,7 +394,8 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "The opening batch's lock origins use the slotted lock tracer (Sleepy.Invariant.lockOrigin_slotted_atCut); Retained is reached only through Sleepy.Invariant -> RunAncestry; the opening read consumes them (liveLockOrigins_of_drained)."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteDomainBlock"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "The deadline clip reads the tick event's first logged call (Outage.Arming.eventLog_tick_first); Adequate.Head and Retained are reached only through Outage.Arming (Transfer.OlderHeadRun, RunAncestry)."

@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Optim
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteEarlyBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlotStartAttest
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
@@ -127,6 +129,34 @@ theorem writeDomain_of_select (hv : (epbsSystem ep V).Valid r)
     · exact ballotAbove_iff.mpr ⟨C, hCH, rfl, C, hCH, by rw [htgt], .refl⟩
   exact writeDomain_of_block hv hnc hD hF hK ha hon haz hH hxC hCH hCs hCp hVoted
     ⟨b, jb, hE, hbC, hbH, by rw [htgt]⟩ (hS C) hFX
+
+/-- **`WriteDomain` and `DeadlineClip` of an honest optimistic selection after the reset**, the
+second and third named inputs of `OptimisticSelectionInputs` (PreBaseTip.lean), from `x`'s block
+above the finalized block at cut `a + 1`: `writeDomain_of_select` with the slot-start
+attestation locks (`slotStartAttestLocks_of_valid`), and `deadlineClip_of_write`. -/
+theorem writeDomain_deadlineClip_of_select (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {v : V} {a p : Nat} {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x : Node}
+    {U : State (Fintype.card V)} (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hon : r.2.point.HonestAt v (evtTime r a))
+    (hU : OptimisticInput en ℓ (evtTime r a) U)
+    (hsel : Confirmation.optimisticSelect (Family.params (Reads.atCut r v a))
+      (eraseFrame ℓ.frame) (evtTime r a) (AC.joined (Family.params (Reads.atCut r v a)) U
+        (evtTime r a)) (AC.veto (Family.params (Reads.atCut r v a)) U (eraseFrame ℓ.frame)
+        (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some x)
+    (haz : evtTime r a ≤ z) (hH : HighAt r (resetHeight r g) x.root)
+    (hcut : resetCut r g < evtTime r a)
+    (hFX : ∃ X ∈ (Reads.atCut r v (a + 1)).node.fg.tree, X.root = x.root ∧
+      (Reads.atCut r v (a + 1)).node.fg.Anc (Reads.atCut r v (a + 1)).node.fg.F X) :
+    WriteDomain r v a p x ∧ DeadlineClip r v a p x :=
+  ⟨writeDomain_of_select hv hnc hD hF hK he hc hon hU hsel haz hH hcut
+      (fun _ => slotStartAttestLocks_of_valid hv hnc) hFX,
+    deadlineClip_of_write hv he hc hon hU x⟩
 
 end Consensus.EpbsGoldilocks
 
