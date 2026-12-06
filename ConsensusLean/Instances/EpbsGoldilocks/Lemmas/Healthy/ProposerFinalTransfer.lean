@@ -1,6 +1,5 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
-import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
@@ -21,7 +20,8 @@ chain state of some block `B` held at its proposal. A reader honest at an event 
 delay after the proposal's slot start, inside the network service window, is above `F_Q`: if its
 finalized block is below `B`, the service relays `B` to it before the event, and accepting `B`
 raises its cache to at least `F_Q` (`final_window_reader_cache`); otherwise replay safety already
-places `F_Q` below its finalized block. -/
+places `F_Q` below its finalized block. The growing FG run of the projected trace is a premise
+(`fgLocalRun` in `Proofs/FGProjection` supplies it), so this module imports no proof layer. -/
 
 public section
 
@@ -64,6 +64,12 @@ block.** For an honest proposal `Q` at event `i` in a run healthy from `g` with
 `F_Q` (at the proposal's cut) is below the reader's finalized block at the cut of `j`, in the
 reader's store. -/
 theorem proposer_finalized_below_reader {g z : Time} (hh : HealthyRun r g)
+    (hn : 0 < (Model.pubOf r.1).n)
+    (run : Goldilocks.Growing.FGLocalRun
+      (epbsAC (FGProjection.RunCuts.sp ep r.1 hn)).genesisPayload
+      (FGProjection.RunCuts.honestAt r.2)
+      ((FGProjection.RunCuts.runTrace r.2 hn).HonestBlocksAt (FGProjection.RunCuts.honestAt r.2))
+      (FGProjection.RunCuts.runTrace r.2 hn).projFG)
     (net : NetService r g z) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hgQ : max g 0 ≤ slotStart r Q.slot)
     {y : V} {j : Nat} (call : IsCall r y j) (hy : r.2.point.HonestAt y (evtTime r j))
@@ -74,7 +80,6 @@ theorem proposer_finalized_below_reader {g z : Time} (hh : HealthyRun r g)
   have hnc := hh.1.2
   have hΔ := r.1.ΔAC_pos
   set x := r.2.key Q.proposer with hxdef
-  have hn : 0 < (pubOf r.1).n := Fin.pos Q.proposer
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hQ.1.1).1
   have hjl : j < r.2.events.length := call.1
@@ -139,7 +144,6 @@ theorem proposer_finalized_below_reader {g z : Time} (hh : HealthyRun r g)
       max_le (max_le h1 ((le_max_left g 0).trans hgQ)) hgQ
     linarith only [h, h2, hjt]
   -- transfer through the projected FG run
-  let run := fgLocalRun r hn hv hnc
   have hsrc := projected_store' (hn := hn) hil.le x
   have hread := projected_store' (hn := hn) hjl.le y
   have srcObs k (hk : k < offs r.2 hn i) : (runTrace r.2 hn).projFG.time k ≤ evtTime r i :=
@@ -209,6 +213,12 @@ theorem proposer_finalized_below_reader {g z : Time} (hh : HealthyRun r g)
 store**: `proposer_finalized_below_reader` at the reader's event, and the call stores of that
 event only raise the finalized block (`fgBeforeCall_mono`). -/
 theorem proposer_finalized_below_call {g z : Time} (hh : HealthyRun r g)
+    (hn : 0 < (Model.pubOf r.1).n)
+    (run : Goldilocks.Growing.FGLocalRun
+      (epbsAC (FGProjection.RunCuts.sp ep r.1 hn)).genesisPayload
+      (FGProjection.RunCuts.honestAt r.2)
+      ((FGProjection.RunCuts.runTrace r.2 hn).HonestBlocksAt (FGProjection.RunCuts.honestAt r.2))
+      (FGProjection.RunCuts.runTrace r.2 hn).projFG)
     (net : NetService r g z) {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hgQ : max g 0 ≤ slotStart r Q.slot)
     {y : V} {j p : Nat} (hp : p < (eventLog r y j).length)
@@ -221,7 +231,7 @@ theorem proposer_finalized_below_call {g z : Time} (hh : HealthyRun r g)
   have hyc : r.2.point.HonestAt y (r.2.cutTime j) := fun hf =>
     hy (r.2.point.faultyAt_mono (((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r
       hh.1.1).cutTime_mono j (j + 1) (Nat.le_succ j) hjl) hf)
-  have h0 := (proposer_finalized_below_reader hh net hQ hgQ call hy hjt hz).mono
+  have h0 := (proposer_finalized_below_reader hh hn run net hQ hgQ call hy hjt hz).mono
     (store_subset_honestBlocks hh.1.1 hjl.le hyc)
   have h1 := (fgBeforeCall_mono (r := r) y j (Nat.zero_le p)).2.mono
     (fgBeforeCall_honestBlocks hh.1.1 (p := p) hjl hy)

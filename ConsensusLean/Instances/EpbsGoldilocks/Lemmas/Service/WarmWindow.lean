@@ -479,6 +479,12 @@ is the cast frame's finalized root, PENDING**: the cast store's finalized block 
 proposer's (`proposer_finalized_below_call`), every cast-frame block is above the cast store's
 finalized block, and slots pin the three blocks together. -/
 private theorem farm_of_transfer {g : Time} {s₀ N : Nat} (hh : HealthyRun r g)
+    (hn : 0 < (Model.pubOf r.1).n)
+    (run : Goldilocks.Growing.FGLocalRun
+      (epbsAC (FGProjection.RunCuts.sp ep r.1 hn)).genesisPayload
+      (FGProjection.RunCuts.honestAt r.2)
+      ((FGProjection.RunCuts.runTrace r.2 hn).HonestBlocksAt (FGProjection.RunCuts.honestAt r.2))
+      (FGProjection.RunCuts.runTrace r.2 hn).projFG)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) {i k : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot ≤ N)
@@ -504,7 +510,7 @@ private theorem farm_of_transfer {g : Time} {s₀ N : Nat} (hh : HealthyRun r g)
   have hjl := (isCall_of_log_index hpc).1
   have hev : evtTime r j = q.time := (head_cast_sends hv hq hqh).2.1
   have hyj : r.2.point.HonestAt y (evtTime r j) := hev ▸ hy
-  have hFF := proposer_finalized_below_call hh hnet hQ hgQ hpc hyj (by rw [hev, ht])
+  have hFF := proposer_finalized_below_call hh hn run hnet hQ hgQ hpc hyj (by rw [hev, ht])
     (by rw [hev, ht]; have := hmono hQN; linarith only [this, hΔ])
   set st := fgBeforeCall r y j pc with hst
   have hsub := fgBeforeCall_honestBlocks hv (p := pc) hjl hyj
@@ -1293,6 +1299,12 @@ at the deadline `ts(Q.slot) + Δ`. When the proposer's anchor is its finalized r
 target moved to it, and is rooted in the cast frame, it is the cast frame's finalized root
 (`anchor_eq_castFrameF`, from `proposer_finalized_below_call`), and every callback is vacuous. -/
 theorem deadline_prefix_of_frameWindow_warm_at {g : Time} {s₀ N : Nat} (hh : HealthyRun r g)
+    (hn : 0 < (Model.pubOf r.1).n)
+    (run : Goldilocks.Growing.FGLocalRun
+      (epbsAC (FGProjection.RunCuts.sp ep r.1 hn)).genesisPayload
+      (FGProjection.RunCuts.honestAt r.2)
+      ((FGProjection.RunCuts.runTrace r.2 hn).HonestBlocksAt (FGProjection.RunCuts.honestAt r.2))
+      (FGProjection.RunCuts.runTrace r.2 hn).projFG)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
@@ -1343,7 +1355,8 @@ theorem deadline_prefix_of_frameWindow_warm_at {g : Time} {s₀ N : Nat} (hh : H
       chooseStatus q.frame aq (sp.slot q.time) C q.heads
         (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = ap.status) :=
   deadline_prefix_core'' hh hnet hb hg hX1 hQ hQk hQN hwarm hq hqh hhs hy hp hpk hA hCS hpd hqd
-    hFrame hBound hQu hQV hReady hDemoted (farm_of_transfer hh hnet hg hQ hwarm hQN hq hqh hy ht)
+    hFrame hBound hQu hQV hReady hDemoted
+    (farm_of_transfer hh hn run hnet hg hQ hwarm hQN hq hqh hy ht)
 
 end Consensus.EpbsGoldilocks
 

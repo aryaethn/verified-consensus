@@ -339,9 +339,16 @@ theorem heads_target_proposal_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {t
 (`ProposerNodeFloorPrev`) in place of the walk-head viability of `WarmWindowInputs`, the prefix
 callbacks asked only at deadline casts (`heads_target_proposal_of_carries_at`) and supplied with no
 floor (`deadline_prefix_of_frameWindow_warm_at`), and the demoted-lock support `hDem` and kept
-demoted locks `hKept` of the proposal as inputs. -/
+demoted locks `hKept` of the proposal as inputs. The growing FG run of the projected trace (`run`,
+supplied by `fgLocalRun`) is a premise. -/
 theorem heads_target_proposal_of_frameWindow_warm_nodeFloor {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hn : 0 < (Model.pubOf r.1).n)
+    (run : Goldilocks.Growing.FGLocalRun
+      (epbsAC (FGProjection.RunCuts.sp ep r.1 hn)).genesisPayload
+      (FGProjection.RunCuts.honestAt r.2)
+      ((FGProjection.RunCuts.runTrace r.2 hn).HonestBlocksAt (FGProjection.RunCuts.honestAt r.2))
+      (FGProjection.RunCuts.runTrace r.2 hn).projFG)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hbH : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
@@ -394,8 +401,8 @@ theorem heads_target_proposal_of_frameWindow_warm_nodeFloor {g : Time} {s₀ N M
         (windowLockLineEff_of_window_warm hh hnet hbH hW hg hQ hQN hwarm)))
     (deadlinePrefixCallbacksAt_iff.mpr fun k hk y j q h hq hqh hhs hy ht p hp hpk A ap aq dp dq hA
       hCS hpd hqd hFrame hBound hQu hQV hReady =>
-      deadline_prefix_of_frameWindow_warm_at hh hnet hbH hg hX1 hQ hk hQN' hwarm hq hqh hhs hy ht
-        hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hReady
+      deadline_prefix_of_frameWindow_warm_at hh hn run hnet hbH hg hX1 hQ hk hQN' hwarm hq hqh hhs
+        hy ht hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hReady
         (hDem k hk y j q h hq hqh hhs hy p hp hpk A ap aq dp dq hA hCS hpd hqd hFrame hBound hQu
           hQV hReady))
     hKept (olderSplitReady_of_window hh hnet hbH hg hQ hwarm hQN)
