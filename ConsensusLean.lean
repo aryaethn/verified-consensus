@@ -690,6 +690,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Selected
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowOrder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRows
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSourceCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionCompatibility
