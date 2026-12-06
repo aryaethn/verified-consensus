@@ -7102,3 +7102,18 @@ behind the row:
 So the binder A needs should read "stamped before freeze **or below a current-slot block of the
 cast frame**" (voterSet membership), not the stamp alone. That is also what `voterDomainSet`
 actually uses.
+
+**§76e: Main's new named input `nonGenesis` (base d04ecadd55, OutageReaderLaterCasts.lean:521) is
+FALSE, and it stays false after the AC.lean:255 fix.**
+- `OutageOriginNonGenesis r T b₀ a` says: a ≠ ⟨G,PENDING⟩ → every OriginBy P with σ-slot ≤ T and
+  a ⪯ P has P.root ≠ genesis.
+- In the §76b run (as corrected by A3), a = ⟨G,EMPTY⟩. The regular confirmation at 20, at slot ≤ T, is
+  an honest SlottedConfirmation of ⟨G,EMPTY⟩. So P = ⟨G,EMPTY⟩ is an origin with genesis root, and
+  the input fails.
+- The input is a statement about confirmations, not locks, so the AC.lean:255 fix (lockable genesis
+  status children) does not change it.
+- The fix makes the frozen statement true (§76c/d). So with the fix, the genesis-rooted-origin case
+  has to be *proved* (the protection then comes from the ⟨G,st⟩ fast lock), not excluded by this
+  premise.
+- Current state: the base still has the old AC.lean:255 line, and Main assumes a false input. That
+  is consistent, since the input is a hypothesis, but it is not dischargeable.
