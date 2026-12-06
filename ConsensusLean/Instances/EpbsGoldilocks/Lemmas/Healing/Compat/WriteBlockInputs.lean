@@ -161,13 +161,13 @@ private theorem tickPre_lock_slot' (hv : (epbsSystem ep V).Valid r) {w : V} {j :
     (pre := pre) (post := post) hds (Family.lockSlot_atCut r hv w hjl.le c hT)).1
   exact ((AC.lockSlot_iff.mp hLS).2 l hl).1
 
-/-- **Named residual: the fast locks at an attest tick from the start of `C`'s slot.** As
-`EarlyAttestLocksOld`, for the releasing ticks before cut `k` at a time at or after
-`ts(C.slot) = 4Δ · C.slot`, given an honest ballot of `C`'s slot targeting `C`. (Attestations are
-released at public times `Δ ∣ t`, so before the slot's HEAD deadline this is the tick at
-`ts(C.slot)` itself; there a fast lock of `C`'s slot needs a three-quarter quorum of pooled slot
-ballots, which only the attester's own ballot and faulty ballots can supply, so the committee has
-one seat and the lock is below the ballot for `C`.) -/
+/-- **Named residual: the fast locks at an attest tick in the first `Δ` of `C`'s slot.** As
+`EarlyAttestLocksOld`, for the releasing ticks before cut `k` at a time in
+`[ts(C.slot), ts(C.slot) + Δ)`, given an honest ballot of `C`'s slot targeting `C`. Attestations
+are released at public times `Δ ∣ t`, so this is the tick at `ts(C.slot)` itself. There the
+attester's pool holds no ballot of `C`'s slot but its own (early ballots are dropped as future
+slot, and deliveries at `ts` come after ticks), so a fast lock of `C`'s slot forces a one-seat
+committee, and the lock is below the ballot for `C`. -/
 def SlotStartAttestLocks (r : (epbsSystem ep V).Run) (C : Beacon (Fintype.card V)) (k : Nat) :
     Prop :=
   (∃ b jb, EmittedAt r b jb ∧ b.slot = C.slot ∧
@@ -175,6 +175,7 @@ def SlotStartAttestLocks (r : (epbsSystem ep V).Run) (C : Beacon (Fintype.card V
   ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
     ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) →
     r.2.point.HonestAt w r.2.horizon → 4 * r.1.ΔAC * (C.slot : Int) ≤ t →
+    t < 4 * r.1.ΔAC * (C.slot : Int) + r.1.ΔAC →
     ∀ pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
     ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true →
       l.slot < C.slot ∨ RootsComparable r l.target.root C.root
@@ -186,6 +187,7 @@ theorem slotStartAttestLocks_iff {C : Beacon (Fintype.card V)} {k : Nat} :
     ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) →
       r.2.point.HonestAt w r.2.horizon → 4 * r.1.ΔAC * (C.slot : Int) ≤ t →
+      t < 4 * r.1.ΔAC * (C.slot : Int) + r.1.ΔAC →
       ∀ pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
       ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true →
         l.slot < C.slot ∨ RootsComparable r l.target.root C.root) :=
@@ -193,15 +195,20 @@ theorem slotStartAttestLocks_iff {C : Beacon (Fintype.card V)} {k : Nat} :
 
 /-- **`EarlyAttestLocksOld` from the slot-start residual.** A releasing tick before `C`'s slot
 starts has every lock of slot at most the tick's slot, below `C`'s (`tickPre_lock_slot'`); from
-the slot start on, `SlotStartAttestLocks`. -/
+the slot start, for a cut `k` before the slot's HEAD deadline, `SlotStartAttestLocks`. -/
 theorem earlyAttestLocksOld_of_slotStart (hv : (epbsSystem ep V).Valid r)
     {C : Beacon (Fintype.card V)} {k : Nat} (hS : SlotStartAttestLocks r C k)
     (hCb : ∃ b jb, EmittedAt r b jb ∧ b.slot = C.slot ∧
-      r.2.point.HonestAt (r.2.key b.signer) r.2.horizon ∧ b.target.root = C.root) :
+      r.2.point.HonestAt (r.2.key b.signer) r.2.horizon ∧ b.target.root = C.root)
+    (hk : k ≤ r.2.events.length) (hkt : r.2.cutTime k < 4 * r.1.ΔAC * (C.slot : Int) + r.1.ΔAC) :
     EarlyAttestLocksOld r C k := by
   intro j hj w t o hs ho a hm hwH pre post hds l hl hf
   by_cases ht : 4 * r.1.ΔAC * (C.slot : Int) ≤ t
-  · exact hS hCb j hj w t o hs ho a hm hwH ht pre post hds l hl hf
+  · obtain ⟨he, -, -, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
+    have htj : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
+    have hlt : t < 4 * r.1.ΔAC * (C.slot : Int) + r.1.ΔAC :=
+      lt_of_le_of_lt (htj ▸ cutTime_le hv hj hk) hkt
+    exact hS hCb j hj w t o hs ho a hm hwH ht hlt pre post hds l hl hf
   · left
     obtain ⟨he, -, haw, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
     have hsl := tickPre_lock_slot' hv he haw hds hl
