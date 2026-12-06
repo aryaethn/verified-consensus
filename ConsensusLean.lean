@@ -493,6 +493,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Healing.Propo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Next
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Optimistic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ServicePrefix
