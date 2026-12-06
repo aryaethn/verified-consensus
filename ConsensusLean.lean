@@ -450,6 +450,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTraceFrames
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTraceInput
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedVoteCalls
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedWire
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.View
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.VoteQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Caches
