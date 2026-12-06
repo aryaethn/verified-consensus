@@ -284,9 +284,17 @@ target modules only; no stock run reachability is assumed."""
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
       "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
-reason = "The dynasty own-proposal window witness composes the selected full-frame witness with native placement. Exact source and targets only."
+reason = "The dynasty own-proposal window witness composes selected full-frame geometry with native placement and paired AC acceptance. Exact source and targets only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
+reason = "Native admission cache adoption consumes selected held-store geometry and actual replay entry invariants. Exact source and target modules only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.SelectedCrossing"]
@@ -297,6 +305,12 @@ reason = "Selected crossing reads the accepted counted crossing certificates ove
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReplay"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution"]
 reason = "The selected outage replay provider takes the actual held store execution. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedAnchorStep"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution"]
+reason = "Healthy strict-height step uses the store-level anchor adapter. The selected anchor step exposes its actual held-store execution witness. Exact source and target modules only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue"]
@@ -398,6 +412,11 @@ reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint rete
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs"]
 reason = "reuse the finite sleepy service vocabulary (SleepyServiceBefore) without stock FG execution"
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls"]
+reason = "The native dynasty cut history supplies the AC-generic selected source-call record without stock FG replay."
 
 [[layer]]
 name = "Init"
