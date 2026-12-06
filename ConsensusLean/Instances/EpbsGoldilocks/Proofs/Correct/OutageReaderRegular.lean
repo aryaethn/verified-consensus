@@ -226,6 +226,26 @@ theorem restored_regular_writer_of_casts {r : (epbsSystem ep V).Run} {T b₀ b�
     huse hh consumes k hkH
   exact Finset.mem_image.mpr ⟨b, (AC.regTally_iff.mp reg).2.2.1 b u (pre _ hu) hb, hbk⟩
 
+open Classical in
+/-- A regular fast lock has a supporting holder even without holder turnout.
+Compare the written target, not the raw regular result. -/
+theorem outage_regular_fast_lock_compatible {r : (epbsSystem ep V).Run} {T b₀ b₁ z : Time}
+    (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁) (hz : z ≤ r.2.horizon)
+    {l : Lock} {n i : Nat} {y : V} {q : Tally (Fintype.card V)} {a x : Node}
+    (written : WrittenBy r l n y i q x) (fast : FastWriter r l y i q)
+    (hk : q.kind = .regular) (hf : l.fast = true) :
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    max 0 (z - η) ≤ 4 * r.1.ΔAC * q.slot →
+    4 * r.1.ΔAC * q.slot + r.1.ΔAC ≤ z → evtTime r i ≤ z →
+    (∀ b j, j < i → EmittedAt r b j → b.slot = q.slot →
+      r.2.key b.signer ∈ (r.2.point.retain z).readyAt c z → RunExtends r a b.target) →
+    CompatibleNodes r a l.target := by
+  intro η c hstart hvote htime cast
+  obtain ⟨b, _, j, hj, hs, hready, he, hl⟩ :=
+    outage_regular_fast_writer_cast clean.1 hout hz written fast hk hf hstart hvote htime
+  exact run_extends_total clean (cast b j hj he hs hready) hl
+
 end Consensus.EpbsGoldilocks.Correct
 
 end
