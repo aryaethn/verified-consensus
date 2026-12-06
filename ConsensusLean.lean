@@ -283,6 +283,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AcceptanceUnique
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AttestGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
@@ -357,6 +358,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reach
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAuth
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceHeld
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedAdmissionTags
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockInput

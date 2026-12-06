@@ -281,6 +281,19 @@ bridge and shared native replay through Dynasty.Healing.Compatibility. Exact lea
 target modules only; no stock run reachability is assumed."""
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AttestGeometry"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
+reason = "Native attest entry geometry reads the shared held-store geometry supplied by the dynasty geometry leaf. Exact source and targets only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceHeld"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls"]
+reason = "Native report/attest held membership uses TimedSourceCalls' actual call-frame and report-source correspondences, whose module also packages SelectedSourceCalls. Exact source and target only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.SelectedCrossing"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing"]
 reason = "Selected crossing reads the accepted counted crossing certificates over held store executions. Exact source and target module only."
