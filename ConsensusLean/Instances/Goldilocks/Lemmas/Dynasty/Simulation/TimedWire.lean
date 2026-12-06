@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedOwnBloc
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRetention
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPayload
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierBlockDecode
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedAttestationOrder
 
 public section
 
@@ -19,6 +20,62 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
 
+private theorem processOneCuts_att_checks {sp : AC.ACParams} {R : Registry sp.n}
+    {binding : VoteBinding} (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) (o : Wire sp.n binding) (a : FG.Att sp.n)
+    (hc : .fg (.attestation a) ∈ processOneCuts io hs st o) : a.WellFormed := by
+  cases he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o with
+  | none => rw [processOneCuts_none io hs st o he] at hc; cases hc
+  | some e =>
+    cases e with
+    | tick x due => rw [processOneCuts_tick io hs st o x due he] at hc; cases hc
+    | restart => rw [processOneCuts_restart io hs st o he] at hc; cases hc
+    | block b =>
+      rw [processOneCuts_block io hs st o b he] at hc
+      rcases Node.onBlock_cuts_cases AsChainShape.encodeAC st.envelope.self
+          st.envelope.now st.node b with h | h | ⟨fg, _, _, h⟩ <;>
+        rw [h] at hc <;> simp [Node.acCall] at hc
+    | message m =>
+      rw [processOneCuts_message io hs st o m he] at hc
+      simp [Node.onMessage, Node.acCall] at hc
+    | attestation b =>
+      rw [processOneCuts_attestation io hs st o b he] at hc
+      have hab : a = b := by simpa [Node.onAttestation] using hc
+      subst b
+      have hd : decodeAttObj sp o = some a := by
+        unfold Goldilocks.NodeAsChainShape.canonEvent at he
+        split at he <;> cases he
+        assumption
+      exact Goldilocks.Simulation.wellFormed_of_decodeAttObj hd
+
+mutual
+private theorem visitCuts_att_checks {sp : AC.ACParams} {R : Registry sp.n}
+    {binding : VoteBinding} (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) (o : Wire sp.n binding) (a : FG.Att sp.n)
+    (hc : .fg (.attestation a) ∈ visitCuts io hs st o) : a.WellFormed := by
+  classical
+  cases o with
+  | mk auth msg cs =>
+    rw [visitCuts_mk] at hc
+    dsimp only at hc
+    split at hc
+    · exact processOneCuts_att_checks io hs st _ a hc
+    · rcases List.mem_append.mp hc with hc | hc
+      · exact processOneCuts_att_checks io hs st _ a hc
+      · exact visitListCuts_att_checks io hs _ cs a hc
+
+private theorem visitListCuts_att_checks {sp : AC.ACParams} {R : Registry sp.n}
+    {binding : VoteBinding} (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) (os : List (Wire sp.n binding)) (a : FG.Att sp.n)
+    (hc : .fg (.attestation a) ∈ visitListCuts io hs st os) : a.WellFormed := by
+  cases os with
+  | nil => rw [visitListCuts_nil] at hc; cases hc
+  | cons o os =>
+    rw [visitListCuts_cons] at hc
+    exact (List.mem_append.mp hc).elim (visitCuts_att_checks io hs st o a)
+      (visitListCuts_att_checks io hs _ os a)
+end
+
 /-- Every successful native signing call emits a well-formed attestation;
 no honesty or final-query restriction is needed. -/
 theorem projectedTrace_sign_wellFormed
@@ -28,6 +85,57 @@ theorem projectedTrace_sign_wellFormed
   have hl := (projectedTrace_cutStepWith S P rho hn hc).1
   rw [projectedTrace_state, project_eq] at hl
   exact native_attest_wellFormed (nativeTrace_store_reachable S P rho hn y k) hl
+
+/-- Standalone native admissions are well-formed even when their signer is
+faulty: received rows are decoded, and local flushes have actual signing cuts. -/
+theorem projectedTrace_attCall_wellFormed
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).AttCallAt y k a) : a.WellFormed := by
+  have hncall := (projectedTrace_callAt S P rho hn _ _ _).mp hc
+  obtain ⟨i, q, e, he, hq, _, _⟩ := nativeTrace_origin S P rho hn hncall.2
+  cases e with
+  | tick v t =>
+    change (timedCutsAt S P rho hn v i)[q]? = _ at hq
+    rw [timedCutsAt_tick S P rho hn v i t he, List.getElem?_map] at hq
+    obtain ⟨c, hc, heq⟩ := Option.map_eq_some_iff.mp hq
+    cases (Prod.mk.inj heq).2
+    rw [engineTickCuts_eq] at hc
+    split at hc
+    · rename_i hw
+      obtain ⟨p, n, r, hp, hsel, hpol, _⟩ :=
+        dutiesGossipCuts_attestation_origin S P rho hn v t _ _ hc
+      have hcut : Guard.EngineDutyCut S P rho v i p _ :=
+        .tick he hw (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hp).1)
+      obtain ⟨j, _, hs⟩ := engine_poll_att_native_unforgeable S P rho hn hcut
+        (Or.inl ⟨t, he, hp⟩) hsel hpol
+      exact projectedTrace_sign_wellFormed S P rho hn hs
+    · simp at hc
+  | deliver v o t =>
+    change (timedCutsAt S P rho hn v i)[q]? = _ at hq
+    rw [timedCutsAt_deliver S P rho hn v i t o he, List.getElem?_map] at hq
+    obtain ⟨c, hc, heq⟩ := Option.map_eq_some_iff.mp hq
+    cases (Prod.mk.inj heq).2
+    by_cases hlt : q < (visitCuts (stateAt S P rho hn v i).envelope.voteIO
+        (Model.digests rho.hash o) (stateAt S P rho hn v i) o).length
+    · rw [List.getElem?_append_left hlt] at hc
+      exact visitCuts_att_checks (stateAt S P rho hn v i).envelope.voteIO
+        (Model.digests rho.hash o) (stateAt S P rho hn v i) o a
+        (List.mem_of_getElem? hc)
+    · rw [List.getElem?_append_right (by omega)] at hc
+      obtain ⟨p, n, r, hp, hsel, hpol, _⟩ :=
+        dutiesGossipCuts_attestation_origin S P rho hn v t _ _ hc
+      have hcut : Guard.EngineDutyCut S P rho v i p _ :=
+        .deliver he (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hp).1)
+      obtain ⟨j, _, hs⟩ := engine_poll_att_native_unforgeable S P rho hn hcut
+        (Or.inr ⟨t, o, he, hp⟩) hsel hpol
+      exact projectedTrace_sign_wellFormed S P rho hn hs
+  | restart v t =>
+    change (timedCutsAt S P rho hn v i)[q]? = _ at hq
+    rw [timedCutsAt_restart S P rho hn v i t he, List.getElem?_map] at hq
+    obtain ⟨c, hc, heq⟩ := Option.map_eq_some_iff.mp hq
+    cases (Prod.mk.inj heq).2
+    rw [restartCuts_eq] at hc
+    cases q <;> simp [Node.restart, Node.acCall] at hc
 
 private theorem own_block_checks (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
