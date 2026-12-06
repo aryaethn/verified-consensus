@@ -277,10 +277,11 @@ theorem finalCrossedParent_iff (g a z : Time) : FinalCrossedParent r g a z ↔
         h < ((Reads.atCut r y k).node.fg.σ P.root).h := by
   exact Iff.rfl
 
-/-- The post-drain opening fixes the target of all honest HEADs for its slot. -/
+/-- The post-drain opening fixes the target of all honest HEADs for its slot, when the drain
+covers the slot's deadline casts and one delay more. -/
 structure FinalOpeningHeads (g a z : Time) : Prop where
   supply : ∀ i Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r i Q →
-    max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot ≤ z →
+    max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + 2 * r.1.ΔAC ≤ z →
     ∀ x k e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
       e ∈ eventLog r x k → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
       v.slot = Q.slot → evtTime r k ≤ z → v.target = ⟨Q.root, .pending⟩
@@ -945,7 +946,6 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
   let t := slotStart r (A.slot + 1) + 2 * r.1.ΔAC
   have ht : t = slotStart r A.slot + 6 * r.1.ΔAC := by
     simp only [t, slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]; ring
-  have hAz : slotStart r A.slot ≤ z := by linarith only [relay, hbz, hΔ]
   have htz : t ≤ z := by linarith only [ht, relay, hbz, hΔ]
   have ht0 : 0 ≤ t := by linarith only [ht, hready, hΔ, le_max_right g 0]
   let K := ((epbsSystem ep V).trace r).endCut t
@@ -991,7 +991,7 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
       (slotStart_le_of_held hv hm hA') ((same hA') ▸ higher) hB
       (by linarith only [relay, ht, hmt]) hbz he hcut).2
   rcases (finalAnchorReportCover_iff r g a z).mp cover i A run hA hpos hne hAH dr hready
-    (heads.supply i A run dr hA hready hAz) x l q f ℓ hl hlt (hlt ▸ htz) hxl hf ho hc hcall with
+    (heads.supply i A run dr hA hready (by linarith only [ht, htz, hΔ])) x l q f ℓ hl hlt (hlt ▸ htz) hxl hf ho hc hcall with
       horig | hear
   · obtain ⟨-, -, E, R, rep, hR, hRE, hAR⟩ := horig
     have hR' : R ∈ (fgBeforeCall r x l q).tree := by
