@@ -13,7 +13,8 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 
 At a read cut `k` of a reader ready after its slot-`m` update tick and before the next one, a
 node `x` of the read frame below an honest event, above the finalized root at the update tick,
-with every slot-`(m+1)` honest ballot above it and its block of slot at most `m`, lies below the
+with every slot-`(m+1)` honest ballot above it and every resolved split below it older than the
+walk's slot, lies below the
 raw output head, given the walk's domain at `x` itself. This instantiates the exact replay
 `headReadAtCut_extends_of_majority`: the anchor is comparable with `x`
 (`anchor_comparable_atCut_raw`), the walk's domain covers the span to `x` (`walkSpan_domain`),
@@ -41,8 +42,9 @@ theorem headRead_extends_of_update_window (hrun : SleepyRun r)
     {x c : Node} (hcE : EventWithin r k c) (hxc : RunExtends r x c)
     (hFg : RunExtends r ⟨(Reads.atCut r y g).node.fg.F.root, .pending⟩ x)
     (hxΦ : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, X.root = x.root)
-    (hxm : ∀ X ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, X.root = x.root →
-      X.slot ≤ m)
+    (hsplit : ∀ C ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, ∀ st, st ≠ .pending →
+      Extends (Goldilocks.Node.frame (Reads.atCut r y k).node) ⟨C.root, st⟩ x →
+      C.slot < (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time)
     (hheads : ∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j → a.slot = m + 1 →
       RunExtends r x a.target)
     (htime : updateTime r m ≤ (Reads.atCut r y k).time ∧
@@ -71,9 +73,7 @@ theorem headRead_extends_of_update_window (hrun : SleepyRun r)
   refine headReadAtCut_extends_of_majority ⟨anchor_comparable_atCut_raw r hrun hsvc hfr hsafe
     hcut le_rfl hkl hxΦ hcE hxc L.time, hdom, fun C hC st hst hac hcx => ?_, ?_⟩
   · -- the split is older than the walk's slot, and a FULL split's payload is held
-    obtain ⟨X, hX, hXr, hle⟩ := slot_le_of_extends hR hcx hC rfl
-    have hs' : m + 1 ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time := hs
-    refine ⟨by have := hxm X hX hXr; omega, fun _ hfull => ?_⟩
+    refine ⟨hsplit C hC st hst hcx, fun _ hfull => ?_⟩
     subst hfull
     obtain ⟨B, hB, hBr, hcase⟩ := hdom _ hac hcx
     rcases hcase with hp | ⟨hready, -⟩

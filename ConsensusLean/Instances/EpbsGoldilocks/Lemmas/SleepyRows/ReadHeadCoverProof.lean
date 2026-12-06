@@ -33,8 +33,8 @@ selection has `s ≤ m`.
 * `s ∈ {m+1, m+2}` (same-slot optimistic records): the record's own lock covers `x`
   (`headRead_extends_of_lock`), or, once the lock was clipped, a wildcard cover of the
   score view (`SameSlotCoverAt`).
-Named inputs: the walk domain at `k` (`ReadDomainAt`), the read's block in the read frame with
-slot at most `s` (`ReadFrameAt`), the lock or the score-view wildcard cover at `k`
+Named inputs: the walk domain at `k` (`ReadDomainAt`), the read's root in the read frame with
+older resolved splits (`ReadFrameAt`), the lock or the score-view wildcard cover at `k`
 (`SameSlotCoverAt`), and reads before the slot-1 update (`EarlyReadCover`). -/
 
 public section
@@ -43,8 +43,8 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 
-/-- **Named input: the earlier read is a block of the read frame of slot at most its record's
-selection slot.** -/
+/-- **Named input: the earlier read is rooted in the read frame, and every resolved split at or
+below it is older than the read clock's slot.** -/
 def ReadFrameAt (r : (epbsSystem ep V).Run) : Prop :=
   ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
     ∀ j₀ q s, j₀ < i →
@@ -53,8 +53,8 @@ def ReadFrameAt (r : (epbsSystem ep V).Run) : Prop :=
     let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
     ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
       (∃ X ∈ Φ.tree, X.root = x.root) ∧
-        (∀ X ∈ Φ.tree, X.root = x.root → X.slot ≤ s ∧ (x.status ≠ .pending → X.slot < s)) ∧
-        s ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time
+        ∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ ⟨C.root, st⟩ x →
+          C.slot < (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time
 
 theorem readFrameAt_iff {r : (epbsSystem ep V).Run} : ReadFrameAt r ↔
     ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
@@ -64,8 +64,8 @@ theorem readFrameAt_iff {r : (epbsSystem ep V).Run} : ReadFrameAt r ↔
       let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
       ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
         (∃ X ∈ Φ.tree, X.root = x.root) ∧
-          (∀ X ∈ Φ.tree, X.root = x.root → X.slot ≤ s ∧ (x.status ≠ .pending → X.slot < s)) ∧
-          s ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time :=
+          ∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ ⟨C.root, st⟩ x →
+            C.slot < (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time :=
   Iff.rfl
 
 /-- **Named input: a same-slot record is covered at the read cut by its own lock, or by the
@@ -214,7 +214,7 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
       ⟨y, j₀, q, by omega, hy0, confirmedEvent_iff_exists_slot.mpr ⟨s, hS⟩⟩
     obtain ⟨m, g, hg, hgk, hRead, hum, hmu, hjoin, ht1, ht2, -⟩ :=
       readWindow_of_readyCut hv hk (not_lt.mp hE)
-    obtain ⟨hxΦ, hxs, hsk⟩ := readFrameAt_iff.mp hFrame y i k hik hi hk j₀ q s hj₀ hS hF
+    obtain ⟨hxΦ, hsplit⟩ := readFrameAt_iff.mp hFrame y i k hik hi hk j₀ q s hj₀ hS hF
     have hterm := readDomainAt_iff.mp hAt y i k hik hi hk hF
     by_cases hsm : s ≤ m
     · -- the majority route
@@ -222,7 +222,7 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
       have hFg := runExtends_trans (finalized_pending_runExtends hv hclean.2 hgk.le hck)
         (runExtends_of_honestCut hv hck (hanch _ hxΦ))
       refine headRead_extends_of_update_window hrun hsvc hfr hsafe hg hRead hum hmu hjoin hgk
-        hk.1 le_rfl hcE hxcR hFg hxΦ (fun X hX hXr => (hxs X hX hXr).1.trans hsm) ?_ ⟨ht1, ht2⟩
+        hk.1 le_rfl hcE hxcR hFg hxΦ hsplit ?_ ⟨ht1, ht2⟩
         hterm
       intro a j ha has
       obtain ⟨q', hq', hqa, hqh⟩ := emittedAt_iff.mp ha
@@ -254,32 +254,14 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
       refine headReadAtCut_extends_of_wildcardCover ⟨anchor_comparable_atCut_raw r hrun hsvc hfr
         hsafe hck le_rfl hk.1 hxΦ hcE hxcR (Reads.atCut r y k).time, hdom,
         fun C hC st hst hac hcx => ?_, hmaj⟩
-      refine ⟨?_, fun _ hfull => ?_⟩
-      · rcases Relation.ReflTransGen.cases_head hcx with hcx' | ⟨w, hw, hwx⟩
-        · obtain ⟨X, hX, hXr⟩ := hxΦ
-          have hXC : X = C := hR hX hC (hXr.trans (congrArg Node.root hcx'.symm))
-          have hst' : (confirmedReadAtCut r y i).status ≠ .pending := by
-            rw [← hcx']; exact hst
-          have := (hxs X hX hXr).2 hst'
-          rw [hXC] at this
-          omega
-        · obtain ⟨B, hB, hBr, ⟨hp, -, -⟩ | ⟨hwp, D, hD, hDr, hbind⟩⟩ := hw
-          · exact absurd hp hst
-          obtain rfl : B = C := hR hB hC hBr
-          obtain ⟨wr, ws⟩ := w
-          simp only at hwp hDr
-          subst hwp hDr
-          obtain ⟨X, hX, hXr, hle⟩ := slot_le_of_extends hR hwx hD rfl
-          have h1 := (hxs X hX hXr).1
-          have h2 := hbind.2.1
-          omega
-      · subst hfull
-        obtain ⟨B, hB, hBr, hcase⟩ := hdom _ hac hcx
-        rcases hcase with hp | ⟨hready, -⟩
-        · simp at hp
-        obtain ⟨P, hP, hPB, -⟩ := hready rfl
-        obtain rfl : B = C := hR (Goldilocks.Frame.viableTree_subset hB) hC hBr
-        exact ⟨P, hP, hPB⟩
+      refine ⟨hsplit C hC st hst hcx, fun _ hfull => ?_⟩
+      subst hfull
+      obtain ⟨B, hB, hBr, hcase⟩ := hdom _ hac hcx
+      rcases hcase with hp | ⟨hready, -⟩
+      · simp at hp
+      obtain ⟨P, hP, hPB, -⟩ := hready rfl
+      obtain rfl : B = C := hR (Goldilocks.Frame.viableTree_subset hB) hC hBr
+      exact ⟨P, hP, hPB⟩
   rcases (Compat.recordWrite_iff.mp hw).2 with ⟨U, hU, hsel, -⟩ | ⟨q', hq', hkind, -, hsel, -⟩
   · exact main _ (slottedConfirmation_iff.mpr ⟨e, he, ℓ, hcut, Or.inr ⟨rfl, U, hU, hsel⟩⟩)
   · exact main _ (SlottedConfirmation.of_regular he hcut hq' hkind rfl hsel)
