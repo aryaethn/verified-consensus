@@ -6232,3 +6232,46 @@ not slot-m locks.
 
 **(1) Frozen statement.** HealthyReadPoint.healed is not threatened in this run: the read covers x
 through its own status choice at X. The flaw is only in the carry decomposition.
+
+**§72i: D4's refinements, checked (argued). Case (ii) closes, and §72c runs A–C are invalid.**
+
+*(1) Same-slot locks.* `deadline_cast_is_tick` and `deadline_head_tick_entry` put the deadline cast
+at the first entry of y's tick, with the pool taken before the event. At equal clock the tick phase
+precedes deliveries.
+- So no same-instant ballot is in y's deadline pool. Every honest supporter of a same-slot lock y
+  holds at its cast was cast strictly before ts(s)+Δ, i.e. *early*.
+- **Consequence:** §72c runs A, B and C, which needed selection and cast in one same-instant
+  `onMessage` call, are not runs of the model. That only removes evidence against the abandoned
+  `walkHeadAnchor`; it does not change §72c's withdrawn status.
+- `early_cast_target_slot` gives each early honest supporter the target ⟨B′,PENDING⟩, where B′ is
+  the current-slot block. A healthy committee has faulty < ¾c, so the ¾ set contains an honest seat.
+  So the lock target is ⪯ ⟨B′,PENDING⟩.
+- By induction on events, the supporter's raw H has beacon B′ viable at its frame (B′ is current
+  slot, so it has no current-slot child). FrameWindow uniformity transfers viability to y.
+- y holds B′, because the selection needs it as a Candidate. B′ ∈ S because it is current slot,
+  regardless of its stamp. So for aq = ⟨B,st⟩ with B nonviable, the st-child C on B′'s line has C ⪯ B′
+  and C ∈ S (an ancestor of a current-slot block), and C ∈ viableTree S. So C is eligible.
+- This holds for an early receiving cast too. **Case (ii) is closed**, given that the lock origin is
+  taken from the actual pool and lock provenance, as D4 says.
+
+*(2) §72h by roots.*
+- For st ≠ PENDING, k₁ ⪰ ⟨B,st⟩ with the same root forces k₁ = ⟨B,st⟩, so §72h's two cases are by
+  beacon root and stand.
+- For a PENDING anchor ⟨B,PENDING⟩: the c₁ witness gives a viable head W′ above some σ′-child C′ of
+  B, held before the freeze. At the cast, `chooseStatus` at B selects a status in dq, if one exists,
+  and then has an eligible child.
+- The stall (PENDING at nonviable B) needs both ⟨B,FULL⟩ ∉ dq and ⟨B,EMPTY⟩ ∉ dq. Take σ′ = FULL.
+  - If B.slot = s−1, then C′ has slot s, so it is a viable current-slot child. The field's second
+    disjunct holds.
+  - If B.slot ≤ s−2, `freshFullReady` is vacuous. ReadyPayload B holds (C′ was admitted, by
+    `walkHeadReceipts`). targetStamp ⟨B,FULL⟩ < freeze(s), because C′'s admission at or before c₁
+    needed B's envelope. So dq ⟨B,FULL⟩ holds and the walk descends.
+  - σ′ = EMPTY: dq ⟨B,EMPTY⟩ follows from C′ ∈ viableTree S.
+- The store-writing call: the casting `tryHead`, early or deadline, stores the walk's U. Non-casting
+  early calls return A and are skipped. A deadline call after an early vote is skipped, so take c₁
+  to be the early cast. WMoved carries provenance across events.
+
+*Status.* walkHeadViable (b) holds in the residual for casts of slot ≥ s₀+1 (argued):
+- older locks (§72h, with the root split above);
+- locks written by `regular` at ts(s−1)+2Δ (D4's strict-supporter route);
+- same-slot locks ((1) above).
