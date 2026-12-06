@@ -490,12 +490,13 @@ private theorem outage_first_cast_lines {r : (epbsSystem ep V).Run}
   have linesP (i : Nat) (hcut : ∀ i' < i, evtTime r i' ≤ 4 * r.1.ΔAC * j₁ + r.1.ΔAC) :
       OutageHolderLine (r := r) hn T b₀ b₁ P i ∧ OutageLiveFastCompatible r P i :=
     outage_holder_and_fast_lines clean hout hn kernel source sourceStart belowP genesisP hb0
-      (window i hcut) (fun i' hi' afterStop previous locks =>
+      (fun y i' hi' hb => (window i hcut y i' hi' hb).1) (fun i' hi' afterStop previous locks =>
         outage_origin_holder_step clean adm hout hn pre kernel source sourceStart genesisP
           nonGenesis (hcut i' hi') afterStop previous locks)
   intro i hcut
   refine outage_holder_and_fast_lines clean hout hn kernel source sourceStart below genesis hb0
-    (window i hcut) fun i' hi' afterStop _ _ b hemb hR hTs hws hiz => ?_
+    (fun y i' hi' hb => (window i hcut y i' hi' hb).1)
+    fun i' hi' afterStop _ _ b hemb hR hTs hws hiz => ?_
   have hcut' (m : Nat) (hm : m ≤ i') : ∀ i'' < m, evtTime r i'' ≤ 4 * r.1.ΔAC * j₁ + r.1.ΔAC :=
     fun i'' h => hcut i'' (by omega)
   exact below.trans (outage_origin_holder_step clean adm hout hn pre kernel source sourceStart
