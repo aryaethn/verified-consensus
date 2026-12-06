@@ -4,7 +4,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineSplitsSl
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
@@ -36,8 +35,8 @@ with `nextSlot_participant_margin`'s look-ahead fault charge) in place of `Commi
 which charges faults at the horizon. The gate's FULL majority meets the honest majority, so a
 participant holding a single emitted ballot counts for `⟨C, FULL⟩`; that ballot's payload was
 sampled by its cast (`payloadSample_of_emittedFull_honestCut`) and relayed to the proposer
-(`proposalRead_ready_sharp_of_service`). The certificate's stamps need the caster's frame floor
-below every honest predecessor HEAD (`DeadlineFloorBelowHeads`, a named input). -/
+(`proposalRead_ready_sharp_of_service`). The majority counts held ballots, which need no
+resolution in the cast frame, so no floor below the predecessor HEADs is assumed. -/
 
 public section
 
@@ -47,10 +46,30 @@ open Family Model
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
+/-- A ballot of the predecessor slot stamped in the pool before the freeze is held by the voter
+views, whatever its target: `Pool.read` filters by slot and stamp only. -/
+private theorem views_held_of_pool {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {c : HeadVote sp.n} (hs0 : sp.slot t ≠ 0)
+    (hs : c.slot = sp.slot t - 1)
+    (hVote : ∃ u < Goldilocks.AC.freeze sp (sp.slot t), (c, u) ∈ A.heads) :
+    c ∈ (AC.views sp A Φ t false).held := by
+  classical
+  obtain ⟨u, hu, hc⟩ := hVote
+  have hheld : c ∈ (A.headView Φ (sp.slot t - 1)
+      (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)))).held := by
+    unfold State.headView Pool.read
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter]
+    exact ⟨(c, u), ⟨hc, decide_eq_true
+      ⟨hs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr hu)⟩⟩, rfl⟩
+  unfold AC.views
+  simp only [hs0, ↓reduceDIte, ↓reduceIte, Bool.false_eq_true]
+  exact (AC.merge_base _ _ _ _ _).1 hheld
+
 open Classical in
-/-- **`nextSlot_view_certificate` keeping the emissions.** The recorded successor voter view has
-a strict majority `H` of its participants, each holding exactly one ballot, supported, and
-emitted by its signer in the predecessor slot (no line hypothesis). -/
+/-- **The held honest majority of a successor voter view.** The recorded successor voter view
+has a strict majority `H` of its participants, each holding exactly one ballot, emitted by its
+signer in the predecessor slot. Membership in `held` needs only the ballot's stamp before the
+freeze, not its target's resolution in the cast frame, so no floor hypothesis is needed. -/
 theorem deadlineView_certificate_emitted (hv : (epbsSystem ep V).Valid r)
     {b : Time} (svc : ACServiceBefore r b)
     {c : HeadVote (Fintype.card V)} {j s : Nat} (hs : c.slot = s + 1)
@@ -64,23 +83,9 @@ theorem deadlineView_certificate_emitted (hv : (epbsSystem ep V).Valid r)
       (∀ k ∈ q.heads.participants, r.2.point.HonestAt (r.2.key k) d →
         ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s) →
       q.heads.participants.card < 2 * (q.heads.participants.filter fun k =>
-        r.2.point.HonestAt (r.2.key k) d).card)
-    (hstamps : let sp := Family.params (Reads.atCut r (r.2.key c.signer) j)
-      let f := Goldilocks.AC.freeze sp (sp.slot q.time)
-      ∀ (W : State sp.n), (Reads.atCut r (r.2.key c.signer) j).node.ac.blocks ⊆ W.blocks →
-        ∀ (p : Nat) (e : LogEntry sp) ℓ,
-        (eventLog r (r.2.key c.signer) j)[p]? = some e → e.cut = .ac ℓ →
-        q.frame = eraseFrame ℓ.frame → AC.joined sp e.acPre (evtTime r j) →
-        q ∈ tallyDelta e → e.acPre.envelopes ⊆ W.envelopes →
-        ∀ a i, EmittedAt r a i → a.slot = s →
-          r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) →
-          (∃ B ∈ q.frame.tree, B.root = a.target.root ∧ B.slot ≤ a.slot ∧
-            (B.slot = a.slot → a.target.status = .pending)) ∧
-          (∃ B u, (B, u) ∈ W.blocks ∧ B.root = a.target.root ∧ u < f) ∧
-          (a.target.status = .full → ∃ P p B u, (P, p) ∈ W.envelopes ∧ p < f ∧
-            (B, u) ∈ W.blocks ∧ B.root = a.target.root ∧ P.Binds B id)) :
+        r.2.point.HonestAt (r.2.key k) d).card) :
     ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
-      ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+      ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧
         (∃ i, EmittedAt r a i ∧ a.slot = s) ∧ ∀ b ∈ q.heads.held, b.signer = k → b = a := by
   obtain ⟨hSend, _, _, hhi⟩ := head_cast_sends hv hq hqc
   have hj := hSend.2.1
@@ -96,7 +101,7 @@ theorem deadlineView_certificate_emitted (hv : (epbsSystem ep V).Valid r)
   have hslot : (Family.params (Reads.atCut r (r.2.key c.signer) j)).slot q.time = s + 1 :=
     hcslot.trans hs
   rw [hs, Nat.add_sub_cancel] at hfreeze
-  obtain ⟨W, hview, hW, hret, hbW, p, e, ℓ, he, hℓ, hf, hjoin, hrow, henv⟩ :=
+  obtain ⟨W, hview, hW, hret, -⟩ :=
     nextSlot_voter_pool hv svc hq hqc hc
   have hseats : q.heads.participants ⊆ r.2.sel (.c1 s) := by
     intro k hk
@@ -113,19 +118,31 @@ theorem deadlineView_certificate_emitted (hv : (epbsSystem ep V).Valid r)
     · exact hbk ▸ (hbs.trans haS) ▸ seat hb
   have cert (a : HeadVote (Fintype.card V)) (i : Nat) (ha : EmittedAt r a i) (has : a.slot = s)
       (hah : r.2.point.HonestAt (r.2.key a.signer) d) :
-      a ∈ q.heads.held ∧ a ∈ q.heads.support ∧
-        ∀ b ∈ q.heads.held, b.signer = a.signer → b = a := by
+      a ∈ q.heads.held ∧ ∀ b ∈ q.heads.held, b.signer = a.signer → b = a := by
     have hah' : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) :=
       fun hf => hah (r.2.point.faultyAt_mono hjd hf)
-    obtain ⟨hroot, hblock, hfull⟩ := hstamps W hbW p e ℓ he hℓ hf hjoin hrow henv a i ha has hah'
-    refine nextSlot_supported_unique hv hj W hview hW ⟨i, ha⟩ hah'
-      (has ▸ hslot.symm) ?_ hroot hblock hfull
-    rw [hfreeze, ← has]
-    obtain ⟨Q, hQ, hQa, hhonA⟩ := emittedAt_iff.mp ha
-    obtain ⟨hSend, hi, hia, hib⟩ := head_cast_sends hv hQ hQa
-    exact hret hjb a _ i hSend (hi ▸ hhonA)
-      ((mul_nonneg (by linarith) (Int.natCast_nonneg a.slot)).trans hia)
-      (hib.trans_lt (by linarith)) (hs.trans (congrArg (· + 1) has).symm)
+    let sp := Family.params (Reads.atCut r (r.2.key c.signer) j)
+    have hcounts : Pool.counts (W.heads.filter fun z =>
+        decide (z.2 < Goldilocks.AC.freeze sp (sp.slot q.time))) a := by
+      rw [hfreeze, ← has]
+      obtain ⟨Q, hQ, hQa, hhonA⟩ := emittedAt_iff.mp ha
+      obtain ⟨hSend, hi, hia, hib⟩ := head_cast_sends hv hQ hQa
+      exact hret hjb a _ i hSend (hi ▸ hhonA)
+        ((mul_nonneg (by linarith) (Int.natCast_nonneg a.slot)).trans hia)
+        (hib.trans_lt (by linarith)) (hs.trans (congrArg (· + 1) has).symm)
+    obtain ⟨u, hu, -⟩ := nextSlot_counted_head hv hj
+      (fun _ hz => hW (List.mem_filter.mp hz).1) hah' hcounts
+    obtain ⟨huW, huf⟩ := List.mem_filter.mp hu
+    have hslot' : a.slot = sp.slot q.time - 1 := by
+      change a.slot = (Family.params (Reads.atCut r (r.2.key c.signer) j)).slot q.time - 1
+      omega
+    rw [hview]
+    refine ⟨views_held_of_pool (by omega) hslot' ⟨u, of_decide_eq_true huf, huW⟩,
+      fun b hb hk => ?_⟩
+    obtain ⟨hbslot, hbcount⟩ := AC.views_held_counts hb
+    obtain ⟨_, _, k, _, hbk⟩ := nextSlot_counted_head hv hj hW (hk ▸ hah') hbcount
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a k i hbk ha hk
+      (hbslot.trans hslot'.symm)
   let H := q.heads.participants.filter fun k => r.2.point.HonestAt (r.2.key k) d
   have emit k (hp : k ∈ q.heads.participants) (hh : r.2.point.HonestAt (r.2.key k) d) :
       ∃ a ∈ q.heads.held, ∃ i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s := by
@@ -142,34 +159,8 @@ theorem deadlineView_certificate_emitted (hv : (epbsSystem ep V).Valid r)
   intro k hk
   obtain ⟨hp, hh⟩ := Finset.mem_filter.mp hk
   obtain ⟨a, ha, i, hei, hak, has⟩ := emit k hp hh
-  obtain ⟨_, hsup, hu⟩ := cert a i hei has (hak ▸ hh)
-  exact ⟨a, ha, hak, hsup, ⟨i, hei, has⟩, fun b hb hk => hu b hb (hk.trans hak.symm)⟩
-
-
-/-- **Named input: the caster's frame floor is below the honest predecessor HEADs.** At an honest
-deadline cast `q` of `B`'s slot `k + 1`, every slot-`k` HEAD emitted by a node honest at the cast
-extends the cast frame's finalized block. -/
-def DeadlineFloorBelowHeads (r : (epbsSystem ep V).Run) (_i : Nat)
-    (B : Beacon (Fintype.card V)) : Prop :=
-  ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-    q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
-    q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
-    (∀ a ja, EmittedAt r a ja → a.slot = B.slot → ja < j →
-      a.target = ⟨B.root, .pending⟩) →
-    ∀ (k : Nat), B.slot = k + 1 → ∀ c jc, EmittedAt r c jc → c.slot = k →
-      r.2.point.HonestAt (r.2.key c.signer) (evtTime r j) →
-      RunExtends r ⟨q.frame.F.root, .pending⟩ c.target
-
-theorem deadlineFloorBelowHeads_iff {i : Nat} {B : Beacon (Fintype.card V)} :
-    DeadlineFloorBelowHeads r i B ↔
-  ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-    q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
-    q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
-    (∀ a ja, EmittedAt r a ja → a.slot = B.slot → ja < j →
-      a.target = ⟨B.root, .pending⟩) →
-    ∀ (k : Nat), B.slot = k + 1 → ∀ c jc, EmittedAt r c jc → c.slot = k →
-      r.2.point.HonestAt (r.2.key c.signer) (evtTime r j) →
-      RunExtends r ⟨q.frame.F.root, .pending⟩ c.target := Iff.rfl
+  obtain ⟨_, hu⟩ := cert a i hei has (hak ▸ hh)
+  exact ⟨a, ha, hak, ⟨i, hei, has⟩, fun b hb hk => hu b hb (hk.trans hak.symm)⟩
 
 private theorem tally_block_honest' (hv : (epbsSystem ep V).Valid r)
     {y : V} {i : Nat} (hi : i < r.2.events.length)
@@ -187,9 +178,8 @@ open Classical in
 /-- **R6 of the Sleepy deadline replay.** For every ready, held proposal `B` of a Sleepy run served
 through its horizon, and every honest deadline cast of its slot: an older split `C` of the cast
 frame (slot below `k`) passing `OlderFullWins` has its payload ready at the proposal's read (the
-sixth conjunct of `DeadlineReplayCompare`), given that the caster's frame floor is below the honest
-predecessor HEADs (`DeadlineFloorBelowHeads`). -/
-theorem deadlineOlderReady_sleepy (floor : SleepyDeadlineFamily ep V DeadlineFloorBelowHeads) :
+sixth conjunct of `DeadlineReplayCompare`). -/
+theorem deadlineOlderReady_sleepy :
     ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon →
       AnchoredFrames r → ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
       ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
@@ -215,7 +205,7 @@ theorem deadlineOlderReady_sleepy (floor : SleepyDeadlineFamily ep V DeadlineFlo
             Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
             dq ⟨C.root, .full⟩ → C.slot < k → OlderFullWins q.frame q.heads C →
             ReadyPayload C P.holds P.sampled id) := by
-  intro r hrun hsvc hfr i Q hQP hready hhold y j q h hq hh hs ht hy hcasts sp k p hk hp _ P
+  intro r hrun hsvc _ i Q hQP hready hhold y j q h hq hh hs ht hy _ sp k p hk hp _ P
     _ _ _ _ _ _ _ _ _ _ _ _ C _ hC _ _ _ _ _ _ hG
   have hv := hrun.1.1
   have hnc := hrun.1.2
@@ -224,9 +214,6 @@ theorem deadlineOlderReady_sleepy (floor : SleepyDeadlineFamily ep V DeadlineFlo
   have hk0 : (0 : Time) ≤ 4 * r.1.ΔAC * k :=
     Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
   have hcast : ((k + 1 : Nat) : Time) = (k : Time) + 1 := by push_cast; ring
-  have hFloor := deadlineFloorBelowHeads_iff.mp
-    (sleepyDeadlineFamily_iff.mp floor r hrun hsvc hfr hQP hready hhold)
-    y j q h hq hh hs ht hy hcasts k hk
   have hsig := emitted_signer_key hv hq hh
   subst hsig
   have hhs : h.slot = k + 1 := hs.trans hk
@@ -247,21 +234,8 @@ theorem deadlineOlderReady_sleepy (floor : SleepyDeadlineFamily ep V DeadlineFlo
     rw [hhs] at hlo
     push_cast at hlo
     linarith
-  have hFj := castFrame_root_above_cut hrun.1 hjl hyj hq hh
-  have target {c i'} (hc : EmittedAt r c i') (hcs : c.slot = k)
-      (hch : r.2.point.HonestAt (r.2.key c.signer) (evtTime r j)) :=
-    cast_predecessor_target_stamp hrun.1 hsvc hq hh hyj hjh hc (by omega)
-      (hFloor c i' hc hcs hch) hFj
   obtain ⟨H, hHP, hcard, hHk⟩ := deadlineView_certificate_emitted hv hsvc hhs hq hh hy hjh
     (fun hseats hheld _ => nextSlot_participant_margin hrun hsH hne hseats hheld)
-    (by
-      intro _ _ W hblocks p e ℓ he hℓ hfr' hjoin hrow henv c i' hc hcs hch
-      obtain ⟨B', hB', hBr, hBs, hpending, u, hu, hb⟩ := target hc hcs hch
-      have hbW := hblocks hb
-      refine ⟨⟨B', hB', hBr, hBs, hpending⟩, ⟨B', u, hbW, hBr, hu⟩, fun hfull => ?_⟩
-      obtain ⟨P', v, hP, hv', hbind⟩ := cast_predecessor_envelope_stamp hrun.1 hsvc hq hh ha hjh hc
-        (by omega) hfull he hℓ hfr' hjoin (tallyDelta_eq e ▸ hrow) hB' hBr
-      exact ⟨P', v, B', u, henv hP, hv', hbW, hBr, hbind⟩)
   -- the gate's FULL majority meets the honest majority
   have hMaj : (q.heads.participants.filter fun x => ¬ x ∈ H).card <
       (q.heads.participants.filter fun x => x ∈ H).card := by
@@ -273,13 +247,13 @@ theorem deadlineOlderReady_sleepy (floor : SleepyDeadlineFamily ep V DeadlineFlo
   have hSingle : ∀ x ∈ q.heads.participants, x ∈ H →
       (q.heads.held.filter fun v => v.signer = x).card ≤ 1 := by
     intro x _ hx
-    obtain ⟨a, -, -, -, -, hu⟩ := hHk x hx
+    obtain ⟨a, -, -, -, hu⟩ := hHk x hx
     refine Finset.card_le_one.mpr fun b hb c hc' => ?_
     rw [Finset.mem_filter] at hb hc'
     exact (hu b hb.1 hb.2).trans (hu c hc'.1 hc'.2).symm
   obtain ⟨v, hvheld, -, hvH, hext⟩ := honestFull_of_olderFullWins (· ∈ H)
     (by convert hMaj) hSingle hG
-  obtain ⟨a, ha', hak, -, ⟨ia, hea, has⟩, hu⟩ := hHk v.signer hvH
+  obtain ⟨a, ha', hak, ⟨ia, hea, has⟩, hu⟩ := hHk v.signer hvH
   obtain rfl : v = a := hu v hvheld rfl
   -- its payload was sampled by its cast and reaches the proposal's read
   have hcut : r.2.cutTime (j + 1) = evtTime r j := by
