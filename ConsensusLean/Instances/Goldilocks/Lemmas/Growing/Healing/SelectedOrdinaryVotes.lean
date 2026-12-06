@@ -653,5 +653,86 @@ theorem selected_result_prefix_votes_of_source_votes
     hawake hs hw hy hres hBC hqb hib (by omega) hcut
     (fun n hn hns q D hyq hqb hD => hsource n hn hns y q D hyq hqb hD)
 
+/-- Fast and slow ordinary locks share the same finite-domain suppliers.
+The fast update's raw result supplies its ordinary origin, while a slow write
+uses the existing result-prefix induction and shared stored-lock comparison. -/
+theorem selected_lock_source_votes_of_healthy
+    {horizon : Time} (G : HeldStoreGeometry horizon tr H)
+    (S : SelectedSourceCalls tr H horizon)
+    {law : OnBlockLaw sp.toParams (AC.Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {proposer : Nat → Fin sp.n}
+    {dg : Digest (List (FG.Att sp.n)) (AC.Payload sp.n)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    {ownOrigin : Fin sp.n → Nat → AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (calendar : Compose.TickCalendar labels)
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    {cm : Time → Finset (Fin sp.n)} {βK : ℚ} {g : Time}
+    (hK : Compose.Growing.CommitteeFacts tr H (dictOfTime sp cm))
+    (hcf : CommitteeFaultsUpTo (P := sp.toParams) βK cm H g horizon)
+    (hβ : βK ≤ 1 / 2) (hpos : 0 < sp.committeeSize)
+    (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ horizon → tr.awake y t)
+    (hs : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H) g horizon tr.projAC)
+    (hcatch : ∀ x q D, x ∈ H (tr.time q) → tr.projAC.AcceptAt x q D →
+      tr.time q < AC.gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → AC.gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F D →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k D ∧ tr.time k < AC.gbar g + 2 * sp.Δ)
+    {ι : Type} {weights : ι → Weight (Fin sp.n)}
+    {shared : Fin sp.n → Nat → Fin sp.n → Nat →
+      (goldilocksNode sp).Blk → (goldilocksNode sp).Blk → ι → Prop}
+    (facts : Healing.Growing.ChainAccountabilityFacts tr H horizon weights shared)
+    {c : Nat} (hz0 : 0 ≤ Healing.cutZ sp.toParams g)
+    (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (hhigh : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O →
+      tr.time r ≤ horizon → ∀ z q e, z ∈ H (tr.time q) → tr.time q ≤ horizon →
+      AC.VoteAt tr.projAC z q e → m < e.msg.slot →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg O)
+    (hleft : ∀ y i ell e, y ∈ H (tr.time i) → tr.time i ≤ horizon →
+      AC.CastAt tr.projAC y i ell e → ∀ E D, E ∈ (tr.state y i).fg.tree →
+      ((tr.state y i).fg.σ E.root).Th = E.root →
+      Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y i).fg.σ E.root).h →
+      (tr.state y i).fg.Anc E D →
+      ((tr.state y i).fg.σ E.root).h < ((tr.state y i).fg.σ D.root).h →
+      ∃ v q n W, Healing.Growing.HighOrigin tr H g v q n W ∧ q < i ∧
+        n < e.msg.slot ∧ Anc (tr.HonestBlocksAt H) E W)
+    {B : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat}
+    {w : Fin sp.n} {q : Nat} (hw : w ∈ H (tr.time q)) (hqb : tr.time q ≤ horizon)
+    (hlock : (∃ CV, AC.FastLockAt tr.projAC w q s B CV) ∨ AC.SlowLockAt tr.projAC w q s B)
+    (hfloor : sp.slot (AC.gbar g) + 3 + sp.k ≤ s)
+    {x : Fin sp.n} {r m : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))}
+    (ho : Healing.Growing.HighOrigin tr H g x r m O) (hrb : tr.time r ≤ horizon)
+    (hrt : tr.time r < sp.ts (s + 1 : Nat)) (hm : m < s) :
+    ∀ i, tr.time i ≤ horizon → ∀ y ell e, y ∈ H (tr.time i) →
+      AC.CastAt tr.projAC y i ell e → s < e.msg.slot →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
+  have htiming : ∀ n, s + 1 ≤ n + sp.k → n ≤ s →
+      Healing.cutZ sp.toParams g ≤ sp.ts n := by
+    intro n hn _
+    rw [Healing.cutZ_eq]
+    exact (AC.ts_le_iff sp).mpr (by omega)
+  have hcut : Healing.cutZ sp.toParams g ≤ sp.ts s := by
+    rw [Healing.cutZ_eq]
+    exact (AC.ts_le_iff sp).mpr (by omega)
+  rcases hlock with ⟨CV, hfast⟩ | hslow
+  · have origin : ∃ C, Compose.Growing.OriginWithin tr H C s horizon ∧
+        Anc (tr.HonestBlocksAt H) B C := by
+      rcases hfast with ⟨ell, C, hu, hconf, hdeep, _⟩ | hopt
+      · have hr := hac.upTo (hrun.time_nonneg q)
+        have hPhiU := (AC.frameIn_of_callAt hr.localRun hw
+          ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)).2
+        exact ⟨C, Compose.Growing.originWithin_iff.mpr
+          ⟨w, q, _, hw, hqb, Or.inl ⟨ell, hu, hconf, rfl⟩⟩,
+          ((AC.deepest_mem hdeep).1.1.2.2).mono hPhiU⟩
+      · exact ⟨B, Compose.Growing.originWithin_iff.mpr
+          ⟨w, q, CV, hw, hqb, Or.inr hopt⟩, .refl⟩
+    obtain ⟨C, hC, hBC⟩ := origin
+    exact selected_ordinary_fast_votes_of_healthy G S hrun calendar hac hK hcf hβ hpos
+      hawake hs hcatch facts hz0 hzb hsnap hhigh hleft hC hBC hcut hw hfast .refl
+      ho hrb hrt hm
+  · exact selected_slow_source_votes_of_healthy G S hrun calendar hac hK hcf hβ hpos
+      hawake hs hcatch facts hz0 hzb hsnap hhigh hleft hw hqb hslow hcut htiming ho hrb hrt hm
+
 end Consensus.Goldilocks.Generic
 end
