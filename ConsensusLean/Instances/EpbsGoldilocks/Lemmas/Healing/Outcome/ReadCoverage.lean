@@ -557,7 +557,7 @@ theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r) {g : Time}
       let sp := params (Reads.atCut r (r.2.key c.signer) i)
       ∀ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head c) →
       let H := (AC.walk sp A q.frame q.time false).2.1
-      c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) →
+      (∃ k, c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time || k)) →
       AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
         C.parent = some (AC.beacon sp q.frame H).root ∧ C.slot = sp.slot q.time) :
     ∃ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c ∧
@@ -577,7 +577,9 @@ theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r) {g : Time}
     rw [hst]
     rintro _ ⟨D, hD, rfl⟩
     exact ⟨D, ⟨hD.1, hD.2.1⟩, rfl⟩
-  have hpath : Extends q.frame x H := extends_of_present hx (htarget ▸ path q hq hqcast)
+  have hpath : Extends q.frame x H := by
+    obtain ⟨k, ht⟩ := htarget
+    exact extends_of_present hx (ht ▸ path q hq hqcast)
   have hH := walk_root_mem A q.frame q.time hF false
   obtain ⟨hB, hBr⟩ := AC.beacon_spec (sp := sp) hH
   obtain ⟨X, hX, hXr⟩ := root_of_extends_left hH hpath

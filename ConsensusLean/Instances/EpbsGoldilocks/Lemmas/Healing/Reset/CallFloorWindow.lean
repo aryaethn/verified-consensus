@@ -198,7 +198,8 @@ theorem honestHeadTargetViable_of_walkHead (hv : (epbsSystem ep V).Valid r)
   set sp := Family.params (Reads.atCut r (r.2.key a.signer) i)
   have hw := honestHeadWalkHead_iff.mp hwh hH _ i q a ⟨hil, hih⟩ hq hqa hqh hgs hpos
   simp only at hw
-  obtain ⟨A₀, -, -, htgt, hvb⟩ := hw
+  obtain ⟨A₀, -, -, hk⟩ := hw
+  obtain ⟨k, htgt, hvb⟩ := hk
   have hsl : a.slot = (Family.params (Reads.atCut r (r.2.key a.signer) i)).slot q.time := by
     obtain ⟨A', hCS'⟩ := castState_of_tally hv hq hqa
     exact (castState_iff.mp hCS').2.2.1

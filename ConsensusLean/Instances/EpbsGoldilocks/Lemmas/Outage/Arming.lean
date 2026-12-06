@@ -350,9 +350,10 @@ theorem tryHead_extends_of_full_prefix_ready {sp : Goldilocks.AC.ACParams} {A : 
     have ham := extends_total hRoot hwalk (Confirmation.deepest_spec hm).1.2.1
     simpa only [x, ite_eq_right h, hm, Option.getD_some] using
       Confirmation.extends_deepest hTree hRoot hm ha ham
-  have hvx : v.target = present x ((beacon sp Φ x).slot == sp.slot t) := by
+  have hvx : ∃ k, v.target = present x k := by
     obtain rfl := List.mem_singleton.mp he
-    exact congrArg Ballot.target (Message.head.inj hv).symm
+    exact ⟨_, congrArg Ballot.target (Message.head.inj hv).symm⟩
+  obtain ⟨k, hvx⟩ := hvx
   rw [hvx]
   unfold present
   split
