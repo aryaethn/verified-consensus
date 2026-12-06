@@ -5981,3 +5981,53 @@ The obstruction I expect, but have not proved:
 - This needs the FG attestation schedule and inclusion times, which I have not pinned down.
 - So the field is **unrefuted but not yet proved** in this residual. The lemma needed is: "at a
   window deadline cast, some viable head above every justified entry on an honest line is in S".
+
+### §73: Sleepy R6 (older split ⇒ ReadyPayload at the proposer) needs no floor and no label split — TRUE by N1 for every label (argued); Joint's run does not break it
+
+The conjunct: for C on the cast frame with ChildBinds C D EMPTY, ap ⪯ ⟨C,EMPTY⟩, D ⪯ ⟨Q,PENDING⟩,
+dq ⟨C,FULL⟩, C.slot < k and `OlderFullWins q.frame q.heads C`, it requires
+`ReadyPayload C P.holds P.sampled`.
+
+*Route (the §69 R6 route; it uses nothing about ap or its lock's label).*
+1. In the caster's slot-k view (cut freeze(k+1) = ts(k)+3Δ), every committee member ready at the
+   duty ts(k)+Δ casts there (`ready_seat_casts`).
+   - The caster has joined, with restart ≤ ts(k). Its singleton ballot is admitted by y before
+     ts(k)+2Δ < freeze(k+1): Pool.receive's window holds, honest seats send no second ballot, and
+     `verifiedAssigned = True`.
+   - So every such ballot is **held**, i.e. a participant. Holding does not need resolution.
+2. Let Hs be the honest participants and O the rest. `committee_bound_capped`
+   (θ = ½, committeeAhead = 5) gives |O| ≤ #compromised < #ready-honest ≤ |Hs|.
+3. OlderFullWins gives 2f > |P| = |Hs| + |O|, so f > |O|.
+   - f counts O's seats (wildcard or support) plus the Hs seats whose single *supported* ballot
+     extends ⟨C,FULL⟩.
+   - So some honest seat cast a slot-k ballot ⪰ ⟨C,FULL⟩, resolved in the cast frame.
+4. That honest cast checked FULL-line readiness, so C was sampled before ts(k)+Δ (`tryHead`'s
+   `ready`).
+   - Its envelope admit is relayed to the proposer by ts(k)+2Δ (ACServiceBefore). The proposer is
+     ready at ts(k+1) with catchUp 19, so it is awake with no restart.
+   - ServiceR then samples C by ts(k)+3Δ < ts(k+1).
+   - This is `earlier_full_ready_for_cast`'s argument at the proposal read.
+
+*Label-k case.* Nothing changes: the count is in the caster's view, independent of ap. An N3 cover
+(supporters ⪰ x ⪰ ap) does not supply a FULL ballot at C, so it is the wrong tool for R6. Use N1.
+
+*Joint's run.* It cannot violate R6. Steps 1–4 hold in any Sleepy run, whatever F is.
+- Joint's honest conflicting slot-k HEAD c is *held* in the cast view if c's voter was ready (step 1).
+  It only adds to Hs.
+- No conclusion of R6 depends on F.
+
+*F2's weak floor ("F ⪯ the targets of the honest HEADs the cast view holds").* Do not adopt it.
+- Ready honest slot-k ballots are always held (step 1).
+- So in Joint's run, if valid, c is held and conflicts with F = B₁. The weak floor fails exactly
+  where the strong one does.
+- Since R2–R4 (F2) and R6 (above) need no floor, the floor can be dropped.
+
+*Joint's run itself (not settled; dropped as non-blocking).* Still unchecked:
+- zero-delay same-instant delivery;
+- the veto/domain/viable-tree conditions on the honest attesters' toFG outputs;
+- the FG attestation schedule that lets D (slot k, late) carry slot-(k+1) optimistic-holder rows
+  before the caster's cast.
+
+If it is valid, it refutes only the floor lemma (`DeadlineFloorBelowHeads`, Lemmas-level). It does
+not refute `SleepyReadInputs.deadlineCast`, whose conjuncts R2–R4 and R6 hold without the floor, and
+nothing frozen is affected.
