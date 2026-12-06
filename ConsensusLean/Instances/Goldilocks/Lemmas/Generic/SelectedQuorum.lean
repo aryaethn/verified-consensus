@@ -33,9 +33,13 @@ structure SelectedQuorumFacts {P : Params} {A : NodeAC P} {ι : Type}
     ∃ v ∈ Q, v ∈ H t
   honest_supply : letI := Classical.propDecidable; ∀ cfg t, LiveBudget cfg t →
     (K.model cfg).Q (Finset.univ.filter (fun v => v ∈ H t))
-  compat : ∀ y i cfg Q r j y' i' cfg' Q' r' t,
-    Counted y i cfg Q r j → Counted y' i' cfg' Q' r' j →
-      LiveBudget cfg t → LiveBudget cfg' t → K.Compat cfg cfg'
+  compat : ∀ y i t z k u cfg Q r j cfg' Q' r' d,
+    0 ≤ t → (∀ q < i, tr.time q ≤ t) → y ∈ H t →
+    (∀ horizon ∈ tr.observationHorizon, t ≤ horizon) →
+    0 ≤ u → (∀ q < k, tr.time q ≤ u) → z ∈ H u →
+    (∀ horizon ∈ tr.observationHorizon, u ≤ horizon) →
+    Counted y i cfg Q r j → Counted z k cfg' Q' r' j →
+      LiveBudget cfg d → LiveBudget cfg' d → K.Compat cfg cfg'
   share : ∀ cfg cfg' t Q Q', K.Compat cfg cfg' → LiveBudget cfg t → LiveBudget cfg' t →
     (K.model cfg).Q Q → (K.model cfg').Q Q' → ∃ v ∈ Q ∩ Q', v ∈ H t
 

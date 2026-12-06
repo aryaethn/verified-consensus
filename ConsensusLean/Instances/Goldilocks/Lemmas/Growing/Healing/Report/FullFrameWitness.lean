@@ -64,6 +64,7 @@ theorem full_frame_viable_witness_atWith
       1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     (hcoh : Coherent (tr.HonestBlocksAt H))
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, tr.time i ≤ horizon)
     (hbudget : ∀ cfg Q root j, facts.Counted y i cfg Q root j →
       facts.LiveBudget cfg (tr.time i))
     (hF : (tr.state y i).fg.F ∈ (tr.state y i).fg.tree)
@@ -80,7 +81,7 @@ theorem full_frame_viable_witness_atWith
   have hi : ∀ k < i, tr.time k ≤ tr.time i := fun k hk => hrun.time_mono hk.le
   obtain ⟨Q, hQ, hheight⟩ := hmax
   have hFQ := Generic.cache_F_anc_with facts crossing ht hi hy ht hi hy
-    hbudget hbudget
+    hhorizon hhorizon hbudget hbudget
     (Generic.held_atts_safe_at_fromWith hrun.toLocalRun hinput ht hi hy ht hi hy le_rfl le_rfl)
     hcoh hF hcarrier hQ
     (by omega)

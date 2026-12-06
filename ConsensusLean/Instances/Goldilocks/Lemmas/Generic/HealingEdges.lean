@@ -171,6 +171,7 @@ theorem frameWindow_of_frameKey_eq_obs_with {P : Params} {A : NodeAC P} {ι : Ty
     {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
     (facts : SelectedQuorumFacts K tr H) (crossing : SelectedCrossingFacts facts)
     {lo hi d : Time}
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
     (htime : Monotone tr.time) (hnonneg : ∀ i, 0 ≤ tr.time i)
     (hcoh : Coherent (tr.HonestBlocksAt H))
     (hcache : ∀ y i, y ∈ H (tr.time i) → lo ≤ tr.time i → tr.time i ≤ hi →
@@ -197,6 +198,8 @@ theorem frameWindow_of_frameKey_eq_obs_with {P : Params} {A : NodeAC P} {ι : Ty
       obtain ⟨hJz, hcz⟩ := hcache z k hz hkl hkh
       exact cache_J_eq_with facts crossing (hnonneg i) (fun q hq => htime hq.le) hy
         (hnonneg k) (fun q hq => htime hq.le) hz
+        (fun horizon hh => hih.trans (hhorizon horizon hh))
+        (fun horizon hh => hkh.trans (hhorizon horizon hh))
         (hbudget y i hy hil hih) (hbudget z k hz hkl hkh)
         (hsafe y z i k hy hz hil hih hkl hkh) hcoh hJy hJz hcy hcz he)
   exact ⟨M, isTop, J, ⟨hM, htop, hJ⟩⟩
@@ -694,13 +697,14 @@ variable {P : Params} {A : NodeAC P} {ι : Type} {K : QuorumFamily ι P.n}
   {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
   {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {sg : A.Msg → Fin P.n} {ini : Fin P.n → A.State}
+  {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
 
 /-- A selected-law run reaches a reset within the sequential four-frame budget.
 The native protocol supplies replay geometry, delivery, safety and accepted-step
 placement. A constant frame window is derived, not assumed. The start is nonnegative
 so that its derived frame admits a natural-number slot alignment. -/
 theorem selectedTimedReset :
-  Growing.LocalRunWith law labels proposer dg H sg tr ini →
+  Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin →
   ∀ (facts : SelectedQuorumFacts K tr H) (_crossing : SelectedCrossingFacts facts)
     (E : FGExecution P.fg K) (g r b D reportDelay : Time) (Gp L W : Nat),
   let ρ := P.δt + Gp - 1
@@ -709,6 +713,7 @@ theorem selectedTimedReset :
   let lo := r + 4 * P.Δ
   0 ≤ r → 0 ≤ D → 0 ≤ reportDelay → 1 ≤ Gp → 1 ≤ P.δt → W + Gp ≤ L + 1 →
   T ≤ b →
+  (∀ horizon ∈ tr.observationHorizon, b ≤ horizon) →
   (∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ)) →
   6 * P.Δ + D + reportDelay ≤ 4 * P.Δ * (P.δt : Time) →
   (∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed) →
@@ -771,7 +776,7 @@ theorem selectedTimedReset :
         (E.view s).ThSlot ≤ u ∧ (E.block Y).slot = x)) →
   ∃ a, IsReset tr H g a ∧ a ≤ T := by
   intro hrun facts crossing E g r b D reportDelay Gp L W ρ T lo
-    hr hD hd hG hδ hL hTb hgrid htimeout hwf hrows hentry hlat hcoh
+    hr hD hd hG hδ hL hTb hbh hgrid htimeout hwf hrows hentry hlat hcoh
     hbounds hfront hlag hcache hbudget hsafe hgap hheight hreport hstep
   classical
   have hmono := P.slotTime_strictMono.monotone
@@ -819,6 +824,7 @@ theorem selectedTimedReset :
   have haflo : lo ≤ af := by linarith
   have hendT : af + len v < T := by linarith
   obtain ⟨M, top, J, hwin⟩ := frameWindow_of_frameKey_eq_obs_with facts crossing
+    (fun horizon hh => hendT.le.trans (hTb.trans (hbh horizon hh)))
     hrun.time_mono hrun.time_nonneg hcoh
     (fun y i hy hi hj => hcache y i hy (haflo.trans hi) (hj.trans_lt hendT))
     (fun y i hy hi hj => hbudget y i hy (haflo.trans hi) (hj.trans_lt hendT))
