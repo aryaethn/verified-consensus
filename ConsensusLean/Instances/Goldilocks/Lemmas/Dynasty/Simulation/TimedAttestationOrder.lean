@@ -53,7 +53,7 @@ private theorem releaseCuts_not_attestation (v : Fin (Fintype.card V))
 omit [DecidableEq V] in
 /-- A standalone local admission is in a selected polling action, at the
 same position as in that poll. Publication recording cannot introduce one. -/
-theorem dutyCuts_attestation_origin (v : V)
+private theorem dutyCuts_attestation_origin (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) d
     {q : Nat} {a : FG.Att (Fintype.card V)}
     (hq : (dutyCuts S P rho hn v nd d)[q]? = some (.fg (.attestation a))) :
@@ -77,7 +77,7 @@ theorem dutyCuts_attestation_origin (v : V)
 
 omit [DecidableEq V] in
 /-- The complete duty fold retains the admitting poll and its exact offset. -/
-theorem dutiesGossipCuts_attestation_origin (v : V) (t : Time)
+private theorem dutiesGossipCuts_attestation_origin (v : V) (t : Time)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) ds
     {q : Nat} {a : FG.Att (Fintype.card V)}
     (hq : (dutiesGossipCuts S P rho hn v t nd ds)[q]? = some (.fg (.attestation a))) :
@@ -96,7 +96,7 @@ theorem dutiesGossipCuts_attestation_origin (v : V) (t : Time)
 
 /-- A standalone admission in an actual tick has a strict earlier signature
 at its own flattened position, including private held-row flush ticks. -/
-theorem tick_att_native_unforgeable {v : V} {i q : Nat} {t τ : Time}
+private theorem tick_att_native_unforgeable {v : V} {i q : Nat} {t τ : Time}
     (he : rho.events[i]? = some (.tick v t)) {a : FG.Att (Fintype.card V)}
     (hq : (timedCutsAt S P rho hn v i)[q]? = some (τ, .fg (.attestation a))) :
     ∃ k < nativeCutMap S P rho hn i + q,
@@ -119,7 +119,7 @@ theorem tick_att_native_unforgeable {v : V} {i q : Nat} {t τ : Time}
 
 /-- Delivery admits received rows before its duties and locally flushed
 rows inside its duties; both sources strictly precede their admission cut. -/
-theorem delivery_att_native_unforgeable (hv : rho.ExecutionValid)
+private theorem delivery_att_native_unforgeable (hv : rho.ExecutionValid)
     {v : V} {i q : Nat} {t τ : Time} {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t)) {a : FG.Att (Fintype.card V)}
     (hq : (timedCutsAt S P rho hn v i)[q]? = some (τ, .fg (.attestation a)))

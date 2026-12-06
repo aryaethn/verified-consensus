@@ -18,7 +18,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (hn : 1 ≤ Fintype.card V)
 
 /-- A successful native signature names the validator executing its cut. -/
-theorem projectedTrace_signAt_val {y : Fin (Fintype.card V)} {k : Nat}
+private theorem projectedTrace_signAt_val {y : Fin (Fintype.card V)} {k : Nat}
     {a : FG.Att (Fintype.card V)}
     (hs : (projectedTrace S P rho hn).SignAt y k a) : a.val = y := by
   obtain ⟨B, hc⟩ := hs
@@ -38,7 +38,7 @@ theorem projectedTrace_signAt_val {y : Fin (Fintype.card V)} {k : Nat}
 
 /-- A durable-client signing is strictly before the next duty's cut prefix.
 This retains the same-event order that an event-only bound would lose. -/
-theorem engineSignsAt_before_next_duty {v : V} {i p : Nat}
+private theorem engineSignsAt_before_next_duty {v : V} {i p : Nat}
     {a : FG.Att (Fintype.card V)} (hs : EngineSignsAt S P rho hn v i p a) :
     ∃ k < nativeCutMap S P rho hn i + (engineDutyPrefix S P rho hn v i (p + 1)).length,
       (projectedTrace S P rho hn).SignAt (rho.ownKey v) k a := by
@@ -80,7 +80,7 @@ theorem engineSignsAt_before_next_duty {v : V} {i p : Nat}
 
 /-- Held rows at a duty were signed strictly before that duty's native
 prefix, whether the source was in an earlier event or an earlier duty. -/
-theorem engine_held_nativeSignAt {v : V} {i p : Nat} {nd}
+private theorem engine_held_nativeSignAt {v : V} {i p : Nat} {nd}
     (hc : EngineDutyCut S P rho v i p nd) {a : FG.Att (Fintype.card V)}
     (ha : a ∈ (nd.st.1 hn).envelope.held) :
     ∃ k < nativeCutMap S P rho hn i + (engineDutyPrefix S P rho hn v i p).length,
@@ -96,7 +96,7 @@ theorem engine_held_nativeSignAt {v : V} {i p : Nat} {nd}
 
 /-- Every local poll admission has a strictly earlier native signature,
 including a held row flushed before the current update signs anything. -/
-theorem engine_poll_att_nativeSignAt {v : V} {i p : Nat} {nd} {n}
+private theorem engine_poll_att_nativeSignAt {v : V} {i p : Nat} {nd} {n}
     (hc : EngineDutyCut S P rho v i p nd)
     (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧
         ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)[p]? = some (.poll n)) ∨

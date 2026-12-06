@@ -161,6 +161,26 @@ private theorem releaseCuts_fg_origin key nd cs B acc
       exact ⟨o, List.mem_cons_of_mem _ ho, post, hp⟩
 
 omit [DecidableEq V] in
+theorem dutyCuts_fg_proposal_origin v nd d B acc
+    (hc : .fg (.block B acc) ∈ dutyCuts S P rho hn v nd d) :
+    ∃ s hs, d = .propose s hs ∧ rho.ownKey v ∈ rho.sel (.proposer s) ∧
+      .fg (.block B acc) ∈ releaseCuts S P rho hn (rho.ownKey v)
+        ⟨((protoOf (compiled (AsChainShape.goldilocks S P)) E).act nd.st d).1, nd.seen⟩
+        (rho.signedCandidate v d
+          ((protoOf (compiled (AsChainShape.goldilocks S P)) E).act nd.st d).2) := by
+  rw [dutyCuts_eq] at hc
+  split at hc
+  · rename_i hsel
+    rcases List.mem_append.mp hc with hc | hc
+    · exact (nfb_act S P hn nd.st d B acc hc).elim
+    · obtain ⟨o, ho, post, hp⟩ := releaseCuts_fg_origin S P rho hn _ _ _ B acc hc
+      obtain ⟨key, s, h, cs, he, _⟩ := recordOwnCuts_fg_origin _ _ _ B acc hp
+      obtain ⟨s', hs, hd⟩ := signedCandidate_item_duty S P rho hn v nd d o ho key s h cs he
+      subst d
+      exact ⟨s', hs, rfl, hsel, hc⟩
+  · simp at hc
+
+omit [DecidableEq V] in
 private theorem dutyCuts_fg_input v nd d B acc
     (hc : .fg (.block B acc) ∈ dutyCuts S P rho hn v nd d) :
     B.input = encodeTxs nd.st.2 := by
@@ -258,7 +278,7 @@ private theorem dutiesCuts_fg_input v ds nd B acc
       exact hi.trans (congrArg encodeTxs hm)
 
 omit [DecidableEq V] in
-private theorem releaseCuts_gossip_no_fg key nd t B acc
+theorem releaseCuts_gossip_no_fg key nd t B acc
     (hc : .fg (.block B acc) ∈ releaseCuts S P rho hn key nd
       (Model.gossipCandidates _ nd.st t)) : False := by
   obtain ⟨o, ho, post, hp⟩ := releaseCuts_fg_origin S P rho hn _ _ _ B acc hc
