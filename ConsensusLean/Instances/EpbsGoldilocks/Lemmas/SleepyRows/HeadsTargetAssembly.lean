@@ -162,22 +162,21 @@ theorem deadlinePrefixCallbacks_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
   Iff.rfl
 
 open Classical in
-/-- **Honest HEADs of a warm proposal's slot target it** inside a frame window, given the three
-lock and prefix facts the seed used to supply: the older slow carry `hSlow`, the recent fast locks
-`hFast` and the deadline prefix callbacks `hPrefix`. Supplied here: membership, the cast witness,
-inclusion, the extra old blocks late, root injectivity, viable ancestors, the older-split
-condition, the proposer tip's resolution, the cast floors below the proposal
-(`cast_floor_below_proposal`), payload readiness for the cast witness (`cast_fullLine_ready`), the
-proposal viable at the caster (`proposal_cast_viableHead`) and the cast witness's lock lines
-(`castLockLines`, from `hFast` over effective lock targets, `hSlow`, the kept demoted locks
-`hKept` and the earlier same-slot casts, by strong induction over cast events), the score views
-(`deadline_heads_agree`), the fresh and EMPTY splits
-(`deadline_split_callbacks`) and the PTC pair (`deadline_ptc_of_castState`), shared viability (5a,
-`sharedViable_of_cast`) and the proposal's parent viable at the caster (5b,
-`parentViable_of_cast_frameWindow_slot`). The window is report_follow's (`slotStart s₀` to
-`slotStart N + 2Δ`, warm margin `s₀ + 2k ≤ Q.slot`), and the proposer's ready read is
-`readyRead_of_healthy` (the catch-up has elapsed by the warm margin). Per cast, the older-split
-readiness is the named input `hrest` (item 10). -/
+/-- **Honest HEADs of a warm proposal's slot target it** inside a frame window, given the three lock
+and prefix facts the seed used to supply: the older slow carry `hSlow` (over effective lock
+targets), the recent fast locks `hFast` and the deadline prefix callbacks `hPrefix`. Supplied here:
+membership, the cast witness, inclusion, the extra old blocks late, root injectivity, viable
+ancestors, the older-split condition, the proposer tip's resolution, the cast floors below the
+proposal (`cast_floor_below_proposal`), payload readiness for the cast witness
+(`cast_fullLine_ready`), the proposal viable at the caster (`proposal_cast_viableHead`) and the cast
+witness's lock lines (`castLockLines`, from `hFast` over effective lock targets, `hSlow`, the kept
+demoted locks `hKept` and the earlier same-slot casts, by strong induction over cast events), the
+score views (`deadline_heads_agree`), the fresh and EMPTY splits (`deadline_split_callbacks`) and
+the PTC pair (`deadline_ptc_of_castState`), shared viability (5a, `sharedViable_of_cast`) and the
+proposal's parent viable at the caster (5b, `parentViable_of_cast_frameWindow_slot`). The window is
+report_follow's (`slotStart s₀` to `slotStart N + 2Δ`, warm margin `s₀ + 2k ≤ Q.slot`), and the
+proposer's ready read is `readyRead_of_healthy` (the catch-up has elapsed by the warm margin). Per
+cast, the older-split readiness is the named input `hrest` (item 10). -/
 theorem heads_target_proposal_of_carries {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -185,7 +184,7 @@ theorem heads_target_proposal_of_carries {g : Time} {s₀ N M : Nat} {top : Prop
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
     {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
-    (hSlow : OlderSlowCarry r Q) (hFast : FastLocksComparableEff r Q)
+    (hSlow : OlderSlowCarryEff r Q) (hFast : FastLocksComparableEff r Q)
     (hPrefix : DeadlinePrefixCallbacks r i Q) (hKept : KeptDemotedLockBelow r Q)
     (hrest : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
@@ -218,7 +217,6 @@ theorem heads_target_proposal_of_carries {g : Time} {s₀ N M : Nat} {top : Prop
   have hzQ := hhi
   have hgQ : max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot := hg.trans hlo
   have hg0 : max g 0 ≤ slotStart r Q.slot := by linarith only [hgQ, hΔ]
-  have hSlow := olderSlowCarry_iff.mp hSlow
   -- the proposer's read is ready: the catch-up (19 delays) has elapsed since GST by ts(Q.slot)
   have hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i) := by
     have hti : evtTime r i = slotStart r Q.slot := Proposed.evtTime_eq_slotStart hQ.1
@@ -396,8 +394,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
   obtain ⟨hσ1, hgσ, -, hCHB⟩ := seedFloor_of_window hh hg hBs₀
   have hSR := statusReadyInput_writtenAny hh hnet hbH hCHB hσ1 hgσ
   exact heads_target_proposal_of_carries hh hnet hwindow hg hQ hmarg hQN
-    (olderSlowCarry_of_window_status hh hnet hbH hwindow hg
-      (horizon_faults_below_intersection hh.2.2.2.1.1) hB hBs₀ hcastsB hQ (by omega) hBQ)
+    (olderSlowCarryEff_of_raw hv (olderSlowCarry_of_window_status hh hnet hbH hwindow hg
+      (horizon_faults_below_intersection hh.2.2.2.1.1) hB hBs₀ hcastsB hQ (by omega) hBQ))
     (fastLocksComparableEff_of_raw hv hnc (fastLocksComparable_of_carry hv hnc hBeacon
       (olderFastStatusCarry_of_window hh hnet hbH hwindow hg hB hBs₀ hcastsB hSD hSR hQ (by omega)
         hBQ)

@@ -268,6 +268,8 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalAboveVotes",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerCoverVotes",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowProposerSupply",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowWarmCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowPendingAnchor",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalLockLines",
@@ -291,6 +293,7 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyReadExtension",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotCover",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.RecordLockSeedProof",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotFullPreCutoff",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadFrameProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyInvariantAssembly",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.EarlyReadCover",
@@ -305,6 +308,7 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ConfWalkDomain",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowSlowCarryEff",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlinePrefixWindow",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OlderFastStatusWindow",
@@ -328,7 +332,7 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
-reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it); ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun; WarmLine only through the proposer-cover lemmas; WindowProposerSupply through ProposerSeats, OlderFastStatus and StatusReadinessRun, not through FollowSource."
+reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it); ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun; WarmLine only through the proposer-cover lemmas; WindowProposerSupply through ProposerSeats, OlderFastStatus and StatusReadinessRun, not through FollowSource; WindowSlowCarryEff through the held-window witness in WindowStatusFamily."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
@@ -1962,9 +1966,12 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerFloorVotes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowProposerSupply",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowWarmCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowPendingAnchor",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowSlowCarryEff",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlinePrefixWindow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OlderFastStatusWindow",

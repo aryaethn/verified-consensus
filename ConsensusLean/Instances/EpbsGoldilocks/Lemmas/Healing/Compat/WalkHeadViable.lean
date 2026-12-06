@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.ForkChoice
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
@@ -8,12 +9,20 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldSafety
 
 /-! # The head walk ends at a viable head, or at a parent of a viable current-slot child
 
@@ -248,12 +257,13 @@ support from at least half the committee when the lock predates the batch. -/
 theorem voter_anchor_lock {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
     (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
     (hq : q.walkDomain = some (aq, dq))
-    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree) :
+    (hΦ : FrameOK q.frame) (hBound : BoundTree q.frame.tree) :
     let s := sp.slot q.time
     let U := AC.unlock sp A q.frame q.time q.heads (s - 1)
     aq = ⟨q.frame.F.root, .pending⟩ ∨ ∃ l ∈ U.locks, Extends q.frame aq l.target ∧
+      (∃ B ∈ q.frame.tree, B.root = aq.root) ∧
       ∃ L ∈ A.locks, s ≤ L.expiry ∧ l.slot = L.slot ∧
-        (l.target = ⟨q.frame.F.root, .pending⟩ ∨ Extends q.frame l.target L.target) ∧
+        Extends q.frame aq L.target ∧
         ∀ b : Node, Extends q.frame ⟨q.frame.F.root, .pending⟩ b →
           ∀ H : Finset (Fin sp.n), sp.committeeSize ≤ 2 * H.card →
             (∀ k ∈ H, ∃ v ∈ q.heads.support, v ∈ q.heads.held ∧ v.signer = k ∧
@@ -264,17 +274,59 @@ theorem voter_anchor_lock {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
   have ha' : aq = AC.anchor sp U q.frame q.time := by rw [ha.2.1, ← ha.1]
   rcases AC.anchor_cases (A := U) (sp := sp) (Φ := q.frame) (t := q.time) with hf | ⟨m, hm, hma⟩
   · exact Or.inl (ha'.trans hf)
+  have hr : ∃ B ∈ q.frame.tree, B.root = aq.root := (hma.trans ha'.symm) ▸ AC.live_root hm
   obtain ⟨l, hl, -, -, -, -, -, -, hml⟩ := AC.mem_live hm
   obtain ⟨k, hk, hlk, -, -, hkeep, hmove⟩ := AC.unlock_locks hl
   obtain ⟨L, hL, he, -, hkL, -, -, -, hkT⟩ := AC.mem_live hk
   have hal : Extends q.frame aq l.target := (hma.trans ha'.symm) ▸ hml
-  refine Or.inr ⟨l, hl, hal, L, hL, he, hlk.trans hkL, ?_, ?_⟩
+  have hRoot := hΦ.coherent.1
+  refine Or.inr ⟨l, hl, hal, hr, L, hL, he, hlk.trans hkL, ?_, ?_⟩
   · rcases lt_or_ge k.slot (s - 1) with hb | hb
-    · exact (hmove hb).imp_right fun ⟨_, rfl, _, h, _⟩ => h.trans hkT
-    · exact Or.inr (hkeep hb ▸ hkT)
+    · rcases hmove hb with hf | ⟨_, rfl, _, h, _⟩
+      · have haq := extends_antisymm hΦ.finite hRoot (hf ▸ hal)
+          (anchored_of_bound hΦ.rooted.2 hBound hr)
+        rw [haq]
+        exact (anchored_of_bound hΦ.rooted.2 hBound (AC.live_root hk)).trans hkT
+      · exact hal.trans (h.trans hkT)
+    · exact hal.trans (hkeep hb ▸ hkT)
   · intro b hFb H hH hVotes hLt
     have hls : l.slot < s - 1 := (hlk.trans hkL).symm ▸ hLt
     exact comparable_of_extends hRoot (AC.unlock_comparable hRoot hFb H hH hVotes hl hls) hal
+
+open Goldilocks.AC (ACParams) in
+/-- For a non-floor anchor, it suffices to cover the line of its stored lock. When the lock
+names EMPTY and predates a batch with half-committee FULL support, coverage needs to reach
+only PENDING: an anchor below EMPTY cannot stay there and be comparable with FULL. -/
+theorem voter_anchor_in_domain_of_lock_lines {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
+    (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq)) (hΦ : FrameOK q.frame) (hBound : BoundTree q.frame.tree)
+    (hne : aq ≠ ⟨q.frame.F.root, .pending⟩)
+    (hLines : ∀ L ∈ A.locks, sp.slot q.time ≤ L.expiry → Extends q.frame aq L.target →
+      (∀ x, Extends q.frame x L.target → dq x) ∨
+        ∃ B ∈ q.frame.tree, L.target = ⟨B.root, .empty⟩ ∧ L.slot < sp.slot q.time - 1 ∧
+          (∃ H : Finset (Fin sp.n), sp.committeeSize ≤ 2 * H.card ∧
+            ∀ k ∈ H, ∃ v ∈ q.heads.support, v ∈ q.heads.held ∧ v.signer = k ∧
+              Extends q.frame ⟨B.root, .full⟩ v.target) ∧
+          (∀ x, Extends q.frame x ⟨B.root, .pending⟩ → dq x)) :
+    dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq) := by
+  obtain ⟨l, -, -, ⟨C, hC, hCr⟩, L, hL, he, -, haL, hCmp⟩ :=
+    (voter_anchor_lock hA hq hΦ hBound).resolve_left hne
+  have hp : Extends q.frame ⟨aq.root, .pending⟩ aq := by
+    cases aq with
+    | mk u s =>
+      change C.root = u at hCr
+      rw [← hCr]
+      exact split_extends hC .pending s (fun h => (h rfl).elim)
+  rcases hLines L hL he haL with h | ⟨B, hB, hT, hS, ⟨H, hH, hVotes⟩, h⟩
+  · exact ⟨h _ (hp.trans haL), Or.inr (h _ haL)⟩
+  have hBelow : Extends q.frame aq ⟨B.root, .pending⟩ := by
+    rcases extends_split_cases (by decide) (hT ▸ haL) with hEq | hBelow
+    · have hF := anchored_of_bound hΦ.rooted.2 hBound (y := ⟨B.root, .full⟩) ⟨B, hB, rfl⟩
+      rcases hCmp _ hF H hH hVotes hS with hC | hC <;> rw [hEq] at hC
+      · cases split_exclusive hΦ.coherent.1 hB (by decide) hC .refl (by decide)
+      · cases split_exclusive hΦ.coherent.1 hB (by decide) hC .refl (by decide)
+    · exact hBelow
+  exact ⟨h _ (hp.trans hBelow), Or.inr (h _ hBelow)⟩
 
 open Goldilocks.AC (ACParams ETime) in
 open Classical in
@@ -351,23 +403,58 @@ theorem older_binding_in_voter_domain {sp : ACParams} {q : Tally sp.n}
   | full => exact Or.inl hsDomain
   | empty => exact Or.inr hsDomain
 
-/-- **Cast viability from the non-floor anchor case.** The logged receipt state supplies
-availability and the finalized-floor case as facts about the recorded domain. The walk itself
-may be replayed on the presentation state, without identifying its receipt pools with the
-logged state's. -/
+open FGProjection.RunCuts in
+/-- The cast frame has a viable head: an attained maximum-height block is viable and FG
+attestation safety places it above the frame's finalized block. -/
+theorem cast_viableHeads_nonempty {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hc : CleanRun r)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (ha : q.emittedHead = some a) :
+    q.frame.viableHeads.Nonempty := by
+  obtain ⟨p, -, -, -, -, -, hf⟩ := cast_call_store hc.1 hq ha
+  let st := fgBeforeCall r y j p
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  obtain ⟨-, -, -, -, -, ⟨W, hW, hWh⟩, -⟩ := Store.cache_invariants _ _ _ _ hr
+  have hsub : st.tree ⊆ HeldBlocks r := fun _ h =>
+    mem_heldBlocks.mpr ⟨y, j + 1, (fgBeforeCall_tree_bounds (r := r) y j p).2 h⟩
+  have hco := held_coherent r hc.1 hc.2 (S := HeldBlocks r) subset_rfl
+  have hFW := ProtocolBlocks.F_anc_of_hmax_le_of_safe hr hr hco hsub hsub hmargin
+    (fun _ _ ha hb hk => held_atts_not_slashable r hc.1 hsub ha hb hk) hW hWh.ge
+  rw [hf]
+  exact ⟨eraseBlock W, W, ⟨hW, hFW, Store.isViable_of_hmax_le hWh.ge⟩, rfl⟩
+
+/-- **Cast viability from covered lock lines.** The logged receipt state supplies availability
+and the finalized-floor case. The lock trace supplies non-floor anchor coverage in the recorded
+domain. The walk itself may be replayed on the presentation state, without identifying its
+receipt pools or locks with those of either replay. -/
 theorem walk_beacon_viable_or_gate_of_receipts {V : Type} [Fintype V] [DecidableEq V]
-    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hc : CleanRun r)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a) (hs : 0 < a.slot)
-    (hV : q.frame.viableHeads.Nonempty)
-    (hLock : ∀ aq dq, q.walkDomain = some (aq, dq) → aq ≠ ⟨q.frame.F.root, .pending⟩ →
-      dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) :
+    (hLines : let sp := Family.params (Reads.atCut r y j)
+      ∃ U, WalkInput sp q false U ∧ ∀ aq dq, q.walkDomain = some (aq, dq) →
+        ∀ L ∈ U.locks, sp.slot q.time ≤ L.expiry → Extends q.frame aq L.target →
+          (∀ x, Extends q.frame x L.target → dq x) ∨
+            ∃ B ∈ q.frame.tree, L.target = ⟨B.root, .empty⟩ ∧ L.slot < sp.slot q.time - 1 ∧
+              (∃ H : Finset (Fin sp.n), sp.committeeSize ≤ 2 * H.card ∧
+                ∀ k ∈ H, ∃ v ∈ q.heads.support, v ∈ q.heads.held ∧ v.signer = k ∧
+                  Extends q.frame ⟨B.root, .full⟩ v.target) ∧
+              (∀ x, Extends q.frame x ⟨B.root, .pending⟩ → dq x)) :
     let sp := Family.params (Reads.atCut r y j)
     ∀ A, WalkInput sp q false A →
       let H := AC.beacon sp q.frame (AC.walk sp A q.frame q.time false).2.1
       H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
         C.parent = some H.root ∧ C.slot = sp.slot q.time := by
   intro sp A hA
+  have hv := hc.1
+  have hV := cast_viableHeads_nonempty hc hmargin hq hqa
+  obtain ⟨U, hU, hLines⟩ := hLines
   have hD : ∃ aq dq, (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
       some (aq, dq) := ⟨_, _, rfl⟩
   rw [hA] at hD
@@ -389,7 +476,7 @@ theorem walk_beacon_viable_or_gate_of_receipts {V : Type} [Fintype V] [Decidable
     · subst aq
       exact ⟨floor_in_voter_domain hR hD hΦ hV
         (fun W hW hw => (hEarly W hW hw).1 _ hΦ.rooted.1 (hΦ.rooted.2 W hW)), Or.inl rfl⟩
-    · exact hLock aq dq hD hf
+    · exact voter_anchor_in_domain_of_lock_lines hU hD hΦ hBind hf (hLines aq dq hD)
   · exact fun _ hB hd hnv hold =>
       older_binding_in_voter_domain hR hD hΦ.coherent hBind hready hEarly hB hd hnv hold
 
