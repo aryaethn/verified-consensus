@@ -443,6 +443,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotC
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotLock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeenKnown
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyInvariantAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyReadExtension
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
