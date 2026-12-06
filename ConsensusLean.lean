@@ -361,6 +361,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Opera
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.OwnCarrier
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.OwnCarrierBoundary
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PoolAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriven
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Projection

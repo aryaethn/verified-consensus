@@ -1,12 +1,12 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierTiming
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.OwnCarrierBoundary
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledCuts
 
 public section
 
 namespace Consensus.Goldilocks.Dynasty.Simulation
 
-open Shape Goldilocks.AsChainShape Blocks
+open Shape Goldilocks.AsChainShape Goldilocks.Simulation Blocks
 open Consensus.Model (pubOf protoOf)
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
@@ -14,9 +14,9 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
 
-/-- The block identified by the scheduled proposal's actual fields is carried
-at the same slot time. Admission and release guards come from the native run. -/
-theorem scheduled_accepted_carrier_released (hv : rho.ExecutionValid)
+/-- A healthy selected proposal supplies a same-tick carrier, its actual
+post-event source holdings, and exact accepted-child decoding. -/
+theorem scheduled_accepted_carrier_source (hv : rho.ExecutionValid)
     (hcol : ¬ rho.HashCollision) {v : V} {i s : Nat} (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
@@ -37,8 +37,12 @@ theorem scheduled_accepted_carrier_released (hv : rho.ExecutionValid)
     (hroot : B.root = taggedRoot S.genesisRoot
       (rho.hash (headerOf (S.params (pubOf E) hn) B))) :
     ∃ parent : Option (Wire (Fintype.card V) S.vote),
-      rho.releases v (forwardObj (S.params (pubOf E) hn) (rho.ownKey v)
-        ((S.params (pubOf E) hn).ts s) parent B) ((S.params (pubOf E) hn).ts s) := by
+      let c := forwardObj (S.params (pubOf E) hn) (rho.ownKey v)
+        ((S.params (pubOf E) hn).ts s) parent B
+      rho.releases v c ((S.params (pubOf E) hn).ts s) ∧
+        CarrierBlocks (stateAt S P rho hn v (i + 1)).fg.tree c ∧
+        decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash c) c =
+          some (rho.ownKey v, (S.params (pubOf E) hn).ts s, parent, B) := by
   let sp := S.params (pubOf E) hn
   let pre := proposalPrefix S P rho v i (sp.ts s)
   let st := pre.st.1 hn
@@ -90,7 +94,7 @@ theorem scheduled_accepted_carrier_released (hv : rho.ExecutionValid)
     (hrel' ▸ List.mem_singleton_self (blockObj sp B))
   obtain ⟨next, ha⟩ := scheduled_proposal_admitted S P rho hn hv hcol hs he hsel hh
     hp hobs hroot hslot hparent hatts
-  apply scheduled_recording_carrier_released S P rho hn hv hs he hsel
+  apply scheduled_recording_carrier_source S P rho hn hv hs he hsel
     (blockObj sp B) B hcand hg.1 hg.2
   dsimp only
   rw (config := { transparency := .default })
@@ -116,6 +120,35 @@ theorem scheduled_accepted_carrier_released (hv : rho.ExecutionValid)
   rw [show (((protoOf (compiled (AsChainShape.goldilocks S P)) E).act pre.st
       (.propose s hs)).1.1 hn).node.fg = st.fg from hfg, ha]
   exact List.mem_cons_self
+
+/-- The block identified by the scheduled proposal's actual fields is carried
+at the same slot time. Admission and release guards come from the native run. -/
+theorem scheduled_accepted_carrier_released (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision) {v : V} {i s : Nat} (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (hh : v ∉ rho.faultyAt ((S.params (pubOf E) hn).ts s))
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
+    (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
+      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((S.params (pubOf E) hn).ts s)).2 = some (d, p))
+    (B : Blk (S.params (pubOf E) hn)) (hslot : B.slot = s)
+    (hprop : B.proposer = rho.ownKey v) (hparent : B.parent = some d.head.root)
+    (hinput : B.input = encodeTxs
+      (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.2)
+    (hatts : B.fgPayload = ((proposalPrefix S P rho v i
+      ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.proposalAttestations d.head)
+    (hpay : B.acPayload = p)
+    (hroot : B.root = taggedRoot S.genesisRoot
+      (rho.hash (headerOf (S.params (pubOf E) hn) B))) :
+    ∃ parent : Option (Wire (Fintype.card V) S.vote),
+      rho.releases v (forwardObj (S.params (pubOf E) hn) (rho.ownKey v)
+        ((S.params (pubOf E) hn).ts s) parent B) ((S.params (pubOf E) hn).ts s) := by
+  obtain ⟨parent, hrel, _, _⟩ := scheduled_accepted_carrier_source S P rho hn hv hcol
+    hs he hsel hh hp B hslot hprop hparent hinput hatts hpay hroot
+  exact ⟨parent, hrel⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
