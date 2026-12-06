@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accounta
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CountedCrossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
 
 public section
@@ -373,6 +374,81 @@ theorem projectedFG_upTo_replay {V : Type} [Fintype V] [DecidableEq V] {E : Env 
       Simulation.nativeTrace_time_mono S P rho hn hv) v k (d := d)
   rw [hs, Simulation.nativeFGTrace_state]
   exact native_store_entry_replay S P rho hn v i r
+
+/-- Shared blocks in two reachable stores have the same complete ancestry
+when roots identify blocks across their union. The readers need not coincide. -/
+theorem stores_shared_chain {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {sx sz : Store P ACP R}
+    (hx : Store.Reachable encode acp₀ sx) (hz : Store.Reachable encode acp₀ sz)
+    (hinj : Set.InjOn Block.root (sx.toStore.tree ∪ sz.toStore.tree))
+    {B : NodeBlock P ACP} (hBx : B ∈ sx.toStore.tree) (hBz : B ∈ sz.toStore.tree) :
+    sx.chains B.root = sz.chains B.root := by
+  have hg := Store.genesis_anc hx hBx
+  induction hg with
+  | refl => exact (Store.genesis_tables hx).1.trans (Store.genesis_tables hz).1.symm
+  | @tail X Y _ edge ih =>
+    obtain ⟨hXx, hYx, hp⟩ := edge
+    have hXz : X ∈ sz.toStore.tree := by
+      rcases Relation.ReflTransGen.cases_tail (Store.genesis_anc hz hBz) with he | ⟨Z, _, e⟩
+      · rw [he] at hp
+        cases hp
+      · have heq : Z = X := hinj (Or.inr e.1) (Or.inl hXx)
+          (Option.some.inj (e.2.2.symm.trans hp))
+        exact heq ▸ e.1
+    rcases Store.block_origin hx hYx with ⟨he, _⟩ | ⟨pr, hpar, _, hc, _⟩
+    · rw [he] at hp
+      cases hp
+    rcases Store.block_origin hz hBz with ⟨he, _⟩ | ⟨qr, hpar', _, hd, _⟩
+    · rw [he] at hp
+      cases hp
+    rw [hp, Option.some.injEq] at hpar hpar'
+    rw [hc, hd, ← hpar, ← hpar', ih hXx hXz]
+
+/-- Replay determinism gives equality of the complete stored chain state,
+not just the height or the installed index. -/
+theorem stores_shared_state {P : Params} {ACP : Type} {R : Registry P.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {sx sz : Store P ACP R}
+    (hx : Store.Reachable encode acp₀ sx) (hz : Store.Reachable encode acp₀ sz)
+    (hinj : Set.InjOn Block.root (sx.toStore.tree ∪ sz.toStore.tree))
+    {B : NodeBlock P ACP} (hBx : B ∈ sx.toStore.tree) (hBz : B ∈ sz.toStore.tree) :
+    sx.chainState B.root = sz.chainState B.root := by
+  have h := Store.chains_replay hx B.root
+  rw [stores_shared_chain hx hz hinj hBx hBz, Store.chains_replay hz B.root] at h
+  exact (Option.some.inj h).symm
+
+/-- Full FG state agreement on shared blocks at arbitrary honest readers and
+native micro-cuts. No ordering or equality of the readers or cuts is assumed. -/
+theorem native_stores_shared_sigma {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    (v w : Fin (Fintype.card V)) (i k : Nat)
+    (hv' : rho.key v ∉ rho.faultyAt ((Simulation.nativeTrace S P rho hn).time i))
+    (hw : rho.key w ∉ rho.faultyAt ((Simulation.nativeTrace S P rho hn).time k))
+    {B : AsChainShape.Blk (S.params (Model.pubOf E) hn)}
+    (hBv : B ∈ ((Simulation.nativeTrace S P rho hn).state v i).fg.tree)
+    (hBw : B ∈ ((Simulation.nativeTrace S P rho hn).state w k).fg.tree) :
+    ((Simulation.nativeTrace S P rho hn).state v i).fg.σ B.root =
+      ((Simulation.nativeTrace S P rho hn).state w k).fg.σ B.root := by
+  have inj := Simulation.projectedTrace_honest_blocks_root_injective S P rho hn hv hcol
+  have held (y : Fin (Fintype.card V)) (j : Nat)
+      (hh : rho.key y ∉ rho.faultyAt ((Simulation.nativeTrace S P rho hn).time j)) :
+      ((Simulation.nativeTrace S P rho hn).state y j).fg.tree ⊆
+        (projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {x | rho.key x ∉ rho.faultyAt t}) := by
+    intro X hx
+    refine ⟨y, j, (Simulation.nativeTrace S P rho hn).time j, ?_, ?_, hh, ?_⟩
+    · exact Simulation.nativeTrace_time_nonneg S P rho hn hv j
+    · intro l hl
+      simpa only [projectedTrace_time] using
+        Simulation.nativeTrace_time_mono S P rho hn hv hl.le
+    · rw [projectedTrace_state, Simulation.project_eq]
+      exact hx
+  have state := stores_shared_state
+    (Simulation.nativeTrace_store_reachable S P rho hn v i)
+    (Simulation.nativeTrace_store_reachable S P rho hn w k)
+    (inj.mono (Set.union_subset (held v i hv') (held w k hw))) hBv hBw
+  exact congrArg ChainState.toChainState state
 
 end Consensus.Goldilocks.Dynasty
 end
