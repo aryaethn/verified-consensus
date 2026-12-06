@@ -365,32 +365,62 @@ theorem confRecord_iff {b z : Time} {P : Node → Nat → Prop} {x : Node} :
     ConfRecord r b z P x ↔ ∃ v e p m, ConfirmedEventAt r v e p x m ∧ b < evtTime r e ∧
       evtTime r e ≤ z ∧ r.2.point.HonestAt v (evtTime r e) ∧ P x m := Iff.rfl
 
-/-- **The healed readers' source family**: nodes below reset sources, and post-base confirmation
-outputs. -/
-def HealedQ (r : (epbsSystem ep V).Run) (g b z : Time) (P : Node → Nat → Prop) (x : Node) :
-    Prop :=
-  RefinedSourceOf r (ResetSources r g z) x ∨ ConfRecord r b z P x
+/-- **The healed readers' source family**: nodes below reset sources, post-base confirmation
+outputs (in `(b, z]`, with `P`), and pre-base confirmation outputs (in `(b', b]`, with `P'`). -/
+def HealedQ (r : (epbsSystem ep V).Run) (g b z : Time) (P : Node → Nat → Prop) (b' : Time)
+    (P' : Node → Nat → Prop) (x : Node) : Prop :=
+  RefinedSourceOf r (ResetSources r g z) x ∨ ConfRecord r b z P x ∨ ConfRecord r b' b P' x
 
-theorem healedQ_iff {g b z : Time} {P : Node → Nat → Prop} {x : Node} :
-    HealedQ r g b z P x ↔ RefinedSourceOf r (ResetSources r g z) x ∨ ConfRecord r b z P x :=
+theorem healedQ_iff {g b z b' : Time} {P P' : Node → Nat → Prop} {x : Node} :
+    HealedQ r g b z P b' P' x ↔ RefinedSourceOf r (ResetSources r g z) x ∨ ConfRecord r b z P x ∨
+      ConfRecord r b' b P' x :=
   Iff.rfl
 
+/-- **Named input: same-slot pre-base confirmation outputs are comparable.** A pre-base output
+`x` (in `(b', b]`, with `P'`) is comparable with every output `x'` of the same slot in `(b', z]`
+that has `P'` if it is at or before `b` and `P` if it is after. -/
+def PreSameSlotComparable (r : (epbsSystem ep V).Run) (b' b z : Time)
+    (P' P : Node → Nat → Prop) : Prop :=
+  ∀ v e p x v' e' p' x' m, ConfirmedEventAt r v e p x m → ConfirmedEventAt r v' e' p' x' m →
+    b' < evtTime r e → evtTime r e ≤ b → r.2.point.HonestAt v (evtTime r e) → P' x m →
+    b' < evtTime r e' → evtTime r e' ≤ z → r.2.point.HonestAt v' (evtTime r e') →
+    (evtTime r e' ≤ b → P' x' m) → (b < evtTime r e' → P x' m) → NodesComparable r x x'
+
+theorem preSameSlotComparable_iff {b' b z : Time} {P' P : Node → Nat → Prop} :
+    PreSameSlotComparable r b' b z P' P ↔
+    ∀ v e p x v' e' p' x' m, ConfirmedEventAt r v e p x m → ConfirmedEventAt r v' e' p' x' m →
+      b' < evtTime r e → evtTime r e ≤ b → r.2.point.HonestAt v (evtTime r e) → P' x m →
+      b' < evtTime r e' → evtTime r e' ≤ z → r.2.point.HonestAt v' (evtTime r e') →
+      (evtTime r e' ≤ b → P' x' m) → (b < evtTime r e' → P x' m) → NodesComparable r x x' :=
+  Iff.rfl
+
+/-- The carried facts of a confirmation output of slot `m` (the clauses of `CarriedOn`). -/
+private def Carried (r : (epbsSystem ep V).Run) (g z : Time) (x : Node) (m e : Nat) : Prop :=
+  (∃ c j, EmittedAt r c j ∧ c.slot = m ∧ r.2.cutTime (j + 1) ≤ evtTime r e ∧
+      RunExtends r x c.target) ∧
+    (∀ c j, EmittedAt r c j → m < c.slot → r.2.cutTime (j + 1) ≤ z → RunExtends r x c.target) ∧
+    (∀ l n, ResetSources r g z l n → l.slot ≤ m → NodesComparable r l.target x)
+
+private theorem carried_of {g z lo hi : Time} {P : Node → Nat → Prop}
+    (hCC : CarriedOn r g z lo hi P) {x : Node} (hx : ConfRecord r lo hi P x) :
+    ∃ m e, Carried r g z x m e ∧ evtTime r e ≤ hi := by
+  obtain ⟨v, e, p, m, hxm, hb, hz, hon, hP⟩ := hx
+  exact ⟨m, e, hCC v e p x m hxm hb hz hon hP, hz⟩
+
 set_option backward.isDefEq.respectTransparency false in
-/-- A reset source and a post-base confirmation output are comparable (`CarriedOn` from the
-base `b`: the comparison clause for sources of slot at most the confirmation's, the
-carry clause through a later source's counted ballot otherwise). -/
-private theorem source_record_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {P : Node → Nat → Prop} (hCC : CarriedOn r g z b z P)
-    {l : Lock} {n : Nat} (hl : ResetSources r g z l n) {x : Node} (hx : ConfRecord r b z P x) :
-    NodesComparable r l.target x := by
+/-- A reset source and a carried confirmation output are comparable (the comparison clause for
+sources of slot at most the confirmation's, the carry clause through a later source's counted
+ballot otherwise). -/
+private theorem source_carried_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {l : Lock} {n : Nat} (hl : ResetSources r g z l n) {x : Node}
+    {m e : Nat} (hx : Carried r g z x m e) : NodesComparable r l.target x := by
   have hΔ := r.1.ΔAC_pos
   have hgσ : g ≤ 4 * r.1.ΔAC * ((g / (4 * r.1.ΔAC)).toNat + 2 : Nat) :=
     (g_lt_slot_start g _ (by positivity)).le.trans
       (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.le_succ _) (by positivity))
   have hF₂ := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hgσ
-  obtain ⟨v, e, p, m, hxm, hb, hz, hon, hP⟩ := hx
-  obtain ⟨-, hcarry, hcmp⟩ := hCC v e p x m hxm hb hz hon hP
+  obtain ⟨-, hcarry, hcmp⟩ := hx
   by_cases hlm : l.slot ≤ m
   · exact hcmp l n hl hlm
   obtain ⟨-, c, j, hjn, hc, hcs, hlc, -⟩ :=
@@ -398,69 +428,104 @@ private theorem source_record_comparable (hv : (epbsSystem ep V).Valid r) [Nonem
   have hjz : r.2.cutTime (j + 1) ≤ z := (cutTime_le hv (by omega) hl.2.1).trans hl.2.2
   exact nodesComparable_of_common hv hnc hlc (hcarry c j hc (by omega) hjz)
 
-/-- Two post-base confirmation outputs are comparable: of different slots through the later one's
-honest supporter, above the earlier one by its carry clause; of one slot by the same-slot clause
-(stratified by the confirmation's slot, not its event time). -/
-private theorem record_record_comparable (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop}
-    (hCC : CarriedOn r g z b z P) (hS : SameSlotConfirmationsComparable r b z P) {x x' : Node}
-    (hx : ConfRecord r b z P x)
-    (hx' : ConfRecord r b z P x') : NodesComparable r x x' := by
-  obtain ⟨v, e, p, m, hxm, hb, hz, hon, hP⟩ := hx
-  obtain ⟨v', e', p', m', hxm', hb', hz', hon', hP'⟩ := hx'
-  have C := hCC v e p x m hxm hb hz hon hP
-  have C' := hCC v' e' p' x' m' hxm' hb' hz' hon' hP'
-  rcases lt_trichotomy m m' with hlt | heq | hgt
+/-- Two carried confirmation outputs of different slots are comparable, through the later one's
+honest supporter, above the earlier one by its carry clause. -/
+private theorem carried_carried_comparable (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {x x' : Node} {m e m' e' : Nat}
+    (C : Carried r g z x m e) (C' : Carried r g z x' m' e') (hz : evtTime r e ≤ z)
+    (hz' : evtTime r e' ≤ z) (hne : m ≠ m') : NodesComparable r x x' := by
+  rcases lt_or_gt_of_ne hne with hlt | hgt
   · obtain ⟨c, j, hc, hcs, hcj, hxc⟩ := C'.1
     exact nodesComparable_of_common hv hnc (C.2.1 c j hc (hcs ▸ hlt) (hcj.trans hz')) hxc
-  · subst heq
-    exact hS v e p x v' e' p' x' m hxm hxm' hb hz hon hP hb' hz' hon' hP'
   · obtain ⟨c, j, hc, hcs, hcj, hxc⟩ := C.1
     exact nodesComparable_of_common hv hnc hxc (C'.2.1 c j hc (hcs ▸ hgt) (hcj.trans hz))
 
 /-- **Members of the widened family are compatible** (`resetSources_compatible`,
-`source_record_comparable`, `record_record_comparable`). -/
+`source_carried_comparable`, `carried_carried_comparable`, and the same-slot inputs), given the
+carry on the post-base window `(b, z]` and on the pre-base window `(b', b]`. -/
 theorem healedQ_compatible (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b b' : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    {P : Node → Nat → Prop} (hCC : CarriedOn r g z b z P)
-    (hS : SameSlotConfirmationsComparable r b z P) {a a' : Node}
-    (ha : HealedQ r g b z P a) (ha' : HealedQ r g b z P a') : CompatibleNodes r a a' := by
-  have below : ∀ {s x : Node}, RefinedSourceOf r (ResetSources r g z) s → ConfRecord r b z P x →
-      NodesComparable r s x := by
+    {P P' : Node → Nat → Prop} (hb'b : b' ≤ b) (hbz : b ≤ z) (hCC : CarriedOn r g z b z P)
+    (hS : SameSlotConfirmationsComparable r b z P) (hCC' : CarriedOn r g z b' b P')
+    (hS' : PreSameSlotComparable r b' b z P' P) {a a' : Node}
+    (ha : HealedQ r g b z P b' P' a) (ha' : HealedQ r g b z P b' P' a') :
+    CompatibleNodes r a a' := by
+  have symm {x y : Node} (h : NodesComparable r x y) : NodesComparable r y x :=
+    nodesComparable_iff.mpr (nodesComparable_iff.mp h).symm
+  have below : ∀ {s x : Node}, RefinedSourceOf r (ResetSources r g z) s →
+      (ConfRecord r b z P x ∨ ConfRecord r b' b P' x) → NodesComparable r s x := by
     intro s x hs hx
+    have hC : ∃ m e, Carried r g z x m e := by
+      rcases hx with hx | hx
+      · obtain ⟨m, e, h, -⟩ := carried_of hCC hx; exact ⟨m, e, h⟩
+      · obtain ⟨m, e, h, -⟩ := carried_of hCC' hx; exact ⟨m, e, h⟩
+    obtain ⟨m, e, hC⟩ := hC
     obtain ⟨L, n, hL, hsL⟩ := refinedSourceOf_iff.mp hs
-    rcases nodesComparable_iff.mp (source_record_comparable hv hnc hD hCC hL hx) with h | h
+    rcases nodesComparable_iff.mp (source_carried_comparable hv hnc hD hL hC) with h | h
     · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hsL h))
     · exact nodesComparable_of_common hv hnc hsL h
+  have two : ∀ {x x' : Node}, (ConfRecord r b z P x ∨ ConfRecord r b' b P' x) →
+      (ConfRecord r b z P x' ∨ ConfRecord r b' b P' x') → NodesComparable r x x' := by
+    intro x x' hx hx'
+    rcases hx with ⟨v, e, p, m, hxm, hb, hz, hon, hP⟩ | ⟨v, e, p, m, hxm, hb, hz, hon, hP⟩ <;>
+      rcases hx' with ⟨v', e', p', m', hxm', hb', hz', hon', hP'⟩ |
+        ⟨v', e', p', m', hxm', hb', hz', hon', hP'⟩
+    · have C := hCC v e p x m hxm hb hz hon hP
+      have C' := hCC v' e' p' x' m' hxm' hb' hz' hon' hP'
+      by_cases hm : m = m'
+      · subst hm
+        exact hS v e p x v' e' p' x' m hxm hxm' hb hz hon hP hb' hz' hon' hP'
+      · exact carried_carried_comparable hv hnc C C' hz hz' hm
+    · have C := hCC v e p x m hxm hb hz hon hP
+      have C' := hCC' v' e' p' x' m' hxm' hb' hz' hon' hP'
+      by_cases hm : m = m'
+      · subst hm
+        exact symm (hS' v' e' p' x' v e p x m hxm' hxm hb' hz' hon' hP'
+          (lt_of_le_of_lt hb'b hb) hz hon (fun h => absurd hb (not_lt.mpr h)) fun _ => hP)
+      · exact carried_carried_comparable hv hnc C C' hz (hz'.trans hbz) hm
+    · have C := hCC' v e p x m hxm hb hz hon hP
+      have C' := hCC v' e' p' x' m' hxm' hb' hz' hon' hP'
+      by_cases hm : m = m'
+      · subst hm
+        exact hS' v e p x v' e' p' x' m hxm hxm' hb hz hon hP (lt_of_le_of_lt hb'b hb') hz' hon'
+          (fun h => absurd hb' (not_lt.mpr h)) fun _ => hP'
+      · exact carried_carried_comparable hv hnc C C' (hz.trans hbz) hz' hm
+    · have C := hCC' v e p x m hxm hb hz hon hP
+      have C' := hCC' v' e' p' x' m' hxm' hb' hz' hon' hP'
+      by_cases hm : m = m'
+      · subst hm
+        exact hS' v e p x v' e' p' x' m hxm hxm' hb hz hon hP hb' (hz'.trans hbz) hon'
+          (fun _ => hP') fun h => absurd hz' (not_le.mpr h)
+      · exact carried_carried_comparable hv hnc C C' (hz.trans hbz) (hz'.trans hbz) hm
   rcases ha with ha | ha <;> rcases ha' with ha' | ha'
   · exact resetSources_compatible hv hnc hD hAdm ha ha'
   · exact nodesComparable_iff.mp (below ha ha')
   · exact (nodesComparable_iff.mp (below ha' ha)).symm
-  · exact nodesComparable_iff.mp (record_record_comparable hv hnc hCC hS ha ha')
+  · exact nodesComparable_iff.mp (two ha ha')
 
 /-- **Named input: a non-floor tip whose record predates the base is covered.** At a ready cut in
 `(d, z]` whose confirmed tip is not the floor and whose record is the genesis record or was last
 written at an event at or before the base `b`, the tip is below a member of the widened family. -/
-def PreBaseTipCovered (r : (epbsSystem ep V).Run) (g b z d : Time) (P : Node → Nat → Prop) :
-    Prop :=
+def PreBaseTipCovered (r : (epbsSystem ep V).Run) (g b z d : Time) (P : Node → Nat → Prop)
+    (b' : Time) (P' : Node → Nat → Prop) : Prop :=
   ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
     confirmedReadAtCut r v i ≠ ⟨(Reads.atCut r v i).node.fg.F.root, .pending⟩ →
     ((Reads.atCut r v i).node.ac.latestConfirmed = ⟨ep.genesisRoot, .pending⟩ ∨
       ∃ a < i, evtTime r a ≤ b ∧ ∃ (p : Nat) (en : LogEntry (Family.params (Reads.atCut r v a))),
         (eventLog r v a)[p]? = some en ∧ ∃ ℓ, en.cut = .ac ℓ ∧
           Compat.RecordWrite en ℓ (evtTime r a) (Reads.atCut r v i).node.ac.latestConfirmed) →
-    ∃ q, HealedQ r g b z P q ∧ RunExtends r (confirmedReadAtCut r v i) q
+    ∃ q, HealedQ r g b z P b' P' q ∧ RunExtends r (confirmedReadAtCut r v i) q
 
-theorem preBaseTipCovered_iff {g b z d : Time} {P : Node → Nat → Prop} :
-    PreBaseTipCovered r g b z d P ↔
+theorem preBaseTipCovered_iff {g b z d b' : Time} {P P' : Node → Nat → Prop} :
+    PreBaseTipCovered r g b z d P b' P' ↔
     ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
       confirmedReadAtCut r v i ≠ ⟨(Reads.atCut r v i).node.fg.F.root, .pending⟩ →
       ((Reads.atCut r v i).node.ac.latestConfirmed = ⟨ep.genesisRoot, .pending⟩ ∨
         ∃ a < i, evtTime r a ≤ b ∧ ∃ (p : Nat) (en : LogEntry (Family.params (Reads.atCut r v a))),
           (eventLog r v a)[p]? = some en ∧ ∃ ℓ, en.cut = .ac ℓ ∧
             Compat.RecordWrite en ℓ (evtTime r a) (Reads.atCut r v i).node.ac.latestConfirmed) →
-      ∃ q, HealedQ r g b z P q ∧ RunExtends r (confirmedReadAtCut r v i) q := Iff.rfl
+      ∃ q, HealedQ r g b z P b' P' q ∧ RunExtends r (confirmedReadAtCut r v i) q := Iff.rfl
 
 /-- A record write is a confirmation event of its writer, with its slot. -/
 private theorem confirmedEventAt_of_recordWrite {v : V} {a p : Nat}
@@ -478,13 +543,13 @@ the floor (`floor_refinedSource`); a non-floor tip below its record
 itself a post-base confirmation output when its last writer is after the base (with `P` there,
 `hP`), or covered by `PreBaseTipCovered` otherwise. -/
 theorem healedTip_covered (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) {P : Node → Nat → Prop}
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d b' : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {P P' : Node → Nat → Prop}
     (hP : ∀ v e p x m, ConfirmedEventAt r v e p x m → b < evtTime r e → evtTime r e ≤ z →
       r.2.point.HonestAt v (evtTime r e) → P x m)
-    (hPre : PreBaseTipCovered r g b z d P) {v : V} {i : Nat} (hvi : ReadyCut r v i)
+    (hPre : PreBaseTipCovered r g b z d P b' P') {v : V} {i : Nat} (hvi : ReadyCut r v i)
     (hd : d < r.2.cutTime i) (hiz : r.2.cutTime i ≤ z) :
-    ∃ q, HealedQ r g b z P q ∧ RunExtends r (confirmedReadAtCut r v i) q := by
+    ∃ q, HealedQ r g b z P b' P' q ∧ RunExtends r (confirmedReadAtCut r v i) q := by
   have hcut : HonestCut r v i := ⟨hvi.1, hvi.2.1⟩
   by_cases hne : confirmedReadAtCut r v i = ⟨(Reads.atCut r v i).node.fg.F.root, .pending⟩
   · refine ⟨_, Or.inl (floor_refinedSource hv hnc hD hvi.1 hvi.2.1 hiz), ?_⟩
@@ -502,26 +567,29 @@ theorem healedTip_covered (hv : (epbsSystem ep V).Valid r) [Nonempty V]
   have ht : evtTime r a ≤ r.2.cutTime i := cutTime_le hv (by omega) hvi.1
   have hon : r.2.point.HonestAt v (evtTime r a) :=
     fun hf => hvi.2.1 (r.2.point.faultyAt_mono ht hf)
-  exact ⟨_, Or.inr ⟨v, a, p, m, hm, hab, ht.trans hiz, hon,
+  exact ⟨_, Or.inr <| Or.inl ⟨v, a, p, m, hm, hab, ht.trans hiz, hon,
     hP v a p _ m hm hab (ht.trans hiz) hon⟩, hx⟩
 
 /-- **The healed readers agree** (the first conjunct of `HealthyReadPoint.healed`), from
 `ConfirmationCarried` on `(d, z]`, its earlier segment `(b, d]` (`CarriedOn`), the same-slot
 overlap from `b`, the premise `P` at every post-base confirmation, and `PreBaseTipCovered`. -/
 theorem confirmedReads_compatible_of_healedQ (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d : Time} {u : Nat}
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d b' : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    {P : Node → Nat → Prop} (hCC : ConfirmationCarried r g z d P)
+    {P P' : Node → Nat → Prop} (hCC : ConfirmationCarried r g z d P)
     (hE : CarriedOn r g z b d P) (hS : SameSlotConfirmationsComparable r b z P)
+    (hb'b : b' ≤ b) (hbd : b ≤ d) (hdz : d ≤ z) (hE' : CarriedOn r g z b' b P')
+    (hS' : PreSameSlotComparable r b' b z P' P)
     (hP : ∀ v e p x m, ConfirmedEventAt r v e p x m → b < evtTime r e → evtTime r e ≤ z →
       r.2.point.HonestAt v (evtTime r e) → P x m)
-    (hPre : PreBaseTipCovered r g b z d P) {y w : V} {j k : Nat} (hyj : ReadyCut r y j)
+    (hPre : PreBaseTipCovered r g b z d P b' P') {y w : V} {j k : Nat} (hyj : ReadyCut r y j)
     (hwk : ReadyCut r w k) (hj : d < r.2.cutTime j) (hk : d < r.2.cutTime k)
     (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
   obtain ⟨a, ha, hya⟩ := healedTip_covered hv hnc hD hP hPre hyj hj hjz
   obtain ⟨a', ha', hwa'⟩ := healedTip_covered hv hnc hD hP hPre hwk hk hkz
-  rcases healedQ_compatible hv hnc hD hAdm (hE.append hCC) hS ha ha' with h | h
+  rcases healedQ_compatible hv hnc hD hAdm hb'b (hbd.trans hdz) (hE.append hCC) hS hE' hS' ha
+      ha' with h | h
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc (runExtends_trans hya h) hwa')
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hya (runExtends_trans hwa' h))
 
@@ -532,13 +600,15 @@ confirmation event of the reader at `j ≤ e < k` (vetoed regular selections inc
 post-base confirmation output, and the earlier tip is below a member of the family
 (`healedTip_covered`), so they are comparable (`healedQ_compatible`). -/
 theorem confirmedEvents_comparable_of_healedQ (hv : (epbsSystem ep V).Valid r) [Nonempty V]
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d : Time} {u : Nat}
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d b' : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    {P : Node → Nat → Prop} (hCC : ConfirmationCarried r g z d P)
+    {P P' : Node → Nat → Prop} (hCC : ConfirmationCarried r g z d P)
     (hE : CarriedOn r g z b d P) (hS : SameSlotConfirmationsComparable r b z P)
+    (hb'b : b' ≤ b) (hbd : b ≤ d) (hdz : d ≤ z) (hE' : CarriedOn r g z b' b P')
+    (hS' : PreSameSlotComparable r b' b z P' P)
     (hP : ∀ v e p x m, ConfirmedEventAt r v e p x m → b < evtTime r e → evtTime r e ≤ z →
       r.2.point.HonestAt v (evtTime r e) → P x m)
-    (hPre : PreBaseTipCovered r g b z d P) (hbd : b ≤ d)
+    (hPre : PreBaseTipCovered r g b z d P b' P')
     {v : V} {j k : Nat} (hjk : j ≤ k) (hvj : ReadyCut r v j) (hvk : ReadyCut r v k)
     (hd : d < r.2.cutTime j) (hkz : r.2.cutTime k ≤ z) :
     ∀ e, j ≤ e → e < k → ∀ p x, ConfirmedEvent r v e p x →
@@ -553,9 +623,11 @@ theorem confirmedEvents_comparable_of_healedQ (hv : (epbsSystem ep V).Valid r) [
     fun hf => hvk.2.1 (r.2.point.faultyAt_mono hek' hf)
   obtain ⟨m, hm⟩ := hx.at
   have hb : b < evtTime r e := lt_of_le_of_lt hbd hde
-  have hxQ : HealedQ r g b z P x :=
-    Or.inr ⟨v, e, p, m, hm, hb, hek'.trans hkz, hon, hP v e p x m hm hb (hek'.trans hkz) hon⟩
-  rcases healedQ_compatible hv hnc hD hAdm (hE.append hCC) hS ha hxQ with h | h
+  have hxQ : HealedQ r g b z P b' P' x :=
+    Or.inr <| Or.inl ⟨v, e, p, m, hm, hb, hek'.trans hkz, hon,
+      hP v e p x m hm hb (hek'.trans hkz) hon⟩
+  rcases healedQ_compatible hv hnc hD hAdm hb'b (hbd.trans hdz) (hE.append hCC) hS hE' hS' ha
+      hxQ with h | h
   · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hta h))
   · exact nodesComparable_of_common hv hnc hta h
 

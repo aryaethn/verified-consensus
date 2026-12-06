@@ -1320,7 +1320,9 @@ theorem healedReads_compatible_of_drained (hv : (epbsSystem ep V).Valid r) [None
     (hDom : ConfWalkDomain r z (ConfLock r b z fun _ _ => True))
     (hAnc : ConfAnchor r z (ConfLock r b z fun _ _ => True))
     (hFin : StatusFinalCase r (ConfLock r b z fun _ _ => True) z)
-    (hPre : PreBaseTipCovered r g b z d fun _ _ => True) {y w : V} {j k : Nat}
+    {b' : Time} {P' : Node → Nat → Prop} (hb'b : b' ≤ b) (hE' : CarriedOn r g z b' b P')
+    (hS' : PreSameSlotComparable r b' b z P' fun _ _ => True)
+    (hPre : PreBaseTipCovered r g b z d (fun _ _ => True) b' P') {y w : V} {j k : Nat}
     (hyj : ReadyCut r y j) (hwk : ReadyCut r w k) (hj : d < r.2.cutTime j)
     (hk : d < r.2.cutTime k) (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
@@ -1330,7 +1332,7 @@ theorem healedReads_compatible_of_drained (hv : (epbsSystem ep V).Valid r) [None
     (hCO.mono le_rfl hdz)
     (sameSlotConfirmationsComparable_of_drained hv hnc hD
       (by linarith [le_max_left g 0, r.1.ΔAC_pos]) _)
-    (fun _ _ _ _ _ _ _ _ _ => trivial) hPre hyj hwk hj hk hjz hkz
+    hb'b hbd hdz hE' hS' (fun _ _ _ _ _ _ _ _ _ => trivial) hPre hyj hwk hj hk hjz hkz
 
 
 end Consensus.EpbsGoldilocks

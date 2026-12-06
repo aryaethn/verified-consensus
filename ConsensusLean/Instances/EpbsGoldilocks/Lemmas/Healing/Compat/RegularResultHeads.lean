@@ -173,6 +173,21 @@ theorem regularMajority_of_opening [Nonempty V] (hclean : CleanRun r) {g aR z : 
   subst hwQ
   exact ⟨rfl, hRM⟩
 
+/-- **Every honest HEAD of slot `s` targets `x`** (emitted by a seat honest at its cast,
+`EmittedAt`); `HeadsTargetProposal` for an arbitrary node. -/
+def HeadsTargetNode (r : (epbsSystem ep V).Run) (s : Nat) (x : Node) : Prop :=
+  ∀ b j, EmittedAt r b j → b.slot = s → b.target = x
+
+theorem headsTargetNode_iff {s : Nat} {x : Node} : HeadsTargetNode r s x ↔
+    ∀ b j, EmittedAt r b j → b.slot = s → b.target = x := Iff.rfl
+
+/-- **Every honest HEAD of slot `s` extends `x`** in the run's honest tree. -/
+def HeadsExtendNode (r : (epbsSystem ep V).Run) (s : Nat) (x : Node) : Prop :=
+  ∀ b j, EmittedAt r b j → b.slot = s → RunExtends r x b.target
+
+theorem headsExtendNode_iff {s : Nat} {x : Node} : HeadsExtendNode r s x ↔
+    ∀ b j, EmittedAt r b j → b.slot = s → RunExtends r x b.target := Iff.rfl
+
 /-- **Named input: a regular result after the reset is of a drained, honestly opened slot.** At
 an honest node's tick in `(resetCut, d]` whose regular update of slot `s` returns a high `w`, the
 slot is at or after the drained slot `u`, has an honest proposal `Q`, and `Q` is above the node's
