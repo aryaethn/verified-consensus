@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.LiftFrame
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family
 
 public section
 
@@ -49,14 +50,13 @@ theorem HealedOrigin.below_origin {ini} (hrun : Growing.GoldilocksRun proposer d
     (hnc : NoCollRun dg tr) {g : Time} {rL rO : Nat} {C : AC.Blk sp.n (List (FG.Att sp.n))}
     {s : Nat} {b : Time} (hC : HealedOrigin tr H g rL rO C s b) :
     ∃ O, OriginWithin tr H O s b ∧ Anc (tr.HonestBlocksAt H) C O := by
-  rcases healedOrigin_iff.1 hC with ⟨-, h⟩ | ⟨-, h⟩ | ⟨x, i, hib, ho⟩
-  · exact ⟨C, h, .refl⟩
-  · exact h.below_origin hrun hnc
-  · obtain ⟨CV, ell, D, hcall, hfl, rfl⟩ := ho.2.2.1
-    have hx := hrun.antitone (le_max_right _ _) ho.1
-    obtain ⟨O, OV, hO, hDO⟩ := lock_below_origin_at hrun hnc hx (Or.inl ⟨CV, hfl⟩)
-    exact ⟨O, originWithin_iff.2 ⟨x, i, OV, hx, hib, hO⟩,
-      (Anc.mono (frameIn_at hrun hnc hx hcall).2 (AC.anc_viableAncestor _ D)).trans hDO⟩
+  apply SleepyKernel.healed_below_origin hrun.antitone
+    (fun _ _ _ hx _ hc => (frameIn_at hrun hnc hx hc).2) ?_ hC
+  intro x i s C ho _
+  obtain ⟨CV, ell, D, hcall, hfl, rfl⟩ := ho.2.2.1
+  have hx := hrun.antitone (le_max_right _ _) ho.1
+  exact ⟨D, CV, hfl,
+    (AC.anc_viableAncestor ell.frame D).mono (frameIn_at hrun hnc hx hcall).2⟩
 
 /-- A member of the healed family is held while honest. -/
 theorem HealedOrigin.mem {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
