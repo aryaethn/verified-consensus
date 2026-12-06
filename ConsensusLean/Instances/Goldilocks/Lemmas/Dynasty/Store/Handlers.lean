@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Store
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
 
 public section
 
@@ -75,5 +76,40 @@ theorem onBlock_tree {encode : ACP → Nat} {st st' : Store P ACP R}
     · exact e
 
 end Consensus.Goldilocks.Dynasty.Store
+
+namespace Consensus.Goldilocks
+
+/-- Native dynasty acceptance on the shared store projection. Hidden configurations,
+slot tables and chains remain witnesses of the actual native handler, not reconstructed
+from the projected FG state. -/
+noncomputable def OnBlockLaw.dynasty {P : Params} {ACP : Type}
+    (R : Dynasty.Registry P.n) (encode : ACP → Nat) : OnBlockLaw P ACP where
+  transition st pr B σ' := ∃ full : Dynasty.Store P ACP R, full.toStore = st ∧
+    ∃ next, Dynasty.stateTransition { P.fg with registry := R } (full.chainState pr)
+      (Dynasty.Store.blockView encode B) = some next ∧ next.toChainState = σ'
+  accept st B st' := ∃ full next : Dynasty.Store P ACP R,
+    full.toStore = st ∧ Dynasty.Store.onBlock encode full B = some next ∧ next.toStore = st'
+  refuse st B := ∃ full : Dynasty.Store P ACP R,
+    full.toStore = st ∧ Dynasty.Store.onBlock encode full B = none
+  accept_shape st B st' h := by
+    obtain ⟨full, next, rfl, hb, rfl⟩ := h
+    obtain ⟨pr, σ', hp, hn, hs, ha, ht, rfl⟩ := Dynasty.Store.onBlock_eq_some hb
+    exact ⟨pr, σ'.toChainState, hp, hn, hs, ha, ⟨full, rfl, σ', ht, rfl⟩, rfl⟩
+
+/-- A successful native block call supplies the projected abstract block arm. -/
+theorem OnBlockLaw.dynasty_accept {P : Params} {ACP : Type} {R : Dynasty.Registry P.n}
+    {encode : ACP → Nat} {st next : Dynasty.Store P ACP R} {B : NodeBlock P ACP}
+    (h : Dynasty.Store.onBlock encode st B = some next) :
+    (OnBlockLaw.dynasty R encode).accept st.toStore B next.toStore := by
+  exact ⟨st, next, rfl, h, rfl⟩
+
+/-- A refused native block call supplies the unchanged abstract block arm. -/
+theorem OnBlockLaw.dynasty_refuse {P : Params} {ACP : Type} {R : Dynasty.Registry P.n}
+    {encode : ACP → Nat} {st : Dynasty.Store P ACP R} {B : NodeBlock P ACP}
+    (h : Dynasty.Store.onBlock encode st B = none) :
+    (OnBlockLaw.dynasty R encode).refuse st.toStore B := by
+  exact ⟨st, rfl, h⟩
+
+end Consensus.Goldilocks
 
 end

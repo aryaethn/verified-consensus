@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envelope
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Clock
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
 
 public section
@@ -248,6 +249,39 @@ theorem pollBatch_att_val (release : Fin sp.n → Time → Bool)
 open Shape
 open Consensus.Model (pubOf protoOf)
 
+private theorem pollBatch_candidates (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) t :
+    (AsChainShape.pollBatch release st t).2 =
+      ((pollPrepared release st).envelope.outbox.head?.map (fun b => (b, []))).toList ++
+      (st.envelope.forwards.map fun p => (.forward p.1, p.2)) ++
+      (st.envelope.voteForwards.map fun p => (.voteForward p.1 (encodeVote p.2.1), [p.2.2])) ++
+      (if release st.envelope.self st.envelope.now && st.envelope.ticked then
+        st.envelope.held.map fun a => (.att (encodeAtt a), []) else []) := by
+  rw [pollPrepared_eq, pollAdmitted_eq]
+  rfl
+
+theorem pollBatch_att_of_head (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) t (a : FG.Att sp.n)
+    (ha : (pollPrepared release st).envelope.outbox.head? = some (.att (encodeAtt a))) :
+    (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2 := by
+  rw [pollBatch_candidates]
+  apply List.mem_append_left
+  apply List.mem_append_left
+  apply List.mem_append_left
+  simp only [ha, Option.map_some, Option.toList_some, List.mem_singleton]
+
+theorem pollBatch_att_of_held (release : Fin sp.n → Time → Bool)
+    (st : AsChainShape.State sp R binding) t
+    (hf : release st.envelope.self st.envelope.now && st.envelope.ticked = true)
+    (a : FG.Att sp.n) (ha : a ∈ st.envelope.held) :
+    (.att (encodeAtt a), []) ∈ (AsChainShape.pollBatch release st t).2 := by
+  rw [pollBatch_candidates]
+  apply List.mem_append_right
+  have hf' : (release st.envelope.self st.envelope.now && st.envelope.ticked) = true := by
+    simpa using hf
+  simp only [hf', ite_true]
+  exact List.mem_map.mpr ⟨a, ha, rfl⟩
+
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
@@ -318,6 +352,41 @@ theorem ownAttQueue_deliver (v : V)
   · intro st o hs _ hi
     exact ownAttQueue_recordOwn (st.1 hn) o hs hi
   · exact ownAttQueue_process (nd.st.1 hn) o _ h
+
+/-- Envelope-only history: every pending attestation at an actual engine boundary
+belongs to that node. Native state reconstruction remains in the timed history. -/
+theorem engine_ownAttQueue (v : V) (i : Nat) :
+    OwnAttQueue (stateAt S P rho hn v i).envelope := by
+  induction i with
+  | zero => exact ⟨fun _ h => False.elim (List.not_mem_nil h),
+      fun _ h => False.elim (List.not_mem_nil h)⟩
+  | succ i ih =>
+    cases he : rho.events[i]? with
+    | none =>
+      simpa only [stateAt, Model.Run.stateBefore, List.take_add_one, he,
+        Option.toList_none, List.append_nil] using ih
+    | some ev =>
+      rw [show stateAt S P rho hn v (i + 1) = (rho.step (rho.stateBefore i) ev v).st.1 hn
+        from congrArg (fun w => (w v).st.1 hn) (rho.stateBefore_succ he)]
+      cases ev with
+      | tick u t =>
+        by_cases huv : u = v
+        · subst u
+          simpa only [Model.Run.step, Function.update_self] using
+            ownAttQueue_tick S P rho hn v _ t ih
+        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
+      | deliver u o t =>
+        by_cases huv : u = v
+        · subst u
+          simpa only [Model.Run.step, Function.update_self] using
+            ownAttQueue_deliver S P rho hn v _ o t ih
+        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
+      | restart u t =>
+        by_cases huv : u = v
+        · subst u
+          simp only [Model.Run.step, Function.update_self]
+          exact ownAttQueue_restore _ _ _ _ t (self_eq_ownKey S P rho hn v i).symm ih
+        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm huv)] using ih
 
 omit [DecidableEq V] in
 /-- The native queue invariant discharges a poll's emitted-attestation signer premise. -/

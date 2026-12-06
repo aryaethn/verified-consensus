@@ -96,6 +96,15 @@ theorem cutPost_acCall (encode : A.Payload → Nat) (self : Fin P.n)
     cutPost encode self t st (acCall self st t c).2 = (acCall self st t c).1 := by
   rfl
 
+theorem cutPost_block_true (encode : A.Payload → Nat) (self : Fin P.n)
+    (st : NodeState A R) (t : Time) (B : A.Blk) :
+    cutPost encode self t st (.fg (.block B true)) =
+      { st with fg := (st.fg.onBlock encode B).getD st.fg } := by rfl
+
+theorem cutPost_block_false (encode : A.Payload → Nat) (self : Fin P.n)
+    (st : NodeState A R) (t : Time) (B : A.Blk) :
+    cutPost encode self t st (.fg (.block B false)) = st := by rfl
+
 theorem cutPost_attestation (encode : A.Payload → Nat) (self : Fin P.n)
     (st : NodeState A R) (t : Time) (a : FG.Att P.n) :
     cutPost encode self t st (.fg (.attestation a)) = (onAttestation st a).1 := by rfl

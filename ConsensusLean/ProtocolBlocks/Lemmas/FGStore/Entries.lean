@@ -50,6 +50,23 @@ theorem addAtts_fields (st : Store P ACP) (l : List (FG.Att P.n)) :
 
 /-- An accepted block: its tests, its state transition, and the blocks, states and pool it
 writes. -/
+theorem onBlock_fieldsWith {law : OnBlockLaw P ACP} {st st' : Store P ACP}
+    {B : NodeBlock P ACP} (h : law.accept st B st') :
+    ∃ (pr : Nat) (σ' : FG.ChainState P.n), st.blocks B.root = none ∧ (st.blocks pr).isSome ∧
+      B.parent = some pr ∧ law.transition st pr B σ' ∧
+      st'.blocks = Function.update st.blocks B.root (some B) ∧
+      st'.σ = Function.update st.σ B.root σ' ∧ ∀ a ∈ st'.atts, a ∈ st.atts ∨ a ∈ B.fgPayload := by
+  obtain ⟨pr, σ', hp, hn, hs, -, ht, rfl⟩ := law.accept_shape _ _ _ h
+  let st₁ : Store P ACP :=
+    { st with blocks := Function.update st.blocks B.root (some B),
+              σ := Function.update st.σ B.root σ' }
+  obtain ⟨hb, hσ, ha, -⟩ := updateFinality_spec st₁ σ'
+  obtain ⟨h1, h2, h3⟩ := addAtts_fields (updateFinality st₁ σ') B.fgPayload
+  refine ⟨pr, σ', hn, hs, hp, ht, h1.trans hb, h2.trans hσ, fun a h => ?_⟩
+  rw [ha] at h3
+  exact h3 a h
+
+/-- The stock handler specializes the structural block fields. -/
 theorem onBlock_fields {st st' : Store P ACP} {B : NodeBlock P ACP}
     (h : st.onBlock B = some st') :
     ∃ (pr : Nat) (σ' : FG.ChainState P.n), st.blocks B.root = none ∧ (st.blocks pr).isSome ∧
@@ -68,11 +85,21 @@ theorem onBlock_fields {st st' : Store P ACP} {B : NodeBlock P ACP}
   exact h3 a h
 
 /-- An honest node starts from the initial store. -/
-theorem store_zero (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) :
+theorem store_zero {law : OnBlockLaw P ACP} (hr : FGLocalRunWith law acp₀ H U tr)
+    {y : Fin P.n} (hy : y ∈ H) :
     tr.store y 0 = Store.init acp₀ := by
   simp [FGTrace.store, Trace.state, hr.init y hy]
 
 /-- The store after an honest node's acceptance is the one that `fg_on_block` returns. -/
+theorem accept_onBlockWith {law : OnBlockLaw P ACP} (hr : FGLocalRunWith law acp₀ H U tr)
+    {y : Fin P.n} (hy : y ∈ H) {k : Nat} {B : NodeBlock P ACP} (h : tr.AcceptAt y k B) :
+    law.accept (tr.store y k) B (tr.store y (k + 1)) := by
+  obtain ⟨rfl, hl⟩ := h
+  rcases hr.exec k _ hl hy with ⟨-, h1, -⟩ | ⟨h2, -⟩
+  · simpa [FGTrace.store, Trace.state, hl] using h1
+  · cases h2
+
+/-- The stock acceptance supplier retains its handler equality. -/
 theorem accept_onBlock (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H)
     {k : Nat} {B : NodeBlock P ACP} (h : tr.AcceptAt y k B) :
     (tr.store y k).onBlock B = some (tr.store y (k + 1)) := by
@@ -82,9 +109,10 @@ theorem accept_onBlock (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈
   · cases h2
 
 /-- One cut of an honest node: its store stays, accepts a block, or processes an attestation. -/
-theorem store_step (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) (m : Nat) :
+theorem store_stepWith {law : OnBlockLaw P ACP} (hr : FGLocalRunWith law acp₀ H U tr)
+    {y : Fin P.n} (hy : y ∈ H) (m : Nat) :
     tr.store y (m + 1) = tr.store y m ∨
-      (∃ B, tr.AcceptAt y m B ∧ (tr.store y m).onBlock B = some (tr.store y (m + 1))) ∨
+      (∃ B, tr.AcceptAt y m B ∧ law.accept (tr.store y m) B (tr.store y (m + 1))) ∨
       ∃ a, tr.CallAt y m (.attestation a) ∧
         tr.store y (m + 1) = (tr.store y m).onAttestation a := by
   by_cases hc : tr.node m = y ∧ tr.label m ≠ none
@@ -104,16 +132,25 @@ theorem store_step (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) 
   · left
     simp only [FGTrace.store, Trace.state, hc, ↓reduceIte]
 
+/-- The stock one-cut supplier retains the original handler equality. -/
+theorem store_step (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) (m : Nat) :
+    tr.store y (m + 1) = tr.store y m ∨
+      (∃ B, tr.AcceptAt y m B ∧ (tr.store y m).onBlock B = some (tr.store y (m + 1))) ∨
+      ∃ a, tr.CallAt y m (.attestation a) ∧
+        tr.store y (m + 1) = (tr.store y m).onAttestation a :=
+  store_stepWith hr hy m
+
 /-- A held root stays held, with the same block and state. -/
-theorem held_mono (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) {k m : Nat}
+theorem held_mono {law : OnBlockLaw P ACP} (hr : FGLocalRunWith law acp₀ H U tr)
+    {y : Fin P.n} (hy : y ∈ H) {k m : Nat}
     (hkm : k ≤ m) {r : Nat} {Z : NodeBlock P ACP} (hZ : (tr.store y k).blocks r = some Z) :
     (tr.store y m).blocks r = some Z ∧ (tr.store y m).σ r = (tr.store y k).σ r := by
   induction m, hkm using Nat.le_induction with
   | base => exact ⟨hZ, rfl⟩
   | succ m _ ih =>
-    rcases store_step hr hy m with he | ⟨B, -, hB⟩ | ⟨a, -, he⟩
+    rcases store_stepWith hr hy m with he | ⟨B, -, hB⟩ | ⟨a, -, he⟩
     · rwa [he]
-    · obtain ⟨pr, σ', hn, -, -, -, hb, hσ, -⟩ := onBlock_fields hB
+    · obtain ⟨pr, σ', hn, -, -, -, hb, hσ, -⟩ := onBlock_fieldsWith hB
       have hne : r ≠ B.root := fun e => by rw [e, hn] at ih; cases ih.1
       rw [hb, hσ, Function.update_of_ne hne, Function.update_of_ne hne]
       exact ih
@@ -122,12 +159,14 @@ theorem held_mono (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) {
       exact ih
 
 /-- An honest node's store tree only grows along its run. -/
-theorem store_tree_mono (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) {k m : Nat}
+theorem store_tree_mono {law : OnBlockLaw P ACP} (hr : FGLocalRunWith law acp₀ H U tr)
+    {y : Fin P.n} (hy : y ∈ H) {k m : Nat}
     (hkm : k ≤ m) : (tr.store y k).tree ⊆ (tr.store y m).tree :=
   fun _ hB => (held_mono hr hy hkm hB).1
 
 /-- An attestation in the pool of an honest node was processed by it at an earlier cut. -/
-theorem pool_processed (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H)
+theorem pool_processed {law : OnBlockLaw P ACP} (hr : FGLocalRunWith law acp₀ H U tr)
+    {y : Fin P.n} (hy : y ∈ H)
     (m : Nat) : ∀ a ∈ (tr.store y m).atts, ∃ k < m, tr.ProcessAt y k a := by
   induction m with
   | zero => simp [store_zero hr hy, Store.init]
@@ -135,9 +174,9 @@ theorem pool_processed (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈
     intro a ha
     have lift : ∀ a ∈ (tr.store y m).atts, ∃ k < m + 1, tr.ProcessAt y k a := fun a ha =>
       let ⟨k, hk, h⟩ := ih a ha; ⟨k, by omega, h⟩
-    rcases store_step hr hy m with he | ⟨B, hB, hB'⟩ | ⟨b, hb, he⟩
+    rcases store_stepWith hr hy m with he | ⟨B, hB, hB'⟩ | ⟨b, hb, he⟩
     · exact lift a (he ▸ ha)
-    · obtain ⟨-, -, -, -, -, -, -, -, h⟩ := onBlock_fields hB'
+    · obtain ⟨-, -, -, -, -, -, -, -, h⟩ := onBlock_fieldsWith hB'
       rcases h a ha with ha | ha
       · exact lift a ha
       · exact ⟨m, by omega, _, hB, ha⟩

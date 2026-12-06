@@ -43,11 +43,58 @@ variable {P : Params} {ACP : Type}
 /-- The FG state of a node: `Σ` and the client record `Λ`. -/
 abbrev FGState (P : Params) (ACP : Type) := Store P ACP × FG.Record
 
+/-- The block arm of an FG execution. The transition relation may retain hidden
+fork-local state; the admission, cache and pool writes are shared by all instances. -/
+structure OnBlockLaw (P : Params) (ACP : Type) where
+  transition : Store P ACP → Nat → NodeBlock P ACP → FG.ChainState P.n → Prop
+  accept : Store P ACP → NodeBlock P ACP → Store P ACP → Prop
+  refuse : Store P ACP → NodeBlock P ACP → Prop
+  accept_shape : ∀ st B st', accept st B st' →
+    ∃ pr σ', B.parent = some pr ∧ st.blocks B.root = none ∧ (st.blocks pr).isSome ∧
+      Goldilocks.Anc (insert B st.tree) st.F B ∧ transition st pr B σ' ∧
+      st' = (Store.updateFinality
+        { st with blocks := Function.update st.blocks B.root (some B),
+                  σ := Function.update st.σ B.root σ' } σ').addAtts B.fgPayload
+
+open Classical in
+/-- The stock instance keeps the exact handler acceptance and refusal predicates. -/
+noncomputable abbrev OnBlockLaw.stock (P : Params) (ACP : Type) : OnBlockLaw P ACP where
+  transition st pr B σ' := P.fg.stateTransition (st.σ pr) B.fgView = some σ'
+  accept st B st' := st.onBlock B = some st'
+  refuse st B := st.onBlock B = none
+  accept_shape st B st' h := by
+    unfold Store.onBlock at h
+    split at h
+    · cases h
+    rename_i pr hp
+    split_ifs at h with hc
+    split at h
+    · cases h
+    rename_i σ' ht
+    simp only [not_or, not_not, Bool.not_eq_true, Option.isSome_eq_false_iff,
+      Option.isNone_iff_eq_none] at hc
+    exact ⟨pr, σ', hp, hc.1, Option.isSome_iff_ne_none.2 hc.2.1, hc.2.2, ht,
+      (Option.some.inj h).symm⟩
+
 /-- The execution law of an FG call of validator `v`: the post-state of the call `ℓ` from `s`.
 `fg_on_block` writes only when it accepts; `fg_on_attestation` writes only the pool;
 `fg_attest` writes only the record and reports what it signed (the node then processes its own
 attestation at once, a separate `fg_on_attestation` cut). -/
-def FGLabel.Step (v : Fin P.n) (s : FGState P ACP) : FGLabel P ACP → FGState P ACP → Prop
+abbrev FGLabel.StepWith (law : OnBlockLaw P ACP) (v : Fin P.n) (s : FGState P ACP) :
+    FGLabel P ACP → FGState P ACP → Prop
+  | .block B accepted, s' =>
+      (accepted = true ∧ law.accept s.1 B s'.1 ∧ s'.2 = s.2) ∨
+      (accepted = false ∧ law.refuse s.1 B ∧ s' = s)
+  | .attestation a, s' => s' = (s.1.onAttestation a, s.2)
+  | .attest src signed, s' =>
+      s'.1 = s.1 ∧
+      match s.1.attest s.2 v src with
+      | some (a, Λ') => signed = some a ∧ s'.2 = Λ'
+      | none => signed = none ∧ s'.2 = s.2
+
+/-- The stock FG call law, definitionally the original handler execution. -/
+noncomputable abbrev FGLabel.Step (v : Fin P.n) (s : FGState P ACP) :
+    FGLabel P ACP → FGState P ACP → Prop
   | .block B accepted, s' =>
       (accepted = true ∧ s.1.onBlock B = some s'.1 ∧ s'.2 = s.2) ∨
       (accepted = false ∧ s.1.onBlock B = none ∧ s' = s)
@@ -91,7 +138,8 @@ end FGTrace
 
 /-- The FG trace contract (claims C0.5 (c), C0.4) for the honest validators `H`, genesis AC
 payload `acp₀`, inside the coherent set `U`. -/
-structure FGLocalRun (acp₀ : ACP) (H : Set (Fin P.n)) (U : Set (NodeBlock P ACP))
+structure FGLocalRunWith (law : OnBlockLaw P ACP)
+    (acp₀ : ACP) (H : Set (Fin P.n)) (U : Set (NodeBlock P ACP))
     (tr : FGTrace P ACP) : Prop where
   /-- `U` is coherent: roots injective, slots increasing along parent edges. -/
   coherent : Coherent U
@@ -99,7 +147,7 @@ structure FGLocalRun (acp₀ : ACP) (H : Set (Fin P.n)) (U : Set (NodeBlock P AC
   init : ∀ y ∈ H, tr.init y = (Store.init acp₀, FG.Record.empty)
   /-- Each call of an honest node executes the FG on its pre-state. -/
   exec : ∀ i ℓ, tr.label i = some ℓ → tr.node i ∈ H →
-    FGLabel.Step (tr.node i) (tr.state (tr.node i) i) ℓ (tr.post i)
+    FGLabel.StepWith law (tr.node i) (tr.state (tr.node i) i) ℓ (tr.post i)
   /-- Every block of an honest node's tree lies in `U`. -/
   tree_subset : ∀ y ∈ H, ∀ i, (tr.store y i).tree ⊆ U
   /-- Cuts are at times from `0` on. -/
@@ -131,6 +179,9 @@ structure FGLocalRun (acp₀ : ACP) (H : Set (Fin P.n)) (U : Set (NodeBlock P AC
   signed by that validator at an earlier cut. -/
   unforgeable : ∀ y ∈ H, ∀ i a, tr.ProcessAt y i a → a.val ∈ H →
     ∃ j < i, tr.SignAt a.val j a
+
+/-- The stock trace contract specializes only its block execution law. -/
+noncomputable abbrev FGLocalRun := @FGLocalRunWith P ACP (OnBlockLaw.stock P ACP)
 
 end Consensus.Goldilocks
 

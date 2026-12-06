@@ -14,8 +14,9 @@ variable {ACP : Type} {acp₀ : ACP} {H : Time → Set (Fin P.n)} {U : Set (Node
   {tr : FGTrace P ACP}
 
 /-- **Retention of the FG contract.** -/
-theorem FGLocalRun.upTo (h : Growing.FGLocalRun acp₀ H U tr) {d : Time} (hd : 0 ≤ d) :
-    Consensus.Goldilocks.FGLocalRun acp₀ (H d) U (tr.upTo d) := by
+theorem FGLocalRunWith.upTo {law : OnBlockLaw P ACP}
+    (h : Growing.FGLocalRunWith law acp₀ H U tr) {d : Time} (hd : 0 ≤ d) :
+    Consensus.Goldilocks.FGLocalRunWith law acp₀ (H d) U (tr.upTo d) := by
   have hm := h.time_mono
   have anti : ∀ {t}, t ≤ d → H d ⊆ H t := fun ht => h.antitone ht
   have hstate : ∀ {y i}, tr.time i ≤ d → (tr.upTo d).state y i = tr.state y i :=
@@ -54,6 +55,11 @@ theorem FGLocalRun.upTo (h : Growing.FGLocalRun acp₀ H U tr) {d : Time} (hd : 
     obtain ⟨hid, hc⟩ := (Trace.upTo_callAt tr).mp hc
     obtain ⟨j, hji, src, hj⟩ := h.unforgeable y i a (anti hid hy) ⟨ℓ, hc, haℓ⟩ (anti hid hv)
     exact ⟨j, hji, src, (Trace.upTo_callAt tr).mpr ⟨(hm hji.le).trans hid, hj⟩⟩
+
+/-- Stock retention specializes the structural block law. -/
+theorem FGLocalRun.upTo (h : Growing.FGLocalRun acp₀ H U tr) {d : Time} (hd : 0 ≤ d) :
+    Consensus.Goldilocks.FGLocalRun acp₀ (H d) U (tr.upTo d) :=
+  FGLocalRunWith.upTo h hd
 
 end Growing
 

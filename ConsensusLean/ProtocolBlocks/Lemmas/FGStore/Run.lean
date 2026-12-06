@@ -74,7 +74,8 @@ theorem store_reachable (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y �
 
 /-- A block of an honest node's tree before cut `i` is genesis or was accepted by the node at
 an earlier cut. -/
-theorem tree_accepted (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) {i : Nat}
+theorem tree_accepted {law : OnBlockLaw P ACP} (hr : FGLocalRunWith law acp₀ H U tr)
+    {y : Fin P.n} (hy : y ∈ H) {i : Nat}
     {B : NodeBlock P ACP} (hB : B ∈ (tr.store y i).tree) :
     B = P.genesisBlock acp₀ ∨ ∃ k < i, tr.AcceptAt y k B := by
   induction i generalizing B with
@@ -86,24 +87,52 @@ theorem tree_accepted (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ 
     split_ifs at hB
     exact (Option.some.inj hB).symm
   | succ i ih =>
-    have hR := store_reachable hr hy i
     have old (h : B ∈ (tr.store y i).tree) : B = P.genesisBlock acp₀ ∨ ∃ k < i + 1,
         tr.AcceptAt y k B :=
       (ih h).imp_right fun ⟨k, hk, h⟩ => ⟨k, hk.trans (Nat.lt_succ_self i), h⟩
     rw [FGTrace.store, Trace.state] at hB
     split_ifs at hB with hnode
-    · obtain ⟨ℓ, hℓ, hs⟩ := call_step hr.toExec hy hnode
+    · obtain ⟨ℓ, hℓ⟩ := Option.ne_none_iff_exists'.1 hnode.2
+      have hs := hr.exec i ℓ hℓ (hnode.1 ▸ hy)
+      rw [hnode.1] at hs
       cases ℓ with
       | block X acc =>
         rcases hs with ⟨rfl, h, -⟩ | ⟨-, -, he⟩
-        · rw [(tree_grows P ACP acp₀ _ hR).1 X _ h] at hB
+        · obtain ⟨pr, σ', -, hn, -, -, -, hout⟩ := law.accept_shape _ _ _ h
+          obtain ⟨atts, he⟩ := addAtts_eq
+            (updateFinality
+              { (tr.store y i) with
+                blocks := Function.update (tr.store y i).blocks X.root (some X),
+                σ := Function.update (tr.store y i).σ X.root σ' } σ') X.fgPayload
+          have hb := (updateFinality_spec
+            { (tr.store y i) with
+              blocks := Function.update (tr.store y i).blocks X.root (some X),
+              σ := Function.update (tr.store y i).σ X.root σ' } σ').1
+          have ht : (tr.post i).1.tree = insert X (tr.store y i).tree := by
+            rw [hout, he]
+            ext Z
+            change (updateFinality _ σ').blocks Z.root = some Z ↔
+              Z = X ∨ (tr.store y i).blocks Z.root = some Z
+            rw [hb]
+            dsimp only
+            rw [Function.update_apply]
+            split_ifs with hz
+            · refine ⟨fun e => Or.inl (Option.some.inj e).symm, ?_⟩
+              rintro (rfl | e)
+              · rfl
+              · rw [hz, hn] at e
+                cases e
+            · exact ⟨Or.inr, fun h => h.elim (fun e => (hz (congrArg Block.root e)).elim) id⟩
+          rw [ht] at hB
           rcases hB with rfl | hB
           exacts [Or.inr ⟨i, Nat.lt_succ_self i, hnode.1, hℓ⟩, old hB]
         · rw [he] at hB
           exact old hB
       | attestation a =>
         rw [hs] at hB
-        exact old ((tree_grows P ACP acp₀ _ hR).2 a ▸ hB)
+        obtain ⟨atts, he⟩ := onAttestation_eq (tr.store y i) a
+        rw [he] at hB
+        exact old hB
       | attest src signed =>
         rw [hs.1] at hB
         exact old hB
