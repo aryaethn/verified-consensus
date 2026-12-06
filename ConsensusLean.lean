@@ -347,6 +347,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Carri
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierStamp
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierTiming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierTraversal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ChainAuth
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Chains
@@ -379,6 +380,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Propo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalSlot
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalTiming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PublicationInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueAdmission
