@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.HealthyLive
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Laws
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepyLive
@@ -29,6 +30,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineV
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastMemSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplayCompareSleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NoEarlyOptimistic
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LocalReadPoint.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads
@@ -240,8 +242,8 @@ end ReadPoints
 
 section ReadPointsWarm
 
-variable (service : RegimeService ep V) (localRead : LocalReadPoint ep V)
-    (sleepy : SleepyLayer1Rest ep V) (outage : OutageReadPoint ep V)
+variable (service : RegimeService ep V) (sleepy : SleepyLayer1Rest ep V)
+    (reader : OutageReaderCover ep V)
     (warm : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
@@ -252,18 +254,21 @@ variable (service : RegimeService ep V) (localRead : LocalReadPoint ep V)
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
       HealedReadCovers r B z)
 
-include service localRead sleepy outage warm covers
+include service sleepy reader warm covers
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
 (`acHealing_report_follow_of_window_warm`, its window fast-lock carry lane R's
-`windowFastCarry_of_window_warm`), the heal after a reset from Joint's
-`heal_after_reset_of_drained` (no named input), the healed read point's `healed` field from
-`healthyReadPoint_healed` (named input `covers`, D3's read covers), its `proposal` field from
-`healthyReadPoint_proposal_of_drained` (no named input), its `finalized` field from the anchor
-steps (`healthyReadPoint_finalized_of_anchor_steps`), and source HEAD unanimity for
-both parent-transfer gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity
-from `finalOpeningHeads_of_drained` (no named inputs). -/
+`windowFastCarry_of_window_warm`), the heal after a reset from Joint's `heal_after_reset_of_drained`
+(no named input), the healed read point's `healed` field from `healthyReadPoint_healed` (named input
+`covers`, D3's read covers), its `proposal` field from `healthyReadPoint_proposal_of_drained` (no
+named input), its `finalized` field from the anchor steps
+(`healthyReadPoint_finalized_of_anchor_steps`), and source HEAD unanimity for both parent-transfer
+gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity from
+`finalOpeningHeads_of_drained` (no named inputs). The non-framing, finality and local read point
+rows are the proved `nonFraming`, `finalMonotone`, `finalAccountable` and `localReadPoint`; the
+Sleepy deadline casts are `sleepyDeadlineCast`; outage persistence goes through
+`outageReadPoint_of_reader` (named input `reader`). -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
       (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
@@ -302,14 +307,14 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     ⟨healthyReadPoint_healed covers, healthyReadPoint_proposal_of_drained,
       healthyReadPoint_finalized_of_anchor_steps reset anchorSeed transfer finalProposalRows rows⟩
   exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_anchor_steps htimeout reset healthy localRead anchorSeed transfer
+    (healthyLive_of_anchor_steps htimeout reset healthy localReadPoint anchorSeed transfer
       finalProposalRows rows)
     (sleepySafe_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 (sleepyLayer1_of_rest sleepy) service)
       (sleepyReadInputs_of_sleepy nextSlotCarry_of_sleepy
         sleepyDeadlineCast))
-    (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
-    (persists_of_outageReadPoint service outage)
+    (healedSafe_of_readPoint htimeout reset healAfterReset healthy localReadPoint)
+    (persists_of_outageReadPoint service (outageReadPoint_of_reader reader))
     hfg htimeout
 
 end ReadPointsWarm
