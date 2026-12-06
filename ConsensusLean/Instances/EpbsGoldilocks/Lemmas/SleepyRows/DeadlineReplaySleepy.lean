@@ -351,6 +351,81 @@ theorem deadline_prefix_of_anchorCover (hv : (epbsSystem ep V).Valid r)
     exact ⟨E', hE', hb', τ, hτ⟩
   exact deadline_prefix_of_cover hFrame.coherent.1 S E hS hE hCount hDomain
 
+open Family Goldilocks Classical in
+/-- **The proposer's anchor is anchored**: below the genesis node or an honest event before the
+proposal. The anchor is the proposer's finalized root (anchored by `AnchoredFrames`) or the
+domain-truncated target of a live lock (`anchor_cases`, `mem_live`, `unlock_target`), which is
+below that finalized root or below a stored proposer lock, anchored by `cut_locks_anchored`. -/
+theorem proposer_anchor_anchored (hrun : SleepyRun r) (hfr : AnchoredFrames r) {i k : Nat}
+    {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hpk : p.kind = .proposer) {ap : Node} {dp : Node → Prop}
+    (hpd : p.walkDomain = some (ap, dp)) :
+    ∃ x, (x = ⟨ep.genesisRoot, .pending⟩ ∨ EventWithin r i x) ∧ RunExtends r ap x := by
+  have hv := hrun.1.1
+  have hΔ := r.1.ΔAC_pos
+  set w := r.2.key Q.proposer with hwdef
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hQ.1.1).1
+  have hit : evtTime r i = slotStart r Q.slot := Proposed.evtTime_eq_slotStart hQ.1
+  have hwi : r.2.point.HonestAt w (evtTime r i) := fun hf =>
+    hQ.2 (r.2.point.faultyAt_mono (by rw [hit]; linarith only [hΔ]) hf)
+  have hwi1 : r.2.point.HonestAt w (r.2.cutTime (i + 1)) := hwi
+  have hwc : r.2.point.HonestAt w (r.2.cutTime i) := fun hf => hwi (r.2.point.faultyAt_mono
+    (((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono i (i + 1)
+      (Nat.le_succ i) hil) hf)
+  have hcut : HonestCut r w i := ⟨hil.le, hwc⟩
+  have hev : r.2.events[i]? = some (.tick w (4 * r.1.ΔAC * (k + 1 : Nat))) := by
+    have h := hQ.1.1
+    rw [hQk] at h
+    exact h
+  have hP := proposed_read_walkInput r hQk hQ.1 hp hpk
+  obtain ⟨-, hfrp, -, -, -, -⟩ := proposed_read_walk r hQk hQ.1 hp hpk
+  obtain ⟨-, hap, -, -⟩ := proposer_walk_head_eq hP hpd
+  have hfg : (proposalRead ep r i w (4 * r.1.ΔAC * (k + 1 : Nat))).node.fg =
+      (Reads.atCut r w i).node.fg := proposalRead_fg_eq_atCut r w i k
+  have hlocksP := locks_proposalRead (ep := ep) r hv rfl hev
+  -- the proposer's finalized root is anchored
+  have hFr : p.frame.F.root = (Reads.atCut r w i).node.fg.F.root := by
+    rw [hfrp]
+    change (eraseBlock (proposalRead ep r i w (4 * r.1.ΔAC * (k + 1 : Nat))).node.fg.F).root = _
+    rw [hfg]; rfl
+  have hFa : ∃ x, (x = ⟨ep.genesisRoot, .pending⟩ ∨ EventWithin r i x) ∧
+      RunExtends r ⟨p.frame.F.root, .pending⟩ x := by
+    rw [hFr]
+    rcases (hfr w i hcut).1 with hg | ⟨x, hx, hFx⟩
+    · refine ⟨_, Or.inl rfl, ?_⟩
+      have hF := (Store.cache_invariants _ _ _ _
+        (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w i)).1).1
+      have h := genesis_le_store hv hcut hF
+      rw [show (⟨(Reads.atCut r w i).node.fg.F.root, .pending⟩ : Node) =
+        ⟨ep.genesisRoot, .pending⟩ from hg] at h ⊢
+      exact h
+    · exact ⟨x, Or.inr hx, hFx⟩
+  rcases AC.anchor_cases (sp := Family.params (Reads.atCut r w i))
+      (A := AC.unlock _ (eraseState (proposalRead ep r i w (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac)
+        p.frame p.time (AC.views _ (eraseState (proposalRead ep r i w
+          (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true)
+        ((Family.params (Reads.atCut r w i)).slot p.time - 1))
+      (Φ := p.frame) (t := p.time) with hF | ⟨l', hl', hl'e⟩
+  · rw [hap, hF]
+    exact hFa
+  obtain ⟨l₀', h₀', -, -, -, -, -, -, hx₀⟩ := AC.mem_live hl'
+  obtain ⟨l₁, h₁, hl₁⟩ := AC.unlock_target h₀'
+  rw [hap, ← hl'e]
+  rcases hl₁ with hFp | h01
+  · rw [hFp] at hx₀
+    obtain ⟨x, hx, hFx⟩ := hFa
+    exact ⟨x, hx, runExtends_trans (runExtends_of_tally hv hil hwi1 hp hx₀) hFx⟩
+  obtain ⟨L, hL, -, -, -, -, -, -, h1L⟩ := AC.mem_live h₁
+  have hapLr : RunExtends r l'.target L.target :=
+    runExtends_of_tally hv hil hwi1 hp (hx₀.trans (h01.trans h1L))
+  have hL0 : L ∈ (Reads.atCut r w i).node.ac.locks := by
+    have : L ∈ (proposalRead ep r i w (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac.locks := hL
+    rwa [hlocksP] at this
+  rcases cut_locks_anchored hv hcut hL0 with hg | ⟨x, hx, hLx⟩
+  · exact ⟨_, Or.inl rfl, hg ▸ hapLr⟩
+  · exact ⟨x, Or.inr hx, runExtends_trans hapLr hLx⟩
+
 end Consensus.EpbsGoldilocks
 
 end
