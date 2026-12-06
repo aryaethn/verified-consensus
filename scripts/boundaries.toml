@@ -301,6 +301,8 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotFullCoverProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Layer1",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplaySleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplayCompareSleepy",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadFrameProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyInvariantAssembly",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.EarlyReadCover",
@@ -346,12 +348,28 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it); ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun; WarmLine only through the proposer-cover lemmas; WindowProposerSupply through ProposerSeats, OlderFastStatus and StatusReadinessRun, not through FollowSource; WindowWarmCarry through the written-lock transfer and StatusReadinessRun; WindowSlowCarryEff through the held-window witness in WindowStatusFamily; the Sleepy proposer cover (ProposerCoverSleepy, DeadlineOlderEvents) only through ProposerStatusCover in OlderFastStatus; the Sleepy deadline cast membership (DeadlineCastMemSleepy) through DeadlineOlderEvents and floorNotPast_of_run in ParentHighRun."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OlderEventCover"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "The older-event cover transports honest HEAD ancestry through CastCarry and uses the head receipts retained at the proposal through ProposerSeats."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OlderEventDomainSleepy"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "The Sleepy proposer walk domain samples a FULL confirmation's payload from its supporter's sample (payloadSample_of_emittedFull_honestCut in Transfer.OlderHeadRun), reached only through Sleepy.EarlierFullReady."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyProvenance"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Source provenance follows stored locks back to their writing confirmations (entry_lock_origin, lockOrigin_slotted_atCut in Sleepy.Invariant); Retained is reached only through Sleepy.Invariant and its exception."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Assembly",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.RestrictedViable"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.RestrictedViable",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.AnchoredFrames"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity."
@@ -475,9 +493,18 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotFullCoverProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Layer1",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCarry",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplaySleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOlderReadySleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplayCompareSleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposalCoverageSleepy"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
-reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming); SleepyRows.SameSlotFullCoverProof composes the Sleepy invariant with CastCarry. SleepyRows.NextSlotCarry uses CastCarry's predecessor receipts for the next-slot view majority; SleepyRows.DeadlineViableSleepy takes event safety from CastCarry."
+reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming); SleepyRows.SameSlotFullCoverProof composes the Sleepy invariant with CastCarry. SleepyRows.NextSlotCarry uses CastCarry's predecessor receipts for the next-slot view majority; SleepyRows.DeadlineViableSleepy takes event safety from CastCarry; SleepyRows.DeadlineReplaySleepy takes the committee charge from RecordLockSeedProof; SleepyRows.DeadlineOlderReadySleepy takes an honest FULL ballot's payload sample from Transfer.OlderHeadRun; SleepyRows.DeadlineReplayCompareSleepy assembles these; SleepyRows.ProposalCoverageSleepy takes event safety from CastCarry."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposerLocks"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "Comparing a proposal lock's writer with a confirmation uses sleepy_eventSafety from CastCarry."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline",
@@ -515,6 +542,11 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
       "ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main"]
 reason = "The finalized output uses retained headers and transfers a covering FG entry from an honest source to a reader via growing replay safety."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.LocalReadPoint.Main"]
+reason = "Main assembles the proved local read point."
 
 [[layer]]
 name = "Init"
@@ -2036,6 +2068,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Assembly",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.RestrictedViable",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.AnchoredFrames",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextReset",
@@ -2088,6 +2121,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmLockLines",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmCastLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyProvenance",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NextSlotLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter",
