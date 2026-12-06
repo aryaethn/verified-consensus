@@ -161,18 +161,21 @@ theorem honestHeadTargetViable_of_walkHead (hv : (epbsSystem ep V).Valid r)
   intro a i ha hy hil hih D hD hDr
   obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
   obtain ⟨hg, hs⟩ := htime a i ha hil hih
-  obtain ⟨A, -, -, htgt, hvb⟩ :=
-    honestHeadWalkHead_iff.mp hwh hH _ i q a ⟨hil, hih⟩ hq hqa hqh hg hs
-  obtain ⟨-, -, -, hsl, -⟩ := walkInput_of_head_cast_lower r hv hq hqa
+  set sp := Family.params (Reads.atCut r (r.2.key a.signer) i)
+  have hw := honestHeadWalkHead_iff.mp hwh hH _ i q a ⟨hil, hih⟩ hq hqa hqh hg hs
+  simp only at hw
+  obtain ⟨A₀, -, -, htgt, hvb⟩ := hw
+  have hsl : a.slot = (Family.params (Reads.atCut r (r.2.key a.signer) i)).slot q.time := by
+    obtain ⟨-, -, -, hsl, -⟩ := walkInput_of_head_cast_lower r hv hq hqa
+    exact hsl
   obtain ⟨p, e, ℓ, he, -, -, hfr⟩ := cast_call_store hv hq hqa
   have hil' := emittedAt_lt_length hv ha
   have hsub := fgBeforeCall_honestBlocks hv (p := p) hil' hy
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
-  set sp := Family.params (Reads.atCut r (r.2.key a.signer) i)
-  set H := (AC.walk sp A q.frame q.time false).2.1
+  set H := (AC.walk sp A₀ q.frame q.time false).2.1
   have hF := cast_frame_F_mem r hv hq hqa
-  obtain ⟨B₀, hB₀, hB₀r⟩ := walk_root_mem A q.frame q.time hF false
+  obtain ⟨B₀, hB₀, hB₀r⟩ := walk_root_mem A₀ q.frame q.time hF false
   obtain ⟨hbt, hbr⟩ := AC.beacon_spec (sp := sp) (Φ := q.frame) ⟨B₀, hB₀, hB₀r⟩
   have hDb : D.root = (AC.beacon sp q.frame H).root := by rw [hDr, htgt, hbr]; rfl
   -- the target block is `beacon H`'s unerased block
