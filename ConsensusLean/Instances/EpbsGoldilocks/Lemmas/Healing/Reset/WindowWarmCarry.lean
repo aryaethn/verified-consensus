@@ -7,10 +7,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
@@ -570,6 +572,79 @@ theorem castDomain_status_witness (hv : (epbsSystem ep V).Valid r)
     simpa only [Model.Run.cutTime, he'] using ht
   exact Or.inr (runExtends_of_tally hv hi (hCut ▸ hhon) hq h)
 
+/-- A supporter on a strict beacon descendant supplies a binding witness even if its
+ballot was presented or retreated. Only the descendant beacon of the emitted target
+matters; the original walk need not have chosen the source status at its own root. -/
+theorem cast_binding_witness_of_strict_support {g lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hW : FrameWindow r lo hi M top J)
+    {a : HeadVote (Fintype.card V)} {i : Nat} (ha : EmittedAt r a i)
+    (hil : lo ≤ evtTime r i) (hih : evtTime r i ≤ hi) {x : Node}
+    (hxa : RunExtends r x a.target) (hne : x.root ≠ a.target.root) :
+    ∃ p, p < (eventLog r (r.2.key a.signer) i).length ∧
+      let st := fgBeforeCall r (r.2.key a.signer) i p
+      ∃ W ∈ st.tree, st.IsViable W ∧ RunExtends r x ⟨W.root, .pending⟩ := by
+  have hv := hh.1.1
+  obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp ha
+  have hi := emittedAt_lt_length hv ha
+  have hy := (head_cast_sends hv hq hqa).2.1 ▸ hhon
+  obtain ⟨Q, hQ, hQr⟩ := emitted_target_held hv hq hqa
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hqa
+  have hCut : r.2.cutTime (i + 1) = q.time := by
+    simpa only [Model.Run.cutTime, he] using ht
+  have hQ' := store_subset_honestBlocks hv hi (hCut ▸ hhon) hQ
+  obtain ⟨p, hp, W, hWt, hWV, hQW⟩ := emitted_target_viable_descendant hW hh.1 ha hy hil hih
+    (horizon_faults_below_intersection hh.2.2.2.1.1) hQ' hQr
+  have hap : RunExtends r x ⟨a.target.root, .pending⟩ := by
+    obtain ⟨B, hB, h⟩ := runExtends_iff.mp hxa
+    exact ⟨B, hB, extends_pending_of_root h hne⟩
+  have hQWp := runExtends_pending_of_anc (honestChildBinds hv hh.1.2) hQ' hQW .pending
+  rw [hQr] at hQWp
+  exact ⟨p, hp, W, hWt, hWV, runExtends_trans hap hQWp⟩
+
+/-- A kept EMPTY target has a viable witness in a cast of its slot. Use the actual chooser
+when there is one. Otherwise, any honest counted supporter has a strictly later beacon
+and supplies a binding witness. -/
+theorem cast_witness_of_kept_empty {g lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hW : FrameWindow r lo hi M top J)
+    {l : Lock} (hChosen : SupportersChoseTarget r l) (hst : l.target.status = .empty)
+    {R : Beacon (Fintype.card V)} (hR : R ∈ HonestBlocks r) (hRr : R.root = l.target.root)
+    {a : HeadVote (Fintype.card V)} {i : Nat} (ha : EmittedAt r a i) (has : a.slot = l.slot)
+    (hxa : RunExtends r l.target a.target) (hil : lo ≤ evtTime r i) (hih : evtTime r i ≤ hi) :
+    ∃ (c : HeadVote (Fintype.card V)) (j p : Nat), EmittedAt r c j ∧ c.slot = l.slot ∧
+      p < (eventLog r (r.2.key c.signer) j).length ∧
+      let st := fgBeforeCall r (r.2.key c.signer) j p
+      ∃ W ∈ st.tree, st.IsViable W ∧
+        ((W.root = l.target.root ∧ W.slot < l.slot) ∨ RunExtends r l.target ⟨W.root, .pending⟩) := by
+  have hv := hh.1.1
+  have hnp : l.target.status ≠ .pending := by rw [hst]; decide
+  rcases (supportersChoseTarget_iff.mp hChosen) hst with ⟨y, j, q, c, aq, dq, he, hd, hx⟩ | hn
+  · obtain ⟨hq, hqc, hhon, hcs, hct⟩ := exactTargetBallot_iff.mp he
+    have hkey := emitted_signer_key hv hq hqc
+    rw [← hkey] at hq hhon
+    have hc := emittedAt_iff.mpr ⟨q, hq, hqc, hhon⟩
+    obtain ⟨p, hp, W, hWt, hWV, hr | hb⟩ := castDomain_status_witness hv hc hq hqc hd hx hnp
+    · have hy := (head_cast_sends hv hq hqc).2.1 ▸ hhon
+      have hWH := fgBeforeCall_honestBlocks hv (emittedAt_lt_length hv hc) hy hWt
+      have hShape := emitted_target_shape hv hh.1.2 hc hWH (hr.trans (congrArg Node.root hct).symm)
+      have hWs := lt_of_le_of_ne hShape.1 fun heq => hnp (hct ▸ hShape.2 heq)
+      exact ⟨c, j, p, hc, hcs, hp, W, hWt, hWV, Or.inl ⟨hr, hcs ▸ hWs⟩⟩
+    · exact ⟨c, j, p, hc, hcs, hp, W, hWt, hWV, Or.inr hb⟩
+  have hne : l.target.root ≠ a.target.root := by
+    intro hr
+    obtain ⟨F, _, h⟩ := runExtends_iff.mp hxa
+    have hL : (⟨R.root, l.target.status⟩ : Node) = l.target := by rw [hRr]
+    have hA : (⟨R.root, a.target.status⟩ : Node) = a.target := by rw [hRr, hr]
+    have hstatus : l.target.status = a.target.status := by
+      apply status_eq_of_extends_same (Φ := ⟨HonestBlocks r, F, ∅⟩)
+        (honestBlocks_coherent hh.1).1 hR hnp
+      rwa [hL, hA]
+    have ht : a.target = l.target := by
+      rw [← hA, ← hL, hstatus]
+    obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp ha
+    exact hn ⟨_, i, q, a, exactTargetBallot_iff.mpr ⟨hq, hqa, hhon, has, ht⟩⟩
+  obtain ⟨p, hp, W, hWt, hWV, hWx⟩ := cast_binding_witness_of_strict_support hh hW ha hil hih hxa hne
+  exact ⟨a, i, p, ha, has, hp, W, hWt, hWV, Or.inr hWx⟩
+
 /-- A binding witness in a served window transports its status into a later cast's
 recorded domain, including the immediate successor cast. -/
 theorem castDomain_status_of_binding_witness {g z lo hi : Time} {M : Nat} {top : Prop}
@@ -593,6 +668,50 @@ theorem castDomain_status_of_binding_witness {g z lo hi : Time} {M : Nat} {top :
   exact windowStatus_domain_below_seed hh.1 hW hL
     (horizon_faults_below_intersection hh.2.2.2.1.1) hq hqb hjb hjl hjh hkj hWk
     (by omega) hWs hx hWx hk aq dq hd
+
+/-- A kept EMPTY target is in a later cast's recorded domain in a served window.
+The source-slot time bounds cover the actual chooser, not just the counted supporter. -/
+theorem castDomain_of_kept_empty {g z lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hn : NetService r g z)
+    (hW : FrameWindow r lo hi M top J) {l : Lock} (hChosen : SupportersChoseTarget r l)
+    (hst : l.target.status = .empty) {R : Beacon (Fintype.card V)} (hR : R ∈ HonestBlocks r)
+    (hRr : R.root = l.target.root) {a b : HeadVote (Fintype.card V)} {i j : Nat}
+    (ha : EmittedAt r a i) (has : a.slot = l.slot) (hxa : RunExtends r l.target a.target)
+    (hb : EmittedAt r b j) (hab : l.slot < b.slot) (hg : g ≤ slotStart r l.slot)
+    (hil : lo ≤ slotStart r l.slot) (hih : slotStart r l.slot + r.1.ΔAC ≤ hi)
+    (hjz : evtTime r j ≤ z) (hjl : lo ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key b.signer) j)
+    (hqb : q.emittedHead = some b) (hx : ∃ P ∈ q.frame.tree, P.root = l.target.root)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq)) : dq l.target := by
+  have hv := hh.1.1
+  have bounds : ∀ {c k}, EmittedAt r c k → c.slot = l.slot → lo ≤ evtTime r k ∧ evtTime r k ≤ hi := by
+    intro c k hc hcs
+    have ht := emittedAt_time hv hc
+    simpa only [hcs] using And.intro (hil.trans (hcs ▸ ht.1)) ((hcs ▸ ht.2).trans hih)
+  have haTime := bounds ha has
+  obtain ⟨c, k, p, hc, hcs, hp, W, hWt, hWV, hCase⟩ :=
+    cast_witness_of_kept_empty hh hW hChosen hst hR hRr ha has hxa haTime.1 haTime.2
+  have hcTime := bounds hc hcs
+  have hcb : c.slot < b.slot := hcs ▸ hab
+  rcases hCase with ⟨hr, hWs⟩ | hWx
+  · obtain ⟨hL, _, t, htj, hWt', ht⟩ := viableWitness_stored_before_cast_freeze hh hn hW hc hb
+      hcb (hcs ▸ hg) hjz hcTime.1 hcTime.2 hjl hjh hp hWt hWV
+    obtain ⟨q', hq', hqb', hhon⟩ := emittedAt_iff.mp hb
+    have hHon := (head_cast_sends hv hq' hqb').2.1 ▸ hhon
+    obtain ⟨A, hA⟩ := castState_of_tally hv hq hqb
+    obtain ⟨⟨-, hKeep, _, _⟩, -, -, -, -, -, hWalk, -⟩ := castState_iff.mp hA
+    have hs : 0 < b.slot := by omega
+    have hEq : (⟨W.root, .empty⟩ : Node) = l.target := by rw [hr, ← hst]
+    rw [← hEq]
+    refine windowStatus_domain_at_viableHead hh.1 hW hL
+      (horizon_faults_below_intersection hh.2.2.2.1.1) hq hqb hHon hjl hjh htj hWt'
+      hs (by omega) hKeep (status := .empty) ?_ (fun h => nomatch h) aq dq ?_
+    · rw [(cast_times hv hq hqb hs).2.1]
+      exact ht
+    · unfold WalkInput at hWalk
+      rwa [hWalk]
+  · exact castDomain_status_of_binding_witness hh hn hW hc hb hcb (hcs ▸ hg) hjz
+      hcTime.1 hcTime.2 hjl hjh hp hWt hWV hq hqb hx hWx hd
 
 /-- Later honest ballots extend the fixed effective target of every written lock. -/
 abbrev X1Eff (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time) : Prop :=
