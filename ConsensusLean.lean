@@ -425,7 +425,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsistent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmCastLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWalkHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
