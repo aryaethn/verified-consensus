@@ -754,10 +754,12 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedBridge
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedCandidate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedCount
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedFrozen
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedGate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedInduction
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedInvariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedLocks
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedMono
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedPremises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedProtection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReader
@@ -768,6 +770,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedR
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedS5Count
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedS5Record
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedSources
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedVoteOrder
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedVoteTransfer
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedVoteViable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Window
