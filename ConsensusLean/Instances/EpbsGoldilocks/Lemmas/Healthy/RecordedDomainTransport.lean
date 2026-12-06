@@ -13,6 +13,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -20,6 +22,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowWarmCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.SameSlotWriterSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.WalkHeadWitness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
@@ -563,6 +566,110 @@ theorem freshFullReady_of_prior_domain (hv : (epbsSystem ep V).Valid r) {y : V} 
   rwa [hr, hDX] at h
 
 end FreshFull
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
+
+/-- A preceding-batch optimistic writer has an honest counted HEAD in the served window. -/
+theorem preceding_optimistic_support {g hi : Time} {s : Nat} (hh : HealthyRun r g)
+    (hslack : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hjl : slotStart r (s + 1) ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    {L : Lock} {i : Nat} {p : Tally (Fintype.card V)} {x : Node} (hij : i < j)
+    (hw : WrittenBy r L (j + 1) y i p x) (hopt : p.kind = .optimistic)
+    (hfast : L.fast = true) (hLs : L.slot + 1 = a.slot) :
+    ∃ b k, k < j ∧ EmittedAt r b k ∧ b.slot = L.slot ∧ RunExtends r L.target b.target ∧
+      g ≤ slotStart r b.slot ∧ slotStart r s ≤ evtTime r k ∧ evtTime r k ≤ hi := by
+  have hv := hh.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hΔ' : 0 ≤ 4 * r.1.ΔAC := by positivity
+  have hbound := (head_cast_sends hv hq hqa).2.2.2
+  have hfloor : s ≤ L.slot := by
+    by_contra! h
+    have h' : (a.slot : Int) + 1 ≤ ((s + 1 : Nat) : Int) := by omega
+    have hm := mul_le_mul_of_nonneg_left h' hΔ'
+    rw [mul_add, mul_one] at hm
+    change 4 * r.1.ΔAC * ((s + 1 : Nat) : Int) ≤ evtTime r j at hjl
+    linarith only [hm, hjl, hbound, hΔ]
+  have hsl : slotStart r s ≤ slotStart r L.slot :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hfloor) hΔ'
+  have hg : g ≤ slotStart r L.slot := (le_max_left g 0).trans (by linarith only [hslack, hsl, hΔ])
+  let _ : Nonempty V := ⟨y⟩
+  obtain ⟨-, hi, -, -, -, -, -, -⟩ := writtenBy_iff.mp hw
+  have hit : evtTime r i ≤ r.2.horizon := by
+    rw [Family.evtTime_of (List.getElem?_eq_getElem hi)]
+    exact (hv.in_horizon _ (List.getElem_mem hi)).2
+  have hLhi := (slotStart_le_of_writtenBy hv hw).trans hit
+  have hhalf := committeeHonestHalf_iff.mp (committeeHonestHalf_of_healthy_gst hv hh.2.2 hg)
+    L.slot le_rfl hLhi
+  obtain ⟨b, k, hki, hb, hbs, hLb, -⟩ := fastWriter_countedBallot hv hw
+    (fastWriter_iff.mpr fun hr => by rw [hopt] at hr; cases hr) hfast hhalf
+  have hkj := hki.trans_lt hij
+  have hj := (head_cast_sends hv hq hqa).1.2.1
+  exact ⟨b, k, hkj, hb, hbs, hLb, hbs ▸ hg,
+    hsl.trans (hbs ▸ (emittedAt_time hv hb).1), (Family.evtTime_le_evtTime hv hkj.le hj).trans hjh⟩
+
+/-- A strict supporting beacon supplies a selected binding line for the receiving anchor. -/
+theorem deadline_start_of_strict_support {g hi : Time} {s M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g hi)
+    (hWindow : FrameWindow r (slotStart r s) hi M top J)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : slotStart r s ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    {b : HeadVote (Fintype.card V)} {k : Nat} (hb : EmittedAt r b k) (hbs : b.slot < a.slot)
+    (hg : g ≤ slotStart r b.slot) (hkl : slotStart r s ≤ evtTime r k) (hkh : evtTime r k ≤ hi)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    (hroot : ∃ B ∈ q.frame.tree, B.root = aq.root)
+    (hab : RunExtends r aq b.target) (hne : aq.root ≠ b.target.root) :
+    dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq) := by
+  have hv := hh.1.1
+  have hkey := emitted_signer_key hv hq hqa
+  have ha : EmittedAt r a j := emittedAt_iff.mpr ⟨q, hkey.symm ▸ hq, hqa, hkey.symm ▸ hy⟩
+  have hq' := hkey.symm ▸ hq
+  obtain ⟨p, hp, W, hWt, hWV, hW⟩ :=
+    cast_binding_witness_of_strict_support hh hWindow hb hkl hkh hab hne
+  obtain ⟨B, hB, hBr⟩ := hroot
+  have hsplit : Extends q.frame ⟨aq.root, .pending⟩ aq := by
+    have h := split_extends (Φ := q.frame) hB .pending aq.status (fun h => (h rfl).elim)
+    rwa [hBr] at h
+  have hyj : r.2.point.HonestAt y (evtTime r j) := (head_cast_sends hv hq hqa).2.1 ▸ hy
+  have hsplit' := runExtends_of_tally hv (emittedAt_lt_length hv ha) hyj hq hsplit
+  have hroot' : ∃ B ∈ q.frame.tree, B.root = (⟨aq.root, .pending⟩ : Node).root := ⟨B, hB, hBr⟩
+  exact ⟨castDomain_status_of_binding_witness hh hnet hWindow hb ha hbs hg hjh hkl hkh hjl hjh
+      hp hWt hWV hq' hqa hroot' (runExtends_trans hsplit' hW) hd,
+    Or.inr (castDomain_status_of_binding_witness hh hnet hWindow hb ha hbs hg hjh hkl hkh hjl hjh
+      hp hWt hWV hq' hqa ⟨B, hB, hBr⟩ hW hd)⟩
+
+/-- A PENDING anchor at the supporter's root needs only a viable beacon continuation,
+regardless of the status the supporting ballot presented there. -/
+theorem deadline_start_of_pending_support {g hi : Time} {s M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g hi)
+    (hWindow : FrameWindow r (slotStart r s) hi M top J)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : slotStart r s ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    {b : HeadVote (Fintype.card V)} {k : Nat} (hb : EmittedAt r b k) (hbs : b.slot < a.slot)
+    (hg : g ≤ slotStart r b.slot) (hkl : slotStart r s ≤ evtTime r k) (hkh : evtTime r k ≤ hi)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    (hroot : ∃ B ∈ q.frame.tree, B.root = aq.root)
+    (hr : aq.root = b.target.root) (hst : aq.status = .pending) :
+    dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq) := by
+  have hv := hh.1.1
+  have hkey := emitted_signer_key hv hq hqa
+  have ha : EmittedAt r a j := emittedAt_iff.mpr ⟨q, hkey.symm ▸ hq, hqa, hkey.symm ▸ hy⟩
+  obtain ⟨p, hp, hpb, hhon⟩ := emittedAt_iff.mp hb
+  have htime := (head_cast_sends hv hp hpb).2.1
+  have hk := emittedAt_lt_length hv hb
+  obtain ⟨Q, hQ, hQr⟩ := emitted_target_held hv hp hpb
+  have hHon : r.2.point.HonestAt (r.2.key b.signer) (evtTime r k) := htime ▸ hhon
+  have hQ' := store_subset_honestBlocks hv (Nat.succ_le_of_lt hk) hHon hQ
+  obtain ⟨i, hi, W, hWt, hWV, hQW⟩ := emitted_target_viable_descendant hWindow hh.1 hb
+    hHon hkl hkh (horizon_faults_below_intersection hh.2.2.2.1.1) hQ' hQr
+  have hpath := runExtends_pending_of_anc (honestChildBinds hv hh.1.2) hQ' hQW .pending
+  rw [hQr, ← hr] at hpath
+  have hroot' : ∃ B ∈ q.frame.tree, B.root = (⟨aq.root, .pending⟩ : Node).root := hroot
+  exact ⟨castDomain_status_of_binding_witness hh hnet hWindow hb ha hbs hg hjh hkl hkh hjl hjh
+    hi hWt hWV (hkey.symm ▸ hq) hqa hroot' hpath hd, Or.inl hst⟩
 
 end Consensus.EpbsGoldilocks
 
