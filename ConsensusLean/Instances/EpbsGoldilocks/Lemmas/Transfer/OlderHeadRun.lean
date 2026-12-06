@@ -289,16 +289,17 @@ private theorem readyPayload_erase {n : Nat} {B : Beacon n} {s t : Envelope n �
 
 /-- **An honest FULL ballot's payload was sampled by its emission** (the source half of
 `hFullReady`, independent of who later reads the sample). Let `c`, emitted at event `jc` by a seat
-honest at the horizon, target a node extending `⟨B, FULL⟩` among the honest blocks (`B` itself at
-FULL, or a node above `B`'s FULL-binding child; any target age). Its voter was ready for `B` at
-the cut after its cast: by its own walk's ready check when `c` targets `⟨B, FULL⟩`
+honest at the cut after it, target a node extending `⟨B, FULL⟩` among the honest blocks (`B`
+itself at FULL, or a node above `B`'s FULL-binding child; any target age). Its voter was ready
+for `B` at the cut after its cast: by its own walk's ready check when `c` targets `⟨B, FULL⟩`
 (`tryHead_full_ready`), else by admission of the FULL-binding child of `B` on `c`'s line
 (`FullParentsReady`). That readiness is a payload sample of `B` (`SampleSound`), by any `T₀` at or
 after the cut. -/
-theorem payloadSample_of_emittedFull {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+theorem payloadSample_of_emittedFull_honestCut {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
     (hSS : SampleSound r avail) {c : HeadVote (Fintype.card V)} {jc : Nat}
-    (hec : EmittedAt r c jc) (hck : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
+    (hec : EmittedAt r c jc) (hxc : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (jc + 1)))
     {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
     (hext : RunExtends r ⟨B.root, .full⟩ c.target) {T₀ : Time}
     (hT : r.2.cutTime (jc + 1) ≤ T₀) : PayloadSample r avail B T₀ := by
@@ -307,11 +308,6 @@ theorem payloadSample_of_emittedFull {r : (epbsSystem ep V).Run} (hv : (epbsSyst
     hcoh.1.mono honestBlocks_subset_held
   set x := r.2.key c.signer with hxdef
   have hjcl : jc < r.2.events.length := emittedAt_lt_length hv hec
-  have hjcH : r.2.cutTime (jc + 1) ≤ r.2.horizon := by
-    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjcl]
-    exact ((show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjcl)).2
-  have hxc : r.2.point.HonestAt x (r.2.cutTime (jc + 1)) :=
-    fun hf => hck (r.2.point.faultyAt_mono hjcH hf)
   obtain ⟨q', hq', hq'c, -⟩ := emittedAt_iff.mp hec
   obtain ⟨A', hA'⟩ := castState_of_tally hv hq' hq'c
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hem⟩, -, hAE, hAO, -⟩ :=
@@ -366,6 +362,21 @@ theorem payloadSample_of_emittedFull {r : (epbsSystem ep V).Run} (hv : (epbsSyst
     fun hf => hxc (r.2.point.faultyAt_mono ?_ hf), ?_, hav, hwle.trans hT⟩
   · rw [hcut]; exact hi'jc
   · rw [← hcut] at hi'jc; exact hi'jc.trans hT
+
+/-- `payloadSample_of_emittedFull_honestCut` for a voter honest at the horizon. -/
+theorem payloadSample_of_emittedFull {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
+    (hSS : SampleSound r avail) {c : HeadVote (Fintype.card V)} {jc : Nat}
+    (hec : EmittedAt r c jc) (hck : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (hext : RunExtends r ⟨B.root, .full⟩ c.target) {T₀ : Time}
+    (hT : r.2.cutTime (jc + 1) ≤ T₀) : PayloadSample r avail B T₀ := by
+  have hjcl : jc < r.2.events.length := emittedAt_lt_length hv hec
+  have hjcH : r.2.cutTime (jc + 1) ≤ r.2.horizon := by
+    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjcl]
+    exact ((show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjcl)).2
+  exact payloadSample_of_emittedFull_honestCut hv hnc hSS hec
+    (fun hf => hck (r.2.point.faultyAt_mono hjcH hf)) hB hext hT
 
 open Classical in
 /-- **A relayed envelope with an available payload is ready at a later honest cast's input**
