@@ -24,6 +24,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 
 public section
 
@@ -674,6 +675,122 @@ theorem windowWitness_of_frameWindowWith
     hlo hhi hF hFJ hj hcarrier (hroot y j hy) (hheight y j hy)
     (fun _ => rfl) hwy hQ .refl
 
+/-- A viable head at an earlier call persists through a selected frame window.
+Receiving finality follows from counted certificates, not from an ancestry supplier. -/
+theorem viableHead_persists_of_window_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {lo hi : Time} {M : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi tr H)
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H (tr.time j) → lo ≤ tr.time j → tr.time j ≤ hi →
+      ∀ cfg S root k, facts.Counted y j cfg S root k → facts.LiveBudget cfg (tr.time j))
+    {y : Fin sp.n} {a i : Nat} (hy : y ∈ H (tr.time i)) (hai : a ≤ i)
+    (halo : lo ≤ tr.time a) (hihi : tr.time i ≤ hi)
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y a ell)
+    {Q : AC.Blk sp.n (List (FG.Att sp.n))} (hv : Q ∈ ell.frame.viableHeads) :
+    Q ∈ (Node.frame (tr.state y i)).tree ∧
+      (Node.frame (tr.state y i)).Anc (Node.frame (tr.state y i)).F Q ∧
+      Q ∈ (Node.frame (tr.state y i)).viableHeads := by
+  have htime := hrun.time_mono hai
+  have hya := hrun.antitone htime hy
+  have hfr := (hrun.cutLaw y a _ (Compose.projAC_callAt.mp hc) hya).1
+  have hQa : Q ∈ (tr.state y a).fg.tree := by
+    have h := hv
+    rw [hfr, Node.frame_eq, Store.toFrame_viableHeads] at h
+    exact h.1
+  have hQi := geometry.tree_mono y i (tr.time i) (hrun.time_nonneg i) hihi
+    (fun k hk => hrun.time_mono hk.le) hy a hai hQa
+  have hwit := Growing.early_witness_viable_atWith hrun.time_mono hrun.time_nonneg hframe
+    hya halo (htime.trans hihi) hfr hv
+  have hshared := geometry.shared_state y a (tr.time a) y i (tr.time i)
+    (hrun.time_nonneg a) (htime.trans hihi) (fun k hk => hrun.time_mono hk.le) hya
+    (hrun.time_nonneg i) hihi (fun k hk => hrun.time_mono hk.le) hy Q hQa hQi
+  have hwy := hwit
+  rw [hshared] at hwy
+  obtain ⟨hF, _, hFJ, _, _, _, hcarrier⟩ := geometry.cache y i (tr.time i)
+    (hrun.time_nonneg i) hihi (fun k hk => hrun.time_mono hk.le) hy
+  have hj := geometry.hj_lt_hmax y i (tr.time i) (hrun.time_nonneg i) hihi
+    (fun k hk => hrun.time_mono hk.le) hy
+  have hroot := (geometry.genesis y i (tr.time i) (hrun.time_nonneg i) hihi
+    (fun k hk => hrun.time_mono hk.le) hy).2.2.2.2
+  have hheight := fun B C hBC => (geometry.height y i (tr.time i)
+    (hrun.time_nonneg i) hihi (fun k hk => hrun.time_mono hk.le) hy B C hBC).1
+  have hb : ∀ cfg S root k, facts.Counted y i cfg S root k →
+      facts.LiveBudget cfg (max (tr.time i) (tr.time i)) := by
+    simpa only [max_self] using hbudget y i hy (halo.trans htime) hihi
+  have hih : ∀ horizon ∈ tr.observationHorizon, tr.time i ≤ horizon :=
+    fun _ hh => hihi.trans (hhorizon _ hh)
+  have hFQ := hframe.finalized_below_descendant_atWith facts crossing hrun hinput hcoh
+    hy hy hih hih hb hb (halo.trans htime) hihi hF hFJ hj hcarrier hroot hheight
+    (fun _ => rfl) hwy hQi .refl
+  have hvi := isViable_of_frameWindowWith hrun.time_mono hrun.time_nonneg hcoh
+    hframe hy (halo.trans htime) hihi hj hroot hQi hwy
+  have hlocal := geometry.lift_anc y i (tr.time i) (hrun.time_nonneg i) hihi
+    (fun k hk => hrun.time_mono hk.le) hy _ _ hFQ hQi
+  simp only [Node.frame_eq, Store.toFrame_tree, Store.toFrame_F,
+    Store.toFrame_viableHeads]
+  exact ⟨⟨hQi, hlocal⟩, Anc.restrict .refl hlocal, hQi, hlocal, hvi⟩
+
+/-- Earlier viable frame heads enter the receiving voter tree before freeze.
+The restart bound is checked at the receiving vote, with no stock FG transition. -/
+theorem root_witness_of_earlier_viable_call_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {lo hi : Time} {M : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi tr H)
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H (tr.time j) → lo ≤ tr.time j → tr.time j ≤ hi →
+      ∀ cfg S root k, facts.Counted y j cfg S root k → facts.LiveBudget cfg (tr.time j))
+    {y : Fin sp.n} {a i : Nat} (hy : y ∈ H (tr.time i)) (hai : a ≤ i)
+    (halo : lo ≤ tr.time a) (hihi : tr.time i ≤ hi)
+    {ell₀ ell : ACLabel (goldilocksNode sp)} (ha : tr.projAC.CallAt y a ell₀)
+    {e : AC.Em sp (List (FG.Att sp.n))} (hc : AC.CastAt tr.projAC y i ell e)
+    (hat : tr.time a < AC.freeze sp e.msg.slot)
+    (hrs : ∀ r ≤ i, tr.projAC.RestartAt y r → tr.time r < AC.freeze sp e.msg.slot)
+    {Q : AC.Blk sp.n (List (FG.Att sp.n))} (hv : Q ∈ ell₀.frame.viableHeads) :
+    Q ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot ∧
+      Q ∈ ell.frame.viableHeads ∧ ell.frame.Anc ell.frame.F Q := by
+  obtain ⟨hQi, hFQ, hvi⟩ := viableHead_persists_of_window_atWith facts crossing hrun hinput
+    hcoh hframe geometry hhorizon hbudget hy hai halo hihi ha hv
+  have hfr := (hrun.cutLaw y i _ (Compose.projAC_callAt.mp hc.1) hy).1
+  rw [← hfr] at hQi hFQ hvi
+  have hr := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  have ha' := (Trace.upTo_callAt _).mpr ⟨hac.localRun.time_mono hai, ha⟩
+  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+  have hQt := (AC.frameIn_of_callAt hr hy ha').1.viableHeads_subset hv
+  refine ⟨⟨hQi, Or.inl ?_⟩, hvi, hFQ⟩
+  exact AC.readPoint_blockStamp_lt_of_earlier_frame hr hac.vstart hy ha' hc' hQt hQi hat
+    (fun r hr hrestart => hrs r hr (ACTrace.upTo_restartAt.mp hrestart).2)
+
 /-- **A witness of a window**: every honest reader of the window holding `Q`, with the fault
 margin at its cut, has `F ⪯ Q` and `Q` P-U viable in its store. Supplied by the P-U window and
 witness (`windowWitness_of_frameWindow'`) and by the stock window and witness
@@ -1021,6 +1138,72 @@ theorem _root_.Consensus.Goldilocks.Shadow.PU.Growing.unanimous_next_proposal_of
         hG' with hOX | hXO
     · exact Or.inl (hLO.trans hOX)
     · exact AC.anc_total hr.coherent hLO hXO
+
+/-- Native service propagates a viable window witness through successive vote batches.
+All receiving observations use their own historical honesty and committee budget. -/
+theorem _root_.Consensus.Goldilocks.Shadow.PU.Growing.later_heads_of_windowWitness_atWith
+    {acini : Fin sp.n → AC.ACState sp.n} {K : AC.CommitteeDict sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt K tr.projAC H) (hTK : AC.CommitteeTAt K tr.projAC H)
+    (hsize : ∀ s, (K.committee s).ncard = sp.committeeSize)
+    {g b : Time} {s N : Nat} {X Q : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hg : gbar g ≤ sp.ts s) (hXQ : Anc (tr.HonestBlocksAt H) X Q)
+    (hsync : ∀ m, s + 1 ≤ m → m + 1 ≤ N →
+      SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+        g (sp.ts m + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ)
+    (hbase : ∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ b →
+      e.msg.slot = s + 1 → AC.VoteExtends (tr.HonestBlocksAt H) e.msg X)
+    (hheld : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell e,
+      y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ell e → e.msg.slot = m + 1 →
+      tr.time i ≤ b → Q ∈ ell.frame.viableHeads ∧
+        Anc (tr.HonestBlocksAt H) ell.frame.F Q ∧
+        e.readPoint.blockStamp Q.root < AC.ETime.of (AC.freeze sp (m + 1)))
+    (hbatch : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell e,
+      y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ell e → e.msg.slot = m + 1 →
+      tr.time i ≤ b →
+      (∀ x ∈ K.committee m ∩ H (tr.time i), ∃ q e',
+        AC.VoteAt tr.projAC x q e' ∧ e'.msg.slot = m ∧ tr.time q ≤ sp.ts m + sp.Δ) ∧
+      AC.FaultBoundK K m tr.projAC (H (tr.time i)) (tr.time i) ∧
+      2 * (K.committee (m + 1) ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize)
+    (hproposal : ∀ m, s + 1 ≤ m → m + 1 ≤ N → ∀ y i ell,
+      y ∈ H (tr.time i) → tr.projAC.CallAt y i ell → ell.call = .proposal →
+      tr.time i = sp.ts (m + 1 : Nat) → tr.time i ≤ b →
+      Q ∈ ell.frame.viableHeads ∧ Anc (tr.HonestBlocksAt H) ell.frame.F Q ∧
+      (∀ k < i, ∀ C CV, ¬ AC.OptimisticLockAt tr.projAC y k (m + 1) C CV) ∧
+      2 * (K.committee m ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize ∧
+      sp.committeeSize ≤ 2 * {x | x ∈ H (tr.time i) ∧ ∃ j e,
+        AC.VoteAt (tr.projAC.upTo (tr.time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+      (∀ v ∈ (tr.projAC.state y i).pool m, v.val ∈ K.committee m) ∧
+      (∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
+        tr.time j ≤ tr.time i → e.msg.slot = m →
+        AC.HeldAtProposal (tr.projAC.state y i) ell.frame m e.msg)) :
+    ∀ r, s + 1 ≤ r → r ≤ N →
+      (∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ b →
+        e.msg.slot = r → AC.VoteExtends (tr.HonestBlocksAt H) e.msg X) ∧
+      (s + 2 ≤ r → ∀ y i ell, y ∈ H (tr.time i) → tr.projAC.CallAt y i ell →
+        ell.call = .proposal → tr.time i = sp.ts r → tr.time i ≤ b → ∀ d pay,
+        (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay) →
+          Anc (tr.HonestBlocksAt H) X d.head) := by
+  apply UnanimousStep.later_heads_of_step hbase
+  intro m hsm hmN hprior
+  have hgm : gbar g ≤ sp.ts m := hg.trans ((AC.ts_le_iff sp).mpr (by omega))
+  have hv := unanimous_next_votes_of_windowWitness_atWith hac (hsync m hsm hmN) hcatch hgm
+    hPK hTK hsize hXQ (hheld m hsm hmN) hprior (hbatch m hsm hmN)
+  refine ⟨hv, ?_⟩
+  intro y i ell hy hc hcall hti hib d pay hd
+  obtain ⟨hvQ, hFQ, hno, hf, hhalf, hpool, hP⟩ :=
+    hproposal m hsm hmN y i ell hy hc hcall hti hib
+  have hG : ∀ x j e, x ∈ H (tr.time j) → AC.VoteAt tr.projAC x j e →
+      tr.time j ≤ tr.time i → e.msg.slot = m → AC.VoteExtends (tr.HonestBlocksAt H) e.msg X :=
+    fun x j e hx hv hj hs => hprior x j e hx hv (hj.trans hib) hs
+  exact Shadow.PU.Growing.unanimous_next_proposal_of_windowWitness_atWith hac hXQ hy hc hti
+    hd hvQ hFQ hf hhalf hG hpool hP
+    (UnanimousStep.proposal_high_locks_compatible_atWith hac hPK hy hti hno hf hG)
 
 /-- An early window witness propagates its prefix to later honest calls, from a window witness
 and the finalized tips below the witness. -/
