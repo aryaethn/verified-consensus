@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowPendingAnchor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalAboveVotes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
@@ -36,7 +37,7 @@ theorem olderSlowCarryEff_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
     {i : Nat} {C : Beacon (Fintype.card V)} (hC : HonestProposal r i C)
     (hwarm : s₀ + 2 * ep.k ≤ C.slot) (hCN : C.slot ≤ N)
-    (hCarry : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+    (hCarry : ∀ l n, WrittenAnyHeld r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
       ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
         l.slot < a.slot → RunExtends r (effTarget r l) a.target) : OlderSlowCarryEff r C := by
   let z := slotStart r N + 2 * r.1.ΔAC
@@ -134,7 +135,8 @@ theorem olderSlowCarryEff_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop
     exact hcoh.1 hW' hWh hWr ▸ hPW'
   obtain ⟨W, hV, hPW, hRef⟩ := hwitness
   exact proposal_above_of_prevSlot_votes_warm hh hnet hb hW hg hC hwarm hCN
-    (fun a j ha hs hj => hCarry l n hWritten a j ha (hj.trans hCz) (by omega))
+    (fun a j ha hs hj => hCarry l n ⟨hWritten, fun _ => heldLock_iff.mpr ⟨v, hn, hvn, hl⟩⟩
+      a j ha (hj.trans hCz) (by omega))
     (proposal_frame_or_floor_of_viable_witness hh.1 hpos hcut hP hPr' hAge hPW hRef hV)
 
 end Consensus.EpbsGoldilocks
