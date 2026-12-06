@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageFirstRestoredCast
 
 /-! Standalone proof targets for the remaining outage reader work. These are
 propositions, not assumed facts, and are not inputs to the frozen theorem. -/
@@ -156,6 +157,10 @@ theorem first_restored_cast_arming_lookback {r : (epbsSystem ep V).Run} {T b₀ 
     exact le_min (hgate.trans (outage_restored_gate_le_winEnd hout hn)) hd
   exact (max_le_max_left 0 (sub_le_sub_right hwin η)).trans
     (outage_window_start_le hout hn horizon)
+
+theorem outageFirstRestoredCast : OutageFirstRestoredCast ep V :=
+  fun r _ _ _ _ _ hn clean adm hout pre post kernel hx =>
+    outage_first_restored_cast r hn clean adm hout pre post kernel hx
 
 /-- Exact-call domain transfer from a previously emitted carrier. A proof must
 provide FULL payload readiness and a viable head or status-binding child for
