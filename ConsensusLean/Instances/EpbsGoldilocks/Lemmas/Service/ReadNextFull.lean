@@ -14,8 +14,10 @@ current slot's HEAD batch, and the split is decided by the scores of that batch:
 `⟨X, FULL⟩` is in the walk domain, an envelope binding `X` is held, and FULL outscores EMPTY.
 No PTC count is consulted (`outputHead_full_of_next_scores`). A cover of current-slot supporters
 of `⟨X, FULL⟩` that outweighs the participants outside it and its own equivocations gives that
-score (`outputHead_full_of_next_cover`). Before the cutoff the latest view is the previous slot's
-batch, which scores FULL and EMPTY equally, and the PTC count decides; that case is not covered. -/
+score (`outputHead_full_of_next_cover`); so does a unique-cast majority cover above `⟨X, FULL⟩`,
+for this split and for an older one (`full_scores_of_unique_cover`). Before the cutoff the
+latest view is the previous slot's batch, which scores FULL and EMPTY equally; a ready read
+there keeps a stored lock target above `⟨X, FULL⟩` as its anchor instead. -/
 
 public section
 
@@ -93,6 +95,36 @@ theorem outputHead_full_of_next_cover {sp : Goldilocks.AC.ACParams} {A : State s
     (score_of_count_cover _ _ _ S K hSK hVK hCarry
       (fun _ hf he => by simpa using split_exclusive hRoot hX (by simp) hf he (by simp))
       hMargin).2
+
+open Classical in
+/-- **The FULL scores of a unique-cast majority cover.** If a set `S` of a batch's participants
+is a strict majority of them, and each member holds exactly one ballot of the batch, resolved and
+above some `x ⪰ ⟨X, FULL⟩` (the cover of `headView_top_majority_of_tick`), then FULL has a
+strict majority of the participants and outscores EMPTY, equivocators credited (`hmaj` of
+`outputHead_full_of_older_scores`, `hlt` of `outputHead_full_of_next_scores`). -/
+theorem full_scores_of_unique_cover {n : Nat} {Φ : Frame n}
+    (hRoot : Set.InjOn (fun C : Beacon n => C.root) Φ.tree) {X : Beacon n} (hX : X ∈ Φ.tree)
+    {x : Node} (hxF : Extends Φ ⟨X.root, .full⟩ x) (W : Declaration n Node)
+    (hS : ∃ S : Finset (Fin n), S ⊆ W.participants ∧ W.participants.card < 2 * S.card ∧
+      ∀ v ∈ S, ∃ a ∈ W.held, a.signer = v ∧ a ∈ W.support ∧ Extends Φ x a.target ∧
+        ∀ c ∈ W.held, c.signer = v → c = a) :
+    W.participants.card < 2 * W.score (Extends Φ ⟨X.root, .full⟩) true ∧
+      W.score (Extends Φ ⟨X.root, .empty⟩) true < W.score (Extends Φ ⟨X.root, .full⟩) true := by
+  obtain ⟨S, hSP, hmaj, hseat⟩ := hS
+  have hEq : (S.filter fun i => 1 < (W.held.filter fun v => v.signer = i).card) = ∅ := by
+    refine Finset.filter_eq_empty_iff.mpr fun v hv h => ?_
+    obtain ⟨a, -, -, -, -, huniq⟩ := hseat v hv
+    have : (W.held.filter fun c => c.signer = v).card ≤ 1 :=
+      Finset.card_le_one.mpr fun c hc c' hc' => by
+        rw [Finset.mem_filter] at hc hc'
+        rw [huniq c hc.1 hc.2, huniq c' hc'.1 hc'.2]
+    omega
+  exact score_of_count_cover W _ _ S W.participants hSP subset_rfl
+    (fun v hv => by
+      obtain ⟨a, ha, hav, hsup, hxa, -⟩ := hseat v hv
+      exact Or.inr ⟨a, ha, hav, hsup, hxF.trans hxa⟩)
+    (fun _ hf he => by simpa using split_exclusive hRoot hX (by simp) hf he (by simp))
+    (by rw [hEq, Finset.card_empty]; omega)
 
 end Consensus.EpbsGoldilocks
 
