@@ -1161,5 +1161,84 @@ theorem honest_carrier_service_reader_accepts_before (hv : rho.ExecutionValid)
   exact received_forward_stamp_le_of_stamp_at S P rho hn hv hi (.refl _)
     (by simpa only [Model.Run.ownKey, rho.key.apply_symm_apply] using hhonest) hd
 
+private theorem native_emission_slots_ne (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {i j : Nat} (hij : i < j)
+    {e e' : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (he : AC.VoteAt (nativeACTrace S P rho hn) y i e)
+    (he' : AC.VoteAt (nativeACTrace S P rho hn) y j e') :
+    e.msg.slot ≠ e'.msg.slot := by
+  apply AC.vote_slot_ne_of_exec (H := Set.univ)
+    (fun k => by rw [nativeACTrace_time_eq]; exact nativeTrace_time_nonneg S P rho hn hv k)
+    (fun a b hab => by
+      simp only [nativeACTrace_time_eq]
+      exact nativeTrace_time_mono S P rho hn hv hab) ?_ ?_ (Set.mem_univ y) hij he he'
+  · intro x _ k l hc
+    have h := nativeACTrace_exec S P rho hn hc.2
+    rw [hc.1] at h
+    exact h
+  · intro x _ k l hc
+    exact nativeACTrace_frame_ok S P rho hn hc
+
+private theorem native_source_event_interval
+    {y : Fin (Fintype.card V)} {k : Nat}
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : (nativeACTrace S P rho hn).CallAt y k l) :
+    ∃ i, nativeCutMap S P rho hn i ≤ k ∧
+      k < nativeCutMap S P rho hn (i + 1) ∧
+      (nativeTrace S P rho hn).event k = i := by
+  have hcn := (nativeACTrace_callAt S P rho hn y k l).mp hc
+  obtain ⟨i, j, e, he, hg, hk, _⟩ := nativeTrace_origin S P rho hn hcn.2
+  refine ⟨i, by omega, ?_, ?_⟩
+  · rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn he]
+    have hlen := (List.getElem?_eq_some_iff.mp hg).1
+    omega
+  · rw [hk]
+    exact (nativeTrace_at S P rho hn he hg).2.2.1
+
+/-- Earlier canonical releases would require an earlier native emission of
+the same slot, contradicting the shared AC one-vote-per-slot law. -/
+private theorem native_emission_first (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {i k : Nat}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (he : AC.VoteAt (nativeACTrace S P rho hn) y k e)
+    (hlo : nativeCutMap S P rho hn i ≤ k) (z : Nat) :
+    ∀ j < i, voteObj e.msg z ∉ rho.releasesAt j := by
+  intro j hji hj
+  obtain ⟨l, hc, hem⟩ := he
+  have hval := (nativeACTrace_emission_token S P rho hn hv hc hem).1
+  obtain ⟨u, hs⟩ := rho.signed_release_sender hj rfl
+  obtain ⟨a, ha, em, he', hm⟩ := Dynasty.released_vote_before S P rho hn hs e.msg z hj
+  have hkey : rho.ownKey (rho.key e.msg.val) = e.msg.val := rho.key.symm_apply_apply _
+  rw [hkey, hval] at he'
+  have hcut := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt hji)
+  exact native_emission_slots_ne S P rho hn hv (ha.trans_le (hcut.trans hlo))
+    he' ⟨l, hc, hem⟩ (congrArg AC.Vote.slot hm)
+
+/-- Source honesty excludes prior received copies as well as prior own
+emissions, so an emitted vote is absent from the source's pre-pool. -/
+private theorem native_emission_fresh (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {i : Nat}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (he : AC.VoteAt (nativeACTrace S P rho hn) y i e)
+    (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time i)) :
+    e.msg ∉ ((nativeACTrace S P rho hn).state y i).pool e.msg.slot := by
+  intro hp
+  obtain ⟨l, hc, hem⟩ := he
+  have hval := (nativeACTrace_emission_token S P rho hn hv hc hem).1
+  obtain ⟨k, hk, l', hc', hmessage | ⟨em, hem, hm⟩⟩ :=
+    Dynasty.nativeACTrace_pool_source S P rho hn y i e.msg.slot e.msg hp
+  · have hh : rho.key e.msg.val ∉ rho.faultyAt ((nativeACTrace S P rho hn).time k) := by
+      rw [hval]
+      exact fun hf => hy (rho.faultyAt_mono (by
+        simp only [nativeACTrace_time_eq]
+        exact nativeTrace_time_mono S P rho hn hv hk.le) hf)
+    obtain ⟨j, hj, em, he', hm⟩ :=
+      Dynasty.nativeACTrace_message_vote S P rho hn hv y k l' e.msg hc' hmessage hh
+    rw [hval] at he'
+    exact native_emission_slots_ne S P rho hn hv (hj.trans hk) he' ⟨l, hc, hem⟩
+      (congrArg AC.Vote.slot hm)
+  · exact native_emission_slots_ne S P rho hn hv hk ⟨l', hc', hem⟩ ⟨l, hc, ‹e ∈ l.emits›⟩
+      (congrArg AC.Vote.slot hm)
+
 end Consensus.Goldilocks.Dynasty.Simulation
 end
