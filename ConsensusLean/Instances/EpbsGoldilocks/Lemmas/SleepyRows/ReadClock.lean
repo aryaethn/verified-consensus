@@ -128,6 +128,32 @@ private theorem time_succ {v : V} {i : Nat} {lo hi : Time}
       cases e <;> simp only [Event.node] at hw <;>
         rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact hQ'
 
+/-- **The reader's clock at any cut after its slot-`m` update tick** is in `[t_m + 6Δ, u]` when
+each of its events between the tick and the cut is at most `u`. -/
+theorem readClock_at (hv : (epbsSystem ep V).Valid r) {y : V} {g m k : Nat} {u : Time}
+    (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hgk : g < k)
+    (hdu : updateTime r m ≤ u)
+    (hev : ∀ j, g < j → j < k → ∀ e, r.2.events[j]? = some e → e.node = y → e.time ≤ u) :
+    updateTime r m ≤ (Reads.atCut r y k).time ∧ (Reads.atCut r y k).time ≤ u := by
+  have hgt : evtTime r g = updateTime r m := Family.evtTime_of hk
+  have hbase : updateTime r m ≤ (Reads.atCut r y (g + 1)).time ∧
+      (Reads.atCut r y (g + 1)).time ≤ u :=
+    time_succ (fun e he _ => by
+      rw [hk] at he; cases he; exact ⟨le_rfl, hdu⟩) (Or.inr ⟨_, hk⟩)
+  have key : ∀ i, g + 1 ≤ i → i ≤ k →
+      updateTime r m ≤ (Reads.atCut r y i).time ∧ (Reads.atCut r y i).time ≤ u := by
+    intro i hi
+    induction i, hi using Nat.le_induction with
+    | base => exact fun _ => hbase
+    | succ j hj ih =>
+      intro hjk
+      refine time_succ (fun e he hn => ?_) (Or.inl (ih (by omega)))
+      have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+      rw [← Family.evtTime_of he]
+      exact ⟨hgt ▸ Family.evtTime_le_evtTime hv (by omega) hjl,
+        Family.evtTime_of he ▸ hev j (by omega) (by omega) e he hn⟩
+  exact key k (Nat.succ_le_of_lt hgk) le_rfl
+
 /-- **The reader's clock at a read after its slot-`m` update is in `[t_m + 6Δ, u]`**, hence in
 the read window `[t_m + 6Δ, t_m + 10Δ)`. -/
 theorem readClock (hv : (epbsSystem ep V).Valid r) {y : V} {g m : Nat} {u : Time}
