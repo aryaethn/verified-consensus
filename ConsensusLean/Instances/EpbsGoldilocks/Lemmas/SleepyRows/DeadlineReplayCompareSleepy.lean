@@ -37,6 +37,27 @@ namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
+/-- **`DeadlineEventsCompatible` at a deadline cast**: the events before an honest deadline
+cast of a ready, held proposal's slot are compatible with it (the cast is at the slot start plus
+one delay). This is the early-events premise of `deadlineViable_sleepy`. -/
+theorem deadlineEventsCompatible_cast (hP : DeadlineEventsCompatible ep V) :
+    ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r →
+    ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
+    ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
+    r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
+      q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
+      (∀ a ja, EmittedAt r a ja → a.slot = B.slot → ja < j →
+        a.target = ⟨B.root, .pending⟩) →
+      ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B.root, .pending⟩ := by
+  intro r hrun hsvc hfr i B hB hready hhold y j q h hq hh _ ht _ hc
+  obtain ⟨ev, hev, het⟩ := cast_event r hrun.1.1 hq hh
+  have hjB : evtTime r j ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC := by
+    rw [(Family.evtTime_of hev).trans het, ht]; rfl
+  exact deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold hjB hc
+
 open Goldilocks in
 /-- **The Sleepy supplier of `DeadlineReplayCompare`.** -/
 theorem deadlineReplayCompare_sleepy (hP : DeadlineEventsCompatible ep V)
@@ -48,22 +69,7 @@ theorem deadlineReplayCompare_sleepy (hP : DeadlineEventsCompatible ep V)
   have mem := deadlineCastMem_sleepy_of_compatible hP
   have oldTree := deadlineOldTree_sleepy mem
   have score := deadlineScoreAgree_sleepy mem oldTree
-  have hPcast : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → AnchoredFrames r →
-      ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
-      ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
-      r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
-      ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
-        q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
-        q.time = slotStart r B.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
-        (∀ a ja, EmittedAt r a ja → a.slot = B.slot → ja < j →
-          a.target = ⟨B.root, .pending⟩) →
-        ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B.root, .pending⟩ := by
-    intro r hrun hsvc hfr i B hB hready hhold y j q h hq hh _ ht _ hc
-    obtain ⟨ev, hev, het⟩ := cast_event r hrun.1.1 hq hh
-    have hjB : evtTime r j ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC := by
-      rw [(Family.evtTime_of hev).trans het, ht]; rfl
-    exact deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold hjB hc
+  have hPcast := deadlineEventsCompatible_cast hP
   have viable := deadlineViable_sleepy mem hPcast
   refine sleepyDeadlineFamily_iff.mpr fun r hrun hsvc hfr i Q hB hready hhold => ?_
   refine deadlineReplayCompare_iff.mpr fun y j q h hq hh hs ht hy hcasts k p hk hp hpk
