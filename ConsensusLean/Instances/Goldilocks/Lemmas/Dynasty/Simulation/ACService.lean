@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 
@@ -118,6 +120,27 @@ theorem received_voteForward_before_reader (hv : rho.ExecutionValid)
       (R := policyRegistry (P (Fintype.card V)))
       (stateAt S P rho hn v i).envelope.voteIO _ (stateAt S P rho hn v i)
       x u m z hc) hreader htime hsource hbudget
+
+/-- Native AC acceptance publishes the same block at the same engine event,
+directly or through its actual forwarding wrapper. -/
+theorem nativeACTrace_acceptance_released (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
+    (hc : (nativeACTrace S P rho hn).AcceptAt y k B) :
+    ∃ i t, rho.SendsAt (rho.key y) i t ∧
+      (nativeACTrace S P rho hn).time k = t ∧
+      (blockObj (S.params (pubOf E) hn) B ∈ rho.releasesAt i ∨
+        ∃ p : Option (Wire (Fintype.card V) S.vote),
+          forwardObj (S.params (pubOf E) hn) y t p B ∈ rho.releasesAt i) := by
+  obtain ⟨l, hc, hl⟩ := hc
+  have hcn := (nativeACTrace_callAt S P rho hn y k l).mp hc
+  obtain ⟨a, hk, ha⟩ := nativeTrace_block_prev S P rho hn hcn hl
+  obtain ⟨i, j, e, he, hg, hka, _⟩ := nativeTrace_origin S P rho hn ha.2
+  obtain ⟨_, htime, _⟩ := accepted_nativeACTrace_at S P rho hn he hg
+  have heq : (nativeTrace S P rho hn).time a =
+      (nativeACTrace S P rho hn).time k := by
+    rw [hk, hka, Nat.add_assoc]
+    exact (nativeTrace_at S P rho hn he hg).2.1.trans htime.symm
+  simpa only [heq] using nativeTrace_acceptance_released S P rho hn hv ha
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
