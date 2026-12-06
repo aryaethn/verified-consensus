@@ -302,7 +302,7 @@ theorem restored_early_timing_low
     (_awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
     (_restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (early : evtTime r i < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) {P : Node}
-    (rowsAll : ∀ x n p', HonestCut r x (n + 1) →
+    (rowsAll : ∀ x n p', n ≤ i → HonestCut r x (n + 1) →
       ∀ Y ∈ (fgBeforeCall r x n p').tree, ∀ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (n + 1)) →
         CompatibleNodes r P ⟨row.T, .pending⟩)
@@ -333,7 +333,7 @@ theorem restored_early_timing_low
         ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C := by
   obtain ⟨hil, hy, -⟩ := honestHeadAt_iff.mp cast
   have hi : HonestCut r (r.2.key v.signer) (i + 1) := ⟨Nat.succ_le_of_lt hil, hy⟩
-  have rows := rowsAll _ i p hi
+  have rows := rowsAll _ i p le_rfl hi
   obtain ⟨W, hW, -, hWv, hWs⟩ := early_cast_viable_current_slot clean hout hq hqv cast slot early
     rows floor hBx hBxr (by omega)
   have hWh : ((fgBeforeCall r (r.2.key v.signer) i p).σ Bx.root).h + 2 ≤

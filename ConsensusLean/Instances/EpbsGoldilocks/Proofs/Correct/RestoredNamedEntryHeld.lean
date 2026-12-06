@@ -33,7 +33,8 @@ line stamped before the freeze `ts s + 3Δ` or below a current-slot block (adver
 Slot-`s` input (`scored`): every honest slot-`(s + 1)` cast's scored declaration splits its
 participants into `H ⊆ participants` and fewer others; each `H`-signed held ballot is an honest
 emission by `ts s + Δ` above `P`. Row input (`rowsAll`): every honest row of every honest call
-store is comparable with `P` (the per-cut fast line). -/
+store at a cut up to the cast's event `i` is comparable with `P` (the per-cut fast line); `rowsRun`
+covers honest rows released strictly before `i`. -/
 
 public section
 
@@ -62,7 +63,7 @@ theorem early_named_entry
     (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
     (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (early : evtTime r i < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) {P : Node}
-    (rowsAll : ∀ x n p', HonestCut r x (n + 1) →
+    (rowsAll : ∀ x n p', n ≤ i → HonestCut r x (n + 1) →
       ∀ Y ∈ (fgBeforeCall r x n p').tree, ∀ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (n + 1)) →
         CompatibleNodes r P ⟨row.T, .pending⟩)
@@ -82,7 +83,7 @@ theorem early_named_entry
     (hBx : Bx ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree) (hBxr : Bx.root = P.root)
     (hBxv : ¬ (fgBeforeCall r (r.2.key v.signer) i p).IsViable Bx)
     (rowsRun : ∀ (row : Goldilocks.FG.Att (Fintype.card V)) (j : Nat) (t : Time)
-      (o : Wire.Object (Fintype.card V)), j ≤ i → r.2.SendsAt (r.2.key row.val) j t →
+      (o : Wire.Object (Fintype.card V)), j < i → r.2.SendsAt (r.2.key row.val) j t →
       o ∈ r.2.releasesAt j → o.msg = .data (.fg row) →
       r.2.point.HonestAt (r.2.key row.val) (evtTime r j) → CompatibleNodes r P ⟨row.T, .pending⟩)
     (hjB : (fgBeforeCall r (r.2.key v.signer) i p).hj + 1 <
@@ -120,7 +121,7 @@ theorem restored_early_timing_mid
     (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
     (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (early : evtTime r i < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) {P : Node}
-    (rowsAll : ∀ x n p', HonestCut r x (n + 1) →
+    (rowsAll : ∀ x n p', n ≤ i → HonestCut r x (n + 1) →
       ∀ Y ∈ (fgBeforeCall r x n p').tree, ∀ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (n + 1)) →
         CompatibleNodes r P ⟨row.T, .pending⟩)
@@ -140,7 +141,7 @@ theorem restored_early_timing_mid
     (hBx : Bx ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree) (hBxr : Bx.root = P.root)
     (hBxv : ¬ (fgBeforeCall r (r.2.key v.signer) i p).IsViable Bx)
     (rowsRun : ∀ (row : Goldilocks.FG.Att (Fintype.card V)) (j : Nat) (t : Time)
-      (o : Wire.Object (Fintype.card V)), j ≤ i → r.2.SendsAt (r.2.key row.val) j t →
+      (o : Wire.Object (Fintype.card V)), j < i → r.2.SendsAt (r.2.key row.val) j t →
       o ∈ r.2.releasesAt j → o.msg = .data (.fg row) →
       r.2.point.HonestAt (r.2.key row.val) (evtTime r j) → CompatibleNodes r P ⟨row.T, .pending⟩)
     (_hmid : (fgBeforeCall r (r.2.key v.signer) i p).hmax <
@@ -181,7 +182,7 @@ theorem restored_early_timing_mid
       ∀ E ∈ st.tree, E.root = row.T → st.Anc E Bx ∨ st.Anc Bx E := by
     intro Y hY row hrow hrowH _ E hE hEr
     have hcmp := rootsComparable_of_nodesComparable clean.1 clean.2 ⟨Bx, hHon hBx, hBxr⟩
-      ⟨E, hHon hE, hEr⟩ (nodesComparable_iff.mpr (rowsAll _ i p hi Y hY row hrow hrowH))
+      ⟨E, hHon hE, hEr⟩ (nodesComparable_iff.mpr (rowsAll _ i p le_rfl hi Y hY row hrow hrowH))
     rcases rootsComparable_iff.mp hcmp Bx (hHeld hBx) hBxr E (hHeld hE) hEr with h | h
     · exact Or.inr (storeAnc_of_held_anc hcoh hr hHeld h hE)
     · exact Or.inl (storeAnc_of_held_anc hcoh hr hHeld h hBx)
@@ -200,7 +201,7 @@ theorem restored_early_timing_mid
       (∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, a.val ∈ H ∧ a.T = Z.root) →
       RunExtends r P ⟨Z.root, .pending⟩ := by
     rintro Z hZ hlt ⟨Y, hY, a, ha, haH, haT⟩
-    rcases rowsAll _ i p hi Y hY a ha haH with h | h
+    rcases rowsAll _ i p le_rfl hi Y hY a ha haH with h | h
     · rwa [haT] at h
     · exfalso
       rw [haT] at h
@@ -245,7 +246,7 @@ theorem restored_early_timing_mid
     exact hBxv (hEB ▸ hEv)
   have hdeep : (st.σ Bx.root).h + 2 ≤ st.hmax := by omega
   obtain ⟨W, hW, hFW, hWv, hWs⟩ := early_cast_viable_current_slot clean hout hq hqv cast slot
-    early (rowsAll _ i p hi) floor hBx hBxr hdeep
+    early (rowsAll _ i p le_rfl hi) floor hBx hBxr hdeep
   replace hWv : st.IsViable W := hWv
   -- the justification, when it sits at the height below the top
   obtain ⟨-, hJt, -, ⟨K, hK, hKJ, hKj⟩, -⟩ := Goldilocks.Store.cache_invariants _ _ _ _ hr
@@ -333,7 +334,7 @@ theorem restored_early_timing
     (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
     (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
     (early : evtTime r i < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) {P : Node}
-    (rowsAll : ∀ x n p', HonestCut r x (n + 1) →
+    (rowsAll : ∀ x n p', n ≤ i → HonestCut r x (n + 1) →
       ∀ Y ∈ (fgBeforeCall r x n p').tree, ∀ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (n + 1)) →
         CompatibleNodes r P ⟨row.T, .pending⟩)
@@ -353,7 +354,7 @@ theorem restored_early_timing
     (hBx : Bx ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree) (hBxr : Bx.root = P.root)
     (hBxv : ¬ (fgBeforeCall r (r.2.key v.signer) i p).IsViable Bx)
     (rowsRun : ∀ (row : Goldilocks.FG.Att (Fintype.card V)) (j : Nat) (t : Time)
-      (o : Wire.Object (Fintype.card V)), j ≤ i → r.2.SendsAt (r.2.key row.val) j t →
+      (o : Wire.Object (Fintype.card V)), j < i → r.2.SendsAt (r.2.key row.val) j t →
       o ∈ r.2.releasesAt j → o.msg = .data (.fg row) →
       r.2.point.HonestAt (r.2.key row.val) (evtTime r j) → CompatibleNodes r P ⟨row.T, .pending⟩) :
     let st := fgBeforeCall r (r.2.key v.signer) i p
