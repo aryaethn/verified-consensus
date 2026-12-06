@@ -8,10 +8,9 @@ compatible with the slot's ready, held proposal `C` (slot `s + 1`), without the 
 for an honest confirmation `x` of label at most `s` before `ts(s + 1)`, when every earlier event is
 compatible with `C`,
 
-* `olderEvent_cover_of_sleepy`: `x`'s block is an old block of the proposer's read frame, the
-  honest HEADs of slot above `s` cast by `ts(s + 1)` extend `x`, and a cover of the proposer's
-  slot-`s` view outnumbers the rest (the ready honest seats for a label below `s`, the
-  optimistic supporters for label `s`);
+* `olderEvent_cover_of_sleepy`: `x`'s block is an old block of the proposer's read frame, and a
+  cover of the proposer's slot-`s` view outnumbers the rest (the ready honest seats for a label
+  below `s`, the optimistic supporters for label `s`);
 * `olderEvent_domain_of_sleepy`: every node of the proposer's frame above `x` is in its walk
   domain;
 
@@ -24,11 +23,11 @@ namespace Consensus.EpbsGoldilocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
 open Classical in
-/-- **An earlier confirmation is in the proposer's frame and covered in its slot-`s` view**: the
-later honest HEADs cast by `ts(s + 1)` extend it, and a set of the view's participants, each an
-equivocator, a supported local extender, or honest at the proposal with every held ballot above
-`x`, outnumbers the participants outside it or equivocating. A confirmation at or below the
-proposer's finalized block (`hxF` fails) is below the proposal directly. -/
+/-- **An earlier confirmation is in the proposer's frame and covered in its slot-`s` view**: a set
+of the view's participants, each an equivocator, a supported local extender, or honest at the
+proposal with every held ballot above `x`, outnumbers the participants outside it or equivocating.
+A confirmation at or below the proposer's finalized block (`hxF` fails) is below the proposal
+directly. -/
 theorem olderEvent_cover_of_sleepy (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {i s : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hs : C.slot = s + 1)
@@ -43,8 +42,6 @@ theorem olderEvent_cover_of_sleepy (hrun : SleepyRun r)
     (∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
         (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = x.root ∧ B.slot < C.slot ∧
       (x.status ≠ .pending → B.slot + 1 < C.slot)) ∧
-    (∀ a k, EmittedAt r a k → s < a.slot →
-      r.2.cutTime (k + 1) ≤ 4 * r.1.ΔAC * C.slot → RunExtends r x a.target) ∧
     let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
     let sp := Family.params L
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
