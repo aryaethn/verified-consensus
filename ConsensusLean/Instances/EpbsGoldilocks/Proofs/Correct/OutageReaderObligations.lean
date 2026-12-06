@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderFloors
 
 /-! Standalone proof targets for the remaining outage reader work. These are
 propositions, not assumed facts, and are not inputs to the frozen theorem. -/
@@ -26,6 +27,10 @@ def OutageReaderFloors (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] 
     let a := confirmedRead r x T
     OutageLiveFastCompatible r a k → ∀ i ≤ k,
       CompatibleNodes r a ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩
+
+theorem outageReaderFloors : OutageReaderFloors ep V :=
+  fun r _ _ _ _ _ _ _ clean adm hout pre post hx ht hy =>
+    outage_reader_floors r clean adm hout pre post hx ht hy
 
 /-- Later writes, including later entries of the gate event. The restored
 regular comparator and temporal dispatch of historical/optimistic writes are
