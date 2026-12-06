@@ -1,10 +1,20 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -22,9 +32,55 @@ public section
 
 namespace Consensus.EpbsGoldilocks
 
-open Goldilocks
+open FGProjection.RunCuts Goldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **Call-time FG viability.** A block of the replay frame compatible with all
+confirmation events strictly before the call's event has a viable descendant in
+that frame. The post-event cut supplies provenance for stored rows, not their
+viability. Pairwise agreement of the confirmation events is not needed. -/
+theorem anchoredCallFrames_of_sleepy (sleepy : SleepyRun r) {y : V} {j : Nat}
+    (hj : HonestCut r y (j + 1)) (p : Nat) :
+    let st := fgBeforeCall r y j p
+    let Φ := st.toFrame
+    ∀ B ∈ Φ.tree, (∀ x, EventWithin r j x → CompatibleNodes r ⟨B.root, .pending⟩ x) →
+      B ∈ Φ.viableTree Φ.tree := by
+  intro st Φ B hB hP
+  obtain ⟨hBt, hFB⟩ : B ∈ st.tree ∧ st.Anc st.F B := hB
+  have hv := sleepy.1.1
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have hhi := (fgBeforeCall_tree_bounds (r := r) y j p).2
+  have hHon : st.tree ⊆ HonestBlocks r := fun _ h => honestBlocks_of_cut hv hj (hhi h)
+  have hHeld : st.tree ⊆ HeldBlocks r := fun _ h => honestBlocks_subset_held (hHon h)
+  have hcoh := heldBlocks_coherent hv sleepy.1.2
+  have hg := genesis_le_store hv hj (hhi hBt)
+  let H : Set (Fin (Fintype.card V)) := {i | r.2.point.HonestAt (r.2.key i) r.2.horizon}
+  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r y j)).toParams.fg.q := by
+    have he : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext i
+      simp [H, EnvPoint.HonestAt]
+    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+      have h0 := laws.cutTime_zero ▸ (laws.cutTime_mono 0 (j + 1) (Nat.zero_le _) hj.1).trans
+        (laws.cutTime_le_horizon (j + 1) hj.1)
+      have := sleepy_faults_half sleepy h0
+      change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+      omega
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  obtain ⟨_, hFB', W, _, hW, hBW⟩ := ProtocolBlocks.mem_viableTree_of_line hr hq 0 (Pb := B)
+    (fun Y hY row hrow hrowH _ E hE hEr => by
+      obtain ⟨i, hi, t, o, hs, ho, hm⟩ := held_att_released_before hv
+        (Fintype.card_pos_iff.mpr ⟨y⟩) (hhi hY) hrow hrowH
+      have hcmp := rootsComparable_of_nodesComparable hv sleepy.1.2 ⟨B, hHon hBt, rfl⟩
+        ⟨E, hHon hE, hEr⟩ (nodesComparable_iff.mpr
+          (compatible_of_attestation_before_cast sleepy.1 hP hg hs ho hm hi hrowH))
+      rcases rootsComparable_iff.mp hcmp B (hHeld hBt) rfl E (hHeld hE) hEr with h | h
+      · exact Or.inr (storeAnc_of_held_anc hcoh hr hHeld h hE)
+      · exact Or.inl (storeAnc_of_held_anc hcoh hr hHeld h hBt))
+    hBt hFB .refl (Goldilocks.Store.entry_input hr B.root).1
+  exact ⟨⟨hBt, hFB⟩, hFB', W, ⟨hW.1, hW.2.1⟩, hW, hBW⟩
 
 /-- **Restricted FG viability of a candidate's line at a sleepy cast.** At an honest cast whose
 frame is the erased cast store `st`, a candidate `P` above the finalized tip, whose line is in
