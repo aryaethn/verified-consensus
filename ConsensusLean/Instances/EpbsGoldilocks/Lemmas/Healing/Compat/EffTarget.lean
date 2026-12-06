@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 
 /-! # The effective target of a written lock
 
@@ -109,6 +110,88 @@ theorem effTarget_comparable {n : Nat} {Φ : Frame n}
     (hBr : B.root = l.target.root) {x : Node} (hx : Extends Φ x l.target) :
     Extends Φ x (effTarget r l) ∨ Extends Φ (effTarget r l) x :=
   extends_total hRoot hx (effTarget_extends hB hBr)
+
+/-- **E3b: the PENDING node of the lock's root is below an honest supporter's walk head.** For a
+ballot target `t` above the raw target that presents a walk head `H` (`t = present H b`), the raw
+root's PENDING node is below `H` among the honest blocks. -/
+theorem effTarget_pending_below_head (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {R : Beacon (Fintype.card V)} (hR : R ∈ HonestBlocks r)
+    (hRr : R.root = l.target.root) {t H : Node} {b : Bool} (hsup : RunExtends r l.target t)
+    (hpres : t = AC.present H b) : RunExtends r ⟨l.target.root, .pending⟩ H := by
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  obtain ⟨B, -, hext⟩ := runExtends_iff.mp hsup
+  have hext' : Extends ⟨HonestBlocks r, B, ∅⟩ ⟨R.root, l.target.status⟩ t := by
+    rw [hRr]; exact hext
+  obtain ⟨T, hT, hTr, hRT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B, ∅⟩) hinj hR hext'
+  have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT H.status
+  have hHr : T.root = H.root := by rw [hTr, hpres]; rfl
+  rw [hRr, hHr] at h
+  exact h
+
+/-- **E3a: the effective target is below an honest supporter's walk head, unless the supporter
+presented a PENDING stop at the raw EMPTY target that another honest exact-target ballot chose.**
+For an honest HEAD `a` of the lock's slot whose target is above the raw target and presents the
+walk head `H` (`a.target = present H b`): either the effective target is below `H`, or `H` is the
+raw root's PENDING node, the effective target is the raw target, and some honest exact-target
+ballot had the raw target in its recorded walk domain (the existential `SupportersChoseTarget`
+keeps the raw target in the mixed case). -/
+theorem effTarget_below_head (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {R : Beacon (Fintype.card V)} (hR : R ∈ HonestBlocks r)
+    (hRr : R.root = l.target.root) {y : V} {j : Nat} {q : Tally (Fintype.card V)}
+    {a : HeadVote (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt y q.time) (hs : a.slot = l.slot)
+    {H : Node} {b : Bool} (hsup : RunExtends r l.target a.target)
+    (hpres : a.target = AC.present H b) :
+    RunExtends r (effTarget r l) H ∨
+      (H = ⟨l.target.root, .pending⟩ ∧ effTarget r l = l.target ∧
+        ∃ y j q a aq dq, ExactTargetBallot r l y j q a ∧ q.walkDomain = some (aq, dq) ∧
+          dq l.target) := by
+  rcases effTarget_cases (r := r) (l := l) with he | ⟨he, -⟩
+  · by_cases hp : H.status = .pending ∧ b = false
+    · have ht : a.target = ⟨H.root, .empty⟩ := by
+        rw [hpres]; unfold AC.present; simp [hp.1, hp.2]
+      obtain ⟨B, hB, hext⟩ := runExtends_iff.mp hsup
+      rw [ht] at hext
+      rcases hext.cases_tail with heq | ⟨z, hz, hedge⟩
+      · -- the supporter names the raw EMPTY target itself
+        right
+        have hHr : H.root = l.target.root := by rw [← heq]
+        refine ⟨?_, he, ?_⟩
+        · cases H; simp only at hp hHr; rw [hp.1, hHr]
+        · have hst : l.target.status = .empty := by rw [← heq]
+          have hsct : SupportersChoseTarget r l := by
+            classical
+            by_contra hn
+            have := he
+            simp only [effTarget_def, hn, ↓reduceIte] at this
+            rw [← this] at hst
+            simp at hst
+          rcases hsct hst with hc | hno
+          · exact hc
+          · exact (hno ⟨y, j, q, a, hq, hqa, hy, hs, ht.trans heq⟩).elim
+      · -- the last edge is the status edge out of `⟨H.root, PENDING⟩ = H`
+        left
+        obtain ⟨B', -, hB'r, ⟨hzs, hdr, -⟩ | ⟨hbad, -⟩⟩ := hedge
+        · have hz' : z = H := by
+            cases z; cases H
+            simp only at hzs hdr hB'r hp ⊢
+            rw [hzs, hp.1, ← hB'r, hdr]
+          rw [he, ← hz']
+          exact ⟨B, hB, hz⟩
+        · simp at hbad
+    · left
+      have hpH : a.target = H := by
+        rw [hpres]; unfold AC.present
+        cases H with
+        | mk hr hs' =>
+          simp only at hp ⊢
+          cases hs' <;> cases b <;> simp_all
+      rw [he, ← hpH]
+      exact hsup
+  · left
+    rw [he]
+    exact effTarget_pending_below_head hv hnc hR hRr hsup hpres
 
 end Consensus.EpbsGoldilocks
 
