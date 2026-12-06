@@ -6102,3 +6102,10 @@ gives, at every honest call in [lo, hi]: `fgBeforeCall.hmax = M`; `hmax = hj+1 �
 The identification in (3) needs E and E₀ to both be *self*-entries (Th = root) at height M−1. That
 is the `entry_at_height` output. FG safety needs the honest-signer set to satisfy
 `Vᶜ.ncard < 2q − n`, which the healthy run gives.
+
+**§73 resolution.**
+- Joint confirmed the held-count reading against Ballots.lean and proved R6 with no floor at
+  work/epbs-m4-floor-heads 1bf2f13b20. The certificate counts held honest ballots, and `hstamps` is
+  removed.
+- `DeadlineFloorBelowHeads` is deleted, so whether Joint's floor run is valid no longer matters for
+  the proof.
