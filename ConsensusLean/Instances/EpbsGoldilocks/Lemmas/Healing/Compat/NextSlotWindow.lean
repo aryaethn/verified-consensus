@@ -760,20 +760,15 @@ theorem windowLockLineEff_of_raw {i : Nat} {Q : Beacon (Fintype.card V)}
 
 open Classical in
 set_option backward.isDefEq.respectTransparency false in
-/-- **`NextSlotFastCarryEff` at a warm honest proposal in a frame window, without a seed**
-(`nextSlotFastCarry_of_window` with `hSeed` removed, over effective lock targets). The
-previous-slot locks' comparability with the proposer's finalized block is
-`prevSlotLock_F_of_floor` from the named input `hFB` (`ProposerFloorPrev`), and their
-proposer-frame line is the named input `hLine` (`WindowLockLineEff`). An effective target equal to
-the raw target goes through `prevSlotLock_comparable`; an effectively PENDING one through
-`prevSlotLock_comparable_pending`, whose walk domain is asked only below `⟨root, PENDING⟩`. The
-window itself is not used: its role was the seed's. -/
-theorem nextSlotFastCarryEff_of_window_warm {g b : Time} {s₀ N : Nat}
+/-- **`NextSlotFastCarryEff` at a warm proposal from the node floor**: as
+`nextSlotFastCarryEff_of_window_warm`, with the proposer's floor in node form
+(`ProposerNodeFloorPrev`, through `prevSlotLock_F_of_nodeFloor`). -/
+theorem nextSlotFastCarryEff_of_window_warm_nodeFloor {g b : Time} {s₀ N : Nat}
     (hh : HealthyRun r g) (hnet : NetService r g b)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
     {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
     (hmargin : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
-    (hFB : ProposerFloorPrev r i Q) (hLine : WindowLockLineEff r i Q) :
+    (hFB : ProposerNodeFloorPrev r i Q) (hLine : WindowLockLineEff r i Q) :
     NextSlotFastCarryEff r Q := by
   have hv := hh.1.1
   have hnc := hh.1.2
@@ -812,7 +807,7 @@ theorem nextSlotFastCarryEff_of_window_warm {g b : Time} {s₀ N : Nat}
   have hσF := committeeHonestHalf_of_healthy_gst hv hHl hgs
   rw [nextSlotFastCarryEff_iff]
   intro w n hn hwn hnt l hl hlf hls
-  have hFl := prevSlotLock_F_of_floor hv hnc hQ hs hHalf hFB hn hwn hnt hl (by omega)
+  have hFl := prevSlotLock_F_of_nodeFloor hv hnc hQ hs hHalf hFB hn hwn hnt hl (by omega)
   obtain ⟨a, ja, hae, has, -, -, hla⟩ :=
     prevSlotLock_supporter hv hHalf hn hwn (hs ▸ hnt) hl (by omega)
   have hLn := windowLockLineEff_iff.mp hLine w n l hn hwn hnt hl hlf hls
@@ -834,6 +829,24 @@ theorem nextSlotFastCarryEff_of_window_warm {g b : Time} {s₀ N : Nat}
     exact proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hnet hHl hQ.1 hpos hyi
       (proposal_isCall hQ.1 hpos) hz hgw hae (by omega) (runExtends_trans htl hla) hbV hRr.symm
       (fun h => (h rfl).elim)
+
+/-- **`NextSlotFastCarryEff` at a warm honest proposal in a frame window, without a seed**
+(`nextSlotFastCarry_of_window` with `hSeed` removed, over effective lock targets). The
+previous-slot locks' comparability with the proposer's finalized block is
+`prevSlotLock_F_of_floor` from the named input `hFB` (`ProposerFloorPrev`), and their
+proposer-frame line is the named input `hLine` (`WindowLockLineEff`). An effective target equal to
+the raw target goes through `prevSlotLock_comparable`; an effectively PENDING one through
+`prevSlotLock_comparable_pending`, whose walk domain is asked only below `⟨root, PENDING⟩`. The
+window itself is not used: its role was the seed's. -/
+theorem nextSlotFastCarryEff_of_window_warm {g b : Time} {s₀ N : Nat}
+    (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    (hmargin : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
+    (hFB : ProposerFloorPrev r i Q) (hLine : WindowLockLineEff r i Q) :
+    NextSlotFastCarryEff r Q :=
+  nextSlotFastCarryEff_of_window_warm_nodeFloor hh hnet hg hNb hQ hmargin hQN
+    (proposerNodeFloorPrev_of_floor hh.1.1 hh.1.2 hQ (by have := ep.two_le_k; omega) hFB) hLine
 
 end Consensus.EpbsGoldilocks
 

@@ -334,6 +334,72 @@ theorem heads_target_proposal_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {t
     (hin.keptDemotedLockBelow i Q hQ hwarm hQN)
     (olderSplitReady_of_window hh hnet hbH hg hQ hwarm hQN)
 
+/-- **Honest HEADs of a warm proposal's slot target it, from the node floor**: as
+`heads_target_proposal_of_frameWindow_warm`, with the proposer's floor as a node-form input
+(`ProposerNodeFloorPrev`) in place of the walk-head viability of `WarmWindowInputs`, the prefix
+callbacks asked only at deadline casts (`heads_target_proposal_of_carries_at`) and supplied with no
+floor (`deadline_prefix_of_frameWindow_warm_at`), and the demoted-lock support `hDem` and kept
+demoted locks `hKept` of the proposal as inputs. -/
+theorem heads_target_proposal_of_frameWindow_warm_nodeFloor {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hbH : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    {i : Nat} {Q : Beacon (Fintype.card V)}
+    (hQ : HonestProposal r i Q) (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
+    (hFB : ProposerNodeFloorPrev r i Q)
+    (hDem : ∀ (k : Nat), Q.slot = k + 1 →
+      ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+      r.2.point.HonestAt y q.time →
+      ∀ p : Tally (Fintype.card V), p ∈ Reads.talliesAt r (r.2.key Q.proposer) i →
+      p.kind = .proposer →
+      ∀ (A : State (Fintype.card V)) (ap aq : Node) (dp dq : Node → Prop),
+      WalkInput (Family.params (Reads.atCut r y j)) q false A → CastState r y j q h A →
+      p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
+      Goldilocks.FrameOK q.frame → BoundTree q.frame.tree →
+      AC.uniqueProposal (Family.params (Reads.atCut r y j)) A q.frame
+        ((Family.params (Reads.atCut r y j)).slot q.time) Q →
+      Q ∈ q.frame.viableHeads →
+      (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+        ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+          (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) →
+      ∀ L ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks, L.slot < k →
+        effTarget r L ≠ L.target → RunExtends r ap L.target →
+        ∃ S E : Finset (Fin (Fintype.card V)),
+          (∀ x ∈ S, x ∈ q.heads.participants ∧
+            (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
+              ∃ a ∈ q.heads.held, a.signer = x ∧ a ∈ q.heads.support ∧
+                Extends q.frame ap a.target)) ∧
+          (∀ x ∈ S, 1 < (q.heads.held.filter fun a => a.signer = x).card → x ∈ E) ∧
+          q.heads.participants.card + E.card < 2 * S.card)
+    (hKept : KeptDemotedLockBelow r Q) :
+    HeadsTargetProposal r Q := by
+  have hQN' : Q.slot ≤ N := by omega
+  have hX1E := x1Eff_of_window_warm hh hnet hbH hW hg
+  have hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
+      (l.fast = false → ∃ v, n ≤ r.2.events.length ∧ r.2.point.HonestAt v (r.2.cutTime n) ∧
+        l ∈ (Reads.atCut r v n).node.ac.locks) → ∀ a j,
+      EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
+      RunExtends r (effTarget r l) a.target :=
+    fun l n hw hheld => hX1E l n ⟨hw, fun hf => heldLock_iff.mpr (hheld hf)⟩
+  exact heads_target_proposal_of_carries_at hh hnet hW hg hQ hwarm hQN
+    (olderSlowCarryEff_of_window_warm hh hnet hbH hW hg hQ hwarm hQN' hX1E)
+    (fastLocksComparableEff_of_carry hh.1.1 hh.1.2
+      (olderFastBeaconCarry_of_window_warm hh hnet hbH hW hg le_rfl hQ hwarm hQN')
+      (olderFastStatusCarryEff_of_window_warm_nodeFloor hh hnet hbH hW hg hX1 hQ hQN' hwarm hFB
+        (olderWindowLockLine_of_window_warm hh hnet hbH hW hg hQ hQN' hwarm))
+      (nextSlotFastCarryEff_of_window_warm_nodeFloor hh hnet hg le_rfl hQ hwarm hQN hFB
+        (windowLockLineEff_of_window_warm hh hnet hbH hW hg hQ hQN hwarm)))
+    (deadlinePrefixCallbacksAt_iff.mpr fun k hk y j q h hq hqh hhs hy ht p hp hpk A ap aq dp dq hA
+      hCS hpd hqd hFrame hBound hQu hQV hReady =>
+      deadline_prefix_of_frameWindow_warm_at hh hnet hbH hg hX1 hQ hk hQN' hwarm hq hqh hhs hy ht
+        hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hReady
+        (hDem k hk y j q h hq hqh hhs hy p hp hpk A ap aq dp dq hA hCS hpd hqd hFrame hBound hQu
+          hQV hReady))
+    hKept (olderSplitReady_of_window hh hnet hbH hg hQ hwarm hQN)
+
 /-- **Main's healing report input without the early seed**: `acHealing_report_follow` with its HEAD
 targets from `heads_target_proposal_of_frameWindow_warm` and its window fast-lock carry from
 lane R's `windowFastCarry_of_window_warm`. Named inputs: that carry, and the seedless window inputs
