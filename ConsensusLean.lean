@@ -353,6 +353,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PublicationInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAuth
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReaderCarrierFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
