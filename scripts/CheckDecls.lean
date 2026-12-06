@@ -228,8 +228,21 @@ def check (env : Environment) (scope : Std.HashSet ModuleIdx) : Array Finding :=
   let mut foreign : NameSet := {}
   for a in extra do
     if a == ``sorryAx then
+      -- Local patch: the body waiver must not cover an axiom reached through the signature.
+      let mut usesSorry : Std.HashMap Name Bool := {}
       for (n, c) in decls do
-        if c.getUsedConstantsAsSet.contains ``sorryAx then
+        let mut badType := false
+        for dep in c.type.getUsedConstants do
+          let bad := match usesSorry[dep]? with
+            | some bad => bad
+            | none => (collectAxioms (m := ReaderT Environment Id) dep |>.run env).contains a
+          usesSorry := usesSorry.insertIfNew dep bad
+          if bad then
+            badType := true
+            break
+        if badType then
+          out := out.push ⟨"sorry-in-type", n, "declaration type depends on sorryAx"⟩
+        else if c.getUsedConstantsAsSet.contains a then
           out := out.push ⟨"sorry", n, "depends on sorryAx"⟩
     else if let some owner := (nativeOwner? env a).filter (inScope env scope) then
       out := out.push ⟨"native", owner, s!"depends on {a}"⟩
@@ -339,7 +352,7 @@ unsafe def run (args : List String) : IO UInt32 := do
   let findings := findings.filter (!allowedSorry ·)
   for f in allowed do
     IO.println s!"allowed sorry {f.decl}: in {(moduleOf? env f.decl).getD .anonymous}, under a --sorry-ok prefix"
-  let isListed (f : Finding) := baseline.contains (f.kind, f.decl)
+  let isListed (f : Finding) := f.kind != "sorry-in-type" && baseline.contains (f.kind, f.decl)
   let fresh := findings.filter (!isListed ·)
   for f in fresh do
     IO.println s!"{f.kind} {f.decl}: {f.detail}"

@@ -1,8 +1,8 @@
 # sha256 of every vendored file (checked by scripts/check.sh step 8).
 # EthLib (CC0-1.0): every file is byte-identical to ethereum/EthLib 6390c73ef040311e807b9047d99dca6b1be1c42f
-# except CheckDecls.lean, which carries three local patches (TRUST.md): the module-index patch (a speedup), the
-# frontier patch (unchecked-child frontier fix) and the sorry-prefix patch (`--sorry-ok`).
-43c1701aa493f339eb590376709b47f65a948bdd6edb430efd86fa87173f1784  scripts/CheckDecls.lean
+# except CheckDecls.lean, which carries local patches (docs/checks.md): the module-index patch (a speedup), the
+# frontier patch (unchecked-child frontier fix), the sorry-prefix patch (`--sorry-ok`) and the signature axiom check.
+ff04b9e18815e39c49aee86997afc8ea82a570c0fd07224b9844e658135394b3  scripts/CheckDecls.lean
 591a1d993df5dc1a01a9cf645f71cbeffdb7da9fdff9e3ca8f5179f60ead9f25  scripts/test_check_decls.sh
 30e0ae65ec5035c7407009f4184164333a53d4328add72c55e7f0b5f751980e3  scripts/CheckDeclsTest.lean
 2e0cddcca85e19343dcea7103e2501ceb8b4f0d05efc9c25b218ae81ed168cc6  scripts/CheckDeclsForeign.lean

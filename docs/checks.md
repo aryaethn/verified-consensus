@@ -11,7 +11,7 @@ Everything outside the trusted files is checked by Lean; `scripts/check.sh` chec
 1. **Build:** compile `ConsensusLean` (the default target), `ConsensusLeanTest` (what `lake test` builds), `Solution`, the challenge, check-decls and axiom-audit with `lake build --wfail --iofail` (any warning or info message fails, also one Lake replays from a built module; `warn.sorry = false` in the lakefile keeps `sorry` silent), and the deliberately bad fixtures without; `--no-build` still checks Lake freshness.
 2. **Boundaries:** enforce the layer matrix, the Init chain, root coverage, library inventory and pinned-base names with `scripts/check-boundaries.py` (source-level, no build). It covers the separate witness library too, which no other step builds ("Witness library" below).
 2b. **Linarith front end:** every module of the checked libraries that calls plain `linarith`/`nlinarith` (no `only`, no `!`, no configuration such as `(config := c)`, `(preprocessors := ps)` or `-flag`: the only forms the front end changes) and may import the `Lemmas` layer imports `ConsensusLean.Lemmas.Tactic.Linarith` (directly, or through the root `ConsensusLean`; an import command may span lines), except the modules in the `EXEMPT` table of `scripts/linarith-imports.py`, each with the measured reason the front end shows no gain there; an exemption that no longer applies fails. The scan is lexical (source-level, no build): outside comments and strings, the word `linarith` counts as a call unless one of those forms follows, so a declaration named `linarith` would count while `«linarith»` does not. Without `--check` the script adds the missing imports. It guards build time, not trust: the front end changes only how `linarith` searches, and the kernel checks every certificate either way.
-3. **Declarations:** EthLib check-decls runs once per library scope (`ConsensusLean`, `ConsensusLeanTest`, `Solution`), checking every module for extra axioms, unfinished proofs, opaque/unsafe/partial declarations, extern/implemented_by/csimp and opaque reachability; empty scopes fail. A `sorry` is allowed (and listed) only in the `sorry = true` layers of `scripts/boundaries.toml`, `Lemmas` and `Proofs.<M>`; anywhere else it fails.
+3. **Declarations:** EthLib check-decls runs once per library scope (`ConsensusLean`, `ConsensusLeanTest`, `Solution`), checking every module for extra axioms, unfinished proofs, opaque/unsafe/partial declarations, extern/implemented_by/csimp and opaque reachability; empty scopes fail. An unfinished body is allowed (and listed) only in the `sorry = true` layers of `scripts/boundaries.toml`, `Lemmas` and `Proofs.<M>`. A declaration type that depends on `sorryAx` fails even there, whether directly or through another constant; it cannot be baselined.
 3b. **Axiom audit:** leanprover-community/axiom-audit over the import closure of `Solution` and of the `proved_milestone_modules` (the proved milestones that are not Challenge statements): every declaration of `ConsensusLean` and `Solution` in those closures uses only `propext`, `Classical.choice` and `Quot.sound`, so a `sorry` (also through an import), `native_decide` or a declared axiom there fails. The same gate covers every declaration of `ConsensusLeanTest`: a test, witness or rejection built on an unfinished lemma proves nothing (step 7 refuses proof `example`s, which never enter the environment, so every test is a named declaration). `Solution` imports generic `Main`, `RegimesRealizable` and `Faithful`, and the Goldilocks obligations endpoint, not every milestone directly. Other finished milestones are audited through `proved_milestone_modules` and pinned by `ConsensusLeanTest/MilestoneAxioms.lean`; they are not separate Challenge roots. A new unfinished milestone must stay outside all audited closures, including tests. A report lists the unfinished declarations of `ConsensusLean` (those that depend on `sorryAx`): the progress metric. "Certified" still means a passed full tier on a named commit (`docs/roadmap.md`), not merely membership in an audited closure.
 3c. **Sorry inventory (report only):** see "Step 3c" below.
 4. **Spec surface:** check persisted extensions, diff the complete readable/structural snapshot (including pins/options), enforce theorem hygiene and constant-free parents; the `reach` report (which Spec definitions the review statements reach; not a gate) runs in `--full`, in `--changed` when step 4 runs, and in `--fast` with `--reach`. The protected-surface snapshot diffs the same snapshot of every default-library module that `trusted_paths` covers outside the trusted layers (the instance `Spec`, `Statements` and `AsChainShape.lean`) against `scripts/instance-spec-snapshot.txt`; like the Spec snapshot it fails until regenerated with `--update-snapshot` and committed. The extension and theorem policies apply to the trusted layers only.
@@ -251,7 +251,7 @@ inventory findings and runtime errors do not change existing check verdicts.
 
 EthLib check-decls is CC0-1.0 and SHA-256-pinned by `scripts/vendor.sha256`. Every vendored file is
 byte-identical to [ethereum/EthLib](https://github.com/ethereum/EthLib) at
-`6390c73ef040311e807b9047d99dca6b1be1c42f`, except three local patches to `scripts/CheckDecls.lean`:
+`6390c73ef040311e807b9047d99dca6b1be1c42f`, except local patches to `scripts/CheckDecls.lean`:
 
 - **Performance:** it computes the in-scope module indices once instead of rebuilding
   `EnvironmentHeader.moduleNames` (an array of every imported module) for each of ~450k constants. Same findings,
@@ -262,14 +262,15 @@ byte-identical to [ethereum/EthLib](https://github.com/ethereum/EthLib) at
   Without it, the single `ConsensusLean` scope let a definition in `Main` or an instance reach an opaque unreported
   through such a definition (self-test fixture `CheckFixtures.HiddenOpaque`).
 - **`--sorry-ok PREFIX`** (repeatable): a `sorry` finding at a declaration of a module under such a prefix is listed
-  (`allowed sorry ...`) instead of failing; every other finding kind is unchanged. check.sh passes the prefixes of
-  the `sorry = true` layers; without the option the tool behaves as before.
+  (`allowed sorry ...`) instead of failing. `check.sh` passes the prefixes of the `sorry = true` layers.
+- **Signature axiom check:** follows constants used in compiled types (not bodies) to reject `sorryAx` even when
+  elaboration emitted no diagnostic. Neither `--sorry-ok` nor the baseline waives `sorry-in-type`.
 
 Hashes: upstream copy `0032a6629a73ac37f49ca52b9bd665f2c6755b6014d629f8775c6f850f273bb2`; with the performance
 patch `69b9fe48f5d913031348aa33895155e96236819ba7d86c9e36675a793c1241d6`; with the performance and frontier patches
 `03ed87d6cecae9a145ed47e56788978ffbe67a70055c3326f933a6d397edb10a`; with all three
-`b941e9baa619e80d954e2cdaf32ba7d5f48a8b29e4c888d3b97a91cee42aa367`; the vendored file, whose comments name the
-patches by what they do: `43c1701aa493f339eb590376709b47f65a948bdd6edb430efd86fa87173f1784`.
+`b941e9baa619e80d954e2cdaf32ba7d5f48a8b29e4c888d3b97a91cee42aa367` (before the signature check).
+The current hash is in `scripts/vendor.sha256`.
 `scripts/test_check_decls.sh`:
 `591a1d993df5dc1a01a9cf645f71cbeffdb7da9fdff9e3ca8f5179f60ead9f25`. `vendor.sha256` also pins fixtures/licence.
 check-decls runs imported modules' initializers: a defence against mistakes, not an adversarial checker.

@@ -607,6 +607,16 @@ selftest_decls() {
     decls_scope_ok "$fxok" CheckFixtures.SorryPlace /dev/null CheckFixtures.SorryPlace.Lemmas.A CheckFixtures.SorryPlace.Spec || rc=1
   expect_fail 'sorry CheckFixtures.SorryPlace.Lemmas.A.t' \
     decls_scope_ok "" CheckFixtures.SorryPlace /dev/null CheckFixtures.SorryPlace.Lemmas.A || rc=1
+  # Lean can recover from a private import in a public section variable by inserting sorryAx in the type.
+  local fx=CheckFixtures.Audit
+  expect_fail "sorry-in-type $fx.BadSignature.t:" \
+    decls_scope_ok "$fx" "$fx.BadSignature" /dev/null "$fx.BadSignature" || rc=1
+  printf 'sorry-in-type %s.BadSignature.t\n' "$fx" >"$WORK/fx-signature-baseline.txt"
+  expect_fail "sorry-in-type $fx.BadSignature.t:" \
+    decls_scope_ok "$fx" "$fx.BadSignature" "$WORK/fx-signature-baseline.txt" "$fx.BadSignature" || rc=1
+  expect_fail "sorry-in-type $fx.IndirectSignature.t:" \
+    decls_scope_ok "$fx" "$fx.IndirectSignature" /dev/null "$fx.IndirectSignature" || rc=1
+  expect_pass decls_scope_ok "$fx" "$fx.GoodSignature" /dev/null "$fx.GoodSignature" || rc=1
   set -e
   return "$rc"
 }
