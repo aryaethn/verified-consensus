@@ -20,6 +20,11 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLock
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Chain
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 
 public section
 
@@ -70,12 +75,12 @@ variable {sp : ACParams}
 theorem mem_honestBlocksAt {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) {y : Fin sp.n}
     {i : Nat} (hy : y ∈ H (tr.time i)) {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hB : B ∈ (tr.state y i).fg.tree) : B ∈ tr.HonestBlocksAt H :=
-  ⟨y, i, tr.time i, hrun.time_nonneg i, fun _ hk => hrun.time_mono hk.le, hy, hB⟩
+  SleepyKernel.mem_honestBlocksAt hrun hy hB
 
 /-- The prefix's honest blocks are held while honest. -/
 theorem upTo_subset {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hd : 0 ≤ d) :
     (tr.upTo d).HonestBlocks (H d) ⊆ tr.HonestBlocksAt H :=
-  RunTrace.honestBlocks_upTo_subset hrun.time_mono hd
+  SleepyKernel.upTo_subset hrun hd
 
 /-- Every block held while honest is held in the prefix through the time it is held at. -/
 theorem exists_upTo_of_mem {B : AC.Blk sp.n (List (FG.Att sp.n))} (hB : B ∈ tr.HonestBlocksAt H) :
@@ -112,8 +117,7 @@ theorem compatible_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini
     (hd : 0 ≤ d) {B C : AC.Blk sp.n (List (FG.Att sp.n))}
     (hB : B ∈ (tr.upTo d).HonestBlocks (H d)) (hC : C ∈ (tr.upTo d).HonestBlocks (H d))
     (h : Compatible (tr.HonestBlocksAt H) B C) : Compatible ((tr.upTo d).HonestBlocks (H d)) B C :=
-  h.imp (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hC)
-    (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hB)
+  SleepyKernel.compatible_upTo hrun (SleepyKernel.stock_geometry hrun hnc d) hd le_rfl hB hC h
 
 /-- A vote extension of a vote cast in the prefix by a node honest at `d` comes down into the
 prefix: the vote's head is held by its voter. -/
@@ -122,14 +126,9 @@ theorem voteExtends_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr in
     (hd : 0 ≤ d) {x : Fin sp.n} (hx : x ∈ H d) {k : Nat} {e : AC.Em sp (List (FG.Att sp.n))}
     (hv : AC.VoteAt (tr.upTo d).projAC x k e) {C : AC.Blk sp.n (List (FG.Att sp.n))}
     (h : AC.VoteExtends (tr.HonestBlocksAt H) e.msg C) :
-    AC.VoteExtends ((tr.upTo d).HonestBlocks (H d)) e.msg C := by
-  obtain ⟨Hd, hHd, hHdr, hCHd⟩ := h
-  obtain ⟨Hd₂, hHd₂, hHd₂r, -⟩ := AC.honest_headU
-    (Compose.goldilocks_ac_projection_from (hrun.upTo hd) (hnc.upTo d)).toU
-    hx hv
-  obtain rfl : Hd = Hd₂ := (honestBlocksAt_coherent hrun hnc).1 hHd (upTo_subset hrun hd hHd₂)
-    (hHdr.trans hHd₂r.symm)
-  exact ⟨Hd, hHd₂, hHdr, RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hHd₂ hCHd⟩
+    AC.VoteExtends ((tr.upTo d).HonestBlocks (H d)) e.msg C :=
+  SleepyKernel.voteExtends_upTo hrun (goldilocks_ac_projection_from hrun hnc)
+    (honestBlocksAt_coherent hrun hnc) (SleepyKernel.stock_geometry hrun hnc d) hd le_rfl hx hv h
 
 /-! ### The origin chain -/
 
@@ -141,17 +140,10 @@ private theorem chain_compatible {ini} (hrun : Growing.GoldilocksRun proposer dg
     (hB' : B' ∈ tr.HonestBlocksAt H)
     (h : B.root = sp.genesisRoot ∨ ∃ C s, Q C s ∧ Anc (tr.HonestBlocksAt H) B C)
     (h' : B'.root = sp.genesisRoot ∨ ∃ C s, Q C s ∧ Anc (tr.HonestBlocksAt H) B' C) :
-    Compatible (tr.HonestBlocksAt H) B B' := by
-  have hU := honestBlocksAt_coherent hrun hnc
-  rcases h with hg | ⟨C, s, hC, hBC⟩
-  · rw [honestAt_eq_genesis hrun hU hB hg]
-    exact Or.inl (honestAt_genesis_anc hrun hB').2
-  rcases h' with hg' | ⟨C', s', hC', hBC'⟩
-  · rw [honestAt_eq_genesis hrun hU hB' hg']
-    exact Or.inr (honestAt_genesis_anc hrun hB).2
-  rcases hcomp C s C' s' hC hC' with hCC | hCC
-  · exact Anc.total hU (hBC.trans hCC) hBC'
-  · exact Anc.total hU hBC (hBC'.trans hCC)
+    Compatible (tr.HonestBlocksAt H) B B' :=
+  SleepyKernel.chain_compatible (honestBlocksAt_coherent hrun hnc) hcomp hB hB'
+    (honestAt_genesis_anc hrun hB).1 (honestAt_genesis_anc hrun hB).2
+    (honestAt_genesis_anc hrun hB').2 h h'
 
 /-- **Blocks on the chain of the origins within `b` are compatible** when those origins are. -/
 theorem OnOriginChainWithin.compatible {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
@@ -169,9 +161,8 @@ theorem OnOriginChainWithin.of_anc {ini} (hrun : Growing.GoldilocksRun proposer 
     (hnc : NoCollRun dg tr) {b : Time} {A B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hA : A ∈ tr.HonestBlocksAt H) (hAB : Anc (tr.HonestBlocksAt H) A B)
     (h : OnOriginChainWithin tr H B b) : OnOriginChainWithin tr H A b :=
-  onOriginChainWithin_iff.2
-    (chain_of_anc (honestBlocksAt_coherent hrun hnc) (honestAt_genesis_anc hrun hA).1 hA hAB
-      (onOriginChainWithin_iff.1 h))
+  SleepyKernel.onOriginChainWithin_of_anc (honestBlocksAt_coherent hrun hnc)
+    (honestAt_genesis_anc hrun hA).1 hA hAB h
 
 /-! ### Transport of the premises -/
 
@@ -185,55 +176,16 @@ honest at `d`, with the deadline bound `min b d`. -/
 theorem SleepyServiceBefore.upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {ΔF b : Time}
     (h : SleepyServiceBefore tr H ΔF b) (hd : 0 ≤ d) :
-    Compose.SleepyServiceBefore (tr.upTo d) (H d) ΔF (min b d) := by
-  have hm := hrun.time_mono
-  have anti : ∀ {t}, t ≤ d → H d ⊆ H t := fun ht => hrun.antitone ht
-  have hsub := upTo_subset hrun hd
-  refine ⟨h.deltaF, ?_⟩
-  rw [RunTrace.upTo_projAC]
-  refine ⟨fun x hx i v hv h0 y hy j ℓ hc hdb hdj => ?_,
-    fun x hx i B hB h0 y hy j ℓ hc hdb hdj ha => ?_⟩
-  · obtain ⟨hid, hv⟩ := (ACTrace.upTo_sendOrAdmit hm).mp hv
-    obtain ⟨hjd, hc⟩ := (Trace.upTo_callAt _).mp hc
-    rw [ACTrace.upTo_deadline hm hjd] at hdb hdj
-    exact (AC.upTo_messageServedBefore hm hjd).2
-      (h.message x i v (anti hid hx) hv h0 y j ℓ (anti hjd hy) hc (hdb.trans (min_le_left _ _))
-        hdj)
-  · obtain ⟨hid, hB⟩ := (ACTrace.upTo_acceptAt (tr := _)).mp hB
-    obtain ⟨hjd, hc⟩ := (Trace.upTo_callAt _).mp hc
-    rw [ACTrace.upTo_deadline hm hjd] at hdb hdj
-    obtain ⟨k, hkj, hk, hkt⟩ := h.acRelay x i B (anti hid hx) hB h0 y j ℓ (anti hjd hy) hc
-      (hdb.trans (min_le_left _ _)) hdj (ha.mono hsub)
-    have hkd : tr.time k ≤ d := (hm hkj).trans hjd
-    exact ⟨k, hkj, (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hkd, hk⟩,
-      by rw [ACTrace.upTo_deadline hm hkd]; exact hkt⟩
+    Compose.SleepyServiceBefore (tr.upTo d) (H d) ΔF (min b d) :=
+  SleepyKernel.service_upTo hrun h hd
 
 /-- **Transport of the AC service from `a`** to the prefix through `d ≥ 0`: the static AC service
 window from `a` of the validators honest at `d`, with the deadline bound `min b d`. -/
 theorem SleepyServiceFrom.acWindow_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {ΔF a κ b : Time} (h : SleepyServiceFrom tr H ΔF a κ b) (hd : 0 ≤ d) :
     AC.ServiceWindowBefore (H d) ((tr.upTo d).HonestBlocks (H d)) a (min b d)
-      (tr.upTo d).projAC := by
-  have hm := hrun.time_mono
-  have anti : ∀ {t}, t ≤ d → H d ⊆ H t := fun ht => hrun.antitone ht
-  have hsub := upTo_subset hrun hd
-  rw [RunTrace.upTo_projAC]
-  refine ⟨fun x hx i v hv hai y hy j ℓ hc hdb hdj => ?_,
-    fun x hx i B hB hai y hy j ℓ hc hdb hdj ha => ?_⟩
-  · obtain ⟨hid, hv⟩ := (ACTrace.upTo_sendOrAdmit hm).mp hv
-    obtain ⟨hjd, hc⟩ := (Trace.upTo_callAt _).mp hc
-    rw [ACTrace.upTo_deadline hm hjd] at hdb hdj
-    exact (AC.upTo_messageServedBefore hm hjd).2
-      (h.message x i v (anti hid hx) hv hai y j ℓ (anti hjd hy) hc (hdb.trans (min_le_left _ _))
-        hdj)
-  · obtain ⟨hid, hB⟩ := (ACTrace.upTo_acceptAt (tr := _)).mp hB
-    obtain ⟨hjd, hc⟩ := (Trace.upTo_callAt _).mp hc
-    rw [ACTrace.upTo_deadline hm hjd] at hdb hdj
-    obtain ⟨k, hkj, hk, hkt⟩ := h.acRelay x i B (anti hid hx) hB hai y j ℓ (anti hjd hy) hc
-      (hdb.trans (min_le_left _ _)) hdj (ha.mono hsub)
-    have hkd : tr.time k ≤ d := (hm hkj).trans hjd
-    exact ⟨k, hkj, (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hkd, hk⟩,
-      by rw [ACTrace.upTo_deadline hm hkd]; exact hkt⟩
+      (tr.upTo d).projAC :=
+  SleepyKernel.serviceFrom_acWindow_upTo hrun h hd
 
 /-! ### Node-local AC facts at a cut (lifted at the time of the cut) -/
 
@@ -253,18 +205,16 @@ theorem acRun_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hn
 theorem frameIn_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr)
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
     (hc : tr.projAC.CallAt y i ℓ) : FrameOK ℓ.frame ∧ ℓ.frame.tree ⊆ tr.HonestBlocksAt H :=
-  have h := AC.frameIn_of_callAt (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun hy
-    ((Trace.upTo_callAt_of_le _ le_rfl).mpr hc)
-  ⟨h.1, h.2.trans (upTo_subset hrun (hrun.time_nonneg i))⟩
+  SleepyKernel.frameIn_at hrun (goldilocks_ac_projection_from hrun hnc) hy hc
 
 /-- The frame of a call of a node honest then is in the prefix's honest blocks at its time. -/
 theorem frame_upTo_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
     (hc : tr.projAC.CallAt y i ℓ) :
-    ℓ.frame.tree ⊆ (tr.upTo (tr.time i)).HonestBlocks (H (tr.time i)) :=
-  (AC.frameIn_of_callAt (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun hy
-    ((Trace.upTo_callAt_of_le _ le_rfl).mpr hc)).2
+    ℓ.frame.tree ⊆ (tr.upTo (tr.time i)).HonestBlocks (H (tr.time i)) := by
+  have _ := hnc
+  exact SleepyKernel.frame_upTo_at hrun hy hc
 
 theorem castAt_spec_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
@@ -274,8 +224,7 @@ theorem castAt_spec_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
       e.msg.head = (AC.getHead sp e.readPoint ℓ.frame (tr.time i)
         (ℓ.frame.viableTree (AC.voteDomain sp e.readPoint ℓ.frame e.msg.slot))
         (AC.mergedVoteView sp e.readPoint ℓ.frame e.msg.slot) ((e.msg.slot : Int) - 1)).root :=
-  AC.castAt_specU (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun.toU hy
-    (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)
+  SleepyKernel.castAt_spec_at hrun (goldilocks_ac_projection_from hrun hnc) hy hc
 
 theorem cast_head_fcRoot_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
@@ -283,45 +232,35 @@ theorem cast_head_fcRoot_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr
     {e : AC.Em sp (List (FG.Att sp.n))} (hc : AC.CastAt tr.projAC y i ℓ e) :
     (∃ Hd ∈ ℓ.frame.tree, Hd.root = e.msg.head ∧ ℓ.frame.Anc ℓ.frame.F Hd) ∧
       tr.time i ≤ sp.ts e.msg.slot + sp.Δ :=
-  have ha := acRun_upTo hrun hnc (hrun.time_nonneg i)
-  cast_head_fcRoot ha.localRun ha.vstart hy (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)
+  SleepyKernel.cast_head_fcRoot_at hrun (goldilocks_ac_projection_from hrun hnc) hy hc
 
 theorem frame_of_projAC_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) {y : Fin sp.n}
     {i : Nat} (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
-    (hc : tr.projAC.CallAt y i ℓ) : ℓ.frame = Node.frame (tr.state y i) := by
-  have h := frame_of_projAC (hrun.upTo (hrun.time_nonneg i)) hy
-    (by rw [RunTrace.upTo_projAC]; exact (Trace.upTo_callAt_of_le _ le_rfl).mpr hc)
-  rwa [RunTrace.upTo_state_of_le hrun.time_mono le_rfl] at h
+    (hc : tr.projAC.CallAt y i ℓ) : ℓ.frame = Node.frame (tr.state y i) :=
+  SleepyKernel.frame_of_projAC_at hrun hy hc
 
 theorem projAC_state_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) {y : Fin sp.n}
-    {i : Nat} (hy : y ∈ H (tr.time i)) : tr.projAC.state y i = (tr.state y i).ac := by
-  have h := projAC_state (hrun.upTo (hrun.time_nonneg i)).toLocalRun hy i
-  rwa [RunTrace.upTo_projAC, projAC_upTo_state hrun le_rfl,
-    RunTrace.upTo_state_of_le hrun.time_mono le_rfl] at h
+    {i : Nat} (hy : y ∈ H (tr.time i)) : tr.projAC.state y i = (tr.state y i).ac :=
+  SleepyKernel.projAC_state_at hrun hy
 
 /-- A cast of a node honest then is at a slot the node may vote in. -/
 theorem mayVote_of_castAt_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
     {ℓ : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
-    (hc : AC.CastAt tr.projAC y i ℓ e) : (tr.state y i).ac.mayVote e.msg.slot = true := by
-  have h := AC.mayVote_of_castAt (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun hy
-    (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)
-  rwa [projAC_upTo_state hrun le_rfl, projAC_state_at hrun hy] at h
+    (hc : AC.CastAt tr.projAC y i ℓ e) : (tr.state y i).ac.mayVote e.msg.slot = true :=
+  SleepyKernel.mayVote_of_castAt_at hrun (goldilocks_ac_projection_from hrun hnc) hy hc
 
 theorem frame_slot_le_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
     (hc : tr.projAC.CallAt y i ℓ) : ∀ B ∈ ℓ.frame.tree, B.slot ≤ sp.slot (tr.time i) :=
-  AC.frame_slot_leU sp (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun.toU hy
-    ((Trace.upTo_callAt_of_le _ le_rfl).mpr hc)
+  SleepyKernel.frame_slot_le_at hrun (goldilocks_ac_projection_from hrun hnc) hy hc
 
 theorem state_pool_slot_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) (σ : Nat) :
-    ∀ v ∈ (tr.projAC.state y i).pool σ, v.slot = σ := by
-  have h := AC.state_pool_slotU sp (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun.toU
-      hrun.vstart hy i σ
-  rwa [projAC_upTo_state hrun le_rfl] at h
+    ∀ v ∈ (tr.projAC.state y i).pool σ, v.slot = σ :=
+  SleepyKernel.state_pool_slot_at hrun (goldilocks_ac_projection_from hrun hnc) hy σ
 
 /-- **Lemma G at a pool**: a vote of the pool of a node honest at cut `i` whose validator is honest
 at `i` was cast by it, at a cut at which it was honest. -/
@@ -329,27 +268,15 @@ theorem pool_vote_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) {σ : Nat} {v : Vote sp.n}
     (hv : v ∈ (tr.projAC.state y i).pool σ) (hvH : v.val ∈ H (tr.time i)) :
-    ∃ j < i, ∃ e, HVoteAt tr H v.val j e ∧ e.msg = v := by
-  have hm := hrun.time_mono
-  obtain ⟨j, hj, e, hve, hev⟩ := (acRun_upTo hrun hnc (hrun.time_nonneg i)).honest.pool_vote y hy
-    i σ v (by rw [projAC_upTo_state hrun le_rfl]; exact hv) hvH
-  obtain ⟨hjd, hve⟩ := AC.upTo_voteAt.mp hve
-  exact ⟨j, hj, e, hVoteAt_iff.2 ⟨hrun.antitone hjd hvH, hve⟩, hev⟩
+    ∃ j < i, ∃ e, HVoteAt tr H v.val j e ∧ e.msg = v :=
+  SleepyKernel.pool_vote_at hrun (goldilocks_ac_projection_from hrun hnc) hy hv hvH
 
 /-- **One vote per slot** of a node honest at both casts. -/
 theorem one_vote_per_slot_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {x : Fin sp.n} {j j' : Nat} {e e' : AC.Em sp (List (FG.Att sp.n))}
     (hv : HVoteAt tr H x j e) (hv' : HVoteAt tr H x j' e') (hs : e.msg.slot = e'.msg.slot) :
-    j = j' ∧ e = e' := by
-  wlog hjj : j ≤ j' generalizing j j' e e'
-  · obtain ⟨h1, h2⟩ := this hv' hv hs.symm (by omega)
-    exact ⟨h1.symm, h2.symm⟩
-  have hd := hrun.time_nonneg j'
-  have hjd := hrun.time_mono hjj
-  have hr := (acRun_upTo hrun hnc hd).localRun
-  exact AC.one_vote_per_slotU sp _ _ _ _ hr.toU x (hVoteAt_iff.1 hv').1 j j' e e'
-    (AC.upTo_voteAt.mpr ⟨hjd, (hVoteAt_iff.1 hv).2⟩)
-    (AC.upTo_voteAt.mpr ⟨le_rfl, (hVoteAt_iff.1 hv').2⟩) hs
+    j = j' ∧ e = e' :=
+  SleepyKernel.one_vote_per_slot_at hrun (goldilocks_ac_projection_from hrun hnc) hv hv' hs
 
 /-- Every ancestor (held while honest) of a block of the frame of a call is genesis or was
 accepted by the caller by then. -/
@@ -359,14 +286,8 @@ theorem frame_anc_accepted_at {ini} (hrun : Growing.GoldilocksRun proposer dg H 
     {B : AC.Blk sp.n (List (FG.Att sp.n))} (hB : B ∈ ℓ.frame.tree)
     {X : AC.Blk sp.n (List (FG.Att sp.n))}
     (hXB : Anc (tr.HonestBlocksAt H) X B) :
-    X.root = sp.genesisRoot ∨ ∃ k ≤ i, tr.projAC.AcceptAt y k X := by
-  have hd := hrun.time_nonneg i
-  rcases frame_anc_acceptedU (acRun_upTo hrun hnc hd).localRun.toU hy i ℓ
-      ((Trace.upTo_callAt_of_le _ le_rfl).mpr hc) B hB X
-      (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd (frame_upTo_at hrun hnc hy hc hB) hXB)
-    with h | ⟨k, hk, hA⟩
-  · exact Or.inl h
-  · exact Or.inr ⟨k, hk, ((ACTrace.upTo_acceptAt (tr := _)).mp hA).2⟩
+    X.root = sp.genesisRoot ∨ ∃ k ≤ i, tr.projAC.AcceptAt y k X :=
+  SleepyKernel.frame_anc_accepted_at hrun (goldilocks_ac_projection_from hrun hnc) hy hc hB hXB
 
 theorem ts_add_delta_nonneg (s : Nat) : (0 : Time) ≤ sp.ts s + sp.Δ :=
   add_nonneg (by
@@ -379,10 +300,8 @@ of the prefix through `d` (`upTo_state_exists`). -/
 theorem mayVote_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) {y : Fin sp.n}
     {s : Nat}
     (hmv : ∀ i, (∀ k < i, tr.time k ≤ d) → (tr.state y i).ac.mayVote s = true) :
-    ∀ i, ((tr.upTo d).state y i).ac.mayVote s = true := fun i => by
-  obtain ⟨i₀, -, hb, h⟩ := Trace.upTo_state_exists tr hrun.time_mono y i
-  rw [h]
-  exact hmv i₀ hb
+    ∀ i, ((tr.upTo d).state y i).ac.mayVote s = true :=
+  SleepyKernel.mayVote_upTo hrun.time_mono hmv
 
 /-- The permission of a node honest at `d ≥ 0` on a stock run, up to `d`: the static
 `mayVote_of_start` at the initial starts, on the prefix through `d`. -/
@@ -406,23 +325,8 @@ point's pool by itself or by a vote of its validator of its slot
 the cast (`AC.readPoint_poolU`, P). -/
 theorem CommitteeFacts.committeeTAt {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K) {ini}
     (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr) :
-    AC.CommitteeTAt K tr.projAC H := by
-  intro y i ℓ e hy hc m v hv
-  have hacr := acRun_upTo hrun hnc (hrun.time_nonneg i)
-  have hb : ∀ k < i + 1, tr.time k ≤ tr.time i := fun k hk =>
-    hrun.time_mono (Nat.lt_succ_iff.mp hk)
-  have hcU := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
-  have hpool : ∀ k, ∀ w ∈ e.readPoint.pool k, w.slot = k := fun k w hw =>
-    AC.state_pool_slotU _ hacr.localRun.toU hacr.vstart hy (i + 1) k w
-      (AC.readPoint_poolU hacr.localRun.toU hy hcU hw).1
-  have hmem : ∀ w ∈ e.readPoint.pool v.slot, w.val = v.val → v.val ∈ K.committee v.slot := by
-    intro w hw hwv
-    have hp := (AC.readPoint_poolU hacr.localRun.toU hy hcU hw).1
-    rw [Trace.upTo_state tr.projAC y hb] at hp
-    exact hwv ▸ hKB.hP.1 (tr.time i) y hy (i + 1) hb _ w hp
-  rcases AC.merged_declared_backing_at_vote_slot hpool hv with h | ⟨w, hw, -, -, -, hwv, -⟩
-  · exact hmem v h rfl
-  · exact hmem w hw hwv
+    AC.CommitteeTAt K tr.projAC H :=
+  SleepyKernel.committeeTAt hKB hrun (goldilocks_ac_projection_from hrun hnc)
 
 /-- **The stock committee bounds**: at `K = full`, CS is the population slot count read at the AC
 projection, and CS2 is the population half bound. -/
@@ -456,13 +360,9 @@ theorem vote_of_awake_joined_at {ini} (hrun : Growing.GoldilocksRun proposer dg 
     (hnc : NoCollRun dg tr) {y : Fin sp.n} {s : Nat} (hy : y ∈ H (sp.ts s + sp.Δ))
     (hmv : ∀ i, (∀ k < i, tr.time k ≤ sp.ts s + sp.Δ) → (tr.state y i).ac.mayVote s = true)
     (hw : tr.awake y (sp.ts s + sp.Δ)) (hj : tr.JoinedAt y (sp.ts s + sp.Δ)) :
-    ∃ k e, HVoteAt tr H y k e ∧ e.msg.slot = s ∧ tr.time k ≤ sp.ts s + sp.Δ := by
-  have hd := ts_add_delta_nonneg (sp := sp) s
-  obtain ⟨k, e, hv, hs, hk⟩ := vote_of_awake_joined (hrun.upTo hd) (hnc.upTo _) hy
-    (mayVote_upTo hrun hmv) ⟨hw, le_rfl⟩ (joinedAt_upTo hj)
-  rw [RunTrace.upTo_projAC] at hv
-  obtain ⟨hkd, hv⟩ := AC.upTo_voteAt.mp hv
-  exact ⟨k, e, hVoteAt_iff.2 ⟨hrun.antitone hkd hy, hv⟩, hs, hk⟩
+    ∃ k e, HVoteAt tr H y k e ∧ e.msg.slot = s ∧ tr.time k ≤ sp.ts s + sp.Δ :=
+  SleepyKernel.vote_of_awake_joined_at hrun stock_tickCalendar
+    (goldilocks_ac_projection_from hrun hnc) hy hmv hw hj
 
 /-- For either kind of origin, its writer released each counted slot-`s` vote while honest in
 `[t_s, t_s + 2Δ)`. Its head is held while honest above the origin and is genesis or was accepted
@@ -476,22 +376,8 @@ theorem writer_votes_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini
         tr.time k < sp.ts s + 2 * sp.Δ) ∧
       ∃ Hv ∈ tr.HonestBlocksAt H, Hv.root = v.head ∧ Anc (tr.HonestBlocksAt H) C Hv ∧
         (Hv.root = sp.genesisRoot ∨ ∃ k, x ∈ H (tr.time k) ∧ tr.projAC.AcceptAt x k Hv ∧
-          tr.time k < sp.ts s + 2 * sp.Δ) := by
-  have hd := hrun.time_nonneg i₀
-  have hsub := upTo_subset hrun hd
-  have hra := acRun_upTo hrun hnc hd
-  intro v hv
-  obtain ⟨hvs, ⟨k, hk, hk1, hk2⟩, Hv, hHv, hHvr, hCHv, hacc⟩ :=
-    hw.elim
-      (fun hR => result_writer hra.localRun hra.vstart hx
-        ((AC.upTo_resultAt hrun.time_mono).2 ⟨le_rfl, hR⟩) v hv)
-      (fun hO => optimistic_writer_votes hra.localRun hra.vstart hx
-        ((AC.upTo_optimisticLockAt hrun.time_mono).2 ⟨le_rfl, hO⟩) v hv)
-  obtain ⟨hkd, hk⟩ := (ACTrace.upTo_sendOrAdmit hrun.time_mono).mp hk
-  refine ⟨hvs, ⟨k, hrun.antitone hkd hx, hk, hk1, hk2⟩, Hv, hsub hHv, hHvr, hCHv.mono hsub,
-    hacc.imp_right fun ⟨k', hk', hk't⟩ => ?_⟩
-  obtain ⟨hk'd, hk'⟩ := (ACTrace.upTo_acceptAt (tr := _)).mp hk'
-  exact ⟨k', hrun.antitone hk'd hx, hk', hk't⟩
+          tr.time k < sp.ts s + 2 * sp.Δ) :=
+  SleepyKernel.writer_votes_at hrun (goldilocks_ac_projection_from hrun hnc) hx hw
 
 /-- A block of the frame of a call at a time `≤ d`, of a node honest at `d`, is in the prefix's
 honest blocks through `d`. -/
@@ -499,9 +385,8 @@ theorem mem_upTo_of_frame {ini} (hrun : Growing.GoldilocksRun proposer dg H tr i
     {k : Nat}
     (hy : y ∈ H d) (hkd : tr.time k ≤ d) {ℓ : ACLabel (goldilocksNode sp)}
     (hc : tr.projAC.CallAt y k ℓ) {B : AC.Blk sp.n (List (FG.Att sp.n))} (hB : B ∈ ℓ.frame.tree) :
-    B ∈ (tr.upTo d).HonestBlocks (H d) := by
-  rw [frame_of_projAC_at hrun (hrun.antitone hkd hy) hc] at hB
-  exact ⟨y, hy, k, by rw [RunTrace.upTo_state_of_le hrun.time_mono hkd]; exact hB.1⟩
+    B ∈ (tr.upTo d).HonestBlocks (H d) :=
+  SleepyKernel.mem_upTo_of_frame hrun hy hkd hc hB
 
 /-- A block a node honest at cut `i` accepted at a cut `≤ i` and that extends the frame's `Σ.F`
 (inside the blocks held while honest) is in the frame. -/
@@ -509,32 +394,16 @@ theorem mem_tree_of_acceptAt_at {ini} (hrun : Growing.GoldilocksRun proposer dg 
     (hnc : NoCollRun dg tr) {y : Fin sp.n} {k i : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
     {ℓ : ACLabel (goldilocksNode sp)} (hy : y ∈ H (tr.time i)) (hk : tr.projAC.AcceptAt y k B)
     (hki : k ≤ i) (hc : tr.projAC.CallAt y i ℓ) (hFB : Anc (tr.HonestBlocksAt H) ℓ.frame.F B) :
-    B ∈ ℓ.frame.tree := by
-  have hd := hrun.time_nonneg i
-  have hm := hrun.time_mono
-  have hr := (acRun_upTo hrun hnc hd).localRun
-  have hkd : tr.time k ≤ tr.time i := hm hki
-  have hk' : ACTrace.AcceptAt (tr.projAC.upTo (tr.time i)) y k B :=
-    (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hkd, hk⟩
-  obtain ⟨ℓk, hck, -⟩ := hk
-  have hBU : B ∈ (tr.upTo (tr.time i)).HonestBlocks (H (tr.time i)) :=
-    mem_upTo_of_frame hrun hy hkd hck
-      ((AC.accept_new sp hr hy hk').1 ℓk ((Trace.upTo_callAt_of_le tr.projAC hkd).mpr hck))
-  exact AC.mem_tree_of_acceptAtU sp hr.toU hy hk' hki ((Trace.upTo_callAt_of_le _ le_rfl).mpr hc)
-    (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hBU hFB)
+    B ∈ ℓ.frame.tree :=
+  SleepyKernel.mem_tree_of_acceptAt_at hrun (goldilocks_ac_projection_from hrun hnc)
+    hy hk hki hc hFB
 
 /-- A vote of the pool of a node honest at cut `i` has a finite stamp. -/
 theorem pool_stamp_lt_top_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) {σ : Nat}
     {v : Vote sp.n} (hv : v ∈ (tr.projAC.state y i).pool σ) :
-    (tr.projAC.state y i).voteStamp v < ⊤ := by
-  have hvs := state_pool_slot_at hrun hnc hy σ v hv
-  obtain ⟨k, -, -, hst, -⟩ := AC.pool_origin_sentU
-    (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun.toU hrun.vstart hy i v
-    (by rw [projAC_upTo_state hrun le_rfl, hvs]; exact hv)
-  rw [projAC_upTo_state hrun le_rfl] at hst
-  rw [hst]
-  exact WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _)
+    (tr.projAC.state y i).voteStamp v < ⊤ :=
+  SleepyKernel.pool_stamp_lt_top_at hrun (goldilocks_ac_projection_from hrun hnc) hy hv
 
 /-- A block of the frame that a node honest at cut `i` accepted before `T ≤ tr.time i`, with its
 restarts up to `i` before `T`, has a stamp before `T`. -/
@@ -544,41 +413,25 @@ theorem blockStamp_lt_of_acceptedBefore_at {ini} (hrun : Growing.GoldilocksRun p
     {B : AC.Blk sp.n (List (FG.Att sp.n))} (hB : B ∈ ℓ.frame.tree) {T : Time}
     (hacc : AC.AcceptedBefore tr.projAC y B T)
     (hrs : ∀ k ≤ i, tr.projAC.RestartAt y k → tr.time k < T) (hT : T ≤ tr.time i) :
-    (tr.projAC.state y i).blockStamp B.root < AC.ETime.of T := by
-  have hm := hrun.time_mono
-  have h := AC.blockStamp_lt_of_acceptedBeforeU sp
-    (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun.toU hrun.vstart hy
-    ((Trace.upTo_callAt_of_le _ le_rfl).mpr hc) hB
-    (hacc.imp_right fun ⟨k, hk, hkT⟩ =>
-      ⟨k, (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hkT.le.trans hT, hk⟩, hkT⟩)
-    (fun k hk hrk => hrs k hk ((ACTrace.upTo_restartAt (tr := _)).mp hrk).2) (Or.inl hT)
-  rwa [projAC_upTo_state hrun le_rfl] at h
+    (tr.projAC.state y i).blockStamp B.root < AC.ETime.of T :=
+  SleepyKernel.blockStamp_lt_of_acceptedBefore_at hrun (goldilocks_ac_projection_from hrun hnc)
+    hy hc hB hacc hrs hT
 
 /-! ### Origins and stored locks -/
 
 /-- An origin of the prefix before cut `i` is an origin of the run before cut `i`. -/
 theorem originBefore_of_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {C : AC.Blk sp.n (List (FG.Att sp.n))} {s i : Nat}
-    (h : Compose.OriginBefore (tr.upTo d) (H d) C s i) : OriginBefore tr H C s i := by
-  obtain ⟨x, hx, k, hk, CV, hO⟩ := Compose.originBefore_iff.1 h
-  rw [RunTrace.upTo_projAC] at hO
-  rcases hO with hO | hO
-  · obtain ⟨hkd, hO⟩ := (AC.upTo_resultAt hrun.time_mono).mp hO
-    exact originBefore_iff.2 ⟨x, k, CV, hk, hrun.antitone hkd hx, Or.inl hO⟩
-  · obtain ⟨hkd, hO⟩ := (AC.upTo_optimisticLockAt hrun.time_mono).mp hO
-    exact originBefore_iff.2 ⟨x, k, CV, hk, hrun.antitone hkd hx, Or.inr hO⟩
+    (h : Compose.OriginBefore (tr.upTo d) (H d) C s i) : OriginBefore tr H C s i :=
+  SleepyKernel.originBefore_of_upTo hrun h
 
 /-- A slow lock write of the prefix through `d` is one of the run, at a cut at a time `≤ d`. -/
 private theorem slowLockAt_of_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {x : Fin sp.n}
     {i s : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (h : AC.SlowLockAt (tr.projAC.upTo d) x i s B) :
-    tr.time i ≤ d ∧ AC.SlowLockAt tr.projAC x i s B := by
-  obtain ⟨ℓ, C, hu, hconf, hdeep⟩ := h
-  obtain ⟨hid, hu⟩ := (AC.upTo_updateAt hrun.time_mono).mp hu
-  have hst := projAC_upTo_state hrun (y := x) hid
-  refine ⟨hid, ℓ, C, hu, by rwa [hst] at hconf, ?_⟩
-  simpa only [hst, Trace.upTo_time] using hdeep
+    tr.time i ≤ d ∧ AC.SlowLockAt tr.projAC x i s B :=
+  SleepyKernel.slowLockAt_of_upTo hrun.time_mono h
 
 /-- **A lock write sits below an origin of its label**, written by the same node at the same cut:
 a fast update and a slow lock keep a prefix of their update's confirmation, the result; an
@@ -588,21 +441,14 @@ theorem lock_below_origin_at {ini} (hrun : Growing.GoldilocksRun proposer dg H t
     {C : AC.Blk sp.n (List (FG.Att sp.n))}
     (h : (∃ CV, AC.FastLockAt tr.projAC x i s C CV) ∨ AC.SlowLockAt tr.projAC x i s C) :
     ∃ O OV, (AC.ResultAt tr.projAC x i s O OV ∨ AC.OptimisticLockAt tr.projAC x i s O OV) ∧
-      Anc (tr.HonestBlocksAt H) C O := by
-  rcases h with ⟨CV, ⟨ℓ, O, hu, hconf, hdeep, -⟩ | hop⟩ | ⟨ℓ, O, hu, hconf, hdeep⟩
-  · exact ⟨O, _, Or.inl ⟨ℓ, hu, hconf, rfl⟩,
-      ((AC.deepest_mem hdeep).1.1.2.2).mono (frameIn_at hrun hnc hx hu.1).2⟩
-  · exact ⟨C, CV, Or.inr hop, .refl⟩
-  · exact ⟨O, _, Or.inl ⟨ℓ, hu, hconf, rfl⟩,
-      ((AC.deepest_mem hdeep).1.1.2.2).mono (frameIn_at hrun hnc hx hu.1).2⟩
+      Anc (tr.HonestBlocksAt H) C O :=
+  SleepyKernel.lock_below_origin_at hrun (goldilocks_ac_projection_from hrun hnc) hx h
 
 /-- A lock write within `b` sits below an origin of its label within `b`. -/
 theorem LockWithin.below_origin {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {C : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat} {b : Time}
-    (h : LockWithin tr H C s b) : ∃ O, OriginWithin tr H O s b ∧ Anc (tr.HonestBlocksAt H) C O := by
-  obtain ⟨x, i, hx, hib, h⟩ := lockWithin_iff.1 h
-  obtain ⟨O, OV, hO, hCO⟩ := lock_below_origin_at hrun hnc hx h
-  exact ⟨O, originWithin_iff.2 ⟨x, i, OV, hx, hib, hO⟩, hCO⟩
+    (h : LockWithin tr H C s b) : ∃ O, OriginWithin tr H O s b ∧ Anc (tr.HonestBlocksAt H) C O :=
+  SleepyKernel.lockWithin_below_origin hrun (goldilocks_ac_projection_from hrun hnc) h
 
 /-- **Stored locks sit below the holder's own lock writes**: a node honest at `t ≥ 0`, read
 before cut `i` whose earlier cuts are at times `≤ t`, holds each stored lock on a block of its tree
