@@ -197,10 +197,15 @@ theorem deadlineCastMem_sleepy_of_compatible (hP : DeadlineEventsCompatible ep V
     (deadlineEventsCompatible_iff.mp hP r hrun hsvc hfr hB hready hhold
       (List.getElem?_eq_some_iff.mp hev).1 hjB hc)
 
+/-- **The earlier events of every Sleepy deadline cast are compatible with its proposal**
+(`deadline_events_compatible`). -/
+theorem deadlineEventsCompatible_sleepy : DeadlineEventsCompatible ep V :=
+  fun _ hrun hsvc hfr _ _ hB hready hhold _ hjl hj hc =>
+    deadline_events_compatible hrun hsvc hfr hB hready hhold hjl hj hc
+
 /-- **The Sleepy supplier of `DeadlineCastMem`.** -/
 theorem deadlineCastMem_sleepy : SleepyDeadlineFamily ep V DeadlineCastMem :=
-  deadlineCastMem_sleepy_of_compatible fun _ hrun hsvc hfr _ _ hB hready hhold _ hjl hj hc =>
-    deadline_events_compatible hrun hsvc hfr hB hready hhold hjl hj hc
+  deadlineCastMem_sleepy_of_compatible deadlineEventsCompatible_sleepy
 
 end Consensus.EpbsGoldilocks
 
