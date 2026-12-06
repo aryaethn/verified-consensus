@@ -1284,7 +1284,7 @@ variable [DecidableEq V]
 
 /-- Native engine boundaries contain no pending vote-forward entries.
 This is a queue fact only: successful publication is proved separately. -/
-private theorem stateAt_voteForwards_empty (hv : rho.ExecutionValid) (v : V) (i : Nat) :
+theorem stateAt_voteForwards_empty (hv : rho.ExecutionValid) (v : V) (i : Nat) :
     (stateAt S P rho hn v i).envelope.voteForwards = [] := by
   induction i with
   | zero => rfl
