@@ -2,7 +2,9 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.EarlySeed
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusParts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerCoverVotes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCall
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerFloorVotes
@@ -36,19 +38,17 @@ private theorem entry_fastLock_slot_le (hv : (epbsSystem ep V).Valid r)
     hj0 (l.slot : Int)).mp ((slotStart_le_of_writtenBy hv hW).trans
       (cutTime_le hv (show k + 1 ≤ j + 1 by omega) hj))
 
-private theorem runExtends_votes_of_window [Nonempty V] {g b : Time} {s₀ σ N M : Nat}
+private theorem runExtends_votes_of_window {g b : Time} {s₀ N M : Nat}
     {top : Prop} {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hn : NetService r g b)
     (hb : b ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
-    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hσ₀ : s₀ ≤ σ)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
     (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
-    (hDom : ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r σ (slotStart r N + 2 * r.1.ΔAC)))
-    (hAnc : ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r σ (slotStart r N + 2 * r.1.ΔAC)))
-    (hSt : StatusCarryStep r (WrittenAny r σ (slotStart r N + 2 * r.1.ΔAC))
+    {iB : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r iB B)
+    (hB₀ : s₀ ≤ B.slot) (hheads : HeadsTargetProposal r B)
+    (hD : StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
       (slotStart r N + 2 * r.1.ΔAC))
-    {l : Lock} {n : Nat} (hl : WrittenLock r σ (slotStart r N + 2 * r.1.ΔAC) l n)
+    {l : Lock} {n : Nat} (hl : WrittenLock r B.slot (slotStart r N + 2 * r.1.ΔAC) l n)
     {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root) :
     ∀ a i, EmittedAt r a i → r.2.cutTime (i + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
       l.slot < a.slot → RunExtends r ⟨P.root, .pending⟩ a.target := by
@@ -57,28 +57,22 @@ private theorem runExtends_votes_of_window [Nonempty V] {g b : Time} {s₀ σ N 
     ⟨hn.deltaF, fun x i m hx hm y j hy hc hj => hn.message x i m hx hm y j hy hc (hj.trans hNb),
       fun x i B hx hB y j hy hc hj => hn.block x i B hx hB y j hy hc (hj.trans hNb),
       fun x i a hx ha y j hy hc hj => hn.signedRow x i a hx ha y j hy hc (hj.trans hNb)⟩
-  have hΔ := r.1.ΔAC_pos
-  have hmono : Monotone (slotStart r) := fun _ _ hab =>
-    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [hΔ])
-  have hs₀ : 1 ≤ s₀ := by
-    by_contra! h
-    have hzero : s₀ = 0 := by omega
-    rw [hzero, slotStart, Nat.cast_zero, mul_zero] at hg
-    linarith only [hg, le_max_right g 0, hΔ]
-  have hσ1 := hs₀.trans hσ₀
-  have hgσ : g ≤ slotStart r (σ - 1) := by
-    have hts : slotStart r (σ - 1) + 4 * r.1.ΔAC = slotStart r σ := by
-      conv_rhs => rw [show σ = (σ - 1) + 1 by omega]
-      simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
-    linarith only [hg, hmono hσ₀, hts, le_max_left g 0]
-  have hCH := committeeHonestHalf_of_healthy_gst hv hh.2.2 (σ := σ)
-    (hgσ.trans (hmono (Nat.sub_le σ 1)))
+  let _ : Nonempty V := ⟨r.2.key B.proposer⟩
+  obtain ⟨hσ1, hgσ, _, hCH⟩ := seedFloor_of_window hh hg hB₀
   have hz := hNb.trans hb
+  have hlo : slotStart r s₀ ≤ slotStart r B.slot :=
+    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hB₀) (by linarith only [r.1.ΔAC_pos])
   have hFG := fgAtCast_writtenAny hv hh.1.2 hW hh.1
-    (horizon_faults_below_intersection hh.2.2.2.1.1) hn' hz hh.2.2 hCH hσ1 hgσ (hmono hσ₀) le_rfl
+    (horizon_faults_below_intersection hh.2.2.2.1.1) hn' hz hh.2.2 hCH hσ1 hgσ hlo le_rfl
+  have hDom := confWalkDomainPending_writtenAny hh hn' hz hCH hW hg le_rfl
+    ⟨iB, B, hB, hheads, hB₀, le_rfl⟩
+  have hAnc := confAnchorPendingNode_writtenAny hh hn' hz hCH hσ1 hgσ
+    (preFloorCasterLocks_of_frameWindow hh hn hb le_rfl hW hg hNb hB hB₀ hheads)
+  have hSt := statusCarryStepIH_writtenAny hh hn' hz hW hg hB hB₀ hheads hD
+    (statusReadyInput_writtenAny hh hn' hz hCH hσ1 hgσ)
   intro a i ha hi hlt
   obtain ⟨R, hR, hRr, T, _, hTr, hRT⟩ := ballotAbove_iff.mp
-    (runExtends_writtenAny hv hh.1.2 hn' hz hh.2.2 hCH hσ1 hgσ hFG hDom hAnc hSt
+    (runExtends_writtenAnyIH hv hh.1.2 hn' hz hh.2.2 hCH hσ1 hgσ hFG hDom hAnc hSt
       l n (writtenAny_of_writtenLock hl) a i ha hi hlt).1
   have hc := heldBlocks_coherent hv hh.1.2
   obtain rfl : R = P := hc.1 (honestBlocks_subset_held hR) (honestBlocks_subset_held hP)
@@ -207,21 +201,17 @@ theorem windowProposerCoverSupply_of_ballotAncestry {g b : Time} {s₀ N M : Nat
     habove hFB
 
 /-- A seed supplies both the induction floor for written-lock vote carry and the bound on
-the proposer's finalized block. The PENDING walk domain, anchor, and status step remain inputs. -/
+the proposer's finalized block. Only the status walk domain remains a carry input. -/
 theorem windowProposerCoverSupply_of_earlySeed {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)}
     (hseed : EarlySeed r s₀)
-    (hwalk : ∀ i B, HonestProposal r i B → HeadsTargetProposal r B → s₀ ≤ B.slot →
+    (hStatusDomain : ∀ i B, HonestProposal r i B → HeadsTargetProposal r B → s₀ ≤ B.slot →
       B.slot ≤ s₀ + ep.k →
-        ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-          (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)) ∧
-        ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-          (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)) ∧
-        StatusCarryStep r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+        StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
           (slotStart r N + 2 * r.1.ΔAC)) :
     WindowProposerCoverSupply r g b s₀ N M top J := by
   obtain ⟨iB, B, hB, hheads, hB₀, hBwarm⟩ := earlySeed_iff.mp hseed
-  obtain ⟨hDom, hAnc, hSt⟩ := hwalk iB B hB hheads hB₀ hBwarm
+  have hD := hStatusDomain iB B hB hheads hB₀ hBwarm
   apply windowProposerCoverSupply_of_ballotAncestry
   intro hh hn _ hb hW hg hNb y j p e hy he hjw hjhi l hl hf hs P hP hPr
     w k q e' ℓ hw he' hcut hcall hk hkN _ _ s hslot
@@ -261,7 +251,7 @@ theorem windowProposerCoverSupply_of_earlySeed {g b : Time} {s₀ N M : Nat} {to
     (List.getElem?_eq_some_iff.mp he').1 hw hklo hkhi⟩
   have hlw := writtenLock_of_entry hv hy he hl hf hBLock hjhi
   intro a i ha has hi
-  exact runExtends_votes_of_window hh hn hb hW hg hB₀ hNb hDom hAnc hSt hlw hP hPr a i ha
+  exact runExtends_votes_of_window hh hn hb hW hg hNb hB hB₀ hheads hD hlw hP hPr a i ha
     (hi.trans hkhi) (by omega)
 
 /-- D1's older fast beacon carry uses the same vote carry at the seed floor. Here the
@@ -272,18 +262,14 @@ theorem olderFastBeaconCarry_of_earlySeed {g b : Time} {s₀ N M : Nat} {top : P
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
     (hseed : EarlySeed r s₀)
-    (hwalk : ∀ i B, HonestProposal r i B → HeadsTargetProposal r B → s₀ ≤ B.slot →
+    (hStatusDomain : ∀ i B, HonestProposal r i B → HeadsTargetProposal r B → s₀ ≤ B.slot →
       B.slot ≤ s₀ + ep.k →
-        ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-          (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)) ∧
-        ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-          (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC)) ∧
-        StatusCarryStep r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+        StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
           (slotStart r N + 2 * r.1.ΔAC))
     {k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r k Q)
     (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot ≤ N) : OlderFastBeaconCarry r Q := by
   obtain ⟨iB, B, hB, hheads, hB₀, hBwarm⟩ := earlySeed_iff.mp hseed
-  obtain ⟨hDom, hAnc, hSt⟩ := hwalk iB B hB hheads hB₀ hBwarm
+  have hD := hStatusDomain iB B hB hheads hB₀ hBwarm
   apply olderFastBeaconCarry_of_proposerCover hh hn hb hW hg hNb hQ hwarm hQN
   apply olderFastProposerCover_iff.mpr
   intro w v n hnlen hvn hbefore l hl hf hrecent hgap P hP hPr q e ℓ he hcut hcall _ _ hviable
@@ -324,7 +310,7 @@ theorem olderFastBeaconCarry_of_earlySeed {g b : Time} {s₀ N M : Nat} {top : P
     (List.getElem?_eq_some_iff.mp he).1 hw hklo hkhi
   refine proposerCover_of_votes hh hn hb he hcut hcall hw (hkhi.trans hNb) ht hslot
     (by omega) hgs hviable.1 (fun a i ha has hi => ?_) hFB
-  exact runExtends_votes_of_window hh hn hb hW hg hB₀ hNb hDom hAnc hSt hlw hP hPr a i ha
+  exact runExtends_votes_of_window hh hn hb hW hg hNb hB hB₀ hheads hD hlw hP hPr a i ha
     (hi.trans hkhi) (by omega)
 
 end Consensus.EpbsGoldilocks
