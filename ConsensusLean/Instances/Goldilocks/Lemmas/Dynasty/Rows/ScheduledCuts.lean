@@ -317,7 +317,8 @@ theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rh
         ((S.params (pubOf E) hn).ts s)).st.2 ∧
       B.fgPayload = ((proposalPrefix S P rho v i
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.proposalAttestations d.head ∧
-      B.acPayload = p := by
+      B.acPayload = p ∧ B.root = taggedRoot S.genesisRoot
+        (rho.hash (headerOf (S.params (pubOf E) hn) B)) := by
   let sp := S.params (pubOf E) hn
   let pre := proposalPrefix S P rho v i (sp.ts s)
   let st := pre.st.1 hn
@@ -365,7 +366,7 @@ theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rh
     rfl
   obtain ⟨q, l, hq, hl, ht, hst, hf, hk, htk⟩ :=
     scheduled_proposal_accept_index S P rho hn hv hs he B hc0 hc1
-  exact ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Consensus.Goldilocks.Dynasty
 
