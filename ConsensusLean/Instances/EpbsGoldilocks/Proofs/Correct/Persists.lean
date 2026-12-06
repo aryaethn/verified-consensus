@@ -1713,7 +1713,7 @@ private theorem outage_logged_head_of_protection {r : (epbsSystem ep V).Run} {T 
     (hem : em ∈ ℓ.emits) (hm : em.msg = .head v) {a : Node} {seed : Lock}
     (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a) (locks : OutageLiveFastCompatible r a j)
     (protection : RunExtends r a ⟨(fgBeforeCall r y j p).F.root, .pending⟩ ∨
-      ∃ x, RunExtends r a x ∧ {seed with target := x} ∈ e.acPre.locks)
+      ∃ x, RunExtends r a x ∧ { seed with target := x } ∈ e.acPre.locks)
     (ready : ∀ l ∈ e.acPre.locks, l.slot = seed.slot →
       FullReadyIn (eraseFrame (fgBeforeCall r y j p).toFrame) e.acPre l.target) :
     let sp := Family.params (Reads.atCut r y j)
@@ -1764,7 +1764,7 @@ private theorem outage_head_of_writer {r : (epbsSystem ep V).Run} {T b₀ b₁ :
     {f : LogEntry (Family.params (Reads.atCut r y i))}
     {κ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
     (hf : (eventLog r y i)[0]? = some f) (hκ : f.cut = .ac κ)
-    (armed : ∃ x, RunExtends r a x ∧ {seed with target := x} ∈ f.acPost.locks)
+    (armed : ∃ x, RunExtends r a x ∧ { seed with target := x } ∈ f.acPost.locks)
     (ready : ∀ l ∈ f.acPost.locks, l.slot = seed.slot →
       FullReadyIn (eraseFrame (fgBeforeCall r y i 0).toFrame) f.acPost l.target)
     (root : ∃ B ∈ (eraseFrame κ.frame).tree, B.root = a.root)
