@@ -222,7 +222,11 @@ theorem nativeEventQuery_nonempty
   | some e =>
     rw [nativeEventAddresses_length S P rho hn he]
     cases e with
-    | tick v u => simp only [he] at hq; exact hq.2.elim
+    | tick v u =>
+      simp only [he] at hq
+      obtain ⟨c, hc, _⟩ := deliveryTag_source _ _ hq.2.2.2.2
+      obtain ⟨a, ha, _⟩ := List.mem_map.mp hc
+      exact List.length_pos_of_mem ha
     | restart v u =>
       dsimp only [Model.Event.node]
       rw [timedCutsAt_restart S P rho hn v i u he, restartCuts_eq]
@@ -270,7 +274,7 @@ theorem nativeTrace_nonTick_groupAt (hv : rho.ExecutionValid)
     rw [nativeEventQuery_iff] at hq
     cases e with
     | deliver v o u => simp only [he] at hq; exact hq.2.2.1
-    | tick v u => simp only [he] at hq; exact hq.2.elim
+    | tick v u => simp only [he] at hq; exact hq.2.2.1
     | restart v u => simp only [he] at hq; exact hq.2.2.1
   have hne : timedCutsAt S P rho hn e.node i ≠ [] := by
     have hlen := nativeEventQuery_nonempty S P rho hn hq
