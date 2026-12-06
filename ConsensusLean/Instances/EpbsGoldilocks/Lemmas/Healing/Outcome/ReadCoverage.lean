@@ -171,13 +171,17 @@ theorem healed_seed_of_writer (clean : CleanRun r) {y : V} {j p m : Nat} {x q : 
       ∃ l ∈ (Reads.atCut r y (j + 1)).node.ac.locks,
         l.slot = m ∧ RunExtends r q l.target)
     (stable : SelectionStable r y j p q) (domain : WriteDomain r y j p q)
-    (clip : DeadlineClip r y j p q) :
+    (clip : DeadlineClip r y j p q)
+    (frames : ∀ p' (e' : LogEntry (params (Reads.atCut r y j))) ℓ', p ≤ p' →
+      (eventLog r y j)[p']? = some e' → e'.cut = .ac ℓ' →
+      ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+        (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = q.root) :
     ∃ l ∈ (Reads.atCut r y (j + 1)).node.ac.locks, l.slot = m ∧ RunExtends r x l.target := by
   obtain ⟨e, he, ℓ, hc, hr | ⟨hm, U, hU, hsel⟩⟩ := confirmedEventAt_iff.mp write
   · obtain ⟨l, hl, hs, hq⟩ := regular e he ℓ hc hr
     exact ⟨l, hl, hs, runExtends_trans hx hq⟩
   · obtain ⟨l, hl, _, hs, hq, -⟩ :=
-      optimistic_select_held clean.1 clean.2 he hc hon hU hsel stable domain clip
+      optimistic_select_held clean.1 clean.2 he hc hon hU hsel stable domain clip frames
     exact ⟨l, hl, hs.trans hm, runExtends_trans hx hq⟩
 
 open Family Goldilocks in

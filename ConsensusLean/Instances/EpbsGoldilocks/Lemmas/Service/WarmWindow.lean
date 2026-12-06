@@ -21,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCov
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlinePrefixWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun
@@ -51,15 +52,17 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Older fast locks and the deadline prefix at a warm proposal, without a seed
 
-`OlderFastStatusCarry r Q` at an honest proposal `Q` of a frame window with `s₀ + 2k ≤ Q.slot`, as
-in the seeded `olderFastStatusCarry_of_window`, the seed's floor `B.slot` replaced by `s₀ + k`: a
-fast lock live at `Q` has slot at least `Q.slot − k ≥ s₀ + k`. The written-lock induction's inputs
-at that floor are named (`hI1`–`hI4`, `hSD`), as are the proposer-specific facts the seed gave:
-its call's finalized block below the previous slot's honest HEAD targets (`ProposerFloorPrev`), and
-an older live fast lock's line in the proposer's viable frame (`OlderWindowLockLine`). The
-finalized block's comparability with such a lock's target is seedless
+`OlderFastStatusCarryEff r Q` (over effective lock targets, `effTarget`) at an honest proposal `Q`
+of a frame window with `s₀ + 2k ≤ Q.slot`, as in the seeded `olderFastStatusCarry_of_window`, the
+seed's floor `B.slot` replaced by `s₀ + k`: a fast lock live at `Q` has slot at least `Q.slot − k ≥
+s₀ + k`. The effective carry of the written locks of that floor is named (`hX1`: later honest
+ballots extend each written lock's effective target), as are the proposer-specific facts the seed
+gave: its call's finalized block below the previous slot's honest HEAD targets
+(`ProposerFloorPrev`), and an older live fast lock's line in the proposer's viable frame
+(`OlderWindowLockLine`). The finalized block's comparability with such a lock's target is seedless
 (`callFloor_head_comparable_of_window` at the lock's counted ballot). The deadline prefix callbacks
-(`deadline_prefix_of_frameWindow_warm`) follow the same pattern. -/
+(`deadline_prefix_of_frameWindow_warm`) follow the same pattern over raw targets, with the
+written-lock induction's inputs (`hI1`–`hI4`, `hSD`) named. -/
 
 public section
 
@@ -70,9 +73,11 @@ open Family
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
 /-- **Named input: an older live fast lock's line is in the proposer's viable frame** (the
-older-slot form of `WindowLockLine`). For such a lock, every block `R` of its target's root held
+older-slot form of `WindowLockLineEff`). For such a lock, every block `R` of its target's root held
 above the proposer's finalized block is in the viable tree of the proposer's read frame, and for a
-FULL or EMPTY target it is a viable head or has a viable-tree child binding the status. -/
+FULL or EMPTY effective target it is a viable head or has a viable-tree child binding that status
+(a presented EMPTY target that no honest exact-target ballot chose is effectively PENDING, so only
+the first clause is asked of it). -/
 def OlderWindowLockLine (r : (epbsSystem ep V).Run) (i : Nat) (Q : Beacon (Fintype.card V)) :
     Prop :=
   ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
@@ -84,9 +89,9 @@ def OlderWindowLockLine (r : (epbsSystem ep V).Run) (i : Nat) (Q : Beacon (Finty
           (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F R →
         let Φ := eraseFrame (Goldilocks.Node.frame
           (proposalRead ep r i (r.2.key Q.proposer) (4 * r.1.ΔAC * Q.slot)).node)
-        eraseBlock R ∈ Φ.viableTree Φ.tree ∧ (l.target.status ≠ .pending →
+        eraseBlock R ∈ Φ.viableTree Φ.tree ∧ ((effTarget r l).status ≠ .pending →
           eraseBlock R ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree Φ.tree,
-            ChildBinds (eraseBlock R) C l.target.status)
+            ChildBinds (eraseBlock R) C (effTarget r l).status)
 
 theorem olderWindowLockLine_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
     OlderWindowLockLine r i Q ↔ ∀ v n, n ≤ r.2.events.length →
@@ -98,37 +103,34 @@ theorem olderWindowLockLine_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
             (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F R →
           let Φ := eraseFrame (Goldilocks.Node.frame
             (proposalRead ep r i (r.2.key Q.proposer) (4 * r.1.ΔAC * Q.slot)).node)
-          eraseBlock R ∈ Φ.viableTree Φ.tree ∧ (l.target.status ≠ .pending →
+          eraseBlock R ∈ Φ.viableTree Φ.tree ∧ ((effTarget r l).status ≠ .pending →
             eraseBlock R ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree Φ.tree,
-              ChildBinds (eraseBlock R) C l.target.status) :=
+              ChildBinds (eraseBlock R) C (effTarget r l).status) :=
   Iff.rfl
 
 open Goldilocks Classical in
 /-- **The status of an older fast lock is carried to a warm honest proposal, without a seed**
-(`OlderFastStatusCarry r Q`), given the written-lock induction's inputs at floor `s₀ + k` and the
-proposer-specific named inputs. -/
-theorem olderFastStatusCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
+(`OlderFastStatusCarryEff r Q`), given the effective carry of the written locks of floor `s₀ + k`
+(`hX1`: later honest ballots extend each such lock's effective target) and the proposer-specific
+named inputs. -/
+theorem olderFastStatusCarryEff_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
     (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
-    (hI1 : ConfWalkDomainPending r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
-    (hI2 : ConfAnchorPendingNode r (slotStart r N + 2 * r.1.ΔAC)
-      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
-    (hI3 : StatusFinalCase r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
-    (hI4 : StatusAnchorInputIH r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
-    (hSD : StatusDomainInput r (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
+    (hX1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n → ∀ a j,
+      EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC → l.slot < a.slot →
+      RunExtends r (effTarget r l) a.target)
     {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQN : Q.slot ≤ N)
     (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hFB : ProposerFloorPrev r i Q)
     (hLine : OlderWindowLockLine r i Q) :
-    OlderFastStatusCarry r Q := by
-  rw [olderFastStatusCarry_iff]
+    OlderFastStatusCarryEff r Q := by
+  rw [olderFastStatusCarryEff_iff]
   intro v n hn hvn hts l hl hf hk h2 hst
+  -- a FULL or EMPTY effective target is the raw target
+  have hle := effTarget_eq_of_status_ne_pending hst
+  rw [hle] at hst ⊢
   have hv := hh.1.1
   have hnc := hh.1.2
   have hΔ := r.1.ΔAC_pos
@@ -159,17 +161,12 @@ theorem olderFastStatusCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : P
   have hCz : slotStart r Q.slot ≤ z := by
     have := hmono hQN; linarith only [this, hΔ]
   have hσl : s₀ + ep.k ≤ l.slot := by omega
-  -- the combined carry of the written locks of floor `s₀ + k`
-  have hFG := fgAtCast_writtenAny hv hnc hW hh.1 hmargin hnet hzH hh.2.2 hCH hσ1 hgσ
-    (hmono (show s₀ ≤ s₀ + ep.k by omega)) le_rfl
-  have hSt := statusCarryStepIH_writtenAny_warm hh hnet hzH hCH hσ1 hgσ hI3 hSD hI4
-  have hcarry := runExtends_writtenAnyIH hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hFG hI1 hI2 hSt
   obtain ⟨v₀, k₀, q₀, x₀, hW₀, hko₀, hfw₀⟩ := lock_writer_atCut_fast hv hn hvn hl
   have hlW : WrittenAny r (s₀ + ep.k) z l n :=
     ⟨⟨v₀, k₀, q₀, x₀, hW₀, hko₀, hfw₀⟩, hσl, hn, hts.le.trans hCz⟩
   have habove : ∀ a j, EmittedAt r a j → Q.slot - 1 ≤ a.slot →
       r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * Q.slot → RunExtends r l.target a.target :=
-    fun a j ha has hjt => (hcarry l n hlW a j ha (hjt.trans hCz) (by omega)).2
+    fun a j ha has hjt => hle ▸ hX1 l n hlW a j ha (hjt.trans hCz) (by omega)
   obtain ⟨⟨R, hR, hRr⟩, c, ic, -, hc, hcs, hlc, -, hch⟩ :=
     writtenAny_counted hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hlW
   -- the proposer's call and store
@@ -313,6 +310,7 @@ theorem olderFastStatusCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : P
       intro b hbS hbr hFb
       obtain ⟨hVT, hTop⟩ := olderWindowLockLine_iff.mp hLine v n hn hvn hts l hl hf hk h2 b hbS
         hbr hFb
+      rw [hle] at hTop
       exact proposerDomain_of_viable hv hnc hAdm.2.2.1 hAdm.2.2.2 hnet hh.2.2 hQ.1 hpos hyi hcall
         hzi hgw ha₁ (by omega) hla₁ hVT hbr.symm hTop
     obtain ⟨hx, -, hDomL⟩ := proposerLockInputs_iff.mp
