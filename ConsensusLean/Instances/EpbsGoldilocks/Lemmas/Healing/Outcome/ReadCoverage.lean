@@ -341,8 +341,8 @@ theorem healedHeadCovers_of_floor_or_stored_lock (clean : CleanRun r) {y : V} {k
 
 open Family Goldilocks in
 /-- From a prefix of a stored writer lock, a read before the first unlock batch strictly after
-that lock's slot does not need ballot opposition evidence. Domain is still required at each
-call and at the read: later projections can shorten the lock even without unlock. -/
+that lock's slot does not need ballot opposition evidence. Each call only needs a domain
+point between the prefix and the stored target; the read still needs the prefix itself. -/
 theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
     (hik : i ≤ k) (hk : HonestCut r y k) {x : Node} {seed : Lock}
     (hseed : seed ∈ (Reads.atCut r y i).node.ac.locks)
@@ -356,7 +356,7 @@ theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
       ∀ z, { seed with target := z } ∈ e.acPre.locks → RunExtends r x z →
         let E := eraseFrame ℓ.frame
         let sp := params (Reads.atCut r y j)
-        AC.domain sp e.acPre E E.tree x)
+        ∃ a, Extends E x a ∧ Extends E a z ∧ AC.domain sp e.acPre E E.tree a)
     (live : let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
       ∀ z, { seed with target := z } ∈ L.node.ac.locks → RunExtends r x z →
@@ -367,36 +367,22 @@ theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
     (fun z hz hxz => ⟨(params_slot_mono (Reads.atCut r y k)
       (key_time_queuedHeads r clean.1 y hk.1).2.2.1).trans expiry, live z hz hxz⟩)
   intro j hij hjk hnf p e he ℓ hc z hz hxz
-  have hd := calls j hij hjk hnf p e he ℓ hc z hz hxz
-  let st := fgBeforeCall r y j p
-  have hr := reachable_fgBeforeCall (r := r) y j p
-  have hFrame : ℓ.frame = st.toFrame := acCall_frame_eq_replay he hc
-  have hj := honestCut_of_le clean.1 (Nat.succ_le_of_lt hjk) hk
-  have hsub : st.tree ⊆ HonestBlocks r := fun _ h =>
-    store_subset_honestBlocks clean.1 hj.1 hj.2 ((fgBeforeCall_tree_bounds y j p).2 h)
-  have hxroot : ∃ C ∈ ℓ.frame.tree, C.root = x.root := by
-    obtain ⟨C, hC, hCr, _⟩ := hd
-    obtain ⟨Q, hQ, rfl⟩ := hC.1
-    exact ⟨Q, hQ, hCr⟩
-  have hroot := healed_lock_root_in_frame clean (L := Reads.atCut r y j) hr hsub hxz
-    (hFrame ▸ hxroot) (entry_lock_held clean.1 y j p e he _ hz)
-  have hfloor : Extends (eraseFrame ℓ.frame) ⟨(eraseFrame ℓ.frame).F.root, .pending⟩ x := by
+  obtain ⟨a, hxa, haz, hd⟩ := calls j hij hjk hnf p e he ℓ hc z hz hxz
+  have hFrame := acCall_frame_eq_replay he hc
+  have hfloor : Extends (eraseFrame ℓ.frame) ⟨(eraseFrame ℓ.frame).F.root, .pending⟩ a := by
     have hbound := (AC.nodeChain_iff.mp (nodeChain_atCut r y (j + 1))).2.1
     have hmono := (fgBeforeCall_tree_bounds (r := r) y j p).2
-    rw [hFrame] at hxroot ⊢
+    obtain ⟨C, hC, hCr, _⟩ := hd
+    rw [hFrame] at hC ⊢
     exact AC.erase_anchored (boundTree_iff.mpr fun C hC P hP =>
-      boundTree_iff.mp hbound C (hmono hC) P (hmono hP)) x (by
-        obtain ⟨C, hC, hCr⟩ := hxroot
-        exact ⟨eraseBlock C, ⟨C, hC, rfl⟩, hCr⟩)
-  have hpath : Extends (eraseFrame ℓ.frame) x z := by
-    rw [hFrame] at hxroot ⊢
-    exact runExtends_to_frame clean.1 clean.2 (L := Reads.atCut r y j) hr hsub hxroot hroot hxz
+      boundTree_iff.mp hbound C (hmono hC) P (hmono hP)) a ⟨C, hC.1, hCr⟩
   have hσ := params_slot_mono (Reads.atCut r y j) (cutTime_le clean.1 (Nat.succ_le_of_lt hjk) hk.1)
   have hb : (params (Reads.atCut r y j)).slot (evtTime r j) ≤ seed.slot + 1 := hσ.trans batch
-  refine logged_call_keeps_healed_lock (l := { seed with target := z }) clean.1 he hc hfloor hd
-    hz (hσ.trans expiry) hpath (fun _ _ h => by
+  obtain ⟨w, hw, haw⟩ := logged_call_keeps_healed_lock (l := { seed with target := z })
+    clean.1 he hc hfloor hd hz (hσ.trans expiry) haz (fun _ _ h => by
       change seed.slot < (params (Reads.atCut r y j)).slot (evtTime r j) - 1 at h
       omega)
+  exact ⟨w, hw, hxa.trans haw⟩
 
 /-- Split the raw-head obligation by the writer's time relative to the confirmation
 base, not the earlier read's time. A write exactly at the base is pre-base. -/

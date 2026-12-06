@@ -68,9 +68,9 @@ private theorem healed_read_window (hv : (epbsSystem ep V).Valid r) {B : Beacon 
   change r.2.cutTime k ≤ 4 * r.1.ΔAC * (m : Int) + 6 * r.1.ΔAC + 4 * r.1.ΔAC at hcut
   nlinarith only [hcut, hdk, mul_nonneg hΔ.le (sub_nonneg.mpr hm)]
 
-/-- The recent optimistic writer supplies a stored seed of its own slot. The read and
-every intervening AC call where finality has not already covered the tip must have the
-tip in their refined domains. -/
+/-- The recent optimistic writer supplies a stored seed of its own slot. The read needs
+the tip in its domain. An intervening call only needs a domain point above the tip and
+below the current target, so retaining a FULL prefix need not wait for its local sample. -/
 def RecentHealedLockDomain (r : (epbsSystem ep V).Run) (y : V) (e k m : Nat) (x : Node) : Prop :=
   ∃ seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks, seed.slot = m ∧ m + 1 ≤ seed.expiry ∧
     RunExtends r x seed.target ∧
@@ -80,7 +80,8 @@ def RecentHealedLockDomain (r : (epbsSystem ep V).Run) (y : V) (e k m : Nat) (x 
       ∀ ℓ : ACLabel (epbsAC (params (Reads.atCut r y j))), en.cut = .ac ℓ →
       ∀ w, { seed with target := w } ∈ en.acPre.locks → RunExtends r x w →
         let Φ := eraseFrame ℓ.frame
-        AC.domain (params (Reads.atCut r y j)) en.acPre Φ Φ.tree x) ∧
+        ∃ a, Extends Φ x a ∧ Extends Φ a w ∧
+          AC.domain (params (Reads.atCut r y j)) en.acPre Φ Φ.tree a) ∧
     (let L := Reads.atCut r y k
      let Φ := Goldilocks.Node.frame L.node
      ∀ w, { seed with target := w } ∈ L.node.ac.locks → RunExtends r x w →
