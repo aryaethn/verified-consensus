@@ -9,6 +9,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The outage reader: the gate anchor
 
