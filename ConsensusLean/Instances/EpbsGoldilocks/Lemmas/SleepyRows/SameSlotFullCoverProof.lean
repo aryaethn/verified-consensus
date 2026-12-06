@@ -3,6 +3,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotF
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyInvariantAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWildcardQuorum
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 
 /-! # The same-slot FULL record cover, by the read's clock
 
@@ -10,8 +13,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
 then on the cut's time: before the slot's support cutoff `ts(s) + 2Δ` the record's lock covers it
 (`sameSlotFull_cover_before_cutoff`); from the cutoff while the cut is before `ts(s + 1) + 2Δ` the
 score view scores the selection's optimistic tally (`sameSlotRead_wildcard_between_cutoffs`);
-afterwards the named input `SameSlotFullAfterCutoff`. With it the Sleepy invariant follows
-(`sleepyInvariant_of_afterCutoff`). -/
+afterwards `SameSlotFullAfterCutoff` (`sameSlotFullAfterCutoff_of_sleepy`, from C-inv's
+`sameSlotFull_cover_after_cutoff`). So the Sleepy invariant holds with no named input
+(`sleepyInvariant_of_sleepy`). -/
 
 public section
 
@@ -75,6 +79,33 @@ theorem sleepyInvariant_of_afterCutoff (hrun : SleepyRun r)
     (hpost : SameSlotFullAfterCutoff r) : SleepyInvariant r :=
   sleepyInvariant_of_fullCover hrun hsvc hfr
     (sameSlotFullCover_of_sleepy hrun hfr (sleepy_eventSafety hrun hsvc hfr) hpost)
+
+/-- **`SameSlotFullAfterCutoff` on the Sleepy path** (C-inv's `sameSlotFull_cover_after_cutoff`):
+every honest HEAD of slot `s + 1` extends the record (`headExtends`). -/
+theorem sameSlotFullAfterCutoff_of_sleepy (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r) :
+    SameSlotFullAfterCutoff r := by
+  refine sameSlotFullAfterCutoff_iff.mpr ?_
+  intro y i k hik hi hk j₀ q s hj₀ hS hopt x L Φ hx _ hsl hF hlo hpost
+  refine sameSlotFull_cover_after_cutoff hrun hsvc hfr (sleepy_eventSafety hrun hsvc hfr)
+    hik hi hk hj₀ hS hopt hx ?_ hsl hF hlo hpost
+  intro a j ha has
+  have hv := hrun.1.1
+  change confirmedReadAtCut r y i = (Reads.atCut r y i).node.ac.latestConfirmed at hx
+  have hy₀ : r.2.point.HonestAt y (evtTime r j₀) :=
+    (honestCut_of_le hv (Nat.succ_le_of_lt hj₀) (show HonestCut r y i from ⟨hi.1, hi.2.1⟩)).2
+  obtain ⟨t, ht, hta, hth⟩ := emittedAt_iff.mp ha
+  obtain ⟨e, he, ℓ, hcut, em, hem, hm⟩ := (Family.mem_talliesAt hv ht hta).1
+  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+  have htq := (head_cast_sends hv ht hta).2.1
+  exact headExtends r hrun hsvc hfr y j₀ q s _ hy₀ (hx ▸ hS) _ j p e ℓ a (htq ▸ hth) hp hcut
+    ⟨em, hem, hm⟩ (by omega)
+
+/-- **The Sleepy invariant on a Sleepy run** with AC service through the horizon and anchored
+frames: no named input remains. -/
+theorem sleepyInvariant_of_sleepy (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r) : SleepyInvariant r :=
+  sleepyInvariant_of_afterCutoff hrun hsvc hfr (sameSlotFullAfterCutoff_of_sleepy hrun hsvc hfr)
 
 end Consensus.EpbsGoldilocks
 
