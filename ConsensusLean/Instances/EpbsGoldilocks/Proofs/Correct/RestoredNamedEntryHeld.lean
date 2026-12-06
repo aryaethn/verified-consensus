@@ -106,9 +106,8 @@ theorem early_named_entry_late
           r.2.cutTime k ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) := by
   intro st sp
   by_contra hnone
-  obtain ⟨m, hmi, hl⟩ := late_cast_seed clean adm hout pre post hq hqv cast slot awake restore
-    early rowsAll scored floor hBx hBxr hBxv rowsRun hjB hmid hE hBxE hEv hY hrow hon hrT hEold
-    (by rwa [earlyHeld_iff])
+  obtain ⟨m, hmi, hl⟩ := late_cast_seed clean hout hq hqv cast slot early hBxv hE hBxE hEv hY
+    hrow hon hrT hEold (by rwa [earlyHeld_iff])
   have hex : ∃ m, LateCast r s Bx m := ⟨m, hl⟩
   exact late_cast_absurd clean adm hout pre post hq hqv cast slot awake restore early rowsAll
     scored floor hBx hBxr hBxv rowsRun hjB hmid
