@@ -7063,3 +7063,42 @@ Bx ∈ S and some viable W ∈ S with Bx ⪯ W, not the whole intermediate line.
 3. Height bound: (H1). Off-line heights are ≤ fork height + 1, because honest rows are comparable
    with X (`outage_fg_viable_at_call`'s hypothesis). On X's line, an extra step needs honest rows
    naming the entry.
+
+### §80b: the timing binder. The full stamp form is FALSE; the voterSet form (stamped before freeze, or below a current-slot block of y's frame) is TRUE (argued)
+
+*Facts used.*
+- `Store.attest` names `σ(Th(src))` (FG/Store/Duties.lean). An honest row therefore names the entry
+  E = Th(src) ⪯ src, where src is the toFG source.
+- toFG is the beacon of the deepest domain node ⪯ a live fast lock ℓ (§68c). So E ⪯ src ⪯ ℓ.
+- Attest runs only at public times, and `IsPublic t := Δ ∣ t` (Params.lean:45). The duty order is
+  tick, then propose and offer, then receive, release, attest.
+- At equal clock, y's cast tick precedes all deliveries, and y's own attest comes after its tick.
+
+*F2's sketch (full binder false).* Valid. An honest attester optimistically confirms the slot-(s+1)
+proposal C through a zero-delay chain at ts(s+1): proposal, then early casts, then optimistic in the
+receive phase. It attests at ts(s+1) in the same duty list. If C starts a new height then
+E = Th(C) = C, and a faulty slot-(s+1) block carries the row to y before its cast. C is then stamped
+at ≥ ts(s+1) > freeze. So "targetStamp < freeze" fails. But C is current-slot, so it is in voterSet
+anyway.
+
+*Narrower fact: every honest-named E in y's cast store has its line in voterSet.* By the lock ℓ ⪰ E
+behind the row:
+- ℓ has an honest supporter whose slot-σ HEAD is ⪰ ℓ ⪰ E. For f this follows from c ≤ 2·score
+  and |B| < c/2; for optimistic, from ¾c > faulty. That supporter held E at its cast.
+- **σ ≤ s.** The cast was at or before ts(s)+Δ (or earlier, pre-stop). The relay
+  (ACServiceBefore, or PostStopService since s is restored) delivers E and its ancestors to y by
+  ts(s)+2Δ < freeze(s+1). So the line is stamped before freeze.
+- **σ = s+1** (an optimistic slot-(s+1) lock).
+  - The row must be in y's store at y's cast tick ts(s+1)+Δ. Rows are signed only at public times,
+    and a row signed at ts(s+1)+Δ arrives after the tick. So it was signed at ts(s+1), the
+    optimistic selection happened by ts(s+1), and the supporters' early casts and acceptance of the
+    current-slot target C ⪰ E happened at ts(s+1).
+  - The relay of their acceptance reaches y strictly before ts(s+1)+Δ (`AcceptedBy`:
+    evtTime < deadline). So y holds C at its cast, E ⪯ C, and E's line is below a current-slot block
+    of y's frame, hence in voterSet.
+- Rows signed before the window name entries held before b₀. Those are relayed by
+  ACServiceBefore, or post-stop by b₁+Δ < freeze(s+1).
+
+So the binder A needs should read "stamped before freeze **or below a current-slot block of the
+cast frame**" (voterSet membership), not the stamp alone. That is also what `voterDomainSet`
+actually uses.
