@@ -99,6 +99,13 @@ def HeldCounted {P : Params} {ACP : Type} {R : Registry P.n}
     SelectedCountedQuorum (FGExecution.dynasty { P.fg with registry := R })
       ((st.chains B.root).map (Store.blockView encode)) pair j root Q
 
+theorem heldCounted_iff {P : Params} {ACP : Type} {R : Registry P.n}
+    (encode : ACP → Nat) (st : Store P ACP R) (pair : InstalledPair P.n)
+    (Q : Finset (Fin P.n)) (root j : Nat) :
+    HeldCounted encode st pair Q root j ↔ ∃ B ∈ st.tree,
+      SelectedCountedQuorum (FGExecution.dynasty { P.fg with registry := R })
+        ((st.chains B.root).map (Store.blockView encode)) pair j root Q := by rfl
+
 theorem heldCounted_countedAt {P : Params} {ACP : Type} {R : Registry P.n}
     {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R} {pair : InstalledPair P.n}
     {Q : Finset (Fin P.n)} {root j : Nat}
