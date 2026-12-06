@@ -158,9 +158,9 @@ private theorem ConfirmedEventAt.event {v : V} {i p m : Nat} {w : Node}
   · exact Or.inl ⟨q, hq, hk, hs⟩
   · exact Or.inr ⟨U, hU, hs⟩
 
-/-- A drain at `u` gives `max g 0 + 10Δ ≤ ts u` (the drained slot is `2k + 8` past the GST's). -/
+/-- A drain at `u` gives `max g 0 + 10Δ < ts u` (the drained slot is `2k + 8` past the GST's). -/
 private theorem gst_margin_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :
-    max g 0 + 10 * r.1.ΔAC ≤ slotStart r u := by
+    max g 0 + 10 * r.1.ΔAC < slotStart r u := by
   have hΔ := r.1.ΔAC_pos
   have hgk := gstSlot_add_le_of_drained hD
   have hk := ep.two_le_k
@@ -172,7 +172,7 @@ private theorem gst_margin_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt 
   have hto : (((max g 0 / (4 * r.1.ΔAC)).toNat : Nat) : Time) = max g 0 / (4 * r.1.ΔAC) :=
     Int.toNat_of_nonneg hq0
   have hmod0 := Int.emod_nonneg (max g 0) (show (4 * r.1.ΔAC : Time) ≠ 0 by linarith)
-  change max g 0 + 10 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (u : Time)
+  change max g 0 + 10 * r.1.ΔAC < 4 * r.1.ΔAC * (u : Time)
   have hkt : (2 : Time) ≤ ep.k := by exact_mod_cast hk
   nlinarith
 
@@ -237,28 +237,28 @@ private theorem opening_cast_of_drained (hclean : CleanRun r) {g aR z : Time} {i
   exact ⟨_, j₀, ha₀, rfl, rfl, (emittedAt_time hv ha₀).2⟩
 
 /-- **Named input: the reader's pre-drain lock origins are comparable with the opening.** An
-honest confirmation of slot `m` with `B.slot + 1 ≤ m + k` and `m ≤ B.slot`, made after the reset
+honest confirmation of slot `m` with `B.slot + 1 ≤ m + k` and `m < B.slot`, made after the reset
 cut and by the reset's drain time, has an output comparable with `⟨B, PENDING⟩`. (Vacuous when the
-opening is `k − 1` slots past the drain time; otherwise these are the post-reset confirmations
-before the drain that can write a lock still live at `ts(B.slot) + 6Δ`.) -/
+opening is `k` slots past the drain time; otherwise these are the post-reset confirmations of
+older slots before the drain that can write a lock still live at `ts(B.slot) + 6Δ`.) -/
 def PreDrainOrigins (r : (epbsSystem ep V).Run) (g aR : Time) (B : Beacon (Fintype.card V)) :
     Prop :=
   ∀ v i p m w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
-    evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m ≤ B.slot →
+    evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
     SlottedConfirmation r v i p m w → CompatibleNodes r ⟨B.root, .pending⟩ w
 
 theorem preDrainOrigins_iff {g aR : Time} {B : Beacon (Fintype.card V)} :
     PreDrainOrigins r g aR B ↔
     ∀ v i p m w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
-      evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m ≤ B.slot →
+      evtTime r i ≤ slotStart r (drainTime ep r aR) → B.slot + 1 ≤ m + ep.k → m < B.slot →
       SlottedConfirmation r v i p m w → CompatibleNodes r ⟨B.root, .pending⟩ w := Iff.rfl
 
 /-- **`LiveLockOrigins` in a drained run.** Each live lock's origin is its own slotted writer
-(`lockOrigin_slotted_atCut`), of a slot `m ≥ B.slot + 1 − k` (`lockExpiry_atCut`). After the drain
-time, the confirmation carry (`carriedOn_confLock_drained`) makes it comparable with the opening:
-for `m < B.slot` it is below the honest opening casts (clause 2); for `m = B.slot` its honest
-supporter targets the opening (clause 1, unanimity); for `m = B.slot + 1` its honest supporter
-extends the opening (`opening_heads_next`). Before the drain time it is `PreDrainOrigins`. -/
+(`lockOrigin_slotted_atCut`), of a slot `m ≥ B.slot + 1 − k` (`lockExpiry_atCut`). For
+`m ≥ B.slot` it has an honest supporter of slot `m` (`confirmation_honestSupporter`), which targets
+the opening for `m = B.slot` (unanimity) and extends it for `m = B.slot + 1` (`opening_heads_next`).
+For `m < B.slot`, after the drain time the confirmation carry (`carriedOn_confLock_drained`,
+clause 2) puts it below the honest opening casts; before the drain time it is `PreDrainOrigins`. -/
 theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
@@ -278,7 +278,7 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
   have hgk := gstSlot_add_le_of_drained hD
   have hDdt := drainedAt_drainTime hD
   have hdt : drainTime ep r aR ≤ B.slot := hD.2.2.2.2.1
-  have carried := carriedOn_confLock_drained hv hnc hDdt hAdm (gst_margin_of_drained hDdt) le_rfl
+  have carried := carriedOn_confLock_drained hv hnc hDdt hAdm (gst_margin_of_drained hDdt).le le_rfl
   obtain ⟨a₀, j₀, ha₀, ha₀s, ha₀t, ha₀z⟩ :=
     opening_cast_of_drained hclean hB margin' deadline' hD unanimous
   have hmono {u w : Nat} (huw : u ≤ w) : slotStart r u ≤ slotStart r w :=
@@ -330,51 +330,43 @@ theorem liveLockOrigins_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Na
     · linarith [(T.1 hk).1]
     · exact (T.2 hk).1
   have hiz : evtTime r i' ≤ z := hij.trans (hjt ▸ deadline')
-  rcases le_or_gt (evtTime r i') (slotStart r (drainTime ep r aR)) with hpre | hpost
-  · -- before the drain time
-    have hrc : resetCut r g < evtTime r i' := by
-      have h1 : resetCut r g < slotStart r l.slot := by
-        change 4 * r.1.ΔAC * (((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Time) <
-          4 * r.1.ΔAC * (l.slot : Time)
-        have : (((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Time) < l.slot := by
-          exact_mod_cast (show (max g 0 / (4 * r.1.ΔAC)).toNat + 3 < l.slot by omega)
-        nlinarith
-      linarith
-    have hm : l.slot ≤ B.slot := by
-      by_contra! h
-      have h1 := hmono (show B.slot + 1 ≤ l.slot by omega)
-      have h2 := hmono hdt
-      have hc : ((B.slot + 1 : Nat) : Time) = (B.slot : Time) + 1 := by push_cast; rfl
-      change 4 * r.1.ΔAC * ((B.slot + 1 : Nat) : Time) ≤ 4 * r.1.ΔAC * (l.slot : Time) at h1
-      rw [hc, mul_add, mul_one] at h1
-      change 4 * r.1.ΔAC * (l.slot : Time) ≤ evtTime r i' at hts
-      change evtTime r i' ≤ 4 * r.1.ΔAC * (drainTime ep r aR : Time) at hpre
-      change 4 * r.1.ΔAC * (drainTime ep r aR : Time) ≤ 4 * r.1.ΔAC * (B.slot : Time) at h2
-      linarith
-    exact pre y i' p l.slot w hon hrc hpre hlo hm hsc
-  · -- after the drain time: the confirmation carry
-    have hC := (carriedOn_iff.mp carried) y i' p w l.slot hconf hpost hiz hon trivial
-    rcases Nat.lt_or_ge l.slot B.slot with hlt | hge
-    · have hka := emittedAt_lt_length hv ha₀
+  rcases Nat.lt_or_ge l.slot B.slot with hlt | hge
+  · rcases le_or_gt (evtTime r i') (slotStart r (drainTime ep r aR)) with hpre | hpost
+    · -- before the drain time
+      have hrc : resetCut r g < evtTime r i' := by
+        have h1 : resetCut r g < slotStart r l.slot := by
+          change 4 * r.1.ΔAC * (((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Time) <
+            4 * r.1.ΔAC * (l.slot : Time)
+          have : (((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Time) < l.slot := by
+            exact_mod_cast (show (max g 0 / (4 * r.1.ΔAC)).toNat + 3 < l.slot by omega)
+          nlinarith
+        linarith
+      exact pre y i' p l.slot w hon hrc hpre hlo hlt hsc
+    · -- after the drain time: the confirmation carry, below the honest opening casts
+      have hC := (carriedOn_iff.mp carried) y i' p w l.slot hconf hpost hiz hon trivial
       have hkz : r.2.cutTime (j₀ + 1) ≤ z := by
         change r.2.cutTime (j₀ + 1) ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC at ha₀z
         change 4 * r.1.ΔAC * B.slot + 6 * r.1.ΔAC ≤ z at deadline'
         linarith
       exact Or.inr (ha₀t ▸ hC.2.1 a₀ j₀ ha₀ (ha₀s ▸ hlt) hkz)
-    · obtain ⟨c, jc, hc, hcs, hcut, hwc⟩ := hC.1
-      have hcz : r.2.cutTime (jc + 1) ≤ z := hcut.trans hiz
-      rcases Nat.lt_or_ge l.slot (B.slot + 1) with hlt | hge'
-      · have hcsB : c.slot = B.slot := by omega
-        have hcl := emittedAt_lt_length hv hc
-        have hct : evtTime r jc ≤ z := by
-          have : r.2.cutTime (jc + 1) = evtTime r jc := by
-            simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hcl]
-          rw [← this]; exact hcz
-        rw [emitted_opening_target hv unanimous hc hcsB hct] at hwc
-        exact Or.inr hwc
-      · have hcsB : c.slot = B.slot + 1 := by omega
-        exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc
-          (opening_heads_next hclean hB margin deadline hD hAdm unanimous c jc hc hcsB hcz) hwc)
+  · -- the honest supporter of slot `l.slot ≥ B.slot`
+    have hbe : max g 0 + 10 * r.1.ΔAC < evtTime r i' :=
+      (gst_margin_of_drained hD).trans_le ((hmono hge).trans hts)
+    obtain ⟨c, jc, -, hc, hcs, hcut, hwc⟩ :=
+      confirmation_honestSupporter hv hD le_rfl hconf hbe hiz hon
+    have hcz : r.2.cutTime (jc + 1) ≤ z := hcut.trans hiz
+    rcases Nat.lt_or_ge l.slot (B.slot + 1) with hlt | hge'
+    · have hcsB : c.slot = B.slot := by omega
+      have hcl := emittedAt_lt_length hv hc
+      have hct : evtTime r jc ≤ z := by
+        have : r.2.cutTime (jc + 1) = evtTime r jc := by
+          simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hcl]
+        rw [← this]; exact hcz
+      rw [emitted_opening_target hv unanimous hc hcsB hct] at hwc
+      exact Or.inr hwc
+    · have hcsB : c.slot = B.slot + 1 := by omega
+      exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc
+        (opening_heads_next hclean hB margin deadline hD hAdm unanimous c jc hc hcsB hcz) hwc)
 
 /-- **The opening batch's evidence in a drained run.** For a ready reader at the opening's regular
 deadline, the consumer-form batch evidence holds, given the opening's HEAD unanimity and the
