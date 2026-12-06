@@ -63,41 +63,89 @@ open Goldilocks ProtocolBlocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 
-/-- Composing the strict-cut path with the replayed floor gives ordinary honest-block ancestry. -/
-private theorem restored_cast_floor_ancestry' {r : (epbsSystem ep V).Run} (clean : CleanRun r)
-    {y : V} {i p : Nat} (honest : HonestCut r y (i + 1)) {P a : Node}
-    (floor : RunExtends r ⟨(fgBeforeCall r y i p).F.root, .pending⟩ P)
-    (path : RunExtends r P a) :
-    ∀ B ∈ HonestBlocks r, B.root = a.root →
-      Goldilocks.Anc (HonestBlocks r) (fgBeforeCall r y i p).F B := by
-  intro B hB hBr
-  obtain ⟨K, _, hpath⟩ := runExtends_iff.mp (runExtends_trans floor path)
-  have hr := reachable_fgBeforeCall (r := r) y i p
-  have hF := (Store.cache_invariants _ _ _ _ hr).1
-  have hFH := honestBlocks_of_cut clean.1 honest ((fgBeforeCall_tree_bounds y i p).2 hF)
-  change Extends _ _ ⟨a.root, a.status⟩ at hpath
-  rw [← hBr] at hpath
-  obtain ⟨A, hA, hAr, hAB⟩ := anc_of_extends_to (Φ := ⟨HonestBlocks r, K, ∅⟩)
-    (honestBlocks_coherent clean).1 hB hpath
-  rwa [(honestBlocks_coherent clean).1 hA hFH hAr] at hAB
+/-- A ballot of the predecessor slot stamped in the pool before the freeze is held by the voter
+views, whatever its target: `Pool.read` filters by slot and stamp only. -/
+private theorem views_held_of_pool' {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {c : HeadVote sp.n} (hs0 : sp.slot t ≠ 0)
+    (hs : c.slot = sp.slot t - 1)
+    (hVote : ∃ u < Goldilocks.AC.freeze sp (sp.slot t), (c, u) ∈ A.heads) :
+    c ∈ (AC.views sp A Φ t false).held := by
+  classical
+  obtain ⟨u, hu, hc⟩ := hVote
+  have hheld : c ∈ (A.headView Φ (sp.slot t - 1)
+      (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)))).held := by
+    unfold State.headView Pool.read
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter]
+    exact ⟨(c, u), ⟨hc, decide_eq_true
+      ⟨hs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr hu)⟩⟩, rfl⟩
+  unfold AC.views
+  simp only [hs0, ↓reduceDIte, ↓reduceIte, Bool.false_eq_true]
+  exact (AC.merge_base _ _ _ _ _).1 hheld
 
-private theorem restored_cast_initial_block_stamp' {r : (epbsSystem ep V).Run}
-    (hv : (epbsSystem ep V).Valid r) {x y : V} {j : Nat} {B : Beacon (Fintype.card V)}
-    (hg : B ∈ (Reads.atCut r x 0).node.fg.tree) :
-    (eraseBlock B, 0) ∈ (Reads.atCut r y j).node.ac.blocks := by
-  have hy : B ∈ (Reads.atCut r y 0).node.fg.tree := hg
-  obtain ⟨u, hu⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y 0)).1 B hy
-  change (eraseBlock B, u) ∈ [((Family.params (Reads.atCut r y 0)).toParams.genesisBlock
-    (epbsAC (Family.params (Reads.atCut r y 0))).genesisPayload, (0 : Time))] at hu
-  obtain rfl : u = 0 := (Prod.mk.inj (List.mem_singleton.mp hu)).2
-  exact Family.blocks_persist hv y (Nat.zero_le j) hu
+open Classical in
+/-- A restored predecessor's ballot is held by the joined caster's view, as its signer's only
+held ballot. Holding needs only the relayed stamp before the freeze, not the target's place in
+the cast frame. -/
+private theorem restored_cast_prev_held' {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {b₁ : Time} (post : PostStopService r b₁)
+    {v a : HeadVote (Fintype.card V)} {i j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
+    (honest : r.2.point.HonestAt (r.2.key a.signer) (evtTime r i))
+    (slot : v.slot = a.slot + 1) (restore : b₁ ≤ 4 * r.1.ΔAC * a.slot + r.1.ΔAC)
+    (prior : EmittedAt r a j) :
+    let y := r.2.key v.signer
+    let sp := Family.params (Reads.atCut r y i)
+    ∀ (p : Nat) (e : LogEntry sp) (ℓ : ACLabel (epbsAC sp)) (W : State sp.n),
+      (eventLog r y i)[p]? = some e → e.cut = .ac ℓ → HonestHeadAt r y i p v →
+      AC.joined sp e.acPre (evtTime r i) →
+      q ∈ tallyDelta e → q.slot = sp.slot q.time - 1 →
+      q.heads = AC.views sp W q.frame q.time false →
+      e.acPre.heads ⊆ W.heads → W.heads ⊆ (Reads.atCut r y (i + 1)).node.ac.heads →
+      a ∈ q.heads.held ∧ ∀ b ∈ q.heads.held, b.signer = a.signer → b = a := by
+  intro y sp p e ℓ W he hc cast joined hqδ hs view pre pool
+  obtain ⟨hi, hy, _⟩ := honestHeadAt_iff.mp cast
+  have awake := cast_awakeOnClosed hv hq hqv hy
+  rw [slot, Nat.add_sub_cancel] at awake
+  obtain ⟨Q, hQ, hQa, hhon⟩ := emittedAt_iff.mp prior
+  obtain ⟨send, time, _, hdeadline⟩ := head_cast_sends hv hQ hQa
+  have hx := time ▸ hhon
+  have hcastSlot := (cast_times hv hq hqv (by omega)).1
+  have hfreeze := (cast_times hv hq hqv (by omega)).2.1
+  rw [slot, Nat.add_sub_cancel] at hfreeze
+  have hqslot : q.slot = a.slot := by
+    change q.slot = (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time - 1 at hs
+    rwa [hcastSlot, slot, Nat.add_sub_cancel] at hs
+  have consume : Consumes e (evtTime r i) (.head a) :=
+    ⟨ℓ, hc, joined, Or.inl ⟨q, (tallyDelta_eq e) ▸ hqδ, hqslot⟩⟩
+  have retained := restored_cast_prev_retained hv post cast slot awake restore hx send hdeadline
+    he consume
+  have counts : Pool.counts (W.heads.filter fun z =>
+      decide (z.2 < Goldilocks.AC.freeze sp (sp.slot q.time))) a := by
+    rw [hfreeze]
+    exact AC.counts_mono retained fun x hx =>
+      let hm := List.mem_filter.mp hx
+      List.mem_filter.mpr ⟨pre hm.1, hm.2⟩
+  obtain ⟨u, hu, -⟩ := nextSlot_counted_head hv hi
+    (fun _ hz => pool (List.mem_filter.mp hz).1) honest counts
+  obtain ⟨huW, huf⟩ := List.mem_filter.mp hu
+  have hs1 : a.slot = sp.slot q.time - 1 := by
+    change a.slot = (Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time - 1
+    rw [hcastSlot, slot, Nat.add_sub_cancel]
+  rw [view]
+  have hs0 : sp.slot q.time ≠ 0 := by
+    rw [show sp.slot q.time = a.slot + 1 from hcastSlot.trans slot]; omega
+  refine ⟨views_held_of_pool' hs0 hs1 ⟨u, of_decide_eq_true huf, huW⟩, fun b hb hk => ?_⟩
+  obtain ⟨hbslot, hbcount⟩ := AC.views_held_counts hb
+  obtain ⟨_, _, m, _, hbm⟩ := nextSlot_counted_head hv hi pool (hk ▸ honest) hbcount
+  exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a m j hbm prior hk
+    (hbslot.trans hs1.symm)
 
--- `pre` is kept so the statement matches its consumer; the proof needs only post-stop service.
+-- `adm` and `pre` are kept so the statement matches its consumer; the proof needs neither.
 set_option linter.unusedVariables false in
 open Classical in
 /-- **Every honest slot-`(s + 1)` cast view holds the ready slot-`s` holders' ballots above `P`,
-outnumbering the others.** The cast must be honest at its time, and its finalized block must be
-at or below `P`: a holder's ballot is held only when its target is in the cast's frame. -/
+outnumbering the others.** The cast must be honest at its time; no floor on its finalized
+block is needed, since holding a ballot depends only on its stamp, not on its target. -/
 theorem restored_slot_scored {r : (epbsSystem ep V).Run} (clean : CleanRun r)
     {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀) (post : PostStopService r b₁)
@@ -111,12 +159,11 @@ theorem restored_slot_scored {r : (epbsSystem ep V).Run} (clean : CleanRun r)
     ∀ (w : HeadVote (Fintype.card V)) (k : Nat) (qw : Tally (Fintype.card V)),
       qw ∈ Reads.talliesAt r (r.2.key w.signer) k → qw.emittedHead = some w → w.slot = s + 1 →
       r.2.point.HonestAt (r.2.key w.signer) (evtTime r k) →
-      RunExtends r ⟨qw.frame.F.root, .pending⟩ P →
       ∃ H O : Finset (Fin (Fintype.card V)), O.card < H.card ∧ H ⊆ qw.heads.participants ∧
         qw.heads.participants ⊆ H ∪ O ∧
         ∀ c ∈ qw.heads.held, c.signer ∈ H → ∃ m, EmittedAt r c m ∧
           RunExtends r P c.target ∧ evtTime r m ≤ 4 * r.1.ΔAC * s + r.1.ΔAC := by
-  intro w k qw hq hqw slot honest floor
+  intro w k qw hq hqw slot honest
   have hv := clean.1
   let d := evtTime r k
   let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
@@ -127,10 +174,8 @@ theorem restored_slot_scored {r : (epbsSystem ep V).Run} (clean : CleanRun r)
     (r.2.point.retain d).readyAt cc d) ∪ r.2.point.faultyAt d
   obtain ⟨send, htime, lo, hi⟩ := head_cast_sends hv hq hqw
   have hl := send.2.1
-  have honestCut : HonestCut r (r.2.key w.signer) (k + 1) :=
-    ⟨Nat.succ_le_of_lt hl, by change r.2.point.HonestAt _ (evtTime r k); exact honest⟩
   have he : EmittedAt r w k := emittedAt_iff.mpr ⟨qw, hq, hqw, by rw [← htime]; exact honest⟩
-  obtain ⟨p, e, ℓ, W, log, cut, cast, frame, joined, delta, qs, views, preH, pool, blocks, env⟩ :=
+  obtain ⟨p, e, ℓ, W, log, cut, cast, -, joined, delta, qs, views, preH, pool, -, -⟩ :=
     restored_cast_voter_pool hv hq hqw honest
   have hΔ := r.1.ΔAC_pos
   have hpos : 1 ≤ s := by
@@ -141,10 +186,6 @@ theorem restored_slot_scored {r : (epbsSystem ep V).Run} (clean : CleanRun r)
     push_cast at lag restore
     have hk : (2 : Time) ≤ ep.k := by exact_mod_cast ep.two_le_k
     nlinarith
-  have floorℓ : RunExtends r ⟨ℓ.frame.F.root, .pending⟩ P := by
-    rw [frame] at floor
-    exact floor
-  have floor' := (acCall_frame_eq_replay log cut) ▸ floorℓ
   have support : ∀ k' ∈ H, ∃ j a, a.signer = k' ∧ EmittedAt r a j ∧ RunExtends r P a.target ∧
       evtTime r j ≤ 4 * r.1.ΔAC * s + r.1.ΔAC ∧ a ∈ qw.heads.held ∧
       ∀ b ∈ qw.heads.held, b.signer = k' → b = a := by
@@ -155,11 +196,9 @@ theorem restored_slot_scored {r : (epbsSystem ep V).Run} (clean : CleanRun r)
     have ready : r.2.key a.signer ∈ (r.2.point.retain d).readyAt cc d := signer.symm ▸ hready
     have path := carry w a k j he slot emitted label ready
     have ha : r.2.point.HonestAt (r.2.key a.signer) d := (Finset.mem_filter.mp ready).2.1
-    obtain ⟨held, _, unique, -⟩ := restored_cast_prev_support clean adm post hq hqw ha
+    obtain ⟨held, unique⟩ := restored_cast_prev_held' hv post hq hqw ha
       (slot.trans (congrArg (· + 1) label).symm) (label.symm ▸ restore) emitted p e ℓ W log cut
-      cast frame joined delta qs views preH pool blocks env
-      (restored_cast_floor_ancestry' clean honestCut floor' path)
-      (fun B hB => ⟨0, restored_cast_initial_block_stamp' hv hB, le_rfl⟩)
+      cast joined delta qs views preH pool
     exact ⟨j, a, signer, emitted, path, time, held,
       fun b hb hbk => unique b hb (hbk.trans signer.symm)⟩
   have hor : d ≤ r.2.horizon :=
