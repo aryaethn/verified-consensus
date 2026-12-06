@@ -861,6 +861,24 @@ def EngineSignsAt (v : V) (i p : Nat) (a : FG.Att (Fintype.card V)) : Prop :=
         st.node.fg.toStore.toFrame st.envelope.now).2 = some C ∧
       st.fg.toStore.attest st.envelope.node.record st.envelope.self C = some (a, Λ')
 
+/-- Exact introduction and elimination rule for native signing provenance. -/
+theorem engineSignsAt_iff (v : V) (i p : Nat) (a : FG.Att (Fintype.card V)) :
+    EngineSignsAt S P rho hn v i p a ↔
+      ∃ nd, EngineDutyCut S P rho v i p nd ∧ ∃ k : Nat,
+        ((∃ t, rho.events[i]? = some (.tick v t) ∧ E.awake v t = true ∧
+            ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)[p]? =
+              some (.poll k)) ∨
+          ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
+            ((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t)[p]? =
+              some (.poll k)) ∧
+        rho.ownKey v ∈ rho.sel .poll ∧
+        let st := Simulation.pollAdmitted (S.release (pubOf E)) (nd.st.1 hn)
+        st.envelope.fgDue = true ∧ ∃ C Λ',
+          ((goldilocksNode (S.params (pubOf E) hn)).toFG st.node.ac
+            st.node.fg.toStore.toFrame st.envelope.now).2 = some C ∧
+          st.fg.toStore.attest st.envelope.node.record st.envelope.self C = some (a, Λ') := by
+  rfl
+
 private theorem signs_tick {v : V} {i q : Nat} {a : FG.Att (Fintype.card V)} {t : Time}
     (he : rho.events[i]? = some (.tick v t)) (hs : EngineSignsAt S P rho hn v i q a) :
     ∃ d, ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)[q]? = some d ∧
