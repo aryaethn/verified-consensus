@@ -6275,3 +6275,14 @@ precedes deliveries.
 - older locks (§72h, with the root split above);
 - locks written by `regular` at ts(s−1)+2Δ (D4's strict-supporter route);
 - same-slot locks ((1) above).
+
+**§72j: D4's simplification of §72i(1), agreed.**
+- `emitted_target_viable_descendant` (FollowSource.lean) gives a viable W ⪰ the emitted target.
+- `early_cast_target_slot` puts that target at the current-slot block B′, and `slotStart_le_of_held`
+  bounds W.slot by the same slot. So W = B′, with no induction needed.
+- Accessibility at y follows from `actual`. It counts a ballot only if
+  `∃ B ∈ Φ.tree, B.root = v.target.root`, so a counted honest supporter's B′ was in y's frame at
+  selection and stays in y's store. F at the cast ⪯ aq ⪯ ⟨B′,PENDING⟩, so B′ is in the cast frame.
+- Viability transfers by uniformity, since both calls are window calls.
+- Still to establish: the logged pool timing, i.e. that the counted honest source was emitted
+  strictly before ts(s)+Δ. This comes from the tick phase order (§72i).
