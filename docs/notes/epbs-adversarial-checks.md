@@ -5886,3 +5886,60 @@ built it.
 The extra case needs care in the gate proof. When the start is a viable beacon outside dq, the walk
 can still descend only to eligible children, and those are in dq. I have not checked the proof
 handles that.
+
+**§72d: D4's second shape.** The suffix:
+
+    ∃ B ∈ tree, B.root = aq.root ∧ (B ∈ viableHeads
+      ∨ ∃ C ∈ viableHeads, C.parent = B ∧ C.slot = s
+      ∨ (aq pending ∧ dq ⟨B,P⟩)
+      ∨ ∃ C ∈ tree, ChildBinds B C aq.status ∧ dq ⟨C,P⟩)
+
+dq ⟨C,PENDING⟩ is exactly C ∈ viableTree S: the stamp and `freshFullReady` conjuncts are vacuous for
+PENDING.
+
+*A/B/C.* All three satisfy the new shape.
+- Run A: P is the newest block, received before the freeze, so it is a viable head. Disjunct 1.
+- Run B: P is a viable head. Disjunct 1.
+- Run C: C is current-slot and in viableTree, so it is a viable head (no descendants), with
+  C.parent = P. Disjunct 2. Disjunct 4 also holds, since C ∈ S.
+
+*Exact timings for A/B; nothing assumes "held implies pre-freeze".*
+- A voter receives the object (P's envelope in A, block P in B) at τ ∈ (freeze(s)−Δ, freeze(s)). It
+  is a faulty builder or proposer, delivering directly to the voters only.
+- The voter's relay reaches y at τ+δ with δ ≤ Δ (NetService/ACServiceBefore only bound the delay
+  from above). So y's receipt is in (freeze(s), ts(s)) when δ > freeze(s) − τ.
+- Run A: y samples within Δ of max(avail, receipt) < ts(s)+Δ, so ReadyPayload holds at the cast.
+- Run B: P ∈ S at the voters, because their receipt is before the freeze, so their ⟨P,EMPTY⟩ is in
+  their own dq.
+- The same-instant ballots reach y with zero delay, ordered before y's cast in the same onMessage
+  call.
+
+*The residual (not built; what it needs).*
+- **Non-pending aq = ⟨B,st⟩.** It needs all of:
+  1. B ∉ viableHeads at y.
+  2. No viable current-slot child of B.
+  3. Every st-child C of B with C ∈ viableTree Φ.tree satisfies C ∉ viableTree S. That means C was
+     received at y after freeze(s), or all of C's viable heads were; and C has no current-slot
+     descendant.
+  4. viableTree S ≠ ∅, so the walk is restricted. If it is empty, S = tree and disjunct 4 holds.
+  5. The anchor ⟨B,st⟩ itself is kept by live, i.e. it is in AC.domain over Φ.tree. Since (1) puts
+     B outside viableHeads, this already forces the child in (3) to exist.
+- **Pending aq.** It needs B ∉ viableHeads, B ∉ viableTree S, and no viable current child. A pending
+  anchor at an older B arises only as live's clip of a same-slot status selection ⟨B,st⟩ ∉ AC.domain.
+  Older-slot locks were selected before ts(s−1)+2Δ < freeze(s), so their beacons are in S.
+- **Obstruction (argued, healthy post-GST, faulty < q).** B ∉ viableHeads needs hmax ≥ h(B)+2, or
+  hmax = h(B)+1 with J ⋠ B.
+  - The second form needs a justified entry at h(B) off B's line, which is excluded by FG safety
+    when faulty < q.
+  - The first form needs justification rows on a line above B, through C. Those include honest rows
+    whose targets are ⪰ C (row provenance), so honest signers accepted C, and the block relay
+    delivers C to y within Δ of the first honest acceptance.
+  - For C ∉ S at y, that first acceptance must be after freeze(s)−Δ = ts(s−1)+2Δ. Yet the rows
+    raising heights above B must be signed and included in held blocks on C's line before y's cast
+    at ts(s)+Δ. Those blocks are of slot ≤ s−1, by "no current-slot descendant".
+  - I could not fit honest attestations on C's line plus their inclusion in a slot-(≤ s−1) block
+    into (ts(s−1)+2Δ, ts(s)+Δ) with the FG attestation schedule. I have not checked that schedule
+    exactly, so this is a gap, not a proof.
+- **Verdict.** The new shape holds on A, B, and C, and I found no residual run. The residual is
+  excluded *if* FG rows that raise heights on C's line force C's acceptance at y before freeze(s).
+  That is a timing fact about the FG attestation schedule, still to be confirmed.
