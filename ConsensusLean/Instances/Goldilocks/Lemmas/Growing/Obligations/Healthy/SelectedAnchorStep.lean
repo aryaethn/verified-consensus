@@ -149,6 +149,83 @@ theorem reader_cache_covers_atWith {horizon : Time}
   have hcache := hadopt k hkj hk ((hgrow k hkj.le).trans hFX)
   exact hAX.trans (hcache.trans (hgrow (k + 1) (by omega)))
 
+/-- Mature seed rows force the first height step. Unlike the later short-gap
+anchors, seed rows may be timeout rows; maturity is retained explicitly. -/
+theorem seed_height_of_rows_atWith {ι : Type}
+    {K : QuorumFamily ι sp.n} {E : FGExecution sp.toParams.fg K}
+    {p : Fin sp.n} {k : Nat} {Q X Pr : AC.Blk sp.n (List (FG.Att sp.n))}
+    (C : ProtocolBlocks.FGStoreExecution E (goldilocksNode sp).genesisPayload
+      (tr.state p (k + 1)).fg)
+    (hstep : ∀ Y Z, Y ∈ (tr.state p (k + 1)).fg.tree →
+      Z ∈ (tr.state p (k + 1)).fg.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    (hPr : Pr ∈ (tr.state p (k + 1)).fg.tree)
+    (hX : X ∈ (tr.state p (k + 1)).fg.tree) (hpar : X.parent = some Pr.root)
+    (hQPr : (tr.state p (k + 1)).fg.Anc Q Pr)
+    (hgenPr : (tr.state p (k + 1)).fg.Anc
+      (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) Pr)
+    (hrows : ((tr.state p (k + 1)).fg.σ Pr.root).h =
+        ((tr.state p (k + 1)).fg.σ Q.root).h →
+      ∃ S : Finset (Fin sp.n), (K.model (E.index (C.stateAt Pr.root))).Q S ∧
+        (∀ v ∈ S, ∃ a : FG.Att sp.n, a.val = v ∧
+          a.h = ((tr.state p (k + 1)).fg.σ Pr.root).h ∧
+          a.T = ((tr.state p (k + 1)).fg.σ Pr.root).Th ∧
+          (a ∈ X.fgPayload ∨ (tr.state p (k + 1)).fg.OnChain Pr a)) ∧
+        ((tr.state p (k + 1)).fg.σ Pr.root).ThSlot + sp.toParams.fg.δt ≤ X.slot) :
+    ((tr.state p (k + 1)).fg.σ Q.root).h + 1 ≤
+      ((tr.state p (k + 1)).fg.σ X.root).h := by
+  have ht := hstep Pr X hPr hX hpar
+  have hle := (C.entry_eq_of_anc hstep hQPr).1
+  by_cases hh : ((tr.state p (k + 1)).fg.σ Pr.root).h =
+      ((tr.state p (k + 1)).fg.σ Q.root).h
+  · obtain ⟨S, hS, hrow, hage⟩ := hrows hh
+    have cross := C.cross_step ht S hS hrow
+      (fun a ha hah haT => (C.onChain_credit hstep hgenPr ha hah haT).1) hage
+    omega
+  · have shape := E.step_ThSlot ht
+    rw [C.view_stateAt, C.view_stateAt] at shape
+    rcases shape with ⟨he, _, _⟩ | ⟨he, _, _⟩ <;> omega
+
+/-- A report between a seed and an equal-height later parent names the same
+entry at its own reader. Both observations are bounded independently; no
+equality between their caches or micro-stores is used. -/
+theorem report_entry_of_plateau_atWith {horizon : Time}
+    (geo : Generic.HeldStoreGeometry horizon tr H)
+    {x p : Fin sp.n} {i k : Nat} {t u : Time}
+    (ht : 0 ≤ t) (hth : t ≤ horizon) (hi : ∀ q < i, tr.time q ≤ t) (hx : x ∈ H t)
+    (hu : 0 ≤ u) (huh : u ≤ horizon) (hk : ∀ q < k, tr.time q ≤ u) (hp : p ∈ H u)
+    {Q C Pr : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hC : C ∈ (tr.state x i).fg.tree) (hPr : Pr ∈ (tr.state p k).fg.tree)
+    (hQC : Anc (tr.HonestBlocksAt H) Q C)
+    (hCPr : Anc (tr.HonestBlocksAt H) C Pr)
+    (heq : ((tr.state p k).fg.σ Pr.root).h = ((tr.state p k).fg.σ Q.root).h) :
+    ((tr.state x i).fg.σ C.root).h = ((tr.state p k).fg.σ Q.root).h ∧
+      ((tr.state x i).fg.σ C.root).Th = ((tr.state p k).fg.σ Q.root).Th := by
+  have localQC := geo.lift_anc x i t ht hth hi hx Q C hQC hC
+  have localCPr := geo.lift_anc p k u hu huh hk hp C Pr hCPr hPr
+  have localQPr := geo.lift_anc p k u hu huh hk hp Q Pr (hQC.trans hCPr) hPr
+  have memQ : Q ∈ (tr.state x i).fg.tree := by
+    by_cases he : Q = C
+    · exact he ▸ hC
+    · exact (Anc.mem localQC he).1
+  have memC : C ∈ (tr.state p k).fg.tree := by
+    by_cases he : C = Pr
+    · exact he ▸ hPr
+    · exact (Anc.mem localCPr he).1
+  have memQ' : Q ∈ (tr.state p k).fg.tree := by
+    by_cases he : Q = Pr
+    · exact he ▸ hPr
+    · exact (Anc.mem localQPr he).1
+  have shared := geo.shared_state x i t p k u ht hth hi hx hu huh hk hp Q memQ memQ'
+  have lower := geo.height x i t ht hth hi hx Q C localQC
+  have upper := (geo.height p k u hu huh hk hp C Pr localCPr).1
+  have sharedC := geo.shared_state x i t p k u ht hth hi hx hu huh hk hp C hC memC
+  have height : ((tr.state x i).fg.σ C.root).h = ((tr.state x i).fg.σ Q.root).h := by
+    rw [← sharedC, heq, ← shared] at upper
+    omega
+  exact ⟨height.trans (congrArg (·.h) shared),
+    (lower.2 height).trans (congrArg (·.Th) shared)⟩
+
 end Consensus.Goldilocks.Obligations.Growing
 
 end
