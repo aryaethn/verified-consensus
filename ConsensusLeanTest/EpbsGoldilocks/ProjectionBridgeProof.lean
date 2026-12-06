@@ -217,7 +217,7 @@ private theorem status_full {sp : ACParams} {Φ : Frame sp.n} (wf : FrameOK Φ)
     (hc : ChildBinds B C .full) (hslot : C.slot ≤ slot)
     (ready : ReadyPayload B A.holds A.sampled id)
     (next : NextSlotFullMajority Φ slot ptc (AC.domain sp A Φ S)) (hCt : C ∈ Φ.tree)
-    (old : B.slot + 2 ≤ slot → ¬ ForkChoice.parentViable Φ B ∨
+    (old : B.slot + 2 ≤ slot → ¬ AC.domain sp A Φ S ⟨B.root, .empty⟩ ∨
       V.participants.card < 2 * V.score (Extends Φ ⟨B.root, .full⟩) true) :
     chooseStatus Φ a slot B V (ptc B) (AC.domain sp A Φ S) A.holds id V = .full := by
   have hfull : AC.domain sp A Φ S ⟨B.root, .full⟩ :=

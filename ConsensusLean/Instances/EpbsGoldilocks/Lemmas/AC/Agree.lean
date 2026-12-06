@@ -701,8 +701,7 @@ theorem chooseStatus_eq_of_views_and_domain {Φ Ψ : Frame n} {a b : Node} {s : 
     (hptc : B.slot = s → (directMajority B p ↔ directMajority B q))
     (hFull : dp ⟨B.root,.full⟩ ↔ dy ⟨B.root,.full⟩)
     (hEmpty : dp ⟨B.root,.empty⟩ ↔ dy ⟨B.root,.empty⟩)
-    (hHeld : dp ⟨B.root,.full⟩ → (FullHeld P.holds id B ↔ FullHeld Y.holds id B))
-    (hparent : B.slot < s → (ForkChoice.parentViable Φ B ↔ ForkChoice.parentViable Ψ B)) :
+    (hHeld : dp ⟨B.root,.full⟩ → (FullHeld P.holds id B ↔ FullHeld Y.holds id B)) :
     chooseStatus Φ a (s+1) B d p dp P.holds id = chooseStatus Ψ b (s+1) B e q dy Y.holds id := by
   classical
   have hScore (st : Status) : d.score (Extends Φ ⟨B.root,st⟩) true =
@@ -718,9 +717,8 @@ theorem chooseStatus_eq_of_views_and_domain {Φ Ψ : Frame n} {a b : Node} {s : 
     simp only [chooseStatus, heq, Nat.not_succ_le_self, ite_false, ite_true,
       hReady, hEmpty, hScore, hMaj]
   · have hnot : s + 1 ≠ B.slot + 1 := by omega
-    have hlt : B.slot < s := lt_of_le_of_ne hs heq
     simp only [chooseStatus, hnext, hnot, ite_false, ForkChoice.olderStatus, hFull, hEmpty,
-      hparent hlt, hhead.1, hScore]
+      hhead.1, hScore]
 
 /-- At the immediate parent split the PTC counts need only move toward the side chosen by
 the first reader: FULL survives a FULL-preserving count and EMPTY an EMPTY-preserving one. -/
@@ -810,9 +808,7 @@ theorem walk_eq_of_views_and_domain {qp qy : Tally sp.n} {P Y : State sp.n} {a b
     (hres : ∀ v ∈ qp.heads.support, ∃ C ∈ qp.frame.tree, C.root = v.target.root ∧ C.slot ≤ s)
     (hptc : B.slot = s → (directMajority B pc ↔ directMajority B yc))
     (hFull : dp ⟨B.root, .full⟩ ↔ dy ⟨B.root, .full⟩)
-    (hEmpty : dp ⟨B.root, .empty⟩ ↔ dy ⟨B.root, .empty⟩)
-    (hparent : B.slot < s →
-      (ForkChoice.parentViable qp.frame B ↔ ForkChoice.parentViable qy.frame B)) :
+    (hEmpty : dp ⟨B.root, .empty⟩ ↔ dy ⟨B.root, .empty⟩) :
     chooseStatus qp.frame a (s+1) B qp.heads pc dp P.holds id =
     chooseStatus qy.frame b (s+1) B qy.heads yc dy Y.holds id := by
   have incl (C : Beacon sp.n) (hC : C ∈ qp.frame.tree) (hc : C.slot ≤ s) :
@@ -825,7 +821,7 @@ theorem walk_eq_of_views_and_domain {qp qy : Tally sp.n} {P Y : State sp.n} {a b
     have h : C ∈ {C ∈ qy.frame.tree | C.slot ≤ s} := ⟨hC,hc⟩
     rw [← htree] at h
     exact h.1
-  refine chooseStatus_eq_of_views_and_domain hs hhead ?_ hptc hFull hEmpty ?_ hparent
+  refine chooseStatus_eq_of_views_and_domain hs hhead ?_ hptc hFull hEmpty ?_
   · intro v _ hv st
     obtain ⟨C,hC,hr,hc⟩ := hres v hv
     exact ⟨fun h => extends_of_earlier hpr incl h hC hr hc,
@@ -1643,7 +1639,6 @@ theorem proposed_cast_status_eq (hv : (epbsSystem ep V).Valid r)
     ScoreViewAgree C.acPayload.heads qy.heads →
       ∀ B ∈ qp.frame.tree, B.slot < s →
       (dp ⟨B.root,.full⟩ ↔ dy ⟨B.root,.full⟩) → (dp ⟨B.root,.empty⟩ ↔ dy ⟨B.root,.empty⟩) →
-      (ForkChoice.parentViable qp.frame B ↔ ForkChoice.parentViable qy.frame B) →
       chooseStatus qp.frame ap (s+1) B C.acPayload.heads
         (AC.splitCount sp P qp.frame (s+1) true B) dp P.holds id =
       chooseStatus qy.frame ay (s+1) B qy.heads
@@ -1657,9 +1652,9 @@ theorem proposed_cast_status_eq (hv : (epbsSystem ep V).Valid r)
   have hps : sp.slot qp.time = s+1 := hpt ▸ slot_at_start r L (s+1)
   dsimp only
   rw [hc]
-  intro hhead B hB hs hfull hempty hparent
+  intro hhead B hB hs hfull hempty
   exact walk_eq_of_views_and_domain sp hP hY hpd hyd hpr hyr htree hB hs.le hhead
-    (tally_proposer_support sp P hP hps) (fun h => (hs.ne h).elim) hfull hempty (fun _ => hparent)
+    (tally_proposer_support sp P hP hps) (fun h => (hs.ne h).elim) hfull hempty
 
 private theorem proposed_cast_opponents (hv : (epbsSystem ep V).Valid r)
     {s i j : Nat} {C : Beacon (Fintype.card V)} {y : V}
