@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedWalk
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
@@ -25,14 +26,16 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The opening is covered at every healed ready read
 
-`healedOpeningCovers_of_drained` proves `HealedOpeningCovers` for a
-drained honest opening `B` with HEAD unanimity. For a reader ready at `t ∈ [d, z]`,
-`d = ts(B.slot) + 6Δ`, at the end cut `k` of `t` (whose clock is `t`):
+`healedHeadCovers_opening_at_update` covers a drained honest opening `B` with HEAD unanimity at
+any honest cut `k` by `z` after the reader's tick at the update time `ts(m) + 6Δ` of a slot
+`m ≥ B.slot`, with its clock in `[ts(m) + 6Δ, ts(m + 1) + 6Δ)`; `healedOpeningCovers_of_drained`
+applies it at the end cut of a ready read (`HealedOpeningCovers`). With
+`d = ts(B.slot) + 6Δ ≤ ts(m) + 6Δ`:
 
 * the reader's finalized tip is comparable with `B` (`voterFinalized_comparable`; every high
   lock is on `B`'s line, since every horizon-honest ballot after the opening extends it,
   `opening_carried`). If `B` is below it, the floor covers `B`;
-* otherwise the block row relays `B` to the reader's tick at `t`, and `B`'s line is viable in
+* otherwise the block row relays `B` to the reader's update tick, and `B`'s line is viable in
   the read store (`fg_line_viable_step`, `honestTargetsOnLine_of_drained'`,
   `hHigh_of_drained`);
 * the raw anchor is comparable with `B` (`opening_anchor_comparable`). Below the anchor, `B` is
@@ -83,15 +86,20 @@ private theorem anc_toFrame' {y : V} {K : Nat} {X : Beacon (Fintype.card V)}
   | refl => exact .refl
   | @tail P Q hFP hp ih => exact ih.tail ⟨⟨hp.1, hFP⟩, ⟨hp.2.1, hFP.tail hp⟩, hp.2.2⟩
 
-/-- **The opening is covered at every healed ready read** (`HealedOpeningCovers`). -/
-theorem healedOpeningCovers_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+/-- **The opening is covered at a healed cut after an update tick.** At an honest cut `k` by
+`z` of a reader that ticked at the update time `ts(m) + 6Δ` of a slot `m ≥ B.slot` before `k`,
+with its clock in `[ts(m) + 6Δ, ts(m + 1) + 6Δ)`, the raw head covers `⟨B, PENDING⟩`. -/
+theorem healedHeadCovers_opening_at_update (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
-    HealedOpeningCovers r B z := by
-  refine healedOpeningCovers_iff.mpr fun y t hdt htz ready => ?_
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    {y : V} {k : Nat} (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z) {m jt : Nat}
+    (hBm : B.slot ≤ m) (hjt : r.2.events[jt]? = some (.tick y (updateTime r m))) (hjtk : jt < k)
+    (hlo : updateTime r m ≤ (Reads.atCut r y k).time)
+    (hhi : (Reads.atCut r y k).time < updateTime r m + 4 * r.1.ΔAC) :
+    HealedHeadCovers r y k ⟨B.root, .pending⟩ := by
   have hv := hclean.1
   have hnc := hclean.2
   have : Nonempty V := ⟨y⟩
@@ -107,23 +115,16 @@ theorem healedOpeningCovers_of_drained (hclean : CleanRun r) {g aR z : Time} {i 
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     hcoh.1.mono honestBlocks_subset_held
   have hCB := honestChildBinds hv hnc
-  -- the read cut
-  set k := ((epbsSystem ep V).trace r).endCut t with hkdef
-  obtain ⟨hct, -⟩ := ready.readyCut_endCut hv
-  have hk : HonestCut r y k := (honestCut_endCut_of_readyRead ready).1
-  have hyt : r.2.point.HonestAt y t := ready.2.2.1
-  have hawake := hD.2.2.1.2.1.2
-  have hgt : max g 0 ≤ t := by linarith
-  obtain ⟨jt, hjt⟩ := List.mem_iff_getElem?.mp
-    (hv.tick_total y t (by linarith [le_max_right g 0]) ready.2.1 hyt
-      (hawake y t hgt ready.2.1 hyt))
+  -- the update tick
   have hjtl : jt < r.2.events.length := (List.getElem?_eq_some_iff.mp hjt).1
-  have hjtt : evtTime r jt = t := Family.evtTime_of hjt
-  have hjtk : jt < k := event_lt_endCut hjtl hjtt.le
-  have hLt : (Reads.atCut r y k).time = t := by
-    refine le_antisymm ?_ ?_
-    · exact hct ▸ (Family.key_time_queuedHeads r hv y hk.1).2.2.1
-    · exact clock_ge_of_event hv hjt rfl hjtk
+  have hjtt : evtTime r jt = updateTime r m := Family.evtTime_of hjt
+  have hjtc : evtTime r jt ≤ r.2.cutTime k := cutTime_le hv hjtk hk.1
+  have hyt : r.2.point.HonestAt y (evtTime r jt) :=
+    fun hf => hk.2 (r.2.point.faultyAt_mono hjtc hf)
+  have hBmI : (B.slot : Int) ≤ m := by exact_mod_cast hBm
+  have hdτ : slotStart r B.slot + 6 * r.1.ΔAC ≤ updateTime r m := by
+    change 4 * r.1.ΔAC * (B.slot : Int) + 6 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (m : Int) + 6 * r.1.ΔAC
+    nlinarith
   -- the drained run's committee bound, carry step and seed ballot on `B`
   have hF := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 (g_le_floor g (4 * r.1.ΔAC)
     (by linarith))
@@ -201,19 +202,18 @@ theorem healedOpeningCovers_of_drained (hclean : CleanRun r) {g aR z : Time} {i 
   have hxi : r.2.point.HonestAt (r.2.key k₀) (evtTime r i₀) :=
     fun hf => hxj (r.2.point.faultyAt_mono (cutTime_le hv (by omega) hj₀l) hf)
   -- the reader's finalized tip is comparable with `B`; below `B`, the floor covers it
-  have hkz : r.2.cutTime k ≤ z := hct ▸ htz
   rcases voterFinalized_comparable hv hnc hD hA hj₀l hxj hbx (Nat.lt_of_succ_le (hHigh _ _ hbx))
       hk.1 hk.2 (hlines k hk.1 hkz) with hBF | hFB
   · exact healedHeadCovers_iff.mpr (Or.inl (runExtends_pending_of_anc hCB hBH hBF .pending))
   refine healedHeadCovers_iff.mpr (Or.inr ?_)
-  -- the block row relays `B` to the reader's tick at `t`
+  -- the block row relays `B` to the reader's update tick
   have hFjt : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y jt).node.fg.F B :=
     ((Family.F_anc_le hv y hjtk.le).mono (store_subset_honestBlocks hv hk.1 hk.2)).trans hFB
   have hrs : ∀ j < k, RestartAt r y j → evtTime r j ≤ max g 0 := by
     intro j hj hR
-    have hjk : evtTime r j ≤ t := hct ▸ cutTime_le hv hj hk.1
-    exact hD.2.2.2.1.2.2.2.2.2 y j (fun hf => hyt (r.2.point.faultyAt_mono hjk hf)) hR
-      (hjk.trans htz)
+    have hjk : evtTime r j ≤ r.2.cutTime k := cutTime_le hv hj hk.1
+    exact hD.2.2.2.1.2.2.2.2.2 y j (fun hf => hk.2 (r.2.point.faultyAt_mono hjk hf)) hR
+      (hjk.trans hkz)
   have hdl : EpbsGoldilocks.deadline r y jt (max (evtTime r i₀) g) r.1.ΔAC ≤ evtTime r jt := by
     refine (Family.deadline_le (S := max g 0) fun j hj hR => hrs j (by omega) hR).trans ?_
     rw [hjtt]
@@ -222,7 +222,7 @@ theorem healedOpeningCovers_of_drained (hclean : CleanRun r) {g aR z : Time} {i 
         (max_le (by linarith [le_max_left g 0]) (by linarith [le_max_right g 0]))
     linarith
   obtain ⟨k', hk', hacc', hlt⟩ := hD.2.2.2.1.1.block (r.2.key k₀) i₀ B hxi (Or.inl hacc)
-    y jt (by rw [hjtt]; exact hyt) (Family.tick_isCall hv hjt) (by rw [hjtt]; exact htz) hdl
+    y jt hyt (Family.tick_isCall hv hjt) (hjtc.trans hkz) hdl
     hFjt
   have hk'T : evtTime r k' < evtTime r jt :=
     hlt.trans_le ((Family.deadline_mono hv hk' _ _).trans hdl)
@@ -243,46 +243,20 @@ theorem healedOpeningCovers_of_drained (hclean : CleanRun r) {g aR z : Time} {i 
   have hBv : B ∈ Φ.viableTree Φ.tree := by
     obtain ⟨-, -, W, -, hWv, hBW⟩ := hbv
     exact ⟨hBΦ, anc_toFrame' hFbK, W, ⟨hWv.1, hWv.2.1⟩, hWv, hBW⟩
-  -- the score window of the read: `ts(m + 1) + 2Δ ≤ t < ts(m + 2) + 2Δ`, with `B.slot ≤ m`
+  -- the score window of the read: `ts(m + 1) + 2Δ ≤ L.time < ts(m + 2) + 2Δ`
   set sp := Family.params L with hspdef
-  have hspΔ : sp.Δ = r.1.ΔAC := rfl
   have hts : ∀ a : Int, sp.ts a = 4 * r.1.ΔAC * a := fun _ => rfl
-  have ht0 : 0 ≤ t := ready.1
-  have hσ : ((B.slot + 1 : Nat) : Int) ≤ sp.slot L.time := by
-    rw [hLt]
-    refine (ProtocolBlocks.ts_le_iff_le_slot sp ht0 _).mp ?_
-    rw [hts]; push_cast; linarith
-  obtain ⟨m, hBm, hlo, hhi⟩ : ∃ m : Nat, B.slot ≤ m ∧
-      4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC ≤ t ∧
-      t < 4 * r.1.ΔAC * ((m + 2 : Nat) : Int) + 2 * r.1.ΔAC := by
-    have ht2 : 0 ≤ t - 2 * r.1.ΔAC := by linarith [hss ▸ (show (0 : Time) ≤ slotStart r B.slot
-      from mul_nonneg (by linarith) (by positivity))]
-    have hlo' : ((B.slot + 1 : Nat) : Int) ≤ sp.slot (t - 2 * r.1.ΔAC) :=
-      (ProtocolBlocks.ts_le_iff_le_slot sp ht2 _).mp (by rw [hts]; push_cast; linarith)
-    have hself : sp.ts (sp.slot (t - 2 * r.1.ΔAC)) ≤ t - 2 * r.1.ΔAC :=
-      (ProtocolBlocks.ts_le_iff_le_slot sp ht2 _).mpr le_rfl
-    have hnext : ¬ sp.ts (sp.slot (t - 2 * r.1.ΔAC) + 1) ≤ t - 2 * r.1.ΔAC := fun h => by
-      have := (ProtocolBlocks.ts_le_iff_le_slot sp ht2 _).mp h; omega
-    refine ⟨sp.slot (t - 2 * r.1.ΔAC) - 1, by omega, ?_, ?_⟩
-    · have hc : ((sp.slot (t - 2 * r.1.ΔAC) - 1 + 1 : Nat) : Int) =
-          sp.slot (t - 2 * r.1.ΔAC) := by omega
-      rw [hc]; rw [hts] at hself; linarith
-    · have hc : ((sp.slot (t - 2 * r.1.ΔAC) - 1 + 2 : Nat) : Int) =
-          sp.slot (t - 2 * r.1.ΔAC) + 1 := by omega
-      rw [hc]; rw [hts] at hnext; push Not at hnext; linarith
-  -- the reader's tick at `ts(m + 1) + 2Δ`
-  set τ : Time := 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC with hτdef
-  have hBmI : (B.slot : Int) ≤ m := by exact_mod_cast hBm
-  have hgτ : max g 0 ≤ τ := by
-    have : 4 * r.1.ΔAC * (B.slot : Int) ≤ 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) :=
-      mul_le_mul_of_nonneg_left (by push_cast; linarith) (by linarith)
+  have hupd : updateTime r m = 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC := by
+    change 4 * r.1.ΔAC * (m : Int) + 6 * r.1.ΔAC = _; push_cast; ring
+  have ht0 : 0 ≤ L.time := by
+    have : (0 : Time) ≤ 4 * r.1.ΔAC * (m : Int) := mul_nonneg (by linarith) (by positivity)
+    change 4 * r.1.ΔAC * (m : Int) + 6 * r.1.ΔAC ≤ _ at hlo
     linarith
-  have hyτ : r.2.point.HonestAt y τ := fun hf => hyt (r.2.point.faultyAt_mono hlo hf)
-  obtain ⟨iτ, hiτ⟩ := List.mem_iff_getElem?.mp (hv.tick_total y τ
-    (le_trans (le_max_right g 0) hgτ) (hlo.trans ready.2.1) hyτ
-    (hawake y τ hgτ (hlo.trans ready.2.1) hyτ))
-  have hiτl : iτ < r.2.events.length := (List.getElem?_eq_some_iff.mp hiτ).1
-  have hiτk : iτ < k := event_lt_endCut hiτl ((Family.evtTime_of hiτ).trans_le hlo)
+  have hσ : ((B.slot + 1 : Nat) : Int) ≤ sp.slot L.time := by
+    refine (ProtocolBlocks.ts_le_iff_le_slot sp ht0 _).mp ?_
+    rw [hts]; push_cast
+    change 4 * r.1.ΔAC * (m : Int) + 6 * r.1.ΔAC ≤ _ at hlo
+    nlinarith
   have hFH : (Reads.atCut r y k).node.fg.F ∈ HonestBlocks r :=
     store_subset_honestBlocks hv hk.1 hk.2
       (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2
@@ -295,15 +269,93 @@ theorem healedOpeningCovers_of_drained (hclean : CleanRun r) {g aR z : Time} {i 
       have : 4 * r.1.ΔAC * (B.slot : Int) ≤ 4 * r.1.ΔAC * (m : Int) :=
         mul_le_mul_of_nonneg_left hBmI (by linarith)
       linarith [le_max_left g 0])
-    hiτ le_rfl hiτk hk hkz (runExtends_pending_of_anc hCB hFH hFB .pending) ⟨B, hBΦ, rfl⟩
+    (hupd ▸ hjt) le_rfl hjtk hk hkz (runExtends_pending_of_anc hCB hFH hFB .pending)
+    ⟨B, hBΦ, rfl⟩
     (fun a j he has _ => ?_) ⟨?_, ?_, Or.inr habove,
       walk_line_of_viable hv hk.1 hBΦ hBv (Nat.le_of_succ_le (by exact_mod_cast hσ)) _⟩
   · have hat := (emittedAt_time hv he).2
     rw [has] at hat
-    exact opening_carried hclean hB margin deadline hD hAdm unanimous a j he (by omega)
-      (by linarith)
-  · rw [hLt, hts]; exact hlo
-  · rw [hLt, hts]; exact hhi
+    refine opening_carried hclean hB margin deadline hD hAdm unanimous a j he (by omega) ?_
+    have := hjtc.trans hkz
+    rw [hjtt, hupd] at this
+    push_cast at hat this ⊢
+    linarith
+  · change 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC ≤ _
+    rw [← hupd]; exact hlo
+  · change _ < 4 * r.1.ΔAC * ((m + 2 : Nat) : Int) + 2 * r.1.ΔAC
+    have : updateTime r m + 4 * r.1.ΔAC = 4 * r.1.ΔAC * ((m + 2 : Nat) : Int) + 2 * r.1.ΔAC := by
+      rw [hupd]; push_cast; ring
+    rw [← this]; exact hhi
+
+/-- **The opening is covered at every healed ready read** (`HealedOpeningCovers`): at the end
+cut of a ready read, at its clock, after the reader's tick at the update time of its score slot
+(`healedHeadCovers_opening_at_update`). -/
+theorem healedOpeningCovers_of_drained (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    HealedOpeningCovers r B z := by
+  refine healedOpeningCovers_iff.mpr fun y t hdt htz ready => ?_
+  have hv := hclean.1
+  have hΔ := r.1.ΔAC_pos
+  have htime := proposed_evtTime hB.1
+  have margin' : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := htime ▸ margin
+  have hss : slotStart r B.slot = 4 * r.1.ΔAC * B.slot := rfl
+  -- the read cut and its clock
+  set k := ((epbsSystem ep V).trace r).endCut t with hkdef
+  obtain ⟨hct, -⟩ := ready.readyCut_endCut hv
+  have hk : HonestCut r y k := (honestCut_endCut_of_readyRead ready).1
+  have hyt : r.2.point.HonestAt y t := ready.2.2.1
+  have hawake := hD.2.2.1.2.1.2
+  have hgt : max g 0 ≤ t := by linarith
+  obtain ⟨jt, hjt⟩ := List.mem_iff_getElem?.mp
+    (hv.tick_total y t (by linarith [le_max_right g 0]) ready.2.1 hyt
+      (hawake y t hgt ready.2.1 hyt))
+  have hjtl : jt < r.2.events.length := (List.getElem?_eq_some_iff.mp hjt).1
+  have hjtk : jt < k := event_lt_endCut hjtl (Family.evtTime_of hjt).le
+  have hLt : (Reads.atCut r y k).time = t := by
+    refine le_antisymm ?_ ?_
+    · exact hct ▸ (Family.key_time_queuedHeads r hv y hk.1).2.2.1
+    · exact clock_ge_of_event hv hjt rfl hjtk
+  -- the score window: `ts(m) + 6Δ ≤ t < ts(m + 1) + 6Δ`, with `B.slot ≤ m`
+  set sp := Family.params (Reads.atCut r y k) with hspdef
+  have hts : ∀ a : Int, sp.ts a = 4 * r.1.ΔAC * a := fun _ => rfl
+  obtain ⟨m, hBm, hlo, hhi⟩ : ∃ m : Nat, B.slot ≤ m ∧ updateTime r m ≤ t ∧
+      t < updateTime r m + 4 * r.1.ΔAC := by
+    have ht2 : 0 ≤ t - 2 * r.1.ΔAC := by linarith [hss ▸ (show (0 : Time) ≤ slotStart r B.slot
+      from mul_nonneg (by linarith) (by positivity))]
+    have hlo' : ((B.slot + 1 : Nat) : Int) ≤ sp.slot (t - 2 * r.1.ΔAC) :=
+      (ProtocolBlocks.ts_le_iff_le_slot sp ht2 _).mp (by rw [hts]; push_cast; linarith)
+    have hself : sp.ts (sp.slot (t - 2 * r.1.ΔAC)) ≤ t - 2 * r.1.ΔAC :=
+      (ProtocolBlocks.ts_le_iff_le_slot sp ht2 _).mpr le_rfl
+    have hnext : ¬ sp.ts (sp.slot (t - 2 * r.1.ΔAC) + 1) ≤ t - 2 * r.1.ΔAC := fun h => by
+      have := (ProtocolBlocks.ts_le_iff_le_slot sp ht2 _).mp h; omega
+    refine ⟨sp.slot (t - 2 * r.1.ΔAC) - 1, by omega, ?_, ?_⟩
+    · have hc : ((sp.slot (t - 2 * r.1.ΔAC) - 1 : Nat) : Int) =
+          sp.slot (t - 2 * r.1.ΔAC) - 1 := by omega
+      change 4 * r.1.ΔAC * ((sp.slot (t - 2 * r.1.ΔAC) - 1 : Nat) : Int) + 6 * r.1.ΔAC ≤ t
+      rw [hc]; rw [hts] at hself; linarith
+    · have hc : ((sp.slot (t - 2 * r.1.ΔAC) - 1 : Nat) : Int) =
+          sp.slot (t - 2 * r.1.ΔAC) - 1 := by omega
+      change t < 4 * r.1.ΔAC * ((sp.slot (t - 2 * r.1.ΔAC) - 1 : Nat) : Int) + 6 * r.1.ΔAC +
+        4 * r.1.ΔAC
+      rw [hc]; rw [hts] at hnext; push Not at hnext; linarith
+  -- the reader's tick at the update time
+  have hBmI : (B.slot : Int) ≤ m := by exact_mod_cast hBm
+  have hgτ : max g 0 ≤ updateTime r m := by
+    change max g 0 ≤ 4 * r.1.ΔAC * (m : Int) + 6 * r.1.ΔAC
+    nlinarith
+  have hyτ : r.2.point.HonestAt y (updateTime r m) :=
+    fun hf => hyt (r.2.point.faultyAt_mono hlo hf)
+  obtain ⟨iτ, hiτ⟩ := List.mem_iff_getElem?.mp (hv.tick_total y (updateTime r m)
+    (le_trans (le_max_right g 0) hgτ) (hlo.trans ready.2.1) hyτ
+    (hawake y _ hgτ (hlo.trans ready.2.1) hyτ))
+  have hiτl : iτ < r.2.events.length := (List.getElem?_eq_some_iff.mp hiτ).1
+  have hiτk : iτ < k := event_lt_endCut hiτl ((Family.evtTime_of hiτ).trans_le hlo)
+  exact healedHeadCovers_opening_at_update hclean hB margin deadline hD hAdm unanimous hk
+    (hct ▸ htz) hBm hiτ hiτk (hLt ▸ hlo) (hLt ▸ hhi)
 
 end Consensus.EpbsGoldilocks
 
