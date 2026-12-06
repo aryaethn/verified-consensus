@@ -7018,3 +7018,48 @@ is neither sufficient, since it does not address side-branch heights, nor necess
 3. **Bridge.** Domain for P comes from §66-style row provenance, relative to P. No rebasing of the
    induction on a is needed. The cast then extends P by the strict majority (all honest ⪰ P by E's
    P-line), so the P-conclusion stepLate needs survives.
+
+### §80: restricted-set line viability for A's `restored_cast_walk_domain` — case split; one residual needs an FG timing fact
+
+Setup. X ⪯ P, with Bx its block. Every honest row in y's cast store is comparable with X (row
+provenance for P, §79b). X's blocks are stamped at y before freeze(s+1). They are pre-stop, so they
+reach y by b₁+Δ < ts(s)+3Δ, and every ancestor of X is stamped no later. viableTree S needs only
+Bx ∈ S and some viable W ∈ S with Bx ⪯ W, not the whole intermediate line.
+
+*Height facts.*
+- (H1) A block off X's line, i.e. with fork Y ≺ Bx, has height ≤ h(Y)+1 ≤ h(Bx)+1. Its entries
+  beyond the fork have no honest rows, since honest rows are comparable with X and cannot name side
+  entries above Y (§52/§78).
+- (H2) If hmax ≤ h(Bx)+1, Bx is viable.
+  - Nontight: h(Bx) ≥ hmax−1.
+  - Tight, hj = hmax−1: J is honestly named, so J is comparable with X. If J ⋠ Bx then J ≻ Bx at
+    height h(Bx) = hmax−1, so h(Bx) = hmax−1 and J is on Bx's line above Bx. Then Bx is not viable,
+    but J is a viable head ⪰ Bx. J ∈ S? See the residual.
+
+*Case split at y's cast.*
+- **U. No viable head is in voterSet.** Then voterDomainSet is the whole tree, and R's
+  `outage_fg_viable_at_call` applies directly.
+- **R1. Some viable head in S is ⪰ Bx**, or Bx itself is viable. Then Bx ∈ viableTree S. Take W′
+  to be that head (Bx itself when (H2) applies nontight).
+- **R2. Every viable head in S is off X's line.**
+  - By (H1) each such head has height ≤ h(Bx)+1. Viability needs height ≥ hmax−1, so
+    hmax ≤ h(Bx)+2.
+  - If hmax ≤ h(Bx)+1, then (H2) puts us in R1, or in the tight J ≻ Bx sub-case.
+  - **Residual:** hmax = h(Bx)+2 nontight, or the tight J ≻ Bx sub-case, where every viable head
+    ⪰ Bx (the height-(h(Bx)+1) entry E1 on X's line, or J) was stamped at y after freeze, while a
+    height-(h(Bx)+1) side head was stamped before it.
+  - The step to h(Bx)+2 needs honest rows naming E1. Their signers held E1 when they signed. If
+    those rows were signed by ts(s)+2Δ, relay puts E1 at y before freeze, E1 ∈ S is viable at
+    height hmax−1, and we are in R1.
+  - So the residual reduces to one FG timing fact: *every entry named by an honest row counted in
+    y's cast frame was held by some honest node by ts(s)+2Δ*, or directly, was held by y before
+    freeze(s+1). I have not checked the FG round schedule. If it does not hold, make it a premise.
+
+*Answers to A.*
+1. W′: Bx when it is viable; otherwise E_{hmax−1} on X's line (the self-entry at height hmax−1),
+   or J in the tight case, or the in-S viable head ⪰ Bx. In case U, use the whole-tree lemma.
+2. Bx ∈ S because all of X's blocks are pre-stop-stamped before freeze. Ancestors are stamped no
+   later, which covers every z ⪯ X. W′ ∈ S is the residual timing fact.
+3. Height bound: (H1). Off-line heights are ≤ fork height + 1, because honest rows are comparable
+   with X (`outage_fg_viable_at_call`'s hypothesis). On X's line, an extra step needs honest rows
+   naming the entry.
