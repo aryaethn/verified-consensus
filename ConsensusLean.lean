@@ -289,6 +289,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Accep
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Authentication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierAccounting
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierAdmissionDecode
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierAncestry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierBlockDecode
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierDecode

@@ -83,8 +83,10 @@ theorem wrappersDecoded_onBlock (hash : Blocks.Header Info → Nat)
     (h : WrappersDecoded (digestsOf hash) st.envelope)
     (hcover : WrappersCover st)
     (hr : Store.Reachable AsChainShape.encodeAC (goldilocksNode sp).genesisPayload st.fg)
-    (hb : decodeBlock sp (binding := binding)
-      (digestsOf (binding := binding) hash (blockObj sp B)) (blockObj sp B) = some B)
+    (hb : B.slot ≤ sp.toParams.slotOf st.envelope.now →
+      ∀ next, st.fg.onBlock AsChainShape.encodeAC B = some next →
+      decodeBlock sp (binding := binding)
+        (digestsOf (binding := binding) hash (blockObj sp B)) (blockObj sp B) = some B)
     (hsource : ∀ root parent pt pp A, st.envelope.wrappers root = some parent →
       decodeForward sp (digestsOf hash parent) parent =
         some (st.envelope.self, pt, pp, A) → A ∈ st.fg.tree)
@@ -115,7 +117,8 @@ theorem wrappersDecoded_onBlock (hash : Blocks.Header Info → Nat)
         (sp.toParams.slotTime_strictMono.monotone (Nat.le_of_not_gt htime)).trans
           (Nat.findGreatest_spec (P := fun s => sp.toParams.slotTime s ≤ st.envelope.now)
             (Nat.zero_le _) (by rw [sp.toParams.slotTime_zero]; exact ht))
-      have hnew := wrappersDecoded_enqueue hash st.envelope h B root p hp hpar hb ht hs
+      have hnew := wrappersDecoded_enqueue hash st.envelope h B root p hp hpar
+        (hb (Nat.le_of_not_gt htime) next ha) ht hs
         (by
           intro parent pt pp A ho hd
           have hA := hsource root parent pt pp A ho hd
