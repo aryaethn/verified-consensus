@@ -453,6 +453,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CacheProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Client
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
