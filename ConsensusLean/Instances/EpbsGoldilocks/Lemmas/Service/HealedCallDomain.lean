@@ -317,6 +317,38 @@ theorem recentHealedCall_domain (clean : CleanRun r) {g aR z : Time} {u : Nat}
         exact armed_call_ready_below hv he hc hxwℓ (Ne.symm hwx) _ hXℓ (hxe ▸ .refl)
     exact ⟨eraseBlock X, hbV, hXr, Or.inr ⟨hR, hTop⟩⟩
 
+/-- **The call witness for the PENDING prefix of a recent healed write** (`recentHealedCall_domain`
+at `⟨x.root, PENDING⟩`): no payload readiness is needed, so this covers a terminal FULL `x` held as
+the lock target before the writer has sampled its payload. -/
+theorem recentHealedCall_domain_pending (clean : CleanRun r) {g aR z : Time} {u : Nat}
+    (drained : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (adm : Admissible ep r avail) {y : V} {e k m : Nat} {x : Node} {seed : Lock}
+    (hHigh : HighAt r (resetHeight r g) x.root)
+    (hseed : seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks) (hslot : seed.slot = m)
+    (hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ m) (hxs : RunExtends r x seed.target)
+    (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
+    {j p : Nat} (hej : e + 1 ≤ j) (hjk : j < k)
+    {en : LogEntry (params (Reads.atCut r y j))} {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))}
+    (he : (eventLog r y j)[p]? = some en) (hc : en.cut = .ac ℓ)
+    {w : Node} (hw : { seed with target := w } ∈ en.acPre.locks) (hxw : RunExtends r x w)
+    (hroot : ∃ X ∈ (eraseFrame ℓ.frame).tree,
+      (eraseFrame ℓ.frame).Anc (eraseFrame ℓ.frame).F X ∧ X.root = x.root) :
+    let Φ := eraseFrame ℓ.frame
+    ∃ a, Extends Φ ⟨x.root, .pending⟩ a ∧ Extends Φ a w ∧
+      AC.domain (params (Reads.atCut r y j)) en.acPre Φ Φ.tree a := by
+  have hpx : RunExtends r ⟨x.root, .pending⟩ x := by
+    obtain ⟨v, i, hi, hvi, X, hX, hXr, -⟩ := highAt_iff.mp hHigh
+    have hXH := store_subset_honestBlocks clean.1 hi hvi hX
+    refine runExtends_iff.mpr ⟨X, hXH, ?_⟩
+    obtain ⟨xr, xs⟩ := x
+    change X.root = xr at hXr
+    cases xs with
+    | pending => exact .refl
+    | full => exact .single ⟨X, hXH, hXr, Or.inl ⟨rfl, hXr.symm, by simp⟩⟩
+    | empty => exact .single ⟨X, hXH, hXr, Or.inl ⟨rfl, hXr.symm, by simp⟩⟩
+  exact recentHealedCall_domain (x := ⟨x.root, .pending⟩) clean drained adm hHigh hseed hslot hσ (runExtends_trans hpx hxs)
+    hk hkz hej hjk he hc hw (runExtends_trans hpx hxw) hroot (fun h => Status.noConfusion h)
+
 end Consensus.EpbsGoldilocks
 
 end
