@@ -7480,3 +7480,44 @@ The full early-cast binder is the existential with witnesses:
 
 Premises to add: H's slot-s ballots are held, before the freeze cut, in every honest view at slot
 s+1, and |O| < |H| at slot s.
+
+**§80m: `named_entry_early_or_current` (C-inv 97d273858e) and the W′ split.**
+
+1. **The manager's point (1) is right.** §80l step 3 was mis-stated: "E is early or current-slot"
+   was derived only inside case 2 (no early hmax−1 entry ⪰ Bx).
+   - In case 1 an early, honestly named Z ≠ E exists. Some casters then reach hmax_c = hmax through
+     a late old-slot X″ ⪰ Z. For them the P-region at hmax−2 is not viable, and a root tie-break
+     steers them onto the late E. E gets named, and even justified, while late.
+   - So the lemma is false for the E that `viable_or_named_above` returns. The witness has to be
+     chosen, not taken from that lemma.
+2. **The split is sound and complete.** W′ is y's early head; it is current-slot, viable and in S.
+   - **(A): W′ ⪰ Bx and (h(W′) ≥ hmax, or hj_y = hmax−1 with J_y ⪯ W′).** The witness is W′.
+     - Its line is in S because W′ is current-slot.
+     - The FULL binding comes from an honestly named entry strictly above Bx. That entry is W′'s
+       own hmax−1 entry when h(W′) ≥ hmax, or J_y, which is justified, so honestly named, at
+       hmax−1 > h(Bx).
+   - **Completeness: if hj_y = hmax−1, then (A) holds.** W′ is viable, so h(W′) ≥ hmax or
+     J_y ⪯ W′.
+     - If h(W′) ≥ hmax, W′'s hmax−1 entry is honestly named and above h(Bx), so it is ⪰ Bx, and
+       W′ ⪰ Bx.
+     - If J_y ⪯ W′, then J_y ⪰ Bx for the same reason, and again W′ ⪰ Bx.
+     - So outside (A), hj_y ≤ hmax−2, and every hmax−1 block of y's store is viable.
+   - **(B): the core claim.** "∃ hmax−1 entry Z ⪰ Bx, named by an honest row signed before y's
+     cast, with Z current-slot or early." Given Z, Z is in S, viable by the previous point, and
+     ⪰ Bx, with P's binding from its honest row. The binding needs the *run-level* row
+     comparability (the signer's toFG source), not `rows` over y's call store: Z need not be named
+     inside y's store.
+     - **Proof by §80l's first-late-event argument, now with no case split.** Suppose every such
+       named Z is late.
+       - At the first honest event that targets a block ⪰ a late block above Bx, hmax_c ≥ hmax
+         would need a named hmax−1 entry ⪰ Bx. That entry is late, which needs an earlier late
+         event; or current-slot, which is impossible below a block at height ≥ hmax.
+       - So hmax_c ≤ hmax−1, the P-region is viable (J line), and the walk cannot enter the late
+         block (O-only score, ¾ for optimistic).
+       - But y's hmax = hmax gives an hmax−1 entry ⪰ Bx named by an honest row, whose source is
+         ⪰ that entry, so it is a late event. Contradiction.
+3. **Consequence for the build.**
+   - Replace `named_entry_early_or_current` with the existential core claim.
+   - Choose the witness by the split: W′ in (A), Z in (B).
+   - In the regime h(Bx) ≤ hmax−3 nothing changes: W′ ⪰ Bx by (H1), and the binding comes from its
+     h(W′)−1 entry, which lies strictly above Bx.
