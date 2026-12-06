@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ArmedLock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastLive
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DeclCorrespondence
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
@@ -146,6 +147,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Cover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DrainedCovers
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTarget
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastTrim
@@ -455,17 +457,20 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWildc
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWildcardQuorum
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReaderBatch
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.RecordLockSeedProof
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Regular
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Safe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotLock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeenKnown
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyInvariantAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyReadExtension
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WalkDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WalkSpanDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WriteDomainSleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.CastAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame

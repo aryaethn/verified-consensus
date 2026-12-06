@@ -109,7 +109,7 @@ set_option backward.isDefEq.respectTransparency false in
 theorem lockCarryCore_confLock_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) :
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) :
     LockCarryCore r z (ConfLock r b z fun _ _ => True) := by
   have hΔ := r.1.ΔAC_pos
   set σ := (g / (4 * r.1.ΔAC)).toNat + 1
@@ -208,7 +208,7 @@ step from the global beacon carry (`ballotAbove_of_joint_sources`) through
 theorem carriedOn_confLock_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) :
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) :
     CarriedOn r g z b z fun _ _ => True := by
   have hΔ := r.1.ΔAC_pos
   set σ := (g / (4 * r.1.ΔAC)).toNat + 1
@@ -249,13 +249,13 @@ domain and the anchor discharged: for a base `b ≤ d ≤ z` after the drain slo
 theorem healedReads_compatible_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b d : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) (hbd : b ≤ d) (hdz : d ≤ z)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1) (hbd : b ≤ d) (hdz : d ≤ z)
     (hPre : PreBaseTipCovered r g b z d fun _ _ => True) {y w : V} {j k : Nat}
     (hyj : ReadyCut r y j) (hwk : ReadyCut r w k) (hj : d < r.2.cutTime j)
     (hk : d < r.2.cutTime k) (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
     CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
   have hCO := carriedOn_confLock_drained hv hnc hD hAdm hb hbu
-  exact confirmedReads_compatible_of_healedQ hv hnc hD hAdm
+  exact confirmedReads_compatible_of_healedQ hv hnc hD (effStatusCarried_of_drained hv hnc hD hAdm)
     (confirmationCarried_iff.mpr (hCO.mono hbd le_rfl))
     (hCO.mono le_rfl hdz)
     (sameSlotConfirmationsComparable_of_drained hv hnc hD

@@ -286,7 +286,9 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadCoverProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyReadExtension",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotCover",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.RecordLockSeedProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadFrameProof",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyInvariantAssembly",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.EarlyReadCover",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedAnchor",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal",
@@ -427,9 +429,11 @@ reason = "A strict FULL majority's readiness reaches the FULL voter's verified e
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Assembly"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Assembly",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyInvariantAssembly",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.RecordLockSeedProof"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
-reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly composes CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension."
+reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
@@ -1836,6 +1840,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.UnlockFloor",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastLive",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WildcardLead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk",
@@ -2039,6 +2044,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTarget",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotPending",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted",

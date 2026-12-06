@@ -269,12 +269,13 @@ theorem confLock_base_lt (hv : (epbsSystem ep V).Valid r) {z b : Time} {P : Node
   · linarith [(T.1 hk).1]
   · linarith [(T.2 hk).2, r.1.ΔAC_pos]
 
-/-- A confirmation pseudo-lock after `b ≥ 4Δ·u` is of a slot at least `u - 1`. -/
+/-- A confirmation pseudo-lock after `b ≥ 4Δ·u - 1` is of a slot at least `u - 1`. -/
 theorem confLock_slot_ge_drain (hv : (epbsSystem ep V).Valid r) {z b : Time} {u : Nat}
-    (hbu : 4 * r.1.ΔAC * u ≤ b) {P : Node → Nat → Prop} {l : Lock} {n : Nat}
+    (hbu : 4 * r.1.ΔAC * u ≤ b + 1) {P : Node → Nat → Prop} {l : Lock} {n : Nat}
     (hl : ConfLock r b z P l n) : u ≤ l.slot + 1 := by
   have hΔ := r.1.ΔAC_pos
   have hle := confLock_base_lt hv hl
+  have h1 : (1 : Time) ≤ r.1.ΔAC := hΔ
   have hlt : (4 * r.1.ΔAC) * (u : Int) < (4 * r.1.ΔAC) * ((l.slot + 2 : Nat) : Int) := by
     push_cast; linarith
   have hu : (u : Int) < ((l.slot + 2 : Nat) : Int) := lt_of_mul_lt_mul_left hlt (by positivity)
@@ -300,7 +301,7 @@ earlier-ballot premise. -/
 theorem confLineDomain_confLock_of_prior (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     {l : Lock} {n : Nat} (hl : ConfLock r b z (fun _ _ => True) l n)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : l.slot < a.slot)
@@ -485,7 +486,7 @@ entry needs its row's reset-lock source, which then lies above that child too. -
 theorem statusDomainInput_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     (hBA : ∀ L n, ConfLock r b z (fun _ _ => True) L n → ∀ c j', EmittedAt r c j' →
       r.2.cutTime (j' + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c) :
     StatusDomainInput r (ConfLock r b z fun _ _ => True) z := by
