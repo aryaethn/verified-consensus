@@ -342,6 +342,18 @@ noncomputable def projectedTrace : RunTrace (goldilocksNode (S.params (Model.pub
   awake := (Simulation.nativeTrace S P rho hn).awake
   observationHorizon := (Simulation.nativeTrace S P rho hn).observationHorizon
 
+/-- Projecting FG preserves the native micro-cut trace, including ignored AC cuts. -/
+theorem projectedTrace_projFG :
+    (projectedTrace S P rho hn).projFG = Simulation.nativeFGTrace S P rho hn := by
+  rw [Simulation.nativeFGTrace_eq]
+  simp only [RunTrace.projFG, projectedTrace, Simulation.project_eq,
+    Simulation.nativeTrace_observationHorizon_eq]
+  congr 1
+  funext k
+  cases (Simulation.nativeTrace S P rho hn).label k with
+  | none => rfl
+  | some c => cases c <;> rfl
+
 theorem projectedTrace_node (k : Nat) :
     (projectedTrace S P rho hn).node k = (Simulation.nativeTrace S P rho hn).node k := by rfl
 
