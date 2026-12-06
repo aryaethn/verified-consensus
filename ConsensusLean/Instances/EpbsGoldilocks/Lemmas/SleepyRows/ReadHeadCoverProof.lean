@@ -69,7 +69,8 @@ theorem readFrameAt_iff {r : (epbsSystem ep V).Run} : ReadFrameAt r ↔
   Iff.rfl
 
 /-- **Named input: a same-slot record is covered at the read cut by its own lock, or by the
-score view's wildcard cover.** The record's lock is still held unexpired above `x` (the lock route,
+score view's wildcard cover.** For an optimistic selection (`s` is the selection's slot). The
+record's lock is still held unexpired above `x` (the lock route,
 `written_lock_retained` with `ReadDomainAlong`), or, after the lock was clipped (a selection
 before the reader's own payload sample), the read's score view has a wildcard cover above `x`
 (`ReadWildcardCover`, the status-vote route). -/
@@ -77,6 +78,7 @@ def SameSlotCoverAt (r : (epbsSystem ep V).Run) : Prop :=
   ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
     ∀ j₀ q s, j₀ < i →
       SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
+      s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) →
     let x := confirmedReadAtCut r y i
     let L := Reads.atCut r y k
     let Φ := Goldilocks.Node.frame L.node
@@ -89,6 +91,7 @@ theorem sameSlotCoverAt_iff {r : (epbsSystem ep V).Run} : SameSlotCoverAt r ↔
     ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
       ∀ j₀ q s, j₀ < i →
         SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
+        s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) →
       let x := confirmedReadAtCut r y i
       let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
@@ -212,7 +215,7 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
       (honestCut_of_le hv (Nat.succ_le_of_lt hj₀) hci).2
     have hcE : EventWithin r k (Reads.atCut r y i).node.ac.latestConfirmed :=
       ⟨y, j₀, q, by omega, hy0, confirmedEvent_iff_exists_slot.mpr ⟨s, hS⟩⟩
-    obtain ⟨m, g, hg, hgk, hRead, hum, hmu, hjoin, ht1, ht2, -⟩ :=
+    obtain ⟨m, g, hg, hgk, hRead, hum, hmu, hjoin, ht1, ht2, hbef⟩ :=
       readWindow_of_readyCut hv hk (not_lt.mp hE)
     obtain ⟨hxΦ, hsplit⟩ := readFrameAt_iff.mp hFrame y i k hik hi hk j₀ q s hj₀ hS hF
     have hterm := readDomainAt_iff.mp hAt y i k hik hi hk hF
@@ -242,7 +245,29 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
         unfold updateTime at ht2
         push_cast at hts
         linarith
-      rcases sameSlotCoverAt_iff.mp hSame y i k hik hi hk j₀ q s hj₀ hS hsl hF with
+      -- the record is an optimistic selection of its own slot: a regular one of slot `s ≥ m+1`
+      -- happens at `updateTime s`, after every event of the reader before `k`
+      have hopt : s = (Family.params (Reads.atCut r y j₀)).slot (evtTime r j₀) := by
+        obtain ⟨hs0, hs1 | hs1⟩ := slottedConfirmation_time hv hS
+        · have h0 : (0 : Time) ≤ evtTime r j₀ := le_trans (by positivity) hs0
+          have hge := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j₀)) h0
+            (s : Int)).mp hs0
+          have hlt : ¬ ((s : Int) + 1 ≤ (Family.params (Reads.atCut r y j₀)).slot
+              (evtTime r j₀)) := fun h => by
+            have := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j₀)) h0
+              ((s : Int) + 1)).mpr h
+            change 4 * r.1.ΔAC * ((s : Int) + 1) ≤ _ at this
+            linarith
+          omega
+        · exfalso
+          obtain ⟨ev, hev, hn⟩ := eventLog_node he
+          have := hbef j₀ (by omega) ev hev hn
+          rw [← Family.evtTime_of hev, hs1] at this
+          unfold updateTime at this
+          push_cast at this
+          have : (s : Int) < m + 1 := by nlinarith
+          omega
+      rcases sameSlotCoverAt_iff.mp hSame y i k hik hi hk j₀ q s hj₀ hS hopt hsl hF with
         ⟨l₀, hl₀, hexp, hroot, hxl⟩ | hmaj
       · exact headRead_extends_of_lock hrun hsvc hfr hsafe hck hcE hxcR hxΦ
           ⟨hl₀, hexp, hroot, hxl⟩ hterm

@@ -101,7 +101,7 @@ optimistic selection in slot 1 or 2. At 8Δ the second optimistic window already
 private theorem early_record_genesis_or_optimistic (hv : (epbsSystem ep V).Valid r)
     {y : V} {i : Nat} (hi : i ≤ r.2.events.length) (ht : r.2.cutTime i < 10 * r.1.ΔAC) :
     (Reads.atCut r y i).node.ac.latestConfirmed = ⟨ep.genesisRoot, .pending⟩ ∨
-      ∃ j < i, ∃ p s, 1 ≤ s ∧ s ≤ 2 ∧
+      ∃ j < i, ∃ p s, 1 ≤ s ∧ s ≤ 2 ∧ s = (Family.params (Reads.atCut r y j)).slot (evtTime r j) ∧
         SlottedConfirmation r y j p s (Reads.atCut r y i).node.ac.latestConfirmed := by
   rcases Compat.latestConfirmed_writer r hv y i with hgen | ⟨j, hj, p, e, he, ℓ, hℓ, hw⟩
   · exact Or.inl hgen
@@ -123,7 +123,7 @@ private theorem early_record_genesis_or_optimistic (hv : (epbsSystem ep V).Valid
       have h3 : (3 : Int) ≤ s := by omega
       have hmul := mul_le_mul_of_nonneg_left h3 (show 0 ≤ 4 * r.1.ΔAC by linarith)
       linarith only [hmul, (slottedConfirmation_time hv hs).1, hjt, hΔ]
-    exact Or.inr ⟨j, hj, p, s, hlo, hhi, hs⟩
+    exact Or.inr ⟨j, hj, p, s, hlo, hhi, rfl, hs⟩
   · exact Or.inl (early_regular_genesis hv he hq hk hsel hjt)
 
 open Classical in
@@ -155,7 +155,7 @@ theorem earlyReadCover_of_sameSlot (hrun : SleepyRun r)
   have hxcR := runExtends_of_honestCut hv hci hxc
   have hEi := (cutTime_le hv hik hk.1).trans_lt hE
   rcases early_record_genesis_or_optimistic hv (y := y) hi.1 hEi with
-    hgen | ⟨j, hj, q, s, hs₁, -, hS⟩
+    hgen | ⟨j, hj, q, s, hs₁, -, hopt, hS⟩
   · exfalso
     have hFmem := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y i)).2.2.2
     have hf : (Goldilocks.Node.frame (Reads.atCut r y i).node).F ∈
@@ -188,7 +188,7 @@ theorem earlyReadCover_of_sameSlot (hrun : SleepyRun r)
     have hs3 := (ProtocolBlocks.ts_le_iff_le_slot (Family.params L) h0 3).mpr (by omega)
     change 4 * r.1.ΔAC * 3 ≤ L.time at hs3
     linarith [r.1.ΔAC_pos]
-  rcases sameSlotCoverAt_iff.mp hSame y i k hik hi hk j q s hj hS hsl hF with
+  rcases sameSlotCoverAt_iff.mp hSame y i k hik hi hk j q s hj hS hopt hsl hF with
     ⟨l₀, hl₀, hexp, hroot, hxl⟩ | hwild
   · exact headRead_extends_of_lock hrun hsvc hfr hsafe hck hcE hxcR hxΦ
       ⟨hl₀, hexp, hroot, hxl⟩ hterm
