@@ -87,6 +87,7 @@ structure OutageLockPremisesWith (law : OnBlockLaw sp.toParams (Payload sp.n))
   geometry : Generic.HeldStoreGeometry horizon tr H
   acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini
   pairing : Compose.EventPairing labels
+  calendar : Compose.TickCalendar labels
   signingSources : ∀ d, 0 ≤ d → Compose.AttestSources (H d) (tr.upTo d)
   factsFG : Generic.SelectedQuorumFacts Kfg tr H
   cacheBudget : ∀ y i t d cfg Q root j,
