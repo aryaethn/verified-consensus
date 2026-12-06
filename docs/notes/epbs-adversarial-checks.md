@@ -5044,3 +5044,46 @@ survives (b)'s caveat, refutes it there.
   carries.
 - Recommendation for E: prove that the holder's live anchor stays ⪰ c (the lock carry), and use §43
   for domain persistence of c's status.
+
+### §64: which §61 ingredient DrainedAt kills, whether FrameWindow kills it, and the guard versus the σ+1 split
+
+**The killing step.** In the drained route, the status carry for the reset-high family is
+`statusCarryStep_of_drained_resetHigh` (Compat/StatusDrained.lean:129). Its walk-domain part is
+`statusDomainInput_of_drained_by` (Compat/StatusDomain.lean:79), with no named inputs. At N's first
+slot-(σ+1) cast (StatusPrior vacuous for L = ⟨B,EMPTY⟩) it concludes `d ⟨B,EMPTY⟩`. That
+contradicts §61's "EMPTY ∉ N's dq at σ+1". The proof builds an S-witness W on L's status side as
+follows:
+- `relay` / `line_stored_before_cast_freeze` together with `counted_held_early`: the counted honest
+  supporter's block P (= B) is stored before the cast's freeze, so P ∈ S.
+- `cast_rows_of_slot_start_proposal_by` with `attSourcedByLockBy_resetHigh` (supplied as `hA`): every
+  honest FG row above the reset height that the cast store uses is sourced by a reset-family lock.
+- `castWalkDomain`, `cast_left_entry_row` and `binding_child_on_entry`: the entry above P of any
+  viable descendant has an honest row whose source lock K is comparable with L
+  (`sourcesComparable_before`). So either the entry is ⪯ P, or K ⪰ L.target, and then the entry
+  path leaves P through a child that binds L's status.
+- So P is a viable head, or a child binding EMPTY is in viableTree S, and ⟨B,EMPTY⟩ ∈ d.
+- **What dies is the FG ingredient.** §61 needs B non-viable, its viability coming only from C and
+  E′, which are lifted by *old* rows, with hmax from an unrelated old branch. Under DrainedAt every
+  honest row above the reset height has a reset-family source comparable with L. So heights cannot
+  be raised off L's line, and C (FULL side) cannot be the only viable descendant. This is the drained
+  analogue of §43/§52's row-provenance argument.
+
+**FrameWindow + HealthyRun/CatchRun/NetService (Main.lean:135-158) does not kill it.**
+- There is no attestation-provenance premise there. Rows above the window's heights may be pre-GST
+  rows with arbitrary sources (§19, §39b), and FrameWindow only freezes hmax, top and J.
+- CatchRun and NetService govern delivery, not row provenance.
+- So the §61 FG setup (B at M−2, C and E′ at M−1 via old rows, hmax = M from an old branch, ¬top) is
+  admissible in the window. §62(b) stands as argued: the warm HeadsTargetProposal and frozen
+  `ACHealing.report_follow` fail without the guard. A3's check is pending.
+
+**Guard versus the σ+1 split: both statements are right.**
+- A3 is right that the guard does not remove the σ+1 split. That split comes from E′'s S-timing:
+  in S at H, not at N.
+- My claim "without L it converges" is about σ+2. E′ is then in every S, there is no anchor
+  asymmetry, and the counts f = 4, e = 3, P = 7 give FULL everywhere (3′).
+- With an honest proposal at σ+1, even the σ+1 split is harmless. Under the guard the H proposer
+  sees e = 3 (faulty singles only) and f = 4 of 10, so FULL is ineligible and it takes EMPTY, Q on
+  E′'s side. The N casters then have E′ ∈ S as an ancestor of the current-slot Q, take EMPTY by the
+  same counts, and target Q.
+- So under the guard the split lasts at most one slot, never meets an honest proposal on the wrong
+  side, and writes no lock.
