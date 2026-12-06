@@ -20,9 +20,9 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 /-! # An earlier honest FULL ballot's payload is ready at a later honest cast
 
 In a Sleepy run under pre-stop AC service through the horizon, let an honest caster `v` cast a
-HEAD `a` and let a ballot `c` of an earlier slot, of a seat honest at the cast, extend
-`⟨B, FULL⟩` among the honest blocks. Then `B`'s payload is ready in the cast's walk input, its
-sample stamped before the cast slot's `ts + Δ`.
+HEAD `a` and let an honestly emitted ballot `c` of an earlier slot extend `⟨B, FULL⟩` among the
+honest blocks. Then `B`'s payload is ready in the cast's walk input, with a binding envelope and a
+sample stamped strictly before freeze.
 
 The voter of `c` sampled `B`'s payload by `ts(a.slot − 1) + Δ`
 (`payloadSample_of_emittedFull_honestCut`). The sampled envelope reaches `v` before
@@ -231,14 +231,13 @@ theorem envelope_held_before_of_service {r : (epbsSystem ep V).Run}
     envelope_mono r.2 hv y (Nat.succ_le_of_lt hkj') hjl.le hu1⟩
 
 open Classical in
-/-- An earlier FULL supporter honest through the destination cast supplies both a binding
-envelope and a sample strictly before that cast's freeze. -/
+/-- An earlier honest FULL emission supplies a binding envelope and a sample strictly before
+the destination cast's freeze. The source needs to be honest at emission, not at the destination. -/
 theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
     (svc : ACServiceBefore r r.2.horizon) {v : V} {j i : Nat} {q : Tally (Fintype.card V)}
     {a c : HeadVote (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     (ha : q.emittedHead = some a) (hvHon : r.2.point.HonestAt v (evtTime r j))
     (hc : EmittedAt r c i) (hcs : c.slot < a.slot)
-    (hcHon : r.2.point.HonestAt (r.2.key c.signer) (evtTime r j))
     {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
     (hBc : RunExtends r ⟨B.root, .full⟩ c.target) {A : State (Fintype.card V)}
     (hEnv : ∀ e ∈ (Reads.atCut r v j).node.ac.envelopes, e ∈ A.envelopes)
@@ -270,8 +269,10 @@ theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (sleepy 
     exact (hev.in_horizon _ (List.getElem_mem hjl)).2
   -- the voter of `c` sampled `B`'s payload by `w + Δ`
   have hcT := (emittedAt_time hv hc).2
+  obtain ⟨Q, hQ, hQc, hHon⟩ := emittedAt_iff.mp hc
   have hxc : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (i + 1)) :=
-    fun hf => hcHon (r.2.point.faultyAt_mono (by linarith) hf)
+    show r.2.point.HonestAt (r.2.key c.signer) (evtTime r i) from
+      (head_cast_sends hv hQ hQc).2.1.symm ▸ hHon
   obtain ⟨P, x, i', t, hPB, hsnd, hxH, hi'T, hav, htT⟩ := payloadSample_iff.mp
     (payloadSample_of_emittedFull_honestCut hv hnc hSS hc hxc hB hBc
       (T₀ := w + r.1.ΔAC) (by linarith))
@@ -323,7 +324,7 @@ theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : Sleepy
     {a c : HeadVote (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     (ha : q.emittedHead = some a) (hvHon : r.2.point.HonestAt v (evtTime r j))
     (hc : EmittedAt r c i) (hcs : c.slot < a.slot)
-    (hcHon : r.2.point.HonestAt (r.2.key c.signer) (evtTime r j))
+    (_hcHon : r.2.point.HonestAt (r.2.key c.signer) (evtTime r j))
     {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
     (hBc : RunExtends r ⟨B.root, .full⟩ c.target) {A : State (Fintype.card V)}
     (hEnv : ∀ e ∈ (Reads.atCut r v j).node.ac.envelopes, e ∈ A.envelopes)
@@ -332,7 +333,7 @@ theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : Sleepy
     ReadyPayload B A.holds (fun P => ∃ τ < sp.ts (sp.slot q.time) + sp.Δ,
       (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations) id := by
   obtain ⟨P, hbind, ⟨u, _, hu⟩, τ, hτ, hobs⟩ :=
-    earlier_full_receipts_before_freeze sleepy svc hq ha hvHon hc hcs hcHon hB hBc hEnv hObs
+    earlier_full_receipts_before_freeze sleepy svc hq ha hvHon hc hcs hB hBc hEnv hObs
   exact ⟨P, ⟨u, hu⟩, hbind, τ, hτ.trans ((cast_times sleepy.1.1 hq ha (by omega)).2.2), hobs⟩
 
 end Consensus.EpbsGoldilocks
