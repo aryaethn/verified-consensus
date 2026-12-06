@@ -5603,3 +5603,34 @@ itself rule out a conflicting HEAD; the count does the work.
 - The induction in OH's `deadline_events_compatible` should use the count in step 4: |A| relayed
   with wildcard credit, against P ≤ c and E_A < c/2. It should not use an honest-only count of
   extenders, which is what C-inv's run defeats.
+
+**§70b (narrowed to OH's `olderEvent_cover_of_sleepy` S-cover, header 59b924e03c).**
+
+*(i) The relay-and-count argument holds. A faulty supporter cannot show the proposer a conflicting
+ballot without being counted as an equivocator.*
+- The honest confirmer admitted the supporter's ballot v. `ACServiceBefore.message`
+  (SendOrAdmitAt) serves it at the proposer's consuming entry as `RetainedBefore = Pool.counts v`.
+  That means v is held, or two distinct slot-s ballots from v's seat are held. This dichotomy is
+  exactly the S-cover's split into extender or equivocator.
+- `Pool.receive` (Spec/Ballots.lean:46) holds at most 2 ballots per (slot, seat). It rejects a
+  ballot only when it is already held, or when 2 others are already held.
+  - So a conflicting ballot w shown to the proposer either sits beside v (a pair), or v was
+    rejected because w and w′ were already held (a pair).
+  - A single conflicting ballot can never displace v.
+- Two other conditions also hold:
+  - The receive window `v.slot ≤ slot t ≤ v.slot+1` accepts slot-s ballots at any proposer call in
+    slot s or s+1.
+  - `restart` clears `heads` (Spec/AC.lean:410). The proposer is ready at ts(s+1) with catchUp 19,
+    so it has had no restart since ts(s+1)−19Δ (`ready_restart_le`).
+- The supporters' targets also reach the proposer: they are relayed by `ACServiceBefore.relay` of
+  the confirmer's acceptances, by the same deadline.
+
+*(ii) The timing is guaranteed for every optimistic event.*
+- The only optimistic events come from `AC.optimistic`/`optimisticSelect`, whose guard requires
+  t < ts(s)+2Δ with s = slot(t) (Spec/AC.lean:236, Spec/Confirmation.lean:40). The optimistic
+  tally records slot s = slot(t).
+- Every supporter ballot was admitted at t_adm ≤ t. The proposer's deadline is
+  max(t_adm, lastRestart_p) + Δ < ts(s)+3Δ < ts(s+1).
+- So the confirmation is more than 2Δ before ts(s+1), more than the 1Δ the argument needs.
+- The confirmer is honest at its event, and hence at its earlier admits, by `faultyAt_mono`.
+- There is no late-confirmation run. `deadlineCast` and the frozen statements are unaffected.
