@@ -150,4 +150,42 @@ theorem carrier_service_before_call (hv : rho.ExecutionValid)
   exact carrier_service_reader_accepts_before S P rho hn hv v a he hea hsourceTime
     ho hd hs hh hdD hDe ha har (hj ▸ Nat.le_add_right _ _) hU hsrc hreader hFB
 
+/-- A real publication and readiness at the catch deadline supply native
+acceptance strictly before it. The source carrier facts are reusable across readers. -/
+theorem published_carrier_ready_before_call (hv : rho.ExecutionValid)
+    {g : Time} (hnet : rho.log.PSync rho.point g)
+    (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {t τ D c : Time}
+    {ea : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (hea : rho.events[a]? = some ea) (hsourceTime : ea.time < D)
+    {o : Wire (Fintype.card V) S.vote}
+    (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
+    {B : Blk (S.params (pubOf E) hn)} {p : Option (Wire (Fintype.card V) S.vote)}
+    (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
+      some (rho.ownKey v, t, p, B))
+    (hs : 0 < B.slot) (hrel : rho.releases v o τ)
+    (hhonest : rho.point.HonestAt v τ)
+    (hhor : D ≤ rho.horizon) (hdelay : E.ΔAC ≤ c + 1)
+    (hτ : τ ≤ D - E.ΔAC) (hstart : max 0 g + E.ΔAC ≤ D)
+    (hready : rho.point.Ready c (rho.key y) D)
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hcall : (nativeACTrace S P rho hn).CallAt y j l)
+    (hread : D ≤ (nativeACTrace S P rho hn).time j)
+    (ha : ∀ (i : Nat) (u : Time),
+      rho.events[i]? = some (.deliver (rho.key y) o u) → t ≤ u)
+    {U : Set (Blk (S.params (pubOf E) hn))} (hU : Goldilocks.Coherent U)
+    (hsrc : (stateAt S P rho hn v a).fg.tree ⊆ U)
+    (hreader : ((nativeTrace S P rho hn).state y j).fg.tree ⊆ U)
+    (hFB : Goldilocks.Anc U ((nativeTrace S P rho hn).state y j).fg.F B) :
+    ∃ k < j, (nativeACTrace S P rho hn).AcceptAt y k B ∧
+      (nativeACTrace S P rho hn).time k < D := by
+  have hrow : ¬ rho.log.fgAtt o := by
+    rw [forwardObj_of_decodeForward _ _ _ _ _ _ hd]
+    change ¬ isFGAtt (forwardObj (S.params (pubOf E) hn) (rho.ownKey v) t p B)
+    simp only [forwardObj, isFGAtt, IsAttObj, not_false_eq_true]
+  have hh := publication_held_ready S P rho hnet hrel hhonest hrow hhor
+    hdelay hτ hstart hready
+  have hh' : rho.log.Held rho.point (rho.key y) o (D - 1) := hh
+  exact carrier_service_before_call S P rho hn hv v a hea hsourceTime ho hd hs hh'
+    (sub_lt_self D zero_lt_one) hcall hread ha hU hsrc hreader hFB
+
 end Consensus.Goldilocks.Dynasty.Simulation
