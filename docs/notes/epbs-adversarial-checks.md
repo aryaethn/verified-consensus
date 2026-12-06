@@ -6876,3 +6876,52 @@ OutageTimes still holds: 20 + 28 ≤ 50, and 53 − 50 ≤ 6.
   c ≥ 1.
 - Inductively from slot 1 (min(1+k, 1+c) = 1+k, since c ≥ k = 2): fastExpiry(5) = 7. The lock is
   live at the slot-7 cast (slot(58) = 7 ≤ 7).
+
+### §77: OutageReaderStoredLocks (R, 0f1d163925): every stored lock at a later honest read cut is comparable with a — TRUE under three premises (argued)
+
+*Two structural facts.*
+- Comparability is preserved downward. `live` clips and `unlock` demotions move a target down its
+  own line. If ℓ is comparable with a and ℓ′ ⪯ ℓ, then ℓ′ and a are both ⪯ ℓ, or both ⪯ a, so they
+  are comparable.
+- Every lock is written as a selection, or as an f/z node on a path that is ⪯ the writer's
+  confirmation in that call. So it suffices that every lock-writing selection or path node is
+  comparable with a.
+
+*Case split, by when the lock is written.*
+- **Before b₀, including before T, and including slow locks on a branch the outage later
+  abandons.**
+  - The lock is ⪯ some honest confirmation x′ ≤ b₀ (lock provenance), and a ⪯ c_x, x's
+    confirmation.
+  - Pre-stop synchrony gives EventSafety among honest confirmations before b₀ (the prefix kernel), so
+    x′ and c_x are comparable.
+  - Hence the lock and a are both ⪯ max(x′, c_x), and so comparable.
+  - "Abandoned" changes nothing, since comparability does not need extension. Stale expired locks of
+    sleepers are covered by the same argument, and they are dropped at the next joined casting call
+    anyway.
+- **During the outage.**
+  - f needs c ≤ 2·score(y′). For y′ incomparable with a, every supporter is a non-holder, i.e. in
+    B_d at the writer's gate d. B's classifier gives |B_d| < |H_d|, so |B_d| < c/2. So f against a is
+    impossible.
+  - The same holds for an optimistic selection: |B_d| < c/2 < ¾c.
+  - z is ⪯ saved(σ−k+1), which is pre-stop-served (§75e), or z is not written at all.
+- **After recovery**, including long-run slow writes.
+  - By the §75h slot induction every honest participant is ⪰ a, so every honest confirmation is
+    comparable with a.
+  - z's saved window then consists of post-recovery records, which are comparable, or of pre-stop
+    records.
+
+*Minimal premises.*
+1. **Non-genesis origin**, or the AC.lean:255 fix (§76). Without it the genesis status flip breaks
+   the outage case.
+2. **HolderLine at each writer gate's own endpoint d.**
+   - The f and optimistic exclusions need "a supporter ⋡ a is not in H_d".
+   - E's `OutageHolderLine` is stated for holders retained at the window end z. A node that is
+     retained at an outage-interior gate d but not at z (it fell asleep in between) is in H_d but
+     not covered.
+   - So either state HolderLine for H_d, i.e. per gate, or run the classifier with endpoint z. With
+     the second option the late-asleep node is charged in B_z, which still leaves |B| < |H| at that
+     endpoint.
+3. **Pre-stop EventSafety** among honest confirmations up to b₀. This is the prefix kernel, and it
+   is already among R's inputs.
+
+No counterexample under (1)–(3). The only gap I found is the endpoint mismatch in (2).
