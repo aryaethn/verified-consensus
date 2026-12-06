@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposal
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.FinCases
 
@@ -137,4 +138,40 @@ theorem final_duty_tick (Q : FinalQueryAt S A V cfg M)
       change Q.grid.slotTime s - Q.duration - 1 ≤ Q.grid.slotTime s
       change Q.grid.slotTime s - 19 * Q.run.1.ΔAC - 1 ≤ Q.grid.slotTime s
       linarith [Q.run.1.ΔAC_pos]) le_rfl)
+
+/-- A ready selected duty in the extracted finality window returns an actual
+AC proposal, not just a scheduled opportunity. -/
+theorem final_duty_returns (Q : FinalQueryAt S A V cfg M)
+    {s : Nat} {y : Fin (Fintype.card V)} (hs : 0 < s)
+    (ht : Q.grid.slotTime s ≤ Q.run.2.horizon)
+    (hsel : y ∈ Q.run.2.sel (.proposer s))
+    (hr : Q.run.2.point.Ready Q.duration (Q.run.2.key y) (Q.grid.slotTime s)) :
+    let tr := Simulation.nativeACTrace S
+      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
+    ∃ k l d p, tr.CallAt y k l ∧ l.call = .proposal ∧
+      tr.time k = Q.params.ts s ∧
+      ((goldilocksNode Q.params).proposal (tr.state y k) l.frame
+        (Q.params.ts s)).2 = some (d, p) := by
+  have htime : Q.grid.slotTime s = Q.params.ts s := by
+    change (s : Time) * (4 * Q.run.1.ΔAC) = 4 * Q.run.1.ΔAC * (s : Time)
+    ring
+  have hΔ := Q.run.1.ΔAC_pos
+  obtain ⟨i, he⟩ := final_duty_tick Q
+    (by change 0 ≤ (s : Time) * (4 * Q.run.1.ΔAC); positivity) ht hr
+  rw [htime] at he
+  have hk : Q.run.2.ownKey (Q.run.2.key y) = y := Q.run.2.key.symm_apply_apply y
+  have hc : 4 * Q.params.Δ ≤ Q.duration + 1 := by
+    change 4 * Q.run.1.ΔAC ≤ 19 * Q.run.1.ΔAC + 1
+    linarith [Q.run.1.ΔAC_pos]
+  have hw : ∀ u, max 0 (Q.params.ts s - Q.duration - 1) ≤ u →
+      u ≤ Q.params.ts s →
+      (Simulation.nativeACTrace S (fun n => (cfg.policies M n).toFGPolicy)
+        Q.run.2 Q.hn).awake (Q.run.2.ownKey (Q.run.2.key y)) u := by
+    intro u hu hut
+    rw [hk, Simulation.nativeACTrace_awake_iff, Simulation.nativeTrace_awake_iff]
+    rw [htime] at hr ht
+    exact ⟨hr.2 u hu hut, (le_max_left 0 _).trans hu, hut.trans ht⟩
+  have hp := scheduled_proposal_returns S (fun n => (cfg.policies M n).toFGPolicy)
+    Q.run.2 Q.hn Q.valid hs he (by rw [hk]; exact hsel) hc hw
+  simpa only [hk] using hp
 end Consensus.Goldilocks.Dynasty.FinalProgress
