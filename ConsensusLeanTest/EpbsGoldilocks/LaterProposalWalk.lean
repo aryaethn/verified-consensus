@@ -87,18 +87,12 @@ theorem status_B (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcCoun
     (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hF : dom ⟨1, .full⟩) (hE : ¬ dom ⟨1, .empty⟩) :
     chooseStatus (Φ sp) a 3 (B sp) heads ptc dom signed id votes = .full := by
-  have hpv : ¬ ForkChoice.parentViable (Φ sp) (B sp) := by
-    rintro ⟨X, hX, hr⟩
-    change X ∈ ({D sp} : Set (Beacon sp.n)) at hX
-    rw [Set.mem_singleton_iff] at hX
-    subst hX
-    cases hr
   unfold chooseStatus
   rw [ite_eq_right (show ¬ 3 ≤ (B sp).slot by simp [B]),
     ite_eq_right (show ¬ 3 = (B sp).slot + 1 by simp [B])]
   unfold ForkChoice.olderStatus
   dsimp only
-  rw [ite_eq_left ⟨⟨hF, Or.inl hpv⟩, Or.inl hE⟩]
+  rw [ite_eq_left ⟨⟨hF, Or.inl hE⟩, Or.inl hE⟩]
 
 theorem status_D (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcCount sp.n)
     (dom : Node → Prop) (signed : Envelope sp.n → Prop)
