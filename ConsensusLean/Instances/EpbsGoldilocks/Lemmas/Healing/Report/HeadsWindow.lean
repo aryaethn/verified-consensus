@@ -165,6 +165,42 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
   keptDemotedLockBelow : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot →
     Q.slot + 1 ≤ N → KeptDemotedLockBelow r Q
 
+/-- **The seedless window inputs of the node-floor route**
+(`heads_target_proposal_of_frameWindow_warm_nodeFloor`): as `WarmWindowInputs`, with the proposer's
+node-form floor of every warm proposal (`ProposerNodeFloorPrev`) in place of `walkHeadViable`.
+`deadlineDemotedSupport` and `keptDemotedLockBelow` are those of `WarmWindowInputs`. -/
+structure WarmFloorInputs (r : (epbsSystem ep V).Run) (s₀ N : Nat) : Prop where
+  proposerNodeFloor : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot →
+    Q.slot + 1 ≤ N → ProposerNodeFloorPrev r i Q
+  deadlineDemotedSupport : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot → Q.slot ≤ N →
+    ∀ (k : Nat), Q.slot = k + 1 →
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
+    q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
+    r.2.point.HonestAt y q.time →
+    ∀ p : Tally (Fintype.card V), p ∈ Reads.talliesAt r (r.2.key Q.proposer) i →
+    p.kind = .proposer →
+    ∀ (A : State (Fintype.card V)) (ap aq : Node) (dp dq : Node → Prop),
+    WalkInput (Family.params (Reads.atCut r y j)) q false A → CastState r y j q h A →
+    p.walkDomain = some (ap, dp) → q.walkDomain = some (aq, dq) →
+    Goldilocks.FrameOK q.frame → BoundTree q.frame.tree →
+    AC.uniqueProposal (Family.params (Reads.atCut r y j)) A q.frame
+      ((Family.params (Reads.atCut r y j)).slot q.time) Q →
+    Q ∈ q.frame.viableHeads →
+    (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+      ReadyPayload C A.holds (fun E => ∃ τ < q.time,
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) →
+    ∀ L ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.ac.locks, L.slot < k →
+      effTarget r L ≠ L.target → RunExtends r ap L.target →
+      ∃ S E : Finset (Fin (Fintype.card V)),
+        (∀ x ∈ S, x ∈ q.heads.participants ∧
+          (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
+            ∃ a ∈ q.heads.held, a.signer = x ∧ a ∈ q.heads.support ∧
+              Extends q.frame ap a.target)) ∧
+        (∀ x ∈ S, 1 < (q.heads.held.filter fun a => a.signer = x).card → x ∈ E) ∧
+        q.heads.participants.card + E.card < 2 * S.card
+  keptDemotedLockBelow : ∀ i Q, HonestProposal r i Q → s₀ + 2 * ep.k ≤ Q.slot →
+    Q.slot + 1 ≤ N → KeptDemotedLockBelow r Q
+
 /-- **OH's walk-head input from part (b)**: part (a) is `honestHeadPresented_walkInput` (on a walk
 input state), and the viability of the presented walk head is `walkHeadViable`. -/
 theorem honestHeadWalkHead_of_viable (hc : CleanRun r) {g : Time} {s₀ N M : Nat}
@@ -440,6 +476,51 @@ theorem acHealing_report_follow_of_window_warm
   acHealing_report_follow (fun r g b hh hnet hcatch hb s₀ N M top J hW hg hNb _ _ hB hwarm hBN =>
     heads_target_proposal_of_frameWindow_warm hh (netService_mono hnet hNb) (hNb.trans hb) hW hg
       (warm r g b hh hnet hcatch hb s₀ N M top J hW hg hNb) hB hwarm hBN)
+    windowFastCarry_of_window_warm
+
+/-- **Main's healing report input on the node-floor route**: as
+`acHealing_report_follow_of_window_warm`, with the HEAD targets from
+`heads_target_proposal_of_frameWindow_warm_nodeFloor` and the window inputs `WarmFloorInputs`. The
+projected FG run of a clean run (`run`) is a premise; `fgLocalRun` supplies it. -/
+theorem acHealing_report_follow_of_window_warm_nodeFloor
+    (run : ∀ (r : (epbsSystem ep V).Run) (hn : 0 < (Model.pubOf r.1).n), CleanRun r →
+      Goldilocks.Growing.FGLocalRun
+        (epbsAC (FGProjection.RunCuts.sp ep r.1 hn)).genesisPayload
+        (FGProjection.RunCuts.honestAt r.2)
+        ((FGProjection.RunCuts.runTrace r.2 hn).HonestBlocksAt
+          (FGProjection.RunCuts.honestAt r.2))
+        (FGProjection.RunCuts.runTrace r.2 hn).projFG)
+    (windowFastCarry_of_window_warm : ∀ (r : (epbsSystem ep V).Run) g b s₀ N M top J,
+      WindowFastCarry r g b s₀ N M top J)
+    (warm : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      WarmFloorInputs r s₀ N) :
+    ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      ∀ y, r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+      ∃ j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+        R ∈ HonestBlocks r ∧ slotStart r B.slot ≤ evtTime r j ∧
+        evtTime r j ≤ slotStart r (B.slot + 1) + 2 * r.1.ΔAC ∧
+        Goldilocks.Anc (HonestBlocks r) B R ∧
+        ∀ w k, r.2.point.HonestAt w (evtTime r k) → ∀ e ∈ eventLog r w k, ∀ ℓ, e.cut = .ac ℓ →
+        ℓ.call = .proposal → ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+          e.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+        slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
+        ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
+          Goldilocks.Anc (HonestBlocks r) R D :=
+  acHealing_report_follow (fun r g b hh hnet hcatch hb s₀ N M top J hW hg hNb i Q hQ hwarm hQN =>
+    have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨r.2.key Q.proposer⟩
+    have hin := warm r g b hh hnet hcatch hb s₀ N M top J hW hg hNb
+    heads_target_proposal_of_frameWindow_warm_nodeFloor hh hn (run r hn hh.1)
+      (netService_mono hnet hNb) (hNb.trans hb) hW hg hQ hwarm hQN
+      (hin.proposerNodeFloor i Q hQ hwarm hQN)
+      (hin.deadlineDemotedSupport i Q hQ hwarm (by omega))
+      (hin.keptDemotedLockBelow i Q hQ hwarm hQN))
     windowFastCarry_of_window_warm
 
 end Consensus.EpbsGoldilocks

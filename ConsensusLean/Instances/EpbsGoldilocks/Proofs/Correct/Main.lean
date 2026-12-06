@@ -9,6 +9,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutagePostWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepyLive
@@ -255,17 +256,17 @@ variable (service : RegimeService ep V)
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
-      WarmWindowInputs r g s₀ N M top J)
+      WarmFloorInputs r s₀ N)
 
 include service nonGenesis warm
 
 /-- **The five AC rows without the early seed** (the planned replacement of
-`correct_of_readPoints`): report_follow from the seedless window inputs
-(`acHealing_report_follow_of_window_warm`, its window fast-lock carry lane R's
-`windowFastCarry_of_window_warm`), the heal after a reset from Joint's `heal_after_reset_of_drained`
-(no named input), the healed read point's `healed` field from `healthyReadPoint_healed` (D3's
-`healedReadCovers_of_drained`), its `proposal` field from `healthyReadPoint_proposal_of_drained` (no
-named input), its `finalized` field from the anchor steps
+`correct_of_readPoints`): report_follow from the node-floor window inputs `WarmFloorInputs`
+(`acHealing_report_follow_of_window_warm_nodeFloor` with the projected FG run `fgLocalRun`, its
+window fast-lock carry lane R's `windowFastCarry_of_window_warm`), the heal after a reset from
+Joint's `heal_after_reset_of_drained` (no named input), the healed read point's `healed` field
+from `healthyReadPoint_healed` (D3's `healedReadCovers_of_drained`), its `proposal` field from
+`healthyReadPoint_proposal_of_drained` (no named input), its `finalized` field from the anchor steps
 (`healthyReadPoint_finalized_of_anchor_steps`), and source HEAD unanimity for both parent-transfer
 gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity from
 `finalOpeningHeads_of_drained` (no named inputs). The non-framing, finality and local read point
@@ -296,7 +297,8 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     proposalCoverage_of_sleepy hr⟩
   intro hfg htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height
-    (acHealing_report_follow_of_window_warm
+    (acHealing_report_follow_of_window_warm_nodeFloor
+      (fun r hn clean => FGProjection.RunCuts.fgLocalRun r hn clean.1 clean.2)
       (fun _ _ _ _ _ _ _ _ => windowFastCarry_of_window_warm) warm)
     (healthyService_of_regime service)
   have line (r : (epbsSystem ep V).Run) g a z := finalOpeningLine_of_heads (unan r g a z)
