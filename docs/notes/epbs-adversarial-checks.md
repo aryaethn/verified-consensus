@@ -6055,3 +6055,50 @@ The count needs honest ballots to be *held*, not *supported*.
   not threatened, and nothing frozen is.
 - Fix: the certificate should be (held honest set H ⊆ participants with |participants \ H| < |H|)
   plus "supported ⇒ emitted". Drop hstamps and DeadlineFloorBelowHeads from R6.
+
+**§72f: D4's route through FrameWindow's fixed hmax closes the §72e residual for casts of slot
+s ≥ s₀+1. The boundary s = s₀ is not covered.** FrameWindow (Milestones/Statements/Healing.lean)
+gives, at every honest call in [lo, hi]: `fgBeforeCall.hmax = M`; `hmax = hj+1 ↔ top`; and if top,
+`J = J*`.
+
+*Route (y the caster, cast at ts(s)+Δ, residual anchor ⟨B,st⟩ with B ∉ viableHeads).*
+1. **Viability rule at hmax = M.**
+   - Nontight: hj+1 < M, so every X with h(X) ≥ M−1 is viable, and B ∉ viableHeads forces
+     h(B) ≤ M−2.
+   - Tight: X with h(X) = M−1 is viable iff J* ⪯ X. So B ∉ viableHeads forces h(B) ≤ M−2, or
+     h(B) = M−1 with J* ⋠ B.
+2. **The witness is past the binding child.** Take the viable head W above B's st-child C (it exists,
+   because `live` kept aq via AC.domain over Φ.tree).
+   - *Nontight:* h(W) ≥ M−1 > h(B). `entry_at_height` (ProtocolBlocks/Lemmas/FGStore/Invariant.lean:471)
+     gives a self-entry E ⪯ W of height M−1. Heights rise by one per entry along the chain, so E is
+     strictly above B on W's chain, hence E ⪰ C.
+   - *Tight:* W viable means J* ⪯ W with h(J*) = M−1. If J* ⪯ B, then B would be viable (both
+     sub-cases), so J* ⋠ B. J* lies on W's chain at height ≥ h(B), so J* ⪰ C. Take E := J*.
+3. **The early witness.** y's first honest window call c₀ (evtTime ≥ lo = ts(s₀)) has hmax = M, so y
+   holds some W₀ of height M. Hence it holds W₀'s self-entry E₀ of height M−1 (tight: J* itself).
+   - FG safety identifies E with E₀: equal self-entry heights give equal Th.
+     `J_eq_of_hj_eq_of_safe` / `J_eq_of_cache_hj_eq_of_safe`
+     (ProtocolBlocks/Lemmas/Healing/FG/StoreCache.lean:20) apply with faulty < q in the healthy run.
+     Then `Coherent` gives E = E₀.
+   - So y held E, and hence C ⪯ E, by the time of c₀.
+4. **Margin.** If evtTime(c₀) < freeze(s) = ts(s−1)+3Δ, then:
+   - E ∈ S, because blocks are stamped at acceptance and there are no restarts after GST, so stamps
+     persist;
+   - E ∈ viableHeads, by (1) at the cast, with F ⪯ B ≺ C ⪯ E;
+   - so C ∈ viableTree S, i.e. dq ⟨C,PENDING⟩, and C is eligible.
+   - The walk descends past B, contradicting the residual.
+   - For s ≥ s₀+1, y has an honest AC call at its slot-s₀ tick ts(s₀) ∈ [lo, ts(s₀)+3Δ). It is awake
+     after GST: hg gives max g 0 + 4Δ ≤ ts(s₀).
+   - **Sufficient margin:** the cast slot s ≥ s₀+1, or more generally an honest y-call in
+     [ts(s₀), ts(s−1)+3Δ).
+5. **Boundary s = s₀.** freeze(s₀) = ts(s₀)−Δ < lo, so FrameWindow says nothing about y's store
+   before the freeze. The heights above B through C could have arrived at y in (ts(s₀)−Δ, ts(s₀)+Δ).
+   - I have not built a full run there, but nothing in the window excludes it.
+   - Either restrict the field to casts with evtTime ≥ slotStart(s₀+1), or require
+     FrameWindow from ts(s₀−1)+3Δ.
+   - Warm consumers use casts of slot ≥ s₀+2k−1, so the restriction should cost nothing. Please
+     confirm.
+
+The identification in (3) needs E and E₀ to both be *self*-entries (Th = root) at height M−1. That
+is the `entry_at_height` output. FG safety needs the honest-signer set to satisfy
+`Vᶜ.ncard < 2q − n`, which the healthy run gives.
