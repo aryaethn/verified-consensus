@@ -441,15 +441,16 @@ private theorem slotted_root_in_store (hv : (epbsSystem ep V).Valid r) {y : V} {
   obtain ⟨X, ⟨hX, hFX⟩, rfl⟩ := hB
   exact ⟨X, hX, hFX, (eraseBlock_root' X).symm.trans hBr⟩
 
-/-- **`ReadDomainAlong` in a sleepy run, for reads below their record that are not a FULL
-record.** At each AC call `(j, p)` from the selection `(j₀, q)` of the record `c` to `k`, the call
-store holds `c`'s beacon (the selection's candidate, kept by the store), hence `x`'s; its finalized
-tip is below `x` (the post-event tip is anchored and not above `x`); honest rows name blocks
-comparable with `c`, so blocks on `c`'s line are viable; and FULL payloads strictly below `c` are
-ready in the call's pre-state (`armed_call_ready_below`). The read must lie below the record
-(`hxc`; a read at the finalized floor above an older record can be absent from earlier stores),
-and must not be a FULL record (its sample can arrive after the selection). -/
-theorem readDomainAlong_of_sleepy_le (hrun : SleepyRun r) (hfr : AnchoredFrames r)
+/-- **`ReadDomainAlong` in a sleepy run, for reads below their record, given readiness of a FULL
+record at the call.** At each AC call `(j, p)` from the selection `(j₀, q)` of the record `c` to
+`k`, the call store holds `c`'s beacon (the selection's candidate, kept by the store), hence `x`'s;
+its finalized tip is below `x` (the post-event tip is anchored and not above `x`); honest rows
+name blocks comparable with `c`, so blocks on `c`'s line are viable; FULL payloads strictly below
+`c` are ready in the call's pre-state (`armed_call_ready_below`), and a FULL read equal to the
+record is ready by the premise `hready` (its sample can arrive after the selection). The read
+must lie below the record (`hxc`; a read at the finalized floor above an older record can be
+absent from earlier stores). -/
+theorem readDomainAlong_of_sleepy_ready (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
       CompatibleNodes r x y) :
     ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
@@ -457,18 +458,20 @@ theorem readDomainAlong_of_sleepy_le (hrun : SleepyRun r) (hfr : AnchoredFrames 
         SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
       let x := confirmedReadAtCut r y i
       let c := (Reads.atCut r y i).node.ac.latestConfirmed
-      RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
+      RunExtends r x c →
       ∀ j, j₀ ≤ j → j < k →
         ¬ RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ →
         ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
           (eventLog r y j)[p]? = some e → (j = j₀ → q ≤ p) →
         ∀ ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j))), e.cut = .ac ℓ →
+          (x = c → x.status = .full → ∀ B ∈ (eraseFrame ℓ.frame).tree, B.root = x.root →
+            ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id) →
           let Φ := eraseFrame ℓ.frame
           Extends Φ ⟨Φ.F.root, .pending⟩ x ∧
             AC.domain (Family.params (Reads.atCut r y j)) (eraseState e.acPre) Φ Φ.tree x := by
   have hv := hrun.1.1
   have hnc := hrun.1.2
-  intro y i k hik hiR hkR j₀ q s hj₀ hsel x c hxc hres j hj₀j hjk hnf p e he hqp ℓ hℓ Φ
+  intro y i k hik hiR hkR j₀ q s hj₀ hsel x c hxc j hj₀j hjk hnf p e he hqp ℓ hℓ hready Φ
   have hi : HonestCut r y i := ⟨hiR.1, hiR.2.1⟩
   have hk : HonestCut r y k := ⟨hkR.1, hkR.2.1⟩
   have hj1 : HonestCut r y (j + 1) := honestCut_of_le hv (by omega) hk
@@ -582,13 +585,12 @@ theorem readDomainAlong_of_sleepy_le (hrun : SleepyRun r) (hfr : AnchoredFrames 
   by_cases hpend : x.status = .pending
   · exact Or.inl hpend
   refine Or.inr ⟨fun hfull => ?_, ?_⟩
-  · -- FULL: strictly below the record, ready in the call's pre-state
-    have hne : x ≠ c := by
-      rcases hres with h | h
-      · exact h
-      · exact absurd hfull h
-    have hready := armed_call_ready_below hv he hℓ (by rw [hframe]; exact hxcΦ) hne
-    refine hready (eraseBlock X) (by rw [hframe]; exact memΦ hX hFX) ?_
+  · -- FULL: the record itself by `hready`; strictly below it, ready in the call's pre-state
+    by_cases hne : x = c
+    · exact hready hne hfull (eraseBlock X) (by rw [hframe]; exact memΦ hX hFX)
+        ((eraseBlock_root' X).trans hXr)
+    have hbelow := armed_call_ready_below hv he hℓ (by rw [hframe]; exact hxcΦ) hne
+    refine hbelow (eraseBlock X) (by rw [hframe]; exact memΦ hX hFX) ?_
     change Extends _ ⟨X.root, .full⟩ x
     rw [hXr, ← hfull]
   by_cases hxeq : x = c
@@ -623,6 +625,38 @@ theorem readDomainAlong_of_sleepy_le (hrun : SleepyRun r) (hfr : AnchoredFrames 
     have hFC : st.Anc st.F C := hFX.tail ⟨hX, hC, hbind.1⟩
     obtain ⟨W', hW', hCW, hvW'⟩ := hline C hC hFC hCD
     exact Or.inr ⟨eraseBlock C, erasedViable hC hFC hW' hCW hvW', hbind⟩
+
+/-- **`ReadDomainAlong` in a sleepy run, for reads below their record that are not a FULL
+record.** At each AC call `(j, p)` from the selection `(j₀, q)` of the record `c` to `k`, the call
+store holds `c`'s beacon (the selection's candidate, kept by the store), hence `x`'s; its finalized
+tip is below `x` (the post-event tip is anchored and not above `x`); honest rows name blocks
+comparable with `c`, so blocks on `c`'s line are viable; and FULL payloads strictly below `c` are
+ready in the call's pre-state (`armed_call_ready_below`). The read must lie below the record
+(`hxc`; a read at the finalized floor above an older record can be absent from earlier stores),
+and must not be a FULL record (its sample can arrive after the selection). -/
+theorem readDomainAlong_of_sleepy_le (hrun : SleepyRun r) (hfr : AnchoredFrames r)
+    (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
+      CompatibleNodes r x y) :
+    ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
+      ∀ j₀ q s, j₀ < i →
+        SlottedConfirmation r y j₀ q s (Reads.atCut r y i).node.ac.latestConfirmed →
+      let x := confirmedReadAtCut r y i
+      let c := (Reads.atCut r y i).node.ac.latestConfirmed
+      RunExtends r x c → (x ≠ c ∨ x.status ≠ .full) →
+      ∀ j, j₀ ≤ j → j < k →
+        ¬ RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ →
+        ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+          (eventLog r y j)[p]? = some e → (j = j₀ → q ≤ p) →
+        ∀ ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j))), e.cut = .ac ℓ →
+          let Φ := eraseFrame ℓ.frame
+          Extends Φ ⟨Φ.F.root, .pending⟩ x ∧
+            AC.domain (Family.params (Reads.atCut r y j)) (eraseState e.acPre) Φ Φ.tree x := by
+  intro y i k hik hiR hkR j₀ q s hj₀ hsel x c hxc hres j hj₀j hjk hnf p e he hqp ℓ hℓ
+  exact readDomainAlong_of_sleepy_ready hrun hfr hsafe y i k hik hiR hkR j₀ q s hj₀ hsel hxc j
+    hj₀j hjk hnf p e he hqp ℓ hℓ fun hxc' hfull => by
+      rcases hres with h | h
+      · exact absurd hxc' h
+      · exact absurd hfull h
 
 /-- `readDomainAlong_of_sleepy_le` for calls strictly after the selection entry. -/
 theorem readDomainAlong_of_sleepy (hrun : SleepyRun r) (hfr : AnchoredFrames r)
