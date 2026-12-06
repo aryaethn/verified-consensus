@@ -279,6 +279,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.SourceP
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Accountability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
