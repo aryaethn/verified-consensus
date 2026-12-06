@@ -1,10 +1,12 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.ForkChoice
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
@@ -198,6 +200,81 @@ theorem walk_beacon_viable_or_gate {sp : Goldilocks.AC.ACParams} {q : Tally sp.n
   dsimp only
   rw [(walk_head_eq hA hq).2.2, hBe, beacon_of_root sp hco.1 hX hr]
   exact hv
+
+open Goldilocks.AC (ACParams ETime) in
+open Classical in
+/-- An older nonviable split has a usable binding status. Follow the first edge towards a
+selected viable witness. A current-slot continuation supplies the stamp waiver; otherwise
+admission of the pre-freeze witness supplies its ancestors' receipts. -/
+theorem older_binding_in_voter_domain {sp : ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq)) (hco : Coherent q.frame.tree)
+    (hbind : BoundTree q.frame.tree)
+    (hready : ∀ B ∈ q.frame.tree, ∀ C ∈ q.frame.tree, ChildBinds B C .full →
+      ReadyPayload B A.holds A.sampled id)
+    (hEarly : ∀ W ∈ q.frame.tree, A.targetStamp ⟨W.root, .pending⟩ <
+      ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) →
+      (∀ C ∈ q.frame.tree, q.frame.Anc C W → A.targetStamp ⟨C.root, .pending⟩ <
+        ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time))) ∧
+      (∀ B ∈ q.frame.tree, ∀ C ∈ q.frame.tree, q.frame.Anc C W → ChildBinds B C .full →
+        A.targetStamp ⟨B.root, .full⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time))))
+    {B : Beacon sp.n} (hB : B ∈ q.frame.tree) (hd : dq ⟨B.root, .pending⟩)
+    (hv : B ∉ q.frame.viableHeads) (hold : B.slot + 1 < sp.slot q.time) :
+    dq ⟨B.root, .full⟩ ∨ dq ⟨B.root, .empty⟩ := by
+  let S := voterDomainSet sp A q.frame q.time
+  let cut := ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time))
+  have hS : S ⊆ q.frame.tree := by
+    dsimp only [S]
+    rw [voterDomainSet_eq]
+    split
+    · exact Set.Subset.rfl
+    · exact fun _ h => (voterSet_iff.mp h).1
+  obtain ⟨X, hX, hr, -⟩ := ((walkDomain_voter_iff hA hq _).mp hd).1
+  have hXB : X = B := hco.1 (hS hX.1) hB hr
+  subst X
+  change B ∈ q.frame.viableTree S at hX
+  obtain ⟨hBS, hFB, W, hWS, hWv, hBW⟩ := Goldilocks.Frame.mem_viableTree_iff.mp hX
+  rcases hBW.cases_head with he | ⟨C, hBC, hCW⟩
+  · exact (hv (he ▸ hWv)).elim
+  have hCt := hBC.2.1
+  obtain ⟨st, hs⟩ := (boundTree_iff.mp hbind) C hCt B hB hBC.2.2
+  have hSelected : C ∈ S ∧ (st = .full →
+      q.frame.viableTree (voterSet sp A q.frame q.time) = ∅ ∨
+        A.targetStamp ⟨B.root, .full⟩ < cut ∨
+        ∃ D ∈ q.frame.tree, D.slot = sp.slot q.time ∧
+          Extends q.frame ⟨B.root, .full⟩ ⟨D.root, .pending⟩) := by
+    by_cases h : q.frame.viableTree (voterSet sp A q.frame q.time) = ∅
+    · exact ⟨by simpa only [S, voterDomainSet_eq, h, ite_true] using hCt, fun _ => Or.inl h⟩
+    have hSR : S = voterSet sp A q.frame q.time := by simp only [S, voterDomainSet_eq, h, ite_false]
+    rcases (voterSet_iff.mp (hSR ▸ hWS)).2 with he | ⟨D, hD, hDs, hWD⟩
+    · obtain ⟨hP, hF⟩ := hEarly W (hS hWS) he
+      exact ⟨hSR.symm ▸ voterSet_iff.mpr ⟨hCt, Or.inl (hP C hCt hCW)⟩,
+        fun hst => Or.inr (Or.inl (hF B hB C hCt hCW (hst ▸ hs)))⟩
+    · have hCD := hCW.trans hWD
+      refine ⟨hSR.symm ▸ voterSet_iff.mpr ⟨hCt, Or.inr ⟨D, hD, hDs, hCD⟩⟩, ?_⟩
+      intro hst
+      exact Or.inr (Or.inr ⟨D, hD, hDs,
+        (Relation.ReflTransGen.single ⟨B, hB, rfl, Or.inr ⟨rfl, C, hCt, rfl, hst ▸ hs⟩⟩).trans
+          (extends_pending_of_anc_sub Set.Subset.rfl hbind hCD)⟩)
+  have hCv : C ∈ q.frame.viableTree S :=
+    Goldilocks.Frame.mem_viableTree_iff.mpr ⟨hSelected.1, hFB.tail hBC, W, hWS, hWv, hCW⟩
+  have hsDomain : dq ⟨B.root, st⟩ := by
+    refine (walkDomain_voter_iff hA hq _).mpr ⟨⟨B, hX, rfl,
+      Or.inr ⟨fun hst => hready B hB C hCt (hst ▸ hs), Or.inr ⟨C, hCv, hs⟩⟩⟩, ?_, ?_⟩
+    · by_cases hst : st = .full
+      · rcases hSelected.2 hst with h | h | h
+        · exact Or.inl h
+        · exact Or.inr (Or.inr (Or.inl (hst.symm ▸ h)))
+        · exact Or.inr (Or.inr (Or.inr (hst.symm ▸ h)))
+      · exact Or.inr (Or.inl hst)
+    · intro D hDt hDs hEq
+      have hDB : D = B := hco.1 hDt hB (congrArg Node.root hEq).symm
+      subst D
+      omega
+  cases st with
+  | pending => exact hs.2.2.elim
+  | full => exact Or.inl hsDomain
+  | empty => exact Or.inr hsDomain
 
 end Consensus.EpbsGoldilocks
 
