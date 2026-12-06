@@ -76,7 +76,7 @@ theorem tree_mono_at {ini} (hrun : Consensus.Goldilocks.Growing.GoldilocksRun pr
 theorem F_mono_at {ini} (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hd : 0 ≤ d) (hy : y ∈ H d) (hi : ∀ k < i, tr.time k ≤ d) {k : Nat} (hki : k ≤ i) :
     Anc (tr.HonestBlocksAt H) (tr.state y k).fg.F (tr.state y i).fg.F :=
-  hrun.toLocalRun.finalized_mono_on_prefix hd hy hki hi
+  Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix hrun.toLocalRun hd hy hki hi
 
 theorem held_anc_at {ini} (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) (hd : 0 ≤ d) (hy : y ∈ H d) (hi : ∀ k < i, tr.time k ≤ d)

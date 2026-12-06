@@ -297,7 +297,8 @@ private theorem relayed_of_service
     (hci : tr.projAC.CallAt y i ell) (hdl : tr.projAC.deadline y i (tr.time k) ≤ tr.time i)
     (hanc : Anc (tr.HonestBlocksAt H) ell.frame.F B) :
     ∃ k' ≤ i, tr.projAC.AcceptAt y k' B ∧ tr.time k' < tr.projAC.deadline y k' (tr.time k) := by
-  apply hrun.toLocalRun.acRelayAt (σ := tr.time k) hz hacc hy hci hanc
+  apply Consensus.Goldilocks.Growing.LocalRun.acRelayAt hrun.toLocalRun
+    (σ := tr.time k) hz hacc hy hci hanc
   intro q hq hz' haq hj hF
   have hgq : g ≤ tr.time q := hq ▸ hgk
   have he : max (tr.time q) g = tr.time k := (max_eq_left hgq).trans hq
@@ -372,7 +373,8 @@ private theorem carry_votes
       have hkyd := hm hky
       exact ⟨ky, hky, (ACTrace.upTo_acceptAt (A := AC.goldilocksAC sp _)).mpr ⟨hkyd, hacc⟩,
         by rw [ACTrace.upTo_deadline hmA hkyd]; exact hkyt⟩
-    · obtain ⟨ky, hky, hacc, hkyt⟩ := hrun.toLocalRun.acCatchAt hc hzk ha (not_le.mp hkg) hy
+    · obtain ⟨ky, hky, hacc, hkyt⟩ := Consensus.Goldilocks.Growing.LocalRun.acCatchAt
+        hrun.toLocalRun hc hzk ha (not_le.mp hkg) hy
         hcast.1 (by linarith) hFP
       exact Or.inr (Or.inr ⟨ky, (ACTrace.upTo_acceptAt (A := AC.goldilocksAC sp _)).mpr
         ⟨hm hky, hacc⟩, by change tr.time ky < _; linarith⟩)
@@ -424,7 +426,8 @@ private theorem head_accepted
     have := hdl k' hk'j
     rw [max_eq_left hkg] at this
     exact ⟨k', hk'j, ha', by linarith⟩
-  · obtain ⟨k', hk'j, ha', hlt⟩ := hrun.toLocalRun.acCatchAt hc hwk ha (not_le.mp hkg) hy
+  · obtain ⟨k', hk'j, ha', hlt⟩ := Consensus.Goldilocks.Growing.LocalRun.acCatchAt
+      hrun.toLocalRun hc hwk ha (not_le.mp hkg) hy
       hcall (by linarith) hanc
     exact ⟨k', hk'j, ha', by linarith⟩
 

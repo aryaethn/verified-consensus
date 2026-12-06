@@ -28,7 +28,8 @@ theorem goldilocks_ac_projection_from {sp : AC.ACParams}
     obtain ⟨j, hj, e, he, hev⟩ := hv
     rw [RunTrace.upTo_projAC] at he
     exact ⟨j, hj, e, (AC.upTo_voteAt.mp he).2, hev⟩
-  refine ⟨ac_projection _ _ dg H _ tr proposer
+  refine ⟨ac_projection sp.toParams (goldilocksNode sp) dg H
+      (fun v : AC.Vote sp.n => v.val) tr proposer (ini := ini)
       (fun y _ U _ s Φ t₀ h' => AC.proposal_payload_valid_from _ (h.vstart y).pool y U s Φ t₀ h')
       h.toLocalRun hnc,
     { pool_vote := fun y i σ hy v hv hval => ?_

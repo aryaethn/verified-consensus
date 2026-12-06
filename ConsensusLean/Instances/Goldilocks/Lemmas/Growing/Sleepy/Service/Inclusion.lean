@@ -112,7 +112,8 @@ private theorem ready_record_extends_at {ini}
       obtain ⟨E', hE', hE'r, hEE'⟩ := record_step_at hinv hrun hnc hiy
         (fun k hk => (hj.1 k (by omega)).trans htb) E₁ hE₁ hE₁r
       refine ⟨E', hE', hE'r, hPE₁.imp (·.trans hEE') fun h => h.trans ?_⟩
-      exact hrun.toLocalRun.finalized_mono_on_prefix (hu0.trans hut) hyt (Nat.le_succ i)
+      exact Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix hrun.toLocalRun
+        (hu0.trans hut) hyt (Nat.le_succ i)
         (fun k hk => hj.1 k (by omega))
   exact key j hj₁j le_rfl
 
