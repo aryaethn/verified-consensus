@@ -427,7 +427,7 @@ private theorem time_of_tick {k : Nat} {y : V} {d : Time} (hk : r.2.events[k]? =
 /-- **A reader ready within four delays after an update time ticks there and has joined.** -/
 theorem update_tick (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} {m : Nat}
     (hy : ReadyRead ep r y u) (hdu : updateTime r m ≤ u)
-    (hud : u < updateTime r m + 4 * r.1.ΔAC) :
+    (hud : u ≤ updateTime r m + 4 * r.1.ΔAC) :
     ∃ k, r.2.events[k]? = some (.tick y (updateTime r m)) ∧
       AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
         (updateTime r m) := by
@@ -569,7 +569,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
   have hΔ := r.1.ΔAC_pos
   have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hpivot := pivot_heads r hr hrun hsvc hfr hB hready hhold
-  obtain ⟨k, hk, hjoin⟩ := update_tick hv hy hmu hum
+  obtain ⟨k, hk, hjoin⟩ := update_tick hv hy hmu hum.le
   have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
   have hyd : r.2.point.HonestAt y (updateTime r m) :=
     fun hf => hy.2.2.1 (r.2.faultyAt_mono hmu hf)
@@ -635,7 +635,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
         have hBh := honestBlocks_of_cut hv hPcut (proposal_held_after hv hrun.1.2 hHP hB.slot_pos)
         rw [honestBlocks_root_inj hrun.1 (honestBlocks_of_cut hv hjK hX.1) hBh hXr]
         exact hsm
-      exact walkSteps_iff.mpr (walkSteps_at_read hrun hsvc hk hy hmu hum hjoin (by omega) hKl
+      exact walkSteps_iff.mpr (walkSteps_at_read hrun hsvc hk hy hmu hum.le hjoin (by omega) hKl
         (cutTime_endCut_le hv hu0) hF hbΦ hh1 (readClock hv hk hmu hum) hbm
         (walkPath_domain hrun hfr (h.EventSafety r hrun hsvc hfr) hjK hzE hbc _))
     rcases (hfr y k hcut).1 with hg | ⟨x', hx', hFx'⟩

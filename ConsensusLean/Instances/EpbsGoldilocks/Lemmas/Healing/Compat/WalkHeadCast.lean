@@ -1,0 +1,84 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+
+/-! # Honest HEAD targets are presented walk heads
+
+`tryHead` (Spec/AC.lean) emits `present x`, where `x` is the walk head `H` when every FULL edge
+below `H` is sampled before the slot's deadline, and otherwise the deepest such ancestor (or the
+floor). `HonestHeadPresented` states that the fallback never fires: for every honest emitted HEAD
+there is a pre-cast state `A` (`CastState`) whose walk head `H` is ready in that sense and the
+ballot targets `present H`. `HonestHeadWalkHead` adds, for casts in a fixed-viability window,
+that `H`'s beacon is a viable head of the cast frame or has a viable current-slot child. Both are
+named inputs here. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+
+/-- **Honest HEAD targets are presented walk heads.** For every tally of an honest node that
+emitted a HEAD ballot `a`, some pre-cast state `A` of that cast (`CastState`) has every FULL edge
+below its walk head `H` sampled before the deadline (so `tryHead` does not fall back), and
+`a.target = present H`. -/
+def HonestHeadPresented (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+    q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
+    ∃ A, CastState r y j q a A ∧
+      let sp := Family.params (Reads.atCut r y j)
+      let H := (AC.walk sp A q.frame q.time false).2.1
+      (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
+        ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+          (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
+      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time)
+
+theorem honestHeadPresented_iff {r : (epbsSystem ep V).Run} : HonestHeadPresented r ↔
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+      q ∈ Reads.talliesAt r y j → q.emittedHead = some a → r.2.point.HonestAt y q.time →
+      ∃ A, CastState r y j q a A ∧
+        let sp := Family.params (Reads.atCut r y j)
+        let H := (AC.walk sp A q.frame q.time false).2.1
+        (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
+          ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+            (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
+        a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := Iff.rfl
+
+/-- **Honest HEAD targets are presented walk heads at a viable head, for casts selected by `P`**
+(`P y j`: the cast of `y` in event `j` lies in a window where FG viability is fixed, adv6 §49).
+As `HonestHeadPresented`, and in addition `H`'s beacon is a viable head of the cast frame, or it
+has a current-slot child that is (the fresh-FULL gate case: a FULL child whose envelope came
+after the freeze stops the walk at its PENDING parent, adv6 §50). -/
+def HonestHeadWalkHead (r : (epbsSystem ep V).Run) (P : V → Nat → Prop) : Prop :=
+  ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+    P y j → q ∈ Reads.talliesAt r y j → q.emittedHead = some a →
+    r.2.point.HonestAt y q.time →
+    ∃ A, CastState r y j q a A ∧
+      let sp := Family.params (Reads.atCut r y j)
+      let H := (AC.walk sp A q.frame q.time false).2.1
+      (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
+        ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+          (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
+      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) ∧
+      (AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
+        ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
+          C.slot = sp.slot q.time)
+
+theorem honestHeadWalkHead_iff {r : (epbsSystem ep V).Run} {P : V → Nat → Prop} :
+    HonestHeadWalkHead r P ↔
+    ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+      P y j → q ∈ Reads.talliesAt r y j → q.emittedHead = some a →
+      r.2.point.HonestAt y q.time →
+      ∃ A, CastState r y j q a A ∧
+        let sp := Family.params (Reads.atCut r y j)
+        let H := (AC.walk sp A q.frame q.time false).2.1
+        (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
+          ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+            (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
+        a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) ∧
+        (AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
+          ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
+            C.slot = sp.slot q.time) := Iff.rfl
+
+end Consensus.EpbsGoldilocks
+
+end
