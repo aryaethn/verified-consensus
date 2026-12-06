@@ -445,10 +445,9 @@ theorem restored_named_line_of_older_supporter {r : (epbsSystem ep V).Run} (clea
   exact cast_pending_stamp_of_early_cut hv len hki hBk hkf hKeep
 
 open Classical in
-/-- **An entry below a current-slot honest HEAD is below a current-slot block of the call
-store** (`b.slot = s + 1`), or stamped before the freeze. A row released no earlier than a
-slot-`s + 1` cast and held by `y` before its cast was signed at `ts (s + 1)`, so the supporters'
-early casts target a current-slot block above `E`, which reaches `y` before its cast. -/
+/-- **An entry below a current-slot honest HEAD** (`b.slot = s + 1`): its line is stamped before
+the freeze or below a current-slot block of the call store, or a viable current-slot block of the
+call store is above `P`'s block (adversarial notes §80d). -/
 theorem restored_named_line_of_current_supporter {r : (epbsSystem ep V).Run} (clean : CleanRun r)
     {b₁ : Time} (post : PostStopService r b₁) {v : HeadVote (Fintype.card V)} {i p s : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
@@ -466,16 +465,26 @@ theorem restored_named_line_of_current_supporter {r : (epbsSystem ep V).Run} (cl
     (hm : o.msg = .data (.fg row))
     {b : HeadVote (Fintype.card V)} {k : Nat} (hb : EmittedAt r b k) (hkj : k ≤ j)
     (hbs : b.slot = s + 1) (hEb : RunExtends r ⟨E.root, .pending⟩ b.target)
+    {P : Node} {Bx : Beacon (Fintype.card V)}
+    (hBx : Bx ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree) (hBxr : Bx.root = P.root)
+    (hBxv : ¬ (fgBeforeCall r (r.2.key v.signer) i p).IsViable Bx)
+    (hBxE : (fgBeforeCall r (r.2.key v.signer) i p).Anc Bx E)
+    (hEv : (fgBeforeCall r (r.2.key v.signer) i p).IsViable E)
+    (hEh : ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).h + 1 =
+      (fgBeforeCall r (r.2.key v.signer) i p).hmax)
+    (hETh : ((fgBeforeCall r (r.2.key v.signer) i p).σ E.root).Th = E.root)
     {A : State (Fintype.card V)}
     (hKeep : ∀ e ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.blocks,
       e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) :
     let y := r.2.key v.signer
     let st := fgBeforeCall r y i p
     let sp := Family.params (Reads.atCut r y i)
-    ∀ B ∈ st.tree, st.Anc B E →
+    (∀ B ∈ st.tree, st.Anc B E →
       A.targetStamp ⟨B.root, .pending⟩ <
         Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-      ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C := by
+      ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C) ∨
+    ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.IsViable C ∧
+      st.Anc Bx C ∧ (P.status ≠ .pending → RunExtends r P ⟨C.root, .pending⟩) := by
   sorry
 
 open Classical in
@@ -613,11 +622,13 @@ theorem restored_cast_named_line_before_freeze {r : (epbsSystem ep V).Run} (clea
       (st.σ E.root).h + 1 = st.hmax → (st.σ E.root).Th = E.root →
       (∃ Y ∈ st.tree, ∃ row ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) ∧ row.T = E.root) →
-      ∀ B ∈ st.tree, st.Anc B E →
+      (∀ B ∈ st.tree, st.Anc B E →
         A.targetStamp ⟨B.root, .pending⟩ <
           Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-        ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C := by
-  intro y st sp Bx hBx hBxr _ E hE hBxE _ _ _ ⟨Y, hY, row, hrow, hon, hrT⟩ B hB hBE
+        ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.Anc B C) ∨
+      ∃ C ∈ st.tree, st.Anc st.F C ∧ C.slot = sp.slot q.time ∧ st.IsViable C ∧
+        st.Anc Bx C ∧ (P.status ≠ .pending → RunExtends r P ⟨C.root, .pending⟩) := by
+  intro y st sp Bx hBx hBxr hBxv E hE hBxE hEv hEh hETh ⟨Y, hY, row, hrow, hon, hrT⟩
   have hv := clean.1
   obtain ⟨len, hy, -⟩ := honestHeadAt_iff.mp cast
   have hi : HonestCut r y (i + 1) := ⟨Nat.succ_le_of_lt len, hy⟩
@@ -647,10 +658,10 @@ theorem restored_cast_named_line_before_freeze {r : (epbsSystem ep V).Run} (clea
     push_cast at hm h2
     linarith
   rcases Nat.lt_or_eq_of_le hbs with hlt | heq
-  · exact Or.inl (restored_named_line_of_older_supporter clean post hq hqv cast slot awake
-      restore hE hFE hb (by omega) hEb hKeep B hB hBE)
+  · exact Or.inl fun B hB hBE => Or.inl (restored_named_line_of_older_supporter clean post hq
+      hqv cast slot awake restore hE hFE hb (by omega) hEb hKeep B hB hBE)
   · exact restored_named_line_of_current_supporter clean post hq hqv cast slot awake restore hE
-      hFE hY hrow hon hrT.symm hji hs ho hm hb hkj heq hEb hKeep B hB hBE
+      hFE hY hrow hon hrT.symm hji hs ho hm hb hkj heq hEb hBx hBxr hBxv hBxE hEv hEh hETh hKeep
 
 end Consensus.EpbsGoldilocks.Correct
 
