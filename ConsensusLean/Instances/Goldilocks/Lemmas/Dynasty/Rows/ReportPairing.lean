@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
-import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReportPairing
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReportOrigin
 
 public section
 namespace Consensus.Goldilocks.Dynasty
