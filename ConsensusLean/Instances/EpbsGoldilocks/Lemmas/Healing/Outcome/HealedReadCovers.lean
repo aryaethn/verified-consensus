@@ -319,7 +319,8 @@ private theorem opening_slot_le_of_confirmed_descendant (clean : CleanRun r)
 
 /-- Below the opening, reuse its coverage at the same update. Above it, the older
 writer supplies the score ballots and the opening supplies height for the healed walk.
-Only FULL payload readiness at intervening calls remains an input. -/
+Only payload readiness at intervening calls whose replay target is the exact FULL tip
+remains an input. -/
 theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
@@ -345,7 +346,9 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
       ∀ {en' : LogEntry (params (Reads.atCut r y l))}
         {ℓ' : ACLabel (epbsAC (params (Reads.atCut r y l)))},
       (eventLog r y l)[p']? = some en' → en'.cut = .ac ℓ' →
-      x.status = .full → ∀ C ∈ (eraseFrame ℓ'.frame).tree, C.root = x.root →
+      ∀ {seed : Lock}, seed ∈ (Reads.atCut r y (e + 1)).node.ac.locks →
+      ∀ {w : Node}, { seed with target := w } ∈ en'.acPre.locks → x.status = .full → w = x →
+      ∀ C ∈ (eraseFrame ℓ'.frame).tree, C.root = x.root →
         ReadyPayload C en'.acPre.holds en'.acPre.sampled id) :
     HealedReadCovers r B z := by
   refine healedReadCovers_iff.mpr fun y j k hjk hd hkz hj hk hne => ?_
@@ -511,7 +514,7 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
       ((fgBeforeCall_tree_bounds (r := r) y l p').1 hlX) hFX
     exact recentHealedCall_domain clean drained adm hhigh hs hslt hσ hxseed hhonk hkz hel hlk
       he' hc' hw hxw ⟨eraseBlock X, h.1, h.2, hXr⟩
-      (recentReady hjk hej hd hkz hj hk hreset hxq he hc hU hsel hel hlk he' hc')
+      (recentReady hjk hej hd hkz hj hk hreset hxq he hc hU hsel hel hlk he' hc' hs hw)
 
 end Consensus.EpbsGoldilocks
 
