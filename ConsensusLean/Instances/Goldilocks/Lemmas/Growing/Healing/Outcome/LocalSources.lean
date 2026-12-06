@@ -29,10 +29,12 @@ theorem local_observations
   have haH := hrun.antitone (le_max_right _ _) haHc
   have hk0 := hrun.time_nonneg k
   have hlek : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => hrun.time_mono hq.le
-  obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed hk0 hlek hy hW ha haH
+  obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+    hrun.toLocalRun hk0 hlek hy hW ha haH
   have hdk := hd.trans hi
   have hv := hrun.antitone (hlek d hdk) haH
-  obtain ⟨Es, hEs, hEsr, hEsh⟩ := hrun.toLocalRun.signAt_entry hv hs
+  obtain ⟨Es, hEs, hEsr, hEsh⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+    hrun.toLocalRun hv hs
   have hU := Compose.Growing.honest_blocks_coherent hrun hnc
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun _ h => ⟨y, k, tr.time k, hk0, hlek, hy, h⟩

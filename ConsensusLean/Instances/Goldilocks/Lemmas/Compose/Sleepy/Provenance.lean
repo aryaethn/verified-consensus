@@ -215,7 +215,8 @@ private theorem good_mono {T T' : Set (AC.Blk sp.n (List (FG.Att sp.n)))} {i i' 
 private theorem ac_run {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) :
     ACLocalRun (goldilocksNode sp) H (tr.HonestBlocks H) tr.projAC ini :=
-  ac_projection _ _ dg H _ tr proposer
+  ac_projection sp.toParams (goldilocksNode sp) dg H
+    (fun v : AC.Vote sp.n => v.val) tr proposer (ini := ini)
     (fun y _ => payloadFrom_initial (s₀ := ini y) (requirements_from sp (hrun.vstart y)) y)
     hrun.toLocalRun hnc
 

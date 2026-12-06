@@ -128,6 +128,61 @@ theorem upTo_deadline (hmono : Monotone tr.time) {y : Fin P.n} {k : Nat} (h : tr
     (τ Δ' : Time) : (tr.upTo d).deadline y k τ Δ' = tr.deadline y k τ Δ' := by
   simp only [deadline, upTo_lastWake hmono y h]
 
+/-- Restriction retains the original event supplier, including its auxiliary state. -/
+theorem upTo_groupAtWith {labels : EventLabels A} {y : Fin P.n} {j : Nat} {t : Time}
+    {e : Node.Event A} :
+    (tr.upTo d).GroupAtWith labels y j t e ↔ t ≤ d ∧ tr.GroupAtWith labels y j t e := by
+  constructor
+  · rintro ⟨hne, hcuts, hev⟩
+    have h0 := hcuts 0 (List.length_pos_of_ne_nil hne)
+    have ht : tr.time j = t := h0.2.1
+    have hl := (Trace.upTo_label_eq_some tr).mp h0.2.2.2.2
+    refine ⟨ht ▸ hl.1, hne, fun k hk => ?_, hev⟩
+    obtain ⟨hn, ht, he, hp, hc⟩ := hcuts k hk
+    exact ⟨hn, ht, he, hp, ((Trace.upTo_label_eq_some tr).mp hc).2⟩
+  · rintro ⟨htd, hne, hcuts, hev⟩
+    refine ⟨hne, fun k hk => ?_, hev⟩
+    obtain ⟨hn, ht, he, hp, hc⟩ := hcuts k hk
+    exact ⟨hn, ht, he, hp, (Trace.upTo_label_eq_some tr).mpr ⟨ht ▸ htd, hc⟩⟩
+
+/-- A cut remains in its supplied event group before the horizon. -/
+theorem upTo_inGroupWith {labels : EventLabels A} {y : Fin P.n} {j i : Nat} {t : Time}
+    {e : Node.Event A} (htd : t ≤ d) (h : tr.InGroupWith labels y j i t e) :
+    (tr.upTo d).InGroupWith labels y j i t e :=
+  ⟨upTo_groupAtWith.mpr ⟨htd, h.1⟩, h.2⟩
+
+/-- Restriction preserves the supplied tick calendar through its horizon. -/
+theorem upTo_tickAtWith {labels : EventLabels A} {y : Fin P.n} {j : Nat} {t : Time} :
+    (tr.upTo d).TickAtWith labels y j t ↔ t ≤ d ∧ tr.TickAtWith labels y j t := by
+  simp only [TickAtWith, upTo_groupAtWith, exists_and_left]
+
+/-- Signing ticks retain the supplied engine-event calendar under restriction. -/
+theorem upTo_signTickAtWith {labels : EventLabels A} {y : Fin P.n} {j : Nat} {t : Time} :
+    (tr.upTo d).SignTickAtWith labels y j t ↔ t ≤ d ∧ tr.SignTickAtWith labels y j t := by
+  simp only [SignTickAtWith, upTo_groupAtWith, exists_and_left]
+
+/-- A prefix keeps the same due flag on each retained engine-event tick group. -/
+theorem upTo_signCalendarAtWith {labels : EventLabels A}
+    {H : Time → Set (Fin P.n)} {sign : Fin P.n → Time → Bool}
+    (h : tr.SignCalendarAtWith labels H sign) :
+    (tr.upTo d).SignCalendarAtWith labels H sign := by
+  intro y j t x due hy hg
+  exact h y j t x due hy (upTo_groupAtWith.mp hg).2
+
+/-- An own publication before the horizon keeps the original event supplier. -/
+theorem upTo_ownPublicationAtWith (hmono : Monotone tr.time) {labels : EventLabels A}
+    {y : Fin P.n} {j : Nat} {t : Time} (htd : t ≤ d)
+    (h : tr.OwnPublicationAtWith labels y j t) :
+    (tr.upTo d).OwnPublicationAtWith labels y j t := by
+  obtain ⟨a, hg, hav, hn, j₀, x, f, hg₀, hle, hk⟩ := h
+  have hj : tr.time j = t := (hg.2.1 0 (List.length_pos_of_ne_nil hg.1)).2.1
+  rw [← upTo_state_of_le (y := y) hmono (d := d) (hj ▸ htd)] at hn
+  refine ⟨a, upTo_groupAtWith.mpr ⟨htd, hg⟩, hav, hn, j₀, x, f,
+    upTo_groupAtWith.mpr ⟨htd, hg₀⟩, hle, fun k hk₁ hk₂ => ?_⟩
+  obtain ⟨hnk, b, hb, hl⟩ := hk k hk₁ hk₂
+  exact ⟨hnk, b, hb, (Trace.upTo_label_eq_some _).mpr
+    ⟨(hmono hk₂.le).trans (hj ▸ htd), hl⟩⟩
+
 /-- A group of the prefix is a group of the run at a time `≤ d`, and conversely. -/
 theorem upTo_groupAt (hmono : Monotone tr.time) {proposer : Nat → Fin P.n}
     {dg : Digest (List (FG.Att P.n)) A.Payload} {y : Fin P.n} {j : Nat} {t : Time}

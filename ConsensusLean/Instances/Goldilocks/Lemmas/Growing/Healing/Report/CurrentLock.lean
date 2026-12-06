@@ -189,7 +189,8 @@ private theorem older_lock_prefix_transfer_primed (holder : l.slot < p) :
     rw [Compose.Growing.frame_of_projAC_at hrun hya ha₀] at hAw
     have hrootP := (hPhi.1.rooted.2 P (Frame.viableTree_subset hdomP).1).mono hPhi.2
     rw [Compose.Growing.frame_of_projAC_at hrun hy hc.1] at hrootP
-    have hroot := hrun.toLocalRun.finalized_mono_on_prefix (hrun.time_nonneg i) hy hai.le
+    have hroot := Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix
+      hrun.toLocalRun (hrun.time_nonneg i) hy hai.le
       (fun k hk => hrun.time_mono hk.le)
     rw [Node.frame_eq, Store.toFrame_F] at hAw hrootP
     exact hBA.trans (hAw.trans (hroot.trans hrootP))

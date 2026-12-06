@@ -91,6 +91,18 @@ noncomputable def OnBlockLaw.dynasty {P : Params} {ACP : Type}
     full.toStore = st ∧ Dynasty.Store.onBlock encode full B = some next ∧ next.toStore = st'
   refuse st B := ∃ full : Dynasty.Store P ACP R,
     full.toStore = st ∧ Dynasty.Store.onBlock encode full B = none
+  preAttest y t ℓ :=
+    (∃ B acc, ℓ = .block B acc ∧ B.proposer = y ∧ P.slotTime B.slot = t) ∨
+      ∃ a, ℓ = .attestation a
+  reachable a := Relation.ReflTransGen (fun st st' =>
+    (∃ full next : Dynasty.Store P ACP R, ∃ B,
+      full.toStore = st ∧ Dynasty.Store.onBlock encode full B = some next ∧
+        next.toStore = st') ∨ ∃ att, st' = st.onAttestation att) (Store.init a)
+  initial _ := .refl
+  accept_reachable _ _ B _ hr hb := by
+    obtain ⟨full, next, hs, hb, hs'⟩ := hb
+    exact hr.tail (Or.inl ⟨full, next, B, hs, hb, hs'⟩)
+  attestation_reachable _ _ att hr := hr.tail (Or.inr ⟨att, rfl⟩)
   accept_shape st B st' h := by
     obtain ⟨full, next, rfl, hb, rfl⟩ := h
     obtain ⟨pr, σ', hp, hn, hs, ha, ht, rfl⟩ := Dynasty.Store.onBlock_eq_some hb

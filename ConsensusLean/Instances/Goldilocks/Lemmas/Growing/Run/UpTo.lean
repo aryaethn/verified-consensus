@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Run
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 
 public section
@@ -31,6 +32,29 @@ open AC (ACParams Payload)
 variable {sp : ACParams} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp}
+
+/-- Restriction preserves the selected execution law and original native event supplier. -/
+theorem GoldilocksRunWith.upTo {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    (h : Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    {d : Time} (hd : 0 ≤ d) :
+    Consensus.Goldilocks.GoldilocksRunWith law labels proposer dg (H d) (tr.upTo d) ini :=
+  { toLocalRun := h.toLocalRun.upTo hd
+    genesis_root_ok := h.genesis_root_ok
+    vstart := h.vstart }
+
+/-- A selected-law store invariant holds at every honest held-state observation. -/
+theorem _root_.Consensus.Goldilocks.Healing.Growing.fg_reachable_atWith
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    (hrun : Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
+    (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) :
+    law.reachable (goldilocksNode sp).genesisPayload (tr.state y i).fg := by
+  have h := Compose.fg_reachableWith (hrun.upTo ht).toLocalRun hy i
+  rwa [Trace.upTo_state tr y hle] at h
 
 /-- **Retention.** The prefix through `d` of a run under growing faults is a static run for the
 validators honest at `d` (`0 ≤ d`: they were honest at the start), from the same starts. -/

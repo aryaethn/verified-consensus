@@ -308,6 +308,7 @@ theorem mid_fgGood (t j : Nat) :
     have m1 := mid_ac (g 0 _ rfl)
     have m2 := mid_ac (g 1 _ rfl)
     have m3 := (mid_step (g 2 _ rfl)).2.1
+    change (tickMid N1 dg1 (4 * (k + 1)) 2).fg.onBlock (blk (k + 1)) = some _ at m3
     rw [m2, m1, tickMid_zero, hob, Option.some.injEq] at m3
     have h3 : FGGood (tickMid N1 dg1 (4 * (k + 1)) 3).fg (k + 1) := m3 ▸ hfg'
     have h4 := fgGood_cutStep (mid_step (g 3 _ rfl)) (by simp) h3
