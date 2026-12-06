@@ -28,7 +28,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 
 /-- **The deadline tick's first entry emits the HEAD of a deadline cast.** In a run healthy from
 `g` before the cast's previous slot, a HEAD cast at its slot's deadline is cast by the first
-entry (the tick call) of a tick event, from that entry's erased pre-state. -/
+entry (the tick call) of a tick event, from a state recorded by the cast's `WalkInput` whose
+payload pools are that entry's pre-state pools. -/
 theorem deadline_head_tick_entry (hv : (epbsSystem ep V).Valid r) {g : Time}
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
@@ -42,7 +43,8 @@ theorem deadline_head_tick_entry (hv : (epbsSystem ep V).Valid r) {g : Time}
       r.2.events[j]? = some (.tick y q.time) ∧ (eventLog r y j)[0]? = some use ∧
       use.cut = .ac ℓ ∧ q.frame = eraseFrame ℓ.frame ∧
       em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a ∧
-      A = eraseState use.acPre ∧ r.1.awake y q.time ∧
+      WalkInput sp q false A ∧ A.envelopes = use.acPre.envelopes ∧
+      A.observations = use.acPre.observations ∧ r.1.awake y q.time ∧
       q.time = 4 * r.1.ΔAC * a.slot + r.1.ΔAC := by
   intro sp
   have hΔ := r.1.ΔAC_pos
@@ -106,10 +108,10 @@ theorem deadline_head_tick_entry (hv : (epbsSystem ep V).Valid r) {g : Time}
   have hemz : em ∈ (⟨.tick, f, z.2⟩ : Goldilocks.ACLabel (epbsAC sp)).emits := by
     change em ∈ z.2
     rw [hz]; exact hem
-  obtain ⟨self', A', q', hem', hpost, hrp', hq'v, hq'Φ, hq't, -⟩ :=
+  obtain ⟨self', A', q', hem', hpost, hrp', hq'v, hq'Φ, hq't, hW', -⟩ :=
     eventLog_head_tally hv (List.mem_of_getElem? huse) hcut hemz hmv
   obtain ⟨⟨q0, hrp0⟩, hE0, hO0, -⟩ := AC.tryHead_readPoint hem
-  obtain ⟨-, -, -, xs, hxs⟩ := AC.tryHead_readPoint hem'
+  obtain ⟨-, hE', hO', xs, hxs⟩ := AC.tryHead_readPoint hem'
   have hA' : A'.tallies = use.acPre.tallies := by
     have := hrp'.symm.trans hrp0
     rw [hu]
@@ -129,9 +131,11 @@ theorem deadline_head_tick_entry (hv : (epbsSystem ep V).Valid r) {g : Time}
   subst hqq
   have hva : v = a := Option.some.inj (hq'v.symm.trans hqa)
   subst hva
-  refine ⟨use, ⟨.tick, f, z.2⟩, A₀, L.key, em, htick, huse, hcut, hq'Φ, ?_, hmv, ?_, haw, hT⟩
-  · rw [hq'Φ]; exact hem
-  · rw [hu]
+  refine ⟨use, ⟨.tick, f, z.2⟩, A', self', em, htick, huse, hcut, hq'Φ, ?_, hmv, hW',
+    ?_, ?_, haw, hT⟩
+  · rw [hq'Φ, hq't]; exact hem'
+  · rw [← hE', hE0, hu]; rfl
+  · rw [← hO', hO0, hu]; rfl
 
 /-- **A deadline HEAD cast targets its presented walk head.** In a run healthy from `g` before
 the cast's previous slot, the deadline tick's pre-state holds only samples taken strictly before
@@ -146,7 +150,8 @@ theorem honestHead_presented_deadline (hv : (epbsSystem ep V).Valid r) {g : Time
     (ht : let sp := Family.params (Reads.atCut r y j)
       q.time = sp.ts (sp.slot q.time) + sp.Δ) :
     let sp := Family.params (Reads.atCut r y j)
-    ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
+    ∃ A, WalkInput sp q false A ∧
+      (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
       let H := (AC.walk sp A q.frame q.time false).2.1
       (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
         ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
@@ -154,7 +159,7 @@ theorem honestHead_presented_deadline (hv : (epbsSystem ep V).Valid r) {g : Time
       a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := by
   intro sp
   have hΔ := r.1.ΔAC_pos
-  obtain ⟨use, ℓ, A, self, em, htick, huse, hcut, hΦ, hem, hm, rfl, haw, hT⟩ :=
+  obtain ⟨use, ℓ, A, self, em, htick, huse, hcut, hΦ, hem, hm, hW, hE, hO, haw, hT⟩ :=
     deadline_head_tick_entry hv hH hq hqa hg hs ht
   obtain ⟨-, -, -, -, -, -, hRoot, -⟩ := walkInput_of_head_cast_lower r hv hq hqa
   -- the tick's pre-state samples are strictly older than the tick
@@ -168,42 +173,64 @@ theorem honestHead_presented_deadline (hv : (epbsSystem ep V).Valid r) {g : Time
   obtain ⟨k, hkj, hkt, hkeq⟩ :=
     tick_state_preCut hv htick hnr (lt_of_le_of_lt (le_max_right g 0) hpos)
   have hjl := (List.getElem?_eq_some_iff.mp htick).1
-  have hS : ∀ b u, (b, u) ∈ use.acPre.observations → u < q.time := by
+  have hS : ∀ b u, (b, u) ∈ A.observations → u < q.time := by
     intro b u hu
-    rw [(tick_first_payload_state hv htick haw huse).2.1, ← hkeq] at hu
+    rw [hO, (tick_first_payload_state hv htick haw huse).2.1, ← hkeq] at hu
     exact (sample_time_le_cut r.2 hv y (by omega) hu).trans_lt hkt
-  have lift : ∀ C, ReadyPayload C (eraseState use.acPre).holds (eraseState use.acPre).sampled id →
-      ReadyPayload C (eraseState use.acPre).holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
-        (⟨E.slot, E.root, E.payload⟩, u) ∈ (eraseState use.acPre).observations) id := by
+  have lift : ∀ C, ReadyPayload C A.holds A.sampled id →
+      ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+        (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id := by
     rintro C ⟨P, hP, hb, u, hu⟩
     exact ⟨P, hP, hb, u, (hS _ u hu).trans_eq ht, hu⟩
+  have erase : ∀ C, ReadyPayload C (eraseState use.acPre).holds (eraseState use.acPre).sampled id →
+      ReadyPayload C A.holds A.sampled id := by
+    rintro C ⟨P, ⟨e, he⟩, hb, u, hu⟩
+    exact ⟨P, ⟨e, hE ▸ he⟩, hb, u, hO ▸ hu⟩
   have hready : ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩
-      (AC.walk sp (eraseState use.acPre) q.frame q.time false).2.1 →
-      ReadyPayload C (eraseState use.acPre).holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
-        (⟨E.slot, E.root, E.payload⟩, u) ∈ (eraseState use.acPre).observations) id := by
+      (AC.walk sp A q.frame q.time false).2.1 →
+      ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+        (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id := by
     intro C hC hpath
     refine lift C ?_
     by_cases heq : (⟨C.root, .full⟩ : Node) =
-        (AC.walk sp (eraseState use.acPre) q.frame q.time false).2.1
+        (AC.walk sp A q.frame q.time false).2.1
     · obtain ⟨B, hB, hBr, hBready⟩ :=
-        AC.walk_full sp (eraseState use.acPre) q.frame q.time false false (by rw [← heq])
+        AC.walk_full sp A q.frame q.time false false (by rw [← heq])
       obtain rfl : B = C := hRoot hB hC (hBr.trans (by rw [← heq]))
       exact hBready
     · rw [hΦ] at hC hpath heq
-      exact armed_call_ready_below hv huse hcut hpath heq C hC .refl
-  exact ⟨eraseState use.acPre, ⟨self, em, hem, hm⟩,
+      exact erase C (armed_call_ready_below hv huse hcut hpath heq C hC .refl)
+  exact ⟨A, hW, ⟨self, em, hem, hm⟩,
     AC.tryHead_target_walkHead hem hm (Or.inr hready)⟩
 
-/-- **Honest HEAD targets are presented walk heads in a healthy run**: a cast before its slot's
-deadline by `tryHead`'s guard, a cast at the deadline by `honestHead_presented_deadline`. -/
+/-- **Honest HEAD targets are presented walk heads in a healthy run, on a state recorded by the
+cast's `WalkInput`**: a cast before its slot's deadline by `tryHead`'s guard, a cast at the
+deadline by `honestHead_presented_deadline`. -/
+theorem honestHeadPresented_walkInput (hv : (epbsSystem ep V).Valid r) {g : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hg : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat)) (hs : 0 < a.slot) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ A, WalkInput sp q false A ∧
+      (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) ∧
+      let H := (AC.walk sp A q.frame q.time false).2.1
+      (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ H →
+        ReadyPayload C A.holds (fun E => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+          (⟨E.slot, E.root, E.payload⟩, u) ∈ A.observations) id) ∧
+      a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) := by
+  obtain ⟨A, -, -, -, htimeout, -, -, hW, -, -, -, -, ⟨self, em, hem, hm⟩, -⟩ :=
+    walkInput_of_head_cast_lower r hv hq hqa
+  rcases lt_or_eq_of_le htimeout with hlt | heq
+  · exact ⟨A, hW, ⟨self, em, hem, hm⟩, AC.tryHead_target_walkHead hem hm (Or.inl hlt)⟩
+  · exact honestHead_presented_deadline hv hH hq hqa hg hs heq
+
 theorem honestHeadPresented_of_healthy (hv : (epbsSystem ep V).Valid r) {g : Time} :
     HonestHeadPresented r g := by
   rw [honestHeadPresented_iff]
   intro hH y j q a hq hqa _ hg hs
-  obtain ⟨-, -, -, -, htimeout, -⟩ := walkInput_of_head_cast_lower r hv hq hqa
-  rcases lt_or_eq_of_le htimeout with hlt | heq
-  · exact honestHead_presented_early hv hq hqa hlt
-  · exact honestHead_presented_deadline hv hH hq hqa hg hs heq
+  obtain ⟨A, -, hrest⟩ := honestHeadPresented_walkInput hv hH hq hqa hg hs
+  exact ⟨A, hrest⟩
 
 end Consensus.EpbsGoldilocks
 

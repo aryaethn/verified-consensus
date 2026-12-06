@@ -6,7 +6,11 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
@@ -202,6 +206,77 @@ theorem walk_beacon_viable_or_gate {sp : Goldilocks.AC.ACParams} {q : Tally sp.n
   exact hv
 
 open Goldilocks.AC (ACParams ETime) in
+/-- The finalized floor is in the recorded voter domain. If the restricted tree is nonempty,
+its viable witness has either an early receipt inherited by the floor or a current-slot
+descendant that also selects the floor. Otherwise the voter uses the whole frame. -/
+theorem floor_in_voter_domain {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
+    (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq)) (hΦ : FrameOK q.frame)
+    (hV : q.frame.viableHeads.Nonempty)
+    (hEarly : ∀ W ∈ q.frame.tree, A.targetStamp ⟨W.root, .pending⟩ <
+      ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) →
+      A.targetStamp ⟨q.frame.F.root, .pending⟩ <
+        ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time))) :
+    dq ⟨q.frame.F.root, .pending⟩ := by
+  classical
+  let S := voterSet sp A q.frame q.time
+  have hFloor : q.frame.F ∈ q.frame.viableTree (voterDomainSet sp A q.frame q.time) := by
+    rw [voterDomainSet_eq]
+    by_cases h : q.frame.viableTree S = ∅
+    · rw [ite_eq_left h]
+      obtain ⟨W, hW⟩ := hV
+      have hWt := hΦ.viableHeads_subset hW
+      exact Frame.mem_viableTree_iff.mpr ⟨hΦ.rooted.1, .refl, W, hWt, hW, hΦ.rooted.2 W hWt⟩
+    · rw [ite_eq_right h]
+      obtain ⟨X, hX⟩ := Set.nonempty_iff_ne_empty.mpr h
+      obtain ⟨W, hWS, hWV, hXW⟩ := Frame.viableTree_witness hX
+      have hFW := (Frame.mem_viableTree_iff.mp hX).2.1.trans hXW
+      have hF : q.frame.F ∈ S := by
+        obtain ⟨hWt, hWtime | ⟨C, hCt, hCs, hWC⟩⟩ := voterSet_iff.mp hWS
+        · exact voterSet_iff.mpr ⟨hΦ.rooted.1, Or.inl (hEarly W hWt hWtime)⟩
+        · exact voterSet_iff.mpr ⟨hΦ.rooted.1, Or.inr ⟨C, hCt, hCs, hFW.trans hWC⟩⟩
+      exact Frame.mem_viableTree_iff.mpr ⟨hF, .refl, W, hWS, hWV, hFW⟩
+  refine (walkDomain_voter_iff hA hq _).mpr
+    ⟨⟨q.frame.F, hFloor, rfl, Or.inl rfl⟩, Or.inr (Or.inl (by simp)), ?_⟩
+  intro _ _ _ h
+  cases (congrArg Node.status h)
+
+open Goldilocks.AC (ACParams) in
+/-- The recorded anchor is the floor or comes from an unexpired stored lock. In the lock case
+the anchor is below its unlocked target and inherits unlock's comparison to any line with
+support from at least half the committee when the lock predates the batch. -/
+theorem voter_anchor_lock {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
+    (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq))
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree) :
+    let s := sp.slot q.time
+    let U := AC.unlock sp A q.frame q.time q.heads (s - 1)
+    aq = ⟨q.frame.F.root, .pending⟩ ∨ ∃ l ∈ U.locks, Extends q.frame aq l.target ∧
+      ∃ L ∈ A.locks, s ≤ L.expiry ∧ l.slot = L.slot ∧
+        (l.target = ⟨q.frame.F.root, .pending⟩ ∨ Extends q.frame l.target L.target) ∧
+        ∀ b : Node, Extends q.frame ⟨q.frame.F.root, .pending⟩ b →
+          ∀ H : Finset (Fin sp.n), sp.committeeSize ≤ 2 * H.card →
+            (∀ k ∈ H, ∃ v ∈ q.heads.support, v ∈ q.heads.held ∧ v.signer = k ∧
+              Extends q.frame b v.target) → L.slot < s - 1 →
+            Extends q.frame b aq ∨ Extends q.frame aq b := by
+  intro s U
+  have ha := walk_head_eq hA hq
+  have ha' : aq = AC.anchor sp U q.frame q.time := by rw [ha.2.1, ← ha.1]
+  rcases AC.anchor_cases (A := U) (sp := sp) (Φ := q.frame) (t := q.time) with hf | ⟨m, hm, hma⟩
+  · exact Or.inl (ha'.trans hf)
+  obtain ⟨l, hl, -, -, -, -, -, -, hml⟩ := AC.mem_live hm
+  obtain ⟨k, hk, hlk, -, -, hkeep, hmove⟩ := AC.unlock_locks hl
+  obtain ⟨L, hL, he, -, hkL, -, -, -, hkT⟩ := AC.mem_live hk
+  have hal : Extends q.frame aq l.target := (hma.trans ha'.symm) ▸ hml
+  refine Or.inr ⟨l, hl, hal, L, hL, he, hlk.trans hkL, ?_, ?_⟩
+  · rcases lt_or_ge k.slot (s - 1) with hb | hb
+    · exact (hmove hb).imp_right fun ⟨_, rfl, _, h, _⟩ => h.trans hkT
+    · exact Or.inr (hkeep hb ▸ hkT)
+  · intro b hFb H hH hVotes hLt
+    have hls : l.slot < s - 1 := (hlk.trans hkL).symm ▸ hLt
+    exact comparable_of_extends hRoot (AC.unlock_comparable hRoot hFb H hH hVotes hl hls) hal
+
+open Goldilocks.AC (ACParams ETime) in
 open Classical in
 /-- An older nonviable split has a usable binding status. Follow the first edge towards a
 selected viable witness. A current-slot continuation supplies the stamp waiver; otherwise
@@ -275,6 +350,48 @@ theorem older_binding_in_voter_domain {sp : ACParams} {q : Tally sp.n}
   | pending => exact hs.2.2.elim
   | full => exact Or.inl hsDomain
   | empty => exact Or.inr hsDomain
+
+/-- **Cast viability from the non-floor anchor case.** The logged receipt state supplies
+availability and the finalized-floor case as facts about the recorded domain. The walk itself
+may be replayed on the presentation state, without identifying its receipt pools with the
+logged state's. -/
+theorem walk_beacon_viable_or_gate_of_receipts {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a) (hs : 0 < a.slot)
+    (hV : q.frame.viableHeads.Nonempty)
+    (hLock : ∀ aq dq, q.walkDomain = some (aq, dq) → aq ≠ ⟨q.frame.F.root, .pending⟩ →
+      dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∀ A, WalkInput sp q false A →
+      let H := AC.beacon sp q.frame (AC.walk sp A q.frame q.time false).2.1
+      H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+        C.parent = some H.root ∧ C.slot = sp.slot q.time := by
+  intro sp A hA
+  have hD : ∃ aq dq, (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
+      some (aq, dq) := ⟨_, _, rfl⟩
+  rw [hA] at hD
+  obtain ⟨aq, dq, hD⟩ : ∃ aq dq, q.walkDomain = some (aq, dq) := hD
+  obtain ⟨R, hR, -, hready, hEarly⟩ := walkHeadReceipts hv hq hqa hs
+  have hΦ := deadline_cast_frame_ok hv hq hqa
+  obtain ⟨-, -, hslot, -, _⟩ := walkInput_of_head_cast r hv hq hqa
+  have hslots : ∀ B ∈ q.frame.tree, B.slot ≤ sp.slot q.time :=
+    hslot ▸ cast_frame_slot_le hv hq hqa
+  obtain ⟨e, he, -⟩ := cast_event r hv hq hqa
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  have hKeep := (tally_frame_retained r.2 hv y j hj q hq).2
+  have hBind : BoundTree q.frame.tree := by
+    have hB := boundTree_erase
+      (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+    exact boundTree_iff.mpr fun B hB' C hC => boundTree_iff.mp hB B (hKeep hB') C (hKeep hC)
+  apply walk_beacon_viable_or_gate hA hD hΦ.finite hΦ.coherent hslots
+  · by_cases hf : aq = ⟨q.frame.F.root, .pending⟩
+    · subst aq
+      exact ⟨floor_in_voter_domain hR hD hΦ hV
+        (fun W hW hw => (hEarly W hW hw).1 _ hΦ.rooted.1 (hΦ.rooted.2 W hW)), Or.inl rfl⟩
+    · exact hLock aq dq hD hf
+  · exact fun _ hB hd hnv hold =>
+      older_binding_in_voter_domain hR hD hΦ.coherent hBind hready hEarly hB hd hnv hold
 
 end Consensus.EpbsGoldilocks
 
