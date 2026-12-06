@@ -11,6 +11,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.InheritedLockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -256,7 +257,8 @@ theorem dq_full_of_priorWalk {y : V} {j : Nat} (hv : (epbsSystem ep V).Valid r)
     Or.inr (Or.inr (Or.inl hstamp)), hfresh⟩
 
 /-- Resolve a retained pre-cut anchor by the previous slot's native HEAD walk, or return
-the indexed confirmation which superseded that walk's lock. -/
+the indexed confirmation which superseded that walk's lock. An older optimistic writer reads
+the preceding batch; an older regular writer reads the batch two slots back. -/
 theorem priorWalk_start_or_later_write {g hi : Time} {s M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g hi)
     (hWindow : FrameWindow r (slotStart r s) hi M top J)
@@ -267,10 +269,12 @@ theorem priorWalk_start_or_later_write {g hi : Time} {s M : Nat} {top : Prop}
     (hjh : evtTime r j ≤ hi) (hg : g ≤ slotStart r (a.slot - 1)) (hs : 0 < a.slot)
     {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
     (hf : aq ≠ ⟨q.frame.F.root, .pending⟩) (hroot : ∃ B ∈ q.frame.tree, B.root = aq.root)
-    {L : Lock} (hL : L ∈ (Reads.atCut r y j).node.ac.locks) (haL : Extends q.frame aq L.target) :
+    {L : Lock} (hL : L ∈ (Reads.atCut r y j).node.ac.locks) (hLs : L.slot ≠ a.slot)
+    (haL : Extends q.frame aq L.target) :
     (dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) ∨
       ∃ i p x, slotStart r s ≤ evtTime r i ∧ i < j ∧ WrittenBy r L (j + 1) y i p x ∧
-        (p.kind = .optimistic → L.fast = true) := by
+        ((p.kind = .optimistic ∧ L.fast = true ∧ L.slot + 1 = a.slot) ∨
+          (p.kind = .regular ∧ L.slot + 2 = a.slot)) := by
   have hv := hh.1.1
   have htime := (head_cast_sends hv hq hqa).2.1
   have hyj : r.2.point.HonestAt y (evtTime r j) := htime ▸ hy
@@ -283,8 +287,58 @@ theorem priorWalk_start_or_later_write {g hi : Time} {s M : Nat} {top : Prop}
   rcases priorWalk_retained_at_cast hv he hc hV hij hq hqa (by rw [hslot]; omega) hyj
       hL rfl rfl (LocalExtends.refl L.target) with h | ⟨U, self, hW, -, -, -, k, hk, -, -, hLk⟩
   · obtain ⟨i', p', x, hii', hi'j, hw, hopt⟩ := h
-    exact Or.inr ⟨i', p', x, hil.trans (Family.evtTime_le_evtTime hv hii' (hi'j.trans hj)),
-      hi'j, hw, hopt⟩
+    have hmono := Family.evtTime_le_evtTime hv hii' (hi'j.trans hj)
+    have hi0 : 0 ≤ evtTime r i := by
+      unfold slotStart at hil
+      exact le_trans (by positivity : 0 ≤ 4 * r.1.ΔAC * (s : Int)) hil
+    have hprev : slotStart r (a.slot - 1) ≤ evtTime r i :=
+      (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y i)) hi0
+        (↑(a.slot - 1 : Nat))).mpr (by rw [hslot])
+    have hlo := hprev.trans hmono
+    have hhi := (Family.evtTime_le_evtTime hv hi'j.le hj).trans (head_cast_sends hv hq hqa).2.2.2
+    obtain ⟨-, hi'l, -, hp', hps, -, hconf, -⟩ := writtenBy_iff.mp hw
+    have hpt : p'.time = evtTime r i' := (tally_frame_retained r.2 hv y i' hi'l p' hp').1
+    refine Or.inr ⟨i', p', x, hil.trans hmono, hi'j, hw, ?_⟩
+    have hΔ' : 0 ≤ 4 * r.1.ΔAC := by positivity
+    have ha' : ((a.slot - 1 : Nat) : Int) = (a.slot : Int) - 1 := by omega
+    unfold slotStart at hlo
+    rw [ha', mul_sub, mul_one] at hlo
+    rcases Compat.confirms_iff.mp hconf with ⟨hr, -⟩ | ⟨ho, -⟩
+    · obtain ⟨-, -, -, -, C, hC, -⟩ := Family.regular_event hv y hp' hr
+      have ht : p'.time = 4 * r.1.ΔAC * ((p'.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC :=
+        (AC.regTally_iff.mp hC).1
+      rw [hpt, hps, Nat.cast_add, Nat.cast_one, mul_add, mul_one] at ht
+      refine Or.inr ⟨hr, ?_⟩
+      apply Nat.le_antisymm
+      · by_contra! hgt
+        have hle : (a.slot : Int) ≤ (L.slot : Int) + 1 := by omega
+        have hm := mul_le_mul_of_nonneg_left hle hΔ'
+        rw [mul_add, mul_one] at hm
+        linarith only [hm, hhi, ht, hΔ]
+      · by_contra! hlt
+        have hle : (L.slot : Int) + 2 ≤ (a.slot : Int) - 1 := by omega
+        have hm := mul_le_mul_of_nonneg_left hle hΔ'
+        rw [mul_add, mul_sub, mul_one] at hm
+        linarith only [hm, hlo, ht, hΔ]
+    · have hO := AC.optTally_iff.mp (Family.optimistic_event hv y hp' ho)
+      have ht : p'.time < 4 * r.1.ΔAC * p'.slot + 2 * r.1.ΔAC := hO.2.1
+      have h0 : 0 ≤ p'.time := hpt.symm ▸ hi0.trans hmono
+      have ht₀ : 4 * r.1.ΔAC * p'.slot ≤ p'.time :=
+        (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y i')) h0
+          (p'.slot : Int)).mpr (by rw [hO.1])
+      rw [hps, hpt] at ht ht₀
+      refine Or.inl ⟨ho, hopt ho, ?_⟩
+      apply Nat.le_antisymm
+      · by_contra! hgt
+        have hle : (a.slot : Int) + 1 ≤ L.slot := by omega
+        have hm := mul_le_mul_of_nonneg_left hle hΔ'
+        rw [mul_add, mul_one] at hm
+        linarith only [hm, hhi, ht₀, hΔ]
+      · by_contra! hlt
+        have hle : (L.slot : Int) + 2 ≤ a.slot := by omega
+        have hm := mul_le_mul_of_nonneg_left hle hΔ'
+        rw [mul_add] at hm
+        linarith only [hm, hlo, ht, hΔ]
   have hpath := runExtends_trans (runExtends_of_tally hv hj hyj hq haL) hLk
   have hp := (List.getElem?_eq_some_iff.mp he).1
   have hΦ := deadline_cast_frame_ok hv hq hqa
@@ -297,6 +351,30 @@ theorem priorWalk_start_or_later_write {g hi : Time} {s M : Nat} {top : Prop}
   change evtTime r i ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) + r.1.ΔAC at hclock
   rw [hcast] at hclock
   exact Or.inl ⟨hP, Or.inr (dq_full_of_priorWalk hv hq hqa hA hij he hW hclock hWV hΦ hd hP hdom)⟩
+
+/-- A regular writer after the prior walk reads the batch two slots back. Its ballot slot
+can precede the frame window even though the writer is inside the window. -/
+theorem deadline_walk_start_or_gate_of_later_regular {g hi : Time} {s M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g hi)
+    (hWindow : FrameWindow r (slotStart r s) hi M top J)
+    (hslack : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s) (hhi : hi ≤ r.2.horizon)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : slotStart r (s + 1) ≤ evtTime r j)
+    (hjh : evtTime r j ≤ hi) (hg : g ≤ slotStart r (a.slot - 1)) (hs : 0 < a.slot)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    (hf : aq ≠ ⟨q.frame.F.root, .pending⟩) (hroot : ∃ B ∈ q.frame.tree, B.root = aq.root)
+    {L : Lock} (hL : L ∈ (Reads.atCut r y j).node.ac.locks) (haL : Extends q.frame aq L.target)
+    {i : Nat} {p : Tally (Fintype.card V)} {x : Node}
+    (hil : slotStart r s ≤ evtTime r i) (hij : i < j)
+    (hw : WrittenBy r L (j + 1) y i p x) (hreg : p.kind = .regular) (hLs : L.slot + 2 = a.slot) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∀ A, WalkInput sp q false A →
+      (dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) ∨
+        let H := AC.beacon sp q.frame (AC.walk sp A q.frame q.time false).2.1
+        H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+          C.parent = some H.root ∧ C.slot = sp.slot q.time := by
+  sorry
 
 end Consensus.EpbsGoldilocks
 
