@@ -356,6 +356,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Netwo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Operations
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PoolAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalPrefixFG
@@ -364,6 +365,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Propo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalSlot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PublicationInventory
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.QueueRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAuth
@@ -371,6 +373,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SignedRowService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SourceRelease
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedAdmissionTags
