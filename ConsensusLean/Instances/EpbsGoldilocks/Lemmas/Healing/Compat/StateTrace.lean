@@ -386,10 +386,11 @@ private theorem ACTrace.fg_lists {sp : Goldilocks.AC.ACParams}
 theorem eventLog_fg_fields {y : V} {j : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
     (he : e ∈ eventLog r y j) {f} (hf : e.cut = .fg f) :
     e.acPost.locks = e.acPre.locks ∧ e.acPost.heads = e.acPre.heads ∧
-      e.acPost.blocks = e.acPre.blocks ∧ e.acPost.envelopes = e.acPre.envelopes := by
+      e.acPost.blocks = e.acPre.blocks ∧ e.acPost.envelopes = e.acPre.envelopes ∧
+      e.acPost.restartTime = e.acPre.restartTime := by
   have h := (acTrace_atCut (r := r) y j).fg_lists he hf
   simp only [logLists, Prod.mk.injEq] at h
-  exact ⟨h.1, h.2.2.2.1, h.2.2.1, h.2.2.2.2.1⟩
+  exact ⟨h.1, h.2.2.2.1, h.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2⟩
 
 /-- **Fold an invariant of the tracked AC fields forward through an event's call log**: it holds
 before every entry when it holds at the start of the event and each entry carries it from its
