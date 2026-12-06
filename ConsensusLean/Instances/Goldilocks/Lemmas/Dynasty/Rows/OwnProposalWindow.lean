@@ -3,6 +3,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacemen
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ReceivingWitness
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalLocks
 
 public section
 
@@ -165,6 +168,91 @@ theorem ownProposalAt_accepted_window_witness
   have he' := (Trace.upTo_callAt _).mpr ⟨le_rfl, he⟩
   exact ⟨ell, he, hb, (AC.accept_new (S.params (pubOf E) hn) hr.localRun hy
     ⟨ell, he', hb⟩).1 ell he', ht, bound⟩
+
+/-- Native proposal chronology discharges the first optimistic transfer's
+no-newer-lock input at the receiving proposal, not as an endpoint assumption. -/
+theorem optimistic_next_proposal_of_early_call
+    (hv : rho.ExecutionValid)
+    {ι : Type} {K : QuorumFamily ι (Fintype.card V)}
+    {law : OnBlockLaw (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))}
+    {labels : RunTrace.EventLabels (goldilocksNode (S.params (pubOf E) hn))}
+    {proposer : Nat → Fin (Fintype.card V)} {ini acini}
+    {ownOrigin : Fin (Fintype.card V) → Nat → Blk (S.params (pubOf E) hn) → Prop}
+    {H : Time → Set (Fin (Fintype.card V))}
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn) H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Growing.GoldilocksRunWith law labels proposer
+      (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) H
+      (projectedTrace S P rho hn) ini ownOrigin)
+    {CK : AC.CommitteeDict (Fintype.card V)}
+    (hac : AC.Growing.ACRun proposer (projectedTrace S P rho hn).projAC H
+      ((projectedTrace S P rho hn).HonestBlocksAt H) acini)
+    (hPK : AC.CommitteePAt CK (projectedTrace S P rho hn).projAC H)
+    (hsize : ∀ s, (CK.committee s).ncard = (S.params (pubOf E) hn).committeeSize)
+    (hinput : ∀ v j src a, v ∈ H ((projectedTrace S P rho hn).time j) →
+      (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some a))) →
+      let σ := ((projectedTrace S P rho hn).state v j).fg.σ
+        (((projectedTrace S P rho hn).state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {lo hi g : Time} {M s : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
+    (hframe : Generic.FrameWindow (projectedTrace S P rho hn) H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi (projectedTrace S P rho hn) H)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
+      lo ≤ (projectedTrace S P rho hn).time j → (projectedTrace S P rho hn).time j ≤ hi →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
+    (hsync : SyncACAt (goldilocksNode (S.params (pubOf E) hn)) H
+      ((projectedTrace S P rho hn).HonestBlocksAt H)
+      g ((S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ)
+      (projectedTrace S P rho hn).projAC)
+    (hcatch : ∀ w kw B, w ∈ H ((projectedTrace S P rho hn).time kw) →
+      (projectedTrace S P rho hn).projAC.AcceptAt w kw B →
+      (projectedTrace S P rho hn).time kw < AC.gbar g → ∀ y i ell,
+      y ∈ H ((projectedTrace S P rho hn).time i) →
+      (projectedTrace S P rho hn).projAC.CallAt y i ell →
+      AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i →
+      Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
+        (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ)
+    (hg : AC.gbar g ≤ (S.params (pubOf E) hn).ts s)
+    {X Q D : Blk (S.params (pubOf E) hn)} {x : Fin (Fintype.card V)} {c : Nat}
+    (hx : x ∈ H ((projectedTrace S P rho hn).time c)) {CV : Set (AC.Vote (Fintype.card V))}
+    (hopt : AC.OptimisticLockAt (projectedTrace S P rho hn).projAC x c s D CV)
+    (hXD : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X D)
+    (hXQ : Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X Q)
+    {w : Fin (Fintype.card V)} {a : Nat} (hw : w ∈ H ((projectedTrace S P rho hn).time a))
+    (halo : lo ≤ (projectedTrace S P rho hn).time a)
+    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
+    {ellw : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (ha : (projectedTrace S P rho hn).projAC.CallAt w a ellw)
+    (hat : (projectedTrace S P rho hn).time a <
+      (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ)
+    (hvi : Q ∈ ellw.frame.viableHeads)
+    {y : Fin (Fintype.card V)} {i : Nat} (hy : y ∈ H ((projectedTrace S P rho hn).time i))
+    (hilo : lo ≤ (projectedTrace S P rho hn).time i)
+    (hihi : (projectedTrace S P rho hn).time i ≤ hi)
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : (projectedTrace S P rho hn).projAC.CallAt y i ell)
+    (hcall : ell.call = .proposal)
+    (hti : (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (s + 1 : Nat))
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
+    (hd : (AC.acProposal (S.params (pubOf E) hn)
+      ((projectedTrace S P rho hn).projAC.state y i) ell.frame
+      ((projectedTrace S P rho hn).time i)).2 = some (d, pay))
+    (hf : ∀ r ∈ ({s, s + 1} : Finset Nat),
+      2 * (CK.committee r ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
+        (S.params (pubOf E) hn).committeeSize) :
+    Anc ((projectedTrace S P rho hn).HonestBlocksAt H) X d.head := by
+  apply Healing.Growing.optimistic_next_proposal_of_early_call_atWith facts crossing hrun hac
+    hPK hsize hinput hac.localRun.coherent hframe geometry hhorizon hbudget hsync hcatch hg
+    hx hopt hXD hXQ hw halo hahi ha hat hvi hy hilo hihi hc hcall hti hd
+  · intro k hki C CV
+    exact projected_proposal_no_optimistic S P rho hn hv proposer
+      (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) hac hPK hc hcall hti
+      (hf (s + 1) (by simp)) y k
+      (hac.localRun.antitone (hac.localRun.time_mono hki.le) hy) hki C CV
+  · exact hf s (by simp)
 
 end Consensus.Goldilocks.Dynasty
 end
