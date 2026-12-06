@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ArmedLock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
@@ -422,29 +423,34 @@ theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     exact runExtends_trans hx (hcarry c i hc (hs ▸ hms) hiz)
 
 open Family in
-/-- Recover the path to the actual cast walk head for a PENDING prefix. The
-no-retreat input still allows presentation to change the tip from PENDING to EMPTY.
-Consequently this does not assert that a terminal EMPTY prefix is on the raw walk. -/
-theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r)
+/-- Recover the path to the actual cast walk head for a PENDING prefix.
+Viability must hold for the same emitting state supplied by `presented`.
+Presentation can change the tip to EMPTY, which need not be on the raw walk. -/
+theorem emitted_prefix_on_walk (hv : (epbsSystem ep V).Valid r) {g : Time}
+    (healthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (presented : HonestHeadPresented r g)
     {c : HeadVote (Fintype.card V)} {i : Nat} (hc : EmittedAt r c i)
+    (hg : g ≤ 4 * r.1.ΔAC * (c.slot - 1 : Nat)) (hs : 0 < c.slot)
     {x : Node} (hx : x.status = .pending)
     (path : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
       Extends q.frame x c.target)
-    (noRetreat : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
+    (viable : ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c →
       r.2.point.HonestAt (r.2.key c.signer) q.time →
       let sp := params (Reads.atCut r (r.2.key c.signer) i)
-      ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head c) ∧
-        let H := (AC.walk sp A q.frame q.time false).2.1
-        c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) ∧
-        (AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
-          C.parent = some (AC.beacon sp q.frame H).root ∧ C.slot = sp.slot q.time)) :
+      ∀ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head c) →
+      let H := (AC.walk sp A q.frame q.time false).2.1
+      c.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) →
+      AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨ ∃ C ∈ q.frame.viableHeads,
+        C.parent = some (AC.beacon sp q.frame H).root ∧ C.slot = sp.slot q.time) :
     ∃ q ∈ Reads.talliesAt r (r.2.key c.signer) i, q.emittedHead = some c ∧
       let sp := params (Reads.atCut r (r.2.key c.signer) i)
       ∃ A, (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head c) ∧
         Extends q.frame x (AC.walk sp A q.frame q.time false).2.1 ∧
         AC.domain sp A q.frame q.frame.tree x := by
   obtain ⟨q, hq, hqcast, hon⟩ := emittedAt_iff.mp hc
-  obtain ⟨A, hA, htarget, hViable⟩ := noRetreat q hq hqcast hon
+  obtain ⟨A, hA, _, htarget⟩ := honestHeadPresented_iff.mp presented
+    healthy _ i q c hq hqcast hon hg hs
+  have hViable := viable q hq hqcast hon A hA htarget
   let sp := params (Reads.atCut r (r.2.key c.signer) i)
   let H := (AC.walk sp A q.frame q.time false).2.1
   let B := AC.beacon sp q.frame H
