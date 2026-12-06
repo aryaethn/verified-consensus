@@ -4754,3 +4754,23 @@ needs eff ⪯ H_a for *every* supporter:
 - **One care point, OW's `WarmHeldWitness` (§46 refined witness):** when the counted honest ballot is
   a presented one (a₂-type, H = ⟨B,PENDING⟩) and eff = ⟨B,EMPTY⟩ by a chooser, W must be taken from
   the chooser's relayed witness, not from the counted ballot's own domain.
+
+### §57: extending SlotStartAttestLocks to t < ts+2Δ (Joint) — TRUE against the write's *target*; FALSE against an arbitrary supporter's ballot target
+
+- In [ts, ts+2Δ) the only slot-s fast locks are optimistic ones. The slot-s regular runs at
+  ts(s+1)+2Δ, and the regular at ts+2Δ writes slot-(s−1) locks. Releasing attest ticks happen at
+  public times, so t ∈ {ts, ts+Δ}.
+- *Target form: true.* The attester's lock x₁ and the write x₂ each have ≥ ¾c actual signers. Two
+  such sets share ≥ c/2 signers, and drained (Healthy) committees have < c/3 faulty seats, so they
+  share an honest signer h. h emits one slot-s ballot, and both selectors count that same held
+  ballot, so its target extends x₁ and x₂, and x₁ and x₂ are comparable. Proposer equivocation
+  (§52b, §55b) does not change this, since only the shared honest ballot matters.
+- *Supporter-target form: false.* Take 10 seats, 7 honest and 3 faulty. The equivocating proposer
+  releases C1 and C2, children of P. Honest early ballots: 5 on C1, 2 on C2.
+  - The faulty seats send C1 ballots to attester A before ts+Δ, so A's C1 actual is 5+3 = 8 ≥ 7.5,
+    and A locks ⟨C1,PENDING⟩.
+  - The faulty seats send C2 ballots to writer W. W writes in [ts+Δ, ts+2Δ), before A's relay
+    arrives (≤ ts+2Δ−ε). W's C1 actual is 5 and C2's is 5, so W selects P (10 actual).
+  - A supporter h′ of W's write targets C2, and ⟨C1,PENDING⟩ ⋠ C2.
+- So Joint should state the extension against the written node x₂, or against a supporter in the
+  shared honest set, not against an arbitrary supporter's ballot target.
