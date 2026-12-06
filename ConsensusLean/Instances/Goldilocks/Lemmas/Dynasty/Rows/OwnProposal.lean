@@ -10,6 +10,42 @@ public section
 namespace Consensus.Goldilocks.Dynasty
 open Goldilocks.AsChainShape
 
+/-- Own recording decodes the canonical proposal into the exact native handler
+cuts, rather than merely an equal released wire object. -/
+theorem own_record_cuts {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
+    (st : AsChainShape.State sp R binding) (B : Blk sp)
+    (hash : Blocks.Header Info → Nat)
+    (hb : B.parent ≠ none)
+    (hr : B.root = taggedRoot sp.genesisRoot (hash (headerOf sp B))) :
+    Simulation.recordOwnCuts st (blockObj sp B)
+      (((blockObj sp B : Wire sp.n binding).parts.filterMap Model.Obj.item?).map
+        fun hd => (hd, hash hd)) =
+      (Node.onBlock AsChainShape.encodeAC st.envelope.self st.node st.envelope.now B).2 := by
+  classical
+  rw [Simulation.recordOwnCuts_eq, blockObj_eq]
+  dsimp only
+  rw [Simulation.recordBlockCuts_eq]
+  have hd : (wireCodec sp binding st.envelope.voteIO).decode (headerOf sp B).info =
+      some (B.fgPayload, B.acPayload) :=
+    Goldilocks.Simulation.decodeInfo_encodeInfo _ _
+  have hh : Goldilocks.NodeAsChainShape.rootOf
+      (((blockObj sp B : Wire sp.n binding).parts.filterMap Model.Obj.item?).map
+        fun hd => (hd, hash hd)) (headerOf sp B) =
+      some (hash (headerOf sp B)) :=
+    Goldilocks.Simulation.find?_map_pair hash _ _
+      (List.mem_filterMap.mpr ⟨_, Model.Obj.Contains.refl _, rfl⟩)
+  rw [hd]
+  rw [blockObj_eq] at hh
+  rw [hh]
+  have he : Goldilocks.NodeAsChainShape.blockOf (P := sp.toParams)
+      (hash (headerOf sp B)) (headerOf sp B) B.proposer B.fgPayload B.acPayload = B := by
+    obtain ⟨r, hp⟩ := Option.ne_none_iff_exists'.mp hb
+    change AsChainShape.blockOf sp (hash (headerOf sp B)) (headerOf sp B)
+      B.proposer B.fgPayload B.acPayload = B
+    cases B
+    simp_all only [blockOf_eq, headerOf_eq, Goldilocks.Simulation.parentRoot_parentRef]
+  simp only [he]
+
 /-- Even an unused registry key replays the initial chain, so a native client
 never creates an ill-formed attestation from a reachable store. -/
 theorem native_attest_wellFormed {sp : AC.ACParams} {R : Registry sp.n}
