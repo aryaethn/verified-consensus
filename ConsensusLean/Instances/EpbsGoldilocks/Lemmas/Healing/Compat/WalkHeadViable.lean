@@ -8,6 +8,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadReceipts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
@@ -248,12 +251,13 @@ support from at least half the committee when the lock predates the batch. -/
 theorem voter_anchor_lock {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
     (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
     (hq : q.walkDomain = some (aq, dq))
-    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree) :
+    (hΦ : FrameOK q.frame) (hBound : BoundTree q.frame.tree) :
     let s := sp.slot q.time
     let U := AC.unlock sp A q.frame q.time q.heads (s - 1)
     aq = ⟨q.frame.F.root, .pending⟩ ∨ ∃ l ∈ U.locks, Extends q.frame aq l.target ∧
+      (∃ B ∈ q.frame.tree, B.root = aq.root) ∧
       ∃ L ∈ A.locks, s ≤ L.expiry ∧ l.slot = L.slot ∧
-        (l.target = ⟨q.frame.F.root, .pending⟩ ∨ Extends q.frame l.target L.target) ∧
+        Extends q.frame aq L.target ∧
         ∀ b : Node, Extends q.frame ⟨q.frame.F.root, .pending⟩ b →
           ∀ H : Finset (Fin sp.n), sp.committeeSize ≤ 2 * H.card →
             (∀ k ∈ H, ∃ v ∈ q.heads.support, v ∈ q.heads.held ∧ v.signer = k ∧
@@ -264,17 +268,59 @@ theorem voter_anchor_lock {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
   have ha' : aq = AC.anchor sp U q.frame q.time := by rw [ha.2.1, ← ha.1]
   rcases AC.anchor_cases (A := U) (sp := sp) (Φ := q.frame) (t := q.time) with hf | ⟨m, hm, hma⟩
   · exact Or.inl (ha'.trans hf)
+  have hr : ∃ B ∈ q.frame.tree, B.root = aq.root := (hma.trans ha'.symm) ▸ AC.live_root hm
   obtain ⟨l, hl, -, -, -, -, -, -, hml⟩ := AC.mem_live hm
   obtain ⟨k, hk, hlk, -, -, hkeep, hmove⟩ := AC.unlock_locks hl
   obtain ⟨L, hL, he, -, hkL, -, -, -, hkT⟩ := AC.mem_live hk
   have hal : Extends q.frame aq l.target := (hma.trans ha'.symm) ▸ hml
-  refine Or.inr ⟨l, hl, hal, L, hL, he, hlk.trans hkL, ?_, ?_⟩
+  have hRoot := hΦ.coherent.1
+  refine Or.inr ⟨l, hl, hal, hr, L, hL, he, hlk.trans hkL, ?_, ?_⟩
   · rcases lt_or_ge k.slot (s - 1) with hb | hb
-    · exact (hmove hb).imp_right fun ⟨_, rfl, _, h, _⟩ => h.trans hkT
-    · exact Or.inr (hkeep hb ▸ hkT)
+    · rcases hmove hb with hf | ⟨_, rfl, _, h, _⟩
+      · have haq := extends_antisymm hΦ.finite hRoot (hf ▸ hal)
+          (anchored_of_bound hΦ.rooted.2 hBound hr)
+        rw [haq]
+        exact (anchored_of_bound hΦ.rooted.2 hBound (AC.live_root hk)).trans hkT
+      · exact hal.trans (h.trans hkT)
+    · exact hal.trans (hkeep hb ▸ hkT)
   · intro b hFb H hH hVotes hLt
     have hls : l.slot < s - 1 := (hlk.trans hkL).symm ▸ hLt
     exact comparable_of_extends hRoot (AC.unlock_comparable hRoot hFb H hH hVotes hl hls) hal
+
+open Goldilocks.AC (ACParams) in
+/-- For a non-floor anchor, it suffices to cover the line of its stored lock. When the lock
+names EMPTY and predates a batch with half-committee FULL support, coverage needs to reach
+only PENDING: an anchor below EMPTY cannot stay there and be comparable with FULL. -/
+theorem voter_anchor_in_domain_of_lock_lines {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
+    (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq)) (hΦ : FrameOK q.frame) (hBound : BoundTree q.frame.tree)
+    (hne : aq ≠ ⟨q.frame.F.root, .pending⟩)
+    (hLines : ∀ L ∈ A.locks, sp.slot q.time ≤ L.expiry → Extends q.frame aq L.target →
+      (∀ x, Extends q.frame x L.target → dq x) ∨
+        ∃ B ∈ q.frame.tree, L.target = ⟨B.root, .empty⟩ ∧ L.slot < sp.slot q.time - 1 ∧
+          (∃ H : Finset (Fin sp.n), sp.committeeSize ≤ 2 * H.card ∧
+            ∀ k ∈ H, ∃ v ∈ q.heads.support, v ∈ q.heads.held ∧ v.signer = k ∧
+              Extends q.frame ⟨B.root, .full⟩ v.target) ∧
+          (∀ x, Extends q.frame x ⟨B.root, .pending⟩ → dq x)) :
+    dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq) := by
+  obtain ⟨l, -, -, ⟨C, hC, hCr⟩, L, hL, he, -, haL, hCmp⟩ :=
+    (voter_anchor_lock hA hq hΦ hBound).resolve_left hne
+  have hp : Extends q.frame ⟨aq.root, .pending⟩ aq := by
+    cases aq with
+    | mk u s =>
+      change C.root = u at hCr
+      rw [← hCr]
+      exact split_extends hC .pending s (fun h => (h rfl).elim)
+  rcases hLines L hL he haL with h | ⟨B, hB, hT, hS, ⟨H, hH, hVotes⟩, h⟩
+  · exact ⟨h _ (hp.trans haL), Or.inr (h _ haL)⟩
+  have hBelow : Extends q.frame aq ⟨B.root, .pending⟩ := by
+    rcases extends_split_cases (by decide) (hT ▸ haL) with hEq | hBelow
+    · have hF := anchored_of_bound hΦ.rooted.2 hBound (y := ⟨B.root, .full⟩) ⟨B, hB, rfl⟩
+      rcases hCmp _ hF H hH hVotes hS with hC | hC <;> rw [hEq] at hC
+      · cases split_exclusive hΦ.coherent.1 hB (by decide) hC .refl (by decide)
+      · cases split_exclusive hΦ.coherent.1 hB (by decide) hC .refl (by decide)
+    · exact hBelow
+  exact ⟨h _ (hp.trans hBelow), Or.inr (h _ hBelow)⟩
 
 open Goldilocks.AC (ACParams ETime) in
 open Classical in
