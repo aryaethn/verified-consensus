@@ -2,12 +2,15 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.ForkChoice
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
@@ -402,6 +405,107 @@ theorem older_binding_in_voter_domain {sp : ACParams} {q : Tally sp.n}
   | pending => exact hs.2.2.elim
   | full => exact Or.inl hsDomain
   | empty => exact Or.inr hsDomain
+
+open Goldilocks.AC (freeze) in
+/-- A pre-freeze viable head supplies its entire line to the recorded voter domain. -/
+theorem voter_domain_below_early_head {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j k : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (ha : q.emittedHead = some a) (hs : 0 < a.slot)
+    {A : State (Fintype.card V)} (hA : CastState r y j q a A) (hΦ : FrameOK q.frame)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    {W : Beacon (Fintype.card V)} (hW : eraseBlock W ∈ q.frame.viableHeads) (hWs : W.slot < a.slot)
+    (hkj : k ≤ j) (hWk : W ∈ (Reads.atCut r y k).node.fg.tree)
+    (hkf : let sp := Family.params (Reads.atCut r y j)
+      r.2.cutTime k < freeze sp (sp.slot q.time)) :
+    ∀ x, Extends q.frame x ⟨W.root, .pending⟩ → dq x := by
+  classical
+  let sp := Family.params (Reads.atCut r y j)
+  obtain ⟨⟨-, hKeep, hEnv, hObs⟩, -, -, -, -, -, hInput, -⟩ := castState_iff.mp hA
+  have hjl := (head_cast_sends hv hq ha).1.2.1
+  have hWt := hΦ.viableHeads_subset hW
+  have hAnc : ∀ B ∈ q.frame.tree, q.frame.Anc B (eraseBlock W) →
+      B ∈ voterSet sp A q.frame q.time := by
+    intro B hB hBW
+    have hKeepFrame := (tally_frame_retained r.2 hv y j hjl q hq).2
+    let st := (Reads.atCut r y (j + 1)).node.fg
+    have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).1
+    have hRoot := (Store.accepted_tree _ _ _ _ hr).2.1.1
+    obtain ⟨B₀, hB₀, rfl⟩ := hKeepFrame hB
+    let Φ : Frame (Fintype.card V) := ⟨st.tree, st.F, ∅⟩
+    have hBW' : (eraseFrame Φ).Anc (eraseBlock B₀) (eraseBlock W) := hBW.mono hKeepFrame
+    obtain ⟨W₀, hW₀, hEq, hPath⟩ := anc_of_anc_erase (Φ := Φ) hRoot hB₀ hBW'
+    have hWpost : W ∈ st.tree := Family.fg_blocks_mono hv y (by omega) hWk
+    obtain rfl : W₀ = W := hRoot hW₀ hWpost (root_of_erase hEq)
+    have hBk := Family.anc_stored hv y (by omega : k ≤ j + 1) hWk hPath
+    exact voterSet_iff.mpr ⟨hB, Or.inl (cast_pending_stamp_of_early_cut hv hjl hkj hBk hkf hKeep)⟩
+  have hSub : voterSet sp A q.frame q.time ⊆ voterDomainSet sp A q.frame q.time := by
+    rw [voterDomainSet_eq (sp := sp) (A := A) (Φ := q.frame) (t := q.time)]
+    split
+    · exact fun _ h => (voterSet_iff.mp h).1
+    · exact Set.Subset.rfl
+  have hV : ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .pending⟩ ⟨W.root, .pending⟩ →
+      B ∈ q.frame.viableTree (voterDomainSet sp A q.frame q.time) := by
+    intro B hB hx
+    obtain ⟨C, hC, hCr, hBC⟩ := anc_of_extends hΦ.coherent.1 hB hx
+    have he : C = eraseBlock W := hΦ.coherent.1 hC hWt hCr
+    subst C
+    exact ⟨hSub (hAnc B hB hBC), hΦ.rooted.2 B hB,
+      eraseBlock W, hSub (hAnc _ hWt .refl), hW, hBC⟩
+  have hFull := cast_full_checks_of_early_cut hv hq ha hs hkj hWk hWs
+    hKeep hEnv hObs hkf hΦ.coherent.1
+  apply dq_on_line hInput hd hΦ.coherent.1 ⟨eraseBlock W, hWt, rfl⟩ hV
+  · exact fun B hB h => (hFull B hB h).1
+  · exact fun h => (h rfl).elim
+  · intro x hx hf
+    obtain ⟨B, hB, hBr⟩ := root_of_extends_left ⟨eraseBlock W, hWt, rfl⟩ hx
+    have he : x = ⟨B.root, .full⟩ := by cases x; simp_all
+    subst x
+    exact Or.inr (Or.inl (hFull B hB hx).2.1)
+  · intro x hx B hB hb he
+    subst x
+    exact (hFull B hB hx).2.2 B hB hb rfl
+
+open Goldilocks.AC (ACParams) in
+/-- A viable block of the cast slot selects its line without pre-freeze block admission.
+The FULL receipts are still required at a fresh split. -/
+theorem voter_domain_below_current_head {sp : ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) (hΦ : FrameOK q.frame)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq))
+    {W : Beacon sp.n} (hW : W ∈ q.frame.viableHeads) (hWs : W.slot = sp.slot q.time)
+    (hReady : ∀ B ∈ q.frame.tree, ∀ C ∈ q.frame.tree, ChildBinds B C .full →
+      ReadyPayload B A.holds A.sampled id)
+    (hFresh : ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨W.root, .pending⟩ →
+      AC.freshFullReady sp A q.frame (sp.slot q.time) ⟨B.root, .full⟩) :
+    ∀ x, Extends q.frame x ⟨W.root, .pending⟩ → dq x := by
+  classical
+  have hWt := hΦ.viableHeads_subset hW
+  have hSelected : ∀ B ∈ q.frame.tree, q.frame.Anc B W →
+      B ∈ voterDomainSet sp A q.frame q.time := by
+    intro B hB hBW
+    rw [voterDomainSet_eq (sp := sp) (A := A) (Φ := q.frame) (t := q.time)]
+    split
+    · exact hB
+    · exact voterSet_iff.mpr ⟨hB, Or.inr ⟨W, hWt, hWs, hBW⟩⟩
+  apply dq_on_line hA hd hΦ.coherent.1 ⟨W, hWt, rfl⟩
+  · intro B hB hBW
+    obtain ⟨C, hC, hCr, hBC⟩ := anc_of_extends hΦ.coherent.1 hB hBW
+    rw [hΦ.coherent.1 hC hWt hCr] at hBC
+    exact ⟨hSelected B hB hBC, hΦ.rooted.2 B hB, W, hSelected W hWt .refl, hW, hBC⟩
+  · intro B hB hBW
+    have hne : W.root ≠ B.root := by
+      intro he
+      have hEq := hΦ.coherent.1 hWt hB he
+      subst W
+      have hb := split_extends (Φ := q.frame) hB .pending .full (fun hn => (hn rfl).elim)
+      cases congrArg Node.status (extends_antisymm hΦ.finite hΦ.coherent.1 hBW hb)
+    obtain ⟨st, C, hC, hBC, hs, _⟩ := extends_child hΦ.coherent.1 hB hBW hne
+    exact hReady B hB C hC ((hs.resolve_left (by decide)).symm ▸ hBC)
+  · exact fun h => (h rfl).elim
+  · exact fun _ hx _ => Or.inr (Or.inr ⟨W, hWt, hWs, hx⟩)
+  · intro x hx B hB hBs he
+    subst x
+    exact hFresh B hB hx B hB hBs rfl
 
 open FGProjection.RunCuts in
 /-- The cast frame has a viable head: an attained maximum-height block is viable and FG

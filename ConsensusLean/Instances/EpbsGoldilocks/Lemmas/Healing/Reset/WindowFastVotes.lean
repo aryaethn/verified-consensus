@@ -281,15 +281,16 @@ theorem writtenLocks_sameSlot (hv : (epbsSystem ep V).Valid r)
 
 /-- **The majority cover for the written fast locks**, without a drain: the lock writer's
 relayed quorum at the first successor, the previous slot's honest seats at later ones. -/
-theorem majorityCastCover_writtenLock (hv : (epbsSystem ep V).Valid r)
+private theorem majorityCastCover_of_writtenLock (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
     (hzH : z ≤ r.2.horizon)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
-    MajorityCastCover r z (WrittenLock r σ z) := by
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
+    {Q : Lock → Nat → Prop} (hQ : ∀ l n, Q l n → WrittenLock r σ z l n) :
+    MajorityCastCover r z Q := by
   refine majorityCastCover_iff.mpr ?_
   intro l n hl _ P hP hPr a j ha hjz hlt _ hprior hRH hRR q hq hqa hqh A hA b hb hbr
-  obtain ⟨⟨v₀, j', q', x, hW, hFW⟩, hlfast, hσl, hn, hnz⟩ := hl
+  obtain ⟨⟨v₀, j', q', x, hW, hFW⟩, hlfast, hσl, hn, hnz⟩ := hQ l n hl
   rcases Nat.lt_or_ge (l.slot + 1) a.slot with hnext | hfirst
   · obtain ⟨S, -, hS, hcount⟩ := laterSlot_voterCover_of_service hv hnc hH hzH hCH hgσ hσl hP ha
       hjz hnext (fun b' j' hj' hb' hs' => hPr ▸ hprior b' j' hj' hb' hs') hRH hRR hq hqa hqh hA
@@ -306,6 +307,14 @@ theorem majorityCastCover_writtenLock (hv : (epbsSystem ep V).Valid r)
     obtain ⟨hkp, hk⟩ := hS k hk
     refine ⟨hkp, hk.imp id fun ⟨c, hc, hck, hcs, hlc⟩ => ⟨c, hc, hck, hcs, ?_⟩⟩
     exact (extends_rootPending' hb (hbr.trans hPr)).trans hlc
+
+theorem majorityCastCover_writtenLock (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
+    MajorityCastCover r z (WrittenLock r σ z) :=
+  majorityCastCover_of_writtenLock hv hnc hnet hzH hH hCH hgσ (fun _ _ h => h)
 
 /-- **Written fast locks are carried by every later honest vote**, without a drain. In a
 healthy run with network service to `z ≤ horizon`, after the GST `g ≤ ts σ` with fewer than half
@@ -571,21 +580,23 @@ theorem writtenAny_sameSlot (hv : (epbsSystem ep V).Valid r)
 later successors as `majorityCastCover_writtenLock`; at a slow lock's first successor, the
 regular writer's score set relayed into the cast's views (`regular_score_cover_at`, as in
 `majorityCastCover_confLock`), carried down to the lock's target below the confirmation. -/
-theorem majorityCastCover_writtenAny (hv : (epbsSystem ep V).Valid r)
+theorem majorityCastCover_of_writtenAny (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
     (hzH : z ≤ r.2.horizon)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
-    MajorityCastCover r z (WrittenAny r σ z) := by
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ)
+    {Q : Lock → Nat → Prop} (hQ : ∀ l n, Q l n → WrittenAny r σ z l n) :
+    MajorityCastCover r z Q := by
   refine majorityCastCover_iff.mpr ?_
   intro l n hl hg0 P hP hPr a j ha hjz hlt hlinesQ hprior hRH hRR q hq hqa hqh A hA b hb hbr sp M
-  obtain ⟨⟨v₀, j', q', x, hW, hko, hFW⟩, hσl, hn, hnz⟩ := hl
+  obtain ⟨⟨v₀, j', q', x, hW, hko, hFW⟩, hσl, hn, hnz⟩ := hQ l n hl
   by_cases hf : l.fast = true
-  · exact majorityCastCover_iff.mp
-      (majorityCastCover_writtenLock hv hnc hnet hzH hH hCH hgσ) l n
-      ⟨⟨v₀, j', q', x, hW, hFW⟩, hf, hσl, hn, hnz⟩ hg0 P hP hPr a j ha hjz hlt
-      (fun l' n' hn' h => hlinesQ l' n' hn' (writtenAny_of_writtenLock h)) hprior hRH
-      hRR q hq hqa hqh A hA b hb hbr
+  · have hFast : MajorityCastCover r z (fun l' n' => Q l' n' ∧ l'.fast = true) :=
+      majorityCastCover_of_writtenLock hv hnc hnet hzH hH hCH hgσ fun l' n' ⟨h, hf'⟩ => by
+        obtain ⟨⟨v, i, p, y, hw, _, hfw⟩, hs, hi, hz⟩ := hQ l' n' h
+        exact ⟨⟨v, i, p, y, hw, hfw⟩, hf', hs, hi, hz⟩
+    exact majorityCastCover_iff.mp hFast l n ⟨hl, hf⟩ hg0 P hP hPr a j ha hjz hlt
+      (fun l' n' hn' h => hlinesQ l' n' hn' h.1) hprior hRH hRR q hq hqa hqh A hA b hb hbr
   have hgl : g ≤ 4 * r.1.ΔAC * l.slot :=
     hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hσl)
       (by have := r.1.ΔAC_pos; positivity))
@@ -634,6 +645,14 @@ theorem majorityCastCover_writtenAny (hv : (epbsSystem ep V).Valid r)
         exact absurd h (not_lt.mpr (signer_filter_card_le_one _ k c huniq))
     · have := Finset.card_sdiff_of_subset hSsub
       omega
+
+theorem majorityCastCover_writtenAny (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
+    MajorityCastCover r z (WrittenAny r σ z) :=
+  majorityCastCover_of_writtenAny hv hnc hnet hzH hH hCH hgσ (fun _ _ h => h)
 
 /-- **Written locks of any kind are carried by every later honest vote**, without a drain
 (`ballotAbove_of_joint_sources` over `WrittenAny`). Named inputs as `ballotAbove_writtenLock`,
@@ -833,7 +852,7 @@ The lock's counted ballot, cast inside the window, has a viable descendant `W` o
 store (`emitted_target_viable_descendant`); the window puts every honest call's finalized block
 below `W` without the caster holding `W` (`floor_anc_of_frameWindow`); so the finalized block and
 `P` are two ancestors of `W`. Uses no induction fact. -/
-theorem fgAtCast_writtenAny (hv : (epbsSystem ep V).Valid r)
+theorem fgAtCast_of_writtenAny (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {lo hi : Time} {M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hclean : CleanRun r)
     (hmargin :
@@ -842,9 +861,11 @@ theorem fgAtCast_writtenAny (hv : (epbsSystem ep V).Valid r)
     {σ : Nat} {g z : Time} (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ) (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat))
-    (hlo : lo ≤ 4 * r.1.ΔAC * σ) (hzhi : z ≤ hi) : FGAtCast r z (WrittenAny r σ z) := by
+    (hlo : lo ≤ 4 * r.1.ΔAC * σ) (hzhi : z ≤ hi)
+    {Q : Lock → Nat → Prop} (hQ : ∀ l n, Q l n → WrittenAny r σ z l n) : FGAtCast r z Q := by
   refine fgAtCast_iff.mpr ?_
-  intro l n hl P hP hPr a j ha hjz hlt _ _ q hq hqa hqh
+  intro l n hlQ P hP hPr a j ha hjz hlt _ _ q hq hqa hqh
+  have hl := hQ l n hlQ
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hcoh := heldBlocks_coherent hv hnc
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
@@ -886,6 +907,18 @@ theorem fgAtCast_writtenAny (hv : (epbsSystem ep V).Valid r)
     fgBeforeCall_honestBlocks hv hjlen hvj (Store.cache_invariants _ _ _ _ hr).1
   refine ⟨_, hXH, by rw [hframe]; rfl, ?_⟩
   exact anc_comparable_of_common hinj (hRT.trans hTW) hFW
+
+theorem fgAtCast_writtenAny (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hclean : CleanRun r)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    {σ : Nat} {g z : Time} (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ) (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat))
+    (hlo : lo ≤ 4 * r.1.ΔAC * σ) (hzhi : z ≤ hi) : FGAtCast r z (WrittenAny r σ z) :=
+  fgAtCast_of_writtenAny hv hnc hW hclean hmargin hnet hzH hH hCH hσ1 hgσ hlo hzhi (fun _ _ h => h)
 
 /-- **`runExtends_writtenAny` with the status step under the earlier-event facts**
 (`StatusCarryStepIH`). -/
