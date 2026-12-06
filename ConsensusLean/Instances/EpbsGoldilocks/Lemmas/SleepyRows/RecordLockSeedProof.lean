@@ -60,7 +60,7 @@ private theorem held_of_extends_F {y : V} {j p : Nat} {x : Node}
   exact ⟨eraseBlock X, ⟨X, ⟨hX, hFX⟩, rfl⟩, anc_erase (toFrame_anc hFX), hXr⟩
 
 /-- A regular tally appended at a logged AC entry is taken at the event's time. -/
-private theorem regular_time_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {i p : Nat}
+theorem regular_time_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {i p : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y i))} (he : (eventLog r y i)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))} (hℓ : e.cut = .ac ℓ)
     {q : Tally (Fintype.card V)}
