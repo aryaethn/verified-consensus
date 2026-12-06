@@ -2,7 +2,12 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService
 
-/-! # An honestly named old-slot entry above the origin was held early
+/-! # An honestly named old-slot entry above the origin was held early, by regime
+
+For an early restored cast, indexed by the height of `P`'s block `Bx` (adversarial notes §80j):
+at `h(Bx) = hmax − 2` the named entry is current-slot or was held by an honest node by
+`ts s + 2Δ`; at `h(Bx) ≤ hmax − 3` a current-slot block of the store is viable and above `Bx`
+(the caster's own head, by the height bound off `Bx`'s line).
 
 At a restored cast of slot `s + 1` (caster `y`, event `i`, entry `p`), take `P`'s block `Bx`
 not viable in the call store, and the entry `E ⪰ Bx` of the height below the top, viable and
@@ -41,7 +46,11 @@ theorem restored_named_entry_held_early {r : (epbsSystem ep V).Run} (clean : Cle
     (slot : v.slot = s + 1)
     (awake : r.2.point.AwakeOnClosed (r.2.key v.signer) (4 * r.1.ΔAC * s) (evtTime r i))
     (restore : b₁ ≤ 4 * r.1.ΔAC * s + r.1.ΔAC) {P : Node}
-    (fast : OutageLiveFastCompatible r P i)
+    (early : evtTime r i < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC)
+    (rowsAll : ∀ x n p', HonestCut r x (n + 1) →
+      ∀ Y ∈ (fgBeforeCall r x n p').tree, ∀ row ∈ Y.fgPayload,
+        r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (n + 1)) →
+        CompatibleNodes r P ⟨row.T, .pending⟩)
     (scored : ∀ (w : HeadVote (Fintype.card V)) (k : Nat) (qw : Tally (Fintype.card V)),
       qw ∈ Reads.talliesAt r (r.2.key w.signer) k → qw.emittedHead = some w → w.slot = s + 1 →
       ∃ H O : Finset (Fin (Fintype.card V)), O.card < H.card ∧
@@ -62,8 +71,14 @@ theorem restored_named_entry_held_early {r : (epbsSystem ep V).Run} (clean : Cle
       r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) ∧ row.T = E.root) :
     let sp := Family.params (Reads.atCut r (r.2.key v.signer) i)
     E.slot = sp.slot q.time ∨
-      ∃ x k, k ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime k) ∧
-        E ∈ (Reads.atCut r x k).node.fg.tree ∧ r.2.cutTime k ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := by
+      (∃ x k, k ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime k) ∧
+        E ∈ (Reads.atCut r x k).node.fg.tree ∧ r.2.cutTime k ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) ∨
+      ((fgBeforeCall r (r.2.key v.signer) i p).σ Bx.root).h + 3 ≤
+          (fgBeforeCall r (r.2.key v.signer) i p).hmax ∧
+        ∃ C ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
+          (fgBeforeCall r (r.2.key v.signer) i p).Anc (fgBeforeCall r (r.2.key v.signer) i p).F C ∧
+          C.slot = sp.slot q.time ∧ (fgBeforeCall r (r.2.key v.signer) i p).IsViable C ∧
+          (fgBeforeCall r (r.2.key v.signer) i p).Anc Bx C := by
   sorry
 
 end Consensus.EpbsGoldilocks.Correct
