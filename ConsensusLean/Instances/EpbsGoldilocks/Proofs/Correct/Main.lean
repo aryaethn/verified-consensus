@@ -222,37 +222,23 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       (∃ avail, Admissible ep r avail) → HonestProposal r i B → DrainedAt ep r g a B.slot z →
       max g 0 + 4 * r.1.ΔAC ≤ evtTime r i → evtTime r i + 6 * r.1.ΔAC ≤ z →
       HealedReadCovers r B z)
-    (healthyFinalized : ∀ (r : (epbsSystem ep V).Run) g (X : ℕ+), 3 * ep.fgSlots ≤ ep.timeout →
-      HealthyRun r g →
-      let S := epbsSystem ep V
-      let K := epbsContract ep
-      S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r →
-      ∀ s, 0 < s → S.heal K .final X g r < slotStart r s →
-      (∀ j ∈ [0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots],
-        Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
-          (s + j) (S.cDur K r) (slotStart r (s + j)) r.1.ΔAC) →
-      ∀ T, slotStart r (s + 3 * ep.fgSlots) + r.1.ΔAC ≤ T → T ≤ r.2.horizon →
-      ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
-        ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
-        ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status)
 
 include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead outage
-  windowFastCarry warm covers healthyFinalized
+  windowFastCarry warm covers
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
 (`acHealing_report_follow_of_window_warm`), the heal after a reset from Joint's
 `heal_after_reset_of_drained` (no named input), the healed read point's `healed` field from
 `healthyReadPoint_healed` (named input `covers`, D3's read covers), its `proposal` field from
-`healthyReadPoint_proposal_of_drained` (no named input), and source HEAD unanimity for
+`healthyReadPoint_proposal_of_drained` (no named input), its `finalized` field from the anchor
+steps (`healthyReadPoint_finalized_of_anchor_steps`), and source HEAD unanimity for
 both parent-transfer gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity
 from `finalOpeningHeads_of_drained` (no named inputs). -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
       (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
     fun r g a u z hc ha hd => heal_after_reset_of_drained r g a u z hc ha hd
-  have healthy : HealthyReadPoint ep V :=
-    ⟨healthyReadPoint_healed covers, healthyReadPoint_proposal_of_drained, healthyFinalized⟩
   have heads : ∀ (r : (epbsSystem ep V).Run) g a z u i (C : Beacon (Fintype.card V)),
       HealthyRun r g → DrainedAt ep r g a u z → HonestProposal r i C → u ≤ C.slot →
       slotStart r C.slot + 6 * r.1.ΔAC ≤ z → HeadsTargetProposal r C := by
@@ -276,14 +262,18 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
       (unan r g a z).supply (finalOpeningOrigin r g a z).supply
       (fun u dr => healAfterReset r g a u z run.1 run.2.1 dr) (line r g a z).supply
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
+  have transfer (r : (epbsSystem ep V).Run) g a z : ShortHorizonParentTransfer r g a z :=
+    finalParentTransfer_of_line r
+      (finalGapTwoInputs_of_heads (heads r g a z)) (finalParentLine_of_heads (heads r g a z))
+  have rows (r : (epbsSystem ep V).Run) g a z : FinalCloseRows r g a z :=
+    finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z)
+      finalCrossedParent_of_run (unan r g a z) (line r g a z)
+  have healthy : HealthyReadPoint ep V :=
+    ⟨healthyReadPoint_healed covers, healthyReadPoint_proposal_of_drained,
+      healthyReadPoint_finalized_of_anchor_steps reset anchorSeed transfer finalProposalRows rows⟩
   exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_anchor_steps htimeout reset healthy localRead anchorSeed
-      (fun r g a z => finalParentTransfer_of_line r
-        (finalGapTwoInputs_of_heads (heads r g a z)) (finalParentLine_of_heads (heads r g a z)))
-      finalProposalRows (fun r g a z =>
-        finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z)
-          finalCrossedParent_of_run
-          (unan r g a z) (line r g a z)))
+    (healthyLive_of_anchor_steps htimeout reset healthy localRead anchorSeed transfer
+      finalProposalRows rows)
     (sleepySafe_of (SleepyRowInputs.of_layer1 sleepy service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 sleepy service) sleepyRead)
     (healedSafe_of_readPoint htimeout reset healAfterReset healthy localRead)
