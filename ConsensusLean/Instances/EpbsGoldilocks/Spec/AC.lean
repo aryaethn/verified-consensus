@@ -252,7 +252,7 @@ noncomputable def regular (s : Nat) : State sp.n := by
   match c with
   | none => exact U
   | some x =>
-    let path := fun y => Confirmation.Candidate Φ s y ∧ y.root ≠ sp.genesisRoot ∧
+    let path := fun y => Confirmation.Candidate Φ s y ∧ y ≠ ⟨sp.genesisRoot, .pending⟩ ∧
       Extends Φ y x ∧ ¬veto sp A Φ t y
     let f := Confirmation.deepest Φ fun y => path y ∧ sp.committeeSize ≤ 2 * V.score (Extends Φ y)
     let z := Confirmation.deepest Φ fun y => path y ∧ ∀ j : Int, (s : Int)-sp.k < j → j < s →
