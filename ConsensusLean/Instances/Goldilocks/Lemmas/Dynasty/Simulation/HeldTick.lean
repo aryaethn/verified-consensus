@@ -314,6 +314,31 @@ theorem projectedTrace_sign_released_by_awake (hv : rho.ExecutionValid)
       hT hzero hhor hhonest hawake hrelease
   | true => exact ⟨_, hT.le, projectedTrace_sign_released S P rho hn hv hc hr⟩
 
+/-- A release opportunity in a bounded healthy interval publishes the actual
+signed row by the interval bound. An opportunity at the signing clock uses
+the signing poll itself, rather than a fictitious later tick. -/
+theorem projectedTrace_sign_released_by_bound (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).SignAt y k a)
+    {b : Time} (hb : b ≤ rho.horizon)
+    (hhonest : rho.point.HonestAt (rho.key y) b)
+    (hawake : ∀ t, (projectedTrace S P rho hn).time k ≤ t → t ≤ b →
+      E.awake (rho.key y) t = true)
+    (hgap : ∃ t, (projectedTrace S P rho hn).time k ≤ t ∧ t ≤ b ∧
+      S.release (pubOf E) y t = true) :
+    ∃ u ≤ b, rho.releases (rho.key y) (attObj (binding := S.vote) a) u := by
+  obtain ⟨t, hkt, htb, hrelease⟩ := hgap
+  rcases hkt.eq_or_lt with heq | hlt
+  · exact ⟨_, hkt.trans htb,
+      projectedTrace_sign_released S P rho hn hv hc (heq ▸ hrelease)⟩
+  · obtain ⟨i, s, pre, post, n, B, he, ht, _⟩ :=
+      projectedTrace_sign_poll_origin S P rho hn hv hc
+    have hzero : 0 ≤ t := (ht ▸ (hv.in_horizon _ (List.mem_of_getElem? he)).1).trans hkt
+    obtain ⟨u, hut, hu⟩ := projectedTrace_sign_released_by_awake S P rho hn hv hc hlt
+      hzero (htb.trans hb) (fun hf => hhonest (rho.faultyAt_mono htb hf))
+      (hawake t hkt htb) hrelease
+    exact ⟨u, hut.trans htb, hu⟩
+
 end Consensus.Goldilocks.Dynasty.Simulation
 
 end
