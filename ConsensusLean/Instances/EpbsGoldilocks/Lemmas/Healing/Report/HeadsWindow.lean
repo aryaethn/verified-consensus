@@ -31,7 +31,7 @@ theorem heads_target_proposal_of_frameWindow {g : Time} {s₀ N M : Nat} {top : 
   obtain ⟨i', B, hB, hcastsB, hBs₀, hBk⟩ := earlySeed_iff.mp hseed
   exact heads_target_proposal_of_window hh hnet hbH hW hg hB hcastsB hBs₀ hBk hQ hmarg hQN
     (olderFastBeaconCarry_of_earlySeed hh hnet hbH hW hg le_rfl hseed hSD hQ hmarg (by omega))
-    (olderSplitReady_of_window hh hnet hbH hW hg hB hcastsB hBs₀ hBk hQ hmarg hQN)
+    (olderSplitReady_of_window hh hnet hbH hg hQ hmarg hQN)
 
 /-- `NetService` up to `z` gives it up to any earlier `z'`. -/
 private theorem netService_mono {g z z' : Time} (h : NetService r g z) (hz : z' ≤ z) :

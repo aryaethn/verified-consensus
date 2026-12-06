@@ -93,8 +93,8 @@ instance (c : List (Beacon n)) (slot : Nat) (V : Declaration n Node) :
   unfold descentC; infer_instance
 
 theorem descent_of {c : List (Beacon n)} {F : Beacon n} {hr : List Nat} (hc : Chain c)
-    {slot : Nat} {V : Declaration n Node} (h : descentC c slot V) :
-    FullDescentSupported (chainFrame c F hr) slot V
+    {slot : Nat} {V : Declaration n Node} (h : descentC c slot V) (D : Node → Prop) :
+    FullDescentSupported (chainFrame c F hr) slot V D
       {B ∈ (chainFrame c F hr).tree | ∃ C ∈ (chainFrame c F hr).tree, ChildBinds B C .full} := by
   intro B ⟨hB, C, hC, hbind⟩ hs
   right
@@ -156,8 +156,8 @@ theorem cmp_hypotheses_reach : (epbsSystem epH VH).Valid RH ∧ Admissible epH R
     (∃ q ∈ Reads.talliesAt RH v0 (cutH 11), q.kind = .proposer ∧
       StatusVotes q.frame (↑q.heads.held : Set _) ∧
       FullVotesHeld q.frame (Reads.atCut RH v0 (cutH 11)).node.ac ∧
-      FullDescentSupported q.frame 3 q.heads
-        {B ∈ q.frame.tree | ∃ C ∈ q.frame.tree, ChildBinds B C .full} ∧
+      (∀ D, FullDescentSupported q.frame 3 q.heads D
+        {B ∈ q.frame.tree | ∃ C ∈ q.frame.tree, ChildBinds B C .full}) ∧
       ∃ B ∈ q.frame.tree, B.slot + 2 ≤ 3 ∧ ∃ C ∈ q.frame.tree, ChildBinds B C .full) := by
   obtain ⟨h9, hfv9, ⟨B, hB, hs, C, hC, hbc⟩, h12, hfv12, ⟨B', hB', hs', C', hC', hbc'⟩⟩ := cmpFacts
   obtain ⟨q, hq, hq9⟩ := opt_true h9
