@@ -215,7 +215,9 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
           (fun B C hB hC hBC hp' hq' hd hBs hW =>
             iOld B C ((deadline_cast_frame_ok hv hq hh').viableHeads_subset hB) hC hBC hp' hq' hd
               hBs hW)
-        exact ⟨castLockLines hv hnc hQ hpos hHalf hq hh' hs ht hy hMem hCL hFast hSlow hcasts,
+        exact ⟨castLockLines hv hnc hQ hpos hHalf hq hh' hs ht hy hMem hA hCL
+          (fastLocksComparableEff_of_raw hv hnc hFast) hSlow hcasts
+          (keptDemotedLockBelow_of_raw hv hnc hQ hpos hFast hSlow),
           i2, i3, i4, iFresh, iOld, iEmpty, hptc.1, hptc.2⟩⟩
   -- strong induction over cast events: each cast sees the earlier ones target `Q`
   have hall : ∀ n, ∀ a ja, EmittedAt r a ja → a.slot = Q.slot → ja < n →

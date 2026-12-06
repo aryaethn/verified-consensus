@@ -132,7 +132,7 @@ private theorem anchor_lock_source (hv : (epbsSystem ep V).Valid r) [Nonempty V]
 private theorem healed_anchor_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     {L : Lock} {n : Nat} (hL : ConfLock r b z (fun _ _ => True) L n)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < a.slot)
@@ -178,7 +178,7 @@ is in the cast frame. Only earlier ballots enter the induction hypothesis. -/
 theorem confAnchorPending_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     {L : Lock} {n : Nat} (hL : ConfLock r b z (fun _ _ => True) L n)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < a.slot)
@@ -207,7 +207,7 @@ provides the line of the earlier supporting ballot, and `StatusPrior` supplies i
 theorem statusAnchorGood_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
-    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b + 1)
     (hBA : ∀ L n, ConfLock r b z (fun _ _ => True) L n → ∀ c i, EmittedAt r c i →
       r.2.cutTime (i + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c) :
     StatusAnchorGood r (ConfLock r b z fun _ _ => True) z := by
