@@ -638,6 +638,87 @@ theorem exists_slot_align_of_grid {P : Params} : exists_slot_align (P := P) := b
   · rw [hs₀c]
     linarith only [hs₀lo]
 
+/-- Historical signatures by a validator still honest at the horizon belong to one safe client
+run. Input validity is required only at successful signing cuts. -/
+theorem signed_atts_safe_at_fromWith {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {v : Fin P.n} {k l : Nat} {d : Time} (hd : 0 ≤ d)
+    (hkd : tr.time k ≤ d) (hld : tr.time l ≤ d) (hv : v ∈ H d)
+    {a b : FG.Att P.n} (ha : tr.SignAt v k a) (hb : tr.SignAt v l b) :
+    ¬ FG.slashable a b := by
+  have hr := h.upTo hd
+  have inputs : ∀ w ∈ H d, ∀ j src a,
+      (tr.upTo d).projFG.CallAt w j (.attest src (some a)) →
+      let σ := ((tr.upTo d).projFG.store w j).σ
+        (((tr.upTo d).projFG.store w j).σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h := by
+    intro w hw j src a hc
+    obtain ⟨hjd, hc⟩ := (Trace.upTo_callAt tr).mp (Compose.projFG_callAt.mp hc)
+    have hwj := h.antitone hjd hw
+    simpa only [FGTrace.store, Compose.projFG_stateWith hr hw,
+      RunTrace.upTo_state_of_le h.time_mono hjd] using hinput w j src a hwj hc
+  obtain ⟨ss, hin, hs⟩ := Store.signed_run_of_execWith (Compose.fg_execWith hr) inputs hv
+    (max k l + 1)
+  have ha' := (RunTrace.upTo_signAt tr).mpr ⟨hkd, ha⟩
+  have hb' := (RunTrace.upTo_signAt tr).mpr ⟨hld, hb⟩
+  exact FG.client_safety P.fg v ss hin
+    a (hs k (by omega) a ⟨_, Compose.projFG_callAt.mpr ha'.choose_spec⟩)
+    b (hs l (by omega) b ⟨_, Compose.projFG_callAt.mpr hb'.choose_spec⟩)
+
+/-- Selected-law held payloads retain the actual earlier signature provenance. -/
+theorem held_att_signed_at_fromWith {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
+    (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {a : FG.Att P.n}
+    (ha : ∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) (hav : a.val ∈ H t) :
+    ∃ k < i, tr.SignAt a.val k a := by
+  obtain ⟨X, hX, haX⟩ := ha
+  have hXt : X ∈ ((tr.upTo t).state y i).fg.tree := by rw [Trace.upTo_state tr y hle]; exact hX
+  rcases Compose.tree_casesWith (h.upTo ht) hy hXt with rfl | ⟨k, hk, hacc⟩
+  · cases haX
+  · have hacc' := ((Trace.upTo_callAt tr).mp hacc).2
+    obtain ⟨k', hk', hs'⟩ := h.att_unforgeable y k a
+      (h.antitone (hle k hk) hy) (Or.inr ⟨X, ⟨true, hacc'⟩, haX⟩)
+      (h.antitone (hle k hk) hav)
+    exact ⟨k', hk'.trans hk, hs'⟩
+
+/-- Selected-law held attestations at independently honest observations are safe at a common
+horizon, given valid inputs at actual successful signing cuts. -/
+theorem held_atts_safe_at_fromWith {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State}
+    (h : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {y x : Fin P.n} {m i : Nat} {u t d : Time}
+    (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
+    (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t) (hud : u ≤ d) (htd : t ≤ d)
+    (a b : FG.Att P.n) (ha : ∃ Y ∈ (tr.state y m).fg.tree, a ∈ Y.fgPayload)
+    (hb : ∃ Y ∈ (tr.state x i).fg.tree, b ∈ Y.fgPayload) (hav : a.val ∈ H d) :
+    ¬ FG.slashable a b := fun hab => by
+  obtain ⟨k, hk, hka⟩ := held_att_signed_at_fromWith h hu hytime hy ha (h.antitone hud hav)
+  obtain ⟨l, hl, hlb⟩ := held_att_signed_at_fromWith h ht hxtime hx hb
+    (hab.1 ▸ h.antitone htd hav)
+  rw [← hab.1] at hlb
+  exact signed_atts_safe_at_fromWith h hinput (hu.trans hud)
+    ((hytime k hk).trans hud) ((hxtime l hl).trans htd) hav hka hlb hab
+
 /-- An attestation on a block held at an observation honest at `t`, with a signer honest at `t`,
 was signed before the cut, for any node run under growing faults from any starts `ini`. -/
 theorem held_att_signed_at_from {P : Params} {A : NodeAC P} {proposer : Nat → Fin P.n}
