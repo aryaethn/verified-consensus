@@ -349,6 +349,11 @@ theorem outageReaderHeadInWindow_of_domain' (domain : OutageReaderHeadDomain ep 
     · exact absurd h (lt_irrefl _)
   exact extends_raw_of_erase (runExtends_to_frame hv hnc hr hsub haΦ hvΦ hta)
 
+/-- **`OutageReaderHeadInWindow` from the head domain.** -/
+theorem outageReaderHeadInWindow_of_domain (domain : OutageReaderHeadDomain ep V) :
+    OutageReaderHeadInWindow ep V :=
+  outageReaderHeadInWindow_iff.mpr (outageReaderHeadInWindow_of_domain' domain)
+
 end Consensus.EpbsGoldilocks.Correct
 
 end
