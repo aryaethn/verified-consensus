@@ -102,6 +102,9 @@ theorem reader_state :
 def keys (t : Time) : Set (Fin (Fintype.card V)) :=
   {y | Q.run.2.key y ∉ Q.run.2.faultyAt (min t Q.run.2.horizon)}
 
+theorem mem_keys (t : Time) (y : Fin (Fintype.card V)) :
+    y ∈ Q.keys t ↔ Q.run.2.key y ∉ Q.run.2.faultyAt (min t Q.run.2.horizon) := by rfl
+
 noncomputable abbrev deadline : Time := Q.run.2.cutTime Q.cut
 
 theorem deadline_bounded : Q.deadline ≤ Q.run.2.horizon :=
