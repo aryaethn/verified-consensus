@@ -107,15 +107,15 @@ theorem acHealing_report_follow_of_earlySeed
 export that will supply it. `z := slotStart N + 2Δ`, floor `s₀ + k`, warm proposals
 `s₀ + 2k ≤ Q.slot`. The proposer floor `hFB` (`ProposerFloorPrev`) of lane A's exports is not a
 field: it is `proposerFloorPrev_of_walkHead` from `walkHeadViable` and `proposalRead_F_slot`.
-- `x1`: the warm cast conclusion X1 (lane R), consumed by the raw slow carry.
-- `x1Eff`: X1 over effective lock targets, X1_eff (lane R), consumed by lane A's exports.
+- `x1Eff`: the warm cast conclusion over effective lock targets, X1_eff (lane R), consumed by the
+  slow carry and lane A's exports.
 - `olderFastBeaconCarry_of_window_warm`: X2's beacon carry (lane R).
 - `walkHeadViable`: D4's part (b) of OH's walk-head input for the window's casts: for a walk
   input state that emits the ballot and presents its walk head, the walk head's beacon, or a
   current-slot child of it, is viable in the cast frame. Part (a) is OH's
   `honestHeadPresented_walkInput`; `honestHeadWalkHead_of_viable` combines them.
-- `olderSlowHeldWitness`, `olderSlowCarry_of_window_warm`: the raw older slow carry and its held
-  witness (lane D4; to be replaced by the effective slow carry with OW's effective witness).
+- `olderSlowCarryEff_of_window_warm`: the older slow carry over effective lock targets, from
+  X1_eff (lane OW, `Healing.Reset.WindowSlowCarryEff`; the held witness is internal).
 - `olderFastStatusCarryEff_of_window_warm`, `nextSlotFastCarryEff_of_window_warm`,
   `deadline_prefix_of_frameWindow_warm`: lane A's carries and prefix callbacks over effective
   lock targets, from X1_eff and the proposer floor (lane A's own inputs, `OlderWindowLockLine`,
@@ -125,9 +125,6 @@ field: it is `proposerFloorPrev_of_walkHead` from `walkHeadViable` and `proposal
   lane A). -/
 structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Nat) (top : Prop)
     (J : Beacon (Fintype.card V)) : Prop where
-  x1 : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
-    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
-      l.slot < a.slot → BallotAbove r l.target.root a ∧ RunExtends r l.target a.target
   x1Eff : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
     ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
       l.slot < a.slot → RunExtends r (effTarget r l) a.target
@@ -146,30 +143,12 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
         AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
           ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
             C.slot = sp.slot q.time
-  olderSlowHeldWitness : ∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
-    l.target.status ≠ .pending → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
-    ∀ a ja, ja < n → EmittedAt r a ja → a.slot = l.slot → RunExtends r l.target a.target →
-    ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
-    l.slot < c.slot → ∃ W, LineHeight r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC)
-      M top J W ∧ W.slot < c.slot ∧
-      (∃ k ≤ j, W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
-        r.2.cutTime k < slotStart r (c.slot - 1) + 3 * r.1.ΔAC) ∧
-      (W = P ∨ RunExtends r l.target ⟨W.root, .pending⟩)
-  olderSlowCarry_of_window_warm : ∀ i C, HonestProposal r i C → s₀ + 2 * ep.k ≤ C.slot →
+  olderSlowCarryEff_of_window_warm : ∀ i C, HonestProposal r i C → s₀ + 2 * ep.k ≤ C.slot →
     C.slot ≤ N →
     (∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
       ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
-        l.slot < a.slot → BallotAbove r l.target.root a ∧ RunExtends r l.target a.target) →
-    (∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
-      l.target.status ≠ .pending → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
-      ∀ a ja, ja < n → EmittedAt r a ja → a.slot = l.slot → RunExtends r l.target a.target →
-      ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ slotStart r N + 2 * r.1.ΔAC →
-      l.slot < c.slot → ∃ W, LineHeight r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC)
-        M top J W ∧ W.slot < c.slot ∧
-        (∃ k ≤ j, W ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
-          r.2.cutTime k < slotStart r (c.slot - 1) + 3 * r.1.ΔAC) ∧
-        (W = P ∨ RunExtends r l.target ⟨W.root, .pending⟩)) →
-    OlderSlowCarry r C
+        l.slot < a.slot → RunExtends r (effTarget r l) a.target) →
+    OlderSlowCarryEff r C
   olderFastStatusCarryEff_of_window_warm : ∀ i Q, HonestProposal r i Q → Q.slot ≤ N →
     s₀ + 2 * ep.k ≤ Q.slot →
     (∀ l n, WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC) l n →
@@ -328,7 +307,7 @@ theorem heads_target_proposal_of_frameWindow_warm {g : Time} {s₀ N M : Nat} {t
     hwarm hQN' (proposalRead_F_slot hh.1.1 hQ (by have := ep.two_le_k; omega))
   have hFB' : ProposerFloorPrev r i Q := proposerFloorPrev_iff.mpr hFB
   exact heads_target_proposal_of_carries hh hnet hW hg hQ hwarm hQN
-    (hin.olderSlowCarry_of_window_warm i Q hQ hwarm hQN' hin.x1 hin.olderSlowHeldWitness)
+    (hin.olderSlowCarryEff_of_window_warm i Q hQ hwarm hQN' hin.x1Eff)
     (fastLocksComparableEff_of_carry hh.1.1 hh.1.2
       (hin.olderFastBeaconCarry_of_window_warm i Q hQ hwarm hQN')
       (hin.olderFastStatusCarryEff_of_window_warm i Q hQ hQN' hwarm hin.x1Eff hFB')
