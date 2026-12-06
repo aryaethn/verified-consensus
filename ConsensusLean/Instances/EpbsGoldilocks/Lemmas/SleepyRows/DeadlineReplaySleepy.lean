@@ -29,6 +29,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCast
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
@@ -425,6 +427,83 @@ theorem proposer_anchor_anchored (hrun : SleepyRun r) (hfr : AnchoredFrames r) {
   rcases cut_locks_anchored hv hcut hL0 with hg | ⟨x, hx, hLx⟩
   · exact ⟨_, Or.inl rfl, hg ▸ hapLr⟩
   · exact ⟨x, Or.inr hx, runExtends_trans hapLr hLx⟩
+
+open Classical in
+/-- **A cover of a line every honest predecessor HEAD carries**: at an honest cast of slot
+`k + 1`, if every honest slot-`k` HEAD extends a node `ap` rooted in the cast frame, the honest
+slot-`k` voters retained at the cast plus five delays are a strict majority of the cast view, each
+holding one supported ballot above `ap` (`nextSlot_view_certificate`). Their targets are above the
+frame's finalized root because `ap` is, so no floor premise enters. -/
+theorem deadline_cover_of_carry (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
+    {k : Nat} {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h) (hs : h.slot = k + 1)
+    (hy : r.2.point.HonestAt y q.time) {ap : Node}
+    (hapq : ∃ X ∈ q.frame.tree, X.root = ap.root)
+    (hcarry : ∀ a e, EmittedAt r a e → a.slot = k → RunExtends r ap a.target) :
+    ∃ S E : Finset (Fin (Fintype.card V)),
+      (∀ x ∈ S, x ∈ q.heads.participants ∧
+        (1 < (q.heads.held.filter fun a => a.signer = x).card ∨
+          ∃ a ∈ q.heads.held, a.signer = x ∧ a ∈ q.heads.support ∧
+            Extends q.frame ap a.target)) ∧
+      (∀ x ∈ S, 1 < (q.heads.held.filter fun a => a.signer = x).card → x ∈ E) ∧
+      q.heads.participants.card + E.card < 2 * S.card := by
+  have hv := hrun.1.1
+  have hnc := hrun.1.2
+  have hky := emitted_signer_key hv hq hh
+  rw [← hky] at hq hy
+  obtain ⟨hsend, htime, _, _⟩ := head_cast_sends hv hq hh
+  have hyj : r.2.point.HonestAt (r.2.key h.signer) (evtTime r j) := htime.symm ▸ hy
+  have hjl := hsend.2.1
+  have hj1 : j + 1 ≤ r.2.events.length := hjl
+  have hFj := castFrame_root_above_cut hrun.1 hjl hyj hq hh
+  have hjh : evtTime r j ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (j + 1) hjl
+  -- the frame's finalized root is below `ap`, hence below every honest slot-`k` HEAD
+  have hFap : RunExtends r ⟨q.frame.F.root, .pending⟩ ap := by
+    obtain ⟨st, -, hbt, hf, -, -, -, -, -⟩ := Family.castStore_in_cut hq hh
+    have hanch : ∀ z : Node, (∃ X ∈ q.frame.tree, X.root = z.root) →
+        Extends q.frame ⟨q.frame.F.root, .pending⟩ z := by
+      rw [hf]; exact AC.erase_anchored hbt
+    exact runExtends_of_tally hv hjl hyj hq (hanch ap hapq)
+  have floor {c i} (hc : EmittedAt r c i) (hcs : c.slot = k) :
+      RunExtends r ⟨q.frame.F.root, .pending⟩ c.target :=
+    runExtends_trans hFap (hcarry c i hc hcs)
+  have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 k)
+  change (r.2.sel (.c1 k)).card = min ep.headSeats (Fintype.card V) at hsel
+  have hne : (r.2.sel (.c1 k)).Nonempty := Finset.card_pos.mp (by
+    rw [hsel]
+    exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨r.2.key h.signer⟩))
+  have ha := emittedAt_iff.mpr ⟨q, hq, hh, hy⟩
+  have target {c i} (hc : EmittedAt r c i) (hcs : c.slot = k) :=
+    cast_predecessor_target_stamp hrun.1 hsvc hq hh hyj hjh hc (by omega) (floor hc hcs) hFj
+  obtain ⟨_, _, hlo, _⟩ := head_cast_sends hv hq hh
+  have hsH : 4 * r.1.ΔAC * k + r.1.ΔAC ≤ r.2.horizon := by
+    rw [hs] at hlo
+    push_cast at hlo
+    linarith [r.1.ΔAC_pos]
+  obtain ⟨H, hHP, hcount, hH⟩ := nextSlot_view_certificate hv hsvc hs hq hh hy hjh
+    (fun hseats hheld _ => nextSlot_participant_margin hrun hsH hne hseats hheld)
+    (x := ap)
+    (fun c i hc hcs _ => by
+      obtain ⟨B', hB', hBr, _⟩ := target hc hcs
+      exact runExtends_in_cast hv hnc hq hh hj1 hyj (hcarry c i hc hcs) hapq ⟨B', hB', hBr⟩)
+    (fun W hblocks p e ℓ he hℓ hfr hjoin hrow henv c i hc hcs _ => by
+      obtain ⟨B', hB', hBr, hBs, hpending, u, hu, hb⟩ := target hc hcs
+      have hbW := hblocks hb
+      refine ⟨⟨B', hB', hBr, hBs, hpending⟩, ⟨B', u, hbW, hBr, hu⟩, fun hfull => ?_⟩
+      obtain ⟨P, v, hP, hv', hbind⟩ := cast_predecessor_envelope_stamp hrun.1 hsvc hq hh ha hjh
+        hc (by omega) hfull he hℓ hfr hjoin (tallyDelta_eq e ▸ hrow) hB' hBr
+      exact ⟨P, v, B', u, henv hP, hv', hbW, hBr, hbind⟩)
+  refine ⟨H, ∅, fun x hx => ?_, fun x hx hlt => ?_, by simpa using hcount⟩
+  · obtain ⟨a, ha', hsig, hsup, hext, -⟩ := hH x hx
+    exact ⟨hHP hx, Or.inr ⟨a, ha', hsig, hsup, hext⟩⟩
+  · exfalso
+    obtain ⟨a, ha', hsig, -, -, huniq⟩ := hH x hx
+    have hle : (q.heads.held.filter fun a => a.signer = x).card ≤ 1 :=
+      Finset.card_le_one.mpr fun b hb c hc =>
+        (huniq b (Finset.mem_filter.mp hb).1 (Finset.mem_filter.mp hb).2).trans
+          (huniq c (Finset.mem_filter.mp hc).1 (Finset.mem_filter.mp hc).2).symm
+    omega
 
 end Consensus.EpbsGoldilocks
 
