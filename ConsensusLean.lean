@@ -261,6 +261,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CrossedParent
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageArmedCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageCallDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage

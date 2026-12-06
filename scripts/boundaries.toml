@@ -360,6 +360,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; reached only through Sleepy.Invariant and RunAncestry (the exception above)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Healing after the reset assembles the drained HEAD targets (Service.HeadsAssembly) and the gap-two parent transfer (Service.ParentHighRun); Head and Retained are reached only through those modules (their exceptions)."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OpeningHeads",
@@ -2136,6 +2142,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WarmCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLine",
