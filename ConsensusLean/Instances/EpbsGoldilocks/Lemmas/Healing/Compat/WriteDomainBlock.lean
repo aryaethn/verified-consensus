@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteInputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteEarlyBallot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
 
 /-! # `WriteDomain` from the slot's honest early-voted block
 
@@ -61,6 +63,56 @@ theorem writeDomain_of_block (hv : (epbsSystem ep V).Valid r)
       (writeBlock_lineTargets hv hnc hD hF hK hVoted (by omega) haz
         (earlyAttestLocksOld_of_slotStart hv hS hCb (by omega) hkt))
       hCp (writeBlock_height hv hnc ha hon hH hxC hCp) hFX
+
+/-- **`WriteDomain` of an honest optimistic selection.** An optimistic selection of a high `x` at
+`v`'s AC entry `p` of event `a`, by a node honest then, in a drained run with `a` no later than
+`z`, stays in the domain of every later call of the event, given the slot-start attestation locks
+(`SlotStartAttestLocks`, for every block of the slot), `x`'s block above the finalized block at
+cut `a + 1`, and the committee bound from a slot `σ` at most the event's. Before the HEAD
+deadline the selection has an honest early ballot of the slot on `⟨C, PENDING⟩`
+(`write_early_ballot`), which votes `C`'s line; at or after it `WriteDomain` is vacuous. -/
+theorem writeDomain_of_select (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {v : V} {a p : Nat} {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x : Node}
+    {U : State (Fintype.card V)} (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hon : r.2.point.HonestAt v (evtTime r a))
+    (hU : OptimisticInput en ℓ (evtTime r a) U)
+    (hsel : Confirmation.optimisticSelect (Family.params (Reads.atCut r v a))
+      (eraseFrame ℓ.frame) (evtTime r a) (AC.joined (Family.params (Reads.atCut r v a)) U
+        (evtTime r a)) (AC.veto (Family.params (Reads.atCut r v a)) U (eraseFrame ℓ.frame)
+        (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some x)
+    (haz : evtTime r a ≤ z) (hH : HighAt r (resetHeight r g) x.root)
+    (hσ : (g / (4 * r.1.ΔAC)).toNat + 3 ≤
+      (Family.params (Reads.atCut r v a)).slot (evtTime r a))
+    (hS : ∀ C : Beacon (Fintype.card V), SlotStartAttestLocks r C (a + 1))
+    (hFX : ∃ X ∈ (Reads.atCut r v (a + 1)).node.fg.tree, X.root = x.root ∧
+      (Reads.atCut r v (a + 1)).node.fg.Anc (Reads.atCut r v (a + 1)).node.fg.F X) :
+    WriteDomain r v a p x := by
+  have ha : a < r.2.events.length := by
+    by_contra h
+    have hn : r.2.events[a]? = none := List.getElem?_eq_none_iff.mpr (by omega)
+    simp [eventLog, hn] at he
+  by_cases hdl : evtTime r a < (Family.params (Reads.atCut r v a)).ts
+      ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) +
+      (Family.params (Reads.atCut r v a)).Δ
+  swap
+  · rw [writeDomain_iff]
+    intro _ _ _ _ _ _ _ _ hlt
+    exact absurd hlt hdl
+  obtain ⟨C, b, jb, hE, hjb, hbC, hbH, htgt, hCH, hCs, hxC, hCp⟩ :=
+    write_early_ballot ⟨hv, hnc⟩ (earlyCastSlot_of_valid hv) (currentSlotPending_of_valid hv) hF
+      he hc hon hU hsel hσ hdl
+  have hVoted : LineVotedBy r C z := by
+    refine lineVotedBy_iff.mpr ⟨b, jb, hE, ?_, hbC.ge, ?_⟩
+    · exact (cutTime_le hv (by omega) (by omega)).trans haz
+    · exact ballotAbove_iff.mpr ⟨C, hCH, rfl, C, hCH, by rw [htgt], .refl⟩
+  exact writeDomain_of_block hv hnc hD hF hK ha hon haz hH hxC hCH hCs hCp hVoted
+    ⟨b, jb, hE, hbC, hbH, by rw [htgt]⟩ (hS C) hFX
 
 end Consensus.EpbsGoldilocks
 
