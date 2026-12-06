@@ -69,6 +69,21 @@ structure HeldStoreGeometry {P : Params} {A : NodeAC P}
     ∀ k ≤ i, Anc (tr.HonestBlocksAt H) (tr.state y k).fg.F (tr.state y i).fg.F
   frameOK : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
     FrameOK (Node.frame (tr.state y i))
+  pending_justified : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+    let st := (tr.state y i).fg
+    ∀ W ∈ st.tree, ∀ p ∈ (st.σ W.root).pending,
+      ∃ D ∈ st.tree, (st.σ D.root).hj = p.1 ∧ (st.σ D.root).J = p.2
+  hj_mono : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+    ∀ k ≤ i, (tr.state y k).fg.hj ≤ (tr.state y i).fg.hj
+  jmax : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+    let st := (tr.state y i).fg
+    ∀ D ∈ st.tree, ∀ X ∈ st.tree,
+      X.root = (st.σ D.root).J → st.Anc st.F X → (st.σ D.root).hj ≤ st.hj
+  J_entry : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+    let st := (tr.state y i).fg
+    ∀ D ∈ st.tree, ∃ X ∈ st.tree, X.root = (st.σ D.root).J ∧ st.Anc X D ∧
+      ((X = P.genesisBlock A.genesisPayload ∧ (st.σ D.root).hj = 0) ∨
+        ((st.σ X.root).h = (st.σ D.root).hj ∧ (st.σ X.root).Th = X.root))
 
 end Consensus.Goldilocks.Generic
 

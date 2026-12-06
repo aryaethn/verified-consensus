@@ -34,12 +34,14 @@ theorem selected_rows_delivered_upTo_at
     {law : OnBlockLaw sp.toParams (Payload sp.n)}
     {labels : RunTrace.EventLabels (goldilocksNode sp)}
     {ini : Fin sp.n → (goldilocksNode sp).State}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
     {g ΔF b hold : Time}
     (hsvc : ResetService tr H g ΔF b hold) (hhold : 0 ≤ hold) {v : Time}
     (hv : gbar g ≤ v) {p : Fin sp.n} {kX : Nat} (hp : p ∈ H (tr.time kX))
     (hnr : ∀ r ≤ kX, tr.RestartAt p r → tr.time r ≤ gbar g)
-    {X : AC.Blk sp.n (List (FG.Att sp.n))} (hX : tr.ProposesAt p kX X)
+    (hX : tr.IsCall p kX)
     (hvx : v + ΔF ≤ tr.time kX) (hkb : tr.time kX ≤ b)
     {y : Fin sp.n} {k : Nat} (hy : y ∈ H (v + hold)) {att : FG.Att sp.n}
     (hsig : tr.SignAt y k att) (hk : tr.time k ≤ v) :
@@ -49,10 +51,9 @@ theorem selected_rows_delivered_upTo_at
   have hdl : ∀ j ≤ kX, tr.deadline p j (max (tr.time k) g) ΔF ≤ v + ΔF := fun j hj => by
     exact (Compose.deadline_le_of_restarts (tr := tr) (c := j)
       (fun r hr => hnr r (hr.trans hj)) _ ΔF).trans (add_le_add (max_le hg hv) le_rfl)
-  obtain ⟨acc, hcall⟩ := hX.1.1
   obtain ⟨k', hk', hproc, hlt⟩ :=
     hsvc.signedRow y k att hyk hsig
-      (fun _ _ _ _ _ => hrun.antitone (by linarith) hy) p kX hp ⟨_, hcall⟩ hkb
+      (fun _ _ _ _ _ => hrun.antitone (by linarith) hy) p kX hp hX hkb
       (by linarith [hdl kX le_rfl])
   have htime : tr.time k' < tr.time kX := hlt.trans_le ((hdl k' hk').trans hvx)
   exact ⟨k', lt_of_not_ge (fun h => (not_lt_of_ge (hrun.time_mono h)) htime), hproc, htime⟩
