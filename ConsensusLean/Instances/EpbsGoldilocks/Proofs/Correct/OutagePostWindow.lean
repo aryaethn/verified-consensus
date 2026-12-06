@@ -28,6 +28,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageInteriorSlow
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutagePreTallyLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderRegular
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReaderTiming
 import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.OutageReadPoint
@@ -506,6 +507,8 @@ theorem restored_cast_walk_domain_ready (clean : CleanRun r) {avail : PayloadId 
           (⟨E.slot, E.root, E.payload⟩, t) ∈ A.observations) id) := by
   sorry
 
+-- The proof (`restored_pre_tally_writer_compatible`) needs only some of these premises.
+set_option linter.unusedVariables false in
 open Classical in
 /-- An indexed writer before the same event's emitting HEAD is compatible using only
 strictly earlier cast and lock lines. The current HEAD is not an induction input. -/
@@ -545,7 +548,9 @@ theorem restored_cast_pre_tally_lock_compatible (clean : CleanRun r)
     (confirms : Compat.Confirms (Family.params (Reads.atCut r (r.2.key v.signer) i)) q' x)
     (path : LocalExtends (Reads.atCut r (r.2.key v.signer) (i + 1)) l.target x) :
     CompatibleNodes r P l.target := by
-  sorry
+  exact restored_pre_tally_writer_compatible clean hout hn honest (List.mem_of_getElem? cast)
+    emits (List.mem_of_getElem? writer) late
+    (fun j hj u hu hs => earlier j hj u hu (Or.inl hs)) pool confirms path
 
 end RestoredCast
 
