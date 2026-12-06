@@ -275,6 +275,36 @@ theorem outage_writer_vote_window (h : OutagePolicy r T b₀ b₁)
   simp only [Goldilocks.AC.ACParams.ts, mul_add] at hgap hgate' ⊢
   linarith only [hgap, hgate']
 
+/-- Every row read by either slow writer comes from a strictly later label
+than the source origin, and its own regular call is still before the stop.
+The writer is awake by that row's slot start, not necessarily one slot earlier. -/
+theorem outage_saved_row_window (h : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (horizon : b₀ ≤ r.2.horizon) {σ s q : Nat} :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let j₀ := coverLabel sp b₀
+    sp.ts σ ≤ T → j₀ - 1 ≤ s → s ≤ j₀ → (s : Int) - ep.k < q → q < s →
+      σ < q ∧ 0 < q ∧ outageWinStart sp b₀ r.2.horizon ≤ sp.ts q ∧
+        sp.ts q + 6 * sp.Δ ≤ b₀ ∧ sp.ts q + 6 * sp.Δ < sp.ts s + 6 * sp.Δ := by
+  intro sp j₀ hσ hprev hs hq₀ hq₁
+  obtain ⟨hT, hlag, _, _⟩ := outage_times h
+  change T + (4 * (ep.k : Time) + 6) * sp.Δ ≤ b₀ at hlag
+  have hΔ := sp.toParams.hΔ
+  have hk : (0 : Time) ≤ (4 * (ep.k : Time)) * sp.Δ := by positivity
+  have hK := ep.two_le_k
+  obtain ⟨hσ₀, hj₀⟩ : σ + ep.k < j₀ ∧ ep.k < j₀ := armed_label_lt (sp := sp) hT hlag hσ
+  have hq : (j₀ : Int) - ep.k ≤ q := by omega
+  have hw := (outage_source_deadline h hn horizon).2.2 q hq
+  have hwq : outageWinStart sp b₀ r.2.horizon ≤ sp.ts q := by
+    have hw' := add_le_add_left (le_max_right T (outageWinStart sp b₀ r.2.horizon)) sp.Δ
+    exact le_of_add_le_add_right (hw'.trans hw)
+  have hgate := (coverLabel_gates (sp := sp) (b₀ := b₀)
+    (by linarith only [hT, hlag, hk, hΔ])).1
+  have hqj := (ts_le_iff sp).2 (show (q : Int) + 1 ≤ j₀ by omega)
+  have hqs := (ts_lt_iff sp).2 (show (q : Int) < s by exact_mod_cast hq₁)
+  refine ⟨by omega, by omega, hwq, ?_, add_lt_add_left hqs _⟩
+  simp only [Goldilocks.AC.ACParams.ts, mul_add, mul_one] at hqj hgate ⊢
+  linarith only [hqj, hgate]
+
 /-- A later tick of the same validator in the writer's slot cannot be at the
 regular phase again. This uses event identity, not strict time between cuts. -/
 theorem outage_later_tick_not_writer_phase (hv : (epbsSystem ep V).Valid r)
