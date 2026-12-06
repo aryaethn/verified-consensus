@@ -134,6 +134,67 @@ theorem tryHead_target_walkHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   have h := congrArg Ballot.target (Message.head.inj hv).symm
   rw [h, ite_eq_left hH]
 
+
+open Classical in
+/-- **`tryHead` emits once its guard passes**: joined, not yet voted in the slot, at the
+deadline, with HEAD permission. -/
+theorem tryHead_emits_at_deadline {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} (hj : joined sp A t)
+    (hvoted : A.voted ≠ (sp.slot t : Int)) (ht : t = sp.ts (sp.slot t) + sp.Δ)
+    (hmay : A.mayHead (sp.slot t) = true) :
+    ∃ em ∈ (tryHead sp A Φ t self).2, ∃ v, em.msg = .head v := by
+  unfold tryHead
+  dsimp only
+  have c1 : ¬(¬joined sp A t ∨ A.voted = (sp.slot t : Int) ∨ sp.ts (sp.slot t) + sp.Δ < t) := by
+    rw [← ht]; simp [hj, hvoted]
+  simp only [c1, ↓reduceIte]
+  generalize walk sp A Φ t false = w
+  obtain ⟨U, H, d⟩ := w
+  dsimp only
+  have c2' : ¬(t < sp.ts (sp.slot t) + sp.Δ) := by rw [← ht]; simp
+  simp only [c2', false_and, ↓reduceIte, hmay, not_true_eq_false]
+  exact ⟨_, List.mem_singleton_self _, _, rfl⟩
+
+open Classical in
+/-- **The read point and result tallies of a `tryHead` emission**: the emitted read point
+records one new tally over `A`'s and keeps `A`'s envelopes and observations, and the result's
+tallies extend the read point's. -/
+theorem tryHead_readPoint {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : Em sp}
+    (he : em ∈ (tryHead sp A Φ t self).2) :
+    (∃ q, em.readPoint.tallies = q :: A.tallies) ∧ em.readPoint.envelopes = A.envelopes ∧
+      em.readPoint.observations = A.observations ∧
+      ∃ xs, (tryHead sp A Φ t self).1.tallies = xs ++ em.readPoint.tallies := by
+  have hopt (R : State sp.n) : ∃ xs, (optimistic sp R Φ t).tallies = xs ++ R.tallies := by
+    unfold optimistic record
+    dsimp only
+    split <;> split <;> (try split) <;> first | exact ⟨[], rfl⟩ | exact ⟨[_], rfl⟩
+  have hwT : ∃ q, (walk sp A Φ t false).1.tallies = q :: A.tallies := ⟨_, rfl⟩
+  have hwE : (walk sp A Φ t false).1.envelopes = A.envelopes := rfl
+  have hwO : (walk sp A Φ t false).1.observations = A.observations := rfl
+  unfold tryHead at he ⊢
+  dsimp only at he ⊢
+  split at he
+  · cases he
+  rename_i h1
+  simp only [h1, ↓reduceIte]
+  generalize walk sp A Φ t false = w at he hwT hwE hwO ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at he hwT hwE hwO ⊢
+  split at he
+  · cases he
+  rename_i h2
+  simp only [h2, ↓reduceIte]
+  split at he
+  · cases he
+  rename_i h3
+  simp only [h3, ↓reduceIte]
+  obtain rfl := List.mem_singleton.mp he
+  obtain ⟨q, hq⟩ := hwT
+  refine ⟨⟨_, by simp only [hq, List.modifyHead_cons]; rfl⟩, hwE, hwO, ?_⟩
+  obtain ⟨xs, hxs⟩ := hopt (receive sp _ t _)
+  exact ⟨xs, hxs⟩
+
 end AC
 
 
