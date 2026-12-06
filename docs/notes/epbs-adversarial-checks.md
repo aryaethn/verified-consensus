@@ -4484,3 +4484,52 @@ earlier.** Suppose every pair of honest events before the casts is compatible.
   - A missing root means F has passed the target on its line, which is the existing "target below
     F (carried)" split.
   - So state the exports over raw targets with the guard, rather than proving raw = live.
+
+### §53: does any FROZEN statement fail without the `present` guard? — None found (argued); the guard is a proof-economy change
+
+Scope: the frozen statements on work/epbs-m4-base, Milestones/Statements/{Healing, ReadPoint,
+Sleepy, Batch, Correct, Agree, Economics, Service}.lean.
+- Origin/main carries only Agree, Batch, Correct and Economics for ePBS. The healing, read-point
+  and Sleepy statements live on the M4 base.
+
+**Why the §50 run does not touch them.**
+- Read-based statements quantify over `confirmedReadAtCut` / `confirmedRead` (`refinedTip`),
+  `OnChain` and `chain`. These are: HealthyReadPoint.healed/proposal/finalized
+  (Healing.lean:103-133), LocalReadPoint and OutageReadPoint (ReadPoint.lean), the Batch rows, and
+  the Correct laws.
+  - `refinedTip` is ⪯ the record *and* ⪯ `outputHead`. `outputHead` is a raw walk over `domain`,
+    which never reaches a non-domain status, and `present` is applied only to the boundary `head`
+    beacon, whose root is unchanged.
+  - In the run the record ⟨B,EMPTY⟩ is always read as ⟨B,PENDING⟩, since the head is on C's FULL
+    line. No read exposes ⟨B,EMPTY⟩.
+- ACHealing.report_follow and heal_after_reset (HealedFrom), and HealthyReadPoint.proposal, are
+  about honest *proposals*. In the run no honest proposal lies on B's EMPTY side.
+- Economics reads ballot targets by root only (Economics.lean:35, :118, :158), so presentation is
+  irrelevant.
+- `ProposerVotersAgree` (Agree.lean:81) fixes early targets to ⟨C,PENDING⟩ and compares walk
+  splits, so `present` does not enter.
+- `SleepyLayer1.EventSafety` (Sleepy.lean:73) reads raw `ConfirmedEvent`s, but §52 shows that
+  Sleepy excludes the §50 premise (B non-viable) before any first violation. `SourceProvenance`
+  is unaffected.
+- So without the guard, the only statements that fail are Lemmas-level named inputs over raw
+  records and locks: `StatusDomainInput`, raw X1/X2/I3, `WarmHeldWitness`, and in the healing
+  setting the raw-source families below. Those are ours.
+
+**Rough size of "carry effective targets" (no guard).**
+- Define eff(L, n) := L's `live` clip at the writing cut. It equals the raw target unless the target
+  came from presenting a PENDING head. Then restate every consumer over eff:
+  - **R (core):** `WrittenAny` in X1 and X2, with the windowFastCarry and olderFastBeaconCarry warm
+    lemmas over eff, plus a lemma `eff ⪯ raw ∧ (raw ∈ writer domain → eff = raw)`. Medium.
+  - **OW:** `StatusDomainInput` (false as stated) and `WarmHeldWitness`, already in progress
+    via repair (a). Medium.
+  - **A:** `StatusPrior`, `StatusAnchorInput(IH)` and `StatusFinalCase`, consumed by
+    `statusCarryStepIH_writtenAny_warm`, OlderFastStatusWindow, DeadlinePrefixWindow and
+    NextSlotWindow. Medium to large, since the induction carries the source family.
+  - **D4:** `olderSlowCarry_of_window_warm`, insofar as it reads raw slow targets. Small to medium.
+  - **SC2 / healing prebase:** `SourceLock`, `ResetSources`, `WrittenSourceLock` and
+    `WrittenLockHeld` read raw `node.ac.locks`, so `resetSources_compatible` and
+    `healedQ_compatible` need eff, or a carve-out for raw presented-EMPTY sources in the healing
+    setting (§50 is a healing run). Medium.
+- In total about 6–8 named inputs across 5 lanes, plus one shared eff lemma. With the guard, none
+  of these change, because raw targets are domain nodes and their path ancestors are too (§52
+  addendum).
