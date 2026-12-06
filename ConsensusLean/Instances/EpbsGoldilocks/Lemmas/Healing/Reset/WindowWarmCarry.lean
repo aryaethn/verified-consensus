@@ -1,10 +1,18 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
@@ -127,6 +135,174 @@ theorem confWalkDomainPending_writtenAny_warm {g z lo hi : Time} {M σ : Nat} {t
   exact slowCarry_domain_of_frameWindow hh.1 hW hHeight hmargin hq hqb hjb hjl hjh
     hkj hWk (by omega) hWs hBlocks hEnv hObs (by rw [hfreeze]; exact hkt) aq dq hdw x hFx
     (hxP.trans hPW')
+
+/-- A live older caster lock has a label inside the held slow source's saved window.
+The warm margin places that label after GST, so the two writing reads can be compared
+using service alone. -/
+theorem heldSlow_comparable_with_prefloor_castLock {g z : Time} {s₀ n j : Nat}
+    (hh : HealthyRun r g) (hn : NetService r g z) (hg : g ≤ slotStart r s₀)
+    {v : V} {l old : Lock} (hnL : n ≤ r.2.events.length)
+    (hvL : r.2.point.HonestAt v (r.2.cutTime n))
+    (hl : l ∈ (Reads.atCut r v n).node.ac.locks) (hf : l.fast = false)
+    (hwarm : s₀ + ep.k ≤ l.slot)
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hla : l.slot < a.slot)
+    (hold : old ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks)
+    (hs : old.slot ≤ l.slot) (hLive : a.slot ≤ old.expiry) :
+    NodesComparable r l.target old.target := by
+  have hv := hh.1.1
+  have hj := emittedAt_lt_length hv ha
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  have hHon : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := by
+    change r.2.point.HonestAt _ (evtTime r j)
+    rwa [(head_cast_sends hv hq hqa).2.1]
+  have hHon' : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j) :=
+    fun h => hHon (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) h)
+  have hExp : old.expiry ≤ old.slot + ep.k := Family.lockExpiry_atCut r _ j old hold
+  obtain ⟨_, _, _, _, hRead, hPath⟩ :=
+    slowLock_window_reads hv hnL hvL hl hf (s := old.slot) (by omega) hs
+  obtain ⟨_, _, _, _, hWrite, -⟩ := lock_writer_atCut hv hj.le hHon' hold
+  have hΔ := r.1.ΔAC_pos
+  have hnonneg : 0 ≤ 4 * r.1.ΔAC := by positivity
+  have hgo : g ≤ slotStart r old.slot := hg.trans
+    (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega)) hnonneg)
+  have hgap : (old.slot : Int) + 1 ≤ a.slot := by
+    exact_mod_cast (show old.slot + 1 ≤ a.slot by omega)
+  have ht := mul_le_mul_of_nonneg_left hgap hnonneg
+  rw [mul_add, mul_one] at ht
+  have hz := (emittedAt_time hv ha).1.trans hjz
+  exact olderLock_comparable_of_savedRead hv hh.1.2 hn hWrite hRead hPath hgo (by linarith)
+
+/-- At the first successor of a written fast lock, the frozen writer's half-cover
+clips the older labels in the actual unlock to the source's refined line. -/
+theorem writtenFast_first_unlock_comparable {g z : Time} {σ n j : Nat}
+    (hh : HealthyRun r g) (hn : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hCH : CommitteeHonestHalf r σ) (hg : g ≤ slotStart r σ)
+    {l : Lock} (hl : WrittenLock r σ z l n)
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hs : a.slot = l.slot + 1)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ q.frame.tree) (hBr : B.root = P.root)
+    (hF : Extends q.frame ⟨q.frame.F.root, .pending⟩ l.target) :
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    ∀ old ∈ (AC.unlock sp A q.frame q.time (AC.views sp A q.frame q.time false)
+        (sp.slot q.time - 1)).locks, old.slot < sp.slot q.time - 1 →
+      Extends q.frame old.target l.target ∨ Extends q.frame l.target old.target := by
+  intro sp old hold hOld
+  have hv := hh.1.1
+  obtain ⟨⟨v, i, p, x, hW, hFW⟩, hf, hσl, hnl, hnz⟩ := hl
+  have hΔ := r.1.ΔAC_pos
+  have hgl : g ≤ slotStart r l.slot := hg.trans
+    (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hσl) (by positivity))
+  obtain ⟨S, hcount, hS, -⟩ := first_transfer_cover_of_service hv hh.1.2 hn hzH hCH hg hσl
+    hnl hnz hW hFW hf (restarts_le_of_healthy hv hh.2.2 hgl v i) hP hPr ha hjz hs
+    hq hqa hqh hA hB hBr
+  obtain ⟨-, -, -, -, -, hRoot, -, -⟩ := castFrame_facts hv hq hqa
+  exact (AC.unlock_comparable_of_opposed hRoot hF S hcount
+    (fun k hk => (hS k hk).imp_right fun h => h.imp_right fun ⟨c, _, hck, hcs, hlc⟩ =>
+      ⟨c, hcs, hck, hlc⟩) hold hOld).symm
+
+/-- After the first successor, the preceding committee's honest votes supply the
+unlock cover at the refined target, using only carry to earlier events. -/
+theorem later_unlock_comparable {g z : Time} {σ m j : Nat}
+    (hh : HealthyRun r g) (hn : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hCH : CommitteeHonestHalf r σ) (hg : g ≤ slotStart r σ) (hm : σ ≤ m)
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hs : m + 1 < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {x : Node} {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = x.root)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ q.frame.tree) (hBr : B.root = P.root)
+    (hF : Extends q.frame ⟨q.frame.F.root, .pending⟩ x)
+    (hprior : ∀ c i, i < j → EmittedAt r c i → m < c.slot →
+      BallotAbove r x.root c ∧ RunExtends r x c.target) :
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    ∀ old ∈ (AC.unlock sp A q.frame q.time (AC.views sp A q.frame q.time false)
+        (sp.slot q.time - 1)).locks, old.slot < sp.slot q.time - 1 →
+      Extends q.frame old.target x ∨ Extends q.frame x old.target := by
+  classical
+  intro sp old hold hOld
+  have hv := hh.1.1
+  have hj := emittedAt_lt_length hv ha
+  have hhon : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := by
+    change r.2.point.HonestAt _ (evtTime r j)
+    rwa [(head_cast_sends hv hq hqa).2.1]
+  have hΔ := r.1.ΔAC_pos
+  have hmono : Monotone (slotStart r) := fun _ _ hab =>
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by positivity)
+  have hg' := hg.trans (hmono (show σ ≤ a.slot - 1 - 1 by omega))
+  have hga := hg.trans (hmono (show σ ≤ a.slot - 1 by omega))
+  have hRH := headRelay_iff.mp (headRelay_of_netService hv hn) a j ha (by omega) hga hjz
+  have hRR := resolvedRelay_iff.mp (resolvedRelay_of_netService hv hh.1.2 hn)
+    a j ha (by omega) hga hjz
+  have hat := (emittedAt_time hv ha).1
+  have hstep : (a.slot : Int) = ((a.slot - 1 : Nat) : Int) + 1 := by omega
+  rw [hstep, mul_add, mul_one] at hat
+  have hprev : 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC ≤ z := by linarith
+  let T := r.2.sel (.c1 (a.slot - 1))
+  let H := T.filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have hhalf := committeeHonestHalf_iff.mp hCH (a.slot - 1) (by omega)
+    (show slotStart r (a.slot - 1) ≤ r.2.horizon from by
+      unfold slotStart
+      linarith)
+  have hcard : T.card = min (Fintype.card V) ep.headSeats := by
+    have h := (show r.2.ExecutionValid from hv).selValid (.c1 (a.slot - 1))
+    exact h.trans (min_comm _ _)
+  have hsplit := Finset.card_filter_add_card_filter_not (s := T)
+    (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon)
+  have hc : sp.committeeSize ≤ 2 * H.card := by
+    change min (Fintype.card V) ep.headSeats ≤ 2 * H.card
+    change H.card + (T.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card =
+      T.card at hsplit
+    have hf : 2 * (T.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card <
+        min (Fintype.card V) ep.headSeats := by convert hhalf
+    omega
+  obtain ⟨-, -, -, -, -, hInj, _, -⟩ := castFrame_facts hv hq hqa
+  refine (AC.unlock_comparable_of_opposed hInj hF H hc (fun k hk => ?_) hold hOld).symm
+  obtain ⟨hkT, hkh⟩ := Finset.mem_filter.mp hk
+  obtain ⟨c, i, hci, hck, hcs⟩ := honest_seat_casts hv hzH hh.2.2.2.1.2
+    (a.slot - 1) (by omega) hg' hprev k hkT hkh
+  have hip : i < j := by
+    by_contra! h
+    exact (emittedAt_time_lt hv hci ha (by omega)).not_ge
+      (cutTime_le hv (by omega) (emittedAt_lt_length hv hci))
+  obtain ⟨hheld, hsup, hline⟩ := seat_cover_floor hv hh.1.2 ha hq hqa hqh hA hP hB hBr hPr
+    (fun c' i' hi' hc' hs' => (hprior c' i' hi' hc' hs').1) hRH hRR hci hcs (by omega)
+    (hck ▸ hkh)
+  have hroot := root_of_extends ⟨B, hB, rfl⟩ hline
+  have hcx := runExtends_in_cast hv hh.1.2 hq hqa hj hhon
+    (hprior c i hip hci (by omega)).2 ⟨B, hB, hBr.trans hPr⟩ hroot
+  exact ⟨Finset.mem_image.mpr ⟨c, hheld, hck⟩, Or.inr ⟨c, hsup, hck, hcx⟩⟩
+
+/-- Compare the recorded anchor using clipping below the batch and provenance at
+or above it. For the latter labels the unlock retains the live target. -/
+theorem walk_anchor_comparable_of_clipping {sp : Goldilocks.AC.ACParams}
+    {q : Tally sp.n} {A : State sp.n} (hA : WalkInput sp q false A)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree)
+    {a x : Node} {d : Node → Prop} (hd : q.walkDomain = some (a, d))
+    (hF : Extends q.frame ⟨q.frame.F.root, .pending⟩ x)
+    (hclip : ∀ l ∈ (AC.unlock sp A q.frame q.time (AC.views sp A q.frame q.time false)
+        (sp.slot q.time - 1)).locks, l.slot < sp.slot q.time - 1 →
+      Extends q.frame l.target x ∨ Extends q.frame x l.target)
+    (hkeep : ∀ l ∈ A.locks, sp.slot q.time - 1 ≤ l.slot → sp.slot q.time ≤ l.expiry →
+      (∃ B ∈ q.frame.tree, B.root = l.target.root) →
+      Extends q.frame l.target x ∨ Extends q.frame x l.target) :
+    Extends q.frame a x ∨ Extends q.frame x a := by
+  rw [walkInput_anchor hA hd]
+  apply Or.symm
+  refine AC.anchor_comparable hF fun l hl => ?_
+  obtain ⟨l₁, hl₁, -, -, -, -, -, -, hx₁⟩ := AC.mem_live hl
+  refine comparable_of_extends hRoot (Or.symm ?_) hx₁
+  by_cases hs : l₁.slot < sp.slot q.time - 1
+  · exact hclip l₁ hl₁ hs
+  · obtain ⟨l₀, hl₀, hs₀, -, -, hk, -⟩ := AC.unlock_locks hl₁
+    obtain rfl := hk (by omega)
+    obtain ⟨l₂, hl₂, he, hr, hslot, -, -, -, hpath⟩ := AC.mem_live hl₀
+    exact (comparable_of_extends hRoot (hkeep l₂ hl₂ (by omega) he hr).symm hpath).symm
 
 /-- A warm served frame window supplies fast-lock carry without an early seed. -/
 theorem windowFastCarry_of_window_warm {g b : Time} {s₀ N M : Nat} {top : Prop}
