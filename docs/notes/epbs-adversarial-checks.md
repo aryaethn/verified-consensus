@@ -6196,3 +6196,39 @@ lock is ⪯ saved regular confirmations. Same-slot locks are case (ii).
 
 *Maturity.* s ≥ s₀+1 makes c₁ a window call. Main's warm consumer uses a.slot ≥ s₀+3, so this is
 satisfied.
+
+### §74: terminal FULL seed (A, df2e42686b) — the frozen `HealthyReadPoint.healed` is not threatened (argued); restatement (i) works, (ii) is false in the run
+
+The run: x = q = ⟨X,FULL⟩ with X.slot = m−1. y's envelope arrives at ≈ ts(m)+1.5Δ and its sample at
+≈ ts(m)+2.5Δ. At `regular` (ts(m)+2Δ), `live` clips the slot-m lock to ⟨X,PENDING⟩, and that clip
+is stored (`regular` writes `… ++ live`).
+
+**(ii) fails.** Optimistic selection only runs at t < ts(m)+2Δ (Spec/AC.lean:236). So after the
+ts(m)+2Δ clip, no slot-m lock with target ⪰ x is ever rewritten. Following "slot-m fast locks
+⪰ x" loses x at the regular tick. Slot-(m+1) optimistic locks ⪰ x may appear later, but they are
+not slot-m locks.
+
+**(i) works, with one extra read-time step.**
+- *Carry.* ⟨X,PENDING⟩ ⪯ the stored target at every call. Its domain needs only X ∈ viableTree,
+  which §66's row provenance gives (the PENDING case of fix (b)).
+- *At the read k* (batch ≤ m+1, after ts(m)+6Δ): the walk's anchor is ⪰ ⟨X,PENDING⟩, and
+  `chooseStatus` at X (an older split, since the read slot ≥ m+1 > X.slot+1) must return FULL.
+  - Votes = the read's latest view: slot-m ballots, or slot-(m+1) ballots once t ≥ ts(m+1)+2Δ.
+  - *Slot-m view.* y's optimistic set A has ¾c singleton or equivocating seats ⪰ x. Wildcard credit
+    and P ≤ c give f ≥ |A| > P/2, and e ≤ P − |A| + E_A < |A| ≤ f, since faulty < c/2. This is
+    the §70 count, here in y's own view, so no relay is needed.
+  - *Slot-(m+1) view.* Each honest slot-(m+1) voter chooses FULL at X by the same count in its
+    slot-m view, which it holds by relay. Its ⟨X,FULL⟩ is in its domain: it sampled X, because the
+    honest voters had the envelope before ts(m)+Δ. So honest slot-(m+1) ballots are ⪰ ⟨X,FULL⟩,
+    and they are a majority of participants in a healthy committee.
+  - Domain ⟨X,FULL⟩ at the read: ReadyPayload X holds (sampled by ts(m)+2.5Δ, no restart after GST),
+    and X is viable (§66).
+  - So the read's outputHead is ⪰ ⟨X,FULL⟩. latestConfirmed is still x, because `record` only
+    deepens, so refinedTip ⪰ x and the read covers x.
+- *Missing piece.* The stored-lock route (`headReadAtCut_extends_of_stored_lock`) needs a stored
+  target ⪰ x, which no longer exists. The read-time coverage instead needs a lemma: "anchor ⪰
+  ⟨X,PENDING⟩ plus a FULL majority in the read's latest view gives outputHead ⪰ ⟨X,FULL⟩". It is a
+  chooseStatus/olderStatus step, with the same counting as R6/§70.
+
+**(1) Frozen statement.** HealthyReadPoint.healed is not threatened in this run: the read covers x
+through its own status choice at X. The flaw is only in the carry decomposition.
