@@ -27,7 +27,8 @@ open Classical in
 /-- **An earlier confirmation is in the proposer's frame and covered in its slot-`s` view**: the
 later honest HEADs cast by `ts(s + 1)` extend it, and a set of the view's participants, each an
 equivocator, a supported local extender, or honest at the proposal with every held ballot above
-`x`, outnumbers the participants outside it or equivocating. -/
+`x`, outnumbers the participants outside it or equivocating. A confirmation at or below the
+proposer's finalized block (`hxF` fails) is below the proposal directly. -/
 theorem olderEvent_cover_of_sleepy (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {i s : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hs : C.slot = s + 1)
@@ -36,7 +37,9 @@ theorem olderEvent_cover_of_sleepy (hrun : SleepyRun r)
     {y : V} {j p t : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
     (hx : SlottedConfirmation r y j p t x) (ht : t ≤ s)
     (hj : evtTime r j ≤ 4 * r.1.ΔAC * C.slot)
-    (hfirst : ∀ z, EventWithin r j z → CompatibleNodes r z ⟨C.root, .pending⟩) :
+    (hfirst : ∀ z, EventWithin r j z → CompatibleNodes r z ⟨C.root, .pending⟩)
+    (hxF : ¬ RunExtends r x ⟨(Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+      (4 * r.1.ΔAC * C.slot)).node).F.root, .pending⟩) :
     (∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
         (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = x.root ∧ B.slot < C.slot ∧
       (x.status ≠ .pending → B.slot + 1 < C.slot)) ∧
