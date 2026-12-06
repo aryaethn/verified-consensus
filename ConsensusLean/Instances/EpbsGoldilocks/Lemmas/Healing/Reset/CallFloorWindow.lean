@@ -4,6 +4,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
 
 /-! # An honest call's finalized block and the honest HEADs of a frame window, without a seed
 
@@ -140,6 +144,47 @@ theorem callFloor_below_head_of_viable {g lo hi : Time} {M : Nat} {top : Prop}
   · obtain ⟨hP, -, hpar⟩ := hPC
     obtain rfl : P = D := hinj hP hD (Option.some.inj (hpar.symm.trans hCD))
     exact hFP
+
+/-- **`HonestHeadTargetViable` from OH's walk-head input** (`HonestHeadWalkHead`, for the casts of
+the window `[lo, hi]`). The ballot targets `present H` (same root as `H`), `H`'s root names a
+frame block (`walk_root_mem`, so `beacon H` is it), and the cast frame is the erased call store
+(`cast_call_store`): a viable `beacon H`, or a viable current-slot child of it, is a viable block
+of that store, and the target block is `beacon H`'s unerased block. -/
+theorem honestHeadTargetViable_of_walkHead (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {lo hi : Time}
+    (hwh : HonestHeadWalkHead r (fun _ j => lo ≤ evtTime r j ∧ evtTime r j ≤ hi)) :
+    HonestHeadTargetViable r lo hi := by
+  intro a i ha hy hil hih D hD hDr
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨A, hCS, -, htgt, hvb⟩ := honestHeadWalkHead_iff.mp hwh _ i q a ⟨hil, hih⟩ hq hqa hqh
+  obtain ⟨-, -, hsl, -⟩ := castState_iff.mp hCS
+  obtain ⟨p, e, ℓ, he, -, -, hfr⟩ := cast_call_store hv hq hqa
+  have hil' := emittedAt_lt_length hv ha
+  have hsub := fgBeforeCall_honestBlocks hv (p := p) hil' hy
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  set sp := Family.params (Reads.atCut r (r.2.key a.signer) i)
+  set H := (AC.walk sp A q.frame q.time false).2.1
+  have hF := cast_frame_F_mem r hv hq hqa
+  obtain ⟨B₀, hB₀, hB₀r⟩ := walk_root_mem A q.frame q.time hF false
+  obtain ⟨hbt, hbr⟩ := AC.beacon_spec (sp := sp) (Φ := q.frame) ⟨B₀, hB₀, hB₀r⟩
+  have hDb : D.root = (AC.beacon sp q.frame H).root := by rw [hDr, htgt, hbr]; rfl
+  -- the target block is `beacon H`'s unerased block
+  generalize AC.beacon sp q.frame H = b at hbt hbr hDb hvb
+  rw [hfr] at hbt
+  obtain ⟨Y, hY, hYe⟩ := hbt
+  have hYD : Y = D := hinj (hsub hY.1) hD (show Y.root = D.root by rw [hDb, ← hYe]; rfl)
+  refine ⟨p, (List.getElem?_eq_some_iff.mp he).1, hYD ▸ hY.1, ?_⟩
+  rcases hvb with hV | ⟨C, hC, hCp, hCs⟩
+  · rw [hfr] at hV
+    obtain ⟨X, ⟨hXt, -, hXV⟩, hXe⟩ := hV
+    have hXD : X = D := hinj (hsub hXt) hD (show X.root = D.root by rw [hDb, ← hXe]; rfl)
+    exact Or.inl (hXD ▸ hXV)
+  · rw [hfr] at hC
+    obtain ⟨X, ⟨hXt, -, hXV⟩, rfl⟩ := hC
+    refine Or.inr ⟨X, hXt, ?_, ?_, hXV⟩
+    · rw [show X.parent = (eraseBlock X).parent from rfl, hCp, ← hDb]
+    · rw [show X.slot = (eraseBlock X).slot from rfl, hCs, hsl]
 
 end Consensus.EpbsGoldilocks
 
