@@ -50,7 +50,7 @@ theorem selected_entry_root_eq
       · exact (Anc.mem hac heq).1
     have shared := G.shared_state x k v w l s hv hvb hk hx hs hsb hl hw B hB hBm
     have eq := (G.height w l s hs hsb hl hw B C hac).2
-      ((congrArg (·.h) shared).symm.trans he)
+      ((congrArg (·.h) shared).symm.trans he).symm
     exact hBT.symm.trans ((congrArg (·.Th) shared).trans (eq.symm.trans hCT))
   rcases hEF with h | h
   · exact along ht htb hi hy hu hub hj hz hE hF h hh hET hFT
