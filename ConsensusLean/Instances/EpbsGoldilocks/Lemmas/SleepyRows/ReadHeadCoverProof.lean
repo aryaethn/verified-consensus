@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadExten
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWildcardCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
@@ -29,10 +30,10 @@ selection has `s ≤ m`.
 * `s ≤ m`: every slot-`(m+1)` honest ballot is above `c` (`headExtends`, a premise), so the
   majority replay covers `x` (`headRead_extends_of_update_window`).
 * `s ∈ {m+1, m+2}` (same-slot optimistic records): the record's own lock covers `x`
-  (`headRead_extends_of_lock`), or, once the lock was clipped, a strict majority of the
+  (`headRead_extends_of_lock`), or, once the lock was clipped, a wildcard cover of the
   score view (`SameSlotCoverAt`).
 Named inputs: the walk domain at `k` (`ReadDomainAt`), the read's block in the read frame with
-slot at most `s` (`ReadFrameAt`), the lock or the score-view majority at `k`
+slot at most `s` (`ReadFrameAt`), the lock or the score-view wildcard cover at `k`
 (`SameSlotCoverAt`), and reads before the slot-1 update (`EarlyReadCover`). -/
 
 public section
@@ -66,37 +67,11 @@ theorem readFrameAt_iff {r : (epbsSystem ep V).Run} : ReadFrameAt r ↔
           s ≤ (Family.params (Reads.atCut r y k)).slot (Reads.atCut r y k).time :=
   Iff.rfl
 
-/-- The score view of the raw head walk at a read and a strict majority of unique resolved
-votes in it for exact extensions of `x` (the vote premise of `headReadAtCut_extends_of_majority`).
--/
-def ScoreMajority (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : Prop :=
-  let L := Reads.atCut r y k
-  let sp := Family.params L
-  let Φ := Goldilocks.Node.frame L.node
-  let s := sp.slot L.time
-  let W := if sp.ts s + 2 * sp.Δ ≤ L.time then L.node.ac.headView Φ s ⊤
-    else AC.views sp L.node.ac Φ L.time true
-  ∃ S : Finset (Fin sp.n), S ⊆ W.participants ∧ W.participants.card < 2 * S.card ∧
-    ∀ v ∈ S, ∃ c ∈ W.held, c.signer = v ∧ c ∈ W.support ∧ Extends Φ x c.target ∧
-      ∀ d ∈ W.held, d.signer = v → d = c
-
-theorem scoreMajority_iff {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {x : Node} :
-    ScoreMajority r y k x ↔
-    let L := Reads.atCut r y k
-    let sp := Family.params L
-    let Φ := Goldilocks.Node.frame L.node
-    let s := sp.slot L.time
-    let W := if sp.ts s + 2 * sp.Δ ≤ L.time then L.node.ac.headView Φ s ⊤
-      else AC.views sp L.node.ac Φ L.time true
-    ∃ S : Finset (Fin sp.n), S ⊆ W.participants ∧ W.participants.card < 2 * S.card ∧
-      ∀ v ∈ S, ∃ c ∈ W.held, c.signer = v ∧ c ∈ W.support ∧ Extends Φ x c.target ∧
-        ∀ d ∈ W.held, d.signer = v → d = c := Iff.rfl
-
 /-- **Named input: a same-slot record is covered at the read cut by its own lock, or by the
-score view.** The record's lock is still held unexpired above `x` (the lock route,
+score view's wildcard cover.** The record's lock is still held unexpired above `x` (the lock route,
 `written_lock_retained` with `ReadDomainAlong`), or, after the lock was clipped (a selection
-before the reader's own payload sample), the read's score view has a strict majority above `x`
-(the status-vote route). -/
+before the reader's own payload sample), the read's score view has a wildcard cover above `x`
+(`ReadWildcardCover`, the status-vote route). -/
 def SameSlotCoverAt (r : (epbsSystem ep V).Run) : Prop :=
   ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
     ∀ j₀ q s, j₀ < i →
@@ -107,7 +82,7 @@ def SameSlotCoverAt (r : (epbsSystem ep V).Run) : Prop :=
     (Family.params L).slot L.time ≤ s + 1 → ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
       (∃ l₀ : Lock, l₀ ∈ L.node.ac.locks ∧ (Family.params L).slot L.time ≤ l₀.expiry ∧
         (∃ C ∈ Φ.tree, C.root = l₀.target.root) ∧ Extends Φ x l₀.target) ∨
-      ScoreMajority r y k x
+      ReadWildcardCover r y k x
 
 theorem sameSlotCoverAt_iff {r : (epbsSystem ep V).Run} : SameSlotCoverAt r ↔
     ∀ y i k, i ≤ k → ReadyCut r y i → ReadyCut r y k →
@@ -119,7 +94,7 @@ theorem sameSlotCoverAt_iff {r : (epbsSystem ep V).Run} : SameSlotCoverAt r ↔
       (Family.params L).slot L.time ≤ s + 1 → ¬ RunExtends r x ⟨Φ.F.root, .pending⟩ →
         (∃ l₀ : Lock, l₀ ∈ L.node.ac.locks ∧ (Family.params L).slot L.time ≤ l₀.expiry ∧
           (∃ C ∈ Φ.tree, C.root = l₀.target.root) ∧ Extends Φ x l₀.target) ∨
-        ScoreMajority r y k x := Iff.rfl
+        ReadWildcardCover r y k x := Iff.rfl
 
 /-- **Named input: `ReadHeadCover` for read cuts before the slot-1 update `t_2 + 2Δ`.** -/
 def EarlyReadCover (r : (epbsSystem ep V).Run) : Prop :=
@@ -270,14 +245,14 @@ theorem readHeadCover_of_inputs {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
         ⟨l₀, hl₀, hexp, hroot, hxl⟩ | hmaj
       · exact headRead_extends_of_lock hrun hsvc hfr hsafe hck hcE hxcR hxΦ
           ⟨hl₀, hexp, hroot, hxl⟩ hterm
-      -- the status-vote route: the exact replay on the score view's majority
+      -- the status-vote route: the exact replay on the score view's wildcard cover
       obtain ⟨-, hR, -, -⟩ := rawFrame_wellFormed r y k
       have hdom := walkSpan_domain hrun hfr hsafe hck hcE hxcR
         (AC.anchor (Family.params (Reads.atCut r y k)) (Reads.atCut r y k).node.ac
           (Goldilocks.Node.frame (Reads.atCut r y k).node) (Reads.atCut r y k).time) hterm
-      refine headReadAtCut_extends_of_majority ⟨anchor_comparable_atCut_raw r hrun hsvc hfr
+      refine headReadAtCut_extends_of_wildcardCover ⟨anchor_comparable_atCut_raw r hrun hsvc hfr
         hsafe hck le_rfl hk.1 hxΦ hcE hxcR (Reads.atCut r y k).time, hdom,
-        fun C hC st hst hac hcx => ?_, scoreMajority_iff.mp hmaj⟩
+        fun C hC st hst hac hcx => ?_, hmaj⟩
       refine ⟨?_, fun _ hfull => ?_⟩
       · rcases Relation.ReflTransGen.cases_head hcx with hcx' | ⟨w, hw, hwx⟩
         · obtain ⟨X, hX, hXr⟩ := hxΦ
