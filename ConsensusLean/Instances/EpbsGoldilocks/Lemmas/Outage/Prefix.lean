@@ -487,6 +487,52 @@ theorem outage_held_row_released (hv : (epbsSystem ep V).Valid r)
     exact ⟨j', hj'.trans_lt hj, t, x, hsend, hrel, hxm⟩
 
 open Goldilocks Model in
+/-- A cache quorum contains a good row if non-good honest rows were released
+in the observation lookback and every row of a retained holder is good.
+The row predicate can use historical source provenance, not just the cache root. -/
+theorem outage_cache_has_good_row (hv : (epbsSystem ep V).Valid r)
+    (hout : OutagePolicy r T b₀ b₁) {v : V} {i : Nat} (hi : i ≤ r.2.events.length)
+    {X : Beacon (Fintype.card V)}
+    (hX : X = (Reads.atCut r v i).node.fg.J ∨ X = (Reads.atCut r v i).node.fg.F)
+    (nonGenesis : X.root ≠ ep.genesisRoot) {Good : FG.Att (Fintype.card V) → Prop} :
+    let t := r.2.cutTime i
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    (∀ Y ∈ (Reads.atCut r v i).node.fg.tree, ∀ a ∈ Y.fgPayload, a.T = X.root →
+      r.2.key a.val ∈ (r.2.point.retain t).readyAt c t → Good a) →
+    (∀ Y ∈ (Reads.atCut r v i).node.fg.tree, ∀ a ∈ Y.fgPayload, a.T = X.root →
+      ¬ Good a → r.2.point.HonestAt (r.2.key a.val) t →
+      ∀ j < i, ∀ u o, r.2.SendsAt (r.2.key a.val) j u → o ∈ r.2.releasesAt j →
+        o.msg = .data (.fg a) → max 0 (t - η) ≤ u) →
+    ∃ Y ∈ (Reads.atCut r v i).node.fg.tree, ∃ a ∈ Y.fgPayload, a.T = X.root ∧ Good a := by
+  classical
+  intro t η c holder stale
+  let R := (r.2.point.retain t).readyAt c t
+  let A := (r.2.point.retain t).awakeIn (max 0 (t - η)) t
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)).1
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  rcases ProtocolBlocks.cache_quorum hr X hX with hg | ⟨Q, hQ, rows⟩
+  · exact (nonGenesis hg).elim
+  by_contra! hbad
+  have charged : Q.map r.2.key.toEmbedding ⊆ R ∪ A ∪ r.2.point.faultyAt t := by
+    intro x hx
+    obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hx
+    by_cases hf : r.2.key k ∈ r.2.point.faultyAt t
+    · exact Finset.mem_union_right _ hf
+    obtain ⟨Y, hY, a, ha, rfl, hT⟩ := rows k hk
+    obtain ⟨j, hj, u, o, hs, ho, hm⟩ := outage_held_row_released hv hi hY ha hf
+    obtain ⟨_, _, _, he, haw, _⟩ := outage_attest_logged_entry hs ho hm
+    have ht : evtTime r j = u := by simp only [evtTime, Model.Run.cutTime, he, Model.Event.time]
+    have hu : u ≤ t := ht ▸ laws.cutTime_mono (j + 1) i hj hi
+    have haA : r.2.key a.val ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, u,
+      stale Y hY a ha hT (hbad Y hY a ha hT) hf j hj u o hs ho hm, hu, hf, haw⟩
+    exact Finset.mem_union_left _ (Finset.mem_union_right _ haA)
+  obtain ⟨k, hk, hR⟩ := outage_fg_quorum_holder_of_charged hout
+    (laws.cutTime_mono 0 i (Nat.zero_le i) hi) (laws.cutTime_le_horizon i hi) Q hQ charged
+  obtain ⟨Y, hY, a, ha, rfl, hT⟩ := rows k hk
+  exact hbad Y hY a ha hT (holder Y hY a ha hT hR)
+
+open Goldilocks Model in
 /-- Every held row honest at this cut names a PENDING entry comparable to the
 protected line. This applies to progress rows as well as cache quorum rows. -/
 theorem outage_held_row_pending_compatible (clean : CleanRun r) {p : Node} {v : V}
