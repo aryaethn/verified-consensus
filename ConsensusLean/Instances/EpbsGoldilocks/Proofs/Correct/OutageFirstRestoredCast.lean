@@ -15,7 +15,8 @@ the window start through its cast. A cast by the stop is on the pre-stop vote li
 source's origin; a later cast is carried by its own armed predecessor or cover writer
 (`outage_holder_cast_of_writer`), since `j₁ ≤ j₀ + k` keeps that writer's lock live.
 The slow writer never protects a genesis-rooted node, so a genesis-rooted source read
-with a FULL or EMPTY status is left open. -/
+with a FULL or EMPTY status is the separate open lemma
+`first_restored_cast_genesis_rooted`. -/
 
 public section
 
@@ -24,6 +25,31 @@ namespace Consensus.EpbsGoldilocks.Correct
 open Goldilocks Goldilocks.AC ProtocolBlocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+
+open Classical in
+/-- **Open: a genesis-rooted FULL or EMPTY source read.** The remaining case of
+`outage_first_restored_cast`: the source read lies below a pre-stop origin, its root is the
+genesis root with a non-PENDING status, and the first restored cast comes after the stop.
+The writer bridge does not apply, since the slow writer never protects a genesis-rooted node. -/
+theorem first_restored_cast_genesis_rooted {r : (epbsSystem ep V).Run}
+    {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time} {x : V}
+    (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (pre : ACServiceBefore r b₀) (kernel : PrefixKernel r b₀)
+    (hx : ReadyRead ep r x T) {σ : Nat} {P : Node} (source : OriginBy r b₀ σ P)
+    (sourceStart : 4 * r.1.ΔAC * σ ≤ T) (below : RunExtends r (confirmedRead r x T) P)
+    (genesisRoot : (confirmedRead r x T).root = ep.genesisRoot)
+    (notPending : (confirmedRead r x T).status ≠ .pending)
+    {v : HeadVote (Fintype.card V)} {i : Nat} (hem : EmittedAt r v i)
+    (hslot : v.slot = outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁)
+    (stop : b₀ < evtTime r i)
+    (hz : evtTime r i ≤ outageWinEnd (clock ep (Model.pubOf r.1) hn) b₁ r.2.horizon)
+    (awake : r.2.point.AwakeOnClosed (r.2.key v.signer)
+      (outageWinStart (clock ep (Model.pubOf r.1) hn) b₀ r.2.horizon) (evtTime r i))
+    (honest : ∀ u ≤ evtTime r i, r.2.point.HonestAt (r.2.key v.signer) u)
+    (line : OutageHolderLine (r := r) hn T b₀ b₁ (confirmedRead r x T) i)
+    (fast : OutageLiveFastCompatible r (confirmedRead r x T) i) :
+    RunExtends r (confirmedRead r x T) v.target := by
+  sorry
 
 open Classical in
 /-- **The first restored cast extends the source read** (`OutageFirstRestoredCast`). -/
@@ -83,11 +109,6 @@ theorem outage_first_restored_cast (r : (epbsSystem ep V).Run) {avail : PayloadI
     omega
   by_cases stop : evtTime r i ≤ b₀
   · exact below.trans (kernel.voteLine σ P source _ i p v hp stop hσv)
-  by_cases nonGenesis : a.root = ep.genesisRoot
-  · by_cases hpend : a.status = .pending
-    · have he : a = ⟨ep.genesisRoot, .pending⟩ := by rw [← nonGenesis, ← hpend]
-      exact he ▸ hgv
-    sorry
   -- The caster is honest and awake from the window start through its cast.
   have hc : η - 1 ≤ c := le_max_right _ _
   obtain ⟨hhon, hawake⟩ := (Finset.mem_filter.mp hready).2
@@ -100,13 +121,22 @@ theorem outage_first_restored_cast (r : (epbsSystem ep V).Run) {avail : PayloadI
     rw [← hslot] at hg
     change evtTime r i ≤ b₁ + (4 * (ep.k : Time) + 6) * r.1.ΔAC
     linarith
+  have hawW : r.2.point.AwakeOnClosed (r.2.key v.signer) (outageWinStart sp b₀ r.2.horizon)
+      (evtTime r i) := fun u hu hui => hawake u (hleft.trans hu) (hui.trans hid)
+  have honW : ∀ u ≤ evtTime r i, r.2.point.HonestAt (r.2.key v.signer) u :=
+    fun u hu hf => hhon (r.2.point.faultyAt_mono (hu.trans hid) hf)
+  by_cases nonGenesis : a.root = ep.genesisRoot
+  · by_cases hpend : a.status = .pending
+    · have he : a = ⟨ep.genesisRoot, .pending⟩ := by rw [← nonGenesis, ← hpend]
+      exact he ▸ hgv
+    exact first_restored_cast_genesis_rooted clean adm hout hn pre kernel hx source sourceStart
+      below nonGenesis hpend hem hslot (lt_of_not_ge stop) hz hawW honW line fast
   exact outage_holder_cast_of_writer clean hout hn kernel source below sourceStart hga line
     (fun k hk => fast.mono hk) hem hz
     (outage_holder_writer_of_window clean adm hout hn pre kernel source below sourceStart hga
       nonGenesis line (fun k hk => fast.mono hk) hem (lt_of_not_ge stop)
       (hslot ▸ hj₁k) hz
-      (fun u hu hui => hawake u (hleft.trans hu) (hui.trans hid))
-      (fun u hu hf => hhon (r.2.point.faultyAt_mono (hu.trans hid) hf)))
+      hawW honW)
 
 theorem outageFirstRestoredCast : OutageFirstRestoredCast ep V :=
   outageFirstRestoredCast_iff.mpr fun r _ _ _ _ _ hn clean adm hout pre post kernel hx =>
