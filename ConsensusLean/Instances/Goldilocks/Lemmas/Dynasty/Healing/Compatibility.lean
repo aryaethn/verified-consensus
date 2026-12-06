@@ -450,5 +450,24 @@ theorem native_stores_shared_sigma {V : Type} [Fintype V] [DecidableEq V] {E : E
     (inj.mono (Set.union_subset (held v i hv') (held w k hw))) hBv hBw
   exact congrArg ChainState.toChainState state
 
+set_option backward.isDefEq.respectTransparency false in
+/-- Held parent and child entries at every native micro-cut execute the
+registry-aware transition, retaining the complete pre- and post-state. -/
+theorem native_store_step {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (v : Fin (Fintype.card V)) (i : Nat)
+    {Y Z : AsChainShape.Blk (S.params (Model.pubOf E) hn)}
+    (hY : Y ∈ ((Simulation.nativeTrace S P rho hn).state v i).fg.tree)
+    (hZ : Z ∈ ((Simulation.nativeTrace S P rho hn).state v i).fg.tree)
+    (hp : Z.parent = some Y.root) :
+    (FGExecution.dynasty { (S.params (Model.pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P (Fintype.card V)) }).step
+      (((Simulation.nativeTrace S P rho hn).state v i).fg.chainState Y.root)
+      (Store.blockView AsChainShape.encodeAC Z) =
+        some (((Simulation.nativeTrace S P rho hn).state v i).fg.chainState Z.root) := by
+  simpa only [store_execution_stateAt, store_execution_embed] using
+    store_execution_step (Simulation.nativeTrace_store_reachable S P rho hn v i) hY hZ hp
+
 end Consensus.Goldilocks.Dynasty
 end
