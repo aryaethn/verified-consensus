@@ -2,9 +2,11 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -21,6 +23,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
@@ -155,6 +158,74 @@ theorem sameSlot_support_viable_in_cast {g hi : Time} {s M : Nat} {top : Prop}
   have hix := (head_cast_sends hv hq' hqb).2.1
   exact ⟨eraseBlock W, viable_witness_in_window_cast hh hW hp (hix ▸ hx) hil hih hWt hWV
     hq hqa hy hjl hjh (Or.inl (hWr.symm ▸ hr)), hWr, hWs.trans hs⟩
+
+/-- A same-slot support target seen in an earlier local read is viable at the cast. The
+earlier read's frame can be pruned, but its blocks stay in the local FG tree. -/
+theorem sameSlot_support_viable_of_prior_read {g hi : Time} {s M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hW : FrameWindow r (slotStart r s) hi M top J)
+    {y : V} {j i k : Nat} {a b : HeadVote (Fintype.card V)}
+    (hb : EmittedAt r b k) (hkj : k < j) (hs : b.slot = a.slot)
+    (he : evtTime r k < slotStart r b.slot + r.1.ΔAC)
+    (hjl : slotStart r s ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    {q p : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt y q.time)
+    (hij : i < j) (hp : p ∈ Reads.talliesAt r y i)
+    (hr : ∃ B ∈ p.frame.tree, B.root = b.target.root) :
+    ∃ W ∈ q.frame.viableHeads, W.root = b.target.root ∧ W.slot = a.slot := by
+  have hv := hh.1.1
+  have hky := emitted_signer_key hv hq hqa
+  have ha : EmittedAt r a j := emittedAt_iff.mpr ⟨q, hky.symm ▸ hq, hqa, hky.symm ▸ hy⟩
+  obtain ⟨hkl, hkh⟩ := sameSlot_support_in_frameWindow hv ha hb hkj hs hjl hjh
+  obtain ⟨m, hm, W, hWt, hWr, hWs, hWV⟩ := early_emitted_target_viable hh hW hb hkl hkh he
+  obtain ⟨u, hu, hub, hx⟩ := emittedAt_iff.mp hb
+  have hkt := (head_cast_sends hv hu hub).2.1
+  have hj := emittedAt_lt_length hv ha
+  have hi := hij.trans hj
+  have hjt := (head_cast_sends hv hq hqa).2.1
+  have hyi : r.2.point.HonestAt y (evtTime r i) := fun hf =>
+    (hjt ▸ hy) (r.2.point.faultyAt_mono (Family.evtTime_le_evtTime hv hij.le hj) hf)
+  obtain ⟨B, hB, hBr⟩ := hr
+  obtain ⟨D, hD, hDB⟩ := (tally_frame_retained r.2 hv y i hi p hp).2 hB
+  have hDr : D.root = W.root := (congrArg Block.root hDB).trans (hBr.trans hWr.symm)
+  have hDW := (honestBlocks_coherent hh.1).1
+    (store_subset_honestBlocks hv (Nat.succ_le_of_lt hi) hyi hD)
+    (fgBeforeCall_honestBlocks hv (isCall_of_log_index hm).1 (hkt ▸ hx) hWt) hDr
+  have hpre : W ∈ (Reads.atCut r y j).node.fg.tree :=
+    hDW ▸ Family.fg_blocks_mono hv y (Nat.succ_le_of_lt hij) hD
+  exact ⟨eraseBlock W, viable_witness_in_window_cast hh hW hm (hkt ▸ hx) hkl hkh hWt hWV
+    hq hqa hy hjl hjh (Or.inr hpre), hWr, hWs.trans hs⟩
+
+/-- Before the HEAD deadline the ballot already presents a viable current-slot beacon.
+Presentation preserves its root, so no anchor case is needed for these casts. -/
+theorem early_cast_walk_beacon_viable {g lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hW : FrameWindow r lo hi M top J)
+    {y : V} {j : Nat} {a : HeadVote (Fintype.card V)} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : lo ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    (he : evtTime r j < slotStart r a.slot + r.1.ΔAC) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∀ A : State sp.n,
+      let x := (AC.walk sp A q.frame q.time false).2.1
+      a.target = AC.present x ((AC.beacon sp q.frame x).slot == sp.slot q.time) →
+        AC.beacon sp q.frame x ∈ q.frame.viableHeads := by
+  intro sp A x hp
+  have hv := hh.1.1
+  have hky := emitted_signer_key hv hq hqa
+  have hjt := (head_cast_sends hv hq hqa).2.1
+  have ha : EmittedAt r a j := emittedAt_iff.mpr ⟨q, hky.symm ▸ hq, hqa, hky.symm ▸ hy⟩
+  obtain ⟨m, hm, W, hWt, hWr, -, hWV⟩ := early_emitted_target_viable hh hW ha hjl hjh he
+  obtain ⟨B, hB, hBr, -⟩ := early_cast_target_slot hv hq hqa (hjt ▸ he)
+  have hWy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := hky.symm ▸ (hjt ▸ hy)
+  have hV := viable_witness_in_window_cast hh hW hm hWy hjl hjh hWt hWV hq hqa hy hjl hjh
+    (Or.inl ⟨B, hB, hBr.trans hWr.symm⟩)
+  have hr : W.root = x.root := by
+    rw [hWr, hp]
+    unfold AC.present
+    split <;> rfl
+  have hΦ := deadline_cast_frame_ok hv hq hqa
+  rw [beacon_of_root sp hΦ.coherent.1 (hΦ.viableHeads_subset hV) hr]
+  exact hV
 
 open FGProjection.RunCuts in
 /-- A foreign honest HEAD held before a tick was emitted strictly before the tick's time.
