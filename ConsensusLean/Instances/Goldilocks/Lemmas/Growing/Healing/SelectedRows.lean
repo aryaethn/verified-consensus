@@ -199,5 +199,54 @@ theorem selected_cache_justified_eq_obs (facts : Generic.SelectedQuorumFacts K t
     (fun a b ⟨Z, hZ, ha⟩ ⟨V, hV, hb⟩ => hsafe Z hZ a ha V hV b hb)
     hcoh hJy hJx hcy hcx he
 
+section HistoricalSafety
+
+variable {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+  {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+  {sg : A.Msg → Fin P.n} {ini : Fin P.n → A.State}
+
+/-- Historical client safety supplies the selected observation consumers' held-row
+premise. Valid inputs are required only at actual honest successful signing cuts. -/
+theorem selected_held_rows_safe_with
+    (hrun : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {y x : Fin P.n} {m i : Nat} {u t : Time}
+    (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
+    (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t) :
+    ∀ Z ∈ (tr.state y m).fg.tree, ∀ a ∈ Z.fgPayload,
+      ∀ V ∈ (tr.state x i).fg.tree, ∀ b ∈ V.fgPayload,
+        a.val ∈ H (max u t) → ¬ FG.slashable a b := by
+  intro Z hZ a ha V hV b hb hav
+  exact Generic.held_atts_safe_at_fromWith hrun hinput hu hytime hy ht hxtime hx
+    (le_max_left _ _) (le_max_right _ _) a b ⟨Z, hZ, ha⟩ ⟨V, hV, hb⟩ hav
+
+/-- The selected Report ancestry consumer with held-row safety discharged by
+the actual law-parametric client history, rather than a stock reachability premise. -/
+theorem selected_finalized_anc_obs_with (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.LocalRunWith law labels proposer dg H sg tr ini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {y x : Fin P.n} {m i : Nat} {u t : Time}
+    (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
+    (ht : 0 ≤ t) (hxtime : ∀ k < i, tr.time k ≤ t) (hx : x ∈ H t)
+    (hby : ∀ cfg Q root j, facts.Counted y m cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hbx : ∀ cfg Q root j, facts.Counted x i cfg Q root j → facts.LiveBudget cfg (max u t))
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {X F W : A.Blk} (hX : X ∈ (tr.state y m).fg.tree)
+    (hF : F ∈ (tr.state y m).fg.tree) (hFr : F.root = ((tr.state y m).fg.σ X.root).F)
+    (hW : W ∈ (tr.state x i).fg.tree)
+    (hlt : ((tr.state y m).fg.σ X.root).hF < ((tr.state x i).fg.σ W.root).h) :
+    Anc (tr.HonestBlocksAt H) F W :=
+  selected_finalized_anc_obs facts crossing hu hytime hy ht hxtime hx hby hbx hcoh
+    (selected_held_rows_safe_with hrun hinput hu hytime hy ht hxtime hx) hX hF hFr hW hlt
+
+end HistoricalSafety
+
 end Consensus.Goldilocks.Healing.Growing
 end
