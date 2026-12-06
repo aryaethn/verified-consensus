@@ -6550,3 +6550,17 @@ endpoint. That matches §75c: the reader needs only the restored gate.
 3. **HealthyReadPoint.healed is not threatened.** §74b/§74c stand. If the honest support could
    include an early cast, x would be below a current-slot ⟨B,PENDING⟩, and the selection would be
    that deeper node. That is §71/§74's strict case, which A closed via `precall_full_ready`.
+
+**§74e (D3's refinement of §74d, agreed).** An honest early writer's ballot is ⟨C,PENDING⟩, where
+C is current-slot and FULL-binds above x. It need not equal x, so §74d's "the honest support
+consists of deadline casts" is too strong. The clean split runs on the ballots *counted* in x's
+`actual` set. Counting requires the target root to be in y's frame.
+- **Some counted honest ballot is early.** Then C ∈ y's frame and C binds X FULL. By
+  `run_fullParentsReady` / `armed_call_ready_below`, y has ReadyPayload X from C's admission on. So
+  ⟨X,FULL⟩ ∈ AC.domain, and no `live` clip drops x at later calls.
+- **All counted honest ballots are deadline casts.** Then e comes after y's deadline tick (tick
+  before deliveries at equal clock). Every later lock write before ts(m)+2Δ is `optimistic`
+  (`DeadlineGuard` makes the tryHead clip unreachable), and each re-adds x.
+
+Either way a ready pre-cutoff read sees a stored lock ⪰ x. §74b–d's conclusion stands:
+HealthyReadPoint.healed is not threatened.
