@@ -24,6 +24,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import Mathlib.Tactic.Push
 
 /-! # Witnesses for the healthy HEAD walk -/
@@ -75,8 +76,8 @@ theorem early_emitted_target_viable {g lo hi : Time} {M : Nat} {top : Prop}
   subst W
   exact ⟨p, hp, B, hWt, hBr, hBs, hWV⟩
 
-/-- **A held viable witness transfers into the cast frame.** Find the cast's actual indexed
-call; the same honest-tree root identifies the witness already rooted in that frame. -/
+/-- **A held viable witness transfers into the cast frame.** At the cast's actual indexed call,
+the witness is either already rooted there or inherited from the cast event's pre-cut store. -/
 theorem viable_witness_in_window_cast {g lo hi : Time} {M : Nat} {top : Prop}
     {J W : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hW : FrameWindow r lo hi M top J)
     {x y : V} {i j p : Nat} (hp : p < (eventLog r x i).length)
@@ -85,7 +86,8 @@ theorem viable_witness_in_window_cast {g lo hi : Time} {M : Nat} {top : Prop}
     {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
     (hy : r.2.point.HonestAt y q.time) (hjl : lo ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
-    (hroot : ∃ B ∈ q.frame.tree, B.root = W.root) : eraseBlock W ∈ q.frame.viableHeads := by
+    (hheld : (∃ B ∈ q.frame.tree, B.root = W.root) ∨ W ∈ (Reads.atCut r y j).node.fg.tree) :
+    eraseBlock W ∈ q.frame.viableHeads := by
   have hv := hh.1.1
   obtain ⟨hSend, hjt, -, -⟩ := head_cast_sends hv hq hqa
   have hy' : r.2.point.HonestAt y (evtTime r j) := hjt ▸ hy
@@ -93,13 +95,23 @@ theorem viable_witness_in_window_cast {g lo hi : Time} {M : Nat} {top : Prop}
   obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp he
   have hkl := (List.getElem?_eq_some_iff.mp hk).1
   rw [acCall_frame_eq_replay hk hc] at hframe
-  rw [hframe] at hroot ⊢
-  obtain ⟨_, ⟨B, ⟨hBt, hFB⟩, rfl⟩, hB⟩ := hroot
-  obtain rfl : B = W := (honestBlocks_coherent hh.1).1
-    (fgBeforeCall_honestBlocks hv hSend.2.1 hy' hBt)
-    (fgBeforeCall_honestBlocks hv (isCall_of_log_index hp).1 hx hWt) hB
-  exact ⟨B, ⟨hBt, hFB, isViable_transfer_of_frameWindow hW hh.1 hp hkl hx hy' hil hih hjl hjh
-    hWt hBt hWV⟩, rfl⟩
+  have hsub := fgBeforeCall_honestBlocks (p := k) hv hSend.2.1 hy'
+  have hco := honestBlocks_coherent hh.1
+  have hkeep : W ∈ (fgBeforeCall r y j k).toFrame.tree := by
+    rcases hheld with hroot | hpre
+    · rw [hframe] at hroot
+      obtain ⟨_, ⟨B, hB, rfl⟩, hBW⟩ := hroot
+      have he := hco.1 (hsub hB.1)
+        (fgBeforeCall_honestBlocks hv (isCall_of_log_index hp).1 hx hWt) hBW
+      exact he ▸ hB
+    · have htree := (fgBeforeCall_tree_bounds y j k).1 hpre
+      have hF := floor_anc_of_frameWindow hW hh.1 hp hkl hx hy' hil hih hjl hjh hWt hWV
+        (horizon_faults_below_intersection hh.2.2.2.1.1)
+      exact ⟨htree, ProtocolBlocks.anc_of_anc_universe (reachable_fgBeforeCall y j k) hco
+        hsub hF htree⟩
+  rw [hframe]
+  exact ⟨W, ⟨hkeep.1, hkeep.2, isViable_transfer_of_frameWindow hW hh.1 hp hkl hx hy'
+    hil hih hjl hjh hWt hkeep.1 hWV⟩, rfl⟩
 
 /-- A same-slot earlier supporter lies in the same slot-aligned frame window as the cast. -/
 theorem sameSlot_support_in_frameWindow (hv : (epbsSystem ep V).Valid r)
@@ -142,7 +154,7 @@ theorem sameSlot_support_viable_in_cast {g hi : Time} {s M : Nat} {top : Prop}
   obtain ⟨q', hq', hqb, hx⟩ := emittedAt_iff.mp hb
   have hix := (head_cast_sends hv hq' hqb).2.1
   exact ⟨eraseBlock W, viable_witness_in_window_cast hh hW hp (hix ▸ hx) hil hih hWt hWV
-    hq hqa hy hjl hjh (hWr.symm ▸ hr), hWr, hWs.trans hs⟩
+    hq hqa hy hjl hjh (Or.inl (hWr.symm ▸ hr)), hWr, hWs.trans hs⟩
 
 open FGProjection.RunCuts in
 /-- A foreign honest HEAD held before a tick was emitted strictly before the tick's time.

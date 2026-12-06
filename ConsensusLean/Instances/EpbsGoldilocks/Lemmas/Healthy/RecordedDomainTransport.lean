@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkWitnessRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
@@ -142,6 +143,28 @@ theorem dq_of_domain_selected {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
 section FreshFull
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **A viable prior-walk witness selects its line at the receiving cast.** This uses the
+receiver's receipts, without identifying its walk input with the prior call's replay state. -/
+theorem dq_below_priorWalkWitness {g lo hi : Time} {M : Nat} {top : Prop}
+    {J W : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g hi)
+    (hW : FrameWindow r lo hi M top J)
+    {y : V} {i j p : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y q.time) (hjl : lo ≤ evtTime r j) (hjh : evtTime r j ≤ hi)
+    (hg : g ≤ slotStart r (a.slot - 1)) (hs : 0 < a.slot)
+    (hij : i < j) (hp : p < (eventLog r y i).length) (hil : lo ≤ evtTime r i)
+    (hclock : evtTime r i ≤ slotStart r (a.slot - 1) + r.1.ΔAC)
+    (hWt : W ∈ (fgBeforeCall r y i p).tree) (hWV : (fgBeforeCall r y i p).IsViable W)
+    {A : State (Fintype.card V)} (hA : CastState r y j q a A) (hΦ : FrameOK q.frame)
+    {aq : Node} {dq : Node → Prop} (hd : q.walkDomain = some (aq, dq)) :
+    eraseBlock W ∈ q.frame.viableHeads ∧ ∀ x, Extends q.frame x ⟨W.root, .pending⟩ → dq x := by
+  obtain ⟨hv, hslot, k, hkj, hk, hkf⟩ := priorWalkWitness_viable_in_cast hh hnet hW
+    hq hqa hy hjl hjh hg hs hij hp hil hclock hWt hWV
+  refine ⟨hv, voter_domain_below_early_head hh.1.1 hq hqa hs hA hΦ hd hv hslot hkj hk ?_⟩
+  dsimp only
+  rw [(cast_times hh.1.1 hq hqa hs).1]
+  exact hkf
 
 /-- **A fresh FULL split is ready at the cast when its payload was ready at an earlier cut.**
 If the caster held the beacon `B₀` with a binding envelope and sample at a cut `k ≤ j` strictly
