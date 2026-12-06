@@ -1730,6 +1730,19 @@ private theorem item_release_tick (ρ : Run (epbsFamily ep) E) {i : Nat} {v : V}
       simp at hd
     · exact noItem_gossip ρ v _ t ho' it hm
 
+/-- A released proposer item comes from the releasing node's slot-start tick at the same event. -/
+theorem released_proposer_item_tick_at {r : (epbsSystem ep V).Run} {v : V} {i : Nat}
+    {o : Wire.Object (Fintype.card V)} {t : Time} (hsend : r.2.SendsAt v i t)
+    (ho : o ∈ r.2.releasesAt i)
+    {it : Wire.Item (Fintype.card V)} (hm : o.msg = .item it) {k : Fin (Fintype.card V)}
+    {s : Nat} (ha : o.auth = .signed k (Role.proposer s)) :
+    0 < s ∧ t = 4 * r.1.ΔAC * s ∧ r.2.events[i]? = some (.tick v t) := by
+  obtain ⟨s', hs', ht, he⟩ := item_release_tick r.2 hsend ho hm
+  subst ht
+  obtain ⟨args, -, rfl⟩ := propose_step_item r.2 v _ s' (tick_item_proposal r.2 hs' he ho hm) hm
+  cases ha
+  exact ⟨hs', rfl, he⟩
+
 /-- **A released proposer item is the slot's proposal.** If node `v` releases an item signed in
 the proposer role of slot `s`, then `s > 0`, the release time is the proposal time `4 ΔAC s`, and
 the releasing event is `v`'s tick at that time. -/
@@ -1740,10 +1753,7 @@ theorem released_proposer_item_tick {r : (epbsSystem ep V).Run} {v : V}
     0 < s ∧ t = 4 * r.1.ΔAC * s ∧
       ∃ i, r.2.events[i]? = some (.tick v t) ∧ o ∈ r.2.releasesAt i := by
   obtain ⟨i, hs, ho⟩ := hr
-  obtain ⟨s', hs', ht, he⟩ := item_release_tick r.2 hs ho hm
-  subst ht
-  obtain ⟨args, -, rfl⟩ := propose_step_item r.2 v _ s' (tick_item_proposal r.2 hs' he ho hm) hm
-  cases ha
+  obtain ⟨hs', rfl, he⟩ := released_proposer_item_tick_at hs ho hm ha
   exact ⟨hs', rfl, i, he, ho⟩
 
 /-- **One proposer item per node and slot.** In a run without repeated events, two items that

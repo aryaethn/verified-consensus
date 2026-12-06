@@ -26,7 +26,7 @@ open Classical in
 every predicate in `Declaration.score`): `p` outscores an exclusive `q` and half the
 participants. The form of `score_of_cover` (StatusSelection.lean) with equivocators allowed to
 carry no ballot. -/
-private theorem score_of_count_cover (V : Declaration n Node) (p q : Node → Prop)
+theorem score_of_count_cover (V : Declaration n Node) (p q : Node → Prop)
     (S K : Finset (Fin n)) (hSK : S ⊆ K) (hVK : V.participants ⊆ K)
     (hCarry : ∀ i ∈ S, 1 < (V.held.filter fun v => v.signer = i).card ∨
       ∃ v ∈ V.held, v.signer = i ∧ v ∈ V.support ∧ p v.target)
