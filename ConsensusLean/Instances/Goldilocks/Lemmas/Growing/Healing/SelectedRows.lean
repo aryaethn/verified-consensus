@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
+import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 
 public section
@@ -124,22 +125,10 @@ theorem selected_finalized_anc_obs (facts : Generic.SelectedQuorumFacts K tr H)
     (hW : W ∈ (tr.state x i).fg.tree)
     (hlt : ((tr.state y m).fg.σ X.root).hF < ((tr.state x i).fg.σ W.root).h) :
     Anc (tr.HonestBlocksAt H) F W := by
-  by_contra hn
-  have hsub : (tr.state x i).fg.tree ⊆ tr.HonestBlocksAt H :=
-    fun _ h => ⟨x, i, t, ht, hxtime, hx, h⟩
-  have hoff : ∀ Y ∈ (tr.state x i).fg.tree, (tr.state x i).fg.Anc Y W → Y.root ≠ F.root := by
-    intro Y hY hYW he
-    have hFY : F = Y := hcoh.1 ⟨y, m, u, hu, hytime, hy, hF⟩ (hsub hY) he.symm
-    exact hn (hFY ▸ hYW.mono hsub)
-  obtain ⟨R, cfg, cfg', Q, Q', hc, hc', hrows⟩ :=
-    crossing.finalized y m u x i t hu hytime hy ht hxtime hx X F W hX hFr hW hlt hoff
-  have hb := hby cfg _ _ _ hc
-  have hb' := hbx cfg' _ _ _ hc'
-  obtain ⟨v, hv, hh⟩ := facts.share cfg cfg' (max u t) Q Q'
-    (facts.compat y m cfg Q _ _ x i cfg' Q' R (max u t) hc hc' hb hb') hb hb'
-    (facts.counted_quorum y m cfg Q _ _ hc) (facts.counted_quorum x i cfg' Q' R _ hc')
-  obtain ⟨a, ⟨Z, hZ, _, ha⟩, b, ⟨V, hV, _, hb⟩, hav, hab⟩ := hrows v hv
-  exact hsafe Z hZ a ha V hV b hb (hav ▸ hh) hab
+  have ha := Generic.finalized_anc_with facts crossing hu hytime hy ht hxtime hx hby hbx
+    (fun a b ⟨Z, hZ, ha⟩ ⟨V, hV, hb⟩ => hsafe Z hZ a ha V hV b hb)
+    hcoh hX hF hFr hW hlt
+  exact ha.mono (fun _ h => ⟨x, i, t, ht, hxtime, hx, h⟩)
 
 /-- Equal justified heights at independent observations name the same root.
 No compatibility between certificates at different heights is presumed. -/
@@ -156,16 +145,8 @@ theorem selected_justified_roots_eq_obs (facts : Generic.SelectedQuorumFacts K t
     {B B' : A.Blk} (hB : B ∈ (tr.state y m).fg.tree) (hB' : B' ∈ (tr.state x i).fg.tree)
     (he : ((tr.state y m).fg.σ B.root).hj = ((tr.state x i).fg.σ B'.root).hj) :
     ((tr.state y m).fg.σ B.root).J = ((tr.state x i).fg.σ B'.root).J := by
-  by_contra hn
-  obtain ⟨cfg, cfg', Q, Q', hc, hc', hrows⟩ :=
-    crossing.justified y m u x i t hu hytime hy ht hxtime hx B B' hB hB' he hn
-  have hb := hby cfg _ _ _ hc
-  have hb' := hbx cfg' _ _ _ hc'
-  obtain ⟨v, hv, hh⟩ := facts.share cfg cfg' (max u t) Q Q'
-    (facts.compat y m cfg Q _ _ x i cfg' Q' _ (max u t) hc hc' hb hb') hb hb'
-    (facts.counted_quorum y m cfg Q _ _ hc) (facts.counted_quorum x i cfg' Q' _ _ hc')
-  obtain ⟨a, ⟨Z, hZ, _, ha⟩, b, ⟨V, hV, _, hb⟩, hav, hab⟩ := hrows v hv
-  exact hsafe Z hZ a ha V hV b hb (hav ▸ hh) hab
+  exact Generic.justified_root_eq_with facts crossing hu hytime hy ht hxtime hx hby hbx
+    (fun a b ⟨Z, hZ, ha⟩ ⟨V, hV, hb⟩ => hsafe Z hZ a ha V hV b hb) hB hB' he
 
 /-- Cached finality is below every higher held entry. The cache supplier retains
 the actual finalizing carrier and its height bound, not an ancestry conclusion. -/
@@ -214,12 +195,9 @@ theorem selected_cache_justified_eq_obs (facts : Generic.SelectedQuorumFacts K t
         ((tr.state x i).fg.σ B.root).hj = (tr.state x i).fg.hj)
     (he : (tr.state y m).fg.hj = (tr.state x i).fg.hj) :
     (tr.state y m).fg.J = (tr.state x i).fg.J := by
-  obtain ⟨B, hB, hBr, hBh⟩ := hcy
-  obtain ⟨B', hB', hB'r, hB'h⟩ := hcx
-  have hr := selected_justified_roots_eq_obs facts crossing hu hytime hy ht hxtime hx
-    hby hbx hsafe hB hB' (hBh.trans (he.trans hB'h.symm))
-  exact hcoh.1 ⟨y, m, u, hu, hytime, hy, hJy⟩ ⟨x, i, t, ht, hxtime, hx, hJx⟩
-    (hBr.symm.trans (hr.trans hB'r))
+  exact Generic.cache_J_eq_with facts crossing hu hytime hy ht hxtime hx hby hbx
+    (fun a b ⟨Z, hZ, ha⟩ ⟨V, hV, hb⟩ => hsafe Z hZ a ha V hV b hb)
+    hcoh hJy hJx hcy hcx he
 
 end Consensus.Goldilocks.Healing.Growing
 end
