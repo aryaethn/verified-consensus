@@ -19,6 +19,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeDeliveryOrigin
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.DeadlineWake
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ProcessingCut
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.OwnReleaseProcessing
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.HeldRefusal
@@ -62,16 +63,8 @@ theorem service_at_processing_cut (hr : Growing.LocalRun proposer dg H sg tr ini
       ∃ k ≤ j, tr.IsCall y k ∧ processed k ∧ tr.time k < tr.deadline y j τ Δ)
     {j : Nat} (hy : y ∈ H (tr.time j)) (hj : tr.IsCall y j) (hs : inScope j)
     (hd : tr.deadline y j τ Δ ≤ tr.time j) :
-    ∃ k ≤ j, processed k ∧ tr.time k < tr.deadline y k τ Δ := by
-  induction j using Nat.strong_induction_on with
-  | h j ih =>
-    obtain ⟨k, hkj, hc, hp, ht⟩ := step j hy hj hs hd
-    by_cases hk : tr.time k < tr.deadline y k τ Δ
-    · exact ⟨k, hkj, hp, hk⟩
-    · have hkj' : k < j := lt_of_le_of_ne hkj (by rintro rfl; exact hk ht)
-      obtain ⟨l, hl, hl', hlt⟩ := ih k hkj' (hr.antitone (hr.time_mono hkj) hy) hc
-        (earlier hkj hy hs) (le_of_not_gt hk)
-      exact ⟨l, hl.trans hkj, hl', hlt⟩
+    ∃ k ≤ j, processed k ∧ tr.time k < tr.deadline y k τ Δ :=
+  service_at_processing_cut_of_time_mono hr.time_mono hr.antitone earlier step hy hj hs hd
 
 end Consensus.Goldilocks.RunTrace
 

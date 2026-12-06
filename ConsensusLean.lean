@@ -204,6 +204,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViabili
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Order
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ProcessingCut
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.TickOnce
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Adopt
