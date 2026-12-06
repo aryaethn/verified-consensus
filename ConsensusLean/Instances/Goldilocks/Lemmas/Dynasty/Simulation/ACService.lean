@@ -455,6 +455,181 @@ theorem nativeACTrace_emission_token (hv : rho.ExecutionValid)
     some (rho.issue (x, S.vote.voteRole e.msg.slot, encodeVote e.msg))
   simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using ht
 
+private theorem pollCuts_emits_nil
+    {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
+    (release : Fin sp.n → Time → Bool) (st : AsChainShape.State sp R binding)
+    {l : ACLabel (goldilocksNode sp)} (hl : Cut.ac l ∈ pollCuts release st) :
+    l.emits = [] := by
+  have admission (as : List (FG.Att sp.n)) :
+      Cut.ac l ∉ admissionCuts as := by
+    induction as with
+    | nil => rw [admissionCuts_nil]; simp
+    | cons a as ih =>
+      rw [admissionCuts_cons]
+      simp only [List.mem_cons, reduceCtorEq, false_or]
+      exact ih
+  have attest (self : Fin sp.n) (node : NodeState (goldilocksNode sp) R) b :
+      Cut.ac l ∉ (Node.attest self node b).2 := by
+    unfold Node.attest
+    split <;> simp
+  rw [pollCuts_eq] at hl
+  rcases List.mem_append.mp hl with hl | hl
+  · split at hl
+    · exact (admission _ hl).elim
+    · cases hl
+  · dsimp only at hl
+    split at hl
+    · rcases List.mem_append.mp hl with hl | hl
+      · rw [updateCuts_eq] at hl
+        rcases List.mem_append.mp hl with hl | hl
+        · cases List.mem_singleton.mp hl
+          rfl
+        · split at hl
+          · cases hl
+          · exact (attest _ _ _ hl).elim
+      · rw [updateAdmissions_eq] at hl
+        dsimp only at hl
+        split at hl
+        · cases hl
+        · split at hl
+          · cases hl
+          · split at hl <;> simp_all
+    · cases hl
+
+private theorem delivery_emitting_cut_origin (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t : Time} {o : Wire (Fintype.card V) S.vote}
+    (he : rho.events[i]? = some (.deliver v o t))
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hl : Cut.ac l ∈ engineDeliveryCuts S P rho hn v t (rho.stateBefore i v) o)
+    {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hem : em ∈ l.emits) :
+    Cut.ac l ∈ visitCuts (stateAt S P rho hn v i).envelope.voteIO
+      (Model.digests rho.hash o) (stateAt S P rho hn v i) o := by
+  rw (config := { transparency := .default }) [engineDeliveryCuts_eq] at hl
+  rcases List.mem_append.mp hl with hl | hl
+  · exact hl
+  · rw [dutiesGossipCuts_eq] at hl
+    rcases List.mem_append.mp hl with hl | hl
+    · rw (config := { transparency := .default })
+        [show (protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t =
+        [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
+          (hv.in_horizon _ (List.mem_of_getElem? he)).1,
+        dutiesCuts_cons, dutiesCuts_nil, List.append_nil] at hl
+      rw (config := { transparency := .default }) [dutyCuts_eq] at hl
+      split at hl
+      · rcases List.mem_append.mp hl with hl | hl
+        · rw [actCuts_poll] at hl
+          rw [pollCuts_emits_nil _ _ hl] at hem
+          cases hem
+        · exact (releaseCuts_nonproposal_no_ac S P rho hn _ _ _
+            (by intro s hs h; cases h) l hl).elim
+      · cases hl
+    · exact (releaseCuts_gossip_no_ac S P rho hn _ _ _ _ l hl).elim
+
+/-- Every emitting cut of an actual engine tick publishes its vote there,
+including a block call from recording the tick's own proposal. -/
+private theorem nativeACTrace_engine_tick_emission_released (hv : rho.ExecutionValid)
+    {x : Fin (Fintype.card V)} {k i : Nat} {t : Time}
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : (nativeACTrace S P rho hn).CallAt x k l)
+    (he : rho.events[i]? = some (.tick (rho.key x) t))
+    (hi : (nativeTrace S P rho hn).event k = i) (hem : em ∈ l.emits) :
+    ∃ z, (nativeACTrace S P rho hn).time k = t ∧
+      ownToken (sp := S.params (pubOf E) hn) (binding := S.vote)
+        (rho.voteIO (rho.key x)) em.msg = some z ∧
+      voteObj em.msg z ∈ rho.releasesAt i := by
+  obtain ⟨hm, hmem, z, hz⟩ := nativeACTrace_emission_token S P rho hn hv hc hem
+  have hcn := (nativeACTrace_callAt S P rho hn x k l).mp hc
+  obtain ⟨a, j, e, ha, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
+  have haddr := nativeTrace_at S P rho hn ha hg
+  have hai : a = i := by
+    rw [hk] at hi
+    exact haddr.2.2.1.symm.trans hi
+  subst a
+  have heq : e = .tick (rho.key x) t := Option.some.inj (ha.symm.trans he)
+  subst e
+  have hlabel := List.mem_of_getElem? hg
+  have htime := timedCutsAt_clock S P rho hn hv he rfl hlabel
+  refine ⟨z, ?_, hz, ?_⟩
+  · rw [nativeACTrace_time_eq]
+    exact htime
+  · dsimp only [Model.Event.node] at hlabel
+    rw [timedCutsAt_tick S P rho hn _ _ _ he] at hlabel
+    obtain ⟨c, hcm, hce⟩ := List.mem_map.mp hlabel
+    have hce' := (Prod.mk.inj hce).2
+    rw [hce'] at hcm
+    exact engine_emission_released S P rho hn hv he hcm hem
+      (by simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using hm)
+      (by simpa only [Model.Run.ownKey, Equiv.symm_apply_apply] using hmem) hz
+
+/-- Every native emission is published by its actual tick or delivery event.
+Receipt trailing polls do not emit, and restart cuts cannot supply an emission. -/
+private theorem nativeACTrace_emission_released (hv : rho.ExecutionValid)
+    {x : Fin (Fintype.card V)} {k : Nat}
+    {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : (nativeACTrace S P rho hn).CallAt x k l) (hem : em ∈ l.emits) :
+    ∃ i t z, rho.SendsAt (rho.key x) i t ∧
+      (nativeACTrace S P rho hn).time k = t ∧
+      ownToken (sp := S.params (pubOf E) hn) (binding := S.vote)
+        (rho.voteIO (rho.key x)) em.msg = some z ∧
+      voteObj em.msg z ∈ rho.releasesAt i := by
+  obtain ⟨hm, _, z, hz⟩ := nativeACTrace_emission_token S P rho hn hv hc hem
+  have hcn := (nativeACTrace_callAt S P rho hn x k l).mp hc
+  obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
+  have hkey : e.node = rho.key x := by
+    rw [← hcn.1, hnode]
+    exact (rho.key.apply_symm_apply e.node).symm
+  have htime := timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
+  have hevent : (nativeTrace S P rho hn).event k = i := by
+    rw [hk]
+    exact (nativeTrace_at S P rho hn he hg).2.2.1
+  cases e with
+  | tick v t =>
+    change v = rho.key x at hkey
+    subst v
+    obtain ⟨z, ht, hz, hr⟩ :=
+      nativeACTrace_engine_tick_emission_released S P rho hn hv hc he hevent hem
+    exact ⟨i, t, z, Or.inl he, ht, hz, hr⟩
+  | deliver v o t =>
+    change v = rho.key x at hkey
+    subst v
+    have hlabel := List.mem_of_getElem? hg
+    dsimp only [Model.Event.node] at hlabel
+    rw [timedCutsAt_deliver S P rho hn _ _ _ _ he] at hlabel
+    obtain ⟨c, hcm, hce⟩ := List.mem_map.mp hlabel
+    have hce' := (Prod.mk.inj hce).2
+    rw [hce'] at hcm
+    have hengine : Cut.ac l ∈ engineDeliveryCuts S P rho hn (rho.key x) t
+        (rho.stateBefore i (rho.key x)) o := by
+      rw [engineDeliveryCuts_eq]
+      exact hcm
+    have horigin := delivery_emitting_cut_origin S P rho hn hv he hengine hem
+    refine ⟨i, t, z, Or.inr ⟨o, he⟩, ?_, hz, ?_⟩
+    · rw [nativeACTrace_time_eq]
+      exact htime
+    · apply delivery_emission_released S P rho hn hv _ i o t he l horigin em hem z
+      rw [stateAt_voteIO]
+      exact hz
+  | restart v t =>
+    dsimp only [Model.Event.node] at hg
+    rw [timedCutsAt_restart S P rho hn v i t he, restartCuts_eq] at hg
+    have hl := List.mem_of_getElem? hg
+    simp only [Node.restart, Node.acCall, List.mem_map, List.mem_singleton] at hl
+    obtain ⟨c, rfl, heq⟩ := hl
+    have hcall := congrArg (fun z => match z.2 with | .ac l => l.call | _ => .restart) heq
+    change ACInterface.Call.restart = l.call at hcall
+    have hstep := nativeACTrace_exec S P rho hn hc.2
+    rw [hc.1] at hstep
+    have hemit : em ∈ ((goldilocksNode (S.params (pubOf E) hn)).step x
+        ((nativeACTrace S P rho hn).state x k) l.frame
+        ((nativeACTrace S P rho hn).time k) l.call).2 := by
+      rw [hstep]
+      exact hem
+    rw [← hcall] at hemit
+    simp [ACInterface.step, AC.acRestart_emissions_eq] at hemit
+
 /-- A native tick emission has an actual same-event publication, not just
 an installed signing token. -/
 private theorem nativeACTrace_tick_emission_released (hv : rho.ExecutionValid)
