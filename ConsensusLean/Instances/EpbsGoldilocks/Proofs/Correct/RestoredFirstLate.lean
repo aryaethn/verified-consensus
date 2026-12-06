@@ -249,6 +249,27 @@ theorem tryHead_crosses (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tr
 
 end TryHead
 
+/-- **An honest cast's target names a block of its tally frame, and its tally records a walk
+domain.** -/
+theorem cast_target_root {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {w : HeadVote (Fintype.card V)} {v : V} {k : Nat} {qw : Tally (Fintype.card V)}
+    (hq : qw ∈ Reads.talliesAt r v k) (hqw : qw.emittedHead = some w) :
+    (∃ B ∈ qw.frame.tree, B.root = w.target.root) ∧
+      ∃ a d, qw.walkDomain = some (a, d) := by
+  obtain ⟨st, hr, -, hf, -⟩ := Family.castStore_in_cut hq hqw
+  obtain ⟨A, -, -, -, -, -, -, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -⟩ :=
+    walkInput_of_head_cast_lower r hv hq hqw
+  have hwd' : (AC.walk (Family.params (Reads.atCut r v k)) A qw.frame qw.time
+      false).1.tallies.head?.bind Tally.walkDomain = qw.walkDomain := by rw [hWI]; rfl
+  have hF : qw.frame.F ∈ qw.frame.tree := by rw [hf]; exact AC.erase_F_mem hr
+  refine ⟨tryHead_target_root A qw.frame qw.time self hF e he w hem, ?_⟩
+  rcases hd : qw.walkDomain with _ | ⟨a, d⟩
+  · rw [hd] at hwd'
+    unfold AC.walk at hwd'
+    simp at hwd'
+  · exact ⟨a, d, rfl⟩
+
 open Classical in
 /-- **A cast above a block its anchor is not above crossed into it eligibly.** The head walk
 descends from the anchor to eligible children only, and the cast's target is the presented head,
