@@ -222,22 +222,24 @@ private theorem raw_of_erased {n : Nat} {Φ : Frame n} {x y : Node}
     · exact Or.inl hc
     · exact Or.inr ⟨hp, C, hC, hCr, hbind⟩
 
-/-- A retained writer lock suffices even in a partial score view. Comparability follows
-from the reader's stored lock chain, not from any votes present at the cut. -/
-theorem headReadAtCut_extends_of_stored_lock {y : V} {k : Nat} {x : Node} {l₀ : Lock}
+/-- A retained writer lock anchors its domain prefixes even in a partial score view.
+Comparability follows from the reader's stored lock chain. -/
+theorem readAnchor_extends_of_stored_lock {y : V} {k : Nat} {x : Node} {l₀ : Lock}
     (h : let L := Reads.atCut r y k
       let sp := Family.params L
       let Φ := Goldilocks.Node.frame L.node
       AC.domain sp L.node.ac Φ Φ.tree x ∧ l₀ ∈ L.node.ac.locks ∧ sp.slot L.time ≤ l₀.expiry ∧
         (∃ C ∈ Φ.tree, C.root = l₀.target.root) ∧ Extends Φ x l₀.target) :
-    Extends (Goldilocks.Node.frame (Reads.atCut r y k).node) x (headReadAtCut r y k) := by
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time) := by
   let L := Reads.atCut r y k
   let Φ := Goldilocks.Node.frame L.node
   obtain ⟨hx, h₀, he₀, hr₀, hxl⟩ := h
-  obtain ⟨-, hRoot, -⟩ := read_head_frame r y k
+  obtain ⟨hTree, hRoot, -⟩ := read_head_frame r y k
   have hChain := (Family.frame_wellFormed_atCut r y k).2.2.2.2
-  refine headReadAtCut_extends_of_live_lock ⟨hx, h₀, he₀, hr₀, hxl, ?_⟩
-  intro l hl
+  obtain ⟨l₁, hl₁, -, -, -, hx₁⟩ := AC.exists_live hTree hRoot h₀ he₀ hr₀ hx hxl
+  refine AC.extends_anchor hTree hRoot (fun l hl => ?_) hl₁ hx₁
   obtain ⟨m, hm, -, hrm, -, -, -, -, hlm⟩ := AC.mem_live hl
   have erased {w : Node} (hw : ∃ C ∈ Φ.tree, C.root = w.root) :
       ∃ C ∈ (eraseFrame Φ).tree, C.root = w.root := by
