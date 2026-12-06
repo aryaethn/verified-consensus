@@ -82,7 +82,7 @@ structure HeldStoreGeometry {P : Params} {A : NodeAC P}
   J_entry : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
     let st := (tr.state y i).fg
     ∀ D ∈ st.tree, ∃ X ∈ st.tree, X.root = (st.σ D.root).J ∧ st.Anc X D ∧
-      (X = P.genesisBlock A.genesisPayload ∨
+      ((X = P.genesisBlock A.genesisPayload ∧ (st.σ D.root).hj = 0) ∨
         ((st.σ X.root).h = (st.σ D.root).hj ∧ (st.σ X.root).Th = X.root))
 
 end Consensus.Goldilocks.Generic
