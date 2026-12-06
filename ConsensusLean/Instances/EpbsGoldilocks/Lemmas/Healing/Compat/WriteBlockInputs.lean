@@ -1,6 +1,9 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockViable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -42,6 +45,73 @@ theorem writeBlock_height (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
   rw [ProtocolBlocks.σ_eq_of_mem (hreach w i) (hreach v (a + 1)) hcoh.1 (hheld w i)
     (hheld v (a + 1)) hY hCK] at hYh
   exact hYh
+
+/-- **Named input: the fast locks at an early attest tick are older than slot `s`.** At every
+attest tick before cut `k` of a node honest through the horizon, every fast lock of its state
+when it attests (after the duties before `attest`) is of a slot below `s`. Before the slot's HEAD
+deadline an attest tick is at a public time `t ≤ ts s`, where no ballot of slot `s` has been
+pooled. -/
+def EarlyAttestLocksOld (r : (epbsSystem ep V).Run) (s k : Nat) : Prop :=
+  ∀ j < k, ∀ w t pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
+    r.2.events[j]? = some (.tick w t) → r.1.awake w t = true →
+    r.2.point.HonestAt w r.2.horizon →
+    ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true → l.slot < s
+
+theorem earlyAttestLocksOld_iff {s k : Nat} : EarlyAttestLocksOld r s k ↔
+    ∀ j < k, ∀ w t pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
+      r.2.events[j]? = some (.tick w t) → r.1.awake w t = true →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, l.fast = true → l.slot < s :=
+  Iff.rfl
+
+/-- **`hTL`: honest attestations before the write's cut name blocks on `C`'s line.** Each honest
+attestation above the reset height released before cut `k` is sourced by the attester's high fast
+lock (`highLock_of_release`), older than `C` (`EarlyAttestLocksOld`), hence carried by `C`'s
+honest ballot (`highCarry_of_drained`) and comparable with `C`. -/
+theorem writeBlock_lineTargets (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {C : Beacon (Fintype.card V)} (hVoted : LineVotedBy r C z) {k : Nat}
+    (hk : k ≤ r.2.events.length) (hkz : r.2.cutTime k ≤ z)
+    (hOld : EarlyAttestLocksOld r C.slot k) :
+    HonestTargetsOnLineBefore r (resetHeight r g) C k := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hRC := resetCut_le_horizon hD
+  have hfloor := highSourceFloor_of hv hnc hD hF
+  rw [honestTargetsOnLineBefore_iff]
+  intro j hj w t o hs ho hwH a hm hH z' i _ st X hX hXr Y hY hYr
+  obtain ⟨pre, post, hds, he, haw, l, hlm, hl, T, hT, hTr, L, hL, hLr, hTL⟩ :=
+    highLock_of_release hv hnc hfloor hs ho hm hH fun he hft => hwH
+      (r.2.point.faultyAt_mono (max_le hRC (by
+        have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+        have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
+        rw [show r.2.events[j] = .tick w t from Option.some.inj
+          ((List.getElem?_eq_getElem hjl).symm.trans he)] at h
+        exact h.2)) hft)
+  have hfast : l.fast = true := by
+    rcases jointLock_iff.mp (highLock_iff.mp hl).1 with h | h
+    · obtain ⟨_, _, _, _, hf, _⟩ := honestFastLock_iff.mp h
+      exact hf
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hf, _⟩ := h
+      exact hf
+  have hls : l.slot < C.slot := hOld j hj w t pre post hds he haw hwH l hlm hfast
+  obtain ⟨b, jb, hb, hbz, hCb, hbA⟩ := lineVotedBy_iff.mp hVoted
+  have hn : j + 1 ≤ r.2.events.length := hj.trans_le hk
+  have hcmp : RootsComparable r l.target.root C.root :=
+    rootsComparable_of_common_ballot hcoh
+      (highCarry_of_drained hv hnc hD hF hK l (j + 1) hl hn
+        ((cutTime_le hv hj hk).trans hkz) b jb hb hbz (by omega)) hbA
+  have hXh : X ∈ FGProjection.RunCuts.HeldBlocks r :=
+    FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z', i, hX⟩
+  have hYh : Y ∈ FGProjection.RunCuts.HeldBlocks r :=
+    FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z', i, hY⟩
+  obtain rfl : T = X := hcoh.1 hT hXh (hTr.trans hXr.symm)
+  rcases comparable_of_anc_comparable hcoh.1 hTL (rootsComparable_iff.mp hcmp L hL hLr Y hYh hYr)
+    with h | h
+  · exact Or.inl (store_anc_of_held_anc hcoh h hY)
+  · exact Or.inr (store_anc_of_held_anc hcoh h hX)
 
 end Consensus.EpbsGoldilocks
 
