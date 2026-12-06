@@ -17,6 +17,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Early
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Layer1
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowHeldCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastLockLines
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.HealDrained
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedRead
@@ -212,8 +213,6 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
     (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1Rest ep V)
     (sleepyRead : SleepyReadInputs ep V) (outage : OutageReadPoint ep V)
-    (windowFastCarry : ∀ (r : (epbsSystem ep V).Run) g b s₀ N M top J,
-      WindowFastCarry r g b s₀ N M top J)
     (warm : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
@@ -225,11 +224,12 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       HealedReadCovers r B z)
 
 include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead outage
-  windowFastCarry warm covers
+  warm covers
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the seedless window inputs
-(`acHealing_report_follow_of_window_warm`), the heal after a reset from Joint's
+(`acHealing_report_follow_of_window_warm`, its window fast-lock carry lane R's
+`windowFastCarry_of_window_warm`), the heal after a reset from Joint's
 `heal_after_reset_of_drained` (no named input), the healed read point's `healed` field from
 `healthyReadPoint_healed` (named input `covers`, D3's read covers), its `proposal` field from
 `healthyReadPoint_proposal_of_drained` (no named input), its `finalized` field from the anchor
@@ -252,7 +252,8 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     finalOpeningHeads_of_drained (r := r) g a z
   intro hfg htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height
-    (acHealing_report_follow_of_window_warm windowFastCarry warm)
+    (acHealing_report_follow_of_window_warm
+      (fun _ _ _ _ _ _ _ _ => windowFastCarry_of_window_warm) warm)
     (healthyService_of_regime service)
   have line (r : (epbsSystem ep V).Run) g a z := finalOpeningLine_of_heads (unan r g a z)
   have anchorSeed (r : (epbsSystem ep V).Run) g a z : FinalAnchorSeed r g a z := by
