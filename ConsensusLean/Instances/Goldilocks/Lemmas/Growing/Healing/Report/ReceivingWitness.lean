@@ -382,6 +382,66 @@ theorem Growing.regular_next_votes_of_early_call_atWith
   exact viableHead_receives_atWith facts crossing hrun hac hinput hcoh hframe geometry
     hhorizon hbudget hsync0 hcatch hg hw hy halo hahi (hlo.trans hti) hib ha hat hv hc hs
 
+/-- An early viable head reaches a successful proposal without a propagated-head premise. -/
+theorem viableHead_receives_at_proposal_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {lo hi g : Time} {M s : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi tr H)
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H (tr.time j) → lo ≤ tr.time j → tr.time j ≤ hi →
+      ∀ cfg S root k, facts.Counted y j cfg S root k → facts.LiveBudget cfg hi)
+    (hsync : SyncACAt (goldilocksNode sp) H (tr.HonestBlocksAt H)
+      g (sp.ts s + 2 * sp.Δ) tr.projAC)
+    (hcatch : ∀ w kw B, w ∈ H (tr.time kw) → tr.projAC.AcceptAt w kw B →
+      tr.time kw < AC.gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → AC.gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < AC.gbar g + 2 * sp.Δ)
+    (hg : AC.gbar g ≤ sp.ts s)
+    {Q : AC.Blk sp.n (List (FG.Att sp.n))}
+    {w : Fin sp.n} {a : Nat} (hw : w ∈ H (tr.time a))
+    (halo : lo ≤ tr.time a) (hahi : tr.time a ≤ hi)
+    {ellw : ACLabel (goldilocksNode sp)} (ha : tr.projAC.CallAt w a ellw)
+    (hat : tr.time a < sp.ts s + 2 * sp.Δ) (hv : Q ∈ ellw.frame.viableHeads)
+    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
+    (hilo : lo ≤ tr.time i) (hihi : tr.time i ≤ hi)
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y i ell)
+    (hcall : ell.call = .proposal) (hti : tr.time i = sp.ts (s + 1 : Nat))
+    {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
+    (hd : (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay)) :
+    Q ∈ ell.frame.viableHeads ∧ Anc (tr.HonestBlocksAt H) ell.frame.F Q := by
+  obtain ⟨hFQ, hvi⟩ := early_viable_receiving_geometry facts crossing hrun hinput hcoh
+    hframe geometry hhorizon hbudget hw hy halo hahi hilo hihi ha hv hc
+  have hPhi := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg a)).localRun hw
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, ha⟩)
+  have hslot : sp.slot (tr.time i) = s + 1 :=
+    AC.proposal_slot (tr := tr.projAC) hti
+  have hrs : ∀ k ≤ i, tr.projAC.RestartAt y k → tr.time k ≤ sp.ts s := by
+    intro k hk hr
+    have ht := Growing.UnanimousStep.proposal_call_restarts_atWith hac hy hc hcall hd k hk hr
+    rw [hslot, show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega] at ht
+    exact ht
+  obtain ⟨hQt, _⟩ := Growing.UnanimousStep.relay_before_freeze_atWith hac hsync hcatch hg
+    hy hc hti.ge hrs (hPhi.2 (hPhi.1.viableHeads_subset hv))
+    (Growing.early_frame_source_atWith hac hw ha hat (hPhi.1.viableHeads_subset hv)) hFQ
+  exact ⟨hvi hQt, hFQ⟩
+
 /-- An actual optimistic write propagates to a successful next-slot proposal.
 The early viable call supplies the proposal's receiving witness internally. -/
 theorem Growing.optimistic_next_proposal_of_early_call_atWith
@@ -434,21 +494,10 @@ theorem Growing.optimistic_next_proposal_of_early_call_atWith
     (hno : ∀ k < i, ∀ C CV, ¬ AC.OptimisticLockAt tr.projAC y k (s + 1) C CV)
     (hf : 2 * (CK.committee s ∩ (H (tr.time i))ᶜ).ncard < sp.committeeSize) :
     Anc (tr.HonestBlocksAt H) X d.head := by
-  obtain ⟨hFQ, hvi⟩ := early_viable_receiving_geometry facts crossing hrun hinput hcoh
-    hframe geometry hhorizon hbudget hw hy halo hahi hilo hihi ha hv hc
-  have hPhi := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg a)).localRun hw
-    ((Trace.upTo_callAt _).mpr ⟨le_rfl, ha⟩)
-  have hslot : sp.slot (tr.time i) = s + 1 :=
-    AC.proposal_slot (tr := tr.projAC) hti
-  have hrs : ∀ k ≤ i, tr.projAC.RestartAt y k → tr.time k ≤ sp.ts s := by
-    intro k hk hr
-    have ht := Growing.UnanimousStep.proposal_call_restarts_atWith hac hy hc hcall hd k hk hr
-    rw [hslot, show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega] at ht
-    exact ht
-  obtain ⟨hQt, _⟩ := Growing.UnanimousStep.relay_before_freeze_atWith hac hsync hcatch hg
-    hy hc hti.ge hrs (hPhi.2 (hPhi.1.viableHeads_subset hv))
-    (Growing.early_frame_source_atWith hac hw ha hat (hPhi.1.viableHeads_subset hv)) hFQ
+  obtain ⟨hvQ, hFQ⟩ := viableHead_receives_at_proposal_atWith facts crossing hrun hac
+    hinput hcoh hframe geometry hhorizon hbudget hsync hcatch hg hw halo hahi ha hat hv
+    hy hilo hihi hc hcall hti hd
   exact Shadow.PU.Growing.optimistic_next_proposal_of_windowWitness_atWith hac hPK hsize
-    hsync hcatch hg hx hopt hXD hXQ hy hc hcall hti hd (hvi hQt) hFQ hno hf
+    hsync hcatch hg hx hopt hXD hXQ hy hc hcall hti hd hvQ hFQ hno hf
 
 end Consensus.Goldilocks.Healing
