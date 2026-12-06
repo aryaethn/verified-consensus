@@ -345,6 +345,29 @@ theorem priorWalk_native_of_voted_change (hv : (epbsSystem ep V).Valid r)
   obtain ⟨A, hA, hV', hp⟩ := voted_change_tryHead hchange
   exact ⟨A, self, hA.symm.trans hr, hV'.symm ▸ hV, hp, acCall_frame_eq_replay he hc⟩
 
+/-- A logged HEAD write occurs by its own slot's deadline, not merely by the next freeze. -/
+theorem priorWalk_clock_of_voted_change (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i p s : Nat} {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ)
+    (hV : e.acPost.voted ≠ e.acPre.voted)
+    (hslot : (Family.params (Reads.atCut r y i)).slot (evtTime r i) = s) :
+    evtTime r i ≤ 4 * r.1.ΔAC * s + r.1.ΔAC := by
+  obtain ⟨A, self, hW, hchange, -, -⟩ := priorWalk_native_of_voted_change hv he hc hV
+  have ht : evtTime r i ≤ (Family.params (Reads.atCut r y i)).ts
+      ((Family.params (Reads.atCut r y i)).slot (evtTime r i)) +
+      (Family.params (Reads.atCut r y i)).Δ := by
+    by_contra! hlate
+    apply hchange
+    have hskip : ¬AC.joined (Family.params (Reads.atCut r y i)) A (evtTime r i) ∨
+        A.voted = ((Family.params (Reads.atCut r y i)).slot (evtTime r i) : Int) ∨
+        _ := Or.inr (Or.inr hlate)
+    unfold AC.tryHead at hW
+    simp only [hskip, ↓reduceIte] at hW
+    exact (congrArg (fun (S : State _) => S.voted) (congrArg Prod.fst hW)).symm
+  rw [hslot] at ht
+  exact ht
+
 /-- At a destination cast, a logged `voted` change in the preceding slot supplies the actual
 unlock witness before freeze, unless the retained lock traces to a subsequent confirmation.
 The preceding-slot transition is an explicit premise; the later cast alone does not supply it. -/
@@ -377,20 +400,9 @@ theorem priorWalk_retained_at_cast (hv : (epbsSystem ep V).Valid r)
   rcases priorWalk_lock_origin hv he hc hij hj hy hl₀ hs hf hpath
       (congrArg Prod.fst hW) hchange hps with h | h
   · exact Or.inl h
-  have ht : evtTime r i ≤ (Family.params (Reads.atCut r y i)).ts
-      ((Family.params (Reads.atCut r y i)).slot (evtTime r i)) +
-      (Family.params (Reads.atCut r y i)).Δ := by
-    by_contra! hlate
-    apply hchange
-    have hskip : ¬AC.joined (Family.params (Reads.atCut r y i)) A (evtTime r i) ∨
-        A.voted = ((Family.params (Reads.atCut r y i)).slot (evtTime r i) : Int) ∨
-        _ := Or.inr (Or.inr hlate)
-    unfold AC.tryHead at hW
-    simp only [hskip, ↓reduceIte] at hW
-    exact (congrArg (fun (S : State _) => S.voted) (congrArg Prod.fst hW)).symm
-  have ha : ((Family.params (Reads.atCut r y i)).slot (evtTime r i) : Int) =
-      (a.slot : Int) - 1 := by omega
-  change evtTime r i ≤ 4 * r.1.ΔAC * _ + r.1.ΔAC at ht
+  have hslot : (Family.params (Reads.atCut r y i)).slot (evtTime r i) = a.slot - 1 := by omega
+  have ht := priorWalk_clock_of_voted_change hv he hc hV hslot
+  have ha : ((a.slot - 1 : Nat) : Int) = (a.slot : Int) - 1 := by omega
   rw [ha] at ht
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   refine Or.inr ⟨A, self, hframe ▸ hW, hchange, hframe, ?_, h⟩
