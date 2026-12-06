@@ -294,6 +294,44 @@ theorem olderSlowCarry_of_window_status {g : Time} {s₀ N M : Nat} {top : Prop}
       (statusDomainInput_of_windowSeed hh hnet hb hW hg hB hcasts hBs₀)
       (statusReadyInput_writtenAny hh hnet hb hCH hσ1 hgσ)) hC hCN hBC
 
+/-- **The older slow-lock carry in a warm frame window**, reduced to the regular writer's
+refined transfer. The warm proposal bound places every eligible lock at or above `s₀ + k`;
+its writer is a regular tally strictly before the proposal. The transfer uses the lock's target,
+not the potentially vetoed suffix of the tally result. -/
+theorem olderSlowCarry_of_window_warm {g : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
+    (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
+    (hb : slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : HonestProposal r i C)
+    (hwarm : s₀ + 2 * ep.k ≤ C.slot) (hCN : C.slot ≤ N)
+    (hFloor : PreFloorCasterLocks r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)
+      (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)))
+    (hTransfer : HealthyRun r g → NetService r g (slotStart r N + 2 * r.1.ΔAC) →
+      slotStart r N + 2 * r.1.ΔAC ≤ r.2.horizon →
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ →
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V →
+      PreFloorCasterLocks r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)
+        (WrittenAny r (s₀ + ep.k) (slotStart r N + 2 * r.1.ΔAC)) →
+      HonestProposal r i C → C.slot ≤ N →
+      ∀ l n w j q x, WrittenBy r l n w j q x → q.kind = .regular →
+        s₀ + ep.k ≤ l.slot → l.slot + 2 ≤ C.slot → r.2.cutTime (j + 1) < slotStart r C.slot →
+        RunExtends r l.target ⟨C.root, .pending⟩) :
+    OlderSlowCarry r C := by
+  refine olderSlowCarry_iff.mpr ?_
+  intro v n hn hvn hnt l hl hslow hkl hl2
+  change C.slot - ep.k ≤ l.slot at hkl
+  obtain ⟨w, j, q, x, hw, hk, -⟩ := slowLock_regular_writer hh.1.1 hn hvn hl hslow
+  have hjz : r.2.cutTime (j + 1) < slotStart r C.slot :=
+    (cutTime_le hh.1.1 (by have := (writtenBy_iff.mp hw).1; omega) hn).trans_lt hnt
+  exact hTransfer hh hnet hb hW hg hmargin hFloor hC hCN l n w j q x hw hk (by omega) hl2 hjz
+
 end Consensus.EpbsGoldilocks
 
 end
