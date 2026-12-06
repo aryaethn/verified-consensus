@@ -400,6 +400,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedReselect
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ItemLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgAdmit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgPublish
