@@ -31,8 +31,7 @@ open Classical in
 /-- **The first restored cast extends a non-genesis origin.** The holder and fast lines are
 rebuilt for the origin itself through the cast's cut (`outage_holder_and_fast_lines`): every
 earlier holder cast is in a slot up to `j₁ ≤ j₀ + k`, so its own armed writer carries it
-(`outage_holder_writer_of_window`). The origin, unlike a genesis-rooted read, is protected
-by the slow writer. -/
+(`outage_holder_writer_of_window`), which protects every node other than genesis PENDING. -/
 theorem first_restored_cast_extends_origin {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time}
     (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
