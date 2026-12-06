@@ -42,7 +42,7 @@ structure FGLocalRunWith (law : OnBlockLaw P ACP)
   /-- The tick order, (b), for a node honest at its `attest` call. -/
   attest_order : ∀ y j src signed, y ∈ H (tr.time j) → tr.CallAt y j (.attest src signed) →
     ∀ i ℓ, i < j → tr.CallAt y i ℓ → tr.time i = tr.time j →
-      ∃ B acc, ℓ = .block B acc ∧ B.proposer = y ∧ P.slotTime B.slot = tr.time j
+      law.preAttest y (tr.time j) ℓ
   /-- The own proposal's payload comes from the pool, for a node honest at the acceptance. -/
   own_payload : ∀ y i B, y ∈ H (tr.time i) → tr.CallAt y i (.block B true) → B.proposer = y →
     P.slotTime B.slot = tr.time i → ∀ a ∈ B.fgPayload, a ∈ (tr.store y i).atts

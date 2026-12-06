@@ -74,7 +74,8 @@ theorem cutZ_le_of_high_hj_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     by_cases he : Y = X
     · exact he ▸ hX
     · exact (Anc.mem hYX he).1
-  obtain ⟨_, hi, -, d, hd, hs⟩ := hp.run.toLocalRun.held_att_signed ht hle hy hY hatt
+  obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+    hp.run.toLocalRun ht hle hy hY hatt
     (hp.run.antitone htZ hattH)
   have hdt := hle d (hd.trans hi)
   have hdZ : max (cutZ sp.toParams g) (tr.time d) = cutZ sp.toParams g :=
@@ -126,10 +127,12 @@ theorem high_J_root_J_compatible_quarantine_at {cm : Time → Finset (Fin sp.n)}
       ∀ W ∈ (tr.state y k).fg.tree, ∀ att ∈ W.fgPayload, att.T = E.root →
         att.val ∉ H t := by
     intro E hE hEh _ hncE W hW att ha haT haH
-    obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+    obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+      hrun.toLocalRun ht hle hy hW ha haH
     have hdk := hd.trans hi
     have hv := hrun.antitone (hle d hdk) haH
-    obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
+    obtain ⟨E', hE', hE'r, hE'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+      hrun.toLocalRun hv hs
     have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
       fun _ h => ⟨att.val, d, tr.time d, hrun.time_nonneg d,
         fun q hq => hrun.time_mono hq.le, hv, h⟩
@@ -181,10 +184,12 @@ theorem high_J_root_J_compatible_cover_at {cm : Time → Finset (Fin sp.n)} {βK
       ∀ W ∈ (tr.state y k).fg.tree, ∀ att ∈ W.fgPayload, att.T = E.root →
         att.val ∉ H t := by
     intro E hE hEh _ hncE W hW att ha haT haH
-    obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+    obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+      hrun.toLocalRun ht hle hy hW ha haH
     have hdk := hd.trans hi
     have hv := hrun.antitone (hle d hdk) haH
-    obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
+    obtain ⟨E', hE', hE'r, hE'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+      hrun.toLocalRun hv hs
     have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
       fun _ h => ⟨att.val, d, tr.time d, hrun.time_nonneg d,
         fun q hq => hrun.time_mono hq.le, hv, h⟩
@@ -255,10 +260,12 @@ theorem high_J_root_of_held_cover_at {cm : Time → Finset (Fin sp.n)} {βK : �
       ∀ W ∈ (tr.state y k).fg.tree, ∀ att ∈ W.fgPayload, att.T = E.root →
         att.val ∉ H t := by
     intro E hE hEh _ hncE W hW att ha haT haH
-    obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+    obtain ⟨_, hi, -, d, hd, hs⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+      hrun.toLocalRun ht hle hy hW ha haH
     have hdk := hd.trans hi
     have hv := hrun.antitone (hle d hdk) haH
-    obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
+    obtain ⟨E', hE', hE'r, hE'h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+      hrun.toLocalRun hv hs
     have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
       fun _ h => ⟨att.val, d, tr.time d, hrun.time_nonneg d,
         fun q hq => hrun.time_mono hq.le, hv, h⟩

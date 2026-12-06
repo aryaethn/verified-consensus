@@ -37,6 +37,7 @@ theorem cutPost_of_cutStep {self : Fin P.n} {t : Time} {st st' : NodeState A} {c
     · cases acc with
       | true =>
         obtain ⟨-, e, hac, hr⟩ := h
+        change st.fg.onBlock B = some _ at e
         simp only at hac hr
         subst hac hr
         simp only [e, Option.getD_some]

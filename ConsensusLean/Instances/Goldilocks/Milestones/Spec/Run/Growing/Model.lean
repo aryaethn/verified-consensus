@@ -44,9 +44,14 @@ def HonestBlocksAt (H : Time → Set (Fin P.n)) : Set A.Blk :=
 
 /-- **The signing calendar** `sign`: each tick of a node honest at its time runs the FG update
 exactly when the calendar allows it then. -/
+def SignCalendarAtWith (labels : RunTrace.EventLabels A)
+    (H : Time → Set (Fin P.n)) (sign : Fin P.n → Time → Bool) : Prop :=
+  ∀ y j t x due, y ∈ H t → tr.GroupAtWith labels y j t (.tick x due) → due = sign y t
+
+/-- The stock signing calendar uses the stock event cuts. -/
 def SignCalendarAt (proposer : Nat → Fin P.n) (dg : Digest (List (FG.Att P.n)) A.Payload)
     (H : Time → Set (Fin P.n)) (sign : Fin P.n → Time → Bool) : Prop :=
-  ∀ y j t x fgDue, y ∈ H t → tr.GroupAt proposer dg y j t (.tick x fgDue) → fgDue = sign y t
+  tr.SignCalendarAtWith (tr.stockLabels proposer dg) H sign
 
 end RunTrace
 
@@ -70,7 +75,8 @@ namespace Growing
 /-- **A run of the node under growing faults**, for the time-indexed honest set `H`, the digest
 `dg` and the AC message signer map `sg`: the laws of `Node.LocalRun`, each for the nodes honest at
 the time of the cut (or the time) it constrains. -/
-structure LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
+structure LocalRunWith {A : NodeAC P} (law : OnBlockLaw P A.Payload)
+    (labels : RunTrace.EventLabels A) (proposer : Nat → Fin P.n)
     (dg : Digest (List (FG.Att P.n)) A.Payload)
     (H : Time → Set (Fin P.n)) (sg : A.Msg → Fin P.n) (tr : RunTrace A)
     (ini : Fin P.n → A.State := fun _ => A.initial) : Prop where
@@ -81,14 +87,14 @@ structure LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
   init : ∀ y ∈ H 0, tr.init y = Node.initWith A (ini y)
   /-- Every labelled cut of a node honest at its time lies in the group of a top-level event. -/
   grouped : ∀ y i c, tr.CallAt y i c → y ∈ H (tr.time i) →
-    ∃ j e, tr.InGroup proposer dg y j i (tr.time i) e
+    ∃ j e, tr.InGroupWith labels y j i (tr.time i) e
   /-- Every labelled cut of a node honest at its time obeys the cut law. -/
   cutLaw : ∀ y i c, tr.CallAt y i c → y ∈ H (tr.time i) →
-    Node.CutStep y (tr.time i) (tr.state y i) c (tr.post i)
+    Node.CutStepWith law y (tr.time i) (tr.state y i) c (tr.post i)
   /-- A delivery to a node honest at its time passes the wire checks. -/
-  wire : ∀ y j t e, y ∈ H t → tr.GroupAt proposer dg y j t e → Node.WireOK dg e
+  wire : ∀ y j t e, y ∈ H t → tr.GroupAtWith labels y j t e → Node.WireOK dg e
   /-- The proposer credential of a block delivered to a node honest at the delivery time. -/
-  proposerCredential : ∀ y j t B, y ∈ H t → tr.GroupAt proposer dg y j t (.block B) →
+  proposerCredential : ∀ y j t B, y ∈ H t → tr.GroupAtWith labels y j t (.block B) →
     B.proposer = proposer B.slot
   /-- Cuts are at times from `0` on. -/
   time_nonneg : ∀ i, 0 ≤ tr.time i
@@ -99,17 +105,17 @@ structure LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
   /-- At one time, across the nodes honest then, restarts come before ticks and ticks before
   deliveries, except that a node's own publications may come before another node's tick at that
   time. -/
-  phase_order : ∀ y y' j j' t e e', y ∈ H t → y' ∈ H t → tr.GroupAt proposer dg y j t e →
-    tr.GroupAt proposer dg y' j' t e' → j < j' →
-    (y = y' ∨ ¬ tr.OwnPublicationAt proposer dg y j t) → e.phase ≤ e'.phase
+  phase_order : ∀ y y' j j' t e e', y ∈ H t → y' ∈ H t → tr.GroupAtWith labels y j t e →
+    tr.GroupAtWith labels y' j' t e' → j < j' →
+    (y = y' ∨ ¬ tr.OwnPublicationAtWith labels y j t) → e.phase ≤ e'.phase
   /-- A tick of a node honest at its time is at a public time. -/
-  tick_public : ∀ y j t, y ∈ H t → tr.TickAt proposer dg y j t → P.IsPublic t
+  tick_public : ∀ y j t, y ∈ H t → tr.TickAtWith labels y j t → P.IsPublic t
   /-- One tick per node and time, for a node honest at that time. -/
   tick_unique : ∀ y j j' t, y ∈ H t →
-    tr.TickAt proposer dg y j t → tr.TickAt proposer dg y j' t → j = j'
+    tr.TickAtWith labels y j t → tr.TickAtWith labels y j' t → j = j'
   /-- A node honest and awake at a public time (from `0` on) ticks there. -/
   tick_of_awake : ∀ y t, y ∈ H t → 0 ≤ t → P.IsPublic t → tr.awake y t →
-    ∃ j, tr.TickAt proposer dg y j t
+    ∃ j, tr.TickAtWith labels y j t
   /-- A node honest at a time is awake then only within the run's horizon. -/
   awake_in_horizon : ∀ y t, y ∈ H t → tr.awake y t → tr.InHorizon t
   /-- A node honest at the time of its call is called only while awake. -/
@@ -139,6 +145,13 @@ structure LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
   was emitted by that signer's node at an earlier cut. -/
   msg_unforgeable : ∀ y i m, y ∈ H (tr.time i) → tr.MsgCallAt y i m →
     sg m ∈ H (tr.time i) → ∃ j < i, tr.EmitAt (sg m) j m
+
+/-- The stock growing-fault run specializes the execution law and event labels. -/
+noncomputable abbrev LocalRun {A : NodeAC P} (proposer : Nat → Fin P.n)
+    (dg : Digest (List (FG.Att P.n)) A.Payload)
+    (H : Time → Set (Fin P.n)) (sg : A.Msg → Fin P.n) (tr : RunTrace A)
+    (ini : Fin P.n → A.State := fun _ => A.initial) : Prop :=
+  LocalRunWith (OnBlockLaw.stock P A.Payload) (tr.stockLabels proposer dg) proposer dg H sg tr ini
 
 end Growing
 

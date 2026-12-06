@@ -86,7 +86,7 @@ private theorem catch_old_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hi : tr.time i < AC.gbar g) {y : Fin sp.n} {j : Nat} (hy : y ∈ H (tr.time j))
     (hj : AC.gbar g + κ ≤ tr.time j) (hF : Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F B) :
     ∃ k < j, tr.AcceptAt y k B ∧ tr.time k < AC.gbar g + κ := by
-  exact hrun.toLocalRun.fgCatchAt hc hx hB hi hy hj hF
+  exact Consensus.Goldilocks.Growing.LocalRun.fgCatchAt hrun.toLocalRun hc hx hB hi hy hj hF
 
 /-- **The reset service with the catch-up is the sleepy service from `ḡ`**: sends and acceptances
 from `ḡ ≥ g` are served with the deadline from their own time (`ACResetService.ac_service_at`,
@@ -105,7 +105,8 @@ theorem sleepyServiceFrom_of_reset (hrun : Growing.GoldilocksRun proposer dg H t
   · intro x i B hx hB hi y j hy _ hj hF
     exact catch_old_at hrun hc hx hB hi hy hj hF
   · intro x i B hx hB hi y j ℓ hy hcj hj hF
-    obtain ⟨k, _, hk, hkt⟩ := hrun.toLocalRun.acCatchAt hc hx hB hi hy hcj hj hF
+    obtain ⟨k, _, hk, hkt⟩ := Consensus.Goldilocks.Growing.LocalRun.acCatchAt
+      hrun.toLocalRun hc hx hB hi hy hcj hj hF
     exact ⟨k, lt_of_not_ge (fun h => (not_le_of_gt hkt) (hj.trans (hrun.time_mono h))), hk, hkt⟩
 
 /-! ### Timing -/
@@ -385,12 +386,14 @@ private theorem signed_source_lock (hrun : Growing.GoldilocksRun proposer dg H t
     Healing.Growing.Outcome.signed_source_lock_after_drain_at hrun hnc hv hcall (hdrain ▸ hk)
   swap
   · obtain ⟨E, -, hEr, -, hTh, -⟩ := Healing.Store.entry_of_createAtt
-      (hrun.toLocalRun.reachable_at (hrun.time_nonneg k) (fun _ h => hrun.time_mono h.le) hv)
+      (Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun
+        (hrun.time_nonneg k) (fun _ h => hrun.time_mono h.le) hv)
       hsrc (hrun.cutLaw v k _ hcall hv).1
     exact ⟨src, hsrc, hTh.trans hEr, Or.inr ⟨j, hkj, heq, hng⟩⟩
   obtain ⟨c, hck, l, C, hl, hlock, hsrcC⟩ := hlock
   obtain ⟨E, -, hEr, -, hTh, -⟩ := Healing.Store.entry_of_createAtt
-    (hrun.toLocalRun.reachable_at (hrun.time_nonneg k) (fun _ h => hrun.time_mono h.le) hv)
+    (Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun
+      (hrun.time_nonneg k) (fun _ h => hrun.time_mono h.le) hv)
     hsrc (hrun.cutLaw v k _ hcall hv).1
   exact ⟨src, hsrc, hTh.trans hEr, Or.inl ⟨c, hck, l, C, hr ▸ hl, hlock, hsrcC⟩⟩
 
@@ -423,14 +426,16 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
   induction i using Nat.strong_induction_on generalizing y X a E
   rename_i i ih
   obtain ⟨a₀, _, hp, -, -, -, -, -, hdT, hdrain⟩ := hseed.reset_timing
-  obtain ⟨m, hmi, hA, k, hkm, hS⟩ := hrun.toLocalRun.held_att_signed hd hi hy hX ha hav
+  obtain ⟨m, hmi, hA, k, hkm, hS⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+    hrun.toLocalRun hd hi hy hX ha hav
   have hkd := hi k (hkm.trans hmi)
   have hv : a.val ∈ H (tr.time k) := hrun.antitone hkd hav
   have hk0 := hrun.time_nonneg k
   have hkle : ∀ q < k, tr.time q ≤ tr.time k := fun _ h => hrun.time_mono h.le
   -- the signed height is the reader's height of the named entry
   have hah : Healing.Growing.HZ tr H g + 1 ≤ a.h := by
-    obtain ⟨E₀, hE₀, hE₀r, hE₀h⟩ := hrun.toLocalRun.signAt_entry hv hS
+    obtain ⟨E₀, hE₀, hE₀r, hE₀h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+      hrun.toLocalRun hv hS
     obtain rfl : E₀ = E := (honestBlocksAt_coherent hrun hnc).1
       ⟨a.val, k, tr.time k, hk0, hkle, hv, hE₀⟩ ⟨y, i, d, hd, hi, hy, hE⟩ (hE₀r.trans hEr.symm)
     rwa [← hEr, Healing.Growing.σ_eq_honest_at hrun hnc hd hi hy hk0 hkle hv hE hE₀, hE₀h] at hEh
@@ -487,11 +492,13 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
         have hσ := Healing.Growing.σ_eq_honest_at hrun hnc hd hijd hav hk0 hkle hv
           (hDF ▸ hFm) hD
         rw [hσ]
-        obtain ⟨E₀, hE₀, hE₀r, hE₀h⟩ := hrun.toLocalRun.signAt_entry hv hS
+        obtain ⟨E₀, hE₀, hE₀r, hE₀h⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+          hrun.toLocalRun hv hS
         obtain ⟨⟨E₁, hE₁, hE₁r, _, hE₁h, _⟩, _⟩ := Store.entry_state_of_source _ _ _ _
-          (hrun.toLocalRun.reachable_at hk0 hkle hv) D hD
+          (Consensus.Goldilocks.Growing.LocalRun.reachable_at hrun.toLocalRun hk0 hkle hv) D hD
         have he : E₁ = E₀ := (Store.accepted_tree _ _ _ _
-          (hrun.toLocalRun.reachable_at hk0 hkle hv)).2.1.1 hE₁ hE₀
+          (Consensus.Goldilocks.Growing.LocalRun.reachable_at
+            hrun.toLocalRun hk0 hkle hv)).2.1.1 hE₁ hE₀
             (hE₁r.trans (hDT.trans hE₀r.symm))
         rw [← hE₁h, he, hE₀h]
         exact hah
@@ -871,7 +878,8 @@ private theorem acceptedBefore_of_tree (hrun : Growing.GoldilocksRun proposer dg
     rfl | ⟨m, -, hA⟩
   · exact Or.inl rfl
   obtain ⟨hmc, hA⟩ := (RunTrace.upTo_acceptAt tr).mp hA
-  obtain ⟨ℓ, hc, hb, ht⟩ := hrun.toLocalRun.accept_next (hrun.antitone hmc hyc) hA
+  obtain ⟨ℓ, hc, hb, ht⟩ := Consensus.Goldilocks.Growing.LocalRun.accept_next
+    hrun.toLocalRun (hrun.antitone hmc hyc) hA
   exact Or.inr ⟨m + 1, ⟨ℓ, Compose.projAC_callAt.2 hc, hb⟩, ht ▸ hmc.trans_lt hτ⟩
 
 /-- **A block accepted before the freeze is in the voter block tree** of a slot-`(s+1)` vote of a

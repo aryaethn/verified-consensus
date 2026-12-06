@@ -87,7 +87,7 @@ theorem older_locks_compatible_after_unlock_at
     rwa [hstate]
   obtain ⟨_, _, _, _, B, hB, hBr, _⟩ :=
     AC.lock_provenanceU (hr := hr.toU) hrun.vstart hy k l hl'
-  have hLB : L = B := (hrun.toLocalRun.coherent hnc).1
+  have hLB : L = B := (Consensus.Goldilocks.Growing.LocalRun.coherent hrun.toLocalRun hnc).1
     hL (hsub hB) (hLr.trans hBr.symm)
   subst L
   exact (AC.older_locks_compatible_after_unlock_branch hr hy hb' hs hjk hPt hS hhalf
