@@ -39,6 +39,49 @@ structure SelectedQuorumFacts {P : Params} {A : NodeAC P} {ι : Type}
   share : ∀ cfg cfg' t Q Q', K.Compat cfg cfg' → LiveBudget cfg t → LiveBudget cfg' t →
     (K.model cfg).Q Q → (K.model cfg').Q Q' → ∃ v ∈ Q ∩ Q', v ∈ H t
 
+/-- Crossing suppliers retain accepted certificates and held rows without
+exposing the replay implementation to the healing kernels. Both certificates
+are counted at the same semantic height, not necessarily the pre-step height. -/
+structure SelectedCrossingFacts {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+    (facts : SelectedQuorumFacts K tr H) where
+  finalized : ∀ y i t z k u,
+    0 ≤ t → (∀ q < i, tr.time q ≤ t) → y ∈ H t →
+    0 ≤ u → (∀ q < k, tr.time q ≤ u) → z ∈ H u →
+    ∀ X F W : A.Blk,
+    X ∈ (tr.state y i).fg.tree → F.root = ((tr.state y i).fg.σ X.root).F →
+    W ∈ (tr.state z k).fg.tree →
+    ((tr.state y i).fg.σ X.root).hF < ((tr.state z k).fg.σ W.root).h →
+    (∀ Y ∈ (tr.state z k).fg.tree, (tr.state z k).fg.Anc Y W → Y.root ≠ F.root) →
+    ∃ R cfg cfg' Q Q',
+      facts.Counted y i cfg Q ((tr.state y i).fg.σ X.root).F
+        ((tr.state y i).fg.σ X.root).hF ∧
+      facts.Counted z k cfg' Q' R ((tr.state y i).fg.σ X.root).hF ∧
+      ∀ v ∈ Q ∩ Q',
+        ∃ a, (∃ Y ∈ (tr.state y i).fg.tree,
+          (tr.state y i).fg.Anc Y X ∧ a ∈ Y.fgPayload) ∧
+        ∃ b, (∃ Y ∈ (tr.state z k).fg.tree,
+          (tr.state z k).fg.Anc Y W ∧ b ∈ Y.fgPayload) ∧
+          a.val = v ∧ FG.slashable a b
+  justified : ∀ y i t z k u,
+    0 ≤ t → (∀ q < i, tr.time q ≤ t) → y ∈ H t →
+    0 ≤ u → (∀ q < k, tr.time q ≤ u) → z ∈ H u →
+    ∀ B B' : A.Blk,
+    B ∈ (tr.state y i).fg.tree → B' ∈ (tr.state z k).fg.tree →
+    ((tr.state y i).fg.σ B.root).hj = ((tr.state z k).fg.σ B'.root).hj →
+    ((tr.state y i).fg.σ B.root).J ≠ ((tr.state z k).fg.σ B'.root).J →
+    ∃ cfg cfg' Q Q',
+      facts.Counted y i cfg Q ((tr.state y i).fg.σ B.root).J
+        ((tr.state y i).fg.σ B.root).hj ∧
+      facts.Counted z k cfg' Q' ((tr.state z k).fg.σ B'.root).J
+        ((tr.state y i).fg.σ B.root).hj ∧
+      ∀ v ∈ Q ∩ Q',
+        ∃ a, (∃ Y ∈ (tr.state y i).fg.tree,
+          (tr.state y i).fg.Anc Y B ∧ a ∈ Y.fgPayload) ∧
+        ∃ b, (∃ Y ∈ (tr.state z k).fg.tree,
+          (tr.state z k).fg.Anc Y B' ∧ b ∈ Y.fgPayload) ∧
+          a.val = v ∧ FG.slashable a b
+
 /-- Cache anchoring uses only a held naming certificate and an honest signer.
 Signing provenance and cache membership are supplied by the actual node run. -/
 theorem selected_cache_anchored {P : Params} {A : NodeAC P} {ι : Type}
