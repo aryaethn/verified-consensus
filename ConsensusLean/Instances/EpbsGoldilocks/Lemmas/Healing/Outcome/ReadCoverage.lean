@@ -1,9 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ArmedLock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
@@ -18,6 +22,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
@@ -117,6 +122,61 @@ theorem healedHeadCovers_iff {y : V} {k : Nat} {x : Node} : HealedHeadCovers r y
 
 open Family Goldilocks in
 open Classical in
+/-- Replay retention in the actual logged call, with opposition checked only for an older
+lock and in the actual unlock input. The prefix must still be in the call's domain. -/
+theorem logged_call_keeps_healed_lock (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    {x : Node} {l : Lock} :
+    let sp := params (Reads.atCut r y j)
+    let Φ := eraseFrame ℓ.frame
+    let t := evtTime r j
+    Extends Φ ⟨Φ.F.root, .pending⟩ x → AC.domain sp e.acPre Φ Φ.tree x →
+    l ∈ e.acPre.locks → sp.slot t ≤ l.expiry → Extends Φ x l.target →
+    (∀ U, ((U = eraseState e.acPre ∧ ℓ.call = .tick ∧ t = sp.ts (sp.slot t) + sp.Δ) ∨
+        ∃ self, AC.tryHead sp U Φ t self = (e.acPost, ℓ.emits)) → l.slot < sp.slot t - 1 →
+      let D := AC.views sp U Φ t false
+      2 * (D.participants.filter fun v => 1 < (D.held.filter fun b => b.signer = v).card ∨
+        ∃ b ∈ D.support, b.signer = v ∧ ¬ Extends Φ x b.target ∧ ¬ Extends Φ b.target x).card <
+          sp.committeeSize) →
+    ∃ w, { l with target := w } ∈ e.acPost.locks ∧ Extends Φ x w := by
+  intro sp Φ t hF hx hl hexp hpath hcount
+  obtain ⟨self, hstep⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hc
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have hf : eraseFrame ℓ.frame = eraseFrame (fgBeforeCall r y j p).toFrame :=
+    congrArg eraseFrame (acCall_frame_eq_replay he hc)
+  have h := AC.step_keeps_armed_lock (pre := e.acPre) (t := t) self ℓ.call
+    (hf.symm ▸ AC.erase_finite hr) (hf.symm ▸ AC.erase_injOn hr) (hf.symm ▸ AC.erase_F_mem hr)
+    hF hx hl hexp hpath (fun U hU => hcount U (hU.imp id fun h => ⟨self, h.trans hstep⟩))
+  rw [hstep] at h
+  exact h.imp fun _ hw => hw.symm
+
+open Family Goldilocks in
+/-- The writer's own optimistic lock seeds the protected-prefix carry at the end of the
+writing event. The regular branch needs a local lock witness of its own; a lock held by
+some other reset source cannot substitute for it. -/
+theorem healed_seed_of_writer (clean : CleanRun r) {y : V} {j p m : Nat} {x q : Node}
+    (hon : r.2.point.HonestAt y (evtTime r j)) (hx : RunExtends r x q)
+    (write : ConfirmedEventAt r y j p q m)
+    (regular : ∀ (e : LogEntry (params (Reads.atCut r y j))), (eventLog r y j)[p]? = some e →
+      ∀ ℓ : ACLabel (epbsAC (params (Reads.atCut r y j))), e.cut = .ac ℓ →
+      (∃ w ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
+        w.kind = .regular ∧ w.slot = m ∧ Confirmation.getConfirmation w.frame w.slot w.heads =
+          some q) →
+      ∃ l ∈ (Reads.atCut r y (j + 1)).node.ac.locks,
+        l.slot = m ∧ RunExtends r q l.target)
+    (stable : SelectionStable r y j p q) (domain : WriteDomain r y j p q)
+    (clip : DeadlineClip r y j p q) :
+    ∃ l ∈ (Reads.atCut r y (j + 1)).node.ac.locks, l.slot = m ∧ RunExtends r x l.target := by
+  obtain ⟨e, he, ℓ, hc, hr | ⟨hm, U, hU, hsel⟩⟩ := confirmedEventAt_iff.mp write
+  · obtain ⟨l, hl, hs, hq⟩ := regular e he ℓ hc hr
+    exact ⟨l, hl, hs, runExtends_trans hx hq⟩
+  · obtain ⟨l, hl, _, hs, hq, -⟩ :=
+      optimistic_select_held clean.1 clean.2 he hc hon hU hsel stable domain clip
+    exact ⟨l, hl, hs.trans hm, runExtends_trans hx hq⟩
+
+open Family Goldilocks in
+open Classical in
 /-- Carry a stored lock above `x` across a reader's event interval, or stop when the finalized
 floor covers `x`. The witness keeps its slot, fast flag and expiry, not necessarily its target.
 The one-call retention premise is local to the erased AC frame and is needed only in events
@@ -191,6 +251,40 @@ theorem healedHeadCovers_of_floor_or_stored_lock (clean : CleanRun r) {y : V} {k
   exact Or.inr (headReadAtCut_extends_of_stored_lock
     ⟨hdom, hz, hexp, hroot, extends_of_erase subset_rfl hpath⟩)
 
+open Family Goldilocks in
+/-- From a local writer lock, a read before the first unlock batch strictly after that lock's
+slot does not need ballot opposition evidence. The call-frame paths, domain and expiry are
+still required: the live projection can shorten a lock even when unlock does not move it. -/
+theorem healedHeadCovers_of_recent_lock (clean : CleanRun r) {y : V} {i k : Nat}
+    (hik : i ≤ k) (hk : HonestCut r y k) {x : Node} {seed : Lock}
+    (hseed : seed ∈ (Reads.atCut r y i).node.ac.locks) (hx : RunExtends r x seed.target)
+    (expiry : (params (Reads.atCut r y k)).slot (r.2.cutTime k) ≤ seed.expiry)
+    (batch : (params (Reads.atCut r y k)).slot (r.2.cutTime k) ≤ seed.slot + 1)
+    (calls : ∀ j, i ≤ j → j < k →
+      ¬ RunExtends r x ⟨(Reads.atCut r y (j + 1)).node.fg.F.root, .pending⟩ →
+      ∀ (p : Nat) (e : LogEntry (params (Reads.atCut r y j))), (eventLog r y j)[p]? = some e →
+      ∀ ℓ : ACLabel (epbsAC (params (Reads.atCut r y j))), e.cut = .ac ℓ →
+      ∀ z, { seed with target := z } ∈ e.acPre.locks → RunExtends r x z →
+        let Φ := eraseFrame ℓ.frame
+        let sp := params (Reads.atCut r y j)
+        Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ AC.domain sp e.acPre Φ Φ.tree x ∧ Extends Φ x z)
+    (live : let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      ∀ z, { seed with target := z } ∈ L.node.ac.locks → RunExtends r x z →
+        (params L).slot L.time ≤ seed.expiry ∧
+          AC.domain (params L) L.node.ac Φ Φ.tree x ∧ ∃ C ∈ Φ.tree, C.root = z.root) :
+    HealedHeadCovers r y k x := by
+  refine healedHeadCovers_of_floor_or_stored_lock clean hk
+    (floor_or_stored_lock_of_retention clean hik hk hseed hx ?_) live
+  intro j hij hjk hnf p e he ℓ hc z hz hxz
+  obtain ⟨hf, hd, hpath⟩ := calls j hij hjk hnf p e he ℓ hc z hz hxz
+  have hσ := params_slot_mono (Reads.atCut r y j) (cutTime_le clean.1 (Nat.succ_le_of_lt hjk) hk.1)
+  have hb : (params (Reads.atCut r y j)).slot (evtTime r j) ≤ seed.slot + 1 := hσ.trans batch
+  exact logged_call_keeps_healed_lock (l := { seed with target := z }) clean.1 he hc hf hd
+    hz (hσ.trans expiry) hpath (fun _ _ h => by
+      change seed.slot < (params (Reads.atCut r y j)).slot (evtTime r j) - 1 at h
+      omega)
+
 /-- Split the raw-head obligation at the time of the writer, not the time of the
 earlier read. A write exactly at the deadline belongs to the pre-base case. -/
 theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
@@ -211,6 +305,33 @@ theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
   · apply pre
     intro e hej p m hw
     exact le_of_not_gt fun he => h ⟨e, hej, p, m, he, hw⟩
+
+/-- Choose the source of a nonfloor confirmed read. For a strict post-base writer use
+its actual indexed confirmation. Otherwise the latest write is at or before the base,
+so `PreBaseTipCovered` supplies the source, without assuming the reader held its lock. -/
+theorem healedQ_of_nonfloor_read (hv : (epbsSystem ep V).Valid r)
+    {g d z : Time} {y : V} {j : Nat} (pre : PreBaseTipCovered r g d z d (fun _ _ => True))
+    (ready : ReadyCut r y j) (hd : d < r.2.cutTime j) (hjz : r.2.cutTime j ≤ z)
+    (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
+    ∃ q, HealedQ r g d z (fun _ _ => True) q ∧ RunExtends r (confirmedReadAtCut r y j) q := by
+  have hj : HonestCut r y j := ⟨ready.1, ready.2.1⟩
+  have pre' := preBaseTipCovered_iff.mp pre y j ready hd hjz hne
+  rcases Compat.latestConfirmed_writer r hv y j with hgen | ⟨a, ha, p, e, he, ℓ, hc, hw⟩
+  · exact pre' (Or.inl hgen)
+  by_cases hda : d < evtTime r a
+  · have hw' : ConfirmedEvent r y a p (Reads.atCut r y j).node.ac.latestConfirmed := by
+      refine ⟨e, he, ℓ, hc, ?_⟩
+      rcases (Compat.recordWrite_iff.mp hw).2 with ⟨U, hU, hsel, -⟩ | ⟨w, hw, hk, -, hsel, -, -⟩
+      · exact Or.inr ⟨U, hU, hsel⟩
+      · exact Or.inl ⟨w, hw, hk, hsel⟩
+    obtain ⟨m, hm⟩ := hw'.at
+    have ht := cutTime_le hv (Nat.succ_le_of_lt ha) hj.1
+    have hon : r.2.point.HonestAt y (evtTime r a) :=
+      fun hf => hj.2 (r.2.point.faultyAt_mono ht hf)
+    have hpath := (confirmedReadAtCut_record_or_floor r y j).2.resolve_left hne
+    exact ⟨_, healedQ_iff.mpr (Or.inr (confRecord_iff.mpr
+      ⟨y, a, p, m, hm, hda, ht.trans hjz, hon, trivial⟩)), runExtends_of_honestCut hv hj hpath⟩
+  · exact pre' (Or.inr ⟨a, ha, le_of_not_gt hda, p, e, he, ℓ, hc, hw⟩)
 
 /-- Both kinds of healed source carry their exact refined prefixes to honest
 ballots strictly after the source slot. This does not claim that a particular
