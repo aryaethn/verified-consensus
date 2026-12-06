@@ -129,7 +129,7 @@ theorem committee_bound_capped (hrun : SleepyRun r) (y : V) (m : Nat)
 the tick `t_m + 6Δ`**: its restarts are before its awake window, hence before `t_m`. -/
 theorem next_deadline_le (hv : (epbsSystem ep V).Valid r) {y : V} {k m : Nat} {u : Time}
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC) {i : Nat} (hi : i ≤ k)
+    (hdu : updateTime r m ≤ u) (hud : u ≤ updateTime r m + 4 * r.1.ΔAC) {i : Nat} (hi : i ≤ k)
     {τ : Time} (hτ : τ ≤ 4 * r.1.ΔAC * m + 5 * r.1.ΔAC) :
     deadline r y i τ r.1.ΔAC ≤ updateTime r m := by
   have hΔ := r.1.ΔAC_pos
@@ -157,7 +157,7 @@ stored and stamped (stock `honest_vote_at_update_from`, `Service/Batch.lean:107`
 theorem next_target_relayed (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
     {y : V} {k m : Nat} {u : Time}
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hdu : updateTime r m ≤ u) (hud : u ≤ updateTime r m + 4 * r.1.ΔAC)
     (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
       (updateTime r m))
     {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = m + 1)
@@ -236,7 +236,7 @@ admitted it, and the reader's update tick consumes envelopes binding a block of 
 theorem next_envelope_relayed (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
     {y : V} {k m : Nat} {u : Time}
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hdu : updateTime r m ≤ u) (hud : u ≤ updateTime r m + 4 * r.1.ΔAC)
     (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
       (updateTime r m))
     {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = m + 1)
@@ -297,7 +297,7 @@ signer for one slot. -/
 theorem next_head_pooled (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
     {y : V} {g m : Nat} {u : Time}
     (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hdu : updateTime r m ≤ u) (hud : u ≤ updateTime r m + 4 * r.1.ΔAC)
     (hjoin : AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
       (updateTime r m))
     {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = m + 1)
@@ -367,7 +367,7 @@ private theorem support_top {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {c 
 not after `u`. -/
 private theorem no_restart_after_update (hv : (epbsSystem ep V).Valid r) {y : V} {g m K : Nat}
     {u : Time} (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hud : u < updateTime r m + 4 * r.1.ΔAC) (hKl : K ≤ r.2.events.length)
+    (hud : u ≤ updateTime r m + 4 * r.1.ΔAC) (hKl : K ≤ r.2.events.length)
     (hKu : r.2.cutTime K ≤ u) :
     ∀ j, g ≤ j → j < K → ∀ w, r.2.events[j]? ≠ some (.restart y w) := by
   intro j hgj hjK w hj
@@ -397,7 +397,7 @@ target is above the finalized roots at both cuts because `b` is. -/
 theorem next_head_resolved (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
     {y : V} {g m K : Nat} {u : Time}
     (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hdu : updateTime r m ≤ u) (hud : u ≤ updateTime r m + 4 * r.1.ΔAC)
     (hjoin : AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
       (updateTime r m))
     (hgK : g < K) (hKl : K ≤ r.2.events.length) (hKu : r.2.cutTime K ≤ u) {b : Node}
@@ -460,7 +460,7 @@ and honest through `d` participates (`committee_bound_capped`). This is the majo
 theorem read_majority (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
     {y : V} {g m K : Nat} {u : Time}
     (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hdu : updateTime r m ≤ u) (hud : u ≤ updateTime r m + 4 * r.1.ΔAC)
     (hjoin : AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
       (updateTime r m))
     (hgK : g < K) (hKl : K ≤ r.2.events.length) (hKu : r.2.cutTime K ≤ u) {b : Node}
@@ -584,7 +584,7 @@ into the walk conditions, given the domain of `b`'s path at or above the anchor 
 theorem walkSteps_at_read (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
     {y : V} {g m K : Nat} {u : Time}
     (hk : r.2.events[g]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hdu : updateTime r m ≤ u) (hud : u ≤ updateTime r m + 4 * r.1.ΔAC)
     (hjoin : AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
       (updateTime r m))
     (hgK : g < K) (hKl : K ≤ r.2.events.length) (hKu : r.2.cutTime K ≤ u) {b : Node}

@@ -54,42 +54,6 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 private theorem eraseBlock_root_eq {n : Nat} (B : Beacon n) : (eraseBlock B).root = B.root := by
   cases B; rfl
 
-/-- **Every lock target of a logged call's pre-state is held by the replayed store** before
-the call: true at the start of the event (the node chain), kept by FG entries (the store only
-grows) and by AC calls (which add only targets rooted in their frame, `AC.step_targets`). -/
-theorem entry_lock_held (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
-    ∀ (p : Nat) (e : LogEntry (params (Reads.atCut r y j))), (eventLog r y j)[p]? = some e →
-      ∀ l ∈ e.acPre.locks, ∃ X ∈ (fgBeforeCall r y j p).tree, X.root = l.target.root := by
-  have h0 : fgBeforeCall r y j 0 = (Reads.atCut r y j).node.fg := by simp [fgBeforeCall]
-  refine (eventLog_locks_forward (y := y) (j := j)
-    (P := fun p ls => ∀ l ∈ ls, ∃ X ∈ (fgBeforeCall r y j p).tree, X.root = l.target.root)
-    ?_ ?_).2
-  · rw [h0]
-    exact (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).2.2.1
-  · intro p e he hpre l hl
-    have hmono := (fgBeforeCall_mono (r := r) y j (Nat.le_succ p)).1
-    cases hc : e.cut with
-    | fg f =>
-      rw [eventLog_fg_locks (List.mem_of_getElem? he) hc] at hl
-      obtain ⟨X, hX, hXr⟩ := hpre l hl
-      exact ⟨X, hmono hX, hXr⟩
-    | ac ℓ =>
-      obtain ⟨self, hstep⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hc
-      have hr := reachable_fgBeforeCall (r := r) y j p
-      have hf : ℓ.frame = (fgBeforeCall r y j p).toFrame := acCall_frame_eq_replay he hc
-      have hR : ∀ X ∈ (eraseFrame ℓ.frame).tree,
-          ∃ Y ∈ (fgBeforeCall r y j (p + 1)).tree, Y.root = X.root := by
-        rw [hf]
-        rintro _ ⟨Q, hQ, rfl⟩
-        exact ⟨Q, hmono hQ.1, (eraseBlock_root_eq Q).symm⟩
-      have hFt : (eraseFrame ℓ.frame).F ∈ (eraseFrame ℓ.frame).tree := hf ▸ AC.erase_F_mem hr
-      have h := AC.step_targets (t := evtTime r j)
-        (R := fun ρ => ∃ Y ∈ (fgBeforeCall r y j (p + 1)).tree,
-          Y.root = ρ) hR hFt
-        (fun l hl => let ⟨X, hX, hXr⟩ := hpre l hl; ⟨X, hmono hX, hXr⟩) self ℓ.call
-      rw [hstep] at h
-      exact h l hl
-
 /-- Run ancestry restricted to a replayed call frame (the argument of the outage lock carry's
 call extension): a path to a node rooted in the frame, from a node rooted there or from the
 frame's finalized root, is a path of the frame. -/

@@ -465,10 +465,12 @@ open FGProjection.Calls in
 /-- Before a voter's deadline tick, an item was seen at a strictly earlier time.
 Deliveries at the deadline follow that tick; an own proposal is only released at a slot start. -/
 theorem held_row_released_before_deadline_tick (hv : (epbsSystem ep V).Valid r)
-    {v : V} {j s : Nat} (he : r.2.events[j]? = some (.tick v (4 * r.1.ΔAC * s + r.1.ΔAC)))
+    {v : V} {j s : Nat} {d : Time}
+    (he : r.2.events[j]? = some (.tick v (4 * r.1.ΔAC * s + r.1.ΔAC)))
+    (hd : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ d)
     {Y : Beacon (Fintype.card V)} (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree)
     {att : Goldilocks.FG.Att (Fintype.card V)} (ha : att ∈ Y.fgPayload)
-    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon) :
+    (hh : r.2.point.HonestAt (r.2.key att.val) d) :
     ∃ i < j, ∃ t o, t < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
       r.2.SendsAt (r.2.key att.val) i t ∧ o ∈ r.2.releasesAt i ∧ o.msg = .data (.fg att) := by
   let T : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
@@ -497,10 +499,9 @@ theorem held_row_released_before_deadline_tick (hv : (epbsSystem ep V).Valid r)
         r.2.events[k]? = some (.deliver v O τ)) (hxO : x ∈ O.parts) :
       ∃ i < j, ∃ t o, t < T ∧ r.2.SendsAt (r.2.key att.val) i t ∧
         o ∈ r.2.releasesAt i ∧ o.msg = .data (.fg att) := by
-    have htH : T ≤ r.2.horizon := (hv'.in_horizon _ (List.mem_of_getElem? he)).2
     have hkT : evTime r.2 k = τ := hc.elim (fun h => sendsAt_time r.2 h.1) evTime_of
     obtain ⟨i, hik, t, hs, ho⟩ := signed_part_released r.2 hv' hc hxO hxa
-      (fun hf => hh (r.2.faultyAt_mono (ht.le.trans htH) hf))
+      (fun hf => hh (r.2.faultyAt_mono (ht.le.trans hd) hf))
     have hle := evTime_mono r.2 hv hik
     rw [sendsAt_time r.2 hs, hkT] at hle
     have hlt : i < j := lt_of_le_of_ne (by omega) (by
@@ -788,8 +789,9 @@ theorem deadline_tick_row_carrier_by (hv : (epbsSystem ep V).Valid r)
       ∃ E ∈ HeldBlocks r, E.root = att.T ∧
         (L.slot < a.slot ∨ st.Anc E P ∨ ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc E W ∧ st.Anc P W) ∧
         ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) E O := by
+  have hhor := (show r.2.ExecutionValid from hv).in_horizon _ (List.mem_of_getElem? he)
   obtain ⟨i, hij, t, o, ht, hs, ho, hm⟩ :=
-    held_row_released_before_deadline_tick hv he (hhi hY) hatt hh
+    held_row_released_before_deadline_tick hv he hhor.2 (hhi hY) hatt hh
   have hj : evtTime r j = 4 * r.1.ΔAC * a.slot + r.1.ΔAC := by
     simp only [evtTime, Model.Run.cutTime, he]; rfl
   have hiz : r.2.cutTime (i + 1) ≤ z :=

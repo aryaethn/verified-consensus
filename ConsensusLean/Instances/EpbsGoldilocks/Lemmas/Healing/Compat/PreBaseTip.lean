@@ -697,8 +697,9 @@ theorem regularResultMajority_iff {g d : Time} : RegularResultMajority r g d ↔
 
 /-- **Named inputs for optimistic selections after the reset**: for an honest optimistic
 selection of a high `w` at entry `p` of an event in `(resetCut, d]`, `SelectionStable` (later
-selections of the event re-select `w`) and `WriteDomain` (P2: off the slot's committee, `w` stays
-in the domain) from `p` on. -/
+selections of the event re-select `w`), `WriteDomain` (P2: off the slot's committee, `w` stays
+in the domain), `DeadlineClip`, and `w`'s block in every later call frame of the event, from `p`
+on. -/
 def OptimisticSelectionInputs (r : (epbsSystem ep V).Run) (g d : Time) : Prop :=
   ∀ v i p w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
     evtTime r i ≤ d → HighAt r (resetHeight r g) w.root →
@@ -708,7 +709,11 @@ def OptimisticSelectionInputs (r : (epbsSystem ep V).Run) (g d : Time) : Prop :=
       let Φ := eraseFrame ℓ.frame
       ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
         (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some w) →
-    SelectionStable r v i p w ∧ WriteDomain r v i p w ∧ DeadlineClip r v i p w
+    SelectionStable r v i p w ∧ WriteDomain r v i p w ∧ DeadlineClip r v i p w ∧
+      ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v i))) ℓ', p ≤ p' →
+        (eventLog r v i)[p']? = some e' → e'.cut = .ac ℓ' →
+        ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+          (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = w.root
 
 theorem optimisticSelectionInputs_iff {g d : Time} : OptimisticSelectionInputs r g d ↔
     ∀ v i p w, r.2.point.HonestAt v (evtTime r i) → resetCut r g < evtTime r i →
@@ -719,7 +724,11 @@ theorem optimisticSelectionInputs_iff {g d : Time} : OptimisticSelectionInputs r
         let Φ := eraseFrame ℓ.frame
         ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
           (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some w) →
-      SelectionStable r v i p w ∧ WriteDomain r v i p w ∧ DeadlineClip r v i p w :=
+      SelectionStable r v i p w ∧ WriteDomain r v i p w ∧ DeadlineClip r v i p w ∧
+        ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v i))) ℓ', p ≤ p' →
+          (eventLog r v i)[p']? = some e' → e'.cut = .ac ℓ' →
+          ∃ X ∈ (eraseFrame ℓ'.frame).tree,
+            (eraseFrame ℓ'.frame).Anc (eraseFrame ℓ'.frame).F X ∧ X.root = w.root :=
   Iff.rfl
 
 /-- **Every honest unvetoed confirmation of a high node after the reset is below a reset
@@ -770,9 +779,9 @@ theorem writtenSourceLock_of_parts (hv : (epbsSystem ep V).Valid r)
     obtain ⟨x, k, hk, hxk, X, hX, hXr, -⟩ := highAt_iff.mp hH
     exact ⟨X, store_subset_honestBlocks hv hk hxk hX, .refl⟩
   · obtain ⟨U, hUi, hsel⟩ := hopt
-    obtain ⟨hS, hD, hDC⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
+    obtain ⟨hS, hD, hDC, hA⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
     obtain ⟨l, hl, hf, hs, hxl, Y, hY, hYr⟩ :=
-      optimistic_select_held hv hnc he hc hva hUi hsel hS hD hDC
+      optimistic_select_held hv hnc he hc hva hUi hsel hS hD hDC hA
     have hil := lt_length_of_log he
     have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) hres
     have hHl : HighAt r (resetHeight r g) l.target.root :=
@@ -838,9 +847,9 @@ theorem writtenSourceLockAt_of_parts (hv : (epbsSystem ep V).Valid r)
       ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hil, v, hva, hl, hlo⟩), hH⟩, hil,
         hd.trans hdz⟩, hext, le_rfl⟩
   · obtain ⟨U, hUi, hsel⟩ := hopt
-    obtain ⟨hS, hD, hDC⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
+    obtain ⟨hS, hD, hDC, hA⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
     obtain ⟨l, hl, hf, hs, hxl, Y, hY, hYr⟩ :=
-      optimistic_select_held hv hnc he hc hva hUi hsel hS hD hDC
+      optimistic_select_held hv hnc he hc hva hUi hsel hS hD hDC hA
     have hil := lt_length_of_log he
     have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) hres
     have hHl : HighAt r (resetHeight r g) l.target.root :=
