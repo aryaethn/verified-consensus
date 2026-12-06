@@ -5817,3 +5817,72 @@ is trivial there. The gap is ePBS-specific: `freshFullReady` and `ReadyPayload` 
 *D4's narrower statement.* Anchor membership only, i.e. dq aq, plus whatever walkHeadViable consumes.
 That is consistent with both §72 runs: dq aq holds in the valid variant, and the withdrawn version
 is not a run. I will check D4's exact statement when it arrives.
+
+**§72c: D4's `walkHeadAnchor` (c8d20b1105 quantifiers; suffix
+`aq ≠ ⟨F,PENDING⟩ → dq ⟨aq.root,PENDING⟩ ∧ (aq.status = .pending ∨ dq aq)`) — FALSE. Both conjuncts
+fail in valid same-instant runs; `walk_beacon_viable_or_gate`'s conclusion still holds in both.**
+
+*Mechanism: selection and cast in one call.*
+- `onMessage := tryHead (optimistic (receive …))` (Spec/AC.lean, `epbsAC`). Suppose y receives
+  same-slot ballots emitted at earlier events of time ts(s)+Δ, delivered with zero delay. At
+  t = ts(s)+Δ, `optimistic` writes a slot-s fast lock, and `tryHead` then casts in the same call,
+  because `t < deadline` is false.
+- The lock satisfies CastLockOrigins' same-slot disjunct (b at k < j, the same instant).
+- `unlock` leaves it (slot s ≥ batch s−1). `live` checks only plain `AC.domain` over Φ.tree, so the
+  anchor aq is the selected node.
+
+*Run A — a fresh FULL anchor fails `dq aq`.*
+1. The slot-(s−1) block P reaches every node before freeze(s) = ts(s)−Δ. P's envelope reaches the
+   honest voters G before freeze(s), but reaches y only by relay in (freeze(s), ts(s)+Δ). y samples
+   P before ts(s)+Δ.
+2. The slot-s proposer is silent, so there is no unique proposal and no current-slot block.
+3. Honest voters cast ⟨P,FULL⟩ at their deadline ticks.
+   - P is a fresh split, and slot-(s−1) ballots are PENDING-on-P, so e = f = 0; FULL wins on a
+     direct PTC majority.
+   - Their `freshFullReady` holds by pre-freeze receipts.
+   - The faulty seats add to this, giving ≥ ¾c.
+4. y's `onMessage` at ts(s)+Δ selects ⟨P,FULL⟩.
+   - It is a Candidate, since P.slot < s.
+   - `live` keeps it: P ∈ viableHeads and ReadyPayload P.
+   - So aq = ⟨P,FULL⟩.
+5. `dq aq` fails twice:
+   - `freshFullReady`: not `fullBound` (no proposal), and the envelope receipt is after the freeze.
+   - The FULL-stamp conjunct: targetStamp ⟨P,FULL⟩ > freeze, there is no current-slot descendant,
+     and the walk is restricted, because P ∈ S makes viableTree S ≠ ∅.
+   - `dq ⟨P,PENDING⟩` holds.
+6. The walk from P with status FULL has no children, so H = ⟨P,FULL⟩, and ready holds. y presents
+   ⟨P,FULL⟩, and P is a viable head, so the gate's conclusion holds.
+
+*Run B — an older anchor beacon outside S fails `dq ⟨aq.root,PENDING⟩`.*
+1. Same as A, except the slot-(s−1) proposer of P is faulty and P itself reaches y only by relay
+   after freeze(s). The voters had P before the freeze.
+2. The voters cast ⟨P,EMPTY⟩: no FullHeld, or no PTC majority.
+3. y selects ⟨P,EMPTY⟩ in the same-instant call, so aq = ⟨P,EMPTY⟩.
+4. targetStamp ⟨P,PENDING⟩ ≥ freeze and there is no slot-s block, so P ∉ S. viableTree S ≠ ∅,
+   because P's parent, received earlier, is a viable head. So `dq ⟨P,PENDING⟩` is false.
+5. H = ⟨P,EMPTY⟩, and P is a viable head, so the gate's conclusion holds.
+
+*Run C — a non-viable anchor beacon with a selected child.*
+- Ballots split between ⟨P,FULL⟩ and ⟨C,PENDING⟩. C has slot s and binds P FULL; y also sees C′.
+  Together these reach ¾c, but C alone does not, so y selects ⟨P,FULL⟩.
+- P's envelope reaches y after the freeze. y samples P before admitting C (`run_fullParentsReady`).
+- Take P ∉ viableHeads with C ∈ viableTree (§50-type heights). Then `dq aq` fails at
+  `freshFullReady`, and the viable-head escape below is also unavailable.
+- But C ∈ viableTree S binds FULL, and the walk descends to C, so the gate's conclusion holds.
+
+*Repair suggestion for `hstart` (gate consumer, WalkHeadViable.lean:172).* Replace `dq` at the
+anchor by what the walk-local proof actually uses:
+- "beacon aq ∈ viableHeads", or
+- "∃ C ∈ viableTree S binding aq.status", or
+- the current form.
+
+This is AC.domain's status disjunction relative to S, without the FULL-readiness conjuncts. Runs A
+and B satisfy the first; run C satisfies the second.
+
+Residual to check: beacon aq ∉ viableHeads, and its binding child is viable in Φ.tree but outside S.
+That needs an older child received after the freeze with no current-slot descendant. I have not
+built it.
+
+The extra case needs care in the gate proof. When the start is a viable beacon outside dq, the walk
+can still descend only to eligible children, and those are in dq. I have not checked the proof
+handles that.
