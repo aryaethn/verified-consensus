@@ -30,6 +30,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
@@ -39,6 +40,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
@@ -322,33 +324,7 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
         RunExtends r x seed.target) →
       (∀ j, e < j → j < k → r.2.events[j]?.map (·.node) = some y →
         evtTime r j < 4 * r.1.ΔAC * m + 2 * r.1.ΔAC) →
-      ∃ l ∈ L.node.ac.locks, l.slot = m ∧ m ≤ l.expiry ∧ RunExtends r x l.target)
-    (recentFull : ∀ {y : V} {e p j k : Nat}, j ≤ k → e < j →
-      slotStart r B.slot + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime k ≤ z →
-      ReadyCut r y j → ReadyCut r y k →
-      let x := confirmedReadAtCut r y j
-      let q := (Reads.atCut r y j).node.ac.latestConfirmed
-      x.status = .full → resetCut r g < evtTime r e → evtTime r e ≤ z → RunExtends r x q →
-      ∀ {en : LogEntry (params (Reads.atCut r y e))}
-        {ℓ : ACLabel (epbsAC (params (Reads.atCut r y e)))} {U : State (Fintype.card V)},
-      (eventLog r y e)[p]? = some en → en.cut = .ac ℓ →
-      let sp := params (Reads.atCut r y e)
-      let t := evtTime r e
-      OptimisticInput en ℓ t U →
-      Confirmation.optimisticSelect sp (eraseFrame ℓ.frame) t (AC.joined sp U t)
-        (AC.veto sp U (eraseFrame ℓ.frame) t)
-        (U.headView (eraseFrame ℓ.frame) (sp.slot t) ⊤) = some q →
-      (params (Reads.atCut r y k)).slot (r.2.cutTime k) ≤ sp.slot t + 1 →
-      let L := Reads.atCut r y k
-      let Φ := Goldilocks.Node.frame L.node
-      sp.ts (sp.slot t) + 2 * sp.Δ ≤ L.time →
-      ∀ X ∈ Φ.tree, X.root = x.root → resetHeight r g + 1 ≤ (L.node.fg.σ X.root).h →
-      AC.domain (params L) L.node.ac Φ Φ.tree x →
-      (X ∈ Φ.viableHeads → ReadyPayload X L.node.ac.holds L.node.ac.sampled id) →
-      X.slot < (params L).slot L.time →
-      (let a := AC.anchor (params L) L.node.ac Φ L.time
-       a = ⟨x.root, .pending⟩ ∨ Extends Φ x a) →
-      Extends Φ x (headReadAtCut r y k)) :
+      ∃ l ∈ L.node.ac.locks, l.slot = m ∧ m ≤ l.expiry ∧ RunExtends r x l.target) :
     HealedReadCovers r B z := by
   refine healedReadCovers_iff.mpr fun y j k hjk hd hkz hj hk hne => ?_
   have : Nonempty V := ⟨y⟩
@@ -581,10 +557,59 @@ theorem healedReadCovers_of_window_inputs (clean : CleanRun r) {g aR z : Time} {
             ⟨hCw.symm.trans hsplit.2.1.symm, hsplit.1⟩
           exact Or.inl (extends_antisymm hTree hRoot (hw ▸ haw) ha)
         · exact False.elim (Status.noConfusion (hf.symm.trans hchild.1))
-      exact healedHeadCovers_iff.mpr (Or.inr (recentFull hjk hej hd hkz hj hk hf hreset hez hxq
-        he hc hU hsel (hslot.symm ▸ hbatch) (hslot.symm ▸ le_of_not_gt hearly)
-        X ⟨hX, hFX⟩ hXr hXh hread (hready hf)
-        (hterm (fun hp => Status.noConfusion (hf.symm.trans hp))).1 hanc))
+      have hstart := (ProtocolBlocks.ts_le_iff_le_slot sp (evtTime_nonneg clean.1 e)
+        (m : Int)).mpr (by rw [hslot])
+      have hno : ∀ f, e < f → f < k → ∀ w, r.2.events[f]? ≠ some (.restart y w) := by
+        intro f hef hfk w hw
+        have hfl := hfk.trans_le hk.1
+        have hwlo : evtTime r e ≤ w :=
+          (evtTime_le_evtTime clean.1 hef.le hfl).trans_eq (evtTime_of hw)
+        have hwu := ((evtTime_of hw).symm.le.trans
+          (cutTime_le clean.1 (Nat.succ_le_of_lt hfk) hk.1))
+        have h := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+        have hreadyK : ReadyRead ep r y (r.2.cutTime k) :=
+          ⟨ht0, h.cutTime_le_horizon k hk.1, hk.2⟩
+        have hwake := ready_restart_event_le clean.1 hreadyK hw hwu
+        have hcutRecent : r.2.cutTime k < (params L).ts ((m + 2 : Nat) : Int) := by
+          refine lt_of_not_ge fun ht => ?_
+          have h := (ProtocolBlocks.ts_le_iff_le_slot (params L) ht0 _).mp ht
+          have hm : m + 2 ≤ (params (Reads.atCut r y k)).slot (r.2.cutTime k) := by
+            exact_mod_cast h
+          omega
+        change 4 * r.1.ΔAC * (m : Int) ≤ evtTime r e at hstart
+        change r.2.cutTime k < 4 * r.1.ΔAC * ((m + 2 : Nat) : Int) at hcutRecent
+        push_cast at hcutRecent
+        have hreset0 : 0 ≤ resetCut r g := by rw [resetCut_eq]; positivity
+        exact (not_lt_of_ge hwake) (max_lt (hreset0.trans_lt (hreset.trans_le hwlo))
+          (by linarith only [hcutRecent, hstart, hwlo, hΔ]))
+      obtain ⟨ev, hev, hnode⟩ : ∃ ev, r.2.events[e]? = some ev ∧ ev.node = y := by
+        unfold eventLog at he
+        cases h : r.2.events[e]? with
+        | none => simp [h] at he
+        | some ev =>
+          refine ⟨ev, rfl, ?_⟩
+          cases ev <;> simp only [h] at he <;> split_ifs at he with hy
+          all_goals first | exact hy.symm | simp at he
+      have hmread : m ≤ (params L).slot L.time := by
+        have ht := (evtTime_of hev).trans_le (clock_ge_of_event clean.1 hev hnode hek)
+        have h := (ProtocolBlocks.ts_le_iff_le_slot (params L)
+          (key_time_queuedHeads r clean.1 y hk.1).2.1 (m : Int)).mp (hstart.trans ht)
+        exact_mod_cast h
+      have hxfull : x = ⟨X.root, .full⟩ := (Node.mk.injEq ..).mpr ⟨hXr.symm, hf⟩
+      refine healedHeadCovers_iff.mpr (Or.inr ?_)
+      change Extends Φ x (headReadAtCut r y k)
+      rw [hxfull]
+      refine read_full_of_pending_anchor clean hB drained adm hjk hej hd hkz hj hk hes he hc
+        hU hsel (hxfull ▸ hxq) hno ⟨hX, hFX⟩ (hxfull ▸ hread) ?_
+        (hterm (fun hp => Status.noConfusion (hf.symm.trans hp))).1
+        (hslot.symm ▸ hmread) (hslot.symm ▸ (params_slot_mono L
+          (key_time_queuedHeads r clean.1 y hk.1).2.2.1).trans hbatch) ?_
+      · change anchor = ⟨X.root, .pending⟩ ∨ Extends Φ ⟨X.root, .full⟩ anchor
+        exact hanc.imp (fun h => h.trans (congrArg (Node.mk · .pending) hXr.symm))
+          (fun h => hxfull ▸ h)
+      · intro hs
+        rw [hs, hslot]
+        exact le_of_not_gt hearly
     · have hxx : RunExtends r x x := ⟨X, hsub hX, .refl⟩
       exact healedHeadCovers_iff.mpr ((replay rfl hf hxx hread).imp id
         (fun h => h.trans (outputHead_extends_anchor hFΦ)))
