@@ -68,7 +68,8 @@ theorem delivered_parent_first_reader_accepts_before (hv : rho.ExecutionValid)
       change B ∈ post.node.fg.tree
       rwa [← heq]
     have hcuts := List.mem_iff_getElem?.mp
-      ((visit_mem_origin st st.envelope.voteIO (Model.digests rho.hash o) o B hpost).resolve_left hb)
+      ((visit_mem_origin st st.envelope.voteIO
+        (Model.digests rho.hash o) o B hpost).resolve_left hb)
     obtain ⟨k, hk, ha, ht⟩ := delivered_carrier_accepts_before S P rho hn he B hcuts hir hclock
     refine ⟨k, hk.trans_le hrj, ?_, ht⟩
     simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using ha
