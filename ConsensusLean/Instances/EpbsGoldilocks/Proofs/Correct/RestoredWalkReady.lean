@@ -225,7 +225,7 @@ theorem restored_cast_walk_domain (clean : CleanRun r) {y : V} {i : Nat}
       B ∈ voterDomainSet (Family.params (Reads.atCut r y i)) A q.frame q.time)
     (hTopW : P.status ≠ .pending → W.root = P.root ∨ Extends q.frame P ⟨W.root, .pending⟩)
     (fullTarget : u.target.status = .full → ∀ B ∈ q.frame.tree, B.root = u.target.root →
-      ReadyPayload B A.holds A.sampled id ∧
+      Extends q.frame ⟨B.root, .full⟩ P → ReadyPayload B A.holds A.sampled id ∧
       A.targetStamp u.target < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
         (Family.params (Reads.atCut r y i)) ((Family.params (Reads.atCut r y i)).slot q.time))) :
     ∀ z, Extends q.frame z P → dq z := by
@@ -300,7 +300,7 @@ theorem restored_cast_walk_domain (clean : CleanRun r) {y : V} {i : Nat}
   · intro B hB hBP
     rcases hfull B hB hBP with h | ⟨hs, hr⟩
     · exact (checks B hB h).1
-    · exact (fullTarget hs B hB hr).1
+    · exact (fullTarget hs B hB hr hBP).1
   · intro z hz hzf
     obtain ⟨B, hB, hBr⟩ := root_of_extends_left hx hz
     have hzB : z = ⟨B.root, .full⟩ := by
@@ -312,7 +312,7 @@ theorem restored_cast_walk_domain (clean : CleanRun r) {y : V} {i : Nat}
     rcases hfull B hB hz with h | ⟨hs, hr⟩
     · exact Or.inr (Or.inl (checks B hB h).2.1)
     · have e : (⟨B.root, .full⟩ : Node) = u.target := by rw [hr, ← hs]
-      exact Or.inr (Or.inl (e ▸ (fullTarget hs B hB hr).2))
+      exact Or.inr (Or.inl (e ▸ (fullTarget hs B hB hr hz).2))
   · intro z hz
     by_cases hzf : z.status = .full
     · obtain ⟨B, hB, hBr⟩ := root_of_extends_left hx hz
@@ -456,6 +456,97 @@ theorem frozen_viable_line (clean : CleanRun r) {T b₀ b₁ : Time} (hout : Out
     have := Goldilocks.Anc.antisymm hstcoh (Goldilocks.Anc.mono (fun _ h => h.1) hEB) hBxE
     subst this
     exact Or.inl hBxr
+
+open Classical in
+/-- **Domain and FULL readiness of the restored cast walk** (the two conjuncts of
+`restored_cast_walk_domain_ready`). The rows of the call store are comparable with the fixed
+origin `P` through the live fast locks (`outage_replayed_row_pending_compatible`), so a frozen
+viable line rises above `P`'s block (`frozen_viable_line`) and the recorded domain holds every
+node below `P` (`restored_cast_walk_domain`); FULL readiness is `restored_cast_walk_full_ready`.
+Inputs beyond the cast: the cast cut's pools in `A`; the predecessor's refined path from `P` and
+its target's block in the store before the freeze; the pre-freeze stamps below `P`'s block and
+below every honestly named block (`early`, `timing`); and a FULL target's stamp. -/
+theorem restored_cast_walk_domain_ready_of (clean : CleanRun r)
+    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) (post : PostStopService r b₁)
+    {v u : HeadVote (Fintype.card V)} {i p j : Nat} {q : Tally (Fintype.card V)} {P : Node}
+    (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i) (hqv : q.emittedHead = some v)
+    (cast : HonestHeadAt r (r.2.key v.signer) i p v)
+    (prior : EmittedAt r u j) (slot : v.slot = u.slot + 1)
+    (restore : b₁ ≤ 4 * r.1.ΔAC * u.slot + r.1.ΔAC)
+    (path : RunExtends r P u.target) (fast : OutageLiveFastCompatible r P i)
+    (above : Extends q.frame ⟨q.frame.F.root, .pending⟩ P)
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key v.signer) i))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r (r.2.key v.signer) i)))}
+    (he : (eventLog r (r.2.key v.signer) i)[p]? = some e) (hc : e.cut = .ac ℓ)
+    (hqf : q.frame = eraseFrame ℓ.frame) {A : State (Fintype.card V)}
+    (hWI : WalkInput (Family.params (Reads.atCut r (r.2.key v.signer) i)) q false A)
+    (hE : e.acPre.envelopes ⊆ A.envelopes) (hO : e.acPre.observations ⊆ A.observations)
+    (hKeep : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.blocks,
+      x ∈ A.blocks ∨ (eraseBlock x.1, x.2) ∈ A.blocks)
+    (hEnv : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.envelopes, x ∈ A.envelopes)
+    (hObs : ∀ x ∈ (Reads.atCut r (r.2.key v.signer) i).node.ac.observations,
+      x ∈ A.observations)
+    {k : Nat} (hki : k ≤ i) {B₀ : Beacon (Fintype.card V)}
+    (hB₀ : B₀ ∈ (Reads.atCut r (r.2.key v.signer) k).node.fg.tree)
+    (hB₀r : B₀.root = u.target.root)
+    (hkf : r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r (r.2.key v.signer) i))
+      ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time))
+    (pathF : Extends q.frame P u.target)
+    (early : ∀ Bx ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree, Bx.root = P.root →
+      ∀ B ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
+      (fgBeforeCall r (r.2.key v.signer) i p).Anc B Bx →
+      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+        (Family.params (Reads.atCut r (r.2.key v.signer) i))
+        ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time)))
+    (timing : ∀ Y ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree, ∀ row ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) →
+      ∀ E ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree, E.root = row.T →
+      ∀ B ∈ (fgBeforeCall r (r.2.key v.signer) i p).tree,
+      (fgBeforeCall r (r.2.key v.signer) i p).Anc B E →
+      A.targetStamp ⟨B.root, .pending⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+        (Family.params (Reads.atCut r (r.2.key v.signer) i))
+        ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time)))
+    (fullStamp : u.target.status = .full →
+      A.targetStamp u.target < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze
+        (Family.params (Reads.atCut r (r.2.key v.signer) i))
+        ((Family.params (Reads.atCut r (r.2.key v.signer) i)).slot q.time))) :
+    let sp := Family.params (Reads.atCut r (r.2.key v.signer) i)
+    (∀ a d, q.walkDomain = some (a, d) → ∀ z, Extends q.frame z P → d z) ∧
+      (∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ P →
+        ReadyPayload C A.holds (fun E => ∃ t < sp.ts (sp.slot q.time) + sp.Δ,
+          (⟨E.slot, E.root, E.payload⟩, t) ∈ A.observations) id) := by
+  intro sp
+  have hv := clean.1
+  set y := r.2.key v.signer
+  have ready := restored_cast_walk_full_ready clean adm post hq hqv cast prior slot restore path
+    he hc hqf hE hO
+  refine ⟨fun aq dq hqd => ?_, ready⟩
+  obtain ⟨hi, hy, _⟩ := honestHeadAt_iff.mp cast
+  have hi' : HonestCut r y (i + 1) := ⟨Nat.succ_le_of_lt hi, hy⟩
+  have hframe : q.frame = eraseFrame (fgBeforeCall r y i p).toFrame := by
+    rw [hqf, acCall_frame_eq_replay he hc]
+  -- `P`'s block in the call store
+  have hF : ∃ B ∈ q.frame.tree, B.root = (⟨q.frame.F.root, .pending⟩ : Node).root := by
+    have hr := reachable_fgBeforeCall (r := r) y i p
+    rw [hframe]
+    exact ⟨_, ⟨_, ⟨(Store.cache_invariants _ _ _ _ hr).1, .refl⟩, rfl⟩, rfl⟩
+  obtain ⟨Bq, hBq, hBqr⟩ := root_of_extends hF above
+  rw [hframe] at hBq
+  obtain ⟨Bx, ⟨hBx, hFBx⟩, rfl⟩ := hBq
+  have rows : ∀ Y ∈ (fgBeforeCall r y i p).tree, ∀ row ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key row.val) (r.2.cutTime (i + 1)) →
+      CompatibleNodes r P ⟨row.T, .pending⟩ :=
+    fun Y hY row hrow hon => outage_replayed_row_pending_compatible clean hi'.1 fast hY hrow hon
+  obtain ⟨W, hW, hWv, hBW, frozen, hTopW⟩ := frozen_viable_line (t := q.time) clean hout hi' hBx
+    hBqr hFBx rows (early Bx hBx hBqr) timing
+  rw [← hframe] at hW hWv hBW frozen hTopW
+  refine restored_cast_walk_domain clean hq hqv hy prior slot hWI hKeep hEnv hObs hqd hki hB₀
+    hB₀r hkf pathF hW hWv (hframe ▸ ⟨Bx, ⟨hBx, hFBx⟩, rfl⟩) hBqr hBW frozen hTopW ?_
+  intro hs B hB hBr hBP
+  refine ⟨?_, fullStamp hs⟩
+  obtain ⟨E, hEh, bind, t, -, hobs⟩ := ready B hB hBP
+  exact ⟨E, hEh, bind, t, hobs⟩
 
 end Consensus.EpbsGoldilocks.Correct
 
