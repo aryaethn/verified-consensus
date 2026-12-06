@@ -7191,3 +7191,57 @@ block) whose whole line is in `voterDomainSet`.
    new arm gives W directly. Discharge: case (i) gives the old right disjunct; case (ii) gives the
    new arm by the argument in point 2. No early/deadline split is needed. §80c's
    "walk-head route" is unnecessary and withdrawn.
+
+**§80e: correction to §80d (2), the older-vote carrier (F2's objection; A's FULL-binding question).**
+
+0. **F2 is right.** `Family.ingest` drops only *future*-slot items (`futureSlot`). FG rows carry
+   no slot, and `stateTransition` checks only σ(parent).s < Y.slot. So a faulty proposer of an
+   old slot s' ≤ s can build Y after ts(s+1). Y carries the honest row naming E as an older vote,
+   and y receives it after the freeze but before its cast. Y is viable and ⪰ Bx, but it is
+   neither current-slot nor stamped before the freeze. §80d's sentence "so Y is current-slot in
+   case (ii) too" is withdrawn. Case (i) stands, as F2 checked.
+1. **Facts that hold in every case** (no cast timing used):
+   - (a) h(Bx) ≤ hmax−2. If h(Bx) = hmax−1 and Bx is not viable, then hj = hmax−1 and J ⋠ Bx. J is
+     honestly named, so Bx ≺ J. But Th(J) = J puts J's parent at hmax−2 above Bx, which contradicts
+     monotone heights.
+   - (b) A block W at height hmax has an honestly named entry at hmax−1. That entry is comparable
+     with Bx and, by (a), strictly above Bx, so W ⪰ Bx.
+   - (c) For FULL P, that row is compatible with P (`rows`) and its target is strictly above Bx,
+     so RunExtends P ⟨entry, PENDING⟩, and every W above the entry carries P's binding. This answers
+     A's question (2): yes, whenever the witness lies above an honestly named entry above Bx. That
+     covers every height-hmax witness, and every witness at hmax−1 whose hmax−2 entry is ⪰ Bx.
+2. **The hmax entry is not a witness either.** Honest rows naming the hmax−1 entry E_X may all be
+   signed at ts(s+1) (early casts) by voters that received E_X after ts(s)+2Δ. So E_X, the hmax
+   block X (old slot, built late) and the carrier Y can all be stamped by y after the freeze and
+   lie below no current-slot block.
+3. **Candidate run against the domain conclusion itself.** It is a sketch, not yet checked against
+   honest FG voting or the OutagePolicy counts.
+   - T' is an entry at hmax−2, with Bx ≻ T' at the same height (by 1(a)).
+   - Pre-freeze, y holds a faulty branch V off T'. V's child enters hmax−1 by justifying T' with the
+     public honest rows (hmax−2, T'); this is valid because Th of the parent is T'.
+   - On Bx's line, E_X (slot s' ≤ s−δt, withheld until after ts(s)+2Δ) is named by honest early
+     casters at ts(s+1).
+   - A late old-slot X carries q rows (hmax−1, E_X) and reaches hmax by **timeout**
+     (E_X.slot + δt ≤ X.slot ≤ s). So hj stays ≤ hmax−2, and V is viable through hj+1 < hmax.
+   - Justification would make J an entry at hmax−1, which by 1(b) is ⪰ Bx; that would end V's
+     viability.
+
+   Then voterSet holds the viable V, so voterDomainSet = voterSet. But no block ⪰ Bx in voterSet is
+   viable: they are at height ≤ hmax−2 or late and old-slot. So Bx ∉ viableTree(voterSet), and
+   "every z ⪯ P is in dq" fails. If y casts early in this run, its head is current-slot, so the
+   walk found a current-slot viable W. That W must branch below Bx (a faulty slot-(s+1) child on
+   V's side), or W ⪰ Bx and the arm holds.
+4. **Status.**
+   - The third arm, and any arm built from the carrier or the hmax entry, cannot be discharged in
+     case (ii).
+   - The conclusion of `restored_cast_walk_domain_ready_of` is then in doubt, through the timeout
+     route of 3 (V viable via hj+1 < hmax with all hmax−1/hmax blocks above Bx late).
+   - Two ways remain to rescue it:
+     - (α) exclude the configuration in 3 using the cast's own facts: y's live lock / anchor ⪰ P
+       (`fast`), the prior honest slot-s vote u with target ⪰ P held before the freeze, and the
+       honest early casters' view at ts(s+1);
+     - (β) weaken what the downstream asks of dq to "P's line is in dq **or** the walk's head is
+       ⪰ P by the anchor/veto". The veto against a live lock ⪰ P already removes V's branch from
+       the walk, even though dq lacks Bx.
+
+   I recommend checking (β) first. The anchor argument does not depend on stamps.
