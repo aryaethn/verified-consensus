@@ -1,7 +1,11 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine
 
 /-! # The recorded walk start on a selected line
@@ -11,7 +15,12 @@ on the line below a destination witness `W` all of whose line is in the recorded
 by `voter_domain_below_early_head` for a pre-freeze viable head, or by
 `voter_domain_below_current_head` for a current-slot viable head), or is EMPTY at a viable head
 `W`. Membership of the anchor itself is not claimed unconditionally; transporting a prior call's
-whole-frame clip to such a `W` and path is a separate premise. -/
+whole-frame clip to such a `W` and path is a separate premise.
+
+At a fresh FULL split, `freshFullReady` follows from the beacon's payload readiness at an earlier
+cut before the cast's freeze (`freshFullReady_of_early_ready`), for instance from the FULL node in
+a prior call's domain (`freshFullReady_of_prior_domain`): the cast state keeps the first receipt
+stamps. -/
 
 public section
 
@@ -129,6 +138,88 @@ theorem dq_of_domain_selected {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
       · exact Or.inr (Or.inr (Or.inl h))
       · exact Or.inr (Or.inr (Or.inr h))
     · exact Or.inr (Or.inl hf)
+
+section FreshFull
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **A fresh FULL split is ready at the cast when its payload was ready at an earlier cut.**
+If the caster held the beacon `B₀` with a binding envelope and sample at a cut `k ≤ j` strictly
+before the cast's freeze, the cast state keeps the block, envelope and observation receipts with
+their first stamps (all at most the cut's time), so the receipt arm of `freshFullReady` holds.
+No current-slot proposal (`fullBound`) is used. -/
+theorem freshFullReady_of_early_ready (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    {A : State (Fintype.card V)} (hA : CastState r y j q a A) {k : Nat} (hkj : k ≤ j)
+    (hkf : r.2.cutTime k <
+      freeze (Family.params (Reads.atCut r y j)) ((Family.params (Reads.atCut r y j)).slot q.time))
+    {B₀ : Beacon (Fintype.card V)} (hB₀ : B₀ ∈ (Reads.atCut r y k).node.fg.tree)
+    (hrdy : ReadyPayload B₀ (Reads.atCut r y k).node.ac.holds
+      (Reads.atCut r y k).node.ac.sampled id) :
+    let sp := Family.params (Reads.atCut r y j)
+    AC.freshFullReady sp A q.frame (sp.slot q.time) ⟨B₀.root, .full⟩ := by
+  intro sp C hC _ hCx
+  have hc := castState_iff.mp hA
+  obtain ⟨hKeep, hEnv, hObs⟩ := hc.1.2
+  have hUniq := hc.2.2.2.2.2.2.2.2.2.2.1
+  have hjl := (head_cast_sends hv hq ha).1.2.1
+  have hkl : k ≤ r.2.events.length := hkj.trans hjl.le
+  obtain ⟨w, hwt, hw⟩ := block_entry_of_early_cut hv hjl hkj hB₀
+  have hAw : (eraseBlock B₀, w) ∈ A.blocks := by
+    rcases hKeep _ hw with h | h
+    · exact h
+    · rwa [Family.blocks_erased hv y j _ hw] at h
+  have hCe : C = eraseBlock B₀ := hUniq _ w hAw C hC (congrArg Node.root hCx).symm
+  subst hCe
+  obtain ⟨P, ⟨u, hu⟩, hPb, τ, hτ⟩ := hrdy
+  obtain ⟨m, hm, hmu, -⟩ := envelope_receipt_cut r.2 hv y hkl hu
+  have hmk := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono m k hm hkl
+  change r.2.cutTime m ≤ r.2.cutTime k at hmk
+  rw [hmu] at hmk
+  have hτk : τ ≤ r.2.cutTime k := sample_time_le_cut r.2 hv y hkl hτ
+  obtain ⟨h0, h1, h2, h3⟩ := hPb
+  right
+  refine ⟨⟨(eraseBlock B₀, w), hAw, rfl, hwt.trans_lt hkf⟩,
+    (P, u), hEnv _ (envelope_mono r.2 hv y hkj hjl.le hu), ⟨h0, h1, h2, h3⟩, hmk.trans_lt hkf,
+    (⟨P.slot, P.root, P.payload⟩, τ), hObs _ (samples_mono r.2 y hkj hτ), ?_, hτk.trans_lt hkf⟩
+  change (⟨P.slot, P.root, P.payload⟩ : PayloadId) = ⟨B₀.slot, B₀.root, B₀.acPayload.bid.digest⟩
+  rw [h1, h2, ← h3]
+  rfl
+
+/-- **The prior call's FULL clip node gives fresh FULL readiness at the cast.** A FULL node
+`⟨X, FULL⟩` in the domain of an earlier walk over `(oA, oΦ)` has a ready payload in `oA`; when
+`oA`'s envelopes and observations are held at a cut `k ≤ j` before the cast's freeze and the
+domain's beacon is held there (same root, slot and bid), `freshFullReady_of_early_ready` applies.
+This covers the equal-root FULL clip; a strict FULL-binding child held at cut `k` gives the same
+readiness through `full_parent_ready`. -/
+theorem freshFullReady_of_prior_domain (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    {A : State (Fintype.card V)} (hA : CastState r y j q a A) {k : Nat} (hkj : k ≤ j)
+    (hkf : r.2.cutTime k <
+      freeze (Family.params (Reads.atCut r y j)) ((Family.params (Reads.atCut r y j)).slot q.time))
+    {i : Nat} {oA : State (Fintype.card V)} {oΦ : Frame (Fintype.card V)}
+    {S : Set (Beacon (Fintype.card V))} {X : Nat}
+    (hdom : AC.domain (Family.params (Reads.atCut r y i)) oA oΦ S ⟨X, .full⟩)
+    (hE : oA.envelopes ⊆ (Reads.atCut r y k).node.ac.envelopes)
+    (hO : oA.observations ⊆ (Reads.atCut r y k).node.ac.observations)
+    (hΦk : ∀ D ∈ S, ∃ D₀ ∈ (Reads.atCut r y k).node.fg.tree,
+      D₀.root = D.root ∧ D₀.slot = D.slot ∧ D₀.acPayload.bid = D.acPayload.bid) :
+    let sp := Family.params (Reads.atCut r y j)
+    AC.freshFullReady sp A q.frame (sp.slot q.time) ⟨X, .full⟩ := by
+  obtain ⟨D, hD, hDr, hcase⟩ := hdom
+  rcases hcase with h | ⟨hready, -⟩
+  · cases h
+  obtain ⟨P, ⟨u, hu⟩, ⟨hb1, hb2, hb3, hb4⟩, τ, hτ⟩ := hready rfl
+  obtain ⟨D₀, hD₀, hr, hs, hbid⟩ := hΦk D hD.1
+  have h := freshFullReady_of_early_ready hv hq ha hA hkj hkf hD₀
+    ⟨P, ⟨u, hE hu⟩, ⟨hb1.trans (by rw [hbid]), hb2.trans hs.symm, hb3.trans hr.symm,
+      hb4.trans (by rw [hbid])⟩, τ, hO hτ⟩
+  have hDX : D.root = X := hDr
+  rwa [hr, hDX] at h
+
+end FreshFull
 
 end Consensus.EpbsGoldilocks
 
