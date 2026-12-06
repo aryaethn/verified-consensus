@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
@@ -616,6 +617,66 @@ theorem outage_read_origin (clean : CleanRun r) (hout : OutagePolicy r T b₀ b�
     · exact Or.inl hg
     · exact Or.inr (pack hx hfx)
   · exact Or.inl (pack hx ha)
+
+open Classical in
+/-- The original outage run supplies the exact refined prefix, through the stop. -/
+theorem outagePrefixSupply : OutagePrefixSupply ep V := by
+  apply outagePrefixSupply_iff.mpr
+  intro r avail T b₀ b₁ clean adm hout _ svc
+  have hv := clean.1
+  have votes : ∀ j, OutageVotesBefore r b₀ j := by
+    apply outage_cast_step_of_above_root clean hout svc
+    intro y j s x q a ih hx hs hy ht hq ha hF hEv hInput
+    have hkey := emitted_signer_key hv hq ha
+    rw [← hkey] at hy hq hInput
+    obtain ⟨A, hA, hem, hLocks, hKeep, hEnv, hObs⟩ := hInput
+    obtain ⟨_, i, _, c, hc, _, hcs, hxc⟩ := outage_origin_supporter hv hout svc hx
+    have he := emittedAt_of_honestHeadAt hv hc
+    have hRec := origin_full_receipts clean adm.2.2.1 adm.2.2.2 svc he (hcs ▸ hs) hxc
+      hq ha hy ht hF hKeep hEnv hObs
+    obtain ⟨st, hr, _, hfr, _, _, _, _, _⟩ := Family.castStore_in_cut hq ha
+    have hRoot := hfr ▸ AC.erase_injOn hr
+    have hj := (head_cast_sends hv hq ha).1.2.1
+    have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    have hFault := outage_fg_faults_lt hout (laws.cutTime_mono 0 (j + 1) (Nat.zero_le _) hj)
+      (laws.cutTime_le_horizon (j + 1) hj)
+    have hCover := outage_origin_view_cover clean hout svc ih hx hs hq ha hy ht hF
+    refine cast_above_origin_of_domain clean hq ha hy hCover hA hem hLocks
+      (origin_domain_of_full_checks clean svc he (hcs ▸ hs) hxc hq ha hy ht hF hFault hKeep
+        (fun Y hY att hatt hh hn =>
+          origin_row_cast_carrier clean svc (outage_optimistic_committee_budget hv hout) (by omega)
+            hq ha hy ht le_rfl (genesis_le_of_emitted_target hv he hxc) hEv (by
+              intro w n p l z hnj hw hz
+              have hb := (Family.evtTime_le_evtTime hv hnj.le hj).trans ht
+              obtain ⟨_, k, _, b, hb, hkn, hbs, hzb⟩ :=
+                outage_selection_supporter hv hout svc hw hb hz
+              exact ⟨b, k, emittedAt_of_honestHeadAt hv hb, hkn, hbs, hzb⟩)
+            hF hY hatt hh hn hKeep)
+        hA ?_) ?_
+    · intro B hB hBx
+      obtain ⟨⟨w, hwt, hw⟩, P, u, τ, hP, hu, hut, hτ, hτt⟩ := hRec B hB hBx
+      refine ⟨⟨P, ⟨u, hu⟩, hP, τ, hτ⟩, Or.inl ?_, ?_⟩
+      · simp only [State.targetStamp, ↓reduceIte, max_lt_iff]
+        exact ⟨stamp_lt_of_entry hw rfl hwt,
+          stamp_lt_of_entry hu ⟨B, w, hw, rfl, hP⟩ hut⟩
+      · intro D hD _ heq
+        have hDB := hRoot hD hB (congrArg Node.root heq).symm
+        subst D
+        exact Or.inr ⟨⟨(B, w), hw, rfl, hwt⟩, (P, u), hu, hP, hut,
+          (⟨P.slot, P.root, P.payload⟩, τ), hτ,
+          (envelopePayload_eq P).symm.trans (payloadId_of_binds hP).symm, hτt⟩
+    · intro sp B hB hBx
+      obtain ⟨_, P, u, τ, hP, hu, _, hτ, hτt⟩ := hRec B hB hBx
+      exact ⟨P, ⟨u, hu⟩, hP, τ, hτt.trans (cast_times hv hq ha (by omega)).2.2, hτ⟩
+  apply prefixKernel_of_steps clean
+  · intro s x z hx hz
+    exact outage_origins_same_slot clean hout svc hx hz
+  · intro s z hz
+    exact outage_origin_supporter hv hout svc hz
+  · intro _ _ _ k x hx y i p a ha ht hs _
+    exact votes (i + 1) k x hx y i p a (Nat.lt_succ_self i) ht ha hs
+  · intro y u _ ready
+    exact Or.inr (outage_read_origin clean hout ready)
 
 end Consensus.EpbsGoldilocks
 

@@ -233,10 +233,12 @@ theorem envelope_held_before_of_service {r : (epbsSystem ep V).Run}
 open Classical in
 /-- An earlier honest FULL emission supplies a binding envelope and a sample strictly before
 the destination cast's freeze. The source needs to be honest at emission, not at the destination. -/
-theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (sleepy : SleepyRun r)
-    (svc : ACServiceBefore r r.2.horizon) {v : V} {j i : Nat} {q : Tally (Fintype.card V)}
+theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {stop : Time} (svc : ACServiceBefore r stop) {v : V} {j i : Nat} {q : Tally (Fintype.card V)}
     {a c : HeadVote (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     (ha : q.emittedHead = some a) (hvHon : r.2.point.HonestAt v (evtTime r j))
+    (hjb : evtTime r j ≤ stop)
     (hc : EmittedAt r c i) (hcs : c.slot < a.slot)
     {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
     (hBc : RunExtends r ⟨B.root, .full⟩ c.target) {A : State (Fintype.card V)}
@@ -247,7 +249,7 @@ theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (sleepy 
     ∃ P : Envelope (Fintype.card V), P.Binds B id ∧
       (∃ u < f, (P, u) ∈ A.envelopes) ∧
       ∃ τ < f, (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations := by
-  obtain ⟨⟨hv, hnc⟩, ⟨avail, -, -, hS, hSS⟩, -⟩ := sleepy
+  obtain ⟨hv, hnc⟩ := clean
   have hev : r.2.ExecutionValid := hv
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   obtain ⟨hsend, _, hlo, -⟩ := head_cast_sends hv hq ha
@@ -283,7 +285,7 @@ theorem earlier_full_receipts_before_freeze {r : (epbsSystem ep V).Run} (sleepy 
   obtain ⟨e₀, he₀, ℓ₀, hℓ₀, -⟩ := (mem_talliesAt hv hq ha).1
   obtain ⟨p₀, hp₀⟩ := List.mem_iff_getElem?.mp he₀
   obtain ⟨u, hu, hheld⟩ := envelope_held_before_of_service hv svc hxH hsnd hvHon
-    ⟨p₀, e₀, ℓ₀, hp₀, hℓ₀⟩ hdl (by linarith) (by linarith)
+    ⟨p₀, e₀, ℓ₀, hp₀, hℓ₀⟩ hdl (by linarith [hjb]) (by linarith)
   let pool := (Reads.atCut r v r.2.events.length).node.ac.envelopes
   let hits := pool.toFinset.filter (fun p : Envelope (Fintype.card V) × Time => p.1 = P)
   have huf := envelope_mono r.2 hv v hjl.le le_rfl hheld
@@ -332,8 +334,12 @@ theorem earlier_full_ready_for_cast {r : (epbsSystem ep V).Run} (sleepy : Sleepy
     let sp := Family.params (Reads.atCut r v j)
     ReadyPayload B A.holds (fun P => ∃ τ < sp.ts (sp.slot q.time) + sp.Δ,
       (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations) id := by
+  obtain ⟨avail, -, -, hS, hSS⟩ := sleepy.2.1
+  have hv := sleepy.1.1
+  have hjb := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (j + 1) (head_cast_sends hv hq ha).1.2.1
   obtain ⟨P, hbind, ⟨u, _, hu⟩, τ, hτ, hobs⟩ :=
-    earlier_full_receipts_before_freeze sleepy svc hq ha hvHon hc hcs hB hBc hEnv hObs
+    earlier_full_receipts_before_freeze sleepy.1 hS hSS svc hq ha hvHon hjb hc hcs hB hBc hEnv hObs
   exact ⟨P, ⟨u, hu⟩, hbind, τ, hτ.trans ((cast_times sleepy.1.1 hq ha (by omega)).2.2), hobs⟩
 
 end Consensus.EpbsGoldilocks
