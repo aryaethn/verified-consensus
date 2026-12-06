@@ -5723,3 +5723,62 @@ weakened clause. I have not read its proof.
 - D3 reports that its focused check passes and its fast gate is running.
 - Still open: does the §71 trace produce a FULL strict prefix at a later ready cut? `AC.refinedTip`
   bounds by both latestConfirmed and outputHead. This no longer matters for soundness.
+
+### §72: `WarmWindowInputs.walkHeadLines`, same-slot branch (statement at recon-cand c8d20b1105, HeadsWindow.lean:125) — FALSE in both the early and the same-instant case; only the decomposition is affected (argued)
+
+**The clause.** Take a cast a (slot s, at the deadline, not early) with walk input U. For an
+unexpired L ∈ U.locks with aq ⪯ L.target, the first disjunct requires every x ⪯ L.target to satisfy
+dq x. The second disjunct is an EMPTY target only, so it does not apply to a PENDING target. Here
+dq is the voter walk's `inDomain` (Spec/AC.lean:203). For a fresh FULL edge x = ⟨P,FULL⟩ with
+P.slot+1 = s it contains:
+- `AC.domain x`, which includes ReadyPayload P;
+- `freshFullReady s x`: either `fullBound` (a unique slot-s proposal binds P FULL), or block,
+  envelope and observation receipts before freeze(s) = ts(s−1)+3Δ.
+
+**Run (healthy warm window; c = 12, 2 faulty seats, honest G1 = 7 and G2 = 3, with a ∈ G2).**
+1. The slot-s proposer is faulty and equivocates. It sends C, binding P FULL, to G1. It sends C′ to
+   G2 as well as C (relayed).
+2. P's faulty builder releases P's envelope at ts(s)−δ with δ < Δ. That is after freeze(s) = ts(s)−Δ.
+   It goes to G1 only; G2 gets it by relay at ≈ ts(s)−δ+Δ.
+3. G1 sees C as unique, so it is `fullBound` and the freeze receipts are waived. G1 samples P and
+   casts ⟨C,PENDING⟩ early at ts(s)+ε (tryHead's early branch: B.slot = s and `ready H`). The 2
+   faulty seats also vote ⪰ C. That is 9 = ¾c.
+4. a receives these 9 ballots by ts(s)+2ε. `optimisticSelect` has no domain or payload condition,
+   so a selects ⟨C,PENDING⟩ and stores L = ⟨⟨C,PENDING⟩, s, fast⟩.
+   - CastLockOrigins' same-slot disjunct holds, with b = a G1 early ballot and L.target ⪯ b.target.
+5. At a's deadline cast (ts(s)+Δ, before a samples P):
+   - `live` uses plain `AC.domain`. ⟨C,PENDING⟩ needs only C ∈ viableTree, so L survives unclipped
+     and aq = ⟨C,PENDING⟩ = L.target.
+   - But dq ⟨P,FULL⟩ fails: a saw C′, so it is not `fullBound`; the envelope came after the freeze;
+     and ReadyPayload P does not hold.
+   - The first disjunct fails, and the second (EMPTY target) does not apply. **The clause is false.**
+6. In the same run a's own HEAD retreats. P is unsampled, so a uses the deepest ready node
+   ⟨P,PENDING⟩, which `present` turns into ⟨P,EMPTY⟩. This is the deadline retreat, the same
+   mechanism as §50/§53.
+- *Same instant.* Let G1 cast at the deadline instant instead of early, with zero delay to a. Then
+  G1's uniqueness and readiness still do not transfer to a's state, and the same failure follows.
+- *Clip.* The clip (`live`/`deepest` over `AC.domain`) keeps ⟨C,PENDING⟩, so it does not help. The
+  missing part is the fresh-FULL and readiness part of `inDomain`, which `live` never checks.
+
+**Frozen statements: none broken that I can see.**
+- a's ballot ⟨P,EMPTY⟩ is presented in a's domain: P is a viable head. So `walkHeadViable`'s
+  conclusion (the presented head or a current-slot child is viable) plausibly holds. Only the route
+  through hLines fails.
+- The slot-s proposer is faulty, so no HeadsTargetProposal claim is at stake.
+- The next honest proposer sees ≥ ¾c ⪰ C with wildcard credit (§70) and samples P by ts(s)+2Δ, so
+  it extends C. a's same-slot confirmation stays safe.
+- `headExtends` concerns later slots only.
+
+**Stock comparison.** In stock Goldilocks's warm window the walk domain is the viable tree, with no
+status or payload readiness. A lock line is in the domain once its beacon is viable, so the clause
+is trivial there. The gap is ePBS-specific: `freshFullReady` and `ReadyPayload` are in dq but not in
+`live`'s `AC.domain`.
+
+**Fix options for D4 and A.**
+- (i) Restrict the clause's "∀ x ⪯ L.target, dq x" to x ⪯ the deepest node of L's line that is ready
+  at a, i.e. the node tryHead retreats to. Then prove walkHeadViable for the retreated presented
+  head separately: P is a viable head, by the §52 heights.
+- (ii) Add a third disjunct: L.target ⪰ ⟨P,FULL⟩ with P.slot+1 = s and ¬`freshFullReady` at a, and
+  dq holds below ⟨P,PENDING⟩.
+- In both, the early-b route (`voter_domain_below_current_head`) needs, on *a's* state, that the
+  current block is the unique proposal and that the FULL line is ready. Neither follows from b.
