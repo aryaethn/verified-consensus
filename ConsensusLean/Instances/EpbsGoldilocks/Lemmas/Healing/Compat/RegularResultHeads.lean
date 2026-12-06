@@ -188,17 +188,6 @@ def HeadsExtendNode (r : (epbsSystem ep V).Run) (s : Nat) (x : Node) : Prop :=
 theorem headsExtendNode_iff {s : Nat} {x : Node} : HeadsExtendNode r s x ↔
     ∀ b j, EmittedAt r b j → b.slot = s → RunExtends r x b.target := Iff.rfl
 
-/-- **The honest deadline HEADs of an empty slot after the drain agree.** In a run drained at
-`u`, for a slot `s ≥ u` whose HEAD window ends by `z` and of which no honest node holds a block,
-every honest HEAD of `s` (all cast at the slot's HEAD deadline) targets one node `x`, whose block
-is of an earlier slot. -/
-theorem empty_slot_heads_agree_of_drained [Nonempty V] (hclean : CleanRun r) {g aR z : Time}
-    {u : Nat} (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
-    (hAdm : Admissible ep r avail) {s : Nat} (hu : u ≤ s)
-    (hz : slotStart r s + 2 * r.1.ΔAC ≤ z) (hempty : ∀ B ∈ HonestBlocks r, B.slot ≠ s) :
-    ∃ x, HeadsTargetNode r s x ∧ ∀ B ∈ HonestBlocks r, B.root = x.root → B.slot < s := by
-  sorry
-
 /-- **Named input: a regular result after the reset is of a drained, honestly opened slot.** At
 an honest node's tick in `(resetCut, d]` whose regular update of slot `s` returns a high `w`, the
 slot is at or after the drained slot `u`, has an honest proposal `Q`, and `Q` is above the node's
