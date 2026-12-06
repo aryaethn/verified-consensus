@@ -161,24 +161,43 @@ theorem step_head_emit {Ψ : Frame sp.n} (self : Fin sp.n)
 The same three outcomes, for a lock with a property `P`: a re-pushed selection must have `P` for
 every unexpired expiry, and the off-committee clip must leave a live lock with `P` of the slot. -/
 
+/-- A fast lock written in the current slot expires at least two slots later. -/
+theorem slot_add_two_le_fastExpiry (A : State sp.n) :
+    sp.slot t + 2 ≤ fastExpiry sp A Φ t (sp.slot t) := by
+  unfold fastExpiry
+  dsimp only
+  have hk := sp.two_le_k
+  have hc := sp.two_le_c
+  apply le_min (by omega)
+  cases hm : (((live sp A Φ t).filter fun l => l.fast && l.slot < sp.slot t).map
+      Lock.expiry).max? with
+  | none => exact Nat.add_le_add_left hc _
+  | some m =>
+    simp only [Option.elim_some]
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.max?_mem hm)
+    obtain ⟨l₀, -, he, -, -, -, hx, -⟩ := mem_live (List.mem_filter.mp hl).1
+    rw [hx]
+    omega
+
 /-- An optimistic step keeps a lock with `P` when every selection's pushed lock has `P`. -/
 theorem lockP_optimistic {P : Lock → Prop} (h : ∃ l ∈ A.locks, P l)
     (hsel : ∀ y, Confirmation.optimisticSelect sp Φ t (joined sp A t) (veto sp A Φ t)
-      (A.headView Φ (sp.slot t) ⊤) = some y → ∀ e, sp.slot t ≤ e → P ⟨y, sp.slot t, true, e⟩) :
+      (A.headView Φ (sp.slot t) ⊤) = some y → ∀ e, sp.slot t + 2 ≤ e → P ⟨y, sp.slot t, true, e⟩) :
     ∃ l ∈ (optimistic sp A Φ t).locks, P l := by
   rw [optimistic_locks_eq]
   split
   · exact h
   · rename_i y hy
-    exact ⟨_, List.mem_cons_self .., hsel y hy _ (slot_le_fastExpiry (by omega))⟩
+    exact ⟨_, List.mem_cons_self .., hsel y hy _ (slot_add_two_le_fastExpiry (A := _))⟩
 
 /-- An optimistic step that selects `y` pushes a lock with `P` when `P` holds of `y`'s lock. -/
 theorem lockP_optimistic_of_select {P : Lock → Prop} {y : Node}
     (hsel : Confirmation.optimisticSelect sp Φ t (joined sp A t) (veto sp A Φ t)
-      (A.headView Φ (sp.slot t) ⊤) = some y) (hP : ∀ e, sp.slot t ≤ e → P ⟨y, sp.slot t, true, e⟩) :
+      (A.headView Φ (sp.slot t) ⊤) = some y)
+    (hP : ∀ e, sp.slot t + 2 ≤ e → P ⟨y, sp.slot t, true, e⟩) :
     ∃ l ∈ (optimistic sp A Φ t).locks, P l := by
   rw [optimistic_locks_eq, hsel]
-  exact ⟨_, List.mem_cons_self .., hP _ (slot_le_fastExpiry (by omega))⟩
+  exact ⟨_, List.mem_cons_self .., hP _ (slot_add_two_le_fastExpiry (A := _))⟩
 
 /-- Unlocking keeps a live lock of the current slot. -/
 theorem lockP_unlock {P : Lock → Prop} (h : ∃ l ∈ live sp A Φ t, P l ∧ l.slot = sp.slot t)
@@ -197,7 +216,8 @@ theorem lockP_tryHead {P : Lock → Prop} (self : Fin sp.n) (h : ∃ l ∈ A.loc
     (hsel : ∀ e ∈ (tryHead sp A Φ t self).2, ∀ b, e.msg = .head b →
       let U := receive sp e.readPoint t e.msg
       ∃ y, Confirmation.optimisticSelect sp Φ t (joined sp U t) (veto sp U Φ t)
-        (U.headView Φ (sp.slot t) ⊤) = some y ∧ ∀ ex, sp.slot t ≤ ex → P ⟨y, sp.slot t, true, ex⟩)
+        (U.headView Φ (sp.slot t) ⊤) = some y ∧
+        ∀ ex, sp.slot t + 2 ≤ ex → P ⟨y, sp.slot t, true, ex⟩)
     (hclip : ¬ A.mayHead (sp.slot t) → joined sp A t → t ≤ sp.ts (sp.slot t) + sp.Δ →
       A.voted ≠ sp.slot t → ∃ l ∈ live sp A Φ t, P l ∧ l.slot = sp.slot t) :
     ∃ l ∈ (tryHead sp A Φ t self).1.locks, P l := by
@@ -222,12 +242,12 @@ theorem lockP_step {Ψ : Frame sp.n} {P : Lock → Prop} (self : Fin sp.n)
             { eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks }))) →
       ∀ y, Confirmation.optimisticSelect sp (eraseFrame Ψ) t (joined sp U t)
         (veto sp U (eraseFrame Ψ) t) (U.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some y →
-      ∀ e, sp.slot t ≤ e → P ⟨y, sp.slot t, true, e⟩)
+      ∀ e, sp.slot t + 2 ≤ e → P ⟨y, sp.slot t, true, e⟩)
     (hsel2 : ∀ e ∈ ((epbsAC sp).step self A Ψ t c).2, ∀ b, e.msg = .head b →
       let U := receive sp e.readPoint t e.msg
       ∃ y, Confirmation.optimisticSelect sp (eraseFrame Ψ) t (joined sp U t)
         (veto sp U (eraseFrame Ψ) t) (U.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some y ∧
-        ∀ ex, sp.slot t ≤ ex → P ⟨y, sp.slot t, true, ex⟩)
+        ∀ ex, sp.slot t + 2 ≤ ex → P ⟨y, sp.slot t, true, ex⟩)
     (hclip : ¬ A.mayHead (sp.slot t) → joined sp (eraseState A) t →
       t ≤ sp.ts (sp.slot t) + sp.Δ → A.voted ≠ sp.slot t →
       ∀ A' : State sp.n, GrowsPayload (eraseState A) A' → (∃ l ∈ A'.locks, P l) →
@@ -311,12 +331,12 @@ theorem lockP_step_inbound {Ψ : Frame sp.n} {P : Lock → Prop} (self : Fin sp.
           { eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks })))
     (hsel : Confirmation.optimisticSelect sp (eraseFrame Ψ) t (joined sp U t)
       (veto sp U (eraseFrame Ψ) t) (U.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some y)
-    (hP : ∀ e, sp.slot t ≤ e → P ⟨y, sp.slot t, true, e⟩)
+    (hP : ∀ e, sp.slot t + 2 ≤ e → P ⟨y, sp.slot t, true, e⟩)
     (hsel2 : ∀ e ∈ ((epbsAC sp).step self A Ψ t c).2, ∀ b, e.msg = .head b →
       let U := receive sp e.readPoint t e.msg
       ∃ y, Confirmation.optimisticSelect sp (eraseFrame Ψ) t (joined sp U t)
         (veto sp U (eraseFrame Ψ) t) (U.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some y ∧
-        ∀ ex, sp.slot t ≤ ex → P ⟨y, sp.slot t, true, ex⟩)
+        ∀ ex, sp.slot t + 2 ≤ ex → P ⟨y, sp.slot t, true, ex⟩)
     (hclip : ¬ A.mayHead (sp.slot t) → joined sp (eraseState A) t →
       t ≤ sp.ts (sp.slot t) + sp.Δ → A.voted ≠ sp.slot t →
       ∀ A' : State sp.n, GrowsPayload (eraseState A) A' → (∃ l ∈ A'.locks, P l) →
@@ -487,10 +507,10 @@ private theorem select_rooted {sp : Goldilocks.AC.ACParams}
 set_option backward.isDefEq.respectTransparency false in
 /-- **An optimistic selection of `x` leaves a fast lock above `x` at the end of its event.** An
 optimistic selection of `x` on an input of `v`'s AC entry `p` of event `a` (`OptimisticInput`), by
-a node honest then, leaves among `v`'s locks at cut `a + 1` a fast lock of the event's slot whose
-target extends `x` and is rooted in `v`'s store, given `SelectionStable`, `WriteDomain` and
-`DeadlineClip` from `p` on. -/
-theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
+a node honest then, leaves among `v`'s locks at cut `a + 1` a fast lock of the event's slot,
+expiring at least two slots later, whose target extends `x` and is rooted in `v`'s store, given
+`SelectionStable`, `WriteDomain` and `DeadlineClip` from `p` on. -/
+theorem optimistic_select_held_expiry (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {a p : Nat}
     {en : LogEntry (Family.params (Reads.atCut r v a))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x : Node}
@@ -506,6 +526,7 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
     (hDC : DeadlineClip r v a p x) :
     ∃ l ∈ (Reads.atCut r v (a + 1)).node.ac.locks, l.fast = true ∧
       l.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a) ∧
+      (Family.params (Reads.atCut r v a)).slot (evtTime r a) + 2 ≤ l.expiry ∧
       RunExtends r x l.target ∧
       ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root := by
   classical
@@ -530,7 +551,7 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
   have hsub (q : Nat) : (fgBeforeCall r v a q).tree ⊆ HonestBlocks r :=
     fgBeforeCall_honestBlocks hv hal hva
   -- the property carried from entry to entry
-  let Inv (q : Nat) (l : Lock) : Prop := l.fast = true ∧ l.slot = σ ∧ σ ≤ l.expiry ∧
+  let Inv (q : Nat) (l : Lock) : Prop := l.fast = true ∧ l.slot = σ ∧ σ + 2 ≤ l.expiry ∧
     RunExtends r x l.target ∧ ∃ Y ∈ (fgBeforeCall r v a q).tree, Y.root = l.target.root
   have mono {q q' : Nat} (hq : q ≤ q') {l : Lock} (h : Inv q l) : Inv q' l := by
     obtain ⟨h1, h2, h3, h4, Y, hY, hYr⟩ := h
@@ -541,7 +562,7 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
       (hy : Confirmation.optimisticSelect sp (eraseFrame ℓ'.frame) t (AC.joined sp U' t)
         (AC.veto sp U' (eraseFrame ℓ'.frame) t) (U'.headView (eraseFrame ℓ'.frame) σ ⊤) = some y)
       (hxy : Extends (eraseFrame ℓ'.frame) x y) :
-      ∀ ex, σ ≤ ex → Inv q ⟨y, σ, true, ex⟩ := by
+      ∀ ex, σ + 2 ≤ ex → Inv q ⟨y, σ, true, ex⟩ := by
     have hΦ := acCall_frame_eq_replay he' hc'
     rw [hΦ] at hy hxy
     intro ex hex
@@ -581,7 +602,7 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
     have hd2 := dom A' hg
     rw [hΦ] at hd2
     obtain ⟨l', hl', hls, hlf, hle, hxl''⟩ := AC.exists_live (t := t) hTree hRoot hl
-      hex ⟨_, ⟨C, ⟨hY, hFY⟩, rfl⟩, hYr⟩ hd2 hxl'
+      (le_trans (Nat.le_add_right _ 2) hex) ⟨_, ⟨C, ⟨hY, hFY⟩, rfl⟩, hYr⟩ hd2 hxl'
     obtain ⟨_, ⟨B0, hB0, rfl⟩, hB0r⟩ := AC.live_root hl'
     refine ⟨l', hl', ⟨hlf.trans hf, hls.trans hs, hle ▸ hex,
       runExtends_of_store (hsub q) ⟨_, hYH⟩ hxl'', B0, hB0.1, hB0r⟩, hls.trans hs⟩
@@ -627,7 +648,7 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
             let U := AC.receive sp h.readPoint t h.msg
             ∃ y, Confirmation.optimisticSelect sp (eraseFrame ℓ.frame) t (AC.joined sp U t)
               (AC.veto sp U (eraseFrame ℓ.frame) t) (U.headView (eraseFrame ℓ.frame) σ ⊤) =
-                some y ∧ ∀ ex, σ ≤ ex → Inv p ⟨y, σ, true, ex⟩ := by
+                some y ∧ ∀ ex, σ + 2 ≤ ex → Inv p ⟨y, σ, true, ex⟩ := by
           rw [hstep]
           intro h hh b hb
           obtain ⟨y, hy, hxy⟩ := hS2 h hh b hb
@@ -657,8 +678,31 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
           rw [hstep] at hpost
           obtain ⟨l, hl, hI⟩ := hpost
           exact ⟨l, hl, mono (Nat.le_succ p) hI⟩)
-  obtain ⟨l, hl, hf, hs, -, hxl, Y, hY, hYr⟩ := hend hp
-  exact ⟨l, hl, hf, hs, hxl, Y, (fgBeforeCall_tree_bounds (r := r) v a _).2 hY, hYr⟩
+  obtain ⟨l, hl, hf, hs, hex, hxl, Y, hY, hYr⟩ := hend hp
+  exact ⟨l, hl, hf, hs, hex, hxl, Y, (fgBeforeCall_tree_bounds (r := r) v a _).2 hY, hYr⟩
+
+/-- **`optimistic_select_held_expiry` without the expiry.** -/
+theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {a p : Nat}
+    {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x : Node}
+    {U : State (Fintype.card V)} (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hva : r.2.point.HonestAt v (evtTime r a))
+    (hU : OptimisticInput en ℓ (evtTime r a) U)
+    (hsel : Confirmation.optimisticSelect (Family.params (Reads.atCut r v a))
+      (eraseFrame ℓ.frame) (evtTime r a) (AC.joined (Family.params (Reads.atCut r v a)) U
+        (evtTime r a)) (AC.veto (Family.params (Reads.atCut r v a)) U (eraseFrame ℓ.frame)
+        (evtTime r a)) (U.headView (eraseFrame ℓ.frame)
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) ⊤) = some x)
+    (hS : SelectionStable r v a p x) (hD : WriteDomain r v a p x)
+    (hDC : DeadlineClip r v a p x) :
+    ∃ l ∈ (Reads.atCut r v (a + 1)).node.ac.locks, l.fast = true ∧
+      l.slot = (Family.params (Reads.atCut r v a)).slot (evtTime r a) ∧
+      RunExtends r x l.target ∧
+      ∃ Y ∈ (Reads.atCut r v (a + 1)).node.fg.tree, Y.root = l.target.root := by
+  obtain ⟨l, hl, hf, hs, -, hxl, hY⟩ :=
+    optimistic_select_held_expiry hv hnc he hc hva hU hsel hS hD hDC
+  exact ⟨l, hl, hf, hs, hxl, hY⟩
 
 end Consensus.EpbsGoldilocks
 
