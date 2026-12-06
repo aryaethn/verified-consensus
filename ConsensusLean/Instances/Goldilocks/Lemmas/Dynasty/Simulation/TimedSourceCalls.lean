@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls
 
 public section
 namespace Consensus.Goldilocks.Dynasty.Simulation
@@ -44,6 +44,14 @@ theorem projectedTrace_sign_source {y : Fin (Fintype.card V)} {k : Nat}
   · simpa only [projectedTrace_time] using ht
   · rw [projectedTrace_state, projectedTrace_state, project_eq, project_eq]
     exact congrArg (fun fg => fg.toStore) hfg
+
+/-- The native cut history supplies the selected execution call correspondences
+without honesty or horizon assumptions. -/
+theorem projectedTrace_sourceCalls (H : Time → Set (Fin (Fintype.card V)))
+    (horizon : Time) :
+    Generic.SelectedSourceCalls (projectedTrace S P rho hn) H horizon where
+  frame _ _ _ _ _ hc := projectedTrace_call_frame S P rho hn hc
+  source _ _ _ _ _ _ hc := projectedTrace_sign_source S P rho hn hc
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
