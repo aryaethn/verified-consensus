@@ -13,6 +13,40 @@ namespace Consensus.ProtocolBlocks
 
 open Consensus.Goldilocks
 
+/-- Equal endpoint heights preserve the entry along an actual parent-step trajectory. -/
+theorem FGStoreExecution.entry_eq_of_anc {P : Goldilocks.Params} {ACP : Type}
+    {acp₀ : ACP} {st : Store P ACP} {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {A W : NodeBlock P ACP} (h : st.Anc A W) :
+    (st.σ A.root).h ≤ (st.σ W.root).h ∧
+      ((st.σ W.root).h = (st.σ A.root).h → (st.σ W.root).Th = (st.σ A.root).Th) := by
+  induction h with
+  | refl => exact ⟨le_rfl, fun _ => rfl⟩
+  | tail _ hYZ ih =>
+    have ht := E.step_ThSlot (hstep _ _ hYZ.1 hYZ.2.1 hYZ.2.2)
+    rw [C.view_stateAt, C.view_stateAt, C.block_view] at ht
+    rcases ht with ⟨hh, _, hT⟩ | ⟨hh, _, _⟩
+    · exact ⟨by omega, fun he => hT.trans (ih.2 (by omega))⟩
+    · exact ⟨by omega, fun he => by omega⟩
+
+/-- Same-height self-entries below one carrier agree for any concrete quorum execution. -/
+theorem FGStoreExecution.self_entries_eq {P : Goldilocks.Params} {ACP : Type}
+    {acp₀ : ACP} {st : Store P ACP} {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hcoh : Coherent st.tree)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {X J Y : NodeBlock P ACP} (hX : X ∈ st.tree) (hJ : J ∈ st.tree)
+    (hXY : st.Anc X Y) (hJY : st.Anc J Y)
+    (hh : (st.σ X.root).h = (st.σ J.root).h)
+    (hXT : (st.σ X.root).Th = X.root) (hJT : (st.σ J.root).Th = J.root) : X = J := by
+  apply hcoh.1 hX hJ
+  rcases Anc.total hcoh hXY hJY with h | h
+  · exact hXT.symm.trans (((C.entry_eq_of_anc hstep h).2 hh.symm).symm.trans hJT)
+  · exact hXT.symm.trans (((C.entry_eq_of_anc hstep h).2 hh).trans hJT)
+
 /-- Two self-entries at the same height below one held carrier are the same block. -/
 theorem self_entries_eq {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) {X J Y : NodeBlock P ACP}

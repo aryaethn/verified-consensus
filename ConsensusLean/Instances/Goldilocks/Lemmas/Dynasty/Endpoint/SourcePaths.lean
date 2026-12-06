@@ -63,6 +63,75 @@ theorem captured_source_eq (base : FG.FGParams) (P : Valset.FGPolicy base.n)
   rw [he]
   exact ⟨rfl, rfl⟩
 
+/-- Restriction to an authenticated prefix changes a source's enclosing chain,
+but preserves its capture ledger and log whenever that snapshot is on the prefix. -/
+theorem captured_source_prefix (base : FG.FGParams) (P : Valset.FGPolicy base.n)
+    {chain pre other : List (FGBlock base.n)} {p : Snapshot (Fin base.n)}
+    (ha : OuterAuthenticated ⟨base, policyRegistry P⟩ chain other)
+    (hpre : pre.IsPrefix chain)
+    (hc : Captured ⟨base, policyRegistry P⟩ chain p)
+    (hp : Captured ⟨base, policyRegistry P⟩ pre p) :
+    (AsChainShape.source base P chain p).ledger =
+      (AsChainShape.source base P pre p).ledger ∧
+    (AsChainShape.source base P chain p).log =
+      (AsChainShape.source base P pre p).log := by
+  have self : OuterAuthenticated ⟨base, policyRegistry P⟩ chain chain := by
+    refine ⟨ha.1, ha.1, ?_, ?_⟩
+    · intro B hB
+      exact ha.2.2.1 B (List.mem_append_left _
+        ((List.mem_append.mp hB).elim id id))
+    · intro B hB C hC eq
+      exact ha.2.2.2 B (List.mem_append_left _
+        ((List.mem_append.mp hB).elim id id)) C
+        (List.mem_append_left _ ((List.mem_append.mp hC).elim id id)) eq
+  exact captured_source_eq base P
+    (outerAuthenticated_prefix _ self List.prefix_rfl hpre) hc hp
+
+/-- Resolving the roots of an actual held chain recovers precisely its concrete
+blocks. Collision freedom is used here, not to manufacture read provenance. -/
+theorem resolve_held_chain (S : Goldilocks.AsChainShape.Setup)
+    (P : ∀ n, Valset.FGPolicy n) {V : Type} [Fintype V] [DecidableEq V]
+    (run : (Shape.Sys (AsChainShape.goldilocks S P) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
+    (hcol : ¬ run.2.HashCollision) (v : V) (i : Nat)
+    (hi : i ≤ run.2.events.length) (hh : run.2.point.HonestAt v (run.2.cutTime i))
+    (chain : List (FGBlock (Fintype.card V)))
+    (held : ∀ b ∈ chain, ∃ B ∈ (Simulation.stateAt S P run.2 hn v i).fg.toStore.tree,
+      Store.blockView AsChainShape.encodeAC B = b) :
+    AsChainShape.resolveChain S P run hn (chain.map (·.root)) = some chain := by
+  unfold AsChainShape.resolveChain
+  induction chain with
+  | nil => rfl
+  | cons b chain ih =>
+    obtain ⟨B, hB, he⟩ := held b List.mem_cons_self
+    have hb := Binding.heldBlock_eq S P run hn hv hcol v i hi hh hB
+    have root : B.root = b.root := congrArg (·.root) he
+    rw [root] at hb
+    simp only [List.map_cons, List.mapM_cons, hb, Option.map_some, he]
+    rw [ih (fun x hx => held x (List.mem_cons_of_mem b hx))]
+    rfl
+
+/-- A counted test on the resolved read authenticates a path source on that
+read itself, rather than on a later finality certificate candidate. -/
+theorem counted_source_onReadPath (S : Goldilocks.AsChainShape.Setup)
+    (P : ∀ n, Valset.FGPolicy n) {V : Type} [Fintype V] [DecidableEq V]
+    (run : (Shape.Sys (AsChainShape.goldilocks S P) V).Run)
+    (hn : 1 ≤ Fintype.card V) (g : Goldilocks.AsChainShape.Out) (v : V) (i : Nat)
+    (chain : List (FGBlock (Fintype.card V)))
+    (resolved : AsChainShape.resolveChain S P run hn
+      (AsChainShape.readChain S P run g v i) = some chain)
+    {j : Nat} {c : Cfg (Fintype.card V) (policyRegistry (P _)).App}
+    {votes : Finset (Fin (Fintype.card V))} {candidate}
+    (hc : CountedAt { (S.params (Model.pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P _) } chain j c votes candidate)
+    (p : Snapshot (Fin (Fintype.card V))) (hp : Uses c p) :
+    AsChainShape.onReadPath S P run g v i
+      (AsChainShape.reindexSource run.2.key
+        (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
+          (P _) chain p)) := by
+  rw [AsChainShape.onReadPath, dite_eq_left hn]
+  exact ⟨chain, resolved, p, rfl, Or.inr ⟨j, c, votes, candidate, hc, hp⟩⟩
+
 /-- A source used by an actual consumed receipt inherits the operational event
 binding. This does not assume the receipt passed or accepted the current read. -/
 theorem consumed_source_bound (S : Goldilocks.AsChainShape.Setup) (A : ContractAssumptions S)
