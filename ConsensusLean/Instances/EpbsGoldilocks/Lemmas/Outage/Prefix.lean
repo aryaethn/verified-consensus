@@ -445,6 +445,21 @@ theorem outage_attest_entry_source (clean : CleanRun r) {p : Node} {cut : Nat}
   rw [show x = ⟨C.root, x.status⟩ by rw [hCx]]
   exact path.trans (split_extends (hheld hC.1) .pending x.status (fun h => (h rfl).elim))
 
+open Goldilocks Model in
+/-- An honest release strictly before the cut names a compatible pending entry,
+whether or not any particular observer has collected the row. -/
+theorem outage_released_row_pending_compatible (clean : CleanRun r) {p : Node} {cut : Nat}
+    (locks : OutageLiveFastCompatible r p cut) {a : FG.Att (Fintype.card V)} {j : Nat} {t : Time}
+    {o : Wire.Object (Fintype.card V)} (hj : j < cut) (hs : r.2.SendsAt (r.2.key a.val) j t)
+    (ho : o ∈ r.2.releasesAt j) (hm : o.msg = .data (.fg a))
+    (hon : r.2.point.HonestAt (r.2.key a.val) (evtTime r j)) :
+    CompatibleNodes r p ⟨a.T, .pending⟩ := by
+  obtain ⟨E, _, hE, x, hx, hEx⟩ := outage_attest_entry_source clean locks hj hon hs ho hm
+  rw [← hE]
+  rcases hx with hpx | hxp
+  · exact run_extends_total clean hpx hEx
+  · exact Or.inr (hEx.trans hxp)
+
 /-- A non-genesis FG cache has an honest row naming that cache. Honesty is
 at the observation time, not the horizon; the quorum is the FG population. -/
 theorem outage_cache_honest_row (hout : OutagePolicy r T b₀ b₁) {v : V} {i : Nat} {t : Time}
@@ -549,11 +564,7 @@ theorem outage_held_row_pending_compatible (clean : CleanRun r) {p : Node} {v : 
   obtain ⟨j, hj, t, o, hs, ho, hm⟩ := outage_held_row_released clean.1 hi hZ ha hon
   have hjh : r.2.point.HonestAt (r.2.key a.val) (evtTime r j) :=
     fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) i hj hi) hf)
-  obtain ⟨E, _, hE, x, hx, hEx⟩ := outage_attest_entry_source clean locks hj hjh hs ho hm
-  rw [← hE]
-  rcases hx with hpx | hxp
-  · exact run_extends_total clean hpx hEx
-  · exact Or.inr (hEx.trans hxp)
+  exact outage_released_row_pending_compatible clean locks hj hs ho hm hjh
 
 open Goldilocks Model in
 /-- Even a row first held during this event was signed before the event: it
@@ -571,11 +582,7 @@ theorem outage_replayed_row_pending_compatible (clean : CleanRun r) {p : Node} {
   obtain ⟨j, hj, t, o, hs, ho, hm⟩ := held_att_released_before_of_cut clean.1 hn hi hheld ha hon
   have hjh : r.2.point.HonestAt (r.2.key a.val) (evtTime r j) :=
     fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) (i + 1) (by omega) hi) hf)
-  obtain ⟨E, _, hE, x, hx, hEx⟩ := outage_attest_entry_source clean locks hj hjh hs ho hm
-  rw [← hE]
-  rcases hx with hpx | hxp
-  · exact run_extends_total clean hpx hEx
-  · exact Or.inr (hEx.trans hxp)
+  exact outage_released_row_pending_compatible clean locks hj hs ho hm hjh
 
 open Goldilocks Model in
 /-- A non-genesis justified or finalized root is the entry named by an honest

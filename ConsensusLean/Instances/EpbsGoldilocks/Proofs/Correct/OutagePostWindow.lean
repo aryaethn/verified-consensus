@@ -9,6 +9,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReselectCarry
@@ -599,6 +600,36 @@ theorem restored_cast_prev_good (hv : (epbsSystem ep V).Valid r) {T b₀ b₁ : 
   have hlook := first_restored_cast_arming_lookback hout hn hv.horizon_nonneg hgate hor
   have haw := (outage_holder_awake_at_endpoint (b₀ := b₀) hn hlook ready).1
   exact Or.inr ⟨first, fun t hw ht => haw t hw (ht.trans (evtTime_mono hv earlier.le hi))⟩
+
+open Classical in
+/-- The strict cast line protects a predecessor ballot from a holder ready at any
+recipient cast in the successor slot, including the first restored predecessor. -/
+theorem restored_slot_holder_carry (hv : (epbsSystem ep V).Valid r) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    {s n : Nat} {v : HeadVote (Fintype.card V)} (he : EmittedAt r v n)
+    (succession : v.slot = s + 1)
+    (late : outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < v.slot) {P : Node}
+    (prev : ∀ i < n, ∀ b, EmittedAt r b i →
+      (outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < b.slot ∨
+        b.slot = outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ ∧
+          r.2.point.AwakeOnClosed (r.2.key b.signer)
+            (outageWinStart (clock ep (Model.pubOf r.1) hn) b₀ r.2.horizon) (evtTime r i)) →
+      RunExtends r P b.target) :
+    ∀ (w c : HeadVote (Fintype.card V)) (k m : Nat), EmittedAt r w k → w.slot = s + 1 →
+      EmittedAt r c m → c.slot = s →
+      let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+      let cc := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+      r.2.key c.signer ∈ (r.2.point.retain (evtTime r k)).readyAt cc (evtTime r k) →
+      RunExtends r P c.target := by
+  intro w c k m hw hws hc hcs η cc ready
+  have hmn := lt_of_evtTime_lt hv (emittedAt_lt_length hv hc)
+    (emittedAt_time_lt hv hc he (by omega))
+  have hmk := lt_of_evtTime_lt hv (emittedAt_lt_length hv hc)
+    (emittedAt_time_lt hv hc hw (by omega))
+  have late' : outageRestoredLabel (clock ep (Model.pubOf r.1) hn) b₁ < w.slot := by
+    rwa [hws, ← succession]
+  exact prev m hmn c hc
+    (restored_cast_prev_good hv hout hn hw hmk (by omega) late' ready)
 
 open Classical in
 theorem restored_cast_supported_paths (clean : CleanRun r) {avail : PayloadId → Time → Prop}
