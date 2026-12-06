@@ -24,6 +24,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.InheritedLockLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PresentEmptyResolved
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.PriorWalkWitnessRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.WalkHeadWitness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
@@ -44,10 +45,10 @@ cast frame, and the recorded domain contains every node below `W`'s PENDING node
 non-PENDING target node at `W` itself: EMPTY at a viable head is in the domain
 (`walkStart_of_selected_line`), and FULL needs the receiver's fresh FULL readiness.
 
-Two inputs are stated here as open sub-lemmas: the viable witness of an emitted EMPTY target
-(`emitted_empty_cast_witness`; `AC.present` may publish a stopped PENDING tip as EMPTY), and the
-receiver's ready payload of a supporter's FULL target before its freeze
-(`supporter_full_ready_before_freeze`). -/
+The viable witness of an emitted EMPTY target (`emitted_empty_cast_witness`) rests on the open
+input `presentEmpty_resolved` (`AC.present` may publish a stopped PENDING tip as EMPTY; the
+`present` guard removes that case). The receiver's ready payload of a supporter's FULL target
+before its freeze (`supporter_full_ready_before_freeze`) is stated here as an open sub-lemma. -/
 
 public section
 
@@ -57,17 +58,20 @@ open Goldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **Open input.** An honest HEAD emitted in the frame window with an EMPTY target has a viable
-witness of that status in its cast store. -/
+/-- An honest HEAD emitted in the frame window with an EMPTY target has a viable witness of that
+status in its cast store: the target is in the recorded walk domain (`presentEmpty_resolved`, the
+`present` guard's open input), so `emitted_domain_cast_witness` applies. -/
 theorem emitted_empty_cast_witness {g lo hi : Time} {M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hW : FrameWindow r lo hi M top J)
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (_hW : FrameWindow r lo hi M top J)
     {i : Nat} {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a i)
-    (hil : lo ≤ evtTime r i) (hih : evtTime r i ≤ hi) (hst : a.target.status = .empty) :
+    (_hil : lo ≤ evtTime r i) (_hih : evtTime r i ≤ hi) (hst : a.target.status = .empty) :
     ∃ p < (eventLog r (r.2.key a.signer) i).length,
       ∃ W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree,
         (fgBeforeCall r (r.2.key a.signer) i p).IsViable W ∧
         (W.root = a.target.root ∨ RunExtends r a.target ⟨W.root, .pending⟩) := by
-  sorry
+  obtain ⟨q, hq, hqa, -⟩ := emittedAt_iff.mp ha
+  obtain ⟨aq, dq, hWalk, hd⟩ := presentEmpty_resolved hh.1.1 hq hqa hst
+  exact emitted_domain_cast_witness hh.1 ha (by rw [hst]; decide) hq hqa hWalk hd
 
 /-- **Open input.** The receiver of a HEAD cast holds, before its freeze, the ready payload of a
 FULL target of an honest supporter at least two slots older, at the target's block. -/
