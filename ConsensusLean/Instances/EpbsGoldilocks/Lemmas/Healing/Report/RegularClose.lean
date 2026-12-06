@@ -73,7 +73,8 @@ theorem regular_fast_lock_of_unanimous {sp : ACParams} {A : State sp.n} {Φ : Fr
   dsimp only
   apply List.mem_append_left
   apply List.mem_append_left
-  rw [Confirmation.deepest_eq_of_top hTree hRoot ⟨⟨hb, hgen, .refl, hveto⟩, by
+  rw [Confirmation.deepest_eq_of_top hTree hRoot
+    ⟨⟨hb, fun h => hgen (congrArg Node.root h), .refl, hveto⟩, by
     rw [← hseats]; change seats.card ≤ 2 * D.score (Extends Φ b); omega⟩
     (fun y hy => hy.1.2.2.1) (fun y hy => hroots y hy.1.1)]
   exact List.mem_singleton_self _

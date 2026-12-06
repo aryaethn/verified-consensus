@@ -501,7 +501,8 @@ private theorem regular_confirms_of_majority {sp : Goldilocks.AC.ACParams} {A : 
     · exact .refl
   · apply List.mem_append_left
     apply List.mem_append_left
-    rw [Confirmation.deepest_eq_of_top finite root ⟨⟨candidate, hgen, .refl, veto⟩, by
+    rw [Confirmation.deepest_eq_of_top finite root
+      ⟨⟨candidate, fun h => hgen (congrArg Node.root h), .refl, veto⟩, by
       rw [← size]; change seats.card ≤ 2 * D.score (Extends Φ b); omega⟩
       (fun x hx => hx.1.2.2.1) (roots fun _ hx => hx.1.1)]
     exact List.mem_singleton_self _

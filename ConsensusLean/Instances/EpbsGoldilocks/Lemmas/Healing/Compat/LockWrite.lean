@@ -55,12 +55,12 @@ path). -/
 def FastWrites (sp : ACParams) (q : Tally sp.n) (y : Node) : Prop :=
   ∃ f x, Extends q.frame y f ∧ Extends q.frame f x ∧ Confirms sp q x ∧
     sp.committeeSize ≤ 2 * q.heads.score (Extends q.frame f) ∧
-    (∃ B ∈ q.frame.tree, B.root = f.root) ∧ f.root ≠ sp.genesisRoot
+    (∃ B ∈ q.frame.tree, B.root = f.root) ∧ f ≠ ⟨sp.genesisRoot, .pending⟩
 
 theorem fastWrites_iff {q : Tally sp.n} {y : Node} : FastWrites sp q y ↔
     ∃ f x, Extends q.frame y f ∧ Extends q.frame f x ∧ Confirms sp q x ∧
       sp.committeeSize ≤ 2 * q.heads.score (Extends q.frame f) ∧
-      (∃ B ∈ q.frame.tree, B.root = f.root) ∧ f.root ≠ sp.genesisRoot := Iff.rfl
+      (∃ B ∈ q.frame.tree, B.root = f.root) ∧ f ≠ ⟨sp.genesisRoot, .pending⟩ := Iff.rfl
 
 theorem FastWrites.down {q : Tally sp.n} {y z : Node} (h : FastWrites sp q y)
     (hz : Extends q.frame z y) : FastWrites sp q z :=

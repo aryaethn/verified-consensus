@@ -130,9 +130,9 @@ theorem regular_confirms_split (hTree : Φ.tree.Finite)
       split
       · exact hxc'.trans (by assumption)
       · exact hxc'
-  · let pf := fun y => (Confirmation.Candidate Φ s y ∧ y.root ≠ sp.genesisRoot ∧
+  · let pf := fun y => (Confirmation.Candidate Φ s y ∧ y ≠ ⟨sp.genesisRoot, .pending⟩ ∧
       Extends Φ y c ∧ ¬veto sp A Φ t y) ∧ sp.committeeSize ≤ 2 * D.score (Extends Φ y)
-    have hxf : pf x := ⟨⟨hx, hgen, hxc', hxv⟩, by omega⟩
+    have hxf : pf x := ⟨⟨hx, fun h => hgen (congrArg Node.root h), hxc', hxv⟩, by omega⟩
     obtain ⟨f, hf⟩ := Confirmation.deepest_exists hTree hxf (hroot fun y hy => hy.1.1)
     have hfs := (Confirmation.deepest_spec hf).1
     refine ⟨f, Confirmation.extends_deepest hTree hRoot hf hxf

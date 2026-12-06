@@ -16,10 +16,8 @@ A HEAD of the first restored slot `j₁` extends the source read. The caster is 
 the window start through its cast. A cast by the stop is on the pre-stop vote line of the
 source's origin; a later cast is carried by its own armed predecessor or cover writer
 (`outage_holder_cast_of_writer`), since `j₁ ≤ j₀ + k` keeps that writer's lock live.
-The slow writer never protects a genesis-rooted node, so a genesis-rooted source read with a
-FULL or EMPTY status is carried through its non-genesis pre-stop origin
-(`first_restored_cast_extends_origin`); that the origin is non-genesis is the explicit premise
-`OutageOriginNonGenesis`. -/
+The slow writer protects every node other than genesis PENDING, including a genesis-rooted
+source read with a FULL or EMPTY status; genesis PENDING is below every honest cast. -/
 
 public section
 
@@ -96,13 +94,15 @@ theorem first_restored_cast_extends_origin {r : (epbsSystem ep V).Run}
       nlinarith
     exact outage_holder_cast_of_writer clean hout hn kernel source hPP sourceStart genesis prev
       locks hb hz (outage_holder_writer_of_window clean adm hout hn pre kernel source hPP
-        sourceStart genesis nonGenesis prev locks hb hbn (hbv.trans hj₁k) hz
+        sourceStart genesis (fun h => nonGenesis (congrArg Node.root h)) prev locks hb hbn
+        (hbv.trans hj₁k) hz
         (fun u hu hun => awakeR u hu (hun.trans hz)) (fun u hu => honestR u (hu.trans hz)))
   obtain ⟨lineP, fastP⟩ := outage_holder_and_fast_lines clean hout hn (a := P) (cut := i)
     kernel source sourceStart hPP genesis hb₀ window step
   exact outage_holder_cast_of_writer clean hout hn kernel source hPP sourceStart genesis lineP
     (fun k hk => fastP.mono hk) hem hzi (outage_holder_writer_of_window clean adm hout hn pre
-      kernel source hPP sourceStart genesis nonGenesis lineP (fun k hk => fastP.mono hk) hem
+      kernel source hPP sourceStart genesis (fun h => nonGenesis (congrArg Node.root h)) lineP
+      (fun k hk => fastP.mono hk) hem
       stop hj₁k hzi awake honest)
 
 open Classical in
@@ -111,7 +111,7 @@ theorem outage_first_restored_cast (r : (epbsSystem ep V).Run) {avail : PayloadI
     {T b₀ b₁ : Time} {x : V} (hn : 0 < (Model.pubOf r.1).n)
     (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
     (pre : ACServiceBefore r b₀) (_post : PostStopService r b₁) (kernel : PrefixKernel r b₀)
-    (hx : ReadyRead ep r x T) (origin : OutageOriginNonGenesis r T b₀ (confirmedRead r x T)) :
+    (hx : ReadyRead ep r x T) :
     let sp := clock ep (Model.pubOf r.1) hn
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
     let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
@@ -179,32 +179,19 @@ theorem outage_first_restored_cast (r : (epbsSystem ep V).Run) {avail : PayloadI
       (evtTime r i) := fun u hu hui => hawake u (hleft.trans hu) (hui.trans hid)
   have honW : ∀ u ≤ evtTime r i, r.2.point.HonestAt (r.2.key v.signer) u :=
     fun u hu hf => hhon (r.2.point.faultyAt_mono (hu.trans hid) hf)
-  by_cases nonGenesis : a.root = ep.genesisRoot
-  · by_cases hpend : a.status = .pending
-    · have he : a = ⟨ep.genesisRoot, .pending⟩ := by rw [← nonGenesis, ← hpend]
-      exact he ▸ hgv
-    have hP : P.root ≠ ep.genesisRoot := outageOriginNonGenesis_iff.mp origin
-      (fun h => hpend (congrArg Node.status h)) σ P source sourceStart below
-    exact below.trans (first_restored_cast_extends_origin clean adm hout hn pre kernel source
-      sourceStart (hga.trans below) hP hem hslot (lt_of_not_ge stop) hawW honW)
+  by_cases hgen : a = ⟨ep.genesisRoot, .pending⟩
+  · exact hgen ▸ hgv
   exact outage_holder_cast_of_writer clean hout hn kernel source below sourceStart hga line
     (fun k hk => fast.mono hk) hem hz
     (outage_holder_writer_of_window clean adm hout hn pre kernel source below sourceStart hga
-      nonGenesis line (fun k hk => fast.mono hk) hem (lt_of_not_ge stop)
+      hgen line (fun k hk => fast.mono hk) hem (lt_of_not_ge stop)
       (hslot ▸ hj₁k) hz
       hawW honW)
 
-/-- `OutageFirstRestoredCast`, given that a source read other than genesis PENDING lies below no
-genesis-rooted pre-stop origin (`OutageOriginNonGenesis`). -/
-theorem outageFirstRestoredCast
-    (origin : ∀ (r : (epbsSystem ep V).Run) {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time}
-      {x : V}, CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
-      ACServiceBefore r b₀ → ReadyRead ep r x T →
-      OutageOriginNonGenesis r T b₀ (confirmedRead r x T)) :
-    OutageFirstRestoredCast ep V :=
+/-- `OutageFirstRestoredCast`. -/
+theorem outageFirstRestoredCast : OutageFirstRestoredCast ep V :=
   outageFirstRestoredCast_iff.mpr fun r _ _ _ _ _ hn clean adm hout pre post kernel hx =>
     outage_first_restored_cast r hn clean adm hout pre post kernel hx
-      (origin r clean adm hout pre hx)
 
 end Consensus.EpbsGoldilocks.Correct
 
