@@ -203,9 +203,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Recor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularResultHeads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlotStartAttest
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarryLater
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCastLocks
@@ -234,6 +236,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Succe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TestedAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WarmCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
@@ -388,6 +391,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SlotStartOwn
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCalls
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsistent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
