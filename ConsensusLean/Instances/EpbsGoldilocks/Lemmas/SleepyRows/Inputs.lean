@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCast
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSubset
 
 /-! # What the sleepy rows take from other lanes
 
@@ -130,15 +131,16 @@ structure SleepyReadInputs : Prop where
     (∀ a j, EmittedAt r a j → a.slot = B.slot → RunExtends r ⟨B.root, .pending⟩ a.target) →
     (∃ a j, EmittedAt r a j ∧ a.slot = B.slot) →
     ∀ b k, EmittedAt r b k → b.slot = B.slot + 1 → RunExtends r ⟨B.root, .pending⟩ b.target
-  /-- **The deadline replay inputs of a held proposal** (`DeadlineCastInputs`, lane B's
-  `deadline_walk_of_proposer_replay_of_ready`): FULL-ancestor readiness on the cast input,
-  shared frame geometry and score view, the proposer's parent tip, and the replay comparisons. -/
+  /-- **The deadline replay inputs of a held proposal** (`DeadlineCastInputsSubset`, lane B's
+  `deadline_walk_of_proposer_replay_of_subset`): the proposer's old tree included in the
+  caster's, with the walk-set condition on the caster's extra old blocks. Tree equality is not
+  available: a faulty validator can show the caster alone a late block of an old slot. -/
   deadlineCast : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
     ACServiceBefore r r.2.horizon → AnchoredFrames r →
     ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
     ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
     r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
-    DeadlineCastInputs r i B
+    DeadlineCastInputsSubset r i B
 
 /-- Supply the Sleepy invariant lane's `headExtends` without importing the cast carry here. -/
 theorem SleepyReadInputs.of_record
@@ -164,7 +166,7 @@ theorem SleepyReadInputs.of_record
       ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
       ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
       r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
-      DeadlineCastInputs r i B) :
+      DeadlineCastInputsSubset r i B) :
     SleepyReadInputs ep V :=
   ⟨head, carry, deadline⟩
 
