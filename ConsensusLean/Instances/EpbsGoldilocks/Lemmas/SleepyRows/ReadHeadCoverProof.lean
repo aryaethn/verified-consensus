@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomai
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadWildcardCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadDomainProof
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
@@ -302,6 +303,25 @@ theorem sleepy_read_extension_of_inputs {r : (epbsSystem ep V).Run} (hrun : Slee
       RunExtends r (confirmedReadAtCut r y i) (confirmedReadAtCut r y j) :=
   read_extension_of_headCover hrun.1 hsafe
     (readHeadCover_of_inputs hrun hsvc hfr hsafe hext hAt hFrame hSame hEarly)
+
+/-- **Directional read extension on the Sleepy path, with the walk domain discharged**
+(`readDomainAt_of_sleepy`). The remaining named inputs are `ReadFrameAt`, `SameSlotCoverAt`
+and `EarlyReadCover`. -/
+theorem sleepy_read_extension {r : (epbsSystem ep V).Run} (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
+    (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
+      CompatibleNodes r x y)
+    (hext : ∀ y i p s x, r.2.point.HonestAt y (evtTime r i) → SlottedConfirmation r y i p s x →
+      ∀ w (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j))))
+        (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
+        (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
+        s < a.slot → RunExtends r x a.target)
+    (hFrame : ReadFrameAt r) (hSame : SameSlotCoverAt r) (hEarly : EarlyReadCover r) :
+    ∀ y i j, i ≤ j → ReadyCut r y i → ReadyCut r y j →
+      RunExtends r (confirmedReadAtCut r y i) (confirmedReadAtCut r y j) :=
+  sleepy_read_extension_of_inputs hrun hsvc hfr hsafe hext
+    (readDomainAt_of_sleepy hrun hfr hsafe) hFrame hSame hEarly
 
 end Consensus.EpbsGoldilocks
 
