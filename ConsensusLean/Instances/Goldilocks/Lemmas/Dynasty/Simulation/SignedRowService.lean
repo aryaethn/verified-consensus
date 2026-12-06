@@ -63,6 +63,45 @@ theorem publication_attestation_deliveredBy_native (hv : rho.ExecutionValid)
   exact held_attestation_deliveredBy_native S P rho hn hv he hwf
     (hnet.fgAtts v _ s hrel hs hrow w b hsb hcut hhor hh hawake) hread hdeadline
 
+/-- A real reader call consumes native signed-row service at its own index,
+not merely at the start of its enclosing engine event. -/
+theorem held_attestation_before_reader (hv : rho.ExecutionValid)
+    {w : V} {j : Nat} {a : FG.Att (Fintype.card V)}
+    (hwf : a.WellFormed) {d τ ΔF : Time}
+    (hh : rho.log.Held rho.point w (attObj (binding := S.vote) a) d)
+    {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hreader : (projectedTrace S P rho hn).CallAt (rho.ownKey w) j c)
+    (hread : d < (projectedTrace S P rho hn).time j)
+    (hdeadline : d < τ + ΔF) :
+    (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey w) j τ ΔF a := by
+  have hr := (projectedTrace_callAt S P rho hn _ _ _).mp hreader
+  obtain ⟨r, q, e, he, hj, hjt, _, _⟩ := nativeTrace_time_event S P rho hn hv hr.2
+  have hd : d < e.time := by
+    simpa only [projectedTrace_time, hjt] using hread
+  obtain ⟨k, hk, hp, ht⟩ := held_attestation_deliveredBy_native S P rho hn hv he hwf
+    hh hd hdeadline
+  exact ⟨k, hk.trans (hj ▸ Nat.le_add_right _ _), hp, ht⟩
+
+/-- Publication service reaches an actual native reader call, including calls
+strictly inside its engine event, without a self-admission supplier. -/
+theorem publication_attestation_before_reader (hv : rho.ExecutionValid)
+    {dl dlF : Time → Time} {cut : Time}
+    (hnet : rho.log.Delivers rho.point dl dlF cut)
+    {v w : V} {a : FG.Att (Fintype.card V)} {s b τ ΔF : Time}
+    (hrel : rho.releases v (attObj (binding := S.vote) a) s)
+    (hs : rho.point.HonestAt v s)
+    (hrow : rho.log.fgAtt (attObj (binding := S.vote) a)) (hwf : a.WellFormed)
+    (hsb : s ≤ b) (hcut : dlF b ≤ cut) (hhor : dlF b ≤ rho.point.horizon)
+    (hh : rho.point.HonestAt w (dlF b)) (hawake : rho.point.AwakeOnClosed w b (dlF b))
+    {j : Nat} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hreader : (projectedTrace S P rho hn).CallAt (rho.ownKey w) j c)
+    (hread : dlF b < (projectedTrace S P rho hn).time j)
+    (hdeadline : dlF b < τ + ΔF) :
+    (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey w) j τ ΔF a := by
+  exact held_attestation_before_reader S P rho hn hv hwf
+    (hnet.fgAtts v _ s hrel hs hrow w b hsb hcut hhor hh hawake)
+    hreader hread hdeadline
+
 end Consensus.Goldilocks.Dynasty.Simulation
 
 end
