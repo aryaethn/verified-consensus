@@ -6564,3 +6564,46 @@ consists of deadline casts" is too strong. The clean split runs on the ballots *
 
 Either way a ready pre-cutoff read sees a stored lock ⪰ x. §74b–d's conclusion stands:
 HealthyReadPoint.healed is not threatened.
+
+### §75f: is the reader η-ready at the window end? **No** (the premise is false). The anchor does not need it, and frozen OutageReadPoint is not threatened (argued)
+
+*A correction to §75b.*
+- `ReadyRead ep r y t` is `Ready (cDur) y t` with cDur = 19Δ (Laws.lean `catchUp := 19`). Ready
+  means honest at t and awake on [max 0 (t − cDur − 1), t] (Spec/Problem/Basic.lean `Ready`).
+- The η look-back c = max(cDur, η−1) = (12k+6)Δ is used only for holder retention
+  (`(retain d).readyAt c d`).
+- So §75b/§75c's sentence "a ready reader at t ≥ b₁+9Δ has been awake since before b₀" is
+  **wrong**. It holds only if 19Δ ≥ t − b₀, which fails once the budget 4k−5 > 10, i.e. k ≥ 4.
+- §75b's conclusion did not rest on it: there the record and head are re-established at the first
+  restored gate.
+
+*Run: the premise fails.*
+- y is honest, falls asleep during the outage, and restarts at ρ = b₀ + Δ. Take k ≥ 4 and
+  b₁ = b₀ + (4k−5)Δ.
+- At t = max(b₁ + 9Δ, ρ + 20Δ), y is a ReadyRead reader: honest, and awake on [t − 20Δ, t].
+- Its latest restored gate z ≤ t has z − c < b₀ < ρ, so y is not awake on [z − c, z]. **y is not
+  η-ready at z.** Nothing in OutageReaderCover's hypotheses excludes this y.
+
+*What the anchor can use instead.* All of these follow from ReadyRead at t.
+1. **Joined and awake at the gate.** The latest restored gate z = ts(s)+6Δ ≤ t < ts(s+1)+6Δ, and
+   ReadyRead gives lastRestart_y ≤ t − 20Δ < ts(s) − 10Δ. So y has joined slot s, its
+   restart ≤ ts(s−1), and it is awake on [ts(s) − 10Δ, t].
+2. **Gate turnout.** PostStopService delivers the holders' slot-s casts by
+   max(τ, b₁, lastRestart_y) + Δ ≤ ts(s)+2Δ. B's `outage_declaration_signers` and
+   `outage_vote_signer_counts` apply to y as the gate's writer: participants ⊆ H ∪ B, |B| < |H|.
+   With HolderLine, y's regular result is ⪰ a. This is the `cover` clause. It needs only y joined
+   and awake, not y ∈ H.
+3. **Lock comparability.** §75c/§75e do not use y's holder status:
+   - a fast lock against a needs ≥ c/2 supporters outside H, i.e. in B, and |B| < c/2;
+   - a slow lock z is written only if every saved slot in (σ−k, σ) is filled. If y was awake and
+     joined at the first window slot, that saved value is pre-stop-served and comparable with a. If
+     y was asleep, the saved value is none, and z is not written.
+   - Stale pre-sleep locks have expired, or they are comparable with a by the pre-stop prefix.
+   - So every stored lock is comparable with a, which gives the `anchor` clause.
+4. **Head at t.** The read's latest-view participants are ⊆ H ∪ B with H ⪰ a, so the walk has a
+   majority toward a. That is the `head` clause.
+
+*Verdict.*
+- Replace the named premise "y η-ready at z" with "ReadyRead y t, the latest restored gate
+  z ≤ t < z + 4Δ, and y joined at z". (1) derives the last two from ReadyRead.
+- Frozen OutageReadPoint is not threatened, conditional on HolderLine and B's turnout lemmas.
