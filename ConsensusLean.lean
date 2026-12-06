@@ -357,6 +357,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PublicationInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReadAuth
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReaderCarrierFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ScheduledPublication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedActions
@@ -389,6 +390,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedMessageOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPayload
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPhase
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPhaseOrder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPool
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPrivateCoverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
