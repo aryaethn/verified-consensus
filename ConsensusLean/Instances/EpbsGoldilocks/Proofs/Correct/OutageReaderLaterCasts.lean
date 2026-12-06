@@ -442,8 +442,8 @@ open Classical in
 origin `P` other than genesis PENDING, at any cut whose earlier events all lie by `ts(j₁) + Δ`
 (such as the cut of a cast of the first restored slot `j₁`): `outage_holder_and_fast_lines` for
 `a`, whose holder step is the origin's step (`outage_origin_holder_step`, with the origin's own
-lines at the earlier cuts) followed by `a ⪯ P`. Both window inequalities hold since the earlier events are by
-`ts(j₁) + Δ` and the first restored gate is within the window end and the horizon. -/
+lines at the earlier cuts) followed by `a ⪯ P`. Both window inequalities hold since the earlier
+events are by `ts(j₁) + Δ` and the first restored gate is within the window end and the horizon. -/
 private theorem outage_first_cast_lines {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} {T b₀ b₁ : Time} {σ : Nat} {a P : Node}
     (clean : CleanRun r) (adm : Admissible ep r avail) (hout : OutagePolicy r T b₀ b₁)
