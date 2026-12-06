@@ -4,6 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Shape
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Forwarding
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
+import ConsensusLean.Lemmas.Model.DutyFold
 
 public section
 
@@ -293,6 +294,106 @@ theorem poll_voteForward_released_own_vote (v : V)
   dsimp only
   rw [ht]
   exact releaseAll_voteForward_after_vote S P rho.hash (rho.ownKey v) _ [] tail u m z hc'
+
+variable [DecidableEq V]
+
+/-- A scheduled native poll publishes its queued vote carrier in the actual
+tick, whether its dependency was already held or is the poll's own head vote. -/
+theorem tick_voteForward_released (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t u : Time}
+    (he : rho.events[i]? = some (.tick v t)) (n : Nat)
+    (pre post : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (hschedule : (protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t =
+      pre ++ .poll n :: post)
+    (m : AC.Vote (Fintype.card V)) (z : Nat)
+    (hq : let nd := (rho.runDuties v
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩ pre).1
+      (u, m, voteObj m z) ∈ (nd.st.1 hn).envelope.voteForwards)
+    (hdep : let nd := (rho.runDuties v
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+          (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+          (rho.stateBefore i v).seen⟩ pre).1
+      voteObj m z ∈ Model.closure nd.seen ∨
+        (m.val = rho.ownKey v ∧ rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot) ∧
+          (pollPrepared (S.release (pubOf E)) (nd.st.1 hn)).envelope.outbox.head? =
+            some (.vote (encodeVote m) z))) :
+    Model.Obj.mk (.signed (rho.ownKey v) .poll) (.data (.voteForward u (encodeVote m)))
+      [voteObj m z] ∈ rho.releasesAt i := by
+  let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+    ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
+      (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
+      (rho.stateBefore i v).seen⟩
+  have hsel : rho.ownKey v ∈ rho.sel .poll := by
+    have h := hv.selValid .poll
+    change rho.sel .poll = Finset.univ at h
+    rw [h]
+    exact Finset.mem_univ _
+  have hrel : Model.Obj.mk (.signed (rho.ownKey v) .poll)
+      (.data (.voteForward u (encodeVote m))) [voteObj m z] ∈
+      (rho.dutyStep v (rho.runDuties v clk pre).1 (.poll n)).2 := by
+    rcases hdep with hh | ⟨hm, hmem, hout⟩
+    · exact poll_voteForward_released S P rho hn v _ n hsel u m z hq hh
+    · exact poll_voteForward_released_own_vote S P rho hn v _ n hsel u m z hm hmem
+        hout hq
+  simp only [Model.Run.releasesAt, he]
+  rw (config := { transparency := .default })
+    [rho.tick_of_awake _ v t (hv.tick_awake v t (List.mem_of_getElem? he))]
+  change _ ∈ (rho.runDuties v clk _).2 ++ _
+  apply List.mem_append_left
+  rw [hschedule, rho.runDuties_append]
+  apply List.mem_append_right
+  rw (config := { transparency := .default }) [rho.runDuties_cons]
+  exact List.mem_append_left _ hrel
+
+/-- Receipt's trailing poll releases a queued vote carrier in that receipt
+event. A vote signed by the same poll may supply the dependency. -/
+theorem delivery_voteForward_released (hv : rho.ExecutionValid)
+    {v : V} {i : Nat} {t u : Time} {o : Wire (Fintype.card V) S.vote}
+    (he : rho.events[i]? = some (.deliver v o t))
+    (m : AC.Vote (Fintype.card V)) (z : Nat)
+    (hq : let nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+          (rho.stateBefore i v).st o (Model.digests rho.hash o),
+          List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
+      (u, m, voteObj m z) ∈ (nd.st.1 hn).envelope.voteForwards)
+    (hdep : let nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+        ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+          (rho.stateBefore i v).st o (Model.digests rho.hash o),
+          List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
+      voteObj m z ∈ Model.closure nd.seen ∨
+        (m.val = rho.ownKey v ∧ rho.ownKey v ∈ rho.sel (S.vote.voteRole m.slot) ∧
+          (pollPrepared (S.release (pubOf E)) (nd.st.1 hn)).envelope.outbox.head? =
+            some (.vote (encodeVote m) z))) :
+    Model.Obj.mk (.signed (rho.ownKey v) .poll) (.data (.voteForward u (encodeVote m)))
+      [voteObj m z] ∈ rho.releasesAt i := by
+  let nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
+    ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+      (rho.stateBefore i v).st o (Model.digests rho.hash o),
+      List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
+  have hsel : rho.ownKey v ∈ rho.sel .poll := by
+    have h := hv.selValid .poll
+    change rho.sel .poll = Finset.univ at h
+    rw [h]
+    exact Finset.mem_univ _
+  have hrel : Model.Obj.mk (.signed (rho.ownKey v) .poll)
+      (.data (.voteForward u (encodeVote m))) [voteObj m z] ∈
+      (rho.dutyStep v nd (.poll t.toNat)).2 := by
+    rcases hdep with hh | ⟨hm, hmem, hout⟩
+    · exact poll_voteForward_released S P rho hn v _ _ hsel u m z hq hh
+    · exact poll_voteForward_released_own_vote S P rho hn v _ _ hsel u m z hm hmem
+        hout hq
+  simp only [Model.Run.releasesAt, he]
+  unfold Model.Run.deliver
+  rw (config := { transparency := .default })
+    [show (protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t =
+      [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
+        (hv.in_horizon _ (List.mem_of_getElem? he)).1]
+  apply List.mem_append_left
+  rw (config := { transparency := .default })
+    [rho.runDuties_cons, rho.runDuties_nil, List.append_nil]
+  exact hrel
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
