@@ -449,9 +449,10 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyInvariantAssembly",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.RecordLockSeedProof",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotFullCoverProof",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Layer1"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Layer1",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCarry"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
-reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming); SleepyRows.SameSlotFullCoverProof composes the Sleepy invariant with CastCarry."
+reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming); SleepyRows.SameSlotFullCoverProof composes the Sleepy invariant with CastCarry. SleepyRows.NextSlotCarry uses CastCarry's predecessor receipts for the next-slot view majority."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline",

@@ -176,7 +176,7 @@ theorem regular_not_vetoed (h : SleepyRowInputs ep V)
   exact fun hv' => hcmp.elim hv'.1 hv'.2
 
 /-- **A deadline HEAD of the proposal's slot targets a block of that slot**: the deadline replay
-(`deadline_cast_target`) on the inputs `SleepyReadInputs.deadlineCast`. -/
+(`deadline_cast_target_of_subset`) on the inputs `SleepyReadInputs.deadlineCast`. -/
 theorem pivot_deadline_cast (hr : SleepyReadInputs ep V) (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
@@ -195,7 +195,7 @@ theorem pivot_deadline_cast (hr : SleepyReadInputs ep V) (hrun : SleepyRun r)
     change r.2.point.HonestAt _ (4 * r.1.ΔAC * B.slot + r.1.ΔAC)
     rw [← hB.evtTime_eq]
     exact hhold
-  obtain ⟨htgt, T, hT, hTr, hTs⟩ := deadline_cast_target hv hHP
+  obtain ⟨htgt, T, hT, hTr, hTs⟩ := deadline_cast_target_of_subset hv hHP
     (hr.deadlineCast r hrun hsvc hfr hB hready hhold) hq hqa ham ht hhon
   exact ⟨T, hT, hTr.trans (by rw [htgt]), hTs⟩
 
