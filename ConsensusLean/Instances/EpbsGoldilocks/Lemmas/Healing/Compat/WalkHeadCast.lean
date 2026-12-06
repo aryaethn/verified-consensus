@@ -7,9 +7,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 below `H` is sampled before the slot's deadline, and otherwise the deepest such ancestor (or the
 floor). `HonestHeadPresented` states that the fallback never fires: for every honest emitted HEAD
 there is a state `A` on which `tryHead` emits the ballot, whose walk head `H` is ready in that
-sense, and the ballot targets `present H`. `HonestHeadWalkHead` adds, for casts in a fixed-viability window,
-that `H`'s beacon is a viable head of the cast frame or has a viable current-slot child. Both are
-named inputs here. -/
+sense, and the ballot targets `present H`. `HonestHeadWalkHead` adds, for casts in a
+fixed-viability window, that `H`'s beacon is a viable head of the cast frame or has a viable
+current-slot child. Both are named inputs here. -/
 
 public section
 
