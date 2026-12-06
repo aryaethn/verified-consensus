@@ -7,12 +7,21 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.WalkHeadWitness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OwnEmit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.RestartBound
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -358,6 +367,115 @@ theorem walkInput_of_head_cast_sameSlot_writer (hv : (epbsSystem ep V).Valid r) 
         (fun b u k hu hbs hbH hbE _ hkj => clockOwn b u hu hbs hbH k hbE hkj)
       exact Or.inl ⟨hps.symm.trans hEq, j, p, x, le_rfl, hp, hopt, hEq, hc, toRun hpath, b, k,
         hk, hb, hbs, hkt, runExtends_trans (toRun hpath) hxb, hFx, hroot⟩
+
+/-- The native deadline walk reads the pre-cut locks. In particular no optimistic update
+in the cast's own event can supply the anchor of this walk. -/
+theorem deadline_walk_preCut_locks (hv : (epbsSystem ep V).Valid r) {g : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (ha : q.emittedHead = some a)
+    (hg : g ≤ slotStart r (a.slot - 1)) (hs : 0 < a.slot) :
+    let sp := Family.params (Reads.atCut r y j)
+    q.time = sp.ts (sp.slot q.time) + sp.Δ →
+    ∃ U, WalkInput sp q false U ∧ U.locks = (Reads.atCut r y j).node.ac.locks := by
+  intro sp htime
+  classical
+  obtain ⟨A, -, -, hslot, -, -, -, -, -, -, -, -, ⟨k, m, hm, hmsg⟩, -, -, -, -, -, -, hmay⟩ :=
+    walkInput_of_head_cast_locks r hv hq ha
+  have hjt := (head_cast_sends hv hq ha).2.1
+  have hclock : q.time = slotStart r a.slot + r.1.ΔAC := hslot.symm ▸ htime
+  have htick := deadline_cast_is_tick hv hH hq ha hg hs (hjt.trans hclock)
+  change r.2.events[j]? = some (.tick y (slotStart r a.slot + r.1.ΔAC)) at htick
+  rw [← hclock] at htick
+  have haw := hv.tick_awake y q.time (List.mem_of_getElem? htick)
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  obtain ⟨e, ℓ, he, hc, ht⟩ := eventLog_starts_with_tick htick haw hsel
+  obtain ⟨self, hr⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hc
+  rw [ht, hjt] at hr
+  let U := eraseState e.acPre
+  let Φ := eraseFrame ℓ.frame
+  change AC.tick sp U Φ q.time self = (e.acPost, ℓ.emits) at hr
+  have hpre : e.acPre.locks = (Reads.atCut r y j).node.ac.locks ∧
+      e.acPre.voted = (Reads.atCut r y j).node.ac.voted ∧
+      e.acPre.restartTime = (Reads.atCut r y j).node.ac.restartTime ∧
+      e.acPre.mayHead = (Reads.atCut r y j).node.ac.mayHead := by
+    obtain ⟨_, -, hpre, -⟩ := tick_entry_native (List.mem_of_getElem? he) hc ht
+    rw [hpre]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨b, hb, -, hmb⟩ := Family.tryHead_emits' A q.frame q.time k m hm
+  have hab : b = a := Message.head.inj (hb.symm.trans hmsg)
+  obtain ⟨_, i, hi, -, -, -, huniq, -, hLo, hHi, -⟩ :=
+    walkInput_of_head_cast_emit_order r hv hq ha
+  have hvoted : U.voted ≠ (sp.slot q.time : Int) := by
+    change e.acPre.voted ≠ _
+    rw [hpre.2.1]
+    exact (lt_of_le_of_lt hLo hHi).ne
+  have hmU : U.mayHead (sp.slot q.time) = true := by
+    change e.acPre.mayHead _ = _
+    rw [hpre.2.2.2, ← hmay, ← hslot, ← hab]
+    exact hmb
+  have hj : AC.joined sp U q.time := by
+    change e.acPre.restartTime ≤ _
+    rw [hpre.2.2.1]
+    refine (restartTime_le_gst hv hH y j).trans (WithBot.coe_le_coe.mpr ?_)
+    change max g 0 ≤ 4 * r.1.ΔAC * ((sp.slot q.time : Int) - 1)
+    rw [← hslot, show (a.slot : Int) - 1 = ((a.slot - 1 : Nat) : Int) by omega]
+    have hΔ := r.1.ΔAC_pos
+    exact max_le hg (by positivity)
+  have hr' := (AC.tick_eq_tryHead (Φ := Φ) self hj htime).symm.trans hr
+  obtain ⟨qs, hqs, hQ⟩ := tryHead_cast sp U Φ q.time self
+  rw [hr'] at hqs
+  have hdelta : tallyDelta e = qs := by
+    rw [tallyDelta_eq, hqs]
+    change (qs ++ e.acPre.tallies).take ((qs ++ e.acPre.tallies).length - _) = qs
+    rw [List.length_append, Nat.add_sub_cancel, List.take_left]
+  obtain ⟨em, hem', b, hb⟩ :=
+    AC.tryHead_emits_at_deadline (Φ := Φ) (self := self) hj hvoted htime hmU
+  obtain ⟨q', hq', hqa', -⟩ := AC.tryHead_head_tally hem' hb
+  obtain ⟨xs, hxs⟩ := tryHead_tallies_append hem'
+  rw [hr', hq'] at hxs
+  have hmem : q' ∈ tallyDelta e := by
+    rw [tallyDelta_eq, hxs]
+    change q' ∈ (xs ++ q' :: e.acPre.tallies).take ((xs ++ q' :: e.acPre.tallies).length - _)
+    rw [show xs ++ q' :: e.acPre.tallies = (xs ++ [q']) ++ e.acPre.tallies by simp,
+      List.length_append, Nat.add_sub_cancel, List.take_left]
+    simp
+  obtain ⟨i', hi'⟩ := List.mem_iff_getElem?.mp
+    ((mem_talliesAt_iff hv).mpr ⟨0, e, he, hmem⟩)
+  have hii := huniq i' q' hi' (hqa' ▸ Option.some_ne_none b)
+  have hqq := Option.some.inj (hi'.symm.trans (hii ▸ hi))
+  subst q'
+  exact ⟨U, (hQ q (hdelta ▸ hmem) a ha).2.2.2.2.2.2.1, hpre.1⟩
+
+open Classical in
+/-- A same-slot pre-cut lock has an early supporter rooted in its actual prior write frame. -/
+theorem deadline_sameSlot_lock_support (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (ha : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt y (evtTime r j))
+    (htick : r.2.events[j]? = some (.tick y (slotStart r a.slot + r.1.ΔAC)))
+    (hF : 2 * ((r.2.sel (.c1 a.slot)).filter
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
+      min (Fintype.card V) ep.headSeats)
+    {l : Lock} (hl : l ∈ (Reads.atCut r y j).node.ac.locks) (hls : l.slot = a.slot) :
+    ∃ i < j, ∃ p ∈ Reads.talliesAt r y i, ∃ b k, k < j ∧ EmittedAt r b k ∧ b.slot = a.slot ∧
+      evtTime r k < slotStart r a.slot + r.1.ΔAC ∧ RunExtends r l.target b.target ∧
+      ∃ B ∈ p.frame.tree, B.root = b.target.root := by
+  obtain ⟨i, hij, p, hp, hps, hpool, -, x, hx, hpath⟩ := writer_atCut y j l hl
+  have hj := (List.getElem?_eq_some_iff.mp htick).1
+  have hsub := store_subset_honestBlocks hv (Nat.succ_le_of_lt hj) hy
+  have hroot := (Goldilocks.Store.cache_invariants _ _ _ _
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).1).1
+  have hLx := runExtends_of_local hsub (hsub hroot) (hpath.mono (store_grows_atCut_succ y))
+  have htime := prior_reader_tally_before_tick hv hij htick hp
+  obtain ⟨-, b, k, hk, hb, hbs, hkt, hxb, -, hr⟩ := castSlot_support_strict hv hq ha
+    hy hij.le hp (hps.trans hls) hx hF (fun _ h => h) (fun h => (hij.ne h).elim)
+    (fun b hb => (readPooled_iff.mp hpool) b (Finset.mem_union_right _ hb))
+    (fun b _ k _ _ _ hbE hki hkj => ⟨k, hkj, hbE,
+      (Family.evtTime_le_evtTime hv hki (hij.trans hj)).trans_lt htime⟩)
+  exact ⟨i, hij, p, hp, b, k, hk, hb, hbs, hkt, runExtends_trans hLx hxb, hr⟩
 
 end Consensus.EpbsGoldilocks
 
