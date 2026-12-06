@@ -60,9 +60,8 @@ or at the proposer's anchor when that is later (`walk_eq_pending_of_proposer_che
 
 Viability is needed only from the caster to the proposer on shared old blocks, and for the
 proposal's parent at the caster. A block viable at the proposer alone only opens gates at the
-caster: an earlier line child already has the proposer's majority, and an older split whose
-parent is viable at the proposer alone needs the caster's FULL majority or a larger EMPTY score
-(`split_replay_or`). -/
+caster: an earlier line child already has the proposer's majority. An older split reads only the
+two domains and the scores (`split_replay`). -/
 
 public section
 
@@ -798,72 +797,11 @@ theorem extends_proposer_tip_of_line {n : Nat} {Φ Ψ : Frame n}
   have hz : z = ⟨B.root, st⟩ := (Node.mk.injEq ..).mpr ⟨hDz.symm, hst⟩
   exact extends_reflect_of_line hRoot hB hLineB (hz ▸ hxz)
 
-/-- **`split_replay` with a weaker parent condition**: a viable parent at the caster is one at
-the proposer, and a viable parent at the proposer alone needs the caster's FULL score to be a
-majority or its EMPTY score to be larger, so that it cannot change the older split. -/
-theorem split_replay_or {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
-    {a b : Node} {H J : Declaration n Node} {p q : PtcCount n} {dp dq : Node → Prop}
-    {P A : State n} {st : Status} (hs : B.slot ≤ k) (hne : st ≠ .pending)
-    (hChosen : chooseStatus Φ a (k + 1) B H p dp P.holds id = st)
-    (hDomain : dq ⟨B.root, st⟩)
-    (hRivalF : st = .empty → dq ⟨B.root, .full⟩ →
-      (B.slot = k ∧ directMajority B q ∨ B.slot < k ∧ OlderFullWins Ψ J B) → dp ⟨B.root, .full⟩)
-    (hRivalE : st = .full → dq ⟨B.root, .empty⟩ → dp ⟨B.root, .empty⟩)
-    (hQHeld : st = .full → FullHeld A.holds id B)
-    (hPHeld : dp ⟨B.root, .full⟩ → FullHeld P.holds id B)
-    (hScore : ∀ s, H.score (Extends Φ ⟨B.root, s⟩) true =
-      J.score (Extends Ψ ⟨B.root, s⟩) true)
-    (hTie : B.slot = k → J.score (Extends Ψ ⟨B.root, .full⟩) true =
-      J.score (Extends Ψ ⟨B.root, .empty⟩) true)
-    (hSeats : H.participants.card = J.participants.card)
-    (hParentQ : B.slot < k → ForkChoice.parentViable Ψ B → ForkChoice.parentViable Φ B)
-    (hParentP : B.slot < k → ForkChoice.parentViable Φ B → ForkChoice.parentViable Ψ B ∨
-      J.participants.card < 2 * J.score (Extends Ψ ⟨B.root, .full⟩) true ∨
-      J.score (Extends Ψ ⟨B.root, .full⟩) true < J.score (Extends Ψ ⟨B.root, .empty⟩) true)
-    (hLive : B.slot = k → st = .full → directMajority B p → directMajority B q)
-    (hFrozen : B.slot = k → st = .empty → directMajority B q → directMajority B p) :
-    chooseStatus Ψ b (k + 1) B J q dq A.holds id = st := by
-  classical
-  by_cases h : B.slot = k
-  · exact split_replay hs hne hChosen hDomain hRivalF hRivalE hQHeld hPHeld hScore hTie hSeats
-      (fun hlt => absurd h hlt.ne) hLive hFrozen
-  have hlt' := lt_of_le_of_ne hs h
-  have hsplit (hiff : ForkChoice.parentViable Φ B ↔ ForkChoice.parentViable Ψ B) :
-      chooseStatus Ψ b (k + 1) B J q dq A.holds id = st :=
-    split_replay hs hne hChosen hDomain hRivalF hRivalE hQHeld hPHeld hScore hTie hSeats
-      (fun _ => hiff) hLive hFrozen
-  by_cases hpv : ForkChoice.parentViable Φ B
-  swap
-  · exact hsplit ⟨fun h => (hpv h).elim, fun h => (hpv (hParentQ hlt' h)).elim⟩
-  by_cases hqv : ForkChoice.parentViable Ψ B
-  · exact hsplit ⟨fun _ => hqv, fun _ => hpv⟩
-  have hlt : ¬ k + 1 ≤ B.slot := by omega
-  have heq : k + 1 ≠ B.slot + 1 := by omega
-  rcases (hParentP hlt' hpv).resolve_left hqv with hmaj | hfe
-  · -- the FULL majority makes the parent lookup irrelevant: replay against the proposer's frame
-    -- carrying the caster's viable heads
-    let Φ' : Frame n := { Φ with viableHeads := Ψ.viableHeads }
-    have hm : H.participants.card < 2 * H.score (Extends Φ ⟨B.root, .full⟩) true := by
-      rw [hSeats, hScore]; exact hmaj
-    have hm' : H.participants.card < 2 * H.score (Extends Φ' ⟨B.root, .full⟩) true := hm
-    have hChosen' : chooseStatus Φ' a (k + 1) B H p dp P.holds id = st := by
-      rw [← hChosen]
-      simp only [chooseStatus, hlt, heq, ite_false, ForkChoice.olderStatus, hm, hm', or_true]
-      rfl
-    exact split_replay hs hne hChosen' hDomain hRivalF hRivalE hQHeld hPHeld hScore hTie hSeats
-      (fun _ => Iff.rfl) hLive hFrozen
-  simp only [chooseStatus, hlt, heq, ite_false, ForkChoice.olderStatus, hScore,
-    hSeats, hpv, hqv] at hChosen ⊢
-  cases st with
-  | pending => exact (hne rfl).elim
-  | full => split_ifs at hChosen ⊢ <;> grind
-  | empty => split_ifs at hChosen ⊢ <;> grind
-
 /-- **The recorded cast walk reaches the proposal from a checkpoint**, the two frames sharing
 their old blocks above `G`: as `walk_eq_pending_of_proposer_comparisons`, with the cast line
 below the proposal and the voter's walk set above `G` shared instead of the whole old tree. The
 cast walk reaches the checkpoint `c`, which lies after the proposer's anchor and above `G`; each
-older split after it needs the parent lookups to agree only when they could decide it. -/
+older split after it replays from the two domains and the shared scores. -/
 theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
     {p q : Tally sp.n}
     {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
@@ -901,13 +839,6 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
     (hcReach : Extends q.frame c (AC.walk sp A q.frame q.time false).2.1)
     (hcG : ∀ Z ∈ q.frame.tree, ∀ i, Extends q.frame c ⟨Z.root, i⟩ → q.frame.Anc G Z)
     (hcP : Extends p.frame ap c)
-    (hParentOK : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
-      Extends q.frame c ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
-      B.slot < k → (ForkChoice.parentViable q.frame B → ForkChoice.parentViable p.frame B) ∧
-        (ForkChoice.parentViable p.frame B → ForkChoice.parentViable q.frame B ∨
-          q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨B.root, .full⟩) true ∨
-          q.heads.score (Extends q.frame ⟨B.root, .full⟩) true <
-            q.heads.score (Extends q.frame ⟨B.root, .empty⟩) true))
     {R : Beacon sp.n} {u : Status} (hR : R ∈ q.frame.tree) (hRp : R ∈ p.frame.tree)
     (hRV : R ∈ q.frame.viableHeads) (hBindQ : ChildBinds R Q u)
     (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩)
@@ -1084,15 +1015,13 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
           Or.inr ⟨C', Goldilocks.Frame.mem_viableTree_iff.mpr
             ⟨hC'p, hRooted C' hC'p, W, hWp, hWpv, hC'Wp⟩, hBC'⟩⟩
       exact proposer_full_domain_of_viableTree hP hp hpair.1 hReady hpair.2
-    refine split_replay_or hBs' hResolved hChosen (hDomain B hB hPath)
+    refine split_replay hBs' hResolved hChosen (hDomain B hB hPath)
       (fun he hd hcase => hcase.elim
         (fun h => hSplitF B C hB hC (he ▸ hBind) (he ▸ hPrefixP) hCQ hd h.1 h.2)
         (fun h => olderDp he hd h.1 h.2))
       (fun he => hSplitE B C hB hC (he ▸ hBind) (he ▸ hPrefixP) hCQ)
       (fun he => ?_) hPHeld (fun s => hShare.score B hBp hBs' hBfl s)
-      ?_ hCard
-      (fun hlt => (hParentOK B C st hB hC hBind hProposer hCQ hlt).1)
-      (fun hlt => (hParentOK B C st hB hC hBind hProposer hCQ hlt).2) ?_ ?_
+      ?_ hCard ?_ ?_
     · obtain ⟨E, hHeld, hBinds, -⟩ := hReady B hB (he ▸ hPath)
       exact ⟨E, hHeld, hBinds⟩
     · intro hFresh
@@ -1236,13 +1165,6 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
     (hViable : ∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads →
       X ∈ p.frame.viableHeads)
     (hParentV : ∀ R ∈ q.frame.tree, Q.parent = some R.root → R ∈ q.frame.viableHeads)
-    (hParV : ∀ X ∈ q.frame.viableHeads, X.slot ≤ k → q.frame.Anc X Q → X ∈ p.frame.tree)
-    (hOlder : ∀ B ∈ q.frame.tree, B.slot < k → q.frame.Anc B Q →
-      (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F B) →
-      ForkChoice.parentViable p.frame B → ForkChoice.parentViable q.frame B ∨
-        q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨B.root, .full⟩) true ∨
-        q.heads.score (Extends q.frame ⟨B.root, .full⟩) true <
-          q.heads.score (Extends q.frame ⟨B.root, .empty⟩) true)
     (hCard : p.heads.participants.card = q.heads.participants.card)
     (hScore : ∀ Y ∈ p.frame.tree, Y.slot ≤ k →
       (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
@@ -1388,16 +1310,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
       (fun X hX hXs hXG => hRawS X hX hXs (hguard X hX hXG))
       (fun X hX hXs _ hXv => hViable X hX hXs hXv) hSlotsQ hUnique hCard hFrameQ.rooted.2
       hCastBound hLocks hProposalQ hReadyQ hFrozenViable hPrefixEnd hcQ hcReach hcG hcP
-      ?_ hR hRp (hParentV R hR hBind.1) hBind hTip hSplitF hSplitOlder hSplitE hFrozenPtc hLivePtc
-    intro B C st hB hC hBindBC hcB hCQ hBs
-    obtain ⟨X₀, hX₀, hX₀r, hCX₀⟩ := anc_of_extends hΦ.1 hC hCQ
-    have hBQ : q.frame.Anc B Q :=
-      (Relation.ReflTransGen.single ⟨hB, hC, hBindBC.1⟩).trans (hΦ.1 hX₀ hMem hX₀r ▸ hCX₀)
-    refine ⟨fun ⟨X, hXv, hXB⟩ => ?_, hOlder B hB hBs hBQ (hguard B hB (hcG B hB st hcB))⟩
-    have hXq := hFrameQ.viableHeads_subset hXv
-    have hXs := (hΦ.2 X hXq B hB hXB).le.trans hBs.le
-    exact ⟨X, hViable X (hParV X hXv hXs ((Relation.ReflTransGen.single ⟨hXq, hB, hXB⟩).trans
-      hBQ)) hXs hXv, hXB⟩
+      hR hRp (hParentV R hR hBind.1) hBind hTip hSplitF hSplitOlder hSplitE hFrozenPtc hLivePtc
   have hWalk : (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ := by
     by_cases hm : q.frame.F ∈ p.frame.tree ∧ q.frame.F ≠ p.frame.F
     · -- the caster finalized a newer block `T`: share above it, start at or after it
