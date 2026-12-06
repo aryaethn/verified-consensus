@@ -79,6 +79,12 @@ theorem entryState_append (gp : FGParams) {c : List (FGBlock gp.n)} {j : Nat}
   rw [← he, List.find?_append]
   simp [h]
 
+theorem entryState_one (gp : FGParams) (c : List (FGBlock gp.n)) :
+    entryState gp c 1 = some (initial gp) := by
+  have hi : entryState gp [] 1 = some (initial gp) := by
+    simp [entryState, history_nil, initial, FG.ChainState.init]
+  exact entryState_append gp hi c
+
 theorem entryState_new (gp : FGParams) {c : List (FGBlock gp.n)}
     {s t : ChainState gp.n gp.registry.App} {B : FGBlock gp.n}
     (hc : replay gp c = some s) (ht : stateTransition gp s B = some t) (hh : s.h < t.h) :
@@ -138,6 +144,14 @@ theorem stateTransition_entry (gp : FGParams)
 /-- Pending entries remember their opening state, not the snapshot at later counting. -/
 def Origin (gp : FGParams) (c : List (FGBlock gp.n)) (j root : Nat) : Prop :=
   ∃ u, entryState gp c j = some u ∧ u.Th = root
+
+theorem origin_iff (gp : FGParams) (c : List (FGBlock gp.n)) (j root : Nat) :
+    Origin gp c j root ↔ ∃ u, entryState gp c j = some u ∧ u.Th = root := by rfl
+
+theorem origin_append (gp : FGParams) {c : List (FGBlock gp.n)} {j root : Nat}
+    (ho : Origin gp c j root) (d : List (FGBlock gp.n)) : Origin gp (c ++ d) j root := by
+  obtain ⟨u, hu, hr⟩ := (origin_iff gp c j root).mp ho
+  exact (origin_iff gp (c ++ d) j root).mpr ⟨u, entryState_append gp hu d, hr⟩
 
 theorem replay_origins (gp : FGParams) {c : List (FGBlock gp.n)}
     {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) :
@@ -320,6 +334,17 @@ theorem entryState_latest (gp : FGParams) {c : List (FGBlock gp.n)}
           cases hv
         · exact (stateTransition_latest gp ht).1.trans he.symm
       · cases hu
+
+theorem replay_current_origin (gp : FGParams) {c : List (FGBlock gp.n)}
+    {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) :
+    Origin gp c s.h s.Th := by
+  obtain ⟨u, hu, hr, _⟩ := (replay_origins gp hc).1
+  exact (origin_iff gp c s.h s.Th).mpr ⟨u, hu, hr⟩
+
+theorem origin_prefix (gp : FGParams) {c d : List (FGBlock gp.n)} {j root : Nat}
+    (ho : Origin gp c j root) (hp : c.IsPrefix d) : Origin gp d j root := by
+  obtain ⟨suf, rfl⟩ := hp
+  exact origin_append gp ho suf
 
 end Consensus.Goldilocks.Dynasty
 end
