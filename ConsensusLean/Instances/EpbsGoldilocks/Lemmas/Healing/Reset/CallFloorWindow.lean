@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.Lemmas.Tactic.Linarith
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
@@ -146,27 +147,66 @@ theorem callFloor_below_head_of_viable {g lo hi : Time} {M : Nat} {top : Prop}
     exact hFP
 
 /-- **`HonestHeadTargetViable` from OH's walk-head input** (`HonestHeadWalkHead`, for the casts of
-the window `[lo, hi]`). The ballot targets `present H` (same root as `H`), `H`'s root names a
+the window `[ts s₀, hi]`, in a run healthy from `g` with `max g 0 + 4Δ ≤ ts s₀`). A HEAD cast in
+the window is of slot at least `s₀`, so its slot is positive with the GST by the previous slot's
+start (`emittedAt_time`). The ballot targets `present H` (same root as `H`), `H`'s root names a
 frame block (`walk_root_mem`, so `beacon H` is it), and the cast frame is the erased call store
 (`cast_call_store`): a viable `beacon H`, or a viable current-slot child of it, is a viable block
 of that store, and the target block is `beacon H`'s unerased block. -/
 theorem honestHeadTargetViable_of_walkHead (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {lo hi : Time}
-    (hwh : HonestHeadWalkHead r (fun _ j => lo ≤ evtTime r j ∧ evtTime r j ≤ hi)) :
-    HonestHeadTargetViable r lo hi := by
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {s₀ : Nat} {hi : Time} (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    (hwh : HonestHeadWalkHead r g (fun _ j => slotStart r s₀ ≤ evtTime r j ∧ evtTime r j ≤ hi)) :
+    HonestHeadTargetViable r (slotStart r s₀) hi := by
   intro a i ha hy hil hih D hD hDr
   obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
-  obtain ⟨A, hCS, -, htgt, hvb⟩ := honestHeadWalkHead_iff.mp hwh _ i q a ⟨hil, hih⟩ hq hqa hqh
-  obtain ⟨-, -, hsl, -⟩ := castState_iff.mp hCS
-  obtain ⟨p, e, ℓ, he, -, -, hfr⟩ := cast_call_store hv hq hqa
+  have hΔ := r.1.ΔAC_pos
   have hil' := emittedAt_lt_length hv ha
+  -- the HEAD is of slot at least `s₀`
+  have hcut : r.2.cutTime (i + 1) = evtTime r i := by
+    simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hil']
+  have hat := (emittedAt_time hv ha).2
+  rw [hcut] at hat
+  have hs₀ : s₀ ≤ a.slot := by
+    by_contra hlt
+    have h1 : (a.slot : Time) + 1 ≤ s₀ := by exact_mod_cast (show a.slot + 1 ≤ s₀ by omega)
+    have h2 : 4 * r.1.ΔAC * ((a.slot : Time) + 1) ≤ 4 * r.1.ΔAC * s₀ :=
+      mul_le_mul_of_nonneg_left h1 (by linarith)
+    change slotStart r s₀ ≤ evtTime r i at hil
+    change 4 * r.1.ΔAC * (s₀ : Time) ≤ evtTime r i at hil
+    nlinarith
+  have hs₀1 : 1 ≤ s₀ := by
+    by_contra h0
+    have : s₀ = 0 := by omega
+    change max g 0 + 4 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (s₀ : Time) at hg
+    rw [this] at hg
+    simp only [Nat.cast_zero, mul_zero] at hg
+    linarith [le_max_right g 0]
+  have hpos : 0 < a.slot := by omega
+  have hgs : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) := by
+    have h1 : ((s₀ - 1 : Nat) : Time) ≤ ((a.slot - 1 : Nat) : Time) := by
+      exact_mod_cast (show s₀ - 1 ≤ a.slot - 1 by omega)
+    have h2 : ((s₀ - 1 : Nat) : Time) = (s₀ : Time) - 1 := by
+      rw [Nat.cast_sub hs₀1]; simp
+    change max g 0 + 4 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (s₀ : Time) at hg
+    have h3 := mul_le_mul_of_nonneg_left h1 (show (0 : Time) ≤ 4 * r.1.ΔAC by linarith)
+    rw [h2] at h3
+    nlinarith [le_max_left g 0]
+  set sp := Family.params (Reads.atCut r (r.2.key a.signer) i)
+  have hw := honestHeadWalkHead_iff.mp hwh hH _ i q a ⟨hil, hih⟩ hq hqa hqh hgs hpos
+  simp only at hw
+  obtain ⟨A₀, -, -, htgt, hvb⟩ := hw
+  have hsl : a.slot = (Family.params (Reads.atCut r (r.2.key a.signer) i)).slot q.time := by
+    obtain ⟨A', hCS'⟩ := castState_of_tally hv hq hqa
+    exact (castState_iff.mp hCS').2.2.1
+  obtain ⟨p, e, ℓ, he, -, -, hfr⟩ := cast_call_store hv hq hqa
   have hsub := fgBeforeCall_honestBlocks hv (p := p) hil' hy
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
-  set sp := Family.params (Reads.atCut r (r.2.key a.signer) i)
-  set H := (AC.walk sp A q.frame q.time false).2.1
+  set H := (AC.walk sp A₀ q.frame q.time false).2.1
   have hF := cast_frame_F_mem r hv hq hqa
-  obtain ⟨B₀, hB₀, hB₀r⟩ := walk_root_mem A q.frame q.time hF false
+  obtain ⟨B₀, hB₀, hB₀r⟩ := walk_root_mem A₀ q.frame q.time hF false
   obtain ⟨hbt, hbr⟩ := AC.beacon_spec (sp := sp) (Φ := q.frame) ⟨B₀, hB₀, hB₀r⟩
   have hDb : D.root = (AC.beacon sp q.frame H).root := by rw [hDr, htgt, hbr]; rfl
   -- the target block is `beacon H`'s unerased block
