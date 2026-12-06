@@ -7,7 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.High
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Finality
-import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Results
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 
