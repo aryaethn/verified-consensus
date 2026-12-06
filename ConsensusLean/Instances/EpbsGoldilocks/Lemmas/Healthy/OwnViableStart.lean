@@ -140,6 +140,52 @@ theorem voter_anchor_conflicts {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
     · exact h2 h
     · exact h1 h
 
+open Classical in
+open Goldilocks.AC (ACParams) in
+/-- **Case (B): an anchor from an older lock under a half-committee of non-equivocating supported
+ballots.** Let `H` cover half the committee, each seat with one held ballot, which is supported.
+Unless the anchor comes from a lock of the batch slot or later, unlock's bound
+(`voter_anchor_conflicts`) leaves a seat of `H` whose ballot is comparable with the anchor: at
+or above it (`above` settles the start) or strictly below it (excluded by `below`). -/
+theorem walkStart_of_supported_half {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
+    (hA : WalkInput sp q false A) {aq : Node} {dq : Node → Prop}
+    (hq : q.walkDomain = some (aq, dq))
+    (hΦ : FrameOK q.frame) (hBound : BoundTree q.frame.tree)
+    (hne : aq ≠ ⟨q.frame.F.root, .pending⟩)
+    (H : Finset (Fin sp.n)) (hPart : sp.committeeSize ≤ 2 * H.card)
+    (hH : ∀ k ∈ H, ∃ v ∈ q.heads.held, v ∈ q.heads.support ∧ v.signer = k ∧
+      ∀ v' ∈ q.heads.held, v'.signer = k → v' = v)
+    (above : ∀ v ∈ q.heads.support, v.signer ∈ H → Extends q.frame aq v.target →
+      dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq))
+    (below : ∀ v ∈ q.heads.support, v.signer ∈ H → Extends q.frame v.target aq →
+      v.target ≠ aq → False) :
+    (dq ⟨aq.root, .pending⟩ ∧ (aq.status = .pending ∨ dq aq)) ∨
+      ∃ L ∈ A.locks, sp.slot q.time ≤ L.expiry ∧ Extends q.frame aq L.target ∧
+        sp.slot q.time - 1 ≤ L.slot := by
+  obtain ⟨L, hL, he, haL, hbound⟩ := voter_anchor_conflicts hA hq hΦ hBound hne
+  rcases Nat.lt_or_ge L.slot (sp.slot q.time - 1) with hLs | hLs
+  swap
+  · exact Or.inr ⟨L, hL, he, haL, hLs⟩
+  have hb := hbound hLs
+  left
+  by_contra hno
+  have hsub : H ⊆ q.heads.participants.filter fun i =>
+      1 < (q.heads.held.filter fun (v : HeadVote sp.n) => v.signer = i).card ∨
+        ∃ v ∈ q.heads.support, v.signer = i ∧
+          ¬Extends q.frame aq v.target ∧ ¬Extends q.frame v.target aq := by
+    intro k hk
+    obtain ⟨v, hvh, hvs, hvk, huniq⟩ := hH k hk
+    have hkp : k ∈ q.heads.participants := by
+      unfold Declaration.participants
+      exact Finset.mem_image.mpr ⟨v, hvh, hvk⟩
+    refine Finset.mem_filter.mpr ⟨hkp, Or.inr ⟨v, hvs, hvk, fun h => ?_, fun h => ?_⟩⟩
+    · exact hno (above v hvs (hvk ▸ hk) h)
+    · by_cases hva : v.target = aq
+      · exact hno (above v hvs (hvk ▸ hk) (hva ▸ .refl))
+      · exact below v hvs (hvk ▸ hk) h hva
+  have := Finset.card_le_card hsub
+  omega
+
 end Consensus.EpbsGoldilocks
 
 end
