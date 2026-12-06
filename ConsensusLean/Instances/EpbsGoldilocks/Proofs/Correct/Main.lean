@@ -270,8 +270,9 @@ named input), its `finalized` field from the anchor steps
 gaps from `heads_target_proposal_of_drained` and the opening's HEAD unanimity from
 `finalOpeningHeads_of_drained` (no named inputs). The non-framing, finality and local read point
 rows are the proved `nonFraming`, `finalMonotone`, `finalAccountable` and `localReadPoint`; the
-Sleepy deadline casts are `sleepyDeadlineCast`; outage persistence goes through
-`outageReadPoint_of_reader` (named input `reader`). -/
+Sleepy deadline casts are `sleepyDeadlineCast`; the Sleepy layer is `anchoredFrames_of_sleepy`,
+`outputProvenance`, `sourceProvenance` and `proposalCoverage_of_sleepy`; outage persistence goes
+through `outageReadPoint_of_reader` (named input `reader`). -/
 theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
   have healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z, CleanRun r →
       (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z :=
