@@ -211,7 +211,7 @@ HELPER_FILE = "ConsensusLeanTest/Goldilocks/Generic/HealingLeavesCut.lean"
 HELPER_RULE = (r"\bgoldilocksAC\b", "isGoldilocksACConst")
 
 BOUNDARIES = "scripts/boundaries.toml"
-# the generated roots (`lake exe mk_all --lib <L> --module`): their imports are sorted by module name, so
+# the generated roots (`scripts/mk-roots.sh`): their imports are sorted by module name, so
 # moved modules must be sorted again (check reports a root out of order)
 ROOTS = ("ConsensusLean.lean", "ConsensusLeanTest.lean")
 
