@@ -57,6 +57,75 @@ section
 
 variable {ini : Fin sp.n → (goldilocksNode sp).State}
 
+/-- Selected cache geometry puts a reader's finalized tip below the head of an
+actual successful proposal. Both observations are bounded by the same window. -/
+theorem F_anc_proposal_head_atWith
+    {ι : Type} {K : QuorumFamily ι sp.n}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (facts : Generic.SelectedQuorumFacts K tr H)
+    (crossing : Generic.SelectedCrossingFacts facts)
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    {acini : Fin sp.n → AC.ACState sp.n}
+    (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    {lo hi : Time} {M : Nat} {isTop : Prop}
+    {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+    (geometry : Generic.HeldStoreGeometry hi tr H)
+    (hhorizon : ∀ horizon ∈ tr.observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, y ∈ H (tr.time j) → lo ≤ tr.time j → tr.time j ≤ hi →
+      ∀ cfg S root k, facts.Counted y j cfg S root k → facts.LiveBudget cfg hi)
+    {y z : Fin sp.n} {i c s : Nat}
+    (hy : y ∈ H (tr.time i)) (hz : z ∈ H (tr.time c))
+    (hilo : lo ≤ tr.time i) (hihi : tr.time i ≤ hi)
+    (hclo : lo ≤ tr.time c) (hchi : tr.time c ≤ hi)
+    {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt z c ell)
+    (hcall : ell.call = .proposal) (hti : tr.time c = sp.ts s)
+    {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
+    (hd : (AC.acProposal sp (tr.projAC.state z c) ell.frame (tr.time c)).2 =
+      some (d, pay)) :
+    Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F d.head := by
+  have hfr := (hrun.cutLaw z c _ (Compose.projAC_callAt.mp hc) hz).1
+  obtain ⟨hFc, _, _, _, _, hmaxc, hcarrierc⟩ := geometry.cache z c (tr.time c)
+    (hrun.time_nonneg c) hchi (fun k hk => hrun.time_mono hk.le) hz
+  have hjc := geometry.hj_lt_hmax z c (tr.time c) (hrun.time_nonneg c) hchi
+    (fun k hk => hrun.time_mono hk.le) hz
+  have hfull := Healing.Growing.full_frame_viable_witness_atWith facts crossing hrun hinput
+    hcoh hz (fun horizon hh => hchi.trans (hhorizon horizon hh))
+    (fun cfg S root k hcount => facts.live_mono cfg hi (tr.time c)
+      (hbudget z c hz hclo hchi cfg S root k hcount) hchi)
+    hFc hcarrierc hjc hmaxc
+  have hv := Healing.Growing.proposal_parent_viable_full_frame_atWith hac hz hc hfr hcall
+    (by rwa [sp.slotTime_eq]) hd hfull
+  have hwit := Healing.Growing.early_witness_viable_atWith hrun.time_mono
+    hrun.time_nonneg hframe hz hclo hchi hfr hv
+  have hD : d.head ∈ (tr.state z c).fg.tree := by
+    rw [hfr, Node.frame_eq, Store.toFrame_viableHeads] at hv
+    exact hv.1
+  obtain ⟨hF, _, hFJ, _, _, _, hcarrier⟩ := geometry.cache y i (tr.time i)
+    (hrun.time_nonneg i) hihi (fun k hk => hrun.time_mono hk.le) hy
+  have hj := geometry.hj_lt_hmax y i (tr.time i) (hrun.time_nonneg i) hihi
+    (fun k hk => hrun.time_mono hk.le) hy
+  have hroot := (geometry.genesis z c (tr.time c) (hrun.time_nonneg c) hchi
+    (fun k hk => hrun.time_mono hk.le) hz).2.2.2.2
+  have hheight := fun B C hBC => (geometry.height z c (tr.time c)
+    (hrun.time_nonneg c) hchi (fun k hk => hrun.time_mono hk.le) hz B C hBC).1
+  exact hframe.finalized_below_descendant_atWith facts crossing hrun hinput hcoh hy hz
+    (fun horizon hh => hihi.trans (hhorizon horizon hh))
+    (fun horizon hh => hchi.trans (hhorizon horizon hh))
+    (fun cfg S root k hcount => facts.live_mono cfg hi _
+      (hbudget y i hy hilo hihi cfg S root k hcount) (max_le hihi hchi))
+    (fun cfg S root k hcount => facts.live_mono cfg hi _
+      (hbudget z c hz hclo hchi cfg S root k hcount) (max_le hihi hchi))
+    hilo hihi hF hFJ hj hcarrier hroot hheight (fun _ => rfl) hwit hD .refl
+
 /-- A window reader's finalized tip is below every honest proposal head in the window
 (`FrameWindow.fcRoot_anc_proposal_head_at` over the shadow frame, where `fc_root = F`). -/
 private theorem F_anc_proposal_head_at {lo hi : Time} {M : Nat} {isTop : Prop}
