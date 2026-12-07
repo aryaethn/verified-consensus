@@ -1071,7 +1071,8 @@ reason = "The final reset identifies the held native signing source through the 
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFrontier",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs"]
 reason = "reuse the finite sleepy service vocabulary (SleepyServiceBefore) without stock FG execution"
 
@@ -3602,7 +3603,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
 reason = "The dynasty instance supplies generic selected crossing and primitive cache facts from native held certificates. Exact source and target modules only."
 
@@ -3649,7 +3651,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
 reason = "Projected replay and primitive sleepy facts reuse generic projection and truncation transport (RunTrace.upTo_projFG). Exact source and target modules only."
 
@@ -3659,7 +3662,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFrontier",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Viability"]
 reason = "Native ancestor replay discharges the actual crossing rows of the shared bounded held-read viability kernel. Exact source and target module only."
 
@@ -3767,7 +3771,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Service",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service"]
 reason = "Native synchrony and arbitrary-reader relay instantiate the selected finite-service assembly on the original trace and honest set."
 
@@ -3834,7 +3839,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEv
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws"]
 reason = "The native dynasty event history supplies shared selected event provenance and primitive sleepy facts without stock FG replay."
 
@@ -3861,7 +3867,8 @@ reason = "Native origin comparisons reuse the shared frontier successor proof ov
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Transfer"]
 reason = "Native voter counts and batch vote extension reuse shared historical-universe transfer proofs."
 
@@ -4047,7 +4054,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalLeftRo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.Kernel.ReplayRows"]
 reason = "Native historical signatures instantiate the shared actual-crossing row replay induction. Exact source and target module only."
 
@@ -4144,7 +4152,8 @@ reason = "Native vote sources retain signing-time honesty through the shared his
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFrontier",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyCommitteeCount",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.CommitteeBounds",
@@ -4209,7 +4218,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.VoterFloor",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OldAnchor",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.OldOrigin"]
@@ -4229,7 +4239,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SuffixFrame",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run"]
 reason = "Native deadline proposal membership reuses selected acceptance relay and prefix AC execution while retaining the historical block universe. Exact source and targets only."
@@ -4291,13 +4302,15 @@ reason = "Healthy strict-height step uses the store-level anchor adapter. The se
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Count"]
 reason = "Native sleepy origin ordering reuses historical honest supporters at the actual bounded origin cut. Exact source and target only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.TransferLater",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FamilyMembers"]
 reason = "Native next-slot votes instantiate the shared historical later-transfer step and healed-origin comparison. Exact source and targets only."

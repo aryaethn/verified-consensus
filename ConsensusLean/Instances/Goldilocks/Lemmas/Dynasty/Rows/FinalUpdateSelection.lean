@@ -8,6 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePropos
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionPool
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
@@ -82,12 +83,12 @@ theorem final_own_proposal_held_at_call (Q : FinalQueryAt S A V cfg M) {u : Nat}
     hBU (Or.inr ⟨z, k + 1, hzk, hacc, by rw [htk1, hta]; linarith⟩) hFB).1
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **Post-drain update selection from the update's finality.** For the own proposal `B` of a
-drained slot `u` by its designated proposer honest through `t_u + Δ`, after GST
-(`gbar + 4Δ ≤ t_u`) with the update tick `t_u + 6Δ` before the deadline, inside the deep
+/-- **Post-drain update selection from the update's compatible finality.** For the own
+proposal `B` of a drained slot `u` by its designated proposer honest through `t_u + Δ`, after
+GST (`gbar + 4Δ ≤ t_u`) with the update tick `t_u + 6Δ` before the deadline, inside the deep
 quarantine or under the high-source cover, every honest update of slot `u` whose store's
-finality is below `B` holds `B` and selects it: the raw confirmation and the fast selection
-return `B`, no live lock conflicts with it, and the update writes its confirmation. -/
+finality is compatible with `B` holds `B` and selects it: the raw confirmation and the fast
+selection return `B`, no live lock conflicts with it, and the update writes its confirmation. -/
 theorem final_post_drain_update_selection_of (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
@@ -107,8 +108,8 @@ theorem final_post_drain_update_selection_of (Q : FinalQueryAt S A V cfg M) {a :
     {y : Fin (Fintype.card V)} {j : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)} (hup : AC.UpdateAt Q.trace.projAC y j u ell)
-    (hFP : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
-      (Q.trace.state y j).fg.F B) :
+    (hFC : Compatible (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) (Q.trace.state y j).fg.F B) :
     B ∈ ell.frame.tree ∧
       AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame u = some B ∧
       ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y j).locks ell.frame
@@ -148,7 +149,8 @@ theorem final_post_drain_update_selection_of (Q : FinalQueryAt S A V cfg M) {a :
   have hFB : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
       ell.frame.F B := by
     rw [Compose.Growing.SleepyKernel.frame_of_projAC_at hgr hy hup.1]
-    exact hFP
+    exact native_updater_F_anc_of_compatible S policy Q.run Q.hn Q.valid Q.noCollision hBs hy hup
+      hFC
   have hPt := final_own_proposal_held_at_call Q (by linarith) ho hta hzu hy hup.1
     (by rw [ht, hnext]; linarith) hjd hFB
   have hj0 := hac.localRun.time_nonneg j
