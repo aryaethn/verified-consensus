@@ -365,11 +365,14 @@ private theorem final_optimistic_high_locks (Q : FinalQueryAt S A V cfg M)
   · exact AC.anc_total hU hLO' (hOD.trans h)
 
 set_option backward.isDefEq.respectTransparency false in
-/-- The shared batch and walk: a block `O` of label `l < u` is below a bounded honest
-proposal head of slot `u` when every bounded honest cast of a later slot extends it,
-it compares with the proposer's finalized cache, it is viable once held, and, at the
-adjacent label, it is below an honest optimistic write before the proposal. -/
-private theorem final_proposal_passes_core (Q : FinalQueryAt S A V cfg M)
+/-- **The shared batch and walk at the final query.** An arbitrary block `O` with a label
+`l < u` after `c_z` is below the head of a bounded honest proposal of slot `u` when every
+honest cast of a slot after `l` by the deadline extends `O`, `O` is compatible with the
+proposer's finalized block, `O` is viable (or below the finalized root) once the proposal
+frame holds it, and, at the adjacent label `l + 1 = u`, `O` is below an honest optimistic
+write of label `l` before the proposal. No origin shape is assumed: high origins, healed
+members and clean lock sources are instances. -/
+theorem final_proposal_passes_core (Q : FinalQueryAt S A V cfg M)
     {p : Fin (Fintype.card V)} {i u : Nat}
     (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i))
     {ell : ACLabel (goldilocksNode Q.params)}
