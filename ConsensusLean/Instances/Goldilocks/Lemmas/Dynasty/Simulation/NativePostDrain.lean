@@ -251,8 +251,8 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **The actual proposal is a viable head of the deadline voter after GST.** The own proposal
 `B` of slot `u > 0`, accepted by its proposer (honest through `t_u + Δ`) at `t_u`, reaches every
 honest deadline voter of slot `u` through the native gst window service and catch-up; with the
-voter's finalized block below `B` and `B` viable in the voter's store, `B` lies in the viable
-voter block tree. -/
+voter's finalized block below `B` and `B` viable in the voter's store once held, `B` lies in the
+viable voter block tree. -/
 theorem projectedTrace_proposal_at_voter_after_gst (hv : rho.ExecutionValid)
     (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g)
     (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
@@ -277,7 +277,8 @@ theorem projectedTrace_proposal_at_voter_after_gst (hv : rho.ExecutionValid)
       (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)
     (hfB : Anc ((projectedTrace S P rho hn).HonestBlocksAt
       (fun t => {x | rho.key x ∉ rho.faultyAt t})) ℓy.frame.F B)
-    (hviable : ((projectedTrace S P rho hn).state y j).fg.IsViable B) :
+    (hviable : B ∈ ((projectedTrace S P rho hn).state y j).fg.tree →
+      ((projectedTrace S P rho hn).state y j).fg.IsViable B) :
     B ∈ ℓy.frame.viableTree (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ℓy.frame u) := by
   let sp := S.params (pubOf E) hn
   let tr := projectedTrace S P rho hn
@@ -324,7 +325,7 @@ theorem projectedTrace_proposal_at_voter_after_gst (hv : rho.ExecutionValid)
     ⟨hPt, Or.inr ⟨B, hPt, hBs, .refl⟩⟩
   refine Frame.mem_viableTree_iff.mpr ⟨hdom, hfPy, B, hdom, ?_, .refl⟩
   rw [SleepyKernel.frame_of_projAC_at hrun hy hcy.1] at hPt ⊢
-  exact ⟨hPt.1, hPt.2, hviable⟩
+  exact ⟨hPt.1, hPt.2, hviable hPt.1⟩
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **No old child of the duty head is eligible at a deadline voter after GST.** For the actual

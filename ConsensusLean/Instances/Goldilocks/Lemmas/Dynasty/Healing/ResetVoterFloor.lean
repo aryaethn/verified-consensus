@@ -667,7 +667,7 @@ theorem native_reset_proposal_floor {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 /-- A healed member written before a cut in `[t_u, t_u + Δ]`, of label below `u`, was written
 before the call at `t_u`. -/
-private theorem healed_member_before_proposal {V : Type} [Fintype V] [DecidableEq V]
+theorem native_healed_member_before_proposal {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V)
@@ -881,7 +881,7 @@ theorem native_reset_vote_anchor {V : Type} [Fintype V] [DecidableEq V]
       exact Healing.Growing.Outcome.time_lt_ts_of_label (hrun.time_nonneg r) hw (hes ▸ hl)
         ((hrun.time_mono hrk.le).trans hkd)))
     (fun hcv C s hm hs => hDcov hcv C s
-      (healed_member_before_proposal S P run hn proposer acIni hac hti hkd (hes ▸ hs) hm)
+      (native_healed_member_before_proposal S P run hn proposer acIni hac hti hkd (hes ▸ hs) hm)
       (hes ▸ hs))
   have hfr := src.frame y k ell hy hkb (Compose.projAC_callAt.mp hc.1)
   have hPhi : FrameOK ell.frame := hfr ▸ G.frameOK y k
