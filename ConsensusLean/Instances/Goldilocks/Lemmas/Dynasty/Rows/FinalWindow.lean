@@ -10,15 +10,18 @@ open Shape Goldilocks.AsChainShape Blocks
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
-noncomputable abbrev FinalQueryAt.grid (Q : FinalQueryAt S A V cfg M) :=
+noncomputable abbrev HealthyQueryAt.grid {cap : Capability}
+    (Q : HealthyQueryAt S A V cfg M cap) :=
   (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)
     (Model.pubOf Q.run.1)).skel.grid
 
-noncomputable abbrev FinalQueryAt.start (Q : FinalQueryAt S A V cfg M) :=
+noncomputable abbrev HealthyQueryAt.start {cap : Capability}
+    (Q : HealthyQueryAt S A V cfg M cap) :=
   (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).ready
     (goldilocksContract A (contract_coefficients S A)) Q.gst Q.run
 
-noncomputable abbrev FinalQueryAt.duration (Q : FinalQueryAt S A V cfg M) :=
+noncomputable abbrev HealthyQueryAt.duration {cap : Capability}
+    (Q : HealthyQueryAt S A V cfg M cap) :=
   (WSys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V).cDur
     (goldilocksContract A (contract_coefficients S A)) Q.run
 
@@ -26,7 +29,9 @@ theorem final_query_recurrence (Q : FinalQueryAt S A V cfg M) :
     PatternRecurrence Q.run.2.point Q.run.2.key
       (fun s => Q.run.2.sel (.proposer s)) Q.grid ⟨finalWindow A, Q.index, 1⟩
       Q.duration Q.start Q.run.2.horizon := by
-  exact Q.progress
+  have h := Q.progress
+  rw [Q.stop_eq] at h
+  exact h
 
 theorem final_query_after_ready (Q : FinalQueryAt S A V cfg M) : max Q.start 0 ≤ Q.query := by
   have hm := Q.mature

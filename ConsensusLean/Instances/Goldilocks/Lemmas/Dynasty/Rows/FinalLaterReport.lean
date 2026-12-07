@@ -277,7 +277,7 @@ theorem final_reader_honest (Q : FinalQueryAt S A V cfg M) {t : Time}
   have hh := Q.ready.1
   rw [Model.Run.point] at hh
   apply hh
-  simpa only [FinalQueryAt.readerKey, Equiv.apply_symm_apply] using
+  simpa only [HealthyQueryAt.readerKey, Equiv.apply_symm_apply] using
     Q.run.2.faultyAt_mono ht hf
 
 /-- Source ancestry in an actual report gives the first honest proposal's
