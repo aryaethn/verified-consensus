@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
@@ -90,22 +91,8 @@ theorem relay_mem_window_before {ini} (hrun : GoldilocksRun proposer dg H tr ini
     (hacc : B.root = sp.genesisRoot ∨ ∃ kx, tr.projAC.AcceptAt x kx B ∧
       max (tr.projAC.time kx) a + sp.Δ ≤ tr.projAC.time jz)
     (hF : Anc (tr.HonestBlocks H) ℓz.frame.F B) : B ∈ ℓz.frame.tree := by
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  have hU : Coherent (tr.HonestBlocks H) := hr.coherent
-  obtain ⟨hΦ, -⟩ := AC.frameIn_of_callAt hr hz hcz
-  rcases hacc with hg | ⟨kx, hkx, hdl⟩
-  · obtain ⟨G, hGU, hGr, hGp⟩ := AC.genesis_mem_of_callU sp hr.toU hz _ _ hcz
-    obtain rfl : B = G := hU.1 hBU hGU (hg.trans hGr.symm)
-    obtain h | ⟨c, -, hcp⟩ := (Relation.ReflTransGen.cases_tail_iff _ _ _).1 hF
-    · exact h ▸ hΦ.rooted.1
-    · exact absurd (hcp.2.2.symm.trans hGp) (Option.some_ne_none _)
-  have hd := (ac_deadline_le_of_restarts hrs _).trans hdl
-  by_cases hka : a₀ ≤ tr.projAC.time kx
-  · obtain ⟨k', hk', hAz, -⟩ := hsync.relay x hx kx B hkx hka z hz jz ℓz hcz (hd.trans hb) hd hF
-    exact AC.mem_tree_of_acceptAtU sp hr.toU hz hAz hk' hcz hF
-  · obtain ⟨k', hk', hAz, -⟩ :=
-      hcat.relay x hx kx B hkx (lt_of_not_ge hka) z hz jz ℓz hcz hκz hb hF
-    exact AC.mem_tree_of_acceptAtU sp hr.toU hz hAz hk' hcz hF
+  exact ServiceKernel.relay_mem_window_before
+    (goldilocks_ac_projection_from hrun hnc).localRun hsync hcat hx hz hBU hcz hb hκz hrs hacc hF
 /-- **The service of the suffix lemmas** for slot `s`: the AC service window from `a` through `b`,
 with the catch-up of older acceptances before `a + κ ≤ t_{s−1}` at calls through `b`. -/
 structure SuffixService (H : Set (Fin sp.n)) (tr : GoldilocksTrace sp)
@@ -351,7 +338,6 @@ private theorem competitor_reflect_before {a₀ κ b : Time}
     B ∈ ℓp.frame.viableTree ℓp.frame.tree := by
   have hr := (goldilocks_ac_projection_from hrun hnc).localRun
   have hU : Coherent (tr.HonestBlocks H) := hr.coherent
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
   obtain ⟨hΦp, hΦpU⟩ := AC.frameIn_of_callAt hr hp hc
   obtain ⟨-, hΦyU⟩ := AC.frameIn_of_callAt hr hy hcy.1
   obtain ⟨hst, hsQ⟩ := acProposal_start_anc_head hΦp hd
@@ -360,45 +346,13 @@ private theorem competitor_reflect_before {a₀ κ b : Time}
   have hPU : P ∈ tr.HonestBlocks H := accepted_honest hrun hp (proposal_accepted hrun hnc hp hP)
   have hBU : B ∈ tr.HonestBlocks H := hΦyU hB.1.1
   have hXB : Anc (tr.HonestBlocks H) X B := .single ⟨hΦpU hXt, hBU, hBX⟩
-  have hFB : Anc (tr.HonestBlocks H) ℓp.frame.F B := ((hΦp.rooted.2 X hXt).mono hΦpU).trans hXB
   have hBt : B ∈ ℓp.frame.tree := by
-    rcases hB.1.2 with hfz | ⟨P', hP't, hP's, hBP'⟩
-    · -- stamped before the freeze: accepted then, and relayed to the proposer by `t_s`
-      obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by
-        have := hU.2 d.head (hΦpU hQt) P hPU hPQ
-        omega⟩
-      have hts : sp.ts ((s' + 1 : Nat) : Int) = sp.ts (s' : Int) + 4 * sp.Δ := by
-        simp only [ACParams.ts]; push_cast; ring
-      have hsi : sp.slot (tr.time i) = s' + 1 := by
-        rw [hti]; simpa using (AC.slot_arithmetic sp (s' + 1)).1 0 (by omega)
-      have hcast : (((s' + 1 : Nat) : Int) - 1) = (s' : Int) := by push_cast; ring
-      have hrsp := proposal_call_restarts hrun hnc hp hc hcall hd
-      rw [hsi, hcast] at hrsp
-      refine relay_mem_window_before hrun hnc hsync.window hsync.caught hy hp hBU hc hib
-        (hsync.le_time hti.ge) hrsp ?_ hFB
-      rcases frame_anc_acceptedU hr.toU hy j ℓy hcy.1 B hB.1.1 B .refl with hg | ⟨kx, hkx, hA⟩
-      · exact Or.inl hg
-      by_cases hg : B.root = sp.genesisRoot
-      · exact Or.inl hg
-      refine Or.inr ⟨kx, hA, ?_⟩
-      have hge := blockStamp_ge_of_accept hr hy hA hg (j + 1) (by omega)
-      rw [Trace.state_succ_of_call _ hcy.1, ← AC.readPoint_blockStamp_eqU hr.toU hy hcy] at hge
-      have hlt := AC.etime_of_lt_of.1 (lt_of_le_of_lt hge hfz)
-      have hfr : AC.freeze sp (s' + 1) = sp.ts (s' : Int) + 3 * sp.Δ := by
-        simp only [AC.freeze, hcast]
-      rw [hfr] at hlt
-      change _ ≤ tr.time i
-      rw [hti, hts]
-      have := max_le hlt.le (show sp.ts (s' : Int) ≤ sp.ts (s' : Int) + 3 * sp.Δ from
-        le_add_of_nonneg_right (mul_nonneg zero_le_three hΔ.le))
-      linarith only [this]
-    · -- an ancestor of `P` other than `P`, so of `Q`
-      obtain rfl := eq_of_slot hrun hp hP (hΦyU hP't) (hP's.trans hPs.symm)
-      have hBP : B ≠ P' := by
-        rintro rfl
-        exact hne (hU.1 (hΦpU hXt) (hΦpU hQt) (Option.some_injective _ (hBX.symm.trans hPQ)))
-      exact AC.frame_mem_of_between sp hU hΦp hΦpU hQt
-        (anc_parent hU (hBP'.mono hΦyU) hBP hPQ (hΦpU hQt)) hFB
+    have hs0 : 0 < s := by
+      have := hU.2 d.head (hΦpU hQt) P hPU hPQ
+      omega
+    exact ServiceKernel.competitor_mem_before (goldilocks_ac_projection_from hrun hnc) hs0
+      hsync.window hsync.caught hsync.start hp hy ⟨hc, hcall, d, hd⟩ hti hcy hib hPU hPQ hQt hXt
+      hne hBX (fun P' hP'U hP's => eq_of_slot hrun hp hP hP'U (hP's.trans hPs.symm)) hB.1
   -- `B` is a viable head of the proposer: its height is at least that of `X`
   have hXv := hviab X hDX hXQ
   have hfB : ℓp.frame.Anc ℓp.frame.F B :=
@@ -497,74 +451,14 @@ private theorem views_agree_before {a₀ κ b : Time}
           AC.supporters ℓy.frame (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1)
             X := by
   have hrun' := goldilocks_ac_projection_from hrun hnc
-  have hr := hrun'.localRun
-  have hU : Coherent (tr.HonestBlocks H) := hr.coherent
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
   have hslt := head_slot_lt hrun hnc hp hP hPs hc hd hPQ
-  obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
   have hacc := proposal_accepted hrun hnc hp hP
-  have hPU := accepted_honest hrun hp hacc
-  have hpp : p = proposer (s' + 1) := by
+  have hpp : p = proposer s := by
     rw [← hPs, ← (accept_facts hrun.toLocalRun hp hacc).2.1, hP.2.1]
   have hpay := proposal_payload_eq hrun hp hP hPs hc hcall hd hti
-  obtain ⟨hΦp, hΦpU⟩ := AC.frameIn_of_callAt hr hp hc
-  obtain ⟨hΦy, hΦyU⟩ := AC.frameIn_of_callAt hr hy hcy.1
-  have hts : sp.ts ((s' + 1 : Nat) : Int) = sp.ts (s' : Int) + 4 * sp.Δ := by
-    simp only [ACParams.ts]; push_cast; ring
-  have hsi : sp.slot (tr.time i) = s' + 1 := by
-    rw [hti]; simpa using (AC.slot_arithmetic sp (s' + 1)).1 0 (by omega)
-  have hcast : (((s' + 1 : Nat) : Int) - 1) = (s' : Int) := by push_cast; ring
-  obtain ⟨hrsy, -⟩ := honest_vote_restarts hrun hnc hy hcy hes
-  have hrsp := proposal_call_restarts hrun hnc hp hc hcall hd
-  rw [hsi, hcast] at hrsp
-  have hjj : tr.projAC.time j = tr.time j := rfl
-  have hii : tr.projAC.time i = tr.time i := rfl
-  have hj1 : sp.ts ((s' + 1 : Nat) : Int) ≤ tr.time j := by
-    have h := (AC.castAt_specU hr.toU hy hcy).2.1
-    rw [hes] at h
-    exact (AC.ts_le_iff_le_slot sp (hr.time_nonneg j) _).2 (by rw [h])
-  refine hcast ▸ AC.view_agree_window_before hrun' hrun.vstart hp hy hpp ⟨hc, hcall, d, hd⟩ hti hcy
-    hes ⟨P, hPy, hPs, hpay⟩ hsync.window hdeadline (by
-      have h := hsync.start
-      rw [hcast] at h
-      linarith only [h, hsync.kappa]) hib hjb ?_ ?_
-  · -- a voter block stamped before the freeze reaches the proposer by `t_s`
-    intro Hd hHd hHds hst hFHd
-    have hHdU := hΦyU hHd
-    refine relay_mem_window_before hrun hnc hsync.window hsync.caught hy hp hHdU hc hib
-      (hsync.le_time hti.ge) hrsp ?_ hFHd
-    rcases frame_anc_acceptedU hr.toU hy j ℓy hcy.1 Hd hHd Hd .refl with hg | ⟨kx, hkx, hA⟩
-    · exact Or.inl hg
-    by_cases hg : Hd.root = sp.genesisRoot
-    · exact Or.inl hg
-    right
-    refine ⟨kx, hA, ?_⟩
-    have hge := blockStamp_ge_of_accept hr hy hA hg (j + 1) (by omega)
-    rw [Trace.state_succ_of_call _ hcy.1, ← AC.readPoint_blockStamp_eqU hr.toU hy hcy] at hge
-    have hlt := AC.etime_of_lt_of.1 (lt_of_le_of_lt hge hst)
-    have hfz : AC.freeze sp (s' + 1) = sp.ts (s' : Int) + 3 * sp.Δ := by
-      simp only [AC.freeze, hcast]
-    rw [hfz] at hlt
-    rw [hii, hti, hts]
-    have := max_le hlt.le (show sp.ts (s' : Int) ≤ sp.ts (s' : Int) + 3 * sp.Δ from
-      le_add_of_nonneg_right (mul_nonneg zero_le_three hΔ.le))
-    linarith only [this]
-  · -- a support head of `P` reaches the voter by its vote
-    intro x hx Hd hHd hHdr hFHd
-    by_cases hE : tr.time j < sp.ts ((s' + 1 : Nat) : Int) + sp.Δ
-    · exact (not_lt.mpr hdeadline.ge hE).elim
-    · refine relay_mem_window_before hrun hnc hsync.window hsync.caught hp hy (hΦpU hHd) hcy.1 hjb
-        (hsync.le_time hj1) hrsy ?_ hFHd
-      rcases frame_anc_acceptedU hr.toU hp i ℓp hc Hd hHd Hd .refl with hg | ⟨kx, hkx, hA⟩
-      · exact Or.inl hg
-      right
-      refine ⟨kx, hA, ?_⟩
-      have h1 : tr.projAC.time kx ≤ sp.ts ((s' + 1 : Nat) : Int) := by
-        rw [← hti]; exact hr.time_mono hkx
-      have h2 := max_le h1
-        (show sp.ts (s' : Int) ≤ sp.ts ((s' + 1 : Nat) : Int) by rw [hts]; linarith only [hΔ])
-      rw [hjj]
-      linarith only [h2, not_lt.1 hE]
+  exact ServiceKernel.views_agree_before hrun' (by omega) hsync.window hsync.caught
+    hsync.kappa hsync.start hp hy hpp ⟨hc, hcall, d, hd⟩ hti hcy hes hdeadline hib hjb
+    ⟨P, hPy, hPs, hpay⟩
 
 omit hsl hpj hsD in
 /-- **No old child of `Q` is eligible at the voter** (the `X = Q` case of the

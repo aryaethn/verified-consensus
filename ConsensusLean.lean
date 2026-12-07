@@ -217,6 +217,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Batch
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.BatchWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Head
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Later
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.PivotBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.PivotSteps
