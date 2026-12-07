@@ -312,8 +312,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposa
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAnchors
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFrameBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFramePersistence
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSource
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
@@ -322,7 +324,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetStep
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalStepInputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmParent
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
