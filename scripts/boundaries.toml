@@ -384,9 +384,15 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeig
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmParent",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalService",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNextVotes"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNextVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSource"]
 to = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations"]
 reason = "The native final-progress leaves use FrameWindow, ReportAt and Service as public statement vocabulary. Exact source and target modules only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSource"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService"]
+reason = "The native safe report acquires exact-root historical signing through the selected client record, then native source ancestry. Exact source and target module only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport",
