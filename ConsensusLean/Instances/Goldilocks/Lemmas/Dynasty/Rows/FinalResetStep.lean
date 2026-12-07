@@ -162,7 +162,8 @@ theorem final_reset_step_of_round (Q : FinalQueryAt S A V cfg M) :
 set_option backward.isDefEq.respectTransparency false in
 /-- The native final reset with its later actual step located at the honest
 proposer's own acceptance. Service and timed report production stay inputs, as do
-follow ancestry and processed current-entry rows at that cut. -/
+follow ancestry and, at an equal-height parent, each honest voter's signed and
+processed current-entry row at that cut. -/
 theorem final_reset_of_round_rows (Q : FinalQueryAt S A V cfg M) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
@@ -191,11 +192,16 @@ theorem final_reset_of_round_rows (Q : FinalQueryAt S A V cfg M) :
       Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
         Q.trace p q (q + 1) X →
       let st := (native.state p (q + 1)).fg
+      let ft := (Q.trace.state p (q + 1)).fg
       (∀ pr, X.parent = some pr →
         ∃ W ∈ st.toStore.tree, W.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B W) ∧
-      (∀ pr, X.parent = some pr → (st.σ B.root).h = (st.σ pr).h →
-        ∀ v ∈ H (Q.trace.time kX), ∃ a, a.val = v ∧ a.h = (st.σ pr).h ∧
-          a.T = (st.σ pr).Th ∧ ∃ j < q + 1, Q.trace.ProcessAttAt p j a)) →
+      (∀ W : Blk Q.params, X.parent = some W.root → B ∈ ft.tree → ft.Anc B W →
+        (ft.σ B.root).h = (ft.σ W.root).h → ∀ v ∈ H (Q.trace.time kX),
+        ∃ att j r, Q.trace.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
+          att.h = (ft.σ W.root).h ∧ att.T = (ft.σ W.root).Th ∧
+          Q.trace.time j ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+            (A.signGap : Time) * Q.params.Δ ∧
+          r < q + 1 ∧ Q.trace.ProcessAttAt p r att)) →
     ∃ a, Healing.Growing.IsReset Q.trace H Q.gst a ∧ a ≤ Q.query := by
   intro H P T lo proposer native ΔF hold svc hreport hround
   have hTb : T ≤ Q.run.2.horizon := by
@@ -220,7 +226,15 @@ theorem final_reset_of_round_rows (Q : FinalQueryAt S A V cfg M) :
         rw [hX.proposes.2.2, hX.slot]
       refine final_reset_step_of_round Q hux (by rw [hkX]; linarith [P.hΔ]) hB hX
         fun q hq ho => ?_
-      exact hround af bf m top J s₀ u x z p kB kX B X q hlo hbf win hs₀ hu hux hx hB hX hq ho
+      obtain ⟨hfollow, hrows⟩ :=
+        hround af bf m top J s₀ u x z p kB kX B X q hlo hbf win hs₀ hu hux hx hB hX hq ho
+      refine ⟨hfollow, fun pr hpr heq v hv => ?_⟩
+      obtain ⟨W, hW, hWr, hBt, hBW⟩ := hfollow pr hpr
+      subst pr
+      rw [projectedTrace_state, Simulation.project_eq] at hrows
+      obtain ⟨att, _, r, _, _, hval, hh, hT, _, hr, hproc⟩ :=
+        hrows W hpr hBt hBW heq v hv
+      exact ⟨att, hval, hh, hT, r, hr, hproc⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
