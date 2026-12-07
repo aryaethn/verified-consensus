@@ -99,6 +99,7 @@ theorem projectedTrace_warm_vote_batch
         (S.params (pubOf E) hn).committeeSize)
     (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ b →
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {m c : Nat}
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts m)
@@ -127,7 +128,8 @@ theorem projectedTrace_warm_vote_batch
   have hgu : AC.gbar g ≤ sp.ts m := by linarith
   have hbatch := AC.honest_votes_of_joined_before hS hgu hmc (fun x hx j hj ht => by
     have hj' := (ACTrace.upTo_restartAt.mp hj).2
-    exact (hnr x j (hac.localRun.antitone (ht.trans hmc) hx) hj').trans hprev)
+    exact (hnr x j (hac.localRun.antitone (ht.trans hmc) hx) hj'
+      ((ht.trans hmc).trans hcb)).trans hprev)
   intro x hx
   obtain ⟨j, e, hj, hs, ht⟩ := hbatch x hx.2 hx.1
   exact ⟨j, e, (AC.upTo_voteAt.mp hj).2, hs, ht⟩
@@ -141,6 +143,7 @@ theorem projectedTrace_warm_faultBoundK
       (projectedTrace S P rho hn).awake y t)
     (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ b →
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {m : Nat} {t : Time} (htb : t ≤ b)
     (ht : AC.gbar g ≤ (S.params (pubOf E) hn).ts
@@ -154,7 +157,7 @@ theorem projectedTrace_warm_faultBoundK
   have hjoined : ∀ x, rho.key x ∉ rho.faultyAt t →
       AC.JoinedAt (projectedTrace S P rho hn).projAC x t := by
     intro x hx j hj hjt
-    exact (hnr x j (hac.localRun.antitone hjt hx) hj).trans ht
+    exact (hnr x j (hac.localRun.antitone hjt hx) hj (hjt.trans htb)).trans ht
   have heq : (voteK S P rho).committee m ∩
       {x | rho.key x ∉ rho.faultyAt t ∧ (projectedTrace S P rho hn).projAC.awake x t ∧
         AC.JoinedAt (projectedTrace S P rho hn).projAC x t} =
