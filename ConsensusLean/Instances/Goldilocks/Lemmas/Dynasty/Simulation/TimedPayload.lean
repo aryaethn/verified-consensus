@@ -228,7 +228,7 @@ theorem signedCandidate_item_duty (v : V)
   | act s k => exact (List.not_mem_nil hm).elim
   | pollPropose t =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps] at hm
     simp only [dite_eq_left hn, Option.map_none, Option.toList_none] at hm
     exact (List.not_mem_nil hm).elim
@@ -254,17 +254,20 @@ theorem recordOwnCuts_item_origin (st : AsChainShape.State sp R binding)
 end OwnOrigin
 
 theorem native_proposal_release_payload_valid
-    (v : V) (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (v : V)
+        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (y : Fin (Fintype.card V)) (k s : Nat) (hs : 0 < s)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (ha : (nd.st.1 hn).node.ac = (nativeACTrace S P rho hn).state y k)
     (ht : (nd.st.1 hn).envelope.now = (S.params (pubOf E) hn).toParams.slotTime s)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
     (hc : Cut.ac l ∈ releaseCuts S P rho hn (rho.ownKey v)
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).1,
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.propose s hs)).1,
         nd.seen⟩
       (rho.signedCandidate v (.propose s hs)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).2))
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+            (.propose s hs)).2))
     (b : (goldilocksNode (S.params (pubOf E) hn)).Blk) (hl : l.call = .block b) :
     (goldilocksNode (S.params (pubOf E) hn)).validPayload b := by
   obtain ⟨o, ho, post, hp⟩ := releaseCuts_block_origin S P rho hn _ _ _ l hc
@@ -291,7 +294,8 @@ theorem releaseCuts_gossip_no_ac
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) (t : Time)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn))) :
     Cut.ac l ∉ releaseCuts S P rho hn key nd
-      (Model.gossipCandidates (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) st t) := by
+      (Model.gossipCandidates
+          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) st t) := by
   intro hc
   obtain ⟨o, ho, post, hp⟩ := releaseCuts_block_origin S P rho hn key nd _ l hc
   obtain ⟨k, s, h, cs, he⟩ := recordOwnCuts_item_origin post o _ l hp
@@ -301,14 +305,17 @@ theorem releaseCuts_gossip_no_ac
 
 omit [DecidableEq V] in
 theorem releaseCuts_nonproposal_no_ac
-    (v : V) (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (v : V)
+        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (hd : ∀ s hs, d ≠ .propose s hs)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn))) :
     Cut.ac l ∉ releaseCuts S P rho hn (rho.ownKey v)
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1, nd.seen⟩
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1,
+          nd.seen⟩
       (rho.signedCandidate v d
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).2) := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).2) :=
+            by
   intro hc
   obtain ⟨o, ho, post, hp⟩ := releaseCuts_block_origin S P rho hn _ _ _ l hc
   obtain ⟨key, s, h, cs, he⟩ := recordOwnCuts_item_origin post o _ l hp

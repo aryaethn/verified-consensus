@@ -84,21 +84,22 @@ theorem act_pending_admission_origin
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) d
     (a : FG.Att (Fintype.card V))
     (ha : .att (encodeAtt a) ∈
-      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn).envelope.outbox) :
+      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
+          hn).envelope.outbox) :
     .att (encodeAtt a) ∈ (st.1 hn).envelope.outbox ∨
       .fg (.attestation a) ∈ actCuts S P hn st d := by
   cases d with
   | act s k => exact Or.inl ha
   | poll n =>
     rw [actCuts_poll]
-    dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps] at ha
     rw [dite_eq_left hn] at ha
     dsimp only [AsChainShape.nodeOps] at ha
     exact pollBatch_pending_admission_origin (S.release (pubOf E)) (st.1 hn) _ a ha
   | propose s hs =>
     left
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps] at ha
     rw [dite_eq_left hn] at ha
     dsimp only [AsChainShape.nodeOps] at ha
@@ -107,7 +108,7 @@ theorem act_pending_admission_origin
     split at ha <;> exact ha
   | pollPropose n =>
     left
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps] at ha
     rw [dite_eq_left hn] at ha
     dsimp only [AsChainShape.nodeOps] at ha
@@ -176,7 +177,7 @@ theorem dutyStep_attestation_poll_origin (v : V)
     cases d with
     | poll n =>
       refine ⟨n, rfl, hsel, ?_⟩
-      dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+      dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps] at hm
       rw [dite_eq_left hn] at hm
       obtain ⟨b, hb, he⟩ := List.mem_map.mp hm
@@ -188,7 +189,8 @@ theorem dutyStep_attestation_poll_origin (v : V)
         exact hb
     | act s k => cases hm
     | propose s hs =>
-      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      dsimp only
+          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps] at hm
       rw [dite_eq_left hn] at hm
       cases hp : ((AsChainShape.nodeOps (S.params (pubOf E) hn)
@@ -202,7 +204,8 @@ theorem dutyStep_attestation_poll_origin (v : V)
         have he := List.mem_singleton.mp hm
         cases congrArg Prod.fst he
     | pollPropose n =>
-      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      dsimp only
+          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps,
         AsChainShape.nodeOps] at hm
       rw [dite_eq_left hn] at hm

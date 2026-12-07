@@ -19,13 +19,15 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 noncomputable def proposalPrefix (v : V) (i : Nat) (t : Time) :
     Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
   (rho.runDuties v
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock (rho.stateBefore i v).st t
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        (rho.stateBefore i v).st t
       (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩
     [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]).1
 
 theorem proposalPrefix_eq (v : V) (i : Nat) (t : Time) : proposalPrefix S P rho v i t =
     (rho.runDuties v
-      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock (rho.stateBefore i v).st t
+      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+          (rho.stateBefore i v).st t
         (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩
       [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]).1 := by rfl
 
@@ -37,7 +39,8 @@ theorem proposalPrefix_published (hv : rho.ExecutionValid) (v : V) (i s : Nat) :
   dsimp only
   let t := (S.params (pubOf E) hn).ts s
   let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock (rho.stateBefore i v).st t
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        (rho.stateBefore i v).st t
       (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩
   have hi := engine_attInventory S P rho hn v i
   have hclk : AttInventory (AttAvailable clk.seen (clk.st.1 hn)) (clk.st.1 hn).fg := by

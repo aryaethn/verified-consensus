@@ -115,16 +115,19 @@ private theorem actCuts_no_block
 
 omit [DecidableEq V] in
 theorem dutyCuts_block_proposal_origin
-    (v : V) (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (v : V)
+        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
     (hc : Cut.ac l ∈ dutyCuts S P rho hn v nd d)
     (b : (goldilocksNode (S.params (pubOf E) hn)).Blk) (hb : l.call = .block b) :
     ∃ s hs, d = .propose s hs ∧ rho.ownKey v ∈ rho.sel (.proposer s) ∧
       Cut.ac l ∈ releaseCuts S P rho hn (rho.ownKey v)
-        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1, nd.seen⟩
+        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1,
+            nd.seen⟩
         (rho.signedCandidate v d
-          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).2) := by
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+              d).2) := by
   classical
   rw [dutyCuts_eq] at hc
   split at hc
@@ -141,7 +144,8 @@ theorem dutyCuts_block_proposal_origin
 
 omit [DecidableEq V] in
 theorem dutiesCuts_block_proposal_origin
-    (v : V) (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (v : V)
+        (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
     (hc : Cut.ac l ∈ dutiesCuts S P rho hn v nd ds)

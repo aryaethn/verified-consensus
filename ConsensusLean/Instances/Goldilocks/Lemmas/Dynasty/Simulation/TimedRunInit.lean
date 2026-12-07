@@ -28,7 +28,7 @@ theorem projectedTrace_init (y : Fin (Fintype.card V)) :
   change _ = Goldilocks.Node.initWith _
     ((rho.initWorld (rho.key y)).st.1 hn).node.ac
   dsimp only [Model.Run.initWorld, protoOf, compiled, compile, withMempool,
-    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
     Goldilocks.NodeAsChainShape.familyOps]
   rfl
 

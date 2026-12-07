@@ -32,7 +32,8 @@ theorem held_att_in_view_at (v : V) (i : Nat) {B : Blk (S.params (pubOf E) hn)}
 
 omit [DecidableEq V] in
 /-- Slashable pairs in actual engine views convict at least their distinct signer keys. -/
-theorem convicted_count {A : Set (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+theorem convicted_count
+    {A : Set (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (W : Finset (Fin (Fintype.card V)))
     (hw : ∀ k ∈ W, ∃ a b : FG.Att (Fintype.card V),
       attObj a ∈ A ∧ attObj b ∈ A ∧ a.val = k ∧ FG.slashable a b) :

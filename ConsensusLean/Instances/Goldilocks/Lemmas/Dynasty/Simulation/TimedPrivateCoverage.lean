@@ -110,7 +110,8 @@ theorem enginePrivateTick_eq_nil_of_no_admission (v : V) t
       rw (config := { transparency := .default }) [hprop]
       rfl
     refine privateDuties_eq_nil_of_no_admission S P rho hn v _
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t) ?_ hsel ?_ ?_ hds
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t) ?_ hsel ?_
+          ?_ hds
     · rw [hlist]
       intro d hm
       change d ∈ ([.poll t.toNat, .poll t.toNat, .pollPropose t.toNat,

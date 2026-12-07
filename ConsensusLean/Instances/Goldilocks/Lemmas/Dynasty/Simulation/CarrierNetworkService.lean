@@ -31,7 +31,8 @@ theorem publication_carrier_accepted_before (hv : rho.ExecutionValid)
     {w : V} (hsb : s ≤ b) (hcut : dl b ≤ cut) (hhor : dl b ≤ rho.point.horizon)
     (hh : rho.point.HonestAt w (dl b)) (hawake : rho.point.AwakeOnClosed w b (dl b))
     {r : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e) (hread : dl b < e.time) (hdeadline : dl b < d)
     {U : Set (Blk (S.params (pubOf E) hn))} (hU : Goldilocks.Coherent U)
     (hsrc : (stateAt S P rho hn v i).fg.tree ⊆ U)

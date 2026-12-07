@@ -57,7 +57,8 @@ theorem received_attestation_time (hv : rho.ExecutionValid) {v : V} {i : Nat}
 /-- Strictly earlier network clocks give strictly earlier engine events,
 including the delivery/tick ordering at equal times. -/
 theorem event_before_of_time_lt (hv : rho.ExecutionValid) {i r : Nat}
-    {e f : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e f : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (hf : rho.events[r]? = some f)
     (ht : e.time < f.time) : i < r := by
   by_contra h

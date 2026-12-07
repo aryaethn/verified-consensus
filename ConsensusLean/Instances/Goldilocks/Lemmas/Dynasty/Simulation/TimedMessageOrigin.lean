@@ -103,7 +103,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 omit [DecidableEq V] in
-private theorem nm_act (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+private theorem nm_act
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
     NoMessage (actCuts S P hn st d) := by
   cases d with

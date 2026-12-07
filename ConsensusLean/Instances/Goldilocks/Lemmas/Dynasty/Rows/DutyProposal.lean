@@ -31,7 +31,7 @@ private theorem restartTime_origin (y : Fin (Fintype.card V)) (k : Nat) :
       (rho.ownKey (rho.key y)) (fun r => decide (rho.ownKey (rho.key y) ∈ rho.sel r))
       (rho.voteIO (rho.key y))).1 hn).node.ac.restartTime = ⊥
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     change (S.vote.installVote
       (fun r => decide (rho.ownKey (rho.key y) ∈ rho.sel r))

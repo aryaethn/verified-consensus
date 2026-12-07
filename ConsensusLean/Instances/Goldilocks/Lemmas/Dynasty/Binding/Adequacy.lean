@@ -20,7 +20,7 @@ theorem cut_observations_truncate (S : Setup) (P : ∀ n, PolicyConfig n)
   have prev := truncate_state S (fun n => (P n).toFGPolicy) r hv b (i - 1) (by omega)
   have key : (r.2.truncate b).key = r.2.key := by rw [Model.Run.truncate_eq]
   refine ⟨?_, ?_, ?_⟩
-  · change (((compiled (Shape.unweighted (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy))))
+  · change ((Shape.compiledW (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy))
       (Model.pubOf r.1)).weights.observe i
       ((r.2.truncate b).stateBefore (i - 1) v).st
       ((r.2.truncate b).stateBefore i v).st).reindex (r.2.truncate b).key.symm = _

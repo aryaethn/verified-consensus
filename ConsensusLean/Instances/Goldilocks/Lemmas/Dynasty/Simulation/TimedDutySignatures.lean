@@ -53,9 +53,11 @@ private theorem engineSignsAt_before_next_duty {v : V} {i p : Nat}
     rw (config := { transparency := .default }) [actCuts_poll]
     exact hpoll
   have hds : (∃ t, rho.events[i]? = some (.tick v t) ∧
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? = some (.poll n)) ∨
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? = some
+          (.poll n)) ∨
       ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t)[p]? =
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+            t)[p]? =
           some (.poll n) := by
     rcases hd with ⟨t, he, _, hd⟩ | ⟨t, o, he, hd⟩
     · exact Or.inl ⟨t, he, hd⟩
@@ -99,9 +101,11 @@ including a held row flushed before the current update signs anything. -/
 private theorem engine_poll_att_nativeSignAt {v : V} {i p : Nat} {nd} {n}
     (hc : EngineDutyCut S P rho v i p nd)
     (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? = some (.poll n)) ∨
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? =
+            some (.poll n)) ∨
       ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t)[p]? =
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+            t)[p]? =
           some (.poll n))
     (hsel : rho.ownKey v ∈ rho.sel .poll) {q : Nat} {a : FG.Att (Fintype.card V)}
     (hq : (pollCuts (S.release (pubOf E)) (nd.st.1 hn))[q]? =
@@ -139,9 +143,11 @@ identity. No honesty premise is needed for this local-client case. -/
 theorem engine_poll_att_native_unforgeable {v : V} {i p : Nat} {nd} {n}
     (hc : EngineDutyCut S P rho v i p nd)
     (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? = some (.poll n)) ∨
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? =
+            some (.poll n)) ∨
       ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t)[p]? =
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+            t)[p]? =
           some (.poll n))
     (hsel : rho.ownKey v ∈ rho.sel .poll) {q : Nat} {a : FG.Att (Fintype.card V)}
     (hq : (pollCuts (S.release (pubOf E)) (nd.st.1 hn))[q]? =
@@ -155,7 +161,8 @@ theorem engine_poll_att_native_unforgeable {v : V} {i p : Nat} {nd} {n}
 /-- A signed row already in the duty's causal store has a native signature
 strictly before the duty, even if its release was earlier in this event. -/
 theorem engine_seen_att_nativeSignAt (hv : rho.ExecutionValid) {v u : V}
-    {i p : Nat} {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)}
+    {i p : Nat}
+        {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)}
     (hc : EngineDutyCut S P rho v i p nd)
     (hu : u ∉ rho.faultyAt (rho.cutTime (i + 1)))
     {a : FG.Att (Fintype.card V)} (ha : a.val = rho.ownKey u)

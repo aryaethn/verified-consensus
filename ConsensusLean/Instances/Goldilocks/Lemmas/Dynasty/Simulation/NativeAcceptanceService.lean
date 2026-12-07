@@ -26,7 +26,8 @@ private theorem nativeCutMap_eq_length (i : Nat) :
 /-- Every micro-cut before an event's post-boundary has clock at most that
 event's clock, even when the next event is much later. -/
 theorem nativeTrace_time_before_post_event (hv : rho.ExecutionValid) {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) {q : Nat}
     (hq : q < nativeCutMap S P rho hn (i + 1)) :
     (nativeTrace S P rho hn).time q ≤ e.time := by
@@ -49,7 +50,8 @@ theorem nativeTrace_time_before_post_event (hv : rho.ExecutionValid) {i : Nat}
 terminal cut. No call by the reader at the observation is required. -/
 theorem post_held_carrier_before_cut (hv : rho.ExecutionValid)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {t d D : Time}
-    {ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea) (hsourceTime : ea.time < D)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v (a + 1)).fg.tree o)
@@ -66,7 +68,8 @@ theorem post_held_carrier_before_cut (hv : rho.ExecutionValid)
     ∃ k < j, (nativeACTrace S P rho hn).AcceptAt y k B ∧
       (nativeACTrace S P rho hn).time k < D := by
   have before {i : Nat}
-      {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+      {e : Model.Event V
+          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
       (he : rho.events[i]? = some e) (ht : e.time < D) :
       nativeCutMap S P rho hn (i + 1) ≤ j := by
     by_contra! h
@@ -96,7 +99,8 @@ arbitrary-cut transport. -/
 theorem post_published_carrier_ready_before_cut (hv : rho.ExecutionValid)
     {g : Time} (hnet : rho.log.PSync rho.point g)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {t τ D c : Time}
-    {ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea) (hsourceTime : ea.time < D)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v (a + 1)).fg.tree o)

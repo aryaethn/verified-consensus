@@ -40,7 +40,8 @@ theorem scheduled_proposal_native_call (hv : rho.ExecutionValid) {v : V} {i s : 
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame := by
   let t := (S.params (pubOf E) hn).ts s
   let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock (rho.stateBefore i v).st t
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        (rho.stateBefore i v).st t
       (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩
   let pre := proposalPrefix S P rho v i t
   have hpre : pre = (rho.runDuties v clk
@@ -74,7 +75,8 @@ theorem scheduled_proposal_native_call (hv : rho.ExecutionValid) {v : V} {i s : 
     rw [dutiesCuts_cons S P rho hn v pre (.propose s hs)]
     rw [dutyCuts_eq S P rho hn v pre (.propose s hs)]
     have hrole : rho.ownKey v ∈ rho.sel
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.propose s hs)) := hsel
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role
+            (.propose s hs)) := hsel
     rw [ite_eq_left hrole]
     rw [actCuts_propose, proposalCuts_eq]
     simp only [List.nil_append, List.append_assoc, List.cons_append]
@@ -120,25 +122,26 @@ omit [DecidableEq V] in
 private theorem act_now
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
-    (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn).envelope.now =
+    (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
+        hn).envelope.now =
       (st.1 hn).envelope.now := by
   cases d with
   | act s k => rfl
   | propose s hs =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact congrArg Prod.snd (propose_identity _ _ _ s)
   | pollPropose t =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact congrArg Prod.snd (nodeTick_identity _ _ _)
   | poll t =>
     dsimp only [protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact congrArg Prod.snd (pollBatch_identity _ _ (t : Time))

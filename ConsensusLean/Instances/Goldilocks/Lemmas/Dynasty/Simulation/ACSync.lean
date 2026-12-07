@@ -25,7 +25,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (hn : 1 ≤ Fintype.card V)
 
 private theorem source_prefix_time (hv : rho.ExecutionValid) {a : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[a]? = some e) {k : Nat}
     (hk : k < nativeCutMap S P rho hn (a + 1)) :
     (nativeTrace S P rho hn).time k ≤ e.time := by
@@ -45,7 +46,8 @@ private theorem source_prefix_time (hv : rho.ExecutionValid) {a : Nat}
     exact le_rfl
 
 private theorem source_post_tree_in_universe (hv : rho.ExecutionValid) {a : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[a]? = some e) (x : Fin (Fintype.card V))
     (hx : rho.key x ∉ rho.faultyAt e.time) :
     (stateAt S P rho hn (rho.key x) (a + 1)).fg.tree ⊆

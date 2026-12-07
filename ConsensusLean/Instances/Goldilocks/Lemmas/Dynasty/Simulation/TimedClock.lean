@@ -60,7 +60,8 @@ theorem lastClock_of_deliver (hv : rho.ExecutionValid) (v : V) {i : Nat}
 /-- Every completed local event leaves the clock at the event time, including
 deliveries, which do not themselves write the clock. -/
 theorem now_after_local_event (hv : rho.ExecutionValid) {v : V} {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (hev : e.node = v) :
     (stateAt S P rho hn v (i + 1)).envelope.now = e.time := by
   rw [now_eq_lastClock, lastClock_succ, he]

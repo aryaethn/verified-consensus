@@ -63,7 +63,7 @@ theorem heightEvents_cases {n : Nat} {App : Type} (gp : FG.FGParams)
   unfold heightEvents
   dsimp only
   split_ifs with hj ht
-  · exact Or.inl ⟨hj, by simp⟩
+  · exact Or.inl ⟨hj, by simp [FG.FGParams.KW]⟩
   · exact Or.inr (Or.inl ⟨hj, ht.1, ht.2, rfl⟩)
   · exact Or.inr (Or.inr ⟨hj, ht, rfl⟩)
 

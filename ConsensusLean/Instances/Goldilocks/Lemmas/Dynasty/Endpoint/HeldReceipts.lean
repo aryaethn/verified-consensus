@@ -189,11 +189,12 @@ private theorem act_hasReceipts
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : HasReceipts S P hn st) :
-    HasReceipts S P hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    HasReceipts S P hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [HasReceipts, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps, NodeAsChainShape.propose]
@@ -201,14 +202,14 @@ private theorem act_hasReceipts
   | act s k => exact h
   | pollPropose t =>
     dsimp only [HasReceipts, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps, NodeAsChainShape.nodeTick]
     split <;> exact h
   | poll t =>
     dsimp only [HasReceipts, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact AsChainShape.pollBatch_heldReceipts _ _ (t : Time) h
@@ -221,7 +222,8 @@ theorem engine_heldReceipts (v : V) (i : Nat) :
     intro w hw e v
     have hr : ∀ st o hs, HasReceipts S P hn st →
         HasReceipts S P hn
-          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) := by
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+              hs) := by
       intro st o hs h
       exact AsChainShape.recordOwn_heldReceipts (st.1 hn) hs o h
     cases e with

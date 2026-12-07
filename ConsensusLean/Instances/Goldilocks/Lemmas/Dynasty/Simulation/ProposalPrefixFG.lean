@@ -100,13 +100,14 @@ theorem dutyStep_poll_ticked (v : V)
     ((rho.dutyStep v nd (.poll t)).1.st.1 hn).envelope.ticked = false := by
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from hsel)]
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+        hsel)]
   apply Model.releaseAll_invariant
     (fun st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State =>
       (st.1 hn).envelope.ticked = false) rho.hash (rho.ownKey v)
   · intro st o hs _ h
     exact (recordOwn_ticked (st.1 hn) o hs).trans h
-  · dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+  · dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact (pollBatch_quiet _ _ (t : Time) ht hd).2
@@ -128,12 +129,13 @@ theorem leading_dutiesCuts (v : V)
     dutiesCuts_cons, dutiesCuts_nil, List.append_nil]
   rw (config := { transparency := .default }) [dutyCuts_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.pollPropose t)) from hsel),
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.pollPropose t))
+        from hsel),
     actCuts_pollPropose]
   have hc : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act
       (rho.dutyStep v (rho.dutyStep v nd (.poll t)).1 (.poll t)).1.st
       (.pollPropose t)).2 = [] := by
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     rfl
@@ -144,7 +146,8 @@ theorem leading_dutiesCuts (v : V)
 theorem leading_dutiesCuts_no_fg (hv : rho.ExecutionValid) (v : V) (i : Nat) (t : Time)
     (l : FGLabel (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V))) :
     let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock (rho.stateBefore i v).st t
+      ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+          (rho.stateBefore i v).st t
         (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩
     Cut.fg l ∉ dutiesCuts S P rho hn v clk
       [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat] := by
@@ -163,7 +166,8 @@ theorem leading_dutiesCuts_no_fg (hv : rho.ExecutionValid) (v : V) (i : Nat) (t 
 theorem proposalPrefix_fg (hv : rho.ExecutionValid) (v : V) (i : Nat) (t : Time) :
     ((proposalPrefix S P rho v i t).st.1 hn).fg = (stateAt S P rho hn v i).fg := by
   let clk : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock (rho.stateBefore i v).st t
+    ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
+        (rho.stateBefore i v).st t
       (Model.mempool rho.inbox v t), (rho.stateBefore i v).seen⟩
   have ht : (clk.st.1 hn).envelope.ticked = false := rfl
   have hd : (clk.st.1 hn).envelope.fgDue = false :=

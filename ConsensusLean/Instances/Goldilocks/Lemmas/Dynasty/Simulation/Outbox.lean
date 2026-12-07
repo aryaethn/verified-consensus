@@ -205,13 +205,15 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 omit [DecidableEq V] in
 /-- An own attestation emitted by the native poll survives candidate-role filtering. -/
 theorem poll_att_candidate (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (t : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
     (ha : a.val = rho.ownKey v)
     (he : (.att (encodeAtt a), []) ∈
       (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2) :
     attObj a ∈ rho.signedCandidate v (.poll t)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.poll t)).2 := by
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.poll t)).2 := by
   have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).candidateRole
       (.poll t) (.data (.att (encodeAtt a))) = .poll := by
     change (S.vote.candidateRole (Fintype.card V) (.poll t) (.data (.att _))).getD .poll = _
@@ -220,7 +222,7 @@ theorem poll_att_candidate (v : V)
     rfl
   apply rho.mem_signedCandidate.mpr
   refine ⟨.data (.att (encodeAtt a)), [], ?_, hsel, ?_, ?_⟩
-  · dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+  · dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact List.mem_map.mpr ⟨(.att (encodeAtt a), []), he, rfl⟩
@@ -250,7 +252,8 @@ private theorem release_free {pub : Model.Public} {Out : Type} {Q : Model.Protoc
 omit [DecidableEq V] in
 /-- Native poll publication puts every emitted own attestation into the release list. -/
 theorem poll_att_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (t : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
     (ha : a.val = rho.ownKey v)
     (he : (.att (encodeAtt a), []) ∈
@@ -259,7 +262,8 @@ theorem poll_att_released (v : V)
   have hc := poll_att_candidate S P rho hn v nd t hsel a ha he
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from hsel)]
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+        hsel)]
   apply release_free _ _ _ _ hc rfl
   intro held
   rfl
@@ -267,7 +271,8 @@ theorem poll_att_released (v : V)
 omit [DecidableEq V] in
 /-- A released native poll attestation is available to the following duty. -/
 theorem poll_att_seen (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (t : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
     (ha : a.val = rho.ownKey v)
     (he : (.att (encodeAtt a), []) ∈
@@ -277,7 +282,8 @@ theorem poll_att_seen (v : V)
   apply Model.mem_closure_of_mem
   unfold Model.Run.dutyStep at hm ⊢
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from hsel)] at hm ⊢
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+        hsel)] at hm ⊢
   rw [Model.releaseAll_seen]
   exact List.mem_append_right _ hm
 

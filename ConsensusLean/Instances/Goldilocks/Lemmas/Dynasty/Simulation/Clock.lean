@@ -38,7 +38,9 @@ omit [DecidableEq V] in
 private theorem record_identity (k t)
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) o hs
     (h : Identity S P hn k t st) :
-    Identity S P hn k t ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) :=
+    Identity S P hn k t
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+        hs) :=
   (recordOwn_identity (st.1 hn) o hs).trans h
 
 omit [DecidableEq V] in
@@ -46,24 +48,25 @@ private theorem act_identity (k t)
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Identity S P hn k t st) :
-    Identity S P hn k t ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    Identity S P hn k t
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   cases d with
   | act s r => exact h
   | propose s hs =>
     dsimp only [Identity, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact (propose_identity _ _ _ s).trans h
   | pollPropose u =>
     dsimp only [Identity, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact (nodeTick_identity _ _ _).trans h
   | poll u =>
     dsimp only [Identity, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact (pollBatch_identity _ _ (u : Time)).trans h
@@ -127,7 +130,8 @@ theorem now_eq_lastClock (v : V) (i : Nat) :
 /-- A node's retained clock is bounded by the current event time on a valid schedule.
 Unlike clock equality, this transport needs time ordering and nonnegative event times. -/
 theorem now_le_event (hv : rho.ExecutionValid) (v : V) {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) : (stateAt S P rho hn v i).envelope.now ≤ e.time := by
   rw [now_eq_lastClock]
   have bound : ∀ j ≤ i, lastClock S P rho v j ≤ e.time := by

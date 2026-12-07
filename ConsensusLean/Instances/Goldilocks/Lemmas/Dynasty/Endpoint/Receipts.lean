@@ -276,11 +276,12 @@ private theorem act_keeps_receipts
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Keeps S P hn rs st) :
-    Keeps S P hn rs ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    Keeps S P hn rs
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Keeps, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps, NodeAsChainShape.propose]
@@ -288,14 +289,14 @@ private theorem act_keeps_receipts
   | act s k => exact h
   | pollPropose t =>
     dsimp only [Keeps, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps, NodeAsChainShape.nodeTick]
     split <;> exact h
   | poll t =>
     dsimp only [Keeps, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simpa only [AsChainShape.nodeOps, AsChainShape.pollBatch_consumed] using h
@@ -303,12 +304,14 @@ private theorem act_keeps_receipts
 /-- A reader never loses a consumed receipt when the actual engine advances. -/
 theorem step_keeps_receipts
     (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V) :
+    (e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V) :
     ((w v).st.1 hn).consumed.IsPrefix ((rho.step w e v).st.1 hn).consumed := by
   let rs := ((w v).st.1 hn).consumed
   have hr : ∀ st o hs, Keeps S P hn rs st →
       Keeps S P hn rs
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+            hs) := by
     intro st o hs h
     exact h.trans (AsChainShape.recordOwn_consumed_prefix (st.1 hn) hs o)
   have ha := act_keeps_receipts S P hn rs

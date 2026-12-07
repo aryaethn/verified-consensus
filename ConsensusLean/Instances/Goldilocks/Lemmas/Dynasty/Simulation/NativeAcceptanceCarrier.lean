@@ -81,7 +81,9 @@ universe, and the carrier stamp is the acceptance clock. -/
 theorem nativeACTrace_acceptance_carrier (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
     (hc : (nativeACTrace S P rho hn).AcceptAt y k B) :
-    ∃ (i : Nat) (e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object),
+    ∃ (i : Nat)
+        (e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object),
       rho.events[i]? = some e ∧ e.node = rho.key y ∧
       e.time = (nativeACTrace S P rho hn).time k ∧
       ∃ p : Option (Wire (Fintype.card V) S.vote),

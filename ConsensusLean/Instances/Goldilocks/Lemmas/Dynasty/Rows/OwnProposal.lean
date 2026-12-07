@@ -352,18 +352,21 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
-private abbrev Forms (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+private abbrev Forms
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
   NativeForms (goldilocksNode (S.params (pubOf E) hn)).genesisPayload (st.1 hn)
 
 omit [DecidableEq V] in
-private theorem forms_act (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+private theorem forms_act
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Forms S P hn st) :
-    Forms S P hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    Forms S P hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Forms, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps]
@@ -373,7 +376,7 @@ private theorem forms_act (st : (protoOf (compiled (Shape.unweighted (AsChainSha
   | act s k => exact h
   | pollPropose t =>
     dsimp only [Forms, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps]
@@ -381,18 +384,21 @@ private theorem forms_act (st : (protoOf (compiled (Shape.unweighted (AsChainSha
     split <;> exact ⟨h.reach, h.pool, h.held⟩
   | poll t =>
     dsimp only [Forms, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact forms_pollBatch _ _ (t : Time) h
 
 omit [DecidableEq V] in
-private theorem forms_record (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+private theorem forms_record
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) hs
     (h : Forms S P hn st) :
-    Forms S P hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) := by
+    Forms S P hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+        hs) := by
   dsimp only [Forms, protoOf, compiled, compile, withMempool,
-    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
     Goldilocks.NodeAsChainShape.familyOps]
   exact forms_recordOwn _ o hs h
 
@@ -411,7 +417,8 @@ private theorem forms_tick
 omit [DecidableEq V] in
 private theorem forms_deliver
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (t : Time)
+    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+        (t : Time)
     (h : Forms S P hn nd.st) :
     Forms S P hn (rho.deliver nd v o t).1.st := by
   apply rho.deliver_invariant (Forms S P hn) nd v o t

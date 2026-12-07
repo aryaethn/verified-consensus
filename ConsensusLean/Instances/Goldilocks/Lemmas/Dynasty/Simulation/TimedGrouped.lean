@@ -23,7 +23,9 @@ include hnodes htimes hevents hpositions hlabels
 theorem nativeTrace_event_group (hv : rho.ExecutionValid)
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
-    {i a : Nat} {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {i a : Nat}
+        {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (ha : a < (timedCutsAt S P rho hn e.node i).length)
     (hs : nativeSegmentStart S P rho hn i a = a) :
     ∃ tag, tr.GroupAtWith

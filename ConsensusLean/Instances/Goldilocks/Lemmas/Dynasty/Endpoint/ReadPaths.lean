@@ -8,7 +8,7 @@ namespace Consensus.Goldilocks.Dynasty
 /-- An actual passed opening event supplies the exact predecessor-log and
 installed-pair witnesses required by accountable safety. -/
 theorem opening_event_witness {V : Type} [Fintype V]
-    {sys : System V} {M : Valset.Policy (Valset.Slot V)} {I : Valset.Interface sys}
+    {sys : WSystem V} {M : Valset.Policy (Valset.Slot V)} {I : Valset.Interface sys}
     (r : sys.Run) (v : V) (i c : Nat)
     (hc : c ≤ i) (e : Valset.TestEvent V) (he : e ∈ I.events r v c)
     (predecessor : e.preState = I.commitLog r e.candidate.dropLast)

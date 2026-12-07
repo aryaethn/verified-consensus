@@ -130,7 +130,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (hn : 1 ≤ Fintype.card V)
 
 omit [DecidableEq V] in
-private theorem nfb_act st (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
+private theorem nfb_act st
+    (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty) :
     NoFGBlock (actCuts S P hn st d) := by
   classical
   cases d with
@@ -146,7 +147,8 @@ private theorem nfb_act st (d : (protoOf (compiled (Shape.unweighted (AsChainSha
 omit [DecidableEq V] in
 private theorem releaseCuts_fg_origin key nd cs B acc
     (hc : .fg (.block B acc) ∈ releaseCuts S P rho hn key nd cs) :
-    ∃ o ∈ cs, ∃ post : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E),
+    ∃ o ∈ cs, ∃ post : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E),
       .fg (.block B acc) ∈ recordOwnCuts (post.st.1 hn) o (Model.digests rho.hash o) := by
   induction cs generalizing nd with
   | nil => rw [releaseCuts_nil] at hc; cases hc
@@ -165,9 +167,11 @@ theorem dutyCuts_fg_proposal_origin v nd d B acc
     (hc : .fg (.block B acc) ∈ dutyCuts S P rho hn v nd d) :
     ∃ s hs, d = .propose s hs ∧ rho.ownKey v ∈ rho.sel (.proposer s) ∧
       .fg (.block B acc) ∈ releaseCuts S P rho hn (rho.ownKey v)
-        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1, nd.seen⟩
+        ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1,
+            nd.seen⟩
         (rho.signedCandidate v d
-          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).2) := by
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+              d).2) := by
   rw [dutyCuts_eq] at hc
   split at hc
   · rename_i hsel
@@ -211,10 +215,12 @@ theorem native_proposal_release_input (v : V)
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (s : Nat) (hs : 0 < s) (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) l
     (hc : .ac l ∈ releaseCuts S P rho hn (rho.ownKey v)
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).1,
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.propose s hs)).1,
         nd.seen⟩
       (rho.signedCandidate v (.propose s hs)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).2))
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+            (.propose s hs)).2))
     (B : (goldilocksNode (S.params (pubOf E) hn)).Blk) (hb : l.call = .block B) :
     B.input = encodeTxs nd.st.2 := by
   obtain ⟨o, ho, post, hp⟩ := releaseCuts_block_origin S P rho hn _ _ _ l hc

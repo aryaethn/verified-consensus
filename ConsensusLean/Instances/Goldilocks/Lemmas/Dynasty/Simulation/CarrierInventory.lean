@@ -21,7 +21,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 /-- Both parts of the publisher inventory are threaded through the same actual
 node, so a ready queue is never paired with another prefix's holdings. -/
 def ForwardInventory
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) : Prop :=
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :
+        Prop :=
   WrappersAccounted (sp := S.params (pubOf E) hn)
       (fun c => c ∈ nd.seen.flatMap Model.Obj.parts) (nd.st.1 hn).envelope ∧
     PendingReady nd.seen (pendingWrappers (nd.st.1 hn).envelope)
@@ -63,13 +64,13 @@ theorem duty_forwardInventory (v : V)
     split
     · apply release_forwardInventory S P rho hn
       · dsimp only [protoOf, compiled, compile, withMempool,
-          AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+          Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
           Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         exact (propose_forwardInventory (sp := S.params (pubOf E) hn)
           nd.seen (nd.st.1 hn) _ _ s h.1 h.2).1
       · dsimp only [protoOf, compiled, compile, withMempool,
-          AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+          Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
           Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         exact (propose_forwardInventory (sp := S.params (pubOf E) hn)
@@ -81,7 +82,7 @@ theorem duty_forwardInventory (v : V)
     split
     · apply release_forwardInventory S P rho hn
       · dsimp only [protoOf, compiled, compile, withMempool,
-          AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+          Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
           Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         change WrappersAccounted (sp := S.params (pubOf E) hn)
@@ -95,7 +96,7 @@ theorem duty_forwardInventory (v : V)
         rw [wrappersAccounted_iff, pendingWrappers_eq] at hi
         exact hi
       · dsimp only [protoOf, compiled, compile, withMempool,
-          AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+          Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
           Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         simpa only [pendingWrappers_eq, AsChainShape.nodeOps] using
@@ -116,20 +117,20 @@ theorem duties_forwardQueueCanonical (v : V)
     | act s k => exact hi
     | propose s hs =>
       dsimp only [protoOf, compiled, compile, withMempool,
-        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
         Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       exact propose_forwardQueueCanonical _ _ _ s hi
     | pollPropose t =>
       dsimp only [protoOf, compiled, compile, withMempool,
-        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
         Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       simpa only [forwardQueueCanonical_iff, AsChainShape.nodeOps] using
         nodeTick_forwardQueueCanonical (st.1 hn) (S.sign (pubOf E)) (S.release (pubOf E)) hi
     | poll t =>
       dsimp only [protoOf, compiled, compile,
-        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
         Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       exact pollBatch_forwardQueueCanonical _ _ (t : Time)
@@ -287,7 +288,8 @@ theorem receipt_pending_released (hv : rho.ExecutionValid) (v : V) (i : Nat)
     (hc : c ∈ pendingWrappers (AsChainShape.process (stateAt S P rho hn v i) o
       (Model.digests rho.hash o)).envelope) : c ∈ rho.releasesAt i := by
   let nd := rho.stateBefore i v
-  let processed : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
+  let processed : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process nd.st o
       (Model.digests rho.hash o),
       List.append (α := Wire (Fintype.card V) S.vote) nd.seen [o]⟩

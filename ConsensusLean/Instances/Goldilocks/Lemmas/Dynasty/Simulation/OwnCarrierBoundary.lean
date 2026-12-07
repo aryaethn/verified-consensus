@@ -88,7 +88,7 @@ theorem proposalDuty_identity (v : V)
     · intro st o hd _ h
       exact (recordOwn_identity (st.1 hn) o hd).trans h
     · dsimp only [protoOf, compiled, compile, withMempool,
-        AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+        Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
         Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       exact propose_identity _ _ _ _
@@ -201,7 +201,8 @@ theorem scheduled_recording_carrier_source (hv : rho.ExecutionValid)
       (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs) := by
     rw (config := { transparency := .default }) [dutyCuts_eq,
       ite_eq_left (show rho.ownKey v ∈ rho.sel
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.propose s hs)) from hsel)]
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.propose s hs))
+          from hsel)]
     dsimp only
     apply List.mem_append_right
     rw (config := { transparency := .default }) [hcand, releaseCuts_cons]

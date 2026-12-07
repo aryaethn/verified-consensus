@@ -22,7 +22,8 @@ theorem own_proposal_duty_cuts (v : V)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (B : Blk (S.params (pubOf E) hn))
     (hcand : rho.signedCandidate v (.propose s hs)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).2 =
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.propose s hs)).2 =
       [blockObj (S.params (pubOf E) hn) B])
     (hg : Model.releasable nd.seen (blockObj (S.params (pubOf E) hn) B) = true ∧
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
@@ -39,7 +40,8 @@ theorem own_proposal_duty_cuts (v : V)
   classical
   dsimp only
   rw (config := { transparency := .default }) [dutyCuts_eq, ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.propose s hs)) from hsel)]
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.propose s hs))
+        from hsel)]
   rw (config := { transparency := .default }) [actCuts_propose]
   dsimp only
   rw (config := { transparency := .default }) [hcand, releaseCuts_cons]
@@ -68,7 +70,8 @@ theorem own_proposal_candidate (v : V)
     let B : Blk sp := ⟨taggedRoot sp.genesisRoot (rho.hash h), some d.head.root,
       s, rho.ownKey v, encodeTxs nd.st.2, atts, p⟩
     rho.signedCandidate v (.propose s hs)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).2 =
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.propose s hs)).2 =
       [blockObj sp B] := by
   rw [proposal_candidates S P rho hn v nd s hs hsel]
   unfold NodeAsChainShape.propose
@@ -84,7 +87,8 @@ theorem own_proposal_duty_accept (v : V)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (B : Blk (S.params (pubOf E) hn))
     (hcand : rho.signedCandidate v (.propose s hs)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).2 =
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.propose s hs)).2 =
       [blockObj (S.params (pubOf E) hn) B])
     (hg : Model.releasable nd.seen (blockObj (S.params (pubOf E) hn) B) = true ∧
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
@@ -102,13 +106,13 @@ theorem own_proposal_duty_accept (v : V)
   simp only [List.singleton_append, List.getElem?_cons_succ]
   have hfg : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act
       nd.st (.propose s hs)).1.1 hn).fg = (nd.st.1 hn).fg := by
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact propose_fg _ _ _ _
   have hnow : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act
       nd.st (.propose s hs)).1.1 hn).envelope.now = (nd.st.1 hn).envelope.now := by
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact congrArg Prod.snd (propose_identity _ _ _ _)

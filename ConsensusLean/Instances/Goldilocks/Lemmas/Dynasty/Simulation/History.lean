@@ -145,43 +145,50 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
       some st' → Q st')
   (hat : ∀ st a, Q st → Q { st with toStore := st.toStore.onAttestation a })
 
-private abbrev AtStore (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+private abbrev AtStore
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
   Q (st.1 hn).fg
 
 include hat in
 omit [DecidableEq V] in
-private theorem act_keeps (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+private theorem act_keeps
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : AtStore S P hn Q st) :
-    AtStore S P hn Q ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    AtStore S P hn Q
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [AtStore, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simpa only [AsChainShape.nodeOps, propose_fg] using h
   | act s k => exact h
   | pollPropose t =>
     dsimp only [AtStore, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simpa only [AsChainShape.nodeOps, nodeTick_fg] using h
   | poll t =>
     dsimp only [AtStore, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact pollBatch_keeps Q hat _ _ (t : Time) h
 
 include hb hat in
 /-- A single engine event preserves any local invariant kept by the two store handlers. -/
-theorem step_keeps (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V)
+theorem step_keeps
+    (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+    (e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V)
     (h : Q ((w v).st.1 hn).fg) : Q ((rho.step w e v).st.1 hn).fg := by
   have hrec : ∀ st o hs, AtStore S P hn Q st →
-      AtStore S P hn Q ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) :=
+      AtStore S P hn Q
+          ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+          hs) :=
     fun st o hs h => recordOwn_keeps Q (fun st B st' => hb st st' B) _ o hs h
   cases e with
   | tick u t =>

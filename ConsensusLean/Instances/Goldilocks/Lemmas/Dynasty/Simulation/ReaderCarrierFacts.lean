@@ -119,7 +119,8 @@ theorem carrier_source_stores (hv : rho.ExecutionValid) (v : V) (i : Nat)
 source. They can be the reader's own release, so a delivery-only conclusion
 would incorrectly discard the self-publication branch. -/
 theorem held_source_before_reader (hv : rho.ExecutionValid) {v : V} {r : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e) {o : Wire (Fintype.card V) S.vote} {d : Time}
     (hh : rho.log.Held rho.point v o d) (hd : d < e.time) :
     ∃ i < r, ∃ u ≤ d,
@@ -223,7 +224,8 @@ theorem released_carrier_signer {v : V} {i : Nat} {u : Time}
 service is the reader's own publication or an actual earlier receipt. -/
 theorem carrier_service_reader_accepts (hv : rho.ExecutionValid)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {d t : Time}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
@@ -268,7 +270,8 @@ publication facts, rather than consequences of network holding alone. -/
 theorem carrier_ready_reader_accepts (hv : rho.ExecutionValid)
     {g : Time} (hnet : rho.log.PSync rho.point g)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {t τ c : Time}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
@@ -301,7 +304,8 @@ adoption. Neither source nor reader needs honesty at a fabricated cut time. -/
 theorem carrier_service_honest_reader_accepts (hv : rho.ExecutionValid)
     (hcol : ¬ rho.HashCollision)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {d t T : Time}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)

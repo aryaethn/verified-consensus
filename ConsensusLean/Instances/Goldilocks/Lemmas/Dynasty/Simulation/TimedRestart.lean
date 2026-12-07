@@ -78,7 +78,9 @@ theorem nativeACTrace_restart_at_wake (hv : rho.ExecutionValid)
   exact ⟨_, hr, ht ▸ huw, ht ▸ hwv'⟩
 
 private theorem native_index_eq (hv : rho.ExecutionValid)
-    {i j : Nat} {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {i j : Nat}
+        {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hi : rho.events[i]? = some e) (hj : rho.events[j]? = some e) : i = j := by
   obtain ⟨_, hi'⟩ := List.getElem?_eq_some_iff.mp hi
   obtain ⟨_, hj'⟩ := List.getElem?_eq_some_iff.mp hj

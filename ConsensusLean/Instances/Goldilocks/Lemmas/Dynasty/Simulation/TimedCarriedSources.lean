@@ -71,10 +71,12 @@ private theorem proposal_release_carried_seen (v : V)
     (s : Nat) (hs : 0 < s) (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     {B : Blk (S.params (pubOf E) hn)} {acc : Bool}
     (hc : .fg (.block B acc) ∈ releaseCuts S P rho hn (rho.ownKey v)
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).1,
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.propose s hs)).1,
         nd.seen⟩
       (rho.signedCandidate v (.propose s hs)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).2))
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+            (.propose s hs)).2))
     {a : FG.Att (Fintype.card V)} (ha : a ∈ B.fgPayload) :
     attObj a ∈ Model.closure nd.seen := by
   have hcan := candidate_canonical S P rho hn v nd (.propose s hs)
@@ -105,7 +107,8 @@ private theorem dutyCuts_carried_seen (v : V)
 /-- A carried honest row in an own block call was signed strictly before
 the duty's first native cut, not merely before the end of its event. -/
 theorem engine_carried_att_nativeSignAt (hv : rho.ExecutionValid) {v u : V}
-    {i p : Nat} {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)}
+    {i p : Nat}
+        {nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)}
     (hc : Guard.EngineDutyCut S P rho v i p nd)
     (hu : u ∉ rho.faultyAt (rho.cutTime (i + 1)))
     {d} {B : Blk (S.params (pubOf E) hn)} {acc : Bool}

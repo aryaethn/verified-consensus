@@ -55,7 +55,8 @@ theorem publication_held_ready {g : Time} (hnet : rho.log.PSync rho.point g)
 /-- Network holdings strictly before an actual event are in the reader's
 actual publication view. This does not claim protocol admission. -/
 theorem held_mem_viewIdx (hv : rho.ExecutionValid) {v : V} {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) {o : Wire (Fintype.card V) S.vote} {d : Time}
     (hh : rho.log.Held rho.point v o d) (hd : d < e.time) : o ∈ rho.ViewIdx v i := by
   obtain ⟨u, hud, hs, _⟩ := hh
@@ -85,7 +86,8 @@ theorem held_mem_viewIdx (hv : rho.ExecutionValid) {v : V} {i : Nat}
 observation event, without a canonical execution reconstruction. -/
 theorem publication_mem_ready_view (hv : rho.ExecutionValid) {g : Time}
     (hnet : rho.log.PSync rho.point g) {v w : V} {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) {o : Wire (Fintype.card V) S.vote} {τ c : Time}
     (hrel : rho.releases v o τ) (hhonest : rho.point.HonestAt v τ)
     (hrow : ¬ rho.log.fgAtt o) (hdelay : E.ΔAC ≤ c + 1)

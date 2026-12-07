@@ -26,7 +26,7 @@ theorem replay_pending_length {gp : FGParams} {c : List (FGBlock gp.n)}
     dsimp only
     split_ifs
     · dsimp only [FG.ChainState.advance]
-      simp only [List.length_drop]
+      simp only [List.length_drop, FG.FGParams.KW]
       omega
     · simpa only [FG.ChainState.advance] using post
     · exact post

@@ -62,7 +62,8 @@ theorem proposeAt_flush_identity (v : V)
         rw (config := { transparency := .default })
           [hs, ht, recordOwn_ticked (st.1 hn) o hd]
         exact h
-      · dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      · dsimp only
+          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
           Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         dsimp only [AsChainShape.nodeOps]
@@ -125,17 +126,18 @@ theorem tick_held_released (hv : rho.ExecutionValid) {v : V} {i : Nat} {t : Time
       cases d with
       | act s k => exact hk
       | propose s hs =>
-        dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+        dsimp only
+            [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
           Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         exact (congrArg Prod.fst (propose_identity _ _ _ s)).trans hk
       | pollPropose n =>
-        dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+        dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
           Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         exact (congrArg Prod.fst (nodeTick_identity _ _ _)).trans hk
       | poll n =>
-        dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+        dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
           Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         exact (congrArg Prod.fst (pollBatch_identity _ _ (n : Time))).trans hk
@@ -170,9 +172,10 @@ theorem dutyStep_signed_held (v : V)
     a ∈ ((rho.dutyStep v nd (.poll n)).1.st.1 hn).envelope.held := by
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll n)) from hsel),
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll n)) from
+        hsel),
     releaseAll_held S P rho hn]
-  dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+  dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
     Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
   rw [dite_eq_left hn]
   exact pollCuts_signed_held _ _ (n : Time) hc hr
@@ -181,7 +184,8 @@ omit [DecidableEq V] in
 /-- A deferred signature at an arbitrary scheduled poll survives the rest
 of the duties unless those duties actually publish it. -/
 theorem runDuties_signed_held_or_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) pre post n
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) pre
+        post n
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
     (hkey : a.val = rho.ownKey v)

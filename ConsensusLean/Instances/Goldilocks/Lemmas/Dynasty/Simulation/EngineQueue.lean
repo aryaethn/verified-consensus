@@ -88,7 +88,8 @@ theorem deliver_outbox_due (v : V)
     rw [Goldilocks.Simulation.oneVote_iff]
     exact ⟨by simp only [hq, List.not_mem_nil, false_implies, implies_true], Or.inl hq⟩
   have hp := process_oneVote (nd.st.1 hn) o (Model.digests rho.hash o) hclock hi
-  let processed : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
+  let processed : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process nd.st o
       (Model.digests rho.hash o), nd.seen ++ [o]⟩
   have hnil : ((rho.dutyStep v processed (.poll t.toNat)).1.st.1 hn).envelope.outbox = [] := by
@@ -100,7 +101,8 @@ theorem deliver_outbox_due (v : V)
       dsimp only at he
       rw (config := { transparency := .default }) [he]
       exact hp
-  have hds : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t =
+  have hds : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t
+      =
       [.poll t.toNat] := Goldilocks.Simulation.deliverDuties_eq S t ht
   unfold Model.Run.deliver
   rw [hds]

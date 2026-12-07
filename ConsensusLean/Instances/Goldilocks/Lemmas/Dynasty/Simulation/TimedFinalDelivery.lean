@@ -18,7 +18,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 
 private theorem event_before_boundary (hv : rho.ExecutionValid) {i r : Nat}
     (hr : r ≤ rho.events.length)
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (ht : e.time < rho.cutTime r) : i < r := by
   cases r with
   | zero =>

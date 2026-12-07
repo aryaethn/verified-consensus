@@ -287,7 +287,8 @@ transition is the target's registry-local replay, not an abstract stock check. -
 theorem delivered_ready_at (hv : rho.ExecutionValid) {v : V} {i j : Nat} {t : Time}
     {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t))
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hj : rho.events[j]? = some e) (hbound : t < e.time)
     (b : Blk (S.params (pubOf E) hn))
     (hd : Goldilocks.NodeAsChainShape.canonEvent

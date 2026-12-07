@@ -56,7 +56,7 @@ theorem nativeACTrace_init_pool (x : Fin (Fintype.card V)) (s : Nat) :
   rw [Simulation.nativeACTrace_init_eq, Simulation.nativeTrace_init_eq]
   change (((rho.initWorld (rho.key x)).st.1 hn).node.ac).pool s = []
   dsimp only [Model.Run.initWorld, Model.protoOf, compiled, compile, withMempool,
-    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
     Goldilocks.NodeAsChainShape.familyOps]
   change (S.vote.installVote
     (fun r => decide (rho.ownKey (rho.key x) ∈ rho.sel r))
@@ -71,7 +71,7 @@ theorem nativeACTrace_voteStart (x : Fin (Fintype.card V)) :
   rw [Simulation.nativeACTrace_init_eq, Simulation.nativeTrace_init_eq]
   change AC.VoteStart _ (((rho.initWorld (rho.key x)).st.1 hn).node.ac)
   dsimp only [Model.Run.initWorld, Model.protoOf, compiled, compile, withMempool,
-    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
     Goldilocks.NodeAsChainShape.familyOps]
   change AC.VoteStart _ (S.vote.installVote
     (fun r => decide (rho.ownKey (rho.key x) ∈ rho.sel r))
@@ -121,7 +121,7 @@ theorem nativeACTrace_init_gate (hv : rho.ExecutionValid)
   rw [ha]
   change (((rho.initWorld (rho.key x)).st.1 hn).node.ac).mayVote s = true ↔ _
   dsimp only [Model.Run.initWorld,
-    Model.protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    Model.protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
     Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
   change (S.vote.installVote
     (fun r => decide (rho.ownKey (rho.key x) ∈ rho.sel r))

@@ -60,7 +60,8 @@ private theorem zero_governing_not_bound (S : Goldilocks.AsChainShape.Setup)
     change 0 < total s.snapshot.weights at hpos
     dsimp [s, st, reindexSource, source, Snapshot.reindex, Model.Run.stateBefore] at hpos
     dsimp [Model.Run.initWorld, Model.protoOf, Shape.compiled, Shape.compile,
-      goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.compiledW, Shape.compileW, Shape.unweighted, goldilocks,
+          Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps, nodeOps, Dynasty.Store.init, initial,
       P, zeroConfig, policyRegistry] at hpos
     simp [zeroPolicy, total, mass] at hpos
@@ -71,7 +72,7 @@ theorem run_coverage_requires_supported :
     ∃ (S : Goldilocks.AsChainShape.Setup)
       (r : (WSys (goldilocks S
         (fun n => (zeroConfig.policies (zeroPolicy 1) n).toFGPolicy)) (Fin 1)).Run),
-      (Sys _ (Fin 1)).Valid r ∧ r.2.point.HonestAt 0 (r.2.cutTime 0) ∧
+      (WSys _ (Fin 1)).Valid r ∧ r.2.point.HonestAt 0 (r.2.cutTime 0) ∧
       ∃ s ∈ (interface S (zeroConfig.policies (zeroPolicy 1))).governing r 0 0,
         ¬ Valset.Bound (V := Fin 1) (zeroPolicy 1)
           (interface S (zeroConfig.policies (zeroPolicy 1))) r s := by
@@ -79,10 +80,10 @@ theorem run_coverage_requires_supported :
     { genesisRoot := 0, δt := 1, k := 2, two_le_k := by decide,
       c := 2, two_le_c := by decide, vote := Goldilocks.AsChainShape.stock }
   let F := goldilocks S (fun n => (zeroConfig.policies (zeroPolicy 1) n).toFGPolicy)
-  obtain ⟨rho, hp, _, _, hv, _, _⟩ := Shape.coverage F point (by decide)
-    (by simpa using Equiv.refl (Fin 1)) (extremalSel F point.env)
-    (extremalSel_admits F point.env) 0
-  let r : (Sys F (Fin 1)).Run := ⟨point.env, rho⟩
+  obtain ⟨rho, hp, _, _, hv, _, _⟩ := Shape.coverage (Shape.unweighted F) point (by decide)
+    (by simpa using Equiv.refl (Fin 1)) (extremalSel (Shape.unweighted F) point.env)
+    (extremalSel_admits (Shape.unweighted F) point.env) 0
+  let r : (WSys F (Fin 1)).Run := ⟨point.env, rho⟩
   have honest : rho.point.HonestAt 0 (rho.cutTime 0) := by
     rw [hp]
     exact Finset.notMem_empty _

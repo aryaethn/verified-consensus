@@ -244,31 +244,34 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
-private abbrev Covered (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+private abbrev Covered
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
   WrappersCover (st.1 hn)
 
 omit [DecidableEq V] in
-private theorem act_covered (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+private theorem act_covered
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Covered S P hn st) :
-    Covered S P hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    Covered S P hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Covered, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact wrappersCover_propose _ _ _ s h
   | act s k => exact h
   | pollPropose t =>
     dsimp only [Covered, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact wrappersCover_nodeTick _ _ _ h
   | poll t =>
     dsimp only [Covered, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact wrappersCover_pollBatch _ _ (t : Time) h
@@ -293,11 +296,13 @@ theorem duties_wrappersCover (v : V)
 of validity, honesty, synchrony or collision assumptions. -/
 theorem step_wrappersCover
     (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V)
+    (e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V)
     (h : WrappersCover ((w v).st.1 hn)) :
     WrappersCover ((rho.step w e v).st.1 hn) := by
   have hr : ∀ st o hs, Covered S P hn st → Covered S P hn
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) := by
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) :=
+          by
     intro st o hs h
     change WrappersCover (AsChainShape.recordOwn (st.1 hn) _ hs)
     exact wrappersCover_recordOwn _ _ hs h

@@ -293,24 +293,25 @@ theorem ownAttQueue_act
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : OwnAttQueue (st.1 hn).envelope) :
     OwnAttQueue
-      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn).envelope := by
+      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
+          hn).envelope := by
   cases d with
   | act s k => exact h
   | propose s hs =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact ownAttQueue_propose _ _ _ s h
   | pollPropose t =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact ownAttQueue_nodeTick _ _ _ h
   | poll t =>
     dsimp only [protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact ownAttQueue_pollBatch _ _ (t : Time) h
@@ -391,7 +392,8 @@ theorem engine_ownAttQueue (v : V) (i : Nat) :
 omit [DecidableEq V] in
 /-- The native queue invariant discharges a poll's emitted-attestation signer premise. -/
 theorem poll_att_seen_of_queue (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (t : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
     (hq : OwnAttQueue (nd.st.1 hn).envelope) (a : FG.Att (Fintype.card V))

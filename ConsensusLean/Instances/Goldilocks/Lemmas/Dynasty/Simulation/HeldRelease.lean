@@ -44,9 +44,10 @@ theorem dutyStep_poll_held_or_released (v : V)
   · left
     rw (config := { transparency := .default }) [rho.dutyStep_eq]
     rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from hsel)]
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+          hsel)]
     rw [releaseAll_held S P rho hn]
-    dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact hheld
@@ -81,7 +82,8 @@ theorem dutyStep_held_or_released (v : V)
     rw (config := { transparency := .default }) [rho.dutyStep_eq]
     split
     · rw [releaseAll_held S P rho hn]
-      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      dsimp only
+          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       dsimp only [AsChainShape.nodeOps]

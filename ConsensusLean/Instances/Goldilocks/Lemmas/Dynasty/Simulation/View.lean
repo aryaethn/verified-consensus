@@ -15,7 +15,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
-private abbrev Inventory (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :=
+private abbrev Inventory
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :=
   Published (sp := S.params (pubOf E) hn) (binding := S.vote)
     (fun o => o ∈ Model.closure nd.seen) (nd.st.1 hn).fg
 
@@ -47,7 +48,7 @@ theorem candidate_canonical (v : V)
   | act s k => exact False.elim (List.not_mem_nil hm)
   | pollPropose t =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps] at hm
     simp only [dite_eq_left hn, Option.map_none, Option.toList_none] at hm
     exact False.elim (List.not_mem_nil hm)
@@ -60,7 +61,7 @@ theorem candidate_canonical (v : V)
     cases bad
   | propose s hs =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps] at hm
     rw [dite_eq_left hn] at hm
     obtain ⟨q, hq, he⟩ := Option.mem_map.mp (Option.mem_toList.mp hm)
@@ -70,7 +71,8 @@ theorem candidate_canonical (v : V)
     injection hauth with hk _
     injection hmsg with hhd
     subst hk hhd hcs
-    have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).candidateRole (.propose s hs)
+    have hr : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).candidateRole
+        (.propose s hs)
         (.item ⟨q.1, s, Blocks.encodeTxs nd.st.2, q.2.1⟩) = .proposer s := by
       change (S.vote.candidateRole (Fintype.card V) (.propose s hs) (.item _)).getD
         (.proposer s) = _
@@ -85,26 +87,27 @@ private theorem act_inventory
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Inventory S P hn nd) :
     Inventory S P hn
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1, nd.seen⟩ := by
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1,
+          nd.seen⟩ := by
   cases d with
   | act s k => exact h
   | propose s hs =>
     dsimp only [Inventory, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simp only [AsChainShape.nodeOps, propose_fg]
     exact h
   | pollPropose t =>
     dsimp only [Inventory, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simp only [AsChainShape.nodeOps, nodeTick_fg]
     exact h
   | poll t =>
     dsimp only [Inventory, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact published_pollBatch _ _ (t : Time) h

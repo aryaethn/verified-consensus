@@ -273,7 +273,8 @@ theorem dutiesGossipCuts_signing (v : V) (t : Time)
 /-- A signing micro-cut comes from the actual selected poll of this engine
 event, with its exact duty-prefix state and successful client invocation. -/
 theorem timedCutsAt_signing {i j : Nat}
-    {e : Model.Event V (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (t : Time)
     (C : (goldilocksNode (S.params (Model.pubOf E) hn)).Blk)
     (a : FG.Att (Fintype.card V))

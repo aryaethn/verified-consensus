@@ -194,7 +194,8 @@ theorem engineDeliveryCuts_eq_nil_of_no_admission (v : V) t
   dsimp only at hdut ⊢
   obtain ⟨hds, hg⟩ := no_admission_append hdut
   rw [releaseCuts_eq_nil_of_no_admission S P rho hn _ _ _ hg, List.append_nil]
-  have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t =
+  have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+      t =
       [.poll t.toNat] := Goldilocks.Simulation.deliverDuties_eq S t ht
   rw (config := { transparency := .default })
     [hlist, dutiesCuts_cons, dutiesCuts_nil, List.append_nil] at hds ⊢

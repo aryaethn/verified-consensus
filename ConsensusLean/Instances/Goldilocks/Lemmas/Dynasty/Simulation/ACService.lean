@@ -683,7 +683,8 @@ private theorem delivery_emitting_cut_origin (hv : rho.ExecutionValid)
   · rw [dutiesGossipCuts_eq] at hl
     rcases List.mem_append.mp hl with hl | hl
     · rw (config := { transparency := .default })
-        [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t =
+        [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+            t =
         [.poll t.toNat] from Goldilocks.Simulation.deliverDuties_eq S t
           (hv.in_horizon _ (List.mem_of_getElem? he)).1,
         dutiesCuts_cons, dutiesCuts_nil, List.append_nil] at hl
@@ -1175,7 +1176,8 @@ theorem acceptance_service_before_reader (hv : rho.ExecutionValid)
 No per-receipt clock assumption is added to the service interface. -/
 theorem honest_carrier_service_reader_accepts_before (hv : rho.ExecutionValid)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {d t D : Time}
-    {e ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e) (hea : rho.events[a]? = some ea)
     (hsourceTime : ea.time < D)
     {o : Wire (Fintype.card V) S.vote}

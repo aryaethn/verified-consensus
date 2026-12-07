@@ -130,7 +130,8 @@ noncomputable def engineDutyPrefix (v : V) (i p : Nat) :
         ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process
           (rho.stateBefore i v).st o (Model.digests rho.hash o),
           (rho.stateBefore i v).seen ++ [o]⟩
-        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t).take p)
+        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+            t).take p)
   | _ => []
 
 theorem engineDutyPrefix_tick {v : V} {i p : Nat} {t : Time}
@@ -139,7 +140,8 @@ theorem engineDutyPrefix_tick {v : V} {i p : Nat} {t : Time}
       ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock
         (rho.stateBefore i v).st t (Model.mempool rho.inbox v t),
         (rho.stateBefore i v).seen⟩
-      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t).take p) := by
+      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t).take p) :=
+          by
   simp only [engineDutyPrefix, he]
 
 theorem engineDutyPrefix_deliver {v : V} {i p : Nat} {t : Time} {o}
@@ -151,7 +153,8 @@ theorem engineDutyPrefix_deliver {v : V} {i p : Nat} {t : Time} {o}
         ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process
           (rho.stateBefore i v).st o (Model.digests rho.hash o),
           (rho.stateBefore i v).seen ++ [o]⟩
-        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t).take p) := by
+        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+            t).take p) := by
   simp only [engineDutyPrefix, he]
 
 theorem engineDutyPrefix_length_mono {v : V} {i p q : Nat} {nd}
@@ -170,9 +173,11 @@ theorem engineDutyPrefix_length_mono {v : V} {i p q : Nat} {nd}
 theorem engineDutyCut_native_at {v : V} {i p : Nat} {nd} {d}
     (hc : EngineDutyCut S P rho v i p nd)
     (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? = some d) ∨
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? =
+            some d) ∨
       ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t)[p]? = some d)
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+            t)[p]? = some d)
     {q : Nat} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
     (hq : (dutyCuts S P rho hn v nd d)[q]? = some c) :
     ∃ t, (timedCutsAt S P rho hn v i)[(engineDutyPrefix S P rho hn v i p).length + q]? =
@@ -207,14 +212,17 @@ theorem engineDutyCut_native_at {v : V} {i p : Nat} {nd} {d}
 theorem engineDutyCut_before_next {v : V} {i p : Nat} {nd} {d}
     (hc : EngineDutyCut S P rho v i p nd)
     (hd : (∃ t, rho.events[i]? = some (.tick v t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? = some d) ∨
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t)[p]? =
+            some d) ∨
       ∃ t o, rho.events[i]? = some (.deliver v o t) ∧
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t)[p]? = some d)
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+            t)[p]? = some d)
     {q : Nat} {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
     (hq : (dutyCuts S P rho hn v nd d)[q]? = some c) :
     (engineDutyPrefix S P rho hn v i p).length + q <
       (engineDutyPrefix S P rho hn v i (p + 1)).length := by
-  have local_bound (base : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+  have local_bound
+      (base : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
       (ds : List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
       (hd : ds[p]? = some d)
       (hq : (dutyCuts S P rho hn v (rho.runDuties v base (ds.take p)).1 d)[q]? = some c) :

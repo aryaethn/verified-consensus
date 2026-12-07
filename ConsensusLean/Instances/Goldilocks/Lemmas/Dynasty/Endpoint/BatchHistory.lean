@@ -182,11 +182,12 @@ private theorem act_batchHistory
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : FromBatch S P hn start st) :
-    FromBatch S P hn start ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    FromBatch S P hn start
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [FromBatch, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps, NodeAsChainShape.propose]
@@ -194,14 +195,14 @@ private theorem act_batchHistory
   | act s k => exact h
   | pollPropose t =>
     dsimp only [FromBatch, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps, NodeAsChainShape.nodeTick]
     split <;> exact h
   | poll t =>
     dsimp only [FromBatch, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact h.trans (AsChainShape.pollBatch_batchHistory _ _ (t : Time))
@@ -209,12 +210,14 @@ private theorem act_batchHistory
 /-- Each actual engine event factors into whole ordered block batches and pool updates. -/
 theorem step_batchHistory
     (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V) :
+    (e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (v : V) :
     AsChainShape.BatchHistory ((w v).st.1 hn) ((rho.step w e v).st.1 hn) := by
   let start := (w v).st.1 hn
   have own : ∀ st o hs, FromBatch S P hn start st →
       FromBatch S P hn start
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+            hs) := by
     intro st o hs h
     exact h.trans (AsChainShape.recordOwn_batchHistory (st.1 hn) hs o)
   have initial : FromBatch S P hn start (w v).st := Relation.ReflTransGen.refl

@@ -35,7 +35,7 @@ private theorem candidate_item {v : V}
   | act s k => cases hm'
   | pollPropose t =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps] at hm'
     simp only [dite_eq_left hn, Option.map_none, Option.toList_none] at hm'
     cases hm'
@@ -44,7 +44,7 @@ private theorem candidate_item {v : V}
     cases he
   | propose s hs =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps] at hm'
     rw [dite_eq_left hn] at hm'
     obtain ⟨q, _, he⟩ := Option.mem_map.mp (Option.mem_toList.mp hm')
@@ -148,7 +148,8 @@ private theorem duties_item_unique (v : V)
     · exact ih _ htail ho ho'
 
 omit [DecidableEq V] hn in
-private theorem gossip_not_signed (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+private theorem gossip_not_signed
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (t : Time) {o : Wire (Fintype.card V) S.vote}
     (ho : o ∈ Model.gossipCandidates _ st t) {k s} (ha : o.auth = .signed k (.proposer s)) :
     False := by
@@ -259,7 +260,7 @@ theorem released_proposal_item_unique (hv : rho.ExecutionValid) {v : V}
   have h := (tick_item S P rho hn hv he ho hm ha).1
   have h' := (tick_item S P rho hn hv he ho' hm' ha').1
   apply duties_item_unique S P rho hn v _ _ ?_ h h' hm hm' hs
-  dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+  dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
     Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
   simp only [Skeleton.duties, skeleton, List.flatMap_cons, List.flatMap_nil,
     Skeleton.stepAt, List.append_nil]

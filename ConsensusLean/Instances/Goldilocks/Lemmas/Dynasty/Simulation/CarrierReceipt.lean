@@ -187,7 +187,8 @@ theorem held_accepted_before (v : V) (j : Nat)
 /-- Already-held non-genesis children supply prior indexed acceptance before
 the observation bound, closing the nonfresh branch of carrier receipt. -/
 theorem held_nativeACTrace_before (hv : rho.ExecutionValid) {v : V} {j : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[j]? = some e) {d : Time} (hd : e.time < d)
     (B : Blk (S.params (pubOf E) hn))
     (hg : B.root ≠ (S.params (pubOf E) hn).genesisRoot)

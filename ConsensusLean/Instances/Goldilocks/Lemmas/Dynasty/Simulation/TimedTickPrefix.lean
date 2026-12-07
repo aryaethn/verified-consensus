@@ -58,17 +58,20 @@ omit [DecidableEq V] in
 /-- Poll candidates are data wires, never own proposer-block admissions. -/
 theorem releaseCuts_poll (v : V)
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (u : Nat) :
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (u : Nat) :
     releaseCuts S P rho hn (rho.ownKey v) nd
       (rho.signedCandidate v (.poll u)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st (.poll u)).2) = [] := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st
+            (.poll u)).2) = [] := by
   apply releaseCuts_data
   intro o ho
   obtain ⟨m, cs, hm, _, _, rfl⟩ := rho.mem_signedCandidate.mp ho
-  have ha : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st (.poll u)).2 =
+  have ha :
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st (.poll u)).2 =
       (AsChainShape.pollBatch (S.release (pubOf E)) (st.1 hn) (u : Time)).2.map
         (fun q => (Model.Msg.data q.1, q.2)) := by
-    dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     rfl
@@ -80,7 +83,8 @@ theorem releaseCuts_poll (v : V)
 omit [DecidableEq V] in
 /-- The two leading engine drains have no native cuts after the clock reset. -/
 theorem dutyCuts_poll_before_tick (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (u : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (u : Nat)
     (ht : (nd.st.1 hn).envelope.ticked = false)
     (hd : (nd.st.1 hn).envelope.fgDue = false) :
     dutyCuts S P rho hn v nd (.poll u) = [] := by
@@ -93,7 +97,8 @@ theorem dutyCuts_poll_before_tick (v : V)
 
 omit [DecidableEq V] in
 private theorem dutyStep_poll_ticked (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (u : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (u : Nat)
     (ht : (nd.st.1 hn).envelope.ticked = false)
     (hd : (nd.st.1 hn).envelope.fgDue = false) :
     ((rho.dutyStep v nd (.poll u)).1.st.1 hn).envelope.ticked = false := by
@@ -120,7 +125,7 @@ private theorem dutyStep_poll_ticked (v : V)
           cases congrArg Model.Obj.msg heq
         · rfl
       exact he.trans h
-    · dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    · dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       change (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn)
@@ -152,7 +157,8 @@ theorem engineTickCuts_head (v : V) (t : Time)
       List.nil_append]
     rfl
   rw [hds]
-  let clocked : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
+  let clocked : Model.Node
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
     ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).clock nd.st t
       (Model.mempool rho.inbox v t), nd.seen⟩
   have hct : (clocked.st.1 hn).envelope.ticked = false := rfl
@@ -171,7 +177,8 @@ theorem engineTickCuts_head (v : V) (t : Time)
       dutyCuts_poll_before_tick S P rho hn _ _ _ h1t h1d, List.nil_append,
       dutiesCuts_cons, dutyCuts_eq]
   rw (config := { transparency := .default }) [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.pollPropose t.toNat))
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role
+        (.pollPropose t.toNat))
       from hsel)]
   rw (config := { transparency := .default }) [actCuts_pollPropose, tickCuts_eq,
     dutyStep_poll_now S P rho hn _ _ _ hsel,

@@ -162,10 +162,17 @@ theorem receipt_engine_event {V : Type} [Fintype V] [DecidableEq V]
     AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r) ∈
       (AsChainShape.engineReadouts S P V).consumed run v (k + 1) := by
   obtain ⟨e, he, hv⟩ := consumed_transition_event S P run.2 hn v k r hr
-  simp only [Valset.EngineReadouts.consumed, he, ite_eq_left hv]
-  dsimp only [AsChainShape.engineReadouts]
-  rw [dite_eq_left hn]
-  exact ⟨r, hr, rfl⟩
+  simp only [Valset.EngineReadouts.consumed]
+  split
+  · rename_i h0
+    exact absurd (h0.symm.trans he) nofun
+  · rename_i e' h0
+    obtain rfl : e' = e := Option.some.inj (h0.symm.trans he)
+    split
+    · dsimp only [AsChainShape.engineReadouts]
+      rw [dite_eq_left hn]
+      exact ⟨r, hr, rfl⟩
+    · contradiction
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end

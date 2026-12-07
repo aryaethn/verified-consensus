@@ -256,7 +256,8 @@ section Engine
 
 variable [DecidableEq V]
 
-private abbrev Auth (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :=
+private abbrev Auth
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) :=
   Authenticated rho.hash (nd.st.1 hn).fg
 
 omit [DecidableEq V] in
@@ -274,26 +275,27 @@ private theorem act_auth
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Auth S P rho hn nd) : Auth S P rho hn
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1, nd.seen⟩ := by
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).1,
+          nd.seen⟩ := by
   cases d with
   | act s k => exact h
   | propose s hs =>
     dsimp only [Auth, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simp only [AsChainShape.nodeOps, propose_fg]
     exact h
   | pollPropose t =>
     dsimp only [Auth, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simp only [AsChainShape.nodeOps, nodeTick_fg]
     exact h
   | poll t =>
     dsimp only [Auth, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact authenticated_pollBatch _ _ (t : Time) h

@@ -87,7 +87,8 @@ theorem pooled_attestation_processed_before (v : V) (i : Nat)
 the actual boundary event rather than by a fabricated receipt time. -/
 theorem pooled_attestation_processed_before_deadline (hv : rho.ExecutionValid)
     {v : V} {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) {a : FG.Att (Fintype.card V)} {d : Time}
     (ha : a ∈ (stateAt S P rho hn v i).fg.atts) (hd : e.time < d) :
     ∃ k < nativeCutMap S P rho hn i,

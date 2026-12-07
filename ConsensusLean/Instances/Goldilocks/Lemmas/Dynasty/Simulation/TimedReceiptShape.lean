@@ -139,7 +139,8 @@ theorem receiptShape_engineDeliveryCuts (v : V) t
   rw [engineDeliveryCuts_eq, dutiesGossipCuts_eq]
   apply receiptShape_append (receiptShape_visitCuts _ _ _ _)
   apply receiptShape_append
-  · have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t =
+  · have hlist :
+      (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties t =
         [.poll t.toNat] := Goldilocks.Simulation.deliverDuties_eq S t ht
     rw (config := { transparency := .default })
       [hlist, dutiesCuts_cons, dutiesCuts_nil, List.append_nil]
@@ -223,7 +224,8 @@ theorem receiptShape_enginePrivateTick (v : V) t
         · apply (hp _).elim
           rw [hs, ← Goldilocks.Simulation.slotTime_eq S hn s]
           exact (S.params (pubOf E) hn).toParams.slotTime_public s
-      have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t =
+      have hlist : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).duties t
+          =
           [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat,
             .poll t.toNat, .poll t.toNat] := by
         change (skeleton (pubOf E) S.vote).duties t = _
@@ -259,7 +261,8 @@ theorem receiptShape_timedPrivateTick (hv : rho.ExecutionValid) {v : V} {i : Nat
     hp (engine_outbox_due S P rho hn hv v i).2
 
 theorem nativeSegmentStart_eq_iff (hv : rho.ExecutionValid) {i a q : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e)
     (ha : a < (timedCutsAt S P rho hn e.node i).length)
     (hstart : nativeSegmentStart S P rho hn i a = a)
@@ -290,7 +293,8 @@ theorem nativeSegmentStart_eq_iff (hv : rho.ExecutionValid) {i a q : Nat}
     omega
 
 theorem nativeSegmentLength_bound {i a : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e)
     (ha : a < (timedCutsAt S P rho hn e.node i).length)
     (hstart : nativeSegmentStart S P rho hn i a = a) :
@@ -320,7 +324,8 @@ theorem nativeSegmentLength_bound {i a : Nat}
     omega
 
 theorem nativeSegmentLabels_length {i a : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e)
     (ha : a < (timedCutsAt S P rho hn e.node i).length)
     (hstart : nativeSegmentStart S P rho hn i a = a) :
@@ -330,7 +335,8 @@ theorem nativeSegmentLabels_length {i a : Nat}
   exact Nat.min_eq_left (by omega)
 
 theorem nativeSegmentLabels_getElem {i a q : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (hq : q < nativeSegmentLength S P rho hn i a) :
     (nativeSegmentLabels S P rho hn i a)[q]? =
       ((timedCutsAt S P rho hn e.node i)[a + q]?).map Prod.snd := by

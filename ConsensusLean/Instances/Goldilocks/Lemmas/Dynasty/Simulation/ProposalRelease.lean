@@ -63,7 +63,8 @@ theorem proposal_candidates (v : V)
     (s : Slot) (hs : 0 < s)
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s)) :
     rho.signedCandidate v (.propose s hs)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).2 =
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+            (.propose s hs)).2 =
       ((NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
           (nd.st.1 hn).envelope.voteIO)
         (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
@@ -72,7 +73,7 @@ theorem proposal_candidates (v : V)
             (.item ⟨par, s, encodeTxs nd.st.2, info⟩) cs).toList := by
   unfold Model.Run.signedCandidate
   dsimp only [protoOf, compiled, compile, withMempool,
-    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
     Goldilocks.NodeAsChainShape.familyOps]
   rw [dite_eq_left hn]
   dsimp only [AsChainShape.nodeOps, Skeleton.role]

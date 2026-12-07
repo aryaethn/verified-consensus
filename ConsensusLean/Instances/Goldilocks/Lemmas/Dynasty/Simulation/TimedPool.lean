@@ -99,7 +99,7 @@ theorem nativeACTrace_init_pool (y : Fin (Fintype.card V)) (s : Nat) :
   rw [nativeACTrace_init_eq, nativeTrace_init_eq]
   change ((rho.initWorld (rho.key y)).st.1 hn).node.ac.pool s = []
   dsimp only [Model.Run.initWorld, protoOf, compiled, compile, withMempool,
-    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
     Goldilocks.NodeAsChainShape.familyOps]
   change ((Goldilocks.AsChainShape.nodeOps (S.params (pubOf E) hn) S.vote
     (S.sign (pubOf E)) (S.release (pubOf E))).init (rho.ownKey (rho.key y))

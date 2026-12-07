@@ -78,7 +78,8 @@ theorem delivered_parent_first_reader_accepts_before (hv : rho.ExecutionValid)
 The source boundary supplies its own prior-acceptance witness separately. -/
 theorem carrier_service_reader_accepts_before_of_own (hv : rho.ExecutionValid)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {d t D : Time}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
@@ -116,7 +117,8 @@ theorem carrier_service_reader_accepts_before_of_own (hv : rho.ExecutionValid)
 self-publication branch whose source boundary must also precede the deadline. -/
 theorem carrier_service_reader_accepts_before (hv : rho.ExecutionValid)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {d t D : Time}
-    {e ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e) (hea : rho.events[a]? = some ea)
     (hsourceTime : ea.time < D)
     {o : Wire (Fintype.card V) S.vote}
@@ -149,7 +151,8 @@ theorem carrier_service_reader_accepts_before (hv : rho.ExecutionValid)
 cut-map bound are recovered from that call, including calls inside duty prefixes. -/
 theorem carrier_service_before_call (hv : rho.ExecutionValid)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {d t D : Time}
-    {ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea) (hsourceTime : ea.time < D)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
@@ -187,7 +190,8 @@ acceptance strictly before it. The source carrier facts are reusable across read
 theorem published_carrier_ready_before_call (hv : rho.ExecutionValid)
     {g : Time} (hnet : rho.log.PSync rho.point g)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {t τ D c : Time}
-    {ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea) (hsourceTime : ea.time < D)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)

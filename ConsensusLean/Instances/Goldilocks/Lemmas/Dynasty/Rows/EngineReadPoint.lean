@@ -86,7 +86,8 @@ private theorem time_at_boundary (hv : rho.ExecutionValid) {i : Nat}
   | none =>
     rw [nativeTrace_time_none S P rho hn hc]
     have hb := ((Model.sysOf_laws schema
-      (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace ⟨E, rho⟩ hv).cutTime_le_horizon i hi
+      (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace ⟨E, rho⟩
+          hv).cutTime_le_horizon i hi
     exact hb.trans (le_add_of_nonneg_right (by decide))
   | some c =>
     obtain ⟨a, j, e, he, hg, hk, _⟩ := nativeTrace_origin S P rho hn hc
@@ -227,7 +228,8 @@ theorem native_engine_ready_read_point (hv : rho.ExecutionValid) {v : V} {i : Na
   obtain ⟨q, hq, hrp, hb, _, hread⟩ := native_engine_read_point S P rho hn hv hi
   obtain ⟨ht0, hti⟩ := now_bounds_cut S P rho hn hv v hi
   have hih := ((Model.sysOf_laws schema
-    (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace ⟨E, rho⟩ hv).cutTime_le_horizon i hi
+    (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace ⟨E, rho⟩
+        hv).cutTime_le_horizon i hi
   have hth : (stateAt S P rho hn v i).envelope.now ≤ rho.horizon := hti.trans hih
   have hready := ready_at_stored_now S P rho hn hv hi hc hr
   refine ⟨q, hq, hrp, hb, ht0, hth, ⟨?_, ?_⟩, hread⟩

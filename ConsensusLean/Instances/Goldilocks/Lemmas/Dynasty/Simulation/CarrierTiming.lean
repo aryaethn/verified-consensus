@@ -66,7 +66,8 @@ theorem proposal_duty_acceptance_pending (v : V)
     (s : Nat) (hs : 0 < s) (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
     (o : Wire (Fintype.card V) S.vote) (B : Blk (S.params (pubOf E) hn))
     (hcand : rho.signedCandidate v (.propose s hs)
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).2 = [o])
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.propose s hs)).2 = [o])
     (hcover : WrappersCover (nd.st.1 hn))
     (hr : Model.releasable nd.seen o = true)
     (hd : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
@@ -79,13 +80,14 @@ theorem proposal_duty_acceptance_pending (v : V)
         (nd.st.1 hn).envelope.now p B ∈ pendingWrappers
           ((rho.dutyStep v nd (.propose s hs)).1.st.1 hn).envelope := by
   let acted : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
-    ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.propose s hs)).1,
+    ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+        (.propose s hs)).1,
       nd.seen⟩
   have hact : acted.st.1 hn = (NodeAsChainShape.propose
       (wireCodec (S.params (pubOf E) hn) S.vote (nd.st.1 hn).envelope.voteIO)
       (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) (nd.st.1 hn) s).1 := by
     dsimp only [acted, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     rfl
@@ -102,7 +104,8 @@ theorem proposal_duty_acceptance_pending (v : V)
   refine ⟨p, ?_⟩
   rw (config := { transparency := .default }) [rho.dutyStep_eq,
     ite_eq_left (show rho.ownKey v ∈ rho.sel
-      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.propose s hs)) from hsel),
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.propose s hs))
+          from hsel),
     hcand]
   exact hp
 

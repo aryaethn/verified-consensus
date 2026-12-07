@@ -21,7 +21,8 @@ theorem forward_release_guards
     (x : Fin (Fintype.card V)) (t : Time)
     (p : Option (Wire (Fintype.card V) S.vote)) (B : Blk (S.params (pubOf E) hn))
     (h : ∀ c ∈ p.toList ++ [blockObj _ B], c ∈ seen.flatMap Model.Obj.parts) :
-    Model.releasable (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) seen
+    Model.releasable (P := protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+        seen
         (forwardObj _ x t p B) = true ∧
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).dependencies.ready
         (Model.closure seen) (forwardObj _ x t p B) = true := by
@@ -36,7 +37,8 @@ theorem release_forward_batch
     (hc : ∀ o ∈ cs, ∃ t p B, o = forwardObj (S.params (pubOf E) hn) x t p B) :
     (Model.releaseAll _ rho.hash x nd cs).2 = cs ∧
       (Model.releaseAll _ rho.hash x nd cs).1.seen =
-        @HAppend.hAppend _ (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+        @HAppend.hAppend _
+            (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
           _ _ nd.seen cs := by
   apply releaseAll_of_prefix_guards
   intro i o hi
@@ -54,7 +56,8 @@ theorem release_forward_suffix
     (hr : PendingReady nd.seen cs)
     (hc : ∀ o ∈ cs, ∃ t p B, o = forwardObj (S.params (pubOf E) hn) x t p B) :
     (Model.releaseAll _ rho.hash x nd (pre ++ cs)).2 =
-      @HAppend.hAppend _ (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+      @HAppend.hAppend _
+          (List (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
         _ _ (Model.releaseAll _ rho.hash x nd pre).2 cs := by
   rw (config := { transparency := .default }) [Model.releaseAll_append]
   have hr' : PendingReady (Model.releaseAll _ rho.hash x nd pre).1.seen cs := by
@@ -74,25 +77,30 @@ private theorem queue_suffix {α : Type} (a b c d q : List α) (h : b = q) :
 /-- The native selected poll retains the exact signed block queue, after the
 ordinary emission and before the vote/attestation suffix. -/
 theorem signedCandidate_poll_pending (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (t : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v) :
     ∃ pre post : List (Wire (Fintype.card V) S.vote),
       rho.signedCandidate v (.poll t)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.poll t)).2 =
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+            (.poll t)).2 =
           (pre ++ pendingWrappers (nd.st.1 hn).envelope) ++ post := by
   classical
-  have ha : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.poll t)).2 =
+  have ha :
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+      (.poll t)).2 =
       (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2.map
         (fun q => (Model.Msg.data q.1, q.2)) := by
-    dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     rfl
   rw [ha]
   unfold Model.Run.signedCandidate
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from hsel)]
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+        hsel)]
   change ∃ pre post, List.filterMap _
     ((AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2.map
       (fun q => (Model.Msg.data q.1, q.2))) = _
@@ -117,7 +125,8 @@ theorem signedCandidate_poll_pending (v : V)
 pending wrapper. Neither ordinary-candidate failure nor the later suffix can
 erase a release from the forwarding batch. -/
 theorem dutyStep_poll_pending (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (t : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (t : Nat)
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     (hk : (nd.st.1 hn).envelope.self = rho.ownKey v)
     (hr : PendingReady nd.seen (pendingWrappers (nd.st.1 hn).envelope))
@@ -129,14 +138,16 @@ theorem dutyStep_poll_pending (v : V)
   intro o ho
   unfold Model.Run.dutyStep
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from hsel)]
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+        hsel)]
   dsimp only
   rw (config := { transparency := .default }) [he]
   rw (config := { transparency := .default }) [Model.releaseAll_append]
   apply List.mem_append_left
   rw (config := { transparency := .default })
     [release_forward_suffix S P rho hn
-      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.poll t)).1,
+      ⟨((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+          (.poll t)).1,
         nd.seen⟩ (rho.ownKey v) pre _ hr hc]
   exact List.mem_append_right _ ho
 

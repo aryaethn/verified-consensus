@@ -109,7 +109,8 @@ theorem signed_attestation_processed_before_reader_psync (hv : rho.ExecutionVali
 own releases and receipts both have real native processing witnesses. -/
 theorem held_attestation_deliveredBy_native (hv : rho.ExecutionValid)
     {w : V} {r : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e) {a : FG.Att (Fintype.card V)}
     (hwf : a.WellFormed) {d τ ΔF : Time}
     (hh : rho.log.Held rho.point w (attObj (binding := S.vote) a) d)
@@ -134,7 +135,8 @@ theorem publication_attestation_deliveredBy_native (hv : rho.ExecutionValid)
     (hsb : s ≤ b) (hcut : dlF b ≤ cut) (hhor : dlF b ≤ rho.point.horizon)
     (hh : rho.point.HonestAt w (dlF b)) (hawake : rho.point.AwakeOnClosed w b (dlF b))
     {r : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[r]? = some e) (hread : dlF b < e.time)
     (hdeadline : dlF b < τ + ΔF) :
     (projectedTrace S P rho hn).AttDeliveredBy (rho.ownKey w)

@@ -39,7 +39,8 @@ omit [DecidableEq V] in
 theorem record_inventory
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) o hs
     (h : Inventory S P rho hn st) :
-    Inventory S P rho hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn
+    Inventory S P rho hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn
       st o hs) := by
   rw [inventory_iff] at h ⊢
   refine ⟨decodesFromHeld_recordOwn rho.hash (st.1 hn) o hs h.1 h.2.2.1
@@ -56,13 +57,14 @@ theorem act_inventory
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Inventory S P rho hn st) :
-    Inventory S P rho hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    Inventory S P rho hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   rw [inventory_iff] at h ⊢
   cases d with
   | act s k => exact h
   | propose s hs =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     refine ⟨decodesFromHeld_propose _ _ _ _ s h.1, ?_,
@@ -75,7 +77,7 @@ theorem act_inventory
       exact ht.symm ▸ h.2.2.2.2
   | pollPropose t =>
     dsimp only [protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     dsimp only [AsChainShape.nodeOps]
@@ -98,7 +100,7 @@ theorem act_inventory
       exact ht.symm ▸ h.2.2.2.2
   | poll t =>
     dsimp only [protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     refine ⟨decodesFromHeld_pollBatch _ _ _ (t : Time) h.1,
@@ -114,7 +116,8 @@ omit [DecidableEq V] in
 private theorem process_inventory
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) o hs
     (h : Inventory S P rho hn st) :
-    Inventory S P rho hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process
+    Inventory S P rho hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process
       st o hs) := by
   rw [inventory_iff] at h ⊢
   refine ⟨decodesFromHeld_visit rho.hash _ hs (st.1 hn) o h.1 h.2.2.1
@@ -173,7 +176,7 @@ theorem stateAt_decodesFromHeld (hv : rho.ExecutionValid) (v : V) (i : Nat) :
                 (rho.stateBefore i v).st t (Model.mempool rho.inbox v t)) := by
             rw [inventory_iff]
             dsimp only [protoOf, compiled, compile, withMempool,
-              AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+              Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
               Goldilocks.NodeAsChainShape.familyOps]
             dsimp only [AsChainShape.nodeOps]
             refine ⟨?_, hi.2.1, ?_, ?_, ?_⟩
@@ -223,7 +226,7 @@ theorem proposalPrefix_inventory (hv : rho.ExecutionValid) {v : V} {i : Nat} {t 
   rw [inventory_iff]
   have h := (inventory_iff S P rho hn _).mp (stateAt_inventory S P rho hn hv v i)
   dsimp only [protoOf, compiled, compile, withMempool,
-    AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+    Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
     Goldilocks.NodeAsChainShape.familyOps]
   dsimp only [AsChainShape.nodeOps]
   refine ⟨?_, h.2.1, ?_, ?_, ?_⟩

@@ -505,7 +505,8 @@ theorem delivery_poll_attestation_released (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time} {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t))
     (a : FG.Att (Fintype.card V)) (ha : a.val = rho.ownKey v)
-    (hemit : let nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
+    (hemit : let nd : Model.Node
+                   (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
         ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process
           (rho.stateBefore i v).st o (Model.digests rho.hash o),
           List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
@@ -577,7 +578,9 @@ theorem nativeTrace_acceptance_carrier_or_proposal (hv : rho.ExecutionValid)
           (by
             intro s hs hm
             rw (config := { transparency := .default })
-              [show (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).deliverDuties
+              [show
+                  (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P)))
+                  E).deliverDuties
                 e.time = [.poll e.time.toNat] from Goldilocks.Simulation.deliverDuties_eq
                   S e.time (hv.in_horizon _ (List.mem_of_getElem? he)).1] at hm
             cases List.mem_singleton.mp hm)

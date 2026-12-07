@@ -143,22 +143,23 @@ private theorem act_voteStamped (t : Time)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Goldilocks.Simulation.VoteQueueStamped t (st.1 hn).envelope) :
     Goldilocks.Simulation.VoteQueueStamped t
-      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn).envelope := by
+      (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1
+          hn).envelope := by
   cases d with
   | act s k => exact h
   | propose s hs =>
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact propose_voteStamped t _ _ _ _ h
   | pollPropose u =>
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simpa only [Goldilocks.Simulation.voteQueueStamped_iff, AsChainShape.nodeOps] using
       nodeTick_voteStamped t (st.1 hn) (S.sign (pubOf E)) (S.release (pubOf E)) h
   | poll u =>
-    dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact pollBatch_voteStamped t _ _ (u : Time) h
@@ -181,19 +182,23 @@ theorem runDuties_voteStamped (t : Time) (v : V)
 
 omit [DecidableEq V] in
 private theorem poll_candidate_vote_queue (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) (u : Nat)
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+        (u : Nat)
     {t : Time} {m : AC.Vote (Fintype.card V)} {w : Wire (Fintype.card V) S.vote}
     (ho : Model.Obj.mk (.signed (rho.ownKey v) .poll)
       (.data (.voteForward t (encodeVote m))) [w] ∈ rho.signedCandidate v (.poll u)
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.poll u)).2) :
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+            (.poll u)).2) :
     ∃ q ∈ (nd.st.1 hn).envelope.voteForwards, q.1 = t ∧ q.2.1 = m ∧ q.2.2 = w := by
   obtain ⟨body, cs, hm, _, _, he⟩ := rho.mem_signedCandidate.mp ho
   have hmsg := congrArg Model.Obj.msg he
   have hcar := congrArg Model.Obj.carried he
-  have ha : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st (.poll u)).2 =
+  have ha :
+      ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
+      (.poll u)).2 =
       ((AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (u : Time)).2.map
         (fun p => (Model.Msg.data p.1, p.2))) := by
-    dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     rfl
@@ -245,7 +250,8 @@ private theorem duty_candidate_vote_stamp (v : V)
     {t : Time} {m : AC.Vote (Fintype.card V)} {w : Wire (Fintype.card V) S.vote}
     (ho : Model.Obj.mk (.signed (rho.ownKey v) .poll)
       (.data (.voteForward t (encodeVote m))) [w] ∈ rho.signedCandidate v d
-        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).2) : t = u := by
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st d).2) : t
+            = u := by
   cases d with
   | poll n =>
     obtain ⟨q, hq, ht, -, -⟩ := poll_candidate_vote_queue S P rho hn v nd n ho
@@ -270,7 +276,8 @@ private theorem duty_candidate_vote_stamp (v : V)
   | pollPropose n =>
     have he : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
         (.pollPropose n)).2 = [] := by
-      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      dsimp only
+          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       rfl
@@ -510,23 +517,24 @@ private theorem act_vote_pool
     (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) d
     (h : ∀ q ∈ (st.1 hn).envelope.voteForwards,
       q.2.1 ∈ (st.1 hn).node.ac.pool q.2.1.slot) :
-    let post := (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn)
+    let post :=
+        (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1.1 hn)
     (∀ s, (st.1 hn).node.ac.pool s ⊆ post.node.ac.pool s) ∧
       ∀ q ∈ post.envelope.voteForwards, q.2.1 ∈ post.node.ac.pool q.2.1.slot := by
   cases d with
   | act s k => exact ⟨fun _ => List.Subset.refl _, h⟩
   | propose s hs =>
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact propose_vote_pool _ _ _ _ h
   | pollPropose u =>
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact nodeTick_vote_pool (st.1 hn) (S.sign (pubOf E)) (S.release (pubOf E)) h
   | poll u =>
-    dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     refine ⟨?_, ?_⟩
@@ -604,7 +612,8 @@ private theorem duty_candidate_vote_pool (v : V)
   | pollPropose n =>
     have he : ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act nd.st
         (.pollPropose n)).2 = [] := by
-      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      dsimp only
+          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       rfl

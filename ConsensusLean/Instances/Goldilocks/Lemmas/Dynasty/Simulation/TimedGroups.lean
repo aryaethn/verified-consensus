@@ -47,7 +47,9 @@ theorem nativeTrace_groupAt
     (hpos : ∀ k, tr.pos k = (nativeTrace S P rho hn).pos k)
     (hlabels : ∀ k, tr.label k = (nativeTrace S P rho hn).label k)
     (labels : RunTrace.EventLabels (goldilocksNode (S.params (pubOf E) hn)))
-    {i a : Nat} {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {i a : Nat}
+        {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e)
     (ha : a < (timedCutsAt S P rho hn e.node i).length)
     (hstart : nativeSegmentStart S P rho hn i a = a)
@@ -93,7 +95,8 @@ theorem nativeTrace_groupAt
 
 theorem engineEventCuts_accept_next (v : V)
     (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+    (e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
     (hkey : ((w v).st.1 hn).envelope.self = rho.ownKey v)
     {k : Nat} {B : (goldilocksNode (S.params (pubOf E) hn)).Blk}
     (hc : (engineEventCuts S P rho hn v w e)[k]? = some (.fg (.block B true))) :
@@ -106,7 +109,8 @@ theorem engineEventCuts_accept_next (v : V)
 
 theorem engineEventCuts_block_prev (v : V)
     (w : V → Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+    (e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
     (hkey : ((w v).st.1 hn).envelope.self = rho.ownKey v)
     {k : Nat} {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     {B : (goldilocksNode (S.params (pubOf E) hn)).Blk}
@@ -119,7 +123,8 @@ theorem engineEventCuts_block_prev (v : V)
     (blockLaws_engineEventCuts S P rho hn v w e hkey) k l B hc hcall
 
 theorem nativeSegmentLabels_accept_next {i a k : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e)
     (hstart : nativeSegmentStart S P rho hn i a = a)
     {B : (goldilocksNode (S.params (pubOf E) hn)).Blk}
@@ -160,7 +165,8 @@ theorem nativeSegmentLabels_accept_next {i a k : Nat}
     exact hnext k B hc
 
 theorem nativeSegmentLabels_block_prev {i a k : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e)
     (hstart : nativeSegmentStart S P rho hn i a = a)
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}

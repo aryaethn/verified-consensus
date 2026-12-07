@@ -20,7 +20,8 @@ theorem projectedTrace_tree_subset_engine_end {V : Type} [Fintype V] [DecidableE
     {E : Env V} (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
     (hn : 1 ≤ Fintype.card V) (y : Fin (Fintype.card V)) {i j : Nat}
-    {e : Model.Event V (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (Model.protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e)
     (hj : j ≤ (Simulation.timedCutsAt S P rho hn e.node i).length) :
     ((projectedTrace S P rho hn).state y (Simulation.nativeCutMap S P rho hn i + j)).fg.tree ⊆

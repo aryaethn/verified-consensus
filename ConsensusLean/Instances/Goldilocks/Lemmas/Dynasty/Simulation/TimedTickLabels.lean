@@ -112,7 +112,8 @@ theorem nativeTickLabels_calendar (hv : rho.ExecutionValid)
     exact h y j t x due
 
 theorem timedCutsAt_labels {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) :
     (timedCutsAt S P rho hn e.node i).map Prod.snd =
       engineEventCuts S P rho hn e.node (rho.stateBefore i) e := by

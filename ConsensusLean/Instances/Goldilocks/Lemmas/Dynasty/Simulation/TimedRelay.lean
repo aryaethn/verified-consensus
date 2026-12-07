@@ -108,7 +108,8 @@ the source universe is taken after publication, not at the next event's time. -/
 theorem projectedTrace_post_carrier_accepted_before_psync (hv : rho.ExecutionValid)
     (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {τ : Time}
-    {ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea)
     (htime : ea.time = τ)
     {o : Wire (Fintype.card V) S.vote}
@@ -164,7 +165,8 @@ theorem projectedTrace_post_carrier_accepted_before_psync (hv : rho.ExecutionVal
 to the projected honest universe, even if the next event is much later. -/
 theorem post_event_tree_in_honestBlocksAt (hv : rho.ExecutionValid)
     (v : V) {a : Nat}
-    {ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea) (hx : v ∉ rho.faultyAt ea.time) :
     (stateAt S P rho hn v (a + 1)).fg.tree ⊆
       (projectedTrace S P rho hn).HonestBlocksAt
@@ -208,7 +210,8 @@ deadline, including readers whose latest restart changes that deadline. -/
 theorem projectedTrace_post_carrier_relay (hv : rho.ExecutionValid)
     (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {τ : Time}
-    {ea : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {ea : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (hea : rho.events[a]? = some ea) (htime : ea.time = τ)
     {o : Wire (Fintype.card V) S.vote}
     (ho : CarrierBlocks (stateAt S P rho hn v (a + 1)).fg.tree o)

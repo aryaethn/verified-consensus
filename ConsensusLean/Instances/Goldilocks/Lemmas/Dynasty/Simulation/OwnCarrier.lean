@@ -101,13 +101,13 @@ theorem scheduled_accepted_carrier_source (hv : rho.ExecutionValid)
     [own_record_cuts _ B rho.hash (hparent ▸ Option.some_ne_none _) hroot]
   have hfg : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act pre.st
       (.propose s hs)).1.1 hn).fg = st.fg := by
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact propose_fg _ _ _ _
   have hnow : (((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act pre.st
       (.propose s hs)).1.1 hn).envelope.now = sp.ts s := by
-    dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    dsimp only [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact (congrArg Prod.snd (propose_identity _ _ _ _)).trans

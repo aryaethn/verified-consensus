@@ -433,7 +433,8 @@ theorem honest_before {V : Type} [Fintype V] [DecidableEq V]
     (hh : run.2.point.HonestAt v (run.2.cutTime i))
     (j : Nat) (hj : j ≤ i) : run.2.point.HonestAt v (run.2.cutTime j) := by
   have ht := ((Model.sysOf_laws AsChainShape.schema
-    (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace run hv).cutTime_mono j i hj hi
+    (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) V).trace run hv).cutTime_mono j i hj
+        hi
   exact fun hf => hh (run.2.faultyAt_mono ht hf)
 
 /-- Horizon budgets charge a selected generic certificate at the actual earlier

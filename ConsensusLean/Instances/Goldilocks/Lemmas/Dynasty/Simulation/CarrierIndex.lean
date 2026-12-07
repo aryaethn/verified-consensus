@@ -17,7 +17,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 /-- A successful native FG cut has its actual AC block call immediately after
 it, at the same time and inside the same engine event. -/
 theorem accepted_nativeACTrace_at {i k : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) {t : Time}
     {B : Blk (S.params (pubOf E) hn)}
     (hc : (timedCutsAt S P rho hn e.node i)[k]? = some (t, .fg (.block B true))) :
@@ -39,7 +40,8 @@ theorem accepted_nativeACTrace_at {i k : Nat}
 /-- A carrier traversal's accepted cut supplies the indexed AC acceptance
 strictly before any later engine boundary and any strict time bound. -/
 theorem accepted_nativeACTrace_before {i k j : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) {t d : Time}
     {B : Blk (S.params (pubOf E) hn)}
     (hc : (timedCutsAt S P rho hn e.node i)[k]? = some (t, .fg (.block B true)))

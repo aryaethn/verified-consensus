@@ -15,45 +15,52 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
   (hn : 1 ≤ Fintype.card V)
 
-private abbrev Reached (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
+private abbrev Reached
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State) :=
   Store.Reachable AsChainShape.encodeAC (goldilocksNode (S.params (pubOf E) hn)).genesisPayload
     (st.1 hn).fg
 
 omit [DecidableEq V] in
-private theorem record_reached (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+private theorem record_reached
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
     (hs : List (Blocks.Header Info × Nat)) (h : Reached S P hn st) :
-    Reached S P hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o hs) := by
+    Reached S P hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).recordOwn st o
+        hs) := by
   exact recordOwn_reachable _ _ o hs h
 
 omit [DecidableEq V] in
-private theorem act_reached (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
+private theorem act_reached
+    (st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State)
     (d : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Duty)
     (h : Reached S P hn st) :
-    Reached S P hn ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
+    Reached S P hn
+        ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).act st d).1 := by
   cases d with
   | propose s hs =>
     dsimp only [Reached, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simpa only [AsChainShape.nodeOps, propose_fg] using h
   | act s k => exact h
   | pollPropose t =>
     dsimp only [Reached, protoOf, compiled, compile, withMempool,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     simpa only [AsChainShape.nodeOps, nodeTick_fg] using h
   | poll t =>
     dsimp only [Reached, protoOf, compiled, compile,
-      AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
+      Shape.unweighted, AsChainShape.goldilocks, Goldilocks.NodeAsChainShape.shape,
       Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact pollBatch_reachable _ _ _ (t : Time) h
 
 omit [DecidableEq V] in
-private theorem tick_reached (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
+private theorem tick_reached
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (v : V) (t : Time) (h : Reached S P hn nd.st) :
     Reached S P hn (rho.tick nd v t).1.st := by
   apply rho.tick_invariant (Reached S P hn) nd v t
@@ -66,7 +73,8 @@ private theorem tick_reached (nd : Model.Node (protoOf (compiled (Shape.unweight
 omit [DecidableEq V] in
 private theorem deliver_reached
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
-    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object) (t : Time)
+    (v : V) (o : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object)
+        (t : Time)
     (h : Reached S P hn nd.st) :
     Reached S P hn (rho.deliver nd v o t).1.st := by
   apply rho.deliver_invariant (Reached S P hn) nd v o t

@@ -101,7 +101,8 @@ theorem calendarCalls_dutyCuts_poll (v : V)
   classical
   rw (config := { transparency := .default }) [dutyCuts_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from hsel)]
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+        hsel)]
   rw (config := { transparency := .default })
     [calendarCalls_append, actCuts_poll, calendarCalls_pollCuts,
     calendarCalls_releaseCuts, List.append_nil]
@@ -117,7 +118,8 @@ theorem calendarCalls_dutyCuts_pollPropose (v : V)
   classical
   rw (config := { transparency := .default }) [dutyCuts_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.pollPropose t)) from hsel)]
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.pollPropose t))
+        from hsel)]
   rw (config := { transparency := .default })
     [calendarCalls_append, actCuts_pollPropose, calendarCalls_tickCuts,
     calendarCalls_releaseCuts, List.append_nil]
@@ -301,13 +303,14 @@ private theorem dutyStep_poll_self (v : V)
       (nd.st.1 hn).envelope.self := by
   rw (config := { transparency := .default }) [rho.dutyStep_eq]
   rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
-    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from hsel)]
+    ((protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).role (.poll t)) from
+        hsel)]
   apply Model.releaseAll_invariant
     (fun st : (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).State =>
       (st.1 hn).envelope.self = (nd.st.1 hn).envelope.self) rho.hash (rho.ownKey v)
   · intro st o hs _ h
     exact (congrArg Prod.fst (recordOwn_identity (st.1 hn) o hs)).trans h
-  · dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+  · dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
       Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
     rw [dite_eq_left hn]
     exact congrArg Prod.fst (pollBatch_identity _ _ (t : Time))
@@ -393,7 +396,8 @@ open Classical in
 /-- The calendar of the actual whole-engine group. Receipts and restarts
 have no tick or source update; public ticks follow the setup calendar. -/
 theorem calendarCalls_timedCutsAt (hv : rho.ExecutionValid) {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) :
     calendarCalls ((timedCutsAt S P rho hn e.node i).map Prod.snd) =
       match e with

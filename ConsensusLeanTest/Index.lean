@@ -49,8 +49,6 @@ example := ``Consensus.Valset.DynamicCorrect
 example := ``Consensus.Valset.DynamicCorrectOn
 example := ``Consensus.Valset.CorrectProtocol
 example := ``Consensus.Valset.CorrectProtocolOn
-example := ``Consensus.Valset.goldilocks_static
-example := ``Consensus.Valset.epbs_static
 example := ``Consensus.Valset.FIFO.two_request_inhabited
 
 example := ``Consensus.Review.ObligationsSufficient

@@ -206,17 +206,18 @@ theorem runDuties_identity (v : V)
     cases d with
     | act s k => exact hi
     | propose s hs =>
-      dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      dsimp only
+          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       exact (propose_identity _ _ _ s).trans hi
     | pollPropose n =>
-      dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+      dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       exact (nodeTick_identity _ _ _).trans hi
     | poll n =>
-      dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+      dsimp only [protoOf, compiled, compile, Shape.unweighted, AsChainShape.goldilocks,
         Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
       rw [dite_eq_left hn]
       exact (pollBatch_identity _ _ (n : Time)).trans hi
@@ -288,7 +289,8 @@ theorem projectedTrace_sendOrAdmitAtt_origin
 /-- Local admission supplies the same indexed processing contract as receipt.
 It does not replace a self-release by a fictitious network delivery. -/
 theorem timed_attestation_processAt {v : V} {i : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (hv : e.node = v)
     {a : FG.Att (Fintype.card V)} {t : Time}
     (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i) :
@@ -310,7 +312,8 @@ theorem timed_attestation_processAt {v : V} {i : Nat}
 /-- Admission inside a strictly earlier engine event meets the reader's
 indexed service contract when its own clock meets the strict source budget. -/
 theorem timed_attestation_deliveredBy {v : V} {i r : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (hv : e.node = v)
     {a : FG.Att (Fintype.card V)} {t τ ΔF : Time}
     (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i)
@@ -409,7 +412,8 @@ theorem delivery_poll_attestation_processAt (hvalid : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time} {o : Wire (Fintype.card V) S.vote}
     (he : rho.events[i]? = some (.deliver v o t))
     (hsel : rho.ownKey v ∈ rho.sel .poll) {a : FG.Att (Fintype.card V)}
-    (hadmit : let nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
+    (hadmit : let nd : Model.Node
+                    (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) :=
         ⟨(protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).process
           (rho.stateBefore i v).st o (Model.digests rho.hash o),
           List.append (α := Wire (Fintype.card V) S.vote) (rho.stateBefore i v).seen [o]⟩
@@ -438,7 +442,8 @@ theorem delivery_poll_attestation_processAt (hvalid : rho.ExecutionValid)
 a receipt. Its own processing cut satisfies the strict deadline. -/
 theorem timed_attestation_before_reader (hv : rho.ExecutionValid)
     {v : V} {i j : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) (hnode : e.node = v)
     {a : FG.Att (Fintype.card V)} {t τ ΔF : Time}
     (hm : (t, .fg (.attestation a)) ∈ timedCutsAt S P rho hn v i)

@@ -289,7 +289,8 @@ private theorem gossipCuts_not_block (v : V) (t : Time)
     (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E))
     (B : Blk (S.params (pubOf E) hn)) :
     .fg (.block B acc) ∉ releaseCuts S P rho hn (rho.ownKey v) nd
-      (Model.gossipCandidates (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) nd.st t) := by
+      (Model.gossipCandidates
+          (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) nd.st t) := by
   intro hc
   have hg (o) (ho : o ∈ Model.gossipCandidates
       (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E) nd.st t) :
@@ -322,7 +323,8 @@ theorem dutiesGossipCuts_block_source (v : V) (t : Time)
 /-- Every block micro-label has its exact source in this engine event,
 and authenticates the header hash before the state update is projected. -/
 theorem timedCutsAt_block_call_source {i j : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) {t : Time} (B : Blk (S.params (pubOf E) hn))
     (hc : (timedCutsAt S P rho hn e.node i)[j]? = some (t, .fg (.block B acc))) :
     B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
@@ -368,7 +370,8 @@ theorem timedCutsAt_block_call_source {i j : Nat}
       exact List.mem_append_left _ hb
 
 theorem timedCutsAt_block_source {i j : Nat}
-    {e : Model.Event V (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
+    {e : Model.Event V
+        (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E).Object}
     (he : rho.events[i]? = some e) {t : Time} (B : Blk (S.params (pubOf E) hn))
     (hc : (timedCutsAt S P rho hn e.node i)[j]? = some (t, .fg (.block B true))) :
     B.root = taggedRoot S.genesisRoot (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧

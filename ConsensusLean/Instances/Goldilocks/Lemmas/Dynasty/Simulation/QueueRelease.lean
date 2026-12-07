@@ -158,7 +158,8 @@ theorem dutyStep_pending_or_released (v : V)
         (fun st => .att (encodeAtt a) ∈ (st.1 hn).envelope.outbox) rho.hash (rho.ownKey v)
       · intro st o hd _ hp
         exact recordOwn_mem_outbox (st.1 hn) o hd hp
-      · dsimp only [protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+      · dsimp only
+          [protoOf, compiled, compile, withMempool, Shape.unweighted, AsChainShape.goldilocks,
           Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
         rw [dite_eq_left hn]
         dsimp only [AsChainShape.nodeOps]
@@ -210,7 +211,8 @@ theorem dutyStep_signed_pending_or_released (v : V)
 omit [DecidableEq V] in
 /-- Enabled signing survives the remaining duty fold as pending or released. -/
 theorem runDuties_signed_pending_or_released (v : V)
-    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) pre post n
+    (nd : Model.Node (protoOf (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)) pre
+        post n
     (hsel : rho.ownKey v ∈ rho.sel .poll)
     {B : Blk (S.params (pubOf E) hn)} {a : FG.Att (Fintype.card V)}
     (hkey : a.val = rho.ownKey v)
