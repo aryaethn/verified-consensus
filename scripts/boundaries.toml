@@ -3720,3 +3720,8 @@ reason = "The native post-drain proposal kernel and healed-member passage reuse 
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePivot"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.PivotAt"]
 reason = "The native pivot instantiates the selected sleepy pivot kernel on the projected trace,\ndischarging its proposal-held and no-earlier-optimistic inputs natively. Exact source and target\nonly."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteWalk"]
+reason = "The native old-lock passage instantiates the run-parametric voter-lock walk on the projected trace without stock FG execution. Exact source and target module only."
