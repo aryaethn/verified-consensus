@@ -59,7 +59,6 @@ noncomputable def tryHeadC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp
   let x := if readyAt A c deadline H then H else
     (deepestN c fun x => Ext c ⟨F.root,.pending⟩ x ∧ Ext c x H ∧ readyAt A c deadline x).getD
       ⟨F.root,.pending⟩
-  let x := AC.present x ((beaconC c F x).slot == s)
   let ballot : HeadVote sp.n := ⟨self,s,x⟩
   let U := {U with tallies := U.tallies.modifyHead fun q => {q with emittedHead := some ballot}}
   let v := Message.head ballot
