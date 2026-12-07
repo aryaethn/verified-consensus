@@ -2,6 +2,9 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewAgree
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixPath
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
@@ -156,7 +159,7 @@ theorem competitor_mem_before {proposer : Nat → Fin sp.n} {ini}
     {P Q X B : AC.Blk sp.n FGP} (hPU : P ∈ U) (hPQ : P.parent = some Q.root)
     (hQt : Q ∈ ℓp.frame.tree) (hXt : X ∈ ℓp.frame.tree) (hne : X ≠ Q)
     (hBX : B.parent = some X.root)
-    (unique : ∀ P' ∈ U, P'.slot = s → P' = P)
+    (unique : ∀ P' ∈ ℓy.frame.tree, P'.slot = s → P' = P)
     (hB : B ∈ AC.voterBlockTree sp e.readPoint ℓy.frame s) : B ∈ ℓp.frame.tree := by
   have hr := run.localRun
   have hU := hr.coherent
@@ -193,7 +196,7 @@ theorem competitor_mem_before {proposer : Nat → Fin sp.n} {ini}
     have := max_le hlt.le (show sp.ts (s' : Int) ≤ sp.ts (s' : Int) + 3 * sp.Δ from
       le_add_of_nonneg_right (mul_nonneg zero_le_three hΔ.le))
     linarith only [this]
-  · have heq := unique P' (hΦyU hP't) hP's
+  · have heq := unique P' hP't hP's
     subst P'
     have hBP : B ≠ P := by
       rintro rfl
@@ -205,6 +208,73 @@ theorem competitor_mem_before {proposer : Nat → Fin sp.n} {ini}
         (Option.some_injective _ (hY.2.2.symm.trans hPQ))
       exact hBY
     exact AC.frame_mem_of_between sp hU hΦp hΦpU hQt hBQ hFB
+
+/-- Deadline suffix agreement from AC service and held-frame viability geometry. -/
+theorem suffix_agree_before {proposer : Nat → Fin sp.n} {ini}
+    (run : AC.ACRun proposer tr H U ini)
+    {a κ b : Time} {s : Nat} (hs0 : 0 < s)
+    (window : AC.ServiceWindowBefore H U a b tr)
+    (caught : CatchACWindowBefore tr H U a κ b)
+    (hk : 0 ≤ κ) (start : a + κ ≤ sp.ts ((s : Int) - 1))
+    {p y : Fin sp.n} (hp : p ∈ H) (hy : y ∈ H) (hpp : p = proposer s)
+    {i j : Nat} {ℓp ℓy : ACLabel (AC.goldilocksAC sp FGP)} {pay : Payload sp.n}
+    {d : DutyHead sp.n FGP (Payload sp.n)} (hc : tr.CallAt p i ℓp)
+    (hcall : ℓp.call = .proposal)
+    (hd : (AC.acProposal sp (tr.state p i) ℓp.frame (tr.time i)).2 = some (d, pay))
+    (hti : tr.time i = sp.ts s)
+    {e : AC.Em sp FGP} (hcy : AC.CastAt tr y j ℓy e) (hes : e.msg.slot = s)
+    (hdeadline : tr.time j = sp.ts s + sp.Δ) (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b)
+    {P D : AC.Blk sp.n FGP} (hPt : P ∈ ℓy.frame.tree) (hPs : P.slot = s)
+    (hpay : P.acPayload = pay) (hPQ : P.parent = some d.head.root)
+    (hPv : P ∈ ℓy.frame.viableHeads)
+    (unique : ∀ P' ∈ ℓy.frame.tree, P'.slot = s → P' = P)
+    (hsD : ℓp.frame.Anc d.start D)
+    (hviab : ∀ X, ℓp.frame.Anc D X → ℓp.frame.Anc X d.head → X ∈ ℓp.frame.viableHeads)
+    (hdesc : ∀ X B, X ∈ ℓp.frame.viableHeads → B ∈ ℓp.frame.tree → Anc U X B →
+      B ∈ ℓp.frame.viableHeads) :
+    ∀ X, ℓp.frame.Anc D X → ℓp.frame.Anc X d.head →
+      Anc U (AC.getAnchor sp e.readPoint ℓy.frame (tr.time j)) X → X ≠ d.head →
+      ∀ C, AC.IsBest sp (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
+          {B | B ∈ ℓp.frame.viableTree ℓp.frame.tree ∧ B.parent = some X.root ∧
+            AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1) B} C →
+        AC.IsBest sp
+          (AC.headScore sp ℓy.frame (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1))
+          {B | B ∈ ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s) ∧
+            B.parent = some X.root ∧ AC.headEligible sp ℓy.frame (tr.time j)
+              (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1) B} C := by
+  have hr := run.localRun
+  have hU := hr.coherent
+  obtain ⟨hΦp, hΦpU⟩ := AC.frameIn_of_callAt hr hp hc
+  obtain ⟨hΦy, hΦyU⟩ := AC.frameIn_of_callAt hr hy hcy.1
+  have hQt := AC.acProposal_head_mem hΦp hd
+  have hPU := hΦyU hPt
+  have hQP : Anc U d.head P := .single ⟨hΦpU hQt, hPU, hPQ⟩
+  have hslt := hU.2 d.head (hΦpU hQt) P hPU hPQ
+  obtain ⟨heq, hvot, hsup⟩ := views_agree_before run hs0 window caught hk start hp hy hpp
+    ⟨hc, hcall, d, hd⟩ hti hcy hes hdeadline hib hjb ⟨P, hPt, hPs, hpay⟩
+  intro X hDX hXQ hanc hne C hC
+  have hCQ := winner_on_path hΦp hd hti (hsD.trans hDX) hXQ hne hC
+  obtain ⟨⟨hCp, -⟩, hCX, -⟩ := hC.1
+  have hXt := AC.mem_of_anc hXQ hQt
+  have hCy := winner_voter_tree hU hΦy hΦyU hPt hPs hPv hanc (hΦpU hXt)
+    (hΦpU hCp) hCX ((hCQ.mono hΦpU).trans hQP)
+  have hsc : ∀ B ∈ ℓp.frame.tree, B ∈ ℓy.frame.tree →
+      AC.headScore sp ℓy.frame (AC.mergedVoteView sp e.readPoint ℓy.frame s)
+          ((s : Int) - 1) B =
+        AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1) B := by
+    intro B hBp hBy
+    exact (AC.headScore_congr sp heq (hsup B hBp hBy)).symm
+  have hCs := (Anc.slot_le hΦp.coherent hCQ).1
+  have hslot : sp.slot (tr.time i) = s := by
+    rw [hti]; exact AC.slot_of_mem sp s le_rfl ((AC.ts_lt_iff sp).2 (by push_cast; omega))
+  refine AC.isBest_transfer (hviab X hDX hXQ) (by omega) hvot hsc
+    (fun B hB => hB.1) (fun B hB => hB.1.1) hCy ?_ hC
+  intro B hB hBX
+  have hBt := competitor_mem_before run hs0 window caught start hp hy
+    ⟨hc, hcall, d, hd⟩ hti hcy hib hPU hPQ hQt hXt hne hBX unique hB.1
+  have hXB : Anc U X B := .single ⟨hΦpU hXt, hΦyU hB.1.1, hBX⟩
+  have hBv := hdesc X B (hviab X hDX hXQ) hBt hXB
+  exact Frame.mem_viableTree_iff.mpr ⟨hBt, hΦp.rooted.2 B hBt, B, hBt, hBv, .refl⟩
 
 end Consensus.Goldilocks.Compose.ServiceKernel
 

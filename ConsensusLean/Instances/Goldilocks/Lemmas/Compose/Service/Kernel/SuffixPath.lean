@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkEnd
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
 
 public section
@@ -45,6 +46,24 @@ theorem winner_on_path {sp : ACParams} {FGP : Type} {A : AC.ACState sp.n}
       AC.ghost_succ_of_best 0 X hC
     rw [show f + 1 = 1 + f by omega, AC.ghost_add, h1] at hf
     exact hf ▸ AC.anc_ghost hT f (hT hC.1.1)
+
+/-- A held viable proposal witnesses voter-tree viability of each ancestor above the anchor. -/
+theorem winner_voter_tree {sp : ACParams} {FGP : Type} {U : Set (AC.Blk sp.n FGP)}
+    (hU : Coherent U) {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) (hΦU : Φ.tree ⊆ U)
+    {A : AC.ACState sp.n} {t : Time} {s : Nat} {P X C : AC.Blk sp.n FGP}
+    (hP : P ∈ Φ.tree) (hPs : P.slot = s) (hPv : P ∈ Φ.viableHeads)
+    (hanc : Anc U (AC.getAnchor sp A Φ t) X) (hX : X ∈ U) (hC : C ∈ U)
+    (hCX : C.parent = some X.root) (hCP : Anc U C P) :
+    C ∈ Φ.viableTree (AC.voterBlockTree sp A Φ s) := by
+  have hXC : Anc U X C := .single ⟨hX, hC, hCX⟩
+  have hfC : Anc U Φ.F C :=
+    ((AC.finalized_anc_getAnchor hΦ A t).mono hΦU).trans (hanc.trans hXC)
+  have hCt : C ∈ Φ.tree := AC.frame_mem_of_between sp hU hΦ hΦU hP hCP hfC
+  have hCPy : Φ.Anc C P := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hCt hCP hP
+  have hfCy : Φ.Anc Φ.F C :=
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hfC hCt
+  exact Frame.mem_viableTree_iff.mpr ⟨⟨hCt, Or.inr ⟨P, hP, hPs, hCPy⟩⟩,
+    hfCy, P, ⟨hP, Or.inr ⟨P, hP, hPs, .refl⟩⟩, hPv, hCPy⟩
 
 end Consensus.Goldilocks.Compose.ServiceKernel
 
