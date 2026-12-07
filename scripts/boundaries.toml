@@ -315,9 +315,10 @@ target modules only; no stock run reachability is assumed."""
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService"]
 to = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations"]
-reason = "The native plateau and candidate-report leaves use FrameWindow and ReportAt as public statement vocabulary. Exact source and target modules only."
+reason = "The native final-progress leaves use FrameWindow, ReportAt and Service as public statement vocabulary. Exact source and target modules only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport"]
@@ -331,9 +332,10 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ResetCoefficients"]
 reason = "Parameter-only reset coefficient arithmetic."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap"]
-reason = "Native reset composition uses the contract signing-gap inequality for timeout slack."
+reason = "Native reset and service composition use contract signing and release-gap bounds for timeout slack and signed-row delivery."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow"]
