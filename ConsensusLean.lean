@@ -303,6 +303,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftReplay
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts
