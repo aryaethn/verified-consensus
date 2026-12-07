@@ -42,7 +42,9 @@ theorem ancestor_entry_slot {P : Params} {ACP : Type} {R : Registry P.n}
     · exact ⟨by omega, fun he => hTh.trans (ih.2 (by omega))⟩
     · exact ⟨by omega, fun he => by omega⟩
 
-private theorem ancestor_entry_age {P : Params} {ACP : Type} {R : Registry P.n}
+/-- On equal-height native stored ancestry, the descendant's entry slot is at most the
+ancestor's slot. -/
+theorem ancestor_entry_age {P : Params} {ACP : Type} {R : Registry P.n}
     {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
     (hs : Store.Reachable encode acp₀ st) {B H : NodeBlock P ACP}
     (hB : B ∈ st.toStore.tree) (hanc : st.toStore.Anc B H)
