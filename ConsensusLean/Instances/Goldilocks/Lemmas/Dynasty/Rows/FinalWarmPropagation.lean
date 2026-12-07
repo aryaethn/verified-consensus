@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometr
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ProposalCore
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTraceInput
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
@@ -46,10 +47,6 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
     (hTK : AC.CommitteeTAt CK Q.trace.projAC
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
     (hsize : ∀ s, (CK.committee s).ncard = Q.params.committeeSize)
-    (hinput : ∀ v j src a, Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time j) →
-      Q.trace.CallAt v j (.fg (.attest src (some a))) →
-      let σ := (Q.trace.state v j).fg.σ ((Q.trace.state v j).fg.σ src.root).Th
-      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
     {lo hi g : Time} {m u x : Nat} {top : Prop} {J B D X : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) lo hi m top J)
@@ -146,7 +143,8 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
       hfault r _ hhi hprev (by linarith) (hhalf r _ (by linarith) (by linarith) hhi),
       hhalf (r + 1) _ (by linarith) hstart hhi⟩
   have hlater := later_heads_of_early_call S (fun n => (cfg.policies M n).toFGPolicy)
-    Q.run.2 Q.hn Q.valid facts crossing hrun hac hPK hTK hsize hinput win geometry hhorizon
+    Q.run.2 Q.hn Q.valid facts crossing hrun hac hPK hTK hsize
+    (fun _ _ _ _ hy hc => final_attest_input Q hy hc) win geometry hhorizon
     hbudget hsync hcatch (by linarith) hlo hBD hw halo hahi ha hat hvi hbase hcast
     (fun r hur hrx y i ell hy hc hcall hti hhi => by
       change Q.trace.time i = Q.params.ts (r + 1 : Nat) at hti
