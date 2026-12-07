@@ -55,8 +55,8 @@ theorem final_report_of_recent_fast_lock (Q : FinalQueryAt S A V cfg M)
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) X ell.frame.F ∧
         (AC.toFGCandidates Q.params (Q.trace.projAC.state y j) ell.frame
           (Q.trace.time j)).Nonempty)) :
-    ∃ R, Generic.ReportAt Q.trace y j R ∧ Anc (Q.trace.HonestBlocksAt
-      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
+    ∃ R, Generic.ReportAt Q.trace y j R ∧ R ∈ (Q.trace.state y j).fg.tree ∧
+      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
   let policy := fun n => (cfg.policies M n).toFGPolicy
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hr := hac.upTo (hac.localRun.time_nonneg j)
@@ -83,7 +83,12 @@ theorem final_report_of_recent_fast_lock (Q : FinalQueryAt S A V cfg M)
     · obtain ⟨R, hR, hPR⟩ := Healing.Growing.native_candidate_report hac hy hc hcall hjoin hPc
       have hPt := Frame.viableTree_subset hPc.1
       exact ⟨R, hR, hBX.trans (hXF.trans (((hPhi.rooted.2 P hPt).mono hPhiU).trans hPR))⟩
-  refine ⟨R, ⟨ell, Compose.projAC_callAt.mp hc, hcall, ?_⟩, hBR⟩
+  have hRy : R ∈ (Q.trace.state y j).fg.tree := by
+    have hRframe := AC.toFG_mem_frame hR.2.2
+    rw [Simulation.projectedTrace_call_frame S policy Q.run.2 Q.hn (Compose.projAC_callAt.mp hc),
+      Node.frame_eq, Goldilocks.Store.toFrame_tree] at hRframe
+    exact hRframe.1
+  refine ⟨R, ⟨ell, Compose.projAC_callAt.mp hc, hcall, ?_⟩, hRy, hBR⟩
   rw [projectedTrace_projAC] at hR
   rw [projectedTrace_ac_state]
   simpa only [Simulation.nativeACTrace_time_eq, ← projectedTrace_time] using hR.2.2
@@ -120,8 +125,8 @@ theorem final_report_of_recent_fast_lock_held (Q : FinalQueryAt S A V cfg M) {a 
     (hhigh : B ∈ (Q.trace.state y j).fg.tree → Healing.Growing.HZ Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
       ((Q.trace.state y j).fg.σ B.root).h) :
-    ∃ R, Generic.ReportAt Q.trace y j R ∧ Anc (Q.trace.HonestBlocksAt
-      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R :=
+    ∃ R, Generic.ReportAt Q.trace y j R ∧ R ∈ (Q.trace.state y j).fg.tree ∧
+      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R :=
   final_report_of_recent_fast_lock Q hy hc hcall hjoin hl hf hs hXr hBX
     (Or.inl ⟨hX, hBt, final_held_origin_viable Q hcover hy hc hjb hO1 hO2 hhigh hBt⟩)
 
@@ -159,6 +164,44 @@ theorem final_toFG_frame_mem (Q : FinalQueryAt S A V cfg M)
   refine ⟨hX, ?_⟩
   rw [projectedTrace_state, Simulation.project_eq]
   exact anc
+
+/-- **The report cover from per-node acquisition.** If every node honest at `d` either reports
+above `B` by `c` (honest at its report, the report held) or some report by `c` of a node honest
+at `max(c_z, t_r)` is held, above `B` and strictly higher than `B` in its store, then the report
+cover of `final_seed_height_native` holds: every honest node reports above `B`, or such a
+strictly higher report exists. -/
+theorem final_report_cover_of_acquisition (Q : FinalQueryAt S A V cfg M)
+    {B : Blk Q.params} {c d : Time}
+    (hrow : ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      (∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+        R ∈ (Q.trace.state z r).fg.tree ∧
+          Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+      ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+        Q.run.2.key z ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+        R ∈ (Q.trace.state z r).fg.tree ∧
+          Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+        ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h) :
+    (∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+        R ∈ (Q.trace.state z r).fg.tree ∧
+          Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) ∨
+    ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h := by
+  by_cases hhigher : ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+      Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+      R ∈ (Q.trace.state z r).fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R ∧
+      ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h
+  · exact Or.inr hhigher
+  · exact Or.inl fun z hz => (hrow z hz).resolve_right hhigher
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
