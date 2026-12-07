@@ -1568,6 +1568,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Authentication
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Certificates
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.History
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Markers
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Replay
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Signers
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Snapshots
