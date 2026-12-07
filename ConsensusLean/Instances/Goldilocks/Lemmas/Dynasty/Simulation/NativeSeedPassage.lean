@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmParent
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
@@ -287,6 +289,117 @@ theorem final_report_healed_member_or_finalized (Q : FinalQueryAt S A V cfg M)
       (Or.inr (Or.inl ⟨hfloor, z, c, hcr, hr.antitone (hr.time_mono hcr.le) hz,
         (hr.time_mono hcr.le).trans hrb, hw'⟩)), hCD⟩
   · exact Or.inr ⟨by simpa only [hfr, Node.frame, Store.toFrame] using heq, hng⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A high native finalized fallback is below a healed origin written before
+the reader cut. Its actual result or optimistic event is retained for later
+label-order transport; the reader itself need not be in quarantine. -/
+theorem final_high_finalized_origin (Q : FinalQueryAt S A V cfg M)
+    {a T : Time}
+    (hpre : ∀ k, Q.trace.time k ≤ T →
+      Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst (Q.trace.time k))
+    (hdrain : Healing.drainTime Q.params a ≤ T)
+    {z : Fin (Fintype.card V)} {r : Nat}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r))
+    (hrb : Q.trace.time r ≤ Q.deadline)
+    (hzr : Healing.cutZ Q.params.toParams Q.gst ≤ Q.trace.time r)
+    (hng : (Q.trace.state z r).fg.F.root ≠ Q.params.genesisRoot)
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state z r).fg.σ (Q.trace.state z r).fg.F.root).h) :
+    ∃ w < r, ∃ C l O OV,
+      Compose.Growing.HealedOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C l (Q.trace.time w) ∧
+      (∃ v, Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+        Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time w) ∧
+        (AC.ResultAt Q.trace.projAC v w l O OV ∨
+          AC.OptimisticLockAt Q.trace.projAC v w l O OV)) ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z r).fg.F C := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hU := hac.localRun.coherent
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
+  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+    (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.run.2.horizon
+  have pairing := Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn Q.trace
+    (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+    (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+  have ht := hr.time_nonneg r
+  have hrh := hrb.trans Q.deadline_bounded
+  have hle : ∀ j < r, Q.trace.time j ≤ Q.trace.time r := fun j hj => hr.time_mono hj.le
+  obtain ⟨_, hz0, _, c, hsnap⟩ := final_cutZ_snapshot Q
+  have hF := (G.cache z r _ ht hrh hle hz).1
+  obtain ⟨X, hX, att, ha, hav, haT⟩ := native_cache_honest_row S (cfg.policies M)
+    Q.run Q.hn Q.valid Q.observationBudget.1 z r (Q.trace.time r) ht
+    (fun j hj => by simpa only [projectedTrace_time] using hle j hj) hz
+    (Or.inr rfl) hng
+  have havr : Q.run.2.key att.val ∉ Q.run.2.faultyAt (Q.trace.time r) :=
+    fun hf => hav (Q.run.2.faultyAt_mono hrh hf)
+  obtain ⟨_, _, _, _, _, hrow, hheight⟩ :=
+    Generic.selected_observed_row_entry_of_geometry G src hU hr.toLocalRun
+      ht le_rfl hrh hle hz hF hX ha haT havr
+  have hah : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤ att.h := by
+    rw [← hrow, hheight]
+    exact hhigh
+  obtain ⟨m, hmr, _, k, hkm, _, D, ⟨q, hqk, hD, hDT⟩,
+      w, hwk, C, l, O, OV, hC, hO, hDC, _⟩ :=
+    native_high_row_member S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+      Q.observationBudget.1 Q.gst _ _ _ _ _ _ hr.toLocalRun pairing _ hac.localRun
+      hac.vstart a T (Q.trace.time r) c ht hrh hzr hz0 hsnap hpre hdrain
+      z r hle hz X hX att ha havr hah
+  have hqt : ∀ j < q, Q.trace.time j ≤ Q.trace.time r :=
+    fun j hj => hle j (by omega)
+  have hFD := Compose.Growing.selected_source_link_of_geometry G hU ht hle hz
+    ht hrh hqt havr hF hD (hDT.trans haT)
+  exact ⟨w, by omega, C, l, O, OV, hC, hO, hFD.trans hDC⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Outside report-time quarantine, the deadline cover pays the actual deep
+cutoff needed by native finalized-cache provenance. No additional pre-drain
+quarantine premise is imposed on the final query. -/
+theorem final_high_finalized_origin_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.HighSourceCover Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {z : Fin (Fintype.card V)} {r : Nat}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r))
+    (hrb : Q.trace.time r ≤ Q.deadline)
+    (hq : ¬ Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst (Q.trace.time r))
+    (hng : (Q.trace.state z r).fg.F.root ≠ Q.params.genesisRoot)
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state z r).fg.σ (Q.trace.state z r).fg.F.root).h) :
+    ∃ w < r, ∃ C l O OV,
+      Compose.Growing.HealedOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C l (Q.trace.time w) ∧
+      (∃ v, Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+        Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time w) ∧
+        (AC.ResultAt Q.trace.projAC v w l O OV ∨
+          AC.OptimisticLockAt Q.trace.projAC v w l O OV)) ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z r).fg.F C := by
+  classical
+  simp only [Healing.Growing.ResetPremisesUpTo.InQuarantine, not_forall] at hq
+  obtain ⟨D, hD, hDt⟩ := hq
+  have hzr : Healing.cutZ Q.params.toParams Q.gst ≤ Q.trace.time r := by
+    have hΔ := Q.params.toParams.hΔ
+    have hD0 : (0 : Time) ≤ D := Nat.cast_nonneg _
+    have : (0 : Time) ≤ 4 * D * Q.params.Δ := by positivity
+    linarith [not_le.mp hDt]
+  apply final_high_finalized_origin Q
+    (T := Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.params.Δ)
+    (fun k hk D' hD' => by
+      obtain rfl : D' = D := Option.some.inj (hD'.symm.trans hD)
+      exact hk)
+    (by have := hcover.drain_le D hD; linarith [Q.params.toParams.hΔ])
+    hz hrb hzr hng hhigh
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
