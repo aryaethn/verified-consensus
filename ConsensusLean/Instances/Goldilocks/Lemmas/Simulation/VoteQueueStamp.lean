@@ -56,4 +56,64 @@ theorem votePool_apply (st : State sp binding) origin r
   · exact hg _ (h q hold)
   · exact (apply_voteForward_fresh st origin r q.1 q.2.1 q.2.2 hq hold).2.2
 
+/-- Every queued vote carrier contains the exact evidence accepted by its verifier. -/
+def QueuedChecked (S : Setup) (st : State sp S.vote) : Prop :=
+  ∀ q ∈ st.voteForwards, ∃ z, q.2.2 = voteObj q.2.1 z ∧
+    st.voteIO.check q.2.1.val (S.vote.voteRole q.2.1.slot) (encodeVote q.2.1) z = true
+
+theorem queuedChecked_iff (S : Setup) (st : State sp S.vote) : QueuedChecked S st ↔
+    ∀ q ∈ st.voteForwards, ∃ z, q.2.2 = voteObj q.2.1 z ∧
+      st.voteIO.check q.2.1.val (S.vote.voteRole q.2.1.slot) (encodeVote q.2.1) z = true :=
+  Iff.rfl
+
+/-- The node's verifier accepts the token its own issuer gives for a vote of its own key. -/
+def OwnChecks (S : Setup) (st : State sp S.vote) : Prop :=
+  ∀ (m : AC.Vote sp.n) z, m.val = st.self → ownToken st.voteIO m = some z →
+    st.voteIO.check m.val (S.vote.voteRole m.slot) (encodeVote m) z = true
+
+theorem ownChecks_iff (S : Setup) (st : State sp S.vote) : OwnChecks S st ↔
+    ∀ (m : AC.Vote sp.n) z, m.val = st.self → ownToken st.voteIO m = some z →
+      st.voteIO.check m.val (S.vote.voteRole m.slot) (encodeVote m) z = true := by rfl
+
+/-- Shared envelope application preserves the exact checked evidence of each
+carrier, whether it comes from an own emission or a received message. -/
+theorem queuedChecked_apply (S : Setup) (st : State sp S.vote) origin
+    (r : NodeState (goldilocksNode sp) × List (Cut (goldilocksNode sp)))
+    (h : QueuedChecked S st) (hown : OwnChecks S st)
+    (hcuts : ∀ l, Cut.ac l ∈ r.2 → ∀ e ∈ l.emits, e.msg.val = st.self)
+    (horig : ∀ (w : Wire sp.n S.vote) (v : AC.Vote sp.n), origin = some w →
+      (∃ l, Cut.ac l ∈ r.2 ∧ l.call = .message v) →
+      ∃ z, w = voteObj v z ∧
+        st.voteIO.check v.val (S.vote.voteRole v.slot) (encodeVote v) z = true) :
+    QueuedChecked S (apply st origin r) := by
+  classical
+  rintro ⟨t, v, w⟩ hq
+  simp only [apply, List.mem_append] at hq
+  obtain hq | hq := hq
+  · exact h _ hq
+  obtain ⟨u, hu, he⟩ := List.mem_filterMap.mp hq
+  obtain ⟨w', hw', heq⟩ := Option.map_eq_some_iff.mp he
+  cases heq
+  have hcand := List.mem_dedup.mp (List.mem_filter.mp hu).1
+  split_ifs at hw' with hown'
+  · obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp hw'
+    obtain ⟨c, hc, hvc⟩ := List.mem_flatMap.mp hown'
+    cases c with
+    | fg _ => cases hvc
+    | ac l =>
+      obtain ⟨e, hem, rfl⟩ := List.mem_map.mp hvc
+      exact ⟨z, rfl, hown _ z (hcuts l hc e hem) hz⟩
+  · apply horig w v hw'
+    obtain ⟨c, hc, hvc⟩ := List.mem_flatMap.mp hcand
+    cases c with
+    | fg _ => cases hvc
+    | ac l =>
+      rcases List.mem_append.mp hvc with hm | hm
+      · refine ⟨l, hc, ?_⟩
+        revert hm
+        cases hcall : l.call <;> simp
+        intro he
+        exact he ▸ rfl
+      · exact (hown' (List.mem_flatMap.mpr ⟨.ac l, hc, hm⟩)).elim
+
 end Consensus.Goldilocks.Simulation

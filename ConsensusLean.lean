@@ -361,6 +361,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.HeldT
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.History
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.LocalAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MessageReceipt
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MessageService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroProposer

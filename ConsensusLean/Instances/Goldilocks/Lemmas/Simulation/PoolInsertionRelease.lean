@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteForwardQueue
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteQueueStamp
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Queue
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.HeldRefusal
 import ConsensusLean.Lemmas.Model.Credentials
@@ -370,23 +371,6 @@ section QueuedChecks
 
 variable {sp : AC.ACParams}
 
-/-- Every queued envelope carries the canonical object of its vote with a token the node's own
-verifier accepts. -/
-def QueuedChecked (st : State sp S.vote) : Prop :=
-  ∀ q ∈ st.voteForwards, ∃ z, q.2.2 = voteObj q.2.1 z ∧
-    st.voteIO.check q.2.1.val (S.vote.voteRole q.2.1.slot) (encodeVote q.2.1) z = true
-
-omit [DecidableEq V] in
-theorem queuedChecked_iff (st : State sp S.vote) : QueuedChecked S st ↔
-    ∀ q ∈ st.voteForwards, ∃ z, q.2.2 = voteObj q.2.1 z ∧
-      st.voteIO.check q.2.1.val (S.vote.voteRole q.2.1.slot) (encodeVote q.2.1) z = true :=
-  Iff.rfl
-
-/-- The node's verifier accepts the token its own issuer gives for a vote of its own key. -/
-def OwnChecks (st : State sp S.vote) : Prop :=
-  ∀ (m : AC.Vote sp.n) z, m.val = st.self → ownToken st.voteIO m = some z →
-    st.voteIO.check m.val (S.vote.voteRole m.slot) (encodeVote m) z = true
-
 omit [DecidableEq V] in
 private theorem acCall_val (self : Fin sp.n) (st : NodeState (goldilocksNode sp)) (t : Time)
     (c) {ℓ} (h : Cut.ac ℓ = (Node.acCall self st t c).2) : ∀ e ∈ ℓ.emits, e.msg.val = self := by
@@ -408,26 +392,10 @@ private theorem onBlock_val (self : Fin sp.n) (st : NodeState (goldilocksNode sp
 omit [DecidableEq V] in
 private theorem ownChecks_of_eq {st st' : State sp S.vote} (h : OwnChecks S st)
     (hio : st'.voteIO = st.voteIO) (hself : st'.self = st.self) : OwnChecks S st' := by
+  rw [ownChecks_iff] at h ⊢
   intro m z hm hz
   rw [hio] at hz ⊢
   exact h m z (hm.trans hself) hz
-
-omit [DecidableEq V] in
-private theorem queuedChecked_apply (st : State sp S.vote) origin
-    (r : NodeState (goldilocksNode sp) × List (Cut (goldilocksNode sp)))
-    (h : QueuedChecked S st) (hown : OwnChecks S st)
-    (hcuts : ∀ ℓ, Cut.ac ℓ ∈ r.2 → ∀ e ∈ ℓ.emits, e.msg.val = st.self)
-    (horig : ∀ (w : Wire sp.n S.vote) (v : AC.Vote sp.n), origin = some w →
-      (∃ ℓ, Cut.ac ℓ ∈ r.2 ∧ ℓ.call = .message v) →
-      ∃ z, w = voteObj v z ∧
-        st.voteIO.check v.val (S.vote.voteRole v.slot) (encodeVote v) z = true) :
-    QueuedChecked S (apply st origin r) := by
-  rintro ⟨t, v, w⟩ hq
-  rcases apply_voteForward_obj S st origin r t v w hq with
-    hq | ⟨z, hz, -, htok, ℓ, hℓ, em, hem, rfl⟩ | ⟨ho, hc⟩
-  · exact h _ hq
-  · exact ⟨z, hz, hown _ z (hcuts ℓ hℓ em hem) htok⟩
-  · exact horig w v ho hc
 
 omit [DecidableEq V] in
 /-- Processing one object keeps every queued token checked: an own envelope carries the own
@@ -438,6 +406,7 @@ private theorem queuedChecked_processOne (hs : List (Header Info × Nat)) (st : 
   have hrelay : ∀ (s : State sp S.vote) (c : Prop) (_ : Decidable c),
       QueuedChecked S s → QueuedChecked S (relayIf s c o) := by
     intro s c _ hs'
+    rw [queuedChecked_iff] at hs' ⊢
     unfold relayIf
     split <;> exact hs'
   rcases canonEvent_cases st.voteIO hs o with he | ⟨B, he⟩ | ⟨m, he⟩ | ⟨a, he⟩
@@ -485,9 +454,10 @@ private theorem queuedChecked_foldl (hs : List (Header Info × Nat)) (io : VoteA
 omit [DecidableEq V] in
 theorem queuedChecked_recordOwn (st : State sp S.vote) o hs (h : QueuedChecked S st)
     (hown : OwnChecks S st) : QueuedChecked S (recordOwn st o hs) := by
+  have hfields := (queuedChecked_iff S st).mp h
   rw [AsChainShape.recordOwn_eq]
   split
-  · exact h
+  · exact (queuedChecked_iff S _).mpr hfields
   · split
     · exact queuedChecked_apply S st none _ h hown (fun ℓ hℓ => onBlock_val _ _ _ _ hℓ)
         (fun _ _ h => by cases h)
@@ -497,6 +467,7 @@ theorem queuedChecked_recordOwn (st : State sp S.vote) o hs (h : QueuedChecked S
 omit [DecidableEq V] in
 theorem queuedChecked_propose (st : State sp S.vote) s (h : QueuedChecked S st) :
     QueuedChecked S (propose st s).1 := by
+  rw [queuedChecked_iff] at h ⊢
   rw [propose_eq]; dsimp only; split <;> exact h
 
 omit [DecidableEq V] in
@@ -505,7 +476,9 @@ theorem queuedChecked_nodeTick {sign : Fin sp.n → Time → Bool} (st : State s
     (hown : OwnChecks S st) : QueuedChecked S (nodeTick st sign) := by
   rw [nodeTick_eq (sign := _)]
   split
-  · refine queuedChecked_apply S st none _ h hown ?_ (fun _ _ h => by cases h)
+  · apply (queuedChecked_iff S _).mpr
+    apply (queuedChecked_iff S _).mp
+      (queuedChecked_apply S st none _ h hown ?_ (fun _ _ h => by cases h))
     intro ℓ hℓ
     exact acCall_val _ _ _ _ (List.mem_singleton.mp hℓ)
   · exact h
@@ -513,6 +486,7 @@ theorem queuedChecked_nodeTick {sign : Fin sp.n → Time → Bool} (st : State s
 omit [DecidableEq V] in
 theorem queuedChecked_poll {release : Fin sp.n → Time → Bool} (st : State sp S.vote) u :
     QueuedChecked S (pollBatch st u release).1 := by
+  rw [queuedChecked_iff]
   intro q hq
   rw [pollBatch_fst, poll_voteForwards] at hq
   cases hq
@@ -524,6 +498,7 @@ verification. -/
 theorem ownChecks_of_eq_voteIO (hv : rho.ExecutionValid) {v : V}
     {st : State (S.params (pubOf E) hn) S.vote}
     (hio : st.voteIO = rho.voteIO v) (hself : st.self = rho.ownKey v) : OwnChecks S st := by
+  rw [ownChecks_iff]
   intro m z hm hz
   rw [hio] at hz ⊢
   rw [hm, hself]
@@ -543,10 +518,11 @@ theorem delivery_voteForward_checked (hv : rho.ExecutionValid) {v : V}
   have h := queuedChecked_foldl S (Model.digests rho.hash o) (stateAt S rho hn v i).voteIO
     (delivered (stateAt S rho hn v i).voteIO (Model.digests rho.hash o) (stateAt S rho hn v i) o)
     (stateAt S rho hn v i) rfl
-    (fun q hq => by rw [voteForwards_empty S rho hn hv v i] at hq; cases hq)
+    ((queuedChecked_iff S _).mpr (fun q hq => by
+      rw [voteForwards_empty S rho hn hv v i] at hq; cases hq))
     (ownChecks_of_eq_voteIO S rho hn hv (stateAt_voteIO S rho hn v i) (self_eq_ownKey S rho hn v i))
   intro tv htv
-  obtain ⟨z, hz, hc⟩ := h tv htv
+  obtain ⟨z, hz, hc⟩ := (queuedChecked_iff S _).mp h tv htv
   refine ⟨z, hz, ?_⟩
   have hio : (process (stateAt S rho hn v i) o (Model.digests rho.hash o)).voteIO = rho.voteIO v :=
     (process_voteIO S hn _ _ _).trans (stateAt_voteIO S rho hn v i)
