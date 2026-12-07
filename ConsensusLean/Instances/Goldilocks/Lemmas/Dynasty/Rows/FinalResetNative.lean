@@ -138,8 +138,9 @@ private theorem reset_unique {Q : FinalQueryAt S A V cfg M} {a a' : Time}
   obtain ⟨⟨y', k', att', hy', hs', hh', hk'⟩, hmin'⟩ := ha'
   exact le_antisymm (hk' ▸ hmin y' k' att' hy' hs' hh') (hk ▸ hmin' y k att hy hs hh)
 
-/-- The reset of a final query is inside the deep-source quarantine. -/
-theorem final_reset_quarantine (Q : FinalQueryAt S A V cfg M) {a : Time}
+/-- The reset of a final query is inside the deep-source quarantine, from the
+reset alone. -/
+theorem final_isReset_in_quarantine (Q : FinalQueryAt S A V cfg M) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
     Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a := by
