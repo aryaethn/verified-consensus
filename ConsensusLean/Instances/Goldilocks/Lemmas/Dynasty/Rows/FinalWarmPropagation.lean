@@ -10,6 +10,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePropos
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFinalizedHead
@@ -213,6 +214,57 @@ theorem final_warm_update_selection (Q : FinalQueryAt S A V cfg M)
     hnet hb hboot hawake hf hcs hnr hm hwarm hub hp.slot ho ht hp.designated hp.honest
     hy hu hj hB
 
+/-- Warm proposal geometry holds at the supplied update, not merely at an
+existentially chosen update with the same clock. -/
+theorem final_warm_renewal_frame_at (Q : FinalQueryAt S A V cfg M)
+    {s₀ u k r : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
+    {m : Nat} {top : Prop} {J : Blk Q.params}
+    (hdl : hi ≤ Q.deadline)
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (Q.params.ts s₀) hi m top J)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀)
+    (hwarm : s₀ + 2 * Q.params.k ≤ u) (hur : u ≤ r)
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hu : AC.UpdateAt Q.trace.projAC y j r ell) (hj : Q.trace.time j ≤ hi) :
+    B ∈ ell.frame.tree ∧ ell.frame.Anc ell.frame.F B ∧
+      B ∈ ell.frame.viableHeads ∧ B ∈ ell.frame.viableTree ell.frame.tree ∧
+        ell.frame.viableAncestor B = B := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hd := Q.params.toParams.hΔ
+  have hsu : Q.params.ts s₀ ≤ Q.params.ts u :=
+    (AC.ts_le_iff Q.params).mpr (by have := Q.params.two_le_k; omega)
+  have hru : Q.params.ts u ≤ Q.params.ts r :=
+    (AC.ts_le_iff Q.params).mpr (by exact_mod_cast hur)
+  have hgu : AC.gbar Q.gst ≤ Q.params.ts u := by linarith
+  obtain ⟨_, hnet, _, _, _, _, hnr, hhorizon⟩ := final_native_regime Q hdl
+  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    Q.noCollision Q.observationBudget
+  have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
+    (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
+    (by funext y i pair q root j
+        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+          Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
+  obtain ⟨q, _, ho, ht, _⟩ := final_honest_proposal_source Q hp
+  have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
+    rw [ht]
+    exact fun h => hp.honest (Q.run.2.faultyAt_mono (le_add_of_nonneg_right hd.le) h)
+  exact Simulation.projectedTrace_proposal_viable_at_call S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision facts crossing (win.mono hsu le_rfl) hhorizon
+    (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc hdl)
+    (Simulation.projectedTrace_relay S policy Q.run.2 Q.hn Q.valid Q.noCollision hnet)
+    (fun y j hy hr hj => hnr y j hy (Compose.projAC_restartAt.mpr hr) hj)
+    ho hz ht hp.slot hgu hy hj hu.1 (by
+      change Q.params.ts u + Q.params.Δ ≤ Q.trace.time j
+      have htj : Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ := hu.2.2.1
+      rw [htj]
+      linarith)
+
 /-- Every completed warm renewal holds the original proposal as a viable
 head. Later selections may extend it rather than equal it. -/
 theorem final_warm_renewal_frame (Q : FinalQueryAt S A V cfg M)
@@ -250,24 +302,8 @@ theorem final_warm_renewal_frame (Q : FinalQueryAt S A V cfg M)
   have ht : Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ := hu.2.2.1
   have hj : Q.trace.time j ≤ hi := ht ▸ hub
   have hyj : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) := ht ▸ hy
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
-    Q.noCollision Q.observationBudget
-  have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
-    (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
-    (by funext y i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
-          Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
-  obtain ⟨q, _, ho, hta, _⟩ := final_honest_proposal_source Q hp
-  have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
-    rw [hta]
-    exact fun h => hp.honest (Q.run.2.faultyAt_mono (le_add_of_nonneg_right hd.le) h)
-  obtain ⟨_, _, hhead, hvi, hva⟩ := Simulation.projectedTrace_proposal_viable_at_call
-    S policy Q.run.2 Q.hn Q.valid Q.noCollision facts crossing
-    (win.mono hsu le_rfl) hhorizon
-    (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc hdl)
-    (Simulation.projectedTrace_relay S policy Q.run.2 Q.hn Q.valid Q.noCollision hnet)
-    (fun y j hy hr hj => hnr y j hy (Compose.projAC_restartAt.mpr hr) hj)
-    ho hz hta hp.slot hgu hyj hj hu.1 (by rw [ht]; linarith)
+  obtain ⟨_, _, hhead, hvi, hva⟩ :=
+    final_warm_renewal_frame_at Q hdl win hm hwarm hur hp hyj hu hj
   exact ⟨j, ell, hu, ht, hvi, hva, hhead⟩
 
 /-- Every warm honest reader has the boundary update, holding the proposal as
@@ -526,6 +562,100 @@ theorem final_warm_later_votes_extend (Q : FinalQueryAt S A V cfg M)
     hg hN (hls.trans (by rw [AC.ts_succ]; linarith)) hBD hw
     (hls.trans (hsu.trans hal)) (hau.trans hUi) ha hat hvi hbase
   exact (hlater r hur le_rfl).1 y i e hy ⟨ell, hc⟩ hib he
+
+/-- A warm renewal produces an extending fast update. Only receiving-time
+live locks are compared; expired historical locks impose no extra premise. -/
+theorem final_warm_renewal_supply (Q : FinalQueryAt S A V cfg M)
+    {lo hi : Time} {m s₀ u k r : Nat} {top : Prop} {J B : Blk Q.params}
+    {z y : Fin (Fintype.card V)} {j : Nat}
+    (hdl : hi ≤ Q.deadline)
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) lo hi m top J)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀)
+    (hwarm : s₀ + 2 * Q.params.k ≤ u) (hls : lo ≤ Q.params.ts s₀)
+    (hub : Q.params.ts (u + 1 : Nat) + Q.params.Δ ≤ hi)
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B)
+    (hur : u ≤ r)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hu : AC.UpdateAt Q.trace.projAC y j r ell) (hj : Q.trace.time j ≤ hi)
+    (hcomp : u + 1 ≤ r → ∀ l ∈ (Q.trace.state y j).ac.locks,
+      Q.params.slot (Q.trace.time j) ≤ l.slot + Q.params.k →
+      ∀ L ∈ (Q.trace.state y j).fg.tree, L.root = l.block →
+        Compatible (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B L) :
+    ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D ∧
+      lo ≤ Q.trace.time j ∧ B ∈ ell.frame.viableHeads := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hr := hac.localRun.upTo (hac.localRun.time_nonneg j)
+  have hPhi := AC.frameIn_of_callAt hr hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
+  obtain ⟨hBt, hFB, hhead, _, _⟩ := final_warm_renewal_frame_at Q hdl
+    (win.mono hls le_rfl) hm hwarm (by omega) hp hy hu hj
+  have hFB' := hFB.mono hPhi.2
+  have hBg : B.root ≠ Q.params.genesisRoot := by
+    obtain ⟨G, hG, hGr, hGp⟩ := AC.genesis_mem_of_callU Q.params hr.toU hy j ell
+      ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
+    obtain ⟨q, _, ho, ht, _⟩ := final_honest_proposal_source Q hp
+    have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
+      rw [ht]
+      exact fun h => hp.honest (Q.run.2.faultyAt_mono
+        (le_add_of_nonneg_right Q.params.toParams.hΔ.le) h)
+    obtain ⟨_, d, _, _, _, _, _, hpar, _⟩ :=
+      ownProposalAt_placement S policy Q.run.2 Q.hn Q.valid Q.noCollision ho hz
+    intro heq
+    have hBG : B = G := hac.localRun.coherent.1 (hPhi.2 hBt) hG (heq.trans hGr.symm)
+    exact Option.some_ne_none d.head.root (hpar.symm.trans (hBG ▸ hGp))
+  have hsr : Q.params.ts s₀ ≤ Q.params.ts r :=
+    (AC.ts_le_iff Q.params).mpr (by have := Q.params.two_le_k; omega)
+  have hselection : ∃ C, AC.getConfirmation Q.params (Q.trace.projAC.state y j)
+      ell.frame r = some C ∧ Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B C ∧
+      ∃ D, AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame r C = some D ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D := by
+    by_cases heq : r = u
+    · subst r
+      obtain ⟨hc, hf⟩ := final_warm_update_selection Q hdl (win.mono hls le_rfl)
+        hm hwarm (by rw [AC.ts_succ] at hub; linarith [Q.params.toParams.hΔ])
+        hp hy hu hj hBt
+      exact ⟨B, hc, .refl, B, hf, .refl⟩
+    · exact final_renewal_selection Q hy hu (hj.trans hdl) (hm.trans hsr) hBg hFB'
+        (fun x q e hx hv hq he =>
+          final_warm_later_votes_extend Q hdl win hm hwarm hls hub hp r (by omega)
+            x q e hx hv (hq.trans hj) he)
+  obtain ⟨C, hconf, hBC, D, hfast, hBD⟩ := hselection
+  have hnv : ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y j).locks
+      ell.frame (Q.trace.time j) B := by
+    by_cases heq : r = u
+    · subst r
+      have ht : Q.trace.time j = Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ := by
+        have ht : Q.trace.time j = Q.params.ts u + 6 * Q.params.Δ := hu.2.2.1
+        rw [ht, AC.ts_succ]
+        ring
+      exact final_warm_update_no_veto Q hdl (win.mono hls le_rfl) hm hwarm
+        (ht ▸ hj) hp hy hu.1 ht hBt
+    · exact final_no_veto_of_live_lock_compatibility Q hy hu.1 (hj.trans hdl) hBt
+        (fun l hl hlive L hL hr _ => hcomp (by omega) l hl hlive L hL hr)
+  obtain ⟨⟨hDt, _, _⟩, hDf⟩ := (AC.deepest_mem hfast).1
+  have hBDf := ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent
+    hPhi.1 hPhi.2 hBt hBD hDt
+  obtain ⟨W, CV, hfu, hBW⟩ := Simulation.projectedTrace_fast_update_of_unvetoed
+    S policy Q.run.2 Q.hn Q.valid Q.noCollision hy hu hconf hBt hBg
+    (ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hBt hBC
+      (AC.deepest_mem hconf).1.1)
+    hnv
+    (hDf.trans (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard
+      (AC.supporters_antitone Q.params _ ell.frame _ _ B D hBDf) (Set.toFinite _))))
+  refine ⟨W, CV, hfu, hBW, ?_, hhead⟩
+  have ht : Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ := hu.2.2.1
+  rw [ht]
+  exact hls.trans (hsr.trans (le_add_of_nonneg_right
+    (mul_nonneg (by norm_num) Q.params.toParams.hΔ.le)))
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end

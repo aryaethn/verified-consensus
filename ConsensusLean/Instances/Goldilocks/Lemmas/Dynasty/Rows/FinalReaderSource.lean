@@ -83,5 +83,60 @@ theorem final_warm_reader_source (Q : FinalQueryAt S A V cfg M)
           hext (r + 1) (by omega) x q e hx hv (hqi.trans hib) he))
   exact ⟨i, R, hi, hR, htime, hBR⟩
 
+/-- Warm renewal evidence is supplied by the actual updates and extending
+votes. Only the receiving-time live-lock comparison remains explicit. -/
+theorem final_warm_reader_source_of_live_locks (Q : FinalQueryAt S A V cfg M)
+    {af bf : Time} {s₀ u k m : Nat} {top : Prop} {J B : Blk Q.params}
+    {z : Fin (Fintype.card V)}
+    (haf : Q.start + 4 * Q.params.Δ ≤ af)
+    (hs : af ≤ Q.params.toParams.slotTime s₀) (hwu : s₀ + 2 * S.k ≤ u)
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) af bf m top J)
+    (hgap : Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ ≤ bf) (hbf : bf ≤ Q.deadline)
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B)
+    (hcomp : ∀ y j, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      Q.trace.time j ≤ bf → ∀ l ∈ (Q.trace.state y j).ac.locks,
+      u + 1 ≤ l.slot + Q.params.k →
+      ∀ L ∈ (Q.trace.state y j).fg.tree, L.root = l.block →
+        Compatible (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B L) :
+    ∃ i R, Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time i)) ∧
+      Generic.ReportAt Q.trace Q.readerKey i R ∧
+      Q.trace.time i ≤ Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
+        (A.signGap : Time) * Q.params.Δ ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
+  have hd := Q.params.toParams.hΔ
+  have hs' : af ≤ Q.params.ts s₀ := hs
+  have hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀ := by
+    have hstart : Q.start = AC.gbar Q.gst + 19 * Q.params.Δ + 1 := rfl
+    linarith
+  have hub : Q.params.ts (u + 1 : Nat) + Q.params.Δ ≤ bf := by
+    change Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ ≤ bf at hgap
+    linarith [mul_nonneg (show (0 : Time) ≤ (A.signGap : Time) from Nat.cast_nonneg _) hd.le]
+  apply final_warm_reader_source Q haf hs hwu win hgap hbf hp
+  intro i ell _ htime _ _ r j lr hur hcomplete hu
+  have hib : Q.trace.time i ≤ bf := htime.trans hgap
+  have ht : Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ := hu.2.2.1
+  have hji : Q.trace.time j ≤ bf := (ht ▸ hcomplete.le).trans hib
+  have hy := final_reader_honest Q (hji.trans hbf)
+  apply final_warm_renewal_supply Q hbf win hm hwu hs hub hp hur hy hu hji
+  intro hlater l hl hlive L hL hr
+  apply hcomp Q.readerKey j hy hji l hl ?_ L hL hr
+  have hslot : Q.params.slot (Q.trace.time j) = r + 1 := by
+    rw [ht]
+    apply AC.slot_of_mem
+    · rw [AC.ts_succ]
+      linarith
+    · rw [AC.ts_succ (r + 1), AC.ts_succ r]
+      linarith
+  rw [hslot] at hlive
+  omega
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
