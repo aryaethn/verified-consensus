@@ -102,21 +102,23 @@ private theorem final_four_own (Q : FinalQueryAt S A V cfg M) :
   choose B q h using one
   exact ⟨start, B, q, h⟩
 
-/-- Four actual accepted proposals at the final gap, strictly ordered in
-native cut order, fresh after the query and with publication slack. -/
-theorem final_four_ordered (Q : FinalQueryAt S A V cfg M) :
-    ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (k : Fin 4 → Nat),
-      StrictMono k ∧ ∀ a,
+/-- Four scheduled own proposals retain their actual adjacent proposal witnesses,
+strict acceptance order, freshness and publication slack. -/
+theorem final_four_own_ordered (Q : FinalQueryAt S A V cfg M) :
+    ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat),
+      StrictMono (fun a => q a + 1) ∧ ∀ a,
+        Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+          Q.trace (B a).proposer (q a) (q a + 1) (B a) ∧
         (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
-        Q.query < Q.trace.time (k a) ∧
-        Q.trace.time (k a) + Q.params.Δ ≤ Q.deadline ∧
-        Q.trace.time (k a) = Q.params.toParams.slotTime (B a).slot ∧
+        Q.query < Q.trace.time (q a + 1) ∧
+        Q.trace.time (q a + 1) + Q.params.Δ ≤ Q.deadline ∧
+        Q.trace.time (q a + 1) = Q.params.toParams.slotTime (B a).slot ∧
         Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B a).proposer
-          (Q.trace.time (k a)) ∧
-        Q.trace.ProposesAt (B a).proposer (k a) (B a) ∧
-        Q.trace.AcceptAt (B a).proposer (k a) (B a) := by
+          (Q.trace.time (q a + 1)) ∧
+        Q.trace.ProposesAt (B a).proposer (q a + 1) (B a) ∧
+        Q.trace.AcceptAt (B a).proposer (q a + 1) (B a) := by
   obtain ⟨start, B, q, h⟩ := final_four_own Q
-  refine ⟨start, B, fun a => q a + 1, ?_, fun a => (h a).2⟩
+  refine ⟨start, B, q, ?_, h⟩
   intro a b hab
   have hg : 0 < A.finalSlots := by
     have := A.two_le_fgSlots
@@ -135,6 +137,22 @@ theorem final_four_ordered (Q : FinalQueryAt S A V cfg M) :
   exact (not_lt_of_ge (nativeTrace_time_mono S
     (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
       (Nat.le_of_not_gt hn))) ht
+
+/-- Four actual accepted proposals at the final gap, strictly ordered in
+native cut order, fresh after the query and with publication slack. -/
+theorem final_four_ordered (Q : FinalQueryAt S A V cfg M) :
+    ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (k : Fin 4 → Nat),
+      StrictMono k ∧ ∀ a,
+        (B a).slot = start + a.val * A.finalSlots ∧ 0 < (B a).slot ∧
+        Q.query < Q.trace.time (k a) ∧
+        Q.trace.time (k a) + Q.params.Δ ≤ Q.deadline ∧
+        Q.trace.time (k a) = Q.params.toParams.slotTime (B a).slot ∧
+        Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B a).proposer
+          (Q.trace.time (k a)) ∧
+        Q.trace.ProposesAt (B a).proposer (k a) (B a) ∧
+        Q.trace.AcceptAt (B a).proposer (k a) (B a) := by
+  obtain ⟨start, B, q, hmono, h⟩ := final_four_own_ordered Q
+  exact ⟨start, B, fun a => q a + 1, hmono, fun a => (h a).2⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
