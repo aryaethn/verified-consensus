@@ -5,6 +5,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SuffixFrame
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -135,6 +139,111 @@ theorem projectedTrace_votes_eq_proposal_of (hv : rho.ExecutionValid)
     hDQ (fun y j e hw hes _ hearly => projectedTrace_early_vote_head_eq S P rho hn hv hcol hu ho
       hta hBs hz hdes (hVoteAt_iff.1 hw).1 (hVoteAt_iff.1 hw).2 hes hearly)
     hvot hsuf hvt hold x j e (hVoteAt_iff.2 ⟨hx, hvote⟩) hes hjb
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Native deadline suffix transfer after GST.** For the actual own proposal `B` of slot
+`u > 0` by its designated proposer honest through `t_u + Δ`, made at the call `i`, and a pivot
+`D` whose walk to `d.head` is through viable heads, every honest deadline voter of slot `u`
+that holds `B` as a viable head ranks the children above its anchor as the proposer did.
+The native gst window service and catch-up (`projectedTrace_sync_window_before`,
+`projectedTrace_catch_window_before`) feed `ServiceKernel.suffix_agree_before` on the prefix
+through the vote. -/
+theorem projectedTrace_suffix_agree_after_gst (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    {u : Nat} (hu : 0 < u)
+    (hstart : AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤
+      (S.params (pubOf E) hn).ts ((u : Int) - 1))
+    (hhor : (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ ≤ rho.horizon)
+    {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} (hBp : B.proposer = z)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer rho hn u)
+    (hz : rho.key z ∉ rho.faultyAt
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)) {i : Nat}
+    {ℓp : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).projAC.CallAt z i ℓp) (hcall : ℓp.call = .proposal)
+    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state z i)
+      ℓp.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay))
+    (hti : (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts u)
+    (hpay : B.acPayload = pay) (hPQ : B.parent = some d.head.root)
+    {D : Blk (S.params (pubOf E) hn)} (hsD : ℓp.frame.Anc d.start D)
+    (hviab : ∀ X, ℓp.frame.Anc D X → ℓp.frame.Anc X d.head → X ∈ ℓp.frame.viableHeads)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
+    {ℓy : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hcy : AC.CastAt (projectedTrace S P rho hn).projAC y j ℓy e) (hes : e.msg.slot = u)
+    (htj : (projectedTrace S P rho hn).time j =
+      (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)
+    (hBt : B ∈ ℓy.frame.tree) (hBv : B ∈ ℓy.frame.viableHeads) :
+    ∀ X, ℓp.frame.Anc D X → ℓp.frame.Anc X d.head →
+      Anc ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {x | rho.key x ∉ rho.faultyAt t}))
+        (AC.getAnchor (S.params (pubOf E) hn) e.readPoint ℓy.frame
+          ((projectedTrace S P rho hn).time j)) X →
+      X ≠ d.head →
+      ∀ C, AC.IsBest (S.params (pubOf E) hn)
+          (AC.headScore (S.params (pubOf E) hn) ℓp.frame (AC.View.ofLists pay) ((u : Int) - 1))
+          {C' | C' ∈ ℓp.frame.viableTree ℓp.frame.tree ∧ C'.parent = some X.root ∧
+            AC.headEligible (S.params (pubOf E) hn) ℓp.frame ((projectedTrace S P rho hn).time i)
+              (AC.View.ofLists pay) ((u : Int) - 1) C'} C →
+        AC.IsBest (S.params (pubOf E) hn)
+          (AC.headScore (S.params (pubOf E) hn) ℓy.frame
+            (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ℓy.frame u) ((u : Int) - 1))
+          {C' | C' ∈ ℓy.frame.viableTree
+              (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ℓy.frame u) ∧
+            C'.parent = some X.root ∧
+            AC.headEligible (S.params (pubOf E) hn) ℓy.frame ((projectedTrace S P rho hn).time j)
+              (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ℓy.frame u)
+              ((u : Int) - 1) C'} C := by
+  let sp := S.params (pubOf E) hn
+  let tr := projectedTrace S P rho hn
+  let H := fun t => {x | rho.key x ∉ rho.faultyAt t}
+  have hrun := projectedTrace_goldilocksRun S P rho hn hv hcol
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hm := hac.localRun.time_mono
+  have hΔ := sp.toParams.hΔ
+  have hj0 := hac.localRun.time_nonneg j
+  have hij : tr.time i ≤ tr.time j := by rw [hti, htj]; linarith
+  have hzj : rho.key z ∉ rho.faultyAt (tr.time j) := by rw [htj]; exact hz
+  have hzi : rho.key z ∉ rho.faultyAt (tr.time i) := hac.localRun.antitone hij hzj
+  have hstore := heldStoreGeometry S P rho hn (tr.time j) hv hcol
+  have hgen := (SleepyKernel.genesis_anc_at hstore hj0 le_rfl
+    (fun _ hk => hm hk.le) hy (B := ℓy.frame.F) (by
+      have h := (AC.frameIn_of_callAt (hac.upTo hj0).localRun hy
+        ((Trace.upTo_callAt _).mpr ⟨le_rfl, hcy.1⟩)).1.rooted.1
+      rw [SleepyKernel.frame_of_projAC_at hrun hy hcy.1] at h ⊢
+      exact h.1)).1
+  have hunique := SleepyKernel.proposal_unique_frame_at hrun hac hgen hu hz hdes hBp hBs hy
+    hcy.1 htj hBt
+  -- the prefix through the vote, with its native window service and catch-up
+  have hrd := projectedTrace_acRun_upTo S P rho hn hv hcol hj0
+  have window := AC.serviceWindowBefore_of_sync
+    (projectedTrace_sync_window_before S P rho hn hv hcol hnet hj0 (htj ▸ hhor))
+  have caught := projectedTrace_catch_window_before S P rho hn hv hcol hnet hboot hj0
+  have hdU {X : Blk sp} (hX : X ∈ ℓp.frame.tree) :
+      X ∈ (tr.upTo (tr.time j)).HonestBlocks (H (tr.time j)) :=
+    SleepyKernel.mem_upTo_of_frame hrun hzj hij hc hX
+  have hd' : (AC.acProposal sp ((tr.projAC.upTo (tr.time j)).state z i) ℓp.frame
+      ((tr.projAC.upTo (tr.time j)).time i)).2 = some (d, pay) := by
+    rw [Trace.upTo_state tr.projAC z (d := tr.time j) (fun k hk => (hm hk.le).trans hij)]
+    exact hd
+  intro X hDX hXQ hanc hne C hC
+  have hXt : X ∈ ℓp.frame.tree := by
+    by_cases h : X = d.head
+    · exact h ▸ Goldilocks.AC.acProposal_head_mem (AC.frameIn_of_callAt (hac.upTo
+        (hac.localRun.time_nonneg i)).localRun hzi ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩)).1 hd
+    · exact (Anc.mem hXQ h).1
+  exact Compose.ServiceKernel.suffix_agree_before hrd hu window caught (by positivity) hstart hzj
+    hy hdes
+    ((Trace.upTo_callAt _).mpr ⟨hij, hc⟩) hcall hd' hti
+    (AC.upTo_castAt.mpr ⟨le_rfl, hcy⟩) hes htj hij le_rfl hBt hBs hpay hPQ hBv hunique hsD hviab
+    (fun X' B' hX' hB' hXB' => SleepyKernel.frame_viable_descendant_at hrun hstore hzi hij hc hX'
+      hB' (hXB'.mono (SleepyKernel.upTo_subset hrun hj0)))
+    X hDX hXQ (SleepyKernel.anc_upTo_of_right hrun hstore hj0 le_rfl (hdU hXt) hanc) hne C hC
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

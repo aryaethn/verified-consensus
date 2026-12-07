@@ -225,9 +225,11 @@ concrete Goldilocks adapters live in Lemmas.Growing.Simulation"""
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.AgreeKernel"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.AgreeKernel",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SuffixFrame"]
 reason = """Native post-drain unanimity instantiates the selected all-votes agreement kernel on
-the projected trace, without a frame window. Exact source and target only."""
+the projected trace, without a frame window, and discharges its suffix transfer with the shared
+frame-local proposal uniqueness and descendant viability. Exact source and targets only."""
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Results.Spec.CanonicalTrace",
