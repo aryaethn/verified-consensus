@@ -7818,3 +7818,18 @@ casts from ts(s₀+1).
        `Extends Φ_Q a.target ⟨F_Q.root,.pending⟩ ∨ Extends Φ_Q ⟨F_Q.root,.pending⟩ a.target`.
    - No change to AC.lean:399. The guard and the genesis-lock fix at AC.lean:255 are independent.
    - Unchecked: whether heads_target_proposal's downstream works from the node-level floor.
+
+**§80u: §65″'s anchor exception against the §80 family. No run found.**
+
+- An anchor-repeat EMPTY ballot needs the walk anchor a = ⟨D,EMPTY⟩. So some live lock of v projects to
+  ⟨D,EMPTY⟩: `live` takes the deepest domain node ⪯ l.target. Hence l.target ⪰ ⟨D,EMPTY⟩, a confirmed
+  EMPTY line at D.
+- In §80t the lock sits ⪯ ⟨D,PENDING⟩, below the split, and v has no EMPTY lock. So the exception
+  does not apply and the guard publishes ⟨D,PENDING⟩.
+- A §80t-shaped run under the exception would need an honest EMPTY confirmation at D alongside FG
+  finality of ⟨D,FULL⟩.
+  - Honest toFG sources lie above their fast locks, and faulty rows are fewer than q. So finality of
+    the FULL side needs honest FG sources above FULL locks, or above locks below D.
+  - Together with an honest EMPTY lock, that is a conflict between AC confirmations (or between a
+    confirmation and finality). It is excluded by confirmation safety, not by the walk, and is
+    outside the §80 mechanism.
