@@ -14,6 +14,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart
+import ConsensusLean.Lemmas.Problem.Valset.Basic
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -319,6 +323,72 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
     exact Simulation.projectedTrace_old_child_ineligible_after_gst S policy Q.run.2 Q.hn Q.valid
       Q.noCollision hnet hboot hu hstartW hhor hBs hBp hdes hz hc hcall hd hti hpay hPQ hQp hy
       hcy hes hjd (heldB y j ell e hy hcy hes hjb hjd).1 (hQy y j ell e hy hcy hes hjb hjd)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Native post-drain unanimity at the final query.** For the own proposal `B` of a drained slot
+`u` (after the drain of the reset time `a`) by its designated proposer honest through `t_u + Δ`,
+with `t_u + Δ ≤ b ≤ deadline`, inside the deep quarantine or under the high-source cover through
+the deadline, every honest slot-`u` vote up to `b` heads `B`. The older live locks below the
+proposal's duty head (`hlocks`) stay an input. -/
+theorem final_post_drain_unanimous (Q : FinalQueryAt S A V cfg M) {a b : Time}
+    (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        Q.gst a Q.deadline)
+    (hb : b ≤ Q.deadline) {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hub : Q.params.ts u + Q.params.Δ ≤ b)
+    {B : AsChainShape.Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    (hlocks : ∀ {p i} {ellp : ACLabel (goldilocksNode Q.params)}
+      {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+        (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)},
+      Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i) → Q.trace.projAC.CallAt p i ellp →
+      ellp.call = .proposal →
+      (AC.acProposal Q.params (Q.trace.projAC.state p i) ellp.frame (Q.trace.time i)).2 =
+        some (d, pay) →
+      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
+      ∀ y j ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u → Q.trace.time j ≤ Q.deadline →
+      ∀ l ∈ e.readPoint.locks, l.slot ≠ u → Q.params.slot (Q.trace.time j) ≤ l.slot + Q.params.k →
+      ∀ L ∈ ell.frame.tree, L.root = l.block → Anc
+        (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+        (ell.frame.viableAncestor L) d.head) :
+    ∀ x j e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.VoteAt Q.trace.projAC x j e → e.msg.slot = u → Q.trace.time j ≤ b →
+      e.msg.head = B.root := by
+  have hΔ := Q.params.toParams.hΔ
+  have hai : a < Q.params.ts u := by
+    by_cases ha0 : 0 ≤ a
+    · exact (Healing.lt_drainTime (sp := Q.params) ha0).trans_le hR
+    · have : (0 : Time) ≤ Q.params.ts u := by
+        simp only [AC.ACParams.ts]; positivity
+      linarith
+  have hab : a ≤ Q.deadline := by linarith
+  have hz0 := (final_cutZ_snapshot Q).2.1
+  have hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a := fun D hD => by
+    rcases hcover with hq | hc
+    · linarith [hq D hD]
+    · have hdr := hc.drain_le D hD
+      have hD0 : (0 : Time) ≤ 4 * D * Q.params.Δ := by positivity
+      by_cases ha0 : 0 ≤ a
+      · linarith [Healing.lt_drainTime (sp := Q.params) ha0]
+      · linarith
+  refine final_post_drain_unanimous_of Q hreset hcover hb hR hub hBs ho hta hdes hz 0 le_rfl
+    (Valset.pairBudget_of_horizonBudget Q.observationBudget.1 0) (final_cutZ_snapshot Q)
+    (fun hp hci hcall hd hti hib => final_high_origin_below_proposal_head_of_cover Q hcover hp hci
+      hcall hd hti hib)
+    (fun hp hci hcall hd hti hib hcv C s hm hs => final_healed_member_below_proposal_head Q hcv
+      hreset hqa hp hR hci hcall hd hti hib hm hs)
+    (final_high_origin_votes_of_cover Q hcover).1
+    (fun hp hci hcall hd hti hib y j ell e hy hcy hes hjb => final_proposal_start_supported Q
+      hreset hab hqa hcover hp hR hci hcall hd hti hib hy hcy hes hjb)
+    hlocks
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
