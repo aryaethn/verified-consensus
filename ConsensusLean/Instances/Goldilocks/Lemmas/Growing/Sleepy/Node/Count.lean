@@ -9,6 +9,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Order
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -137,30 +139,13 @@ theorem honest_supporter_at
     obtain ⟨-, hΦU⟩ := frameIn_at hrun hnc hX hu.1
     exact ⟨_, j, e, hve, (hm hj.le).trans hi₀, state_pool_slot_at hrun hnc hX s _ hvp, R,
       hΦU hR, hRr, Anc.mono hΦU hCR⟩
-  · obtain ⟨ℓ, A, hpt, hsl, hsel, -⟩ := id hO
-    obtain ⟨-, hΦU⟩ := frameIn_at hrun hnc hX hpt.1
-    have h34 := AC.optimisticSelect_pass hsel
-    rw [hsl] at h34
-    have hOK : AC.optimisticVoters sp A ℓ.frame s C ⊆ K.committee s :=
-      fun _ ⟨v, hv, hvu, _⟩ => hvu ▸ hKB.hP.2 X i₀ ℓ A hX hpt s v hv
-    obtain ⟨ht0, ht2⟩ := optimistic_time_at hrun hO
+  · obtain ⟨ht0, ht2⟩ := optimistic_time_at hrun hO
     have hf := hBK.twoK s (tr.time i₀) hs ht0 hi₀ ht2.le
     rw [hKB.hsize s] at hf
-    obtain ⟨u, hu, huH⟩ :=
-      Set.exists_mem_notMem_of_ncard_lt_ncard (s := K.committee s ∩ (H (tr.time i₀))ᶜ)
-        (t := AC.optimisticVoters sp A ℓ.frame s C) (by omega)
-    have huH : u ∈ H (tr.time i₀) := by_contra fun h => huH ⟨hOK hu, h⟩
-    obtain ⟨v, hv, rfl, R, hR, hRr, hCR⟩ := hu
-    have hd := hrun.time_nonneg i₀
-    obtain ⟨hvs, j, hj, e, hve, rfl⟩ := AC.optimisticPoint_pool_voteU (acRun_upTo hrun hnc hd).toU
-        hX
-      (by
-        refine ⟨(Trace.upTo_callAt_of_le _ le_rfl).mpr hpt.1, ?_⟩
-        rw [projAC_upTo_state hrun le_rfl]
-        exact hpt.2) hv huH
-    obtain ⟨hjd, hve⟩ := AC.upTo_voteAt.mp hve
-    exact ⟨_, j, e, hVoteAt_iff.2 ⟨hrun.antitone hjd huH, hve⟩, (hrun.time_mono hj).trans hi₀,
-      hvs, R, hΦU hR, hRr, Anc.mono hΦU hCR⟩
+    have hpos : 0 < sp.committeeSize := by omega
+    obtain ⟨z, q, e, hz, hqb, hv, hes, hext⟩ := SleepyKernel.optimistic_supporter_at
+      (goldilocks_ac_projection_from hrun hnc) hKB.hP hpos hX hi₀ hf hO
+    exact ⟨z, q, e, hVoteAt_iff.mpr ⟨hz, hv⟩, hqb, hes, hext⟩
 
 end Consensus.Goldilocks.Compose.Growing
 

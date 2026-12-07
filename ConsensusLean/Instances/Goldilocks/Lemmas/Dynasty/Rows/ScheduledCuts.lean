@@ -170,8 +170,8 @@ theorem scheduled_proposal_cuts_split (hv : rho.ExecutionValid) {v : V} {i s : N
   simp only [List.append_assoc]
   exact ⟨_, rfl⟩
 
-/-- Consecutive duty cuts give consecutive native indices, with the exact proposal prestate. -/
-theorem scheduled_proposal_accept_index (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+/-- Consecutive duty cuts retain their actual source event, with the exact proposal prestate. -/
+private theorem scheduled_proposal_accept_index_source (hv : rho.ExecutionValid) {v : V} {i s : Nat}
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (B : Blk (S.params (pubOf E) hn))
@@ -191,7 +191,8 @@ theorem scheduled_proposal_accept_index (hv : rho.ExecutionValid) {v : V} {i s :
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame ∧
       (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
       (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
-      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 := by
+      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 ∧
+      (nativeTrace S P rho hn).event (q + 1) = i := by
   let t := (S.params (pubOf E) hn).ts s
   let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
     ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
@@ -244,10 +245,38 @@ theorem scheduled_proposal_accept_index (hv : rho.ExecutionValid) {v : V} {i s :
     · simpa only [Nat.add_assoc] using ak.2.2.2.2.1
   · refine ⟨?_, ?_⟩
     · simpa only [Nat.add_assoc] using ak.2.1
-    · have hpos := ak.2.2.2.1
-      rw [Nat.add_assoc]
-      rw [hpos]
-      omega
+    · constructor
+      · have hpos := ak.2.2.2.1
+        rw [Nat.add_assoc]
+        rw [hpos]
+        omega
+      · simpa only [Nat.add_assoc] using ak.2.2.1
+
+/-- Consecutive duty cuts give consecutive native indices, with the exact proposal prestate. -/
+theorem scheduled_proposal_accept_index (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+    (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (B : Blk (S.params (pubOf E) hn))
+    (hc0 : (dutyCuts S P rho hn v
+      (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[0]? =
+      some (.ac ⟨.proposal, ((proposalPrefix S P rho v i
+        ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame, []⟩))
+    (hc1 : (dutyCuts S P rho hn v
+      (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)) (.propose s hs))[1]? =
+      some (.fg (.block B true))) :
+    ∃ q l, (nativeTrace S P rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
+      l.call = .proposal ∧
+      (nativeTrace S P rho hn).time q = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S P rho hn).state (rho.ownKey v) q =
+        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
+      l.frame = ((proposalPrefix S P rho v i
+        ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame ∧
+      (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
+      (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 := by
+  obtain ⟨q, l, hq, hl, ht, hst, hf, hb, hbt, hp, _⟩ :=
+    scheduled_proposal_accept_index_source S P rho hn hv hs he B hc0 hc1
+  exact ⟨q, l, hq, hl, ht, hst, hf, hb, hbt, hp⟩
 
 /-- A release at this scheduled duty is observed at the next event boundary. -/
 theorem scheduled_candidate_observed (hv : rho.ExecutionValid) {v : V} {i s : Nat}
@@ -297,8 +326,9 @@ theorem scheduled_candidate_observed (hv : rho.ExecutionValid) {v : V} {i s : Na
     exact hv.honest_only _ (List.mem_of_getElem? he)
 
 /-- A successful honest scheduled proposal has adjacent proposal and acceptance cuts.
-The accepted block retains the actual input and both payloads of that proposal. -/
-theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+The accepted block retains the actual input, payloads and source engine event. -/
+theorem scheduled_proposal_accepted_pair_source (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision)
     {v : V} {i s : Nat} (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
@@ -325,7 +355,8 @@ theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rh
         ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.proposalAttestations d.head ∧
       B.acPayload = p ∧ B.root = taggedRoot S.genesisRoot
         (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
-      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 := by
+      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 ∧
+      (nativeTrace S P rho hn).event (q + 1) = i := by
   let sp := S.params (pubOf E) hn
   let pre := proposalPrefix S P rho v i (sp.ts s)
   let st := pre.st.1 hn
@@ -371,10 +402,44 @@ theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rh
     rw [own_proposal_duty_cuts S P rho hn v pre s hs hsel B hcand hg' hparent hroot,
       proposalCuts_eq]
     rfl
-  obtain ⟨q, l, hq, hl, ht, hst, hf, hk, htk, hpos⟩ :=
-    scheduled_proposal_accept_index S P rho hn hv hs he B hc0 hc1
+  obtain ⟨q, l, hq, hl, ht, hst, hf, hk, htk, hpos, hid⟩ :=
+    scheduled_proposal_accept_index_source S P rho hn hv hs he B hc0 hc1
   exact ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    hpos⟩
+    hpos, hid⟩
+
+/-- A successful honest scheduled proposal has adjacent proposal and acceptance cuts.
+The accepted block retains the actual input and both payloads of that proposal. -/
+theorem scheduled_proposal_accepted_pair (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {v : V} {i s : Nat} (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (hh : v ∉ rho.faultyAt ((S.params (pubOf E) hn).ts s))
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
+    (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
+      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((S.params (pubOf E) hn).ts s)).2 = some (d, p)) :
+    ∃ B q l, (nativeTrace S P rho hn).CallAt (rho.ownKey v) q (.ac l) ∧
+      l.call = .proposal ∧
+      (nativeTrace S P rho hn).time q = (S.params (pubOf E) hn).ts s ∧
+      (nativeTrace S P rho hn).state (rho.ownKey v) q =
+        ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node ∧
+      l.frame = ((proposalPrefix S P rho v i
+        ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame ∧
+      (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
+      (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
+      B.slot = s ∧ B.proposer = rho.ownKey v ∧ B.parent = some d.head.root ∧
+      B.input = encodeTxs (proposalPrefix S P rho v i
+        ((S.params (pubOf E) hn).ts s)).st.2 ∧
+      B.fgPayload = ((proposalPrefix S P rho v i
+        ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.proposalAttestations d.head ∧
+      B.acPayload = p ∧ B.root = taggedRoot S.genesisRoot
+        (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
+      (nativeTrace S P rho hn).pos (q + 1) ≠ 0 := by
+  obtain ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, hs, hpr, hpar, hin, hatts, hac,
+      hroot, hpos, _⟩ := scheduled_proposal_accepted_pair_source S P rho hn hv hcol hs he hsel hh hp
+  exact ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, hs, hpr, hpar, hin, hatts, hac, hroot, hpos⟩
 
 end Consensus.Goldilocks.Dynasty
 

@@ -273,6 +273,22 @@ private theorem act_covered (st : (protoOf (compiled (AsChainShape.goldilocks S 
     rw [dite_eq_left hn]
     exact wrappersCover_pollBatch _ _ (t : Time) h
 
+omit [DecidableEq V] in
+/-- Durable carrier coverage holds after any prefix of actual engine duties,
+including the action state immediately before an own proposal is recorded. -/
+theorem duties_wrappersCover (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty)
+    (h : WrappersCover (nd.st.1 hn)) :
+    WrappersCover ((rho.runDuties v nd ds).1.st.1 hn) := by
+  apply rho.runDuties_invariant (Covered S P hn) v ds nd
+  · intro st d _ hi
+    exact act_covered S P hn st d hi
+  · intro st o hs _ hi
+    change WrappersCover (AsChainShape.recordOwn (st.1 hn) _ hs)
+    exact wrappersCover_recordOwn _ _ hs hi
+  · exact h
+
 /-- Carrier coverage is preserved by every actual engine event, independently
 of validity, honesty, synchrony or collision assumptions. -/
 theorem step_wrappersCover

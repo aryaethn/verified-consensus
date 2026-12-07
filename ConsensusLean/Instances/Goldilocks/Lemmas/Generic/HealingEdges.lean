@@ -9,6 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameWindowCore
 import ConsensusLean.Instances.Goldilocks.Lemmas.Common.StatementsBundle
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameLagCore
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Geo
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -442,15 +443,38 @@ theorem frameKey_lag_obs_from {proposer : Nat → Fin P.n}
   have hzle : ∀ k < m, tr.time k ≤ tr.time m := fun k hk => h.time_mono hk.le
   have hfmi : (H (max (tr.time i) (tr.time m)))ᶜ.ncard < 2 * P.fg.q - P.n := by
     rw [max_eq_right him]; exact hf _ hm0 hmb
-  rw [frameKey_eq, frameKey_eq]
-  exact Healing.key_le_of_relay (h.reachable_at hi0 hxle hx)
-    (h.reachable_at hm0 hzle hz) (Compose.Growing.honest_blocks_coherent_local h hnc)
-    (fun _ hX => ⟨x, i, tr.time i, hi0, hxle, hx, hX⟩)
-    (fun _ hX => ⟨z, m, tr.time m, hm0, hzle, hz, hX⟩) (hf _ hm0 hmb)
-    (held_atts_safe_at_from h hm0 hzle hz hi0 hxle hx le_rfl him)
-    (fun _ _ hBC hC => h.held_anc_at hnc hm0 hzle hz hBC hC)
+  have hRx := h.reachable_at hi0 hxle hx
+  have hRz := h.reachable_at hm0 hzle hz
+  have hcoh := Compose.Growing.honest_blocks_coherent_local h hnc
+  have subx : (tr.state x i).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ hX => ⟨x, i, tr.time i, hi0, hxle, hx, hX⟩
+  have subz : (tr.state z m).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ hX => ⟨z, m, tr.time m, hm0, hzle, hz, hX⟩
+  obtain ⟨_, hJx, _, ⟨Bj, hBj, hBjJ, hBjhj⟩, _, hmax, _⟩ :=
+    Store.cache_invariants _ _ _ _ hRx
+  have hjust : (tr.state x i).fg.J ∈ (tr.state x i).fg.tree ∧
+      ∃ B ∈ (tr.state x i).fg.tree,
+        ((tr.state x i).fg.σ B.root).J = (tr.state x i).fg.J.root ∧
+        ((tr.state x i).fg.σ B.root).hj = (tr.state x i).fg.hj ∧
+        (tr.state x i).fg.hj < ((tr.state x i).fg.σ B.root).h ∧
+        (tr.state x i).fg.Anc (tr.state x i).fg.J B := by
+    obtain ⟨E, hE, hEr, hEB, _⟩ := Store.J_entry_hj P A.Payload hRx hBj
+    have he : E = (tr.state x i).fg.J := hcoh.1 (subx hE) (subx hJx) (hEr.trans hBjJ)
+    exact ⟨hJx, Bj, hBj, hBjJ, hBjhj,
+      hBjhj ▸ Healing.Store.hj_lt_h hRx hBj, he ▸ hEB⟩
+  apply frameKey_lag_with hmax hjust ?_
+    (Store.cache_invariants _ _ _ _ hRz).2.2.2.2.1
+    (Healing.Store.hj_lt_hmax_of_reachable hRz)
+    (fun _ hBz hBx => σ_eq_honest_at_from h hnc hm0 hzle hz hi0 hxle hx hBz hBx)
+    (fun _ _ hBC hC => h.held_anc_at hnc hm0 hzle hz (hBC.mono subx) hC)
     (fun _ hB hh => held_of_relay_le_at_from h hnc hsvc hcatch hi0 hx hz hfmi hB hh hxle hcall
-      hcm)
+      hcm) ?_ ((Healing.jMax_iff _).mp (Healing.jMax_of_reachable hRz))
+  · rcases Store.J_self_entry hRx with ⟨he, hh⟩ | he
+    · exact Or.inl ⟨congrArg (·.root) he, hh⟩
+    · exact Or.inr he.1
+  · intro hlt
+    exact Healing.Store.F_anc_of_hj_lt_of_safe hRz hRx hcoh subz subx (hf _ hm0 hmb)
+      (held_atts_safe_at_from h hm0 hzle hz hi0 hxle hx le_rfl him) hJx hlt
 
 /-- A milestone key that is constant over the cuts of `[lo, hi]` of nodes honest at them gives a
 `FrameWindow`, when `hi ≤ b`: `J` from agreement at equal `h_j`. -/
@@ -697,13 +721,14 @@ variable {P : Params} {A : NodeAC P} {ι : Type} {K : QuorumFamily ι P.n}
   {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
   {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {sg : A.Msg → Fin P.n} {ini : Fin P.n → A.State}
+  {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
 
 /-- A selected-law run reaches a reset within the sequential four-frame budget.
 The native protocol supplies replay geometry, delivery, safety and accepted-step
 placement. A constant frame window is derived, not assumed. The start is nonnegative
 so that its derived frame admits a natural-number slot alignment. -/
 theorem selectedTimedReset :
-  Growing.LocalRunWith law labels proposer dg H sg tr ini →
+  Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin →
   ∀ (facts : SelectedQuorumFacts K tr H) (_crossing : SelectedCrossingFacts facts)
     (E : FGExecution P.fg K) (g r b D reportDelay : Time) (Gp L W : Nat),
   let ρ := P.δt + Gp - 1

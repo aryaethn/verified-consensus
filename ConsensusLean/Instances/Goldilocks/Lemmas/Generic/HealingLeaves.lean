@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCallTiming
 public import ConsensusLean.Instances.Goldilocks.Spec.FG.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -1193,8 +1194,7 @@ open AC (gbar)
 open Healing (FirstCutAfter cutZ)
 
 /-- Public ticks supply the snapshot and the snapshot relay call before an honest receiver's
-cut at or after `c_z + Δ + 1`: the static `Healing.snapshot_of_awake` and
-`Healing.snapshotCall_of_awake` on the receiver's prefix. -/
+cut at or after `c_z + Δ + 1`, through the shared selected-law timing kernel. -/
 theorem snapshotCall_of_awake_at_from
     (hrun : Consensus.Goldilocks.Growing.LocalRun proposer dg H sg tr ini) {g b : Time}
     (hawake : ∀ y t, y ∈ H t → gbar g ≤ t → t ≤ b → tr.awake y t)
@@ -1202,22 +1202,10 @@ theorem snapshotCall_of_awake_at_from
     (hfit : cutZ P g + P.Δ + 1 ≤ tr.time m) (hmb : tr.time m ≤ b) :
     (∃ j, FirstCutAfter tr j (cutZ P g)) ∧
       ∃ j < m, tr.IsCall z j ∧ tr.deadline z j (max (cutZ P g) g) P.Δ ≤ tr.time j := by
-  have hr := hrun.upTo (hrun.time_nonneg m)
-  have ha : ∀ y ∈ H (tr.time m), ∀ t, gbar g ≤ t → t ≤ tr.time m →
-      (tr.upTo (tr.time m)).awake y t := fun y hy t ht htm =>
-    ⟨hawake y t (hrun.antitone htm hy) ht (htm.trans hmb), htm⟩
-  obtain ⟨j, hj, -⟩ := Healing.snapshot_of_awake hr ha ⟨z, hz⟩
-    (show cutZ P g + P.Δ ≤ tr.time m by linarith)
-  refine ⟨⟨j, hj⟩, ?_⟩
-  obtain ⟨j, hjm, hc, hd⟩ := Healing.snapshotCall_of_awake hr ha hfit
-    (T := tr.time m + 1) le_rfl z hz m le_rfl
-    (show tr.time m < tr.time m + 1 by linarith)
-  have hjt := ((RunTrace.upTo_isCall tr).mp hc).1
-  refine ⟨j, hjm, ((RunTrace.upTo_isCall tr).mp hc).2, ?_⟩
-  rwa [RunTrace.upTo_deadline hrun.time_mono hjt] at hd
+  exact selected_snapshotCall_of_awake hrun hawake hz hfit hmb
 
-/-- Wakefulness supplies a relay call before an independently honest receiver cut, at the
-two-delay lag: the static `Healing.callLag_of_awake` on the receiver's prefix. -/
+/-- Wakefulness supplies a relay call before an independently honest receiver cut,
+through the shared selected-law two-delay timing kernel. -/
 theorem callLag_of_awake_at_from
     (hrun : Consensus.Goldilocks.Growing.LocalRun proposer dg H sg tr ini) {g b lo : Time}
     (hawake : ∀ y t, y ∈ H t → gbar g ≤ t → t ≤ b → tr.awake y t)
@@ -1225,16 +1213,7 @@ theorem callLag_of_awake_at_from
     (hz : z ∈ H (tr.time m)) (hi : lo ≤ tr.time i)
     (him : tr.time i + 2 * P.Δ ≤ tr.time m) (hmb : tr.time m ≤ b) :
     ∃ j < m, tr.IsCall z j ∧ tr.deadline z j (max (tr.time i) g) P.Δ ≤ tr.time j := by
-  have hr := hrun.upTo (hrun.time_nonneg m)
-  have ha : ∀ y ∈ H (tr.time m), ∀ t, gbar g ≤ t → t ≤ tr.time m →
-      (tr.upTo (tr.time m)).awake y t := fun y hy t ht htm =>
-    ⟨hawake y t (hrun.antitone htm hy) ht (htm.trans hmb), htm⟩
-  obtain ⟨j, hjm, hc, hd⟩ := Healing.callLag_of_awake hr ha hlo
-    (T := tr.time m + 1) le_rfl z hz i m hi him
-      (show tr.time m < tr.time m + 1 by linarith)
-  have hjt := ((RunTrace.upTo_isCall tr).mp hc).1
-  refine ⟨j, hjm, ((RunTrace.upTo_isCall tr).mp hc).2, ?_⟩
-  rwa [RunTrace.upTo_deadline hrun.time_mono hjt] at hd
+  exact selected_callLag_of_awake hrun hawake hlo hz hi him hmb
 
 end CallLag
 
@@ -1355,6 +1334,31 @@ theorem exists_HZ_holder_at_from {g : Time} (hH : (H (cutZ P g)).Nonempty) {j : 
   obtain rfl := hj'.unique hj
   exact ⟨x, hx, he⟩
 
+/-- Snapshot-height transfer needs only an attained maximum, held-block
+relay and agreement on the replay state of the transferred carrier. -/
+theorem HZ_le_hmax_of_relay {g : Time}
+    (hH : (H (cutZ P g)).Nonempty) {j : Nat}
+    (hj : FirstCutAfter tr j (cutZ P g)) {z : Fin P.n} {m : Nat}
+    (carrier : ∀ x ∈ H (cutZ P g),
+      ∃ B ∈ (tr.state x j).fg.tree,
+        ((tr.state x j).fg.σ B.root).h = (tr.state x j).fg.hmax)
+    (relay : ∀ x ∈ H (cutZ P g), ∀ B ∈ (tr.state x j).fg.tree,
+      (tr.state z m).fg.hmax ≤ ((tr.state x j).fg.σ B.root).h →
+        B ∈ (tr.state z m).fg.tree)
+    (shared : ∀ x ∈ H (cutZ P g), ∀ B ∈ (tr.state x j).fg.tree,
+      B ∈ (tr.state z m).fg.tree →
+        (tr.state x j).fg.σ B.root = (tr.state z m).fg.σ B.root)
+    (upper : ∀ B ∈ (tr.state z m).fg.tree,
+      ((tr.state z m).fg.σ B.root).h ≤ (tr.state z m).fg.hmax) :
+    HZ tr H g ≤ (tr.state z m).fg.hmax := by
+  obtain ⟨x, hx, hxe⟩ := exists_HZ_holder_at_from hH hj
+  obtain ⟨B, hB, hBh⟩ := carrier x hx
+  by_contra hn
+  have hBz := relay x hx B hB (by omega)
+  have hh := upper B hBz
+  rw [← shared x hx B hB hBz] at hh
+  omega
+
 /-- **Leaf 2, lower bound.** After its relay obligation is paid, a receiver honest at its cut
 has at least the snapshot height, for any node run under growing faults from any starts `ini`. -/
 theorem HZ_le_hmax_at_from (h : Consensus.Goldilocks.Growing.LocalRun proposer dg H sg tr ini)
@@ -1366,22 +1370,18 @@ theorem HZ_le_hmax_at_from (h : Consensus.Goldilocks.Growing.LocalRun proposer d
     (hcall : ∃ j < m, tr.IsCall z j ∧ tr.deadline z j (max (cutZ P g) g) P.Δ ≤ tr.time j)
     (hcm : gbar g + κ ≤ tr.time m) : HZ tr H g ≤ (tr.state z m).fg.hmax := by
   obtain ⟨j, hj⟩ := hsnap
-  obtain ⟨x, hx, hxe⟩ := exists_HZ_holder_at_from hH hj
   have hc0 : 0 ≤ cutZ P g := by
     have := P.slotTime_strictMono.monotone (Nat.zero_le (P.slotOf (gbar g) + 3))
     rwa [P.slotTime_zero] at this
-  have hRx := h.reachable_at hc0 hj.1 hx
   have hm : ∀ k < m, tr.time k ≤ tr.time m := fun k hk => h.time_mono hk.le
   have hRz := h.reachable_at (h.time_nonneg m) hm hz
-  obtain ⟨-, -, -, -, -, ⟨B, hB, hBh⟩, -⟩ := Store.cache_invariants _ _ _ _ hRx
-  by_cases hle : HZ tr H g ≤ (tr.state z m).fg.hmax
-  · exact hle
-  have hBz := held_of_relay_le_at_from h hnc hsvc hcatch hc0 hx hz hf hB
-    (by omega) hj.1 hcall hcm
-  have he := σ_eq_honest_at_from h hnc hc0 hj.1 hx (h.time_nonneg m) hm hz hB hBz
-  have hh := (Store.cache_invariants _ _ _ _ hRz).2.2.2.2.1 B hBz
-  rw [← he] at hh
-  omega
+  apply HZ_le_hmax_of_relay hH hj
+    (fun x hx => (Store.cache_invariants _ _ _ _ (h.reachable_at hc0 hj.1 hx)).2.2.2.2.2.1)
+    (fun x hx B hB hh => held_of_relay_le_at_from h hnc hsvc hcatch hc0 hx hz hf hB
+      hh hj.1 hcall hcm)
+    (fun x hx B hB hBz =>
+      σ_eq_honest_at_from h hnc hc0 hj.1 hx (h.time_nonneg m) hm hz hB hBz)
+    (Store.cache_invariants _ _ _ _ hRz).2.2.2.2.1
 
 end HZLowerBound
 
