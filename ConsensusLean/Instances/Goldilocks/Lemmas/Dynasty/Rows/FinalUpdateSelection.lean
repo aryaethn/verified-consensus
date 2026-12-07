@@ -6,6 +6,11 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSync
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionPool
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -75,6 +80,101 @@ theorem final_own_proposal_held_at_call (Q : FinalQueryAt S A V cfg M) {u : Nat}
     (fun r hrj hr => (hnr y r (hac.localRun.antitone (hac.localRun.time_mono hrj) hy) hr
       (hac.localRun.time_mono hrj)).trans hgu)
     hBU (Or.inr ⟨z, k + 1, hzk, hacc, by rw [htk1, hta]; linarith⟩) hFB).1
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Post-drain update selection from the update's finality.** For the own proposal `B` of a
+drained slot `u` by its designated proposer honest through `t_u + Δ`, after GST
+(`gbar + 4Δ ≤ t_u`) with the update tick `t_u + 6Δ` before the deadline, inside the deep
+quarantine or under the high-source cover, every honest update of slot `u` whose store's
+finality is below `B` holds `B` and selects it: the raw confirmation and the fast selection
+return `B`, no live lock conflicts with it, and the update writes its confirmation. -/
+theorem final_post_drain_update_selection_of (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    (hTb : Q.params.ts u + 6 * Q.params.Δ ≤ Q.deadline)
+    {B : AsChainShape.Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)} (hup : AC.UpdateAt Q.trace.projAC y j u ell)
+    (hFP : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
+      (Q.trace.state y j).fg.F B) :
+    B ∈ ell.frame.tree ∧
+      AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame u = some B ∧
+      ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y j).locks ell.frame
+        (Q.trace.time j) B ∧
+      AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame u B = some B ∧
+      Q.trace.projAC.post j =
+        AC.updateConfirmation Q.params (Q.trace.projAC.state y j) ell.frame (Q.trace.time j) u ∧
+      (Q.trace.projAC.post j).latestConfirmed =
+        (AC.updateLatestConfirmed Q.params (Q.trace.projAC.state y j) ell.frame
+          B).latestConfirmed := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hΔ := Q.params.toParams.hΔ
+  obtain ⟨hbh, hnet, hboot, hawake, hf, hcs, hnr, -⟩ := final_native_regime Q le_rfl
+  have hgr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have ht : Q.trace.time j = Q.params.ts u + 6 * Q.params.Δ := hup.2.2.1
+  have hjd : Q.trace.time j ≤ Q.deadline := ht ▸ hTb
+  have hnext := AC.ts_succ u (sp := Q.params)
+  have hzu : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u) :=
+    fun h => hz (Q.run.2.faultyAt_mono (le_add_of_nonneg_right hΔ.le) h)
+  have hun := final_post_drain_unanimous Q hreset hcover le_rfl hR (by linarith) hBs ho hta
+    hdes hz
+  -- every honest slot-`u` vote is cast by `t_u + Δ`, so the deadline scope is no restriction
+  have hunAll : ∀ x i e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time i) →
+      AC.VoteAt Q.trace.projAC x i e → e.msg.slot = u → e.msg.head = B.root := by
+    intro x i e hx hvote hes
+    have hrj := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+    obtain ⟨ellx, hcx, hex⟩ := hvote
+    have hcx' : AC.CastAt (Q.trace.projAC.upTo (Q.trace.time i)) x i ellx e :=
+      ⟨(Trace.upTo_callAt _).mpr ⟨le_rfl, hcx⟩, hex⟩
+    have hvt := AC.vote_time_leU hrj.toU hx ⟨ellx, hcx'⟩
+    have hsl := (AC.castAt_specU hrj.toU hx hcx').2.1
+    change Q.trace.time i ≤ Q.params.ts (Q.params.slot (Q.trace.time i)) + Q.params.Δ at hvt
+    change e.msg.slot = Q.params.slot (Q.trace.time i) at hsl
+    rw [← hsl, hes] at hvt
+    exact hun x i e hx ⟨ellx, hcx, hex⟩ hes (by linarith)
+  have hFB : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
+      ell.frame.F B := by
+    rw [Compose.Growing.SleepyKernel.frame_of_projAC_at hgr hy hup.1]
+    exact hFP
+  have hPt := final_own_proposal_held_at_call Q (by linarith) ho hta hzu hy hup.1
+    (by rw [ht, hnext]; linarith) hjd hFB
+  have hj0 := hac.localRun.time_nonneg j
+  have hrj := hac.upTo hj0
+  have hBU : B ∈ Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) :=
+    (AC.frameIn_of_callAt hrj.localRun hy ((Trace.upTo_callAt _).mpr ⟨le_rfl, hup.1⟩)).2 hPt
+  have hza : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time k) := hta ▸ hzu
+  have hslot : Q.params.slot (Q.params.ts u + Q.params.Δ) = u :=
+    AC.slot_of_mem Q.params u (by linarith) (by rw [hnext]; linarith)
+  obtain ⟨hconf, hfast⟩ := Simulation.projectedTrace_update_selection_of_unanimous_votes S policy
+    Q.run.2 Q.hn Q.valid Q.noCollision hnet hbh hboot hawake hf hcs (u := u) (by linarith) hnr
+    (fun x hx i hi hit => by
+      have h := hnr x i (hac.localRun.antitone hit hx) hi (hit.trans (by linarith))
+      change Q.trace.time i ≤
+        Q.params.ts ((Q.params.slot (Q.params.ts u + Q.params.Δ) : Int) - 1)
+      rw [hslot]
+      have hprev : Q.params.ts ((u : Int) - 1) + 4 * Q.params.Δ = Q.params.ts u := by
+        simp only [AC.ACParams.ts]; ring
+      linarith)
+    hBs ho hza hta hunAll hy hup hjd hPt
+  have hlocks := final_update_live_locks_compatible Q hreset hcover hR hBU hBs
+    (fun x i e hx hv _ hs => hunAll x i e hx hv hs) hgu hTb hy hup
+  have hnv := Healing.Growing.not_conflictsWithLock_of_compatible_core_at hrj subset_rfl
+    hac.localRun.coherent hy hup.1 hPt hlocks
+  exact ⟨hPt, hconf, hnv, hfast, Healing.Growing.update_selection_of_confirmation_core_at hrj
+    (fun _ hk => hac.localRun.time_mono hk.le) hy hup hconf hnv⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
