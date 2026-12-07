@@ -140,17 +140,17 @@ CASES = [
     ("implemented_by target", [("impl (n : Nat) : Nat := n + 1", "impl (n : Nat) : Nat := n + 2")],
      [f"value {PRIV}impl"], []),
     ("merged theorem with a sorry copy imported last", [("public import CDFix.A\n", TWICE)],
-     ["axioms dupT: +['sorryAx']", "axioms useDup: +['sorryAx']"], [],
+     ["axioms dupT: [CDFix.B] +['sorryAx']"], [],
      {"CDFix/B.lean": "module\n\npublic theorem dupT : True := sorry\n"}),
     ("merged theorem with an axiom copy", [("public import CDFix.A\n", TWICE)],
-     ["axioms dupT: +['dupT']", "axioms useDup: +['dupT']"], [], {"CDFix/B.lean": "module\n\npublic axiom dupT : True\n"}),
+     ["axioms dupT: [CDFix.B] +['dupT']"], [], {"CDFix/B.lean": "module\n\npublic axiom dupT : True\n"}),
     ("sorry copy merged with a clean copy in a module not dumped",
      [("public import CDFix.A\n", "public import Up\npublic import CDFix.A\n")],
-     ["axioms dupT: +['sorryAx']", "axioms useDup: +['sorryAx']"], [],
+     ["axioms dupT: +['sorryAx']"], [],
      {"Up.lean": "module\n\npublic theorem dupT : True := trivial\n",
       "CDFix/A.lean": A_SRC.format("sorry")}),
     ("internal-looking merged name with a sorry copy, used only through a module not dumped",
-     [("public import CDFix.A\n", TWICE)], ["axioms Q.proof_1: +['sorryAx']"], [],
+     [("public import CDFix.A\n", TWICE)], ["axioms Q.proof_1: [CDFix.B] +['sorryAx']"], [],
      {"CDFix/B.lean": "module\n\npublic theorem Q.proof_1 : True := sorry\n"}),
     ("control: proof in a Prop field's default", [("Nat.le_refl n", "Nat.le.refl")], [], []),
     ("control: proof in a child's override of an inherited Prop default, used by a definition",
@@ -225,10 +225,13 @@ def check(tmp, base, i, case):
 def rename_cases(tmp, base):
     """A pure rename compares equal through `--map`, a planted change in it does not, nor does the rename
     without the map."""
-    rows = [l.split("\t") for l in base.read_text().splitlines()]
+    rows = [l.split("\t") for l in base.read_text().splitlines() if not l.startswith("#")]
     pairs = {n: renamed(n) for r in rows for n in r[:2] if renamed(n) != n}
     mapf = Path(tmp) / "rename.map"
     mapf.write_text("".join(f"{a}\t{b}\n" for a, b in sorted(pairs.items())))
+    c = run([sys.executable, "-I", str(ROOT / "scripts/rename_sa.py"), "dump-map", str(base)])
+    if c.returncode:
+        return [(False, f"rename map reader with format marker: {c.stdout}{c.stderr}")]
     mapped, err = dump(tmp, "base-mapped", BASE, FILES, ("--map", str(mapf)))
     if mapped is None:
         return [(False, f"rename: {err}")]
@@ -251,6 +254,70 @@ def rename_cases(tmp, base):
     return out
 
 
+def copy_cases(tmp):
+    """The challenge must neither contaminate a solution nor mask its regression, also downstream."""
+    fixture = ROOT / "scripts/fixtures/CheckFixtures/ConstDump"
+    files = {f"CDFix/{name}.lean": (fixture / f"{name}.lean").read_text().replace("CheckFixtures.ConstDump", "CDFix")
+             for name in ("Solution", "Use", "Challenge")}
+    src = "module\n\npublic import CDFix.Use\npublic import CDFix.Challenge\n"
+    base, err = dump(tmp, "copies-clean", src, files)
+    bad_files = {**files, "CDFix/Solution.lean": files["CDFix/Solution.lean"].replace("trivial", "sorry")}
+    bad, bad_err = dump(tmp, "copies-sorry", src, bad_files)
+    if base is None or bad is None:
+        return [(False, f"copy fixtures: {err}{bad_err}")]
+    rows = lambda p: {r[0]: r[7] for line in p.read_text().splitlines()
+                      if not line.startswith("#") and (r := line.split("\t"))}
+    clean, sorry = rows(base), rows(bad)
+    expected = "CDFix.Challenge:sorryAx;CDFix.Solution:"
+    results = [(base.read_text().startswith("# const-dump-format 2\n"), "format 2 marker present"),
+               (clean["copyEndpoint"] == expected and clean["copyUser"] == "",
+                f"clean solution plus sorry challenge: {clean}"),
+               (sorry["copyEndpoint"] == expected + "sorryAx" and sorry["copyUser"] == "sorryAx",
+                f"sorry solution plus sorry challenge: {sorry}")]
+    agreeing, err = dump(tmp, "copies-agree", src,
+                         {**files, "CDFix/Challenge.lean": files["CDFix/Challenge.lean"].replace("sorry", "trivial")})
+    results.append((agreeing is not None and rows(agreeing)["copyEndpoint"] == "CDFix.Challenge:;CDFix.Solution:",
+                    f"agreeing clean copies keep attribution: {err or (rows(agreeing) if agreeing else '')}"))
+    reversed_dump, err = dump(tmp, "copies-reversed",
+                              "module\n\npublic import CDFix.Challenge\npublic import CDFix.Use\n", files)
+    results.append((reversed_dump is not None and rows(reversed_dump) == clean,
+                    f"challenge imported first: {err or (rows(reversed_dump) if reversed_dump else '')}"))
+    for left, right, args, expected_exit, finding in [
+            (base, bad, [], 1, "axioms copyEndpoint: [CDFix.Solution] +['sorryAx']"),
+            (bad, base, [], 1, "axioms copyEndpoint: [CDFix.Solution] -['sorryAx']"),
+            (base, bad, ["--allow-axioms", "copyEndpoint", "--allow-axioms", "copyUser"], 0, "allowed")]:
+        c = run([sys.executable, "-I", str(ROOT / "scripts/const-diff.py"), str(left), str(right), *args])
+        results.append((c.returncode == expected_exit and finding in c.stdout, c.stdout.strip()))
+    # Reordering module entries and axioms must not change the comparison.
+    reordered = Path(tmp) / "reordered.tsv"
+    reordered.write_text(base.read_text().replace(expected, "CDFix.Solution:;CDFix.Challenge:sorryAx"))
+    c = run([sys.executable, "-I", str(ROOT / "scripts/const-diff.py"), str(base), str(reordered)])
+    results.append((c.returncode == 0, "copy axiom entry order: " + c.stdout.strip()))
+    # A legacy union is compatible in both directions, but differing unions still fail.
+    legacy = Path(tmp) / "legacy.tsv"
+    legacy_text = base.read_text().replace("# const-dump-format 2\n", "").replace(expected, "sorryAx")
+    legacy.write_text(legacy_text)
+    for left, right in ((legacy, base), (base, legacy)):
+        c = run([sys.executable, "-I", str(ROOT / "scripts/const-diff.py"), str(left), str(right)])
+        results.append((c.returncode == 0 and "equal union" in c.stdout, "legacy/plain compatibility: " + c.stdout.strip()))
+    legacy.write_text(legacy_text.replace("sorryAx", "propext"))
+    c = run([sys.executable, "-I", str(ROOT / "scripts/const-diff.py"), str(legacy), str(base)])
+    results.append((c.returncode == 1 and "axioms copyEndpoint: +['sorryAx'] -['propext']" in c.stdout,
+                    "different mixed unions: " + c.stdout.strip()))
+    # Actual compiled endpoint regression must fail without any downstream user in the comparison.
+    endpoints = []
+    for label, source in (("clean", base), ("sorry", bad)):
+        target = Path(tmp) / f"endpoint-{label}.tsv"
+        target.write_text("\n".join(line for line in source.read_text().splitlines()
+                                    if line.startswith(("#", "copyEndpoint\t"))) + "\n")
+        endpoints.append(target)
+    c = run([sys.executable, "-I", str(ROOT / "scripts/const-diff.py"), *map(str, endpoints)])
+    results.append((c.returncode == 1 and "FAIL axioms copyEndpoint: [CDFix.Solution] +['sorryAx']" in c.stdout
+                    and "(1 failures)" in c.stdout,
+                    "endpoint-only format 2 regression: " + c.stdout.strip()))
+    return results
+
+
 def main():
     b = run(["lake", "build", "const-dump"])
     if b.returncode:
@@ -266,14 +333,15 @@ def main():
         with ThreadPoolExecutor(4) as pool:
             results = list(pool.map(lambda ic: check(tmp, base, *ic), enumerate(CASES)))
         results += rename_cases(tmp, base)
+        results += copy_cases(tmp)
         # an inductive's axioms include its constructors' whatever order the walk meets them in (Lean's
         # stored answer lacks them for some of these, depending on hash order)
-        rows = {l.split("\t")[0]: l.split("\t") for l in base.read_text().splitlines()}
+        rows = {l.split("\t")[0]: l.split("\t") for l in base.read_text().splitlines() if not l.startswith("#")}
         missing = [f"Chosen{i}" for i in range(12) if "Classical.choice" not in rows[f"Chosen{i}"][7]]
         results.append((not missing, f"inductive axioms independent of walk order: {missing or 'all 12 have Classical.choice'}"))
         # malformed input: a repeated name must not silently replace the first line
         dup = Path(tmp) / "dup.tsv"
-        line = base.read_text().splitlines()[0]
+        line = base.read_text().splitlines()[1]
         dup.write_text(base.read_text() + line + "\n")
         c = run([sys.executable, "-I", str(ROOT / "scripts/const-diff.py"), str(base), str(dup)])
         results.append((c.returncode != 0 and "duplicate" in c.stdout + c.stderr,

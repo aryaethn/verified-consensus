@@ -429,6 +429,8 @@ def dump_pairs(path):
     rename changes, with whether it is a constant (column 1) that may get an alias."""
     pairs = {}
     for l in open(path):
+        if l == "# const-dump-format 2\n":
+            continue
         name, mod = l.split("\t")[:2]
         for n, const in ((name, True), (mod, False)):
             m = map_names(n)
