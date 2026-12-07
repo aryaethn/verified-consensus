@@ -395,9 +395,24 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
 reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockInterval",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFloorTransport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
-reason = "hP intermediate-pool membership reuses stock ACLocalRun.upTo retention; exec-only, no duplication."
+reason = "Reuse stock ACLocalRun.upTo retention for intermediate-pool membership, native joined-state transport and native live-candidate transport; exec-only, no duplication."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run"]
+reason = "Native resolved-vote selection reuses ACRun.upTo with its original block universe and retained honest set."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee"]
@@ -428,6 +443,16 @@ reason = "The native dynasty event history supplies shared selected event proven
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriven"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "Native driving on a retained read prefix reuses AC event and joined-state truncation lemmas without stock FG replay. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCall"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap"]
+reason = "reuses SignGapAt.of_public's inclusive public-grid bound"
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal"]
+reason = "Native renewal witnesses feed shared run-independent renewal-slot selection without stock FG replay."
 
 [[layer]]
 name = "Init"
