@@ -3,6 +3,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastUpdateSelection
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastLockWrite
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Prot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PrefixBase
@@ -455,28 +456,6 @@ theorem fast_update_of_finalized_at {K : AC.CommitteeDict sp.n} {lo hi : Time}
     rw [Compose.Growing.frame_of_projAC_at hrun hy hu.1, Node.frame_eq, Store.toFrame_F]
     exact hfin y k hy hklo hkhi hkb
   exact fast_update_of_compatible_locks_at hrun hnc hy hu hconf hfast hFP hPg hPC hPD hlocks
-
-/-- The raw fast selection writes a live fast lock through the second following slot. -/
-theorem fastLock_mem_updateConfirmation_of_select {FGP : Type} {A : AC.ACState sp.n}
-    {Φ : AC.Frm sp.n FGP} {t : Time} {s : Nat} {C D : AC.Blk sp.n FGP}
-    (hconf : AC.getConfirmation sp A Φ s = some C)
-    (hD : AC.deepest Φ {X | X ∈ AC.confirmationPath sp Φ C ∧
-      ¬ AC.conflictsWithLock sp A.locks Φ t X ∧ AC.FastTest sp A Φ s X} = some D)
-    (hDt : D ∈ Φ.tree) (hlive : sp.slot t ≤ s + 2)
-    (hcap : ∀ l ∈ A.locks, l.expiry ≤ l.slot + sp.k) (hs : s ≤ sp.slot t) :
-    ∃ e, s + 2 ≤ e ∧ (⟨(Φ.viableAncestor D).root, s, true, e⟩ : AC.Lock) ∈
-      (AC.updateConfirmation sp A Φ t s).locks := by
-  classical
-  have hD' : AC.deepest Φ {B | B ∈ {B | B ∈ AC.confirmationPath sp Φ C ∧
-      ¬ AC.conflictsWithLock sp A.locks Φ t B} ∧ AC.FastTest sp A Φ s B} = some D := by
-    rw [← hD]
-    congr 1
-    ext X
-    simp only [Set.mem_ofPred_eq, and_assoc]
-  rw [AC.updateConfirmation_locks_of_some hconf]
-  exact ⟨_, AC.le_fastExpiry sp _ Φ t s hcap hs, ⟨D.root, s, true, _⟩,
-    Or.inr ⟨_, AC.mem_newLocksM.2 (Or.inl ⟨rfl, D, hD', rfl⟩), rfl⟩, D, hDt, rfl,
-    hlive.trans (AC.le_fastExpiry sp _ Φ t s hcap hs), rfl⟩
 
 /-- The AC post-state of an honest update is the update-confirmation result. -/
 private theorem post_of_updateAt
