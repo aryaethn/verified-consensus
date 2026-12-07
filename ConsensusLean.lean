@@ -317,6 +317,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCom
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFrontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalLeftRow
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
@@ -1015,6 +1016,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Me
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Read
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.RecordLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SelectedFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service
