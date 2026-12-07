@@ -80,7 +80,7 @@ theorem restored_full_ready_at_cut (clean : CleanRun r) {avail : PayloadId → T
       have hh : S.holds P := by
         simp only [S, AC.receive]
         split
-        · assumption
+        · rename_i h; exact h.resolve_right (envelope_root_ne_of_sendOrAdmit hv hs)
         · exact ⟨evtTime r l, List.mem_cons_self⟩
       obtain ⟨d, hd⟩ := hh
       refine ⟨d, ?_⟩

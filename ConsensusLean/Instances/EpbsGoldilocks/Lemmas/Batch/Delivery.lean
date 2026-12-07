@@ -102,16 +102,18 @@ theorem releases_signer {r : (epbsSystem ep V).Run} {w : V} {o : Wire.Object (Fi
     exact r.2.deliver_signerOf _ w x u ho
 
 /-- **An honest release reaches every honest awake reader within one delay.** An object signed
-by its honest releaser `v` at `t ≥ gst`, other than an FG attestation, backing an envelope `E`,
-is first received as `E` by a different reader `w` by `t + Δ − 1`, when some event happens at
-`t + Δ` or later. -/
+by its honest releaser `v` at `t ≥ gst`, other than an FG attestation, backing an envelope `E`
+not rooted at genesis (genesis carries no payload, so its envelope is never held), is first
+received as `E` by a different reader `w` by `t + Δ − 1`, when some event happens at `t + Δ` or
+later. -/
 theorem carried_envelope_first_receipt {r : (epbsSystem ep V).Run}
     (hv : (epbsSystem ep V).Valid r) {g : Time}
     (hHealthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     {v w : V} {t : Time} {o : Wire.Object (Fintype.card V)} {k : Fin (Fintype.card V)}
     {role : Role} (hs : r.2.releases v o t) (hauth : o.auth = .signed k role) (hk : r.2.key k = v)
     (hn : ¬ (protoOf (epbsFamily ep) r.1).isFGAtt o) (hgt : g ≤ t) (ht0 : 0 ≤ t)
-    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E)) (hwv : w ≠ v)
+    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E))
+    (hg : E.root ≠ ep.genesisRoot) (hwv : w ≠ v)
     (hw : r.2.point.HonestAt w (t + r.1.ΔAC - 1)) (hH : t + r.1.ΔAC - 1 ≤ r.2.horizon)
     (hlater : ∃ (k' : Nat) (e : Event V (protoOf (epbsFamily ep) r.1).Object),
       r.2.events[k']? = some e ∧ t + r.1.ΔAC ≤ Event.time e) :
@@ -131,7 +133,7 @@ theorem carried_envelope_first_receipt {r : (epbsSystem ep V).Run}
       (fun hf => hw (r.2.point.faultyAt_mono hτd hf))
   have hheld := transported_envelope_at_cut r hv hnet hs hn le_rfl (by rw [hdl]; exact hH)
     (by rw [hdl]; exact hH) (by rw [hdl]; exact hw) hawake hj
-    (by change max t g + r.1.ΔAC - 1 < Event.time e; rw [hdl]; linarith) hE
+    (by change max t g + r.1.ΔAC - 1 < Event.time e; rw [hdl]; linarith) hE hg
     (fun u _ hu => by
       have hso := signerOf_of_auth (r := r) hauth
       rcases releases_signer hu with h | h
@@ -173,7 +175,8 @@ theorem proposer_holds_parent_envelope {r : (epbsSystem ep V).Run} {i : Nat}
 
 /-- **A reader samples a FULL-bound parent of an honest proposal before one delay.** The
 proposal carries the parent's envelope, so a different honest reader first receives it by
-`t + Δ − 1`; the proposer's own sample makes the parent available at the slot start `t`; then
+`t + Δ − 1` (the parent is not genesis, which carries no payload); the proposer's own sample
+makes the parent available at the slot start `t`; then
 `ServiceR`'s third clause at `t` gives the reader the envelope and a sample at a cut strictly
 before `t + Δ`. -/
 theorem reader_parent_sample_before {r : (epbsSystem ep V).Run}
@@ -186,7 +189,7 @@ theorem reader_parent_sample_before {r : (epbsSystem ep V).Run}
     (hk : q.kind = .proposer)
     (hB : B = AC.beacon (Family.params (Reads.atCut r (r.2.key C.proposer) i)) q.frame
       ⟨B.root, .pending⟩)
-    (hb : ChildBinds B C .full) (hgt : g ≤ 4 * r.1.ΔAC * C.slot)
+    (hb : ChildBinds B C .full) (hgB : B.root ≠ ep.genesisRoot) (hgt : g ≤ 4 * r.1.ΔAC * C.slot)
     {w : V} (hwv : w ≠ r.2.key C.proposer)
     (hw : r.2.point.HonestAt w (4 * r.1.ΔAC * C.slot + r.1.ΔAC))
     (hH : 4 * r.1.ΔAC * C.slot + r.1.ΔAC ≤ r.2.horizon)
@@ -209,7 +212,8 @@ theorem reader_parent_sample_before {r : (epbsSystem ep V).Run}
     rw [hm] at ha
     cases ha
   obtain ⟨e₀, he₀, hfin, hfirst⟩ := carried_envelope_first_receipt hv hHealthy hrel hauth rfl hn
-    hgt ht0 (hcarry P hheld) hwv (fun hf => hw (r.2.point.faultyAt_mono (by linarith) hf))
+    hgt ht0 (hcarry P hheld) (hPB.2.2.1.trans_ne hgB) hwv
+    (fun hf => hw (r.2.point.faultyAt_mono (by linarith) hf))
     (by linarith) hlater
   obtain ⟨τ, hτ⟩ := proposed_parent_sample hC hpos q hq hk hB hb
   have havail := proposal_sample_available hv hC hAdm honest hτ

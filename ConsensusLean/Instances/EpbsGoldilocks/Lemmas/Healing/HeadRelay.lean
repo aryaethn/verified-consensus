@@ -15,6 +15,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Calls
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Blocked
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -304,6 +305,30 @@ theorem block_accepted_before_freeze {V : Type} [Fintype V] [DecidableEq V] {ep 
   · exact absurd (lt_of_lt_of_le hk'S hf) (lt_irrefl _)
 
 open Family in
+/-- **A sent or admitted envelope is not rooted at genesis.** No AC call emits an envelope, and
+a call adds only envelopes rooted away from genesis (`AC.envelopes_step_new`). -/
+theorem envelope_root_ne_of_sendOrAdmit {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {x : V} {i : Nat}
+    {P : Envelope (Fintype.card V)} (hs : SendOrAdmitAt r x i (.envelope P)) :
+    P.root ≠ ep.genesisRoot := by
+  obtain ⟨-, -, e, he, ℓ, hℓ, hcase⟩ := hs
+  obtain ⟨self, hst⟩ := eventLog_ac_step r hv he hℓ
+  rcases hcase with ⟨em, hem, hm⟩ | ⟨-, hpre, u, hu⟩
+  · by_cases hc : ℓ.call = .restart
+    · rw [hc] at hst
+      have h2 := congrArg Prod.snd hst
+      change [] = ℓ.emits at h2
+      rw [← h2] at hem; cases hem
+    · exact absurd hm ((AC.envelopes_step e.acPre ℓ.frame (evtTime r i) self ℓ.call hc).2.2 em
+      (by rw [hst]; exact hem) P)
+  · have hu' : (P, u) ∈
+        ((epbsAC _).step self e.acPre ℓ.frame (evtTime r i) ℓ.call).1.envelopes := by
+      rw [hst]; exact hu
+    rcases AC.envelopes_step_new e.acPre ℓ.frame (evtTime r i) self ℓ.call _ hu' with h | h
+    · exact absurd ⟨u, h⟩ hpre
+    · exact h
+
+open Family in
 /-- **An envelope is held by a time `T`.** Let an honest `x` send or admit the envelope `P` after
 the GST `g`. At an honest call of `y` whose relay deadline for it is at most `T`, itself not after
 the call, `y` holds `P` before the call, stamped before `T`. Envelopes survive restarts, so unlike
@@ -336,7 +361,8 @@ theorem envelope_held_before_of_max {V : Type} [Fintype V] [DecidableEq V] {ep :
       have ht0 : 0 ≤ t := by
         rcases hev with hev | ⟨o, hev⟩ <;>
           exact (hv.in_horizon _ (List.mem_of_getElem? hev)).1
-      exact ⟨k' + 1, le_rfl, (HeadFrame.event y ht0 hev).ehit P e he hE⟩
+      exact ⟨k' + 1, le_rfl, ((HeadFrame.event y ht0 hev).ehit P e he hE).resolve_right
+        (envelope_root_ne_of_sendOrAdmit hv hs)⟩
     · obtain ⟨u, hu⟩ : ∃ u, (P, u) ∈ (Reads.atCut r y k').node.ac.envelopes := hhold
       exact ⟨k', Nat.le_succ k', u, hu⟩
   have hm := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv

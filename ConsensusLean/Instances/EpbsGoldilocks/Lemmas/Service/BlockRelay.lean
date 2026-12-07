@@ -209,7 +209,8 @@ theorem envelope_held_before_msg {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
       have ht0 : 0 ≤ t := by
         rcases hev with hev | ⟨o, hev⟩ <;>
           exact (hv.in_horizon _ (List.mem_of_getElem? hev)).1
-      exact ⟨k' + 1, le_rfl, (HeadFrame.event y ht0 hev).ehit P e he hE⟩
+      exact ⟨k' + 1, le_rfl, ((HeadFrame.event y ht0 hev).ehit P e he hE).resolve_right
+        (envelope_root_ne_of_sendOrAdmit hv hs)⟩
     · obtain ⟨u, hu⟩ : ∃ u, (P, u) ∈ (Reads.atCut r y k').node.ac.envelopes := hhold
       exact ⟨k', Nat.le_succ k', u, hu⟩
   have hm := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
