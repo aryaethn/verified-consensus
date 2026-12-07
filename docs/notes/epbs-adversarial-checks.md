@@ -8109,3 +8109,54 @@ B ∈ viableTree S. Then some status child of B is in domain(S).
      deleting present) affect only ballots that were PENDING or EMPTY-presented, which makes them
      more comparable, not less.
    - Remaining obligation, as A3 says: nonempty viable heads for the default floor.
+
+**§80ab: reconciliation with Neon and A3. Final package text.**
+
+1. **Start fallback: Neon is right.** §80y (i) bypassed freshFullReady.
+   - With the freshness test outside the disjunction, the start cannot stick. Take a start beacon B
+     with B.slot+1 = s and B ∉ viableTree S, while `live` gives B ∈ viableTree Φ.tree. Any viable
+     descendant W ≠ B would pass through a child of slot ≥ s, which is current-slot, so W ∈ S and
+     B ∈ viableTree S. Hence B ∈ viableHeads, and EMPTY ∈ domain(Φ.tree), with no freshness
+     needed.
+   - For B.slot+1 < s, freshFullReady is vacuous.
+2. **W1 over W2.**
+   - W2 drops uniqueProposal even when both statuses are in the domain. A late-sample voter that
+     sees both C and an EMPTY rival C′ then decides by the tied previous-batch scores and the PTC,
+     instead of freshness. That reopens exactly the equivocation arbitration that uniqueProposal
+     guarded (§50/§61).
+   - W1 changes only states where EMPTY is unavailable, and its splits reduce to the existing
+     fullBound asymmetry (§80aa).
+   - W1's EMPTY test must range over the **whole tree**, not S. Otherwise it fires at the start
+     fallback (B ∉ viableTree S makes `domain S ⟨B,EMPTY⟩` false) and admits a late ⟨B,FULL⟩
+     there. In A3's case both forms agree: B ∈ S, and any EMPTY child is current-slot, so in S.
+3. **Retreat:** keep it in the first landing and delete it once `tryHead_full_ready` is restated at
+   run level. Agreed.
+
+**Final Lean** (AC.lean:213–216, in `walk`):
+```
+-  let inDomain := fun x => domain sp A Φ S x ∧ (unrestricted ∨ x.status ≠ .full ∨
+-    A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp s) ∨
+-    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
+-    (proposer ∨ atPtc ∨ freshFullReady sp A Φ s x)
++  let frozen := fun x => domain sp A Φ S x ∧ (unrestricted ∨ x.status ≠ .full ∨
++    A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp s) ∨
++    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩)
++  let start := fun x => x.root = a.root ∧ x.status ≠ .pending ∧
++    beacon sp Φ a ∉ Φ.viableTree S ∧ domain sp A Φ Φ.tree x
++  let inDomain := fun x => (frozen x ∨ start x) ∧ (proposer ∨ atPtc ∨
++    freshFullReady sp A Φ s x ∨ (x.status = .full ∧ ¬ domain sp A Φ Φ.tree ⟨x.root, .empty⟩))
+```
+Plus: delete `present` (AC.lean:124–127), use `let x := present x …` → nothing at AC.lean:296 (keep
+the retreat's x), and change AC.lean:409 `(AC.present (AC.outputHead …))` → `(AC.outputHead …)`.
+
+**spec.tex** (Fork choice):
+- Replace "If neither is in the domain, stop at raw PENDING. The proposal header … synthetic EMPTY
+  edge." with:
+
+  "At the walk's start beacon, when it lies outside the frozen viable tree (its lock is live only
+  through blocks received after the freeze), its status children are judged in the domain of the
+  whole current tree. Ballots, headers and the external head carry the walk's node unchanged."
+- After "FULL requires the exact verified envelope and matching local sample.", add:
+
+  "A voter's freshness cut on a previous-slot FULL edge applies only when EMPTY is also available
+  at that beacon in the current tree."
