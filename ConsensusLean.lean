@@ -314,6 +314,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgre
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalLeftRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
