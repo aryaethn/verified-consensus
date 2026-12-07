@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationQueue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ForwardingInvariant
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteQueueStamp
 import ConsensusLean.Lemmas.Model.Constant
 
 public section
@@ -28,10 +29,6 @@ variable {binding : VoteBinding}
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V} (S : Setup)
   (rho : Model.Run (compiled (goldilocks S)) E) (hn : 1 ≤ Fintype.card V)
-
-private def VoteQueueStamped {sp : AC.ACParams}
-    (t : Time) (st : State sp binding) : Prop :=
-  st.now = t ∧ ∀ q ∈ st.voteForwards, q.1 = t
 
 /-- The own-token gate of a node state: the envelope's vote authentication holds an own token
 for every slot its AC may vote in. -/
@@ -275,21 +272,12 @@ theorem nodeTick_pool_insertion_queued {sp : AC.ACParams}
       · exact Or.inl h
   · exact False.elim (hold hnew)
 
-private theorem voteStamped_apply {sp : AC.ACParams}
-    (t : Time) (st : State sp binding) origin r
-    (h : VoteQueueStamped t st) : VoteQueueStamped t (apply st origin r) := by
-  refine ⟨h.1, ?_⟩
-  intro q hq
-  by_cases hold : q ∈ st.voteForwards
-  · exact h.2 q hold
-  · exact ((apply_voteForward_fresh st origin r q.1 q.2.1 q.2.2 hq hold).1).trans h.1
-
 private theorem voteStamped_recordOwn {sp : AC.ACParams}
     (t : Time) (st : State sp binding) o hs
     (h : VoteQueueStamped t st) : VoteQueueStamped t (recordOwn st o hs) := by
   rw [AsChainShape.recordOwn_eq]
   split
-  · exact h
+  · simpa only [voteQueueStamped_iff] using h
   · split
     · exact voteStamped_apply t st none _ h
     · exact h
@@ -300,7 +288,7 @@ private theorem voteStamped_propose {sp : AC.ACParams}
     (h : VoteQueueStamped t st) : VoteQueueStamped t (propose st s).1 := by
   rw [propose_eq]
   dsimp only
-  split <;> exact h
+  split <;> simpa only [voteQueueStamped_iff] using h
 
 private theorem voteStamped_nodeTick {sp : AC.ACParams}
     (t : Time) {sign : Fin sp.n → Time → Bool}
@@ -308,13 +296,14 @@ private theorem voteStamped_nodeTick {sp : AC.ACParams}
     (h : VoteQueueStamped t st) : VoteQueueStamped t (nodeTick st sign) := by
   rw [nodeTick_eq (sign := _)]
   split
-  · exact voteStamped_apply t st none _ h
+  · simpa only [voteQueueStamped_iff] using voteStamped_apply t st none _ h
   · exact h
 
 private theorem voteStamped_poll {sp : AC.ACParams}
     {release : Fin sp.n → Time → Bool} (t : Time)
     (st : State sp binding) u (h : VoteQueueStamped t st) :
     VoteQueueStamped t (pollBatch st u release).1 := by
+  rw [voteQueueStamped_iff] at h ⊢
   rw [pollBatch_fst]
   refine ⟨(poll_now _ u).trans (by split <;> [exact (heldDrain_now st).trans h.1; exact h.1]),
     ?_⟩
@@ -325,12 +314,10 @@ private theorem voteStamped_poll {sp : AC.ACParams}
 private theorem voteStamped_process {sp : AC.ACParams}
     (t : Time) (st : State sp binding) o hs
     (h : VoteQueueStamped t st) : VoteQueueStamped t (process st o hs) := by
-  refine ⟨(process_now st o hs).trans h.1, ?_⟩
+  apply voteStamped_of_origin t st _ h (process_now st o hs)
   intro q hq
-  rcases foldl_processOne_voteForward_stamp st.voteIO hs (delivered st.voteIO hs st o) st q.1
-      q.2.1 q.2.2 hq with hq | ht
-  · exact h.2 q hq
-  · exact ht.trans h.1
+  exact foldl_processOne_voteForward_stamp st.voteIO hs (delivered st.voteIO hs st o) st q.1
+    q.2.1 q.2.2 hq
 
 omit [DecidableEq V] in
 private theorem poll_candidate_vote_stamp (v : V)
@@ -383,7 +370,7 @@ private theorem duty_vote_stamp (v : V)
   cases d with
   | poll n =>
     obtain ⟨q, hq, ht, -, -⟩ := poll_candidate_vote_stamp S rho hn v nd n ho
-    exact ht.symm.trans (hs.2 q hq)
+    exact ht.symm.trans (((voteQueueStamped_iff _ _).mp hs).2 q hq)
   | act s k =>
     obtain ⟨_, _, hm, _⟩ := rho.mem_signedCandidate.mp ho
     exact absurd hm List.not_mem_nil
@@ -460,7 +447,8 @@ private theorem dutyBatches_vote_stamp (v : V) (u : Time) :
       · exact duty_vote_stamp S rho hn v nd d u hs ho
       · cases ho
     · exact ih _ (dutyStep_pres S rho hn (VoteQueueStamped u)
-        (voteStamped_recordOwn u) (voteStamped_propose u) (voteStamped_nodeTick u)
+        (voteStamped_recordOwn u) (voteStamped_propose u)
+        (fun st h => by simpa only [voteQueueStamped_iff] using voteStamped_nodeTick u st h)
         (voteStamped_poll u) v nd d hs) b hb t m w ho
 
 private theorem dutyBatches_vote_pool (v : V) :
@@ -510,7 +498,8 @@ theorem released_voteForward_stamp (hv : rho.ExecutionValid) {i : Nat} {v : V} {
     split at hb
     · rcases List.mem_append.mp hb with hb | hb
       · apply dutyBatches_vote_stamp S rho hn v u _ _ ?_ b hb t m w ho
-        change VoteQueueStamped u { (rho.stateBefore i v).st.1 hn with now := u }
+        rw [voteQueueStamped_iff]
+        change u = u ∧ ∀ q ∈ ((rho.stateBefore i v).st.1 hn).voteForwards, q.1 = u
         rw [← stateAt_eq S rho hn v i]
         refine ⟨rfl, ?_⟩
         intro q hq
@@ -527,6 +516,7 @@ theorem released_voteForward_stamp (hv : rho.ExecutionValid) {i : Nat} {v : V} {
         (process ((rho.stateBefore i v).st.1 hn) receipt (Model.digests rho.hash receipt))
       rw [← stateAt_eq S rho hn v i]
       apply voteStamped_process
+      rw [voteQueueStamped_iff]
       refine ⟨(now_eq_lastClock S rho hn hv v i).trans (lastClock_of_deliver S rho hv v he), ?_⟩
       intro q hq
       rw [voteForwards_empty S rho hn hv v i] at hq
