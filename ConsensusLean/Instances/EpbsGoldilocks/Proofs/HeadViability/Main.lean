@@ -231,10 +231,9 @@ def HeadVoteTarget (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x → sampled C
-  let present := fun x => AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)
-  ((ready tip ∧ target = present tip) ∨
-    (¬ ready tip ∧ target = present ((Confirmation.deepest Φ fun x =>
-      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩)))
+  ((ready tip ∧ target = tip) ∨
+    (¬ ready tip ∧ target = (Confirmation.deepest Φ fun x =>
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩))
 
 /-- Viability for the ePBS proposal and vote reads. HEAD carries the possibly retreated target;
 PTC reports the beacon of the unmodified refined walk. -/
