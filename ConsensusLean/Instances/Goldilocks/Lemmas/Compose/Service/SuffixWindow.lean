@@ -1,4 +1,7 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixPath
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixViability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
@@ -90,22 +93,8 @@ theorem relay_mem_window_before {ini} (hrun : GoldilocksRun proposer dg H tr ini
     (hacc : B.root = sp.genesisRoot ∨ ∃ kx, tr.projAC.AcceptAt x kx B ∧
       max (tr.projAC.time kx) a + sp.Δ ≤ tr.projAC.time jz)
     (hF : Anc (tr.HonestBlocks H) ℓz.frame.F B) : B ∈ ℓz.frame.tree := by
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  have hU : Coherent (tr.HonestBlocks H) := hr.coherent
-  obtain ⟨hΦ, -⟩ := AC.frameIn_of_callAt hr hz hcz
-  rcases hacc with hg | ⟨kx, hkx, hdl⟩
-  · obtain ⟨G, hGU, hGr, hGp⟩ := AC.genesis_mem_of_callU sp hr.toU hz _ _ hcz
-    obtain rfl : B = G := hU.1 hBU hGU (hg.trans hGr.symm)
-    obtain h | ⟨c, -, hcp⟩ := (Relation.ReflTransGen.cases_tail_iff _ _ _).1 hF
-    · exact h ▸ hΦ.rooted.1
-    · exact absurd (hcp.2.2.symm.trans hGp) (Option.some_ne_none _)
-  have hd := (ac_deadline_le_of_restarts hrs _).trans hdl
-  by_cases hka : a₀ ≤ tr.projAC.time kx
-  · obtain ⟨k', hk', hAz, -⟩ := hsync.relay x hx kx B hkx hka z hz jz ℓz hcz (hd.trans hb) hd hF
-    exact AC.mem_tree_of_acceptAtU sp hr.toU hz hAz hk' hcz hF
-  · obtain ⟨k', hk', hAz, -⟩ :=
-      hcat.relay x hx kx B hkx (lt_of_not_ge hka) z hz jz ℓz hcz hκz hb hF
-    exact AC.mem_tree_of_acceptAtU sp hr.toU hz hAz hk' hcz hF
+  exact ServiceKernel.relay_mem_window_before
+    (goldilocks_ac_projection_from hrun hnc).localRun hsync hcat hx hz hBU hcz hb hκz hrs hacc hF
 /-- **The service of the suffix lemmas** for slot `s`: the AC service window from `a` through `b`,
 with the catch-up of older acceptances before `a + κ ≤ t_{s−1}` at calls through `b`. -/
 structure SuffixService (H : Set (Fin sp.n)) (tr : GoldilocksTrace sp)
@@ -294,167 +283,6 @@ variable {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
 
 include hrun hnc hsl hp hP hPs hpj hc hcall hd hti hPQ hsD hDQ hviab hy hcy hes
 
-omit hsl hpj hcall hd hti hsD hDQ hviab in
-/-- **The winner is in the voter's tree**: a child `C` of a block `X` of the suffix that is an
-ancestor of `Q` (so of `P`) is in the voter's viable voter block tree. The voter holds `P`
-(`voter_holds_proposal_before`), and `C ⪯ P` extends `fc_root` (below the voter's anchor, below
-`X`), so `C` is in the voter block tree as an ancestor of the slot-`s` block `P`; and `P` is a
-viable head of the voter because every held descendant of `Q` is viable. -/
-private theorem winner_voter_tree_before {a₀ κ b : Time}
-    (hsync : SuffixService H tr a₀ κ b s) (hjb : tr.time j ≤ b)
-    (hflQ : ∀ B ∈ (tr.state y j).fg.tree, Anc (tr.HonestBlocks H) d.head B →
-      (tr.state y j).fg.IsViable B)
-    {X C : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hXQ : ℓp.frame.Anc X d.head)
-    (hanc : Anc (tr.HonestBlocks H) (AC.getAnchor sp e.readPoint ℓy.frame (tr.time j)) X)
-    (hCX : C.parent = some X.root) (hCp : C ∈ ℓp.frame.tree) (hCQ : ℓp.frame.Anc C d.head) :
-    C ∈ ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s) := by
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  have hU : Coherent (tr.HonestBlocks H) := hr.coherent
-  obtain ⟨-, hΦpU⟩ := AC.frameIn_of_callAt hr hp hc
-  obtain ⟨hΦy, hΦyU⟩ := AC.frameIn_of_callAt hr hy hcy.1
-  have hQt : d.head ∈ ℓp.frame.tree := mem_of_anc_left hCQ hCp
-  have hPU : P ∈ tr.HonestBlocks H := accepted_honest hrun hp (proposal_accepted hrun hnc hp hP)
-  have hQP : Anc (tr.HonestBlocks H) d.head P := .single ⟨hΦpU hQt, hPU, hPQ⟩
-  have hs0 : 0 < s := by
-    have := hU.2 d.head (hΦpU hQt) P hPU hPQ
-    omega
-  have hXC : Anc (tr.HonestBlocks H) X C := .single ⟨hΦpU (anc_mem hXQ hQt), hΦpU hCp, hCX⟩
-  have hCP : Anc (tr.HonestBlocks H) C P := (hCQ.mono hΦpU).trans hQP
-  have hfa := AC.finalized_anc_getAnchor hΦy e.readPoint (tr.time j)
-  have hfC : Anc (tr.HonestBlocks H) ℓy.frame.F C :=
-    (hfa.mono hΦyU).trans (hanc.trans hXC)
-  have hPt := voter_holds_proposal_before hrun hnc hsync hp hP hPs hs0 hy hcy hes hjb
-    (hfC.trans hCP)
-  have hCt : C ∈ ℓy.frame.tree := AC.frame_mem_of_between sp hU hΦy hΦyU hPt hCP hfC
-  have hCPy : ℓy.frame.Anc C P := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦy hΦyU hCt hCP hPt
-  have hfCy := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1
-    ((hfa.mono hΦyU).trans (hanc.trans hXC)) hCt
-  refine Frame.mem_viableTree_iff.mpr ⟨⟨hCt, Or.inr ⟨P, hPt, hPs, hCPy⟩⟩,
-    hfCy, P, ⟨hPt, Or.inr ⟨P, hPt, hPs, .refl⟩⟩, ?_, hCPy⟩
-  -- `P` is a viable head of the voter
-  rw [frame_of_projAC hrun hy hcy.1] at hPt ⊢
-  exact ⟨hPt.1, hPt.2, hflQ P hPt.1 hQP⟩
-
-omit hsl hpj hsD hDQ in
-/-- **Competitors reflect**: a child `B` of a block `X ≠ Q` of the suffix in the voter's viable
-voter block tree is in the proposer's tree, stamped before the freeze (so accepted then, and
-relayed to the proposer by `t_s`) or an ancestor of the voter's slot-`s` block `P`, other than
-`P` (its parent is not `Q`), so below `Q`; and it is a viable head of the proposer (its height is
-at least that of `X`). -/
-private theorem competitor_reflect_before {a₀ κ b : Time}
-    (hsync : SuffixService H tr a₀ κ b s) (hib : tr.time i ≤ b)
-    {X B : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hDX : ℓp.frame.Anc D X) (hXQ : ℓp.frame.Anc X d.head) (hne : X ≠ d.head)
-    (hBX : B.parent = some X.root)
-    (hB : B ∈ ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s)) :
-    B ∈ ℓp.frame.viableTree ℓp.frame.tree := by
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  have hU : Coherent (tr.HonestBlocks H) := hr.coherent
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  obtain ⟨hΦp, hΦpU⟩ := AC.frameIn_of_callAt hr hp hc
-  obtain ⟨-, hΦyU⟩ := AC.frameIn_of_callAt hr hy hcy.1
-  obtain ⟨hst, hsQ⟩ := acProposal_start_anc_head hΦp hd
-  have hQt : d.head ∈ ℓp.frame.tree := mem_of_anc_left hsQ hst
-  have hXt : X ∈ ℓp.frame.tree := AC.mem_of_anc hXQ hQt
-  have hPU : P ∈ tr.HonestBlocks H := accepted_honest hrun hp (proposal_accepted hrun hnc hp hP)
-  have hBU : B ∈ tr.HonestBlocks H := hΦyU hB.1.1
-  have hXB : Anc (tr.HonestBlocks H) X B := .single ⟨hΦpU hXt, hBU, hBX⟩
-  have hFB : Anc (tr.HonestBlocks H) ℓp.frame.F B := ((hΦp.rooted.2 X hXt).mono hΦpU).trans hXB
-  have hBt : B ∈ ℓp.frame.tree := by
-    rcases hB.1.2 with hfz | ⟨P', hP't, hP's, hBP'⟩
-    · -- stamped before the freeze: accepted then, and relayed to the proposer by `t_s`
-      obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by
-        have := hU.2 d.head (hΦpU hQt) P hPU hPQ
-        omega⟩
-      have hts : sp.ts ((s' + 1 : Nat) : Int) = sp.ts (s' : Int) + 4 * sp.Δ := by
-        simp only [ACParams.ts]; push_cast; ring
-      have hsi : sp.slot (tr.time i) = s' + 1 := by
-        rw [hti]; simpa using (AC.slot_arithmetic sp (s' + 1)).1 0 (by omega)
-      have hcast : (((s' + 1 : Nat) : Int) - 1) = (s' : Int) := by push_cast; ring
-      have hrsp := proposal_call_restarts hrun hnc hp hc hcall hd
-      rw [hsi, hcast] at hrsp
-      refine relay_mem_window_before hrun hnc hsync.window hsync.caught hy hp hBU hc hib
-        (hsync.le_time hti.ge) hrsp ?_ hFB
-      rcases frame_anc_acceptedU hr.toU hy j ℓy hcy.1 B hB.1.1 B .refl with hg | ⟨kx, hkx, hA⟩
-      · exact Or.inl hg
-      by_cases hg : B.root = sp.genesisRoot
-      · exact Or.inl hg
-      refine Or.inr ⟨kx, hA, ?_⟩
-      have hge := blockStamp_ge_of_accept hr hy hA hg (j + 1) (by omega)
-      rw [Trace.state_succ_of_call _ hcy.1, ← AC.readPoint_blockStamp_eqU hr.toU hy hcy] at hge
-      have hlt := AC.etime_of_lt_of.1 (lt_of_le_of_lt hge hfz)
-      have hfr : AC.freeze sp (s' + 1) = sp.ts (s' : Int) + 3 * sp.Δ := by
-        simp only [AC.freeze, hcast]
-      rw [hfr] at hlt
-      change _ ≤ tr.time i
-      rw [hti, hts]
-      have := max_le hlt.le (show sp.ts (s' : Int) ≤ sp.ts (s' : Int) + 3 * sp.Δ from
-        le_add_of_nonneg_right (mul_nonneg zero_le_three hΔ.le))
-      linarith only [this]
-    · -- an ancestor of `P` other than `P`, so of `Q`
-      obtain rfl := eq_of_slot hrun hp hP (hΦyU hP't) (hP's.trans hPs.symm)
-      have hBP : B ≠ P' := by
-        rintro rfl
-        exact hne (hU.1 (hΦpU hXt) (hΦpU hQt) (Option.some_injective _ (hBX.symm.trans hPQ)))
-      exact AC.frame_mem_of_between sp hU hΦp hΦpU hQt
-        (anc_parent hU (hBP'.mono hΦyU) hBP hPQ (hΦpU hQt)) hFB
-  -- `B` is a viable head of the proposer: its height is at least that of `X`
-  have hXv := hviab X hDX hXQ
-  have hfB : ℓp.frame.Anc ℓp.frame.F B :=
-    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hΦp.rooted.1
-    (((hΦp.rooted.2 X (hΦp.viableHeads_subset hXv)).mono hΦpU).trans hXB) hBt
-  refine Frame.mem_viableTree_iff.mpr ⟨hBt, hfB, B, hBt, ?_, .refl⟩
-  rw [frame_of_projAC hrun hp hc] at hXv hBt ⊢
-  have hXBs := honest_held_anc hrun hnc hp hXB hBt.1
-  refine ⟨hBt.1, hBt.2, ?_⟩
-  have hh := (honest_held_height hrun hnc hp hXBs).1
-  rcases hXv.2.2 with hmax | ⟨hpred, hgap | hJX⟩
-  · exact Or.inl (hmax.trans hh)
-  · by_cases hm : (tr.state p i).fg.hmax ≤ ((tr.state p i).fg.σ B.root).h
-    · exact Or.inl hm
-    · exact Or.inr ⟨by omega, Or.inl hgap⟩
-  · by_cases hm : (tr.state p i).fg.hmax ≤ ((tr.state p i).fg.σ B.root).h
-    · exact Or.inl hm
-    · exact Or.inr ⟨by omega, Or.inr (hJX.trans hXBs)⟩
-
-omit hsl hP hPs hpj hcall hy hcy hes in
-/-- **The winner is on the walk**: the proposer's best child at a block `X ≠ Q` of the suffix
-is an ancestor of `Q`. -/
-private theorem winner_on_path {X C : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hDX : ℓp.frame.Anc D X) (hXQ : ℓp.frame.Anc X d.head) (hne : X ≠ d.head)
-    (hC : AC.IsBest sp (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
-      {B | B ∈ ℓp.frame.viableTree ℓp.frame.tree ∧ B.parent = some X.root ∧
-        AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1) B} C) :
-    ℓp.frame.Anc C d.head := by
-  obtain ⟨hΦ, -⟩ := AC.frameIn_of_callAt
-    (goldilocks_ac_projection_from hrun hnc).localRun hp hc
-  have hslot : sp.slot (tr.time i) = s := by
-    rw [hti]; exact AC.slot_of_mem sp s le_rfl ((AC.ts_lt_iff sp).2 (by push_cast; omega))
-  set T := ℓp.frame.viableTree ℓp.frame.tree
-  have hT : T ⊆ ℓp.frame.tree := fun B hB => hB.1
-  have hhead : d.head = AC.ghost sp T
-      (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
-      (AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1))
-      ℓp.frame.tree.ncard d.start := by
-    obtain ⟨rfl, rfl⟩ := AC.acProposal_data hd
-    simp only [hslot]
-    rfl
-  have hw := AC.walkEnd_ghost (sc := AC.headScore sp ℓp.frame (AC.View.ofLists pay)
-      ((s : Int) - 1)) (el := AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay)
-      ((s : Int) - 1)) hΦ.coherent hT (hΦ.finite.subset hT) (Set.ncard_le_ncard hT hΦ.finite)
-    d.start
-  rw [← hhead] at hw
-  obtain ⟨f, hf, -⟩ := AC.walkEnd_iff.1 (hw.of_anc hΦ.coherent hT (hsD.trans hDX) hXQ)
-  cases f with
-  | zero => exact absurd hf hne
-  | succ f =>
-    have h1 : AC.ghost sp T (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
-        (AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1)) 1
-        X = C := AC.ghost_succ_of_best 0 X hC
-    rw [show f + 1 = 1 + f by omega, AC.ghost_add, h1] at hf
-    exact hf ▸ AC.anc_ghost hT f (hT hC.1.1)
-
 omit hsl hpj hcall hti hsD hDQ hviab in
 /-- **The voter holds `P`** when its anchor is below a block `X ⪯ Q` of the proposer's tree: then
 `Σ.F ⪯ fc_root ⪯ anchor ⪯ X ⪯ P` (`voter_holds_proposal_before`). -/
@@ -497,74 +325,14 @@ private theorem views_agree_before {a₀ κ b : Time}
           AC.supporters ℓy.frame (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1)
             X := by
   have hrun' := goldilocks_ac_projection_from hrun hnc
-  have hr := hrun'.localRun
-  have hU : Coherent (tr.HonestBlocks H) := hr.coherent
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
   have hslt := head_slot_lt hrun hnc hp hP hPs hc hd hPQ
-  obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
   have hacc := proposal_accepted hrun hnc hp hP
-  have hPU := accepted_honest hrun hp hacc
-  have hpp : p = proposer (s' + 1) := by
+  have hpp : p = proposer s := by
     rw [← hPs, ← (accept_facts hrun.toLocalRun hp hacc).2.1, hP.2.1]
   have hpay := proposal_payload_eq hrun hp hP hPs hc hcall hd hti
-  obtain ⟨hΦp, hΦpU⟩ := AC.frameIn_of_callAt hr hp hc
-  obtain ⟨hΦy, hΦyU⟩ := AC.frameIn_of_callAt hr hy hcy.1
-  have hts : sp.ts ((s' + 1 : Nat) : Int) = sp.ts (s' : Int) + 4 * sp.Δ := by
-    simp only [ACParams.ts]; push_cast; ring
-  have hsi : sp.slot (tr.time i) = s' + 1 := by
-    rw [hti]; simpa using (AC.slot_arithmetic sp (s' + 1)).1 0 (by omega)
-  have hcast : (((s' + 1 : Nat) : Int) - 1) = (s' : Int) := by push_cast; ring
-  obtain ⟨hrsy, -⟩ := honest_vote_restarts hrun hnc hy hcy hes
-  have hrsp := proposal_call_restarts hrun hnc hp hc hcall hd
-  rw [hsi, hcast] at hrsp
-  have hjj : tr.projAC.time j = tr.time j := rfl
-  have hii : tr.projAC.time i = tr.time i := rfl
-  have hj1 : sp.ts ((s' + 1 : Nat) : Int) ≤ tr.time j := by
-    have h := (AC.castAt_specU hr.toU hy hcy).2.1
-    rw [hes] at h
-    exact (AC.ts_le_iff_le_slot sp (hr.time_nonneg j) _).2 (by rw [h])
-  refine hcast ▸ AC.view_agree_window_before hrun' hrun.vstart hp hy hpp ⟨hc, hcall, d, hd⟩ hti hcy
-    hes ⟨P, hPy, hPs, hpay⟩ hsync.window hdeadline (by
-      have h := hsync.start
-      rw [hcast] at h
-      linarith only [h, hsync.kappa]) hib hjb ?_ ?_
-  · -- a voter block stamped before the freeze reaches the proposer by `t_s`
-    intro Hd hHd hHds hst hFHd
-    have hHdU := hΦyU hHd
-    refine relay_mem_window_before hrun hnc hsync.window hsync.caught hy hp hHdU hc hib
-      (hsync.le_time hti.ge) hrsp ?_ hFHd
-    rcases frame_anc_acceptedU hr.toU hy j ℓy hcy.1 Hd hHd Hd .refl with hg | ⟨kx, hkx, hA⟩
-    · exact Or.inl hg
-    by_cases hg : Hd.root = sp.genesisRoot
-    · exact Or.inl hg
-    right
-    refine ⟨kx, hA, ?_⟩
-    have hge := blockStamp_ge_of_accept hr hy hA hg (j + 1) (by omega)
-    rw [Trace.state_succ_of_call _ hcy.1, ← AC.readPoint_blockStamp_eqU hr.toU hy hcy] at hge
-    have hlt := AC.etime_of_lt_of.1 (lt_of_le_of_lt hge hst)
-    have hfz : AC.freeze sp (s' + 1) = sp.ts (s' : Int) + 3 * sp.Δ := by
-      simp only [AC.freeze, hcast]
-    rw [hfz] at hlt
-    rw [hii, hti, hts]
-    have := max_le hlt.le (show sp.ts (s' : Int) ≤ sp.ts (s' : Int) + 3 * sp.Δ from
-      le_add_of_nonneg_right (mul_nonneg zero_le_three hΔ.le))
-    linarith only [this]
-  · -- a support head of `P` reaches the voter by its vote
-    intro x hx Hd hHd hHdr hFHd
-    by_cases hE : tr.time j < sp.ts ((s' + 1 : Nat) : Int) + sp.Δ
-    · exact (not_lt.mpr hdeadline.ge hE).elim
-    · refine relay_mem_window_before hrun hnc hsync.window hsync.caught hp hy (hΦpU hHd) hcy.1 hjb
-        (hsync.le_time hj1) hrsy ?_ hFHd
-      rcases frame_anc_acceptedU hr.toU hp i ℓp hc Hd hHd Hd .refl with hg | ⟨kx, hkx, hA⟩
-      · exact Or.inl hg
-      right
-      refine ⟨kx, hA, ?_⟩
-      have h1 : tr.projAC.time kx ≤ sp.ts ((s' + 1 : Nat) : Int) := by
-        rw [← hti]; exact hr.time_mono hkx
-      have h2 := max_le h1
-        (show sp.ts (s' : Int) ≤ sp.ts ((s' + 1 : Nat) : Int) by rw [hts]; linarith only [hΔ])
-      rw [hjj]
-      linarith only [h2, not_lt.1 hE]
+  exact ServiceKernel.views_agree_before hrun' (by omega) hsync.window hsync.caught
+    hsync.kappa hsync.start hp hy hpp ⟨hc, hcall, d, hd⟩ hti hcy hes hdeadline hib hjb
+    ⟨P, hPy, hPs, hpay⟩
 
 omit hsl hpj hsD in
 /-- **No old child of `Q` is eligible at the voter** (the `X = Q` case of the
@@ -747,30 +515,30 @@ theorem suffix_agree_of {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
             B.parent = some X.root ∧ AC.headEligible sp ℓy.frame (tr.time j)
               (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1) B} C := by
   intro X hDX hXQ hanc hne C hC
-  obtain ⟨heq, hvot, hsup⟩ :=
-    views_agree_before hrun hnc hp hP hPs hc hcall hd hti hPQ hy hcy hes hs hdeadline hib hjb
-      (voter_holds_before hrun hnc hp hP hPs hc hd hPQ hy hcy hes hs hjb hXQ hanc)
-  have hCQ := winner_on_path hrun hnc hp hc hd hti hPQ hsD hDQ hviab hDX hXQ hne hC
-  obtain ⟨⟨hCp, -⟩, hCX, -⟩ := hC.1
-  have hCy := winner_voter_tree_before hrun hnc hp hP hPs hc hPQ hy hcy hes
-    hs hjb hflQ hXQ hanc hCX hCp hCQ
-  have hsc : ∀ B ∈ ℓp.frame.tree, B ∈ ℓy.frame.tree →
-      AC.headScore sp ℓy.frame (AC.mergedVoteView sp e.readPoint ℓy.frame s)
-          ((s : Int) - 1) B =
-        AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1) B := by
-    intro B hBp hBy
-    exact (AC.headScore_congr sp heq (hsup B hBp hBy)).symm
-  have hCs : C.slot < s := by
-    have hle := (Anc.slot_le (AC.frameIn_of_callAt
-      (goldilocks_ac_projection_from hrun hnc).localRun hp hc).1.coherent hCQ).1
-    have := head_slot_lt hrun hnc hp hP hPs hc hd hPQ
-    omega
-  have hslot : sp.slot (tr.time i) = s := by
-    rw [hti]; exact AC.slot_of_mem sp s le_rfl ((AC.ts_lt_iff sp).2 (by push_cast; omega))
-  exact AC.isBest_transfer (hviab X hDX hXQ) (by omega) hvot hsc (fun B hB => hB.1)
-    (fun B hB => hB.1.1) hCy (fun B hB hBX =>
-      competitor_reflect_before hrun hnc hp hP hPs hc hcall hd hti hPQ hviab hy hcy hes
-        hs hib hDX hXQ hne hBX hB) hC
+  have _hpath := hDQ
+  have hr := goldilocks_ac_projection_from hrun hnc
+  obtain ⟨_, hΦyU⟩ := AC.frameIn_of_callAt hr.localRun hy hcy.1
+  have hPy := voter_holds_before hrun hnc hp hP hPs hc hd hPQ hy hcy hes hs hjb hXQ hanc
+  have hPv : P ∈ ℓy.frame.viableHeads := by
+    have hQt := AC.acProposal_head_mem (AC.frameIn_of_callAt hr.localRun hp hc).1 hd
+    have hQP : Anc (tr.HonestBlocks H) d.head P :=
+      .single ⟨(AC.frameIn_of_callAt hr.localRun hp hc).2 hQt, hΦyU hPy, hPQ⟩
+    rw [frame_of_projAC hrun hy hcy.1] at hPy ⊢
+    exact ⟨hPy.1, hPy.2, hflQ P hPy.1 hQP⟩
+  have hacc := proposal_accepted hrun hnc hp hP
+  have hpp : p = proposer s := by
+    rw [← hPs, ← (accept_facts hrun.toLocalRun hp hacc).2.1, hP.2.1]
+  have hpay := proposal_payload_eq hrun hp hP hPs hc hcall hd hti
+  have hslt := head_slot_lt hrun hnc hp hP hPs hc hd hPQ
+  refine ServiceKernel.suffix_agree_before hr (by omega) hs.window hs.caught hs.kappa hs.start
+    hp hy hpp hc hcall hd hti hcy hes hdeadline hib hjb hPy hPs hpay hPQ hPv
+    (fun P' hP't hP's => eq_of_slot hrun hp hP (hΦyU hP't) (hP's.trans hPs.symm))
+    hsD hviab ?_ X hDX hXQ hanc hne C hC
+  intro W B hWv hBt hWB
+  rw [frame_of_projAC hrun hp hc] at hWv hBt ⊢
+  have hWBs := honest_held_anc hrun hnc hp hWB hBt.1
+  exact ⟨hBt.1, hBt.2,
+    ServiceKernel.viable_descendant hWBs (honest_held_height hrun hnc hp hWBs).1 hWv.2.2⟩
 
 /-- **`P` is in the voter's viable voter block tree** under the suffix service from `a₀` with its
 catch-up (`SuffixService`), given the voter's `fc_root` below `Q` and viability of every held
