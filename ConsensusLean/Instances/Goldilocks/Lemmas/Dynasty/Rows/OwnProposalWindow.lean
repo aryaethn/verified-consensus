@@ -1454,6 +1454,7 @@ theorem toFG_later_proposal_head_of_window
       2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <
         (S.params (pubOf E) hn).committeeSize)
     (hCS : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
+      (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ (projectedTrace S P rho hn).time i →
       (projectedTrace S P rho hn).time i ≤ hi →
       AC.FaultBoundK CK s (projectedTrace S P rho hn).projAC
         (H ((projectedTrace S P rho hn).time i)) ((projectedTrace S P rho hn).time i))
@@ -1474,10 +1475,16 @@ theorem toFG_later_proposal_head_of_window
           AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
             ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
       (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
-      (∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
+      (∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
+        ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
         AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
         (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
-        e.msg.slot = m → AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        e.msg.slot = m →
+        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
           ell.frame m e.msg))
     {y : Fin (Fintype.card V)} {i : Nat} (hy : y ∈ H ((projectedTrace S P rho hn).time i))
     {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
@@ -1511,10 +1518,7 @@ theorem toFG_later_proposal_head_of_window
       (hat : tr.time a < sp.ts r) := fun horigin =>
     later_proposal_head_of_lock_origin_window S P rho hn hv hH facts crossing hrun hac hPK hTK
       hsize hinput hframe geometry hhorizon hbudget hsync hcatch hm hN hawake hnr hhalf
-      (fun s h1 h2 w q hw _ hq => hCS s h1 h2 w q hw hq) hbatch
-      (fun m h1 h2 w q ellq hw hc hcall htq hqhi => by
-        obtain ⟨hmaj, hpool, hheld⟩ := hproposal m h1 h2 w q ellq hw hc hcall htq hqhi
-        exact ⟨hmaj, hpool, fun _ _ _ x hx j e hv hj hs _ _ _ _ => hheld x hx j e hv hj hs⟩)
+      hCS hbatch hproposal
       (x := y) (a := a) (j := j) (X := R) (D := D) hya hahi hat hrN horigin
       hz hcp hcall hti hd
   obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, huj, hjr, hRA⟩ | hRF | hslow :=
