@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeDeadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.AgreeKernel
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SuffixFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Ready
@@ -73,39 +73,15 @@ theorem native_honest_votes_eq_proposal {V : Type} [Fintype V] [DecidableEq V]
     native_deadline_heads S P run hn hv hcol ahead hahead hb hnet hinv hKB hBK hs0 hp
       hacc htk hBs hc hcall hd hti hib hPQ (y := y) (j := j) (ℓy := ℓy) (e := e)
       hy hcy hes htj hjb
-  refine SleepyKernel.honest_votes_eq_proposal_kernel facts.run facts.acRun hgen hp hBp hBs
-    hc hd hti hPQ hsD hDQ ?_ (fun y j ℓy e hy hcy hjb hes _ =>
-      hvot y j ℓy e hy hcy hjb hes) ?_ ?_ ?_
-  · intro y j e hvote hes hjb hearly
-    obtain ⟨hy, ℓy, hcy, hey⟩ := hVoteAt_iff.1 hvote
-    have hcast : AC.CastAt tr.projAC y j ℓy e := ⟨hcy, hey⟩
-    have hr := facts.acRun.upTo (facts.run.time_nonneg j)
-    obtain ⟨C, hC, hCs, hhead⟩ := AC.cast_proposalU hr.localRun.toU hy
-      (AC.upTo_castAt.mpr ⟨le_rfl, hcast⟩) (hes ▸ hearly)
-    have hpk : p ∈ H (tr.time k) := facts.run.antitone (by
-      rw [htk]; linarith [(S.params (Model.pubOf run.1) hn).toParams.hΔ]) hp
-    obtain ⟨ℓB, hcB, hcallB⟩ := hacc
-    have hcB' := (Trace.upTo_callAt _).mpr ⟨le_rfl, hcB⟩
-    have hBj := (AC.accept_new _ (facts.acRun.upTo (facts.run.time_nonneg k)).localRun hpk
-      ⟨ℓB, hcB', hcallB⟩).1 ℓB hcB'
-    obtain ⟨hΦy, hΦyU⟩ := SleepyKernel.frameIn_at facts.run facts.acRun hy hcy
-    have hCg : C.root ≠ (S.params (Model.pubOf run.1) hn).genesisRoot := by
-      intro hg
-      have heq := facts.coherent.1 (hΦyU hC) hgen hg
-      have hz := congrArg Block.slot heq
-      simp only [Params.genesisBlock] at hz
-      omega
-    have hCp := facts.acRun.honest.proposer C ⟨y, j, ℓy, hy, hcy, hC⟩ hCg
-    have heq : C = B := facts.acRun.honest.one_block y j ℓy C p k ℓB B hy hcy hC hpk hcB hBj
-      (by
-        rw [hCp, hCs, hes, ← hpp]
-        apply facts.run.antitone _ hp
-        exact max_le hearly.le (by
-          change tr.time k ≤ _
-          rw [htk]
-          exact le_add_of_nonneg_right (S.params (Model.pubOf run.1) hn).toParams.hΔ.le))
-      (by rw [hCp, hCs, hes, hBp, hpp]) ((hCs.trans hes).trans hBs.symm)
-    exact heq ▸ hhead
+  suffices hall : ∀ x j e, run.2.key x ∉ run.2.faultyAt (tr.time j) →
+      AC.VoteAt tr.projAC x j e → e.msg.slot = s → tr.time j ≤ run.2.horizon →
+      e.msg.head = B.root by
+    intro x j e he hes hjb
+    obtain ⟨hx, hve⟩ := hVoteAt_iff.1 he
+    exact hall x j e hx hve hes hjb
+  refine Simulation.projectedTrace_votes_eq_proposal_of S (fun n => (P n).toFGPolicy)
+    run.2 hn hv hcol hs0 hBs ho hta hpp hp hsb hc hd hti hPQ hsD hDQ
+    (fun y j ℓy e hy hcy hjb hes _ => hvot y j ℓy e hy hcy hjb hes) ?_ ?_ ?_
   · intro y j ℓy e hy hcy hes hjb htj
     have heads := deadline y j ℓy e hy hcy hes htj hjb
     exact SleepyKernel.suffix_agree_at_with facts.run facts.acRun hgen sync facts.store
