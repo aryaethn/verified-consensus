@@ -305,6 +305,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandid
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFrameBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFramePersistence
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset
@@ -393,6 +394,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Nativ
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalVotes
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportAcquisition
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCall
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined
