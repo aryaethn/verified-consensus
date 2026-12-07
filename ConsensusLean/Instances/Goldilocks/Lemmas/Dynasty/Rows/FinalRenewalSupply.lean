@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalFloor
@@ -40,11 +41,8 @@ theorem final_completed_renewal_update (Q : FinalQueryAt S A V cfg M)
     (fun hf => hy (Q.run.2.faultyAt_mono hcomplete.le hf)) hstart (by
       intro t hlo hhi
       have hti := hhi.trans hcomplete.le
-      have htd := hti.trans hbound
-      rw [projectedTrace_awake, Simulation.nativeTrace_awake_iff]
-      exact ⟨Q.healthy.2.1.2 _ t hlo (htd.trans Q.deadline_bounded)
-          (fun hf => hy (Q.run.2.faultyAt_mono hti hf)),
-        (le_max_right Q.gst 0).trans hlo, htd.trans Q.deadline_bounded⟩)
+      exact (final_native_regime Q hbound).2.2.2.1 y t
+        (fun hf => hy (Q.run.2.faultyAt_mono hti hf)) hlo hti)
   refine ⟨j, ell, hu, ?_, hu.2.2.1⟩
   by_contra hn
   have hm : Q.trace.time i ≤ Q.trace.time j := hr.time_mono (show i ≤ j by omega)
@@ -105,10 +103,6 @@ theorem final_renewal_reader_witness (Q : FinalQueryAt S A V cfg M)
     (win : Generic.FrameWindow Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) af bf m top J)
     (hbf : bf ≤ Q.deadline) (hhi : Q.trace.time i ≤ bf)
-    (hf : ∀ r, u ≤ r →
-      2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee (r + 1) ∩
-        {x | Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
-          Q.params.committeeSize)
     (hsupply : ∀ r j lr, u ≤ r → Q.params.ts r + 6 * Q.params.Δ < Q.trace.time i →
       AC.UpdateAt Q.trace.projAC y j r lr →
       ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧
@@ -148,12 +142,21 @@ theorem final_renewal_reader_witness (Q : FinalQueryAt S A V cfg M)
     (hhi.trans hbf) hmargin hul hlatest
   obtain ⟨W, CW, hfw, hBW, halo, hhead⟩ := hsupply latest a la hul hlatest ha
   obtain ⟨hvi, _⟩ := final_viable_head_persists Q win hbf hy hai.le halo hhi ha.1 hc hhead
+  have hnext : Q.params.ts (latest + 1 : Nat) ≤ Q.trace.time i := by
+    have hd := Q.params.toParams.hΔ
+    simp only [AC.ACParams.ts] at hlatest ⊢
+    push_cast
+    linarith
+  have hgnext : AC.gbar Q.gst ≤ Q.params.ts (latest + 1 : Nat) :=
+    hmargin.trans ((AC.ts_le_iff Q.params).mpr (by exact_mod_cast (by omega : u ≤ latest + 1)))
+  have hf := (final_native_regime Q (hhi.trans hbf)).2.2.2.2.2.1
+    (Q.trace.time i) (hr.time_nonneg i) le_rfl (latest + 1) hgnext hnext
   obtain ⟨C, X, l, hv, hl, hX, hXr, hproj, hfast, hls, hBC⟩ :=
     Simulation.native_reader_witness_of_fast_update S
       (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
       hy hai hfw hBW
       (final_viable_head_persists_interval Q win hbf hy halo hhi ha.1 hhead)
-      (hslot.trans (Nat.add_le_add_right (le_max_right r recent) 2)) (hf latest hul)
+      (hslot.trans (Nat.add_le_add_right (le_max_right r recent) 2)) hf
       (hext latest hul) hc hvi
   exact ⟨j, D, CV, hfu, hBD, C, X, l, hv, hl, hX, hXr, hproj, hfast,
     (le_max_left r recent).trans hls, hBC⟩
