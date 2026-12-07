@@ -50,6 +50,29 @@ theorem scheduled_proposal_admitted (hv : rho.ExecutionValid) (hcol : ¬ rho.Has
     (hslot ▸ proposalPrefix_held_slot_lt S P rho hn hv hs he head.1) hatts
   exact proposalPrefix_pool_wellFormed S P rho hn v i _
 
+
+/-- The scheduled prefix's node proposal returns the canonical parent, info and
+carried objects of a successful AC proposal. -/
+theorem proposalPrefix_propose_eq {v : V} {i s : Nat}
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {p : AC.Payload (Fintype.card V)}
+    (hp : ((goldilocksNode (S.params (pubOf E) hn)).proposal
+      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).node.ac
+      ((proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn).fg.toStore.toFrame
+      ((S.params (pubOf E) hn).ts s)).2 = some (d, p)) :
+    let pre := (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.1 hn
+    (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote pre.envelope.voteIO)
+      (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) pre s).2 =
+      some (parentRef (S.params (pubOf E) hn).genesisRoot (some d.head.root),
+        encodeInfo (pre.fg.toStore.proposalAttestations d.head) p,
+        payloadObjs (pre.fg.toStore.proposalAttestations d.head) p) := by
+  dsimp only
+  unfold NodeAsChainShape.propose
+  dsimp only [AsChainShape.adapter]
+  rw [proposalPrefix_now S P rho hn]
+  rw (config := { transparency := .default }) [hp]
+  rfl
+
 /-- The successful AC return constructs an actual released block, observed by
 an honest participant, with precisely the parent and payloads of that return. -/
 theorem scheduled_proposal_observed (hv : rho.ExecutionValid)
@@ -76,12 +99,7 @@ theorem scheduled_proposal_observed (hv : rho.ExecutionValid)
   have hpnode : (NodeAsChainShape.propose (wireCodec sp S.vote pre.envelope.voteIO)
       (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) pre s).2 =
       some (parentRef sp.genesisRoot (some d.head.root), encodeInfo atts p,
-        payloadObjs atts p) := by
-    unfold NodeAsChainShape.propose
-    dsimp only [AsChainShape.adapter]
-    rw [proposalPrefix_now S P rho hn]
-    rw (config := { transparency := .default }) [hp]
-    rfl
+        payloadObjs atts p) := proposalPrefix_propose_eq S P rho hn hp
   obtain ⟨x, j, hj, hr⟩ := scheduled_proposal_released S P rho hn hv hs he hsel
     _ _ _ hpnode
   let h : Blocks.Header Info :=

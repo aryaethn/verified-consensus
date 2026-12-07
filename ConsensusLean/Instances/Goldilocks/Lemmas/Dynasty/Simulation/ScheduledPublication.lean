@@ -83,8 +83,9 @@ theorem proposalPrefix_duty_released (hv : rho.ExecutionValid) (v : V) (i s : Na
     (encodeTxs (proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)).st.2)
   exact proposal_duty_released S P rho hn v _ s hs hsel par info cs hp hg.1 hg.2
 
-/-- A successful selected slot proposal belongs to the actual timed release history. -/
-theorem scheduled_proposal_released (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+/-- A successful selected slot proposal is released with the scheduled prefix's
+encoded transactions as its header input. -/
+theorem scheduled_proposal_released_txs (hv : rho.ExecutionValid) {v : V} {i s : Nat}
     (hs : 0 < s)
     (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
     (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
@@ -94,8 +95,9 @@ theorem scheduled_proposal_released (hv : rho.ExecutionValid) {v : V} {i s : Nat
           (nd.st.1 hn).envelope.voteIO)
         (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
         (nd.st.1 hn) s).2 = some (par, info, cs)) :
-    ∃ x, rho.releases v (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
-      (.item ⟨par, s, x, info⟩) cs) ((S.params (pubOf E) hn).ts s) := by
+    rho.releases v (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
+      (.item ⟨par, s, encodeTxs (proposalPrefix S P rho v i
+        ((S.params (pubOf E) hn).ts s)).st.2, info⟩) cs) ((S.params (pubOf E) hn).ts s) := by
   let t := (S.params (pubOf E) hn).ts s
   have ht : 0 ≤ t := le_trans (Int.natCast_nonneg s)
     (Goldilocks.Simulation.le_slotTime (S.params (pubOf E) hn).toParams s)
@@ -112,11 +114,26 @@ theorem scheduled_proposal_released (hv : rho.ExecutionValid) {v : V} {i s : Nat
     dsimp only [Goldilocks.Simulation.dutiesInit]
     simp only [Skeleton.proposeAt, hslot, hs, dite_true]
     rfl
-  apply proposal_released_of_guards S P rho hn hv he s hs
+  apply proposal_released_of_guards_txs S P rho hn hv he s hs
     [.poll t.toNat, .poll t.toNat, .pollPropose t.toNat]
     [.poll t.toNat, .poll t.toNat] hd hsel par info cs hp
   exact proposal_guards _ (S.sign (pubOf E)) (S.release (pubOf E)) s _
     (proposalPrefix_published S P rho hn hv v i s) hp (rho.ownKey v) _
+
+/-- A successful selected slot proposal belongs to the actual timed release history. -/
+theorem scheduled_proposal_released (hv : rho.ExecutionValid) {v : V} {i s : Nat}
+    (hs : 0 < s)
+    (he : rho.events[i]? = some (.tick v ((S.params (pubOf E) hn).ts s)))
+    (hsel : rho.ownKey v ∈ rho.sel (.proposer s))
+    (par : ParentRef) (info : Info) (cs : List (Wire (Fintype.card V) S.vote))
+    (hp : let nd := proposalPrefix S P rho v i ((S.params (pubOf E) hn).ts s)
+      (NodeAsChainShape.propose (wireCodec (S.params (pubOf E) hn) S.vote
+          (nd.st.1 hn).envelope.voteIO)
+        (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E)))
+        (nd.st.1 hn) s).2 = some (par, info, cs)) :
+    ∃ x, rho.releases v (Model.Obj.mk (.signed (rho.ownKey v) (.proposer s))
+      (.item ⟨par, s, x, info⟩) cs) ((S.params (pubOf E) hn).ts s) := by
+  exact ⟨_, scheduled_proposal_released_txs S P rho hn hv hs he hsel par info cs hp⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

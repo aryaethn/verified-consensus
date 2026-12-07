@@ -375,12 +375,7 @@ theorem scheduled_proposal_accepted_pair_source (hv : rho.ExecutionValid)
   have hpnode : (NodeAsChainShape.propose (wireCodec sp S.vote st.envelope.voteIO)
       (AsChainShape.adapter (S.sign (pubOf E)) (S.release (pubOf E))) st s).2 =
       some (parentRef sp.genesisRoot (some d.head.root), encodeInfo atts p,
-        payloadObjs atts p) := by
-    unfold NodeAsChainShape.propose
-    dsimp only [AsChainShape.adapter]
-    rw [proposalPrefix_now S P rho hn]
-    rw (config := { transparency := .default }) [hp]
-    rfl
+        payloadObjs atts p) := proposalPrefix_propose_eq S P rho hn hp
   have hg := proposal_guards st (S.sign (pubOf E)) (S.release (pubOf E)) s pre.seen
     (proposalPrefix_published S P rho hn hv v i s) hpnode (rho.ownKey v)
     (encodeTxs pre.st.2)
