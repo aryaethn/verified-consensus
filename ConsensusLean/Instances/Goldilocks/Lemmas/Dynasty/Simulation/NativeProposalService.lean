@@ -284,5 +284,43 @@ theorem projectedTrace_heldAtProposal_of_historical_vote
     exact projectedTrace_historical_ac_catch S P rho hn hv hcol hnet hboot
       hw hq hqt hy hc ht hF
 
+/-- Actual votes are held at a successful proposal whenever its finalized
+head precedes their signed head in the historical block universe. -/
+theorem projectedTrace_heldAtProposal_of_vote
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {g : Time} (hnet : rho.log.PSync rho.point g)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    {m : Nat} (hg : AC.gbar g ≤ (S.params (pubOf E) hn).ts m)
+    (hhor : (S.params (pubOf E) hn).ts m + 2 * (S.params (pubOf E) hn).Δ ≤ rho.horizon)
+    {y : Fin (Fintype.card V)} {i : Nat}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : (projectedTrace S P rho hn).projAC.CallAt y i ell)
+    (hcall : ell.call = .proposal)
+    (hti : (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat))
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
+    (hd : (AC.acProposal (S.params (pubOf E) hn)
+      ((projectedTrace S P rho hn).projAC.state y i) ell.frame
+      ((projectedTrace S P rho hn).time i)).2 = some (d, pay)) :
+    ∀ x, rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) → ∀ j e,
+      AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
+      (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+      e.msg.slot = m → ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {x | rho.key x ∉ rho.faultyAt t}), head.root = e.msg.head →
+        Anc ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {x | rho.key x ∉ rho.faultyAt t})) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i) ell.frame m e.msg := by
+  intro x hx j e hvote hji hes head hhead hroot hanc
+  have hac := Dynasty.projectedTrace_acRun S P rho hn hv rfl hcol
+  have hxj := hac.localRun.antitone hji hx
+  obtain ⟨hmsg, hlo, hhi, B, hBU, hBr, hsource⟩ :=
+    projectedTrace_historical_vote_service_source S P rho hn hv hcol hxj hvote hes
+  obtain rfl : B = head := hac.localRun.coherent.1 hBU hhead (hBr.trans hroot.symm)
+  exact projectedTrace_heldAtProposal_of_historical_vote S P rho hn hv hcol hnet hboot
+    hg hhor hy hc hcall hti hd hes hxj hmsg hlo hhi hBU hBr hanc
+    (hsource.imp_right fun ⟨q, _, hq, ha, ht⟩ => ⟨x, q, hq, ha, ht⟩)
+
 end Consensus.Goldilocks.Dynasty.Simulation
 end
