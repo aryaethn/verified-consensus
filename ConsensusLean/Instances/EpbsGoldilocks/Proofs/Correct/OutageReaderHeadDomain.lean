@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
@@ -414,7 +415,7 @@ private theorem outage_envelope_before_gate (hv : (epbsSystem ep V).Valid r)
       rw [tryHead_envelopes, optimistic_envelopes]
       simp only [AC.receive]
       split
-      · assumption
+      · rename_i h; exact h.resolve_right (envelope_root_ne_of_sendOrAdmit hv source)
       · exact ⟨evtTime r k, List.mem_cons_self⟩
     · exact hheld
     · exact hf.elim

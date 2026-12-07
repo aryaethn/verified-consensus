@@ -819,6 +819,7 @@ theorem carried_envelope_at_cut {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {y : V} {o : Wire.Object (Fintype.card V)} {t : Time} (hr : r.2.receives y o t)
     {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E))
+    (hg : E.root ≠ ep.genesisRoot)
     {k : Nat} (hk : k < r.2.events.length) (ht : t < evtTime r k) :
     ∃ u ≤ t, (E, u) ∈ (Reads.atCut r y k).node.ac.envelopes := by
   classical
@@ -841,7 +842,7 @@ theorem carried_envelope_at_cut {V : Type} [Fintype V] [DecidableEq V]
       simp only [Run.cutTime, hi]
       exact le_of_not_gt fun h => (Nat.find_min hex (show i < j by omega))
         ⟨r.2.events[i], hi, h⟩
-  obtain ⟨u, hu⟩ := envelope_at_cut_of_earlier_receipt r hv he hr hjt hE
+  obtain ⟨u, hu⟩ := envelope_at_cut_of_earlier_receipt r hv he hr hjt hE hg
   obtain ⟨m, hm, hmu, -⟩ := envelope_receipt_cut r.2 hv y (hjk.trans hk.le) hu
   have hmono := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
     m j hm (hjk.trans hk.le)
@@ -967,7 +968,8 @@ theorem cast_fullAncestor_ready_of_carried {V : Type} [Fintype V] [DecidableEq V
     (ht : q.time = slotStart r Q.slot + r.1.ΔAC)
     {o : Wire.Object (Fintype.card V)} {t : Time} (hrecv : r.2.receives y o t)
     (hlt : t < q.time) {P : Envelope (Fintype.card V)} (hP : P.Binds B id)
-    (hpart : Wire.backed o.parts (.envelope P)) {w : Time} (hw : 0 ≤ w)
+    (hpart : Wire.backed o.parts (.envelope P)) (hgP : P.root ≠ ep.genesisRoot)
+    {w : Time} (hw : 0 ≤ w)
     (hwT : w ≤ slotStart r Q.slot) (hy : r.2.point.HonestAt y q.time)
     (hAwake : r.2.point.AwakeOnClosed y w q.time) :
     let sp := Family.params (Reads.atCut r y k)
@@ -977,7 +979,7 @@ theorem cast_fullAncestor_ready_of_carried {V : Type} [Fintype V] [DecidableEq V
         (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
   obtain ⟨e, he, het⟩ := cast_event r hr.1.1 hq hh
   have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
-  obtain ⟨u, hut, hu⟩ := carried_envelope_at_cut hr.1.1 hrecv hpart
+  obtain ⟨u, hut, hu⟩ := carried_envelope_at_cut hr.1.1 hrecv hpart hgP
     (List.getElem?_eq_some_iff.mp he).1 (htime.symm ▸ hlt)
   obtain ⟨A, -, -, -, -, -, hW, -, -, -, -, hemit, -, hEnv, hObs⟩ :=
     walkInput_of_head_cast_retains_payload r hr.1.1 hq hh
@@ -1006,9 +1008,14 @@ private theorem proposal_fullAncestor_held_of_accepted {V : Type} [Fintype V] [D
   have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
   have hlen := (List.getElem?_eq_some_iff.mp he).1
   refine ⟨P, hP, ?_⟩
+  have hgP : P.root ≠ ep.genesisRoot := by
+    obtain ⟨u, hu⟩ := hheld
+    have hi : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hQ.1.1).1
+    exact envelope_root_ne_genesis r.2 hr.1.1 _ (j := i + 1) hi _
+      (proposal_envelope_at_postCut hr.1.1 hQ.1 hu)
   rcases proposal_envelope_before_deadline hr.1.1 hQ ha hat ho hs hpart with
     ⟨O, τ, hrecv, hτ, hback⟩ | ⟨τ, hτ, hrel⟩
-  · obtain ⟨u, hu, hcut⟩ := carried_envelope_at_cut hr.1.1 hrecv hback hlen
+  · obtain ⟨u, hu, hcut⟩ := carried_envelope_at_cut hr.1.1 hrecv hback hgP hlen
       ((htime.trans ht).symm ▸ hτ)
     exact ⟨u, hu.trans_lt (ht.symm ▸ hτ), hcut⟩
   · obtain ⟨u, hu, hcut⟩ := own_proposal_envelope_at_cut hr.1.1 hQ.1 hs hrel

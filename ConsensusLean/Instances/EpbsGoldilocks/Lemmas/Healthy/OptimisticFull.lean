@@ -39,11 +39,13 @@ open Family
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **A prompt release is an honest admission of the binding envelope**: `b`'s builder sends or
-admits an envelope binding `b` at an event at most `ts(b.slot) + Δ`, honest then, and `b`'s
-payload is available from the release on (ServiceR's first clause). -/
+/-- **A prompt release is an honest admission of the binding envelope**: for `b` not rooted at
+genesis (which carries no payload), `b`'s builder sends or admits an envelope binding `b` at an
+event at most `ts(b.slot) + Δ`, honest then, and `b`'s payload is available from the release on
+(ServiceR's first clause). -/
 theorem promptRelease_admitted (hv : (epbsSystem ep V).Valid r) {avail : PayloadId → Time → Prop}
-    (hS : ServiceR r avail) {b : Beacon (Fintype.card V)} (hPR : PromptRelease ep r b) :
+    (hS : ServiceR r avail) {b : Beacon (Fintype.card V)} (hPR : PromptRelease ep r b)
+    (hgb : b.root ≠ ep.genesisRoot) :
     ∃ (P : Envelope (Fintype.card V)) (i : Nat) (u : Time), P.Binds b id ∧
       SendOrAdmitAt r (r.2.key b.acPayload.bid.builder) i (.envelope P) ∧
       r.2.point.HonestAt (r.2.key b.acPayload.bid.builder) (evtTime r i) ∧
@@ -56,7 +58,8 @@ theorem promptRelease_admitted (hv : (epbsSystem ep V).Valid r) {avail : Payload
     rcases hi with h | ⟨x, h⟩ <;> exact evtTime_of h
   have hil : i < r.2.events.length := by
     rcases hi with h | ⟨x, h⟩ <;> exact (List.getElem?_eq_some_iff.mp h).1
-  obtain ⟨i', hi', hs⟩ := envelope_admitted hv _ (event_holds_released_envelope r hm ha hi ho)
+  obtain ⟨i', hi', hs⟩ := envelope_admitted hv _
+    (event_holds_released_envelope r hm ha hi ho (hb.2.2.1.trans_ne hgb))
   have hle : evtTime r i' ≤ evtTime r i := evtTime_le_evtTime hv (by omega) hil
   exact ⟨P, i', u, hb, hs, fun hf => hhon (r.2.point.faultyAt_mono (hti ▸ hle) hf),
     (hle.trans hti.le).trans hu, hav, hu⟩
@@ -70,7 +73,7 @@ payload: `b`'s payload is ready there. -/
 theorem payload_ready_of_release (hv : (epbsSystem ep V).Valid r)
     {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
     (hnet : NetService r g z) {b : Beacon (Fintype.card V)} (hPR : PromptRelease ep r b)
-    (hg : g ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) {y : V} {k : Nat}
+    (hgb : b.root ≠ ep.genesisRoot) (hg : g ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) {y : V} {k : Nat}
     (hy : r.2.point.HonestAt y (evtTime r k)) (hc : IsCall r y k) (hz : evtTime r k ≤ z)
     (hrs : ∀ j ≤ k, RestartAt r y j → evtTime r j ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC)
     (hk : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ evtTime r k) {w : Time} (hw : 0 ≤ w)
@@ -82,7 +85,7 @@ theorem payload_ready_of_release (hv : (epbsSystem ep V).Valid r)
       r.2.cutTime j < max w (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) + r.1.ΔAC ∧
       ReadyPayload b (Reads.atCut r y j).node.ac.holds (Reads.atCut r y j).node.ac.sampled id := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  obtain ⟨P, i, u, hb, hs, hx, hiT, hav, hu⟩ := promptRelease_admitted hv hS hPR
+  obtain ⟨P, i, u, hb, hs, hx, hiT, hav, hu⟩ := promptRelease_admitted hv hS hPR hgb
   have h2 : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC = 4 * r.1.ΔAC * b.slot + r.1.ΔAC + r.1.ΔAC := by
     ring
   rw [h2] at hH hHon hAwake ⊢
@@ -94,7 +97,7 @@ reader's wake and `ts(b.slot) + 2Δ`**: `payload_ready_of_release` and `readyPay
 theorem payload_ready_at_read (hv : (epbsSystem ep V).Valid r)
     {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
     (hnet : NetService r g z) {b : Beacon (Fintype.card V)} (hPR : PromptRelease ep r b)
-    (hg : g ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) {y : V} {k : Nat}
+    (hgb : b.root ≠ ep.genesisRoot) (hg : g ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) {y : V} {k : Nat}
     (hy : r.2.point.HonestAt y (evtTime r k)) (hc : IsCall r y k) (hz : evtTime r k ≤ z)
     (hrs : ∀ j ≤ k, RestartAt r y j → evtTime r j ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC)
     (hk : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ evtTime r k) {w : Time} (hw : 0 ≤ w)
@@ -104,7 +107,7 @@ theorem payload_ready_at_read (hv : (epbsSystem ep V).Valid r)
       (max w (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) + r.1.ΔAC))
     {u : Time} (hu : max w (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) + r.1.ΔAC ≤ u) :
     ReadyPayload b (localAt ep r y u).node.ac.holds (localAt ep r y u).node.ac.sampled id := by
-  obtain ⟨j, hj, -, hjt, hR⟩ := payload_ready_of_release hv hS hnet hPR hg hy hc hz hrs hk hw hH
+  obtain ⟨j, hj, -, hjt, hR⟩ := payload_ready_of_release hv hS hnet hPR hgb hg hy hc hz hrs hk hw hH
     hHon hAwake
   exact readyPayload_persist hv (Nat.le_findGreatest hj (by
     change r.2.cutTime j ≤ u

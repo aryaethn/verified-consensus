@@ -6,6 +6,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 
@@ -25,11 +26,12 @@ namespace Consensus.EpbsGoldilocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
 private theorem receive_envelope_holds' {sp : Goldilocks.AC.ACParams} (A : State sp.n)
-    (t : Time) (P : Envelope sp.n) : (AC.receive sp A t (.envelope P)).holds P := by
+    (t : Time) (P : Envelope sp.n) (hg : P.root ≠ sp.genesisRoot) :
+    (AC.receive sp A t (.envelope P)).holds P := by
   classical
   simp only [AC.receive]
   split
-  · assumption
+  · rename_i h; exact h.resolve_right hg
   · exact ⟨t, List.mem_cons_self⟩
 
 /-- **A block an honest node stored reaches a later AC call, stamped before the deadline.** Let
@@ -140,6 +142,7 @@ theorem envelope_entry_of_service (hv : (epbsSystem ep V).Valid r) {b : Time}
       change (AC.tryHead _ (AC.optimistic _ (AC.receive _ (eraseState e'.acPre) _ (.envelope P))
         (eraseFrame ℓ'.frame) _) (eraseFrame ℓ'.frame) _ self).1 = e'.acPost at h1
       obtain ⟨u, hu⟩ := receive_envelope_holds' (eraseState e'.acPre) (evtTime r k') P
+        (envelope_root_ne_of_sendOrAdmit hv hs)
       refine ⟨u, ?_⟩
       rw [← h1, tryHead_envelopes, optimistic_envelopes]
       exact hu

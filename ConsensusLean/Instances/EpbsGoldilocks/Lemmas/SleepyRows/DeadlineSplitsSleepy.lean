@@ -48,11 +48,12 @@ open Family Model
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
 private theorem receive_envelope_holds' {sp : Goldilocks.AC.ACParams} (A : State sp.n) (t : Time)
-    (P : Envelope sp.n) : (AC.receive sp A t (.envelope P)).holds P := by
+    (P : Envelope sp.n) (hg : P.root ≠ sp.genesisRoot) :
+    (AC.receive sp A t (.envelope P)).holds P := by
   classical
   simp only [AC.receive]
   split
-  · assumption
+  · rename_i h; exact h.resolve_right hg
   · exact ⟨t, List.mem_cons_self⟩
 
 /-- **An envelope sent or admitted by an honest node is held, stamped before the deadline, at a
@@ -90,6 +91,7 @@ private theorem envelope_held_before_at_call (hv : (epbsSystem ep V).Valid r) {b
       change (AC.tryHead _ (AC.optimistic _ (AC.receive _ (eraseState e'.acPre) _ (.envelope P))
         (eraseFrame ℓ'.frame) _) (eraseFrame ℓ'.frame) _ self).1 = e'.acPost at h1
       obtain ⟨u, hu⟩ := receive_envelope_holds' (eraseState e'.acPre) (evtTime r k) P
+        (envelope_root_ne_of_sendOrAdmit hv hs)
       refine ⟨u, ?_⟩
       rw [← h1, tryHead_envelopes, optimistic_envelopes]
       exact hu

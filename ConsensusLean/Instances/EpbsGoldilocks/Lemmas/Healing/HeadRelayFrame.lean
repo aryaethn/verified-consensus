@@ -411,12 +411,13 @@ private theorem tryHead_emits (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i :
   exact ⟨_, rfl⟩
 
 /-- **Every AC call other than a restart keeps the envelope receipts**; a received envelope is
-held after the call; no call emits an envelope. -/
+held after the call unless it is rooted at genesis (which carries no payload, so its envelope is
+dropped); no call emits an envelope. -/
 theorem envelopes_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
     (call : (epbsAC sp).Call) (hc : call ≠ .restart) :
     (∀ x ∈ A.envelopes, x ∈ ((epbsAC sp).step i A Φ t call).1.envelopes) ∧
       (∀ P, call = .message (.envelope P) →
-        ∃ u, (P, u) ∈ ((epbsAC sp).step i A Φ t call).1.envelopes) ∧
+        (∃ u, (P, u) ∈ ((epbsAC sp).step i A Φ t call).1.envelopes) ∨ P.root = sp.genesisRoot) ∧
       ∀ em ∈ ((epbsAC sp).step i A Φ t call).2, ∀ P, em.msg ≠ .envelope P := by
   classical
   cases call with
@@ -458,7 +459,7 @@ theorem envelopes_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp
       dsimp only [receive]
       split
       · rename_i hh; exact hh
-      · exact ⟨t, List.mem_cons_self⟩
+      · exact .inl ⟨t, List.mem_cons_self⟩
     · obtain ⟨v, hv⟩ := tryHead_emits _ _ _ _ em hem
       rw [hv] at hP; cases hP
   | block B =>
@@ -469,6 +470,41 @@ theorem envelopes_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp
     · obtain ⟨v, hv⟩ := tryHead_emits _ _ _ _ em hem
       rw [hv] at hP; cases hP
   | restart => exact absurd rfl hc
+
+/-- **A call adds only envelopes not rooted at genesis**: every envelope the call leaves was
+held before it or is rooted away from genesis (genesis carries no payload, so its envelope is
+dropped on receipt). -/
+theorem envelopes_step_new (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
+    (call : (epbsAC sp).Call) :
+    ∀ x ∈ ((epbsAC sp).step i A Φ t call).1.envelopes,
+      x ∈ A.envelopes ∨ x.1.root ≠ sp.genesisRoot := by
+  classical
+  intro x hx
+  cases call with
+  | tick =>
+    change x ∈ (tick sp (eraseState A) (eraseFrame Φ) t i).1.envelopes at hx
+    rw [tick_envelopes] at hx; exact .inl hx
+  | proposal =>
+    change x ∈ (proposal sp (eraseState A) (eraseFrame Φ) t).1.envelopes at hx
+    unfold proposal at hx
+    dsimp only at hx
+    split at hx <;> exact .inl hx
+  | toFG => exact .inl hx
+  | message m =>
+    have he : ((epbsAC sp).step i A Φ t (.message m)).1.envelopes =
+        (receive sp (eraseState A) t m).envelopes :=
+      (tryHead_envelopes ..).trans (optimistic_envelopes ..)
+    rw [he] at hx
+    cases m <;> dsimp only [receive] at hx <;> (try split at hx) <;> (try exact .inl hx)
+    rename_i hn
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact .inr fun hg => hn (.inr hg)
+    · exact .inl hx
+  | block B =>
+    change x ∈ (tryHead sp (optimistic sp _ (eraseFrame Φ) t) (eraseFrame Φ) t i).1.envelopes at hx
+    rw [tryHead_envelopes, optimistic_envelopes] at hx
+    split at hx <;> exact .inl hx
+  | restart => exact .inl hx
 
 /-- **An emitted FULL HEAD's target is ready at the attempt**: when the frame holds its root `F`,
 the target names a frame block whose payload a held envelope binds. -/
@@ -1800,7 +1836,8 @@ structure HeadFrame (t : Time) (L U : Local ep p) (log : List (LogEntry (params 
   hit : PoolBound t L → HeadsNodup L.node.ac → ∀ a : HeadVote p.n, (params L).slot t ≤ a.slot + 1 →
     ∀ e ∈ log, HeadEntry a e → HeadIn a t U.node.ac
   egrow : ∀ x ∈ L.node.ac.envelopes, x ∈ U.node.ac.envelopes
-  ehit : ∀ P : Envelope p.n, ∀ e ∈ log, EnvEntry P e → ∃ u, (P, u) ∈ U.node.ac.envelopes
+  ehit : ∀ P : Envelope p.n, ∀ e ∈ log, EnvEntry P e →
+    (∃ u, (P, u) ∈ U.node.ac.envelopes) ∨ P.root = ep.genesisRoot
   rst : U.node.ac.restartTime = L.node.ac.restartTime
   nores : ∀ e ∈ log, ∀ ℓ, e.cut = .ac ℓ → ℓ.call ≠ .restart
   tal : TallyLog L U log
@@ -1888,7 +1925,7 @@ private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
       (fun he => k.hit (h.bound hb) (h.nodup hn) a ha e he hE),
     fun x hx => k.egrow x (h.egrow x hx),
     fun P e he hE => (List.mem_append.mp he).elim
-      (fun he => let ⟨u, hu⟩ := h.ehit P e he hE; ⟨u, k.egrow _ hu⟩)
+      (fun he => (h.ehit P e he hE).imp_left fun ⟨u, hu⟩ => ⟨u, k.egrow _ hu⟩)
       (fun he => k.ehit P e he hE),
     k.rst.trans h.rst,
     fun e he => (List.mem_append.mp he).elim (h.nores e) (k.nores e),
