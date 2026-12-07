@@ -25,6 +25,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.DeadlineWake
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ProcessingCut
 
 public section
 
@@ -909,16 +910,8 @@ private theorem native_service_at_processing_cut (hv : rho.ExecutionValid)
     fun _ _ h => by
       simp only [nativeACTrace_time_eq]
       exact nativeTrace_time_mono S P rho hn hv h
-  induction j using Nat.strong_induction_on with
-  | h j ih =>
-    obtain ⟨k, hkj, hc, hp, ht⟩ := step j hy hj hs hd
-    by_cases hk : (nativeACTrace S P rho hn).time k <
-        (nativeACTrace S P rho hn).deadline y k τ
-    · exact ⟨k, hkj, hp, hk⟩
-    · have hkj' : k < j := lt_of_le_of_ne hkj (by rintro rfl; exact hk ht)
-      obtain ⟨l, hl, hl', hlt⟩ := ih k hkj' (hH (hmono hkj) hy) hc
-        (earlier hkj hy hs) (le_of_not_gt hk)
-      exact ⟨l, hl.trans hkj, hl', hlt⟩
+  exact RunTrace.service_at_processing_cut_of_antitone
+    (fun _ _ h hh => hH (hmono h) hh) earlier step hy hj hs hd
 
 /-- A native reader is continuously awake from its effective source/restart
 start. The interval follows from actual restart cuts, not an outage field. -/
