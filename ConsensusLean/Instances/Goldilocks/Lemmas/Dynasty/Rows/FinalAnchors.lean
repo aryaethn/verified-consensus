@@ -27,7 +27,7 @@ theorem final_duty_own (Q : FinalQueryAt S A V cfg M)
   have htime : Q.grid.slotTime s = Q.params.ts s := by
     change (s : Time) * (4 * Q.run.1.ΔAC) = 4 * Q.run.1.ΔAC * (s : Time)
     ring
-  obtain ⟨i, he⟩ := final_duty_tick Q
+  obtain ⟨i, he⟩ := final_duty_tick Q.toHealthyQueryAt
     (by change 0 ≤ (s : Time) * (4 * Q.run.1.ΔAC)
         exact mul_nonneg (Nat.cast_nonneg _) (by linarith [Q.run.1.ΔAC_pos])) ht hr
   rw [htime] at he
@@ -55,7 +55,7 @@ theorem final_duty_own (Q : FinalQueryAt S A V cfg M)
   rw [ht']
   change Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration y (Q.params.ts s)
   rw [← htime]
-  exact final_ready_projected Q ht hr
+  exact final_ready_projected Q.toHealthyQueryAt ht hr
 
 private theorem final_four_own (Q : FinalQueryAt S A V cfg M) :
     ∃ (start : Nat) (B : Fin 4 → Blk Q.params) (q : Fin 4 → Nat), ∀ a,

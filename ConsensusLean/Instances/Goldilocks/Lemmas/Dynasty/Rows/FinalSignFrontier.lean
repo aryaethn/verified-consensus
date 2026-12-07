@@ -15,7 +15,7 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- The height of the attestation a cut signs, or `0`. -/
 private def signedHeight {P : Params} {Ac : NodeAC P} (tr : RunTrace Ac) (j : Nat) : Nat :=
@@ -36,7 +36,7 @@ private theorem sign_heights_bounded {P : Params} {Ac : NodeAC P} {tr : RunTrace
 
 /-- **The signing frontier of a final query**: past any time `T₀` there is a time `T'` before
 which every signed attestation, honest or not, has a bounded height. -/
-theorem final_sign_frontier (Q : FinalQueryAt S A V cfg M) (T₀ : Time) :
+theorem final_sign_frontier (Q : HealthyQueryAt S A V cfg M cap) (T₀ : Time) :
     ∃ (T' : Time) (hfront : Nat), (∀ y j att, Q.run.2.key y ∉ Q.run.2.faultyAt
         (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time j)) →
       Q.trace.SignAt y j att → Q.trace.time j < T' → att.h ≤ hfront) ∧ T₀ < T' := by

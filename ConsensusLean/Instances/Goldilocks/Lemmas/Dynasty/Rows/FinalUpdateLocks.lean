@@ -22,14 +22,14 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **An optimistic write of the slot after a unanimous slot compares with its head.** For a
 reset `a` before slot `u + 1` in quarantine or under the high-source cover, an honest bounded
 optimistic write of label `u + 1` has an honest supporter whose slot-`(u + 1)` vote extends the
 written block and, by the next-slot extension, the unanimous head `B`. -/
-theorem final_next_optimistic_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_next_optimistic_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -79,7 +79,7 @@ set_option backward.isDefEq.respectTransparency false in
 quarantine or under the high-source cover, a unanimous slot `u` after its drain and an honest
 update of slot `u` by the deadline, every normalized live lock of the update compares with the
 unanimous head `B`. -/
-theorem final_update_live_locks_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_update_live_locks_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

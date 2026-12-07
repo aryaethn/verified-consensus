@@ -18,11 +18,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- Every completed warm renewal has an actual update strictly before the
 reader. Neither a signing tick nor future reader honesty is assumed. -/
-theorem final_completed_renewal_update (Q : FinalQueryAt S A V cfg M)
+theorem final_completed_renewal_update (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {i u r : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     (hbound : Q.trace.time i ≤ Q.deadline)
@@ -51,7 +51,7 @@ theorem final_completed_renewal_update (Q : FinalQueryAt S A V cfg M)
 
 /-- A resolved extending selection becomes an actual extending fast update.
 Only native frame coherence is used; lock compatibility is still a history input. -/
-theorem final_renewal_fast_update (Q : FinalQueryAt S A V cfg M)
+theorem final_renewal_fast_update (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j r : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)}
@@ -92,7 +92,7 @@ theorem final_renewal_fast_update (Q : FinalQueryAt S A V cfg M)
 
 /-- Choose a recent completed renewal even when the requested index is old.
 Its moving floor supplies the original report contract's witness for that index. -/
-theorem final_renewal_reader_witness (Q : FinalQueryAt S A V cfg M)
+theorem final_renewal_reader_witness (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {i u : Nat} {B : Blk Q.params}
     {ell : ACLabel (goldilocksNode Q.params)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))

@@ -26,12 +26,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- An honest report `C` above a warm ancestor in a frame window from `ts s₀` is
 held by a later honest proposer at its own acceptance and is a store ancestor of
 the proposal's parent. -/
-theorem final_report_parent_bridge (Q : FinalQueryAt S A V cfg M)
+theorem final_report_parent_bridge (Q : HealthyQueryAt S A V cfg M cap)
     {s₀ u N m x : Nat} {hi : Time} {top : Prop} {J B C X : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
     (win : Generic.FrameWindow Q.trace
@@ -70,7 +70,7 @@ theorem final_report_parent_bridge (Q : FinalQueryAt S A V cfg M)
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest designated proposal's own acceptance is at its slot time, by an
 honest proposer. -/
-private theorem own_acceptance_time (Q : FinalQueryAt S A V cfg M)
+private theorem own_acceptance_time (Q : HealthyQueryAt S A V cfg M cap)
     {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat} {X : Blk Q.params}
     (hX : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -102,7 +102,7 @@ set_option backward.isDefEq.respectTransparency false in
 report bridge discharged by honest-report propagation. Service and timed report
 production stay inputs, as do one honest report above the warm proposal before the
 later slot and the per-voter signed, processed row given the report bridge. -/
-theorem final_reset_within_of_reports (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_within_of_reports (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -156,12 +156,7 @@ theorem final_reset_within_of_reports (Q : FinalQueryAt S A V cfg M) :
   have hTd : T ≤ Q.deadline := by
     have hTq : T ≤ Q.query := by
       simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q)
-    have := Q.latency_bounded
-    have hn : (0 : Time) ≤
-        ((goldilocksContract A (contract_coefficients S A)).params.latency .final Q.index : Nat) :=
-      Nat.cast_nonneg _
-    change Q.query + _ * P.Δ ≤ Q.deadline at this
-    nlinarith
+    exact hTq.trans Q.query_deadline
   have hgap : 6 * P.Δ + (A.signGap : Time) * P.Δ < 4 * P.Δ * (S.δt : Time) := by
     have ht := Obligations.signGap_δt A
     have hg : (A.signGap : Time) ≤ 4 * ((A.signGap + 3) / 4 : Nat) := by
@@ -231,7 +226,7 @@ theorem final_reset_within_of_reports (Q : FinalQueryAt S A V cfg M) :
   exact ⟨hCt, hCP⟩
 
 /-- The reset before the query, from `final_reset_within_of_reports` and `T ≤ Q.query`. -/
-theorem final_reset_of_reports (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_of_reports (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -288,7 +283,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The frame witness of a warm proposal at a voter's report above it: the
 window floor and, at a top window, the justified root below it. The witness is
 taken at the proposer's own acceptance and carried by the shared stored views. -/
-private theorem voter_frame_witness (Q : FinalQueryAt S A V cfg M)
+private theorem voter_frame_witness (Q : HealthyQueryAt S A V cfg M cap)
     {af bf : Time} {m : Nat} {top : Prop} {J B C : Blk Q.params}
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
@@ -354,7 +349,7 @@ report; each later voter's signed, processed row comes from its own acquired
 report, whose parent bridge is discharged by honest-report propagation. Service
 with its delivery bound, the reader's source report, and each voter's selection,
 renewal, signing-frontier and frame-witness evidence stay inputs. -/
-theorem final_reset_within_of_sources (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_within_of_sources (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -430,12 +425,7 @@ theorem final_reset_within_of_sources (Q : FinalQueryAt S A V cfg M) :
   have hTd : T ≤ Q.deadline := by
     have hTq : T ≤ Q.query := by
       simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q)
-    have := Q.latency_bounded
-    have hn : (0 : Time) ≤
-        ((goldilocksContract A (contract_coefficients S A)).params.latency .final Q.index : Nat) :=
-      Nat.cast_nonneg _
-    change Q.query + _ * P.Δ ≤ Q.deadline at this
-    nlinarith
+    exact hTq.trans Q.query_deadline
   have hts (a : Nat) : P.slotTime a = Q.params.ts a := by
     rw [Q.params.slotTime_eq]; rfl
   have hsucc (a : Nat) : Q.params.ts (a + 1 : Nat) = Q.params.ts a + 4 * P.Δ := by
@@ -526,7 +516,7 @@ theorem final_reset_within_of_sources (Q : FinalQueryAt S A V cfg M) :
         hbridge i C hR h1 h2 hBC⟩)
 
 /-- The reset before the query, from `final_reset_within_of_sources` and `T ≤ Q.query`. -/
-theorem final_reset_of_sources (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_of_sources (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -607,7 +597,7 @@ query's own FG service with its release hold, whose delivery bound follows from
 the healthy FG delay and the timeout, and each voter's frame witness from the
 warm proposal's own acceptance. The reader's source report and each voter's
 selection, update, renewal and signing-frontier evidence stay inputs. -/
-theorem final_reset_within_of_native_sources (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_within_of_native_sources (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -706,7 +696,7 @@ theorem final_reset_within_of_native_sources (Q : FinalQueryAt S A V cfg M) :
   exact voter_frame_witness Q win hB (hs₀.trans hsu) (by linarith [P.hΔ]) hvi hR hBC
 
 /-- The reset before the query, from `final_reset_within_of_native_sources` and `T ≤ Q.query`. -/
-theorem final_reset_of_native_sources (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_of_native_sources (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +

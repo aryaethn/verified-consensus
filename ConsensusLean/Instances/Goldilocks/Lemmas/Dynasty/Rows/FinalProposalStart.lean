@@ -24,11 +24,11 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Actual bounded casts extend the start of a drained native proposal. -/
-theorem final_proposal_start_supported (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_proposal_start_supported (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (reset : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hab : a ≤ Q.deadline)

@@ -15,12 +15,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Native reset composition discharges execution and plateau height. Service,
 timed report production and the later actual step remain independent inputs. -/
-theorem final_reset_within_of_suppliers (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_within_of_suppliers (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let E := FGExecution.dynasty { P.fg with
@@ -71,14 +71,7 @@ theorem final_reset_within_of_suppliers (Q : FinalQueryAt S A V cfg M) :
   let ownOrigin := Q.trace.OwnBlockAt
   have hTq : T ≤ Q.query := by
     simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q)
-  have hqb : Q.query ≤ Q.deadline := by
-    have := Q.latency_bounded
-    have hΔ := P.hΔ
-    have hn : (0 : Time) ≤
-        ((goldilocksContract A (contract_coefficients S A)).params.latency .final Q.index : Nat) :=
-      Nat.cast_nonneg _
-    change Q.query + _ * P.Δ ≤ Q.deadline at this
-    nlinarith
+  have hqb : Q.query ≤ Q.deadline := Q.query_deadline
   have hTb : T ≤ Q.deadline := hTq.trans hqb
   have hTb0 : Q.start +
       (16 * (healthyDrainLen S Q.index : Time) +
@@ -149,7 +142,7 @@ theorem final_reset_within_of_suppliers (Q : FinalQueryAt S A V cfg M) :
   exact ⟨a, ha, hat⟩
 
 /-- The reset before the query, from `final_reset_within_of_suppliers` and `T ≤ Q.query`. -/
-theorem final_reset_of_suppliers (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_of_suppliers (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let E := FGExecution.dynasty { P.fg with

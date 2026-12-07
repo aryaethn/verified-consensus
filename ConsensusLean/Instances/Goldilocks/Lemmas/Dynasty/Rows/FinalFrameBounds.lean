@@ -14,9 +14,9 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
-private theorem final_frame_timing (Q : FinalQueryAt S A V cfg M) :
+private theorem final_frame_timing (Q : HealthyQueryAt S A V cfg M cap) :
     0 ≤ Healing.cutZ Q.params.toParams Q.gst ∧
     Healing.cutZ Q.params.toParams Q.gst + Q.params.Δ + 1 ≤
       Q.start + 4 * Q.params.Δ ∧
@@ -37,7 +37,7 @@ private theorem final_frame_timing (Q : FinalQueryAt S A V cfg M) :
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query supplies snapshot timing and native catch-up; local execution
 and relay service remain independent suppliers. -/
-theorem final_native_bounds (Q : FinalQueryAt S A V cfg M) :
+theorem final_native_bounds (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
     (_ : Growing.LocalRunWith law labels proposer dg H
@@ -67,7 +67,7 @@ theorem final_native_bounds (Q : FinalQueryAt S A V cfg M) :
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query pays the exact two-delay frame comparison without an
 additional wakefulness, catch-up or coherence hypothesis. -/
-theorem final_native_frame_lag (Q : FinalQueryAt S A V cfg M) :
+theorem final_native_frame_lag (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
     (_ : Growing.LocalRunWith law labels proposer dg H

@@ -12,11 +12,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- Native primitive facts discharge provenance and lock expiry; warm comparison
 is needed only for the live held locks, not for all historical origins. -/
-theorem final_no_veto_of_live_lock_compatibility (Q : FinalQueryAt S A V cfg M)
+theorem final_no_veto_of_live_lock_compatibility (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     {ell : ACLabel (goldilocksNode Q.params)} (hc : Q.trace.projAC.CallAt y i ell)
