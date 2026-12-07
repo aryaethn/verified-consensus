@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSync
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix
@@ -16,7 +18,8 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 Every honest slot-`(u + 1)` vote up to a cutoff extends the unanimous slot-`u`
 proposal, with no frame window. The native run supplies the AC run, synchrony,
 catch-up, the frame law, committee facts, the vote batch and the fault bounds;
-the finalized tip and the viability of each slot-`(u + 1)` cast stay inputs. -/
+the reset voter floor supplies the finalized tip and the viability of each
+slot-`(u + 1)` cast. -/
 
 public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
@@ -26,8 +29,9 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
 
 set_option backward.isDefEq.respectTransparency false in
 /-- After a unanimous slot `u` after GST, every honest slot-`(u + 1)` vote up to
-`b ≤ Q.deadline` extends the unanimous proposal. The finalized tip of each
-slot-`(u + 1)` cast below `P` and the viability of `P` there are inputs. -/
+`b ≤ Q.deadline` extends the unanimous proposal, for a reset `a` before slot `u + 1`
+under the quarantine or the high-source cover. The reset voter floor puts the
+finalized tip of each slot-`(u + 1)` cast below `P` and keeps `P` viable there. -/
 theorem final_post_drain_next_votes_extend (Q : FinalQueryAt S A V cfg M)
     {b : Time} (hb : b ≤ Q.deadline) {u : Nat} {P : Blk Q.params}
     (hP : P ∈ Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
@@ -37,13 +41,12 @@ theorem final_post_drain_next_votes_extend (Q : FinalQueryAt S A V cfg M)
     (hun : ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
       AC.VoteAt Q.trace.projAC y j e → Q.trace.time j ≤ b →
       e.msg.slot = u → e.msg.head = P.root)
-    (hroot : ∀ y j ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
-      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u + 1 → Q.trace.time j ≤ b →
-        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
-          (Q.trace.state y j).fg.F P)
-    (hviable : ∀ y j ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
-      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u + 1 → Q.trace.time j ≤ b →
-      P ∈ (Q.trace.state y j).fg.tree → (Q.trace.state y j).fg.IsViable P) :
+    {a : Time} (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    (has : Q.params.slot a < u + 1) :
     ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
       AC.VoteAt Q.trace.projAC y j e → Q.trace.time j ≤ b → e.msg.slot = u + 1 →
       AC.VoteExtends (Q.trace.HonestBlocksAt
@@ -125,6 +128,42 @@ theorem final_post_drain_next_votes_extend (Q : FinalQueryAt S A V cfg M)
     have := (AC.ts_le_iff_le_slot Q.params h0 ((u + 1 : Nat) : Int)).mp hi
     push_cast at this
     omega
+  -- the reset voter floor at each bounded slot-`(u + 1)` cast
+  have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision).toLocalRun
+  have hcastSlot : ∀ {y j ell e}, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = Q.params.slot (Q.trace.time j) :=
+    fun hy hc => (AC.castAt_specU (hac.upTo (hrun.time_nonneg _)).localRun.toU hy
+      (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)).2.1
+  have hunD : ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.VoteAt Q.trace.projAC y j e → Q.trace.time j ≤ Q.deadline →
+      e.msg.slot = u → e.msg.head = P.root := by
+    intro y j e hy hv _ hes
+    obtain ⟨ell, hc⟩ := hv
+    have hsj := hcastSlot hy hc
+    refine hun y j e hy ⟨ell, hc⟩ (le_trans (le_of_lt (lt_of_not_ge fun hge => ?_)) hub) hes
+    have := (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg j) ((u + 1 : Nat) : Int)).mp hge
+    change ((u + 1 : Nat) : Int) ≤ (Q.params.slot (Q.trace.time j) : Int) at this
+    push_cast at this
+    omega
+  have ha0 : 0 ≤ a := by
+    obtain ⟨⟨_, k, _, _, _, _, hk⟩, _⟩ := ha
+    exact hk ▸ hrun.time_nonneg k
+  have hau : a < Q.params.ts (u + 1 : Nat) := lt_of_not_ge fun hge => by
+    have := (AC.ts_le_iff_le_slot Q.params ha0 ((u + 1 : Nat) : Int)).mp hge
+    push_cast at this
+    omega
+  have floor : ∀ y j ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u + 1 → Q.trace.time j ≤ b →
+      Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
+          (Q.trace.state y j).fg.F P ∧
+        (P ∈ (Q.trace.state y j).fg.tree → (Q.trace.state y j).fg.IsViable P) := by
+    intro y j ell e hy hc hes hjb
+    have hsj := hcastSlot hy hc
+    have hjs : Q.params.ts (u + 1 : Nat) ≤ Q.trace.time j :=
+      (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg j) _).mpr (by rw [← hes, hsj])
+    exact final_unanimous_voter_floor Q ha hcover hP hunD hg hy (hjb.trans hb) hc hes
+      (hau.trans_le hjs) has
   have hs := Simulation.nativeACTrace_syncACAt S policy Q.run.2 Q.hn Q.valid Q.noCollision hnet
   rw [← projectedTrace_projAC] at hs
   have hsync : SyncACAt (goldilocksNode Q.params)
@@ -156,7 +195,8 @@ theorem final_post_drain_next_votes_extend (Q : FinalQueryAt S A V cfg M)
       (hcs _ (by linarith [AC.gbar_nonneg Q.gst]) hib u (by linarith) (by linarith)))
     (fun i hi hib => hcs _ (by linarith [AC.gbar_nonneg Q.gst]) hib (u + 1) (by linarith)
       hi)
-    hroot hviable
+    (fun y j ell e hy hc hes hjb => (floor y j ell e hy hc hes hjb).1)
+    (fun y j ell e hy hc hes hjb => (floor y j ell e hy hc hes hjb).2)
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
