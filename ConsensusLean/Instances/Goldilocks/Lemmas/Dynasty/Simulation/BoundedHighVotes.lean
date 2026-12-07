@@ -17,9 +17,9 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape
 
 set_option backward.isDefEq.respectTransparency false in
-/-- High-origin induction is confined to a bounded quarantine window. Service and
-participation remain available through the actual run horizon, without requiring
-that later horizon to lie in quarantine. -/
+/-- High-origin induction and participation are confined to a bounded quarantine
+window. Origin-window service remains available through the actual run horizon,
+without requiring that later horizon to lie in quarantine. -/
 theorem native_high_origin_votes_before
     {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
@@ -40,9 +40,9 @@ theorem native_high_origin_votes_before
     ∀ (cm : Time → Finset (Fin sp.n)) (βK : ℚ),
     AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini →
     Compose.Growing.CommitteeFacts tr H (Generic.dictOfTime sp cm) →
-    Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g run.2.horizon →
+    Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g b →
     βK ≤ 1 / 2 → 0 < sp.committeeSize →
-    (∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ run.2.horizon → tr.awake y t) →
+    (∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ b → tr.awake y t) →
     ∀ c, 0 ≤ Healing.cutZ sp.toParams g → Healing.cutZ sp.toParams g ≤ b →
     Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g) →
     Healing.Growing.ResetPremisesUpTo.InQuarantine sp g b →
@@ -61,10 +61,6 @@ theorem native_high_origin_votes_before
   have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn b hv hcol
   have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
     run.2 hn H b
-  have Gall := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn
-    run.2.horizon hv hcol
-  have srcAll := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
-    run.2 hn H run.2.horizon
   have label : ∀ x i j B, Healing.Growing.HighOrigin tr H g x i j B →
       tr.time i ≤ b → Healing.cutZ sp.toParams g ≤ sp.ts j := by
     intro x i j B ho hib
@@ -73,19 +69,19 @@ theorem native_high_origin_votes_before
   apply Generic.selected_high_origin_votes_geometry G src hrun hac hK hpos
     (nativeChainAccountabilityFacts S P run hn hv hcol hobs b) hz0 hzb hsnap
   · intro x i j B ho hib
-    exact Generic.selected_high_origin_committee_count_geometry Gall srcAll hrun hac
-      hcf hβ hpos hK.hsize ho (hib.trans hbh) hz0 (hzb.trans hbh) hsnap
-      (hrun.time_nonneg i) (hib.trans hbh)
+    exact Generic.selected_high_origin_committee_count_geometry G src hrun hac
+      hcf hβ hpos hK.hsize ho hib hz0 hzb hsnap (hrun.time_nonneg i) hib
   · intro x i j B ho hib
-    exact Generic.selected_high_origin_committee_count_geometry Gall srcAll hrun hac
-      hcf hβ hpos hK.hsize ho (hib.trans hbh) hz0 (hzb.trans hbh) hsnap
-      (hz0.trans hzb) hbh
+    exact Generic.selected_high_origin_committee_count_geometry G src hrun hac
+      hcf hβ hpos hK.hsize ho hib hz0 hzb hsnap (hz0.trans hzb) le_rfl
   · intro x i j B ho hib
     exact projectedTrace_syncACAt_window S (fun n => (P n).toFGPolicy) run.2 hn hv H
       hsync ((AC.le_gbar g).trans (Healing.gbar_le_of_cutZ_le sp (label x i j B ho hib)))
   · intro x i j B ho hib y k ell e hy hc hkb hj
     exact Generic.selected_transfer_service_of_awake hrun calendar hac hawake hcf hβ hpos
-      hK hsync (label x i j B ho hib) hy hc (hkb.trans hbh) hj
+      hK ⟨fun x i m hx hm hai hib => hsync.1 x i m hx hm hai (hib.trans hbh),
+        fun x i B hx ha hai hib => hsync.2 x i B hx ha hai (hib.trans hbh)⟩
+      (label x i j B ho hib) hy hc hkb hj
   · exact ⟨fun x i m hx hm hai hib => hsync.1 x i m hx hm hai (hib.trans hbh),
       fun x i B hx ha hai hib => hsync.2 x i B hx ha hai (hib.trans hbh)⟩
   · intro y k ell e hy hkb hc E C hE hET hEh hEC hlt
@@ -216,9 +212,9 @@ theorem native_high_signing_sources_compatible
     ∀ (cm : Time → Finset (Fin sp.n)) (βK : ℚ),
     AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini →
     Compose.Growing.CommitteeFacts tr H (Generic.dictOfTime sp cm) →
-    Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g run.2.horizon →
+    Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g b →
     βK ≤ 1 / 2 → 0 < sp.committeeSize →
-    (∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ run.2.horizon → tr.awake y t) →
+    (∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ b → tr.awake y t) →
     ∀ c, 0 ≤ Healing.cutZ sp.toParams g → Healing.cutZ sp.toParams g ≤ b →
     Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g) →
     Healing.Growing.ResetPremisesUpTo.InQuarantine sp g b →
@@ -249,16 +245,12 @@ theorem native_high_signing_sources_compatible
   have high := native_high_origin_votes_before S P run hn hv hcol hb hobs g b hbh
     law labels proposer dg ini ownOrigin hrun pairing events calendar cm βK hac hK
     hcf hβ hpos hawake c hz0 hzb hsnap hq hsync
-  have Gall := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn
-    run.2.horizon hv hcol
-  have srcAll := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
-    run.2 hn H run.2.horizon
   have count : ∀ x q s B, Healing.Growing.HighOrigin tr H g x q s B →
       tr.time q ≤ b → ∀ t, 0 ≤ t → t ≤ b →
       2 * ((Generic.dictOfTime sp cm).committee s ∩ (H t)ᶜ).ncard < sp.committeeSize := by
     intro x q s B hB hqb t ht htb
-    exact Generic.selected_high_origin_committee_count_geometry Gall srcAll hrun hac
-      hcf hβ hpos hK.hsize hB (hqb.trans hbh) hz0 (hzb.trans hbh) hsnap ht (htb.trans hbh)
+    exact Generic.selected_high_origin_committee_count_geometry G src hrun hac
+      hcf hβ hpos hK.hsize hB hqb hz0 hzb hsnap ht htb
   have hOW := Generic.selected_origins_compatible_before_geometry G src hrun hac hK
     (fun x q s B hB hqb => count x q s B hB hqb _ (hrun.time_nonneg q) hqb)
     (fun x q s B hB hqb => count x q s B hB hqb b (hz0.trans hzb) le_rfl)
@@ -300,9 +292,9 @@ theorem native_high_reset_row_fields
     ∀ (cm : Time → Finset (Fin sp.n)) (βK : ℚ),
     AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini →
     Compose.Growing.CommitteeFacts tr H (Generic.dictOfTime sp cm) →
-    Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g run.2.horizon →
+    Generic.CommitteeFaultsUpTo (P := sp.toParams) βK cm H g b →
     βK ≤ 1 / 2 → 0 < sp.committeeSize →
-    (∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ run.2.horizon → tr.awake y t) →
+    (∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ b → tr.awake y t) →
     ∀ c, 0 ≤ Healing.cutZ sp.toParams g → Healing.cutZ sp.toParams g ≤ b →
     Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g) →
     Healing.Growing.ResetPremisesUpTo.InQuarantine sp g b →
