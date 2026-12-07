@@ -1,6 +1,5 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Defs
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
@@ -21,10 +20,11 @@ namespace Consensus.Goldilocks.Compose.Growing
 open AC (ACParams Payload Vote)
 open Consensus.ProtocolBlocks
 
-variable {sp : ACParams} {ι : Type} (Kfg : QuorumFamily ι sp.n)
+variable {sp : ACParams}
 
-/-- The outage data and primitive selected-run suppliers. Historical cache
-budgets are explicit: a population bound alone does not bound selected weights. -/
+/-- The outage data and primitive selected-run suppliers. Cache and crossing certificates are
+named by rows signed while honest (`cacheSigned`, `crossing`): honesty is read at each row's
+signing time, never at the later read. -/
 structure OutageLockPremisesWith (law : OnBlockLaw sp.toParams (Payload sp.n))
     (labels : RunTrace.EventLabels (goldilocksNode sp))
     (horizon : Time)
@@ -90,18 +90,16 @@ structure OutageLockPremisesWith (law : OnBlockLaw sp.toParams (Payload sp.n))
   calendar : Compose.TickCalendar labels
   eventLaws : Compose.SelectedEventLaws tr H labels
   signingSources : ∀ d, 0 ≤ d → Compose.AttestSources (H d) (tr.upTo d)
-  factsFG : Generic.SelectedQuorumFacts Kfg tr H
-  cacheBudget : ∀ y i t d cfg Q root j,
-    0 ≤ t → (∀ k < i, tr.time k ≤ t) → y ∈ H t → t ≤ d →
-    d ≤ horizon →
-    factsFG.Counted y i cfg Q root j → factsFG.CacheBudget cfg d
+  cacheSigned : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+    ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} : Set (AC.Blk sp.n (List (FG.Att sp.n)))),
+      X.root = sp.genesisRoot ∨ ∃ Z ∈ (tr.state y i).fg.tree, ∃ a ∈ Z.fgPayload,
+        a.T = X.root ∧ ∃ k < i, tr.SignAt a.val k a ∧ a.val ∈ H (tr.time k)
   crossing : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
     let st := (tr.state y i).fg
     ∀ W ∈ st.tree, ∀ j, 1 ≤ j → j < (st.σ W.root).h →
       ∃ E ∈ st.tree, st.Anc E W ∧ (st.σ E.root).h = j ∧ (st.σ E.root).Th = E.root ∧
-        ∃ cfg Q, factsFG.Counted y i cfg Q E.root j ∧
-          ∀ v ∈ Q, ∃ X ∈ st.tree, st.Anc X W ∧
-            ∃ a ∈ X.fgPayload, a.val = v ∧ a.T = E.root
+        ∃ X ∈ st.tree, ∃ a ∈ X.fgPayload, a.T = E.root ∧
+          ∃ k < i, tr.SignAt a.val k a ∧ a.val ∈ H (tr.time k)
 
 end Consensus.Goldilocks.Compose.Growing
 

@@ -186,11 +186,11 @@ open Classical in
 /-- **The selected lock premise package from an armed source** on any execution law, with `P`
 its origin, `A₀` the holders, `W` their opponents, `j₀` the cover label of `b₀` and `r` the first
 restored label of `b₁`. The selected-run suppliers (event laws, store geometry through the call
-bound `hor`, the growing AC run, signing sources, FG quorum facts, cache budgets and crossings) and
-the Sleepy invariant up to `b₀` are inputs; the window numbers are those of
+bound `hor`, the growing AC run, signing sources, cache and crossing rows signed while honest)
+and the Sleepy invariant up to `b₀` are inputs; the window numbers are those of
 `outageLockPremises_of_arming`, and pool delivery is post-stop service
 (`outage_pool_delivery_with`). -/
-noncomputable def outageLockPremisesWith_of_arming {ini} {ι : Type} (Kfg : QuorumFamily ι sp.n)
+noncomputable def outageLockPremisesWith_of_arming {ini}
     (run : Consensus.Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
     (pairing : Compose.EventPairing labels) (calendar : Compose.TickCalendar labels)
     (eventLaws : Compose.SelectedEventLaws tr H labels)
@@ -202,18 +202,17 @@ noncomputable def outageLockPremisesWith_of_arming {ini} {ι : Type} (Kfg : Quor
     (hcall : ∀ x k, tr.IsCall x k → tr.time k ≤ hor)
     (geometry : Generic.HeldStoreGeometry hor tr H)
     (signingSources : ∀ d, 0 ≤ d → Compose.AttestSources (H d) (tr.upTo d))
-    (factsFG : Generic.SelectedQuorumFacts Kfg tr H)
-    (cacheBudget : ∀ y i t d cfg Q root j,
-      0 ≤ t → (∀ k < i, tr.time k ≤ t) → y ∈ H t → t ≤ d →
-      d ≤ hor →
-      factsFG.Counted y i cfg Q root j → factsFG.CacheBudget cfg d)
+    (cacheSigned : ∀ y i t, 0 ≤ t → t ≤ hor → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
+      ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} :
+        Set (AC.Blk sp.n (List (FG.Att sp.n)))),
+        X.root = sp.genesisRoot ∨ ∃ Z ∈ (tr.state y i).fg.tree, ∃ a ∈ Z.fgPayload,
+          a.T = X.root ∧ ∃ k < i, tr.SignAt a.val k a ∧ a.val ∈ H (tr.time k))
     (crossing : ∀ y i t, 0 ≤ t → t ≤ hor → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
       let st := (tr.state y i).fg
       ∀ W ∈ st.tree, ∀ j, 1 ≤ j → j < (st.σ W.root).h →
         ∃ E ∈ st.tree, st.Anc E W ∧ (st.σ E.root).h = j ∧ (st.σ E.root).Th = E.root ∧
-          ∃ cfg Q, factsFG.Counted y i cfg Q E.root j ∧
-            ∀ v ∈ Q, ∃ X ∈ st.tree, st.Anc X W ∧
-              ∃ a ∈ X.fgPayload, a.val = v ∧ a.T = E.root)
+          ∃ X ∈ st.tree, ∃ a ∈ X.fgPayload, a.T = E.root ∧
+            ∃ k < i, tr.SignAt a.val k a ∧ a.val ∈ H (tr.time k))
     (service : SleepyServiceBefore tr H sp.Δ b₀) (hpre : SleepyInvariantUpTo tr H b₀)
     (hpost : Generic.PostStopService tr H b₁)
     (hB : ∀ b ≤ hor, SleepyBoundsFrom tr H 0 b) (hBK : ∀ b ≤ hor, CommitteeBoundsFrom tr H K 0 b)
@@ -231,7 +230,7 @@ noncomputable def outageLockPremisesWith_of_arming {ini} {ι : Type} (Kfg : Quor
     (hopp : ∀ m, coverLabel sp b₀ ≤ m → m ≤ coverLabel sp b₀ + sp.k → sp.ts m ≤ hor →
       (K.committee m ∩ ((H z)ᶜ ∪ W)).ncard < (K.committee m ∩ A₀).ncard)
     {y : Fin sp.n} {i : Nat} (ar : OutageArming tr H (coverLabel sp b₀) hor A₀ y i T) :
-    OutageLockPremisesWith Kfg law labels hor tr H proposer dg ini :=
+    OutageLockPremisesWith law labels hor tr H proposer dg ini :=
   have hΔ := sp.toParams.hΔ
   have hTs : T ≤ b₀ := by
     have : (0 : Time) ≤ (4 * sp.k + 6) * sp.Δ := by positivity
@@ -288,8 +287,7 @@ noncomputable def outageLockPremisesWith_of_arming {ini} {ι : Type} (Kfg : Quor
     calendar := calendar
     eventLaws := eventLaws
     signingSources := signingSources
-    factsFG := factsFG
-    cacheBudget := cacheBudget
+    cacheSigned := cacheSigned
     crossing := crossing }
 
 section NodeProjections
