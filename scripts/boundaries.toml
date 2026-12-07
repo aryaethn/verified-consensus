@@ -488,7 +488,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain"
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow"]
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeededWitness"]
 reason = "Native selected replay, accountability and healthy committee participation discharge the causal and numerical inputs of generic finite-domain vote induction. Exact source and target modules only."
 
 [[exception]]

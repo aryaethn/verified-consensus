@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinar
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeededWitness
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
@@ -627,6 +628,212 @@ theorem native_high_row_member {V : Type} [Fintype V] [DecidableEq V]
   obtain ⟨Z, hZ, b, hb, hvb, hT⟩ := native_cache_honest_row S P run hn hv hb v j d hd
     (fun q hq => by simpa only [projectedTrace_time] using hj q hq) hvd (Or.inr rfl) hng
   exact ⟨Z, hZ, b, hb, fun hf => hvb (run.2.faultyAt_mono hdb hf), hT⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Actual high-row provenance supplies honest sources below any predicate
+covering its healed members. The source cut stays inside the reader prefix. -/
+theorem native_rows_above {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run) (g : Time) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels) (acIni)
+    (_ : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (_ : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    (a T d : Time) (c : Nat) (_ : 0 ≤ d) (_ : d ≤ run.2.horizon)
+    (_ : Healing.cutZ sp.toParams g ≤ d) (_ : 0 ≤ Healing.cutZ sp.toParams g)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : ∀ k, tr.time k ≤ T →
+      Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time k))
+    (_ : Healing.drainTime sp a ≤ T)
+    (y : Fin sp.n) (i : Nat) (_ : ∀ q < i, tr.time q ≤ d) (_ : y ∈ H d)
+    (Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop)
+    (_ : ∀ m < i, ∀ X, tr.AcceptAt y m X → ∀ att ∈ X.fgPayload, att.val ∈ H d →
+      ∀ k < m, tr.SignAt att.val k att → ∀ w < k, ∀ C l O OV,
+      Compose.Growing.HealedOrigin tr H g (Healing.Growing.healedLockFloor sp a)
+        (Healing.Growing.healedOriginFloor sp a) C l (tr.time w) →
+      (∃ z, z ∈ H d ∧ z ∈ H (tr.time w) ∧
+        (AC.ResultAt tr.projAC z w l O OV ∨ AC.OptimisticLockAt tr.projAC z w l O OV)) →
+      Anc (tr.HonestBlocksAt H) C O → Q C l),
+    Compose.RowsAbove (tr.upTo d) (H d)
+      (fun D => ∃ C l, Q C l ∧ Anc (tr.HonestBlocksAt H) D C) y i
+      (Healing.Growing.HZ tr H g + 1) := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing acIni hac hini a T d c
+    hd hdb hzd hz0 hsnap hpre hdrain y i hi hy Q hQ
+  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy) run.2 hn
+    (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon
+  have coh := Simulation.projectedTrace_honest_blocks_coherent S
+    (fun n => (P n).toFGPolicy) run.2 hn hv hcol
+  have hst := Trace.upTo_state tr y hi
+  refine Compose.rowsAbove_iff.mpr fun X hX att ha hav ⟨E, hE, hEr⟩ hh => ?_
+  rw [hst] at hX hE hh
+  obtain ⟨q, _, _, _, _, hEq, hqh⟩ := Generic.selected_observed_row_entry_of_geometry
+    G src coh hrun hd le_rfl hdb hi hy hE hX ha hEr.symm hav
+  have hah : Healing.Growing.HZ tr (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g + 1 ≤
+      att.h := by
+    rw [← hEq, hqh, hEr]
+    exact hh
+  obtain ⟨m, hmi, hA, k, hkm, hs, D, ⟨p, hpk, hD, hDT⟩,
+      w, hwk, C, l, O, OV, hC, hO, hDC, hCO⟩ :=
+    native_high_row_member S P run hn hv hcol hb g law labels proposer dg ini ownOrigin
+      hrun pairing acIni hac hini a T d c hd hdb hzd hz0 hsnap hpre hdrain
+      y i hi hy X hX att ha hav hah
+  have hp : ∀ j < p, tr.time j ≤ d := fun j hj => hi j (by omega)
+  refine ⟨D, ⟨C, l, hQ m hmi X hA att ha hav k hkm hs w hwk C l O OV hC hO hCO, hDC⟩,
+    Compose.isHonestSource_iff.mpr ⟨att.val, hav, p, ?_, ?_⟩⟩
+  · rw [Trace.upTo_state tr att.val hp]
+    exact hD
+  · rw [Trace.upTo_state tr att.val hp]
+    exact hDT
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Native quorum witnesses and bounded source transport instantiate the shared
+seeded-witness geometry. The low seed and domain extensions remain actual witnesses. -/
+theorem native_seeded_witness {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run) (g : Time) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels) (acIni)
+    (_ : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (_ : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    (a T d : Time) (c : Nat) (_ : 0 ≤ d) (_ : d ≤ run.2.horizon)
+    (_ : Healing.cutZ sp.toParams g ≤ d) (_ : 0 ≤ Healing.cutZ sp.toParams g)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : ∀ k, tr.time k ≤ T →
+      Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time k))
+    (_ : Healing.drainTime sp a ≤ T)
+    (y : Fin sp.n) (i : Nat) (_ : ∀ q < i, tr.time q ≤ d) (_ : y ∈ H d)
+    (Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop)
+    (_ : ∀ m < i, ∀ X, tr.AcceptAt y m X → ∀ att ∈ X.fgPayload, att.val ∈ H d →
+      ∀ k < m, tr.SignAt att.val k att → ∀ w < k, ∀ C l O OV,
+      Compose.Growing.HealedOrigin tr H g (Healing.Growing.healedLockFloor sp a)
+        (Healing.Growing.healedOriginFloor sp a) C l (tr.time w) →
+      (∃ z, z ∈ H d ∧ z ∈ H (tr.time w) ∧
+        (AC.ResultAt tr.projAC z w l O OV ∨ AC.OptimisticLockAt tr.projAC z w l O OV)) →
+      Anc (tr.HonestBlocksAt H) C O → Q C l)
+    (B : AC.Blk sp.n (List (FG.Att sp.n))) (domain : Set (AC.Blk sp.n (List (FG.Att sp.n))))
+    (_ : domain ⊆ (tr.state y i).fg.tree)
+    (_ : ∀ C l, Q C l → Compatible (tr.HonestBlocksAt H) C B)
+    (_ : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g →
+      ∃ E ∈ domain, Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y i).fg.σ E.root).h ∧
+        Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F E ∧
+        Compatible (tr.HonestBlocksAt H) E B)
+    (_ : ∀ E C l X, Q C l → Anc (tr.HonestBlocksAt H) E C →
+      Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F E →
+      X ∈ (tr.state y i).fg.tree → (tr.state y i).fg.Anc E X →
+      ∃ W ∈ domain, Anc (tr.HonestBlocksAt H) E W)
+    (_ : Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F B →
+      ∃ W ∈ domain, Anc (tr.HonestBlocksAt H) B W),
+    Anc (tr.HonestBlocksAt H) B (tr.state y i).fg.F ∨
+      (Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F B ∧
+        ∃ W ∈ domain, Anc (tr.HonestBlocksAt H) B W ∧ (tr.state y i).fg.IsViable W) := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing acIni hac hini a T d c
+    hd hdb hzd hz0 hsnap hpre hdrain y i hi hy Q hQ B domain hdom hGB hseed hlift htarget
+  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have coh := Simulation.projectedTrace_honest_blocks_coherent S
+    (fun n => (P n).toFGPolicy) run.2 hn hv hcol
+  have cache := G.cache y i d hd hdb hi hy
+  have height := G.height y i d hd hdb hi hy
+  have lift := G.lift_anc y i d hd hdb hi hy
+  have sub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ h => ⟨y, i, d, hd, hi, hy, h⟩
+  have hz : 1 ≤ Healing.Growing.HZ tr H g := by
+    have hyz := hrun.antitone hzd hy
+    have hmax : (tr.state y c).fg.hmax ≤ Healing.Growing.HZ tr H g := by
+      refine le_csSup (((Set.finite_range fun v => (tr.state v c).fg.hmax).subset ?_).bddAbove)
+        ⟨y, hyz, c, hsnap, rfl⟩
+      rintro _ ⟨v, _, c', hc', rfl⟩
+      obtain rfl := hc'.unique hsnap
+      exact ⟨v, rfl⟩
+    have hpos := G.hj_lt_hmax y c _ hz0 (hzd.trans hdb) hsnap.1 hyz
+    exact (Nat.succ_le_of_lt (lt_of_le_of_lt (Nat.zero_le _) hpos)).trans hmax
+  have member : ∀ E ∈ (tr.state y i).fg.tree,
+      Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y i).fg.σ E.root).h →
+      ∀ Z ∈ (tr.state y i).fg.tree, ∀ att ∈ Z.fgPayload, att.val ∈ H d → att.T = E.root →
+      ∃ C l, Q C l ∧ Anc (tr.HonestBlocksAt H) E C := by
+    intro E hE hh Z hZ att ha hav haT
+    have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
+      run.2 hn H run.2.horizon
+    obtain ⟨q, _, _, _, _, hEq, hqh⟩ := Generic.selected_observed_row_entry_of_geometry
+      G src coh hrun hd le_rfl hdb hi hy hE hZ ha haT hav
+    have hah : Healing.Growing.HZ tr H g + 1 ≤ att.h := by
+      rw [← hEq, hqh]
+      exact hh
+    obtain ⟨m, hmi, hA, k, hkm, hs, D, ⟨p, hpk, hD, hDT⟩,
+        w, hwk, C, l, O, OV, hC, hO, hDC, hCO⟩ :=
+      native_high_row_member S P run hn hv hcol hb g law labels proposer dg ini ownOrigin
+        hrun pairing acIni hac hini a T d c hd hdb hzd hz0 hsnap hpre hdrain
+        y i hi hy Z hZ att ha hav hah
+    have hED := Compose.Growing.selected_source_link_of_geometry G coh hd hi hy hd hdb
+      (fun j hj => hi j (by omega)) hav hE hD (hDT.trans haT)
+    exact ⟨C, l, hQ m hmi Z hA att ha hav k hkm hs w hwk C l O OV hC hO hCO,
+      hED.trans hDC⟩
+  refine Compose.Growing.seeded_witness_of_geometry
+    (A := AC.goldilocksAC (S.params (Model.pubOf run.1) hn) (List (FG.Att (Fintype.card V))))
+    coh (tr.state y i).fg sub (fun _ _ h => (height _ _ h).1) lift
+    cache.2.1 cache.2.2.1 (G.hj_lt_hmax y i d hd hdb hi hy) cache.2.2.2.2.2.1
+    ?_ ?_ hdom hGB hseed hlift htarget
+  · intro hh
+    change Healing.Growing.HZ tr H g + 1 ≤ (tr.state y i).fg.hj at hh
+    have self := G.J_self_entry y i d hd hdb hi hy
+    change ((tr.state y i).fg.J = _ ∧ (tr.state y i).fg.hj = 0) ∨
+      (((tr.state y i).fg.σ (tr.state y i).fg.J.root).h = (tr.state y i).fg.hj ∧ _) at self
+    obtain ⟨hJh, _⟩ := self.resolve_left (by
+      rintro ⟨_, hz⟩
+      omega)
+    have hng : (tr.state y i).fg.J.root ≠ S.genesisRoot := by
+      intro he
+      have hgen := (G.genesis y i d hd hdb hi hy).2.1
+      rw [he] at hJh
+      change ((tr.state y i).fg.σ S.genesisRoot).h = 1 at hgen
+      omega
+    obtain ⟨Z, hZ, att, ha, hav, haT⟩ := native_cache_honest_row S P run hn hv hb y i d hd
+      (fun q hq => by simpa only [projectedTrace_time] using hi q hq) hy (Or.inl rfl) hng
+    obtain ⟨C, l, hC, hJC⟩ := member _ cache.2.1 (hJh ▸ hh) Z hZ att ha
+      (fun hf => hav (run.2.faultyAt_mono hdb hf)) haT
+    exact ⟨hJh, C, l, hC, hJC⟩
+  · intro W hB hW j hj0 hj1 hBj hjW
+    change Healing.Growing.HZ tr H g + 1 ≤ j at hj0
+    change ((tr.state y i).fg.σ B.root).h < j at hBj
+    change j < ((tr.state y i).fg.σ W.root).h at hjW
+    obtain ⟨E, hE, hEW, hEh, hET⟩ :=
+      G.entry_at_height y i d hd hdb hi hy W hW j hj1 hjW.le
+    change ((tr.state y i).fg.σ E.root).h = j at hEh
+    obtain ⟨Z, hZ, att, ha, hav, _, haT⟩ := native_left_honest_row S P run hn hv hb y i d hd
+      (fun q hq => by simpa only [projectedTrace_time] using hi q hq) hy hW hEW
+      (by rw [hEh]; exact hjW)
+    obtain ⟨C, l, hC, hEC⟩ := member E hE (by omega) Z hZ att ha
+      (fun hf => hav (run.2.faultyAt_mono hdb hf)) (haT.trans hET)
+    have hBE : (tr.state y i).fg.Anc B E := by
+      have no : ¬ Anc (tr.HonestBlocksAt H) E B := fun h => by
+        have hh : ((tr.state y i).fg.σ E.root).h ≤ ((tr.state y i).fg.σ B.root).h :=
+          (height E B (lift E B h hB)).1
+        omega
+      rcases hGB C l hC with hCB | hBC
+      · exact (no (hEC.trans hCB)).elim
+      · rcases Anc.total coh hBC hEC with h | h
+        · exact lift _ _ h hE
+        · exact (no h).elim
+    exact ⟨E, hE, hEW, hEh, hBE, C, l, hC, hEC⟩
 
 end Consensus.Goldilocks.Dynasty
 
