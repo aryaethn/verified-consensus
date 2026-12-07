@@ -17,6 +17,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTim
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks
 import ConsensusLean.Lemmas.Problem.Valset.Basic
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -328,8 +329,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Native post-drain unanimity at the final query.** For the own proposal `B` of a drained slot
 `u` (after the drain of the reset time `a`) by its designated proposer honest through `t_u + Δ`,
 with `t_u + Δ ≤ b ≤ deadline`, inside the deep quarantine or under the high-source cover through
-the deadline, every honest slot-`u` vote up to `b` heads `B`. The older live locks below the
-proposal's duty head (`hlocks`) stay an input. -/
+the deadline, every honest slot-`u` vote up to `b` heads `B`. -/
 theorem final_post_drain_unanimous (Q : FinalQueryAt S A V cfg M) {a b : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
@@ -344,21 +344,7 @@ theorem final_post_drain_unanimous (Q : FinalQueryAt S A V cfg M) {a b : Time}
       Q.trace z q k B)
     (hta : Q.trace.time k = Q.params.ts u)
     (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
-    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
-    (hlocks : ∀ {p i} {ellp : ACLabel (goldilocksNode Q.params)}
-      {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
-        (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)},
-      Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i) → Q.trace.projAC.CallAt p i ellp →
-      ellp.call = .proposal →
-      (AC.acProposal Q.params (Q.trace.projAC.state p i) ellp.frame (Q.trace.time i)).2 =
-        some (d, pay) →
-      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
-      ∀ y j ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
-      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u → Q.trace.time j ≤ Q.deadline →
-      ∀ l ∈ e.readPoint.locks, l.slot ≠ u → Q.params.slot (Q.trace.time j) ≤ l.slot + Q.params.k →
-      ∀ L ∈ ell.frame.tree, L.root = l.block → Anc
-        (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
-        (ell.frame.viableAncestor L) d.head) :
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ)) :
     ∀ x j e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time j) →
       AC.VoteAt Q.trace.projAC x j e → e.msg.slot = u → Q.trace.time j ≤ b →
       e.msg.head = B.root := by
@@ -388,7 +374,8 @@ theorem final_post_drain_unanimous (Q : FinalQueryAt S A V cfg M) {a b : Time}
     (final_high_origin_votes_of_cover Q hcover).1
     (fun hp hci hcall hd hti hib y j ell e hy hcy hes hjb => final_proposal_start_supported Q
       hreset hab hqa hcover hp hR hci hcall hd hti hib hy hcy hes hjb)
-    hlocks
+    (fun hp hci hcall hd hti hib y j ell e hy hcy hes hjb => final_vote_old_live_lock_below_parent Q
+      hreset hqa hcover hp hR hci hcall hd hti hib hy hcy hes hjb)
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
