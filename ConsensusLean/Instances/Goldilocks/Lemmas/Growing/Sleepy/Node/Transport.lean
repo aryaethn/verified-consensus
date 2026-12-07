@@ -1,18 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.CarryServed
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Batch
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Transport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
-import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -69,7 +58,7 @@ theorem carryAt_of_delivered {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U
             ∃ k ≤ i, T.AcceptAt y k Hv ∧ T.time k < T.deadline y k τ)) ∨
           AC.AcceptedBefore T y Hv (sp.ts s + 3 * sp.Δ))) :
     AC.CarryAt T U y i e s CV :=
-  carryAt_of_served hr hini (frame_anc_acceptedU hr.toU hy) hy hc hs hW
+  SleepyKernel.carryAt_of_delivered hr hini hy hc hs hW
 
 end Node
 
@@ -96,47 +85,9 @@ theorem carryAt_of_writer_at {ini} (hrun : Growing.GoldilocksRun proposer dg H t
       ∃ Hv, Hv.root = v.head ∧ Anc (tr.HonestBlocksAt H) ℓ.frame.F Hv ∧
         (Hv.root = sp.genesisRoot ∨ ∃ k, w ∈ H (tr.time k) ∧ tr.projAC.AcceptAt w k Hv ∧
           tr.time k < sp.ts s + 2 * sp.Δ)) :
-    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e s CV := by
-  have hm := hrun.time_mono
-  have hd := hrun.time_nonneg i
-  have hra := acRun_upTo hrun hnc hd
-  have hr := hra.localRun
-  have hsub := upTo_subset hrun hd
-  have hΔ := sp.toParams.hΔ
-  have ha : a ≤ sp.ts s := (le_add_of_nonneg_right hsync.kappa).trans hsa
-  have hti : sp.ts s ≤ tr.time i := by
-    have h := (castAt_spec_at hrun hnc hy hc).2.1
-    rw [hs] at h
-    exact (AC.ts_le_iff_le_slot sp hd (s : Int)).2 (by omega)
-  have hc' : AC.CastAt (tr.projAC.upTo (tr.time i)) y i ℓ e := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
-  have hcarry := carryAt_of_delivered hr hra.vstart hy hc' hs (CV := CV) fun v hv => by
-    obtain ⟨hvs, ⟨k, hwk, hsend, hk1, hk2⟩, Hv, hHvr, hFHv, hacc⟩ := hW v hv
-    refine ⟨hvs, ⟨tr.time k, hk1, hk2, fun hdl => ?_⟩, Hv, hHvr, ?_⟩
-    · rw [ACTrace.upTo_deadline (tr := tr.projAC) (d := tr.time i) hm (le_refl _)] at hdl
-      exact (AC.upTo_messageServedBefore hm le_rfl).2 (hsync.message w k v hwk hsend
-        (ha.trans hk1) y i ℓ hy hc.1 (hdl.trans hi) hdl)
-    rcases hacc with hg | ⟨kw, hwkw, hkw, hkwt⟩
-    · exact Or.inr (Or.inl hg)
-    by_cases hakw : a ≤ tr.time kw
-    · refine Or.inl ⟨tr.time kw, hkwt, fun hdl => ?_⟩
-      rw [ACTrace.upTo_deadline (tr := tr.projAC) (d := tr.time i) hm (le_refl _)] at hdl
-      obtain ⟨ky, hky, hacc', hkyt⟩ := hsync.acRelay w kw Hv hwkw hkw hakw y i ℓ
-        hy hc.1 (hdl.trans hi) hdl hFHv
-      have hkyd : tr.time ky ≤ tr.time i := hm hky
-      exact ⟨ky, hky, (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hkyd, hacc'⟩,
-        by rw [ACTrace.upTo_deadline (tr := tr.projAC) (d := tr.time i) hm hkyd]; exact hkyt⟩
-    · -- a head accepted before `a`: caught up by the voter before `a + κ ≤ t_s`
-      obtain ⟨ky, -, hacc', hkyt⟩ := hsync.acOld w kw Hv hwkw hkw (lt_of_not_ge hakw) y i ℓ
-        hy hc.1 (hsa.trans hti) hFHv
-      have hkyd : tr.time ky ≤ tr.time i := (hkyt.trans_le (hsa.trans hti)).le
-      refine Or.inr (Or.inr ⟨ky, (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hkyd, hacc'⟩, ?_⟩)
-      change tr.time ky < sp.ts s + 3 * sp.Δ
-      linarith
-  refine ⟨hcarry.awake.1, hcarry.joined, fun v hv => ?_, hcarry.holds⟩
-  obtain ⟨Hv, hHv, hHvr, hacc⟩ := hcarry.heads v hv
-  refine ⟨Hv, hsub hHv, hHvr, fun X hX => ?_⟩
-  exact (hacc X (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hHv hX)).imp_right
-    fun ⟨k, hk, hkt⟩ => ⟨k, ((ACTrace.upTo_acceptAt (tr := _)).mp hk).2, hkt⟩
+    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e s CV :=
+  SleepyKernel.carryAt_of_writer_at hrun (goldilocks_ac_projection_from hrun hnc)
+    hsync hsa hy hc hs hi hW
 
 /-- An origin's counted votes reach the next voter, with the writer honest at its update or
 check, and the voter honest at its slot-`(s+1)` vote within `b`. The voter's `Σ.F` is at or below
@@ -151,46 +102,10 @@ theorem writer_carry_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini
     (hy : y ∈ H (tr.time i)) (hc : AC.CastAt tr.projAC y i ℓ e) (hs : e.msg.slot = s + 1)
     (hib : tr.time i ≤ b) (hF : Anc (tr.HonestBlocksAt H) ℓ.frame.F C) :
     AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e s CV :=
-  carryAt_of_writer_at hrun hnc hsync hsa hy hc hs hib fun v hv => by
-    obtain ⟨h₁, h₂, Hv, -, hHvr, hCHv, h₃⟩ := writer_votes_at hrun hnc hX hw v hv
-    exact ⟨h₁, h₂, Hv, hHvr, hF.trans hCHv, h₃⟩
+  SleepyKernel.writer_carry_at hrun (goldilocks_ac_projection_from hrun hnc)
+    hsync hsa hX hw hy hc hs hib hF
 
 /-! ### The voter's slot-`s` votes reach the result's writer (A1.8 (d)) -/
-
-/-- **A vote released while honest reaches an update**: a slot-`s` vote that a node honest then
-sent or admitted at a time in `[t_s, t_s + 5Δ]` is held at an update of slot `s` (at
-`t_s + 6Δ ≤ b`) of a writer honest then whose restarts are at or before `t_s`, or two other votes
-of its validator are. -/
-private theorem served_held_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr) {a κ b : Time} (hsync : SleepyServiceFrom tr H ΔF a κ b)
-    {X x : Fin sp.n} {c s : Nat} (ha : a ≤ sp.ts s) {ℓ : ACLabel (goldilocksNode sp)}
-    (hX : X ∈ H (tr.time c))
-    (hc : tr.projAC.CallAt X c ℓ) (ht : tr.time c = sp.ts s + 6 * sp.Δ) (hcb : tr.time c ≤ b)
-    (hrs : ∀ k ≤ c, tr.projAC.RestartAt X k → tr.time k ≤ sp.ts s) {v : Vote sp.n}
-    (hvs : v.slot = s) {k : Nat} (hx : x ∈ H (tr.time k)) (hsend : tr.projAC.SendOrAdmit x k v)
-    (h1 : sp.ts s ≤ tr.time k) (h2 : tr.time k ≤ sp.ts s + 5 * sp.Δ) :
-    v ∈ (tr.projAC.state X c).pool s ∨
-      v.val ∈ AC.equivocators {w | w ∈ (tr.projAC.state X c).pool s} := by
-  have hΔ := sp.toParams.hΔ
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  have hsvc : AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) a b tr.projAC :=
-    ⟨hsync.message, hsync.acRelay⟩
-  have hts₂ : sp.ts (s + 2 : Nat) = sp.ts s + 8 * sp.Δ := by
-    simp only [ACParams.ts]; push_cast; ring
-  have hdl : tr.time k + sp.Δ ≤ tr.time c := by linarith
-  have h := AC.Growing.sync_window_before_forward hr hsvc hx hsend (ha.trans h1) (hdl.trans hcb)
-    hX hc (fun j hj hjr => (hrs j hj hjr).trans h1) hdl fun t ht₁ ht₂ => by
-      change tr.time k ≤ t at ht₁
-      change t < tr.time k + sp.Δ at ht₂
-      have ht0 : 0 ≤ t := (hrun.time_nonneg k).trans ht₁
-      have hsl := (AC.ts_le_iff_le_slot sp ht0 s).1 (h1.trans ht₁)
-      have hb : ¬ ((s + 2 : Nat) : Int) ≤ sp.slot t := fun h => by
-        have := (AC.ts_le_iff_le_slot sp ht0 _).2 h
-        rw [hts₂] at this; linarith only [this, ht₂, h2, hΔ]
-      rw [hvs]
-      clear * - hsl hb
-      omega
-  rwa [hvs] at h
 
 /-- **A1.8 (d) under growing faults**: for a result whose writer is honest at its update within
 `b`, every slot-`s` vote of the merged view of a node honest at its slot-`(s+1)` vote is in the
@@ -206,36 +121,9 @@ theorem result_writer_pool_at {ini} (hrun : Growing.GoldilocksRun proposer dg H 
     (hc : AC.CastAt tr.projAC y i ℓ e) (hs : e.msg.slot = s + 1) :
     ∀ v ∈ (AC.mergedVoteView sp e.readPoint ℓ.frame (s + 1)).votes, v.slot = s →
       v ∈ (tr.projAC.state X i₀).pool s ∨
-        v.val ∈ AC.equivocators {w | w ∈ (tr.projAC.state X i₀).pool s} := by
-  have hm := hrun.time_mono
-  obtain ⟨ℓX, hupd, -, -⟩ := hR
-  have hd₀ := hrun.time_nonneg i₀
-  have hrX := (acRun_upTo hrun hnc hd₀).localRun
-  have hrsX : ∀ k ≤ i₀, tr.projAC.RestartAt X k → tr.time k ≤ sp.ts s := fun k hk hrk =>
-    Compose.update_restarts hrX hX ((AC.upTo_updateAt hm).2 ⟨le_rfl, hupd⟩) k hk
-      ((ACTrace.upTo_restartAt (tr := tr.projAC)).2 ⟨hm hk, hrk⟩)
-  have ht₀ : tr.time i₀ = sp.ts s + 6 * sp.Δ := hupd.2.2.1
-  -- the voter's side, on the prefix through its vote
-  have hd := hrun.time_nonneg i
-  have hr := (acRun_upTo hrun hnc hd).localRun
-  have hc' : AC.CastAt (tr.projAC.upTo (tr.time i)) y i ℓ e := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
-  have hti : tr.time i ≤ sp.ts s + 5 * sp.Δ := by
-    have h := (cast_head_fcRoot_at hrun hnc hy hc).2
-    rw [hs] at h
-    simp only [ACParams.ts] at h ⊢
-    push_cast at h
-    linarith only [h]
-  intro v hv hvs
-  refine AC.merged_declared_at_writer (P := {w | w ∈ (tr.projAC.state X i₀).pool s})
-    (fun w hw => ?_) hvs hv
-  have hp := (AC.readPoint_poolU hr.toU hy hc' hw).1
-  have hws := AC.state_pool_slotU sp hr.toU hrun.vstart hy (i + 1) s w hp
-  obtain ⟨k, hk, hsend, -, hsl⟩ := AC.pool_origin_sentU hr.toU hrun.vstart hy (i + 1) w (hws ▸ hp)
-  have hsk : sp.ts s ≤ tr.time k :=
-    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg k) s).2 (by rw [← hws]; exact_mod_cast hsl)
-  have hki : tr.time k ≤ tr.time i := hm (Nat.le_of_lt_succ hk)
-  exact served_held_at hrun hnc hsync ha hX hupd.1 ht₀ hi₀ hrsX hws (hrun.antitone hki hy)
-    ((ACTrace.upTo_sendOrAdmit hm).mp hsend).2 hsk (hki.trans hti)
+        v.val ∈ AC.equivocators {w | w ∈ (tr.projAC.state X i₀).pool s} :=
+  SleepyKernel.result_writer_pool_at hrun (goldilocks_ac_projection_from hrun hnc)
+    hsync ha hX hR hi₀ hy hc hs
 
 end Consensus.Goldilocks.Compose.Growing
 
