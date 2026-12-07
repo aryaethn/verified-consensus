@@ -226,10 +226,11 @@ concrete Goldilocks adapters live in Lemmas.Growing.Simulation"""
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime"]
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteAnchor"]
 reason = """The native reset proposal floor states its cover input over the shared healed-member
-family and places write labels with the shared label-timing kernel. Exact source and targets
-only."""
+family and places write labels with the shared label-timing kernel; the native reset vote anchor
+instantiates the shared anchor kernel. Exact source and targets only."""
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain"]
