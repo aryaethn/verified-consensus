@@ -3,6 +3,15 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgre
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.RoundPlacement
@@ -42,6 +51,127 @@ theorem native_seed_parent_maturity
 namespace FinalProgress
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The native reset signature supplies an actual earlier high origin; no
+origin-existence premise is added to the seed floor. Snapshot and quarantine
+remain the chronological preconditions of the shared reset extraction. -/
+theorem final_reset_high_origin (Q : FinalQueryAt S A V cfg M)
+    {a hi : Time} {c : Nat}
+    (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
+    (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
+    (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
+    (reset : Healing.Growing.IsReset Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (ha : a ≤ hi)
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a) :
+    ∃ x r m O, Healing.Growing.HighOrigin Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst x r m O ∧
+      Q.trace.time r ≤ a ∧ m ≤ Q.params.slot a := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  exact Generic.selected_reset_seed_of_geometry
+    (heldStoreGeometry S policy Q.run.2 Q.hn hi Q.valid Q.noCollision)
+    (Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn _ hi)
+    (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
+    hr.toLocalRun hac.localRun hac.vstart hz0 hzb hsnap reset ha hq
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A writing cut after the warm vote deadline contains an honest committee
+member's actual slot vote. This is the native batch producer, charged to the
+writing cut's honest set, not a separate existence argument. -/
+theorem final_warm_vote_exists (Q : FinalQueryAt S A V cfg M)
+    {u c : Nat} {hi : Time} (hdl : hi ≤ Q.deadline)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    (huc : Q.params.ts u + Q.params.Δ ≤ Q.trace.time c)
+    (hchi : Q.trace.time c ≤ hi) :
+    ∃ w j e, Q.run.2.key w ∉ Q.run.2.faultyAt (Q.trace.time j) ∧
+      AC.VoteAt Q.trace.projAC w j e ∧ e.msg.slot = u ∧
+      Q.trace.time j ≤ Q.params.ts u + Q.params.Δ := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, _⟩ := final_native_regime Q hdl
+  have h0 := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid c
+  have h := hcs _ h0 hchi u (by linarith [Q.params.toParams.hΔ])
+    (by linarith [Q.params.toParams.hΔ])
+  change 2 * ((voteK S policy Q.run.2).committee u ∩
+    {x | Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time c)}ᶜ).ncard <
+      Q.params.committeeSize at h
+  have hK := voteK_ncard S policy Q.run.2 Q.hn Q.valid u
+  change ((voteK S policy Q.run.2).committee u).ncard = Q.params.committeeSize at hK
+  obtain ⟨w, hw, hwn⟩ := Set.exists_mem_notMem_of_ncard_lt_ncard
+    (s := (voteK S policy Q.run.2).committee u ∩
+      {x | Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time c)}ᶜ)
+    (t := (voteK S policy Q.run.2).committee u) (by rw [hK]; omega)
+  have honest : Q.run.2.key w ∉ Q.run.2.faultyAt (Q.trace.time c) :=
+    fun hf => hwn ⟨hw, fun hn => hn hf⟩
+  obtain ⟨j, e, hvote, hes, hjt⟩ := Simulation.projectedTrace_warm_vote_batch
+    S policy Q.run.2 Q.hn Q.valid Q.noCollision hnet hb hboot hawake hf hcs hnr
+    hm huc hchi w ⟨hw, honest⟩
+  refine ⟨w, j, e, ?_, hvote, hes, hjt⟩
+  exact fun hf => honest (Q.run.2.faultyAt_mono (hjt.trans huc) hf)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Warm native votes discharge the seed-floor witness and unanimity inputs.
+Only the actual earlier high origin and its bounded extension remain causal
+inputs; the floor is read at the requested honest held-store cut. -/
+theorem final_seed_floor_of_origin (Q : FinalQueryAt S A V cfg M)
+    {s₀ u m a r k c i : Nat} {hi t : Time} {top : Prop} {J O B : Blk Q.params}
+    {x y z : Fin (Fintype.card V)}
+    (hdl : hi ≤ Q.deadline)
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t})
+      (Q.params.ts s₀) (Q.params.ts u + Q.params.Δ) m top J)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀)
+    (hwarm : s₀ + 2 * Q.params.k ≤ u)
+    (huc : Q.params.ts u + Q.params.Δ ≤ Q.trace.time c)
+    (hchi : Q.trace.time c ≤ hi)
+    (hBs : B.slot = u) {q : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q a B)
+    (hta : Q.trace.time a = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    (horigin : Healing.Growing.HighOrigin Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst x r k O)
+    (hru : Q.trace.time r < Q.params.ts u)
+    (hext : ∀ i, Q.trace.time i ≤ hi → ∀ v ell e,
+      Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time i) →
+      AC.CastAt Q.trace.projAC v i ell e → k < e.msg.slot →
+      AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t})) e.msg O)
+    (ht : 0 ≤ t) (htb : t ≤ hi) (hprefix : ∀ j < i, Q.trace.time j ≤ t)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
+    (hB : B ∈ (Q.trace.state y i).fg.tree) :
+    Healing.Growing.HZ Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y i).fg.σ B.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let H := fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}
+  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    Q.noCollision Q.observationBudget
+  have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
+    (by funext v i pair q root j
+        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+          Q.hn Q.valid Q.noCollision Q.observationBudget v i pair q root j))
+  obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
+  have hub := huc.trans hchi
+  have hmu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u := by
+    have hs : Q.params.ts s₀ ≤ Q.params.ts u :=
+      (AC.ts_le_iff Q.params).mpr (by exact_mod_cast (show s₀ ≤ u by omega))
+    exact hm.trans hs
+  have heads := Simulation.projectedTrace_warm_vote_heads_eq S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision facts crossing win (fun h hh => hub.trans (hhorizon h hh))
+    (fun _ _ hv _ _ _ _ _ _ hc => final_counted_budget_at Q hv hc (hub.trans hdl))
+    hnet hb hboot hawake hf hcs hnr hm hwarm hub hBs ho hta hdes hz
+  obtain ⟨w, j, e, hw, hvote, hes, hjt⟩ := final_warm_vote_exists Q hdl hmu huc hchi
+  have hBU : B ∈ Q.trace.HonestBlocksAt H := ⟨y, i, t, ht, hprefix, hy, hB⟩
+  exact (native_seed_floor_of_unanimous_vote S policy Q.run.2 Q.hn Q.valid Q.noCollision
+    Q.gst hi _ _ _ _ _ _
+    (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision).toLocalRun
+    x y r k i u t O B horigin (hru.le.trans (by linarith [Q.params.toParams.hΔ]))
+    hBU heads ⟨w, j, e, hw, hjt.trans hub, hvote, hes⟩ hru hext ht htb hprefix hy hB).2
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A higher warm report forces the actual later proposal parent above the
