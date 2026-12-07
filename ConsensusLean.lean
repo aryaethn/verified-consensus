@@ -339,6 +339,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetN
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetStep
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedFrontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSignFrontier
