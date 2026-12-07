@@ -28,6 +28,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.DeadlineWake
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ProcessingCut
 
+-- The cut-bounded message chain shares this file's private service helpers.
+set_option linter.style.longFile 1600
+
 public section
 
 /-! # Native available-chain message service
@@ -949,10 +952,31 @@ private theorem projected_deadline_awake_interval (hv : rho.ExecutionValid)
   exact ((nativeTrace_awake_iff S P rho hn y u).mp
     ((projectedTrace_awake S P rho hn y u).mp (hw u hau huj))).1
 
+/-- An actual projected call is at or before the horizon. -/
+theorem projectedTrace_call_le_horizon (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {j : Nat} (hc : (projectedTrace S P rho hn).IsCall y j) :
+    (projectedTrace S P rho hn).time j ≤ rho.horizon :=
+  ((nativeTrace_awake_iff S P rho hn y _).mp
+    ((projectedTrace_awake S P rho hn y _).mp
+      (projectedTrace_awake_of_call S P rho hn hv hc))).2.2
+
+/-- Native reader deadlines can only grow at later cuts. -/
+private theorem native_deadline_mono (hv : rho.ExecutionValid) (y : Fin (Fintype.card V))
+    (σ : Time) : Monotone fun k => (nativeACTrace S P rho hn).deadline y k σ := by
+  intro a b hab
+  have h := RunTrace.deadline_mono_cut_of_time_mono (projectedTrace S P rho hn)
+    (projectedTrace_time_mono S P rho hn hv) y σ (S.params (pubOf E) hn).Δ hab
+  dsimp only at h ⊢
+  rw [← Dynasty.projectedTrace_projAC S P rho hn, Compose.projAC_deadline,
+    Compose.projAC_deadline]
+  exact h
+
 /-- Raw network re-service uses the reader's actual wake start. The sender
-need only have been honest at publication, not at the later deadline. -/
+need only have been honest at publication, not at the later deadline. Delivery
+is needed only for deadlines up to `cut`. -/
 private theorem publication_held_before_reader (hv : rho.ExecutionValid)
-    {g τ σ : Time} (hnet : rho.log.PSync rho.point g)
+    {g τ σ cut : Time} (hnet : rho.log.Delivers rho.point
+      (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
     {v : V} {y : Fin (Fintype.card V)} {j : Nat}
     {o : Wire (Fintype.card V) S.vote}
     (hrel : rho.releases v o τ) (hs : rho.point.HonestAt v τ)
@@ -960,7 +984,8 @@ private theorem publication_held_before_reader (hv : rho.ExecutionValid)
     (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time j))
     (hc : (projectedTrace S P rho hn).IsCall y j)
     (hd : (nativeACTrace S P rho hn).deadline y j σ ≤
-      (nativeACTrace S P rho hn).time j) :
+      (nativeACTrace S P rho hn).time j)
+    (hb : (nativeACTrace S P rho hn).deadline y j σ ≤ cut) :
     rho.log.Held rho.point (rho.key y) o
       ((nativeACTrace S P rho hn).deadline y j σ - 1) := by
   have htime : (projectedTrace S P rho hn).time j =
@@ -986,7 +1011,7 @@ private theorem publication_held_before_reader (hv : rho.ExecutionValid)
       ((projectedTrace_awake S P rho hn y _).mp
         (projectedTrace_awake_of_call S P rho hn hv hc))).2.2
   have h := hnet.msgs v o τ hrel hs hrow (rho.key y) a (hτσ.trans hτa)
-    (he.symm ▸ hbound.trans hhor) (he.symm ▸ hbound.trans hhor)
+    (he.symm ▸ (sub_le_self _ zero_le_one).trans hb) (he.symm ▸ hbound.trans hhor)
     (he.symm ▸ hhw) (he.symm ▸ fun u hau hub => haw u hau (htime ▸ hub.trans hbound))
   change rho.log.Held rho.point (rho.key y) o (max a g + E.ΔAC - 1) at h
   rwa [he] at h
@@ -995,7 +1020,8 @@ private theorem publication_held_before_reader (hv : rho.ExecutionValid)
 restart-aware deadline. Self-publication uses the source processing call;
 network receipt uses the actual recursive message call. -/
 private theorem voteForward_service_before_reader (hv : rho.ExecutionValid)
-    {g τ σ : Time} (hnet : rho.log.PSync rho.point g)
+    {g τ σ cut : Time} (hnet : rho.log.Delivers rho.point
+      (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
     {source i : Nat} {x y : Fin (Fintype.card V)} {j : Nat}
     {m : AC.Vote (Fintype.card V)} {z : Nat}
     (hx : rho.key x ∉ rho.faultyAt τ) (hs : rho.SendsAt (rho.key x) source τ)
@@ -1011,7 +1037,8 @@ private theorem voteForward_service_before_reader (hv : rho.ExecutionValid)
     (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time j))
     (hc : (projectedTrace S P rho hn).IsCall y j)
     (hd : (nativeACTrace S P rho hn).deadline y j σ ≤
-      (nativeACTrace S P rho hn).time j) :
+      (nativeACTrace S P rho hn).time j)
+    (hb : (nativeACTrace S P rho hn).deadline y j σ ≤ cut) :
     ∃ k ≤ j, (∃ l', (nativeACTrace S P rho hn).CallAt y k l') ∧
       (nativeACTrace S P rho hn).ProcessAt y k m ∧
       τ ≤ (nativeACTrace S P rho hn).time k ∧
@@ -1024,7 +1051,7 @@ private theorem voteForward_service_before_reader (hv : rho.ExecutionValid)
     simp only [isFGAtt, IsAttObj, not_false_eq_true]
   have hh := publication_held_before_reader S P rho hn hv hnet
     (show rho.releases (rho.key x) _ τ from ⟨source, hs, hrel⟩)
-    hx hrow hg hσ hτσ hy hc hd
+    hx hrow hg hσ hτσ hy hc hd hb
   have hmono : Monotone (nativeACTrace S P rho hn).time := by
     intro a b hab
     simp only [nativeACTrace_time_eq]
@@ -1058,7 +1085,8 @@ private theorem voteForward_service_before_reader (hv : rho.ExecutionValid)
 /-- Re-service of a first-release carrier meets the processing cut's own
 deadline, even if a later reader restart enlarges its deadline. -/
 private theorem voteForward_service_at_processing_cut (hv : rho.ExecutionValid)
-    {g τ σ : Time} (hnet : rho.log.PSync rho.point g)
+    {g τ σ cut : Time} (hnet : rho.log.Delivers rho.point
+      (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
     {source i : Nat} {x y : Fin (Fintype.card V)} {j : Nat}
     {m : AC.Vote (Fintype.card V)} {z : Nat}
     (hx : rho.key x ∉ rho.faultyAt τ) (hs : rho.SendsAt (rho.key x) source τ)
@@ -1074,29 +1102,31 @@ private theorem voteForward_service_at_processing_cut (hv : rho.ExecutionValid)
     (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time j))
     (hc : (projectedTrace S P rho hn).IsCall y j)
     (hd : (nativeACTrace S P rho hn).deadline y j σ ≤
-      (nativeACTrace S P rho hn).time j) :
+      (nativeACTrace S P rho hn).time j)
+    (hb : (nativeACTrace S P rho hn).deadline y j σ ≤ cut) :
     ∃ k ≤ j, τ ≤ (nativeACTrace S P rho hn).time k ∧
       (nativeACTrace S P rho hn).ProcessAt y k m ∧
       (nativeACTrace S P rho hn).time k < (nativeACTrace S P rho hn).deadline y k σ := by
   have hH : Antitone (fun t => {v : Fin (Fintype.card V) | rho.key v ∉ rho.faultyAt t}) :=
     fun _ _ hab _ hh hf => hh (rho.faultyAt_mono hab hf)
   obtain ⟨k, hkj, ⟨hlo, hp⟩, hhi⟩ := native_service_at_processing_cut S P rho hn hv hH
-    (inScope := fun _ => True)
+    (inScope := fun k => (nativeACTrace S P rho hn).deadline y k σ ≤ cut)
     (processed := fun k => τ ≤ (nativeACTrace S P rho hn).time k ∧
       (nativeACTrace S P rho hn).ProcessAt y k m)
-    (fun _ _ _ => trivial)
-    (fun r hr hcall _ hdeadline => by
+    (fun hkj _ h => (native_deadline_mono S P rho hn hv y σ hkj).trans h)
+    (fun r hr hcall hrb hdeadline => by
       obtain ⟨k, hkr, hkc, hp, hlo, hhi⟩ :=
         voteForward_service_before_reader S P rho hn hv hnet hx hs hrel hfirst
-          hcheck hsource ht hg hσ hτσ hr hcall hdeadline
+          hcheck hsource ht hg hσ hτσ hr hcall hdeadline hrb
       exact ⟨k, hkr, hkc, ⟨hlo, hp⟩, hhi⟩)
-    hy hc trivial hd
+    hy hc hb hd
   exact ⟨k, hkj, hlo, hp, hhi⟩
 
 /-- Fresh native admissions are processed by an honest reader within the
 effective post-GST budget, with the original admission as the lower bound. -/
 private theorem native_admission_service (hv : rho.ExecutionValid)
-    {g : Time} (hnet : rho.log.PSync rho.point g)
+    {g cut : Time} (hnet : rho.log.Delivers rho.point
+      (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
     {x y : Fin (Fintype.card V)} {i j : Nat} {m : AC.Vote (Fintype.card V)}
     {l : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
     (hc : (nativeACTrace S P rho hn).CallAt x i l) (hm : l.call = .message m)
@@ -1106,7 +1136,9 @@ private theorem native_admission_service (hv : rho.ExecutionValid)
     (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time j))
     (hr : (projectedTrace S P rho hn).IsCall y j)
     (hd : (nativeACTrace S P rho hn).deadline y j
-      (max ((nativeACTrace S P rho hn).time i) g) ≤ (nativeACTrace S P rho hn).time j) :
+      (max ((nativeACTrace S P rho hn).time i) g) ≤ (nativeACTrace S P rho hn).time j)
+    (hb : (nativeACTrace S P rho hn).deadline y j
+      (max ((nativeACTrace S P rho hn).time i) g) ≤ cut) :
     ∃ k ≤ j, (nativeACTrace S P rho hn).time i ≤ (nativeACTrace S P rho hn).time k ∧
       (nativeACTrace S P rho hn).ProcessAt y k m ∧
       (nativeACTrace S P rho hn).time k < (nativeACTrace S P rho hn).deadline y k
@@ -1119,7 +1151,7 @@ private theorem native_admission_service (hv : rho.ExecutionValid)
   rw [← ht] at hs hrel hfirst
   exact voteForward_service_at_processing_cut S P rho hn hv hnet hx hs hrel hfirst
     hcheck ⟨l, hc, Or.inl hm⟩ rfl (le_max_right _ _)
-    (hnonneg.trans (le_max_left _ _)) (le_max_left _ _) hy hr hd
+    (hnonneg.trans (le_max_left _ _)) (le_max_left _ _) hy hr hd hb
 
 /-- An actual native acceptance publishes its own carrier and PSync services
 that carrier at the reader's restart-aware deadline. The source universe is
@@ -1153,10 +1185,14 @@ theorem acceptance_service_before_reader (hv : rho.ExecutionValid)
       (forwardObj (S.params (pubOf E) hn) x e.time p B) := by
     change ¬ isFGAtt (forwardObj (S.params (pubOf E) hn) x e.time p B)
     simp only [forwardObj, isFGAtt, IsAttObj, not_false_eq_true]
+  have hj : (projectedTrace S P rho hn).IsCall y j := ⟨.ac l, Compose.projAC_callAt.mp
+    ((projectedTrace_projAC_callAt S P rho hn y j l).mpr hc)⟩
+  have hjh : (nativeACTrace S P rho hn).time j ≤ rho.horizon := by
+    rw [nativeACTrace_time_eq, ← projectedTrace_time]
+    exact projectedTrace_call_le_horizon S P rho hn hv hj
   have hh := publication_held_before_reader S P rho hn hv hnet hrel (ht.symm ▸ hx)
-    hrow (ht.symm ▸ hg) (ht.symm ▸ hτ) le_rfl hy
-    ⟨.ac l, Compose.projAC_callAt.mp
-      ((projectedTrace_projAC_callAt S P rho hn y j l).mpr hc)⟩ (ht.symm ▸ hd)
+    hrow (ht.symm ▸ hg) (ht.symm ▸ hτ) le_rfl hy hj (ht.symm ▸ hd)
+    (ht.symm ▸ hd.trans hjh)
   have hsourceTime : e.time < (nativeACTrace S P rho hn).deadline y j e.time := by
     apply (lt_add_of_pos_right e.time (S.params (pubOf E) hn).toParams.hΔ).trans_le
     unfold ACTrace.deadline
@@ -1344,7 +1380,8 @@ private theorem held_own_vote_source_or_process (hv : rho.ExecutionValid)
 /-- Own emissions reach actual native message processing, using their first
 canonical release and the effective post-GST reader deadline. -/
 private theorem native_emission_service (hv : rho.ExecutionValid)
-    {g : Time} (hnet : rho.log.PSync rho.point g)
+    {g cut : Time} (hnet : rho.log.Delivers rho.point
+      (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
     {x y : Fin (Fintype.card V)} {i j : Nat}
     {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
     (he : AC.VoteAt (nativeACTrace S P rho hn) x i em)
@@ -1352,7 +1389,9 @@ private theorem native_emission_service (hv : rho.ExecutionValid)
     (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time j))
     (hr : (projectedTrace S P rho hn).IsCall y j)
     (hd : (nativeACTrace S P rho hn).deadline y j
-      (max ((nativeACTrace S P rho hn).time i) g) ≤ (nativeACTrace S P rho hn).time j) :
+      (max ((nativeACTrace S P rho hn).time i) g) ≤ (nativeACTrace S P rho hn).time j)
+    (hb : (nativeACTrace S P rho hn).deadline y j
+      (max ((nativeACTrace S P rho hn).time i) g) ≤ cut) :
     ∃ k ≤ j, (nativeACTrace S P rho hn).time i ≤ (nativeACTrace S P rho hn).time k ∧
       (nativeACTrace S P rho hn).ProcessAt y k em.msg ∧
       (nativeACTrace S P rho hn).time k < (nativeACTrace S P rho hn).deadline y k
@@ -1380,16 +1419,18 @@ private theorem native_emission_service (hv : rho.ExecutionValid)
   have hH : Antitone (fun t => {v : Fin (Fintype.card V) | rho.key v ∉ rho.faultyAt t}) :=
     fun _ _ hab _ hh hf => hh (rho.faultyAt_mono hab hf)
   obtain ⟨k, hkj, ⟨hlo, hp⟩, hhi⟩ := native_service_at_processing_cut S P rho hn hv hH
-    (inScope := fun _ => True)
+    (inScope := fun k => (nativeACTrace S P rho hn).deadline y k
+      (max ((nativeACTrace S P rho hn).time i) g) ≤ cut)
     (processed := fun k => (nativeACTrace S P rho hn).time i ≤
       (nativeACTrace S P rho hn).time k ∧ (nativeACTrace S P rho hn).ProcessAt y k em.msg)
-    (fun _ _ _ => trivial) (fun r hyr hcall _ hdr => by
+    (fun hkj _ h => (native_deadline_mono S P rho hn hv y _ hkj).trans h)
+    (fun r hyr hcall hrb hdr => by
       have hrow : ¬ rho.log.fgAtt (voteObj em.msg z) := by
         change ¬ isFGAtt (voteObj em.msg z)
         cases S.vote.participationKind <;> simp [voteObj, isFGAtt, IsAttObj]
       have hh := publication_held_before_reader S P rho hn hv hnet
         ⟨source, hs, hrel⟩ hx hrow (le_max_right _ _)
-        (hnonneg.trans (le_max_left _ _)) (le_max_left _ _) hyr hcall hdr
+        (hnonneg.trans (le_max_left _ _)) (le_max_left _ _) hyr hcall hdr hrb
       rcases held_own_vote_source_or_process S P rho hn hv hval hx hs hfirst hcheck hh with
         hself | ⟨k, hp, hklo, hkhi⟩
       · subst y
@@ -1409,33 +1450,38 @@ private theorem native_emission_service (hv : rho.ExecutionValid)
         have hkr : k ≤ r := le_of_not_gt fun h =>
           (not_lt_of_ge (hmono h.le)) (hlt.trans_le hdr)
         exact ⟨k, hkr, ⟨hp.choose, hp.choose_spec.1⟩, ⟨hklo, hp⟩, hlt⟩)
-    hy hr trivial hd
+    hy hr hb hd
   exact ⟨k, hkj, hlo, hp, hhi⟩
 
 /-- Native message service covers both emission and fresh admission at their
 actual source cut, including publications before GST. -/
 private theorem native_sendOrAdmit_service (hv : rho.ExecutionValid)
-    {g : Time} (hnet : rho.log.PSync rho.point g)
+    {g cut : Time} (hnet : rho.log.Delivers rho.point
+      (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
     {x y : Fin (Fintype.card V)} {i j : Nat} {m : AC.Vote (Fintype.card V)}
     (hs : (nativeACTrace S P rho hn).SendOrAdmit x i m)
     (hx : rho.key x ∉ rho.faultyAt ((nativeACTrace S P rho hn).time i))
     (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time j))
     (hr : (projectedTrace S P rho hn).IsCall y j)
     (hd : (nativeACTrace S P rho hn).deadline y j
-      (max ((nativeACTrace S P rho hn).time i) g) ≤ (nativeACTrace S P rho hn).time j) :
+      (max ((nativeACTrace S P rho hn).time i) g) ≤ (nativeACTrace S P rho hn).time j)
+    (hb : (nativeACTrace S P rho hn).deadline y j
+      (max ((nativeACTrace S P rho hn).time i) g) ≤ cut) :
     ∃ k ≤ j, (nativeACTrace S P rho hn).time i ≤ (nativeACTrace S P rho hn).time k ∧
       (nativeACTrace S P rho hn).ProcessAt y k m ∧
       (nativeACTrace S P rho hn).time k < (nativeACTrace S P rho hn).deadline y k
         (max ((nativeACTrace S P rho hn).time i) g) := by
   rcases nativeACTrace_sendOrAdmit_cases S P rho hn hs with
       ⟨l, hc, em, hem, rfl⟩ | ⟨l, hc, hm, hold, hnew⟩
-  · exact native_emission_service S P rho hn hv hnet ⟨l, hc, hem⟩ hx hy hr hd
-  · exact native_admission_service S P rho hn hv hnet hc hm hold hnew hx hy hr hd
+  · exact native_emission_service S P rho hn hv hnet ⟨l, hc, hem⟩ hx hy hr hd hb
+  · exact native_admission_service S P rho hn hv hnet hc hm hold hnew hx hy hr hd hb
 
 /-- The native projected run supplies the message field of generic service:
-all source cuts and all honest reader calls, at the effective GST deadline. -/
-theorem projectedTrace_message_service (hv : rho.ExecutionValid)
-    {g : Time} (hnet : rho.log.PSync rho.point g) :
+all source cuts and all honest reader calls, at the effective GST deadline, for
+reader deadlines up to the delivery cut. -/
+theorem projectedTrace_message_service_upTo (hv : rho.ExecutionValid)
+    {g cut : Time} (hnet : rho.log.Delivers rho.point
+      (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut) :
     ∀ x i m,
       x ∈ NodeAsChainShape.CanonicalTrace.honestKeysAt rho
         ((projectedTrace S P rho hn).time i) →
@@ -1446,17 +1492,14 @@ theorem projectedTrace_message_service (hv : rho.ExecutionValid)
         (projectedTrace S P rho hn).deadline y j
           (max ((projectedTrace S P rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
           (projectedTrace S P rho hn).time j →
+        (projectedTrace S P rho hn).deadline y j
+          (max ((projectedTrace S P rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤ cut →
         (projectedTrace S P rho hn).MsgDeliveredBy y j ((projectedTrace S P rho hn).time i)
           (max ((projectedTrace S P rho hn).time i) g) m := by
-  intro x i m hx hs y j hy hr hd
-  have horizon {v k} (hc : (projectedTrace S P rho hn).IsCall v k) :
-      (projectedTrace S P rho hn).time k ≤ rho.horizon :=
-    ((nativeTrace_awake_iff S P rho hn v _).mp
-      ((projectedTrace_awake S P rho hn v _).mp
-        (projectedTrace_awake_of_call S P rho hn hv hc))).2.2
+  intro x i m hx hs y j hy hr hd hb
   rw [NodeAsChainShape.CanonicalTrace.mem_honestKeysAt_iff] at hx hy
-  rw [min_eq_left (horizon ⟨_, hs.choose_spec.1⟩)] at hx
-  rw [min_eq_left (horizon hr)] at hy
+  rw [min_eq_left (projectedTrace_call_le_horizon S P rho hn hv ⟨_, hs.choose_spec.1⟩)] at hx
+  rw [min_eq_left (projectedTrace_call_le_horizon S P rho hn hv hr)] at hy
   have htime (k : Nat) : (projectedTrace S P rho hn).time k =
       (nativeACTrace S P rho hn).time k := by
     rw [projectedTrace_time, nativeACTrace_time_eq]
@@ -1475,10 +1518,11 @@ theorem projectedTrace_message_service (hv : rho.ExecutionValid)
         rwa [nativeACTrace_state]
       · rw [projectedTrace_post, project_eq] at hnew
         rwa [nativeACTrace_post_eq]
-  rw [htime] at hx hy hd ⊢
+  rw [htime] at hx hy hd hb ⊢
   rw [hdeadline, htime] at hd
+  rw [hdeadline] at hb
   obtain ⟨k, hkj, hlo, hp, hhi⟩ :=
-    native_sendOrAdmit_service S P rho hn hv hnet hsource hx hy hr hd
+    native_sendOrAdmit_service S P rho hn hv hnet hsource hx hy hr hd hb
   refine ⟨k, hkj, ?_, ?_, ?_⟩
   · rwa [htime]
   · obtain ⟨l, hc, hm | he⟩ := hp
@@ -1487,6 +1531,24 @@ theorem projectedTrace_message_service (hv : rho.ExecutionValid)
     · exact Or.inr ⟨l, Compose.projAC_callAt.mp
         ((projectedTrace_projAC_callAt S P rho hn y k l).mpr hc), he⟩
   · rwa [htime, hdeadline]
+
+/-- `projectedTrace_message_service_upTo` at the horizon cut. -/
+theorem projectedTrace_message_service (hv : rho.ExecutionValid)
+    {g : Time} (hnet : rho.log.PSync rho.point g) :
+    ∀ x i m,
+      x ∈ NodeAsChainShape.CanonicalTrace.honestKeysAt rho
+        ((projectedTrace S P rho hn).time i) →
+      (projectedTrace S P rho hn).SendOrAdmitAt x i m →
+      ∀ y j, y ∈ NodeAsChainShape.CanonicalTrace.honestKeysAt rho
+        ((projectedTrace S P rho hn).time j) →
+        (projectedTrace S P rho hn).IsCall y j →
+        (projectedTrace S P rho hn).deadline y j
+          (max ((projectedTrace S P rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
+          (projectedTrace S P rho hn).time j →
+        (projectedTrace S P rho hn).MsgDeliveredBy y j ((projectedTrace S P rho hn).time i)
+          (max ((projectedTrace S P rho hn).time i) g) m :=
+  fun x i m hx hs y j hy hr hd => projectedTrace_message_service_upTo S P rho hn hv hnet
+    x i m hx hs y j hy hr hd (hd.trans (projectedTrace_call_le_horizon S P rho hn hv hr))
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
