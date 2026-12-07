@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ProposalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.HighRowMember
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeededWitness
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.HandoverStock
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.Accountable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family
@@ -162,29 +163,7 @@ private theorem HandoverCore.reset_timing {T : Time} {r σ : Nat}
       Healing.drainTime sp a = sp.ts (r + sp.k : Nat) := by
   obtain ⟨a, _, hp, hr⟩ := hseed.reset
   obtain ⟨hσT, hrσ, -⟩ := hseed.timing
-  have hΔ := sp.toParams.hΔ
-  have hca := hp.cutZ_lt_reset_at
-  have hgz := Healing.lt_cutZ sp g
-  have ha0 : 0 ≤ a := by linarith [AC.gbar_nonneg g]
-  have hsa : a < sp.ts ((sp.slot a : Int) + 1) := not_le.1 fun h => by
-    have := (AC.ts_le_iff_le_slot sp ha0 _).1 h
-    omega
-  have hq : r - sp.k - 3 = sp.slot a + 2 := by rw [hr, Healing.cleanLabel_eq]; omega
-  have hk := sp.two_le_k
-  refine ⟨a, _, hp, hr, hq, ?_, by linarith, ?_, ?_, ?_⟩
-  · rw [hq]
-    have : sp.ts ((sp.slot a + 2 : Nat) : Int) = sp.ts ((sp.slot a : Int) + 1) + 4 * sp.Δ := by
-      simp only [ACParams.ts]; push_cast; ring
-    rw [this]
-    linarith
-  · exact (AC.ts_lt_iff sp).mpr (by push_cast; omega)
-  · have h1 := ts_le_ts (sp := sp) (show r + sp.k ≤ σ + 1 by omega)
-    have h2 : sp.ts ((σ + 1 : Nat) : Int) = sp.ts σ + 4 * sp.Δ := by
-      simp only [ACParams.ts]; push_cast; ring
-    linarith
-  · rw [Healing.drainTime_eq, hr, Healing.cleanLabel_eq]
-    congr 2
-    omega
+  exact ⟨a, _, hp, hr, SleepyKernel.handover_reset_timing hp.cutZ_lt_reset_at hr hσT hrσ⟩
 
 /-! ### The reader's call from the seed's call time -/
 
