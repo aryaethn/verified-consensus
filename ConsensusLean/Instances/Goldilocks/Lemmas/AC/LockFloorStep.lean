@@ -317,6 +317,18 @@ theorem exists_step_locks_floor (self : Fin sp.n)
   simpa only [true_and] using exists_step_locks_floorWith (fun _ => True) self c hΦ ht hB0 hva0 hk
     hu (by simpa only [true_and] using h)
 
+/-- **The fast floor lemma of an AC call**: `exists_step_locks_floor` with the fast bit kept. -/
+theorem exists_step_locks_fastFloor (self : Fin sp.n)
+    {A : ACState sp.n} (c : (goldilocksAC sp FGP).Call) (hΦ : FrameOK Φ) (ht : 0 ≤ t)
+    (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
+    (hu : (sp.slot t : Int) - 1 ≤ j ∨
+      unlockTarget sp Φ (unlockView A Φ t c) ((sp.slot t : Int) - 1) B₀ = B₀)
+    (h : ∃ l ∈ A.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
+      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
+    ∃ l ∈ ((goldilocksAC sp FGP).step self A Φ t c).1.locks, l.slot = j ∧ l.fast = true ∧
+      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B :=
+  exists_step_locks_floorWith (· = true) self c hΦ ht hB0 hva0 hk hu h
+
 /-! ## The read point of a cast -/
 
 section readPoint
