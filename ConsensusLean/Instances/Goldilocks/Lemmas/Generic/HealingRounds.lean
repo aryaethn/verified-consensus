@@ -646,7 +646,39 @@ theorem selected_finalityPair_justified
     exact ⟨W, hW, rfl, rfl⟩
   · rcases FG.Record.foldl_newest_mem_or_initial hp with h' | h'
     · cases h'
-    · exact G.pending_justified y i t ht htb hle hy W hW p (List.mem_filter.1 h').1
+    · obtain ⟨D, hD, _, hh, hJ⟩ :=
+        G.pending_justified y i t ht htb hle hy W hW p (List.mem_filter.1 h').1
+      exact ⟨D, hD, hh, hJ⟩
+
+/-- A nonzero selected finality pair names a held self-entry at its height on the
+state's own chain. -/
+theorem selected_finalityPair_entry
+    (G : HeldStoreGeometry horizon tr H)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
+    {W : A.Blk} (hW : W ∈ (tr.state y i).fg.tree) {Λ : FG.Record} {h r : Nat}
+    (hp : Λ.finalityPair ((tr.state y i).fg.σ W.root) = some (h, r)) (h1 : 1 ≤ h) :
+    ∃ Z ∈ (tr.state y i).fg.tree, (tr.state y i).fg.Anc Z W ∧ Z.root = r ∧
+      ((tr.state y i).fg.σ Z.root).h = h ∧ ((tr.state y i).fg.σ Z.root).Th = Z.root := by
+  have entry {D : A.Blk} (hD : D ∈ (tr.state y i).fg.tree)
+      (hh : ((tr.state y i).fg.σ D.root).hj = h) (hJ : ((tr.state y i).fg.σ D.root).J = r) :
+      ∃ Z ∈ (tr.state y i).fg.tree, (tr.state y i).fg.Anc Z D ∧ Z.root = r ∧
+        ((tr.state y i).fg.σ Z.root).h = h ∧
+        ((tr.state y i).fg.σ Z.root).Th = Z.root := by
+    obtain ⟨Z, hZ, hZr, hZD, hcase⟩ := G.J_entry y i t ht htb hle hy D hD
+    rcases hcase with ⟨_, h0⟩ | ⟨hZh, hZT⟩
+    · omega
+    · exact ⟨Z, hZ, hZD, hZr.trans hJ, hZh.trans hh, hZT⟩
+  unfold FG.Record.finalityPair at hp
+  split_ifs at hp
+  · simp only [Option.some.injEq, Prod.mk.injEq] at hp
+    exact entry hW hp.1 hp.2
+  · rcases FG.Record.foldl_newest_mem_or_initial hp with h' | h'
+    · cases h'
+    · obtain ⟨D, hD, hDW, hh, hJ⟩ :=
+        G.pending_justified y i t ht htb hle hy W hW _ (List.mem_filter.1 h').1
+      obtain ⟨Z, hZ, hZD, hZr, hZh, hZT⟩ := entry hD hh hJ
+      exact ⟨Z, hZ, hZD.trans hDW, hZr, hZh, hZT⟩
 
 /-- A successful selected signing justifies its finality pair in its own held tree. -/
 theorem selected_signed_fin_justified

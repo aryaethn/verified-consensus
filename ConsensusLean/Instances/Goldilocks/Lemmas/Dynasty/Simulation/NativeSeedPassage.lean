@@ -22,6 +22,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.RoundPlacement
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReportPairing
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -942,6 +944,131 @@ theorem final_seed_row_delivery (Q : FinalQueryAt S A V cfg M)
           exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
   exact final_row_service_before_call Q svc hgc hp ⟨_, hcall⟩ (ht ▸ hcx) (ht ▸ hxd) hs hjc
     (fun hf => hz (Q.run.2.faultyAt_mono (ht ▸ hdx) hf))
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Each equal-height reporter signs the seed entry's target row by its report.
+Its record lock at the entry height is free or names the entry: every report
+of the reporter that high is below the actual proposal parent
+(`final_report_parent_ancestry`), so the lock names the entry on that chain.
+This is the signature input of `final_seed_rows_of_signatures`. -/
+theorem final_seed_signatures (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hsrc : Healing.Growing.HighSourceCover Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a)
+    {x : Nat} {c d : Time} {B Pr X : Blk Q.params}
+    (hc : c < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline)
+    (hg : AC.gbar Q.gst ≤ Q.params.ts x)
+    (hR : Healing.drainTime Q.params a ≤ Q.params.ts x)
+    (hzd : Healing.cutZ Q.params.toParams Q.gst ≤ d)
+    {p : Fin (Fintype.card V)} {kX q : Nat}
+    (hpX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X)
+    (htq : Q.trace.time (q + 1) = Q.params.ts x)
+    (hpar : X.parent = some Pr.root)
+    (hB : B ∈ (Q.trace.state p (q + 1)).fg.tree)
+    (hBP : (Q.trace.state p (q + 1)).fg.Anc B Pr)
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state p (q + 1)).fg.σ B.root).h) :
+    ∀ T ∈ (Q.trace.state p (q + 1)).fg.tree,
+      T.root = ((Q.trace.state p (q + 1)).fg.σ B.root).Th →
+      (Q.trace.state p (q + 1)).fg.Anc T B →
+      ((Q.trace.state p (q + 1)).fg.σ T.root).h =
+        ((Q.trace.state p (q + 1)).fg.σ B.root).h →
+      ((Q.trace.state p (q + 1)).fg.σ T.root).Th = T.root →
+      ((Q.trace.state p (q + 1)).fg.σ Pr.root).h =
+        ((Q.trace.state p (q + 1)).fg.σ B.root).h →
+      ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d → ∀ r R,
+        Generic.ReportAt Q.trace z r R → Q.trace.time r ≤ c →
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) →
+        R ∈ (Q.trace.state z r).fg.tree →
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) T R →
+        ((Q.trace.state z r).fg.σ R.root).h =
+          ((Q.trace.state p (q + 1)).fg.σ T.root).h →
+        ∃ j a, Q.trace.SignAt z j a ∧ Q.trace.time j ≤ c ∧ a.val = z ∧
+          a.h = ((Q.trace.state p (q + 1)).fg.σ T.root).h ∧ a.T = T.root := by
+  intro T hT _ hTB hTh hTe _ z hz r R hrep hrc hzr _ hTR hRh
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
+  have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn H Q.deadline
+  have hcoh := Simulation.projectedTrace_honest_blocks_coherent S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
+    rw [htq]
+    intro hf
+    apply hpX.honest
+    exact Q.run.2.faultyAt_mono
+      (by change Q.params.ts x ≤ Q.params.toParams.slotTime x + Q.params.Δ
+          rw [Q.params.slotTime_eq]
+          exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
+  have hp0 := hr.time_nonneg (q + 1)
+  have hpb : Q.trace.time (q + 1) ≤ Q.deadline := htq ▸ hxd
+  have hpk : ∀ j < q + 1, Q.trace.time j ≤ Q.trace.time (q + 1) :=
+    fun j hj => hr.time_mono hj.le
+  have hrb : Q.trace.time r ≤ Q.deadline := hrc.trans (hc.le.trans hxd)
+  have hzz : Q.run.2.key z ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) := by
+    rcases max_choice (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r) with hm | hm
+    · rw [hm]
+      exact fun hf => hz (Q.run.2.faultyAt_mono hzd hf)
+    · rw [hm]
+      exact hzr
+  have hsub : (Q.trace.state p (q + 1)).fg.tree ⊆ Q.trace.HonestBlocksAt H :=
+    fun W hW => ⟨p, q + 1, Q.trace.time (q + 1), hp0, hpk, hp, hW⟩
+  have hPr : Pr ∈ (Q.trace.state p (q + 1)).fg.tree := by
+    by_cases he : B = Pr
+    · exact he ▸ hB
+    · exact (Anc.mem hBP he).2
+  have hTPr' : (Q.trace.state p (q + 1)).fg.Anc T Pr := hTB.trans hBP
+  have hTPr : Anc (Q.trace.HonestBlocksAt H) T Pr := hTPr'.mono hsub
+  have h1 := (G.chain p (q + 1) _ hp0 hpb hpk hp T hT).1
+  obtain ⟨ell, hcall, hcl, hres⟩ := id hrep
+  obtain ⟨signed, hatt, htime, hfg⟩ :=
+    projected_report_next S policy Q.run.2 Q.hn hcall hcl hres
+  have hlock : (Q.trace.state z (r + 1)).record.lock
+        ((Q.trace.state p (q + 1)).fg.σ T.root).h = none ∨
+      (Q.trace.state z (r + 1)).record.lock
+        ((Q.trace.state p (q + 1)).fg.σ T.root).h = some T.root := by
+    rcases hl : (Q.trace.state z (r + 1)).record.lock
+      ((Q.trace.state p (q + 1)).fg.σ T.root).h with _ | w
+    · exact Or.inl rfl
+    right
+    congr 1
+    apply Healing.Growing.selected_record_entry_eq G src hr
+      (fun W => Anc (Q.trace.HonestBlocksAt H) W Pr)
+      (fun _ _ hWV hV => hWV.trans hV) (fun _ _ hW hV => Anc.total hcoh hW hV)
+      (hr.time_nonneg r) hrb (fun j hj => hr.time_mono (by omega)) hzr h1 ?_
+      (Or.inr (Or.inr hl)) .refl hTPr hp0 hpb hpk hp hT rfl hTe
+    intro k C hkr hrepC hhC
+    change ((Q.trace.state p (q + 1)).fg.σ T.root).h ≤ ((Q.trace.state z k).fg.σ C.root).h
+      at hhC
+    have hzk : Q.run.2.key z ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time k)) :=
+      fun hf => hzz (Q.run.2.faultyAt_mono (max_le_max le_rfl hkr) hf)
+    obtain ⟨P, hP, hPr', _, hCP⟩ := final_report_parent_ancestry Q hsrc ha hqa hzk hrepC
+      (by omega) hpX ho htq (hkr.trans_lt (hrc.trans_lt hc)) hxd hg hR Pr.root hpar
+    have hP' : P ∈ (Q.trace.state p (q + 1)).fg.tree := by
+      rw [projectedTrace_state, Simulation.project_eq]
+      exact hP
+    have hCP' : (Q.trace.state p (q + 1)).fg.Anc C P := by
+      rw [projectedTrace_state, Simulation.project_eq]
+      exact hCP
+    obtain rfl : P = Pr := hcoh.1 (hsub hP') (hsub hPr) hPr'
+    exact hCP'.mono hsub
+  obtain ⟨j, att, hs, hjr, hah, haT⟩ := Healing.Growing.selected_sign_of_report_of_lock G src
+    hr hzr hrb hrep hatt htime hfg hp0 hpb hpk hp hT hTe hTR hRh hlock
+  obtain ⟨C', hc'⟩ := hs
+  have hzj : z ∈ H (Q.trace.time j) := fun hf => hzr (Q.run.2.faultyAt_mono hjr hf)
+  exact ⟨j, att, ⟨C', hc'⟩, hjr.trans hrc,
+    (FG.Record.createAtt_some (hr.cutLaw z j _ hc' hzj).1).1, hah, haT⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end

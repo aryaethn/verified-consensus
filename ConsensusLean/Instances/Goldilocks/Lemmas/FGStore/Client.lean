@@ -28,9 +28,10 @@ private theorem step_pending_just {gp : FG.FGParams} {σ σ' : FG.ChainState gp.
   · exact Or.inl (List.mem_filter.1 hq).1
   · exact Or.inl (List.mem_filter.1 hq).1
 
-/-- Every pending pair of a held state is the justification of a held state. -/
+/-- Every pending pair of a held state is the justification of a held state on
+its own chain. -/
 theorem pending_justified (hr : st.Reachable acp₀) {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
-    ∀ p ∈ (st.σ W.root).pending, ∃ B ∈ st.tree, (st.σ B.root).hj = p.1 ∧
+    ∀ p ∈ (st.σ W.root).pending, ∃ B ∈ st.tree, st.Anc B W ∧ (st.σ B.root).hj = p.1 ∧
       (st.σ B.root).J = p.2 := by
   have hA := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 W hW
   clear hW
@@ -43,8 +44,9 @@ theorem pending_justified (hr : st.Reachable acp₀) {W : NodeBlock P ACP} (hW :
     obtain ⟨-, -, -, ht⟩ := hr.step_σ hYW.2.1 hYW.2.2
     intro p hp
     rcases step_pending_just ht p hp with hp | rfl
-    · exact ih p hp
-    · exact ⟨W', hYW.2.1, rfl, rfl⟩
+    · obtain ⟨B, hB, hBY, hh, hJ⟩ := ih p hp
+      exact ⟨B, hB, hBY.tail hYW, hh, hJ⟩
+    · exact ⟨W', hYW.2.1, .refl, rfl, rfl⟩
 
 /-- A finality pair of a held state is its own justification or one of its pending pairs;
 in either case it is the justification of a held state. -/
@@ -58,7 +60,8 @@ theorem finalityPair_justified (hr : st.Reachable acp₀) {W : NodeBlock P ACP}
     exact ⟨W, hW, rfl, rfl⟩
   · rcases FG.Record.foldl_newest_mem_or_initial hp with h' | h'
     · cases h'
-    · exact pending_justified hr hW p (List.mem_filter.1 h').1
+    · obtain ⟨B, hB, _, hh, hJ⟩ := pending_justified hr hW p (List.mem_filter.1 h').1
+      exact ⟨B, hB, hh, hJ⟩
 
 end Consensus.Goldilocks.Healing.Store
 
