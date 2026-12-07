@@ -17,22 +17,112 @@ open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
+/-- The final query's horizon-charged population bound `β = 1/3` bounds the
+faults at every cut up to the horizon. -/
+private theorem final_fault_fraction (Q : FinalQueryAt S A V cfg M) {t : Time}
+    (ht : t ≤ Q.run.2.horizon) :
+    3 * ({y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
+      Fintype.card V - 1 := by
+  have hpop := Q.healthy.2.1.1
+  change ((Q.run.2.faultyAt Q.run.2.horizon).card : ℚ) < 1 / 3 * Fintype.card V at hpop
+  have heq : ({y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ : Set (Fin (Fintype.card V))) =
+      Q.run.2.key ⁻¹' (↑(Q.run.2.faultyAt t) : Set V) := by
+    ext y
+    simp
+  rw [heq, Set.ncard_preimage_of_injective_subset_range Q.run.2.key.injective
+    (by simp [Q.run.2.key.surjective.range_eq]), Set.ncard_coe_finset]
+  have hcard := Finset.card_le_card (Q.run.2.faultyAt_mono ht)
+  have hnat : 3 * (Q.run.2.faultyAt Q.run.2.horizon).card < Fintype.card V := by
+    exact_mod_cast (show (3 : ℚ) * (Q.run.2.faultyAt Q.run.2.horizon).card <
+      Fintype.card V by linarith)
+  omega
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The vote committee of slot `r` is the external selection at the slot start. -/
+private theorem final_mem_voteK_iff_selected (Q : FinalQueryAt S A V cfg M) (r : Nat)
+    (x : Fin (Fintype.card V)) :
+    x ∈ (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ↔
+      Q.run.2.key x ∈ (Model.sysExternal _ (compiled (AsChainShape.goldilocks S
+        (fun n => (cfg.policies M n).toFGPolicy))) V).selected Q.run.1
+          (Q.run.2.key, Q.run.2.sel) (Q.params.ts r) := by
+  have ht : (0 : Time) ≤ Q.params.ts r := by
+    simp only [AC.ACParams.ts]
+    have := Q.params.toParams.hΔ
+    positivity
+  have hslot : (Q.params.ts r / (4 * Q.params.Δ)).toNat = r := by
+    have h := AC.slot_eq Q.params ht
+    have hs : Q.params.slot (Q.params.ts r) = r :=
+      AC.slot_of_mem Q.params r le_rfl (by
+        simp only [AC.ACParams.ts]; push_cast; linarith [Q.params.toParams.hΔ])
+    omega
+  have hrole : (Model.protoOf (compiled (AsChainShape.goldilocks S
+      (fun n => (cfg.policies M n).toFGPolicy))) Q.run.1).participationRole (Q.params.ts r) =
+      S.vote.participationKind.map (fun k => ShapeRole.duty r k) := by
+    conv_rhs => rw [← hslot]
+    rfl
+  rw [← NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected Q.run.2,
+    NodeAsChainShape.CanonicalTrace.runCommittee_eq, hrole]
+  rw [(voteK S _ Q.run.2).bindsSel_iff Q.run.2 S.vote.voteRole |>.1
+    (voteK_bindsSel S _ Q.run.2)]
+  unfold VoteBinding.voteRole
+  rcases S.vote.participationKind with _ | k
+  · simp only [Option.map_none, Finset.mem_univ, iff_true]
+    exact (Finset.ext_iff.1 (NodeAsChainShape.CanonicalTrace.selValid_poll Q.run.2
+      Q.valid.selValid rfl) x).2 (Finset.mem_univ x)
+  · rfl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The final query's horizon-charged committee bound `βK = 1/2` bounds the
+faulty members of each vote committee selected after GST at every cut up to
+the horizon. -/
+private theorem final_committee_fraction (Q : FinalQueryAt S A V cfg M) {t : Time}
+    (ht : t ≤ Q.run.2.horizon) {r : Nat} (hg : AC.gbar Q.gst ≤ Q.params.ts r)
+    (hrt : Q.params.ts r ≤ t) :
+    2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
+      {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard < Q.params.committeeSize := by
+  classical
+  let Sel := (Model.sysExternal _ (compiled (AsChainShape.goldilocks S
+    (fun n => (cfg.policies M n).toFGPolicy))) V).selected Q.run.1
+      (Q.run.2.key, Q.run.2.sel) (Q.params.ts r)
+  have hmem := final_mem_voteK_iff_selected Q r
+  have hK : (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r =
+      Q.run.2.key ⁻¹' (↑Sel : Set V) := by
+    ext x
+    exact hmem x
+  have hrange : (↑Sel : Set V) ⊆ Set.range Q.run.2.key := by
+    simp [Q.run.2.key.surjective.range_eq]
+  have hsize := voteK_ncard S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid r
+  rw [hK, Set.ncard_preimage_of_injective_subset_range Q.run.2.key.injective hrange,
+    Set.ncard_coe_finset] at hsize
+  have hpos := S.committeeSize_pos (Model.pubOf Q.run.1) Q.hn
+  have hne : Sel.Nonempty := Finset.card_pos.mp (hsize ▸ hpos)
+  have hlt := Q.healthy.2.2.2 (Q.params.ts r) hg (hrt.trans ht) hne
+  change ((Q.run.2.faultyAt Q.run.2.horizon ∩ Sel).card : ℚ) < 1 / 2 * Sel.card at hlt
+  have hle : ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
+      {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard ≤
+      (Q.run.2.faultyAt Q.run.2.horizon ∩ Sel).card := by
+    rw [← Set.ncard_coe_finset]
+    refine Set.ncard_le_ncard_of_injOn Q.run.2.key ?_ Q.run.2.key.injective.injOn
+      (Finset.finite_toSet _)
+    rintro y ⟨hy, hyt⟩
+    simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_not] at hyt
+    rw [hK] at hy
+    rw [Finset.coe_inter, Set.mem_inter_iff, Finset.mem_coe, Finset.mem_coe]
+    exact ⟨Q.run.2.faultyAt_mono ht hyt, hy⟩
+  have hnat : 2 * (Q.run.2.faultyAt Q.run.2.horizon ∩ Sel).card < Sel.card := by
+    exact_mod_cast (show (2 : ℚ) * (Q.run.2.faultyAt Q.run.2.horizon ∩ Sel).card <
+      Sel.card by linarith)
+  exact lt_of_le_of_lt (Nat.mul_le_mul_left 2 hle) (hsize ▸ hnat)
+
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query's native receiving services propagate an early viable call
-and its next-slot votes to a later honest proposal's held parent. Healthy
-wakefulness excludes in-horizon restarts after GST. The fault and
-vote-committee bounds, the frame window, the early viable call and
-the next-slot vote extensions stay inputs, all charged up to `hi ≤ Q.deadline`. -/
+and its next-slot votes to a later honest proposal's held parent. Health
+supplies the fault and vote-committee bounds up to `hi ≤ Q.deadline` and
+excludes in-horizon restarts after GST. The frame window, the early viable
+call and the next-slot vote extensions stay inputs. -/
 theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
     {lo hi : Time} {m u x : Nat} {top : Prop} {J B D X : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
-    (hf : ∀ t, 0 ≤ t → t ≤ hi →
-      3 * ({y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
-        Fintype.card V - 1)
-    (hcs : ∀ t, 0 ≤ t → t ≤ hi → ∀ r : Nat,
-      AC.gbar Q.gst ≤ Q.params.ts r → Q.params.ts r ≤ t →
-      2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
-        {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard < Q.params.committeeSize)
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) lo hi m top J)
     (hg : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
@@ -107,7 +197,10 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
       rw [projectedTrace_awake, Simulation.nativeTrace_awake_iff]
       have htb := hti.trans (hdl.trans Q.deadline_bounded)
       exact ⟨Q.healthy.2.1.2 _ t hgt htb hy, (le_max_right Q.gst 0).trans hgt, htb⟩)
-    hf hcs hnr facts crossing
+    (fun _ _ hti => final_fault_fraction Q (hti.trans (hdl.trans Q.deadline_bounded)))
+    (fun _ _ hti _ hgr hrt =>
+      final_committee_fraction Q (hti.trans (hdl.trans Q.deadline_bounded)) hgr hrt)
+    hnr facts crossing
     (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision)
     (fun _ _ _ _ hy hc => final_attest_input Q hy hc) win
     (heldStoreGeometry S policy Q.run.2 Q.hn hi Q.valid Q.noCollision) hhorizon
