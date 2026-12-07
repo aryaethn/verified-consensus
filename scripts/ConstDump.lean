@@ -4,7 +4,8 @@ open Lean
 /-! Dump the constants of the given modules for `scripts/const-diff.py`, which compares two dumps
 (report-only: did a change alter anything but proofs? `docs/notes/build-speed.md`).
 
-One line per constant declared in a module under one of the given module names, tab-separated:
+The first line is `# const-dump-format 2`. Following lines are one per constant declared in a module
+under one of the given module names, tab-separated:
 - name and module;
 - kind (`def`, `theorem`, `inductive`, …);
 - the universe parameters, by name and in order;
@@ -14,8 +15,8 @@ One line per constant declared in a module under one of the given module names, 
   indices, constructors, …), constructor and recursor data (the kernel derives these from the inductive
   and its constructors' types, so they only change with them); `-` for theorems, whose proofs may change;
 - safety;
-- the axioms it depends on: `collectAxioms`'s walk, done over every copy of each dumped constant
-  (below), with Lean's stored answer for the constants of other modules, and over an inductive block
+- the axioms it depends on: `collectAxioms`'s walk in the declaring module's import context,
+  with Lean's stored answer for the constants of other modules, and over an inductive block
   with its constructors (or a mutual block) at once, so that every member gets the block's union. Lean's
   own walk answers for an inductive according to whether its constructor was walked first (its stored
   answer, what `#print axioms` gives downstream, can lack the constructors' axioms), which a proof-only
@@ -32,11 +33,13 @@ One line per constant declared in a module under one of the given module names, 
 
 A theorem (or axiom) that two imported modules both declare with the same type is merged by
 `importModules` (`subsumesInfo`), a theorem with an axiom too, and the environment keeps one copy (and
-one module's stored axioms) for it. Such a name gets one line, with the first dumped module, and its
-axioms, like those of every dumped constant that uses it, are collected over every dumped copy (an axiom
-copy counts itself), so a copy in another dumped or undumped module cannot hide one; and a merged name
-whose copies' axioms differ is compared (`reached`) even when nothing else refers to it, which covers
-users that see it only through a module not dumped.
+one module's stored axioms) for it. Such a name gets one line, with the first dumped module, but its
+axioms column is `Module:axiom,...;Module:axiom,...`, sorted by module, including empty and agreeing
+sets. Single-copy names keep the plain comma-separated set. The format marker distinguishes legacy
+union-only dumps from copy-aware dumps. Dependencies resolve to the copy visible in the
+declaring module (its own copy first, otherwise the first imported copy), never the union of unrelated
+copies. A merged name whose copies' axioms differ is compared (`reached`) even when nothing else refers
+to it, which covers users that see it only through a module not dumped.
 
 Usage (imports built; compiled as `lake exe const-dump`, see the lakefile):
 `lake exe const-dump [--map FILE] <out.tsv> <Module>...`
@@ -145,28 +148,31 @@ def group (env : Environment) (n : Name) : Array Name :=
   | some (.opaqueInfo v) => v.all.toArray
   | _ => #[n]
 
-/-- `collectAxioms`'s walk (Lean/Util/CollectAxioms.lean) over every copy of a dumped constant, recursing
-through dumped constants and taking Lean's stored answer for the others. Unlike Lean's walk, whose answer for
+/-- `collectAxioms`'s walk (Lean/Util/CollectAxioms.lean) in each copy's import context, recursing
+through dumped names and taking Lean's stored answer for the others. Unlike Lean's walk, whose answer for
 an inductive depends on whether its constructor was walked first, a group (`group`) is walked at once and
 every member gets the union. -/
-partial def ownAxioms (env : Environment) (copies : NameMap (Array ConstantInfo))
-    (cache : IO.Ref (NameMap NameSet)) (n : Name) : IO NameSet := do
-  if let some s := (← cache.get).find? n then return s
-  let some _ := copies.find? n | do
+partial def ownAxioms (env : Environment) (copies : NameMap (Array (Nat × ConstantInfo)))
+    (visible : Array (Array Nat))
+    (cache : IO.Ref (Std.HashMap (Nat × Name) NameSet)) (context : Nat) (n : Name) : IO NameSet := do
+  let some cs := copies.find? n | do
     let s := (((collectAxioms n : StateM Environment (Array Name)).run env).1).foldl NameSet.insert {}
-    cache.modify (·.insert n s)
     return s
+  let some (mod, _) := (if cs.size == 1 then cs[0]? else none) <|>
+      cs.find? (fun (i, _) => i == context) <|>
+      ((visible[context]!).findSome? fun j => cs.find? (fun (i, _) => i == j)) | return {}
+  if let some s := (← cache.get)[(mod, n)]? then return s
   let members := (group env n).push n
-  for m in members do cache.modify (·.insert m {})  -- members met inside the walk add nothing new
+  for m in members do cache.modify (·.insert (mod, m) {})  -- cycle sentinel
   let mut s : NameSet := {}
   for m in members do
-    for ci in (copies.find? m).getD #[] do
-      for a in ← copyAxioms env copies cache ci do s := s.insert a
-  for m in members do cache.modify (·.insert m s)
+    if let some (_, ci) := ((copies.find? m).getD #[]).find? (fun (i, _) => i == mod) then
+      for a in ← copyAxioms env copies visible cache mod ci do s := s.insert a
+  for m in members do cache.modify (·.insert (mod, m) s)
   return s
 where
   /-- One copy's axioms, by the kinds of `CollectAxioms.collect`. -/
-  copyAxioms (env copies cache) (ci : ConstantInfo) : IO NameSet := do
+  copyAxioms (env copies visible cache mod) (ci : ConstantInfo) : IO NameSet := do
     let used := match ci with
       | .axiomInfo v => v.type.getUsedConstants
       | .defnInfo v | .thmInfo v | .opaqueInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
@@ -176,7 +182,7 @@ where
       | .inductInfo v => v.type.getUsedConstants ++ v.ctors.toArray
     let mut s : NameSet := if ci matches .axiomInfo _ then ({} : NameSet).insert ci.name else {}
     for d in used do
-      for a in ← ownAxioms env copies cache d do s := s.insert a
+      for a in ← ownAxioms env copies visible cache mod d do s := s.insert a
     return s
 
 unsafe def main (args : List String) : IO UInt32 := do
@@ -202,15 +208,35 @@ unsafe def main (args : List String) : IO UInt32 := do
   -- that several modules declare (merged theorems and axioms, realized `foo.eq_1`) keeps every copy.
   let mut own : Array (Name × Name × ConstantInfo) := #[]
   let mut ownNames : NameSet := {}
-  let mut copies : NameMap (Array ConstantInfo) := {}
   for mod in env.header.moduleNames, data in env.header.moduleData do
     if roots.any (·.isPrefixOf mod) then
       for ci in data.constants do
-        copies := copies.insert ci.name (((copies.find? ci.name).getD #[]).push ci)
         unless ownNames.contains ci.name do
           own := own.push (ci.name, mod, ci)
           ownNames := ownNames.insert ci.name
-  let cache ← IO.mkRef ({} : NameMap NameSet)
+  -- Keep undumped copies too: a dumped user's imports may select one of them.
+  let mut copies : NameMap (Array (Nat × ConstantInfo)) := {}
+  for data in env.header.moduleData, i in [:env.header.moduleNames.size] do
+    for ci in data.constants do
+      if ownNames.contains ci.name then
+        copies := copies.insert ci.name (((copies.find? ci.name).getD #[]).push (i, ci))
+  -- Only duplicate-owning modules need visibility tracking, not the whole transitive import DAG.
+  let relevant : Std.HashSet Nat := copies.foldl (init := {}) fun s _ cs =>
+    if cs.size > 1 then cs.foldl (fun s (i, _) => s.insert i) s else s
+  let mut visible : Array (Array Nat) := #[]
+  let mut indices : NameMap Nat := {}
+  for mod in env.header.moduleNames, data in env.header.moduleData, i in [:env.header.moduleNames.size] do
+    let mut imports : Array Nat := #[]
+    let mut seen : Std.HashSet Nat := {}
+    for imp in data.imports do
+      if let some j := indices.find? imp.module then
+        for k in (visible[j]!).push j do
+          if relevant.contains k && !seen.contains k then
+            imports := imports.push k
+            seen := seen.insert k
+    visible := visible.push imports
+    indices := indices.insert mod i
+  let cache ← IO.mkRef ({} : Std.HashMap (Nat × Name) NameSet)
   -- internal theorems: proofs, compared neither as constants nor inside a compared expression (their
   -- axioms still count, through `ownAxioms`); a merged one whose copies' axioms differ is still seeded
   let irr : NameSet := own.foldl (init := {}) fun acc (n, _, ci) =>
@@ -224,7 +250,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   for (n, _, _) in own do
     let cs := (copies.find? n).getD #[]
     let differ ← if cs.size ≤ 1 then pure false else do
-      let sets ← cs.mapM (ownAxioms.copyAxioms env copies cache)
+      let sets ← cs.mapM fun (i, _) => ownAxioms env copies visible cache i n
       pure (sets.any fun t => t.toList.map toString != sets[0]!.toList.map toString)
     if !n.isInternalDetail || differ then
       scope := scope.insert n (if n.isInternalDetail then "reached" else "root")
@@ -250,15 +276,23 @@ unsafe def main (args : List String) : IO UInt32 := do
     if todo.isEmpty then break
   let mut lines : Array String := #[]
   for (n, mod, ci) in own do
-    let axs := (← ownAxioms env copies cache n).toArray
+    let cs := ((copies.find? n).getD #[]).filter fun (i, _) =>
+      roots.any (·.isPrefixOf env.header.moduleNames[i]!)
+    let axs ← cs.mapM fun (i, _) => do
+      let s := ",".intercalate (((← ownAxioms env copies visible cache i n).toArray.map (toString ∘ m)).qsort (· < ·)).toList
+      return s
+    let axText := if cs.size > 1 then
+        ";".intercalate ((cs.zip axs |>.map fun ((i, _), s) =>
+          s!"{m env.header.moduleNames[i]!}:{s}").qsort (· < ·)).toList
+      else axs[0]!
     -- the default tactic of a `Prop` field (`S.f._autoParam`, syntax) is a proof script
     let v := match n with
       | .str field "_autoParam" => if isPropField env field then "-" else value m irr ci
       | _ => value m irr ci
     lines := lines.push <| "\t".intercalate [toString (m n), toString (m mod), kind ci, names id ci.levelParams,
-      h m irr ci.type, v, safety ci, ",".intercalate ((axs.map (toString ∘ m)).qsort (· < ·)).toList,
+      h m irr ci.type, v, safety ci, axText,
       (scope.find? n).getD "-"]
-  IO.FS.writeFile out ("\n".intercalate (lines.qsort (· < ·)).toList ++ "\n")
+  IO.FS.writeFile out ("# const-dump-format 2\n" ++ "\n".intercalate (lines.qsort (· < ·)).toList ++ "\n")
   let merged := own.filter fun (n, _, _) => ((copies.find? n).getD #[]).size > 1
   IO.println s!"{lines.size} constants, {scope.size} compared, {merged.size} declared in several modules"
   return 0
