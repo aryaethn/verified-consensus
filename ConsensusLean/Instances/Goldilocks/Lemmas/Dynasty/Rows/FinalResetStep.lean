@@ -236,50 +236,5 @@ theorem final_reset_within_of_round_rows (Q : FinalQueryAt S A V cfg M) :
         hrows W hpr hBt hBW heq v hv
       exact ⟨att, hval, hh, hT, r, hr, hproc⟩
 
-/-- The reset before the query, from `final_reset_within_of_round_rows` and `T ≤ Q.query`. -/
-theorem final_reset_of_round_rows (Q : FinalQueryAt S A V cfg M) :
-    let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
-    let P := Q.params.toParams
-    let T := Q.start +
-      (16 * (healthyDrainLen S Q.index : Time) +
-        24 * ((P.δt + (Q.index : Nat) - 1 : Nat) : Time) + 52) * P.Δ +
-        4 * ((A.signGap : Time) * P.Δ)
-    let lo := Q.start + 4 * P.Δ
-    let proposer := NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn
-    let native := Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
-    ∀ ΔF hold, Generic.Service Q.trace H Q.gst ΔF Q.deadline hold →
-    (∀ af bf m top J s₀ u z k B, lo ≤ af → bf < T →
-      Generic.FrameWindow Q.trace H af bf m top J → af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u →
-      P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
-      Generic.HonestProposal Q.trace H proposer u z k B →
-      ∃ y i R, y ∈ H (max (Healing.cutZ P Q.gst) (Q.trace.time i)) ∧
-        Generic.ReportAt Q.trace y i R ∧
-        Q.trace.time i ≤ P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ∧
-        ((Q.trace.state z (k + 1)).fg.σ B.root).h ≤ ((Q.trace.state y i).fg.σ R.root).h) →
-    (∀ af bf m top J s₀ u x z p kB kX B X q,
-      lo ≤ af → bf < T → Generic.FrameWindow Q.trace H af bf m top J →
-      af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u → u + P.δt ≤ x →
-      P.slotTime (x + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
-      Generic.HonestProposal Q.trace H proposer u z kB B →
-      Generic.HonestProposal Q.trace H proposer x p kX X → q + 1 ≤ kX →
-      Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
-        Q.trace p q (q + 1) X →
-      let st := (native.state p (q + 1)).fg
-      let ft := (Q.trace.state p (q + 1)).fg
-      (∀ pr, X.parent = some pr →
-        ∃ W ∈ st.toStore.tree, W.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B W) ∧
-      (∀ W : Blk Q.params, X.parent = some W.root → B ∈ ft.tree → ft.Anc B W →
-        (ft.σ B.root).h = (ft.σ W.root).h → ∀ v ∈ H (Q.trace.time kX),
-        ∃ att j r, Q.trace.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
-          att.h = (ft.σ W.root).h ∧ att.T = (ft.σ W.root).Th ∧
-          Q.trace.time j ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
-            (A.signGap : Time) * Q.params.Δ ∧
-          r < q + 1 ∧ Q.trace.ProcessAttAt p r att)) →
-    ∃ a, Healing.Growing.IsReset Q.trace H Q.gst a ∧ a ≤ Q.query := by
-  intro H P T lo proposer native ΔF hold svc hreport hround
-  obtain ⟨a, ha, hat⟩ := final_reset_within_of_round_rows Q ΔF hold svc hreport hround
-  exact ⟨a, ha, hat.trans (by
-    simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q))⟩
-
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
