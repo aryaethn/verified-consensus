@@ -78,8 +78,10 @@ theorem oldOrigin_iff_above {s : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))} :
     fun ⟨x, k, m, CV, hx, _, h⟩ => ⟨x, k, m, CV, hx, h⟩⟩
 
 /-- Old origins of label at least `ρ` are within every horizon containing the slot's proposal
-time. -/
-theorem OldOriginAbove.within {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+time, over selected execution. -/
+theorem OldOriginAbove.within_with {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {ini}
+    (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
     {ρ s : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))} {b : Time}
     (h : OldOriginAbove tr H ρ s O) (hb : sp.ts s ≤ b) :
     ∃ m < s, ρ ≤ m ∧ OriginWithin tr H O m b := by
@@ -96,18 +98,36 @@ theorem OldOriginAbove.within {ini} (hrun : Growing.GoldilocksRun proposer dg H 
     change sp.slot (tr.time k) = m at hs
     have ht : tr.time k < sp.ts s := by
       by_contra ht
-      have hle := (AC.ts_le_iff_le_slot sp (hrun.time_nonneg k) (s : Int)).1 (le_of_not_gt ht)
+      have hle := (AC.ts_le_iff_le_slot sp (run.time_nonneg k) (s : Int)).1 (le_of_not_gt ht)
       rw [hs] at hle
       omega
     exact ht.le.trans hb
+
+/-- Old origins of label at least `ρ` are within every horizon containing the slot's proposal
+time. -/
+theorem OldOriginAbove.within {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+    {ρ s : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))} {b : Time}
+    (h : OldOriginAbove tr H ρ s O) (hb : sp.ts s ≤ b) :
+    ∃ m < s, ρ ≤ m ∧ OriginWithin tr H O m b :=
+  h.within_with hrun hb
+
+/-- Old origins are within every horizon containing the slot's proposal time, over selected
+execution. -/
+theorem OldOrigin.within_with {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {ini}
+    (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    {s : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))} {b : Time}
+    (h : OldOrigin tr H s O) (hb : sp.ts s ≤ b) :
+    ∃ m < s, OriginWithin tr H O m b :=
+  let ⟨m, hm, _, hO⟩ := (oldOrigin_iff_above.1 h).within_with run hb
+  ⟨m, hm, hO⟩
 
 /-- Old origins are within every horizon containing the slot's proposal time. -/
 theorem OldOrigin.within {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {s : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))} {b : Time}
     (h : OldOrigin tr H s O) (hb : sp.ts s ≤ b) :
     ∃ m < s, OriginWithin tr H O m b :=
-  let ⟨m, hm, _, hO⟩ := (oldOrigin_iff_above.1 h).within hrun hb
-  ⟨m, hm, hO⟩
+  h.within_with hrun hb
 
 /-- A block held while honest with the genesis root is below every block held while honest. -/
 theorem honestAt_genesis_root_anc {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
