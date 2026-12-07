@@ -547,7 +547,8 @@ reason = "The dynasty native report-to-vote latency instantiates the generic Vot
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources"]
 reason = "The final reset identifies the held native signing source through the selected report geometry. Exact source and target module only."
 
