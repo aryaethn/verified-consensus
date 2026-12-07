@@ -3,9 +3,11 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgre
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalStepInputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportAcquisition
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
@@ -265,6 +267,62 @@ theorem final_source_by_sign_gap (Q : FinalQueryAt S A V cfg M)
   · obtain ⟨i, R, hi, hR, ht, hBR⟩ := final_report_of_later_renewals_source Q
       hy hpt hst hstrict htb hbound hmargin (hrenew t hstrict htb)
     exact ⟨i, R, hi, hR, ht ▸ hbt, ht ▸ htb, hBR⟩
+
+/-- The actual ready reader remains honest at every bounded reset observation. -/
+theorem final_reader_honest (Q : FinalQueryAt S A V cfg M) {t : Time}
+    (ht : t ≤ Q.deadline) : Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt t := by
+  intro hf
+  have hh := Q.ready.1
+  rw [Model.Run.point] at hh
+  apply hh
+  simpa only [FinalQueryAt.readerKey, Equiv.apply_symm_apply] using
+    Q.run.2.faultyAt_mono ht hf
+
+/-- Source ancestry in an actual report gives the first honest proposal's
+height bound, using honesty at its proposal clock, not a later successor clock. -/
+theorem final_honest_proposal_report_height (Q : FinalQueryAt S A V cfg M)
+    {u : Nat} {z y : Fin (Fintype.card V)} {k i : Nat} {B R : Blk Q.params}
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
+    (hR : Generic.ReportAt Q.trace y i R)
+    (hBR : Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) :
+    ((Q.trace.state z (k + 1)).fg.σ B.root).h ≤
+      ((Q.trace.state y i).fg.σ R.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have ht : Q.trace.time k = Q.params.ts u := by
+    change Q.trace.time k = Q.params.toParams.slotTime u
+    simpa only [hp.slot] using hp.proposes.2.2
+  have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time k) := by
+    intro hf
+    exact hp.honest (Q.run.2.faultyAt_mono
+      (ht ▸ le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf)
+  obtain ⟨_, _, _, _, _, hB, _⟩ := final_honest_proposal_source Q hp
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn
+    (max (Q.trace.time k) (Q.trace.time i)) Q.valid Q.noCollision
+  obtain ⟨ell, hc, _, hreport⟩ := hR
+  have hheld : R ∈ (Q.trace.state y i).fg.tree := by
+    have hm := AC.toFG_mem_frame hreport
+    rw [Simulation.projectedTrace_call_frame S policy Q.run.2 Q.hn hc,
+      Node.frame_eq, Goldilocks.Store.toFrame_tree] at hm
+    exact hm.1
+  have ha := G.lift_anc y i _ (hr.time_nonneg i) (le_max_right _ _)
+    (fun _ hq => hr.time_mono hq.le) hy B R hBR hheld
+  have hBy : B ∈ (Q.trace.state y i).fg.tree := by
+    by_cases he : B = R
+    · simpa only [he] using hheld
+    · exact (ha.mem he).1
+  have heq := G.shared_state z (k + 1) (Q.trace.time k) y i (Q.trace.time i)
+    (hr.time_nonneg k) (le_max_left _ _)
+    (fun q hq => hr.time_mono (by omega)) hz
+    (hr.time_nonneg i) (le_max_right _ _) (fun _ hq => hr.time_mono hq.le) hy B hB hBy
+  rw [heq]
+  rw [projectedTrace_state, Simulation.project_eq] at ha ⊢
+  exact store_ancestry_height (Simulation.nativeTrace_store_reachable S policy
+    Q.run.2 Q.hn y i) ha
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
