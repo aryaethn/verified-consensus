@@ -94,6 +94,7 @@ theorem walk_status_extends (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) �
     exact headWalk_through_eq hRoot hB _ _ _ hX hbelow hpass (key _ hDom)
   · have hb : beacon sp Φ (anchor sp U Φ t) = B := hRoot hX hB (hXr.trans (congrArg Node.root hat))
     have hst : (anchor sp U Φ t).status = .pending := congrArg Node.status hat
+    rw [hb] at hDom
     rw [hb, hst]
     exact headWalk_status_at hB (key _ hDom) _
   · refine habove.trans ((congrArg (fun y => Extends Φ y _) ha).mp ?_)

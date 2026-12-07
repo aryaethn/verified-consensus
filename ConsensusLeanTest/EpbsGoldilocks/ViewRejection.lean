@@ -304,7 +304,8 @@ theorem full_outside_domain_without_envelope (sp : Goldilocks.AC.ACParams) (A : 
 the fresh split. This reads the domain recorded by the actual voter walk. -/
 theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (B : Beacon sp.n) (hb : B ∈ Φ.tree)
-    (hs : B.slot + 1 = sp.slot t)
+    (hs : B.slot + 1 = sp.slot t) (hroot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    (hslots : ∀ C ∈ Φ.tree, C.slot ≤ sp.slot t)
     (empty : ∀ C ∈ Φ.tree, C.slot = sp.slot t → ¬ ChildBinds B C .full)
     (late : ∀ o ∈ A.observations, o.1 = payloadId B → Goldilocks.AC.freeze sp (sp.slot t) ≤ o.2)
     {q : Tally sp.n} (hq : (AC.walk sp A Φ t false).1.tallies = q :: A.tallies)
@@ -318,8 +319,28 @@ theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State
   have no : ¬dom ⟨B.root,.full⟩ := by
     rw [← hdom]
     intro h
-    have hr : AC.freshFullReady sp A Φ (sp.slot t) ⟨B.root,.full⟩ := by
-      simpa only [Bool.false_eq_true, false_or] using h.2.2
+    rcases h.2 with h' | h' | hr | ⟨hfz, -, hnE⟩
+    · cases h'
+    · cases h'
+    swap
+    · beta_reduce at hfz
+      obtain ⟨B', hB'v, hr', hst'⟩ := hfz.1
+      have hB't : B' ∈ Φ.tree := by
+        have h' := hB'v.1
+        split at h'
+        · exact h'
+        · exact h'.1
+      obtain rfl := hroot hB't hb hr'
+      rcases hst' with h' | ⟨-, hv | ⟨D, hD, hBD⟩⟩
+      · cases h'
+      · exact hnE ⟨B', hB'v, rfl, Or.inr ⟨nofun, Or.inl hv⟩⟩
+      · have hDt : D ∈ Φ.tree := by
+          have h' := hD.1
+          split at h'
+          · exact h'
+          · exact h'.1
+        have hDs : D.slot = sp.slot t := le_antisymm (hslots D hDt) (by have := hBD.2.1; omega)
+        exact empty D hDt hDs hBD
     rcases hr B hb hs rfl with ⟨C,⟨hC,hslot,_⟩,hbind⟩ | ⟨_,_,_,_,_,o,ho,hid,hcut⟩
     · exact empty C hC hslot hbind
     · exact (not_lt_of_ge (late o ho hid)) hcut

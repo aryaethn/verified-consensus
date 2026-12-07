@@ -181,13 +181,16 @@ theorem walk_extends_full_ancestor (t : Time) (hs : sp.slot t = 3) :
     rw [anchor_root sp (unlock_locks sp rfl _ _ _ _), hs,
       show (Φ sp).tree.ncard = 2 from Set.ncard_pair (B_ne_D sp)]
     rw [show (⟨(Φ sp).F.root, .pending⟩ : Node) = ⟨1, .pending⟩ from rfl, beacon_B]
-    refine headWalk_BD sp _ _ _ _ _ _ ⟨?_, Or.inl (Or.inl rfl), Or.inl rfl⟩ (fun h => ?_)
-      ⟨?_, Or.inl (Or.inl rfl), Or.inl rfl⟩ ⟨?_, Or.inl (Or.inl rfl), Or.inl rfl⟩ ?_
+    refine headWalk_BD sp _ _ _ _ _ _ ⟨Or.inl ⟨?_, Or.inl (Or.inl rfl)⟩, Or.inl rfl⟩ (fun h => ?_)
+      ⟨Or.inl ⟨?_, Or.inl (Or.inl rfl)⟩, Or.inl rfl⟩
+      ⟨Or.inl ⟨?_, Or.inl (Or.inl rfl)⟩, Or.inl rfl⟩ ?_
     · rw [ite_eq_left (Or.inl rfl)]
       exact ⟨B sp, B_viable sp, rfl, Or.inr ⟨fun _ => ready_B sp,
         Or.inr ⟨D sp, D_viable sp, binds_BD sp⟩⟩⟩
-    · obtain ⟨⟨X, hX, hr, hrest⟩, -⟩ := h
-      rw [ite_eq_left (Or.inl rfl)] at hX
+    · obtain ⟨X, hX, hr, hrest⟩ : AC.domain sp _ (Φ sp) (Φ sp).tree _ := by
+        rcases h.1 with ⟨hd, -⟩ | ⟨-, -, -, hd⟩
+        · rwa [ite_eq_left (Or.inl rfl)] at hd
+        · exact hd
       rcases (mem_tree sp).1 hX.1 with rfl | rfl
       · rcases hrest with hp | ⟨-, hh | ⟨C, hC, hb⟩⟩
         · cases hp
@@ -268,9 +271,11 @@ theorem walk_without_envelope_binds_empty (t : Time) (hs : sp.slot t = 3) :
     rw [anchor_root sp (unlock_locks sp rfl _ _ _ _), hs,
       show (Φ0 sp).tree.ncard = 1 from Set.ncard_singleton _]
     rw [show (⟨(Φ0 sp).F.root, .pending⟩ : Node) = ⟨1, .pending⟩ from rfl, beacon_B0]
-    refine headWalk_B0 sp _ _ _ _ _ _ (fun h => ?_) ⟨?_, Or.inl (Or.inl rfl), Or.inl rfl⟩
-    · obtain ⟨⟨X, hX, -, hrest⟩, -⟩ := h
-      rw [ite_eq_left (Or.inl rfl)] at hX
+    refine headWalk_B0 sp _ _ _ _ _ _ (fun h => ?_) ⟨Or.inl ⟨?_, Or.inl (Or.inl rfl)⟩, Or.inl rfl⟩
+    · obtain ⟨X, hX, -, hrest⟩ : AC.domain sp _ (Φ0 sp) (Φ0 sp).tree _ := by
+        rcases h.1 with ⟨hd, -⟩ | ⟨-, -, -, hd⟩
+        · rwa [ite_eq_left (Or.inl rfl)] at hd
+        · exact hd
       rw [(mem_tree0 sp).1 hX.1] at hrest
       rcases hrest with hp | ⟨hr, -⟩
       · cases hp

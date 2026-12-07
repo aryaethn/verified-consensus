@@ -341,7 +341,7 @@ theorem walk_proposer_cover (hTree : Φ.tree.Finite)
     exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hB
   · rw [← ha] at h
     exact headWalk_cover_node hTree hRoot hb hbs hst S hS hCount
-      (fun x hx => ⟨hDom x hx, trivial, trivial⟩) hB h
+      (fun x hx => ⟨Or.inl ⟨hDom x hx, trivial⟩, trivial⟩) hB h
 
 end AC
 

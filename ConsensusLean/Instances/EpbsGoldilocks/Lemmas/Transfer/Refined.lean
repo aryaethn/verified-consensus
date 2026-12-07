@@ -1357,6 +1357,8 @@ theorem old_child_gate_false_of_proposer_tip {sp : Goldilocks.AC.ACParams}
   change some _ = p.walkDomain at hD
   rw [hd] at hD
   obtain ⟨ha, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  beta_reduce at hdom
+  rw [ha] at hdom
   change AC.views sp P p.frame p.time true = p.heads at hHeads
   rw [ha, hdom, hHeads] at hTip hBind
   simp only [Bool.false_eq_true, ite_false] at hTip hBind
@@ -1819,7 +1821,8 @@ theorem proposer_pending_domain_of_viableTree {sp : Goldilocks.AC.ACParams} {q :
   rw [hd] at hD
   obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
   rw [← hdom]
-  simp only [true_or, ite_true, and_true]
+  refine ⟨Or.inl ⟨?_, by simp⟩, by simp⟩
+  simp only [true_or, ite_true]
   exact ⟨C, hC, rfl, Or.inl rfl⟩
 
 /-- A PENDING node in the recorded voter domain has a viable descendant in its frame.
@@ -1836,7 +1839,7 @@ theorem voter_pending_viableTree {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
   rw [hd] at hD
   obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
   rw [← hdom] at hDom
-  obtain ⟨B, hB, hBr, _⟩ := hDom.1
+  obtain ⟨B, hB, hBr, _⟩ := (hDom.1.resolve_right fun h => h.2.1 rfl).1
   have hBT : B ∈ q.frame.viableTree q.frame.tree := by
     refine viableTree_mono ?_ hB
     split
@@ -2031,6 +2034,8 @@ theorem proposer_edge_best {sp : Goldilocks.AC.ACParams} {p : Tally sp.n}
   change some _ = p.walkDomain at hD
   rw [hd] at hD
   obtain ⟨ha, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  beta_reduce at hdom
+  rw [ha] at hdom
   change AC.views sp P p.frame p.time true = p.heads at hHeads
   rw [ha, hdom, hHeads] at hTip
   simp only [Bool.false_eq_true, ite_false] at hTip
@@ -2597,7 +2602,7 @@ theorem recorded_proposer_tip_of_binding {V : Type} [Fintype V] [DecidableEq V]
       have hdom := congrArg Prod.snd (Option.some.inj he)
       dsimp only [Prod.snd] at hdom
       rw [← hdom]
-      exact ⟨⟨R, hV, rfl, Or.inr ⟨nofun, hEmpty hu⟩⟩, Or.inl (Or.inl rfl), Or.inl rfl⟩
+      exact ⟨Or.inl ⟨⟨R, hV, rfl, Or.inr ⟨nofun, hEmpty hu⟩⟩, Or.inl (Or.inl rfl)⟩, Or.inl rfl⟩
     have hs : R.slot < sp.slot p.time := by
       rw [ht, slot_at_start r _ (k + 1), ← hQs]
       exact hBind.2.1

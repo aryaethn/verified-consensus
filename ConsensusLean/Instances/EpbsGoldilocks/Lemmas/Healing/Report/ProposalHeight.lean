@@ -470,7 +470,9 @@ theorem proposal_read_walk_parent_viable_of_F {ep : EpbsParams} {V : Type} [Fint
     (Set.ncard_le_ncard Set.inter_subset_left hf)
   have he : (AC.walk sp A Φ t true).2.1.root = W.root := by
     unfold AC.walk
-    simp only [Bool.false_eq_true, ite_false, true_or, and_true, ite_true]
+    simp only [Bool.false_eq_true, ite_false, true_or, and_true, ite_true,
+      show ∀ p q r s : Prop, (p ∨ q ∧ r ∧ s ∧ p) = p from fun _ _ _ _ =>
+        propext (or_iff_left_of_imp fun h => h.2.2.2)]
     exact hWr
   change AC.beacon sp Φ (AC.walk sp A Φ t true).2.1 ∈ Φ.viableHeads
   rw [beacon_of_root sp hco.1 (show W ∈ Φ.tree from by

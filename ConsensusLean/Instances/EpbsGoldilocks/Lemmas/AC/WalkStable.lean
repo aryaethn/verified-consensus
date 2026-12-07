@@ -330,9 +330,9 @@ theorem walk_head_agree {A B : State sp.n} {Xr : Nat}
   rw [hV, ha, hsc, hS]
   refine headWalk_congr (Xr := Xr) ?_ ?_ hX _ _ _ ?_
   · intro x hx
-    refine and_congr (domain_agree hE hO _ x hx) (and_congr ?_ ?_)
-    · rw [targetStamp_agree hE hblk x hx]
-    · exact freshFullReady_agree hE hO hblk hrc _ x hx
+    have he : (⟨x.root, .empty⟩ : Node) ≠ ⟨Xr, .full⟩ := by simp
+    simp only [domain_agree hE hO _ x hx, domain_agree hE hO _ _ he,
+      targetStamp_agree hE hblk x hx, freshFullReady_agree hE hO hblk hrc _ x hx]
   · intro C hC
     unfold FullHeld
     refine exists_congr fun P => ?_

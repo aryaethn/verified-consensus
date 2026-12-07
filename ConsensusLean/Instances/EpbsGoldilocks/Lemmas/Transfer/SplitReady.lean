@@ -280,8 +280,30 @@ theorem freshFullReady_of_walkInput {sp : Goldilocks.AC.ACParams} {q : Tally sp.
     Prod.mk.injEq] at h1
   obtain ⟨-, rfl⟩ := h1
   obtain ⟨-, h⟩ := hx
+  simp only [Bool.false_eq_true, false_or] at h
+  rcases h with h | ⟨-, hf, hn⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨hf, by simpa [AC.walk] using hn⟩
+
+/-- **An EMPTY binding by a viable current-slot child is in the voter walk's selected domain.**
+The selected tree contains every ancestor of a current-slot block, so `⟨B, EMPTY⟩` is in the
+domain over it when its binding child `C` is a viable head of the cast's slot. -/
+theorem empty_domain_of_viable_child {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {B C : Beacon sp.n} (hB : B ∈ Φ.tree) (hC : C ∈ Φ.tree)
+    (hBC : ChildBinds B C .empty) (hCs : C.slot = sp.slot t) (hCv : C ∈ Φ.viableHeads)
+    (hFB : Φ.Anc Φ.F B) :
+    AC.domain sp A Φ (AC.walk sp A Φ t false).2.2.dom ⟨B.root, .empty⟩ := by
+  classical
+  have hBCa : Φ.Anc B C := Relation.ReflTransGen.single ⟨hB, hC, hBC.1⟩
+  have generic : ∀ S : Set (Beacon sp.n), B ∈ S → C ∈ S → AC.domain sp A Φ S ⟨B.root, .empty⟩ := by
+    intro S hBS hCS
+    have hBv : B ∈ Φ.viableTree S := ⟨hBS, hFB, C, hCS, hCv, hBCa⟩
+    have hCv' : C ∈ Φ.viableTree S := ⟨hCS, hFB.trans hBCa, C, hCS, hCv, .refl⟩
+    exact ⟨B, hBv, rfl, Or.inr ⟨fun h => (by cases h), Or.inr ⟨C, hCv', hBC⟩⟩⟩
   simp only [AC.walk]
-  simpa using h
+  split
+  · exact generic _ hB hC
+  · exact generic _ ⟨hB, Or.inr ⟨C, hC, hCs, hBCa⟩⟩ ⟨hC, Or.inr ⟨C, hC, hCs, .refl⟩⟩
 
 /-- **No proposal binds a fresh rival FULL.** With `Q` the only beacon of slot `k + 1` in the
 frame and `B` of slot `k` bound EMPTY by a child `C`, no unique slot-`k+1` proposal binds `B`
@@ -569,11 +591,18 @@ theorem freshFull_proposalReady (hv : (epbsSystem ep V).Valid r)
     (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (hB : B ∈ q.frame.tree) (hBc : B.slot = k) (hCt : C ∈ q.frame.tree)
-    (hBC : ChildBinds B C .empty) (hd : dq ⟨B.root, .full⟩) :
+    (hBC : ChildBinds B C .empty) (hd : dq ⟨B.root, .full⟩)
+    (hQv : Q ∈ q.frame.viableHeads) (hFB : q.frame.Anc q.frame.F B) :
     let P := eraseState (proposalRead ep r i (r.2.key Cp.proposer)
       (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
     ReadyPayload B P.holds P.sampled id := by
-  have hfr := freshFullReady_of_walkInput hA hq hd B hB (by rw [hqs, hBc]) rfl
+  have hCk : C.slot = k + 1 := le_antisymm (hSlots C hCt) (by have := hBC.2.1; omega)
+  have hCQ : C = Q := hUnique C hCt hCk
+  rcases freshFullReady_of_walkInput hA hq hd with hfr | ⟨-, hnE⟩
+  swap
+  · exact (hnE (empty_domain_of_viable_child hB hCt hBC (hCk.trans hqs.symm) (hCQ ▸ hQv)
+      hFB)).elim
+  have hfr := hfr B hB (by rw [hqs, hBc]) rfl
   rw [hqs] at hfr
   rcases hfr with hfb | ⟨-, E, hE, hEb, hEt, o, ho, hoid, hot⟩
   · exact absurd hfb (not_fullBound_of_empty_child hBc hCt hBC hSlots hUnique)
@@ -635,7 +664,8 @@ theorem splitF_fresh (hv : (epbsSystem ep V).Valid r)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (G : Beacon (Fintype.card V) → Prop)
     (hG : ∀ B ∈ q.frame.tree, G B →
-      B.slot = k ∨ PayloadSample r avail B (4 * r.1.ΔAC * k + 3 * r.1.ΔAC)) :
+      B.slot = k ∨ PayloadSample r avail B (4 * r.1.ΔAC * k + 3 * r.1.ΔAC))
+    (hRootedQ : ∀ X ∈ q.frame.tree, q.frame.Anc q.frame.F X) (hQv : Q ∈ q.frame.viableHeads) :
     ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
       Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       dq ⟨B.root, .full⟩ → G B → dp ⟨B.root, .full⟩ := by
@@ -645,7 +675,7 @@ theorem splitF_fresh (hv : (epbsSystem ep V).Valid r)
   rcases hG B hB hGB with hBs | hsam
   · subst P
     exact freshFull_proposalReady hv hS hSS hnet hC hCs hy hz hg hrs hAwake hjl hyj hAE hAO hqs
-      hA hq hSlots hUnique hB hBs hCc hBC hd
+      hA hq hSlots hUnique hB hBs hCc hBC hd hQv (hRootedQ B hB)
   have hk0 : (0 : Time) ≤ 4 * r.1.ΔAC * k :=
     Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
   have hT : 4 * r.1.ΔAC * k + 3 * r.1.ΔAC + r.1.ΔAC = 4 * r.1.ΔAC * (k + 1 : Nat) := by

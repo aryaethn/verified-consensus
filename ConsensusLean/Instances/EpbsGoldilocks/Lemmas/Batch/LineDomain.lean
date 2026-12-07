@@ -123,7 +123,7 @@ theorem walkDomain_of_line (hTree : Φ.tree.Finite)
   obtain ⟨-, rfl⟩ := hd
   have hrdy (B : Beacon sp.n) (hB : B ∈ Φ.tree)
       (h : Extends Φ ⟨B.root, .full⟩ ⟨b.root, .pending⟩) := (hFull B hB h).1
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨Or.inl ⟨?_, ?_⟩, ?_⟩
   · split
     · exact domain_of_line hTree hRoot hF hb
         (fun B hB hFB hBb => viableTree_mono (fun _ h => h.1) (hLine B hB hFB hBb))
@@ -141,8 +141,8 @@ theorem walkDomain_of_line (hTree : Φ.tree.Finite)
       have hx : x = ⟨B.root, .full⟩ := by
         cases x; simp only [Node.mk.injEq] at hBr hs ⊢; exact ⟨hBr.symm, hs⟩
       subst hx
-      exact Or.inr (Or.inr (hFull B hB hxb).2.2)
-    · refine Or.inr (Or.inr fun B _ _ hxB => (hs ?_).elim)
+      exact Or.inr (Or.inr (Or.inl (hFull B hB hxb).2.2))
+    · refine Or.inr (Or.inr (Or.inl fun B _ _ hxB => (hs ?_).elim))
       rw [hxB]
 
 /-- **The voter's walk domain holds the line after an FG reset.** The S4 domain hypothesis at an

@@ -214,11 +214,18 @@ theorem freshFull_proposalReady_of_service (hv : (epbsSystem ep V).Valid r)
     (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (hB : B ∈ q.frame.tree) (hBc : B.slot = k) (hCt : C ∈ q.frame.tree)
-    (hBC : ChildBinds B C .empty) (hd : dq ⟨B.root, .full⟩) :
+    (hBC : ChildBinds B C .empty) (hd : dq ⟨B.root, .full⟩)
+    (hQv : Q ∈ q.frame.viableHeads) (hFB : q.frame.Anc q.frame.F B) :
     let P := eraseState (proposalRead ep r i (r.2.key Cp.proposer)
       (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
     ReadyPayload B P.holds P.sampled id := by
-  have hfr := freshFullReady_of_walkInput hA hq hd B hB (by rw [hqs, hBc]) rfl
+  have hCk : C.slot = k + 1 := le_antisymm (hSlots C hCt) (by have := hBC.2.1; omega)
+  have hCQ : C = Q := hUnique C hCt hCk
+  rcases freshFullReady_of_walkInput hA hq hd with hfr | ⟨-, hnE⟩
+  swap
+  · exact (hnE (empty_domain_of_viable_child hB hCt hBC (hCk.trans hqs.symm) (hCQ ▸ hQv)
+      hFB)).elim
+  have hfr := hfr B hB (by rw [hqs, hBc]) rfl
   rw [hqs] at hfr
   rcases hfr with hfb | ⟨-, E, hE, hEb, hEt, o, ho, hoid, hot⟩
   · exact absurd hfb (not_fullBound_of_empty_child hBc hCt hBC hSlots hUnique)
@@ -370,10 +377,17 @@ theorem deadlineSplits_sleepy (mem : SleepyDeadlineFamily ep V DeadlineCastMem)
   have hViableBack : ViableBack p q k
       (if q.frame.F ∈ p.frame.tree then q.frame.F else p.frame.F) :=
     fun X hX hXs _ => hViable X hX hXs
+  have lineV C D (hC : C ∈ q.frame.tree) (hD : D ∈ q.frame.tree) {st : Status}
+      (hCD : ChildBinds C D st)
+      (hDQ : Extends q.frame ⟨D.root, .pending⟩ ⟨Q.root, .pending⟩) :
+      C ∈ q.frame.viableTree (castWalkSet A q) :=
+    castViable_of_anc_current hC hMem (hTime.trans hk.symm).symm (hFQ.rooted.2 C hC)
+      ((Relation.ReflTransGen.single ⟨hC, hD, hCD.1⟩).trans (anc D hD hDQ)) hQV
+      ⟨hMem, Or.inr ⟨Q, hMem, (hTime.trans hk.symm).symm, .refl⟩⟩ .refl
   refine ⟨fun C D hC hD hCD hPath hDQ hd hCs _ => ?_, fun C D hC hD hCD hPath hDQ hd => ?_⟩
   · refine split_rival_of_subset hP hA hPd hQd hFQ.coherent hFP.rooted.2 hShare hViableBack hRawS
       hNe hSlots hUnique hC hD (deadline_split_floor' hFP hFQ hSlotsP hSub hAp hC hPath) hCD
-      (anc D hD hDQ) (by decide) (by decide) hd fun _ _ _ => ?_
+      (anc D hD hDQ) (by decide) (by decide) hd (lineV C D hC hD hCD hDQ) fun _ _ _ => ?_
     -- the fresh FULL rival is ready at the proposal's read
     obtain ⟨ev, hev, het⟩ := cast_event r hv hq hh
     have hjl := (List.getElem?_eq_some_iff.mp hev).1
@@ -408,10 +422,11 @@ theorem deadlineSplits_sleepy (mem : SleepyDeadlineFamily ep V DeadlineCastMem)
         linarith) (by linarith)
     exact freshFull_proposalReady_of_service hv hAdm.2.2.1 hAdm.2.2.2 hsvc hQP hk hyi
       ⟨idx, e, ℓ, he, hℓ⟩ hrs hAwake hjl (htime.symm ▸ hy) hAE hAO (hTime) hA hQd hSlots hUnique
-      hC hCs hD hCD hd
+      hC hCs hD hCD hd hQV (hFQ.rooted.2 C hC)
   · exact split_rival_of_subset hP hA hPd hQd hFQ.coherent hFP.rooted.2 hShare hViableBack hRawS
       hNe hSlots hUnique hC hD (deadline_split_floor' hFP hFQ hSlotsP hSub hAp hC hPath) hCD
-      (anc D hD hDQ) (by decide) (by decide) hd (fun _ _ h => by cases h)
+      (anc D hD hDQ) (by decide) (by decide) hd (lineV C D hC hD hCD hDQ)
+      (fun _ _ h => by cases h)
 
 end Consensus.EpbsGoldilocks
 

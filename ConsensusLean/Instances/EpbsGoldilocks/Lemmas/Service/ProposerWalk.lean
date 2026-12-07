@@ -41,6 +41,7 @@ theorem proposer_walk_head_eq {p : Tally sp.n} {A : State sp.n} (hA : WalkInput 
   refine ⟨hV.symm, h1.symm, fun x => ?_, ?_⟩
   · subst h2
     simp only [true_or, ite_true, and_true]
+    exact ⟨fun h => h.elim id (fun h => h.2.2.2), Or.inl⟩
   · subst h1 h2
     rw [← hV]
     rfl

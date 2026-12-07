@@ -283,7 +283,7 @@ theorem tryHead_carry_of_anchor (hTree : Φ.tree.Finite)
       hDom' x (hAnch x (root_of_extends_left ⟨b, hb, rfl⟩ hx)) hx
     have hroot := anchor_root (sp := sp) (A := unlock sp A Φ t (views sp A Φ t false)
       (sp.slot t - 1)) (t := t) hF
-    generalize anchor sp (unlock sp A Φ t _ _) Φ t = a at hAnchor hroot ⊢
+    generalize anchor sp (unlock sp A Φ t _ _) Φ t = a at hAnchor hroot hDom ⊢
     obtain ⟨hB, hBr⟩ := beacon_spec (sp := sp) hroot
     have ha : (⟨(beacon sp Φ a).root, a.status⟩ : Node) = a := by rw [hBr]
     rcases hAnchor with h | h

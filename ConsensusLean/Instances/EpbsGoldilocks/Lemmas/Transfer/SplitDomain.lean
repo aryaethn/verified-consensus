@@ -108,11 +108,12 @@ theorem domain_of_walkInput {sp : Goldilocks.AC.ACParams} {q : Tally sp.n} {A : 
   simp only [AC.walk, List.head?_cons, Option.bind_some, Option.some.injEq,
     Prod.mk.injEq] at h1
   obtain ⟨-, rfl⟩ := h1
-  obtain ⟨hdom, -⟩ := hx
-  refine ⟨_, ?_, hdom⟩
-  split
-  · exact subset_rfl
-  · exact fun B hB => hB.1
+  rcases hx.1 with ⟨hdom, -⟩ | ⟨-, -, -, hdom⟩
+  · refine ⟨_, ?_, hdom⟩
+    split
+    · exact subset_rfl
+    · exact fun B hB => hB.1
+  · exact ⟨_, subset_rfl, hdom⟩
 
 /-- The proposer's recorded domain contains its unrestricted walk domain. -/
 theorem dp_of_domain {sp : Goldilocks.AC.ACParams} {p : Tally sp.n} {P : State sp.n}
@@ -124,8 +125,7 @@ theorem dp_of_domain {sp : Goldilocks.AC.ACParams} {p : Tally sp.n} {P : State s
   simp only [AC.walk, List.head?_cons, Option.bind_some, Option.some.injEq,
     Prod.mk.injEq] at h1
   obtain ⟨-, rfl⟩ := h1
-  refine ⟨?_, by simp, by simp⟩
-  simpa using hx
+  exact ⟨Or.inl ⟨by simpa using hx, by simp⟩, by simp⟩
 
 /-- The binding edge's child on the proposal's line is an ancestor of the proposal. -/
 private theorem anc_of_line {n : Nat} {Φ : Frame n}

@@ -157,10 +157,11 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
       · exact fun h => (lt_irrefl _) h.2.1
     have hc : chooseStatus Φ ⟨G1.root, .pending⟩ (sp1.slot 8) G1 V
         (AC.splitCount sp1 A Φ (sp1.slot 8) true G1)
-        (fun x => AC.domain sp1 A Φ Φ.tree x ∧ True ∧ True)
+        (fun x => (AC.domain sp1 A Φ Φ.tree x ∧ True ∨ x.root = G1.root ∧ x.status ≠ .pending ∧
+          G1 ∉ Goldilocks.Frame.viableTree Φ Φ.tree ∧ AC.domain sp1 A Φ Φ.tree x) ∧ True)
         A.holds id ≠ .full := by
       intro h
-      obtain ⟨C, _, hc⟩ := (chooseStatus_full_mem_domain h).1
+      obtain ⟨C, _, hc⟩ := (chooseStatus_full_mem_domain h).1.elim (·.1) (·.2.2.2)
       obtain ⟨E, ⟨t, ht⟩, _, _⟩ := (hc.2.resolve_left (by decide)).1 rfl
       rw [show A.envelopes = [] from hread.2.1] at ht
       exact List.not_mem_nil ht
@@ -222,11 +223,14 @@ private theorem noSampleWait (A : State sp1.n) (Φ : Frame sp1.n) (i : Fin sp1.n
       List.not_mem_nil, false_and, exists_false, Confirmation.deepest, hf]
     simp only [dite_false, Option.getD_none, hg ⟨G1.root, .pending⟩ rfl]
     generalize Φ.tree.ncard = fuel
-    have hsplit {S : Set Blk} {p : Node → Prop} {V P votes} :
+    have hsplit {S S' : Set Blk} {p r₁ r₂ r₃ t : Node → Prop} {V P votes} :
         chooseStatus Φ ⟨G1.root,.pending⟩ (sp1.slot 4) G1 V P
-          (fun x => AC.domain sp1 A Φ S x ∧ p x) A.holds id votes ≠ .full := by
+          (fun x => (AC.domain sp1 A Φ S x ∧ p x ∨
+            r₁ x ∧ r₂ x ∧ r₃ x ∧ AC.domain sp1 A Φ S' x) ∧ t x)
+          A.holds id votes ≠ .full := by
       intro hsel
-      obtain ⟨⟨C, _, _, h⟩, _⟩ := chooseStatus_full_mem_domain hsel
+      obtain ⟨_, C, _, _, h⟩ : ∃ S, AC.domain sp1 A Φ S _ :=
+        (chooseStatus_full_mem_domain hsel).1.elim (fun h => ⟨_, h.1⟩) (fun h => ⟨_, h.2.2.2⟩)
       obtain ⟨P, _, _, u, hu⟩ := (h.resolve_left (by decide)).1 rfl
       rw [show A.observations = [] from ho] at hu; cases hu
     have hn (C : Blk) (hc : C ∈ Φ.tree) {st : Status} (hs : st ≠ .full) : ¬ ChildBinds G1 C st := by
@@ -306,15 +310,19 @@ theorem fullHeld_direct_tie_nonviable :
     simp only [Bool.false_eq_true, ite_false, true_or, ite_true]
     rw [show sp1.slot 4 - 1 = 0 from rfl, ha, hg ⟨G1.root, .pending⟩ rfl]
     generalize oneFrame.tree.ncard = fuel
-    let dom := fun x => AC.domain sp1 T oneFrame oneFrame.tree x ∧ True ∧ True
+    let dom := fun x => (AC.domain sp1 T oneFrame oneFrame.tree x ∧ True ∨ x.root = G1.root ∧
+      x.status ≠ .pending ∧ G1 ∉ Goldilocks.Frame.viableTree oneFrame oneFrame.tree ∧
+      AC.domain sp1 T oneFrame oneFrame.tree x) ∧ True
     have nf : ¬ dom ⟨G1.root, .full⟩ := by
-      rintro ⟨⟨C, _, _, hor⟩, _⟩
+      intro h
+      obtain ⟨C, _, _, hor⟩ := h.1.elim (·.1) (·.2.2.2)
       obtain ⟨P, _, _, τ, hm⟩ := (hor.resolve_left (by decide)).1 rfl
       have ho : T.observations = [] := by
         change S.observations = []; rw [hS]; exact hs.2.2.2.1.trans hu.2.2.2.1
       rw [ho] at hm; cases hm
     have ne : ¬ dom ⟨G1.root, .empty⟩ := by
-      rintro ⟨⟨C, hC, hr, hor⟩, _⟩
+      intro h
+      obtain ⟨C, hC, hr, hor⟩ := h.1.elim (·.1) (·.2.2.2)
       rcases member_one hC.1 with rfl | rfl
       · exact (by decide : fullChild.root ≠ G1.root) hr
       rcases (hor.resolve_left (by decide)).2 with h | ⟨D, hD, bind⟩

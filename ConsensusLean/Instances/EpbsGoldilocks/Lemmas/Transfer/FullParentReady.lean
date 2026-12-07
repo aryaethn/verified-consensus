@@ -451,7 +451,8 @@ theorem deadline_splits_of_castState (hv : (epbsSystem ep V).Valid r)
     hSlots hUnique ?_ ?_ hOlder
   · intro B C hB hC hBC hd hBs
     exact freshFull_proposalReady hv hS hSS hnet hQ.1 hQs hyi (hle.trans hz) hg hrs hAwake hj
-      (htime.symm ▸ hy) hAE hAO (hTime.trans hQs) hA hQd hSlots hUnique hB hBs hC hBC hd
+      (htime.symm ▸ hy) hAE hAO (hTime.trans hQs) hA hQd hSlots hUnique hB hBs hC hBC hd hQV
+      (hFrameQ.rooted.2 B hB)
   · exact fun _ _ hB hC hBC => proposalRead_childReady hQ.1 hQs (hpFrame ▸ hB) (hpFrame ▸ hC) hBC
 
 open Classical in
@@ -575,8 +576,8 @@ theorem deadline_splitF_of_relay (hv : (epbsSystem ep V).Valid r)
     (hpk : p.kind = .proposer) (hq : q ∈ Reads.talliesAt r y j)
     {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
     (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
-    (hMem : Q ∈ q.frame.tree) (hFrameP : Goldilocks.FrameOK p.frame)
-    (hFrameQ : Goldilocks.FrameOK q.frame)
+    (hMem : Q ∈ q.frame.tree) (hQV : Q ∈ q.frame.viableHeads)
+    (hFrameP : Goldilocks.FrameOK p.frame) (hFrameQ : Goldilocks.FrameOK q.frame)
     (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     {A : State (Fintype.card V)} (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A)
@@ -620,7 +621,7 @@ theorem deadline_splitF_of_relay (hv : (epbsSystem ep V).Valid r)
     (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs)
   have hFresh := splitF_fresh hv hS hSS hnet hQ.1 hQs hyi hz hg hrs hAwake hj hyj rfl hAE hAO hqSlot
     hP hA hPd hQd hMem hFrameQ.coherent.1 hCastBound hFrameP.rooted.2 hTree hViable hSlots
-    hUnique (fun B => B.slot = k) (fun _ _ hBs => Or.inl hBs)
+    hUnique (fun B => B.slot = k) (fun _ _ hBs => Or.inl hBs) hFrameQ.rooted.2 hQV
   obtain ⟨-, hpFrame, -, -, -, -⟩ := proposed_read_walk r hQs hQ.1 hp hpk
   have hChild := splitF_of_full_child hP hA hPd hQd hMem hFrameQ.coherent.1 hCastBound
     hFrameP.rooted.2 hTree hViable hSlots hUnique
@@ -730,7 +731,7 @@ theorem deadline_walk_of_proposer_replay_of_relay {g z : Time} (hr : HealthyRun 
   refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd, fun hV hL hS hC hE hOlder => ?_⟩
   have hSplitF := deadline_splitF_of_relay hv hadm.2.2.1 hadm.2.2.2 hnet hQ hQs
     (hit.symm ▸ hTime.trans hz) ((le_max_left g 0).trans (hg.trans hgF))
-    (fun l _ hl => (hRestart _ l hl).trans hgF) hAwake hp hpk hq hh hs ht hy hMem hFrameP hFrameQ
+    (fun l _ hl => (hRestart _ l hl).trans hgF) hAwake hp hpk hq hh hs ht hy hMem hV hFrameP hFrameQ
     hTree hViable hA hAE hAO hPd hQd hOlder
   exact hReplay hV hL hS hC hE hSplitF hSplitE hFrozen hLive
 
