@@ -2641,8 +2641,7 @@ about = "runs (Trace NodeState, Node.LocalRun), premises, outputs, the concrete 
 [[layer]]
 name = "Instances.Goldilocks.AsChainShape"
 prefixes = ["ConsensusLean.Instances.Goldilocks.AsChainShape",
-         "ConsensusLean.Instances.Goldilocks.NodeAsChainShape",
-         "ConsensusLean.Instances.Goldilocks.DynastyAsChainShape"]
+         "ConsensusLean.Instances.Goldilocks.NodeAsChainShape"]
 expose = true
 allow = ["Init",
          "ToMathlib",
