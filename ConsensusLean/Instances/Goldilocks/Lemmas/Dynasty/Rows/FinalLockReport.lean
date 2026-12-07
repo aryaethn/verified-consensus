@@ -95,6 +95,74 @@ theorem final_high_above_unanimous (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hrun.time_nonneg k) hkd (fun _ hq => hrun.time_mono hq.le) hy hX (hSP.trans hPX)
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **Finality below a compatible block, or an earlier strictly higher report above it.** At a
+bounded cut `j` of a node honest at it, a block `Z` compatible with the finalized block is above
+it, or a node honest at the horizon reports a block above `Z` before `j`, held in its store and
+strictly higher than `Z` there: a finalized block strictly above `Z` is the target of an honest
+finalization row, whose signer reported higher first. -/
+theorem final_finality_below_or_higher_report_of_compatible (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    (hjd : Q.trace.time j ≤ Q.deadline)
+    {Z : Blk Q.params}
+    (hcompZ : Compatible (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) (Q.trace.state y j).fg.F Z) :
+    Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
+        (Q.trace.state y j).fg.F Z ∨
+      ∃ z r' e C, Q.run.2.key z ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r')) ∧ r' < j ∧
+        AC.ToFGAt Q.trace.projAC z r' e C ∧ C ∈ (Q.trace.state z r').fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) Z C ∧
+        ((Q.trace.state z r').fg.σ Z.root).h < ((Q.trace.state z r').fg.σ C.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let U := Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+  have hbh := Q.deadline_bounded
+  have hR := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have hrun := hR.toLocalRun
+  have hm := hrun.time_mono
+  have hU :=
+    (projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision).localRun.coherent
+  have Gall : Generic.HeldStoreGeometry Q.run.2.horizon Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) :=
+    heldStoreGeometry S policy Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
+  have srcAll := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+    (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.run.2.horizon
+  have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have ht0 := hrun.time_nonneg j
+  have hle : ∀ q < j, Q.trace.time q ≤ Q.trace.time j := fun _ hq => hm hq.le
+  have hjh := hjd.trans hbh
+  rcases hcompZ with h | hOF
+  · exact Or.inl h
+  by_cases he : Z = (Q.trace.state y j).fg.F
+  · exact Or.inl (he ▸ .refl)
+  refine Or.inr ?_
+  obtain ⟨hFt, -⟩ := Gall.cache y j _ ht0 hjh hle hy
+  -- finality is not genesis: genesis has no strict ancestor
+  have hng : (Q.trace.state y j).fg.F.root ≠ S.genesisRoot := by
+    intro hg
+    have hgen := (Gall.genesis y j _ ht0 hjh hle hy).1
+    have hFg := hU.1 ⟨y, j, _, ht0, hle, hy, hFt⟩ ⟨y, j, _, ht0, hle, hy, hgen⟩ hg
+    rcases Relation.ReflTransGen.cases_tail hOF with heq | ⟨Y, _, hY⟩
+    · exact he heq.symm
+    · rw [hFg] at hY
+      exact absurd hY.2.2 (by simp [Params.genesisBlock])
+  -- a finalization row of the cache, signed by a validator honest at the horizon
+  obtain ⟨W, hW, att, ha, hav, haT⟩ := native_cache_honest_row S (cfg.policies M) Q.run Q.hn
+    Q.valid Q.observationBudget.1 y j (Q.trace.time j) ht0
+    (fun q hq => by simpa only [projectedTrace_time] using hle q hq) hy (Or.inr rfl) hng
+  have havh : Q.run.2.key att.val ∉ Q.run.2.faultyAt Q.run.2.horizon := hav
+  obtain ⟨q, hqj, hs, hvq, -, -, -⟩ := Generic.selected_observed_row_entry_of_geometry Gall
+    srcAll hU hr ht0 hjh le_rfl hle hy hFt hW ha haT havh
+  have hqh : Q.trace.time q ≤ Q.run.2.horizon := (hle q hqj).trans hjh
+  obtain ⟨i, hiq, hti, D, hrep, hDt, hOD, hlt⟩ := Generic.selected_report_above_signed_target
+    Gall srcAll hr hU hvq hqh hs ⟨y, j, _, ht0, hle, hy, hFt⟩ haT hOF he
+  obtain ⟨e, hto⟩ := (Generic.reportAt_iff_toFGAtWith hR (hti ▸ hvq)).mp hrep
+  refine ⟨att.val, i, e, D, ?_, hiq.trans hqj, hto, hDt, hOD, hlt⟩
+  intro hf
+  exact havh (Q.run.2.faultyAt_mono (max_le ((final_cutZ_snapshot Q).2.2.1.trans hbh)
+    ((hm (hiq.trans hqj).le).trans hjh)) hf)
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **Finality is below a block under a high origin, or an earlier report is strictly higher
 above it.** At a bounded cut `j` of a node honest at it, in quarantine or under the
 high-source cover, the finalized block is below every block `Z` under a bounded high origin `O`
@@ -151,36 +219,7 @@ theorem final_finality_below_or_higher_report_of_origin_anc (Q : FinalQueryAt S 
     rcases hcomp with h | h
     · exact Anc.total hU h hZO
     · exact Or.inr (hZO.trans h)
-  rcases hcompZ with h | hOF
-  · exact Or.inl h
-  by_cases he : Z = (Q.trace.state y j).fg.F
-  · exact Or.inl (he ▸ .refl)
-  refine Or.inr ?_
-  obtain ⟨hFt, -⟩ := Gall.cache y j _ ht0 hjh hle hy
-  -- finality is not genesis: genesis has no strict ancestor
-  have hng : (Q.trace.state y j).fg.F.root ≠ S.genesisRoot := by
-    intro hg
-    have hgen := (Gall.genesis y j _ ht0 hjh hle hy).1
-    have hFg := hU.1 ⟨y, j, _, ht0, hle, hy, hFt⟩ ⟨y, j, _, ht0, hle, hy, hgen⟩ hg
-    rcases Relation.ReflTransGen.cases_tail hOF with heq | ⟨Y, _, hY⟩
-    · exact he heq.symm
-    · rw [hFg] at hY
-      exact absurd hY.2.2 (by simp [Params.genesisBlock])
-  -- a finalization row of the cache, signed by a validator honest at the horizon
-  obtain ⟨W, hW, att, ha, hav, haT⟩ := native_cache_honest_row S (cfg.policies M) Q.run Q.hn
-    Q.valid Q.observationBudget.1 y j (Q.trace.time j) ht0
-    (fun q hq => by simpa only [projectedTrace_time] using hle q hq) hy (Or.inr rfl) hng
-  have havh : Q.run.2.key att.val ∉ Q.run.2.faultyAt Q.run.2.horizon := hav
-  obtain ⟨q, hqj, hs, hvq, -, -, -⟩ := Generic.selected_observed_row_entry_of_geometry Gall
-    srcAll hU hr ht0 hjh le_rfl hle hy hFt hW ha haT havh
-  have hqh : Q.trace.time q ≤ Q.run.2.horizon := (hle q hqj).trans hjh
-  obtain ⟨i, hiq, hti, D, hrep, hDt, hOD, hlt⟩ := Generic.selected_report_above_signed_target
-    Gall srcAll hr hU hvq hqh hs ⟨y, j, _, ht0, hle, hy, hFt⟩ haT hOF he
-  obtain ⟨e, hto⟩ := (Generic.reportAt_iff_toFGAtWith hR (hti ▸ hvq)).mp hrep
-  refine ⟨att.val, i, e, D, ?_, hiq.trans hqj, hto, hDt, hOD, hlt⟩
-  intro hf
-  exact havh (Q.run.2.faultyAt_mono (max_le ((final_cutZ_snapshot Q).2.2.1.trans hbh)
-    ((hm (hiq.trans hqj).le).trans hjh)) hf)
+  exact final_finality_below_or_higher_report_of_compatible Q hy hjd hcompZ
 
 /-- **Finality is below a high origin, or an earlier report is strictly higher above it**:
 the instance `Z = O` of `final_finality_below_or_higher_report_of_origin_anc`. -/
