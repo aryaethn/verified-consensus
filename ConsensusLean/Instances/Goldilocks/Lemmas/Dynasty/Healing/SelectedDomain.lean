@@ -1381,10 +1381,9 @@ theorem native_seeded_vote_witness_of_reset {V : Type} [Fintype V] [DecidableEq 
   simpa only [hframeF] using h
 
 set_option backward.isDefEq.respectTransparency false in
-/-- Native reset viability at a vote from timely honest receipts of descendants.
-The receipt suppliers replace frozen-domain premises for both covered members
+/-- Native reset viability at a vote from frozen descendants of the covered members
 and the target; the viable-tree conclusion consumes the actual seeded witness. -/
-theorem native_seeded_vote_frame_of_receipts {V : Type} [Fintype V] [DecidableEq V]
+theorem native_seeded_vote_frame_of_members {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
@@ -1410,8 +1409,6 @@ theorem native_seeded_vote_frame_of_receipts {V : Type} [Fintype V] [DecidableEq
     (_ : Healing.Growing.IsReset tr H g a) (_ : a ≤ run.2.horizon)
     (_ : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g a)
     (_ : Generic.Service tr H g ΔF run.2.horizon hold)
-    (_ : SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
-      (tr.HonestBlocksAt H) g run.2.horizon tr.projAC)
     (y : Fin sp.n) (i j s : Nat) (ell : ACLabel (goldilocksNode sp))
     (e : AC.Em sp (List (FG.Att sp.n)))
     (_ : y ∈ H (tr.time i)) (_ : AC.CastAt tr.projAC y i ell e)
@@ -1437,39 +1434,21 @@ theorem native_seeded_vote_frame_of_receipts {V : Type} [Fintype V] [DecidableEq
     (_ : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
       Anc (tr.HonestBlocksAt H) ell.frame.F O ∧ Compatible (tr.HonestBlocksAt H) O B)
     (_ : ∀ C l, Q C l → Anc (tr.HonestBlocksAt H) ell.frame.F C →
-      ∃ x k W, x ∈ H (tr.time k) ∧ tr.projAC.AcceptAt x k W ∧
-        g ≤ tr.time k ∧ tr.time k ≤ run.2.horizon ∧
-        tr.time k < sp.ts s + 2 * sp.Δ ∧ Anc (tr.HonestBlocksAt H) C W)
+      ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame (s + 1),
+        Anc (tr.HonestBlocksAt H) C W)
     (_ : Anc (tr.HonestBlocksAt H) ell.frame.F B →
-      ∃ x k W, x ∈ H (tr.time k) ∧ tr.projAC.AcceptAt x k W ∧
-        g ≤ tr.time k ∧ tr.time k ≤ run.2.horizon ∧
-        tr.time k < sp.ts s + 2 * sp.Δ ∧ Anc (tr.HonestBlocksAt H) B W),
+      ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame (s + 1),
+        Anc (tr.HonestBlocksAt H) B W),
     B ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (s + 1)) ∨
       Anc (tr.HonestBlocksAt H) B ell.frame.F := by
   dsimp only
   intro law labels proposer dg ini ownOrigin hrun pairing acIni hac a T ΔF hold c hz0 hzb
-    hsnap hpre hdrain reset hab hq hsvc hsync y i j s ell e hy hc hs hib hzi hji hjfreeze
+    hsnap hpre hdrain reset hab hq hsvc y i j s ell e hy hc hs hib hzi hji hjfreeze
     q b hpub hjoin hw hdelay hqj hcatch Q hQ B hcomp hhigh hmembers htarget
-  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
-  let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
-  have frozen := fun C W x k hx hacc hg hkb hkt
-      (hFC : Anc (tr.HonestBlocksAt H) ell.frame.F C)
-      (hCW : Anc (tr.HonestBlocksAt H) C W) =>
-    Generic.selected_relay_mem_voterBlockTree_at hrun hac.localRun hac.vstart hkt hy hc
-      (by omega : s + 1 ≤ e.msg.slot) (hFC.trans hCW)
-      (fun hd => hsync.2 x k W hx hacc hg hkb y i ell hy hc.1 hd (hFC.trans hCW))
   have witness := native_seeded_vote_witness_of_reset S P run hn hv hcol hb hobs g hnet
-    hawake law
-    labels proposer dg ini ownOrigin hrun pairing acIni hac a T ΔF hold c hz0 hzb hsnap
-    hpre hdrain reset hab hq hsvc y i j s ell e hy hc hs hib hzi hji hjfreeze q b hpub
-    hjoin hw hdelay hqj hcatch Q hQ B hcomp hhigh (by
-      intro C l hC hFC
-      obtain ⟨x, k, W, hx, hacc, hg, hkb, hkt, hCW⟩ := hmembers C l hC hFC
-      exact ⟨W, by simpa only [hs] using frozen C W x k hx hacc hg hkb hkt hFC hCW, hCW⟩)
-    (by
-      intro hFB
-      obtain ⟨x, k, W, hx, hacc, hg, hkb, hkt, hBW⟩ := htarget hFB
-      exact ⟨W, by simpa only [hs] using frozen B W x k hx hacc hg hkb hkt hFB hBW, hBW⟩)
+    hawake law labels proposer dg ini ownOrigin hrun pairing acIni hac a T ΔF hold c hz0 hzb
+    hsnap hpre hdrain reset hab hq hsvc y i j s ell e hy hc hs hib hzi hji hjfreeze q b hpub
+    hjoin hw hdelay hqj hcatch Q hQ B hcomp hhigh hmembers htarget
   rcases witness with h | ⟨hFB, W, hW, hBW, hviable⟩
   · exact Or.inr h
   left

@@ -84,14 +84,10 @@ private theorem unlockView_votes_slot (self : Fin sp.n) {A : ACState sp.n}
     exact mergedVoteView_votes_slot _
       (fun τ x hx => hpost τ x ((grows_tryVote (sp := sp) self _ Φ t).mem hx)) hpay
 
-/-- **`unlock` keeps `B` when `Hn` does not oppose it, per-slot form.** For a call `c` from `A`
-to `A'` whose pools hold votes of their own slot, with a frame whose blocks have valid payloads:
-if no validator of `Hn` has two held votes of slot `slot(t) − 1`, every held slot-`s` vote of `Hn`
-has only heads compatible with `B`, and `2 · |Hnᶜ| < committeeSize`, then `unlockTarget` of the
-call's view is `B`. The premise `hne` is asked only of votes of slot `slot(t) − 1`, because the
-committee opposing set includes the non-members of that slot's committee, who hold no vote of
-that slot. -/
-theorem unlockTarget_unlockView_held_of_honest_slot (self : Fin sp.n)
+/-- `unlock` keeps `B` when honest held votes do not oppose it and the actual view's
+opponents lie in `O`. Only `O ∩ Hnᶜ` needs the half-committee bound; arbitrary
+nonmembers introduced by the held-vote enlargement are not counted. -/
+theorem unlockTarget_unlockView_held_of_honest_slot_within (self : Fin sp.n)
     {A A' : ACState sp.n} (c : (goldilocksAC sp FGP).Call)
     (hA' : ((goldilocksAC sp FGP).step self A Φ t c).1 = A') (hΦ : FrameOK Φ) (s : Int)
     {B : Blk sp.n FGP} (hB : B ∈ Φ.tree) {Hn : Set (Fin sp.n)}
@@ -101,7 +97,11 @@ theorem unlockTarget_unlockView_held_of_honest_slot (self : Fin sp.n)
       x.slot = y.slot → (x.slot : Int) = (sp.slot t : Int) - 1 → x = y)
     (hcompat : ∀ x ∈ heldVotes A A' Φ, x.val ∈ Hn → (x.slot : Int) = s →
       ∀ H ∈ Φ.tree, H.root = x.head → Compatible Φ.tree H B)
-    (hf : 2 * Hnᶜ.ncard < sp.committeeSize) :
+    {O : Set (Fin sp.n)}
+    (hmem : ∀ v ∈ (unlockView A Φ t c).votes,
+      (v.slot : Int) = (sp.slot t : Int) - 1 → v.val ∈ O)
+    (hsupport : ∀ v ∈ (unlockView A Φ t c).support, (v.slot : Int) = s → v.val ∈ O)
+    (hf : 2 * (O ∩ Hnᶜ).ncard < sp.committeeSize) :
     unlockTarget sp Φ (unlockView A Φ t c) s B = B := by
   subst hA'
   -- the view lies in the held votes, up to declarations of validators outside `Hn`: a counted
@@ -134,9 +134,31 @@ theorem unlockTarget_unlockView_held_of_honest_slot (self : Fin sp.n)
       hne x (hheld x hx.1 hxH) y (hheld y hy.1 (hyx ▸ hxH)) hxH hyx
         (by have := hx.2.trans hy.2.symm; omega) hx.2)
     (fun x hx hxH => hcompat x (hheld x hx hxH) hxH)
-  exact unlockTarget_eq_self_of_subset hΦ _ s hB
-    ((opponents_mono_view (W := ⟨W, _⟩) (fun v hv => ⟨hsub.1 hv, hsl v hv⟩) hsub.2 s B).trans
-      hW) hf
+  exact unlockTarget_eq_self_of_subset hΦ _ s hB (O := O ∩ Hnᶜ)
+    (fun z hz => ⟨by
+      rcases hz with ⟨v, hv, w, hw, hne, hval, hwval⟩ | ⟨v, hv, hval, hs, rest⟩
+      · exact hval ▸ hmem v hv (hsl v hv)
+      · exact hval ▸ hsupport v hv hs,
+      hW ((opponents_mono_view (W := ⟨W, _⟩)
+        (fun v hv => ⟨hsub.1 hv, hsl v hv⟩) hsub.2 s B) hz)⟩) hf
+
+/-- The all-keys instance of the opponent-superset unlock criterion. -/
+theorem unlockTarget_unlockView_held_of_honest_slot (self : Fin sp.n)
+    {A A' : ACState sp.n} (c : (goldilocksAC sp FGP).Call)
+    (hA' : ((goldilocksAC sp FGP).step self A Φ t c).1 = A') (hΦ : FrameOK Φ) (s : Int)
+    {B : Blk sp.n FGP} (hB : B ∈ Φ.tree) {Hn : Set (Fin sp.n)}
+    (hpre : ∀ τ, ∀ v ∈ A.pool τ, v.slot = τ) (hpost : ∀ τ, ∀ v ∈ A'.pool τ, v.slot = τ)
+    (hpay : ∀ C ∈ Φ.tree, validPayload C)
+    (hne : ∀ x ∈ heldVotes A A' Φ, ∀ y ∈ heldVotes A A' Φ, x.val ∈ Hn → y.val = x.val →
+      x.slot = y.slot → (x.slot : Int) = (sp.slot t : Int) - 1 → x = y)
+    (hcompat : ∀ x ∈ heldVotes A A' Φ, x.val ∈ Hn → (x.slot : Int) = s →
+      ∀ H ∈ Φ.tree, H.root = x.head → Compatible Φ.tree H B)
+    (hf : 2 * Hnᶜ.ncard < sp.committeeSize) :
+    unlockTarget sp Φ (unlockView A Φ t c) s B = B := by
+  apply unlockTarget_unlockView_held_of_honest_slot_within self c hA' hΦ s hB
+    hpre hpost hpay hne hcompat (O := Set.univ)
+    (fun _ _ _ => Set.mem_univ _) (fun _ _ _ => Set.mem_univ _)
+  simpa only [Set.univ_inter] using hf
 
 end Consensus.Goldilocks.AC
 
