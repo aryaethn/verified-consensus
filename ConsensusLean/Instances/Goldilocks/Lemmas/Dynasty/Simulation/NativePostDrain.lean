@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SuffixFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixHold
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.FrameFrozen
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix
@@ -324,6 +325,81 @@ theorem projectedTrace_proposal_at_voter_after_gst (hv : rho.ExecutionValid)
   refine Frame.mem_viableTree_iff.mpr ⟨hdom, hfPy, B, hdom, ?_, .refl⟩
   rw [SleepyKernel.frame_of_projAC_at hrun hy hcy.1] at hPt ⊢
   exact ⟨hPt.1, hPt.2, hviable⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **No old child of the duty head is eligible at a deadline voter after GST.** For the actual
+own proposal `B` of slot `u > 0` by its designated proposer honest through `t_u + Δ`, made at
+the call `i` with duty head `Q = d.head`, viable in the proposer's frame and in the honest
+deadline voter's frame, no child of `Q` older than `u` in the voter's viable voter tree is
+eligible. `ServiceKernel.old_child_ineligible_before` on the prefix through the vote, with the
+native gst window service and catch-up. -/
+theorem projectedTrace_old_child_ineligible_after_gst (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    {u : Nat} (hu : 0 < u)
+    (hstart : AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤
+      (S.params (pubOf E) hn).ts ((u : Int) - 1))
+    (hhor : (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ ≤ rho.horizon)
+    {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} (hBp : B.proposer = z)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer rho hn u)
+    (hz : rho.key z ∉ rho.faultyAt
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)) {i : Nat}
+    {ℓp : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
+    (hc : (projectedTrace S P rho hn).projAC.CallAt z i ℓp) (hcall : ℓp.call = .proposal)
+    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state z i)
+      ℓp.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay))
+    (hti : (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts u)
+    (hpay : B.acPayload = pay) (hPQ : B.parent = some d.head.root)
+    (hQp : d.head ∈ ℓp.frame.viableHeads)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
+    {ℓy : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hcy : AC.CastAt (projectedTrace S P rho hn).projAC y j ℓy e) (hes : e.msg.slot = u)
+    (htj : (projectedTrace S P rho hn).time j =
+      (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)
+    (hBt : B ∈ ℓy.frame.tree) (hQy : d.head ∈ ℓy.frame.viableHeads) :
+    ∀ C ∈ ℓy.frame.viableTree (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ℓy.frame u),
+      C.parent = some d.head.root → C.slot < u →
+      ¬ AC.headEligible (S.params (pubOf E) hn) ℓy.frame ((projectedTrace S P rho hn).time j)
+        (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ℓy.frame u)
+        ((u : Int) - 1) C := by
+  let sp := S.params (pubOf E) hn
+  let tr := projectedTrace S P rho hn
+  have hrun := projectedTrace_goldilocksRun S P rho hn hv hcol
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hm := hac.localRun.time_mono
+  have hΔ := sp.toParams.hΔ
+  have hj0 := hac.localRun.time_nonneg j
+  have hij : tr.time i ≤ tr.time j := by rw [hti, htj]; linarith
+  have hzj : rho.key z ∉ rho.faultyAt (tr.time j) := by rw [htj]; exact hz
+  have hzi : rho.key z ∉ rho.faultyAt (tr.time i) := hac.localRun.antitone hij hzj
+  have hstore := heldStoreGeometry S P rho hn (tr.time j) hv hcol
+  have hgen := (SleepyKernel.genesis_anc_at hstore hj0 le_rfl
+    (fun _ hk => hm hk.le) hy (B := ℓy.frame.F) (by
+      have h := (AC.frameIn_of_callAt (hac.upTo hj0).localRun hy
+        ((Trace.upTo_callAt _).mpr ⟨le_rfl, hcy.1⟩)).1.rooted.1
+      rw [SleepyKernel.frame_of_projAC_at hrun hy hcy.1] at h ⊢
+      exact h.1)).1
+  have hunique := SleepyKernel.proposal_unique_frame_at hrun hac hgen hu hz hdes hBp hBs hy
+    hcy.1 htj hBt
+  have hrd := projectedTrace_acRun_upTo S P rho hn hv hcol hj0
+  have window := AC.serviceWindowBefore_of_sync
+    (projectedTrace_sync_window_before S P rho hn hv hcol hnet hj0 (htj ▸ hhor))
+  have caught := projectedTrace_catch_window_before S P rho hn hv hcol hnet hboot hj0
+  have hd' : (AC.acProposal sp ((tr.projAC.upTo (tr.time j)).state z i) ℓp.frame
+      ((tr.projAC.upTo (tr.time j)).time i)).2 = some (d, pay) := by
+    rw [Trace.upTo_state tr.projAC z (d := tr.time j) (fun k hk => (hm hk.le).trans hij)]
+    exact hd
+  exact Compose.ServiceKernel.old_child_ineligible_before hrd hu window caught (by positivity)
+    hstart hzj hy hdes ((Trace.upTo_callAt _).mpr ⟨hij, hc⟩) hcall hd' hti
+    (AC.upTo_castAt.mpr ⟨le_rfl, hcy⟩) hes htj hij le_rfl hBt hBs hpay hPQ hunique hQp hQy
+    (fun X' B' hX' hB' hXB' => SleepyKernel.frame_viable_descendant_at hrun hstore hzi hij hc hX'
+      hB' (hXB'.mono (SleepyKernel.upTo_subset hrun hj0)))
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
