@@ -20,7 +20,7 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
 set_option backward.isDefEq.respectTransparency false in
 /-- The parent's installed pair at an honest own acceptance is charged to the test
 that the acceptance consumes, so it meets the live budget up to the run horizon. -/
-private theorem final_step_budget (Q : FinalQueryAt S A V cfg M)
+theorem final_step_live_budget (Q : FinalQueryAt S A V cfg M)
     {p : Fin (Fintype.card V)} {q : Nat} {X : Blk Q.params} {t : Time}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace p q (q + 1) X)
@@ -150,7 +150,7 @@ theorem final_reset_step_of_round (Q : FinalQueryAt S A V cfg M) :
           Simulation.project_eq] at hs
         exact hs)
       (by rw [projectedTrace_state, Simulation.project_eq] at hBin; exact hBin)
-      hrows (final_step_budget Q hoX htX hpX hkX)
+      hrows (final_step_live_budget Q hoX htX hpX hkX)
   refine ⟨_, t, _, hstep, ?_, hbud, hle, heq⟩
   have hs := G.shared_state p (qX + 1 + 1) _ p (kX + 1) _ h0X (le_max_right _ _)
     (fun r hr => (hm (show r ≤ qX + 1 by omega)).trans_eq htX) hpX
