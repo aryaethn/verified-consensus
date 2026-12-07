@@ -20,6 +20,33 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
 
+/-- An ancestor of a block retained by an honest prefix is retained in that
+same prefix, even when its original observer is later compromised. -/
+theorem projectedTrace_anc_upTo_of_right
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {d : Time} (hd : 0 ≤ d)
+    {B C : Blk (S.params (pubOf E) hn)}
+    (hC : C ∈ ((projectedTrace S P rho hn).upTo d).HonestBlocks
+      {x | rho.key x ∉ rho.faultyAt d})
+    (hBC : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})) B C) :
+    Anc (((projectedTrace S P rho hn).upTo d).HonestBlocks
+      {x | rho.key x ∉ rho.faultyAt d}) B C := by
+  let tr := projectedTrace S P rho hn
+  have hr := projectedTrace_goldilocksRun S P rho hn hv hcol
+  obtain ⟨y, hy, i, hC⟩ := hC
+  obtain ⟨j, _, hj, hs⟩ := Trace.upTo_state_exists tr hr.time_mono y (d := d) i
+  have hCj : C ∈ (tr.state y j).fg.tree := by
+    rw [← hs]
+    exact hC
+  have ha := (heldStoreGeometry S P rho hn d hv hcol).lift_anc
+    y j d hd le_rfl hj hy B C hBC hCj
+  apply ha.mono
+  intro X hX
+  refine ⟨y, hy, i, ?_⟩
+  rw [hs]
+  exact hX
+
 /-- Selected native replay and the cast's actual frozen witness put a
 historical cached finalization below the receiving head walk. -/
 theorem projectedTrace_finalized_anc_head_at_cast
