@@ -347,6 +347,27 @@ theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State
   simp [chooseStatus, ← hs, no]
   split <;> decide
 
+/-- The premises of `late_sample_excludes_fresh_full` hold together: for every seat, every
+positive slot and every state with no sample observation, the one-beacon frame of a beacon of
+the previous slot satisfies all of them, including the recorded voter tally. -/
+theorem late_sample_excludes_fresh_full_inhabited (sp : Goldilocks.AC.ACParams) (k : Fin sp.n)
+    (t : Time) (ht : 0 < sp.slot t) (A : State sp.n) (hA : A.observations = []) :
+    let B := beacon sp.n 1 (sp.slot t - 1) k k 0
+    let Φ := single B
+    B ∈ Φ.tree ∧ B.slot + 1 = sp.slot t ∧ Set.InjOn Goldilocks.Block.root Φ.tree ∧
+      (∀ C ∈ Φ.tree, C.slot ≤ sp.slot t) ∧
+      (∀ C ∈ Φ.tree, C.slot = sp.slot t → ¬ ChildBinds B C .full) ∧
+      (∀ o ∈ A.observations, o.1 = payloadId B → Goldilocks.AC.freeze sp (sp.slot t) ≤ o.2) ∧
+      ∃ q a dom, (AC.walk sp A Φ t false).1.tallies = q :: A.tallies ∧
+        q.walkDomain = some (a, dom) := by
+  intro B Φ
+  have hBs : B.slot = sp.slot t - 1 := rfl
+  refine ⟨rfl, by omega, Set.injOn_singleton _ _, ?_, ?_, by simp [hA], _, _, _, rfl, rfl⟩
+  · rintro C rfl
+    omega
+  · rintro C rfl h
+    omega
+
 /-- A self-build `B` whose exact envelope is held. A sample observed exactly at the HEAD
 deadline `d` does not count for inherited FULL readiness; observed at `d - 1` it does. -/
 theorem sample_at_deadline_not_ready {n : Nat} (k : Fin n) (root slot digest : Nat)
