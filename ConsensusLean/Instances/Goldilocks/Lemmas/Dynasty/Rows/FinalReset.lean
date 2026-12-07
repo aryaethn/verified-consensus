@@ -33,8 +33,8 @@ theorem final_reset_of_suppliers (Q : FinalQueryAt S A V cfg M) :
     let lo := Q.start + 4 * P.Δ
     let proposer := NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn
     ∀ ΔF hold, Generic.Service Q.trace H Q.gst ΔF Q.deadline hold →
-    (∀ af bf m top J u z k B, lo ≤ af → bf < T →
-      Generic.FrameWindow Q.trace H af bf m top J → af ≤ P.slotTime u →
+    (∀ af bf m top J s₀ u z k B, lo ≤ af → bf < T →
+      Generic.FrameWindow Q.trace H af bf m top J → af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u →
       P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
       Generic.HonestProposal Q.trace H proposer u z k B →
       ∃ y i R, y ∈ H (max (Healing.cutZ P Q.gst) (Q.trace.time i)) ∧

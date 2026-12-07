@@ -778,8 +778,8 @@ theorem selectedTimedReset :
     P.slotTime (u + 1) + 2 * P.Δ + reportDelay + D ≤ bf →
     HonestProposal tr H proposer u z k B →
     M - 1 ≤ ((tr.state z (k + 1)).fg.σ B.root).h) →
-  (∀ af bf M top J u z k B, lo ≤ af → bf < T →
-    FrameWindow tr H af bf M top J → af ≤ P.slotTime u →
+  (∀ af bf M top J s₀ u z k B, lo ≤ af → bf < T →
+    FrameWindow tr H af bf M top J → af ≤ P.slotTime s₀ → s₀ + W ≤ u →
     P.slotTime (u + 1) + 2 * P.Δ + reportDelay + D ≤ bf →
     HonestProposal tr H proposer u z k B →
     ∃ y i R, y ∈ H (max (Healing.cutZ P g) (tr.time i + D)) ∧ ReportAt tr y i R ∧
@@ -904,8 +904,8 @@ theorem selectedTimedReset :
     induction q with
     | zero =>
       intro u z kB B hlu hu hB hh
-      obtain ⟨y, i, R, hy, hR, ht, hheight⟩ := hreport af (af + len v) M top J u z kB B
-        haflo hendT hwin (hslo.trans (hmono (by omega)))
+      obtain ⟨y, i, R, hy, hR, ht, hheight⟩ := hreport af (af + len v) M top J s₀ u z kB B
+        haflo hendT hwin hslo hlu
         (by have := hmono (show u + 1 ≤ N by simpa using hu); linarith) hB
       obtain ⟨a, ha, hab⟩ := reset_of_high_report_within_with hrun hwf hrows hentry hlat
         hy hR (by simpa using hh.trans hheight)
