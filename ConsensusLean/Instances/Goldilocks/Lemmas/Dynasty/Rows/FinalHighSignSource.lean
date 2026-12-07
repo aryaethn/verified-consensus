@@ -12,11 +12,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- A signature naming the actual target entry retains ancestry to its
 actual report-backed source, including historical signatures. -/
-theorem final_signed_source_above_target (Q : FinalQueryAt S A V cfg M)
+theorem final_signed_source_above_target (Q : HealthyQueryAt S A V cfg M cap)
     {z y : Fin (Fintype.card V)} {j m : Nat} {t : Time}
     {T : Blk Q.params} {att : FG.Att (Fintype.card V)}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j))
@@ -54,7 +54,7 @@ theorem final_signed_source_above_target (Q : FinalQueryAt S A V cfg M)
 
 /-- A safe paired report acquires an actual signing source above its target,
 even when the paired attempt was suppressed by an earlier signature. -/
-theorem final_report_high_sign_source (Q : FinalQueryAt S A V cfg M)
+theorem final_report_high_sign_source (Q : HealthyQueryAt S A V cfg M cap)
     {z y : Fin (Fintype.card V)} {r m : Nat} {t : Time}
     {C T : Blk Q.params} {signed : Option (FG.Att (Fintype.card V))}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r))

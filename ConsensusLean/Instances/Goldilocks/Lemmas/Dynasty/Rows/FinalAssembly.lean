@@ -221,7 +221,7 @@ theorem final_anc_of_duty_head (Q : FinalQueryAt S A V cfg M)
           rw [Q.params.slotTime_eq]
           exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
   obtain ⟨_, _, _, _, _, hacc, htime, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
-  have hpar := final_warm_parent_ancestry Q hpX ho ht
+  have hpar := final_warm_parent_ancestry Q.toHealthyQueryAt hpX ho ht
     (fun ell d pay hc hcall hd => duty_head_of_cover Q hpX hcut hR hpass hcover
       (hpX.designated ▸ hc) hcall (hpX.designated ▸ hd)
       (htime.trans ht))
@@ -331,7 +331,7 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
   have h0 := hr.localRun.time_nonneg (q + 1)
   have htd : Q.trace.time (q + 1) ≤ Q.deadline := by rw [ht]; linarith
   have hgx : AC.gbar Q.gst ≤ Q.params.ts x := by
-    have h1 := final_query_after_ready Q
+    have h1 := final_query_after_ready Q.toHealthyQueryAt
     have h2 := Q.run.1.ΔAC_pos
     change max (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0 ≤ Q.query at h1
     have h3 := le_max_left (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0
@@ -344,7 +344,7 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
       refine ⟨4 * (x : Int) + 1, ?_⟩
       simp only [AC.ACParams.ts]
       ring
-    have haw := (final_native_regime Q hcut).2.2.2.1 p _ hpΔ (by linarith) le_rfl
+    have haw := (final_native_regime Q.toHealthyQueryAt hcut).2.2.2.1 p _ hpΔ (by linarith) le_rfl
     have hwn : (Simulation.nativeACTrace S policy Q.run.2 Q.hn).awake p
         (Q.params.ts x + Q.params.Δ) := by
       rw [Simulation.nativeACTrace_awake_iff]
@@ -365,7 +365,7 @@ theorem final_anchor_step (Q : FinalQueryAt S A V cfg M)
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hXpar : X.parent = some d.head.root := by rw [hX, Goldilocks.Node.mkBlock]
   have hcut' : Q.params.ts x ≤ Q.deadline := by linarith
-  obtain ⟨P, hP, hPr, hB, hBP⟩ := final_warm_parent_ancestry Q hpX ho ht
+  obtain ⟨P, hP, hPr, hB, hBP⟩ := final_warm_parent_ancestry Q.toHealthyQueryAt hpX ho ht
     (fun ell d pay hc hcall hd => duty_head_of_cover Q hpX hcut' hR hpass hcover
       (hpX.designated ▸ hc) hcall (hpX.designated ▸ hd)
       (htime.trans ht)) d.head.root hXpar

@@ -16,12 +16,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The parent's installed pair at an honest own acceptance is charged to the test
 that the acceptance consumes, so it meets the live budget up to the run horizon. -/
-theorem final_step_live_budget (Q : FinalQueryAt S A V cfg M)
+theorem final_step_live_budget (Q : HealthyQueryAt S A V cfg M cap)
     {p : Fin (Fintype.card V)} {q : Nat} {X : Blk Q.params} {t : Time}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace p q (q + 1) X)
@@ -69,7 +69,7 @@ set_option backward.isDefEq.respectTransparency false in
 Its own acceptance is located natively and charges the parent's installed pair to
 the test it consumes; follow ancestry and processed current-entry rows stay inputs at
 that acceptance cut. -/
-theorem final_reset_step_of_round (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_step_of_round (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let E := FGExecution.dynasty { P.fg with
@@ -165,7 +165,7 @@ set_option backward.isDefEq.respectTransparency false in
 proposer's own acceptance. Service and timed report production stay inputs, as do
 follow ancestry and, at an equal-height parent, each honest voter's signed and
 processed current-entry row at that cut. -/
-theorem final_reset_within_of_round_rows (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_within_of_round_rows (Q : HealthyQueryAt S A V cfg M cap) :
     let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
     let P := Q.params.toParams
     let T := Q.start +
@@ -208,13 +208,7 @@ theorem final_reset_within_of_round_rows (Q : FinalQueryAt S A V cfg M) :
   have hTb : T ≤ Q.run.2.horizon := by
     have hTq : T ≤ Q.query := by
       simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q)
-    have := Q.latency_bounded
-    have hΔ := P.hΔ
-    have hn : (0 : Time) ≤
-        ((goldilocksContract A (contract_coefficients S A)).params.latency .final Q.index : Nat) :=
-      Nat.cast_nonneg _
-    change Q.query + _ * P.Δ ≤ Q.deadline at this
-    nlinarith [Q.deadline_bounded]
+    linarith [Q.query_deadline, Q.deadline_bounded]
   exact final_reset_within_of_suppliers Q ΔF hold svc hreport
     fun af bf m top J s₀ u x z p kB kX B X hlo hbf win hs₀ hu hux hx hB hX => by
       have hslot : P.slotTime x ≤ P.slotTime (x + 1) := by

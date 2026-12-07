@@ -29,10 +29,10 @@ extends `P` by the next-slot extension. A low cache is below the reset seed, bel
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- The update deadline of slot `u` lies in slot `u + 1`. -/
-private theorem slot_update_deadline (Q : FinalQueryAt S A V cfg M) {u : Nat} :
+private theorem slot_update_deadline (Q : HealthyQueryAt S A V cfg M cap) {u : Nat} :
     Q.params.slot (Q.params.ts u + 6 * Q.params.Δ) = u + 1 := by
   apply AC.slot_of_mem Q.params (u + 1) <;>
     simp only [AC.ACParams.ts] <;> push_cast <;> linarith [Q.params.toParams.hΔ]
@@ -41,7 +41,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **Finality before the update compares with a unanimous head.** At a cut `k` of a node
 honest at it, after the reset `a` and by the update deadline `ts u + 6Δ` of a unanimous
 post-drain slot `u`, the finalized block compares with the unanimous head `P`. -/
-theorem final_finalized_compatible_before_update (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_finalized_compatible_before_update (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hreset : Healing.Growing.IsReset Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

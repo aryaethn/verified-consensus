@@ -19,13 +19,13 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- High held rows retain an actual earlier healed writer through the query
 deadline. Only the seed interval needs quarantine; later rows use live locks
 and strictly earlier cache rows in the shared provenance induction. -/
-theorem final_high_row_member (Q : FinalQueryAt S A V cfg M) {a T d : Time}
+theorem final_high_row_member (Q : HealthyQueryAt S A V cfg M cap) {a T d : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hT : T ≤ Healing.drainTime Q.params a + 4 * Q.params.Δ)
@@ -70,7 +70,7 @@ theorem final_high_row_member (Q : FinalQueryAt S A V cfg M) {a T d : Time}
 set_option backward.isDefEq.respectTransparency false in
 /-- Native seed rows retain a strictly earlier origin written by the signer.
 Thus a signer honest at a later observation is also the origin's honest writer. -/
-theorem final_seed_causal_rows (Q : FinalQueryAt S A V cfg M) {a T : Time}
+theorem final_seed_causal_rows (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hTd : T ≤ Q.deadline)
@@ -102,7 +102,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Every high row signed in the seed interval names an actual held entry
 below a high origin. Admission, rather than a horizon-wide quarantine premise,
 keeps this interval quarantined. Honesty is read at the signing cut. -/
-theorem final_seed_rows (Q : FinalQueryAt S A V cfg M) {a T : Time} {rL rO : Nat}
+theorem final_seed_rows (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {rL rO : Nat}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hTd : T ≤ Q.deadline)
@@ -134,7 +134,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The reset supplies one fixed high origin held at every later guarded call.
 Only the reset must lie inside quarantine; the recipient may be anywhere up to
 the final-query deadline and is charged honesty at its own call. -/
-theorem final_seed_held (Q : FinalQueryAt S A V cfg M) {a T : Time}
+theorem final_seed_held (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline) :

@@ -15,11 +15,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- The final query's horizon-charged population bound `β = 1/3` bounds the
 faults at every cut up to the horizon. -/
-private theorem final_fault_fraction (Q : FinalQueryAt S A V cfg M) {t : Time}
+private theorem final_fault_fraction (Q : HealthyQueryAt S A V cfg M cap) {t : Time}
     (ht : t ≤ Q.run.2.horizon) :
     3 * ({y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
       Fintype.card V - 1 := by
@@ -39,7 +39,7 @@ private theorem final_fault_fraction (Q : FinalQueryAt S A V cfg M) {t : Time}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The vote committee of slot `r` is the external selection at the slot start. -/
-private theorem final_mem_voteK_iff_selected (Q : FinalQueryAt S A V cfg M) (r : Nat)
+private theorem final_mem_voteK_iff_selected (Q : HealthyQueryAt S A V cfg M cap) (r : Nat)
     (x : Fin (Fintype.card V)) :
     x ∈ (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ↔
       Q.run.2.key x ∈ (Model.sysExternal _ (compiled (Shape.unweighted (AsChainShape.goldilocks S
@@ -73,7 +73,7 @@ private theorem final_mem_voteK_iff_selected (Q : FinalQueryAt S A V cfg M) (r :
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The vote committee of slot `r` is the run committee at the slot start. -/
-theorem final_voteK_eq_runCommittee (Q : FinalQueryAt S A V cfg M) (r : Nat) :
+theorem final_voteK_eq_runCommittee (Q : HealthyQueryAt S A V cfg M cap) (r : Nat) :
     (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r =
       ↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 (Q.params.ts r)) := by
   ext x
@@ -83,7 +83,7 @@ theorem final_voteK_eq_runCommittee (Q : FinalQueryAt S A V cfg M) (r : Nat) :
 /-- The final query's horizon-charged committee bound `βK = 1/2` bounds the
 faulty members of each nonempty run committee selected from GST onward,
 against the faults at any cut up to the horizon. -/
-theorem final_runCommittee_fraction (Q : FinalQueryAt S A V cfg M) {t d : Time}
+theorem final_runCommittee_fraction (Q : HealthyQueryAt S A V cfg M cap) {t d : Time}
     (hg : AC.gbar Q.gst ≤ t) (ht : t ≤ Q.run.2.horizon) (hd : d ≤ Q.run.2.horizon)
     (hne : (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t).Nonempty) :
     2 * ((↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t) :
@@ -125,7 +125,7 @@ theorem final_runCommittee_fraction (Q : FinalQueryAt S A V cfg M) {t d : Time}
 /-- The final query's horizon-charged committee bound `βK = 1/2` bounds the
 faulty members of each vote committee selected after GST at every cut up to
 the horizon. -/
-private theorem final_committee_fraction (Q : FinalQueryAt S A V cfg M) {t : Time}
+private theorem final_committee_fraction (Q : HealthyQueryAt S A V cfg M cap) {t : Time}
     (ht : t ≤ Q.run.2.horizon) {r : Nat} (hg : AC.gbar Q.gst ≤ Q.params.ts r)
     (hrt : Q.params.ts r ≤ t) :
     2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
@@ -142,7 +142,7 @@ set_option backward.isDefEq.respectTransparency false in
 shapes the native receiving services consume: partial synchrony from `Q.gst`,
 bootstrap and post-GST wakefulness, the population and vote-committee fault
 bounds, no honest restart after `gbar Q.gst`, and the observation horizon. -/
-theorem final_native_regime (Q : FinalQueryAt S A V cfg M) {hi : Time}
+theorem final_native_regime (Q : HealthyQueryAt S A V cfg M cap) {hi : Time}
     (hdl : hi ≤ Q.deadline) :
     hi ≤ Q.run.2.horizon ∧
     Q.run.2.log.PSync Q.run.2.point Q.gst ∧

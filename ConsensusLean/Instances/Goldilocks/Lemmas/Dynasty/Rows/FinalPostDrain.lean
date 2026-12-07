@@ -36,14 +36,14 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 open Compose.Growing
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Post-drain unanimity from its suppliers.** For the own proposal `B` of a drained slot `u`
 by its designated proposer honest through `t_u + Δ`, with `t_u + Δ ≤ b ≤ deadline`, inside the
 deep quarantine or under the high-source cover through the deadline, every honest slot-`u`
 vote up to `b` heads `B`. -/
-theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time}
+theorem final_post_drain_unanimous_of (Q : HealthyQueryAt S A V cfg M cap) {a b : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
@@ -330,7 +330,7 @@ set_option backward.isDefEq.respectTransparency false in
 `u` (after the drain of the reset time `a`) by its designated proposer honest through `t_u + Δ`,
 with `t_u + Δ ≤ b ≤ deadline`, inside the deep quarantine or under the high-source cover through
 the deadline, every honest slot-`u` vote up to `b` heads `B`. -/
-theorem final_post_drain_unanimous (Q : FinalQueryAt S A V cfg M) {a b : Time}
+theorem final_post_drain_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a b : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

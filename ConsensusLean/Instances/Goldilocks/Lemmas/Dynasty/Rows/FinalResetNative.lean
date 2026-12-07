@@ -19,12 +19,12 @@ update, renewal witness and signing frontier. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **The final query has a reset inside its reset envelope**, with no premise beyond
 the final query. -/
-theorem final_reset_native_within (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_native_within (Q : HealthyQueryAt S A V cfg M cap) :
     ∃ a, Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧ a ≤ Q.start +
         (16 * (healthyDrainLen S Q.index : Time) +
@@ -43,12 +43,7 @@ theorem final_reset_native_within (Q : FinalQueryAt S A V cfg M) :
           24 * ((P.δt + (Q.index : Nat) - 1 : Nat) : Time) + 52) * P.Δ +
           4 * ((A.signGap : Time) * P.Δ) ≤ Q.query := by
       simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q)
-    have := Q.latency_bounded
-    have hn : (0 : Time) ≤
-        ((goldilocksContract A (contract_coefficients S A)).params.latency .final Q.index : Nat) :=
-      Nat.cast_nonneg _
-    change Q.query + _ * P.Δ ≤ Q.deadline at this
-    nlinarith
+    exact hTq.trans Q.query_deadline
   have hts (a : Nat) : P.slotTime a = Q.params.ts a := by
     rw [Q.params.slotTime_eq]; rfl
   have hsucc (a : Nat) : Q.params.ts (a + 1 : Nat) = Q.params.ts a + 4 * P.Δ := by
@@ -125,7 +120,7 @@ theorem final_reset_native_within (Q : FinalQueryAt S A V cfg M) :
 
 /-- **The final query has a reset before its query time**, with no premise beyond the
 final query. -/
-theorem final_reset_native (Q : FinalQueryAt S A V cfg M) :
+theorem final_reset_native (Q : HealthyQueryAt S A V cfg M cap) :
     ∃ a, Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a ∧ a ≤ Q.query := by
   obtain ⟨a, ha, hat⟩ := final_reset_native_within Q
