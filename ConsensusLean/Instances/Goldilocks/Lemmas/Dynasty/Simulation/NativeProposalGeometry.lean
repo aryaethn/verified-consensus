@@ -130,6 +130,7 @@ private theorem accepted_window_call
         (max ((projectedTrace S P rho hn).time a) g) C)
     (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ hi →
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {z : Fin (Fintype.card V)} {a : Nat}
     (hz : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time a))
@@ -197,7 +198,8 @@ private theorem accepted_window_call
     (fun _ => rfl) hwit hBa .refl
   have hdl : tr.deadline y i (max (tr.time a) g) (S.params (pubOf E) hn).Δ ≤ tr.time i := by
     have h := Compose.deadline_le_of_restarts (tr := tr) (a := AC.gbar g)
-      (fun k hk hrs => hnr y k (hr.antitone (hr.time_mono hk) hy) hrs)
+      (fun k hk hrs => hnr y k (hr.antitone (hr.time_mono hk) hy) hrs
+        ((hr.time_mono hk).trans hihi))
       (max (tr.time a) g) (S.params (pubOf E) hn).Δ
     rw [max_eq_left ((AC.le_gbar g).trans hga), max_eq_left hga] at h
     rw [max_eq_left ((AC.le_gbar g).trans hga)]
@@ -258,6 +260,7 @@ theorem projectedTrace_proposal_viable_at_call
         (max ((projectedTrace S P rho hn).time a) g) C)
     (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ hi →
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {z : Fin (Fintype.card V)} {q k : Nat}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
@@ -349,6 +352,8 @@ theorem projectedTrace_warm_early_viable_call
     (hnet : rho.log.PSync rho.point g)
     (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤
+        (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ →
         (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     (hgu : AC.gbar g ≤ (S.params (pubOf E) hn).ts u)
     (hsu : s₀ ≤ u) (hBs : B.slot = u)
