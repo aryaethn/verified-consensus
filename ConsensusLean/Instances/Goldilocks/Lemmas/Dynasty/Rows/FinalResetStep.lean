@@ -136,7 +136,7 @@ theorem final_reset_step_of_round (Q : FinalQueryAt S A V cfg M) :
       (by omega) hXq
   obtain ⟨hfollow, hrows⟩ := hround qX hqX hoX
   obtain ⟨pr, t, hp, hstep, hview, hbud, hle, heq⟩ :=
-    own_proposal_round S policy Q.run.2 Q.hn (follow := S.δt) hoX hB.slot hX.slot le_rfl
+    own_proposal_round S policy Q.run.2 Q.hn (follow := S.δt) hoX hB.slot hX.slot
       hux (H (Q.trace.time kX)) (fun pair => facts.LiveBudget pair (Q.trace.time kX))
       (fun _ => hfollow)
       (by
