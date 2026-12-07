@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierStamp
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -267,6 +268,99 @@ theorem carrier_ready_reader_accepts_at_boundary (hv : rho.ExecutionValid)
     hhor hdelay hτ htime hready
   exact carrier_service_reader_accepts_at_boundary S P rho hn hv v a hr ho hd hs hh
     (by linarith) ha har hrj hU hsrc hreader hFB
+
+/-- Every native micro-cut before an engine boundary is timed no later than
+that boundary, including the terminal read. -/
+theorem projectedTrace_prefix_before_boundary (hv : rho.ExecutionValid) {r : Nat}
+    (hr : r ≤ rho.events.length) {k : Nat} (hk : k < nativeCutMap S P rho hn r) :
+    (projectedTrace S P rho hn).time k ≤ rho.cutTime r := by
+  have hlen : k < (nativeAddresses S P rho hn r).length := by
+    rwa [nativeCutMap_eq] at hk
+  obtain ⟨⟨i, j⟩, ha⟩ : ∃ p, (nativeAddresses S P rho hn r)[k]? = some p :=
+    ⟨_, List.getElem?_eq_getElem hlen⟩
+  obtain ⟨e, he, hi, hki, hj⟩ := nativeAddress_origin S P rho hn ha
+  have hg := List.getElem?_eq_getElem hj
+  have ht := nativeTrace_at S P rho hn he hg
+  have htime := timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
+  rw [projectedTrace_time, hki, ht.2.1, htime]
+  cases r with
+  | zero => omega
+  | succ r =>
+    have hf := List.getElem?_eq_getElem (show r < rho.events.length by omega)
+    have hcut : rho.cutTime (r + 1) = (rho.events[r]).time := by
+      simp only [Model.Run.cutTime, hf]
+    rw [hcut]
+    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hi | rfl
+    · exact (Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv he hf hi).elim
+        le_of_lt (fun h => h.1.le)
+    · exact (congrArg Model.Event.time (Option.some.inj (he.symm.trans hf))).le
+
+/-- An honest accepted block with publication slack is actually admitted by
+a ready boundary reader whenever its final cache lies below the block.
+Carrier provenance, receipt clocks and both honest histories are derived;
+source honesty is needed only at its acceptance time. -/
+theorem accepted_ready_reader_accepts_at_boundary (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g)
+    {x y : Fin (Fintype.card V)} {k r : Nat} {B : Blk (S.params (pubOf E) hn)}
+    (hr : r ≤ rho.events.length) (hhor : rho.cutTime r ≤ rho.horizon)
+    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time k))
+    (hk : (projectedTrace S P rho hn).AcceptAt x k B)
+    {c : Time} (hc : E.ΔAC ≤ c + 1)
+    (hbudget : (projectedTrace S P rho hn).time k + E.ΔAC ≤ rho.cutTime r)
+    (hg : max 0 g + E.ΔAC ≤ rho.cutTime r)
+    (hy : rho.point.Ready c (rho.key y) (rho.cutTime r))
+    (hFB : Goldilocks.Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun u => {z | rho.key z ∉ rho.faultyAt u}))
+      ((nativeTrace S P rho hn).state y (nativeCutMap S P rho hn r)).fg.F B) :
+    ∃ j < nativeCutMap S P rho hn r,
+      (nativeTrace S P rho hn).CallAt y j (.fg (.block B true)) := by
+  have hcall := (projectedTrace_callAt S P rho hn _ _ _).mp hk
+  have hxn : rho.key x ∉ rho.faultyAt ((nativeTrace S P rho hn).time k) := by
+    simpa only [projectedTrace_time] using hx
+  obtain ⟨hroot, hpnone, _⟩ := nativeTrace_block_observed S P rho hn hv hcall hxn
+  obtain ⟨Pb, _, hslot, _⟩ := nativeTrace_accept_parent S P rho hn hcall
+  have hs : 0 < B.slot := (Nat.zero_le Pb.slot).trans_lt hslot
+  obtain ⟨a, t, hsend, ht, hsource⟩ :=
+    nativeTrace_acceptance_carrier_or_proposal S P rho hn hv hcall
+  have hkt : (projectedTrace S P rho hn).time k = t := by
+    rw [projectedTrace_time, ht]
+  have hxt : rho.key x ∉ rho.faultyAt t := ht ▸ hxn
+  have hcarrier : ∃ p, let o := forwardObj (S.params (pubOf E) hn) x t p B
+      rho.releases (rho.key x) o t ∧
+      CarrierBlocks (stateAt S P rho hn (rho.key x) (a + 1)).fg.tree o ∧
+      decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
+        some (x, t, p, B) := by
+    rcases hsource with hrelease | ⟨p, hp, ho, hd⟩
+    · exact released_proposal_carrier S P rho hn hv hcol hsend hrelease hxt hpnone hroot
+    · exact ⟨p, ⟨a, hsend, hp⟩, ho, hd⟩
+  obtain ⟨p, hrel, ho, hd⟩ := hcarrier
+  obtain ⟨e, he, het⟩ : ∃ e, rho.events[a]? = some e ∧ e.time = t := by
+    rcases hsend with he | ⟨o, he⟩ <;> exact ⟨_, he, rfl⟩
+  have har : a + 1 ≤ r := by
+    apply event_before_boundary S P rho hv hr he
+    rw [het, ← hkt]
+    linarith [E.ΔAC_pos]
+  have hat : rho.cutTime (a + 1) = t := by
+    simpa only [Model.Run.cutTime, Nat.add_sub_cancel, he] using het
+  apply carrier_ready_reader_accepts_at_boundary S P rho hn hv hnet (rho.key x) (a + 1)
+    hr hhor ho (by simpa only [Model.Run.ownKey, rho.key.symm_apply_apply] using hd)
+    hs hrel hxt hc (by rw [← hkt]; linarith) hg hy
+    (fun i u hi => received_forward_stamp_le_of_stamp_at S P rho hn hv hi (.refl _) hxt hd)
+    har le_rfl (projectedTrace_honest_blocks_coherent S P rho hn hv hcol) ?_ ?_ hFB
+  · intro C hC
+    refine ⟨x, nativeCutMap S P rho hn (a + 1), t, ?_, ?_, hxt, ?_⟩
+    · exact hkt ▸ projectedTrace_time_nonneg S P rho hn hv k
+    · intro q hq
+      rw [← hat]
+      exact projectedTrace_prefix_before_boundary S P rho hn hv
+        (har.trans hr) hq
+    · rwa [projectedTrace_state, project_eq, nativeTrace_state_boundary]
+  · intro C hC
+    refine ⟨y, nativeCutMap S P rho hn r, rho.cutTime r, ?_, ?_, hy.1, ?_⟩
+    · have hnon := projectedTrace_time_nonneg S P rho hn hv k
+      linarith [E.ΔAC_pos]
+    · exact fun q hq => projectedTrace_prefix_before_boundary S P rho hn hv hr hq
+    · rwa [projectedTrace_state, project_eq]
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
