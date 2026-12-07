@@ -304,6 +304,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdopti
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ConsumedCache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAnchors
@@ -331,6 +332,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledCu
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledOwnProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedSafety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Service
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SignedCache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
