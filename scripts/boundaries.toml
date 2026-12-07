@@ -294,7 +294,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSource",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
 reason = "The dynasty instance supplies the generic selected crossing facts from native held certificates. Exact source and target module only."
 
@@ -340,7 +341,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "C
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFrontier",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry"]
 reason = "The native dynasty trace supplies the shared bounded honest held-store geometry, including the full-frame witness used for plateau proposal heights. Exact source and target modules only."
 
@@ -373,7 +375,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSource",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
 reason = "The projected replay bridge uses the generic commutation of projection with truncation (RunTrace.upTo_projFG). Exact source and target module only."
 
@@ -670,7 +673,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFrontier",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.PopulationBounds",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
 reason = "Reuse stock ACLocalRun.upTo retention for intermediate-pool membership, native joined-state transport and native live-candidate transport; exec-only, no duplication."
 
@@ -3179,7 +3183,9 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEv
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFrontier",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws"]
 reason = "The native dynasty event history supplies shared selected event provenance and primitive sleepy facts without stock FG replay."
 
@@ -3187,7 +3193,9 @@ reason = "The native dynasty event history supplies shared selected event proven
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SelectedFacts",
       "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection"]
 reason = "The native primitive facts producer uses the shared selected assembler and retains actual signing sources under prefix truncation. Exact source and target modules only."
@@ -3374,3 +3382,10 @@ reason = "Native read equality discharges the shared record-source arms under hi
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Propagation"]
 reason = "Native ready reads retain earlier adoption through shared historical effective-record monotonicity. Exact source and target only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix"]
+reason = "Target-specific no-veto uses synchrony-free held-lock origin provenance and identifies the actual held call frame and AC state."
