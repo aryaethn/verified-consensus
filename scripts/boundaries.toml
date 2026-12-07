@@ -624,8 +624,9 @@ reason = "Native historical attestation sources retain their actual provenance u
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Read",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Record",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Healed"]
-reason = "Native confirmed reads instantiate shared origin-chain geometry and the unchanged sleepy invariant vocabulary without stock execution. Exact source and targets only."
+reason = "Native confirmed reads and effective records instantiate shared origin-chain geometry, guarded-write progress and the unchanged sleepy invariant vocabulary without stock execution. Exact source and targets only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",

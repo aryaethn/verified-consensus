@@ -1,8 +1,10 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.ServedRead
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Read
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Record
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Growing
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
@@ -68,39 +70,6 @@ theorem SleepyInvariantUpTo.read_compatible_at {b : Time} (hinv : SleepyInvarian
   exact SleepyKernel.read_compatible_at (honestBlocksAt_coherent hrun hnc)
     (SleepyKernel.stock_geometry hrun hnc b) hinv ht0 hi htb hy ht0' hi' htb' hy' u u'
 
-/-- The effective record of a reader honest at `t` is the later of the record's block `C` and
-`Σ.F`. -/
-private theorem effective_record_spec_at {b : Time} (hinv : SleepyInvariantUpTo tr H b)
-    {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr) {y : Fin sp.n}
-    {m : Nat} {t : Time} (ht0 : 0 ≤ t) (hm : ∀ k < m, tr.time k ≤ t) (htb : t ≤ b)
-    (hy : y ∈ H t) :
-    ∃ C ∈ tr.HonestBlocksAt H, C.root = (tr.state y m).ac.latestConfirmed ∧
-      (((AC.lookup (Node.frame (tr.state y m)) (tr.state y m).ac.latestConfirmed).getD
-          (Node.frame (tr.state y m)).F = C ∧ Anc (tr.HonestBlocksAt H) (tr.state y m).fg.F C) ∨
-        ((AC.lookup (Node.frame (tr.state y m)) (tr.state y m).ac.latestConfirmed).getD
-          (Node.frame (tr.state y m)).F = (tr.state y m).fg.F ∧
-          Anc (tr.HonestBlocksAt H) C (tr.state y m).fg.F)) := by
-  have hU := honestBlocksAt_coherent hrun hnc
-  have hR := Healing.Growing.fg_reachable_at hrun ht0 hm hy
-  have hΦ : FrameOK (Node.frame (tr.state y m)) := Store.frame_realization _ _ _ _ hR
-  have hts := tree_subset_at ht0 hm hy
-  have hΦU : (Node.frame (tr.state y m)).tree ⊆ tr.HonestBlocksAt H := fun X hX => hts hX.1
-  obtain ⟨C, hC, hCr, hgo⟩ := hinv.record y m t ht0 hm htb hy
-  have hCU : C ∈ tr.HonestBlocksAt H := hts hC
-  refine ⟨C, hCU, hCr, ?_⟩
-  rcases hl : AC.lookup (Node.frame (tr.state y m)) (tr.state y m).ac.latestConfirmed with _ | X
-  · refine Or.inr ⟨rfl, ?_⟩
-    have hFt : (tr.state y m).fg.F ∈ (tr.state y m).fg.tree := hΦ.rooted.1.1
-    have hCc : OnOriginChainWithin tr H C b :=
-      onOriginChainWithin_iff.2 (hgo.imp_right fun ⟨s, hs⟩ => ⟨C, s, hs, .refl⟩)
-    refine (OnOriginChainWithin.compatible hrun hnc hinv.origins_compatible hCU (hts hFt)
-      hCc (hinv.caches y m t ht0 hm htb hy).1).resolve_right fun h =>
-        AC.lookup_eq_none hl ⟨C, ⟨hC, ?_⟩, hCr⟩
-    exact Store.anc_of_anc_universe hR hU hts h hC
-  · obtain ⟨hX, hXr⟩ := AC.lookup_eq_some hl
-    obtain rfl : X = C := hU.1 (hΦU hX) hCU (hXr.trans hCr.symm)
-    exact Or.inl ⟨rfl, (hΦ.rooted.2 X hX).mono hΦU⟩
-
 /-- **The effective record only extends**: for a reader honest at `t' ≤ b` with every cut before
 `j` at or before `t'`, the effective record (the record's block if the frame holds it, else `Σ.F`)
 before `j` extends the one before `i ≤ j`, inside the blocks held while honest. -/
@@ -113,30 +82,9 @@ theorem SleepyInvariantUpTo.effective_record_mono_at {b : Time} (hinv : SleepyIn
         (Node.frame (tr.state y i)).F)
       ((AC.lookup (Node.frame (tr.state y j)) (tr.state y j).ac.latestConfirmed).getD
         (Node.frame (tr.state y j)).F) := by
-  have hU := honestBlocksAt_coherent hrun hnc
-  have hsub := upTo_subset hrun ht0
-  induction j, hij using Nat.le_induction with
-  | base => exact .refl
-  | succ m _ ih =>
-    have hm : ∀ k ≤ m, tr.time k ≤ t' := fun k hk => hj k (by omega)
-    refine (ih fun k hk => hm k hk.le).trans ?_
-    obtain ⟨C, hCU, hCr, hC⟩ :=
-      effective_record_spec_at hinv hrun hnc ht0 (fun k hk => hm k hk.le) ht'b hy
-    obtain ⟨C', hC'U, hC'r, hC'⟩ := effective_record_spec_at hinv hrun hnc ht0 hj ht'b hy
-    have hym : y ∈ H (tr.time m) := hrun.antitone (hm m le_rfl) hy
-    obtain ⟨E, hE, hEr, hCE⟩ := record_step_at hinv hrun hnc hym
-      (fun k hk => (hm k hk).trans ht'b) C hCU hCr
-    obtain rfl : E = C' := hU.1 hE hC'U (hEr.trans hC'r.symm)
-    have hF : Anc (tr.HonestBlocksAt H) (tr.state y m).fg.F (tr.state y (m + 1)).fg.F := by
-      have h := (fg_grows (hrun.upTo ht0) hy (Nat.le_succ m)).2
-      rw [Trace.upTo_state tr y (fun k hk => hm k hk.le), Trace.upTo_state tr y hj] at h
-      exact h.mono hsub
-    rcases hC with ⟨he, -⟩ | ⟨he, -⟩ <;> rw [he] <;>
-      rcases hC' with ⟨he', hFC⟩ | ⟨he', hCF⟩ <;> rw [he']
-    · exact hCE
-    · exact hCE.trans hCF
-    · exact hF.trans hFC
-    · exact hF
+  exact SleepyKernel.effective_record_mono_at hrun (goldilocks_ac_projection_from hrun hnc)
+    (honestBlocksAt_coherent hrun hnc) (SleepyKernel.stock_geometry hrun hnc b)
+    hinv hij ht0 hj ht'b hy
 
 /-- A node ready at `t ≥ 0` (catch-up `18Δ`, honest at `t`) is awake and joined at `t` (the static
 `ready_implies_joined` on the prefix through `t`). -/
