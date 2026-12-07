@@ -587,10 +587,6 @@ private theorem emitted_target_viable {sp : Goldilocks.AC.ACParams} (A : State s
   rw [List.mem_singleton] at hem
   subst em
   cases ha
-  have presentRoot (x : Node) (b : Bool) : (AC.present x b).root = x.root := by
-    cases x
-    rfl
-  rw [presentRoot]
   obtain ⟨W, hWr, hW⟩ := htip
   have hWT : W ∈ Φ.tree := hW.elim (fun h => h ▸ hF) fun h => h.1
   split
@@ -634,13 +630,7 @@ private theorem emitted_full_viable_line {sp : Goldilocks.AC.ACParams} (A : Stat
   rw [List.mem_singleton] at hem
   subst em
   cases ha
-  have unpresent (x : Node) (b : Bool) (h : (AC.present x b).status = .full) :
-      x.status = .full ∧ AC.present x b = x := by
-    cases x with
-    | mk r st => cases st <;> cases b <;> simp [AC.present] at h ⊢
-  have hv := unpresent _ _ hf
-  rw [hv.2]
-  have hx := hv.1
+  have hx := hf
   split <;> rename_i hready
   · exact htip.2 (by simpa only [ite_eq_left hready] using hx)
   · simp only [ite_eq_right hready] at hx

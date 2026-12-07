@@ -207,7 +207,7 @@ theorem early_cast_walk_beacon_viable {g lo hi : Time} {M : Nat} {top : Prop}
     let sp := Family.params (Reads.atCut r y j)
     ∀ A : State sp.n,
       let x := (AC.walk sp A q.frame q.time false).2.1
-      a.target = AC.present x ((AC.beacon sp q.frame x).slot == sp.slot q.time) →
+      a.target = x →
         AC.beacon sp q.frame x ∈ q.frame.viableHeads := by
   intro sp A x hp
   have hv := hh.1.1
@@ -221,8 +221,6 @@ theorem early_cast_walk_beacon_viable {g lo hi : Time} {M : Nat} {top : Prop}
     (Or.inl ⟨B, hB, hBr.trans hWr.symm⟩)
   have hr : W.root = x.root := by
     rw [hWr, hp]
-    unfold AC.present
-    split <;> rfl
   have hΦ := deadline_cast_frame_ok hv hq hqa
   rw [beacon_of_root sp hΦ.coherent.1 (hΦ.viableHeads_subset hV) hr]
   exact hV

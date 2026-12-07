@@ -193,10 +193,8 @@ private theorem emitted_pending_below_walk {sp : Goldilocks.AC.ACParams} {A : St
   obtain rfl := List.mem_singleton.mp he
   cases ha
   have pending {x : Node} (hx : Extends Φ ⟨Φ.F.root, .pending⟩ x)
-      (hw : Extends Φ x H) (keep : Bool) :
-      Extends Φ ⟨(AC.present x keep).root, .pending⟩ H := by
-    have hr : (AC.present x keep).root = x.root := by unfold AC.present; split <;> rfl
-    rw [hr]
+      (hw : Extends Φ x H) :
+      Extends Φ ⟨x.root, .pending⟩ H := by
     have hpx : Extends Φ ⟨x.root, .pending⟩ x := by
       obtain ⟨B, hB, hBr⟩ := root_of_extends ⟨Φ.F, hFt, rfl⟩ hx
       by_cases hp : x.status = .pending
@@ -205,11 +203,11 @@ private theorem emitted_pending_below_walk {sp : Goldilocks.AC.ACParams} {A : St
     exact hpx.trans hw
   dsimp only
   split_ifs with hReady
-  · exact pending hF .refl _
+  · exact pending hF .refl
   · cases h : Confirmation.deepest Φ _ with
-    | none => exact pending .refl hF _
+    | none => exact pending .refl hF
     | some y =>
-      exact pending (Confirmation.deepest_spec h).1.1 (Confirmation.deepest_spec h).1.2.1 _
+      exact pending (Confirmation.deepest_spec h).1.1 (Confirmation.deepest_spec h).1.2.1
 
 /-- The anchor and seed reach the raw walk tip, even if the emitted vote retreats. The older
 lock's writer bounds its target's slot, so the anchor is below the seed. Compare it with each

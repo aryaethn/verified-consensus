@@ -210,7 +210,7 @@ theorem honestHeadTargetViable_of_walkHead (hv : (epbsSystem ep V).Valid r)
   have hF := cast_frame_F_mem r hv hq hqa
   obtain ⟨B₀, hB₀, hB₀r⟩ := walk_root_mem A₀ q.frame q.time hF false
   obtain ⟨hbt, hbr⟩ := AC.beacon_spec (sp := sp) (Φ := q.frame) ⟨B₀, hB₀, hB₀r⟩
-  have hDb : D.root = (AC.beacon sp q.frame H).root := by rw [hDr, htgt, hbr]; rfl
+  have hDb : D.root = (AC.beacon sp q.frame H).root := by rw [hDr, htgt, hbr]
   -- the target block is `beacon H`'s unerased block
   generalize AC.beacon sp q.frame H = b at hbt hbr hDb hvb
   rw [hfr] at hbt

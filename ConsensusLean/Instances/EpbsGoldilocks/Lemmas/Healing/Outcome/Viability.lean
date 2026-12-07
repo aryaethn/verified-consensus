@@ -216,8 +216,8 @@ theorem optimistic_target_le_of_counted_opening {sp : Goldilocks.AC.ACParams}
 
 private theorem emitted_head_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {Q : Beacon sp.n}
-    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hQ : Q ∈ Φ.tree)
-    (hslot : Q.slot = sp.slot t) (hwalk : (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩)
+    (_hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (_hQ : Q ∈ Φ.tree)
+    (_hslot : Q.slot = sp.slot t) (hwalk : (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩)
     (hready : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
       ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
         (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
@@ -239,7 +239,7 @@ private theorem emitted_head_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : St
   rw [List.mem_singleton] at hem
   subst em
   cases hv
-  simp [AC.present, beacon_of_root sp (x := ⟨Q.root, .pending⟩) hroot hQ rfl, hslot]
+  rfl
 
 private theorem slot_of_tryHead_emission {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp} {v : HeadVote sp.n}

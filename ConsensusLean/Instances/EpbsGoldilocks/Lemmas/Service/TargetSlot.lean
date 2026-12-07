@@ -371,21 +371,10 @@ theorem walk_tally_none (A : State sp.n) (Φ : Frame sp.n) (t : Time) (proposer 
 
 variable {Φ : Frame sp.n} {t : Time}
 
-/-- A node presented at a HEAD is PENDING on a block of the slot when it is good. -/
-theorem present_pendingAt (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    {x : Node} (hx : GoodTarget Φ (sp.slot t) x) :
-    PendingAt Φ (sp.slot t) (present x ((beacon sp Φ x).slot == sp.slot t)) := by
-  classical
+/-- A good HEAD target is PENDING on a block of the slot. -/
+theorem pendingAt_of_good {x : Node} (hx : GoodTarget Φ (sp.slot t) x) :
+    PendingAt Φ (sp.slot t) x := by
   intro X hX hXr hXs
-  have hrt : ∃ B ∈ Φ.tree, B.root = x.root := ⟨X, hX, hXr⟩
-  have hb : beacon sp Φ x = X := by
-    unfold beacon
-    simp only [hrt, ↓reduceDIte]
-    exact hRoot hrt.choose_spec.1 hX (hrt.choose_spec.2.trans hXr.symm)
-  have hk : ((beacon sp Φ x).slot == sp.slot t) = true := by rw [hb, hXs]; exact beq_self_eq_true _
-  unfold present
-  rw [hk]
-  simp only [Bool.not_true, Bool.false_eq_true, and_false, ↓reduceIte]
   by_contra hne
   exact absurd hXs (hx hne X hX hXr).ne
 
@@ -501,7 +490,7 @@ theorem tallyStep_tryHead {A : State sp.n}
     subst ha
     change PendingAt q₀.frame (sp.slot q₀.time) _
     rw [hqf, hqt]
-    refine present_pendingAt hRoot (ite_good hH ?_)
+    refine pendingAt_of_good (ite_good hH ?_)
     cases hd : Confirmation.deepest Φ _ with
     | none => exact fun h => absurd rfl h
     | some y => exact goodTarget_down hRoot hS (Confirmation.deepest_spec hd).1.2.1 hH

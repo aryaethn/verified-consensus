@@ -45,25 +45,6 @@ theorem extends_full_not_empty (hRoot : Set.InjOn (fun B : Beacon n => B.root) �
   · exact up (by simp) (by simp) h
   · exact up (by simp) (by simp) h
 
-/-- Presenting a node only renames a PENDING node to its EMPTY child, so a PENDING ancestor of
-the presented node is an ancestor of the node. -/
-theorem extends_of_present {x y : Node} (hy : y.status = .pending) {keep : Bool}
-    (h : Extends Φ y (present x keep)) : Extends Φ y x := by
-  unfold present at h
-  by_cases hc : x.status = .pending ∧ !keep
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-    rcases h.cases_tail with he | ⟨c, hc', he⟩
-    · rw [← he] at hy; cases hy
-    · obtain ⟨C, -, hCr, he | he⟩ := he
-      · have h1 : c.root = x.root := hCr.symm.trans he.2.1.symm
-        have h2 : c.status = x.status := he.1.trans hc.1.symm
-        have : c = x := by
-          obtain ⟨cr, cs⟩ := c; obtain ⟨xr, xs⟩ := x
-          dsimp only at h1 h2; subst h1; subst h2; rfl
-        exact this ▸ hc'
-      · cases he.1
-  · rwa [ite_eq_right_of_eq_false _ _ (eq_false hc)] at h
-
 /-- `headWalk_through` with the elected status named. -/
 theorem headWalk_through_eq (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {a : Node}
     {s : Nat} {H V : Declaration n Node} {P : Beacon n → PtcCount n} {dom : Node → Prop}
@@ -176,9 +157,8 @@ theorem tryHead_target_status (hTree : Φ.tree.Finite)
           Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x H ∧ ready x) with _ | m
       · exact hAnch H hHr
       · exact (Confirmation.deepest_spec hm).1.2.1
-  have hH := hstep ((extends_of_present (x := x) rfl hab).trans hxH)
-  have hx := retreat_extends hTree hRoot hF (ready := ready) hBst hH hReady
-  exact hx.trans (extends_present (root_of_extends ⟨B, hB, rfl⟩ hx) _)
+  have hH := hstep (hab.trans hxH)
+  exact retreat_extends hTree hRoot hF (ready := ready) hBst hH hReady
 
 end Consensus.EpbsGoldilocks
 

@@ -82,21 +82,13 @@ private theorem retreat_cases {n : Nat} {Φ : Frame n} {H : Node} (c : Prop) [De
     · exact Or.inr (Or.inl rfl)
     · exact Or.inr (Or.inr (hp m (Confirmation.deepest_spec hm).1))
 
-/-- A presented retreat of a walk tip that is PENDING at a slot-`s` beacon is refined only at a
-beacon below `s`. -/
-private theorem present_not_refined (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+/-- A retreat of a walk tip that is PENDING at a slot-`s` beacon is refined only at a beacon
+below `s`. -/
+private theorem retreat_not_refined (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     {s : Nat} (hslots : ∀ Y ∈ Φ.tree, Y.slot ≤ s) {x H : Node} {X : Beacon sp.n}
-    (hX : X ∈ Φ.tree) (hXs : X.slot = s)
-    (hXr : X.root = (present x ((beacon sp Φ x).slot == s)).root)
-    (hst : (present x ((beacon sp Φ x).slot == s)).status ≠ .pending)
+    (hX : X ∈ Φ.tree) (hXs : X.slot = s) (hxr : X.root = x.root) (hxs : x.status ≠ .pending)
     (hTip : ∃ C ∈ Φ.tree, C.root = H.root ∧ (C.slot = s → H.status = .pending))
     (hx : x = H ∨ x = ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x H) : False := by
-  have hxr : X.root = x.root := hXr
-  have hb : beacon sp Φ x = X := beacon_of_root sp hRoot hX hxr
-  rw [hb, hXs, beq_self_eq_true] at hst
-  have hxs : x.status ≠ .pending := by
-    unfold present at hst
-    simpa using hst
   obtain ⟨C, hC, hCr, hCs⟩ := hTip
   rcases hx with rfl | rfl | h
   · obtain rfl := hRoot hC hX (hCr.trans hxr.symm)
@@ -171,7 +163,7 @@ theorem tryHead_targetSlot (hsub : Φ.tree ⊆ T)
   obtain rfl := List.mem_singleton.mp he
   cases hv
   dsimp only at hst hXr
-  exact present_not_refined hRoot (fun Y hY => hct ▸ hTc Y (hsub hY)) hX hXs hXr hst hTip
+  exact retreat_not_refined hRoot (fun Y hY => hct ▸ hTc Y (hsub hY)) hX hXs hXr hst hTip
     (retreat_cases _ fun y hy => hy.2.1)
 
 /-! ### Through the AC call -/

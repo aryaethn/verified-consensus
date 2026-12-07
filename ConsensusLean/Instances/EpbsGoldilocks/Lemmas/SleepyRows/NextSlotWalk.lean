@@ -58,7 +58,7 @@ theorem tryHead_target_of_walk_le (hTree : Φ.tree.Finite)
   have hx := retreat_extends hTree hRoot hF (ready := fun x => ∀ C ∈ Φ.tree,
     Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) hFx hH hReady
-  exact hx.trans (extends_present (root_of_extends (root_of_extends ⟨Φ.F, hF, rfl⟩ hFx) hx) _)
+  exact hx
 
 end Consensus.EpbsGoldilocks.AC
 

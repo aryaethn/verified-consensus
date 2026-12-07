@@ -22,43 +22,6 @@ namespace Consensus.EpbsGoldilocks
 
 variable (sp : Goldilocks.AC.ACParams)
 
-private theorem present_pending {x : Node} {k : Bool} (h : (AC.present x k).status = .pending) :
-    x.status = .pending ∧ k = true := by
-  unfold AC.present at h
-  dsimp only at h
-  by_cases hx : x.status = .pending
-  · refine ⟨hx, ?_⟩
-    cases k
-    · simp [hx] at h
-    · rfl
-  · rw [ite_eq_right (fun hc => hx hc.1)] at h
-    exact absurd h hx
-
-/-- Every HEAD emitted by `tryHead` names a non-PENDING status unless its target beacon
-is of the vote's own slot. -/
-theorem tryHead_status (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
-    ∀ e ∈ (AC.tryHead sp A Φ t self).2, ∀ v, e.msg = .head v →
-      (AC.beacon sp Φ v.target).slot ≠ v.slot → v.target.status ≠ .pending := by
-  classical
-  intro e he v hv hs hp
-  unfold AC.tryHead at he
-  dsimp only at he
-  split at he
-  · cases he
-  generalize AC.walk sp A Φ t false = w at he
-  obtain ⟨U, H, d⟩ := w
-  dsimp only at he
-  split at he
-  · cases he
-  split at he
-  · cases he
-  rw [List.mem_singleton] at he
-  subst he
-  simp only [Message.head.injEq] at hv
-  subst hv
-  obtain ⟨-, hk⟩ := present_pending hp
-  exact hs (beq_iff_eq.1 hk)
-
 theorem beacon_of_root {Φ : Frame sp.n} {B : Beacon sp.n} {x : Node}
     (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hB : B ∈ Φ.tree) (hx : B.root = x.root) :
     AC.beacon sp Φ x = B := by
@@ -212,7 +175,7 @@ theorem tryHead_early_target (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self
   rw [List.mem_singleton] at he
   subst he
   cases hv
-  exact ⟨B,hB,hs,by cases H; simp_all [AC.present]⟩
+  exact ⟨B,hB,hs,by cases H; simp_all⟩
 
 private theorem deepest_mem {Φ : Frame sp.n} {p : Node → Prop} {x : Node}
     (hx : Confirmation.deepest Φ p = some x) : p x := by
@@ -222,20 +185,11 @@ private theorem deepest_mem {Φ : Frame sp.n} {p : Node → Prop} {x : Node}
     exact (Option.some.inj hx) ▸ h.choose_spec.1
   · cases hx
 
-private theorem beacon_congr_root {Φ : Frame sp.n} {x y : Node} (h : x.root = y.root) :
-    AC.beacon sp Φ x = AC.beacon sp Φ y := by
-  obtain ⟨xr, xs⟩ := x
-  obtain ⟨yr, ys⟩ := y
-  dsimp only at h
-  subst h
-  rfl
-
 /-- **A HEAD whose target beacon is of its slot names a PENDING target**, when the walk's anchor
 is PENDING if of the current slot (as in `tryHead_early_target`; `anchor_pending_at_origin`
 gives it from the locks) and every frame block is of the current slot or earlier. The target is
-the walk tip, a ready refined ancestor of it, or the root's PENDING node, kept as is when its
-beacon is of the slot (`present`); a non-PENDING node of the current slot has no child in the
-frame, so it is not a strict ancestor of the tip. -/
+the walk tip, a ready refined ancestor of it, or the root's PENDING node; a non-PENDING node of
+the current slot has no child in the frame, so it is not a strict ancestor of the tip. -/
 theorem tryHead_target_pending (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
     (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
     (hAnchor : let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
@@ -288,15 +242,6 @@ theorem tryHead_target_pending (A : State sp.n) (Φ : Frame sp.n) (t : Time) (se
   subst he
   cases hv
   dsimp only at hs ⊢
-  have fin : ∀ x : Node, (AC.beacon sp Φ x).slot = sp.slot t → x.status = .pending →
-      (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)).status = .pending := by
-    intro x hxs hxp
-    unfold AC.present
-    simp [hxp, hxs]
-  have hbx : ∀ x : Node, AC.beacon sp Φ (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)) =
-      AC.beacon sp Φ x := fun x => beacon_congr_root sp rfl
-  rw [hbx] at hs
-  refine fin _ hs ?_
   split
   · rename_i hr
     rw [ite_eq_left hr] at hs

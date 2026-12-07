@@ -182,17 +182,6 @@ open AC
 
 variable {sp : Goldilocks.AC.ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
 
-/-- A PENDING beacon node below a presented node is below the node itself. -/
-theorem pending_below_present {C : Beacon sp.n} (hC : C ∈ Φ.tree) {x : Node} {keep : Bool}
-    (h : Extends Φ ⟨C.root, .pending⟩ (present x keep)) : Extends Φ ⟨C.root, .pending⟩ x := by
-  obtain ⟨Bt, hBt, hBtr⟩ := root_of_extends ⟨C, hC, rfl⟩ h
-  unfold present at h hBtr
-  dsimp only at hBtr
-  rw [← hBtr] at h
-  have h1 := pending_below_root hBt x.status h
-  rw [hBtr] at h1
-  exact h1
-
 open Classical in
 /-- **An emitted HEAD above a beacon its walk's anchor is not above crossed into it eligibly**
 (state level). The emitted target is the presented walk head, a ready node below it, or the
@@ -244,7 +233,7 @@ theorem tryHead_crosses (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tr
   obtain rfl := List.mem_singleton.mp he
   cases ha
   dsimp only at hT
-  have hT' := pending_below_present hC hT
+  have hT' := hT
   split at hT'
   · exact hwalk hT'
   · cases hd : Confirmation.deepest Φ _ with

@@ -497,14 +497,6 @@ theorem tryHead_full_ready (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self :
   rw [List.mem_singleton] at he
   subst he
   cases hm
-  -- the presented target is FULL only if the chosen node is
-  have hpres : ∀ (x : Node) (b : Bool), (present x b).status = .full → x.status = .full ∧
-      (present x b).root = x.root := by
-    intro x b hx
-    unfold present at hx ⊢
-    dsimp only at hx ⊢
-    split_ifs at hx
-    exact ⟨hx, rfl⟩
   -- a FULL ready node in the frame
   have use : ∀ x : Node, x.status = .full → (∃ B ∈ Φ.tree, B.root = x.root) →
       (∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds
@@ -516,8 +508,7 @@ theorem tryHead_full_ready (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self :
       cases x; simp only at hx hr; subst hx; rw [hr]
     obtain ⟨p, hp, hb, -⟩ := hready B hB (hxe ▸ .refl)
     exact ⟨B, hB, hr, p, hp, hb⟩
-  obtain ⟨hxs, hxr⟩ := hpres _ _ hfull
-  rw [hxr]
+  have hxs := hfull
   split_ifs at hxs ⊢ with hready
   · exact use H hxs hW hready
   · generalize hy : Confirmation.deepest Φ _ = y at hxs ⊢

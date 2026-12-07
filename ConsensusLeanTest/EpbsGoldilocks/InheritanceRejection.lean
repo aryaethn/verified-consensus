@@ -163,13 +163,12 @@ theorem older_uses_selected_batch :
     castDecl_participants, castDecl_score_dec, ↓reduceIte]
   decide
 
-/-- The walk takes the sole in-domain status even without votes, and presentation preserves FULL. -/
+/-- The walk takes the sole in-domain status even without votes. -/
 theorem sole_unsupported_full_selects_full :
     let walk (keep : Status) := headWalk parentFrame ⟨1,.pending⟩ 3 ⟨∅,∅⟩ emptyCount ⟨∅,∅⟩
       (fun x => x.status = keep) (fun _ => True) id 1 B1 .pending
-    walk .empty = ⟨1,.empty⟩ ∧ walk .full = ⟨1,.full⟩ ∧
-      AC.present (walk .full) = ⟨1,.full⟩ ∧ AC.present (walk .full) true = walk .full := by
-  simp [headWalk, chooseStatus, B1_slot, ForkChoice.olderStatus, AC.present]
+    walk .empty = ⟨1,.empty⟩ ∧ walk .full = ⟨1,.full⟩ := by
+  simp [headWalk, chooseStatus, B1_slot, ForkChoice.olderStatus]
   rfl
 
 /-- The current-slot child of an older `B`, binding `(B, EMPTY)`. -/

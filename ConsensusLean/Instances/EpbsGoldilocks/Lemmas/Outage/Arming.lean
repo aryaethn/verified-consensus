@@ -350,16 +350,11 @@ theorem tryHead_extends_of_full_prefix_ready {sp : Goldilocks.AC.ACParams} {A : 
     have ham := extends_total hRoot hwalk (Confirmation.deepest_spec hm).1.2.1
     simpa only [x, ite_eq_right h, hm, Option.getD_some] using
       Confirmation.extends_deepest hTree hRoot hm ha ham
-  have hvx : v.target = present x ((beacon sp Φ x).slot == sp.slot t) := by
+  have hvx : v.target = x := by
     obtain rfl := List.mem_singleton.mp he
     exact congrArg Ballot.target (Message.head.inj hv).symm
   rw [hvx]
-  unfold present
-  split
-  · rename_i h
-    obtain ⟨B, hB, hBx⟩ := root_of_extends ⟨Φ.F, hF, rfl⟩ (hFa.trans hax)
-    exact hax.tail ⟨B, hB, hBx, Or.inl ⟨h.1, hBx.symm, Status.noConfusion⟩⟩
-  · exact hax.trans (by cases x; exact .refl)
+  exact hax
 
 open Classical in
 /-- The emitted HEAD uses the armed lock from before the call. Inbound calls
@@ -1864,10 +1859,6 @@ private theorem head_target_in_frame {sp : Goldilocks.AC.ACParams} {A : State sp
   · cases he
   obtain rfl := List.mem_singleton.mp he
   obtain rfl := Message.head.inj hv
-  have present_root (a : Node) (b : Bool) : (AC.present a b).root = a.root := by
-    unfold AC.present
-    split <;> rfl
-  rw [present_root]
   split
   · exact hw
   · cases h : Confirmation.deepest Φ _ with

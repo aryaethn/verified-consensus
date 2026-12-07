@@ -19,11 +19,11 @@ records are decided (`FGWithhold`, `sign_*`); the AC functions are noncomputable
 sets of blocks), so their results are proved by rewriting.
 
 * Slot 2, seat 0, genesis only: the voter walk returns `(G, EMPTY)` (`walk_slot2`); a stopped
-  `(G, PENDING)` would be presented as EMPTY (`present_genesis`). On the vote, `optimistic` writes
+  ballot names it. On the vote, `optimistic` writes
   the fast lock `((G, EMPTY), 2, 4)` before `ts 2 + 2Δ` (`optimistic_slot2`).
 * Slot 3, `Y1` held by nodes 0 and 1: from the anchor `(G, EMPTY)` the walk enters `Y1` by the
-  current-slot clause and stops at its origin (`walk_slot3`, `headWalk_G_Y1`; `present_slot3`
-  keeps PENDING). The singleton vote locks `((Y1, PENDING), 3, 5)` (`optimistic_slot3`) and the
+  current-slot clause and stops at its origin (`walk_slot3`, `headWalk_G_Y1`); the ballot keeps
+  PENDING. The singleton vote locks `((Y1, PENDING), 3, 5)` (`optimistic_slot3`) and the
   FG source is `Y1` at every slot-3 time after the lock (`toFG_slot3`), so a key signs at its first
   public tick after the lock (its own vote's tick for seat 0).
 * Slot 4: a late slot-4 vote locks nothing (`late_slot4`). Slot 5: the `Y1` lock vetoes `X0`
@@ -208,18 +208,6 @@ theorem walk_slot2 (t : Time) (hs : sp.slot t = 2) :
   exact olderStatus_empty (fun h => noFull_g sp _ h.1)
     ⟨domE_g sp _ (hGin _), Or.inr (Or.inl (by simp)), Or.inr (Or.inr (freshE sp _ _))⟩
 
-/-- No HEAD vote can name a stopped `(G, PENDING)` after slot 0: `present` turns it into EMPTY. -/
-theorem present_genesis : AC.present gP (((AC.beacon sp (Φg sp) gP).slot == 2)) = gE := by
-  have hb : AC.beacon sp (Φg sp) gP = G sp := by
-    unfold AC.beacon
-    rw [dite_eq_left ⟨G sp, rfl, rfl⟩]
-    generalize_proofs h
-    exact h.choose_spec.1
-  rw [hb]; rfl
-
-/-- The slot-2 ballot keeps EMPTY. -/
-theorem present_slot2 : AC.present gE false = gE := rfl
-
 
 /-- Seat 0 (and node 1 on receipt) in slot 2 after the vote: no lock yet. -/
 def A2v : State sp.n := {A2 sp with heads := [(v2 sp, sp.ts 2 + sp.Δ)]}
@@ -378,9 +366,6 @@ theorem walk_slot3 (t : Time) (hs : sp.slot t = 3) :
     · exact ⟨Or.inr rfl, Or.inr ⟨Y1 sp, Or.inr rfl, rfl, Relation.ReflTransGen.refl⟩⟩
   exact headWalk_G_Y1 sp _ _ _ _ _ _ ⟨⟨Y1 sp, Y1_viable sp _ (hYin _), rfl, Or.inl rfl⟩,
     Or.inr (Or.inl (by simp [y1P])), Or.inr (Or.inr fun _ _ _ hx => by simp [y1P] at hx)⟩
-
-/-- The origin vote keeps PENDING: `Y1` is of the current slot. -/
-theorem present_slot3 : AC.present y1P true = y1P := rfl
 
 /-- Node 1 on receipt of seat 0's slot-3 vote (node 0 holds the same pool after its own vote). -/
 def A3v : State sp.n := {A3 sp with heads := [(v3 sp, sp.ts 3), (v2 sp, sp.ts 2 + sp.Δ)]}

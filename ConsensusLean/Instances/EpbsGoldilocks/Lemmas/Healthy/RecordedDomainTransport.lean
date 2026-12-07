@@ -427,7 +427,7 @@ theorem walkHeadViable_of_older_anchor {g hi : Time} {s M : Nat} {top : Prop}
     ∀ A, WalkInput sp q false A →
       let x := (AC.walk sp A q.frame q.time false).2.1
       let H := AC.beacon sp q.frame x
-      a.target = AC.present x (H.slot == sp.slot q.time) →
+      a.target = x →
       (∀ aq dq, q.walkDomain = some (aq, dq) → aq ≠ ⟨q.frame.F.root, .pending⟩ →
         ∀ L ∈ (Reads.atCut r y j).node.ac.locks, L.slot ≠ a.slot → Extends q.frame aq L.target →
           (∃ B ∈ q.frame.tree, B.root = aq.root) →

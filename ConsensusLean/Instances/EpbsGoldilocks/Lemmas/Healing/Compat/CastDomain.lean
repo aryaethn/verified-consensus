@@ -559,7 +559,7 @@ theorem early_cast_target_slot (hv : (epbsSystem ep V).Valid r)
   rw [List.mem_singleton] at he
   subst e
   cases hm
-  exact ⟨B, hB, by simpa [AC.present] using hBr, (hd.trans hb) ▸ Classical.not_not.mp hwins.1⟩
+  exact ⟨B, hB, hBr, (hd.trans hb) ▸ Classical.not_not.mp hwins.1⟩
 
 /-- At an early HEAD cast, a held honest row comes from an earlier slot or from a
 slot-start attest tick. In the latter case its counted HEAD precedes or is in that tick. -/

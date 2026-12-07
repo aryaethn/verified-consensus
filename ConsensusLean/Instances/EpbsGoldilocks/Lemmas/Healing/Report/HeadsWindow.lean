@@ -132,7 +132,7 @@ structure WarmWindowInputs (r : (epbsSystem ep V).Run) (g : Time) (s₀ N M : Na
       ∀ A, WalkInput sp q false A →
         (∃ self em, em ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ em.msg = .head a) →
         let H := (AC.walk sp A q.frame q.time false).2.1
-        a.target = AC.present H ((AC.beacon sp q.frame H).slot == sp.slot q.time) →
+        a.target = H →
         AC.beacon sp q.frame H ∈ q.frame.viableHeads ∨
           ∃ C ∈ q.frame.viableHeads, C.parent = some (AC.beacon sp q.frame H).root ∧
             C.slot = sp.slot q.time
