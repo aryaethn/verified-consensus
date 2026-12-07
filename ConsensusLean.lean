@@ -243,6 +243,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Fr
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Participants
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordWrites
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Served
@@ -334,6 +335,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalLoc
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Quorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadRecord
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.RoundPlacement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledCuts
@@ -1025,8 +1027,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Or
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Read
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.ReadRecord
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Record
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.RecordLocks
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.RecordSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SelectedFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockFacts
