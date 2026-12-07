@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedPremises
-public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StoreExecution
 
 public section
 

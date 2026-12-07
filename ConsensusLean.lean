@@ -365,9 +365,16 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalF
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalLeftRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeDeadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePivot
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalFloor
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalPivot
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission
@@ -1579,6 +1586,8 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Service
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StoreExecution
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StrictReplay
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.ViableEntry
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
 public import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.DrainedAnchorSlot
@@ -1624,7 +1633,6 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Records
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
-public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Strict
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.UpdateFinality
 public import ConsensusLean.ProtocolBlocks.Lemmas.Model.InjectGST

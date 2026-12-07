@@ -2,7 +2,7 @@ module
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Results
-public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StoreExecution
 
 /-! Mirrors reusable declarations from the Goldilocks `Lemmas` tree:
 * `FGStore/HeldChains.lean`
