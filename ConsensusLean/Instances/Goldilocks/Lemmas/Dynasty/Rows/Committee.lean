@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Goldilocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
@@ -19,9 +20,9 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 /-- Pool membership also covers the intermediate optimistic-check states:
 their pools survive to the post-call state. Only the AC contract is needed. -/
 theorem projectedTrace_committeeP (hv : rho.ExecutionValid)
-    {H : Time → Set (Fin (Fintype.card V))} {U}
+    {H : Time → Set (Fin (Fintype.card V))} {U} {ini}
     (hr : Growing.ACLocalRun (goldilocksNode (S.params (Model.pubOf E) hn)) H U
-      (Simulation.nativeACTrace S P rho hn)) :
+      (Simulation.nativeACTrace S P rho hn) ini) :
     AC.CommitteePAt (voteK S P rho) (projectedTrace S P rho hn).projAC H := by
   rw [projectedTrace_projAC]
   refine ⟨fun _ y _ i _ s v hp => nativeACTrace_pool_member S P rho hn hv y i s v hp,
@@ -39,15 +40,23 @@ theorem projectedTrace_committeeP (hv : rho.ExecutionValid)
 /-- The native selected committees satisfy the stock consumer interface once
 the independent AC scheduling contract is supplied. -/
 theorem projectedTrace_committeeFacts (hv : rho.ExecutionValid)
-    {H : Time → Set (Fin (Fintype.card V))} {U}
+    {H : Time → Set (Fin (Fintype.card V))} {U} {ini}
     (hr : Growing.ACLocalRun (goldilocksNode (S.params (Model.pubOf E) hn)) H U
-      (Simulation.nativeACTrace S P rho hn)) :
+      (Simulation.nativeACTrace S P rho hn) ini) :
     Compose.Growing.CommitteeFacts (projectedTrace S P rho hn) H (voteK S P rho) := by
   refine ⟨voteK_ncard S P rho hn hv,
     projectedTrace_committeeP S P rho hn hv hr, ?_⟩
   intro t _ x _ i _ s
   rw [projectedTrace_ac_state]
   exact nativeACTrace_gate S P rho hn hv x i s
+
+/-- The native AC contract supplies the committee facts without an extra premise. -/
+theorem native_committeeFacts (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision) :
+    Compose.Growing.CommitteeFacts (projectedTrace S P rho hn)
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}) (voteK S P rho) := by
+  apply projectedTrace_committeeFacts S P rho hn hv
+  have hr := (projectedTrace_acRun S P rho hn hv rfl hcol).localRun
+  rwa [projectedTrace_projAC] at hr
 
 end Consensus.Goldilocks.Dynasty
 end

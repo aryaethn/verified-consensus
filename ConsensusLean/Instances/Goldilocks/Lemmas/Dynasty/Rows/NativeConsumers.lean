@@ -95,7 +95,10 @@ theorem vote_row_source_of_native
     let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     Compose.Growing.CommitteeFacts tr H K →
-    Compose.Growing.CommitteeBoundsFrom tr H K 0 run.2.horizon →
+    (∀ (s : Nat) (d : Time), 0 ≤ s → (S.params (Model.pubOf run.1) hn).ts s ≤ d →
+      d ≤ run.2.horizon →
+      d ≤ (S.params (Model.pubOf run.1) hn).ts s + 2 * (S.params (Model.pubOf run.1) hn).Δ →
+      2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) →
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ run.2.horizon →
     ∀ {X}, X ∈ (tr.state y i).fg.tree → ∀ {a : FG.Att (Fintype.card V)},
@@ -119,7 +122,10 @@ theorem vote_frame_sources_of_native
     let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
     let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
     Compose.Growing.CommitteeFacts tr H K →
-    Compose.Growing.CommitteeBoundsFrom tr H K 0 run.2.horizon →
+    (∀ (s : Nat) (d : Time), 0 ≤ s → (S.params (Model.pubOf run.1) hn).ts s ≤ d →
+      d ≤ run.2.horizon →
+      d ≤ (S.params (Model.pubOf run.1) hn).ts s + 2 * (S.params (Model.pubOf run.1) hn).Δ →
+      2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) →
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ run.2.horizon →
     ∀ Z ∈ (tr.state y i).fg.tree, ∀ a ∈ Z.fgPayload, a.val ∈ H (tr.time i) →

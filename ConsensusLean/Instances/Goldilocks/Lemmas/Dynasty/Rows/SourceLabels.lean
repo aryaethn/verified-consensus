@@ -396,7 +396,10 @@ private theorem origin_label
       b proposer dg H (projectedTrace S P rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
     (hKB : CommitteeFacts (projectedTrace S P rho hn) H K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S P rho hn) H K 0 b) :
+    (hBK : ∀ (s : Nat) (d : Time), 0 ≤ s →
+      (S.params (pubOf E) hn).ts s ≤ d → d ≤ b →
+      d ≤ (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ →
+      2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) :
     let tr := projectedTrace S P rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ b →
@@ -430,7 +433,7 @@ private theorem origin_label
       have ht2 : (projectedTrace S P rho hn).time c ≤
           (S.params (pubOf E) hn).ts (s + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ := by
         linarith
-      have hf := hBK.twoK (s + 1) _ (Nat.zero_le _) ht0 (hmono.trans hib) ht2
+      have hf := hBK (s + 1) _ (Nat.zero_le _) ht0 (hmono.trans hib) ht2
       rw [hKB.hsize] at hf
       exact no_optimistic S P rho hn hv proposer dg law b H ini facts K hKB
         hy hc hs hm hmi hav ha hkm hz hck hO hf
@@ -455,7 +458,10 @@ theorem native_vote_row_source
       b proposer dg H (projectedTrace S P rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
     (hKB : CommitteeFacts (projectedTrace S P rho hn) H K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S P rho hn) H K 0 b) :
+    (hBK : ∀ (s : Nat) (d : Time), 0 ≤ s →
+      (S.params (pubOf E) hn).ts s ≤ d → d ≤ b →
+      d ≤ (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ →
+      2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) :
     let tr := projectedTrace S P rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ b →
@@ -508,7 +514,10 @@ theorem native_vote_frame_sources
       b proposer dg H (projectedTrace S P rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
     (hKB : CommitteeFacts (projectedTrace S P rho hn) H K)
-    (hBK : CommitteeBoundsFrom (projectedTrace S P rho hn) H K 0 b) :
+    (hBK : ∀ (s : Nat) (d : Time), 0 ≤ s →
+      (S.params (pubOf E) hn).ts s ≤ d → d ≤ b →
+      d ≤ (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ →
+      2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) :
     let tr := projectedTrace S P rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ b →

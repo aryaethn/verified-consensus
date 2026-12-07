@@ -11,6 +11,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.RunMap
 import ConsensusLean.Lemmas.Problem.Facts.Regimes
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyCommitteeCount
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.CommitteeBounds
 
 public section
 
@@ -82,68 +84,14 @@ private theorem _root_.Consensus.Goldilocks.Generic.RunMap.committee_faultBoundA
       (M.validator ⁻¹' ↑(Sel t) ∩
         {y | y ∈ M.honest (min (t + 5 * sp.Δ) b) ∧
           M.trace.awake y t ∧ M.trace.JoinedAt y t}).ncard := by
-  classical
-  have hΔ := sp.toParams.hΔ
-  set d' := min (t + 5 * sp.Δ) b
-  set D := rho.point.lookAhead W t
-  have hd'D : d' ≤ D := min_le_min (by linarith) hb
-  have htd' : t ≤ d' := le_min (by linarith) htb
-  have hd'h : d' ≤ rho.horizon := (min_le_right _ _).trans hb
-  -- the committee count on the view retained through `D`
-  set R := (rho.point.retain D).readyAt c t ∩ Sel t
-  set F := (rho.point.retain D).faultyAt t ∩ Sel t
-  have hRF : Disjoint R F := Finset.disjoint_left.2 fun v hvR hvF =>
-    (Finset.mem_filter.mp (Finset.mem_inter.mp hvR).1).2.1 (Finset.mem_inter.mp hvF).1
-  have hmain : θ * ((R.card : ℚ) + F.card) < R.card := by
-    have hh := hsl t hat htb hne
-    dsimp only at hh
-    by_cases hη : η ≤ 0
-    · simp only [hη, ↓reduceIte] at hh
-      push_cast at hh
-      exact hh
-    · simp only [hη, ↓reduceIte] at hh
-      have hsub : R ∪ F ⊆ ((rho.point.retain D).readyAt c t ∪
-          (rho.point.retain D).awakeIn (max 0 (t - η)) t ∪ (rho.point.retain D).faultyAt t) ∩
-          Sel t := by
-        intro v hv
-        rcases Finset.mem_union.mp hv with hv | hv <;>
-          obtain ⟨hv, hvS⟩ := Finset.mem_inter.mp hv <;>
-          simp [hv, hvS]
-      have hcard := Finset.card_le_card hsub
-      rw [Finset.card_union_of_disjoint hRF] at hcard
-      exact (mul_le_mul_of_nonneg_left (by exact_mod_cast hcard) (by linarith)).trans_lt hh
-  have hlt : F.card < R.card := by
-    have h2 : (1 / 2 : ℚ) * ((R.card : ℚ) + F.card) ≤ θ * ((R.card : ℚ) + F.card) :=
-      mul_le_mul_of_nonneg_right hθ (by positivity)
-    have : (F.card : ℚ) < R.card := by linarith
-    exact_mod_cast this
-  -- the trace's compromised selected keys at `d'` are the engine's selected faults at `d' ≤ D`
-  have hf : (M.validator ⁻¹' ↑(Sel t) ∩ (M.honest d')ᶜ).ncard ≤ F.card := by
-    have heq : M.validator ⁻¹' ↑(Sel t) ∩ (M.honest d')ᶜ =
-        M.validator ⁻¹' ↑(rho.faultyAt d' ∩ Sel t) := by
-      ext k
-      simp [M.honest_iff_of_le hd'h, EnvPoint.HonestAt, Model.Run.point, and_comm]
-    rw [heq, Set.ncard_preimage_of_injective_subset_range M.validator.injective
-      (by simp [M.validator.surjective.range_eq]), Set.ncard_coe_finset]
-    exact Finset.card_le_card (Finset.inter_subset_inter (rho.faultyAt_mono hd'D) le_rfl)
-  -- each selected retained-ready validator is honest at `d'`, awake and joined at `t`
-  have hcount : R.card ≤ (M.validator ⁻¹' ↑(Sel t) ∩ {y | y ∈ M.honest d' ∧
-      M.trace.awake y t ∧ M.trace.JoinedAt y t}).ncard := by
-    rw [← Set.ncard_coe_finset]
-    apply Set.ncard_le_ncard_of_injOn M.validator.symm
-    · intro v hv'
-      obtain ⟨hvr, hvS⟩ := Finset.mem_inter.mp (Finset.mem_coe.mp hv')
-      have hr : (rho.point.retain D).Ready c v t := (Finset.mem_filter.mp hvr).2
-      have hvD : v ∉ rho.faultyAt D := hr.1
-      have hrt : rho.point.Ready c v t :=
-        ⟨fun h => hvD (rho.faultyAt_mono (htd'.trans hd'D) h), hr.2⟩
-      have hready := M.readyAt (htb.trans hb) hrt
-      refine ⟨by simpa using hvS, (M.honest_iff_of_le hd'h).mpr ?_,
-        ready_implies_joined_at hrun hready.1 ht hc hready.2⟩
-      simpa only [Equiv.apply_symm_apply, EnvPoint.HonestAt, Model.Run.point] using
-        (fun h => hvD (rho.faultyAt_mono hd'D h) : v ∉ rho.faultyAt d')
-    · exact M.validator.symm.injective.injOn
-  exact hf.trans_lt (hlt.trans_le hcount)
+  apply sleepy_committee_count rho M.validator M.honest
+    (fun y u => M.trace.awake y u ∧ M.trace.JoinedAt y u)
+    (fun y d hd => by simpa only [EnvPoint.HonestAt, Model.Run.point] using
+      (M.honest_iff_of_le hd (y := y))) hθ hW hb hsl hat htb
+    (by have := sp.toParams.hΔ; linarith) ?_ hne
+  intro v hr
+  have hready := M.readyAt (htb.trans hb) hr
+  exact ready_implies_joined_at hrun hready.1 ht hc hready.2
 
 /-- The population sleepy count is the full-selection case of the committee count. -/
 theorem _root_.Consensus.Goldilocks.Generic.RunMap.sleepy_faultBoundAt {ini}
@@ -239,7 +187,6 @@ theorem committee_bounds_at (hv : rho.ExecutionValid) {ini}
     {σ₀ : Nat} (hσ : a ≤ (S.params (pubOf E) hn).ts σ₀ + (S.params (pubOf E) hn).Δ)
     (hab : a ≤ max b 0) :
     Compose.Growing.CommitteeBoundsFrom (simTraceAt S rho hn) (honestKeysAt S rho) K σ₀ b := by
-  have hΔ := (S.params (pubOf E) hn).toParams.hΔ
   set sp := S.params (pubOf E) hn
   have hanti := honestKeysAt_antitone S rho
   -- the count at a time `t ∈ [max a 0, b]`, on the committee of its slot
@@ -254,39 +201,8 @@ theorem committee_bounds_at (hv : rho.ExecutionValid) {ini}
     rw [hKS]
     exact committee_faultBoundAt S rho hn hv hrun hθ hc hW hb hsl ht hat htb
       ⟨rho.key y, (hK t ht y).1 hy⟩
-  have hts1 : ∀ s : Nat, sp.ts (s + 1 : Nat) = sp.ts s + 4 * sp.Δ := fun s => by
-    simp only [AC.ACParams.ts]; push_cast; ring
-  refine ⟨fun s d hs h1 hdb h6 => ?_, fun s d hs h0 hdb h2 => ?_⟩
-  · have hσs := Compose.ts_le_ts (sp := sp) hs
-    have h0 := Compose.Growing.ts_natCast_nonneg (sp := sp) s
-    have hsl' : sp.slot (sp.ts s + sp.Δ) = s :=
-      AC.slot_of_mem sp s (by linarith) (by rw [hts1]; linarith)
-    have h := hcnt (sp.ts s + sp.Δ) (by linarith) (by linarith) (h1.trans hdb)
-    rw [hsl'] at h
-    have hdd : d ≤ min (sp.ts s + sp.Δ + 5 * sp.Δ) b := le_min (by linarith) hdb
-    exact (Set.ncard_le_ncard (Set.inter_subset_inter_right _
-      (Set.compl_subset_compl.2 (hanti hdd)))).trans_lt (h.trans_le (Set.ncard_le_ncard
-        fun y ⟨hyK, hyH, hyw⟩ => ⟨hyK, hanti hdd hyH, (Compose.Growing.mem_awakeJoined_projAC
-          hrun).2 hyw⟩))
-  · have hσs := Compose.ts_le_ts (sp := sp) hs
-    have hs0 := Compose.Growing.ts_natCast_nonneg (sp := sp) s
-    have hb0 : 0 ≤ b := by linarith
-    have hab' : a ≤ b := (le_max_iff.mp hab).elim id fun h => h.trans hb0
-    set t := min (sp.ts s + sp.Δ) b with ht
-    have htl : sp.ts s ≤ t := le_min (by linarith) (by linarith)
-    have htu : t ≤ sp.ts s + sp.Δ := min_le_left _ _
-    have hsl' : sp.slot t = s := AC.slot_of_mem sp s htl (by rw [hts1]; linarith)
-    have h := hcnt t (by linarith) (le_min (by linarith) hab') (min_le_right _ _)
-    rw [hsl'] at h
-    have hdd : d ≤ min (t + 5 * sp.Δ) b := by
-      refine le_min ?_ hdb
-      rw [ht, ← min_add_add_right]
-      exact le_min (by linarith) (by linarith)
-    have hle : (K.committee s ∩ (honestKeysAt S rho d)ᶜ).ncard ≤
-        (K.committee s ∩ (honestKeysAt S rho (min (t + 5 * sp.Δ) b))ᶜ).ncard :=
-      Set.ncard_le_ncard (Set.inter_subset_inter_right _ (Set.compl_subset_compl.2 (hanti hdd)))
-    have h2 := AC.cs2_of_cs _ (fun _ hy => hy.1) h
-    omega
+  exact Compose.Growing.SleepyKernel.committee_bounds_of_count hanti
+    (fun _ _ h => (Compose.Growing.mem_awakeJoined_projAC hrun).2 h) hcnt hσ hab
 
 end Consensus.Goldilocks.Obligations.Growing
 
