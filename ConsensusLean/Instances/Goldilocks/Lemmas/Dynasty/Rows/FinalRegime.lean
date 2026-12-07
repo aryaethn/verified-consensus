@@ -72,34 +72,42 @@ private theorem final_mem_voteK_iff_selected (Q : FinalQueryAt S A V cfg M) (r :
   · rfl
 
 set_option backward.isDefEq.respectTransparency false in
+/-- The vote committee of slot `r` is the run committee at the slot start. -/
+theorem final_voteK_eq_runCommittee (Q : FinalQueryAt S A V cfg M) (r : Nat) :
+    (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r =
+      ↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 (Q.params.ts r)) := by
+  ext x
+  rw [final_mem_voteK_iff_selected, Finset.mem_coe,
+    NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected]
+
 /-- The final query's horizon-charged committee bound `βK = 1/2` bounds the
-faulty members of each vote committee selected after GST at every cut up to
-the horizon. -/
-private theorem final_committee_fraction (Q : FinalQueryAt S A V cfg M) {t : Time}
-    (ht : t ≤ Q.run.2.horizon) {r : Nat} (hg : AC.gbar Q.gst ≤ Q.params.ts r)
-    (hrt : Q.params.ts r ≤ t) :
-    2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
-      {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard < Q.params.committeeSize := by
+faulty members of each nonempty run committee selected from GST onward,
+against the faults at any cut up to the horizon. -/
+theorem final_runCommittee_fraction (Q : FinalQueryAt S A V cfg M) {t d : Time}
+    (hg : AC.gbar Q.gst ≤ t) (ht : t ≤ Q.run.2.horizon) (hd : d ≤ Q.run.2.horizon)
+    (hne : (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t).Nonempty) :
+    2 * ((↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t) :
+      Set (Fin (Fintype.card V))) ∩ {y | Q.run.2.key y ∉ Q.run.2.faultyAt d}ᶜ).ncard <
+      (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t).card := by
   classical
   let Sel := (Model.sysExternal _ (compiled (AsChainShape.goldilocks S
     (fun n => (cfg.policies M n).toFGPolicy))) V).selected Q.run.1
-      (Q.run.2.key, Q.run.2.sel) (Q.params.ts r)
-  have hmem := final_mem_voteK_iff_selected Q r
-  have hK : (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r =
-      Q.run.2.key ⁻¹' (↑Sel : Set V) := by
+      (Q.run.2.key, Q.run.2.sel) t
+  have hK : (↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t) :
+      Set (Fin (Fintype.card V))) = Q.run.2.key ⁻¹' (↑Sel : Set V) := by
     ext x
-    exact hmem x
+    exact NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected Q.run.2 t x
   have hrange : (↑Sel : Set V) ⊆ Set.range Q.run.2.key := by
     simp [Q.run.2.key.surjective.range_eq]
-  have hsize := voteK_ncard S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid r
-  rw [hK, Set.ncard_preimage_of_injective_subset_range Q.run.2.key.injective hrange,
-    Set.ncard_coe_finset] at hsize
-  have hpos := S.committeeSize_pos (Model.pubOf Q.run.1) Q.hn
-  have hne : Sel.Nonempty := Finset.card_pos.mp (hsize ▸ hpos)
-  have hlt := Q.healthy.2.2.2 (Q.params.ts r) hg (hrt.trans ht) hne
+  have hcard : (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t).card = Sel.card := by
+    rw [← Set.ncard_coe_finset, hK,
+      Set.ncard_preimage_of_injective_subset_range Q.run.2.key.injective hrange,
+      Set.ncard_coe_finset]
+  have hSel : Sel.Nonempty := Finset.card_pos.mp (hcard ▸ Finset.card_pos.mpr hne)
+  have hlt := Q.healthy.2.2.2 t hg ht hSel
   change ((Q.run.2.faultyAt Q.run.2.horizon ∩ Sel).card : ℚ) < 1 / 2 * Sel.card at hlt
-  have hle : ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
-      {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard ≤
+  have hle : ((↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 t) :
+      Set (Fin (Fintype.card V))) ∩ {y | Q.run.2.key y ∉ Q.run.2.faultyAt d}ᶜ).ncard ≤
       (Q.run.2.faultyAt Q.run.2.horizon ∩ Sel).card := by
     rw [← Set.ncard_coe_finset]
     refine Set.ncard_le_ncard_of_injOn Q.run.2.key ?_ Q.run.2.key.injective.injOn
@@ -108,11 +116,26 @@ private theorem final_committee_fraction (Q : FinalQueryAt S A V cfg M) {t : Tim
     simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_not] at hyt
     rw [hK] at hy
     rw [Finset.coe_inter, Set.mem_inter_iff, Finset.mem_coe, Finset.mem_coe]
-    exact ⟨Q.run.2.faultyAt_mono ht hyt, hy⟩
+    exact ⟨Q.run.2.faultyAt_mono hd hyt, hy⟩
   have hnat : 2 * (Q.run.2.faultyAt Q.run.2.horizon ∩ Sel).card < Sel.card := by
     exact_mod_cast (show (2 : ℚ) * (Q.run.2.faultyAt Q.run.2.horizon ∩ Sel).card <
       Sel.card by linarith)
-  exact lt_of_le_of_lt (Nat.mul_le_mul_left 2 hle) (hsize ▸ hnat)
+  exact lt_of_le_of_lt (Nat.mul_le_mul_left 2 hle) (hcard ▸ hnat)
+
+/-- The final query's horizon-charged committee bound `βK = 1/2` bounds the
+faulty members of each vote committee selected after GST at every cut up to
+the horizon. -/
+private theorem final_committee_fraction (Q : FinalQueryAt S A V cfg M) {t : Time}
+    (ht : t ≤ Q.run.2.horizon) {r : Nat} (hg : AC.gbar Q.gst ≤ Q.params.ts r)
+    (hrt : Q.params.ts r ≤ t) :
+    2 * ((voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ∩
+      {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard < Q.params.committeeSize := by
+  have hsize := voteK_ncard S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid r
+  rw [final_voteK_eq_runCommittee Q r, Set.ncard_coe_finset] at hsize
+  have hpos := S.committeeSize_pos (Model.pubOf Q.run.1) Q.hn
+  rw [final_voteK_eq_runCommittee Q r, ← hsize]
+  exact final_runCommittee_fraction Q hg (hrt.trans ht) ht
+    (Finset.card_pos.mp (hsize ▸ hpos))
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query's native regime up to any cutoff `hi ≤ Q.deadline`, in the
