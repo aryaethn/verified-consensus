@@ -112,6 +112,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Family.ServiceEquivalence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastLockWrite
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastUpdateSelection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FrameClaims
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FrameStatements
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
@@ -383,7 +385,23 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Micro
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroProposer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAcceptanceCarrier
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAcceptanceService
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeCatchRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeDriven
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFloorTransport
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockInterval
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReleaseGap
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalVotes
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCall
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportPlacement
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRowDeadline
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Network
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Operations
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
@@ -526,6 +544,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyTransport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Agree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Base
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CatchProjection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Compatible
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CountedSupporters
@@ -533,6 +552,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Healing.Origi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Healing.Proposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Next
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Optimistic
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.PrefixWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultStoredLocks
@@ -692,6 +712,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.Ro
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.Viability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.VoteSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.VoterReceipt
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CurrentLock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.EarlyWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FastLockRenewal
