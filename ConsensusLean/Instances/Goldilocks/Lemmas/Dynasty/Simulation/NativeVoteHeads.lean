@@ -1309,6 +1309,112 @@ theorem projectedTrace_warm_vote_heads_eq
     (by rw [hprop]; exact hzi) hBv hvQy hviews hreflect hviable haB hprefix
 
 
+/-- The bounded next-slot producer: under the warm regime of
+`projectedTrace_warm_vote_heads_eq`, with the selected window and its budgets
+extended to `ts (u + 1) + Δ ≤ b`, every honest slot-`(u + 1)` vote up to `b`
+extends the warm proposal `B`. No next-slot proposer is assumed honest. -/
+theorem projectedTrace_warm_next_votes_extend
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {ι : Type} {K : QuorumFamily ι (Fintype.card V)}
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
+      (fun t => {x | rho.key x ∉ rho.faultyAt t}))
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {g b : Time} {s₀ u M : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
+    (hframe : Generic.FrameWindow (projectedTrace S P rho hn)
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})
+      ((S.params (pubOf E) hn).ts s₀)
+      ((S.params (pubOf E) hn).ts (u + 1 : Nat) + (S.params (pubOf E) hn).Δ) M isTop J)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon,
+      (S.params (pubOf E) hn).ts (u + 1 : Nat) + (S.params (pubOf E) hn).Δ ≤ horizon)
+    (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
+      (projectedTrace S P rho hn).time j ≤
+        (S.params (pubOf E) hn).ts (u + 1 : Nat) + (S.params (pubOf E) hn).Δ →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k →
+        facts.LiveBudget cfg
+          ((S.params (pubOf E) hn).ts (u + 1 : Nat) + (S.params (pubOf E) hn).Δ))
+    (hnet : rho.log.PSync rho.point g) (hb : b ≤ rho.horizon)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ b →
+      (projectedTrace S P rho hn).awake y t)
+    (hf : ∀ d, 0 ≤ d → d ≤ b →
+      3 * ({x | rho.key x ∉ rho.faultyAt d}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
+        Fintype.card V - 1)
+    (hcs : ∀ d, 0 ≤ d → d ≤ b → ∀ s : Nat,
+      AC.gbar g ≤ (S.params (pubOf E) hn).ts s → (S.params (pubOf E) hn).ts s ≤ d →
+      2 * ((voteK S P rho).committee s ∩ {x | rho.key x ∉ rho.faultyAt d}ᶜ).ncard <
+        (S.params (pubOf E) hn).committeeSize)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ b →
+      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
+    (hwarm : s₀ + 2 * (S.params (pubOf E) hn).k ≤ u)
+    (hub : (S.params (pubOf E) hn).ts (u + 1 : Nat) + (S.params (pubOf E) hn).Δ ≤ b)
+    {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q a : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+      (projectedTrace S P rho hn) z q a B)
+    (hta : (projectedTrace S P rho hn).time a = (S.params (pubOf E) hn).ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer rho hn u)
+    (hz : rho.key z ∉ rho.faultyAt
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)) :
+    ∀ x i e, rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) →
+      AC.VoteAt (projectedTrace S P rho hn).projAC x i e →
+      (projectedTrace S P rho hn).time i ≤ b → e.msg.slot = u + 1 →
+      AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {x | rho.key x ∉ rho.faultyAt t})) e.msg B := by
+  let sp := S.params (pubOf E) hn
+  let tr := projectedTrace S P rho hn
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hΔ := sp.toParams.hΔ
+  have hk := sp.two_le_k
+  change s₀ + 2 * sp.k ≤ u at hwarm
+  have hts {p q : Nat} (hpq : p ≤ q) : sp.ts p ≤ sp.ts q :=
+    (AC.ts_le_iff sp).mpr (by exact_mod_cast hpq)
+  have hnext := AC.ts_succ u (sp := sp)
+  have hs₀u : sp.ts s₀ ≤ sp.ts u := hts (by omega)
+  have hlow : sp.ts u + sp.Δ ≤ sp.ts (u + 1 : Nat) + sp.Δ := by linarith
+  have hheads := projectedTrace_warm_vote_heads_eq S P rho hn hv hcol facts crossing
+    (hframe.mono le_rfl hlow) (fun horizon hh => hlow.trans (hhorizon horizon hh))
+    (fun y j hy hlo hhi cfg Q root k hcount => facts.live_mono cfg _ _
+      (hbudget y j hy hlo (hhi.trans hlow) cfg Q root k hcount) hlow)
+    hnet hb hboot hawake hf hcs hnr hm hwarm ((hlow.trans hub)) hBs ho hta hdes hz
+  obtain ⟨w, c, ellw, Q, hw, hcl, hch, hct, hcw, hvQ, hBQ⟩ :=
+    projectedTrace_warm_early_viable_call S P rho hn hv hcol facts crossing
+      (hframe.mono le_rfl hlow) (fun horizon hh => hlow.trans (hhorizon horizon hh))
+      (fun y j hy hlo hhi cfg Q root k hcount => facts.live_mono cfg _ _
+        (hbudget y j hy hlo (hhi.trans hlow) cfg Q root k hcount) hlow)
+      hnet (fun y j hy hr hj => hnr y j hy (Compose.projAC_restartAt.mpr hr)
+        (hj.trans (hlow.trans hub)))
+      (by linarith) (by omega) hBs ho hta hz
+      (hawake z _ hz (by linarith) (hlow.trans hub))
+  have hBU : B ∈ tr.HonestBlocksAt (fun t => {x | rho.key x ∉ rho.faultyAt t}) := by
+    rcases eq_or_ne B Q with rfl | hne
+    · have hW := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg c)).localRun hw
+        ((Trace.upTo_callAt _).mpr ⟨le_rfl, hcw⟩)
+      exact hW.2 (hW.1.viableHeads_subset hvQ)
+    · exact (Anc.mem hBQ hne).1
+  have hnv := projectedTrace_next_votes_of_early_call S P rho hn hv hcol hnet (hub.trans hb)
+    hboot (fun y t hy hg ht => hawake y t hy hg (ht.trans hub))
+    (fun d h0 hd => hf d h0 (hd.trans hub)) (fun d h0 hd => hcs d h0 (hd.trans hub))
+    (fun y j hy hr hj => hnr y j hy hr (hj.trans hub)) facts crossing hframe hhorizon hbudget
+    (by linarith) (by linarith) (by linarith) hBQ hw (hs₀u.trans hcl)
+    (hch.trans hlow) hcw hct hvQ
+    (fun y i e hy hvote _ hes => ⟨B, hBU, (hheads y i e hy hvote hes).symm, .refl⟩)
+  intro x i e hx hvote _ hes
+  have hrj := (hac.upTo (hac.localRun.time_nonneg i)).localRun
+  obtain ⟨ellx, hcx, hex⟩ := hvote
+  have hcx' : AC.CastAt (tr.projAC.upTo (tr.time i)) x i ellx e :=
+    ⟨(Trace.upTo_callAt _).mpr ⟨le_rfl, hcx⟩, hex⟩
+  have ht := AC.vote_time_leU hrj.toU hx ⟨ellx, hcx'⟩
+  have hsl := (AC.castAt_specU hrj.toU hx hcx').2.1
+  change tr.time i ≤ sp.ts (sp.slot (tr.time i)) + sp.Δ at ht
+  change e.msg.slot = sp.slot (tr.time i) at hsl
+  rw [← hsl, hes] at ht
+  exact hnv x i e hx ⟨ellx, hcx, hex⟩ ht hes
+
 end Consensus.Goldilocks.Dynasty.Simulation
 
 end
