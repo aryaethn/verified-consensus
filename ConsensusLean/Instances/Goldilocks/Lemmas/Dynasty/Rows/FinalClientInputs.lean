@@ -4,6 +4,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedWire
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSync
 
 public section
 
@@ -13,6 +16,48 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+/-- Native service covers any observation window after GST. Actual emitting
+calls remain inside the run horizon even if the requested window extends it. -/
+theorem final_syncACAt (Q : FinalQueryAt S A V cfg M) {lo hi : Time}
+    (hlo : Q.gst ≤ lo) :
+    SyncACAt (goldilocksNode Q.params)
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+      lo hi Q.trace.projAC := by
+  have hnet : Q.run.2.log.PSync Q.run.2.point Q.gst :=
+    (Model.sysOf_delivers_iff Q.run.2 _ _ _).mp Q.healthy.1
+  have hs := Simulation.nativeACTrace_syncACAt S _ Q.run.2 Q.hn Q.valid Q.noCollision hnet
+  rw [← projectedTrace_projAC] at hs
+  have hb (y i ell) (hc : Q.trace.projAC.CallAt y i ell) :
+      Q.trace.time i ≤ Q.run.2.horizon := by
+    have hw := Simulation.projectedTrace_awake_of_call S _ Q.run.2 Q.hn Q.valid
+      ⟨_, Compose.projAC_callAt.mp hc⟩
+    rw [projectedTrace_awake, Simulation.nativeTrace_awake_iff] at hw
+    exact hw.2.2
+  constructor
+  · intro y i msg hy hc ht _
+    obtain ⟨ell, he, _⟩ := hc
+    exact hs.1 y i msg hy ⟨ell, he, by assumption⟩ (hlo.trans ht) (hb y i ell he)
+  · intro y i B hy hc ht _
+    obtain ⟨ell, he, _⟩ := hc
+    exact hs.2 y i B hy ⟨ell, he, by assumption⟩ (hlo.trans ht) (hb y i ell he)
+
+/-- A counted certificate keeps its frozen budget at every earlier cut than
+the final-query deadline; reader honesty is charged only at its own call. -/
+theorem final_counted_budget_at (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {i : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
+    {pair : InstalledPair (Fintype.card V)}
+    {q : Finset (Fin (Fintype.card V))} {root j : Nat} {t : Time}
+    (hc : (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+      Q.noCollision Q.observationBudget).Counted y i pair q root j)
+    (ht : t ≤ Q.deadline) :
+    (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+      Q.noCollision Q.observationBudget).LiveBudget pair t := by
+  have hb := final_counted_budget Q hy hc
+  rw [selectedQuorumFacts_liveBudget_iff] at hb ⊢
+  exact selectedBudget_mono Q.run.2 hb ht
 
 /-- Actual native signing only emits a well-formed attestation, even before
 restricting to honest clients. -/
@@ -49,6 +94,32 @@ theorem final_attest_entry_height (Q : FinalQueryAt S A V cfg M)
     (fun q hq => Simulation.projectedTrace_time_mono S P Q.run.2 Q.hn Q.valid hq.le) hy C hC
   rw [← he]
   exact hh
+
+/-- Every actual native attestation reads an invariant-preserving replay entry.
+The observation prefix ends at the client's own cut, not a later honesty cut. -/
+theorem final_attest_input (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {k : Nat} {C : Blk Q.params}
+    {a : FG.Att (Fintype.card V)}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
+    (_hc : Q.trace.CallAt y k (.fg (.attest C (some a)))) :
+    let σ := (Q.trace.state y k).fg.σ ((Q.trace.state y k).fg.σ C.root).Th
+    1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h := by
+  have hi := Generic.projected_inputs_of_replay
+    (FGExecution.dynasty { Q.params.toParams.fg with
+      registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy })
+    (tr := Q.trace) (H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+    (d := Q.trace.time k)
+    (fun v _ j r => projectedFG_upTo_replay S
+      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid (Q.trace.time k) v j r)
+    y hy k ((Q.trace.state y k).fg.σ C.root).Th
+  rw [RunTrace.upTo_projFG] at hi
+  rw [Trace.upTo_state Q.trace.projFG y
+    (fun j hj => Simulation.projectedTrace_time_mono S
+      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid hj.le)] at hi
+  rw [projectedTrace_projFG, Simulation.nativeFGTrace_state] at hi
+  rw [projectedTrace_state, Simulation.project_eq] at hi
+  rw [projectedTrace_state, Simulation.project_eq]
+  exact hi
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Native held replay supplies cross-reader signature safety. Local execution
