@@ -795,6 +795,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Selected
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSourceCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedVotes

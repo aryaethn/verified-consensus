@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalCrosses
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -134,6 +135,35 @@ private theorem no_restart_before {g ΔF b hold : Time} {hs : HSSharedUpTo tr H 
     {p : Fin sp.n} {kX : Nat} (hp : p ∈ H (tr.time kX)) (hkb : tr.time kX ≤ b) :
     ∀ r ≤ kX, tr.RestartAt p r → tr.time r ≤ gbar g := fun r hr hrs =>
   hs.noRestart p r (hrun.antitone (hrun.time_mono hr) hp) hrs ((hrun.time_mono hr).trans hkb)
+
+/-- A delivered signed row is either in the actual proposal or already counted
+as progress at its parent. This supplies selected crossing without choosing a quorum. -/
+theorem signed_row_progress_upTo_at
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini) {g ΔF v b hold : Time}
+    (hs : HSSharedUpTo tr H dg g ΔF b hold) (hhold : 0 ≤ hold) (hv : gbar g ≤ v)
+    {p : Fin sp.n} {kX : Nat} (hp : p ∈ H (tr.time kX))
+    {X Pr : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hX : tr.ProposesAt p kX X) (hvx : v + ΔF ≤ tr.time kX) (hkb : tr.time kX ≤ b)
+    (hpar : X.parent = some Pr.root) (hPr : Pr ∈ (tr.state p kX).fg.tree)
+    {y : Fin sp.n} {k : Nat} {att : FG.Att sp.n}
+    (hy : y ∈ H (v + hold)) (hsig : tr.SignAt y k att) (hk : tr.time k ≤ v)
+    (hah : att.h = ((tr.state p kX).fg.σ Pr.root).h)
+    (haT : att.T = ((tr.state p kX).fg.σ Pr.root).Th) :
+    y ∈ ((tr.state p kX).fg.σ Pr.root).prog ∨
+      ∃ a ∈ X.fgPayload, a.val = y ∧ a.h = ((tr.state p kX).fg.σ Pr.root).h ∧
+        a.T = ((tr.state p kX).fg.σ Pr.root).Th := by
+  obtain ⟨k', hk', hproc, _⟩ := rows_delivered_upTo_at hrun hs.sync hhold hv hp
+    (no_restart_before (hs := hs) hrun hp hkb) hX hvx hkb hy hsig hk
+  have hav := signAt_val_at hrun (hrun.antitone (by linarith) hy) hsig
+  obtain ⟨hfg, _, hPrt, _, hσPr, hplace⟩ :=
+    proposal_rows_placed_at hrun hs.noColl hp hX hpar hPr
+  rcases hplace att ⟨k', hk', hproc⟩ hah haT with ha | ⟨Z, _, hZ, ha⟩
+  · exact Or.inr ⟨att, ha, hav, hah, haT⟩
+  · apply Or.inl
+    rw [hσPr, ← hav]
+    exact (Goldilocks.Store.rows_prog (Goldilocks.Store.store_reachable hfg hp (kX + 1))
+      hPrt Z hZ att ha).2 (hσPr ▸ hah) (hσPr ▸ haT)
 
 /-- **An honest proposal justifies the height of its parent's state** from a quorum of target
 attestations signed by `v`, each by a signer honest at `v + hold` (so at its signing), delivered

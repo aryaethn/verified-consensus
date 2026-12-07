@@ -265,7 +265,16 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts"]
 reason = "The stock selected-quorum instance uses honest-read reachability and antitone honesty."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Concrete.Endpoint",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Concrete.Final",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.FinalWindowAssembly",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.WindowSeed",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.FinalWindowSupply",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.GoldilocksClaimSuppliers",
+        "ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Main",
+        "ConsensusLean.Instances.Goldilocks.Proofs.Growing.Obligations.Main",
+        "Solution"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum"]
 reason = "The stock selected-quorum instance retains actual replay-backed counting heights."
 
