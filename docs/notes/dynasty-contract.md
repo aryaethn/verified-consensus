@@ -80,22 +80,28 @@ base system laws. Binding is a concrete extraction obligation.
 Counted AC population/committee participation and `HealthyOn` remain. Weighted
 FG budgets are additional, not replacements for counted AC rows. Healthy
 charges both members of every historical honest-use pair at the horizon,
-including pre-GST and failed tests. Sleepy and Outage charge at consumption
+including pre-GST and failed tests, and every governing or read-path table at
+an honest cut, even without a test. Sleepy and Outage charge at consumption
 with the contract look-ahead and the minimal honest-row condition on at least
-one pair member. Snapshot scope and charge times are pending owner decision;
-the implemented contract uses these rules.
+one pair member. Snapshot scope and charge times are a modelling choice: the
+implemented contract uses these rules.
 
-Weighted accountability requires compatibility or one common positive full
-indexed historical snapshot in both read histories with sufficient convicted
-mass in the union of the two read-cut views. Under the historical target the
-seed or any shared-prefix snapshot may carry α; this freedom is pending owner
-decision. There is no live discount of earlier evidence.
+Weighted accountability (`AccountablySafe`) requires, for two honest reads,
+that their outputs are compatible or that sources on both read paths have one
+common positive authenticated indexed snapshot and the same capture ledger. On each side, by
+its read cut, a passed test in that reader's events used that snapshot and its
+log as the previous or current table installed in the pre-state of a candidate
+that is a prefix of that read chain but not of the other read chain. The union
+of the two read-cut views convicts at least α of the snapshot's weight. The
+table itself may have been installed in shared history, including the seed.
+There is no live discount of earlier evidence.
 
-`ChainAccountability` uses `RootsInjectiveOn`, `Conflict` and `EvidenceAt` and
-returns `E ⊆ qa ∩ qb`, evidence for every member, and the integer mass bound
-on E itself. `OuterAuthenticated` binds full parent-linked outer blocks,
-including registry input and AC payload, with within-chain and cross-chain
-root injectivity and no non-genesis block using the genesis root. `Captured`
+`ChainAccountability` requires successful replay, `OuterAuthenticated` and
+`Conflict`, and returns `E ⊆ qa ∩ qb`, `EvidenceAt` for every member, and the
+integer mass bound on E itself. `OuterAuthenticated` binds full parent-linked
+outer blocks, including registry input and AC payload, with within-chain and
+cross-chain root injectivity and no non-genesis block using the genesis root.
+`Captured`
 reconstructs seed or handoff capture from replay. Snapshot agreement means
 full equality, including root and index. `capture_replay_identity` proves the
 deterministic identity once a common parent prefix and handoff block are
