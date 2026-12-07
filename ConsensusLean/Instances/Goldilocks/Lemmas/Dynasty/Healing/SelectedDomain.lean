@@ -19,6 +19,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRetenti
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTickPrefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 
 /-! # Native selected-domain induction
 
@@ -890,6 +891,59 @@ theorem native_first_call_of_awake {V : Type} [Fintype V] [DecidableEq V] {E : E
   exact ⟨j, l, hc, hl, ht, hfirst⟩
 
 set_option backward.isDefEq.respectTransparency false in
+/-- A healthy-prefix public tick pays the seed relay deadline before a later
+reader. Continuous wakefulness bounds every restart through the actual call. -/
+theorem native_paid_call_of_awake {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    (proposer : Nat → Fin (Fintype.card V))
+    (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
+    {y : Fin (Fintype.card V)} {i : Nat} {q b a g : Time}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    (hp : (S.params (Model.pubOf E) hn).toParams.IsPublic q)
+    (hb : b ≤ (S.params (Model.pubOf E) hn).ts
+      (((S.params (Model.pubOf E) hn).slot q : Int) - 1))
+    (hw : ∀ u, b ≤ u → u ≤ q → (projectedTrace S P rho hn).awake y u)
+    (hdelay : max (max a g) b + (S.params (Model.pubOf E) hn).Δ ≤ q)
+    (hqi : q < (projectedTrace S P rho hn).time i) :
+    ∃ j < i, (projectedTrace S P rho hn).IsCall y j ∧
+      (projectedTrace S P rho hn).deadline y j (max a g)
+        (S.params (Model.pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time j := by
+  have hbt : b ≤ q := (le_max_right (max a g) b).trans
+    ((le_add_of_nonneg_right (S.params (Model.pubOf E) hn).toParams.hΔ.le).trans hdelay)
+  have hyq : rho.key y ∉ rho.faultyAt q := fun hf => hy (rho.faultyAt_mono hqi.le hf)
+  obtain ⟨j, l, hc, _, ht, _⟩ :=
+    native_first_call_of_awake S P rho hn hv hcol proposer dg hyq hp hb hw hbt
+  have hj : j < i := by
+    by_contra! h
+    have := Simulation.projectedTrace_time_mono S P rho hn hv h
+    rw [ht] at this
+    exact (not_lt_of_ge this hqi).elim
+  refine ⟨j, hj, ⟨.ac l, Compose.projAC_callAt.mp hc⟩, ?_⟩
+  have hrs : ∀ k ≤ j, (projectedTrace S P rho hn).RestartAt y k →
+      (projectedTrace S P rho hn).time k ≤ b := by
+    intro k hkj hr
+    have hkq : (projectedTrace S P rho hn).time k ≤ q :=
+      ht ▸ Simulation.projectedTrace_time_mono S P rho hn hv hkj
+    by_contra! hbk
+    obtain ⟨lk, hck, hlk⟩ := hr
+    have hnative := (Simulation.nativeACTrace_callAt S P rho hn y k lk).mpr
+      ((projectedTrace_callAt S P rho hn y k _).mp hck)
+    obtain ⟨r, t, he, _, htime⟩ :=
+      Simulation.nativeACTrace_restart_origin S P rho hn ⟨lk, hnative, hlk⟩
+    have hkt : (projectedTrace S P rho hn).time k = t := by
+      simpa only [Simulation.nativeACTrace_time_eq, projectedTrace_time] using htime
+    obtain ⟨_, _, hs⟩ := hv.restart_at_wake _ _ (List.mem_of_getElem? he)
+    have ha := ((Simulation.nativeTrace_awake_iff S P rho hn y (t - 1)).mp
+      ((projectedTrace_awake S P rho hn y (t - 1)).mp
+        (hw _ (Int.le_sub_one_of_lt (hkt ▸ hbk))
+          ((sub_one_lt t).le.trans (hkt ▸ hkq))))).1
+    rw [hs] at ha
+    cases ha
+  exact (Compose.deadline_le_of_restarts hrs (max a g) _).trans (ht ▸ hdelay)
+
+set_option backward.isDefEq.respectTransparency false in
 /-- An actual reset seed reaches a low reader once an earlier call has paid
 its relay deadline. Native catch-up covers seeds accepted before synchrony. -/
 theorem native_low_reset_seed_held {V : Type} [Fintype V] [DecidableEq V]
@@ -954,6 +1008,52 @@ theorem native_low_reset_seed_held {V : Type} [Fintype V] [DecidableEq V]
   cases tr.lastWake y k with
   | bot => exact add_le_add (max_le_max hr le_rfl) le_rfl
   | coe w => exact add_le_add (max_le_max (max_le_max hr le_rfl) le_rfl) le_rfl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Healthy-prefix wakefulness discharges the earlier paid-call input to
+actual reset-seed transport, with no reset-seed heldness premise. -/
+theorem native_low_reset_seed_held_of_awake {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (g : Time) (hnet : run.2.log.PSync run.2.point g)
+    (hawake : ∀ v u, max g 0 ≤ u → u ≤ run.2.horizon →
+      u ≤ max g 0 + run.1.ΔAC - 1 → v ∉ run.2.faultyAt u → run.1.awake v u = true) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels) (acIni)
+    (_ : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (_ : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    (a d ΔF hold : Time) (c : Nat)
+    (_ : 0 ≤ Healing.cutZ sp.toParams g) (_ : Healing.cutZ sp.toParams g ≤ run.2.horizon)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : Healing.Growing.IsReset tr H g a) (_ : a ≤ run.2.horizon)
+    (_ : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g a)
+    (_ : Generic.Service tr H g ΔF run.2.horizon hold)
+    (y : Fin sp.n) (i : Nat) (_ : 0 ≤ d) (_ : d ≤ run.2.horizon)
+    (_ : tr.time i ≤ d) (_ : y ∈ H d)
+    (_ : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g)
+    (q b : Time) (_ : sp.toParams.IsPublic q)
+    (_ : b ≤ sp.ts ((sp.slot q : Int) - 1))
+    (_ : ∀ u, b ≤ u → u ≤ q → tr.awake y u)
+    (_ : max (max a g) b + sp.Δ ≤ q) (_ : q < tr.time i)
+    (_ : AC.gbar g + 2 * sp.Δ ≤ tr.time i),
+    ∃ x r m O, Healing.Growing.HighOrigin tr H g x r m O ∧ tr.time r ≤ a ∧
+      m ≤ sp.slot a ∧ Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F O ∧
+      O ∈ (tr.state y i).fg.tree := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing acIni hac hini a d ΔF hold c
+    hz0 hzb hsnap reset hab hq hsvc y i hd hdb hid hy hlow q b hpub hb hw hdelay hqi hcatch
+  apply native_low_reset_seed_held S P run hn hv hcol hobs g hnet hawake law labels proposer dg
+    ini ownOrigin hrun pairing acIni hac hini a d ΔF hold c hz0 hzb hsnap reset hab hq hsvc
+    y i hd hdb hid hy hlow ?_ hcatch
+  exact native_paid_call_of_awake S (fun n => (P n).toFGPolicy) run.2 hn hv hcol
+    proposer dg (hrun.antitone hid hy) hpub hb hw hdelay hqi
 
 end Consensus.Goldilocks.Dynasty
 
