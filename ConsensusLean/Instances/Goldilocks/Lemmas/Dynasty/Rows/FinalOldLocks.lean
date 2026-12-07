@@ -159,7 +159,9 @@ private theorem clean_lock_below_head (Q : FinalQueryAt S A V cfg M) {a : Time}
       Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C B :=
     fun _ _ _ hC => cmp hC hB
   apply final_proposal_passes_core Q hpH hci hcall hd hti hib hsu hcut
-  · exact final_finalized_compatible Q hcover hpH hib hO1 hO2 fun hlow =>
+  · exact final_finalized_compatible Q hcover hpH hib
+        (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hib))
+        (fun hc C s hC _ => hO2 hc C s hC) fun hlow =>
       (Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
         (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) ht0 (hib.trans hbh) (fun _ hq => hm hq.le) hpH hlow hS
