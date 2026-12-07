@@ -15,6 +15,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFram
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesLocal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalPath
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.ParentStop
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -670,6 +672,232 @@ private theorem frozen_stamp_relay
     (by rw [htp, hts]; linarith [sp.toParams.hΔ])
     (by rw [htp, hts]; linarith [sp.toParams.hΔ])
     ((hac.localRun.time_mono hqi).trans hih) hnr hFW
+
+private theorem proposal_suffix_best
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {s : Nat} {z y : Fin (Fintype.card V)} {ip i : Nat}
+    (hz : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time ip))
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {ellp ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hcp : (projectedTrace S P rho hn).projAC.CallAt z ip ellp)
+    (htp : (projectedTrace S P rho hn).time ip = (S.params (pubOf E) hn).ts (s + 1 : Nat))
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
+    (hp : (AC.acProposal (S.params (pubOf E) hn)
+      ((projectedTrace S P rho hn).projAC.state z ip) ellp.frame
+      ((projectedTrace S P rho hn).time ip)).2 = some (d, pay))
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : AC.CastAt (projectedTrace S P rho hn).projAC y i ell e)
+    {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = s + 1)
+    (hparent : B.parent = some d.head.root)
+    (hBv : B ∈ ell.frame.viableTree
+      (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
+    (hviews : AC.equivocators (AC.View.ofLists pay).votes =
+        AC.equivocators (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+      AC.voters (AC.View.ofLists pay).votes =
+        AC.voters (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+      ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.tree →
+        AC.supporters ellp.frame (AC.View.ofLists pay) s X =
+          AC.supporters ell.frame
+            (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s X)
+    (hreflect : ∀ X C, X ∈ ellp.frame.tree → ellp.frame.Anc ellp.frame.F X →
+      C.parent = some X.root → C ≠ B →
+      C ∈ ell.frame.viableTree
+        (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) →
+      C ∈ ellp.frame.viableTree ellp.frame.tree)
+    (hviable : ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.viableHeads → X ∈ ellp.frame.viableHeads)
+    {X C : Blk (S.params (pubOf E) hn)}
+    (hstartX : ellp.frame.Anc d.start X) (hXQ : ellp.frame.Anc X d.head)
+    (hne : X ≠ d.head)
+    (hanchorX : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {x | rho.key x ∉ rho.faultyAt t}))
+      (AC.getAnchor (S.params (pubOf E) hn) e.readPoint ell.frame
+        ((projectedTrace S P rho hn).time i)) X)
+    (hC : AC.IsBest (S.params (pubOf E) hn)
+      (AC.headScore (S.params (pubOf E) hn) ellp.frame (AC.View.ofLists pay) s)
+      {C | C ∈ ellp.frame.viableTree ellp.frame.tree ∧ C.parent = some X.root ∧
+        AC.headEligible (S.params (pubOf E) hn) ellp.frame
+          ((projectedTrace S P rho hn).time ip) (AC.View.ofLists pay) s C} C) :
+    AC.IsBest (S.params (pubOf E) hn)
+      (AC.headScore (S.params (pubOf E) hn) ell.frame
+        (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s)
+      {C | C ∈ ell.frame.viableTree
+        (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) ∧
+        C.parent = some X.root ∧ AC.headEligible (S.params (pubOf E) hn) ell.frame
+          ((projectedTrace S P rho hn).time i)
+          (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s C} C := by
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hPhi := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg i)).localRun hy
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc.1⟩)
+  have hPhip := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg ip)).localRun hz
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hcp⟩)
+  exact Healing.suffix_best_of_proposal_walk hac.localRun.coherent hPhip.1 hPhip.2
+    hPhi.1 hPhi.2 (AC.proposal_slot (tr := (projectedTrace S P rho hn).projAC) htp)
+    (Healing.Growing.proposal_walk_end_atWith hac hz hcp hp) hBs hparent hBv hviews
+    hreflect hviable hstartX hXQ hne hanchorX hC
+
+private theorem proposal_parent_stop
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {s : Nat} {z y : Fin (Fintype.card V)} {ip i : Nat}
+    (hz : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time ip))
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {ellp ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hcp : (projectedTrace S P rho hn).projAC.CallAt z ip ellp)
+    (htp : (projectedTrace S P rho hn).time ip = (S.params (pubOf E) hn).ts (s + 1 : Nat))
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
+    (hp : (AC.acProposal (S.params (pubOf E) hn)
+      ((projectedTrace S P rho hn).projAC.state z ip) ellp.frame
+      ((projectedTrace S P rho hn).time ip)).2 = some (d, pay))
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : AC.CastAt (projectedTrace S P rho hn).projAC y i ell e)
+    (hes : e.msg.slot = s + 1)
+    {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = s + 1)
+    (hparent : B.parent = some d.head.root)
+    (hpH : B.proposer ∈ {x | rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i)})
+    (hBv : B ∈ ell.frame.viableTree
+      (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
+    (hvQy : d.head ∈ ell.frame.viableHeads)
+    (hviews : AC.equivocators (AC.View.ofLists pay).votes =
+        AC.equivocators (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+      AC.voters (AC.View.ofLists pay).votes =
+        AC.voters (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+      ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.tree →
+        AC.supporters ellp.frame (AC.View.ofLists pay) s X =
+          AC.supporters ell.frame
+            (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s X)
+    (hreflect : ∀ C, C ∈ ell.frame.viableTree
+        (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) →
+      C.parent = some d.head.root → C.slot ≤ s →
+      C ∈ ellp.frame.viableTree ellp.frame.tree) :
+    (B ∈ {C | C ∈ ell.frame.viableTree
+        (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) ∧
+      C.parent = some d.head.root ∧ AC.headEligible (S.params (pubOf E) hn) ell.frame
+        ((projectedTrace S P rho hn).time i)
+        (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s C} ∧
+      ∀ C ∈ {C | C ∈ ell.frame.viableTree
+          (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) ∧
+        C.parent = some d.head.root ∧ AC.headEligible (S.params (pubOf E) hn) ell.frame
+          ((projectedTrace S P rho hn).time i)
+          (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s C}, C = B) ∧
+    ¬ ∃ C, AC.IsBest (S.params (pubOf E) hn)
+      (AC.headScore (S.params (pubOf E) hn) ell.frame
+        (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s)
+      {C | C ∈ ell.frame.viableTree
+        (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) ∧
+        C.parent = some B.root ∧ AC.headEligible (S.params (pubOf E) hn) ell.frame
+          ((projectedTrace S P rho hn).time i)
+          (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s C} C := by
+  let sp := S.params (pubOf E) hn
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hri := hac.upTo (hac.localRun.time_nonneg i)
+  have hci := (Trace.upTo_callAt _).mpr ⟨le_rfl, hc.1⟩
+  have hPhi := AC.frameIn_of_callAt hri.localRun hy hci
+  have hPhip := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg ip)).localRun hz
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hcp⟩)
+  have hng : ∀ C ∈ ell.frame.tree, C.parent ≠ none → C.root ≠ sp.genesisRoot := by
+    intro C hC hpar hg
+    obtain ⟨G, hG, hGr, hGp⟩ := AC.genesis_mem_of_callU sp hri.localRun.toU hy i ell hci
+    have he := hac.localRun.coherent.1 (hPhi.2 hC) hG (hg.trans hGr.symm)
+    exact hpar (he ▸ hGp)
+  have hcore := AC.stop_core hri hy ⟨hci, hc.2⟩ hes hBs hparent hpH hng hBv
+  change _ at hcore
+  simp only [show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega] at hcore
+  apply hcore
+  intro C hC hCQ hCs
+  have hsi := (AC.castAt_specU hri.localRun.toU hy ⟨hci, hc.2⟩).2.1.symm.trans hes
+  change sp.slot ((projectedTrace S P rho hn).time i) = s + 1 at hsi
+  exact Healing.old_child_ineligible_of_views hPhip.1 hp
+    (AC.proposal_slot (tr := (projectedTrace S P rho hn).projAC) htp)
+    hviews.1 hviews.2.1 hviews.2.2 hsi hvQy (hreflect C hC hCQ (by omega)) hC.1.1 hCQ hCs
+
+private theorem proposal_path_head_eq
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {s : Nat} {z y : Fin (Fintype.card V)} {ip i : Nat}
+    (hz : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time ip))
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {ellp ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hcp : (projectedTrace S P rho hn).projAC.CallAt z ip ellp)
+    (htp : (projectedTrace S P rho hn).time ip = (S.params (pubOf E) hn).ts (s + 1 : Nat))
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
+    (hp : (AC.acProposal (S.params (pubOf E) hn)
+      ((projectedTrace S P rho hn).projAC.state z ip) ellp.frame
+      ((projectedTrace S P rho hn).time ip)).2 = some (d, pay))
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : AC.CastAt (projectedTrace S P rho hn).projAC y i ell e)
+    (hes : e.msg.slot = s + 1)
+    {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = s + 1)
+    (hparent : B.parent = some d.head.root)
+    (hpH : B.proposer ∈ {x | rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i)})
+    (hBv : B ∈ ell.frame.viableTree
+      (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
+    (hvQy : d.head ∈ ell.frame.viableHeads)
+    (hviews : AC.equivocators (AC.View.ofLists pay).votes =
+        AC.equivocators (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+      AC.voters (AC.View.ofLists pay).votes =
+        AC.voters (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+      ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.tree →
+        AC.supporters ellp.frame (AC.View.ofLists pay) s X =
+          AC.supporters ell.frame
+            (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s X)
+    (hreflect : ∀ X C, X ∈ ellp.frame.tree → ellp.frame.Anc ellp.frame.F X →
+      C.parent = some X.root → C ≠ B →
+      C ∈ ell.frame.viableTree
+        (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) →
+      C ∈ ellp.frame.viableTree ellp.frame.tree)
+    (hviable : ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.viableHeads → X ∈ ellp.frame.viableHeads)
+    (haB : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {x | rho.key x ∉ rho.faultyAt t}))
+      (AC.getAnchor (S.params (pubOf E) hn) e.readPoint ell.frame
+        ((projectedTrace S P rho hn).time i)) B)
+    (hprefix : ell.frame.Anc (AC.getAnchor (S.params (pubOf E) hn) e.readPoint ell.frame
+        ((projectedTrace S P rho hn).time i)) d.start →
+      ell.frame.Anc d.start (AC.getHead (S.params (pubOf E) hn) e.readPoint ell.frame
+        ((projectedTrace S P rho hn).time i)
+        (ell.frame.viableTree
+          (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
+        (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s)) :
+    e.msg.head = B.root := by
+  let sp := S.params (pubOf E) hn
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hri := hac.upTo (hac.localRun.time_nonneg i)
+  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+  have hPhi := AC.frameIn_of_callAt hri.localRun hy hc'.1
+  have hPhip := AC.frameIn_of_callAt (hac.upTo (hac.localRun.time_nonneg ip)).localRun hz
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hcp⟩)
+  have hwalk := Healing.Growing.proposal_walk_end_atWith hac hz hcp hp
+  have hst := hwalk.1
+  have hSQ := hwalk.2.2.anc (fun _ h => h.1) hst
+  have hQtree : d.head ∈ ellp.frame.tree := by
+    rcases eq_or_ne d.start d.head with he | he
+    · exact he ▸ hst
+    · exact (Anc.mem hSQ he).2
+  obtain ⟨hstep, hstop⟩ := proposal_parent_stop S P rho hn hv hcol hz hy hcp htp hp
+    hc hes hBs hparent hpH hBv hvQy hviews (fun C hC hCQ hCs =>
+      hreflect d.head C hQtree (hwalk.2.1.trans hSQ) hCQ (by
+        intro heq; subst C; omega) hC)
+  have hhead := AC.castAt_head_of_viableU hri.localRun.toU hy hc'
+    (hes ▸ ⟨B, hBv⟩)
+  simp only [Trace.upTo_time, hes,
+    show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega] at hhead
+  change e.msg.head = (AC.getHead sp e.readPoint ell.frame
+    ((projectedTrace S P rho hn).time i)
+    (ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (s + 1)))
+    (AC.mergedVoteView sp e.readPoint ell.frame (s + 1)) s).root at hhead
+  rcases Healing.anchor_on_proposal_path hac.localRun.coherent hPhip.1 hPhip.2
+      hPhi.1 hPhi.2 hwalk hBv.1.1 hparent haB hprefix with
+    he | ⟨X, hSX, hXQ, haX, hXE⟩
+  · rw [AC.getHead_eq_ghost, he] at hhead
+    have hstable := AC.ghost_fuel_stable (sp := sp) (f := 0) (Nat.zero_le ell.frame.tree.ncard)
+      (by simpa only [AC.ghost] using hstop)
+    simpa only [AC.ghost] using hhead.trans (congrArg Block.root hstable)
+  · have heq := Healing.getHead_eq_of_proposal_path hPhip.1 hPhip.2 hPhi.1 hPhi.2
+      (AC.proposal_slot (tr := (projectedTrace S P rho hn).projAC) htp) hwalk
+      (fun X C hSX hXQ hne haX hC => proposal_suffix_best S P rho hn hv hcol hz hy
+        hcp htp hp hc hBs hparent hBv hviews hreflect hviable hSX hXQ hne haX hC)
+      hstep hstop hSX hXQ haX hXE
+    exact hhead.trans (congrArg Block.root heq)
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
