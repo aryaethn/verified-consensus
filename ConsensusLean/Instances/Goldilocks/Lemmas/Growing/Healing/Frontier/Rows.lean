@@ -504,7 +504,8 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
           rw [← hE₁h, he, hE₀h]
           exact hah
         obtain ⟨m', hm'j, _, k', hk'm', hsign⟩ :=
-          Consensus.Goldilocks.Growing.LocalRun.held_att_signed hrun.toLocalRun hd hijd hav hZ hrow hwH
+          Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+            hrun.toLocalRun hd hijd hav hZ hrow hwH
         have hv' := hrun.antitone (hijd k' (hk'm'.trans hm'j)) hwH
         obtain ⟨E', hE', hE'r, hE'h⟩ :=
           Consensus.Goldilocks.Growing.LocalRun.signAt_entry hrun.toLocalRun hv' hsign
@@ -513,7 +514,8 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
           ⟨a.val, j, d, hd, hijd, hav, hFm⟩ (hE'r.trans hrowF)
         have hhrow : Healing.Growing.HZ tr H g + 1 ≤ row.h := by
           rw [hrowF, ← he, Healing.Growing.σ_eq_honest_at hrun hnc hd hijd hav
-            (hrun.time_nonneg k') (fun _ h => hrun.time_mono h.le) hv' (he.symm ▸ hFm) hE', hE'h] at hh
+            (hrun.time_nonneg k') (fun _ h => hrun.time_mono h.le) hv'
+            (he.symm ▸ hFm) hE', hE'h] at hh
           exact hh
         exact ⟨D, ⟨k, le_rfl, hD, hDT⟩, Or.inr
           ⟨j, by omega, Z, hZ, row, hrow, hwH, hDF ▸ hrowF, hhrow⟩⟩
