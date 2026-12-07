@@ -39,18 +39,18 @@ theorem exactTargetBallot_iff {r : (epbsSystem ep V).Run} {l : Lock} {y : V} {j 
 
 /-- **Some honest exact-target ballot chose the lock's EMPTY target, or none exists**: when the
 raw target is EMPTY, either an honest HEAD of the lock's slot naming exactly that target had it in
-its recorded walk domain (its walk head was not a presented PENDING), or no honest HEAD of that
-slot names exactly that target (the honest supporters crossed its EMPTY edge). Vacuous for a
+its recorded walk domain or as its walk anchor (the caster's own live lock), or no honest HEAD of
+that slot names exactly that target (the honest supporters crossed its EMPTY edge). Vacuous for a
 raw target that is not EMPTY. -/
 def SupportersChoseTarget (r : (epbsSystem ep V).Run) (l : Lock) : Prop :=
   l.target.status = .empty →
     (∃ y j q a aq dq, ExactTargetBallot r l y j q a ∧ q.walkDomain = some (aq, dq) ∧
-      dq l.target) ∨ ¬ ∃ y j q a, ExactTargetBallot r l y j q a
+      (dq l.target ∨ aq = l.target)) ∨ ¬ ∃ y j q a, ExactTargetBallot r l y j q a
 
 theorem supportersChoseTarget_iff {r : (epbsSystem ep V).Run} {l : Lock} :
     SupportersChoseTarget r l ↔ (l.target.status = .empty →
       (∃ y j q a aq dq, ExactTargetBallot r l y j q a ∧ q.walkDomain = some (aq, dq) ∧
-        dq l.target) ∨ ¬ ∃ y j q a, ExactTargetBallot r l y j q a) := Iff.rfl
+        (dq l.target ∨ aq = l.target)) ∨ ¬ ∃ y j q a, ExactTargetBallot r l y j q a) := Iff.rfl
 
 open Classical in
 /-- **The effective target of a lock**: the raw target when some honest exact-target ballot of

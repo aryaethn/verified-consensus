@@ -252,18 +252,13 @@ variable (service : RegimeService ep V)
       CleanRun r → Admissible ep r avail → OutagePolicy r T b₀ b₁ →
       ACServiceBefore r b₀ → ReadyRead ep r x T →
       OutageOriginNonGenesis r T b₀ (confirmedRead r x T))
-    (warm : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
-      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
-      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
-      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
-      WarmDemotedInputs r s₀ N)
 
-include service nonGenesis warm
+include service nonGenesis
 
 /-- **The five AC rows without the early seed** (the planned replacement of
 `correct_of_readPoints`): report_follow from the node-floor window inputs `WarmFloorInputs`, whose
-proposer floor is `proposerNodeFloorPrev_of_window` (`warmFloorInputs_of_demoted`, named input:
-the demoted-lock inputs `WarmDemotedInputs`)
+proposer floor is `proposerNodeFloorPrev_of_window` (`warmFloorInputs_of_demoted`, with
+the demoted-lock inputs `WarmDemotedInputs` vacuous by `warmDemotedInputs_of_valid`)
 (`acHealing_report_follow_of_window_warm_nodeFloor` with the projected FG run `fgLocalRun`, its
 window fast-lock carry lane R's `windowFastCarry_of_window_warm`), the heal after a reset from
 Joint's `heal_after_reset_of_drained` (no named input), the healed read point's `healed` field
@@ -302,8 +297,8 @@ theorem correct_of_readPoints_warm : EpbsGoldilocksCorrect (V := V) ep := by
     (acHealing_report_follow_of_window_warm_nodeFloor
       (fun r hn clean => FGProjection.RunCuts.fgLocalRun r hn clean.1 clean.2)
       (fun _ _ _ _ _ _ _ _ => windowFastCarry_of_window_warm)
-      (fun r g b hh hnet hcatch hb s₀ N M top J hW hg hNb =>
-        warmFloorInputs_of_demoted hh hW (warm r g b hh hnet hcatch hb s₀ N M top J hW hg hNb)))
+      (fun _ _ _ hh _ _ _ _ _ _ _ _ hW _ _ =>
+        warmFloorInputs_of_demoted hh hW (warmDemotedInputs_of_valid hh.1.1)))
     (healthyService_of_regime service)
   have line (r : (epbsSystem ep V).Run) g a z := finalOpeningLine_of_heads (unan r g a z)
   have anchorSeed (r : (epbsSystem ep V).Run) g a z : FinalAnchorSeed r g a z := by
