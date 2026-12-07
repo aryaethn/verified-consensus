@@ -259,7 +259,8 @@ reason = "The stock selected-quorum instance retains actual replay-backed counti
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftReplay", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalPrefix"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
 reason = "The dynasty instance supplies the generic selected crossing facts from native held certificates. Exact source and target module only."
 
@@ -267,13 +268,15 @@ reason = "The dynasty instance supplies the generic selected crossing facts from
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalPrefix"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry"]
 reason = "The native dynasty trace supplies the shared bounded honest held-store geometry. Exact source and target module only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftReplay", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalPrefix"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
 reason = "The projected replay bridge uses the generic commutation of projection with truncation (RunTrace.upTo_projFG). Exact source and target module only."
 
@@ -448,7 +451,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRene
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockHistory",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalCut"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalCut",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalPrefix"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run"]
 reason = "Native resolved-vote selection reuses ACRun.upTo with its original block universe and retained honest set."
 
