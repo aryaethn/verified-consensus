@@ -7864,3 +7864,61 @@ Per run:
 
 **Conclusion.** Every bad stop is a timeliness or late-release effect: (ii) or (iii). It survives the
 acceptance rule.
+
+**§80w: fradamt's challenge. The view mismatch, its stock origin, and the frozen-view alternative.**
+
+1. **Views (8312b299da).**
+   - Goldilocks `Frame.viableTree S` (Spec/Frame.lean:49) is the set of blocks of S above Φ.F with a
+     descendant in S ∩ Φ.viableHeads.
+   - `Store.toFrame.viableHeads` (FG/Store/View.lean) holds the blocks of the *current* FG store
+     that are IsViable. hmax, hj, J and σ are those of the current store, including blocks
+     received after the freeze.
+   - ePBS walk (AC.lean:203–214): anchor := `anchor sp U Φ t`, via `live`, which uses
+     `domain … Φ.tree`, i.e. viableTree(whole current tree). The walk's own inDomain uses
+     viableTree(S). viableHeads is the current set in both.
+   - **Stock is the same.** `liveLocks` (Goldilocks/Spec/AC/Locks.lean:33) moves locks to
+     `Φ.viableAncestor` over the whole current tree. `getAnchor` reads them. `tryVote` walks
+     `Φ.viableTree (voteDomain …)`, the voter block tree (Views.lean:164–176), with the current
+     Φ.viableHeads. So the anchor uses the full view and the walk the frozen one, in stock as here.
+2. **(iii) collapses into (ii).**
+   - With `missingDependency`, a late envelope for B means every FULL child of B, and W, is
+     accepted after it, hence stamped after the freeze. So W is in S only if it lies below a
+     current-slot block, and that block also satisfies (iii)'s escape clause.
+   - So (iii) ⇒ (ii). fradamt is right that W is not in S.
+   - B (or X) is still the anchor. `live` keeps the lock projected onto it, because its domain uses
+     the full current tree, where the late W is viable. In the walk, B ∉ viableTree(S) and
+     ⟨B,FULL⟩ fails (ii), so `headWalk` starts at the anchor's beacon and stops there. In F2's run
+     that is ⟨X,PENDING⟩, with X the anchor; in §80q it is B1.
+   - **So the stop comes from the anchor/walk view mismatch, which is inherited from stock.**
+3. **Same as Goldfish/stock?**
+   - The stop itself, i.e. an anchor with no descendant in the frozen viable tree, also happens in
+     stock: the vote is the anchor block. That is harmless there, because a block vote names no
+     edge.
+   - §80q's walk-head non-viability is of this kind. It broke only our proof field, which we fixed
+     by shifting the cast range and using the node floor.
+   - The ePBS-specific defect is `present` turning the stopped ⟨X,PENDING⟩ into ⟨X,EMPTY⟩. That
+     publishes a status choice the walk never made, and the choice can be incomparable with the
+     FULL line other honest nodes confirm or finalize (§80t).
+4. **Frozen-view alternative.** Make the walk's anchor use S as well:
+   ```
+   -noncomputable def live : List Lock := by
+   +noncomputable def live (S : Set (Beacon sp.n) := Φ.tree) : List Lock := by
+   ...
+   -    then (Confirmation.deepest Φ fun x => domain sp A Φ Φ.tree x ∧ Extends Φ x l.target).map
+   +    then (Confirmation.deepest Φ fun x => domain sp A Φ S x ∧ Extends Φ x l.target).map
+   -noncomputable def anchor : Node :=
+   -  (Confirmation.deepest Φ fun x => ∃ l ∈ live sp A Φ t, l.target = x).getD ⟨Φ.F.root,.pending⟩
+   +noncomputable def anchor (S : Set (Beacon sp.n) := Φ.tree) : Node :=
+   +  (Confirmation.deepest Φ fun x => ∃ l ∈ live sp A Φ t S, l.target = x).getD ⟨Φ.F.root,.pending⟩
+   ```
+   In `walk`, compute S first, then `let a := anchor sp U Φ t S`.
+   - **It removes the stop.** The anchor drops to the deepest S-domain ancestor of the lock, and the
+     walk proceeds.
+   - **Cost: it breaks lock adherence.** In §80q, y's anchor drops from B1 to P0, and y votes Z,
+     incomparable with its own live B1 lock. In F2's run the voter can vote off X's line against its
+     lock. Honest votes extending the voter's locks (veto/anchor) is what confirmation safety and
+     our carry lemmas use. It would also diverge from stock and change every recorded anchor
+     (`walkDomain`), so it is a much larger change to the protocol and to the proofs.
+5. **Recommendation: the guard (§65″).** It is local to presentation. It keeps stock's anchor/walk
+   semantics and lock adherence, and it removes exactly the ePBS-specific defect: publishing EMPTY
+   that the walk did not choose.
