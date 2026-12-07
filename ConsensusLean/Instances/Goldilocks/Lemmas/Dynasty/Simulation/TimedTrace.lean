@@ -35,6 +35,9 @@ noncomputable def nativeAddresses (n : Nat) : List (Nat × Nat) :=
 noncomputable def nativeCutMap (i : Nat) : Nat :=
   (nativeAddresses S P rho hn i).length
 
+theorem nativeCutMap_eq (i : Nat) :
+    nativeCutMap S P rho hn i = (nativeAddresses S P rho hn i).length := by rfl
+
 theorem nativeAddresses_zero : nativeAddresses S P rho hn 0 = [] := by rfl
 
 theorem nativeAddresses_succ (i : Nat) :
