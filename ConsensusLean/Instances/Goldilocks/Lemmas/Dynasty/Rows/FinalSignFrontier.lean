@@ -25,7 +25,7 @@ private def signedHeight {P : Params} {Ac : NodeAC P} (tr : RunTrace Ac) (j : Na
 
 /-- Signed heights are bounded before any time `T` when a bounded interval holds finitely many
 labelled cuts. -/
-theorem sign_heights_bounded {P : Params} {Ac : NodeAC P} {tr : RunTrace Ac} {T : Time}
+private theorem sign_heights_bounded {P : Params} {Ac : NodeAC P} {tr : RunTrace Ac} {T : Time}
     (hfin : {i | tr.label i ≠ none ∧ tr.time i ≤ T}.Finite) :
     ∃ hfront : Nat, ∀ y j att, tr.SignAt y j att → tr.time j < T → att.h ≤ hfront := by
   obtain ⟨hfront, hb⟩ := (hfin.image (signedHeight tr)).bddAbove
