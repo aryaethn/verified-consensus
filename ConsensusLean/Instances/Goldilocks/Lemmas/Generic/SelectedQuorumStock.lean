@@ -155,6 +155,12 @@ theorem stock_cacheBudget {proposer : Nat → Fin P.n}
     (cfg : Unit) (t : Time) :
     (stock hr).CacheBudget cfg t ↔ 2 * (H t)ᶜ.ncard < P.n := by rfl
 
+theorem stock_liveBudget {proposer : Nat → Fin P.n}
+    {dg : Digest (List (FG.Att P.n)) A.Payload} {sg : A.Msg → Fin P.n}
+    {ini : Fin P.n → A.State} (hr : Growing.LocalRun proposer dg H sg tr ini)
+    (cfg : Unit) (t : Time) :
+    (stock hr).LiveBudget cfg t ↔ 3 * (H t)ᶜ.ncard ≤ P.n - 1 := by rfl
+
 end SelectedQuorumFacts
 end Consensus.Goldilocks.Generic
 end

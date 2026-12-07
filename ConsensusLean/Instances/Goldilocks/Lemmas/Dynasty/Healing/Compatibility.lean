@@ -879,6 +879,16 @@ theorem selectedQuorumFacts_counted_iff
         ((Simulation.nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg
         pair Q root j := by rfl
 
+theorem selectedQuorumFacts_liveBudget_iff
+    {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (pair : InstalledPair (Fintype.card V)) (t : Time) :
+    (selectedQuorumFacts S P run hn hv hcol hb).LiveBudget pair t ↔
+      selectedBudget run.2 pair t := by rfl
+
 theorem selectedQuorumFacts_cacheBudget_iff
     {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)

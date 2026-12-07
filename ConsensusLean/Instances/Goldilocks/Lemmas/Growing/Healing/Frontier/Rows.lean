@@ -5,6 +5,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ProposalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.HighRowMember
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeededWitness
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.Accountable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
@@ -444,22 +446,23 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
   · intro v k a hva hav hkd hS hah
     subst v
     obtain ⟨a₀, _, hp, -, -, -, -, -, hdT, hdrain⟩ := hseed.reset_timing
-    have hv := hrun.antitone hkd hav
-    have hk0 := hrun.time_nonneg k
-    have hkle : ∀ q < k, tr.time q ≤ tr.time k := fun _ h => hrun.time_mono h.le
-    by_cases hpre : tr.time k ≤ T ∧
-        ∀ D, sp.deepDepth = some D → tr.time k ≤ Healing.cutZ sp.toParams g + 4 * D * sp.Δ
-    · obtain ⟨q, hqk, l, O', ho, E', hE', hE'O', hE'r, -, hE'T⟩ :=
+    apply high_row_classify_of_sources hrun.antitone hrun.time_mono
+      (fun q => tr.time q ≤ T ∧ ∀ D, sp.deepDepth = some D →
+        tr.time q ≤ Healing.cutZ sp.toParams g + 4 * D * sp.Δ) ?_ ?_ ?_ ?_
+      a.val k a hav hkd hS hah
+    · intro v k a hav hkd hS hah hpre
+      obtain ⟨q, hqk, l, O', ho, E', hE', hE'O', hE'r, -, hE'T⟩ :=
         hp.high_row_source_at (hrun.antitone (max_le hzd hkd) hav) hS hah hpre.2
       have hx := hrun.antitone (le_max_right _ _) ho.1
       obtain ⟨CV, ℓw, D', hcw, hfl, rfl⟩ := ho.2.2.1
       obtain ⟨O, OV, hO, hD'O⟩ := lock_below_origin_at hrun hnc hx (Or.inl ⟨CV, hfl⟩)
-      refine ⟨E', ⟨q, hqk.le, hE', hE'T.trans hE'r⟩, Or.inl
-        ⟨q, hqk, _, l, O, OV, .of_high le_rfl ho, ⟨a.val, hav, hx, hO⟩,
-          hE'O'.mono fun _ h => ⟨a.val, q, tr.time q, hrun.time_nonneg q,
-            fun _ h' => hrun.time_mono h'.le, hx, h⟩, ?_⟩⟩
+      refine ⟨q, hqk, l, _, .of_high le_rfl ho, E', hE', hE'T.trans hE'r,
+        hE'O'.mono (fun _ h => ⟨v, q, tr.time q, hrun.time_nonneg q,
+          fun _ h' => hrun.time_mono h'.le, hx, h⟩), O, OV, hO, ?_⟩
       exact (Anc.mono (frameIn_at hrun hnc hx hcw).2 (AC.anc_viableAncestor _ D')).trans hD'O
-    · have hkdr : sp.ts (r + sp.k : Nat) ≤ tr.time k := by
+    · intro v k a hav hkd hS hpre
+      have hv := hrun.antitone hkd hav
+      have hkdr : sp.ts (r + sp.k : Nat) ≤ tr.time k := by
         by_cases hkT : tr.time k ≤ T
         · have hq : ¬ ∀ D, sp.deepDepth = some D →
               tr.time k ≤ Healing.cutZ sp.toParams g + 4 * D * sp.Δ := fun h => hpre ⟨hkT, h⟩
@@ -473,8 +476,21 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
         · exact hdT.trans (not_le.1 hkT).le
       obtain ⟨D, hD, hDT, hlock | ⟨j, hkj, hDF, hng⟩⟩ :=
         signed_source_lock hrun hnc hseed hv hS hkdr
-      swap
-      · have hijd : ∀ q < j, tr.time q ≤ d := fun q hq => (hrun.time_mono (by omega)).trans hkd
+      · exact ⟨D, hD, hDT, Or.inl hlock⟩
+      · exact ⟨D, hD, hDT, Or.inr ⟨j, by omega, hDF, hng⟩⟩
+    · intro v c l C hv hcd hfl
+      exact lock_below_origin_at hrun hnc (hrun.antitone hcd hv) hfl
+    · intro v k a D j hav hkd hS hah hD hDT hjk hDF hng
+      have hva : a.val = v := by
+        obtain ⟨src, hc⟩ := hS
+        exact (FG.Record.createAtt_some (hrun.cutLaw v k _ hc (hrun.antitone hkd hav)).1).1
+      subst v
+      have hv := hrun.antitone hkd hav
+      have hk0 := hrun.time_nonneg k
+      have hkle : ∀ q < k, tr.time q ≤ tr.time k := fun _ h => hrun.time_mono h.le
+      have hijd : ∀ q < j, tr.time q ≤ d := fun q hq => (hrun.time_mono (by omega)).trans hkd
+      have result : ∃ Z ∈ (tr.state a.val j).fg.tree, ∃ row ∈ Z.fgPayload,
+          row.val ∈ H d ∧ row.T = D.root ∧ Healing.Growing.HZ tr H g + 1 ≤ row.h := by
         have hrj := Healing.Growing.fg_reachable_at hrun hd hijd hav
         rcases Compose.cache_quorum hrj (tr.state a.val j).fg.F (Or.inr rfl) with hg | ⟨Q, hQ, hQv⟩
         · exact (hng (hDF ▸ hg)).elim
@@ -517,14 +533,8 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
             (hrun.time_nonneg k') (fun _ h => hrun.time_mono h.le) hv'
             (he.symm ▸ hFm) hE', hE'h] at hh
           exact hh
-        exact ⟨D, ⟨k, le_rfl, hD, hDT⟩, Or.inr
-          ⟨j, by omega, Z, hZ, row, hrow, hwH, hDF ▸ hrowF, hhrow⟩⟩
-      obtain ⟨c, hck, l, C, hrl, hfl, hDC⟩ := hlock
-      have hvc := hrun.antitone (hrun.time_mono hck.le) hv
-      obtain ⟨O, OV, hO, hCO⟩ := lock_below_origin_at hrun hnc hvc hfl
-      exact ⟨D, ⟨k, le_rfl, hD, hDT⟩, Or.inl ⟨c, hck, C, l, O, OV,
-        .of_lock hrl (lockWithin_iff.2 ⟨a.val, c, hvc, le_rfl, hfl⟩),
-        ⟨a.val, hav, hvc, hO⟩, hDC, hCO⟩⟩
+        exact ⟨Z, hZ, row, hrow, hwH, hDF ▸ hrowF, hhrow⟩
+      exact result
   · intro v k a D j Z row k' D' hv hkd _ hD hjk _ _ hwH hrowF hk'j hD'
     obtain ⟨p, hpk, hD, _⟩ := hD
     obtain ⟨q, hqk', hD', hD'T⟩ := hD'
@@ -610,14 +620,6 @@ theorem held_below_entry {Hs : Set (Fin sp.n)} {tr₀ : GoldilocksTrace sp}
   · rcases Anc.total hU h hEDU with h' | h'
     · exact Compose.honest_held_anc hrun hnc hy h' hE
     · exact absurd h' no
-
-private theorem isViable_of_J_or_gap {P : Goldilocks.Params} {ACP : Type}
-    {st : Goldilocks.Store P ACP} {C : Goldilocks.NodeBlock P ACP}
-    (hh : st.hmax - 1 ≤ (st.σ C.root).h) (hJ : st.hj + 1 < st.hmax ∨ st.Anc st.J C) :
-    st.IsViable C := by
-  by_cases hm : st.hmax ≤ (st.σ C.root).h
-  · exact Or.inl hm
-  · exact Or.inr ⟨by omega, hJ⟩
 
 /-- Two blocks on the healed chain are compatible once the members are. -/
 private theorem onHealedChain_compatible (hrun : Growing.GoldilocksRun proposer dg H tr ini)
@@ -724,69 +726,29 @@ private theorem seeded_witness (hrun : Growing.GoldilocksRun proposer dg H tr in
   have hreach := Healing.Growing.fg_reachable_at hrun ht0 hi hy
   have hjm := Healing.Store.hj_lt_hmax_of_reachable hreach
   obtain ⟨-, hJ, hFJ, -, -, ⟨X, hX, hXh⟩, -⟩ := Goldilocks.Store.cache_invariants _ _ _ _ hreach
-  have hFJ' := Healing.Growing.honest_anc_of_store_anc_at ht0 hi hy hFJ
-  have height : ∀ {E W}, Anc (tr.HonestBlocksAt H) E W → W ∈ (tr.state y i).fg.tree →
-      ((tr.state y i).fg.σ E.root).h ≤ ((tr.state y i).fg.σ W.root).h :=
-    fun h hW => Healing.h_le_of_store_anc hreach (held_anc_at hrun hnc ht0 hy hi h hW)
-  have above : ∀ {E},
-      (tr.state y i).fg.hmax - 1 ≤ ((tr.state y i).fg.σ E.root).h →
-      ((tr.state y i).fg.hj + 1 < (tr.state y i).fg.hmax ∨
-        Anc (tr.HonestBlocksAt H) (tr.state y i).fg.J E) →
-      ∀ {W}, W ∈ domain → Anc (tr.HonestBlocksAt H) E W → (tr.state y i).fg.IsViable W := by
-    intro E hh hJor W hW hEW
-    exact isViable_of_J_or_gap (hh.trans (height hEW (hdom hW)))
-      (hJor.imp_right fun h => held_anc_at hrun hnc ht0 hy hi (h.trans hEW) (hdom hW))
-  have cross : Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F B →
-      Healing.Growing.HZ tr H g + 1 ≤ (tr.state y i).fg.hmax - 1 →
-      ((tr.state y i).fg.hj + 1 < (tr.state y i).fg.hmax ∨
-        Anc (tr.HonestBlocksAt H) (tr.state y i).fg.J B) →
-      ∃ W ∈ domain, Anc (tr.HonestBlocksAt H) B W ∧ (tr.state y i).fg.IsViable W := by
-    intro hFB hhigh hJor
-    obtain ⟨W, hW, hBW⟩ := htarget hFB
-    by_cases hh : (tr.state y i).fg.hmax - 1 ≤ ((tr.state y i).fg.σ B.root).h
-    · exact ⟨W, hW, hBW, above hh hJor hW hBW⟩
-    have hB := Healing.Growing.mem_of_honest_anc_at hrun hnc ht0 hi hy hBW (hdom hW)
+  refine seeded_witness_of_geometry (A := AC.goldilocksAC sp (List (FG.Att sp.n))) hU
+    (tr.state y i).fg (fun _ h => ⟨y, i, t, ht0, hi, hy, h⟩)
+    (fun _ _ h => Healing.h_le_of_store_anc hreach h)
+    (fun _ _ h hW => held_anc_at hrun hnc ht0 hy hi h hW)
+    hJ hFJ hjm ⟨X, hX, hXh⟩ ?_ ?_ hdom hGB hseed hlift htarget
+  · intro hh
+    obtain ⟨hJh, C, l, hC, _, hJC⟩ :=
+      high_justification_member hrun hnc ht0 hi hy hf hsrc hh
+    exact ⟨hJh, C, l, hC, hJC⟩
+  · intro W hB hW j hj0 hj1 hBj hjW
     have hrun' := hrun.upTo ht0
     have hnc' := hnc.upTo t
     obtain ⟨E, hE, hEX, hEh, -, D, ⟨C, l, hC, hCP, hDC⟩, hDs⟩ :=
-      Compose.frame_crossing_source_of hrun' hnc' hf hy hsrc (W := X)
-        (by rwa [hst]) hhigh (by omega) (by rw [hst, hXh]; omega)
+      Compose.frame_crossing_source_of hrun' hnc' hf hy hsrc (W := W)
+        (by rwa [hst]) hj0 hj1 (by rwa [hst])
     rw [hst] at hE hEX hEh
     have hDB := compatible_of_anc_left hU (hDC.mono hsub) (hGB C l hC)
     have hBE := held_below_entry hrun' hnc' hy (by rwa [hst]) (by rwa [hst])
       hDs (compatible_upTo hrun hnc ht0 (Compose.anc_mem hDC hCP)
         ⟨y, hy, i, by rwa [hst]⟩ hDB) (by rw [hst, hEh]; omega)
     rw [hst] at hBE
-    have hBE' := Healing.Growing.honest_anc_of_store_anc_at ht0 hi hy hBE
     have hEC := entry_below_member hrun hnc ht0 hi hy hE hDs hDC
-    obtain ⟨V, hV, hEV⟩ := hlift E C l X hC hEC (hFB.trans hBE') hX hEX
-    exact ⟨V, hV, hBE'.trans hEV, above hEh.ge (hJor.imp_right (·.trans hBE')) hV hEV⟩
-  by_cases hlow : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g
-  · obtain ⟨S, hS, hSh, hFS, hSB⟩ := hseed hlow
-    rcases compatible_of_anc_left hU hFS hSB with hFB | hBF
-    · right
-      refine ⟨hFB, ?_⟩
-      by_cases hh : (tr.state y i).fg.hmax - 1 ≤ Healing.Growing.HZ tr H g
-      · have hSv : (tr.state y i).fg.IsViable S := Or.inl (by omega)
-        rcases hSB with hSB | hBS
-        · obtain ⟨W, hW, hBW⟩ := htarget hFB
-          exact ⟨W, hW, hBW, Or.inl (by have := height (hSB.trans hBW) (hdom hW); omega)⟩
-        · exact ⟨S, hS, hBS, hSv⟩
-      · exact cross hFB (by omega) (Or.inl (by omega))
-    · exact Or.inl hBF
-  · obtain ⟨hJh, C, l, hC, -, hJC⟩ :=
-      high_justification_member hrun hnc ht0 hi hy hf hsrc (by omega)
-    have hJB := compatible_of_anc_left hU hJC (hGB C l hC)
-    rcases compatible_of_anc_left hU hFJ' hJB with hFB | hBF
-    · right
-      refine ⟨hFB, ?_⟩
-      by_cases hgap : (tr.state y i).fg.hj + 1 < (tr.state y i).fg.hmax
-      · exact cross hFB (by omega) (Or.inl hgap)
-      rcases hJB with hJB | hBJ
-      · exact cross hFB (by omega) (Or.inr hJB)
-      obtain ⟨W, hW, hJW⟩ := hlift _ C l _ hC hJC hFJ' hJ .refl
-      exact ⟨W, hW, hBJ.trans hJW, above (by omega) (Or.inr .refl) hW hJW⟩
-    · exact Or.inl hBF
+    exact ⟨E, hE, hEX, hEh, hBE, C, l, hC, hEC⟩
 private theorem seed_cutZ_le {T t : Time} {r σ i : Nat} {y : Fin sp.n}
     (hseed : HandoverCore tr H proposer dg g ΔF T r σ (cm := cm) (βK := βK))
     (hi : ∀ k < i, tr.time k ≤ t)

@@ -3,10 +3,13 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDriven
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -127,6 +130,7 @@ private theorem accepted_window_call
         (max ((projectedTrace S P rho hn).time a) g) C)
     (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ hi →
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {z : Fin (Fintype.card V)} {a : Nat}
     (hz : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time a))
@@ -194,7 +198,8 @@ private theorem accepted_window_call
     (fun _ => rfl) hwit hBa .refl
   have hdl : tr.deadline y i (max (tr.time a) g) (S.params (pubOf E) hn).Δ ≤ tr.time i := by
     have h := Compose.deadline_le_of_restarts (tr := tr) (a := AC.gbar g)
-      (fun k hk hrs => hnr y k (hr.antitone (hr.time_mono hk) hy) hrs)
+      (fun k hk hrs => hnr y k (hr.antitone (hr.time_mono hk) hy) hrs
+        ((hr.time_mono hk).trans hihi))
       (max (tr.time a) g) (S.params (pubOf E) hn).Δ
     rw [max_eq_left ((AC.le_gbar g).trans hga), max_eq_left hga] at h
     rw [max_eq_left ((AC.le_gbar g).trans hga)]
@@ -255,6 +260,7 @@ theorem projectedTrace_proposal_viable_at_call
         (max ((projectedTrace S P rho hn).time a) g) C)
     (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ hi →
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {z : Fin (Fintype.card V)} {q k : Nat}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
@@ -320,5 +326,86 @@ theorem projectedTrace_proposal_viable_at_call
     (AC.frameIn_of_callAt (hac.localRun.upTo (hac.localRun.time_nonneg i)) hy
       ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩)).1
     (Frame.ancestorCandidate_iff.mpr (Or.inr hvi))
+
+/-- The native deadline tick supplies an honest early viable call. The
+descendant is the actual proposal itself; no selected-head premise is used. -/
+theorem projectedTrace_warm_early_viable_call
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {ι : Type} {K : QuorumFamily ι (Fintype.card V)}
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
+      (fun t => {x | rho.key x ∉ rho.faultyAt t}))
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {g : Time} {s₀ u M : Nat} {isTop : Prop} {J B : Blk (S.params (pubOf E) hn)}
+    (hframe : Generic.FrameWindow (projectedTrace S P rho hn)
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})
+      ((S.params (pubOf E) hn).ts s₀)
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ) M isTop J)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon,
+      (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ ≤ horizon)
+    (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
+      (projectedTrace S P rho hn).time j ≤
+        (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k →
+        facts.LiveBudget cfg
+          ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ))
+    (hnet : rho.log.PSync rho.point g)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (projectedTrace S P rho hn).RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤
+        (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ →
+        (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    (hgu : AC.gbar g ≤ (S.params (pubOf E) hn).ts u)
+    (hsu : s₀ ≤ u) (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q a : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+      (projectedTrace S P rho hn) z q a B)
+    (hta : (projectedTrace S P rho hn).time a = (S.params (pubOf E) hn).ts u)
+    (hz : rho.key z ∉ rho.faultyAt
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ))
+    (hw : (projectedTrace S P rho hn).awake z
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)) :
+    ∃ (w : Fin (Fintype.card V)) (c : Nat)
+      (ell : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
+      (Q : Blk (S.params (pubOf E) hn)),
+      rho.key w ∉ rho.faultyAt ((projectedTrace S P rho hn).time c) ∧
+      (S.params (pubOf E) hn).ts u ≤ (projectedTrace S P rho hn).time c ∧
+      (projectedTrace S P rho hn).time c ≤
+        (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ ∧
+      (projectedTrace S P rho hn).time c <
+        (S.params (pubOf E) hn).ts u + 2 * (S.params (pubOf E) hn).Δ ∧
+      (projectedTrace S P rho hn).projAC.CallAt w c ell ∧
+      Q ∈ ell.frame.viableHeads ∧
+      Anc ((projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {x | rho.key x ∉ rho.faultyAt t})) B Q := by
+  let sp := S.params (pubOf E) hn
+  have hp : sp.toParams.IsPublic (sp.ts u + sp.Δ) := by
+    refine ⟨4 * (u : Int) + 1, ?_⟩
+    simp only [AC.ACParams.ts]
+    ring
+  have hwn : (nativeACTrace S P rho hn).awake z (sp.ts u + sp.Δ) := by
+    rw [nativeACTrace_awake_iff]
+    exact (projectedTrace_awake S P rho hn z _).mp hw
+  obtain ⟨c, ell, hc, _, ht⟩ := nativeACTrace_tick_of_awake S P rho hn hv hz hp hwn
+  have hcp : (projectedTrace S P rho hn).projAC.CallAt z c ell := by
+    rwa [projectedTrace_projAC]
+  have htc : (projectedTrace S P rho hn).time c = sp.ts u + sp.Δ := by
+    simpa only [nativeACTrace_time_eq, projectedTrace_time] using ht
+  have hzc : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time c) := htc ▸ hz
+  have hza : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time a) := by
+    rw [hta]
+    exact fun hf => hz (rho.faultyAt_mono (le_add_of_nonneg_right sp.toParams.hΔ.le) hf)
+  have hsu' : sp.ts s₀ ≤ sp.ts u := (AC.ts_le_iff sp).mpr (by exact_mod_cast hsu)
+  have hvi := projectedTrace_proposal_viable_at_call S P rho hn hv hcol facts crossing
+    (hframe.mono hsu' le_rfl) hhorizon
+    (fun y j hy hlo hhi => hbudget y j hy (hsu'.trans hlo) hhi)
+    (projectedTrace_relay S P rho hn hv hcol hnet) hnr ho hza hta hBs hgu
+    hzc htc.le hcp htc.ge
+  refine ⟨z, c, ell, B, hzc, ?_, htc.le, ?_, hcp, hvi.2.2.1, .refl⟩
+  · rw [htc]
+    exact le_add_of_nonneg_right sp.toParams.hΔ.le
+  · rw [htc]
+    have hd := sp.toParams.hΔ
+    linarith
 
 end Consensus.Goldilocks.Dynasty.Simulation
