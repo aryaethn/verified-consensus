@@ -3635,8 +3635,9 @@ reason = "Compose native warm proposal and completed-renewal suppliers into fixe
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedRows"]
-reason = "The final query supplies actual selected store geometry and admission-bounded quarantine to the shared signed seed-row producer."
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedRows",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeld"]
+reason = "The final query supplies selected store geometry, admission-bounded seed quarantine and native service to the shared signed-row and held-seed producers."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses"]
