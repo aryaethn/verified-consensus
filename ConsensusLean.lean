@@ -335,6 +335,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalLoc
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Quorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadRecord
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.RoundPlacement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledAdmission
@@ -1030,6 +1031,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Me
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginAdopt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Propagation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Read
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.ReadRecord
