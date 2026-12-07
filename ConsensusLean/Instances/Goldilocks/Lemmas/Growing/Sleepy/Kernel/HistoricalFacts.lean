@@ -56,5 +56,25 @@ theorem Facts.historical {sp : ACParams}
     ht hi hy ⟨Z, hZ, ha⟩ hva
   exact Or.inr ⟨Z, hZ, a, ha, haT, j, hji, hs, facts.run.antitone (hi j hji) hva⟩
 
+/-- Historical signatures instantiate the shared row predicate used by
+frozen-frame geometry, without a new supplier premise. -/
+theorem HistoricalFacts.cache_rows {sp : ACParams}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {b : Time}
+    {proposer : Nat → Fin sp.n}
+    {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
+    {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    (facts : HistoricalFacts law labels b proposer dg H tr ini)
+    {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
+    (hi : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t) :
+    ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} : Set _),
+      X.root = sp.genesisRoot ∨ ∃ Z ∈ (tr.state y i).fg.tree, ∃ a ∈ Z.fgPayload,
+        (∃ j < i, tr.SignAt a.val j a ∧ a.val ∈ H (tr.time j)) ∧ a.T = X.root := by
+  intro X hX
+  rcases facts.cacheSigned y i t ht htb hi hy X hX with hg | ⟨Z, hZ, a, ha, haT, hs⟩
+  · exact Or.inl hg
+  · exact Or.inr ⟨Z, hZ, a, ha, hs, haT⟩
+
 end Consensus.Goldilocks.Compose.Growing.SleepyKernel
 end

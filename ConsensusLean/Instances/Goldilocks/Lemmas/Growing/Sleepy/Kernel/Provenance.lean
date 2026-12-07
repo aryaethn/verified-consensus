@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Facts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.SourceProvenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
@@ -78,16 +79,9 @@ theorem signed_row_before (facts : Facts law labels b proposer dg H tr ini)
     ∃ E ∈ tr.HonestBlocksAt H, E.root = a.T ∧
       (E.root = sp.genesisRoot ∨
         ∃ C s, OriginBefore tr H C s k ∧ Anc (tr.HonestBlocksAt H) E C) := by
-  have hsub : (tr.upTo t).HonestBlocks (H t) ⊆ tr.HonestBlocksAt H :=
-    RunTrace.honestBlocks_upTo_subset facts.run.time_mono ht
-  obtain ⟨E, hE, hr, hB⟩ :=
-    (held_provenance_prefix facts ht htb
-      (fun q hq => (facts.run.time_mono hq.le).trans hk)).2.2 x hx a
-        ((RunTrace.upTo_signAt tr).2 ⟨hk, ha⟩)
-  refine ⟨E, hsub hE, hr, ?_⟩
-  rcases SourceProvenance.before_iff.1 hB with hg | ⟨C, s, hC, hEC⟩
-  · exact Or.inl hg
-  · exact Or.inr ⟨C, s, originBefore_of_upTo facts.run hC, hEC.mono hsub⟩
+  have _ht := ht
+  exact Historical.signed_row_before facts.historical (hk.trans htb)
+    (facts.run.antitone hk hx) ha
 
 /-- Cache provenance in the original historical universe, with the held
 observation and the origin horizon kept separate. -/
@@ -96,16 +90,7 @@ theorem held_caches_on_chain (facts : Facts law labels b proposer dg H tr ini)
     (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) :
     OnOriginChainWithin tr H (tr.state y i).fg.F b ∧
       OnOriginChainWithin tr H (tr.state y i).fg.J b := by
-  have convert {B} (h : SourceProvenance.Before (tr := tr.upTo t) (H := H t) i B) :
-      OnOriginChainWithin tr H B b := by
-    rw [onOriginChainWithin_iff]
-    rcases SourceProvenance.before_iff.1 h with hg | ⟨C, s, hC, hBC⟩
-    · exact Or.inl hg
-    · exact Or.inr ⟨C, s, (originBefore_of_upTo facts.run hC).within
-        (fun k hk => (hi k hk).trans htb),
-        hBC.mono (RunTrace.honestBlocks_upTo_subset facts.run.time_mono ht)⟩
-  have h := (held_provenance_prefix facts ht htb hi).1 y hy
-  exact ⟨convert h.1, convert h.2⟩
+  exact Historical.held_caches_on_chain facts.historical ht htb hi hy
 
 /-- The held record names genesis or an actual earlier origin, without
 changing the selected run's origin supplier. -/
@@ -202,38 +187,9 @@ theorem signed_source_entry (facts : Facts law labels b proposer dg H tr ini)
       ((tr.state x k).fg.σ D.root).Th = a.T ∧
       (D.root = sp.genesisRoot ∨
         ∃ C s, OriginBefore tr H C s k ∧ Anc (tr.HonestBlocksAt H) D C) := by
-  have hr := facts.run.upTo ht
-  have hak := (RunTrace.upTo_signAt tr).2 ⟨hk, ha⟩
-  obtain ⟨D, hc⟩ := hak
-  obtain ⟨j, hkj, ℓ, hcj, hcall, _, hsrc, hfg⟩ :=
-    attest_sourceWith (facts.sources t ht) hx hc
-  have times : ∀ q < k, tr.time q ≤ t := fun q hq => (facts.run.time_mono hq.le).trans hk
-  have st : ∀ y, (tr.upTo t).state y k = tr.state y k := fun y => Trace.upTo_state tr y times
-  have hfr := (hr.cutLaw x hx j _ hcj).1
-  have hΦ : FrameOK ℓ.frame := by
-    rw [hfr, Trace.upTo_state tr x (fun q hq => times q (by omega))]
-    exact facts.store.frameOK x j t ht htb (fun q hq => times q (by omega)) hx
-  have hD : D ∈ (tr.state x k).fg.tree := by
-    have hd := (AC.toFG_source hΦ hsrc).1.1
-    rw [hfr] at hd
-    rw [← st x, hfg]
-    exact hd.1
-  obtain ⟨⟨E, hE, hEr, hED, hh, hT⟩, _⟩ := facts.store.entry x k t ht htb times hx D hD
-  have haT : a.T = E.root := by
-    have h := createAtt_T (hr.cutLaw x hx k _ hc).1
-    rw [st x, ← hEr, hT] at h
-    exact h.trans hEr.symm
-  have hbefore := (held_provenance_prefix facts ht htb
-    (i := j) (fun q hq => times q (by omega))).2.1 x hx ℓ D
-    ⟨projAC_callAt.2 hcj, hcall, by rw [projAC_stateWith hr.toLocalRun hx j]; exact hsrc⟩
-  refine ⟨D, E, hD, hE, haT.symm, hED, hh, hT.trans hEr.symm, ?_, ?_⟩
-  · exact hEr.symm.trans haT.symm
-  · rcases SourceProvenance.before_iff.1 hbefore with hg | ⟨C, s, hC, hDC⟩
-    · exact Or.inl hg
-    · have hC' := originBefore_of_upTo facts.run hC
-      obtain ⟨z, q, CV, hqj, hz, ho⟩ := originBefore_iff.1 hC'
-      exact Or.inr ⟨C, s, originBefore_iff.2 ⟨z, q, CV, by omega, hz, ho⟩,
-        hDC.mono (RunTrace.honestBlocks_upTo_subset facts.run.time_mono ht)⟩
+  have _ht := ht
+  exact Historical.signed_source_entry facts.historical (hk.trans htb)
+    (facts.run.antitone hk hx) ha
 
 /-- Every actual honest held row retains the signer's source store, target
 and an origin preceding the reader's cut. -/
