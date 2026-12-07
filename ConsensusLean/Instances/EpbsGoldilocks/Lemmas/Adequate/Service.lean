@@ -2395,7 +2395,7 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
         by_cases hold : (P,t) ∈ U.node.ac.envelopes
         · exact hU.2.2 P t hold
         obtain ⟨u, rfl, e, he', x, hx, hm⟩ := new_envelope_act U d hitems h hold
-        have hstamp := (((receipts_act U (.receive u)).2.2 (P,t) h).resolve_left hold).1
+        have hstamp := ((receipts_act U (.receive u)).2.2 (P,t) h).resolve_left hold
         change t = u at hstamp
         obtain ⟨j, hj, o, s, hd, hc⟩ := hU.2.1 e (List.mem_append_right _ he')
         obtain ⟨event, hEvent, htEvent⟩ : ∃ event, ρ.events[j]? = some event ∧ event.time = s := by
@@ -2460,7 +2460,7 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
         classical
         by_cases hold : (P,t) ∈ U.node.ac.envelopes
         · exact hU.2.2.2 P t hold
-        have ht := (((receipts_recordOwn U o ds).2.2 (P,t) h).resolve_left hold).1
+        have ht := ((receipts_recordOwn U o ds).2.2 (P,t) h).resolve_left hold
         change t = U.time at ht
         obtain ⟨hm, _⟩ := new_envelope_recordOwn U hU.2.1 o ds h hold
         exact own i ev.time o hs ho o P t (Obj.Contains.refl _) hm (ht.trans hU.1).symm.le

@@ -111,8 +111,7 @@ theorem carried_envelope_first_receipt {r : (epbsSystem ep V).Run}
     {v w : V} {t : Time} {o : Wire.Object (Fintype.card V)} {k : Fin (Fintype.card V)}
     {role : Role} (hs : r.2.releases v o t) (hauth : o.auth = .signed k role) (hk : r.2.key k = v)
     (hn : ¬ (protoOf (epbsFamily ep) r.1).isFGAtt o) (hgt : g ≤ t) (ht0 : 0 ≤ t)
-    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E))
-    (hg : E.root ≠ ep.genesisRoot) (hwv : w ≠ v)
+    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E)) (hwv : w ≠ v)
     (hw : r.2.point.HonestAt w (t + r.1.ΔAC - 1)) (hH : t + r.1.ΔAC - 1 ≤ r.2.horizon)
     (hlater : ∃ (k' : Nat) (e : Event V (protoOf (epbsFamily ep) r.1).Object),
       r.2.events[k']? = some e ∧ t + r.1.ΔAC ≤ Event.time e) :
@@ -132,7 +131,7 @@ theorem carried_envelope_first_receipt {r : (epbsSystem ep V).Run}
       (fun hf => hw (r.2.point.faultyAt_mono hτd hf))
   have hheld := transported_envelope_at_cut r hv hnet hs hn le_rfl (by rw [hdl]; exact hH)
     (by rw [hdl]; exact hH) (by rw [hdl]; exact hw) hawake hj
-    (by change max t g + r.1.ΔAC - 1 < Event.time e; rw [hdl]; linarith) hE hg
+    (by change max t g + r.1.ΔAC - 1 < Event.time e; rw [hdl]; linarith) hE
     (fun u _ hu => by
       have hso := signerOf_of_auth (r := r) hauth
       rcases releases_signer hu with h | h
@@ -141,29 +140,6 @@ theorem carried_envelope_first_receipt {r : (epbsSystem ep V).Run}
         exact (hwv ((Option.some.inj h).symm.trans hk)).elim)
   have hcut := cutTime_lt_of_before (by linarith : (0 : Time) < t + r.1.ΔAC) hbefore
   exact first_receipt_le hv hjlen hheld fun i hi => Int.le_sub_one_of_lt (hcut i hi)
-
-/-- An envelope held at the proposal duty has a root other than the genesis root: the duty
-starts from a cut, whose receipts have such roots, and adds only such receipts. -/
-private theorem proposeLocal_envelope_root {r : (epbsSystem ep V).Run}
-    (hv : (epbsSystem ep V).Valid r) {i : Nat} {v : V} {t : Time}
-    (he : r.2.events[i]? = some (Event.tick v t)) {x : Envelope (Fintype.card V) × Time}
-    (hx : x ∈ (proposeLocal r i v t).node.ac.envelopes) : x.1.root ≠ ep.genesisRoot := by
-  let start : Model.Node (protoOf (epbsFamily ep) r.1) :=
-    ⟨(protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore i v).st t
-      (mempool r.2.inbox v t), (r.2.stateBefore i v).seen⟩
-  have hL : Receipts start.st (r.2.runDuties v start [.tick t]).1.st :=
-    r.2.runDuties_invariant (fun U => Receipts start.st U) v [.tick t] start
-      (fun U d hd hu => by
-        cases List.mem_singleton.mp hd
-        exact hu.trans (receipts_act U (.tick t)))
-      (fun U o ds _ hu => hu.trans (receipts_recordOwn U o ds)) (.of_eq rfl rfl)
-  have heq : (r.2.runDuties v start [.tick t]).1 = (r.2.dutyStep v start (.tick t)).1 := by
-    rw (config := {transparency := .default}) [r.2.runDuties_cons, r.2.runDuties_nil]
-  rw [heq] at hL
-  rcases hL.2.2 x hx with hx | hx
-  · have hi : i ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1.le
-    exact envelope_root_ne_genesis r.2 hv v hi hx
-  · exact hx.2
 
 /-- **An honest proposer binding its parent FULL holds the parent's envelope at the proposal
 duty.** The parent is the beacon of the proposer's walk head, so the walk domain admitted it
@@ -232,11 +208,8 @@ theorem reader_parent_sample_before {r : (epbsSystem ep V).Run}
     rintro ⟨a, ha, -⟩
     rw [hm] at ha
     cases ha
-  have hg : P.root ≠ ep.genesisRoot := by
-    obtain ⟨u, hu⟩ := hheld
-    exact proposeLocal_envelope_root hv hC.1 hu
   obtain ⟨e₀, he₀, hfin, hfirst⟩ := carried_envelope_first_receipt hv hHealthy hrel hauth rfl hn
-    hgt ht0 (hcarry P hheld) hg hwv (fun hf => hw (r.2.point.faultyAt_mono (by linarith) hf))
+    hgt ht0 (hcarry P hheld) hwv (fun hf => hw (r.2.point.faultyAt_mono (by linarith) hf))
     (by linarith) hlater
   obtain ⟨τ, hτ⟩ := proposed_parent_sample hC hpos q hq hk hB hb
   have havail := proposal_sample_available hv hC hAdm honest hτ
