@@ -723,6 +723,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Selected
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrozen
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedLowFinal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOriginSupport

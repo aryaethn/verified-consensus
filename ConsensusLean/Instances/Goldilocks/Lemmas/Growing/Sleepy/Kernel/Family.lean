@@ -9,7 +9,7 @@ namespace Consensus.Goldilocks.Compose.Growing.SleepyKernel
 
 variable {sp : AC.ACParams} {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)}
 
-private theorem lock_below_origin
+theorem lock_below_origin
     {x : Fin sp.n} {i s : Nat}
     (frame : ∀ ell, tr.projAC.CallAt x i ell → ell.frame.tree ⊆ tr.HonestBlocksAt H)
     {C : AC.Blk sp.n (List (FG.Att sp.n))}

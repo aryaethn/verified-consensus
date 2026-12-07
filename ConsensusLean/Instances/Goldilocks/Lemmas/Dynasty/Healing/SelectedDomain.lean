@@ -6,8 +6,11 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedPartici
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 
 /-! # Native selected-domain induction
 
@@ -573,6 +576,57 @@ theorem native_healed_compatible_of_reset
     · intro z q m O hO hqb y k e hy hkb he hms
       obtain ⟨ell, hc⟩ := he
       exact highVotes k hkb z q m O hO hqb y ell e hy hc hms
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Native cache certificates supply the honest fallback row for bounded
+high-row provenance. This classification needs no network service premise. -/
+theorem native_high_row_member {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run) (g : Time) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels) (acIni)
+    (_ : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (_ : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    (a T d : Time) (c : Nat) (_ : 0 ≤ d) (_ : d ≤ run.2.horizon)
+    (_ : Healing.cutZ sp.toParams g ≤ d) (_ : 0 ≤ Healing.cutZ sp.toParams g)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : ∀ k, tr.time k ≤ T →
+      Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time k))
+    (_ : Healing.drainTime sp a ≤ T)
+    (y : Fin sp.n) (i : Nat) (_ : ∀ q < i, tr.time q ≤ d) (_ : y ∈ H d)
+    (X : AC.Blk sp.n (List (FG.Att sp.n))) (_ : X ∈ (tr.state y i).fg.tree)
+    (att : FG.Att sp.n) (_ : att ∈ X.fgPayload) (_ : att.val ∈ H d)
+    (_ : Healing.Growing.HZ tr H g + 1 ≤ att.h),
+    ∃ m < i, tr.AcceptAt y m X ∧ ∃ k < m, tr.SignAt att.val k att ∧
+      ∃ D, (∃ q ≤ k, D ∈ (tr.state att.val q).fg.tree ∧
+        ((tr.state att.val q).fg.σ D.root).Th = att.T) ∧
+      ∃ w < k, ∃ C l O OV,
+        Compose.Growing.HealedOrigin tr H g (Healing.Growing.healedLockFloor sp a)
+          (Healing.Growing.healedOriginFloor sp a) C l (tr.time w) ∧
+        (∃ z, z ∈ H d ∧ z ∈ H (tr.time w) ∧
+          (AC.ResultAt tr.projAC z w l O OV ∨ AC.OptimisticLockAt tr.projAC z w l O OV)) ∧
+        Anc (tr.HonestBlocksAt H) D C ∧ Anc (tr.HonestBlocksAt H) C O := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing acIni hac hini a T d c
+    hd hdb hzd hz0 hsnap hpre hdrain y i hi hy X hX att ha hav hah
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy) run.2 hn
+    (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon
+  apply Compose.Growing.selected_high_row_member_of_geometry G src
+    (Simulation.projectedTrace_honest_blocks_coherent S (fun n => (P n).toFGPolicy)
+      run.2 hn hv hcol) pairing hrun hac hini hd hdb hzd hz0 hsnap hpre hdrain
+    ?_ hi hy hX ha hav hah
+  intro v j hj hvd hng
+  obtain ⟨Z, hZ, b, hb, hvb, hT⟩ := native_cache_honest_row S P run hn hv hb v j d hd
+    (fun q hq => by simpa only [projectedTrace_time] using hj q hq) hvd (Or.inr rfl) hng
+  exact ⟨Z, hZ, b, hb, fun hf => hvb (run.2.faultyAt_mono hdb hf), hT⟩
 
 end Consensus.Goldilocks.Dynasty
 
