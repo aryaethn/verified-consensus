@@ -11,7 +11,9 @@ read through the replay's root-to-slot table, never decreases
 `Y₂` whose finalized slot reaches `slot Y₁` forces a handoff marker after `Y₁`, at a
 slot above `Y₁`'s and with a finalized slot at least `Y₁`'s finalized slot
 (`marker_of_two_advances`). The threshold is the chain's own finalized slot at `Y₁`, so
-any time threshold below it transfers by slot-time monotonicity. -/
+any time threshold below it transfers by slot-time monotonicity. A replay whose blocks are
+determined by their roots has fresh roots (`freshRoots_of_replay`), and its finalized root is
+genesis at slot zero or a chain block at that block's slot (`replay_finalized_block`). -/
 
 namespace Consensus.Goldilocks.Dynasty
 
@@ -202,6 +204,39 @@ theorem replay_finalized_mono (gp : FGParams) {c d : List (FGBlock gp.n)}
     obtain ⟨hfresh, hg⟩ := freshRoots_last hf
     exact (ih hu (freshRoots_prefix hf)).trans
       (slotOrder_step gp (replay_slotOrder gp hu (freshRoots_prefix hf)) ht hfresh hg).2
+
+/-- A replay whose blocks are determined by their roots has fresh roots once none of them
+is genesis: replayed slots strictly increase, so no block repeats. -/
+theorem freshRoots_of_replay (gp : FGParams) {c : List (FGBlock gp.n)}
+    {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s)
+    (hu : ∀ B ∈ c, ∀ C ∈ c, B.root = C.root → B = C) (hg : ∀ B ∈ c, B.root ≠ gp.genesis) :
+    FreshRoots gp c := by
+  refine ⟨?_, hg⟩
+  suffices (∀ B ∈ c, ∀ C ∈ c, B.root = C.root → B = C) → (c.map (·.root)).Nodup from this hu
+  apply replay_induction gp (P := fun c _ =>
+    (∀ B ∈ c, ∀ C ∈ c, B.root = C.root → B = C) → (c.map (·.root)).Nodup) ?_ ?_ hc
+  · intro _; simp
+  · intro c s B t hc ih ht hu
+    have hslot := ((stateTransition_eq_some gp).mp ht).1.1
+    rw [List.map_append, List.nodup_append]
+    refine ⟨ih fun X hX Y hY => hu X (by simp [hX]) Y (by simp [hY]), by simp, ?_⟩
+    intro x hx y hy he
+    obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hx
+    obtain rfl : y = B.root := by simpa using hy
+    obtain rfl := hu X (by simp [hX]) B (by simp) he
+    have := (replay_slots gp hc).1 X hX
+    omega
+
+/-- The finalized root of a replay with fresh roots is genesis, at slot zero, or a block of
+the chain, at that block's slot. -/
+theorem replay_finalized_block (gp : FGParams) {c : List (FGBlock gp.n)}
+    {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) (hf : FreshRoots gp c) :
+    (s.F = gp.genesis ∧ s.slots s.F = 0) ∨ ∃ X ∈ c, X.root = s.F ∧ s.slots s.F = X.slot := by
+  rcases (replay_slotOrder gp hc hf).named_F with he | ⟨X, hX, he⟩
+  · exact Or.inl ⟨he, by rw [he]; exact replay_slots_genesis gp hc hf.2⟩
+  · refine Or.inr ⟨X, hX, he, ?_⟩
+    rw [← he]
+    exact (replay_slots gp hc).2 (fun B hB C hC => List.inj_on_of_nodup_map hf.1 hB hC) X hX
 
 private theorem replay_start_le (gp : FGParams) {c : List (FGBlock gp.n)}
     {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) :
