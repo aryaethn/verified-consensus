@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport
@@ -323,6 +324,67 @@ theorem final_honest_proposal_report_height (Q : FinalQueryAt S A V cfg M)
   rw [projectedTrace_state, Simulation.project_eq] at ha ⊢
   exact store_ancestry_height (Simulation.nativeTrace_store_reachable S policy
     Q.run.2 Q.hn y i) ha
+
+/-- Reset warmup supplies the report clock bounds and a fixed honest reader;
+selection and renewal evidence are still supplied separately. -/
+theorem reset_report_timing (Q : FinalQueryAt S A V cfg M)
+    {af bf : Time} {s₀ u : Nat}
+    (haf : Q.start + 4 * Q.params.Δ ≤ af)
+    (hs : af ≤ Q.params.toParams.slotTime s₀) (hwu : s₀ + 2 * S.k ≤ u)
+    (hgap : Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ ≤ bf) (hbf : bf ≤ Q.deadline) :
+    af ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ∧
+    Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ∧
+    AC.gbar Q.gst ≤ Q.params.ts u ∧
+    Q.params.toParams.IsPublic (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ) ∧
+    Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst)
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ)) := by
+  have hsu : Q.params.toParams.slotTime s₀ ≤ Q.params.ts u := by
+    change Q.params.ts (s₀ : Int) ≤ Q.params.ts (u : Int)
+    exact (AC.ts_le_iff Q.params).mpr (by exact_mod_cast (show s₀ ≤ u by omega))
+  have hnext := (AC.ts_le_iff Q.params).mpr
+    (show (u : Int) ≤ (u + 1 : Nat) by omega)
+  have hd := Q.params.toParams.hΔ
+  have hz := Healing.cutZ_le Q.params Q.gst
+  have hg : AC.gbar Q.gst + 19 * Q.params.Δ + 1 = Q.start := rfl
+  have hcut : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts (u + 1 : Nat) +
+      2 * Q.params.Δ := by linarith
+  refine ⟨by linarith, hcut, by linarith, ?_, ?_⟩
+  · refine ⟨4 * (u : Int) + 6, ?_⟩
+    simp only [AC.ACParams.ts]
+    push_cast
+    ring
+  · apply final_reader_honest Q
+    apply max_le (final_cutZ_le_deadline Q)
+    exact hgap.trans hbf
+
+/-- An actual source report from the ready reader supplies the reset report
+height. Native selection and renewal producers must supply this source. -/
+theorem reset_report_of_source (Q : FinalQueryAt S A V cfg M)
+    {u : Nat} {z : Fin (Fintype.card V)} {k : Nat} {B : Blk Q.params}
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B)
+    (hs : ∃ i R, Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time i)) ∧
+      Generic.ReportAt Q.trace Q.readerKey i R ∧
+      Q.trace.time i ≤ Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
+        (A.signGap : Time) * Q.params.Δ ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R) :
+    ∃ y i R, Q.run.2.key y ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time i)) ∧
+      Generic.ReportAt Q.trace y i R ∧
+      Q.trace.time i ≤ Q.params.toParams.slotTime (u + 1) + 2 * Q.params.Δ +
+        (A.signGap : Time) * Q.params.Δ ∧
+      ((Q.trace.state z (k + 1)).fg.σ B.root).h ≤
+        ((Q.trace.state y i).fg.σ R.root).h := by
+  obtain ⟨i, R, hi, hR, ht, hBR⟩ := hs
+  refine ⟨Q.readerKey, i, R, hi, hR, ht, ?_⟩
+  exact final_honest_proposal_report_height Q hp
+    (fun hf => hi (Q.run.2.faultyAt_mono (le_max_right _ _) hf)) hR hBR
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
