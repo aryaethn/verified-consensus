@@ -114,5 +114,22 @@ theorem native_committee_bounds (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCol
     exact native_committee_count S P rho hn hv hcol hθ hc hW hb hsl ht hat htb
       ⟨rho.key y, (native_voteK_selection S P rho hn t y).mp hy⟩
 
+/-- Native committee participation from time zero supplies the full run's slot
+bounds at the actual role selection. -/
+theorem native_sleepy_committee_bounds (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {θ : ℚ} {c W : Time} (hθ : 1 / 2 ≤ θ)
+    (hc : 8 * (S.params (Model.pubOf E) hn).Δ ≤ c + 1)
+    (hW : 5 * (S.params (Model.pubOf E) hn).Δ ≤ W)
+    (hsl : rho.point.CommitteeSleepyOn
+      (fun t => (rho.sel (S.vote.voteRole ((S.params (Model.pubOf E) hn).slot t))).map
+        rho.key.toEmbedding) θ 0 c W 0 rho.horizon) :
+    Compose.Growing.CommitteeBoundsFrom (projectedTrace S P rho hn)
+      (fun d => {y | rho.key y ∉ rho.faultyAt d}) (voteK S P rho) 0 rho.horizon := by
+  apply native_committee_bounds S P rho hn hv hcol hθ hc hW le_rfl hsl
+  · have := (S.params (Model.pubOf E) hn).toParams.hΔ
+    simp only [AC.ACParams.ts, Nat.cast_zero, mul_zero]
+    linarith
+  · exact le_max_right _ _
+
 end Consensus.Goldilocks.Dynasty
 end
