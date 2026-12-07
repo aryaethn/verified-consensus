@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.PoolD
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Window
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.ContractTimes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Induction
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Transport
@@ -97,23 +98,12 @@ theorem outage_duration_supply_at (Q : OutageQueryAt S A V) :
 
 /-- (A1) The lag `4k + 6` is the node lag `(4k+6)Δ`. -/
 theorem outage_node_lag_at (Q : OutageQueryAt S A V) :
-    Q.T + (4 * Q.params.k + 6) * Q.params.Δ ≤ Q.start := by
-  obtain ⟨-, hlag, -, -⟩ := Q.outage.times
-  have hd : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
-  have hk : (0 : Time) ≤ S.k := by positivity
-  change Q.T + ((4 * S.k + 6 : Nat) : Int) * Q.run.1.ΔAC ≤ Q.start at hlag
-  change Q.T + (4 * (S.k : Int) + 6) * Q.run.1.ΔAC ≤ Q.start
-  push_cast at hlag
-  linarith
+    Q.T + (4 * Q.params.k + 6) * Q.params.Δ ≤ Q.start :=
+  (Compose.Growing.goldilocksContract_outage_times rfl rfl Q.outage.times).2.1
 
 private theorem outage_budget_at (Q : OutageQueryAt S A V) :
-    Q.stop ≤ Q.start + (4 * (Q.params.k : Time) - 5) * Q.params.Δ := by
-  have hbud := Q.outage.times.2.2.2
-  have hk2 : (2 : Int) ≤ S.k := by exact_mod_cast S.two_le_k
-  have hbcast : ((4 * S.k - 5 : Nat) : Int) = 4 * (S.k : Int) - 5 := by omega
-  change Q.stop ≤ Q.start + ((4 * S.k - 5 : Nat) : Int) * Q.run.1.ΔAC at hbud
-  change Q.stop ≤ Q.start + (4 * (S.k : Int) - 5) * Q.run.1.ΔAC
-  rwa [hbcast] at hbud
+    Q.stop ≤ Q.start + (4 * (Q.params.k : Time) - 5) * Q.params.Δ :=
+  (Compose.Growing.goldilocksContract_outage_times rfl rfl Q.outage.times).2.2.2
 
 /-- The start `a` of the proof window: `b₀ − (4k + 6)Δ`, clamped to `[0, horizon]`. -/
 abbrev OutageQueryAt.winStart (Q : OutageQueryAt S A V) : Time :=

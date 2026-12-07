@@ -87,24 +87,9 @@ theorem goldilocks_outageReadPoint
         ((dictOfTime sp cm).committee m ∩ ((H z)ᶜ ∪ outageOpponents p C.outageEta c z)).ncard <
           ((dictOfTime sp cm).committee m ∩ outageHolders p c z).ncard := by
       intro m h₁ h₂ hq
-      obtain ⟨hg₁, hg₂, -, -, -, hj₁, -⟩ := hnum
-      have hm₁ : sp.ts (j₀) ≤ sp.ts m :=
-        (AC.ts_le_iff sp).2 (by exact_mod_cast h₁)
-      have hm₂ : sp.ts m ≤ sp.ts (j₀) + 4 * sp.k * sp.Δ := by
-        have := (AC.ts_le_iff sp).2
-          (show (m : Int) ≤ ((j₀ + sp.k : Nat) : Int) by exact_mod_cast h₂)
-        simp only [AC.ACParams.ts] at this ⊢
-        push_cast at this
-        linarith
-      have hts1 : sp.ts (j₀ + 1 : Nat) = sp.ts (j₀) + 4 * sp.Δ := by
-        simp only [AC.ACParams.ts]; push_cast; ring
-      rw [hts1] at hg₂
-      refine outage_opponents_lt_committee hb hη0 hcl hz0 hzh hKθ (hne m) ?_ ?_
-      · refine max_le (ts_natCast_nonneg m) ?_
-        rw [hη]
-        linarith [mul_nonneg (show (0 : Time) ≤ sp.k by linarith) hΔ.le]
-      · rw [hzdef]
-        exact le_min (by linarith) hq
+      obtain ⟨hl, hu⟩ := outage_slot_in_lookBack hT hlag hb01 hbud hhor h₁ h₂ hq
+      exact outage_opponents_lt_committee hb hη0 hcl hz0 hzh hKθ (hne m)
+        (by rw [hη]; exact hl) hu
     have hopp2 : ∀ m, j₀ ≤ m → m ≤ j₀ + sp.k →
         sp.ts m ≤ p.horizon → b₀ ≤ p.horizon →
         2 * ((dictOfTime sp cm).committee m ∩
