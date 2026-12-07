@@ -1559,6 +1559,7 @@ public import ConsensusLean.Proofs.Faithful.Main
 public import ConsensusLean.Proofs.RegimesRealizable.Basic
 public import ConsensusLean.Proofs.RegimesRealizable.Growth
 public import ConsensusLean.Proofs.RegimesRealizable.Main
+public import ConsensusLean.Proofs.RegimesRealizable.Selection
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.BatchMajority
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Counting
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.CoverCount
