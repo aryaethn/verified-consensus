@@ -315,6 +315,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenPropo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.EngineReadPoint
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAnchors
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAssembly
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport
