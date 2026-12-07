@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Premises
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Population
 import ConsensusLean.Lemmas.Problem.Facts.Network
@@ -21,8 +22,9 @@ On the native projected history and historical honest set, under the consumption
   `outageLockPremisesWith_of_arming`, with the native post-stop service and population counts, and
   the holders and opponents at the window end from `native_outage_population`.
 
-The cache rows signed while honest are the native historical ones; the crossings and the window
-numbers are inputs; `native_outage_arming` also takes the holder and opponent facts. -/
+The cache rows signed while honest are the native historical ones and the crossings are
+`native_outage_crossing`; the window numbers are inputs; `native_outage_arming` also takes the
+holder and opponent facts. -/
 
 namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape Compose.Growing
@@ -105,20 +107,10 @@ theorem native_outage_arming {T b₀ a z : Time}
 
 /-- **The native selected lock premise package**: on the native run, from the outage network
 `[b₀, b₁)`, η-sleepy population and shifted committee participation, the window numbers and
-inequalities, an honest read `(i, T)`, and the crossings, which are inputs. The cache rows signed
-while honest are the native historical ones (`native_sleepy_historicalFacts`). The holders and
-opponents are the native ones at the window end (`native_outage_population`). -/
+inequalities, and an honest read `(i, T)`. The cache rows signed while honest are the native
+historical ones (`native_sleepy_historicalFacts`), the crossings are `native_outage_crossing`, and
+the holders and opponents are the native ones at the window end (`native_outage_population`). -/
 noncomputable def native_outageLockPremises
-    (crossing : ∀ y i t, 0 ≤ t → t ≤ run.2.horizon →
-      (∀ k < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k ≤ t) →
-      run.2.key y ∉ run.2.faultyAt t →
-      let st := ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg
-      ∀ W ∈ st.tree, ∀ j, 1 ≤ j → j < (st.σ W.root).h →
-        ∃ E ∈ st.tree, st.Anc E W ∧ (st.σ E.root).h = j ∧ (st.σ E.root).Th = E.root ∧
-          ∃ X ∈ st.tree, ∃ a ∈ X.fgPayload, a.T = E.root ∧ ∃ k < i,
-            (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).SignAt a.val k a ∧
-            run.2.key a.val ∉ run.2.faultyAt
-              ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k))
     {T b₀ b₁ a z : Time} {r : Nat}
     (hT0 : 0 ≤ T) (hTh : T ≤ run.2.horizon) (hsh : b₀ ≤ run.2.horizon)
     (hlag : T + (4 * (S.params (Model.pubOf run.1) hn).k + 6) *
@@ -219,7 +211,8 @@ noncomputable def native_outageLockPremises
     (native_committeeFacts S (fun n => (P n).toFGPolicy) run.2 hn hv hcol)
     hT0 hlag (fun _ _ hk => Simulation.projectedTrace_call_le_horizon S _ run.2 hn hv hk)
     facts.store facts.sources facts.cacheSigned
-    (fun y i t h0 h1 h2 h3 => crossing y i t h0 h1 h2 h3)
+    (fun y i t h0 _ h2 h3 =>
+      native_outage_crossing S P run hn hv hcol ahead hahead hb y i t h0 h2 h3)
     (native_outage_sleepyService S (fun n => (P n).toFGPolicy) run.2 hn hv hcol hnet.1)
     (by rw [min_eq_left hsh] at hpre; exact hpre)
     (native_postStopService S (fun n => (P n).toFGPolicy) run.2 hn hv hcol hnet.2)

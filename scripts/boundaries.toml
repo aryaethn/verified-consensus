@@ -586,7 +586,8 @@ discharging its proposal-held and no-earlier-optimistic inputs natively. Exact s
 only."""
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchors"]
 reason = "The native held crossings find the entry at each crossed height with the store-execution first crossing (FGStoreExecution.first_crossing_of_anc). Exact source and target module only."
 
@@ -3264,7 +3265,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
 reason = "The dynasty instance supplies generic selected crossing and primitive cache facts from native held certificates. Exact source and target modules only."
 
@@ -3303,7 +3305,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
 reason = "Projected replay and primitive sleepy facts reuse generic projection and truncation transport (RunTrace.upTo_projFG). Exact source and target modules only."
 
@@ -3362,7 +3365,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves"]
 reason = "Native report-to-vote latency and held-row source provenance reuse generic selected execution leaves without stock replay. Exact source and target modules only."
 
@@ -3644,7 +3648,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalLeftRo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.Kernel.ReplayRows"]
 reason = "Native historical signatures instantiate the shared actual-crossing row replay induction. Exact source and target module only."
 
