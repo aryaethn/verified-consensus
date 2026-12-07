@@ -450,7 +450,8 @@ theorem sources_held {V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.Stat
 
 /-! ### C0.3: the own block is accepted -/
 
-private theorem slotTime_slotOf_le {t : Time} (ht : 0 ≤ t) : P.slotTime (P.slotOf t) ≤ t :=
+/-- The start of the slot of a nonnegative time is at most that time. -/
+theorem slotTime_slotOf_le {t : Time} (ht : 0 ≤ t) : P.slotTime (P.slotOf t) ≤ t :=
   Nat.findGreatest_spec (P := fun s => P.slotTime s ≤ t) (Nat.zero_le _)
     (by rw [P.slotTime_zero]; exact ht)
 

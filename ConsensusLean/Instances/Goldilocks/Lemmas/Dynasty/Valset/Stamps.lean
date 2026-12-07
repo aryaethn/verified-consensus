@@ -8,6 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroPropose
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedClock
 import ConsensusLean.Lemmas.Problem.Valset.Stamps
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Reach
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Faithful canonical stamps of the dynasty instance
@@ -58,14 +59,8 @@ theorem stored_slotTime_le_now (hv : rho.ExecutionValid) (v : V) {i : Nat}
     have := hread.1 j hj
     rwa [projectedTrace_time] at this
   have hj0 : 0 ≤ (nativeTrace S P rho hn).time j := nativeTrace_time_nonneg S P rho hn hv j
-  have hspec : (S.params (pubOf E) hn).toParams.slotTime
-      ((S.params (pubOf E) hn).toParams.slotOf ((nativeTrace S P rho hn).time j)) ≤
-        (nativeTrace S P rho hn).time j :=
-    Nat.findGreatest_spec (P := fun s => (S.params (pubOf E) hn).toParams.slotTime s ≤
-      (nativeTrace S P rho hn).time j) (Nat.zero_le _)
-      (by rw [(S.params (pubOf E) hn).toParams.slotTime_zero]; exact hj0)
   exact ((S.params (pubOf E) hn).toParams.slotTime_strictMono.monotone hslot).trans
-    (hspec.trans htj)
+    ((Compose.slotTime_slotOf_le hj0).trans htj)
 
 end Store
 
