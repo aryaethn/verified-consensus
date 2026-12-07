@@ -302,7 +302,8 @@ theorem native_seeded_vote_frame_of_receipts {V : Type} [Fintype V] [DecidableEq
       Anc (tr.HonestBlocksAt H) C O → Q C l)
     (B : AC.Blk sp.n (List (FG.Att sp.n)))
     (_ : ∀ C l, Q C l → Compatible (tr.HonestBlocksAt H) C B)
-    (_ : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
+    (_ : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g →
+      ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
       Anc (tr.HonestBlocksAt H) ell.frame.F O ∧ Compatible (tr.HonestBlocksAt H) O B)
     (_ : ∀ C l, Q C l → Anc (tr.HonestBlocksAt H) ell.frame.F C →
       ∃ x k W, x ∈ H (tr.time k) ∧ tr.projAC.AcceptAt x k W ∧
@@ -397,7 +398,8 @@ theorem native_seeded_vote_frame_of_writers {V : Type} [Fintype V] [DecidableEq 
       (∃ z, z ∈ H (tr.time i) ∧ z ∈ H (tr.time w) ∧
         (AC.ResultAt tr.projAC z w l O OV ∨ AC.OptimisticLockAt tr.projAC z w l O OV)) →
       Anc (tr.HonestBlocksAt H) C O → Compatible (tr.HonestBlocksAt H) C B)
-    (_ : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
+    (_ : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g →
+      ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
       Anc (tr.HonestBlocksAt H) ell.frame.F O ∧ Compatible (tr.HonestBlocksAt H) O B)
     (_ : Anc (tr.HonestBlocksAt H) ell.frame.F B →
       ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame (s + 1),
