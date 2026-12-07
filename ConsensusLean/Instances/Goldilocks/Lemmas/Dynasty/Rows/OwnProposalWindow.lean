@@ -1035,7 +1035,8 @@ theorem toFG_later_proposal_head_of_window
         hCS m (by omega) (by omega) w q hw hqhi,
         hhalf (m + 1) (by omega) hmN w q hw hqhi⟩
     · intro m hjm hmN w q ellq hw hc hcall htq hqhi
-      exact ⟨fun v hv => hhalf v (by simp only [Finset.mem_insert, Finset.mem_singleton] at hv; omega)
+      exact ⟨fun v hv => hhalf v
+        (by simp only [Finset.mem_insert, Finset.mem_singleton] at hv; omega)
         (by simp only [Finset.mem_insert, Finset.mem_singleton] at hv; omega) w q hw hqhi,
         hproposal m (by omega) hmN w q ellq hw hc hcall htq hqhi⟩
   obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, huj, hjr, hRA⟩ | hRF | hslow :=
