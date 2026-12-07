@@ -695,7 +695,8 @@ reason = "Native selected replay, accountability and healthy committee participa
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSourceCompare"]
 reason = "Bounded native high-origin induction reuses selected committee counts and awake transfer service without stock FG replay."
 
 [[exception]]
