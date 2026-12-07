@@ -1,7 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Rows
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Decoder
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyQuery
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Growing
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -37,78 +35,16 @@ private theorem mem_chains_of_anc {P : Params} {ACP : Type} {R : Registry P.n}
       rw [hc, he]
       exact List.mem_append_left _ (ih edge.1)
 
-/-- A final query retains the native run and the actual reader cut. The extra
+/-- A final query is a healthy final-capability query over the whole horizon. The extra
 latency interval is the advertised reserve, not a change to the window gap. -/
-structure FinalQueryAt where
-  run : (Sys (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)) V).Run
-  hn : 1 ≤ Fintype.card V
-  index : (goldilocksContract A (contract_coefficients S A)).Idx
-  gst : Time
-  query : Time
-  reader : V
-  cut : Nat
-  valid : run.2.ExecutionValid
-  noCollision : ¬ run.2.HashCollision
-  observationBudget : Valset.FGObservationBudget
-    (Sys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V)
-    (AsChainShape.interface S (cfg.policies M)) run
-  healthy : (Sys (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)) V).Healthy
-      (shapeProgress (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy)) V).toExternal
-      (goldilocksContract A (contract_coefficients S A)) gst run
-  progress : (Sys (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)) V).prog
-      (shapeProgress (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy)) V)
-      (goldilocksContract A (contract_coefficients S A)) .final index
-      ((Sys (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy)) V).ready
-        (goldilocksContract A (contract_coefficients S A)) gst run) run.2.horizon run
-  mature : (Sys (AsChainShape.goldilocks S
-    (fun n => (cfg.policies M n).toFGPolicy)) V).heal
-      (goldilocksContract A (contract_coefficients S A)) .final index gst run ≤ query
-  cut_bound : cut ≤ run.2.events.length
+structure FinalQueryAt extends HealthyQueryAt S A V cfg M .final where
+  stop_eq : stop = run.2.horizon
   reserve : query +
     ((goldilocksContract A (contract_coefficients S A)).params.latency .final index + 1 : Nat) *
       run.1.ΔAC ≤ run.2.cutTime cut
-  ready : run.2.point.Ready
-    ((Sys (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy)) V).cDur
-      (goldilocksContract A (contract_coefficients S A)) run) reader (run.2.cutTime cut)
 
 namespace FinalQueryAt
 variable {S A V cfg M} (Q : FinalQueryAt S A V cfg M)
-
-abbrev params := S.params (Model.pubOf Q.run.1) Q.hn
-
-noncomputable abbrev trace := projectedTrace S
-  (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn
-
-noncomputable abbrev readerCut := Simulation.nativeCutMap S
-  (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.cut
-
-noncomputable abbrev readerKey := Q.run.2.key.symm Q.reader
-
-theorem reader_state :
-    Q.trace.state Q.readerKey Q.readerCut =
-      Simulation.project ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).node := by
-  rw [projectedTrace_state_boundary]
-  simp only [Simulation.stateAt, Equiv.apply_symm_apply]
-
-/-- Honesty is the native run's time-indexed honesty, clamped at its horizon. -/
-def keys (t : Time) : Set (Fin (Fintype.card V)) :=
-  {y | Q.run.2.key y ∉ Q.run.2.faultyAt (min t Q.run.2.horizon)}
-
-theorem mem_keys (t : Time) (y : Fin (Fintype.card V)) :
-    y ∈ Q.keys t ↔ Q.run.2.key y ∉ Q.run.2.faultyAt (min t Q.run.2.horizon) := by rfl
-
-noncomputable abbrev deadline : Time := Q.run.2.cutTime Q.cut
-
-theorem deadline_bounded : Q.deadline ≤ Q.run.2.horizon :=
-  ((Model.sysOf_laws _ _ V).trace Q.run Q.valid).cutTime_le_horizon Q.cut Q.cut_bound
 
 /-- The reserved query has the ordinary latency budget through the actual cut. -/
 theorem latency_bounded : Q.query +
@@ -118,15 +54,6 @@ theorem latency_bounded : Q.query +
   have hd := Q.run.1.ΔAC_pos
   push_cast at reserve
   linarith
-
-/-- A held block's decoded public time is its actual slot time. -/
-theorem blockTime_eq {B : Blk Q.params}
-    (hb : ((Q.run.2.stateBefore Q.cut Q.reader).st.1 Q.hn).fg.blocks B.root = some B) :
-    AsChainShape.blockTime S (cfg.policies M) Q.run B.root =
-      Q.params.toParams.slotTime B.slot := by
-  have slot := (Binding.decoder_fields S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
-    Q.reader Q.cut Q.cut_bound Q.ready.1 hb).2.1
-  simp only [AsChainShape.blockTime, dite_eq_left Q.hn, slot]
 
 /-- The cache/window bridge returns a concrete held block, not a decoded root
 with an assumed timestamp. Both ledger membership and metadata are derived. -/
@@ -230,12 +157,16 @@ theorem final_progress_of_capture (C : Valset.Advertisement V) (K : DynamicContr
   · exact Or.inr hc
   left
   intro t v i hm hi hb hr
+  have hq : t ≤ r.2.cutTime i :=
+    le_of_add_le_of_nonneg_left hb (mul_nonneg (Nat.cast_nonneg _) r.1.ΔAC_pos.le)
+  have hs : t ≤ r.2.horizon :=
+    hq.trans (((Model.sysOf_laws _ _ V).trace r hv).cutTime_le_horizon i hi)
   let Q : FinalQueryAt S A V cfg M :=
     { run := r, hn := Fintype.card_pos_iff.mpr ⟨v⟩, index := idx, gst := gst,
-      query := t, reader := v, cut := i, valid := hv, noCollision := hc,
-      observationBudget := h.2.1,
-      healthy := h.1, progress := h.2.2, mature := hm, cut_bound := hi,
-      reserve := hb, ready := hr }
+      query := t, stop := r.2.horizon, reader := v, cut := i, valid := hv,
+      noCollision := hc, observationBudget := h.2.1, healthy := h.1, progress := h.2.2,
+      stop_bounded := le_rfl, mature := hm, query_stop := hs, cut_bound := hi,
+      query_deadline := hq, ready := hr, stop_eq := rfl, reserve := hb }
   obtain ⟨B, hB, fresh⟩ := capture H M hM Q
   exact Q.read_of_capture hB fresh
 
