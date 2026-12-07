@@ -395,7 +395,10 @@ private theorem no_optimistic
     exact Simulation.projectedTrace_tick_first_call S P rho hn hv proposer dg hg hj
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem origin_label
+/-- An origin observed before the signing of a row held at an honest slot-`s + 1`
+vote has a label at most `s`, given the slot-`s + 1` committee bound over the
+first `2Δ` of that slot. -/
+theorem native_vote_origin_label_le
     (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
     (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
@@ -406,20 +409,19 @@ private theorem origin_label
       (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
       b proposer dg H (projectedTrace S P rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
-    (hKB : CommitteeFacts (projectedTrace S P rho hn) H K)
-    (hBK : ∀ (s : Nat) (d : Time), 0 ≤ s →
-      (S.params (pubOf E) hn).ts s ≤ d → d ≤ b →
-      d ≤ (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ →
-      2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) :
+    (hKB : CommitteeFacts (projectedTrace S P rho hn) H K) :
     let tr := projectedTrace S P rho hn
     ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
       e.msg.slot = s + 1 → tr.time i ≤ b →
+      (∀ d, (S.params (pubOf E) hn).ts (s + 1 : Nat) ≤ d → d ≤ b →
+        d ≤ (S.params (pubOf E) hn).ts (s + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ →
+        2 * (K.committee (s + 1) ∩ (H d)ᶜ).ncard < (K.committee (s + 1)).ncard) →
     ∀ {m X}, tr.AcceptAt y m X → m < i →
     ∀ {a : FG.Att (Fintype.card V)} {k}, a.val ∈ H (tr.time k) →
       tr.SignAt a.val k a → k < m →
     ∀ {C l}, OriginBefore tr H C l k → l ≤ s := by
   dsimp only
-  intro y i s ℓ e hy hc hs hib m X hm hmi a k hav ha hkm C l ho
+  intro y i s ℓ e hy hc hs hib hBK m X hm hmi a k hav ha hkm C l ho
   obtain ⟨z, c, CV, hck, hz, hRO⟩ := originBefore_iff.1 ho
   have hci : c < i := by omega
   have hti := (SleepyKernel.cast_head_fcRoot_at facts.run facts.acRun hy hc).2
@@ -444,7 +446,7 @@ private theorem origin_label
       have ht2 : (projectedTrace S P rho hn).time c ≤
           (S.params (pubOf E) hn).ts (s + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ := by
         linarith
-      have hf := hBK (s + 1) _ (Nat.zero_le _) ht0 (hmono.trans hib) ht2
+      have hf := hBK _ ht0 (hmono.trans hib) ht2
       rw [hKB.hsize] at hf
       exact no_optimistic S P rho hn hv proposer dg law b H ini facts K hKB
         hy hc hs hm hmi hav ha hkm hz hck hO hf
@@ -505,8 +507,9 @@ theorem native_vote_row_source
     SleepyKernel.signed_source_entry facts (facts.run.time_nonneg i) hib (hi k hki) hav hk
   refine ⟨k, hki, D, E', hD, hE, hr, hED, hh, hT, ho.imp_right ?_⟩
   rintro ⟨C, j, hC, hDC⟩
-  have hj := origin_label S P rho hn hv proposer dg law b H ini facts K hKB hBK
-    hy hc hs hib hm hmi (facts.run.antitone (hi k hki) hav) hk hkm hC
+  have hj := native_vote_origin_label_le S P rho hn hv proposer dg law b H ini facts K hKB
+    hy hc hs hib (fun d h₁ h₂ h₃ => hBK (s + 1) d (Nat.zero_le _) h₁ h₂ h₃)
+    hm hmi (facts.run.antitone (hi k hki) hav) hk hkm hC
   obtain ⟨z, q, CV, hqk, hz, hO⟩ := originBefore_iff.1 hC
   exact ⟨C, j, originBefore_iff.2 ⟨z, q, CV, hqk.trans hki, hz, hO⟩, hj, hDC⟩
 
