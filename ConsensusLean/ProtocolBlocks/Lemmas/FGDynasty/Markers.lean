@@ -13,7 +13,8 @@ slot above `Y₁`'s and with a finalized slot at least `Y₁`'s finalized slot
 (`marker_of_two_advances`). The threshold is the chain's own finalized slot at `Y₁`, so
 any time threshold below it transfers by slot-time monotonicity. A replay whose blocks are
 determined by their roots has fresh roots (`freshRoots_of_replay`), and its finalized root is
-genesis at slot zero or a chain block at that block's slot (`replay_finalized_block`). -/
+genesis at slot zero or a chain block at that block's slot (`replay_finalized_block`), at
+most the tip slot (`replay_finalized_le`). -/
 
 namespace Consensus.Goldilocks.Dynasty
 
@@ -238,6 +239,12 @@ theorem replay_finalized_block (gp : FGParams) {c : List (FGBlock gp.n)}
     rw [← he]
     exact (replay_slots gp hc).2 (fun B hB C hC => List.inj_on_of_nodup_map hf.1 hB hC) X hX
 
+/-- The finalized slot of a replay with fresh roots is at most its tip slot. -/
+theorem replay_finalized_le (gp : FGParams) {c : List (FGBlock gp.n)}
+    {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) (hf : FreshRoots gp c) :
+    s.slots s.F ≤ s.s :=
+  (replay_slotOrder gp hc hf).bound s.F
+
 private theorem replay_start_le (gp : FGParams) {c : List (FGBlock gp.n)}
     {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) :
     s.cfg.startSlot ≤ s.s := by
@@ -276,6 +283,12 @@ theorem markerAt_iff (gp : FGParams) (c pre : List (FGBlock gp.n)) (M : FGBlock 
     (a b : ChainState gp.n gp.registry.App) :
     MarkerAt gp c pre M a b ↔ pre ++ [M] <+: c ∧ replay gp pre = some a ∧
       stateTransition gp a M = some b ∧ a.cfg.dynasty < b.cfg.dynasty := Iff.rfl
+
+/-- The replay through a marker ends in the post-marker state. -/
+theorem markerAt_replay {gp : FGParams} {c pre : List (FGBlock gp.n)} {M : FGBlock gp.n}
+    {a b : ChainState gp.n gp.registry.App} (h : MarkerAt gp c pre M a b) :
+    replay gp (pre ++ [M]) = some b := by
+  rw [replay_append, h.2.1]; exact h.2.2.1
 
 /-- Either some block of `mid` after `P` is a marker above `P`'s tip slot and finalized
 slot, or the configuration's start slot is still at most `P`'s tip slot. -/
