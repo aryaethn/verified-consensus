@@ -1,8 +1,11 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ServiceCarry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CatchProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -20,6 +23,117 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+private theorem catch_before_call
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {g : Time} (hnet : rho.log.PSync rho.point g)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    {w y : Fin (Fintype.card V)} {a i : Nat} {B : Blk (S.params (pubOf E) hn)}
+    (hw : rho.key w ∉ rho.faultyAt ((projectedTrace S P rho hn).time a))
+    (ha : (projectedTrace S P rho hn).projAC.AcceptAt w a B)
+    (hat : (projectedTrace S P rho hn).time a < AC.gbar g)
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    (hc : (projectedTrace S P rho hn).projAC.CallAt y i ell)
+    (hti : AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (projectedTrace S P rho hn).time i)
+    (hFB : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})) ell.frame.F B) :
+    ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt y k B ∧
+      (projectedTrace S P rho hn).time k < AC.gbar g + 2 * (S.params (pubOf E) hn).Δ := by
+  let tr := projectedTrace S P rho hn
+  have hr := projectedTrace_goldilocksRun S P rho hn hv hcol
+  apply acCatchAt_of_trace hr.antitone hr.time_mono
+    (hc := projectedTrace_catchRun S P rho hn hv hcol hnet hboot)
+    (hx := hw) (hi := ha) (hit := hat) (hy := hy) (hj := hc) (hjt := hti) (hF := hFB)
+  · intro y j k hy hjk
+    exact (heldStoreGeometry S P rho hn (tr.time k) hv hcol).F_mono
+      y k (tr.time k) (hr.time_nonneg k) le_rfl (fun q hq => hr.time_mono hq.le) hy j hjk
+  · intro y j ell B _ hc hb
+    obtain ⟨q, hq, hac⟩ := nativeTrace_block_prev S P rho hn
+      ((nativeACTrace_callAt S P rho hn _ _ _).mp
+        (by simpa only [tr, projectedTrace_projAC] using Compose.projAC_callAt.mpr hc)) hb
+    have hac' : tr.AcceptAt y q B := (projectedTrace_callAt S P rho hn _ _ _).mpr hac
+    have ht := (projectedTrace_acceptance_nativeAC_next S P rho hn hac').2
+    refine ⟨q, hq, hac', ?_⟩
+    simpa only [tr, hq, nativeACTrace_time_eq, projectedTrace_time] using ht.symm
+  · intro y j B _ hac
+    obtain ⟨ell, hc, hb⟩ := (projectedTrace_acceptance_nativeAC_next S P rho hn hac).1
+    refine ⟨ell, Compose.projAC_callAt.mp ?_, hb, ?_⟩
+    · simpa only [tr, projectedTrace_projAC] using hc
+    · have ht := (projectedTrace_acceptance_nativeAC_next S P rho hn hac).2
+      simpa only [tr, nativeACTrace_time_eq, projectedTrace_time] using ht
+  · intro y j ell _ hc
+    rw [projectedTrace_projAC] at hc
+    rw [nativeACTrace_frame_eq S P rho hn hc, projectedTrace_state, project_eq]
+    rfl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A current optimistic origin forces the receiving prefix using actual
+native publication, delivery and catch-up, not a stock FG service premise. -/
+theorem projectedTrace_optimistic_prefix_before
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {g : Time} {s : Nat} (hnet : rho.log.PSync rho.point g)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    (hm : AC.gbar g ≤ (S.params (pubOf E) hn).ts s)
+    (horizon : (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ ≤ rho.horizon)
+    {x y : Fin (Fintype.card V)} {c i : Nat}
+    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time c))
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {D B : Blk (S.params (pubOf E) hn)} {CV : Set (AC.Vote (Fintype.card V))}
+    (hopt : AC.OptimisticLockAt (projectedTrace S P rho hn).projAC x c s D CV)
+    (hBD : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})) B D)
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : AC.CastAt (projectedTrace S P rho hn).projAC y i ell e)
+    (hes : e.msg.slot = s + 1)
+    (hFD : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})) ell.frame.F D)
+    (hB : B ∈ ell.frame.viableTree
+      (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
+    (haB : ell.frame.Anc (AC.getAnchor (S.params (pubOf E) hn) e.readPoint ell.frame
+      ((projectedTrace S P rho hn).time i)) B)
+    (hf : 2 * ((voteK S P rho).committee s ∩
+      {x | rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i)}ᶜ).ncard <
+        (S.params (pubOf E) hn).committeeSize) :
+    ell.frame.Anc B (AC.getHead (S.params (pubOf E) hn) e.readPoint ell.frame
+      ((projectedTrace S P rho hn).time i)
+      (ell.frame.viableTree
+        (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
+      (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)) s) := by
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hPK : AC.CommitteePAt (voteK S P rho) (projectedTrace S P rho hn).projAC
+      (fun t => {x | rho.key x ∉ rho.faultyAt t}) := by
+    rw [projectedTrace_projAC]
+    refine ⟨?_, ?_⟩
+    · intro t y hy j hb s v hp
+      exact nativeACTrace_pool_member S P rho hn hv y j s v hp
+    · intro y j ell A hy hp s v hvp
+      have hr := hac.localRun
+      rw [projectedTrace_projAC] at hr
+      have hr' := hr.upTo (hr.time_nonneg j)
+      have hp' := (AC.upTo_optimisticPoint hr.time_mono).mpr ⟨le_rfl, hp⟩
+      have hpost := AC.optimisticPoint_pool_postU hr'.toU hy hp' s hvp
+      rw [Trace.upTo_state _ y (i := j + 1)
+        (fun k hk => hr.time_mono (Nat.le_of_lt_succ hk))] at hpost
+      exact nativeACTrace_pool_member S P rho hn hv y (j + 1) s v hpost
+  have hsync := nativeACTrace_syncACAt S P rho hn hv hcol hnet
+  rw [← projectedTrace_projAC] at hsync
+  have hsync' : SyncACAt (goldilocksNode (S.params (pubOf E) hn))
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})
+      ((projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {x | rho.key x ∉ rho.faultyAt t}))
+      g ((S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ)
+      (projectedTrace S P rho hn).projAC :=
+    ⟨fun _ _ _ hx hs hg ht => hsync.1 _ _ _ hx hs hg (ht.trans horizon),
+      fun _ _ _ hx hs hg ht => hsync.2 _ _ _ hx hs hg (ht.trans horizon)⟩
+  exact Healing.Growing.KernelProof.optimistic_prefix_before_atWith hac hPK
+    (projectedTrace_committeeT S P rho hn hv hcol) (voteK_ncard S P rho hn hv)
+    hsync' (fun _ _ _ hw ha ht _ _ _ hy hc hi hFB =>
+      catch_before_call S P rho hn hv hcol hnet hboot hw ha ht hy hc hi hFB)
+    hm hx hy hopt hBD hc hes hFD hB haB hf
 
 /-- A pre-unlock live lock at a native call retains its actual historical
 selection candidate. Honesty is charged only at the consuming call. -/
