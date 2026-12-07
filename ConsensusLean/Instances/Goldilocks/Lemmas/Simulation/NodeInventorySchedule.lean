@@ -20,6 +20,27 @@ theorem keyLe_of_lt (hv : rho.ExecutionValid) {j k : Nat}
   obtain ⟨hk', rfl⟩ := List.getElem?_eq_some_iff.1 hk
   exact List.pairwise_iff_getElem.1 hv.sorted j k hj' hk' hjk
 
+/-- Restarts precede sending events at a fixed time, so cannot intervene
+between two sends at that time, independently of the shape's handlers. -/
+theorem noRestart_between_same_time_sends (hv : rho.ExecutionValid)
+    {v : V} {a b : Nat} {t : Time} (ha : rho.SendsAt v a t) (hb : rho.SendsAt v b t)
+    {j : Nat} (haj : a ≤ j) (hjb : j < b) (w : V) (u : Time) :
+    rho.events[j]? ≠ some (.restart w u) := by
+  intro hr
+  have haj' : a < j := by
+    rcases haj.lt_or_eq with h | rfl
+    · exact h
+    · rcases ha with ha | ⟨o, ha⟩ <;> rw [hr] at ha <;> cases ha
+  have hle : u ≤ t := by
+    rcases hb with hb | ⟨o, hb⟩ <;>
+      rcases keyLe_of_lt rho hv hr hb hjb with h | h
+    all_goals first | exact h.le | exact h.1.le
+  rcases ha with ha | ⟨o, ha⟩ <;>
+    rcases keyLe_of_lt rho hv ha hr haj' with h | h
+  all_goals first
+    | exact (not_lt_of_ge hle) h
+    | simpa only [Model.Event.phase, Nat.reduceLeDiff] using h.2
+
 /-- The last event of `v` before cut `i` is a restart. -/
 def LastRestart (v : V) (i : Nat) : Prop :=
   ∃ r < i, ∃ t, rho.events[r]? = some (.restart v t) ∧
