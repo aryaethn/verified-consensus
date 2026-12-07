@@ -79,8 +79,7 @@ instances, the solution, tests or fixtures (`CheckFixtures`, `CheckDeclsTest`, `
 Every file of `ConsensusLean` and `ConsensusLeanTest` is imported by its library root. The generated
 roots `ConsensusLean.lean` and `ConsensusLeanTest.lean` import every module of their library;
 `check-boundaries.py` fails on an unlisted file. Regenerate them with
-`lake exe mk_all --lib ConsensusLean --module` and
-`lake exe mk_all --lib ConsensusLeanTest --module`.
+`scripts/mk-roots.sh`, which disables the file-length linter only in these import-only roots.
 The generated roots and other modules with descendants own no constants.
 The external base set is `Init`, `Std`, `Lean`, `Lake`, `Mathlib`, `Batteries`, `Aesop`, `Qq`,
 `ProofWidgets`, `Plausible`, `ImportGraph`, `LeanSearchClient`; unknown names fail.
