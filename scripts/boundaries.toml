@@ -248,12 +248,14 @@ checks every declared constant's type and proof closure, including private and a
 using HealingLeavesCut's traversal and controls. Exact source edges only"""
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService"]
 reason = "Native reset rows reuse handler-parametric signing fields with explicit source and justification safety suppliers, without stock FG replay."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRows"]
 reason = "Native signing-cut justification uniqueness reuses selected accountable safety with actual held-row safety and certificate budgets, without a reset premise."
 
@@ -641,7 +643,8 @@ reason = "Native synchrony and arbitrary-reader relay instantiate the selected f
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources"]
 reason = "The final reset identifies the held native signing source through the selected report geometry. Exact source and target module only."
 
@@ -695,8 +698,7 @@ reason = "Native selected replay, accountability and healthy committee participa
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSourceCompare"]
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
 reason = "Bounded native high-origin induction reuses selected committee counts and awake transfer service without stock FG replay."
 
 [[exception]]
