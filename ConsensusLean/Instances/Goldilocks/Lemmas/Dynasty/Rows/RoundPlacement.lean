@@ -100,7 +100,8 @@ theorem own_proposal_post_chains {p : Fin (Fintype.card V)} {q k : Nat}
   rw [hpost, hout]
   exact Function.update_self ..
 
-private theorem own_proposal_post_view {p : Fin (Fintype.card V)} {q k : Nat}
+/-- The native own step's replay view is the proposal's stored post-cut view. -/
+theorem own_proposal_post_view {p : Fin (Fintype.card V)} {q k : Nat}
     {X : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (projectedTrace S P rho hn) p q k X)
