@@ -205,10 +205,13 @@ noncomputable def walk (proposer : Bool) (atPtc := false) :=
     ∃ C ∈ Φ.tree, C.slot = s ∧ Φ.Anc B C}
   let unrestricted := proposer ∨ atPtc ∨ (Φ.viableTree S) = ∅
   let S := if unrestricted then Φ.tree else S
-  let inDomain := fun x => domain sp A Φ S x ∧ (unrestricted ∨ x.status ≠ .full ∨
+  let frozen := fun x => domain sp A Φ S x ∧ (unrestricted ∨ x.status ≠ .full ∨
     A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp s) ∨
-    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
-    (proposer ∨ atPtc ∨ freshFullReady sp A Φ s x)
+    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩)
+  let start := fun (x : Node) => x.root = a.root ∧ x.status ≠ .pending ∧
+    beacon sp Φ a ∉ Φ.viableTree S ∧ domain sp A Φ Φ.tree x
+  let inDomain := fun x => (frozen x ∨ start x) ∧ (proposer ∨ atPtc ∨
+    freshFullReady sp A Φ s x ∨ (frozen x ∧ x.status = .full ∧ ¬ domain sp A Φ S ⟨x.root,.empty⟩))
   let H := headWalk Φ a s V (splitCount sp A Φ s proposer) latest inDomain A.holds id Φ.tree.ncard
     (beacon sp Φ a) a.status
   let q : Tally sp.n := ⟨if proposer then .proposer else .voter,Φ,t,s-1,V,
