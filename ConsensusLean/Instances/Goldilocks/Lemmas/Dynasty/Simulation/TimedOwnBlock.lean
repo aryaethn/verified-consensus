@@ -139,7 +139,7 @@ private theorem scheduled_ownProposalAt_source (hv : rho.ExecutionValid)
       B.proposer = rho.ownKey v ∧
       (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
       (projectedTrace S P rho hn).pos (q + 1) ≠ 0 ∧
-      (nativeTrace S P rho hn).event (q + 1) = i := by
+      (nativeTrace S P rho hn).event (q + 1) = Nat.pair i 0 := by
   obtain ⟨B, q, l, hq, hl, ht, hst, hf, hk, htk, hslot, hprop, hpar, hin,
       hatts, hac, hroot, hpos, hid⟩ :=
     scheduled_proposal_accepted_pair_source S P rho hn hv hcol hs he hsel hh hp
@@ -178,8 +178,9 @@ private theorem block_call_ownProposalAt_source (hv : rho.ExecutionValid)
       (projectedTrace S P rho hn) B.proposer q (q + 1) B ∧
       (projectedTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts B.slot ∧
       (projectedTrace S P rho hn).pos (q + 1) ≠ 0 ∧
-      (nativeTrace S P rho hn).event (q + 1) ≤ (nativeTrace S P rho hn).event k ∧
-      rho.events[(nativeTrace S P rho hn).event (q + 1)]? =
+      (Nat.unpair ((nativeTrace S P rho hn).event (q + 1))).1 ≤
+        (Nat.unpair ((nativeTrace S P rho hn).event k)).1 ∧
+      rho.events[(Nat.unpair ((nativeTrace S P rho hn).event (q + 1))).1]? =
         some (.tick (rho.key B.proposer) ((S.params (pubOf E) hn).ts B.slot)) := by
   obtain ⟨acc, hc⟩ := hc
   have hcn := (projectedTrace_callAt S P rho hn _ _ _).mp hc
@@ -246,9 +247,9 @@ private theorem block_call_ownProposalAt_source (hv : rho.ExecutionValid)
     have hlt := nativeIndex_lt S P rho hn (l := 0) h hb
     omega
   refine ⟨q, hown, htime, hpos, ?_, ?_⟩
-  · rw [hid, hk, hat.2.2.1]
+  · rw [hid, hk, hat.2.2.1, Nat.unpair_pair, Nat.unpair_pair]
     exact hji.trans hia
-  · rwa [hid]
+  · rwa [hid, Nat.unpair_pair]
 
 /-- Every honestly processed block attributed to a still-honest proposer
 identifies that proposer's actual native own proposal, even on refusal. -/
@@ -286,7 +287,7 @@ theorem projectedTrace_block_unforgeable (hv : rho.ExecutionValid)
   obtain ⟨a, b, f, ha, hf, hq, _⟩ := nativeTrace_origin S P rho hn hCn.2
   have hqat := nativeTrace_at S P rho hn ha hf
   have hevent' : a ≤ i := by
-    rwa [hq, hqat.2.2.1, hk, hat.2.2.1] at hevent
+    simpa only [hq, hqat.2.2.1, hk, hat.2.2.1, Nat.unpair_pair] using hevent
   rcases hevent'.lt_or_eq with hai | rfl
   · refine ⟨q + 1, ?_, ⟨true, hC⟩, hp⟩
     have hb : b < (nativeEventAddresses S P rho hn a).length := by
@@ -294,7 +295,7 @@ theorem projectedTrace_block_unforgeable (hv : rho.ExecutionValid)
       exact (List.getElem?_eq_some_iff.mp hf).1
     have hlt := nativeIndex_lt S P rho hn (l := r) hai hb
     omega
-  · rw [hq, hqat.2.2.1] at hsource
+  · rw [hq, hqat.2.2.1, Nat.unpair_pair] at hsource
     have heq : e = .tick (rho.key B.proposer) ((S.params (pubOf E) hn).ts B.slot) :=
       Option.some.inj (he.symm.trans hsource)
     subst e
@@ -303,7 +304,11 @@ theorem projectedTrace_block_unforgeable (hv : rho.ExecutionValid)
       exact rho.key.symm_apply_apply _
     subst y
     refine ⟨k, le_rfl, ⟨acc, hc⟩, ?_⟩
+    have hpublic : (S.params (pubOf E) hn).toParams.IsPublic
+        ((S.params (pubOf E) hn).ts B.slot) := by
+      exact ⟨4 * (B.slot : Int), by simp only [AC.ACParams.ts]; ring⟩
     rw [projectedTrace_pos, hk, hat.2.2.2.1]
+    simp only [nativeSegmentStart_eq, he, hpublic, ite_true, Nat.sub_zero]
     intro hr
     subst r
     have htick := (nativeTickQuery_first_call S P rho hn hv
