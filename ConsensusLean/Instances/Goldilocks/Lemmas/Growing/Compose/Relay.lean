@@ -2,6 +2,7 @@ module
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Growing.Run
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CatchProjection
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Settle
@@ -74,8 +75,8 @@ theorem fgCatchAt (hrun : LocalRun proposer dg H sg tr ini) {g κ : Time}
     (hy : y ∈ H (tr.time j)) (hj : AC.gbar g + κ ≤ tr.time j)
     (hanc : Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F B) :
     ∃ k < j, tr.AcceptAt y k B ∧ tr.time k < AC.gbar g + κ :=
-  Healing.accept_before_snapshot hj fun q hq hfirst =>
-    hcatch x i B hx ha hi y q (hrun.antitone hj hy) hfirst ((hrun.finalized_mono hy hq).trans hanc)
+  fgCatchAt_of_trace hrun.antitone (fun hy hq => hrun.finalized_mono hy hq)
+    hcatch hx ha hi hy hj hanc
 
 /-- Project a pre-GST catch-up to AC without changing the snapshot or its strict bound. -/
 theorem acCatchAt (hrun : LocalRun proposer dg H sg tr ini) {g κ : Time}
@@ -84,15 +85,13 @@ theorem acCatchAt (hrun : LocalRun proposer dg H sg tr ini) {g κ : Time}
     (hx : x ∈ H (tr.time i)) (ha : tr.projAC.AcceptAt x i B) (hi : tr.time i < AC.gbar g)
     (hy : y ∈ H (tr.time j)) (hc : tr.projAC.CallAt y j ℓ) (hj : AC.gbar g + κ ≤ tr.time j)
     (hanc : Anc (tr.HonestBlocksAt H) ℓ.frame.F B) :
-    ∃ k ≤ j, tr.projAC.AcceptAt y k B ∧ tr.time k < AC.gbar g + κ := by
-  obtain ⟨ℓ₀, hc₀, hb⟩ := ha
-  obtain ⟨q, _, hq, ht⟩ := hrun.acBlock_prev hx (Compose.projAC_callAt.mp hc₀) hb
-  have hF : ℓ.frame.F = (tr.state y j).fg.F := by
-    rw [(hrun.cutLaw y j _ (Compose.projAC_callAt.mp hc) hy).1]
-    rfl
-  obtain ⟨k, hk, hak, hkt⟩ := hrun.fgCatchAt hcatch (ht ▸ hx) hq (ht ▸ hi) hy hj (hF ▸ hanc)
-  obtain ⟨ℓ', hc', hb', ht'⟩ := hrun.accept_next (hrun.antitone (hrun.time_mono hk.le) hy) hak
-  exact ⟨k + 1, hk, ⟨ℓ', Compose.projAC_callAt.mpr hc', hb'⟩, ht'.symm ▸ hkt⟩
+    ∃ k ≤ j, tr.projAC.AcceptAt y k B ∧ tr.time k < AC.gbar g + κ :=
+  acCatchAt_of_trace hrun.antitone hrun.time_mono
+    (fun hy hq => hrun.finalized_mono hy hq)
+    (fun hy hc hb => hrun.acBlock_prev hy hc hb)
+    (fun hy hc => hrun.accept_next hy hc)
+    (fun hy hc => by rw [(hrun.cutLaw _ _ _ (Compose.projAC_callAt.mp hc) hy).1]; rfl)
+    hcatch hx ha hi hy hc hj hanc
 
 end Consensus.Goldilocks.Growing.LocalRun
 
