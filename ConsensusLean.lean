@@ -326,6 +326,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledAd
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledOwnProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedSafety
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
@@ -482,6 +483,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPrivateCoverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReaderCarrier
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRelay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReportOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestartOrigin

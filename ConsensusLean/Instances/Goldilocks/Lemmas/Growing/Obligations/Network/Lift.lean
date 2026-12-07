@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service
 
 public section
 
@@ -19,35 +20,6 @@ that cut's time (`Growing.GoldilocksRun.upTo`), where the node is honest through
 * `acBlock_prev_at`, `accept_next_at`: an AC block call follows its FG acceptance at the same time;
 * `sleepyServiceBefore_of_message_relay_at`: the finite Sleepy service from AC message service and
   node acceptance relay. -/
-
-namespace Consensus.Goldilocks.Growing.LocalRun
-
-variable {P : Params} {A : NodeAC P} {proposer : Nat → Fin P.n}
-  {dg : Digest (List (FG.Att P.n)) A.Payload} {H : Time → Set (Fin P.n)}
-  {sg : A.Msg → Fin P.n} {tr : RunTrace A} {ini : Fin P.n → A.State}
-
-/-- Lift node acceptance service to the following AC block call, at the same deadline. -/
-private theorem acRelayBefore (hrun : LocalRun proposer dg H sg tr ini) {b : Time}
-    (relay : ∀ x i B, x ∈ H (tr.time i) → tr.AcceptAt x i B → 0 ≤ tr.time i →
-      ∀ y j, y ∈ H (tr.time j) → tr.IsCall y j → tr.deadline y j (tr.time i) P.Δ ≤ b →
-        tr.deadline y j (tr.time i) P.Δ ≤ tr.time j →
-        Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F B →
-        tr.BlockAcceptedBy y j (tr.time i) B)
-    {x : Fin P.n} {i : Nat} {B : A.Blk} (hx : x ∈ H (tr.time i))
-    (hacc : tr.projAC.AcceptAt x i B) (hai : 0 ≤ tr.time i)
-    {y : Fin P.n} {j : Nat} {ℓ : ACLabel A} (hy : y ∈ H (tr.time j))
-    (hc : tr.projAC.CallAt y j ℓ) (hdb : tr.projAC.deadline y j (tr.time i) ≤ b)
-    (hdl : tr.projAC.deadline y j (tr.time i) ≤ tr.time j)
-    (hanc : Anc (tr.HonestBlocksAt H) ℓ.frame.F B) :
-    ∃ k ≤ j, tr.projAC.AcceptAt y k B ∧ tr.time k < tr.projAC.deadline y k (tr.time i) := by
-  apply hrun.acRelayAt hx hacc hy hc hanc
-  intro k hki hx' hk hj hF
-  rw [← hki]
-  exact relay x k B hx' hk (hki ▸ hai) y j hy hj
-    (by rw [hki, ← Compose.projAC_deadline]; exact hdb)
-    (by rw [hki, ← Compose.projAC_deadline]; exact hdl) hF
-
-end Consensus.Goldilocks.Growing.LocalRun
 
 namespace Consensus.Goldilocks.Obligations.Growing
 
@@ -122,11 +94,9 @@ theorem sleepyServiceBefore_of_message_relay_at
         tr.deadline y j (tr.time i) sp.Δ ≤ tr.time j →
         Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F B →
         tr.BlockAcceptedBy y j (tr.time i) B) :
-    Compose.Growing.SleepyServiceBefore tr H sp.Δ b := by
-  refine ⟨sp.toParams.hΔ, message, ?_, relay⟩
-  intro x i B hx hacc hai y j ℓ hy hc hdb hdl hanc
-  exact Consensus.Goldilocks.Growing.LocalRun.acRelayBefore
-    hrun.toLocalRun relay hx hacc hai hy hc hdb hdl hanc
+    Compose.Growing.SleepyServiceBefore tr H sp.Δ b :=
+  Compose.Growing.SleepyKernel.sleepyServiceBefore_of_message_relay_at
+    Compose.stock_eventPairing hrun message relay
 
 end Consensus.Goldilocks.Obligations.Growing
 
