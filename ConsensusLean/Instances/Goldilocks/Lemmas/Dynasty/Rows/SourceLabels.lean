@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedVoteCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTickPrefix
@@ -36,7 +38,8 @@ variable {sp : AC.ACParams} {law : OnBlockLaw sp.toParams (AC.Payload sp.n)}
   {dg : Digest (List (FG.Att sp.n)) (AC.Payload sp.n)}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp} {ini}
 
-private theorem vote_restarts (facts : SleepyKernel.Facts law labels b proposer dg H tr ini)
+private theorem vote_restarts
+    (facts : SleepyKernel.HistoricalFacts law labels b proposer dg H tr ini)
     {y : Fin sp.n} {i s : Nat} {ℓ : ACLabel (goldilocksNode sp)}
     {e : AC.Em sp (List (FG.Att sp.n))} (hy : y ∈ H (tr.time i))
     (hc : AC.CastAt tr.projAC y i ℓ e) (hs : e.msg.slot = s + 1) :
@@ -55,7 +58,7 @@ private theorem vote_restarts (facts : SleepyKernel.Facts law labels b proposer 
   change tr.time q ≤ sp.ts ((sp.slot (tr.time i) : Int) - 1) at h
   simpa only [hsi, Nat.cast_add, Nat.cast_one, add_sub_cancel_right] using h
 
-private theorem sign_time (facts : SleepyKernel.Facts law labels b proposer dg H tr ini)
+private theorem sign_time (facts : SleepyKernel.HistoricalFacts law labels b proposer dg H tr ini)
     {a : FG.Att sp.n} {k c s : Nat} (hav : a.val ∈ H (tr.time k))
     (ha : tr.SignAt a.val k a) (hsl : sp.slot (tr.time c) = s + 1)
     (hck : tr.time c ≤ tr.time k) (hk : tr.time k ≤ sp.ts (s + 1 : Nat) + sp.Δ) :
@@ -90,7 +93,7 @@ private theorem sign_time (facts : SleepyKernel.Facts law labels b proposer dg H
   · right
     rw [hq, he]; simp only [AC.ACParams.ts]; ring
 
-private theorem early_count (facts : SleepyKernel.Facts law labels b proposer dg H tr ini)
+private theorem early_count (facts : SleepyKernel.HistoricalFacts law labels b proposer dg H tr ini)
     {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K)
     {k c s : Nat} {z : Fin sp.n}
     {C : (goldilocksNode sp).Blk} {CV : Set (AC.Vote sp.n)}
@@ -153,7 +156,7 @@ private theorem early_count (facts : SleepyKernel.Facts law labels b proposer dg
   rw [hv, Set.mem_singleton_iff] at hw
   exact hw.trans huK.symm
 
-private theorem late_absurd (facts : SleepyKernel.Facts law labels b proposer dg H tr ini)
+private theorem late_absurd (facts : SleepyKernel.HistoricalFacts law labels b proposer dg H tr ini)
     {y : Fin sp.n} {i s : Nat} {ℓ : ACLabel (goldilocksNode sp)}
     {e : AC.Em sp (List (FG.Att sp.n))} (hy : y ∈ H (tr.time i))
     (hc : AC.CastAt tr.projAC y i ℓ e) (hs : e.msg.slot = s + 1)
@@ -324,7 +327,7 @@ private theorem no_optimistic
     (hv : rho.ExecutionValid) (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     (law) (b : Time) (H : Time → Set (Fin (Fintype.card V))) (ini)
-    (facts : SleepyKernel.Facts law
+    (facts : SleepyKernel.HistoricalFacts law
       (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
       b proposer dg H (projectedTrace S P rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
@@ -391,7 +394,7 @@ private theorem origin_label
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
     (law) (b : Time) (H : Time → Set (Fin (Fintype.card V))) (ini)
-    (facts : SleepyKernel.Facts law
+    (facts : SleepyKernel.HistoricalFacts law
       (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
       b proposer dg H (projectedTrace S P rho hn) ini)
     (K : AC.CommitteeDict (Fintype.card V))
@@ -494,7 +497,7 @@ theorem native_vote_row_source
     SleepyKernel.signed_source_entry facts (facts.run.time_nonneg i) hib (hi k hki) hav hk
   refine ⟨k, hki, D, E', hD, hE, hr, hED, hh, hT, ho.imp_right ?_⟩
   rintro ⟨C, j, hC, hDC⟩
-  have hj := origin_label S P rho hn hv proposer dg law b H ini facts K hKB hBK
+  have hj := origin_label S P rho hn hv proposer dg law b H ini facts.historical K hKB hBK
     hy hc hs hib hm hmi (facts.run.antitone (hi k hki) hav) hk hkm hC
   obtain ⟨z, q, CV, hqk, hz, hO⟩ := originBefore_iff.1 hC
   exact ⟨C, j, originBefore_iff.2 ⟨z, q, CV, hqk.trans hki, hz, hO⟩, hj, hDC⟩
@@ -542,6 +545,73 @@ theorem native_vote_frame_sources
     ⟨y, i, _, facts.run.time_nonneg i, hit, hy, hB⟩ (hr.trans hBr.symm)
   exact ⟨D, hDU, hBD.mono (fun _ h =>
     ⟨a.val, k, _, facts.run.time_nonneg i, hkt, hav, h⟩), ho⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Historically authenticated rows retain a source below an origin preceding
+the vote slot, even if the signer has since been compromised. -/
+theorem native_historical_vote_frame_sources
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid)
+    (proposer : Nat → Fin (Fintype.card V))
+    (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
+    (law) (b : Time) (H : Time → Set (Fin (Fintype.card V))) (ini)
+    (facts : SleepyKernel.HistoricalFacts law
+      (Simulation.nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg)
+      b proposer dg H (projectedTrace S P rho hn) ini)
+    (K : AC.CommitteeDict (Fintype.card V))
+    (hKB : CommitteeFacts (projectedTrace S P rho hn) H K)
+    (hBK : ∀ (s : Nat) (d : Time), 0 ≤ s →
+      (S.params (pubOf E) hn).ts s ≤ d → d ≤ b →
+      d ≤ (S.params (pubOf E) hn).ts s + 2 * (S.params (pubOf E) hn).Δ →
+      2 * (K.committee s ∩ (H d)ᶜ).ncard < (K.committee s).ncard) :
+    let tr := projectedTrace S P rho hn
+    ∀ {y i s ℓ e}, y ∈ H (tr.time i) → AC.CastAt tr.projAC y i ℓ e →
+      e.msg.slot = s + 1 → tr.time i ≤ b →
+    ∀ Z ∈ (tr.state y i).fg.tree, ∀ a ∈ Z.fgPayload,
+      (∃ j < i, tr.SignAt a.val j a ∧ a.val ∈ H (tr.time j)) →
+    ∀ B ∈ (tr.state y i).fg.tree, B.root = a.T →
+      ∃ D ∈ tr.HonestBlocksAt H, Anc (tr.HonestBlocksAt H) B D ∧
+        (D.root = (S.params (pubOf E) hn).genesisRoot ∨
+          ∃ C j, OriginBefore tr H C j i ∧ j ≤ s ∧ Anc (tr.HonestBlocksAt H) D C) := by
+  dsimp only
+  intro y i s ℓ e hy hc hs hib Z hZ a ha ⟨j, hji, hsig, hjH⟩ B hB hBr
+  let tr := projectedTrace S P rho hn
+  have hit : ∀ q < i, tr.time q ≤ tr.time i := fun q hq => facts.run.time_mono hq.le
+  have hZ' : Z ∈ ((tr.upTo (tr.time i)).state y i).fg.tree := by
+    rw [Trace.upTo_state _ y hit]
+    exact hZ
+  rcases Compose.tree_casesWith (facts.run.upTo (facts.run.time_nonneg i)).toLocalRun hy hZ' with
+      rfl | ⟨m, hmi, hm⟩
+  · cases ha
+  obtain ⟨_, hm⟩ := (Trace.upTo_callAt _).mp hm
+  have preSigned : ∃ k < m, tr.SignAt a.val k a ∧ a.val ∈ H (tr.time k) := by
+    by_cases hjm : j < m
+    · exact ⟨j, hjm, hsig, hjH⟩
+    · have hmj : m ≤ j := Nat.le_of_not_gt hjm
+      have hym := facts.run.antitone (hit m hmi) hy
+      have havm := facts.run.antitone (facts.run.time_mono hmj) hjH
+      obtain ⟨k, hkm, hk⟩ := facts.run.att_unforgeable y m a hym
+        (Or.inr ⟨Z, ⟨true, hm⟩, ha⟩) havm
+      exact ⟨k, hkm, hk, facts.run.antitone (facts.run.time_mono hkm.le) havm⟩
+  obtain ⟨k, hkm, hk, hkH⟩ := preSigned
+  have hki : k < i := hkm.trans hmi
+  obtain ⟨D, B', hD, hB', hr, hBD, _, _, _, ho⟩ :=
+    SleepyKernel.Historical.signed_source_entry facts ((hit k hki).trans hib) hkH hk
+  have hkprefix : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => facts.run.time_mono hq.le
+  have hDU : D ∈ tr.HonestBlocksAt H :=
+    ⟨a.val, k, tr.time k, facts.run.time_nonneg k, hkprefix, hkH, hD⟩
+  have hB'U : B' ∈ tr.HonestBlocksAt H :=
+    ⟨a.val, k, tr.time k, facts.run.time_nonneg k, hkprefix, hkH, hB'⟩
+  obtain rfl : B' = B := facts.coherent.1 hB'U
+    ⟨y, i, tr.time i, facts.run.time_nonneg i, hit, hy, hB⟩ (hr.trans hBr.symm)
+  refine ⟨D, hDU, hBD.mono (fun _ h =>
+    ⟨a.val, k, tr.time k, facts.run.time_nonneg k, hkprefix, hkH, h⟩), ho.imp_right ?_⟩
+  rintro ⟨C, l, hC, hDC⟩
+  have hl := origin_label S P rho hn hv proposer dg law b H ini facts K hKB hBK
+    hy hc hs hib hm hmi hkH hk hkm hC
+  obtain ⟨z, q, CV, hqk, hz, hO⟩ := originBefore_iff.1 hC
+  exact ⟨C, l, originBefore_iff.2 ⟨z, q, CV, hqk.trans hki, hz, hO⟩, hl, hDC⟩
 
 end Native
 
