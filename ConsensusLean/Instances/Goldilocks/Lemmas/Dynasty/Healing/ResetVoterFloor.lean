@@ -15,6 +15,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteAnchor
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -43,13 +44,14 @@ private theorem row_member_label_lt {V : Type} [Fintype V] [DecidableEq V]
     (hKB : Compose.Growing.CommitteeFacts
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K)
-    (hBK : Compose.Growing.CommitteeBoundsFrom
+    {σ₀ : Nat} (hBK : Compose.Growing.CommitteeBoundsFrom
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K 0 run.2.horizon)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K σ₀ run.2.horizon)
     {y : Fin (Fintype.card V)} {k : Nat} {ell} {e}
     (hy : run.2.key y ∉ run.2.faultyAt
       ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k))
     (hc : AC.CastAt (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC y k ell e)
+    (hσ : σ₀ ≤ e.msg.slot)
     (hu0 : 0 < e.msg.slot)
     (hkb : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k ≤ run.2.horizon)
     {m : Nat} {X : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
@@ -103,7 +105,7 @@ private theorem row_member_label_lt {V : Type} [Fintype V] [DecidableEq V]
       change sp.slot ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time w) = s + 1
         at hsl
       exact (AC.ts_le_iff_le_slot sp (facts.run.time_nonneg w) _).mpr (by rw [hsl])
-    have hfK := hBK.twoK (s + 1) _ (Nat.zero_le _) hts (hwk.trans hkb)
+    have hfK := hBK.twoK (s + 1) _ (hs1 ▸ hσ) hts (hwk.trans hkb)
       (by rw [hs1] at hkt; linarith)
     rw [hKB.hsize] at hfK
     exact no_optimistic S (fun n => (P n).toFGPolicy) run.2 hn hv _ _ _ _ _ _ facts K hKB
@@ -222,16 +224,17 @@ theorem native_label_lt_at_proposal {V : Type} [Fintype V] [DecidableEq V]
     {K : AC.CommitteeDict (Fintype.card V)}
     (hK : Compose.Growing.CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K)
-    (hBK : Compose.Growing.CommitteeBoundsFrom
+    {σ₀ : Nat} (hBK : Compose.Growing.CommitteeBoundsFrom
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K 0 run.2.horizon)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K σ₀ run.2.horizon)
     {p : Fin (Fintype.card V)} {i u : Nat}
       {ellp : ACLabel (goldilocksNode (S.params (Model.pubOf run.1) hn))}
     (hci : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC.CallAt p i ellp)
       (hcall : ellp.call = .proposal)
     (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
       (S.params (Model.pubOf run.1) hn).ts u)
-      (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon)
+      (hσ : σ₀ ≤ u)
+    (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ run.2.horizon)
     {x : Fin (Fintype.card V)} {r m : Nat}
       (hx : run.2.key x ∉ run.2.faultyAt
       ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time r))
@@ -245,7 +248,7 @@ theorem native_label_lt_at_proposal {V : Type} [Fintype V] [DecidableEq V]
   have hrt : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time r ≤
       (S.params (Model.pubOf run.1) hn).ts u := hti ▸ hac.localRun.time_mono hri.le
   have hfK := hBK.twoK u ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i)
-      (Nat.zero_le _) hti.ge hib (by rw [hti]; linarith)
+      hσ hti.ge hib (by rw [hti]; linarith)
   rw [hK.hsize] at hfK
   rcases hw with ht | ⟨D, CV, hop⟩
   · refine Healing.Growing.Outcome.label_lt_of_le_ts h0 (Or.inl ht) hrt ?_
@@ -258,8 +261,8 @@ theorem native_label_lt_at_proposal {V : Type} [Fintype V] [DecidableEq V]
       hac hK.hP hci hcall hti hfK x r hx hri D CV hop
 
 set_option backward.isDefEq.respectTransparency false in
-/-- A healed origin through a time at most `t_u`, of label below `u`, is a member of the healed
-family written before the call at `t_u`. -/
+/-- A healed origin through the time of a cut in `[t_u, t_u + Δ]`, of label below `u`, is a member
+of the healed family written before that cut. -/
 private theorem healed_member_before_slot {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
@@ -270,9 +273,11 @@ private theorem healed_member_before_slot {V : Type} [Fintype V] [DecidableEq V]
       ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) acIni)
     {g a b t₀ : Time} {i u s : Nat} {C : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
-    (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
-      (S.params (Model.pubOf run.1) hn).ts u)
-      (ht₀ : t₀ ≤ (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i)
+    (hlo : (S.params (Model.pubOf run.1) hn).ts u ≤
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i)
+    (hup : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤
+      (S.params (Model.pubOf run.1) hn).ts u + (S.params (Model.pubOf run.1) hn).Δ)
+    (ht₀ : t₀ ≤ (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i)
       (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ b)
     (hs : s < u)
     (hC : Compose.Growing.HealedOrigin (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
@@ -291,7 +296,7 @@ private theorem healed_member_before_slot {V : Type} [Fintype V] [DecidableEq V]
     intro j hj hw
     have h0 : 0 ≤ (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j :=
         hac.localRun.time_nonneg j
-    have hlt := Healing.Growing.Outcome.time_lt_ts_of_label h0 hw hs (by rw [← hti]; linarith)
+    have hlt := Healing.Growing.Outcome.time_lt_ts_of_label h0 hw hs (by linarith)
     by_contra hc
     have hij : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤
         (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j := hac.localRun.time_mono
@@ -320,8 +325,8 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **The native reset voter floor.** At an honest cast `(y, k)` after the reset time `a`, of a
 slot above `slot a`, at a time `≤ b` with `b` inside the deep quarantine or under the high-source
 cover through `b`: a block `W` above every high origin written before `k` with a label below the
-cast slot, and (under the cover) above every healed member through `b` of label below the cast
-slot, is above the voter's finalized block, and viable in the voter's store when held there. -/
+cast slot, and (under the cover) above every healed member written before `k` of label below the
+cast slot, is above the voter's finalized block, and viable in the voter's store when held there. -/
 theorem native_reset_voter_floor {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
@@ -351,9 +356,9 @@ theorem native_reset_voter_floor {V : Type} [Fintype V] [DecidableEq V]
     (hK : Compose.Growing.CommitteeFacts
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K)
-    (hBK : Compose.Growing.CommitteeBoundsFrom
+    {σ₀ : Nat} (hBK : Compose.Growing.CommitteeBoundsFrom
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K 0 run.2.horizon)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K σ₀ run.2.horizon)
     (c : Nat)
     (hsnap : Healing.FirstCutAfter
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) c
@@ -371,6 +376,7 @@ theorem native_reset_voter_floor {V : Type} [Fintype V] [DecidableEq V]
         (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a b)
     {ell} {e} (hc : AC.CastAt
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC y k ell e)
+    (hσ : σ₀ ≤ e.msg.slot)
     (hak : a < (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k)
     (has : (S.params (Model.pubOf run.1) hn).slot a < e.msg.slot)
     {W : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
@@ -382,11 +388,9 @@ theorem native_reset_voter_floor {V : Type} [Fintype V] [DecidableEq V]
     (hhealed : Healing.Growing.HighSourceCover
         (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
         (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a b →
-      ∀ C s, Compose.Growing.HealedOrigin
+      ∀ C s, Healing.Growing.HealedMemberBefore
         (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-        (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g
-        (Healing.Growing.healedLockFloor (S.params (Model.pubOf run.1) hn) a)
-        (Healing.Growing.healedOriginFloor (S.params (Model.pubOf run.1) hn) a) C s b →
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a b C s k →
       s < e.msg.slot →
       Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
         (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) C W) :
@@ -470,11 +474,20 @@ theorem native_reset_voter_floor {V : Type} [Fintype V] [DecidableEq V]
     have hED' := Compose.Growing.selected_source_link_of_geometry G hU ht hpre hy ht hkb hqt
       havk hE hD' (hD'T.trans (haT.trans hET))
     have hdk := hrun.time_mono (show d ≤ k by omega)
-    have hl := row_member_label_lt S P run hn hv hcol ahead hahead hbP hK hBK hy hc
+    have hl := row_member_label_lt S P run hn hv hcol ahead hahead hbP hK hBK hy hc hσ
       (by omega) hkb hA hmk (fun hf => hav (run.2.faultyAt_mono (hdk.trans hkb) hf)) hs hdm
       hz hwd hres
-    have hwb : tr.time w ≤ b := (hrun.time_mono (show w ≤ k by omega)).trans hkb'
-    exact hED'.trans (hD'C.trans (hhealed hcv C' l (hC'.mono hwb) hl))
+    have hr' := (hac.upTo ht).localRun
+    have hc' := AC.upTo_castAt.mpr (And.intro le_rfl hc)
+    have hsk : e.msg.slot = (S.params (Model.pubOf run.1) hn).slot (tr.time k) :=
+        (AC.castAt_specU hr'.toU hy hc').2.1
+    have hkd : tr.time k ≤ (S.params (Model.pubOf run.1) hn).ts e.msg.slot +
+        (S.params (Model.pubOf run.1) hn).Δ :=
+      (Compose.cast_head_fcRoot hr' hac.vstart hy hc').2
+    have hmem := healed_member_before_slot S P run hn proposer acIni hac (b := b)
+      ((AC.ts_le_iff_le_slot (S.params (Model.pubOf run.1) hn) ht _).2 (by rw [hsk])) hkd
+      (hrun.time_mono (show w ≤ k by omega)) hkb' hl hC'
+    exact hED'.trans (hD'C.trans (hhealed hcv C' l hmem hl))
   exact reset_store_floor S P run hn hv hcol hobs g law labels proposer dg ini ownOrigin hrun
     y k hy hkb ho₀ (hr₀.trans hab) hO₀W left
 
@@ -506,9 +519,9 @@ theorem native_reset_proposal_floor {V : Type} [Fintype V] [DecidableEq V]
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) acIni)
     (hK : Compose.Growing.CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K)
-    (hBK : Compose.Growing.CommitteeBoundsFrom
+    {σ₀ : Nat} (hBK : Compose.Growing.CommitteeBoundsFrom
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K 0 run.2.horizon)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K σ₀ run.2.horizon)
     (c : Nat)
       (hsnap : Healing.FirstCutAfter (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) c
       (Healing.cutZ (S.params (Model.pubOf run.1) hn).toParams g))
@@ -527,6 +540,7 @@ theorem native_reset_proposal_floor {V : Type} [Fintype V] [DecidableEq V]
     (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
       (S.params (Model.pubOf run.1) hn).ts u)
       (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ b)
+    (hσ : σ₀ ≤ u)
     (hR : Healing.drainTime (S.params (Model.pubOf run.1) hn) a ≤
       (S.params (Model.pubOf run.1) hn).ts u)
     {W : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
@@ -607,7 +621,7 @@ theorem native_reset_proposal_floor {V : Type} [Fintype V] [DecidableEq V]
       · exact Or.inl hu.2.2.1
       · exact Or.inr hsl
     have hl := native_label_lt_at_proposal S P run hn hv proposer dg acIni hac hK hBK hci hcall
-      hti hih hxr hri (by
+      hti hσ hih hxr hri (by
         rcases hfl with ⟨ell', C', hu, -⟩ | hop
         · exact Or.inl hu.2.2.1
         · exact Or.inr ⟨D, CV, hop⟩)
@@ -640,13 +654,246 @@ theorem native_reset_proposal_floor {V : Type} [Fintype V] [DecidableEq V]
     havi hE hD' (hD'T.trans (haT.trans hET))
   have hwi : w < i := by omega
   have hl := native_label_lt_at_proposal S P run hn hv proposer dg acIni hac hK hBK hci hcall
-    hti hih hz hwi (by
+    hti hσ hih hz hwi (by
       rcases hres with ⟨ell', hu, -⟩ | hop
       · exact Or.inl hu.2.2.1
       · exact Or.inr ⟨O', OV, hop⟩)
-  have hmem := healed_member_before_slot S P run hn proposer acIni hac (b := b) hti
-    (hrun.time_mono hwi.le) hib hl hC'
+  have hmem := healed_member_before_slot S P run hn proposer acIni hac (b := b) hti.ge
+    (by rw [hti]; linarith)    (hrun.time_mono hwi.le) hib hl hC'
   exact hED'.trans (hD'C.trans (hBcov hcv C' l hmem hl))
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A healed member written before a cut in `[t_u, t_u + Δ]`, of label below `u`, was written
+before the call at `t_u`. -/
+private theorem healed_member_before_proposal {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V)
+    (proposer : Nat → Fin (Fintype.card V)) (acIni)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) acIni)
+    {g a b : Time} {i k u s : Nat} {C : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
+    (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
+      (S.params (Model.pubOf run.1) hn).ts u)
+      (hku : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k ≤
+      (S.params (Model.pubOf run.1) hn).ts u + (S.params (Model.pubOf run.1) hn).Δ)
+    (hs : s < u)
+    (hC : Healing.Growing.HealedMemberBefore (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a b C s k) :
+    Healing.Growing.HealedMemberBefore (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a b C s i := by
+  have hΔ := (S.params (Model.pubOf run.1) hn).toParams.hΔ
+  have before : ∀ j, j < k →
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j =
+        (S.params (Model.pubOf run.1) hn).ts s + 6 * (S.params (Model.pubOf run.1) hn).Δ ∨
+        (S.params (Model.pubOf run.1) hn).slot
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j) = s) → j < i := by
+    intro j hjk hw
+    have h0 : 0 ≤ (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j :=
+        hac.localRun.time_nonneg j
+    have hjk' : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j ≤
+        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k := hac.localRun.time_mono
+        hjk.le
+    have hlt := Healing.Growing.Outcome.time_lt_ts_of_label h0 hw hs (by linarith)
+    by_contra hc
+    have hij : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤
+        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j := hac.localRun.time_mono
+        (not_lt.mp hc)
+    linarith
+  refine Healing.Growing.healedMemberBefore_iff.2 ?_
+  rcases Healing.Growing.healedMemberBefore_iff.1 hC with
+    ⟨hfl, x, j, CV, hjk, hx, hjb, hres⟩ | ⟨hfl, x, j, hjk, hx, hjb, hlock⟩ | ⟨x, j, hjk, hjb, ho⟩
+  · refine Or.inl ⟨hfl, x, j, CV, ?_, hx, hjb, hres⟩
+    rcases hres with ⟨ell, hu, -⟩ | ⟨_, _, _, hsl, _⟩
+    · exact before j hjk (Or.inl hu.2.2.1)
+    · exact before j hjk (Or.inr hsl)
+  · refine Or.inr (Or.inl ⟨hfl, x, j, ?_, hx, hjb, hlock⟩)
+    rcases hlock with ⟨CV, ⟨ell, C', hu, -⟩ | ⟨_, _, _, hsl, _⟩⟩ | ⟨ell, C', hu, -⟩
+    · exact before j hjk (Or.inl hu.2.2.1)
+    · exact before j hjk (Or.inr hsl)
+    · exact before j hjk (Or.inl hu.2.2.1)
+  · refine Or.inr (Or.inr ⟨x, j, ?_, hjb, ho⟩)
+    obtain ⟨_, _, ⟨CV, ell, D, _, hfl, _⟩, _⟩ := ho
+    rcases hfl with ⟨ell', C', hu, -⟩ | ⟨_, _, _, hsl, _⟩
+    · exact before j hjk (Or.inl hu.2.2.1)
+    · exact before j hjk (Or.inr hsl)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The native reset vote anchor.** At an honest cast `(y, k)` of slot `u` after the reset,
+for the pivot `D` below the proposal parent `Q` of the unanimous `P`, with `D` above every high
+origin written before `t_u` and (under the cover) above every healed member written before the
+proposal call `i` at `t_u` of label below `u`: the cast's anchor is below `D`, or above `D` and
+below `P`. `Outcome.vote_anchor_cases_of` with the native reset voter floor at `D`; the older
+live locks below `Q` (`hlocks`) stay an input. -/
+theorem native_reset_vote_anchor {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (ahead : Time) (hahead : 0 ≤ ahead)
+    (hbP : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (g a b : Time)
+    (hz0 : 0 ≤ Healing.cutZ (S.params (Model.pubOf run.1) hn).toParams g)
+    (hzb : Healing.cutZ (S.params (Model.pubOf run.1) hn).toParams g ≤ run.2.horizon)
+    (law) (labels) (proposer : Nat → Fin (Fintype.card V))
+    (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V))) (ini) (ownOrigin)
+    (hrun : Growing.LocalRunWith law labels proposer dg
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
+      (fun v : AC.Vote (Fintype.card V) => v.val)
+        (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) ini ownOrigin)
+    (pairing : Compose.EventPairing labels)
+    (events : Compose.SelectedEventLaws (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) labels)
+    (calendar : Compose.TickCalendar labels) (acIni) (K)
+    (hac : AC.Growing.ACRun proposer (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) acIni)
+    (hK : Compose.Growing.CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K)
+    {σ₀ : Nat} (hBK : Compose.Growing.CommitteeBoundsFrom
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K σ₀ run.2.horizon)
+    (hpos : 0 < (S.params (Model.pubOf run.1) hn).committeeSize)
+    (c : Nat)
+      (hsnap : Healing.FirstCutAfter (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) c
+      (Healing.cutZ (S.params (Model.pubOf run.1) hn).toParams g))
+    (reset : Healing.Growing.IsReset (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine (S.params (Model.pubOf run.1) hn) g b ∨
+      Healing.Growing.HighSourceCover (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a b)
+    {i u : Nat}
+      (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
+      (S.params (Model.pubOf run.1) hn).ts u)
+    (hσ : σ₀ ≤ u)
+    (hR : Healing.drainTime (S.params (Model.pubOf run.1) hn) a ≤
+      (S.params (Model.pubOf run.1) hn).ts u)
+    {P' Q D : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
+    (hPU : P' ∈ (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) (hPQ : P'.parent = some Q.root)
+    (hQU : Q ∈ (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}))
+      (hDQ : Anc
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) D Q)
+    (hDold : ∀ x r l O, Healing.Growing.HighOrigin
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g x r l O →
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time r <
+        (S.params (Model.pubOf run.1) hn).ts u → Anc
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) O D)
+    (hDcov : Healing.Growing.HighSourceCover (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a b → ∀ C s,
+      Healing.Growing.HealedMemberBefore (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) g a b C s i → s < u → Anc
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) C D)
+    (y : Fin (Fintype.card V)) (k : Nat)
+    (hy : run.2.key y ∉ run.2.faultyAt
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k))
+    (hkb : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k ≤ run.2.horizon)
+      (hkb' : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k ≤ b)
+    {ell : ACLabel (goldilocksNode (S.params (Model.pubOf run.1) hn))}
+      {e : AC.Em (S.params (Model.pubOf run.1) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : AC.CastAt (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC y k ell e)
+      (hes : e.msg.slot = u)
+    (hE : ∀ x j' e', run.2.key x ∉ run.2.faultyAt
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j') → j' < k →
+      AC.VoteAt (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).projAC x j' e' → e'.msg.slot
+        = u → e'.msg.head = P'.root)
+    (hlocks : ∀ l ∈ e.readPoint.locks, l.slot ≠ u →
+      (S.params (Model.pubOf run.1) hn).slot
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k) ≤ l.slot +
+        (S.params (Model.pubOf run.1) hn).k →
+      ∀ L ∈ ell.frame.tree, L.root = l.block → Anc
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) (ell.frame.viableAncestor L) Q) :
+    Anc
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}))
+      (AC.getAnchor (S.params (Model.pubOf run.1) hn) e.readPoint ell.frame
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k)) D ∨
+      (Anc
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) D
+        (AC.getAnchor (S.params (Model.pubOf run.1) hn) e.readPoint ell.frame
+        ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k)) ∧
+        Anc
+          ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+          (fun t => {y | run.2.key y ∉ run.2.faultyAt t}))
+          (AC.getAnchor (S.params (Model.pubOf run.1) hn) e.readPoint ell.frame
+          ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k)) P') := by
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
+    run.2 hn (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon
+  have hΔ := (S.params (Model.pubOf run.1) hn).toParams.hΔ
+  have ht := hrun.time_nonneg k
+  have hpre : ∀ q < k, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k := fun _ h => hrun.time_mono
+      h.le
+  have hr' := (hac.upTo ht).localRun
+  have hc' := AC.upTo_castAt.mpr (And.intro le_rfl hc)
+  have hsk : e.msg.slot = (S.params (Model.pubOf run.1) hn).slot
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k) :=
+      (AC.castAt_specU hr'.toU hy hc').2.1
+  have hkd : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k ≤
+      (S.params (Model.pubOf run.1) hn).ts e.msg.slot + (S.params (Model.pubOf run.1) hn).Δ :=
+    (Compose.cast_head_fcRoot hr' hac.vstart hy hc').2
+  rw [hes] at hsk hkd
+  have htk : (S.params (Model.pubOf run.1) hn).ts u ≤
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k :=
+      (AC.ts_le_iff_le_slot (S.params (Model.pubOf run.1) hn) ht _).2 (by rw [hsk])
+  have hak : a < (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k := by
+    by_cases ha0 : 0 ≤ a
+    · exact
+        ((Healing.lt_drainTime (sp := (S.params (Model.pubOf run.1) hn)) ha0).trans_le hR).trans_le
+        htk
+    · linarith
+  have hu0 : (S.params (Model.pubOf run.1) hn).slot a < u := by
+    by_contra hc0
+    have h1 : (S.params (Model.pubOf run.1) hn).ts u ≤ (S.params (Model.pubOf run.1) hn).ts
+        ((S.params (Model.pubOf run.1) hn).slot a : Nat) :=
+      (AC.ts_le_iff (S.params (Model.pubOf run.1) hn)).2 (by exact_mod_cast not_lt.mp hc0)
+    rw [Healing.drainTime_eq] at hR
+    have h2 := (AC.ts_le_iff (S.params (Model.pubOf run.1) hn)).1 (hR.trans h1)
+    push_cast at h2
+    omega
+  have hfloor := native_reset_voter_floor S P run hn hv hcol hb hobs ahead hahead hbP g a b hz0 hzb
+    law labels proposer dg ini ownOrigin hrun pairing events calendar acIni K hac hK hBK c hsnap
+    reset y k hy hkb hkb' hcover hc (by rw [hes]; exact hσ) hak (by rw [hes]; exact hu0) (W := D)
+    (fun v r l O ho hrk hl => hDold v r l O ho (by
+      obtain ⟨_, _, ⟨CV, ell', D', _, hfl, _⟩, _⟩ := id ho
+      have hw : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time r =
+          (S.params (Model.pubOf run.1) hn).ts l + 6 * (S.params (Model.pubOf run.1) hn).Δ ∨
+          (S.params (Model.pubOf run.1) hn).slot
+          ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time r) = l := by
+        rcases hfl with ⟨ell'', C', hu, -⟩ | ⟨_, _, _, hsl, _⟩
+        · exact Or.inl hu.2.2.1
+        · exact Or.inr hsl
+      exact Healing.Growing.Outcome.time_lt_ts_of_label (hrun.time_nonneg r) hw (hes ▸ hl)
+        ((hrun.time_mono hrk.le).trans hkd)))
+    (fun hcv C s hm hs => hDcov hcv C s
+      (healed_member_before_proposal S P run hn proposer acIni hac hti hkd (hes ▸ hs) hm)
+      (hes ▸ hs))
+  have hfr := src.frame y k ell hy hkb (Compose.projAC_callAt.mp hc.1)
+  have hPhi : FrameOK ell.frame := hfr ▸ G.frameOK y k
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k) ht hkb hpre hy
+  have hPhiU : ell.frame.tree ⊆
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) := by
+    intro W hW
+    rw [hfr] at hW
+    exact ⟨y, k, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k, ht, hpre, hy, hW.1⟩
+  have hfK := hBK.twoK u ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k)
+      hσ htk hkb (by linarith)
+  rw [hK.hsize] at hfK
+  exact Healing.Growing.Outcome.vote_anchor_cases_of hac hK.hP hpos hPU hPQ hQU hDQ hy hc hes
+    hPhi hPhiU (by rw [hfr]; exact hfloor.1) hfK hE hlocks
 
 end Consensus.Goldilocks.Dynasty
 
