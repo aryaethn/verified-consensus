@@ -34,7 +34,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (hn : 1 ≤ Fintype.card V)
 
 /-- Every native attest call reads a chain-invariant store. -/
-private theorem attest_input :
+theorem projectedTrace_attest_input :
     ∀ v j src att, rho.key v ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some att))) →
       let σ := ((projectedTrace S P rho hn).state v j).fg.σ
@@ -112,7 +112,7 @@ theorem projectedTrace_next_votes_of_early_call
   have hrun := projectedTrace_goldilocksRun S P rho hn hv hcol
   have hac := projectedTrace_acRun S P rho hn hv rfl hcol
   have geometry := heldStoreGeometry S P rho hn hi hv hcol
-  have hinput := attest_input S P rho hn
+  have hinput := projectedTrace_attest_input S P rho hn
   have hPK := projectedTrace_committeePAt S P rho hn hv hcol
   have hTK := projectedTrace_committeeT S P rho hn hv hcol
   have hsize := voteK_ncard S P rho hn hv
@@ -367,7 +367,8 @@ theorem projectedTrace_regular_later_heads_of_lock_origin
     facts crossing (projectedTrace_goldilocksRun S P rho hn hv hcol)
     (projectedTrace_acRun S P rho hn hv rfl hcol) (projectedTrace_committeePAt S P rho hn hv hcol)
     (projectedTrace_committeeT S P rho hn hv hcol) (voteK_ncard S P rho hn hv)
-    (attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol) hhorizon hbudget
+    (projectedTrace_attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol)
+    hhorizon hbudget
     svc.sync svc.catchUp hm hN hawake hnr svc.half svc.faultBound svc.batch svc.proposal
     hxa hahi horigin hjwarm hjN
 
@@ -444,7 +445,8 @@ theorem projectedTrace_optimistic_later_heads_of_lock_origin
     facts crossing (projectedTrace_goldilocksRun S P rho hn hv hcol)
     (projectedTrace_acRun S P rho hn hv rfl hcol) (projectedTrace_committeePAt S P rho hn hv hcol)
     (projectedTrace_committeeT S P rho hn hv hcol) (voteK_ncard S P rho hn hv)
-    (attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol) hhorizon hbudget
+    (projectedTrace_attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol)
+    hhorizon hbudget
     svc.sync svc.catchUp hm hN svc.half svc.faultBound svc.batch svc.proposal
     hx hopt hXD hXQ hjwarm hjN hw halo hahi ha hat hvi
 
@@ -518,7 +520,8 @@ theorem projectedTrace_later_proposal_head_of_lock_origin
     facts crossing (projectedTrace_goldilocksRun S P rho hn hv hcol)
     (projectedTrace_acRun S P rho hn hv rfl hcol) (projectedTrace_committeePAt S P rho hn hv hcol)
     (projectedTrace_committeeT S P rho hn hv hcol) (voteK_ncard S P rho hn hv)
-    (attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol) hhorizon hbudget
+    (projectedTrace_attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol)
+    hhorizon hbudget
     svc.sync svc.catchUp hm hN hawake hnr svc.half svc.faultBound svc.batch svc.proposal
     hxa hahi hat hrN horigin hz hcp hcall hti hd
 
