@@ -13,7 +13,8 @@ open Consensus.Goldilocks
 
 section
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {H : Set (Fin P.n)} {U : Set (NodeBlock P ACP)}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
+  {H : Set (Fin P.n)} {U : Set (NodeBlock P ACP)}
   {tr : FGTrace P ACP}
 
 /-- **G1.2 over an FG trace** (claims G1.2, G1.4). With `f < 2q − n`, a block `F` finalized by

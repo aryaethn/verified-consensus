@@ -261,8 +261,9 @@ theorem prot_step_at {k : Nat} (hvi : OutageVoteInv D k) {x : Fin sp.n}
   have hr := hrun.upTo hd
   rcases prot_iff.1 hp with hfl | hroot
   swap
-  · exact prot_iff.2 (Or.inr (hroot.trans (hrun.toLocalRun.finalized_mono_on_prefix hd hx
-      (Nat.le_succ k) (fun _ hk' => hm (Nat.lt_succ_iff.1 hk')))))
+  · have hmono := Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix
+      hrun.toLocalRun hd hx (Nat.le_succ k) (fun _ hk' => hm (Nat.lt_succ_iff.1 hk'))
+    exact prot_iff.2 (Or.inr (hroot.trans hmono))
   by_cases hroot' : Anc (tr.HonestBlocksAt H) D.P (tr.state x (k + 1)).fg.F
   · exact prot_iff.2 (Or.inr hroot')
   have hFP : Anc (tr.HonestBlocksAt H) (tr.state x (k + 1)).fg.F D.P := hF.resolve_right hroot'

@@ -6,6 +6,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Heal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.WindowCrossing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.OperationalUnanimous
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.Seed
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Supply.Fields
+import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCover
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.OperationalPersistence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.HighReports
@@ -140,33 +144,20 @@ private theorem seed_height_of_reports_at {g ΔR a b gS ΔF hold : Time}
     exact ho.2.2.2
   have hQh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state (proposer s₀) kX).fg.σ Q.root).h :=
     hOh.trans (Healing.h_le_of_store_anc hr hOQs)
-  have hQPrh := Healing.h_le_of_store_anc hr hQPrs
   suffices hpost : Healing.Growing.HZ tr H g + 2 ≤ ((tr.post kX).fg.σ P₀.root).h by
     intro y k t ht hle hy hk
     rw [he] at hpost
     rw [Healing.Growing.σ_eq_honest_at hrun hnc ht hle hy h0 hle1 hpH hk hXm]
     exact hpost
-  have hr1 := Healing.Growing.fg_reachable_at hrun h0 hle1 hpH
-  -- Case A/B: the parent is already above `HZ + 1`
-  by_cases hPr2 : Healing.Growing.HZ tr H g + 2 ≤ ((tr.state (proposer s₀) kX).fg.σ Pr.root).h
-  · have hPrm := Healing.Growing.mem_of_honest_anc_at hrun hnc h0 hle1 hpH
-      (.single ⟨hPrH, hXH, hpar⟩) hXm
-    have hle' := Healing.h_le_of_store_anc hr1 (.single ⟨hPrm, hXm, hpar⟩)
-    rw [← Healing.Growing.σ_eq_honest_at hrun hnc h0 hle0 hpH h0 hle1 hpH hPr hPrm] at hle'
-    rw [he]
-    omega
-  -- Case C: `σ[Q].h = σ[Pr].h = HZ + 1`
-  have hQ1 : ((tr.state (proposer s₀) kX).fg.σ Q.root).h = Healing.Growing.HZ tr H g + 1 := by
-    omega
-  have hPr1 : ((tr.state (proposer s₀) kX).fg.σ Pr.root).h =
-      ((tr.state (proposer s₀) kX).fg.σ Q.root).h := by omega
-  -- C1: a report of the seed strictly above it is impossible
-  have hesc : ∀ x r ell C, x ∈ H (tr.time r) → AC.ToFGAt tr.projAC x r ell C →
-      tr.time r ≤ sp.ts u + 6 * sp.Δ + G * sp.Δ → Anc (tr.HonestBlocksAt H) Q C →
-      ((tr.state x r).fg.σ Q.root).h < ((tr.state x r).fg.σ C.root).h → False := by
-    intro x r ell C hx hto hrt' hQC hlt
+  have hcross : ∀ x r C, Generic.ReportAt tr x r C →
+      tr.time r ≤ sp.ts u + 6 * sp.Δ + G * sp.Δ → x ∈ H (tr.time r) →
+      C ∈ (tr.state x r).fg.tree → Anc (tr.HonestBlocksAt H) Q C →
+      ((tr.state x r).fg.σ Q.root).h < ((tr.state x r).fg.σ C.root).h →
+      ((tr.state (proposer s₀) kX).fg.σ Q.root).h <
+        ((tr.state (proposer s₀) kX).fg.σ Pr.root).h := by
+    intro x r C hreport hrt' hx hCm hQC hlt
+    obtain ⟨ell, hto⟩ := (Generic.reportAt_iff_toFGAt hrun hx).mp hreport
     have hleR : ∀ q < r, tr.time q ≤ tr.time r := fun _ hq => hrun.time_mono hq.le
-    have hCm := Healing.Growing.toFG_mem_tree_at hrun hx hto
     have hQx := Healing.Growing.mem_of_honest_anc_at hrun hnc (hrun.time_nonneg r) hleR hx hQC
       hCm
     have htH : sp.ts u ≤ tr.time r := by
@@ -176,10 +167,10 @@ private theorem seed_height_of_reports_at {g ΔR a b gS ΔF hold : Time}
       crossed_parents_above_upTo_at hp hx hto (hR.trans htH) hlt hP₀ (by linarith) hb
     obtain rfl : Pr' = Pr :=
       hcoh.1 hPr'H hPrH (Option.some_injective _ (hpar'.symm.trans hpar))
-    have := habove _ kX (tr.time kX) h0 hle0 hpH hPr
+    have hab := habove _ kX (tr.time kX) h0 hle0 hpH hPr
     rw [Healing.Growing.σ_eq_honest_at hrun hnc (hrun.time_nonneg r) hleR hx h0 hle0 hpH hQx
-      hQst] at this
-    omega
+      hQst] at hab
+    exact hab
   have hPg : Q.root ≠ sp.genesisRoot := by
     intro hg
     have hG := Healing.Store.genesis_mem
@@ -187,86 +178,74 @@ private theorem seed_height_of_reports_at {g ΔR a b gS ΔF hold : Time}
     have heq := hcoh.1 hQH ⟨_, kQ + 1, tr.time kQ, hrun.time_nonneg kQ, hleQ, hpQ, hG⟩ hg
     have hz : Q.slot = 0 := by rw [heq]; rfl
     omega
-  rcases hcover hQH hQs hu hPg
-      (fun y j e hy hv hjb hs' => hun y j e hy hv hs' hjb) hgu hR1 hubG with
-    hall | ⟨x, r, e, C, hx, hto, hrt', hQC, hlt⟩
-  swap
-  · exact (hesc x r e C (hrun.antitone (le_max_right _ _) hx) hto hrt' hQC hlt).elim
-  -- C2: the entry of the seed, its target attestations, and the timeout crossing at `P₀`
-  obtain ⟨⟨E, hE, hEr, hEQ, hEh, hETh⟩, -⟩ :=
-    Goldilocks.Store.entry_state_of_source _ _ _ _ hr Q hQst
-  have hETe : ((tr.state (proposer s₀) kX).fg.σ E.root).Th = E.root := hETh.trans hEr.symm
-  have hEQh := Healing.Growing.honest_anc_of_store_anc_at h0 hle0 hpH hEQ
-  have hEhT : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state (proposer s₀) kX).fg.σ E.root).h := by
-    rw [hEh]; exact hQh
-  have hPrTh : ((tr.state (proposer s₀) kX).fg.σ Pr.root).Th = E.root :=
-    (Healing.Th_eq_of_anc hr hQPrs hPr1).trans hEr.symm
-  have hThS : ((tr.state (proposer s₀) kX).fg.σ Pr.root).ThSlot ≤ u := by
-    rw [Healing.ThSlot_eq_of_anc hr hQPrs hPr1, ← hQs]
-    exact Healing.ThSlot_le_slot hr hQst
-  -- the quorum: the nodes still honest when a row signed by `t_u + 6Δ + GΔ` is released
   have hubGh : sp.ts u + 6 * sp.Δ + G * sp.Δ + hold ≤ b := by linarith [hs.sync.hold_le]
-  let S : Finset (Fin sp.n) :=
-    Finset.univ.filter (· ∈ H (sp.ts u + 6 * sp.Δ + G * sp.Δ + hold))
-  have hScard : sp.toParams.fg.q ≤ S.card := by
-    have hcard : S.card = (H (sp.ts u + 6 * sp.Δ + G * sp.Δ + hold)).ncard := by
-      rw [← Set.ncard_coe_finset]
-      congr 1
-      ext z
-      simp [S]
-    rw [hcard]
-    have hn : (H (sp.ts u + 6 * sp.Δ + G * sp.Δ + hold)).ncard +
-        (H (sp.ts u + 6 * sp.Δ + G * sp.Δ + hold))ᶜ.ncard = sp.n := by
-      rw [Set.ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
-    have hf := hp.faults _ (show 0 ≤ sp.ts u + 6 * sp.Δ + G * sp.Δ + hold by linarith) hubGh
-    change (2 * sp.n + 2) / 3 ≤ _
+  have hr1 := Healing.Growing.fg_reachable_at hrun h0 hle1 hpH
+  have hstep : sp.toParams.fg.stateTransition
+      ((tr.state (proposer s₀) kX).fg.σ Pr.root) P₀.fgView =
+        some ((tr.post kX).fg.σ P₀.root) := by
+    have hPrm := Healing.Growing.mem_of_honest_anc_at hrun hnc h0 hle1 hpH
+      (.single ⟨hPrH, hXH, hpar⟩) hXm
+    obtain ⟨_, _, _, hs⟩ := hr1.step_σ hXm hpar
+    rw [← Healing.Growing.σ_eq_honest_at hrun hnc h0 hle0 hpH h0 hle1 hpH hPr hPrm] at hs
+    rw [he]
+    exact hs
+  apply Generic.selected_seed_height_of_reports
+    (Compose.Growing.SleepyKernel.stock_geometry hrun hnc b)
+    (Generic.SelectedQuorumFacts.stock hrun.toLocalRun) (FGExecution.stock sp.toParams.fg)
+    hstep (d := sp.ts u + 6 * sp.Δ + G * sp.Δ + hold) hubG
+    ((Generic.SelectedQuorumFacts.stock_liveBudget hrun.toLocalRun () _).mpr
+      (hp.faults _ (by linarith) hubGh)) h0 (by rw [htk]; exact hb) hle0 hpH hQst hQPrs hQh rfl
+    ?_ hrun.time_nonneg (fun _ _ h => hrun.time_mono h.le) hcross ?_ ?_
+  · rcases hcover hQH hQs hu hPg
+        (fun y j e hy hv hjb hs' => hun y j e hy hv hs' hjb) hgu hR1 hubG with
+      hall | ⟨x, r, e, C, hx, hto, hrt', hQC, hlt⟩
+    · apply Or.inl
+      intro z hz
+      have hzH := hrun.antitone (show sp.ts u + 6 * sp.Δ + G * sp.Δ ≤
+        sp.ts u + 6 * sp.Δ + G * sp.Δ + hold by linarith) hz
+      obtain ⟨r, e, R, hto, hrt, hQR⟩ := hall z hzH
+      have hzr := hrun.antitone hrt hzH
+      exact ⟨r, R, (Generic.reportAt_iff_toFGAt hrun hzr).mpr ⟨e, hto⟩, hrt, hzr,
+        Healing.Growing.toFG_mem_tree_at hrun hzr hto, hQR⟩
+    · have hxr := hrun.antitone (le_max_right _ _) hx
+      exact Or.inr ⟨x, r, C, (Generic.reportAt_iff_toFGAt hrun hxr).mpr ⟨e, hto⟩, hrt', hxr,
+        Healing.Growing.toFG_mem_tree_at hrun hxr hto, hQC, hlt⟩
+  · intro E hE hEr _ hEh hETe hPr1 z hzH' r R hreport hrt' hzr hRm hER hRh
+    obtain ⟨ell, hrep⟩ := (Generic.reportAt_iff_toFGAt hrun hzr).mp hreport
+    have hEhT : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state (proposer s₀) kX).fg.σ E.root).h := by
+      rw [hEh]; exact hQh
+    have hPrTh : ((tr.state (proposer s₀) kX).fg.σ Pr.root).Th = E.root :=
+      (Healing.Th_eq_of_anc hr hQPrs hPr1).trans hEr.symm
+    have hzH : z ∈ H (sp.ts u + 6 * sp.Δ + G * sp.Δ) := hrun.antitone (by linarith) hzH'
+    have hczu : Healing.cutZ sp.toParams g ≤ sp.ts u + 6 * sp.Δ := by
+      have hk := sp.two_le_k
+      have hts := hp.clean_window_timing_at (s := u) (by
+        rw [Healing.cleanLabel_eq]
+        rw [Healing.drainTime_eq] at hR1
+        have := (AC.ts_le_iff sp).1 hR1
+        push_cast at this
+        omega) u (by omega)
+      linarith [sp.toParams.hΔ]
+    have hzrz : z ∈ H (max (Healing.cutZ sp.toParams g) (tr.time r)) :=
+      hrun.antitone (max_le (by linarith [hczu]) hrt') hzH
+    have hrb : tr.time r ≤ b := hrt'.trans hubG
+    have ho' := hp.high_or_covered_at hzrz hrep hrb (by rw [hRh]; exact hEhT)
+    have hB : R ∈ tr.HonestBlocksAt H := Compose.Growing.mem_honestBlocksAt hrun hzr hRm
+    obtain ⟨j, att, hsg, hjt, hah⟩ :=
+      hp.sign_of_report_at hzrz hrep hrb h0 hle0 hpH hE rfl hETe hEhT hER hRh ho' hB hER
+    obtain ⟨_, haT, _⟩ :=
+      hp.row_target_of_sign_at (hrun.antitone (max_le_max le_rfl hjt) hzrz) hsg (hjt.trans hrb)
+        h0 hle0 hpH hE rfl hETe hEhT ho' hB hER hah
+    exact Healing.Growing.signed_row_progress_upTo_at hrun hs hhold (by linarith) hpH hkX
+      (by rw [htk]; linarith) (by rw [htk]; exact hb) hpar hPr hzH' hsg (hjt.trans hrt')
+      (hah.trans (hEh.trans hPr1.symm)) (haT.trans hPrTh.symm)
+  · intro hPr1
+    have hThS : ((tr.state (proposer s₀) kX).fg.σ Pr.root).ThSlot ≤ u := by
+      rw [Healing.ThSlot_eq_of_anc hr hQPrs hPr1, ← hQs]
+      exact Healing.ThSlot_le_slot hr hQst
+    change ((tr.state (proposer s₀) kX).fg.σ Pr.root).ThSlot + sp.toParams.fg.δt ≤ P₀.slot
+    rw [hP₀s]
     omega
-  have hcross := Healing.Growing.cross_of_signed_rows_upTo_at hrun hs hhold
-    (v := sp.ts u + 6 * sp.Δ + G * sp.Δ) (by linarith) hpH hkX
-    (by rw [htk]; linarith) (by rw [htk]; exact hb) hpar S
-    hScard ?_
-    (by rw [hP₀s]; omega)
-  · rw [hcross.1]
-    omega
-  have hczu : Healing.cutZ sp.toParams g ≤ sp.ts u + 6 * sp.Δ := by
-    have hk := sp.two_le_k
-    have hts := hp.clean_window_timing_at (s := u) (by
-      rw [Healing.cleanLabel_eq]
-      rw [Healing.drainTime_eq] at hR1
-      have := (AC.ts_le_iff sp).1 hR1
-      push_cast at this
-      omega) u (by omega)
-    linarith [sp.toParams.hΔ]
-  intro z hz
-  have hzH' : z ∈ H (sp.ts u + 6 * sp.Δ + G * sp.Δ + hold) := (Finset.mem_filter.1 hz).2
-  have hzH : z ∈ H (sp.ts u + 6 * sp.Δ + G * sp.Δ) := hrun.antitone (by linarith) hzH'
-  obtain ⟨r, ell, R, hrep, hrt', hQR⟩ := hall z hzH
-  have hzrz : z ∈ H (max (Healing.cutZ sp.toParams g) (tr.time r)) :=
-    hrun.antitone (max_le (by linarith [hczu]) hrt') hzH
-  have hzr : z ∈ H (tr.time r) := hrun.antitone hrt' hzH
-  have hleR : ∀ q < r, tr.time q ≤ tr.time r := fun _ hq => hrun.time_mono hq.le
-  have hr0 := hrun.time_nonneg r
-  have hRm := Healing.Growing.toFG_mem_tree_at hrun hzr hrep
-  have hQz := Healing.Growing.mem_of_honest_anc_at hrun hnc hr0 hleR hzr hQR hRm
-  have hσQ := Healing.Growing.σ_eq_honest_at hrun hnc hr0 hleR hzr h0 hle0 hpH hQz hQst
-  have hle := Healing.h_le_of_store_anc (Healing.Growing.fg_reachable_at hrun hr0 hleR hzr)
-    (Healing.Growing.store_anc_of_honest_anc_at hrun hnc hr0 hleR hzr hQR hRm)
-  have hRh : ((tr.state z r).fg.σ R.root).h = ((tr.state (proposer s₀) kX).fg.σ E.root).h := by
-    by_contra hneq
-    refine hesc z r ell R hzr hrep hrt' hQR ?_
-    rw [hσQ] at hle ⊢
-    omega
-  have hrb : tr.time r ≤ b := by linarith
-  have ho' := hp.high_or_covered_at hzrz hrep hrb (by rw [hRh]; exact hEhT)
-  have hB : R ∈ tr.HonestBlocksAt H := Compose.Growing.mem_honestBlocksAt hrun hzr hRm
-  have hER := hEQh.trans hQR
-  obtain ⟨j, att, hsg, hjt, hah⟩ :=
-    hp.sign_of_report_at hzrz hrep hrb h0 hle0 hpH hE rfl hETe hEhT hER hRh ho' hB hER
-  obtain ⟨-, haT, -⟩ :=
-    hp.row_target_of_sign_at (hrun.antitone (max_le_max le_rfl hjt) hzrz) hsg (hjt.trans hrb) h0
-      hle0 hpH hE rfl hETe hEhT ho' hB hER hah
-  exact ⟨j, att, hzH', hsg, hjt.trans hrt', hah.trans (hEh.trans hPr1.symm),
-    haT.trans hPrTh.symm⟩
 
 /-- Seed height from a calendar whose reports arrive within the timeout budget. -/
 theorem seed_height_delayed_at {g ΔR a b gS ΔF hold : Time}

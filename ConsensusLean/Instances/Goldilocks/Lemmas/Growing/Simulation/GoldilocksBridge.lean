@@ -33,7 +33,7 @@ same starts and the genesis root. -/
 private theorem goldilocksRun_truncH {ini : Fin sp.n → (goldilocksNode sp).State}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini) (b : Time) :
     Consensus.Goldilocks.Growing.GoldilocksRun proposer dg (Generic.truncH H b) tr ini where
-  toLocalRun := hrun.toLocalRun.truncH b
+  toLocalRun := Consensus.Goldilocks.Growing.LocalRun.truncH hrun.toLocalRun b
   vstart := hrun.vstart
   genesis_root_ok := hrun.genesis_root_ok
 

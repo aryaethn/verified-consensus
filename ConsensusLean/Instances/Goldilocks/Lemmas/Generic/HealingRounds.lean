@@ -1,14 +1,18 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Healing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.Kernel.ReplayRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.StoreCache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Common.StatementsBundle
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.FinalityPair
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -42,6 +46,237 @@ one height. The report-delivery spacing `t_{s+1} + 2Δ + ΔF ≤ t_{s+δt}` give
 -/
 
 namespace Consensus.Goldilocks.Generic
+
+private theorem selected_step_bits {gp : FG.FGParams} {ι : Type} {K : QuorumFamily ι gp.n}
+    (E : FGExecution gp K) {c : List E.Block} {s t : E.State} {B : E.Block}
+    (hr : E.replay c = some s) (ht : E.step s B = some t) :
+    ((E.view t).h = (E.view s).h ∧ ∀ v ∈ (E.view t).prog ∪ (E.view t).target,
+      v ∈ (E.view s).prog ∪ (E.view s).target ∨
+        ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) ∨
+    ((E.view t).h = (E.view s).h + 1 ∧ (E.view t).prog ∪ (E.view t).target = ∅ ∧
+      ∃ Q, (K.model (E.index s)).Q Q ∧ ∀ v ∈ Q,
+        v ∈ (E.view s).prog ∪ (E.view s).target ∨
+          ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) := by
+  classical
+  have hbits := Healing.foldl_processAtt_bits
+    { E.view s with s := (E.block B).slot } (E.block B).atts
+  have hsub := FG.ChainState.foldl_processAtt_target_subset
+    { E.view s with s := (E.block B).slot } (E.block B).atts (E.invariant hr).target_subset
+  rw [(E.step_sound _ _ _ ht).2.2]
+  obtain ⟨f, p, q, he⟩ := FG.ChainState.foldl_processAtt_eq
+    { E.view s with s := (E.block B).slot } (E.block B).atts
+  rw [he] at hbits hsub ⊢
+  dsimp only at hbits hsub ⊢
+  obtain ⟨F, hF, σ, rfl, -, hc⟩ := @FG.QuorumStep.heightEvents_cases gp.n
+    (K.model (E.index s)).Q (Classical.decPred _) gp.δt
+    { E.view s with s := (E.block B).slot, L := (E.block B).root, fin := f, prog := p, target := q }
+  dsimp only at hc
+  rcases hc with ⟨hj, he'⟩ | ⟨-, hp, he'⟩ | ⟨-, -, he'⟩ <;> rw [he']
+  · exact Or.inr ⟨rfl, by simp [FG.ChainState.advance], _,
+      ((FG.QuorumStep.justifies_iff _ _).1 hj).1,
+      fun v hv => hbits.2 v (Finset.mem_union_right _ hv)⟩
+  · exact Or.inr ⟨rfl, by simp [FG.ChainState.advance], _,
+      ((FG.QuorumStep.timesOut_iff _ _ _).1 hp).1,
+      fun v hv => hbits.2 v (Finset.mem_union_left _ hv)⟩
+  · exact Or.inl ⟨rfl, hbits.2⟩
+
+/-- Every height below a selected replay has an honest attestation on that
+replay, provided each actual pre-step quorum has an honest signer. The full
+execution state and its configuration are retained throughout induction. -/
+theorem honest_row_below_replay_with {P : Params} {ι : Type} {K : QuorumFamily ι P.n}
+    (E : FGExecution P.fg K) (V : Set (Fin P.n))
+    {c : List E.Block} {s : E.State} (hr : E.replay c = some s)
+    (hhonest : ∀ d B s, d ++ [B] <+: c → E.replay d = some s →
+      ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V)
+    {h : Nat} (h1 : 1 ≤ h) (hh : h < (E.view s).h) :
+    ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h := by
+  suffices key :
+      (∀ v ∈ (E.view s).prog ∪ (E.view s).target,
+        ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) ∧
+      (∀ h, 1 ≤ h → h < (E.view s).h →
+        ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h) from key.2 h h1 hh
+  apply E.replay_induction (P := fun c s =>
+    (∀ d B s, d ++ [B] <+: c → E.replay d = some s →
+      ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V) →
+    (∀ v ∈ (E.view s).prog ∪ (E.view s).target,
+      ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) ∧
+    (∀ h, 1 ≤ h → h < (E.view s).h →
+      ∃ B ∈ c, ∃ a ∈ (E.block B).atts, a.val ∈ V ∧ a.h = h)) ?_ ?_ hr hhonest
+  · intro _
+    rw [E.initial_view]
+    constructor
+    · simp [FG.ChainState.init]
+    · intro h h1 hh
+      simp only [FG.ChainState.init] at hh
+      omega
+  intro c s B t hc ih ht hhonest
+  have ih := ih (fun d X s hd hs => hhonest d X s
+    (hd.trans (List.prefix_append c [B])) hs)
+  have old : ∀ v, v ∈ (E.view s).prog ∪ (E.view s).target ∨
+      (∃ a ∈ (E.block B).atts, a.val = v ∧ a.h = (E.view s).h) →
+      ∃ W ∈ c ++ [B], ∃ a ∈ (E.block W).atts, a.val = v ∧ a.h = (E.view s).h := by
+    rintro v (hv | ⟨a, ha, hav, hah⟩)
+    · obtain ⟨W, hW, a, ha, hav, hah⟩ := ih.1 v hv
+      exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah⟩
+    · exact ⟨B, by simp, a, ha, hav, hah⟩
+  rcases selected_step_bits E hc ht with ⟨he, hbits⟩ | ⟨he, hnil, Q, hQ, hbits⟩
+  · refine ⟨fun v hv => he ▸ old v (hbits v hv), fun h h1 hh => ?_⟩
+    obtain ⟨W, hW, a, ha, hav, hah⟩ := ih.2 h h1 (he ▸ hh)
+    exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah⟩
+  · refine ⟨fun v hv => absurd hv (Finset.eq_empty_iff_forall_notMem.1 hnil v),
+      fun h h1 hh => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.1 (he ▸ hh) with hh | rfl
+    · obtain ⟨W, hW, a, ha, hav, hah⟩ := ih.2 h h1 hh
+      exact ⟨W, List.mem_append_left _ hW, a, ha, hav, hah⟩
+    · obtain ⟨v, hv, hvV⟩ := hhonest c B s ⟨[], by simp⟩ hc Q hQ
+      obtain ⟨W, hW, a, ha, hav, hah⟩ := old v (hbits v hv)
+      exact ⟨W, hW, a, ha, hav ▸ hvV, hah⟩
+
+/-- Crossing above a replayed entry height retains an honest row naming that entry's root.
+Only quorums tested before actual accepted steps need an honest signer. -/
+theorem honest_row_of_left_replay_with {P : Params} {ι : Type} {K : QuorumFamily ι P.n}
+    (E : FGExecution P.fg K) (V : Set (Fin P.n))
+    {c d : List E.Block} {s entry : E.State}
+    (hr : E.replay c = some s) (hd : d <+: c) (he : E.replay d = some entry)
+    (hhonest : ∀ p B pre, p ++ [B] <+: c → E.replay p = some pre →
+      ∀ Q, (K.model (E.index pre)).Q Q → ∃ v ∈ Q, v ∈ V)
+    (hlt : (E.view entry).h < (E.view s).h) :
+    ∃ W ∈ c, ∃ att ∈ (E.block W).atts,
+      att.val ∈ V ∧ att.h = (E.view entry).h ∧ att.T = (E.view entry).Th := by
+  classical
+  apply ReplayRows.row_of_left_replay E (fun a => a.val ∈ V) hr hd he ?_ hlt
+  intro p B pre post hprefix hp ht hh
+  obtain ⟨Q, hQ, rows⟩ := ReplayRows.selected_cross_rows E hp ht hh
+  obtain ⟨v, hv, hvV⟩ := hhonest p B pre hprefix hp Q hQ.quorum
+  obtain ⟨W, hW, a, ha, hav, hah, haT⟩ := rows v hv
+  exact ⟨W, hW, a, ha, hav ▸ hvV, hah, haT⟩
+
+/-- Extract the frontier row from an actual held chain replay. Only prefixes
+feeding an actual step need honest quorums, not the terminal installed configuration. -/
+theorem held_row_below_replay_with {P : Params} {ACP : Type} {ι : Type}
+    {K : QuorumFamily ι P.n} (E : FGExecution P.fg K) (st : Store P ACP)
+    (embed : NodeBlock P ACP → E.Block)
+    (hblock : ∀ B, E.block (embed B) = B.fgView)
+    {c : List (NodeBlock P ACP)} {s : E.State}
+    (hr : E.replay (c.map embed) = some s)
+    (hheld : ∀ B ∈ c, B ∈ st.tree) (V : Set (Fin P.n))
+    (hhonest : ∀ d B s, d ++ [B] <+: c.map embed → E.replay d = some s →
+      ∀ Q, (K.model (E.index s)).Q Q → ∃ v ∈ Q, v ∈ V)
+    {h : Nat} (h1 : 1 ≤ h) (hh : h < (E.view s).h) :
+    ∃ B ∈ st.tree, ∃ a ∈ B.fgPayload, a.val ∈ V ∧ a.h = h := by
+  obtain ⟨W, hW, a, ha, hav, hah⟩ := honest_row_below_replay_with E V hr hhonest h1 hh
+  obtain ⟨B, hB, rfl⟩ := List.mem_map.1 hW
+  rw [hblock] at ha
+  exact ⟨B, hheld B hB, a, ha, hav, hah⟩
+
+/-- A high report resets within its vote latency for a selected-law run.
+The report-to-attest schedule and native entry/replay suppliers are separate
+from the timed client argument. -/
+theorem reset_of_high_report_within_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    {g D : Time}
+    (hrows : ∀ y k att, y ∈ H (max (Healing.cutZ P g) (tr.time k)) →
+      tr.SignAt y k att → Healing.Growing.HZ tr H g + 1 < att.h →
+      ∃ Y ∈ (tr.state y k).fg.tree, ∃ a ∈ Y.fgPayload,
+        a.val ∈ H (max (Healing.cutZ P g) (tr.time k)) ∧
+        a.h = Healing.Growing.HZ tr H g + 1)
+    (hentry : ∀ y k C s, y ∈ H (tr.time k) → tr.CallAt y k (.fg (.attest C s)) →
+      ((tr.state y k).fg.σ ((tr.state y k).fg.σ C.root).Th).h =
+        ((tr.state y k).fg.σ C.root).h)
+    (hlat : VoteLatencyAt tr H D)
+    {y : Fin P.n} {i : Nat} {R : A.Blk}
+    (hyz : y ∈ H (max (Healing.cutZ P g) (tr.time i + D)))
+    (hR : ReportAt tr y i R)
+    (hh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y i).fg.σ R.root).h) :
+    ∃ a, Healing.Growing.IsReset tr H g a ∧ a ≤ tr.time i + D := by
+  obtain ⟨k, -, hk, C, s, hc, hCh, -, -⟩ :=
+    hlat.attests y i R hR (hrun.antitone (le_max_right _ _) hyz)
+  have hyk := hrun.antitone (max_le_max le_rfl hk) hyz
+  obtain ⟨a, ha, hat⟩ := reset_of_high_source_at_with hrun hwf hrows hyk hc
+    (hentry y k C s (hrun.antitone (le_max_right _ _) hyk) hc) (hh.trans hCh)
+  exact ⟨a, ha, hat.trans hk⟩
+
+/-- A selected proposal crosses the earlier round once historical rows have
+been placed in the actual accepted step. A higher parent already crosses it;
+otherwise honest supply pays the progress quorum. Replay and row delivery are
+native suppliers, not stock transition or cardinality assumptions. -/
+theorem round_cross_with {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+    (facts : SelectedQuorumFacts K tr H) (E : FGExecution P.fg K)
+    {s s' : E.State} {X : E.Block} (hstep : E.step s X = some s') {u : Time}
+    (hbudget : facts.LiveBudget (E.index s) u) {h : Nat}
+    (hparent : h ≤ (E.view s).h)
+    (hrows : h = (E.view s).h → ∀ v ∈ H u,
+      v ∈ ((E.block X).atts.foldl FG.ChainState.processAtt
+        { E.view s with s := (E.block X).slot }).prog)
+    (hage : h = (E.view s).h → (E.view s).ThSlot + P.fg.δt ≤ (E.block X).slot) :
+    h + 1 ≤ (E.view s').h := by
+  by_cases he : h = (E.view s).h
+  · rw [selected_cross_of_progress facts E hstep hbudget (hrows he) (hage he), he]
+  · rcases E.step_ThSlot hstep with hm | hm <;> omega
+
+/-- Historical rows already on the accepted parent's entry or placed in the
+proposal payload supply the selected round crossing. This is the native
+store-to-execution adapter; it preserves the actual step's index. -/
+theorem round_cross_at_with {P : Params} {A : NodeAC P} {ι : Type}
+    {K : QuorumFamily ι P.n} {tr : RunTrace A} {H : Time → Set (Fin P.n)}
+    (facts : SelectedQuorumFacts K tr H) (E : FGExecution P.fg K)
+    {s s' : E.State} {X : E.Block} (hstep : E.step s X = some s') {u : Time}
+    (hbudget : facts.LiveBudget (E.index s) u) {h : Nat}
+    (hparent : h ≤ (E.view s).h)
+    (hrows : h = (E.view s).h → ∀ v ∈ H u,
+      v ∈ (E.view s).prog ∨ ∃ a ∈ (E.block X).atts,
+        a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th)
+    (hage : h = (E.view s).h → (E.view s).ThSlot + P.fg.δt ≤ (E.block X).slot) :
+    h + 1 ≤ (E.view s').h := by
+  apply round_cross_with facts E hstep hbudget hparent ?_ hage
+  intro he v hv
+  exact Store.mem_foldl_prog_of (hrows he v hv)
+
+/-- Signed-row service delivers historical rows before a later actual own
+block cut under any selected law and event labels. No proposal-admission
+argument or FG quorum is needed for this timing step. -/
+theorem rows_delivered_service_at_with {P : Params} {A : NodeAC P}
+    {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+    {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+    {H : Time → Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
+    {ini : Fin P.n → A.State} {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    {g ΔF b v hold : Time}
+    (hrows : ∀ x i att, x ∈ H (tr.time i) → tr.SignAt x i att →
+      (∀ k ≤ i, tr.SignAt x k att → tr.time k = tr.time i → hold ≠ 0 →
+        x ∈ H (max (tr.time i) g + hold)) →
+      ∀ y j, y ∈ H (tr.time j) → tr.IsCall y j → tr.time j ≤ b →
+        tr.deadline y j (max (tr.time i) g) ΔF ≤ tr.time j →
+        ∃ k ≤ j, tr.ProcessAttAt y k att ∧
+          tr.time k < tr.deadline y k (max (tr.time i) g) ΔF)
+    (hhold : hold ≤ ΔF) (hnr : Healing.Growing.NoRestartAfter tr H (AC.gbar g))
+    (hv : AC.gbar g ≤ v) {p : Fin P.n} {kX : Nat} (hp : p ∈ H (tr.time kX))
+    (hcall : tr.IsCall p kX) (hvx : v + ΔF ≤ tr.time kX) (hkb : tr.time kX ≤ b)
+    {y : Fin P.n} {k : Nat} (hy : y ∈ H (tr.time k)) {att : FG.Att P.n}
+    (hsig : tr.SignAt y k att) (hk : tr.time k ≤ v) (hyX : y ∈ H (tr.time kX)) :
+    ∃ k' < kX, tr.ProcessAttAt p k' att := by
+  have hdl : ∀ j ≤ kX, tr.deadline p j (max (tr.time k) g) ΔF ≤ v + ΔF := by
+    intro j hj
+    have hd := Compose.deadline_le_of_restarts
+      (fun k' hk' hr => hnr p k' (hrun.antitone (hrun.time_mono (hk'.trans hj)) hp) hr)
+      (max (tr.time k) g) ΔF
+    have hg : max (tr.time k) g ≤ v := max_le hk ((le_max_left g 0).trans hv)
+    have := max_le hg hv
+    linarith
+  obtain ⟨k', hk', hproc, hlt⟩ := hrows y k att hy hsig
+    (fun _ _ _ _ _ => hrun.antitone (by
+      have hg : max (tr.time k) g ≤ v := max_le hk ((le_max_left g 0).trans hv)
+      linarith) hyX) p kX hp hcall hkb
+    (by linarith [hdl kX le_rfl])
+  refine ⟨k', lt_of_le_of_ne hk' (fun he => ?_), hproc⟩
+  subst he
+  linarith only [hdl k' le_rfl, hlt, hvx]
 
 /-! ## Leaves 8 and 9, warm proposals in a frame window -/
 
@@ -386,5 +621,347 @@ theorem round_of_warm_at_of_healing {hold : Time} (O : ACHealing A sg runs hold)
   · exact Or.inr ⟨R, hhx R hRd, y, i, hyi, hBy, hRy, hh⟩
 
 end WarmRound
+
+section SelectedLocks
+
+variable {P : Params} {A : NodeAC P} {horizon : Time} {tr : RunTrace A}
+  {H : Time → Set (Fin P.n)}
+  {law : OnBlockLaw P A.Payload} {labels : RunTrace.EventLabels A}
+  {proposer : Nat → Fin P.n} {dg : Digest (List (FG.Att P.n)) A.Payload}
+  {sg : A.Msg → Fin P.n} {ini : Fin P.n → A.State}
+  {ownOrigin : Fin P.n → Nat → A.Blk → Prop}
+
+/-- A selected finality pair retains a held justification witness. -/
+theorem selected_finalityPair_justified
+    (G : HeldStoreGeometry horizon tr H)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
+    {W : A.Blk} (hW : W ∈ (tr.state y i).fg.tree) {Λ : FG.Record} {p : Nat × Nat}
+    (hp : Λ.finalityPair ((tr.state y i).fg.σ W.root) = some p) :
+    ∃ B ∈ (tr.state y i).fg.tree,
+      ((tr.state y i).fg.σ B.root).hj = p.1 ∧ ((tr.state y i).fg.σ B.root).J = p.2 := by
+  unfold FG.Record.finalityPair at hp
+  split_ifs at hp
+  · cases hp
+    exact ⟨W, hW, rfl, rfl⟩
+  · rcases FG.Record.foldl_newest_mem_or_initial hp with h' | h'
+    · cases h'
+    · exact G.pending_justified y i t ht htb hle hy W hW p (List.mem_filter.1 h').1
+
+/-- A successful selected signing justifies its finality pair in its own held tree. -/
+theorem selected_signed_fin_justified
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    {y : Fin P.n} {k : Nat} {C : A.Blk} {att : FG.Att P.n}
+    (hy : y ∈ H (tr.time k)) (hkb : tr.time k ≤ horizon)
+    (hc : tr.CallAt y k (.fg (.attest C (some att))))
+    (hC : C ∈ (tr.state y k).fg.tree)
+    {h r : Nat} (hfin : att.fin = some (h, r)) :
+    ∃ B ∈ (tr.state y k).fg.tree,
+      ((tr.state y k).fg.σ B.root).hj = h ∧ ((tr.state y k).fg.σ B.root).J = r := by
+  have ht := hrun.time_nonneg k
+  have hle : ∀ q < k, tr.time q ≤ tr.time k := fun _ hq => hrun.time_mono hq.le
+  obtain ⟨⟨E, hE, hEr, _⟩, _⟩ := G.entry y k (tr.time k) ht hkb hle hy C hC
+  have hcl := (hrun.cutLaw y k _ hc hy).1
+  change (tr.state y k).record.createAtt y ((tr.state y k).fg.σ
+    ((tr.state y k).fg.σ C.root).Th) = some (att, _) at hcl
+  obtain ⟨_, _, _, _, hfp, _⟩ := FG.Record.createAtt_some hcl
+  rw [← hEr] at hfp
+  exact selected_finalityPair_justified G ht hkb hle hy hE (hfp.symm.trans hfin)
+
+/-- A selected record lock comes from a strictly earlier held justification. -/
+theorem selected_lock_justified_before
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t)
+    {h r : Nat} (hl : (tr.state y i).record.lock h = some r) :
+    ∃ k < i, ∃ B ∈ (tr.state y k).fg.tree,
+      ((tr.state y k).fg.σ B.root).hj = h ∧ ((tr.state y k).fg.σ B.root).J = r := by
+  obtain ⟨k, hk, att, ⟨C, hc⟩, hfin⟩ :=
+    (client_record_origin_with hrun ht hy h r i hle).2 hl
+  have hyk := hrun.antitone (hle k hk) hy
+  have hkb := (hle k hk).trans htb
+  exact ⟨k, hk, selected_signed_fin_justified G hrun hyk hkb hc
+    (hsource y k C att hyk hkb hc) hfin⟩
+
+/-- Final-cache ancestry and maximality bound every selected client lock. -/
+theorem selected_hj_ge_of_lock
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t)
+    (hfinal : ∀ B ∈ (tr.state y i).fg.tree,
+      (tr.state y i).fg.hj < ((tr.state y i).fg.σ B.root).h →
+        (tr.state y i).fg.Anc (tr.state y i).fg.F B)
+    {h r : Nat} (hl : (tr.state y i).record.lock h = some r) :
+    h ≤ (tr.state y i).fg.hj := by
+  obtain ⟨k, hk, B, hBk, hBh, _⟩ :=
+    selected_lock_justified_before G hrun hsource ht htb hle hy hl
+  have hB := G.tree_mono y i t ht htb hle hy k hk.le hBk
+  have he := G.shared_state y k t y i t ht htb (fun q hq => hle q (hq.trans hk)) hy
+    ht htb hle hy B hBk hB
+  rw [he] at hBh
+  by_contra hn
+  have hchain := (G.chain y i t ht htb hle hy B hB).2.1
+  have hFB := hfinal B hB (by omega)
+  obtain ⟨X, hX, hXr, hXB, hcase⟩ := G.J_entry y i t ht htb hle hy B hB
+  have hsub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun W hW => ⟨y, i, t, ht, hle, hy, hW⟩
+  have hstorecoh : Coherent (tr.state y i).fg.tree := Coherent.mono hsub hcoh
+  rcases hcase with ⟨_, hzero⟩ | ⟨hXh, _⟩
+  · omega
+  rcases Anc.total hstorecoh hFB hXB with hFX | hXF
+  · have := G.jmax y i t ht htb hle hy B hB X hX hXr hFX
+    omega
+  · obtain ⟨hF, _, hFJ, _⟩ := G.cache y i t ht htb hle hy
+    have hgen := (G.genesis y i t ht htb hle hy).2.2.2.2
+    have hFh := (G.height y i t ht htb hle hy _ _ hFJ).1
+    rcases G.J_self_entry y i t ht htb hle hy with ⟨he, _⟩ | ⟨hh, _⟩
+    · have hFg := Anc.antisymm hstorecoh (he ▸ hFJ) (hgen _ hF)
+      have := G.jmax y i t ht htb hle hy B hB X hX hXr (hFg ▸ hgen X hX)
+      omega
+    · have hXFh := (G.height y i t ht htb hle hy _ _ hXF).1
+      omega
+
+/-- A lock at the selected cache's justified height names its justified root. -/
+theorem selected_lock_root_eq_J
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t)
+    (hjust : ∀ B ∈ (tr.state y i).fg.tree, ∀ D ∈ (tr.state y i).fg.tree,
+      ((tr.state y i).fg.σ B.root).hj = ((tr.state y i).fg.σ D.root).hj →
+        ((tr.state y i).fg.σ B.root).J = ((tr.state y i).fg.σ D.root).J)
+    {h r : Nat} (hl : (tr.state y i).record.lock h = some r)
+    (hj : (tr.state y i).fg.hj = h) : r = (tr.state y i).fg.J.root := by
+  obtain ⟨k, hk, B, hBk, hBh, hBr⟩ :=
+    selected_lock_justified_before G hrun hsource ht htb hle hy hl
+  have hB := G.tree_mono y i t ht htb hle hy k hk.le hBk
+  have he := G.shared_state y k t y i t ht htb (fun q hq => hle q (hq.trans hk)) hy
+    ht htb hle hy B hBk hB
+  rw [he] at hBh hBr
+  obtain ⟨_, _, _, ⟨D, hD, hDJ, hDh⟩, _⟩ := G.cache y i t ht htb hle hy
+  exact hBr.symm.trans ((hjust B hB D hD (by omega)).trans hDJ)
+
+/-- Kind F frees the selected source lock; kind J permits only its entry root. -/
+theorem selected_lock_free_or_entry_of_frame
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t)
+    (hfinal : ∀ B ∈ (tr.state y i).fg.tree,
+      (tr.state y i).fg.hj < ((tr.state y i).fg.σ B.root).h →
+        (tr.state y i).fg.Anc (tr.state y i).fg.F B)
+    (hjust : ∀ B ∈ (tr.state y i).fg.tree, ∀ D ∈ (tr.state y i).fg.tree,
+      ((tr.state y i).fg.σ B.root).hj = ((tr.state y i).fg.σ D.root).hj →
+        ((tr.state y i).fg.σ B.root).J = ((tr.state y i).fg.σ D.root).J)
+    {C E : A.Blk} {h : Nat} (hC : C ∈ (tr.state y i).fg.tree)
+    (hCh : ((tr.state y i).fg.σ C.root).h = h)
+    (hETh : ((tr.state y i).fg.σ E.root).Th = E.root)
+    (hEh : ((tr.state y i).fg.σ E.root).h = h)
+    (hEC : (tr.state y i).fg.Anc E C)
+    (hkind : (tr.state y i).fg.hj < h ∨
+      ((tr.state y i).fg.hj = h ∧ (tr.state y i).fg.Anc (tr.state y i).fg.J C)) :
+    (tr.state y i).record.lock h = none ∨
+      (tr.state y i).record.lock h = some E.root := by
+  rcases hl : (tr.state y i).record.lock h with _ | r
+  · exact Or.inl rfl
+  right
+  have hbound := selected_hj_ge_of_lock G hrun hcoh hsource ht htb hle hy hfinal hl
+  rcases hkind with hlt | ⟨hj, hJC⟩
+  · omega
+  have hr := selected_lock_root_eq_J G hrun hsource ht htb hle hy hjust hl hj
+  have hpos := (G.chain y i t ht htb hle hy C hC).1
+  have hJh : ((tr.state y i).fg.σ (tr.state y i).fg.J.root).h = h ∧
+      ((tr.state y i).fg.σ (tr.state y i).fg.J.root).Th = (tr.state y i).fg.J.root := by
+    rcases G.J_self_entry y i t ht htb hle hy with ⟨_, hz⟩ | ⟨hh, hTh⟩
+    · omega
+    · exact ⟨hh.trans hj, hTh⟩
+  have h1 := (G.height y i t ht htb hle hy _ _ hJC).2 (hCh.trans hJh.1.symm)
+  have h2 := (G.height y i t ht htb hle hy _ _ hEC).2 (hCh.trans hEh.symm)
+  rw [hJh.2] at h1
+  rw [hETh] at h2
+  exact congrArg some (hr.trans (h1.symm.trans h2))
+
+/-- Actual ancestry, frame kind and no advance produce the call-specific entry premise. -/
+theorem selected_entry_of_attest
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    {c T : Time} {hfront : Nat}
+    (hna : ∀ v j att, v ∈ H (max c (tr.time j)) → tr.SignAt v j att →
+      tr.time j < T → att.h ≤ hfront)
+    {y : Fin P.n} {k : Nat} {C B : A.Blk}
+    (hyc : y ∈ H (max c (tr.time k))) (hkb : tr.time k ≤ horizon)
+    (hkT : tr.time k < T) (hCm : C ∈ (tr.state y k).fg.tree)
+    (hBC : Anc (tr.HonestBlocksAt H) B C)
+    (hfinal : ∀ W ∈ (tr.state y k).fg.tree,
+      (tr.state y k).fg.hj < ((tr.state y k).fg.σ W.root).h →
+        (tr.state y k).fg.Anc (tr.state y k).fg.F W)
+    (hjust : ∀ W ∈ (tr.state y k).fg.tree, ∀ D ∈ (tr.state y k).fg.tree,
+      ((tr.state y k).fg.σ W.root).hj = ((tr.state y k).fg.σ D.root).hj →
+        ((tr.state y k).fg.σ W.root).J = ((tr.state y k).fg.σ D.root).J)
+    (hkind : ((tr.state y k).fg.σ C.root).h = ((tr.state y k).fg.σ B.root).h →
+      ((tr.state y k).fg.σ B.root).h = hfront ∨
+      (tr.state y k).fg.hj < ((tr.state y k).fg.σ B.root).h ∨
+      ((tr.state y k).fg.hj = ((tr.state y k).fg.σ B.root).h ∧
+        (tr.state y k).fg.Anc (tr.state y k).fg.J C))
+    (heq : ((tr.state y k).fg.σ B.root).h = ((tr.state y k).fg.σ C.root).h) :
+    ∃ E : A.Blk,
+      ((tr.state y k).fg.σ C.root).Th = E.root ∧
+      ((tr.state y k).fg.σ E.root).h = ((tr.state y k).fg.σ B.root).h ∧
+      ((tr.state y k).fg.σ E.root).Th = E.root ∧
+      E.root = ((tr.state y k).fg.σ B.root).Th ∧
+      ((tr.state y k).record.lock ((tr.state y k).fg.σ B.root).h = none ∨
+        (tr.state y k).record.lock ((tr.state y k).fg.σ B.root).h = some E.root) := by
+  have ht := hrun.time_nonneg k
+  have hle : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => hrun.time_mono hq.le
+  have hy := hrun.antitone (le_max_right _ _) hyc
+  have hBCs := G.lift_anc y k (tr.time k) ht hkb hle hy B C hBC hCm
+  obtain ⟨⟨E, _, hEr, hEC, hEh, hETh⟩, _⟩ :=
+    G.entry y k (tr.time k) ht hkb hle hy C hCm
+  have hEself := hETh.trans hEr.symm
+  refine ⟨E, hEr.symm, hEh.trans heq.symm, hEself,
+    hEr.trans ((G.height y k (tr.time k) ht hkb hle hy B C hBCs).2 heq.symm), ?_⟩
+  rcases hkind heq.symm with hHZ | hk
+  · rw [hHZ]
+    exact Or.inl (lock_none_of_noAdvance_at_with hrun hwf hna ht hle hyc hkT)
+  · exact selected_lock_free_or_entry_of_frame G hrun hcoh hsource ht hkb hle hy
+      hfinal hjust hCm heq.symm hEself (hEh.trans heq.symm) hEC hk
+
+/-- The selected row-or-high consumer derives its entry and lock premise at the call. -/
+theorem selected_row_or_high_of_attest
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    {c T : Time} {hfront : Nat}
+    (hna : ∀ v j att, v ∈ H (max c (tr.time j)) → tr.SignAt v j att →
+      tr.time j < T → att.h ≤ hfront)
+    {y : Fin P.n} {k : Nat} {C B : A.Blk} {signed : Option (FG.Att P.n)}
+    (hyc : y ∈ H (max c (tr.time k))) (hkb : tr.time k ≤ horizon)
+    (hc : tr.CallAt y k (.fg (.attest C signed)))
+    (hkT : tr.time k < T) (hCm : C ∈ (tr.state y k).fg.tree)
+    (hBC : Anc (tr.HonestBlocksAt H) B C)
+    (hfinal : ∀ W ∈ (tr.state y k).fg.tree,
+      (tr.state y k).fg.hj < ((tr.state y k).fg.σ W.root).h →
+        (tr.state y k).fg.Anc (tr.state y k).fg.F W)
+    (hjust : ∀ W ∈ (tr.state y k).fg.tree, ∀ D ∈ (tr.state y k).fg.tree,
+      ((tr.state y k).fg.σ W.root).hj = ((tr.state y k).fg.σ D.root).hj →
+        ((tr.state y k).fg.σ W.root).J = ((tr.state y k).fg.σ D.root).J)
+    (hkind : ((tr.state y k).fg.σ C.root).h = ((tr.state y k).fg.σ B.root).h →
+      ((tr.state y k).fg.σ B.root).h = hfront ∨
+      (tr.state y k).fg.hj < ((tr.state y k).fg.σ B.root).h ∨
+      ((tr.state y k).fg.hj = ((tr.state y k).fg.σ B.root).h ∧
+        (tr.state y k).fg.Anc (tr.state y k).fg.J C)) :
+    B ∈ (tr.state y k).fg.tree ∧ C ∈ (tr.state y k).fg.tree ∧
+      ((∃ j att, y ∈ H (tr.time j) ∧ tr.SignAt y j att ∧ tr.time j ≤ tr.time k ∧
+        att.h = ((tr.state y k).fg.σ B.root).h ∧
+        att.T = ((tr.state y k).fg.σ B.root).Th) ∨
+        ((tr.state y k).fg.σ B.root).h < ((tr.state y k).fg.σ C.root).h) := by
+  have ht := hrun.time_nonneg k
+  have hle : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => hrun.time_mono hq.le
+  have hy := hrun.antitone (le_max_right _ _) hyc
+  have hBCs := G.lift_anc y k (tr.time k) ht hkb hle hy B C hBC hCm
+  have hBm : B ∈ (tr.state y k).fg.tree := by
+    by_cases he : B = C
+    · exact he ▸ hCm
+    · exact (Anc.mem hBCs he).1
+  exact row_or_high_of_attest_at_with hrun hy hc hBm hCm
+    (G.height y k (tr.time k) ht hkb hle hy B C hBCs).1
+    (selected_entry_of_attest G hrun hcoh hsource hwf hna hyc hkb hkT hCm hBC
+      hfinal hjust hkind)
+
+/-- Selected certificate crossing and historical signing safety supply both store comparisons
+needed by the lock port. The budget time can be later than the observation. -/
+theorem selected_lock_store_safety
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {ι : Type} {K : QuorumFamily ι P.n}
+    (facts : SelectedQuorumFacts K tr H) (crossing : SelectedCrossingFacts facts)
+    {y : Fin P.n} {i : Nat} {t d : Time}
+    (ht : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t) (htd : t ≤ d)
+    (hth : ∀ bound ∈ tr.observationHorizon, t ≤ bound)
+    (hbudget : ∀ cfg Q root j, facts.Counted y i cfg Q root j → facts.LiveBudget cfg d) :
+    (∀ W ∈ (tr.state y i).fg.tree,
+      (tr.state y i).fg.hj < ((tr.state y i).fg.σ W.root).h →
+        (tr.state y i).fg.Anc (tr.state y i).fg.F W) ∧
+    (∀ W ∈ (tr.state y i).fg.tree, ∀ D ∈ (tr.state y i).fg.tree,
+      ((tr.state y i).fg.σ W.root).hj = ((tr.state y i).fg.σ D.root).hj →
+        ((tr.state y i).fg.σ W.root).J = ((tr.state y i).fg.σ D.root).J) := by
+  have hsafe := held_atts_safe_at_fromWith hrun hinput ht hle hy ht hle hy htd htd
+  obtain ⟨hF, _, _, _, _, _, hcarrier⟩ := G.cache y i t ht htb hle hy
+  exact ⟨fun _ hW hlt => cache_F_anc_with facts crossing ht hle hy ht hle hy
+      hth hth hbudget hbudget hsafe hcoh hF hcarrier hW hlt,
+    fun _ hW _ hD he => justified_root_eq_with facts crossing ht hle hy ht hle hy
+      hth hth hbudget hbudget hsafe hW hD he⟩
+
+/-- The actual selected attest call gives a row or a higher source using selected certificate
+budgets and historical safety, without assuming its lock or entry conclusion. -/
+theorem selected_row_or_high_of_attest_safe
+    (G : HeldStoreGeometry horizon tr H)
+    (hrun : Growing.LocalRunWith law labels proposer dg H sg tr ini ownOrigin)
+    (hcoh : Coherent (tr.HonestBlocksAt H))
+    (hsource : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
+      tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree)
+    (hwf : ∀ y k att, y ∈ H (tr.time k) → tr.SignAt y k att → att.WellFormed)
+    (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+      tr.CallAt v j (.fg (.attest src (some a))) →
+      let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+      1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+    {ι : Type} {K : QuorumFamily ι P.n}
+    (facts : SelectedQuorumFacts K tr H) (crossing : SelectedCrossingFacts facts)
+    {c T d : Time} {hfront : Nat}
+    (hna : ∀ v j att, v ∈ H (max c (tr.time j)) → tr.SignAt v j att →
+      tr.time j < T → att.h ≤ hfront)
+    {y : Fin P.n} {k : Nat} {C B : A.Blk} {signed : Option (FG.Att P.n)}
+    (hyc : y ∈ H (max c (tr.time k))) (hkb : tr.time k ≤ horizon)
+    (hkd : tr.time k ≤ d)
+    (hkh : ∀ bound ∈ tr.observationHorizon, tr.time k ≤ bound)
+    (hbudget : ∀ cfg Q root j, facts.Counted y k cfg Q root j → facts.LiveBudget cfg d)
+    (hc : tr.CallAt y k (.fg (.attest C signed)))
+    (hkT : tr.time k < T) (hCm : C ∈ (tr.state y k).fg.tree)
+    (hBC : Anc (tr.HonestBlocksAt H) B C)
+    (hkind : ((tr.state y k).fg.σ C.root).h = ((tr.state y k).fg.σ B.root).h →
+      ((tr.state y k).fg.σ B.root).h = hfront ∨
+      (tr.state y k).fg.hj < ((tr.state y k).fg.σ B.root).h ∨
+      ((tr.state y k).fg.hj = ((tr.state y k).fg.σ B.root).h ∧
+        (tr.state y k).fg.Anc (tr.state y k).fg.J C)) :
+    B ∈ (tr.state y k).fg.tree ∧ C ∈ (tr.state y k).fg.tree ∧
+      ((∃ j att, y ∈ H (tr.time j) ∧ tr.SignAt y j att ∧ tr.time j ≤ tr.time k ∧
+        att.h = ((tr.state y k).fg.σ B.root).h ∧
+        att.T = ((tr.state y k).fg.σ B.root).Th) ∨
+        ((tr.state y k).fg.σ B.root).h < ((tr.state y k).fg.σ C.root).h) := by
+  have ht := hrun.time_nonneg k
+  have hle : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => hrun.time_mono hq.le
+  have hy := hrun.antitone (le_max_right _ _) hyc
+  obtain ⟨hfinal, hjust⟩ := selected_lock_store_safety G hrun hcoh hinput facts crossing
+    ht hkb hle hy hkd hkh hbudget
+  exact selected_row_or_high_of_attest G hrun hcoh hsource hwf hna hyc hkb hc hkT
+    hCm hBC hfinal hjust hkind
+
+end SelectedLocks
 
 end Consensus.Goldilocks.Generic

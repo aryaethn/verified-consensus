@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Defs
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
-public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Results
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.HeldSafety
 
 public section

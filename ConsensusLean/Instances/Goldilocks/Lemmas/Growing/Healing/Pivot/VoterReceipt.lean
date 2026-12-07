@@ -50,7 +50,8 @@ theorem raw_writer_voterBlockTree_before_at
       Anc (tr.HonestBlocksAt H) ell.frame.F D →
       ∃ k ≤ j, tr.projAC.AcceptAt y k D ∧ tr.time k < AC.gbar g + 2 * sp.Δ := by
     intro x q D hxq hq hqt y j ell hyj hcall hlate _ hFD
-    exact hp.run.toLocalRun.acCatchAt hp.catchUp hxq hq hqt hyj hcall hlate hFD
+    exact Consensus.Goldilocks.Growing.LocalRun.acCatchAt hp.run.toLocalRun
+      hp.catchUp hxq hq hqt hyj hcall hlate hFD
   apply AC.Growing.raw_writer_voterBlockTree_window_before_at
     hp.committee_pos hac.localRun hac.vstart hsvc hcatchAC
     hx hy hwriter hBC hc (by omega) le_rfl ?_ hF

@@ -564,7 +564,7 @@ theorem armed_first_update_at
     have hqs := (AC.ts_lt_iff sp).2 (show (q : Int) < s by exact_mod_cast hq₂)
     have hwk : w ∈ H (tr.time k) := hrun.antitone (hm hk.le) hwc
     have hFk : Anc (tr.HonestBlocksAt H) (tr.state w k).fg.F C :=
-      (hrun.toLocalRun.finalized_mono hwc hk.le).trans hFC
+      (Consensus.Goldilocks.Growing.LocalRun.finalized_mono hrun.toLocalRun hwc hk.le).trans hFC
     obtain ⟨-, R, hR, hCR, -⟩ := update_result_extends_origin_at hrun hnc hKB hinv hsync hC hwk
       (by omega) hu' (by linarith) (hfbu hu' (by linarith)) hFk
     exact ⟨R, hR, hCR.mono (frameIn_at hrun hnc hwk hu'.1).2⟩

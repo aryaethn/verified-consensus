@@ -276,16 +276,27 @@ theorem SleepyServiceBefore.mono {ΔF b b' : Time} (h : SleepyServiceBefore tr H
     fun x i B hx hB h0 y j hy hc hd hdj ha => h.relay x i B hx hB h0 y j hy hc (hd.trans hb) hdj ha⟩
 
 /-- **The service from genesis is the service from `0`**, with a vacuous catch-up: every cut is
+at a time `≥ 0` (over selected execution). -/
+theorem SleepyServiceBefore.toFrom_with {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
+    {proposer : Nat → Fin sp.n} {ini}
+    (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    {ΔF b : Time}
+    (h : SleepyServiceBefore tr H ΔF b) : SleepyServiceFrom tr H ΔF 0 0 b :=
+  ⟨h.deltaF, le_rfl, fun x i v hx hv _ => h.message x i v hx hv (run.time_nonneg i),
+    fun x i B hx hB _ => h.acRelay x i B hx hB (run.time_nonneg i),
+    fun x i B hx hB _ => h.relay x i B hx hB (run.time_nonneg i),
+    fun _ i _ _ _ hi => absurd hi (not_lt.2 (run.time_nonneg i)),
+    fun _ i _ _ _ hi => absurd hi (not_lt.2 (run.time_nonneg i))⟩
+
+/-- **The service from genesis is the service from `0`**, with a vacuous catch-up: every cut is
 at a time `≥ 0`. -/
 theorem SleepyServiceBefore.toFrom {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
     {proposer : Nat → Fin sp.n} {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {ΔF b : Time}
     (h : SleepyServiceBefore tr H ΔF b) : SleepyServiceFrom tr H ΔF 0 0 b :=
-  ⟨h.deltaF, le_rfl, fun x i v hx hv _ => h.message x i v hx hv (hrun.time_nonneg i),
-    fun x i B hx hB _ => h.acRelay x i B hx hB (hrun.time_nonneg i),
-    fun x i B hx hB _ => h.relay x i B hx hB (hrun.time_nonneg i),
-    fun _ i _ _ _ hi => absurd hi (not_lt.2 (hrun.time_nonneg i)),
-    fun _ i _ _ _ hi => absurd hi (not_lt.2 (hrun.time_nonneg i))⟩
+  h.toFrom_with hrun
 
 /-! ### The per-node fields at a cut -/
 

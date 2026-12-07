@@ -17,8 +17,10 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Core
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeDeliveryOrigin
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
-import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.DeadlineWake
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.DeadlineWake
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Holding
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ProcessingCut
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.OwnReleaseProcessing
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.HeldRefusal
@@ -62,16 +64,8 @@ theorem service_at_processing_cut (hr : Growing.LocalRun proposer dg H sg tr ini
       ∃ k ≤ j, tr.IsCall y k ∧ processed k ∧ tr.time k < tr.deadline y j τ Δ)
     {j : Nat} (hy : y ∈ H (tr.time j)) (hj : tr.IsCall y j) (hs : inScope j)
     (hd : tr.deadline y j τ Δ ≤ tr.time j) :
-    ∃ k ≤ j, processed k ∧ tr.time k < tr.deadline y k τ Δ := by
-  induction j using Nat.strong_induction_on with
-  | h j ih =>
-    obtain ⟨k, hkj, hc, hp, ht⟩ := step j hy hj hs hd
-    by_cases hk : tr.time k < tr.deadline y k τ Δ
-    · exact ⟨k, hkj, hp, hk⟩
-    · have hkj' : k < j := lt_of_le_of_ne hkj (by rintro rfl; exact hk ht)
-      obtain ⟨l, hl, hl', hlt⟩ := ih k hkj' (hr.antitone (hr.time_mono hkj) hy) hc
-        (earlier hkj hy hs) (le_of_not_gt hk)
-      exact ⟨l, hl.trans hkj, hl', hlt⟩
+    ∃ k ≤ j, processed k ∧ tr.time k < tr.deadline y k τ Δ :=
+  service_at_processing_cut_of_time_mono hr.time_mono hr.antitone earlier step hy hj hs hd
 
 end Consensus.Goldilocks.RunTrace
 
@@ -123,15 +117,10 @@ theorem publication_held_before_deadline
     (hy : y ∈ honestKeysAt rho ((simTrace e rho).time j)) (hj : (simTrace e rho).IsCall y j)
     (hσ : 0 ≤ σ) (hb : (simTrace e rho).deadline y j σ p.Δ ≤ b)
     (hd : (simTrace e rho).deadline y j σ p.Δ ≤ (simTrace e rho).time j) :
-    ∃ d, rho.log.Held rho.point (rho.key y) o d ∧ d < (simTrace e rho).deadline y j σ p.Δ := by
-  obtain ⟨a, ha, heq, hw⟩ := deadline_awake_interval hr hy hj hσ p.Δ
-  rw [heq] at hb hd ⊢
-  have hslack : a + E.ΔAC - 1 < a + p.Δ := by linarith
-  have hdb := hslack.le.trans hb
-  have hdh := hdb.trans hbh
-  have hdj := hslack.le.trans hd
-  exact ⟨_, hnet a ha hdb hdh (not_faulty_of_mem_honestKeysAt hy hdj hdh)
-    (fun u hau hud => hw u hau (hud.trans hdj)), hslack⟩
+    ∃ d, rho.log.Held rho.point (rho.key y) o d ∧ d < (simTrace e rho).deadline y j σ p.Δ :=
+  CommLog.held_before_deadline_of_awake hΔ hbh hnet
+    (fun _ hdj hdh => not_faulty_of_mem_honestKeysAt hy hdj hdh)
+    (deadline_awake_interval hr hy hj hσ p.Δ) hb hd
 
 /-- The holding step before the stop, keeping the original send time. -/
 theorem publication_held_before_syncUntil

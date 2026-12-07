@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Premises
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Transfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
@@ -9,6 +10,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Order
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Count
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -66,13 +70,8 @@ theorem faults_lt_voters {ini} (hrun : Growing.GoldilocksRun proposer dg H tr in
     {b : Time} {σ₀ : Nat} (hBK : CommitteeBoundsFrom tr H K σ₀ b) {s : Nat} {d : Time}
     (hs : σ₀ ≤ s) (h1 : sp.ts s + sp.Δ ≤ d) (hdb : d ≤ b) (h6 : d ≤ sp.ts s + 6 * sp.Δ) :
     (K.committee s ∩ (H d)ᶜ).ncard < (VotersAt tr H s d).ncard := by
-  refine (hBK.slotK s d hs h1 hdb h6).trans_le
-    (Set.ncard_le_ncard (fun y ⟨hyK, hyH, hyw⟩ => ?_) (Set.toFinite _))
-  obtain ⟨hw, hj⟩ := (mem_awakeJoined_projAC hrun).1 hyw
-  have hy := hrun.antitone h1 hyH
-  obtain ⟨k, e, hv, hs, -⟩ := vote_of_awake_joined_at hrun hnc hy
-    (mayVote_of_committee hKB.hGate (ts_add_delta_nonneg _) hy hyK) hw hj
-  exact votersAt_iff.2 ⟨hyH, k, e, hv, hs⟩
+  exact SleepyKernel.faults_lt_voters hrun stock_tickCalendar
+    (goldilocks_ac_projection_from hrun hnc) hKB hBK hs h1 hdb h6
 
 /-- **An origin within `b` has a supporter honest at its vote**: a slot-`s` vote at a time `≤ b`
 whose head extends it, for a label `s ≥ σ₀` whose service is available (`a ≤ t_s`). A result's
@@ -87,80 +86,9 @@ theorem honest_supporter_at
     (hBK : CommitteeBoundsFrom tr H K σ₀ b) {C : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat}
     (hs : σ₀ ≤ s) (ha : a ≤ sp.ts s) (hC : OriginWithin tr H C s b) :
     ∃ x j e, HVoteAt tr H x j e ∧ tr.time j ≤ b ∧ e.msg.slot = s ∧
-      AC.VoteExtends (tr.HonestBlocksAt H) e.msg C := by
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  obtain ⟨X, i₀, CV, hX, hi₀, hR | hO⟩ := originWithin_iff.1 hC
-  · have hd := hrun.time_nonneg i₀
-    have hm := hrun.time_mono
-    have hmaj := AC.result_majority hR
-    obtain ⟨ℓX, hu, -, hCV⟩ := hR
-    have ht₀ : tr.time i₀ = sp.ts s + 6 * sp.Δ := hu.2.2.1
-    have hJ : (K.committee s ∩ (H (tr.time i₀))ᶜ).ncard < (K.committee s ∩
-        {y | y ∈ H (tr.time i₀) ∧ tr.projAC.awake y (sp.ts s + sp.Δ) ∧
-          AC.JoinedAt tr.projAC y (sp.ts s + sp.Δ)}).ncard :=
-      hBK.slotK s (tr.time i₀) hs (by rw [ht₀]; linarith) hi₀ ht₀.le
-    have hsvc := hsync.acWindow_upTo hrun hd
-    have hJV : K.committee s ∩ {y | y ∈ H (tr.time i₀) ∧ tr.projAC.awake y (sp.ts s + sp.Δ) ∧
-        AC.JoinedAt tr.projAC y (sp.ts s + sp.Δ)} ⊆
-        AC.voters {v | v ∈ (tr.projAC.state X i₀).pool s} := fun y ⟨hyK, hyH, hyw⟩ => by
-      obtain ⟨hw, hj⟩ := (mem_awakeJoined_projAC hrun).1 hyw
-      have h := awake_participant_window_before (hrun.upTo hd) (hnc.upTo _) hsvc ha hX
-        (by rw [RunTrace.upTo_projAC]; exact (AC.upTo_updateAt hm).mpr ⟨le_rfl, hu⟩)
-        (le_min hi₀ le_rfl) hyH (mayVote_upTo hrun (mayVote_of_committee hKB.hGate hd hyH hyK))
-        ⟨hw, by rw [ht₀]; linarith⟩ (joinedAt_upTo hj)
-      rwa [RunTrace.upTo_projAC, projAC_upTo_state hrun le_rfl] at h
-    have hSV : {w | ∃ v ∈ CV, v.val = w} ⊆ AC.voters {v | v ∈ (tr.projAC.state X i₀).pool s} := by
-      rintro w ⟨v, hv, rfl⟩
-      rw [hCV] at hv
-      exact ⟨v, hv.1, rfl⟩
-    have hSK : {w | ∃ v ∈ CV, v.val = w} ⊆ K.committee s := by
-      rintro w ⟨v, hv, rfl⟩
-      rw [hCV] at hv
-      exact hKB.hP.1 _ X hX i₀ (fun k hk => hm hk.le) s v hv.1
-    obtain ⟨w, ⟨v, hv, rfl⟩, hwH⟩ :
-        ∃ w ∈ {w | ∃ v ∈ CV, v.val = w}, w ∈ H (tr.time i₀) := by
-      by_contra hno'
-      have hno : ∀ w ∈ {w | ∃ v ∈ CV, v.val = w}, w ∉ H (tr.time i₀) :=
-        fun w hw hwH => hno' ⟨w, hw, hwH⟩
-      have hdisj : Disjoint (K.committee s ∩ {y | y ∈ H (tr.time i₀) ∧
-          tr.projAC.awake y (sp.ts s + sp.Δ) ∧ AC.JoinedAt tr.projAC y (sp.ts s + sp.Δ)})
-          {w | ∃ v ∈ CV, v.val = w} :=
-        Set.disjoint_left.2 fun y hyJ hyS => hno y hyS hyJ.2.1
-      have h1 := Set.ncard_union_eq hdisj
-      have h2 := Set.ncard_le_ncard (Set.union_subset hJV hSV)
-      have h3 : {w | ∃ v ∈ CV, v.val = w}.ncard ≤ (K.committee s ∩ (H (tr.time i₀))ᶜ).ncard :=
-        Set.ncard_le_ncard fun y hy => ⟨hSK hy, hno y hy⟩
-      omega
-    rw [hCV] at hv
-    obtain ⟨hvp, -, -, R, hR, hRr, hCR⟩ := hv
-    obtain ⟨j, hj, e, hve, rfl⟩ := pool_vote_at hrun hnc hX hvp hwH
-    obtain ⟨-, hΦU⟩ := frameIn_at hrun hnc hX hu.1
-    exact ⟨_, j, e, hve, (hm hj.le).trans hi₀, state_pool_slot_at hrun hnc hX s _ hvp, R,
-      hΦU hR, hRr, Anc.mono hΦU hCR⟩
-  · obtain ⟨ℓ, A, hpt, hsl, hsel, -⟩ := id hO
-    obtain ⟨-, hΦU⟩ := frameIn_at hrun hnc hX hpt.1
-    have h34 := AC.optimisticSelect_pass hsel
-    rw [hsl] at h34
-    have hOK : AC.optimisticVoters sp A ℓ.frame s C ⊆ K.committee s :=
-      fun _ ⟨v, hv, hvu, _⟩ => hvu ▸ hKB.hP.2 X i₀ ℓ A hX hpt s v hv
-    obtain ⟨ht0, ht2⟩ := optimistic_time_at hrun hO
-    have hf := hBK.twoK s (tr.time i₀) hs ht0 hi₀ ht2.le
-    rw [hKB.hsize s] at hf
-    obtain ⟨u, hu, huH⟩ :=
-      Set.exists_mem_notMem_of_ncard_lt_ncard (s := K.committee s ∩ (H (tr.time i₀))ᶜ)
-        (t := AC.optimisticVoters sp A ℓ.frame s C) (by omega)
-    have huH : u ∈ H (tr.time i₀) := by_contra fun h => huH ⟨hOK hu, h⟩
-    obtain ⟨v, hv, rfl, R, hR, hRr, hCR⟩ := hu
-    have hd := hrun.time_nonneg i₀
-    obtain ⟨hvs, j, hj, e, hve, rfl⟩ := AC.optimisticPoint_pool_voteU (acRun_upTo hrun hnc hd).toU
-        hX
-      (by
-        refine ⟨(Trace.upTo_callAt_of_le _ le_rfl).mpr hpt.1, ?_⟩
-        rw [projAC_upTo_state hrun le_rfl]
-        exact hpt.2) hv huH
-    obtain ⟨hjd, hve⟩ := AC.upTo_voteAt.mp hve
-    exact ⟨_, j, e, hVoteAt_iff.2 ⟨hrun.antitone hjd huH, hve⟩, (hrun.time_mono hj).trans hi₀,
-      hvs, R, hΦU hR, hRr, Anc.mono hΦU hCR⟩
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg C :=
+  SleepyKernel.honest_supporter_at hrun stock_tickCalendar
+    (goldilocks_ac_projection_from hrun hnc) hKB hsync hBK hs ha hC
 
 end Consensus.Goldilocks.Compose.Growing
 

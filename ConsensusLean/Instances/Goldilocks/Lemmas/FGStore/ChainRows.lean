@@ -12,7 +12,7 @@ variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 /-- Attestations on a held chain are not above its height. Those at its current entry have
 set their progress bits. -/
-private theorem rows_prog (hr : st.Reachable acp₀) {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
+theorem rows_prog (hr : st.Reachable acp₀) {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
     ∀ X, st.Anc X W → ∀ a ∈ X.fgPayload, a.h ≤ (st.σ W.root).h ∧
       (a.h = (st.σ W.root).h → a.T = (st.σ W.root).Th → a.val ∈ (st.σ W.root).prog) := by
   have hg := (accepted_tree _ _ _ _ hr).2.2.2 W hW

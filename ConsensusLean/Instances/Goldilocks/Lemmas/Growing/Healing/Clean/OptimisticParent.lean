@@ -151,7 +151,8 @@ theorem clean_optimistic_proposal_parent_at {cm : Time → Finset (Fin sp.n)} {�
   by_cases hg : AC.gbar g ≤ tr.time q
   · exact Or.inr (Or.inl ⟨q, hqH, hq, hg, hqt⟩)
   -- an acceptance before the reset is relayed to the proposer by the catch-up
-  obtain ⟨k, hki, hak, hkt⟩ := hp.run.toLocalRun.acCatchAt hp.catchUp hqH hq (not_le.mp hg)
+  obtain ⟨k, hki, hak, hkt⟩ := Consensus.Goldilocks.Growing.LocalRun.acCatchAt
+    hp.run.toLocalRun hp.catchUp hqH hq (not_le.mp hg)
     hpH hci (by rw [hti, hts]; linarith) hFD
   exact Or.inr (Or.inr ⟨k, hki, hak, by change tr.time k < _; linarith⟩)
 
