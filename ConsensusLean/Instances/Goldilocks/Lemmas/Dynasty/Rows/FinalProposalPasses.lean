@@ -200,6 +200,101 @@ theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
   · exact Or.inl (hlow (by omega))
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **Store-level viability of a held high target.** At a bounded honest cut, a held high target
+compatible with every bounded high origin and healed member has a
+viable descendant in the store. No call or frame is involved. -/
+theorem final_held_viable_descendant (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {p : Fin (Fintype.card V)} {c : Nat}
+    (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time c))
+    (hcb : Q.trace.time c ≤ Q.deadline)
+    {B : Blk Q.params}
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' B)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C B)
+    (hhigh : B ∈ (Q.trace.state p c).fg.tree → Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state p c).fg.σ B.root).h)
+    (hBs : B ∈ (Q.trace.state p c).fg.tree) :
+    ∃ W ∈ (Q.trace.state p c).fg.tree, (Q.trace.state p c).fg.Anc B W ∧
+      (Q.trace.state p c).fg.IsViable W := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hbh := Q.deadline_bounded
+  have hrun := (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision).toLocalRun
+  have hU := Simulation.projectedTrace_honest_blocks_coherent S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision
+  have Gall : Generic.HeldStoreGeometry Q.run.2.horizon Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
+    heldStoreGeometry S policy Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
+  have ht := hrun.time_nonneg c
+  have hle : ∀ q < c, Q.trace.time q ≤ Q.trace.time c := fun _ hq => hrun.time_mono hq.le
+  have hcb' := hcb.trans hbh
+  have hsub : (Q.trace.state p c).fg.tree ⊆ Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) :=
+    fun _ h => ⟨p, c, Q.trace.time c, ht, hle, hpH, h⟩
+  have hanc : ∀ {X Y : Blk Q.params}, Anc (Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) X Y →
+      Y ∈ (Q.trace.state p c).fg.tree → (Q.trace.state p c).fg.Anc X Y :=
+    fun h hY => Gall.lift_anc p c _ ht hcb' hle hpH _ _ h hY
+  have hBh := hhigh hBs
+  obtain ⟨-, hJm, hFJ, ⟨Bj, hBj, hBjJ, hBjhj⟩, -, ⟨C, hC, hCh⟩, -⟩ :=
+    Gall.cache p c _ ht hcb' hle hpH
+  have hjm := Gall.hj_lt_hmax p c _ ht hcb' hle hpH
+  have hcmp : ∀ {E W : Blk Q.params}, E ∈ (Q.trace.state p c).fg.tree →
+      W ∈ (Q.trace.state p c).fg.tree →
+      ((Q.trace.state p c).fg.σ E.root).Th = E.root →
+      Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+          ((Q.trace.state p c).fg.σ E.root).h →
+      (Q.trace.state p c).fg.Anc E W →
+      ((Q.trace.state p c).fg.σ E.root).h < ((Q.trace.state p c).fg.σ W.root).h →
+      Compatible (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E B :=
+    fun hE hW hET hEh hEW hlt =>
+      final_entry_compatible Q hcover ht hcb hle hpH hE hW hEW hET hEh hlt
+        (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hcb)) fun hc C s hC _ => hO2 hc C s hC
+  by_cases hm : (Q.trace.state p c).fg.hmax ≤ ((Q.trace.state p c).fg.σ B.root).h
+  · exact ⟨B, hBs, .refl, Or.inl hm⟩
+  by_cases hlow : ((Q.trace.state p c).fg.σ B.root).h + 2 ≤ (Q.trace.state p c).fg.hmax
+  · obtain ⟨E, hE, hEC, hEh, hET⟩ := Gall.entry_at_height p c _ ht hcb' hle hpH C hC
+      ((Q.trace.state p c).fg.hmax - 1) (by omega) (by omega)
+    have hBE : Anc (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B E := by
+      rcases hcmp hE hC hET (by omega) hEC (by omega) with h | h
+      · have := (Gall.height p c _ ht hcb' hle hpH E B (hanc h hBs)).1
+        omega
+      · exact h
+    exact ⟨C, hC, (hanc hBE hE).trans hEC, Or.inl hCh.ge⟩
+  have hBm : ((Q.trace.state p c).fg.σ B.root).h + 1 = (Q.trace.state p c).fg.hmax := by
+    omega
+  by_cases hgap : (Q.trace.state p c).fg.hj + 1 < (Q.trace.state p c).fg.hmax
+  · exact ⟨B, hBs, .refl, Or.inr ⟨hBm, Or.inl hgap⟩⟩
+  obtain ⟨EJ, hEJ, hEJr, hEJB, hcase⟩ := Gall.J_entry p c _ ht hcb' hle hpH Bj hBj
+  obtain rfl : EJ = (Q.trace.state p c).fg.J :=
+    hU.1 (hsub hEJ) (hsub hJm) (hEJr.trans hBjJ)
+  rcases hcase with ⟨hg, -⟩ | ⟨hJh, hJT⟩
+  · refine ⟨B, hBs, .refl, Or.inr ⟨hBm, Or.inr ?_⟩⟩
+    rw [hg]
+    exact (Gall.genesis p c _ ht hcb' hle hpH).2.2.2.2 B hBs
+  have hJlt : ((Q.trace.state p c).fg.σ (Q.trace.state p c).fg.J.root).h <
+      ((Q.trace.state p c).fg.σ Bj.root).h := by
+    have := (Gall.chain p c _ ht hcb' hle hpH Bj hBj).2.1
+    omega
+  rcases hcmp hJm hBj hJT (by omega) hEJB hJlt with h | h
+  · exact ⟨B, hBs, .refl, Or.inr ⟨hBm, Or.inr (hanc h hBs)⟩⟩
+  · exact ⟨(Q.trace.state p c).fg.J, hJm, hanc h hJm, Or.inr ⟨by omega, Or.inr .refl⟩⟩
+
+set_option backward.isDefEq.respectTransparency false in
 /-- A held high target, compatible with every bounded high origin and healed member, is
 viable at a bounded honest call, or below its finalized root. Held left entries above it
 are compared by the entry lemma. -/
@@ -255,55 +350,7 @@ theorem final_held_origin_viable (Q : FinalQueryAt S A V cfg M) {a : Time}
     ((Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩)
   have hBs : B ∈ (Q.trace.state p c).fg.tree := hBf.1
   have hFB : (Q.trace.state p c).fg.Anc (Q.trace.state p c).fg.F B := hBf.2
-  have hBh := hhigh hBs
-  obtain ⟨-, hJm, hFJ, ⟨Bj, hBj, hBjJ, hBjhj⟩, -, ⟨C, hC, hCh⟩, -⟩ :=
-    Gall.cache p c _ ht hcb' hle hpH
-  have hjm := Gall.hj_lt_hmax p c _ ht hcb' hle hpH
-  have hcmp : ∀ {E W : Blk Q.params}, E ∈ (Q.trace.state p c).fg.tree →
-      W ∈ (Q.trace.state p c).fg.tree →
-      ((Q.trace.state p c).fg.σ E.root).Th = E.root →
-      Healing.Growing.HZ Q.trace
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
-          ((Q.trace.state p c).fg.σ E.root).h →
-      (Q.trace.state p c).fg.Anc E W →
-      ((Q.trace.state p c).fg.σ E.root).h < ((Q.trace.state p c).fg.σ W.root).h →
-      Compatible (Q.trace.HonestBlocksAt
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E B :=
-    fun hE hW hET hEh hEW hlt =>
-      final_entry_compatible Q hcover ht hcb hle hpH hE hW hEW hET hEh hlt
-        (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hcb)) fun hc C s hC _ => hO2 hc C s hC
-  have hdesc : ∃ W ∈ (Q.trace.state p c).fg.tree, (Q.trace.state p c).fg.Anc B W ∧
-      (Q.trace.state p c).fg.IsViable W := by
-    by_cases hm : (Q.trace.state p c).fg.hmax ≤ ((Q.trace.state p c).fg.σ B.root).h
-    · exact ⟨B, hBs, .refl, Or.inl hm⟩
-    by_cases hlow : ((Q.trace.state p c).fg.σ B.root).h + 2 ≤ (Q.trace.state p c).fg.hmax
-    · obtain ⟨E, hE, hEC, hEh, hET⟩ := Gall.entry_at_height p c _ ht hcb' hle hpH C hC
-        ((Q.trace.state p c).fg.hmax - 1) (by omega) (by omega)
-      have hBE : Anc (Q.trace.HonestBlocksAt
-          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B E := by
-        rcases hcmp hE hC hET (by omega) hEC (by omega) with h | h
-        · have := (Gall.height p c _ ht hcb' hle hpH E B (hanc h hBs)).1
-          omega
-        · exact h
-      exact ⟨C, hC, (hanc hBE hE).trans hEC, Or.inl hCh.ge⟩
-    have hBm : ((Q.trace.state p c).fg.σ B.root).h + 1 = (Q.trace.state p c).fg.hmax := by
-      omega
-    by_cases hgap : (Q.trace.state p c).fg.hj + 1 < (Q.trace.state p c).fg.hmax
-    · exact ⟨B, hBs, .refl, Or.inr ⟨hBm, Or.inl hgap⟩⟩
-    obtain ⟨EJ, hEJ, hEJr, hEJB, hcase⟩ := Gall.J_entry p c _ ht hcb' hle hpH Bj hBj
-    obtain rfl : EJ = (Q.trace.state p c).fg.J :=
-      hU.1 (hsub hEJ) (hsub hJm) (hEJr.trans hBjJ)
-    rcases hcase with ⟨hg, -⟩ | ⟨hJh, hJT⟩
-    · refine ⟨B, hBs, .refl, Or.inr ⟨hBm, Or.inr ?_⟩⟩
-      rw [hg]
-      exact (Gall.genesis p c _ ht hcb' hle hpH).2.2.2.2 B hBs
-    have hJlt : ((Q.trace.state p c).fg.σ (Q.trace.state p c).fg.J.root).h <
-        ((Q.trace.state p c).fg.σ Bj.root).h := by
-      have := (Gall.chain p c _ ht hcb' hle hpH Bj hBj).2.1
-      omega
-    rcases hcmp hJm hBj hJT (by omega) hEJB hJlt with h | h
-    · exact ⟨B, hBs, .refl, Or.inr ⟨hBm, Or.inr (hanc h hBs)⟩⟩
-    · exact ⟨(Q.trace.state p c).fg.J, hJm, hanc h hJm, Or.inr ⟨by omega, Or.inr .refl⟩⟩
+  have hdesc := final_held_viable_descendant Q hcover hpH hcb hO1 hO2 hhigh hBs
   obtain ⟨W, hW, hBW, hvW⟩ := hdesc
   have hfB : Anc (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) ell.frame.F B := by
