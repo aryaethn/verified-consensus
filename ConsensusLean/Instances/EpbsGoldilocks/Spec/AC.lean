@@ -270,7 +270,8 @@ noncomputable def receive (m : Message sp.n) : State sp.n :=
   | .head v => {A with heads := A.heads.receive sp t (fun _ => True) v}
   | .ptc v => {A with ptc := A.ptc.receive sp t (fun _ => True) v}
   | .bid b => if b ∈ A.offers then A else {A with offers := A.offers ++ [b]}
-  | .envelope p => if A.holds p then A else {A with envelopes := (p,t) :: A.envelopes}
+  | .envelope p => if A.holds p ∨ p.root = sp.genesisRoot then A else
+      {A with envelopes := (p,t) :: A.envelopes}
   | .observation o => if ∃ u, (o,u) ∈ A.observations then A else
       {A with observations := (o,t) :: A.observations}
 
