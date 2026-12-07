@@ -420,6 +420,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArmin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposal
