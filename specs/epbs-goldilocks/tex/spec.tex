@@ -34,8 +34,9 @@ In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
 For the immediately preceding slot's block, the voter's own matching sample must
 also arrive strictly before the freeze. All three cuts still apply when the voter
-falls back to the full tree. Only a unique admitted current proposal binding that block FULL
-waives these cuts; an EMPTY binding does not. This changes neither HEAD support
+falls back to the full tree. A unique admitted current proposal binding that block FULL
+waives these cuts, and so does the exception below for a previous-slot split whose EMPTY
+child has no viable line; an EMPTY binding does not. This changes neither HEAD support
 resolution nor the unrestricted proposer and PTC scratch walks.
 At $t_s+2\Delta$, after updating confirmation for $s-1$, a joined PTC member
 scratch-unlocks older locks against the current HEAD view, reassesses its
@@ -105,10 +106,14 @@ From $s+2$ on, if only one status is in the walk domain, take it even with zero
 votes. If both are in the domain, take FULL only if its score in the selected
 HEAD batch is strictly more than half the participants and at least EMPTY's
 score; otherwise take EMPTY. If neither is in the domain, stop at raw PENDING.
-The proposal header binds the parent payload only for FULL; for PENDING or EMPTY
-it binds no payload. The external head reports the beacon block without a status.
-A HEAD ballot names the refined walk target after any deadline retreat, without
-changing its status. Confirmation uses the raw tip.
+At a walk start outside the selected viable tree, test its status children against the
+whole current tree; this does not waive the previous-slot FULL freshness test. Within the
+selected tree only, if EMPTY has no viable line, FULL may pass that additional test without
+timely receipts or a unique binding proposal. Its other domain, receipt-or-current-descendant,
+and payload-readiness requirements still apply. This exception does not authorize recording a
+PTC tally. The HEAD ballot names the target after any deadline retreat without relabeling;
+the header binds a digest only for FULL, and the external head names only the beacon.
+Confirmation uses the raw tip.
 Beacon descent retains the ordinary eligibility rule,
 maximum score, then minimum root. Either status can be a childless head.
 

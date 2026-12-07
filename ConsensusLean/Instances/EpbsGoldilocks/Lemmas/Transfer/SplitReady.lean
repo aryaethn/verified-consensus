@@ -265,18 +265,22 @@ end Count
 
 section Fresh
 
-/-- **A cast-domain node passes the voter's fresh-FULL gate.** For the HEAD cast walk (a voter,
-not at the PTC tick), every node of its domain satisfies `freshFullReady` at the cast's slot. -/
+/-- **A cast-domain node passes the voter's fresh-FULL gate, or the EMPTY-not-viable exception.**
+For the HEAD cast walk (a voter, not at the PTC tick), every node of its domain satisfies
+`freshFullReady` at the cast's slot, or is a FULL node whose EMPTY sibling is outside the domain
+over the walk's selected tree (`d.dom`). -/
 theorem freshFullReady_of_walkInput {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
     {A : State sp.n} (hA : WalkInput sp q false A) {a : Node} {d : Node → Prop}
     (hq : q.walkDomain = some (a, d)) {x : Node} (hx : d x) :
-    AC.freshFullReady sp A q.frame (sp.slot q.time) x := by
+    AC.freshFullReady sp A q.frame (sp.slot q.time) x ∨ (x.status = .full ∧
+      ¬ AC.domain sp A q.frame (AC.walk sp A q.frame q.time false).2.2.dom ⟨x.root, .empty⟩) := by
   have h1 : (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
       some (a, d) := by rw [show _ = _ from hA]; exact hq
   simp only [AC.walk, List.head?_cons, Option.bind_some, Option.some.injEq,
     Prod.mk.injEq] at h1
   obtain ⟨-, rfl⟩ := h1
-  obtain ⟨-, -, h⟩ := hx
+  obtain ⟨-, h⟩ := hx
+  simp only [AC.walk]
   simpa using h
 
 /-- **No proposal binds a fresh rival FULL.** With `Q` the only beacon of slot `k + 1` in the
