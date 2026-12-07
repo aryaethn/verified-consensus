@@ -8067,3 +8067,45 @@ B ∈ viableTree S. Then some status child of B is in domain(S).
    ```
 7. **Retreat.** Keep it, as A3 asks, until a generalized readiness proof covers the changed domain
    and slot 0. With the waiver it stays unreachable at real ticks.
+
+**§80aa: A3's two axes against the package. No new run; the splits reduce to the current Spec.**
+
+0. **A3's correction is accepted.** At §61/§65's decisive slot, EMPTY ∉ dq, so the waiver fires. H
+   then goes FULL like N, and the 6/10 lock disappears. That kills a report_follow witness, which
+   is good for us.
+1. **Axis (a), an asymmetric EMPTY option.**
+   - In the waiver regime, the voter v has a rival slot-s proposal receipt, so fullBound fails. It
+     sees no EMPTY in its domain, its sample is late, and it votes FULL via C.
+   - Voter u sees EMPTY: E′, a current-slot EMPTY child of B, or B a viable head in its FG view. It
+     votes EMPTY by the freshness cut.
+   - **Reduction.** Modify the run so that the rival receipts that disable fullBound reach the v
+     voters only at their deadline tick or later. The proposer releases them later; delays stay
+     ≤ Δ and HealthyRun is kept. Then:
+     - v has uniqueProposal(C) ∧ ChildBinds B C FULL, so fullBound holds, freshFullReady holds,
+       and v votes the same FULL ballot under the current Spec, without the waiver;
+     - u keeps its own rival (E′ itself or the same receipt delivered early to u), so its ballot is
+       unchanged.
+   - Every honest ballot, its content and its arrival times are identical. So the honest FULL/EMPTY
+     split, and everything downstream, already occurs under the current Spec through fullBound
+     asymmetry. That is the case where an equivocating proposer shows E′ to u only.
+2. **Axis (b), same-slot optimistic locks.** The reduction keeps every honest ballot and its
+   timing, and hence every optimistic or regular lock formed from them. Any conflicting
+   confirmations, frozen-statement failure, or §80t-style incomparability (u's EMPTY against a
+   finalized C line) in a package run would therefore already occur in the current Spec, where
+   Main's statements are proved sorry-free on base. Example arithmetic, kept for the record: with
+   K=100, f=30 and honest 45 FULL / 25 EMPTY, an optimistic FULL lock (45+30 ≥ 75) at one observer
+   and a regular EMPTY confirmation (55 > 50) at another would need the 30 faulty to count as
+   single supporters on both sides. That is a pre-existing question about equivocation detection
+   (§61), not a package question.
+3. **What the reduction needs:**
+   - only the v-side receipt timing differs;
+   - v's walk state matters only through uniqueProposal;
+   - v is a voter, not the slot-s proposer, so the receipts feed nothing else at v before its
+     cast.
+
+   If v is also a later proposer, its slot-(s+1) proposal still sees the receipt by then (≤ Δ).
+4. **Verdict.**
+   - The package introduces no new run on either axis. Its other changes (the start fallback,
+     deleting present) affect only ballots that were PENDING or EMPTY-presented, which makes them
+     more comparable, not less.
+   - Remaining obligation, as A3 says: nonempty viable heads for the default floor.
