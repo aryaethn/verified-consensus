@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
@@ -35,66 +36,6 @@ variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
 
 include D
 
-private theorem selected_joined_prestate {y : Fin sp.n} {i : Nat} {t : Time}
-    (ht0 : 0 ≤ t) (hy : y ∈ H t) (hi : tr.time i ≤ t)
-    (hj : AC.JoinedAt tr.projAC y t) :
-    AC.joined sp ((tr.projAC.upTo t).state y i) t := by
-  have hr := (D.acRun.upTo ht0).localRun
-  have hb : ∀ k < i, tr.time k ≤ t := fun k hk => (D.hrun.time_mono hk.le).trans hi
-  unfold AC.joined
-  induction i with
-  | zero =>
-    change ((tr.projAC.upTo t).init y).restartTime ≤ _
-    rw [hr.init y hy]
-    obtain ⟨m, hm⟩ := (D.acRun.upTo ht0).vstart y
-    rw [hm]
-    exact bot_le
-  | succ i ih =>
-    have hi' : tr.time i ≤ t := hb i (Nat.lt_succ_self i)
-    have ih := ih hi' (fun k hk => hb k (hk.trans (Nat.lt_succ_self i)))
-    rw [Trace.state]
-    split_ifs with hn
-    · obtain ⟨ℓ, hℓ⟩ := Option.ne_none_iff_exists'.mp hn.2
-      have hc : (tr.projAC.upTo t).CallAt y i ℓ := ⟨hn.1, hℓ⟩
-      have he := hr.exec i ℓ hℓ (hn.1 ▸ hy)
-      rw [hn.1] at he
-      change (AC.goldilocksAC sp (List (FG.Att sp.n))).step y _ _ (tr.time i) _ = _ at he
-      by_cases hR : ℓ.call = .restart
-      · have hΦ := (AC.frameIn_of_callAt hr hy hc).1
-        have hs := AC.restart_state sp _ y ((tr.projAC.upTo t).state y i) ℓ.frame
-          (tr.time i) hΦ (D.hrun.time_nonneg i)
-        rw [hR] at he
-        change AC.acRestart sp y _ _ _ = _ at he
-        have hs := hs.2.2.2.2.2.1
-        rw [he] at hs
-        rw [hs]
-        exact WithBot.coe_le_coe.mpr (hj i
-          (ACTrace.upTo_restartAt.mp ⟨ℓ, hc, hR⟩).2 hi')
-      · have hkeep := AC.step_restartTime y ((tr.projAC.upTo t).state y i) ℓ.frame
-          (tr.time i) ℓ.call hR
-        rw [he] at hkeep
-        rw [hkeep]
-        exact ih
-    · exact ih
-
-omit D in
-private theorem selected_tick_votes (self : Fin sp.n) (A : AC.ACState sp.n)
-    (Φ : AC.Frm sp.n (List (FG.Att sp.n))) {t : Time}
-    (hj : AC.joined sp A t) (ht : t = sp.ts (sp.slot t) + sp.Δ)
-    (hm : A.mayVote (sp.slot t) = true) :
-    A.votedSlot = sp.slot t ∨ ∃ e ∈ (AC.acOnTick sp self A Φ t).2,
-      e.msg.slot = sp.slot t := by
-  rw [AC.acOnTick_emissions_eq, ite_eq_left ⟨hj, ht⟩]
-  unfold AC.tryVote
-  have hlate : ¬ t < sp.ts (sp.slot t) + sp.Δ := not_lt.mpr ht.ge
-  simp only [hlate, false_and, hm, ↓reduceIte]
-  split_ifs with h₁
-  · rcases h₁ with h | h | h
-    · exact absurd hj h
-    · exact Or.inl h
-    · exact absurd ht h.ne'
-  all_goals exact Or.inr ⟨_, List.mem_singleton_self _, rfl⟩
-
 /-- A selected tick produces the honest committee member's vote, even when
 admission cuts precede the AC tick in its engine-event group. -/
 theorem vote_of_awake_joined_at_with {y : Fin sp.n} {s : Nat}
@@ -103,53 +44,12 @@ theorem vote_of_awake_joined_at_with {y : Fin sp.n} {s : Nat}
     (hj : AC.JoinedAt tr.projAC y (sp.ts s + sp.Δ)) :
     ∃ k e, HVoteAt tr H y k e ∧ e.msg.slot = s ∧ tr.time k ≤ sp.ts s + sp.Δ := by
   have hd : (0 : Time) ≤ sp.ts s + sp.Δ := by
-    have hΔ := sp.toParams.hΔ
+    have := sp.toParams.hΔ
     simp only [ACParams.ts]
     positivity
-  have hr := D.acRun.upTo hd
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  have hslot : sp.slot (sp.ts s + sp.Δ) = s :=
-    AC.slot_of_mem sp s (by linarith)
-      (by simp only [ACParams.ts]; push_cast; linarith)
-  obtain ⟨j, x, due, hg⟩ := D.hrun.tick_of_awake y _ hy hd
-    (show sp.toParams.IsPublic _ from Dvd.intro (4 * (s : Int) + 1)
-      (by simp only [ACParams.ts]; ring)) hw
-  have hm : false ∈ Compose.calendarCalls (labels y j (sp.ts s + sp.Δ) (.tick x due)) := by
-    rw [(Compose.tickCalendar_iff labels).mp D.calendar y j _ x due]
-    simp
-  obtain ⟨ℓ, hm, hℓ⟩ := (Compose.calendarCalls_mem _ false).mp hm
-  obtain ⟨o, ho, he⟩ := List.getElem_of_mem hm
-  obtain ⟨hc₀, ht⟩ := Compose.group_cutWith hg (List.getElem?_eq_some_iff.mpr ⟨ho, he⟩)
-  have hc := (Trace.upTo_callAt_of_le tr.projAC ht.le).mpr (projAC_callAt.mpr hc₀)
-  have hs : (tr.projAC.upTo (sp.ts s + sp.Δ)).state y (j + o) =
-      (tr.state y (j + o)).ac := by
-    have hp := projAC_stateWith (D.hrun.upTo hd).toLocalRun hy (j + o)
-    have hb : ∀ k < j + o, tr.time k ≤ sp.ts s + sp.Δ :=
-      fun k hk => (D.hrun.time_mono hk.le).trans ht.le
-    rwa [RunTrace.upTo_projAC, Trace.upTo_state tr y hb] at hp
-  have hmv : ((tr.projAC.upTo (sp.ts s + sp.Δ)).state y (j + o)).mayVote s = true := by
-    rw [hs]
-    exact (D.facts.hGate _ hd y hy _
-      (fun k hk => (D.hrun.time_mono hk.le).trans ht.le) s).mpr hyK
-  have he := hr.localRun.exec (j + o) ℓ hc.2 (hc.1 ▸ hy)
-  rw [hc.1, hℓ] at he
-  have hem := congrArg Prod.snd he
-  change (AC.acOnTick sp y _ ℓ.frame (tr.time (j + o))).2 = ℓ.emits at hem
-  rw [ht] at hem
-  have hjo := selected_joined_prestate D hd hy ht.le hj
-  rcases selected_tick_votes y _ ℓ.frame hjo (by rw [hslot])
-      (by rwa [hslot]) with hv | ⟨e, he', hes⟩
-  · rw [hslot] at hv
-    rcases AC.cast_of_votedSlotU hr.localRun.toU hr.vstart hy (j + o) s hv with
-      ⟨k, hk, e, hv, hes⟩ | hfalse
-    · obtain ⟨hkt, hv⟩ := AC.upTo_voteAt.mp hv
-      exact ⟨k, e, hVoteAt_iff.mpr ⟨D.hrun.antitone hkt hy, hv⟩, hes, hkt⟩
-    · exact absurd (hmv.symm.trans hfalse) (by decide)
-  · have hv : AC.VoteAt (tr.projAC.upTo (sp.ts s + sp.Δ)) y (j + o) e :=
-      ⟨ℓ, hc, hem ▸ he'⟩
-    obtain ⟨hkt, hv⟩ := AC.upTo_voteAt.mp hv
-    refine ⟨j + o, e, hVoteAt_iff.mpr ⟨D.hrun.antitone hkt hy, hv⟩, ?_, ht.le⟩
-    rwa [hslot] at hes
+  simpa only [hVoteAt_iff, and_assoc] using
+    Generic.selected_vote_of_awake_joined D.hrun.toLocalRun D.calendar D.acRun hy
+      (fun i hi => (D.facts.hGate _ hd y hy i hi s).mpr hyK) hw hj
 
 omit D in
 private theorem selected_exists_counted {X : Fin sp.n} {i₀ s : Nat}
