@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedRows
@@ -19,6 +20,52 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+set_option backward.isDefEq.respectTransparency false in
+/-- High held rows retain an actual earlier healed writer through the query
+deadline. Only the seed interval needs quarantine; later rows use live locks
+and strictly earlier cache rows in the shared provenance induction. -/
+theorem final_high_row_member (Q : FinalQueryAt S A V cfg M) {a T d : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hT : T ≤ Healing.drainTime Q.params a + 4 * Q.params.Δ)
+    (hdrain : Healing.drainTime Q.params a ≤ T)
+    (hd : 0 ≤ d) (hdb : d ≤ Q.deadline)
+    (hzd : Healing.cutZ Q.params.toParams Q.gst ≤ d)
+    {y : Fin Q.params.n} {i : Nat} (hi : ∀ q < i, Q.trace.time q ≤ d)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt d)
+    {X : Blk Q.params} (hX : X ∈ (Q.trace.state y i).fg.tree)
+    {att : FG.Att Q.params.n} (haX : att ∈ X.fgPayload)
+    (hav : Q.run.2.key att.val ∉ Q.run.2.faultyAt d)
+    (hah : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤ att.h) :
+    ∃ m < i, Q.trace.AcceptAt y m X ∧ ∃ k < m, Q.trace.SignAt att.val k att ∧
+      ∃ D, (∃ q ≤ k, D ∈ (Q.trace.state att.val q).fg.tree ∧
+        ((Q.trace.state att.val q).fg.σ D.root).Th = att.T) ∧
+      ∃ w < k, ∃ C l O OV,
+        Compose.Growing.HealedOrigin Q.trace
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+          (Healing.Growing.healedLockFloor Q.params a)
+          (Healing.Growing.healedOriginFloor Q.params a) C l (Q.trace.time w) ∧
+        (∃ z, Q.run.2.key z ∉ Q.run.2.faultyAt d ∧
+          Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time w) ∧
+          (AC.ResultAt Q.trace.projAC z w l O OV ∨
+            AC.OptimisticLockAt Q.trace.projAC z w l O OV)) ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) D C ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  obtain ⟨-, hz0, -, c, hsnap⟩ := final_cutZ_snapshot Q
+  exact native_high_row_member S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    Q.observationBudget.1 Q.gst _ _ _ _ _ _ hrun.toLocalRun
+    (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
+    _ hac.localRun hrun.vstart a T d c hd (hdb.trans Q.deadline_bounded) hzd hz0 hsnap
+    (fun k hk => final_quarantine_through_drain Q ha (hk.trans hT)) hdrain
+    y i hi hy X hX att haX hav hah
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Native seed rows retain a strictly earlier origin written by the signer.
