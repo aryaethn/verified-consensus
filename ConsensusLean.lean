@@ -305,6 +305,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ConsumedCache
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ConsumedCrossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAnchors

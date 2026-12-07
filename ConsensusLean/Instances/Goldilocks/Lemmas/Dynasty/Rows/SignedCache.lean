@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ConsumedCache
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ConsumedCrossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
@@ -125,6 +126,88 @@ theorem native_cache_signed {V : Type} [Fintype V] [DecidableEq V]
       exact ⟨j, hj, hs, hrun.antitone
         (by simpa only [tr, projectedTrace_time] using htimes j hj) hsigner⟩
   exact Or.inr ⟨W, hWi, a, haW, haT, signed⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Every actual held replay crossing has a row naming its pre-state entry,
+signed while honest strictly before the native reader's micro-index. -/
+theorem native_crossing_signed {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid)
+    (hcol : ¬ run.2.HashCollision) (ahead : Time) (hahead : 0 ≤ ahead)
+    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    (y : Fin (Fintype.card V)) (i : Nat) (t : Time) (ht : 0 ≤ t)
+    (hit : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    {pre : List (FGBlock (Fintype.card V))} {B : FGBlock (Fintype.card V)}
+    {s post : ChainState (Fintype.card V) (policyRegistry (P _).toFGPolicy).App}
+    (hr : replay { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } pre = some s)
+    (hs : stateTransition { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } s B = some post)
+    (hcross : s.h < post.h)
+    (hl : ParentLinked S.genesisRoot (pre ++ [B]))
+    (held : ∀ b ∈ pre ++ [B], ∃ W ∈
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg.tree,
+      Store.blockView AsChainShape.encodeAC W = b) :
+    ∃ b ∈ pre ++ [B], ∃ a ∈ b.atts,
+      (∃ j < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).SignAt a.val j a ∧
+        run.2.key a.val ∉ run.2.faultyAt
+          ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time j)) ∧
+      a.h = s.h ∧ a.T = s.Th := by
+  classical
+  let policy := fun n => (P n).toFGPolicy
+  let tr := projectedTrace S policy run.2 hn
+  let H := fun d => {v | run.2.key v ∉ run.2.faultyAt d}
+  have hrun := projectedTrace_goldilocksRun S policy run.2 hn hv hcol
+  obtain ⟨m, hm, hmt, hsub⟩ := projectedTrace_tree_subset_engine_before S policy run.2 hn
+    hv y i t ht (by simpa only [projectedTrace_time] using hit)
+  have hym : run.2.point.HonestAt (run.2.key y) (run.2.cutTime m) :=
+    fun hf => hy (run.2.faultyAt_mono hmt hf)
+  have heldm : ∀ b ∈ pre ++ [B], ∃ W ∈
+      (stateAt S policy run.2 hn (run.2.key y) m).fg.tree,
+      Store.blockView AsChainShape.encodeAC W = b := by
+    intro b hbmem
+    obtain ⟨W, hW, hview⟩ := held b hbmem
+    exact ⟨W, hsub hW, hview⟩
+  obtain ⟨k, hk, r, _, _, _, _, _, b, hbmem, a, ha, hah, haT, hhon, Z, hZ, hview⟩ :=
+    crossing_naming_at_consumption S P run hn (run.2.key y) m ahead hm hv hym hb
+      hr hs hcross hl heldm
+  have haZ : a ∈ Z.fgPayload := by rw [← hview] at ha; exact ha
+  obtain ⟨W, hW, hWview⟩ := held b hbmem
+  have haW : a ∈ W.fgPayload := by rw [← hWview] at ha; exact ha
+  have hklen : k + 1 ≤ run.2.events.length := by omega
+  have hclock := ((Model.sysOf_laws AsChainShape.schema
+    (compiled (AsChainShape.goldilocks S policy)) V).trace run hv)
+  have hkT : run.2.cutTime (k + 1) ≤ run.2.cutTime m :=
+    hclock.cutTime_mono (k + 1) m (by omega) hm
+  have hlook : run.2.cutTime (k + 1) ≤
+      run.2.point.lookAhead ahead (run.2.cutTime (k + 1)) := by
+    change run.2.cutTime (k + 1) ≤ min (run.2.cutTime (k + 1) + ahead) run.2.horizon
+    exact le_min (le_add_of_nonneg_right hahead) (hclock.cutTime_le_horizon (k + 1) hklen)
+  have hsigner : a.val ∈ H (run.2.cutTime (k + 1)) :=
+    fun hf => hhon (run.2.faultyAt_mono hlook hf)
+  have hholder : y ∈ H (run.2.cutTime (k + 1)) :=
+    fun hf => hym (run.2.faultyAt_mono hkT hf)
+  have hk0 : 0 ≤ run.2.cutTime (k + 1) := by
+    have h := hclock.cutTime_mono 0 (k + 1) (Nat.zero_le _) hklen
+    rwa [hclock.cutTime_zero] at h
+  refine ⟨b, hbmem, a, ha, ?_, hah, haT⟩
+  by_cases hboundary : nativeCutMap S policy run.2 hn (k + 1) ≤ i
+  · have htimes := native_prefix_time S policy run hn hv hklen le_rfl
+    have hZb : Z ∈ (tr.state y (nativeCutMap S policy run.2 hn (k + 1))).fg.tree := by
+      rw [projectedTrace_state, project_eq, nativeTrace_state_boundary]
+      exact hZ
+    obtain ⟨j, hj, hsig⟩ := Generic.held_att_signed_at_with hrun.toLocalRun hk0
+      (by simpa only [tr, projectedTrace_time] using htimes) hholder ⟨Z, hZb, haZ⟩ hsigner
+    exact ⟨j, hj.trans_le hboundary, hsig, hrun.antitone
+      (by simpa only [tr, projectedTrace_time] using htimes j hj) hsigner⟩
+  · have htimes := native_prefix_time S policy run hn hv hklen (Nat.le_of_lt (by omega :
+        i < nativeCutMap S policy run.2 hn (k + 1)))
+    obtain ⟨j, hj, hsig⟩ := Generic.held_att_signed_at_with hrun.toLocalRun hk0
+      (by simpa only [tr, projectedTrace_time] using htimes) hholder ⟨W, hW, haW⟩ hsigner
+    exact ⟨j, hj, hsig, hrun.antitone
+      (by simpa only [tr, projectedTrace_time] using htimes j hj) hsigner⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
