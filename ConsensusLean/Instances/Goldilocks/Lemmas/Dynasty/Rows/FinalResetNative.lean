@@ -2,9 +2,10 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSignFrontier
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService
-import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedFinalTiming
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedFinalTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -131,6 +132,71 @@ theorem final_reset_native (Q : FinalQueryAt S A V cfg M) :
   obtain ⟨a, ha, hat⟩ := final_reset_native_within Q
   exact ⟨a, ha, hat.trans (by
     simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q))⟩
+
+/-- A run has at most one reset. -/
+private theorem reset_unique {Q : FinalQueryAt S A V cfg M} {a a' : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (ha' : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a') : a = a' := by
+  obtain ⟨⟨y, k, att, hy, hs, hh, hk⟩, hmin⟩ := ha
+  obtain ⟨⟨y', k', att', hy', hs', hh', hk'⟩, hmin'⟩ := ha'
+  exact le_antisymm (hk' ▸ hmin y' k' att' hy' hs' hh') (hk ▸ hmin' y k att hy hs hh)
+
+/-- The reset of a final query is inside the deep-source quarantine. -/
+theorem final_reset_quarantine (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
+    Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a := by
+  obtain ⟨a', ha', hle⟩ := final_reset_native_within Q
+  obtain rfl := reset_unique ha ha'
+  exact final_reset_in_quarantine Q (by simpa only [mul_assoc] using hle)
+
+open Goldilocks.Obligations in
+/-- **The reset drains before the query**: maturity reserves the reset envelope
+and the drain after it, for the reset of the run (it is unique). -/
+theorem final_drain_before_query (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
+    Healing.drainTime Q.params a ≤ Q.query := by
+  obtain ⟨a', ha', hle⟩ := final_reset_native_within Q
+  obtain rfl := reset_unique ha ha'
+  obtain ⟨⟨_, k, _, _, _, _, hk⟩, _⟩ := ha
+  have h0 : 0 ≤ a :=
+    hk ▸ Simulation.projectedTrace_time_nonneg S _ Q.run.2 Q.hn Q.valid k
+  have hslot := (AC.ts_le_iff_le_slot Q.params h0 (Q.params.slot a)).2 le_rfl
+  have hm := Q.mature
+  change max Q.gst 0 + ((19 + healMargin S A Q.index : Nat) : Time) *
+    Q.run.1.ΔAC ≤ Q.query at hm
+  change a ≤ max Q.gst 0 + 19 * Q.run.1.ΔAC + 1 +
+    (16 * (healthyDrainLen S Q.index.1 : Time) +
+      24 * ((S.δt + (Q.index.1 : Nat) - 1 : Nat) : Time) + 52) * Q.run.1.ΔAC +
+    4 * ((A.signGap : Time) * Q.run.1.ΔAC) at hle
+  rw [Healing.drainTime_eq]
+  change 4 * Q.run.1.ΔAC * (((Q.params.slot a + 2 * S.k + 5 : Nat) : Int) : Time) ≤ Q.query
+  change 4 * Q.run.1.ΔAC * (((Q.params.slot a : Nat) : Int) : Time) ≤ a at hslot
+  have hsub : ((S.δt + (Q.index.1 : Nat) - 1 : Nat) : Time) ≤
+      (S.δt : Time) + (Q.index.1 : Nat) := by
+    exact_mod_cast Nat.sub_le _ _
+  rw [healMargin_val] at hm
+  rw [healthyDrainLen_val] at hle hm
+  push_cast at hm hle hslot ⊢
+  have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
+  have hk0 : (0 : Time) ≤ S.k := Nat.cast_nonneg _
+  have hδ : (0 : Time) ≤ S.δt := Nat.cast_nonneg _
+  have hx : (0 : Time) ≤ (Q.index.1 : Nat) := Nat.cast_nonneg _
+  have hG : (0 : Time) ≤ A.signGap := Nat.cast_nonneg _
+  have hΔ0 : (0 : Time) ≤ Q.run.1.ΔAC := by linarith
+  have hδ6 : (6 : Time) ≤ S.δt := by
+    have h3 : 3 * A.finalSlots ≤ S.δt := A.timeout
+    have h2 : 2 ≤ A.finalSlots := by
+      have := A.two_le_fgSlots
+      simp only [ContractAssumptions.finalSlots, ContractAssumptions.fgDelay]
+      omega
+    exact_mod_cast (show 6 ≤ S.δt by omega)
+  have hx1 : (1 : Time) ≤ ((Q.index.1 : Nat) : Time) := by exact_mod_cast Q.index.1.pos
+  nlinarith [mul_le_mul_of_nonneg_right hsub hΔ0, mul_nonneg hk0 hΔ0,
+    mul_le_mul_of_nonneg_right hδ6 hΔ0, mul_le_mul_of_nonneg_right hx1 hΔ0, mul_nonneg hG hΔ0]
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
