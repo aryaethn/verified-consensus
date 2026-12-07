@@ -172,7 +172,9 @@ private theorem proposal_unique_before_hold
     (by rw [hCp, hCs, ← hdes]; exact hac.localRun.antitone hmax hz)
     (by rw [hCp, hCs, hprop, hdes]) (hCs.trans hBs.symm)
 
-private theorem early_vote_head_eq
+/-- Before the vote deadline `ts u + Δ`, every honest slot-`u` vote heads the
+actual proposal `B` of the designated proposer, honest through `ts u + Δ`. -/
+theorem projectedTrace_early_vote_head_eq
     (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {u : Nat} (hu : 0 < u) {B : Blk (S.params (pubOf E) hn)}
     {z : Fin (Fintype.card V)} {q a : Nat}
@@ -1108,7 +1110,8 @@ theorem projectedTrace_warm_vote_heads_eq
   | _ i ih =>
   intro y e hy hvote hes
   by_cases hearly : tr.time i < sp.ts (s + 1 : Nat) + sp.Δ
-  · exact early_vote_head_eq S P rho hn hv hcol hu ho hta hBs hz hdes hy hvote hes hearly
+  · exact projectedTrace_early_vote_head_eq S P rho hn hv hcol hu ho hta hBs hz hdes hy hvote hes
+      hearly
   have hdeadline : tr.time i = sp.ts (s + 1 : Nat) + sp.Δ :=
     le_antisymm (hes ▸ hvt y i e hy hvote) (not_lt.mp hearly)
   obtain ⟨ell, hc0, hemit⟩ := hvote
