@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReadPrefix
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSelection
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.EngineReadPoint
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
@@ -78,39 +79,6 @@ theorem native_ready_read_header_mem {V : Type} [Fintype V] [DecidableEq V]
     rw [chainTo_succ_eq, ite_eq_right_of_eq_false _ _ (eq_false hgen)]
     exact List.mem_append_right _ (List.mem_singleton_self _)
   exact (Simulation.chainTo_prefix hcoh gen.1 gen.2.2.2.2 hanc).subset hmem
-
-set_option backward.isDefEq.respectTransparency false in
-/-- At nonnegative times the model's selected participation committee is the run's
-actual vote-role selection at the native slot. -/
-private theorem native_selected_eq {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
-    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
-    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) {t : Time} (ht : 0 ≤ t) :
-    (Model.sysExternal _ (compiled (AsChainShape.goldilocks S P)) V).selected E
-        (rho.key, rho.sel) t =
-      (rho.sel (S.vote.voteRole ((S.params (Model.pubOf E) hn).slot t))).map
-        rho.key.toEmbedding := by
-  have hslot : (t / (4 * (S.params (Model.pubOf E) hn).Δ)).toNat =
-      (S.params (Model.pubOf E) hn).slot t := by
-    have h := AC.slot_eq (S.params (Model.pubOf E) hn) ht
-    omega
-  have hrole : (Model.protoOf (compiled (AsChainShape.goldilocks S P)) E).participationRole t =
-      S.vote.participationKind.map
-        (fun k => ShapeRole.duty ((S.params (Model.pubOf E) hn).slot t) k) := by
-    rw [← hslot]
-    rfl
-  ext w
-  obtain ⟨y, rfl⟩ := rho.key.surjective w
-  rw [← native_voteK_selection S P rho hn t y]
-  rw [← NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected rho,
-    NodeAsChainShape.CanonicalTrace.runCommittee_eq, hrole]
-  rw [(voteK S P rho).bindsSel_iff rho S.vote.voteRole |>.1 (voteK_bindsSel S P rho)]
-  unfold VoteBinding.voteRole
-  rcases S.vote.participationKind with _ | k
-  · simp only [Option.map_none, Finset.mem_univ, true_iff]
-    exact (Finset.ext_iff.1 (NodeAsChainShape.CanonicalTrace.selValid_poll rho
-      hv.selValid rfl) y).2 (Finset.mem_univ y)
-  · rfl
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The original sleepy regime of the Goldilocks contract, in the native shapes:

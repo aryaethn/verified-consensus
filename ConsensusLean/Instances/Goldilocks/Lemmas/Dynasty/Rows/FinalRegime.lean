@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSelection
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGRun
@@ -38,47 +39,21 @@ private theorem final_fault_fraction (Q : FinalQueryAt S A V cfg M) {t : Time}
   omega
 
 set_option backward.isDefEq.respectTransparency false in
-/-- The vote committee of slot `r` is the external selection at the slot start. -/
-private theorem final_mem_voteK_iff_selected (Q : FinalQueryAt S A V cfg M) (r : Nat)
-    (x : Fin (Fintype.card V)) :
-    x ∈ (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r ↔
-      Q.run.2.key x ∈ (Model.sysExternal _ (compiled (AsChainShape.goldilocks S
-        (fun n => (cfg.policies M n).toFGPolicy))) V).selected Q.run.1
-          (Q.run.2.key, Q.run.2.sel) (Q.params.ts r) := by
-  have ht : (0 : Time) ≤ Q.params.ts r := by
-    simp only [AC.ACParams.ts]
-    have := Q.params.toParams.hΔ
-    positivity
-  have hslot : (Q.params.ts r / (4 * Q.params.Δ)).toNat = r := by
-    have h := AC.slot_eq Q.params ht
-    have hs : Q.params.slot (Q.params.ts r) = r :=
-      AC.slot_of_mem Q.params r le_rfl (by
-        simp only [AC.ACParams.ts]; push_cast; linarith [Q.params.toParams.hΔ])
-    omega
-  have hrole : (Model.protoOf (compiled (AsChainShape.goldilocks S
-      (fun n => (cfg.policies M n).toFGPolicy))) Q.run.1).participationRole (Q.params.ts r) =
-      S.vote.participationKind.map (fun k => ShapeRole.duty r k) := by
-    conv_rhs => rw [← hslot]
-    rfl
-  rw [← NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected Q.run.2,
-    NodeAsChainShape.CanonicalTrace.runCommittee_eq, hrole]
-  rw [(voteK S _ Q.run.2).bindsSel_iff Q.run.2 S.vote.voteRole |>.1
-    (voteK_bindsSel S _ Q.run.2)]
-  unfold VoteBinding.voteRole
-  rcases S.vote.participationKind with _ | k
-  · simp only [Option.map_none, Finset.mem_univ, iff_true]
-    exact (Finset.ext_iff.1 (NodeAsChainShape.CanonicalTrace.selValid_poll Q.run.2
-      Q.valid.selValid rfl) x).2 (Finset.mem_univ x)
-  · rfl
-
-set_option backward.isDefEq.respectTransparency false in
 /-- The vote committee of slot `r` is the run committee at the slot start. -/
 theorem final_voteK_eq_runCommittee (Q : FinalQueryAt S A V cfg M) (r : Nat) :
     (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee r =
       ↑(NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2 (Q.params.ts r)) := by
+  have ht : (0 : Time) ≤ Q.params.ts r := by
+    simp only [AC.ACParams.ts]
+    have := Q.params.toParams.hΔ
+    positivity
+  have hs : Q.params.slot (Q.params.ts r) = r :=
+    AC.slot_of_mem Q.params r le_rfl (by
+      simp only [AC.ACParams.ts]; push_cast; linarith [Q.params.toParams.hΔ])
   ext x
-  rw [final_mem_voteK_iff_selected, Finset.mem_coe,
-    NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected]
+  have h := native_mem_voteK_iff_selected S _ Q.run.2 Q.hn Q.valid ht x
+  rw [hs] at h
+  rw [h, Finset.mem_coe, NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected]
 
 /-- The final query's horizon-charged committee bound `βK = 1/2` bounds the
 faulty members of each nonempty run committee selected from GST onward,
