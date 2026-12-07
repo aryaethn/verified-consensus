@@ -13,7 +13,9 @@ slot time of the finalized block of the post-marker replay (`held_marker_clocks`
 `marker_of_two_advances`: a held chain whose height advances at `Y₂` with finalized slot at
 least the slot of an earlier block `Y₁` commits a handoff entry whose entry time and
 finalized-entry time are at least the slot time of `Y₁`'s finalized slot
-(`held_handoff_entry`). -/
+(`held_handoff_entry`). The interface's read chain at any cut is the root list of the
+reader's own stored chain (`readChain_held`), so the same entry is in the reader's final log,
+with the clocks read on the read chain (`read_handoff_entry`). -/
 
 public section
 namespace Consensus.Goldilocks.Dynasty.Binding
@@ -177,6 +179,90 @@ theorem held_handoff_entry (S : Setup) (P : ∀ n, PolicyConfig n)
     exact hτ.trans (mono (hfs.trans hle))
   · rw [hLeq, List.length_append, hFT]
     exact hτ.trans ((mono hfs).trans hfint)
+
+
+/-- The interface's read chain at a cut is the root list of a chain of the reader's own
+stored blocks, parent-linked from genesis, avoiding genesis, and replaying. -/
+theorem readChain_held (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    {V : Type} [Fintype V] [DecidableEq V]
+    (r : (Sys (AsChainShape.goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
+    (g : Out) (v : V) (i : Nat) :
+    ∃ c : List (FGBlock (Fintype.card V)),
+      AsChainShape.readChain S P r g v i = c.map (·.root) ∧
+      (replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+        registry := policyRegistry (P _) } c).isSome ∧
+      ParentLinked S.genesisRoot c ∧ (∀ B ∈ c, B.root ≠ S.genesisRoot) ∧
+      ∀ x ∈ c, ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
+        Store.blockView AsChainShape.encodeAC B = x := by
+  have hr := Simulation.engine_reachable S P r.2 hn v i
+  have key : ∀ root, ∃ c : List (FGBlock (Fintype.card V)),
+      (((r.2.stateBefore i v).st.1 hn).fg.chains root).map (·.root) = c.map (·.root) ∧
+      (replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+        registry := policyRegistry (P _) } c).isSome ∧
+      ParentLinked S.genesisRoot c ∧ (∀ B ∈ c, B.root ≠ S.genesisRoot) ∧
+      ∀ x ∈ c, ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
+        Store.blockView AsChainShape.encodeAC B = x := fun root =>
+    ⟨(((r.2.stateBefore i v).st.1 hn).fg.chains root).map (Store.blockView AsChainShape.encodeAC),
+      by rw [List.map_map]; rfl,
+      by rw [Option.isSome_iff_exists]; exact ⟨_, Store.chains_replay hr root⟩,
+      Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked hr root),
+      held_chain_non_genesis hr root, fun x hx => by
+        obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hx
+        exact ⟨X, Store.chains_mem hr root X hX, rfl⟩⟩
+  simp only [AsChainShape.readChain, dite_eq_left hn]
+  exact key _
+
+/-- **A handoff entry in the reader's final log.** Blocks of the reader's own store whose
+roots are the interface's read chain, with a height advance at `Y₂` whose finalized slot
+reaches the slot of an earlier block `Y₁`, place a handoff entry in the reader's final log.
+Every time at most the slot time of `Y₁`'s finalized slot is at most its entry time and its
+finalized-entry time on the read chain. -/
+theorem read_handoff_entry (S : Setup) (P : ∀ n, PolicyConfig n)
+    {V : Type} [Fintype V] [DecidableEq V]
+    (r : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
+    (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
+    (hh : r.2.point.HonestAt v (r.2.cutTime i))
+    {pre mid : List (FGBlock (Fintype.card V))} {Y₁ Y₂ : FGBlock (Fintype.card V)}
+    {s₁ u w : ChainState (Fintype.card V) (PolicyApp (P _).toFGPolicy)}
+    (h₁ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } (pre ++ [Y₁]) = some s₁)
+    (hu : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } (pre ++ [Y₁] ++ mid) = some u)
+    (h₂ : stateTransition { (S.params (Model.pubOf r.1) hn).toParams.fg with
+      registry := policyRegistry (P _).toFGPolicy } u Y₂ = some w)
+    (hadv : u.h < w.h) (hfin : Y₁.slot ≤ w.slots w.F)
+    (hread : (pre ++ [Y₁] ++ mid ++ [Y₂]).map (·.root) =
+      (AsChainShape.interface S P).readChain r g v i)
+    (hm : ∀ x ∈ pre ++ [Y₁] ++ mid ++ [Y₂],
+      ∃ B ∈ ((r.2.stateBefore i v).st.1 hn).fg.toStore.tree,
+        Store.blockView AsChainShape.encodeAC B = x)
+    {τ : Time} (hτ : τ ≤ (S.params (Model.pubOf r.1) hn).toParams.slotTime (s₁.slots s₁.F)) :
+    ∃ lpre h f lpost, (AsChainShape.interface S P).finalLog r g v i =
+        lpre ++ Valset.Entry.handoff h f :: lpost ∧
+      τ ≤ (AsChainShape.interface S P).entryTime r
+        ((AsChainShape.interface S P).readChain r g v i) lpre.length ∧
+      τ ≤ (AsChainShape.interface S P).entryFinalizedTime r
+        ((AsChainShape.interface S P).readChain r g v i) lpre.length := by
+  obtain ⟨c, hc, -, hl, hg, hm'⟩ := readChain_held S _ r hn g v i
+  have hroots : (pre ++ [Y₁] ++ mid ++ [Y₂]).map (·.root) = c.map (·.root) := hread.trans hc
+  have heq : pre ++ [Y₁] ++ mid ++ [Y₂] = c := by
+    have hlen : (pre ++ [Y₁] ++ mid ++ [Y₂]).length = c.length := by
+      simpa only [List.length_map] using congrArg List.length hroots
+    refine List.ext_getElem hlen fun n h₁ h₂ => ?_
+    obtain ⟨B, hB, hBx⟩ := hm _ (List.getElem_mem h₁)
+    obtain ⟨B', hB', hBx'⟩ := hm' _ (List.getElem_mem h₂)
+    have hr : B.root = B'.root := by
+      have := congrArg (·[n]?) hroots
+      simp only [List.getElem?_map, List.getElem?_eq_getElem h₁, List.getElem?_eq_getElem h₂,
+        Option.map_some, Option.some.injEq] at this
+      rw [← hBx, ← hBx'] at this
+      exact this
+    have hb : ((r.2.stateBefore i v).st.1 hn).fg.blocks B.root = some B' := by
+      rw [hr]; exact hB'
+    rw [← hBx, ← hBx', Option.some.inj ((show _ = some B from hB).symm.trans hb)]
+  rw [← heq] at hl hg
+  exact held_handoff_entry S P r hn hv hcol v i hi hh h₁ hu h₂ hadv hfin hl hg hm hread hτ
 
 end Consensus.Goldilocks.Dynasty.Binding
 end
