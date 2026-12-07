@@ -478,7 +478,35 @@ step_build() {  # default targets + BUILD_EXTRA; --changed: BUILD_TARGETS only
     ((${#strict[@]} == 0)) || build_strict "${nb[@]}" "${strict[@]}" || rc=1
     ((${#loose[@]} == 0)) || lake build "${nb[@]}" "${loose[@]}" || rc=1
   fi
-  python3 -I scripts/check-lake-artifacts.py || rc=1
+  # Require only modules selected by this build, not historical cache-only traces outside its cone.
+  if [[ "$mode" == changed ]]; then
+    printf '%s\n' "${CONE[@]}" >"$WORK/required-modules.txt"
+  else
+    python3 -I - "${DEFAULT_LIBS[@]}" "${BUILD_EXTRA[@]}" >"$WORK/required-modules.txt" <<'PY'
+import pathlib, sys, tomllib
+cfg = tomllib.load(open("lakefile.toml", "rb"))
+targets, modules = set(sys.argv[1:]), set()
+for lib in cfg.get("lean_lib", []):
+    if lib["name"] not in targets:
+        continue
+    src = pathlib.Path(lib.get("srcDir", "."))
+    for root in lib.get("roots", [lib["name"]]):
+        modules.add(root)
+    for glob in lib.get("globs", []):
+        prefix = glob.removesuffix(".*").removesuffix(".+")
+        if prefix == glob:
+            modules.add(glob)
+        else:
+            modules.update(".".join(p.relative_to(src).with_suffix("").parts)
+                           for p in (src / prefix.replace(".", "/")).rglob("*.lean"))
+for exe in cfg.get("lean_exe", []):
+    if exe["name"] in targets:
+        modules.add(exe.get("root", exe["name"]))
+print("\n".join(sorted(modules)))
+PY
+    [[ $? -eq 0 ]] || rc=1
+  fi
+  python3 -I scripts/check-lake-artifacts.py --required-modules "$WORK/required-modules.txt" || rc=1
   set -e
   return "$rc"
 }
