@@ -401,6 +401,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Nativ
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockInterval
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNextVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNoVeto
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePriorVotes
