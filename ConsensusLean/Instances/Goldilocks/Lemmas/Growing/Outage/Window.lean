@@ -97,6 +97,32 @@ theorem outageRestoredLabel_spec (hT : 0 ≤ T)
   simp only [outageRestoredLabel_eq, h, ↓reduceDIte]
   exact ⟨Nat.find_spec h, fun s hs => Nat.find_min' h hs⟩
 
+/-- Every slot start of the cover band `[j₀, j₀ + k]` within the horizon lies in the look-back
+`[max 0 (z − (12k + 7)Δ), z]` of the window end `z`. -/
+theorem outage_slot_in_lookBack (hT : 0 ≤ T) (hlag : T + (4 * sp.k + 6) * sp.Δ ≤ b₀)
+    (hb : b₀ ≤ b₁) (hbud : b₁ ≤ b₀ + (4 * (sp.k : Time) - 5) * sp.Δ) (hhor : 0 ≤ hor)
+    {m : Nat} (h₁ : coverLabel sp b₀ ≤ m) (h₂ : m ≤ coverLabel sp b₀ + sp.k)
+    (hq : sp.ts m ≤ hor) :
+    max 0 (outageWinEnd sp b₁ hor - (12 * sp.k + 7) * sp.Δ) ≤ sp.ts m ∧
+      sp.ts m ≤ outageWinEnd sp b₁ hor := by
+  have hΔ := sp.toParams.hΔ
+  obtain ⟨hg₁, hg₂, -, -, -, hj₁, -⟩ := (outage_window_numbers hT hlag hb hbud hhor).1
+  have hm₁ : sp.ts (coverLabel sp b₀) ≤ sp.ts m :=
+    (AC.ts_le_iff sp).2 (by exact_mod_cast h₁)
+  have hm₂ : sp.ts m ≤ sp.ts (coverLabel sp b₀) + 4 * sp.k * sp.Δ := by
+    have := (AC.ts_le_iff sp).2
+      (show (m : Int) ≤ ((coverLabel sp b₀ + sp.k : Nat) : Int) by exact_mod_cast h₂)
+    simp only [AC.ACParams.ts] at this ⊢
+    push_cast at this
+    linarith
+  have hts1 : sp.ts (coverLabel sp b₀ + 1 : Nat) = sp.ts (coverLabel sp b₀) + 4 * sp.Δ := by
+    simp only [AC.ACParams.ts]; push_cast; ring
+  rw [hts1] at hg₂
+  rw [outageWinEnd_eq]
+  refine ⟨max_le (ts_natCast_nonneg m) ?_, le_min (by linarith) hq⟩
+  have hk : (0 : Time) ≤ sp.k := by positivity
+  linarith [min_le_left (b₁ + (4 * sp.k + 6) * sp.Δ) hor, mul_nonneg hk hΔ.le]
+
 variable {fgHold : Time} {C : ACCorrectLocal (goldilocksNode sp) (fun v => v.val) fgHold}
   {cm : Time → Finset (Fin sp.n)} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (AC.Payload sp.n)}
