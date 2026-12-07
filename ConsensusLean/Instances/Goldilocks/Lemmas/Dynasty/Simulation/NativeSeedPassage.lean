@@ -17,6 +17,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetStep
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.RoundPlacement
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
@@ -662,7 +664,9 @@ set_option backward.isDefEq.respectTransparency false in
 height under the deadline cover; no warm frame window is required. A higher
 report is high because the seed is, and its reporter is honest at the cutoff
 either by the cover time `d` or as the higher-report witness. Report
-acquisition and equal-height placed rows remain explicit. -/
+acquisition, `cutZ ≤ d` and equal-height placed rows remain explicit: the
+acquisition supplier that fixes the cover time `d`, or the composer that
+chooses it, discharges `cutZ ≤ d`. -/
 theorem final_seed_height_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hsrc : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -800,6 +804,144 @@ theorem final_seed_height_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
       exact native_seed_parent_maturity S policy Q.run.2 Q.hn hB hBP hBs hpX.slot hgap heq)
   have post := own_proposal_post_view S policy Q.run.2 Q.hn ho hpar hstep
   exact post ▸ result
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The equal-height placed rows of `final_seed_height_of_cover` from each
+equal-height reporter's signed target row and its delivery to the proposer
+before the proposal. The signature and delivery inputs have the shapes of
+`final_anchor_rows_of_reports`; placement in the actual payload or the
+parent's progress is the native own-proposal completeness. -/
+theorem final_seed_rows_of_signatures (Q : FinalQueryAt S A V cfg M)
+    {x : Nat} {c d : Time} {B Pr X : Blk Q.params}
+    (hxd : Q.params.ts x ≤ Q.deadline)
+    {p : Fin (Fintype.card V)} {kX q : Nat}
+    (hpX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X)
+    (htq : Q.trace.time (q + 1) = Q.params.ts x)
+    (hpar : X.parent = some Pr.root)
+    (hBP : (Q.trace.state p (q + 1)).fg.Anc B Pr)
+    (hsign : ∀ T ∈ (Q.trace.state p (q + 1)).fg.tree,
+      T.root = ((Q.trace.state p (q + 1)).fg.σ B.root).Th →
+      (Q.trace.state p (q + 1)).fg.Anc T B →
+      ((Q.trace.state p (q + 1)).fg.σ T.root).h =
+        ((Q.trace.state p (q + 1)).fg.σ B.root).h →
+      ((Q.trace.state p (q + 1)).fg.σ T.root).Th = T.root →
+      ((Q.trace.state p (q + 1)).fg.σ Pr.root).h =
+        ((Q.trace.state p (q + 1)).fg.σ B.root).h →
+      ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d → ∀ r R,
+        Generic.ReportAt Q.trace z r R → Q.trace.time r ≤ c →
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) →
+        R ∈ (Q.trace.state z r).fg.tree →
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) T R →
+        ((Q.trace.state z r).fg.σ R.root).h =
+          ((Q.trace.state p (q + 1)).fg.σ T.root).h →
+        ∃ j a, Q.trace.SignAt z j a ∧ Q.trace.time j ≤ c ∧ a.val = z ∧
+          a.h = ((Q.trace.state p (q + 1)).fg.σ T.root).h ∧ a.T = T.root)
+    (hdeliver : ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+      ∃ i < q, Q.trace.ProcessAttAt p i a) :
+    ∀ T ∈ (Q.trace.state p (q + 1)).fg.tree,
+      T.root = ((Q.trace.state p (q + 1)).fg.σ B.root).Th →
+      (Q.trace.state p (q + 1)).fg.Anc T B →
+      ((Q.trace.state p (q + 1)).fg.σ T.root).h =
+        ((Q.trace.state p (q + 1)).fg.σ B.root).h →
+      ((Q.trace.state p (q + 1)).fg.σ T.root).Th = T.root →
+      ((Q.trace.state p (q + 1)).fg.σ Pr.root).h =
+        ((Q.trace.state p (q + 1)).fg.σ B.root).h →
+      ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d → ∀ r R,
+        Generic.ReportAt Q.trace z r R → Q.trace.time r ≤ c →
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) →
+        R ∈ (Q.trace.state z r).fg.tree →
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) T R →
+        ((Q.trace.state z r).fg.σ R.root).h =
+          ((Q.trace.state p (q + 1)).fg.σ T.root).h →
+        z ∈ ((Q.trace.state p (q + 1)).fg.σ Pr.root).prog ∨
+          ∃ a ∈ X.fgPayload, a.val = z ∧
+            a.h = ((Q.trace.state p (q + 1)).fg.σ Pr.root).h ∧
+            a.T = ((Q.trace.state p (q + 1)).fg.σ Pr.root).Th := by
+  intro T hT hTr hTB hTh hTe heq z hz r R hrep hrc hzr hRm hTR hRh
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (q + 1)).fg
+  let E := FGExecution.dynasty { Q.params.toParams.fg with
+    registry := policyRegistry (policy _) }
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts x) := by
+    intro hf
+    apply hpX.honest
+    exact Q.run.2.faultyAt_mono
+      (by change Q.params.ts x ≤ Q.params.toParams.slotTime x + Q.params.Δ
+          rw [Q.params.slotTime_eq]
+          exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
+  have hThPr := (G.height p (q + 1) (Q.params.ts x) (htq ▸ hr.time_nonneg _) hxd
+    (fun j hj => (hr.time_mono hj.le).trans_eq htq) hp B Pr hBP).2 heq
+  obtain ⟨j, a, _, hjc, hav, hah, haT⟩ :=
+    hsign T hT hTr hTB hTh hTe heq z hz r R hrep hrc hzr hRm hTR hRh
+  obtain ⟨i, hiq, hproc⟩ := hdeliver z j a hz ‹_› hjc
+  obtain ⟨pr, _, hpr, _, _, hrows⟩ := own_proposal_complete S policy Q.run.2 Q.hn ho
+  have he : pr = Pr.root := Option.some.inj (hpr.symm.trans hpar)
+  subst pr
+  have view : E.view (st.chainState Pr.root) =
+      (Q.trace.state p (q + 1)).fg.σ Pr.root := by
+    rw [projectedTrace_state, Simulation.project_eq]
+    rfl
+  have hah' : a.h = ((Q.trace.state p (q + 1)).fg.σ Pr.root).h := by
+    rw [hah, hTh, heq]
+  have haT' : a.T = ((Q.trace.state p (q + 1)).fg.σ Pr.root).Th := by
+    rw [haT, hTr, hThPr]
+  rcases hrows a ⟨i, by omega, hproc⟩ (by rw [← view] at hah'; exact hah')
+      (by rw [← view] at haT'; exact haT') with ha | ha
+  · exact Or.inr ⟨a, ha, hav, hah', haT'⟩
+  · left
+    rw [← view, ← hav]
+    exact ha
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Every row signed by `c` by a validator honest at `d` reaches the actual
+proposer before its own proposal call: native healthy service, with the
+proposal at least `ΔF` after `c` and `d` no earlier than the proposal. This
+is the delivery input of `final_seed_rows_of_signatures`. -/
+theorem final_seed_row_delivery (Q : FinalQueryAt S A V cfg M)
+    {x : Nat} {c d : Time} {X : Blk Q.params}
+    (hxd : Q.params.ts x ≤ Q.deadline) (hgc : AC.gbar Q.gst ≤ c)
+    (hcx : c + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤ Q.params.ts x)
+    (hdx : Q.params.ts x ≤ d)
+    {p : Fin (Fintype.card V)} {kX q : Nat}
+    (hpX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X)
+    (htq : Q.trace.time (q + 1) = Q.params.ts x) :
+    ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+      ∃ i < q, Q.trace.ProcessAttAt p i a := by
+  intro z j a hz hs hjc
+  obtain ⟨ell, hcall, _, _, _, _, htime, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
+  have ht : Q.trace.time q = Q.params.ts x := htime.trans htq
+  have svc0 := final_service Q
+  have svc : Generic.Service Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      Q.gst (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) Q.deadline
+      ((A.releaseGap : Time) * Q.run.1.ΔAC) :=
+    ⟨svc0.deltaF, svc0.message, svc0.block, svc0.relay,
+      fun x i att hx hs hh y j hy hc hj hd =>
+        svc0.signedRow x i att hx hs hh y j hy hc (hj.trans Q.deadline_bounded) hd,
+      svc0.hold_le⟩
+  have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time q) := by
+    rw [ht]
+    intro hf
+    apply hpX.honest
+    exact Q.run.2.faultyAt_mono
+      (by change Q.params.ts x ≤ Q.params.toParams.slotTime x + Q.params.Δ
+          rw [Q.params.slotTime_eq]
+          exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
+  exact final_row_service_before_call Q svc hgc hp ⟨_, hcall⟩ (ht ▸ hcx) (ht ▸ hxd) hs hjc
+    (fun hf => hz (Q.run.2.faultyAt_mono (ht ▸ hdx) hf))
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
