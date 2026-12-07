@@ -13,7 +13,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # ePBS state invariants through local actions and run cuts -/
 
-set_option linter.style.longFile 3400
+set_option linter.style.longFile 3600
 
 public section
 

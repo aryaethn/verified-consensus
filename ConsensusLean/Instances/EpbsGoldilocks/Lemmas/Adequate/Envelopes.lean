@@ -89,7 +89,8 @@ theorem onMessage_envelopes (L : Local ep p) (m : Message p.n) :
 
 abbrev Receipts (L U : Local ep p) : Prop :=
   U.time = L.time ∧ L.node.ac.envelopes ⊆ U.node.ac.envelopes ∧
-    ∀ x ∈ U.node.ac.envelopes, x ∈ L.node.ac.envelopes ∨ x.2 = L.time
+    ∀ x ∈ U.node.ac.envelopes, x ∈ L.node.ac.envelopes ∨
+      (x.2 = L.time ∧ x.1.root ≠ ep.genesisRoot)
 
 theorem Receipts.of_eq {L U : Local ep p}
     (h : U.node.ac.envelopes = L.node.ac.envelopes) (ht : U.time = L.time) : Receipts L U := by
@@ -100,7 +101,7 @@ theorem Receipts.of_eq {L U : Local ep p}
 theorem Receipts.trans {L U W : Local ep p} (h : Receipts L U) (hu : Receipts U W) :
     Receipts L W :=
   ⟨hu.1.trans h.1, fun _ hx => hu.2.1 (h.2.1 hx),
-    fun x hx => (hu.2.2 x hx).elim (h.2.2 x) (fun ht => Or.inr (ht.trans h.1))⟩
+    fun x hx => (hu.2.2 x hx).elim (h.2.2 x) (fun ht => Or.inr ⟨ht.1.trans h.1, ht.2⟩)⟩
 
 private theorem receipts_message (L : Local ep p) (origin) (m : Message p.n) :
     Receipts L (publish L origin (Goldilocks.Node.onMessage L.key L.node L.time m)) := by
@@ -113,8 +114,10 @@ private theorem receipts_message (L : Local ep p) (origin) (m : Message p.n) :
   case envelope P =>
     split
     · exact ⟨fun _ h => h, fun _ hx => Or.inl hx⟩
-    · exact ⟨fun _ hx => List.mem_cons_of_mem _ hx, fun x hx =>
-        (List.mem_cons.mp hx).elim (fun h => Or.inr (congrArg Prod.snd h)) Or.inl⟩
+    · rename_i hh
+      exact ⟨fun _ hx => List.mem_cons_of_mem _ hx, fun x hx =>
+        (List.mem_cons.mp hx).elim
+          (fun h => Or.inr ⟨congrArg Prod.snd h, h ▸ fun hg => hh (Or.inr hg)⟩) Or.inl⟩
   all_goals (try split) <;> exact ⟨fun _ h => h, fun _ hx => Or.inl hx⟩
 
 theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
@@ -306,12 +309,14 @@ theorem tick_receive_time {t u : Time}
   split_ifs at hd <;> simpa using hd
 
 /-- Envelope receipt stamps persist through each event. Newly added receipts have exactly
-the event time, including those added by processing the sender's own release. -/
-theorem envelope_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+the event time, including those added by processing the sender's own release, and a root other
+than the genesis root. -/
+theorem envelope_step_root (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
     (v : V) (i : Nat) (hi : i < ρ.events.length) :
     let before := (Reads.atCut ⟨E, ρ⟩ v i).node.ac.envelopes
     let after := (Reads.atCut ⟨E, ρ⟩ v (i + 1)).node.ac.envelopes
-    before ⊆ after ∧ ∀ x ∈ after, x ∈ before ∨ x.2 = ρ.cutTime (i + 1) := by
+    before ⊆ after ∧
+      ∀ x ∈ after, x ∈ before ∨ (x.2 = ρ.cutTime (i + 1) ∧ x.1.root ≠ ep.genesisRoot) := by
   let e := ρ.events[i]
   have he : ρ.events[i]? = some e := List.getElem?_eq_getElem hi
   have ht : ρ.cutTime (i + 1) = e.time := by simp only [Run.cutTime, he]
@@ -332,7 +337,8 @@ theorem envelope_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
   generalize h : e = ev
   have conclude (U : Local ep (pubOf E)) (h : Receipts {L with time := ev.time} U) :
       L.node.ac.envelopes ⊆ U.node.ac.envelopes ∧
-        ∀ x ∈ U.node.ac.envelopes, x ∈ L.node.ac.envelopes ∨ x.2 = ev.time := h.2
+        ∀ x ∈ U.node.ac.envelopes, x ∈ L.node.ac.envelopes ∨
+          (x.2 = ev.time ∧ x.1.root ≠ ep.genesisRoot) := h.2
   cases ev with
   | tick w t =>
     by_cases hw : v = w
@@ -385,6 +391,28 @@ theorem envelope_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
       exact ⟨fun _ hx => hx, fun _ hx => Or.inl hx⟩
     · rw [Run.step, Function.update_of_ne hw]
       exact ⟨fun _ hx => hx, fun _ hx => Or.inl hx⟩
+
+/-- Envelope receipt stamps persist through each event. Newly added receipts have exactly
+the event time. -/
+theorem envelope_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    (v : V) (i : Nat) (hi : i < ρ.events.length) :
+    let before := (Reads.atCut ⟨E, ρ⟩ v i).node.ac.envelopes
+    let after := (Reads.atCut ⟨E, ρ⟩ v (i + 1)).node.ac.envelopes
+    before ⊆ after ∧ ∀ x ∈ after, x ∈ before ∨ x.2 = ρ.cutTime (i + 1) :=
+  have h := envelope_step_root ρ hv v i hi
+  ⟨h.1, fun x hx => (h.2 x hx).imp_right And.left⟩
+
+/-- **No honest node holds an envelope for the genesis root**: every receipt is added by
+`AC.receive`, which ignores such envelopes. -/
+theorem envelope_root_ne_genesis (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid) (v : V)
+    {x : Envelope (Fintype.card V) × Time} {j : Nat} (hj : j ≤ ρ.events.length)
+    (hx : x ∈ (Reads.atCut ⟨E, ρ⟩ v j).node.ac.envelopes) : x.1.root ≠ ep.genesisRoot := by
+  induction j with
+  | zero => exact (List.not_mem_nil hx).elim
+  | succ j ih =>
+    rcases (envelope_step_root ρ hv v j hj).2 x hx with hx' | ht
+    · exact ih (by omega) hx'
+    · exact ht.2
 
 /-- Later event cuts still contain the original envelope receipt, rather than a new stamp. -/
 theorem envelope_mono (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid) (v : V)

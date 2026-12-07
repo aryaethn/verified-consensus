@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.EnvelopeRoot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
@@ -191,6 +192,7 @@ theorem envelope_held_before_msg {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
     (hc : IsCall r y k) (hz : evtTime r k ≤ z) {T : Time}
     (hd : deadline r y k (max (evtTime r i) g) r.1.ΔAC ≤ T) (hf : T ≤ evtTime r k) :
     ∃ u < T, (P, u) ∈ (Reads.atCut r y k).node.ac.envelopes := by
+  have hg := sendOrAdmit_envelope_root_ne hv hs
   have hkl : k < r.2.events.length := hc.1
   obtain ⟨k', hk'k, hcase, hlt⟩ := (msgRow_iff r g z).mp hmsg x i (.envelope P) hx hs y k hy hc
     hz (hd.trans hf)
@@ -209,7 +211,7 @@ theorem envelope_held_before_msg {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
       have ht0 : 0 ≤ t := by
         rcases hev with hev | ⟨o, hev⟩ <;>
           exact (hv.in_horizon _ (List.mem_of_getElem? hev)).1
-      exact ⟨k' + 1, le_rfl, (HeadFrame.event y ht0 hev).ehit P e he hE⟩
+      exact ⟨k' + 1, le_rfl, (HeadFrame.event y ht0 hev).ehit P hg e he hE⟩
     · obtain ⟨u, hu⟩ : ∃ u, (P, u) ∈ (Reads.atCut r y k').node.ac.envelopes := hhold
       exact ⟨k', Nat.le_succ k', u, hu⟩
   have hm := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv

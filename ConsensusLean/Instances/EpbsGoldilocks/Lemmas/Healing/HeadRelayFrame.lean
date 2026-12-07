@@ -410,18 +410,18 @@ private theorem tryHead_emits (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i :
   obtain rfl := List.mem_singleton.mp hem
   exact ⟨_, rfl⟩
 
-/-- **Every AC call other than a restart keeps the envelope receipts**; a received envelope is
-held after the call; no call emits an envelope. -/
+/-- **Every AC call other than a restart keeps the envelope receipts**; a received envelope of a
+root other than the genesis root is held after the call; no call emits an envelope. -/
 theorem envelopes_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
     (call : (epbsAC sp).Call) (hc : call ≠ .restart) :
     (∀ x ∈ A.envelopes, x ∈ ((epbsAC sp).step i A Φ t call).1.envelopes) ∧
-      (∀ P, call = .message (.envelope P) →
+      (∀ P, call = .message (.envelope P) → P.root ≠ sp.genesisRoot →
         ∃ u, (P, u) ∈ ((epbsAC sp).step i A Φ t call).1.envelopes) ∧
       ∀ em ∈ ((epbsAC sp).step i A Φ t call).2, ∀ P, em.msg ≠ .envelope P := by
   classical
   cases call with
   | tick =>
-    refine ⟨fun x hx => ?_, fun P h => (nomatch h), fun em hem P hP => ?_⟩
+    refine ⟨fun x hx => ?_, fun P h _ => (nomatch h), fun em hem P hP => ?_⟩
     · change x ∈ (tick sp (eraseState A) (eraseFrame Φ) t i).1.envelopes
       rw [tick_envelopes]; exact hx
     · change em ∈ (tick sp (eraseState A) (eraseFrame Φ) t i).2 at hem
@@ -439,17 +439,17 @@ theorem envelopes_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp
         | tail _ h => cases h
       all_goals cases hem
   | proposal =>
-    refine ⟨fun x hx => ?_, fun P h => (nomatch h), fun em hem => (nomatch hem)⟩
+    refine ⟨fun x hx => ?_, fun P h _ => (nomatch h), fun em hem => (nomatch hem)⟩
     change x ∈ (proposal sp (eraseState A) (eraseFrame Φ) t).1.envelopes
     unfold proposal
     dsimp only
     split <;> exact hx
-  | toFG => exact ⟨fun x hx => hx, fun P h => (nomatch h), fun em hem => (nomatch hem)⟩
+  | toFG => exact ⟨fun x hx => hx, fun P h _ => (nomatch h), fun em hem => (nomatch hem)⟩
   | message m =>
     have he : ((epbsAC sp).step i A Φ t (.message m)).1.envelopes =
         (receive sp (eraseState A) t m).envelopes :=
       (tryHead_envelopes ..).trans (optimistic_envelopes ..)
-    refine ⟨fun x hx => ?_, fun P h => ?_, fun em hem P hP => ?_⟩
+    refine ⟨fun x hx => ?_, fun P h hg => ?_, fun em hem P hP => ?_⟩
     · rw [he]
       cases m <;> dsimp only [receive] <;> (try split) <;> (try exact hx)
       · exact List.mem_cons_of_mem _ hx
@@ -457,12 +457,12 @@ theorem envelopes_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp
       rw [he]
       dsimp only [receive]
       split
-      · rename_i hh; exact hh
+      · rename_i hh; exact hh.resolve_right hg
       · exact ⟨t, List.mem_cons_self⟩
     · obtain ⟨v, hv⟩ := tryHead_emits _ _ _ _ em hem
       rw [hv] at hP; cases hP
   | block B =>
-    refine ⟨fun x hx => ?_, fun P h => (nomatch h), fun em hem P hP => ?_⟩
+    refine ⟨fun x hx => ?_, fun P h _ => (nomatch h), fun em hem P hP => ?_⟩
     · change x ∈ (tryHead sp (optimistic sp _ (eraseFrame Φ) t) (eraseFrame Φ) t i).1.envelopes
       rw [tryHead_envelopes, optimistic_envelopes]
       split <;> exact hx
@@ -1791,7 +1791,8 @@ structure HeadFrame (t : Time) (L U : Local ep p) (log : List (LogEntry (params 
   hit : PoolBound t L → HeadsNodup L.node.ac → ∀ a : HeadVote p.n, (params L).slot t ≤ a.slot + 1 →
     ∀ e ∈ log, HeadEntry a e → HeadIn a t U.node.ac
   egrow : ∀ x ∈ L.node.ac.envelopes, x ∈ U.node.ac.envelopes
-  ehit : ∀ P : Envelope p.n, ∀ e ∈ log, EnvEntry P e → ∃ u, (P, u) ∈ U.node.ac.envelopes
+  ehit : ∀ P : Envelope p.n, P.root ≠ ep.genesisRoot → ∀ e ∈ log, EnvEntry P e →
+    ∃ u, (P, u) ∈ U.node.ac.envelopes
   rst : U.node.ac.restartTime = L.node.ac.restartTime
   nores : ∀ e ∈ log, ∀ ℓ, e.cut = .ac ℓ → ℓ.call ≠ .restart
   tal : TallyLog L U log
@@ -1828,7 +1829,7 @@ private theorem HeadFrame.empty {t : Time} {L U : Local ep p}
     HeadFrame t L U [] :=
   ⟨fun x hx => h ▸ hx, fun hb => ⟨ht ▸ hb.1, ht ▸ hb.2.1, fun x hx => hb.2.2 x (h ▸ hx)⟩,
     fun _ hs x hx => hs x (h ▸ hx), fun hn => by unfold HeadsNodup at hn ⊢; rw [h]; exact hn,
-    fun _ _ _ _ _ he => (nomatch he), fun x hx => hev ▸ hx, fun _ _ he => (nomatch he), hrt,
+    fun _ _ _ _ _ he => (nomatch he), fun x hx => hev ▸ hx, fun _ _ _ he => (nomatch he), hrt,
     fun _ he => (nomatch he), .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
     .of_noReg htl.2.1, .of_noKind htl.2.2.1, .of_eq hfg hob hbl fun _ he => (nomatch he),
     fun _ hP hn => absurd (by unfold State.holds at hP ⊢; rw [hev] at hP; exact hP) hn, hsg,
@@ -1878,9 +1879,9 @@ private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
       (fun he => (h.hit hb hn a ha e he hE).mono k.grow)
       (fun he => k.hit (h.bound hb) (h.nodup hn) a ha e he hE),
     fun x hx => k.egrow x (h.egrow x hx),
-    fun P e he hE => (List.mem_append.mp he).elim
-      (fun he => let ⟨u, hu⟩ := h.ehit P e he hE; ⟨u, k.egrow _ hu⟩)
-      (fun he => k.ehit P e he hE),
+    fun P hg e he hE => (List.mem_append.mp he).elim
+      (fun he => let ⟨u, hu⟩ := h.ehit P hg e he hE; ⟨u, k.egrow _ hu⟩)
+      (fun he => k.ehit P hg e he hE),
     k.rst.trans h.rst,
     fun e he => (List.mem_append.mp he).elim (h.nores e) (k.nores e),
     let ⟨xs, hx, hxs⟩ := h.tal
@@ -1969,7 +1970,7 @@ private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEn
     HeadFrame t L U log :=
   have h0 := HeadFrame.empty (t := t) h ht he htl hrt hfg hob hbl hsg hF hreach
   ⟨h0.grow, h0.bound, h0.slot, h0.nodup, fun _ _ a _ e he hE => ((hlog e he).1.head a hE).elim,
-    h0.egrow, fun P e he hE => ((hlog e he).1.env P hE).elim, hrt,
+    h0.egrow, fun P _ e he hE => ((hlog e he).1.env P hE).elim, hrt,
     fun e he => (hlog e he).2.1, .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
     .of_noReg htl.2.1, .of_noKind htl.2.2.1, .of_eq hfg hob hbl fun e he => (hlog e he).2.2,
     fun P hP hn => absurd (by unfold State.holds at hP ⊢; rw [he] at hP; exact hP) hn, hsg,
@@ -1990,7 +1991,8 @@ private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (Lo
   exact ⟨fun x hx => hn ▸ h.grow x hx, fun hb' => (hb t).2 (h.bound hb'),
     fun hb' hs' => hs.2 (h.slot hb' hs'), fun hn' => hd.2 (h.nodup hn'),
     fun hb' hn' a ha e he hE => hn ▸ h.hit hb' hn' a ha e he hE,
-    fun x hx => hn ▸ h.egrow x hx, fun P e he hE => hn ▸ h.ehit P e he hE, hn ▸ h.rst, h.nores,
+    fun x hx => hn ▸ h.egrow x hx, fun P hg e he hE => hn ▸ h.ehit P hg e he hE, hn ▸ h.rst,
+    h.nores,
     ⟨xs, hn ▸ hx, fun q hq a ha => let ⟨h1, h2, h3, st, hs, hT, hA, hσ, hρ⟩ := hxs q hq a ha
       ⟨h1, h2, hn ▸ h3, st, hs, fun X hX => hn ▸ hT X hX, hn ▸ hA, hσ, hρ⟩⟩,
     fun hd' x hx' hxL => h.admit hd' x (hn ▸ hx') hxL,
@@ -2154,7 +2156,7 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
         (fun x hx => (hSW.2.1 x hx).elim (hb.2.2 x) fun h => h.1 ▸ hτt) hτt (hSW.2.2 hn)
         (le_of_eq hsa) (hsa ▸ hslot.trans ha)
       exact hin.mono fun x hx => by rw [heq]; exact hx
-  · intro P e he hE
+  · intro P hg e he hE
     simp only [CallLog.entries, List.map_append, List.map_cons, List.map_nil, List.mem_append,
       List.mem_singleton] at he
     obtain ⟨ℓ, hℓ, hcall⟩ := hE
@@ -2166,7 +2168,7 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
     subst hℓ
     rw [hac]
     rcases hcall with hcall | ⟨em, hem, hm⟩
-    · exact hV.2.1 P hcall
+    · exact hV.2.1 P hcall hg
     · change em ∈ ((epbsAC (params L)).step L.key nd.ac (Goldilocks.Node.frame nd) τ c).2 at hem
       rw [hnd] at hem
       exact absurd hm (hV.2.2 em hem P)
@@ -2613,7 +2615,7 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
     have h := HeadFrame.fold (t := t) id M f L.inbox fun U x _ => HeadFrame.process U x.1 x.2 _
     have h0 : HeadFrame t L M [] :=
       ⟨fun x hx => hx, fun hb => ⟨hu0, hut, hb.2.2⟩, fun _ => id, id,
-        fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
+        fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
         .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
         .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he),
@@ -2816,7 +2818,7 @@ theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNod
     let a := CallLog.runDutiesLog ρ y start (P.duties t)
     have h0 : HeadFrame t nd.st start.st [] :=
       ⟨fun x hx => hx, fun hb => ⟨ht, le_rfl, hb.2.2⟩, fun _ => id, id,
-        fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
+        fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
         .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
         .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he),
@@ -2828,7 +2830,7 @@ theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNod
     exact (h0.append hrun).append
       (HeadFrame.releaseAll ρ y none a.1.1 (gossipCandidates P a.1.1.st t))
   · exact ⟨fun x hx => hx, fun hb => ⟨ht, le_rfl, hb.2.2⟩, fun _ => id, id,
-      fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
+      fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
         .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
         .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he),
