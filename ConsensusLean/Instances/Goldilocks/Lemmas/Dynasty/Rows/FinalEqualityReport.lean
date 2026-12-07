@@ -8,6 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockIn
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportPlacement
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport
+import ConsensusLean.Lemmas.Tactic.Linarith
 public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
