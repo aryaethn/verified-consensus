@@ -24,6 +24,77 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **An honest post-drain update fast-locks the slot's honest proposal.** The
+update selection of `final_post_drain_update_selection` makes `B` the deepest
+fast candidate that conflicts with no lock. -/
+theorem final_post_drain_fast_update (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    (hTb : Q.params.ts u + 6 * Q.params.Δ ≤ Q.deadline)
+    {B : AsChainShape.Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)} (hup : AC.UpdateAt Q.trace.projAC y j u ell) :
+    B ∈ ell.frame.tree ∧ AC.FastUpdateAt Q.trace.projAC y j u B
+      (AC.fastCounted Q.params (Q.trace.projAC.state y j) ell.frame u B) := by
+  obtain ⟨hBt, hconf, hnc, hfast, -⟩ :=
+    final_post_drain_update_selection Q hreset hcover hR hgu hTb hBs ho hta hdes hz hy hup
+  refine ⟨hBt, ell, B, hup, hconf, ?_, rfl⟩
+  apply Obligations.UpTo.deepest_of_subset hfast
+  · exact fun X hX => ⟨hX.1, hX.2.2⟩
+  · exact ⟨(AC.deepest_mem hfast).1.1, hnc, (AC.deepest_mem hfast).1.2⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The proposal is a healed member at every honest post-drain update.** The
+update's fast lock on `B` has label `u` at or above the reset's lock floor. -/
+theorem final_post_drain_healed_update (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        Q.gst a Q.deadline)
+    {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    (hTb : Q.params.ts u + 6 * Q.params.Δ ≤ Q.deadline)
+    {B : AsChainShape.Blk Q.params} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z q k B)
+    (hta : Q.trace.time k = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)} (hup : AC.UpdateAt Q.trace.projAC y j u ell) :
+    Compose.Growing.HealedOrigin Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+      (Healing.Growing.healedLockFloor Q.params a)
+      (Healing.Growing.healedOriginFloor Q.params a) B u Q.deadline := by
+  obtain ⟨-, hfu⟩ :=
+    final_post_drain_fast_update Q hreset hcover hR hgu hTb hBs ho hta hdes hz hy hup
+  have hjt : Q.trace.time j = Q.params.ts u + 6 * Q.params.Δ := hup.2.2.1
+  have hlu : Healing.Growing.healedLockFloor Q.params a ≤ u := by
+    rw [Healing.drainTime_eq] at hR
+    have h : Q.params.slot a + 2 * Q.params.k + 5 ≤ u := by
+      exact_mod_cast (AC.ts_le_iff Q.params).mp hR
+    change Healing.cleanLabel Q.params a + Q.params.k + 2 ≤ u
+    rw [Healing.cleanLabel_eq]
+    omega
+  exact Compose.Growing.HealedOrigin.of_lock hlu
+    (Compose.Growing.lockWithin_iff.2 ⟨y, j, hy, hjt ▸ hTb, Or.inl ⟨_, Or.inl hfu⟩⟩)
+
+set_option backward.isDefEq.respectTransparency false in
 /-- **A post-drain anchor is below a high origin written before the next anchor.**
 The honest slot-`u` proposal `B`, high at some honest store, is the stored fast
 lock of an honest slot-`u` update at `t_u + 6Δ`, which precedes every later slot
@@ -83,15 +154,9 @@ theorem final_anchor_high_origin (Q : FinalQueryAt S A V cfg M) {a : Time}
   have hjt : Q.trace.time j = tj := hup.2.2.1
   have hyj : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) := hjt ▸ hy
   have hjb : Q.trace.time j ≤ Q.deadline := hjt ▸ hTb
-  obtain ⟨hBt, hconf, hnc, hfast, -⟩ :=
-    final_post_drain_update_selection Q hreset hcover hR hgu hTb hBs ho hta hdes hz hyj hup
   -- the update's fast lock on `B`
-  have hfu : AC.FastUpdateAt Q.trace.projAC y j u B
-      (AC.fastCounted Q.params (Q.trace.projAC.state y j) ell.frame u B) := by
-    refine ⟨ell, B, hup, hconf, ?_, rfl⟩
-    apply Obligations.UpTo.deepest_of_subset hfast
-    · exact fun X hX => ⟨hX.1, hX.2.2⟩
-    · exact ⟨(AC.deepest_mem hfast).1.1, hnc, (AC.deepest_mem hfast).1.2⟩
+  obtain ⟨hBt, hfu⟩ :=
+    final_post_drain_fast_update Q hreset hcover hR hgu hTb hBs ho hta hdes hz hyj hup
   have hfl : AC.FastLockAt Q.trace.projAC y j u B _ := Or.inl hfu
   -- the reset precedes the update, and its healed floor is below `u`
   have hab : a ≤ Q.deadline := by
@@ -110,19 +175,8 @@ theorem final_anchor_high_origin (Q : FinalQueryAt S A V cfg M) {a : Time}
     · linarith [hq D hD]
     · linarith [hc.drain_le D hD, Healing.lt_drainTime (sp := Q.params) ha0]
   have hfloor := final_reset_slot_floor Q hreset hab hqa
-  have hlu : Healing.Growing.healedLockFloor Q.params a ≤ u := by
-    rw [Healing.drainTime_eq] at hR
-    have h : Q.params.slot a + 2 * Q.params.k + 5 ≤ u := by
-      exact_mod_cast (AC.ts_le_iff Q.params).mp hR
-    change Healing.cleanLabel Q.params a + Q.params.k + 2 ≤ u
-    rw [Healing.cleanLabel_eq]
-    omega
-  have hBm : Compose.Growing.HealedOrigin Q.trace
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
-      (Healing.Growing.healedLockFloor Q.params a)
-      (Healing.Growing.healedOriginFloor Q.params a) B u Q.deadline :=
-    Compose.Growing.HealedOrigin.of_lock hlu
-      (Compose.Growing.lockWithin_iff.2 ⟨y, j, hyj, hjb, Or.inl ⟨_, hfl⟩⟩)
+  have hBm := final_post_drain_healed_update Q hreset hcover hR hgu hTb hBs ho hta hdes hz
+    hyj hup
   have cmp := fun {C C' : Blk Q.params} {l l' : Nat} =>
     final_healed_compatible_of_cover (B := C) (C := C') (s := l) (u := l') Q hz0 hzd hsnap
       hreset hab hqa hfloor hcover
