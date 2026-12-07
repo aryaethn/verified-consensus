@@ -363,6 +363,89 @@ theorem selected_row_of_sign
   unfold FG.Record.finalityPair
   simp only [hb, hperm, ↓reduceIte]
 
+/-- **A record entry at a source height names the entry on every source chain.**
+A target, timeout or lock entry at height `h` of an honest selected record names
+the root of every self-entry at `h` below a block of `Src`, when `Src` is closed
+downwards, pairwise compatible, and contains every report of the recorder by `t`
+at height at least `h`. -/
+theorem selected_record_entry_eq
+    (G : Generic.HeldStoreGeometry horizon tr H)
+    (S : Generic.SelectedSourceCalls tr H horizon)
+    (hrun : Consensus.Goldilocks.Growing.LocalRunWith
+      law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    (Src : AC.Blk sp.n (List (FG.Att sp.n)) → Prop)
+    (hdown : ∀ B C, Anc (tr.HonestBlocksAt H) B C → Src C → Src B)
+    (hpair : ∀ B C, Src B → Src C → Compatible (tr.HonestBlocksAt H) B C)
+    {y : Fin sp.n} {i : Nat} {t : Time} (ht0 : 0 ≤ t) (htb : t ≤ horizon)
+    (hle : ∀ q < i, tr.time q ≤ t) (hy : y ∈ H t) {h r : Nat} (h1 : 1 ≤ h)
+    (hsrc : ∀ k C, tr.time k ≤ t → Generic.ReportAt tr y k C →
+      h ≤ ((tr.state y k).fg.σ C.root).h → Src C)
+    (hr : (tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h ∨
+      (tr.state y i).record.lock h = some r)
+    {B E : AC.Blk sp.n (List (FG.Att sp.n))} (hB : Src B)
+    (hEB : Anc (tr.HonestBlocksAt H) E B) {z : Fin sp.n} {m : Nat} {u : Time}
+    (hu : 0 ≤ u) (hub : u ≤ horizon) (hlez : ∀ q < m, tr.time q ≤ u) (hz : z ∈ H u)
+    (hE : E ∈ (tr.state z m).fg.tree) (hEh : ((tr.state z m).fg.σ E.root).h = h)
+    (hET : ((tr.state z m).fg.σ E.root).Th = E.root) : r = E.root := by
+  have hSE := hdown E B hEB hB
+  -- the signed entry of a signature by `y` before `i`, with the signature's fields
+  have signed : ∀ k < i, ∀ att, tr.SignAt y k att →
+      ∃ X ∈ (tr.state y k).fg.tree, X.root = att.T ∧
+        ((tr.state y k).fg.σ X.root).h = att.h ∧
+        ((tr.state y k).fg.σ X.root).Th = X.root ∧
+        att.fin = (tr.state y k).record.finalityPair ((tr.state y k).fg.σ X.root) ∧
+        (h ≤ att.h → Src X) := by
+    intro k hk att ⟨C, hc⟩
+    have hkt := hle k hk
+    have hyk := hrun.antitone hkt hy
+    have hkb := hkt.trans htb
+    have hk0 := hrun.time_nonneg k
+    have hpk : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => hrun.time_mono hq.le
+    obtain ⟨i', rfl, hrep, htime, hfg⟩ := S.source y _ C att hyk hkb hc
+    have hC := Generic.selected_report_held_of_geometry G S (htime ▸ hk0) (htime ▸ hkb)
+      (fun q hq => hrun.time_mono hq.le) (htime ▸ hyk) hrep
+    have hCk : C ∈ (tr.state y (i' + 1)).fg.tree := hfg ▸ hC
+    obtain ⟨⟨X, hX, hXr, hXC, hXh, hXT⟩, _⟩ := G.entry y _ _ hk0 hkb hpk hyk C hCk
+    have hcl := (hrun.cutLaw y _ _ hc hyk).1
+    change (tr.state y (i' + 1)).record.createAtt y ((tr.state y (i' + 1)).fg.σ
+      ((tr.state y (i' + 1)).fg.σ C.root).Th) = some (att, _) at hcl
+    obtain ⟨_, _, hah, haT, hfp, _⟩ := FG.Record.createAtt_some hcl
+    rw [← hXr] at hah haT hfp
+    have hsub : (tr.state y (i' + 1)).fg.tree ⊆ tr.HonestBlocksAt H :=
+      fun W hW => ⟨y, i' + 1, tr.time (i' + 1), hk0, hpk, hyk, hW⟩
+    refine ⟨X, hX, (haT.trans (hXT.trans hXr.symm)).symm, hah.symm, hXT.trans hXr.symm, hfp, ?_⟩
+    intro hha
+    apply hdown X C (hXC.mono hsub)
+    apply hsrc i' C (htime ▸ hkt) hrep
+    rw [← hfg, ← hXh, ← hah]
+    exact hha
+  have rootEq : ∀ k < i, ∀ X ∈ (tr.state y k).fg.tree, Src X →
+      ((tr.state y k).fg.σ X.root).h = h → ((tr.state y k).fg.σ X.root).Th = X.root →
+      X.root = E.root := fun k hk X hX hSX hXh hXT =>
+    selected_entry_root_eq G (hrun.time_nonneg k) ((hle k hk).trans htb)
+      (fun q hq => hrun.time_mono hq.le) (hrun.antitone (hle k hk) hy) hu hub hlez hz
+      hX hE (hpair X E hSX hSE) (hXh.trans hEh.symm) hXT hET
+  have horig := Generic.client_record_origin_with hrun ht0 hy h r i hle
+  rcases or_assoc.symm.mp hr with htarget | hl
+  · obtain ⟨k, hk, att, hs, hah, har⟩ := horig.1 htarget
+    obtain ⟨X, hX, hXr, hXh, hXT, _, hSX⟩ := signed k hk att hs
+    rw [← har, ← hXr]
+    exact rootEq k hk X hX (hSX hah.ge) (hXh.trans hah) hXT
+  · obtain ⟨k, hk, att, hs, hfin⟩ := horig.2 hl
+    obtain ⟨X, hX, _, hXh, _, hfp, hSX⟩ := signed k hk att hs
+    have hkt := hle k hk
+    have hyk := hrun.antitone hkt hy
+    have hpk : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => hrun.time_mono hq.le
+    obtain ⟨Z, hZ, hZX, hZr, hZh, hZT⟩ := Generic.selected_finalityPair_entry G
+      (hrun.time_nonneg k) (hkt.trans htb) hpk hyk hX (hfp.symm.trans hfin) h1
+    have hha : h ≤ att.h := by
+      rw [← hXh, ← hZh]
+      exact (G.height y k _ (hrun.time_nonneg k) (hkt.trans htb) hpk hyk Z X hZX).1
+    have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H :=
+      fun W hW => ⟨y, k, tr.time k, hrun.time_nonneg k, hpk, hyk, hW⟩
+    rw [← hZr]
+    exact rootEq k hk Z hZ (hdown Z X (hZX.mono hsub) (hSX hha)) hZh hZT
+
 /-- A paired selected report yields a signature by its clock, including a
 suppressed signing whose target was already recorded, once the reporter's
 record lock at the target height is free or names the target. -/
