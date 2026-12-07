@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.FinalWindowDefs
-public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StoreExecution
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
 

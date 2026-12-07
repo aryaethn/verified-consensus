@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixViability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixHold
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.FrameFrozen
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
@@ -189,6 +190,62 @@ theorem suffix_agree_at_with {sp : ACParams}
     (AC.upTo_castAt.mpr ⟨le_rfl, hcy⟩) hes htj (le_min hib hij) (le_min hjb le_rfl)
     hPt hPs hpay hPQ hPv (proposal_unique_frame_at run acRun hgen hs0 hp hpp hPp hPs
       hy hcy.1 htj hPt) hsD hviab
+    (fun _ _ => frame_viable_descendant_at run store hpi hib hc)
+
+/-- Selected deadline old-child exclusion retains the original historical universe
+and observes proposer viability only at the actual proposal cut. -/
+theorem old_child_ineligible_at_with {sp : ACParams}
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)} {proposer : Nat → Fin sp.n}
+    {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
+    {tr : GoldilocksTrace sp} {ini : Fin sp.n → (goldilocksNode sp).State}
+    (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (hgen : sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload ∈ tr.HonestBlocksAt H)
+    {ΔF b : Time} (sync : SleepyServiceBefore tr H ΔF b)
+    (store : Generic.HeldStoreGeometry b tr H)
+    {s : Nat} (hs0 : 0 < s) {p : Fin sp.n} (hp : p ∈ H (sp.ts s + sp.Δ))
+    (hpp : p = proposer s) {i : Nat} {ℓp : ACLabel (goldilocksNode sp)}
+    {pay : Payload sp.n} {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)}
+    (hc : tr.projAC.CallAt p i ℓp) (hcall : ℓp.call = .proposal)
+    (hd : (AC.acProposal sp (tr.projAC.state p i) ℓp.frame (tr.time i)).2 = some (d, pay))
+    (hti : tr.time i = sp.ts s) (hib : tr.time i ≤ b)
+    {P : AC.Blk sp.n (List (FG.Att sp.n))} (hPp : P.proposer = p) (hPs : P.slot = s)
+    (hpay : P.acPayload = pay) (hPQ : P.parent = some d.head.root)
+    {y : Fin sp.n} {j : Nat} (hy : y ∈ H (tr.time j))
+    {ℓy : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hcy : AC.CastAt tr.projAC y j ℓy e) (hes : e.msg.slot = s)
+    (htj : tr.time j = sp.ts s + sp.Δ) (hjb : tr.time j ≤ b)
+    (hPt : P ∈ ℓy.frame.tree) (hQp : d.head ∈ ℓp.frame.viableHeads)
+    (hQy : d.head ∈ ℓy.frame.viableHeads) :
+    ∀ B ∈ ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s),
+      B.parent = some d.head.root → B.slot < s →
+      ¬ AC.headEligible sp ℓy.frame (tr.time j)
+        (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1) B := by
+  have hij : tr.time i ≤ tr.time j := by rw [hti, htj]; linarith [sp.toParams.hΔ]
+  have hpj : p ∈ H (tr.time j) := htj ▸ hp
+  have hpi := run.antitone hij hpj
+  have caught : CatchACWindowBefore (tr.projAC.upTo (tr.time j)) (H (tr.time j))
+      (tr.HonestBlocksAt H) 0 0 (min b (tr.time j)) := by
+    constructor
+    intro x hx k B hk hneg
+    exact False.elim (not_lt_of_ge (run.time_nonneg k) hneg)
+  have start : (0 : Time) + 0 ≤ sp.ts ((s : Int) - 1) := by
+    obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
+    rw [add_zero, show ((s' + 1 : Nat) : Int) - 1 = (s' : Int) by push_cast; ring]
+    simp only [ACParams.ts]
+    have := sp.toParams.hΔ
+    positivity
+  have hd' : (AC.acProposal sp ((tr.projAC.upTo (tr.time j)).state p i) ℓp.frame
+      ((tr.projAC.upTo (tr.time j)).time i)).2 = some (d, pay) := by
+    rw [Trace.upTo_state tr.projAC p (fun k hk => (run.time_mono hk.le).trans hij)]
+    exact hd
+  exact ServiceKernel.old_child_ineligible_before (acRun.upTo (run.time_nonneg j)) hs0
+    (service_original_universe run sync) caught le_rfl start hpj hy hpp
+    ((Trace.upTo_callAt_of_le tr.projAC hij).mpr hc) hcall hd' hti
+    (AC.upTo_castAt.mpr ⟨le_rfl, hcy⟩) hes htj (le_min hib hij) (le_min hjb le_rfl)
+    hPt hPs hpay hPQ (proposal_unique_frame_at run acRun hgen hs0 hp hpp hPp hPs
+      hy hcy.1 htj hPt) hQp hQy
     (fun _ _ => frame_viable_descendant_at run store hpi hib hc)
 
 end Consensus.Goldilocks.Compose.Growing.SleepyKernel

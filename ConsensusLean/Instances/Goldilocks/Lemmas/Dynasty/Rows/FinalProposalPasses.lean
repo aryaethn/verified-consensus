@@ -56,13 +56,14 @@ private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
     {O : Blk Q.params}
     (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
-      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+      Q.trace.time r ≤ t → Compatible (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' O)
     (hO2 : Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
       Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      s ≤ Q.params.slot t →
       Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O) :
     Compatible (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E O := by
@@ -96,7 +97,7 @@ private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
       Generic.selected_left_entry_origin_of_rows_geometry Gall srcAll pairing hrun hU
         hac.localRun hac.vstart ht (htb.trans hbh) hle hy hz0 (hzd.trans hbh) hsnap hqt
         hE hET hEh ⟨X, hX, att, ha, havz, hah, haT⟩
-    have hr't := (hle r' (hr'd.trans hdk)).trans htb
+    have hr't := hle r' (hr'd.trans hdk)
     exact Compose.Growing.compatible_of_anc_left hU hEO' (hO1 _ _ _ _ ho' hr't)
   · have hq' := hqt
     simp only [Healing.Growing.ResetPremisesUpTo.InQuarantine, not_forall] at hq'
@@ -111,8 +112,8 @@ private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
       have hD0 : (0 : Time) ≤ D := Nat.cast_nonneg _
       have : (0 : Time) ≤ 4 * D * Q.params.Δ := by positivity
       linarith [not_le.mp hDt]
-    obtain ⟨m, hmk, -, k', hk'm, -, D', ⟨q, hqk', hD', hD'T⟩, w, hwk', C, l', O', OV, hC, -,
-        hD'C, -⟩ :=
+    obtain ⟨m, hmk, -, k', hk'm, -, D', ⟨q, hqk', hD', hD'T⟩, w, hwk', C, l', O', OV, hC,
+        ⟨zw, -, -, hwit⟩, hD'C, -⟩ :=
       native_high_row_member S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
         Q.observationBudget.1 Q.gst _ _ _ _ _ _ hrun pairing _ hac.localRun hac.vstart a
         (Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.params.Δ) t c ht (htb.trans hbh)
@@ -127,9 +128,18 @@ private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E D' :=
       Compose.Growing.selected_source_link_of_geometry Gall hU ht hle hy ht (htb.trans hbh)
         hqt havt hE hD' (hD'T.trans (haT.trans hET))
-    have hwt : Q.trace.time w ≤ Q.deadline := (hle w (by omega)).trans htb
+    have hwt : Q.trace.time w ≤ t := hle w (by omega)
+    -- the member's label is at most the slot of its write
+    have hlw : (l' : Int) ≤ (Q.params.slot (Q.trace.time w) : Int) := by
+      rcases hwit with ⟨ell', hu, -⟩ | ⟨ell', A', -, hsl, -⟩
+      · have htw : Q.trace.time w = Q.params.ts l' + 6 * Q.params.Δ := hu.2.2.1
+        exact (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg w) l').mp
+          (by linarith [Q.params.toParams.hΔ])
+      · exact_mod_cast (show Q.params.slot (Q.trace.time w) = l' from hsl).ge
+    have hst : Q.params.slot (Q.trace.time w) ≤ Q.params.slot t :=
+      AC.slot_mono Q.params (hrun.time_nonneg w) hwt
     exact Compose.Growing.compatible_of_anc_left hU (hED'.trans hD'C)
-      (hO2 hc C l' (hC.mono hwt))
+      (hO2 hc C l' (hC.mono (hwt.trans htb)) (by omega))
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The finalized cache of a bounded honest reader compares with a target that is
@@ -145,13 +155,14 @@ theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
     {O : Blk Q.params}
     (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
-      Q.trace.time r ≤ Q.deadline → Compatible (Q.trace.HonestBlocksAt
+      Q.trace.time r ≤ Q.trace.time c → Compatible (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' O)
     (hO2 : Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
       Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
         (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      s ≤ Q.params.slot (Q.trace.time c) →
       Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O)
     (hlow : (Q.trace.state z c).fg.hj ≤ Healing.Growing.HZ Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst →
@@ -259,7 +270,8 @@ theorem final_held_origin_viable (Q : FinalQueryAt S A V cfg M) {a : Time}
       Compatible (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E B :=
     fun hE hW hET hEh hEW hlt =>
-      final_entry_compatible Q hcover ht hcb hle hpH hE hW hEW hET hEh hlt hO1 hO2
+      final_entry_compatible Q hcover ht hcb hle hpH hE hW hEW hET hEh hlt
+        (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hcb)) fun hc C s hC _ => hO2 hc C s hC
   have hdesc : ∃ W ∈ (Q.trace.state p c).fg.tree, (Q.trace.state p c).fg.Anc B W ∧
       (Q.trace.state p c).fg.IsViable W := by
     by_cases hm : (Q.trace.state p c).fg.hmax ≤ ((Q.trace.state p c).fg.σ B.root).h
@@ -628,7 +640,9 @@ theorem final_high_origin_below_proposal_head_of_cover (Q : FinalQueryAt S A V c
       Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O :=
     fun hc C s hC => hc.s1 C s O l hC (Compose.Growing.HealedOrigin.of_high hrb ho)
   apply final_proposal_passes_core Q hpH hci hcall hd hti hib hlu hcutl
-  · exact final_finalized_compatible Q hcover hpH hib hO1 hO2 fun hlow =>
+  · exact final_finalized_compatible Q hcover hpH hib
+        (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hib))
+        (fun hc C s hC _ => hO2 hc C s hC) fun hlow =>
       Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
         (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) ht0 (hib.trans hbh) (fun _ hq => hm hq.le) hpH hlow ho
@@ -747,7 +761,9 @@ theorem final_healed_member_below_proposal_head (Q : FinalQueryAt S A V cfg M) {
           (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C' C :=
       fun hc C' s' hC' => hc.s1 C' s' C s hC' hCm
     apply final_proposal_passes_core Q hpH hci hcall hd hti hib hs hcut
-    · exact final_finalized_compatible Q (Or.inr hcover) hpH hib hO1 hO2 fun hlow =>
+    · exact final_finalized_compatible Q (Or.inr hcover) hpH hib
+        (fun z r l O' ho hr => hO1 z r l O' ho (hr.trans hib))
+        (fun hc C s hC _ => hO2 hc C s hC) fun hlow =>
         (Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
           (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
             Q.observationBudget _) ht0 (hib.trans hbh) (fun _ hq => hm hq.le) hpH hlow hS

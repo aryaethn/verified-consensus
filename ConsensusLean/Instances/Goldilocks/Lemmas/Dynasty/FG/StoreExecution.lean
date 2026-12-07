@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StoreExecution
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 public import ConsensusLean.Instances.Goldilocks.Dynasty.Spec.FG.Store.Handlers
 
