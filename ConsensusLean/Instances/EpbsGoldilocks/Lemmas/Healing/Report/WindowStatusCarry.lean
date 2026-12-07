@@ -331,7 +331,7 @@ theorem windowStatus_domain_at_viableHead {lo hi : Time} {M : Nat} {top : Prop}
   unfold AC.walk at hd
   simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd
   obtain ⟨-, rfl⟩ := hd
-  refine ⟨?_, ?_, Or.inr (Or.inr ?_)⟩
+  refine ⟨Or.inl ⟨?_, ?_⟩, Or.inr (Or.inr (Or.inl ?_))⟩
   · split
     · exact ⟨eraseBlock P, ⟨hPt, hFP', _, hPt, hPh, .refl⟩, rfl,
         Or.inr ⟨fun h => (hFull h).1, Or.inl hPh⟩⟩

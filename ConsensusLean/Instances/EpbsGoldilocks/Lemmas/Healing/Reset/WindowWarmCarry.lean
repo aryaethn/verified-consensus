@@ -523,19 +523,13 @@ theorem walkDomain_status_witness {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
   unfold AC.walk at h
   simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨-, rfl⟩ := h
-  obtain ⟨⟨B, hB, hBr, hStatus⟩, -, -⟩ := hx
-  let early := {B ∈ q.frame.tree | A.targetStamp ⟨B.root, .pending⟩ <
-    Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-    ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc B C}
-  let S :=
-    if false = true ∨ false = true ∨ q.frame.viableTree early = ∅ then q.frame.tree else early
-  have hsub : S ⊆ q.frame.tree := by
-    intro C hC
-    dsimp only [S] at hC
-    split at hC
-    · exact hC
-    · exact hC.1
-  have hB' : B ∈ q.frame.viableTree S := hB
+  obtain ⟨S, hsub, B, hB', hBr, hStatus⟩ : ∃ S ⊆ q.frame.tree, AC.domain sp A q.frame S x := by
+    rcases hx.1 with ⟨hd, -⟩ | ⟨-, -, -, hd⟩
+    · refine ⟨_, ?_, hd⟩
+      split
+      · exact subset_rfl
+      · exact fun _ h => h.1
+    · exact ⟨_, subset_rfl, hd⟩
   have hBt := hsub hB'.1
   rcases (hStatus.resolve_left hst).2 with hV | ⟨C, hC, hbind⟩
   · exact ⟨B, hBt, hV, Or.inl hBr⟩
