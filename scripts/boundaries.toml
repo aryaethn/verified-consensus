@@ -314,7 +314,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligati
 reason = "The native plateau and candidate-report leaves use FrameWindow and ReportAt as public statement vocabulary. Exact source and target modules only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport"]
 reason = "The native candidate-report leaf uses the AC-parametric report extension theorem without stock FG execution. Exact source and target module only."
 
@@ -468,6 +469,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportAcquisition",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalVotes"]
@@ -537,12 +539,14 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws"]
 reason = "The native dynasty event history supplies shared selected event provenance without stock FG replay."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCall"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCall",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap"]
-reason = "reuses SignGapAt.of_public's inclusive public-grid bound"
+reason = "Native report calls and renewal acquisition reuse SignGapAt's inclusive public-grid bound without stock FG replay."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal"]
 reason = "Native renewal witnesses feed shared run-independent renewal-slot selection without stock FG replay."
 
