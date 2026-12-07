@@ -11,14 +11,17 @@ constant fails when it is removed or added, or its kind, universe parameters (na
 set changes in either direction. Theorem proofs are not compared (proof irrelevance), also inside definitions and
 statements (internal and private theorems, such as `foo._proof_1`, hash as one tag), nor are auxiliary and
 private constants that no compared constant refers to (proofs may use them): those are counted. A constant that
-moved module is reported. Axioms are collected over every copy of a theorem that several modules declare alike,
-and such a name whose copies' axioms differ is compared.
+moved module is reported. Format 2 dumps start with `# const-dump-format 2` and key same-name copies'
+axioms by declaring module, even when their sets agree. Two format 2 dumps compare attribution strictly.
+Only a legacy-versus-format-2 comparison uses unions, noting equal unions rather than failing when copy
+attribution differs (legacy dumps have none). Dependencies use the copy visible in the declaring module.
+Such a name whose copies' axioms differ is compared.
 
 Not compared: attributes (`@[simp]`, `@[instance]`, reducibility; `implemented_by` only through its target),
 `@[extern]` code, notation and options, binder names and kinds, and the dependencies (same lake-manifest.json
 is assumed). Hashes are 64-bit structural hashes, not collision-resistant: evidence for honest edits, not
 against a constructed collision. Only the modules dumped are compared: `Challenge` (it declares the review
-statements again, as `Solution` does) needs a dump of its own.
+statements again, as `Solution` does) must be included among the dumped modules to compare its copies.
 
 Every exception is named: `--allow-added N`, `--allow-removed N`, `--allow-type N`, `--allow-value N`,
 `--allow-axioms N` (repeatable) accept that one difference of that one constant, are printed, and fail when they
@@ -43,24 +46,40 @@ FIELDS = ("module", "kind", "levels", "type", "value", "safety", "axioms", "scop
 
 def load(path):
     d = {}
+    version = 1
     with open(path) as f:
-        for line in f:
+        for i, line in enumerate(f):
+            if line == "# const-dump-format 2\n" and i == 0:
+                version = 2
+                continue
             p = line.rstrip("\n").split("\t")
             if len(p) != 1 + len(FIELDS) or p[-1] not in ("root", "reached", "-"):
                 raise SystemExit(f"{path}: malformed line: {line!r}")
             if p[0] in d:
                 raise SystemExit(f"{path}: duplicate constant {p[0]}")
             rec = dict(zip(FIELDS, p[1:]))
-            rec["axioms"] = frozenset(a for a in rec["axioms"].split(",") if a)
+            raw = rec["axioms"]
+            if ":" in raw:
+                axs = {}
+                for entry in raw.split(";"):
+                    mod, sep, values = entry.partition(":")
+                    if not sep or not mod or mod in axs or ":" in values:
+                        raise SystemExit(f"{path}: malformed copy axioms: {raw!r}")
+                    axs[mod] = frozenset(filter(None, values.split(",")))
+                rec["axioms"] = axs
+            else:
+                rec["axioms"] = {rec["module"]: frozenset(filter(None, raw.split(",")))}
             d[p[0]] = rec
     if not d:
         raise SystemExit(f"{path}: no constants")
-    return d
+    return version, d
 
 
 def compare(a, b, allow):
     """(failures, notes) for base dump `a` and new dump `b`; `allow` maps a kind of difference to names."""
     fail, notes, used = [], [], set()
+    av, a = a
+    bv, b = b
 
     def diff(what, n, text):
         if n in allow.get(what, ()):
@@ -85,9 +104,28 @@ def compare(a, b, allow):
             diff("type", n, f"type {n}: {x['type']} -> {y['type']}")
         if x["value"] != y["value"]:
             diff("value", n, f"value {n}")
-        if x["axioms"] != y["axioms"]:
-            gained, lost = sorted(y["axioms"] - x["axioms"]), sorted(x["axioms"] - y["axioms"])
-            diff("axioms", n, f"axioms {n}:" + (f" +{gained}" if gained else "") + (f" -{lost}" if lost else ""))
+        xa, ya = x["axioms"], y["axioms"]
+        if av != bv:
+            xa = {"union": frozenset().union(*xa.values())}
+            ya = {"union": frozenset().union(*ya.values())}
+            if xa == ya and x["axioms"] != y["axioms"]:
+                notes.append(f"axioms {n}: equal union; legacy dump lacks copy attribution")
+        # A sole declaration moving module remains a note, not an axiom-set change.
+        if len(xa) == len(ya) == 1:
+            ya = {next(iter(xa)): next(iter(ya.values()))}
+        if xa != ya:
+            changes = []
+            mods = sorted(xa.keys() | ya.keys())
+            for mod in mods:
+                before, after = xa.get(mod), ya.get(mod)
+                if before == after:
+                    continue
+                gained = sorted((after or frozenset()) - (before or frozenset()))
+                lost = sorted((before or frozenset()) - (after or frozenset()))
+                label = f" [{mod}]" if len(mods) > 1 else ""
+                changes.append(label + (f" +{gained}" if gained else "") + (f" -{lost}" if lost else "")
+                               + (" copy added" if before is None else " copy removed" if after is None else ""))
+            diff("axioms", n, f"axioms {n}:" + ";".join(changes))
         if x["module"] != y["module"]:
             notes.append(f"moved {n}: {x['module']} -> {y['module']}")
     for what, ns in sorted(allow.items()):
