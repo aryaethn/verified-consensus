@@ -611,6 +611,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Keys
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Replay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Tree
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Stamps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
@@ -1511,6 +1512,7 @@ public import ConsensusLean.Lemmas.Problem.Facts.Properties
 public import ConsensusLean.Lemmas.Problem.Facts.Regimes
 public import ConsensusLean.Lemmas.Problem.Facts.Transfer
 public import ConsensusLean.Lemmas.Problem.Valset.Basic
+public import ConsensusLean.Lemmas.Problem.Valset.Stamps
 public import ConsensusLean.Lemmas.Problem.Valset.Static
 public import ConsensusLean.Lemmas.Problem.Valset.Targets
 public import ConsensusLean.Lemmas.Shape.Payload
