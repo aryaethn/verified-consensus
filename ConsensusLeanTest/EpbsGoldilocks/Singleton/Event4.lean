@@ -353,6 +353,7 @@ theorem Inv.heldStep {u : Loc} (hu : Inv it ph T R u) {x : Wire.Object pub1.n}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
     {o : Wire.Object pub1.n} {P : Envelope pub1.n}
     (hm : o.msg = .data (.ac (.envelope P))) (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp1.genesisRoot)
     (hsh : o ∈ u.seen → ∃ τ, (P, τ) ∈ u.node.ac.envelopes) (atTick := false) :
     let v := Family.release (Family.ingest u x ds)
     o ∈ (Family.retry (if atTick then 0 else v.pending.length) v).seen →
@@ -376,6 +377,7 @@ theorem Inv.heldStep {u : Loc} (hu : Inv it ph T R u) {x : Wire.Object pub1.n}
       · exact absurd hmem ho
       · exact (List.mem_cons.1 hmem).resolve_right ho
     obtain ⟨τ, hτ, -⟩ := env_step (sp := sp1) u.key u.node.ac (Node.frame u.node) u.time P
+      hgP
     refine ⟨τ, ?_⟩
     erw [ingest_data ho (Family.not_futureSlot_of_msg _ (by simp [hm]) (by simp [hm])
       (by simp [hm])) hm ha ds]
@@ -387,7 +389,8 @@ theorem Inv.processSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
     (hx : ObjGood it ph x) (hxS : ∀ y ∈ x.parts, y ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
     {o : Wire.Object pub1.n} {P : Envelope pub1.n} (hm : o.msg = .data (.ac (.envelope P)))
-    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp1.genesisRoot) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     (o ∈ (Family.process L x ds).seen → ∃ τ, (P, τ) ∈ (Family.process L x ds).node.ac.envelopes) ∧
       ∀ Q, x.msg = .data (.ac (.envelope Q)) → x ∈ (Family.process L x ds).seen := by
   let f := fun (u : Loc) (y : Wire.Object pub1.n) =>
@@ -405,7 +408,7 @@ theorem Inv.processSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
       have hyx := hl y List.mem_cons_self
       have hv := (hu.ingest (hx.part hyx) (hxS y hyx) hds hs0).release
       refine ih _ (fun z hz => hl z (List.mem_cons_of_mem _ hz)) ?_
-        (hu.heldStep (hx.part hyx) (hxS y hyx) hds hs0 hm ha hs)
+        (hu.heldStep (hx.part hyx) (hxS y hyx) hds hs0 hm ha hgP hs)
       simpa only [f, hv.pending, List.length_nil, Family.retry] using hv
   let U := Family.noteProposals L x.parts ds
   have hU := h.noteProposals x.parts ds
@@ -426,9 +429,10 @@ theorem Inv.processHeld {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
     (ho : ObjGood it ph o) (hoS : ∀ x ∈ o.parts, x ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
     {P : Envelope pub1.n} (hm : o.msg = .data (.ac (.envelope P)))
-    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp1.genesisRoot) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     ∃ τ, (P, τ) ∈ (Family.process L o ds).node.ac.envelopes :=
-  let H := h.processSH ho hoS hds hs0 hm ha hsh
+  let H := h.processSH ho hoS hds hs0 hm ha hgP hsh
   H.1 (H.2 _ hm)
 
 /-- Admitting an authentic envelope object alone (then the builder step and a retry) holds its
@@ -437,10 +441,11 @@ theorem Inv.stepHeld {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
     (ho : ObjGood it ph o) (hoS : o ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
     {P : Envelope pub1.n} (hm : o.msg = .data (.ac (.envelope P)))
-    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp1.genesisRoot) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     ∃ τ, (P, τ) ∈ (Family.retry (Family.release (Family.ingest L o ds)).pending.length
       (Family.release (Family.ingest L o ds))).node.ac.envelopes := by
-  refine h.heldStep ho hoS hds hs0 hm ha hsh false ?_
+  refine h.heldStep ho hoS hds hs0 hm ha hgP hsh false ?_
   change o ∈ (Family.retry (Family.release (Family.ingest L o ds)).pending.length
     (Family.release (Family.ingest L o ds))).seen
   have hv := (h.ingest ho hoS hds hs0).release
@@ -483,7 +488,8 @@ theorem Inv.recordOwnSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
     (hx : ObjGood it ph x) (hxS : ∀ y ∈ x.parts, y ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
     {o : Wire.Object pub1.n} {P : Envelope pub1.n} (hm : o.msg = .data (.ac (.envelope P)))
-    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp1.genesisRoot) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     o ∈ (Family.recordOwn L x ds).seen →
       ∃ τ, (P, τ) ∈ (Family.recordOwn L x ds).node.ac.envelopes := by
   let U := Family.noteProposals L [x] ds
@@ -491,7 +497,7 @@ theorem Inv.recordOwnSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
   have hU := ((hN.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release).retry L.atTick
   rw [recordOwn_seen L x ds hU.pending]
   intro hmem
-  obtain ⟨τ, hτ⟩ := hN.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hsh L.atTick hmem
+  obtain ⟨τ, hτ⟩ := hN.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hgP hsh L.atTick hmem
   have hE : Inv it ph T {R with envReq := (P, τ) :: R.envReq}
       (Family.retry (if L.atTick then 0 else (Family.release (Family.ingest U x ds)).pending.length)
         (Family.release (Family.ingest U x ds))) :=
@@ -529,7 +535,7 @@ theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
     rw [fin1_eq P.signer]; rfl
   obtain ⟨τ, hτ⟩ := h.stepHeld ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv P cs))
     (fun h => by cases h)
-    rfl hauth hsh
+    rfl hauth (hP.2.1 ▸ blk_root_ne _) hsh
   have h1 := (hU.envLe _ hτ).trans (le_of_eq hU.now)
   have h2 := (hU.env _ hτ).2.2
   obtain rfl : τ = 4 := le_antisymm h1 h2

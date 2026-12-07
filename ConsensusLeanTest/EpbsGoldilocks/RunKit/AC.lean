@@ -1337,7 +1337,7 @@ end EnvSource
 /-! ## Held envelopes are kept
 
 `EnvKeep A B`: `B` holds every envelope `A` holds, with its stamp. Every node call keeps them
-(`envKeep_step`); a delivered envelope is held afterwards (`env_step`). -/
+(`envKeep_step`); a delivered envelope of a non-genesis root is held afterwards (`env_step`). -/
 
 section EnvKeep
 
@@ -1360,11 +1360,12 @@ theorem envKeep_receive (A : State sp.n) (t : Time) (m : Message sp.n) :
     · exact fun e he => List.mem_cons_of_mem _ he
   all_goals first | exact .refl' rfl | (split_ifs <;> exact .refl' rfl)
 
-theorem env_receive (A : State sp.n) (t : Time) (p : Envelope sp.n) :
+theorem env_receive (A : State sp.n) (t : Time) (p : Envelope sp.n)
+    (hg : p.root ≠ sp.genesisRoot) :
     ∃ u, (p, u) ∈ (AC.receive sp A t (.envelope p)).envelopes ∧ ((p, u) ∈ A.envelopes ∨ u = t) := by
   dsimp only [AC.receive]
   split_ifs with h
-  · obtain ⟨u, hu⟩ := h; exact ⟨u, hu, Or.inl hu⟩
+  · obtain ⟨u, hu⟩ := h.resolve_right hg; exact ⟨u, hu, Or.inl hu⟩
   · exact ⟨t, List.mem_cons_self, Or.inr rfl⟩
 
 theorem envKeep_optimistic (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
@@ -1444,10 +1445,10 @@ theorem envKeep_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : T
 
 /-- A delivered envelope is held after the call, from its first receipt. -/
 theorem env_step (self : Fin sp.n) (A : State sp.n) (Φ : Frame sp.n) (t : Time)
-    (p : Envelope sp.n) :
+    (p : Envelope sp.n) (hg : p.root ≠ sp.genesisRoot) :
     ∃ u, (p, u) ∈ ((epbsAC sp).step self A Φ t (.message (.envelope p))).1.envelopes ∧
       ((p, u) ∈ A.envelopes ∨ u = t) := by
-  obtain ⟨u, hu, hu'⟩ := env_receive (eraseState A) t p
+  obtain ⟨u, hu, hu'⟩ := env_receive (eraseState A) t p hg
   exact ⟨u, ((envKeep_optimistic _ _ _).trans (envKeep_tryHead _ _ _ _)) _ hu, hu'⟩
 
 end EnvKeep

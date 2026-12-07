@@ -149,8 +149,8 @@ theorem receive_env {sp : Goldilocks.AC.ACParams} (A : State sp.n) (t : Time) (p
     (AC.receive sp A t (.envelope p)).latestConfirmed = A.latestConfirmed ∧
     (AC.receive sp A t (.envelope p)).restartTime = A.restartTime ∧
     (AC.receive sp A t (.envelope p)).observations = A.observations ∧
-    ((AC.receive sp A t (.envelope p)).envelopes = if A.holds p then A.envelopes
-      else (p, t) :: A.envelopes) := by
+    ((AC.receive sp A t (.envelope p)).envelopes =
+      if A.holds p ∨ p.root = sp.genesisRoot then A.envelopes else (p, t) :: A.envelopes) := by
   classical
   simp only [AC.receive]
   split_ifs <;> simp
@@ -173,10 +173,13 @@ theorem Inv.envelope {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
     simp only [List.mem_singleton, Cut.ac.injEq] at hl; subst hl; rfl)
   refine h5.trans ?_
   cases e
-  · rw [ite_eq_right (by intro hh; obtain ⟨u, hu⟩ := hh; rw [h.env] at hu; cases hu), h.env, h.time]
+  · rw [ite_eq_right (by
+      rintro (⟨u, hu⟩ | hg)
+      · rw [h.env] at hu; cases hu
+      · cases hg), h.env, h.time]
     rfl
   · have hh : L.node.ac.holds envP := ⟨16, by rw [h.env]; exact List.mem_singleton_self _⟩
-    rw [ite_eq_left hh, h.env]
+    rw [ite_eq_left (Or.inl hh), h.env]
 
 theorem Inv.ingest_att {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {a : FG.Att N}
     (ho : attObj a ∈ wObj.parts) (ds : List (Wire.Item N × Nat)) :

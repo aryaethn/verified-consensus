@@ -61,6 +61,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.RequirementsRejection
 public import ConsensusLeanTest.EpbsGoldilocks.RunKit.AC
 public import ConsensusLeanTest.EpbsGoldilocks.RunKit.Avail
 public import ConsensusLeanTest.EpbsGoldilocks.RunKit.Offers
+public import ConsensusLeanTest.EpbsGoldilocks.RunKit.Store
 public import ConsensusLeanTest.EpbsGoldilocks.SettlementRejection
 public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Cuts
 public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Engine
