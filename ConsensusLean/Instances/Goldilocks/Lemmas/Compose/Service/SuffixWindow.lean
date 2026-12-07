@@ -1,5 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixPath
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixViability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
@@ -362,17 +364,9 @@ private theorem competitor_reflect_before {a₀ κ b : Time}
   rw [frame_of_projAC hrun hp hc] at hXv hBt ⊢
   have hXBs := honest_held_anc hrun hnc hp hXB hBt.1
   refine ⟨hBt.1, hBt.2, ?_⟩
-  have hh := (honest_held_height hrun hnc hp hXBs).1
-  rcases hXv.2.2 with hmax | ⟨hpred, hgap | hJX⟩
-  · exact Or.inl (hmax.trans hh)
-  · by_cases hm : (tr.state p i).fg.hmax ≤ ((tr.state p i).fg.σ B.root).h
-    · exact Or.inl hm
-    · exact Or.inr ⟨by omega, Or.inl hgap⟩
-  · by_cases hm : (tr.state p i).fg.hmax ≤ ((tr.state p i).fg.σ B.root).h
-    · exact Or.inl hm
-    · exact Or.inr ⟨by omega, Or.inr (hJX.trans hXBs)⟩
+  exact ServiceKernel.viable_descendant hXBs (honest_held_height hrun hnc hp hXBs).1 hXv.2.2
 
-omit hsl hP hPs hpj hcall hy hcy hes in
+omit hsl hP hPs hpj hcall hy hcy hes hPQ hDQ hviab in
 /-- **The winner is on the walk**: the proposer's best child at a block `X ≠ Q` of the suffix
 is an ancestor of `Q`. -/
 private theorem winner_on_path {X C : AC.Blk sp.n (List (FG.Att sp.n))}
@@ -383,31 +377,7 @@ private theorem winner_on_path {X C : AC.Blk sp.n (List (FG.Att sp.n))}
     ℓp.frame.Anc C d.head := by
   obtain ⟨hΦ, -⟩ := AC.frameIn_of_callAt
     (goldilocks_ac_projection_from hrun hnc).localRun hp hc
-  have hslot : sp.slot (tr.time i) = s := by
-    rw [hti]; exact AC.slot_of_mem sp s le_rfl ((AC.ts_lt_iff sp).2 (by push_cast; omega))
-  set T := ℓp.frame.viableTree ℓp.frame.tree
-  have hT : T ⊆ ℓp.frame.tree := fun B hB => hB.1
-  have hhead : d.head = AC.ghost sp T
-      (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
-      (AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1))
-      ℓp.frame.tree.ncard d.start := by
-    obtain ⟨rfl, rfl⟩ := AC.acProposal_data hd
-    simp only [hslot]
-    rfl
-  have hw := AC.walkEnd_ghost (sc := AC.headScore sp ℓp.frame (AC.View.ofLists pay)
-      ((s : Int) - 1)) (el := AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay)
-      ((s : Int) - 1)) hΦ.coherent hT (hΦ.finite.subset hT) (Set.ncard_le_ncard hT hΦ.finite)
-    d.start
-  rw [← hhead] at hw
-  obtain ⟨f, hf, -⟩ := AC.walkEnd_iff.1 (hw.of_anc hΦ.coherent hT (hsD.trans hDX) hXQ)
-  cases f with
-  | zero => exact absurd hf hne
-  | succ f =>
-    have h1 : AC.ghost sp T (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
-        (AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1)) 1
-        X = C := AC.ghost_succ_of_best 0 X hC
-    rw [show f + 1 = 1 + f by omega, AC.ghost_add, h1] at hf
-    exact hf ▸ AC.anc_ghost hT f (hT hC.1.1)
+  exact ServiceKernel.winner_on_path hΦ hd hti (hsD.trans hDX) hXQ hne hC
 
 omit hsl hpj hcall hti hsD hDQ hviab in
 /-- **The voter holds `P`** when its anchor is below a block `X ⪯ Q` of the proposer's tree: then
@@ -641,10 +611,11 @@ theorem suffix_agree_of {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
             B.parent = some X.root ∧ AC.headEligible sp ℓy.frame (tr.time j)
               (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1) B} C := by
   intro X hDX hXQ hanc hne C hC
+  have _hpath := hDQ
   obtain ⟨heq, hvot, hsup⟩ :=
     views_agree_before hrun hnc hp hP hPs hc hcall hd hti hPQ hy hcy hes hs hdeadline hib hjb
       (voter_holds_before hrun hnc hp hP hPs hc hd hPQ hy hcy hes hs hjb hXQ hanc)
-  have hCQ := winner_on_path hrun hnc hp hc hd hti hPQ hsD hDQ hviab hDX hXQ hne hC
+  have hCQ := winner_on_path hrun hnc hp hc hd hti hsD hDX hXQ hne hC
   obtain ⟨⟨hCp, -⟩, hCX, -⟩ := hC.1
   have hCy := winner_voter_tree_before hrun hnc hp hP hPs hc hPQ hy hcy hes
     hs hjb hflQ hXQ hanc hCX hCp hCQ
