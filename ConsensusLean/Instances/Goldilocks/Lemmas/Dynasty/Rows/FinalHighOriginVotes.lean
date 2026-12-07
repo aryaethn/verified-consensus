@@ -9,6 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSync
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -198,6 +199,33 @@ theorem final_high_origin_votes_of_cover (Q : FinalQueryAt S A V cfg M) {a : Tim
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B O) :=
   ⟨final_origin_votes Q hcover, fun ho hib hO hrb =>
     final_origins_compatible Q hcover ho hib hO hrb⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A bounded reset in quarantine has the slot floor required by healed-source votes. -/
+theorem final_reset_slot_floor (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (reset : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hab : a ≤ Q.deadline)
+    (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a) :
+    Q.params.slot (AC.gbar Q.gst) + 3 ≤ Q.params.slot a := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  obtain ⟨hpos, hz0, hzb, c, hsnap⟩ := final_cutZ_snapshot Q
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+    (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.deadline
+  obtain ⟨x, r, m, O, ho, hrb, hma⟩ := Generic.selected_reset_seed_of_geometry G src
+    (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
+    hr.toLocalRun hac.localRun hac.vstart hz0 hzb hsnap reset hab hqa
+  have hcut := Generic.selected_origin_cutZ_le_label_geometry G src hr.toLocalRun hac
+    hpos ho (hrb.trans hab) hz0 hzb hsnap
+  rw [Healing.cutZ_eq] at hcut
+  have hslot := (AC.ts_le_iff Q.params).mp hcut
+  have hslot' : Q.params.slot (AC.gbar Q.gst) + 3 ≤ m := by exact_mod_cast hslot
+  change m ≤ Q.params.slot a at hma
+  omega
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end

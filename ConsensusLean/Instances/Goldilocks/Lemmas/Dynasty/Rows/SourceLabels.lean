@@ -331,7 +331,7 @@ private theorem early_vote_selected
   exact hsel
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem no_optimistic
+theorem no_optimistic
     (S : Setup) (P : ∀ n, Valset.FGPolicy n)
     (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
     (hn : 1 ≤ Fintype.card V)

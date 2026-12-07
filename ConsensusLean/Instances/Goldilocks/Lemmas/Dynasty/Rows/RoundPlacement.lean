@@ -143,7 +143,7 @@ theorem own_proposal_round {z p : Fin (Fintype.card V)} {kB q k u x follow : Nat
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (projectedTrace S P rho hn) p q k X)
     (hBs : B.slot = u) (hXs : X.slot = x)
-    (hfollowδ : follow ≤ S.δt) (hux : u + S.δt ≤ x)
+    (hux : u + follow ≤ x)
     (honest : Set (Fin (Fintype.card V)))
     (budget : InstalledPair (Fintype.card V) → Prop)
     (hfollow : u + follow ≤ x → ∀ pr, X.parent = some pr →
@@ -182,7 +182,7 @@ theorem own_proposal_round {z p : Fin (Fintype.card V)} {kB q k u x follow : Nat
         (st.chainState pr).ThSlot ≤ u ∧
         ((FGExecution.dynasty gp).block (Store.blockView AsChainShape.encodeAC X)).slot = x) := by
   obtain ⟨pr, t, hp, hr, ht, hc⟩ := own_proposal_complete S P rho hn ho
-  obtain ⟨H, hH, hHr, hB, hBH⟩ := hfollow (by omega) pr hp
+  obtain ⟨H, hH, hHr, hB, hBH⟩ := hfollow hux pr hp
   have hs := nativeTrace_store_reachable S P rho hn p k
   have hσ := hshared B hBheld hB
   have hview : ((nativeTrace S P rho hn).state p k).fg.σ B.root =

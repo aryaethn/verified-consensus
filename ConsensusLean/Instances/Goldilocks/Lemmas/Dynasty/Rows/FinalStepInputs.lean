@@ -120,7 +120,7 @@ theorem final_own_proposal_round (Q : FinalQueryAt S A V cfg M)
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace p q k X)
     (hBs : B.slot = u) (hXs : X.slot = x)
-    (hfollowδ : follow ≤ S.δt) (hux : u + S.δt ≤ x)
+    (hux : u + follow ≤ x)
     (tz : Time) (htz : 0 ≤ tz) (htzb : tz ≤ Q.deadline)
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt tz)
     (hprefix : ∀ j < kB + 1, Q.trace.time j ≤ tz)
@@ -183,7 +183,7 @@ theorem final_own_proposal_round (Q : FinalQueryAt S A V cfg M)
         ((((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p k).fg.chainState pr).cfg.previous,
           (((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p k).fg.chainState pr).cfg.current)
         (Q.trace.time k) := by
-    obtain ⟨H, hHpre, hHr, _, _⟩ := hfollow (by omega) pr hpr
+    obtain ⟨H, hHpre, hHr, _, _⟩ := hfollow hux pr hpr
     have hpar : X.parent = some H.root := hHr ▸ hpr
     have hbud := final_predecessor_budget Q (hr.time_nonneg k)
       (fun j (hj : j < k + 1) => hr.time_mono (by omega)) hp
@@ -220,7 +220,7 @@ theorem final_own_proposal_round (Q : FinalQueryAt S A V cfg M)
       (Q.trace.time k) at hbud
     rw [hHr, hstate] at hbud
     exact hbud
-  exact own_proposal_round S policy Q.run.2 Q.hn ho hBs hXs hfollowδ hux
+  exact own_proposal_round S policy Q.run.2 Q.hn ho hBs hXs hux
     {v | Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time k)}
     (fun pair => (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
       Q.noCollision Q.observationBudget).LiveBudget pair (Q.trace.time k))

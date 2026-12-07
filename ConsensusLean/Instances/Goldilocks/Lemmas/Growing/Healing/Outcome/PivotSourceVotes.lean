@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Floor
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.ProposalStartSupport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ProposalSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.OldSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
@@ -103,7 +104,6 @@ theorem proposal_start_supported_at
         (elly.frame.viableTree (AC.voteDomain sp e.readPoint elly.frame u))
         (AC.mergedVoteView sp e.readPoint elly.frame u) ((u : Int) - 1)) := by
   have hac := Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl
-  have hr := hac.localRun.upTo (hp.run.time_nonneg i)
   have hrj := hac.localRun.upTo (hp.run.time_nonneg j)
   have hPhi := Outcome.frame_realized hp.run hpH hci
   have hPhiU := Outcome.frame_tree_subset hp.run hpH hci
@@ -126,11 +126,9 @@ theorem proposal_start_supported_at
     rintro B ⟨W, hW, hWr, hBW⟩
     obtain rfl := hU.1 hW (hPsiU hhead) (hWr.trans hheadr)
     exact hBW
-  rcases proposal_start_root_or_clean_lock hPhi
-      (hstate ▸ AC.locksWF_stateU (hr := hr.toU) hac.vstart hpH i) hR hti hd
-    with hroot | ⟨l₁, hl₁, hlo, B₁, hB₁, hB₁r, hsB₁⟩
-  · rw [hroot]
-    rcases hp.reset_proposal_root_source_or_healed_at hpH hR hci hcall hti hib with
+  apply proposal_start_supported_of_sources hac hU hpH hR hd hti hPhi hPhiU hy hcy hes
+    hPsi hPsiU
+  · rcases hp.reset_proposal_root_source_or_healed_at hpH hR hci hcall hti hib with
       hg | ⟨x, r, l, O, ho, hOld, hrb, hfO⟩ | ⟨hc, C, s, hC, hsu, hfC⟩
     · exact ProposalImpl.genesis_root_anc_at hp.run hp.noColl (hPhiU hPhi.rooted.1) hg
         (hPsiU hhead)
@@ -141,27 +139,7 @@ theorem proposal_start_supported_at
       exact hp.high_origin_votes_before_at j hjb x r l O ho hrb y elly e hy hcy (by omega)
     · refine hfC.trans (extend C (hc.s2 C s hC.healedOrigin y j e
         (Compose.Growing.hVoteAt_iff.2 ⟨hy, elly, hcy⟩) hjb (by omega)))
-  obtain ⟨r, hri, D, horig, L, hLU, hLr, hLD⟩ :
-      ∃ r < i, ∃ D,
-        ((∃ CV, AC.FastLockAt tr.projAC p r l₁.slot D CV) ∨
-          AC.SlowLockAt tr.projAC p r l₁.slot D) ∧
-        ∃ L ∈ tr.HonestBlocksAt H, L.root = l₁.block ∧ Anc (tr.HonestBlocksAt H) L D := by
-    cases hf : l₁.fast with
-    | false =>
-      obtain ⟨r, hri, D, hsl, hL⟩ := AC.slow_lock_provenance hr hac.vstart hpH i l₁
-        (hstate ▸ hl₁) hf
-      obtain ⟨ell, C, hu, hconf, hdeep⟩ := hsl
-      have hs₀ := Trace.upTo_state tr.projAC p (fun _ hq =>
-        (hp.run.time_mono hq.le).trans (hp.run.time_mono hri.le))
-      rw [hs₀] at hconf hdeep
-      exact ⟨r, hri, D, Or.inr ⟨ell, C,
-        ((AC.upTo_updateAt hp.run.time_mono).mp hu).2, hconf, hdeep⟩, hL⟩
-    | true =>
-      obtain ⟨r, hri, D, CV, hfl, hL⟩ := AC.fast_lock_provenance hr hac.vstart hpH i l₁
-        (hstate ▸ hl₁) hf
-      exact ⟨r, hri, D, Or.inl ⟨CV, ((AC.upTo_fastLockAt hp.run.time_mono).mp hfl).2⟩, hL⟩
-  obtain rfl : L = B₁ := hU.1 hLU (hPhiU hB₁) (hLr.trans hB₁r.symm)
-  have hlt : l₁.slot < u := by
+  · intro l₁ hl₁
     have hret := hp.run.upTo (hp.run.time_nonneg i)
     have hs : (tr.upTo (tr.time i)).projAC.state p i = tr.projAC.state p i := by
       rw [RunTrace.upTo_projAC]; exact hstate
@@ -177,13 +155,13 @@ theorem proposal_start_supported_at
           push_cast at this
           omega)) (hti ▸ hib) (hp.run.time_nonneg i) hib) l₁
       (by rw [← Compose.projAC_state hret.toLocalRun hpH i, hs]; exact hl₁)
-  apply (Anc.mono hPhiU hsB₁).trans (hLD.trans (extend D ?_))
-  have hpr := hp.run.antitone (hp.run.time_mono hri.le) hpH
-  rcases horig with ⟨CV, hf⟩ | hslow
-  · exact hp.fast_source_votes_before_at hpr hf hlo ((hp.run.time_mono hri.le).trans hib)
-      j hjb y hy elly e hcy (by omega)
-  · exact hp.slow_source_votes_before_at hpr hslow hlo ((hp.run.time_mono hri.le).trans hib)
-      j hjb y hy elly e hcy (by omega)
+  · intro r hri s D horig hlo hlt
+    have hpr := hp.run.antitone (hp.run.time_mono hri.le) hpH
+    rcases horig with ⟨CV, hf⟩ | hslow
+    · exact hp.fast_source_votes_before_at hpr hf hlo ((hp.run.time_mono hri.le).trans hib)
+        j hjb y hy elly e hcy (by omega)
+    · exact hp.slow_source_votes_before_at hpr hslow hlo ((hp.run.time_mono hri.le).trans hib)
+        j hjb y hy elly e hcy (by omega)
 
 end Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo
 

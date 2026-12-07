@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
-public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StoreExecution
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 
 /-! Mirrors reusable declarations from the Goldilocks `Lemmas` tree:

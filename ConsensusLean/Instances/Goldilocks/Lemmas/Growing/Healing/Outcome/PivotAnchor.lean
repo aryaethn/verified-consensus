@@ -5,6 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HalfCommi
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ResetSource
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteAnchor
 
 public section
 
@@ -47,73 +48,22 @@ theorem reset_vote_anchor_at
   have hrun := Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl
   have hr := hrun.upTo (hp.run.time_nonneg j)
   have hc' := AC.upTo_castAt.mpr (And.intro le_rfl hcy)
-  have hU := hrun.localRun.coherent
-  have hPhi := Outcome.frame_realized hp.run hy hcy.1
-  have hPhiU := Outcome.frame_tree_subset hp.run hy hcy.1
-  have hDP : Anc (tr.HonestBlocksAt H) D P := hDQ.trans (.single ⟨hQU, hPU, hPQ⟩)
-  have hat := Compose.anchor_tree hPhi e.readPoint (tr.time j)
-  have haS := Compose.anchor_mem ell.frame e.readPoint (tr.time j)
-  generalize AC.getAnchor sp e.readPoint ell.frame (tr.time j) = an at hat haS ⊢
-  rcases haS with ⟨_, l', hl', hl'r⟩ | haf
-  swap
-  · rw [Set.mem_singleton_iff.1 haf]
+  have hgu : AC.gbar g ≤ sp.ts u := hp.gbar_le_ts_of_clean_at (by
+    rw [Healing.drainTime_eq] at hR
+    have := (AC.ts_le_iff sp).1 hR
+    rw [Healing.cleanLabel_eq]
+    push_cast at this
+    omega)
+  have hub : sp.ts u ≤ b := by
+    have h := (AC.castAt_specU hr.localRun.toU hy hc').2.1
+    have hsl : sp.slot (tr.time j) = u := by rw [← hes]; exact h.symm
+    exact ((AC.ts_le_iff_le_slot sp (hp.run.time_nonneg j) u).2
+      (by exact_mod_cast hsl.ge)).trans hjb
+  have hfin : Anc (tr.HonestBlocksAt H) ell.frame.F D := by
     rw [Outcome.frame_of_call hp.run hy hcy.1]
-    exact Or.inl (hp.reset_vote_finality_below_bound_at hR hDU hDold hDcov hy hcy hes hjb)
-  obtain ⟨l, hl, B, hB, hBr, hlive, rfl⟩ := hl'
-  obtain rfl : an = ell.frame.viableAncestor B :=
-    hPhi.coherent.1 hat (AC.viableAncestor_anc hPhi hB).1 hl'r.symm
-  have haB : Anc (tr.HonestBlocksAt H) (ell.frame.viableAncestor B) B :=
-    Anc.mono hPhiU (AC.anc_viableAncestor _ B)
-  by_cases hls : l.slot = u
-  · obtain ⟨Phi', A', D', _, hPhi'U, _, h34, hpool, hsubA, L, hLU, hLr, hLD'⟩ :=
-      AC.lock_origin_readPoint hr hy hc' l hl (by rw [hes, hls]; omega)
-    obtain rfl : L = B := hU.1 hLU (hPhiU hB) (hLr.trans hBr.symm)
-    obtain ⟨k, hkj, hsubk⟩ := hsubA
-    have hK : AC.optimisticVoters sp A' Phi' l.slot D' ⊆
-        (Generic.dictOfTime sp cm).committee l.slot := by
-      rintro x ⟨v, hv, rfl, -⟩
-      have hv' := hsubk hv
-      rw [Trace.upTo_state tr.projAC y (fun _ hk' => hp.run.time_mono (by omega))] at hv'
-      exact hp.committeeFacts.hP.1 _ y hy (k + 1) (fun _ hk' => hp.run.time_mono (by omega))
-        l.slot v hv'
-    have hgu : AC.gbar g ≤ sp.ts u := hp.gbar_le_ts_of_clean_at (by
-      rw [Healing.drainTime_eq] at hR
-      have := (AC.ts_le_iff sp).1 hR
-      rw [Healing.cleanLabel_eq]
-      push_cast at this
-      omega)
-    have hub : sp.ts u ≤ b := by
-      have h := (AC.castAt_specU hr.localRun.toU hy hc').2.1
-      have hsl : sp.slot (tr.time j) = u := by rw [← hes]; exact h.symm
-      exact ((AC.ts_le_iff_le_slot sp (hp.run.time_nonneg j) u).2
-        (by exact_mod_cast hsl.ge)).trans hjb
-    have hf := hp.committee_cs2_at (s := l.slot) (hls ▸ hgu) (hls ▸ hub)
-      (hp.run.time_nonneg j) hjb
-    have hpos := hp.committee_pos
-    obtain ⟨x, hxOV, hxH⟩ :=
-      Set.exists_mem_notMem_of_ncard_lt_ncard
-        (s := (Generic.dictOfTime sp cm).committee l.slot ∩ (H (tr.time j))ᶜ)
-        (t := AC.optimisticVoters sp A' Phi' l.slot D') (by omega)
-    obtain ⟨v, hv, rfl, R, hRt, hRr, hDR⟩ := hxOV
-    have hvH : v.val ∈ H (tr.time j) := by
-      by_contra hvH
-      exact hxH ⟨hK ⟨v, hv, rfl, R, hRt, hRr, hDR⟩, hvH⟩
-    obtain ⟨hvs, j', hj', e', hv', rfl⟩ := hpool v hv hvH
-    have hvote := AC.upTo_voteAt.mp hv'
-    have hvHon : e'.msg.val ∈ H (tr.time j') :=
-      hp.run.antitone (hp.run.time_mono hj'.le) hvH
-    have hRP : R = P := hU.1 (hPhi'U hRt) hPU
-      (hRr.trans (hE _ _ _ hvHon hj' hvote.2 (hvs.trans hls)))
-    rw [hRP] at hDR
-    have haP := haB.trans (hLD'.trans (Anc.mono hPhi'U hDR))
-    rcases Anc.total hU haP hDP with h | h
-    · exact Or.inl h
-    · exact Or.inr ⟨h, haP⟩
-  · have haQ := hlocks l hl hls
-      (hlive.trans ((AC.castAt_readPoint_locksWFU (hr := hr.localRun.toU) hr.vstart hy
-        hc').cap hl)) B hB hBr
-    rcases Anc.total hU haQ hDQ with h | h
-    · exact Or.inl h
-    · exact Or.inr ⟨h, haQ.trans (.single ⟨hQU, hPU, hPQ⟩)⟩
+    exact hp.reset_vote_finality_below_bound_at hR hDU hDold hDcov hy hcy hes hjb
+  exact Outcome.vote_anchor_cases_of hrun hp.committeeFacts.hP hp.committee_pos hPU hPQ hQU hDQ
+    hy hcy hes (Outcome.frame_realized hp.run hy hcy.1) (Outcome.frame_tree_subset hp.run hy hcy.1)
+    hfin (hp.committee_cs2_at hgu hub (hp.run.time_nonneg j) hjb) hE hlocks
 
 end Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo

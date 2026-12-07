@@ -3,7 +3,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
-public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StoreExecution
 
 /-! Mirrors reusable declarations from the Goldilocks `Lemmas` tree:
 * `Compose/Sleepy/Provenance.lean`
