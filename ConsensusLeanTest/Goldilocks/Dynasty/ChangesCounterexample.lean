@@ -379,6 +379,8 @@ def serves (w : Fin n → Nat) (hn : 0 < n) (hw0 : w ⟨0, hn⟩ ≠ 2) : (polic
   installation := installation w
   superseded _ _ _ := False
   superseded_sound := by simp
+  superseded_extend := fun _ _ _ _ h => h
+  superseded_shift := fun _ _ _ _ h => h
   fair := by intros; omega
   gate_le_due := by intros; exact Nat.zero_le _
   entrantEffect := by intros; trivial
