@@ -295,7 +295,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAssembly"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
 reason = "The dynasty instance supplies the generic selected crossing facts from native held certificates. Exact source and target module only."
 
@@ -342,7 +343,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "C
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAssembly"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry"]
 reason = "The native dynasty trace supplies the shared bounded honest held-store geometry, including the full-frame witness used for plateau proposal heights. Exact source and target modules only."
 
@@ -376,7 +378,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAssembly"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
 reason = "The projected replay bridge uses the generic commutation of projection with truncation (RunTrace.upTo_projFG). Exact source and target module only."
 
