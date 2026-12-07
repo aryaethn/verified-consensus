@@ -686,7 +686,7 @@ theorem regular_result_classification_of_window
       (projectedTrace S P rho hn).awake y t)
     (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j < AC.gbar g)
+      (projectedTrace S P rho hn).time j ≤ hi → (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {x : Fin (Fintype.card V)} {c : Nat}
     (hx : x ∈ H ((projectedTrace S P rho hn).time c))
     {C : Blk (S.params (pubOf E) hn)} {CV : Set (AC.Vote (Fintype.card V))}
@@ -786,7 +786,7 @@ theorem regular_later_heads_of_window
       (projectedTrace S P rho hn).awake y t)
     (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j < AC.gbar g)
+      (projectedTrace S P rho hn).time j ≤ hi → (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {D : Blk (S.params (pubOf E) hn)} {x : Fin (Fintype.card V)} {c : Nat}
     (hx : x ∈ H ((projectedTrace S P rho hn).time c))
     (horigin : (∃ CV, AC.FastUpdateAt (projectedTrace S P rho hn).projAC x c s D CV) ∨
@@ -933,7 +933,7 @@ theorem toFG_later_proposal_head_of_window
       (projectedTrace S P rho hn).awake y t)
     (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).projAC.RestartAt y j →
-      (projectedTrace S P rho hn).time j < AC.gbar g)
+      (projectedTrace S P rho hn).time j ≤ hi → (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     (hhalf : ∀ s, s₀ ≤ s → s ≤ N → ∀ y i, y ∈ H ((projectedTrace S P rho hn).time i) →
       (projectedTrace S P rho hn).time i ≤ hi →
       2 * (CK.committee s ∩ (H ((projectedTrace S P rho hn).time i))ᶜ).ncard <

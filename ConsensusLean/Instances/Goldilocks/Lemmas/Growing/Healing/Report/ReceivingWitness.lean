@@ -726,7 +726,7 @@ theorem PU.regular_result_classification_of_window_atWith
       ∃ a ell, tr.projAC.CallAt y a ell ∧ tr.time a = t)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi → tr.awake y t)
     (hnr : ∀ y j, y ∈ H (tr.time j) → tr.projAC.RestartAt y j →
-      tr.time j < AC.gbar g)
+      tr.time j ≤ hi → tr.time j ≤ AC.gbar g)
     {x : Fin sp.n} {c : Nat} (hx : x ∈ H (tr.time c))
     {C : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (AC.Vote sp.n)}
     (hres : AC.ResultAt tr.projAC x c s C CV) (hchi : tr.time c ≤ hi)
@@ -784,6 +784,7 @@ theorem PU.regular_result_classification_of_window_atWith
     hz haq halo hqhi ha hcast hfreeze
     (fun j hj hrs => by
       have ht := hnr z j (hrun.antitone (hrun.time_mono hj) hz) hrs
+        ((hrun.time_mono hj).trans hqhi)
       rw [hes]; unfold AC.freeze; rw [← hp]; linarith)
     (hes ▸ hwarm) (hes ▸ hpos)
   have hframeQ := AC.frameIn_of_callAt (hac.upTo (hrun.time_nonneg q)).localRun hz
@@ -873,7 +874,7 @@ theorem PU.regular_result_viable_head_of_window_atWith
       ∃ a ell, tr.projAC.CallAt y a ell ∧ tr.time a = t)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi → tr.awake y t)
     (hnr : ∀ y j, y ∈ H (tr.time j) → tr.projAC.RestartAt y j →
-      tr.time j < AC.gbar g)
+      tr.time j ≤ hi → tr.time j ≤ AC.gbar g)
     {x : Fin sp.n} {c : Nat} (hx : x ∈ H (tr.time c))
     {C : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (AC.Vote sp.n)}
     (hres : AC.ResultAt tr.projAC x c s C CV) (hchi : tr.time c ≤ hi)
@@ -950,7 +951,7 @@ theorem Growing.regular_later_heads_of_window_atWith
       ∃ a ell, tr.projAC.CallAt y a ell ∧ tr.time a = t)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi → tr.awake y t)
     (hnr : ∀ y j, y ∈ H (tr.time j) → tr.projAC.RestartAt y j →
-      tr.time j < AC.gbar g)
+      tr.time j ≤ hi → tr.time j ≤ AC.gbar g)
     {D : AC.Blk sp.n (List (FG.Att sp.n))} {x : Fin sp.n} {c : Nat}
     (hx : x ∈ H (tr.time c))
     (horigin : (∃ CV, AC.FastUpdateAt tr.projAC x c s D CV) ∨
