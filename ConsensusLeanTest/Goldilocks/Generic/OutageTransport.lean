@@ -60,7 +60,7 @@ theorem outage_witness_l9_premises (S : Setup) (A : ContractAssumptions S) :
       have : 3 ≤ 4 * S.k - 5 := by omega
       exact_mod_cast this
     simp only [b₁]; linarith
-  obtain ⟨rho, hp, hwit, ho, hact⟩ := outage_witness
+  obtain ⟨rho, hp, hwit, ho, hact⟩ := outage_witness_at (tx := 42)
     (F := goldilocks { S with vote := AsChainShape.stock }) key hn (Δ := 2)
     (by decide) (ΔF := 2) (by decide) H ha
     (((Obligations.meetsObligations_optimalFaultTolerance S A).room_iff _).mpr (by decide))
