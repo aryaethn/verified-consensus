@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalCrosses
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -27,6 +28,36 @@ open AC (ACParams Payload gbar)
 variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
+
+/-- Signed-row delivery is independent of the selected FG law and preserves the
+original execution labels on the restricted trace. -/
+theorem selected_rows_delivered_upTo_at
+    {law : OnBlockLaw sp.toParams (Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+      law labels proposer dg H tr ini ownOrigin)
+    {g ΔF b hold : Time}
+    (hsvc : ResetService tr H g ΔF b hold) (hhold : 0 ≤ hold) {v : Time}
+    (hv : gbar g ≤ v) {p : Fin sp.n} {kX : Nat} (hp : p ∈ H (tr.time kX))
+    (hnr : ∀ r ≤ kX, tr.RestartAt p r → tr.time r ≤ gbar g)
+    (hX : tr.IsCall p kX)
+    (hvx : v + ΔF ≤ tr.time kX) (hkb : tr.time kX ≤ b)
+    {y : Fin sp.n} {k : Nat} (hy : y ∈ H (v + hold)) {att : FG.Att sp.n}
+    (hsig : tr.SignAt y k att) (hk : tr.time k ≤ v) :
+    ∃ k' < kX, tr.ProcessAttAt p k' att ∧ tr.time k' < tr.time kX := by
+  have hg : max (tr.time k) g ≤ v := max_le hk ((AC.le_gbar g).trans hv)
+  have hyk : y ∈ H (tr.time k) := hrun.antitone (by linarith) hy
+  have hdl : ∀ j ≤ kX, tr.deadline p j (max (tr.time k) g) ΔF ≤ v + ΔF := fun j hj => by
+    exact (Compose.deadline_le_of_restarts (tr := tr) (c := j)
+      (fun r hr => hnr r (hr.trans hj)) _ ΔF).trans (add_le_add (max_le hg hv) le_rfl)
+  obtain ⟨k', hk', hproc, hlt⟩ :=
+    hsvc.signedRow y k att hyk hsig
+      (fun _ _ _ _ _ => hrun.antitone (by linarith) hy) p kX hp hX hkb
+      (by linarith [hdl kX le_rfl])
+  have htime : tr.time k' < tr.time kX := hlt.trans_le ((hdl k' hk').trans hvx)
+  exact ⟨k', lt_of_not_ge (fun h => (not_lt_of_ge (hrun.time_mono h)) htime), hproc, htime⟩
 
 /-- A row signed by `v` by a signer honest at `v + hold` (so at its signing) is processed by an
 honest proposer before a proposal at `t ≥ v + ΔF` within the horizon (no restart of the proposer
@@ -104,6 +135,35 @@ private theorem no_restart_before {g ΔF b hold : Time} {hs : HSSharedUpTo tr H 
     {p : Fin sp.n} {kX : Nat} (hp : p ∈ H (tr.time kX)) (hkb : tr.time kX ≤ b) :
     ∀ r ≤ kX, tr.RestartAt p r → tr.time r ≤ gbar g := fun r hr hrs =>
   hs.noRestart p r (hrun.antitone (hrun.time_mono hr) hp) hrs ((hrun.time_mono hr).trans hkb)
+
+/-- A delivered signed row is either in the actual proposal or already counted
+as progress at its parent. This supplies selected crossing without choosing a quorum. -/
+theorem signed_row_progress_upTo_at
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini) {g ΔF v b hold : Time}
+    (hs : HSSharedUpTo tr H dg g ΔF b hold) (hhold : 0 ≤ hold) (hv : gbar g ≤ v)
+    {p : Fin sp.n} {kX : Nat} (hp : p ∈ H (tr.time kX))
+    {X Pr : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hX : tr.ProposesAt p kX X) (hvx : v + ΔF ≤ tr.time kX) (hkb : tr.time kX ≤ b)
+    (hpar : X.parent = some Pr.root) (hPr : Pr ∈ (tr.state p kX).fg.tree)
+    {y : Fin sp.n} {k : Nat} {att : FG.Att sp.n}
+    (hy : y ∈ H (v + hold)) (hsig : tr.SignAt y k att) (hk : tr.time k ≤ v)
+    (hah : att.h = ((tr.state p kX).fg.σ Pr.root).h)
+    (haT : att.T = ((tr.state p kX).fg.σ Pr.root).Th) :
+    y ∈ ((tr.state p kX).fg.σ Pr.root).prog ∨
+      ∃ a ∈ X.fgPayload, a.val = y ∧ a.h = ((tr.state p kX).fg.σ Pr.root).h ∧
+        a.T = ((tr.state p kX).fg.σ Pr.root).Th := by
+  obtain ⟨k', hk', hproc, _⟩ := rows_delivered_upTo_at hrun hs.sync hhold hv hp
+    (no_restart_before (hs := hs) hrun hp hkb) hX hvx hkb hy hsig hk
+  have hav := signAt_val_at hrun (hrun.antitone (by linarith) hy) hsig
+  obtain ⟨hfg, _, hPrt, _, hσPr, hplace⟩ :=
+    proposal_rows_placed_at hrun hs.noColl hp hX hpar hPr
+  rcases hplace att ⟨k', hk', hproc⟩ hah haT with ha | ⟨Z, _, hZ, ha⟩
+  · exact Or.inr ⟨att, ha, hav, hah, haT⟩
+  · apply Or.inl
+    rw [hσPr, ← hav]
+    exact (Goldilocks.Store.rows_prog (Goldilocks.Store.store_reachable hfg hp (kX + 1))
+      hPrt Z hZ att ha).2 (hσPr ▸ hah) (hσPr ▸ haT)
 
 /-- **An honest proposal justifies the height of its parent's state** from a quorum of target
 attestations signed by `v`, each by a signer honest at `v + hold` (so at its signing), delivered

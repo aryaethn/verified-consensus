@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Results
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Finality
 

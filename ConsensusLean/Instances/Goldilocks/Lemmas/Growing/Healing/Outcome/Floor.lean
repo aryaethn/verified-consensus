@@ -10,6 +10,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.LeftEntry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -32,18 +33,8 @@ theorem fastLock_time_lt_at
     {CV : Set (AC.Vote sp.n)} (hfl : AC.FastLockAt tr.projAC x r m D CV)
     (hmu : m < u) (htr : tr.time r ≤ sp.ts u + sp.Δ) : tr.time r < sp.ts u := by
   rcases hfl with ⟨ell, C, ⟨_, _, ht, _⟩, _⟩ | ⟨ell, A, _, hsl, _⟩
-  · change tr.time r = sp.ts m + 6 * sp.Δ at ht
-    have htwo : (m : Int) + 2 ≤ u := by
-      have := Compose.ts_add_two_le (ht ▸ htr)
-      exact_mod_cast this
-    have hDelta := sp.toParams.hΔ
-    rw [ht]
-    simp only [ACParams.ts] at htr ⊢
-    linarith only [mul_le_mul_of_nonneg_left htwo (show (0 : Time) ≤ 4 * sp.Δ by linarith), hDelta]
-  · change sp.slot (tr.time r) = m at hsl
-    by_contra h
-    have := (AC.ts_le_iff_le_slot sp (hrun.time_nonneg r) u).mp (not_lt.mp h)
-    omega
+  · exact time_lt_ts_of_label (hrun.time_nonneg r) (Or.inl ht) hmu htr
+  · exact time_lt_ts_of_label (hrun.time_nonneg r) (Or.inr hsl) hmu htr
 
 /-- An older lock written by the late-vote deadline was written before the slot, whether the
 write was fast or slow. Slow locks use their update time, never a supporter count. -/
@@ -55,14 +46,7 @@ theorem lock_time_lt_at
     (hmu : m < u) (htr : tr.time r ≤ sp.ts u + sp.Δ) : tr.time r < sp.ts u := by
   rcases hlock with ⟨CV, hf⟩ | ⟨ell, C, ⟨_, _, ht, _⟩, _⟩
   · exact fastLock_time_lt_at hrun hf hmu htr
-  · change tr.time r = sp.ts m + 6 * sp.Δ at ht
-    have htwo : (m : Int) + 2 ≤ u := by
-      exact_mod_cast Compose.ts_add_two_le (ht ▸ htr)
-    have hDelta := sp.toParams.hΔ
-    rw [ht]
-    simp only [ACParams.ts]
-    linarith only [mul_le_mul_of_nonneg_left htwo
-      (show (0 : Time) ≤ 4 * sp.Δ by linarith), hDelta]
+  · exact time_lt_ts_of_label (hrun.time_nonneg r) (Or.inl ht) hmu htr
 
 /-- A signer's lock written before a held row was signed has label below the cast slot.
 The optimistic case uses the row's causal exclusion; slow and fast updates use their time. -/
@@ -106,7 +90,8 @@ theorem row_lock_label_lt_at
         have hvd := hp.run.antitone (hp.run.time_mono hdk.le) hv
         have hval : att.val = v := (FG.Record.createAtt_some (hp.run.cutLaw v d _ hcall hvd).1).1
         have hav : att.val ∈ H (tr.time k) := hval ▸ hv
-        obtain ⟨m, hmk, hA', d₀, hd₀, hs₀⟩ := hp.run.toLocalRun.held_att_signed
+        obtain ⟨m, hmk, hA', d₀, hd₀, hs₀⟩ := Consensus.Goldilocks.Growing.LocalRun.held_att_signed
+          hp.run.toLocalRun
           (hp.run.time_nonneg k) (fun _ hq => hp.run.time_mono hq.le) hy hW ha hav
         rw [hval] at hs₀
         have hd₀d : d₀ = d := by
@@ -156,7 +141,8 @@ theorem row_entry_member_before_cast_at
   have hle : ∀ q < k, tr.time q ≤ tr.time k := fun _ hq => hp.run.time_mono hq.le
   have hvd := hp.run.antitone ((hp.run.time_mono hdk.le).trans (le_max_right _ _)) hvz
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
-  obtain ⟨E', hE', hEr, hEh⟩ := hp.run.toLocalRun.signAt_entry hvd hs
+  obtain ⟨E', hE', hEr, hEh⟩ := Consensus.Goldilocks.Growing.LocalRun.signAt_entry
+    hp.run.toLocalRun hvd hs
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>
     ⟨y, k, tr.time k, ht, hle, hy, h⟩
   have hsub' : (tr.state v d).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>

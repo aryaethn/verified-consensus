@@ -106,7 +106,8 @@ theorem proposal_views_agree_before_at
         (Trace.upTo_callAt _).mpr ⟨le_rfl, hp.1⟩
       obtain ⟨G, hGU, hGr, hGp⟩ := AC.genesis_mem_of_callU sp
         (Compose.Growing.acRun_upTo hrun hnc (hrun.time_nonneg ip)).localRun.toU hzip ip ellp hcp'
-      obtain rfl : B = G := (hrun.toLocalRun.coherent hnc).1 (hPhiY.2 hB)
+      obtain rfl : B = G :=
+        (Consensus.Goldilocks.Growing.LocalRun.coherent hrun.toLocalRun hnc).1 (hPhiY.2 hB)
         (Compose.Growing.upTo_subset hrun (hrun.time_nonneg ip) hGU) (hg.trans hGr.symm)
       rcases Relation.ReflTransGen.cases_tail hFB with he | ⟨C, _, hpar⟩
       · exact he ▸ hPhiP.1.rooted.1

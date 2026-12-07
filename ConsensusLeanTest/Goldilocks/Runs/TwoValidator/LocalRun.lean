@@ -357,6 +357,7 @@ theorem run_localRun : Node.LocalRun prop dg Set.univ (fun v : Vote sp.n => v.va
     refine ⟨group_seg hj hs (seg_ne hs), by omega, ?_⟩
     have hst : run.state sg.node (1024 * t + 8 * j) = sg.pre sg.node := by
       simpa using run_state_seg hj (k := 0) (by omega) hs
+    dsimp only [RunTrace.stockLabels]
     rw [hst, ← segs_cuts_eq hs]
     have := (List.getElem?_eq_some_iff.1 hck).1
     omega

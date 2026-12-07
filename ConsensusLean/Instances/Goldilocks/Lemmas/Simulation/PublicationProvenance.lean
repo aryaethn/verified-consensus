@@ -256,32 +256,8 @@ carry it in unsigned gossip, but cannot account for an earlier top-level release
 theorem voteForward_release_sender {i : Nat} {x : Fin (Fintype.card V)} {t : Time}
     {m : AC.Vote (Fintype.card V)} {w : Wire (Fintype.card V) S.vote}
     (h : Model.Obj.mk (.signed x .poll) (.data (.voteForward t (encodeVote m))) [w] ∈
-      rho.releasesAt i) : ∃ u, rho.SendsAt (rho.key x) i u := by
-  cases he : rho.events[i]? with
-  | none =>
-    simp only [Model.Run.releasesAt, he] at h
-    exact False.elim (List.not_mem_nil h)
-  | some ev =>
-    cases ev with
-    | restart v u =>
-      simp only [Model.Run.releasesAt, he] at h
-      exact False.elim (List.not_mem_nil h)
-    | tick v u =>
-      simp only [Model.Run.releasesAt, he] at h
-      rcases rho.tick_auth _ _ _ h with ha | ⟨r, ha, _⟩
-      · cases ha
-      · have hx : x = rho.ownKey v := (Model.Auth.signed.inj ha).1
-        subst x
-        have hk : rho.key (rho.ownKey v) = v := rho.key.apply_symm_apply v
-        exact ⟨u, Or.inl (by rw [hk]; exact he)⟩
-    | deliver v o u =>
-      simp only [Model.Run.releasesAt, he] at h
-      rcases rho.deliver_auth _ _ _ _ h with ha | ⟨r, ha, _⟩
-      · cases ha
-      · have hx : x = rho.ownKey v := (Model.Auth.signed.inj ha).1
-        subst x
-        have hk : rho.key (rho.ownKey v) = v := rho.key.apply_symm_apply v
-        exact ⟨u, Or.inr ⟨o, by rw [hk]; exact he⟩⟩
+      rho.releasesAt i) : ∃ u, rho.SendsAt (rho.key x) i u :=
+  rho.signed_release_sender h rfl
 
 end Trace
 

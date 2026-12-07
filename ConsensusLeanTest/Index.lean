@@ -21,6 +21,8 @@ public import ConsensusLeanTest.Fixtures.Support
 public import ConsensusLeanTest.Shape.Vacuity
 public import ConsensusLean
 public import Solution
+public import ConsensusLeanTest.Valset.Controls
+public import ConsensusLeanTest.Valset.FIFO
 
 /-! # Name index
 
@@ -38,6 +40,18 @@ the docs that check.sh step 12 checks against this file (`doc_name_files` in
 `scripts/boundaries.toml`). -/
 
 /-! ## Endpoints -/
+
+example := ``Consensus.Review.DynamicObligationsSufficient
+example := ``Consensus.Review.DynamicObligationsSufficientOn
+example := ``Consensus.Review.DynamicRegimesRealizable
+example := ``Consensus.Review.DynamicExtractionFaithful
+example := ``Consensus.Valset.DynamicCorrect
+example := ``Consensus.Valset.DynamicCorrectOn
+example := ``Consensus.Valset.CorrectProtocol
+example := ``Consensus.Valset.CorrectProtocolOn
+example := ``Consensus.Valset.goldilocks_static
+example := ``Consensus.Valset.epbs_static
+example := ``Consensus.Valset.FIFO.two_request_inhabited
 
 example := ``Consensus.Review.ObligationsSufficient
 example := ``Consensus.Review.ObligationsSufficientOn

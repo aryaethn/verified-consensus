@@ -461,12 +461,18 @@ those starts by `AC.proposal_payload_valid_from`, their pools being empty). -/
 theorem goldilocks_ac_projection_from (hrun : GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) :
     AC.ACRun proposer tr.projAC H (tr.HonestBlocks H) ini := by
-  have hloc := ac_projection _ _ dg H _ tr proposer
+  have hloc := ac_projection sp.toParams (goldilocksNode sp) dg H
+    (fun v : Vote sp.n => v.val) tr proposer (ini := ini)
     (fun y _ U _ s Φ t₀ h => AC.proposal_payload_valid_from _ (hrun.vstart y).pool y U s Φ t₀ h)
     hrun.toLocalRun hnc
-  refine ⟨hloc, ⟨fun y hy => pool_vote_emitted hrun hy,
-    fun y hy i ℓ v hc hm hval => message_vote hrun hy hc hm hval, fun B hB hr => ?_,
-    fun B B' hB hB' hp hpr hs => one_block hrun hB hB' hp hpr hs⟩, hrun.vstart⟩
+  refine
+    { localRun := hloc
+      honest :=
+        { pool_vote := fun y hy => pool_vote_emitted hrun hy
+          message_vote := fun y hy i ℓ v hc hm hval => message_vote hrun hy hc hm hval
+          proposer := fun B hB hr => ?_
+          one_block := fun B B' hB hB' hp hpr hs => one_block hrun hB hB' hp hpr hs }
+      vstart := hrun.vstart }
   rcases frame_block_cases hrun hB with rfl | ⟨y, hy, k, hk⟩
   · exact absurd rfl hr
   · exact (accept_facts hrun.toLocalRun hy hk).2.1

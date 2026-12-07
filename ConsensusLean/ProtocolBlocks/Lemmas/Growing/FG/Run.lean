@@ -30,15 +30,22 @@ theorem FGLocalRun.store_reachable (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n}
     (fun k hk => hr.time_mono hk.le)] using h
 
 /-- A block held while honest is genesis or was accepted earlier by that same node. -/
-theorem FGLocalRun.tree_accepted (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} {i : Nat}
+theorem FGLocalRunWith.tree_accepted {law : OnBlockLaw P ACP}
+    (hr : FGLocalRunWith law acp₀ H U tr) {y : Fin P.n} {i : Nat}
     (hy : y ∈ H (tr.time i)) {B : NodeBlock P ACP} (hB : B ∈ (tr.store y i).tree) :
     B = P.genesisBlock acp₀ ∨ ∃ k < i, tr.AcceptAt y k B := by
   have hs := Trace.upTo_state tr y (i := i) (fun k hk => hr.time_mono hk.le)
   have hB' : B ∈ (FGTrace.store (tr.upTo (tr.time i)) y i).tree := by
     simpa only [FGTrace.store, hs] using hB
-  rcases Store.tree_accepted (hr.upTo (hr.time_nonneg i)) hy hB' with h | ⟨k, hk, hc⟩
+  rcases Store.tree_accepted (FGLocalRunWith.upTo hr (hr.time_nonneg i)) hy hB' with h | ⟨k, hk, hc⟩
   · exact Or.inl h
   · exact Or.inr ⟨k, hk, ((Trace.upTo_callAt tr).mp hc).2⟩
+
+/-- Stock held-block provenance specializes the structural block law. -/
+theorem FGLocalRun.tree_accepted (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} {i : Nat}
+    (hy : y ∈ H (tr.time i)) {B : NodeBlock P ACP} (hB : B ∈ (tr.store y i).tree) :
+    B = P.genesisBlock acp₀ ∨ ∃ k < i, tr.AcceptAt y k B :=
+  FGLocalRunWith.tree_accepted hr hy hB
 
 /-- All signatures before a cut bounded by `d`, by a validator honest at `d`, belong to
 one serialized client run. No honesty after `d` is required. -/

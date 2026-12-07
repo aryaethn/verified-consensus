@@ -81,14 +81,14 @@ theorem result_result_compatible_window_before_at {ini} (hrun : ACRun proposer t
   omega
 
 /-- A result and an optimistic lock of one slot, by writers honest at their writes, agree with
-windowed message service. -/
-theorem result_optimistic_compatible_window_before_at {ini}
+windowed message service. Only the result writer's observation must be bounded. -/
+theorem result_optimistic_compatible_window_at {ini}
     (hrun : ACRun proposer tr H U ini) {K : CommitteeDict sp.n}
     {a b : Time} {s : Nat} (hsync : ServiceWindowBefore H U a b tr) (ha : a ≤ sp.ts s)
     {x x' : Fin sp.n} {i i' : Nat} (hx : x ∈ H (tr.time i)) (hx' : x' ∈ H (tr.time i'))
     {C O : Blk sp.n FGP} {CV CV' : Set (Vote sp.n)}
     (hR : ResultAt tr x i s C CV) (hO : OptimisticLockAt tr x' i' s O CV')
-    (hi : tr.time i ≤ b) (_hi' : tr.time i' ≤ b)
+    (hi : tr.time i ≤ b)
     (hreset : ∀ q ≤ i, tr.RestartAt x q → tr.time q ≤ sp.ts s)
     (hP : ∀ v ∈ (tr.state x i).pool s, v.val ∈ K.committee s)
     (hsize : (K.committee s).ncard = sp.committeeSize) : Compatible U C O := by
@@ -100,6 +100,19 @@ theorem result_optimistic_compatible_window_before_at {ini}
   have hle := Set.ncard_le_ncard (s := voters {v | v ∈ (tr.state x i).pool s})
     (t := K.committee s) (by rintro w ⟨v, hv, rfl⟩; exact hP v hv)
   omega
+
+/-- Bounded observations specialize the one-sided service comparison. -/
+theorem result_optimistic_compatible_window_before_at {ini}
+    (hrun : ACRun proposer tr H U ini) {K : CommitteeDict sp.n}
+    {a b : Time} {s : Nat} (hsync : ServiceWindowBefore H U a b tr) (ha : a ≤ sp.ts s)
+    {x x' : Fin sp.n} {i i' : Nat} (hx : x ∈ H (tr.time i)) (hx' : x' ∈ H (tr.time i'))
+    {C O : Blk sp.n FGP} {CV CV' : Set (Vote sp.n)}
+    (hR : ResultAt tr x i s C CV) (hO : OptimisticLockAt tr x' i' s O CV')
+    (hi : tr.time i ≤ b) (_hi' : tr.time i' ≤ b)
+    (hreset : ∀ q ≤ i, tr.RestartAt x q → tr.time q ≤ sp.ts s)
+    (hP : ∀ v ∈ (tr.state x i).pool s, v.val ∈ K.committee s)
+    (hsize : (K.committee s).ncard = sp.committeeSize) : Compatible U C O :=
+  result_optimistic_compatible_window_at hrun hsync ha hx hx' hR hO hi hreset hP hsize
 
 end Consensus.Goldilocks.AC.Growing
 
