@@ -8,6 +8,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix
 
 public section
 
@@ -59,8 +63,11 @@ variable {sp : ACParams}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
   {ini : Fin sp.n → (goldilocksNode sp).State}
 
-private theorem pool_evidence_at_update_at (hr : Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr)
+private theorem pool_evidence_at_update_with
+    {law : OnBlockLaw sp.toParams (AC.Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    (run : Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
     {w : Fin sp.n} {c m : Nat} {ℓ}
     (hw : w ∈ H (tr.time c))
     (hu : AC.UpdateAt tr.projAC w c m ℓ)
@@ -70,40 +77,25 @@ private theorem pool_evidence_at_update_at (hr : Growing.GoldilocksRun proposer 
     (hp : tr.projAC.ProcessAt w k v) (hslot : v.slot = m) :
     v ∈ (tr.state w c).ac.pool m ∨
       v.val ∈ AC.equivocators {a | a ∈ (tr.state w c).ac.pool m} := by
-  have hprefix := hr.upTo (hr.time_nonneg c)
-  have hac := Compose.ac_projection sp.toParams (goldilocksNode sp) dg (H (tr.time c))
-    (fun v => v.val) (tr.upTo (tr.time c)) proposer
-    (fun y _ U _ s Φ t₀ h =>
-      AC.proposal_payload_valid_from _ (hr.vstart y).pool y U s Φ t₀ h)
-    hprefix.toLocalRun (hnc.upTo (tr.time c))
-  have hs (j : Nat) (hj : j ≤ c) :
-      ((tr.upTo (tr.time c)).projAC.state w j) = (tr.state w j).ac := by
-    rw [Compose.projAC_state hprefix.toLocalRun hw,
-      Trace.upTo_state tr w (fun q hq => hr.time_mono (hq.le.trans hj))]
-  have hsorig : tr.projAC.state w c = (tr.state w c).ac := by
-    have he := hs c le_rfl
-    rw [RunTrace.upTo_projAC, Trace.upTo_state tr.projAC w
-      (fun q hq => hr.time_mono hq.le)] at he
-    exact he
-  have huc : AC.UpdateAt (tr.upTo (tr.time c)).projAC w c m ℓ := by
-    refine ⟨Compose.projAC_callAt.mpr ((Trace.upTo_callAt tr).mpr
-      ⟨le_rfl, Compose.projAC_callAt.mp hu.1⟩), hu.2.1, hu.2.2.1, ?_⟩
-    change AC.joined _ _ (tr.time c)
-    rw [hs c le_rfl, ← hsorig]
-    exact hu.2.2.2
-  have hpc : (tr.upTo (tr.time c)).projAC.ProcessAt w k v := by
-    obtain ⟨l, hc, hm⟩ := hp
-    exact ⟨l, Compose.projAC_callAt.mpr ((Trace.upTo_callAt tr).mpr
-      ⟨hr.time_mono hkc, Compose.projAC_callAt.mp hc⟩), hm⟩
-  have he := pool_evidence_at_update (tr := (tr.upTo (tr.time c)).projAC)
-    hac hw huc hkc hlo hhi hpc hslot
-  simpa only [hs c le_rfl] using he
+  have hm := run.time_mono
+  have hst : (tr.projAC.upTo (tr.time c)).state w c = (tr.state w c).ac := by
+    rw [Trace.upTo_state tr.projAC w (fun q hq => hm hq.le)]
+    exact Compose.Growing.SleepyKernel.projAC_state_at run hw
+  have he := pool_evidence_at_update (acRun.upTo (run.time_nonneg c)).localRun hw
+    ((AC.upTo_updateAt hm).mpr ⟨le_rfl, hu⟩) hkc hlo hhi
+    ((ACTrace.upTo_processAt (A := AC.goldilocksAC sp _)).mpr ⟨hm hkc, hp⟩) hslot
+  rwa [hst] at he
 
 /-- A slot vote reaches a joined updater as the vote itself or as evidence that its
-validator equivocated, on any Goldilocks run. Honesty at the cast does not prohibit later forged
+validator equivocated, on any Goldilocks run under any execution law, from its growing AC run.
+Honesty at the cast does not prohibit later forged
 votes. The only network input is the message service of post-stop service. -/
-theorem outage_pool_delivery_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) {g : Time} (hs : Generic.PostStopService tr H g) :
+theorem outage_pool_delivery_with
+    {law : OnBlockLaw sp.toParams (AC.Payload sp.n)}
+    {labels : RunTrace.EventLabels (goldilocksNode sp)}
+    (run : Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini) {g : Time}
+    (hs : Generic.PostStopService tr H g) :
     ∀ w c m ℓ, w ∈ H (tr.time c) → AC.UpdateAt tr.projAC w c m ℓ →
       g ≤ sp.ts m + sp.Δ →
       ∀ x i e, x ∈ H (tr.time i) → AC.VoteAt tr.projAC x i e → e.msg.slot = m →
@@ -112,43 +104,22 @@ theorem outage_pool_delivery_at (hrun : Growing.GoldilocksRun proposer dg H tr i
   intro w c m ℓ hw hu hstop x i e hx hvote hes
   have hΔ : 0 < sp.Δ := sp.toParams.hΔ
   have htc : tr.time c = sp.ts m + 6 * sp.Δ := hu.2.2.1
-  have hprefix := hrun.upTo (hrun.time_nonneg c)
-  have hr := Compose.ac_projection sp.toParams (goldilocksNode sp) dg (H (tr.time c))
-    (fun v => v.val) (tr.upTo (tr.time c)) proposer
-    (fun y _ U _ s Φ t₀ h =>
-      AC.proposal_payload_valid_from _ (hrun.vstart y).pool y U s Φ t₀ h)
-    hprefix.toLocalRun (hnc.upTo (tr.time c))
-  have hstate : (tr.upTo (tr.time c)).projAC.state w c = tr.projAC.state w c := by
-    rw [RunTrace.upTo_projAC, Trace.upTo_state tr.projAC w
-      (fun q hq => hrun.time_mono hq.le)]
-  have hu' : AC.UpdateAt (tr.upTo (tr.time c)).projAC w c m ℓ := by
-    refine ⟨Compose.projAC_callAt.mpr ((Trace.upTo_callAt tr).mpr
-      ⟨le_rfl, Compose.projAC_callAt.mp hu.1⟩), hu.2.1, hu.2.2.1, ?_⟩
-    change AC.joined _ _ (tr.time c)
-    rw [hstate]
-    exact hu.2.2.2
+  have hr := (acRun.upTo (run.time_nonneg c)).localRun
+  have hu' : AC.UpdateAt (tr.projAC.upTo (tr.time c)) w c m ℓ :=
+    (AC.upTo_updateAt run.time_mono).mpr ⟨le_rfl, hu⟩
   have hrsy : ∀ r ≤ c, tr.RestartAt w r → tr.time r ≤ sp.ts m := by
     intro r hrc hrs
     exact Compose.update_restarts hr hw hu' r hrc
-      (Compose.projAC_restartAt.mpr ((RunTrace.upTo_restartAt tr).mpr
-        ⟨hrun.time_mono hrc, hrs⟩))
-  have hprefixX := hrun.upTo (hrun.time_nonneg i)
-  have hrx := Compose.ac_projection sp.toParams (goldilocksNode sp) dg (H (tr.time i))
-    (fun v => v.val) (tr.upTo (tr.time i)) proposer
-    (fun y _ U _ s Φ t₀ h =>
-      AC.proposal_payload_valid_from _ (hrun.vstart y).pool y U s Φ t₀ h)
-    hprefixX.toLocalRun (hnc.upTo (tr.time i))
-  have hv' : AC.VoteAt (tr.upTo (tr.time i)).projAC x i e := by
-    obtain ⟨l, hc, he⟩ := hvote
-    exact ⟨l, Compose.projAC_callAt.mpr ((Trace.upTo_callAt tr).mpr
-      ⟨le_rfl, Compose.projAC_callAt.mp hc⟩), he⟩
+      (ACTrace.upTo_restartAt.mpr ⟨run.time_mono hrc, Compose.projAC_restartAt.mpr hrs⟩)
+  have hrx := (acRun.upTo (run.time_nonneg i)).localRun
+  have hv' : AC.VoteAt (tr.projAC.upTo (tr.time i)) x i e := AC.upTo_voteAt.mpr ⟨le_rfl, hvote⟩
   have hsl := (AC.vote_signer_slot hrx hx hv').2
   have hτ := AC.vote_time_leU hrx.toU hx hv'
   change tr.time i ≤ sp.ts (sp.slot (tr.time i)) + sp.Δ at hτ
   change e.msg.slot = sp.slot (tr.time i) at hsl
   rw [← hsl, hes] at hτ
   have hmτ : sp.ts m ≤ tr.time i :=
-    (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) m).mpr (by rw [← hsl, hes])
+    (AC.ts_le_iff_le_slot sp (run.time_nonneg i) m).mpr (by rw [← hsl, hes])
   have hdl : ∀ k ≤ c, tr.deadline w k (max (tr.time i) g) sp.Δ ≤ sp.ts m + 2 * sp.Δ := by
     intro k hk
     have h := Compose.deadline_le_of_restarts
@@ -167,7 +138,19 @@ theorem outage_pool_delivery_at (hrun : Growing.GoldilocksRun proposer dg H tr i
     rcases hp with ⟨l, hc, hm⟩ | ⟨l, hc, hm⟩
     · exact ⟨l, Compose.projAC_callAt.mpr hc, Or.inl hm⟩
     · exact ⟨l, Compose.projAC_callAt.mpr hc, Or.inr hm⟩
-  exact pool_evidence_at_update_at hrun hnc hw hu hkc (hmτ.trans hik)
+  exact pool_evidence_at_update_with run acRun hw hu hkc (hmτ.trans hik)
     (hkdl.trans_le (hdl k hkc)) hpA hes
+
+/-- A slot vote reaches a joined updater as the vote itself or as evidence that its
+validator equivocated, on any Goldilocks run. Honesty at the cast does not prohibit later forged
+votes. The only network input is the message service of post-stop service. -/
+theorem outage_pool_delivery_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : Compose.NoCollRun dg tr) {g : Time} (hs : Generic.PostStopService tr H g) :
+    ∀ w c m ℓ, w ∈ H (tr.time c) → AC.UpdateAt tr.projAC w c m ℓ →
+      g ≤ sp.ts m + sp.Δ →
+      ∀ x i e, x ∈ H (tr.time i) → AC.VoteAt tr.projAC x i e → e.msg.slot = m →
+        e.msg ∈ (tr.state w c).ac.pool m ∨
+          e.msg.val ∈ AC.equivocators {v | v ∈ (tr.state w c).ac.pool m} :=
+  outage_pool_delivery_with hrun (Compose.Growing.goldilocks_ac_projection_from hrun hnc) hs
 
 end Consensus.Goldilocks.Simulation
