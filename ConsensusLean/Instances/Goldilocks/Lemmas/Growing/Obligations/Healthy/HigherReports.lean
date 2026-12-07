@@ -10,6 +10,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Records
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.High
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Reset
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHigherReport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -163,22 +165,22 @@ private theorem finalized_descendant_report_at {cm : Time → Finset (Fin sp.n)}
     (hrun.upTo hs0) has ((RunTrace.upTo_signAt tr).mpr ⟨le_rfl, hs⟩) hfin
   rw [hst] at hJ hE hJE hJT
   obtain rfl : J = X := hU.1 (hsub hs0 hsle has hJ) (hsub hk0 hkle hy hX) (hJr.trans hXr.symm)
-  have hPXs := store_anc_of_honest_anc_at hrun hp.noColl hs0 hsle has hPX hJ
-  have hPs := (Anc.mem hPXs hne).1
-  have hrs := fg_reachable_at hrun hs0 hsle has
-  -- The finalized block is its own entry, so a strict ancestor has smaller height.
-  have hlt : ((tr.state att.val s).fg.σ P.root).h < ((tr.state att.val s).fg.σ J.root).h := by
-    apply lt_of_le_of_ne (Healing.h_le_of_store_anc hrs hPXs)
-    intro heq
-    obtain ⟨⟨A, hA, hAr, hAP, -, _⟩, -⟩ := Store.entry_state_of_source _ _ _ _ hrs P hPs
-    have hAJ : A = J := hU.1 (hsub hs0 hsle has hA) (hsub hs0 hsle has hJ)
-      (hAr.trans ((Healing.Th_eq_of_anc hrs hPXs heq.symm).symm.trans hJT))
-    exact hne (hPXs.antisymm (hU.mono (hsub hs0 hsle has)) (hAJ ▸ hAP))
+  -- the signer's preceding report is strictly higher, by the shared geometry kernel
+  have hsub_s := hsub hs0 hsle has
+  have hJEU := honest_anc_of_store_anc_at hs0 hsle has hJE
+  have hPE : Anc (tr.HonestBlocksAt H) P E := hPX.trans hJEU
+  have hPEne : P ≠ E := by
+    rintro rfl
+    exact hne (hPX.antisymm hU hJEU)
+  obtain ⟨r, hrs, hrt, C, hrep, -, hPC, hh⟩ := Generic.selected_report_above_signed_target
+    (Compose.Growing.SleepyKernel.stock_geometry hrun hp.noColl b)
+    (Generic.selected_source_calls_of_signing hrun.toLocalRun
+      (fun d hd => Compose.stock_attestSources (hrun.upTo hd).toLocalRun))
+    hrun.toLocalRun hU has ((hm (hsm.trans hmk).le).trans hkb) hs (hsub_s hE) hEr.symm hPE
+    hPEne
   have hsZ := hrun.antitone (max_le_max le_rfl (hm (hsm.trans hmk).le)) haHz
-  obtain ⟨r, ell, C, hz, hrs, hto, hPC, hh⟩ := higher_report_before_signing_at hp hs0 hsle has
-    hsZ hPs hE hs hEr.symm (honest_anc_of_store_anc_at hs0 hsle has (hPXs.trans hJE))
-    (hlt.trans_le (Healing.h_le_of_store_anc hrs hJE))
-  exact ⟨att.val, r, ell, C, hz, hrs.trans (hsm.trans hmk), hto, hPC, hh⟩
+  obtain ⟨ell, hto⟩ := (Generic.reportAt_iff_toFGAtWith hrun (hrt ▸ has)).mp hrep
+  exact ⟨att.val, r, ell, C, by rwa [hrt], hrs.trans (hsm.trans hmk), hto, hPC, hh⟩
 
 /-- **Finality compatible with a target is below it, or an earlier strictly higher report
 extends the target**, at a cut `k ≤ b` of a node honest at it; the reporter is honest at its

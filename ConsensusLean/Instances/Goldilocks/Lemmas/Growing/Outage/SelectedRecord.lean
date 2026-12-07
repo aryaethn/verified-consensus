@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Effective
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHigherReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.OutageRead
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
@@ -24,21 +25,6 @@ variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
 
 include D
 
-private theorem source_calls : Generic.SelectedSourceCalls tr H horizon := by
-  refine ⟨fun y i ell hy _ hc => (D.hrun.cutLaw y i _ hc hy).1, ?_⟩
-  intro y k C att hy _ hc
-  have hd := D.hrun.time_nonneg k
-  have hs := (Trace.upTo_callAt tr).mpr ⟨le_rfl, hc⟩
-  obtain ⟨i, hik, ell, hi, hcall, htime, hC, hfg⟩ :=
-    attest_sourceWith (D.signingSources (tr.time k) hd) hy hs
-  obtain ⟨hit, hi⟩ := (Trace.upTo_callAt tr).mp hi
-  have before : ∀ q < i, tr.time q ≤ tr.time k :=
-    fun q hq => (D.hrun.time_mono hq.le).trans hit
-  have beforek : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => D.hrun.time_mono hq.le
-  rw [Trace.upTo_state tr y before] at hC
-  rw [Trace.upTo_state tr y beforek, Trace.upTo_state tr y before] at hfg
-  exact ⟨i, hik, ⟨ell, hi, hcall, hC⟩, htime, hfg⟩
-
 /-- After the restored gate, all selected record writes and floors are compatible
 with the protected prefix, including results vetoed by the lock rule. -/
 theorem record_interval_at_with (hinv : ∀ i, OutageLockInvWith D i)
@@ -46,7 +32,8 @@ theorem record_interval_at_with (hinv : ∀ i, OutageLockInvWith D i)
     (ht0 : 0 ≤ t) (hth : t ≤ horizon) (hjt : ∀ k < j, tr.time k ≤ t) (hy : y ∈ H t)
     (hi : sp.ts D.r + 6 * sp.Δ ≤ tr.time i) :
     Obligations.Growing.EffectiveRecordIntervalAt tr H y i j D.P := by
-  apply Generic.selected_effective_record_interval_of_candidates_at (source_calls D)
+  apply Generic.selected_effective_record_interval_of_candidates_at
+    (Generic.selected_source_calls_of_signing D.hrun.toLocalRun D.signingSources)
     D.hrun.toLocalRun D.acRun.localRun ht0 hth hjt hy
   · intro q hiq hqj C s CV hC
     have hyq := D.hrun.antitone (hjt q hqj) hy

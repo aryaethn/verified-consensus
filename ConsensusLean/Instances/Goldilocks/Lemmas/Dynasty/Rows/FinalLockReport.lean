@@ -11,6 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHigherReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedLowFinal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Supply.Fields
@@ -94,12 +95,13 @@ theorem final_high_above_unanimous (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hrun.time_nonneg k) hkd (fun _ hq => hrun.time_mono hq.le) hy hX (hSP.trans hPX)
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **Finality is below a high origin, or an earlier report is strictly higher above it.**
-At a bounded cut `j` of a node honest at it, in quarantine or under the high-source cover, the
-finalized block is below every bounded high origin `O` written by `j`, or a node honest at the
-horizon reports a block above `O` before `j`, held in its store and strictly higher than `O`
-there. -/
-theorem final_finality_below_origin_or_higher_report (Q : FinalQueryAt S A V cfg M) {a : Time}
+/-- **Finality is below a block under a high origin, or an earlier report is strictly higher
+above it.** At a bounded cut `j` of a node honest at it, in quarantine or under the
+high-source cover, the finalized block is below every block `Z` under a bounded high origin `O`
+written by `j`, or a node honest at the horizon reports a block above `Z` before `j`, held in
+its store and strictly higher than `Z` there. Finality compares with `O`, hence with `Z`. -/
+theorem final_finality_below_or_higher_report_of_origin_anc (Q : FinalQueryAt S A V cfg M)
+    {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -109,14 +111,15 @@ theorem final_finality_below_origin_or_higher_report (Q : FinalQueryAt S A V cfg
     {x : Fin (Fintype.card V)} {r m : Nat} {O : Blk Q.params}
     (ho : Healing.Growing.HighOrigin Q.trace
       (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst x r m O)
-    (hrj : Q.trace.time r ≤ Q.trace.time j) :
+    (hrj : Q.trace.time r ≤ Q.trace.time j) {Z : Blk Q.params}
+    (hZO : Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) Z O) :
     Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
-        (Q.trace.state y j).fg.F O ∨
+        (Q.trace.state y j).fg.F Z ∨
       ∃ z r' e C, Q.run.2.key z ∉ Q.run.2.faultyAt
           (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r')) ∧ r' < j ∧
         AC.ToFGAt Q.trace.projAC z r' e C ∧ C ∈ (Q.trace.state z r').fg.tree ∧
-        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O C ∧
-        ((Q.trace.state z r').fg.σ O.root).h < ((Q.trace.state z r').fg.σ C.root).h := by
+        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) Z C ∧
+        ((Q.trace.state z r').fg.σ Z.root).h < ((Q.trace.state z r').fg.σ C.root).h := by
   let policy := fun n => (cfg.policies M n).toFGPolicy
   let U := Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
   have hbh := Q.deadline_bounded
@@ -144,9 +147,13 @@ theorem final_finality_below_origin_or_higher_report (Q : FinalQueryAt S A V cfg
       fun hlow => Generic.selected_low_finalized_below_origin_geometry Gall srcAll hrun
         (nativeChainAccountabilityFacts S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
           Q.observationBudget _) ht0 hjh hle hy hlow ho (hrd.trans hbh)
-  rcases hcomp with h | hOF
+  have hcompZ : Compatible U (Q.trace.state y j).fg.F Z := by
+    rcases hcomp with h | h
+    · exact Anc.total hU h hZO
+    · exact Or.inr (hZO.trans h)
+  rcases hcompZ with h | hOF
   · exact Or.inl h
-  by_cases he : O = (Q.trace.state y j).fg.F
+  by_cases he : Z = (Q.trace.state y j).fg.F
   · exact Or.inl (he ▸ .refl)
   refine Or.inr ?_
   obtain ⟨hFt, -⟩ := Gall.cache y j _ ht0 hjh hle hy
@@ -160,46 +167,42 @@ theorem final_finality_below_origin_or_higher_report (Q : FinalQueryAt S A V cfg
     · rw [hFg] at hY
       exact absurd hY.2.2 (by simp [Params.genesisBlock])
   -- a finalization row of the cache, signed by a validator honest at the horizon
-  obtain ⟨Z, hZ, att, ha, hav, haT⟩ := native_cache_honest_row S (cfg.policies M) Q.run Q.hn
+  obtain ⟨W, hW, att, ha, hav, haT⟩ := native_cache_honest_row S (cfg.policies M) Q.run Q.hn
     Q.valid Q.observationBudget.1 y j (Q.trace.time j) ht0
     (fun q hq => by simpa only [projectedTrace_time] using hle q hq) hy (Or.inr rfl) hng
   have havh : Q.run.2.key att.val ∉ Q.run.2.faultyAt Q.run.2.horizon := hav
-  obtain ⟨q, hqj, hs, hvq, hFq, -, -⟩ := Generic.selected_observed_row_entry_of_geometry Gall
-    srcAll hU hr ht0 hjh le_rfl hle hy hFt hZ ha haT havh
+  obtain ⟨q, hqj, hs, hvq, -, -, -⟩ := Generic.selected_observed_row_entry_of_geometry Gall
+    srcAll hU hr ht0 hjh le_rfl hle hy hFt hW ha haT havh
   have hqh : Q.trace.time q ≤ Q.run.2.horizon := (hle q hqj).trans hjh
-  obtain ⟨D, hc⟩ := hs
-  obtain ⟨i, hiq, hrep, hti, B', hB', hB'r, hB'D, -, hB'T⟩ :=
-    Generic.selected_sign_from_report_of_geometry Gall srcAll hr hvq hqh hc
-  have hvi : Q.run.2.key att.val ∉ Q.run.2.faultyAt (Q.trace.time i) := hti ▸ hvq
-  have hih : Q.trace.time i ≤ Q.run.2.horizon := hti ▸ hqh
-  have hi0 := hrun.time_nonneg i
-  have hile : ∀ q < i, Q.trace.time q ≤ Q.trace.time i := fun _ hq => hm hq.le
-  have hsub : (Q.trace.state att.val i).fg.tree ⊆ U :=
-    fun _ h => ⟨att.val, i, _, hi0, hile, hvi, h⟩
-  -- the signed entry is the finalized block
-  obtain rfl : B' = (Q.trace.state y j).fg.F :=
-    hU.1 (hsub hB') ⟨y, j, _, ht0, hle, hy, hFt⟩ (hB'r.trans haT)
-  set F := (Q.trace.state y j).fg.F
-  have hDt : D ∈ (Q.trace.state att.val i).fg.tree :=
-    Generic.selected_report_held_of_geometry Gall srcAll hi0 hih hile hvi hrep
-  have hOFs : (Q.trace.state att.val i).fg.Anc O F :=
-    Gall.lift_anc att.val i _ hi0 hih hile hvi O F hOF hB'
-  have hOt : O ∈ (Q.trace.state att.val i).fg.tree := (Anc.mem hOFs he).1
-  have hht := Gall.height att.val i _ hi0 hih hile hvi
-  -- strictly higher: an equal height would make the finalized entry an ancestor of `O`
-  have hlt : ((Q.trace.state att.val i).fg.σ O.root).h <
-      ((Q.trace.state att.val i).fg.σ F.root).h := by
-    refine lt_of_le_of_ne (hht O F hOFs).1 fun heq => he ?_
-    have hTh := (hht O F hOFs).2 heq.symm
-    obtain ⟨⟨E, hE, hEr, hEO, -, -⟩, -⟩ := Gall.entry att.val i _ hi0 hih hile hvi O hOt
-    obtain rfl : E = F := hU.1 (hsub hE) (hsub hB') (hEr.trans (hTh.symm.trans hB'T))
-    exact hOF.antisymm hU (hEO.mono hsub)
-  obtain ⟨e, hto⟩ := (Generic.reportAt_iff_toFGAtWith hR hvi).mp hrep
-  refine ⟨att.val, i, e, D, ?_, hiq.trans hqj, hto, hDt, hOF.trans (hB'D.mono hsub),
-    hlt.trans_le (hht F D hB'D).1⟩
+  obtain ⟨i, hiq, hti, D, hrep, hDt, hOD, hlt⟩ := Generic.selected_report_above_signed_target
+    Gall srcAll hr hU hvq hqh hs ⟨y, j, _, ht0, hle, hy, hFt⟩ haT hOF he
+  obtain ⟨e, hto⟩ := (Generic.reportAt_iff_toFGAtWith hR (hti ▸ hvq)).mp hrep
+  refine ⟨att.val, i, e, D, ?_, hiq.trans hqj, hto, hDt, hOD, hlt⟩
   intro hf
   exact havh (Q.run.2.faultyAt_mono (max_le ((final_cutZ_snapshot Q).2.2.1.trans hbh)
     ((hm (hiq.trans hqj).le).trans hjh)) hf)
+
+/-- **Finality is below a high origin, or an earlier report is strictly higher above it**:
+the instance `Z = O` of `final_finality_below_or_higher_report_of_origin_anc`. -/
+theorem final_finality_below_origin_or_higher_report (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    (hjd : Q.trace.time j ≤ Q.deadline)
+    {x : Fin (Fintype.card V)} {r m : Nat} {O : Blk Q.params}
+    (ho : Healing.Growing.HighOrigin Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) Q.gst x r m O)
+    (hrj : Q.trace.time r ≤ Q.trace.time j) :
+    Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}))
+        (Q.trace.state y j).fg.F O ∨
+      ∃ z r' e C, Q.run.2.key z ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r')) ∧ r' < j ∧
+        AC.ToFGAt Q.trace.projAC z r' e C ∧ C ∈ (Q.trace.state z r').fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) O C ∧
+        ((Q.trace.state z r').fg.σ O.root).h < ((Q.trace.state z r').fg.σ C.root).h :=
+  final_finality_below_or_higher_report_of_origin_anc Q hcover hy hjd ho hrj .refl
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
