@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
@@ -243,12 +244,13 @@ theorem final_high_origin_below_unanimous (Q : FinalQueryAt S A V cfg M) {a : Ti
 
 
 set_option backward.isDefEq.respectTransparency false in
-/-- Under the high-source cover, a member of the healed family of the reset `a` with a label
-below `u + 1` is below the head of a unanimous honest slot `u`: an older label by S2 against a
-surviving slot-`u` voter, the label `u` through an actual honest supporter of its write, after
-`c_z` by the reset seed. -/
-private theorem final_healed_below_unanimous (Q : FinalQueryAt S A V cfg M) {a : Time}
-    (hc : Healing.Growing.HighSourceCover Q.trace
+/-- In quarantine or under the high-source cover, a member of the healed family of the reset
+`a` with a label below `u + 1` is below the head of a unanimous honest slot `u`: an older label by
+the deadline-scoped healed votes against a surviving slot-`u` voter, the label `u` through an
+actual honest supporter of its write, after `c_z` by the reset seed. -/
+theorem final_healed_below_unanimous (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) (had : a ≤ Q.deadline)
@@ -282,24 +284,27 @@ private theorem final_healed_below_unanimous (Q : FinalQueryAt S A V cfg M) {a :
     (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
     (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
   obtain ⟨hpos, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
-  rcases Nat.lt_or_ge s u with hsu | hsu
-  · -- an older label: S2 against a surviving slot-`u` voter
-    obtain ⟨w, j, e, hw, hv, hes, hjt⟩ := final_honest_slot_vote Q hgu hub
-    obtain ⟨Hd, hHd, he, hCH⟩ := hc.s2 C s hC w j e (Compose.Growing.hVoteAt_iff.2 ⟨hw, hv⟩)
-      (hjt.trans hub) (by omega)
-    obtain rfl : Hd = P := hU.1 hHd hP (he.trans (hun w j e hw hv (hjt.trans hub) hes))
-    exact hCH
-  have hsu : s = u := by omega
-  subst hsu
-  -- the reset seed places `c_z` before every floor label
   have ha0 : 0 ≤ a := by
     obtain ⟨⟨_, k, _, _, _, _, hk⟩, _⟩ := ha
     exact hk ▸ hrun.time_nonneg k
   have hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a := by
     intro D hD
-    have hdr := hc.drain_le D hD
-    have hD0 : (0 : Time) ≤ 4 * D * Q.params.Δ := by positivity
-    linarith [Healing.lt_drainTime (sp := Q.params) ha0]
+    rcases hcover with hq | hc
+    · linarith [hq D hD]
+    · have hdr := hc.drain_le D hD
+      have hD0 : (0 : Time) ≤ 4 * D * Q.params.Δ := by positivity
+      linarith [Healing.lt_drainTime (sp := Q.params) ha0]
+  rcases Nat.lt_or_ge s u with hsu | hsu
+  · -- an older label: healed votes against a surviving slot-`u` voter
+    obtain ⟨w, j, e, hw, hv, hes, hjt⟩ := final_honest_slot_vote Q hgu hub
+    obtain ⟨Hd, hHd, he, hCH⟩ := final_healed_votes_of_cover Q hz0 hzd hsnap ha had hqa
+      (final_reset_slot_floor Q ha had hqa) hcover hC w j e
+      (Compose.Growing.hVoteAt_iff.2 ⟨hw, hv⟩) (hjt.trans hub) (by omega)
+    obtain rfl : Hd = P := hU.1 hHd hP (he.trans (hun w j e hw hv (hjt.trans hub) hes))
+    exact hCH
+  have hsu : s = u := by omega
+  subst hsu
+  -- the reset seed places `c_z` before every floor label
   obtain ⟨x₀, r₀, m₀, S₀, hS, hr₀a, hm₀⟩ := Generic.selected_reset_seed_of_geometry G src
     pairing hrun hac.localRun hac.vstart hz0 hzd hsnap ha had hqa
   have hcutS := Generic.selected_origin_cutZ_le_label_geometry G src hrun hac hpos hS
@@ -451,8 +456,8 @@ theorem final_unanimous_voter_floor (Q : FinalQueryAt S A V cfg M) {a : Time}
     (voteK S policy Q.run.2) (projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision)
     (native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision) hfrac c hsnap ha y k hy
     (hkb.trans hbh) hkb hcover hc hgue hak (hes ▸ has) hbound
-    (fun hcv C s hm hs => final_healed_below_unanimous Q hcv ha (hak.le.trans hkb) hP hun hgu
-      hub hm.healedOrigin (hes ▸ hs))
+    (fun hcv C s hm hs => final_healed_below_unanimous Q (Or.inr hcv) ha (hak.le.trans hkb) hP
+      hun hgu hub hm.healedOrigin (hes ▸ hs))
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
