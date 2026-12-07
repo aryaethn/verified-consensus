@@ -9,6 +9,14 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedFinalTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedOwnOrder
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AcceptanceUnique
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -223,6 +231,69 @@ theorem final_reset_of_reports (Q : FinalQueryAt S A V cfg M) :
   exact ⟨hCt, hCP⟩
 
 set_option backward.isDefEq.respectTransparency false in
+/-- The frame witness of a warm proposal at a voter's report above it: the
+window floor and, at a top window, the justified root below it. The witness is
+taken at the proposer's own acceptance and carried by the shared stored views. -/
+private theorem voter_frame_witness (Q : FinalQueryAt S A V cfg M)
+    {af bf : Time} {m : Nat} {top : Prop} {J B C : Blk Q.params}
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
+    {u : Nat} {z : Fin (Fintype.card V)} {kB : Nat}
+    (hB : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z kB B)
+    (hlo : af ≤ Q.params.toParams.slotTime u) (hhi : Q.params.toParams.slotTime u ≤ bf)
+    {v : Fin (Fintype.card V)} {i : Nat}
+    (hv : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time i))
+    (hR : Generic.ReportAt Q.trace v i C)
+    (hBC : Anc (Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C) :
+    m - 1 ≤ ((Q.trace.state v i).fg.σ B.root).h ∧
+      (top → ((Q.trace.state v i).fg.σ B.root).h = m - 1 →
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) J B) := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
+  have hnon := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
+  have hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts B.slot) := by
+    intro hf
+    apply hB.honest
+    apply Q.run.2.faultyAt_mono (show Q.params.ts B.slot ≤
+      Q.params.toParams.slotTime u + Q.params.Δ by
+        rw [hB.slot]; exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
+  obtain ⟨q, _, ho, ht⟩ := Simulation.projectedTrace_proposes_ownProposalAt_before
+    S policy Q.run.2 Q.hn Q.valid Q.noCollision hB.proposes hz
+  obtain ⟨ell, _, _, _, _, _, hq, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
+  have hfull := final_full_frame Q (hq ▸ ht ▸ hz)
+  have place := ownProposalAt_window_placement S policy Q.run.2 Q.hn Q.valid Q.noCollision
+    (projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision)
+    ho (ht ▸ hz) ht (show af ≤ Q.trace.time (q + 1) by rw [ht, hB.slot]; exact hlo)
+    (show Q.trace.time (q + 1) ≤ bf by rw [ht, hB.slot]; exact hhi) hfull
+  obtain ⟨hfloor, hroot⟩ := Healing.Growing.proposal_window_witness_of_placement hm win place hnon
+  obtain ⟨_, _, _, _, _, _, _, _, _, hBz, _⟩ :=
+    ownProposalAt_placement S policy Q.run.2 Q.hn Q.valid Q.noCollision ho (ht ▸ hz)
+  have hzq : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := ht ▸ hz
+  let hor := max (Q.trace.time (q + 1)) (Q.trace.time i)
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn hor Q.valid Q.noCollision
+  obtain ⟨ellr, hc, _, hreport⟩ := hR
+  have hCv : C ∈ (Q.trace.state v i).fg.tree := by
+    have hmem := AC.toFG_mem_frame hreport
+    rw [Simulation.projectedTrace_call_frame S policy Q.run.2 Q.hn hc,
+      Node.frame_eq, Goldilocks.Store.toFrame_tree] at hmem
+    exact hmem.1
+  have ha := G.lift_anc v i _ (hnon i) (le_max_right _ _)
+    (fun _ hq => hm hq.le) hv B C hBC hCv
+  have hBv : B ∈ (Q.trace.state v i).fg.tree := by
+    by_cases he : B = C
+    · simpa only [he] using hCv
+    · exact (ha.mem he).1
+  have heq := G.shared_state z (q + 1 + 1) (Q.trace.time (q + 1)) v i (Q.trace.time i)
+    (hnon _) (le_max_left _ _) (fun r hr => hm (by omega)) hzq
+    (hnon i) (le_max_right _ _) (fun _ hq => hm hq.le) hv B hBz hBv
+  rw [← heq]
+  exact ⟨hfloor, hroot⟩
+
+set_option backward.isDefEq.respectTransparency false in
 /-- The native final reset from report sources. The ready reader's sign-gap
 report above each warm proposal supplies both the reset report and the follow
 report; each later voter's signed, processed row comes from its own acquired
@@ -399,6 +470,110 @@ theorem final_reset_of_sources (Q : FinalQueryAt S A V cfg M) :
       hsel hupd hren svc hna hbef hp hc (htq ▸ hdel) (htq ▸ hxbf.trans hdl) hvq hBt hBW heq
       (fun i C hR h1 h2 hBC => ⟨(hwit i C hR h1 h2 hBC).1, (hwit i C hR h1 h2 hBC).2,
         hbridge i C hR h1 h2 hBC⟩)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The native final reset from report sources at the native service: the
+query's own FG service with its release hold, whose delivery bound follows from
+the healthy FG delay and the timeout, and each voter's frame witness from the
+warm proposal's own acceptance. The reader's source report and each voter's
+selection, update, renewal and signing-frontier evidence stay inputs. -/
+theorem final_reset_of_native_sources (Q : FinalQueryAt S A V cfg M) :
+    let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
+    let P := Q.params.toParams
+    let T := Q.start +
+      (16 * (healthyDrainLen S Q.index : Time) +
+        24 * ((P.δt + (Q.index : Nat) - 1 : Nat) : Time) + 52) * P.Δ +
+        4 * ((A.signGap : Time) * P.Δ)
+    let lo := Q.start + 4 * P.Δ
+    let proposer := NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn
+    (∀ af bf m top J s₀ u z k B, lo ≤ af → bf < T →
+      Generic.FrameWindow Q.trace H af bf m top J → af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u →
+      P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
+      Generic.HonestProposal Q.trace H proposer u z k B →
+      ∃ i R, Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ P Q.gst) (Q.trace.time i)) ∧
+        Generic.ReportAt Q.trace Q.readerKey i R ∧
+        Q.trace.time i ≤ P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ∧
+        Anc (Q.trace.HonestBlocksAt H) B R) →
+    (∀ af bf m top J s₀ u x z p kB kX B X q,
+      lo ≤ af → bf < T → Generic.FrameWindow Q.trace H af bf m top J →
+      af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u → u + P.δt ≤ x →
+      P.slotTime (x + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
+      Generic.HonestProposal Q.trace H proposer u z kB B →
+      Generic.HonestProposal Q.trace H proposer x p kX X → q + 1 ≤ kX →
+      Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+        Q.trace p q (q + 1) X →
+      ∀ v ∈ H (Q.trace.time kX),
+      (∀ {y : Fin (Fintype.card V)} {j : Nat},
+        Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+        ∀ {ell : ACLabel (goldilocksNode Q.params)},
+        AC.UpdateAt Q.trace.projAC y j u ell →
+        Q.trace.time j ≤ bf → B ∈ ell.frame.tree →
+        AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame u = some B ∧
+        AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame u B = some B) ∧
+      (S.sign (Model.pubOf Q.run.1) v
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ) = true →
+        ∃ j ell, AC.UpdateAt Q.trace.projAC v j u ell ∧
+          Q.trace.time j = Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ∧
+          B ∈ ell.frame.viableTree ell.frame.tree ∧ ell.frame.viableAncestor B = B ∧
+          ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state v j).locks
+            ell.frame (Q.trace.time j) B ∧ B ∈ ell.frame.viableHeads) ∧
+      (∀ t, Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ < t →
+        t ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ →
+        ∀ i ell, Q.trace.projAC.CallAt v i ell → ell.call = .toFG →
+        Q.trace.time i = t → ∀ r, u ≤ r →
+        Q.params.ts r + 6 * Q.params.Δ < Q.trace.time i →
+        ∃ j D CV, AC.FastUpdateAt Q.trace.projAC v j r D CV ∧
+          Anc (Q.trace.HonestBlocksAt H) B D ∧
+          ∃ C X l, C ∈ ell.frame.viableTree ell.frame.tree ∧
+            l ∈ (Q.trace.projAC.state v i).locks ∧
+            X ∈ ell.frame.tree ∧ X.root = l.block ∧
+            (ell.frame.viableAncestor X).root = C.root ∧ l.fast = true ∧ r ≤ l.slot ∧
+            Anc (Q.trace.HonestBlocksAt H) B C) ∧
+      (∃ (T' : Time) (hfront : Nat), (∀ y j att, Q.run.2.key y ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ P Q.gst) (Q.trace.time j)) →
+        Q.trace.SignAt y j att → Q.trace.time j < T' → att.h ≤ hfront) ∧
+        Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ < T')) →
+    ∃ a, Healing.Growing.IsReset Q.trace H Q.gst a ∧ a ≤ Q.query := by
+  intro H P T lo proposer hreader hvoter
+  let ΔF := Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC
+  let hold := (A.releaseGap : Time) * Q.run.1.ΔAC
+  have svc0 := final_service Q
+  have svc : Generic.Service Q.trace H Q.gst ΔF Q.deadline hold :=
+    ⟨svc0.deltaF, svc0.message, svc0.block, svc0.relay,
+      fun x i att hx hs hh y j hy hc hj hd =>
+        svc0.signedRow x i att hx hs hh y j hy hc (hj.trans Q.deadline_bounded) hd,
+      svc0.hold_le⟩
+  have hts (a : Nat) : P.slotTime a = Q.params.ts a := by
+    rw [Q.params.slotTime_eq]; rfl
+  have hΔF : 6 * P.Δ + (A.signGap : Time) * P.Δ + ΔF ≤ 4 * P.Δ * (S.δt : Time) := by
+    have h := final_row_delivery_slack Q (u := 0) (x := S.δt) (by omega) le_rfl
+    rw [hts, hts] at h
+    simp only [AC.ACParams.ts] at h
+    push_cast at h
+    change _ ≤ 4 * Q.run.1.ΔAC * _
+    change 6 * Q.run.1.ΔAC + _ + _ ≤ _
+    linarith
+  apply final_reset_of_sources Q ΔF hold svc hΔF hreader
+  intro af bf m top J s₀ u x z p kB kX B X q hlo hbf win hs₀ hu hux hx hB hX hq ho v hv
+  obtain ⟨hsel, hupd, hren, hfront⟩ :=
+    hvoter af bf m top J s₀ u x z p kB kX B X q hlo hbf win hs₀ hu hux hx hB hX hq ho v hv
+  refine ⟨hsel, hupd, hren, hfront, fun i C hR _ h2 hBC => ?_⟩
+  have hsu : P.slotTime s₀ ≤ P.slotTime u := by
+    rw [hts, hts]; exact (AC.ts_le_iff Q.params).mpr (by exact_mod_cast (show s₀ ≤ u by omega))
+  have hux1 : P.slotTime u ≤ P.slotTime (x + 1) := by
+    rw [hts, hts]; exact (AC.ts_le_iff Q.params).mpr (by
+      change u + S.δt ≤ x at hux; exact_mod_cast (show u ≤ x + 1 by omega))
+  have hg0 : (0 : Time) ≤ (A.signGap : Time) * P.Δ := mul_nonneg (Nat.cast_nonneg _) P.hΔ.le
+  have hkX : Q.trace.time kX = P.slotTime x := by rw [hX.proposes.2.2, hX.slot]
+  have hix : Q.trace.time i ≤ Q.trace.time kX := by
+    have h := final_row_delivery_slack Q hux (h2.trans_eq (by rw [hts]))
+    rw [hkX]; linarith [svc0.deltaF]
+  have hvi : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time i) := fun hf =>
+    hv (Q.run.2.faultyAt_mono hix hf)
+  exact voter_frame_witness Q win hB (hs₀.trans hsu) (by linarith [P.hΔ]) hvi hR hBC
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
