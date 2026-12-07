@@ -563,8 +563,8 @@ theorem final_warm_later_votes_extend (Q : FinalQueryAt S A V cfg M)
     (hls.trans (hsu.trans hal)) (hau.trans hUi) ha hat hvi hbase
   exact (hlater r hur le_rfl).1 y i e hy ⟨ell, hc⟩ hib he
 
-/-- A warm renewal produces an extending fast update. Only receiving-time
-live locks are compared; expired historical locks impose no extra premise. -/
+/-- A warm renewal produces an extending fast update. Warm vote propagation
+also discharges receiving-time live-lock compatibility. -/
 theorem final_warm_renewal_supply (Q : FinalQueryAt S A V cfg M)
     {lo hi : Time} {m s₀ u k r : Nat} {top : Prop} {J B : Blk Q.params}
     {z y : Fin (Fintype.card V)} {j : Nat}
@@ -580,12 +580,7 @@ theorem final_warm_renewal_supply (Q : FinalQueryAt S A V cfg M)
     (hur : u ≤ r)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     {ell : ACLabel (goldilocksNode Q.params)}
-    (hu : AC.UpdateAt Q.trace.projAC y j r ell) (hj : Q.trace.time j ≤ hi)
-    (hcomp : u + 1 ≤ r → ∀ l ∈ (Q.trace.state y j).ac.locks,
-      Q.params.slot (Q.trace.time j) ≤ l.slot + Q.params.k →
-      ∀ L ∈ (Q.trace.state y j).fg.tree, L.root = l.block →
-        Compatible (Q.trace.HonestBlocksAt
-          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B L) :
+    (hu : AC.UpdateAt Q.trace.projAC y j r ell) (hj : Q.trace.time j ≤ hi) :
     ∃ D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧
       Anc (Q.trace.HonestBlocksAt
         (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D ∧
@@ -639,8 +634,36 @@ theorem final_warm_renewal_supply (Q : FinalQueryAt S A V cfg M)
         ring
       exact final_warm_update_no_veto Q hdl (win.mono hls le_rfl) hm hwarm
         (ht ▸ hj) hp hy hu.1 ht hBt
-    · exact final_no_veto_of_live_lock_compatibility Q hy hu.1 (hj.trans hdl) hBt
-        (fun l hl hlive L hL hr _ => hcomp (by omega) l hl hlive L hL hr)
+    · let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+        Q.noCollision Q.observationBudget
+      have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
+        (by funext y i pair q root j
+            exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+              Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
+      obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
+      obtain ⟨q, _, ho, ht, _⟩ := final_honest_proposal_source Q hp
+      have hlocks := Simulation.projectedTrace_warm_lock_compatible_of_later S policy
+        Q.run.2 Q.hn Q.valid Q.noCollision facts crossing (win.mono hls le_rfl) hhorizon
+        (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc hdl)
+        hnet hb hboot hawake hf hcs hnr hm hwarm
+        (by rw [AC.ts_succ] at hub; linarith [Q.params.toParams.hΔ]) le_rfl
+        hp.slot ho ht hp.designated hp.honest
+        (final_warm_later_votes_extend Q hdl win hm hwarm hls hub hp)
+      have hslot : Q.params.slot (Q.trace.time j) = r + 1 := by
+        have ht : Q.trace.time j = Q.params.ts r + 6 * Q.params.Δ := hu.2.2.1
+        rw [ht]
+        apply AC.slot_of_mem
+        · rw [AC.ts_succ]
+          linarith [Q.params.toParams.hΔ]
+        · rw [AC.ts_succ (r + 1), AC.ts_succ r]
+          linarith [Q.params.toParams.hΔ]
+      apply final_no_veto_of_live_lock_compatibility Q hy hu.1 (hj.trans hdl) hBt
+      intro l hl hlive L hL hr _
+      apply hlocks y j hy hj l hl ?_ L hL hr
+      change u + 1 ≤ l.slot + Q.params.k
+      rw [hslot] at hlive
+      omega
   obtain ⟨⟨hDt, _, _⟩, hDf⟩ := (AC.deepest_mem hfast).1
   have hBDf := ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent
     hPhi.1 hPhi.2 hBt hBD hDt
