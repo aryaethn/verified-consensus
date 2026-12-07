@@ -327,6 +327,115 @@ theorem projectedTrace_heldAtProposal_of_vote
     hg hhor hy hc hcall hti hd hes hxj hmsg hlo hhi hBU hBr hanc
     (hsource.imp_right fun ⟨q, _, hq, ha, ht⟩ => ⟨x, q, hq, ha, ht⟩)
 
+/-- Selected pools, including intermediate optimistic-check pools, are committee
+members of their slot. -/
+theorem projectedTrace_committeePAt (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision) :
+    AC.CommitteePAt (voteK S P rho) (projectedTrace S P rho hn).projAC
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}) := by
+  have hac := Dynasty.projectedTrace_acRun S P rho hn hv rfl hcol
+  rw [projectedTrace_projAC]
+  refine ⟨?_, ?_⟩
+  · intro t y hy i hb s v hp
+    exact nativeACTrace_pool_member S P rho hn hv y i s v hp
+  · intro y i ell A hy hp s v hvp
+    have hr := hac.localRun
+    rw [projectedTrace_projAC] at hr
+    have hr' := hr.upTo (hr.time_nonneg i)
+    have hp' := (AC.upTo_optimisticPoint hr.time_mono).mpr ⟨le_rfl, hp⟩
+    have hpost := AC.optimisticPoint_pool_postU hr'.toU hy hp' s hvp
+    rw [Trace.upTo_state _ y (i := i + 1)
+      (fun k hk => hr.time_mono (Nat.le_of_lt_succ hk))] at hpost
+    exact nativeACTrace_pool_member S P rho hn hv y (i + 1) s v hpost
+
+/-- At an honest warm proposal call, the receiving vote majority, committee pools
+and holding of votes above the proposal's finalized tip are all native. -/
+theorem projectedTrace_proposal_receiving_services
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {g hi : Time} (hnet : rho.log.PSync rho.point g) (hb : hi ≤ rho.horizon)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ hi →
+      (projectedTrace S P rho hn).awake y t)
+    (hf : ∀ t, 0 ≤ t → t ≤ hi →
+      3 * ({y | rho.key y ∉ rho.faultyAt t}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
+        Fintype.card V - 1)
+    (hcs : ∀ t, 0 ≤ t → t ≤ hi → ∀ r : Nat,
+      AC.gbar g ≤ (S.params (pubOf E) hn).ts r → (S.params (pubOf E) hn).ts r ≤ t →
+      2 * ((voteK S P rho).committee r ∩ {y | rho.key y ∉ rho.faultyAt t}ᶜ).ncard <
+        (S.params (pubOf E) hn).committeeSize)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ hi →
+      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    {m : Nat} (hgm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts m)
+    {y : Fin (Fintype.card V)} {i : Nat}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : (projectedTrace S P rho hn).projAC.CallAt y i ell) (hcall : ell.call = .proposal)
+    (hti : (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts (m + 1 : Nat))
+    (hib : (projectedTrace S P rho hn).time i ≤ hi) :
+    (S.params (pubOf E) hn).committeeSize ≤
+      2 * {x | rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) ∧ ∃ j e,
+        AC.VoteAt ((projectedTrace S P rho hn).projAC.upTo
+          ((projectedTrace S P rho hn).time i)) x j e ∧ e.msg.slot = m}.ncard ∧
+    (∀ v ∈ ((projectedTrace S P rho hn).projAC.state y i).pool m,
+      v.val ∈ (voteK S P rho).committee m) ∧
+    (∀ d pay,
+      (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
+        ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
+      ∀ x, rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) → ∀ j e,
+      AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
+      (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
+      e.msg.slot = m →
+      ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {x | rho.key x ∉ rho.faultyAt t}), head.root = e.msg.head →
+      Anc ((projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {x | rho.key x ∉ rho.faultyAt t})) ell.frame.F head →
+      AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i) ell.frame m e.msg) := by
+  let sp := S.params (pubOf E) hn
+  let tr := projectedTrace S P rho hn
+  let H := fun t => {y | rho.key y ∉ rho.faultyAt t}
+  have hac := Dynasty.projectedTrace_acRun S P rho hn hv rfl hcol
+  have hsize := voteK_ncard S P rho hn hv
+  have hΔ := sp.toParams.hΔ
+  have ht0 : 0 ≤ tr.time i := hac.localRun.time_nonneg i
+  have hnext := AC.ts_succ m (sp := sp)
+  have hhalf := hcs _ ht0 hib m (by linarith) (by change tr.time i = _ at hti; rw [hti]; linarith)
+  have hbatch' := projectedTrace_warm_vote_batch S P rho hn hv hcol hnet hb hboot hawake hf hcs
+    hnr hgm (by change tr.time i = _ at hti; rw [hti]; linarith) hib
+  refine ⟨?_, ?_, ?_⟩
+  · have hsub : (voteK S P rho).committee m ∩ H (tr.time i) ⊆
+        {z | z ∈ H (tr.time i) ∧ ∃ j e,
+          AC.VoteAt (tr.projAC.upTo (tr.time i)) z j e ∧ e.msg.slot = m} := by
+      intro z hz
+      obtain ⟨j, e, hvote, hes, htj⟩ := hbatch' z hz
+      exact ⟨hz.2, j, e, AC.upTo_voteAt.mpr ⟨by
+        change tr.time j ≤ tr.time i
+        change tr.time i = _ at hti
+        rw [hti]; linarith, hvote⟩, hes⟩
+    have hle := Set.ncard_le_ncard hsub
+    have hsplit := Set.ncard_inter_add_ncard_sdiff_eq_ncard
+      ((voteK S P rho).committee m) (H (tr.time i)) (Set.toFinite _)
+    rw [hsize m, Set.sdiff_eq_compl_inter, Set.inter_comm _ ((voteK S P rho).committee m)]
+      at hsplit
+    change ((voteK S P rho).committee m ∩ H (tr.time i)).ncard +
+      ((voteK S P rho).committee m ∩ (H (tr.time i))ᶜ).ncard = sp.committeeSize at hsplit
+    change sp.committeeSize ≤ 2 *
+      {z | z ∈ H (tr.time i) ∧ ∃ j e,
+        AC.VoteAt (tr.projAC.upTo (tr.time i)) z j e ∧ e.msg.slot = m}.ncard
+    change 2 * ((voteK S P rho).committee m ∩ (H (tr.time i))ᶜ).ncard <
+      sp.committeeSize at hhalf
+    omega
+  · exact (projectedTrace_committeePAt S P rho hn hv hcol).1 (tr.time i) y hy i
+      (fun k hk => hac.localRun.time_mono hk.le) m
+  · intro d pay hd
+    have hlimit : sp.ts m + 2 * sp.Δ ≤ rho.horizon := by
+      change tr.time i = _ at hti
+      have : sp.ts m + 2 * sp.Δ ≤ tr.time i := by rw [hti]; linarith
+      exact (this.trans hib).trans hb
+    exact projectedTrace_heldAtProposal_of_vote S P rho hn hv hcol hnet hboot
+      (by linarith) hlimit hy hc hcall hti hd
+
 /-- Native receiving services propagate a supplied first vote batch and early
 viable witness. All window and counted budgets use the same receiving horizon. -/
 theorem projectedTrace_later_heads_of_early_call
@@ -411,20 +520,7 @@ theorem projectedTrace_later_heads_of_early_call
   let tr := projectedTrace S P rho hn
   let H := fun t => {y | rho.key y ∉ rho.faultyAt t}
   have hac := Dynasty.projectedTrace_acRun S P rho hn hv rfl hcol
-  have hPK : AC.CommitteePAt (voteK S P rho) tr.projAC H := by
-    rw [projectedTrace_projAC]
-    refine ⟨?_, ?_⟩
-    · intro t y hy i hb s v hp
-      exact nativeACTrace_pool_member S P rho hn hv y i s v hp
-    · intro y i ell A hy hp s v hvp
-      have hr := hac.localRun
-      rw [projectedTrace_projAC] at hr
-      have hr' := hr.upTo (hr.time_nonneg i)
-      have hp' := (AC.upTo_optimisticPoint hr.time_mono).mpr ⟨le_rfl, hp⟩
-      have hpost := AC.optimisticPoint_pool_postU hr'.toU hy hp' s hvp
-      rw [Trace.upTo_state _ y (i := i + 1)
-        (fun k hk => hr.time_mono (Nat.le_of_lt_succ hk))] at hpost
-      exact nativeACTrace_pool_member S P rho hn hv y (i + 1) s v hpost
+  have hPK := projectedTrace_committeePAt S P rho hn hv hcol
   have hTK := projectedTrace_committeeT S P rho hn hv hcol
   have hsize := voteK_ncard S P rho hn hv
   have hΔ := sp.toParams.hΔ
@@ -475,44 +571,14 @@ theorem projectedTrace_later_heads_of_early_call
     have hsm' := (AC.ts_le_iff sp).mpr (show (s : Int) ≤ m by omega)
     have hgm : AC.gbar g + 4 * sp.Δ ≤ sp.ts m := hg.trans hsm'
     have hnext := AC.ts_succ m (sp := sp)
-    have hhalf := hcs _ ht0 hib m (by linarith) (by rw [hti]; linarith)
-    have hbatch' := hbatch hgm (by rw [hti]; linarith) hib
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · intro r hr
-      rcases Finset.mem_insert.mp hr with rfl | hr
-      · exact hhalf
-      · have heq : r = m + 1 := Finset.mem_singleton.mp hr
-        subst r
-        exact hcs _ ht0 hib (m + 1) (by rw [hnext]; linarith) hti.ge
-    · have hsub : (voteK S P rho).committee m ∩ H (tr.time i) ⊆
-          {z | z ∈ H (tr.time i) ∧ ∃ j e,
-            AC.VoteAt (tr.projAC.upTo (tr.time i)) z j e ∧ e.msg.slot = m} := by
-        intro z hz
-        obtain ⟨j, e, hvote, hes, htj⟩ := hbatch' z hz
-        exact ⟨hz.2, j, e, AC.upTo_voteAt.mpr ⟨by
-          change tr.time j ≤ tr.time i
-          rw [hti]; linarith, hvote⟩, hes⟩
-      have hle := Set.ncard_le_ncard hsub
-      have hsplit := Set.ncard_inter_add_ncard_sdiff_eq_ncard
-        ((voteK S P rho).committee m) (H (tr.time i)) (Set.toFinite _)
-      rw [hsize m, Set.sdiff_eq_compl_inter, Set.inter_comm _ ((voteK S P rho).committee m)]
-        at hsplit
-      change ((voteK S P rho).committee m ∩ H (tr.time i)).ncard +
-        ((voteK S P rho).committee m ∩ (H (tr.time i))ᶜ).ncard = sp.committeeSize at hsplit
-      change sp.committeeSize ≤ 2 *
-        {z | z ∈ H (tr.time i) ∧ ∃ j e,
-          AC.VoteAt (tr.projAC.upTo (tr.time i)) z j e ∧ e.msg.slot = m}.ncard
-      change 2 * ((voteK S P rho).committee m ∩ (H (tr.time i))ᶜ).ncard <
-        sp.committeeSize at hhalf
-      omega
-    · exact hPK.1 (tr.time i) y hy i (fun k hk => hac.localRun.time_mono hk.le) m
-    · intro d pay hd
-      have hmn := (AC.ts_le_iff sp).mpr (show (m + 1 : Nat) ≤ (N : Int) by exact_mod_cast hmN)
-      have hlimit : sp.ts m + 2 * sp.Δ ≤ rho.horizon := by
-        rw [AC.ts_succ] at hmn
-        exact (by linarith : sp.ts m + 2 * sp.Δ ≤ hi).trans hb
-      exact projectedTrace_heldAtProposal_of_vote S P rho hn hv hcol hnet hboot
-        (by linarith) hlimit hy hc hcall hti hd
+    refine ⟨?_, projectedTrace_proposal_receiving_services S P rho hn hv hcol hnet hb hboot
+      hawake hf hcs hnr hgm hy hc hcall hti hib⟩
+    intro r hr
+    rcases Finset.mem_insert.mp hr with rfl | hr
+    · exact hcs _ ht0 hib r (by linarith) (by rw [hti]; linarith)
+    · have heq : r = m + 1 := Finset.mem_singleton.mp hr
+      subst r
+      exact hcs _ ht0 hib (m + 1) (by rw [hnext]; linarith) hti.ge
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
