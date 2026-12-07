@@ -35,12 +35,15 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Post-drain unanimity from its suppliers.** For the own proposal `B` of a drained slot `u`
-by its designated proposer honest through `t_u + Δ`, with `t_u + Δ ≤ b ≤ deadline` inside the
-deep quarantine of the reset time `a`, every honest slot-`u` vote up to `b` heads `B`. -/
+by its designated proposer honest through `t_u + Δ`, with `t_u + Δ ≤ b ≤ deadline`, inside the
+deep quarantine or under the high-source cover through the deadline, every honest slot-`u`
+vote up to `b` heads `B`. -/
 theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time}
     (hreset : Healing.Growing.IsReset Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
       Q.gst a)
-    (hquar : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst b)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+        Q.gst a Q.deadline)
     (hb : b ≤ Q.deadline) {u : Nat} (hR : Healing.drainTime Q.params a ≤ Q.params.ts u)
     (hub : Q.params.ts u + Q.params.Δ ≤ b)
     {B : AsChainShape.Blk Q.params} (hBs : B.slot = u)
@@ -63,7 +66,7 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
       ellp.call = .proposal →
       (AC.acProposal Q.params (Q.trace.projAC.state p i) ellp.frame (Q.trace.time i)).2 = some
         (d, pay) →
-      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ b →
+      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
       ∀ O,
         (∃ x r l, Healing.Growing.HighOrigin Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r l O ∧
@@ -76,15 +79,15 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
       ellp.call = .proposal →
       (AC.acProposal Q.params (Q.trace.projAC.state p i) ellp.frame (Q.trace.time i)).2 = some
         (d, pay) →
-      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ b →
+      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
       Healing.Growing.HighSourceCover Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
-        Q.gst a b → ∀ C s,
+        Q.gst a Q.deadline → ∀ C s,
       Healing.Growing.HealedMemberBefore Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
-        Q.gst a b C s i → s < u → Anc
+        Q.gst a Q.deadline C s i → s < u → Anc
         (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C d.head)
-    (hvotesHigh : ∀ k, Q.trace.time k ≤ b → ∀ x r l O,
+    (hvotesHigh : ∀ k, Q.trace.time k ≤ Q.deadline → ∀ x r l O,
       Healing.Growing.HighOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x
-        r l O → Q.trace.time r ≤ b →
+        r l O → Q.trace.time r ≤ Q.deadline →
       ∀ y ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k) →
       AC.CastAt Q.trace.projAC y k ell e → l < e.msg.slot → AC.VoteExtends
         (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg O)
@@ -95,9 +98,9 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
       ellp.call = .proposal →
       (AC.acProposal Q.params (Q.trace.projAC.state p i) ellp.frame (Q.trace.time i)).2 = some
         (d, pay) →
-      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ b →
+      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
       ∀ y j ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
-      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u → Q.trace.time j ≤ b →
+      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u → Q.trace.time j ≤ Q.deadline →
       Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) d.start
         (AC.getHead Q.params e.readPoint ell.frame (Q.trace.time j)
         (ell.frame.viableTree (AC.voteDomain Q.params e.readPoint ell.frame u))
@@ -109,9 +112,9 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
       ellp.call = .proposal →
       (AC.acProposal Q.params (Q.trace.projAC.state p i) ellp.frame (Q.trace.time i)).2 = some
         (d, pay) →
-      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ b →
+      Q.trace.time i = Q.params.ts u → Q.trace.time i ≤ Q.deadline →
       ∀ y j ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
-      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u → Q.trace.time j ≤ b →
+      AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u → Q.trace.time j ≤ Q.deadline →
       ∀ l ∈ e.readPoint.locks, l.slot ≠ u → Q.params.slot (Q.trace.time j) ≤ l.slot + Q.params.k →
       ∀ L ∈ ell.frame.tree, L.root = l.block → Anc
         (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
@@ -122,7 +125,7 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
   let policy := fun n => (cfg.policies M n).toFGPolicy
   have hΔ := Q.params.toParams.hΔ
   obtain ⟨hpos, hz0, hzd, c, hsnap⟩ := hsnapQ
-  obtain ⟨hbh, hnet, hboot, -, -, hfrac, -, -⟩ := final_native_regime Q hb
+  obtain ⟨hbh, hnet, hboot, -, -, hfrac, -, -⟩ := final_native_regime Q le_rfl
   have hgr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
   have hrun := hgr.toLocalRun
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
@@ -161,7 +164,14 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
       linarith
   have hab : a ≤ Q.run.2.horizon := by linarith [Q.deadline_bounded]
   have hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a :=
-    fun D hD => by linarith [hquar D hD]
+    fun D hD => by
+      rcases hcover with hq | hc
+      · linarith [hq D hD]
+      · have hdr := hc.drain_le D hD
+        have hD0 : (0 : Time) ≤ 4 * D * Q.params.Δ := by positivity
+        by_cases ha0 : 0 ≤ a
+        · linarith [Healing.lt_drainTime (sp := Q.params) ha0]
+        · linarith
   have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.run.2.horizon Q.valid Q.noCollision
   have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.run.2.horizon
@@ -198,8 +208,8 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
     exact hsub hQt
   have edge : Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
       d.head B := .single ⟨hQU, hBU, hPQ⟩
-  have passHigh := hpassHigh hzi hc hcall hd hti hib
-  have passHealed := hpassHealed hzi hc hcall hd hti hib
+  have passHigh := hpassHigh hzi hc hcall hd hti (hib.trans hb)
+  have passHealed := hpassHealed hzi hc hcall hd hti (hib.trans hb)
   -- the reset voter floor at any block above the duty head
   have floorAt : ∀ W, Anc
       (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) d.head W → ∀ y j
@@ -220,9 +230,11 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
     have htk : Q.params.ts u ≤ Q.trace.time j := (AC.ts_le_iff_le_slot Q.params hj0 _).2
         (by rw [hsk]; rfl)
     refine native_reset_voter_floor S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
-      Q.observationBudget.1 Q.observationBudget ahead hahead hbP Q.gst a b hz0 hzb _ _ _ _ _ _
+      Q.observationBudget.1 Q.observationBudget ahead hahead hbP Q.gst a Q.deadline hz0 hzb _ _ _ _
+          _ _
       hrun pairing events calendar _ _ hac hK (fun t ht htb r h1 h2 => hfrac t ht htb r h1 h2)
-      c hsnap hreset y j hy (hjb.trans hbh) hjb (Or.inl hquar) hcy (by rw [hes]; exact hgu)
+      c hsnap hreset y j hy ((hjb.trans hb).trans hbh) (hjb.trans hb) hcover hcy
+          (by rw [hes]; exact hgu)
       (by linarith) (by omega) ?_ ?_
     · intro v r l O ho' hrk hl
       refine (passHigh O ⟨v, r, l, ho', ?_⟩).trans hdW
@@ -239,11 +251,13 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
         Q.hn _ _ hac hti hkd (hes ▸ hs) hm) (hes ▸ hs)).trans hdW
   -- the native reset pivot
   obtain ⟨D, hsD, hDQ, hviab, hcast⟩ := native_reset_pivot S (cfg.policies M) Q.run Q.hn Q.valid
-    Q.noCollision Q.observationBudget.1 Q.observationBudget ahead hahead hbP Q.gst a b hz0 hzb
+    Q.noCollision Q.observationBudget.1 Q.observationBudget ahead hahead hbP Q.gst a Q.deadline hz0
+        hzb
     _ _ _ _ _ _ hrun pairing events calendar _ _ hac hK
-    (fun t ht htb r h1 h2 => hfrac t ht htb r h1 h2) hpos c hsnap hreset (Or.inl hquar) hbh hzi
-    hc hcall hd hti hib hgu hR hBU hPQ passHigh passHealed hvotesHigh
-    (hstart hzi hc hcall hd hti hib) (hlocks hzi hc hcall hd hti hib)
+    (fun t ht htb r h1 h2 => hfrac t ht htb r h1 h2) hpos c hsnap hreset hcover hbh hzi
+    hc hcall hd hti (hib.trans hb) hgu hR hBU hPQ passHigh passHealed hvotesHigh
+    (hstart hzi hc hcall hd hti (hib.trans hb))
+    (hlocks hzi hc hcall hd hti (hib.trans hb))
   -- the proposal at the deadline voter
   have hvt : ∀ y j ell e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
       AC.CastAt Q.trace.projAC y j ell e → e.msg.slot = u → Q.trace.time j ≤ b →
@@ -267,9 +281,11 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
   -- the duty head is viable at the proposer and at the deadline voter
   have hQp : d.head ∈ ellp.frame.viableHeads := by
     have hfl := native_reset_proposal_floor S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
-      Q.observationBudget.1 Q.observationBudget Q.gst a b hz0 hzb _ _ _ _ _ _ hrun pairing _ _ hac
-      hK (fun t ht htb r h1 h2 => hfrac t ht htb r h1 h2) c hsnap hreset (Or.inl hquar) hbh hzi
-      hc hcall hti hib hgu hR (W := d.head) (fun x r l O ho' hrt => passHigh O ⟨x, r, l, ho', hrt⟩)
+      Q.observationBudget.1 Q.observationBudget Q.gst a Q.deadline hz0 hzb _ _ _ _ _ _ hrun pairing
+          _ _ hac
+      hK (fun t ht htb r h1 h2 => hfrac t ht htb r h1 h2) c hsnap hreset hcover hbh hzi
+      hc hcall hti (hib.trans hb) hgu hR (W := d.head)
+          (fun x r l O ho' hrt => passHigh O ⟨x, r, l, ho', hrt⟩)
       passHealed
     have hQt' := hQt
     rw [SleepyKernel.frame_of_projAC_at hgr hzi hc] at hQt' ⊢
@@ -292,7 +308,7 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
   refine Simulation.projectedTrace_votes_eq_proposal_of S policy Q.run.2 Q.hn Q.valid Q.noCollision
     hu hBs ho hta hdes hz (by linarith) hc hd hti hPQ hsD hDQ ?_ ?_ hvt ?_ x j e hx hvote hes hjb
   · intro y j ell e hy hcy hjb hes hjd hearly
-    exact hcast y j ell e hy hcy hes hjb fun x j' e' hx' hj' hv' hes' => by
+    exact hcast y j ell e hy hcy hes (hjb.trans hb) fun x j' e' hx' hj' hv' hes' => by
       obtain ⟨ell', hc'⟩ := hv'
       exact hearly x j' e' hj' (hVoteAt_iff.2 ⟨hx', ell', hc'⟩) hes'
   · intro y j ell e hy hcy hes hjb hjd
