@@ -20,6 +20,24 @@ variable {sp : AC.ACParams} {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.
   {ini : Fin sp.n → (goldilocksNode sp).State}
   {ownOrigin : Fin sp.n → Nat → AC.Blk sp.n (List (FG.Att sp.n)) → Prop}
 
+/-- The reset signature occurs strictly after the actual snapshot cut. -/
+theorem selected_cutZ_lt_reset_of_geometry
+    (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
+    (hrun : Growing.LocalRunWith law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {g a : Time} {c : Nat}
+    (hz0 : 0 ≤ Healing.cutZ sp.toParams g) (hzb : Healing.cutZ sp.toParams g ≤ horizon)
+    (hsnap : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (reset : Healing.Growing.IsReset tr H g a) (hab : a ≤ horizon) :
+    Healing.cutZ sp.toParams g < a := by
+  obtain ⟨y, k, att, hy, ⟨C, hc⟩, hh, hka⟩ := reset.1
+  obtain ⟨q, _, _, hqk, E, hE, _, _, hEh, _⟩ := selected_sign_from_report_of_geometry G S
+    hrun (hrun.antitone (le_max_right _ _) hy) (hka ▸ hab) hc
+  have hhigh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y q).fg.σ E.root).h := by
+    rw [hEh, hh]
+  have hlt := selected_snapshot_lt_of_high_geometry G hrun.time_mono hz0 hzb hsnap
+    (hrun.antitone (le_max_left _ _) hy) hE hhigh
+  exact hlt.trans_le (hqk.trans hka).le
+
 /-- The reset signature supplies a high origin written by the reset time. -/
 theorem selected_reset_seed_of_geometry
     (G : HeldStoreGeometry horizon tr H) (S : SelectedSourceCalls tr H horizon)
