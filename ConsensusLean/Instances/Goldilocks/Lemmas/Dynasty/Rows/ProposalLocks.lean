@@ -68,7 +68,7 @@ theorem projected_slot_vote_after_proposal (hv : rho.ExecutionValid)
   have hpublic : (S.params (pubOf E) hn).toParams.IsPublic
       ((S.params (pubOf E) hn).ts s) := by
     exact ⟨4 * (s : Int), by simp only [AC.ACParams.ts]; ring⟩
-  obtain ⟨a, ea, ha, hga, hta, hphase, hlen⟩ := nativeTrace_group_phase S P rho hn
+  obtain ⟨a, off, ea, ha, hga, hta, hphase, hlen⟩ := nativeTrace_group_phase S P rho hn
     (projectedTrace S P rho hn) (projectedTrace_node S P rho hn)
     (projectedTrace_time S P rho hn) (projectedTrace_event S P rho hn)
     (projectedTrace_pos S P rho hn) (projectedTrace_label S P rho hn)

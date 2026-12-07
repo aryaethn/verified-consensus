@@ -23,32 +23,35 @@ include hnodes htimes hevents hpositions hlabels
 theorem nativeTrace_event_group (hv : rho.ExecutionValid)
     (proposer : Nat → Fin (Fintype.card V))
     (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
-    {i : Nat} {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
-    (he : rho.events[i]? = some e) (hne : timedCutsAt S P rho hn e.node i ≠ []) :
+    {i a : Nat} {e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (he : rho.events[i]? = some e) (ha : a < (timedCutsAt S P rho hn e.node i).length)
+    (hs : nativeSegmentStart S P rho hn i a = a) :
     ∃ tag, tr.GroupAtWith
       (nativeEventLabels S P rho hn tr proposer dg)
-      (rho.ownKey e.node) (nativeCutMap S P rho hn i) e.time tag := by
+      (rho.ownKey e.node) (nativeCutMap S P rho hn i + a) e.time tag := by
   cases e with
   | tick v t =>
     by_cases hp : (S.params (pubOf E) hn).toParams.IsPublic t
-    · exact ⟨_, nativeTrace_actual_tick_groupAt S P rho hn hv tr
+    · have ha0 : a = 0 := by simpa only [nativeSegmentStart_eq, he, hp, ite_true] using hs.symm
+      subst a
+      simpa only [Nat.add_zero] using ⟨_, nativeTrace_actual_tick_groupAt S P rho hn hv tr
         hnodes htimes hevents hpositions hlabels
         proposer dg he hp⟩
-    · obtain ⟨tag, ht⟩ := timedPrivateTick_has_admission S P rho hn hv he hp hne
+    · obtain ⟨tag, ht⟩ := nativeSegmentLabels_private_tick_tag S P rho hn hv he hp ha hs
       exact ⟨tag, nativeTrace_private_tick_groupAt S P rho hn hv tr
         hnodes htimes hevents hpositions hlabels
-        proposer dg he hp ht⟩
+        proposer dg he hp ha hs ht⟩
   | deliver v o t =>
     exact nativeTrace_delivery_groupAt S P rho hn hv tr
       hnodes htimes hevents hpositions hlabels
-      proposer dg he hne
+      proposer dg he ha hs
   | restart v t =>
     refine ⟨.restart, nativeTrace_nonTick_groupAt S P rho hn hv tr
       hnodes htimes hevents hpositions hlabels
       proposer dg (i := i) ?_ (fun _ _ h => by cases h)⟩
     rw [nativeEventQuery_iff]
     simp only [he, Model.Run.ownKey, rho.key.apply_symm_apply]
-    exact ⟨trivial, rfl, rfl, trivial⟩
+    exact ⟨⟨a, rfl, ha, hs⟩, rfl, rfl, trivial⟩
 
 theorem nativeTrace_grouped (hv : rho.ExecutionValid)
     (proposer : Nat → Fin (Fintype.card V))
@@ -61,22 +64,20 @@ theorem nativeTrace_grouped (hv : rho.ExecutionValid)
       y j k (tr.time k) tag := by
   obtain ⟨i, q, e, he, hq, hk, hy⟩ := nativeTrace_origin S P rho hn
     (k := k) (c := c) (by rw [← hlabels]; exact hc.2)
-  have hne : timedCutsAt S P rho hn e.node i ≠ [] := by
-    intro hz
-    rw [hz] at hq
-    cases hq
+  let a := nativeSegmentStart S P rho hn i q
+  have ha : a < (timedCutsAt S P rho hn e.node i).length :=
+    lt_of_le_of_lt (nativeSegmentStart_le S P rho hn i q) (List.getElem?_eq_some_iff.mp hq).1
+  have hs : nativeSegmentStart S P rho hn i a = a := nativeSegmentStart_idem S P rho hn i q
   have ht : (nativeTrace S P rho hn).time k = e.time :=
     timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hq)
   have hn' : y = rho.ownKey e.node := hc.1.symm.trans ((hnodes k).trans hy)
   obtain ⟨tag, hg⟩ := nativeTrace_event_group S P rho hn tr
-    hnodes htimes hevents hpositions hlabels hv proposer dg he hne
-  have hzero := List.length_pos_iff.mpr hne
-  have hfirst := nativeTrace_at S P rho hn he (List.getElem?_eq_getElem hzero)
+    hnodes htimes hevents hpositions hlabels hv proposer dg he ha hs
+  have hfirst := nativeTrace_at S P rho hn he (List.getElem?_eq_getElem ha)
   have hcur := nativeTrace_at S P rho hn he hq
-  have heq : tr.event k = tr.event (nativeCutMap S P rho hn i) := by
-    rw [hevents, hevents, hk, hcur.2.2.1]
-    simpa only [Nat.add_zero] using hfirst.2.2.1.symm
-  refine ⟨nativeCutMap S P rho hn i, tag, ?_⟩
+  have heq : tr.event k = tr.event (nativeCutMap S P rho hn i + a) := by
+    rw [hevents, hevents, hk, hcur.2.2.1, hfirst.2.2.1, hs]
+  refine ⟨nativeCutMap S P rho hn i + a, tag, ?_⟩
   rw [hn', htimes, ht]
   exact ⟨hg, hg.2.2 k heq⟩
 

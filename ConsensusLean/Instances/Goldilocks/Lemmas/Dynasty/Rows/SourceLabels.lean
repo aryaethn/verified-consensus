@@ -294,20 +294,31 @@ private theorem early_vote_selected
         have hb := (hg'.1.2.2 g hid.symm).1
         omega
       subst g'
-      obtain ⟨a, ea, ha, hga, _, hpa, hla⟩ := Simulation.nativeTrace_group_phase S P rho hn _
+      obtain ⟨a, off, ea, ha, hga, _, hpa, hla⟩ :=
+        Simulation.nativeTrace_group_phase S P rho hn _
         (projectedTrace_node S P rho hn)
         (projectedTrace_time S P rho hn)
         (Simulation.projectedTrace_event S P rho hn)
         (projectedTrace_pos S P rho hn)
         (projectedTrace_label S P rho hn) proposer dg hv hp hg.1
-      obtain ⟨a', ea', ha', hga', _, hpa', hla'⟩ := Simulation.nativeTrace_group_phase S P rho hn _
+      obtain ⟨a', off', ea', ha', hga', _, hpa', hla'⟩ :=
+        Simulation.nativeTrace_group_phase S P rho hn _
         (projectedTrace_node S P rho hn)
         (projectedTrace_time S P rho hn)
         (Simulation.projectedTrace_event S P rho hn)
         (projectedTrace_pos S P rho hn)
         (projectedTrace_label S P rho hn) proposer dg hv hp hg'.1
-      obtain rfl : a = a' := Simulation.nativeCutMap_unique_nonempty S P rho hn hla hla'
-        (hga.symm.trans hga')
+      have hle : a ≤ a' := by
+        by_contra! h
+        have hm := Simulation.nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+        rw [Simulation.nativeCutMap_succ] at hm
+        omega
+      have hge : a' ≤ a := by
+        by_contra! h
+        have hm := Simulation.nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+        rw [Simulation.nativeCutMap_succ] at hm
+        omega
+      obtain rfl : a = a' := Nat.le_antisymm hle hge
       cases ha.symm.trans ha'
       rw [← hpa', hpa]
       exact le_rfl

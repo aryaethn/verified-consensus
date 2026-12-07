@@ -59,8 +59,9 @@ private theorem projectedTrace_private_group_phase (hv : rho.ExecutionValid)
     (hp : ¬ (S.params (pubOf E) hn).toParams.IsPublic t)
     (hg : (projectedTrace S P rho hn).GroupAtWith
       (nativeEventLabels S P rho hn (projectedTrace S P rho hn) proposer dg) y j t tag) :
-    ∃ i e, rho.events[i]? = some e ∧ j = nativeCutMap S P rho hn i ∧ e.time = t ∧
-      (tag.phase = 0 ∧ e.phase = 0 ∨ tag.phase = 2 ∧ 0 < e.phase) := by
+    ∃ i a e, rho.events[i]? = some e ∧ j = nativeCutMap S P rho hn i + a ∧ e.time = t ∧
+      (tag.phase = 0 ∧ e.phase = 0 ∨ tag.phase = 2 ∧ 0 < e.phase) ∧
+      a < (nativeEventAddresses S P rho hn i).length := by
   have hnt : ∀ x due, tag ≠ .tick x due := by
     intro x due ht
     subst tag
@@ -71,8 +72,13 @@ private theorem projectedTrace_private_group_phase (hv : rho.ExecutionValid)
   split at hl
   · rename_i h
     obtain ⟨e, he, ht, hphase⟩ := nativeEventQuery_private_phase S P rho hn h.choose_spec
-    exact ⟨_, e, he, ((nativeEventQuery_iff S P rho hn _ _ _ _ _).mp
-      h.choose_spec).1, ht, hphase⟩
+    obtain ⟨a, hj, ha, _⟩ := ((nativeEventQuery_iff S P rho hn _ _ _ _ _).mp
+      h.choose_spec).1
+    obtain ⟨f, hf, hnode⟩ := nativeEventQuery_origin S P rho hn h.choose_spec
+    cases he.symm.trans hf
+    refine ⟨_, a, e, he, hj, ht, hphase, ?_⟩
+    rw [nativeEventAddresses_length S P rho hn he, hnode]
+    exact ha
   · exact (hl rfl).elim
 
 /-- The local-run phase law also covers private flushes, not only public
@@ -92,14 +98,20 @@ theorem projectedTrace_phase_order (hv : rho.ExecutionValid)
       (projectedTrace_node S P rho hn) (projectedTrace_time S P rho hn)
       (projectedTrace_event S P rho hn) (projectedTrace_pos S P rho hn)
       (projectedTrace_label S P rho hn) proposer dg hv hp hg hg' hj
-  · obtain ⟨i, e, he, rfl, ht, hph⟩ :=
+  · obtain ⟨i, a, e, he, rfl, ht, hph, ha⟩ :=
       projectedTrace_private_group_phase S P rho hn hv proposer dg hp hg
-    obtain ⟨i', e', he', rfl, ht', hph'⟩ :=
+    obtain ⟨i', a', e', he', rfl, ht', hph', ha'⟩ :=
       projectedTrace_private_group_phase S P rho hn hv proposer dg hp hg'
-    have hi : i < i' := by
+    have hi : i ≤ i' := by
       by_contra! h
-      have := nativeCutMap_mono S P rho hn h
+      have := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+      rw [nativeCutMap_succ] at this
       omega
+    rcases hi.lt_or_eq with hi | rfl
+    swap
+    · cases he.symm.trans he'
+      rcases hph with ⟨h, hphase⟩ | ⟨h, hphase⟩ <;>
+        rcases hph' with ⟨h', hphase'⟩ | ⟨h', hphase'⟩ <;> omega
     have ho := Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv he he' hi
     rcases ho with ho | ⟨_, ho⟩
     · rw [ht, ht'] at ho
