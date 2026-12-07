@@ -343,6 +343,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportPassage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative
