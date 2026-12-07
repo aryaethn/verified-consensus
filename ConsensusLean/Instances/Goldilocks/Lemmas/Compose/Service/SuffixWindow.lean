@@ -2,6 +2,7 @@ module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixPath
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixViability
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixHold
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
@@ -358,125 +359,36 @@ theorem old_child_ineligible_of {a₀ κ b : Time}
       (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1) B := by
   have hr := (goldilocks_ac_projection_from hrun hnc).localRun
   have hU : Coherent (tr.HonestBlocks H) := hr.coherent
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
   obtain ⟨hΦp, hΦpU⟩ := AC.frameIn_of_callAt hr hp hc
   obtain ⟨hΦy, hΦyU⟩ := AC.frameIn_of_callAt hr hy hcy.1
   obtain ⟨hst, hsQ⟩ := acProposal_start_anc_head hΦp hd
   have hQt : d.head ∈ ℓp.frame.tree := mem_of_anc_left hsQ hst
   have hPU : P ∈ tr.HonestBlocks H := accepted_honest hrun hp (proposal_accepted hrun hnc hp hP)
-  have hBU : B ∈ tr.HonestBlocks H := hΦyU hB.1.1
-  have hQB : Anc (tr.HonestBlocks H) d.head B := .single ⟨hΦpU hQt, hBU, hBQ⟩
   have hQP : Anc (tr.HonestBlocks H) d.head P := .single ⟨hΦpU hQt, hPU, hPQ⟩
-  have hQBs := hU.2 d.head (hΦpU hQt) B hBU hBQ
-  have hs0 : 0 < s := by omega
-  have hBP : B ≠ P := by rintro rfl; omega
-  -- `B` is not an ancestor of `P`; a common ancestor of `B` and `P` is one of `Q`
-  have hnBP : ¬ Anc (tr.HonestBlocks H) B P := fun h => by
-    have := (Anc.slot_le hU (anc_parent hU h hBP hPQ (hΦpU hQt))).1
+  have hs0 : 0 < s := by
+    have := hU.2 d.head (hΦpU hQt) P hPU hPQ
     omega
-  have below : ∀ X, Anc (tr.HonestBlocks H) X B → Anc (tr.HonestBlocks H) X P →
-      Anc (tr.HonestBlocks H) X d.head := by
-    intro X hXB hXP
-    by_cases hXe : X = B
-    · subst hXe; exact absurd hXP hnBP
-    · exact anc_parent hU hXB hXe hBQ (hΦpU hQt)
-  -- `B` is in the proposer's tree
-  have hFB : Anc (tr.HonestBlocks H) ℓp.frame.F B :=
-    ((hΦp.rooted.2 _ hQt).mono hΦpU).trans hQB
-  have hBt : B ∈ ℓp.frame.tree := by
-    rcases hB.1.2 with hfz | ⟨P', hP't, hP's, hBP'⟩
-    · -- stamped before the freeze: accepted then, and relayed to the proposer by `t_s`
-      obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
-      have hts : sp.ts ((s' + 1 : Nat) : Int) = sp.ts (s' : Int) + 4 * sp.Δ := by
-        simp only [ACParams.ts]; push_cast; ring
-      have hsi : sp.slot (tr.time i) = s' + 1 := by
-        rw [hti]; simpa using (AC.slot_arithmetic sp (s' + 1)).1 0 (by omega)
-      have hcast : (((s' + 1 : Nat) : Int) - 1) = (s' : Int) := by push_cast; ring
-      have hrsp := proposal_call_restarts hrun hnc hp hc hcall hd
-      rw [hsi, hcast] at hrsp
-      refine relay_mem_window_before hrun hnc hsync.window hsync.caught hy hp hBU hc hib
-        (hsync.le_time hti.ge) hrsp ?_ hFB
-      rcases frame_anc_acceptedU hr.toU hy j ℓy hcy.1 B hB.1.1 B .refl with hg | ⟨kx, hkx, hA⟩
-      · exact Or.inl hg
-      by_cases hg : B.root = sp.genesisRoot
-      · exact Or.inl hg
-      refine Or.inr ⟨kx, hA, ?_⟩
-      have hge := blockStamp_ge_of_accept hr hy hA hg (j + 1) (by omega)
-      rw [Trace.state_succ_of_call _ hcy.1, ← AC.readPoint_blockStamp_eqU hr.toU hy hcy] at hge
-      have hlt := AC.etime_of_lt_of.1 (lt_of_le_of_lt hge hfz)
-      have hfr : AC.freeze sp (s' + 1) = sp.ts (s' : Int) + 3 * sp.Δ := by
-        simp only [AC.freeze, hcast]
-      rw [hfr] at hlt
-      change _ ≤ tr.time i
-      rw [hti, hts]
-      have := max_le hlt.le (show sp.ts (s' : Int) ≤ sp.ts (s' : Int) + 3 * sp.Δ from
-        le_add_of_nonneg_right (mul_nonneg zero_le_three hΔ.le))
-      linarith only [this]
-    · -- an ancestor of the slot-`s` block `P`: impossible
-      obtain rfl := eq_of_slot hrun hp hP (hΦyU hP't) (hP's.trans hPs.symm)
-      exact absurd (hBP'.mono hΦyU) hnBP
-  -- `B` is in the proposer's viable tree: its height is at least that of `Q`
-  have hQv := hviab d.head hDQ .refl
-  have hfB : ℓp.frame.Anc ℓp.frame.F B :=
-    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hΦp.rooted.1
-    (((hΦp.rooted.2 _ (hΦp.viableHeads_subset hQv)).mono hΦpU).trans hQB) hBt
-  have hBv : B ∈ ℓp.frame.viableTree ℓp.frame.tree := by
-    refine Frame.mem_viableTree_iff.mpr ⟨hBt, hfB, B, hBt, ?_, .refl⟩
-    have hQv' := hQv
-    have hBt' := hBt
-    rw [frame_of_projAC hrun hp hc] at hQv' hBt' ⊢
-    have hQBs' := honest_held_anc hrun hnc hp hQB hBt'.1
-    refine ⟨hBt'.1, hBt'.2, ?_⟩
-    have hh := (honest_held_height hrun hnc hp hQBs').1
-    rcases hQv'.2.2 with hmax | ⟨hpred, hgap | hJQ⟩
-    · exact Or.inl (hmax.trans hh)
-    · by_cases hm : (tr.state p i).fg.hmax ≤ ((tr.state p i).fg.σ B.root).h
-      · exact Or.inl hm
-      · exact Or.inr ⟨by omega, Or.inl hgap⟩
-    · by_cases hm : (tr.state p i).fg.hmax ≤ ((tr.state p i).fg.σ B.root).h
-      · exact Or.inl hm
-      · exact Or.inr ⟨by omega, Or.inr (hJQ.trans hQBs')⟩
-  -- the proposal walk stopped at `Q`, so `B` has no majority in the proposal's view
-  have hslot : sp.slot (tr.time i) = s := by
-    rw [hti]; exact AC.slot_of_mem sp s le_rfl ((AC.ts_lt_iff sp).2 (by push_cast; omega))
-  set T := ℓp.frame.viableTree ℓp.frame.tree
-  have hT : T ⊆ ℓp.frame.tree := fun X hX => hX.1
-  have hhead : d.head = AC.ghost sp T
-      (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
-      (AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1))
-      ℓp.frame.tree.ncard d.start := by
-    simpa only [hslot] using AC.acProposal_head_eq_ghost hd
-  have hstop := AC.ghost_stopped hΦp.coherent hT (hΦp.finite.subset hT)
-    (sc := AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
-    (el := AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1))
-    (Set.ncard_le_ncard hT hΦp.finite) d.start
-  rw [← hhead] at hstop
-  have hnp : ¬ (AC.voters (AC.View.ofLists pay).votes).ncard <
-      2 * AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1) B := fun h =>
-    hstop (AC.exists_isBest hΦp (S := {X | X ∈ T ∧ X.parent = some d.head.root ∧
-      AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1) X})
-      (fun X hX => hT hX.1) ⟨B, hBv, hBQ, Or.inr (Or.inr h)⟩ _)
-  -- `Q` is a viable head of the voter
   have hfP : Anc (tr.HonestBlocks H) ℓy.frame.F P := hfcQ.trans hQP
   have hPt := voter_holds_proposal_before hrun hnc hsync hp hP hPs hs0 hy hcy hes hjb
     (hfP)
-  have hFQ : Anc (tr.HonestBlocks H) ℓy.frame.F d.head :=
-    below _ ((hΦy.rooted.2 B hB.1.1).mono hΦyU) ((hΦy.rooted.2 P hPt).mono hΦyU)
-  have hQty : d.head ∈ ℓy.frame.tree := AC.frame_mem_of_between sp hU hΦy hΦyU hPt hQP hFQ
+  have hQty : d.head ∈ ℓy.frame.tree := AC.frame_mem_of_between sp hU hΦy hΦyU hPt hQP hfcQ
   have hfQy : ℓy.frame.Anc ℓy.frame.F d.head := hΦy.rooted.2 _ hQty
   have hQvy : d.head ∈ ℓy.frame.viableHeads := by
     rw [frame_of_projAC hrun hy hcy.1] at hQty hfQy ⊢
     exact ⟨hQty.1, hQty.2, hflQ _ hQty.1 .refl⟩
-  -- the views agree on `B`
-  obtain ⟨heq, hvot, hsup⟩ :=
-    views_agree_before hrun hnc hp hP hPs hc hcall hd hti hPQ hy hcy hes hsync hdeadline hib hjb hPt
-  have hsj : sp.slot (tr.time j) = s := ((AC.castAt_specU hr.toU hy hcy).2.1).symm.trans hes
-  rintro (h | h | h)
-  · exact h ⟨d.head, hQvy, hBQ⟩
-  · omega
-  · apply hnp
-    rw [hvot, AC.headScore_congr sp heq (hsup B hBt hB.1.1)]
-    exact h
+  have hacc := proposal_accepted hrun hnc hp hP
+  have hpp : p = proposer s := by
+    rw [← hPs, ← (accept_facts hrun.toLocalRun hp hacc).2.1, hP.2.1]
+  apply ServiceKernel.old_child_ineligible_before (goldilocks_ac_projection_from hrun hnc)
+    hs0 hsync.window hsync.caught hsync.kappa hsync.start hp hy hpp hc hcall hd hti hcy hes
+    hdeadline hib hjb hPt hPs (proposal_payload_eq hrun hp hP hPs hc hcall hd hti) hPQ
+    (fun P' hP't hP's => eq_of_slot hrun hp hP (hΦyU hP't) (hP's.trans hPs.symm))
+    (hviab d.head hDQ .refl) hQvy
+    (fun X C hX hC hXC => ?_) B hB hBQ hBs
+  rw [frame_of_projAC hrun hp hc] at hX hC ⊢
+  have hanc := honest_held_anc hrun hnc hp hXC hC.1
+  exact ⟨hC.1, hC.2,
+    ServiceKernel.viable_descendant hanc (honest_held_height hrun hnc hp hanc).1 hX.2.2⟩
 end Leaves
 
 /-- **The suffix** under the suffix service from `a₀` with its catch-up (`SuffixService`), given
