@@ -240,7 +240,7 @@ theorem dq_full_of_priorWalk {y : V} {j : Nat} (hv : (epbsSystem ep V).Valid r)
     dq ⟨W.root, .full⟩ := by
   classical
   have hin := (castState_iff.mp hA).2.2.2.2.2.2.1
-  obtain ⟨D, hD, hDr, -⟩ := ((walkDomain_voter_iff hin hd _).mp hP).1
+  obtain ⟨D, hD, hDr, -⟩ := walkDomain_voter_pending hin hd hP rfl
   have hDt : D ∈ q.frame.tree := by
     have h := hD.1
     rw [voterDomainSet_eq (sp := Family.params (Reads.atCut r y j))
@@ -251,7 +251,7 @@ theorem dq_full_of_priorWalk {y : V} {j : Nat} (hv : (epbsSystem ep V).Valid r)
   have hDW : D = W := hΦ.coherent.1 hDt (hΦ.viableHeads_subset hWV) hDr
   subst D
   obtain ⟨hready, hstamp, hfresh⟩ := freshFullReady_of_priorWalk hv hq ha hA hij he hW hdl hdom
-  exact (walkDomain_voter_iff hin hd _).mpr ⟨⟨W, hD, rfl,
+  exact walkDomain_voter_of hin hd _ ⟨⟨W, hD, rfl,
     Or.inr ⟨fun _ => hready W hDt rfl, Or.inl hWV⟩⟩,
     Or.inr (Or.inr (Or.inl hstamp)), hfresh⟩
 

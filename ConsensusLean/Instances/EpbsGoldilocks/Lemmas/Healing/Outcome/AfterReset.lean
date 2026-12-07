@@ -333,8 +333,9 @@ theorem proposer_walk_extends_sampled_viable_carrier {sp : Goldilocks.AC.ACParam
   unfold AC.walk at hd
   simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd
   obtain ⟨-, rfl⟩ := hd
-  exact ⟨AC.domain_of_line hTree hRoot hF hB.1 hline hFull
-    (hFloor x (root_of_extends_left ⟨B, hB.1, rfl⟩ hx)) hx, Or.inl (Or.inl trivial), Or.inl trivial⟩
+  exact ⟨Or.inl ⟨AC.domain_of_line hTree hRoot hF hB.1 hline hFull
+    (hFloor x (root_of_extends_left ⟨B, hB.1, rfl⟩ hx)) hx, Or.inl (Or.inl trivial)⟩,
+    Or.inl trivial⟩
 
 private theorem proposal_views_eq {j s : Nat} {D : Beacon (Fintype.card V)} (hs : D.slot = s + 1) :
     let L := proposalRead ep r j (r.2.key D.proposer) (slotStart r D.slot)

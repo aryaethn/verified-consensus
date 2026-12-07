@@ -45,7 +45,7 @@ theorem walkDomain_of_line_full (hTree : Φ.tree.Finite)
   · unfold walk at hd
     simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd
     obtain ⟨-, rfl⟩ := hd
-    refine ⟨?_, Or.inr (Or.inr hTopStamp), Or.inr (Or.inr hTopFresh)⟩
+    refine ⟨Or.inl ⟨?_, Or.inr (Or.inr hTopStamp)⟩, Or.inr (Or.inr (Or.inl hTopFresh))⟩
     split
     · obtain ⟨B, hB, hBr, h⟩ := hTop
       exact ⟨B, viableTree_mono (fun _ h => h.1) hB, hBr, h.imp_right fun h =>
@@ -73,7 +73,7 @@ theorem walkDomain_full_of_pending
     unfold walk at hd'
     simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd'
     obtain ⟨-, rfl⟩ := hd'
-    refine ⟨?_, Or.inr (Or.inr hTopStamp), Or.inr (Or.inr hTopFresh)⟩
+    refine ⟨Or.inl ⟨?_, Or.inr (Or.inr hTopStamp)⟩, Or.inr (Or.inr (Or.inl hTopFresh))⟩
     split
     · obtain ⟨B, hB, hBr, h⟩ := hTop
       exact ⟨B, viableTree_mono (fun _ h => h.1) hB, hBr, h.imp_right fun h =>

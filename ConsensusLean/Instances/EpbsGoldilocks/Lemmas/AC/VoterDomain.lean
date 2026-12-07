@@ -8,7 +8,8 @@ A voter walk's recorded domain `dq` (`q.walkDomain = some (aq, dq)` with `WalkIn
 is `AC.domain` over the walk's restricted set `S` (beacons stamped before the freeze or below a
 current-slot block, or the whole tree when that set has no viable part), plus, for FULL nodes, a
 stamp before the freeze or a current-slot proposal above, plus `freshFullReady`
-(`walkDomain_voter_iff`). On a line below `x` it follows from `AC.domain_on_line` and the two FULL
+(`walkDomain_voter_iff`; with the W1 start fallback, `walkDomain_voter_of` and
+`walkDomain_voter_cases`). On a line below `x` it follows from `AC.domain_on_line` and the two FULL
 conditions (`dq_on_line`). -/
 
 public section
@@ -43,21 +44,58 @@ theorem voterDomainSet_eq {A : State sp.n} {Φ : Frame sp.n} {t : Time} :
       if Φ.viableTree (voterSet sp A Φ t) = ∅ then Φ.tree else voterSet sp A Φ t := by rfl
 
 open Classical in
-/-- **The recorded voter domain.** -/
+/-- **The recorded voter domain**: a frozen node (`AC.domain` over the voter domain set, with
+the FULL stamp gate) or a fallback start node of the walk anchor's root, which is FULL-ready or a
+frozen FULL node whose EMPTY node is outside the frozen domain. -/
 theorem walkDomain_voter_iff {q : Tally sp.n} {A : State sp.n} (hA : WalkInput sp q false A)
     {aq : Node} {dq : Node → Prop} (hq : q.walkDomain = some (aq, dq)) (x : Node) :
-    dq x ↔ AC.domain sp A q.frame (voterDomainSet sp A q.frame q.time) x ∧
+    let frozen := fun x : Node => AC.domain sp A q.frame (voterDomainSet sp A q.frame q.time) x ∧
       ((q.frame.viableTree (voterSet sp A q.frame q.time) = ∅) ∨ x.status ≠ .full ∨
         A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-        ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ Extends q.frame x ⟨C.root, .pending⟩) ∧
-      AC.freshFullReady sp A q.frame (sp.slot q.time) x := by
+        ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ Extends q.frame x ⟨C.root, .pending⟩)
+    dq x ↔ (frozen x ∨ x.root = aq.root ∧ x.status ≠ .pending ∧
+        AC.beacon sp q.frame aq ∉ q.frame.viableTree (voterDomainSet sp A q.frame q.time) ∧
+        AC.domain sp A q.frame q.frame.tree x) ∧
+      (AC.freshFullReady sp A q.frame (sp.slot q.time) x ∨
+        frozen x ∧ x.status = .full ∧
+          ¬ AC.domain sp A q.frame (voterDomainSet sp A q.frame q.time) ⟨x.root, .empty⟩) := by
+  intro frozen
   unfold WalkInput at hA
   have hD : (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
       some (aq, dq) := by rw [hA]; exact hq
-  obtain ⟨-, h2⟩ := Prod.mk.inj (Option.some.inj hD)
-  subst h2
-  unfold voterDomainSet voterSet
-  simp only [Bool.false_eq_true, false_or]
+  obtain ⟨h1, h2⟩ := Prod.mk.inj (Option.some.inj hD)
+  subst h1 h2
+  unfold voterDomainSet voterSet at *
+  simp only [frozen, Bool.false_eq_true, false_or, ↓reduceIte]
+  exact Iff.rfl
+
+/-- **A frozen, FULL-ready node is in the recorded voter domain.** -/
+theorem walkDomain_voter_of {q : Tally sp.n} {A : State sp.n} (hA : WalkInput sp q false A)
+    {aq : Node} {dq : Node → Prop} (hq : q.walkDomain = some (aq, dq)) (x : Node)
+    (h : AC.domain sp A q.frame (voterDomainSet sp A q.frame q.time) x ∧
+      ((q.frame.viableTree (voterSet sp A q.frame q.time) = ∅) ∨ x.status ≠ .full ∨
+        A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
+        ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ Extends q.frame x ⟨C.root, .pending⟩) ∧
+      AC.freshFullReady sp A q.frame (sp.slot q.time) x) : dq x :=
+  (walkDomain_voter_iff hA hq x).mpr ⟨Or.inl ⟨h.1, h.2.1⟩, Or.inl h.2.2⟩
+
+/-- **A node of the recorded voter domain** is in `AC.domain` over the voter domain set, or is a
+resolved node of the walk anchor's root, in `AC.domain` over the tree, whose block is outside the
+viable tree of the voter domain set. -/
+theorem walkDomain_voter_cases {q : Tally sp.n} {A : State sp.n} (hA : WalkInput sp q false A)
+    {aq : Node} {dq : Node → Prop} (hq : q.walkDomain = some (aq, dq)) {x : Node} (hx : dq x) :
+    AC.domain sp A q.frame (voterDomainSet sp A q.frame q.time) x ∨
+      x.root = aq.root ∧ x.status ≠ .pending ∧
+        AC.beacon sp q.frame aq ∉ q.frame.viableTree (voterDomainSet sp A q.frame q.time) ∧
+        AC.domain sp A q.frame q.frame.tree x :=
+  ((walkDomain_voter_iff hA hq x).mp hx).1.imp (·.1) id
+
+/-- **A PENDING node of the recorded voter domain** is in `AC.domain` over the voter domain set. -/
+theorem walkDomain_voter_pending {q : Tally sp.n} {A : State sp.n} (hA : WalkInput sp q false A)
+    {aq : Node} {dq : Node → Prop} (hq : q.walkDomain = some (aq, dq)) {x : Node} (hx : dq x)
+    (hp : x.status = .pending) :
+    AC.domain sp A q.frame (voterDomainSet sp A q.frame q.time) x :=
+  (walkDomain_voter_cases hA hq hx).resolve_right fun h => h.2.1 hp
 
 /-- **The voter domain on the line below `x`.** With the line viable in the voter's domain set, a
 ready payload on every FULL node of the line, a resolved refined `x`, every FULL node of the line
@@ -81,7 +119,7 @@ theorem dq_on_line {q : Tally sp.n} {A : State sp.n} (hA : WalkInput sp q false 
     (hFresh : ∀ y, Extends q.frame y x → AC.freshFullReady sp A q.frame (sp.slot q.time) y) :
     ∀ y, Extends q.frame y x → dq y := by
   intro y hy
-  refine (walkDomain_voter_iff hA hq y).mpr ⟨AC.domain_on_line hRoot hx hViable hReady hTop y hy,
+  refine walkDomain_voter_of hA hq y ⟨AC.domain_on_line hRoot hx hViable hReady hTop y hy,
     ?_, hFresh y hy⟩
   by_cases hf : y.status = .full
   · rcases hStamp y hy hf with h | h

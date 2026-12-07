@@ -48,7 +48,7 @@ theorem AC.walkDomain_of_status {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   unfold walk at hd
   simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd
   obtain ⟨-, rfl⟩ := hd
-  refine ⟨?_, ?_, Or.inr (Or.inr hFresh)⟩
+  refine ⟨Or.inl ⟨?_, ?_⟩, Or.inr (Or.inr (Or.inl hFresh))⟩
   · have hs : ∀ S, B ∈ Φ.viableTree S →
         (B ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree S, ChildBinds B C status) →
         domain sp A Φ S ⟨B.root, status⟩ :=

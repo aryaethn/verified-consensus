@@ -75,7 +75,7 @@ theorem dq_pending_of_selected {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
     (hd : q.walkDomain = some (aq, dq)) {B : Beacon sp.n}
     (hB : B ∈ q.frame.viableTree (voterDomainSet sp A q.frame q.time)) :
     dq ⟨B.root, .pending⟩ := by
-  refine (walkDomain_voter_iff hA hd _).mpr
+  refine walkDomain_voter_of hA hd _
     ⟨⟨B, hB, rfl, Or.inl rfl⟩, Or.inr (Or.inl (by simp)), ?_⟩
   intro _ _ _ h
   cases congrArg Node.status h
@@ -129,7 +129,7 @@ theorem walk_beacon_viable_or_gate_of_fresh_anchor {sp : ACParams} {q : Tally sp
         omega
       have hroot := hterm hCs k
       rw [beacon_of_root sp hΦ.coherent.1 hC.1 hroot.symm]
-      obtain ⟨D, hD, hDr, -⟩ := ((walkDomain_voter_iff hA hd _).mp hC.2.1).1
+      obtain ⟨D, hD, hDr, -⟩ := walkDomain_voter_pending hA hd hC.2.1 rfl
       have hsub : voterDomainSet sp A q.frame q.time ⊆ q.frame.tree := by
         rw [voterDomainSet_eq]
         split
@@ -214,7 +214,7 @@ theorem dq_of_domain_selected {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
   obtain ⟨B, hB, hBr, hcase⟩ := hdom
   have hBt : B ∈ q.frame.tree := hB.1
   obtain ⟨hBS, hC⟩ := hsel B hBt hBr
-  refine (walkDomain_voter_iff hA hd x).mpr ⟨⟨B, hBS, hBr, ?_⟩, ?_, hfresh⟩
+  refine walkDomain_voter_of hA hd x ⟨⟨B, hBS, hBr, ?_⟩, ?_, hfresh⟩
   · rcases hcase with h | ⟨hready, h | ⟨C, hCv, hbind⟩⟩
     · exact Or.inl h
     · exact Or.inr ⟨hready, Or.inl h⟩
@@ -275,7 +275,7 @@ theorem walk_start_or_gate_of_current_witness {sp : ACParams} {q : Tally sp.n}
       hW (hEq ▸ hBC.1) hWs)
   have hSel {D : Beacon sp.n} (hD : D ∈ q.frame.tree) (hDW : q.frame.Anc D W) :=
     viableTree_selected_of_witness (A := R) hΦ hW (Or.inr ⟨W, hWt, hWs, .refl⟩) hD hDW
-  refine Or.inl ⟨hBP, Or.inr ((walkDomain_voter_iff hR hd _).mpr ⟨
+  refine Or.inl ⟨hBP, Or.inr (walkDomain_voter_of hR hd _ ⟨
     ⟨B, hSel hB hBX, rfl, Or.inr ⟨fun h => hready B hB C hC (h ▸ hBC),
       Or.inr ⟨C, hSel hC hCY, hBC⟩⟩⟩, Or.inr (Or.inr (Or.inr ⟨W, hWt, hWs, hpath⟩)), ?_⟩)⟩
   intro D hD hDs hEq

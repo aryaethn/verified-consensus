@@ -188,22 +188,23 @@ theorem walk_beacon_viable_or_gate {sp : Goldilocks.AC.ACParams} {q : Tally sp.n
     · exact fun _ h => (voterSet_iff.mp h).1
   have hdomP : ∀ C ∈ q.frame.viableTree S, dq ⟨C.root, .pending⟩ := by
     intro C hC
-    refine (walkDomain_voter_iff hA hq _).mpr ⟨⟨C, hC, rfl, Or.inl rfl⟩,
+    refine walkDomain_voter_of hA hq _ ⟨⟨C, hC, rfl, Or.inl rfl⟩,
       Or.inr (Or.inl (by change Status.pending ≠ .full; decide)), ?_⟩
     intro B _ _ he
     cases (congrArg Node.status he)
   have hdomTree : ∀ C ∈ q.frame.tree, dq ⟨C.root, .pending⟩ → C ∈ q.frame.viableTree S := by
     intro C hC hd
-    obtain ⟨D, hD, hr, -⟩ := ((walkDomain_voter_iff hA hq _).mp hd).1
+    obtain ⟨D, hD, hr, -⟩ := walkDomain_voter_pending hA hq hd rfl
     rwa [hco.1 (hS hD.1) hC hr] at hD
+  obtain ⟨B, hB, hBr, -⟩ := walkDomain_voter_pending hA hq hstart.1 rfl
+  have hBe : AC.beacon sp q.frame aq = B := beacon_of_root sp hco.1 (hS hB.1) hBr
   have hdomBind : ∀ B ∈ q.frame.tree, ∀ st, st ≠ .pending → dq ⟨B.root, st⟩ →
       B ∉ q.frame.viableHeads → ∃ C ∈ q.frame.viableTree S, ChildBinds B C st := by
-    intro B hB st hn hd hv
-    obtain ⟨D, hD, hr, hs⟩ := ((walkDomain_voter_iff hA hq _).mp hd).1
-    obtain rfl : D = B := hco.1 (hS hD.1) hB hr
-    exact ((hs.resolve_left hn).2).resolve_left hv
-  obtain ⟨B, hB, hBr, -⟩ := ((walkDomain_voter_iff hA hq _).mp hstart.1).1
-  have hBe : AC.beacon sp q.frame aq = B := beacon_of_root sp hco.1 (hS hB.1) hBr
+    intro B' hB' st hn hd hv
+    rcases walkDomain_voter_cases hA hq hd with ⟨D, hD, hr, hs⟩ | ⟨-, -, hnot, -⟩
+    · obtain rfl : D = B' := hco.1 (hS hD.1) hB' hr
+      exact ((hs.resolve_left hn).2).resolve_left hv
+    · exact (hnot (hBe ▸ hB)).elim
   have hi : aq.status = .pending ∨ dq ⟨B.root, aq.status⟩ := by
     rw [hBr, show (⟨aq.root, aq.status⟩ : Node) = aq by cases aq; rfl]
     exact hstart.2
@@ -248,7 +249,7 @@ theorem floor_in_voter_domain {sp : ACParams} {q : Tally sp.n} {A : State sp.n}
         · exact voterSet_iff.mpr ⟨hΦ.rooted.1, Or.inl (hEarly W hWt hWtime)⟩
         · exact voterSet_iff.mpr ⟨hΦ.rooted.1, Or.inr ⟨C, hCt, hCs, hFW.trans hWC⟩⟩
       exact Frame.mem_viableTree_iff.mpr ⟨hF, .refl, W, hWS, hWV, hFW⟩
-  refine (walkDomain_voter_iff hA hq _).mpr
+  refine walkDomain_voter_of hA hq _
     ⟨⟨q.frame.F, hFloor, rfl, Or.inl rfl⟩, Or.inr (Or.inl (by simp)), ?_⟩
   intro _ _ _ h
   cases (congrArg Node.status h)
@@ -359,7 +360,7 @@ theorem older_binding_in_voter_domain {sp : ACParams} {q : Tally sp.n}
     split
     · exact Set.Subset.rfl
     · exact fun _ h => (voterSet_iff.mp h).1
-  obtain ⟨X, hX, hr, -⟩ := ((walkDomain_voter_iff hA hq _).mp hd).1
+  obtain ⟨X, hX, hr, -⟩ := walkDomain_voter_pending hA hq hd rfl
   have hXB : X = B := hco.1 (hS hX.1) hB hr
   subst X
   change B ∈ q.frame.viableTree S at hX
@@ -389,7 +390,7 @@ theorem older_binding_in_voter_domain {sp : ACParams} {q : Tally sp.n}
   have hCv : C ∈ q.frame.viableTree S :=
     Goldilocks.Frame.mem_viableTree_iff.mpr ⟨hSelected.1, hFB.tail hBC, W, hWS, hWv, hCW⟩
   have hsDomain : dq ⟨B.root, st⟩ := by
-    refine (walkDomain_voter_iff hA hq _).mpr ⟨⟨B, hX, rfl,
+    refine walkDomain_voter_of hA hq _ ⟨⟨B, hX, rfl,
       Or.inr ⟨fun hst => hready B hB C hCt (hst ▸ hs), Or.inr ⟨C, hCv, hs⟩⟩⟩, ?_, ?_⟩
     · by_cases hst : st = .full
       · rcases hSelected.2 hst with h | h | h
@@ -476,8 +477,7 @@ theorem voter_domain_below_viable_empty {sp : ACParams} {q : Tally sp.n}
     ∀ x, Extends q.frame x ⟨W.root, .empty⟩ → dq x := by
   intro x hx
   rcases extends_split_cases (by decide : Status.empty ≠ .pending) hx with rfl | hx
-  · have hP := (walkDomain_voter_iff hA hd ⟨W.root, .pending⟩).mp (hPending _ .refl)
-    obtain ⟨B, hB, hBr, _⟩ := hP.1
+  · obtain ⟨B, hB, hBr, _⟩ := walkDomain_voter_pending hA hd (hPending _ .refl) rfl
     have hBt : B ∈ q.frame.tree := by
       have h := hB.1
       rw [voterDomainSet_eq] at h
@@ -487,7 +487,7 @@ theorem voter_domain_below_viable_empty {sp : ACParams} {q : Tally sp.n}
     have hBW := hΦ.coherent.1 hBt (hΦ.viableHeads_subset hW) hBr
     subst B
     have hne : Status.empty ≠ .full := by decide
-    refine (walkDomain_voter_iff hA hd _).mpr ⟨⟨W, hB, rfl,
+    refine walkDomain_voter_of hA hd _ ⟨⟨W, hB, rfl,
       Or.inr ⟨fun h => (hne h).elim, Or.inl hW⟩⟩, Or.inr (Or.inl hne), ?_⟩
     intro _ _ _ h
     cases congrArg Node.status h

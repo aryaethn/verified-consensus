@@ -1076,7 +1076,7 @@ theorem AC.tryHead_carry_of_live_comparable {sp : Goldilocks.AC.ACParams} {A : S
     hDom x (hAnch x (root_of_extends_left ⟨b, hb, rfl⟩ hx)) hx
   have hroot := anchor_root (sp := sp) (A := U) (t := t) hF
   generalize anchor sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t = a
-    at hanchor hroot ⊢
+    at hanchor hroot hLine ⊢
   obtain ⟨hB, hBr⟩ := beacon_spec (sp := sp) hroot
   have ha : (⟨(beacon sp Φ a).root, a.status⟩ : Node) = a := by rw [hBr]
   rcases hanchor with h | h
