@@ -4,6 +4,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Provenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Compare
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Frontier
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 
 public section
 
@@ -51,25 +54,10 @@ theorem frontier_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
       B ∈ ℓ.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓ.frame (s + 1)) ∨
         Anc (tr.HonestBlocksAt H) B ℓ.frame.F)
     (hseed : HealedOriginsBelow tr H g rL rO s₀ b ∧ HealedVotesBelow tr H g rL rO s₀ b) :
-    ∀ s, HealedOriginsBelow tr H g rL rO s b ∧ HealedVotesBelow tr H g rL rO s b := by
-  have ha : a ≤ sp.ts s₀ := (le_add_of_nonneg_right hsync.kappa).trans hsa
-  have step : ∀ n, HealedOriginsBelow tr H g rL rO (s₀ + n) b ∧
-      HealedVotesBelow tr H g rL rO (s₀ + n) b := by
-    intro n
-    induction n with
-    | zero => exact hseed
-    | succ n ih =>
-      have hs : s₀ ≤ s₀ + n := Nat.le_add_right _ _
-      have hts := ts_le_ts (sp := sp) hs
-      have hP := origins_below_succ_at hrun hnc hKB hsync hBK (hσ₀.trans hs) (ha.trans hts)
-        ih.1 ih.2
-      exact ⟨hP, votes_below_succ_at hrun hnc hKB hsync hBK (hσ₀.trans hs) (hrO.trans hs)
-        (hsa.trans hts) (hlive _ hs) (hframe _ hs hP) hP ih.2⟩
-  intro s
-  rcases le_total s s₀ with h | h
-  · exact ⟨hseed.1.of_le h, hseed.2.of_le h⟩
-  · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le h
-    exact step n
+    ∀ s, HealedOriginsBelow tr H g rL rO s b ∧ HealedVotesBelow tr H g rL rO s b :=
+  SleepyKernel.frontier_at hrun stock_tickCalendar
+    (goldilocks_ac_projection_from hrun hnc) (honestBlocksAt_coherent hrun hnc)
+    (SleepyKernel.stock_geometry hrun hnc b) hKB hsync hBK hσ₀ hrO hsa hlive hframe hseed
 
 /-- **S3 at a held origin, read at `t`**: a reader honest at `t ∈ [0, b]` (every earlier cut at or
 before `t`), holding a block compatible with every origin before the cut, when the origins within
