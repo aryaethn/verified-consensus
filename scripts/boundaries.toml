@@ -313,7 +313,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.PairQuorum"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.PairQuorum",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
 reason = "The dynasty instance supplies the generic selected crossing facts from native held certificates. Exact source and target module only."
 
@@ -410,7 +411,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.PairQuorum"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.PairQuorum",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
 reason = "The projected replay bridge uses the generic commutation of projection with truncation (RunTrace.upTo_projFG). Exact source and target module only."
 
@@ -584,6 +586,11 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.PivotAt"]
 reason = """The native pivot instantiates the selected sleepy pivot kernel on the projected trace,
 discharging its proposal-held and no-earlier-optimistic inputs natively. Exact source and target
 only."""
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing"]
+to = ["ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchors"]
+reason = "The native held crossings find the entry at each crossed height with the store-execution first crossing (FGStoreExecution.first_crossing_of_anc). Exact source and target module only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation"]
