@@ -3409,7 +3409,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVet
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix"]
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.LockVeto"]
 reason = "Target-specific no-veto uses synchrony-free held-lock origin provenance and identifies the actual held call frame and AC state."
 
 [[exception]]
