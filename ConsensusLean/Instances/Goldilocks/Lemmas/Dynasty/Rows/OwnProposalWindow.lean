@@ -1444,10 +1444,6 @@ theorem toFG_later_proposal_head_of_window
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
     (hwarm : s₀ + 2 * (S.params (pubOf E) hn).k ≤ u)
     (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
-    (hfastHalf : ∀ x a j D CV, x ∈ H ((projectedTrace S P rho hn).time a) →
-      AC.FastLockAt (projectedTrace S P rho hn).projAC x a j D CV →
-      2 * (CK.committee j ∩ (H ((projectedTrace S P rho hn).time a))ᶜ).ncard <
-        (S.params (pubOf E) hn).committeeSize)
     (hawake : ∀ y t, y ∈ H t → AC.gbar g ≤ t → t ≤ hi →
       (projectedTrace S P rho hn).awake y t)
     (hnr : ∀ y j, y ∈ H ((projectedTrace S P rho hn).time j) →
@@ -1522,8 +1518,7 @@ theorem toFG_later_proposal_head_of_window
       (x := y) (a := a) (j := j) (X := R) (D := D) hya hahi hat hrN horigin
       hz hcp hcall hti hd
   obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, huj, hjr, hRA⟩ | hRF | hslow :=
-    Healing.Growing.toFG_warm_origin_atWith hac hPK hfastHalf
-      hy hto hBs hBR hwarm ht
+    Healing.Growing.toFG_warm_origin_atWith hac hy hto hBs hBR hwarm ht
   · rcases hfast with hregular | hopt
     · have hW := AC.frameIn_of_callAt (hac.upTo (hrun.time_nonneg a)).localRun hya
         ((Trace.upTo_callAt _).mpr ⟨le_rfl, ha⟩)

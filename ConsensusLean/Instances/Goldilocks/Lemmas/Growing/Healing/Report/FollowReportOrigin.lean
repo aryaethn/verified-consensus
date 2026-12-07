@@ -201,16 +201,14 @@ theorem toFG_write_or_finalized_origin_atWith
       (Anc.mono hPhiU (hRA.trans (AC.viableAncestor_anc hPhi hB₀).2)).trans hLD⟩
 
 /-- A report above a warm ancestor has a sufficiently recent fast or slow
-origin, or lies below its current finalized tip. Writer budgets are charged
-at the historical fast selection, not at the later proposal. -/
+origin, or lies below its current finalized tip. The fast write's block is in
+the writer's own frame, so its slot bounds the write's slot without any
+committee budget. -/
 theorem toFG_warm_origin_atWith
     {sp : ACParams} {proposer : Nat → Fin sp.n}
     {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
-    {acini : Fin sp.n → AC.ACState sp.n} {K : AC.CommitteeDict sp.n}
+    {acini : Fin sp.n → AC.ACState sp.n}
     (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
-    (hPK : AC.CommitteePAt K tr.projAC H)
-    (hf : ∀ x a j D CV, x ∈ H (tr.time a) → AC.FastLockAt tr.projAC x a j D CV →
-      2 * (K.committee j ∩ (H (tr.time a))ᶜ).ncard < sp.committeeSize)
     {y : Fin sp.n} {i s₀ u r : Nat} (hy : y ∈ H (tr.time i))
     {ell : ACLabel (goldilocksNode sp)} {P R : AC.Blk sp.n (List (FG.Att sp.n))}
     (hto : AC.ToFGAt tr.projAC y i ell R) (hPs : P.slot = u)
@@ -218,7 +216,7 @@ theorem toFG_warm_origin_atWith
     (hwarm : s₀ + 2 * sp.k ≤ u) (ht : tr.time i < sp.ts r) :
     (∃ a < i, ∃ j ellw D CV, y ∈ H (tr.time a) ∧
       tr.projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
-      AC.FastLockAt tr.projAC y a j D CV ∧ u ≤ j ∧ j < r ∧
+      AC.FastLockAt tr.projAC y a j D CV ∧ u ≤ j + 1 ∧ j < r ∧
       Anc (tr.HonestBlocksAt H) R (ellw.frame.viableAncestor D)) ∨
     Anc (tr.HonestBlocksAt H) R ell.frame.F ∨
     (∃ a < i, ∃ j D, y ∈ H (tr.time a) ∧ AC.SlowLockAt tr.projAC y a j D ∧
@@ -234,8 +232,22 @@ theorem toFG_warm_origin_atWith
       ((Trace.upTo_callAt _).mpr ⟨le_rfl, ha⟩)
     have hRD := hRA.trans ((AC.viableAncestor_anc hW.1 hD).2.mono hW.2)
     have hPD := (Anc.slot_le hac.localRun.coherent (hPR.trans hRD)).1
-    have hDj := fast_selection_slot_le_atWith hac hPK hya hfast
-      (hf y a j D CV hya hfast)
+    have hDa := AC.frame_slot_leU sp hr.localRun.toU hya
+      ((Trace.upTo_callAt _).mpr ⟨le_rfl, ha⟩) D hD
+    change D.slot ≤ sp.slot (tr.time a) at hDa
+    have hDj : sp.slot (tr.time a) ≤ j + 1 := by
+      by_contra hn
+      have h2 := (AC.ts_le_iff_le_slot sp (hac.localRun.time_nonneg a)
+        ((j + 2 : Nat) : Int)).mpr (by exact_mod_cast (by omega : j + 2 ≤ sp.slot (tr.time a)))
+      have he : sp.ts ((j + 2 : Nat) : Int) = sp.ts j + 8 * sp.Δ := by
+        simp only [AC.ACParams.ts]; push_cast; ring
+      rw [he] at h2
+      change sp.ts j + 8 * sp.Δ ≤ tr.time a at h2
+      rcases hfast with ⟨_, _, hu, _⟩ | ⟨_, _, _, hs, _⟩
+      · have ha6 : tr.time a = sp.ts j + 6 * sp.Δ := hu.2.2.1
+        linarith [sp.toParams.hΔ]
+      · have hs' : sp.slot (tr.time a) = j := hs
+        omega
     have hjtime : sp.ts j ≤ tr.time a := by
       rcases hfast with ⟨_, _, hu, _⟩ | ⟨_, _, _, hs, _⟩
       · have he : tr.time a = sp.ts j + 6 * sp.Δ := hu.2.2.1
