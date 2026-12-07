@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
@@ -59,9 +60,12 @@ theorem final_seed_frontier (Q : FinalQueryAt S A V cfg M) {a T : Time}
   have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
     (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) T
   obtain ⟨hpos, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
-  have hK := native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision
-  rw [← dictOfTime_finalTimeCommittee Q] at hK
-  have hcf := final_time_committee_faults Q hTd
+  obtain ⟨hK, hcf₀⟩ := final_committee_faults Q
+  have hTh : T ≤ Q.run.2.horizon := hTd.trans Q.deadline_bounded
+  have hcf : Generic.CommitteeFaultsUpTo (P := Q.params.toParams) (1 / 2)
+      (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2)
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst T :=
+    fun t d h₁ h₂ h₃ h₄ h₅ => hcf₀ t d h₁ (h₂.trans hTh) h₃ (h₄.trans hTh) h₅
   obtain ⟨_, hnet, hboot, hawake, _⟩ := final_native_regime Q hTd
   have hqa := final_quarantine_through_drain Q ha (haT.trans hT)
   have Gall := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
