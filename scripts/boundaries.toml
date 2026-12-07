@@ -3668,3 +3668,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.Suffix
         "ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.SuffixWindow"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.ParentStop"]
 reason = "The AC-window old-child kernel reuses the shared stopped-walk exclusion instead of duplicating its majority argument. Exact source and target only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs"]
+reason = "Native post-drain report classification retains the cut-indexed healed-member contract without stock FG replay. Exact source and target only."
