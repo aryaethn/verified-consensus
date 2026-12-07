@@ -116,6 +116,12 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Dynamic.Spec",
          "Instances.Goldilocks.Spec.Node", "Instances.Goldilocks.Spec.Run",
          "Instances.Goldilocks.AsChainShape", "Instances.Goldilocks.Statements.Obligations"]
 
+# Reviewed deviations from the layer matrix, each a debt with its reason. An exception lets the modules
+# under `from` import the modules under `to` (a milestone only through its `Main`), and so depend on what
+# those reach, through their own exceptions too; it does not extend to the importers of the `from` modules.
+# None may start in a trusted layer, and every `from` and `to` entry, and every (`from`, `to`) pair of an
+# entry, must be used (a fixed deviation must be removed; an entry approves its whole product, so split an
+# entry whose pairs are not all used).
 [[exception]]
 from = ["ConsensusLean.Lemmas.Problem.Valset.Basic"]
 to = ["ConsensusLean.Dynamic.Spec.Shape", "ConsensusLean.Dynamic.Statements"]

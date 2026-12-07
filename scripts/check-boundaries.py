@@ -34,7 +34,7 @@ Imports (each module, each import): an edge outside `allow` fails unless an `[[e
   own and allowed layers, except that the walk stops at a dependency an exception approves for that very
   module (that module's closure is checked as its own). So an exception does not extend to the importers of
   its `from` modules (the transitive case, printed with its path). No exception starts in a trusted layer,
-  and every `from` and `to` entry must be used. `forbidden_imports` (`import Mathlib`), a fixture module, an
+  and every `from` and `to` entry, and every (`from`, `to`) pair of an entry, must be used. `forbidden_imports` (`import Mathlib`), a fixture module, an
   unknown top-level name, `import all`, and an import of a generated root or an import-only aggregate
   (except `init_module`) fail unless the importing layer has `may_import_all` / `may_import_roots` (the
   tests); an aggregate import is still held to `allow`.
@@ -595,10 +595,16 @@ def check(tree, cfg_path, lakefile, parse=deps_json, inventory_out=None, graph_o
         if not any(u[0] == k for u in used):
             fails.append(f"FAIL[config] exception {k} (from {e['from']} to {e['to']}) covers no import: remove it")
             continue
-        for side, n in (("from", 1), ("to", 2)):
-            for x in e[side]:
-                if not any(u[0] == k and u[n] == x for u in used):
-                    fails.append(f"FAIL[config] exception {k}: {side} entry {x} covers no import: remove it")
+        stale = [(side, x) for side, n in (("from", 1), ("to", 2)) for x in e[side]
+                 if not any(u[0] == k and u[n] == x for u in used)]
+        for side, x in stale:
+            fails.append(f"FAIL[config] exception {k}: {side} entry {x} covers no import: remove it")
+        if not stale:  # every entry is used: an entry approves its whole product, so each pair must be
+            for f in e["from"]:
+                for t in e["to"]:
+                    if (k, f, t) not in used:
+                        fails.append(f"FAIL[config] exception {k}: pair {f} -> {t} covers no import: "
+                                     "split the entry")
     fails.extend(block_instance_paths(direct))  # no exceptions or forwarding back into Instances
     public, grew = {init}, True  # the init chain: modules reaching init_module through public imports
     while grew:
