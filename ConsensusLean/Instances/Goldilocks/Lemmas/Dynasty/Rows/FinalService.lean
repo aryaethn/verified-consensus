@@ -2,6 +2,9 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRowDeadline
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
 import ConsensusLean.Lemmas.Tactic.Linarith
 public section
@@ -53,5 +56,27 @@ theorem final_service_of_transport (Q : FinalQueryAt S A V cfg M) :
   · have := Q.run.1.ΔFG_pos
     dsimp only [ΔF]
     linarith
+
+/-- All transport fields come from native execution. In particular block
+delivery includes own-block sources without a reader-horizon premise. -/
+theorem final_service (Q : FinalQueryAt S A V cfg M) :
+    Generic.Service Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+      (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) Q.run.2.horizon
+      ((A.releaseGap : Time) * Q.run.1.ΔAC) := by
+  have hnet : Q.run.2.log.PSync Q.run.2.point Q.gst :=
+    (Model.sysOf_delivers_iff Q.run.2 _ _ _).mp Q.healthy.1
+  apply final_service_of_transport Q
+  · intro x i m hx hm y j hy hj hd
+    apply Simulation.projectedTrace_message_service S _ Q.run.2 Q.hn Q.valid hnet
+      x i m ?_ hm y j ?_ hj hd
+    · rw [NodeAsChainShape.CanonicalTrace.mem_honestKeysAt_iff]
+      exact fun hf => hx (Q.run.2.faultyAt_mono (min_le_left _ _) hf)
+    · rw [NodeAsChainShape.CanonicalTrace.mem_honestKeysAt_iff]
+      exact fun hf => hy (Q.run.2.faultyAt_mono (min_le_left _ _) hf)
+  · intro x i B hx hs y j hy hj hd
+    exact Simulation.projectedTrace_block_service S _ Q.run.2 Q.hn Q.valid Q.noCollision
+      hnet hx hs y j hy hj hd
+  · exact Simulation.projectedTrace_relay S _ Q.run.2 Q.hn Q.valid Q.noCollision hnet
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
