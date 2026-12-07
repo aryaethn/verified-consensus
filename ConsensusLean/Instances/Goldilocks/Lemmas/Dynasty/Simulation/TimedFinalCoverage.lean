@@ -411,6 +411,38 @@ theorem final_anchors_read (Q : FinalQueryAt S A V cfg M)
   exact Q.read_of_capture
     (final_anchors_captured Q B k hpos ha hh hbudget hchain hsteps hspan) hfresh
 
+/-- **Final progress from an anchor chain.** Per final query, four accepted
+anchors within the timeout, the first fresh and positive, the last ready with
+publication slack, with honest ancestry and an anchor step between consecutive
+anchors. Ancestry to the last anchor and the read are derived; the chain and
+steps are the suppliers' (`final_anc_of_duty_head`, `final_anchor_step`). -/
+theorem final_progress_of_anchor_chain (C : Valset.Advertisement V) (K : DynamicContract S A)
+    (anchors : DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+      ∀ Q : FinalQueryAt S A V cfg M, ∃ (B : Fin 4 → Blk Q.params) (k : Nat),
+        0 < (B 0).slot ∧ Q.trace.AcceptAt (B 3).proposer k (B 3) ∧
+        Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B 3).proposer (Q.trace.time k) ∧
+        Q.trace.time k + Q.params.Δ ≤ Q.deadline ∧
+        (B 3).slot ≤ (B 0).slot + S.δt ∧
+        Q.query ≤ Q.params.toParams.slotTime (B 0).slot ∧
+        (∀ a : Fin 3, Anc (Q.trace.HonestBlocksAt
+          (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a.castSucc) (B a.succ)) ∧
+        ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
+          (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ)) :
+    Dynasty.FinalProgress S A V cfg C K := by
+  apply final_progress_of_capture S A V cfg C K
+  intro H M hM Q
+  obtain ⟨B, k, hpos, ha, hh, hbudget, hspan, hfresh, hpair, hsteps⟩ := anchors H M hM Q
+  have h23 := hpair 2
+  have h12 := (hpair 1).trans h23
+  have h03 := (hpair 0).trans h12
+  refine ⟨B 0, final_anchors_captured Q B k hpos ha hh hbudget ?_ hsteps hspan, hfresh⟩
+  rintro ⟨_ | _ | _ | _ | n, hn⟩
+  · exact h03
+  · exact h12
+  · exact h23
+  · exact .refl
+  · omega
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
 end
