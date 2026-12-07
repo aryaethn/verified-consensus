@@ -240,7 +240,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFlo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteAnchor"]
@@ -4020,7 +4021,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee",
@@ -4440,7 +4442,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalFacts"]
 reason = "Native consumption-time pair budgets supply the shared historical sleepy facts without later signer honesty. Exact source and target module only."
 
@@ -4473,7 +4476,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection"]
 reason = "Native historical attestation sources retain their actual provenance under observation-prefix truncation. Exact source and target module only."
 
@@ -4517,7 +4521,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalProvenance"]
 reason = "Native vote sources retain signing-time honesty through the shared historical provenance kernel."
 
@@ -4656,7 +4661,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFl
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOriginSupport"]
 reason = "The native same-slot case reuses the selected regular and optimistic origin supporters."
 
