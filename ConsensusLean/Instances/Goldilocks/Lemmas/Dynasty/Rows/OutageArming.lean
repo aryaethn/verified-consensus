@@ -22,8 +22,8 @@ On the native projected history and historical honest set, under the consumption
   `outageLockPremisesWith_of_arming`, with the native post-stop service and population counts, and
   the holders and opponents at the window end from `native_outage_population`.
 
-The selected FG quorum facts are the pair-budget ones (`pairSelectedQuorumFacts`); their cache
-budgets at the certificate reads, the crossings and the window numbers are inputs;
+The selected FG quorum facts are the pair-budget ones (`pairSelectedQuorumFacts`); the cache rows
+signed while honest are the native historical ones; the crossings and the window numbers are inputs;
 `native_outage_arming` also takes the holder and opponent facts. -/
 
 namespace Consensus.Goldilocks.Dynasty
@@ -107,24 +107,20 @@ theorem native_outage_arming {T b₀ a z : Time}
 
 /-- **The native selected lock premise package**: on the native run, from the outage network
 `[b₀, b₁)`, η-sleepy population and shifted committee participation, the window numbers and
-inequalities, an honest read `(i, T)`, and the cache budgets and crossings of the pair-budget
-selected quorum facts (`pairSelectedQuorumFacts`), which are inputs. The holders and opponents
-are the native ones at the window end (`native_outage_population`). -/
+inequalities, an honest read `(i, T)`, and the crossings, which are inputs. The cache rows signed
+while honest are the native historical ones (`native_sleepy_historicalFacts`). The holders and
+opponents are the native ones at the window end (`native_outage_population`). -/
 noncomputable def native_outageLockPremises
-    (cacheBudget : ∀ y i t d cfg Q root j,
-      0 ≤ t → (∀ k < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k ≤ t) →
-      run.2.key y ∉ run.2.faultyAt t → t ≤ d → d ≤ run.2.horizon →
-      (pairSelectedQuorumFacts S P run hn).Counted y i cfg Q root j →
-      (pairSelectedQuorumFacts S P run hn).CacheBudget cfg d)
     (crossing : ∀ y i t, 0 ≤ t → t ≤ run.2.horizon →
       (∀ k < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k ≤ t) →
       run.2.key y ∉ run.2.faultyAt t →
       let st := ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y i).fg
       ∀ W ∈ st.tree, ∀ j, 1 ≤ j → j < (st.σ W.root).h →
         ∃ E ∈ st.tree, st.Anc E W ∧ (st.σ E.root).h = j ∧ (st.σ E.root).Th = E.root ∧
-          ∃ cfg Q, (pairSelectedQuorumFacts S P run hn).Counted y i cfg Q E.root j ∧
-            ∀ v ∈ Q, ∃ X ∈ st.tree, st.Anc X W ∧
-              ∃ a ∈ X.fgPayload, a.val = v ∧ a.T = E.root)
+          ∃ X ∈ st.tree, ∃ a ∈ X.fgPayload, a.T = E.root ∧ ∃ k < i,
+            (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).SignAt a.val k a ∧
+            run.2.key a.val ∉ run.2.faultyAt
+              ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time k))
     {T b₀ b₁ a z : Time} {r : Nat}
     (hT0 : 0 ≤ T) (hTh : T ≤ run.2.horizon) (hsh : b₀ ≤ run.2.horizon)
     (hlag : T + (4 * (S.params (Model.pubOf run.1) hn).k + 6) *
@@ -224,7 +220,7 @@ noncomputable def native_outageLockPremises
     facts.acRun facts.coherent
     (native_committeeFacts S (fun n => (P n).toFGPolicy) run.2 hn hv hcol)
     hT0 hlag (fun _ _ hk => Simulation.projectedTrace_call_le_horizon S _ run.2 hn hv hk)
-    facts.store facts.sources (pairSelectedQuorumFacts S P run hn) cacheBudget
+    facts.store facts.sources (pairSelectedQuorumFacts S P run hn) facts.cacheSigned
     (fun y i t h0 h1 h2 h3 => crossing y i t h0 h1 h2 h3)
     (native_outage_sleepyService S (fun n => (P n).toFGPolicy) run.2 hn hv hcol hnet.1)
     (by rw [min_eq_left hsh] at hpre; exact hpre)

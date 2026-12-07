@@ -340,7 +340,7 @@ theorem state_of_sources_with {y : Fin sp.n} {i : Nat} {t : Time}
       Compatible (tr.HonestBlocksAt H) (tr.state y i).fg.J D.P) ∧
     (D.P ∈ (Node.frame (tr.state y i)).tree →
       (Node.frame (tr.state y i)).AncestorCandidate D.P) := by
-  have hrows := rows_sourced_with D ht0 hth ht hy hsrc
+  have hrows := rows_sourced_signed_with D y hth ht hsrc
   refine ⟨caches_compatible_with D ht0 hth ht hy ?_ hrows (fun _ h => h), ?_⟩
   · intro X hX hroot
     have hcache := D.geometry.cache y i t ht0 hth ht hy

@@ -93,24 +93,15 @@ theorem viable_at_vote_of_lo_at_with {i : Nat} (hinv : OutageLockInvWith D i)
       · exact he ▸ hHxt
       · exact (Anc.mem hPHx' he).1
     have hPh := (D.geometry.height y i (tr.time i) hd hh ht hy _ _ hPHx').1
-    have hsrc : HonestRowsSourcedBy tr H (fun S =>
-        Compatible (tr.HonestBlocksAt H) S D.P ∧ ∃ x k e', HVoteAt tr H x k e' ∧
-          e'.msg.slot ≤ q ∧ AC.VoteExtends (tr.HonestBlocksAt H) e'.msg S)
-        y i (tr.time i) := by
-      apply honestRowsSourcedBy_iff.mpr
-      intro W hW a ha hav
-      obtain ⟨S, hS, x, k, hx, hki, hSt, hST⟩ :=
-        honestRowsSourcedAt_iff.mp (rows_supported_at_with D hinv hy hc hs) W hW a ha hav
-      exact ⟨S, hS, isHonestSourceAt_iff.mpr
-        ⟨x, k, hx, fun k' hk' => D.hrun.time_mono (hk'.le.trans hki), hSt, hST⟩⟩
-    obtain ⟨E, hE, _, hEh, _, S, ⟨hSP, x', k', e'', hv', hs'', hext'⟩, hSs⟩ :=
+    have hsrc := rows_supported_at_with D hinv hy hc hs
+    obtain ⟨E, hE, _, hEh, _, s, hs0, hst, S, ⟨hSP, x', k', e'', hv', hs'', hext'⟩, hSs⟩ :=
       crossing_source_with D hd hh ht hy hsrc hX
         (j := (tr.state y i).fg.hmax - 1) (by omega) (by omega)
     obtain ⟨z, kz, hz, hkz, hSt, hST⟩ := isHonestSourceAt_iff.mp hSs
     obtain ⟨⟨E', hE', hEr, hES, _, _⟩, _⟩ :=
-      D.geometry.entry z kz (tr.time i) hd hh hkz hz S hSt
+      D.geometry.entry z kz s hs0 (hst.trans hh) hkz hz S hSt
     have subz : (tr.state z kz).fg.tree ⊆ tr.HonestBlocksAt H :=
-      fun Z hZ => ⟨z, kz, tr.time i, hd, hkz, hz, hZ⟩
+      fun Z hZ => ⟨z, kz, s, hs0, hkz, hz, hZ⟩
     have heq : E' = E := D.coherent.1 (subz hE') (sub hE) (hEr.trans hST)
     rw [heq] at hES
     have hESU := hES.mono subz
