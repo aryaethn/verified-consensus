@@ -147,7 +147,6 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
     ownProposalAt_honestProposal S policy Q.run.2 Q.hn ho (by rw [hBs]; exact hta)
   rw [hBs] at hti
   have hib : Q.trace.time i ≤ b := by
-    change Q.trace.time i ≤ b
     rw [show Q.trace.time i = Q.params.ts u from hti]; linarith
   have hzi : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i) :=
     hac.localRun.antitone (by rw [show Q.trace.time i = Q.params.ts u from hti]; linarith) hz
@@ -183,7 +182,7 @@ theorem final_post_drain_unanimous_of (Q : FinalQueryAt S A V cfg M) {a b : Time
   have hgu : AC.gbar Q.gst ≤ Q.params.ts u := by
     have h1 := Healing.lt_cutZ Q.params Q.gst
     have h2 : Q.params.ts m₀ ≤ Q.params.ts u := (AC.ts_le_iff Q.params).2 (by
-      have := hm₀; push_cast; omega)
+      have := hm₀; omega)
     linarith
   have hstartW : AC.gbar Q.gst + 2 * Q.params.Δ ≤ Q.params.ts ((u : Int) - 1) := by
     have h1 := Healing.lt_cutZ Q.params Q.gst
