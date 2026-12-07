@@ -364,6 +364,66 @@ theorem final_reports_of_reader_witnesses (Q : FinalQueryAt S A V cfg M)
 set_option backward.isDefEq.respectTransparency false in
 /-- Report rows are selected using the actual parent's installed quorum, not
 the stock numeric threshold. Row production, exact signing fields and causal
+delivery are independent suppliers, each preserving the same attestation; row
+production is asked only for the acquired reports, those in `Rep`. -/
+theorem final_anchor_rows_of_reporters (Q : FinalQueryAt S A V cfg M)
+    (Rep : Fin (Fintype.card V) → Nat → Blk Q.params → Prop)
+    {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d : Time}
+    (hbudget : selectedBudget Q.run.2
+      ((FGExecution.dynasty { Q.params.toParams.fg with
+        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+        (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+          Q.run.2 Q.hn).state p (kX + 1)).fg.chainState Pr.root)) d)
+    (hrep : ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      ∃ r C, Generic.ReportAt Q.trace z r C ∧ Q.trace.time r ≤ c ∧ Rep z r C)
+    (hrow : ∀ z r C, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Generic.ReportAt Q.trace z r C → Q.trace.time r ≤ c → Rep z r C →
+      ∃ j a, Q.trace.SignAt z j a ∧ Q.trace.time j ≤ c ∧ a.val = z ∧
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h ∧
+        a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th)
+    (hfields : ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+      a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h →
+      a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th →
+      a.timeout = false ∧
+        (((Q.trace.state p (kX + 1)).fg.σ Pr.root).previousHeightJustified →
+          (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J) ∈
+              ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending →
+          a.fin = some (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)))
+    (hdeliver : ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+      ∃ i < kX, Q.trace.ProcessAttAt p i a) :
+    ∃ ids : Finset (Fin (Fintype.card V)),
+      ((QuorumFamily.installed (Fintype.card V)).model
+        ((FGExecution.dynasty { Q.params.toParams.fg with
+          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+          (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+            Q.run.2 Q.hn).state p (kX + 1)).fg.chainState Pr.root))).Q ids ∧
+      ∀ v ∈ ids, ∃ a : FG.Att (Fintype.card V), a.val = v ∧
+        (∃ i < kX, Q.trace.ProcessAttAt p i a) ∧
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h ∧
+        a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th ∧ a.timeout = false ∧
+        (((Q.trace.state p (kX + 1)).fg.σ Pr.root).previousHeightJustified →
+          (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J) ∈
+              ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending →
+          a.fin = some (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)) := by
+  classical
+  refine ⟨Finset.univ.filter (fun z => Q.run.2.key z ∉ Q.run.2.faultyAt d),
+    selectedBudget_honest_supply Q.run.2 hbudget, ?_⟩
+  intro z hz
+  have honest := (Finset.mem_filter.mp hz).2
+  obtain ⟨r, C, hr, hrc, hrep'⟩ := hrep z honest
+  obtain ⟨j, a, hs, hjc, hav, hah, haT⟩ := hrow z r C honest hr hrc hrep'
+  obtain ⟨hat, haf⟩ := hfields z j a honest hs hjc hah haT
+  exact ⟨a, hav, hdeliver z j a honest hs hjc, hah, haT, hat, haf⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Report rows are selected using the actual parent's installed quorum, not
+the stock numeric threshold. Row production, exact signing fields and causal
 delivery are independent suppliers, each preserving the same attestation. -/
 theorem final_anchor_rows_of_reports (Q : FinalQueryAt S A V cfg M)
     {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d : Time}
@@ -408,16 +468,105 @@ theorem final_anchor_rows_of_reports (Q : FinalQueryAt S A V cfg M)
             ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J) ∈
               ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending →
           a.fin = some (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)) :=
+  final_anchor_rows_of_reporters Q (fun _ _ _ => True) hbudget
+    (fun z hz => let ⟨r, C, hr, hrc⟩ := hrep z hz; ⟨r, C, hr, hrc, trivial⟩)
+    (fun z r C hz hr hrc _ => hrow z r C hz hr hrc) hfields hdeliver
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The installed quorum uses each report's actual historical signature, once
+the signed rows' fields are known at the parent's actual self-naming entry;
+they are transported along equal-height ancestry, including pending
+predecessor finality. Report acquisition (the reports in `Rep`), exact target
+selection and causal delivery remain separate. -/
+theorem final_anchor_rows_of_entry_fields (Q : FinalQueryAt S A V cfg M)
+    (Rep : Fin (Fintype.card V) → Nat → Blk Q.params → Prop)
+    {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d hi : Time}
+    {t : Time} (ht : 0 ≤ t) (hti : t ≤ hi) (hpre : ∀ i < kX + 1, Q.trace.time i ≤ t)
+    (hp : Q.run.2.key p ∉ Q.run.2.faultyAt t)
+    (hPr : Pr ∈ (Q.trace.state p (kX + 1)).fg.tree)
+    (hbudget : selectedBudget Q.run.2
+      ((FGExecution.dynasty { Q.params.toParams.fg with
+        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+        (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+          Q.run.2 Q.hn).state p (kX + 1)).fg.chainState Pr.root)) d)
+    (hrep : ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      ∃ r C, Generic.ReportAt Q.trace z r C ∧ Q.trace.time r ≤ c ∧ Rep z r C)
+    (hrow : ∀ z r C, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Generic.ReportAt Q.trace z r C → Q.trace.time r ≤ c → Rep z r C →
+      ∃ j a, Q.trace.SignAt z j a ∧ Q.trace.time j ≤ c ∧ a.val = z ∧
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h ∧
+        a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th)
+    (hentry : ∀ T ∈ (Q.trace.state p (kX + 1)).fg.tree,
+      (Q.trace.state p (kX + 1)).fg.Anc T Pr →
+      ((Q.trace.state p (kX + 1)).fg.σ T.root).Th = T.root →
+      ((Q.trace.state p (kX + 1)).fg.σ T.root).h =
+        ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h →
+      ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+        Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ T.root).h → a.T = T.root →
+        a.timeout = false ∧
+          (((Q.trace.state p (kX + 1)).fg.σ T.root).previousHeightJustified →
+            (((Q.trace.state p (kX + 1)).fg.σ T.root).hj,
+              ((Q.trace.state p (kX + 1)).fg.σ T.root).J) ∈
+                ((Q.trace.state p (kX + 1)).fg.σ T.root).pending →
+            a.fin = some (((Q.trace.state p (kX + 1)).fg.σ T.root).hj,
+              ((Q.trace.state p (kX + 1)).fg.σ T.root).J)))
+    (hdeliver : ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+      ∃ i < kX, Q.trace.ProcessAttAt p i a) :
+    ∃ ids : Finset (Fin (Fintype.card V)),
+      ((QuorumFamily.installed (Fintype.card V)).model
+        ((FGExecution.dynasty { Q.params.toParams.fg with
+          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+          (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+            Q.run.2 Q.hn).state p (kX + 1)).fg.chainState Pr.root))).Q ids ∧
+      ∀ v ∈ ids, ∃ a : FG.Att (Fintype.card V), a.val = v ∧
+        (∃ i < kX, Q.trace.ProcessAttAt p i a) ∧
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h ∧
+        a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th ∧ a.timeout = false ∧
+        (((Q.trace.state p (kX + 1)).fg.σ Pr.root).previousHeightJustified →
+          (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J) ∈
+              ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending →
+          a.fin = some (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
             ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)) := by
-  classical
-  refine ⟨Finset.univ.filter (fun z => Q.run.2.key z ∉ Q.run.2.faultyAt d),
-    selectedBudget_honest_supply Q.run.2 hbudget, ?_⟩
-  intro z hz
-  have honest := (Finset.mem_filter.mp hz).2
-  obtain ⟨r, C, hr, hrc⟩ := hrep z honest
-  obtain ⟨j, a, hs, hjc, hav, hah, haT⟩ := hrow z r C honest hr hrc
-  obtain ⟨hat, haf⟩ := hfields z j a honest hs hjc hah haT
-  exact ⟨a, hav, hdeliver z j a honest hs hjc, hah, haT, hat, haf⟩
+  apply final_anchor_rows_of_reporters Q Rep hbudget hrep hrow ?_ hdeliver
+  intro z j a hz hs hjc hah haT
+  have hmono := Simulation.projectedTrace_time_mono S
+    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
+  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+    Q.run.2 Q.hn hi Q.valid Q.noCollision
+  obtain ⟨⟨T, hT, hTr, hTP, hTh, hTTh⟩, _⟩ :=
+    G.entry p (kX + 1) t ht hti hpre hp Pr hPr
+  have nativeAnc := hTP
+  have nativeHeight := hTh.symm
+  rw [projectedTrace_state, Simulation.project_eq] at nativeAnc nativeHeight
+  obtain ⟨hJ, hhj, hpending⟩ := native_entry_justification S
+    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn p (kX + 1)
+    nativeAnc nativeHeight
+  have projectedFields :
+      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J =
+        ((Q.trace.state p (kX + 1)).fg.σ T.root).J ∧
+      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj =
+        ((Q.trace.state p (kX + 1)).fg.σ T.root).hj ∧
+      ∀ pair ∈ ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending,
+        pair ∈ ((Q.trace.state p (kX + 1)).fg.σ T.root).pending := by
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact ⟨hJ, hhj, hpending⟩
+  obtain ⟨hJ, hhj, hpending⟩ := projectedFields
+  obtain ⟨hat, haf⟩ := hentry T hT hTP (hTTh.trans hTr.symm) hTh z j a hz hs hjc
+    (hah.trans hTh.symm) (haT.trans hTr.symm)
+  refine ⟨hat, fun hprev hpend => ?_⟩
+  have htprev : ((Q.trace.state p (kX + 1)).fg.σ T.root).previousHeightJustified := by
+    obtain ⟨hpos, heq⟩ := hprev
+    change 0 < ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj at hpos
+    change ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj + 1 =
+      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h at heq
+    exact ⟨hhj ▸ hpos, by rw [← hTh, hhj] at heq; exact heq⟩
+  have htp := hpending _ hpend
+  rw [hJ, hhj] at htp
+  simpa only [← hJ, ← hhj] using haf htprev htp
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The installed quorum uses each report's actual historical signature.
@@ -468,47 +617,18 @@ theorem final_high_anchor_rows_of_reports (Q : FinalQueryAt S A V cfg M)
             ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J) ∈
               ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending →
           a.fin = some (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
-            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)) := by
-  apply final_anchor_rows_of_reports Q hbudget hrep hrow ?_ hdeliver
-  intro z j a hz hs hjc hah haT
-  have hmono := Simulation.projectedTrace_time_mono S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
-  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
-    Q.run.2 Q.hn hi Q.valid Q.noCollision
-  obtain ⟨⟨T, hT, hTr, hTP, hTh, hTTh⟩, _⟩ :=
-    G.entry p (kX + 1) _ ht hti (fun q hq => hmono hq.le) hp Pr hPr
-  have nativeAnc := hTP
-  have nativeHeight := hTh.symm
-  rw [projectedTrace_state, Simulation.project_eq] at nativeAnc nativeHeight
-  obtain ⟨hJ, hhj, hpending⟩ := native_entry_justification S
-    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn p (kX + 1)
-    nativeAnc nativeHeight
-  have projectedFields :
-      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J =
-        ((Q.trace.state p (kX + 1)).fg.σ T.root).J ∧
-      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj =
-        ((Q.trace.state p (kX + 1)).fg.σ T.root).hj ∧
-      ∀ pair ∈ ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending,
-        pair ∈ ((Q.trace.state p (kX + 1)).fg.σ T.root).pending := by
-    rw [projectedTrace_state, Simulation.project_eq]
-    exact ⟨hJ, hhj, hpending⟩
-  obtain ⟨hJ, hhj, hpending⟩ := projectedFields
-  obtain ⟨hat, haf⟩ := final_high_reset_signed_row_fields Q hdl hz0 hzb hsnap hq
-    (fun hf => hz (Q.run.2.faultyAt_mono
-      ((max_le_max_left _ hjc).trans hcd) hf))
-    (hjc.trans hci) hs ht hti (fun q hq => hmono hq.le) hp hT
-    (hTTh.trans hTr.symm) (hah.trans hTh.symm) (hTh ▸ hhigh)
-    (haT.trans hTr.symm)
-  refine ⟨hat, fun hprev hpend => ?_⟩
-  have htprev : ((Q.trace.state p (kX + 1)).fg.σ T.root).previousHeightJustified := by
-    obtain ⟨hpos, heq⟩ := hprev
-    change 0 < ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj at hpos
-    change ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj + 1 =
-      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h at heq
-    exact ⟨hhj ▸ hpos, by rw [← hTh, hhj] at heq; exact heq⟩
-  have htp := hpending _ hpend
-  rw [hJ, hhj] at htp
-  simpa only [← hJ, ← hhj] using haf htprev htp
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)) :=
+  final_anchor_rows_of_entry_fields Q (fun _ _ _ => True) ht hti
+    (fun _ hq => Simulation.projectedTrace_time_mono S _ Q.run.2 Q.hn Q.valid hq.le) hp hPr hbudget
+    (fun z hz => let ⟨r, C, hr, hrc⟩ := hrep z hz; ⟨r, C, hr, hrc, trivial⟩)
+    (fun z r C hz hr hrc _ => hrow z r C hz hr hrc)
+    (fun _ hT _ hTe hTh _ _ _ hz hs hjc hah haT =>
+      final_high_reset_signed_row_fields Q hdl hz0 hzb hsnap hq
+        (fun hf => hz (Q.run.2.faultyAt_mono ((max_le_max_left _ hjc).trans hcd) hf))
+        (hjc.trans hci) hs ht hti
+        (fun _ hq => Simulation.projectedTrace_time_mono S _ Q.run.2 Q.hn Q.valid hq.le)
+        hp hT hTe hah (hTh ▸ hhigh) haT)
+    hdeliver
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The native reset signature supplies an actual earlier high origin; no
