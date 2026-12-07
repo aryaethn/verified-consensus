@@ -303,6 +303,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.AcceptanceUnique
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposal
@@ -318,7 +319,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetR
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposal
@@ -344,6 +348,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteProvenance
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Coverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACEmissionRelease
@@ -552,6 +557,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaw
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorumStock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyCommitteeCount
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyTransport
@@ -999,6 +1005,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Engine.Re
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Engine.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Engine.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Chain
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.CommitteeBounds
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Compare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Count
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Facts

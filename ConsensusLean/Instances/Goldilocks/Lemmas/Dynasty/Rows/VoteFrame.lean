@@ -48,7 +48,7 @@ theorem native_vote_frame_at {V : Type} [Fintype V] [DecidableEq V]
   intro s y i ℓ e hy hc hs hib B hBc hw
   apply SleepyKernel.vote_frame_of_sources facts hKB hsync hBK hy hc hs hib ?_
     (native_vote_frame_sources S (fun n => (P n).toFGPolicy) run.2 hn hv
-      proposer dg law run.2.horizon _ ini facts K hKB hBK hy hc hs hib) hBc hw
+      proposer dg law run.2.horizon _ ini facts K hKB hBK.twoK hy hc hs hib) hBc hw
   intro E hE W hW hEW hlt
   obtain ⟨Z, hZ, a, ha, hav, _, haT⟩ :=
     native_left_honest_row S P run hn hv hb y i _ (facts.run.time_nonneg i)
