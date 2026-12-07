@@ -359,6 +359,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "C
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
@@ -442,6 +443,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
@@ -461,6 +463,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccounta
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
@@ -517,6 +520,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeig
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -537,6 +541,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateRe
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedReport"]
@@ -554,6 +559,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedFinalTim
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedFrontier",
@@ -575,6 +581,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap"]
 reason = "Native reset and service composition use contract signing and release-gap bounds for timeout slack and signed-row delivery."
@@ -595,6 +602,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -685,6 +693,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrameBounds",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedFrontier",
@@ -848,6 +857,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFina
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -879,6 +889,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -924,6 +935,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInput
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
@@ -975,6 +987,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourc
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
@@ -995,6 +1008,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFramePersis
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -1012,6 +1026,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrig
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
@@ -1079,6 +1094,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePref
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -1117,6 +1133,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHeal
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -1149,6 +1166,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProp
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -1168,6 +1186,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConf
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -1187,6 +1206,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRepo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap"]
@@ -1203,6 +1223,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRepo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal"]
@@ -1236,6 +1257,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVote
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -1255,6 +1277,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVote
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCoverTiming",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
@@ -3462,6 +3485,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSourceCover"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift",
@@ -3507,6 +3531,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomai
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
@@ -3619,6 +3644,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedRe
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService"]
 reason = "Native reset rows reuse handler-parametric signing fields with explicit source and justification safety suppliers, without stock FG replay."
@@ -3630,6 +3656,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedRe
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedFrontier",
@@ -3640,7 +3667,8 @@ reason = "Native signing-cut justification uniqueness reuses selected accountabl
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedHeight",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight"]
 reason = "The native seed step instantiates the shared selected crossing proof with its actual registry-aware replay state."
 
@@ -3673,6 +3701,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHig
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedFrontier",
@@ -3752,6 +3781,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSourceCover"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalFacts"]
 reason = "Native consumption-time pair budgets supply the shared historical sleepy facts without later signer honesty. Exact source and target module only."
@@ -3767,7 +3797,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection"]
 reason = "Native historical attestation sources retain their actual provenance under observation-prefix truncation. Exact source and target module only."
 
@@ -3790,6 +3821,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSourceCover"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalProvenance"]
 reason = "Native vote sources retain signing-time honesty through the shared historical provenance kernel."
@@ -3851,7 +3883,8 @@ reason = "Compose native warm proposal and completed-renewal suppliers into fixe
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LockWriter",
@@ -3881,7 +3914,8 @@ reason = "Native historical crossing and cache rows instantiate actual held-bloc
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime"]
 reason = "The native reset proposal floor states its cover input over the shared healed-member\nfamily and places write labels with the shared label-timing kernel. Exact source and targets\nonly."
@@ -3899,7 +3933,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.ParentStop"]
 reason = "The AC-window old-child kernel reuses the shared stopped-walk exclusion instead of duplicating its majority argument. Exact source and target only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs"]
 reason = "Native post-drain report classification retains the cut-indexed healed-member contract without stock FG replay. Exact source and target only."
 
@@ -3912,7 +3947,8 @@ reason = "The native same-slot case reuses the selected regular and optimistic o
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedPassage",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAnchorRows"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteAnchor"]
