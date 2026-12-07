@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPayload
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockOrigin
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTickPrefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledOwnProposal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalOrigin
 
 public section
 
@@ -266,9 +267,8 @@ theorem projectedTrace_block_call_ownProposalAt (hv : rho.ExecutionValid)
   obtain ⟨q, hq, ht, hp, _⟩ := block_call_ownProposalAt_source S P rho hn hv hcol hc hy hh
   exact ⟨q, hq, ht, hp⟩
 
-/-- Block unforgeability uses actual native own-block cuts. Across engine
-events the publication precedes processing; in the same event the call is
-already the proposer's own noninitial cut, including on refusal. -/
+/-- Block unforgeability uses the actual accepted own source, including
+when a later call in the same engine event refuses the block. -/
 theorem projectedTrace_block_unforgeable (hv : rho.ExecutionValid)
     (hcol : ¬ rho.HashCollision)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
@@ -282,7 +282,7 @@ theorem projectedTrace_block_unforgeable (hv : rho.ExecutionValid)
   have hcn := (projectedTrace_callAt S P rho hn _ _ _).mp hc
   obtain ⟨i, r, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
   have hat := nativeTrace_at S P rho hn he hg
-  obtain ⟨l, _, _, _, _, hC, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp hown
+  obtain ⟨l, hQ, hl, _, _, hC, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp hown
   have hCn := (projectedTrace_callAt S P rho hn _ _ _).mp hC
   obtain ⟨a, b, f, ha, hf, hq, _⟩ := nativeTrace_origin S P rho hn hCn.2
   have hqat := nativeTrace_at S P rho hn ha hf
@@ -303,26 +303,38 @@ theorem projectedTrace_block_unforgeable (hv : rho.ExecutionValid)
       rw [← hcn.1, hnode]
       exact rho.key.symm_apply_apply _
     subst y
-    refine ⟨k, le_rfl, ⟨acc, hc⟩, ?_⟩
     have hpublic : (S.params (pubOf E) hn).toParams.IsPublic
         ((S.params (pubOf E) hn).ts B.slot) := by
       exact ⟨4 * (B.slot : Int), by simp only [AC.ACParams.ts]; ring⟩
-    rw [projectedTrace_pos, hk, hat.2.2.2.1]
-    simp only [nativeSegmentStart_eq, he, hpublic, ite_true, Nat.sub_zero]
-    intro hr
-    subst r
-    have htick := (nativeTickQuery_first_call S P rho hn hv
-      (y := B.proposer) (j := nativeCutMap S P rho hn a)
-      (t := (S.params (pubOf E) hn).ts B.slot)
-      (due := S.sign (pubOf E) B.proposer ((S.params (pubOf E) hn).ts B.slot))
-      (i := a) ((nativeTickQuery_iff S P rho hn _ _ _ _ _).mpr
-        ⟨hsource, rfl, ?_, rfl⟩))
-    · obtain ⟨l, hl, _, _⟩ := htick
-      have hlabel := ((nativeACTrace_callAt S P rho hn _ _ _).mp hl).2
-      rw [Nat.add_zero] at hk
-      rw [← hk, hcn.2] at hlabel
-      cases hlabel
-    · exact (S.params (pubOf E) hn).toParams.slotTime_public B.slot
+    have hbpos : 0 < b := by
+      rw [projectedTrace_pos, hq, hqat.2.2.2.1] at hp
+      omega
+    have hQn := (projectedTrace_callAt S P rho hn _ _ _).mp hQ
+    obtain ⟨c, d, f, hf0, hd, hq0, _⟩ := nativeTrace_origin S P rho hn hQn.2
+    have hca : c = a := by
+      rcases lt_trichotomy c a with h | h | h
+      · have hlen : d < (nativeEventAddresses S P rho hn c).length := by
+          rw [nativeEventAddresses_length S P rho hn hf0]
+          exact (List.getElem?_eq_some_iff.mp hd).1
+        have := nativeIndex_lt S P rho hn (l := 0) h hlen
+        omega
+      · exact h
+      · have hlen : b < (nativeEventAddresses S P rho hn a).length := by
+          rw [nativeEventAddresses_length S P rho hn ha]
+          exact (List.getElem?_eq_some_iff.mp hf).1
+        have := nativeIndex_lt S P rho hn (l := d) h hlen
+        omega
+    subst c
+    have hfe : f = .tick (rho.key B.proposer) ((S.params (pubOf E) hn).ts B.slot) :=
+      Option.some.inj (hf0.symm.trans he)
+    subst f
+    have hqt := nativeTrace_at S P rho hn hf0 hd
+    have hsame : (nativeTrace S P rho hn).event k = (nativeTrace S P rho hn).event q := by
+      rw [hk, hat.2.2.1, hq0, hqt.2.2.1]
+      simp only [nativeSegmentStart_eq, he, hpublic, ite_true]
+    have hlt := Dynasty.nativeTrace_proposal_before_fg_block_same_event S P rho hn hv
+      hcn hQn hl hsame
+    exact ⟨q + 1, by omega, ⟨true, hC⟩, hp⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
