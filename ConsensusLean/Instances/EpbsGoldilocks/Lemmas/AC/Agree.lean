@@ -14,7 +14,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # Agreement at a HEAD cast -/
 
-set_option linter.style.longFile 1900
+set_option linter.style.longFile 1800
 
 public section
 

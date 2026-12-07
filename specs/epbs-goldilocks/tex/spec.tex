@@ -137,6 +137,7 @@ window $[t_s,t_s+2\Delta]$ for the beacon or $[t_{s+1},t_{s+1}+2\Delta]$ for
 FULL: the reader is awake throughout and its last restart, if any, is no later
 than the start of the slot preceding the batch.
 Saved results, the record and locks refer to refined nodes, not just roots.
+The regular slow and fast tests exclude only genesis PENDING, so they can lock genesis EMPTY.
 
 \section{Builder and payment}
 For $N>0$ assigned C1 seats, release at $R=\lceil3N/5\rceil$ distinct
