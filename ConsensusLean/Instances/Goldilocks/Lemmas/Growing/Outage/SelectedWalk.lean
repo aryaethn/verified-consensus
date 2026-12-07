@@ -21,13 +21,13 @@ namespace Consensus.Goldilocks.Compose.Growing
 
 open AC (ACParams Payload Vote)
 
-variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
+variable {sp : ACParams}
   {law : OnBlockLaw sp.toParams (Payload sp.n)}
   {labels : RunTrace.EventLabels (goldilocksNode sp)} {horizon : Time}
   {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)} {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {ini : Fin sp.n → (goldilocksNode sp).State}
-  (D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini)
+  (D : OutageLockPremisesWith law labels horizon tr H proposer dg ini)
 
 include D
 
