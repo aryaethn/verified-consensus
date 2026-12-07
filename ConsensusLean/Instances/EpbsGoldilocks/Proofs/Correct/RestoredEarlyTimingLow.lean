@@ -102,10 +102,12 @@ private theorem walk_head_below_viable {sp : Goldilocks.AC.ACParams} {A : State 
     dsimp only
     refine headWalk_stop_of _ _ _ _ _ _ _ Q ?_ _ _ _ (hQa _)
     intro C hC hd
-    refine ofDom ?_ hC rfl hd.1
-    split
-    · exact subset_rfl
-    · exact fun _ h => h.1
+    rcases hd.1 with ⟨hd, -⟩ | ⟨-, -, -, hd⟩
+    · refine ofDom ?_ hC rfl hd
+      split
+      · exact subset_rfl
+      · exact fun _ h => h.1
+    · exact ofDom subset_rfl hC rfl hd
   obtain ⟨C, ⟨hC, hCW⟩, hCr⟩ := hstop
   rw [beacon_of_root sp hinj hC hCr]
   exact hCW
