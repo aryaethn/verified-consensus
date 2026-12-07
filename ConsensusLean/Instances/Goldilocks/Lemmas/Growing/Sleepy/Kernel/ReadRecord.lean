@@ -45,8 +45,8 @@ theorem read_eq_record_at_with
         (R ∈ (Node.frame (tr.state y i)).viableTree (Node.frame (tr.state y i)).tree ∧
           ∀ z q e, HVoteAt tr H z q e → tr.time q ≤ t → e.msg.slot = L →
             AC.VoteExtends (tr.HonestBlocksAt H) e.msg R)))
-    {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K)
-    (hBK : CommitteeBoundsFrom tr H K 0 b) :
+    {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K) {σ₀ : Nat} (hσ₀ : σ₀ ≤ L)
+    (hBK : CommitteeBoundsFrom tr H K σ₀ b) :
     Regimes.readAfter tr y i t =
       (AC.lookup (Node.frame (tr.state y i))
         (tr.state y i).ac.latestConfirmed).getD (tr.state y i).fg.F := by
@@ -55,7 +55,7 @@ theorem read_eq_record_at_with
   exact Generic.selected_read_eq_record_of_current_votes_at store sources run.toLocalRun
     calendar hac ht htb hy hrp hw hj hfirst hsync hcatch hL ha
     arms
-    hKB hLt (hBK.slotK L t (Nat.zero_le _) hLt htb hwin.2.le)
+    hKB hLt (hBK.slotK L t hσ₀ hLt htb hwin.2.le)
 
 /-- Whole-record equality uses the invariant's actual record sources, rather
 than an additional per-record premise. The latest-view count is charged at the
@@ -91,7 +91,7 @@ theorem read_eq_record_at
         (tr.state y i).ac.latestConfirmed).getD (tr.state y i).fg.F :=
   read_eq_record_at_with run calendar hac store sources ht htb hy hrp hw hj hfirst hsync
     hcatch hL ha (fun _ hR => record_sources_at run hac hU store hinv ht htb hrp.1 hy hL hR)
-    hKB hBK
+    hKB (Nat.zero_le L) hBK
 
 /-- Startup reads already equal the effective record: a negative latest label
 has no older natural-labelled origin, so the record lies below the anchor. -/

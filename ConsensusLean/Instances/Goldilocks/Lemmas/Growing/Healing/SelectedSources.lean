@@ -573,32 +573,8 @@ theorem selected_effective_record_of_interval_at
     (hO : Anc (tr.HonestBlocksAt H) O ((AC.lookup (Node.frame (tr.state y i))
       (tr.state y i).ac.latestConfirmed).getD (tr.state y i).fg.F)) :
     Anc (tr.HonestBlocksAt H) O ((AC.lookup (Node.frame (tr.state y j))
-      (tr.state y j).ac.latestConfirmed).getD (tr.state y j).fg.F) := by
-  have sub : ∀ q ≤ j, (Node.frame (tr.state y q)).tree ⊆ tr.HonestBlocksAt H := by
-    intro q hq W hW
-    exact ⟨y, q, t, ht, fun k hk => hle k (by omega), hy, hW.1⟩
-  have step : ∀ q, i ≤ q → q ≤ j → Anc (tr.HonestBlocksAt H) O
-      ((AC.lookup (Node.frame (tr.state y q)) (tr.state y q).ac.latestConfirmed).getD
-        (tr.state y q).fg.F) := by
-    intro q hiq
-    induction q, hiq using Nat.le_induction with
-    | base => exact fun _ => hO
-    | succ q hiq ih =>
-      intro hqj
-      have hq : q ≤ j := by omega
-      have hpre : ∀ k < q, tr.time k ≤ t := fun k hk => hle k (by omega)
-      have hpost : ∀ k < q + 1, tr.time k ≤ t := fun k hk => hle k (by omega)
-      rcases hint.step q hiq (by omega) with ⟨New, hw, hnew, hF⟩ | hreset
-      · have hwritten := Obligations.effective_record_writes_of_compatible hU
-          (G.frameOK y q t ht htb hpre hy) (sub q hq) hw hnew (ih hq)
-        apply Obligations.effective_record_frame_of_compatible hU
-          (G.frameOK y (q + 1) t ht htb hpost hy) (sub q hq) (sub (q + 1) hqj)
-          (G.F_mono y (q + 1) t ht htb hpost hy q (Nat.le_succ q)) hF ?_ hwritten
-        intro C hC hFC
-        have hC' := G.tree_mono y (q + 1) t ht htb hpost hy q (Nat.le_succ q) hC.1
-        exact ⟨hC', G.lift_anc y (q + 1) t ht htb hpost hy _ C hFC hC'⟩
-      · exact hreset
-  exact step j hij le_rfl
+      (tr.state y j).ac.latestConfirmed).getD (tr.state y j).fg.F) :=
+  Obligations.Growing.effective_record_of_interval_atWith G hU ht htb hle hy hij hint hO
 
 /-- A viable held descendant places a target in the actual frozen vote domain.
 Only native AC ancestor closure is used, not a stock FG projection. -/
