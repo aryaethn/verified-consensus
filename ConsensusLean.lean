@@ -1677,3 +1677,5 @@ public import ConsensusLean.Spec.Shape.ProgressFit
 public import ConsensusLean.Spec.Shape.Run
 public import ConsensusLean.Spec.Shape.Shape
 public import ConsensusLean.Statements.Review
+
+set_option linter.style.longFile 0  -- generated import-only root: length grows with the library

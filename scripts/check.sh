@@ -463,6 +463,11 @@ step_build() {  # default targets + BUILD_EXTRA; --changed: BUILD_TARGETS only
   set +e
   local rc=0 nb=() strict=() loose=() t
   ((no_build)) && nb=(--no-build)
+  # Lake rewrites .trace and .hash files in place but replaces outputs by unlink and relink, so a build
+  # directory copied with hard links (cp -al) shares its traces with another tree: a build there makes a trace
+  # here name new outputs while the local .olean stays the old one, and Lake trusts a trace whose input hash
+  # matches. Unlink such traces first (Lake re-fetches those modules); after the build, fail on any mismatch.
+  python3 -I scripts/check-lake-artifacts.py --fix | tail -2 || rc=1
   if [[ "$mode" == changed ]]; then
     build_strict "${nb[@]}" "${BUILD_TARGETS[@]}" || rc=1
   else
@@ -473,6 +478,35 @@ step_build() {  # default targets + BUILD_EXTRA; --changed: BUILD_TARGETS only
     ((${#strict[@]} == 0)) || build_strict "${nb[@]}" "${strict[@]}" || rc=1
     ((${#loose[@]} == 0)) || lake build "${nb[@]}" "${loose[@]}" || rc=1
   fi
+  # Require only modules selected by this build, not historical cache-only traces outside its cone.
+  if [[ "$mode" == changed ]]; then
+    printf '%s\n' "${CONE[@]}" >"$WORK/required-modules.txt"
+  else
+    python3 -I - "${DEFAULT_LIBS[@]}" "${BUILD_EXTRA[@]}" >"$WORK/required-modules.txt" <<'PY'
+import pathlib, sys, tomllib
+cfg = tomllib.load(open("lakefile.toml", "rb"))
+targets, modules = set(sys.argv[1:]), set()
+for lib in cfg.get("lean_lib", []):
+    if lib["name"] not in targets:
+        continue
+    src = pathlib.Path(lib.get("srcDir", "."))
+    for root in lib.get("roots", [lib["name"]]):
+        modules.add(root)
+    for glob in lib.get("globs", []):
+        prefix = glob.removesuffix(".*").removesuffix(".+")
+        if prefix == glob:
+            modules.add(glob)
+        else:
+            modules.update(".".join(p.relative_to(src).with_suffix("").parts)
+                           for p in (src / prefix.replace(".", "/")).rglob("*.lean"))
+for exe in cfg.get("lean_exe", []):
+    if exe["name"] in targets:
+        modules.add(exe.get("root", exe["name"]))
+print("\n".join(sorted(modules)))
+PY
+    [[ $? -eq 0 ]] || rc=1
+  fi
+  python3 -I scripts/check-lake-artifacts.py --required-modules "$WORK/required-modules.txt" || rc=1
   set -e
   return "$rc"
 }
@@ -1634,6 +1668,7 @@ run_step "0 pins (toolchain + dependencies = scripts/pins.toml)" step_pins
 run_selftest "0 pins self-test (fixtures/pins-*)" selftest_pins
 run_selftest "0 check driver self-test (result states and stale-output refusal)" python3 -I scripts/test_check_driver.py
 run_selftest "0 build restoration self-test (optional restore and failure preservation)" python3 -I scripts/test_restore_build.py
+run_selftest "0 Lake artifact self-test (SHARED, STALE, MISSING, clean and repair)" python3 -I scripts/fixtures/lake-artifacts/test_verdicts.py
 run_selftest "0 landing cancellation self-test (local Git remotes)" python3 -I scripts/test_push_main.py
 run_selftest "0 commit email allowlist self-test (throwaway repositories)" python3 -I scripts/test_check_commit_emails.py
 run_selftest "0 report-only build timing self-test" python3 -I scripts/test_build_timing.py
