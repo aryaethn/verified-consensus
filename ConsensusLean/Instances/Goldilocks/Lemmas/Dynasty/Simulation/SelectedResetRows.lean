@@ -70,13 +70,13 @@ end Consensus.Goldilocks.Dynasty.Simulation
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Equal-height justifications at a bounded honest signing cut agree before
 reset construction. Selected certificate budgets and held-row safety discharge
 the accountable-safety kernel without any healed-source premise. -/
-theorem final_signing_justified_roots_eq (Q : FinalQueryAt S A V cfg M)
+theorem final_signing_justified_roots_eq (Q : HealthyQueryAt S A V cfg M cap)
     {z : Fin (Fintype.card V)} {j : Nat}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j))
     (hjb : Q.trace.time j ≤ Q.deadline)

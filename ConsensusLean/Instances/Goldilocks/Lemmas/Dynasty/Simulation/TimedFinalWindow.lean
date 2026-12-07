@@ -33,7 +33,7 @@ theorem final_anchor_processed (Q : FinalQueryAt S A V cfg M)
     have hmem := hh.1
     rw [Q.mem_keys] at hmem
     rwa [min_eq_left hhor] at hmem
-  have hq := final_query_after_ready Q
+  have hq := final_query_after_ready Q.toHealthyQueryAt
   change max (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0 ≤ Q.query at hq
   have hΔ := Q.run.1.ΔAC_pos
   have hg := le_max_left Q.gst 0
@@ -99,7 +99,7 @@ theorem final_anchor_admitted (Q : FinalQueryAt S A V cfg M)
     have hmem := hh.1
     rw [Q.mem_keys] at hmem
     rwa [min_eq_left hhor] at hmem
-  have hq := final_query_after_ready Q
+  have hq := final_query_after_ready Q.toHealthyQueryAt
   change max (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0 ≤ Q.query at hq
   have hΔ := Q.run.1.ΔAC_pos
   have hq' := (le_max_left (max Q.gst 0 + 19 * Q.run.1.ΔAC + 1) 0).trans hq

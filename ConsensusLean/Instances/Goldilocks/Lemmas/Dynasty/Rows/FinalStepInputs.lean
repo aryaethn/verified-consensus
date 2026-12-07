@@ -13,12 +13,12 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A held child's replay supplies the observation budget for its installed
 predecessor pair, without requiring a counted certificate at that pair. -/
-theorem final_predecessor_budget (Q : FinalQueryAt S A V cfg M)
+theorem final_predecessor_budget (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {i : Nat} {t b : Time} {B X : Blk Q.params}
     (ht : 0 ≤ t) (hprefix : ∀ q < i, Q.trace.time q ≤ t)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
@@ -72,7 +72,7 @@ theorem final_predecessor_budget (Q : FinalQueryAt S A V cfg M)
 
 /-- An honest proposal observation has an earlier successful own source with
 the same stored view, even when the observed caller refuses a duplicate. -/
-theorem final_honest_proposal_source (Q : FinalQueryAt S A V cfg M)
+theorem final_honest_proposal_source (Q : HealthyQueryAt S A V cfg M cap)
     {u : Nat} {z : Fin (Fintype.card V)} {k : Nat} {B : Blk Q.params}
     (hp : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -114,7 +114,7 @@ theorem final_honest_proposal_source (Q : FinalQueryAt S A V cfg M)
 
 /-- Native own-round placement discharges shared replay views and predecessor
 budget. Warm ancestry and the processed rows remain explicit suppliers. -/
-theorem final_own_proposal_round (Q : FinalQueryAt S A V cfg M)
+theorem final_own_proposal_round (Q : HealthyQueryAt S A V cfg M cap)
     {z p : Fin (Fintype.card V)} {kB q k u x follow : Nat}
     {B X : Blk Q.params}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)

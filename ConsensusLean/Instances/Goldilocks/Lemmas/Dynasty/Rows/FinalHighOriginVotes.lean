@@ -23,12 +23,12 @@ query's deadline, from the deep cover (`InQuarantine` or `HighSourceCover`). -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query has a positive committee and an actual first cut after `c_z`
 before its deadline. -/
-theorem final_cutZ_snapshot (Q : FinalQueryAt S A V cfg M) :
+theorem final_cutZ_snapshot (Q : HealthyQueryAt S A V cfg M cap) :
     0 < Q.params.committeeSize ∧ 0 ≤ Healing.cutZ Q.params.toParams Q.gst ∧
       Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline ∧
       ∃ c, Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst) := by
@@ -40,13 +40,8 @@ theorem final_cutZ_snapshot (Q : FinalQueryAt S A V cfg M) :
   have hΔ := Q.params.toParams.hΔ
   have hdl : Healing.cutZ Q.params.toParams Q.gst + 6 * Q.params.Δ ≤ Q.deadline := by
     have hs := final_query_after_ready Q
-    have hd := Q.latency_bounded
     have hb : Q.start ≤ Q.query := (le_max_left Q.start 0).trans hs
-    have hq : Q.query ≤ Q.deadline := by
-      have hn : (0 : Time) ≤
-          ((goldilocksContract A (contract_coefficients S A)).params.latency
-            .final Q.index : Nat) := Nat.cast_nonneg _
-      nlinarith [Q.run.1.ΔAC_pos]
+    have hq : Q.query ≤ Q.deadline := Q.query_deadline
     change AC.gbar Q.gst + 19 * Q.run.1.ΔAC + 1 ≤ Q.query at hb
     change Healing.cutZ Q.params.toParams Q.gst ≤ AC.gbar Q.gst + 12 * Q.run.1.ΔAC at hz
     change _ + 6 * Q.run.1.ΔAC ≤ _
@@ -91,7 +86,7 @@ theorem final_cutZ_snapshot (Q : FinalQueryAt S A V cfg M) :
 set_option backward.isDefEq.respectTransparency false in
 /-- R2: an honest cast of a later label extends each bounded high origin. Inside
 the deep quarantine by bounded native induction; under the cover by S2. -/
-private theorem final_origin_votes (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem final_origin_votes (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline) :
@@ -113,7 +108,7 @@ private theorem final_origin_votes (Q : FinalQueryAt S A V cfg M) {a : Time}
 set_option backward.isDefEq.respectTransparency false in
 /-- R1: bounded high origins are pairwise compatible. Inside the deep quarantine
 by the selected origin comparison with R2; under the cover by S1. -/
-private theorem final_origins_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem final_origins_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -176,7 +171,7 @@ set_option backward.isDefEq.respectTransparency false in
 cast of a later label extends each high origin written by `Q.deadline` (R2), and any two
 such origins are compatible (R1). Inside the deep quarantine both follow from the bounded
 native induction; under the high-source cover from S2 and S1. -/
-theorem final_high_origin_votes_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_high_origin_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline) :
@@ -202,7 +197,7 @@ theorem final_high_origin_votes_of_cover (Q : FinalQueryAt S A V cfg M) {a : Tim
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A bounded reset in quarantine has the slot floor required by healed-source votes. -/
-theorem final_reset_slot_floor (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_reset_slot_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (reset : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hab : a ≤ Q.deadline)

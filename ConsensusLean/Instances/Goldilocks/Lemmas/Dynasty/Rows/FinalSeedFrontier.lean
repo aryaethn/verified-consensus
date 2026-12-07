@@ -23,13 +23,13 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The reset's healed family has both frontier rows throughout the seed interval.
 Admission supplies quarantine only through the drain window, not the run horizon.
 The original projected trace and historical honest-block universe are retained. -/
-theorem final_seed_frontier (Q : FinalQueryAt S A V cfg M) {a T : Time}
+theorem final_seed_frontier (Q : HealthyQueryAt S A V cfg M cap) {a T : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline)

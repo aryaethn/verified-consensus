@@ -24,11 +24,11 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Every healed source written by the deadline is extended by a later honest cast. -/
-theorem final_healed_votes_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_healed_votes_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline)
     (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
@@ -104,7 +104,7 @@ theorem final_healed_votes_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Healed sources written by the deadline are compatible, also inside quarantine. -/
-theorem final_healed_compatible_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_healed_compatible_of_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ Q.deadline)
     (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))

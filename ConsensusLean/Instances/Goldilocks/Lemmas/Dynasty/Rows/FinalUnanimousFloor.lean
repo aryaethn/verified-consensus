@@ -27,11 +27,11 @@ actual honest supporter of its raw write. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Some honest member of the slot-`u` committee votes at slot `u` by `ts u + Δ`. -/
-private theorem final_honest_slot_vote (Q : FinalQueryAt S A V cfg M) {u : Nat}
+private theorem final_honest_slot_vote (Q : HealthyQueryAt S A V cfg M cap) {u : Nat}
     (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
     (hub : Q.params.ts u + Q.params.Δ ≤ Q.deadline) :
     ∃ w j e, Q.run.2.key w ∉ Q.run.2.faultyAt (Q.trace.time j) ∧
@@ -88,7 +88,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A bounded honest result (with `D` below its block) or optimistic write of label `u`, after
 `c_z`, is below the head of a unanimous honest slot `u`: an actual honest supporter of the write
 votes at slot `u` by the deadline, and its head is the unanimous head. -/
-private theorem final_same_slot_below_unanimous (Q : FinalQueryAt S A V cfg M)
+private theorem final_same_slot_below_unanimous (Q : HealthyQueryAt S A V cfg M cap)
     {u : Nat} {P : Blk Q.params} (hP : P ∈ (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})))
     (hun : ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
@@ -148,7 +148,7 @@ private theorem final_same_slot_below_unanimous (Q : FinalQueryAt S A V cfg M)
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest fast or slow lock write of block `D` is an optimistic write of `D`, or a result
 whose block is above `D`. -/
-private theorem final_lock_same_slot_source (Q : FinalQueryAt S A V cfg M)
+private theorem final_lock_same_slot_source (Q : HealthyQueryAt S A V cfg M cap)
     {x : Fin (Fintype.card V)} {r u : Nat} {D : Blk Q.params}
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time r))
     (hlock : (∃ CV, AC.FastLockAt Q.trace.projAC x r u D CV) ∨
@@ -178,7 +178,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Every bounded high origin written before slot `u + 1` is below the head of a
 unanimous honest slot `u`: an older label through a surviving slot-`u` voter (R2), the label
 `u` through an actual honest supporter of its raw fast-lock write. -/
-theorem final_high_origin_below_unanimous (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_high_origin_below_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -247,7 +247,7 @@ set_option backward.isDefEq.respectTransparency false in
 below `u + 1` is below the head of a unanimous honest slot `u`: an older label by S2 against a
 surviving slot-`u` voter, the label `u` through an actual honest supporter of its write, after
 `c_z` by the reset seed. -/
-private theorem final_healed_below_unanimous (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem final_healed_below_unanimous (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hc : Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
@@ -337,7 +337,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Every high origin written before an honest slot-`u + 1` cast, with a label below `u + 1`,
 is below the head of a unanimous honest slot `u`, by `final_high_origin_below_unanimous`: the
 write is before `ts (u + 1)`, as the cast is by `ts (u + 1) + Δ`. -/
-private theorem final_unanimous_origin_bound (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem final_unanimous_origin_bound (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -408,7 +408,7 @@ its finalized block below the head `P` of a unanimous honest slot `u`, and `P` i
 voter's store when held there. Earlier high origins pass below `P` by
 `final_high_origin_below_unanimous`; under the cover, earlier healed members by S2 or their
 same-slot supporters. -/
-theorem final_unanimous_voter_floor (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_unanimous_voter_floor (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

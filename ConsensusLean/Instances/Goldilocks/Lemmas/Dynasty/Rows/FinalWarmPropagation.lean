@@ -29,11 +29,11 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 /-- Resolved honest votes supply confirmation and fast selection extending
 the common floor. No lock compatibility is needed until the veto check. -/
-theorem final_renewal_selection (Q : FinalQueryAt S A V cfg M)
+theorem final_renewal_selection (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {j r : Nat} {B : Blk Q.params}
     {ell : ACLabel (goldilocksNode Q.params)}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
@@ -176,7 +176,7 @@ theorem final_renewal_selection (Q : FinalQueryAt S A V cfg M)
 
 /-- A warm honest proposal supplies both selections at an actual honest update.
 The final query supplies the regime and all counted observation budgets. -/
-theorem final_warm_update_selection (Q : FinalQueryAt S A V cfg M)
+theorem final_warm_update_selection (Q : HealthyQueryAt S A V cfg M cap)
     {s₀ u k : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -216,7 +216,7 @@ theorem final_warm_update_selection (Q : FinalQueryAt S A V cfg M)
 
 /-- Warm proposal geometry holds at the supplied update, not merely at an
 existentially chosen update with the same clock. -/
-theorem final_warm_renewal_frame_at (Q : FinalQueryAt S A V cfg M)
+theorem final_warm_renewal_frame_at (Q : HealthyQueryAt S A V cfg M cap)
     {s₀ u k r : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -267,7 +267,7 @@ theorem final_warm_renewal_frame_at (Q : FinalQueryAt S A V cfg M)
 
 /-- Every completed warm renewal holds the original proposal as a viable
 head. Later selections may extend it rather than equal it. -/
-theorem final_warm_renewal_frame (Q : FinalQueryAt S A V cfg M)
+theorem final_warm_renewal_frame (Q : HealthyQueryAt S A V cfg M cap)
     {s₀ u k r : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -308,7 +308,7 @@ theorem final_warm_renewal_frame (Q : FinalQueryAt S A V cfg M)
 
 /-- Every warm honest reader has the boundary update, holding the proposal as
 a viable head with both selections resolved to it. Lock veto is separate. -/
-theorem final_warm_boundary_update (Q : FinalQueryAt S A V cfg M)
+theorem final_warm_boundary_update (Q : HealthyQueryAt S A V cfg M cap)
     {s₀ u k : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -343,7 +343,7 @@ theorem final_warm_boundary_update (Q : FinalQueryAt S A V cfg M)
 
 /-- A warm honest proposal is not vetoed at the boundary update. The warm
 window covers the next-slot optimistic origins, not only the target slot. -/
-theorem final_warm_update_no_veto (Q : FinalQueryAt S A V cfg M)
+theorem final_warm_update_no_veto (Q : HealthyQueryAt S A V cfg M cap)
     {s₀ u k : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
     {m : Nat} {top : Prop} {J : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
@@ -397,7 +397,7 @@ tick of `B`'s proposer supplies the early viable call, and warm unanimity makes
 every honest slot-`(u + 1)` vote extend `B`. Health supplies the fault and
 vote-committee bounds up to `hi ≤ Q.deadline` and excludes in-horizon restarts
 after GST. The frame window and the warm proposal stay inputs. -/
-theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
+theorem final_warm_parent_of_early_call (Q : HealthyQueryAt S A V cfg M cap)
     {lo hi : Time} {m s₀ u x : Nat} {top : Prop} {J B X : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
     (win : Generic.FrameWindow Q.trace
@@ -493,7 +493,7 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
 
 /-- A warm proposal is extended by every later honest vote before the cutoff.
 The native early-call induction supplies every successor slot. -/
-theorem final_warm_later_votes_extend (Q : FinalQueryAt S A V cfg M)
+theorem final_warm_later_votes_extend (Q : HealthyQueryAt S A V cfg M cap)
     {lo hi : Time} {m s₀ u k : Nat} {top : Prop} {J B : Blk Q.params}
     {z : Fin (Fintype.card V)}
     (hdl : hi ≤ Q.deadline)
@@ -565,7 +565,7 @@ theorem final_warm_later_votes_extend (Q : FinalQueryAt S A V cfg M)
 
 /-- A warm renewal produces an extending fast update. Warm vote propagation
 also discharges receiving-time live-lock compatibility. -/
-theorem final_warm_renewal_supply (Q : FinalQueryAt S A V cfg M)
+theorem final_warm_renewal_supply (Q : HealthyQueryAt S A V cfg M cap)
     {lo hi : Time} {m s₀ u k r : Nat} {top : Prop} {J B : Blk Q.params}
     {z y : Fin (Fintype.card V)} {j : Nat}
     (hdl : hi ≤ Q.deadline)

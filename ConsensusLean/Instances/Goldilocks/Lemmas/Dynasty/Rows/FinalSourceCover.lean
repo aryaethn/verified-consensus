@@ -31,12 +31,12 @@ and seeded vote frame. -/
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The strict writer cut of a held row precedes the vote's label. The native
 selected-group timing excludes a same-slot optimistic writer. -/
-private theorem final_row_origin_label_le (Q : FinalQueryAt S A V cfg M)
+private theorem final_row_origin_label_le (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin Q.params.n} {i s : Nat} {ell : ACLabel (goldilocksNode Q.params)}
     {e : AC.Em Q.params (List (FG.Att Q.params.n))}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
@@ -69,7 +69,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native sleepy service from `ḡ` through `b`: AC delivery and relay from
 native synchrony, node relay from native acceptance relay, and the catch-up of
 pre-GST acceptances from the native snapshot catch-up. -/
-private theorem final_sleepy_service (Q : FinalQueryAt S A V cfg M) {b : Time}
+private theorem final_sleepy_service (Q : HealthyQueryAt S A V cfg M cap) {b : Time}
     (hb : b ≤ Q.deadline) :
     Compose.Growing.SleepyServiceFrom Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.params.Δ (AC.gbar Q.gst)
@@ -116,7 +116,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The native committee counts from any slot starting after the reset cut:
 healthy committee members are awake and joined, and the actual selection keeps
 the faulty members below half. -/
-private theorem final_committee_bounds (Q : FinalQueryAt S A V cfg M) {b : Time}
+private theorem final_committee_bounds (Q : HealthyQueryAt S A V cfg M cap) {b : Time}
     (hb : b ≤ Q.deadline) {σ₀ : Nat}
     (hz : Healing.cutZ Q.params.toParams Q.gst ≤ Q.params.ts σ₀) :
     Compose.Growing.CommitteeBoundsFrom Q.trace
@@ -145,7 +145,7 @@ private theorem final_committee_bounds (Q : FinalQueryAt S A V cfg M) {b : Time}
 set_option backward.isDefEq.respectTransparency false in
 /-- After the drain, every live lock at an honest vote of a slot after `σ` has
 label at least the core's floor `r`. -/
-private theorem final_live_lock_label (Q : FinalQueryAt S A V cfg M) {T : Time} {r σ : Nat}
+private theorem final_live_lock_label (Q : HealthyQueryAt S A V cfg M cap) {T : Time} {r σ : Nat}
     (core : Compose.Growing.SleepyKernel.HandoverCore Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst T r σ)
     {y : Fin Q.params.n} {i : Nat} {ell : ACLabel (goldilocksNode Q.params)}
@@ -178,7 +178,7 @@ private theorem final_live_lock_label (Q : FinalQueryAt S A V cfg M) {T : Time} 
 set_option backward.isDefEq.respectTransparency false in
 /-- A high origin written by the reset has a label before every slot after the
 reset's slot: its raw lock is written no earlier than its label's start. -/
-private theorem final_high_origin_label_lt (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem final_high_origin_label_lt (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     {x : Fin Q.params.n} {r m s : Nat} {O : Blk Q.params}
     (ho : Healing.Growing.HighOrigin Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x r m O)
@@ -209,7 +209,7 @@ with an honest supporting vote of the previous slot is below the voter's
 finalized block or has a viable frozen witness. The covered rows' labels are
 bounded at the vote, the low reset seed is held from the seed-time call, and
 the target's supporting head reaches the frozen voter tree. -/
-private theorem final_vote_frame (Q : FinalQueryAt S A V cfg M) {a T : Time} {r σ : Nat}
+private theorem final_vote_frame (Q : HealthyQueryAt S A V cfg M cap) {a T : Time} {r σ : Nat}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (haT : a ≤ T) (hTd : T ≤ Q.deadline) (hT : T ≤ Healing.drainTime Q.params a + 4 * Q.params.Δ)
@@ -401,7 +401,7 @@ set_option backward.isDefEq.respectTransparency false in
 deadline is at least `4Δ` after the reset's drain, the healed family of the
 reset satisfies S1 and S2 through the deadline: the selected finite frontier
 induction from the native hand-over core at the split slot before the drain. -/
-theorem final_high_source_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_high_source_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
     (hd : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ Q.deadline) :
@@ -449,7 +449,7 @@ theorem final_high_source_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
 the deep quarantine, or the healed family of the reset satisfies S1 and S2
 through it. Admission keeps the drain inside the quarantine, so the deadline
 either precedes the drain's last `4Δ` or the native cover applies. -/
-theorem final_deep_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_deep_cover (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (ha : Healing.Growing.IsReset Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a) :
     Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨

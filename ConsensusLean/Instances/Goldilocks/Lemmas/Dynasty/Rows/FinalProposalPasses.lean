@@ -34,13 +34,13 @@ public section
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A high self-naming left entry of a bounded honest reader is compatible with
 every bounded high origin. Inside the deep quarantine the entry is below the
 signer's high origin (R1); after it, below a healed member of the cover (S1). -/
-private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+private theorem final_entry_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -135,7 +135,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The finalized cache of a bounded honest reader compares with a target that is
 compatible with every bounded high origin and healed member: a high cache is below the
 justified entry; a low cache is below the target by `hlow`. -/
-theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_finalized_compatible (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -192,7 +192,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A held high target, compatible with every bounded high origin and healed member, is
 viable at a bounded honest call, or below its finalized root. Held left entries above it
 are compared by the entry lemma. -/
-theorem final_held_origin_viable (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_held_origin_viable (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -310,7 +310,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- At an honest proposal of slot `s + 1`, every stored high lock is the proposer's
 own slot-`s` optimistic lock, which compares with an honest slot-`s` optimistic
 lock on a descendant `D` of `O`. -/
-private theorem final_optimistic_high_locks (Q : FinalQueryAt S A V cfg M)
+private theorem final_optimistic_high_locks (Q : HealthyQueryAt S A V cfg M cap)
     {p : Fin (Fintype.card V)} {i s : Nat}
     (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i))
     {ell : ACLabel (goldilocksNode Q.params)} (hci : Q.trace.projAC.CallAt p i ell)
@@ -372,7 +372,7 @@ proposer's finalized block, `O` is viable (or below the finalized root) once the
 frame holds it, and, at the adjacent label `l + 1 = u`, `O` is below an honest optimistic
 write of label `l` before the proposal. No origin shape is assumed: high origins, healed
 members and clean lock sources are instances. -/
-theorem final_proposal_passes_core (Q : FinalQueryAt S A V cfg M)
+theorem final_proposal_passes_core (Q : HealthyQueryAt S A V cfg M cap)
     {p : Fin (Fintype.card V)} {i u : Nat}
     (hpH : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time i))
     {ell : ACLabel (goldilocksNode Q.params)}
@@ -544,7 +544,8 @@ theorem final_proposal_passes_core (Q : FinalQueryAt S A V cfg M)
 natively and without a frame window. R1 and R2 come from the quarantine or the
 high-source cover; native proposal chronology replaces the stock drain-protected
 lock sources, so neither the reset nor a drain bound is needed beyond the cover. -/
-theorem final_high_origin_below_proposal_head_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_high_origin_below_proposal_head_of_cover
+    (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -654,7 +655,7 @@ label, is below the proposal head. The reset seed bounds the member's label afte
 and is compared with the member by S1: a member below the seed passes with the seed
 (the kernel); a member above it is high, and passes the shared batch and walk with S2
 for its later votes and its own optimistic write at the adjacent label. -/
-theorem final_healed_member_below_proposal_head (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_healed_member_below_proposal_head (Q : HealthyQueryAt S A V cfg M cap) {a : Time}
     (hcover : Healing.Growing.HighSourceCover Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
     (ha : Healing.Growing.IsReset Q.trace
