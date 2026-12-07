@@ -60,7 +60,8 @@ theorem accept_mem_frame {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
         obtain rfl : k = j := by omega
         exact (not_lt_of_ge hdl') hkt
       exact hlift k hklt hak
-    · obtain ⟨k, hk, hak, _⟩ := hp.run.toLocalRun.fgCatchAt hp.catchUp hx ha
+    · obtain ⟨k, hk, hak, _⟩ := Consensus.Goldilocks.Growing.LocalRun.fgCatchAt
+        hp.run.toLocalRun hp.catchUp hx ha
         ((not_le.mp hnew).trans_le (le_max_left _ _)) hy hg hF'
       exact hlift k hk hak
   rw [he]

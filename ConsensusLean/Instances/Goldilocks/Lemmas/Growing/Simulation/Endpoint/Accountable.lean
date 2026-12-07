@@ -9,7 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.State
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Transport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReadTransport
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
-import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable.Results
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section

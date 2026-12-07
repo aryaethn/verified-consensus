@@ -168,7 +168,7 @@ theorem high_origin_held_at_vote_at
     have hF' := hF
     rw [Compose.Growing.frame_of_projAC_at rc hy hc.1] at hF'
     rw [Compose.Growing.frame_of_projAC_at rc hy hc.1]
-    exact ⟨hBt, rc.toLocalRun.held_anc_at hp.noColl
+    exact ⟨hBt, Consensus.Goldilocks.Growing.LocalRun.held_anc_at rc.toLocalRun hp.noColl
       (rc.time_nonneg k) (fun _ hq => hm hq.le) hy hF' hBt⟩
   exact AC.voterBlockTree_ancU hr.toU rc.vstart hy hc' W hWtree B
     (ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hBf hBW hWt)

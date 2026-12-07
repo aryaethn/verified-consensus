@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Restart
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.ResetSuppliers
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeedRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
@@ -39,29 +41,15 @@ theorem reset_accept_frame_at
     (hjoin : sp.ts (sp.slot (AC.gbar g) + 1 : Nat) + sp.Δ ≤ tr.time j)
     (hq : tr.time q + sp.Δ ≤ tr.time j)
     (hF : Anc (tr.HonestBlocksAt H) ell.frame.F B) : B ∈ ell.frame.tree := by
-  have hm := hp.run.time_mono
-  have hj0 := hp.run.time_nonneg j
-  have hrj := hp.run.upTo hj0
-  have hac := Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl
-  have hR := (hac.upTo hj0).localRun
-  have hcall' := (Trace.upTo_callAt tr.projAC).mpr (And.intro le_rfl hcall)
-  by_cases hnew : AC.gbar g ≤ tr.time q
-  · have hd := Compose.ac_deadline_le_of_restarts (T := tr.projAC) (c := j)
-      (fun k hkj hk => hp.restart_le_before_at (hp.run.antitone (hm hkj) hy)
-        (Compose.projAC_restartAt.mp hk) ((hm hkj).trans hjb)) (tr.time q)
-    have hdl : tr.projAC.deadline y j (tr.time q) ≤ tr.time j := by
-      apply hd.trans
-      change max (tr.time q) (sp.ts (sp.slot (AC.gbar g) + 1 : Nat)) + sp.Δ ≤ tr.time j
-      rw [← max_add_add_right]
-      exact max_le hq hjoin
-    obtain ⟨k, hkj, hak, _⟩ := hp.frame_relay_at hx ha ((AC.le_gbar g).trans hnew)
-      hy hcall hdl hF
-    exact AC.mem_tree_of_acceptAtU sp hR.toU hy
-      ((ACTrace.upTo_acceptAt).mpr ⟨hm hkj, hak⟩) hkj hcall' hF
-  · obtain ⟨k, hkj, hak, _⟩ := hp.run.toLocalRun.acCatchAt hp.catchUp hx ha (not_le.mp hnew)
-      hy hcall hg hF
-    exact AC.mem_tree_of_acceptAtU sp hR.toU hy
-      ((ACTrace.upTo_acceptAt).mpr ⟨hm hkj, hak⟩) hkj hcall' hF
+  exact Compose.Growing.SleepyKernel.reset_accept_frame_at
+    (Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl)
+    hp.run.time_nonneg hp.run.time_mono hp.run.antitone
+    (KernelProof.reset_syncACAt hp le_rfl)
+    (fun _ _ hy hb hk => hp.restart_le_before_at hy (Compose.projAC_restartAt.mp hk) hb)
+    (fun _ _ _ hx ha hq _ _ _ hy hc hg hF =>
+      Consensus.Goldilocks.Growing.LocalRun.acCatchAt hp.run.toLocalRun
+        hp.catchUp hx ha hq hy hc hg hF)
+    hx ha hy hcall hjb hg hjoin hq hF
 
 /-- A historically held frame block reaches a bounded honest recipient above its guard. -/
 theorem reset_frame_relay_at
@@ -75,22 +63,15 @@ theorem reset_frame_relay_at
     (hjoin : sp.ts (sp.slot (AC.gbar g) + 1 : Nat) + sp.Δ ≤ tr.time j)
     (hq : tr.time q + sp.Δ ≤ tr.time j)
     (hF : Anc (tr.HonestBlocksAt H) elly.frame.F B) : B ∈ elly.frame.tree := by
-  have hm := hp.run.time_mono
-  have hac := Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl
-  have hrq := (hac.upTo (hp.run.time_nonneg q)).localRun
-  have hrj := (hac.upTo (hp.run.time_nonneg j)).localRun
-  have hcx' := (Trace.upTo_callAt tr.projAC).mpr (And.intro le_rfl hcx)
-  have hcy' := (Trace.upTo_callAt tr.projAC).mpr (And.intro le_rfl hcy)
-  rcases Compose.frame_anc_acceptedU hrq.toU hx q ellx hcx' B hB B .refl with hgen | ⟨k, hk, ha⟩
-  · obtain ⟨G, hGU, hGr, hGp⟩ := AC.genesis_mem_of_callU sp hrj.toU hy j elly hcy'
-    obtain rfl : B = G := hac.localRun.coherent.1 ((AC.frameIn_of_callAt hrq hx hcx').2 hB)
-      hGU (hgen.trans hGr.symm)
-    rcases (Relation.ReflTransGen.cases_tail_iff _ _ _).mp hF with he | ⟨c, _, hpar⟩
-    · exact he ▸ (AC.frameIn_of_callAt hrj hy hcy').1.rooted.1
-    · exact absurd (hpar.2.2.symm.trans hGp) (Option.some_ne_none _)
-  · obtain ⟨hkq, ha⟩ := (ACTrace.upTo_acceptAt).mp ha
-    exact hp.reset_accept_frame_at (hp.run.antitone hkq hx) ha hy hcy hjb hg hjoin
-      (by change tr.time k ≤ tr.time q at hkq; linarith) hF
+  exact Compose.Growing.SleepyKernel.reset_frame_relay_at
+    (Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl)
+    hp.run.time_nonneg hp.run.time_mono hp.run.antitone
+    (KernelProof.reset_syncACAt hp le_rfl)
+    (fun _ _ hy hb hk => hp.restart_le_before_at hy (Compose.projAC_restartAt.mp hk) hb)
+    (fun _ _ _ hx ha hq _ _ _ hy hc hg hF =>
+      Consensus.Goldilocks.Growing.LocalRun.acCatchAt hp.run.toLocalRun
+        hp.catchUp hx ha hq hy hc hg hF)
+    hx hy hcx hcy hB hjb hg hjoin hq hF
 
 end Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo
 

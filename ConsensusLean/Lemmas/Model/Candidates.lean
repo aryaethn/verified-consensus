@@ -621,6 +621,32 @@ theorem deliver_signerOf (nd : Node (protoOf F E)) (v : V) (o : (protoOf F E).Ob
   · exact Or.inl (by simp [signerOf, Obj.signer?, h])
   · exact Or.inr (by simp [signerOf, Obj.signer?, ownKey, h])
 
+/-- A top-level signed release comes from a sending event of its signer.
+Unsigned gossip can carry signed objects but cannot release them top-level. -/
+theorem signed_release_sender {i : Nat} {o : (protoOf F E).Object} {x r}
+    (h : o ∈ rho.releasesAt i) (hauth : o.auth = .signed x r) :
+    ∃ t, rho.SendsAt (rho.key x) i t := by
+  cases he : rho.events[i]? with
+  | none => simp only [releasesAt, he] at h; cases h
+  | some e =>
+    cases e with
+    | restart v t => simp only [releasesAt, he] at h; cases h
+    | tick v t =>
+      simp only [releasesAt, he] at h
+      rcases rho.tick_auth _ _ _ h with ha | ⟨r', ha, _⟩
+      · rw [hauth] at ha; cases ha
+      · have hx : x = rho.ownKey v := (Auth.signed.inj (hauth.symm.trans ha)).1
+        subst x
+        exact ⟨t, Or.inl (by simpa only [ownKey, rho.key.apply_symm_apply] using he)⟩
+    | deliver v receipt t =>
+      simp only [releasesAt, he] at h
+      rcases rho.deliver_auth _ _ _ _ h with ha | ⟨r', ha, _⟩
+      · rw [hauth] at ha; cases ha
+      · have hx : x = rho.ownKey v := (Auth.signed.inj (hauth.symm.trans ha)).1
+        subst x
+        exact ⟨t, Or.inr ⟨receipt, by
+          simpa only [ownKey, rho.key.apply_symm_apply] using he⟩⟩
+
 end Run
 end Consensus.Model
 end

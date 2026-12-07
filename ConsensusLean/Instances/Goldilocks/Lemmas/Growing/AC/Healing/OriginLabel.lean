@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HalfCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.OriginLabel
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -41,34 +42,28 @@ theorem origin_label_lt_at_proposal_at
   have hrt : tr.time r ≤ sp.ts u := hti ▸ hp.run.time_mono hri.le
   have hΔ := sp.toParams.hΔ
   rcases hfl with ⟨ellR, C, ⟨-, -, ht, -⟩, -⟩ | hop
-  · have ht' : tr.time r = sp.ts l + 6 * sp.Δ := ht
-    exact_mod_cast (AC.ts_lt_iff sp).mp
-      (show sp.ts l < sp.ts u by linarith only [ht', hrt, hΔ])
+  · exact Outcome.label_lt_of_le_ts (hp.run.time_nonneg r) (Or.inl ht) hrt
+      (by
+        rintro - rfl h
+        have ht' : tr.time r = sp.ts l + 6 * sp.Δ := ht
+        linarith)
   · obtain ⟨-, -, -, hsl, -⟩ := id hop
-    change sp.slot (tr.time r) = l at hsl
-    have hts : sp.ts l ≤ tr.time r :=
-      (AC.ts_le_iff_le_slot sp (hp.run.time_nonneg r) l).mpr (by omega)
-    have hle : l ≤ u := by
-      exact_mod_cast (AC.ts_le_iff sp).mp (hts.trans hrt)
-    have hne : l ≠ u := by
-      intro he
-      rw [he] at hop hts hcut
-      have htime : tr.time r = tr.time i := hti.symm ▸ le_antisymm hrt hts
-      have hd := hp.run.time_nonneg i
-      have hf := hp.committee_cs2_at (s := u) (by have := lt_cutZ sp g; linarith)
-        (hti ▸ hib) hd hib
-      have hc' : (tr.upTo (tr.time i)).projAC.CallAt p i ell := by
-        rw [RunTrace.upTo_projAC]
-        exact (Trace.upTo_callAt _).mpr ⟨le_rfl, hci⟩
-      have hop' : AC.OptimisticLockAt (tr.upTo (tr.time i)).projAC v r u D CV := by
-        rw [RunTrace.upTo_projAC]
-        exact (AC.upTo_optimisticLockAt hp.run.time_mono).mpr
-          ⟨htime.le, hop⟩
-      exact Compose.proposal_no_optimistic_of (hp.run.upTo hd) (hp.noColl.upTo _)
-        (by rw [RunTrace.upTo_projAC]
-            exact AC.CommitteePAt.upTo hp.run.time_mono hp.run.antitone hp.committeeFacts.hP _)
-        hf hpH hc' hcall hti v (htime ▸ hp.run.antitone (le_max_right _ _) hv) r hri D CV hop'
-    omega
+    refine Outcome.label_lt_of_le_ts (hp.run.time_nonneg r) (Or.inr hsl) hrt ?_
+    rintro - rfl htime
+    rw [← hti] at htime
+    have hd := hp.run.time_nonneg i
+    have hf := hp.committee_cs2_at (s := l) (by have := lt_cutZ sp g; linarith)
+      (hti ▸ hib) hd hib
+    have hc' : (tr.upTo (tr.time i)).projAC.CallAt p i ell := by
+      rw [RunTrace.upTo_projAC]
+      exact (Trace.upTo_callAt _).mpr ⟨le_rfl, hci⟩
+    have hop' : AC.OptimisticLockAt (tr.upTo (tr.time i)).projAC v r l D CV := by
+      rw [RunTrace.upTo_projAC]
+      exact (AC.upTo_optimisticLockAt hp.run.time_mono).mpr ⟨htime.le, hop⟩
+    exact Compose.proposal_no_optimistic_of (hp.run.upTo hd) (hp.noColl.upTo _)
+      (by rw [RunTrace.upTo_projAC]
+          exact AC.CommitteePAt.upTo hp.run.time_mono hp.run.antitone hp.committeeFacts.hP _)
+      hf hpH hc' hcall hti v (htime ▸ hp.run.antitone (le_max_right _ _) hv) r hri D CV hop'
 
 end Consensus.Goldilocks.Healing.Growing.ProposalSources
 

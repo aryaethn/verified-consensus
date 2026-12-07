@@ -70,14 +70,15 @@ private theorem finalized_safe_read (D : RepairSchedule tr H proposer dg g b cm 
   have fg : Consensus.Goldilocks.Growing.FGLocalRun
       (goldilocksNode sp).genesisPayload H
       (tr.HonestBlocksAt H) tr.projFG :=
-    Compose.Growing.fg_projection _ _ _ _ _ _ _
+    Compose.Growing.fg_projection sp.toParams (goldilocksNode sp) dg H (fun v => v.val) tr proposer
       (fun y => Compose.requirements_from _ (hrun.vstart y))
       hrun.genesis_root_ok hrun.toLocalRun hnc
   have store_eq : ∀ {x : Fin sp.n} {m : Nat} {s : Time}, 0 ≤ s →
       (∀ k < m, tr.time k ≤ s) → x ∈ H s →
       tr.projFG.store x m = (tr.state x m).fg := by
     intro x m s hs hle hx
-    have h := Compose.projFG_state (hrun.toLocalRun.upTo hs) hx m
+    have h := Compose.projFG_state
+      (Consensus.Goldilocks.Growing.LocalRun.upTo hrun.toLocalRun hs) hx m
     rw [RunTrace.upTo_projFG, Trace.upTo_state tr.projFG x hle,
       Trace.upTo_state tr x hle] at h
     exact congrArg Prod.fst h
@@ -207,7 +208,8 @@ theorem healthy_current_record_interval_at (D : RepairSchedule tr H proposer dg 
     rcases hcover with hF | ⟨x, r, s', E, DV, hx, -, hrt, hs', hE, hRE⟩
     · rw [hF]
       -- the reader's own finalized block only moves to descendants on the prefix through `t'`
-      exact Or.inr (hrun.toLocalRun.finalized_mono_on_prefix ht'0 hy (by omega) hle1)
+      exact Or.inr (Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix
+        hrun.toLocalRun ht'0 hy (by omega) hle1)
     · exact tips_comparable_of_origin_witnesses_at hU .refl hRE
         (D.reset.finalized_compatible_clean_source_at hx hE
           (by simpa only [D.cleanLabel_eq] using hs') (hrt.trans htb) ht'0 hle1 hy ht'b)

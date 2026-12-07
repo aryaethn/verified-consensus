@@ -397,29 +397,29 @@ theorem faulty_finalization_localRun : FGLocalRun () H₄ U ffTr where
     rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | i <;>
       dsimp only [ffTr] at h <;>
       simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h
-    · change FGLabel.Step v₀ (ffTr.state v₀ 0) _ (s₀, rec₁ v₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀ (ffTr.state v₀ 0) _ (s₀, rec₁ v₀)
       rw [h0]; exact ⟨rfl, by rw [attest_s₀]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step v₁ (ffTr.state v₁ 1) _ (s₀, rec₁ v₁)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₁ (ffTr.state v₁ 1) _ (s₀, rec₁ v₁)
       rw [h1]; exact ⟨rfl, by rw [attest_s₀]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step v₀ (ffTr.state v₀ 2) _ (s₁, rec₁ v₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀ (ffTr.state v₀ 2) _ (s₁, rec₁ v₀)
       rw [h2]; exact Or.inl ⟨rfl, onBlock_B₁, rfl⟩
-    · change FGLabel.Step v₁ (ffTr.state v₁ 3) _ (s₁, rec₁ v₁)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₁ (ffTr.state v₁ 3) _ (s₁, rec₁ v₁)
       rw [h3]; exact Or.inl ⟨rfl, onBlock_B₁, rfl⟩
-    · change FGLabel.Step v₀ (ffTr.state v₀ 4) _ (s₁, rec₂ v₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀ (ffTr.state v₀ 4) _ (s₁, rec₂ v₀)
       rw [h4]; exact ⟨rfl, by rw [attest_s₁]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step v₁ (ffTr.state v₁ 5) _ (s₁, rec₂ v₁)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₁ (ffTr.state v₁ 5) _ (s₁, rec₂ v₁)
       rw [h5]; exact ⟨rfl, by rw [attest_s₁]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step v₀ (ffTr.state v₀ 6) _ (s₂, rec₂ v₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀ (ffTr.state v₀ 6) _ (s₂, rec₂ v₀)
       rw [h6]; exact Or.inl ⟨rfl, onBlock_B₂, rfl⟩
-    · change FGLabel.Step v₁ (ffTr.state v₁ 7) _ (s₂, rec₂ v₁)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₁ (ffTr.state v₁ 7) _ (s₂, rec₂ v₁)
       rw [h7]; exact Or.inl ⟨rfl, onBlock_B₂, rfl⟩
-    · change FGLabel.Step v₀ (ffTr.state v₀ 8) _ (s₂, rec₃ v₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀ (ffTr.state v₀ 8) _ (s₂, rec₃ v₀)
       rw [h8]; exact ⟨rfl, by rw [attest_s₂]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step v₁ (ffTr.state v₁ 9) _ (s₂, rec₃ v₁)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₁ (ffTr.state v₁ 9) _ (s₂, rec₃ v₁)
       rw [h9]; exact ⟨rfl, by rw [attest_s₂]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step v₀ (ffTr.state v₀ 10) _ (s₃, rec₃ v₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀ (ffTr.state v₀ 10) _ (s₃, rec₃ v₀)
       rw [h10]; exact Or.inl ⟨rfl, onBlock_B₃, rfl⟩
-    · change FGLabel.Step v₀ (ffTr.state v₀ 11) _ (s₄, rec₃ v₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₄ Unit) v₀ (ffTr.state v₀ 11) _ (s₄, rec₃ v₀)
       rw [h11]; rfl
   tree_subset y _ i := ffTr_tree y i
   time_nonneg i := Int.natCast_nonneg i

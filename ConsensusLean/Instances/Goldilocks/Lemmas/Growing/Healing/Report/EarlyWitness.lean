@@ -73,6 +73,26 @@ variable {sp : ACParams}
 /-- **The early viable witness** at an AC call of a node honest at it, inside a shadow window:
 a viable head `Q` of the call's frame (the shadow frame) is at least `M − 1` high, and in a top
 window a witness at `M − 1` extends `J` among the blocks held while honest. -/
+theorem early_witness_viable_atWith
+    (htime : Monotone tr.time) (hzero : ∀ i, 0 ≤ tr.time i)
+    {lo hi : Time} {M : Nat} {isTop : Prop} {J : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hwin : Generic.FrameWindow tr H lo hi M isTop J)
+    {w : Fin sp.n} {a : Nat} (hw : w ∈ H (tr.time a)) (hlo : lo ≤ tr.time a)
+    (hhi : tr.time a ≤ hi) {ellw : ACLabel (goldilocksNode sp)}
+    (hframe : ellw.frame = Node.frame (tr.state w a))
+    {Q : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hQ : Q ∈ ellw.frame.viableHeads) :
+    M - 1 ≤ ((tr.state w a).fg.σ Q.root).h ∧
+      (isTop → ((tr.state w a).fg.σ Q.root).h = M - 1 → Anc (tr.HonestBlocksAt H) J Q) := by
+  rw [hframe, Node.frame_eq,
+    Store.toFrame_viableHeads] at hQ
+  obtain ⟨hQt, -, hv⟩ := hQ
+  obtain ⟨h1, h2⟩ := (tr.state w a).fg.viable_witness (hwin.M_eq w a hw hlo hhi)
+    (hwin.top_iff w a hw hlo hhi) (hwin.root_eq w a hw hlo hhi) hv
+  refine ⟨h1, fun ht he => (h2 ht he).mono fun X hX => ?_⟩
+  exact ⟨w, a, tr.time a, hzero a, fun k hk => htime hk.le, hw, hX⟩
+
+/-- The stock call frame instantiates the native viable-head witness. -/
 theorem early_witness_viable
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     {lo hi : Time} {M : Nat} {isTop : Prop} {J : AC.Blk sp.n (List (FG.Att sp.n))}
@@ -82,14 +102,9 @@ theorem early_witness_viable
     (hcw : tr.projAC.CallAt w a ellw) {Q : AC.Blk sp.n (List (FG.Att sp.n))}
     (hQ : Q ∈ ellw.frame.viableHeads) :
     M - 1 ≤ ((tr.state w a).fg.σ Q.root).h ∧
-      (isTop → ((tr.state w a).fg.σ Q.root).h = M - 1 → Anc (tr.HonestBlocksAt H) J Q) := by
-  rw [Compose.Growing.frame_of_projAC_at hrun hw hcw, Node.frame_eq,
-    Store.toFrame_viableHeads] at hQ
-  obtain ⟨hQt, -, hv⟩ := hQ
-  obtain ⟨h1, h2⟩ := (tr.state w a).fg.viable_witness (hwin.M_eq w a hw hlo hhi)
-    (hwin.top_iff w a hw hlo hhi) (hwin.root_eq w a hw hlo hhi) hv
-  refine ⟨h1, fun ht he => (h2 ht he).mono fun X hX => ?_⟩
-  exact ⟨w, a, tr.time a, hrun.time_nonneg a, fun k hk => hrun.time_mono hk.le, hw, hX⟩
+      (isTop → ((tr.state w a).fg.σ Q.root).h = M - 1 → Anc (tr.HonestBlocksAt H) J Q) :=
+  early_witness_viable_atWith hrun.time_mono hrun.time_nonneg hwin hw hlo hhi
+    (Compose.Growing.frame_of_projAC_at hrun hw hcw) hQ
 
 end Consensus.Goldilocks.Healing.Growing
 

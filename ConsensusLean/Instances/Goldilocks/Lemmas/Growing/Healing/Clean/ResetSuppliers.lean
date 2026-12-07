@@ -189,7 +189,8 @@ theorem reset_syncACAt
       change tr.time k < tr.deadline y k (tr.time i) sp.Δ
       simpa only [he] using h3
   · intro x i B hx hacc hai _ y j ℓ hy hcj hdl hanc
-    apply rc.toLocalRun.acRelayAt (σ := tr.time i) hx hacc hy hcj hanc
+    apply Consensus.Goldilocks.Growing.LocalRun.acRelayAt rc.toLocalRun
+      (σ := tr.time i) hx hacc hy hcj hanc
     intro k hki hx' hk hj hF
     have hgi : g ≤ tr.time k := hki ▸ hg.trans hai
     have he : max (tr.time k) g = tr.time i := (max_eq_left hgi).trans hki
@@ -207,7 +208,8 @@ private theorem reset_catch_at {ini}
     (hcy : tr.projAC.CallAt y i ℓ) (hi : gbar g + 2 * sp.Δ ≤ tr.time i)
     (hanc : Anc (tr.HonestBlocksAt H) ℓ.frame.F B) :
     ∃ k ≤ i, tr.projAC.AcceptAt y k B ∧ tr.time k < gbar g + 2 * sp.Δ := by
-  exact hrun.toLocalRun.acCatchAt hcatch hw ha hkw hy hcy hi hanc
+  exact Consensus.Goldilocks.Growing.LocalRun.acCatchAt hrun.toLocalRun
+    hcatch hw ha hkw hy hcy hi hanc
 
 /-! ### Carries after the reset -/
 

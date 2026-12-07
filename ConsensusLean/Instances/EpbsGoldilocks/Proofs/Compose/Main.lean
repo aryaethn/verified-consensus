@@ -162,7 +162,8 @@ theorem fg_projection_epbsAC (sp : Goldilocks.AC.ACParams)
     (h : Growing.LocalRun proposer dg H sg tr (fun _ => (epbsAC sp).initial))
     (hnc : Compose.NoCollRun dg tr) :
     Growing.FGLocalRun (epbsAC sp).genesisPayload H (tr.HonestBlocksAt H) tr.projFG :=
-  Compose.Growing.fg_projection_from_viability _ _ dg H sg tr proposer (V := epbsHeadViability sp)
+  Compose.Growing.fg_projection_from_viability sp.toParams (epbsAC sp) dg H sg tr proposer
+    (ini := fun _ => (epbsAC sp).initial) (V := epbsHeadViability sp)
     (fun _ => requirements_epbsAC sp) hg h hnc
 
 theorem compose_interface_epbsAC (sp : Goldilocks.AC.ACParams) :

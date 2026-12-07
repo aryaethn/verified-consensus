@@ -106,6 +106,114 @@ variable {sp : ACParams}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
   {ini : Fin sp.n → (goldilocksNode sp).State}
 
+section Selected
+
+variable {ι : Type} {K : QuorumFamily ι sp.n}
+  {law : OnBlockLaw sp.toParams (Payload sp.n)}
+  {labels : RunTrace.EventLabels (goldilocksNode sp)}
+  {ownOrigin : Fin sp.n → Nat → (goldilocksNode sp).Blk → Prop}
+  {acini : Fin sp.n → AC.ACState sp.n}
+  (facts : Generic.SelectedQuorumFacts K tr H)
+  (crossing : Generic.SelectedCrossingFacts facts)
+  (hrun : Consensus.Goldilocks.Growing.GoldilocksRunWith
+    law labels proposer dg H tr ini ownOrigin)
+  (hac : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) acini)
+  (hinput : ∀ v j src a, v ∈ H (tr.time j) →
+    tr.CallAt v j (.fg (.attest src (some a))) →
+    let σ := (tr.state v j).fg.σ ((tr.state v j).fg.σ src.root).Th
+    1 ≤ σ.h ∧ σ.hj < σ.h ∧ ∀ p ∈ σ.pending, p.1 < σ.h)
+  {lo hi : Time} {M : Nat} {isTop : Prop}
+  {J : AC.Blk sp.n (List (FG.Att sp.n))}
+  (hframe : Generic.FrameWindow tr H lo hi M isTop J)
+  {z y : Fin sp.n} {c i : Nat}
+  (hz : z ∈ H (tr.time c)) (hy : y ∈ H (tr.time i))
+  (hch : ∀ horizon ∈ tr.observationHorizon, tr.time c ≤ horizon)
+  (hih : ∀ horizon ∈ tr.observationHorizon, tr.time i ≤ horizon)
+  (hb₁ : ∀ cfg Q root k, facts.Counted z c cfg Q root k →
+    facts.LiveBudget cfg (max (tr.time c) (tr.time i)))
+  (hb₂ : ∀ cfg Q root k, facts.Counted y i cfg Q root k →
+    facts.LiveBudget cfg (max (tr.time c) (tr.time i)))
+  (hclo : lo ≤ tr.time c) (hchi : tr.time c ≤ hi)
+  (hilo : lo ≤ tr.time i) (hihi : tr.time i ≤ hi)
+  (hF : (tr.state z c).fg.F ∈ (tr.state z c).fg.tree)
+  (hFJ : (tr.state z c).fg.Anc (tr.state z c).fg.F (tr.state z c).fg.J)
+  (hj : (tr.state z c).fg.hj < (tr.state z c).fg.hmax)
+  (hcarrier : ∃ B ∈ (tr.state z c).fg.tree,
+    ((tr.state z c).fg.σ B.root).F = (tr.state z c).fg.F.root ∧
+    ((tr.state z c).fg.σ B.root).hF ≤ (tr.state z c).fg.hj)
+  (hroot : ∀ B ∈ (tr.state y i).fg.tree,
+    (tr.state y i).fg.Anc (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload) B)
+  (hheight : ∀ B C, (tr.state y i).fg.Anc B C →
+    ((tr.state y i).fg.σ B.root).h ≤ ((tr.state y i).fg.σ C.root).h)
+  {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+  (hc : AC.CastAt tr.projAC y i ell e)
+  (hcallFrame : ell.frame = Node.frame (tr.state y i))
+  {Y : AC.Blk sp.n (List (FG.Att sp.n))}
+  (hY : Y ∈ AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot)
+  (hvY : Y ∈ ell.frame.viableHeads)
+
+include facts crossing hrun hac hinput hframe hz hy hch hih hb₁ hb₂
+  hclo hchi hilo hihi hF hFJ hj hcarrier hroot hheight hc hcallFrame hY hvY
+
+/-- Selected replay certificates put a separate finalized observation below
+the native cast head. The head walk uses only the actual AC frame and domain. -/
+theorem finalized_anc_head_at_cast_atWith
+    (haF : Anc (tr.HonestBlocksAt H) (AC.getAnchor sp e.readPoint ell.frame (tr.time i))
+      (tr.state z c).fg.F) :
+    Anc (tr.HonestBlocksAt H) (tr.state z c).fg.F
+      (AC.getHead sp e.readPoint ell.frame (tr.time i)
+        (ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot))
+        (AC.mergedVoteView sp e.readPoint ell.frame e.msg.slot) ((e.msg.slot : Int) - 1)) := by
+  have hci : (tr.projAC.upTo (tr.time i)).CallAt y i ell :=
+    (Trace.upTo_callAt _).mpr ⟨le_rfl, hc.1⟩
+  have hri := (hac.upTo (hrun.time_nonneg i)).localRun
+  have hPhi := AC.frameIn_of_callAt hri hy hci
+  have hfloor : ∀ Q ∈ ell.frame.viableHeads,
+      ell.frame.Anc (tr.state z c).fg.F Q := by
+    intro Q hQ
+    have hwit := Healing.Growing.early_witness_viable_atWith hrun.time_mono hrun.time_nonneg
+      hframe hy hilo hihi hcallFrame hQ
+    have hQt : Q ∈ (tr.state y i).fg.tree := by
+      rw [hcallFrame, Node.frame_eq, Store.toFrame_viableHeads] at hQ
+      exact hQ.1
+    have hFQ := hframe.finalized_below_descendant_atWith facts crossing hrun hinput
+      hac.localRun.coherent hz hy hch hih hb₁ hb₂ hclo hchi hF hFJ hj hcarrier hroot hheight
+      (fun _ => rfl) hwit hQt .refl
+    have hFt := AC.frame_mem_of_between sp hac.localRun.coherent hPhi.1 hPhi.2
+      (hPhi.1.viableHeads_subset hQ) hFQ
+      ((Anc.mono hPhi.2 (AC.fcRoot_anc_getAnchor hPhi.1 e.readPoint (tr.time i))).trans haF)
+    exact ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hFt hFQ
+      (hPhi.1.viableHeads_subset hQ)
+  have hFt := AC.mem_of_anc (hfloor Y hvY) (hPhi.1.viableHeads_subset hvY)
+  have hat : AC.getAnchor sp e.readPoint ell.frame (tr.time i) ∈ ell.frame.tree := by
+    by_cases he : ell.frame.F = AC.getAnchor sp e.readPoint ell.frame (tr.time i)
+    · exact he ▸ hPhi.1.rooted.1
+    · exact (Anc.mem (AC.fcRoot_anc_getAnchor hPhi.1 e.readPoint (tr.time i)) he).2
+  have hcast : AC.CastAt (tr.projAC.upTo (tr.time i)) y i ell e := ⟨hci, hc.2⟩
+  exact Anc.mono hPhi.2 (AC.finalized_floor_anc_getHead hPhi.1 (fun _ h => h.1)
+    (AC.voterBlockTree_ancU hri.toU hac.vstart hy hcast) hfloor hY hvY (hfloor Y hvY)
+    e.readPoint (tr.time i) _ _ (AC.fcRoot_anc_getAnchor hPhi.1 e.readPoint (tr.time i))
+    (ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hat haF hFt))
+
+/-- A source frame rooted at its actual cached finalization specializes the
+selected native cast-head theorem. -/
+theorem fcRoot_anc_head_at_cast_atWith
+    {ellz : ACLabel (goldilocksNode sp)}
+    (hsourceFrame : ellz.frame = Node.frame (tr.state z c))
+    (haF : Anc (tr.HonestBlocksAt H) (AC.getAnchor sp e.readPoint ell.frame (tr.time i))
+      ellz.frame.F) :
+    Anc (tr.HonestBlocksAt H) ellz.frame.F
+      (AC.getHead sp e.readPoint ell.frame (tr.time i)
+        (ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot))
+        (AC.mergedVoteView sp e.readPoint ell.frame e.msg.slot) ((e.msg.slot : Int) - 1)) := by
+  have hrootFrame : ellz.frame.F = (tr.state z c).fg.F := by
+    rw [hsourceFrame, Node.frame_eq, Store.toFrame_F]
+  rw [hrootFrame] at haF ⊢
+  exact finalized_anc_head_at_cast_atWith facts crossing hrun hac hinput hframe hz hy
+    hch hih hb₁ hb₂ hclo hchi hilo hihi hF hFJ hj hcarrier hroot hheight hc hcallFrame hY hvY haF
+
+end Selected
+
 /-- A primed viable witness puts a separate finalized observation below every viable head. -/
 theorem finalized_anc_head_at_cast_at {lo hi : Time} {M : Nat}
     {isTop : Prop} {J : AC.Blk sp.n (List (FG.Att sp.n))}

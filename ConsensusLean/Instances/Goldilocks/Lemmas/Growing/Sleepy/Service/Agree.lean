@@ -1,8 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.Suffix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.StopCore
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.VoterWalk
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.AgreeKernel
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Frames
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -80,18 +80,10 @@ theorem stop_at_parent_of {ini} (hrun : Growing.GoldilocksRun proposer dg H tr i
       {B | B ∈ ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s) ∧
         B.parent = some P.root ∧ AC.headEligible sp ℓy.frame (tr.time j)
           (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1) B} C := by
-  have hU := honestBlocksAt_coherent hrun hnc
-  have hΦU := (frameIn_at hrun hnc hy hcy.1).2
-  have hng : ∀ B ∈ ℓy.frame.tree, B.parent ≠ none → B.root ≠ sp.genesisRoot := by
-    intro B hBt hpar hg
-    rw [honestAt_eq_genesis hrun hU (hΦU hBt) hg] at hpar
-    exact hpar (by simp [Params.genesisBlock])
-  have htj : tr.time j ≤ sp.ts s + sp.Δ := hes ▸ (cast_head_fcRoot_at hrun hnc hy hcy).2
-  have hpj : P.proposer ∈ H (tr.time j) := by
-    rw [hP.2.1]
-    exact hrun.antitone htj hp
-  exact AC.stop_core (acRun_upTo hrun hnc (hrun.time_nonneg j)) hy
-    (AC.upTo_castAt.2 ⟨le_rfl, hcy⟩) hes hPs hPQ hpj hng hvt (fun X hX hXQ hXs => hold X hX hXQ hXs)
+  have hΦ := frameIn_at hrun hnc hy hcy.1
+  have hgen := (honestAt_genesis_anc hrun (hΦ.2 hΦ.1.rooted.1)).1
+  exact SleepyKernel.stop_at_parent_with hrun (goldilocks_ac_projection_from hrun hnc)
+    hgen hp hP.2.1 hPs hPQ hy hcy hes hvt hold
 
 /-- **Every slot-`s` vote of a node honest at its vote is the proposal `P` of slot `s`**, from a
 pivot `D` of the proposal walk (`hvot`, as in `pivot_of`), the suffix agreement from `D` at every
@@ -143,61 +135,31 @@ theorem honest_votes_eq_proposal_of {ini} (hrun : Growing.GoldilocksRun proposer
           (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1) B) :
     ∀ x j e, HVoteAt tr H x j e → e.msg.slot = s → tr.time j ≤ b → e.msg.head = P.root := by
   have hpi : p ∈ H (tr.time i) := hrun.antitone (by rw [hti]; linarith [sp.toParams.hΔ]) hp
-  suffices main : ∀ j, (∀ x j' e', j' < j → HVoteAt tr H x j' e' → e'.msg.slot = s →
-      e'.msg.head = P.root) →
-      ∀ y e, HVoteAt tr H y j e → e.msg.slot = s → tr.time j ≤ b → e.msg.head = P.root by
-    intro x j
-    induction j using Nat.strong_induction_on generalizing x with
-    | _ j ih =>
-      intro e hv hs hjb
-      exact main j (fun x' j' e' hj' hv' hs' =>
-        ih j' hj' x' e' hv' hs' ((hrun.time_mono hj'.le).trans hjb)) x e hv hs hjb
-  intro j hIH y e hv hes hjb
+  have hΦ := frameIn_at hrun hnc hpi hc
+  have hgen := (honestAt_genesis_anc hrun (hΦ.2 hΦ.1.rooted.1)).1
+  refine SleepyKernel.honest_votes_eq_proposal_kernel hrun
+    (goldilocks_ac_projection_from hrun hnc) hgen hp hP.2.1 hPs hc hd hti hPQ hsD hDQ ?_
+    (fun y j ℓy e hy hcy hjb hes _ => hvot y j ℓy e hy hcy hjb hes) hsuf
+    (fun y j ℓy e hy hcy hes hjb _ => hvt y j ℓy e hy hcy hes hjb) hold
+  intro y j e hv hes _ hearly
   obtain ⟨hy, ℓy, hcy, hey⟩ := hVoteAt_iff.1 hv
   have hcast : AC.CastAt tr.projAC y j ℓy e := ⟨hcy, hey⟩
-  by_cases hearly : tr.time j < sp.ts s + sp.Δ
-  · have hpk : p ∈ H (tr.time k) := by
-      apply hrun.antitone _ hp
-      rw [hP.2.2, sp.slotTime_eq, hPs]
-      exact le_add_of_nonneg_right sp.toParams.hΔ.le
-    have hprop : 0 < s ∧ p = proposer s := by
-      obtain ⟨⟨⟨acc, hcB⟩, hpos⟩, hpp, -⟩ := hP
-      rcases Compose.blockCall_cases (hrun.upTo (hrun.time_nonneg k)).toLocalRun hpk
-          ((Trace.upTo_callAt_of_le _ le_rfl).mpr hcB) with
-        hg | ⟨j, x, fgDue, rfl, -, hPr, d', pay', -, hB, -⟩
-      · have hz := (hg.2.1 0 (List.length_pos_iff.2 hg.1)).2.2.2.1
-        simp only [Nat.add_zero] at hz
-        exact absurd hz hpos
-      rw [hB] at hPs
-      exact ⟨hPs ▸ hPr.1, hPs ▸ hPr.2.2.symm⟩
-    exact Healing.Growing.Outcome.early_cast_head_eq_proposal hrun hnc hp hprop.2 hP hPs
-      hprop.1 hy hcast hes hearly
-  have hdeadline : tr.time j = sp.ts s + sp.Δ := by
-    have ht := (cast_head_fcRoot_at hrun hnc hy hcast).2
-    rw [hes] at ht
-    exact le_antisymm ht (not_lt.mp hearly)
-  have hsl_i : sp.slot (tr.time i) = s := by
-    rw [hti]
-    have := (AC.slot_arithmetic sp s).1 0 (by omega)
-    simpa using this
-  -- the voter's walk passes a block `X` of the path from `D` through `Q` to `P`
-  obtain ⟨hstep₀, hP₀⟩ := stop_at_parent_of hrun hnc hp hP hPs hPQ hy hcast hes
-    (hvt y j ℓy e hy hcast hes hjb) (hold y j ℓy e hy hcast hes hjb hdeadline)
-  obtain ⟨hΦp, hΦpU⟩ := frameIn_at hrun hnc hpi hc
-  obtain ⟨hΦy, hΦyU⟩ := frameIn_at hrun hnc hy hcy
-  obtain ⟨X, hXc, haX, hXend⟩ := hvot y j ℓy e hy hcast hjb hes hIH
-  -- the voter block tree has a viable block: `P` itself
-  have hne : (ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s)).Nonempty :=
-    ⟨P, hstep₀.1.1⟩
-  rw [AC.viableTree_voteDomain_eq_of_viable hne] at hXend
-  have hspec := AC.castAt_head_of_viableU (acRun_upTo hrun hnc (hrun.time_nonneg j)).localRun.toU hy
-    (AC.upTo_castAt.2 ⟨le_rfl, hcast⟩) (hes ▸ hne)
-  rw [hes] at hspec
-  rw [hspec]
-  congr 1
-  -- from `X`, the voter's walk follows the proposal walk to `Q`, steps to `P` and stops
-  exact voter_walk_eq_proposal hd hsl_i hΦp hΦpU hΦy hΦyU hsD hDQ (fun B hB => hB.1.1) hXc haX
-    hXend hstep₀ hP₀ (hsuf y j ℓy e hy hcast hes hjb hdeadline)
+  have hpk : p ∈ H (tr.time k) := by
+    apply hrun.antitone _ hp
+    rw [hP.2.2, sp.slotTime_eq, hPs]
+    exact le_add_of_nonneg_right sp.toParams.hΔ.le
+  have hprop : 0 < s ∧ p = proposer s := by
+    obtain ⟨⟨⟨acc, hcB⟩, hpos⟩, hpp, -⟩ := hP
+    rcases Compose.blockCall_cases (hrun.upTo (hrun.time_nonneg k)).toLocalRun hpk
+        ((Trace.upTo_callAt_of_le _ le_rfl).mpr hcB) with
+      hg | ⟨j, x, fgDue, rfl, -, hPr, d', pay', -, hB, -⟩
+    · have hz := (hg.2.1 0 (List.length_pos_iff.2 hg.1)).2.2.2.1
+      simp only [Nat.add_zero] at hz
+      exact absurd hz hpos
+    rw [hB] at hPs
+    exact ⟨hPs ▸ hPr.1, hPs ▸ hPr.2.2.symm⟩
+  exact Healing.Growing.Outcome.early_cast_head_eq_proposal hrun hnc hp hprop.2 hP hPs
+    hprop.1 hy hcast hes hearly
 
 /-- **Every slot-`s` vote of a node honest at its vote is the proposal `P` of slot `s`** by a
 proposer still honest at `t_s + Δ`, through `b ≥ t_s`: by induction on the vote's cut (the first

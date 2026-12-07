@@ -80,7 +80,8 @@ private theorem store_F_genesis_or_lt {P : Goldilocks.Params} {ACP : Type} {acp�
       · rw [h]; exact hroots.2.2.1
       · rw [h]; exact hroots.2.2.2.2 q hq
     obtain ⟨Y, hY, hYr⟩ : ∃ Y ∈ P.genesisBlock acp₀ :: c, Y.root = st.F.root := by
-      simpa [FG.FGParams.roots, Block.fgView, Params.fg, Params.genesisBlock, eq_comm] using hmem
+      simpa [FG.FGParams.roots, Block.fgView, Goldilocks.Params.fg,
+        Goldilocks.Params.genesisBlock, eq_comm] using hmem
     have hYt : Y ∈ st.tree := by
       rcases List.mem_cons.1 hY with rfl | h
       exacts [hg, hc _ h]

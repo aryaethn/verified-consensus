@@ -501,6 +501,7 @@ theorem periodicRun_localRun (sg : idleAC.Msg → Fin P₁.n) :
     rw [Int.toNat_natCast] at htick
     obtain ⟨x, htick⟩ := htick
     refine ⟨3 * (i / 3), .tick x true, htick, by omega, ?_⟩
+    dsimp only [RunTrace.stockLabels]
     rw [periodicRun_state]
     change _ < 3 * (i / 3) + (idleTickCuts ((i / 3 : Nat) : Int)).length
     rcases idleTickCuts_length (t := ((i / 3 : Nat) : Int)) (Int.natCast_nonneg _) with
