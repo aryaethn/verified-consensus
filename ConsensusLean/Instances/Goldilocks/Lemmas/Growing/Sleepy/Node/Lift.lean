@@ -21,6 +21,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLock
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.LockWrite
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Chain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
@@ -459,37 +460,10 @@ theorem lock_write_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {y : Fin sp.n} {i : Nat} {t : Time} (ht0 : 0 ≤ t) (hi : ∀ k < i, tr.time k ≤ t)
     (hy : y ∈ H t) :
     ∀ l ∈ (tr.state y i).ac.locks, ∃ L ∈ (tr.state y i).fg.tree, L.root = l.block ∧
-      ∃ B, LockWithin tr H B l.slot t ∧ Anc (tr.HonestBlocksAt H) L B := by
-  have hst := Trace.upTo_state tr y (d := t) hi
-  have hr := (acRun_upTo hrun hnc ht0).localRun
-  have hU := hr.coherent
-  have hsA : (tr.projAC.upTo t).state y i = (tr.state y i).ac := by
-    rw [← RunTrace.upTo_projAC, projAC_state (hrun.upTo ht0).toLocalRun hy i, hst]
-  intro l hl
-  obtain ⟨L, hL, hLr, -⟩ := lock_origin (hrun.upTo ht0) (hnc.upTo _) hy i l (by rw [hst]; exact hl)
-  have hLU : L ∈ (tr.upTo t).HonestBlocks (H t) := ⟨y, hy, i, hL⟩
-  rw [hst] at hL
-  have hl' : l ∈ ((tr.projAC.upTo t).state y i).locks := by rw [hsA]; exact hl
-  have hw : ∃ j < i, ∃ B, ((∃ CV, AC.FastLockAt (tr.projAC.upTo t) y j l.slot B CV) ∨
-      AC.SlowLockAt (tr.projAC.upTo t) y j l.slot B) ∧
-      ∃ L' ∈ (tr.upTo t).HonestBlocks (H t), L'.root = l.block ∧
-        Anc ((tr.upTo t).HonestBlocks (H t)) L' B := by
-    cases hf : l.fast
-    · obtain ⟨j, hj, B, h, hB⟩ := AC.slow_lock_provenance hr hrun.vstart hy i l hl' hf
-      exact ⟨j, hj, B, Or.inr h, hB⟩
-    · obtain ⟨j, hj, B, CV, h, hB⟩ := AC.fast_lock_provenance hr hrun.vstart hy i l hl' hf
-      exact ⟨j, hj, B, Or.inl ⟨CV, h⟩, hB⟩
-  obtain ⟨j, -, B, h, L', hL', hL'r, hL'B⟩ := hw
-  obtain rfl : L' = L := hU.1 hL' hLU (hL'r.trans hLr.symm)
-  have hjt : tr.time j ≤ t ∧ ((∃ CV, AC.FastLockAt tr.projAC y j l.slot B CV) ∨
-      AC.SlowLockAt tr.projAC y j l.slot B) := by
-    rcases h with ⟨CV, h⟩ | h
-    · obtain ⟨hjt, h⟩ := (AC.upTo_fastLockAt hrun.time_mono).mp h
-      exact ⟨hjt, Or.inl ⟨CV, h⟩⟩
-    · obtain ⟨hjt, h⟩ := slowLockAt_of_upTo hrun h
-      exact ⟨hjt, Or.inr h⟩
-  exact ⟨L', hL, hLr, B, lockWithin_iff.2 ⟨y, j, hrun.antitone hjt.1 hy, hjt.1, hjt.2⟩,
-    hL'B.mono (upTo_subset hrun ht0)⟩
+      ∃ B, LockWithin tr H B l.slot t ∧ Anc (tr.HonestBlocksAt H) L B :=
+  SleepyKernel.lock_write_at hrun (goldilocks_ac_projection_from hrun hnc)
+    (honestBlocksAt_coherent hrun hnc) (SleepyKernel.stock_geometry hrun hnc t)
+    ht0 le_rfl hi hy
 
 end Consensus.Goldilocks.Compose.Growing
 

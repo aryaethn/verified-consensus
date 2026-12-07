@@ -58,14 +58,12 @@ theorem acRelayAt (hrun : LocalRun proposer dg H sg tr ini)
     (relay : ∀ k, tr.time k = tr.time i → x ∈ H (tr.time k) → tr.AcceptAt x k B →
       tr.IsCall y j → Anc (tr.HonestBlocksAt H) (tr.state y j).fg.F B →
       tr.BlockAcceptedBy y j σ B) :
-    ∃ k ≤ j, tr.projAC.AcceptAt y k B ∧ tr.time k < tr.projAC.deadline y k σ := by
-  obtain ⟨ℓ₀, hc₀, hb⟩ := hacc
-  have hc := Compose.projAC_callAt.mp hc
-  obtain ⟨i', rfl, hi', hti⟩ := hrun.acBlock_prev hx (Compose.projAC_callAt.mp hc₀) hb
-  have hfr : ℓ.frame.F = (tr.state y j).fg.F := by rw [(hrun.cutLaw y j _ hc hy).1]; rfl
-  exact Compose.acRelay_of_acceptNext (Compose.projAC_callAt.mpr hc)
-    (relay i' hti (hti ▸ hx) hi' ⟨_, hc⟩ (hfr ▸ hanc))
-    (fun _ hkj => hrun.accept_next (hrun.antitone (hrun.time_mono hkj) hy))
+    ∃ k ≤ j, tr.projAC.AcceptAt y k B ∧ tr.time k < tr.projAC.deadline y k σ :=
+  acRelayAt_of_trace hrun.antitone hrun.time_mono
+    (fun hy hc hb => hrun.acBlock_prev hy hc hb)
+    (fun hy hc => hrun.accept_next hy hc)
+    (fun hy hc => by rw [(hrun.cutLaw _ _ _ (Compose.projAC_callAt.mp hc) hy).1]; rfl)
+    hx hacc hy hc hanc relay
 
 /-- Read a pre-GST FG catch-up witness from an honest observation at or after the snapshot. -/
 theorem fgCatchAt (hrun : LocalRun proposer dg H sg tr ini) {g κ : Time}
