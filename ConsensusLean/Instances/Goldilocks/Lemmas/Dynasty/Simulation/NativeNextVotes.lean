@@ -34,7 +34,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (hn : 1 ≤ Fintype.card V)
 
 /-- Every native attest call reads a chain-invariant store. -/
-private theorem attest_input :
+theorem projectedTrace_attest_input :
     ∀ v j src att, rho.key v ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).CallAt v j (.fg (.attest src (some att))) →
       let σ := ((projectedTrace S P rho hn).state v j).fg.σ
@@ -112,7 +112,7 @@ theorem projectedTrace_next_votes_of_early_call
   have hrun := projectedTrace_goldilocksRun S P rho hn hv hcol
   have hac := projectedTrace_acRun S P rho hn hv rfl hcol
   have geometry := heldStoreGeometry S P rho hn hi hv hcol
-  have hinput := attest_input S P rho hn
+  have hinput := projectedTrace_attest_input S P rho hn
   have hPK := projectedTrace_committeePAt S P rho hn hv hcol
   have hTK := projectedTrace_committeeT S P rho hn hv hcol
   have hsize := voteK_ncard S P rho hn hv
@@ -306,6 +306,150 @@ theorem projectedTrace_warmWindowServices
     exact projectedTrace_proposal_receiving_services S P rho hn hv hcol hnet hb hboot hawake
       hf hcs hnr (by linarith [hts hm']) hy hc hcall hti hib
 
+/-- Native instance of `Dynasty.regular_later_heads_of_lock_origin_window`: an
+honest regular lock written in the warm window is extended by every later honest
+vote and proposal head up to the cutoff `hi`. -/
+theorem projectedTrace_regular_later_heads_of_lock_origin
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {g hi : Time} (hnet : rho.log.PSync rho.point g) (hb : hi ≤ rho.horizon)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ hi →
+      (projectedTrace S P rho hn).awake y t)
+    (hf : ∀ t, 0 ≤ t → t ≤ hi →
+      3 * ({y | rho.key y ∉ rho.faultyAt t}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
+        Fintype.card V - 1)
+    (hcs : ∀ t, 0 ≤ t → t ≤ hi → ∀ r : Nat,
+      AC.gbar g ≤ (S.params (pubOf E) hn).ts r → (S.params (pubOf E) hn).ts r ≤ t →
+      2 * ((voteK S P rho).committee r ∩ {y | rho.key y ∉ rho.faultyAt t}ᶜ).ncard <
+        (S.params (pubOf E) hn).committeeSize)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ hi →
+      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    {ι : Type} {K : QuorumFamily ι (Fintype.card V)}
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}))
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {s₀ N M : Nat} {top : Prop} {J : Blk (S.params (pubOf E) hn)}
+    (hframe : Generic.FrameWindow (projectedTrace S P rho hn)
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}) ((S.params (pubOf E) hn).ts s₀) hi M top J)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
+      (projectedTrace S P rho hn).time j ≤ hi →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
+    (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
+    (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
+    {x : Fin (Fintype.card V)} {a j : Nat} {D : Blk (S.params (pubOf E) hn)}
+    (hxa : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time a))
+    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
+    (horigin : (∃ CV, AC.FastUpdateAt (projectedTrace S P rho hn).projAC x a j D CV) ∨
+      AC.SlowLockAt (projectedTrace S P rho hn).projAC x a j D)
+    (hjwarm : s₀ + (S.params (pubOf E) hn).k ≤ j) (hjN : j + 1 ≤ N) :
+    ∀ r, j + 1 ≤ r → r ≤ N →
+      (∀ y i e, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) →
+        AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
+        (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = r →
+        AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {y | rho.key y ∉ rho.faultyAt t})) e.msg D) ∧
+      (j + 2 ≤ r → ∀ y i ell, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) →
+        (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+        (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts r →
+        (projectedTrace S P rho hn).time i ≤ hi → ∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
+        Anc ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {y | rho.key y ∉ rho.faultyAt t})) D d.head) := by
+  have svc := projectedTrace_warmWindowServices S P rho hn hv hcol hnet hb hboot hawake hf
+    hcs hnr hm hN
+  exact Dynasty.regular_later_heads_of_lock_origin_window S P rho hn hv (fun _ _ h => h)
+    facts crossing (projectedTrace_goldilocksRun S P rho hn hv hcol)
+    (projectedTrace_acRun S P rho hn hv rfl hcol) (projectedTrace_committeePAt S P rho hn hv hcol)
+    (projectedTrace_committeeT S P rho hn hv hcol) (voteK_ncard S P rho hn hv)
+    (projectedTrace_attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol)
+    hhorizon hbudget
+    svc.sync svc.catchUp hm hN hawake hnr svc.half svc.faultBound svc.batch svc.proposal
+    hxa hahi horigin hjwarm hjN
+
+/-- Native instance of `Dynasty.optimistic_later_heads_of_lock_origin_window`: an
+honest optimistic lock in the warm window, with an actual early viable witness
+above `X`, is extended by every later honest vote and proposal head up to `hi`. -/
+theorem projectedTrace_optimistic_later_heads_of_lock_origin
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {g hi : Time} (hnet : rho.log.PSync rho.point g) (hb : hi ≤ rho.horizon)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ hi →
+      (projectedTrace S P rho hn).awake y t)
+    (hf : ∀ t, 0 ≤ t → t ≤ hi →
+      3 * ({y | rho.key y ∉ rho.faultyAt t}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
+        Fintype.card V - 1)
+    (hcs : ∀ t, 0 ≤ t → t ≤ hi → ∀ r : Nat,
+      AC.gbar g ≤ (S.params (pubOf E) hn).ts r → (S.params (pubOf E) hn).ts r ≤ t →
+      2 * ((voteK S P rho).committee r ∩ {y | rho.key y ∉ rho.faultyAt t}ᶜ).ncard <
+        (S.params (pubOf E) hn).committeeSize)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ hi →
+      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    {ι : Type} {K : QuorumFamily ι (Fintype.card V)}
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}))
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {s₀ N M : Nat} {top : Prop} {J : Blk (S.params (pubOf E) hn)}
+    (hframe : Generic.FrameWindow (projectedTrace S P rho hn)
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}) ((S.params (pubOf E) hn).ts s₀) hi M top J)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
+      (projectedTrace S P rho hn).time j ≤ hi →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
+    (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
+    (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
+    {x : Fin (Fintype.card V)} {c j : Nat} {X D Q : Blk (S.params (pubOf E) hn)}
+    {CV : Set (AC.Vote (Fintype.card V))}
+    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time c))
+    (hopt : AC.OptimisticLockAt (projectedTrace S P rho hn).projAC x c j D CV)
+    (hXD : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {y | rho.key y ∉ rho.faultyAt t})) X D)
+    (hXQ : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {y | rho.key y ∉ rho.faultyAt t})) X Q)
+    (hjwarm : s₀ ≤ j) (hjN : j + 1 ≤ N)
+    {w : Fin (Fintype.card V)} {a : Nat}
+    (hw : rho.key w ∉ rho.faultyAt ((projectedTrace S P rho hn).time a))
+    (halo : (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time a)
+    (hahi : (projectedTrace S P rho hn).time a ≤ hi)
+    {ellw : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (ha : (projectedTrace S P rho hn).projAC.CallAt w a ellw)
+    (hat : (projectedTrace S P rho hn).time a <
+      (S.params (pubOf E) hn).ts j + 2 * (S.params (pubOf E) hn).Δ)
+    (hvi : Q ∈ ellw.frame.viableHeads) :
+    ∀ r, j + 1 ≤ r → r ≤ N →
+      (∀ y i e, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) →
+        AC.VoteAt (projectedTrace S P rho hn).projAC y i e →
+        (projectedTrace S P rho hn).time i ≤ hi → e.msg.slot = r →
+        AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {y | rho.key y ∉ rho.faultyAt t})) e.msg X) ∧
+      (∀ y i ell, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) →
+        (projectedTrace S P rho hn).projAC.CallAt y i ell → ell.call = .proposal →
+        (projectedTrace S P rho hn).time i = (S.params (pubOf E) hn).ts r →
+        (projectedTrace S P rho hn).time i ≤ hi → ∀ d pay,
+        (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state y i)
+          ell.frame ((projectedTrace S P rho hn).time i)).2 = some (d, pay) →
+        Anc ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {y | rho.key y ∉ rho.faultyAt t})) X d.head) := by
+  have svc := projectedTrace_warmWindowServices S P rho hn hv hcol hnet hb hboot hawake hf
+    hcs hnr hm hN
+  exact Dynasty.optimistic_later_heads_of_lock_origin_window S P rho hn hv
+    facts crossing (projectedTrace_goldilocksRun S P rho hn hv hcol)
+    (projectedTrace_acRun S P rho hn hv rfl hcol) (projectedTrace_committeePAt S P rho hn hv hcol)
+    (projectedTrace_committeeT S P rho hn hv hcol) (voteK_ncard S P rho hn hv)
+    (projectedTrace_attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol)
+    hhorizon hbudget
+    svc.sync svc.catchUp hm hN svc.half svc.faultBound svc.batch svc.proposal
+    hx hopt hXD hXQ hjwarm hjN hw halo hahi ha hat hvi
+
 /-- An honest regular or optimistic lock written in the warm window (or a block
 below an honest call's finality there) lies below every later honest proposal
 head up to the cutoff `hi`. All regime premises are scoped to `hi`. -/
@@ -376,7 +520,8 @@ theorem projectedTrace_later_proposal_head_of_lock_origin
     facts crossing (projectedTrace_goldilocksRun S P rho hn hv hcol)
     (projectedTrace_acRun S P rho hn hv rfl hcol) (projectedTrace_committeePAt S P rho hn hv hcol)
     (projectedTrace_committeeT S P rho hn hv hcol) (voteK_ncard S P rho hn hv)
-    (attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol) hhorizon hbudget
+    (projectedTrace_attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol)
+    hhorizon hbudget
     svc.sync svc.catchUp hm hN hawake hnr svc.half svc.faultBound svc.batch svc.proposal
     hxa hahi hat hrN horigin hz hcp hcall hti hd
 
