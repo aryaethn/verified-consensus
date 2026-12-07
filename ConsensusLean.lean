@@ -326,6 +326,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledAd
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ScheduledOwnProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedSafety
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
