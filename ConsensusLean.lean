@@ -285,6 +285,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Events
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Execution
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Finality
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Governing
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.MarkerClocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Metadata
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.PolicyReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Prefix
