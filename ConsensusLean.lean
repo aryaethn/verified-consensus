@@ -1030,6 +1030,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.MemberCompatible
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginAdopt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Pivot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Propagation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance

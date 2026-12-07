@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.PivotOld
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.LiftFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.PivotSteps
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Pivot
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ReadPoint
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
@@ -325,57 +327,8 @@ theorem pivot_of {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc 
           ℓy.frame.Anc X (AC.getHead sp e.readPoint ℓy.frame (tr.time j)
             (ℓy.frame.viableTree (AC.voteDomain sp e.readPoint ℓy.frame s))
             (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1)) := by
-  have hU := honestBlocksAt_coherent hrun hnc
-  have hΔ := sp.toParams.hΔ
-  have hpi : p ∈ H (tr.time i) := hrun.antitone (by rw [hti]; linarith) hp
-  obtain ⟨hΦp, hΦpU⟩ := frameIn_at hrun hnc hpi hc
-  -- the proposal walk, from its start to `Q`
-  obtain ⟨hstart, hsQ⟩ := acProposal_start_anc_head hΦp hd
-  have hQt : d.head ∈ ℓp.frame.tree := mem_of_anc_left hsQ hstart
-  -- `D`: the deepest of the start and the members of the family on the proposal walk
-  obtain ⟨D, hD⟩ := AC.exists_deepest hΦp (S := {X | X ∈ ℓp.frame.tree ∧
-      ℓp.frame.Anc d.start X ∧ ℓp.frame.Anc X d.head ∧ (X = d.start ∨ Old X)})
-    (fun X hX => hX.1) ⟨d.start, hstart, .refl, hsQ, Or.inl rfl⟩
-  obtain ⟨hDt, hsD, hDQ, hDk⟩ := (AC.deepest_mem hD).1
-  have hmax := AC.anc_deepest hΦp (fun X hX => hX.1)
-    (fun X hX Y hY => Anc.total hΦp.coherent hX.2.2.1 hY.2.2.1) hD
-  have hDold : ∀ O, Old O → Anc (tr.HonestBlocksAt H) O D := by
-    intro O hO
-    have hOQ := hpass O hO
-    rcases Anc.total hU hOQ (Anc.mono hΦpU hsQ) with h | h
-    · exact h.trans (Anc.mono hΦpU hsD)
-    have hOt := mem_between hU hΦp hΦpU hstart hQt h hOQ
-    exact Anc.mono hΦpU (hmax O ⟨hOt,
-      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hstart h hOt,
-      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hOt hOQ hQt, Or.inr hO⟩)
-  refine ⟨D, hsD, hDQ, hsuf D hDt hsD hDold, fun y j ℓy e hy hcy hjb hes hE => ?_⟩
-  obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hcy.1
-  have hhead := (castAt_spec_at hrun hnc hy hcy).2.2.2
-  rw [hes] at hhead
-  have hat := anchor_tree hΦ e.readPoint (tr.time j)
-  have hah : ℓy.frame.Anc (AC.getAnchor sp e.readPoint ℓy.frame (tr.time j))
-      (AC.getHead sp e.readPoint ℓy.frame (tr.time j)
-        (ℓy.frame.viableTree (AC.voteDomain sp e.readPoint ℓy.frame s))
-        (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1)) :=
-    AC.anc_ghost (fun B hB => (AC.voteDomain_subset_tree hB.1)) _ hat
-  have hht := mem_of_anc_left hah hat
-  -- the vote's head extends `D`
-  have hDh : Anc (tr.HonestBlocksAt H) D (AC.getHead sp e.readPoint ℓy.frame (tr.time j)
-      (ℓy.frame.viableTree (AC.voteDomain sp e.readPoint ℓy.frame s))
-      (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1)) := by
-    obtain ⟨Hd, hHd, hHdr, hDHd⟩ :=
-      hext D hDk y j e (hVoteAt_iff.2 ⟨hy, ℓy, hcy.1, hcy.2⟩) hjb hes
-    rwa [hU.1 hHd (hΦU hht) (hHdr.trans hhead)] at hDHd
-  rcases hanc D hDt hDQ hDold y j ℓy e hy hcy hjb hes hE with haD | ⟨hDa, haP, hPU⟩
-  · have hDt' := mem_between hU hΦ hΦU hat hht haD hDh
-    exact ⟨D, Or.inr ⟨.refl, hDQ⟩, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hat haD hDt',
-      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hDt' hDh hht⟩
-  by_cases haPe : AC.getAnchor sp e.readPoint ℓy.frame (tr.time j) = P
-  · exact ⟨P, Or.inl rfl, haPe ▸ .refl, haPe ▸ hah⟩
-  have haQ := anc_parent hU haP haPe hPQ (hΦpU hQt)
-  have hat' := mem_between hU hΦp hΦpU hDt hQt hDa haQ
-  exact ⟨_, Or.inr ⟨ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hDt hDa hat',
-    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hat' haQ hQt⟩, .refl, hah⟩
+  exact SleepyKernel.pivot_of_with hrun (goldilocks_ac_projection_from hrun hnc) hp hc hd hti hPQ
+    hpass hext hsuf hanc
 
 /-- **The pivot** under growing faults. The proposer of slot `s` is honest at `t_s + Δ` (the
 hold), so at its proposal and at every slot-`s` vote. For a voter honest at its vote, the earlier
