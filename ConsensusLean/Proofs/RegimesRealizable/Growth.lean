@@ -19,9 +19,9 @@ variable {O : OutputSchema} {Info : Type} [DecidableEq Info] [Countable Info]
 variable {V : Type} [Fintype V] [DecidableEq V]
 
 /-- A single compromise at `κ`, with the only transaction submitted to its source at zero. -/
-def growthPoint (key : Fin (Fintype.card V) ≃ V) (hn : 3 ≤ Fintype.card V)
+def growthTxPoint (key : Fin (Fintype.card V) ≃ V) (hn : 3 ≤ Fintype.card V)
     (Δ : Time) (hΔ : 0 < Δ) (ΔF : Time) (hΔF : 0 < ΔF)
-    (awake : V → Time → Bool) (H κ : Time) : EnvPoint V :=
+    (awake : V → Time → Bool) (H κ : Time) (tx : Tx) : EnvPoint V :=
   ⟨⟨Δ, hΔ, ΔF, hΔF, awake⟩, fun t => if κ ≤ t then {key ⟨0, by omega⟩} else ∅,
     by
       intro a b hab
@@ -31,13 +31,19 @@ def growthPoint (key : Fin (Fintype.card V) ≃ V) (hn : 3 ≤ Fintype.card V)
       · exact False.elim (hb (ha.trans hab))
       · exact Finset.empty_subset _
       · exact Finset.Subset.refl _,
-    H, fun v t => if v = key ⟨0, by omega⟩ ∧ t = 0 then [42] else []⟩
+    H, fun v t => if v = key ⟨0, by omega⟩ ∧ t = 0 then [tx] else []⟩
+
+/-- The growth point at transaction `42`. -/
+def growthPoint (key : Fin (Fintype.card V) ≃ V) (hn : 3 ≤ Fintype.card V)
+    (Δ : Time) (hΔ : 0 < Δ) (ΔF : Time) (hΔF : 0 < ΔF)
+    (awake : V → Time → Bool) (H κ : Time) : EnvPoint V :=
+  growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ 42
 
 theorem growthPoint_eq (key : Fin (Fintype.card V) ≃ V) (hn : 3 ≤ Fintype.card V)
     (Δ : Time) (hΔ : 0 < Δ) (ΔF : Time) (hΔF : 0 < ΔF)
-    (awake : V → Time → Bool) (H κ : Time) :
-    growthPoint key hn Δ hΔ ΔF hΔF awake H κ =
-      { (realPoint key hn Δ hΔ ΔF hΔF awake H) with
+    (awake : V → Time → Bool) (H κ : Time) (tx : Tx) :
+    growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx =
+      { (txPoint key hn Δ hΔ ΔF hΔF awake H tx) with
         faultyAt := fun t => if κ ≤ t then {key ⟨0, by omega⟩} else ∅
         faultyAt_mono := by
           intro a b hab
@@ -47,30 +53,30 @@ theorem growthPoint_eq (key : Fin (Fintype.card V) ≃ V) (hn : 3 ≤ Fintype.ca
           · exact False.elim (hb (ha.trans hab))
           · exact Finset.empty_subset _
           · exact Finset.Subset.refl _
-        submit := fun v t => if v = key ⟨0, by omega⟩ ∧ t = 0 then [42] else [] } := by
-  rw [realPoint_eq]
+        submit := fun v t => if v = key ⟨0, by omega⟩ ∧ t = 0 then [tx] else [] } := by
+  rw [txPoint_eq]
   rfl
 
 section Point
 variable (key : Fin (Fintype.card V) ≃ V) (hn : 3 ≤ Fintype.card V)
   {Δ : Time} (hΔ : 0 < Δ) {ΔF : Time} (hΔF : 0 < ΔF)
-  (awake : V → Time → Bool) (H κ : Time)
+  (awake : V → Time → Bool) (H κ : Time) {tx : Tx}
 
 theorem growthPoint_faulty (t : Time) :
-    (growthPoint key hn Δ hΔ ΔF hΔF awake H κ).faultyAt t =
+    (growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx).faultyAt t =
       if κ ≤ t then {kv key hn 0 (by decide)} else ∅ := by rfl
 
 /-- The nondecreasing profile has an actual strict increase inside the execution. -/
 theorem growthPoint_strict_growth (hκ : 0 < κ) (hH : κ ≤ H) :
     ∃ t₁ t₂ : Time, 0 ≤ t₁ ∧ t₁ < t₂ ∧ t₂ ≤ H ∧
-      (growthPoint key hn Δ hΔ ΔF hΔF awake H κ).faultyAt t₁ ⊂
-        (growthPoint key hn Δ hΔ ΔF hΔF awake H κ).faultyAt t₂ := by
+      (growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx).faultyAt t₁ ⊂
+        (growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx).faultyAt t₂ := by
   refine ⟨0, κ, le_rfl, hκ, hH, ?_⟩
   simp only [growthPoint_faulty, not_le.mpr hκ, le_rfl, ↓reduceIte]
   exact Finset.empty_ssubset_singleton
 
 theorem growthPoint_honest {j : Nat} (hj : j < 3) (h0 : j ≠ 0) (t : Time) :
-    (growthPoint key hn Δ hΔ ΔF hΔF awake H κ).HonestAt (kv key hn j hj) t := by
+    (growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx).HonestAt (kv key hn j hj) t := by
   simp only [EnvPoint.HonestAt, growthPoint_faulty]
   split_ifs
   · simpa only [Finset.mem_singleton] using (kv_ne key hn (hj' := by decide) h0)
@@ -78,11 +84,11 @@ theorem growthPoint_honest {j : Nat} (hj : j < 3) (h0 : j ≠ 0) (t : Time) :
 
 /-- Every validator ready in the fully charged static view is ready in every retained view. -/
 theorem growthPoint_ready_subset (c t d : Time) :
-    (realPoint key hn Δ hΔ ΔF hΔF awake H).readyAt c t ⊆
-      ((growthPoint key hn Δ hΔ ΔF hΔF awake H κ).retain d).readyAt c t := by
+    (txPoint key hn Δ hΔ ΔF hΔF awake H tx).readyAt c t ⊆
+      ((growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx).retain d).readyAt c t := by
   intro v hv
   simp only [EnvPoint.readyAt, Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
-  rw [realPoint_eq] at hv
+  rw [txPoint_eq] at hv
   refine ⟨?_, hv.2⟩
   change v ∉ (if κ ≤ d then {kv key hn 0 (by decide)} else ∅)
   split_ifs
@@ -92,19 +98,19 @@ theorem growthPoint_ready_subset (c t d : Time) :
 theorem growthPoint_eta {θ : ℚ} (hθ : 0 ≤ θ)
     (hroom : θ * (Fintype.card V : ℚ) < (Fintype.card V : ℚ) - 2)
     (hready : ∀ c t, Fintype.card V ≤
-      ((realPoint key hn Δ hΔ ΔF hΔF awake H).readyAt c t).card + 2)
+      ((txPoint key hn Δ hΔ ΔF hΔF awake H tx).readyAt c t).card + 2)
     (η c W a b : Time) :
-    (growthPoint key hn Δ hΔ ΔF hΔF awake H κ).EtaSleepyOn θ η c W a b := by
+    (growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx).EtaSleepyOn θ η c W a b := by
   intro t _ _
   apply etaReadyAbove_of_card hθ hroom
   exact (hready c t).trans (Nat.add_le_add_right
-    (Finset.card_le_card (growthPoint_ready_subset key hn hΔ hΔF awake H κ c t _)) 2)
+    (Finset.card_le_card (growthPoint_ready_subset (tx := tx) key hn hΔ hΔF awake H κ c t _)) 2)
 
 end Point
 
 section Activity
 variable (key : Fin (Fintype.card V) ≃ V) (hn : 3 ≤ Fintype.card V)
-  {Δ : Time} (hΔ : 0 < Δ) {ΔF : Time} (hΔF : 0 < ΔF) (H κ : Time)
+  {Δ : Time} (hΔ : 0 < Δ) {ΔF : Time} (hΔF : 0 < ΔF) (H κ : Time) {tx : Tx}
 
 /-- The permanently honest selected proposer satisfies every fitting recurrence, including hold,
 under any run PKI `key'` keeping key `1`. -/
@@ -112,9 +118,9 @@ theorem growthPoint_holds (F : ChainShapeFamily O Info) (K : Contract ProgressRe
     (key' : Fin (Fintype.card V) ≃ V) (hk1 : key' ⟨1, by omega⟩ = key ⟨1, by omega⟩)
     (hf : ProgressFits K F) (cap : Capability) (i : K.Idx) (c s e : Time) :
     shapeHolds F (K.progress cap i) c s e
-      (growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ)
-      (key', extremalSel F (growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ).env) := by
-  have hfit := hf cap i (pubOf (growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ).env)
+      (growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx)
+      (key', extremalSel F (growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx).env) := by
+  have hfit := hf cap i (pubOf (growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx).env)
   cases hreq : K.progress cap i with
   | recur ρ =>
     rw [hreq] at hfit
@@ -125,34 +131,34 @@ theorem growthPoint_holds (F : ChainShapeFamily O Info) (K : Contract ProgressRe
     refine ⟨⟨⟨1, by omega⟩, (hmem _).mpr rfl⟩, fun k hk => ?_⟩
     have hk1' : k = ⟨1, by omega⟩ := Fin.ext ((hmem k).mp hk)
     subst hk1'
-    change (growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ).Ready _ (key' ⟨1, by omega⟩) _ ∧
-      (growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ).HonestAt (key' ⟨1, by omega⟩) _
+    change (growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx).Ready _ (key' ⟨1, by omega⟩) _ ∧
+      (growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx).HonestAt (key' ⟨1, by omega⟩) _
     rw [hk1]
-    exact ⟨⟨growthPoint_honest key hn hΔ hΔF allAwake H κ (by decide) (by decide) _,
+    exact ⟨⟨growthPoint_honest (tx := tx) key hn hΔ hΔF allAwake H κ (by decide) (by decide) _,
       fun _ _ _ => allAwake_apply _ _⟩,
-      growthPoint_honest key hn hΔ hΔF allAwake H κ (by decide) (by decide) _⟩
+      growthPoint_honest (tx := tx) key hn hΔ hΔF allAwake H κ (by decide) (by decide) _⟩
   | notReadyAtMost m =>
     intro t _ _ _
-    have hr := growthPoint_ready_subset key hn hΔ hΔF allAwake H κ c t t
+    have hr := growthPoint_ready_subset (tx := tx) key hn hΔ hΔF allAwake H κ c t t
     have hc := Finset.card_le_card hr
-    have he : ((growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ).retain t).readyAt c t =
-        (growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ).readyAt c t := by rfl
+    have he : ((growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx).retain t).readyAt c t =
+        (growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx).readyAt c t := by rfl
     rw [he] at hc
     have hm := m.pos
-    exact (allAwake_readyAt key hn hΔ hΔF H c t).trans
+    exact (allAwake_readyAt (tx := tx) key hn hΔ hΔF H c t).trans
       (by omega)
 
 /-- The source's pre-compromise read and its sole submission remain active at a later reader. -/
 theorem growthPoint_active (c start D : Time) (hκ : 0 < κ) (hκΔ : κ < Δ) (hκH : κ ≤ H)
     (hH : max 0 start + Δ + D ≤ H) :
-    GrowthActive c start D (growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ) := by
-  refine ⟨kv key hn 0 (by decide), kv key hn 1 (by decide), 42, 0, 0, κ, H,
+    GrowthActive c start D (growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx) := by
+  refine ⟨kv key hn 0 (by decide), kv key hn 1 (by decide), tx, 0, 0, κ, H,
     kv_ne key hn (by decide), le_rfl, le_rfl, hκ,
-    by simpa only [growthPoint_eq, realPoint_eq, zero_add] using hκΔ, hκH, le_rfl, hH,
+    by simpa only [growthPoint_eq, txPoint_eq, zero_add] using hκΔ, hκH, le_rfl, hH,
     ⟨?_, fun _ _ _ => allAwake_apply _ _⟩, allAwake_apply _ _, ?_, ?_, ?_, ?_,
-    ⟨growthPoint_honest key hn hΔ hΔF allAwake H κ (by decide) (by decide) _,
+    ⟨growthPoint_honest (tx := tx) key hn hΔ hΔF allAwake H κ (by decide) (by decide) _,
       fun _ _ _ => allAwake_apply _ _⟩,
-    ⟨growthPoint_honest key hn hΔ hΔF allAwake H κ (by decide) (by decide) _,
+    ⟨growthPoint_honest (tx := tx) key hn hΔ hΔF allAwake H κ (by decide) (by decide) _,
       fun _ _ _ => allAwake_apply _ _⟩⟩
   · simp only [EnvPoint.HonestAt, growthPoint_faulty, not_le.mpr hκ, ↓reduceIte,
       Finset.notMem_empty, not_false_eq_true]
@@ -169,10 +175,10 @@ theorem growthPoint_active (c start D : Time) (hκ : 0 < κ) (hκΔ : κ < Δ) (
 /-- The same sole submission is an active liveness query. -/
 theorem growthPoint_txLiveActive (c start D : Time) (hκ : 0 < κ)
     (hH : max 0 start + Δ + D ≤ H) :
-    (growthPoint key hn Δ hΔ ΔF hΔF allAwake H κ).TxLiveActive c start D := by
-  refine ⟨42, 0, H, kv key hn 0 (by decide), kv key hn 1 (by decide), le_rfl,
+    (growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H κ tx).TxLiveActive c start D := by
+  refine ⟨tx, 0, H, kv key hn 0 (by decide), kv key hn 1 (by decide), le_rfl,
     ?_, allAwake_apply _ _, ?_, kv_ne key hn (by decide), ?_, hH, le_rfl,
-    growthPoint_honest key hn hΔ hΔF allAwake H κ (by decide) (by decide) _,
+    growthPoint_honest (tx := tx) key hn hΔ hΔF allAwake H κ (by decide) (by decide) _,
     fun _ _ _ => allAwake_apply _ _⟩
   · simp only [EnvPoint.HonestAt, growthPoint_faulty, not_le.mpr hκ, ↓reduceIte,
       Finset.notMem_empty, not_false_eq_true]
@@ -187,19 +193,19 @@ end Activity
 
 /-- Before the sole compromise selected support only increases; afterwards it
 is the static witness's support. The bound holds at every retention time. -/
-theorem growthPoint_committee_margin (key : Fin (Fintype.card V) ≃ V)
+theorem growthPoint_committee_margin {tx : Tx} (key : Fin (Fintype.card V) ≃ V)
     (hn : 3 ≤ Fintype.card V) {Δ : Time} (hΔ : 0 < Δ) {ΔF : Time} (hΔF : 0 < ΔF)
     (awake : V → Time → Bool) (H κ : Time) (C : Finset V) (d : Time)
     {θ : ℚ} (hθ : 0 ≤ θ ∧ θ < 1)
-    (h : θ * ((((realPoint key hn Δ hΔ ΔF hΔF awake H).retain d).awakeAt 0 ∩ C).card +
-      ((realPoint key hn Δ hΔ ΔF hΔF awake H).faultyAt d ∩ C).card : ℚ) <
-        (((realPoint key hn Δ hΔ ΔF hΔF awake H).retain d).awakeAt 0 ∩ C).card) :
-    let p := growthPoint key hn Δ hΔ ΔF hΔF awake H κ
+    (h : θ * ((((txPoint key hn Δ hΔ ΔF hΔF awake H tx).retain d).awakeAt 0 ∩ C).card +
+      ((txPoint key hn Δ hΔ ΔF hΔF awake H tx).faultyAt d ∩ C).card : ℚ) <
+        (((txPoint key hn Δ hΔ ΔF hΔF awake H tx).retain d).awakeAt 0 ∩ C).card) :
+    let p := growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx
     θ * (((p.retain d).awakeAt 0 ∩ C).card + (p.faultyAt d ∩ C).card : ℚ) <
       ((p.retain d).awakeAt 0 ∩ C).card := by
   classical
-  let p := growthPoint key hn Δ hΔ ΔF hΔF awake H κ
-  let q := realPoint key hn Δ hΔ ΔF hΔF awake H
+  let p := growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ tx
+  let q := txPoint key hn Δ hΔ ΔF hΔF awake H tx
   have hf : p.faultyAt d ⊆ q.faultyAt d := by
     intro v hv
     change v ∈ (if κ ≤ d then {kv key hn 0 (by decide)} else ∅) at hv
@@ -211,7 +217,7 @@ theorem growthPoint_committee_margin (key : Fin (Fintype.card V) ≃ V)
     obtain ⟨hh, hw⟩ := Finset.mem_filter.mp hv
     exact Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr
       ⟨Finset.mem_univ _, fun hv => (Finset.mem_sdiff.mp hh).2 (hf hv)⟩, by
-        simpa only [q, p, EnvPoint.retain, realPoint_env, growthPoint] using hw⟩
+        simpa only [q, p, EnvPoint.retain, realPoint_env, growthTxPoint] using hw⟩
   have hfq : ((p.faultyAt d ∩ C).card : ℚ) ≤ (q.faultyAt d ∩ C).card := by
     exact_mod_cast Finset.card_le_card (Finset.inter_subset_inter hf (Finset.Subset.refl _))
   have haq : (((q.retain d).awakeAt 0 ∩ C).card : ℚ) ≤
@@ -257,7 +263,7 @@ theorem growing_live_witness (F : ChainShapeFamily O Info) (K : Contract Progres
   have h0 : 0 ≤ max 0 start := le_max_left _ _
   have hp0 : 0 ≤ max 0 progressStart := le_max_left _ _
   have hH : 1 ≤ H := by dsimp [H]; linarith
-  let p := growthPoint key hn Δ hΔ ΔF hΔF allAwake H 1
+  let p := growthTxPoint key hn Δ hΔ ΔF hΔF allAwake H 1 42
   obtain ⟨key', _, -, hk1, hgood⟩ := exists_witness_key key hn (extremalCommittee F p.env)
   obtain ⟨hash, relay, events, hv, hnc, he⟩ := real_run key' F p
     (show 0 ≤ H from le_trans (by decide : (0 : Time) ≤ 1) hH) g
@@ -268,11 +274,11 @@ theorem growing_live_witness (F : ChainShapeFamily O Info) (K : Contract Progres
       fun _ => (extremalCommittee F p.env).map key'.toEmbedding :=
     funext (selected_of_duty F p.env key' _ fun _ _ => rfl)
   refine ⟨⟨p.env, rho⟩, hv, hnc, rfl, rfl, Model.sysOf_eagerFrom rho he,
-    ?_, ?_, ?_, ?_, growthPoint_holds key hn hΔ hΔF H 1 F K key' hk1 hf cap i _ _ _,
-    growthPoint_txLiveActive key hn hΔ hΔF H 1 _ _ _ (by decide) ?_,
-    growthPoint_active key hn hΔ hΔF H 1 _ _ _ (by decide) hΔ1 hH ?_, ?_⟩
-  · have hη := growthPoint_eta key hn hΔ hΔF allAwake H 1 ha.θ_range.1 hroom.1
-      (fun c t => (allAwake_readyAt key hn hΔ hΔF H c t).trans (Nat.le_succ _))
+    ?_, ?_, ?_, ?_, growthPoint_holds (tx := 42) key hn hΔ hΔF H 1 F K key' hk1 hf cap i _ _ _,
+    growthPoint_txLiveActive (tx := 42) key hn hΔ hΔF H 1 _ _ _ (by decide) ?_,
+    growthPoint_active (tx := 42) key hn hΔ hΔF H 1 _ _ _ (by decide) hΔ1 hH ?_, ?_⟩
+  · have hη := growthPoint_eta (tx := 42) key hn hΔ hΔF allAwake H 1 ha.θ_range.1 hroom.1
+      (fun c t => (allAwake_readyAt (tx := 42) key hn hΔ hΔF H c t).trans (Nat.le_succ _))
       0 ((Sys F V).cDur K ⟨p.env, rho⟩) ((Sys F V).aheadDur K ⟨p.env, rho⟩) 0 H
     intro t ht hb
     exact (hη t ht hb).readyAbove ha.θ_range.1
@@ -284,8 +290,8 @@ theorem growing_live_witness (F : ChainShapeFamily O Info) (K : Contract Progres
       ((Sys F V).committeeAheadDur K ⟨p.env, rho⟩) ha.θ_range.1
       (mul_nonneg (by positivity) hΔ.le)
       (fun v t u => (allAwake_apply v t).trans (allAwake_apply v u).symm) fun d hC =>
-        growthPoint_committee_margin key hn hΔ hΔF allAwake H 1 _ d ha.θ_range
-          (allAwake_committee_margin key hn hΔ hΔF H ha.θ_range hroom.1 _ hgood d hC)
+        growthPoint_committee_margin (tx := 42) key hn hΔ hΔF allAwake H 1 _ d ha.θ_range
+          (allAwake_committee_margin (tx := 42) key hn hΔ hΔF H ha.θ_range hroom.1 _ hgood d hC)
   · refine ⟨?_, fun v t _ _ _ => allAwake_apply v t⟩
     change ((p.faultyAt H).card : ℚ) < K.params.β * Fintype.card V
     rw [growthPoint_faulty, ite_eq_left hH, Finset.card_singleton]
@@ -331,7 +337,7 @@ theorem growing_outage_witness (F : ChainShapeFamily O Info) (K : Contract Progr
   have hκH : κ ≤ H := by dsimp [H]; linarith
   have hH0 : 0 ≤ H := by dsimp [H, b₁, b₀]; linarith
   let awake := asleepAlways (kv key hn 2 (by decide))
-  let p := growthPoint key hn Δ hΔ ΔF hΔF awake H κ
+  let p := growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ 42
   obtain ⟨key', sel, C, hsel, hselected, hgood⟩ := exists_outage_selection F p.env key hn
   obtain ⟨hash, relay, events, hv, hnc, he⟩ := real_run_sel key' F p hH0 0 sel hsel
   let rho := Model.Run.mk (F := compiled F) (E := p.env) p.faultyAt p.faultyAt_mono H
@@ -342,29 +348,30 @@ theorem growing_outage_witness (F : ChainShapeFamily O Info) (K : Contract Progr
     simp only [awake, asleepAlways_apply, Bool.not_eq_true', decide_eq_false_iff_not]
     exact kv_ne key hn hj2
   have hready1 (t : Time) : p.Ready ((Sys F V).cDur K r) (kv key hn 1 (by decide)) t :=
-    ⟨growthPoint_honest key hn hΔ hΔF awake H κ (by decide) (by decide) t,
+    ⟨growthPoint_honest (tx := 42) key hn hΔ hΔF awake H κ (by decide) (by decide) t,
       fun u _ _ => haw 1 (by decide) (by decide) u⟩
   have hready0 : p.Ready ((Sys F V).cDur K r) (kv key hn 0 (by decide)) T := by
     refine ⟨?_, fun u _ _ => haw 0 (by decide) (by decide) u⟩
-    change kv key hn 0 (by decide) ∉ (growthPoint key hn Δ hΔ ΔF hΔF awake H κ).faultyAt T
+    change kv key hn 0 (by decide) ∉ (growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ 42).faultyAt T
     rw [growthPoint_faulty, ite_eq_right (show ¬ κ ≤ T by change ¬ T + 1 ≤ T; linarith)]
     exact Finset.notMem_empty _
   have hcomm := committee_of_constant_awake p C K.params.θ
     ((K.params.η : Time) * Δ) (max ((Sys F V).cDur K r) ((K.params.η : Time) * Δ - 1))
     ((Sys F V).committeeAheadDur K r)
     ha.θ_range.1 (le_max_of_le_left (mul_nonneg (by positivity) hΔ.le))
-    (by intro v t u; simp only [p, growthPoint, awake, asleepAlways_apply])
-    (fun d hC => growthPoint_committee_margin key hn hΔ hΔF awake H κ C d ha.θ_range
-      (asleepAlways_committee_margin key hn hΔ hΔF H ha.θ_range hroom.1 C hgood d hC))
+    (by intro v t u; simp only [p, growthTxPoint, awake, asleepAlways_apply])
+    (fun d hC => growthPoint_committee_margin (tx := 42) key hn hΔ hΔF awake H κ C d ha.θ_range
+      (asleepAlways_committee_margin (tx := 42) key hn hΔ hΔF H ha.θ_range hroom.1 C hgood d hC))
   have hselEq : (shapeProgress F V).selected p.env (key', sel) = fun _ => C := funext hselected
   have hse := Model.sysOf_eagerFrom (O := O) rho he
   refine ⟨r, T, b₀, b₁, kv key hn 0 (by decide), κ, hv, hnc, rfl, rfl,
     ⟨⟨hT, ?_, ?_, ?_⟩, ⟨?_, hse.psync (by dsimp [b₁, b₀]; linarith) hΔ1 hΔF1⟩,
-      growthPoint_eta key hn hΔ hΔF awake H κ ha.θ_range.1 hroom.1
-        (asleepAlways_readyAt key hn hΔ hΔF H) _ _ _ _ _, fun δ _ _ => ?_⟩,
+      growthPoint_eta (tx := 42) key hn hΔ hΔF awake H κ ha.θ_range.1 hroom.1
+        (asleepAlways_readyAt (tx := 42) key hn hΔ hΔF H) _ _ _ _ _, fun δ _ _ => ?_⟩,
     ⟨hT, ?_, le_rfl, ⟨_, hready0⟩,
       ⟨kv key hn 2 (by decide), b₀, le_rfl, by dsimp [b₁]; linarith,
-        growthPoint_honest key hn hΔ hΔF awake H κ (j := 2) (by decide) (by decide) _, ?_⟩,
+        growthPoint_honest (tx := 42) key hn hΔ hΔF awake H κ (j := 2) (by decide) (by decide) _,
+        ?_⟩,
       ⟨_, H, le_rfl, le_rfl, hready1 H⟩⟩,
     le_rfl, hready0, by change T < T + 1; linarith, ?_, _, H, le_rfl, le_rfl, hκH, hready1 H⟩
   · change T + (K.params.lag : Time) * Δ ≤ b₀
@@ -384,7 +391,7 @@ theorem growing_outage_witness (F : ChainShapeFamily O Info) (K : Contract Progr
   · dsimp [b₀]; linarith
   · change asleepAlways (kv key hn 2 (by decide)) (kv key hn 2 (by decide)) b₀ = false
     simp only [asleepAlways_apply, decide_true, Bool.not_true]
-  · change kv key hn 0 (by decide) ∈ (growthPoint key hn Δ hΔ ΔF hΔF awake H κ).faultyAt κ
+  · change kv key hn 0 (by decide) ∈ (growthTxPoint key hn Δ hΔ ΔF hΔF awake H κ 42).faultyAt κ
     simp only [growthPoint_faulty, le_rfl, ↓reduceIte, Finset.mem_singleton]
 
 end Consensus.Shape

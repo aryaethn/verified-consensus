@@ -180,11 +180,11 @@ theorem ctrl_room : ctrlK.params.Room (Fintype.card (Fin 5)) := by
 def k1 : ctrlK.Idx := (1 : ℕ+)
 
 /-- The everyone-awake point: `Δ = ΔF = 2`, horizon `40`. -/
-abbrev ptA : EnvPoint (Fin 5) := realPoint key5 card5 2 two_pos 2 two_pos allAwake 40
+abbrev ptA : EnvPoint (Fin 5) := txPoint key5 card5 2 two_pos 2 two_pos allAwake 40 42
 
 /-- The sleeper point: `key 2` always asleep, `Δ = ΔF = 2`, horizon `40`. -/
 abbrev ptS : EnvPoint (Fin 5) :=
-  realPoint key5 card5 2 two_pos 2 two_pos (asleepAlways (kv key5 card5 2 (by decide))) 40
+  txPoint key5 card5 2 two_pos 2 two_pos (asleepAlways (kv key5 card5 2 (by decide))) 40 42
 
 /-- One window of every control progress requirement is at most `16` long. -/
 theorem progLen_le (cap : Capability) :
@@ -215,7 +215,7 @@ theorem positive_controls (cap : Capability) :
   have hlat : (ctrlK.params.latency cap k1 : Time) * 2 = 2 := by cases cap <;> rfl
   constructor
   · obtain ⟨rho, hpt, hw, hs, hp, hpa, ht⟩ :=
-      sleepy_witness (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
+      sleepy_witness_at (tx := 42) (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
         ctrl_room (by norm_num) (by norm_num) ctrlK_progressFits cap k1
         (by rw [hlat]; linarith)
     refine ⟨⟨_, rho⟩, hpt, hw, hs, hp, hpa, ht, ?_⟩
@@ -227,7 +227,7 @@ theorem positive_controls (cap : Capability) :
       cases cap <;> rfl
     have hrdy : max (5 : Time) 0 + (ctrlK.params.catchUp : Time) * 2 + 1 = 8 := by decide
     obtain ⟨rho, hpt, hw, he, hH, hp, hpa, ht, hsa⟩ :=
-      healthy_witness (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
+      healthy_witness_at (tx := 42) (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
         ctrl_room (by norm_num) (by norm_num) ctrlK_progressFits cap k1 5
         (le_mul_of_one_le_left zero_le_two (by exact_mod_cast ctrlK.params.fgDelay.pos))
         (by rw [hheal, hlat]; norm_num) (by rw [hheal]; norm_num)
@@ -276,7 +276,7 @@ theorem outage_control :
       (∀ t, (S.pt r).env.awake (kv key5 card5 2 (by decide)) t = false) ∧
       ((S.pt r).faultyAt 0).Nonempty := by
   obtain ⟨rho, hpt, hw, ho, hoa⟩ :=
-    outage_witness (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
+    outage_witness_at (tx := 42) (F := ctrlFamily) key5 card5 two_pos two_pos 40 ctrlK_admissible
       ctrl_room (by norm_num) (by norm_num) (T := 2) (b₀ := 6) (b₁ := 8)
       ⟨by norm_num, by decide, by norm_num, by decide⟩ (by norm_num) (by norm_num) (by decide)
   have hη : ctrlK.params.η = 2 := rfl

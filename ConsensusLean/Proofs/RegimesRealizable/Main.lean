@@ -24,7 +24,8 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
   refine ⟨fun cap i Δ ΔF hΔ1 hΔF1 => ?_, fun cap i Δ ΔF g hΔ1 hΔF1 hr hg => ?_,
     fun cap hc ho k hk hθk => ?_, fun Δ ΔF k hΔ1 hΔF1 => ?_,
     fun cap ho Δ ΔF g hΔ1 hΔF1 hr hg => ?_, ?_, ?_, ?_⟩
-  · obtain ⟨rho, -, hw, hs, hp, hpa, ht⟩ := sleepy_witness key hn3 (zero_lt_one.trans hΔ1)
+  · obtain ⟨rho, -, hw, hs, hp, hpa, ht⟩ :=
+    sleepy_witness_at (tx := 42) key hn3 (zero_lt_one.trans hΔ1)
       (zero_lt_one.trans hΔF1) _ ha hn hΔ1 hΔF1 hf cap i le_rfl
     exact ⟨⟨_, rho⟩, ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env],
       by change rho.point.env.ΔFG = ΔF; rw [Model.Run.point, realPoint_env]⟩, ⟨hs, hp, ht⟩, hpa⟩
@@ -38,7 +39,7 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
       have hg := le_max_right g 0
       have : (0 : Time) ≤ (K.params.catchUp : Time) * Δ := mul_nonneg (by positivity) hΔ.le
       linarith only [hg, this]
-    obtain ⟨rho, -, hw, he, hs, hp, hpa, ht, hsa⟩ := healthy_witness key hn3 hΔ hΔF
+    obtain ⟨rho, -, hw, he, hs, hp, hpa, ht, hsa⟩ := healthy_witness_at (tx := 42) key hn3 hΔ hΔF
       ((max g 0 + (K.params.heal cap i : Time) * Δ) +
         (max g 0 + (K.params.catchUp : Time) * Δ + 1) + (K.params.latency cap i : Time) * Δ +
         progLen F K cap i (⟨Δ, hΔ, ΔF, hΔF, allAwake⟩ : Env V) + Δ + 2) ha hn hΔ1 hΔF1 hf cap i g hr
@@ -61,7 +62,8 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
         linarith only [hn.1, heq]
     refine ⟨i, fun Δ ΔF hΔ1 hΔF1 => ?_⟩
     obtain ⟨rho, -, hw, hs, hp, hpa, hl, hb⟩ :=
-      sleepyStress_witness key hn3 (zero_lt_one.trans hΔ1) (zero_lt_one.trans hΔF1) _ ha
+      sleepyStress_witness_at (tx := 42) key hn3 (zero_lt_one.trans hΔ1)
+        (zero_lt_one.trans hΔF1) _ ha
         m hm hmn hmargin hΔ1 hΔF1
         hf cap i hi le_rfl
     exact ⟨⟨_, rho⟩, ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env],
@@ -77,7 +79,8 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
         ((k : Time) * Δ + (K.params.lag : Time) * Δ + Δ + Δ) :=
       ⟨hk, by linarith only [hΔ], by linarith only [hΔ],
         by linarith only [hk, hl, hΔ, le_mul_of_one_le_left hΔ.le hbud]⟩
-    obtain ⟨rho, -, hw, ho, hoa⟩ := outage_witness (F := F) key hn3 hΔ hΔF _ ha hn hΔ1 hΔF1 hT
+    obtain ⟨rho, -, hw, ho, hoa⟩ :=
+      outage_witness_at (tx := 42) (F := F) key hn3 hΔ hΔF _ ha hn hΔ1 hΔF1 hT
       (by linarith only [hl, hΔ]) le_rfl le_rfl
     exact ⟨⟨_, rho⟩, _, _, _,
       ⟨hw, by change rho.point.env.ΔAC = Δ; rw [Model.Run.point, realPoint_env],
@@ -102,7 +105,7 @@ theorem regimes_realizable (F : ChainShapeFamily O Info) (K : Contract ProgressR
         (fun _ => allAwake_apply _ _) key' z hz hk1
         hf cap i hi
     obtain ⟨rho, hpt, hk, hs, hw, he, hs', hp, hpa, ht', -⟩ :=
-      healthy_witness_sel key hn3 hΔ hΔF _ ha hn hΔ1 hΔF1 cap i g key' sel hsel hduty
+      healthy_witness_sel_at (tx := 42) key hn3 hΔ hΔF _ ha hn hΔ1 hΔF1 cap i g key' sel hsel hduty
         (by rw [realPoint_env]; exact hgood) hprog hr
         (by linarith only [hheal, hrdy, hlat, hL, hΔ])
         (by linarith only [hheal, hrdy, hlat, hL, hΔ])
