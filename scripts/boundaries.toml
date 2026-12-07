@@ -730,7 +730,8 @@ reason = "Native renewal witnesses feed shared run-independent renewal-slot sele
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNextVotes"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNextVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily"]
 reason = "Native proposal receipt and held ancestry instantiate selected frame-window viability without stock FG replay."
 

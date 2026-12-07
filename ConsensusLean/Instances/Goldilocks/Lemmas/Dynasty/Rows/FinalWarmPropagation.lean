@@ -5,6 +5,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNextVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -115,28 +117,27 @@ private theorem final_committee_fraction (Q : FinalQueryAt S A V cfg M) {t : Tim
   exact lt_of_le_of_lt (Nat.mul_le_mul_left 2 hle) (hsize ▸ hnat)
 
 set_option backward.isDefEq.respectTransparency false in
-/-- The final query's native receiving services propagate an early viable call
-and its next-slot votes to a later honest proposal's held parent. Health
+/-- The final query's native receiving services propagate a warm honest
+proposal `B` at slot `u` to a later honest proposal's held parent. The deadline
+tick of `B`'s proposer supplies the early viable call, and the first native
+vote transfer carries the slot-`u` votes extending `B` to slot `u + 1`. Health
 supplies the fault and vote-committee bounds up to `hi ≤ Q.deadline` and
-excludes in-horizon restarts after GST. The frame window, the early viable
-call and the next-slot vote extensions stay inputs. -/
+excludes in-horizon restarts after GST. The frame window and the slot-`u` vote
+extensions stay inputs. -/
 theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
-    {lo hi : Time} {m u x : Nat} {top : Prop} {J B D X : Blk Q.params}
+    {lo hi : Time} {m s₀ u x : Nat} {top : Prop} {J B X : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) lo hi m top J)
     (hg : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
-    (hlo : lo ≤ Q.params.ts (u + 1 : Nat))
-    (hBD : Anc (Q.trace.HonestBlocksAt
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B D)
-    {w : Fin (Fintype.card V)} {a : Nat}
-    (hw : Q.run.2.key w ∉ Q.run.2.faultyAt (Q.trace.time a))
-    (halo : lo ≤ Q.trace.time a) (hahi : Q.trace.time a ≤ hi)
-    {ellw : ACLabel (goldilocksNode Q.params)} (ha : Q.trace.projAC.CallAt w a ellw)
-    (hat : Q.trace.time a < Q.params.ts u + 2 * Q.params.Δ)
-    (hvi : D ∈ ellw.frame.viableHeads)
-    (hbase : ∀ y i e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) →
-      AC.VoteAt Q.trace.projAC y i e → Q.trace.time i ≤ hi → e.msg.slot = u + 1 →
+    (hls : lo ≤ Q.params.ts s₀) (hsu : s₀ ≤ u) (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {qB aB : Nat}
+    (hoB : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace z qB aB B)
+    (hta : Q.trace.time aB = Q.params.ts u)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    (hprev : ∀ y i e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) →
+      AC.VoteAt Q.trace.projAC y i e → Q.trace.time i ≤ hi → e.msg.slot = u →
       AC.VoteExtends (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg B)
     (hux : u + 2 ≤ x) {p : Fin (Fintype.card V)} {kX q : Nat}
@@ -154,58 +155,100 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
+  have hΔ := Q.params.toParams.hΔ
   have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
     (by funext y i pair q root j
         exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
   have hnet : Q.run.2.log.PSync Q.run.2.point Q.gst :=
     (Model.sysOf_delivers_iff Q.run.2 _ _ _).mp Q.healthy.1
-  have hhorizon : ∀ horizon ∈ Q.trace.observationHorizon, hi ≤ horizon := by
-    intro horizon hh
+  have hawakeAt : ∀ y t, Q.run.2.key y ∉ Q.run.2.faultyAt t → AC.gbar Q.gst ≤ t →
+      t ≤ Q.deadline → Q.trace.awake y t := by
+    intro y t hy hgt htd
+    rw [projectedTrace_awake, Simulation.nativeTrace_awake_iff]
+    have htb := htd.trans Q.deadline_bounded
+    exact ⟨Q.healthy.2.1.2 _ t hgt htb hy, (le_max_right Q.gst 0).trans hgt, htb⟩
+  have hhorizonAt : ∀ b, b ≤ Q.deadline →
+      ∀ horizon ∈ Q.trace.observationHorizon, b ≤ horizon := by
+    intro b hb horizon hh
     have heq := congrArg (fun tr => tr.observationHorizon)
       (projectedTrace_projAC S policy Q.run.2 Q.hn)
     have hhor : Q.trace.observationHorizon = some Q.run.2.horizon := by
       simpa only [RunTrace.projAC, Simulation.nativeACTrace_observationHorizon_eq] using heq
     rw [hhor] at hh
-    exact Option.some.inj (Option.mem_def.mp hh) ▸ hdl.trans Q.deadline_bounded
-  have hnr : ∀ y j, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
-      Q.trace.projAC.RestartAt y j → Q.trace.time j ≤ hi →
+    exact Option.some.inj (Option.mem_def.mp hh) ▸ hb.trans Q.deadline_bounded
+  have hnrAt : ∀ b, b ≤ Q.deadline → ∀ y j,
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      Q.trace.RestartAt y j → Q.trace.time j ≤ b →
       Q.trace.time j ≤ AC.gbar Q.gst := by
-    intro y j hy hr hj
+    intro b hb y j hy hr hj
     refine le_of_not_gt fun hlt => ?_
-    have hhor := hj.trans (hdl.trans Q.deadline_bounded)
     have hyt : ∀ t, t ≤ Q.trace.time j → Q.run.2.key y ∉ Q.run.2.faultyAt t :=
       fun t ht hfa => hy (Q.run.2.faultyAt_mono ht hfa)
-    have awake : ∀ t, AC.gbar Q.gst ≤ t → t ≤ Q.trace.time j → Q.trace.awake y t := by
-      intro t hgt ht
-      rw [projectedTrace_awake, Simulation.nativeTrace_awake_iff]
-      exact ⟨Q.healthy.2.1.2 _ t hgt (ht.trans hhor) (hyt t ht),
-        (le_max_right Q.gst 0).trans hgt, ht.trans hhor⟩
-    obtain ⟨u₀, hu₀, hu, hs, hprev⟩ := Simulation.projectedTrace_sleep_of_restart S policy
-      Q.run.2 Q.hn Q.valid (Compose.projAC_restartAt.mp hr)
+    have awake : ∀ t, AC.gbar Q.gst ≤ t → t ≤ Q.trace.time j → Q.trace.awake y t :=
+      fun t hgt ht => hawakeAt y t (hyt t ht) hgt (ht.trans (hj.trans hb))
+    obtain ⟨u₀, hu₀, hu, hs, hprior⟩ := Simulation.projectedTrace_sleep_of_restart S policy
+      Q.run.2 Q.hn Q.valid hr
     have hug : u₀ < AC.gbar Q.gst := lt_of_not_ge fun h => hs (awake u₀ h hu.le)
     obtain ⟨k, ⟨l, hk, _⟩, huk, hkg⟩ := Simulation.projectedTrace_restart_at_wake S policy
       Q.run.2 Q.hn Q.valid (hyt _ hlt.le) hu₀ hug hs (awake _ le_rfl hlt.le)
     rcases lt_or_ge k j with hkj | hjk
-    · exact absurd (hprev k hkj ⟨_, hk⟩) (not_lt.mpr huk.le)
+    · exact absurd (hprior k hkj ⟨_, hk⟩) (not_lt.mpr huk.le)
     · have := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid hjk
       linarith
+  have hnr : ∀ y j, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      Q.trace.projAC.RestartAt y j → Q.trace.time j ≤ hi →
+      Q.trace.time j ≤ AC.gbar Q.gst :=
+    fun y j hy hr hj => hnrAt hi hdl y j hy (Compose.projAC_restartAt.mp hr) hj
+  have hN : Q.params.ts x ≤ hi := ht ▸ hcut
+  have hu1x : Q.params.ts (u + 1 : Nat) ≤ Q.params.ts x :=
+    (AC.ts_le_iff Q.params).mpr (by omega)
+  have hsu' : Q.params.ts s₀ ≤ Q.params.ts u := (AC.ts_le_iff Q.params).mpr (by omega)
+  have hnext : Q.params.ts (u + 1 : Nat) = Q.params.ts u + 4 * Q.params.Δ := by
+    simp only [AC.ACParams.ts]
+    push_cast
+    ring
+  have hUi : Q.params.ts u + Q.params.Δ ≤ hi := by linarith
+  have hUd := hUi.trans hdl
+  have hgu : AC.gbar Q.gst ≤ Q.params.ts u := by linarith
+  obtain ⟨w, a, ellw, D, hw, hal, hau, hat, ha, hvi, hBD⟩ :=
+    Simulation.projectedTrace_warm_early_viable_call S policy Q.run.2 Q.hn Q.valid
+      Q.noCollision facts crossing (win.mono hls hUi) (hhorizonAt _ hUd)
+      (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc hUd) hnet
+      (hnrAt _ hUd) hgu hsu hBs hoB hta hz
+      (hawakeAt z _ hz (by linarith) hUd)
+  have hlo : lo ≤ Q.params.ts (u + 1 : Nat) := by linarith
+  have hf : ∀ t, 0 ≤ t → t ≤ hi → 3 * ({y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ :
+      Set (Fin (Fintype.card V))).ncard ≤ Fintype.card V - 1 :=
+    fun _ _ hti => final_fault_fraction Q (hti.trans (hdl.trans Q.deadline_bounded))
+  have hcs : ∀ t, 0 ≤ t → t ≤ hi → ∀ r : Nat,
+      AC.gbar Q.gst ≤ Q.params.ts r → Q.params.ts r ≤ t →
+      2 * ((voteK S policy Q.run.2).committee r ∩
+        {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard < Q.params.committeeSize :=
+    fun _ _ hti _ hgr hrt =>
+      final_committee_fraction Q (hti.trans (hdl.trans Q.deadline_bounded)) hgr hrt
+  have hboot : ∀ v t, max Q.gst 0 ≤ t → t ≤ Q.run.2.horizon →
+      t ≤ max Q.gst 0 + Q.run.1.ΔAC - 1 → v ∉ Q.run.2.faultyAt t →
+      Q.run.1.awake v t = true :=
+    fun v t hgt htb _ hv => Q.healthy.2.1.2 v t hgt htb hv
+  have hawake : ∀ y t, Q.run.2.key y ∉ Q.run.2.faultyAt t → AC.gbar Q.gst ≤ t → t ≤ hi →
+      Q.trace.awake y t :=
+    fun y t hy hgt hti => hawakeAt y t hy hgt (hti.trans hdl)
+  have hbudget : ∀ y j, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      lo ≤ Q.trace.time j → Q.trace.time j ≤ hi →
+      ∀ pair votes root k, facts.Counted y j pair votes root k → facts.LiveBudget pair hi :=
+    fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc hdl
+  have hbase := Simulation.projectedTrace_next_votes_of_early_call S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision hnet (hdl.trans Q.deadline_bounded) hboot hawake hf hcs hnr
+    facts crossing win (hhorizonAt hi hdl) hbudget hg (hu1x.trans hN) hlo hBD hw
+    (hls.trans (hsu'.trans hal)) (hau.trans hUi) ha hat hvi hprev
   have hlater := Simulation.projectedTrace_later_heads_of_early_call S policy Q.run.2 Q.hn
-    Q.valid Q.noCollision hnet (hdl.trans Q.deadline_bounded)
-    (fun v t hgt htb _ hv => Q.healthy.2.1.2 v t hgt htb hv)
-    (fun y t hy hgt hti => by
-      rw [projectedTrace_awake, Simulation.nativeTrace_awake_iff]
-      have htb := hti.trans (hdl.trans Q.deadline_bounded)
-      exact ⟨Q.healthy.2.1.2 _ t hgt htb hy, (le_max_right Q.gst 0).trans hgt, htb⟩)
-    (fun _ _ hti => final_fault_fraction Q (hti.trans (hdl.trans Q.deadline_bounded)))
-    (fun _ _ hti _ hgr hrt =>
-      final_committee_fraction Q (hti.trans (hdl.trans Q.deadline_bounded)) hgr hrt)
-    hnr facts crossing
+    Q.valid Q.noCollision hnet (hdl.trans Q.deadline_bounded) hboot hawake hf hcs hnr
+    facts crossing
     (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision)
     (fun _ _ _ _ hy hc => final_attest_input Q hy hc) win
-    (heldStoreGeometry S policy Q.run.2 Q.hn hi Q.valid Q.noCollision) hhorizon
-    (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc hdl)
-    hg (ht ▸ hcut) hlo hBD hw halo hahi ha hat hvi hbase
+    (heldStoreGeometry S policy Q.run.2 Q.hn hi Q.valid Q.noCollision) (hhorizonAt hi hdl)
+    hbudget hg hN hlo hBD hw (hls.trans (hsu'.trans hal)) (hau.trans hUi) ha hat hvi hbase
   apply final_warm_parent_ancestry Q hpX ho ht
   intro ell d pay hc hcall hd
   obtain ⟨_, _, _, _, _, _, htime, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
