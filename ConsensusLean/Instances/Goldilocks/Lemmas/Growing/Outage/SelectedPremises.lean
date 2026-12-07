@@ -1,6 +1,5 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Defs
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
@@ -21,7 +20,7 @@ namespace Consensus.Goldilocks.Compose.Growing
 open AC (ACParams Payload Vote)
 open Consensus.ProtocolBlocks
 
-variable {sp : ACParams} {ι : Type} (Kfg : QuorumFamily ι sp.n)
+variable {sp : ACParams}
 
 /-- The outage data and primitive selected-run suppliers. Cache and crossing certificates are
 named by rows signed while honest (`cacheSigned`, `crossing`): honesty is read at each row's
@@ -91,7 +90,6 @@ structure OutageLockPremisesWith (law : OnBlockLaw sp.toParams (Payload sp.n))
   calendar : Compose.TickCalendar labels
   eventLaws : Compose.SelectedEventLaws tr H labels
   signingSources : ∀ d, 0 ≤ d → Compose.AttestSources (H d) (tr.upTo d)
-  factsFG : Generic.SelectedQuorumFacts Kfg tr H
   cacheSigned : ∀ y i t, 0 ≤ t → t ≤ horizon → (∀ k < i, tr.time k ≤ t) → y ∈ H t →
     ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} : Set (AC.Blk sp.n (List (FG.Att sp.n)))),
       X.root = sp.genesisRoot ∨ ∃ Z ∈ (tr.state y i).fg.tree, ∃ a ∈ Z.fgPayload,
