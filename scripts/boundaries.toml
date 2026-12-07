@@ -263,7 +263,8 @@ reason = "The dynasty instance supplies the generic selected crossing facts from
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry"]
 reason = "The native dynasty trace supplies the shared bounded honest held-store geometry. Exact source and target module only."
 
@@ -292,7 +293,8 @@ bridge and shared native replay through Dynasty.Healing.Compatibility. Exact lea
 target modules only; no stock run reachability is assumed."""
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindow",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ReceivingWitness",
@@ -428,7 +430,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockInterval",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFloorTransport"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFloorTransport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
 reason = "Reuse stock ACLocalRun.upTo retention for intermediate-pool membership, native joined-state transport and native live-candidate transport; exec-only, no duplication."
 
@@ -454,7 +457,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs"]
 reason = "reuse the finite sleepy service vocabulary (SleepyServiceBefore) without stock FG execution"
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls"]
 reason = "The native dynasty cut history supplies the AC-generic selected source-call record without stock FG replay."
 
@@ -477,6 +481,11 @@ reason = "reuses SignGapAt.of_public's inclusive public-grid bound"
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal"]
 reason = "Native renewal witnesses feed shared run-independent renewal-slot selection without stock FG replay."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily"]
+reason = "Native proposal receipt and held ancestry instantiate selected frame-window viability without stock FG replay."
 
 [[layer]]
 name = "Init"
