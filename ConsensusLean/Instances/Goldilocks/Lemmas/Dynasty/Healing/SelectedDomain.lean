@@ -8,10 +8,17 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeededWitness
+import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedLowFinal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeCatchRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRetention
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTickPrefix
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
 
 /-! # Native selected-domain induction
 
@@ -834,6 +841,119 @@ theorem native_seeded_witness {V : Type} [Fintype V] [DecidableEq V]
         · exact lift _ _ h hE
         · exact (no h).elim
     exact ⟨E, hE, hEW, hEh, hBE, C, l, hC, hEC⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A public native tick after continuous wakefulness is the reader's first
+call at that clock. Joining is derived from the native restart history. -/
+theorem native_first_call_of_awake {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    (proposer : Nat → Fin (Fintype.card V))
+    (dg : Digest (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V)))
+    {y : Fin (Fintype.card V)} {t b : Time}
+    (hy : rho.key y ∉ rho.faultyAt t)
+    (hp : (S.params (Model.pubOf E) hn).toParams.IsPublic t)
+    (hb : b ≤ (S.params (Model.pubOf E) hn).ts
+      (((S.params (Model.pubOf E) hn).slot t : Int) - 1))
+    (hw : ∀ u, b ≤ u → u ≤ t → (projectedTrace S P rho hn).awake y u)
+    (hbt : b ≤ t) :
+    ∃ j l, (projectedTrace S P rho hn).projAC.CallAt y j l ∧
+      l.call = .tick ∧ (projectedTrace S P rho hn).time j = t ∧
+      ∀ k < j, (projectedTrace S P rho hn).time k = t →
+        ¬ (projectedTrace S P rho hn).IsCall y k := by
+  obtain ⟨j, x, due, hg⟩ :=
+    Simulation.projectedTrace_tick_of_awake S P rho hn hv proposer dg hy hp (hw t hbt le_rfl)
+  obtain ⟨i, hq⟩ := Simulation.nativeTrace_tick_origin S P rho hn hv
+    (projectedTrace S P rho hn) (projectedTrace_node S P rho hn)
+    (projectedTrace_time S P rho hn) (Simulation.projectedTrace_event S P rho hn)
+    (projectedTrace_pos S P rho hn) (projectedTrace_label S P rho hn) _
+    (Simulation.nativeEventLabels_tickCalendar S P rho hn hv _ proposer dg) hg
+  obtain ⟨l, hc, hl, ht⟩ := Simulation.nativeTickQuery_first_call S P rho hn hv hq
+  have ht' : (projectedTrace S P rho hn).time j = t := by
+    rw [projectedTrace_time]
+    exact ht
+  have hc' := hc
+  have joined := Simulation.projectedTrace_joined_of_awake S P rho hn hv hcol
+    (ht' ▸ hy) (ht' ▸ hb) (fun u hu hut => hw u hu (ht' ▸ hut))
+  have hj : AC.JoinedAt (Simulation.nativeACTrace S P rho hn) y t := by
+    rw [← ht', projectedTrace_time, ← Simulation.nativeACTrace_time_eq S P rho hn j]
+    apply (nativeACTrace_joined_state S P rho hn hv hc' ?_).mpr
+    · simpa only [projectedTrace_projAC, Simulation.nativeACTrace_time_eq,
+        projectedTrace_time] using joined
+    · rintro ⟨l', hc'', hr⟩
+      cases Option.some.inj (hc'.2.symm.trans hc''.2)
+      rw [hl] at hr
+      cases hr
+  obtain ⟨⟨l, hc, hl, ht⟩, hfirst⟩ :=
+    Simulation.projectedTrace_tick_first_call S P rho hn hv proposer dg hg hj
+  exact ⟨j, l, hc, hl, ht, hfirst⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- An actual reset seed reaches a low reader once an earlier call has paid
+its relay deadline. Native catch-up covers seeds accepted before synchrony. -/
+theorem native_low_reset_seed_held {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (g : Time) (hnet : run.2.log.PSync run.2.point g)
+    (hawake : ∀ v u, max g 0 ≤ u → u ≤ run.2.horizon →
+      u ≤ max g 0 + run.1.ΔAC - 1 → v ∉ run.2.faultyAt u → run.1.awake v u = true) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels) (acIni)
+    (_ : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (_ : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    (a d ΔF hold : Time) (c : Nat)
+    (_ : 0 ≤ Healing.cutZ sp.toParams g) (_ : Healing.cutZ sp.toParams g ≤ run.2.horizon)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : Healing.Growing.IsReset tr H g a) (_ : a ≤ run.2.horizon)
+    (_ : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g a)
+    (_ : Generic.Service tr H g ΔF run.2.horizon hold)
+    (y : Fin sp.n) (i : Nat) (_ : 0 ≤ d) (_ : d ≤ run.2.horizon)
+    (_ : tr.time i ≤ d) (_ : y ∈ H d)
+    (_ : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g)
+    (_ : ∃ k < i, tr.IsCall y k ∧ tr.deadline y k (max a g) sp.Δ ≤ tr.time k)
+    (_ : AC.gbar g + 2 * sp.Δ ≤ tr.time i),
+    ∃ x r m O, Healing.Growing.HighOrigin tr H g x r m O ∧ tr.time r ≤ a ∧
+      m ≤ sp.slot a ∧ Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F O ∧
+      O ∈ (tr.state y i).fg.tree := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing acIni hac hini a d ΔF hold c
+    hz0 hzb hsnap reset hab hq hsvc y i hd hdb hid hy hlow hcall hcatchTime
+  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+  have hi : ∀ k < i, tr.time k ≤ d := fun k hk => (hrun.time_mono hk.le).trans hid
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
+    run.2 hn H run.2.horizon
+  obtain ⟨x, r, m, O, ho, hr, hm⟩ := Generic.selected_reset_seed_of_geometry G src pairing
+    hrun hac hini hz0 hzb hsnap reset hab hq
+  have hFO := Generic.selected_low_finalized_below_origin_geometry G src hrun
+    (nativeChainAccountabilityFacts S P run hn hv hcol hobs _) hd hdb hi hy hlow ho
+    (hr.trans hab)
+  refine ⟨x, r, m, O, ho, hr, hm, hFO, ?_⟩
+  apply Generic.held_of_relay_at_with hrun hsvc
+    (Simulation.projectedTrace_catchRun S (fun n => (P n).toFGPolicy) run.2 hn
+      hv hcol hnet hawake) (hrun.time_nonneg r)
+    (hrun.antitone (le_max_right _ _) ho.1) (hrun.antitone hid hy)
+    (Generic.selected_high_origin_mem_of_geometry G src hrun ho (hr.trans hab))
+    (fun k hk => hrun.time_mono hk.le)
+    (Simulation.projectedTrace_genesis_held S (fun n => (P n).toFGPolicy) run.2 hn y i)
+    (fun k hk ha => Simulation.projectedTrace_accepted_mem S
+      (fun n => (P n).toFGPolicy) run.2 hn hk ha)
+    (fun k hk => (G.F_mono y i d hd hdb hi hy k hk).trans hFO) ?_ hcatchTime
+  obtain ⟨k, hk, hc, hdl⟩ := hcall
+  refine ⟨k, hk, hc, le_trans ?_ hdl⟩
+  unfold RunTrace.deadline
+  cases tr.lastWake y k with
+  | bot => exact add_le_add (max_le_max hr le_rfl) le_rfl
+  | coe w => exact add_le_add (max_le_max (max_le_max hr le_rfl) le_rfl) le_rfl
 
 end Consensus.Goldilocks.Dynasty
 
