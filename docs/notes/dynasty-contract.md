@@ -122,6 +122,9 @@ output scopes and collision exception. Adequacy preserves reads, views, log,
 progress, selection, excuse and weights on one and the same prefix witness.
 All seven realizability clauses retain the weighted regime and optional
 activity on that same run, including the weighted bad-proposer witness.
+A same-run request-caused change (`Valset.Changes`) is not required of every supported
+policy: log-level nonconstancy need not be committable by any run. `DynamicPremisesRealizable`
+requires it for a chosen supported policy of a configuration meeting the premises.
 Run-restricted correctness restricts behaviour only; laws, adequacy and clean
 witnesses remain global. The stock timing and regime rationale is in
 `docs/decisions.md`, §“Contract numbers” and §“Regimes”.

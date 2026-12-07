@@ -92,9 +92,7 @@ def DynamicGoldilocksCorrectWithExcusesAt (S : Setup) (A : ContractAssumptions S
     Valset.Adequate S X (F.interface M) ∧
     (K.base.params.Room (Fintype.card V) →
       Valset.WitnessRows S X K.base (Valset.FGObservationBudget S (F.interface M))
-        (fun r => Valset.PairBudget S (F.interface M) (S.aheadDur K.base r) r) ∧
-      ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧
-        Valset.Changes S M (C.serves M h) (F.interface M) X K.base r)
+        (fun r => Valset.PairBudget S (F.interface M) (S.aheadDur K.base r) r))
 
 /-- Universal obligations under the explicit dynamic premises. -/
 def DynamicMeetsObligations : Prop :=
@@ -117,9 +115,11 @@ def DynamicGoldilocksCorrectWithExcuses : Prop :=
     (K : DynamicContract S A),
     DynamicPremises S A V cfg C K → DynamicGoldilocksCorrectWithExcusesAt S A V cfg C K
 
-/-- Non-vacuity at the useful handoff bound. The supported policy has genuine captured-weight
-change at a committed handoff, separate from protocol correctness.
-This is a statement only; the instance supplies concrete inhabitants. -/
+/-- Non-vacuity at the useful handoff bound. At each population with room, some supported
+policy of a configuration meeting the premises exhibits, on a valid unexcused run, a strict
+request-caused change of its governing weights (`Valset.Changes`). The supported class may
+contain policies whose log-level nonconstancy no run commits; correctness does not ask them
+for a change. This is a statement only; the instance supplies the configuration and run. -/
 def DynamicPremisesRealizable : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V],
     0 < Fintype.card V →
@@ -128,10 +128,11 @@ def DynamicPremisesRealizable : Prop :=
       DynamicPremises S A V cfg C K ∧
       (∀ idx, K.service.handoffInterval idx = handoffBound S A idx) ∧
       ∃ (M : Valset.Policy (Valset.Slot V)) (h : M ∈ C.supports),
-        ∃ pre x t mid epoch finalizedEpoch,
-          Valset.Fresh M pre x ∧ (C.serves M h).due pre x t ≤ epoch ∧
-          (M.snapshot (pre ++ [.request x t] ++ mid ++ [.handoff epoch finalizedEpoch])).2 ≠
-            (M.snapshot (pre ++ mid ++ [.handoff epoch finalizedEpoch])).2
+        K.toCapabilityContract.base.params.Room (Fintype.card V) →
+          let F := AsChainShape.dynamicAdapter S cfg C
+          ∃ r, (Shape.WSys (F.shape M) V).Valid r ∧ ¬ (Shape.WSys (F.shape M) V).Excuse r ∧
+            Valset.Changes (Shape.WSys (F.shape M) V) M (C.serves M h) (F.interface M)
+              (shapeProgress (Shape.unweighted (F.shape M)) V) K.toCapabilityContract.base r
 
 end
 

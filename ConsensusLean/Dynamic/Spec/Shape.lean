@@ -227,10 +227,6 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
     (Shape.shapeProgress (Shape.unweighted (F.shape M)) V) K.base K.service
   active : K.base.params.Room (Fintype.card V) → ∀ M ∈ C.supports,
     DynamicActive O (F.shape M) (F.interface M) K.base
-  changes : K.base.params.Room (Fintype.card V) → ∀ M, ∀ h : M ∈ C.supports,
-    ∃ r, (Shape.WSys (F.shape M) V).Valid r ∧ ¬ (Shape.WSys (F.shape M) V).Excuse r ∧
-      Changes _ M (C.serves M h) (F.interface M)
-        (Shape.shapeProgress (Shape.unweighted (F.shape M)) V) K.base r
 
 end
 end Consensus.Valset

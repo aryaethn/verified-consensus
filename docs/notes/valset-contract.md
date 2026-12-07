@@ -16,7 +16,8 @@ containing the stock contract, public service timing and advertisement.
 A dynamic claim checks equality with the advertisement and
 quantifies over each policy in that fixed nonempty class. Its authorized-request
 nonconstancy witness excludes both an empty authorized alphabet and clock-only
-changes. The class, shape, progress and service are fixed before correctness
+changes; it is log-level, and a same-run change is witnessed by the instance's
+realizability statement for a chosen supported policy. The class, shape, progress and service are fixed before correctness
 is asserted; the concrete headline also retains stock numerical optimality.
 
 Weights belong to the extension structures `WProtocol`, `WChainShape` and
@@ -176,7 +177,8 @@ Dynamic sufficiency remains a theorem target, not a proof.
 
 All seven activity/growth rows retain their weighted budgets on the same run.
 `Changes` orders before/inclusion/after cuts and requires counterfactual
-request-caused weight change when that request is removed from replay.
+request-caused weight change when that request is removed from replay. It is
+required by the instance's realizability statement, not of every supported policy.
 `DynamicActive` adds same-run L2 progress activity and a budget-bearing bad-proposer
 witness. `dynamic_regimes_of_obligations` projects required activity; it does not
 construct witnesses. Full all-environment dynamic non-vacuity remains unproved.

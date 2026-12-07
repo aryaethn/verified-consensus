@@ -94,7 +94,9 @@ def Adoption (S : WSystem V) (M : Policy (Slot V)) (Q : M.Serves) (I : Interface
           Processed M Q pre x t s.log (I.commitLog r s.chain)))
 
 /-- Same run witnesses actual authorized-request adoption, changed weights, and
-the healthy regime with final progress. Nonconstancy of M alone is insufficient. -/
+the healthy regime with final progress. Nonconstancy of M alone is insufficient.
+It is not a conclusion for every supported policy: a log-level nonconstancy witness
+need not be committable by any run. Instances witness it for a chosen policy. -/
 def Changes (S : WSystem V) (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S)
     {Prog : Type} (X : Progress S.toSystem Prog) (K : Contract Prog) (r : S.Run) : Prop :=
   ∃ g idx gst v i j a b pre x t k,
@@ -248,8 +250,6 @@ structure DynamicCorrect (S : WSystem V) {Prog : Type} (X : Progress S.toSystem 
   adequate : Adequate S X I
   realizable : K.params.Room (Fintype.card V) →
     WitnessRows S X K (FGObservationBudget S I) (fun r => PairBudget S I (S.aheadDur K r) r)
-  changes : K.params.Room (Fintype.card V) →
-    ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧ Changes S M Q I X K r
 
 /-- A fixed implementation for each policy in the advertised class. M is an
 argument of the headline, never selected by a run. Reindexing/equivariance is an
@@ -277,8 +277,7 @@ def DynamicCorrectOn (S : WSystem V) {Prog : Type} (X : Progress S.toSystem Prog
     (I.restrict fun r => R (S.pt r)) K.service (E.restrict fun r => R (S.pt r)) ∧
   Adequate S X I ∧ (K.base.params.Room (Fintype.card V) →
     WitnessRows S X K.base (FGObservationBudget S I)
-      (fun r => PairBudget S I (S.aheadDur K.base r) r) ∧
-    ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧ Changes S M Q I X K.base r)
+      (fun r => PairBudget S I (S.aheadDur K.base r) r))
 
 def CorrectProtocolOn {Prog : Type} (K : CapabilityContract Prog)
     (R : EnvPoint V → Prop) : Claim V Prog → Prop

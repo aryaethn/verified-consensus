@@ -191,6 +191,9 @@ structure Policy.Serves (P : Policy V) where
     reflects x (P.snapshot (pre ++ [.request x t] ++ mid ++ [.handoff h f])).2
   persists : ∀ L x suffix, reflects x (P.snapshot L).2 → ¬ superseded L x suffix →
     reflects x (P.snapshot (L ++ suffix)).2
+  /-- Log-level nonconstancy: some authorized fresh request changes the captured weights
+  on some committed log. The log need not be committable by any run, so this gives no
+  same-run change; the instance's realizability statement witnesses one. -/
   nonconstant : ∃ pre x t mid h f, Fresh P pre x ∧ due pre x t ≤ h ∧
     (P.snapshot (pre ++ [.request x t] ++ mid ++ [.handoff h f])).2 ≠
       (P.snapshot (pre ++ mid ++ [.handoff h f])).2
