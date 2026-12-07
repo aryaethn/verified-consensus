@@ -135,16 +135,27 @@ private theorem acceptance_processing_service (hv : rho.ExecutionValid)
       rwa [ht]) hscope.1 hscope.2
   exact ⟨k, hkr.le, ⟨hak.choose, hak.choose_spec.1⟩, hak, hkt⟩
 
-/-- Actual native messages and acceptances meet their processing cut's own
-deadline throughout the post-GST source window. At GST zero this also supplies
-the unchanged sleepy service consumer's source interval. -/
-theorem nativeACTrace_syncACAt (hv : rho.ExecutionValid)
-    (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g) :
-    SyncACAt (goldilocksNode (S.params (pubOf E) hn))
-      (fun t => {y | rho.key y ∉ rho.faultyAt t})
-      ((projectedTrace S P rho hn).HonestBlocksAt
-        (fun t => {y | rho.key y ∉ rho.faultyAt t})) g rho.horizon
-      (nativeACTrace S P rho hn) := by
+/-- Actual native messages from a source honest at its cut meet their
+processing cut's own deadline after GST, for reader deadlines up to the
+delivery cut. -/
+theorem nativeACTrace_message_upTo (hv : rho.ExecutionValid)
+    {g cut : Time} (hnet : rho.log.Delivers rho.point
+      (fun a => max a g + E.ΔAC - 1) (fun a => max a g + E.ΔFG - 1) cut)
+    (x : Fin (Fintype.card V)) (i : Nat) (m : AC.Vote (Fintype.card V))
+    (hx : rho.key x ∉ rho.faultyAt ((nativeACTrace S P rho hn).time i))
+    (hs : (nativeACTrace S P rho hn).SendOrAdmit x i m)
+    (hg : g ≤ (nativeACTrace S P rho hn).time i)
+    (y : Fin (Fintype.card V)) (j : Nat)
+    (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
+    (hy : rho.key y ∉ rho.faultyAt ((nativeACTrace S P rho hn).time j))
+    (hc : (nativeACTrace S P rho hn).CallAt y j l)
+    (hb : (nativeACTrace S P rho hn).deadline y j ((nativeACTrace S P rho hn).time i) ≤ cut)
+    (hd : (nativeACTrace S P rho hn).deadline y j ((nativeACTrace S P rho hn).time i) ≤
+      (nativeACTrace S P rho hn).time j) :
+    ∃ k ≤ j, (nativeACTrace S P rho hn).time i ≤ (nativeACTrace S P rho hn).time k ∧
+      (nativeACTrace S P rho hn).ProcessAt y k m ∧
+      (nativeACTrace S P rho hn).time k <
+        (nativeACTrace S P rho hn).deadline y k ((nativeACTrace S P rho hn).time i) := by
   have htime (k : Nat) : (projectedTrace S P rho hn).time k =
       (nativeACTrace S P rho hn).time k := by
     rw [projectedTrace_time, nativeACTrace_time_eq]
@@ -158,38 +169,56 @@ theorem nativeACTrace_syncACAt (hv : rho.ExecutionValid)
         ((projectedTrace S P rho hn).time k) := by
     rw [NodeAsChainShape.CanonicalTrace.mem_honestKeysAt_iff, htime]
     exact fun hf => hy (rho.faultyAt_mono (min_le_left _ _) hf)
+  have hsource : (projectedTrace S P rho hn).SendOrAdmitAt x i m := by
+    obtain ⟨li, hci, hm⟩ := hs
+    refine ⟨li, Compose.projAC_callAt.mp
+      ((projectedTrace_projAC_callAt S P rho hn x i li).mpr hci), ?_⟩
+    rcases hm with he | ⟨hnr, hold, hnew⟩
+    · exact Or.inl he
+    · refine Or.inr ⟨hnr, ?_, ?_⟩
+      · rw [projectedTrace_state, project_eq]
+        rwa [nativeACTrace_state] at hold
+      · rw [projectedTrace_post, project_eq]
+        rwa [nativeACTrace_post_eq] at hnew
+  have hreader : (projectedTrace S P rho hn).IsCall y j :=
+    ⟨.ac l, Compose.projAC_callAt.mp
+      ((projectedTrace_projAC_callAt S P rho hn y j l).mpr hc)⟩
+  have hmax : max ((projectedTrace S P rho hn).time i) g =
+      (nativeACTrace S P rho hn).time i := by rw [htime, max_eq_left hg]
+  have hbudget : (projectedTrace S P rho hn).deadline y j
+      (max ((projectedTrace S P rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
+      (projectedTrace S P rho hn).time j := by
+    rwa [hmax, hdeadline, htime]
+  obtain ⟨k, hkj, hlo, hp, hhi⟩ := projectedTrace_message_service_upTo S P rho hn hv hnet
+    x i m (hhonest hx) hsource y j (hhonest hy) hreader hbudget (by rwa [hmax, hdeadline])
+  refine ⟨k, hkj, ?_, ?_, ?_⟩
+  · simpa only [htime] using hlo
+  · rcases hp with ⟨lk, hck, hm⟩ | ⟨lk, hck, hm⟩
+    · exact ⟨lk, (projectedTrace_projAC_callAt S P rho hn y k lk).mp
+        (Compose.projAC_callAt.mpr hck), Or.inl hm⟩
+    · exact ⟨lk, (projectedTrace_projAC_callAt S P rho hn y k lk).mp
+        (Compose.projAC_callAt.mpr hck), Or.inr hm⟩
+  · simpa only [htime, hdeadline, max_eq_left hg] using hhi
+/-- Actual native messages and acceptances meet their processing cut's own
+deadline throughout the post-GST source window. At GST zero this also supplies
+the unchanged sleepy service consumer's source interval. -/
+theorem nativeACTrace_syncACAt (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g) :
+    SyncACAt (goldilocksNode (S.params (pubOf E) hn))
+      (fun t => {y | rho.key y ∉ rho.faultyAt t})
+      ((projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {y | rho.key y ∉ rho.faultyAt t})) g rho.horizon
+      (nativeACTrace S P rho hn) := by
   constructor
   · intro x i m hx hs hg _ y j l hy hc hd
-    have hsource : (projectedTrace S P rho hn).SendOrAdmitAt x i m := by
-      obtain ⟨li, hci, hm⟩ := hs
-      refine ⟨li, Compose.projAC_callAt.mp
-        ((projectedTrace_projAC_callAt S P rho hn x i li).mpr hci), ?_⟩
-      rcases hm with he | ⟨hnr, hold, hnew⟩
-      · exact Or.inl he
-      · refine Or.inr ⟨hnr, ?_, ?_⟩
-        · rw [projectedTrace_state, project_eq]
-          rwa [nativeACTrace_state] at hold
-        · rw [projectedTrace_post, project_eq]
-          rwa [nativeACTrace_post_eq] at hnew
     have hreader : (projectedTrace S P rho hn).IsCall y j :=
       ⟨.ac l, Compose.projAC_callAt.mp
         ((projectedTrace_projAC_callAt S P rho hn y j l).mpr hc)⟩
-    have hmax : max ((projectedTrace S P rho hn).time i) g =
-        (nativeACTrace S P rho hn).time i := by rw [htime, max_eq_left hg]
-    have hbudget : (projectedTrace S P rho hn).deadline y j
-        (max ((projectedTrace S P rho hn).time i) g) (S.params (pubOf E) hn).Δ ≤
-        (projectedTrace S P rho hn).time j := by
-      rwa [hmax, hdeadline, htime]
-    obtain ⟨k, hkj, hlo, hp, hhi⟩ := projectedTrace_message_service S P rho hn hv hnet
-      x i m (hhonest hx) hsource y j (hhonest hy) hreader hbudget
-    refine ⟨k, hkj, ?_, ?_, ?_⟩
-    · simpa only [htime] using hlo
-    · rcases hp with ⟨lk, hck, hm⟩ | ⟨lk, hck, hm⟩
-      · exact ⟨lk, (projectedTrace_projAC_callAt S P rho hn y k lk).mp
-          (Compose.projAC_callAt.mpr hck), Or.inl hm⟩
-      · exact ⟨lk, (projectedTrace_projAC_callAt S P rho hn y k lk).mp
-          (Compose.projAC_callAt.mpr hck), Or.inr hm⟩
-    · simpa only [htime, hdeadline, max_eq_left hg] using hhi
+    have hjh : (nativeACTrace S P rho hn).time j ≤ rho.horizon := by
+      rw [nativeACTrace_time_eq, ← projectedTrace_time]
+      exact projectedTrace_call_le_horizon S P rho hn hv hreader
+    exact nativeACTrace_message_upTo S P rho hn hv hnet x i m hx hs hg y j l hy hc
+      (hd.trans hjh) hd
   · intro x i B hx hi hg _ y j l hy hc hd hFB
     rw [nativeACTrace_frame_eq S P rho hn hc] at hFB
     exact acceptance_processing_service S P rho hn hv hcol hnet hx hi hg hy hc hd hFB
