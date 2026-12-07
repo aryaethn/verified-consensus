@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPa
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalStepInputs
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalService
@@ -123,6 +124,55 @@ theorem final_warm_boundary_update (Q : FinalQueryAt S A V cfg M)
   simp only [AC.ACParams.ts]
   push_cast
   ring
+
+/-- A warm honest proposal is not vetoed at the boundary update. The warm
+window covers the next-slot optimistic origins, not only the target slot. -/
+theorem final_warm_update_no_veto (Q : FinalQueryAt S A V cfg M)
+    {s₀ u k : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
+    {m : Nat} {top : Prop} {J : Blk Q.params}
+    (hdl : hi ≤ Q.deadline)
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (Q.params.ts s₀) hi m top J)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀)
+    (hwarm : s₀ + 2 * Q.params.k ≤ u)
+    (hub : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤ hi)
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B)
+    {y : Fin (Fintype.card V)} {i : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
+    {ell : ACLabel (goldilocksNode Q.params)} (hc : Q.trace.projAC.CallAt y i ell)
+    (ht : Q.trace.time i = Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ)
+    (hB : B ∈ ell.frame.tree) :
+    ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y i).locks ell.frame
+      (Q.trace.time i) B := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    Q.noCollision Q.observationBudget
+  have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
+    (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
+    (by funext y i pair q root j
+        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+          Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
+  obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
+  obtain ⟨q, _, ho, hta, _⟩ := final_honest_proposal_source Q hp
+  have hlocks := Simulation.projectedTrace_warm_update_lock_compatible S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision facts crossing (win.mono le_rfl hub)
+    (fun horizon hh => hub.trans (hhorizon horizon hh))
+    (fun y j hy _ _ cfg C root k hc => facts.live_mono cfg _ _
+      (final_counted_budget_at Q hy hc hdl) hub)
+    hnet hb hboot hawake hf hcs hnr hm hwarm hub hp.slot ho hta hp.designated hp.honest
+  have hslot : Q.params.slot (Q.trace.time i) = u + 1 := by
+    rw [ht]
+    apply AC.slot_of_mem
+    · linarith [Q.params.toParams.hΔ]
+    · rw [AC.ts_succ (u + 1), AC.ts_succ u]
+      linarith [Q.params.toParams.hΔ]
+  apply final_no_veto_of_live_lock_compatibility Q hy hc
+    ((ht ▸ hub).trans hdl) hB
+  intro l hl hlive L hL hr _
+  exact hlocks y i hy ht.le l hl (hslot ▸ hlive) L hL hr
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query's native receiving services propagate a warm honest
