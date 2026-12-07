@@ -1558,31 +1558,29 @@ private theorem optimistic_honest_supporter
     hRr, Anc.mono hPhi.2 hDR⟩
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **Warm held locks are compatible with the warm proposal.** Under the regime of
-`projectedTrace_warm_next_votes_extend` with the window extended to
-`t_{u+1} + 2Δ ≤ b`, every lock live at slot `u + 1` that an honest node holds at a
-cut up to `t_{u+1} + 2Δ` names a block compatible with the actual honest proposal
-`B` of slot `u`. -/
-theorem projectedTrace_warm_update_lock_compatible
+/-- **Warm held locks are compatible with the warm proposal, up to a window top `hi`.**
+Under the regime of `projectedTrace_warm_vote_heads_eq` with the window up to
+`hi ≤ b`, `t_u + Δ ≤ hi`, given that every honest vote of a later slot up to `hi`
+extends `B` (`hlater`), every lock live at slot `u + 1` that an honest node holds at a
+cut up to `hi` names a block compatible with the actual honest proposal `B` of slot
+`u`. An origin before `t_u` is below `B`'s parent; a later regular origin of label `j` is
+extended by the honest slot-`(j + 1)` votes, and a later optimistic one by an honest
+supporter of its slot: votes of slot `u` name `B`, and later ones extend it. -/
+theorem projectedTrace_warm_lock_compatible_of_later
     (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
     {ι : Type} {K : QuorumFamily ι (Fintype.card V)}
     (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
       (fun t => {x | rho.key x ∉ rho.faultyAt t}))
     (crossing : Generic.SelectedCrossingFacts facts)
-    {g b : Time} {s₀ u M : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
+    {g b hi : Time} {s₀ u M : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
     (hframe : Generic.FrameWindow (projectedTrace S P rho hn)
       (fun t => {x | rho.key x ∉ rho.faultyAt t})
-      ((S.params (pubOf E) hn).ts s₀)
-      ((S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ) M isTop J)
-    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon,
-      (S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ ≤ horizon)
+      ((S.params (pubOf E) hn).ts s₀) hi M isTop J)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
     (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
-      (projectedTrace S P rho hn).time j ≤
-        (S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ →
-      ∀ cfg Q root k, facts.Counted y j cfg Q root k →
-        facts.LiveBudget cfg
-          ((S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ))
+      (projectedTrace S P rho hn).time j ≤ hi →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
     (hnet : rho.log.PSync rho.point g) (hb : b ≤ rho.horizon)
     (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
       t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
@@ -1601,7 +1599,7 @@ theorem projectedTrace_warm_update_lock_compatible
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
     (hwarm : s₀ + 2 * (S.params (pubOf E) hn).k ≤ u)
-    (hub : (S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ ≤ b)
+    (hlow : (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ ≤ hi) (hub : hi ≤ b)
     {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = u)
     {z : Fin (Fintype.card V)} {q a : Nat}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
@@ -1609,10 +1607,15 @@ theorem projectedTrace_warm_update_lock_compatible
     (hta : (projectedTrace S P rho hn).time a = (S.params (pubOf E) hn).ts u)
     (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer rho hn u)
     (hz : rho.key z ∉ rho.faultyAt
-      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)) :
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ))
+    (hlater : ∀ r, u + 1 ≤ r → ∀ x j e,
+      rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
+      (projectedTrace S P rho hn).time j ≤ hi → e.msg.slot = r →
+      AC.VoteExtends ((projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {x | rho.key x ∉ rho.faultyAt t})) e.msg B) :
     ∀ y i, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) →
-      (projectedTrace S P rho hn).time i ≤
-        (S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ →
+      (projectedTrace S P rho hn).time i ≤ hi →
       ∀ l ∈ ((projectedTrace S P rho hn).state y i).ac.locks,
         u + 1 ≤ l.slot + (S.params (pubOf E) hn).k →
       ∀ L ∈ ((projectedTrace S P rho hn).state y i).fg.tree, L.root = l.block →
@@ -1639,7 +1642,6 @@ theorem projectedTrace_warm_update_lock_compatible
     have := hgap q p c h
     linarith
   have hs₀u : sp.ts s₀ ≤ sp.ts u := hts (by omega)
-  let hi := sp.ts (u + 1 : Nat) + 2 * sp.Δ
   have hhib : hi ≤ rho.horizon := hub.trans hb
   -- the regime restricted to the window top
   have hawake' : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ hi →
@@ -1654,23 +1656,12 @@ theorem projectedTrace_warm_update_lock_compatible
   have hnr' : ∀ y j, rho.key y ∉ rho.faultyAt (tr.time j) → tr.projAC.RestartAt y j →
       tr.time j ≤ hi → tr.time j ≤ AC.gbar g :=
     fun y j hy hr hj => hnr y j hy hr (hj.trans hub)
-  -- the slot-`u` heads and the slot-`(u + 1)` extensions
-  have hlow : sp.ts u + sp.Δ ≤ hi := by
-    change sp.ts u + sp.Δ ≤ sp.ts (u + 1 : Nat) + 2 * sp.Δ
-    linarith
-  have hmid : sp.ts (u + 1 : Nat) + sp.Δ ≤ hi := by
-    change sp.ts (u + 1 : Nat) + sp.Δ ≤ sp.ts (u + 1 : Nat) + 2 * sp.Δ
-    linarith
+  -- the slot-`u` heads
   have hheads := projectedTrace_warm_vote_heads_eq S P rho hn hv hcol facts crossing
     (hframe.mono le_rfl hlow) (fun horizon hh => hlow.trans (hhorizon horizon hh))
     (fun y j hy hlo hhi cfg Q root k hcount => facts.live_mono cfg _ _
       (hbudget y j hy hlo (hhi.trans hlow) cfg Q root k hcount) hlow)
     hnet hb hboot hawake hf hcs hnr hm hwarm (hlow.trans hub) hBs ho hta hdes hz
-  have hnextv := projectedTrace_warm_next_votes_extend S P rho hn hv hcol facts crossing
-    (hframe.mono le_rfl hmid) (fun horizon hh => hmid.trans (hhorizon horizon hh))
-    (fun y j hy hlo hhi cfg Q root k hcount => facts.live_mono cfg _ _
-      (hbudget y j hy hlo (hhi.trans hmid) cfg Q root k hcount) hmid)
-    hnet hb hboot hawake hf hcs hnr hm hwarm (hmid.trans hub) hBs ho hta hdes hz
   -- the actual proposal of slot `u`
   obtain ⟨ip, ellp, d, pay, hcp, hcall, hpay, htip, hparent, -, -, -, jB, -, hacc, hjB⟩ :=
     ownProposalAt_honestProposal S P rho hn ho (by rw [hBs]; exact hta)
@@ -1754,41 +1745,30 @@ theorem projectedTrace_warm_update_lock_compatible
       have := hgap l.slot u 2 (by omega)
       push_cast at this
       linarith
-    have hju : l.slot ≤ u := by
-      by_contra h
-      have := hts (show u + 1 ≤ l.slot by omega)
-      change tr.time a ≤ sp.ts (u + 1 : Nat) + 2 * sp.Δ at hahi
-      linarith
-    -- the later honest votes of slot `r` extend `D`
-    have hlater := fun (r : Nat) (hr1 : l.slot + 1 ≤ r) (hrN : r ≤ u + 1) =>
-      (projectedTrace_regular_later_heads_of_lock_origin S P rho hn hv hcol hnet hhib hboot
-        hawake' hf' hcs' hnr' facts crossing hframe hhorizon hbudget hm (N := u + 1) hmid
-        hya hahi hreg hjw (by omega) r hr1 hrN).1
-    -- a witness vote of slot `m` from an honest committee member at the writing cut
-    have hwit : ∀ m : Nat, sp.ts s₀ ≤ sp.ts m → sp.ts m + sp.Δ ≤ tr.time a →
-        ∃ w j e, rho.key w ∉ rho.faultyAt (tr.time j) ∧ AC.VoteAt tr.projAC w j e ∧
-          e.msg.slot = m ∧ tr.time j ≤ hi := by
-      intro m hsm hma
-      obtain ⟨w, hw⟩ := hmember m a (by linarith) (by linarith) hahi
-      obtain ⟨j, e, hvote, hes, hjt⟩ := projectedTrace_warm_vote_batch S P rho hn hv hcol hnet
-        hb hboot hawake hf hcs hnr (m := m) (c := a) (by linarith) hma (hahi.trans hub) w hw
-      have hjm : tr.time j ≤ tr.time a := hjt.trans (by linarith)
-      exact ⟨w, j, e, hac.localRun.antitone hjm hw.2, hvote, hes, hjm.trans hahi⟩
-    rcases Nat.lt_or_ge l.slot u with hlu | hlu
+    have hsucc := AC.ts_succ l.slot (sp := sp)
+    have hN : sp.ts (l.slot + 1 : Nat) + sp.Δ ≤ hi := by linarith
+    -- the honest votes of slot `j + 1` up to `hi` extend `D`
+    have hext := (projectedTrace_regular_later_heads_of_lock_origin S P rho hn hv hcol hnet
+      hhib hboot hawake' hf' hcs' hnr' facts crossing hframe hhorizon hbudget hm
+      (N := l.slot + 1) hN hya hahi hreg hjw le_rfl (l.slot + 1) le_rfl le_rfl).1
+    -- a witness vote of slot `j + 1` from an honest committee member at the writing cut
+    obtain ⟨w, hw⟩ := hmember (l.slot + 1) a
+      (by have := hts (show s₀ ≤ l.slot + 1 by omega); linarith) (by linarith) hahi
+    obtain ⟨j, e, hvote, hes, hjt⟩ := projectedTrace_warm_vote_batch S P rho hn hv hcol hnet
+      hb hboot hawake hf hcs hnr (m := l.slot + 1) (c := a)
+      (by have := hts (show s₀ ≤ l.slot + 1 by omega); linarith) (by linarith)
+      (hahi.trans hub) w hw
+    have hjm : tr.time j ≤ tr.time a := hjt.trans (by linarith)
+    have hwj : rho.key w ∉ rho.faultyAt (tr.time j) := hac.localRun.antitone hjm hw.2
+    obtain ⟨R, hR, hRr, hDR⟩ := hext w j e hwj hvote (hjm.trans hahi) hes
+    rcases Nat.lt_or_ge (l.slot + 1) (u + 1) with hlu | hlu
     · -- label `u − 1`: the slot-`u` votes name `B`
-      obtain ⟨w, j, e, hw, hvote, hes, hjhi⟩ := hwit u hs₀u (by
-        have h3 := hts (show u ≤ l.slot + 1 by omega)
-        have h4 := AC.ts_succ l.slot (sp := sp)
-        linarith)
-      obtain ⟨R, hR, hRr, hDR⟩ := hlater u (by omega) (by omega) w j e hw hvote hjhi hes
-      obtain rfl : R = B := hU.1 hR hBU (hRr.trans (hheads w j e hw hvote hes))
+      have hes' : e.msg.slot = u := by omega
+      obtain rfl : R = B := hU.1 hR hBU (hRr.trans (hheads w j e hwj hvote hes'))
       exact Or.inr (hLD.trans hDR)
-    · -- label `u`: the slot-`(u + 1)` votes extend both
-      have hlu' : l.slot = u := le_antisymm hju hlu
-      obtain ⟨w, j, e, hw, hvote, hes, hjhi⟩ := hwit (u + 1)
-        (hts (show s₀ ≤ u + 1 by omega)) (by rw [hwrite, hlu']; linarith)
-      obtain ⟨R, hR, hRr, hDR⟩ := hlater (u + 1) (by omega) le_rfl w j e hw hvote hjhi hes
-      obtain ⟨R', hR', hR'r, hBR'⟩ := hnextv w j e hw hvote (hjhi.trans hub) hes
+    · -- label at least `u`: the later votes extend both
+      obtain ⟨R', hR', hR'r, hBR'⟩ :=
+        hlater (l.slot + 1) hlu w j e hwj hvote (hjm.trans hahi) hes
       obtain rfl : R' = R := hU.1 hR' hR (hR'r.trans hRr.symm)
       exact hjoin R' hDR hBR'
   · -- an optimistic origin of slot `j`, written at a time of slot `j`
@@ -1809,20 +1789,108 @@ theorem projectedTrace_warm_update_lock_compatible
         (hcs' _ ha0 hahi l.slot (hgj l.slot hlu) hlo)
     have ha'hi : tr.time a' ≤ hi := (hac.localRun.time_mono ha').trans hahi
     rcases Nat.lt_or_ge u l.slot with hul | hul
-    · -- slot `u + 1`: the supporter's head extends `B`
-      have hju : l.slot = u + 1 := by
-        by_contra hne
-        have := hgap (u + 1) l.slot 1 (by omega)
-        rw [Nat.cast_one, mul_one] at this
-        change tr.time a ≤ sp.ts (u + 1 : Nat) + 2 * sp.Δ at hahi
-        linarith
-      obtain ⟨R', hR', hR'r, hBR'⟩ := hnextv w a' e hw hvote (ha'hi.trans hub) (hes.trans hju)
+    · -- a later slot: the supporter's head extends `B`
+      obtain ⟨R', hR', hR'r, hBR'⟩ := hlater l.slot hul w a' e hw hvote ha'hi hes
       obtain rfl : R' = R := hU.1 hR' hR (hR'r.trans hRr.symm)
       exact hjoin R' hDR hBR'
     · -- slot `u`: the supporter's head is `B`
       obtain rfl : l.slot = u := le_antisymm hul hlu
       obtain rfl : R = B := hU.1 hR hBU (hRr.trans (hheads w a' e hw hvote hes))
       exact Or.inr (hLD.trans hDR)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Warm held locks are compatible with the warm proposal.** Under the regime of
+`projectedTrace_warm_next_votes_extend` with the window extended to
+`t_{u+1} + 2Δ ≤ b`, every lock live at slot `u + 1` that an honest node holds at a
+cut up to `t_{u+1} + 2Δ` names a block compatible with the actual honest proposal
+`B` of slot `u`. -/
+theorem projectedTrace_warm_update_lock_compatible
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {ι : Type} {K : QuorumFamily ι (Fintype.card V)}
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
+      (fun t => {x | rho.key x ∉ rho.faultyAt t}))
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {g b : Time} {s₀ u M : Nat} {isTop : Prop} {J : Blk (S.params (pubOf E) hn)}
+    (hframe : Generic.FrameWindow (projectedTrace S P rho hn)
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})
+      ((S.params (pubOf E) hn).ts s₀)
+      ((S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ) M isTop J)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon,
+      (S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ ≤ horizon)
+    (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
+      (projectedTrace S P rho hn).time j ≤
+        (S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k →
+        facts.LiveBudget cfg
+          ((S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ))
+    (hnet : rho.log.PSync rho.point g) (hb : b ≤ rho.horizon)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ b →
+      (projectedTrace S P rho hn).awake y t)
+    (hf : ∀ d, 0 ≤ d → d ≤ b →
+      3 * ({x | rho.key x ∉ rho.faultyAt d}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
+        Fintype.card V - 1)
+    (hcs : ∀ d, 0 ≤ d → d ≤ b → ∀ s : Nat,
+      AC.gbar g ≤ (S.params (pubOf E) hn).ts s → (S.params (pubOf E) hn).ts s ≤ d →
+      2 * ((voteK S P rho).committee s ∩ {x | rho.key x ∉ rho.faultyAt d}ᶜ).ncard <
+        (S.params (pubOf E) hn).committeeSize)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ b →
+      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
+    (hwarm : s₀ + 2 * (S.params (pubOf E) hn).k ≤ u)
+    (hub : (S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ ≤ b)
+    {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q a : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+      (projectedTrace S P rho hn) z q a B)
+    (hta : (projectedTrace S P rho hn).time a = (S.params (pubOf E) hn).ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer rho hn u)
+    (hz : rho.key z ∉ rho.faultyAt
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)) :
+    ∀ y i, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i) →
+      (projectedTrace S P rho hn).time i ≤
+        (S.params (pubOf E) hn).ts (u + 1 : Nat) + 2 * (S.params (pubOf E) hn).Δ →
+      ∀ l ∈ ((projectedTrace S P rho hn).state y i).ac.locks,
+        u + 1 ≤ l.slot + (S.params (pubOf E) hn).k →
+      ∀ L ∈ ((projectedTrace S P rho hn).state y i).fg.tree, L.root = l.block →
+        Compatible ((projectedTrace S P rho hn).HonestBlocksAt
+          (fun t => {x | rho.key x ∉ rho.faultyAt t})) B L := by
+  let sp := S.params (pubOf E) hn
+  let tr := projectedTrace S P rho hn
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hΔ := sp.toParams.hΔ
+  have hnext := AC.ts_succ u (sp := sp)
+  have hmid : sp.ts (u + 1 : Nat) + sp.Δ ≤ sp.ts (u + 1 : Nat) + 2 * sp.Δ := by linarith
+  have hnextv := projectedTrace_warm_next_votes_extend S P rho hn hv hcol facts crossing
+    (hframe.mono le_rfl hmid) (fun horizon hh => hmid.trans (hhorizon horizon hh))
+    (fun y j hy hlo hhi cfg Q root k hcount => facts.live_mono cfg _ _
+      (hbudget y j hy hlo (hhi.trans hmid) cfg Q root k hcount) hmid)
+    hnet hb hboot hawake hf hcs hnr hm hwarm (hmid.trans hub) hBs ho hta hdes hz
+  refine projectedTrace_warm_lock_compatible_of_later S P rho hn hv hcol facts crossing hframe
+    hhorizon hbudget hnet hb hboot hawake hf hcs hnr hm hwarm (by linarith) hub hBs ho hta hdes hz
+    (fun r hr x j e hx hvote hjhi hes => ?_)
+  rcases Nat.lt_or_ge r (u + 2) with hr2 | hr2
+  · exact hnextv x j e hx hvote (hjhi.trans hub) (by omega)
+  · exfalso
+    obtain ⟨ell, hc⟩ := hvote
+    have hslot := (AC.castAt_specU (hac.upTo (hac.localRun.time_nonneg j)).localRun.toU hx
+      (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)).2.1.symm.trans hes
+    change sp.slot (tr.time j) = r at hslot
+    have hle := (AC.ts_le_iff_le_slot sp (hac.localRun.time_nonneg j) r).mpr
+      (by change (r : Int) ≤ (sp.slot (tr.time j) : Int); rw [hslot])
+    have h2 : sp.ts (u + 1 : Nat) + 4 * sp.Δ ≤ sp.ts r := by
+      have hr' : ((u : Int) + 2) ≤ r := by exact_mod_cast hr2
+      simp only [AC.ACParams.ts]
+      push_cast
+      nlinarith [mul_le_mul_of_nonneg_left hr' (show (0 : Time) ≤ 4 * sp.Δ by linarith)]
+    change tr.time j ≤ sp.ts (u + 1 : Nat) + 2 * sp.Δ at hjhi
+    change sp.ts r ≤ tr.time j at hle
+    have hΔ2 : (0 : Time) < sp.Δ := hΔ
+    linarith
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
