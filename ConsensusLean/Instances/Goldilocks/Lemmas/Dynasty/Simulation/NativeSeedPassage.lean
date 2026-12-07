@@ -15,6 +15,11 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetStep
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.RoundPlacement
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -651,6 +656,150 @@ theorem final_seed_parent_above_report_of_cover (Q : FinalQueryAt S A V cfg M) {
     (fun j hj => hr.time_mono hj.le) hp C Pr hCPr').1
   rw [hPrr] at hheight
   exact hhigher.trans_le hheight
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The actual native own step raises a seed above the snapshot floor another
+height under the deadline cover; no warm frame window is required. A higher
+report is high because the seed is, and its reporter is honest at the cutoff
+either by the cover time `d` or as the higher-report witness. Report
+acquisition and equal-height placed rows remain explicit. -/
+theorem final_seed_height_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hsrc : Healing.Growing.HighSourceCover Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a)
+    {u x : Nat} {c d : Time} {B Pr X : Blk Q.params}
+    (hc : c < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline)
+    (hg : AC.gbar Q.gst ≤ Q.params.ts x)
+    (hR : Healing.drainTime Q.params a ≤ Q.params.ts x)
+    (hzd : Healing.cutZ Q.params.toParams Q.gst ≤ d) (hd : d ≤ Q.run.2.horizon)
+    (hBs : B.slot = u) (hgap : u + S.δt ≤ x)
+    {p : Fin (Fintype.card V)} {kX q : Nat}
+    (hpX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X)
+    (htq : Q.trace.time (q + 1) = Q.params.ts x)
+    (hpar : X.parent = some Pr.root)
+    (hB : B ∈ (Q.trace.state p (q + 1)).fg.tree)
+    (hBP : (Q.trace.state p (q + 1)).fg.Anc B Pr)
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state p (q + 1)).fg.σ B.root).h)
+    (hcover :
+      (∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+        ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+          Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+          R ∈ (Q.trace.state z r).fg.tree ∧
+          Anc (Q.trace.HonestBlocksAt
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B R) ∨
+      ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+        Q.run.2.key z ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+        R ∈ (Q.trace.state z r).fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B R ∧
+        ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h)
+    (hrows : ∀ T ∈ (Q.trace.state p (q + 1)).fg.tree,
+      T.root = ((Q.trace.state p (q + 1)).fg.σ B.root).Th →
+      (Q.trace.state p (q + 1)).fg.Anc T B →
+      ((Q.trace.state p (q + 1)).fg.σ T.root).h =
+        ((Q.trace.state p (q + 1)).fg.σ B.root).h →
+      ((Q.trace.state p (q + 1)).fg.σ T.root).Th = T.root →
+      ((Q.trace.state p (q + 1)).fg.σ Pr.root).h =
+        ((Q.trace.state p (q + 1)).fg.σ B.root).h →
+      ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d → ∀ r R,
+        Generic.ReportAt Q.trace z r R → Q.trace.time r ≤ c →
+        Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) →
+        R ∈ (Q.trace.state z r).fg.tree →
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) T R →
+        ((Q.trace.state z r).fg.σ R.root).h =
+          ((Q.trace.state p (q + 1)).fg.σ T.root).h →
+        z ∈ ((Q.trace.state p (q + 1)).fg.σ Pr.root).prog ∨
+          ∃ a ∈ X.fgPayload, a.val = z ∧
+            a.h = ((Q.trace.state p (q + 1)).fg.σ Pr.root).h ∧
+            a.T = ((Q.trace.state p (q + 1)).fg.σ Pr.root).Th) :
+    Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+      ((Q.trace.state p (q + 1 + 1)).fg.σ X.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let st := ((Simulation.nativeTrace S policy Q.run.2 Q.hn).state p (q + 1)).fg
+  let E := FGExecution.dynasty { Q.params.toParams.fg with
+    registry := policyRegistry (policy _) }
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts x) := by
+    intro hf
+    apply hpX.honest
+    exact Q.run.2.faultyAt_mono
+      (by change Q.params.ts x ≤ Q.params.toParams.slotTime x + Q.params.Δ
+          rw [Q.params.slotTime_eq]
+          exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
+  have hk : ∀ j < q + 1, Q.trace.time j ≤ Q.params.ts x :=
+    fun j hj => (hr.time_mono hj.le).trans_eq htq
+  obtain ⟨pr, t, hpr, _, hstep, _⟩ := own_proposal_complete S policy Q.run.2 Q.hn ho
+  have he : pr = Pr.root := Option.some.inj (hpr.symm.trans hpar)
+  subst pr
+  have view : E.view (st.chainState Pr.root) =
+      (Q.trace.state p (q + 1)).fg.σ Pr.root := by
+    rw [projectedTrace_state, Simulation.project_eq]
+    rfl
+  have hbudget := final_step_live_budget Q ho (by simpa only [hpX.slot] using htq)
+    (by simpa only [hpX.slot] using hp) hd Pr.root hpar
+  have result := Generic.selected_seed_height_of_reporters G
+    (selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+      Q.noCollision Q.observationBudget) E hstep (hc.le.trans hxd) hbudget
+    (htq ▸ hr.time_nonneg _) hxd hk hp hB hBP hhigh (congrArg FG.ChainState.h view)
+    (fun z r => Q.run.2.key z ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)))
+    (by
+      intro z hzd' r _ hzr
+      rcases max_choice (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r) with hm | hm
+      · rw [hm]
+        exact fun hf => hzd' (Q.run.2.faultyAt_mono hzd hf)
+      · rw [hm]
+        exact hzr)
+    hcover hr.time_nonneg (fun _ _ hj => hr.time_mono hj.le)
+    (by
+      intro z r R hrep hrc hz hRm hBR hlt
+      change ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h at hlt
+      have hzr : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) :=
+        fun hf => hz (Q.run.2.faultyAt_mono (le_max_right _ _) hf)
+      have hrb : Q.trace.time r ≤ Q.deadline := hrc.trans (hc.le.trans hxd)
+      have hlift := G.lift_anc z r (Q.trace.time r) (hr.time_nonneg r) hrb
+        (fun j hj => hr.time_mono hj.le) hzr B R hBR hRm
+      have hBz : B ∈ (Q.trace.state z r).fg.tree := by
+        by_cases he : B = R
+        · exact he ▸ hRm
+        · exact (hlift.mem he).1
+      have shared : ((Q.trace.state z r).fg.σ B.root).h =
+          ((Q.trace.state p (q + 1)).fg.σ B.root).h :=
+        congrArg FG.ChainState.h (G.shared_state z r (Q.trace.time r) p (q + 1)
+          (Q.params.ts x) (hr.time_nonneg r) hrb (fun j hj => hr.time_mono hj.le) hzr
+          (htq ▸ hr.time_nonneg _) hxd hk hp B hBz hB)
+      have hhighR : Healing.Growing.HZ Q.trace
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+          ((Q.trace.state z r).fg.σ R.root).h := by
+        omega
+      exact final_seed_parent_above_report_of_cover Q hsrc ha hqa hz hrep hhighR hRm hBR
+        hlt hpX ho htq (hrc.trans_lt hc) hxd hg hR Pr.root hpar)
+    (by
+      intro T hT hTr hTB hTh hTe heq z hz r R hrep hrc hzr hRm hTR hRh
+      change z ∈ (E.view (st.chainState Pr.root)).prog ∨
+        ∃ a ∈ X.fgPayload, a.val = z ∧
+          a.h = (E.view (st.chainState Pr.root)).h ∧
+          a.T = (E.view (st.chainState Pr.root)).Th
+      rw [view]
+      exact hrows T hT hTr hTB hTh hTe heq z hz r R hrep hrc hzr hRm hTR hRh)
+    (by
+      intro heq
+      rw [view]
+      exact native_seed_parent_maturity S policy Q.run.2 Q.hn hB hBP hBs hpX.slot hgap heq)
+  have post := own_proposal_post_view S policy Q.run.2 Q.hn ho hpar hstep
+  exact post ▸ result
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
