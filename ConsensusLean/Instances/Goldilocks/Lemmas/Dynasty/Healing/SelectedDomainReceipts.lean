@@ -5,6 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
