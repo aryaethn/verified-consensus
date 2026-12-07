@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmParent
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportPassage
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
@@ -57,6 +58,36 @@ theorem final_report_parent_bridge (Q : FinalQueryAt S A V cfg M)
     (by change Q.params.ts x ≤ Q.params.toParams.slotTime x + Q.params.Δ
         rw [Q.params.slotTime_eq]
         exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hfa
+
+set_option backward.isDefEq.respectTransparency false in
+/-- An honest designated proposal's own acceptance is at its slot time, by an
+honest proposer. -/
+private theorem own_acceptance_time (Q : FinalQueryAt S A V cfg M)
+    {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat} {X : Blk Q.params}
+    (hX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X) :
+    Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts X.slot) ∧
+      Q.trace.time (q + 1) = Q.params.ts x := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hpx : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts X.slot) := by
+    intro hfa
+    apply hX.honest
+    exact Q.run.2.faultyAt_mono (show Q.params.ts X.slot ≤
+      Q.params.toParams.slotTime x + Q.params.Δ by
+        rw [hX.slot, Q.params.slotTime_eq]
+        exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hfa
+  refine ⟨hpx, ?_⟩
+  obtain ⟨q', _, ho', ht'⟩ := Simulation.projectedTrace_proposes_ownProposalAt_before
+    S policy Q.run.2 Q.hn Q.valid Q.noCollision hX.proposes hpx
+  have c := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.2.2.2.2.1
+  have c' := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho').choose_spec.2.2.2.2.1
+  have he := native_accept_unique S policy Q.run.2 Q.hn
+    ((projectedTrace_callAt S policy Q.run.2 Q.hn _ _ _).mp c)
+    ((projectedTrace_callAt S policy Q.run.2 Q.hn _ _ _).mp c')
+  rw [he, ht', hX.slot]
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The native final reset with the later step's follow ancestry and each voter's
@@ -153,20 +184,7 @@ theorem final_reset_of_reports (Q : FinalQueryAt S A V cfg M) :
       fun y i hy h₁ h₂ => win.top_iff y i hy (hlo'.trans h₁) h₂,
       fun y i hy h₁ h₂ => win.root_eq y i hy (hlo'.trans h₁) h₂⟩
   have hdl : bf ≤ Q.deadline := hbf.le.trans hTd
-  have hpx : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.params.ts X.slot) := by
-    intro hfa
-    apply hX.honest
-    exact Q.run.2.faultyAt_mono (show Q.params.ts X.slot ≤ P.slotTime x + Q.params.Δ by
-      rw [hX.slot, hts]; exact le_add_of_nonneg_right hΔ.le) hfa
-  have htq : Q.trace.time (q + 1) = Q.params.ts x := by
-    obtain ⟨q', _, ho', ht'⟩ := Simulation.projectedTrace_proposes_ownProposalAt_before
-      S policy Q.run.2 Q.hn Q.valid Q.noCollision hX.proposes hpx
-    have c := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.2.2.2.2.1
-    have c' := ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho').choose_spec.2.2.2.2.1
-    have he := native_accept_unique S policy Q.run.2 Q.hn
-      ((projectedTrace_callAt S policy Q.run.2 Q.hn _ _ _).mp c)
-      ((projectedTrace_callAt S policy Q.run.2 Q.hn _ _ _).mp c')
-    rw [he, ht', hX.slot]
+  obtain ⟨hpx, htq⟩ := own_acceptance_time Q hX ho
   obtain ⟨y, i, C, hy, hrep, hBC, hit⟩ :=
     hsource af bf m top J s₀ u x z p kB kX B X hlo hbf win hs₀ hu hux hx hB hX
   have hfollow := final_warm_parent_ancestry Q hX ho htq fun ell d pay hc hcall hd => by
@@ -203,6 +221,184 @@ theorem final_reset_of_reports (Q : FinalQueryAt S A V cfg M) :
   obtain rfl : Pw = W := Simulation.projectedTrace_honest_blocks_root_injective S policy Q.run.2
     Q.hn Q.valid Q.noCollision (hsub _ hPw') (hsub _ hWt) hPr
   exact ⟨hCt, hCP⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The native final reset from report sources. The ready reader's sign-gap
+report above each warm proposal supplies both the reset report and the follow
+report; each later voter's signed, processed row comes from its own acquired
+report, whose parent bridge is discharged by honest-report propagation. Service
+with its delivery bound, the reader's source report, and each voter's selection,
+renewal, signing-frontier and frame-witness evidence stay inputs. -/
+theorem final_reset_of_sources (Q : FinalQueryAt S A V cfg M) :
+    let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
+    let P := Q.params.toParams
+    let T := Q.start +
+      (16 * (healthyDrainLen S Q.index : Time) +
+        24 * ((P.δt + (Q.index : Nat) - 1 : Nat) : Time) + 52) * P.Δ +
+        4 * ((A.signGap : Time) * P.Δ)
+    let lo := Q.start + 4 * P.Δ
+    let proposer := NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn
+    ∀ ΔF hold, Generic.Service Q.trace H Q.gst ΔF Q.deadline hold →
+    6 * P.Δ + (A.signGap : Time) * P.Δ + ΔF ≤ 4 * P.Δ * (S.δt : Time) →
+    (∀ af bf m top J s₀ u z k B, lo ≤ af → bf < T →
+      Generic.FrameWindow Q.trace H af bf m top J → af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u →
+      P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
+      Generic.HonestProposal Q.trace H proposer u z k B →
+      ∃ i R, Q.run.2.key Q.readerKey ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ P Q.gst) (Q.trace.time i)) ∧
+        Generic.ReportAt Q.trace Q.readerKey i R ∧
+        Q.trace.time i ≤ P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ∧
+        Anc (Q.trace.HonestBlocksAt H) B R) →
+    (∀ af bf m top J s₀ u x z p kB kX B X q,
+      lo ≤ af → bf < T → Generic.FrameWindow Q.trace H af bf m top J →
+      af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u → u + P.δt ≤ x →
+      P.slotTime (x + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
+      Generic.HonestProposal Q.trace H proposer u z kB B →
+      Generic.HonestProposal Q.trace H proposer x p kX X → q + 1 ≤ kX →
+      Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+        Q.trace p q (q + 1) X →
+      ∀ v ∈ H (Q.trace.time kX),
+      (∀ {y : Fin (Fintype.card V)} {j : Nat},
+        Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+        ∀ {ell : ACLabel (goldilocksNode Q.params)},
+        AC.UpdateAt Q.trace.projAC y j u ell →
+        Q.trace.time j ≤ bf → B ∈ ell.frame.tree →
+        AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame u = some B ∧
+        AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame u B = some B) ∧
+      (S.sign (Model.pubOf Q.run.1) v
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ) = true →
+        ∃ j ell, AC.UpdateAt Q.trace.projAC v j u ell ∧
+          Q.trace.time j = Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ∧
+          B ∈ ell.frame.viableTree ell.frame.tree ∧ ell.frame.viableAncestor B = B ∧
+          ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state v j).locks
+            ell.frame (Q.trace.time j) B ∧ B ∈ ell.frame.viableHeads) ∧
+      (∀ t, Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ < t →
+        t ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ →
+        ∀ i ell, Q.trace.projAC.CallAt v i ell → ell.call = .toFG →
+        Q.trace.time i = t → ∀ r, u ≤ r →
+        Q.params.ts r + 6 * Q.params.Δ < Q.trace.time i →
+        ∃ j D CV, AC.FastUpdateAt Q.trace.projAC v j r D CV ∧
+          Anc (Q.trace.HonestBlocksAt H) B D ∧
+          ∃ C X l, C ∈ ell.frame.viableTree ell.frame.tree ∧
+            l ∈ (Q.trace.projAC.state v i).locks ∧
+            X ∈ ell.frame.tree ∧ X.root = l.block ∧
+            (ell.frame.viableAncestor X).root = C.root ∧ l.fast = true ∧ r ≤ l.slot ∧
+            Anc (Q.trace.HonestBlocksAt H) B C) ∧
+      (∃ (T' : Time) (hfront : Nat), (∀ y j att, Q.run.2.key y ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ P Q.gst) (Q.trace.time j)) →
+        Q.trace.SignAt y j att → Q.trace.time j < T' → att.h ≤ hfront) ∧
+        Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ < T') ∧
+      (∀ i C, Generic.ReportAt Q.trace v i C →
+        Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤ Q.trace.time i →
+        Q.trace.time i ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ →
+        Anc (Q.trace.HonestBlocksAt H) B C →
+        m - 1 ≤ ((Q.trace.state v i).fg.σ B.root).h ∧
+        (top → ((Q.trace.state v i).fg.σ B.root).h = m - 1 →
+          Anc (Q.trace.HonestBlocksAt H) J B))) →
+    ∃ a, Healing.Growing.IsReset Q.trace H Q.gst a ∧ a ≤ Q.query := by
+  intro H P T lo proposer ΔF hold svc hΔF hreader hvoter
+  have hΔ := P.hΔ
+  have hg0 : (0 : Time) ≤ (A.signGap : Time) * P.Δ := mul_nonneg (Nat.cast_nonneg _) hΔ.le
+  have hTd : T ≤ Q.deadline := by
+    have hTq : T ≤ Q.query := by
+      simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q)
+    have := Q.latency_bounded
+    have hn : (0 : Time) ≤
+        ((goldilocksContract A (contract_coefficients S A)).params.latency .final Q.index : Nat) :=
+      Nat.cast_nonneg _
+    change Q.query + _ * P.Δ ≤ Q.deadline at this
+    nlinarith
+  have hts (a : Nat) : P.slotTime a = Q.params.ts a := by
+    rw [Q.params.slotTime_eq]; rfl
+  have hsucc (a : Nat) : Q.params.ts (a + 1 : Nat) = Q.params.ts a + 4 * P.Δ := by
+    simp only [AC.ACParams.ts]; push_cast; ring
+  have hdelta {u x : Nat} (hux : u + P.δt ≤ x) :
+      Q.params.ts (u + 1 : Nat) + 2 * P.Δ + (A.signGap : Time) * P.Δ + ΔF ≤
+        Q.params.ts x := by
+    have := (AC.ts_le_iff Q.params).mpr (show ((u + S.δt : Nat) : Int) ≤ x by
+      change u + S.δt ≤ x at hux; exact_mod_cast hux)
+    have h2 : Q.params.ts ((u + S.δt : Nat) : Int) = Q.params.ts u + 4 * P.Δ * (S.δt : Time) := by
+      simp only [AC.ACParams.ts]; push_cast; change _ = _ + 4 * Q.run.1.ΔAC * _; ring
+    have := hsucc u
+    linarith
+  apply final_reset_of_reports Q ΔF hold svc
+  · intro af bf m top J s₀ u z k B hlo hbf win hs₀ hu hgap hB
+    exact reset_report_of_source Q hB (hreader af bf m top J s₀ u z k B hlo hbf win hs₀ hu hgap hB)
+  · intro af bf m top J s₀ u x z p kB kX B X hlo hbf win hs₀ hu hux hx hB hX
+    have hux1 := (AC.ts_le_iff Q.params).mpr (show ((u + 1 : Nat) : Int) ≤ (x + 1 : Nat) by
+      have : u ≤ x := by change u + S.δt ≤ x at hux; omega
+      exact_mod_cast (Nat.succ_le_succ this))
+    have hgap : P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf := by
+      rw [hts] at hx ⊢; linarith
+    obtain ⟨i, R, hi, hR, hit, hBR⟩ :=
+      hreader af bf m top J s₀ u z kB B hlo hbf win hs₀ hu hgap hB
+    refine ⟨Q.readerKey, i, R, fun hf => hi (Q.run.2.faultyAt_mono (le_max_right _ _) hf),
+      hR, hBR, ?_⟩
+    have hstrict : 6 * P.Δ + (A.signGap : Time) * P.Δ < 4 * P.Δ * (S.δt : Time) := by
+      have ht := Obligations.signGap_δt A
+      have hg : (A.signGap : Time) ≤ 4 * ((A.signGap + 3) / 4 : Nat) := by
+        exact_mod_cast (show A.signGap ≤ 4 * ((A.signGap + 3) / 4) by omega)
+      have ht' : 3 + (((A.signGap + 3) / 4 : Nat) : Time) ≤ S.δt := by exact_mod_cast ht
+      nlinarith
+    have := (AC.ts_le_iff Q.params).mpr (show ((u + S.δt : Nat) : Int) ≤ x by
+      change u + S.δt ≤ x at hux; exact_mod_cast hux)
+    have h2 : Q.params.ts ((u + S.δt : Nat) : Int) =
+        Q.params.ts u + 4 * P.Δ * (S.δt : Time) := by
+      simp only [AC.ACParams.ts]; push_cast; change _ = _ + 4 * Q.run.1.ΔAC * _; ring
+    have := hsucc u
+    rw [hts] at hit
+    linarith
+  · intro af bf m top J s₀ u x z p kB kX B X q hlo hbf win hs₀ hu hux hx hB hX hq ho
+      ft W hW hBt hBW heq v hv hbridge
+    obtain ⟨hsel, hupd, hren, ⟨T', hfront, hna, hbef⟩, hwit⟩ :=
+      hvoter af bf m top J s₀ u x z p kB kX B X q hlo hbf win hs₀ hu hux hx hB hX hq ho v hv
+    obtain ⟨hpx, htq⟩ := own_acceptance_time Q hX ho
+    have hux1 := (AC.ts_le_iff Q.params).mpr (show ((u + 1 : Nat) : Int) ≤ (x + 1 : Nat) by
+      have : u ≤ x := by change u + S.δt ≤ x at hux; omega
+      exact_mod_cast (Nat.succ_le_succ this))
+    have hgap : P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf := by
+      rw [hts] at hx ⊢; linarith
+    have hdl : bf ≤ Q.deadline := hbf.le.trans hTd
+    obtain ⟨hlo', hcut, hmargin, hpub, _⟩ := reset_report_timing Q hlo hs₀ hu hgap hdl
+    have hdel := hdelta hux
+    have hkX : Q.trace.time kX = Q.params.ts x := by rw [hX.proposes.2.2, hX.slot, hts]
+    have hxbf : Q.params.ts x ≤ bf := by
+      have := hsucc x; rw [hts] at hx; linarith
+    have hvx : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.params.ts x) := by
+      have h : v ∈ H (Q.trace.time kX) := hv
+      rw [hkX] at h; exact h
+    have hsg : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+        (A.signGap : Time) * Q.params.Δ ≤ Q.params.ts x := by
+      rw [hts] at hgap
+      have := (AC.ts_le_iff Q.params).mpr (show ((u + S.δt : Nat) : Int) ≤ x by
+        change u + S.δt ≤ x at hux; exact_mod_cast hux)
+      have h2 : Q.params.ts ((u + S.δt : Nat) : Int) =
+          Q.params.ts u + 4 * P.Δ * (S.δt : Time) := by
+        simp only [AC.ACParams.ts]; push_cast; change _ = _ + 4 * Q.run.1.ΔAC * _; ring
+      have h3 := Obligations.signGap_δt A
+      have hg : (A.signGap : Time) ≤ 4 * ((A.signGap + 3) / 4 : Nat) := by
+        exact_mod_cast (show A.signGap ≤ 4 * ((A.signGap + 3) / 4) by omega)
+      have ht' : 3 + (((A.signGap + 3) / 4 : Nat) : Time) ≤ S.δt := by exact_mod_cast h3
+      have := hsucc u
+      nlinarith
+    have hv' : Q.run.2.key v ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst)
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+            (A.signGap : Time) * Q.params.Δ)) := fun hf =>
+      hvx (Q.run.2.faultyAt_mono (max_le (hcut.trans (by linarith)) hsg) hf)
+    have hc : Q.trace.IsCall p (q + 1) :=
+      ⟨_, ((Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho).choose_spec.2.2.2.2.1⟩
+    have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
+      rw [htq, ← hX.slot]; exact hpx
+    have hvq : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
+      rw [htq]; exact hvx
+    exact final_acquired_report_row Q win hdl hlo' (hts (u + 1) ▸ hgap) hcut hmargin hpub hv'
+      hsel hupd hren svc hna hbef hp hc (htq ▸ hdel) (htq ▸ hxbf.trans hdl) hvq hBt hBW heq
+      (fun i C hR h1 h2 hBC => ⟨(hwit i C hR h1 h2 hBC).1, (hwit i C hR h1 h2 hBC).2,
+        hbridge i C hR h1 h2 hBC⟩)
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
