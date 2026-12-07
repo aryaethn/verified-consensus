@@ -1,9 +1,11 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedAnchorStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFinalDelivery
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -128,6 +130,122 @@ theorem native_anchor_reader_cache_covers
     rwa [root]
   exact native_reader_cache_covers S P run hn hv hcol hb x y i j t ht hi hx hj hy
     hB held root ha hacc
+
+/-- A ready reader captures the first anchor in its finalized cache from an
+actual publication of the last anchor. Admission is derived from network
+service; chain and selected-step suppliers remain independent premises. -/
+theorem native_anchor_ready_cache_covers
+    (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    {g : Time} (hnet : run.2.log.PSync run.2.point g)
+    {B : Fin 4 → Blk (S.params (pubOf run.1) hn)}
+    {x y : Fin (Fintype.card V)} {i j a r : Nat} {t stamp τ c : Time}
+    (ht : 0 ≤ t)
+    (hi : ∀ q < i, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hx : run.2.key x ∉ run.2.faultyAt t)
+    (hj : ∀ q < j, (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hy : run.2.key y ∉ run.2.faultyAt t)
+    (hB : B 3 ∈ ((nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state x i).fg.tree)
+    (hchain : ∀ b, Anc
+      ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+        (fun u => {z | run.2.key z ∉ run.2.faultyAt u})) (B b) (B 3))
+    (hsteps : ∀ b : Fin 3, Obligations.Growing.AnchorStepAt
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun u => {z | run.2.key z ∉ run.2.faultyAt u}) (B b.castSucc) (B b.succ))
+    (hspan : (B 3).slot ≤ (B 0).slot + S.δt)
+    (v : V) {o : Wire (Fintype.card V) S.vote}
+    {p : Option (Wire (Fintype.card V) S.vote)}
+    (hr : r ≤ run.2.events.length) (hhor : run.2.cutTime r ≤ run.2.horizon)
+    (ho : CarrierBlocks (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v a).fg.tree o)
+    (hd : Goldilocks.Simulation.decodeForward (S.params (pubOf run.1) hn)
+      (Model.digests run.2.hash o) o = some (run.2.ownKey v, stamp, p, B 3))
+    (hs : 0 < (B 3).slot)
+    (hrel : run.2.releases v o τ) (hhonest : run.2.point.HonestAt v τ)
+    (hdelay : run.1.ΔAC ≤ c + 1) (hτ : τ ≤ run.2.cutTime r - run.1.ΔAC)
+    (htime : max 0 g + run.1.ΔAC ≤ run.2.cutTime r)
+    (hready : run.2.point.Ready c (run.2.key y) (run.2.cutTime r))
+    (ha : ∀ (k : Nat) (u : Time),
+      run.2.events[k]? = some (.deliver (run.2.key y) o u) → stamp ≤ u)
+    (har : a ≤ r) (hrj : nativeCutMap S (fun n => (P n).toFGPolicy) run.2 hn r ≤ j)
+    (hsrcTime : ∀ q < nativeCutMap S (fun n => (P n).toFGPolicy) run.2 hn a,
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time q ≤ t)
+    (hsrcHonest : v ∉ run.2.faultyAt t) :
+    Anc ((projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).HonestBlocksAt
+      (fun u => {z | run.2.key z ∉ run.2.faultyAt u})) (B 0)
+      ((nativeTrace S (fun n => (P n).toFGPolicy) run.2 hn).state y j).fg.F := by
+  apply native_anchor_reader_cache_covers S hn P run hv hcol hb ht hi hx hj hy
+    hB hchain hsteps hspan
+  apply carrier_ready_reader_accepts_at_boundary S (fun n => (P n).toFGPolicy)
+    run.2 hn hv hnet v a hr hhor ho hd hs hrel hhonest hdelay hτ htime hready
+    ha har hrj (projectedTrace_honest_blocks_coherent S _ run.2 hn hv hcol)
+  · intro C hC
+    refine ⟨run.2.ownKey v, nativeCutMap S (fun n => (P n).toFGPolicy) run.2 hn a,
+      t, ht, hsrcTime, ?_, ?_⟩
+    · change run.2.key (run.2.key.symm v) ∉ run.2.faultyAt t
+      rwa [Equiv.apply_symm_apply]
+    · rw [projectedTrace_state, project_eq, nativeTrace_state_boundary]
+      change C ∈ (stateAt S (fun n => (P n).toFGPolicy) run.2 hn
+        (run.2.key (run.2.key.symm v)) a).fg.tree
+      rwa [Equiv.apply_symm_apply]
+  · intro C hC
+    refine ⟨y, j, t, ht, hj, hy, ?_⟩
+    rw [projectedTrace_state, project_eq]
+    exact hC
+
+private theorem held_ancestor_in_chain {sp : Params} {ACP : Type} {R : Registry sp.n}
+    {encode : ACP → Nat} {acp₀ : ACP} {st : Store sp ACP R}
+    (hs : Store.Reachable encode acp₀ st) {B F : NodeBlock sp ACP}
+    (hF : F ∈ st.toStore.tree) (hBF : st.toStore.Anc B F)
+    (hne : B ≠ sp.genesisBlock acp₀) : B ∈ st.chains F.root := by
+  classical
+  induction hBF with
+  | refl =>
+      rcases (Store.chain_local hs hF).2.2.1 with hgen | hlast
+      · exact (hne hgen.2).elim
+      · exact List.mem_of_mem_getLast? hlast
+  | @tail X Y hBX edge ih =>
+      have hYne : Y ≠ sp.genesisBlock acp₀ := by
+        intro he
+        have hlt := (Store.tree_coherent hs).2.1.2 X edge.1 Y edge.2.1 edge.2.2
+        rw [he] at hlt
+        exact Nat.not_lt_zero _ hlt
+      obtain ⟨pr, hp, hc, _⟩ := (Store.chain_local hs edge.2.1).2.2.2.2.2 hYne
+      have he : pr = X.root := Option.some.inj (hp.symm.trans edge.2.2)
+      rw [hc, he]
+      exact List.mem_append_left _ (ih edge.1)
+
+/-- Positive-slot ancestry below the native cache at an engine boundary is
+actual finalized-chain capture. The ambient ancestry is restricted to the
+reachable engine store, rather than assuming that the anchor is already held. -/
+theorem native_boundary_finalized_capture (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision) {y : Fin (Fintype.card V)} {r : Nat} {t : Time}
+    (ht : 0 ≤ t)
+    (hprefix : ∀ q < nativeCutMap S P rho hn r, (projectedTrace S P rho hn).time q ≤ t)
+    (hy : rho.key y ∉ rho.faultyAt t)
+    {B : Blk (S.params (pubOf E) hn)} (hpos : 0 < B.slot)
+    (hcover : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun u => {z | rho.key z ∉ rho.faultyAt u})) B
+      ((nativeTrace S P rho hn).state y (nativeCutMap S P rho hn r)).fg.F) :
+    B ∈ (stateAt S P rho hn (rho.key y) r).fg.chains
+      (stateAt S P rho hn (rho.key y) r).fg.F.root := by
+  have hr := engine_reachable S P rho hn (rho.key y) r
+  have sub : (stateAt S P rho hn (rho.key y) r).fg.tree ⊆
+      (projectedTrace S P rho hn).HonestBlocksAt
+        (fun u => {z | rho.key z ∉ rho.faultyAt u}) := by
+    intro C hC
+    refine ⟨y, nativeCutMap S P rho hn r, t, ht, hprefix, hy, ?_⟩
+    rw [projectedTrace_state, project_eq, nativeTrace_state_boundary]
+    exact hC
+  rw [nativeTrace_state_boundary] at hcover
+  have hF := (Store.cache_invariants hr).1
+  have hanc := store_lift_ancestry hr sub
+    (projectedTrace_honest_blocks_coherent S P rho hn hv hcol).1 hcover hF
+  apply held_ancestor_in_chain hr hF hanc
+  intro he
+  have hz : B.slot = 0 := congrArg (·.slot) he
+  omega
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
