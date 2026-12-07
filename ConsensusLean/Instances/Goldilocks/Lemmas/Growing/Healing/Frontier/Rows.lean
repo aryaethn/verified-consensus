@@ -7,6 +7,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.Proposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.HighRowMember
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeededWitness
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.HandoverStock
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeedCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.Accountable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family
@@ -167,37 +169,6 @@ private theorem HandoverCore.reset_timing {T : Time} {r σ : Nat}
 
 /-! ### The reader's call from the seed's call time -/
 
-/-- **A node honest at `t_{r−k−3}` has an AC call at exactly that time**: it is awake there
-(the healthy prefix through `T`), so it ticks, and a tick's first cut is `ac_on_tick`. -/
-private theorem seed_time_call (hrun : Growing.GoldilocksRun proposer dg H tr ini) {T : Time}
-    {r σ : Nat} {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
-    (hseed : HandoverCore tr H proposer dg g ΔF T r σ (cm := cm) (βK := βK)) {y : Fin sp.n}
-    (hy : y ∈ H (sp.ts (r - sp.k - 3 : Nat))) :
-    ∃ c, ∃ ell : ACLabel (goldilocksNode sp), tr.projAC.CallAt y c ell ∧
-      tr.time c = sp.ts (r - sp.k - 3 : Nat) := by
-  obtain ⟨a, _, hp, -, -, hqa, hga, hqd, hdT, -⟩ := hseed.reset_timing
-  have hΔ := sp.toParams.hΔ
-  set q := sp.ts (r - sp.k - 3 : Nat) with hq
-  have hq0 : 0 ≤ q := ts_natCast_nonneg _
-  have hpub : sp.toParams.IsPublic q :=
-    ⟨4 * ((r - sp.k - 3 : Nat) : Int), by rw [hq]; simp only [ACParams.ts]; ring⟩
-  have hawake := hp.awake y q hy (by linarith) (by linarith)
-  obtain ⟨j₀, xt, fgDue, hj₀⟩ := hrun.tick_of_awake y q hy hq0 hpub hawake
-  obtain ⟨ℓt, pc, uc, hlt, hcs, -, -⟩ :=
-    @tick_order sp.toParams (goldilocksNode sp) proposer dg y (tr.state y j₀) q xt fgDue
-  have hlen : 0 < (Node.exec proposer dg y (tr.state y j₀) q (.tick xt fgDue)).2.length := by
-    change 0 < (Node.onTick proposer dg y (tr.state y j₀) q xt fgDue).2.length
-    rw [hcs]; simp
-  obtain ⟨hn₀, ht₀, -, -, hl₀⟩ := hj₀.2.1 0 hlen
-  have hct : tr.CallAt y j₀ (.ac ℓt) := by
-    refine ⟨hn₀, ?_⟩
-    simp only [Nat.add_zero] at hl₀
-    rw [hl₀]
-    change some (Node.onTick proposer dg y (tr.state y j₀) q xt fgDue).2[0] = _
-    simp [hcs]
-  simp only [Nat.add_zero] at ht₀
-  exact ⟨j₀, ℓt, Compose.projAC_callAt.mpr hct, ht₀⟩
-
 /-- **A reader honest at a time `t ≥ t_{r+k}`, read at or before cut `i` with `t ≤ time i`, has an
 AC call before `i` from `t_{r−k−3}` on.** The healthy prefix keeps the reader, honest at `t` and
 so at every earlier time, awake on `[ḡ, T]`; its tick at `t_{r−k−3} < t_{r+k} ≤ t` is a call, at a
@@ -210,12 +181,8 @@ theorem seeded_reader_called_at (hrun : Growing.GoldilocksRun proposer dg H tr i
     {t : Time} (hy : y ∈ H t) (ht : sp.ts (r + sp.k : Nat) ≤ t) (hti : t ≤ tr.time i) :
     ∃ c < i, ∃ ell : ACLabel (goldilocksNode sp), tr.projAC.CallAt y c ell ∧
       sp.ts (r - sp.k - 3 : Nat) ≤ tr.time c := by
-  obtain ⟨-, _, -, -, -, -, -, hqd, -, -⟩ := hseed.reset_timing
-  obtain ⟨c, ell, hc, hct⟩ := seed_time_call hrun hseed (hrun.antitone (hqd.le.trans ht) hy)
-  refine ⟨c, ?_, ell, hc, hct.ge⟩
-  by_contra h
-  have := hrun.time_mono (not_lt.mp h)
-  linarith
+  exact SleepyKernel.seeded_reader_called_at hrun stock_tickCalendar
+    (SleepyKernel.handoverCore_stock hseed) hy ht hti
 
 /-! ### The low reader and the reset seed -/
 
@@ -307,28 +274,12 @@ theorem low_seed_held_upTo (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     have := ts_le_ts (sp := sp) (show r ≤ l by omega)
     linarith
   have hFS := low_finalized_below hrun hnc hcv ht0 hi hy htb hlow hS (hqT.trans hTb)
-  -- the call at `t_{r−k−3}` before the read
-  obtain ⟨c₀, hc₀i, ell₀, hc₀, hc₀t⟩ := hcall
-  obtain ⟨c, hci, ell, hc, hct⟩ : ∃ c < i, ∃ ell : ACLabel (goldilocksNode sp),
-      tr.projAC.CallAt y c ell ∧ tr.time c = sp.ts (r - sp.k - 3 : Nat) := by
-    rcases hc₀t.eq_or_lt with h | h
-    · exact ⟨c₀, hc₀i, ell₀, hc₀, h.symm⟩
-    · obtain ⟨c, ell, hc, hct⟩ := seed_time_call hrun hseed
-        (hrun.antitone (h.le.trans (hi c₀ hc₀i)) hy)
-      refine ⟨c, ?_, ell, hc, hct⟩
-      by_contra hge
-      have := hrun.time_mono (show c₀ ≤ c by omega)
-      linarith
-  have hct' : tr.time c ≤ t := hi c hci
-  have hyc : y ∈ H (tr.time c) := hrun.antitone hct' hy
-  have hfr := frame_of_projAC_at hrun hyc hc
-  have hFc : Anc (tr.HonestBlocksAt H) ell.frame.F S := by
-    rw [hfr]
-    exact (F_mono_at hrun ht0 hy hi hci.le).trans hFS
-  have hSc := hheld y c ell hyc hc (by rw [hct]; linarith) (by rw [hct]; linarith) hFc
-  rw [hfr] at hSc
-  exact ⟨x, q, l, S, hS, hqT, hlr, hFS, tree_mono_at hrun ht0 hy hi hci.le hSc.1, c, hci, hct,
-    hSc.1⟩
+  obtain ⟨hSi, hSc⟩ := SleepyKernel.held_seed_at_read hrun stock_tickCalendar
+    (SleepyKernel.handoverCore_stock hseed) (SleepyKernel.stock_geometry hrun hnc b)
+    (fun _ _ _ hy _ hc => frame_of_projAC_at hrun hy hc)
+    (fun y c ell hy hc hlo hi hF => hheld y c ell hy hc (by linarith) hi hF)
+    ht0 htb hi hy hcall hFS
+  exact ⟨x, q, l, S, hS, hqT, hlr, hFS, hSi, hSc⟩
 
 /-- `low_seed_held_upTo` under conviction below a third at every time. -/
 theorem low_seed_held (hrun : Growing.GoldilocksRun proposer dg H tr ini)

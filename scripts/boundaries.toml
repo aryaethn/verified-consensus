@@ -3709,8 +3709,9 @@ reason = "The bounded native seed compares actual high origins through the share
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalSeedCore"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.HandoverCore"]
-reason = "The final query assembles execution-independent hand-over geometry from native bounded seed suppliers."
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.HandoverCore",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeedCalls"]
+reason = "The final query assembles execution-independent hand-over geometry and transports its native reset seed through the shared selected seed-time call kernel."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses"]
