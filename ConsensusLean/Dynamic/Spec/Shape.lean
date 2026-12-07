@@ -18,7 +18,7 @@ abbrev WChainShapeFamily (O : OutputSchema) (Info : Type)
     [DecidableEq Info] [Countable Info] := (pub : Model.Public) → WChainShape pub O.Id Info
 
 /-- Compile the stock shape and forward consecutive-state observations. -/
-def compileW {pub : Model.Public} {Out Info : Type} [DecidableEq Info] [Countable Info]
+abbrev compileW {pub : Model.Public} {Out Info : Type} [DecidableEq Info] [Countable Info]
     (S : WChainShape pub Out Info) : Model.WProtocol pub Out where
   toProtocol := compile S.toChainShape
   weights.observe i pre st := S.weights.observe i pre.1 st.1
