@@ -40,6 +40,7 @@ theorem projectedTrace_honest_prefix_of_prior_votes
         (S.params (pubOf E) hn).committeeSize)
     (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
       (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ b →
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
     {s : Nat} (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤
       (S.params (pubOf E) hn).ts s)
@@ -104,7 +105,7 @@ theorem projectedTrace_honest_prefix_of_prior_votes
       ACTrace.RestartAt (tr.projAC.upTo (tr.time i)) x q → tr.time q ≤ AC.gbar g := by
     intro x hx q hq
     obtain ⟨hqd, hq⟩ := ACTrace.upTo_restartAt.mp hq
-    exact hnr x q (hr.antitone hqd hx) hq
+    exact hnr x q (hr.antitone hqd hx) hq (hqd.trans (ht.trans hmb))
   have hcarry := AC.honest_batch_carry_before hS hy hcast hes hm
     (by change sp.ts s + 2 * sp.Δ ≤ tr.time i
         rw [hstep] at hstart; linarith [sp.toParams.hΔ]) le_rfl

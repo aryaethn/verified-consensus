@@ -33,6 +33,7 @@ variable (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
   {u : Nat} (hmargin : AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts u)
   (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
     (projectedTrace S P rho hn).projAC.RestartAt y j →
+    (projectedTrace S P rho hn).time j ≤ b →
       (projectedTrace S P rho hn).time j ≤ AC.gbar g)
   (hjoin : ∀ x, rho.key x ∉ rho.faultyAt
       ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ) →
@@ -103,7 +104,8 @@ private theorem early_pool {y : Fin (Fintype.card V)} {k : Nat}
     rwa [hat]
   have hbs := Healing.Growing.blockStamp_early_of_historical_acceptance_atWith
     hac hsync' hgu hza ha' (hat.trans hta) hy hu.1 hlate (fun j hj h =>
-      hnr y j (hac.localRun.antitone (hac.localRun.time_mono hj) hy) h) hB
+      hnr y j (hac.localRun.antitone (hac.localRun.time_mono hj) hy) h
+        ((hac.localRun.time_mono hj).trans hkb)) hB
   have hvotes := AC.honest_votes_of_joined_before hS hgu
     (show (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ ≤
       (projectedTrace S P rho hn).time k by linarith) (fun x hx j hj ht => by
@@ -111,7 +113,8 @@ private theorem early_pool {y : Fin (Fintype.card V)} {k : Nat}
       exact hjoin x (hac.localRun.antitone (by linarith) hx) j hj' ht)
   apply Healing.Growing.unanimous_early_pool_of_blockStamp_atWith hac hS hmargin hBs
     hun hy hu.1 hlate (fun j hj h =>
-      hnr y j (hac.localRun.antitone (hac.localRun.time_mono hj) hy) h) hB hbs
+      hnr y j (hac.localRun.antitone (hac.localRun.time_mono hj) hy) h
+        ((hac.localRun.time_mono hj).trans hkb)) hB hbs
   intro x hx hxK
   obtain ⟨i, e, hi, hs, hit⟩ := hvotes x hx hxK
   exact ⟨i, e, (AC.upTo_voteAt.mp hi).2, hs, hit.trans (by linarith)⟩
