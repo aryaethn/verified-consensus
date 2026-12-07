@@ -1,11 +1,14 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.SelectedAnchorStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFinalDelivery
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFinalWindow
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -325,5 +328,89 @@ theorem native_reader_cache_covers_at_times
   exact hAX.trans ((adopted.mono (subY _ hkp)).trans (grow _ hkp))
 
 end Consensus.Goldilocks.Dynasty.Simulation
+
+namespace Consensus.Goldilocks.Dynasty.FinalProgress
+
+open Shape Goldilocks.AsChainShape Blocks
+open Consensus.Goldilocks.Dynasty.Simulation
+
+variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+/-- Actual accepted anchors with selected chain/step suppliers are captured by
+the final query's engine read. All publication, clock, prefix, admission and
+cache transport facts are derived at their own observation times. -/
+theorem final_anchors_captured (Q : FinalQueryAt S A V cfg M)
+    (B : Fin 4 → Blk Q.params) (k : Nat)
+    (hpos : 0 < (B 0).slot)
+    (ha : Q.trace.AcceptAt (B 3).proposer k (B 3))
+    (hh : Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B 3).proposer (Q.trace.time k))
+    (hbudget : Q.trace.time k + Q.params.Δ ≤ Q.deadline)
+    (hchain : ∀ a, Anc (Q.trace.HonestBlocksAt
+      (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a) (B 3))
+    (hsteps : ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
+      (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ))
+    (hspan : (B 3).slot ≤ (B 0).slot + S.δt) :
+    B 0 ∈ (stateAt S (fun n => (cfg.policies M n).toFGPolicy)
+      Q.run.2 Q.hn Q.reader Q.cut).fg.chains
+      (stateAt S (fun n => (cfg.policies M n).toFGPolicy)
+        Q.run.2 Q.hn Q.reader Q.cut).fg.F.root := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let tr := nativeTrace S policy Q.run.2 Q.hn
+  have hc := (projectedTrace_callAt S policy Q.run.2 Q.hn _ _ _).mp ha
+  have sourceTime : ∀ q < k + 1, Q.trace.time q ≤ Q.trace.time k := by
+    intro q hq
+    exact projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid (by omega)
+  have sourceHonest : Q.run.2.key (B 3).proposer ∉ Q.run.2.faultyAt (Q.trace.time k) := by
+    have haw := projectedTrace_awake_of_call S policy Q.run.2 Q.hn Q.valid ⟨_, ha⟩
+    have hor := ((nativeTrace_awake_iff S policy Q.run.2 Q.hn _ _).mp
+      ((projectedTrace_awake S policy Q.run.2 Q.hn _ _).mp haw)).2.2
+    have hm := hh.1
+    rw [Q.mem_keys, min_eq_left hor] at hm
+    exact hm
+  have hnon := projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid k
+  have held := nativeTrace_accept_mem S policy Q.run.2 Q.hn hc
+  obtain ⟨F, hF, hcover⟩ := native_anchor_window_coverage S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision hnon sourceTime sourceHonest held hchain hsteps hspan
+  have hr := nativeTrace_store_reachable S policy Q.run.2 Q.hn (B 3).proposer (k + 1)
+  have root := Store.root_eq_key hr hF
+  have hheld : F ∈ (tr.state (B 3).proposer (k + 1)).fg.tree := by
+    change (tr.state (B 3).proposer (k + 1)).fg.blocks F.root = some F
+    rwa [root]
+  have reader := final_reader_prefix Q
+  have deadline0 : 0 ≤ Q.deadline := by
+    have hΔ := Q.run.1.ΔAC_pos
+    change Q.trace.time k + Q.run.1.ΔAC ≤ Q.deadline at hbudget
+    linarith
+  have cache := native_reader_cache_covers_at_times S Q.hn (cfg.policies M) Q.run
+    Q.valid Q.noCollision Q.observationBudget (B 3).proposer Q.readerKey
+    (k + 1) Q.readerCut (Q.trace.time k) Q.deadline hnon sourceTime sourceHonest
+    deadline0 reader.1 reader.2 held hheld root hcover
+    (final_anchor_admitted Q ha hh hbudget)
+  have capture := native_boundary_finalized_capture S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision deadline0 reader.1 reader.2 hpos cache
+  simpa only [FinalQueryAt.readerKey, Equiv.apply_symm_apply] using capture
+
+/-- Captured anchors carry their real decoded block time into the actual
+finalized read; neither root membership nor decoder metadata is assumed. -/
+theorem final_anchors_read (Q : FinalQueryAt S A V cfg M)
+    (B : Fin 4 → Blk Q.params) (k : Nat)
+    (hpos : 0 < (B 0).slot)
+    (ha : Q.trace.AcceptAt (B 3).proposer k (B 3))
+    (hh : Regimes.Growing.ReadyAt Q.trace Q.keys Q.duration (B 3).proposer (Q.trace.time k))
+    (hbudget : Q.trace.time k + Q.params.Δ ≤ Q.deadline)
+    (hchain : ∀ a, Anc (Q.trace.HonestBlocksAt
+      (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u})) (B a) (B 3))
+    (hsteps : ∀ a : Fin 3, Obligations.Growing.AnchorStepAt Q.trace
+      (fun u => {z | Q.run.2.key z ∉ Q.run.2.faultyAt u}) (B a.castSucc) (B a.succ))
+    (hspan : (B 3).slot ≤ (B 0).slot + S.δt)
+    (hfresh : Q.query ≤ Q.params.toParams.slotTime (B 0).slot) :
+    ∃ root ∈ (AsChainShape.interface S (cfg.policies M)).readChain
+      Q.run .finalized Q.reader Q.cut,
+      Q.query ≤ AsChainShape.blockTime S (cfg.policies M) Q.run root := by
+  exact Q.read_of_capture
+    (final_anchors_captured Q B k hpos ha hh hbudget hchain hsteps hspan) hfresh
+
+end Consensus.Goldilocks.Dynasty.FinalProgress
 
 end
