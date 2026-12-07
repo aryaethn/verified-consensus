@@ -100,6 +100,8 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
       Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) →
       Q.trace.projAC.CallAt y i ell → ell.call = .proposal →
       Q.trace.time i = Q.params.ts (r + 1 : Nat) → Q.trace.time i ≤ hi →
+      ∀ d pay, (AC.acProposal Q.params (Q.trace.projAC.state y i)
+        ell.frame (Q.trace.time i)).2 = some (d, pay) →
       (∀ z ∈ {y | Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)}, ∀ j e,
         AC.VoteAt Q.trace.projAC z j e → Q.trace.time j ≤ Q.trace.time i → e.msg.slot = r →
         AC.HeldAtProposal (Q.trace.projAC.state y i) ell.frame r e.msg))
