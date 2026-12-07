@@ -275,6 +275,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "C
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFramePersistence",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalStepInputs",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry"]
 reason = "The native dynasty trace supplies the shared bounded honest held-store geometry, including the full-frame witness used for plateau proposal heights. Exact source and target modules only."
@@ -294,6 +295,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFramePersistence",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalStepInputs",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds"]
 reason = "The native dynasty frontier extracts held rows with honest_row_below_replay_with from actual selected replay. Exact source and target module only."
@@ -307,6 +309,7 @@ reason = "The native dynasty run supplies shared-snapshot chain accountability f
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalStepInputs",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
