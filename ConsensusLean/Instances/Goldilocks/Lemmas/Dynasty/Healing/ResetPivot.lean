@@ -54,9 +54,10 @@ theorem native_reset_pivot {V : Type} [Fintype V] [DecidableEq V]
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t})) acIni)
     (hK : Compose.Growing.CommitteeFacts (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K)
-    {σ₀ : Nat} (hBK : Compose.Growing.CommitteeBoundsFrom
-      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
-      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) K σ₀ run.2.horizon)
+    (hfrac : ∀ t, 0 ≤ t → t ≤ b → ∀ r : Nat, AC.gbar g ≤ (S.params (Model.pubOf run.1) hn).ts r →
+      (S.params (Model.pubOf run.1) hn).ts r ≤ t →
+      2 * (K.committee r ∩ ((fun t => {y | run.2.key y ∉ run.2.faultyAt t}) t)ᶜ).ncard <
+          (S.params (Model.pubOf run.1) hn).committeeSize)
     (hpos : 0 < (S.params (Model.pubOf run.1) hn).committeeSize)
     (c : Nat)
       (hsnap : Healing.FirstCutAfter (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn) c
@@ -83,7 +84,7 @@ theorem native_reset_pivot {V : Type} [Fintype V] [DecidableEq V]
     (hti : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i =
       (S.params (Model.pubOf run.1) hn).ts u)
       (hib : (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).time i ≤ b)
-    (hσ : σ₀ ≤ u)
+    (hgu : AC.gbar g ≤ (S.params (Model.pubOf run.1) hn).ts u)
     (hR : Healing.drainTime (S.params (Model.pubOf run.1) hn) a ≤
       (S.params (Model.pubOf run.1) hn).ts u)
     {B : AsChainShape.Blk (S.params (Model.pubOf run.1) hn)}
@@ -231,8 +232,8 @@ theorem native_reset_pivot {V : Type} [Fintype V] [DecidableEq V]
     refine Healing.proposal_suffix_viable_of_floor hPhi hPhiU hfr hd hDt hsD ?_
     intro X hX hDX
     exact (native_reset_proposal_floor S P run hn hv hcol hb hobs g a b hz0 hzb law labels
-      proposer dg ini ownOrigin hrun pairing acIni K hac hK hBK c hsnap reset hcover hbh hp hci
-      hcall hti hib hσ hR (W := X)
+      proposer dg ini ownOrigin hrun pairing acIni K hac hK hfrac c hsnap reset hcover hbh hp hci
+      hcall hti hib hgu hR (W := X)
       (fun x r l O ho hrt => (hDold O (Or.inl ⟨x, r, l, ho, hrt⟩)).trans hDX)
       (fun hc C s hM hs => (hDold C (Or.inr ⟨hc, s, hM, hs⟩)).trans hDX)).2 hX
   · -- cast heads
@@ -263,8 +264,9 @@ theorem native_reset_pivot {V : Type} [Fintype V] [DecidableEq V]
     intro D hDU hQU hDQ hDold y j ell e h
     obtain ⟨hy, hc, hes, hjb, hE⟩ := h
     exact native_reset_vote_anchor S P run hn hv hcol hb hobs ahead hahead hbP g a b hz0 hzb law
-      labels proposer dg ini ownOrigin hrun pairing events calendar acIni K hac hK hBK hpos c hsnap
-      reset hcover hti hσ hR hBU hBQ hQU hDQ
+      labels proposer dg ini ownOrigin hrun pairing events calendar acIni K hac hK hfrac hpos c
+          hsnap
+      reset hcover hti hgu hR hBU hBQ hQU hDQ
       (fun x r l O ho hrt => hDold O (Or.inl ⟨x, r, l, ho, hrt⟩))
       (fun hc C s hM hs => hDold C (Or.inr ⟨hc, s, hM, hs⟩))
       y j hy (hjb.trans hbh) hjb hc hes hE (hlocks y j ell e hy hc hes hjb)
