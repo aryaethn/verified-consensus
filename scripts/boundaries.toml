@@ -434,6 +434,7 @@ reason = "Ledger comparison uses FG parent closure and its retained AC header co
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined",
@@ -453,6 +454,7 @@ reason = "Native resolved-vote selection reuses ACRun.upTo with its original blo
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
@@ -493,12 +495,14 @@ reason = "Native frozen vote frames retain selected quorum, prefix transport and
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FrameWitness"]
 reason = "Native row certificates and source labels discharge the shared frozen vote-frame kernel on the original trace. Exact source and target module only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Healed",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Frontier"]
 reason = "The native genesis frontier composes the selected finite-frontier induction over the unchanged healed-family vocabulary."

@@ -2,6 +2,9 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier
 
 public section
 
@@ -20,6 +23,24 @@ variable {V : Type} [Fintype V] [DecidableEq V]
   (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
 
 include hv hcol hobs hb
+
+/-- Native primitive and committee facts close the sleepy invariant while
+retaining the independent service and committee-bound suppliers. -/
+theorem sleepy_invariant_of_native
+    {ΔF : Time}
+    (hsync : Compose.Growing.SleepyServiceBefore
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) ΔF run.2.horizon)
+    (hBK : Compose.Growing.CommitteeBoundsFrom
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
+      (voteK S (fun n => (P n).toFGPolicy) run.2) 0 run.2.horizon) :
+    Compose.Growing.SleepyInvariantUpTo
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon := by
+  exact native_sleepy_invariant_at S P run hn hv hb _ _ _ _
+    (native_sleepy_facts S P run hn hv hcol hobs)
+    (native_committeeFacts S (fun n => (P n).toFGPolicy) run.2 hn hv hcol) hsync hBK
 
 /-- Full held-read viability consumes the native primitive producer. -/
 theorem held_origin_viable_read_of_native :
