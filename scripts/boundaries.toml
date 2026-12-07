@@ -3653,7 +3653,8 @@ to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection"]
 reason = "Native historical attestation sources retain their actual provenance under observation-prefix truncation. Exact source and target module only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Read",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Record",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Healed"]
