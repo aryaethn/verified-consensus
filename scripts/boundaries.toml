@@ -307,7 +307,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalStepInputs",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds"]
 reason = "The native dynasty frontier extracts held rows with honest_row_below_replay_with from actual selected replay. Exact source and target module only."
 
@@ -357,7 +358,8 @@ reason = "Parameter-only reset coefficient arithmetic."
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRowCover",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap"]
 reason = "Native reset and service composition use contract signing and release-gap bounds for timeout slack and signed-row delivery."
 
@@ -572,12 +574,14 @@ reason = "The native dynasty cut history supplies the AC-generic selected source
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFramePersistence",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily"]
 reason = "Native every-cut persistence reuses the selected viable-head window proof without stock FG replay."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate"]
 reason = "Native same-clock reporting reuses the AC-parametric fast-lock construction from actual update selection."
 

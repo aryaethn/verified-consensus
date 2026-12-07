@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCandidateReport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityReport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportAcquisition
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
@@ -180,6 +182,89 @@ theorem final_report_of_later_renewals (Q : FinalQueryAt S A V cfg M)
   rw [projectedTrace_state, Simulation.project_eq] at hanc ⊢
   exact store_ancestry_height (Simulation.nativeTrace_store_reachable S
     (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn y i) hanc
+
+/-- Acquire a report for each fixed signer by the inclusive signing deadline.
+The boundary signing uses an actual selected update; later signing uses
+renewal history at its actual source call, not the boundary update's frame. -/
+theorem final_source_by_sign_gap (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {u : Nat} {B : Blk Q.params}
+    {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) af bf m top J)
+    (hbf : bf ≤ Q.deadline)
+    (hlo : af ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ)
+    (hhi : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤ bf)
+    (hcut : Healing.cutZ Q.params.toParams Q.gst ≤
+      Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ)
+    (hmargin : AC.gbar Q.gst ≤ Q.params.ts u)
+    (hpub : Q.params.toParams.IsPublic
+      (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ))
+    (hbound : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ ≤ Q.deadline)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst)
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ)))
+    (hequality : S.sign (Model.pubOf Q.run.1) y
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ) = true →
+      ∃ k ell, AC.UpdateAt Q.trace.projAC y k u ell ∧
+        Q.trace.time k = Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ∧
+        B ∈ ell.frame.viableTree ell.frame.tree ∧
+        AC.getConfirmation Q.params (Q.trace.projAC.state y k) ell.frame u = some B ∧
+        AC.fastSelect Q.params (Q.trace.projAC.state y k) ell.frame u B = some B ∧
+        ell.frame.viableAncestor B = B ∧
+        ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y k).locks
+          ell.frame (Q.trace.time k) B ∧ B ∈ ell.frame.viableHeads)
+    (hrenew : ∀ t, Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ < t →
+      t ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+        (A.signGap : Time) * Q.params.Δ →
+      ∀ i ell, Q.trace.projAC.CallAt y i ell → ell.call = .toFG →
+      Q.trace.time i = t → ∀ r, u ≤ r →
+      Q.params.ts r + 6 * Q.params.Δ < Q.trace.time i →
+      ∃ j D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D ∧
+        ∃ C X l, C ∈ ell.frame.viableTree ell.frame.tree ∧
+          l ∈ (Q.trace.projAC.state y i).locks ∧
+          X ∈ ell.frame.tree ∧ X.root = l.block ∧
+          (ell.frame.viableAncestor X).root = C.root ∧ l.fast = true ∧ r ≤ l.slot ∧
+          Anc (Q.trace.HonestBlocksAt
+            (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B C) :
+    ∃ i R, Q.run.2.key y ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time i)) ∧
+      Generic.ReportAt Q.trace y i R ∧
+      Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤ Q.trace.time i ∧
+      Q.trace.time i ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+        (A.signGap : Time) * Q.params.Δ ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B R := by
+  have hd := Q.params.toParams.hΔ
+  have hb0 : 0 ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ := by
+    simp only [AC.ACParams.ts]
+    positivity
+  obtain ⟨t, hbt, htb, hpt, hst⟩ :=
+    (Obligations.signGapAt_of_assumptions A (Model.pubOf Q.run.1) Q.hn).of_public
+      (y := y) hb0 hpub
+  rcases hbt.eq_or_lt with heq | hstrict
+  · have hs : S.sign (Model.pubOf Q.run.1) y
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ) = true := heq ▸ hst
+    obtain ⟨k, ell, hu, ht, hvi, hconf, hfast, hva, hnv, hhead⟩ := hequality hs
+    have hk : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k) := by
+      apply fun hf => hy (Q.run.2.faultyAt_mono ?_ hf)
+      rw [ht]
+      exact (by linarith : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤
+        Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ).trans (le_max_right _ _)
+    obtain ⟨i, R, hi, hR, htime, hBR⟩ := final_report_after_update_transport Q hk hu
+      (ht ▸ hs) hvi hconf hfast hva hnv win hbf (ht ▸ hlo) (ht ▸ hhi)
+      (ht ▸ hcut) hmargin hhead
+    refine ⟨i, R, hi, hR, ?_, ?_, hBR⟩
+    · exact (htime.trans ht).ge
+    · rw [htime, ht]
+      exact le_add_of_nonneg_right (mul_nonneg (Nat.cast_nonneg _) hd.le)
+  · obtain ⟨i, R, hi, hR, ht, hBR⟩ := final_report_of_later_renewals_source Q
+      hy hpt hst hstrict htb hbound hmargin (hrenew t hstrict htb)
+    exact ⟨i, R, hi, hR, ht ▸ hbt, ht ▸ htb, hBR⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
