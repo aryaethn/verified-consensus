@@ -1023,9 +1023,7 @@ theorem unanimous_next_votes_of_windowWitness_at {K : AC.CommitteeDict sp.n}
   obtain ⟨ell, hc⟩ := hv
   exact hnext y i e hy ⟨ell, hc⟩ ((htime hy hc hs).2.trans hmb) hs
 
-/-- A native proposal reads the retained viable witness and the delivered
-honest batch. Only actual pool membership and high-lock compatibility are
-required from service; no later-head conclusion is supplied. -/
+/-- A native proposal reads the retained viable witness and delivered honest batch. -/
 theorem
     _root_.Consensus.Goldilocks.Shadow.PU.Growing.unanimous_next_proposal_of_windowWitness_atWith
     {acini : Fin sp.n → AC.ACState sp.n} {K : AC.CommitteeDict sp.n}
@@ -1047,7 +1045,8 @@ theorem
       AC.VoteExtends (tr.HonestBlocksAt H) e.msg X)
     (hK : ∀ v ∈ (tr.projAC.state y i).pool m, v.val ∈ K.committee m)
     (hP : ∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
-      tr.time j ≤ tr.time i → e.msg.slot = m →
+      tr.time j ≤ tr.time i → e.msg.slot = m → ∀ head ∈ tr.HonestBlocksAt H,
+      head.root = e.msg.head → Anc (tr.HonestBlocksAt H) ell.frame.F head →
       AC.HeldAtProposal (tr.projAC.state y i) ell.frame m e.msg)
     (hhigh : AC.HighLocksCompatible (tr.HonestBlocksAt H)
       (tr.projAC.state y i) (tr.time i) m X) :
@@ -1060,7 +1059,7 @@ theorem
     Trace.upTo_state tr.projAC y fun _ hk => hac.localRun.time_mono hk.le
   have hframe := (AC.frameIn_of_callAt hr.localRun hy hc').1
   rcases Healing.witness_frame_of_held_atWith hac hy hc
-    (hframe.viableHeads_subset hvQ) hvQ hFQ hXQ with hXF | ⟨_, hXt, hrootX, hQt, _, hXQf⟩
+    (hframe.viableHeads_subset hvQ) hvQ hFQ hXQ with hXF | ⟨hFX, hXt, hrootX, hQt, _, hXQf⟩
   · exact hXF.trans (UnanimousStep.proposal_extends_finalized_atWith hac hy hc hd)
   apply AC.batch_proposal hr hf hhalf (B := X)
     (fun x hx j e hv hs => by
@@ -1074,7 +1073,8 @@ theorem
   · intro x hx j e hv hs
     obtain ⟨hji, hv⟩ := AC.upTo_voteAt.mp hv
     rw [hstate]
-    exact hP x hx j e hv hji hs
+    obtain ⟨head, hh, hr, hXHead⟩ := hG x j e (hac.localRun.antitone hji hx) hv hji hs
+    exact hP x hx j e hv hji hs head hh hr (hFX.trans hXHead)
   · change AC.HighLocksCompatible (tr.HonestBlocksAt H)
       ((tr.projAC.upTo (tr.time i)).state y i) (tr.time i) m X
     rwa [hstate]
@@ -1263,7 +1263,7 @@ theorem _root_.Consensus.Goldilocks.Shadow.PU.Growing.later_heads_of_windowWitne
       tr.time j ≤ tr.time i → e.msg.slot = m → AC.VoteExtends (tr.HonestBlocksAt H) e.msg X :=
     fun x j e hx hv hj hs => hprior x j e hx hv (hj.trans hib) hs
   exact Shadow.PU.Growing.unanimous_next_proposal_of_windowWitness_atWith hac hXQ hy hc hti
-    hd hvQ hFQ hf hhalf hG hpool hP
+    hd hvQ hFQ hf hhalf hG hpool (fun x hx j e hv hj hs _ _ _ _ => hP x hx j e hv hj hs)
     (UnanimousStep.proposal_high_locks_compatible_atWith hac hPK hy hti hno hf hG)
 
 /-- An early window witness propagates its prefix to later honest calls, from a window witness

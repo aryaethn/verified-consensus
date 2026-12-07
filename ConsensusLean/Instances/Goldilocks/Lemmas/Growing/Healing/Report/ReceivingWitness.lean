@@ -559,8 +559,12 @@ theorem Growing.later_heads_of_early_call_atWith
       sp.committeeSize ≤ 2 * {x | x ∈ H (tr.time i) ∧ ∃ j e,
         AC.VoteAt (tr.projAC.upTo (tr.time i)) x j e ∧ e.msg.slot = m}.ncard ∧
       (∀ v ∈ (tr.projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
-      (∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
+      (∀ d pay,
+        (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay) →
+        ∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
         tr.time j ≤ tr.time i → e.msg.slot = m →
+        ∀ head ∈ tr.HonestBlocksAt H, head.root = e.msg.head →
+        Anc (tr.HonestBlocksAt H) ell.frame.F head →
         AC.HeldAtProposal (tr.projAC.state y i) ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
       (∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ hi →
@@ -597,7 +601,7 @@ theorem Growing.later_heads_of_early_call_atWith
       tr.time j ≤ tr.time i → e.msg.slot = m → AC.VoteExtends (tr.HonestBlocksAt H) e.msg X :=
     fun x j e hx hv hj hs => hprior x j e hx hv (hj.trans hib) hs
   exact Shadow.PU.Growing.unanimous_next_proposal_of_windowWitness_atWith hac hXQ hy hc hti
-    hd hvQ hFQ hf hhalf hG hpool hP
+    hd hvQ hFQ hf hhalf hG hpool (hP d pay hd)
     (Growing.UnanimousStep.proposal_high_locks_compatible_atWith hac hPK hy hti hno hf hG)
 
 /-- An actual regular update or slow lock supplies the first vote batch of
@@ -664,8 +668,12 @@ theorem Growing.regular_later_heads_of_early_call_atWith
       sp.committeeSize ≤ 2 * {x | x ∈ H (tr.time i) ∧ ∃ j e,
         AC.VoteAt (tr.projAC.upTo (tr.time i)) x j e ∧ e.msg.slot = m}.ncard ∧
       (∀ v ∈ (tr.projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
-      (∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
+      (∀ d pay,
+        (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay) →
+        ∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
         tr.time j ≤ tr.time i → e.msg.slot = m →
+        ∀ head ∈ tr.HonestBlocksAt H, head.root = e.msg.head →
+        Anc (tr.HonestBlocksAt H) ell.frame.F head →
         AC.HeldAtProposal (tr.projAC.state y i) ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
       (∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ hi →
@@ -971,8 +979,12 @@ theorem Growing.regular_later_heads_of_window_atWith
       sp.committeeSize ≤ 2 * {x | x ∈ H (tr.time i) ∧ ∃ j e,
         AC.VoteAt (tr.projAC.upTo (tr.time i)) x j e ∧ e.msg.slot = m}.ncard ∧
       (∀ v ∈ (tr.projAC.state y i).pool m, v.val ∈ CK.committee m) ∧
-      (∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
+      (∀ d pay,
+        (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay) →
+        ∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
         tr.time j ≤ tr.time i → e.msg.slot = m →
+        ∀ head ∈ tr.HonestBlocksAt H, head.root = e.msg.head →
+        Anc (tr.HonestBlocksAt H) ell.frame.F head →
         AC.HeldAtProposal (tr.projAC.state y i) ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
       (∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ hi →
