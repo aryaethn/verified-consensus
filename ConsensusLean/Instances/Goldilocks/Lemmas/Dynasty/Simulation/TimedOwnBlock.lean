@@ -37,7 +37,7 @@ private theorem runDuties_release_split (v : V)
     · obtain ⟨pre, e, post, he, ho⟩ := ih _ ho
       exact ⟨d :: pre, e, post, by rw [he]; rfl, by simpa only [rho.runDuties_cons] using ho⟩
 
-private theorem released_proposal_at_prefix (hv : rho.ExecutionValid)
+theorem released_proposal_at_prefix (hv : rho.ExecutionValid)
     {v : V} {i : Nat} {t : Time} {B : Blk (S.params (pubOf E) hn)}
     (hs : rho.SendsAt v i t)
     (hr : blockObj (S.params (pubOf E) hn) B ∈ rho.releasesAt i) :

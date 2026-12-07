@@ -50,6 +50,52 @@ theorem post_held_nativeACTrace_before (hv : rho.ExecutionValid) {v : V} {a : Na
 /-- A post-publication source universe reaches every later native reader
 call. The publication event is strictly before the deadline; no next event
 before the deadline is required, including for self-service. -/
+theorem post_carrier_service_before_native_call (hv : rho.ExecutionValid)
+    (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {d t D : Time}
+    {ea : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
+    (hea : rho.events[a]? = some ea) (hsourceTime : ea.time < D)
+    {o : Wire (Fintype.card V) S.vote}
+    (ho : CarrierBlocks (stateAt S P rho hn v (a + 1)).fg.tree o)
+    {B : Blk (S.params (pubOf E) hn)} {p : Option (Wire (Fintype.card V) S.vote)}
+    (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
+      some (rho.ownKey v, t, p, B))
+    (hs : 0 < B.slot) (hh : rho.log.Held rho.point (rho.key y) o d) (hdD : d < D)
+    {c : Cut (goldilocksNode (S.params (pubOf E) hn))}
+    (hcall : (nativeTrace S P rho hn).CallAt y j c)
+    (hread : D ≤ (nativeTrace S P rho hn).time j)
+    (ha : ∀ (i : Nat) (u : Time),
+      rho.events[i]? = some (.deliver (rho.key y) o u) → t ≤ u)
+    {U : Set (Blk (S.params (pubOf E) hn))} (hU : Goldilocks.Coherent U)
+    (hsrc : (stateAt S P rho hn v (a + 1)).fg.tree ⊆ U)
+    (hreader : ((nativeTrace S P rho hn).state y j).fg.tree ⊆ U)
+    (hFB : Goldilocks.Anc U ((nativeTrace S P rho hn).state y j).fg.F B) :
+    ∃ k < j, (nativeACTrace S P rho hn).AcceptAt y k B ∧
+      (nativeACTrace S P rho hn).time k < D := by
+  obtain ⟨r, q, e, he, hj, ht, _, _⟩ := nativeTrace_time_event S P rho hn hv hcall.2
+  have hDe : D ≤ e.time := by
+    rwa [ht] at hread
+  have har : a < r := by
+    by_contra hnlt
+    rcases Nat.lt_or_eq_of_le (Nat.le_of_not_gt hnlt) with hlt | rfl
+    · have horder := Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv he hea hlt
+      exact (not_lt_of_ge (hDe.trans (horder.elim le_of_lt (fun h => h.1.le)))
+        hsourceTime).elim
+    · rw [he] at hea
+      cases hea
+      exact (not_lt_of_ge hDe hsourceTime).elim
+  have hrj : nativeCutMap S P rho hn r ≤ j := hj ▸ Nat.le_add_right _ _
+  apply carrier_service_reader_accepts_before_of_own S P rho hn hv v (a + 1)
+    he ho hd hs hh hdD hDe ha hrj _ hU hsrc hreader hFB
+  intro hvy
+  have hb := carrier_decoded_child_held S P rho hn hv v (a + 1) ho (.refl _) hd
+  have hg := held_positive_nonGenesis S P rho hn v (a + 1) hb hs
+  obtain ⟨k, hk, hac, ht⟩ := post_held_nativeACTrace_before S P rho hn hv
+    hea hsourceTime B hg hb
+  refine ⟨k, hk.trans_le ((nativeCutMap_mono S P rho hn
+    (Nat.succ_le_of_lt har)).trans hrj), ?_, ht⟩
+  simpa only [hvy, Model.Run.ownKey, rho.key.symm_apply_apply] using hac
+
+/-- The AC-reader specialization retains the same native carrier service. -/
 theorem post_carrier_service_before_call (hv : rho.ExecutionValid)
     (v : V) (a : Nat) {y : Fin (Fintype.card V)} {j : Nat} {d t D : Time}
     {ea : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object}
@@ -71,30 +117,9 @@ theorem post_carrier_service_before_call (hv : rho.ExecutionValid)
     (hFB : Goldilocks.Anc U ((nativeTrace S P rho hn).state y j).fg.F B) :
     ∃ k < j, (nativeACTrace S P rho hn).AcceptAt y k B ∧
       (nativeACTrace S P rho hn).time k < D := by
-  have hc := (nativeACTrace_callAt S P rho hn _ _ _).mp hcall
-  obtain ⟨r, q, e, he, hj, ht, _, _⟩ := nativeTrace_time_event S P rho hn hv hc.2
-  have hDe : D ≤ e.time := by
-    rwa [nativeACTrace_time_eq, ht] at hread
-  have har : a < r := by
-    by_contra hnlt
-    rcases Nat.lt_or_eq_of_le (Nat.le_of_not_gt hnlt) with hlt | rfl
-    · have horder := Goldilocks.NodeAsChainShape.CanonicalTrace.keyLe_of_lt rho hv he hea hlt
-      exact (not_lt_of_ge (hDe.trans (horder.elim le_of_lt (fun h => h.1.le)))
-        hsourceTime).elim
-    · rw [he] at hea
-      cases hea
-      exact (not_lt_of_ge hDe hsourceTime).elim
-  have hrj : nativeCutMap S P rho hn r ≤ j := hj ▸ Nat.le_add_right _ _
-  apply carrier_service_reader_accepts_before_of_own S P rho hn hv v (a + 1)
-    he ho hd hs hh hdD hDe ha hrj _ hU hsrc hreader hFB
-  intro hvy
-  have hb := carrier_decoded_child_held S P rho hn hv v (a + 1) ho (.refl _) hd
-  have hg := held_positive_nonGenesis S P rho hn v (a + 1) hb hs
-  obtain ⟨k, hk, hac, ht⟩ := post_held_nativeACTrace_before S P rho hn hv
-    hea hsourceTime B hg hb
-  refine ⟨k, hk.trans_le ((nativeCutMap_mono S P rho hn
-    (Nat.succ_le_of_lt har)).trans hrj), ?_, ht⟩
-  simpa only [hvy, Model.Run.ownKey, rho.key.symm_apply_apply] using hac
+  exact post_carrier_service_before_native_call S P rho hn hv v a hea hsourceTime ho hd hs
+    hh hdD ((nativeACTrace_callAt S P rho hn _ _ _).mp hcall)
+    ((nativeACTrace_time_eq S P rho hn j) ▸ hread) ha hU hsrc hreader hFB
 
 /-- Normal service of a published post-event carrier yields native acceptance
 before the ready deadline. Receipt stamp bounds follow from native honesty,

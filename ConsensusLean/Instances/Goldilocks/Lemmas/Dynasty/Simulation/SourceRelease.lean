@@ -1,7 +1,9 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroProposer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.CarrierInventory
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptCarrier
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockInput
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.EngineQueue
@@ -22,7 +24,7 @@ the observer and not a claim that the observer forwarded the object.
 
 namespace Consensus.Goldilocks.Dynasty.Simulation
 
-open Shape Goldilocks.AsChainShape
+open Shape Goldilocks.AsChainShape Goldilocks.Simulation
 open Consensus.Model (pubOf protoOf)
 
 variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
@@ -527,17 +529,21 @@ theorem delivery_poll_attestation_released (hv : rho.ExecutionValid)
     [rho.runDuties_cons, rho.runDuties_nil, List.append_nil]
   exact hrel
 
-/-- Every actual acceptance publishes either its own canonical proposal or
-a forwarding wrapper in that same engine event. The accepting node, not an
-honest proposer assumption, supplies this publication witness. -/
-theorem nativeTrace_acceptance_released (hv : rho.ExecutionValid)
+/-- Every actual acceptance publishes its canonical proposal or a forwarding
+carrier in that same engine event. A forwarding carrier retains its post-event
+source universe and exact decoding for subsequent timed service. -/
+theorem nativeTrace_acceptance_carrier_or_proposal (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
     (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B true))) :
     ∃ i t, rho.SendsAt (rho.key y) i t ∧
       (nativeTrace S P rho hn).time k = t ∧
       (blockObj (S.params (pubOf E) hn) B ∈ rho.releasesAt i ∨
         ∃ p : Option (Wire (Fintype.card V) S.vote),
-          forwardObj (S.params (pubOf E) hn) y t p B ∈ rho.releasesAt i) := by
+          let c := forwardObj (S.params (pubOf E) hn) y t p B
+          c ∈ rho.releasesAt i ∧
+          CarrierBlocks (stateAt S P rho hn (rho.key y) (i + 1)).fg.tree c ∧
+          decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash c) c =
+            some (y, t, p, B)) := by
   obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hc.2
   have ht := nativeTrace_at S P rho hn he hg
   have htime : (nativeTrace S P rho hn).time k = e.time := by
@@ -561,9 +567,9 @@ theorem nativeTrace_acceptance_released (hv : rho.ExecutionValid)
       obtain ⟨c, hm, heq⟩ := List.mem_map.mp hm
       cases Prod.mk.inj heq |>.2
       rcases List.mem_append.mp hm with hm | hm
-      · obtain ⟨p, hp⟩ := receipt_acceptance_released S P rho hn hv e.node i o e.time he' B hm
+      · obtain ⟨p, hp⟩ := receipt_acceptance_carrier S P rho hn hv e.node i o e.time he' B hm
         rw [receipt_clock_eq S P rho hn hv he', hkey] at hp
-        exact Or.inr ⟨p, hp⟩
+        exact Or.inr ⟨p, hy ▸ hp⟩
       · obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp hm
         obtain ⟨fg, _, _, hnext⟩ := Node.blockLaws_accept_next _ _ _ _ _
           (blockLaws_dutiesGossipCuts S P rho hn e.node e.time _ _) q B hq
@@ -576,5 +582,22 @@ theorem nativeTrace_acceptance_released (hv : rho.ExecutionValid)
                   S e.time (hv.in_horizon _ (List.mem_of_getElem? he)).1] at hm
             cases List.mem_singleton.mp hm)
           _ (List.mem_of_getElem? hnext) B rfl).elim
+
+/-- Every actual acceptance publishes either its own canonical proposal or
+a forwarding wrapper in that same engine event. The accepting node, not an
+honest proposer assumption, supplies this publication witness. -/
+theorem nativeTrace_acceptance_released (hv : rho.ExecutionValid)
+    {y : Fin (Fintype.card V)} {k : Nat} {B : Blk (S.params (pubOf E) hn)}
+    (hc : (nativeTrace S P rho hn).CallAt y k (.fg (.block B true))) :
+    ∃ i t, rho.SendsAt (rho.key y) i t ∧
+      (nativeTrace S P rho hn).time k = t ∧
+      (blockObj (S.params (pubOf E) hn) B ∈ rho.releasesAt i ∨
+        ∃ p : Option (Wire (Fintype.card V) S.vote),
+          forwardObj (S.params (pubOf E) hn) y t p B ∈ rho.releasesAt i) := by
+  obtain ⟨i, t, hs, ht, h⟩ := nativeTrace_acceptance_carrier_or_proposal S P rho hn hv hc
+  refine ⟨i, t, hs, ht, ?_⟩
+  rcases h with h | ⟨p, hp, _, _⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨p, hp⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation

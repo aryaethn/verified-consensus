@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.PrefixWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
@@ -76,48 +77,19 @@ theorem ACResetService.syncACAt
 theorem sync_window_at_reset_at
     (core : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hs : ACResetService tr H g ΔF) {t : Time} (hga : g ≤ a) (ht0 : 0 ≤ t) :
-    SyncACWindowBefore (H t) ((tr.upTo t).HonestBlocks (H t)) a t (tr.projAC.upTo t) := by
-  have hm := core.time_mono
-  have hsy := hs.syncACAt core (lo := a) (hi := t) hga
-  constructor
-  · intro x hx i m hsend hi y hy j ell hj ht hd
-    obtain ⟨hid, hsend⟩ := (ACTrace.upTo_sendOrAdmit hm).mp hsend
-    obtain ⟨hjd, hj⟩ := (Trace.upTo_callAt _).mp hj
-    rw [ACTrace.upTo_deadline hm hjd] at ht hd
-    obtain ⟨k, hkj, hik, hproc, hkt⟩ := hsy.1 x i m (core.antitone hid hx) hsend
-      hi hid y j ell (core.antitone hjd hy) hj hd
-    have hkd : tr.time k ≤ t := (hm hkj).trans hjd
-    exact ⟨k, hkj, hik, ACTrace.upTo_processAt.mpr ⟨hkd, hproc⟩,
-      by rwa [ACTrace.upTo_deadline hm hkd]⟩
-  · intro x hx i B hacc hi y hy j ell hj ht hd hF
-    obtain ⟨hid, hacc⟩ := ACTrace.upTo_acceptAt.mp hacc
-    obtain ⟨hjd, hj⟩ := (Trace.upTo_callAt _).mp hj
-    rw [ACTrace.upTo_deadline hm hjd] at ht hd
-    obtain ⟨k, hkj, hak, hkt⟩ := hsy.2 x i B (core.antitone hid hx) hacc hi hid y j ell
-      (core.antitone hjd hy) hj hd (hF.mono (RunTrace.honestBlocks_upTo_subset hm ht0))
-    have hkd : tr.time k ≤ t := (hm hkj).trans hjd
-    exact ⟨k, hkj, ACTrace.upTo_acceptAt.mpr ⟨hkd, hak⟩,
-      by rwa [ACTrace.upTo_deadline hm hkd]⟩
+    SyncACWindowBefore (H t) ((tr.upTo t).HonestBlocks (H t)) a t (tr.projAC.upTo t) :=
+  syncACAt_window_before core.time_mono core.antitone (hs.syncACAt core hga) ht0
 
 /-- Prefix catch-up reads the concrete run's AC catch-up service. -/
 theorem catch_window_at_gbar_at
     (core : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hc : CatchRun tr H g (2 * sp.Δ)) {d : Time} (hd0 : 0 ≤ d) :
     CatchACWindowBefore (tr.projAC.upTo d) (H d) ((tr.upTo d).HonestBlocks (H d)) (gbar g)
-      (2 * sp.Δ) d := by
-  have hm := core.time_mono
-  rw [← RunTrace.upTo_projAC]
-  constructor
-  intro x hx i B ha hi y hy j ell hj ht hjd hF
-  change gbar g + 2 * sp.Δ ≤ tr.time j at ht
-  change tr.time j ≤ d at hjd
-  rw [RunTrace.upTo_projAC] at ha hj ⊢
-  obtain ⟨hid, ha'⟩ := ACTrace.upTo_acceptAt.mp ha
-  obtain ⟨_, hj'⟩ := (Trace.upTo_callAt _).mp hj
-  obtain ⟨k, hkj, hak, hkt⟩ := Consensus.Goldilocks.Growing.LocalRun.acCatchAt
-    core.toLocalRun hc (core.antitone hid hx) ha' hi
-    (core.antitone hjd hy) hj' ht (hF.mono (RunTrace.honestBlocks_upTo_subset hm hd0))
-  exact ⟨k, hkj, ACTrace.upTo_acceptAt.mpr ⟨(hm hkj).trans hjd, hak⟩, hkt⟩
+      (2 * sp.Δ) d :=
+  catchAC_window_before core.time_mono core.antitone
+    (fun _ _ _ hx ha hi _ _ _ hy hj ht hF =>
+      Consensus.Goldilocks.Growing.LocalRun.acCatchAt core.toLocalRun hc hx ha hi hy hj ht hF)
+    hd0
 
 /-- **The AC service on a prefix**: the finite reset service, at any release hold, read on the
 prefix through `d`, gives the static AC service (message, block and relay delivery) of the

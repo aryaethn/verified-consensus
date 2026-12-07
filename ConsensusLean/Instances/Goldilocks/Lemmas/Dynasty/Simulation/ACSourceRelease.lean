@@ -28,7 +28,7 @@ variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
 theorem apply_voteIO (st : AsChainShape.State sp R binding) origin r :
     (AsChainShape.apply st origin r).envelope.voteIO = st.envelope.voteIO := by rfl
 
-private theorem processOne_voteIO (io : VoteAuth sp.n binding) hs
+theorem processOne_voteIO (io : VoteAuth sp.n binding) hs
     (st : AsChainShape.State sp R binding) o :
     (NodeAsChainShape.processOne (wireCodec sp binding io)
       (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o).envelope.voteIO =
@@ -1284,7 +1284,7 @@ variable [DecidableEq V]
 
 /-- Native engine boundaries contain no pending vote-forward entries.
 This is a queue fact only: successful publication is proved separately. -/
-private theorem stateAt_voteForwards_empty (hv : rho.ExecutionValid) (v : V) (i : Nat) :
+theorem stateAt_voteForwards_empty (hv : rho.ExecutionValid) (v : V) (i : Nat) :
     (stateAt S P rho hn v i).envelope.voteForwards = [] := by
   induction i with
   | zero => rfl
