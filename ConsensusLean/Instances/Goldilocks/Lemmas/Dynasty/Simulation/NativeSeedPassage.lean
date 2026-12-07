@@ -1070,5 +1070,63 @@ theorem final_seed_signatures (Q : FinalQueryAt S A V cfg M) {a : Time}
   exact ⟨j, att, ⟨C', hc'⟩, hjr.trans hrc,
     (FG.Record.createAtt_some (hr.cutLaw z j _ hc' hzj).1).1, hah, haT⟩
 
+set_option backward.isDefEq.respectTransparency false in
+/-- **The native seed height** on the actual own step: a seed with
+`HZ + 1 ≤` its height rises to `HZ + 2` at the proposal. The equal-height rows
+are native (`final_seed_signatures`, `final_seed_row_delivery`); report
+acquisition, the high-source cover and the reset inputs remain explicit, with
+the delivery timing `gbar ≤ c`, `c + ΔF ≤ ts x` and the cover time `d` from
+the proposal on. -/
+theorem final_seed_height_native (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hsrc : Healing.Growing.HighSourceCover Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a)
+    {u x : Nat} {c d : Time} {B Pr X : Blk Q.params}
+    (hc : c < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline)
+    (hg : AC.gbar Q.gst ≤ Q.params.ts x)
+    (hR : Healing.drainTime Q.params a ≤ Q.params.ts x)
+    (hzd : Healing.cutZ Q.params.toParams Q.gst ≤ d) (hd : d ≤ Q.run.2.horizon)
+    (hBs : B.slot = u) (hgap : u + S.δt ≤ x)
+    {p : Fin (Fintype.card V)} {kX q : Nat}
+    (hpX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X)
+    (htq : Q.trace.time (q + 1) = Q.params.ts x)
+    (hpar : X.parent = some Pr.root)
+    (hB : B ∈ (Q.trace.state p (q + 1)).fg.tree)
+    (hBP : (Q.trace.state p (q + 1)).fg.Anc B Pr)
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state p (q + 1)).fg.σ B.root).h)
+    (hcover :
+      (∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+        ∃ r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+          Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) ∧
+          R ∈ (Q.trace.state z r).fg.tree ∧
+          Anc (Q.trace.HonestBlocksAt
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B R) ∨
+      ∃ z r R, Generic.ReportAt Q.trace z r R ∧ Q.trace.time r ≤ c ∧
+        Q.run.2.key z ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+        R ∈ (Q.trace.state z r).fg.tree ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B R ∧
+        ((Q.trace.state z r).fg.σ B.root).h < ((Q.trace.state z r).fg.σ R.root).h)
+    (hgc : AC.gbar Q.gst ≤ c)
+    (hcx : c + (Q.run.1.ΔFG + (A.releaseGap : Time) * Q.run.1.ΔAC) ≤ Q.params.ts x)
+    (hdx : Q.params.ts x ≤ d) :
+    Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+      ((Q.trace.state p (q + 1 + 1)).fg.σ X.root).h :=
+  final_seed_height_of_cover Q hsrc ha hqa hc hxd hg hR hzd hd hBs hgap hpX ho htq hpar hB hBP
+    hhigh hcover
+    (final_seed_rows_of_signatures Q hxd hpX ho htq hpar hBP
+      (final_seed_signatures Q hsrc ha hqa hc hxd hg hR hzd hpX ho htq hpar hB hBP hhigh)
+      (final_seed_row_delivery Q hxd hgc hcx hdx hpX ho htq))
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
