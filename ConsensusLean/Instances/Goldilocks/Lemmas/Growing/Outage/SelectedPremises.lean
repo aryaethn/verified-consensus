@@ -45,7 +45,6 @@ structure OutageLockPremisesWith (law : OnBlockLaw sp.toParams (Payload sp.n))
   call_le_horizon : ∀ y i, tr.IsCall y i → tr.time i ≤ horizon
   K : AC.CommitteeDict sp.n
   facts : CommitteeFacts tr H K
-  hnc : NoCollRun dg tr
   hj₀ : sp.ts j₀ + 2 * sp.Δ ≤ b₀ ∧ b₀ < sp.ts (j₀ + 1 : Nat) + 2 * sp.Δ
   hr : b₁ ≤ sp.ts r + sp.Δ ∧ ∀ s : Nat, b₁ ≤ sp.ts s + sp.Δ → r ≤ s
   hσ : σ + sp.k < j₀
