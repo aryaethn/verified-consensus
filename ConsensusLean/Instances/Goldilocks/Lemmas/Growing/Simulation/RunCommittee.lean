@@ -73,7 +73,7 @@ theorem runCommittee_card (hv : rho.ExecutionValid) (t : Time) :
 /-- **Healthy committee counts bound the run committees.** A committee bound over the run's
 selections on `[max g 0, b]`, charged at `b`, bounds the faulty members of each run
 committee in that window against honesty at any time `d ∈ [0, b]`. -/
-theorem committeeFaultsUpTo_of_selection {P : Params} {O : OutputSchema}
+private theorem committeeFaultsUpTo_of_selection {P : Params} {O : OutputSchema}
     {F : Model.ProtocolFamily O} {rho : Model.Run F E} (key : Fin P.n ≃ V)
     {cm : Time → Finset (Fin P.n)} {H : Time → Set (Fin P.n)} {Sel : Time → Finset V}
     (hcm : ∀ y t, 0 ≤ t → (y ∈ cm t ↔ key y ∈ Sel t))

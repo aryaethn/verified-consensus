@@ -5,19 +5,23 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.A
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
+public import ConsensusLean.ProtocolBlocks.Lemmas.Quorum.Execution
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
-import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.RunCommittee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEventLaws
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSource
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.RoundPlacement
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
@@ -56,80 +60,6 @@ namespace FinalProgress
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
-/-- The native vote committee at an arbitrary observation time. -/
-noncomputable def finalTimeCommittee (Q : FinalQueryAt S A V cfg M) (t : Time) :
-    Finset (Fin (Fintype.card V)) := by
-  classical
-  exact ((voteK S (fun n => (cfg.policies M n).toFGPolicy)
-    Q.run.2).committee (Q.params.slot t)).toFinset
-
-theorem mem_finalTimeCommittee (Q : FinalQueryAt S A V cfg M) (t : Time)
-    (y : Fin (Fintype.card V)) :
-    y ∈ finalTimeCommittee Q t ↔ y ∈
-      (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee
-        (Q.params.slot t) := by
-  classical
-  simp only [finalTimeCommittee, Set.mem_toFinset]
-
-/-- Reading the native time committee at slot starts recovers the AC dictionary. -/
-theorem dictOfTime_finalTimeCommittee (Q : FinalQueryAt S A V cfg M) :
-    Generic.dictOfTime Q.params (finalTimeCommittee Q) =
-      voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 := by
-  classical
-  have hslot (s : Nat) : Q.params.slot (Q.params.toParams.slotTime s) = s := by
-    have hts : Q.params.toParams.slotTime s = Q.params.ts s := by
-      rw [Q.params.slotTime_eq]
-      simp [AC.ACParams.ts]
-    rw [hts]
-    exact AC.slot_of_mem _ s le_rfl ((AC.ts_lt_iff _).2 (by push_cast; omega))
-  simp only [Generic.dictOfTime, finalTimeCommittee, Set.coe_toFinset, hslot]
-
-set_option backward.isDefEq.respectTransparency false in
-/-- The native slot dictionary, read at arbitrary times, inherits the actual
-selection's fault bound, including the slot containing GST. -/
-theorem final_time_committee_faults (Q : FinalQueryAt S A V cfg M) {hi : Time}
-    (hdl : hi ≤ Q.deadline) :
-    Generic.CommitteeFaultsUpTo (P := Q.params.toParams) (1 / 2)
-      (finalTimeCommittee Q)
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst hi := by
-  classical
-  let policy := fun n => (cfg.policies M n).toFGPolicy
-  let cm := finalTimeCommittee Q
-  have hsel (y) (t : Time) (ht : 0 ≤ t) :
-      y ∈ cm t ↔ Q.run.2.key y ∈
-        (Model.sysExternal _ (compiled (AsChainShape.goldilocks S policy)) V).selected
-          Q.run.1 (Q.run.2.key, Q.run.2.sel) t := by
-    rw [mem_finalTimeCommittee]
-    have hs := native_voteK_selection S policy Q.run.2 Q.hn t y
-    have hslot := AC.slot_eq Q.params ht
-    have hslot' : Q.params.slot t = (t / (4 * Q.params.Δ)).toNat := by
-      rw [← hslot, Int.toNat_natCast]
-    rw [hs]
-    rw [← NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected Q.run.2,
-      NodeAsChainShape.CanonicalTrace.runCommittee_eq]
-    have hrole : (Model.protoOf (compiled (AsChainShape.goldilocks S policy))
-        Q.run.1).participationRole t =
-        S.vote.participationKind.map (fun k => ShapeRole.duty (Q.params.slot t) k) := by
-      rw [hslot']
-      rfl
-    rw [hrole]
-    unfold VoteBinding.voteRole
-    rcases S.vote.participationKind with _ | k
-    · simp only [Option.map_none, Finset.mem_univ, iff_true]
-      have hu := NodeAsChainShape.CanonicalTrace.selValid_poll Q.run.2 Q.valid.selValid rfl
-      simp only [hu, Finset.mem_map_equiv, Equiv.symm_apply_apply, Finset.mem_univ]
-    · simp
-  have hcf := Goldilocks.Simulation.committeeFaultsUpTo_of_selection
-    (P := Q.params.toParams) Q.run.2.key hsel
-    (H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt (min t Q.run.2.horizon)})
-    (β := 1 / 2) (fun _ _ => Iff.rfl) Q.healthy.2.2.2
-  intro t d ht hthi hd hdhi hne
-  have h := hcf t d ht (hthi.trans (hdl.trans Q.deadline_bounded)) hd
-    (hdhi.trans (hdl.trans Q.deadline_bounded)) hne
-  change (((↑(cm t) : Set _) ∩
-    {y | Q.run.2.key y ∉ Q.run.2.faultyAt (min d Q.run.2.horizon)}ᶜ).ncard : ℚ) < _ at h
-  simpa only [min_eq_left (hdhi.trans (hdl.trans Q.deadline_bounded))] using h
-
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query supplies cutoff-scoped wakefulness and the origin-window
 network service. Committee data are charged only through the requested cutoff. -/
@@ -151,8 +81,7 @@ theorem final_high_origin_votes_before (Q : FinalQueryAt S A V cfg M)
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
-  have hK := native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision
-  rw [← dictOfTime_finalTimeCommittee Q] at hK
+  obtain ⟨hK, hcf⟩ := final_committee_faults Q
   obtain ⟨hb, _, _, hawake, _⟩ := final_native_regime Q hdl
   exact native_high_origin_votes_before S (cfg.policies M) Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget.1 Q.observationBudget Q.gst hi hb
@@ -160,9 +89,245 @@ theorem final_high_origin_votes_before (Q : FinalQueryAt S A V cfg M)
     (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
     (Simulation.projectedTrace_selectedEventLaws S policy Q.run.2 Q.hn Q.valid _ _ _)
     (Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn Q.valid _ _ _)
-    (finalTimeCommittee Q) (1 / 2) hac hK (final_time_committee_faults Q hdl)
+    (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2) (1 / 2) hac hK
+    (fun t d ht hthi hd hdhi hne => hcf t d ht
+      (hthi.trans (hdl.trans Q.deadline_bounded)) hd
+      (hdhi.trans (hdl.trans Q.deadline_bounded)) hne)
     le_rfl (S.committeeSize_pos _ Q.hn) hawake
     c hz0 hzb hsnap hq (final_syncACAt Q le_rfl)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The final query discharges committee, wakefulness and network service;
+the signed row itself supplies the high signing-source witness above its
+target. Selected accountability supplies justified-root agreement; only the
+high target and predecessor floors remain mathematical inputs. -/
+theorem final_high_reset_row_fields (Q : FinalQueryAt S A V cfg M)
+    {hi : Time} (hdl : hi ≤ Q.deadline)
+    {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
+    (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
+    (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst hi)
+    {z y : Fin (Fintype.card V)} {j m : Nat} {t : Time}
+    {a : FG.Att (Fintype.card V)} {C T : Blk Q.params}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time j)))
+    (hjb : Q.trace.time j ≤ hi)
+    (hc : Q.trace.CallAt z j (.fg (.attest C (some a))))
+    (ht : 0 ≤ t) (htb : t ≤ hi) (hm : ∀ q < m, Q.trace.time q ≤ t)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
+    (hT : T ∈ (Q.trace.state y m).fg.tree)
+    (hTe : ((Q.trace.state y m).fg.σ T.root).Th = T.root)
+    (hah : a.h = ((Q.trace.state y m).fg.σ T.root).h)
+    (hh : Healing.Growing.HZ Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y m).fg.σ T.root).h)
+    (hprev : ((Q.trace.state y m).fg.σ T.root).previousHeightJustified →
+      Healing.Growing.HZ Q.trace
+        (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+          ((Q.trace.state y m).fg.σ T.root).hj)
+    (haT : a.T = T.root) :
+    a.timeout = false ∧
+      (((Q.trace.state y m).fg.σ T.root).previousHeightJustified →
+        (((Q.trace.state y m).fg.σ T.root).hj, ((Q.trace.state y m).fg.σ T.root).J) ∈
+          ((Q.trace.state y m).fg.σ T.root).pending →
+        a.fin = some (((Q.trace.state y m).fg.σ T.root).hj,
+          ((Q.trace.state y m).fg.σ T.root).J)) := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  obtain ⟨hK, hcf⟩ := final_committee_faults Q
+  obtain ⟨hb, _, _, hawake, _⟩ := final_native_regime Q hdl
+  obtain ⟨D, hD, hTD⟩ := final_signed_source_above_target Q
+    (fun hf => hz (Q.run.2.faultyAt_mono (le_max_right _ _) hf))
+    (hjb.trans hdl) ⟨C, hc⟩ ht hm hy hT haT
+  exact native_high_reset_row_fields S (cfg.policies M) Q.run Q.hn Q.valid
+    Q.noCollision Q.observationBudget.1 Q.observationBudget Q.gst hi hb
+    _ _ _ _ _ _ hr.toLocalRun
+    (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
+    (Simulation.projectedTrace_selectedEventLaws S policy Q.run.2 Q.hn Q.valid _ _ _)
+    (Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn Q.valid _ _ _)
+    (NodeAsChainShape.CanonicalTrace.runCommittee Q.run.2) (1 / 2) hac hK
+    (fun t d ht hthi hd hdhi hne => hcf t d ht
+      (hthi.trans (hdl.trans Q.deadline_bounded)) hd
+      (hdhi.trans (hdl.trans Q.deadline_bounded)) hne)
+    le_rfl (S.committeeSize_pos _ Q.hn) hawake
+    c hz0 hzb hsnap hq (final_syncACAt Q le_rfl)
+    z j a C y m t T hz hjb hc ht htb hm hy hT hTe hah hh hprev
+    ⟨z, j, D, a, hz, hjb, hD, hah ▸ hh, hTD⟩
+    (fun _ hW _ hD he => final_signing_justified_roots_eq Q
+      (fun hf => hz (Q.run.2.faultyAt_mono (le_max_right _ _) hf))
+      (hjb.trans hdl) hW hD he)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Unanimity covers the first slot; a native high origin covers every later
+slot. The alternative retains the actual higher report rather than assuming
+that the origin branch was selected. -/
+theorem final_post_drain_votes_extend (Q : FinalQueryAt S A V cfg M)
+    {hi : Time} (hdl : hi ≤ Q.deadline)
+    {c u : Nat} {B : Blk Q.params}
+    (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
+    (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
+    (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst hi)
+    (hB : B ∈ Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+    (hun : ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.VoteAt Q.trace.projAC y j e → e.msg.slot = u →
+      Q.trace.time j ≤ hi → e.msg.head = B.root)
+    (hor : (∃ x i, Healing.Growing.HighOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x i u B ∧
+        Q.trace.time i ≤ hi) ∨
+      ∃ x r e C, Q.run.2.key x ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+        AC.ToFGAt Q.trace.projAC x r e C ∧ Q.trace.time r ≤ hi ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C ∧
+        ((Q.trace.state x r).fg.σ B.root).h < ((Q.trace.state x r).fg.σ C.root).h) :
+    (∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.VoteAt Q.trace.projAC y j e → u ≤ e.msg.slot → Q.trace.time j ≤ hi →
+      AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg B) ∨
+      ∃ x r e C, Q.run.2.key x ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)) ∧
+        AC.ToFGAt Q.trace.projAC x r e C ∧ Q.trace.time r ≤ hi ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C ∧
+        ((Q.trace.state x r).fg.σ B.root).h < ((Q.trace.state x r).fg.σ C.root).h := by
+  rcases hor with ⟨x, i, ho, hib⟩ | higher
+  · left
+    intro y j e hy hv hu hjb
+    rcases eq_or_lt_of_le hu with he | he
+    · exact ⟨B, hB, (hun y j e hy hv he.symm hjb).symm, .refl⟩
+    · obtain ⟨ell, hc⟩ := hv
+      exact final_high_origin_votes_before Q hdl hz0 hzb hsnap hq
+        j hjb x i u B ho hib y ell e hy hc he
+  · exact Or.inr higher
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Acquire each honest reader's report by the unchanged signing deadline.
+Boundary signing uses the actual update and same-tick report placement;
+strict-later signing uses exactly the reset bridge's renewal supplier. -/
+theorem final_reports_of_reader_witnesses (Q : FinalQueryAt S A V cfg M)
+    {u : Nat} {B : Blk Q.params}
+    {af bf : Time} {m : Nat} {top : Prop} {J : Blk Q.params}
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) af bf m top J)
+    (hbf : bf ≤ Q.deadline)
+    (hlo : af ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ)
+    (hhi : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤ bf)
+    (hcut : Healing.cutZ Q.params.toParams Q.gst ≤
+      Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ)
+    (hmargin : AC.gbar Q.gst ≤ Q.params.ts u)
+    (hpub : Q.params.toParams.IsPublic (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ))
+    (hbound : Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+      (A.signGap : Time) * Q.params.Δ ≤ Q.deadline)
+    (hequality : ∀ y, Q.run.2.key y ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst)
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+            (A.signGap : Time) * Q.params.Δ)) →
+      S.sign (Model.pubOf Q.run.1) y
+        (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ) = true →
+      ∃ k ell, AC.UpdateAt Q.trace.projAC y k u ell ∧
+        Q.trace.time k = Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ∧
+        B ∈ ell.frame.viableTree ell.frame.tree ∧
+        AC.getConfirmation Q.params (Q.trace.projAC.state y k) ell.frame u = some B ∧
+        AC.fastSelect Q.params (Q.trace.projAC.state y k) ell.frame u B = some B ∧
+        ell.frame.viableAncestor B = B ∧
+        ¬ AC.conflictsWithLock Q.params (Q.trace.projAC.state y k).locks
+          ell.frame (Q.trace.time k) B ∧ B ∈ ell.frame.viableHeads)
+    (readerWitness : ∀ y, Q.run.2.key y ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst)
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+            (A.signGap : Time) * Q.params.Δ)) →
+      ∀ t, Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ < t →
+      t ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+        (A.signGap : Time) * Q.params.Δ →
+      ∀ i ell, Q.trace.projAC.CallAt y i ell → ell.call = .toFG →
+      Q.trace.time i = t → ∀ r, u ≤ r →
+      Q.params.ts r + 6 * Q.params.Δ < Q.trace.time i →
+      ∃ j D CV, AC.FastUpdateAt Q.trace.projAC y j r D CV ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {z | Q.run.2.key z ∉ Q.run.2.faultyAt t})) B D ∧
+      ∃ C X l, C ∈ ell.frame.viableTree ell.frame.tree ∧
+        l ∈ (Q.trace.projAC.state y i).locks ∧ X ∈ ell.frame.tree ∧
+        X.root = l.block ∧ (ell.frame.viableAncestor X).root = C.root ∧
+        l.fast = true ∧ r ≤ l.slot ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {z | Q.run.2.key z ∉ Q.run.2.faultyAt t})) B C) :
+    ∀ y, Q.run.2.key y ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst)
+          (Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+            (A.signGap : Time) * Q.params.Δ)) →
+      ∃ i R, Q.run.2.key y ∉ Q.run.2.faultyAt
+          (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time i)) ∧
+        Generic.ReportAt Q.trace y i R ∧
+        Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ ≤ Q.trace.time i ∧
+        Q.trace.time i ≤ Q.params.ts (u + 1 : Nat) + 2 * Q.params.Δ +
+          (A.signGap : Time) * Q.params.Δ ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {z | Q.run.2.key z ∉ Q.run.2.faultyAt t})) B R := by
+  intro y hy
+  exact final_source_by_sign_gap Q win hbf hlo hhi hcut hmargin hpub hbound hy
+    (hequality y hy) (readerWitness y hy)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Report rows are selected using the actual parent's installed quorum, not
+the stock numeric threshold. Row production, exact signing fields and causal
+delivery are independent suppliers, each preserving the same attestation. -/
+theorem final_anchor_rows_of_reports (Q : FinalQueryAt S A V cfg M)
+    {p : Fin (Fintype.card V)} {kX : Nat} {Pr : Blk Q.params} {c d : Time}
+    (hbudget : selectedBudget Q.run.2
+      ((FGExecution.dynasty { Q.params.toParams.fg with
+        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+        (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+          Q.run.2 Q.hn).state p (kX + 1)).fg.chainState Pr.root)) d)
+    (hrep : ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      ∃ r C, Generic.ReportAt Q.trace z r C ∧ Q.trace.time r ≤ c)
+    (hrow : ∀ z r C, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Generic.ReportAt Q.trace z r C → Q.trace.time r ≤ c →
+      ∃ j a, Q.trace.SignAt z j a ∧ Q.trace.time j ≤ c ∧ a.val = z ∧
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h ∧
+        a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th)
+    (hfields : ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+      a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h →
+      a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th →
+      a.timeout = false ∧
+        (((Q.trace.state p (kX + 1)).fg.σ Pr.root).previousHeightJustified →
+          (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J) ∈
+              ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending →
+          a.fin = some (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)))
+    (hdeliver : ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+      ∃ i < kX, Q.trace.ProcessAttAt p i a) :
+    ∃ ids : Finset (Fin (Fintype.card V)),
+      ((QuorumFamily.installed (Fintype.card V)).model
+        ((FGExecution.dynasty { Q.params.toParams.fg with
+          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+          (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+            Q.run.2 Q.hn).state p (kX + 1)).fg.chainState Pr.root))).Q ids ∧
+      ∀ v ∈ ids, ∃ a : FG.Att (Fintype.card V), a.val = v ∧
+        (∃ i < kX, Q.trace.ProcessAttAt p i a) ∧
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h ∧
+        a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th ∧ a.timeout = false ∧
+        (((Q.trace.state p (kX + 1)).fg.σ Pr.root).previousHeightJustified →
+          (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J) ∈
+              ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending →
+          a.fin = some (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)) := by
+  classical
+  refine ⟨Finset.univ.filter (fun z => Q.run.2.key z ∉ Q.run.2.faultyAt d),
+    selectedBudget_honest_supply Q.run.2 hbudget, ?_⟩
+  intro z hz
+  have honest := (Finset.mem_filter.mp hz).2
+  obtain ⟨r, C, hr, hrc⟩ := hrep z honest
+  obtain ⟨j, a, hs, hjc, hav, hah, haT⟩ := hrow z r C honest hr hrc
+  obtain ⟨hat, haf⟩ := hfields z j a honest hs hjc hah haT
+  exact ⟨a, hav, hdeliver z j a honest hs hjc, hah, haT, hat, haf⟩
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The native reset signature supplies an actual earlier high origin; no
