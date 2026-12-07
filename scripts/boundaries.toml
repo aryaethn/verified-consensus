@@ -584,8 +584,15 @@ discharging its proposal-held and no-earlier-optimistic inputs natively. Exact s
 only."""
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Premises",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Population"]
+reason = "Native outage arming instantiates the law-generic outage arming and lock-premise builders and the shared outage opponent count on the dynasty run. Exact source and target modules only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HeldStoreGeometry",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
       "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
@@ -780,7 +787,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
 reason = "Reuse stock ACLocalRun.upTo retention for intermediate-pool membership, native joined-state transport and native live-candidate transport; exec-only, no duplication."
 
@@ -840,7 +848,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint retention; exec-only, no duplication."
 
@@ -878,7 +887,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs"]
 reason = "reuse the finite sleepy service vocabulary (SleepyServiceBefore) without stock FG execution"
 
@@ -3291,7 +3301,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability", "Con
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Viability"]
 reason = "Native ancestor replay discharges the actual crossing rows of the shared bounded held-read viability kernel. Exact source and target module only."
 
@@ -3335,7 +3346,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves"]
 reason = "Native report-to-vote latency and held-row source provenance reuse generic selected execution leaves without stock replay. Exact source and target modules only."
 
@@ -3396,7 +3408,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Service",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service"]
 reason = "Native synchrony and arbitrary-reader relay instantiate the selected finite-service assembly on the original trace and honest set."
 
@@ -3448,7 +3461,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEv
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalTransfer",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws"]
 reason = "The native dynasty event history supplies shared selected event provenance and primitive sleepy facts without stock FG replay."
 
@@ -3586,7 +3600,8 @@ reason = "the generic healing leaves over any NodeAC use these AC-generic run fa
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.PopulationBounds",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count"]
 reason = "Native population bounds reuse the shared antitone fault-count arithmetic for half, slot and late counts without stock execution."
 
@@ -3613,7 +3628,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalLeftRo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.Kernel.ReplayRows"]
 reason = "Native historical signatures instantiate the shared actual-crossing row replay induction. Exact source and target module only."
 
@@ -3639,7 +3655,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalFacts"]
 reason = "Native consumption-time pair budgets supply the shared historical sleepy facts without later signer honesty. Exact source and target module only."
 
@@ -3660,7 +3677,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection"]
 reason = "Native historical attestation sources retain their actual provenance under observation-prefix truncation. Exact source and target module only."
 
@@ -3697,7 +3715,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFronti
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdater",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyCommitteeCount",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.CommitteeBounds",
@@ -3746,7 +3765,8 @@ confirmation and record kernels for later slots instead of duplicating their maj
 Exact sources and target only."""
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.ReceiverService",
       "ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.CorrectLocal"]
