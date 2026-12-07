@@ -112,6 +112,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Family.ServiceEquivalence
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastLockWrite
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastUpdateSelection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FrameClaims
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FrameStatements
@@ -393,6 +394,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Nativ
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCall
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportCandidate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportPlacement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRowDeadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock
