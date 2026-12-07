@@ -417,7 +417,7 @@ theorem deliver_env {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.se
     (fun _ => ⟨by decide, by decide⟩)
   have hU := hL0.process hg (parts_mem_closure nd.seen _) (digests_ok (oEnvE cs)) hs4'
   obtain ⟨τ, hτ⟩ := hL0.processHeld hg (parts_mem_closure nd.seen _) (digests_ok (oEnvE cs)) hs4'
-    (P := P2env) rfl rfl (fun hm => absurd (h.syncS _ hm) hn)
+    (P := P2env) rfl rfl (blk_root_ne _) (fun hm => absurd (h.syncS _ hm) hn)
   have h1 := (hU.envLe _ hτ).trans (le_of_eq hU.now)
   have h2 := (hU.env _ hτ).2.2
   obtain rfl : τ = 4 := le_antisymm h1 h2

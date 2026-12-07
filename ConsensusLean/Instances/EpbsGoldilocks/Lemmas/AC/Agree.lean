@@ -1161,6 +1161,7 @@ private theorem frozen_envelope_at_proposal_cut (hv : (epbsSystem ep V).Valid r)
     (hu : u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC)
     (hs : r.2.releases v o u) (hn : ¬ (RunProto r).isFGAtt o)
     {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E))
+    (hg : E.root ≠ ep.genesisRoot)
     (hOwn : ∀ w < 4 * r.1.ΔAC * (s + 1 : Nat), r.2.releases (r.2.key C.proposer) o w →
       (Reads.atCut r (r.2.key C.proposer) i).node.ac.holds E) :
     (Reads.atCut r (r.2.key C.proposer) i).node.ac.holds E := by
@@ -1188,7 +1189,7 @@ private theorem frozen_envelope_at_proposal_cut (hv : (epbsSystem ep V).Valid r)
     (hlt.le.trans (hv.in_horizon _ hmem).2)
     (fun hf => hv.honest_only _ hmem (r.2.point.faultyAt_mono hlt.le hf))
     (fun w hwa hwd => ha w (has.trans hwa) (hwd.trans hlt.le))
-    hit hlt hE (fun w hw => hOwn w (hw.trans_lt hlt))
+    hit hlt hE hg (fun w hw => hOwn w (hw.trans_lt hlt))
 
 omit [Fintype V] [DecidableEq V] in
 private theorem awakeOnClosed_of_no_wake {env : Env V} {w : V} {a b : Int}
