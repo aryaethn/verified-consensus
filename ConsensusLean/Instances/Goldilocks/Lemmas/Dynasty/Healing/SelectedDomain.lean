@@ -1121,6 +1121,75 @@ theorem native_seeded_viable_of_seed {V : Type} [Fintype V] [DecidableEq V]
   · intro _
     exact ⟨B, hB, .refl⟩
 
+set_option backward.isDefEq.respectTransparency false in
+/-- Native awake reset transport supplies the full-tree viability seed.
+Only service, covered-row compatibility and compatibility with high origins
+through the reset time remain; no seed heldness or domain lift is assumed. -/
+theorem native_seeded_viable_of_reset {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (g : Time) (hnet : run.2.log.PSync run.2.point g)
+    (hawake : ∀ v u, max g 0 ≤ u → u ≤ run.2.horizon →
+      u ≤ max g 0 + run.1.ΔAC - 1 → v ∉ run.2.faultyAt u → run.1.awake v u = true) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels) (acIni)
+    (_ : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (_ : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    (a T d ΔF hold : Time) (c : Nat) (_ : 0 ≤ d) (_ : d ≤ run.2.horizon)
+    (_ : Healing.cutZ sp.toParams g ≤ d) (_ : 0 ≤ Healing.cutZ sp.toParams g)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : ∀ k, tr.time k ≤ T →
+      Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time k))
+    (_ : Healing.drainTime sp a ≤ T)
+    (_ : Healing.Growing.IsReset tr H g a) (_ : a ≤ run.2.horizon)
+    (_ : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g a)
+    (_ : Generic.Service tr H g ΔF run.2.horizon hold)
+    (y : Fin sp.n) (i : Nat) (_ : tr.time i ≤ d) (_ : y ∈ H d)
+    (q b : Time) (_ : sp.toParams.IsPublic q)
+    (_ : b ≤ sp.ts ((sp.slot q : Int) - 1))
+    (_ : ∀ u, b ≤ u → u ≤ q → tr.awake y u)
+    (_ : max (max a g) b + sp.Δ ≤ q) (_ : q < tr.time i)
+    (_ : AC.gbar g + 2 * sp.Δ ≤ tr.time i)
+    (Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop)
+    (_ : ∀ m < i, ∀ X, tr.AcceptAt y m X → ∀ att ∈ X.fgPayload, att.val ∈ H d →
+      ∀ k < m, tr.SignAt att.val k att → ∀ w < k, ∀ C l O OV,
+      Compose.Growing.HealedOrigin tr H g (Healing.Growing.healedLockFloor sp a)
+        (Healing.Growing.healedOriginFloor sp a) C l (tr.time w) →
+      (∃ z, z ∈ H d ∧ z ∈ H (tr.time w) ∧
+        (AC.ResultAt tr.projAC z w l O OV ∨ AC.OptimisticLockAt tr.projAC z w l O OV)) →
+      Anc (tr.HonestBlocksAt H) C O → Q C l)
+    (B : AC.Blk sp.n (List (FG.Att sp.n))) (_ : B ∈ (tr.state y i).fg.tree)
+    (_ : ∀ C l, Q C l → Compatible (tr.HonestBlocksAt H) C B)
+    (_ : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
+      Compatible (tr.HonestBlocksAt H) O B),
+    Anc (tr.HonestBlocksAt H) B (tr.state y i).fg.F ∨
+      (Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F B ∧
+        ∃ W ∈ (tr.state y i).fg.tree,
+          Anc (tr.HonestBlocksAt H) B W ∧ (tr.state y i).fg.IsViable W) := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing acIni hac hini a T d ΔF hold c
+    hd hdb hzd hz0 hsnap hpre hdrain reset hab hq hsvc y i hid hy q b hpub hjoin hw hdelay
+    hqi hcatch Q hQ B hB hcomp hhigh
+  have hi := fun k (hk : k < i) => (hrun.time_mono hk.le).trans hid
+  apply native_seeded_viable_of_seed S P run hn hv hcol hb g law labels proposer dg ini
+    ownOrigin hrun pairing acIni hac hini a T d c hd hdb hzd hz0 hsnap hpre hdrain
+    y i hi hy Q hQ B hB hcomp
+  intro hlow
+  obtain ⟨x, r, m, O, ho, hr, _, hFO, hO⟩ :=
+    native_low_reset_seed_held_of_awake S P run hn hv hcol hobs g hnet hawake law labels
+      proposer dg ini ownOrigin hrun pairing acIni hac hini a d ΔF hold c hz0
+      (hzd.trans hdb) hsnap reset hab hq hsvc y i hd hdb hid hy hlow q b hpub hjoin hw
+      hdelay hqi hcatch
+  exact ⟨x, r, m, O, ho, hr.trans hab, hO, hFO, hhigh x r m O ho hr⟩
+
 end Consensus.Goldilocks.Dynasty
 
 end
