@@ -43,15 +43,7 @@ theorem selected_reset_seed_held_at_call
         Anc (tr.HonestBlocksAt H) ell.frame.F O → O ∈ ell.frame.tree := by
   obtain ⟨x, r, m, O, ho, hr, hm⟩ := selected_reset_seed_of_geometry G S pairing hrun
     hac.localRun hac.vstart hz0 hzb hsnap reset hab hq
-  have hcut : Healing.cutZ sp.toParams g < a := by
-    obtain ⟨y, k, att, hy, ⟨C, hc⟩, hh, hka⟩ := reset.1
-    obtain ⟨q, _, _, hqk, E, hE, _, _, hEh, _⟩ := selected_sign_from_report_of_geometry G S
-      hrun (hrun.antitone (le_max_right _ _) hy) (hka ▸ hab) hc
-    have hhigh : Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y q).fg.σ E.root).h := by
-      rw [hEh, hh]
-    have hlt := selected_snapshot_lt_of_high_geometry G hrun.time_mono hz0 hzb hsnap
-      (hrun.antitone (le_max_left _ _) hy) hE hhigh
-    exact hlt.trans_le (hqk.trans hka).le
+  have hcut := selected_cutZ_lt_reset_of_geometry G S hrun hz0 hzb hsnap reset hab
   refine ⟨x, r, m, O, ho, hr, hm, ?_⟩
   intro y j ell hy hc haj hjb hF
   exact Compose.Growing.SleepyKernel.high_origin_held_at_call hac hrun.time_nonneg
