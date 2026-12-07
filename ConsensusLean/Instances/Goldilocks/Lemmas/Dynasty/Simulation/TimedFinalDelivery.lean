@@ -158,6 +158,116 @@ theorem accepted_block_before_ready_boundary (hv : rho.ExecutionValid)
   have := E.ΔAC_pos
   linarith
 
+/-- Holding before an arbitrary engine boundary gives actual native admission
+under finalized ancestry. This also covers the last read cut, without inventing
+a subsequent event. Self-publication uses the source's held-block origin. -/
+theorem carrier_service_reader_accepts_at_boundary (hv : rho.ExecutionValid)
+    (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {d t : Time}
+    (hr : r ≤ rho.events.length)
+    {o : Wire (Fintype.card V) S.vote}
+    (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
+    {B : Blk (S.params (pubOf E) hn)} {p : Option (Wire (Fintype.card V) S.vote)}
+    (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
+      some (rho.ownKey v, t, p, B))
+    (hs : 0 < B.slot)
+    (hh : rho.log.Held rho.point (rho.key y) o d) (hde : d < rho.cutTime r)
+    (ha : ∀ (i : Nat) (u : Time),
+      rho.events[i]? = some (.deliver (rho.key y) o u) → t ≤ u)
+    (har : a ≤ r) (hrj : nativeCutMap S P rho hn r ≤ j)
+    {U : Set (Blk (S.params (pubOf E) hn))} (hU : Goldilocks.Coherent U)
+    (hsrc : (stateAt S P rho hn v a).fg.tree ⊆ U)
+    (hreader : ((nativeTrace S P rho hn).state y j).fg.tree ⊆ U)
+    (hFB : Goldilocks.Anc U ((nativeTrace S P rho hn).state y j).fg.F B) :
+    ∃ k < j, (nativeTrace S P rho hn).CallAt y k (.fg (.block B true)) := by
+  obtain ⟨i, hir, u, _, hservice⟩ := held_before_boundary S P rho hv hr hh hde
+  have hb := carrier_decoded_child_held S P rho hn hv v a ho (.refl _) hd
+  have hg := held_positive_nonGenesis S P rho hn v a hb hs
+  rcases hservice with ⟨hsend, hrelease⟩ | hdelivery
+  · have hkey := released_carrier_signer S P rho hn hsend hrelease hd
+    have hvy : v = rho.key y := rho.key.symm.injective hkey
+    apply nativeTrace_held_origin S P rho hn y j ?_ hg
+    apply nativeTrace_tree_mono S P rho hn y
+      ((nativeCutMap_mono S P rho hn har).trans hrj)
+    rw [nativeTrace_state_boundary, ← hvy]
+    exact hb
+  · exact delivered_parent_first_reader_accepts S P rho hn hdelivery hU B
+      (rho.ownKey v) t p hd
+      (receipt_source_clock S P rho hn hv hdelivery (ha i u hdelivery)) hg
+      (delivery_visit_before_reader S P rho hn hdelivery hir hrj) hreader
+      (carrier_source_stores S P rho hn hv v a ho hsrc) hFB
+
+/-- Deadline-bounded admission at a read boundary. The local-publication case
+retains its real source acceptance witness; remote delivery supplies its own
+acceptance time from traversal, rather than from processing alone. -/
+theorem carrier_service_reader_accepts_before_boundary (hv : rho.ExecutionValid)
+    (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {d t D : Time}
+    (hr : r ≤ rho.events.length)
+    {o : Wire (Fintype.card V) S.vote}
+    (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
+    {B : Blk (S.params (pubOf E) hn)} {p : Option (Wire (Fintype.card V) S.vote)}
+    (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
+      some (rho.ownKey v, t, p, B))
+    (hs : 0 < B.slot)
+    (hh : rho.log.Held rho.point (rho.key y) o d)
+    (hdD : d < D) (hD : D ≤ rho.cutTime r)
+    (ha : ∀ (i : Nat) (u : Time),
+      rho.events[i]? = some (.deliver (rho.key y) o u) → t ≤ u)
+    (hrj : nativeCutMap S P rho hn r ≤ j)
+    (hown : v = rho.key y → ∃ k < j,
+      (nativeACTrace S P rho hn).AcceptAt y k B ∧
+        (nativeACTrace S P rho hn).time k < D)
+    {U : Set (Blk (S.params (pubOf E) hn))} (hU : Goldilocks.Coherent U)
+    (hsrc : (stateAt S P rho hn v a).fg.tree ⊆ U)
+    (hreader : ((nativeTrace S P rho hn).state y j).fg.tree ⊆ U)
+    (hFB : Goldilocks.Anc U ((nativeTrace S P rho hn).state y j).fg.F B) :
+    ∃ k < j, (nativeACTrace S P rho hn).AcceptAt y k B ∧
+      (nativeACTrace S P rho hn).time k < D := by
+  obtain ⟨i, hir, u, hud, hservice⟩ :=
+    held_before_boundary S P rho hv hr hh (hdD.trans_le hD)
+  have hb := carrier_decoded_child_held S P rho hn hv v a ho (.refl _) hd
+  have hg := held_positive_nonGenesis S P rho hn v a hb hs
+  rcases hservice with ⟨hsend, hrelease⟩ | hdelivery
+  · have hkey := released_carrier_signer S P rho hn hsend hrelease hd
+    exact hown (rho.key.symm.injective hkey)
+  · exact delivered_parent_first_reader_accepts_before S P rho hn hv hdelivery hir hrj
+      (hud.trans_lt hdD) hU B (rho.ownKey v) t p hd
+      (receipt_source_clock S P rho hn hv hdelivery (ha i u hdelivery)) hg hreader
+      (carrier_source_stores S P rho hn hv v a ho hsrc) hFB
+
+/-- Network synchrony and reader readiness supply actual admission at an
+arbitrary engine cut, conditional only on the carrier's admission ancestry
+and its publication/clock facts. -/
+theorem carrier_ready_reader_accepts_at_boundary (hv : rho.ExecutionValid)
+    {g : Time} (hnet : rho.log.PSync rho.point g)
+    (v : V) (a : Nat) {y : Fin (Fintype.card V)} {r j : Nat} {t τ c : Time}
+    (hr : r ≤ rho.events.length) (hhor : rho.cutTime r ≤ rho.horizon)
+    {o : Wire (Fintype.card V) S.vote}
+    (ho : CarrierBlocks (stateAt S P rho hn v a).fg.tree o)
+    {B : Blk (S.params (pubOf E) hn)} {p : Option (Wire (Fintype.card V) S.vote)}
+    (hd : decodeForward (S.params (pubOf E) hn) (Model.digests rho.hash o) o =
+      some (rho.ownKey v, t, p, B))
+    (hs : 0 < B.slot)
+    (hrel : rho.releases v o τ) (hhonest : rho.point.HonestAt v τ)
+    (hdelay : E.ΔAC ≤ c + 1) (hτ : τ ≤ rho.cutTime r - E.ΔAC)
+    (htime : max 0 g + E.ΔAC ≤ rho.cutTime r)
+    (hready : rho.point.Ready c (rho.key y) (rho.cutTime r))
+    (ha : ∀ (i : Nat) (u : Time),
+      rho.events[i]? = some (.deliver (rho.key y) o u) → t ≤ u)
+    (har : a ≤ r) (hrj : nativeCutMap S P rho hn r ≤ j)
+    {U : Set (Blk (S.params (pubOf E) hn))} (hU : Goldilocks.Coherent U)
+    (hsrc : (stateAt S P rho hn v a).fg.tree ⊆ U)
+    (hreader : ((nativeTrace S P rho hn).state y j).fg.tree ⊆ U)
+    (hFB : Goldilocks.Anc U ((nativeTrace S P rho hn).state y j).fg.F B) :
+    ∃ k < j, (nativeTrace S P rho hn).CallAt y k (.fg (.block B true)) := by
+  have hrow : ¬ rho.log.fgAtt o := by
+    rw [forwardObj_of_decodeForward _ _ _ _ _ _ hd]
+    change ¬ isFGAtt (forwardObj (S.params (pubOf E) hn) (rho.ownKey v) t p B)
+    simp only [forwardObj, isFGAtt, IsAttObj, not_false_eq_true]
+  have hh := publication_held_ready S P rho hnet hrel hhonest hrow
+    hhor hdelay hτ htime hready
+  exact carrier_service_reader_accepts_at_boundary S P rho hn hv v a hr ho hd hs hh
+    (by linarith) ha har hrj hU hsrc hreader hFB
+
 end Consensus.Goldilocks.Dynasty.Simulation
 
 end
