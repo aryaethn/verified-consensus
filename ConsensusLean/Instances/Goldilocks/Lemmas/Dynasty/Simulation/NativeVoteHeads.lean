@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockHistory
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalCut
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AnchorPrefixKernel
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Ready
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.ExpiryFloor
@@ -322,7 +324,8 @@ private theorem proposal_views_agree
         {x | rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i)})
       (NodeAsChainShape.CanonicalTrace.runProposer rho hn) g ((projectedTrace S P rho hn).time i)) :
     AC.equivocators (AC.View.ofLists pay).votes =
-        AC.equivocators (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+        AC.equivocators
+          (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
       AC.voters (AC.View.ofLists pay).votes =
         AC.voters (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
       ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.tree →
@@ -693,7 +696,8 @@ private theorem proposal_suffix_best
     (hBv : B ∈ ell.frame.viableTree
       (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
     (hviews : AC.equivocators (AC.View.ofLists pay).votes =
-        AC.equivocators (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+        AC.equivocators
+          (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
       AC.voters (AC.View.ofLists pay).votes =
         AC.voters (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
       ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.tree →
@@ -759,7 +763,8 @@ private theorem proposal_parent_stop
       (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
     (hvQy : d.head ∈ ell.frame.viableHeads)
     (hviews : AC.equivocators (AC.View.ofLists pay).votes =
-        AC.equivocators (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+        AC.equivocators
+          (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
       AC.voters (AC.View.ofLists pay).votes =
         AC.voters (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
       ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.tree →
@@ -834,7 +839,8 @@ private theorem proposal_path_head_eq
       (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)))
     (hvQy : d.head ∈ ell.frame.viableHeads)
     (hviews : AC.equivocators (AC.View.ofLists pay).votes =
-        AC.equivocators (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
+        AC.equivocators
+          (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
       AC.voters (AC.View.ofLists pay).votes =
         AC.voters (AC.mergedVoteView (S.params (pubOf E) hn) e.readPoint ell.frame (s + 1)).votes ∧
       ∀ X ∈ ellp.frame.tree, X ∈ ell.frame.tree →
@@ -898,6 +904,53 @@ private theorem proposal_path_head_eq
         hcp htp hp hc hBs hparent hBv hviews hreflect hviable hSX hXQ hne haX hC)
       hstep hstop hSX hXQ haX hXE
     exact hhead.trans (congrArg Block.root heq)
+
+/-- Proposal-start provenance is retained in the actual consuming prefix.
+The proposer is honest through that prefix, not merely at proposal time. -/
+theorem projectedTrace_proposal_start_live_origin
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {s₀ s ip : Nat} {b : Time}
+    (hb : 0 ≤ b)
+    (hPK : AC.CommitteeP (voteK S P rho) ((projectedTrace S P rho hn).projAC.upTo b)
+      {x | rho.key x ∉ rho.faultyAt b})
+    (hs : 0 < s)
+    (hf : 2 * ((voteK S P rho).committee s ∩ {x | rho.key x ∉ rho.faultyAt b}ᶜ).ncard <
+      (S.params (pubOf E) hn).committeeSize)
+    (hmargin : s₀ + (S.params (pubOf E) hn).k ≤ s)
+    (hz : rho.key (NodeAsChainShape.CanonicalTrace.runProposer rho hn s) ∉ rho.faultyAt b)
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hc : (projectedTrace S P rho hn).projAC.CallAt
+      (NodeAsChainShape.CanonicalTrace.runProposer rho hn s) ip ell)
+    (hcall : ell.call = .proposal)
+    (hti : (projectedTrace S P rho hn).time ip = (S.params (pubOf E) hn).ts s)
+    (hip : (projectedTrace S P rho hn).time ip ≤ b)
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V)))
+      (AC.Payload (Fintype.card V))} {pay : AC.Payload (Fintype.card V)}
+    (hd : (AC.acProposal (S.params (pubOf E) hn)
+      ((projectedTrace S P rho hn).projAC.state
+        (NodeAsChainShape.CanonicalTrace.runProposer rho hn s) ip)
+      ell.frame ((projectedTrace S P rho hn).time ip)).2 = some (d, pay)) :
+    d.start = ell.frame.F ∨
+      ∃ l ∈ AC.liveLocks (S.params (pubOf E) hn)
+        ((projectedTrace S P rho hn).projAC.state
+          (NodeAsChainShape.CanonicalTrace.runProposer rho hn s) ip).locks
+        ell.frame ((projectedTrace S P rho hn).time ip),
+        s₀ ≤ l.slot ∧ l.slot < s ∧ ∃ B ∈ ell.frame.tree,
+          B.root = l.block ∧ ell.frame.Anc d.start B := by
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hr := hac.upTo hb
+  have hstate := Trace.upTo_state (projectedTrace S P rho hn).projAC
+    (NodeAsChainShape.CanonicalTrace.runProposer rho hn s)
+    (fun k (hk : k < ip) => (hac.localRun.time_mono hk.le).trans hip)
+  have hd' := hd
+  rw [← hstate] at hd'
+  rw [← hstate]
+  apply Healing.actual_proposal_start_live_origin_of_cut hr hPK hf hmargin hz
+    ((Trace.upTo_callAt _).mpr ⟨hip, hc⟩) hti hd'
+  intro y k ellv e hy hvote hslot
+  obtain ⟨hkb, hvote⟩ := AC.upTo_castAt.mp hvote
+  exact projectedTrace_proposal_cut_lt S P rho hn hv hcol hc hcall hti hs
+    (hac.localRun.antitone hkb hy) (hac.localRun.antitone hkb hz) hvote hslot
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
