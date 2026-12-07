@@ -7922,3 +7922,42 @@ acceptance rule.
 5. **Recommendation: the guard (§65″).** It is local to presentation. It keeps stock's anchor/walk
    semantics and lock adherence, and it removes exactly the ePBS-specific defect: publishing EMPTY
    that the walk did not choose.
+
+**§80x: Neon's "delete present" against §65″ (8312b299da).**
+
+- **(1) True.**
+  - `chooseStatus` (ForkChoice.lean): at slot = B.slot+1 it returns PENDING only if
+    ¬(viable F ∧ FullHeld) ∧ ¬viable E. In `olderStatus`, if F is viable and E is not, then
+    `fullEligible` holds and FULL is chosen. So PENDING at an older beacon implies
+    ⟨B,EMPTY⟩ ∉ inDomain.
+  - The walk's initial non-PENDING anchor status passes through unchanged.
+  - On ready walks, `present` turns an older PENDING into EMPTY exactly where EMPTY was rejected.
+  - `epbsAC.head` reads only `beacon`, that is the root, so its `present` is a no-op.
+- **(2) True.** On a ready walk x = H. If H is an older PENDING, then d ⟨H,EMPTY⟩ fails. The anchor
+  exception a = ⟨H.root,EMPTY⟩ would force H = anchor with initial status EMPTY, not PENDING. So
+  §65″ keeps PENDING, which is identical to deletion.
+- **(3) True, and deletion is better.** Retreat x is the deepest ready node ⪯ H. With an unsampled
+  ⟨C,FULL⟩ ⪯ H, x = ⟨C,PENDING⟩, or the default ⟨F,PENDING⟩.
+  - §65″ (via d) and the current Spec publish ⟨C,EMPTY⟩. That node is **incomparable with H and
+    with everything on C's FULL side**. The default ⟨F,EMPTY⟩ conflicts with every FULL child line
+    of F.
+  - Deletion publishes an ancestor of H.
+  - Sub-case (anchor exception): retreat below one's own anchor ⟨X,EMPTY⟩. §65″ publishes the lock
+    node, deletion its parent node ⟨X,PENDING⟩. A carry that needs RunExtends ⟨X,EMPTY⟩ v.target
+    would fail for that cast.
+    - Under Healthy, retreats do not occur (`honestHead_presented_deadline`), so C-inv's warm
+      consumers (deadlineDemotedSupport, keptDemotedLockBelow) are unaffected.
+    - In outage and sleepy regimes, the carries in use (E's stepLate, the restored walks) prove FULL
+      readiness below P, which excludes the retreat. I did not check every sleepy consumer.
+- **(4)** walk_head_emptyOk is not on base. The derivation is plausible from (1)–(2) plus "deepest
+  ready x is never EMPTY at a retreat". Unchecked.
+- **(5) True.** `headStamp` (AC.lean:105) accepts B.slot < v.slot with any status. Candidate allows
+  PENDING, unlock compares by Extends, and score treats PENDING as a neutral participant.
+- **Genesis (§76).** ⟨G,PENDING⟩ retreat ballots are ancestors of every node, and the §76 fix keeps
+  ⟨G,PENDING⟩ out of the lock path. So there is no conflict, and deletion removes the current
+  ⟨G,EMPTY⟩ fabrication.
+- **Frozen statements:** none mention `present` or require non-PENDING older ballots. The proofs
+  using it are 22 Lemmas/Proofs files, which is the churn cost.
+- **Verdict.** Yes, on protocol merits: deletion is simpler than §65″, equal on ready walks, and
+  better on retreats. Conditional on one check: no outage or sleepy carry needs an honest retreat
+  ballot ⪰ an EMPTY-status P.
