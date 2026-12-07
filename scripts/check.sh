@@ -463,6 +463,11 @@ step_build() {  # default targets + BUILD_EXTRA; --changed: BUILD_TARGETS only
   set +e
   local rc=0 nb=() strict=() loose=() t
   ((no_build)) && nb=(--no-build)
+  # Lake rewrites .trace and .hash files in place but replaces outputs by unlink and relink, so a build
+  # directory copied with hard links (cp -al) shares its traces with another tree: a build there makes a trace
+  # here name new outputs while the local .olean stays the old one, and Lake trusts a trace whose input hash
+  # matches. Unlink such traces first (Lake re-fetches those modules); after the build, fail on any mismatch.
+  python3 -I scripts/check-lake-artifacts.py --fix | tail -2 || rc=1
   if [[ "$mode" == changed ]]; then
     build_strict "${nb[@]}" "${BUILD_TARGETS[@]}" || rc=1
   else
@@ -473,6 +478,7 @@ step_build() {  # default targets + BUILD_EXTRA; --changed: BUILD_TARGETS only
     ((${#strict[@]} == 0)) || build_strict "${nb[@]}" "${strict[@]}" || rc=1
     ((${#loose[@]} == 0)) || lake build "${nb[@]}" "${loose[@]}" || rc=1
   fi
+  python3 -I scripts/check-lake-artifacts.py || rc=1
   set -e
   return "$rc"
 }
@@ -1634,6 +1640,7 @@ run_step "0 pins (toolchain + dependencies = scripts/pins.toml)" step_pins
 run_selftest "0 pins self-test (fixtures/pins-*)" selftest_pins
 run_selftest "0 check driver self-test (result states and stale-output refusal)" python3 -I scripts/test_check_driver.py
 run_selftest "0 build restoration self-test (optional restore and failure preservation)" python3 -I scripts/test_restore_build.py
+run_selftest "0 Lake artifact self-test (SHARED, STALE, MISSING, clean and repair)" python3 -I scripts/fixtures/lake-artifacts/test_verdicts.py
 run_selftest "0 landing cancellation self-test (local Git remotes)" python3 -I scripts/test_push_main.py
 run_selftest "0 commit email allowlist self-test (throwaway repositories)" python3 -I scripts/test_check_commit_emails.py
 run_selftest "0 report-only build timing self-test" python3 -I scripts/test_build_timing.py
