@@ -161,9 +161,86 @@ theorem update_frame {ini} (hrun : GoldilocksRun proposer dg H tr ini) {y : Fin 
     | fg _ => cases hcl
   exact (hrun.cutLaw y hy c (.ac ℓ) ⟨hn, hc⟩).1
 
-/-- **The saved attestations** at an update of slot `s ≥ k`: from attestation updates before
-it, no restart after the oldest attestation start, and a result above `C` at every attestation
-update, every attestation of the slow test names a block of the frame above `C`. -/
+/-- **The saved attestations** at an update of slot `s ≥ k`, on any AC run in any block universe
+`U` whose states are those of a node: from attestation updates before it, no restart after the
+oldest attestation start, and a result above `C` at every attestation update, every attestation of
+the slow test names a block of the frame above `C`. -/
+theorem saved_rows_above_of_acRun {trA : AC.GTrace sp (List (FG.Att sp.n))}
+    {Hs : Set (Fin sp.n)} {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))} {ini}
+    (hrun' : AC.ACRun proposer trA Hs U ini)
+    {C : AC.Blk sp.n (List (FG.Att sp.n))} {y : Fin sp.n} (hy : y ∈ Hs) {c s : Nat}
+    (hstate : ∀ i ≤ c, trA.state y i = (tr.state y i).ac)
+    (hframe : ∀ k ≤ c, ∀ q ℓ', AC.UpdateAt trA y k q ℓ' → ℓ'.frame = Node.frame (tr.state y k))
+    (htree : ∀ k ≤ c, (tr.state y k).fg.tree ⊆ (tr.state y c).fg.tree)
+    (hHB : (tr.state y c).fg.tree ⊆ U) (hΦc : FrameOK (Node.frame (tr.state y c)))
+    (hlift : ∀ B W, Anc U B W → W ∈ (tr.state y c).fg.tree → (tr.state y c).fg.Anc B W)
+    {ℓ : ACLabel (goldilocksNode sp)} (hu : AC.UpdateAt trA y c s ℓ) (hks : sp.k ≤ s)
+    (hFC : Anc U (tr.state y c).fg.F C)
+    (hCt : C ∈ (tr.state y c).fg.tree)
+    (hnr : ∀ k ≤ c, trA.RestartAt y k → trA.time k ≤ sp.ts ((s : Int) - sp.k + 1))
+    (hex : ∀ q : Nat, (s : Int) - sp.k < q → q < s →
+      ∃ k < c, ∃ ℓ', AC.UpdateAt trA y k q ℓ')
+    (hrow : ∀ q : Nat, (s : Int) - sp.k < q → q < s → ∀ k < c, ∀ ℓ',
+      AC.UpdateAt trA y k q ℓ' → ∃ R, AC.getConfirmation sp (tr.state y k).ac
+        ℓ'.frame q = some R ∧ Anc U C R) :
+    ∀ j : Int, (s : Int) - sp.k < j → j < s → ∃ S ∈ ℓ.frame.tree,
+      (tr.state y c).ac.saved j = some S.root ∧ ℓ.frame.Anc C S := by
+  have hr := hrun'.localRun
+  have hU := hr.coherent
+  have hΔ := sp.toParams.hΔ
+  have hfr := hframe c le_rfl s ℓ hu
+  have hΦ : FrameOK ℓ.frame := hfr ▸ hΦc
+  have hHB : ℓ.frame.tree ⊆ U := fun X hX => hHB (by rw [hfr] at hX; exact hX.1)
+  have hCΦ : C ∈ ℓ.frame.tree := by
+    rw [hfr]; exact ⟨hCt, hlift _ _ hFC hCt⟩
+  intro j hj₁ hj₂
+  obtain ⟨q, rfl⟩ : ∃ q : Nat, j = q := ⟨j.toNat, by omega⟩
+  have hq₂ : q < s := by exact_mod_cast hj₂
+  obtain ⟨k₀, hk₀, ℓ₀, hu₀⟩ := hex q hj₁ hq₂
+  have hk₀t : trA.time k₀ = sp.ts q + 6 * sp.Δ := hu₀.2.2.1
+  have hlow : sp.ts ((s : Int) - sp.k + 1) ≤ sp.ts q := (AC.ts_le_iff sp).2 (by omega)
+  -- no restart of `y` in `(k₀, c]`
+  have hnr' : ∀ i, k₀ < i → i ≤ c → ¬ trA.RestartAt y i := by
+    rintro i hi hic hrr
+    have h1 := hnr i hic hrr
+    have h2 := hr.time_mono hi.le
+    linarith
+  -- `saved[q]` stays set from the update `k₀` to `c`
+  have hsome : ∀ i, k₀ + 1 ≤ i → i ≤ c → ((trA.state y i).saved q).isSome := by
+    intro i hi hic
+    induction i, hi using Nat.le_induction with
+    | base =>
+      rw [AC.saved_after_update hr hy hu₀, Function.update_self]
+      obtain ⟨R, hR, -⟩ := hrow q hj₁ hq₂ k₀ hk₀ ℓ₀ hu₀
+      rw [hstate k₀ hk₀.le, hR]
+      rfl
+    | succ i hi ih =>
+      rcases AC.saved_step_of_not_restart hr hy i q (hnr' i (by omega) (by omega)) with
+        h | ⟨ℓ', hu', h⟩
+      · rw [h]; exact ih (by omega)
+      · obtain ⟨R, hR, -⟩ := hrow q hj₁ hq₂ i (by omega) ℓ' hu'
+        rw [h, hstate i (by omega), hR]
+        rfl
+  obtain ⟨r, hrs⟩ := Option.isSome_iff_exists.1 (hsome c hk₀ le_rfl)
+  obtain ⟨k', hk', C', CV, ⟨ℓ', hu', hC', -⟩, hC'r⟩ := AC.saved_resultU hr.toU hrun'.vstart hy c q
+      hrs
+  obtain ⟨R, hR, hCR⟩ := hrow q hj₁ hq₂ k' hk' ℓ' hu'
+  rw [hstate k' hk'.le, hR] at hC'
+  obtain rfl : R = C' := Option.some.inj hC'
+  have hfr' := hframe k' hk'.le q ℓ' hu'
+  have hRt : R ∈ (tr.state y k').fg.tree := by
+    have h := (AC.deepest_mem hR).1.1
+    rw [hfr'] at h
+    exact h.1
+  have hRc := htree k' hk'.le hRt
+  have hRΦ : R ∈ ℓ.frame.tree := by
+    rw [hfr]; exact ⟨hRc, hlift _ _ (hFC.trans hCR) hRc⟩
+  refine ⟨R, hRΦ, ?_, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hCΦ hCR hRΦ⟩
+  rw [← hstate c le_rfl, hrs, hC'r]
+
+
+/-- **The saved attestations** at an update of slot `s ≥ k` (`saved_rows_above_of_acRun` on the
+AC projection of a Goldilocks run). -/
 theorem saved_rows_above {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
     {C : AC.Blk sp.n (List (FG.Att sp.n))} {y : Fin sp.n} (hy : y ∈ H) {c s : Nat}
@@ -177,77 +254,30 @@ theorem saved_rows_above {ini} (hrun : GoldilocksRun proposer dg H tr ini)
       AC.UpdateAt tr.projAC y k q ℓ' → ∃ R, AC.getConfirmation sp (tr.state y k).ac
         ℓ'.frame q = some R ∧ Anc (tr.HonestBlocks H) C R) :
     ∀ j : Int, (s : Int) - sp.k < j → j < s → ∃ S ∈ ℓ.frame.tree,
-      (tr.state y c).ac.saved j = some S.root ∧ ℓ.frame.Anc C S := by
-  have hrun' := goldilocks_ac_projection_from hrun hnc
-  have hr := hrun'.localRun
-  have hU := hr.coherent
-  have hΔ := sp.toParams.hΔ
-  have hfr := update_frame hrun hy hu
-  have hΦ : FrameOK ℓ.frame := hfr ▸ frameOK_state hrun.toLocalRun hy c
-  have hHB : ℓ.frame.tree ⊆ tr.HonestBlocks H := fun X hX =>
-    ⟨y, hy, c, by rw [hfr] at hX; exact hX.1⟩
-  have hCΦ : C ∈ ℓ.frame.tree := by
-    rw [hfr]; exact ⟨hCt, honest_held_anc hrun hnc hy hFC hCt⟩
-  intro j hj₁ hj₂
-  obtain ⟨q, rfl⟩ : ∃ q : Nat, j = q := ⟨j.toNat, by omega⟩
-  have hq₂ : q < s := by exact_mod_cast hj₂
-  obtain ⟨k₀, hk₀, ℓ₀, hu₀⟩ := hex q hj₁ hq₂
-  have hk₀t : tr.time k₀ = sp.ts q + 6 * sp.Δ := hu₀.2.2.1
-  have hlow : sp.ts ((s : Int) - sp.k + 1) ≤ sp.ts q := (AC.ts_le_iff sp).2 (by omega)
-  -- no restart of `y` in `(k₀, c]`
-  have hnr' : ∀ i, k₀ < i → i ≤ c → ¬ tr.projAC.RestartAt y i := by
-    rintro i hi hic ⟨ℓr, hcr, hrr⟩
-    have h1 := hnr i hic ⟨ℓr, projAC_callAt.1 hcr, hrr⟩
-    have h2 := hrun.time_mono hi.le
-    linarith
-  -- `saved[q]` stays set from the update `k₀` to `c`
-  have hsome : ∀ i, k₀ + 1 ≤ i → i ≤ c → ((tr.projAC.state y i).saved q).isSome := by
-    intro i hi hic
-    induction i, hi using Nat.le_induction with
-    | base =>
-      rw [AC.saved_after_update hr hy hu₀, Function.update_self]
-      obtain ⟨R, hR, -⟩ := hrow q hj₁ hq₂ k₀ hk₀ ℓ₀ hu₀
-      rw [projAC_state hrun.toLocalRun hy, hR]
-      rfl
-    | succ i hi ih =>
-      rcases AC.saved_step_of_not_restart hr hy i q (hnr' i (by omega) (by omega)) with
-        h | ⟨ℓ', hu', h⟩
-      · rw [h]; exact ih (by omega)
-      · obtain ⟨R, hR, -⟩ := hrow q hj₁ hq₂ i (by omega) ℓ' hu'
-        rw [h, projAC_state hrun.toLocalRun hy, hR]
-        rfl
-  obtain ⟨r, hrs⟩ := Option.isSome_iff_exists.1 (hsome c hk₀ le_rfl)
-  obtain ⟨k', hk', C', CV, ⟨ℓ', hu', hC', -⟩, hC'r⟩ := AC.saved_resultU hr.toU hrun.vstart hy c q
-      hrs
-  obtain ⟨R, hR, hCR⟩ := hrow q hj₁ hq₂ k' hk' ℓ' hu'
-  rw [projAC_state hrun.toLocalRun hy, hR] at hC'
-  obtain rfl : R = C' := Option.some.inj hC'
-  have hfr' := update_frame hrun hy hu'
-  have hRt : R ∈ (tr.state y k').fg.tree := by
-    have h := (AC.deepest_mem hR).1.1
-    rw [hfr'] at h
-    exact h.1
-  have hRc := tree_mono hrun.toLocalRun hy hk'.le hRt
-  have hRΦ : R ∈ ℓ.frame.tree := by
-    rw [hfr]; exact ⟨hRc, honest_held_anc hrun hnc hy (hFC.trans hCR) hRc⟩
-  refine ⟨R, hRΦ, ?_, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hCΦ hCR hRΦ⟩
-  rw [← projAC_state hrun.toLocalRun hy, hrs, hC'r]
+      (tr.state y c).ac.saved j = some S.root ∧ ℓ.frame.Anc C S :=
+  saved_rows_above_of_acRun (goldilocks_ac_projection_from hrun hnc) hy
+    (fun i _ => projAC_state hrun.toLocalRun hy i) (fun _ _ _ _ hu' => update_frame hrun hy hu')
+    (fun _ hk => tree_mono hrun.toLocalRun hy hk) (fun _ hX => ⟨y, hy, c, hX⟩)
+    (frameOK_state hrun.toLocalRun hy c) (fun _ _ hBW hW => honest_held_anc hrun hnc hy hBW hW)
+    hu hks hFC hCt (fun k hk ⟨ℓr, hcr, hrr⟩ => hnr k hk ⟨ℓr, projAC_callAt.1 hcr, hrr⟩) hex hrow
 
 /-! ### The veto analysis at the cover gate -/
 
-/-- **An own optimistic selection is compatible with a later result of the same label**: its three
+/-- **An own optimistic selection is compatible with a later result of the same label**, on any AC
+run in any block universe: its three
 quarters of optimistic voters are in the updater's slot-`s` pool at the result (no restart in
 between), and none of them supports a conflicting block, so a conflicting result would have at most
 a quarter of the committee as supporters, not a majority. -/
-theorem own_optimistic_compatible_result {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr) {K : AC.CommitteeDict sp.n} (hP : AC.CommitteeP K tr.projAC H)
-    (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize) {y : Fin sp.n} (hy : y ∈ H)
+theorem own_optimistic_compatible_result_of_acRun {trA : AC.GTrace sp (List (FG.Att sp.n))}
+    {Hs : Set (Fin sp.n)} {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))} {ini}
+    (hrun' : AC.ACRun proposer trA Hs U ini)
+    {K : AC.CommitteeDict sp.n} (hP : AC.CommitteeP K trA Hs)
+    (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize) {y : Fin sp.n} (hy : y ∈ Hs)
     {k c s : Nat}
     {B' D : AC.Blk sp.n (List (FG.Att sp.n))} {CV CV' : Set (AC.Vote sp.n)}
-    (hO : AC.OptimisticLockAt tr.projAC y k s B' CV) (hR : AC.ResultAt tr.projAC y c s D CV')
-    (hkc : k < c) (hnr : ∀ r, k < r → r ≤ c → ¬ tr.RestartAt y r) :
-    Compatible (tr.HonestBlocks H) B' D := by
-  have hrun' := goldilocks_ac_projection_from hrun hnc
+    (hO : AC.OptimisticLockAt trA y k s B' CV) (hR : AC.ResultAt trA y c s D CV')
+    (hkc : k < c) (hnr : ∀ r, k < r → r ≤ c → ¬ trA.RestartAt y r) :
+    Compatible U B' D := by
   have hr := hrun'.localRun
   have hU := hr.coherent
   obtain ⟨-, hcnt, ell, A, hp, -, hCV, -⟩ := AC.optimisticLockAt_spec hrun' hy hO K
@@ -256,14 +286,14 @@ theorem own_optimistic_compatible_result {ini} (hrun : GoldilocksRun proposer dg
   have hΦU := (AC.frameIn_of_callAt hr hy hp.1).2
   have hΦU' := (AC.frameIn_of_callAt hr hy hu.1).2
   -- the optimistic pool is in the pool at the result
-  have hsub : ∀ v ∈ A.pool s, v ∈ (tr.projAC.state y c).pool s := fun v hv =>
+  have hsub : ∀ v ∈ A.pool s, v ∈ (trA.state y c).pool s := fun v hv =>
     AC.pool_mono hr hy (show k + 1 ≤ c by omega)
-      (fun r hr₁ hr₂ ⟨ℓr, hcr, hrr⟩ => hnr r (by omega) hr₂.le ⟨ℓr, projAC_callAt.1 hcr, hrr⟩) s
+      (fun r hr₁ hr₂ hrr => hnr r (by omega) hr₂.le hrr) s
       (AC.optimisticPoint_pool_postU hr.toU hy hp s hv)
-  set V : AC.View sp.n := ⟨{v | v ∈ (tr.projAC.state y c).pool s},
-    {v | v ∈ (tr.projAC.state y c).pool s ∧ AC.resolutionTime (tr.projAC.state y c) ℓ.frame v <
+  set V : AC.View sp.n := ⟨{v | v ∈ (trA.state y c).pool s},
+    {v | v ∈ (trA.state y c).pool s ∧ AC.resolutionTime (trA.state y c) ℓ.frame v <
       AC.ETime.of (sp.ts s + 2 * sp.Δ)}⟩
-  have hmaj : (AC.voters {v | v ∈ (tr.projAC.state y c).pool s}).ncard <
+  have hmaj : (AC.voters {v | v ∈ (trA.state y c).pool s}).ncard <
       2 * (AC.supporters ℓ.frame V s D).ncard := (AC.deepest_mem hD).1.2.2
   by_contra hconf
   -- no optimistic voter supports `D`
@@ -277,7 +307,7 @@ theorem own_optimistic_compatible_result {ini} (hrun : GoldilocksRun proposer dg
     subst hxv
     obtain rfl : R' = R := hU.1 (hΦU hR') (hΦU' hR) (hR'r.trans hRr.symm)
     exact hconf (AC.anc_total hU (hBR'.mono hΦU) (hDR.mono hΦU'))
-  have hvv : AC.voters CV ⊆ AC.voters {v | v ∈ (tr.projAC.state y c).pool s} := by
+  have hvv : AC.voters CV ⊆ AC.voters {v | v ∈ (trA.state y c).pool s} := by
     rintro i ⟨v, hv, rfl⟩
     exact ⟨v, hsub v (hCV v hv).1, rfl⟩
   have h1 := Set.ncard_le_ncard hvv (Set.toFinite _)
@@ -290,6 +320,20 @@ theorem own_optimistic_compatible_result {ini} (hrun : GoldilocksRun proposer dg
       exact hP.1 y hy c s v hv
   rw [Set.ncard_union_eq hdisj (Set.toFinite _) (Set.toFinite _)] at h2
   omega
+
+
+/-- **An own optimistic selection is compatible with a later result of the same label**
+(`own_optimistic_compatible_result_of_acRun` on the AC projection of a Goldilocks run). -/
+theorem own_optimistic_compatible_result {ini} (hrun : GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) {K : AC.CommitteeDict sp.n} (hP : AC.CommitteeP K tr.projAC H)
+    (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize) {y : Fin sp.n} (hy : y ∈ H)
+    {k c s : Nat}
+    {B' D : AC.Blk sp.n (List (FG.Att sp.n))} {CV CV' : Set (AC.Vote sp.n)}
+    (hO : AC.OptimisticLockAt tr.projAC y k s B' CV) (hR : AC.ResultAt tr.projAC y c s D CV')
+    (hkc : k < c) (hnr : ∀ r, k < r → r ≤ c → ¬ tr.RestartAt y r) :
+    Compatible (tr.HonestBlocks H) B' D :=
+  own_optimistic_compatible_result_of_acRun (goldilocks_ac_projection_from hrun hnc) hP hsize hy
+    hO hR hkc (fun r h₁ h₂ ⟨ℓr, hcr, hrr⟩ => hnr r h₁ h₂ ⟨ℓr, projAC_callAt.1 hcr, hrr⟩)
 
 end Consensus.Goldilocks.Compose
 
