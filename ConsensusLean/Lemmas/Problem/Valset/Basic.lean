@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Dynamic.Spec.Shape
 public import ConsensusLean.Dynamic.Statements
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -87,6 +88,64 @@ theorem total_pull (e : Slot V ≃ V) (w : Weight (Slot V)) :
     total (pull e w) = total w := by
   rw [total, mass_pull]
   simp only [Equiv.toEmbedding, Finset.map_univ_equiv, total]
+
+/-- With at least four slots and positive total, some slot carries less than a third. -/
+theorem exists_light {n : Nat} (w : Weight (Fin n)) (hn : 4 ≤ n) (hw : 0 < total w) :
+    ∃ v, 3 * w v < total w := by
+  by_contra hall
+  push Not at hall
+  have hsum : n * total w ≤ 3 * total w := by
+    have := Finset.card_nsmul_le_sum (Finset.univ : Finset (Fin n)) (fun v => 3 * w v) (total w)
+      (fun v _ => hall v)
+    simp only [Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_id,
+      ← Finset.mul_sum] at this
+    exact this
+  have : 4 * total w ≤ 3 * total w := (Nat.mul_le_mul_right _ hn).trans hsum
+  omega
+
+/-- With at least five slots all carrying stake, some slot outside a set of at most two is
+light: at most two slots reach a third. -/
+theorem exists_light_outside {n : Nat} (w : Weight (Fin n)) (hn : 5 ≤ n) (hpos : ∀ v, 0 < w v)
+    (T : Finset (Fin n)) (hT : T.card ≤ 2) : ∃ v ∉ T, 3 * w v < total w := by
+  classical
+  by_contra hall
+  push Not at hall
+  have hout : 3 ≤ (Finset.univ \ T).card := by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin]
+    omega
+  obtain ⟨U, hU, hUc⟩ := Finset.exists_subset_card_eq hout
+  have hheavy : 3 * total w ≤ 3 * mass w U := by
+    have := Finset.card_nsmul_le_sum U (fun v => 3 * w v) (total w)
+      (fun v hv => hall v (Finset.mem_sdiff.mp (hU hv)).2)
+    simp only [hUc, nsmul_eq_mul, Nat.cast_id, ← Finset.mul_sum] at this
+    exact this
+  obtain ⟨u, hu⟩ : ∃ u, u ∉ U := by
+    by_contra hnone
+    push Not at hnone
+    have : U = Finset.univ := Finset.eq_univ_of_forall hnone
+    rw [this, Finset.card_univ, Fintype.card_fin] at hUc
+    omega
+  have hsplit : mass w U + w u ≤ total w := by
+    have hsub : insert u U ⊆ Finset.univ := Finset.subset_univ _
+    have := Finset.sum_le_sum_of_subset (f := w) hsub
+    rw [Finset.sum_insert hu] at this
+    unfold total mass
+    omega
+  have := hpos u
+  omega
+
+omit [DecidableEq V] in
+/-- Faulting only the validator of a light slot meets the one-third and two-thirds bounds. -/
+theorem below_light (e : Slot V ≃ V) (w : Weight (Slot V)) {v : Slot V}
+    (hv : 3 * w v < total w) :
+    Below (pull e w) {e v} (1 / 3) ∧ Below (pull e w) {e v} (2 / 3) := by
+  have htot : total (pull e w) = total w := total_pull e w
+  have hmass : mass (pull e w) {e v} = w v := by
+    simp [mass, pull]
+  have hpos : 0 < total w := by omega
+  have hq : (w v : ℚ) * 3 < total w := by exact_mod_cast (by omega : w v * 3 < total w)
+  have hpos' : (0 : ℚ) < total w := by exact_mod_cast hpos
+  refine ⟨⟨htot ▸ hpos, ?_⟩, ⟨htot ▸ hpos, ?_⟩⟩ <;> rw [hmass, htot] <;> linarith
 
 theorem ordered_through (pre : CommittedLog) (x t : Nat)
     (h : LogOrdered (pre ++ [.request x t])) : EpochsThrough pre t := by
