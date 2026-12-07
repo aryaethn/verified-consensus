@@ -148,48 +148,5 @@ theorem final_reset_within_of_suppliers (Q : FinalQueryAt S A V cfg M) :
   obtain ⟨a, ha, hat⟩ := reset
   exact ⟨a, ha, hat⟩
 
-/-- The reset before the query, from `final_reset_within_of_suppliers` and `T ≤ Q.query`. -/
-theorem final_reset_of_suppliers (Q : FinalQueryAt S A V cfg M) :
-    let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
-    let P := Q.params.toParams
-    let E := FGExecution.dynasty { P.fg with
-      registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }
-    let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
-      Q.noCollision Q.observationBudget
-    let T := Q.start +
-      (16 * (healthyDrainLen S Q.index : Time) +
-        24 * ((P.δt + (Q.index : Nat) - 1 : Nat) : Time) + 52) * P.Δ +
-        4 * ((A.signGap : Time) * P.Δ)
-    let lo := Q.start + 4 * P.Δ
-    let proposer := NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn
-    ∀ ΔF hold, Generic.Service Q.trace H Q.gst ΔF Q.deadline hold →
-    (∀ af bf m top J s₀ u z k B, lo ≤ af → bf < T →
-      Generic.FrameWindow Q.trace H af bf m top J → af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u →
-      P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
-      Generic.HonestProposal Q.trace H proposer u z k B →
-      ∃ y i R, y ∈ H (max (Healing.cutZ P Q.gst) (Q.trace.time i)) ∧
-        Generic.ReportAt Q.trace y i R ∧
-        Q.trace.time i ≤ P.slotTime (u + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ∧
-        ((Q.trace.state z (k + 1)).fg.σ B.root).h ≤ ((Q.trace.state y i).fg.σ R.root).h) →
-    (∀ af bf m top J s₀ u x z p kB kX B X,
-      lo ≤ af → bf < T → Generic.FrameWindow Q.trace H af bf m top J →
-      af ≤ P.slotTime s₀ → s₀ + 2 * S.k ≤ u → u + P.δt ≤ x →
-      P.slotTime (x + 1) + 2 * P.Δ + (A.signGap : Time) * P.Δ ≤ bf →
-      Generic.HonestProposal Q.trace H proposer u z kB B →
-      Generic.HonestProposal Q.trace H proposer x p kX X →
-      ∃ s s' Y, E.step s Y = some s' ∧
-        (E.view s').h = ((Q.trace.state p (kX + 1)).fg.σ X.root).h ∧
-        facts.LiveBudget (E.index s) (Q.trace.time kX) ∧
-        ((Q.trace.state z (kB + 1)).fg.σ B.root).h ≤ (E.view s).h ∧
-        (((Q.trace.state z (kB + 1)).fg.σ B.root).h = (E.view s).h →
-          (∀ v ∈ H (Q.trace.time kX), v ∈ (E.view s).prog ∨
-            ∃ a ∈ (E.block Y).atts, a.val = v ∧ a.h = (E.view s).h ∧ a.T = (E.view s).Th) ∧
-          (E.view s).ThSlot ≤ u ∧ (E.block Y).slot = x)) →
-    ∃ a, Healing.Growing.IsReset Q.trace H Q.gst a ∧ a ≤ Q.query := by
-  intro H P E facts T lo proposer ΔF hold svc hreport hstep
-  obtain ⟨a, ha, hat⟩ := final_reset_within_of_suppliers Q ΔF hold svc hreport hstep
-  exact ⟨a, ha, hat.trans (by
-    simpa only [mul_assoc] using (final_reset_budget Q).trans (final_reset_before_query Q))⟩
-
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
