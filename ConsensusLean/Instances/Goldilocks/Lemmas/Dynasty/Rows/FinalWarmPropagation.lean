@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmParent
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalStepInputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalService
@@ -18,6 +19,46 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+/-- A warm honest proposal supplies both selections at an actual honest update.
+The final query supplies the regime and all counted observation budgets. -/
+theorem final_warm_update_selection (Q : FinalQueryAt S A V cfg M)
+    {s₀ u k : Nat} {z : Fin (Fintype.card V)} {B : Blk Q.params} {hi : Time}
+    {m : Nat} {top : Prop} {J : Blk Q.params}
+    (hdl : hi ≤ Q.deadline)
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (Q.params.ts s₀) hi m top J)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀)
+    (hwarm : s₀ + 2 * Q.params.k ≤ u)
+    (hub : Q.params.ts u + Q.params.Δ ≤ hi)
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B)
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hu : AC.UpdateAt Q.trace.projAC y j u ell)
+    (hj : Q.trace.time j ≤ hi) (hB : B ∈ ell.frame.tree) :
+    AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame u = some B ∧
+      AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame u B = some B := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    Q.noCollision Q.observationBudget
+  have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn
+    (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) facts
+    (by funext y i pair q root j
+        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+          Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
+  obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
+  obtain ⟨q, _, ho, ht, _⟩ := final_honest_proposal_source Q hp
+  exact Simulation.projectedTrace_warm_update_selection S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision facts crossing (win.mono le_rfl hub)
+    (fun horizon hh => hub.trans (hhorizon horizon hh))
+    (fun y j hy _ _ cfg C root k hc => facts.live_mono cfg _ _
+      (final_counted_budget_at Q hy hc hdl) hub)
+    hnet hb hboot hawake hf hcs hnr hm hwarm hub hp.slot ho ht hp.designated hp.honest
+    hy hu hj hB
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query's native receiving services propagate a warm honest
