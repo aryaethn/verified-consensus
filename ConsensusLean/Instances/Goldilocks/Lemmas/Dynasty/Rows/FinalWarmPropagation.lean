@@ -99,17 +99,10 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
     (hhalf : ∀ (r : Nat) t, AC.gbar g ≤ Q.params.ts r → Q.params.ts r ≤ t → t ≤ hi →
       2 * (CK.committee r ∩ {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}ᶜ).ncard <
         Q.params.committeeSize)
-    (hproposal : ∀ r, u + 1 ≤ r → r + 1 ≤ x → ∀ y i ell,
+    (hheld : ∀ r, u + 1 ≤ r → r + 1 ≤ x → ∀ y i ell,
       Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) →
       Q.trace.projAC.CallAt y i ell → ell.call = .proposal →
       Q.trace.time i = Q.params.ts (r + 1 : Nat) → Q.trace.time i ≤ hi →
-      (∀ v ∈ ({r, r + 1} : Finset Nat),
-        2 * (CK.committee v ∩
-          {y | Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)}ᶜ).ncard <
-            Q.params.committeeSize) ∧
-      Q.params.committeeSize ≤ 2 * {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i) ∧
-        ∃ j e, AC.VoteAt (Q.trace.projAC.upTo (Q.trace.time i)) z j e ∧ e.msg.slot = r}.ncard ∧
-      (∀ v ∈ (Q.trace.projAC.state y i).pool r, v.val ∈ CK.committee r) ∧
       (∀ z ∈ {y | Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i)}, ∀ j e,
         AC.VoteAt Q.trace.projAC z j e → Q.trace.time j ≤ Q.trace.time i → e.msg.slot = r →
         AC.HeldAtProposal (Q.trace.projAC.state y i) ell.frame r e.msg))
@@ -154,7 +147,42 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
       hhalf (r + 1) _ (by linarith) hstart hhi⟩
   have hlater := later_heads_of_early_call S (fun n => (cfg.policies M n).toFGPolicy)
     Q.run.2 Q.hn Q.valid facts crossing hrun hac hPK hTK hsize hinput win geometry hhorizon
-    hbudget hsync hcatch (by linarith) hlo hBD hw halo hahi ha hat hvi hbase hcast hproposal
+    hbudget hsync hcatch (by linarith) hlo hBD hw halo hahi ha hat hvi hbase hcast
+    (fun r hur hrx y i ell hy hc hcall hti hhi => by
+      change Q.trace.time i = Q.params.ts (r + 1 : Nat) at hti
+      have hur' := (AC.ts_le_iff Q.params).mpr (show (u : Int) ≤ r by omega)
+      have hgr : AC.gbar g + 4 * Q.params.Δ ≤ Q.params.ts r := hg.trans hur'
+      have hnext := AC.ts_succ r (sp := Q.params)
+      have hbatch' := hbatch r i hgr (by rw [hti]; linarith) hhi
+      have hf := hhalf r (Q.trace.time i) (by linarith) (by rw [hti]; linarith) hhi
+      refine ⟨?_, ?_, ?_, hheld r hur hrx y i ell hy hc hcall hti hhi⟩
+      · intro v hv
+        rcases Finset.mem_insert.mp hv with rfl | hv
+        · exact hf
+        · have hv' : v = r + 1 := Finset.mem_singleton.mp hv
+          subst v
+          exact hhalf (r + 1) _ (by rw [hnext]; linarith) hti.ge hhi
+      · change Q.params.committeeSize ≤ 2 *
+          {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i) ∧ ∃ j e,
+            AC.VoteAt (Q.trace.projAC.upTo (Q.trace.time i)) z j e ∧ e.msg.slot = r}.ncard
+        have hsub : CK.committee r ∩
+              {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)} ⊆
+              {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i) ∧ ∃ j e,
+                AC.VoteAt (Q.trace.projAC.upTo (Q.trace.time i)) z j e ∧ e.msg.slot = r} := by
+          intro z hz
+          obtain ⟨j, e, hv, hs, htj⟩ := hbatch' z hz
+          have hji : Q.trace.projAC.time j ≤ Q.trace.time i := by
+            change Q.trace.time j ≤ Q.trace.time i
+            rw [hti]
+            linarith
+          exact ⟨hz.2, j, e, AC.upTo_voteAt.mpr ⟨hji, hv⟩, hs⟩
+        have hle := Set.ncard_le_ncard hsub
+        have hsplit := Set.ncard_inter_add_ncard_sdiff_eq_ncard (CK.committee r)
+          {z | Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time i)} (Set.toFinite _)
+        rw [hsize r, Set.sdiff_eq_compl_inter, Set.inter_comm _ (CK.committee r)] at hsplit
+        omega
+      · exact hPK.1 (Q.trace.time i) y hy i
+          (fun k hk => hac.localRun.time_mono hk.le) r)
   obtain ⟨ell, hc, hcall, hf, _, _, htime, hfg, d, pay, hd, hX⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hpq := hac.localRun.antitone htime.le hp
