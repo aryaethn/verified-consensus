@@ -4,10 +4,12 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retentio
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -92,6 +94,61 @@ theorem native_high_origin_votes_before
       law labels proposer dg ini ownOrigin hrun pairing events calendar ini
       (Generic.dictOfTime sp cm) hac hK y k c hy (hkb.trans hbh) hsnap
       (fun D hD => hkb.trans (hq D hD)) hc hC hE hET hEh hEC hlt
+
+/-- A unanimous honest vote places a bounded reset origin below the seed.
+The vote-extension input is supplied by the bounded native high-origin
+induction; unanimity has the native warm-vote producer's exact shape. The
+seed floor then uses shared held geometry, not a stock transition. -/
+theorem native_seed_floor_of_unanimous_vote
+    {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) (E := E))
+    (hn : 1 ≤ Fintype.card V)
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision) (g b : Time) :
+    let tr := projectedTrace S P rho hn
+    let sp := S.params (Model.pubOf E) hn
+    let H := fun t => {y | rho.key y ∉ rho.faultyAt t}
+    ∀ law labels proposer dg ini ownOrigin,
+    Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin →
+    ∀ (x y : Fin sp.n) (r m k u : Nat) (t : Time) (O Q : Blk sp),
+    Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ b →
+    Q ∈ tr.HonestBlocksAt H →
+    (∀ z i e, rho.key z ∉ rho.faultyAt (tr.time i) →
+      AC.VoteAt tr.projAC z i e → e.msg.slot = u → e.msg.head = Q.root) →
+    (∃ z i e, z ∈ H (tr.time i) ∧ tr.time i ≤ b ∧
+      AC.VoteAt tr.projAC z i e ∧ e.msg.slot = u) →
+    tr.time r < sp.ts u →
+    (∀ i, tr.time i ≤ b → ∀ z ell e, z ∈ H (tr.time i) →
+      AC.CastAt tr.projAC z i ell e → m < e.msg.slot →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg O) →
+    0 ≤ t → t ≤ b → (∀ j < k, tr.time j ≤ t) → y ∈ H t →
+    Q ∈ (tr.state y k).fg.tree →
+    Anc (tr.HonestBlocksAt H) O Q ∧
+      Healing.Growing.HZ tr H g + 1 ≤ ((tr.state y k).fg.σ Q.root).h := by
+  intro tr sp H law labels proposer dg ini ownOrigin hrun x y r m k u t O Q ho hrb
+    hQ hun hvote hru hext ht htb hk hy hQheld
+  have hmu : m < u := by
+    obtain ⟨_, _, ⟨CV, ell, D, _, hlock, _⟩, _⟩ := ho
+    rcases hlock with ⟨ell, C, hu, _⟩ | ⟨ell, A, _, hs, _⟩
+    · have htime : tr.time r = sp.ts m + 6 * sp.Δ := hu.2.2.1
+      have hts : sp.ts m < sp.ts u := by linarith [sp.toParams.hΔ]
+      have := (AC.ts_lt_iff sp).mp hts
+      omega
+    · have hslot := (AC.ts_le_iff_le_slot sp (hrun.time_nonneg r) (u : Int)).not.mp
+        (not_le.mpr hru)
+      have hm : sp.slot (tr.time r) = m := hs
+      omega
+  obtain ⟨z, i, e, hz, hib, ⟨ell, hc⟩, heu⟩ := hvote
+  obtain ⟨D, hD, hDr, hOD⟩ := hext i hib z ell e hz hc (heu ▸ hmu)
+  have he : D = Q := Simulation.projectedTrace_honest_blocks_root_injective
+    S P rho hn hv hcol hD hQ (hDr.trans (hun z i e hz ⟨ell, hc⟩ heu))
+  have hOQ : Anc (tr.HonestBlocksAt H) O Q := he ▸ hOD
+  refine ⟨hOQ, ?_⟩
+  exact Generic.selected_high_of_ancestor_geometry
+    (heldStoreGeometry S P rho hn b hv hcol)
+    (Simulation.projectedTrace_sourceCalls S P rho hn H b)
+    hrun ho hrb ht htb hk hy hQheld hOQ
 
 private theorem signed_source_high_origin
     {sp : AC.ACParams} {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)}

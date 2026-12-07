@@ -25,6 +25,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordWrites
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordHistory
 import ConsensusLean.Lemmas.Tactic.Linarith
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Service
 
@@ -528,52 +529,11 @@ theorem record_writer {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc : N
                 sp.slot (tr.time m') ≤ sp.slot (tr.time k) + 1 ∧ C ∈ ℓ'.frame.tree) →
               ∃ e, sp.slot (tr.time k) + 2 ≤ e ∧ (⟨C.root, sp.slot (tr.time k), true, e⟩ : AC.Lock)
                   ∈ (tr.projAC.state y m).locks))) := by
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  induction m with
-  | zero =>
-    left
-    change (tr.projAC.init y).latestConfirmed = _
-    rw [hr.init y hy]
-    obtain ⟨_, h⟩ := hrun.vstart y
-    rw [h]
-    rfl
-  | succ m ih =>
-    have ih := ih (fun k hk => hOO k (by omega)) (fun k hk => hvi k (by omega))
-    by_cases hcall : ∃ ℓ, tr.projAC.CallAt y m ℓ
-    swap
-    · rw [tr.projAC.state_succ_of_not fun ℓ h => hcall ⟨ℓ, h⟩]
-      refine ih.imp_right fun ⟨k, hkm, ℓk, hck, C, hC, hCr, h⟩ =>
-        ⟨k, hkm.trans (Nat.lt_succ_self m), ℓk, hck, C, hC, hCr,
-          h.imp_right fun ⟨hO, hL⟩ => ⟨hO, fun hcond => hL fun m' h₁ h₂ =>
-            hcond m' h₁ (h₂.trans (Nat.lt_succ_self m))⟩⟩
-    obtain ⟨ℓ, hc⟩ := hcall
-    rw [tr.projAC.state_succ_of_call hc]
-    obtain ⟨hk, hrl⟩ := call_reclock hr hrun.vstart hy hc
-    have hΦ := (AC.frameIn_of_callAt hr hy hc).1
-    have hframe : ℓ.frame = Node.frame (tr.state y m) := frame_of_projAC hrun hy hc
-    have hcand : ∀ C ∈ ℓ.frame.tree, ∀ s, O C s →
-        C ∈ ℓ.frame.viableTree ℓ.frame.tree ∨ ℓ.frame.Anc C ℓ.frame.F := by
-      intro C hC s hO
-      rw [hframe] at hC ⊢
-      exact (hvi m (Nat.lt_succ_self m) C s hO hC).symm
-    rcases recLock_iff.1 hrl with hsame | ⟨C, hC, hCr, hres | ⟨⟨CV, hOm⟩, hl⟩⟩
-    · rcases ih with hg | ⟨k, hkm, ℓk, hck, C, hC, hCr, hR | ⟨hO, hL⟩⟩
-      · exact Or.inl (hsame.trans hg)
-      · exact Or.inr ⟨k, hkm.trans (Nat.lt_succ_self m), ℓk, hck, C, hC, hCr.trans hsame.symm,
-          Or.inl hR⟩
-      · refine Or.inr ⟨k, hkm.trans (Nat.lt_succ_self m), ℓk, hck, C, hC, hCr.trans hsame.symm,
-          Or.inr ⟨hO, fun hcond => ?_⟩⟩
-        have hl := hL fun m' h₁ h₂ => hcond m' h₁ (h₂.trans (Nat.lt_succ_self m))
-        obtain ⟨hs1, hCm⟩ := hcond m hkm (Nat.lt_succ_self m) ℓ hc
-        obtain ⟨CV, hOk⟩ := hO
-        obtain ⟨e, he, hl⟩ := hl
-        exact ⟨e, he, keepAll_iff.1 hk _ hl (keepOK_iff.2 ⟨hs1,
-          le_trans hs1 (show _ ≤ e by omega), C, hCm, rfl,
-          hcand C hCm _ (hOO k (by omega) C _ CV hOk)⟩)⟩
-    · exact Or.inr ⟨m, Nat.lt_succ_self m, ℓ, hc, C, hC, hCr.symm, Or.inl hres⟩
-    · rw [AC.viableAncestor_self hΦ hC (hcand C hC _ (hOO m (Nat.lt_succ_self m) C _ CV hOm))]
-        at hl
-      exact Or.inr ⟨m, Nat.lt_succ_self m, ℓ, hc, C, hC, hCr.symm, Or.inr ⟨⟨CV, hOm⟩, fun _ => hl⟩⟩
+  apply record_writer_of_ac (goldilocks_ac_projection_from hrun hnc).localRun
+    hrun.vstart hy m hOO
+  intro k hk ell hc C hC s hO
+  rw [frame_of_projAC hrun hy hc] at hC ⊢
+  exact (hvi k hk C s hO hC).symm
 
 /-- **The record's label or its fast lock**: read at a time `t` at or after
 every cut before `i` (so `t ≥ 0` unless the record is genesis), a record block `R` of the frame

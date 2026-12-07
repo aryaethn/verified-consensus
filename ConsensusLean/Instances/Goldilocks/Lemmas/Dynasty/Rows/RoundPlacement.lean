@@ -42,7 +42,9 @@ theorem ancestor_entry_slot {P : Params} {ACP : Type} {R : Registry P.n}
     · exact ⟨by omega, fun he => hTh.trans (ih.2 (by omega))⟩
     · exact ⟨by omega, fun he => by omega⟩
 
-private theorem ancestor_entry_age {P : Params} {ACP : Type} {R : Registry P.n}
+/-- On equal-height native stored ancestry, the descendant's entry slot is at most the
+ancestor's slot. -/
+theorem ancestor_entry_age {P : Params} {ACP : Type} {R : Registry P.n}
     {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
     (hs : Store.Reachable encode acp₀ st) {B H : NodeBlock P ACP}
     (hB : B ∈ st.toStore.tree) (hanc : st.toStore.Anc B H)
@@ -98,7 +100,8 @@ theorem own_proposal_post_chains {p : Fin (Fintype.card V)} {q k : Nat}
   rw [hpost, hout]
   exact Function.update_self ..
 
-private theorem own_proposal_post_view {p : Fin (Fintype.card V)} {q k : Nat}
+/-- The native own step's replay view is the proposal's stored post-cut view. -/
+theorem own_proposal_post_view {p : Fin (Fintype.card V)} {q k : Nat}
     {X : Blk (S.params (pubOf E) hn)}
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
       (projectedTrace S P rho hn) p q k X)

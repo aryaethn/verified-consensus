@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordLocks
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Provenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components
@@ -70,32 +71,35 @@ theorem provenance_at
     (∀ y ∈ H, ∀ ℓ C, AC.ToFGAt tr.projAC y i ℓ C → Before (tr := tr) (H := H) i C) ∧
     (∀ x ∈ H, ∀ a, tr.SignAt x i a →
       ∃ E ∈ tr.HonestBlocks H, E.root = a.T ∧ Before (tr := tr) (H := H) i E) := by
-  induction i using Nat.strong_induction_on with
-  | h i ih =>
-    have good (y : Fin sp.n) (hy : y ∈ H) := RecordLocks.good_iff.1
-      (RecordLocks.good_state run coherent
-        (fun z hz k hk => frame z hz k hk.le) genesis hy hib)
-    have hcaches : ∀ y ∈ H, Before (tr := tr) (H := H) i (tr.state y i).fg.F ∧
-        Before (tr := tr) (H := H) i (tr.state y i).fg.J := by
-      intro y hy
-      have hsub : (tr.state y i).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨y, hy, i, hX⟩
-      have hX : ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} :
-          Set (goldilocksNode sp).Blk), X ∈ (tr.state y i).fg.tree →
-          Before (tr := tr) (H := H) i X := by
-        intro X hXJF hXt
-        rcases cacheHonest y hy i hib X hXJF with hg | ⟨v, hv, Z, hZ, a, ha, hav, haT⟩
-        · exact before_iff.2 (Or.inl hg)
-        rcases tree_casesWith run.toLocalRun hy hZ with rfl | ⟨k, hki, hk⟩
-        · cases ha
-        obtain ⟨j, hjk, hsign⟩ := run.att_unforgeable y hy k a
-          (Or.inr ⟨Z, ⟨true, hk⟩, ha⟩) (hav ▸ hv)
-        obtain ⟨E, hE, hEr, hEc⟩ := (ih j (by omega) (by omega)).2.2 a.val (hav ▸ hv) a hsign
-        obtain rfl : X = E := coherent.1 (hsub hXt) hE (haT.symm.trans hEr.symm)
-        exact before_mono (by omega) hEc
-      exact ⟨hX _ (Or.inr rfl) (cache y hy i hib).1,
-        hX _ (Or.inl rfl) (cache y hy i hib).2⟩
-    refine ⟨hcaches, ?_, ?_⟩
-    · intro y hy ℓ C h
+  let Reader := fun k => {y : Fin sp.n // y ∈ H ∧ k ≤ bound}
+  have result := causal_provenance (tr := tr) coherent
+    (Before (tr := tr) (H := H)) (fun h => before_mono h)
+    (fun _ _ h => before_iff.2 (Or.inl h)) Reader (fun _ r => r.val)
+    (fun k x => x ∈ H ∧ k ≤ bound)
+    (fun k r C => ∃ ℓ, AC.ToFGAt tr.projAC r.val k ℓ C)
+    (by
+      intro k r X hX
+      obtain ⟨y, hy, hk⟩ := r
+      have h := cache y hy k hk
+      rcases hX with rfl | rfl
+      exacts [⟨y, hy, k, h.2⟩, ⟨y, hy, k, h.1⟩])
+    (by
+      intro i r X hX
+      obtain ⟨y, hy, hib⟩ := r
+      rcases cacheHonest y hy i hib X hX with hg | ⟨v, hv, Z, hZ, a, ha, hav, haT⟩
+      · exact Or.inl hg
+      rcases tree_casesWith run.toLocalRun hy hZ with rfl | ⟨k, hki, hk⟩
+      · cases ha
+      obtain ⟨j, hjk, hsign⟩ := run.att_unforgeable y hy k a
+        (Or.inr ⟨Z, ⟨true, hk⟩, ha⟩) (hav ▸ hv)
+      exact Or.inr ⟨a, haT, j, hjk.trans hki, ⟨hav ▸ hv, by omega⟩, hsign⟩)
+    (by
+      intro i r hF C h
+      obtain ⟨y, hy, hib⟩ := r
+      obtain ⟨ℓ, h⟩ := h
+      have good := RecordLocks.good_iff.1
+        (RecordLocks.good_state run coherent
+          (fun z hz k hk => frame z hz k hk.le) genesis hy hib)
       obtain ⟨hpc, -, hC⟩ := h
       have hc := projAC_callAt.mp hpc
       have hfr := (run.cutLaw y hy i _ hc).1
@@ -109,17 +113,19 @@ theorem provenance_at
       rcases hs with ⟨a, ha, hCa⟩ | ⟨-, D, -, hdeep⟩
       · obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
         have hva := (AC.viableAncestor_anc hΦ hB).2
-        obtain ⟨L, hL, hLr, C', hC', hLC'⟩ := RecordLocks.lockOK_iff.1 ((good y hy).2 l₀ hl₀)
+        obtain ⟨L, hL, hLr, C', hC', hLC'⟩ := RecordLocks.lockOK_iff.1 (good.2 l₀ hl₀)
         obtain rfl : B = L := coherent.1 (hΦU hB) ⟨y, hy, i, hL⟩ (hBr.trans hLr.symm)
         exact Or.inr ⟨C', _, hC', ((hCa.mono hΦU).trans (hva.mono hΦU)).trans hLC'⟩
       · obtain rfl : C = ℓ.frame.F := Anc.antisymm hΦ.coherent hdeep.2.1 hCv.2.1
         rw [hfr]
-        exact before_iff.1 (hcaches y hy).1
-    · intro x hx a h
+        exact before_iff.1 hF)
+    (by
+      intro i x hx a h
+      obtain ⟨hx, hib⟩ := hx
       obtain ⟨src, hc⟩ := h
       obtain ⟨j, rfl, ℓ, hcj, hcall, -, hsrc, hfg⟩ := attest_sourceWith sources hx hc
       have hpc : tr.projAC.CallAt x j ℓ := projAC_callAt.2 hcj
-      have hch := (ih j (by omega) (by omega)).2.1 x hx ℓ src
+      have hsource : AC.ToFGAt tr.projAC x j ℓ src :=
         ⟨hpc, hcall, by rw [projAC_stateWith run.toLocalRun hx j]; exact hsrc⟩
       have hsrcT : src ∈ (tr.state x (j + 1)).fg.tree := by
         have hfr := (run.cutLaw x hx j _ hcj).1
@@ -132,9 +138,15 @@ theorem provenance_at
       have haT : a.T = E.root := by
         rw [createAtt_T (run.cutLaw x hx (j + 1) _ hc).1, ← hEr, hETh, hEr]
       have hsub : (tr.state x (j + 1)).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨x, hx, j + 1, hX⟩
-      refine ⟨E, hsub hE, haT.symm, before_mono (Nat.le_succ j) ?_⟩
+      refine ⟨j, Nat.lt_succ_self j, ⟨x, hx, by omega⟩, src, E,
+        ⟨ℓ, hsource⟩, hsub hE, haT.symm, ?_⟩
+      intro hch
+      apply before_mono (Nat.le_succ j)
       exact before_iff.2 (chain_of_anc coherent ⟨x, hx, 0, genesis x hx⟩ (hsub hE)
-        (hEsrc.mono hsub) (before_iff.1 hch))
+        (hEsrc.mono hsub) (before_iff.1 hch))) i
+  exact ⟨fun y hy => result.1 ⟨y, hy, hib⟩,
+    fun y hy ℓ C h => result.2.1 ⟨y, hy, hib⟩ C ⟨ℓ, h⟩,
+    fun x hx a ha => result.2.2 x ⟨hx, hib⟩ a ha⟩
 
 end Consensus.Goldilocks.Compose.SourceProvenance
 end
