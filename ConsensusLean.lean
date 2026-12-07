@@ -218,6 +218,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Batch
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.BatchWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Head
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixHold
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixPath
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixViability
@@ -352,6 +353,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsu
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePivot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposal
