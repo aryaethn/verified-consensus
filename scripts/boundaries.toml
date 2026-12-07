@@ -584,10 +584,15 @@ discharging its proposal-held and no-earlier-optimistic inputs natively. Exact s
 only."""
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Population"]
+reason = "The native outage population instantiates the keyed holder, opponent and shifted-committee count kernels at the run's point and key bijection. Exact source and target module only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Premises",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Population"]
-reason = "Native outage arming instantiates the law-generic outage arming and lock-premise builders and the shared outage opponent count on the dynasty run. Exact source and target modules only."
+reason = "Native outage arming instantiates the law-generic builders outage_arming_with and outageLockPremisesWith_of_arming and the opponent kernel two_mul_opponents_lt_of_disjoint on the dynasty run. Exact source and target modules only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CacheAdoption",
@@ -788,7 +793,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
 reason = "Reuse stock ACLocalRun.upTo retention for intermediate-pool membership, native joined-state transport and native live-candidate transport; exec-only, no duplication."
 
@@ -849,7 +855,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint retention; exec-only, no duplication."
 
@@ -3313,7 +3320,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.CommitteeBounds",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyCommitteeCount"]
 reason = "Native committees reuse the retained-engine count and slot-bound arithmetic without duplicating either proof."
