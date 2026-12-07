@@ -2,6 +2,9 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.TransferFirst
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.TransferLater
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.VotesBelow
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 
 public section
 
@@ -44,46 +47,10 @@ theorem votes_below_succ_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr
       B ∈ ℓ.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓ.frame (s + 1)) ∨
         Anc (tr.HonestBlocksAt H) B ℓ.frame.F)
     (hP : HealedOriginsBelow tr H g rL rO (s + 1) b) (hV : HealedVotesBelow tr H g rL rO s b) :
-    HealedVotesBelow tr H g rL rO (s + 1) b := by
-  have hcomp : ∀ C j, HealedOrigin tr H g rL rO C j b → j ≤ s →
-      ∀ C' j', HealedOrigin tr H g rL rO C' j' b → j' ≤ s →
-        Compatible (tr.HonestBlocksAt H) C C' := fun C j hC hj C' j' hC' hj' =>
-    healedOriginsBelow_iff.1 hP C j C' j' (by omega) (by omega) hC hC'
-  have key : ∀ i, ∀ y e, HVoteAt tr H y i e → tr.time i ≤ b → e.msg.slot = s + 1 →
-      ∀ C j, HealedOrigin tr H g rL rO C j b → j ≤ s →
-        AC.VoteExtends (tr.HonestBlocksAt H) e.msg C := by
-    intro i
-    induction i using Nat.strong_induction_on with
-    | _ i ih =>
-      intro y e hv hib hs C j hC hj
-      obtain ⟨hy, ℓ, hc⟩ := hVoteAt_iff.1 hv
-      have hE : ∀ C' j', HealedOrigin tr H g rL rO C' j' b → j' ≤ s →
-          AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (s + 1) C' :=
-        fun C' j' hC' hj' x k hk hx e' hv' hs' => ih k hk x e' (hVoteAt_iff.2 ⟨hx, hv'⟩)
-          ((hrun.time_mono hk.le).trans hib) hs' C' j' hC' hj'
-      have hfr := hframe y i ℓ e hy hc hs hib
-      have hlv := hlive y i ℓ e hy hc hs hib
-      rcases hj.lt_or_eq with hj | hjs
-      · have hti : sp.ts ((s + 1 : Nat) : Int) ≤ tr.time i := by
-          have h := (castAt_spec_at hrun hnc hy ⟨hc.1, hc.2⟩).2.1
-          rw [hs] at h
-          change s + 1 = sp.slot (tr.time i) at h
-          exact (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).2 (by exact_mod_cast h.le)
-        exact later_transfer_step_at hrun hnc hKB hsync hBK hs₀ hsa hy hc hs hib hlv
-          (fun C' j' hC' hj' => hcomp C j hC hj.le C' j' hC' hj') (hfr C j hC hj.le)
-          (fun x k e' hv' hs' => healedVotesBelow_iff.1 hV C j hC x k e' hv'
-            ((vote_cut_lt hrun hnc hv' hs' hti).1.le.trans (hti.trans hib)) (by omega) hs'.le)
-          (hE C j hC hj.le)
-      · subst hjs
-        obtain ⟨O, hO, hCO⟩ := hC.below_origin hrun hnc
-        have hOm : HealedOrigin tr H g rL rO O j b := HealedOrigin.of_origin hrO hO
-        exact voteExtends_of_anc (first_transfer_step_at hrun hnc hKB hsync hBK hs₀ hsa hy hc hs
-          hib hlv hO (fun C' j' hC' hj' => hcomp O j hOm le_rfl C' j' hC' hj')
-          (hfr O j hOm le_rfl) (hE O j hOm le_rfl)) hCO
-  refine healedVotesBelow_iff.2 fun C j hC y i e hv hib hj hm => ?_
-  rcases Nat.lt_or_ge e.msg.slot (s + 1) with h | h
-  · exact healedVotesBelow_iff.1 hV C j hC y i e hv hib hj (by omega)
-  · exact key i y e hv hib (by omega) C j hC (by omega)
+    HealedVotesBelow tr H g rL rO (s + 1) b :=
+  SleepyKernel.votes_below_succ_at hrun stock_tickCalendar
+    (goldilocks_ac_projection_from hrun hnc) (honestBlocksAt_coherent hrun hnc)
+    (SleepyKernel.stock_geometry hrun hnc b) hKB hsync hBK hs₀ hrO hsa hlive hframe hP hV
 
 end Consensus.Goldilocks.Compose.Growing
 
