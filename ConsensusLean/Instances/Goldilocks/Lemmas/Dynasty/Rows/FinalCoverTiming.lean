@@ -41,5 +41,14 @@ theorem final_drain_le_of_reset (Q : FinalQueryAt S A V cfg M) {a : Time}
   exact Generic.selected_drain_le_of_admitted_reset A rfl A.six_le_δt Q.index.2
     Q.run.1.ΔAC_pos ha0 (final_reset_envelope Q ha)
 
+/-- Admission keeps the drain and its final slot inside deep quarantine.
+This bounds the seed interval, not the whole final-query horizon. -/
+theorem final_quarantine_through_drain (Q : FinalQueryAt S A V cfg M) {a t : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (ht : t ≤ Healing.drainTime Q.params a + 4 * Q.params.Δ) :
+    Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst t :=
+  fun D hD => ht.trans (final_drain_le_of_reset Q ha D hD)
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
