@@ -364,6 +364,70 @@ theorem selected_row_of_sign
   simp only [hb, hperm, ↓reduceIte]
 
 /-- A paired selected report yields a signature by its clock, including a
+suppressed signing whose target was already recorded, once the reporter's
+record lock at the target height is free or names the target. -/
+theorem selected_sign_of_report_of_lock
+    (G : Generic.HeldStoreGeometry horizon tr H)
+    (S : Generic.SelectedSourceCalls tr H horizon)
+    (hrun : Consensus.Goldilocks.Growing.LocalRunWith
+      law labels proposer dg H (fun v => v.val) tr ini ownOrigin)
+    {z y : Fin sp.n} {r m : Nat} {t : Time}
+    {C T : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hz : z ∈ H (tr.time r)) (hrb : tr.time r ≤ horizon)
+    (hrep : Generic.ReportAt tr z r C)
+    {signed : Option (FG.Att sp.n)}
+    (hc : tr.CallAt z (r + 1) (.fg (.attest C signed)))
+    (htime : tr.time (r + 1) = tr.time r)
+    (hfg : (tr.state z (r + 1)).fg = (tr.state z r).fg)
+    (ht : 0 ≤ t) (htb : t ≤ horizon) (hm : ∀ q < m, tr.time q ≤ t) (hy : y ∈ H t)
+    (hT : T ∈ (tr.state y m).fg.tree)
+    (hTe : ((tr.state y m).fg.σ T.root).Th = T.root)
+    (hTC : Anc (tr.HonestBlocksAt H) T C)
+    (hCh : ((tr.state z r).fg.σ C.root).h = ((tr.state y m).fg.σ T.root).h)
+    (hlock : (tr.state z (r + 1)).record.lock ((tr.state y m).fg.σ T.root).h = none ∨
+      (tr.state z (r + 1)).record.lock ((tr.state y m).fg.σ T.root).h = some T.root) :
+    ∃ j att, tr.SignAt z j att ∧ tr.time j ≤ tr.time r ∧
+      att.h = ((tr.state y m).fg.σ T.root).h ∧ att.T = T.root := by
+  have hr0 := hrun.time_nonneg r
+  have hrle : ∀ q < r, tr.time q ≤ tr.time r := fun q hq => hrun.time_mono hq.le
+  have hsle : ∀ q < r + 1, tr.time q ≤ tr.time r := fun q hq => hrun.time_mono (by omega)
+  have hz' : z ∈ H (tr.time (r + 1)) := htime ▸ hz
+  have hC := Generic.selected_report_held_of_geometry G S hr0 hrb hrle hz hrep
+  have hCs : C ∈ (tr.state z (r + 1)).fg.tree := hfg ▸ hC
+  have hTCs := G.lift_anc z (r + 1) (tr.time r) hr0 hrb hsle hz T C hTC hCs
+  have hTs : T ∈ (tr.state z (r + 1)).fg.tree := by
+    by_cases he : T = C
+    · exact he ▸ hCs
+    · exact (Anc.mem hTCs he).1
+  have hshared := G.shared_state z (r + 1) (tr.time r) y m t hr0 hrb hsle hz
+    ht htb hm hy T hTs hT
+  have hCTh : ((tr.state z (r + 1)).fg.σ C.root).Th = T.root := by
+    have he := (G.height z (r + 1) (tr.time r) hr0 hrb hsle hz T C hTCs).2
+      (by rw [hfg, hCh, ← hshared, hfg])
+    exact he.trans ((congrArg (·.Th) hshared).trans hTe)
+  cases signed with
+  | some att =>
+    have hcl := (hrun.cutLaw z (r + 1) _ hc hz').1
+    change (tr.state z (r + 1)).record.createAtt z
+      ((tr.state z (r + 1)).fg.σ ((tr.state z (r + 1)).fg.σ C.root).Th) = _ at hcl
+    rw [hCTh, hshared] at hcl
+    exact ⟨r + 1, att, ⟨C, hc⟩, htime.le, (FG.Record.createAtt_some hcl).2.2.1,
+      (FG.Record.createAtt_some hcl).2.2.2.1.trans hTe⟩
+  | none =>
+    have hcl := (hrun.cutLaw z (r + 1) _ hc hz').1
+    change (tr.state z (r + 1)).record.createAtt z
+      ((tr.state z (r + 1)).fg.σ ((tr.state z (r + 1)).fg.σ C.root).Th) = none at hcl
+    rw [hCTh, hshared] at hcl
+    rcases FG.Record.createAtt_eq_none.1 hcl with ⟨hl, hne⟩ | hb
+    · rcases hlock with h | h
+      · exact (hl h).elim
+      · rw [hTe] at hne
+        exact (hne h).elim
+    · obtain ⟨k, hk, att, hs, hah, haT⟩ :=
+        (Generic.client_record_origin_with hrun hr0 hz _ _ (r + 1) hsle).1 hb
+      exact ⟨k, att, hs, hsle k hk, hah, haT.trans hTe⟩
+
+/-- A paired selected report yields a signature by its clock, including a
 suppressed signing whose target was already recorded. Lock permission follows
 from frame kind and justified-root safety, not a row conclusion. -/
 theorem selected_sign_of_report
@@ -398,10 +462,9 @@ theorem selected_sign_of_report
     ∃ j att, tr.SignAt z j att ∧ tr.time j ≤ tr.time r ∧
       att.h = ((tr.state y m).fg.σ T.root).h ∧ att.T = T.root := by
   have hr0 := hrun.time_nonneg r
-  have hrle : ∀ q < r, tr.time q ≤ tr.time r := fun q hq => hrun.time_mono hq.le
   have hsle : ∀ q < r + 1, tr.time q ≤ tr.time r := fun q hq => hrun.time_mono (by omega)
-  have hz' : z ∈ H (tr.time (r + 1)) := htime ▸ hz
-  have hC := Generic.selected_report_held_of_geometry G S hr0 hrb hrle hz hrep
+  have hC := Generic.selected_report_held_of_geometry G S hr0 hrb
+    (fun q hq => hrun.time_mono hq.le) hz hrep
   have hCs : C ∈ (tr.state z (r + 1)).fg.tree := hfg ▸ hC
   have hTCs := G.lift_anc z (r + 1) (tr.time r) hr0 hrb hsle hz T C hTC hCs
   have hTs : T ∈ (tr.state z (r + 1)).fg.tree := by
@@ -410,10 +473,6 @@ theorem selected_sign_of_report
     · exact (Anc.mem hTCs he).1
   have hshared := G.shared_state z (r + 1) (tr.time r) y m t hr0 hrb hsle hz
     ht htb hm hy T hTs hT
-  have hCTh : ((tr.state z (r + 1)).fg.σ C.root).Th = T.root := by
-    have he := (G.height z (r + 1) (tr.time r) hr0 hrb hsle hz T C hTCs).2
-      (by rw [hfg, hCh, ← hshared, hfg])
-    exact he.trans ((congrArg (·.Th) hshared).trans hTe)
   have source : ∀ y k C att, y ∈ H (tr.time k) → tr.time k ≤ horizon →
       tr.CallAt y k (.fg (.attest C (some att))) → C ∈ (tr.state y k).fg.tree := by
     intro y k C att hy hkb hc
@@ -424,27 +483,8 @@ theorem selected_sign_of_report
   have hlock := Generic.selected_lock_free_or_entry_of_frame G hrun hcoh source
     hr0 hrb hsle hz hfinal hjust hCs (by rw [hfg]; exact hCh)
     ((congrArg (·.Th) hshared).trans hTe) (congrArg (·.h) hshared) hTCs hkind
-  cases signed with
-  | some att =>
-    have hcl := (hrun.cutLaw z (r + 1) _ hc hz').1
-    change (tr.state z (r + 1)).record.createAtt z
-      ((tr.state z (r + 1)).fg.σ ((tr.state z (r + 1)).fg.σ C.root).Th) = _ at hcl
-    rw [hCTh, hshared] at hcl
-    exact ⟨r + 1, att, ⟨C, hc⟩, htime.le, (FG.Record.createAtt_some hcl).2.2.1,
-      (FG.Record.createAtt_some hcl).2.2.2.1.trans hTe⟩
-  | none =>
-    have hcl := (hrun.cutLaw z (r + 1) _ hc hz').1
-    change (tr.state z (r + 1)).record.createAtt z
-      ((tr.state z (r + 1)).fg.σ ((tr.state z (r + 1)).fg.σ C.root).Th) = none at hcl
-    rw [hCTh, hshared] at hcl
-    rcases FG.Record.createAtt_eq_none.1 hcl with ⟨hl, hne⟩ | hb
-    · rcases hlock with h | h
-      · exact (hl h).elim
-      · rw [hTe] at hne
-        exact (hne h).elim
-    · obtain ⟨k, hk, att, hs, hah, haT⟩ :=
-        (Generic.client_record_origin_with hrun hr0 hz _ _ (r + 1) hsle).1 hb
-      exact ⟨k, att, hs, hsle k hk, hah, haT.trans hTe⟩
+  exact selected_sign_of_report_of_lock G S hrun hz hrb hrep hc htime hfg ht htb hm hy hT
+    hTe hTC hCh hlock
 
 /-- A selected report supplies an exact historical row once the actual
 signing-cut safety and source comparisons have been produced. -/
