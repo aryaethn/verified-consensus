@@ -160,5 +160,68 @@ theorem final_seed_parent_above_high_report (Q : HealthyQueryAt S A V cfg M cap)
   rw [hPrr] at hheight
   exact hhigher.trans_le hheight
 
+set_option backward.isDefEq.respectTransparency false in
+/-- The fast-source arm of high-report passage needs no quarantine, even
+after the deep cutoff. It retains the actual report and its fast candidate. -/
+theorem final_fast_high_report_parent_ancestry (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {z : Fin (Fintype.card V)} {r : Nat} {C : Blk Q.params}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)))
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hrep : AC.ToFGAt Q.trace.projAC z r ell C)
+    (hfast : C ∈ AC.toFGCandidates Q.params (Q.trace.state z r).ac ell.frame
+      (Q.trace.time r))
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state z r).fg.σ C.root).h)
+    {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat} {X : Blk Q.params}
+    (hpX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X)
+    (htq : Q.trace.time (q + 1) = Q.params.ts x)
+    (hrx : Q.trace.time r < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline) :
+    let st := ((Simulation.nativeTrace S
+      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+    ∀ pr, X.parent = some pr →
+      ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hzr : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) :=
+    fun hf => hz (Q.run.2.faultyAt_mono (le_max_right _ _) hf)
+  obtain ⟨i, hir, j, O, _, CV, hw, hf, _, hCO, _, hh⟩ :=
+    Generic.selected_fast_report_stored_origin_of_geometry
+      (heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision)
+      (Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn _ Q.deadline)
+      hr.toLocalRun hac.localRun.coherent hac.localRun hac.vstart hzr
+      (hrx.le.trans hxd) hrep.1 hfast
+  have hit := hr.time_mono hir.le
+  have hzi := hr.antitone hit hzr
+  have hO : Healing.Growing.HighOrigin Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z i j O :=
+    ⟨hr.antitone (max_le_max le_rfl hit) hz,
+      Generic.selected_joinedAt_of_fastLockAt hr.toLocalRun hac.localRun hzi hf,
+      ⟨CV, hw⟩, hhigh.trans hh⟩
+  apply final_warm_parent_ancestry Q hpX ho htq
+  intro ellp d pay hcp hproposal hd
+  obtain ⟨_, _, _, _, _, _, htime, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
+  have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time q) := by
+    rw [htime, htq]
+    intro hfault
+    apply hpX.honest
+    exact Q.run.2.faultyAt_mono
+      (by change Q.params.ts x ≤ Q.params.toParams.slotTime x + Q.params.Δ
+          rw [Q.params.slotTime_eq]
+          exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hfault
+  exact hCO.trans (final_high_origin_below_proposal_head_of_cover Q hcover hp
+    hcp hproposal hd (htime.trans htq) ((htime.trans htq) ▸ hxd) O
+    ⟨z, i, j, hO, hit.trans_lt hrx⟩)
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
