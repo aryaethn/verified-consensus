@@ -396,7 +396,7 @@ theorem selected_sign_of_report
       ((tr.state z (r + 1)).fg.hj = ((tr.state y m).fg.σ T.root).h ∧
         (tr.state z (r + 1)).fg.Anc (tr.state z (r + 1)).fg.J C)) :
     ∃ j att, tr.SignAt z j att ∧ tr.time j ≤ tr.time r ∧
-      att.h = ((tr.state y m).fg.σ T.root).h := by
+      att.h = ((tr.state y m).fg.σ T.root).h ∧ att.T = T.root := by
   have hr0 := hrun.time_nonneg r
   have hrle : ∀ q < r, tr.time q ≤ tr.time r := fun q hq => hrun.time_mono hq.le
   have hsle : ∀ q < r + 1, tr.time q ≤ tr.time r := fun q hq => hrun.time_mono (by omega)
@@ -430,7 +430,8 @@ theorem selected_sign_of_report
     change (tr.state z (r + 1)).record.createAtt z
       ((tr.state z (r + 1)).fg.σ ((tr.state z (r + 1)).fg.σ C.root).Th) = _ at hcl
     rw [hCTh, hshared] at hcl
-    exact ⟨r + 1, att, ⟨C, hc⟩, htime.le, (FG.Record.createAtt_some hcl).2.2.1⟩
+    exact ⟨r + 1, att, ⟨C, hc⟩, htime.le, (FG.Record.createAtt_some hcl).2.2.1,
+      (FG.Record.createAtt_some hcl).2.2.2.1.trans hTe⟩
   | none =>
     have hcl := (hrun.cutLaw z (r + 1) _ hc hz').1
     change (tr.state z (r + 1)).record.createAtt z
@@ -441,9 +442,9 @@ theorem selected_sign_of_report
       · exact (hl h).elim
       · rw [hTe] at hne
         exact (hne h).elim
-    · obtain ⟨k, hk, att, hs, hah, _⟩ :=
+    · obtain ⟨k, hk, att, hs, hah, haT⟩ :=
         (Generic.client_record_origin_with hrun hr0 hz _ _ (r + 1) hsle).1 hb
-      exact ⟨k, att, hs, hsle k hk, hah⟩
+      exact ⟨k, att, hs, hsle k hk, hah, haT.trans hTe⟩
 
 /-- A selected report supplies an exact historical row once the actual
 signing-cut safety and source comparisons have been produced. -/
@@ -496,7 +497,7 @@ theorem selected_row_of_report
       (((tr.state y m).fg.σ T.root).previousHeightJustified →
         att.fin = some (((tr.state y m).fg.σ T.root).hj,
           ((tr.state y m).fg.σ T.root).J)) := by
-  obtain ⟨j, att, hs, hjr, hah⟩ := selected_sign_of_report G S hcoh hrun hz hrb hrep hc
+  obtain ⟨j, att, hs, hjr, hah, _⟩ := selected_sign_of_report G S hcoh hrun hz hrb hrep hc
     htime hfg ht htb hm hy hT hTe hTC hCh hfinal (hjust _ htime.le) hkind
   obtain ⟨B, hb⟩ := hs
   obtain ⟨hBT, hpair⟩ := hsources j att ⟨B, hb⟩ hjr hah B hb

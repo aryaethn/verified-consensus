@@ -1,0 +1,54 @@
+module
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
+public section
+
+namespace Consensus.Goldilocks.Dynasty.FinalProgress
+open Shape Goldilocks.AsChainShape
+variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
+  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+/-- A signature naming the actual target entry retains ancestry to its
+actual report-backed source, including historical signatures. -/
+theorem final_signed_source_above_target (Q : FinalQueryAt S A V cfg M)
+    {z y : Fin (Fintype.card V)} {j m : Nat} {t : Time}
+    {T : Blk Q.params} {att : FG.Att (Fintype.card V)}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j))
+    (hjb : Q.trace.time j ≤ Q.deadline)
+    (hs : Q.trace.SignAt z j att)
+    (ht : 0 ≤ t)
+    (hm : ∀ q < m, Q.trace.time q ≤ t)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
+    (hT : T ∈ (Q.trace.state y m).fg.tree) (haT : att.T = T.root) :
+    ∃ D, Q.trace.CallAt z j (.fg (.attest D (some att))) ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) T D := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  obtain ⟨D, hc⟩ := hs
+  obtain ⟨i, _, _, htime, E, hE, hEr, hED, _, _⟩ :=
+    Generic.selected_sign_from_report_of_geometry G
+      (Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn _ Q.deadline)
+      hr hz hjb hc
+  have hEU : E ∈ Q.trace.HonestBlocksAt
+      (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u}) :=
+    ⟨z, i, Q.trace.time j, hr.time_nonneg j,
+      fun q hq => (hr.time_mono hq.le).trans_eq htime, hz, hE⟩
+  have hTU : T ∈ Q.trace.HonestBlocksAt
+      (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u}) :=
+    ⟨y, m, t, ht, hm, hy, hT⟩
+  have he : E = T :=
+    (Simulation.projectedTrace_honest_blocks_coherent S policy Q.run.2 Q.hn
+      Q.valid Q.noCollision).1 hEU hTU (hEr.trans haT)
+  refine ⟨D, hc, ?_⟩
+  rw [← he]
+  exact hED.mono (fun C hC => ⟨z, i, Q.trace.time j, hr.time_nonneg j,
+    fun q hq => (hr.time_mono hq.le).trans_eq htime, hz, hC⟩)
+
+end Consensus.Goldilocks.Dynasty.FinalProgress
+end
