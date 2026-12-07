@@ -352,7 +352,10 @@ theorem later_heads_of_early_call
         ∀ x ∈ H ((projectedTrace S P rho hn).time i), ∀ j e,
         AC.VoteAt (projectedTrace S P rho hn).projAC x j e →
         (projectedTrace S P rho hn).time j ≤ (projectedTrace S P rho hn).time i →
-        e.msg.slot = m → AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
+        e.msg.slot = m →
+        ∀ head ∈ (projectedTrace S P rho hn).HonestBlocksAt H, head.root = e.msg.head →
+        Anc ((projectedTrace S P rho hn).HonestBlocksAt H) ell.frame.F head →
+        AC.HeldAtProposal ((projectedTrace S P rho hn).projAC.state y i)
           ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
       (∀ y i e, y ∈ H ((projectedTrace S P rho hn).time i) →
@@ -499,7 +502,8 @@ theorem optimistic_later_heads_of_early_call
     (fun m hsm hmN => hsync m (by omega) hmN) hcatch hg hlo hXQ hw halo hahi ha hat hvi
     hbase hbatch (fun m hsm hmN y i ell hy hc hcall hti hib => by
       obtain ⟨hf, hh, hp, hheld⟩ := hproposal m (by omega) hmN y i ell hy hc hcall hti hib
-      exact ⟨hf, hh, hp, fun _ _ _ => hheld⟩) r hr hrN
+      exact ⟨hf, hh, hp, fun _ _ _ z hz j e hv hj hs _ _ _ _ =>
+        hheld z hz j e hv hj hs⟩) r hr hrN
   refine ⟨hvotes, ?_⟩
   by_cases heq : r = s + 1
   · subst r
@@ -629,7 +633,8 @@ theorem regular_later_heads_of_early_call
     hx horigin hchi hDQ hw halo hahi ha hat hvi hfirst hbatch
   intro m hsm hmN y i ell hy hc hcall hti hib
   obtain ⟨hf, hhalf, hpool, hP⟩ := hproposal m hsm hmN y i ell hy hc hcall hti hib
-  refine ⟨?_, hf m (by simp), hhalf, hpool, fun _ _ _ => hP⟩
+  refine ⟨?_, hf m (by simp), hhalf, hpool,
+    fun _ _ _ z hz j e hv hj hs _ _ _ _ => hP z hz j e hv hj hs⟩
   intro k hki C CV
   exact projected_proposal_no_optimistic S P rho hn hv proposer
     (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) hac hPK hc hcall hti
@@ -859,7 +864,8 @@ theorem regular_later_heads_of_window
     simpa only [nativeACTrace_time_eq, projectedTrace_time] using ht
   · intro m hsm hmN y i ell hy hc hcall hti hib
     obtain ⟨hf, hhalf, hpool, hP⟩ := hproposal m hsm hmN y i ell hy hc hcall hti hib
-    refine ⟨?_, hf m (by simp), hhalf, hpool, fun _ _ _ => hP⟩
+    refine ⟨?_, hf m (by simp), hhalf, hpool,
+      fun _ _ _ z hz j e hv hj hs _ _ _ _ => hP z hz j e hv hj hs⟩
     intro k hki C CV
     exact projected_proposal_no_optimistic S P rho hn hv proposer
       (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot) hac hPK hc hcall hti
