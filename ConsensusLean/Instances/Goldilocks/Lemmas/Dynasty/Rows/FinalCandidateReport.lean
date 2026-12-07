@@ -16,10 +16,12 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
 set_option backward.isDefEq.respectTransparency false in
-/-- A native live candidate yields a report no lower than its held source entry. -/
-theorem final_candidate_report_height (Q : FinalQueryAt S A V cfg M)
+/-- Prefix honesty suffices to compare a held source entry with a native report. -/
+theorem final_prefix_candidate_report_height (Q : FinalQueryAt S A V cfg M)
     {z y : Fin (Fintype.card V)} {k j : Nat} {B P : Blk Q.params}
-    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time k))
+    {t : Time} (ht : 0 ≤ t)
+    (hprefix : ∀ q < k, Q.trace.time q ≤ t)
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt t)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
     (hB : B ∈ (Q.trace.state z k).fg.tree)
     (hBP : Anc (Q.trace.HonestBlocksAt
@@ -61,17 +63,39 @@ theorem final_candidate_report_height (Q : FinalQueryAt S A V cfg M)
       rw [projectedTrace_state, Simulation.project_eq] at hRy
       exact hRy
     · exact (anc.mem he).1
-  have eq := native_stores_shared_sigma S policy Q.run.2 Q.hn Q.valid Q.noCollision
-    z y k j (by simpa only [← projectedTrace_time] using hz)
-    (by simpa only [← projectedTrace_time] using hy)
-    (by rw [projectedTrace_state, Simulation.project_eq] at hB; exact hB) hBy
+  have hj0 := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid j
+  have hm := Simulation.projectedTrace_time_mono S policy Q.run.2 Q.hn Q.valid
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn (max t (Q.trace.time j))
+    Q.valid Q.noCollision
+  have eq := G.shared_state z k t y j (Q.trace.time j) ht (le_max_left _ _)
+    hprefix hz hj0 (le_max_right _ _) (fun q hq => hm hq.le) hy B hB
+    (by rw [projectedTrace_state, Simulation.project_eq]; exact hBy)
   refine ⟨R, ⟨ell, hcall', hcall, ?_⟩, ?_⟩
   · rw [projectedTrace_projAC] at hR
     rw [projectedTrace_ac_state]
     simpa only [Simulation.nativeACTrace_time_eq, ← projectedTrace_time] using hR.2.2
-  · rw [projectedTrace_state, projectedTrace_state, Simulation.project_eq,
-      Simulation.project_eq, eq]
+  · rw [eq, projectedTrace_state, Simulation.project_eq]
     exact store_ancestry_height
       (Simulation.nativeTrace_store_reachable S policy Q.run.2 Q.hn y j) anc
+
+/-- A native live candidate yields a report no lower than its held source entry. -/
+theorem final_candidate_report_height (Q : FinalQueryAt S A V cfg M)
+    {z y : Fin (Fintype.card V)} {k j : Nat} {B P : Blk Q.params}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time k))
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    (hB : B ∈ (Q.trace.state z k).fg.tree)
+    (hBP : Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B P)
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hc : Q.trace.projAC.CallAt y j ell) (hcall : ell.call = .toFG)
+    (hjoin : AC.joined Q.params (Q.trace.projAC.state y j) (Q.trace.time j))
+    (hPc : P ∈ AC.toFGCandidates Q.params (Q.trace.projAC.state y j)
+      ell.frame (Q.trace.time j)) :
+    ∃ R, Generic.ReportAt Q.trace y j R ∧
+      ((Q.trace.state z k).fg.σ B.root).h ≤ ((Q.trace.state y j).fg.σ R.root).h := by
+  exact final_prefix_candidate_report_height Q
+    (Simulation.projectedTrace_time_nonneg S _ Q.run.2 Q.hn Q.valid k)
+    (fun q hq => Simulation.projectedTrace_time_mono S _ Q.run.2 Q.hn Q.valid hq.le)
+    hz hy hB hBP hc hcall hjoin hPc
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
