@@ -537,7 +537,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds"]
 reason = "The native dynasty frontier extracts held rows with honest_row_below_replay_with from actual selected replay. Exact source and target module only."
 
@@ -559,7 +560,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccounta
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.SelectedAccountable"]
 reason = "The native dynasty run supplies shared-snapshot chain accountability from actual held certificates. Exact source and target module only."
 
@@ -682,7 +684,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedFinalTim
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ResetCoefficients"]
 reason = "Parameter-only reset coefficient arithmetic."
 
@@ -705,7 +708,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap"]
 reason = "Native reset and service composition use contract signing and release-gap bounds for timeout slack and signed-row delivery."
 
@@ -741,7 +745,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposalWindo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ReceivingWitness",
@@ -780,7 +785,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep"]
 reason = "Native proposal chronology discharges the AC-parametric stored-lock and high-lock kernels. The stock report modules do not import dynasty facts."
 
@@ -898,7 +904,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrameBounds",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrameBounds",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCallTiming"]
 reason = "Native selected frame bounds instantiate the shared relay and frame comparison kernels."
@@ -1068,7 +1075,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRene
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run"]
 reason = "Native resolved-vote selection reuses ACRun.upTo with its original block universe and retained honest set."
 
@@ -1100,7 +1108,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFina
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesFinality"]
 reason = "Native finalized-head supplier instantiates the selected replay kernel with native store geometry and actual counted-config budgets."
 
@@ -1140,7 +1149,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint retention; exec-only, no duplication."
 
@@ -1161,7 +1171,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves"]
 reason = "The dynasty native report-to-vote latency instantiates the generic VoteLatencyAt. Exact source and target module only."
 
@@ -1192,7 +1203,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalClientInput
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources"]
 reason = "The final reset identifies the held native signing source through the selected report geometry. Exact source and target module only."
 
@@ -1263,7 +1275,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourc
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedSourceCalls"]
 reason = "The native dynasty cut history supplies the AC-generic selected source-call record without stock FG replay."
 
@@ -1282,7 +1295,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFramePersis
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily"]
 reason = "Native every-cut persistence reuses the selected viable-head window proof without stock FG replay."
 
@@ -1304,7 +1318,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrig
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowOrder", "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs", "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws"]
 reason = "Native left-entry origin composes the shared selected row order and retention definitions without stock replay."
 
@@ -1318,7 +1333,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomai
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
 reason = "Native selected replay, accountability and healthy committee participation discharge the causal and numerical inputs of generic finite-domain vote induction. Exact source and target modules only."
@@ -1350,7 +1366,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriv
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "Native driving on a retained read prefix reuses AC event and joined-state truncation lemmas without stock FG replay. Exact source and target module only."
 
@@ -1403,7 +1420,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePref
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.PrefixWindow",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CatchProjection",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run"]
@@ -1454,7 +1472,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHeal
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee"]
 reason = "Native healthy-prefix assembly reuses AC committee provenance retention without stock FG execution."
 
@@ -1474,7 +1493,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEv
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws"]
 reason = "The native dynasty event history supplies shared selected event provenance without stock FG replay."
 
@@ -1505,7 +1525,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProp
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ServiceCarry"]
 reason = "The native proposal-start current optimistic branch reuses the AC-only historical writer carry kernel with native publication, synchrony and catch-up."
 
@@ -1535,7 +1556,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConf
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate"]
 reason = "Native confirmation and early received-pool history reuse AC-parametric service proofs without a stock FG run."
 
@@ -1556,7 +1578,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRepo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap"]
 reason = "Native report calls and renewal acquisition reuse SignGapAt's inclusive public-grid bound without stock FG replay."
 
@@ -1578,7 +1601,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRepo
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CandidateRenewal"]
 reason = "Native renewal witnesses feed shared run-independent renewal-slot selection without stock FG replay."
 
@@ -1608,7 +1632,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProp
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily"]
 reason = "Native proposal receipt and held ancestry instantiate selected frame-window viability without stock FG replay."
 
@@ -1638,7 +1663,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVote
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.EarlyWitness"]
 reason = "Native viable-head transport uses the frame-window height and top witness without stock FG replay."
 
@@ -1668,7 +1694,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVote
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeSleepyLive",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesLocal"]
@@ -3758,7 +3785,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportPassa
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Supply.Fields"]
 reason = "The final query's report passage reads an honest report as its AC ac_to_fg result through the shared ReportAt characterisation. Exact source and target module only."
 
@@ -4021,7 +4049,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomai
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes",
@@ -4147,7 +4176,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSou
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService"]
 reason = "The native safe report acquires exact-root historical signing through the selected client record, then native source ancestry. Exact source and target module only."
 
@@ -4161,7 +4191,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalEqualityRep
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate"]
 reason = "Native same-clock reporting reuses the AC-parametric fast-lock construction from actual update selection."
 
@@ -4175,7 +4206,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedRe
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService"]
 reason = "Native reset rows reuse handler-parametric signing fields with explicit source and justification safety suppliers, without stock FG replay."
 
@@ -4193,7 +4225,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedRe
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRows"]
 reason = "Native signing-cut justification uniqueness reuses selected accountable safety with actual held-row safety and certificate budgets, without a reset premise."
 
@@ -4210,7 +4243,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeed
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight"]
 reason = "The native seed step instantiates the shared selected crossing proof with its actual registry-aware replay state."
 
@@ -4230,7 +4264,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedFinalTim
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs"]
 reason = "The native final reset envelope stays inside deep-source quarantine by the shared cutZ arithmetic."
 
@@ -4254,7 +4289,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHig
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
 reason = "Bounded native high-origin induction reuses selected committee counts and awake transfer service without stock FG replay."
@@ -4505,7 +4541,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPas
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LockWriter",
