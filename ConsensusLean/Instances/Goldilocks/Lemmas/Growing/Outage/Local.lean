@@ -7,6 +7,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HonestPool
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 
 public section
 
@@ -33,15 +35,26 @@ variable {sp : ACParams}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
   {y : Fin sp.n} {i : Nat} {d : Time}
 
-/-- A validator still honest at the read time cannot equivocate in an honest reader's pool. -/
+/-- A validator still honest at the read time cannot equivocate in an honest reader's pool, on
+any growing AC run of the projection, in any block universe. -/
+theorem honest_pool_not_equivocator_of_acRun {ini} {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))}
+    (acRun : AC.Growing.ACRun proposer tr.projAC H U ini)
+    (hd : 0 ≤ d) (hy : y ∈ H d) (hi : ∀ k < i, tr.time k ≤ d)
+    (s : Nat) {x : Fin sp.n} (hx : x ∈ H d) :
+    x ∉ AC.equivocators {v | v ∈ (tr.projAC.state y i).pool s} := by
+  have hr := acRun.upTo hd
+  have h := AC.honest_pool_not_equivocator hr.localRun.toU hr.vstart hr.honest hy i s hx
+  rwa [Trace.upTo_state tr.projAC y hi] at h
+
+/-- A validator still honest at the read time cannot equivocate in an honest reader's pool
+(`honest_pool_not_equivocator_of_acRun` on a stock run). -/
 theorem honest_pool_not_equivocator_at {ini}
     (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr)
     (hd : 0 ≤ d) (hy : y ∈ H d) (hi : ∀ k < i, tr.time k ≤ d)
     (s : Nat) {x : Fin sp.n} (hx : x ∈ H d) :
-    x ∉ AC.equivocators {v | v ∈ (tr.projAC.state y i).pool s} := by
-  have hr := acRun_upTo hrun hnc hd
-  have h := AC.honest_pool_not_equivocator hr.localRun.toU hr.vstart hr.honest hy i s hx
-  rwa [Trace.upTo_state tr.projAC y hi] at h
+    x ∉ AC.equivocators {v | v ∈ (tr.projAC.state y i).pool s} :=
+  honest_pool_not_equivocator_of_acRun
+    (Consensus.Goldilocks.Compose.Growing.goldilocks_ac_projection_from hrun hnc) hd hy hi s hx
 
 /-- A batch that outnumbers its opponents is a majority if it supports the block and the two sets
 cover all voters. -/
