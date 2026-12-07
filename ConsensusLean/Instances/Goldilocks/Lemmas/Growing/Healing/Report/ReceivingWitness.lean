@@ -563,6 +563,8 @@ theorem Growing.later_heads_of_early_call_atWith
         (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay) →
         ∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
         tr.time j ≤ tr.time i → e.msg.slot = m →
+        ∀ head ∈ tr.HonestBlocksAt H, head.root = e.msg.head →
+        Anc (tr.HonestBlocksAt H) ell.frame.F head →
         AC.HeldAtProposal (tr.projAC.state y i) ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
       (∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ hi →
@@ -670,6 +672,8 @@ theorem Growing.regular_later_heads_of_early_call_atWith
         (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay) →
         ∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
         tr.time j ≤ tr.time i → e.msg.slot = m →
+        ∀ head ∈ tr.HonestBlocksAt H, head.root = e.msg.head →
+        Anc (tr.HonestBlocksAt H) ell.frame.F head →
         AC.HeldAtProposal (tr.projAC.state y i) ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
       (∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ hi →
@@ -979,6 +983,8 @@ theorem Growing.regular_later_heads_of_window_atWith
         (AC.acProposal sp (tr.projAC.state y i) ell.frame (tr.time i)).2 = some (d, pay) →
         ∀ x ∈ H (tr.time i), ∀ j e, AC.VoteAt tr.projAC x j e →
         tr.time j ≤ tr.time i → e.msg.slot = m →
+        ∀ head ∈ tr.HonestBlocksAt H, head.root = e.msg.head →
+        Anc (tr.HonestBlocksAt H) ell.frame.F head →
         AC.HeldAtProposal (tr.projAC.state y i) ell.frame m e.msg)) :
     ∀ r, s + 1 ≤ r → r ≤ N →
       (∀ y i e, y ∈ H (tr.time i) → AC.VoteAt tr.projAC y i e → tr.time i ≤ hi →
