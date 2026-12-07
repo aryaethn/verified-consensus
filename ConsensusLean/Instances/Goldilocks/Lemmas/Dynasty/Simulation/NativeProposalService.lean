@@ -1,8 +1,10 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ProposalCore
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalCut
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.HeadLock
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CatchProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
@@ -19,6 +21,56 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+/-- An actual selected proposal precedes every same-slot optimistic write
+by a validator still honest at the receiving clock. The half bound is charged
+to that clock's actual selected committee, not to an earlier honest set. -/
+theorem projectedTrace_no_optimistic_before_proposal
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {d : Time} (hd : 0 ≤ d) {ip s : Nat}
+    {lp : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hcp : (projectedTrace S P rho hn).projAC.CallAt
+      (NodeAsChainShape.CanonicalTrace.runProposer rho hn s) ip lp)
+    (hp : lp.call = .proposal)
+    (htp : (projectedTrace S P rho hn).time ip = (S.params (pubOf E) hn).ts s)
+    (hip : (projectedTrace S P rho hn).time ip ≤ d) (hs : 0 < s)
+    (hz : rho.key (NodeAsChainShape.CanonicalTrace.runProposer rho hn s) ∉ rho.faultyAt d)
+    (hhalf : 2 * ((voteK S P rho).committee s ∩
+      {x | rho.key x ∉ rho.faultyAt d}ᶜ).ncard < (S.params (pubOf E) hn).committeeSize) :
+    ∀ x, rho.key x ∉ rho.faultyAt d → ∀ k < ip, ∀ C CV,
+      ¬ AC.OptimisticLockAt (projectedTrace S P rho hn).projAC x k s C CV := by
+  let tr := projectedTrace S P rho hn
+  let H := fun t => {x | rho.key x ∉ rho.faultyAt t}
+  have hac := Dynasty.projectedTrace_acRun S P rho hn hv rfl hcol
+  have hr := hac.upTo hd
+  intro x hx k hki C CV hO
+  have hkd := (hac.localRun.time_mono hki.le).trans hip
+  obtain ⟨ell, A, hpt, hsl, hsel, _⟩ :=
+    (AC.upTo_optimisticLockAt hac.localRun.time_mono).mpr ⟨hkd, hO⟩
+  have h34 := AC.optimisticSelect_pass hsel
+  rw [hsl] at h34
+  change 2 * ((voteK S P rho).committee s ∩ (H d)ᶜ).ncard <
+    (S.params (pubOf E) hn).committeeSize at hhalf
+  obtain ⟨y, ⟨v, hvp, rfl, _⟩, hy⟩ :
+      ∃ y ∈ AC.optimisticVoters (S.params (pubOf E) hn) A ell.frame s C, y ∈ H d := by
+    obtain ⟨y, hmem, hnot⟩ := Set.exists_mem_notMem_of_ncard_lt_ncard
+      (s := (voteK S P rho).committee s ∩ (H d)ᶜ)
+      (t := AC.optimisticVoters (S.params (pubOf E) hn) A ell.frame s C) (by omega)
+    refine ⟨y, hmem, not_not.mp fun h => hnot ⟨?_, h⟩⟩
+    obtain ⟨v, hvp, rfl, _⟩ := hmem
+    have hpost := AC.optimisticPoint_pool_postU hr.localRun.toU hx hpt s hvp
+    rw [Trace.upTo_state _ x (i := k + 1)
+      (fun q hq => (hac.localRun.time_mono (Nat.le_of_lt_succ hq)).trans hkd)] at hpost
+    rw [projectedTrace_projAC] at hpost
+    exact nativeACTrace_pool_member S P rho hn hv x (k + 1) s v hpost
+  obtain ⟨hvs, j, hj, e, ⟨ellv, hcv, hev⟩, rfl⟩ :=
+    AC.optimisticPoint_pool_voteU hr.toU hx hpt hvp hy
+  have hcv' := ((Trace.upTo_callAt _).mp hcv).2
+  have hev' : AC.CastAt tr.projAC e.msg.val j ellv e := ⟨hcv', hev⟩
+  have hjd := (hac.localRun.time_mono hj).trans hkd
+  have hafter := projectedTrace_proposal_cut_lt S P rho hn hv hcol hcp hp htp hs
+    (hac.localRun.antitone hjd hy) (hac.localRun.antitone hjd hz) hev' hvs
+  omega
 
 /-- A native cast's head is an actual held block with a prior receipt, unless
 it is genesis. The signer is only required honest at its actual cast clock. -/
