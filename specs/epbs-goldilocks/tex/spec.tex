@@ -107,9 +107,10 @@ From $s+2$ on, if only one status is in the walk domain, take it even with zero
 votes. If both are in the domain, take FULL only if its score in the selected
 HEAD batch is strictly more than half the participants and at least EMPTY's
 score; otherwise take EMPTY. If neither is in the domain, stop at raw PENDING.
-The proposal header and external head present PENDING as EMPTY; the emitted HEAD
-ballot does likewise except at its own origin slot. Confirmation uses the raw tip.
-Presentation does not traverse a synthetic EMPTY edge.
+The proposal header binds the parent payload only for FULL; for PENDING or EMPTY
+it binds no payload. The external head reports the beacon block without a status.
+A HEAD ballot names the refined walk target after any deadline retreat, without
+changing its status. Confirmation uses the raw tip.
 Beacon descent retains the ordinary eligibility rule,
 maximum score, then minimum root. Either status can be a childless head.
 

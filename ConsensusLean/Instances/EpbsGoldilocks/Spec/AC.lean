@@ -121,11 +121,6 @@ open Classical in
 noncomputable def beacon (x : Node) : Beacon sp.n :=
   if h : ∃ B ∈ Φ.tree, B.root = x.root then h.choose else Φ.F
 
-/-- Presentation never crosses an edge: expose a stopped PENDING tip as EMPTY, except
-when a HEAD ballot refers to its own origin slot. -/
-def present (x : Node) (keepPending : Bool := false) : Node :=
-  ⟨x.root, if x.status = .pending ∧ !keepPending then .empty else x.status⟩
-
 /-- A binding path must end in a viable head. At a viable tip EMPTY is available; FULL
 additionally needs the matching envelope and local sample. -/
 def domain (S : Set (Beacon sp.n)) (x : Node) : Prop :=
@@ -294,7 +289,6 @@ noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
   let x := if ready H then H else
     (Confirmation.deepest Φ fun x => Extends Φ ⟨Φ.F.root,.pending⟩ x ∧
       Extends Φ x H ∧ ready x).getD ⟨Φ.F.root,.pending⟩
-  let x := present x ((beacon sp Φ x).slot == s)
   let ballot : HeadVote sp.n := ⟨self,s,x⟩
   let U := {U with tallies := U.tallies.modifyHead fun q =>
     {q with emittedHead := some ballot}}
@@ -407,7 +401,7 @@ noncomputable def epbsAC (sp : Goldilocks.AC.ACParams) : Goldilocks.NodeAC sp.to
     confirmed := fun A Φ t =>
       AC.beacon sp (eraseFrame Φ) (AC.refinedTip sp (eraseState A) (eraseFrame Φ) t)
     head := fun A Φ t => AC.beacon sp (eraseFrame Φ)
-      (AC.present (AC.outputHead sp (eraseState A) (eraseFrame Φ) t))
+      (AC.outputHead sp (eraseState A) (eraseFrame Φ) t)
     restart := fun _ A _ t => ({eraseState A with heads := [], ptc := [], restartTime := t},[]) }
 
 /-- Only the block call can contain a payment field. -/
