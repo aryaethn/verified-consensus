@@ -435,14 +435,16 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNoVeto",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components"]
 reason = "Reuse stock ACLocalRun.upTo retention for intermediate-pool membership, native joined-state transport and native live-candidate transport; exec-only, no duplication."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalVotes",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockHistory"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockHistory",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run"]
 reason = "Native resolved-vote selection reuses ACRun.upTo with its original block universe and retained honest set."
 
@@ -475,14 +477,16 @@ reason = "The native dynasty event history supplies shared selected event proven
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriven",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "Native driving on a retained read prefix reuses AC event and joined-state truncation lemmas without stock FG replay. Exact source and target module only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.PrefixWindow",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CatchProjection",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run"]
@@ -490,7 +494,8 @@ reason = "Native prefix contracts instantiate trace-only service transports and 
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee"]
 reason = "Native healthy-prefix assembly reuses AC committee provenance retention without stock FG execution."
 
