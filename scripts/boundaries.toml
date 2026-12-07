@@ -253,7 +253,6 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Settle",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Ancestry",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameKey",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameLagCore",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameWindowCore",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.StoreCache",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline",
@@ -263,7 +262,6 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.CallLag",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AcquireClient",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameLag",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum"]
 reason = """the generic healing leaves over any NodeAC use these AC-generic run facts; their closure reaches
@@ -278,14 +276,28 @@ holds the client-record provenance at any start, and Healing.Source the toFG-to-
 reset leaves. Healing.M1.CallLag holds the relay calls from wakefulness at any start and any slot schedule, for the
 snapshot and call-lag leaves. Healing.AcquireClient (the client record facts and signed finality pairs) and
 Healing.M1.FrameLag (the store facts of the frame key) hold the client and store facts at any start, for leaf 4.
-Healing.Retention.Prefix holds
-the store-level entry at a height and the honest attestation on a left entry, for leaf 13. Growing.Run.LocalFacts holds the node-local
+Growing.Run.LocalFacts holds the node-local
 facts of `Growing.LocalRun` at an honest observation horizon, which the leaves read directly, and
 Healing.Retention.Quorum the store-level `h_j` bounds of held blocks. HealingRounds, the leaves
 over a healing supplier, imports HealingLeaves, and the same cut guard checks its constants. HealingEdges, the
 generic assembly edges, imports HealingLeaves and HealingRounds, and the same cut guard checks its
 constants. ClaimReductionEdges, the generic claim reductions, imports HealingLeaves for
 parent closure of honest stores (healthy liveness), and the same cut guard checks its constants. Leaf paths only"""
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix"]
+reason = """Healing.Retention.Prefix holds the store-level entry at a height and the honest attestation
+on a left entry, for leaf 13. HealingRounds imports it; HealingEdges reaches it through HealingRounds.
+HealingLeaves and ClaimReductionEdges reach it only through other approved modules. Exact sources and
+target only."""
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameLagCore"]
+reason = """HealingEdges, the generic assembly edges, imports the frame-lag core directly; the leaves
+reach it only through Healing.M1.FrameLag. Exact source and target only."""
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.GoldilocksBridge"]
