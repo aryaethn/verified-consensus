@@ -17,7 +17,7 @@ every governing log is clean, the flat snapshot is constant on it, and `Valset.C
 holds. With five validators the stock contract has room, so `DynamicGoldilocksCorrectAt`
 fails at the flat class, and `DynamicGoldilocksCorrect` is false.
 
-* `flat_snapshot_clean`: on a log whose markers all have `f ≤ h`, the flat weights are `1`.
+* `flat_snapshot_clean`: on a log whose markers all have `f ≤ h`, the flat weights are the seed.
 * `committedLog_clean`: every committed registry log has `f ≤ h` markers (monotone clock).
 * `governing_clean`: every governing source log of the concrete interface is clean.
 * `flat_not_changes`: no run satisfies `Valset.Changes` at the flat policy.
@@ -37,14 +37,15 @@ abbrev State := FIFO.State × Bool
 def handoffState (s : State) (h f : Nat) : State :=
   (pop s.1 h, s.2 || (decide (h < f) && decide (popped s.1 h).Nonempty))
 
-/-- Every request is an authorized deposit; weights are `2` once the flag is set, else `1`. -/
-def policy (n : Nat) : Policy (Fin n) where
+/-- Every request is an authorized deposit; weights are `2` once the flag is set, else the seed
+`w`. -/
+def policyWith {n : Nat} (w : Fin n → Nat) : Policy (Fin n) where
   State := State
   init := (⟨[], []⟩, false)
   request s x t := (⟨s.1.pending ++ [(x, t)], s.1.done⟩, s.2)
   handoff := handoffState
   departure _ := False
-  captured s _ := if s.2 then 2 else 1
+  captured s v := if s.2 then 2 else w v
   authorized _ := True
   owner _ := none
   nonce := id
@@ -54,10 +55,13 @@ def policy (n : Nat) : Policy (Fin n) where
   installedPair L :=
     ⟨(captures L).reverse[2]?.getD [], (captures L).reverse[1]?.getD []⟩
 
-variable {n : Nat}
+/-- The flat policy with the all-one seed. -/
+abbrev policy (n : Nat) : Policy (Fin n) := policyWith (fun _ => 1)
+
+variable {n : Nat} {w : Fin n → Nat}
 
 theorem installed_pair_exact (L : CommittedLog) :
-    (policy n).installedPair L = markerPair L := by
+    (policyWith w).installedPair L = markerPair L := by
   have capture (k : Nat) : (captures L).reverse[k]?.getD [] =
       markerCapture L (markers L - k) := by
     by_cases hk : k < (captures L).length
@@ -74,14 +78,15 @@ theorem installed_pair_exact (L : CommittedLog) :
   rw [capture 2, capture 1]
 
 theorem replay_snoc (L : CommittedLog) (e : Entry) :
-    (policy n).replay (L ++ [e]) = (policy n).step ((policy n).replay L) e := by
+    (policyWith w).replay (L ++ [e]) = (policyWith w).step ((policyWith w).replay L) e := by
   simp [Policy.replay]
 
 theorem queue_seen (L : CommittedLog) :
-    ((policy n).replay L).1.1.queue.Nodup ∧
-    ∀ x ∈ ((policy n).replay L).1.1.queue, (policy n).replayKey x ∈ ((policy n).replay L).2 := by
+    ((policyWith w).replay L).1.1.queue.Nodup ∧
+    ∀ x ∈ ((policyWith w).replay L).1.1.queue,
+      (policyWith w).replayKey x ∈ ((policyWith w).replay L).2 := by
   induction L using List.reverseRecOn with
-  | nil => simp [Policy.replay, policy, State.queue]
+  | nil => simp [Policy.replay, policyWith, State.queue]
   | append_singleton L e ih =>
     rw [replay_snoc]
     cases e with
@@ -89,12 +94,12 @@ theorem queue_seen (L : CommittedLog) :
       simp only [Policy.step]
       split
       next hx =>
-        have hn : x ∉ ((policy n).replay L).1.1.queue := fun h => hx.2 (ih.2 x h)
+        have hn : x ∉ ((policyWith w).replay L).1.1.queue := fun h => hx.2 (ih.2 x h)
         constructor
-        · simpa [policy, State.queue] using ih.1.concat hn
+        · simpa [policyWith, State.queue] using ih.1.concat hn
         · intro y hy
-          have hy' : y ∈ ((policy n).replay L).1.1.queue ++ [x] := by
-            simpa [policy, State.queue] using hy
+          have hy' : y ∈ ((policyWith w).replay L).1.1.queue ++ [x] := by
+            simpa [policyWith, State.queue] using hy
           rcases List.mem_append.mp hy' with hy' | hy'
           · exact List.mem_append_left _ (ih.2 y hy')
           · have he : y = x := List.mem_singleton.mp hy'
@@ -102,18 +107,19 @@ theorem queue_seen (L : CommittedLog) :
             exact List.mem_append_right _ (by simp)
       next _ => exact ih
     | handoff h f =>
-      change (pop ((policy n).replay L).1.1 h).queue.Nodup ∧
-        ∀ x ∈ (pop ((policy n).replay L).1.1 h).queue,
-          (policy n).replayKey x ∈ ((policy n).replay L).2
-      have hq : (pop ((policy n).replay L).1.1 h).queue = ((policy n).replay L).1.1.queue.drop
-          ((((policy n).replay L).1.1.queue).takeWhile
-            (itemEligible ((policy n).replay L).1.1 h)).length := by
+      change (pop ((policyWith w).replay L).1.1 h).queue.Nodup ∧
+        ∀ x ∈ (pop ((policyWith w).replay L).1.1 h).queue,
+          (policyWith w).replayKey x ∈ ((policyWith w).replay L).2
+      have hq : (pop ((policyWith w).replay L).1.1 h).queue =
+          ((policyWith w).replay L).1.1.queue.drop
+          ((((policyWith w).replay L).1.1.queue).takeWhile
+            (itemEligible ((policyWith w).replay L).1.1 h)).length := by
         simp [pop, State.queue]
       rw [hq]
       exact ⟨ih.1.drop, fun x hx => ih.2 x (List.mem_of_mem_drop hx)⟩
 
-theorem keys_mono (s : (policy n).State × List (Option (Fin n) × Nat)) (L : CommittedLog) :
-    s.2 ⊆ (L.foldl (policy n).step s).2 := by
+theorem keys_mono (s : (policyWith w).State × List (Option (Fin n) × Nat)) (L : CommittedLog) :
+    s.2 ⊆ (L.foldl (policyWith w).step s).2 := by
   induction L generalizing s with
   | nil => exact List.Subset.refl _
   | cons e L ih =>
@@ -127,16 +133,17 @@ theorem keys_mono (s : (policy n).State × List (Option (Fin n) × Nat)) (L : Co
     | handoff _ _ => exact List.Subset.refl _
 
 theorem key_after_request (pre : CommittedLog) (x t : Nat) (suffix : CommittedLog)
-    (hx : Fresh (policy n) pre x) :
-    (policy n).replayKey x ∈ ((policy n).replay (pre ++ [.request x t] ++ suffix)).2 := by
-  have hm := keys_mono ((policy n).step ((policy n).replay pre) (.request x t)) suffix
+    (hx : Fresh (policyWith w) pre x) :
+    (policyWith w).replayKey x ∈ ((policyWith w).replay (pre ++ [.request x t] ++ suffix)).2 := by
+  have hm := keys_mono ((policyWith w).step ((policyWith w).replay pre) (.request x t)) suffix
   simp only [Policy.replay, List.foldl_append, List.foldl_cons, List.foldl_nil] at hm ⊢
   apply hm
-  change (policy n).replayKey x ∈ ((policy n).step ((policy n).replay pre) (.request x t)).2
+  change (policyWith w).replayKey x ∈
+    ((policyWith w).step ((policyWith w).replay pre) (.request x t)).2
   simp [Policy.step, hx.1, hx.2]
 
 theorem fresh_occurrence_unique (L pre before after suffix : CommittedLog) (x t ty : Nat)
-    (hx : Fresh (policy n) pre x) (hy : Fresh (policy n) before x)
+    (hx : Fresh (policyWith w) pre x) (hy : Fresh (policyWith w) before x)
     (he : L = pre ++ .request x t :: suffix)
     (hf : L = before ++ .request x ty :: after) : t = ty := by
   have hp := List.prefix_or_prefix_of_prefix (show pre <+: L from ⟨_, he.symm⟩)
@@ -166,10 +173,10 @@ theorem fresh_occurrence_unique (L pre before after suffix : CommittedLog) (x t 
       exact False.elim (hx.2 (by simpa [← ht, List.append_assoc] using hk))
 
 theorem queue_occurrence (L : CommittedLog) :
-    ∀ x t, (x, t) ∈ ((policy n).replay L).1.1.pending →
-      ∃ before after, L = before ++ .request x t :: after ∧ Fresh (policy n) before x := by
+    ∀ x t, (x, t) ∈ ((policyWith w).replay L).1.1.pending →
+      ∃ before after, L = before ++ .request x t :: after ∧ Fresh (policyWith w) before x := by
   induction L using List.reverseRecOn with
-  | nil => simp [Policy.replay, policy]
+  | nil => simp [Policy.replay, policyWith]
   | append_singleton L e ih =>
     intro x t hx
     rw [replay_snoc] at hx
@@ -178,7 +185,7 @@ theorem queue_occurrence (L : CommittedLog) :
       simp only [Policy.step] at hx
       split at hx
       next hy =>
-        have hm : (x, t) ∈ ((policy n).replay L).1.1.pending ++ [(y, ty)] := hx
+        have hm : (x, t) ∈ ((policyWith w).replay L).1.1.pending ++ [(y, ty)] := hx
         rcases List.mem_append.mp hm with hm | hm
         · obtain ⟨before, after, he, hf⟩ := ih x t hm
           exact ⟨before, after ++ [.request y ty], by simp [he], hf⟩
@@ -189,25 +196,25 @@ theorem queue_occurrence (L : CommittedLog) :
         obtain ⟨before, after, he, hf⟩ := ih x t hx
         exact ⟨before, after ++ [.request y ty], by simp [he], hf⟩
     | handoff h f =>
-      change (x, t) ∈ (pop ((policy n).replay L).1.1 h).pending at hx
+      change (x, t) ∈ (pop ((policyWith w).replay L).1.1 h).pending at hx
       obtain ⟨before, after, he, hf⟩ := ih x t (List.mem_of_mem_drop hx)
       exact ⟨before, after ++ [.handoff h f], by simp [he], hf⟩
 
 theorem pending_stamp (pre mid : CommittedLog) (x t ty : Nat)
-    (fresh : Fresh (policy n) pre x)
-    (mem : (x, ty) ∈ ((policy n).replay (pre ++ [.request x t] ++ mid)).1.1.pending) :
+    (fresh : Fresh (policyWith w) pre x)
+    (mem : (x, ty) ∈ ((policyWith w).replay (pre ++ [.request x t] ++ mid)).1.1.pending) :
     ty = t := by
   obtain ⟨before, after, he, hf⟩ := queue_occurrence _ x ty mem
   exact fresh_occurrence_unique _ before pre mid after x ty t hf fresh he (by simp)
 
 theorem assigned_gate (pre mid : CommittedLog) (x t h : Nat)
-    (fresh : Fresh (policy n) pre x)
-    (assigned : x ∈ popped ((policy n).replay (pre ++ [.request x t] ++ mid)).1.1 h) :
+    (fresh : Fresh (policyWith w) pre x)
+    (assigned : x ∈ popped ((policyWith w).replay (pre ++ [.request x t] ++ mid)).1.1 h) :
     t ≤ h := by
   have ready := List.mem_takeWhile_imp (List.mem_toFinset.mp assigned)
   obtain ⟨p, hp, he⟩ := List.any_eq_true.mp ready
   have he' : p.1 = x ∧ p.2 ≤ h := by simpa using he
-  have hm : (x, p.2) ∈ ((policy n).replay (pre ++ [.request x t] ++ mid)).1.1.pending := by
+  have hm : (x, p.2) ∈ ((policyWith w).replay (pre ++ [.request x t] ++ mid)).1.1.pending := by
     have eq : (x, p.2) = p := Prod.ext he'.1.symm rfl
     rw [eq]
     exact hp
@@ -215,9 +222,9 @@ theorem assigned_gate (pre mid : CommittedLog) (x t h : Nat)
   omega
 
 theorem gate_ready (pre mid : CommittedLog) (x t h : Nat)
-    (fresh : Fresh (policy n) pre x) (due : t ≤ h)
-    (mem : x ∈ ((policy n).replay (pre ++ [.request x t] ++ mid)).1.1.queue) :
-    itemEligible ((policy n).replay (pre ++ [.request x t] ++ mid)).1.1 h x = true := by
+    (fresh : Fresh (policyWith w) pre x) (due : t ≤ h)
+    (mem : x ∈ ((policyWith w).replay (pre ++ [.request x t] ++ mid)).1.1.queue) :
+    itemEligible ((policyWith w).replay (pre ++ [.request x t] ++ mid)).1.1 h x = true := by
   obtain ⟨p, hp, hx⟩ := List.mem_map.mp mem
   have he : p = (x, t) := by
     apply Prod.ext hx
@@ -230,18 +237,18 @@ theorem gate_ready (pre mid : CommittedLog) (x t h : Nat)
   exact ⟨(x, t), hp, by simp [due]⟩
 
 theorem work_conserving (pre : CommittedLog) (h : Nat) :
-    (popped ((policy n).replay pre).1.1 h).card =
-      ((((policy n).replay pre).1.1.queue).takeWhile
-        (itemEligible ((policy n).replay pre).1.1 h)).length := by
+    (popped ((policyWith w).replay pre).1.1 h).card =
+      ((((policyWith w).replay pre).1.1.queue).takeWhile
+        (itemEligible ((policyWith w).replay pre).1.1 h)).length := by
   exact List.toFinset_card_of_nodup ((List.takeWhile_sublist _).nodup (queue_seen pre).1)
 
-def installation (n : Nat) (C pre : CommittedLog) (h f : Nat) : Prop :=
+def installation (w : Fin n → Nat) (C pre : CommittedLog) (h f : Nat) : Prop :=
   C <+: pre ∧ (∃ before hc fc, C = before ++ [.handoff hc fc]) ∧
-    C ∈ (policy n).installed (pre ++ [.handoff h f])
+    C ∈ (policyWith w).installed (pre ++ [.handoff h f])
 
 theorem install_next (pre mid : CommittedLog) (hc fc h f : Nat)
     (zero : markers mid = 0) :
-    installation n (pre ++ [.handoff hc fc]) (pre ++ [.handoff hc fc] ++ mid) h f := by
+    installation w (pre ++ [.handoff hc fc]) (pre ++ [.handoff hc fc] ++ mid) h f := by
   have hm : captures mid = [] := by
     have := (captures_length mid).trans zero
     simpa using this
@@ -258,7 +265,7 @@ theorem install_next (pre mid : CommittedLog) (hc fc h f : Nat)
   rw [captures_append, split, captures_append]
   simp
 
-theorem selected_source (L C : CommittedLog) (mem : C ∈ (policy n).installed L)
+theorem selected_source (L C : CommittedLog) (mem : C ∈ (policyWith w).installed L)
     (nonempty : C ≠ []) : C ∈ captures L := by
   have index_mem : ∀ k : Nat, C = (captures L).reverse[k]?.getD [] → C ∈ captures L := by
     intro k eq
@@ -275,7 +282,7 @@ theorem selected_source (L C : CommittedLog) (mem : C ∈ (policy n).installed L
 
 theorem not_installed_before_next (pre mid : CommittedLog) (hc fc : Nat)
     (zero : markers mid = 0) :
-    pre ++ [.handoff hc fc] ∉ (policy n).installed (pre ++ [.handoff hc fc] ++ mid) := by
+    pre ++ [.handoff hc fc] ∉ (policyWith w).installed (pre ++ [.handoff hc fc] ++ mid) := by
   let C := pre ++ [.handoff hc fc]
   have hm : captures mid = [] := by simpa using (captures_length mid).trans zero
   have he : captures (C ++ mid) = captures pre ++ [C] := by
@@ -304,7 +311,7 @@ theorem not_installed_before_next (pre mid : CommittedLog) (hc fc : Nat)
 
 theorem retire_capture (pre suffix : CommittedLog) (hc fc : Nat)
     (many : 3 ≤ markers suffix) :
-    pre ++ [.handoff hc fc] ∉ (policy n).installed (pre ++ [.handoff hc fc] ++ suffix) := by
+    pre ++ [.handoff hc fc] ∉ (policyWith w).installed (pre ++ [.handoff hc fc] ++ suffix) := by
   let C := pre ++ [.handoff hc fc]
   have length : 3 ≤ (captures suffix).reverse.length := by simpa [captures_length] using many
   intro mem
@@ -335,10 +342,10 @@ theorem retire_capture (pre suffix : CommittedLog) (hc fc : Nat)
   · exact impossible 2 (by omega) he
   · exact impossible 1 (by omega) he
 
-theorem selected_after_install (L C : CommittedLog) (mem : C ∈ (policy n).installed L)
+theorem selected_after_install (L C : CommittedLog) (mem : C ∈ (policyWith w).installed L)
     (nonempty : C ≠ []) :
     ∃ mid h f suffix, L = C ++ mid ++ [.handoff h f] ++ suffix ∧
-      installation n C (C ++ mid) h f := by
+      installation w C (C ++ mid) h f := by
   obtain ⟨hp, before, hc, fc, he⟩ := captures_source L C (selected_source L C mem nonempty)
   obtain ⟨tail, ht⟩ := hp
   have positive : 0 < markers tail := by
@@ -352,22 +359,24 @@ theorem selected_after_install (L C : CommittedLog) (mem : C ∈ (policy n).inst
   · simpa [he] using install_next before mid hc fc h f hz
 
 /-- A request followed by a handoff of finalized epoch `1` above its epoch `0` sets the flag. -/
-theorem flag_nonconstant (hn : 0 < n) :
-    ((policy n).snapshot ([] ++ [.request 0 0] ++ [] ++ [.handoff 0 1])).2 ≠
-      ((policy n).snapshot ([] ++ [] ++ [.handoff 0 1])).2 := by
+theorem flag_nonconstant (hn : 0 < n) (hw0 : w ⟨0, hn⟩ ≠ 2) :
+    ((policyWith w).snapshot ([] ++ [.request 0 0] ++ [] ++ [.handoff 0 1])).2 ≠
+      ((policyWith w).snapshot ([] ++ [] ++ [.handoff 0 1])).2 := by
   intro he
   have hv := congrFun he ⟨0, hn⟩
-  simp [Policy.snapshot, Policy.replay, Policy.step, Policy.replayKey, policy, handoffState,
-    pop, popped, State.queue, itemEligible] at hv
+  have h2 : 2 = w ⟨0, hn⟩ := by
+    simpa [Policy.snapshot, Policy.replay, Policy.step, Policy.replayKey, policyWith,
+      handoffState, pop, popped, State.queue, itemEligible] using hv
+  exact hw0 h2.symm
 
-def serves (n : Nat) (hn : 0 < n) : (policy n).Serves where
+def serves (w : Fin n → Nat) (hn : 0 < n) (hw0 : w ⟨0, hn⟩ ≠ 2) : (policyWith w).Serves where
   due _ _ t := t
   baseDelay := 0
   reflects _ _ := True
   conflictsFixed := rfl
   finalizedGate _ _ := 0
-  assigned pre x h _ := x ∈ popped ((policy n).replay pre).1.1 h
-  installation := installation n
+  assigned pre x h _ := x ∈ popped ((policyWith w).replay pre).1.1 h
+  installation := installation w
   superseded _ _ _ := False
   superseded_sound := by simp
   fair := by intros; omega
@@ -376,38 +385,38 @@ def serves (n : Nat) (hn : 0 < n) : (policy n).Serves where
   effect := by intros; contradiction
   persists := by intros; trivial
   nonconstant := ⟨[], 0, 0, [], 0, 1, ⟨trivial, by simp [Policy.replay]⟩, le_rfl,
-    flag_nonconstant hn⟩
+    flag_nonconstant hn hw0⟩
 
-theorem admissible : (policy n).Admissible := by
+theorem admissible (hpos : ∃ v, 0 < w v) : (policyWith w).Admissible := by
   refine ⟨?_, ?_⟩
-  · intro L hc
-    have hn : 0 < n := by simpa using hc
-    have h0 : 1 ≤ ((policy n).snapshot L).2 ⟨0, hn⟩ := by
-      simp only [Policy.snapshot, policy]
+  · intro L _
+    obtain ⟨v, hv⟩ := hpos
+    have h0 : 1 ≤ ((policyWith w).snapshot L).2 v := by
+      simp only [Policy.snapshot, policyWith]
       split <;> omega
     have hle := Finset.single_le_sum (s := (Finset.univ : Finset (Fin n)))
-      (f := ((policy n).snapshot L).2) (fun v _ => Nat.zero_le _) (Finset.mem_univ ⟨0, hn⟩)
-    change 0 < ∑ v ∈ (Finset.univ : Finset (Fin n)), ((policy n).snapshot L).2 v
+      (f := ((policyWith w).snapshot L).2) (fun v _ => Nat.zero_le _) (Finset.mem_univ v)
+    change 0 < ∑ v ∈ (Finset.univ : Finset (Fin n)), ((policyWith w).snapshot L).2 v
     omega
   · intros; rfl
 
-theorem integrity : (policy n).Integrity where
+theorem integrity : (policyWith w).Integrity where
   authorization _ _ := ⟨fun h => h.elim, fun _ => Or.inl trivial⟩
   classification _ := Or.inr (Or.inl ⟨trivial, id, id⟩)
   inertUnauthorized _ h := h.elim
   requestKind _ _ := ⟨fun h => h.elim, fun _ h => h⟩
-  nonceScope _ _ h := by simp [policy] at h
+  nonceScope _ _ h := by simp [policyWith] at h
   invalidNoop _ _ _ h := (h trivial).elim
 
-def binding {Idx : Type} (n : Nat) (hn : 0 < n) (D : Service Idx) :
-    ServiceBinding (policy n) (serves n hn) D where
+def binding {Idx : Type} (w : Fin n → Nat) (hn : 0 < n) (hw0 : w ⟨0, hn⟩ ≠ 2)
+    (D : Service Idx) : ServiceBinding (policyWith w) (serves w hn hw0) D where
   installedPairExact := installed_pair_exact
   operationEffect _ _ := True
-  operationConflict := (policy n).conflicts
+  operationConflict := (policyWith w).conflicts
   queue s := s.1.queue
   eligible s h _ x := itemEligible s.1 h x
   popped s h _ := FIFO.popped s.1 h
-  installedCapture := installation n
+  installedCapture := installation w
   installationExact := by intros; rfl
   installationSource := by intros; assumption
   selectedAfterInstall := selected_after_install
@@ -438,7 +447,7 @@ def binding {Idx : Type} (n : Nat) (hn : 0 < n) (D : Service Idx) :
   activationQueue := by intros; rfl
   assignment := by intros; rfl
   queueInit := rfl
-  queueAfterRequest := by intros; simp [policy, State.queue]
+  queueAfterRequest := by intros; simp [policyWith, State.queue]
   reflection := by intros; rfl
   conflict := by intros; rfl
   queuedFresh := by
@@ -459,7 +468,7 @@ def binding {Idx : Type} (n : Nat) (hn : 0 < n) (D : Service Idx) :
   queueAfterPop := by intros; exact pop_queue _ _ (queue_seen _).1
   newlyReflectedOnlyPopped := by intros; contradiction
   batchUnopposed _ _ _ _ := True
-  batchUnopposedExact := by intros; simp [serves, policy]
+  batchUnopposedExact := by intros; simp [serves, policyWith]
   popEffect := by intros; contradiction
   departureWeight := by intros; contradiction
   popOrder := by intros; exact pop_order _ _ (queue_seen _).1
@@ -470,8 +479,8 @@ def binding {Idx : Type} (n : Nat) (hn : 0 < n) (D : Service Idx) :
 def CleanMarkers (L : CommittedLog) : Prop := ∀ h f, Entry.handoff h f ∈ L → f ≤ h
 
 theorem flag_of_clean (L : CommittedLog) (hL : CleanMarkers L)
-    (s : (policy n).State × List (Option (Fin n) × Nat)) :
-    (L.foldl (policy n).step s).1.2 = s.1.2 := by
+    (s : (policyWith w).State × List (Option (Fin n) × Nat)) :
+    (L.foldl (policyWith w).step s).1.2 = s.1.2 := by
   induction L generalizing s with
   | nil => rfl
   | cons e L ih =>
@@ -487,9 +496,9 @@ theorem flag_of_clean (L : CommittedLog) (hL : CleanMarkers L)
 
 /-- **The flat weights are constant on clean logs.** -/
 theorem flat_snapshot_clean (L : CommittedLog) (hL : CleanMarkers L) :
-    ((policy n).snapshot L).2 = fun _ => 1 := by
-  have := flag_of_clean L hL ((policy n).init, [])
-  simp only [Policy.snapshot, Policy.replay, policy] at this ⊢
+    ((policyWith w).snapshot L).2 = w := by
+  have := flag_of_clean L hL ((policyWith w).init, [])
+  simp only [Policy.snapshot, Policy.replay, policyWith] at this ⊢
   simp [this]
 
 end
@@ -659,28 +668,51 @@ theorem flat_not_changes (S : Setup) (cfg : AsChainShape.AdapterConfig V)
   simp only [List.mem_append] at hm ⊢
   tauto
 
-/-- The flat class: the flat policy alone, at a nonempty population. -/
-def flatAd (V : Type) [Fintype V] [DecidableEq V] (hV : 0 < Fintype.card V) :
-    Valset.Advertisement V where
-  supports := {policy (Fintype.card V)}
-  nonempty := ⟨_, rfl⟩
-  admissible P hP := by rw [Set.mem_singleton_iff.mp hP]; exact admissible
-  integrity P hP := by rw [Set.mem_singleton_iff.mp hP]; exact integrity
-  serves P hP := by rw [Set.mem_singleton_iff.mp hP]; exact serves _ hV
+/-- A seed family for the flat class: at every nonempty population some slot has positive
+weight, and slot `0` does not already carry the flagged weight `2`. -/
+structure Seed where
+  w : (n : Nat) → Fin n → Nat
+  pos : ∀ n, 0 < n → ∃ v, 0 < w n v
+  ne_two : ∀ n (hn : 0 < n), w n ⟨0, hn⟩ ≠ 2
 
-/-- Epoch clock `4s/1` for every slot policy; the supported policy is used verbatim. -/
-def flatCfg (V : Type) [Fintype V] : AsChainShape.AdapterConfig V where
+/-- The all-one seed of the flat class. -/
+def Seed.ones : Seed where
+  w _ _ := 1
+  pos _ hn := ⟨⟨0, hn⟩, Nat.one_pos⟩
+  ne_two _ _ := by decide
+
+/-- The flat class with seed `W`: its flat policy alone, at a nonempty population. -/
+def flatAdWith (W : Seed) (V : Type) [Fintype V] [DecidableEq V] (hV : 0 < Fintype.card V) :
+    Valset.Advertisement V where
+  supports := {policyWith (W.w (Fintype.card V))}
+  nonempty := ⟨_, rfl⟩
+  admissible P hP := by rw [Set.mem_singleton_iff.mp hP]; exact admissible (W.pos _ hV)
+  integrity P hP := by rw [Set.mem_singleton_iff.mp hP]; exact integrity
+  serves P hP := by rw [Set.mem_singleton_iff.mp hP]; exact serves _ hV (W.ne_two _ hV)
+
+/-- The flat class: the flat policy alone, at a nonempty population. -/
+abbrev flatAd (V : Type) [Fintype V] [DecidableEq V] (hV : 0 < Fintype.card V) :
+    Valset.Advertisement V :=
+  flatAdWith Seed.ones V hV
+
+/-- Epoch clock `4s/1` for every slot policy; the supported policy is used verbatim, and other
+populations use the flat policy with seed `W`. -/
+def flatCfgWith (W : Seed) (V : Type) [Fintype V] : AsChainShape.AdapterConfig V where
   policies M m :=
     { policy := if h : m = Fintype.card V then
-        cast (congrArg (fun k => Valset.Policy (Fin k)) h.symm) M else policy m
+        cast (congrArg (fun k => Valset.Policy (Fin k)) h.symm) M else policyWith (W.w m)
       decode := Blocks.decodeTxs
       epochOf := fun s => 4 * s / 1
       decode_approved := fun _ => rfl }
   policy_eq M := by simp
   signed _ _ _ _ := False
 
-/-- The useful handoff interval, unit epochs, and the flat class at every nonempty population. -/
-def flatContract (S : Setup) (A : ContractAssumptions S) : DynamicContract S A where
+/-- Epoch clock `4s/1` for every slot policy; the supported policy is used verbatim. -/
+abbrev flatCfg (V : Type) [Fintype V] : AsChainShape.AdapterConfig V := flatCfgWith Seed.ones V
+
+/-- The useful handoff interval, unit epochs, and the flat class with seed `W` at every nonempty
+population. -/
+def flatContractWith (W : Seed) (S : Setup) (A : ContractAssumptions S) : DynamicContract S A where
   service :=
     { epochDuration := 1
       epochDuration_pos := Nat.one_pos
@@ -689,29 +721,39 @@ def flatContract (S : Setup) (A : ContractAssumptions S) : DynamicContract S A w
       adoptionHandoffs := 3
       adoptionHandoffs_ge_three := le_rfl
       adoptionHandoffs_le_three := le_rfl }
-  advertisement V := if hV : 0 < Fintype.card V then some (flatAd V hV) else none
+  advertisement V := if hV : 0 < Fintype.card V then some (flatAdWith W V hV) else none
   serviceBinding V _ _ C hC M hM := by
     by_cases hV : 0 < Fintype.card V
     · simp only [hV, ↓reduceDIte] at hC
       obtain rfl := Option.some.inj hC
       obtain rfl := Set.mem_singleton_iff.mp hM
-      exact ⟨binding _ hV _⟩
+      exact ⟨binding _ hV (W.ne_two _ hV) _⟩
     · simp only [hV, ↓reduceDIte] at hC
       cases hC
 
-/-- The flat class meets every explicit dynamic premise. -/
-theorem flat_premises (S : Setup) (A : ContractAssumptions S) (hV : 0 < Fintype.card V) :
-    DynamicPremises S A V (flatCfg V) (flatAd V hV) (flatContract S A) where
-  advertisement := by simp [flatContract, hV]
+/-- The useful handoff interval, unit epochs, and the flat class at every nonempty population. -/
+abbrev flatContract (S : Setup) (A : ContractAssumptions S) : DynamicContract S A :=
+  flatContractWith Seed.ones S A
+
+/-- The flat class with any seed meets every explicit dynamic premise. -/
+theorem flat_premises_with (W : Seed) (S : Setup) (A : ContractAssumptions S)
+    (hV : 0 < Fintype.card V) :
+    DynamicPremises S A V (flatCfgWith W V) (flatAdWith W V hV) (flatContractWith W S A) where
+  advertisement := by simp [flatContractWith, hV]
   handoff _ := le_rfl
   epoch _ _ _ := rfl
   integrity M hM := by
     obtain rfl := Set.mem_singleton_iff.mp hM
     exact ⟨fun _ _ h => h.elim, fun _ _ h => h.elim, fun _ h => h.elim⟩
 
+/-- The flat class meets every explicit dynamic premise. -/
+theorem flat_premises (S : Setup) (A : ContractAssumptions S) (hV : 0 < Fintype.card V) :
+    DynamicPremises S A V (flatCfg V) (flatAd V hV) (flatContract S A) :=
+  flat_premises_with Seed.ones S A hV
+
 omit [DecidableEq V] in
-theorem flat_monotone (M : Valset.Policy (Valset.Slot V)) (m : Nat) :
-    Monotone ((flatCfg V).policies M m).epochOf :=
+theorem flat_monotone {W : Seed} (M : Valset.Policy (Valset.Slot V)) (m : Nat) :
+    Monotone ((flatCfgWith W V).policies M m).epochOf :=
   fun _ _ h => Nat.div_le_div_right (Nat.mul_le_mul_left 4 h)
 
 /-- At the optimal fractions, five validators give room. -/
