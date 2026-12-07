@@ -28,9 +28,12 @@ finalized block's slot. It reads a slot, not a height. Capture is fork-local to
 the popped handoff state. The handoff block tests the pre-transition installed
 pair; its post-state exposes the rotated pair.
 
-The AC last-cycle/rollover readiness gate is omitted. This is a modelling
-choice, pending owner decision, rather than literal equivalence to the
-Goldilocks reference in `specs/goldilocks/tex/`. The general model choices are
+The AC last-cycle/rollover readiness gate is omitted by design: the dynasty
+rotates when the finalized height advances, without EIP-8453's extra wait
+before rollover. Safety is unaffected, but the timing bounds do not carry over
+to EIP-8453 as is. Rate-limited and EIP-style policies, including this gate,
+belong to a separate policy profile. This is a modelling choice rather than
+literal equivalence to the Goldilocks reference in `specs/goldilocks/tex/`. The general model choices are
 described in `docs/decisions.md`, §“Goldilocks model choices”.
 
 `dualQuorum` requires both previous and current weighted quorums. Finality,
