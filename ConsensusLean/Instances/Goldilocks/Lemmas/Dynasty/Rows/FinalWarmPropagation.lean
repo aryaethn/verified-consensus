@@ -12,6 +12,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHe
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -274,6 +275,78 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
           exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hfa
   exact (hlater x (by omega) le_rfl).2 hux p q ell hp hc hcall (htime.trans ht)
     (htime.le.trans hcut) d pay hd
+
+/-- A warm proposal is extended by every later honest vote before the cutoff.
+The native early-call induction supplies every successor slot. -/
+theorem final_warm_later_votes_extend (Q : FinalQueryAt S A V cfg M)
+    {lo hi : Time} {m s₀ u k : Nat} {top : Prop} {J B : Blk Q.params}
+    {z : Fin (Fintype.card V)}
+    (hdl : hi ≤ Q.deadline)
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}) lo hi m top J)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀)
+    (hwarm : s₀ + 2 * Q.params.k ≤ u)
+    (hls : lo ≤ Q.params.ts s₀)
+    (hub : Q.params.ts (u + 1 : Nat) + Q.params.Δ ≤ hi)
+    (hp : Generic.HonestProposal Q.trace
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) u z k B) :
+    ∀ r, u + 1 ≤ r → ∀ y i e,
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) →
+      AC.VoteAt Q.trace.projAC y i e → Q.trace.time i ≤ hi → e.msg.slot = r →
+      AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
+  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
+    Q.noCollision Q.observationBudget
+  have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
+    (by funext y i pair q root j
+        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
+          Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root j))
+  obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
+  have hd := Q.params.toParams.hΔ
+  have hsu : Q.params.ts s₀ ≤ Q.params.ts u :=
+    (AC.ts_le_iff Q.params).mpr (by have := Q.params.two_le_k; omega)
+  have hg : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u := hm.trans hsu
+  have hgu : AC.gbar Q.gst ≤ Q.params.ts u := by linarith
+  have hUi : Q.params.ts u + Q.params.Δ ≤ hi := by
+    rw [AC.ts_succ] at hub
+    linarith
+  obtain ⟨q, _, ho, ht, _⟩ := final_honest_proposal_source Q hp
+  obtain ⟨-, -, -, hawakeU, -, -, hnrU, hhorizonU⟩ :=
+    final_native_regime Q (hUi.trans hdl)
+  obtain ⟨w, a, ellw, D, hw, hal, hau, hat, ha, hvi, hBD⟩ :=
+    Simulation.projectedTrace_warm_early_viable_call S policy Q.run.2 Q.hn Q.valid
+      Q.noCollision facts crossing (win.mono hls hUi) hhorizonU
+      (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc (hUi.trans hdl)) hnet
+      (fun y j hy hr hj => hnrU y j hy (Compose.projAC_restartAt.mpr hr) hj)
+      hgu (by have := Q.params.two_le_k; omega) hp.slot ho ht hp.honest
+      (hawakeU z _ hp.honest (by linarith) le_rfl)
+  have hbase := Simulation.projectedTrace_warm_next_votes_extend S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision facts crossing (win.mono hls hub)
+    (final_native_regime Q (hub.trans hdl)).2.2.2.2.2.2.2
+    (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc (hub.trans hdl)) hnet
+    hb hboot hawake hf hcs hnr hm hwarm hub hp.slot ho ht hp.designated hp.honest
+  intro r hur y i e hy hv hib he
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  obtain ⟨ell, hc⟩ := hv
+  have hslot := (AC.castAt_specU (hac.upTo (hac.localRun.time_nonneg i)).localRun.toU hy
+    (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)).2.1.symm.trans he
+  change Q.params.slot (Q.trace.time i) = r at hslot
+  have hN : Q.params.ts r ≤ hi := by
+    apply le_trans ?_ hib
+    exact (AC.ts_le_iff_le_slot Q.params (hac.localRun.time_nonneg i) r).mpr
+      (by change (r : Int) ≤ (Q.params.slot (Q.trace.time i) : Int); rw [hslot])
+  have hlater := Simulation.projectedTrace_later_heads_of_early_call S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision hnet hb hboot hawake hf hcs hnr facts crossing
+    (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision)
+    (fun _ _ _ _ hy hc => final_attest_input Q hy hc) win
+    (heldStoreGeometry S policy Q.run.2 Q.hn hi Q.valid Q.noCollision) hhorizon
+    (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc hdl)
+    hg hN (hls.trans (by rw [AC.ts_succ]; linarith)) hBD hw
+    (hls.trans (hsu.trans hal)) (hau.trans hUi) ha hat hvi hbase
+  exact (hlater r hur le_rfl).1 y i e hy ⟨ell, hc⟩ hib he
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
