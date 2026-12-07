@@ -417,7 +417,8 @@ reason = "The native dynasty frontier extracts held rows with honest_row_below_r
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.SelectedAccountable"]
 reason = "The native dynasty run supplies shared-snapshot chain accountability from actual held certificates. Exact source and target module only."
 
@@ -725,7 +726,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFina
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesFinality"]
 reason = "Native finalized-head supplier instantiates the selected replay kernel with native store geometry and actual counted-config budgets."
 
@@ -834,7 +836,8 @@ reason = "Native every-cut persistence reuses the selected viable-head window pr
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowOrder", "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs", "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedEventLaws"]
 reason = "Native left-entry origin composes the shared selected row order and retention definitions without stock replay."
 
@@ -924,7 +927,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProp
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ServiceCarry"]
 reason = "The native proposal-start current optimistic branch reuses the AC-only historical writer carry kernel with native publication, synchrony and catch-up."
 
@@ -975,7 +979,8 @@ reason = "Native proposal receipt and held ancestry instantiate selected frame-w
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.EarlyWitness"]
 reason = "Native viable-head transport uses the frame-window height and top witness without stock FG replay."
 
@@ -983,7 +988,8 @@ reason = "Native viable-head transport uses the frame-window height and top witn
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetNative",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesLocal"]
@@ -3204,7 +3210,8 @@ reason = "Native synchrony and arbitrary-reader relay instantiate the selected f
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes",
@@ -3288,13 +3295,15 @@ reason = "Native same-clock reporting reuses the AC-parametric fast-lock constru
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowService"]
 reason = "Native reset rows reuse handler-parametric signing fields with explicit source and justification safety suppliers, without stock FG replay."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRows"]
 reason = "Native signing-cut justification uniqueness reuses selected accountable safety with actual held-row safety and certificate budgets, without a reset premise."
 
@@ -3322,7 +3331,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Sel
 reason = "Native final coverage transports actual selected anchor steps through held-store replay, without a stock handler execution. Exact source and target modules only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
 reason = "Bounded native high-origin induction reuses selected committee counts and awake transfer service without stock FG replay."
