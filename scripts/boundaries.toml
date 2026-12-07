@@ -3088,7 +3088,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.PopulationBounds",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.CommitteeBounds",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyCommitteeCount"]
 reason = "Native committees reuse the retained-engine count and slot-bound arithmetic without duplicating either proof."
@@ -3399,3 +3400,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVet
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix"]
 reason = "Target-specific no-veto uses synchrony-free held-lock origin provenance and identifies the actual held call frame and AC state."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.RunCommittee"]
+reason = "Native committee faults reuse the protocol-independent selection transport without a stock run map."

@@ -4,7 +4,10 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.O
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.RunCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
@@ -53,16 +56,85 @@ namespace FinalProgress
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
+/-- The native vote committee at an arbitrary observation time. -/
+noncomputable def finalTimeCommittee (Q : FinalQueryAt S A V cfg M) (t : Time) :
+    Finset (Fin (Fintype.card V)) := by
+  classical
+  exact ((voteK S (fun n => (cfg.policies M n).toFGPolicy)
+    Q.run.2).committee (Q.params.slot t)).toFinset
+
+theorem mem_finalTimeCommittee (Q : FinalQueryAt S A V cfg M) (t : Time)
+    (y : Fin (Fintype.card V)) :
+    y ∈ finalTimeCommittee Q t ↔ y ∈
+      (voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2).committee
+        (Q.params.slot t) := by
+  classical
+  simp only [finalTimeCommittee, Set.mem_toFinset]
+
+/-- Reading the native time committee at slot starts recovers the AC dictionary. -/
+theorem dictOfTime_finalTimeCommittee (Q : FinalQueryAt S A V cfg M) :
+    Generic.dictOfTime Q.params (finalTimeCommittee Q) =
+      voteK S (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 := by
+  classical
+  have hslot (s : Nat) : Q.params.slot (Q.params.toParams.slotTime s) = s := by
+    have hts : Q.params.toParams.slotTime s = Q.params.ts s := by
+      rw [Q.params.slotTime_eq]
+      simp [AC.ACParams.ts]
+    rw [hts]
+    exact AC.slot_of_mem _ s le_rfl ((AC.ts_lt_iff _).2 (by push_cast; omega))
+  simp only [Generic.dictOfTime, finalTimeCommittee, Set.coe_toFinset, hslot]
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The native slot dictionary, read at arbitrary times, inherits the actual
+selection's fault bound, including the slot containing GST. -/
+theorem final_time_committee_faults (Q : FinalQueryAt S A V cfg M) {hi : Time}
+    (hdl : hi ≤ Q.deadline) :
+    Generic.CommitteeFaultsUpTo (P := Q.params.toParams) (1 / 2)
+      (finalTimeCommittee Q)
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst hi := by
+  classical
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let cm := finalTimeCommittee Q
+  have hsel (y) (t : Time) (ht : 0 ≤ t) :
+      y ∈ cm t ↔ Q.run.2.key y ∈
+        (Model.sysExternal _ (compiled (AsChainShape.goldilocks S policy)) V).selected
+          Q.run.1 (Q.run.2.key, Q.run.2.sel) t := by
+    rw [mem_finalTimeCommittee]
+    have hs := native_voteK_selection S policy Q.run.2 Q.hn t y
+    have hslot := AC.slot_eq Q.params ht
+    have hslot' : Q.params.slot t = (t / (4 * Q.params.Δ)).toNat := by
+      rw [← hslot, Int.toNat_natCast]
+    rw [hs]
+    rw [← NodeAsChainShape.CanonicalTrace.mem_runCommittee_iff_selected Q.run.2,
+      NodeAsChainShape.CanonicalTrace.runCommittee_eq]
+    have hrole : (Model.protoOf (compiled (AsChainShape.goldilocks S policy))
+        Q.run.1).participationRole t =
+        S.vote.participationKind.map (fun k => ShapeRole.duty (Q.params.slot t) k) := by
+      rw [hslot']
+      rfl
+    rw [hrole]
+    unfold VoteBinding.voteRole
+    rcases S.vote.participationKind with _ | k
+    · simp only [Option.map_none, Finset.mem_univ, iff_true]
+      have hu := NodeAsChainShape.CanonicalTrace.selValid_poll Q.run.2 Q.valid.selValid rfl
+      simp only [hu, Finset.mem_map_equiv, Equiv.symm_apply_apply, Finset.mem_univ]
+    · simp
+  have hcf := Goldilocks.Simulation.committeeFaultsUpTo_of_selection
+    (P := Q.params.toParams) Q.run.2.key hsel
+    (H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt (min t Q.run.2.horizon)})
+    (β := 1 / 2) (fun _ _ => Iff.rfl) Q.healthy.2.2.2
+  intro t d ht hthi hd hdhi hne
+  have h := hcf t d ht (hthi.trans (hdl.trans Q.deadline_bounded)) hd
+    (hdhi.trans (hdl.trans Q.deadline_bounded)) hne
+  change (((↑(cm t) : Set _) ∩
+    {y | Q.run.2.key y ∉ Q.run.2.faultyAt (min d Q.run.2.horizon)}ᶜ).ncard : ℚ) < _ at h
+  simpa only [min_eq_left (hdhi.trans (hdl.trans Q.deadline_bounded))] using h
+
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query supplies cutoff-scoped wakefulness and the origin-window
 network service. Committee data are charged only through the requested cutoff. -/
 theorem final_high_origin_votes_before (Q : FinalQueryAt S A V cfg M)
     {hi : Time} (hdl : hi ≤ Q.deadline)
-    (cm : Time → Finset (Fin (Fintype.card V)))
-    (hK : Compose.Growing.CommitteeFacts Q.trace
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) (Generic.dictOfTime Q.params cm))
-    (hcf : Generic.CommitteeFaultsUpTo (P := Q.params.toParams) (1 / 2) cm
-      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst hi)
     {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
     (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
     (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
@@ -79,6 +151,8 @@ theorem final_high_origin_votes_before (Q : FinalQueryAt S A V cfg M)
   have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
     Q.valid Q.noCollision
   have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hK := native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision
+  rw [← dictOfTime_finalTimeCommittee Q] at hK
   obtain ⟨hb, _, _, hawake, _⟩ := final_native_regime Q hdl
   exact native_high_origin_votes_before S (cfg.policies M) Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget.1 Q.observationBudget Q.gst hi hb
@@ -86,7 +160,8 @@ theorem final_high_origin_votes_before (Q : FinalQueryAt S A V cfg M)
     (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
     (Simulation.projectedTrace_selectedEventLaws S policy Q.run.2 Q.hn Q.valid _ _ _)
     (Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn Q.valid _ _ _)
-    cm (1 / 2) hac hK hcf le_rfl (S.committeeSize_pos _ Q.hn) hawake
+    (finalTimeCommittee Q) (1 / 2) hac hK (final_time_committee_faults Q hdl)
+    le_rfl (S.committeeSize_pos _ Q.hn) hawake
     c hz0 hzb hsnap hq (final_syncACAt Q le_rfl)
 
 set_option backward.isDefEq.respectTransparency false in
