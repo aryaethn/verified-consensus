@@ -152,21 +152,9 @@ between two such events, even for a different node. -/
 theorem noRestart_between_same_time_sends (hv : rho.ExecutionValid)
     {v : V} {a b : Nat} {t : Time} (ha : rho.SendsAt v a t) (hb : rho.SendsAt v b t)
     {j : Nat} (haj : a ≤ j) (hjb : j < b) (w : V) (u : Time) :
-    rho.events[j]? ≠ some (.restart w u) := by
-  intro hr
-  have haj' : a < j := by
-    rcases haj.lt_or_eq with h | rfl
-    · exact h
-    · rcases ha with ha | ⟨o, ha⟩ <;> rw [hr] at ha <;> cases ha
-  have hle : u ≤ t := by
-    rcases hb with hb | ⟨o, hb⟩ <;>
-      rcases keyLe_of_lt S rho hv hr hb hjb with h | h
-    all_goals first | exact h.le | exact h.1.le
-  rcases ha with ha | ⟨o, ha⟩ <;>
-    rcases keyLe_of_lt S rho hv ha hr haj' with h | h
-  all_goals first
-    | exact (not_lt_of_ge hle) h
-    | simpa only [Model.Event.phase, Nat.reduceLeDiff] using h.2
+    rho.events[j]? ≠ some (.restart w u) :=
+  Goldilocks.NodeAsChainShape.CanonicalTrace.noRestart_between_same_time_sends
+    rho hv ha hb haj hjb w u
 
 /-- Every non-restart AC cut lies in a sending engine event of the same node and time.
 This is interval transport only; it does not assume the publication supplier. -/

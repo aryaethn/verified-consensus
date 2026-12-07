@@ -3,6 +3,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Outbox
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteQueueStamp
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
@@ -36,11 +37,8 @@ private def QueuedInPool (st : State sp binding) : Prop :=
   ∀ tv ∈ st.voteForwards, tv.2.1 ∈ st.node.ac.pool tv.2.1.slot
 
 private theorem apply_queuedInPool (st : State sp binding) origin r (h : QueuedInPool st)
-    (hg : ∀ σ, st.node.ac.pool σ ⊆ r.1.ac.pool σ) : QueuedInPool (apply st origin r) := by
-  intro tv htv
-  by_cases hold : tv ∈ st.voteForwards
-  · exact hg _ (h tv hold)
-  · exact (apply_voteForward_fresh st origin r tv.1 tv.2.1 tv.2.2 htv hold).2.2
+    (hg : ∀ σ, st.node.ac.pool σ ⊆ r.1.ac.pool σ) : QueuedInPool (apply st origin r) :=
+  votePool_apply st origin r h hg
 
 private theorem block_queuedInPool (st : State sp binding) (B : Blk sp) (h : QueuedInPool st) :
     QueuedInPool (apply st none (Node.onBlock st.self st.node st.now B)) := by
