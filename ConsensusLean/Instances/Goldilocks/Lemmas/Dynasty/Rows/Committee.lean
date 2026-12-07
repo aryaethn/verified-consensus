@@ -54,9 +54,9 @@ theorem projectedTrace_committeeFacts (hv : rho.ExecutionValid)
 theorem native_committeeFacts (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision) :
     Compose.Growing.CommitteeFacts (projectedTrace S P rho hn)
       (fun t => {y | rho.key y ∉ rho.faultyAt t}) (voteK S P rho) := by
-  apply projectedTrace_committeeFacts S P rho hn hv
   have hr := (projectedTrace_acRun S P rho hn hv rfl hcol).localRun
-  rwa [projectedTrace_projAC] at hr
+  rw [projectedTrace_projAC] at hr
+  exact projectedTrace_committeeFacts S P rho hn hv hr
 
 end Consensus.Goldilocks.Dynasty
 end
