@@ -14,7 +14,7 @@ namespace Consensus.Goldilocks.Compose.Growing
 
 open AC (ACParams Payload Vote)
 
-variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
+variable {sp : ACParams}
   {law : OnBlockLaw sp.toParams (Payload sp.n)}
   {labels : RunTrace.EventLabels (goldilocksNode sp)} {horizon : Time}
   {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)} {proposer : Nat → Fin sp.n}
@@ -23,7 +23,7 @@ variable {sp : ACParams} {ι : Type} {Kfg : QuorumFamily ι sp.n}
 
 /-- Vote conclusions refer to historical honest casts, not later observations. -/
 structure OutageVoteInvWith
-    (D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini) (i : Nat) : Prop where
+    (D : OutageLockPremisesWith law labels horizon tr H proposer dg ini) (i : Nat) : Prop where
   votes : ∀ x k, k < i → ∀ e, HVoteAt tr H x k e → D.σ < e.msg.slot →
     e.msg.slot ≤ D.j₀ + sp.k → (tr.time k ≤ D.b₀ ∨ x ∈ D.A₀) →
     AC.VoteExtends (tr.HonestBlocksAt H) e.msg D.P
@@ -32,7 +32,7 @@ structure OutageVoteInvWith
 
 /-- The selected outage induction keeps every state observation within the horizon. -/
 structure OutageLockInvWith
-    (D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini) (i : Nat) : Prop
+    (D : OutageLockPremisesWith law labels horizon tr H proposer dg ini) (i : Nat) : Prop
     extends OutageVoteInvWith D i where
   results : ∀ y k, k < i → y ∈ H (tr.time k) → ∀ m C CV,
     AC.ResultAt tr.projAC y k m C CV → (m ≤ D.j₀ ∨ D.r ≤ m) →
@@ -66,7 +66,7 @@ structure OutageLockInvWith
 
 namespace OutageLockInvWith
 
-variable {D : OutageLockPremisesWith Kfg law labels horizon tr H proposer dg ini} {i : Nat}
+variable {D : OutageLockPremisesWith law labels horizon tr H proposer dg ini} {i : Nat}
 
 /-- A call supplies the horizon bound when reading the caches at its own cut. -/
 theorem caches_at_call (hinv : OutageLockInvWith D i) {y : Fin sp.n} {k : Nat}
