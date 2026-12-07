@@ -408,6 +408,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Nativ
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFloorTransport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockInterval
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReleaseGap
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
@@ -457,6 +458,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedAttestationSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockInput
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockOrigin
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedBlockValidity
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCalendarActions
@@ -489,6 +491,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLaw
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedMessageOrigin
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedOwnAcceptance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedOwnBlock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedOwnOrder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPayload
@@ -499,6 +502,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedPrivateCoverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReaderCarrier
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReceiptShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRelay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReportOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRestart
@@ -507,6 +511,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRunInit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRunPhase
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSegments
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSelectedEvents
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSignSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls

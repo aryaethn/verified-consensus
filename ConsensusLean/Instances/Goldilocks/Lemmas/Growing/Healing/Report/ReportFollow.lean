@@ -254,83 +254,45 @@ theorem toFG_later_proposal_head_after_at
     (AC.ts_le_iff sp).2 (by exact_mod_cast hpq)
   have hk := sp.two_le_k
   have hU := Compose.Growing.honestBlocksAt_coherent hrun hnc
-  obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, hRA⟩ | ⟨hfb, hslow⟩
-    := Healing.Growing.toFG_fast_candidate_origin_at hrun hnc hy hto
+  have hac := Compose.Growing.goldilocks_ac_projection_from hrun hnc
+  obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, hRA⟩ | hsource
+    := Healing.Growing.toFG_write_or_finalized_origin_atWith hac hy hto
   swap
-  · obtain ⟨Dd, _, _, hRdeep⟩ := hfb
+  · have hRs := Compose.Growing.frame_slot_le_at hrun hnc hy hto.1 R
+      (AC.toFG_mem_frame hto.2.2)
+    have hPRs := (Anc.slot_le hU hPR).1
     have hi0 := hrun.time_nonneg i
-    have hr := Compose.Growing.acRun_upTo hrun hnc hi0
-    obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hy hto.1
-    by_cases hanc : AC.highestLiveLock sp (tr.projAC.state y i).locks ell.frame (tr.time i) = none
-    · have hRF : Anc (tr.HonestBlocksAt H) R (tr.state y i).fg.F := by
-        have h := hRdeep.2.1
-        simp only [AC.getAnchor, hanc, Option.getD_none] at h
-        have hFe : ell.frame.F = (tr.state y i).fg.F := by
-          rw [Compose.Growing.frame_of_projAC_at hrun hy hto.1, Node.frame_eq, Store.toFrame_F]
-        rw [← hFe]
-        exact h.mono hΦU
+    rcases hsource with hRF | ⟨k, hki, j, D', hyk, hslow, hslot, hRD⟩
+    · rw [Compose.Growing.frame_of_projAC_at hrun hy hto.1, Node.frame_eq,
+        Store.toFrame_F] at hRF
       have hchi : tr.time c ≤ sp.ts N + sp.Δ := by
         rw [hti]; linarith only [hts hrN, sp.toParams.hΔ]
-      have hilo : sp.ts s₀ ≤ tr.time i := by
-        have hRs := Compose.Growing.frame_slot_le_at hrun hnc hy hto.1 R hRdeep.1.1
-        have hPRs := (Anc.slot_le hU hPR).1
-        have hsi := (AC.ts_le_iff_le_slot sp hi0 (s₀ : Int)).2 (by omega)
-        exact hsi
+      have hilo : sp.ts s₀ ≤ tr.time i :=
+        (AC.ts_le_iff_le_slot sp hi0 (s₀ : Int)).2 (by omega)
       have hclo : sp.ts s₀ ≤ tr.time c := by rw [hti]; exact hilo.trans ht.le
       exact hRF.trans (F_anc_proposal_head_at hframe hrun hnc hy hz
         (sp.toParams.fg.faults_lt_quorum_margin (hf (max (tr.time i) (tr.time c))
           (hi0.trans (le_max_left _ _)) ((max_le hihi hchi).trans hmb)))
         hilo hihi hclo hchi hcp hcall hti hd)
-    obtain ⟨A, hanc⟩ := Option.ne_none_iff_exists'.mp hanc
-    simp only [AC.getAnchor, hanc, Option.getD_some] at hRdeep
-    obtain ⟨hRv, hRA, -, -⟩ := hRdeep
-    obtain ⟨hAt, l, hl, hlA⟩ := (AC.deepest_mem hanc).1
-    have hlf := hslow A hanc l hl hlA
-    have hstate := Compose.Growing.projAC_upTo_state hrun (y := y) (le_refl (tr.time i))
-    have hwf : AC.LocksWF sp (tr.projAC.state y i).locks := by
-      have h := AC.locksWF_state hr.localRun hr.vstart hy i
-      rwa [hstate] at h
-    have hslot := hwf.slot_le_of_live hl
-    obtain ⟨l₀, hl₀, B₀, hB₀, hB₀r, -, rfl⟩ := hl
-    change sp.slot (tr.time i) ≤ l₀.slot + sp.k at hslot
-    change l₀.fast = false at hlf
-    obtain ⟨k, hki, D', ⟨ℓu, C, hu, hC, hD'⟩, L, hL, hLr, hLD⟩ :=
-      AC.slow_lock_provenance hr.localRun hr.vstart hy i l₀ (hstate.symm ▸ hl₀) hlf
-    obtain ⟨hkt, hu⟩ := (AC.upTo_updateAt hrun.time_mono).1 hu
-    change tr.time k ≤ tr.time i at hkt
-    have hs : (tr.projAC.upTo (tr.time i)).state y k = tr.projAC.state y k :=
-      Trace.upTo_state _ y fun _ hq => (hrun.time_mono hq.le).trans hkt
-    rw [hs] at hC hD'
-    rw [Trace.upTo_time] at hD'
-    have hsub := RunTrace.honestBlocks_upTo_subset (H := H) hrun.time_mono hi0
-    obtain rfl : A = ell.frame.viableAncestor B₀ :=
-      hΦ.coherent.1 hAt (AC.viableAncestor_anc hΦ hB₀).1 hlA.symm
-    obtain rfl : B₀ = L := hU.1 (hΦU hB₀) (hsub hL) (hB₀r.trans hLr.symm)
-    have hRD : Anc (tr.HonestBlocksAt H) R D' :=
-      (Anc.mono hΦU (hRA.trans (AC.viableAncestor_anc hΦ hB₀).2)).trans (hLD.mono hsub)
-    have hPR' := (Anc.slot_le hU hPR).1
-    have hRs := Compose.Growing.frame_slot_le_at hrun hnc hy hto.1 R hRv.1
-    have hsr : l₀.slot + 2 ≤ r := by
+    obtain ⟨ℓu, C, hu, hC, hD'⟩ := hslow
+    have hkt := hrun.time_mono hki.le
+    have hsr : j + 2 ≤ r := by
       by_contra hn
-      have hlo := hts (show r ≤ l₀.slot + 1 by omega)
-      have hstep := AC.ts_succ l₀.slot (sp := sp)
-      have hwrite : tr.time k = sp.ts l₀.slot + 6 * sp.Δ := hu.2.2.1
+      have hlo := hts (show r ≤ j + 1 by omega)
+      have hstep := AC.ts_succ j (sp := sp)
+      have hwrite : tr.time k = sp.ts j + 6 * sp.Δ := hu.2.2.1
       push_cast at hstep hlo
       linarith only [hlo, hstep, hwrite, hkt, ht, sp.toParams.hΔ]
     exact hRD.trans ((Healing.PU.regular_later_heads_at hframe hrun hnc hsvc hawake hf hcatch
-      hnr (s := l₀.slot) (by omega) (by omega) (by omega) hm (by omega) hmb
-      (hrun.antitone hkt hy) (Or.inr ⟨ℓu, C, hu, hC, hD'⟩) hK r (by omega) hrN).2 hsr
+      hnr (s := j) (by omega) (by omega) (by omega) hm (by omega) hmb
+      hyk (Or.inr ⟨ℓu, C, hu, hC, hD'⟩) hK r (by omega) hrN).2 hsr
       z c ellp hz hcp hcall hti d pay hd)
-  have hac := Compose.Growing.goldilocks_ac_projection_from hrun hnc
   have hr := hac.upTo (hrun.time_nonneg a)
   have ha' := (Trace.upTo_callAt tr.projAC).mpr ⟨le_rfl, ha⟩
   have hW := AC.frameIn_of_callAt hr.localRun hya ha'
   have hAD := (AC.viableAncestor_anc hW.1 hD).2.mono hW.2
   have hRD := hRA.trans hAD
   have hatime := hrun.time_mono hai.le
-  have hfast' := (AC.upTo_fastLockAt (d := tr.time a) hrun.time_mono).mpr ⟨le_rfl, hfast⟩
-  have hfast'' : AC.FastLockAt (tr.upTo (tr.time a)).projAC y a j D CV := by
-    simpa only [RunTrace.upTo_projAC] using hfast'
   have hjtime : sp.ts j ≤ tr.time a := by
     rcases hfast with ⟨_, _, hu, _⟩ | ⟨_, _, _, hs, _⟩
     · have he : tr.time a = sp.ts j + 6 * sp.Δ := hu.2.2.1
@@ -352,11 +314,8 @@ theorem toFG_later_proposal_head_after_at
       · have hs' : sp.slot (tr.time a) = j := hs
         omega
     exact hts (by omega)
-  have hDj := Healing.fast_selection_slot_le (hrun.upTo (hrun.time_nonneg a)) (hnc.upTo _)
-    (by
-      rw [RunTrace.upTo_projAC]
-      exact AC.CommitteePAt.upTo hrun.time_mono hrun.antitone hK.facts.hP _)
-    hya hfast'' (hK.cs2 j (by linarith only [hm, hs₀j, sp.toParams.hΔ])
+  have hDj := Healing.Growing.fast_selection_slot_le_atWith hac hK.facts.hP
+    hya hfast (hK.cs2 j (by linarith only [hm, hs₀j, sp.toParams.hΔ])
       (hjtime.trans (hatime.trans (hihi.trans hmb)))
       (tr.time a) (hrun.time_nonneg a) (hatime.trans (hihi.trans hmb)))
   have hjlo : u ≤ j := by omega

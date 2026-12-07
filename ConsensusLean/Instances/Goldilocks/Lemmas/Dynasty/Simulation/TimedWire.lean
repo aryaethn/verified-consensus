@@ -267,11 +267,9 @@ private theorem att_group_call
         | restart v u => simp [he] at hq
         | tick v u =>
           simp only [he] at hq
-          rw [← hq.2.1]
           exact att_tag_call S hn hq.2.2.2.2
         | deliver v o u =>
           simp only [he] at hq
-          rw [← hq.2.1]
           exact att_tag_call S hn hq.2.2.2
     · have hne := hg.1
       rw [nativeEventLabels_nonTick S P rho hn _ proposer dg y j t _

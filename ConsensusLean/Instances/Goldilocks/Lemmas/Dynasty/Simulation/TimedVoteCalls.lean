@@ -120,42 +120,26 @@ theorem nativeACTrace_slot_vote_in_early_group (hv : rho.ExecutionValid)
   have hpublic : (S.params (pubOf E) hn).toParams.IsPublic
       ((S.params (pubOf E) hn).ts s) := by
     exact ⟨4 * (s : Int), by simp only [AC.ACParams.ts]; ring⟩
-  obtain ⟨i, e, he, hj, htime, hphase, hilen⟩ := nativeTrace_group_phase S P rho hn
+  obtain ⟨i, off, e, he, hj, htime, hphase, hilen⟩ := nativeTrace_group_phase S P rho hn
     (projectedTrace S P rho hn) (projectedTrace_node S P rho hn)
     (projectedTrace_time S P rho hn) (projectedTrace_event S P rho hn)
     (projectedTrace_pos S P rho hn) (projectedTrace_label S P rho hn)
     proposer dg hv hpublic hg.1
-  obtain ⟨b, eb, hb, hjb, _, hls⟩ := nativeTrace_group_origin S P rho hn
-    (projectedTrace S P rho hn) (projectedTrace_node S P rho hn)
-    (projectedTrace_event S P rho hn) (projectedTrace_pos S P rho hn)
-    (projectedTrace_label S P rho hn) _ hg.1
-  have hblen : 0 < (nativeEventAddresses S P rho hn b).length := by
-    have hne := hg.1.1
-    rw [hls] at hne
-    rw [nativeEventAddresses_length S P rho hn hb]
-    simpa only [List.length_map] using List.length_pos_iff.mpr hne
+  have hoff : off < (timedCutsAt S P rho hn e.node i).length := by
+    rwa [nativeEventAddresses_length S P rho hn he] at hilen
+  have hfirst := nativeTrace_at S P rho hn he (List.getElem?_eq_getElem hoff)
   have hcn := (nativeACTrace_callAt S P rho hn y k l).mp hc.1
   obtain ⟨a, q, ea, ha, hq, hk, _⟩ := nativeTrace_origin S P rho hn hcn.2
   have hai : a = i := by
-    have hbi : b = i := by
-      exact nativeCutMap_unique_nonempty S P rho hn hblen hilen (hjb.symm.trans hj)
-    subst b
-    cases he.symm.trans hb
-    have hz := List.length_pos_iff.mpr hg.1.1
     have hlo := hg.2.1
     have hhi := hg.2.2
     have hgidx := (hg.1.2.1 (k - j) (by omega)).2.2.1
     rw [Nat.add_sub_cancel' hg.2.1] at hgidx
     rw [projectedTrace_event, projectedTrace_event] at hgidx
-    have hstart : (nativeTrace S P rho hn).event j = i := by
-      have hilen : 0 < (timedCutsAt S P rho hn e.node i).length := by
-        rwa [nativeEventAddresses_length S P rho hn he] at hblen
-      have hfirst := nativeTrace_at S P rho hn he (List.getElem?_eq_getElem hilen)
-      rw [hj]
-      simpa only [Nat.add_zero] using hfirst.2.2.1
     have hcur := (nativeTrace_at S P rho hn ha hq).2.2.1
     rw [← hk] at hcur
-    exact hcur.symm.trans (hgidx.trans hstart)
+    rw [hj, hfirst.2.2.1, hcur] at hgidx
+    exact (Nat.pair_eq_pair.mp hgidx).1
   subst a
   cases he.symm.trans ha
   have hkey : e.node = rho.key y := by
@@ -178,6 +162,13 @@ theorem nativeACTrace_slot_vote_in_early_group (hv : rho.ExecutionValid)
     change v = rho.key y at hkey
     change t = _ at htime
     subst v t
+    have hoffzero : off = 0 := by
+      have hpos := (hg.1.2.1 0 (List.length_pos_iff.mpr hg.1.1)).2.2.2.1
+      simp only [Nat.add_zero, projectedTrace_pos] at hpos
+      rw [hj, hfirst.2.2.2.1, nativeSegmentStart_eq, he] at hpos
+      simpa only [hpublic, ↓reduceIte, Nat.sub_zero] using hpos
+    subst off
+    simp only [Nat.add_zero] at hj
     dsimp only [Model.Event.node] at hq
     rw [timedCutsAt_tick S P rho hn _ i _ he] at hq
     obtain ⟨c, hm, heq⟩ := List.mem_map.mp (List.mem_of_getElem? hq)
