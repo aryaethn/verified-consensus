@@ -495,5 +495,31 @@ theorem final_acquired_report_row (Q : FinalQueryAt S A V cfg M)
     hna hi hR (hlo.trans hbi) (hit.trans hgap) hit (hit.trans_lt hbefore)
     hBC hfloor hroot hp hc hdelivery hkb hvk hBk hCk hCP hBP heq
 
+/-- A report above a held anchor is above the anchor's actual self-entry.
+Report acquisition remains separate from this entry transport. -/
+theorem final_report_entry_ancestry (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {k : Nat} {t : Time} {B R : Blk Q.params}
+    (ht : 0 ≤ t) (hb : t ≤ Q.deadline)
+    (hle : ∀ q < k, Q.trace.time q ≤ t)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
+    (hB : B ∈ (Q.trace.state y k).fg.tree)
+    (hBR : Anc (Q.trace.HonestBlocksAt
+      (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) B R) :
+    ∃ T ∈ (Q.trace.state y k).fg.tree,
+      T.root = ((Q.trace.state y k).fg.σ B.root).Th ∧
+      (Q.trace.state y k).fg.Anc T B ∧
+      ((Q.trace.state y k).fg.σ T.root).h = ((Q.trace.state y k).fg.σ B.root).h ∧
+      ((Q.trace.state y k).fg.σ T.root).Th = T.root ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u})) T R := by
+  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+    Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  obtain ⟨⟨T, hT, hroot, hTB, hh, hTh⟩, _⟩ := G.entry y k t ht hb hle hy B hB
+  have sub : (Q.trace.state y k).fg.tree ⊆ Q.trace.HonestBlocksAt
+      (fun u => {x | Q.run.2.key x ∉ Q.run.2.faultyAt u}) := by
+    intro C hC
+    exact ⟨y, k, t, ht, hle, hy, hC⟩
+  exact ⟨T, hT, hroot, hTB, hh, hTh.trans hroot.symm, (hTB.mono sub).trans hBR⟩
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
