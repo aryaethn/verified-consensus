@@ -306,6 +306,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DutyProposa
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalAnchors
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers
@@ -977,6 +978,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Fa
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FamilyMembers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FrameWitness
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Frontier
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FrontierCompare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.LiftFrame
@@ -991,10 +993,13 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Se
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Transfer
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.TransferFirst
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.TransferLater
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.TransferLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Viability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.VoteFrozen
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.VotesBelow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Compare
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs

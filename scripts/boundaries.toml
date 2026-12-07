@@ -260,7 +260,9 @@ reason = "The stock selected-quorum instance retains actual replay-backed counti
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftReplay", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum"]
 reason = "The dynasty instance supplies generic selected crossing and primitive cache facts from native held certificates. Exact source and target modules only."
 
@@ -274,17 +276,21 @@ reason = "The native dynasty trace supplies shared bounded honest held-store geo
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftReplay", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo"]
 reason = "Projected replay and primitive sleepy facts reuse generic projection and truncation transport (RunTrace.upTo_projFG). Exact source and target modules only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds"]
 reason = "The native dynasty frontier extracts held rows with honest_row_below_replay_with from actual selected replay. Exact source and target module only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Viability"]
 reason = "Native ancestor replay discharges the actual crossing rows of the shared bounded held-read viability kernel. Exact source and target module only."
 
@@ -462,14 +468,16 @@ reason = "Native committees reuse the retained-engine count and slot-bound arith
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves"]
 reason = "Native report-to-vote latency and held-row source provenance reuse generic selected execution leaves without stock replay. Exact source and target modules only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee",
@@ -484,9 +492,16 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
 reason = "Native frozen vote frames retain selected quorum, prefix transport and honest row replay. Exact inherited source and target modules only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FrameWitness"]
 reason = "Native row certificates and source labels discharge the shared frozen vote-frame kernel on the original trace. Exact source and target module only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Healed",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Frontier"]
+reason = "The native genesis frontier composes the selected finite-frontier induction over the unchanged healed-family vocabulary."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy"]
