@@ -1125,7 +1125,7 @@ private theorem native_admission_service (hv : rho.ExecutionValid)
 /-- An actual native acceptance publishes its own carrier and PSync services
 that carrier at the reader's restart-aware deadline. The source universe is
 post-event, so same-event block recording is included. -/
-private theorem acceptance_service_before_reader (hv : rho.ExecutionValid)
+theorem acceptance_service_before_reader (hv : rho.ExecutionValid)
     {g : Time} (hnet : rho.log.PSync rho.point g)
     {x y : Fin (Fintype.card V)} {i j : Nat}
     {B : Blk (S.params (pubOf E) hn)}
