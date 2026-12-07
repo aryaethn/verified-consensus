@@ -584,6 +584,12 @@ discharging its proposal-held and no-earlier-optimistic inputs natively. Exact s
 only."""
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageWindow"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.ContractTimes",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Window"]
+reason = "The native outage window reads the contract's outage times in node units (goldilocksContract_outage_times) and the shared window arithmetic (outage_window_numbers, outageRestoredLabel_spec, outage_slot_in_lookBack). Exact source and target modules only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageCrossing",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchors"]
