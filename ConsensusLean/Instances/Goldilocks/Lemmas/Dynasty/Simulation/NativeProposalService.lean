@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ProposalCore
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.DrivenProposal
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.HeadLock
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.CatchProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
@@ -17,6 +19,69 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
   (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
   (hn : 1 ≤ Fintype.card V)
+
+/-- A native cast's head is an actual held block with a prior receipt, unless
+it is genesis. The signer is only required honest at its actual cast clock. -/
+theorem projectedTrace_cast_head_receipt
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {x : Fin (Fintype.card V)} {i : Nat}
+    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : AC.CastAt (projectedTrace S P rho hn).projAC x i ell e) :
+    ∃ B ∈ ell.frame.tree, B.root = e.msg.head ∧
+      (B.root = (S.params (pubOf E) hn).genesisRoot ∨
+        ∃ k ≤ i, (projectedTrace S P rho hn).projAC.AcceptAt x k B) := by
+  let tr := projectedTrace S P rho hn
+  have hac := Dynasty.projectedTrace_acRun S P rho hn hv rfl hcol
+  have hr := hac.upTo (hac.localRun.time_nonneg i)
+  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+  have hPhi := (AC.frameIn_of_callAt hr.localRun hx hc'.1).1
+  obtain ⟨B, hB, hBr, _⟩ := AC.castAt_head_anc hr.localRun hx hc'
+    (C := ell.frame.F) (Or.inr rfl)
+    (fun L hL => AC.compatible_F hPhi hL.1) .refl
+  refine ⟨B, hB, hBr, ?_⟩
+  by_cases hg : B.root = (S.params (pubOf E) hn).genesisRoot
+  · exact Or.inl hg
+  · right
+    have hheld : B ∈ ((nativeTrace S P rho hn).state x i).fg.tree := by
+      rw [nativeACTrace_frame_eq S P rho hn
+        (by simpa only [← projectedTrace_projAC] using hc.1)] at hB
+      exact hB.1
+    obtain ⟨k, hki, hk⟩ := nativeTrace_held_origin S P rho hn x i hheld hg
+    have hk' := (projectedTrace_callAt S P rho hn _ _ _).mpr hk
+    exact ⟨k + 1, hki, (projected_accept_ac_next S P rho hn hk').1⟩
+
+/-- A deadline cast supplies the early historical head receipt needed by the
+proposal-held service. The receipt is earlier than the strict two-delay cut. -/
+theorem projectedTrace_vote_head_early_receipt
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {x : Fin (Fintype.card V)} {i m : Nat}
+    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : AC.CastAt (projectedTrace S P rho hn).projAC x i ell e)
+    (hes : e.msg.slot = m) :
+    ∃ B ∈ ell.frame.tree, B.root = e.msg.head ∧
+      (B.root = (S.params (pubOf E) hn).genesisRoot ∨
+        ∃ k ≤ i, rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time k) ∧
+          (projectedTrace S P rho hn).projAC.AcceptAt x k B ∧
+          (projectedTrace S P rho hn).time k <
+            (S.params (pubOf E) hn).ts m + 2 * (S.params (pubOf E) hn).Δ) := by
+  have hac := Dynasty.projectedTrace_acRun S P rho hn hv rfl hcol
+  obtain ⟨B, hB, hBr, hg | ⟨k, hki, hk⟩⟩ :=
+    projectedTrace_cast_head_receipt S P rho hn hv hcol hx hc
+  · exact ⟨B, hB, hBr, Or.inl hg⟩
+  · have hr := hac.upTo (hac.localRun.time_nonneg i)
+    have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
+    have hslot := (AC.castAt_specU hr.localRun.toU hx hc').2.1
+    have hit := AC.vote_time_leU hr.localRun.toU hx ⟨ell, hc'⟩
+    change (projectedTrace S P rho hn).time i ≤ _ at hit
+    rw [← hslot, hes] at hit
+    have hkt := hac.localRun.time_mono hki
+    change (projectedTrace S P rho hn).time k ≤ (projectedTrace S P rho hn).time i at hkt
+    have hΔ := (S.params (pubOf E) hn).toParams.hΔ
+    exact ⟨B, hB, hBr, Or.inr ⟨k, hki, hac.localRun.antitone hkt hx, hk, by linarith⟩⟩
 
 /-- Native catch-up retains the historical block universe at the actual AC
 reader, rather than replacing it with the reader's static honest prefix. -/
