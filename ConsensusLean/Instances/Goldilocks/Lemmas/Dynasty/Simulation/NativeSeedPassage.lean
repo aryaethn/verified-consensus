@@ -475,5 +475,182 @@ theorem final_high_finalized_below_proposal_head (Q : FinalQueryAt S A V cfg M) 
   exact hFC.trans (final_healed_member_below_proposal_head Q hcover ha hqa hp hR
     hc hcall hd hti hib (final_healed_member_before_of_time Q hwi hib hC) hl)
 
+set_option backward.isDefEq.respectTransparency false in
+/-- Every high native report passes a later post-drain proposal. The quarantine
+arm uses its high origin; after quarantine the actual report is below a prior
+healed lock or is the finalized fallback. No warm frame window is required. -/
+theorem final_report_parent_ancestry (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.HighSourceCover Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a)
+    {z : Fin (Fintype.card V)} {r : Nat} {C : Blk Q.params}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)))
+    (hrep : Generic.ReportAt Q.trace z r C)
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state z r).fg.σ C.root).h)
+    {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat} {X : Blk Q.params}
+    (hpX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X)
+    (htq : Q.trace.time (q + 1) = Q.params.ts x)
+    (hrx : Q.trace.time r < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline)
+    (hg : AC.gbar Q.gst ≤ Q.params.ts x)
+    (hR : Healing.drainTime Q.params a ≤ Q.params.ts x) :
+    let st := ((Simulation.nativeTrace S
+      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
+    ∀ pr, X.parent = some pr →
+      ∃ P ∈ st.toStore.tree, P.root = pr ∧ C ∈ st.toStore.tree ∧ st.toStore.Anc C P := by
+  classical
+  by_cases hqr : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst (Q.trace.time r)
+  · exact final_high_report_parent_ancestry Q (Or.inr hcover) hz hrep hhigh hqr
+      hpX ho htq hrx hxd
+  have hr := Simulation.projectedTrace_goldilocksRun S _ Q.run.2 Q.hn Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S _ Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hzr : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) :=
+    fun hf => hz (Q.run.2.faultyAt_mono (le_max_right _ _) hf)
+  have hdrain : Healing.drainTime Q.params a ≤ Q.trace.time r := by
+    have hnot := hqr
+    simp only [Healing.Growing.ResetPremisesUpTo.InQuarantine, not_forall] at hnot
+    obtain ⟨D, hD, hDt⟩ := hnot
+    have := hcover.drain_le D hD
+    linarith [not_le.mp hDt, Q.params.toParams.hΔ]
+  obtain ⟨ell, hc, hcall, hout⟩ := hrep
+  have hto : AC.ToFGAt Q.trace.projAC z r ell C := by
+    refine ⟨Compose.projAC_callAt.mpr hc, hcall, ?_⟩
+    rw [Generic.selected_ac_state_at hr.toLocalRun (hr.time_nonneg r)
+      (fun j hj => hr.time_mono hj.le) hzr]
+    exact hout
+  have hsplit := final_report_healed_member_or_finalized Q hzr (hrx.le.trans hxd) hdrain hto
+  apply final_warm_parent_ancestry Q hpX ho htq
+  intro ellp d pay hcp hproposal hd
+  obtain ⟨_, _, _, _, _, _, htime, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
+  have ht : Q.trace.time q = Q.params.ts x := htime.trans htq
+  have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time q) := by
+    rw [ht]
+    intro hf
+    apply hpX.honest
+    exact Q.run.2.faultyAt_mono
+      (by change Q.params.ts x ≤ Q.params.toParams.slotTime x + Q.params.Δ
+          rw [Q.params.slotTime_eq]
+          exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
+  have hrq : r < q := lt_of_not_ge fun h => (hr.time_mono h).not_gt (hrx.trans_eq ht.symm)
+  rcases hsplit with ⟨D, s, hmember, hCD⟩ | ⟨rfl, hng⟩
+  · obtain ⟨_, _, _, _, _, hfrac, _, _⟩ := final_native_regime Q (le_refl Q.deadline)
+    have label {v : Fin (Fintype.card V)} {w s : Nat}
+        (hv : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time w))
+        (hw : w < r) (he : Q.trace.time w = Q.params.ts s + 6 * Q.params.Δ ∨
+          ∃ O OV, AC.OptimisticLockAt Q.trace.projAC v w s O OV) : s < x := by
+      apply native_label_lt_at_proposal S (cfg.policies M) Q.run Q.hn Q.valid
+        (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn)
+        (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot) _ hac
+        (native_committeeFacts S _ Q.run.2 Q.hn Q.valid Q.noCollision)
+        hfrac hcp hproposal ht hg (ht ▸ hxd) hv (hw.trans hrq)
+      exact he
+    have hs : s < x := by
+      rcases Healing.Growing.healedMemberBefore_iff.mp hmember with
+        ⟨_, v, w, CV, hw, hv, _, he⟩ | ⟨_, v, w, hw, hv, _, he⟩ | ⟨v, w, hw, _, he⟩
+      · rcases he with ⟨ell', hu, _⟩ | hop
+        · exact label hv hw (Or.inl hu.2.2.1)
+        · exact label hv hw (Or.inr ⟨D, CV, hop⟩)
+      · rcases he with ⟨CV, hf | hop⟩ | ⟨ell', O, hu, hO, hD⟩
+        · obtain ⟨ell', O, hu, _⟩ := hf
+          exact label hv hw (Or.inl hu.2.2.1)
+        · exact label hv hw (Or.inr ⟨D, CV, hop⟩)
+        · exact label hv hw (Or.inl hu.2.2.1)
+      · obtain ⟨hv, _, ⟨CV, ell', O, _, hf, _⟩, _⟩ := he
+        rcases hf with ⟨ell'', B, hu, _⟩ | hop
+        · exact label (hr.antitone (le_max_right _ _) hv) hw (Or.inl hu.2.2.1)
+        · exact label (hr.antitone (le_max_right _ _) hv) hw (Or.inr ⟨O, CV, hop⟩)
+    exact hCD.trans (final_healed_member_below_proposal_head Q hcover ha hqa hp hR
+      hcp hproposal hd ht (ht ▸ hxd) (hmember.mono hrq.le) hs)
+  · exact final_high_finalized_below_proposal_head Q hcover ha hqa hzr hp hqr hng hhigh
+      hcp hproposal hd ht (ht ▸ hxd) (hrx.trans_eq ht.symm) hg hR
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A higher report forces strict growth at the actual native parent, under
+the deadline cover rather than a warm frame window. -/
+theorem final_seed_parent_above_report_of_cover (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.HighSourceCover Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hqa : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst a)
+    {z : Fin (Fintype.card V)} {r : Nat} {B C : Blk Q.params}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time r)))
+    (hrep : Generic.ReportAt Q.trace z r C)
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+      ((Q.trace.state z r).fg.σ C.root).h)
+    (hC : C ∈ (Q.trace.state z r).fg.tree)
+    (hBC : Anc (Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C)
+    (hhigher : ((Q.trace.state z r).fg.σ B.root).h <
+      ((Q.trace.state z r).fg.σ C.root).h)
+    {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat} {X : Blk Q.params}
+    (hpX : Generic.HonestProposal Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
+      (NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn) x p kX X)
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
+      Q.trace p q (q + 1) X)
+    (htq : Q.trace.time (q + 1) = Q.params.ts x)
+    (hrx : Q.trace.time r < Q.params.ts x) (hxd : Q.params.ts x ≤ Q.deadline)
+    (hg : AC.gbar Q.gst ≤ Q.params.ts x)
+    (hR : Healing.drainTime Q.params a ≤ Q.params.ts x) :
+    ∀ pr, X.parent = some pr →
+      ((Q.trace.state p (q + 1)).fg.σ B.root).h <
+        ((Q.trace.state p (q + 1)).fg.σ pr).h := by
+  intro pr hpr
+  obtain ⟨Pr, hPr, hPrr, hCp, hCPr⟩ := final_report_parent_ancestry Q hcover ha hqa
+    hz hrep hhigh hpX ho htq hrx hxd hg hR pr hpr
+  have hCp' : C ∈ (Q.trace.state p (q + 1)).fg.tree := by
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hCp
+  have hCPr' : (Q.trace.state p (q + 1)).fg.Anc C Pr := by
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact hCPr
+  have hr := Simulation.projectedTrace_goldilocksRun S _ Q.run.2 Q.hn Q.valid Q.noCollision
+  have G := heldStoreGeometry S _ Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have hzr : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r) :=
+    fun hf => hz (Q.run.2.faultyAt_mono (le_max_right _ _) hf)
+  have hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)) := by
+    rw [htq]
+    intro hf
+    apply hpX.honest
+    exact Q.run.2.faultyAt_mono
+      (by change Q.params.ts x ≤ Q.params.toParams.slotTime x + Q.params.Δ
+          rw [Q.params.slotTime_eq]
+          exact le_add_of_nonneg_right Q.params.toParams.hΔ.le) hf
+  have hrb := hrx.le.trans hxd
+  have hpb : Q.trace.time (q + 1) ≤ Q.deadline := htq ▸ hxd
+  have ha := G.lift_anc z r (Q.trace.time r) (hr.time_nonneg r) hrb
+    (fun j hj => hr.time_mono hj.le) hzr B C hBC hC
+  have hb := G.lift_anc p (q + 1) (Q.trace.time (q + 1)) (hr.time_nonneg _) hpb
+    (fun j hj => hr.time_mono hj.le) hp B C hBC hCp'
+  have hBz : B ∈ (Q.trace.state z r).fg.tree := by
+    by_cases he : B = C
+    · exact he ▸ hC
+    · exact (ha.mem he).1
+  have hBp : B ∈ (Q.trace.state p (q + 1)).fg.tree := by
+    by_cases he : B = C
+    · exact he ▸ hCp'
+    · exact (hb.mem he).1
+  have shared (D) (hzD : D ∈ (Q.trace.state z r).fg.tree)
+      (hpD : D ∈ (Q.trace.state p (q + 1)).fg.tree) :=
+    G.shared_state z r (Q.trace.time r) p (q + 1) (Q.trace.time (q + 1))
+      (hr.time_nonneg r) hrb (fun j hj => hr.time_mono hj.le) hzr
+      (hr.time_nonneg _) hpb (fun j hj => hr.time_mono hj.le) hp D hzD hpD
+  rw [shared B hBz hBp, shared C hC hCp'] at hhigher
+  have hheight := (G.height p (q + 1) (Q.trace.time (q + 1)) (hr.time_nonneg _) hpb
+    (fun j hj => hr.time_mono hj.le) hp C Pr hCPr').1
+  rw [hPrr] at hheight
+  exact hhigher.trans_le hheight
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
