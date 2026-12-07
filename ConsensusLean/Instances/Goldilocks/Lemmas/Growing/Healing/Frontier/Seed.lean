@@ -11,6 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ResetFac
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.RowService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.MemberCompatible
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.ExpiryFloor
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
@@ -193,49 +194,23 @@ private theorem member_compatible
     {s s' : Nat} (hC : HealedOrigin tr H g r (r + sp.k - 1) C s b)
     (hC' : HealedOrigin tr H g r (r + sp.k - 1) C' s' b) :
     Compatible (tr.HonestBlocksAt H) C C' := by
-  have hU := honest_blocks_coherent hp.run hp.noColl
   have hk := sp.two_le_k
   have hts : ∀ u, r ≤ u → Healing.cutZ sp.toParams g ≤ sp.ts u := fun u hu =>
     hp.clean_window_timing_at (s := u) (by omega) u (by omega)
-  -- a member of a label below a member of a later label at least the lock floor
-  have ordered : ∀ {C C' s s'}, HealedOrigin tr H g r (r + sp.k - 1) C s b →
-      HealedOrigin tr H g r (r + sp.k - 1) C' s' b → s < s' → r ≤ s' →
-      Compatible (tr.HonestBlocksAt H) C C' := by
-    intro C C' s s' hC hC' hss hrs
-    obtain ⟨x, i, O, OV, hx, hib, hO, hCO⟩ := member_below_origin hp.run hp.noColl hC'
-    obtain ⟨z, j, e, hz, hjb, hv, hes, Hd, hHd, he, hCH⟩ :=
-      origin_supporter hp hx hib hO hCO (hts s' hrs)
-    obtain ⟨Hd', hHd', he', hCH'⟩ := member_votes hp hr hC z j e
-      (hVoteAt_iff.mpr ⟨hz, hv⟩) hjb (by omega)
-    obtain rfl : Hd' = Hd := hU.1 hHd' hHd (he'.trans he.symm)
-    exact AC.anc_total hU hCH' hCH
-  -- a member of a label at least the lock floor
-  have floor : ∀ {C s}, HealedOrigin tr H g r (r + sp.k - 1) C s b →
-      r ≤ s ∨ ∃ x i, tr.time i ≤ b ∧ Healing.Growing.HighOrigin tr H g x i s C := by
-    intro C s hC
-    rcases healedOrigin_iff.mp hC with ⟨hs, -⟩ | ⟨hs, -⟩ | h
-    · exact Or.inl (by omega)
-    · exact Or.inl hs
-    · exact Or.inr h
-  have high_or : r ≤ s ∨ r ≤ s' ∨ Compatible (tr.HonestBlocksAt H) C C' := by
-    rcases floor hC with h | ⟨x, i, hib, ho⟩
-    · exact Or.inl h
-    rcases floor hC' with h | ⟨x', i', hib', ho'⟩
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (hp.origins_compatible_at ho hib ho' hib'))
-  rcases high_or with hrs | hrs | h
-  rotate_right
-  · exact h
-  all_goals
-    rcases lt_trichotomy s s' with hlt | rfl | hgt
-    · exact ordered hC hC' hlt (by omega)
-    · obtain ⟨x, i, O, OV, hx, hib, hO, hCO⟩ := member_below_origin hp.run hp.noColl hC
-      obtain ⟨x', i', O', OV', hx', hib', hO', hCO'⟩ := member_below_origin hp.run hp.noColl hC'
-      rcases hp.sources_same_label_compatible_at hx hx' hO hO' hib hib' (hts s (by omega)) with
-        h | h
-      · exact AC.anc_total hU (hCO.trans h) hCO'
-      · exact AC.anc_total hU hCO (hCO'.trans h)
-    · exact (ordered hC' hC hgt (by omega)).symm
+  apply SleepyKernel.member_compatible (honest_blocks_coherent hp.run hp.noColl)
+    (by omega : r ≤ r + sp.k - 1) ?_ ?_ (fun _ _ h => member_votes hp hr h) ?_ ?_ hC hC'
+  · intro C s hC
+    obtain ⟨x, i, O, OV, hx, hib, hO, hCO⟩ := member_below_origin hp.run hp.noColl hC
+    exact ⟨O, originWithin_iff.mpr ⟨x, i, OV, hx, hib, hO⟩, hCO⟩
+  · intro C s hrs hC
+    obtain ⟨x, i, CV, hx, hib, hC⟩ := originWithin_iff.mp hC
+    exact origin_supporter hp hx hib hC .refl (hts s hrs)
+  · intro C C' s hrs hC hC'
+    obtain ⟨x, i, CV, hx, hib, hC⟩ := originWithin_iff.mp hC
+    obtain ⟨x', i', CV', hx', hib', hC'⟩ := originWithin_iff.mp hC'
+    exact hp.sources_same_label_compatible_at hx hx' hC hC' hib hib' (hts s hrs)
+  · intro x i s C x' i' s' C' ho hib ho' hib'
+    exact hp.origins_compatible_at ho hib ho' hib'
 
 /-! ### The seed from bounded reset premises -/
 

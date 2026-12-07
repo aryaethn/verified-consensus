@@ -12,6 +12,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.G
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Next
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Transfer
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultPrefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
@@ -77,55 +78,36 @@ theorem late_result_prefix_votes_before_at
   have hnc := hp.noColl
   have hrun' := Compose.Growing.goldilocks_ac_projection_from hrun hnc
   have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  intro i
-  induction i using Nat.strong_induction_on with
-  | _ i ih =>
-  intro hib y hy ell e hcast hsi
-  have hprior : ∀ z q e', q < i → Compose.Growing.HVoteAt tr H z q e' →
-      s < e'.msg.slot → AC.VoteExtends (tr.HonestBlocksAt H) e'.msg B := by
-    intro z q e' hqi hv hse
-    obtain ⟨hz, ell', hc'⟩ := Compose.Growing.hVoteAt_iff.1 hv
-    exact ih q hqi ((hrun.time_mono hqi.le).trans hib) z hz ell' e' hc' hse
-  have hd := hrun.time_nonneg i
-  obtain ⟨⟨hΦ, hΦU⟩, hhead, hsl⟩ := castAt_facts_at hrun hnc hy hcast
-  rcases hdomain y i ell e hy hcast hib hsi hprior with hBF | hv
-  · obtain ⟨⟨Hd, hHd, hHdr, hfHd⟩, -⟩ := hhead
-    exact ⟨Hd, hΦU hHd, hHdr, hBF.trans (hfHd.mono hΦU)⟩
-  have hFB : Anc (tr.HonestBlocksAt H) ell.frame.F B := (hΦ.rooted.2 B hv.1.1).mono hΦU
   have hPK := hp.committeeFacts.hP
   have hTK := hp.committeeFacts.committeeTAt hrun hnc
-  -- the slot committees from the result's label on are bounded through the horizon
   have hgsl : ∀ {u : Nat}, s ≤ u → AC.gbar g ≤ sp.ts u := fun hu =>
     Healing.gbar_le_of_cutZ_le sp (hts.trans ((AC.ts_le_iff sp).mpr (by exact_mod_cast hu)))
-  by_cases hfirst : e.msg.slot = s + 1
-  · exact AC.Growing.result_transfer_anc hrun' hx hres hBC hy hcast hfirst
+  apply AC.Growing.latest_result_prefix_votes hrun'
+  · intro y i ell e hy hc hib hs hprior
+    exact hdomain y i ell e hy hc hib hs (fun z q e' hq hv hse => by
+      obtain ⟨hz, hv⟩ := Compose.Growing.hVoteAt_iff.mp hv
+      exact hprior z q e' hq hz hv hse)
+  · intro y i ell e hy hcast hib hfirst hFB hv hprior
+    have hd := hrun.time_nonneg i
+    have hsl := (castAt_facts_at hrun hnc hy hcast).2.2
+    exact AC.Growing.result_transfer_anc hrun' hx hres hBC hy hcast hfirst
       (result_carry_reset_at hp hx hres hts hy hcast hfirst (hFB.trans hBC))
       (by rw [← hfirst]; exact Or.inl hv)
       (live_locks_of_stored_at hrun hnc _ hPK
         (hp.committee_cs2_at (hgsl (by omega))
           (((AC.ts_le_iff_le_slot sp hd _).mpr (by rw [← hsl, hfirst])).trans hib) hd hib)
         hy hcast hfirst hv.1.1 (hstored y i ell e hy hcast hib hfirst)
-        (fun z q hq hz e' he hslot => hprior z q e' hq
-          (Compose.Growing.hVoteAt_iff.2 ⟨hz, he⟩) (by omega)))
+        (fun z q hq hz e' he hslot => hprior z q e' hq hz he (by omega)))
       (writer_merged_reset_at hp hx hres hts hy hcast hfirst)
-  · obtain ⟨m, hm⟩ : ∃ m, e.msg.slot = m + 1 := ⟨e.msg.slot - 1, by omega⟩
-    have hsm : s < m := by omega
+  · intro y i ell e m hy hcast hib hm hsm hFB hv hprior hall
+    have hd := hrun.time_nonneg i
+    have hsl := (castAt_facts_at hrun hnc hy hcast).2.2
     have htime : sp.ts (m + 1 : Nat) ≤ tr.time i :=
       (AC.ts_le_iff_le_slot sp hd _).mpr (by rw [← hsl, hm])
     have hts1 : sp.ts (m + 1 : Nat) = sp.ts m + 4 * sp.Δ := by
       simp only [ACParams.ts]; push_cast; ring
     have hmts : cutZ sp.toParams g ≤ sp.ts m :=
       hts.trans ((AC.ts_le_iff sp).mpr (by clear * - hsm; omega))
-    -- a label-`m` vote of a node honest at it is at an earlier cut
-    have hall : ∀ z q e', z ∈ H (tr.time q) → AC.VoteAt tr.projAC z q e' → e'.msg.slot = m →
-        AC.VoteExtends (tr.HonestBlocksAt H) e'.msg B := by
-      rintro z q e' hz ⟨ell', hc'⟩ hslot
-      have hqi : q < i := by
-        by_contra hn
-        have hq := (castAt_facts_at hrun hnc hz hc').2.2
-        have := AC.slot_mono sp hd (hrun.time_mono (Nat.le_of_not_gt hn))
-        omega
-      exact hprior z q e' hqi (Compose.Growing.hVoteAt_iff.2 ⟨hz, ell', hc'⟩) (by omega)
     have hmi : sp.ts m ≤ tr.time i := by linarith only [htime, hts1, hΔ]
     exact AC.Growing.next_transfer_from hrun' _ hPK hTK
       hp.committeeFacts.hsize hy hcast hm hall
@@ -134,8 +116,7 @@ theorem late_result_prefix_votes_before_at
       (faultBoundK_late_at hp (hgsl hsm.le) (hmi.trans hib) (hmts.trans hmi) le_rfl hib)
       (hp.committee_cs2_at (hgsl (by omega)) (htime.trans hib) hd hib)
       (by rw [← hm]; exact Or.inl hv)
-      (fun z q hq hz e' he hslot => hprior z q e' hq
-        (Compose.Growing.hVoteAt_iff.2 ⟨hz, he⟩) (by omega))
+      (fun z q hq hz e' he hslot => hprior z q e' hq hz he (by omega))
 
 /-- A prefix of a healed member is extended by later votes directly from the healed frontier.
 The member's label, rather than a fast-lock provenance witness, controls which votes are later.

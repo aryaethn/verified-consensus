@@ -451,17 +451,32 @@ reason = "Native committees reuse the retained-engine count and slot-bound arith
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.VoteLatency",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves"]
 reason = "Native report-to-vote latency and held-row source provenance reuse generic selected execution leaves without stock replay. Exact source and target modules only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo"]
 reason = "Native vote-time source labels reuse bounded provenance, AC vote facts, selected joining and prefix transport without stock FG execution. Exact source and target modules only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SelectedQuorum",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds"]
+reason = "Native frozen vote frames retain selected quorum, prefix transport and honest row replay. Exact inherited source and target modules only."
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.FrameWitness"]
+reason = "Native row certificates and source labels discharge the shared frozen vote-frame kernel on the original trace. Exact source and target module only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Sleepy"]
@@ -484,7 +499,10 @@ reason = "Native left-entry origin composes the shared selected row order and re
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover"]
 reason = "Native selected replay, accountability and healthy committee participation discharge the causal and numerical inputs of generic finite-domain vote induction. Exact source and target modules only."
 
 [[exception]]
