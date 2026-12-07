@@ -350,6 +350,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalR
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePivot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnProposal
