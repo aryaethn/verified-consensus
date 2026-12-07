@@ -548,7 +548,8 @@ theorem nativeTrace_proposal_before_fg_block_same_event (hv : rho.ExecutionValid
   have hat := nativeTrace_at S P rho hn ha hga
   have hbt := nativeTrace_at S P rho hn hb hgb
   have hab : a = b := by
-    simpa only [hia, hjb, hat.2.2.1, hbt.2.2.1] using hevent
+    rw [hia, hjb, hat.2.2.1, hbt.2.2.1] at hevent
+    exact (Nat.pair_eq_pair.mp hevent).1
   subst b
   cases ha.symm.trans hb
   obtain ⟨c, s, hs, hc, hsel, hts⟩ := nativeACTrace_proposal_scheduled S P rho hn hv hjac hp

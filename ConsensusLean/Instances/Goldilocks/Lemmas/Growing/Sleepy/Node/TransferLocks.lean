@@ -2,6 +2,9 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.LiftFrame
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.GrowingPremises
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.TransferLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ReadPoint
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Unlock
@@ -46,72 +49,10 @@ theorem vote_locks_compatible_at {ini} (hrun : Growing.GoldilocksRun proposer dg
     (hBc : ∀ C j, HealedOrigin tr H g rL rO C j b → j ≤ s → Compatible (tr.HonestBlocksAt H) B C)
     (hE : AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (s + 1) B) :
     ∀ L ∈ AC.liveLockBlocks sp e.readPoint.locks ℓ.frame (tr.time i),
-      Compatible (tr.HonestBlocksAt H) L B := by
-  have hd := hrun.time_nonneg i
-  have hm := hrun.time_mono
-  have hsub := upTo_subset hrun hd
-  have hU := honestBlocksAt_coherent hrun hnc
-  have hrun' := acRun_upTo hrun hnc hd
-  have hr := hrun'.localRun
-  have hcT : AC.CastAt (tr.projAC.upTo (tr.time i)) y i ℓ e := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
-  have hΔ := sp.toParams.hΔ
-  obtain ⟨hti0, hti1⟩ := cast_time_at hrun hnc hy hc
-  obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hc.1
-  have hsi : e.msg.slot = sp.slot (tr.time i) := (castAt_spec_at hrun hnc hy hc).2.1
-  -- compatibility with `B` passes to ancestors
-  have down : ∀ {X Y}, Anc (tr.HonestBlocksAt H) X Y → Compatible (tr.HonestBlocksAt H) Y B →
-      Compatible (tr.HonestBlocksAt H) X B := by
-    rintro X Y hXY (h | h)
-    · exact Or.inl (hXY.trans h)
-    · exact AC.anc_total hU hXY h
-  rintro L ⟨hL, l, hlm, hlL⟩
-  have hlab := hlive l hlm
-  obtain ⟨l₀, hl₀, B₀, hB₀, hB₀r, hlive, rfl⟩ := hlm
-  have hLe : L = ℓ.frame.viableAncestor B₀ :=
-    hU.1 (hΦU hL) (hΦU (AC.viableAncestor_anc hΦ hB₀).1) hlL.symm
-  subst hLe
-  refine down (Anc.mono hΦU (AC.anc_viableAncestor _ B₀)) ?_
-  rcases le_or_gt l₀.slot s with hle | hlt
-  · -- a lock of slot at most `s` sits below a stored lock, below the holder's own lock write of
-    -- its slot, a family member
-    obtain ⟨l₁, hl₁, hsl₁, B₁, hB₁, hB₁r, B₀', hB₀', hB₀'r, hA⟩ :=
-      AC.readPoint_locks_below_stored hr hy hcT
-        (show 0 < sp.slot (tr.time i) by omega) l₀ hl₀
-        (show l₀.slot ≠ sp.slot (tr.time i) by omega)
-    obtain rfl : B₀' = B₀ := hΦ.coherent.1 hB₀' hB₀ (hB₀'r.trans hB₀r.symm)
-    rw [projAC_upTo_state hrun le_rfl, projAC_state_at hrun hy] at hl₁
-    obtain ⟨L₁, hL₁, hL₁r, D, hD, hL₁D⟩ :=
-      lock_write_at hrun hnc hd (fun _ hk => hm hk.le) hy l₁ hl₁
-    have hDm : HealedOrigin tr H g rL rO D l₁.slot b :=
-      HealedOrigin.of_lock (by rw [← hsl₁]; exact hlab hle) (hD.mono hib)
-    obtain rfl : L₁ = B₁ := hU.1 (mem_honestBlocksAt hrun hy hL₁) (hΦU hB₁)
-      (hL₁r.trans hB₁r.symm)
-    exact down ((Anc.mono hΦU hA).trans hL₁D) (hBc D l₁.slot hDm (by omega)).symm
-  · -- a lock of slot `s + 1` or later is optimistic, counted at the vote's cut, over earlier
-    -- slot-`(s+1)` votes of nodes honest at them
-    obtain ⟨Φ', A, D, -, hΦ'U, -, h34, hpool, ⟨k₀, -, hk₀⟩, L₀, hL₀, hL₀r, hL₀D⟩ :=
-      AC.lock_origin_readPoint hrun' hy hcT l₀ hl₀ (by rw [hs]; push_cast; omega)
-    obtain rfl : L₀ = B₀ := hU.1 (hsub hL₀) (hΦU hB₀) (hL₀r.trans hB₀r.symm)
-    have hl₀s : l₀.slot = s + 1 := by
-      have h := AC.readPoint_lock_slot_leU hr.toU hrun'.vstart hy hcT l₀ hl₀
-      change l₀.slot ≤ sp.slot (tr.time i) at h
-      omega
-    have hPi := AC.CommitteePAt.upTo hm hrun.antitone hKB.hP (tr.time i)
-    have hfK := hBK.twoK l₀.slot (tr.time i) (by omega) (by rw [hl₀s, ← hs]; exact hti0) hib
-      (by rw [hl₀s, ← hs]; linarith)
-    rw [hKB.hsize] at hfK
-    refine down (Anc.mono hsub hL₀D)
-      (AC.origin_compatible hU (hΦ'U.trans hsub) K h34
-        (fun _ ⟨v, hv, hvx, _⟩ => hvx ▸ hPi.1 y hy (k₀ + 1) _ v (hk₀ hv)) hfK
-        fun v hv hvH => ?_)
-    obtain ⟨hvs, j, hj, e', hvote, rfl⟩ := hpool v hv hvH
-    obtain ⟨hjd, hvote⟩ := AC.upTo_voteAt.mp hvote
-    have hvj : e'.msg.val ∈ H (tr.time j) := hrun.antitone hjd hvH
-    obtain ⟨ℓ', hcj⟩ := id hvote
-    have hsj : e'.msg.slot = sp.slot (tr.time j) := (castAt_spec_at hrun hnc hvj hcj).2.1
-    have : sp.slot (tr.time j) ≤ sp.slot (tr.time i) :=
-      AC.slot_mono sp (hrun.time_nonneg j) (hm hj.le)
-    exact hE _ j hj hvj e' hvote (by omega)
+      Compatible (tr.HonestBlocksAt H) L B :=
+  SleepyKernel.vote_locks_compatible_at hrun (goldilocks_ac_projection_from hrun hnc)
+    (honestBlocksAt_coherent hrun hnc) (SleepyKernel.stock_geometry hrun hnc b)
+    hKB hBK hy hc hs hib hs₀ hlive hBc hE
 
 end Consensus.Goldilocks.Compose.Growing
 

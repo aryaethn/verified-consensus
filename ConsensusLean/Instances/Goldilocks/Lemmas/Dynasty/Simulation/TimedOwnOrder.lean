@@ -84,6 +84,11 @@ theorem projectedTrace_proposes_ownProposalAt_before (hv : rho.ExecutionValid)
       omega
     · have hevent : (nativeTrace S P rho hn).event k = (nativeTrace S P rho hn).event q := by
         rw [hka, hat.2.2.1, hqb, hbt.2.2.1, hba]
+        have he : rho.events[a]? = some (.tick (rho.key z) t) := hba ▸ hb
+        have hpublic : (S.params (pubOf E) hn).toParams.IsPublic t := by
+          rw [hclock]
+          exact ⟨4 * (B.slot : Int), by simp only [AC.ACParams.ts]; ring⟩
+        simp only [nativeSegmentStart_eq, he, hpublic, ite_true]
       have hlt := Dynasty.nativeTrace_proposal_before_fg_block_same_event S P rho hn hv
         hkn hqn hl hevent
       omega

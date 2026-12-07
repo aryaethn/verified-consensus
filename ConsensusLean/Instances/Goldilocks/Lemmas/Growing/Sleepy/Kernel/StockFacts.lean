@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Facts
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Growing.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CacheProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SelectedEvents
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 
@@ -29,7 +29,8 @@ theorem stock_facts {sp : ACParams} {proposer : Nat → Fin sp.n}
     goldilocks_ac_projection_from run hnc, honest_blocks_coherent run hnc,
     stock_geometry run hnc b, (fun d hd => stock_attestSources (run.upTo hd).toLocalRun), ?_⟩
   intro y i t d ht hi hy htd hdb X hX
-  rcases cache_quorum (Healing.Growing.fg_reachable_at run ht hi hy) X hX with
+  rcases Store.CacheProvenance.cache_quorum
+      (Healing.Growing.fg_reachable_at run ht hi hy) X hX with
       hg | ⟨Q, hQ, hv⟩
   · exact Or.inl hg
   have honest : ∃ v ∈ Q, v ∈ H d := by

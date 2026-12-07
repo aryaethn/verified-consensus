@@ -274,7 +274,7 @@ theorem projectedTrace_post_carrier_relay (hv : rho.ExecutionValid)
     rw [projectedTrace_time]
     exact (nativeTrace_time_mono S P rho hn hv (Nat.le_succ q)).trans_lt ht
 
-private theorem released_proposal_carrier (hv : rho.ExecutionValid)
+theorem released_proposal_carrier (hv : rho.ExecutionValid)
     (hcol : ¬ rho.HashCollision) {x : Fin (Fintype.card V)} {i : Nat} {t : Time}
     {B : Blk (S.params (pubOf E) hn)}
     (hsend : rho.SendsAt (rho.key x) i t)

@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFrames
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSegments
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Growing
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventorySchedule
@@ -151,9 +152,11 @@ noncomputable def nativeTrace :
     | some (i, j) => match rho.events[i]? with
       | none => rho.horizon + 1
       | some e => ((timedCutsAt S P rho hn e.node i)[j]?).map Prod.fst |>.getD (rho.horizon + 1)
-  event k := ((nativeAddresses S P rho hn rho.events.length)[k]?).map Prod.fst
-    |>.getD rho.events.length
-  pos k := ((nativeAddresses S P rho hn rho.events.length)[k]?).map Prod.snd |>.getD 0
+  event k := ((nativeAddresses S P rho hn rho.events.length)[k]?).map
+    (fun (i, j) => Nat.pair i (nativeSegmentStart S P rho hn i j))
+    |>.getD (Nat.pair rho.events.length 0)
+  pos k := ((nativeAddresses S P rho hn rho.events.length)[k]?).map
+    (fun (i, j) => j - nativeSegmentStart S P rho hn i j) |>.getD 0
   label k := (nativeAddresses S P rho hn rho.events.length)[k]? >>= fun (i, j) =>
     rho.events[i]? >>= fun e => ((timedCutsAt S P rho hn e.node i)[j]?).map Prod.snd
   post k := match (nativeAddresses S P rho hn rho.events.length)[k]? with
@@ -186,12 +189,14 @@ theorem nativeTrace_time_eq (k : Nat) :
 
 theorem nativeTrace_event_eq (k : Nat) :
     (nativeTrace S P rho hn).event k =
-      (((nativeAddresses S P rho hn rho.events.length)[k]?).map Prod.fst).getD
-        rho.events.length := by rfl
+      (((nativeAddresses S P rho hn rho.events.length)[k]?).map
+        (fun (i, j) => Nat.pair i (nativeSegmentStart S P rho hn i j))).getD
+        (Nat.pair rho.events.length 0) := by rfl
 
 theorem nativeTrace_pos_eq (k : Nat) :
     (nativeTrace S P rho hn).pos k =
-      (((nativeAddresses S P rho hn rho.events.length)[k]?).map Prod.snd).getD 0 := by rfl
+      (((nativeAddresses S P rho hn rho.events.length)[k]?).map
+        (fun (i, j) => j - nativeSegmentStart S P rho hn i j)).getD 0 := by rfl
 
 theorem nativeTrace_post_eq (k : Nat) :
     (nativeTrace S P rho hn).post k =
@@ -317,7 +322,8 @@ theorem nativeTrace_at {i j : Nat}
     let k := nativeCutMap S P rho hn i + j
     (nativeTrace S P rho hn).node k = rho.ownKey e.node ∧
       (nativeTrace S P rho hn).time k = tc.1 ∧
-      (nativeTrace S P rho hn).event k = i ∧ (nativeTrace S P rho hn).pos k = j ∧
+      (nativeTrace S P rho hn).event k = Nat.pair i (nativeSegmentStart S P rho hn i j) ∧
+      (nativeTrace S P rho hn).pos k = j - nativeSegmentStart S P rho hn i j ∧
       (nativeTrace S P rho hn).label k = some tc.2 ∧
       (nativeTrace S P rho hn).post k = timedMicroState S P rho hn e.node i (j + 1) := by
   have ha := nativeAddress_at S P rho hn he (List.getElem?_eq_some_iff.mp hc).1

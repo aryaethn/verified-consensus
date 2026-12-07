@@ -192,7 +192,7 @@ private theorem scheduled_proposal_accept_index_source (hv : rho.ExecutionValid)
       (nativeTrace S P rho hn).CallAt (rho.ownKey v) (q + 1) (.fg (.block B true)) ∧
       (nativeTrace S P rho hn).time (q + 1) = (S.params (pubOf E) hn).ts s ∧
       (nativeTrace S P rho hn).pos (q + 1) ≠ 0 ∧
-      (nativeTrace S P rho hn).event (q + 1) = i := by
+      (nativeTrace S P rho hn).event (q + 1) = Nat.pair i 0 := by
   let t := (S.params (pubOf E) hn).ts s
   let clk : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E) :=
     ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock
@@ -248,9 +248,16 @@ private theorem scheduled_proposal_accept_index_source (hv : rho.ExecutionValid)
     · constructor
       · have hpos := ak.2.2.2.1
         rw [Nat.add_assoc]
-        rw [hpos]
+        rw [hpos, nativeSegmentStart_eq, he]
+        have hpublic : (S.params (pubOf E) hn).toParams.IsPublic
+            ((S.params (pubOf E) hn).ts s) := by
+          exact ⟨4 * (s : Int), by simp only [AC.ACParams.ts]; ring⟩
+        simp only [hpublic, ite_true, Nat.sub_zero]
         omega
-      · simpa only [Nat.add_assoc] using ak.2.2.1
+      · have hpublic : (S.params (pubOf E) hn).toParams.IsPublic
+            ((S.params (pubOf E) hn).ts s) := by
+          exact ⟨4 * (s : Int), by simp only [AC.ACParams.ts]; ring⟩
+        simpa only [Nat.add_assoc, nativeSegmentStart_eq, he, hpublic, ite_true] using ak.2.2.1
 
 /-- Consecutive duty cuts give consecutive native indices, with the exact proposal prestate. -/
 theorem scheduled_proposal_accept_index (hv : rho.ExecutionValid) {v : V} {i s : Nat}
@@ -356,7 +363,7 @@ theorem scheduled_proposal_accepted_pair_source (hv : rho.ExecutionValid)
       B.acPayload = p ∧ B.root = taggedRoot S.genesisRoot
         (rho.hash (headerOf (S.params (pubOf E) hn) B)) ∧
       (nativeTrace S P rho hn).pos (q + 1) ≠ 0 ∧
-      (nativeTrace S P rho hn).event (q + 1) = i := by
+      (nativeTrace S P rho hn).event (q + 1) = Nat.pair i 0 := by
   let sp := S.params (pubOf E) hn
   let pre := proposalPrefix S P rho v i (sp.ts s)
   let st := pre.st.1 hn
