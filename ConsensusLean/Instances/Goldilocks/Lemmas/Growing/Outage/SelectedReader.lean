@@ -131,7 +131,7 @@ theorem reader_frame_by_with (hinv : ∀ i, OutageLockInvWith D i)
   have hΦ := D.geometry.frameOK y m t ht0 hth hm hy
   refine ⟨compatible_of_anc_right D.coherent hBP
     ((hinv m).caches y m t le_rfl ht0 hth hm hy).1, fun hBt => ?_⟩
-  have hsrc := rows_sourced_with D ht0 hth hm hy
+  have hsrc := rows_sourced_signed_with D y hth hm
     (fun x k hk hx => (hinv m).sources x k hk hx)
   rcases held_candidate_of_rows_with D ht0 hth hm hy hsrc
     (fun _ h => compatible_of_anc_right D.coherent hBP h) hBt with h | h
