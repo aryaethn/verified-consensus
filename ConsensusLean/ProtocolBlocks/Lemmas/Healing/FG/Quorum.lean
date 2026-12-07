@@ -55,9 +55,9 @@ private theorem replay_prog {ι : Type} {gp : FG.FGParams} {K : QuorumFamily ι 
   · exact ⟨a, by simpa [FG.FGParams.chainAtts] using
       List.mem_append_right (gp.chainAtts (c.map E.block)) ha, hav, haT⟩
 
-/-- Leaving an entry along held ancestry selects an actual crossing test at the entry's
-height naming it, with every signer's attestation held on the ancestry. -/
-theorem FGStoreExecution.entry_change_counted {ι : Type} {K : QuorumFamily ι P.n}
+/-- Leaving an entry along held ancestry selects an actual progress quorum naming it.
+The caller can discharge its budget at this witness, rather than at all prefixes. -/
+theorem FGStoreExecution.entry_change_quorum {ι : Type} {K : QuorumFamily ι P.n}
     {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
     (hg : P.genesisBlock acp₀ ∈ st.tree)
     (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
@@ -66,8 +66,7 @@ theorem FGStoreExecution.entry_change_counted {ι : Type} {K : QuorumFamily ι P
     (hne : ¬ ((st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = T.root)) :
     ∃ Y Z i Q, st.Anc A Y ∧ st.Anc Z X ∧ Y ∈ st.tree ∧ Z ∈ st.tree ∧
       Z.parent = some Y.root ∧
-      E.CountedAtHeight (((C.chains Y.root).map C.embed) ++ [C.embed Z]) i
-        (st.σ A.root).h T.root Q ∧
+      E.CountedQuorum (((C.chains Y.root).map C.embed) ++ [C.embed Z]) i Q ∧
       ∀ v ∈ Q, ∃ a, (∃ W ∈ st.tree, st.Anc W Z ∧ a ∈ W.fgPayload) ∧
         a.val = v ∧ a.T = T.root := by
   classical
@@ -109,46 +108,19 @@ theorem FGStoreExecution.entry_change_counted {ι : Type} {K : QuorumFamily ι P
           change (E.view (C.stateAt Z.root)).Th = (E.view (C.stateAt X.root)).Th at hT
           rw [C.view_stateAt, C.view_stateAt] at hh hT
           exact (hne ⟨hh.trans hsame.1, hT.trans hsame.2⟩).elim
-      have hh := C.view_stateAt X.root
-      have hb := FG.QuorumStep.finalizePrune_bits (K.model (E.index (C.stateAt X.root))).Q
-        { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q }
-      have hfh := FG.QuorumStep.finalizePrune_height (K.model (E.index (C.stateAt X.root))).Q
-        { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q }
-      have hσh : σ₀.h = (st.σ A.root).h := (congrArg FG.ChainState.h hh).trans hsame.1
-      have hσT : σ₀.Th = T.root := (congrArg FG.ChainState.Th hh).trans hsame.2
-      obtain ⟨votes, htest, hvp⟩ : ∃ votes, (votes =
-            ({ σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q } :
-              FG.ChainState P.n).target ∧
-            (K.model (E.index (C.stateAt X.root))).Q votes ∧
-            FG.QuorumStep.justifies (K.model (E.index (C.stateAt X.root))).Q
-              (FG.QuorumStep.finalizePrune (K.model (E.index (C.stateAt X.root))).Q
-                { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q }) ∨
-          ¬ FG.QuorumStep.justifies (K.model (E.index (C.stateAt X.root))).Q
-              (FG.QuorumStep.finalizePrune (K.model (E.index (C.stateAt X.root))).Q
-                { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q }) ∧
-            votes = ({ σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q } :
-              FG.ChainState P.n).prog ∧
-            (K.model (E.index (C.stateAt X.root))).Q votes ∧
-            FG.QuorumStep.timesOut (K.model (E.index (C.stateAt X.root))).Q P.fg.δt
-              (FG.QuorumStep.finalizePrune (K.model (E.index (C.stateAt X.root))).Q
-                { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q })) ∧
-          votes ⊆ p := by
-        rw [FG.QuorumStep.heightEvents_eq] at hcross
-        dsimp only at hcross
-        split_ifs at hcross with hj ht
-        · have hq := ((FG.QuorumStep.justifies_iff _ _).1 hj).1
-          rw [hb.1] at hq
-          exact ⟨q, Or.inl ⟨rfl, hq, hj⟩, hsub⟩
-        · have hq := ((FG.QuorumStep.timesOut_iff _ _ _).1 ht).1
-          rw [hb.2] at hq
-          exact ⟨p, Or.inr ⟨hj, rfl, hq, ht⟩, Finset.Subset.refl _⟩
-        · exact absurd (hcross.symm.trans hfh) (Nat.succ_ne_self _)
+      obtain ⟨votes, htest, hvp⟩ := @FG.QuorumStep.crossing_test P.n
+        (K.model (E.index (C.stateAt X.root))).Q (Classical.decPred _) P.fg.δt
+        { E.view (C.stateAt X.root) with
+          s := (E.block (C.embed Z)).slot
+          L := (E.block (C.embed Z)).root
+          fin := f, prog := p, target := q } hsub hcross
+      have hQ := htest.quorum _
       refine ⟨X, Z, E.index (C.stateAt X.root), votes, hAX, .refl, hX, hZ, hp,
-        (E.countedAtHeight_iff _ _ _ _ _).2
+        (E.countedQuorum_iff _ _ _).2
           ⟨(C.chains X.root).map C.embed, C.embed Z, [], C.stateAt X.root,
             C.stateAt Z.root, by simp, hr, ht, rfl, by
               rw [he]
-              exact Or.inr ⟨hσh, hσT, htest⟩⟩,
+              exact htest, hQ⟩,
         fun v hv => ?_⟩
       rcases hprog v (hvp hv) with hv | ⟨a, ha, hav, haT⟩
       · obtain ⟨a, ha, hav, haT⟩ := replay_prog E hr v hv
@@ -162,24 +134,6 @@ theorem FGStoreExecution.entry_change_counted {ι : Type} {K : QuorumFamily ι P
         exact haT.trans hsame.2
     · obtain ⟨Y, W, i, Q, hAY, hWX, hY, hW, hp, hQ, hv⟩ := ih hsame
       exact ⟨Y, W, i, Q, hAY, hWX.tail hXZ, hY, hW, hp, hQ, hv⟩
-
-/-- Leaving an entry along held ancestry selects an actual progress quorum naming it.
-The caller can discharge its budget at this witness, rather than at all prefixes
-(`entry_change_counted` without the height). -/
-theorem FGStoreExecution.entry_change_quorum {ι : Type} {K : QuorumFamily ι P.n}
-    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
-    (hg : P.genesisBlock acp₀ ∈ st.tree)
-    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
-      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
-    {A X T : NodeBlock P ACP} (hAX : st.Anc A X) (hAT : (st.σ A.root).Th = T.root)
-    (hne : ¬ ((st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = T.root)) :
-    ∃ Y Z i Q, st.Anc A Y ∧ st.Anc Z X ∧ Y ∈ st.tree ∧ Z ∈ st.tree ∧
-      Z.parent = some Y.root ∧
-      E.CountedQuorum (((C.chains Y.root).map C.embed) ++ [C.embed Z]) i Q ∧
-      ∀ v ∈ Q, ∃ a, (∃ W ∈ st.tree, st.Anc W Z ∧ a ∈ W.fgPayload) ∧
-        a.val = v ∧ a.T = T.root := by
-  obtain ⟨Y, Z, i, Q, hAY, hZX, hY, hZ, hp, hQ, hv⟩ := C.entry_change_counted hg hstep hAX hAT hne
-  exact ⟨Y, Z, i, Q, hAY, hZX, hY, hZ, hp, hQ.forget, hv⟩
 
 /-- Entry retention follows by discharging only the selected contrary certificate. -/
 theorem FGStoreExecution.entry_kept {ι : Type} {K : QuorumFamily ι P.n}
