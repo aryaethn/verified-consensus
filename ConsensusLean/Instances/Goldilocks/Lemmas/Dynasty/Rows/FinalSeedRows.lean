@@ -21,6 +21,37 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
 set_option backward.isDefEq.respectTransparency false in
+/-- Native seed rows retain a strictly earlier origin written by the signer.
+Thus a signer honest at a later observation is also the origin's honest writer. -/
+theorem final_seed_causal_rows (Q : FinalQueryAt S A V cfg M) {a T : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hTd : T ≤ Q.deadline)
+    (hT : T ≤ Healing.drainTime Q.params a + 4 * Q.params.Δ) :
+    ∀ y k att,
+      Q.run.2.key y ∉ Q.run.2.faultyAt
+        (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time k)) →
+      Q.trace.SignAt y k att → Q.trace.time k ≤ T →
+      Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤ att.h →
+      ∃ q < k, ∃ C s, Healing.Growing.HighOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst y q s C ∧
+        ∃ E ∈ (Q.trace.state y q).fg.tree, E.root = att.T ∧
+          Anc (Q.trace.HonestBlocksAt
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E C := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+    Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  obtain ⟨-, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
+  exact Generic.selected_seed_causal_rows_of_geometry
+    (heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision)
+    (Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn _ Q.deadline)
+    (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
+    hrun.toLocalRun hac.localRun hrun.vstart hz0 hzd hsnap hTd
+    (fun k hk => final_quarantine_through_drain Q ha (hk.trans hT))
+
+set_option backward.isDefEq.respectTransparency false in
 /-- Every high row signed in the seed interval names an actual held entry
 below a high origin. Admission, rather than a horizon-wide quarantine premise,
 keeps this interval quarantined. Honesty is read at the signing cut. -/
@@ -43,14 +74,14 @@ theorem final_seed_rows (Q : FinalQueryAt S A V cfg M) {a T : Time} {rL rO : Nat
   let policy := fun n => (cfg.policies M n).toFGPolicy
   have hrun := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
     Q.noCollision
-  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
-  obtain ⟨-, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
-  exact Generic.selected_seed_rows_of_geometry
-    (heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision)
-    (Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn _ Q.deadline)
-    (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
-    hrun.toLocalRun hac.localRun hrun.vstart hz0 hzd hsnap hTd
-    (fun k hk => final_quarantine_through_drain Q ha (hk.trans hT))
+  intro y k att hy hs hkT hh
+  obtain ⟨q, hqk, C, s, ho, E, hE, hEr, hEC⟩ :=
+    final_seed_causal_rows Q ha hTd hT y k att hy hs hkT hh
+  exact ⟨C, s, .of_high ((hrun.time_mono hqk.le).trans hkT) ho, E,
+    (heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision).tree_mono
+      y k (Q.trace.time k) (hrun.time_nonneg k) (hkT.trans hTd)
+      (fun _ h => hrun.time_mono h.le) (hrun.antitone (le_max_right _ _) hy) q hqk.le hE,
+    hEr, hEC⟩
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The reset supplies one fixed high origin held at every later guarded call.
