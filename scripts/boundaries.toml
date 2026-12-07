@@ -465,7 +465,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo"]
 reason = "hP intermediate-pool membership reuses stock upTo_optimisticPoint retention; exec-only, no duplication."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.CommitteeBounds",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyCommitteeCount"]
 reason = "Native committees reuse the retained-engine count and slot-bound arithmetic without duplicating either proof."
@@ -512,7 +513,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Healed",
 reason = "The native genesis frontier composes the selected finite-frontier induction over the unchanged healed-family vocabulary."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Service"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Service",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Service"]
 reason = "Native synchrony and arbitrary-reader relay instantiate the selected finite-service assembly on the original trace and honest set."
 

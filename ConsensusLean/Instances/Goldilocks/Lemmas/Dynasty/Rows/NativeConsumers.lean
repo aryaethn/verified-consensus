@@ -4,7 +4,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Service
 
 public section
 
@@ -41,6 +43,25 @@ theorem sleepy_invariant_of_native
   exact native_sleepy_invariant_at S P run hn hv hb _ _ _ _
     (native_sleepy_facts S P run hn hv hcol hobs)
     (native_committeeFacts S (fun n => (P n).toFGPolicy) run.2 hn hv hcol) hsync hBK
+
+/-- Native synchrony and committee participation close both service and slot
+bounds on the original projected history. -/
+theorem sleepy_invariant_of_native_regime
+    (hnet : run.2.log.PSync run.2.point 0)
+    {θ : ℚ} {c W : Time} (hθ : 1 / 2 ≤ θ)
+    (hc : 8 * (S.params (Model.pubOf run.1) hn).Δ ≤ c + 1)
+    (hW : 5 * (S.params (Model.pubOf run.1) hn).Δ ≤ W)
+    (hsl : run.2.point.CommitteeSleepyOn
+      (fun t => (run.2.sel (S.vote.voteRole
+        ((S.params (Model.pubOf run.1) hn).slot t))).map run.2.key.toEmbedding)
+      θ 0 c W 0 run.2.horizon) :
+    Compose.Growing.SleepyInvariantUpTo
+      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
+      (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon := by
+  exact sleepy_invariant_of_native S P run hn hv hcol hobs hb
+    (native_sleepyServiceBefore S (fun n => (P n).toFGPolicy) run.2 hn hv hcol hnet)
+    (native_sleepy_committee_bounds S (fun n => (P n).toFGPolicy) run.2 hn hv hcol
+      hθ hc hW hsl)
 
 /-- Full held-read viability consumes the native primitive producer. -/
 theorem held_origin_viable_read_of_native :
