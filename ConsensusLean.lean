@@ -349,10 +349,12 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalF
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalLeftRow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalRead
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Joined
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAdoption
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeAgreement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeDeadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeInclusion
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePivot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalFloor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeProposalOrigins
