@@ -182,172 +182,300 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
 noncomputable abbrev genesisEnv : Envelope sp1.n :=
   ⟨G1.acPayload.bid.builder, G1.slot, G1.root, G1.acPayload.bid.digest⟩
 
-private theorem erase_one : eraseFrame oneFrame = oneFrame := by
-  unfold oneFrame eraseFrame
-  rw [Set.image_insert_eq, Set.image_singleton, Set.image_singleton]; rfl
+/-- Genesis has no payload: a delivered envelope for the genesis root, even one signed by
+genesis's builder, is not held, and receipt leaves the state unchanged. -/
+theorem genesisEnv_not_held (A : State sp1.n) (t : Time) :
+    AC.receive sp1 A t (.envelope genesisEnv) = A ∧
+      ¬ (AC.receive sp1 (eraseState ac1.initial) t (.envelope genesisEnv)).holds genesisEnv := by
+  have hr : ∀ B : State sp1.n, AC.receive sp1 B t (.envelope genesisEnv) = B := fun B => by
+    simp only [AC.receive]
+    exact ite_eq_left (Or.inr rfl)
+  refine ⟨hr A, ?_⟩
+  rw [hr]
+  rintro ⟨_, h⟩
+  cases h
 
-private theorem member_one {B : Blk} (h : B ∈ oneFrame.tree) : B = fullChild ∨ B = G1 := by
-  simpa [oneFrame] using h
+/-! The FULL-binding tie below a non-genesis parent: `midBlk` (slot `1`) binds genesis EMPTY,
+its envelope `midEnv` is delivered, and `fullGrand` (slot `2`) binds `midBlk` FULL. -/
 
-private theorem noVoteFields (A : State sp1.n) (Φ : Frame sp1.n) (hh : A.heads = []) :
-    let T := AC.optimistic sp1 A Φ 4
-    T.locks = A.locks ∧ T.heads = [] ∧ T.envelopes = A.envelopes ∧
-      T.observations = A.observations ∧ T.restartTime = A.restartTime := by
+noncomputable abbrev midBlk : Blk :=
+  {G1 with root := 1, parent := some 0, slot := 1, acPayload := {G1.acPayload with
+    bid := {G1.acPayload.bid with slot := 1}}}
+
+noncomputable abbrev fullGrand : Blk :=
+  {G1 with root := 2, parent := some 1, slot := 2, acPayload := {G1.acPayload with
+    parentPayload := some midBlk.acPayload.bid.digest, bid := {G1.acPayload.bid with slot := 2}}}
+
+noncomputable abbrev midFrame : Frame sp1.n := ⟨{midBlk, G1}, G1, {midBlk}⟩
+
+noncomputable abbrev twoFrame : Frame sp1.n := ⟨{fullGrand, midBlk, G1}, G1, {fullGrand}⟩
+
+noncomputable abbrev midEnv : Envelope sp1.n :=
+  ⟨midBlk.acPayload.bid.builder, midBlk.slot, midBlk.root, midBlk.acPayload.bid.digest⟩
+
+private theorem ne_of_root {B C : Blk} (h : B.root ≠ C.root) : B ≠ C :=
+  fun e => h (congrArg Block.root e)
+
+private theorem mem2G : G1 ∈ twoFrame.tree :=
+  Set.mem_insert_of_mem _ (Set.mem_insert_of_mem _ (Set.mem_singleton _))
+private theorem mem2M : midBlk ∈ twoFrame.tree := Set.mem_insert_of_mem _ (Set.mem_insert _ _)
+private theorem mem2F : fullGrand ∈ twoFrame.tree := Set.mem_insert _ _
+private theorem memMG : G1 ∈ midFrame.tree := Set.mem_insert_of_mem _ (Set.mem_singleton _)
+private theorem memMM : midBlk ∈ midFrame.tree := Set.mem_insert _ _
+
+private theorem member_mid {B : Blk} (h : B ∈ midFrame.tree) : B = midBlk ∨ B = G1 := by
+  simpa [midFrame] using h
+
+private theorem member_two {B : Blk} (h : B ∈ twoFrame.tree) :
+    B = fullGrand ∨ B = midBlk ∨ B = G1 := by
+  simpa [twoFrame] using h
+
+private theorem erase_two : eraseFrame twoFrame = twoFrame := by
+  unfold twoFrame eraseFrame
+  rw [Set.image_insert_eq, Set.image_insert_eq, Set.image_singleton, Set.image_singleton]; rfl
+
+private theorem coherent_mid : Coherent midFrame.tree := by
+  refine ⟨fun X hX Y hY h => ?_, fun X hX Y hY h => ?_⟩
+  · rcases member_mid hX with rfl | rfl <;> rcases member_mid hY with rfl | rfl <;>
+      first | rfl | exact absurd h (by decide)
+  · rcases member_mid hX with rfl | rfl <;> rcases member_mid hY with rfl | rfl <;>
+      first | decide | exact absurd h (by decide)
+
+private theorem coherent_two : Coherent twoFrame.tree := by
+  refine ⟨fun X hX Y hY h => ?_, fun X hX Y hY h => ?_⟩
+  · rcases member_two hX with rfl | rfl | rfl <;> rcases member_two hY with rfl | rfl | rfl <;>
+      first | rfl | exact absurd h (by decide)
+  · rcases member_two hX with rfl | rfl | rfl <;> rcases member_two hY with rfl | rfl | rfl <;>
+      first | decide | exact absurd h (by decide)
+
+private theorem lawful_mid (t : Time) (ht : 2 ≤ sp1.toParams.slotOf t) :
+    let Φ₀ : Frame sp1.n := ⟨{G1}, G1, {G1}⟩
+    ac1.InitialFrame Φ₀ ∧ ac1.FrameIn twoFrame.tree Φ₀ ∧
+      ac1.CallOK twoFrame.tree Φ₀ t (.block midBlk) midFrame ∧
+      ac1.CallOK twoFrame.tree midFrame t (.message (.envelope midEnv)) midFrame ∧
+      ac1.CallOK twoFrame.tree midFrame t (.block fullGrand) twoFrame := by
   classical
-  have hv : A.headView Φ (sp1.slot 4) ⊤ = ⟨∅,∅⟩ := by simp [State.headView, Pool.read, hh]
-  unfold AC.optimistic Confirmation.optimisticSelect
-  dsimp only
-  rw [hv]
-  have hc : sp1.committeeSize = 1 := rfl
-  split_ifs <;> simp_all [Confirmation.deepest, Confirmation.actual]
+  intro Φ₀
+  have hpg : G1.parent = none := rfl
+  have h1 : midBlk.slot ≤ sp1.toParams.slotOf t := le_trans (by decide) ht
+  have hG2 : G1 ∈ twoFrame.tree := mem2G
+  have hM2 : midBlk ∈ twoFrame.tree := mem2M
+  have hF2 : fullGrand ∈ twoFrame.tree := mem2F
+  have hGM : midFrame.Anc G1 midBlk := .single ⟨memMG, memMM, rfl⟩
+  have rootedM (X : Blk) (hx : X ∈ midFrame.tree) : midFrame.Anc G1 X := by
+    rcases member_mid hx with rfl | rfl
+    · exact hGM
+    · exact .refl
+  have hGM2 : twoFrame.Anc G1 midBlk := .single ⟨hG2, hM2, rfl⟩
+  have hGF2 : twoFrame.Anc G1 fullGrand := hGM2.tail ⟨hM2, hF2, rfl⟩
+  have rooted2 (X : Blk) (hx : X ∈ twoFrame.tree) : twoFrame.Anc G1 X := by
+    rcases member_two hx with rfl | rfl | rfl
+    · exact hGF2
+    · exact hGM2
+    · exact .refl
+  have hinit : ac1.InitialFrame Φ₀ := ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have hinitIn : ac1.FrameIn twoFrame.tree Φ₀ := ⟨singleton_frame_ok _ (by simp [hpg]),
+    fun _ h => (Set.mem_singleton_iff.mp h).symm ▸ hG2⟩
+  have hmidOK : ac1.FrameIn twoFrame.tree midFrame :=
+    ⟨⟨(Set.finite_singleton G1).insert midBlk, coherent_mid, ⟨memMG, rootedM⟩,
+      fun _ h => (Set.mem_singleton_iff.mp h).symm ▸ memMM⟩,
+      fun X h => by rcases member_mid h with rfl | rfl; exacts [mem2M, mem2G]⟩
+  have htwoOK : ac1.FrameIn twoFrame.tree twoFrame :=
+    ⟨⟨((Set.finite_singleton G1).insert midBlk).insert fullGrand, coherent_two,
+      ⟨hG2, rooted2⟩, fun _ h => (Set.mem_singleton_iff.mp h).symm ▸ hF2⟩, Set.Subset.rfl⟩
+  have hstep1 : FrameStep Φ₀ midBlk midFrame := by
+    refine ⟨fun h => ne_of_root (by decide) (Set.mem_singleton_iff.mp h),
+      ⟨G1, Set.mem_singleton _, rfl⟩, .refl, hGM, ?_⟩
+    exact Set.Subset.antisymm (fun X h => ⟨h, rootedM X h⟩) (fun _ h => h.1)
+  have hstep2 : FrameStep midFrame fullGrand twoFrame := by
+    refine ⟨fun h => by rcases member_mid h with h | h <;> exact ne_of_root (by decide) h,
+      ⟨midBlk, memMM, rfl⟩, .refl, hGF2, ?_⟩
+    exact Set.Subset.antisymm (fun X h => ⟨h, rooted2 X h⟩) (fun _ h => h.1)
+  exact ⟨hinit, hinitIn, ⟨hmidOK, hstep1, ⟨rfl, rfl⟩, h1⟩, ⟨hmidOK, rfl, trivial⟩,
+    ⟨htwoOK, hstep2, ⟨rfl, rfl⟩, ht⟩⟩
 
-private theorem noSampleWait (A : State sp1.n) (Φ : Frame sp1.n) (i : Fin sp1.n)
-    (ho : A.observations = []) (hl : A.locks = []) (hf : Φ.F = G1)
-    (hm : ∀ C ∈ Φ.tree, C = fullChild ∨ C = G1) : AC.tryHead sp1 A Φ 4 i = (A, []) := by
-  classical
-  unfold AC.tryHead
-  dsimp only
-  split
-  · rfl
-  · apply ite_eq_left
-    refine ⟨by decide, Or.inr (Or.inl ?_)⟩
-    have hg (x : Node) (hx : x.root = G1.root) : AC.beacon sp1 Φ x = G1 := by
-      unfold AC.beacon; split
-      next h => rcases hm _ h.choose_spec.1 with h' | h'
-                · exact False.elim ((by decide : fullChild.root ≠ G1.root)
-                    ((congrArg Block.root h').symm.trans (h.choose_spec.2.trans hx)))
-                · exact h'
-      next => exact hf
-    unfold AC.walk; dsimp only
-    simp only [AC.anchor, AC.live, AC.unlock, hl, List.filterMap_nil, List.map_nil,
-      List.not_mem_nil, false_and, exists_false, Confirmation.deepest, hf]
-    simp only [dite_false, Option.getD_none, hg ⟨G1.root, .pending⟩ rfl]
-    generalize Φ.tree.ncard = fuel
-    have hsplit {S S' : Set Blk} {p r₁ r₂ r₃ t : Node → Prop} {V P votes} :
-        chooseStatus Φ ⟨G1.root,.pending⟩ (sp1.slot 4) G1 V P
-          (fun x => (AC.domain sp1 A Φ S x ∧ p x ∨
-            r₁ x ∧ r₂ x ∧ r₃ x ∧ AC.domain sp1 A Φ S' x) ∧ t x)
-          A.holds id votes ≠ .full := by
-      intro hsel
-      obtain ⟨_, C, _, _, h⟩ : ∃ S, AC.domain sp1 A Φ S _ :=
-        (chooseStatus_full_mem_domain hsel).1.elim (fun h => ⟨_, h.1⟩) (fun h => ⟨_, h.2.2.2⟩)
-      obtain ⟨P, _, _, u, hu⟩ := (h.resolve_left (by decide)).1 rfl
-      rw [show A.observations = [] from ho] at hu; cases hu
-    have hn (C : Blk) (hc : C ∈ Φ.tree) {st : Status} (hs : st ≠ .full) : ¬ ChildBinds G1 C st := by
-      rcases hm C hc with rfl | rfl
-      · cases st <;> simp_all [ChildBinds, fullChild]
-      · intro h; exact (lt_irrefl _) h.2.1
-    cases fuel <;> simp only [headWalk, ↓reduceIte]
-    · rw [hg _ rfl]; decide
-    · rw [dite_eq_right (by rintro ⟨C, ⟨hc, _, hb, _⟩, _⟩; exact hn C hc hsplit hb),
-        hg _ rfl]; decide
+private theorem tryHead_late (A : State sp1.n) (Ψ : Frame sp1.n) (i : Fin sp1.n) :
+    AC.tryHead sp1 A Ψ 10 i = (A, []) := by
+  unfold AC.tryHead; dsimp only
+  exact ite_eq_left (Or.inr (Or.inr (by decide)))
+
+private theorem optimistic_late (A : State sp1.n) (Ψ : Frame sp1.n) :
+    AC.optimistic sp1 A Ψ 10 = A := by
+  unfold AC.optimistic Confirmation.optimisticSelect; dsimp only
+  have h : ¬ (AC.joined sp1 A 10 ∧ 0 < sp1.slot 10 ∧ 10 < sp1.ts (sp1.slot 10) + 2 * sp1.Δ) :=
+    fun h => (by decide : ¬ (10 < sp1.ts (sp1.slot 10) + 2 * sp1.Δ)) h.2.2
+  rw [ite_eq_right h, ite_eq_right h]
 
 /-- Even after delivery of the exact parent envelope, a same-time proposal cannot traverse the
-only viable child's FULL binding: the raw genesis tip stops PENDING and its header binds EMPTY. -/
+only viable child's FULL binding: the walk crosses genesis EMPTY to the slot-`1` parent, which
+stops PENDING without a sample, and its header binds EMPTY. -/
 theorem fullHeld_direct_tie_nonviable :
-    let Φ₀ : Frame sp1.n := ⟨{G1}, G1, {G1}⟩
     let i := G1.proposer
-    let M := (ac1.step i ac1.initial Φ₀ 4 (.message (.envelope genesisEnv))).1
-    let S := (ac1.step i M oneFrame 4 (.block fullChild)).1
-    ac1.ReachableAt i oneFrame.tree S oneFrame 4 ∧ FullHeld S.holds id G1 ∧ S.heads = [] ∧
-      ∃ d p, (ac1.proposal S oneFrame 4).2 = some (d,p) ∧
-      d.head = G1 ∧ p.parentPayload = none ∧ d.start ∈ oneFrame.viableTree d.dom ∧
-      d.head ∉ oneFrame.viableHeads := by
+    let M₁ := (ac1.step i ac1.initial midFrame 10 (.block midBlk)).1
+    let M₂ := (ac1.step i M₁ midFrame 10 (.message (.envelope midEnv))).1
+    let S := (ac1.step i M₂ twoFrame 10 (.block fullGrand)).1
+    ac1.ReachableAt i twoFrame.tree S twoFrame 10 ∧ FullHeld S.holds id midBlk ∧ S.heads = [] ∧
+      ∃ d p, (ac1.proposal S twoFrame 10).2 = some (d,p) ∧
+      d.head = midBlk ∧ p.parentPayload = none ∧ d.start ∈ twoFrame.viableTree d.dom ∧
+      d.head ∉ twoFrame.viableHeads := by
   classical
-  intro Φ₀ i M S
-  obtain ⟨_,hi,hin,hc⟩ := lawful_child 4 (by decide)
-  have hmCall : ac1.CallOK oneFrame.tree Φ₀ 4 (.message (.envelope genesisEnv)) Φ₀ :=
-    ⟨hin, rfl, trivial⟩
-  have hmr : ac1.ReachableAt i oneFrame.tree M Φ₀ 4 :=
-    ACInterface.ReachableAtFrom.step (A := ac1) (.message (Message.envelope genesisEnv))
-      (.init Φ₀ hi hin) (by decide) hmCall
-  refine ⟨ACInterface.ReachableAtFrom.step (A := ac1) (.block fullChild) hmr le_rfl hc, ?_⟩
-  let R := AC.receive sp1 (eraseState ac1.initial) 4 (.envelope genesisEnv)
-  have hr : R.envelopes = [(genesisEnv,4)] := by
-    change (if ac1.initial.holds genesisEnv then _ else _ : State sp1.n).envelopes = _
-    rw [ite_eq_right (by rintro ⟨_, h⟩; cases h)]; rfl
-  have rfields : R.heads = [] ∧ R.observations = [] ∧ R.locks = [] ∧ R.restartTime = ⊥ := by
-    simp only [R, AC.receive]; split <;> exact ⟨rfl,rfl,rfl,rfl⟩
-  have hm := noVoteFields R (eraseFrame Φ₀) rfields.1
-  have hM : M = AC.optimistic sp1 R (eraseFrame Φ₀) 4 := congrArg Prod.fst
-    (noSampleWait _ (eraseFrame Φ₀) i (hm.2.2.2.1.trans rfields.2.1) (hm.1.trans rfields.2.2.1)
-      rfl (fun C h => Or.inr (by simpa [Φ₀, eraseFrame, show eraseBlock G1 = G1 from rfl] using h)))
-  let A := eraseState M
-  let U := if ∃ C u, (C,u) ∈ A.blocks ∧ C.root = (eraseBlock fullChild).root then A else
-    {A with blocks := (eraseBlock fullChild,4) :: A.blocks}
-  have hu : U.locks = [] ∧ U.heads = [] ∧ U.envelopes = [(genesisEnv,4)] ∧
-      U.observations = [] ∧ U.restartTime = ⊥ := by
-    unfold U; split <;> change M.locks = [] ∧ M.heads = [] ∧ M.envelopes = _ ∧
-      M.observations = [] ∧ M.restartTime = ⊥ <;> rw [hM] <;> exact
-      ⟨hm.1.trans rfields.2.2.1, hm.2.1, hm.2.2.1.trans hr,
-        hm.2.2.2.1.trans rfields.2.1, hm.2.2.2.2.trans rfields.2.2.2⟩
-  have hs := noVoteFields U (eraseFrame oneFrame) hu.2.1
-  have hS : S = AC.optimistic sp1 U (eraseFrame oneFrame) 4 := congrArg Prod.fst
-    (noSampleWait _ (eraseFrame oneFrame) i (hs.2.2.2.1.trans hu.2.2.2.1) (hs.1.trans hu.1)
-      rfl (fun C h => member_one (erase_one ▸ h)))
-  have he : S.envelopes = [(genesisEnv,4)] := hS ▸ hs.2.2.1.trans hu.2.2.1
-  have hh : S.heads = [] := hS ▸ hs.2.1
-  refine ⟨⟨genesisEnv, ⟨4, he ▸ List.mem_cons_self⟩, rfl, rfl, rfl, rfl⟩, hh, ?_⟩
+  intro i M₁ M₂ S
+  obtain ⟨hi, hin, hc1, hc2, hc3⟩ := lawful_mid 10 (by decide)
+  have hr1 : ac1.ReachableAt i twoFrame.tree M₁ midFrame 10 :=
+    ACInterface.ReachableAtFrom.step (A := ac1) (.block midBlk)
+      (.init (⟨{G1}, G1, {G1}⟩ : Frame sp1.n) hi hin) (by decide) hc1
+  have hr2 : ac1.ReachableAt i twoFrame.tree M₂ midFrame 10 :=
+    ACInterface.ReachableAtFrom.step (A := ac1) (.message (Message.envelope midEnv)) hr1 le_rfl
+      hc2
+  refine ⟨ACInterface.ReachableAtFrom.step (A := ac1) (.block fullGrand) hr2 le_rfl hc3, ?_⟩
+  -- each call at time `10` is past the voting deadline and the optimistic window
+  have blockCall (A : ac1.State) (Ψ : ac1.Frm) (B : ac1.Blk) :
+      (ac1.step i A Ψ 10 (.block B)).1 =
+        if ∃ C u, (C,u) ∈ (eraseState A).blocks ∧ C.root = (eraseBlock B).root then eraseState A
+        else {eraseState A with blocks := (eraseBlock B, 10) :: (eraseState A).blocks} := by
+    change (AC.tryHead sp1 (AC.optimistic sp1 _ (eraseFrame Ψ) 10) (eraseFrame Ψ) 10 i).1 = _
+    rw [tryHead_late, optimistic_late]
+  have msgCall (A : ac1.State) (Ψ : ac1.Frm) (m : Message sp1.n) :
+      (ac1.step i A Ψ 10 (.message m)).1 = AC.receive sp1 (eraseState A) 10 m := by
+    change (AC.tryHead sp1 (AC.optimistic sp1 _ (eraseFrame Ψ) 10) (eraseFrame Ψ) 10 i).1 = _
+    rw [tryHead_late, optimistic_late]
+  have h1 : M₁.locks = [] ∧ M₁.heads = [] ∧ M₁.envelopes = [] ∧ M₁.observations = [] ∧
+      M₁.restartTime = ⊥ := by
+    rw [show M₁ = _ from blockCall ac1.initial midFrame midBlk]
+    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have h2 : M₂.locks = [] ∧ M₂.heads = [] ∧ M₂.envelopes = [(midEnv, 10)] ∧
+      M₂.observations = [] ∧ M₂.restartTime = ⊥ := by
+    rw [show M₂ = _ from msgCall M₁ midFrame (.envelope midEnv)]
+    have hn : ¬ ((eraseState M₁).holds midEnv ∨ midEnv.root = sp1.genesisRoot) := by
+      rintro (⟨_, h⟩ | h)
+      · change _ ∈ M₁.envelopes at h; rw [h1.2.2.1] at h; cases h
+      · exact absurd h (by decide)
+    simp only [AC.receive, hn, ite_false]
+    exact ⟨h1.1, h1.2.1, by change (midEnv, (10 : Time)) :: M₁.envelopes = _; rw [h1.2.2.1],
+      h1.2.2.2.1, h1.2.2.2.2⟩
+  have hs : S.locks = [] ∧ S.heads = [] ∧ S.envelopes = [(midEnv, 10)] ∧
+      S.observations = [] ∧ S.restartTime = ⊥ := by
+    rw [show S = _ from blockCall M₂ twoFrame fullGrand]
+    split <;> exact h2
+  refine ⟨⟨midEnv, ⟨10, hs.2.2.1 ▸ List.mem_cons_self⟩, rfl, rfl, rfl, rfl⟩, hs.2.1, ?_⟩
   let T := eraseState S
-  have hl : T.locks = [] := by change S.locks = _; rw [hS, hs.1, hu.1]
-  have hj : AC.joined sp1 T 4 := by
-    have ht : T.restartTime = ⊥ := by change S.restartTime = _; rw [hS, hs.2.2.2.2, hu.2.2.2.2]
+  have hl : T.locks = [] := hs.1
+  have ho : T.observations = [] := hs.2.2.2.1
+  have hj : AC.joined sp1 T 10 := by
+    have ht : T.restartTime = ⊥ := hs.2.2.2.2
     unfold AC.joined; rw [ht]; exact bot_le
-  let V := AC.views sp1 T oneFrame 4 true
-  have ha : AC.anchor sp1 (AC.unlock sp1 T oneFrame 4 V 0) oneFrame 4 =
+  let V := AC.views sp1 T twoFrame 10 true
+  have ha : AC.anchor sp1 (AC.unlock sp1 T twoFrame 10 V 1) twoFrame 10 =
       ⟨G1.root,.pending⟩ := by
-    simp [AC.anchor, AC.live, AC.unlock, hl, Confirmation.deepest, oneFrame]
-  have hg (x : Node) (hx : x.root = G1.root) : AC.beacon sp1 oneFrame x = G1 := by
+    simp [AC.anchor, AC.live, AC.unlock, hl, Confirmation.deepest, twoFrame]
+  have hg (x : Node) (hx : x.root = G1.root) : AC.beacon sp1 twoFrame x = G1 := by
     unfold AC.beacon; split
-    next h => rcases member_one h.choose_spec.1 with h' | h'
-              · exact False.elim ((by decide : fullChild.root ≠ G1.root)
-                  ((congrArg Block.root h').symm.trans (h.choose_spec.2.trans hx)))
+    next h => rcases member_two h.choose_spec.1 with h' | h' | h'
+              · exact absurd ((congrArg Block.root h').symm.trans (h.choose_spec.2.trans hx))
+                  (by decide)
+              · exact absurd ((congrArg Block.root h').symm.trans (h.choose_spec.2.trans hx))
+                  (by decide)
               · exact h'
     next => rfl
-  have hw : (AC.walk sp1 T oneFrame 4 true).2 =
-      (⟨G1.root,.pending⟩,⟨G1,G1,oneFrame.tree⟩) := by
+  have hm (x : Node) (hx : x.root = midBlk.root) : AC.beacon sp1 twoFrame x = midBlk := by
+    unfold AC.beacon; split
+    next h => rcases member_two h.choose_spec.1 with h' | h' | h'
+              · exact absurd ((congrArg Block.root h').symm.trans (h.choose_spec.2.trans hx))
+                  (by decide)
+              · exact h'
+              · exact absurd ((congrArg Block.root h').symm.trans (h.choose_spec.2.trans hx))
+                  (by decide)
+    next h => exact absurd ⟨midBlk, mem2M, hx.symm⟩ h
+  have hG2 : G1 ∈ twoFrame.tree := mem2G
+  have hM2 : midBlk ∈ twoFrame.tree := mem2M
+  have hF2 : fullGrand ∈ twoFrame.tree := mem2F
+  have aMF : twoFrame.Anc midBlk fullGrand := .single ⟨hM2, hF2, rfl⟩
+  have aGM : twoFrame.Anc G1 midBlk := .single ⟨hG2, hM2, rfl⟩
+  have vG : G1 ∈ twoFrame.viableTree twoFrame.tree :=
+    ⟨hG2, .refl, fullGrand, hF2, rfl, aGM.trans aMF⟩
+  have vM : midBlk ∈ twoFrame.viableTree twoFrame.tree :=
+    ⟨hM2, aGM, fullGrand, hF2, rfl, aMF⟩
+  let dom := fun x => (AC.domain sp1 T twoFrame twoFrame.tree x ∧ True ∨ x.root = G1.root ∧
+    x.status ≠ .pending ∧ G1 ∉ Goldilocks.Frame.viableTree twoFrame twoFrame.tree ∧
+    AC.domain sp1 T twoFrame twoFrame.tree x) ∧ True
+  have noFull (r : Nat) : ¬ dom ⟨r, .full⟩ := by
+    intro h
+    obtain ⟨C, _, _, hor⟩ := h.1.elim (·.1) (·.2.2.2)
+    obtain ⟨P, _, _, τ, hτ⟩ := (hor.resolve_left (fun h => by cases h)).1 rfl
+    rw [ho] at hτ; cases hτ
+  have eG : dom ⟨G1.root, .empty⟩ :=
+    ⟨Or.inl ⟨⟨G1, vG, rfl, Or.inr ⟨fun h => absurd h (by decide), Or.inr ⟨midBlk, vM, rfl,
+      by decide, rfl⟩⟩⟩, trivial⟩, trivial⟩
+  have pM : dom ⟨midBlk.root, .pending⟩ :=
+    ⟨Or.inl ⟨⟨midBlk, vM, rfl, Or.inl rfl⟩, trivial⟩, trivial⟩
+  have neM : ¬ dom ⟨midBlk.root, .empty⟩ := by
+    intro h
+    obtain ⟨C, hC, hr, hor⟩ := h.1.elim (·.1) (·.2.2.2)
+    have hCm : C = midBlk := by
+      rcases member_two hC.1 with rfl | rfl | rfl
+      · exact absurd hr (by decide)
+      · rfl
+      · exact absurd hr (by decide)
+    subst hCm
+    rcases (hor.resolve_left (by decide)).2 with h | ⟨D, hD, bind⟩
+    · exact ne_of_root (by decide) (Set.mem_singleton_iff.mp h)
+    · rcases member_two hD.1 with rfl | rfl | rfl
+      · exact absurd bind.2.2 (by decide)
+      · exact (lt_irrefl _) bind.2.1
+      · exact absurd bind.1 (by decide)
+  have csG : chooseStatus twoFrame ⟨G1.root,.pending⟩ (sp1.slot 10) G1 V
+      (AC.splitCount sp1 T twoFrame (sp1.slot 10) true G1) dom T.holds id = .empty := by
+    simp [chooseStatus, ForkChoice.olderStatus, noFull, eG, show sp1.slot 10 = 2 from rfl,
+      show G1.slot = 0 from rfl]
+  have csM : chooseStatus twoFrame ⟨G1.root,.pending⟩ (sp1.slot 10) midBlk V
+      (AC.splitCount sp1 T twoFrame (sp1.slot 10) true midBlk) dom T.holds id = .pending := by
+    simp [chooseStatus, noFull, neM, show sp1.slot 10 = 2 from rfl]
+  have elig (C : Blk) : (C ∈ twoFrame.tree ∧ dom ⟨C.root, .pending⟩ ∧ ChildBinds G1 C .empty ∧
+      (G1 ∉ twoFrame.viableHeads ∨ C.slot = sp1.slot 10 ∨
+        V.participants.card < 2 * V.score (Extends twoFrame ⟨C.root, .pending⟩) true)) ↔
+      C = midBlk := by
+    constructor
+    · rintro ⟨hC, -, hb, -⟩
+      rcases member_two hC with rfl | rfl | rfl
+      · exact absurd hb.1 (by decide)
+      · rfl
+      · exact absurd hb.1 (by decide)
+    · rintro rfl
+      exact ⟨hM2, pM, ⟨rfl, by decide, rfl⟩,
+        Or.inl (fun h => ne_of_root (by decide) (Set.mem_singleton_iff.mp h))⟩
+  have hncard : twoFrame.tree.ncard = 3 :=
+    Set.ncard_eq_three.mpr ⟨fullGrand, midBlk, G1, ne_of_root (by decide), ne_of_root (by decide),
+      ne_of_root (by decide), rfl⟩
+  have hw : (AC.walk sp1 T twoFrame 10 true).2 =
+      (⟨midBlk.root,.pending⟩,⟨midBlk,G1,twoFrame.tree⟩) := by
+    have hhw : headWalk twoFrame ⟨G1.root, .pending⟩ (sp1.slot 10) V
+        (AC.splitCount sp1 T twoFrame (sp1.slot 10) true) V dom T.holds id 3 G1 .pending =
+        ⟨midBlk.root, .pending⟩ := by
+      conv_lhs => unfold headWalk
+      dsimp only
+      rw [ite_eq_left_of_eq_true _ _ (eq_self _), csG]
+      split
+      next h =>
+        rw [(elig _).mp h.choose_spec.1]
+        conv_lhs => unfold headWalk
+        dsimp only
+        rw [ite_eq_left_of_eq_true _ _ (eq_self _), csM,
+          dite_eq_right_of_eq_false (eq_false (by rintro ⟨C, ⟨_, _, hb, _⟩, _⟩; exact hb.2.2))]
+      next h =>
+        exact absurd ⟨midBlk, (elig midBlk).mpr rfl, fun D hD => by
+          rw [(elig D).mp hD]; exact Or.inr ⟨rfl, le_rfl⟩⟩ h
     unfold AC.walk; dsimp only
     simp only [Bool.false_eq_true, ite_false, true_or, ite_true]
-    rw [show sp1.slot 4 - 1 = 0 from rfl, ha, hg ⟨G1.root, .pending⟩ rfl]
-    generalize oneFrame.tree.ncard = fuel
-    let dom := fun x => (AC.domain sp1 T oneFrame oneFrame.tree x ∧ True ∨ x.root = G1.root ∧
-      x.status ≠ .pending ∧ G1 ∉ Goldilocks.Frame.viableTree oneFrame oneFrame.tree ∧
-      AC.domain sp1 T oneFrame oneFrame.tree x) ∧ True
-    have nf : ¬ dom ⟨G1.root, .full⟩ := by
-      intro h
-      obtain ⟨C, _, _, hor⟩ := h.1.elim (·.1) (·.2.2.2)
-      obtain ⟨P, _, _, τ, hm⟩ := (hor.resolve_left (by decide)).1 rfl
-      have ho : T.observations = [] := by
-        change S.observations = []; rw [hS]; exact hs.2.2.2.1.trans hu.2.2.2.1
-      rw [ho] at hm; cases hm
-    have ne : ¬ dom ⟨G1.root, .empty⟩ := by
-      intro h
-      obtain ⟨C, hC, hr, hor⟩ := h.1.elim (·.1) (·.2.2.2)
-      rcases member_one hC.1 with rfl | rfl
-      · exact (by decide : fullChild.root ≠ G1.root) hr
-      rcases (hor.resolve_left (by decide)).2 with h | ⟨D, hD, bind⟩
-      · exact (by decide : G1.root ≠ fullChild.root)
-          (congrArg Block.root (Set.mem_singleton_iff.mp h))
-      · rcases member_one hD.1 with rfl | rfl
-        · cases bind.2.2
-        · exact (lt_irrefl _) bind.2.1
-    have hc : chooseStatus oneFrame ⟨G1.root,.pending⟩ (sp1.slot 4) G1
-        V (AC.splitCount sp1 T oneFrame (sp1.slot 4) true G1) dom T.holds id = .pending := by
-      simp [chooseStatus, nf, ne, show sp1.slot 4 = 1 from rfl, show G1.slot = 0 from rfl]
-    have noChild {C : Blk} : ¬ ChildBinds G1 C .pending := fun h => h.2.2
-    dsimp only [V, dom, oneFrame] at hc
-    cases fuel <;> simp only [headWalk, ↓reduceIte, hc]
-    · rw [hg ⟨G1.root,.pending⟩ rfl]
-    · rw [dite_eq_right (by rintro ⟨C, ⟨_, _, hb, _⟩, _⟩; exact noChild hb),
-        hg ⟨G1.root,.pending⟩ rfl]
-  change ∃ d p, (AC.proposal sp1 T (eraseFrame oneFrame) 4).2 = _ ∧ _
-  rw [erase_one]; unfold AC.proposal; rw [ite_eq_right (not_not_intro hj)]
-  dsimp only; rw [show (AC.walk sp1 T oneFrame 4 true).2.2 = _ from congrArg Prod.snd hw,
-    show (AC.walk sp1 T oneFrame 4 true).2.1 = _ from congrArg Prod.fst hw]; dsimp only
-  refine ⟨_, _, rfl, rfl, rfl, ⟨by simp, .refl, fullChild, by simp,
-    by simp, .single ⟨by simp, by simp, rfl⟩⟩, ?_⟩
-  exact fun h => (by decide : G1.root ≠ fullChild.root)
-    (congrArg Block.root (Set.mem_singleton_iff.mp h))
+    rw [show sp1.slot 10 - 1 = 1 from rfl, ha, hg ⟨G1.root, .pending⟩ rfl, hncard]
+    change (headWalk twoFrame ⟨G1.root, .pending⟩ (sp1.slot 10) V
+        (AC.splitCount sp1 T twoFrame (sp1.slot 10) true) V dom T.holds id 3 G1 .pending, _) = _
+    rw [hhw, hm _ rfl]
+  change ∃ d p, (AC.proposal sp1 T (eraseFrame twoFrame) 10).2 = _ ∧ _
+  rw [erase_two]; unfold AC.proposal; rw [ite_eq_right (not_not_intro hj)]
+  dsimp only; rw [show (AC.walk sp1 T twoFrame 10 true).2.2 = _ from congrArg Prod.snd hw,
+    show (AC.walk sp1 T twoFrame 10 true).2.1 = _ from congrArg Prod.fst hw]; dsimp only
+  refine ⟨_, _, rfl, rfl, rfl, vG, ?_⟩
+  exact fun h => ne_of_root (by decide) (Set.mem_singleton_iff.mp h)
 
 end Consensus.EpbsGoldilocks.Singleton
 

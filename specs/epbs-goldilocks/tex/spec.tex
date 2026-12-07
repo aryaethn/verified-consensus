@@ -17,6 +17,8 @@ genesis or the raw digest recovered from a non-genesis parent root.
 A valid envelope is signed by the named builder for exactly the slot and root
 of $B$; its contents hash to the digest in the bid. Missing dependencies defer
 resolution. Packet receipt alone does not establish verification or sampling.
+Genesis has no payload. An honest node never holds an envelope for the genesis root.
+Whenever its walk resolves the genesis split, it selects EMPTY, never FULL.
 
 \section{Schedule}
 Slot $s$ starts at $t_s=4\Delta s$. By $t_s+\Delta$, C1 votes for a refined

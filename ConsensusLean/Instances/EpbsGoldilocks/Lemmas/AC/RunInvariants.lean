@@ -861,7 +861,7 @@ slot-filtered. A fresh copy enters AC immediately; existing copies need the seen
 private theorem ingest_envelope_of_fresh (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) {P : Envelope p.n}
     (hm : o.msg = .data (.ac (.envelope P))) (ha : Wire.authentic o (.envelope P))
-    (hn : o ∉ L.seen) : (Family.ingest L o ds).node.ac.holds P := by
+    (hn : o ∉ L.seen) (hg : P.root ≠ ep.genesisRoot) : (Family.ingest L o ds).node.ac.holds P := by
   classical
   have hf : ¬ Family.futureSlot L o := by simp [Family.futureSlot,hm]
   have hd : ¬ Family.missingDependency L o := by simp [Family.missingDependency,hm]
@@ -870,7 +870,7 @@ private theorem ingest_envelope_of_fresh (L : Local ep p) (o : Wire.Object p.n)
     simp only [AC.receive]
     split
     · rename_i h
-      exact h
+      exact h.resolve_right hg
     · exact ⟨L.time,List.mem_cons_self⟩
   have hmsg : ∃ t, (P,t) ∈ (Goldilocks.Node.onMessage L.key L.node L.time
       (.envelope P)).1.ac.envelopes := (onMessage_envelopes L (.envelope P)).symm ▸ hr
@@ -2017,7 +2017,8 @@ private theorem retry_receipts (U : Local ep p) (k : Nat) :
     · rw [ih, release_receipts, ingest_receipts]
 
 private def SeenEnvelopes (L : Local ep p) : Prop :=
-  ∀ E, Wire.backed L.seen (.envelope E) → L.node.ac.holds E
+  ∀ E : Envelope p.n, E.root ≠ ep.genesisRoot → Wire.backed L.seen (.envelope E) →
+    L.node.ac.holds E
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem SeenEnvelopes.ingest {L : Local ep p} (h : SeenEnvelopes L)
@@ -2048,12 +2049,12 @@ private theorem SeenEnvelopes.ingest {L : Local ep p} (h : SeenEnvelopes L)
           exact List.Subset.refl _
         · exact List.Subset.refl _
       · exact List.Subset.refl _
-  rintro E ⟨x,hx,hm,ha⟩
+  rintro E hg ⟨x,hx,hm,ha⟩
   rcases List.mem_cons.mp (seen hx) with rfl | hx
   · by_cases ho : x ∈ L.seen
-    · exact old E (h E ⟨x,ho,hm,ha⟩)
-    · exact ingest_envelope_of_fresh L x ds hm ha ho
-  · exact old E (h E ⟨x,hx,hm,ha⟩)
+    · exact old E (h E hg ⟨x,ho,hm,ha⟩)
+    · exact ingest_envelope_of_fresh L x ds hm ha ho hg
+  · exact old E (h E hg ⟨x,hx,hm,ha⟩)
 
 private theorem SeenEnvelopes.release {L : Local ep p} (h : SeenEnvelopes L) :
     SeenEnvelopes (Family.release L) := by
@@ -2076,7 +2077,8 @@ private theorem SeenEnvelopes.retry {L : Local ep p} (h : SeenEnvelopes L) (k : 
 
 private theorem process_holds_part {L : Local ep p} (h : SeenEnvelopes L)
     (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) {E : Envelope p.n}
-    (he : Wire.backed o.parts (.envelope E)) : (Family.process L o ds).node.ac.holds E := by
+    (he : Wire.backed o.parts (.envelope E)) (hg : E.root ≠ ep.genesisRoot) :
+    (Family.process L o ds).node.ac.holds E := by
   classical
   obtain ⟨x,hx,hm,ha⟩ := he
   unfold Family.process
@@ -2093,9 +2095,9 @@ private theorem process_holds_part {L : Local ep p} (h : SeenEnvelopes L)
       ((release_envelopes _) ▸ retry_envelopes_subset _ _)
   have contains (U : Local ep p) (hU : SeenEnvelopes U) : (step U x).node.ac.holds E := by
     by_cases hn : x ∈ U.seen
-    · obtain ⟨t,ht⟩ := hU E ⟨x,hn,hm,ha⟩
+    · obtain ⟨t,ht⟩ := hU E hg ⟨x,hn,hm,ha⟩
       exact ⟨t,keep U x ht⟩
-    · obtain ⟨t,ht⟩ := ingest_envelope_of_fresh U x ds hm ha hn
+    · obtain ⟨t,ht⟩ := ingest_envelope_of_fresh U x ds hm ha hn hg
       exact ⟨t,retry_envelopes_subset _ _ ((release_envelopes _).symm ▸ ht)⟩
   change (o.parts.reverse.foldl step R).node.ac.holds E
   have hx' : x ∈ o.parts.reverse := List.mem_reverse.mpr hx
@@ -2128,8 +2130,8 @@ private theorem SeenEnvelopes.recordOwn {L : Local ep p} (h : SeenEnvelopes L)
   generalize Family.retry (if L.atTick then 0 else W.pending.length) W = U at hU ⊢
   have obs (e : Envelope p.n) : SeenEnvelopes (Family.publish U none (Goldilocks.Node.onMessage
       U.key U.node U.time (.observation ⟨e.slot,e.root,e.payload⟩))) := by
-    intro P hP
-    obtain ⟨t,ht⟩ := hU P hP
+    intro P hg hP
+    obtain ⟨t,ht⟩ := hU P hg hP
     exact ⟨t,(onMessage_envelopes U _).symm ▸ receive_envelopes_subset (params U) _ _ _ ht⟩
   split
   · split
@@ -2139,8 +2141,8 @@ private theorem SeenEnvelopes.recordOwn {L : Local ep p} (h : SeenEnvelopes L)
 
 private theorem recordOwn_holds_envelope {L : Local ep p} (h : SeenEnvelopes L)
     (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) {E : Envelope p.n}
-    (hm : o.msg = .data (.ac (.envelope E))) (ha : Wire.authentic o (.envelope E)) :
-    (Family.recordOwn L o ds).node.ac.holds E := by
+    (hm : o.msg = .data (.ac (.envelope E))) (ha : Wire.authentic o (.envelope E))
+    (hg : E.root ≠ ep.genesisRoot) : (Family.recordOwn L o ds).node.ac.holds E := by
   classical
   let R := Family.noteProposals L [o] ds
   let W := Family.ingest R o ds
@@ -2151,8 +2153,8 @@ private theorem recordOwn_holds_envelope {L : Local ep p} (h : SeenEnvelopes L)
     · have hw : ¬ Wire.Forwarding o := by rintro ⟨_, h | ⟨_, h⟩⟩ <;> rw [hm] at h <;> cases h
       have hW : W = R := by
         unfold W Family.ingest; dsimp only; rw [ite_eq_right hw, ite_eq_left hn]
-      exact hW.symm ▸ h E ⟨o,hn,hm,ha⟩
-    · exact ingest_envelope_of_fresh R o ds hm ha hn
+      exact hW.symm ▸ h E hg ⟨o,hn,hm,ha⟩
+    · exact ingest_envelope_of_fresh R o ds hm ha hn hg
   have hu : U.node.ac.holds E :=
     ⟨hw.choose, retry_envelopes_subset _ _ ((release_envelopes _).symm ▸ hw.choose_spec)⟩
   unfold Family.recordOwn
@@ -2173,8 +2175,8 @@ private theorem SeenEnvelopes.act {L : Local ep p} (h : SeenEnvelopes L) (d : Du
     SeenEnvelopes (Family.act L d).1 := by
   have keep (U : Local ep p) (e : U.seen = L.seen)
       (hU : L.node.ac.envelopes ⊆ U.node.ac.envelopes) : SeenEnvelopes U := by
-    intro E he
-    obtain ⟨t,ht⟩ := h E (e ▸ he)
+    intro E hg he
+    obtain ⟨t,ht⟩ := h E hg (e ▸ he)
     exact ⟨t,hU ht⟩
   cases d with
   | tick t => exact keep _ rfl (act_envelopes_subset L (.tick t))
@@ -2790,7 +2792,7 @@ theorem ptc_pool_backed_atCut (v : V) (i : Nat) {a : PtcVote (Fintype.card V)} {
 private theorem seenEnvelopes_atCut (v : V) (i : Nat) : SeenEnvelopes (Reads.atCut r v i) := by
   change SeenEnvelopes (r.2.stateBefore i v).st
   induction i with
-  | zero => rintro E ⟨o,ho,_,_⟩; cases ho
+  | zero => rintro E _ ⟨o,ho,_,_⟩; cases ho
   | succ i ih =>
     cases he : r.2.events[i]? with
     | none =>
@@ -2871,7 +2873,8 @@ private theorem releaseAll_holds_envelope (v : V) (nd : Model.Node (RunProto r))
     (cs : List (RunProto r).Object) (h : SeenEnvelopes nd.st)
     {E : Envelope (Fintype.card V)} {o : (RunProto r).Object}
     (hm : o.msg = .data (.ac (.envelope E))) (ha : Wire.authentic o (.envelope E))
-    (ho : o ∈ (releaseAll (RunProto r) r.2.hash (r.2.ownKey v) nd cs).2) :
+    (ho : o ∈ (releaseAll (RunProto r) r.2.hash (r.2.ownKey v) nd cs).2)
+    (hg : E.root ≠ ep.genesisRoot) :
     (releaseAll (RunProto r) r.2.hash (r.2.ownKey v) nd cs).1.st.node.ac.holds E := by
   induction cs generalizing nd with
   | nil => exact (List.not_mem_nil ho).elim
@@ -2885,7 +2888,7 @@ private theorem releaseAll_holds_envelope (v : V) (nd : Model.Node (RunProto r))
       rcases List.mem_cons.mp ho with rfl | ho
       · exact releaseAll_invariant (P := RunProto r) (fun U => U.node.ac.holds E) _ _ _ _
           (fun U x ds _ ⟨t,ht⟩ => ⟨t,recordOwn_envelopes_subset U x ds ht⟩)
-          (recordOwn_holds_envelope h o _ hm ha)
+          (recordOwn_holds_envelope h o _ hm ha hg)
       · exact ih nd' (h.recordOwn c _) ho
     · rw [ite_eq_right hready] at ho ⊢
       exact ih nd h ho
@@ -2894,7 +2897,8 @@ private theorem runDuties_holds_envelope (v : V) (nd : Model.Node (RunProto r))
     (ds : List Duty) (h : SeenEnvelopes nd.st)
     {E : Envelope (Fintype.card V)} {o : (RunProto r).Object}
     (hm : o.msg = .data (.ac (.envelope E))) (ha : Wire.authentic o (.envelope E))
-    (ho : o ∈ (r.2.runDuties v nd ds).2) : (r.2.runDuties v nd ds).1.st.node.ac.holds E := by
+    (ho : o ∈ (r.2.runDuties v nd ds).2) (hg : E.root ≠ ep.genesisRoot) :
+    (r.2.runDuties v nd ds).1.st.node.ac.holds E := by
   induction ds generalizing nd with
   | nil => exact (List.not_mem_nil ho).elim
   | cons d ds ih =>
@@ -2915,7 +2919,7 @@ private theorem runDuties_holds_envelope (v : V) (nd : Model.Node (RunProto r))
       rw (config := {transparency := .default}) [r.2.dutyStep_eq] at ho ⊢
       by_cases hsel : r.2.ownKey v ∈ r.2.sel ((RunProto r).role d)
       · rw [ite_eq_left hsel] at ho ⊢
-        exact releaseAll_holds_envelope r v _ _ (h.act d) hm ha ho
+        exact releaseAll_holds_envelope r v _ _ (h.act d) hm ha ho hg
       · rw [ite_eq_right hsel] at ho
         exact (List.not_mem_nil ho).elim
     · exact ih mid hs ho
@@ -2925,7 +2929,7 @@ authentic envelope it released at event `i` at the cut after `i`. -/
 theorem event_holds_released_envelope {v : V} {i : Nat} {t : Time}
     {E : Envelope (Fintype.card V)} {o : (RunProto r).Object}
     (hm : o.msg = .data (.ac (.envelope E))) (ha : Wire.authentic o (.envelope E))
-    (he : r.2.SendsAt v i t) (ho : o ∈ r.2.releasesAt i) :
+    (he : r.2.SendsAt v i t) (ho : o ∈ r.2.releasesAt i) (hgE : E.root ≠ ep.genesisRoot) :
     (Reads.atCut r v (i + 1)).node.ac.holds E := by
   let nd := r.2.stateBefore i v
   let Q : Family.Local ep (pubOf r.1) → Prop := fun U => U.node.ac.holds E
@@ -2952,7 +2956,7 @@ theorem event_holds_released_envelope {v : V} {i : Nat} {t : Time}
         ⟨(RunProto r).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
       have hU : SeenEnvelopes U.st := hSeen
       exact finish _ (runDuties_holds_envelope r v U _ hU hm ha
-        ((List.mem_append.mp ho).resolve_right (hg _)))
+        ((List.mem_append.mp ho).resolve_right (hg _)) hgE)
     · have hfa : r.1.awake v t = false := Bool.eq_false_iff.mpr hw
       rw (config := {transparency := .default}) [r.2.tick_of_asleep nd v t hfa] at ho
       exact (List.not_mem_nil ho).elim
@@ -2963,12 +2967,13 @@ theorem event_holds_released_envelope {v : V} {i : Nat} {t : Time}
       ⟨(RunProto r).process nd.st x (digests r.2.hash x), nd.seen ++ [x]⟩
     have hU : SeenEnvelopes U.st := hSeen
     exact finish _ (runDuties_holds_envelope r v U _ hU hm ha
-      ((List.mem_append.mp ho).resolve_right (hg _)))
+      ((List.mem_append.mp ho).resolve_right (hg _)) hgE)
 
 private theorem deliver_holds_part (hv : (epbsSystem ep V).Valid r)
     (v : V) (i : Nat) (o : Wire.Object (Fintype.card V)) (t : Time)
     (he : r.2.events[i]? = some (.deliver v o t)) {E : Envelope (Fintype.card V)}
-    (hE : Wire.backed o.parts (.envelope E)) : (Reads.atCut r v (i+1)).node.ac.holds E := by
+    (hE : Wire.backed o.parts (.envelope E)) (hg : E.root ≠ ep.genesisRoot) :
+    (Reads.atCut r v (i+1)).node.ac.holds E := by
   classical
   let nd := r.2.stateBefore i v
   let p := RunProto r
@@ -3010,7 +3015,7 @@ private theorem deliver_holds_part (hv : (epbsSystem ep V).Valid r)
   have hs : SeenEnvelopes (nd.st.inbox.foldl (fun U (x, ds) => Family.process U x ds)
       {s with time := t, inbox := []}) :=
     List.foldlRecOn (motive := SeenEnvelopes) _ _ h₀ (fun U h (x, ds) _ => h.process x ds)
-  exact process_holds_part hs x d hE
+  exact process_holds_part hs x d hE hg
 
 private theorem envelopes_cut_subset (v : V) (i : Nat) :
     (Reads.atCut r v i).node.ac.envelopes ⊆ (Reads.atCut r v (i+1)).node.ac.envelopes := by
@@ -3082,28 +3087,29 @@ theorem envelope_at_cut_of_earlier_release (hv : (epbsSystem ep V).Valid r)
     {v : V} {j : Nat} {e : Event V (RunProto r).Object} (hj : r.2.events[j]? = some e)
     {t : Time} {o : Wire.Object (Fintype.card V)} (hs : r.2.releases v o t) (ht : t < e.time)
     {E : Envelope (Fintype.card V)} (hm : o.msg = .data (.ac (.envelope E)))
-    (ha : Wire.authentic o (.envelope E)) : (Reads.atCut r v j).node.ac.holds E := by
+    (ha : Wire.authentic o (.envelope E)) (hg : E.root ≠ ep.genesisRoot) :
+    (Reads.atCut r v j).node.ac.holds E := by
   obtain ⟨i,hi,ho⟩ := hs
-  obtain ⟨u,hu⟩ := event_holds_released_envelope r hm ha hi ho
+  obtain ⟨u,hu⟩ := event_holds_released_envelope r hm ha hi ho hg
   exact ⟨u,envelopes_cut_mono r v (send_earlier_index r hv hi hj ht) hu⟩
 
 private theorem envelope_at_cut_of_receives (hv : (epbsSystem ep V).Valid r)
     {v : V} {i j : Nat} {t : Time} {o : Wire.Object (Fintype.card V)}
     (he : r.2.events[i]? = some (.deliver v o t)) (hij : i < j)
-    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E)) :
-    (Reads.atCut r v j).node.ac.holds E := by
-  obtain ⟨u,hu⟩ := deliver_holds_part r hv v i o t he hE
+    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E))
+    (hg : E.root ≠ ep.genesisRoot) : (Reads.atCut r v j).node.ac.holds E := by
+  obtain ⟨u,hu⟩ := deliver_holds_part r hv v i o t he hE hg
   exact ⟨u,envelopes_cut_mono r v hij hu⟩
 
 theorem envelope_at_cut_of_earlier_receipt (hv : (epbsSystem ep V).Valid r)
     {v : V} {j : Nat} {e : Event V (RunProto r).Object} (hj : r.2.events[j]? = some e)
     {t : Time} {o : Wire.Object (Fintype.card V)} (hr : r.2.receives v o t) (ht : t < e.time)
-    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E)) :
-    (Reads.atCut r v j).node.ac.holds E := by
+    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E))
+    (hg : E.root ≠ ep.genesisRoot) : (Reads.atCut r v j).node.ac.holds E := by
   obtain ⟨i, hi⟩ := hr
   obtain ⟨hi', hgeti⟩ := List.getElem?_eq_some_iff.mp hi
   obtain ⟨hj', hgetj⟩ := List.getElem?_eq_some_iff.mp hj
-  apply envelope_at_cut_of_receives r hv hi _ hE
+  apply envelope_at_cut_of_receives r hv hi _ hE hg
   by_contra hn
   have hji : j ≤ i := Nat.le_of_not_gt hn
   rcases hji.lt_or_eq with hji | rfl
@@ -3123,7 +3129,7 @@ theorem transported_envelope_at_cut (hv : (epbsSystem ep V).Valid r)
     (hw : r.2.point.HonestAt w (dl a)) (ha : r.2.point.AwakeOnClosed w a (dl a))
     {j : Nat} {e : Event V (RunProto r).Object} (hj : r.2.events[j]? = some e)
     (hstrict : dl a < e.time) {E : Envelope (Fintype.card V)}
-    (hE : Wire.backed o.parts (.envelope E))
+    (hE : Wire.backed o.parts (.envelope E)) (hg : E.root ≠ ep.genesisRoot)
     (hOwn : ∀ u, u ≤ dl a → r.2.releases w o u → (Reads.atCut r w j).node.ac.holds E) :
     (Reads.atCut r w j).node.ac.holds E := by
   have hvT : r.2.point.HonestAt v t := by
@@ -3135,7 +3141,7 @@ theorem transported_envelope_at_cut (hv : (epbsSystem ep V).Valid r)
       exact hv.honest_only _ (hget ▸ List.getElem_mem hlt)
   obtain ⟨u, hu, hsend | hrecv, _⟩ := hnet.msgs v o t hs hvT hn w a hta hc hh hw ha
   · exact hOwn u hu hsend
-  · exact envelope_at_cut_of_earlier_receipt r hv hj hrecv (hu.trans_lt hstrict) hE
+  · exact envelope_at_cut_of_earlier_receipt r hv hj hrecv (hu.trans_lt hstrict) hE hg
 
 private def ReceiptsFrom (S : Set (RunProto r).Object) (L : Family.Local ep (pubOf r.1)) : Prop :=
   ∀ s root, (s, root) ∈ L.node.ac.proposalReceipts →

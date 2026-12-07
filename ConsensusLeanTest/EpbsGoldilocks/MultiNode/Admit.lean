@@ -184,6 +184,7 @@ theorem Inv.heldStep {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item pub
     {ds : List (Wire.Item pub2.n × Nat)} (hds : ∀ i d, (i, d) ∈ ds → d = hash2 i)
     (hs0 : ph = false → sp2.slot T = 0 ∨ T = 4) {o : Wire.Object pub2.n} {P : Envelope pub2.n}
     (hm : o.msg = .data (.ac (.envelope P))) (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp2.genesisRoot)
     (hsh : o ∈ u.seen → ∃ τ, (P, τ) ∈ u.node.ac.envelopes) (atTick := false) :
     let v := Family.release (Family.ingest u x ds)
     o ∈ (Family.retry (if atTick then 0 else v.pending.length) v).seen →
@@ -201,6 +202,7 @@ theorem Inv.heldStep {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item pub
       · exact absurd hmem ho
       · exact (List.mem_cons.1 hmem).resolve_right ho
     obtain ⟨τ, hτ, -⟩ := env_step (sp := sp2) u.key u.node.ac (Node.frame u.node) u.time P
+      hgP
     refine ⟨τ, ?_⟩
     erw [(ingest_data ho (Family.not_futureSlot_of_msg _ (by simp [hm]) (by simp [hm])
       (by simp [hm])) hm ha ds).2]
@@ -214,7 +216,8 @@ theorem Inv.processSH {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item pu
     {ds : List (Wire.Item pub2.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash2 i) (hs0 : ph = false → sp2.slot T = 0 ∨ T = 4)
     {o : Wire.Object pub2.n} {P : Envelope pub2.n} (hm : o.msg = .data (.ac (.envelope P)))
-    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp2.genesisRoot) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     (o ∈ (Family.process L x ds).seen → ∃ τ, (P, τ) ∈ (Family.process L x ds).node.ac.envelopes) ∧
       ∀ Q, x.msg = .data (.ac (.envelope Q)) → x ∈ (Family.process L x ds).seen := by
   let f := fun (u : Loc) (y : Wire.Object pub2.n) =>
@@ -232,7 +235,7 @@ theorem Inv.processSH {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item pu
       have hyx := hl y List.mem_cons_self
       have hv := (hu.ingest (hx.part hyx) (hxS y hyx) hds hs0).release
       refine ih _ (fun z hz => hl z (List.mem_cons_of_mem _ hz)) ?_
-        (hu.heldStep (hx.part hyx) (hxS y hyx) hds hs0 hm ha hs)
+        (hu.heldStep (hx.part hyx) (hxS y hyx) hds hs0 hm ha hgP hs)
       simpa only [f, hv.pending, List.length_nil, Family.retry] using hv
   let U := Family.noteProposals L x.parts ds
   have hU := h.noteProposals x.parts ds
@@ -255,9 +258,10 @@ theorem Inv.processHeld {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item 
     {ds : List (Wire.Item pub2.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash2 i) (hs0 : ph = false → sp2.slot T = 0 ∨ T = 4)
     {P : Envelope pub2.n} (hm : o.msg = .data (.ac (.envelope P)))
-    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp2.genesisRoot) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     ∃ τ, (P, τ) ∈ (Family.process L o ds).node.ac.envelopes :=
-  let H := h.processSH ho hoS hds hs0 hm ha hsh
+  let H := h.processSH ho hoS hds hs0 hm ha hgP hsh
   H.1 (H.2 _ hm)
 
 theorem retry_transition (U : Loc) (o) (r) (n : Nat) (hp : U.pending = []) :
@@ -295,14 +299,15 @@ theorem Inv.recordOwnSH {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item 
     {ds : List (Wire.Item pub2.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash2 i) (hs0 : ph = false → sp2.slot T = 0 ∨ T = 4)
     {o : Wire.Object pub2.n} {P : Envelope pub2.n} (hm : o.msg = .data (.ac (.envelope P)))
-    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    (ha : Wire.authentic o (.envelope P))
+    (hgP : P.root ≠ sp2.genesisRoot) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     o ∈ (Family.recordOwn L x ds).seen →
       ∃ τ, (P, τ) ∈ (Family.recordOwn L x ds).node.ac.envelopes := by
   have hN := h.noteProposals [x] ds
   have hU := ((hN.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release).retry L.atTick
   rw [recordOwn_seen L x ds hU.pending]
   intro hmem
-  obtain ⟨τ, hτ⟩ := hN.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hsh L.atTick hmem
+  obtain ⟨τ, hτ⟩ := hN.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hgP hsh L.atTick hmem
   exact ⟨τ, ((hU.addEnv hτ).recordOwnOf hx hs0).reqE _ List.mem_cons_self⟩
 
 open Classical in
@@ -495,7 +500,7 @@ theorem recordOwn_env {L : Loc} (h : Inv bid1 it2 k1 true 4 R L)
     (fun h => by cases h)).release).retry
   have hit := h.item rfl
   obtain ⟨τ, hτ⟩ := h.heldStep ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv cs))
-    (fun h => by cases h) (o := oEnv cs) (P := P2env) rfl rfl hsh false (by
+    (fun h => by cases h) (o := oEnv cs) (P := P2env) rfl rfl (blk_root_ne _) hsh false (by
       have hv := (h.ingest ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv cs))
         (fun h => by cases h)).release
       let V := Family.release (Family.ingest L (oEnv cs) (digests (P := P2) hash2 (oEnv cs)))
@@ -590,7 +595,7 @@ theorem releaseAll_env (hRb : (B2, (4 : Time)) ∈ R.blocks) (hbk : bid1.builder
         (hm'.recordOwn (hg c List.mem_cons_self) (parts_mem_closure nd.seen c) (digests_ok c)
           (fun h => by cases h)) hm2
         (hm'.recordOwnSH (hg c List.mem_cons_self) (parts_mem_closure nd.seen c) (digests_ok c)
-          (fun h => by cases h) (P := P2env) rfl rfl hsh)
+          (fun h => by cases h) (P := P2env) rfl rfl (blk_root_ne _) hsh)
       exact ⟨u, hu, h1, List.mem_cons_of_mem _ h2⟩
 
 end Consensus.EpbsGoldilocks.MultiNode

@@ -160,7 +160,7 @@ def receiveC (sp : ACParams) (A : State sp.n) (t : Time) (m : Message sp.n) : St
   | .head v => {A with heads := poolC sp t A.heads v}
   | .ptc v => {A with ptc := poolC sp t A.ptc v}
   | .bid b => if b ∈ A.offers then A else {A with offers := A.offers ++ [b]}
-  | .envelope p => if ∃ e ∈ A.envelopes, e.1 = p then A else
+  | .envelope p => if (∃ e ∈ A.envelopes, e.1 = p) ∨ p.root = sp.genesisRoot then A else
       {A with envelopes := (p,t) :: A.envelopes}
   | .observation o => if ∃ e ∈ A.observations, e.1 = o then A else
       {A with observations := (o,t) :: A.observations}

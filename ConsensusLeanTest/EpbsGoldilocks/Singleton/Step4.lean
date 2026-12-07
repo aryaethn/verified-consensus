@@ -215,7 +215,7 @@ theorem releaseAll_env {R : Req} (hRb : (B1, (4 : Time)) ∈ R.blocks) {P : Enve
         (hm'.recordOwnSH (hg c List.mem_cons_self) (parts_mem_closure nd.seen c) (digests_ok c)
           (fun h => by cases h) (o := oEnv P cs') rfl (by
             change (oEnv P cs').auth = _
-            rw [fin1_eq P.signer]; rfl) hsh)
+            rw [fin1_eq P.signer]; rfl) (hP.2.1 ▸ blk_root_ne _) hsh)
       exact ⟨u, hu, h1, List.mem_cons_of_mem _ h2⟩
 
 /-- The receive duty at time `4` releases the queued envelope and records the own sample. -/
