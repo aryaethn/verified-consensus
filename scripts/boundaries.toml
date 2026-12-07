@@ -281,7 +281,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds"]
 reason = "The native dynasty frontier extracts held rows with honest_row_below_replay_with from actual selected replay. Exact source and target module only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Viability",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Viability"]
 reason = "Native ancestor replay discharges the actual crossing rows of the shared bounded held-read viability kernel. Exact source and target module only."
 
