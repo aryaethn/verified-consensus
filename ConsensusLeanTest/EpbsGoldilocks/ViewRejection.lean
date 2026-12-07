@@ -323,8 +323,7 @@ theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State
     · cases h'
     · cases h'
     swap
-    · beta_reduce at hfz
-      obtain ⟨B', hB'v, hr', hst'⟩ := hfz.1
+    · obtain ⟨B', hB'v, hr', hst'⟩ := hfz.1
       have hB't : B' ∈ Φ.tree := by
         have h' := hB'v.1
         split at h'
