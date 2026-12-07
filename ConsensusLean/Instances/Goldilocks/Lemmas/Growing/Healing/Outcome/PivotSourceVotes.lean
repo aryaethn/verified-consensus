@@ -128,8 +128,7 @@ theorem proposal_start_supported_at
     exact hBW
   apply proposal_start_supported_of_sources hac hU hpH hR hd hti hPhi hPhiU hy hcy hes
     hPsi hPsiU
-  ·
-    rcases hp.reset_proposal_root_source_or_healed_at hpH hR hci hcall hti hib with
+  · rcases hp.reset_proposal_root_source_or_healed_at hpH hR hci hcall hti hib with
       hg | ⟨x, r, l, O, ho, hOld, hrb, hfO⟩ | ⟨hc, C, s, hC, hsu, hfC⟩
     · exact ProposalImpl.genesis_root_anc_at hp.run hp.noColl (hPhiU hPhi.rooted.1) hg
         (hPsiU hhead)
