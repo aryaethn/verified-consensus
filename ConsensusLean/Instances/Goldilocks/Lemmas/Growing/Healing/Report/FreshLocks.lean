@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Heal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PrefixBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockVeto
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularSupport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
@@ -51,25 +52,8 @@ theorem no_veto_of_lock_roots_compatible_at
   have hPhi := AC.frameIn_of_callAt hr hy hc'
   have hsub := Compose.Growing.upTo_subset hrun (hrun.time_nonneg k)
   have hU := Compose.Growing.honest_blocks_coherent hrun hnc
-  have down : ∀ {X Y}, Anc (tr.HonestBlocksAt H) X Y →
-      Compatible (tr.HonestBlocksAt H) Y P → Compatible (tr.HonestBlocksAt H) X P := by
-    rintro X Y hXY (h | h)
-    · exact Or.inl (hXY.trans h)
-    · exact AC.anc_total hU hXY h
-  intro hconf
-  obtain ⟨L, hLive, hconflict⟩ := AC.exists_of_conflictsWithLock hconf
-  obtain ⟨hLt, l', ⟨l, hl, B, hB, hBr, _, rfl⟩, hLr⟩ := hLive
-  have hanc := AC.anc_viableAncestor ell.frame B
-  have hLva : L = ell.frame.viableAncestor B :=
-    hPhi.1.coherent.1 hLt (AC.mem_of_anc hanc hB) hLr.symm
-  have hcomp := down (hLva ▸ hanc.mono (fun Q hQ => hsub (hPhi.2 hQ)))
-    (hlocks l hl B (hsub (hPhi.2 hB)) hBr)
-  apply hconflict
-  rcases hcomp with h | h
-  · exact Or.inr
-      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi.1 (fun Q hQ => hsub (hPhi.2 hQ)) hLt h hPt)
-  · exact Or.inl
-      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi.1 (fun Q hQ => hsub (hPhi.2 hQ)) hPt h hLt)
+  exact AC.no_veto_of_lock_roots_compatible hPhi.1 hU
+    (fun Q hQ => hsub (hPhi.2 hQ)) hPt hlocks
 
 end
 
