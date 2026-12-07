@@ -3332,7 +3332,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee",
@@ -3593,7 +3594,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalFacts"]
 reason = "Native consumption-time pair budgets supply the shared historical sleepy facts without later signer honesty. Exact source and target module only."
 
@@ -3606,7 +3608,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HistoricalFacts"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor"]
 to = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection"]
 reason = "Native historical attestation sources retain their actual provenance under observation-prefix truncation. Exact source and target module only."
 
@@ -3626,7 +3629,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.HistoricalProvenance"]
 reason = "Native vote sources retain signing-time honesty through the shared historical provenance kernel."
 
@@ -3704,7 +3708,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.VoterFloo
 reason = "Native historical crossing and cache rows instantiate actual held-block viability above every old origin at the vote, without continuing signer honesty. Exact source and targets only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor"]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime"]
 reason = "The native reset proposal floor states its cover input over the shared healed-member\nfamily and places write labels with the shared label-timing kernel. Exact source and targets\nonly."
@@ -3728,7 +3733,8 @@ reason = "The native same-slot case reuses the selected regular and optimistic o
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteAnchor"]

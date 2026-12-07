@@ -135,7 +135,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- The finalized cache of a bounded honest reader compares with a target that is
 compatible with every bounded high origin and healed member: a high cache is below the
 justified entry; a low cache is below the target by `hlow`. -/
-private theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -192,7 +192,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A held high target, compatible with every bounded high origin and healed member, is
 viable at a bounded honest call, or below its finalized root. Held left entries above it
 are compared by the entry lemma. -/
-private theorem final_held_origin_viable (Q : FinalQueryAt S A V cfg M) {a : Time}
+theorem final_held_origin_viable (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)

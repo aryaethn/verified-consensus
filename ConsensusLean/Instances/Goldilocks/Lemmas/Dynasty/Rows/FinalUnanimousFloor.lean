@@ -11,6 +11,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSync
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOriginSupport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEventLaws
+import ConsensusLean.Lemmas.Problem.Valset.Basic
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -397,6 +400,59 @@ private theorem final_unanimous_origin_bound (Q : FinalQueryAt S A V cfg M) {a :
       (AC.ts_le_iff_le_slot Q.params (hrun.time_nonneg r) _).mp (not_lt.mp h)
     have hsl' : Q.params.slot (Q.trace.time r) = l := hsl
     omega
+
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The reset voter floor at a unanimous head: an honest slot-`u + 1` cast after the reset has
+its finalized block below the head `P` of a unanimous honest slot `u`, and `P` is viable in the
+voter's store when held there. Earlier high origins pass below `P` by
+`final_high_origin_below_unanimous`; under the cover, earlier healed members by S2 or their
+same-slot supporters. -/
+theorem final_unanimous_voter_floor (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (ha : Healing.Growing.IsReset Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {u : Nat} {P : Blk Q.params}
+    (hP : P ∈ Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+    (hun : ∀ y j e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.VoteAt Q.trace.projAC y j e → Q.trace.time j ≤ Q.deadline →
+      e.msg.slot = u → e.msg.head = P.root)
+    (hgu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
+    {y : Fin (Fintype.card V)} {k : Nat}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k))
+    (hkb : Q.trace.time k ≤ Q.deadline)
+    {ell : ACLabel (goldilocksNode Q.params)}
+    {e : AC.Em Q.params (List (FG.Att (Fintype.card V)))}
+    (hc : AC.CastAt Q.trace.projAC y k ell e) (hes : e.msg.slot = u + 1)
+    (hak : a < Q.trace.time k) (has : Q.params.slot a < u + 1) :
+    Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}))
+        (Q.trace.state y k).fg.F P ∧
+      (P ∈ (Q.trace.state y k).fg.tree → (Q.trace.state y k).fg.IsViable P) := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hΔ := Q.params.toParams.hΔ
+  have hbh := Q.deadline_bounded
+  obtain ⟨-, hz0, hzd, c, hsnap⟩ := final_cutZ_snapshot Q
+  obtain ⟨-, -, -, -, -, hfrac, -, -⟩ := final_native_regime Q (le_refl Q.deadline)
+  obtain ⟨hub, hbound⟩ := final_unanimous_origin_bound Q hcover hP hun hgu hy hkb hc hes
+  have hgue : AC.gbar Q.gst ≤ Q.params.ts e.msg.slot := by
+    rw [hes, AC.ts_succ u]
+    linarith
+  exact native_reset_voter_floor S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
+    Q.observationBudget.1 Q.observationBudget 0 le_rfl
+    (Valset.pairBudget_of_horizonBudget Q.observationBudget.1 0) Q.gst a Q.deadline hz0
+    (hzd.trans hbh) _ _ _ _ _ _
+    (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid
+      Q.noCollision).toLocalRun
+    (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
+    (Simulation.projectedTrace_selectedEventLaws S policy Q.run.2 Q.hn Q.valid _ _ _)
+    (Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn Q.valid _ _ _) _
+    (voteK S policy Q.run.2) (projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision)
+    (native_committeeFacts S policy Q.run.2 Q.hn Q.valid Q.noCollision) hfrac c hsnap ha y k hy
+    (hkb.trans hbh) hkb hcover hc hgue hak (hes ▸ has) hbound
+    (fun hcv C s hm hs => final_healed_below_unanimous Q hcv ha (hak.le.trans hkb) hP hun hgu
+      hub hm.healedOrigin (hes ▸ hs))
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
