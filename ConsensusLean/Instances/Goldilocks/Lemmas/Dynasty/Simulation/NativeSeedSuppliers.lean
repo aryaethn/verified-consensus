@@ -10,6 +10,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteLo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLabels
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEventLaws
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
@@ -51,6 +52,42 @@ theorem native_seed_parent_maturity
 namespace FinalProgress
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The final query supplies cutoff-scoped wakefulness and the origin-window
+network service. Committee data are charged only through the requested cutoff. -/
+theorem final_high_origin_votes_before (Q : FinalQueryAt S A V cfg M)
+    {hi : Time} (hdl : hi ≤ Q.deadline)
+    (cm : Time → Finset (Fin (Fintype.card V)))
+    (hK : Compose.Growing.CommitteeFacts Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) (Generic.dictOfTime Q.params cm))
+    (hcf : Generic.CommitteeFaultsUpTo (P := Q.params.toParams) (1 / 2) cm
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst hi)
+    {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
+    (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
+    (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst hi) :
+    ∀ k, Q.trace.time k ≤ hi → ∀ x i j B,
+      Healing.Growing.HighOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst x i j B →
+      Q.trace.time i ≤ hi → ∀ y ell e,
+      Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time k) →
+      AC.CastAt Q.trace.projAC y k ell e → j < e.msg.slot →
+      AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg B := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  obtain ⟨hb, _, _, hawake, _⟩ := final_native_regime Q hdl
+  exact native_high_origin_votes_before S (cfg.policies M) Q.run Q.hn Q.valid
+    Q.noCollision Q.observationBudget.1 Q.observationBudget Q.gst hi hb
+    _ _ _ _ _ _ hr.toLocalRun
+    (Simulation.nativeEventLabels_eventPairing S policy Q.run.2 Q.hn _ _ _)
+    (Simulation.projectedTrace_selectedEventLaws S policy Q.run.2 Q.hn Q.valid _ _ _)
+    (Simulation.nativeEventLabels_tickCalendar S policy Q.run.2 Q.hn Q.valid _ _ _)
+    cm (1 / 2) hac hK hcf le_rfl (S.committeeSize_pos _ Q.hn) hawake
+    c hz0 hzb hsnap hq (final_syncACAt Q le_rfl)
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The native reset signature supplies an actual earlier high origin; no
