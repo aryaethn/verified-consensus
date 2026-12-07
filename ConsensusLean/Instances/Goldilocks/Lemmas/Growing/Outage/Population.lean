@@ -119,24 +119,32 @@ theorem outage_opponents_lt_committee (hb : RunPointBinding tr H p)
   have h := outage_opponents_lt_at hb hη hL hz hzh hc hne ha hsz
   simpa only [dictOfTime, sp.slotTime_eq, AC.ACParams.ts] using h
 
-/-- Disjoint holders turn the opponent comparison into a strict half-committee bound. -/
+/-- Holders honest at `z` and disjoint from the opponents turn the opponent comparison into a
+strict half-committee bound, for any holder and opponent sets. -/
+theorem two_mul_opponents_lt_of_disjoint
+    {K : AC.CommitteeDict sp.n} {z : Time} {s : Nat} {A₀ W : Set (Fin sp.n)}
+    (hA₀ : A₀ ⊆ H z) (hdisj : Disjoint A₀ W)
+    (h : (K.committee s ∩ ((H z)ᶜ ∪ W)).ncard < (K.committee s ∩ A₀).ncard) :
+    2 * (K.committee s ∩ ((H z)ᶜ ∪ W)).ncard < (K.committee s).ncard := by
+  have hd : Disjoint (K.committee s ∩ A₀) (K.committee s ∩ ((H z)ᶜ ∪ W)) := by
+    apply Disjoint.mono Set.inter_subset_right Set.inter_subset_right
+    rw [Set.disjoint_union_right]
+    exact ⟨Set.disjoint_left.2 fun _ hx hf => hf (hA₀ hx), hdisj⟩
+  have hsum := Set.ncard_union_eq hd (Set.toFinite _) (Set.toFinite _)
+  have hle : (K.committee s ∩ A₀ ∪ K.committee s ∩ ((H z)ᶜ ∪ W)).ncard ≤
+      (K.committee s).ncard :=
+    Set.ncard_le_ncard (Set.union_subset Set.inter_subset_left Set.inter_subset_left)
+  omega
+
+/-- Disjoint holders turn the opponent comparison into a strict half-committee bound
+(`two_mul_opponents_lt_of_disjoint` for the outage holders and opponents). -/
 theorem outage_two_mul_opponents_lt (hb : RunPointBinding tr H p)
     {K : AC.CommitteeDict sp.n} {η c z : Time} {s : Nat}
     (h : (K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
       (K.committee s ∩ outageHolders p c z).ncard) :
     2 * (K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard <
-      (K.committee s).ncard := by
-  have hd : Disjoint (K.committee s ∩ outageHolders p c z)
-      (K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)) := by
-    apply Disjoint.mono Set.inter_subset_right Set.inter_subset_right
-    rw [Set.disjoint_union_right]
-    exact ⟨Set.disjoint_left.2 fun _ hx hf => hf (outageHolders_subset hb hx),
-      outageHolders_disjoint⟩
-  have hsum := Set.ncard_union_eq hd (Set.toFinite _) (Set.toFinite _)
-  have hle : (K.committee s ∩ outageHolders p c z ∪
-      K.committee s ∩ ((H z)ᶜ ∪ outageOpponents p η c z)).ncard ≤ (K.committee s).ncard :=
-    Set.ncard_le_ncard (Set.union_subset Set.inter_subset_left Set.inter_subset_left)
-  omega
+      (K.committee s).ncard :=
+  two_mul_opponents_lt_of_disjoint (outageHolders_subset hb) outageHolders_disjoint h
 
 end
 
