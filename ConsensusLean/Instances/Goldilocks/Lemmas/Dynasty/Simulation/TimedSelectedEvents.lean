@@ -59,7 +59,14 @@ theorem nativeTrace_group_accepted (hv : rho.ExecutionValid)
         cases e with
         | restart v u =>
           simp only [he] at hq
-          rw [← hq.2.1, timedCutsAt_restart S P rho hn v h.choose u he,
+          obtain ⟨a, hj, _, hs⟩ := hq.1
+          have ha : a = 0 := by simpa only [nativeSegmentStart_eq, he] using hs.symm
+          subst a
+          have hsub : j - nativeCutMap S P rho hn h.choose = 0 := by omega
+          simp only [hsub, nativeSegmentLabels_eq, he, List.drop_zero,
+            nativeSegmentLength_eq, List.length_map, ← List.map_take,
+            List.take_length, Model.Event.node] at hc
+          rw [timedCutsAt_restart S P rho hn v h.choose u he,
             List.map_map, restartCuts_eq] at hc
           cases off <;> simp [Node.restart, Node.acCall] at hc
         | tick v u =>
@@ -82,13 +89,8 @@ theorem nativeTrace_group_accepted (hv : rho.ExecutionValid)
       hevents hpositions hlabels _
       (nativeEventLabels_tickCalendar S P rho hn hv tr proposer dg) hg
     have hq' := (nativeTickQuery_iff S P rho hn _ _ _ _ _).mp hq
-    obtain ⟨a, e, he, hj, hy, hl⟩ := nativeTrace_group_origin S P rho hn tr
+    obtain ⟨b, a, e, he, hj, _, ha, _, hl⟩ := nativeTrace_group_origin S P rho hn hv tr
       hnodes hevents hpositions hlabels _ hg
-    rw [hl, List.getElem?_map] at hc
-    obtain ⟨z, hz, hz'⟩ := Option.map_eq_some_iff.mp hc
-    have hne : 0 < (nativeEventAddresses S P rho hn a).length := by
-      rw [nativeEventAddresses_length S P rho hn he]
-      exact lt_of_le_of_lt (Nat.zero_le _) (List.getElem?_eq_some_iff.mp hz).1
     have hni : 0 < (nativeEventAddresses S P rho hn i).length := by
       rw [nativeEventAddresses_length S P rho hn hq'.1]
       have hcal := nativeTickQuery_calendar S P rho hn hv hq
@@ -97,9 +99,23 @@ theorem nativeTrace_group_accepted (hv : rho.ExecutionValid)
       change timedCutsAt S P rho hn (rho.key y) i = [] at hempty
       rw [hempty] at hcal
       cases due <;> simp [Compose.calendarCalls_eq] at hcal
-    have hai := nativeCutMap_unique_nonempty S P rho hn hne hni (hj.symm.trans hq'.2.1)
-    subst a
+    have hbi : b = i := by
+      rcases lt_trichotomy b i with h | h | h
+      · have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+        rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn he] at hm
+        omega
+      · exact h
+      · have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
+        rw [nativeCutMap_succ] at hm
+        omega
+    subst b
     cases he.symm.trans hq'.1
+    have ha0 : a = 0 := by omega
+    subst a
+    simp only [hl, nativeSegmentLabels_eq, hq'.1, nativeSegmentLength_eq,
+      hq'.2.2.1, ite_true, List.drop_zero, List.length_map, List.take_length,
+      ← List.map_take, List.take_length, List.getElem?_map] at hc
+    obtain ⟨z, hz, hz'⟩ := Option.map_eq_some_iff.mp hc
     have hztime := timedCutsAt_clock S P rho hn hv hq'.1 rfl (List.mem_of_getElem? hz)
     have hblock : z = (t, .fg (.block W true)) := Prod.ext hztime hz'
     rw [hblock] at hz
@@ -227,7 +243,8 @@ theorem nativeTrace_group_signing (hv : rho.ExecutionValid)
       subst b
       cases hb.symm.trans he
       rw [hevents, hevents, hk, (nativeTrace_at S P rho hn he hq).2.2.1]
-      simpa only [Nat.add_zero] using hlabel.2.2.1.symm
+      simpa only [Nat.add_zero, nativeSegmentStart_eq, he, hp, ite_true] using
+        hlabel.2.2.1.symm
     exact (hg.2.2 k hid).2
   · intro q hjq hqk l hq m hm
     have hqn := (nativeACTrace_callAt S P rho hn y q l).mp hq
@@ -284,14 +301,15 @@ theorem nativeTrace_group_restart (hv : rho.ExecutionValid)
     rw [timedCutsAt_restart S P rho hn _ _ _ he,
       List.length_map, restartCuts_eq]
     simp [Node.restart, Node.acCall]
-  obtain ⟨b, e, hb, hj, _, hl⟩ := nativeTrace_group_origin S P rho hn tr
+  obtain ⟨b, a, e, hb, hj, _, ha', hs, hl⟩ := nativeTrace_group_origin S P rho hn hv tr
     hnodes hevents hpositions hlabels _ hg
+  have hcut : a + off < (timedCutsAt S P rho hn e.node b).length := by
+    have hbound := nativeSegmentLength_bound S P rho hn hb ha' hs
+    rw [hl, nativeSegmentLabels_length S P rho hn hb ha' hs] at hlen
+    omega
   have hbi : b = i := by
     rcases lt_trichotomy b i with h | h | h
     · -- The actual group member cannot reach the next engine boundary.
-      have hcut : (timedCutsAt S P rho hn e.node b).length > off := by
-        rw [hl, List.length_map] at hlen
-        exact hlen
       have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
       rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn hb] at hm
       omega
@@ -301,13 +319,22 @@ theorem nativeTrace_group_restart (hv : rho.ExecutionValid)
       omega
   subst b
   cases hb.symm.trans he
+  have ha0 : a = 0 := by simpa only [nativeSegmentStart_eq, he] using hs.symm
+  subst a
+  simp only [Nat.add_zero] at hj
+  have hwhole : nativeSegmentLabels S P rho hn i 0 =
+      (timedCutsAt S P rho hn (rho.key y) i).map Prod.snd := by
+    simp only [nativeSegmentLabels_eq, he, nativeSegmentLength_eq,
+      List.drop_zero, List.length_map, ← List.map_take, List.take_length, Model.Event.node]
   cases tag with
   | restart => rfl
   | tick x due =>
     have hcal := (Compose.tickCalendar_iff _).mp
       (nativeEventLabels_tickCalendar S P rho hn hv tr proposer dg) y j t x due
-    rw [hl, ← calendarCalls_eq_compose S hn,
-      calendarCalls_timedCutsAt S P rho hn hv he] at hcal
+    rw [hl, hwhole, ← calendarCalls_eq_compose S hn] at hcal
+    have hcalendar := calendarCalls_timedCutsAt S P rho hn hv he
+    simp only [Model.Event.node] at hcalendar
+    rw [hcalendar] at hcal
     cases due <;> simp at hcal
   | block B | message m | attestation a =>
     rw [nativeEventLabels_nonTick S P rho hn tr proposer dg _ _ _ _
@@ -315,10 +342,19 @@ theorem nativeTrace_group_restart (hv : rho.ExecutionValid)
     rw [nativeNonTickLabels_eq] at hc
     split at hc
     · rename_i h
-      obtain ⟨f, hf, _⟩ := nativeEventQuery_origin S P rho hn h.choose_spec
+      obtain ⟨f, hf, hfnode⟩ := nativeEventQuery_origin S P rho hn h.choose_spec
       have hq := (nativeEventQuery_iff S P rho hn _ _ _ _ _).mp h.choose_spec
-      have hnonempty := nativeEventQuery_nonempty S P rho hn h.choose_spec
-      have hqi := nativeCutMap_unique_nonempty S P rho hn hnonempty hi (hq.1.symm.trans hj)
+      obtain ⟨a, hja, haa, _⟩ := hq.1
+      have hqi : h.choose = i := by
+        rcases lt_trichotomy h.choose i with hlt | heq | hlt
+        · have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt hlt)
+          rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn hf,
+            hfnode] at hm
+          omega
+        · exact heq
+        · have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt hlt)
+          rw [nativeCutMap_succ] at hm
+          omega
       rw [hqi, he] at hq
       simp at hq
     · simp at hc

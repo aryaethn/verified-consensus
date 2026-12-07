@@ -85,7 +85,15 @@ private theorem proposal_before_native_block_call (hv : rho.ExecutionValid)
         · have hm := nativeCutMap_mono S P rho hn (Nat.succ_le_of_lt h)
           change nativeCutMap S P rho hn (b + 1) ≤ nativeCutMap S P rho hn c at hm
           omega
-      rw [hka, hat.2.2.1, hip, hft.2.2.1, hca]
+      have hpub : (S.params (pubOf E) hn).toParams.IsPublic t := by
+        rw [hts]
+        refine ⟨4 * (s : Int), ?_⟩
+        simp only [AC.ACParams.ts]
+        ring
+      have hseg (q : Nat) : nativeSegmentStart S P rho hn b q = 0 := by
+        rw [nativeSegmentStart_eq, hb]
+        simp only [hpub, ite_true]
+      rw [hka, hat.2.2.1, hip, hft.2.2.1, hca, hseg, hseg]
 
 /-- Honesty is charged at the consuming vote cut, not only the earlier
 proposal clock. A later honest signing prefix therefore supplies both

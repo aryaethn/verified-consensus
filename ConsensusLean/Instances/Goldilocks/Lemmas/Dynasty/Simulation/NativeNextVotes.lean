@@ -450,6 +450,72 @@ theorem projectedTrace_optimistic_later_heads_of_lock_origin
     svc.sync svc.catchUp hm hN svc.half svc.faultBound svc.batch svc.proposal
     hx hopt hXD hXQ hjwarm hjN hw halo hahi ha hat hvi
 
+/-- Native instance of `Dynasty.toFG_later_proposal_head_of_window`: a warm
+`ac_to_fg` result `R` above a slot-`u` block lies below every later honest proposal
+head up to the cutoff `hi`. All regime premises are scoped to `hi`. -/
+theorem projectedTrace_toFG_later_proposal_head
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {g hi : Time} (hnet : rho.log.PSync rho.point g) (hb : hi ≤ rho.horizon)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    (hawake : ∀ y t, rho.key y ∉ rho.faultyAt t → AC.gbar g ≤ t → t ≤ hi →
+      (projectedTrace S P rho hn).awake y t)
+    (hf : ∀ t, 0 ≤ t → t ≤ hi →
+      3 * ({y | rho.key y ∉ rho.faultyAt t}ᶜ : Set (Fin (Fintype.card V))).ncard ≤
+        Fintype.card V - 1)
+    (hcs : ∀ t, 0 ≤ t → t ≤ hi → ∀ r : Nat,
+      AC.gbar g ≤ (S.params (pubOf E) hn).ts r → (S.params (pubOf E) hn).ts r ≤ t →
+      2 * ((voteK S P rho).committee r ∩ {y | rho.key y ∉ rho.faultyAt t}ᶜ).ncard <
+        (S.params (pubOf E) hn).committeeSize)
+    (hnr : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (projectedTrace S P rho hn).projAC.RestartAt y j →
+      (projectedTrace S P rho hn).time j ≤ hi →
+      (projectedTrace S P rho hn).time j ≤ AC.gbar g)
+    {ι : Type} {K : QuorumFamily ι (Fintype.card V)}
+    (facts : Generic.SelectedQuorumFacts K (projectedTrace S P rho hn)
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}))
+    (crossing : Generic.SelectedCrossingFacts facts)
+    {s₀ u N r M : Nat} {top : Prop} {J : Blk (S.params (pubOf E) hn)}
+    (hframe : Generic.FrameWindow (projectedTrace S P rho hn)
+      (fun t => {y | rho.key y ∉ rho.faultyAt t}) ((S.params (pubOf E) hn).ts s₀) hi M top J)
+    (hhorizon : ∀ horizon ∈ (projectedTrace S P rho hn).observationHorizon, hi ≤ horizon)
+    (hbudget : ∀ y j, rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j) →
+      (S.params (pubOf E) hn).ts s₀ ≤ (projectedTrace S P rho hn).time j →
+      (projectedTrace S P rho hn).time j ≤ hi →
+      ∀ cfg Q root k, facts.Counted y j cfg Q root k → facts.LiveBudget cfg hi)
+    (hm : AC.gbar g + 4 * (S.params (pubOf E) hn).Δ ≤ (S.params (pubOf E) hn).ts s₀)
+    (hN : (S.params (pubOf E) hn).ts N + (S.params (pubOf E) hn).Δ ≤ hi)
+    (hwarm : s₀ + 2 * (S.params (pubOf E) hn).k ≤ u)
+    {y : Fin (Fintype.card V)} {i : Nat}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time i))
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {B R : Blk (S.params (pubOf E) hn)}
+    (hto : AC.ToFGAt (projectedTrace S P rho hn).projAC y i ell R) (hBs : B.slot = u)
+    (hBR : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {y | rho.key y ∉ rho.faultyAt t})) B R)
+    (hihi : (projectedTrace S P rho hn).time i ≤ hi)
+    (ht : (projectedTrace S P rho hn).time i < (S.params (pubOf E) hn).ts r) (hrN : r ≤ N)
+    {z : Fin (Fintype.card V)} {c : Nat}
+    (hz : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time c))
+    {ellp : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hcp : (projectedTrace S P rho hn).projAC.CallAt z c ellp) (hcall : ellp.call = .proposal)
+    (hti : (projectedTrace S P rho hn).time c = (S.params (pubOf E) hn).ts r)
+    {d : DutyHead (Fintype.card V) (List (FG.Att (Fintype.card V))) (AC.Payload (Fintype.card V))}
+    {pay : AC.Payload (Fintype.card V)}
+    (hd : (AC.acProposal (S.params (pubOf E) hn) ((projectedTrace S P rho hn).projAC.state z c)
+      ellp.frame ((projectedTrace S P rho hn).time c)).2 = some (d, pay)) :
+    Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {y | rho.key y ∉ rho.faultyAt t})) R d.head := by
+  have svc := projectedTrace_warmWindowServices S P rho hn hv hcol hnet hb hboot hawake hf
+    hcs hnr hm hN
+  exact Dynasty.toFG_later_proposal_head_of_window S P rho hn hv (fun _ _ h => h)
+    facts crossing (projectedTrace_goldilocksRun S P rho hn hv hcol)
+    (projectedTrace_acRun S P rho hn hv rfl hcol) (projectedTrace_committeePAt S P rho hn hv hcol)
+    (projectedTrace_committeeT S P rho hn hv hcol) (voteK_ncard S P rho hn hv)
+    (projectedTrace_attest_input S P rho hn) hframe (heldStoreGeometry S P rho hn hi hv hcol)
+    hhorizon hbudget svc.sync svc.catchUp hm hwarm hN hawake hnr svc.half
+    svc.faultBound svc.batch svc.proposal hy hto hBs hBR hihi ht hrN hz hcp hcall hti hd
+
 /-- An honest regular or optimistic lock written in the warm window (or a block
 below an honest call's finality there) lies below every later honest proposal
 head up to the cutoff `hi`. All regime premises are scoped to `hi`. -/

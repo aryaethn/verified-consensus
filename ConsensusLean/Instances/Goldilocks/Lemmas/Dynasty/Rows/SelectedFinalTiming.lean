@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ResetCoefficients
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -53,6 +55,36 @@ theorem final_reset_before_query (Q : FinalQueryAt S A V cfg M) :
   have hδ : (0 : Time) ≤ S.δt := Nat.cast_nonneg _
   have hx : (0 : Time) ≤ (Q.index.1 : Nat) := Nat.cast_nonneg _
   have hG : (0 : Time) ≤ A.signGap := Nat.cast_nonneg _
+  nlinarith
+
+/-- Every cut in the reset construction envelope precedes the deep-source quarantine
+boundary. This does not bound the later query or reader deadline. -/
+theorem final_reset_in_quarantine (Q : FinalQueryAt S A V cfg M) {t : Time}
+    (ht : t ≤ Q.start +
+      (16 * (healthyDrainLen S Q.index.1 : Time) +
+        24 * ((Q.params.toParams.δt + (Q.index.1 : Nat) - 1 : Nat) : Time) + 52) *
+          Q.params.Δ + 4 * (A.signGap : Time) * Q.params.Δ) :
+    Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst t := by
+  intro D hD
+  have hadmit := Q.index.2 D (show S.deepDepth = some D from hD)
+  have hbudget := ht.trans (final_reset_budget Q)
+  have hz := Healing.lt_cutZ Q.params Q.gst
+  have hΔ : (1 : Time) ≤ Q.run.1.ΔAC := Q.run.1.ΔAC_pos
+  have hk : (2 : Time) ≤ S.k := by exact_mod_cast S.two_le_k
+  have hδ : (0 : Time) ≤ S.δt := Nat.cast_nonneg _
+  have hx : (1 : Time) ≤ (Q.index.1 : Nat) := by exact_mod_cast Q.index.1.pos
+  have hG : (0 : Time) ≤ A.signGap := Nat.cast_nonneg _
+  have hcoeff : 20 + healthyResetCoeff S Q.index.1 + 4 * A.signGap ≤
+      11 + healMargin S A Q.index.1 := by
+    rw [healthyResetCoeff_val, healMargin_val]
+    omega
+  have hdepth : (20 : Time) + healthyResetCoeff S Q.index.1 + 4 * A.signGap ≤ 4 * D := by
+    exact_mod_cast hcoeff.trans hadmit
+  change t ≤ max Q.gst 0 + 19 * Q.run.1.ΔAC + 1 +
+    (healthyResetCoeff S Q.index.1 : Time) * Q.run.1.ΔAC +
+      4 * (A.signGap : Time) * Q.run.1.ΔAC at hbudget
+  change max Q.gst 0 + 8 * Q.run.1.ΔAC < _ at hz
+  change t ≤ Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.run.1.ΔAC
   nlinarith
 
 end Consensus.Goldilocks.Dynasty.FinalProgress

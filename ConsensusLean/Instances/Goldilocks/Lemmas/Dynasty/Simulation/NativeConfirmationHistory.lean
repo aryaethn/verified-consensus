@@ -225,6 +225,49 @@ theorem projectedTrace_confirmation_history_of_unanimous_votes
     exact AC.state_pool_slotU (S.params (pubOf E) hn) hS.run.localRun.toU hS.run.vstart hyj j u v
       (hs.symm ▸ hvp)
 
+include hv hcol hnet hb hboot hawake hf hcs hmargin hnr hjoin hBs ho hz hta hun in
+/-- At an actual honest update of slot `u` up to `b` holding the unanimous block,
+the raw confirmation and the fast selection both return it. -/
+theorem projectedTrace_update_selection_of_unanimous_votes
+    {y : Fin (Fintype.card V)} {k : Nat}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time k))
+    {ell : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    (hu : AC.UpdateAt (projectedTrace S P rho hn).projAC y k u ell)
+    (hkb : (projectedTrace S P rho hn).time k ≤ b) (hB : B ∈ ell.frame.tree) :
+    AC.getConfirmation (S.params (pubOf E) hn)
+        ((projectedTrace S P rho hn).projAC.state y k) ell.frame u = some B ∧
+      AC.fastSelect (S.params (pubOf E) hn)
+        ((projectedTrace S P rho hn).projAC.state y k) ell.frame u B = some B := by
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hS := healthy_prefix S P rho hn hv hcol hnet hb hboot hawake hf hcs hkb
+  have hp := early_pool S P rho hn hv hcol hnet hb hboot hawake hf hcs hmargin hnr
+    hjoin hBs ho hz hta hun hy hu hkb hB
+  have hs := Trace.upTo_state (projectedTrace S P rho hn).projAC y
+    (i := k) (d := (projectedTrace S P rho hn).time k)
+    (fun i hi => hac.localRun.time_mono hi.le)
+  have hPhi := AC.frameIn_of_callAt hS.run.localRun hy
+    ((Trace.upTo_callAt _).mpr ⟨le_rfl, hu.1⟩)
+  have hPg : B.root ≠ (S.params (pubOf E) hn).genesisRoot := by
+    obtain ⟨_, _, _, _, _, ha, _, _⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
+    obtain ⟨ha', hat⟩ := projected_accept_ac_next S P rho hn ha
+    have hza : rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time (a + 1)) := by
+      rwa [hat]
+    exact AC.accept_ne_genesisU (S.params (pubOf E) hn)
+      (hac.upTo (hac.localRun.time_nonneg (a + 1))).localRun.toU hza
+      (ACTrace.upTo_acceptAt.mpr ⟨le_rfl, ha'⟩)
+  apply AC.confirmation_of_unanimous_early_pool hPhi.1 hB hPg (voteK S P rho) (hS.hsize u)
+    ?_ ?_ ?_ hp
+  · intro v hvp
+    exact nativeACTrace_pool_member S P rho hn hv y k u v (by
+      rwa [projectedTrace_projAC] at hvp)
+  · have hkt : (projectedTrace S P rho hn).time k =
+        (S.params (pubOf E) hn).ts u + 6 * (S.params (pubOf E) hn).Δ := hu.2.2.1
+    have hΔ := (S.params (pubOf E) hn).toParams.hΔ
+    exact hS.cs2 u (by linarith) (by linarith)
+  · intro v hvp
+    exact AC.state_pool_slotU (S.params (pubOf E) hn) hS.run.localRun.toU hS.run.vstart hy k u v
+      (hs.symm ▸ hvp)
+
 end Consensus.Goldilocks.Dynasty.Simulation
 
 end

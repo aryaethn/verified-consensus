@@ -3,9 +3,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 
 public section
 
-/-! # Origins of whole native groups
+/-! # Origins of native segment groups
 
-Matching projected groups cover exactly one native engine event. The
+Matching projected groups cover exactly one native engine segment. The
 unconditional calendar distinguishes tick groups from receipts and restarts.
 -/
 
@@ -31,6 +31,7 @@ theorem nativeCutMap_unique_nonempty {i i' : Nat}
     omega
 
 theorem nativeTrace_group_origin
+    (hv : rho.ExecutionValid)
     (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
     (hnodes : ∀ k, tr.node k = (nativeTrace S P rho hn).node k)
     (hevents : ∀ k, tr.event k = (nativeTrace S P rho hn).event k)
@@ -40,9 +41,10 @@ theorem nativeTrace_group_origin
     {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
     {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))}
     (hg : tr.GroupAtWith labels y j t tag) :
-    ∃ i e, rho.events[i]? = some e ∧ j = nativeCutMap S P rho hn i ∧
-      rho.ownKey e.node = y ∧
-      labels y j t tag = (timedCutsAt S P rho hn e.node i).map Prod.snd := by
+    ∃ i a e, rho.events[i]? = some e ∧ j = nativeCutMap S P rho hn i + a ∧
+      rho.ownKey e.node = y ∧ a < (timedCutsAt S P rho hn e.node i).length ∧
+      nativeSegmentStart S P rho hn i a = a ∧
+      labels y j t tag = nativeSegmentLabels S P rho hn i a := by
   obtain ⟨hne, hat, hall⟩ := hg
   have hlen : 0 < (labels y j t tag).length := List.length_pos_iff.mpr hne
   obtain ⟨hnode, htime, hevent, hpos, hlabel⟩ := hat 0 hlen
@@ -52,48 +54,54 @@ theorem nativeTrace_group_origin
   rw [hlabels] at hlabel
   obtain ⟨i, q, e, he, hq, hj, hn'⟩ := nativeTrace_origin S P rho hn hlabel
   have ht := nativeTrace_at S P rho hn he hq
-  have hq0 : q = 0 := by
+  have hqs : nativeSegmentStart S P rho hn i q = q := by
     have hp := ht.2.2.2.1
-    rw [← hj] at hp
-    exact hp.symm.trans hpos
-  subst q
-  simp only [Nat.add_zero] at hj
-  refine ⟨i, e, he, hj, hn'.symm.trans hnode, ?_⟩
+    rw [← hj, hpos] at hp
+    have := nativeSegmentStart_le S P rho hn i q
+    omega
+  have hqa := (List.getElem?_eq_some_iff.mp hq).1
+  have hbounds := nativeSegmentLength_bound S P rho hn he hqa hqs
+  have hseglen := nativeSegmentLabels_length S P rho hn he hqa hqs
+  refine ⟨i, q, e, he, hj, hn'.symm.trans hnode, hqa, hqs, ?_⟩
   apply List.ext_getElem
-  · have hid : (nativeTrace S P rho hn).event j = i := by
-      rw [hj]
-      simpa only [Nat.add_zero] using ht.2.2.1
+  · have hid : (nativeTrace S P rho hn).event j = Nat.pair i q := by
+      rw [hj, ht.2.2.1, hqs]
     apply Nat.le_antisymm
     · have hlast := hat ((labels y j t tag).length - 1) (by omega)
       rw [hevents, hevents] at hlast
-      obtain ⟨a, f, hf, ha, hidx⟩ := nativeTrace_event_origin S P rho hn
+      obtain ⟨a, f, hf, ha, hidx, hs⟩ := nativeTrace_event_origin S P rho hn
         (List.getElem?_eq_some_iff.mp he).1 (hlast.2.2.1.trans hid)
       cases he.symm.trans hf
-      rw [List.length_map]
+      have hb := (nativeSegmentStart_eq_iff S P rho hn hv he hqa hqs ha).mp hs
       omega
     · have hlast := nativeTrace_at S P rho hn he
-        (List.getElem?_eq_getElem (show (timedCutsAt S P rho hn e.node i).length - 1 <
-          (timedCutsAt S P rho hn e.node i).length from by
-            have := (List.getElem?_eq_some_iff.mp hq).1
-            omega))
+        (List.getElem?_eq_getElem (show q + nativeSegmentLength S P rho hn i q - 1 <
+          (timedCutsAt S P rho hn e.node i).length from by omega))
+      have hs := (nativeSegmentStart_eq_iff S P rho hn hv he hqa hqs
+        (show q + nativeSegmentLength S P rho hn i q - 1 <
+          (timedCutsAt S P rho hn e.node i).length from by omega)).mpr
+          (show q ≤ q + nativeSegmentLength S P rho hn i q - 1 ∧
+            q + nativeSegmentLength S P rho hn i q - 1 <
+              q + nativeSegmentLength S P rho hn i q from by omega)
       have heq : tr.event (nativeCutMap S P rho hn i +
-          ((timedCutsAt S P rho hn e.node i).length - 1)) = tr.event j := by
-        rw [hevents, hevents]
-        exact hlast.2.2.1.trans hid.symm
+          (q + nativeSegmentLength S P rho hn i q - 1)) = tr.event j := by
+        rw [hevents, hevents, hlast.2.2.1, hs, hid]
       obtain ⟨_, hbound⟩ := hall _ heq
-      rw [List.length_map]
       omega
   · intro k hk hk'
     have ht' := nativeTrace_at S P rho hn he
-      (List.getElem?_eq_getElem (show k < (timedCutsAt S P rho hn e.node i).length from by
-        simpa using hk'))
+      (List.getElem?_eq_getElem (show q + k < (timedCutsAt S P rho hn e.node i).length from by
+        omega))
     have hl := (hat k hk).2.2.2.2
     rw [hlabels] at hl
-    have heq : (j + k) = nativeCutMap S P rho hn i + k := congrArg (· + k) hj
+    have heq : (j + k) = nativeCutMap S P rho hn i + (q + k) := by omega
     have hl' := (congrArg (fun z => (nativeTrace S P rho hn).label z) heq).symm.trans hl
     rw [ht'.2.2.2.2.1, Option.some.injEq] at hl'
-    rw [List.getElem_map]
-    exact hl'.symm
+    have hx := nativeSegmentLabels_getElem S P rho hn he (show k <
+      nativeSegmentLength S P rho hn i q from by omega)
+    rw [List.getElem?_eq_getElem hk', List.getElem?_eq_getElem (by omega),
+      Option.map_some, Option.some.injEq] at hx
+    exact hl'.symm.trans hx.symm
 
 theorem nativeTrace_tick_origin (hv : rho.ExecutionValid)
     (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
@@ -107,14 +115,12 @@ theorem nativeTrace_tick_origin (hv : rho.ExecutionValid)
     {y : Fin (Fintype.card V)} {j : Nat} {t : Time} {x : Nat} {due : Bool}
     (hg : tr.GroupAtWith labels y j t (.tick x due)) :
     ∃ i, NativeTickQuery S P rho hn y j t due i := by
-  obtain ⟨i, e, he, hj, hn', hl⟩ :=
-    nativeTrace_group_origin S P rho hn tr hnodes hevents hpositions hlabels labels hg
+  obtain ⟨i, a, e, he, hj, hn', ha, hs, hl⟩ :=
+    nativeTrace_group_origin S P rho hn hv tr hnodes hevents hpositions hlabels labels hg
   have hclock : e.time = t := by
     have hlen : 0 < (labels y j t (.tick x due)).length :=
       List.length_pos_iff.mpr hg.1
-    have hnlen : 0 < (timedCutsAt S P rho hn e.node i).length := by
-      rw [hl, List.length_map] at hlen; exact hlen
-    have hq := List.getElem?_eq_getElem hnlen
+    have hq := List.getElem?_eq_getElem ha
     have hz := nativeTrace_at S P rho hn he hq
     have hc' := timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hq)
     have htime := (hg.2.1 0 hlen).2.1
@@ -122,10 +128,19 @@ theorem nativeTrace_tick_origin (hv : rho.ExecutionValid)
     rw [htimes, hj, hz.2.1] at htime
     exact hc'.symm.trans htime
   have hc := (Compose.tickCalendar_iff labels).mp hcal y j t x due
-  rw [hl, ← calendarCalls_eq_compose S hn, calendarCalls_timedCutsAt S P rho hn hv he] at hc
+  have hfull : false ∈ calendarCalls ((timedCutsAt S P rho hn e.node i).map Prod.snd) := by
+    have hmem : false ∈ calendarCalls (labels y j t (.tick x due)) := by
+      rw [calendarCalls_eq_compose S hn, hc]
+      cases due <;> simp
+    obtain ⟨l, hm, hb⟩ := (calendarCalls_mem _ false).mp hmem
+    apply (calendarCalls_mem _ false).mpr
+    refine ⟨l, ?_, hb⟩
+    rw [hl, nativeSegmentLabels_eq, he] at hm
+    exact List.mem_of_mem_drop (List.mem_of_mem_take hm)
+  rw [calendarCalls_timedCutsAt S P rho hn hv he] at hfull
   cases e with
-  | deliver v o u => cases due <;> simp at hc
-  | restart v u => cases due <;> simp at hc
+  | deliver v o u => simp at hfull
+  | restart v u => simp at hfull
   | tick v u =>
     have hvy : v = rho.key y := by
       change rho.key.symm v = y at hn'
@@ -133,13 +148,24 @@ theorem nativeTrace_tick_origin (hv : rho.ExecutionValid)
     change u = t at hclock
     subst v u
     by_cases hp : (S.params (pubOf E) hn).toParams.IsPublic t
-    · simp only [hp, ite_true, Model.Run.ownKey, rho.key.symm_apply_apply] at hc
+    · have ha0 : a = 0 := by
+        simpa only [nativeSegmentStart_eq, he, hp, ite_true] using hs.symm
+      subst a
+      simp only [Nat.add_zero] at hj
+      have hwhole : nativeSegmentLabels S P rho hn i 0 =
+          (timedCutsAt S P rho hn (rho.key y) i).map Prod.snd := by
+        simp only [nativeSegmentLabels_eq, he, nativeSegmentLength_eq, hp, ite_true,
+          List.drop_zero, List.take_length, Model.Event.node]
+      rw [hl, hwhole, ← calendarCalls_eq_compose S hn] at hc
+      have hcalendar := calendarCalls_timedCutsAt S P rho hn hv he
+      simp only [Model.Event.node] at hcalendar
+      rw [hcalendar] at hc
+      simp only [hp, ite_true, Model.Run.ownKey, rho.key.symm_apply_apply] at hc
       refine ⟨i, ?_⟩
       rw [nativeTickQuery_iff]
       refine ⟨he, hj, hp, ?_⟩
       cases hd : S.sign (pubOf E) y t <;> cases due <;> simp_all
-    · simp only [hp, ite_false] at hc
-      cases due <;> simp at hc
+    · simp only [hp, ite_false, List.not_mem_nil] at hfull
 
 theorem nativeTickLabels_of_query (hv : rho.ExecutionValid)
     (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
@@ -182,11 +208,15 @@ theorem nativeTrace_tick_groupAt (hv : rho.ExecutionValid)
     rw [h] at hc
     cases due <;> simp [Compose.calendarCalls_eq] at hc
   have hg := nativeTrace_groupAt S P rho hn hv tr hnodes htimes hevents hpositions hlabels
-    (nativeEventLabels S P rho hn tr proposer dg) he hne (.tick x due)
+    (nativeEventLabels S P rho hn tr proposer dg) he
+    (a := 0) (List.length_pos_iff.mpr hne) (nativeSegmentStart_zero S P rho hn i) (.tick x due)
     (by simpa only [nativeEventLabels_tick, Model.Run.ownKey,
-      rho.key.symm_apply_apply, Model.Event.node, Model.Event.time, ← hj] using hl)
+      rho.key.symm_apply_apply, Model.Event.node, Model.Event.time, Nat.add_zero, ← hj,
+      nativeSegmentLabels_eq, he, nativeSegmentLength_eq,
+      ((nativeTickQuery_iff S P rho hn y j t due i).mp hq).2.2.1, ite_true,
+      List.drop_zero, List.take_length] using hl)
   simpa only [Model.Run.ownKey, rho.key.symm_apply_apply, Model.Event.node,
-    Model.Event.time, ← hj] using hg
+    Model.Event.time, ← hj, Nat.add_zero] using hg
 
 theorem nativeTrace_tick_unique (hv : rho.ExecutionValid)
     (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
@@ -216,42 +246,32 @@ theorem nativeEventQuery_nonempty
     {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))} {i : Nat}
     (hq : NativeEventQuery S P rho hn y j t tag i) :
     0 < (nativeEventAddresses S P rho hn i).length := by
-  rw [nativeEventQuery_iff] at hq
-  cases he : rho.events[i]? with
-  | none => simp only [he] at hq; exact hq.2.elim
-  | some e =>
-    rw [nativeEventAddresses_length S P rho hn he]
-    cases e with
-    | tick v u =>
-      simp only [he] at hq
-      obtain ⟨c, hc, _⟩ := deliveryTag_source _ _ hq.2.2.2.2
-      obtain ⟨a, ha, _⟩ := List.mem_map.mp hc
-      exact List.length_pos_of_mem ha
-    | restart v u =>
-      dsimp only [Model.Event.node]
-      rw [timedCutsAt_restart S P rho hn v i u he, restartCuts_eq]
-      simp [Goldilocks.Dynasty.Node.restart, Goldilocks.Dynasty.Node.acCall]
-    | deliver v o u =>
-      simp only [he] at hq
-      obtain ⟨c, hc, _⟩ := deliveryTag_source _ _ hq.2.2.2
-      obtain ⟨a, ha, _⟩ := List.mem_map.mp hc
-      exact List.length_pos_of_mem ha
+  obtain ⟨e, he, hn'⟩ := nativeEventQuery_origin S P rho hn hq
+  obtain ⟨a, _, ha, _⟩ := ((nativeEventQuery_iff S P rho hn _ _ _ _ _).mp hq).1
+  rw [nativeEventAddresses_length S P rho hn he, hn']
+  omega
 
 theorem nativeNonTickLabels_of_query
     {y : Fin (Fintype.card V)} {j : Nat} {t : Time}
     {tag : Goldilocks.Node.Event (goldilocksNode (S.params (pubOf E) hn))} {i : Nat}
     (hq : NativeEventQuery S P rho hn y j t tag i) :
     nativeNonTickLabels S P rho hn y j t tag =
-      (timedCutsAt S P rho hn (rho.key y) i).map Prod.snd := by
+      nativeSegmentLabels S P rho hn i (j - nativeCutMap S P rho hn i) := by
   classical
   rw [nativeNonTickLabels_eq]
   have h : ∃ q, NativeEventQuery S P rho hn y j t tag q := ⟨i, hq⟩
   rw [dite_eq_left h]
-  have hj := ((nativeEventQuery_iff S P rho hn y j t tag i).mp hq).1
-  have hj' := ((nativeEventQuery_iff S P rho hn y j t tag h.choose).mp h.choose_spec).1
-  rw [nativeCutMap_unique_nonempty S P rho hn
-    (nativeEventQuery_nonempty S P rho hn h.choose_spec)
-    (nativeEventQuery_nonempty S P rho hn hq) (hj'.symm.trans hj)]
+  obtain ⟨e, he, hn'⟩ := nativeEventQuery_origin S P rho hn hq
+  obtain ⟨f, hf, hfnode⟩ := nativeEventQuery_origin S P rho hn h.choose_spec
+  obtain ⟨a, hj, ha, _⟩ := ((nativeEventQuery_iff S P rho hn _ _ _ _ _).mp hq).1
+  obtain ⟨b, hj', hb, _⟩ := ((nativeEventQuery_iff S P rho hn _ _ _ _ _).mp h.choose_spec).1
+  have haddr := nativeAddress_at S P rho hn he (hn' ▸ ha)
+  have haddr' := nativeAddress_at S P rho hn hf (hfnode ▸ hb)
+  rw [← hj] at haddr
+  rw [← hj'] at haddr'
+  have hi := congrArg Prod.fst (Option.some.inj (haddr'.symm.trans haddr))
+  dsimp only at hi
+  rw [hi]
 
 theorem nativeTrace_nonTick_groupAt (hv : rho.ExecutionValid)
     (tr : RunTrace (goldilocksNode (S.params (pubOf E) hn)))
@@ -269,27 +289,23 @@ theorem nativeTrace_nonTick_groupAt (hv : rho.ExecutionValid)
     tr.GroupAtWith (nativeEventLabels S P rho hn tr proposer dg) y j t tag := by
   have hl := nativeNonTickLabels_of_query S P rho hn hq
   obtain ⟨e, he, hn'⟩ := nativeEventQuery_origin S P rho hn hq
-  have hj := ((nativeEventQuery_iff S P rho hn y j t tag i).mp hq).1
+  obtain ⟨a, hj, ha, hs⟩ := ((nativeEventQuery_iff S P rho hn _ _ _ _ _).mp hq).1
   have ht : e.time = t := by
     rw [nativeEventQuery_iff] at hq
     cases e with
     | deliver v o u => simp only [he] at hq; exact hq.2.2.1
     | tick v u => simp only [he] at hq; exact hq.2.2.1
     | restart v u => simp only [he] at hq; exact hq.2.2.1
-  have hne : timedCutsAt S P rho hn e.node i ≠ [] := by
-    have hlen := nativeEventQuery_nonempty S P rho hn hq
-    rw [nativeEventAddresses_length S P rho hn he] at hlen
-    exact List.ne_nil_of_length_pos hlen
   have hls : nativeEventLabels S P rho hn tr proposer dg
-      (rho.ownKey e.node) (nativeCutMap S P rho hn i) e.time tag =
-      (timedCutsAt S P rho hn e.node i).map Prod.snd := by
+      (rho.ownKey e.node) (nativeCutMap S P rho hn i + a) e.time tag =
+      nativeSegmentLabels S P rho hn i a := by
     rw [hn', ht]
     simp only [Model.Run.ownKey, rho.key.symm_apply_apply]
     rw [← hj]
     rw [nativeEventLabels_nonTick S P rho hn tr proposer dg y j t tag hnt]
-    exact hl
+    simpa only [hj, Nat.add_sub_cancel_left] using hl
   have hg := nativeTrace_groupAt S P rho hn hv tr hnodes htimes hevents hpositions hlabels
-    (nativeEventLabels S P rho hn tr proposer dg) he hne tag hls
+    (nativeEventLabels S P rho hn tr proposer dg) he (hn' ▸ ha) hs tag hls
   rw [hn', ht] at hg
   simpa only [Model.Run.ownKey, rho.key.symm_apply_apply, ← hj] using hg
 

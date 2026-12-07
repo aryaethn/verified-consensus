@@ -706,7 +706,7 @@ private theorem nativeACTrace_engine_tick_emission_released (hv : rho.ExecutionV
     {em : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
     (hc : (nativeACTrace S P rho hn).CallAt x k l)
     (he : rho.events[i]? = some (.tick (rho.key x) t))
-    (hi : (nativeTrace S P rho hn).event k = i) (hem : em ∈ l.emits) :
+    (hi : (Nat.unpair ((nativeTrace S P rho hn).event k)).1 = i) (hem : em ∈ l.emits) :
     ∃ z, (nativeACTrace S P rho hn).time k = t ∧
       ownToken (sp := S.params (pubOf E) hn) (binding := S.vote)
         (rho.voteIO (rho.key x)) em.msg = some z ∧
@@ -716,8 +716,7 @@ private theorem nativeACTrace_engine_tick_emission_released (hv : rho.ExecutionV
   obtain ⟨a, j, e, ha, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
   have haddr := nativeTrace_at S P rho hn ha hg
   have hai : a = i := by
-    rw [hk] at hi
-    exact haddr.2.2.1.symm.trans hi
+    simpa only [hk, haddr.2.2.1, Nat.unpair_pair] using hi
   subst a
   have heq : e = .tick (rho.key x) t := Option.some.inj (ha.symm.trans he)
   subst e
@@ -747,7 +746,7 @@ private theorem nativeACTrace_emission_released (hv : rho.ExecutionValid)
       ownToken (sp := S.params (pubOf E) hn) (binding := S.vote)
         (rho.voteIO (rho.key x)) em.msg = some z ∧
       voteObj em.msg z ∈ rho.releasesAt i ∧
-      (nativeTrace S P rho hn).event k = i := by
+      (Nat.unpair ((nativeTrace S P rho hn).event k)).1 = i := by
   obtain ⟨hm, _, z, hz⟩ := nativeACTrace_emission_token S P rho hn hv hc hem
   have hcn := (nativeACTrace_callAt S P rho hn x k l).mp hc
   obtain ⟨i, j, e, he, hg, hk, hnode⟩ := nativeTrace_origin S P rho hn hcn.2
@@ -755,9 +754,8 @@ private theorem nativeACTrace_emission_released (hv : rho.ExecutionValid)
     rw [← hcn.1, hnode]
     exact (rho.key.apply_symm_apply e.node).symm
   have htime := timedCutsAt_clock S P rho hn hv he rfl (List.mem_of_getElem? hg)
-  have hevent : (nativeTrace S P rho hn).event k = i := by
-    rw [hk]
-    exact (nativeTrace_at S P rho hn he hg).2.2.1
+  have hevent : (Nat.unpair ((nativeTrace S P rho hn).event k)).1 = i := by
+    simp only [hk, (nativeTrace_at S P rho hn he hg).2.2.1, Nat.unpair_pair]
   cases e with
   | tick v t =>
     change v = rho.key x at hkey
@@ -1225,15 +1223,14 @@ private theorem native_source_event_interval
     (hc : (nativeACTrace S P rho hn).CallAt y k l) :
     ∃ i, nativeCutMap S P rho hn i ≤ k ∧
       k < nativeCutMap S P rho hn (i + 1) ∧
-      (nativeTrace S P rho hn).event k = i := by
+      (Nat.unpair ((nativeTrace S P rho hn).event k)).1 = i := by
   have hcn := (nativeACTrace_callAt S P rho hn y k l).mp hc
   obtain ⟨i, j, e, he, hg, hk, _⟩ := nativeTrace_origin S P rho hn hcn.2
   refine ⟨i, by omega, ?_, ?_⟩
   · rw [nativeCutMap_succ, nativeEventAddresses_length S P rho hn he]
     have hlen := (List.getElem?_eq_some_iff.mp hg).1
     omega
-  · rw [hk]
-    exact (nativeTrace_at S P rho hn he hg).2.2.1
+  · simp only [hk, (nativeTrace_at S P rho hn he hg).2.2.1, Nat.unpair_pair]
 
 /-- Earlier canonical releases would require an earlier native emission of
 the same slot, contradicting the shared AC one-vote-per-slot law. -/

@@ -6,7 +6,7 @@ public section
 
 /-! # Credentials of native block event groups
 
-A delivery tag identifies an actual admission in the whole engine event.
+A delivery tag identifies an actual admission in its engine segment.
 Its credential therefore belongs to that block, including refused calls.
 -/
 
@@ -63,11 +63,9 @@ theorem block_group_call
         | restart v u => simp [he] at hq
         | tick v u =>
           simp only [he] at hq
-          rw [← hq.2.1]
           exact block_tag_call S hn hq.2.2.2.2
         | deliver v o u =>
           simp only [he] at hq
-          rw [← hq.2.1]
           exact block_tag_call S hn hq.2.2.2
     · have hne := hg.1
       rw [nativeEventLabels_nonTick S P rho hn _ proposer dg y j t _
