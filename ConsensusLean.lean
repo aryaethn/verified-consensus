@@ -420,6 +420,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeUpdat
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterFloor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeVoterTree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageArming
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnAdmission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement

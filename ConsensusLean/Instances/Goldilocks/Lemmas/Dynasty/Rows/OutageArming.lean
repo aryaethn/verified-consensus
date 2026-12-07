@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutageRegime
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Premises
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OutagePopulation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Population
 import ConsensusLean.Lemmas.Problem.Facts.Network
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -17,10 +18,11 @@ On the native projected history and historical honest set, under the consumption
   with the native run, tick calendar, AC run, coherence and store geometry, the native Sleepy
   invariants through `min b₀ horizon` and `T`, and the native committee count shapes;
 * `native_outageLockPremises`: the selected lock premise package (`OutageLockPremisesWith`), through
-  `outageLockPremisesWith_of_arming`, with the native post-stop service and population counts.
+  `outageLockPremisesWith_of_arming`, with the native post-stop service and population counts, and
+  the holders and opponents at the window end from `native_outage_population`.
 
-The holder and opponent facts of the proof window, the window numbers, and the selected FG quorum
-suppliers (`factsFG`, its cache budgets, and crossings) are inputs of these lemmas. -/
+The window numbers and the selected FG quorum suppliers (`factsFG`, its cache budgets, and
+crossings) are inputs; `native_outage_arming` also takes the holder and opponent facts. -/
 
 namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape Compose.Growing
@@ -102,9 +104,10 @@ theorem native_outage_arming {T b₀ a z : Time}
     haj hzj hz hA₀ hawake hclass hopp hR
 
 /-- **The native selected lock premise package**: on the native run, from the outage network
-`[b₀, b₁)`, η-sleepy population and committee participation, the window numbers, the holder and
-opponent facts of the proof window, an honest read `(i, T)`, and the selected FG quorum suppliers
-(`factsFG`, its cache budgets, crossings). The FG quorum suppliers are inputs. -/
+`[b₀, b₁)`, η-sleepy population and shifted committee participation, the window numbers and
+inequalities, an honest read `(i, T)`, and the selected FG quorum suppliers (`factsFG`, its cache
+budgets, crossings). The holders and opponents are the native ones at the window end
+(`native_outage_population`); the FG quorum suppliers are inputs. -/
 noncomputable def native_outageLockPremises {ι : Type} (Kfg : QuorumFamily ι (Fintype.card V))
     (factsFG : Generic.SelectedQuorumFacts Kfg
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
@@ -122,7 +125,7 @@ noncomputable def native_outageLockPremises {ι : Type} (Kfg : QuorumFamily ι (
           ∃ cfg Q, factsFG.Counted y i cfg Q E.root j ∧
             ∀ v ∈ Q, ∃ X ∈ st.tree, st.Anc X W ∧
               ∃ a ∈ X.fgPayload, a.val = v ∧ a.T = E.root)
-    {T b₀ b₁ a z : Time} {A₀ W : Set (Fin (Fintype.card V))} {r : Nat}
+    {T b₀ b₁ a z : Time} {r : Nat}
     (hT0 : 0 ≤ T) (hTh : T ≤ run.2.horizon) (hsh : b₀ ≤ run.2.horizon)
     (hlag : T + (4 * (S.params (Model.pubOf run.1) hn).k + 6) *
       (S.params (Model.pubOf run.1) hn).Δ ≤ b₀)
@@ -133,10 +136,10 @@ noncomputable def native_outageLockPremises {ι : Type} (Kfg : QuorumFamily ι (
     (hc' : 8 * (S.params (Model.pubOf run.1) hn).Δ ≤ c' + 1)
     (hL' : 5 * (S.params (Model.pubOf run.1) hn).Δ ≤ L')
     (hpop : run.2.point.EtaSleepyOn θ η' c' L' 0 run.2.horizon)
-    (hsl : run.2.point.CommitteeSleepyOn
-      (fun t => (run.2.sel (S.vote.voteRole
-        ((S.params (Model.pubOf run.1) hn).slot t))).map run.2.key.toEmbedding)
-      θ η c L 0 run.2.horizon)
+    (hη : 0 < η)
+    (hsl : ∀ δ : Time, 0 ≤ δ → δ ≤ η → run.2.point.CommitteeSleepyOn
+      (fun t => (run.2.sel (S.vote.voteRole ((S.params (Model.pubOf run.1) hn).slot
+        (max 0 (t - δ))))).map run.2.key.toEmbedding) θ η c L 0 run.2.horizon)
     (hnum : (S.params (Model.pubOf run.1) hn).ts
         (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀) +
         2 * (S.params (Model.pubOf run.1) hn).Δ ≤ b₀ ∧
@@ -167,20 +170,14 @@ noncomputable def native_outageLockPremises {ι : Type} (Kfg : QuorumFamily ι (
           (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀) + d ≤ run.2.horizon →
       (S.params (Model.pubOf run.1) hn).ts
           (Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀) + d ≤ z)
-    (hz : z ≤ run.2.horizon)
-    (hA₀ : A₀ ⊆ {y | run.2.key y ∉ run.2.faultyAt z})
-    (hW : W ⊆ {y | run.2.key y ∉ run.2.faultyAt z}) (hdisj : Disjoint A₀ W)
-    (hawake : ∀ x ∈ A₀, ∀ u, a ≤ u → u ≤ z →
-      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).awake x u)
-    (hclass : ∀ x u, a ≤ u → u ≤ z → run.2.key x ∉ run.2.faultyAt z →
-      (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn).awake x u → x ∈ A₀ ∪ W)
-    (hopp : ∀ m, Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ ≤ m →
+    (hz0 : 0 ≤ z) (hz : z ≤ run.2.horizon)
+    (haη : max 0 (z - η) ≤ a) (hac : max 0 (z - c - 1) ≤ a)
+    (hwin : ∀ m, Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ ≤ m →
       m ≤ Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ +
         (S.params (Model.pubOf run.1) hn).k →
       (S.params (Model.pubOf run.1) hn).ts m ≤ run.2.horizon →
-      ((voteK S (fun n => (P n).toFGPolicy) run.2).committee m ∩
-        ({y | run.2.key y ∉ run.2.faultyAt z}ᶜ ∪ W)).ncard <
-        ((voteK S (fun n => (P n).toFGPolicy) run.2).committee m ∩ A₀).ncard)
+      max 0 (z - η) ≤ (S.params (Model.pubOf run.1) hn).ts m ∧
+        (S.params (Model.pubOf run.1) hn).ts m ≤ z)
     {y : Fin (Fintype.card V)} {i : Nat}
     (hR : Generic.HonestReadPoint (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t}) run.2.horizon y i T) :
@@ -206,14 +203,22 @@ noncomputable def native_outageLockPremises {ι : Type} (Kfg : QuorumFamily ι (
         (S.params (Model.pubOf run.1) hn).Δ := by positivity
     linarith
   have facts := native_sleepy_historicalFacts S P run hn hv hcol ahead hahead hb
+  have hsl0 := outage_committee_lag_zero hη.le hsl
+  have pop := native_outage_population S (fun n => (P n).toFGPolicy) run.2 hn hv hθ hη
+    (by linarith) hz0 hz ha0 haη hac hsl
+  have hopp : ∀ m, Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ ≤ m →
+      m ≤ Compose.coverLabel (S.params (Model.pubOf run.1) hn) b₀ +
+        (S.params (Model.pubOf run.1) hn).k →
+      (S.params (Model.pubOf run.1) hn).ts m ≤ run.2.horizon → _ :=
+    fun m h₁ h₂ hq => pop.2.2.2.2.2 m (hwin m h₁ h₂ hq).1 (hwin m h₁ h₂ hq).2
   have hBK : ∀ b ≤ run.2.horizon, CommitteeBoundsFrom
       (projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn)
       (fun t => {y | run.2.key y ∉ run.2.faultyAt t})
       (voteK S (fun n => (P n).toFGPolicy) run.2) 0 b := fun _ hbh =>
     native_committee_bounds S (fun n => (P n).toFGPolicy) run.2 hn hv hcol hθ hc hL hbh
-      (fun t ht htb => hsl t ht (htb.trans hbh)) hσ (le_max_right _ _)
+      (fun t ht htb => hsl0 t ht (htb.trans hbh)) hσ (le_max_right _ _)
   have hpre := native_outage_sleepy_invariant S P run hn hv hcol ahead hahead hb (hT0.trans hTs)
-    hnet.1 hθ hc hL hsl
+    hnet.1 hθ hc hL hsl0
   outageLockPremisesWith_of_arming Kfg facts.run facts.pairing facts.calendar facts.eventLaws
     facts.acRun facts.coherent
     (native_committeeFacts S (fun n => (P n).toFGPolicy) run.2 hn hv hcol)
@@ -225,13 +230,14 @@ noncomputable def native_outageLockPremises {ι : Type} (Kfg : QuorumFamily ι (
     (native_postStopService S (fun n => (P n).toFGPolicy) run.2 hn hv hcol hnet.2)
     (fun _ hbh => native_outage_bounds S (fun n => (P n).toFGPolicy) run.2 hn hv hcol hθ hθ1 hc'
       hL' hbh (fun t ht htb => hpop t ht (htb.trans hbh)))
-    hBK hnum hr ha0 haj hA₀ hW hdisj hawake hclass (fun m h₁ h₂ hq => hopp m h₁ h₂ hq)
+    hBK hnum hr ha0 haj pop.1 pop.2.1 pop.2.2.1 pop.2.2.2.1 pop.2.2.2.2.1 hopp
     (Classical.choice (native_outage_arming S P run hn hv hcol ahead hahead hb hT0 hTh hlag hnet.1
-      hθ hc hL hsl haj hzj hz hA₀ hawake hclass
+      hθ hc hL hsl0 haj hzj hz pop.1 pop.2.2.2.1 pop.2.2.2.2.1
       (fun m h₁ h₂ hq _ => by
         have h := two_mul_opponents_lt_of_disjoint (sp := S.params (Model.pubOf run.1) hn)
           (H := fun t => {x | run.2.key x ∉ run.2.faultyAt t})
-          (K := voteK S (fun n => (P n).toFGPolicy) run.2) (z := z) hA₀ hdisj (hopp m h₁ h₂ hq)
+          (K := voteK S (fun n => (P n).toFGPolicy) run.2) (z := z) pop.1 pop.2.2.1
+          (hopp m h₁ h₂ hq)
         rwa [voteK_ncard S _ run.2 hn hv m] at h) hR))
 
 end Consensus.Goldilocks.Dynasty
