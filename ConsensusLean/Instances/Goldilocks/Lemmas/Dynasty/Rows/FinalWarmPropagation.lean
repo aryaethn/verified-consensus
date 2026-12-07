@@ -12,6 +12,12 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHe
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFinalizedHead
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Update
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -23,6 +29,149 @@ namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
+
+/-- Resolved honest votes supply confirmation and fast selection extending
+the common floor. No lock compatibility is needed until the veto check. -/
+theorem final_renewal_selection (Q : FinalQueryAt S A V cfg M)
+    {y : Fin (Fintype.card V)} {j r : Nat} {B : Blk Q.params}
+    {ell : ACLabel (goldilocksNode Q.params)}
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time j))
+    (hu : AC.UpdateAt Q.trace.projAC y j r ell)
+    (hjb : Q.trace.time j ≤ Q.deadline)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts r)
+    (hBg : B.root ≠ Q.params.genesisRoot)
+    (hFB : Anc (Q.trace.HonestBlocksAt
+      (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) ell.frame.F B)
+    (hext : ∀ x q e, Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time q) →
+      AC.VoteAt Q.trace.projAC x q e → Q.trace.time q ≤ Q.trace.time j → e.msg.slot = r →
+      AC.VoteExtends (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) e.msg B) :
+    ∃ C, AC.getConfirmation Q.params (Q.trace.projAC.state y j) ell.frame r = some C ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B C ∧
+      ∃ D, AC.fastSelect Q.params (Q.trace.projAC.state y j) ell.frame r C = some D ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t})) B D := by
+  have hrpos : 0 < r := by
+    by_contra hn
+    have hrzero : r = 0 := by omega
+    subst r
+    have hg := AC.gbar_nonneg Q.gst
+    simp only [AC.ACParams.ts, Nat.cast_zero, mul_zero] at hm
+    linarith [Q.params.toParams.hΔ]
+  obtain ⟨s, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hrpos)
+  let r := s + 1
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  let tr := Q.trace
+  let H := fun t => {x | Q.run.2.key x ∉ Q.run.2.faultyAt t}
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have hr := hac.localRun
+  obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, _⟩ := final_native_regime Q hjb
+  have hd := hr.time_nonneg j
+  have hS := Simulation.projectedTrace_healthyBaseUpTo S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision hnet hd (hjb.trans Q.deadline_bounded) hboot
+    (fun x hx t hgt htd => hawake x t (hr.antitone htd hx) hgt htd)
+    (hf _ hd le_rfl) (hcs _ hd le_rfl)
+  have hu' := (AC.upTo_updateAt hr.time_mono).mpr ⟨le_rfl, hu⟩
+  have hs := Trace.upTo_state tr.projAC y (d := tr.time j) (i := j)
+    (fun q hq => hr.time_mono hq.le)
+  have hPhi := AC.frameIn_of_callAt hS.run.localRun hy hu'.1
+  have ht : tr.time j = Q.params.ts r + 6 * Q.params.Δ := hu.2.2.1
+  have hg : AC.gbar Q.gst ≤ Q.params.ts r := by linarith [Q.params.toParams.hΔ]
+  have hsub := RunTrace.honestBlocks_upTo_subset (H := H) hr.time_mono hd
+  have receipt : ∀ x ∈ H (tr.time j), ∀ q e,
+      AC.VoteAt (tr.projAC.upTo (tr.time j)) x q e → e.msg.slot = r →
+      e.msg ∈ (tr.projAC.state y j).pool r ∧
+        AC.resolutionTime (tr.projAC.state y j) ell.frame e.msg <
+          AC.ETime.of (Q.params.ts r + 2 * Q.params.Δ) := by
+    intro x hx q e hv her
+    obtain ⟨hqt, hv0⟩ := AC.upTo_voteAt.mp hv
+    obtain ⟨W, hW, hWr, hBW⟩ := hext x q e (hr.antitone hqt hx) hv0 hqt her
+    have hF : ∀ R ∈ (tr.upTo (tr.time j)).HonestBlocks (H (tr.time j)),
+        R.root = e.msg.head →
+        Anc ((tr.upTo (tr.time j)).HonestBlocks (H (tr.time j))) ell.frame.F R := by
+      intro R hR hRr
+      have hWR : W = R := hr.coherent.1 hW (hsub hR) (hWr.trans hRr.symm)
+      exact Simulation.projectedTrace_anc_upTo_of_right S policy Q.run.2 Q.hn
+        Q.valid Q.noCollision hd hR (hFB.trans (hWR ▸ hBW))
+    have hrestarts : ∀ q, ACTrace.RestartAt (tr.projAC.upTo (tr.time j)) y q →
+        tr.time q ≤ AC.gbar Q.gst := by
+      intro q hq
+      obtain ⟨hqt, hq⟩ := ACTrace.upTo_restartAt.mp hq
+      exact hnr y q (hr.antitone hqt hy) hq hqt
+    obtain ⟨E, hE, hEr, hEu, hmem, hvs, hbs⟩ := AC.late_vote_held_of_frame_before
+      hS hy hu'.1 hm (by change _ ≤ tr.time j; rw [ht]; linarith [Q.params.toParams.hΔ])
+      le_rfl
+      (fun _ _ t _ => Compose.ac_deadline_le_of_restarts
+        (a := Q.params.ts r) (fun q _ hq => (hrestarts q hq).trans hg) t)
+      (fun q _ hq => (hrestarts q hq).trans_lt (by linarith [Q.params.toParams.hΔ]))
+      hx hv her hF
+    change e.msg ∈ ((tr.projAC.upTo (tr.time j)).state y j).pool r at hmem
+    change ((tr.projAC.upTo (tr.time j)).state y j).voteStamp e.msg < _ at hvs
+    change ((tr.projAC.upTo (tr.time j)).state y j).blockStamp e.msg.head < _ at hbs
+    rw [hs] at hmem hvs hbs
+    exact ⟨hmem, AC.resolutionTime_lt_of hPhi.1 hE hEr (her ▸ hEu) hvs hbs⟩
+  have hres : ∀ v ∈ ((tr.projAC.upTo (tr.time j)).state y j).pool r,
+      v.val ∈ H (tr.time j) →
+      AC.resolutionTime ((tr.projAC.upTo (tr.time j)).state y j) ell.frame v <
+        AC.ETime.of (Q.params.ts r + 2 * Q.params.Δ) := by
+    intro v hv hvH
+    obtain ⟨q, _, e, he, rfl⟩ := hS.run.honest.pool_vote y hy j r v hv hvH
+    rw [hs]
+    exact (receipt _ hvH q e he
+      (AC.state_pool_slotU Q.params hS.run.localRun.toU hS.run.vstart hy j r _ hv)).2
+  have hbatch := Simulation.projectedTrace_warm_vote_batch S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision hnet hb hboot hawake hf hcs hnr hm
+    (show Q.params.ts r + Q.params.Δ ≤ tr.time j by rw [ht]; linarith [Q.params.toParams.hΔ])
+    (show tr.time j ≤ tr.time j from le_rfl)
+  have hH : (voteK S policy Q.run.2).committee r ∩ H (tr.time j) ⊆
+      {x | x ∈ H (tr.time j) ∧ ∃ v ∈ ((tr.projAC.upTo (tr.time j)).state y j).pool r,
+        v.val = x} := by
+    rintro x hx
+    obtain ⟨q, e, hv, her, hqt⟩ := hbatch x hx
+    have hqj : tr.time q ≤ tr.time j := by rw [ht]; linarith [Q.params.toParams.hΔ]
+    have hv' := AC.upTo_voteAt.mpr ⟨hqj, hv⟩
+    refine ⟨hx.2, e.msg, ?_, ?_⟩
+    · rw [hs]
+      exact (receipt x hx.2 q e hv' her).1
+    · obtain ⟨ellq, hc⟩ := hv'
+      exact (AC.castAt_specU hS.run.localRun.toU hx.2 hc).1
+  have hcount := Set.ncard_le_ncard hH
+  have hcs' := hS.cs2 r hg (by
+    change Q.params.ts r ≤ tr.time j
+    rw [ht]
+    linarith [Q.params.toParams.hΔ])
+  have hsplit := Set.ncard_inter_add_ncard_sdiff_eq_ncard
+    ((voteK S policy Q.run.2).committee r) (H (tr.time j)) (Set.toFinite _)
+  rw [hS.hsize, Set.sdiff_eq_compl_inter, Set.inter_comm (H (tr.time j))ᶜ] at hsplit
+  change ((voteK S policy Q.run.2).committee r ∩ H (tr.time j)).ncard +
+    ((voteK S policy Q.run.2).committee r ∩ (H (tr.time j))ᶜ).ncard =
+      Q.params.committeeSize at hsplit
+  change 2 * ((voteK S policy Q.run.2).committee r ∩ (H (tr.time j))ᶜ).ncard <
+    Q.params.committeeSize at hcs'
+  have hhalf : Q.params.committeeSize ≤
+      2 * {x | x ∈ H (tr.time j) ∧
+        ∃ v ∈ ((tr.projAC.upTo (tr.time j)).state y j).pool r, v.val = x}.ncard := by omega
+  have hext' : ∀ x ∈ H (tr.time j), ∀ q e,
+      AC.VoteAt (tr.projAC.upTo (tr.time j)) x q e → e.msg.slot = r →
+      AC.VoteExtends ((tr.upTo (tr.time j)).HonestBlocks (H (tr.time j))) e.msg B := by
+    intro x hx q e hv her
+    obtain ⟨R, hR, hRr, _⟩ := AC.honest_headU hS.run.toU hx hv
+    obtain ⟨hqt, hv0⟩ := AC.upTo_voteAt.mp hv
+    obtain ⟨W, hW, hWr, hBW⟩ := hext x q e (hr.antitone hqt hx) hv0 hqt her
+    have hWR : W = R := hr.coherent.1 hW (hsub hR) (hWr.trans hRr.symm)
+    exact ⟨R, hR, hRr, Simulation.projectedTrace_anc_upTo_of_right S policy Q.run.2
+      Q.hn Q.valid Q.noCollision hd hR (hWR ▸ hBW)⟩
+  obtain ⟨C, hconf, hBC, hD⟩ := AC.update_extends_of_resolved_votes (s := s) hS.run
+    (voteK S policy Q.run.2) (fun v hv => hS.hP.1 y hy j r v hv)
+    hcs' hext' hy hu' hhalf hres
+  obtain ⟨D, hfast, hBD⟩ := hD hBg
+  change AC.getConfirmation Q.params ((tr.projAC.upTo (tr.time j)).state y j)
+    ell.frame r = some C at hconf
+  change AC.fastSelect Q.params ((tr.projAC.upTo (tr.time j)).state y j)
+    ell.frame r C = some D at hfast
+  rw [hs] at hconf hfast
+  exact ⟨C, hconf, hBC.mono hsub, D, hfast, hBD.mono hsub⟩
 
 /-- A warm honest proposal supplies both selections at an actual honest update.
 The final query supplies the regime and all counted observation budgets. -/
