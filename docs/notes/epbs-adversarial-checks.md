@@ -7961,3 +7961,59 @@ acceptance rule.
 - **Verdict.** Yes, on protocol merits: deletion is simpler than §65″, equal on ready walks, and
   better on retreats. Conditional on one check: no outage or sleepy carry needs an honest retreat
   ballot ⪰ an EMPTY-status P.
+
+**§80y: "never end at an older PENDING". (a)–(d) evaluated; recommendation: an anchor-status fallback.**
+
+**Key lemma (argued, not built).** Let B be an older beacon (B.slot < s) and S any set with
+B ∈ viableTree S. Then some status child of B is in domain(S).
+- If B is a viable head, EMPTY is in domain(S).
+- Otherwise the viable head W ∈ S above B passes through a child C ∈ viableTree S.
+  - If C binds EMPTY, EMPTY is in domain(S).
+  - If C binds FULL, ReadyPayload B holds, because accepting C required it (`missingDependency`).
+- The walk's extra FULL clauses also hold when S is frozen. The envelope and the sample predate C's
+  acceptance, so they predate the freeze. And B.slot+1 = s with C late is impossible: C would be
+  current-slot, hence in S.
+
+**Consequences.**
+- A beacon the walk *enters* is in viableTree S, so the walk never stops at an older PENDING there.
+- The only stuck case is the start: the anchor's beacon B, which `live` keeps via domain over
+  Φ.tree while B ∉ viableTree S.
+- The retreat branch is dead. Every FULL edge ⪯ H is either between held blocks (the child's
+  acceptance needed the sample, at time ≤ t) or a domain FULL node (ReadyPayload). At the deadline
+  tick all observations predate the tick. So `ready H` always holds.
+
+**(d) Frozen live and anchor** (§80w text: `live S`, `anchor S`, walk uses `anchor sp U Φ t S`).
+- *Invariant:* the anchor is in domain(S), so by the lemma no older PENDING occurs. The EMPTY
+  default is unneeded.
+- *Lock adherence breaks.* In F2/§80t, v's lock projects to X in the current view, but under (d)
+  to a node below X, since W is late. The walk then reaches the timely viable Z ⋈ X and v votes Z,
+  while honest FG finalizes X's FULL line by ts(a)+3Δ. So the vote is incomparable with the
+  finalized line again, now a whole branch instead of a status.
+- In §80q, every honest slot-s voter locked on the confirmed B1 drops to below the fork and votes
+  Z. y's unlock at s+1 then counts more than half as conflicting and moves B1 below the fork. So a
+  confirmed block is abandoned by adversarial release timing alone, while FG keeps its line viable
+  (T_W carries honest rows). Stock's safety argument relies on honest votes extending the
+  current-view highest live lock, i.e. AC follows FG viability. (d) breaks that.
+- *The suggested repair* ("start at the deepest frozen-live node ⪰ the lock's ancestor") is (d)
+  itself, and it is what votes Z.
+- *Stock under (d):* the same. `getAnchor` via `liveLocks` over `voteDomain` would let the vote
+  conflict with the current-view highest live lock, so stock's confirmation-safety lemma no
+  longer applies.
+- *Gloas:* it has no locks, so it does not decide this.
+
+**(a)/(4) EMPTY default** (`else .empty` in both branches).
+- It only fires at the stuck anchor. There it signs ⟨X,EMPTY⟩, the sibling of the FULL line FG
+  finalizes (§80t), and possibly the sibling of a projected FULL lock.
+- Gloas's "EMPTY always offered" works there because Gloas has no FG viability. ePBS's domain asks
+  that EMPTY have a viable line of its own (B a viable head, or a viable EMPTY child) because
+  Goldilocks votes stay in the FG-viable tree. That is the core difference. Reject.
+
+**(b)/(c) Recommendation: an anchor-status fallback.**
+- When the start beacon is outside the frozen viable tree, judge its status children in the
+  current view, the view in which the start's lock is live.
+- Live keeps ⟨B,PENDING⟩ in domain(Φ.tree), so B ∈ viableTree Φ.tree, and by the lemma a status
+  child exists.
+- Lock adherence holds. The chosen child extends the projected lock ⟨B,PENDING⟩, and the lock's
+  original side was dropped by `live` already, as in stock.
+- In F2/§80t it gives ⟨X,FULL⟩, comparable with the finalized line.
+- Then delete the retreat (dead) and `present`.
