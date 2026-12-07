@@ -315,6 +315,49 @@ theorem final_window_report_row_delivered (Q : FinalQueryAt S A V cfg M)
     (source_safe_kind Q win hh hlo hhi hib hC hBC hfloor hroot)
     hp hc hdelivery hkb hvk hBk hCk hCP hBP heq
 
+/-- Per-validator report sources assemble the processed-row cover consumed by
+own-round completeness. Source production and source-to-parent ancestry stay
+explicit; neither selection nor renewal is inferred from a report's height. -/
+theorem final_window_rows_cover (Q : FinalQueryAt S A V cfg M)
+    {ΔF hold t c T af bf : Time} {hfront m : Nat} {top : Prop} {J : Blk Q.params}
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
+    (svc : Generic.Service Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst ΔF Q.deadline hold)
+    (ht : AC.gbar Q.gst ≤ t)
+    (hna : ∀ y j att, Q.run.2.key y ∉ Q.run.2.faultyAt (max c (Q.trace.time j)) →
+      Q.trace.SignAt y j att → Q.trace.time j < T → att.h ≤ hfront)
+    {p : Fin (Fintype.card V)} {k : Nat} {B P : Blk Q.params}
+    (hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time k))
+    (hc : Q.trace.IsCall p k) (hdelivery : t + ΔF ≤ Q.trace.time k)
+    (hkb : Q.trace.time k ≤ Q.deadline)
+    (hBk : B ∈ (Q.trace.state p k).fg.tree)
+    (hBP : (Q.trace.state p k).fg.Anc B P)
+    (heq : ((Q.trace.state p k).fg.σ B.root).h = ((Q.trace.state p k).fg.σ P.root).h)
+    (hsources : ∀ v, Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time k) →
+      ∃ i C, Q.run.2.key v ∉ Q.run.2.faultyAt (max c (Q.trace.time i)) ∧
+        Generic.ReportAt Q.trace v i C ∧
+        af ≤ Q.trace.time i ∧ Q.trace.time i ≤ bf ∧
+        Q.trace.time i ≤ t ∧ Q.trace.time i < T ∧
+        Anc (Q.trace.HonestBlocksAt
+          (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C ∧
+        m - 1 ≤ ((Q.trace.state v i).fg.σ B.root).h ∧
+        (top → ((Q.trace.state v i).fg.σ B.root).h = m - 1 →
+          Anc (Q.trace.HonestBlocksAt
+            (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) J B) ∧
+        C ∈ (Q.trace.state p k).fg.tree ∧ (Q.trace.state p k).fg.Anc C P) :
+    ∀ v, Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time k) →
+      ∃ att, att.val = v ∧ att.h = ((Q.trace.state p k).fg.σ P.root).h ∧
+        att.T = ((Q.trace.state p k).fg.σ P.root).Th ∧
+        ∃ r < k, Q.trace.ProcessAttAt p r att := by
+  intro v hvk
+  obtain ⟨i, C, hv, hR, hlo, hhi, hit, hiT, hBC, hfloor, hroot, hCk, hCP⟩ :=
+    hsources v hvk
+  obtain ⟨att, _, r, _, _, hval, hh, hTh, _, hrk, hproc⟩ :=
+    final_window_report_row_delivered Q win svc ht hna hv hR hlo hhi hit hiT
+      hBC hfloor hroot hp hc hdelivery hkb hvk hBk hCk hCP hBP heq
+  exact ⟨att, hval, hh, hTh, r, hrk, hproc⟩
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
 end
