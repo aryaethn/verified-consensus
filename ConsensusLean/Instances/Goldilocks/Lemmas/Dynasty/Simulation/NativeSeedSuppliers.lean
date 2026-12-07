@@ -162,6 +162,96 @@ theorem final_high_reset_row_fields (Q : FinalQueryAt S A V cfg M)
       (hjb.trans hdl) hW hD he)
 
 set_option backward.isDefEq.respectTransparency false in
+/-- A historical signed row naming the actual target has the required reset
+fields once the target is two heights above the snapshot. The extra height
+pays the predecessor floor, including when its finality pair is pending;
+the actual signing call and source are recovered from the same signature. -/
+theorem final_high_reset_signed_row_fields (Q : FinalQueryAt S A V cfg M)
+    {hi : Time} (hdl : hi ≤ Q.deadline)
+    {c : Nat} (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
+    (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
+    (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst hi)
+    {z y : Fin (Fintype.card V)} {j m : Nat} {t : Time}
+    {a : FG.Att (Fintype.card V)} {T : Blk Q.params}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt
+      (max (Healing.cutZ Q.params.toParams Q.gst) (Q.trace.time j)))
+    (hjb : Q.trace.time j ≤ hi) (hs : Q.trace.SignAt z j a)
+    (ht : 0 ≤ t) (htb : t ≤ hi) (hm : ∀ q < m, Q.trace.time q ≤ t)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
+    (hT : T ∈ (Q.trace.state y m).fg.tree)
+    (hTe : ((Q.trace.state y m).fg.σ T.root).Th = T.root)
+    (hah : a.h = ((Q.trace.state y m).fg.σ T.root).h)
+    (hh : Healing.Growing.HZ Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+        ((Q.trace.state y m).fg.σ T.root).h)
+    (haT : a.T = T.root) :
+    a.timeout = false ∧
+      (((Q.trace.state y m).fg.σ T.root).previousHeightJustified →
+        (((Q.trace.state y m).fg.σ T.root).hj, ((Q.trace.state y m).fg.σ T.root).J) ∈
+          ((Q.trace.state y m).fg.σ T.root).pending →
+        a.fin = some (((Q.trace.state y m).fg.σ T.root).hj,
+          ((Q.trace.state y m).fg.σ T.root).J)) := by
+  obtain ⟨C, hc⟩ := hs
+  apply final_high_reset_row_fields Q hdl hz0 hzb hsnap hq hz hjb hc
+    ht htb hm hy hT hTe hah (by omega) ?_ haT
+  intro hprev
+  obtain ⟨_, heq⟩ := hprev
+  omega
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem native_entry_justification
+    {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (Shape.unweighted (AsChainShape.goldilocks S P))) E)
+    (hn : 1 ≤ Fintype.card V) (y : Fin (Fintype.card V)) (i : Nat)
+    {T W : Blk (S.params (Model.pubOf E) hn)}
+    (ha : ((Simulation.nativeTrace S P rho hn).state y i).fg.toStore.Anc T W)
+    (hh : (((Simulation.nativeTrace S P rho hn).state y i).fg.σ W.root).h =
+      (((Simulation.nativeTrace S P rho hn).state y i).fg.σ T.root).h) :
+    (((Simulation.nativeTrace S P rho hn).state y i).fg.σ W.root).J =
+      (((Simulation.nativeTrace S P rho hn).state y i).fg.σ T.root).J ∧
+    (((Simulation.nativeTrace S P rho hn).state y i).fg.σ W.root).hj =
+      (((Simulation.nativeTrace S P rho hn).state y i).fg.σ T.root).hj ∧
+    ∀ pair ∈ (((Simulation.nativeTrace S P rho hn).state y i).fg.σ W.root).pending,
+      pair ∈ (((Simulation.nativeTrace S P rho hn).state y i).fg.σ T.root).pending := by
+  have hr := Simulation.nativeTrace_store_reachable S P rho hn y i
+  induction ha with
+  | refl => exact ⟨rfl, rfl, fun _ hp => hp⟩
+  | tail hAY edge ih =>
+    have ht := store_execution_step hr edge.1 edge.2.1 edge.2.2
+    simp only [store_execution_stateAt, store_execution_embed] at ht
+    have lower := store_ancestry_height hr hAY
+    have step {gp : FGParams} {s t : ChainState gp.n gp.registry.App}
+        {b : FGBlock gp.n} (ht : stateTransition gp s b = some t)
+        (hh : t.h = s.h) : t.J = s.J ∧ t.hj = s.hj ∧
+          ∀ pair ∈ t.pending, pair ∈ s.pending := by
+      obtain ⟨_, rfl⟩ := (stateTransition_eq_some gp).mp ht
+      have hm := countingState_fields s b
+      have hj : (countingState s b).J = s.J := by
+        obtain ⟨f, p, q, he⟩ := FG.ChainState.foldl_processAtt_eq
+          { s.toChainState with s := b.slot } b.atts
+        simp only [countingState, he]
+      obtain ⟨F, hF, hf, _⟩ := finalizedCountingState_eq s.cfg (countingState s b)
+      rcases heightEvents_cases gp.toFGParams s.cfg (countingState s b) with
+        ⟨_, he⟩ | ⟨_, _, _, he⟩ | ⟨_, _, he⟩
+      · simp only [he, FG.ChainState.advance, hf] at hh
+        omega
+      · simp only [he, FG.ChainState.advance, hf] at hh
+        omega
+      · simp only [he, hf]
+        refine ⟨hj, hm.2.2.1, ?_⟩
+        intro pair hp
+        exact hm.2.2.2.2 ▸ (List.mem_filter.mp hp).1
+    have heights := stateTransition_height _ ht
+    simp only [Store.chainState] at heights
+    have hs := step ht (by simp only [Store.chainState]; omega)
+    simp only [Store.chainState] at hs
+    have prior := ih (by omega)
+    exact ⟨hs.1.trans prior.1, hs.2.1.trans prior.2.1,
+      fun pair hp => prior.2.2 pair (hs.2.2 pair hp)⟩
+
+set_option backward.isDefEq.respectTransparency false in
 /-- Unanimity covers the first slot; a native high origin covers every later
 slot. The alternative retains the actual higher report rather than assuming
 that the origin branch was selected. -/
@@ -330,6 +420,97 @@ theorem final_anchor_rows_of_reports (Q : FinalQueryAt S A V cfg M)
   obtain ⟨j, a, hs, hjc, hav, hah, haT⟩ := hrow z r C honest hr hrc
   obtain ⟨hat, haf⟩ := hfields z j a honest hs hjc hah haT
   exact ⟨a, hav, hdeliver z j a honest hs hjc, hah, haT, hat, haf⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The installed quorum uses each report's actual historical signature.
+Its fields are derived at the parent's actual self-naming entry and transported
+along equal-height ancestry, including pending predecessor finality. Report
+acquisition, exact target selection and causal delivery remain separate. -/
+theorem final_high_anchor_rows_of_reports (Q : FinalQueryAt S A V cfg M)
+    {p : Fin (Fintype.card V)} {kX cZ : Nat} {Pr : Blk Q.params} {c d hi : Time}
+    (hdl : hi ≤ Q.deadline)
+    (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
+    (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
+    (hsnap : Healing.FirstCutAfter Q.trace cZ (Healing.cutZ Q.params.toParams Q.gst))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst hi)
+    (hcd : max (Healing.cutZ Q.params.toParams Q.gst) c ≤ d) (hci : c ≤ hi)
+    (ht : 0 ≤ Q.trace.time (kX + 1)) (hti : Q.trace.time (kX + 1) ≤ hi)
+    (hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (kX + 1)))
+    (hPr : Pr ∈ (Q.trace.state p (kX + 1)).fg.tree)
+    (hhigh : Healing.Growing.HZ Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst + 2 ≤
+        ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h)
+    (hbudget : selectedBudget Q.run.2
+      ((FGExecution.dynasty { Q.params.toParams.fg with
+        registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+        (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+          Q.run.2 Q.hn).state p (kX + 1)).fg.chainState Pr.root)) d)
+    (hrep : ∀ z, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      ∃ r C, Generic.ReportAt Q.trace z r C ∧ Q.trace.time r ≤ c)
+    (hrow : ∀ z r C, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Generic.ReportAt Q.trace z r C → Q.trace.time r ≤ c →
+      ∃ j a, Q.trace.SignAt z j a ∧ Q.trace.time j ≤ c ∧ a.val = z ∧
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h ∧
+        a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th)
+    (hdeliver : ∀ z j a, Q.run.2.key z ∉ Q.run.2.faultyAt d →
+      Q.trace.SignAt z j a → Q.trace.time j ≤ c →
+      ∃ i < kX, Q.trace.ProcessAttAt p i a) :
+    ∃ ids : Finset (Fin (Fintype.card V)),
+      ((QuorumFamily.installed (Fintype.card V)).model
+        ((FGExecution.dynasty { Q.params.toParams.fg with
+          registry := policyRegistry (cfg.policies M (Fintype.card V)).toFGPolicy }).index
+          (((Simulation.nativeTrace S (fun n => (cfg.policies M n).toFGPolicy)
+            Q.run.2 Q.hn).state p (kX + 1)).fg.chainState Pr.root))).Q ids ∧
+      ∀ v ∈ ids, ∃ a : FG.Att (Fintype.card V), a.val = v ∧
+        (∃ i < kX, Q.trace.ProcessAttAt p i a) ∧
+        a.h = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h ∧
+        a.T = ((Q.trace.state p (kX + 1)).fg.σ Pr.root).Th ∧ a.timeout = false ∧
+        (((Q.trace.state p (kX + 1)).fg.σ Pr.root).previousHeightJustified →
+          (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J) ∈
+              ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending →
+          a.fin = some (((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj,
+            ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J)) := by
+  apply final_anchor_rows_of_reports Q hbudget hrep hrow ?_ hdeliver
+  intro z j a hz hs hjc hah haT
+  have hmono := Simulation.projectedTrace_time_mono S
+    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid
+  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+    Q.run.2 Q.hn hi Q.valid Q.noCollision
+  obtain ⟨⟨T, hT, hTr, hTP, hTh, hTTh⟩, _⟩ :=
+    G.entry p (kX + 1) _ ht hti (fun q hq => hmono hq.le) hp Pr hPr
+  have nativeAnc := hTP
+  have nativeHeight := hTh.symm
+  rw [projectedTrace_state, Simulation.project_eq] at nativeAnc nativeHeight
+  obtain ⟨hJ, hhj, hpending⟩ := native_entry_justification S
+    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn p (kX + 1)
+    nativeAnc nativeHeight
+  have projectedFields :
+      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).J =
+        ((Q.trace.state p (kX + 1)).fg.σ T.root).J ∧
+      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj =
+        ((Q.trace.state p (kX + 1)).fg.σ T.root).hj ∧
+      ∀ pair ∈ ((Q.trace.state p (kX + 1)).fg.σ Pr.root).pending,
+        pair ∈ ((Q.trace.state p (kX + 1)).fg.σ T.root).pending := by
+    rw [projectedTrace_state, Simulation.project_eq]
+    exact ⟨hJ, hhj, hpending⟩
+  obtain ⟨hJ, hhj, hpending⟩ := projectedFields
+  obtain ⟨hat, haf⟩ := final_high_reset_signed_row_fields Q hdl hz0 hzb hsnap hq
+    (fun hf => hz (Q.run.2.faultyAt_mono
+      ((max_le_max_left _ hjc).trans hcd) hf))
+    (hjc.trans hci) hs ht hti (fun q hq => hmono hq.le) hp hT
+    (hTTh.trans hTr.symm) (hah.trans hTh.symm) (hTh ▸ hhigh)
+    (haT.trans hTr.symm)
+  refine ⟨hat, fun hprev hpend => ?_⟩
+  have htprev : ((Q.trace.state p (kX + 1)).fg.σ T.root).previousHeightJustified := by
+    obtain ⟨hpos, heq⟩ := hprev
+    change 0 < ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj at hpos
+    change ((Q.trace.state p (kX + 1)).fg.σ Pr.root).hj + 1 =
+      ((Q.trace.state p (kX + 1)).fg.σ Pr.root).h at heq
+    exact ⟨hhj ▸ hpos, by rw [← hTh, hhj] at heq; exact heq⟩
+  have htp := hpending _ hpend
+  rw [hJ, hhj] at htp
+  simpa only [← hJ, ← hhj] using haf htprev htp
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The native reset signature supplies an actual earlier high origin; no
