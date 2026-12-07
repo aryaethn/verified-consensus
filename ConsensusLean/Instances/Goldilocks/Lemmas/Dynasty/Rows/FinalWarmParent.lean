@@ -21,16 +21,18 @@ private theorem parent_ancestry_of_global (Q : FinalQueryAt S A V cfg M)
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace p q (q + 1) X)
     (hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time (q + 1)))
-    (hglobal : ∀ P, X.parent = some P.root →
+    (hglobal : ∀ ell d pay, Q.trace.projAC.CallAt p q ell → ell.call = .proposal →
+      (AC.acProposal Q.params (Q.trace.projAC.state p q) ell.frame
+        (Q.trace.time q)).2 = some (d, pay) →
       Anc (Q.trace.HonestBlocksAt
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B P) :
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B d.head) :
     let st := ((Simulation.nativeTrace S
       (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
       ∃ P ∈ st.toStore.tree, P.root = pr ∧ B ∈ st.toStore.tree ∧ st.toStore.Anc B P := by
   intro st pr hpr
   let policy := fun n => (cfg.policies M n).toFGPolicy
-  obtain ⟨ell, hc, _, hf, _, _, htime, hfg, d, pay, hd, hX⟩ :=
+  obtain ⟨ell, hc, hcall, hf, _, _, _, hfg, d, pay, hd, hX⟩ :=
     (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
   have hr := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
   have hPhi := Simulation.nativeACTrace_frame_ok S policy Q.run.2 Q.hn
@@ -48,7 +50,7 @@ private theorem parent_ancestry_of_global (Q : FinalQueryAt S A V cfg M)
     rw [projectedTrace_state, Simulation.project_eq] at h
     exact h
   have hpar : X.parent = some d.head.root := by rw [hX, Goldilocks.Node.mkBlock]
-  have hanc := hglobal d.head hpar
+  have hanc := hglobal ell d pay (Compose.projAC_callAt.mpr hc) hcall hd'
   have sub : st.toStore.tree ⊆ Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) := by
     intro C hC
@@ -66,8 +68,8 @@ private theorem parent_ancestry_of_global (Q : FinalQueryAt S A V cfg M)
   · exact (hlocal.mem he).1
 
 /-- Conditional transport of the warm proposal's global ancestry into the
-actual later proposal's held parent, at the acceptance pre-state. The native
-vote-head producer must discharge `hglobal` separately. -/
+actual later proposal's held parent, at the acceptance pre-state. `hglobal`
+is charged only at the proposal call's own duty head. -/
 theorem final_warm_parent_ancestry (Q : FinalQueryAt S A V cfg M)
     {x : Nat} {p : Fin (Fintype.card V)} {kX q : Nat}
     {B X : Blk Q.params}
@@ -77,9 +79,11 @@ theorem final_warm_parent_ancestry (Q : FinalQueryAt S A V cfg M)
     (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace p q (q + 1) X)
     (ht : Q.trace.time (q + 1) = Q.params.ts x)
-    (hglobal : ∀ P, X.parent = some P.root →
+    (hglobal : ∀ ell d pay, Q.trace.projAC.CallAt p q ell → ell.call = .proposal →
+      (AC.acProposal Q.params (Q.trace.projAC.state p q) ell.frame
+        (Q.trace.time q)).2 = some (d, pay) →
       Anc (Q.trace.HonestBlocksAt
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B P) :
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B d.head) :
     let st := ((Simulation.nativeTrace S
       (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn).state p (q + 1)).fg
     ∀ pr, X.parent = some pr →
