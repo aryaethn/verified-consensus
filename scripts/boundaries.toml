@@ -2187,7 +2187,9 @@ about = "witness runs too large for the default memory tier (scripts/check-witne
 # under `from` import the modules under `to` (a milestone only through its `Main`), and so depend on what
 # those reach, through their own exceptions too; it does not extend to the importers of the `from` modules.
 # None may start in a
-# trusted layer, and every `from` and `to` entry must be used (a fixed deviation must be removed).
+# trusted layer, and every `from` and `to` entry, and every (`from`, `to`) pair of an entry, must be used
+# (a fixed deviation must be removed; an entry approves its whole product, so split an entry whose pairs
+# are not all used).
 
 # Settings of scripts/check.sh (check-boundaries.py reads only proofs_component_prefixes and trusted_paths).
 [checks]

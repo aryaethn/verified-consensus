@@ -405,6 +405,32 @@ reason = "case"
 expect = "FAIL[config] exception 1: to entry Fx.Main covers no import"
 edit."boundaries.toml" = [['to = ["Fx.Proofs.P.Main"]', 'to = ["Fx.Proofs.P.Main", "Fx.Main"]']]
 
+[StaleExceptionPair]
+expect = "FAIL[config] exception 2: pair Fx.Lemmas.M -> Fx.Proofs.Q.Main covers no import"
+files."Fx/Lemmas/M.lean" = "module\n\npublic import Fx.Proofs.P.Main\n"
+files."Fx/Lemmas/N.lean" = "module\n\npublic import Fx.Proofs.Q.Main\n"
+edit."boundaries.toml" = [['[checks]', '''[[exception]]
+from = ["Fx.Lemmas.M", "Fx.Lemmas.N"]
+to = ["Fx.Proofs.P.Main", "Fx.Proofs.Q.Main"]
+reason = "case"
+
+[checks]''']]
+
+[ExactExceptionPairs]
+files."Fx/Lemmas/M.lean" = "module\n\npublic import Fx.Proofs.P.Main\n"
+files."Fx/Lemmas/N.lean" = "module\n\npublic import Fx.Proofs.Q.Main\n"
+edit."boundaries.toml" = [['[checks]', '''[[exception]]
+from = ["Fx.Lemmas.M"]
+to = ["Fx.Proofs.P.Main"]
+reason = "case"
+
+[[exception]]
+from = ["Fx.Lemmas.N"]
+to = ["Fx.Proofs.Q.Main"]
+reason = "case"
+
+[checks]''']]
+
 [ExceptionNoReason]
 expect = "FAIL[config] exception 1: no reason"
 edit."boundaries.toml" = [['reason = "fixture: milestone Q builds on milestone P"', 'reason = " "']]
