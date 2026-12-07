@@ -170,10 +170,16 @@ def heightEvents {n : Nat} {App : Type} (gp : FG.FGParams)
   else t
 
 /-- Update → pop → capture → activate, at most once per block. The trigger reads the
-finalized block's slot. Pending owner decision: the AC rollover-readiness gate is omitted,
-as in the dynasty reference model. This gives a coarser trigger, not a weaker check:
-there is no AC snapshot cycle in this model. This is a fidelity gap, not spec equivalence;
-adoption and handoff bounds do not transfer to EIP-8453 without accounting for gate delay. -/
+finalized block's slot. After the registry update, rotation happens only if this block
+advances the chain's height, the finalized height is positive, and the finalized block's
+slot is at or after this dynasty's start slot; otherwise only the registry update is kept.
+In the last dynasty of an AC cycle rotation does not wait for the next AC snapshot's seed
+to be ready (the extra wait before rollover in EIP-8453), as in the dynasty reference
+model. This gives a coarser trigger, not a weaker check: there is no AC snapshot cycle or
+seed-readiness gate in this model. The safety statements and the adoption and handoff
+deadlines concern this ungated protocol. A gate would only delay rotation, so safety is
+not expected to change, but the timing bounds do not carry over to a gated variant as is;
+a gated variant is a separate policy profile and any transfer to it a separate claim. -/
 def rotate {n : Nat} (R : Registry n) (old : ChainState n R.App)
     (s : FG.ChainState n) (B : FGBlock n) (slots : Nat → Nat) : Cfg n R.App :=
   let a := R.update old.cfg.app B s
