@@ -440,7 +440,8 @@ reason = "Reuse stock ACLocalRun.upTo retention for intermediate-pool membership
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockHistory"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run"]
 reason = "Native resolved-vote selection reuses ACRun.upTo with its original block universe and retained honest set."
 
