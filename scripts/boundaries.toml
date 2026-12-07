@@ -584,7 +584,8 @@ reason = "Native report-to-vote latency and held-row source provenance reuse gen
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteFrame",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Frontier",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Lift",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee",
@@ -688,6 +689,12 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedRea
 reason = "Native healthy committee participants supply actual supported slot votes from the selected calendar and joinedness. Exact source and target module only."
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCompare",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.RawWriterTree"]
+reason = "Native covered-row writers reach the frozen voter tree through the shared raw-writer kernel under bounded synchrony window service. Exact source and target modules only."
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEventLaws", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer"]
@@ -697,7 +704,8 @@ reason = "The native dynasty event history supplies shared selected event proven
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts", "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FrontierCompare",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.VoteTransfer",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SelectedFacts",
       "ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection"]
 reason = "The native primitive facts producer uses the shared selected assembler and retains actual signing sources under prefix truncation. Exact source and target modules only."

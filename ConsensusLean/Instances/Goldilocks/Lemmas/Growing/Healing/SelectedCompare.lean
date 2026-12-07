@@ -17,7 +17,8 @@ namespace Consensus.Goldilocks.Generic
 
 variable {sp : AC.ACParams} {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)}
 
-private theorem service_window_of_sync {g b : Time}
+/-- Bounded synchrony on the AC projection is window service from its start. -/
+theorem selected_service_window_of_sync {g b : Time}
     (hs : SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
       (tr.HonestBlocksAt H) g b tr.projAC) :
     AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) g b tr.projAC := by
@@ -49,7 +50,7 @@ theorem selected_sources_same_label_compatible
     (hC : AC.ResultAt tr.projAC x r s C CV ∨ AC.OptimisticLockAt tr.projAC x r s C CV)
     (hD : AC.ResultAt tr.projAC y q s D DV ∨ AC.OptimisticLockAt tr.projAC y q s D DV) :
     Compatible (tr.HonestBlocksAt H) C D := by
-  have svc := service_window_of_sync hs
+  have svc := selected_service_window_of_sync hs
   rcases hC with hC | hC
   · rcases hD with hD | hD
     · exact Compose.Growing.SleepyKernel.result_result_compatible_at hac svc hgs hx hy

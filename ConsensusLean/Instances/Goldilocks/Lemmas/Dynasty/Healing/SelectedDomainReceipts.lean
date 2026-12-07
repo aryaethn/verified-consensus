@@ -5,6 +5,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCompare
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.RawWriterTree
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -334,6 +338,126 @@ theorem native_seeded_vote_frame_of_receipts {V : Type} [Fintype V] [DecidableEq
       intro hFB
       obtain ⟨x, k, W, hx, hacc, hg, hkb, hkt, hBW⟩ := htarget hFB
       exact ⟨W, by simpa only [hs] using frozen B W x k hx hacc hg hkb hkt hFB hBW, hBW⟩)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Native reset viability at a vote whose covered rows name observed result or
+optimistic-lock writers: each covered member is an ancestor of an honest raw write
+of a label below the vote slot, hence in the frozen voter tree through window
+service or catch-up. The target's frozen descendant stays an input. -/
+theorem native_seeded_vote_frame_of_writers {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
+    (g : Time) (hnet : run.2.log.PSync run.2.point g)
+    (hawake : ∀ v u, max g 0 ≤ u → u ≤ run.2.horizon →
+      u ≤ max g 0 + run.1.ΔAC - 1 → v ∉ run.2.faultyAt u → run.1.awake v u = true) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (K : AC.CommitteeDict sp.n) (_ : Compose.Growing.CommitteeFacts tr H K)
+    (_ : 0 < sp.committeeSize)
+    (_ : SyncACAt (AC.goldilocksAC sp (List (FG.Att sp.n))) H
+      (tr.HonestBlocksAt H) g run.2.horizon tr.projAC)
+    (_ : ∀ x q D, x ∈ H (tr.time q) → tr.projAC.AcceptAt x q D →
+      tr.time q < AC.gbar g → ∀ y i ell, y ∈ H (tr.time i) →
+      tr.projAC.CallAt y i ell → AC.gbar g + 2 * sp.Δ ≤ tr.time i →
+      Anc (tr.HonestBlocksAt H) ell.frame.F D →
+      ∃ k ≤ i, tr.projAC.AcceptAt y k D ∧ tr.time k < AC.gbar g + 2 * sp.Δ)
+    (a T ΔF hold : Time) (c : Nat)
+    (_ : 0 ≤ Healing.cutZ sp.toParams g) (_ : Healing.cutZ sp.toParams g ≤ run.2.horizon)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : ∀ k, tr.time k ≤ T →
+      Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time k))
+    (_ : Healing.drainTime sp a ≤ T)
+    (_ : Healing.Growing.IsReset tr H g a) (_ : a ≤ run.2.horizon)
+    (_ : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g a)
+    (_ : Generic.Service tr H g ΔF run.2.horizon hold)
+    (y : Fin sp.n) (i j s : Nat) (ell : ACLabel (goldilocksNode sp))
+    (e : AC.Em sp (List (FG.Att sp.n)))
+    (_ : y ∈ H (tr.time i)) (_ : AC.CastAt tr.projAC y i ell e)
+    (_ : e.msg.slot = s + 1) (_ : tr.time i ≤ run.2.horizon)
+    (_ : ∀ d, sp.ts (s + 1 : Nat) ≤ d → d ≤ run.2.horizon →
+      d ≤ sp.ts (s + 1 : Nat) + 2 * sp.Δ →
+      2 * (K.committee (s + 1) ∩ (H d)ᶜ).ncard < (K.committee (s + 1)).ncard)
+    (_ : Healing.cutZ sp.toParams g ≤ tr.time i)
+    (_ : j < i) (_ : tr.time j < sp.ts s + 3 * sp.Δ)
+    (q b : Time) (_ : sp.toParams.IsPublic q)
+    (_ : b ≤ sp.ts ((sp.slot q : Int) - 1))
+    (_ : ∀ u, b ≤ u → u ≤ q → tr.awake y u)
+    (_ : max (max a g) b + sp.Δ ≤ q) (_ : q < tr.time j)
+    (_ : AC.gbar g + 2 * sp.Δ ≤ tr.time j)
+    (B : AC.Blk sp.n (List (FG.Att sp.n)))
+    (_ : ∀ m < i, ∀ X, tr.AcceptAt y m X → ∀ att ∈ X.fgPayload,
+      att.val ∈ H (tr.time i) → ∀ k < m, tr.SignAt att.val k att →
+      ∀ w < k, ∀ C l O OV,
+      Compose.Growing.HealedOrigin tr H g (Healing.Growing.healedLockFloor sp a)
+        (Healing.Growing.healedOriginFloor sp a) C l (tr.time w) →
+      (∃ z, z ∈ H (tr.time i) ∧ z ∈ H (tr.time w) ∧
+        (AC.ResultAt tr.projAC z w l O OV ∨ AC.OptimisticLockAt tr.projAC z w l O OV)) →
+      Anc (tr.HonestBlocksAt H) C O → Compatible (tr.HonestBlocksAt H) C B)
+    (_ : ∀ x r m O, Healing.Growing.HighOrigin tr H g x r m O → tr.time r ≤ a →
+      Anc (tr.HonestBlocksAt H) ell.frame.F O ∧ Compatible (tr.HonestBlocksAt H) O B)
+    (_ : Anc (tr.HonestBlocksAt H) ell.frame.F B →
+      ∃ W ∈ AC.voterBlockTree sp e.readPoint ell.frame (s + 1),
+        Anc (tr.HonestBlocksAt H) B W),
+    B ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (s + 1)) ∨
+      Anc (tr.HonestBlocksAt H) B ell.frame.F := by
+  dsimp only
+  intro K hKB hpos hsync hcatchAC a T ΔF hold c hz0 hzb hsnap hpre hdrain reset hab hq hsvc
+    y i j s ell e hy hc hs hib hBK hzi hji hjfreeze q b hpub hjoin hw hdelay hqj hcatch
+    B hcomp hhigh htarget
+  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let sp := S.params (Model.pubOf run.1) hn
+  let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+  have facts := native_sleepy_facts S P run hn hv hcol hobs
+  let Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop := fun C l =>
+    ∃ m < i, ∃ X, tr.AcceptAt y m X ∧ ∃ att ∈ X.fgPayload, att.val ∈ H (tr.time i) ∧
+      ∃ k < m, tr.SignAt att.val k att ∧ ∃ w < k, ∃ O OV,
+        Compose.Growing.HealedOrigin tr H g (Healing.Growing.healedLockFloor sp a)
+          (Healing.Growing.healedOriginFloor sp a) C l (tr.time w) ∧
+        (∃ z, z ∈ H (tr.time i) ∧ z ∈ H (tr.time w) ∧
+          (AC.ResultAt tr.projAC z w l O OV ∨ AC.OptimisticLockAt tr.projAC z w l O OV)) ∧
+        Anc (tr.HonestBlocksAt H) C O
+  have hΔ := sp.toParams.hΔ
+  have hgg := AC.le_gbar g
+  have svc := Generic.selected_service_window_of_sync hsync
+  have hcatchW : ∀ x q D, x ∈ H (tr.time q) → tr.projAC.AcceptAt x q D → tr.time q < g →
+      ∀ y j ell, y ∈ H (tr.time j) → tr.projAC.CallAt y j ell →
+      g + (AC.gbar g - g + 2 * sp.Δ) ≤ tr.time j → tr.time j ≤ run.2.horizon →
+      Anc (tr.HonestBlocksAt H) ell.frame.F D →
+      ∃ k ≤ j, tr.projAC.AcceptAt y k D ∧ tr.time k < g + (AC.gbar g - g + 2 * sp.Δ) := by
+    intro x q D hx hD hq y j ell hyj hcj hj _ hFD
+    obtain ⟨k, hkj, hk, hkt⟩ := hcatchAC x q D hx hD (by linarith) y j ell hyj hcj
+      (by linarith) hFD
+    exact ⟨k, hkj, hk, by linarith⟩
+  apply native_seeded_vote_frame_of_members S P run hn hv hcol hb hobs g hnet hawake _ _ _ _
+    _ _ facts.run.toLocalRun facts.pairing _ facts.acRun a T ΔF hold c hz0 hzb hsnap hpre
+    hdrain reset hab hq hsvc y i j s ell e hy hc hs hib hzi hji hjfreeze q b hpub hjoin hw
+    hdelay hqj hcatch Q
+    (fun m hm X hX att ha hav k hk hsign w hw C l O OV hC hz hCO =>
+      ⟨m, hm, X, hX, att, ha, hav, k, hk, hsign, w, hw, O, OV, hC, hz, hCO⟩)
+    B
+    (fun C l ⟨m, hm, X, hX, att, ha, hav, k, hk, hsign, w, hw, O, OV, hC, hz, hCO⟩ =>
+      hcomp m hm X hX att ha hav k hk hsign w hw C l O OV hC hz hCO)
+    hhigh ?_ htarget
+  rintro C l ⟨m, hm, X, hX, att, ha, hav, k, hk, hsign, w, hw, O, OV, _, ⟨z, _, hzw, hwr⟩,
+    hCO⟩ hFC
+  have hl := native_vote_origin_label_le S (fun n => (P n).toFGPolicy) run.2 hn hv _ _ _
+    run.2.horizon H _ facts K hKB hy hc hs hib hBK hX hm
+    (facts.run.antitone (facts.run.time_mono (hk.trans hm).le) hav) hsign hk
+    (Compose.Growing.originBefore_iff.2 ⟨z, w, OV, hw, hzw, hwr⟩)
+  have hts : sp.ts ((e.msg.slot : Int) - 1) = sp.ts s := by
+    rw [hs]; push_cast; ring_nf
+  refine ⟨C, ?_, .refl⟩
+  have hmem := AC.Growing.raw_writer_voterBlockTree_window_before_at hpos
+    facts.acRun.localRun facts.acRun.vstart svc hcatchW hzw hy
+    (by rcases hwr with h | h
+        · exact Or.inl h
+        · exact Or.inr (Or.inr h))
+    hCO hc (by omega) hib (by rw [hts]; linarith) hFC
+  rwa [hs] at hmem
 
 end Consensus.Goldilocks.Dynasty
 end
