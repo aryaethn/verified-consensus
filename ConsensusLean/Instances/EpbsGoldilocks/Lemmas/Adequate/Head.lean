@@ -107,12 +107,13 @@ private theorem walk_full_block (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   dsimp only at h ⊢
   apply headWalk_full_block _ _ _ _ _ _ _ _ ?_ _ _ _ ?_ h
   · intro x hx
-    obtain ⟨B,hB,hr,_⟩ := hx.1
-    refine ⟨B, ?_, hr⟩
-    have hb := hB.1
-    split at hb
-    · exact hb
-    · exact hb.1
+    rcases hx.1 with ⟨⟨B, hB, hr, _⟩, -⟩ | ⟨-, -, -, ⟨B, hB, hr, _⟩⟩
+    · refine ⟨B, ?_, hr⟩
+      have hb := hB.1
+      split at hb
+      · exact hb
+      · exact hb.1
+    · exact ⟨B, hB.1, hr⟩
   · intro hs
     simp only [Bool.false_eq_true, ite_false] at hs ⊢
     generalize AC.unlock sp A Φ t (AC.views sp A Φ t false) = U at hs ⊢

@@ -632,26 +632,19 @@ private theorem domain_of_walkInput (A : State sp.n) {q : Tally sp.n} {prop : Bo
     (hd : q.walkDomain = some (a, dom)) {x : Node} (hx : dom x) :
     AC.domain sp A q.frame q.frame.tree x := by
   classical
-  have he := (List.cons.inj h).1
-  have hd' := congrArg Tally.walkDomain he
-  rw [show ({ q with emittedHead := none } : Tally sp.n).walkDomain = q.walkDomain from rfl, hd]
-    at hd'
-  have hd' := congrArg Prod.snd (Option.some.inj hd')
-  let early := {B ∈ q.frame.tree |
-    A.targetStamp ⟨B.root,.pending⟩ <
-      Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-      ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc B C}
-  let unrestricted := prop = true ∨ false = true ∨ q.frame.viableTree early = ∅
-  change (fun u => AC.domain sp A q.frame (if unrestricted then q.frame.tree else early) u ∧ _) =
-    dom at hd'
-  have hh : AC.domain sp A q.frame (if unrestricted then q.frame.tree else early) x := by
-    rw [← hd'] at hx
-    exact hx.1
+  have h1 : (AC.walk sp A q.frame q.time prop).1.tallies.head?.bind Tally.walkDomain =
+      some (a, dom) := by rw [show _ = _ from h]; exact hd
+  simp only [AC.walk, List.head?_cons, Option.bind_some, Option.some.injEq,
+    Prod.mk.injEq] at h1
+  obtain ⟨-, rfl⟩ := h1
+  obtain ⟨S, incl, hh⟩ : ∃ S ⊆ q.frame.tree, AC.domain sp A q.frame S x := by
+    rcases hx.1 with ⟨hdom, -⟩ | ⟨-, -, -, hdom⟩
+    · refine ⟨_, ?_, hdom⟩
+      split
+      · exact subset_rfl
+      · exact fun B hB => hB.1
+    · exact ⟨_, subset_rfl, hdom⟩
   obtain ⟨B,⟨hB,hFB,W,hW,hWv,hBW⟩,hr,hst⟩ := hh
-  have incl : (if unrestricted then q.frame.tree else early) ⊆ q.frame.tree := by
-    split
-    · exact Set.Subset.rfl
-    · exact fun _ hb => hb.1
   refine ⟨B,⟨incl hB,hFB,W,incl hW,hWv,hBW⟩,hr,hst.imp id ?_⟩
   rintro ⟨hrdy,hviable | ⟨C,⟨hC,hFC,D,hD,hDv,hCD⟩,hBC⟩⟩
   · exact ⟨hrdy, Or.inl hviable⟩

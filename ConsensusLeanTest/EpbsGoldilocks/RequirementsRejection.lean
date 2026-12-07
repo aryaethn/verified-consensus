@@ -157,10 +157,11 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
       · exact fun h => (lt_irrefl _) h.2.1
     have hc : chooseStatus Φ ⟨G1.root, .pending⟩ (sp1.slot 8) G1 V
         (AC.splitCount sp1 A Φ (sp1.slot 8) true G1)
-        (fun x => AC.domain sp1 A Φ Φ.tree x ∧ True ∧ True)
+        (fun x => (AC.domain sp1 A Φ Φ.tree x ∧ True ∨ x.root = G1.root ∧ x.status ≠ .pending ∧
+          G1 ∉ Goldilocks.Frame.viableTree Φ Φ.tree ∧ AC.domain sp1 A Φ Φ.tree x) ∧ True)
         A.holds id ≠ .full := by
       intro h
-      obtain ⟨C, _, hc⟩ := (chooseStatus_full_mem_domain h).1
+      obtain ⟨C, _, hc⟩ := (chooseStatus_full_mem_domain h).1.elim (·.1) (·.2.2.2)
       obtain ⟨E, ⟨t, ht⟩, _, _⟩ := (hc.2.resolve_left (by decide)).1 rfl
       rw [show A.envelopes = [] from hread.2.1] at ht
       exact List.not_mem_nil ht
@@ -394,17 +395,22 @@ theorem fullHeld_direct_tie_nonviable :
     ⟨hG2, .refl, fullGrand, hF2, rfl, aGM.trans aMF⟩
   have vM : midBlk ∈ twoFrame.viableTree twoFrame.tree :=
     ⟨hM2, aGM, fullGrand, hF2, rfl, aMF⟩
-  let dom := fun x => AC.domain sp1 T twoFrame twoFrame.tree x ∧ True ∧ True
+  let dom := fun x => (AC.domain sp1 T twoFrame twoFrame.tree x ∧ True ∨ x.root = G1.root ∧
+    x.status ≠ .pending ∧ G1 ∉ Goldilocks.Frame.viableTree twoFrame twoFrame.tree ∧
+    AC.domain sp1 T twoFrame twoFrame.tree x) ∧ True
   have noFull (r : Nat) : ¬ dom ⟨r, .full⟩ := by
-    rintro ⟨⟨C, _, _, hor⟩, _⟩
+    intro h
+    obtain ⟨C, _, _, hor⟩ := h.1.elim (·.1) (·.2.2.2)
     obtain ⟨P, _, _, τ, hτ⟩ := (hor.resolve_left (fun h => by cases h)).1 rfl
     rw [ho] at hτ; cases hτ
   have eG : dom ⟨G1.root, .empty⟩ :=
-    ⟨⟨G1, vG, rfl, Or.inr ⟨fun h => absurd h (by decide), Or.inr ⟨midBlk, vM, rfl, by decide,
-      rfl⟩⟩⟩, trivial, trivial⟩
-  have pM : dom ⟨midBlk.root, .pending⟩ := ⟨⟨midBlk, vM, rfl, Or.inl rfl⟩, trivial, trivial⟩
+    ⟨Or.inl ⟨⟨G1, vG, rfl, Or.inr ⟨fun h => absurd h (by decide), Or.inr ⟨midBlk, vM, rfl,
+      by decide, rfl⟩⟩⟩, trivial⟩, trivial⟩
+  have pM : dom ⟨midBlk.root, .pending⟩ :=
+    ⟨Or.inl ⟨⟨midBlk, vM, rfl, Or.inl rfl⟩, trivial⟩, trivial⟩
   have neM : ¬ dom ⟨midBlk.root, .empty⟩ := by
-    rintro ⟨⟨C, hC, hr, hor⟩, _⟩
+    intro h
+    obtain ⟨C, hC, hr, hor⟩ := h.1.elim (·.1) (·.2.2.2)
     have hCm : C = midBlk := by
       rcases member_two hC.1 with rfl | rfl | rfl
       · exact absurd hr (by decide)

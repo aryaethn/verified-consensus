@@ -205,8 +205,10 @@ theorem walk_slot2 (t : Time) (hs : sp.slot t = 2) :
     split_ifs
     · rfl
     · exact ⟨rfl, Or.inl hGS⟩
-  exact olderStatus_empty (fun h => noFull_g sp _ h.1)
-    ⟨domE_g sp _ (hGin _), Or.inr (Or.inl (by simp)), Or.inr (Or.inr (freshE sp _ _))⟩
+  exact olderStatus_empty
+    (fun h => h.1.elim (fun h => noFull_g sp _ h.1) (fun h => noFull_g sp _ h.2.2.2))
+    ⟨Or.inl ⟨domE_g sp _ (hGin _), Or.inr (Or.inl (by simp))⟩,
+      Or.inr (Or.inr (Or.inl (freshE sp _ _)))⟩
 
 
 /-- Seat 0 (and node 1 on receipt) in slot 2 after the vote: no lock yet. -/
@@ -364,8 +366,8 @@ theorem walk_slot3 (t : Time) (hs : sp.slot t = 3) :
     split_ifs
     · exact Or.inr rfl
     · exact ⟨Or.inr rfl, Or.inr ⟨Y1 sp, Or.inr rfl, rfl, Relation.ReflTransGen.refl⟩⟩
-  exact headWalk_G_Y1 sp _ _ _ _ _ _ ⟨⟨Y1 sp, Y1_viable sp _ (hYin _), rfl, Or.inl rfl⟩,
-    Or.inr (Or.inl (by simp [y1P])), Or.inr (Or.inr fun _ _ _ hx => by simp [y1P] at hx)⟩
+  exact headWalk_G_Y1 sp _ _ _ _ _ _ ⟨Or.inl ⟨⟨Y1 sp, Y1_viable sp _ (hYin _), rfl, Or.inl rfl⟩,
+    Or.inr (Or.inl (by simp [y1P]))⟩, Or.inr (Or.inr (Or.inl fun _ _ _ hx => by simp [y1P] at hx))⟩
 
 /-- Node 1 on receipt of seat 0's slot-3 vote (node 0 holds the same pool after its own vote). -/
 def A3v : State sp.n := {A3 sp with heads := [(v3 sp, sp.ts 3), (v2 sp, sp.ts 2 + sp.Δ)]}
@@ -691,11 +693,12 @@ theorem walk_slot6 (t : Time) (hs : sp.slot t = 6) :
   obtain ⟨hv, hsu⟩ := view5 sp
   refine headWalk_G_X0 sp _ _ _ _ _ _ (by rw [views6 sp t hs]; exact hv)
     (by rw [views6 sp t hs]; exact hsu) (fun h => ?_)
-    ⟨⟨G sp, ?_, rfl, Or.inr ⟨fun h => by simp at h, Or.inl (Or.inl rfl)⟩⟩,
-      Or.inr (Or.inl (by simp)), Or.inr (Or.inr (freshE sp _ _))⟩
-    ⟨⟨X0 sp, X0_viable sp _ (hin _ _ (Or.inr rfl)), rfl, Or.inl rfl⟩,
-      Or.inr (Or.inl (by simp)), Or.inr (Or.inr fun _ _ _ hx => by simp at hx)⟩ _
-  · obtain ⟨B, -, -, h | ⟨h, -⟩⟩ := h.1
+    ⟨Or.inl ⟨⟨G sp, ?_, rfl, Or.inr ⟨fun h => by simp at h, Or.inl (Or.inl rfl)⟩⟩,
+      Or.inr (Or.inl (by simp))⟩, Or.inr (Or.inr (Or.inl (freshE sp _ _)))⟩
+    ⟨Or.inl ⟨⟨X0 sp, X0_viable sp _ (hin _ _ (Or.inr rfl)), rfl, Or.inl rfl⟩,
+      Or.inr (Or.inl (by simp))⟩, Or.inr (Or.inr (Or.inl fun _ _ _ hx => by simp at hx))⟩ _
+  · obtain ⟨_, B, -, -, h | ⟨h, -⟩⟩ : ∃ S, AC.domain sp (A6 sp) (ΦXY sp) S _ :=
+      h.1.elim (fun h => ⟨_, h.1⟩) (fun h => ⟨_, h.2.2.2⟩)
     · cases h
     · obtain ⟨P, ⟨u, hu⟩, -⟩ := h rfl
       simp [A6] at hu

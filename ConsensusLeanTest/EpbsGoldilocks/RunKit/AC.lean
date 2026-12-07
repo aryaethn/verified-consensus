@@ -765,16 +765,17 @@ theorem proposal_parent {A : State sp.n} (henv : ∀ e ∈ A.envelopes, e.1.root
   intro hfull
   rcases headWalk_full _ _ _ hfull with h' | h'
   · rw [anchor_nil (locks_unlock hl)] at h'; cases h'
-  · obtain ⟨⟨B, hB, hroot, hst⟩, -⟩ := h'
+  · obtain ⟨S, hS, B, hB, hroot, hst⟩ : ∃ S ⊆ Φ.tree, AC.domain sp A Φ S _ := by
+      rcases h'.1 with ⟨hd, -⟩ | ⟨-, -, -, hd⟩
+      · refine ⟨_, ?_, hd⟩
+        split
+        · exact subset_rfl
+        · exact fun _ h => h.1
+      · exact ⟨_, subset_rfl, hd⟩
     rcases hst with hst | ⟨hst, -⟩
     · cases hst
     obtain ⟨P, ⟨u, hu⟩, hb, -⟩ := hst rfl
-    have hBt : B ∈ Φ.tree := by
-      have := hB.1
-      split at this
-      · exact this
-      · exact this.1
-    exact (henv _ hu (hb.2.2.1.trans (htree B hBt))).elim
+    exact (henv _ hu (hb.2.2.1.trans (htree B (hS hB.1)))).elim
 
 /-! ## No vote in a later slot -/
 
