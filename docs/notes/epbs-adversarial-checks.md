@@ -8160,3 +8160,13 @@ the retreat's x), and change AC.lean:409 `(AC.present (AC.outputHead …))` → 
 
   "A voter's freshness cut on a previous-slot FULL edge applies only when EMPTY is also available
   at that beacon in the current tree."
+
+**§80ac: waiver scope. Adopt A3's form `frozen x ∧ x.status = .full ∧ ¬ domain sp A Φ S ⟨x.root,.empty⟩`.**
+
+- The waiver matters only when B.slot+1 = s. Then every child of B (including a late E′) is
+  current-slot, so it is in S by the current-slot exception, whatever its stamp.
+- Viable-head status does not depend on the view, and `frozen x` gives B ∈ viableTree S.
+- Hence, under `frozen x`, domain(S) and domain(Φ.tree) agree on ⟨B,EMPTY⟩. The manager's
+  late-E′ stop cannot arise, and the two forms are equivalent where it matters.
+- A3's form states its scope directly: the frozen conjunct excludes the start. It supersedes the
+  §80ab Φ.tree form.
