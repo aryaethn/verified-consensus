@@ -3127,7 +3127,8 @@ reason = "The native seed step instantiates the shared selected crossing proof w
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SelectedFinalTiming",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetStep"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs"]
 reason = "The native final reset envelope stays inside deep-source quarantine by the shared cutZ arithmetic."
 
