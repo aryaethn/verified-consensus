@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACService
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ReceiptTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteQueueStamp
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envelope
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLaw
