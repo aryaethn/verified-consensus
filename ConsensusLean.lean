@@ -1,5 +1,12 @@
 module  -- shake: keep-all --deprecated_module: ignore
 
+public import ConsensusLean.Dynamic.Spec.Binding
+public import ConsensusLean.Dynamic.Spec.Correctness
+public import ConsensusLean.Dynamic.Spec.Model
+public import ConsensusLean.Dynamic.Spec.Policy
+public import ConsensusLean.Dynamic.Spec.Shape
+public import ConsensusLean.Dynamic.Spec.Weights
+public import ConsensusLean.Dynamic.Statements
 public import ConsensusLean.Examples.Shape.Bft
 public import ConsensusLean.Examples.Shape.Streamlet
 public import ConsensusLean.Examples.Shape.Tendermint
@@ -637,6 +644,16 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
+public import ConsensusLean.Instances.Goldilocks.Dynasty.AsChainShape
+public import ConsensusLean.Instances.Goldilocks.Dynasty.NodeAsChainShape
+public import ConsensusLean.Instances.Goldilocks.Dynasty.Spec.Block
+public import ConsensusLean.Instances.Goldilocks.Dynasty.Spec.FG.Client
+public import ConsensusLean.Instances.Goldilocks.Dynasty.Spec.FG.State
+public import ConsensusLean.Instances.Goldilocks.Dynasty.Spec.FG.Store.Handlers
+public import ConsensusLean.Instances.Goldilocks.Dynasty.Spec.FG.Store.Sigma
+public import ConsensusLean.Instances.Goldilocks.Dynasty.Spec.Node.Handlers
+public import ConsensusLean.Instances.Goldilocks.Dynasty.Spec.Node.State
+public import ConsensusLean.Instances.Goldilocks.Dynasty.Statements
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationResult
@@ -783,6 +800,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
@@ -1530,6 +1549,7 @@ public import ConsensusLean.Lemmas.Problem.Facts.Network
 public import ConsensusLean.Lemmas.Problem.Facts.Properties
 public import ConsensusLean.Lemmas.Problem.Facts.Regimes
 public import ConsensusLean.Lemmas.Problem.Facts.Transfer
+public import ConsensusLean.Lemmas.Problem.Valset.Basic
 public import ConsensusLean.Lemmas.Shape.Payload
 public import ConsensusLean.Lemmas.Tactic.Linarith
 public import ConsensusLean.Main
