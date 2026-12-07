@@ -6,7 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeProposalGeometry
-import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeNextVotes
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeVoteHeads
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -119,27 +119,24 @@ private theorem final_committee_fraction (Q : FinalQueryAt S A V cfg M) {t : Tim
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query's native receiving services propagate a warm honest
 proposal `B` at slot `u` to a later honest proposal's held parent. The deadline
-tick of `B`'s proposer supplies the early viable call, and the first native
-vote transfer carries the slot-`u` votes extending `B` to slot `u + 1`. Health
-supplies the fault and vote-committee bounds up to `hi ≤ Q.deadline` and
-excludes in-horizon restarts after GST. The frame window and the slot-`u` vote
-extensions stay inputs. -/
+tick of `B`'s proposer supplies the early viable call, and warm unanimity makes
+every honest slot-`(u + 1)` vote extend `B`. Health supplies the fault and
+vote-committee bounds up to `hi ≤ Q.deadline` and excludes in-horizon restarts
+after GST. The frame window and the warm proposal stay inputs. -/
 theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
     {lo hi : Time} {m s₀ u x : Nat} {top : Prop} {J B X : Blk Q.params}
     (hdl : hi ≤ Q.deadline)
     (win : Generic.FrameWindow Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) lo hi m top J)
-    (hg : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u)
-    (hls : lo ≤ Q.params.ts s₀) (hsu : s₀ ≤ u) (hBs : B.slot = u)
+    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀)
+    (hwarm : s₀ + 2 * Q.params.k ≤ u)
+    (hls : lo ≤ Q.params.ts s₀) (hBs : B.slot = u)
     {z : Fin (Fintype.card V)} {qB aB : Nat}
     (hoB : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
       Q.trace z qB aB B)
     (hta : Q.trace.time aB = Q.params.ts u)
+    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
-    (hprev : ∀ y i e, Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i) →
-      AC.VoteAt Q.trace.projAC y i e → Q.trace.time i ≤ hi → e.msg.slot = u →
-      AC.VoteExtends (Q.trace.HonestBlocksAt
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) e.msg B)
     (hux : u + 2 ≤ x) {p : Fin (Fintype.card V)} {kX q : Nat}
     (hpX : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
@@ -203,7 +200,10 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
   have hN : Q.params.ts x ≤ hi := ht ▸ hcut
   have hu1x : Q.params.ts (u + 1 : Nat) ≤ Q.params.ts x :=
     (AC.ts_le_iff Q.params).mpr (by omega)
+  have hk := Q.params.two_le_k
+  have hsu : s₀ ≤ u := by omega
   have hsu' : Q.params.ts s₀ ≤ Q.params.ts u := (AC.ts_le_iff Q.params).mpr (by omega)
+  have hg : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u := hm.trans hsu'
   have hnext : Q.params.ts (u + 1 : Nat) = Q.params.ts u + 4 * Q.params.Δ := by
     simp only [AC.ACParams.ts]
     push_cast
@@ -238,10 +238,17 @@ theorem final_warm_parent_of_early_call (Q : FinalQueryAt S A V cfg M)
       lo ≤ Q.trace.time j → Q.trace.time j ≤ hi →
       ∀ pair votes root k, facts.Counted y j pair votes root k → facts.LiveBudget pair hi :=
     fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc hdl
-  have hbase := Simulation.projectedTrace_next_votes_of_early_call S policy Q.run.2 Q.hn
-    Q.valid Q.noCollision hnet (hdl.trans Q.deadline_bounded) hboot hawake hf hcs hnr
-    facts crossing win (hhorizonAt hi hdl) hbudget hg (hu1x.trans hN) hlo hBD hw
-    (hls.trans (hsu'.trans hal)) (hau.trans hUi) ha hat hvi hprev
+  have hU1 : Q.params.ts (u + 1 : Nat) + Q.params.Δ ≤ hi := by
+    have : Q.params.ts (u + 2 : Nat) ≤ Q.params.ts x := (AC.ts_le_iff Q.params).mpr (by omega)
+    have h2 : Q.params.ts (u + 2 : Nat) = Q.params.ts (u + 1 : Nat) + 4 * Q.params.Δ := by
+      simp only [AC.ACParams.ts]
+      push_cast
+      ring
+    linarith
+  have hbase := Simulation.projectedTrace_warm_next_votes_extend S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision facts crossing (win.mono hls hU1) (hhorizonAt _ (hU1.trans hdl))
+    (fun _ _ hy _ _ _ _ _ _ hc => final_counted_budget_at Q hy hc (hU1.trans hdl)) hnet
+    (hdl.trans Q.deadline_bounded) hboot hawake hf hcs hnr hm hwarm hU1 hBs hoB hta hdes hz
   have hlater := Simulation.projectedTrace_later_heads_of_early_call S policy Q.run.2 Q.hn
     Q.valid Q.noCollision hnet (hdl.trans Q.deadline_bounded) hboot hawake hf hcs hnr
     facts crossing
