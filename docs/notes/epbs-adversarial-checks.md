@@ -8017,3 +8017,53 @@ B ∈ viableTree S. Then some status child of B is in domain(S).
   original side was dropped by `live` already, as in stock.
 - In F2/§80t it gives ⟨X,FULL⟩, comparable with the finalized line.
 - Then delete the retreat (dead) and `present`.
+
+**§80z: A3's stuck entered beacon (equivocating proposer, late sample). Recommendation (y), narrowed.**
+
+1. **A3 is right.** §80y's lemma missed one case: a FULL child C that is in S only through the
+   current-slot exception. Then freshFullReady needs fullBound (a unique proposal) or receipts
+   before the freeze, and both can fail. "Only the start sticks" is withdrawn.
+2. **Exhaustive check of entered older beacons B ∈ viableTree S**, via a child C ∈ viableTree S:
+   - B is a viable head, or C binds EMPTY: EMPTY is in the domain.
+   - C binds FULL:
+     - ReadyPayload B holds by acceptance (`missingDependency`).
+     - The stamp clause holds: if C is stamped before the freeze, so are B and its envelope, which
+       C's acceptance required. If C is in S below a current-slot block, the escape applies.
+     - freshFullReady (only when B.slot+1 = s): if C is stamped before the freeze, all three
+       receipts predate it. If C is in S only below a current-slot block, then C.slot > B.slot = s−1,
+       so C is current-slot. That is exactly A3's case.
+   - The unrestricted case is the same, since freshFullReady still applies.
+   - So **A3's case is the only other stuck case**, apart from the start, which the §80y fallback
+     covers.
+3. **(x) EMPTY without a viable EMPTY line: reject.**
+   - It signs ⟨B,EMPTY⟩, which is incomparable with the only viable continuation C ⪰ ⟨B,FULL⟩.
+   - If honest voters holding C and the payload in time go FULL, and FG justifies and finalizes C,
+     or others confirm it, the late-sample voter's ballot is the §80t incomparability again.
+   - It also votes off the viable tree, against Goldilocks's rule that votes stay FG-viable.
+4. **(y), narrowed: waive freshness only when EMPTY is not in the walk domain.**
+   - freshFullReady exists to arbitrate between two available statuses by timely receipts. That
+     was the FULL/EMPTY split of §50/§61, where both statuses were in the domain.
+   - When ⟨B,EMPTY⟩ is not in the domain there is nothing to arbitrate. The alternative is a stop
+     at PENDING or an off-tree EMPTY.
+   - The voter does hold the payload (ReadyPayload, by acceptance) before its vote.
+   - The proposer's equivocation splits honest voters only across C and its rival, as in stock.
+   - Lock adherence: no lock ⪰ ⟨B,FULL⟩ or ⟨B,EMPTY⟩ exists before slot-s votes, because slot-(s−1)
+     votes cannot resolve B's status. A lock at or below ⟨B,PENDING⟩ is extended by ⟨C,PENDING⟩.
+   - Liveness improves.
+   - The §61 run is untouched: there EMPTY was in the domain.
+5. **Lean** (AC.lean:216, in `walk`):
+   ```
+   -    (proposer ∨ atPtc ∨ freshFullReady sp A Φ s x)
+   +    (proposer ∨ atPtc ∨ freshFullReady sp A Φ s x ∨
+   +      (x.status = .full ∧ ¬ domain sp A Φ S ⟨x.root, .empty⟩))
+   ```
+   The same disjunct is needed in `recordedPtc`'s readiness test only if a PTC tally should be
+   recorded for such a crossing; leave it out, which records no tally.
+6. **spec.tex** (Fork choice, after "FULL requires the exact verified envelope and matching local
+   sample."):
+   ```
+   + A voter's freshness cut on a previous-slot FULL edge applies only when EMPTY is
+   + also in its walk domain; when EMPTY is not, FULL needs only the held envelope and sample.
+   ```
+7. **Retreat.** Keep it, as A3 asks, until a generalized readiness proof covers the changed domain
+   and slot 0. With the waiver it stays unreachable at real ticks.
