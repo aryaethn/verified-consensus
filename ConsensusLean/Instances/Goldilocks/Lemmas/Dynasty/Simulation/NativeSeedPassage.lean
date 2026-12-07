@@ -7,6 +7,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLa
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
 
 public section
 
@@ -222,6 +226,67 @@ theorem final_fast_high_report_parent_ancestry (Q : FinalQueryAt S A V cfg M) {a
   exact hCO.trans (final_high_origin_below_proposal_head_of_cover Q hcover hp
     hcp hproposal hd (htime.trans htq) ((htime.trans htq) ▸ hxd) O
     ⟨z, i, j, hO, hit.trans_lt hrx⟩)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A post-drain native report is below a healed member already written before
+the report, or is its actual finalized fallback. The lock arm uses only the
+shared AC handlers and does not require report-time quarantine. -/
+theorem final_report_healed_member_or_finalized (Q : FinalQueryAt S A V cfg M)
+    {a : Time} {z : Fin (Fintype.card V)} {r : Nat}
+    {ell : ACLabel (goldilocksNode Q.params)} {C : Blk Q.params}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time r))
+    (hrb : Q.trace.time r ≤ Q.deadline)
+    (hdrain : Healing.drainTime Q.params a ≤ Q.trace.time r)
+    (hrep : AC.ToFGAt Q.trace.projAC z r ell C) :
+    (∃ D s, Healing.Growing.HealedMemberBefore Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline D s r ∧
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C D) ∨
+    C = (Q.trace.state z r).fg.F ∧ C.root ≠ Q.params.genesisRoot := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
+    (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.deadline
+  have G := heldStoreGeometry S policy Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have hfr := src.frame z r ell hz hrb (Compose.projAC_callAt.mp hrep.1)
+  have hPhi := G.frameOK z r (Q.trace.time r) (hr.time_nonneg r) hrb
+    (fun j hj => hr.time_mono hj.le) hz
+  have hPhiU : ell.frame.tree ⊆ Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) := by
+    intro B hB
+    rw [hfr] at hB
+    exact ⟨z, r, Q.trace.time r, hr.time_nonneg r,
+      fun j hj => hr.time_mono hj.le, hz, hB.1⟩
+  have hst : (Q.trace.projAC.upTo (Q.trace.time r)).state z r =
+      (Q.trace.state z r).ac := by
+    rw [Trace.upTo_state Q.trace.projAC z (fun j hj => hr.time_mono hj.le)]
+    exact Generic.selected_ac_state_at hr.toLocalRun (hr.time_nonneg r)
+      (fun j hj => hr.time_mono hj.le) hz
+  obtain ⟨_, hlock | ⟨heq, _, hng⟩⟩ :=
+    Compose.Growing.selected_source_lock_after_drain_at
+      (hac.localRun.upTo (hr.time_nonneg r)) hac.vstart hz
+      (hfr ▸ hPhi) hPhiU (by
+        rw [hst, Trace.upTo_time]
+        have hresult := hrep.2.2
+        rw [Generic.selected_ac_state_at hr.toLocalRun (hr.time_nonneg r)
+          (fun j hj => hr.time_mono hj.le) hz] at hresult
+        exact hresult) hdrain
+  · obtain ⟨c, hcr, s, D, hfloor, hw, hCD⟩ := hlock
+    have hw' : (∃ CV, AC.FastLockAt Q.trace.projAC z c s D CV) ∨
+        AC.SlowLockAt Q.trace.projAC z c s D := by
+      rcases hw with hf | ⟨ell', B, hu, hB, hD⟩
+      · exact Or.inl (hf.imp fun _ h => ((AC.upTo_fastLockAt hr.time_mono).mp h).2)
+      · obtain ⟨hct, hu'⟩ := (AC.upTo_updateAt hr.time_mono).mp hu
+        have hsc := Trace.upTo_state (projectedTrace S policy Q.run.2 Q.hn).projAC z
+          (fun j hj => (hr.time_mono hj.le).trans hct)
+        exact Or.inr ⟨ell', B, hu', by rwa [hsc] at hB,
+          by simpa only [hsc, Trace.upTo_time] using hD⟩
+    exact Or.inl ⟨D, s, Healing.Growing.healedMemberBefore_iff.mpr
+      (Or.inr (Or.inl ⟨hfloor, z, c, hcr, hr.antitone (hr.time_mono hcr.le) hz,
+        (hr.time_mono hcr.le).trans hrb, hw'⟩)), hCD⟩
+  · exact Or.inr ⟨by simpa only [hfr, Node.frame, Store.toFrame] using heq, hng⟩
 
 end Consensus.Goldilocks.Dynasty.FinalProgress
 end
