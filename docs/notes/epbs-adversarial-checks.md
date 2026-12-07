@@ -7780,3 +7780,41 @@ casts from ts(s₀+1).
   ⟨F_Q, PENDING⟩") could then survive this run.
 - **Candidate fix to evaluate:** the guard (fradamt) plus a node-level ProposerFloorPrev (ours).
   It is unchecked against the downstream heads_target_proposal argument.
+
+**§80t: the toFG coupling run (F2/C-inv), checked against AC.lean at work/epbs-m4-base.**
+
+1. **The coupling is correct.**
+   - toFG (AC.lean:399) takes the deepest x with `domain Φ.tree x` and x ⪰ the target of a live fast
+     lock with slot ≥ slot t − 2. For a PENDING x, `domain` asks only for viableTree membership;
+     ReadyPayload is checked only when x itself is FULL. So x = ⟨W,PENDING⟩ with W ⪰ X ⪰ ⟨D,FULL⟩
+     qualifies without D's payload.
+   - The HEAD walk at the older split D is different. `olderStatus` needs `domain ⟨D,FULL⟩`, which
+     includes ReadyPayload, and that fails. EMPTY fails too (no viable EMPTY child), so the status is
+     PENDING and the walk stops there. The same node in the same tick FG-attests from W.
+2. **Finality can land within one slot.** FG attests at every public time (Δ ∣ t, Family.lean:401).
+   - If X is justified at h by ts(a)+Δ, the rows at ts(a)+2Δ come from chains with
+     previousHeightJustified. `finalityPair` gives (h, X): permits holds, since honest records have
+     no other target, timeout or lock at h.
+   - A carrier (faulty is fine) holding q of these rows reaches Q before ts(a)+3Δ. `updateFinality`
+     sets F_Q = X: F ≺ X ⪯ J, and W is a viable descendant.
+   - Justification itself can take the ts(a)+Δ round.
+   - Finality more than about Δ before v's cast does not work: synchrony would give v F ⪰ X, and its
+     walk could not stop below F. So the run needs the late-in-slot timing, and that is available.
+3. **Headline impact: none shown.** The run breaks the route's root-level floor F_Q ⪯ D, and
+   HonestHeadTargetViable. I found no frozen statement it falsifies.
+   - The finalized FULL payload exists, because ready honest u hold it, so this is not unavailable
+     finality.
+   - v's finalized ledger could transiently lack D's payload transactions if F arrives before the
+     envelope. Admissible relay delivers both within Δ, and finalMonotone is proved in Main, so
+     I do not claim a violation.
+4. **Fix.**
+   - (a) and (b) on toFG do not kill the run. Ready honest nodes alone can still finalize X, so
+     F_Q = X ≻ D whatever v attests.
+   - The defect is v's *published* ⟨D,EMPTY⟩, which is incomparable with the finalized FULL line.
+   - Recommended:
+     - **(fradamt, Spec) the §65 present guard** at AC.lean:296 (text in §61/§65). v then publishes
+       ⟨D,PENDING⟩ ⪯ ⟨X,PENDING⟩.
+     - **(ours) a node-level floor in place of the root-level one:**
+       `Extends Φ_Q a.target ⟨F_Q.root,.pending⟩ ∨ Extends Φ_Q ⟨F_Q.root,.pending⟩ a.target`.
+   - No change to AC.lean:399. The guard and the genesis-lock fix at AC.lean:255 are independent.
+   - Unchecked: whether heads_target_proposal's downstream works from the node-level floor.
