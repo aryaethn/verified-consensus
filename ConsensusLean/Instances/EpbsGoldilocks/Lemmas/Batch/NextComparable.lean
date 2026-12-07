@@ -28,16 +28,6 @@ theorem beacon_spec {x : Node} (h : ∃ B ∈ Φ.tree, B.root = x.root) :
   rw [dite_eq_left_of_eq_true (eq_true h)]
   exact h.choose_spec
 
-/-- Presenting a node moves at most one status step down. -/
-theorem extends_present {x : Node} (hx : ∃ B ∈ Φ.tree, B.root = x.root) (keep : Bool) :
-    Extends Φ x (present x keep) := by
-  unfold present
-  by_cases h : x.status = .pending ∧ !keep
-  · obtain ⟨B, hB, hr⟩ := hx
-    rw [ite_eq_left_of_eq_true _ _ (eq_true h)]
-    exact .single ⟨B, hB, hr, Or.inl ⟨h.1, hr.symm, fun e => by cases e⟩⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]
-
 /-- The anchor has a root in the frame. -/
 theorem anchor_root (hF : Φ.F ∈ Φ.tree) :
     ∃ B ∈ Φ.tree, B.root = (anchor sp A Φ t).root := by
@@ -156,7 +146,7 @@ theorem tryHead_target_extends (hTree : Φ.tree.Finite)
   have hx := retreat_extends hTree hRoot hF (ready := fun x => ∀ C ∈ Φ.tree,
     Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) hFb hH hReady
-  refine hx.trans (extends_present (root_of_extends ⟨b, hb, rfl⟩ hx) _)
+  exact hx
 
 end Consensus.EpbsGoldilocks.AC
 

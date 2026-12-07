@@ -13,50 +13,13 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # Agreement at a HEAD cast -/
 
-set_option linter.style.longFile 1900
+set_option linter.style.longFile 1800
 
 public section
 
 namespace Consensus.EpbsGoldilocks
 
 variable (sp : Goldilocks.AC.ACParams)
-
-private theorem present_pending {x : Node} {k : Bool} (h : (AC.present x k).status = .pending) :
-    x.status = .pending ∧ k = true := by
-  unfold AC.present at h
-  dsimp only at h
-  by_cases hx : x.status = .pending
-  · refine ⟨hx, ?_⟩
-    cases k
-    · simp [hx] at h
-    · rfl
-  · rw [ite_eq_right (fun hc => hx hc.1)] at h
-    exact absurd h hx
-
-/-- Every HEAD emitted by `tryHead` names a non-PENDING status unless its target beacon
-is of the vote's own slot. -/
-theorem tryHead_status (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
-    ∀ e ∈ (AC.tryHead sp A Φ t self).2, ∀ v, e.msg = .head v →
-      (AC.beacon sp Φ v.target).slot ≠ v.slot → v.target.status ≠ .pending := by
-  classical
-  intro e he v hv hs hp
-  unfold AC.tryHead at he
-  dsimp only at he
-  split at he
-  · cases he
-  generalize AC.walk sp A Φ t false = w at he
-  obtain ⟨U, H, d⟩ := w
-  dsimp only at he
-  split at he
-  · cases he
-  split at he
-  · cases he
-  rw [List.mem_singleton] at he
-  subst he
-  simp only [Message.head.injEq] at hv
-  subst hv
-  obtain ⟨-, hk⟩ := present_pending hp
-  exact hs (beq_iff_eq.1 hk)
 
 theorem beacon_of_root {Φ : Frame sp.n} {B : Beacon sp.n} {x : Node}
     (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hB : B ∈ Φ.tree) (hx : B.root = x.root) :
@@ -211,7 +174,7 @@ theorem tryHead_early_target (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self
   rw [List.mem_singleton] at he
   subst he
   cases hv
-  exact ⟨B,hB,hs,by cases H; simp_all [AC.present]⟩
+  exact ⟨B,hB,hs,by cases H; simp_all⟩
 
 private theorem deepest_mem {Φ : Frame sp.n} {p : Node → Prop} {x : Node}
     (hx : Confirmation.deepest Φ p = some x) : p x := by

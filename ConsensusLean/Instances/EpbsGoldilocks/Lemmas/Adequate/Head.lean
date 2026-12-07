@@ -16,12 +16,6 @@ namespace Consensus.EpbsGoldilocks
 
 variable {n : Nat}
 
-private theorem present_full {x : Node} {k : Bool} (h : (AC.present x k).status = .full) :
-    AC.present x k = x := by
-  obtain ⟨r,s⟩ := x
-  unfold AC.present at h ⊢
-  cases s <;> cases k <;> first | rfl | cases h
-
 /-- A HEAD naming a FULL tip requires a verified envelope and a sample,
 including when the walk retreats to an eligible ancestor. For a reflexive FULL vote
 the wire presentation must also have preserved the chosen status. -/
@@ -49,10 +43,8 @@ theorem tryHead_full_ready (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
     Extends Φ x H ∧ ready x
   let x := if ready H then H else pick.getD ⟨Φ.F.root,.pending⟩
   have hm := congrArg (fun z : AC.Em sp => z.msg) (List.mem_singleton.mp he)
-  have htarget : AC.present x ((AC.beacon sp Φ x).slot == sp.slot t) = ⟨B.root,.full⟩ :=
-    (congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))).trans ht
   have hx : x = ⟨B.root,.full⟩ :=
-    (present_full (congrArg Node.status htarget)).symm.trans htarget
+    (congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))).trans ht
   have hr : ready x := by
     by_cases h : ready H
     · simpa only [x, ite_eq_left h] using h
@@ -180,9 +172,7 @@ theorem tryHead_full_source (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ :
     Extends Φ x H ∧ ready x
   let x := if ready H then H else pick.getD ⟨Φ.F.root,.pending⟩
   have hm := congrArg (fun z : AC.Em sp => z.msg) (List.mem_singleton.mp he')
-  have ht : AC.present x ((AC.beacon sp Φ x).slot == sp.slot t) = a.target :=
-    congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))
-  have hx : x = a.target := (present_full (ht ▸ hf)).symm.trans ht
+  have hx : x = a.target := congrArg Ballot.target (Message.head.inj (hm.symm.trans ha))
   have hfull : x.status = .full := hx.symm ▸ hf
   have hblock : ∃ B ∈ Φ.tree, B.root = x.root := by
     by_cases hr : ready H
