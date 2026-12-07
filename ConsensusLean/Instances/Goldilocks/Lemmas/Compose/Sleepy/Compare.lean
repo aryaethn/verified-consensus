@@ -18,6 +18,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.SideCount
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Restarts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.Participants
 
 public section
 
@@ -158,37 +159,9 @@ theorem awake_participant_window_before {ini} (hrun : GoldilocksRun proposer dg 
     (hmv : ∀ i, (tr.state y i).ac.mayVote s = true)
     (hw : tr.awake y (sp.ts s + sp.Δ)) (hj : tr.JoinedAt y (sp.ts s + sp.Δ)) :
     y ∈ AC.voters {v | v ∈ (tr.projAC.state X i₀).pool s} := by
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  obtain ⟨k, e, ⟨ℓ, hc, he⟩, hes, hk⟩ := vote_of_awake_joined hrun hnc hy hmv hw hj
-  obtain ⟨hval, hsl', -, -⟩ := AC.castAt_specU hr.toU hy ⟨hc, he⟩
-  have hsk : sp.ts s ≤ tr.projAC.time k :=
-    (AC.ts_le_iff_le_slot sp (hr.time_nonneg k) s).2 (by omega)
-  have ht : tr.time i₀ = sp.ts s + 6 * sp.Δ := hu.2.2.1
-  change tr.time k ≤ sp.ts s + sp.Δ at hk
-  have hts : sp.ts (s + 1 : Nat) = sp.ts s + 4 * sp.Δ := by
-    simp only [ACParams.ts]; push_cast; ring
-  have hkb : tr.projAC.time k + sp.Δ ≤ b := by
-    change tr.time k + sp.Δ ≤ b
-    exact (add_le_add hk le_rfl).trans (((AC.add_delta_add_delta _).trans_le
-      (AC.add_mul_delta_le (by norm_num))).trans (ht.symm.trans_le hib))
-  have hki : tr.projAC.time k + sp.Δ ≤ tr.projAC.time i₀ := by
-    change tr.time k + sp.Δ ≤ tr.time i₀
-    exact (add_le_add hk le_rfl).trans (((AC.add_delta_add_delta _).trans_le
-      (AC.add_mul_delta_le (by norm_num))).trans_eq ht.symm)
-  have := AC.sync_window_before_forward hr hsync hy ⟨ℓ, hc, Or.inl ⟨e, he, rfl⟩⟩
-    (ha.trans hsk) hkb hX hu.1
-    (fun k' hk' hr' => (update_restarts hr hX hu k' hk' hr').trans hsk) hki
-    fun t h₁ h₂ => by
-      change t < tr.time k + sp.Δ at h₂
-      have : sp.slot t = s := AC.slot_of_mem sp s (hsk.trans h₁) (by
-        rw [hts]
-        exact h₂.trans_le ((add_le_add hk le_rfl).trans
-          (by rw [AC.add_delta_add_delta]; exact AC.add_mul_delta_le (by norm_num))))
-      omega
-  rw [hes] at this
-  rw [← hval]
-  exact AC.voter_of_backed this
+  obtain ⟨k, e, hv, hes, hk⟩ := vote_of_awake_joined hrun hnc hy hmv hw hj
+  exact Growing.SleepyKernel.participant_of_vote
+    (goldilocks_ac_projection_from hrun hnc).localRun hsync ha hX hu hib hy hv hes hk
 
 /-- Awake joined validators participate in a result whose update may be after `b`: the votes are
 due by `t_s + 2Δ ≤ b`, so only the early cutoff needs to be within the service horizon. -/

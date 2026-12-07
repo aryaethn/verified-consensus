@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Indu
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ProposalService
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.FrontierSeed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Setting
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -108,10 +109,8 @@ theorem HandoverCore.frontier_upTo (hrun : Growing.GoldilocksRun proposer dg H t
     hC.within_label hrun (by linarith [ts_le_ts (sp := sp) (show j ≤ σ by omega)])
   have hts2 : sp.ts ((σ + 2 : Nat) : Int) = sp.ts σ + 8 * sp.Δ := by
     simp only [ACParams.ts]; push_cast; ring
-  refine ⟨healedOriginsBelow_iff.2 fun C j C' j' hj hj' hC hC' =>
-    healedOriginsBelow_iff.1 hseed.frontier.1 C j C' j' hj hj' (hdown C j hC hj)
-      (hdown C' j' hC' hj'), healedVotesBelow_iff.2 fun C j hC y i e hv _ hj hm => ?_⟩
-  refine healedVotesBelow_iff.1 hseed.frontier.2 C j (hdown C j hC (by omega)) y i e hv ?_ hj hm
+  apply frontier_seed_upTo hdown ?_ hseed.frontier
+  intro y i e hv _ hm
   have h := vote_time_lt hrun hnc hv
   have := ts_le_ts (sp := sp) (show e.msg.slot + 1 ≤ σ + 2 by omega)
   linarith
