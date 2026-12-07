@@ -102,7 +102,11 @@ governing logs are separate arguments, so an entrant source need not contain its
 own installation. Processing requires reflection in later sources after retirement
 too; no archived table must change. A replacement-effect exception requires a fresh,
 conflicting, same-owner request with a distinct nonce in the actual suffix.
-Ownerless requests cannot supply that exception.
+Ownerless requests cannot supply that exception. Supersession persists when its
+interval is extended and composes across a split (`superseded_extend`,
+`superseded_shift`), so whole-suffix non-supersession in Adoption splits into the
+pending and installation intervals the entrant laws use; a cancelling service
+without the extension law is a negative control (`ConsensusLeanTest/Valset/Supersession`).
 
 `ServiceBinding` describes next-handoff FIFO service: empty initially,
 fresh requests appended, the whole eligible prefix popped at handoff, and the queue

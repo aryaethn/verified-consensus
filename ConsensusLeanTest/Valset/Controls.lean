@@ -73,6 +73,8 @@ def serves : policy.Serves where
   assigned _ _ _ _ := True
   superseded _ _ _ := False
   superseded_sound := by simp
+  superseded_extend := fun _ _ _ _ h => h
+  superseded_shift := fun _ _ _ _ h => h
   fair := by intros; omega
   gate_le_due := by intros; exact Nat.zero_le _
   entrantEffect := by intros; contradiction
