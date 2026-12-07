@@ -16,6 +16,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEventLa
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEventLaws
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedResetRows
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeedHeight
@@ -390,65 +391,86 @@ theorem final_warm_vote_exists (Q : FinalQueryAt S A V cfg M)
   exact fun hf => honest (Q.run.2.faultyAt_mono (hjt.trans huc) hf)
 
 set_option backward.isDefEq.respectTransparency false in
-/-- Warm native votes discharge the seed-floor witness and unanimity inputs.
-Only the actual earlier high origin and its bounded extension remain causal
-inputs; the floor is read at the requested honest held-store cut. -/
-theorem final_seed_floor_of_origin (Q : FinalQueryAt S A V cfg M)
-    {s₀ u m a r k c i : Nat} {hi t : Time} {top : Prop} {J O B : Blk Q.params}
-    {x y z : Fin (Fintype.card V)}
+/-- A native unanimous slot lifts an earlier high origin to the actual held
+seed. Vote extension is derived from the query's bounded native regime, not
+from a warm frame window or an assumed stock reset execution. -/
+theorem final_seed_floor_of_unanimous (Q : FinalQueryAt S A V cfg M)
+    {hi t : Time} {c u r k i : Nat} {O B : Blk Q.params}
+    {x y : Fin (Fintype.card V)}
     (hdl : hi ≤ Q.deadline)
-    (win : Generic.FrameWindow Q.trace
-      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t})
-      (Q.params.ts s₀) (Q.params.ts u + Q.params.Δ) m top J)
-    (hm : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts s₀)
-    (hwarm : s₀ + 2 * Q.params.k ≤ u)
-    (huc : Q.params.ts u + Q.params.Δ ≤ Q.trace.time c)
-    (hchi : Q.trace.time c ≤ hi)
-    (hBs : B.slot = u) {q : Nat}
-    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf Q.run.2.hash S.genesisRoot)
-      Q.trace z q a B)
-    (hta : Q.trace.time a = Q.params.ts u)
-    (hdes : z = NodeAsChainShape.CanonicalTrace.runProposer Q.run.2 Q.hn u)
-    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
+    (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
+    (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
+    (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst hi)
     (horigin : Healing.Growing.HighOrigin Q.trace
       (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst x r k O)
     (hru : Q.trace.time r < Q.params.ts u)
-    (hext : ∀ i, Q.trace.time i ≤ hi → ∀ v ell e,
-      Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time i) →
-      AC.CastAt Q.trace.projAC v i ell e → k < e.msg.slot →
-      AC.VoteExtends (Q.trace.HonestBlocksAt
-        (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t})) e.msg O)
+    (hub : Q.params.ts u + Q.params.Δ ≤ hi)
+    (hun : ∀ z j e, Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.VoteAt Q.trace.projAC z j e → e.msg.slot = u →
+      Q.trace.time j ≤ hi → e.msg.head = B.root)
+    (hvote : ∃ z j e, Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j) ∧
+      Q.trace.time j ≤ hi ∧ AC.VoteAt Q.trace.projAC z j e ∧ e.msg.slot = u)
+    (ht : 0 ≤ t) (htb : t ≤ hi) (hprefix : ∀ j < i, Q.trace.time j ≤ t)
+    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
+    (hB : B ∈ (Q.trace.state y i).fg.tree) :
+    Anc (Q.trace.HonestBlocksAt
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t})) O B ∧
+      Healing.Growing.HZ Q.trace
+        (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+          ((Q.trace.state y i).fg.σ B.root).h := by
+  let policy := fun n => (cfg.policies M n).toFGPolicy
+  have hr := Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn
+    Q.valid Q.noCollision
+  have hac := projectedTrace_acRun S policy Q.run.2 Q.hn Q.valid rfl Q.noCollision
+  have h0 := Simulation.projectedTrace_time_nonneg S policy Q.run.2 Q.hn Q.valid
+  have hΔ := Q.params.toParams.hΔ
+  have hrb : Q.trace.time r ≤ hi := hru.le.trans (by linarith)
+  apply native_seed_floor_of_unanimous_vote S policy Q.run.2 Q.hn Q.valid Q.noCollision
+    Q.gst hi _ _ _ _ _ _ hr.toLocalRun x y r k i u t O B horigin hrb
+    ⟨y, i, t, ht, hprefix, hy, hB⟩ ?_ hvote hru ?_ ht htb hprefix hy hB
+  · intro z j e hz hv hs
+    have hjrun := (hac.upTo (h0 j)).localRun
+    have vote := AC.upTo_voteAt.mpr ⟨le_rfl, hv⟩
+    have hjt := AC.vote_time_leU hjrun.toU hz vote
+    have hslot := (AC.vote_signer_slot hjrun hz vote).2
+    rw [← hslot, hs] at hjt
+    exact hun z j e hz hv hs (hjt.trans hub)
+  · intro j hjb z ell e hz hc hke
+    exact final_high_origin_votes_before Q hdl hz0 hzb hsnap hq
+      j hjb x r k O horigin hrb z ell e hz hc hke
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The reset signature supplies the earlier origin needed by the native
+unanimous-slot floor. No existential origin or vote-extension premise escapes
+this composition, and no warm frame window is required. -/
+theorem final_seed_floor_of_reset (Q : FinalQueryAt S A V cfg M)
+    {a hi t : Time} {c u i : Nat} {B : Blk Q.params}
+    {y : Fin (Fintype.card V)}
+    (hdl : hi ≤ Q.deadline)
+    (hz0 : 0 ≤ Healing.cutZ Q.params.toParams Q.gst)
+    (hzb : Healing.cutZ Q.params.toParams Q.gst ≤ hi)
+    (hsnap : Healing.FirstCutAfter Q.trace c (Healing.cutZ Q.params.toParams Q.gst))
+    (hq : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst hi)
+    (reset : Healing.Growing.IsReset Q.trace
+      (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst a)
+    (hau : a < Q.params.ts u) (hub : Q.params.ts u + Q.params.Δ ≤ hi)
+    (hun : ∀ z j e, Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j) →
+      AC.VoteAt Q.trace.projAC z j e → e.msg.slot = u →
+      Q.trace.time j ≤ hi → e.msg.head = B.root)
+    (hvote : ∃ z j e, Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j) ∧
+      Q.trace.time j ≤ hi ∧ AC.VoteAt Q.trace.projAC z j e ∧ e.msg.slot = u)
     (ht : 0 ≤ t) (htb : t ≤ hi) (hprefix : ∀ j < i, Q.trace.time j ≤ t)
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
     (hB : B ∈ (Q.trace.state y i).fg.tree) :
     Healing.Growing.HZ Q.trace
       (fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
         ((Q.trace.state y i).fg.σ B.root).h := by
-  let policy := fun n => (cfg.policies M n).toFGPolicy
-  let H := fun t => {v | Q.run.2.key v ∉ Q.run.2.faultyAt t}
-  let facts := selectedQuorumFacts S (cfg.policies M) Q.run Q.hn Q.valid
-    Q.noCollision Q.observationBudget
-  have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
-    (by funext v i pair q root j
-        exact propext (selectedQuorumFacts_counted_iff S (cfg.policies M) Q.run
-          Q.hn Q.valid Q.noCollision Q.observationBudget v i pair q root j))
-  obtain ⟨hb, hnet, hboot, hawake, hf, hcs, hnr, hhorizon⟩ := final_native_regime Q hdl
-  have hub := huc.trans hchi
-  have hmu : AC.gbar Q.gst + 4 * Q.params.Δ ≤ Q.params.ts u := by
-    have hs : Q.params.ts s₀ ≤ Q.params.ts u :=
-      (AC.ts_le_iff Q.params).mpr (by exact_mod_cast (show s₀ ≤ u by omega))
-    exact hm.trans hs
-  have heads := Simulation.projectedTrace_warm_vote_heads_eq S policy Q.run.2 Q.hn
-    Q.valid Q.noCollision facts crossing win (fun h hh => hub.trans (hhorizon h hh))
-    (fun _ _ hv _ _ _ _ _ _ hc => final_counted_budget_at Q hv hc (hub.trans hdl))
-    hnet hb hboot hawake hf hcs hnr hm hwarm hub hBs ho hta hdes hz
-  obtain ⟨w, j, e, hw, hvote, hes, hjt⟩ := final_warm_vote_exists Q hdl hmu huc hchi
-  have hBU : B ∈ Q.trace.HonestBlocksAt H := ⟨y, i, t, ht, hprefix, hy, hB⟩
-  exact (native_seed_floor_of_unanimous_vote S policy Q.run.2 Q.hn Q.valid Q.noCollision
-    Q.gst hi _ _ _ _ _ _
-    (Simulation.projectedTrace_goldilocksRun S policy Q.run.2 Q.hn Q.valid Q.noCollision).toLocalRun
-    x y r k i u t O B horigin (hru.le.trans (by linarith [Q.params.toParams.hΔ]))
-    hBU heads ⟨w, j, e, hw, hjt.trans hub, hvote, hes⟩ hru hext ht htb hprefix hy hB).2
+  have hab : a ≤ hi := hau.le.trans (by linarith [Q.params.toParams.hΔ])
+  obtain ⟨x, r, k, O, ho, hra, _⟩ := final_reset_high_origin Q hz0 hzb hsnap reset hab
+    (fun D hD => hab.trans (hq D hD))
+  exact (final_seed_floor_of_unanimous Q hdl hz0 hzb hsnap hq ho
+    (hra.trans_lt hau) hub hun hvote ht htb hprefix hy hB).2
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A higher warm report forces the actual later proposal parent above the
