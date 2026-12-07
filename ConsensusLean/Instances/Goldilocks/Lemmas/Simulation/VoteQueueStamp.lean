@@ -57,17 +57,18 @@ theorem votePool_apply (st : State sp binding) origin r
   · exact (apply_voteForward_fresh st origin r q.1 q.2.1 q.2.2 hq hold).2.2
 
 /-- Every queued vote carrier contains the exact evidence accepted by its verifier. -/
-def QueuedChecked (S : Setup) (st : State sp S.vote) : Prop :=
+def QueuedChecked (S : Setup) {sp : AC.ACParams} (st : State sp S.vote) : Prop :=
   ∀ q ∈ st.voteForwards, ∃ z, q.2.2 = voteObj q.2.1 z ∧
     st.voteIO.check q.2.1.val (S.vote.voteRole q.2.1.slot) (encodeVote q.2.1) z = true
 
-theorem queuedChecked_iff (S : Setup) (st : State sp S.vote) : QueuedChecked S st ↔
+theorem queuedChecked_iff (S : Setup) {sp : AC.ACParams} (st : State sp S.vote) :
+    QueuedChecked S st ↔
     ∀ q ∈ st.voteForwards, ∃ z, q.2.2 = voteObj q.2.1 z ∧
       st.voteIO.check q.2.1.val (S.vote.voteRole q.2.1.slot) (encodeVote q.2.1) z = true :=
   Iff.rfl
 
 /-- The node's verifier accepts the token its own issuer gives for a vote of its own key. -/
-def OwnChecks (S : Setup) (st : State sp S.vote) : Prop :=
+def OwnChecks (S : Setup) {sp : AC.ACParams} (st : State sp S.vote) : Prop :=
   ∀ (m : AC.Vote sp.n) z, m.val = st.self → ownToken st.voteIO m = some z →
     st.voteIO.check m.val (S.vote.voteRole m.slot) (encodeVote m) z = true
 
