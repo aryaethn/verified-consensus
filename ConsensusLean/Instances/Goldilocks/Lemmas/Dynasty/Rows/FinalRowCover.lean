@@ -229,6 +229,92 @@ theorem final_row_delivery_slack (Q : FinalQueryAt S A V cfg M)
   push_cast at ht
   nlinarith [Q.run.1.ΔAC_pos]
 
+set_option backward.isDefEq.respectTransparency false in
+private theorem source_safe_kind (Q : FinalQueryAt S A V cfg M)
+    {af bf : Time} {m hfront : Nat} {top : Prop} {J B C : Blk Q.params}
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
+    {v : Fin (Fintype.card V)} {i : Nat}
+    (hv : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time i))
+    (hlo : af ≤ Q.trace.time i) (hhi : Q.trace.time i ≤ bf)
+    (hib : Q.trace.time i ≤ Q.deadline)
+    (hC : C ∈ (Q.trace.state v i).fg.tree)
+    (hBC : Anc (Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C)
+    (hfloor : m - 1 ≤ ((Q.trace.state v i).fg.σ B.root).h)
+    (hroot : top → ((Q.trace.state v i).fg.σ B.root).h = m - 1 →
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) J B) :
+    ((Q.trace.state v i).fg.σ C.root).h = ((Q.trace.state v i).fg.σ B.root).h →
+      ((Q.trace.state v i).fg.σ B.root).h = hfront ∨
+      (Q.trace.state v i).fg.hj < ((Q.trace.state v i).fg.σ B.root).h ∨
+      ((Q.trace.state v i).fg.hj = ((Q.trace.state v i).fg.σ B.root).h ∧
+        (Q.trace.state v i).fg.Anc (Q.trace.state v i).fg.J C) := by
+  intro _
+  have G := heldStoreGeometry S (fun n => (cfg.policies M n).toFGPolicy)
+    Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision
+  have ht := Simulation.projectedTrace_time_nonneg S _ Q.run.2 Q.hn Q.valid i
+  have hpre := fun q (hq : q < i) =>
+    Simulation.projectedTrace_time_mono S _ Q.run.2 Q.hn Q.valid hq.le
+  have hM := win.M_eq v i hv hlo hhi
+  have hj := G.hj_lt_hmax v i _ ht hib hpre hv
+  change (Q.trace.state v i).fg.hj < (Q.trace.state v i).fg.hmax at hj
+  by_cases hh : (Q.trace.state v i).fg.hj < ((Q.trace.state v i).fg.σ B.root).h
+  · exact Or.inr (Or.inl hh)
+  · have he : (Q.trace.state v i).fg.hj = ((Q.trace.state v i).fg.σ B.root).h := by omega
+    have htop : top := (win.top_iff v i hv hlo hhi).mp (by omega)
+    have hJB := hroot htop (by omega)
+    have hJC := G.lift_anc v i _ ht hib hpre hv J C (hJB.trans hBC) hC
+    exact Or.inr (Or.inr ⟨he, (win.root_eq v i hv hlo hhi htop) ▸ hJC⟩)
+
+/-- Window geometry supplies safe signing even at the top equality case;
+the actual report then delivers this validator's row before the later call. -/
+theorem final_window_report_row_delivered (Q : FinalQueryAt S A V cfg M)
+    {ΔF hold t c T af bf : Time} {hfront m : Nat} {top : Prop} {J : Blk Q.params}
+    (win : Generic.FrameWindow Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) af bf m top J)
+    (svc : Generic.Service Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst ΔF Q.deadline hold)
+    (ht : AC.gbar Q.gst ≤ t)
+    (hna : ∀ y j att, Q.run.2.key y ∉ Q.run.2.faultyAt (max c (Q.trace.time j)) →
+      Q.trace.SignAt y j att → Q.trace.time j < T → att.h ≤ hfront)
+    {v p : Fin (Fintype.card V)} {i k : Nat} {B C P : Blk Q.params}
+    (hv : Q.run.2.key v ∉ Q.run.2.faultyAt (max c (Q.trace.time i)))
+    (hR : Generic.ReportAt Q.trace v i C)
+    (hlo : af ≤ Q.trace.time i) (hhi : Q.trace.time i ≤ bf)
+    (hit : Q.trace.time i ≤ t) (hiT : Q.trace.time i < T)
+    (hBC : Anc (Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) B C)
+    (hfloor : m - 1 ≤ ((Q.trace.state v i).fg.σ B.root).h)
+    (hroot : top → ((Q.trace.state v i).fg.σ B.root).h = m - 1 →
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) J B)
+    (hp : Q.run.2.key p ∉ Q.run.2.faultyAt (Q.trace.time k))
+    (hc : Q.trace.IsCall p k) (hdelivery : t + ΔF ≤ Q.trace.time k)
+    (hkb : Q.trace.time k ≤ Q.deadline)
+    (hvk : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time k))
+    (hBk : B ∈ (Q.trace.state p k).fg.tree) (hCk : C ∈ (Q.trace.state p k).fg.tree)
+    (hCP : (Q.trace.state p k).fg.Anc C P) (hBP : (Q.trace.state p k).fg.Anc B P)
+    (heq : ((Q.trace.state p k).fg.σ B.root).h = ((Q.trace.state p k).fg.σ P.root).h) :
+    ∃ att j r, Q.trace.SignAt v j att ∧ att.WellFormed ∧ att.val = v ∧
+      att.h = ((Q.trace.state p k).fg.σ P.root).h ∧
+      att.T = ((Q.trace.state p k).fg.σ P.root).Th ∧
+      Q.trace.time j ≤ t ∧ r < k ∧ Q.trace.ProcessAttAt p r att := by
+  have hib : Q.trace.time i ≤ Q.deadline :=
+    hit.trans ((le_add_of_nonneg_right svc.deltaF.le).trans (hdelivery.trans hkb))
+  have hh : Q.run.2.key v ∉ Q.run.2.faultyAt (Q.trace.time i) :=
+    fun hf => hv (Q.run.2.faultyAt_mono (le_max_right _ _) hf)
+  have hr := Simulation.projectedTrace_localRun S
+    (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid Q.noCollision
+  have hC := Generic.selected_report_held_of_geometry
+    (heldStoreGeometry S _ Q.run.2 Q.hn Q.deadline Q.valid Q.noCollision)
+    (Simulation.projectedTrace_sourceCalls S _ Q.run.2 Q.hn
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.deadline)
+    (hr.time_nonneg i) hib (fun _ hq => hr.time_mono hq.le) hh hR
+  exact final_report_row_delivered Q svc ht hna hv hR hit hiT hBC
+    (source_safe_kind Q win hh hlo hhi hib hC hBC hfloor hroot)
+    hp hc hdelivery hkb hvk hBk hCk hCP hBP heq
+
 end Consensus.Goldilocks.Dynasty.FinalProgress
 
 end
