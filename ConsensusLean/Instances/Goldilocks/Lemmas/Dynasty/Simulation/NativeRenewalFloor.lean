@@ -71,7 +71,8 @@ theorem native_floor_of_fast_update (hv : rho.ExecutionValid)
       B ∈ ((projectedTrace S P rho hn).state y q).fg.toFrame.tree ∧
         ((projectedTrace S P rho hn).state y q).fg.toFrame.viableAncestor B = B)
     (hslot : (S.params (pubOf E) hn).slot ((projectedTrace S P rho hn).time i) ≤ r + 2)
-    (hf : 2 * {z | rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time i)}ᶜ.ncard <
+    (hf : 2 * ((voteK S P rho).committee (r + 1) ∩
+      {z | rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time i)}ᶜ).ncard <
       (S.params (pubOf E) hn).committeeSize)
     (hext : ∀ x q e, rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time q) →
       AC.VoteAt (projectedTrace S P rho hn).projAC x q e →
@@ -152,7 +153,10 @@ theorem native_floor_of_fast_update (hv : rho.ExecutionValid)
   rw [hstate]
   refine projectedTrace_unlock_of_vote_compat S P rho hn hv hcol
     (hyq q hqi.le) hcall hBq (G := {z | rho.key z ∉ rho.faultyAt (tr.time i)})
-    (fun x hx hf => hx (rho.faultyAt_mono (hm hqi.le) hf)) hf ?_
+    (fun x hx hf => hx (rho.faultyAt_mono (hm hqi.le) hf)) (by
+      change 2 * ((voteK S P rho).committee (sp.slot (tr.time q) - 1) ∩ _).ncard < _
+      rw [hsq, show r + 2 - 1 = r + 1 by omega]
+      exact hf) ?_
   intro x hx a vote hvote htime hvslot
   change (vote.msg.slot : Int) = (sp.slot (tr.time q) : Int) - 1 at hvslot
   have hxq : rho.key x ∉ rho.faultyAt (tr.time a) :=
@@ -174,7 +178,8 @@ theorem native_reader_witness_of_fast_update (hv : rho.ExecutionValid)
       B ∈ ((projectedTrace S P rho hn).state y q).fg.toFrame.tree ∧
         ((projectedTrace S P rho hn).state y q).fg.toFrame.viableAncestor B = B)
     (hslot : (S.params (pubOf E) hn).slot ((projectedTrace S P rho hn).time i) ≤ r + 2)
-    (hf : 2 * {z | rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time i)}ᶜ.ncard <
+    (hf : 2 * ((voteK S P rho).committee (r + 1) ∩
+      {z | rho.key z ∉ rho.faultyAt ((projectedTrace S P rho hn).time i)}ᶜ).ncard <
       (S.params (pubOf E) hn).committeeSize)
     (hext : ∀ x q e, rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time q) →
       AC.VoteAt (projectedTrace S P rho hn).projAC x q e →

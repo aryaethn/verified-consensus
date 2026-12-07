@@ -311,6 +311,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalFrameP
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProgress
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReset
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalService

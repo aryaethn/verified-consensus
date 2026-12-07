@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWindow
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrameBounds
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeCatchRun
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.SysLog
@@ -33,15 +34,6 @@ private theorem final_frame_timing (Q : FinalQueryAt S A V cfg M) :
   dsimp only [AC.gbar] at hlo hhi ⊢
   exact ⟨by linarith, by linarith, by linarith⟩
 
-private theorem final_native_awake (Q : FinalQueryAt S A V cfg M)
-    (y : Fin (Fintype.card V)) (t : Time)
-    (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
-    (ht : AC.gbar Q.gst ≤ t) (hb : t ≤ Q.deadline) : Q.trace.awake y t := by
-  rw [projectedTrace_awake, Simulation.nativeTrace_awake_iff]
-  have hhealthy := Q.healthy.2.1.2
-  refine ⟨hhealthy (Q.run.2.key y) t ht (hb.trans Q.deadline_bounded) hy,
-    (le_max_right Q.gst 0).trans ht, hb.trans Q.deadline_bounded⟩
-
 set_option backward.isDefEq.respectTransparency false in
 /-- The final query supplies snapshot timing and native catch-up; local execution
 and relay service remain independent suppliers. -/
@@ -69,7 +61,7 @@ theorem final_native_bounds (Q : FinalQueryAt S A V cfg M) :
   exact native_HZ_le_hmax_of_awake S (cfg.policies M) Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget law labels proposer dg ini ownOrigin hrun
     Q.gst ΔF Q.deadline (2 * Q.params.Δ) hold svc catchup
-    (final_native_awake Q) htim.1 y i hy (htim.2.1.trans hlo) hib
+    (final_native_regime Q le_rfl).2.2.2.1 htim.1 y i hy (htim.2.1.trans hlo) hib
     (hib.trans Q.deadline_bounded) (htim.2.2.trans hlo)
 
 set_option backward.isDefEq.respectTransparency false in
@@ -102,7 +94,8 @@ theorem final_native_frame_lag (Q : FinalQueryAt S A V cfg M) :
   apply native_frameKey_lag_of_awake S (cfg.policies M) Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget law labels proposer dg ini ownOrigin hrun
     Q.gst ΔF Q.deadline (2 * Q.params.Δ) hold (Q.start + 4 * Q.params.Δ)
-    svc catchup hc (final_native_awake Q) ?_ x z i m hx hz hlo him hmb
+    svc catchup hc
+    (final_native_regime Q le_rfl).2.2.2.1 ?_ x z i m hx hz hlo him hmb
     (hmb.trans Q.deadline_bounded) ?_
   · linarith [htim.2.1, Q.params.toParams.hΔ]
   · exact htim.2.2.trans (hlo.trans (by linarith [Q.params.toParams.hΔ]))
