@@ -3244,10 +3244,7 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.CommitteeBounds"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeConsumers",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.PopulationBounds",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyReadRecord",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ReadyPropagation"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.CommitteeBounds",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyCommitteeCount"]
 reason = "Native committees reuse the retained-engine count and slot-bound arithmetic without duplicating either proof."
@@ -3587,13 +3584,6 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Propagati
 reason = "Native ready reads retain earlier adoption through shared historical effective-record monotonicity. Exact source and target only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.RunCommittee"]
-reason = "Native committee faults reuse the protocol-independent selection transport without a stock run map."
-
-[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource",
@@ -3619,13 +3609,6 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LockWriter",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Healing.Proposal"]
 reason = "The native post-drain proposal kernel reuses the shared healed-family compatibility, optimistic source compatibility, fast-lock writer provenance and optimistic first-proposal ancestry, without a stock run map."
-
-[[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalWarmPropagation"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Provenance",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Prefix"]
-reason = "Target-specific no-veto uses synchrony-free held-lock origin provenance and identifies the actual held call frame and AC state."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain"]
