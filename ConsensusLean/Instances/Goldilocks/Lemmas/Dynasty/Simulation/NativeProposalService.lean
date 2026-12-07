@@ -135,6 +135,48 @@ theorem projectedTrace_vote_head_early_receipt
     have hΔ := (S.params (pubOf E) hn).toParams.hΔ
     exact ⟨B, hB, hBr, Or.inr ⟨k, hki, hac.localRun.antitone hkt hx, hk, by linarith⟩⟩
 
+/-- Every actual historically honest vote supplies an early release and an
+actual historical head receipt. No viability of the signed head is assumed. -/
+theorem projectedTrace_historical_vote_service_source
+    (hv : rho.ExecutionValid) (hcol : ¬ rho.HashCollision)
+    {x : Fin (Fintype.card V)} {j m : Nat}
+    (hx : rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hvote : AC.VoteAt (projectedTrace S P rho hn).projAC x j e) (hes : e.msg.slot = m) :
+    (projectedTrace S P rho hn).projAC.SendOrAdmit x j e.msg ∧
+      (S.params (pubOf E) hn).ts m ≤ (projectedTrace S P rho hn).time j ∧
+      (projectedTrace S P rho hn).time j <
+        (S.params (pubOf E) hn).ts m + 2 * (S.params (pubOf E) hn).Δ ∧
+      ∃ B ∈ (projectedTrace S P rho hn).HonestBlocksAt
+        (fun t => {x | rho.key x ∉ rho.faultyAt t}), B.root = e.msg.head ∧
+        (B.root = (S.params (pubOf E) hn).genesisRoot ∨
+          ∃ k ≤ j, rho.key x ∉ rho.faultyAt ((projectedTrace S P rho hn).time k) ∧
+            (projectedTrace S P rho hn).projAC.AcceptAt x k B ∧
+            (projectedTrace S P rho hn).time k <
+              (S.params (pubOf E) hn).ts m + 2 * (S.params (pubOf E) hn).Δ) := by
+  have hac := Dynasty.projectedTrace_acRun S P rho hn hv rfl hcol
+  obtain ⟨ell, hc, he⟩ := hvote
+  have hr := hac.upTo (hac.localRun.time_nonneg j)
+  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc, he⟩
+  have hslot := (AC.castAt_specU hr.localRun.toU hx hc').2.1
+  change e.msg.slot = (S.params (pubOf E) hn).slot
+    ((projectedTrace S P rho hn).time j) at hslot
+  have htime := AC.vote_time_leU hr.localRun.toU hx ⟨ell, hc'⟩
+  change (projectedTrace S P rho hn).time j ≤ (S.params (pubOf E) hn).ts
+    ((S.params (pubOf E) hn).slot ((projectedTrace S P rho hn).time j)) +
+      (S.params (pubOf E) hn).Δ at htime
+  rw [← hslot, hes] at htime
+  have hlo : (S.params (pubOf E) hn).ts m ≤ (projectedTrace S P rho hn).time j :=
+    (AC.ts_le_iff_le_slot _ (hac.localRun.time_nonneg j) (m : Int)).mpr (by
+      change (m : Int) ≤ ((S.params (pubOf E) hn).slot
+        ((projectedTrace S P rho hn).time j) : Int)
+      rw [← hslot, hes])
+  obtain ⟨B, hB, hBr, hsource⟩ :=
+    projectedTrace_vote_head_early_receipt S P rho hn hv hcol hx ⟨hc, he⟩ hes
+  have hBU := (AC.frameIn_of_callAt hr.localRun hx hc'.1).2 hB
+  exact ⟨⟨ell, hc, Or.inl ⟨e, he, rfl⟩⟩, hlo,
+    by linarith only [htime, (S.params (pubOf E) hn).toParams.hΔ], B, hBU, hBr, hsource⟩
+
 /-- Native catch-up retains the historical block universe at the actual AC
 reader, rather than replacing it with the reader's static honest prefix. -/
 theorem projectedTrace_historical_ac_catch
