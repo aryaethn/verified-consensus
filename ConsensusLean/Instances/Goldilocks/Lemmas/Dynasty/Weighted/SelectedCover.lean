@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedOrdinaryVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.MemberCompatible
 

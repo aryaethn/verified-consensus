@@ -7,6 +7,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Acceptance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroCoherence
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.QuorumStep
 
 public section
 namespace Consensus.Goldilocks.Dynasty

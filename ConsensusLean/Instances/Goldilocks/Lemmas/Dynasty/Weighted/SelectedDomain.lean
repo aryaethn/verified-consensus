@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrozen
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedLowFinal
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedLowFinal
 
 /-! # Selected high-origin domain composition
 

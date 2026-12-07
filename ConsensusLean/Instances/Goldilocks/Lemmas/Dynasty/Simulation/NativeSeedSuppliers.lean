@@ -26,6 +26,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSourc
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.RoundPlacement
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 
 public section
 

@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedOwnOrder
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLocalFacts
 import ConsensusLean.Lemmas.Tactic.Linarith
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 
 public section
 

@@ -8,7 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSync
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalResetRows
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCounts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
 import ConsensusLean.Lemmas.Tactic.Linarith
 

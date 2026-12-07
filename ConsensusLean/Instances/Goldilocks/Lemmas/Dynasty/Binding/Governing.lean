@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RoleLogs
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Triggers
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 
 public section
 namespace Consensus.Goldilocks.Dynasty.Binding

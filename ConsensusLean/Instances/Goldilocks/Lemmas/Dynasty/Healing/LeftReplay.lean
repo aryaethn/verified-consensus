@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Compatibility
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 
 public section
 

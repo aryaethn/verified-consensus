@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty.Store
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Certificates
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.CacheQuorum
 
 public section
 namespace Consensus.Goldilocks.Dynasty

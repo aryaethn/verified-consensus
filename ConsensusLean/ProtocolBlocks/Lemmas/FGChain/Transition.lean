@@ -253,6 +253,23 @@ theorem heightEvents_decidable (d e : DecidablePred Q) (δt : Nat) (σ : ChainSt
   cases he
   rfl
 
+/-- `bestFinal` as an explicit fold, for instances that restate the selection step. -/
+theorem bestFinal_eq_fold (σ : ChainState n) :
+    bestFinal Q σ = σ.pending.foldl (fun acc p =>
+      if Q (σ.fin p.1) then
+        match acc with
+        | none => some p
+        | some r => if r.1 < p.1 then some p else some r
+      else acc) none := by rfl
+
+/-- `finalizePrune` as the selection followed by the prune. -/
+theorem finalizePrune_eq_select (σ : ChainState n) :
+    finalizePrune Q σ =
+      let σ₁ := match bestFinal Q σ with
+        | some p => { σ with F := p.2, hF := p.1 }
+        | none => σ
+      { σ₁ with pending := σ₁.pending.filter (fun p => σ₁.hF < p.1) } := by rfl
+
 private theorem bestFinal_eq_foldl (σ : ChainState n) :
     bestFinal Q σ = σ.pending.foldl (pick (fun p => Q (σ.fin p.1))) none := by rfl
 
@@ -440,36 +457,6 @@ theorem heightEvents_cases (σ : ChainState gp.n) :
     QuorumStep.heightEvents_cases (fun S => gp.q ≤ S.card) gp.δt σ
 
 end FGParams
-
-/-- Native dynasty receipts use exactly the generic finalization/pruning phase,
-regardless of the quorum decision procedure carried by the execution certificate. -/
-theorem Dynasty_finalizedCountingState_quorumStep {n : Nat} {App : Type}
-    (c : Dynasty.Cfg n App) (σ : ChainState n)
-    (D : DecidablePred (Dynasty.dualQuorum c)) :
-    @QuorumStep.finalizePrune n (Dynasty.dualQuorum c) D σ =
-      Dynasty.finalizedCountingState c σ := by
-  have hb : @QuorumStep.bestFinal n (Dynasty.dualQuorum c) D σ =
-      Dynasty.bestFinal c σ := by
-    unfold QuorumStep.bestFinal Dynasty.bestFinal
-    congr 1
-    funext acc p
-    unfold QuorumStep.pick
-    by_cases h : Dynasty.dualQuorum c (σ.fin p.1)
-    · simp only [h, ite_eq_left]
-      cases acc with
-      | none => rfl
-      | some r => by_cases hr : r.1 < p.1 <;> simp [hr]
-    · simp [h]
-  unfold QuorumStep.finalizePrune Dynasty.finalizedCountingState
-  rw [hb]
-  cases Dynasty.bestFinal c σ <;> rfl
-
-theorem Dynasty_heightEvents_quorumStep {n : Nat} {App : Type} (gp : FGParams)
-    (c : Dynasty.Cfg n App) (σ : ChainState n) :
-    Dynasty.heightEvents gp c σ = QuorumStep.heightEvents (Dynasty.dualQuorum c) gp.δt σ := by
-  unfold Dynasty.heightEvents QuorumStep.heightEvents QuorumStep.finalizePrune
-    QuorumStep.bestFinal
-  rfl
 
 end Consensus.Goldilocks.FG
 

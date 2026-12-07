@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ClientHi
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
 import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Tactic.Linarith
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 
 public section
 namespace Consensus.Goldilocks.Dynasty

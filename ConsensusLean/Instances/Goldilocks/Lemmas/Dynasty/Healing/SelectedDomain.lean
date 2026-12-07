@@ -1,15 +1,15 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftEntryOrigin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedDomain
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedParticipation
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedOrdinaryVotes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCover
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeededWitness
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedLowFinal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedLowFinal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftHonestRow
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls

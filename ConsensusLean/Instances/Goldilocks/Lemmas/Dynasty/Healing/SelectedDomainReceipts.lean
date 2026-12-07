@@ -7,7 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SourceLabels
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeFacts
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCompare
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCompare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.RawWriterTree
 import ConsensusLean.Lemmas.Tactic.Linarith
 

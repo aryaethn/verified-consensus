@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteWalk
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedLowFinal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedLowFinal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ACRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes

@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFGRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ACSync
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 
 public section
 

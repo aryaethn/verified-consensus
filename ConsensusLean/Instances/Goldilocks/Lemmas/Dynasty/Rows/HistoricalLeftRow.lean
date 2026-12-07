@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.SignedCache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.LeftReplay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.Kernel.ReplayRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.MicroAuthentication
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 
 public section
 

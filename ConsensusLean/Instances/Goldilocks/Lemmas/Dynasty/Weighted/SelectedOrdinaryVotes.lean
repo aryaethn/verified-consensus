@@ -1,10 +1,10 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSourceCompare
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedSourceCompare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CommitteeFaults
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedDomain
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCounts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.RawWriterTree
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedParticipation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularTransfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Next

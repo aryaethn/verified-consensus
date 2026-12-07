@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Completeness
 public import ConsensusLean.ProtocolBlocks.Lemmas.Quorum.Execution
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Quorum
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.FG.Execution
 
 public section
 

@@ -117,7 +117,8 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Dynamic.Spec",
          "Instances.Goldilocks.AsChainShape", "Instances.Goldilocks.Statements.Obligations"]
 
 [[exception]]
-from = ["ConsensusLean.Lemmas.Problem.Valset.Basic"]
+from = ["ConsensusLean.Lemmas.Problem.Valset.Basic",
+        "ConsensusLean.Lemmas.Problem.Valset.Targets"]
 to = ["ConsensusLean.Dynamic.Spec.Shape", "ConsensusLean.Dynamic.Statements"]
 reason = "The dynamic proof vocabulary is isolated from the static problem through exact module imports."
 
@@ -213,9 +214,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Growing",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = """AC-parametric proofs of the generic contracts (healing leaves, sleepy and claim reductions); the
 concrete Goldilocks adapters live in Lemmas.Growing.Simulation"""
 
@@ -583,27 +582,6 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.FrontierRows"
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds"]
 reason = "The native dynasty frontier extracts held rows with honest_row_below_replay_with from actual selected replay. Exact source and target module only."
-
-[[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ChainAccountability",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.SelectedAccountable"]
-reason = "The native dynasty run supplies shared-snapshot chain accountability from actual held certificates. Exact source and target module only."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.OwnPlacement",
@@ -1175,20 +1153,6 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedRowOrde
 reason = "Native left-entry origin composes the shared selected row order and retention definitions without stock replay."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
-reason = "Native selected replay, accountability and healthy committee participation discharge the causal and numerical inputs of generic finite-domain vote induction. Exact source and target modules only."
-
-[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.PrefixDriven",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeHealthyPrefix",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeConfirmationHistory",
@@ -1660,14 +1624,9 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomai
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover",
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedHighRow",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedLowFinal",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.VoteFrozen",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.SeededWitness"]
@@ -1680,8 +1639,7 @@ reason = "Native healthy committee participants supply actual supported slot vot
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCompare",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.RawWriterTree"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.RawWriterTree"]
 reason = "Native covered-row writers reach the frozen voter tree through the shared raw-writer kernel under bounded synchrony window service. Exact source and target modules only."
 
 [[exception]]
@@ -1835,23 +1793,6 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Sel
 reason = "Native final coverage transports actual selected anchor steps through held-store replay, without a stock handler execution. Exact source and target modules only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCounts",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation"]
-reason = "Bounded native high-origin induction reuses selected committee counts and awake transfer service without stock FG replay."
-
-[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.PopulationBounds"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count"]
 reason = "Native population bounds reuse the shared antitone fault-count arithmetic for half, slot and late counts without stock execution."
@@ -1860,11 +1801,7 @@ reason = "Native population bounds reuse the shared antitone fault-count arithme
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedDomain",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedParticipation",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOrdinaryVotes",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed",
-      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed"]
 reason = "Native selected replay, accountability and healthy committee participation discharge the causal and numerical inputs of generic finite-domain vote induction. Exact source and target modules only."
 
 [[exception]]
@@ -2030,14 +1967,6 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.ParentStop"]
 reason = "The AC-window old-child kernel reuses the shared stopped-walk exclusion instead of duplicating its majority argument. Exact source and target only."
 
 [[exception]]
-from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
-to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOriginSupport"]
-reason = "The native same-slot case reuses the selected regular and optimistic origin supporters."
-
-[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection"]
@@ -2071,6 +2000,64 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionPool"]
 reason = """The native update selection instantiates the shared reader-local update kernels over its
 AC run: the post-state from the selected confirmation and the lock non-conflict from compatible
 live locks. Exact source and target only."""
+
+[[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedAccountableStock",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCompare",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCounts",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCover",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedDomain",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedLowFinal",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedOrdinaryVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedOriginSupport",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedParticipation",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedSourceCompare",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetPivot",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomain",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.SelectedDomainReceipts",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHealedVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOriginVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalPasses",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUnanimousFloor",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateLocks",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalUpdateSelection",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.BoundedHighVotes",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrainNext",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Next",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultPrefix",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.ResultStoredLocks",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.SlowStoredLocks",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.TargetCompare",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Transfer",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Writer",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.RawWriterTree",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CommitteeFaults",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.Accountable",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularTransfer",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ServiceCarry",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedFrozen",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSeed",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedSources",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Compare",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Count",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Family",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.MemberCompatible",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.OriginSupport",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.SelectedReadCommittee"]
+reason = """The weighted selected-evidence kernels are stated over captured weights, which live in the
+dynamic specification, so they sit in the dynasty lemma layer; they keep their imports of the
+shared Growing healing, AC and Sleepy kernels. Exact sources and targets only."""
 
 [[layer]]
 name = "Init"
@@ -2523,9 +2510,7 @@ allow = ["Core",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "ProtocolBlocks.Lemmas.ComposeRun"
@@ -2565,9 +2550,7 @@ allow = ["ProtocolBlocks.Lemmas.Compose",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "AC-parametric run cuts, honest trees and static FG projection"
 
 [[layer]]
@@ -2648,9 +2631,7 @@ allow = ["Core",
          "Statements",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "ProtocolBlocks.Lemmas.Arithmetic"
@@ -2709,9 +2690,7 @@ allow = ["Core",
          "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
          "Statements",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "ProtocolBlocks.Lemmas.RunArithmetic"
@@ -2768,9 +2747,7 @@ allow = ["Core",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "ProtocolBlocks.Lemmas.Frame"
@@ -2814,9 +2791,7 @@ allow = ["Core",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "ProtocolBlocks.Lemmas.GrowingCompose"
@@ -2858,9 +2833,7 @@ allow = ["ProtocolBlocks.Lemmas.ComposeRun",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "AC-parametric retention, honest trees and growing FG projection"
 
 [[layer]]
@@ -2928,9 +2901,7 @@ allow = ["Core",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "ProtocolBlocks.Proofs.FGSafety"
@@ -2947,9 +2918,7 @@ allow = ["Core",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "ProtocolBlocks.Proofs.FGStore"
@@ -2974,9 +2943,7 @@ allow = ["Core",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "ProtocolBlocks.Proofs.Growing.FGStore"
@@ -3003,9 +2970,7 @@ allow = ["Core",
          "Spec",
          "ToMathlib",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "Instances.Goldilocks.Lemmas.Common"
@@ -3051,9 +3016,7 @@ allow = ["Init",
          "ProtocolBlocks.Milestones.Statements.FG",
          "ProtocolBlocks.Milestones.Statements.FGStore",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "Instances.Goldilocks.Lemmas.AC"
@@ -3115,9 +3078,7 @@ allow = ["Init",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 
 [[layer]]
 name = "Instances.Goldilocks.Lemmas.Healing"
@@ -3168,9 +3129,7 @@ allow = ["Init",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "healing support (H.1, H.2, HR.1–HR.4, H.3, H.4, C1.2): AC healing over AC traces, the reset and retention over runs"
 
 [[layer]]
@@ -3224,9 +3183,7 @@ allow = ["Init",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "the engine simulates the node (G1.5, C0.4 kept); never imports Obligations"
 
 [[layer]]
@@ -3282,9 +3239,7 @@ allow = ["Init",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "the shape obligations of the Goldilocks family (MeetsObligations)"
 
 [[layer]]
@@ -3355,9 +3310,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = """growing-fault siblings of the Goldilocks lemmas, and the P-U proof tree of the adoption at its
 shadow paths (Lemmas/Shadow, one layer with Lemmas/Growing until it is relocated): they may use every
 static lemma layer, and no static layer, trusted layer, Main or Solution may import them, so the static
@@ -3423,9 +3376,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = """continuation support (the side property GoldilocksContinues, not part of correctness): the
 growing-fault lemmas plus the continuation statements; only the continuation milestone and the tests
 import it, so no correctness proof depends on the side property"""
@@ -3494,9 +3445,7 @@ allow = ["Init",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "Goldilocks milestone"
 
 [[layer]]
@@ -3561,9 +3510,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = """Goldilocks growing-fault obligations endpoint, the Goldilocks entry of Solution; each other
 growing-fault milestone is its own layer Proofs.Growing.<M>"""
 
@@ -3630,9 +3577,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "Goldilocks growing-fault AC milestone"
 
 [[layer]]
@@ -3693,9 +3638,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "Goldilocks growing Compose projections, persistence and always rows"
 
 [[layer]]
@@ -3756,9 +3699,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "Goldilocks growing sleepy strict growth (R.2) at a committee"
 
 [[layer]]
@@ -3819,9 +3760,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "Goldilocks growing optimistic inclusion (an internal result, not a correctness row)"
 
 [[layer]]
@@ -3890,9 +3829,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = """Goldilocks continuation after healing under corruption growth (the side property
 GoldilocksContinues, not part of correctness)"""
 
@@ -3955,9 +3892,7 @@ allow = ["Init",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "composition of the Goldilocks milestones"
 
 [[layer]]
@@ -4066,9 +4001,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS release and provenance lemmas and the FG projection of a run, with its FG store facts"
 
 [[layer]]
@@ -4150,9 +4083,7 @@ allow = ["Instances.EpbsGoldilocks.Lemmas.Projection",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS proof support: counts, merged split, status selection, available prefix, settlement, adequacy"
 
 [[layer]]
@@ -4216,9 +4147,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS lemmas over the FG store: proposal-line viability in the walk domain, the lock chain at every cut"
 
 [[layer]]
@@ -4277,9 +4206,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS restricted adequacy: retained evidence and HEAD service"
 
 [[layer]]
@@ -4344,9 +4271,7 @@ allow = ["Init",
          "ProtocolBlocks.Milestones.Statements.FGStore",
          "Instances.EpbsGoldilocks.Lemmas.Projection",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "milestone: ePBS Goldilocks correctness rows"
 
 [[layer]]
@@ -4413,9 +4338,7 @@ allow = ["Core",
          "ProtocolBlocks.Lemmas.Schedule",
          "Statements",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS AC requirements and specialization of the shared Compose/AnyAC milestone"
 
 [[layer]]
@@ -4477,9 +4400,7 @@ allow = ["Instances.EpbsGoldilocks.Lemmas.Projection",
          "ProtocolBlocks.Lemmas.RunArithmetic",
          "ProtocolBlocks.Lemmas.Schedule",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS growing FG projection: the tick order of the run trace and the FG local run of an L1 run"
 
 [[layer]]
@@ -4533,9 +4454,7 @@ allow = ["Core",
          "ProtocolBlocks.Lemmas.Schedule",
          "Statements",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "shared FG chain and store results specialized to the ePBS node"
 
 [[layer]]
@@ -4591,9 +4510,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS confirmed-prefix payload availability milestone"
 
 [[layer]]
@@ -4649,9 +4566,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS later-slot proposal availability milestone"
 
 [[layer]]
@@ -4707,9 +4622,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS next-slot proposal availability milestone"
 
 [[layer]]
@@ -4766,9 +4679,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS Goldilocks milestone"
 
 [[layer]]
@@ -4825,9 +4736,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.Compose",
          "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "ePBS Goldilocks milestone"
 
 [[layer]]
@@ -4904,9 +4813,7 @@ allow = ["Init",
          "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose",
          "ProtocolBlocks.Lemmas.FGAccountable",
-         "ProtocolBlocks.Lemmas.Quorum",
-         "ProtocolBlocks.Lemmas.FGDynasty",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "comparator solution: the review statements and the Goldilocks obligations endpoint (through its Main)"
 
 [[layer]]
@@ -5159,12 +5066,8 @@ allow = ["Init",
          "Instances.Goldilocks.Spec.FG",
          "ProtocolBlocks.Lemmas.FGChain",
          "Instances.Goldilocks.Milestones.Spec.FG",
-         "ProtocolBlocks.Lemmas.FGDynasty",
          "Instances.Goldilocks.Milestones.Spec.Common",
-         "ProtocolBlocks.Milestones.Statements.FG",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty",
-         "Dynamic.Spec",
-         "Instances.Goldilocks.Dynasty.Spec"]
+         "ProtocolBlocks.Milestones.Statements.FG"]
 
 [[layer]]
 name = "ProtocolBlocks.Milestones.Statements.FGDynasty"
@@ -5177,7 +5080,11 @@ allow = ["Init",
          "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Spec.FG",
          "Dynamic.Spec",
-         "Instances.Goldilocks.Dynasty.Spec"]
+         "Instances.Goldilocks.Dynasty.Spec",
+         "Instances.Goldilocks.Spec.Frame",
+         "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC",
+         "Instances.Goldilocks.Spec.Node"]
 
 [[layer]]
 name = "Instances.Goldilocks.Milestones.Statements.Dynasty"
@@ -5219,7 +5126,11 @@ allow = ["Init",
          "Instances.Goldilocks.Spec.FG",
          "ProtocolBlocks.Milestones.Statements.FGDynasty",
          "Dynamic.Spec",
-         "Instances.Goldilocks.Dynasty.Spec"]
+         "Instances.Goldilocks.Dynasty.Spec",
+         "Instances.Goldilocks.Spec.Frame",
+         "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC",
+         "Instances.Goldilocks.Spec.Node"]
 
 [[layer]]
 name = "Instances.Goldilocks.Lemmas.Dynasty"
@@ -5290,11 +5201,17 @@ allow = ["ProtocolBlocks.Lemmas.FGAccountable",
 name = "ProtocolBlocks.Lemmas.FGAccountable"
 prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable"]
 sorry = false
-allow = ["Core", "Init", "ToMathlib", "Spec", "Instances.Goldilocks.Spec.Common",
-         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Milestones.Spec.Common",
-         "Instances.Goldilocks.Milestones.Spec.FG", "ProtocolBlocks.Milestones.Statements.FG",
-         "ProtocolBlocks.Milestones.Statements.FGDynasty", "ProtocolBlocks.Lemmas.FGChain",
-         "ProtocolBlocks.Lemmas.FGDynasty", "ProtocolBlocks.Lemmas.Quorum"]
+allow = ["Core",
+         "Init",
+         "ToMathlib",
+         "Spec",
+         "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG",
+         "Instances.Goldilocks.Milestones.Spec.Common",
+         "Instances.Goldilocks.Milestones.Spec.FG",
+         "ProtocolBlocks.Milestones.Statements.FG",
+         "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.Quorum"]
 about = "Quorum-family accountability evidence above the quorum-independent chain core"
 
 [checks]

@@ -8,7 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDr
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.CallLocks
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedOriginSupport
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedOriginSupport
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Live locks at the update of a unanimous slot, natively

@@ -9,7 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.Geometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedSourceCalls
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.SelectedEventLaws
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectedCover
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Weighted.SelectedCover
 
 public section
 
