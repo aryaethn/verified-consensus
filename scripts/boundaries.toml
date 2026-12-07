@@ -224,6 +224,14 @@ about = """AC-parametric proofs of the generic contracts (healing leaves, sleepy
 concrete Goldilocks adapters live in Lemmas.Growing.Simulation"""
 
 [[exception]]
+from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor"]
+to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs",
+      "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.LabelTime"]
+reason = """The native reset proposal floor states its cover input over the shared healed-member
+family and places write labels with the shared label-timing kernel. Exact source and targets
+only."""
+
+[[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePostDrain"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.AgreeKernel",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SuffixFrame"]
@@ -526,7 +534,8 @@ from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProposalLocks",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportPassage",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge",
         "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeSeedSuppliers",
-        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePivot"]
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePivot",
+        "ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Healing.ResetVoterFloor"]
 to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep"]
 reason = "Native proposal chronology discharges the AC-parametric stored-lock and high-lock kernels. The stock report modules do not import dynasty facts."
 
