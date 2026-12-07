@@ -8,6 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.SuffixFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Kernel.SuffixRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Kernel.FrameFrozen
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativePrefix
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -244,6 +245,85 @@ theorem projectedTrace_suffix_agree_after_gst (hv : rho.ExecutionValid)
     (fun X' B' hX' hB' hXB' => SleepyKernel.frame_viable_descendant_at hrun hstore hzi hij hc hX'
       hB' (hXB'.mono (SleepyKernel.upTo_subset hrun hj0)))
     X hDX hXQ (SleepyKernel.anc_upTo_of_right hrun hstore hj0 le_rfl (hdU hXt) hanc) hne C hC
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The actual proposal is a viable head of the deadline voter after GST.** The own proposal
+`B` of slot `u > 0`, accepted by its proposer (honest through `t_u + Δ`) at `t_u`, reaches every
+honest deadline voter of slot `u` through the native gst window service and catch-up; with the
+voter's finalized block below `B` and `B` viable in the voter's store, `B` lies in the viable
+voter block tree. -/
+theorem projectedTrace_proposal_at_voter_after_gst (hv : rho.ExecutionValid)
+    (hcol : ¬ rho.HashCollision) {g : Time} (hnet : rho.log.PSync rho.point g)
+    (hboot : ∀ v t, max g 0 ≤ t → t ≤ rho.horizon →
+      t ≤ max g 0 + E.ΔAC - 1 → v ∉ rho.faultyAt t → E.awake v t = true)
+    {u : Nat} (hu : 0 < u)
+    (hstart : AC.gbar g + 2 * (S.params (pubOf E) hn).Δ ≤
+      (S.params (pubOf E) hn).ts ((u : Int) - 1))
+    (hhor : (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ ≤ rho.horizon)
+    {B : Blk (S.params (pubOf E) hn)} (hBs : B.slot = u)
+    {z : Fin (Fintype.card V)} {q k : Nat}
+    (ho : Compose.OwnProposalAt (Goldilocks.Simulation.dgOf rho.hash S.genesisRoot)
+      (projectedTrace S P rho hn) z q k B)
+    (hta : (projectedTrace S P rho hn).time k = (S.params (pubOf E) hn).ts u)
+    (hz : rho.key z ∉ rho.faultyAt
+      ((S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ))
+    {y : Fin (Fintype.card V)} {j : Nat}
+    (hy : rho.key y ∉ rho.faultyAt ((projectedTrace S P rho hn).time j))
+    {ℓy : ACLabel (goldilocksNode (S.params (pubOf E) hn))}
+    {e : AC.Em (S.params (pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hcy : AC.CastAt (projectedTrace S P rho hn).projAC y j ℓy e) (hes : e.msg.slot = u)
+    (htj : (projectedTrace S P rho hn).time j =
+      (S.params (pubOf E) hn).ts u + (S.params (pubOf E) hn).Δ)
+    (hfB : Anc ((projectedTrace S P rho hn).HonestBlocksAt
+      (fun t => {x | rho.key x ∉ rho.faultyAt t})) ℓy.frame.F B)
+    (hviable : ((projectedTrace S P rho hn).state y j).fg.IsViable B) :
+    B ∈ ℓy.frame.viableTree (AC.voterBlockTree (S.params (pubOf E) hn) e.readPoint ℓy.frame u) := by
+  let sp := S.params (pubOf E) hn
+  let tr := projectedTrace S P rho hn
+  obtain ⟨u', rfl⟩ : ∃ u', u = u' + 1 := ⟨u - 1, by omega⟩
+  have hrun := projectedTrace_goldilocksRun S P rho hn hv hcol
+  have hac := projectedTrace_acRun S P rho hn hv rfl hcol
+  have hm := hac.localRun.time_mono
+  have hΔ := sp.toParams.hΔ
+  have hj0 := hac.localRun.time_nonneg j
+  have hzj : rho.key z ∉ rho.faultyAt (tr.time j) := by rw [htj]; exact hz
+  obtain ⟨-, -, -, -, -, hkc, -⟩ := (Compose.ownProposalAt_iff _ _ _ _ _ _).mp ho
+  obtain ⟨hacc, htk1⟩ := projected_accept_ac_next S P rho hn hkc
+  have hkj : tr.time (k + 1) ≤ tr.time j := by rw [htk1, hta, htj]; linarith
+  have hrd := projectedTrace_acRun_upTo S P rho hn hv hcol hj0
+  have window := AC.serviceWindowBefore_of_sync
+    (projectedTrace_sync_window_before S P rho hn hv hcol hnet hj0 (htj ▸ hhor))
+  have caught := projectedTrace_catch_window_before S P rho hn hv hcol hnet hboot hj0
+  have hacc' : ACTrace.AcceptAt (tr.projAC.upTo (tr.time j)) z (k + 1) B :=
+    ACTrace.upTo_acceptAt.mpr ⟨hkj, hacc⟩
+  have hBU : B ∈ (tr.upTo (tr.time j)).HonestBlocks
+      {x | rho.key x ∉ rho.faultyAt (tr.time j)} := by
+    obtain ⟨ℓa, hca, -⟩ := id hacc'
+    exact (AC.frameIn_of_callAt hrd.localRun hzj hca).2
+      ((AC.accept_newU sp hrd.localRun.toU hzj hacc').1 ℓa hca)
+  have hFU := SleepyKernel.anc_upTo_of_right hrun
+    (heldStoreGeometry S P rho hn (tr.time j) hv hcol) hj0 le_rfl hBU hfB
+  have hcy' := AC.upTo_castAt.mpr ⟨le_rfl, hcy⟩
+  have hrs := (SleepyKernel.honest_vote_restarts hrd.localRun hy hcy' hes).1
+  have htprev : sp.ts (u' : Int) ≤ sp.ts ((u' + 1 : Nat) : Int) := (AC.ts_le_iff sp).2 (by omega)
+  have hstart' : AC.gbar g + 2 * sp.Δ ≤ sp.ts (u' : Int) := by
+    have h : ((u' + 1 : Nat) : Int) - 1 = u' := by omega
+    rw [h] at hstart
+    exact hstart
+  have hPt : B ∈ ℓy.frame.tree :=
+    Compose.ServiceKernel.relay_mem_window_before hrd.localRun window caught hzj hy hBU hcy'.1
+      le_rfl (by change _ ≤ tr.time j; rw [htj]; push_cast at htprev ⊢; linarith) hrs
+      (Or.inr ⟨k + 1, hacc', by
+        change max (tr.time (k + 1)) _ + sp.Δ ≤ tr.time j
+        rw [htk1, hta, htj, max_eq_left htprev]⟩) hFU
+  obtain ⟨hΦy, hΦyU⟩ := AC.frameIn_of_callAt hrd.localRun hy hcy'.1
+  have hfPy : ℓy.frame.Anc ℓy.frame.F B :=
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hrd.localRun.coherent hΦy hΦyU hΦy.rooted.1 hFU hPt
+  have hdom : B ∈ AC.voterBlockTree sp e.readPoint ℓy.frame (u' + 1) :=
+    ⟨hPt, Or.inr ⟨B, hPt, hBs, .refl⟩⟩
+  refine Frame.mem_viableTree_iff.mpr ⟨hdom, hfPy, B, hdom, ?_, .refl⟩
+  rw [SleepyKernel.frame_of_projAC_at hrun hy hcy.1] at hPt ⊢
+  exact ⟨hPt.1, hPt.2, hviable⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
