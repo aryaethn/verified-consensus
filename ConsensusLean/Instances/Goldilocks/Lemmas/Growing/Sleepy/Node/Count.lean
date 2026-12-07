@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Premises
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.Transfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
@@ -69,13 +70,8 @@ theorem faults_lt_voters {ini} (hrun : Growing.GoldilocksRun proposer dg H tr in
     {b : Time} {σ₀ : Nat} (hBK : CommitteeBoundsFrom tr H K σ₀ b) {s : Nat} {d : Time}
     (hs : σ₀ ≤ s) (h1 : sp.ts s + sp.Δ ≤ d) (hdb : d ≤ b) (h6 : d ≤ sp.ts s + 6 * sp.Δ) :
     (K.committee s ∩ (H d)ᶜ).ncard < (VotersAt tr H s d).ncard := by
-  refine (hBK.slotK s d hs h1 hdb h6).trans_le
-    (Set.ncard_le_ncard (fun y ⟨hyK, hyH, hyw⟩ => ?_) (Set.toFinite _))
-  obtain ⟨hw, hj⟩ := (mem_awakeJoined_projAC hrun).1 hyw
-  have hy := hrun.antitone h1 hyH
-  obtain ⟨k, e, hv, hs, -⟩ := vote_of_awake_joined_at hrun hnc hy
-    (mayVote_of_committee hKB.hGate (ts_add_delta_nonneg _) hy hyK) hw hj
-  exact votersAt_iff.2 ⟨hyH, k, e, hv, hs⟩
+  exact SleepyKernel.faults_lt_voters hrun stock_tickCalendar
+    (goldilocks_ac_projection_from hrun hnc) hKB hBK hs h1 hdb h6
 
 /-- **An origin within `b` has a supporter honest at its vote**: a slot-`s` vote at a time `≤ b`
 whose head extends it, for a label `s ≥ σ₀` whose service is available (`a ≤ t_s`). A result's

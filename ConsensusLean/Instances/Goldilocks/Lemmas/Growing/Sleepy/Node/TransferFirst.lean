@@ -8,6 +8,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Optimistic
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Transport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.TransferFirst
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Kernel.StockGeometry
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -54,36 +56,11 @@ theorem first_transfer_step_at {ini} (hrun : Growing.GoldilocksRun proposer dg H
       C ∈ ℓ.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓ.frame (s + 1)) ∨
         Anc (tr.HonestBlocksAt H) C ℓ.frame.F)
     (hE : AC.EarlierVotesExtendAt tr.projAC H (tr.HonestBlocksAt H) i (s + 1) C) :
-    AC.VoteExtends (tr.HonestBlocksAt H) e.msg C := by
-  have hrun' := goldilocks_ac_projection_from hrun hnc
-  have hΔ := sp.toParams.hΔ
-  obtain ⟨hti0, hti1⟩ := cast_time_at hrun hnc hy hc
-  rw [hs] at hti0 hti1
-  have hts : sp.ts (s + 1 : Nat) = sp.ts s + 4 * sp.Δ := by
-    simp only [ACParams.ts]; push_cast; ring
-  have hf := hBK.two_of_slotK hs₀ (by linarith) hib (by linarith)
-  rw [hKB.hsize s] at hf
-  have hf1 := hBK.twoK (s + 1) (tr.time i) (hs₀.trans (Nat.le_succ s)) hti0 hib (by linarith)
-  rw [hKB.hsize (s + 1)] at hf1
-  have ha : a ≤ sp.ts s := (le_add_of_nonneg_right hsync.kappa).trans hsa
-  obtain ⟨x', k', e', hv', -, hs', hext'⟩ := honest_supporter_at hrun hnc hKB hsync hBK hs₀ ha hC
-  have hvf := hframe ⟨x', k', e', hv', hs', hext'⟩
-  have hlocks := vote_locks_compatible_at hrun hnc hKB hBK hy hc hs hib hs₀ hlive hCc hE
-  obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hc.1
-  rcases hvf with hv | hCf
-  swap
-  · obtain ⟨⟨Hd, hHd, hHdr, hfHd⟩, -⟩ := cast_head_fcRoot_at hrun hnc hy hc
-    exact ⟨Hd, hΦU hHd, hHdr, hCf.trans (Anc.mono hΦU hfHd)⟩
-  have hF : Anc (tr.HonestBlocksAt H) ℓ.frame.F C := Anc.mono hΦU (hΦ.rooted.2 C hv.1.1)
-  obtain ⟨x, i₀, CV, hx, hi₀, hR | hO⟩ := originWithin_iff.1 hC
-  · exact AC.Growing.result_transfer hrun' hx hR hy hc hs
-      (writer_carry_at hrun hnc hsync hsa hx (Or.inl hR) hy hc hs hib hF) (Or.inl hv) hlocks
-      (result_writer_pool_at hrun hnc hsync ha hx hR hi₀ hy hc hs)
-  · exact AC.Growing.optimistic_transfer_stored hrun' K
-      (AC.CommitteePAt.upTo hrun.time_mono hrun.antitone hKB.hP)
-      (AC.CommitteeTAt.upTo hrun.antitone (hKB.committeeTAt hrun hnc)) hKB.hsize hx hO
-      .refl hf hf1 hy hc hs
-      (writer_carry_at hrun hnc hsync hsa hx (Or.inr hO) hy hc hs hib hF) (Or.inl hv) hE
+    AC.VoteExtends (tr.HonestBlocksAt H) e.msg C :=
+  SleepyKernel.first_transfer_step_at hrun stock_tickCalendar
+    (goldilocks_ac_projection_from hrun hnc) (honestBlocksAt_coherent hrun hnc)
+    (SleepyKernel.stock_geometry hrun hnc b) hKB hsync hBK hs₀ hsa hy hc hs hib
+    hlive hC hCc hframe hE
 
 end Consensus.Goldilocks.Compose.Growing
 
