@@ -445,7 +445,7 @@ theorem native_seeded_vote_frame_of_writers {V : Type} [Fintype V] [DecidableEq 
   rintro C l ⟨m, hm, X, hX, att, ha, hav, k, hk, hsign, w, hw, O, OV, _, ⟨z, _, hzw, hwr⟩,
     hCO⟩ hFC
   have hl := native_vote_origin_label_le S (fun n => (P n).toFGPolicy) run.2 hn hv _ _ _
-    run.2.horizon H _ facts K hKB hy hc hs hib hBK hX hm
+    run.2.horizon H _ facts.historical K hKB hy hc hs hib hBK hX hm
     (facts.run.antitone (facts.run.time_mono (hk.trans hm).le) hav) hsign hk
     (Compose.Growing.originBefore_iff.2 ⟨z, w, OV, hw, hzw, hwr⟩)
   have hts : sp.ts ((e.msg.slot : Int) - 1) = sp.ts s := by
