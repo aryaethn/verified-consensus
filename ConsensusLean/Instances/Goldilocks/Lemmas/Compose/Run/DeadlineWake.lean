@@ -5,7 +5,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
-/-! # Goldilocks run traces: the wake behind a delivery deadline
+/-! # Node run traces: the wake behind a delivery deadline
 
 The delivery deadline of a recipient `y` at a cut `j` is `max(τ, w) + Δ`, with `w` the time of
 `y`'s latest restart at a cut `≤ j` (`RunTrace.deadline`). When `y` is called at `j`, it is awake
