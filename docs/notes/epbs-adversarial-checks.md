@@ -7833,3 +7833,34 @@ casts from ts(s₀+1).
   - Together with an honest EMPTY lock, that is a conflict between AC confirmations (or between a
     confirmation and finality). It is excluded by confirmation safety, not by the walk, and is
     outside the §80 mechanism.
+
+**§80v: which inDomain clause excludes ⟨B,FULL⟩, given the acceptance rule.**
+
+`Family.missingDependency` (Family.lean:233–237) defers every item, own or received
+(`recordOwn` → `ingest`), whose header binds its parent's payload, until the parent has
+ReadyPayload. ReadyPayload's inputs only grow:
+- `receive` only prepends (AC.lean:273, 275);
+- `restart` clears only heads and ptc (AC.lean:410);
+- `eraseState` maps only blocks.
+
+So a node holding any FULL child of B has ReadyPayload B at every later walk. Clause (i) never
+excludes ⟨B,FULL⟩ for such a node.
+
+Per run:
+- **§80t and C-inv's §80s** ("D's payload withheld from v, while v holds a viable FULL child X of D"):
+  **invalid as stated.** Holding X implies ReadyPayload D. A valid timeliness variant remains:
+  - **(iii):** targetStamp ⟨D,FULL⟩ = max(block stamp, envelope stamp). It omits observations. v's
+    envelope receipt can fall in [freeze, freeze+Δ) while u's falls in [freeze−Δ, freeze).
+  - **(ii):** X or W is released after the freeze, so it is not in S.
+
+  (iv) does not apply, because D.slot ≤ a−2.
+- **F2's present-EMPTY run** (§80r form, "X's payload withheld from all honest nodes"): **invalid as
+  stated**, because every honest holder of W ⪰ ⟨X,FULL⟩ has ReadyPayload X. The valid variant is
+  **(ii)**: a faulty W, or X's FULL child, is released after the freeze. Variant (iii), a late
+  envelope stamp, also works.
+- **§80q:** walk head B1 (an EMPTY child of P0). Both of P0's statuses are excluded by **(ii)**: T1
+  and T_W are late. No FULL readiness is involved.
+- **§80s / §80r** coincide with the two runs above.
+
+**Conclusion.** Every bad stop is a timeliness or late-release effect: (ii) or (iii). It survives the
+acceptance rule.
