@@ -22,10 +22,9 @@ variable {sp : ACParams}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp} {g : Time}
 variable {hold : Time}
 
-/-- Every fast-lock write is at or after its label's slot start. -/
-theorem ts_le_of_fastLock_at
-    {ini : Fin sp.n → (goldilocksNode sp).State}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+/-- The label of a fast lock is reached by its write, for any trace with
+nonnegative times. -/
+theorem ts_le_of_fastLock_atWith (hnn : ∀ i, 0 ≤ tr.time i)
     {x : Fin sp.n} {r l : Nat} {D : AC.Blk sp.n (List (FG.Att sp.n))}
     {CV : Set (AC.Vote sp.n)} (hf : AC.FastLockAt tr.projAC x r l D CV) :
     sp.ts l ≤ tr.time r := by
@@ -34,7 +33,16 @@ theorem ts_le_of_fastLock_at
     rw [ht']
     linarith [sp.toParams.hΔ]
   · change sp.slot (tr.time r) = l at hs
-    exact (AC.ts_le_iff_le_slot sp (hrun.time_nonneg r) l).mpr (by omega)
+    exact (AC.ts_le_iff_le_slot sp (hnn r) l).mpr (by omega)
+
+/-- Every fast-lock write is at or after its label's slot start. -/
+theorem ts_le_of_fastLock_at
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+    {x : Fin sp.n} {r l : Nat} {D : AC.Blk sp.n (List (FG.Att sp.n))}
+    {CV : Set (AC.Vote sp.n)} (hf : AC.FastLockAt tr.projAC x r l D CV) :
+    sp.ts l ≤ tr.time r :=
+  ts_le_of_fastLock_atWith hrun.time_nonneg hf
 
 /-- An origin written strictly before a proposal's slot has a strictly older label. -/
 theorem label_lt_of_old_at
