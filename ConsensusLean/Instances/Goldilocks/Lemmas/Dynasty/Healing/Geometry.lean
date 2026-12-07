@@ -130,11 +130,13 @@ private theorem step_pending_justification {gp : FGParams}
   · simp only [he, hf]
     exact fun p hp => Or.inl (hm.2.2.2.2 ▸ (List.mem_filter.mp hp).1)
 
-/-- Pending pairs retain a held state that justified the exact pair. -/
+/-- Pending pairs retain a held state on the block's own chain that justified
+the exact pair. -/
 theorem store_pending_justified (hs : Store.Reachable encode acp₀ st)
     {W : NodeBlock P ACP} (hw : W ∈ st.toStore.tree) :
     ∀ p ∈ (st.σ W.root).pending,
-      ∃ D ∈ st.toStore.tree, (st.σ D.root).hj = p.1 ∧ (st.σ D.root).J = p.2 := by
+      ∃ D ∈ st.toStore.tree, st.toStore.Anc D W ∧
+        (st.σ D.root).hj = p.1 ∧ (st.σ D.root).J = p.2 := by
   induction Store.genesis_anc hs hw with
   | refl =>
     rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl, store_genesis_state hs]
@@ -144,8 +146,9 @@ theorem store_pending_justified (hs : Store.Reachable encode acp₀ st)
     simp only [store_execution_stateAt, store_execution_embed] at ht
     intro p hp
     rcases step_pending_justification ht p hp with hp | hp
-    · exact ih edge.1 p hp
-    · exact ⟨Y, edge.2.1, congrArg Prod.fst hp.symm, congrArg Prod.snd hp.symm⟩
+    · obtain ⟨D, hD, hDX, hh, hJ⟩ := ih edge.1 p hp
+      exact ⟨D, hD, hDX.tail edge, hh, hJ⟩
+    · exact ⟨Y, edge.2.1, .refl, congrArg Prod.fst hp.symm, congrArg Prod.snd hp.symm⟩
 
 /-- A replay-named justification is genesis or a held self-entry at its height. -/
 theorem store_justification_entry (hs : Store.Reachable encode acp₀ st)
