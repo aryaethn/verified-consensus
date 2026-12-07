@@ -131,15 +131,13 @@ theorem record_label_or_lock_at
 /-- The sleepy invariant discharges both source arms of whole-record read
 equality: live candidates compare with the record, and a record not below the
 anchor is an older viable origin extended by every current-slot honest vote. -/
-theorem record_sources_at
+private theorem record_sources
     (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
     (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
     (hU : Coherent (tr.HonestBlocksAt H)) (store : Generic.HeldStoreGeometry b tr H)
     (hinv : SleepyInvariantUpTo tr H b)
     {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
     (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
-    {L : Nat} (hL : (L : Int) =
-      (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2)
     {R : AC.Blk sp.n (List (FG.Att sp.n))}
     (hR : AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed = some R) :
     (∀ X ∈ AC.liveLockBlocks sp (tr.state y i).ac.locks (Node.frame (tr.state y i)) t ∪
@@ -148,8 +146,8 @@ theorem record_sources_at
     ((Node.frame (tr.state y i)).Anc R
         (AC.getAnchor sp (tr.state y i).ac (Node.frame (tr.state y i)) t) ∨
       (R ∈ (Node.frame (tr.state y i)).viableTree (Node.frame (tr.state y i)).tree ∧
-        ∀ z q e, HVoteAt tr H z q e → tr.time q ≤ t → e.msg.slot = L →
-          AC.VoteExtends (tr.HonestBlocksAt H) e.msg R)) := by
+        ∃ s, OriginWithin tr H R s b ∧ (s : Int) <
+          (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2)) := by
   have hPhi := store.frameOK y i t ht htb hi hy
   have sub : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocksAt H :=
     fun X hX => ⟨y, i, t, ht, hi, hy, hX.1⟩
@@ -202,11 +200,58 @@ theorem record_sources_at
   rcases record_label_or_lock_at run acRun hU store hinv ht htb hi hy hRm hRf with
     hl | ⟨s, hO, hs⟩
   · exact Or.inl (dom R (Or.inl hl))
-  · refine Or.inr ⟨(hinv.viable y i t ht hi htb hy R s hO hRm.1).resolve_left hRf, ?_⟩
-    intro z q e hv hqt hes
-    apply hinv.vote_extends R s hO z q e hv (hqt.trans htb)
-    rw [hes]
-    omega
+  · exact Or.inr ⟨(hinv.viable y i t ht hi htb hy R s hO hRm.1).resolve_left hRf,
+      s, hO, hs⟩
+
+/-- The record's older-origin source is extended by the latest slot's honest votes. -/
+theorem record_sources_at
+    (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (hU : Coherent (tr.HonestBlocksAt H)) (store : Generic.HeldStoreGeometry b tr H)
+    (hinv : SleepyInvariantUpTo tr H b)
+    {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
+    (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
+    {L : Nat} (hL : (L : Int) =
+      (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2)
+    {R : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hR : AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed = some R) :
+    (∀ X ∈ AC.liveLockBlocks sp (tr.state y i).ac.locks (Node.frame (tr.state y i)) t ∪
+        {(Node.frame (tr.state y i)).F},
+      Compatible (Node.frame (tr.state y i)).tree X R) ∧
+    ((Node.frame (tr.state y i)).Anc R
+        (AC.getAnchor sp (tr.state y i).ac (Node.frame (tr.state y i)) t) ∨
+      (R ∈ (Node.frame (tr.state y i)).viableTree (Node.frame (tr.state y i)).tree ∧
+        ∀ z q e, HVoteAt tr H z q e → tr.time q ≤ t → e.msg.slot = L →
+          AC.VoteExtends (tr.HonestBlocksAt H) e.msg R)) := by
+  obtain ⟨hc, hs⟩ := record_sources run acRun hU store hinv ht htb hi hy hR
+  refine ⟨hc, hs.imp_right ?_⟩
+  rintro ⟨hvi, s, hO, hs⟩
+  refine ⟨hvi, fun z q e hv hqt hes => ?_⟩
+  apply hinv.vote_extends R s hO z q e hv (hqt.trans htb)
+  rw [hes]
+  omega
+
+/-- Before a nonnegative latest label exists, no older origin can obstruct
+the record's ancestry of the anchor. No committee or service premise is needed. -/
+theorem record_below_anchor_of_latest_neg_at
+    (run : Goldilocks.Growing.GoldilocksRunWith law labels proposer dg H tr ini)
+    (acRun : AC.Growing.ACRun proposer tr.projAC H (tr.HonestBlocksAt H) ini)
+    (hU : Coherent (tr.HonestBlocksAt H)) (store : Generic.HeldStoreGeometry b tr H)
+    (hinv : SleepyInvariantUpTo tr H b)
+    {y : Fin sp.n} {i : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ b)
+    (hi : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t)
+    (hneg : (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2 < 0)
+    {R : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hR : AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed = some R) :
+    (∀ X ∈ AC.liveLockBlocks sp (tr.state y i).ac.locks (Node.frame (tr.state y i)) t ∪
+        {(Node.frame (tr.state y i)).F},
+      Compatible (Node.frame (tr.state y i)).tree X R) ∧
+      (Node.frame (tr.state y i)).Anc R
+        (AC.getAnchor sp (tr.state y i).ac (Node.frame (tr.state y i)) t) := by
+  obtain ⟨hc, hs⟩ := record_sources run acRun hU store hinv ht htb hi hy hR
+  refine ⟨hc, hs.resolve_right ?_⟩
+  rintro ⟨_, s, _, hs⟩
+  omega
 
 end Consensus.Goldilocks.Compose.Growing.SleepyKernel
 end
