@@ -384,6 +384,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Nativ
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeAcceptanceService
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeCatchRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeDriven
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFloorTransport
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeLockInterval
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReleaseGap
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRenewalUpdate
@@ -393,6 +395,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Nativ
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportJoined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeReportRenewal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeRowDeadline
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeUnlock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Network
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Operations
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outbox
