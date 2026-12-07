@@ -1055,6 +1055,72 @@ theorem native_low_reset_seed_held_of_awake {V : Type} [Fintype V] [DecidableEq 
   exact native_paid_call_of_awake S (fun n => (P n).toFGPolicy) run.2 hn hv hcol
     proposer dg (hrun.antitone hid hy) hpub hb hw hdelay hqi
 
+set_option backward.isDefEq.respectTransparency false in
+/-- A held reset seed and covered post-drain rows give full-tree viability.
+The seed's height is transported from its actual high-origin store; the full
+held tree discharges both domain-extension obligations. -/
+theorem native_seeded_viable_of_seed {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run) (g : Time) :
+    let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+    let sp := S.params (Model.pubOf run.1) hn
+    let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+    ∀ (law) (labels) (proposer) (dg) (ini) (ownOrigin)
+    (_ : Growing.LocalRunWith law labels proposer dg H
+      (fun v : AC.Vote (Fintype.card V) => v.val) tr ini ownOrigin)
+    (_ : Compose.EventPairing labels) (acIni)
+    (_ : Growing.ACLocalRun (goldilocksNode sp) H (tr.HonestBlocksAt H) tr.projAC acIni)
+    (_ : ∀ y, AC.VoteStart sp.genesisRoot (acIni y))
+    (a T d : Time) (c : Nat) (_ : 0 ≤ d) (_ : d ≤ run.2.horizon)
+    (_ : Healing.cutZ sp.toParams g ≤ d) (_ : 0 ≤ Healing.cutZ sp.toParams g)
+    (_ : Healing.FirstCutAfter tr c (Healing.cutZ sp.toParams g))
+    (_ : ∀ k, tr.time k ≤ T →
+      Healing.Growing.ResetPremisesUpTo.InQuarantine sp g (tr.time k))
+    (_ : Healing.drainTime sp a ≤ T)
+    (y : Fin sp.n) (i : Nat) (_ : ∀ q < i, tr.time q ≤ d) (_ : y ∈ H d)
+    (Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop)
+    (_ : ∀ m < i, ∀ X, tr.AcceptAt y m X → ∀ att ∈ X.fgPayload, att.val ∈ H d →
+      ∀ k < m, tr.SignAt att.val k att → ∀ w < k, ∀ C l O OV,
+      Compose.Growing.HealedOrigin tr H g (Healing.Growing.healedLockFloor sp a)
+        (Healing.Growing.healedOriginFloor sp a) C l (tr.time w) →
+      (∃ z, z ∈ H d ∧ z ∈ H (tr.time w) ∧
+        (AC.ResultAt tr.projAC z w l O OV ∨ AC.OptimisticLockAt tr.projAC z w l O OV)) →
+      Anc (tr.HonestBlocksAt H) C O → Q C l)
+    (B : AC.Blk sp.n (List (FG.Att sp.n))) (_ : B ∈ (tr.state y i).fg.tree)
+    (_ : ∀ C l, Q C l → Compatible (tr.HonestBlocksAt H) C B)
+    (_ : (tr.state y i).fg.hj ≤ Healing.Growing.HZ tr H g →
+      ∃ x r m O, Healing.Growing.HighOrigin tr H g x r m O ∧
+        tr.time r ≤ run.2.horizon ∧ O ∈ (tr.state y i).fg.tree ∧
+        Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F O ∧
+        Compatible (tr.HonestBlocksAt H) O B),
+    Anc (tr.HonestBlocksAt H) B (tr.state y i).fg.F ∨
+      (Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F B ∧
+        ∃ W ∈ (tr.state y i).fg.tree,
+          Anc (tr.HonestBlocksAt H) B W ∧ (tr.state y i).fg.IsViable W) := by
+  dsimp only
+  intro law labels proposer dg ini ownOrigin hrun pairing acIni hac hini a T d c
+    hd hdb hzd hz0 hsnap hpre hdrain y i hi hy Q hQ B hB hcomp hseed
+  let tr := projectedTrace S (fun n => (P n).toFGPolicy) run.2 hn
+  let H := fun t => {y | run.2.key y ∉ run.2.faultyAt t}
+  have G := heldStoreGeometry S (fun n => (P n).toFGPolicy) run.2 hn run.2.horizon hv hcol
+  have src := Simulation.projectedTrace_sourceCalls S (fun n => (P n).toFGPolicy)
+    run.2 hn H run.2.horizon
+  have sub : (tr.state y i).fg.tree ⊆ tr.HonestBlocksAt H :=
+    fun _ h => ⟨y, i, d, hd, hi, hy, h⟩
+  apply native_seeded_witness S P run hn hv hcol hb g law labels proposer dg ini ownOrigin
+    hrun pairing acIni hac hini a T d c hd hdb hzd hz0 hsnap hpre hdrain y i hi hy Q hQ
+    B (tr.state y i).fg.tree (fun _ h => h) hcomp
+  · intro hlow
+    obtain ⟨x, r, m, O, ho, hr, hO, hFO, hOB⟩ := hseed hlow
+    exact ⟨O, hO, Generic.selected_high_of_ancestor_geometry G src hrun ho hr
+      hd hdb hi hy hO .refl, hFO, hOB⟩
+  · intro E C l X _ _ _ hX hEX
+    exact ⟨X, hX, hEX.mono sub⟩
+  · intro _
+    exact ⟨B, hB, .refl⟩
+
 end Consensus.Goldilocks.Dynasty
 
 end
