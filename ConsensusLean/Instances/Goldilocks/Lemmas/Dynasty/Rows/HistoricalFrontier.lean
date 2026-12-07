@@ -74,7 +74,7 @@ theorem native_historical_held_origin_viable_read {V : Type} [Fintype V] [Decida
     · exact Or.inl (hEC.trans hCB)
 
 /-- Held-store geometry through `b` restricts to every earlier bound. -/
-private theorem heldStoreGeometry_mono {P : Params} {A : NodeAC P} {b b' : Time}
+theorem heldStoreGeometry_mono {P : Params} {A : NodeAC P} {b b' : Time}
     {tr : RunTrace A} {H : Time → Set (Fin P.n)} (g : Generic.HeldStoreGeometry b tr H)
     (h : b' ≤ b) : Generic.HeldStoreGeometry b' tr H where
   height y i t ht htb := g.height y i t ht (htb.trans h)
