@@ -80,10 +80,10 @@ theorem decoder_fields (S : Setup) (epochOf : Nat → Nat)
   exact ⟨True.intro, True.intro, True.intro⟩
 
 theorem transition_log (gp : FG.FGParams) (epochOf : Nat → Nat)
-    {s t : ChainState gp.n (PolicyApp P)} {B : FGBlock gp.n}
+    {s t : ChainState gp.n CanonApp} {B : FGBlock gp.n}
     (ht : stateTransition ⟨gp, canonicalRegistry _ epochOf⟩ s B = some t) :
     t.cfg.app.log = s.cfg.app.log ++
-      (P.decode B.input).map (fun x => Valset.Entry.request x (P.epochOf B.slot)) ++
+      (Blocks.decodeTxs B.input).map (fun x => Valset.Entry.request x (epochOf B.slot)) ++
       ((if s.cfg.dynasty < t.cfg.dynasty then
         some (t.cfg.app.epoch, t.cfg.app.finalizedEpoch) else none).toList.map
         (fun hf => Valset.Entry.handoff hf.1 hf.2)) := by
@@ -91,14 +91,14 @@ theorem transition_log (gp : FG.FGParams) (epochOf : Nat → Nat)
   obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
   dsimp only
   unfold rotate
-  split <;> simp [policyRegistry]
+  split <;> simp [canonicalRegistry]
 
 theorem replay_log (gp : FG.FGParams) (epochOf : Nat → Nat)
-    (D : Valset.Decoder) {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}
+    (D : Valset.Decoder) {chain : List (FGBlock gp.n)} {s : ChainState gp.n CanonApp}
     (hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ chain = some s)
     (hinput : ∀ B ∈ chain, D.input B.root = B.input)
     (hslot : ∀ B ∈ chain, D.slot B.root = B.slot)
-    (hepoch : D.epochOf = P.epochOf) (hdecode : D.decode = P.decode)
+    (hepoch : D.epochOf = epochOf) (hdecode : D.decode = Blocks.decodeTxs)
     (hmarker : ∀ pre B suf u t, chain = pre ++ B :: suf →
       replay ⟨gp, canonicalRegistry _ epochOf⟩ pre = some u →
       stateTransition ⟨gp, canonicalRegistry _ epochOf⟩ u B = some t →
@@ -116,7 +116,7 @@ theorem replay_log (gp : FG.FGParams) (epochOf : Nat → Nat)
       obtain ⟨suf, he⟩ := hprefix
       have hB : B ∈ chain := by rw [← he]; simp
       have hpp : pre <+: chain := ⟨B :: suf, by simpa [List.append_assoc] using he⟩
-      rw [transition_log gp P ht, ih hpp]
+      rw [transition_log gp epochOf ht, ih hpp]
       simp only [List.map_append, List.map_singleton, List.flatMap_append,
         List.flatMap_cons, List.flatMap_nil, List.append_nil, Valset.Decoder.entries,
         hinput B hB, hslot B hB, hepoch, hdecode]
@@ -212,7 +212,7 @@ theorem firstHolder_chain (S : Setup) (epochOf : Nat → Nat)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     {pre : List (FGBlock (Fintype.card V))} {b : FGBlock (Fintype.card V)}
-    {t : ChainState (Fintype.card V) (PolicyApp (P _))}
+    {t : ChainState (Fintype.card V) CanonApp}
     (ht : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } (pre ++ [b]) = some t)
     (hl : ParentLinked S.genesisRoot (pre ++ [b]))
@@ -270,7 +270,7 @@ theorem decoder_marker (S : Setup) (epochOf : Nat → Nat)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     {pre : List (FGBlock (Fintype.card V))} {b : FGBlock (Fintype.card V)}
-    {s t : ChainState (Fintype.card V) (PolicyApp epochOf)}
+    {s t : ChainState (Fintype.card V) CanonApp}
     (hs : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } pre = some s)
     (ht : stateTransition { (S.params (Model.pubOf r.1) hn).toParams.fg with
@@ -299,7 +299,7 @@ theorem held_replay_log (S : Setup) (epochOf : Nat → Nat)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     {chain : List (FGBlock (Fintype.card V))}
-    {s : ChainState (Fintype.card V) (PolicyApp epochOf)}
+    {s : ChainState (Fintype.card V) CanonApp}
     (hr : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } chain = some s)
     (hl : ParentLinked S.genesisRoot chain)

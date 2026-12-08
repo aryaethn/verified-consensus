@@ -26,7 +26,7 @@ theorem source_log (S : Setup) (epochOf : Nat → Nat)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     {chain : List (FGBlock (Fintype.card V))}
-    {s : ChainState (Fintype.card V) (PolicyApp epochOf)}
+    {s : ChainState (Fintype.card V) CanonApp}
     (hr : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } chain = some s)
     (hl : ParentLinked S.genesisRoot chain)
@@ -50,19 +50,16 @@ theorem source_log (S : Setup) (epochOf : Nat → Nat)
   rw [ht]
   exact he
 
-/-- A captured source held at a bounded honest cut has exact log, identity,
-policy weights and positive mass. Service laws justify capture before activation. -/
+/-- A captured source held at a bounded honest cut has exact log and identity, applies
+its whole log, and carries canonical membership of that log. -/
 theorem source_bound (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
-    (Q : (P (Fintype.card V)).policy.Serves) {Idx : Type} (D : Valset.Service Idx)
-    (binding : Valset.ServiceBinding (P _).policy Q D)
-    (adm : (P (Fintype.card V)).policy.Admissible)
     {chain : List (FGBlock (Fintype.card V))}
-    {s : ChainState (Fintype.card V) (PolicyApp epochOf)}
+    {s : ChainState (Fintype.card V) CanonApp}
     (hr : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } chain = some s)
     (hl : ParentLinked S.genesisRoot chain)
@@ -76,30 +73,20 @@ theorem source_bound (S : Setup) (epochOf : Nat → Nat)
       (AsChainShape.reindexSource r.2.key
         (AsChainShape.source (S.params (Model.pubOf r.1) hn).toParams.fg
           epochOf chain p))) :
-    Valset.Bound (P _).policy (AsChainShape.interface S epochOf) r
+    Valset.Bound (AsChainShape.interface S epochOf) r
       (AsChainShape.reindexSource r.2.key
         (AsChainShape.source (S.params (Model.pubOf r.1) hn).toParams.fg
           epochOf chain p)) := by
   have hlog := source_log S epochOf r hn hv hcol v i hi hh hr hl hg hm p
   let gp := (S.params (Model.pubOf r.1) hn).toParams.fg
   have hid := captured_source_ledger gp epochOf hp hg hu
-  have hpolicy := captured_source_policy gp epochOf Q D binding hp hg hu
-  have positive := adm.positive
-  have hn' : 0 < Fintype.card (Fin (Fintype.card V)) := by
-    rw [Fintype.card_fin]
-    omega
-  change (( _ ∧ _ ∧ _) ∧ _ ∧ _ ∧ _)
+  obtain ⟨happ, hw⟩ := captured_source_members gp epochOf hp hg hu
   refine ⟨⟨ha, hlog, hid.1⟩, hid.2, ?_, ?_⟩
-  · rcases hpolicy with ⟨hi, hl, he, hw⟩ | ⟨hi, hw⟩
-    · exact Or.inl ⟨hi, hl, he, congrArg (Valset.pull r.2.key) hw⟩
-    · exact Or.inr ⟨hi, congrArg (Valset.pull r.2.key) hw⟩
-  · change 0 < total (Valset.pull r.2.key p.weights)
-    rw [Valset.total_pull]
-    rcases hpolicy with ⟨_, _, _, hw⟩ | ⟨_, hw⟩
-    · rw [hw]
-      exact positive [] hn'
-    · rw [hw]
-      exact positive _ hn'
+  · change Valset.AppliedSet _ (AsChainShape.source gp epochOf chain p).log
+      (AsChainShape.source gp epochOf chain p).applied
+    rw [happ]
+    exact appliedSet_range _ _
+  · exact congrArg (Valset.pull r.2.key) hw
 
 end Consensus.Goldilocks.Dynasty.Binding
 end

@@ -27,9 +27,9 @@ theorem read_accepted_by_finality {V : Type} [Fintype V] [DecidableEq V]
         receipt.test.height = j ∧ receipt.test.signers = votes ∧
         receipt.test.previous = s.cfg.previous ∧ receipt.test.current = s.cfg.current ∧
         receipt.test.passed = true ∧ receipt.checkpoint = some reader.fg.F.root ∧
-        AsChainShape.accepted (P _) run.2.key
+        AsChainShape.accepted epochOf run.2.key
           (stateAt S epochOf run.2 hn v k) (stateAt S epochOf run.2 hn v (k + 1))
-          (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent sp (P _) receipt)) =
+          (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent sp epochOf receipt)) =
             some ((reader.fg.chains reader.fg.F.root).map (·.root)) := by
   classical
   dsimp only
@@ -60,7 +60,7 @@ theorem read_accepted_by_finality {V : Type} [Fintype V] [DecidableEq V]
       (Store.blockView AsChainShape.encodeAC) ++ [Store.blockView AsChainShape.encodeAC B] := by
     rw [hcan, hchain, List.map_append, List.map_singleton]
   obtain ⟨r, hr, hrc, hrp, hh, hv, hp, hq, hpass, hroot, ha⟩ :=
-    finality_batch_acceptance (P _) run.2.key _ _ st B hst htime hadmit hf hcan'
+    finality_batch_acceptance epochOf run.2.key _ _ st B hst htime hadmit hf hcan'
       before after hseg (by
         intro q hq
         simpa only [List.getLast?_map] using htips q hq)
@@ -91,7 +91,7 @@ theorem read_test_coverage {V : Type} [Fintype V] [DecidableEq V]
   classical
   have hg : g = .finalized := (Option.some.inj hfinal).symm
   subst g
-  let P := fun n => cfg.epochOf
+  let epochOf := cfg.epochOf
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   have hread : (AsChainShape.interface S cfg.epochOf).readChain run .finalized v i =
       ((stateAt S epochOf run.2 hn v i).fg.chains
@@ -106,7 +106,7 @@ theorem read_test_coverage {V : Type} [Fintype V] [DecidableEq V]
       hc, hp, hh, hv, hprev, hcurr, hpass, hroot, ha⟩ :=
       read_accepted_by_finality S epochOf run hn v i hz
     let e := AsChainShape.reindexEvent run.2.key
-      (AsChainShape.testEvent (S.params (Model.pubOf run.1) hn) (P _) r)
+      (AsChainShape.testEvent (S.params (Model.pubOf run.1) hn) epochOf r)
     refine ⟨k + 1, e, by omega, Simulation.receipt_engine_event S epochOf run hn v k r hr,
       hpass, ?_, ?_⟩
     · change (AsChainShape.engineReadouts S epochOf V).acceptance run v (k + 1) e = _
@@ -132,7 +132,7 @@ theorem read_test_coverage {V : Type} [Fintype V] [DecidableEq V]
       rw [he] at hmap
       rw [hread]
       change _ <+: r.candidate.map (·.root)
-      dsimp only [P, Params.fg] at hmap ⊢
+      dsimp only [epochOf, Params.fg] at hmap ⊢
       simpa only [hc, List.map_map, Function.comp_def, Store.blockView, Block.fgView] using hmap
 
 end Consensus.Goldilocks.Dynasty.Binding

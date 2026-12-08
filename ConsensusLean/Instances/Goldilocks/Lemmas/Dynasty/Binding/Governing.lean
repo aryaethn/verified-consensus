@@ -40,19 +40,17 @@ theorem stored_log_clean (S : Setup) (epochOf : Nat → Nat)
       Block.fgView] using result
 
 set_option backward.isDefEq.respectTransparency false in
-/-- Stored installed roles agree with policy replay at every bounded reader
+/-- Stored installed roles are the dynasty marker pair at every bounded reader
 on a valid collision-free run. -/
 theorem stored_installed_logs_clean (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
-    (v : V) (i : Nat) (hi : i ≤ r.2.events.length) (root : Nat)
-    (Q : (P (Fintype.card V)).policy.Serves) {Idx : Type} (D : Valset.Service Idx)
-    (binding : Valset.ServiceBinding (P _).policy Q D) :
+    (v : V) (i : Nat) (hi : i ≤ r.2.events.length) (root : Nat) :
     let st := ((r.2.stateBefore i v).st.1 hn).fg
     let sp := S.params (Model.pubOf r.1) hn
     let chain := (st.chains root).map (Store.blockView AsChainShape.encodeAC)
-    let logs := (P (Fintype.card V)).policy.installedPair
+    let logs := Dynasty.markerPair
       ((AsChainShape.interface S epochOf).commitLog r ((st.chains root).map (·.root)))
     (AsChainShape.source sp.toParams.fg epochOf chain (st.cfg root).previous).log =
         logs.previous ∧
@@ -73,7 +71,7 @@ theorem stored_installed_logs_clean (S : Setup) (epochOf : Nat → Nat)
   have hlog := stored_log_clean S epochOf r hn hv hcol v i hi root
   dsimp only [Store.chainState] at hp hc hm
   dsimp only [AsChainShape.interface]
-  rw [← hlog, binding.installedPairExact]
+  rw [← hlog]
   exact ⟨hp.trans (by rw [Dynasty.markerPair, ← hm]),
     hc.trans (by rw [Dynasty.markerPair, ← hm])⟩
 
@@ -84,23 +82,21 @@ theorem governing_logs_clean (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
-    (Q : (P (Fintype.card V)).policy.Serves) {Idx : Type} (D : Valset.Service Idx)
-    (binding : Valset.ServiceBinding (P _).policy Q D)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length) :
     let I := AsChainShape.interface S epochOf
     (fun s => s.log) '' I.governing r v i =
-      {L | L ∈ (P (Fintype.card V)).policy.installed (I.commitLog r (I.adoptedChain r v i))} := by
+      {L | L ∈ (Dynasty.markerPair (I.commitLog r (I.adoptedChain r v i))).logs} := by
   classical
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
   let node := ((r.2.stateBefore i v).st.1 hn)
   let sp := S.params (Model.pubOf r.1) hn
   let head := (goldilocksNode sp).head node.envelope.node.ac node.fg.toStore.toFrame
     node.envelope.now
-  obtain ⟨hp, hc⟩ := stored_installed_logs_clean S epochOf r hn hv hcol v i hi head.root Q D binding
-  dsimp only [AsChainShape.interface, AsChainShape.engineReadouts, AsChainShape.governing]
+  obtain ⟨hp, hc⟩ := stored_installed_logs_clean S epochOf r hn hv hcol v i hi head.root
+  dsimp only [AsChainShape.interface, AsChainShape.engineReadouts, AsChainShape.governingAt]
   rw [dite_eq_left hn, dite_eq_left hn]
   ext L
-  simp only [Set.mem_image, Set.mem_ofPred_eq, Valset.Policy.installed,
+  simp only [Set.mem_image, Set.mem_ofPred_eq,
     Dynasty.InstalledPair.logs, List.mem_cons, List.not_mem_nil, or_false]
   constructor
   · rintro ⟨s, ⟨p, hp', rfl⟩, rfl⟩
@@ -118,18 +114,17 @@ theorem governing_logs_clean_all (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
     (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
-    (Q : (P (Fintype.card V)).policy.Serves) {Idx : Type} (D : Valset.Service Idx)
-    (binding : Valset.ServiceBinding (P _).policy Q D) (v : V) (i : Nat) :
+    (v : V) (i : Nat) :
     let I := AsChainShape.interface S epochOf
     (fun s => s.log) '' I.governing r v i =
-      {L | L ∈ (P (Fintype.card V)).policy.installed (I.commitLog r (I.adoptedChain r v i))} := by
+      {L | L ∈ (Dynasty.markerPair (I.commitLog r (I.adoptedChain r v i))).logs} := by
   by_cases hi : i ≤ r.2.events.length
-  · exact governing_logs_clean S epochOf r hv hcol Q D binding v i hi
+  · exact governing_logs_clean S epochOf r hv hcol v i hi
   · have hs : r.2.stateBefore i v = r.2.stateBefore r.2.events.length v := by
       simp only [Model.Run.stateBefore, List.take_of_length_le (by omega : r.2.events.length ≤ i),
         List.take_length]
-    have result := governing_logs_clean S epochOf r hv hcol Q D binding v r.2.events.length le_rfl
-    dsimp only [AsChainShape.interface, AsChainShape.governing,
+    have result := governing_logs_clean S epochOf r hv hcol v r.2.events.length le_rfl
+    dsimp only [AsChainShape.interface, AsChainShape.governingAt,
       AsChainShape.engineReadouts] at ⊢ result
     rw [hs]
     exact result

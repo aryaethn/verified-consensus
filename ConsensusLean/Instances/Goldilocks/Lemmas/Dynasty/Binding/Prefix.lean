@@ -180,12 +180,10 @@ theorem decoder_truncate (S : Setup) (epochOf : Nat → Nat)
     let D := AsChainShape.decoder S epochOf r
     D'.input root = D.input root ∧ D'.slot root = D.slot root ∧
       D'.marker root = D.marker root := by
-  let Q := fun n => epochOf
-  have eq := firstHolder_truncate S Q r hn hv b root hex
-  have block := heldBlock_truncate S Q r hn hv b root hex
-  dsimp only [Q] at eq block
+  have eq := firstHolder_truncate S epochOf r hn hv b root hex
+  have block := heldBlock_truncate S epochOf r hn hv b root hex
   obtain ⟨ik, he⟩ := Option.isSome_iff_exists.mp hex
-  have hi := (firstHolder_facts S Q ⟨r.1, r.2.truncate b⟩ hn root ik he).1
+  have hi := (firstHolder_facts S epochOf ⟨r.1, r.2.truncate b⟩ hn root ik he).1
   dsimp only
   refine ⟨?_, ?_, ?_⟩
   · simp only [AsChainShape.decoder, dite_eq_left hn]
@@ -194,7 +192,7 @@ theorem decoder_truncate (S : Setup) (epochOf : Nat → Nat)
     rw [block]
   · simp only [AsChainShape.decoder, dite_eq_left hn, eq, he, Option.bind_some]
     have key : (r.2.truncate b).key = r.2.key := by rw [Model.Run.truncate_eq]
-    rw [key, truncate_state S Q r hv b ik.1 hi]
+    rw [key, truncate_state S epochOf r hv b ik.1 hi]
 
 theorem commitLog_truncate (S : Setup) (epochOf : Nat → Nat)
     (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
@@ -288,21 +286,20 @@ theorem read_metadata_truncate (S : Setup) (epochOf : Nat → Nat)
         I.entryTime ⟨r.1, r.2.truncate b⟩ (I.readChain r g v i) j =
           I.entryTime r (I.readChain r g v i) j := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let Q := fun n => epochOf
-  have state := truncate_state S Q r hv b i hi
-  have chain : AsChainShape.readChain S Q ⟨r.1, r.2.truncate b⟩ g v i =
-      AsChainShape.readChain S Q r g v i := by
+  have state := truncate_state S epochOf r hv b i hi
+  have chain : AsChainShape.readChain S epochOf ⟨r.1, r.2.truncate b⟩ g v i =
+      AsChainShape.readChain S epochOf r g v i := by
     simp only [AsChainShape.readChain, dite_eq_left hn]
     rw [state]
-  have hex : ∀ root ∈ AsChainShape.readChain S Q r g v i,
-      (AsChainShape.firstHolder S Q ⟨r.1, r.2.truncate b⟩ hn root).isSome := by
+  have hex : ∀ root ∈ AsChainShape.readChain S epochOf r g v i,
+      (AsChainShape.firstHolder S epochOf ⟨r.1, r.2.truncate b⟩ hn root).isSome := by
     intro root hr
-    exact read_firstHolder S Q ⟨r.1, r.2.truncate b⟩ hn (r.2.truncate_valid hv hb hbh)
+    exact read_firstHolder S epochOf ⟨r.1, r.2.truncate b⟩ hn (r.2.truncate_valid hv hb hbh)
       g v i hi root (chain ▸ hr)
   have logs := commitLog_truncate S epochOf r hn hv b _ hex
   refine ⟨?_, chain, ?_⟩
   · change (AsChainShape.interface S epochOf).commitLog ⟨r.1, r.2.truncate b⟩
-      (AsChainShape.readChain S Q ⟨r.1, r.2.truncate b⟩ g v i) = _
+      (AsChainShape.readChain S epochOf ⟨r.1, r.2.truncate b⟩ g v i) = _
     rw [chain]
     exact logs.1
   · exact entryTime_truncate S epochOf r hn hv b _ hex
@@ -331,10 +328,9 @@ theorem read_path_truncate (S : Setup) (epochOf : Nat → Nat)
     (AsChainShape.interface S epochOf).onReadPath ⟨r.1, r.2.truncate b⟩ g v i s ↔
       (AsChainShape.interface S epochOf).onReadPath r g v i s := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let Q := fun n => epochOf
-  change AsChainShape.onReadPath S Q _ g v i s ↔ AsChainShape.onReadPath S Q _ g v i s
+  change AsChainShape.onReadPath S epochOf _ g v i s ↔ AsChainShape.onReadPath S epochOf _ g v i s
   simp only [AsChainShape.onReadPath, dite_eq_left hn]
-  rw [truncate_state S Q r hv b i hi, Model.Run.truncate_eq]
+  rw [truncate_state S epochOf r hv b i hi, Model.Run.truncate_eq]
 
 set_option backward.isDefEq.respectTransparency false in
 theorem events_truncate (S : Setup) (epochOf : Nat → Nat)
@@ -434,7 +430,7 @@ theorem stored_authentic (S : Setup) (epochOf : Nat → Nat)
       ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map
         (Store.blockView AsChainShape.encodeAC)) p) :
     AsChainShape.authentic S epochOf r (AsChainShape.reindexSource r.2.key
-      (AsChainShape.source (S.params (Model.pubOf r.1) hn).toParams.fg (P _)
+      (AsChainShape.source (S.params (Model.pubOf r.1) hn).toParams.fg epochOf
         ((((r.2.stateBefore i v).st.1 hn).fg.chains root).map
           (Store.blockView AsChainShape.encodeAC)) p)) := by
   classical

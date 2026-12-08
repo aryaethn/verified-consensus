@@ -29,7 +29,7 @@ theorem held_freshRoots (S : Setup) (epochOf : Nat → Nat)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
-    {c : List (FGBlock (Fintype.card V))} {s : ChainState (Fintype.card V) (PolicyApp (P _))}
+    {c : List (FGBlock (Fintype.card V))} {s : ChainState (Fintype.card V) CanonApp}
     (hr : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } c = some s)
     (hl : ParentLinked S.genesisRoot c) (hg : ∀ B ∈ c, B.root ≠ S.genesisRoot)
@@ -53,7 +53,7 @@ theorem held_marker_clocks (S : Setup) (epochOf : Nat → Nat)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     {c pre : List (FGBlock (Fintype.card V))} {M : FGBlock (Fintype.card V)}
-    {a b : ChainState (Fintype.card V) (PolicyApp epochOf)}
+    {a b : ChainState (Fintype.card V) CanonApp}
     (hM : MarkerAt { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } c pre M a b)
     (hl : ParentLinked S.genesisRoot c) (hg : ∀ B ∈ c, B.root ≠ S.genesisRoot)
@@ -124,7 +124,7 @@ theorem held_handoff_entry (S : Setup) (epochOf : Nat → Nat)
     (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     {pre mid : List (FGBlock (Fintype.card V))} {Y₁ Y₂ : FGBlock (Fintype.card V)}
-    {s₁ u w : ChainState (Fintype.card V) (PolicyApp epochOf)}
+    {s₁ u w : ChainState (Fintype.card V) CanonApp}
     (h₁ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } (pre ++ [Y₁]) = some s₁)
     (hu : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
@@ -224,7 +224,7 @@ theorem read_handoff_entry (S : Setup) (epochOf : Nat → Nat)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
     (hh : r.2.point.HonestAt v (r.2.cutTime i))
     {pre mid : List (FGBlock (Fintype.card V))} {Y₁ Y₂ : FGBlock (Fintype.card V)}
-    {s₁ u w : ChainState (Fintype.card V) (PolicyApp epochOf)}
+    {s₁ u w : ChainState (Fintype.card V) CanonApp}
     (h₁ : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
       registry := canonicalRegistry _ epochOf } (pre ++ [Y₁]) = some s₁)
     (hu : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with

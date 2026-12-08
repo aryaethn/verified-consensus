@@ -109,7 +109,7 @@ theorem accepted_of_first_match {sp : AC.ACParams} {binding : VoteBinding}
     (hfirst : ∀ q ∈ before,
       AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r) ≠
         AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf q)) :
-    AsChainShape.accepted P key pre st
+    AsChainShape.accepted epochOf key pre st
       (AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r)) =
       some ((AsChainShape.prefixThrough sp.genesisRoot root r.candidate).map (·.root)) := by
   classical
@@ -140,14 +140,14 @@ theorem selected_block_acceptance {sp : AC.ACParams} {binding : VoteBinding}
       r.test.height = p.1 ∧ r.test.previous = r.preState.cfg.previous ∧
       r.test.current = r.preState.cfg.current ∧ r.test.passed = true ∧
       r.checkpoint = some p.2 ∧
-      AsChainShape.accepted P key st
+      AsChainShape.accepted epochOf key st
         { st with consumed := st.consumed ++ AsChainShape.receipts st B }
         (AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r)) =
           some ((AsChainShape.prefixThrough sp.genesisRoot p.2 r.candidate).map (·.root)) := by
   obtain ⟨r, rs, he, hpre, _, hh, _, hp, hc, hpass, hroot⟩ :=
     selected_receipt_first st B hs htime hadmit hselect
   refine ⟨r, he ▸ List.mem_cons_self, hpre, hh, hp, hc, hpass, hroot, ?_⟩
-  refine accepted_of_first_match P key _ _ r [] rs ?_ hpass hroot ?_
+  refine accepted_of_first_match epochOf key _ _ r [] rs ?_ hpass hroot ?_
   · change (st.consumed ++ AsChainShape.receipts st B).drop st.consumed.length = _
     rw [List.drop_left, he]
     rfl
@@ -180,7 +180,7 @@ theorem selected_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
         (Store.blockView AsChainShape.encodeAC B)).fin p.1 ∧
       r.test.previous = r.preState.cfg.previous ∧ r.test.current = r.preState.cfg.current ∧
       r.test.passed = true ∧ r.checkpoint = some p.2 ∧
-      AsChainShape.accepted P key pre post
+      AsChainShape.accepted epochOf key pre post
         (AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r)) =
           some ((AsChainShape.prefixThrough sp.genesisRoot p.2 r.candidate).map (·.root)) := by
   obtain ⟨r, rs, he, hpre, hcan, hh, hv, hp, hc, hpass, hroot⟩ :=
@@ -189,7 +189,7 @@ theorem selected_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
     rw [hseg, he, List.append_assoc, List.cons_append]
   refine ⟨r, hseg' ▸ List.mem_append_right _ List.mem_cons_self,
     hcan, hpre, hh, hv, hp, hc, hpass, hroot, ?_⟩
-  refine accepted_of_first_match P key _ _ r before (rs ++ after) hseg' hpass hroot ?_
+  refine accepted_of_first_match epochOf key _ _ r before (rs ++ after) hseg' hpass hroot ?_
   intro q hq eq
   have hcan' := congrArg (fun e : Valset.TestEvent V => e.candidate) eq
   change r.candidate.map (·.root) = q.candidate.map (·.root) at hcan'
@@ -373,7 +373,7 @@ theorem finality_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
     (htime : ¬ sp.toParams.slotOf st.envelope.now < B.slot)
     (hadmit : Store.onBlock AsChainShape.encodeAC st.fg B = some next)
     {chain candidate : List (FGBlock sp.n)} {j root : Nat}
-    {s : ChainState sp.n (PolicyApp P)} {votes : Finset (Fin sp.n)}
+    {s : ChainState sp.n CanonApp} {votes : Finset (Fin sp.n)}
     (hf : FinalityEvent { sp.toParams.fg with registry := canonicalRegistry _ epochOf }
       chain j root s votes candidate)
     (hcan : candidate = (st.fg.chains (B.parent.getD sp.genesisRoot)).map
@@ -387,7 +387,7 @@ theorem finality_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
       r.test.signers = votes ∧ r.test.previous = s.cfg.previous ∧
       r.test.current = s.cfg.current ∧ r.test.passed = true ∧
       r.checkpoint = some root ∧
-      AsChainShape.accepted P key pre post
+      AsChainShape.accepted epochOf key pre post
         (AsChainShape.reindexEvent key (AsChainShape.testEvent sp epochOf r)) =
           some ((AsChainShape.prefixThrough sp.genesisRoot root candidate).map (·.root)) := by
   obtain ⟨prior, b, suffix, t, _, hc, hr, _, hbest, hvotes⟩ :=
@@ -407,7 +407,7 @@ theorem finality_batch_acceptance {sp : AC.ACParams} {binding : VoteBinding}
     rw [hstate, ← hb]
     exact hbest
   obtain ⟨r, hmem, hrc, hrp, hh, hv, hp, hq, hpass, hroot, ha⟩ :=
-    selected_batch_acceptance P key pre post st B hs htime hadmit hselect before after hseg htips
+    selected_batch_acceptance epochOf key pre post st B hs htime hadmit hselect before after hseg htips
   have hrc' := hrc.trans hcan.symm
   have hrp' := hrp.trans hstate
   refine ⟨r, hmem, hrc', hrp', hh, ?_, ?_, ?_, hpass, hroot, ?_⟩
@@ -427,10 +427,10 @@ theorem receipt_engine_acceptance {V : Type} [Fintype V] [DecidableEq V]
     (hr : r ∈ (Simulation.stateAt S epochOf run.2 hn v (k + 1)).consumed.drop
       (Simulation.stateAt S epochOf run.2 hn v k).consumed.length) :
     (AsChainShape.engineReadouts S epochOf V).acceptance run v (k + 1)
-      (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r)) =
-      AsChainShape.accepted (P _) run.2.key (Simulation.stateAt S epochOf run.2 hn v k)
+      (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ epochOf r)) =
+      AsChainShape.accepted epochOf run.2.key (Simulation.stateAt S epochOf run.2 hn v k)
         (Simulation.stateAt S epochOf run.2 hn v (k + 1))
-        (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _) r)) := by
+        (AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ epochOf r)) := by
   obtain ⟨e, he, hv⟩ := Simulation.consumed_transition_event S epochOf run.2 hn v k r hr
   simp only [Valset.EngineReadouts.acceptance, he, ite_eq_left hv]
   dsimp only [AsChainShape.engineReadouts]

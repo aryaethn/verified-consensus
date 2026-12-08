@@ -55,7 +55,7 @@ theorem authentic_request_held (S : Setup) (epochOf : Nat → Nat)
             r.2 hn v i receipt hmrc)).2.2.2.2.2.2.2.2
     obtain ⟨X, hX, rfl⟩ := mem b hbc
     refine ⟨hn, v, i, hi, hh, X, hX, ng _ hbc, ?_⟩
-    rw [← (P _).decode_approved]
+    rw [← epochOf.decode_approved]
     exact hx
   · cases ha
 

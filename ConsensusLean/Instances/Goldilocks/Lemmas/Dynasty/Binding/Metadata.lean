@@ -57,12 +57,11 @@ theorem entry_clocks {V : Type} [Fintype V] [DecidableEq V]
 an arbitrary slot-to-natural function need not have this property. -/
 theorem epoch_mono {V : Type} [Fintype V] [DecidableEq V]
     (S : Goldilocks.AsChainShape.Setup) (A : Consensus.Goldilocks.ContractAssumptions S)
-    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : DynamicContract S A) (H : DynamicPremises S A V cfg K)
-    (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports) :
-    Monotone (cfg.epochOf (Fintype.card V)).epochOf := by
+    (cfg : AsChainShape.AdapterConfig V) (K : DynamicContract S A)
+    (H : DynamicPremises S A V cfg K) :
+    Monotone cfg.epochOf := by
   intro a b hab
-  rw [H.epoch M hM a, H.epoch M hM b]
+  rw [H.epoch a, H.epoch b]
   exact Nat.div_le_div_right (Nat.mul_le_mul_left 4 hab)
 
 /-- Governing sources retain the adopted chain on every run. This identity
@@ -74,8 +73,8 @@ theorem governing_chain {V : Type} [Fintype V] [DecidableEq V]
     (hs : s ∈ (AsChainShape.interface S epochOf).governing r v i) :
     s.chain = (AsChainShape.interface S epochOf).adoptedChain r v i := by
   classical
-  change s ∈ AsChainShape.governing S _ r v i at hs
-  unfold AsChainShape.governing at hs
+  change s ∈ AsChainShape.governingAt S _ r.1 r.2.key (r.2.stateBefore i v).st at hs
+  unfold AsChainShape.governingAt at hs
   split at hs
   · obtain ⟨p, _, rfl⟩ := hs
     simp only [AsChainShape.reindexSource, AsChainShape.source]

@@ -236,7 +236,6 @@ theorem read_transactions_all (S : Setup) (epochOf : Nat → Nat)
   dsimp only [Function.comp_def]
   rw [headerOf_eq]
   simp only [AsChainShape.decoder, dite_eq_left hn, he, Option.map_some, Option.getD_some]
-  exact (P _).decode_approved X.input |>.symm
 
 /-- The unmodified read-binding text is true on all valid unexcused runs. -/
 theorem read_binding_clean (S : Setup) (epochOf : Nat → Nat)
@@ -313,15 +312,14 @@ theorem path_binding_clean (S : Setup) (epochOf : Nat → Nat)
 all readers on valid clean runs. -/
 theorem read_actual_blocks {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V)
-    (M : Valset.Policy (Valset.Slot V))
     (r : (WSys (AsChainShape.goldilocks S
       cfg.epochOf) V).Run)
     (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length) :
     ∀ root ∈ (AsChainShape.interface S cfg.epochOf).readChain r g v i,
-      (AsChainShape.execution S cfg M).actualBlock r root := by
+      (AsChainShape.execution S cfg).actualBlock r root := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let P := fun n => cfg.epochOf
+  let epochOf := cfg.epochOf
   obtain ⟨B, _, _, hroots⟩ := read_stored S epochOf r hn g v i
   change ∀ root ∈ AsChainShape.readChain S epochOf r g v i, _
   rw [hroots]
@@ -342,17 +340,15 @@ theorem read_parent_links (S : Setup) (epochOf : Nat → Nat)
         ((AsChainShape.interface S epochOf).readChain r g v i).tail,
       (AsChainShape.decoder S epochOf r).parent pair.2 = pair.1 := by
   have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨v⟩
-  let Q := fun n => epochOf
-  obtain ⟨B, _, _, hroots⟩ := read_stored S Q r hn g v i
-  have hs := Simulation.engine_reachable S Q r.2 hn v i
+  obtain ⟨B, _, _, hroots⟩ := read_stored S epochOf r hn g v i
+  have hs := Simulation.engine_reachable S epochOf r.2 hn v i
   have hl := Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked hs B.root)
   let chain := (((r.2.stateBefore i v).st.1 hn).fg.chains B.root).map
     (Store.blockView AsChainShape.encodeAC)
   have hp : ∀ b ∈ chain, (AsChainShape.decoder S epochOf r).parent b.root = b.parent := by
     intro b hb
     obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hb
-    have he := heldBlock_chain S Q r hn hv hcol v i hi B.root hX
-    dsimp only [Q] at he
+    have he := heldBlock_chain S epochOf r hn hv hcol v i hi B.root hX
     simp only [AsChainShape.decoder, dite_eq_left hn, Store.blockView, Block.fgView,
       he, Option.bind_some]
   have aux : ∀ (c : List (FGBlock (Fintype.card V))) (root : Nat),
@@ -372,8 +368,8 @@ theorem read_parent_links (S : Setup) (epochOf : Nat → Nat)
         rcases hpair with rfl | hm
         · exact (hp Y (by simp)).trans hl.2.1
         · exact ih X.root hl.2 (fun b hb => hp b (by simp [hb])) pair hm
-  change ∀ pair ∈ (AsChainShape.readChain S Q r g v i).zip
-    (AsChainShape.readChain S Q r g v i).tail, _
+  change ∀ pair ∈ (AsChainShape.readChain S epochOf r g v i).zip
+    (AsChainShape.readChain S epochOf r g v i).tail, _
   rw [hroots]
   have he : chain.map (·.root) =
       (((r.2.stateBefore i v).st.1 hn).fg.chains B.root).map (·.root) := by

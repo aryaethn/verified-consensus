@@ -6,10 +6,10 @@ namespace Consensus.Goldilocks.Dynasty.Binding
 open Consensus
 
 theorem transition_app_fields (gp : FG.FGParams) (epochOf : Nat → Nat)
-    {s t : ChainState gp.n (PolicyApp P)} {B : FGBlock gp.n}
+    {s t : ChainState gp.n CanonApp} {B : FGBlock gp.n}
     (ht : stateTransition ⟨gp, canonicalRegistry _ epochOf⟩ s B = some t) :
-    t.cfg.app.epoch = P.epochOf B.slot ∧
-      t.cfg.app.finalizedEpoch = P.epochOf (t.cfg.app.slots t.F) ∧
+    t.cfg.app.epoch = epochOf B.slot ∧
+      t.cfg.app.finalizedEpoch = epochOf (t.cfg.app.slots t.F) ∧
       t.cfg.app.slots = Function.update s.cfg.app.slots B.root B.slot := by
   obtain ⟨_, rfl⟩ := (stateTransition_eq_some _).mp ht
   dsimp only
@@ -17,7 +17,7 @@ theorem transition_app_fields (gp : FG.FGParams) (epochOf : Nat → Nat)
   split <;> exact ⟨rfl, rfl, rfl⟩
 
 theorem replay_app_slots (gp : FG.FGParams) (epochOf : Nat → Nat)
-    {chain : List (FGBlock gp.n)} {s : ChainState gp.n (PolicyApp P)}
+    {chain : List (FGBlock gp.n)} {s : ChainState gp.n CanonApp}
     (hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ chain = some s)
     (unique : ∀ B ∈ chain, ∀ C ∈ chain, B.root = C.root → B = C)
     (ng : ∀ B ∈ chain, B.root ≠ gp.genesis) :
@@ -34,7 +34,7 @@ theorem replay_app_slots (gp : FG.FGParams) (epochOf : Nat → Nat)
     have old := ih (fun X hX Y hY =>
       hu X (List.mem_append_left _ hX) Y (List.mem_append_left _ hY))
       (fun X hX => hn X (List.mem_append_left _ hX))
-    rw [(transition_app_fields gp P ht).2.2]
+    rw [(transition_app_fields gp epochOf ht).2.2]
     refine ⟨?_, ?_⟩
     · rw [Function.update_of_ne (Ne.symm (hn B (by simp)))]
       exact old.1
@@ -53,13 +53,13 @@ theorem replay_app_slots (gp : FG.FGParams) (epochOf : Nat → Nat)
 set_option backward.isDefEq.respectTransparency false in
 theorem replay_app_epoch (gp : FG.FGParams) (epochOf : Nat → Nat)
     {pre : List (FGBlock gp.n)} {B : FGBlock gp.n}
-    {s : ChainState gp.n (PolicyApp P)}
+    {s : ChainState gp.n CanonApp}
     (hr : replay ⟨gp, canonicalRegistry _ epochOf⟩ (pre ++ [B]) = some s) :
-    s.cfg.app.epoch = P.epochOf B.slot ∧
-      s.cfg.app.finalizedEpoch = P.epochOf (s.cfg.app.slots s.F) := by
+    s.cfg.app.epoch = epochOf B.slot ∧
+      s.cfg.app.finalizedEpoch = epochOf (s.cfg.app.slots s.F) := by
   rw [replay_append, Option.bind_eq_some_iff] at hr
   obtain ⟨t, _, ht⟩ := hr
-  exact ⟨(transition_app_fields gp P ht).1, (transition_app_fields gp P ht).2.1⟩
+  exact ⟨(transition_app_fields gp epochOf ht).1, (transition_app_fields gp epochOf ht).2.1⟩
 
 def RootLinked (parent : Nat → Nat) : Nat → List Nat → Prop
   | _, [] => True
@@ -154,7 +154,7 @@ theorem actual_chain_exact {V : Type} [Fintype V] [DecidableEq V]
         (·.root) := by
   classical
   obtain ⟨hn, hb, hng⟩ := hb
-  let P := fun n => cfg.epochOf
+  let epochOf := cfg.epochOf
   obtain ⟨B, he⟩ := Option.isSome_iff_exists.mp hb
   have hex : (AsChainShape.firstHolder S epochOf r hn root).isSome := by
     unfold AsChainShape.heldBlock at he
@@ -245,12 +245,12 @@ theorem finalized_prefix_exact {V : Type} [Fintype V] [DecidableEq V]
     (AsChainShape.execution S cfg M).finalizedPrefix r root <+: candidate := by
   obtain ⟨hn, ik, hik, rfl⟩ := actual_chain_exact S cfg M r hv hcol root hb
     candidate hlast ha hp hg
-  let P := fun n => cfg.epochOf
+  let epochOf := cfg.epochOf
   change AsChainShape.finalizedPrefix S epochOf r root <+: _
   have hik' : AsChainShape.firstHolder S epochOf r hn root = some ik := hik
   simp only [AsChainShape.finalizedPrefix, dite_eq_left hn, hik']
   have aux : ∀ (c : List (FGBlock (Fintype.card V)))
-      (o : Option (ChainState (Fintype.card V) (PolicyApp (P (Fintype.card V))))),
+      (o : Option (ChainState (Fintype.card V) CanonApp)),
       ((o.map fun s => (AsChainShape.prefixThrough S.genesisRoot s.F c).map
         (·.root)).getD []) <+: c.map (·.root) := by
     intro c o
@@ -306,17 +306,16 @@ theorem stamp_exact {V : Type} [Fintype V] [DecidableEq V]
         ((AsChainShape.execution S cfg M).finalizedSlot r root) := by
   classical
   obtain ⟨hn, held, ng⟩ := hb
-  let P := cfg.epochOf
-  let Q := fun n => epochOf
-  change (AsChainShape.heldBlock S Q r hn root).isSome at held
+  let epochOf := cfg.epochOf
+  change (AsChainShape.heldBlock S epochOf r hn root).isSome at held
   unfold AsChainShape.heldBlock at held
-  cases he : AsChainShape.firstHolder S Q r hn root with
+  cases he : AsChainShape.firstHolder S epochOf r hn root with
   | none => simp [he] at held
   | some ik =>
-    obtain ⟨hi, hh, held⟩ := firstHolder_facts S Q r hn root ik he
+    obtain ⟨hi, hh, held⟩ := firstHolder_facts S epochOf r hn root ik he
     obtain ⟨B, hB⟩ := Option.isSome_iff_exists.mp held
     let st := ((r.2.stateBefore ik.1 (r.2.key ik.2)).st.1 hn).fg
-    have hs := Simulation.engine_reachable S Q r.2 hn (r.2.key ik.2) ik.1
+    have hs := Simulation.engine_reachable S epochOf r.2 hn (r.2.key ik.2) ik.1
     have br := Store.root_eq_key hs hB
     have bm : B ∈ st.toStore.tree := by change _ = _; rwa [br]
     let chain := (st.chains root).map (Store.blockView AsChainShape.encodeAC)
@@ -344,18 +343,18 @@ theorem stamp_exact {V : Type} [Fintype V] [DecidableEq V]
       epochOf (by rw [← endeq]; exact rep)
     simp only [AsChainShape.decoder, dite_eq_left hn] at marker
     dsimp only [Params.fg] at marker rep epochs ⊢
-    dsimp only [Q, P] at he
+    dsimp only [epochOf] at he
     rw [he, Option.bind_some] at marker
-    dsimp only [chain, st, P] at rep
+    dsimp only [chain, st, epochOf] at rep
     rw [rep] at marker
     cases hp : replay { (S.params (Model.pubOf r.1) hn).toParams.fg with
         registry := canonicalRegistry _ epochOf } chain.dropLast with
     | none =>
-      dsimp only [Params.fg, chain, st, P] at hp
+      dsimp only [Params.fg, chain, st, epochOf] at hp
       simp only [hp] at marker
       cases marker
     | some a =>
-      dsimp only [Params.fg, chain, st, P] at hp
+      dsimp only [Params.fg, chain, st, epochOf] at hp
       rw [hp] at marker
       dsimp only at marker
       split at marker
@@ -408,14 +407,14 @@ theorem stamp_exact {V : Type} [Fintype V] [DecidableEq V]
               rw [(decoder_fields S epochOf r hn hv hcol _ _ hi hh
                 (Store.chains_mem hs root Y hy)).2.1]
               exact (clocks.2 _ (List.mem_map.mpr ⟨Y, hy, rfl⟩)).symm
-          change f = (P _).epochOf ((AsChainShape.decoder S epochOf r).slot
-            ((AsChainShape.finalizedPrefix S Q r root).getLastD S.genesisRoot))
+          change f = epochOf ((AsChainShape.decoder S epochOf r).slot
+            ((AsChainShape.finalizedPrefix S epochOf r root).getLastD S.genesisRoot))
           simp only [AsChainShape.finalizedPrefix, dite_eq_left hn]
-          dsimp only [Q, P, Params.fg]
+          dsimp only [epochOf, Params.fg]
           rw [he]
           dsimp only
           rw [rep]
-          change f = (P _).epochOf ((AsChainShape.decoder S epochOf r).slot
+          change f = epochOf ((AsChainShape.decoder S epochOf r).slot
             (((AsChainShape.prefixThrough S.genesisRoot (st.chainState root).F chain).map
               (·.root)).getLastD S.genesisRoot))
           rw [last, slot]

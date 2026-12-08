@@ -48,7 +48,7 @@ which is at most the cut time; its epoch is the policy epoch of `s`; and a hando
 epoch is at most its epoch. -/
 theorem read_entry_stamp (S : Setup) (epochOf : Nat → Nat)
     {V : Type} [Fintype V] [DecidableEq V]
-    (hm : Monotone (P (Fintype.card V)).epochOf)
+    (hm : Monotone epochOf)
     (r : (WSys (AsChainShape.goldilocks S epochOf) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : r.2.ExecutionValid) (hcol : ¬ r.2.HashCollision)
     (g : Out) (v : V) (i : Nat) (hi : i ≤ r.2.events.length)
@@ -60,7 +60,7 @@ theorem read_entry_stamp (S : Setup) (epochOf : Nat → Nat)
           ((AsChainShape.interface S epochOf).readChain r g v i) pre.length =
         (S.params (Model.pubOf r.1) hn).toParams.slotTime s ∧
       (S.params (Model.pubOf r.1) hn).toParams.slotTime s ≤ r.2.cutTime i ∧
-      e.epoch = (P (Fintype.card V)).epochOf s ∧
+      e.epoch = epochOf s ∧
       (match e with | .handoff t f => f ≤ t | _ => True) := by
   classical
   let D := AsChainShape.decoder S epochOf r
