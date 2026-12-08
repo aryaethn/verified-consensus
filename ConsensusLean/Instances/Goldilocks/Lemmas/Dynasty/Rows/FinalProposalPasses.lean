@@ -37,10 +37,12 @@ variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [Decidab
   {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)}
 
 set_option backward.isDefEq.respectTransparency false in
-/-- A high self-naming left entry of a bounded honest reader is compatible with
-every bounded high origin. Inside the deep quarantine the entry is below the
-signer's high origin (R1); after it, below a healed member of the cover (S1). -/
-private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+/-- **A high self-naming left entry compares with a target compatible with the earlier
+writes**: with every high origin written before the reader's cut and, under the cover, every
+healed member below a result or optimistic write of label at most the reader's slot made before
+the cut. Inside the deep quarantine the entry is below the signer's high origin (R1); after it,
+below a healed member of the cover (S1). -/
+theorem final_entry_compatible_before (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -56,14 +58,18 @@ private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
     {O : Blk Q.params}
     (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
-      Q.trace.time r ≤ t → Compatible (Q.trace.HonestBlocksAt
+      r < k → Compatible (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' O)
     (hO2 : Healing.Growing.HighSourceCover Q.trace
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline →
+      ∀ C l (x : Fin (Fintype.card V)) w O' OV, w < k →
+      Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time w) →
       Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
-        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
-      s ≤ Q.params.slot t →
+        (Healing.Growing.healedOriginFloor Q.params a) C l (Q.trace.time w) →
+      (AC.ResultAt Q.trace.projAC x w l O' OV ∨ AC.OptimisticLockAt Q.trace.projAC x w l O' OV) →
+      Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O' →
+      l ≤ Q.params.slot t →
       Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O) :
     Compatible (Q.trace.HonestBlocksAt
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E O := by
@@ -97,8 +103,7 @@ private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
       Generic.selected_left_entry_origin_of_rows_geometry Gall srcAll pairing hrun hU
         hac.localRun hac.vstart ht (htb.trans hbh) hle hy hz0 (hzd.trans hbh) hsnap hqt
         hE hET hEh ⟨X, hX, att, ha, havz, hah, haT⟩
-    have hr't := hle r' (hr'd.trans hdk)
-    exact Compose.Growing.compatible_of_anc_left hU hEO' (hO1 _ _ _ _ ho' hr't)
+    exact Compose.Growing.compatible_of_anc_left hU hEO' (hO1 _ _ _ _ ho' (hr'd.trans hdk))
   · have hq' := hqt
     simp only [Healing.Growing.ResetPremisesUpTo.InQuarantine, not_forall] at hq'
     obtain ⟨D, hD, hDt⟩ := hq'
@@ -113,7 +118,7 @@ private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
       have : (0 : Time) ≤ 4 * D * Q.params.Δ := by positivity
       linarith [not_le.mp hDt]
     obtain ⟨m, hmk, -, k', hk'm, -, D', ⟨q, hqk', hD', hD'T⟩, w, hwk', C, l', O', OV, hC,
-        ⟨zw, -, -, hwit⟩, hD'C, -⟩ :=
+        ⟨zw, -, hzw, hwit⟩, hD'C, hCO'⟩ :=
       native_high_row_member S (cfg.policies M) Q.run Q.hn Q.valid Q.noCollision
         Q.observationBudget.1 Q.gst _ _ _ _ _ _ hrun pairing _ hac.localRun hac.vstart a
         (Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.params.Δ) t c ht (htb.trans hbh)
@@ -139,13 +144,48 @@ private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
     have hst : Q.params.slot (Q.trace.time w) ≤ Q.params.slot t :=
       AC.slot_mono Q.params (hrun.time_nonneg w) hwt
     exact Compose.Growing.compatible_of_anc_left hU (hED'.trans hD'C)
-      (hO2 hc C l' (hC.mono (hwt.trans htb)) (by omega))
+      (hO2 hc C l' zw w O' OV (by omega) hzw hC hwit hCO' (by omega))
 
 set_option backward.isDefEq.respectTransparency false in
-/-- The finalized cache of a bounded honest reader compares with a target that is
-compatible with every bounded high origin and healed member: a high cache is below the
-justified entry; a low cache is below the target by `hlow`. -/
-theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+/-- A high self-naming left entry of a bounded honest reader is compatible with
+every bounded high origin: `final_entry_compatible_before` with time-bounded writes. -/
+private theorem final_entry_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {y : Fin (Fintype.card V)} {k : Nat} {t : Time} (ht : 0 ≤ t) (htb : t ≤ Q.deadline)
+    (hle : ∀ q < k, Q.trace.time q ≤ t) (hy : Q.run.2.key y ∉ Q.run.2.faultyAt t)
+    {E W : Blk Q.params} (hE : E ∈ (Q.trace.state y k).fg.tree)
+    (hW : W ∈ (Q.trace.state y k).fg.tree) (hEW : (Q.trace.state y k).fg.Anc E W)
+    (hET : ((Q.trace.state y k).fg.σ E.root).Th = E.root)
+    (hEh : Healing.Growing.HZ Q.trace
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst + 1 ≤
+        ((Q.trace.state y k).fg.σ E.root).h)
+    (hlt : ((Q.trace.state y k).fg.σ E.root).h < ((Q.trace.state y k).fg.σ W.root).h)
+    {O : Blk Q.params}
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ t → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' O)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      s ≤ Q.params.slot t →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O) :
+    Compatible (Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) E O :=
+  final_entry_compatible_before Q hcover ht htb hle hy hE hW hEW hET hEh hlt
+    (fun z r l O' ho hr => hO1 z r l O' ho (hle r hr))
+    fun hc C l _ w _ _ hw _ hC _ _ hl => hO2 hc C l (hC.mono ((hle w hw).trans htb)) hl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The finalized cache compares with a target compatible with the earlier writes**: with
+every high origin written before the reader's cut and, under the cover, every healed member
+below a result or optimistic write before the cut of label at most the cut's slot. A high cache
+is below the justified entry; a low cache is below the target by `hlow`. -/
+theorem final_finalized_compatible_before (Q : FinalQueryAt S A V cfg M) {a : Time}
     (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
       Healing.Growing.HighSourceCover Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
@@ -155,14 +195,18 @@ theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
     {O : Blk Q.params}
     (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
-      Q.trace.time r ≤ Q.trace.time c → Compatible (Q.trace.HonestBlocksAt
+      r < c → Compatible (Q.trace.HonestBlocksAt
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' O)
     (hO2 : Healing.Growing.HighSourceCover Q.trace
-        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline →
+      ∀ C l (x : Fin (Fintype.card V)) w O' OV, w < c →
+      Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time w) →
       Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
         (Healing.Growing.healedLockFloor Q.params a)
-        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
-      s ≤ Q.params.slot (Q.trace.time c) →
+        (Healing.Growing.healedOriginFloor Q.params a) C l (Q.trace.time w) →
+      (AC.ResultAt Q.trace.projAC x w l O' OV ∨ AC.OptimisticLockAt Q.trace.projAC x w l O' OV) →
+      Anc (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O' →
+      l ≤ Q.params.slot (Q.trace.time c) →
       Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O)
     (hlow : (Q.trace.state z c).fg.hj ≤ Healing.Growing.HZ Q.trace
         (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst →
@@ -195,9 +239,45 @@ theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
     obtain rfl : X = (Q.trace.state z c).fg.J := hU.1 (hsub hX) (hsub hJm) (hXr.trans hCJ)
     have hCh := (Gall.chain z c _ ht hcb' hle hz C hC).2.1
     exact Compose.Growing.compatible_of_anc_left hU (hFJ.mono hsub)
-      (final_entry_compatible Q hcover ht hcb hle hz hJm hC hXC hJT (by omega)
+      (final_entry_compatible_before Q hcover ht hcb hle hz hJm hC hXC hJT (by omega)
         (by omega) hO1 hO2)
   · exact Or.inl (hlow (by omega))
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The finalized cache of a bounded honest reader compares with a target that is
+compatible with every bounded high origin and healed member: `final_finalized_compatible_before`
+with time-bounded writes. -/
+theorem final_finalized_compatible (Q : FinalQueryAt S A V cfg M) {a : Time}
+    (hcover : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst Q.deadline ∨
+      Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline)
+    {z : Fin (Fintype.card V)} {c : Nat}
+    (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time c))
+    (hcb : Q.trace.time c ≤ Q.deadline)
+    {O : Blk Q.params}
+    (hO1 : ∀ z r l O', Healing.Growing.HighOrigin Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst z r l O' →
+      Q.trace.time r ≤ Q.trace.time c → Compatible (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) O' O)
+    (hO2 : Healing.Growing.HighSourceCover Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst a Q.deadline → ∀ C s,
+      Compose.Growing.HealedOrigin Q.trace (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst
+        (Healing.Growing.healedLockFloor Q.params a)
+        (Healing.Growing.healedOriginFloor Q.params a) C s Q.deadline →
+      s ≤ Q.params.slot (Q.trace.time c) →
+      Compatible (Q.trace.HonestBlocksAt (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) C O)
+    (hlow : (Q.trace.state z c).fg.hj ≤ Healing.Growing.HZ Q.trace
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.gst →
+      Anc (Q.trace.HonestBlocksAt
+        (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z c).fg.F O) :
+    Compatible (Q.trace.HonestBlocksAt
+      (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})) (Q.trace.state z c).fg.F O :=
+  final_finalized_compatible_before Q hcover hz hcb
+    (fun z r l O' ho hr => hO1 z r l O' ho (Simulation.projectedTrace_time_mono S
+      (fun n => (cfg.policies M n).toFGPolicy) Q.run.2 Q.hn Q.valid hr.le))
+    (fun hc C l _ _ _ _ hw _ hC _ _ hl => hO2 hc C l
+      (hC.mono ((Simulation.projectedTrace_time_mono S (fun n => (cfg.policies M n).toFGPolicy)
+        Q.run.2 Q.hn Q.valid hw.le).trans hcb)) hl) hlow
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **Store-level viability of a held high target.** At a bounded honest cut, a held high target

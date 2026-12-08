@@ -364,6 +364,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPropos
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalProposalStart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReaderSource
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRegime
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalKernel
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalRenewalSupply
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportBridge
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalReportCover
@@ -973,6 +974,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Heal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.RecordGeometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.RecordRead
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.RecordWriters
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.RenewalEscape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.RepairDefs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.ReportCover
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.ReportCoverDelayed

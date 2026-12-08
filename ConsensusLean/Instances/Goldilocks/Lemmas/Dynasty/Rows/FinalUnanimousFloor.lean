@@ -89,7 +89,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- A bounded honest result (with `D` below its block) or optimistic write of label `s`, after
 `c_z`, has an actual honest supporter voting at slot `s` by the deadline whose vote extends
 `D`. -/
-private theorem final_slot_source_supporter (Q : FinalQueryAt S A V cfg M)
+theorem final_slot_source_supporter (Q : FinalQueryAt S A V cfg M)
     {s : Nat} {x : Fin (Fintype.card V)} {r : Nat} {D : Blk Q.params}
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time r))
     (hrb : Q.trace.time r ≤ Q.deadline)
@@ -175,7 +175,7 @@ private theorem final_same_slot_below_unanimous (Q : FinalQueryAt S A V cfg M)
 set_option backward.isDefEq.respectTransparency false in
 /-- An honest fast or slow lock write of block `D` is an optimistic write of `D`, or a result
 whose block is above `D`. -/
-private theorem final_lock_same_slot_source (Q : FinalQueryAt S A V cfg M)
+theorem final_lock_same_slot_source (Q : FinalQueryAt S A V cfg M)
     {x : Fin (Fintype.card V)} {r u : Nat} {D : Blk Q.params}
     (hx : Q.run.2.key x ∉ Q.run.2.faultyAt (Q.trace.time r))
     (hlock : (∃ CV, AC.FastLockAt Q.trace.projAC x r u D CV) ∨
