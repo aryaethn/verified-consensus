@@ -14,6 +14,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.CountedVoter
 
 public section
 
@@ -50,28 +51,6 @@ theorem vote_of_awake_joined_at_with {y : Fin sp.n} {s : Nat}
   simpa only [hVoteAt_iff, and_assoc] using
     Generic.selected_vote_of_awake_joined D.hrun.toLocalRun D.calendar D.acRun hy
       (fun i hi => (D.facts.hGate _ hd y hy i hi s).mpr hyK) hw hj
-
-omit D in
-private theorem selected_exists_counted {X : Fin sp.n} {i₀ s : Nat}
-    {C : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (Vote sp.n)}
-    (hR : AC.ResultAt tr.projAC X i₀ s C CV) {T Q : Set (Fin sp.n)}
-    (hT : T ⊆ AC.voters {v | v ∈ (tr.projAC.state X i₀).pool s})
-    (hQT : Q.ncard < T.ncard) : ∃ v ∈ CV, v.val ∈ T ∨ v.val ∉ Q := by
-  by_contra hno
-  push Not at hno
-  have hmaj := AC.result_majority hR
-  obtain ⟨ℓ, -, -, hCV⟩ := hR
-  have hSV : {w | ∃ v ∈ CV, v.val = w} ⊆ AC.voters {v | v ∈ (tr.projAC.state X i₀).pool s} := by
-    rintro w ⟨v, hv, rfl⟩
-    rw [hCV] at hv
-    exact ⟨v, hv.1, rfl⟩
-  have hdisj : Disjoint T {w | ∃ v ∈ CV, v.val = w} :=
-    Set.disjoint_left.2 fun w hwT ⟨v, hv, hvw⟩ => (hno v hv).1 (hvw ▸ hwT)
-  have h1 := Set.ncard_union_eq hdisj
-  have h2 := Set.ncard_le_ncard (Set.union_subset hT hSV)
-  have h3 : {w | ∃ v ∈ CV, v.val = w}.ncard ≤ Q.ncard :=
-    Set.ncard_le_ncard fun w ⟨v, hv, hvw⟩ => hvw ▸ (hno v hv).2
-  omega
 
 private theorem selected_counted_honest {y : Fin sp.n} {k m : Nat}
     (hy : y ∈ H (tr.time k)) {C : AC.Blk sp.n (List (FG.Att sp.n))}
@@ -276,7 +255,7 @@ theorem OutageVoteInvWith.result_compatible_at_with {i : Nat} (hinv : OutageVote
         AC.voters {v | v ∈ (tr.projAC.state y k).pool m} := by
       rintro x ⟨hxK, hx, hw, hj⟩
       exact selected_voter_early D hy hu (hmeq ▸ hj₀.1) hx hxK hw hj
-    obtain ⟨v, hv, hvT⟩ := selected_exists_counted hR hT hslot
+    obtain ⟨v, hv, hvT⟩ := Compose.exists_counted_of_participants hR hT hslot
     have hvH : v.val ∈ H (tr.time k) :=
       hvT.elim (fun h => h.2.1) fun h => not_not.mp fun hn => h ⟨hmemCV v hv, hn⟩
     refine finish v hv hvH fun j hj e hve he hs => ?_
@@ -302,7 +281,7 @@ theorem OutageVoteInvWith.result_compatible_at_with {i : Nat} (hinv : OutageVote
       exact selected_voter_of_ready D hy hu hm
         (D.hrun.antitone (D.hzc _ (by linarith [ts_le_ts (sp := sp) hmK]) hcm) (D.hA₀ hx))
         hxK haw hjn
-    obtain ⟨v, hv, hvT⟩ := selected_exists_counted hR hT
+    obtain ⟨v, hv, hvT⟩ := Compose.exists_counted_of_participants hR hT
       (D.hopponentsK m (by omega) hmK
         ⟨y, k, hy, hcallk, by rw [ht]; linarith⟩)
     have hvz : v.val ∈ H D.z := by
@@ -319,7 +298,7 @@ theorem OutageVoteInvWith.result_compatible_at_with {i : Nat} (hinv : OutageVote
         AC.voters {v | v ∈ (tr.projAC.state y k).pool m} := by
       rintro x ⟨hxK, hx, hw, hj⟩
       exact selected_voter_of_ready D hy hu hm (D.hrun.antitone (by rw [ht]; linarith) hx) hxK hw hj
-    obtain ⟨v, hv, hvT⟩ := selected_exists_counted hR hT hslot
+    obtain ⟨v, hv, hvT⟩ := Compose.exists_counted_of_participants hR hT hslot
     have hvH : v.val ∈ H (tr.time k) :=
       hvT.elim (fun h => h.2.1) fun h => not_not.mp fun hn => h ⟨hmemCV v hv, hn⟩
     exact finish v hv hvH fun j hj e hve he hs => hinv.late v.val j (by omega) e hve (by omega)
@@ -355,7 +334,7 @@ theorem result_extending_vote_at_with {y : Fin sp.n} {k m : Nat}
       exact selected_voter_early D hy hu hmb hx hxK hw hj
     · exact selected_voter_of_ready D hy hu hm (D.hrun.antitone (by rw [ht]; linarith) hx)
         hxK hw hj
-  obtain ⟨v, hv, hvT⟩ := selected_exists_counted hR hT hslot
+  obtain ⟨v, hv, hvT⟩ := Compose.exists_counted_of_participants hR hT hslot
   have hvH : v.val ∈ H (tr.time k) :=
     hvT.elim (fun h => h.2.1) fun h => not_not.mp fun hn => h ⟨hmemCV v hv, hn⟩
   obtain ⟨j, hj, e, hve, rfl, hvs, R, hRU, hRr, hCR⟩ :=
