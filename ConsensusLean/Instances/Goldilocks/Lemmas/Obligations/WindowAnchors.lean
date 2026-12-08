@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.WindowEntry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.Healed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.OperationalReports
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Rows
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchors
 
 public section
 
@@ -26,26 +27,7 @@ theorem first_crossing_of_anc (hr : st.Reachable acp₀) {A B : NodeBlock P ACP}
     (hAB : st.Anc A B) (hh : (st.σ A.root).h < (st.σ B.root).h) :
     ∃ X ∈ st.tree, st.Anc A X ∧ st.Anc X B ∧ (st.σ X.root).h = (st.σ A.root).h + 1 ∧
       (st.σ X.root).Th = X.root := by
-  suffices key : (st.σ A.root).h ≤ (st.σ B.root).h ∧ ((st.σ A.root).h < (st.σ B.root).h →
-      ∃ X ∈ st.tree, st.Anc A X ∧ st.Anc X B ∧ (st.σ X.root).h = (st.σ A.root).h + 1 ∧
-        (st.σ X.root).Th = X.root) from key.2 hh
-  clear hh
-  induction hAB with
-  | refl => exact ⟨le_rfl, fun h => absurd h (lt_irrefl _)⟩
-  | @tail W W' hAW hWW' ih =>
-    obtain ⟨hle, ih⟩ := ih
-    obtain ⟨hW, hW', hp⟩ := hWW'
-    obtain ⟨-, -, -, ht⟩ := Healing.Store.step_σ hr hW' hp
-    have hst : st.Anc W W' := .single ⟨hW, hW', hp⟩
-    rcases P.fg.stateTransition_ThSlot ht with ⟨e, -, -⟩ | ⟨e, -, eT⟩
-    · refine ⟨e ▸ hle, fun hlt => ?_⟩
-      obtain ⟨X, hX, hAX, hXW, h1, h2⟩ := ih (e ▸ hlt)
-      exact ⟨X, hX, hAX, hXW.trans hst, h1, h2⟩
-    · refine ⟨by omega, fun hlt => ?_⟩
-      rcases Nat.lt_or_ge (st.σ A.root).h (st.σ W.root).h with hl | hl
-      · obtain ⟨X, hX, hAX, hXW, h1, h2⟩ := ih hl
-        exact ⟨X, hX, hAX, hXW.trans hst, h1, h2⟩
-      · exact ⟨W', hW', hAW.trans hst, Relation.ReflTransGen.refl, by omega, eT⟩
+  exact Consensus.ProtocolBlocks.first_crossing_of_anc hr hAB hh
 
 /-- **The entry block of a self entry.** If `X` is its own entry block and `B₀ ⪯ X`, then
 `B₀ ⪯ T` for every held `T` of root `σ[X].Th` (roots of held blocks are unique). This is the
@@ -53,9 +35,7 @@ premise `hB₀` of `finalized_covers_of_window''`. -/
 theorem entry_anc_of_self (hr : st.Reachable acp₀) {B₀ X : NodeBlock P ACP} (hX : X ∈ st.tree)
     (hXT : (st.σ X.root).Th = X.root) (hB : st.Anc B₀ X) :
     ∀ T ∈ st.tree, T.root = (st.σ X.root).Th → st.Anc B₀ T := by
-  intro T hT he
-  obtain rfl : T = X := (accepted_tree P ACP acp₀ st hr).2.1.1 hT hX (he.trans hXT)
-  exact hB
+  exact Consensus.ProtocolBlocks.entry_anc_of_self hr hX hXT hB
 
 end Store
 

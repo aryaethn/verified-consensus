@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Record
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Rows
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinPair
 
 public section
 
@@ -35,36 +36,12 @@ is `⊥` while `σ` has its previous height justified. -/
 
 namespace Consensus.Goldilocks.Healing
 
-/-- One accepted block that keeps the height keeps `J` and `h_j`. -/
-private theorem step_J_of_h {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n}
-    {B : FG.FGBlock gp.n} (h : gp.stateTransition σ B = some σ') (hh : σ'.h = σ.h) :
-    σ'.J = σ.J ∧ σ'.hj = σ.hj := by
-  obtain ⟨-, rfl⟩ := gp.stateTransition_eq_some.1 h
-  obtain ⟨f, p, t, he⟩ := FG.ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
-  rw [he] at hh ⊢
-  dsimp only at hh ⊢
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t }
-  rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he'] at hh ⊢
-  · simp [FG.ChainState.advance] at hh
-  · simp [FG.ChainState.advance] at hh
-  · exact ⟨rfl, rfl⟩
-
 /-- **Along ancestry at one height, `J` and `h_j` stay.** -/
 theorem J_hj_eq_of_anc {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) {A W : NodeBlock P ACP} (h : st.Anc A W)
     (hh : (st.σ W.root).h = (st.σ A.root).h) :
     (st.σ W.root).J = (st.σ A.root).J ∧ (st.σ W.root).hj = (st.σ A.root).hj := by
-  induction h with
-  | refl => exact ⟨rfl, rfl⟩
-  | tail hAY hYW ih =>
-    obtain ⟨-, -, -, ht⟩ := Store.step_σ hr hYW.2.1 hYW.2.2
-    have h₁ := h_le_of_store_anc hr hAY
-    rcases stateTransition_bits ht with ⟨hh', -⟩ | ⟨hh', -⟩
-    · obtain ⟨hJ, hj⟩ := step_J_of_h ht hh'
-      rw [hJ, hj]
-      exact ih (by omega)
-    · omega
+  exact Consensus.ProtocolBlocks.J_hj_eq_of_anc hr h hh
 
 /-- **The entry block of a held block** has its height, entry, `J` and `h_j`. -/
 theorem entry_J_hj {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
@@ -72,9 +49,7 @@ theorem entry_J_hj {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     ∃ E ∈ st.tree, E.root = (st.σ W.root).Th ∧ st.Anc E W ∧
       (st.σ E.root).h = (st.σ W.root).h ∧ (st.σ E.root).Th = (st.σ W.root).Th ∧
       (st.σ E.root).J = (st.σ W.root).J ∧ (st.σ E.root).hj = (st.σ W.root).hj := by
-  obtain ⟨⟨E, hE, hEr, hEW, hEh, hET⟩, -⟩ := Store.entry_state_of_source _ _ _ _ hr _ hW
-  obtain ⟨hJ, hj⟩ := J_hj_eq_of_anc hr hEW hEh.symm
-  exact ⟨E, hE, hEr, hEW, hEh, hET, hJ.symm, hj.symm⟩
+  exact Consensus.ProtocolBlocks.entry_J_hj hr hW
 
 end Consensus.Goldilocks.Healing
 
