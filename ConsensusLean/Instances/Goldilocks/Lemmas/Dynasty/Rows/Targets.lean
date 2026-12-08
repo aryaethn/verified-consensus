@@ -7,6 +7,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativePersists
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthySeed
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.NativeReportAcquisition
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.NativeFinalProgress
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyLiveConfirmed
+import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.HealthyLiveFinal
 
 public section
 namespace Consensus.Goldilocks.Dynasty
@@ -35,7 +37,11 @@ theorem final_monotone : FinalMonotone S V cfg C := by
   exact Simulation.engine_final_monotone S _ r.2
 
 theorem healthy_live : HealthyLive S A V cfg C K := by
-  sorry
+  intro hP M hM _ cap g hg
+  cases cap with
+  | available => exact healthy_live_confirmed S A V cfg C K hP M hM _ g (.inl rfl) hg
+  | stable => exact healthy_live_confirmed S A V cfg C K hP M hM _ g (.inr rfl) hg
+  | final => exact healthy_live_final S A V cfg C K hP M hM g hg
 
 theorem sleepy_safe : SleepySafe S A V cfg C K :=
   native_sleepy_safe S A V cfg C K
