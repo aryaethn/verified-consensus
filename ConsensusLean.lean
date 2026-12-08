@@ -1615,6 +1615,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedC
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedCount
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedFrozen
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedGate
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedHi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedInduction
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedInvariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedLo

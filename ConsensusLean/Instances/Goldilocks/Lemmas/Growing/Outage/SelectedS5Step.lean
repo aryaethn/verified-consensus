@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedLo
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedHi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedVoteTransfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedMono
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.SelectedS5Walk
@@ -28,7 +29,9 @@ variable {sp : ACParams}
 include D
 
 /-- The selected inner cut induction: every restored honest vote extends the
-protected prefix, using the earlier slot's carried batch in the Lo case. -/
+protected prefix, by root cover or the earlier slot's carried batch, in Hi and Lo alike; the vote
+is viable by the selected G4 (`viable_at_vote_of_hi_at_with` under Hi, without the Hi head walk
+and G3′; `viable_at_vote_of_lo_at_with` under Lo). -/
 theorem outage_s5_inner_at_with
     (hS : ∀ y, ReceiverServiceAfterAt H (tr.HonestBlocksAt H) D.b₁ y tr.projAC)
     (i : Nat) (hinv : OutageLockInvWith D i) :
@@ -69,8 +72,6 @@ theorem outage_s5_inner_at_with
   · obtain ⟨⟨Hd, hHd, hHdr, _⟩, _⟩ := cast_head_fcRoot_at_with D hy hcast
     exact ⟨Hd, hΦU hHd, hHdr, hPF.trans (hFℓ ▸ Anc.mono hΦU (hΦ.rooted.2 Hd hHd))⟩
   have hFP := (hinvk.caches_at_call le_rfl hy hcallk).1.resolve_right hPF
-  by_cases hHi : HiAt tr H D.P y k
-  · exact vote_extends_of_hi_at_with D hinvk hy hcast hHi hL
   have hcarry : ∀ SX : Set (Fin sp.n), (∀ x ∈ SX, ∀ j e', HVoteAt tr H x j e' →
       e'.msg.slot = q → AC.VoteExtends (tr.HonestBlocksAt H) e'.msg D.P) →
       AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y k e q
@@ -81,8 +82,11 @@ theorem outage_s5_inner_at_with
     obtain ⟨Hd, hHd, hHdr, hPHd⟩ := hall x hx j e' hve hvs
     exact ⟨x, j, e', hve, rfl, hvs, Hd, hHd, hHdr, hFℓ ▸ hFP.trans hPHd⟩
   have hviab : (∃ x j e', HVoteAt tr H x j e' ∧ e'.msg.slot = q ∧
-      AC.VoteExtends (tr.HonestBlocksAt H) e'.msg D.P) → AC.ViableAtVote ℓ e (q + 1) D.P :=
-    viable_at_vote_of_lo_at_with D hinvk hy (hS y) hcast hs hrq hHi hFP
+      AC.VoteExtends (tr.HonestBlocksAt H) e'.msg D.P) → AC.ViableAtVote ℓ e (q + 1) D.P := by
+    intro hw
+    by_cases hHi : HiAt tr H D.P y k
+    · exact viable_at_vote_of_hi_at_with D hinvk hy (hS y) hcast hs hrq hHi hFP
+    · exact viable_at_vote_of_lo_at_with D hinvk hy (hS y) hcast hs hrq hHi hFP hw
   rcases hrq.lt_or_eq with hrq' | rfl
   · have hall : ∀ x j e', j < k → HVoteAt tr H x j e' → e'.msg.slot = q →
         AC.VoteExtends (tr.HonestBlocksAt H) e'.msg D.P := fun x j e' hjk hve hvs =>
