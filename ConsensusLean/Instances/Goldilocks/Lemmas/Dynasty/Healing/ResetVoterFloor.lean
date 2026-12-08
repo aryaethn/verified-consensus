@@ -503,7 +503,7 @@ written before the cut with a label below `σ` is above the reader's finalized b
 in its store when held there. -/
 theorem native_reset_cut_floor {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (P : ∀ n, PolicyConfig n)
-    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (run : (WSys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
     (hobs : Valset.FGObservationBudget _ (AsChainShape.interface S P) run)
