@@ -392,6 +392,23 @@ noncomputable def finalizedPrefix (S : Setup) (epochOf : Nat → Nat)
     | none => []
   else []
 
+/-- The installed tables of a root chain, from that chain's own replay: its configuration's
+previous and current roles, with their exact capture identities and applied sets. A chain
+that does not resolve or replay installs nothing. -/
+noncomputable def governingOf (S : Setup) (epochOf : Nat → Nat)
+    (r : (Shape.WSys (goldilocks S epochOf) V).Run) (roots : Ledger) : Set (Valset.Source V) :=
+  if hn : 1 ≤ Fintype.card V then
+    let sp := S.params (pubOf r.1) hn
+    let gp : FGParams := { sp.toParams.fg with registry := canonicalRegistry _ epochOf }
+    match resolveChain S epochOf r hn roots with
+    | some chain => match replay gp chain with
+      | some st =>
+          {s | ∃ p, Uses st.cfg p ∧
+            s = reindexSource r.2.key (source sp.toParams.fg epochOf chain p)}
+      | none => ∅
+    | none => ∅
+  else ∅
+
 /-- Block inclusion time is its public slot time; root lookup is run-fixed. -/
 noncomputable def blockTime (S : Setup) (epochOf : Nat → Nat)
     (r : (Shape.WSys (goldilocks S epochOf) V).Run) (root : Nat) : Time :=
@@ -446,6 +463,7 @@ block metadata fixes extraction and all entry clocks independently of a proof. -
 noncomputable def interface (S : Setup) (epochOf : Nat → Nat) :
     Valset.Interface (Shape.WSys (goldilocks S epochOf) V) where
   governing r v i := governingAt S epochOf r.1 r.2.key (r.2.stateBefore i v).st
+  governingOf := governingOf S epochOf
   tests r v i := (fun e => (e.previous, e.current)) ''
     (engineReadouts S epochOf V).consumed r v i
   events := (engineReadouts S epochOf V).consumed

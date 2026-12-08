@@ -27,7 +27,7 @@ def ChangeLiveness (S : WSystem V) (I : Interface S) {Prog : Type}
     (X : Progress S.toSystem Prog) (K : Contract Prog) (D : Service K.Idx) : Prop :=
   ∀ g, S.schema.output .final = some g → ∀ idx gst,
     S.Holds (fun r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
-      S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
+      OwnerSubmitted S I r ∧ S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
     (fun r => ∀ u k j, k ≤ (S.trace r).cuts →
       (S.pt r).HonestAt u ((S.trace r).cutTime k) →
       IsRequestAt (Fintype.card V) (I.finalLog r g u k) j →
@@ -36,14 +36,15 @@ def ChangeLiveness (S : WSystem V) (I : Interface S) {Prog : Type}
         (S.trace r).cutTime i →
       ∀ s ∈ I.governing r v i, (I.finalLog r g u k).take (j + 1) <+: s.log ∧ j ∈ s.applied)
 
-/-- Non-vacuity on one run: healthy, FG-budgeted and progressing, with a fresh deposit of
-positive amount finalized by an honest reader, which a ready reader's governing table
-applies at a cut after its deadline. -/
+/-- Non-vacuity on one run: healthy, FG-budgeted, owner-submitted and progressing, with a
+fresh deposit of positive amount finalized by an honest reader, whose occurrence a ready
+reader's governing table extends and applies at a cut after its deadline. -/
 def DepositRealized (S : WSystem V) (I : Interface S) {Prog : Type}
     (X : Progress S.toSystem Prog) (K : Contract Prog) (D : Service K.Idx) (r : S.Run) : Prop :=
   ∃ g idx gst u k j x t q v i s,
     S.schema.output .final = some g ∧ S.Healthy X.toExternal K gst r ∧
-    FGObservationBudget S I r ∧ S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r ∧
+    FGObservationBudget S I r ∧ OwnerSubmitted S I r ∧
+    S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r ∧
     k ≤ (S.trace r).cuts ∧ (S.pt r).HonestAt u ((S.trace r).cutTime k) ∧
     (I.finalLog r g u k)[j]? = some (.request x t) ∧
     Request.decode (Fintype.card V) x = some q ∧ (∃ a, 0 < a ∧ q.kind = .deposit a) ∧
@@ -52,7 +53,7 @@ def DepositRealized (S : WSystem V) (I : Interface S) {Prog : Type}
     i ≤ (S.trace r).cuts ∧ (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime i) ∧
     deadline S K D idx r (max ((S.trace r).cutTime k) (S.heal K .final idx gst r)) ≤
       (S.trace r).cutTime i ∧
-    s ∈ I.governing r v i ∧ j ∈ s.applied
+    s ∈ I.governing r v i ∧ (I.finalLog r g u k).take (j + 1) <+: s.log ∧ j ∈ s.applied
 
 /-- Parameterize precisely the three changed regimes and accountability row.
 All other Behaviour fields and timing/output quantifiers remain stock. -/
@@ -177,9 +178,12 @@ structure DynamicBehaviour (S : WSystem V) {Prog : Type} (X : Progress S.toSyste
     (FaithfulStamps S I D)
   bind : S.Holds (fun _ => True) (Bind S I)
   rows : Rows S X K (fun r g => AccountablySafe S I r K.params.α g)
-    (fun gst r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r)
-    (fun r => S.Sleepy X.toExternal K r ∧ PairBudget S I (S.aheadDur K r) r)
-    (fun T b₀ b₁ r => S.Outage X.toExternal K T b₀ b₁ r ∧ PairBudget S I (S.aheadDur K r) r)
+    (fun gst r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
+      OwnerSubmitted S I r)
+    (fun r => S.Sleepy X.toExternal K r ∧ PairBudget S I (S.aheadDur K r) r ∧
+      OwnerSubmitted S I r)
+    (fun T b₀ b₁ r => S.Outage X.toExternal K T b₀ b₁ r ∧ PairBudget S I (S.aheadDur K r) r ∧
+      OwnerSubmitted S I r)
   changeLiveness : ChangeLiveness S I X K D
 
 structure DynamicCorrect (S : WSystem V) {Prog : Type} (X : Progress S.toSystem Prog)
@@ -188,7 +192,8 @@ structure DynamicCorrect (S : WSystem V) {Prog : Type} (X : Progress S.toSystem 
     extends DynamicBehaviour S X K I D E where
   adequate : Adequate S X I
   realizable : K.params.Room (Fintype.card V) →
-    WitnessRows S X K (FGObservationBudget S I) (fun r => PairBudget S I (S.aheadDur K r) r)
+    WitnessRows S X K (fun r => FGObservationBudget S I r ∧ OwnerSubmitted S I r)
+      (fun r => PairBudget S I (S.aheadDur K r) r ∧ OwnerSubmitted S I r)
   nonVacuous : K.params.Room (Fintype.card V) →
     ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧ DepositRealized S I X K D r
 
@@ -215,8 +220,8 @@ def DynamicCorrectOn (S : WSystem V) {Prog : Type} (X : Progress S.toSystem Prog
     (X.restrict fun r => R (S.pt r)) K.base
     (I.restrict fun r => R (S.pt r)) K.service (E.restrict fun r => R (S.pt r)) ∧
   Adequate S X I ∧ (K.base.params.Room (Fintype.card V) →
-    WitnessRows S X K.base (FGObservationBudget S I)
-      (fun r => PairBudget S I (S.aheadDur K.base r) r) ∧
+    WitnessRows S X K.base (fun r => FGObservationBudget S I r ∧ OwnerSubmitted S I r)
+      (fun r => PairBudget S I (S.aheadDur K.base r) r ∧ OwnerSubmitted S I r) ∧
     ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧ DepositRealized S I X K.base K.service r)
 
 def CorrectProtocolOn {Prog : Type} (K : CapabilityContract Prog)

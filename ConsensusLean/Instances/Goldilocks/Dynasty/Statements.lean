@@ -10,7 +10,9 @@ These trusted statements are not yet proved and are outside the Challenge/Soluti
 
 Scope: the dynamic claim covers request-driven membership only, deposits and exits under the
 canonical `Valset.members`. Stake changes that come from no request (rewards, inactivity
-leak, ejection, slashing) are not modelled and not claimed.
+leak, ejection, slashing) are not modelled and not claimed. Requests are not authenticated
+(forged requests apply); the dynamic regimes assume `Valset.OwnerSubmitted` instead, which
+stands in for signature unforgeability.
 -/
 
 namespace Consensus.Goldilocks.Dynasty
@@ -69,15 +71,31 @@ def HandoffLive (S : WSystem V) (I : Valset.Interface S) {Prog : Type}
         f = I.entryFinalizedEpoch r (I.readChain r g v i) pre.length ∧
         (S.trace r).cutTime k ≤ I.entryFinalizedTime r (I.readChain r g v i) pre.length)
 
-/-- The dynasty's previous/current pair schedule: every quorum test uses the two installed
-captures of its pre-state, and every governing table is one of the adopted chain's pair. -/
+/-- A dynasty capture identity: the genesis table (index 0, empty log and ledger), or a
+capture whose index is its log's marker count plus one. -/
+def CaptureIndexed (s : Valset.Source V) : Prop :=
+  (s.snapshot.index = 0 ∧ s.log = [] ∧ s.ledger = []) ∨ s.snapshot.index = markers s.log + 1
+
+/-- The dynasty roles of a chain `L`: it installs exactly the previous table `a` and the
+current table `b`, whose logs are the marker pair of `L`'s committed log and whose indices
+are its marker count minus one and its marker count. -/
+def DynastyRoles (S : WSystem V) (I : Valset.Interface S) (r : S.Run) (L : Ledger)
+    (a b : Valset.Source V) : Prop :=
+  I.governingOf r L = {a, b} ∧
+    a.log = (markerPair (I.commitLog r L)).previous ∧
+    b.log = (markerPair (I.commitLog r L)).current ∧
+    a.snapshot.index = markers (I.commitLog r L) - 1 ∧
+    b.snapshot.index = markers (I.commitLog r L)
+
+/-- The dynasty's previous/current pair schedule: every authentic table has its capture
+index; every honest reader's adopted chain installs both roles; and every quorum test uses
+exactly the two roles of its candidate's parent chain, in order. -/
 def PairSchedule (S : WSystem V) (I : Valset.Interface S) (r : S.Run) : Prop :=
+  (∀ s, I.authentic r s → CaptureIndexed s) ∧
   ∀ v i, i ≤ (S.trace r).cuts → (S.pt r).HonestAt v ((S.trace r).cutTime i) →
-    (∀ s ∈ I.governing r v i,
-      s.log ∈ (markerPair (I.commitLog r (I.adoptedChain r v i))).logs) ∧
+    (∃ a b, DynastyRoles S I r (I.adoptedChain r v i) a b) ∧
     ∀ a b, (a, b) ∈ I.tests r v i →
-      a.log = (markerPair (I.commitLog r a.chain.dropLast)).previous ∧
-      b.log = (markerPair (I.commitLog r a.chain.dropLast)).current
+      ∃ p c, DynastyRoles S I r a.chain.dropLast p c ∧ p.SameTable a ∧ c.SameTable b
 
 end Mechanism
 
@@ -91,11 +109,14 @@ structure DynamicPremises (S : Setup) (A : ContractAssumptions S)
   latency : ∀ idx, K.service.changeLatency idx = dynastyLatency K idx
   integrity : Valset.RequestIntegrity (AsChainShape.execution S cfg)
 
-/-- The configuration and operational shape are fixed before correctness is asserted. -/
+/-- The configuration and operational shape are fixed before correctness is asserted. The
+dynasty's pair schedule is part of the claim. -/
 def DynamicMeetsObligationsAt (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
     (K : DynamicContract S A) : Prop :=
-  Valset.DynamicShapeObligations (AsChainShape.dynamicAdapter S cfg) K.toCapabilityContract
+  let F := AsChainShape.dynamicAdapter S cfg
+  Valset.DynamicShapeObligations F K.toCapabilityContract ∧
+    (Shape.WSys F.shape V).Holds (fun _ => True) (PairSchedule _ F.interface)
 
 /-- Concrete optional headline: fixed shape, progress, service and canonical membership;
 arbitrary validator types and per-run PKIs remain quantified by the system. -/
@@ -108,7 +129,8 @@ def DynamicGoldilocksCorrectAt (S : Setup) (A : ContractAssumptions S)
   K.base.params.OptimalFaultTolerance ∧
   Valset.DynamicCorrect (Shape.WSys F.shape V)
     (shapeProgress (Shape.unweighted F.shape) V)
-    K.base F.interface K.service F.execution
+    K.base F.interface K.service F.execution ∧
+  (Shape.WSys F.shape V).Holds (fun _ => True) (PairSchedule _ F.interface)
 
 /-- Actual compiled structural validity and binding failure only. Extraction,
 global laws, adequacy and clean realizability are not hidden by the disjunction. -/
@@ -120,13 +142,17 @@ def DynamicGoldilocksCorrectWithExcusesAt (S : Setup) (A : ContractAssumptions S
   let S := Shape.WSys F.shape V
   let X := shapeProgress (Shape.unweighted F.shape) V
   Valset.DynamicExtractionFaithful F ∧
+    S.Holds (fun _ => True) (PairSchedule S F.interface) ∧
     S.Laws ∧ (∀ r : S.Run, r.2.StructuralValid →
       Valset.DynamicBehaviour (S.atRun r) (X.atRun r) K.base
         (F.interface.atRun r) K.service (F.execution.atRun r) ∨ r.2.BindingFailure) ∧
     Valset.Adequate S X F.interface ∧
     (K.base.params.Room (Fintype.card V) →
-      Valset.WitnessRows S X K.base (Valset.FGObservationBudget S F.interface)
-        (fun r => Valset.PairBudget S F.interface (S.aheadDur K.base r) r) ∧
+      Valset.WitnessRows S X K.base
+        (fun r => Valset.FGObservationBudget S F.interface r ∧
+          Valset.OwnerSubmitted S F.interface r)
+        (fun r => Valset.PairBudget S F.interface (S.aheadDur K.base r) r ∧
+          Valset.OwnerSubmitted S F.interface r) ∧
       ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧
         Valset.DepositRealized S F.interface X K.base K.service r)
 

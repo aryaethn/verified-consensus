@@ -68,14 +68,10 @@ def RunCoverage : Prop :=
     let I := AsChainShape.interface S cfg.epochOf
     ∀ r : sys.Run, sys.Valid r → ¬ sys.Excuse r → ∀ v i, i ≤ (sys.trace r).cuts →
       (sys.pt r).HonestAt v ((sys.trace r).cutTime i) →
-      (∀ s ∈ I.governing r v i, Valset.Bound I r s ∧
-        s.log ∈ (markerPair (I.commitLog r (I.adoptedChain r v i))).logs) ∧
-      (∀ a b, (a, b) ∈ I.tests r v i →
-        Valset.Bound I r a ∧ Valset.Bound I r b ∧ a.chain = b.chain ∧
-        a.log = (markerPair (I.commitLog r a.chain.dropLast)).previous ∧
-        b.log = (markerPair (I.commitLog r a.chain.dropLast)).current ∧
-        a.applied ⊆ b.applied) ∧
-      (∀ g s, I.onReadPath r g v i s → Valset.Bound I r s)
+      (∀ s ∈ I.governing r v i, Valset.Bound I r s) ∧
+      (∀ a b, (a, b) ∈ I.tests r v i → Valset.Bound I r a ∧ Valset.Bound I r b) ∧
+      (∀ g s, I.onReadPath r g v i s → Valset.Bound I r s) ∧
+      PairSchedule sys I r
 
 /-- The fixed adapter has exact execution extraction, all bindings, the dynasty pair
 schedule and same-prefix adequacy. -/

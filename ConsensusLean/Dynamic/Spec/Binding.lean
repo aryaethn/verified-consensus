@@ -22,6 +22,11 @@ structure Source (V : Type) where
   /-- Indexed occurrences of `log` this table applies, read from fork-local engine state. -/
   applied : Finset Nat
 
+/-- Two sources are the same table: identical snapshot, capture ledger, log and applied set.
+The chain on which a source was authenticated is not part of the table. -/
+def Source.SameTable (a b : Source V) : Prop :=
+  a.snapshot = b.snapshot ∧ a.ledger = b.ledger ∧ a.log = b.log ∧ a.applied = b.applied
+
 /-- Full event identity retains the pre-state, both role sources, signer set,
 and the pass/fail bit. Failed candidates never need own-read ancestry. -/
 structure TestEvent (V : Type) where
@@ -38,6 +43,10 @@ complete for safety-relevant quorum tests (including failed tests and catch-up).
 Path ties include the earlier trigger when it certifies the current read. -/
 structure Interface (S : WSystem V) where
   governing : S.Run → V → Nat → Set (Source V)
+  /-- The tables a chain installs, read from that chain's own replay. Quorum tests use the
+  tables of their candidate's parent chain; a reader's governing tables are those of its
+  adopted chain. -/
+  governingOf : S.Run → Ledger → Set (Source V)
   tests : S.Run → V → Nat → Set (Source V × Source V)
   events : S.Run → V → Nat → Set (TestEvent V)
   adoptedChain : S.Run → V → Nat → Ledger
@@ -58,13 +67,13 @@ structure Interface (S : WSystem V) where
   runKey : S.Run → Slot V ≃ V
 
 def Interface.restrict (I : Interface S) (R : S.Run → Prop) : Interface (S.restrict R) :=
-  ⟨I.governing, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
+  ⟨I.governing, I.governingOf, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
     I.commitLog, I.finalLog, I.readChain,
     I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime,
     I.onReadPath, I.runKey⟩
 
 def Interface.atRun (I : Interface S) (r : S.Run) : Interface (S.atRun r) :=
-  ⟨I.governing, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
+  ⟨I.governing, I.governingOf, I.tests, I.events, I.adoptedChain, I.authentic, I.genesisRoot,
     I.commitLog, I.finalLog, I.readChain,
     I.transactions, I.entryTime, I.entryFinalizedEpoch, I.entryFinalizedTime,
     I.onReadPath, I.runKey⟩
@@ -155,6 +164,16 @@ def ConsentedSubmitted (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
     (S.pt r).HonestAt (I.runKey r q.owner) ((S.trace r).cutTime i) →
     (S.pt r).SubmittedToSome x ((S.trace r).cutTime i)
 
+/-- Owner submission, the explicit environment assumption that stands in for signature
+unforgeability (requests are not authenticated; see `Request.decode`): every request in an
+honest reader's finalized log whose owner is honest at that read was submitted by its owner.
+It is the converse of `ConsentedSubmitted`, and a premise of the dynamic regimes only. -/
+def OwnerSubmitted (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
+  ∀ g u k x t q, k ≤ (S.trace r).cuts → (S.pt r).HonestAt u ((S.trace r).cutTime k) →
+    Entry.request x t ∈ I.finalLog r g u k → Request.decode (Fintype.card V) x = some q →
+    (S.pt r).HonestAt (I.runKey r q.owner) ((S.trace r).cutTime k) →
+    ∃ τ, τ ≤ (S.trace r).cutTime k ∧ x ∈ (S.pt r).submit (I.runKey r q.owner) τ
+
 /-- Every decoded request is signed by its owner, and only owners sign requests. -/
 def RequestIntegrity (E : ExecutionData S) : Prop :=
   ∀ x k, E.signed x k ↔ ∃ q, Request.decode (Fintype.card V) x = some q ∧ k = some q.owner
@@ -214,6 +233,8 @@ structure ExecutionBinding (S : WSystem V) (I : Interface S)
     e.preState = I.commitLog r e.candidate.dropLast ∧
     e.previous.log <+: e.current.log ∧ e.current.log <+: e.preState ∧
     e.previous.applied ⊆ e.current.applied ∧
+    (∃ p ∈ I.governingOf r e.candidate.dropLast, p.SameTable e.previous) ∧
+    (∃ c ∈ I.governingOf r e.candidate.dropLast, c.SameTable e.current) ∧
     (e.passed = true ↔
       (0 < total e.previous.snapshot.weights ∧
         2 * total e.previous.snapshot.weights ≤ 3 * mass e.previous.snapshot.weights e.signers) ∧
@@ -235,11 +256,15 @@ structure ExecutionBinding (S : WSystem V) (I : Interface S)
       I.readChain r g v i <+: e.candidate
   governingExact : ∀ r v i,
     (S.Valid r ∧ ¬ S.Excuse r →
+      I.governing r v i = I.governingOf r (I.adoptedChain r v i) ∧
       ∀ s ∈ I.governing r v i, s.log <+: I.commitLog r (I.adoptedChain r v i)) ∧
     ∀ s ∈ I.governing r v i, s.chain = I.adoptedChain r v i
-  /-- Applied sets only grow along a chain: a table of a log prefix applies no more. -/
+  /-- Applied sets only grow along ordered captures of one fork: on a chain extension, a
+  capture whose ledger is a prefix (and, at the same capture block, whose index is no
+  larger) applies no more. -/
   appliedMonotone : ∀ r a b, S.Valid r ∧ ¬ S.Excuse r → I.authentic r a → I.authentic r b →
-    a.log <+: b.log → a.applied ⊆ b.applied
+    a.chain <+: b.chain → a.ledger <+: b.ledger →
+    (a.ledger = b.ledger → a.snapshot.index ≤ b.snapshot.index) → a.applied ⊆ b.applied
   rootExact : ∀ r s, I.authentic r s →
     s.ledger <+: s.chain ∧ s.snapshot.captureRoot = s.ledger.getLastD I.genesisRoot
   /-- Every authenticated table is canonical membership of an applied set of its log. -/
@@ -271,7 +296,9 @@ def Bind (S : WSystem V) (I : Interface S) (r : S.Run) : Prop :=
     (∀ a b, (a, b) ∈ I.tests r v i →
       Bound I r a ∧ Bound I r b ∧ a.chain = b.chain ∧
       a.log <+: b.log ∧ b.log <+: I.commitLog r a.chain.dropLast ∧
-      a.applied ⊆ b.applied) ∧
+      a.applied ⊆ b.applied ∧
+      (∃ p ∈ I.governingOf r a.chain.dropLast, p.SameTable a) ∧
+      (∃ c ∈ I.governingOf r a.chain.dropLast, c.SameTable b)) ∧
     (S.weights r v i).uses =
       (fun ab => (ab.1.snapshot, ab.2.snapshot)) '' I.tests r v i
 
@@ -313,6 +340,7 @@ def AccountablySafe (S : WSystem V) (I : Interface S)
     (S.pt r).HonestAt v ((S.trace r).cutTime j) →
     Compatible ((S.trace r).read g u i) ((S.trace r).read g v j) ∨
     ∃ a b, Bound I r a ∧ Bound I r b ∧ a.snapshot = b.snapshot ∧
+      0 < total a.snapshot.weights ∧
       a.ledger = b.ledger ∧
       a.chain = I.readChain r g u i ∧ b.chain = I.readChain r g v j ∧
       I.onReadPath r g u i a ∧ I.onReadPath r g v j b ∧
