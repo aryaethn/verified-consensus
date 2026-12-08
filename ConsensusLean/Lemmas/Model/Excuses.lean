@@ -15,7 +15,7 @@ namespace Consensus
 variable {V : Type} [Fintype V] [DecidableEq V] {Prog : Type}
     {S : System V} {X : Progress S Prog} {K : Contract Prog}
 
-private theorem holds_atRun {V : Type} {S : System V}
+theorem holds_atRun {V : Type} {S : System V}
     {A P : S.Run → Prop} (h : S.Holds A P)
     {r : S.Run} (hv : S.Valid r) :
     (S.atRun r).Holds A P := by
