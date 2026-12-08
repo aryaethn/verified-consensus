@@ -261,7 +261,8 @@ to = ["ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance",
       "ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry"]
 reason = """Conditional sleepy reductions consume the AC-generic SleepyFG and SleepyGlue proofs.
-The same seven transitive edges are already allowed at those source modules.
+These three transitive edges are already allowed at those source modules; the generic healing
+leaves entry approves the module's other three (FGProjection, Ancestry, Trees).
 ConsensusLeanTest.Goldilocks.Generic.SleepyCut checks every ClaimReductionEdges constant's
 complete type and proof closure with the existing negative and proof-body controls"""
 
