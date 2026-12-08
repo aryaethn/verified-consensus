@@ -121,11 +121,6 @@ open Classical in
 noncomputable def beacon (x : Node) : Beacon sp.n :=
   if h : ∃ B ∈ Φ.tree, B.root = x.root then h.choose else Φ.F
 
-/-- Presentation never crosses an edge: expose a stopped PENDING tip as EMPTY, except
-when a HEAD ballot refers to its own origin slot. -/
-def present (x : Node) (keepPending : Bool := false) : Node :=
-  ⟨x.root, if x.status = .pending ∧ !keepPending then .empty else x.status⟩
-
 /-- A binding path must end in a viable head. At a viable tip EMPTY is available; FULL
 additionally needs the matching envelope and local sample. -/
 def domain (S : Set (Beacon sp.n)) (x : Node) : Prop :=
@@ -210,10 +205,13 @@ noncomputable def walk (proposer : Bool) (atPtc := false) :=
     ∃ C ∈ Φ.tree, C.slot = s ∧ Φ.Anc B C}
   let unrestricted := proposer ∨ atPtc ∨ (Φ.viableTree S) = ∅
   let S := if unrestricted then Φ.tree else S
-  let inDomain := fun x => domain sp A Φ S x ∧ (unrestricted ∨ x.status ≠ .full ∨
+  let frozen := fun x => domain sp A Φ S x ∧ (unrestricted ∨ x.status ≠ .full ∨
     A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp s) ∨
-    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
-    (proposer ∨ atPtc ∨ freshFullReady sp A Φ s x)
+    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩)
+  let start := fun (x : Node) => x.root = a.root ∧ x.status ≠ .pending ∧
+    beacon sp Φ a ∉ Φ.viableTree S ∧ domain sp A Φ Φ.tree x
+  let inDomain := fun x => (frozen x ∨ start x) ∧ (proposer ∨ atPtc ∨
+    freshFullReady sp A Φ s x ∨ (frozen x ∧ x.status = .full ∧ ¬ domain sp A Φ S ⟨x.root,.empty⟩))
   let H := headWalk Φ a s V (splitCount sp A Φ s proposer) latest inDomain A.holds id Φ.tree.ncard
     (beacon sp Φ a) a.status
   let q : Tally sp.n := ⟨if proposer then .proposer else .voter,Φ,t,s-1,V,
@@ -252,7 +250,7 @@ noncomputable def regular (s : Nat) : State sp.n := by
   match c with
   | none => exact U
   | some x =>
-    let path := fun y => Confirmation.Candidate Φ s y ∧ y.root ≠ sp.genesisRoot ∧
+    let path := fun y => Confirmation.Candidate Φ s y ∧ y ≠ ⟨sp.genesisRoot, .pending⟩ ∧
       Extends Φ y x ∧ ¬veto sp A Φ t y
     let f := Confirmation.deepest Φ fun y => path y ∧ sp.committeeSize ≤ 2 * V.score (Extends Φ y)
     let z := Confirmation.deepest Φ fun y => path y ∧ ∀ j : Int, (s : Int)-sp.k < j → j < s →
@@ -294,7 +292,6 @@ noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
   let x := if ready H then H else
     (Confirmation.deepest Φ fun x => Extends Φ ⟨Φ.F.root,.pending⟩ x ∧
       Extends Φ x H ∧ ready x).getD ⟨Φ.F.root,.pending⟩
-  let x := present x ((beacon sp Φ x).slot == s)
   let ballot : HeadVote sp.n := ⟨self,s,x⟩
   let U := {U with tallies := U.tallies.modifyHead fun q =>
     {q with emittedHead := some ballot}}
@@ -407,7 +404,7 @@ noncomputable def epbsAC (sp : Goldilocks.AC.ACParams) : Goldilocks.NodeAC sp.to
     confirmed := fun A Φ t =>
       AC.beacon sp (eraseFrame Φ) (AC.refinedTip sp (eraseState A) (eraseFrame Φ) t)
     head := fun A Φ t => AC.beacon sp (eraseFrame Φ)
-      (AC.present (AC.outputHead sp (eraseState A) (eraseFrame Φ) t))
+      (AC.outputHead sp (eraseState A) (eraseFrame Φ) t)
     restart := fun _ A _ t => ({eraseState A with heads := [], ptc := [], restartTime := t},[]) }
 
 /-- Only the block call can contain a payment field. -/

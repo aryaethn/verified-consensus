@@ -207,10 +207,14 @@ def WalkRead (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (t
       ∃ C ∈ Φ.tree, C.slot = s ∧ Φ.Anc B C}
   let unrestricted := proposer ∨ atPtc ∨ Φ.viableTree early = ∅
   let selected := if unrestricted then Φ.tree else early
-  let domain := fun x => AC.domain sp A Φ selected x ∧ (unrestricted ∨ x.status ≠ .full ∨
+  let frozen := fun x => AC.domain sp A Φ selected x ∧ (unrestricted ∨ x.status ≠ .full ∨
     A.targetStamp x < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp s) ∨
-    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
-    (proposer ∨ atPtc ∨ AC.freshFullReady sp A Φ s x)
+    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩)
+  let startOk := fun (x : Node) => x.root = a.root ∧ x.status ≠ .pending ∧
+    AC.beacon sp Φ a ∉ Φ.viableTree selected ∧ AC.domain sp A Φ Φ.tree x
+  let domain := fun x => (frozen x ∨ startOk x) ∧ (proposer ∨ atPtc ∨
+    AC.freshFullReady sp A Φ s x ∨
+      (frozen x ∧ x.status = .full ∧ ¬ AC.domain sp A Φ selected ⟨x.root, .empty⟩))
   start = AC.beacon sp Φ a ∧ S = selected ∧
     RefinedHead Φ a s V (AC.splitCount sp A Φ s proposer) latest domain A.holds start a.status tip
 
@@ -231,10 +235,9 @@ def HeadVoteTarget (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x → sampled C
-  let present := fun x => AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)
-  ((ready tip ∧ target = present tip) ∨
-    (¬ ready tip ∧ target = present ((Confirmation.deepest Φ fun x =>
-      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩)))
+  ((ready tip ∧ target = tip) ∨
+    (¬ ready tip ∧ target = (Confirmation.deepest Φ fun x =>
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩))
 
 /-- Viability for the ePBS proposal and vote reads. HEAD carries the possibly retreated target;
 PTC reports the beacon of the unmodified refined walk. -/

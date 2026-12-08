@@ -304,7 +304,8 @@ theorem full_outside_domain_without_envelope (sp : Goldilocks.AC.ACParams) (A : 
 the fresh split. This reads the domain recorded by the actual voter walk. -/
 theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (B : Beacon sp.n) (hb : B ∈ Φ.tree)
-    (hs : B.slot + 1 = sp.slot t)
+    (hs : B.slot + 1 = sp.slot t) (hroot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    (hslots : ∀ C ∈ Φ.tree, C.slot ≤ sp.slot t)
     (empty : ∀ C ∈ Φ.tree, C.slot = sp.slot t → ¬ ChildBinds B C .full)
     (late : ∀ o ∈ A.observations, o.1 = payloadId B → Goldilocks.AC.freeze sp (sp.slot t) ≤ o.2)
     {q : Tally sp.n} (hq : (AC.walk sp A Φ t false).1.tallies = q :: A.tallies)
@@ -318,13 +319,53 @@ theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State
   have no : ¬dom ⟨B.root,.full⟩ := by
     rw [← hdom]
     intro h
-    have hr : AC.freshFullReady sp A Φ (sp.slot t) ⟨B.root,.full⟩ := by
-      simpa only [Bool.false_eq_true, false_or] using h.2.2
+    rcases h.2 with h' | h' | hr | ⟨hfz, -, hnE⟩
+    · cases h'
+    · cases h'
+    swap
+    · obtain ⟨B', hB'v, hr', hst'⟩ := hfz.1
+      have hB't : B' ∈ Φ.tree := by
+        have h' := hB'v.1
+        split at h'
+        · exact h'
+        · exact h'.1
+      obtain rfl := hroot hB't hb hr'
+      rcases hst' with h' | ⟨-, hv | ⟨D, hD, hBD⟩⟩
+      · cases h'
+      · exact hnE ⟨B', hB'v, rfl, Or.inr ⟨nofun, Or.inl hv⟩⟩
+      · have hDt : D ∈ Φ.tree := by
+          have h' := hD.1
+          split at h'
+          · exact h'
+          · exact h'.1
+        have hDs : D.slot = sp.slot t := le_antisymm (hslots D hDt) (by have := hBD.2.1; omega)
+        exact empty D hDt hDs hBD
     rcases hr B hb hs rfl with ⟨C,⟨hC,hslot,_⟩,hbind⟩ | ⟨_,_,_,_,_,o,ho,hid,hcut⟩
     · exact empty C hC hslot hbind
     · exact (not_lt_of_ge (late o ho hid)) hcut
   simp [chooseStatus, ← hs, no]
   split <;> decide
+
+/-- The premises of `late_sample_excludes_fresh_full` hold together: for every seat, every
+positive slot and every state with no sample observation, the one-beacon frame of a beacon of
+the previous slot satisfies all of them, including the recorded voter tally. -/
+theorem late_sample_excludes_fresh_full_inhabited (sp : Goldilocks.AC.ACParams) (k : Fin sp.n)
+    (t : Time) (ht : 0 < sp.slot t) (A : State sp.n) (hA : A.observations = []) :
+    let B := beacon sp.n 1 (sp.slot t - 1) k k 0
+    let Φ := single B
+    B ∈ Φ.tree ∧ B.slot + 1 = sp.slot t ∧ Set.InjOn Goldilocks.Block.root Φ.tree ∧
+      (∀ C ∈ Φ.tree, C.slot ≤ sp.slot t) ∧
+      (∀ C ∈ Φ.tree, C.slot = sp.slot t → ¬ ChildBinds B C .full) ∧
+      (∀ o ∈ A.observations, o.1 = payloadId B → Goldilocks.AC.freeze sp (sp.slot t) ≤ o.2) ∧
+      ∃ q a dom, (AC.walk sp A Φ t false).1.tallies = q :: A.tallies ∧
+        q.walkDomain = some (a, dom) := by
+  intro B Φ
+  have hBs : B.slot = sp.slot t - 1 := rfl
+  refine ⟨rfl, by omega, Set.injOn_singleton _ _, ?_, ?_, by simp [hA], _, _, _, rfl, rfl⟩
+  · rintro C rfl
+    omega
+  · rintro C rfl h
+    omega
 
 /-- A self-build `B` whose exact envelope is held. A sample observed exactly at the HEAD
 deadline `d` does not count for inherited FULL readiness; observed at `d - 1` it does. -/
