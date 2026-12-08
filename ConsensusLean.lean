@@ -1659,9 +1659,12 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.FrameWindow
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Geo
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldChains
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldSafety
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViableHead
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Prefix
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Records
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.RelayViable
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Strict
