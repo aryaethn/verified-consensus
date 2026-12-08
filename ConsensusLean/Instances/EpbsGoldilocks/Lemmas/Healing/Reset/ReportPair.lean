@@ -1028,7 +1028,8 @@ private theorem mem_releaseAll_of_bare (k : Key (pubOf E)) {c : (protoOf (epbsFa
 private theorem dutyStep_attest_released (y : W) (nd : CallLog.EngineNode ep E)
     {e : LogEntry (params nd.st)} {B} {a : FG.Att (pubOf E).n}
     (he : e ∈ (CallLog.dutyStepLog ρ y nd .attest).2) (hc : e.cut = .fg (.attest B (some a))) :
-    ∃ o ∈ (CallLog.dutyStepLog ρ y nd .attest).1.2, o.msg = .data (.fg a) := by
+    ∃ o ∈ (CallLog.dutyStepLog ρ y nd .attest).1.2, o.msg = .data (.fg a) ∧
+      o.auth = .signed (ρ.ownKey y) .fg := by
   classical
   unfold CallLog.dutyStepLog at he ⊢
   dsimp only at he ⊢
@@ -1036,7 +1037,7 @@ private theorem dutyStep_attest_released (y : W) (nd : CallLog.EngineNode ep E)
   · rename_i hsel
     rcases List.mem_append.mp he with he | he
     · have hm := act_attest_candidate nd.st he hc
-      refine ⟨.mk (.signed (ρ.ownKey y) .fg) (.data (.fg a)) [], ?_, rfl⟩
+      refine ⟨.mk (.signed (ρ.ownKey y) .fg) (.data (.fg a)) [], ?_, rfl, rfl⟩
       simp only [hsel, ↓reduceIte]
       rw [CallLog.releaseAllLog_state]
       refine mem_releaseAll_of_bare ρ _
@@ -1059,7 +1060,8 @@ private theorem dutyStep_attest_released (y : W) (nd : CallLog.EngineNode ep E)
 private theorem tick_attest_released (nd : CallLog.EngineNode ep E) (y : W) (t : Time)
     {e : LogEntry (params nd.st)} {B} {a : FG.Att (pubOf E).n}
     (he : e ∈ (CallLog.tickLog ρ nd y t).2) (hc : e.cut = .fg (.attest B (some a))) :
-    ∃ o ∈ (CallLog.tickLog ρ nd y t).1.2, o.msg = .data (.fg a) := by
+    ∃ o ∈ (CallLog.tickLog ρ nd y t).1.2, o.msg = .data (.fg a) ∧
+      o.auth = .signed (ρ.ownKey y) .fg := by
   unfold CallLog.tickLog at he ⊢
   dsimp only at he ⊢
   split at he
@@ -1523,9 +1525,12 @@ theorem report_row_or_higher {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
   have := attest_row_or_higher he hc
   rwa [hfg] at this
 
-/-- A logged signature is released at its own tick event, as the signer's FG object. -/
-theorem signAt_released {y : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : SignAt r y k a) :
-    ∃ t o, r.2.SendsAt y k t ∧ o ∈ r.2.releasesAt k ∧ o.msg = .data (.fg a) := by
+/-- A logged signature is released at its own tick event, as the signer's FG object, signed
+by the signer's key in the FG role. -/
+theorem signAt_released_signed {y : V} {k : Nat} {a : FG.Att (Fintype.card V)}
+    (hs : SignAt r y k a) :
+    ∃ t o, r.2.SendsAt y k t ∧ o ∈ r.2.releasesAt k ∧ o.msg = .data (.fg a) ∧
+      o.auth = .signed (r.2.ownKey y) .fg := by
   obtain ⟨B, hk, e, he, hc⟩ := hs
   unfold eventLog at he
   cases hev : r.2.events[k]? with
@@ -1538,8 +1543,8 @@ theorem signAt_released {y : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : Si
       split at he
       · rename_i hv
         subst hv
-        obtain ⟨o, ho, hm⟩ := tick_attest_released r.2 _ y t he hc
-        refine ⟨t, o, Or.inl hev, ?_, hm⟩
+        obtain ⟨o, ho, hm, hau⟩ := tick_attest_released r.2 _ y t he hc
+        refine ⟨t, o, Or.inl hev, ?_, hm, hau⟩
         unfold Model.Run.releasesAt
         rw [hev]
         change o ∈ (r.2.tick (r.2.stateBefore k y) y t).2
@@ -1557,6 +1562,12 @@ theorem signAt_released {y : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : Si
       · exact ((NoReport.entries _ _ _ (by simp [Node.restart, Node.acCall]) e he).2 B
           (some _) hc).elim
       · cases he
+
+/-- A logged signature is released at its own tick event, as the signer's FG object. -/
+theorem signAt_released {y : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : SignAt r y k a) :
+    ∃ t o, r.2.SendsAt y k t ∧ o ∈ r.2.releasesAt k ∧ o.msg = .data (.fg a) := by
+  obtain ⟨t, o, h1, h2, h3, -⟩ := signAt_released_signed hs
+  exact ⟨t, o, h1, h2, h3⟩
 
 /-- An engine event logs at most one `ac_to_fg` report per validator: only the tick's attest
 duty calls it, once. -/

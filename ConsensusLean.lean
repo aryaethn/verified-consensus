@@ -379,6 +379,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Admission
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.AttsSeen
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
@@ -414,13 +415,16 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PostReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadLaterCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReceiptFG
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RestartSince
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RoleRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Roles
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenLogFG
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SignedRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SlotStartOwn
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
