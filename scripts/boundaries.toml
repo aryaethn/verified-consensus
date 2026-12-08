@@ -350,7 +350,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
 reason = "Confirmed read agreement and liveness use FG parent closure and retained header identity."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; the outage prefix adapter consumes the same Sleepy kernel."
@@ -362,13 +366,110 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
 reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDomain",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusHonestCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastStatus",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalAboveVotes",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerCoverVotes",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowProposerSupply",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowWarmCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowPendingAnchor",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowHeldCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusAnchor",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowRetainedCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowEffectiveCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalLockLines",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CrossedParent",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PreBaseTip",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedWalk",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedOpening",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedReadOld",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PreDrainLow",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadExtension",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotLock",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadHeadCoverProof",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SleepyReadExtension",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotCover",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.RecordLockSeedProof",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SameSlotFullPreCutoff",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplaySleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadFrameProof",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.EarlyReadCover",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedAnchor",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedReads",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ConfWalkDomain",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowSlowCarryEff",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlinePrefixWindow",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OlderFastStatusWindow",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotTick",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotWindow",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusWriters",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThroughRun",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WarmLine",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalDrained",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLineRun",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmLockLines",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedCallDomain",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposerCoverSleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOlderEvents",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastMemSleepy"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it); ReadCoverage reaches it only through HealedSources → StatusDrained → StatusReadinessRun; WarmLine only through the proposer-cover lemmas; WindowProposerSupply through ProposerSeats, OlderFastStatus and StatusReadinessRun, not through FollowSource; WindowWarmCarry through the written-lock transfer and StatusReadinessRun; WindowSlowCarryEff through the held-window witness in WindowStatusFamily; the Sleepy proposer cover (ProposerCoverSleepy, DeadlineOlderEvents) only through ProposerStatusCover in OlderFastStatus; the Sleepy deadline cast membership (DeadlineCastMemSleepy) through DeadlineOlderEvents and floorNotPast_of_run in ParentHighRun; the healed call domain (HealedCallDomain) only through the status carry of StatusDrained."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OlderEventCover"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "The older-event cover transports honest HEAD ancestry through CastCarry and uses the head receipts retained at the proposal through ProposerSeats."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.OlderEventDomainSleepy"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "The Sleepy proposer walk domain samples a FULL confirmation's payload from its supporter's sample (payloadSample_of_emittedFull_honestCut in Transfer.OlderHeadRun), reached only through Sleepy.EarlierFullReady."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyProvenance"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Source provenance follows stored locks back to their writing confirmations (entry_lock_origin, lockOrigin_slotted_atCut in Sleepy.Invariant); Retained is reached only through Sleepy.Invariant and its exception."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
-        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks"]
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.RestrictedViable",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.AnchoredFrames"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity."
@@ -380,9 +481,21 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
 reason = "The finalized output uses retained headers and transfers a covering FG entry from an honest source to a reader via growing replay safety."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "FULL source retention uses the verified envelope and sample of a counted FULL cast (StatusDrained assembles the status carry with it)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageArmedCall"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The armed outage call restricts run ancestry to the replayed call store with SleepyRows.Ledger's pullback; reached only through Ledger and RunAncestry (the exceptions above)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The optimistic writer's three-quarter count at a later read uses the logged selection's quorum (Sleepy.Invariant's optimistic_quorum_at_call, through RunAncestry); the dispatcher read_full_of_pending_anchor also takes the next-batch cover from Service.ReadLaterCover (the exception below)."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows"]
@@ -390,10 +503,124 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; reached only through Sleepy.Invariant and RunAncestry (the exception above)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadLaterCover"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The next-batch cover at a read uses the confirmation carry (HEAD adequacy through OpeningBatch and HealedCarry) and the read's update tick (retained-block adequacy through SleepyRows.ReadWindow), as HealedReadCovers does."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Adjacent, the drained heads assembly, the opening's HEAD unanimity (OpeningHeads, through HeadsAssembly) and RegularResultHeads (which applies it) consume honest_heads_target_proposal_of_inputs; Retained is reached only through SleepyRows.HeadsTargetSupply -> Adopt -> RunAncestry (FG genesis and retained header identity)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsWindow"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The window HEAD-target theorem composes the assembler with its older-split readiness; adequacy is reached only through Report.HeadsSupply (the exception below)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsSupply"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "report_follow's heads supplier composes the older FULL readiness (Transfer.OlderHeadRun, which reads a FULL voter's verified envelope and sample) with the HEAD-target assembler (SleepyRows.HeadsTargetAssembly, reaching Retained through HeadsTargetSupply -> Adopt -> RunAncestry); both are reached only through those modules."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetAssembly"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "The heads assembler consumes deadline_heads_agree; Adequate.Head is reached only through Transfer.DeadlineHeads -> ProposerSeats (the exception above)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteEarlyBallot",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteDomainBlock"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The write's early ballot uses the optimistic quorum at the call (Sleepy.Invariant.optimistic_quorum_at_call) and the early-cast lemmas (SleepyRows.HeadsTargetSupply); Retained is reached only through Sleepy.Invariant or SleepyRows.Ledger -> RunAncestry."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.HealedTipTerminalSupply"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The healed tip's terminal evidence bounds stored blocks by the reader's clock (SleepyRows.ReadClock.clock_ge_of_event) and a record's selection by its event time (Sleepy.Invariant.slottedConfirmation_time); Retained is reached only through SleepyRows.Ledger or Sleepy.Invariant -> RunAncestry."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedWalk",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedOpening",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedReadOld"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The opening batch's lock origins use the slotted lock tracer (Sleepy.Invariant.lockOrigin_slotted_atCut); Retained is reached only through Sleepy.Invariant -> RunAncestry; the opening read consumes them (liveLockOrigins_of_drained)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteDomainBlock"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The deadline clip reads the tick event's first logged call (Outage.Arming.eventLog_tick_first); Adequate.Head and Retained are reached only through Outage.Arming (Transfer.OlderHeadRun, RunAncestry)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "An honest FULL voter's readiness uses the verified envelope and sample of its FULL cast (tryHead_full_source, tryHead_full_ready)."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.RecordLockSeedProof",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCarry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineViableSleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineReplaySleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineOlderReadySleepy",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposalCoverageSleepy"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "The earlier FULL receipt and cast carry proofs reach verified samples through Transfer.OlderHeadRun. Sleepy.Assembly and SleepyRows.SleepyInvariantAssembly compose CastCarry with the directional read proof, which reaches the same adequacy module through SleepyRows.ReadExtension. SleepyRows.RecordLockSeedProof reaches CastCarry through Compat.DeadlineClip (Outage.Arming); SleepyRows.SameSlotFullCoverProof composes the Sleepy invariant with CastCarry. SleepyRows.NextSlotCarry uses CastCarry's predecessor receipts for the next-slot view majority; SleepyRows.DeadlineViableSleepy takes event safety from CastCarry; SleepyRows.DeadlineReplaySleepy takes the committee charge from RecordLockSeedProof; SleepyRows.DeadlineOlderReadySleepy takes an honest FULL ballot's payload sample from Transfer.OlderHeadRun; SleepyRows.DeadlineReplayCompareSleepy assembles these; SleepyRows.ProposalCoverageSleepy takes event safety from CastCarry."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ProposerLocks"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "Comparing a proposal lock's writer with a confirmation uses sleepy_eventSafety from CastCarry."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The deadline HEAD cast reuses Outage.Arming's tick-entry readiness facts (timeout_tick_head_input, full_parent_ready_pre_tick); the Adequate modules are reached only through Outage.Arming and its exceptions."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "Outage sampling uses the FULL-vote and FULL-parent readiness and envelope admission facts."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredStatusDomain"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Restored status domain membership uses the protected-line viability theorem from Outage.Arming, whose proof imports readiness and retained header identity facts."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCarrier"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Restored call domain uses the predecessor HEAD's FULL payload source and the outage replay compatibility line."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
       "ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main"]
 reason = "The finalized output uses retained headers and transfers a covering FG entry from an honest source to a reader via growing replay safety."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "Deadline score agreement uses the served cast's frame inclusion and proposer service; adequacy is reached only through DeadlineCastSubset and ProposerSeats."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsSupply"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "report_follow's heads supplier composes the older FULL readiness (Transfer.OlderHeadRun, which reads a FULL voter's verified envelope and sample) with the HEAD-target assembler (SleepyRows.HeadsTargetAssembly, reaching Retained through HeadsTargetSupply -> Adopt -> RunAncestry); both are reached only through those modules."
 
 [[exception]]
 from = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain",
@@ -4923,8 +5150,13 @@ about = "ePBS proof support: counts, merged split, status selection, available p
 name = "Instances.EpbsGoldilocks.Lemmas.FG"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFrameAnchor",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.MajorityThrough",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThrough",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CoverThrough",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThroughRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HonestCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.AnchorSource",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.RestartSince",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut",
@@ -4944,21 +5176,46 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalReadLocks",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ScoreRestricted",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.LockComparable",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticPremises",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTally",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocksEff",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowLocks",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalAboveVotes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCall",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerCoverVotes",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerFloorVotes",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowProposerSupply",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowWarmCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowPendingAnchor",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowHeldCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusAnchor",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowRetainedCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowEffectiveCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowSlowCarryEff",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlinePrefixWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OlderFastStatusWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame",
@@ -4967,39 +5224,63 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SelectionTally",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.RestrictedViable",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.AnchoredFrames",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextReset",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ChainReads",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReadFrame",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.SlowLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.GapLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStep",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.OldLift",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastAnchor",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextCast",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextSlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderOld",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularVotes",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularBeacon",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderNode",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindowNode",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkFull",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomainFull",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastAnchorNode",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedReselect",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SlotStartOwn",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NoEarlyCopyRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ExtraOld",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PostReset",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ProposerWalk",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsDrained",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadsAssembly",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmStatusStep",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ProposerNodeFloorGuard",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WarmLockLines",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SleepyProvenance",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HealedCallDomain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ReadLaterCover",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NextSlotLine",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.TallyFrames",
@@ -5009,7 +5290,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.HealedTipTerminal",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.HealedTipTerminalSupply",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OwnEmission",
@@ -5024,10 +5307,18 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadCast",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WalkHeadDeadline",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticCastCover",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DrainedCovers",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointLocks",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTarget",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EffTargetLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotPending",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot",
@@ -5035,6 +5326,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarryLater",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCastLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce",
@@ -5048,14 +5341,22 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ConfWalkDomain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusParts",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAnchor",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFirst",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCutBounded",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFinal",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDomain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusDrained",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCoverLater",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusHonestCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReady",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAssembly",
@@ -5063,22 +5364,108 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRowRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Round",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FinalOpening",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallFloorWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportFollow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.DeadlineSupply",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposerResolved",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastProposal",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeadBacking",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlinePrefix",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineSameSlotCover",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeads",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.RefinedSubset",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastStatus",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalDrained",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastViewCover",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageCallDomain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageArmedCall",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitReady",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WarmCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adjacent",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullAnchor",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadFullCover",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLineRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ProposerFinalTransfer",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCarrier",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredCastService",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.RestoredStatusDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerCover",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotRoots",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningBatch",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningRead",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedWalk",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedOpening",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HealedReadOld",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PreDrainLow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalLockLines",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OpeningLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CrossedParent",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedAnchor",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PreBaseTip",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteLock",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionOverlap",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StateTrace",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCalls"]
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SelectionStableProof",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlotLockCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReselectCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticWriteInputs",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockViable",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteBlockInputs",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteDomainBlock",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteEarlyBallot",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DeadlineClip",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlotStartAttest",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TickHeadCalls",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedReads",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarry",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotTick",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusWriters",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalFinalized"]
 sorry = true
 allow = ["Init",
           "ToMathlib",
@@ -6278,3 +6665,7 @@ trusted_paths = ["ConsensusLean/Init.lean",
                   "ConsensusLean/Instances/Goldilocks/Dynasty/NodeAsChainShape.lean",
                   "ConsensusLean/Instances/Goldilocks/Dynasty/Statements.lean"]
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ProposerNodeFloorGuard"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "The node-floor supplier states ProposerNodeFloorPrev (Compat.NextSlotWindow); Adequate.Head is reached only through NextSlotWindow -> ProposerSeats -> OlderFastStatus -> StatusReadinessRun (their exceptions)."
