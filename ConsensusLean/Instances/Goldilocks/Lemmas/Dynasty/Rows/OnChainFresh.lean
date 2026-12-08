@@ -66,7 +66,7 @@ theorem on_chain_fresh_final_of_windows (C : Valset.Advertisement V) (K : Dynami
       stop_bounded := le_rfl, mature := hm, query_stop := hcut.trans hhor, cut_bound := hi,
       query_deadline := hcut, ready := hr, stop_eq := rfl,
       reserve := by
-        change t + ((4 * ((idx.1 : Nat) + 3 * A.finalSlots) + 1 + 1 : Nat) : Time) * r.1.ΔAC ≤ _
+        change t + ((4 * ((idx.1 : Nat) + 3 * A.finalSlots) + 1 : Nat) : Time) * r.1.ΔAC ≤ _
         push_cast
         nlinarith }
   obtain ⟨a, start, B, q, ha, hd, hR0, hg0, hhigh, -, hwidth, y, j, hj, hhy, hB3y,
@@ -94,7 +94,7 @@ theorem on_chain_fresh_final_of_windows (C : Valset.Advertisement V) (K : Dynami
   have hq0' : t < Q₁.params.ts (B 0).slot := by rw [← hts, ← ht0]; exact hq0
   have ht₂lo : t ≤ t₂ := by
     rw [ht₂, htB3]; push_cast; rw [hΔQ]; nlinarith
-  have ht₂hi : t₂ + ((4 * ((idx.1 : Nat) + 3 * A.finalSlots) + 1 + 1 : Nat) : Time) * r.1.ΔAC ≤
+  have ht₂hi : t₂ + ((4 * ((idx.1 : Nat) + 3 * A.finalSlots) + 1 : Nat) : Time) * r.1.ΔAC ≤
       r.2.cutTime i := by
     rw [ht₂, htB3]
     change Q₁.params.ts (B 0).slot ≤ t + 4 * ((idx.1 : Nat) : Time) * Q₁.params.Δ at hwidth
@@ -102,7 +102,7 @@ theorem on_chain_fresh_final_of_windows (C : Valset.Advertisement V) (K : Dynami
     push_cast
     nlinarith
   have ht₂c : t₂ ≤ r.2.cutTime i := by
-    have : (0 : Time) ≤ ((4 * ((idx.1 : Nat) + 3 * A.finalSlots) + 1 + 1 : Nat) : Time) *
+    have : (0 : Time) ≤ ((4 * ((idx.1 : Nat) + 3 * A.finalSlots) + 1 : Nat) : Time) *
         r.1.ΔAC := mul_nonneg (Nat.cast_nonneg _) (by linarith)
     linarith
   let Q₂ : FinalQueryAt S A V cfg M :=
