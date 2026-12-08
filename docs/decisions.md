@@ -232,7 +232,8 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
   effective compromise, and it does not stop old-key forgery once the key is extracted.
 - **Forward-secure vote keys (untrusted extension).** `Growing.ForwardSecureVotes` (`Results/Spec/ForwardSecure`)
   restricts runs: a slot-`s` vote whose validator is honest at the earlier of its receipt and `t_s + Δ` was emitted
-  by that validator. `t_s + Δ` is the last time an honest node votes in slot `s` (`goldilocks-spec.tex` §"When the
+  by that validator by `t_s + Δ`. The bound on the emission matters: after its compromise a node's cuts follow no
+  law, so an emission at any earlier cut could be the adversary's own. `t_s + Δ` is the last time an honest node votes in slot `s` (`goldilocks-spec.tex` §"When the
   node votes"), so honest code never needs the key later (`HonestVotesByDeadline`). The law reads the slot a vote
   claims, not a signing role: at the model level the stock vote binding signs votes in `.poll`, which has no slot,
   so a model-level form needs a committee binding. Blocks and attestations keep ordinary keys; FG attestations carry

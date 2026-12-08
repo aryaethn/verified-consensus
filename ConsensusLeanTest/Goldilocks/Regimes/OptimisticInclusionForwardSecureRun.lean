@@ -1,6 +1,7 @@
 module
 public import ConsensusLeanTest.Goldilocks.Regimes.OptimisticInclusionRun
 public import ConsensusLean.Instances.Goldilocks.Results.Statements.OptimisticInclusionForwardSecure
+public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.ForwardSecure.Main
 @[expose] public section
 
 /-! # Forward-secure vote keys: how the law relates to the run model, and the premises of
@@ -13,7 +14,8 @@ optimistic inclusion with forward-secure keys on a concrete run
   receipt law of `Growing.LocalRunWith.msg_unforgeable` (at `sg := Vote.val`): a validator honest at
   the receipt is honest at the earlier of the receipt and the deadline. So it only removes runs.
 * `forwardSecureVotes_of_const`: at a constant honest set every growing-fault Goldilocks run
-  satisfies it, so with no compromise during the run it removes nothing.
+  satisfies it, so with no compromise during the run it removes nothing: the run's
+  `msg_unforgeable` gives the emission and `honest_votes_by_deadline` its deadline.
 
 **The premises hold** (CONTRIBUTING "Statements", kind (a)). On the one-validator tick run of
 `Regimes/OptimisticInclusionRun` (`n = 1`, `Δ = 1`, `t_s = 4s`, the constant honest set, the full
@@ -35,16 +37,22 @@ theorem forwardSecureVotes_receipt {sp : ACParams} {tr : GoldilocksTrace sp}
     {H : Time → Set (Fin sp.n)} (hH : Antitone H) (h : Growing.ForwardSecureVotes tr H) :
     ∀ y i (m : Vote sp.n), y ∈ H (tr.time i) → tr.MsgCallAt y i m → m.val ∈ H (tr.time i) →
       ∃ j < i, tr.EmitAt m.val j m :=
-  fun y i m hy hc hm => h y i m hy hc (hH (min_le_left _ _) hm)
+  fun y i m hy hc hm =>
+    let ⟨j, hj, _, he⟩ := h y i m hy hc (hH (min_le_left _ _) hm)
+    ⟨j, hj, he⟩
 
 /-- **Constant faults lose nothing.** At a constant honest set, every growing-fault Goldilocks run
-has forward-secure vote keys: the law is the run's `msg_unforgeable`. -/
+has forward-secure vote keys: the run's `msg_unforgeable` gives an earlier emission, by a validator
+honest throughout, which meets its deadline (`honest_votes_by_deadline`). -/
 theorem forwardSecureVotes_of_const {sp : ACParams} {proposer : Nat → Fin sp.n}
     {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H₀ : Set (Fin sp.n)}
     {tr : GoldilocksTrace sp} {ini : Fin sp.n → (goldilocksNode sp).State}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg (fun _ => H₀) tr ini) :
-    Growing.ForwardSecureVotes tr (fun _ => H₀) :=
-  fun y i m hy hc hm => hrun.msg_unforgeable y i m hy hc hm
+    Growing.ForwardSecureVotes tr (fun _ => H₀) := by
+  intro y i m hy hc hm
+  obtain ⟨j, hj, he⟩ := hrun.msg_unforgeable y i m hy hc hm
+  exact ⟨j, hj,
+    Regimes.Growing.honest_votes_by_deadline sp proposer dg _ tr ini hrun m.val j m hm he, he⟩
 
 /-- (a) **The premises of optimistic inclusion with forward-secure keys hold together** on the tick
 run, for the own block `blk p` of every slot `p ≥ 1`, the validator as reader and every

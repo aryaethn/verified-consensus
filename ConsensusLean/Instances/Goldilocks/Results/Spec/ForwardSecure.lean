@@ -16,8 +16,11 @@ a validator still honest at the deadline of slot `s` never lets anyone else sign
   returns once `t > t_s + Δ`; `goldilocks-spec.tex` §"When the node votes").
 * `Growing.ForwardSecureVotes tr H`: an AC vote received by a node honest at the receipt, whose
   validator is honest at the earlier of the receipt time and the vote's deadline, was emitted by
-  that validator's node at an earlier cut. With the deadline replaced by the receipt time this is
-  `msg_unforgeable` at `sg := Vote.val`.
+  that validator's node at an earlier cut by the deadline. The emission is bounded by the
+  deadline, not only by the receipt: after its compromise a node's cuts follow no law, so an
+  unbounded emission could be the adversary's own; bounded, it is at a time at which the validator
+  is still honest. With the deadline replaced by the receipt time this is `msg_unforgeable` at
+  `sg := Vote.val`.
 
 The law speaks about the slot a vote claims, not about a signing role: it abstracts a deployment
 in which a slot-`s` vote is signed at a key index fixed by `s` and the signer erases that index by
@@ -36,14 +39,15 @@ def voteDeadline (sp : ACParams) (s : Nat) : Time := sp.ts s + sp.Δ
 
 /-- **Forward-secure vote keys**: an AC vote `m` received at cut `i` by a node honest at the cut's
 time, whose validator is honest at the earlier of that time and the vote's deadline
-`voteDeadline sp m.slot`, was emitted by that validator's node at an earlier cut. A validator
-compromised after the deadline of slot `s` cannot have a slot-`s` vote it never emitted received
-by an honest node; before the deadline, or for a later slot, its key signs anything, as under
-ordinary keys. -/
+`voteDeadline sp m.slot`, was emitted by that validator's node at an earlier cut whose time is at
+most the deadline (so while the validator was honest). A validator compromised after the deadline
+of slot `s` cannot have a slot-`s` vote it did not emit by the deadline received by an honest node;
+before the deadline, or for a later slot, its key signs anything, as under ordinary keys. -/
 def ForwardSecureVotes {sp : ACParams} (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n)) :
     Prop :=
   ∀ y i (m : Vote sp.n), y ∈ H (tr.time i) → tr.MsgCallAt y i m →
-    m.val ∈ H (min (tr.time i) (voteDeadline sp m.slot)) → ∃ j < i, tr.EmitAt m.val j m
+    m.val ∈ H (min (tr.time i) (voteDeadline sp m.slot)) →
+      ∃ j < i, tr.time j ≤ voteDeadline sp m.slot ∧ tr.EmitAt m.val j m
 
 end Consensus.Goldilocks.Growing
 
