@@ -70,13 +70,13 @@ end Consensus.Goldilocks.Dynasty.Simulation
 namespace Consensus.Goldilocks.Dynasty.FinalProgress
 open Shape Goldilocks.AsChainShape
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-  {cfg : AsChainShape.AdapterConfig V} {M : Valset.Policy (Valset.Slot V)} {cap : Capability}
+  {cfg : AsChainShape.AdapterConfig V} {cap : Capability}
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Equal-height justifications at a bounded honest signing cut agree before
 reset construction. Selected certificate budgets and held-row safety discharge
 the accountable-safety kernel without any healed-source premise. -/
-theorem final_signing_justified_roots_eq (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_signing_justified_roots_eq (Q : HealthyQueryAt S A V cfg cap)
     {z : Fin (Fintype.card V)} {j : Nat}
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.trace.time j))
     (hjb : Q.trace.time j ≤ Q.deadline)
@@ -85,20 +85,19 @@ theorem final_signing_justified_roots_eq (Q : HealthyQueryAt S A V cfg M cap)
     (he : ((Q.trace.state z j).fg.σ W.root).hj =
       ((Q.trace.state z j).fg.σ D.root).hj) :
     ((Q.trace.state z j).fg.σ W.root).J = ((Q.trace.state z j).fg.σ D.root).J := by
-  let policy := fun n => cfg.epochOf
   let H := fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}
   let facts := selectedQuorumFacts S cfg.epochOf Q.run Q.hn Q.valid
     Q.noCollision Q.observationBudget
-  have hr := Simulation.projectedTrace_localRun S policy Q.run.2 Q.hn
+  have hr := Simulation.projectedTrace_localRun S cfg.epochOf Q.run.2 Q.hn
     Q.valid Q.noCollision
-  have crossing := selectedCrossingFacts S policy Q.run.2 Q.hn H facts
+  have crossing := selectedCrossingFacts S cfg.epochOf Q.run.2 Q.hn H facts
     (by funext y i pair q root k
         exact propext (selectedQuorumFacts_counted_iff S cfg.epochOf Q.run
           Q.hn Q.valid Q.noCollision Q.observationBudget y i pair q root k))
   have hhorizon : ∀ horizon ∈ Q.trace.observationHorizon, Q.trace.time j ≤ horizon := by
     intro horizon hh
     have heq := congrArg (fun tr => tr.observationHorizon)
-      (projectedTrace_projAC S policy Q.run.2 Q.hn)
+      (projectedTrace_projAC S cfg.epochOf Q.run.2 Q.hn)
     have hhor : Q.trace.observationHorizon = some Q.run.2.horizon := by
       simpa only [RunTrace.projAC, Simulation.nativeACTrace_observationHorizon_eq] using heq
     rw [hhor] at hh
@@ -117,7 +116,7 @@ theorem final_signing_justified_roots_eq (Q : HealthyQueryAt S A V cfg M cap)
     (hr.time_nonneg j) (fun q hq => hr.time_mono hq.le) hz
   intro v k src a _ _
   have inv := store_chain_invariant
-    (Simulation.nativeTrace_store_reachable S policy Q.run.2 Q.hn v k)
+    (Simulation.nativeTrace_store_reachable S cfg.epochOf Q.run.2 Q.hn v k)
     (((Q.trace.state v k).fg.σ src.root).Th)
   rw [projectedTrace_state, Simulation.project_eq] at inv
   rw [projectedTrace_state, Simulation.project_eq]
