@@ -568,9 +568,11 @@ private theorem final_healed_live_locks (Q : HealthyQueryAt S A V cfg M cap) {a 
       hrt.trans htb, horig⟩), hXD⟩
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **Both record source arms after an honest post-drain update** (HS-3). At a call
-`i` of a reader after its own honest slot-`u` update at cut `j`, read through `t` up
-to the deadline, the record is compared with every live lock and the finalized
+/-- **Both record source arms after an honest post-drain update** (HS-3). At a cut
+`i` of a reader after its own honest slot-`u` update at cut `j`, every earlier cut at
+a time `≤ t ≤` deadline, and with the reader's state at `i` that of its next call
+`i'` by the deadline (no call of the reader in `[i, i')`; `i' = i` at a
+call), the record is compared with every live lock and the finalized
 block, and is below the anchor or a viable healed member extended by every honest
 vote of the latest view. The family is the reset's healed family through the
 deadline; its six source callbacks come from the post-drain update, the healed
@@ -592,9 +594,12 @@ theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     (hz : Q.run.2.key z ∉ Q.run.2.faultyAt (Q.params.ts u + Q.params.Δ))
     {y : Fin (Fintype.card V)} {j : Nat}
     {ell : ACLabel (goldilocksNode Q.params)} (hup : AC.UpdateAt Q.trace.projAC y j u ell)
-    {i : Nat} {elli : ACLabel (goldilocksNode Q.params)} (hci : Q.trace.projAC.CallAt y i elli)
-    (hji : j < i) {t : Time} (hit : Q.trace.time i ≤ t) (htb : t ≤ Q.deadline)
+    {i : Nat} (hji : j < i) {t : Time} (hi : ∀ m < i, Q.trace.time m ≤ t) (htb : t ≤ Q.deadline)
     (hyt : Q.run.2.key y ∉ Q.run.2.faultyAt t)
+    {i' : Nat} (hii : i ≤ i') (hnc : ∀ m, i ≤ m → m < i' → ∀ ell, ¬ Q.trace.CallAt y m ell)
+    {elli : ACLabel (goldilocksNode Q.params)} (hci : Q.trace.projAC.CallAt y i' elli)
+    (hi'b : Q.trace.time i' ≤ Q.deadline)
+    (hyi' : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i'))
     {L : Nat} (hL : (L : Int) = (AC.latestView Q.params (Q.trace.state y i).ac
       (Node.frame (Q.trace.state y i)) t).2)
     {R : Blk Q.params}
@@ -621,7 +626,6 @@ theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
   have src := Simulation.projectedTrace_sourceCalls S policy Q.run.2 Q.hn
     (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t}) Q.deadline
   obtain ⟨-, hz0, hzd, c₀, hsnap⟩ := final_cutZ_snapshot Q
-  have hi : ∀ m < i, Q.trace.time m ≤ t := fun m hm => (hmono hm.le).trans hit
   have hjt := hi j hji
   have ht0 : 0 ≤ t := (hrun.time_nonneg j).trans hjt
   have honest : ∀ m, Q.trace.time m ≤ t →
@@ -657,15 +661,32 @@ theorem final_healed_record_sources (Q : HealthyQueryAt S A V cfg M cap) {a : Ti
     (fun C s hO z q e hv hqt hs => final_healed_votes_of_cover Q hz0 hzd hsnap hreset hab hqa
       hfloor hcover hO z q e hv (hqt.trans htb) hs) hL hRl
   · intro m h₁ h₂ hcall C s hO hC
-    have hmt : Q.trace.time m ≤ t := (hmono h₂).trans hit
-    obtain ⟨ellm, hcm⟩ : ∃ ell, Q.trace.projAC.CallAt y m ell := by
-      rcases Nat.lt_or_ge m i with h | h
-      · exact hcall h
-      · exact ⟨elli, (show m = i by omega) ▸ hci⟩
-    have hfr := src.frame y m ellm (honest m hmt) (hmt.trans htb) (Compose.projAC_callAt.mp hcm)
-    rw [← hfr] at hC ⊢
-    exact (final_healed_member_viable Q hreset hcover hab (honest m hmt) hcm
-      (haΔ.trans (hjts.trans (hmono (by omega)))) (hmt.trans htb) hO hC).symm
+    rcases Nat.lt_or_ge m i with h | h
+    · have hmt : Q.trace.time m ≤ t := hi m h
+      obtain ⟨ellm, hcm⟩ := hcall h
+      have hfr := src.frame y m ellm (honest m hmt) (hmt.trans htb)
+        (Compose.projAC_callAt.mp hcm)
+      rw [← hfr] at hC ⊢
+      exact (final_healed_member_viable Q hreset hcover hab (honest m hmt) hcm
+        (haΔ.trans (hjts.trans (hmono (by omega)))) (hmt.trans htb) hO hC).symm
+    obtain rfl : m = i := by omega
+    -- no call of the reader between the read cut and its next call
+    have hsame : ∀ d, m + d ≤ i' → Q.trace.state y (m + d) = Q.trace.state y m := by
+      intro d
+      induction d with
+      | zero => exact fun _ => rfl
+      | succ d ih =>
+        intro hd
+        rw [← Nat.add_assoc, Q.trace.state_succ_of_not (hnc (m + d) (by omega) (by omega)),
+          ih (by omega)]
+    have heq : Q.trace.state y m = Q.trace.state y i' := by
+      have := hsame (i' - m) (by omega)
+      rw [Nat.add_sub_cancel' hii] at this
+      exact this.symm
+    have hfr := src.frame y i' elli hyi' hi'b (Compose.projAC_callAt.mp hci)
+    rw [heq, ← hfr] at hC ⊢
+    exact (final_healed_member_viable Q hreset hcover hab hyi' hci
+      (haΔ.trans (hjts.trans (hmono (by omega)))) hi'b hO hC).symm
   · have hwi := final_healed_record_extend Q hreset hcover hR ht0 htb hyt hji
       (hjts.trans (hmono j.le_succ)) hi h₀
     have hst : (Q.trace.projAC.upTo t).state y i = (Q.trace.state y i).ac := by
