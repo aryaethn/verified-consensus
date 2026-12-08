@@ -1236,6 +1236,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.HeldChains
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Strict
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.TargetProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.Embed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Witnessed.G4

@@ -16,6 +16,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CacheProvenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.TargetProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.SourceProvenance
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -41,7 +42,8 @@ comparability: it holds of every Goldilocks run, by the handlers alone.
   and strictly earlier signed rows to origins within `b` (`source_on_chain_upTo`); every honest
   attestation signed at a cut within `b` names the entry of its source's state, an ancestor of
   the source (`row_on_chain_upTo`). Every `Σ.F` and `Σ.J` is genesis or an entry with a target
-  quorum (`cache_quorum`); this provenance requires an honest member in each quorum. -/
+  quorum (`cache_quorum`); the source provenance reads the quorum of target votes
+  (`TargetProvenance.cache_target_quorum`, not the progress rows), with an honest member in it. -/
 
 namespace Consensus.Goldilocks.Compose
 
@@ -230,7 +232,8 @@ private theorem provenance_at {ini} (hrun : GoldilocksRun proposer dg H tr ini)
       have h := Store.cache_invariants _ _ _ _ (fg_reachable hrun.toLocalRun hy k)
       exact ⟨h.1, h.2.1⟩)
     (fun y hy k _ X hX => by
-      rcases cache_quorum (fg_reachable hrun.toLocalRun hy k) X hX with hg | ⟨Q, hQ, hv⟩
+      rcases Store.TargetProvenance.cache_target_quorum (fg_reachable hrun.toLocalRun hy k) X hX
+        with hg | ⟨Q, hQ, hv⟩
       · exact Or.inl hg
       have honest : ∃ v ∈ Q, v ∈ H := by
         by_contra hn
@@ -240,7 +243,7 @@ private theorem provenance_at {ini} (hrun : GoldilocksRun proposer dg H tr ini)
         have hq : sp.toParams.fg.q = (2 * sp.n + 2) / 3 := rfl
         omega
       obtain ⟨v, hvQ, hvH⟩ := honest
-      obtain ⟨Z, hZ, a, ha, hav, haT⟩ := hv v hvQ
+      obtain ⟨Z, hZ, a, ha, hav, haT, -⟩ := hv v hvQ
       exact Or.inr ⟨v, hvH, Z, hZ, a, ha, hav, haT⟩)
     (fun y hy k _ B hB => by
       obtain ⟨⟨E, hE, hr, hEB, _, hT⟩, _, _⟩ :=

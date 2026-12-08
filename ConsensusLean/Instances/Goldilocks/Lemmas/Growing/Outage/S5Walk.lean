@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Geometry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Candidate
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.TargetProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Locks
@@ -351,13 +352,14 @@ private theorem slowLock_extending_vote_at {x : Fin sp.n} {i : Nat} (hx : x ∈ 
 support): at a slot-`(q+1)` vote of `y` honest at its cut `i`, every attestation of `y`'s tree by
 a validator honest at `t_i` has a source compatible with `P` ((SRC) before `i`), held by its signer
 at a cut `≤ i` whose state there has the attestation's height and entry (`createAtt_some`, the
-entry's height read through `entry_state_of_source`), and extended by a vote,
-of a node honest at its cast, of a slot `≤ q`. A live fast or slow lock supplies an extending
-supporter at its write; a finalized fallback follows an honest quorum row to a strictly earlier
-report cut. The induction keeps honesty at the original reader cut. The supporting lock's slot
-is at most `q`: a later update is written after the vote, and an optimistic lock of slot `q + 1`
-before the original held attestation is excluded (`no_optimistic_before_held_row_at`, counted at
-the lock's cut). -/
+entry's height read through `entry_state_of_source`), and extended by a vote, of a node honest at
+its cast, of a slot `≤ q`. A live fast or slow lock supplies an extending supporter at its write;
+a finalized fallback follows an honest target vote for `Σ.F` (the cached finalization's target
+quorum, `cache_target_quorum`, not its progress rows) to a strictly earlier report cut, keeping its
+original payload and signing. The induction keeps honesty at the original reader cut. The
+supporting lock's slot is at most `q`: a later update is written after the vote, and an optimistic
+lock of slot `q + 1` before the original held attestation is excluded
+(`no_optimistic_before_held_row_at`, counted at the lock's cut). -/
 theorem rows_supported_signed_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
     (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
     {e : AC.Em sp (List (FG.Att sp.n))} (hc : AC.CastAt tr.projAC y i ℓ e) {q : Nat}
@@ -433,7 +435,8 @@ theorem rows_supported_signed_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin s
     rw [hFe] at hSF
     have hrc := Healing.Growing.fg_reachable_at (i := c) hrun hd
       (fun p hp => hm (show p ≤ i by omega)) hz
-    rcases Compose.cache_quorum hrc (tr.state z c).fg.F (Or.inr rfl) with hg | ⟨Q, hQ, hQv⟩
+    rcases Store.TargetProvenance.cache_target_quorum hrc (tr.state z c).fg.F (Or.inr rfl) with
+      hg | ⟨Q, hQ, hQv⟩
     · have hng := hdeep.2.2.1
       have hΦF := hΦ.rooted.2 S hdeep.1.1
       have he := Anc.antisymm hΦ.coherent hdeep.2.1 hΦF
@@ -449,7 +452,7 @@ theorem rows_supported_signed_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin s
       change (2 * sp.n + 2) / 3 ≤ Q.card at hQ
       omega
     obtain ⟨w, hwQ, hwH⟩ := hw
-    obtain ⟨Z, hZ, row, hrow, rfl, hrowF⟩ := hQv w hwQ
+    obtain ⟨Z, hZ, row, hrow, rfl, hrowF, -⟩ := hQv w hwQ
     obtain ⟨m', hm'c, _, k', hk'm', hsign, _⟩ :=
       honest_row_signed_before_at hrun D.hnc hzc hZ hrow (hrun.antitone (hm hci.le) hwH)
     obtain ⟨src', hcall'⟩ := hsign
