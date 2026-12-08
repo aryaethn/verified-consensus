@@ -128,7 +128,7 @@ theorem final_anchor_span {start : Nat} :
 
 /-- A post-drain high origin above `B` that the later proposal call passes
 places `B` below the call's duty head. -/
-private theorem duty_head_of_cover (Q : FinalQueryAt S A V cfg M)
+theorem duty_head_of_cover (Q : FinalQueryAt S A V cfg M)
     {x : Nat} {p : Fin (Fintype.card V)} {kX : Nat} {B X : Blk Q.params}
     (hpX : Generic.HonestProposal Q.trace
       (fun t => {y | Q.run.2.key y ∉ Q.run.2.faultyAt t})
