@@ -37,7 +37,7 @@ private theorem previous_slot_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
     (by linarith : Q.params.ts (u + 1 : Nat) ≤ t)
   exact (AC.ts_le_iff Q.params).mpr (by push_cast at hs; omega)
 
-private theorem final_joined_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
+theorem final_joined_after_renewal (Q : HealthyQueryAt S A V cfg M cap)
     {y : Fin (Fintype.card V)} {i u : Nat}
     (hy : Q.run.2.key y ∉ Q.run.2.faultyAt (Q.trace.time i))
     (hmargin : AC.gbar Q.gst ≤ Q.params.ts u)
