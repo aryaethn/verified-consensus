@@ -355,6 +355,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighOr
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalHighSignSource
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLaterReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLiveLockVeto
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalLockReport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalOldLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPlateauHeight
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.FinalPostDrain
